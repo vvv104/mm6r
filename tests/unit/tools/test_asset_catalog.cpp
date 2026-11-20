@@ -68,9 +68,10 @@ std::vector<std::byte> frameTable() {
 }
 
 // A game folder with three textures, two icons, a sprite and dsft.bin;
-// archive names in mixed letter case as in the original.
+// archive names in mixed letter case as in the original (one directory:
+// on a case-sensitive file system "DATA" and "data" would be two).
 void writeGame(const TempDir& dir) {
-    dir.write("DATA/BITMAPS.LOD", LodBuilder("MMVI", "Bitmaps for MMVI.")
+    dir.write("Data/BITMAPS.LOD", LodBuilder("MMVI", "Bitmaps for MMVI.")
                                       .directory("bitmaps")
                                       .entry("wtrtyl", image("wtrtyl", 4, 4, 1))
                                       .entry("pal001", palette("pal001", {0, 0, 255, 0}))
@@ -78,14 +79,14 @@ void writeGame(const TempDir& dir) {
                                       .entry("pal002", palette("pal002", {255, 0, 0, 0}))
                                       .entry("cobble", image("cobble", 2, 2, 3))
                                       .build());
-    dir.write("data/icons.lod", LodBuilder("MMVI", "Icons for MMVI.")
+    dir.write("Data/icons.lod", LodBuilder("MMVI", "Icons for MMVI.")
                                     .directory("icons")
                                     .entry("quit", image("quit", 3, 2, 4))
                                     .entry("dsft.bin", frameTable())
                                     .entry("Class.txt", LodBuilder::fileEntry("Class.txt", 4, 0))
                                     .entry("BtnNew", image("BtnNew", 5, 1, 5))
                                     .build());
-    dir.write("data/Sprites.lod", LodBuilder("MMVI", "Sprites for MMVI.")
+    dir.write("Data/Sprites.lod", LodBuilder("MMVI", "Sprites for MMVI.")
                                       .directory("sprites08")
                                       .entry("gob", LodBuilder::spriteEntry("gob", 2, {{0, 1}, {0, 1}}, 1))
                                       .build());
