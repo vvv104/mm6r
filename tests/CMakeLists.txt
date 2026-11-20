@@ -20,8 +20,14 @@ add_executable(mm6r_tests
     unit/data/test_lod_inventory.cpp
     unit/data/test_tab_table.cpp
     unit/data/test_tab_table_corpus.cpp
+    unit/platform/test_events.cpp
+    unit/render/test_imgui_input.cpp
+    unit/render/test_shader_blob.cpp
 )
-target_link_libraries(mm6r_tests PRIVATE mm6r::options mm6r::core mm6r::data doctest::doctest)
+find_package(SDL3 REQUIRED CONFIG)
+
+target_link_libraries(mm6r_tests PRIVATE
+    mm6r::options mm6r::core mm6r::data mm6r::platform mm6r::render SDL3::SDL3 doctest::doctest)
 
 target_include_directories(mm6r_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 
@@ -30,6 +36,11 @@ if(TARGET mm6tool_lib)
     find_package(nlohmann_json REQUIRED CONFIG)
     target_sources(mm6r_tests PRIVATE unit/tools/test_mm6tool.cpp)
     target_link_libraries(mm6r_tests PRIVATE mm6tool_lib nlohmann_json::nlohmann_json)
+endif()
+
+if(TARGET mm6viewer_lib)
+    target_sources(mm6r_tests PRIVATE unit/tools/test_asset_catalog.cpp)
+    target_link_libraries(mm6r_tests PRIVATE mm6viewer_lib)
 endif()
 
 add_test(NAME unit COMMAND mm6r_tests)

@@ -33,7 +33,7 @@ tools/mm6tool ──► data, assets, core
 | `ui` | Оверлей-интерфейс: окна, виджеты, разметка, строки по ключам (`lang/*.json`) | core, assets, render, game |
 | `app` | Главный цикл, состояния (меню, создание партии, игра, загрузка), конфигурация | всё |
 | `tools/mm6tool` | CLI: распаковка, инвентарь, конвертация, проверка карт | core, data, assets |
-| `tools/mm6viewer` | ImGui-просмотрщик карт, моделей и текстур (debug) | core, data, assets, render |
+| `tools/mm6viewer` | ImGui-просмотрщик карт, моделей и текстур (debug) | core, data, assets, platform, render |
 
 Направление зависимостей строгое; CMake-таргеты объявляют их явно, циклы запрещены.
 

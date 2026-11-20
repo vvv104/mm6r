@@ -20,7 +20,12 @@ public:
 
     void resize(IVec2 pixelSize);
 
-    // Draws an empty frame cleared to `rgba` (0xRRGGBBAA).
+    // Starts a frame cleared to `rgba` (0xRRGGBBAA); layers draw after it.
+    void beginFrame(u32 rgba) const;
+    // Submits the frame.
+    static void endFrame();
+
+    // Draws an empty frame cleared to `rgba`.
     void clearFrame(u32 rgba) const;
 
     // Name of the graphics API in use ("Direct3D 12", "Vulkan", "Metal"...).

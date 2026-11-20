@@ -25,14 +25,52 @@ private:
     Platform() = default;
 };
 
-enum class Key { Unknown, Escape };
+// Keys the application and the debug UI react to; others are Unknown.
+enum class Key {
+    Unknown,
+    Escape,
+    Enter,
+    Tab,
+    Backspace,
+    Delete,
+    Space,
+    Left,
+    Right,
+    Up,
+    Down,
+    PageUp,
+    PageDown,
+    Home,
+    End,
+    A,
+    C,
+    V,
+    X,
+    Y,
+    Z,
+};
+
+// Modifier keys held during a key event (bit set).
+enum Modifier : u8 {
+    kModShift = 1 << 0,
+    kModCtrl = 1 << 1,
+    kModAlt = 1 << 2,
+    kModSuper = 1 << 3,
+};
+
+enum class MouseButton { Left, Right, Middle };
 
 struct Event {
-    enum class Type { Quit, KeyDown, Resized };
+    enum class Type { Quit, KeyDown, KeyUp, Resized, MouseMoved, MouseDown, MouseUp, MouseWheel, TextInput };
 
     Type type = Type::Quit;
-    Key key = Key::Unknown; // KeyDown
-    IVec2 size{};           // Resized: new size in pixels
+    Key key = Key::Unknown;                 // KeyDown, KeyUp
+    u8 modifiers = 0;                       // KeyDown, KeyUp: Modifier bits
+    IVec2 size{};                           // Resized: new size in pixels
+    Vec2 position{};                        // MouseMoved: cursor position in pixels
+    MouseButton button = MouseButton::Left; // MouseDown, MouseUp
+    Vec2 wheel{};                           // MouseWheel: x right, y away from the user
+    std::string text{};                     // TextInput: UTF-8
 };
 
 // Next pending event of the application, if any. Never blocks. Requires a
@@ -50,7 +88,7 @@ struct NativeWindow {
 
 struct WindowDesc {
     std::string title;
-    IVec2 size{1280, 720};
+    IVec2 size{1280, 720}; // at 100% display scale; scaled to the monitor's DPI
 };
 
 class Window {
@@ -62,7 +100,14 @@ public:
     Window& operator=(const Window&) = delete;
 
     [[nodiscard]] IVec2 pixelSize() const;
+
+    // Content scale of the monitor the window is on (1 at 96 DPI, 2 at 200%):
+    // how much UI sizes given in pixels at 100% should grow.
+    [[nodiscard]] float displayScale() const;
     [[nodiscard]] core::Result<NativeWindow> nativeWindow() const;
+
+    // Starts delivering TextInput events for this window.
+    void startTextInput() const;
 
 private:
     explicit Window(SDL_Window* window) : m_window(window) {}

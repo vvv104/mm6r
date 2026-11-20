@@ -28,6 +28,16 @@ Result<std::unique_ptr<Window>> Window::create(const WindowDesc& desc) {
     if (window == nullptr) {
         return makeError("SDL_CreateWindow failed", SDL_GetError());
     }
+    // The size is given at 100%. Window sizes are in points: pixels on
+    // Windows and Linux, so they grow with the display scale; on macOS the
+    // pixel density already covers it.
+    const float density = SDL_GetWindowPixelDensity(window);
+    const float factor = SDL_GetWindowDisplayScale(window) / (density > 0.0f ? density : 1.0f);
+    if (factor > 1.0f) {
+        SDL_SetWindowSize(window, static_cast<int>(static_cast<float>(desc.size.x) * factor),
+                          static_cast<int>(static_cast<float>(desc.size.y) * factor));
+        SDL_SetWindowPosition(window, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
+    }
     return std::unique_ptr<Window>(new Window(window));
 }
 
@@ -35,29 +45,155 @@ Window::~Window() {
     SDL_DestroyWindow(m_window);
 }
 
+namespace {
+
+Key translateKey(SDL_Keycode key) {
+    switch (key) {
+    case SDLK_ESCAPE:
+        return Key::Escape;
+    case SDLK_RETURN:
+    case SDLK_KP_ENTER:
+        return Key::Enter;
+    case SDLK_TAB:
+        return Key::Tab;
+    case SDLK_BACKSPACE:
+        return Key::Backspace;
+    case SDLK_DELETE:
+        return Key::Delete;
+    case SDLK_SPACE:
+        return Key::Space;
+    case SDLK_LEFT:
+        return Key::Left;
+    case SDLK_RIGHT:
+        return Key::Right;
+    case SDLK_UP:
+        return Key::Up;
+    case SDLK_DOWN:
+        return Key::Down;
+    case SDLK_PAGEUP:
+        return Key::PageUp;
+    case SDLK_PAGEDOWN:
+        return Key::PageDown;
+    case SDLK_HOME:
+        return Key::Home;
+    case SDLK_END:
+        return Key::End;
+    case SDLK_A:
+        return Key::A;
+    case SDLK_C:
+        return Key::C;
+    case SDLK_V:
+        return Key::V;
+    case SDLK_X:
+        return Key::X;
+    case SDLK_Y:
+        return Key::Y;
+    case SDLK_Z:
+        return Key::Z;
+    default:
+        return Key::Unknown;
+    }
+}
+
+u8 translateModifiers(SDL_Keymod mod) {
+    u8 bits = 0;
+    if ((mod & SDL_KMOD_SHIFT) != 0) {
+        bits |= kModShift;
+    }
+    if ((mod & SDL_KMOD_CTRL) != 0) {
+        bits |= kModCtrl;
+    }
+    if ((mod & SDL_KMOD_ALT) != 0) {
+        bits |= kModAlt;
+    }
+    if ((mod & SDL_KMOD_GUI) != 0) {
+        bits |= kModSuper;
+    }
+    return bits;
+}
+
+std::optional<MouseButton> translateButton(u8 button) {
+    switch (button) {
+    case SDL_BUTTON_LEFT:
+        return MouseButton::Left;
+    case SDL_BUTTON_RIGHT:
+        return MouseButton::Right;
+    case SDL_BUTTON_MIDDLE:
+        return MouseButton::Middle;
+    default:
+        return std::nullopt;
+    }
+}
+
+// Mouse coordinates come in window points; the renderer works in pixels.
+float pixelDensity(SDL_WindowID id) {
+    SDL_Window* window = SDL_GetWindowFromID(id);
+    const float density = window != nullptr ? SDL_GetWindowPixelDensity(window) : 0.0f;
+    return density > 0.0f ? density : 1.0f;
+}
+
+std::optional<Event> translate(const SDL_Event& event) {
+    switch (event.type) {
+    case SDL_EVENT_QUIT:
+    case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
+        return Event{.type = Event::Type::Quit};
+    case SDL_EVENT_KEY_DOWN:
+    case SDL_EVENT_KEY_UP:
+        return Event{.type = event.type == SDL_EVENT_KEY_DOWN ? Event::Type::KeyDown : Event::Type::KeyUp,
+                     .key = translateKey(event.key.key),
+                     .modifiers = translateModifiers(event.key.mod)};
+    case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
+        return Event{.type = Event::Type::Resized, .size = {event.window.data1, event.window.data2}};
+    case SDL_EVENT_MOUSE_MOTION: {
+        const float density = pixelDensity(event.motion.windowID);
+        return Event{.type = Event::Type::MouseMoved,
+                     .position = {event.motion.x * density, event.motion.y * density}};
+    }
+    case SDL_EVENT_MOUSE_BUTTON_DOWN:
+    case SDL_EVENT_MOUSE_BUTTON_UP: {
+        const auto button = translateButton(event.button.button);
+        if (!button) {
+            return std::nullopt;
+        }
+        return Event{.type = event.type == SDL_EVENT_MOUSE_BUTTON_DOWN ? Event::Type::MouseDown
+                                                                       : Event::Type::MouseUp,
+                     .button = *button};
+    }
+    case SDL_EVENT_MOUSE_WHEEL: {
+        const float sign = event.wheel.direction == SDL_MOUSEWHEEL_FLIPPED ? -1.0f : 1.0f;
+        return Event{.type = Event::Type::MouseWheel, .wheel = {event.wheel.x * sign, event.wheel.y * sign}};
+    }
+    case SDL_EVENT_TEXT_INPUT:
+        return Event{.type = Event::Type::TextInput, .text = event.text.text};
+    default:
+        return std::nullopt;
+    }
+}
+
+} // namespace
+
 std::optional<Event> pollEvent() {
     SDL_Event event;
     while (SDL_PollEvent(&event)) {
-        switch (event.type) {
-        case SDL_EVENT_QUIT:
-        case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
-            return Event{.type = Event::Type::Quit};
-        case SDL_EVENT_KEY_DOWN:
-            return Event{.type = Event::Type::KeyDown,
-                         .key = event.key.key == SDLK_ESCAPE ? Key::Escape : Key::Unknown};
-        case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
-            return Event{.type = Event::Type::Resized, .size = {event.window.data1, event.window.data2}};
-        default:
-            break;
+        if (auto translated = translate(event)) {
+            return translated;
         }
     }
     return std::nullopt;
 }
-
 IVec2 Window::pixelSize() const {
     IVec2 size{};
     SDL_GetWindowSizeInPixels(m_window, &size.x, &size.y);
     return size;
+}
+
+float Window::displayScale() const {
+    const float scale = SDL_GetWindowDisplayScale(m_window);
+    return scale > 0.0f ? scale : 1.0f;
+}
+
+void Window::startTextInput() const {
+    SDL_StartTextInput(m_window);
 }
 
 Result<NativeWindow> Window::nativeWindow() const {

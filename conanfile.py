@@ -1,3 +1,5 @@
+import os
+
 from conan import ConanFile
 from conan.tools.cmake import CMakeDeps, CMakeToolchain
 
@@ -26,9 +28,16 @@ class Mm6rConan(ConanFile):
         self.requires("imgui/1.92.8")
         self.requires("doctest/2.5.3")
 
+    def build_requirements(self):
+        # shaderc compiles the bgfx shaders (shaders/*.sc) during the build.
+        self.tool_requires("bgfx/1.129.8930-495", options={"tools": True})
+
     def generate(self):
         CMakeDeps(self).generate()
         toolchain = CMakeToolchain(self)
+        bgfx_tools = self.dependencies.build["bgfx"].package_folder
+        shaderc = "shaderc.exe" if self.settings_build.os == "Windows" else "shaderc"
+        toolchain.variables["MM6R_SHADERC"] = os.path.join(bgfx_tools, "bin", shaderc).replace("\\", "/")
         # The C++ standard is declared only in src/CMakeLists.txt.
         toolchain.blocks.remove("cppstd")
         toolchain.user_presets_path = False

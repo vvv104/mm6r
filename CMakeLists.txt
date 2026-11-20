@@ -5,6 +5,8 @@ project(mm6r VERSION 0.0.0 LANGUAGES CXX)
 # C++20 modules are not used (docs/en/11-coding-standards.md).
 set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
 
+list(APPEND CMAKE_MODULE_PATH ${PROJECT_SOURCE_DIR}/cmake)
+
 option(MM6R_BUILD_TESTS "Build unit tests" ON)
 option(MM6R_BUILD_TOOLS "Build developer tools (mm6tool, mm6viewer)" ON)
 
