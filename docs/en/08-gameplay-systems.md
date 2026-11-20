@@ -58,6 +58,7 @@
 - Our own format: zstd-compressed binary with a version and sections (party, time, global variables, map deltas, PRNG, rules profile and hash).
 - Autosave on map transitions, quick save/load.
 - Compatibility: format version + migrations.
+- Original saves (`.mm6`): imported into our state for the `mm6` profile (ADR-0010). The state model follows the original structures where possible; export back to the original is decided in M9.
 
 ## Sound and video
 
