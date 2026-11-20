@@ -8,6 +8,9 @@ class Mm6rConan(ConanFile):
 
     def requirements(self):
         self.requires("sdl/3.4.16")
+        if self.settings.os == "Linux":
+            # sdl and bgfx ask for different wayland versions; use the newer.
+            self.requires("wayland/1.24.0", override=True)
         # 1.146 adds an AVIF decoder (dav1d) that fails to build with MSVC
         # 14.52 and a Metal video decoder whose VideoToolbox dependency the
         # recipe does not declare; 1.129 has neither.
