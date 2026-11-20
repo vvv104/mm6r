@@ -11,6 +11,7 @@ Format: question · what it affects · how to find out · status. A closed quest
 | Our own replacements for sound and music | Art pack | Owner's decision | open |
 | Music of the disc version (CD audio) — how to hook it up | M9 | Check an installation from disc | open |
 | Where to find artists and 3D modelers, budget | M10–M11 | Owner's decision | open |
+| Latest official patch for the original, trusted source of its installer; how to run the original on Windows 11 (DirectDraw, 8-bit colour) | M1 | Research, owner's approval before installing anything | open |
 | Support for localized copies of the original (encodings, string lengths) | M13 | Check on available copies | open |
 | Which packages need our own Conan recipes (`bgfx`, `libsmacker`) | M0 | Check ConanCenter | closed: none, all are in ConanCenter (ADR-0007) |
 
