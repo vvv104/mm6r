@@ -1,0 +1,29 @@
+from conan import ConanFile
+from conan.tools.cmake import CMakeDeps, CMakeToolchain
+
+
+class Mm6rConan(ConanFile):
+    name = "mm6r"
+    settings = "os", "arch", "compiler", "build_type"
+
+    def requirements(self):
+        self.requires("sdl/3.4.16")
+        self.requires("bgfx/1.146.9306-550")
+        self.requires("glm/1.0.3")
+        self.requires("nlohmann_json/3.12.0")
+        self.requires("zlib/1.3.2")
+        self.requires("spdlog/1.17.0")
+        self.requires("cgltf/1.15")
+        self.requires("stb/cci.20240531")
+        self.requires("miniaudio/0.11.25")
+        self.requires("libsmacker/1.1.1r35")
+        self.requires("imgui/1.92.8")
+        self.requires("doctest/2.5.3")
+
+    def generate(self):
+        CMakeDeps(self).generate()
+        toolchain = CMakeToolchain(self)
+        # The C++ standard is declared only in src/CMakeLists.txt.
+        toolchain.blocks.remove("cppstd")
+        toolchain.user_presets_path = False
+        toolchain.generate()

@@ -8,13 +8,13 @@ Notation: `[ ]` — not done, `[x]` — done. Document references are in parenth
 
 ## M0. Project skeleton
 
-- [ ] Repository: directory structure, `LICENSE` (GPL-3.0), `.gitignore` with the original formats (02)
-- [ ] CMake + presets `dev`/`release`/`ci`, `conanfile.py` with all dependencies; those missing from ConanCenter get our own recipes in `conan/recipes/` (02, ADR-0007)
-- [ ] C++ standard declared once in `src/CMakeLists.txt`; `/W4 /WX` and `-Wall -Wextra -Werror` on all targets (11)
-- [ ] Stub targets for all modules with correct dependencies
-- [ ] `core`: `Result<T>`, logging (spdlog), VFS, PRNG, base types (11)
-- [ ] `platform` + `render`: SDL3 window, bgfx init, clear screen with a color, exit on Esc
-- [ ] doctest, first unit test; `ctest` runs
+- [x] Repository: directory structure, `LICENSE` (GPL-3.0), `.gitignore` with the original formats (02)
+- [x] CMake + presets `dev`/`release`/`ci`, `conanfile.py` with all dependencies; those missing from ConanCenter get our own recipes in `conan/recipes/` (02, ADR-0007)
+- [x] C++ standard declared once in `src/CMakeLists.txt`; `/W4 /WX` and `-Wall -Wextra -Werror` on all targets (11)
+- [x] Stub targets for all modules with correct dependencies
+- [x] `core`: `Result<T>`, logging (spdlog), VFS, PRNG, base types (11)
+- [x] `platform` + `render`: SDL3 window, bgfx init, clear screen with a color, exit on Esc
+- [x] doctest, first unit test; `ctest` runs
 - [ ] GitHub Actions CI: Windows (MSVC), Linux (GCC + Clang), macOS (AppleClang); build + tests (10)
 - [ ] CI check "no original data" (01)
 - [ ] clang-format, clang-tidy, configs and a CI check (11)

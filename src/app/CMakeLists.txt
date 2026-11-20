@@ -1,0 +1,14 @@
+mm6r_add_module(app
+    SOURCES
+        app.cpp
+    DEPS
+        mm6r::core
+        mm6r::data
+        mm6r::rules
+        mm6r::assets
+        mm6r::game
+        mm6r::platform
+        mm6r::render
+        mm6r::audio
+        mm6r::ui
+)

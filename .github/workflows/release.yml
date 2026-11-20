@@ -1,0 +1,15 @@
+# Runs on a version tag; see docs/en/release.md. Until packaging lands
+# (milestone M14) it only rebuilds and re-tests the tagged commit on every
+# platform.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    uses: ./.github/workflows/ci.yml

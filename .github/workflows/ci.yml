@@ -1,0 +1,88 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: Repository checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: No original data, no machine-specific paths
+        run: python scripts/check_repository.py
+      - name: clang-format
+        run: |
+          pip install clang-format==20.1.8
+          git ls-files '*.h' '*.cpp' | xargs clang-format --dry-run --Werror
+
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows MSVC
+            os: windows-latest
+          - name: Linux GCC
+            os: ubuntu-latest
+            cc: gcc
+            cxx: g++
+          - name: Linux Clang
+            os: ubuntu-latest
+            cc: clang
+            cxx: clang++
+            tidy: true
+          - name: macOS AppleClang
+            os: macos-latest
+    env:
+      CC: ${{ matrix.cc }}
+      CXX: ${{ matrix.cxx }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: MSVC environment
+        if: runner.os == 'Windows'
+        uses: ilammy/msvc-dev-cmd@v1
+      - name: Tools
+        run: pip install conan ninja cmake
+      - name: Conan profile
+        run: conan profile detect --force
+      - name: Conan cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.conan2/p
+          key: conan-${{ matrix.os }}-${{ matrix.cxx }}-${{ hashFiles('conanfile.py', 'conan/profiles/*') }}
+      - name: Dependencies
+        shell: bash
+        run: >
+          conan install . -pr:a conan/profiles/release --output-folder=build/ci --build=missing
+          -c tools.system.package_manager:mode=install
+          -c tools.system.package_manager:sudo=True
+      - name: Configure
+        run: cmake --preset ci
+      - name: Build
+        run: cmake --build --preset ci
+      - name: Test
+        run: ctest --preset ci
+      - name: clang-tidy
+        if: matrix.tidy
+        run: |
+          pip install "clang-tidy~=20.1"
+          git ls-files 'src/*.cpp' 'apps/*.cpp' 'tools/*.cpp' | xargs clang-tidy -p build/ci --quiet
