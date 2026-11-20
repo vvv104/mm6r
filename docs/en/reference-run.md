@@ -41,6 +41,7 @@ The stock LOD archives stay byte-identical: the added archives are loaded after 
 ## 3. Running on Windows 11
 
 - With the patch the game starts without a CD (`NoCD=1`, requires both videos in `Anims\`).
+- Music without the CD: copy the extracted tracks to `Music\2.wav` … `Music\16.wav` (or `.mp3`) and add `PlayMP3=1` to the `[Settings]` section of `mm6.ini`; music volume then follows the in-game sound volume.
 - `BorderlessFullscreen=1` (default) runs the game at the desktop resolution; `F4` switches between windowed and full-screen mode.
 - If the game shows only a taskbar icon and no window, its saved window position is off-screen. The original stores settings in the registry (virtualised for non-admin users to `HKCU\Software\Classes\VirtualStore\MACHINE\SOFTWARE\WOW6432Node\New World Computing\Might and Magic® VI\1.0`); `window X` and `window Y` of `4294935296` (−32000, the position of a minimised window) must be set to on-screen values such as 100.
 
