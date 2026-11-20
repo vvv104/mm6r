@@ -17,7 +17,7 @@ Full description: `docs/en/00-vision.md`. Work order: `docs/en/09-roadmap.md`.
 
 1. **Never commit original game files** or anything extracted from them: `.lod`, `.snd`, `.vid`, `.smk`, `.bin`, `.txt` tables, `.evt`, `.str`, disc images, exported images, sounds, map dumps. They are in `.gitignore`; the disc images live in `orig/`, which is ignored. A test that needs original data reads it from the path in `MM6R_DATA_PATH` and is **skipped** when the variable is not set.
 2. **Do not hand-copy texts, names or numbers from the original into the code** (dialogues, titles, tables). All of it is read from the data at runtime. Exception: mechanics that are not in the data (hard-coded in the exe) are described in `rules/mm6.json` as mechanics facts, without texts.
-3. **Own code only.** Code comes from knowledge of the formats and the architecture; never copy or adapt code from reference projects (OpenEnroth or others). They may be studied as a source of knowledge about formats and behaviour (ADR-0008).
+3. **Own code only.** Code comes from knowledge of the formats and the architecture; never copy or adapt code from reference projects. OpenEnroth may be consulted for ideas (approaches, meaning of format fields, behaviour of mechanics), but its code is never taken — no copying, adapting or line-by-line translation (ADR-0008).
 4. Game rules are data (`rules/*.json`), not code. New numbers and levels go into JSON; the engine only knows effect types.
 5. Any architectural decision that changes a document in `docs/` comes with an edit of that document or a new ADR in `docs/en/adr/` and `docs/ru/adr/`.
 

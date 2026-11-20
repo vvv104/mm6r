@@ -52,4 +52,4 @@ spdlog, categories per module (`data`, `game.evt`, `render`…), levels configur
 
 ## Own code
 
-Code from other projects (OpenEnroth etc.) is not copied or adapted — we write it ourselves based on knowledge of the formats and the architecture (ADR-0008). Other projects and format descriptions may be read as a source of knowledge about data and behavior.
+Code from other projects (OpenEnroth etc.) is not copied or adapted — we write it ourselves based on knowledge of the formats and the architecture (ADR-0008). Other projects and format descriptions may be read as a source of knowledge about data and behavior. OpenEnroth may be consulted for ideas, but its code is never taken.

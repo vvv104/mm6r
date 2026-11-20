@@ -12,6 +12,8 @@ Open projects around MM6–8 (OpenEnroth and others) contain ready-made parser a
 
 We do not copy or adapt code from other projects. We write all code ourselves — based on knowledge of the formats and the architecture. Open format descriptions, documentation and the behavior of other implementations may be studied as a source of knowledge; the source of knowledge is cited in the parser's comment.
 
+OpenEnroth in particular may be consulted for ideas — how it solves a problem, what a format field means, how a mechanic behaves — but its code is never taken: no copying, no adapting, no line-by-line translation. We write our own implementation of the idea.
+
 ## Consequences
 
 - Code is uniform in style and architecture; the project has a single copyright.
