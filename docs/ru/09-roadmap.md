@@ -15,11 +15,11 @@
 - [x] `core`: `Result<T>`, логирование (spdlog), VFS, ГПСЧ, базовые типы (11)
 - [x] `platform` + `render`: окно SDL3, bgfx init, очистка экрана цветом, выход по Esc
 - [x] doctest, первый юнит-тест; `ctest` запускается
-- [ ] CI GitHub Actions: Windows (MSVC), Linux (GCC + Clang), macOS (AppleClang); сборка + тесты (10)
-- [ ] CI-проверка «нет оригинальных данных» (01)
-- [ ] clang-format, clang-tidy, конфиги и проверка в CI (11)
-- [ ] CI-проверка: нет машинных путей в отслеживаемых файлах (11)
-- [ ] Release-workflow по тегу по процессу `release.md` (пока без пакетов — только сборка и проверка)
+- [x] CI GitHub Actions: Windows (MSVC), Linux (GCC + Clang), macOS (AppleClang); сборка + тесты (10)
+- [x] CI-проверка «нет оригинальных данных» (01)
+- [x] clang-format, clang-tidy, конфиги и проверка в CI (11)
+- [x] CI-проверка: нет машинных путей в отслеживаемых файлах (11)
+- [x] Release-workflow по тегу по процессу `release.md` (пока без пакетов — только сборка и проверка)
 
 **Приёмка:** на трёх ОС окно открывается с бэкендом Vulkan/D3D12/Metal; CI зелёный; коммит с `test.lod` блокируется проверкой.
 
