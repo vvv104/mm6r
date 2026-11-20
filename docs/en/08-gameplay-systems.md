@@ -66,5 +66,5 @@
   - a map plays its "Redbook Track" from `MapStats.txt`;
   - track 2 → random 2–4, track 7 → random 7–9, track 14 → random 14–15 (hard-coded in the exe; goes to `rules/mm6.json` as a mechanics fact);
   - track 13 plays on the title screen before a game is started or loaded (checked in the reference run);
-  - track 10 is also started from a fixed place in the code (condition in `open-questions.md`).
+  - track 10 plays during the new game introduction, before party creation (checked in the reference run); the map `zarena` uses it too.
 - Smacker videos from `anims/*.vid` via libsmacker with scaling.
