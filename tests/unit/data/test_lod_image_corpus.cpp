@@ -4,10 +4,12 @@
 #include "mm6r/data/lod_archive.h"
 #include "mm6r/data/lod_image.h"
 #include "mm6r/data/lod_inventory.h"
+#include "mm6r/data/lod_sprite.h"
 
 #include <doctest/doctest.h>
 
 #include <cstddef>
+#include <format>
 #include <string>
 
 #include "support/data_path.h"
@@ -45,4 +47,23 @@ TEST_CASE("data: every image and palette decodes" * doctest::skip(!mm6r::test::h
         MESSAGE(std::string(expected.file), ": ", images, " images, ", palettes, " palettes");
         CHECK(images > 0);
     }
+}
+
+TEST_CASE("data: every sprite decodes and has its palette" * doctest::skip(!mm6r::test::hasData())) {
+    const auto sprites = LodArchive::open(*mm6r::test::dataPath() / "data" / "SPRITES.LOD");
+    const auto bitmaps = LodArchive::open(*mm6r::test::dataPath() / "data" / "BITMAPS.LOD");
+    REQUIRE(sprites.ok());
+    REQUIRE(bitmaps.ok());
+    int count = 0;
+    for (const auto& entry : sprites.value().entries()) {
+        CAPTURE(entry.name);
+        const auto sprite = mm6r::data::decodeLodSprite(sprites.value().data(entry), entry.name);
+        if (!sprite) {
+            FAIL(sprite.error().message, " ", sprite.error().context);
+        }
+        const std::string paletteName = std::format("pal{:03}", sprite.value().paletteId);
+        CHECK(bitmaps.value().find(paletteName) != nullptr);
+        ++count;
+    }
+    MESSAGE(count, " sprites");
 }

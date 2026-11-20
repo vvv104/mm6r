@@ -147,6 +147,37 @@ TEST_CASE("mm6tool extract --png converts images and keeps other entries raw") {
     CHECK(readFile(outDir / "Class.txt") == "table");
 }
 
+TEST_CASE("mm6tool extract --png colours sprites with palettes from bitmaps.lod") {
+    TempDir dir;
+    dir.write("data/sprites.lod",
+              LodBuilder("MMVI", "")
+                  .directory("sprites08")
+                  .entry("goblin", LodBuilder::spriteEntry("goblin", 3, {{.begin = 0, .end = 2}}, 4))
+                  .build());
+    dir.write("data/BITMAPS.LOD", LodBuilder("MMVI", "")
+                                      .directory("bitmaps")
+                                      .entry("pal004", LodBuilder::paletteEntry("pal004"))
+                                      .build());
+    const auto outDir = dir.path() / "out";
+    const auto result =
+        runTool({"extract", "--png", (dir.path() / "data" / "sprites.lod").string(), outDir.string()});
+    CHECK(result.code == tools::kExitOk);
+    CHECK(readFile(outDir / "goblin.png").starts_with("\x89PNG"));
+}
+
+TEST_CASE("mm6tool extract --png fails on sprites without bitmaps.lod") {
+    TempDir dir;
+    dir.write("sprites.lod",
+              LodBuilder("MMVI", "")
+                  .directory("sprites08")
+                  .entry("goblin", LodBuilder::spriteEntry("goblin", 3, {{.begin = 0, .end = 2}}, 4))
+                  .build());
+    const auto result =
+        runTool({"extract", "--png", (dir.path() / "sprites.lod").string(), (dir.path() / "out").string()});
+    CHECK(result.code == tools::kExitFailure);
+    CHECK(result.err.find("bitmaps.lod") != std::string::npos);
+}
+
 TEST_CASE("mm6tool extract refuses entry names that leave the directory") {
     TempDir dir;
     dir.write("bad.lod", LodBuilder("MMVI", "").directory("icons").entry("../evil.txt", "x").build());

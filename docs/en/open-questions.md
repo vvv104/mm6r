@@ -24,7 +24,7 @@ Format: question · what it affects · how to find out · status. A closed quest
 | --- | --- |
 | Exact LOD signature/version in MM6 | 03 — closed: `LOD\0`, `MMVI` / `GameMMVI` |
 | Does MM6 have `new.lod` and what is in it | 03 — closed: created by the game, holds the current state |
-| Transparency rules for icons and sprites | 03 — icons closed (flag 0x200, index 0); sprites in M2; world textures in M3 |
+| Transparency rules for icons and sprites | 03 — closed for icons (flag 0x200, index 0) and sprites (outside spans, index 0); world textures in M3 |
 | ODM terrain height multiplier in MM6 | 03 |
 | Location of `global.evt` / `global.str` | 03 — `GLOBAL.EVT` is in `icons.lod`; there is no `global.str` (strings probably in `GLOBAL.TXT`, verify in M6) |
 | MM6 EVT opcode table and differences from MM7 | 03 |
