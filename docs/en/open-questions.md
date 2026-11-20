@@ -22,10 +22,10 @@ Format: question · what it affects · how to find out · status. A closed quest
 | Question | Document |
 | --- | --- |
 | Exact LOD signature/version in MM6 | 03 — closed: `LOD\0`, `MMVI` / `GameMMVI` |
-| Does MM6 have `new.lod` and what is in it | 03 |
+| Does MM6 have `new.lod` and what is in it | 03 — closed: created by the game, holds the current state |
 | Transparency rules for icons and sprites | 03 |
 | ODM terrain height multiplier in MM6 | 03 |
-| Location of `global.evt` / `global.str` | 03 |
+| Location of `global.evt` / `global.str` | 03 — `GLOBAL.EVT` is in `icons.lod`; there is no `global.str` (strings probably in `GLOBAL.TXT`, verify in M6) |
 | MM6 EVT opcode table and differences from MM7 | 03 |
 | List and columns of the text tables | 03 — list closed (30 tables); columns checked per table |
 | Ticks per game minute | 02 |

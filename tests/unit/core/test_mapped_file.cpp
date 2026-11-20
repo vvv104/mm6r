@@ -3,6 +3,7 @@
 #include <doctest/doctest.h>
 
 #include <cstddef>
+#include <fstream>
 #include <string>
 #include <utility>
 
@@ -46,6 +47,18 @@ TEST_CASE("MappedFile reports a missing file with its path") {
     const auto file = MappedFile::open(dir.path() / "missing.lod");
     REQUIRE_FALSE(file.ok());
     CHECK(file.error().context.find("missing.lod") != std::string::npos);
+}
+
+TEST_CASE("MappedFile opens a file another handle keeps open for writing") {
+    // The original game keeps its archives open while it runs.
+    TempDir dir;
+    dir.write("busy.lod", "data");
+    std::ofstream writer(dir.path() / "busy.lod", std::ios::binary | std::ios::app);
+    REQUIRE(writer.is_open());
+
+    const auto file = MappedFile::open(dir.path() / "busy.lod");
+    REQUIRE(file.ok());
+    CHECK(asString(file.value().bytes()) == "data");
 }
 
 TEST_CASE("MappedFile keeps its mapping when moved") {

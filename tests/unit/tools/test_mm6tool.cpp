@@ -1,6 +1,7 @@
 #include "mm6r/tools/mm6tool.h"
 
 #include <doctest/doctest.h>
+#include <nlohmann/json.hpp>
 
 #include <filesystem>
 #include <fstream>
@@ -81,6 +82,54 @@ TEST_CASE("mm6tool extract writes each entry as stored") {
     CHECK(result.code == tools::kExitOk);
     CHECK(readFile(outDir / "Class.txt") == "table");
     CHECK(readFile(outDir / "dsft.bin") == "xy");
+}
+
+TEST_CASE("mm6tool inventory describes every archive of a game directory") {
+    TempDir dir;
+    dir.write("game/data/icons.lod", LodBuilder("MMVI", "Icons")
+                                         .directory("icons")
+                                         .entry("Footer", LodBuilder::imageEntry("Footer", 4, 2, 5))
+                                         .entry("Class.txt", LodBuilder::fileEntry("Class.txt", 3, 0))
+                                         .build());
+    dir.write("game/data/games.lod", LodBuilder("GameMMVI", "Maps")
+                                         .directory("maps")
+                                         .entry("d01.blv", LodBuilder::mapEntry(2, 40))
+                                         .build());
+    dir.write("game/data/notes.txt", "not an archive");
+    const auto outDir = dir.path() / "out";
+
+    const auto result = runTool({"inventory", (dir.path() / "game").string(), outDir.string()});
+    CHECK(result.code == tools::kExitOk);
+
+    const auto json = nlohmann::json::parse(readFile(outDir / "inventory.json"));
+    REQUIRE(json["archives"].size() == 2);
+    REQUIRE(json["entries"].size() == 3);
+    CHECK(json["summary"]["image"] == 1);
+    CHECK(json["summary"]["text-table"] == 1);
+    CHECK(json["summary"]["map"] == 1);
+
+    bool foundFooter = false;
+    for (const auto& entry : json["entries"]) {
+        if (entry["name"] == "Footer") {
+            foundFooter = true;
+            CHECK(entry["archive"] == "icons.lod");
+            CHECK(entry["kind"] == "image");
+            CHECK(entry["width"] == 4);
+            CHECK(entry["height"] == 2);
+            CHECK(entry["key"] == "ui/footer");
+        }
+    }
+    CHECK(foundFooter);
+
+    const std::string csv = readFile(outDir / "inventory.csv");
+    CHECK(csv.starts_with("archive,name,kind,stored_size,unpacked_size,width,height,key\n"));
+    CHECK(csv.find("games.lod,d01.blv,map,") != std::string::npos);
+}
+
+TEST_CASE("mm6tool inventory fails without a data directory") {
+    TempDir dir;
+    const auto result = runTool({"inventory", dir.path().string(), (dir.path() / "out").string()});
+    CHECK(result.code == tools::kExitFailure);
 }
 
 TEST_CASE("mm6tool extract refuses entry names that leave the directory") {

@@ -1,12 +1,18 @@
 #include "mm6r/tools/mm6tool.h"
 
 #include "mm6r/data/lod_archive.h"
+#include "mm6r/data/lod_inventory.h"
 
+#include <nlohmann/json.hpp>
+
+#include <algorithm>
 #include <filesystem>
 #include <format>
 #include <fstream>
+#include <map>
 #include <ostream>
 #include <string>
+#include <vector>
 
 namespace mm6r::tools {
 
@@ -17,7 +23,9 @@ constexpr std::string_view kUsage =
     "\n"
     "commands:\n"
     "  list <archive.lod>                list entries: name, size, directory\n"
-    "  extract <archive.lod> <directory> write every entry as stored\n";
+    "  extract <archive.lod> <directory> write every entry as stored\n"
+    "  inventory <game dir> [<out dir>]  describe every entry of <game dir>/data/*.lod\n"
+    "                                    into inventory.json and inventory.csv\n";
 
 int usage(std::ostream& err) {
     err << kUsage;
@@ -77,6 +85,99 @@ int extract(const std::filesystem::path& path, const std::filesystem::path& dire
     return kExitOk;
 }
 
+// CSV field: quoted when it contains a separator, a quote or a line break.
+std::string csvField(std::string_view text) {
+    if (text.find_first_of(",\"\r\n") == std::string_view::npos) {
+        return std::string(text);
+    }
+    std::string quoted = "\"";
+    for (const char c : text) {
+        quoted += c;
+        if (c == '"') {
+            quoted += '"';
+        }
+    }
+    quoted += '"';
+    return quoted;
+}
+
+bool hasLodExtension(const std::filesystem::path& path) {
+    std::string extension = path.extension().string();
+    for (char& c : extension) {
+        c = static_cast<char>(c >= 'A' && c <= 'Z' ? c - 'A' + 'a' : c);
+    }
+    return extension == ".lod";
+}
+
+int inventory(const std::filesystem::path& gameDir, const std::filesystem::path& outDir, std::ostream& out,
+              std::ostream& err) {
+    const std::filesystem::path dataDir = gameDir / "data";
+    std::error_code error;
+    if (!std::filesystem::is_directory(dataDir, error)) {
+        return fail(err, core::makeError("no data directory", dataDir.string()));
+    }
+    std::vector<std::filesystem::path> archives;
+    for (const auto& file : std::filesystem::directory_iterator(dataDir, error)) {
+        if (file.is_regular_file() && hasLodExtension(file.path())) {
+            archives.push_back(file.path());
+        }
+    }
+    std::ranges::sort(archives);
+
+    nlohmann::json json;
+    json["archives"] = nlohmann::json::array();
+    json["entries"] = nlohmann::json::array();
+    std::map<std::string, int> summary;
+    std::string csv = "archive,name,kind,stored_size,unpacked_size,width,height,key\n";
+
+    for (const auto& path : archives) {
+        const auto archive = data::LodArchive::open(path);
+        if (!archive) {
+            return fail(err, archive.error());
+        }
+        const std::string fileName = path.filename().string();
+        json["archives"].push_back({{"file", fileName},
+                                    {"version", archive.value().version()},
+                                    {"description", archive.value().description()},
+                                    {"entries", archive.value().entries().size()}});
+        for (const auto& info : data::describeEntries(archive.value(), fileName)) {
+            const std::string kind(data::kindName(info.kind));
+            ++summary[kind];
+            json["entries"].push_back({{"archive", info.archive},
+                                       {"name", info.name},
+                                       {"kind", kind},
+                                       {"storedSize", info.storedSize},
+                                       {"unpackedSize", info.unpackedSize},
+                                       {"width", info.width},
+                                       {"height", info.height},
+                                       {"key", info.key}});
+            csv +=
+                std::format("{},{},{},{},{},{},{},{}\n", csvField(info.archive), csvField(info.name), kind,
+                            info.storedSize, info.unpackedSize, info.width, info.height, csvField(info.key));
+        }
+    }
+    json["summary"] = summary;
+
+    std::filesystem::create_directories(outDir, error);
+    if (error) {
+        return fail(err, core::makeError("cannot create directory: " + error.message(), outDir.string()));
+    }
+    std::ofstream jsonFile(outDir / "inventory.json", std::ios::binary);
+    jsonFile << json.dump(1) << '\n';
+    std::ofstream csvFile(outDir / "inventory.csv", std::ios::binary);
+    csvFile << csv;
+    if (!jsonFile || !csvFile) {
+        return fail(err, core::makeError("cannot write inventory", outDir.string()));
+    }
+
+    out << std::format("{} archives, {} entries\n", archives.size(), json["entries"].size());
+    for (const auto& [kind, count] : summary) {
+        out << std::format("  {:<13} {}\n", kind, count);
+    }
+    out << std::format("written to {}\n", outDir.string());
+    return kExitOk;
+}
+
 } // namespace
 
 int run(std::span<const std::string_view> args, std::ostream& out, std::ostream& err) {
@@ -89,6 +190,10 @@ int run(std::span<const std::string_view> args, std::ostream& out, std::ostream&
     }
     if (command == "extract" && args.size() == 3) {
         return extract(std::filesystem::path(args[1]), std::filesystem::path(args[2]), out, err);
+    }
+    if (command == "inventory" && (args.size() == 2 || args.size() == 3)) {
+        const std::filesystem::path outDir = args.size() == 3 ? std::filesystem::path(args[2]) : ".";
+        return inventory(std::filesystem::path(args[1]), outDir, out, err);
     }
     return usage(err);
 }
