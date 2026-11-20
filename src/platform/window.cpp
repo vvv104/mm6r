@@ -2,6 +2,7 @@
 
 #include <SDL3/SDL.h>
 
+#include <bit>
 #include <cstdint>
 #include <string_view>
 
@@ -74,7 +75,8 @@ Result<NativeWindow> Window::nativeWindow() const {
         native.display = SDL_GetPointerProperty(props, SDL_PROP_WINDOW_WAYLAND_DISPLAY_POINTER, nullptr);
     } else if (driver == "x11") {
         const auto id = SDL_GetNumberProperty(props, SDL_PROP_WINDOW_X11_WINDOW_NUMBER, 0);
-        native.window = reinterpret_cast<void*>(static_cast<std::uintptr_t>(id));
+        // bgfx takes the X11 window id in a pointer-sized field.
+        native.window = std::bit_cast<void*>(static_cast<std::uintptr_t>(id));
         native.display = SDL_GetPointerProperty(props, SDL_PROP_WINDOW_X11_DISPLAY_POINTER, nullptr);
     }
 #endif

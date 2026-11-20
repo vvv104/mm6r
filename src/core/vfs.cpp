@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <fstream>
 #include <optional>
+#include <ranges>
 #include <system_error>
 #include <utility>
 
@@ -93,8 +94,8 @@ Result<fs::path> Vfs::resolve(std::string_view virtualPath) const {
     if (!parts) {
         return makeError("invalid virtual path", std::string(virtualPath));
     }
-    for (auto root = m_roots.rbegin(); root != m_roots.rend(); ++root) {
-        std::optional<fs::path> current = *root;
+    for (const fs::path& root : std::views::reverse(m_roots)) {
+        std::optional<fs::path> current = root;
         for (const std::string_view part : *parts) {
             current = findChild(*current, part);
             if (!current) {

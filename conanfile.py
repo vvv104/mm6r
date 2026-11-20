@@ -8,7 +8,10 @@ class Mm6rConan(ConanFile):
 
     def requirements(self):
         self.requires("sdl/3.4.16")
-        self.requires("bgfx/1.146.9306-550")
+        # 1.146 adds an AVIF decoder (dav1d) that fails to build with MSVC
+        # 14.52 and a Metal video decoder whose VideoToolbox dependency the
+        # recipe does not declare; 1.129 has neither.
+        self.requires("bgfx/1.129.8930-495")
         self.requires("glm/1.0.3")
         self.requires("nlohmann_json/3.12.0")
         self.requires("zlib/1.3.2")
