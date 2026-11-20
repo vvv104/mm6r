@@ -72,12 +72,14 @@ public:
     // Selects the item `name` (ignoring case) of the list `tab` ("textures",
     // "icons", "sprites", "animations"); false if there is none.
     bool open(std::string_view tab, std::string_view name) {
-        const auto found =
-            std::ranges::find_if(kTabs, [tab](std::string_view t) { return equalIgnoreCase(t, tab); });
-        if (found == kTabs.end()) {
+        std::size_t tabIndex = 0;
+        while (tabIndex < kTabs.size() && !equalIgnoreCase(kTabs[tabIndex], tab)) {
+            ++tabIndex;
+        }
+        if (tabIndex == kTabs.size()) {
             return false;
         }
-        m_tab = static_cast<int>(found - kTabs.begin());
+        m_tab = static_cast<int>(tabIndex);
         for (std::size_t i = 0; i < itemCount(); ++i) {
             const std::string_view item =
                 animations() ? std::string_view(m_catalog.frames().frames()[m_catalog.animations()[i]].group)
