@@ -31,5 +31,5 @@ Running requires an installed MM6 (disc or GOG). The reference version is Englis
 
 ## Risks
 
-- Derivative images (our models of the same monsters) are a gray area. Risk mitigation: we don't sell, don't use trademarks, require the original.
+- Derivative images (our models of the same monsters, faithful to the sprites — ADR-0011) are a gray area; the owner accepts this risk. Risk mitigation: we don't sell, don't use trademarks, require the original.
 - If the rights holder asks us to stop — the engine and rules remain, the art pack is taken down.
