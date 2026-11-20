@@ -69,7 +69,7 @@ For 3D replacement a stable key is needed: `monster + state + direction` → `as
 
 ## Text tables (`icons.lod`)
 
-TAB-separated tables, the first lines are headers. Examples: `items.txt`, `stditems.txt`, `spcitems.txt`, `spells.txt`, `monsters.txt`, `npcdata.txt`, `npcnews.txt`, `npctopic.txt`, `npctext.txt`, `2devents.txt` (houses/shops/guilds), `quests.txt`, `skilldes.txt`, `class.txt`, `stats.txt`, `trans.txt`, `hostile.txt`, `potion.txt`, `mapstats.txt`, `scroll.txt`, `merchant.txt`. **Verify** the list and columns against real data by running `m6tool inventory`.
+TAB-separated tables, the first lines are headers. Examples: `items.txt`, `stditems.txt`, `spcitems.txt`, `spells.txt`, `monsters.txt`, `npcdata.txt`, `npcnews.txt`, `npctopic.txt`, `npctext.txt`, `2devents.txt` (houses/shops/guilds), `quests.txt`, `skilldes.txt`, `class.txt`, `stats.txt`, `trans.txt`, `hostile.txt`, `potion.txt`, `mapstats.txt`, `scroll.txt`, `merchant.txt`. **Verify** the list and columns against real data by running `mm6tool inventory`.
 
 Parser: `data::TabTable` (rows, columns, typed access with checks); specific tables are separate classes with unit tests on synthetic fixtures.
 
@@ -79,7 +79,7 @@ The `.mm6` format is a LOD-like archive with the party state and map deltas. Imp
 
 ## Implementation order
 
-1. LOD + zlib + directory → `m6tool list/extract`.
+1. LOD + zlib + directory → `mm6tool list/extract`.
 2. Palettes and textures → PNG dump (locally, not in git).
 3. Text tables → JSON dump for debugging.
 4. Sprites and `dsft.bin`.

@@ -17,7 +17,7 @@ Every visual resource has a **stable key** derived from the original data. `asse
 | Object/projectile | `object/<id from dobjlist.bin>` | `object/fireball` |
 | Sprite (fallback) | `sprite/<name from sprites.lod>` | — |
 
-Keys (other than the examples) do not go into the repository; they are generated locally by `m6tool inventory`.
+Keys (other than the examples) do not go into the repository; they are generated locally by `mm6tool inventory`.
 
 ## Art pack structure
 
@@ -57,15 +57,15 @@ Several packs are loaded by priority (the last one wins) — this allows partial
 - Interface: PNG RGBA, authored for a height of 1080, 9-slice for frames.
 - Fonts: TTF → MSDF atlas at build time.
 
-## Tools (`m6tool`)
+## Tools (`mm6tool`)
 
 | Command | What it does |
 | --- | --- |
-| `m6tool inventory <data>` | List of all keys with sizes, frame counts, categories → `inventory.json` + CSV |
-| `m6tool extract <data> <out>` | Export originals to PNG/JSON as reference for artists (locally!) |
-| `m6tool coverage <data> <artpack>` | Replacement percentage by category, list of missing keys |
-| `m6tool upscale <data> <out> --model <onnx>` | Batch AI upscale of textures as a draft (Real-ESRGAN via ONNX Runtime, optional) |
-| `m6tool validate-pack <artpack>` | Checks manifest, formats, sizes, presence of clips |
+| `mm6tool inventory <data>` | List of all keys with sizes, frame counts, categories → `inventory.json` + CSV |
+| `mm6tool extract <data> <out>` | Export originals to PNG/JSON as reference for artists (locally!) |
+| `mm6tool coverage <data> <artpack>` | Replacement percentage by category, list of missing keys |
+| `mm6tool upscale <data> <out> --model <onnx>` | Batch AI upscale of textures as a draft (Real-ESRGAN via ONNX Runtime, optional) |
+| `mm6tool validate-pack <artpack>` | Checks manifest, formats, sizes, presence of clips |
 
 ## Art production order
 
@@ -77,4 +77,4 @@ Several packs are loaded by priority (the last one wins) — this allows partial
 
 ## References for artists
 
-Exported locally with `m6tool extract`; artists receive them privately from the project owner, references are not put into the art repository.
+Exported locally with `mm6tool extract`; artists receive them privately from the project owner, references are not put into the art repository.

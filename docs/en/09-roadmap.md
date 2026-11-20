@@ -27,20 +27,20 @@ Notation: `[ ]` — not done, `[x]` — done. Document references are in parenth
 
 - [x] `data::BinaryReader` with bounds checking (03)
 - [x] `data::LodArchive`: header, directory, mmap, zlib (03)
-- [ ] `m6tool list`, `m6tool extract` (raw files) (07)
+- [x] `mm6tool list`, `mm6tool extract` (raw files) (07)
 - [ ] `data::TabTable` + synthetic fixtures (03)
-- [ ] `m6tool inventory`: list of files in all LODs with types and sizes → JSON/CSV (07)
+- [ ] `mm6tool inventory`: list of files in all LODs with types and sizes → JSON/CSV (07)
 - [ ] Refine `03-data-formats.md` against real data: file list, versions, discrepancies
 - [x] Reference run of the original from the extracted data directory, without the installer: what it needs (registry keys, CD2 image, official patch) and running on Windows 11; steps in `reference-run.md` (golden values in M7 are taken from it)
 
-**Acceptance:** `m6tool inventory` on an MM6 installation lists all entries of the four LODs without errors; the report is attached to the PR (locally, not in git).
+**Acceptance:** `mm6tool inventory` on an MM6 installation lists all entries of the four LODs without errors; the report is attached to the PR (locally, not in git).
 
 ## M2. Images
 
 - [ ] Palettes, textures with mip levels → `core::Image` (03)
 - [ ] UI icons with transparency
 - [ ] Sprites + `dsft.bin` (frames, palettes, groups) (03)
-- [ ] `m6tool extract --png` for textures, icons, sprites
+- [ ] `mm6tool extract --png` for textures, icons, sprites
 - [ ] `tools/viewer`: texture and sprite browser with animation (ImGui)
 
 **Acceptance:** all textures, icons and sprites decode (0 errors across the inventory); visual check of 20 random samples against the original game.
@@ -127,7 +127,7 @@ Notation: `[ ]` — not done, `[x]` — done. Document references are in parenth
 - [ ] `assets::Resolver`, manifest, pack priority (07)
 - [ ] KTX2/Basis loading, PBR materials (05, 07)
 - [ ] Modern pipeline: Forward+, lighting, shadows, sky, post-processing (05)
-- [ ] `m6tool coverage`, `validate-pack`, `upscale` (07)
+- [ ] `mm6tool coverage`, `validate-pack`, `upscale` (07)
 - [ ] Interface using art pack graphics, MSDF fonts, UI scale, blur under panels (06)
 - [ ] First art pack: starting zone textures + the entire interface
 

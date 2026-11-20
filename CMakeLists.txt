@@ -6,7 +6,7 @@ project(mm6r VERSION 0.0.0 LANGUAGES CXX)
 set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
 
 option(MM6R_BUILD_TESTS "Build unit tests" ON)
-option(MM6R_BUILD_TOOLS "Build developer tools (m6tool, viewer)" ON)
+option(MM6R_BUILD_TOOLS "Build developer tools (mm6tool, viewer)" ON)
 
 # Engine modules; also defines the mm6r::options target with the language
 # standard and warning flags that every target links.
@@ -15,7 +15,7 @@ add_subdirectory(src)
 add_subdirectory(apps/mm6r)
 
 if(MM6R_BUILD_TOOLS)
-    add_subdirectory(tools/m6tool)
+    add_subdirectory(tools/mm6tool)
     add_subdirectory(tools/viewer)
 endif()
 

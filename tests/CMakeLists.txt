@@ -16,4 +16,10 @@ target_link_libraries(mm6r_tests PRIVATE mm6r::options mm6r::core mm6r::data doc
 
 target_include_directories(mm6r_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 
+# Tool tests exist only when the tools are built.
+if(TARGET mm6tool_lib)
+    target_sources(mm6r_tests PRIVATE unit/tools/test_mm6tool.cpp)
+    target_link_libraries(mm6r_tests PRIVATE mm6tool_lib)
+endif()
+
 add_test(NAME unit COMMAND mm6r_tests)
