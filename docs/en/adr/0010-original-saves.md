@@ -15,6 +15,7 @@ Two directions differ a lot in cost:
 
 ## Decision
 
+- **Compatibility with original saves exists only in the classic mode** (rules profile `mm6`). The enhanced mode (profile `enhanced`) extends the rules beyond what the original can represent, so it has no save compatibility in either direction: an original save does not load into an enhanced game, and enhanced saves are not exported.
 - **Import of original saves is a goal** for the `mm6` rules profile. It is built part by part with the subsystems: the party in M7, time, map states, NPCs and the full load in M9.
 - **Export is an open question**, decided by M9 once we know how closely our state follows the original structures. Until then we keep it possible at low cost:
   - the game state in `game` follows the original structures where there is no strong reason to differ, and every difference has a defined conversion;
@@ -26,4 +27,5 @@ Two directions differ a lot in cost:
 
 - Saves made in the reference run (`reference-run.md`) form a local corpus for import tests; like all original data they never enter the repository.
 - The model of party, map and NPC state is designed against the original structures from M5 on.
-- Export, if accepted in M9, applies only to games with the `mm6` profile; enhanced saves are marked as not exportable.
+- Export, if accepted in M9, applies only to games with the `mm6` profile.
+- A save records its rules profile; the load dialog shows enhanced saves as incompatible with the original, and importing an original save always starts a classic game.
