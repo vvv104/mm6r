@@ -4,6 +4,7 @@
 #include "mm6r/data/lod_archive.h"
 #include "mm6r/data/lod_image.h"
 #include "mm6r/data/lod_inventory.h"
+#include "mm6r/data/lod_sprite.h"
 
 #include <nlohmann/json.hpp>
 
@@ -12,6 +13,7 @@
 #include <format>
 #include <fstream>
 #include <map>
+#include <optional>
 #include <ostream>
 #include <string>
 #include <vector>
@@ -27,7 +29,8 @@ constexpr std::string_view kUsage =
     "  list <archive.lod>                list entries: name, size, directory\n"
     "  extract [--png] <archive.lod> <directory>\n"
     "                                    write every entry as stored; with --png,\n"
-    "                                    images as <name>.png\n"
+    "                                    images and sprites as <name>.png (sprite\n"
+    "                                    palettes come from bitmaps.lod next to it)\n"
     "  inventory <game dir> [<out dir>]  describe every entry of <game dir>/data/*.lod\n"
     "                                    into inventory.json and inventory.csv\n";
 
@@ -72,6 +75,39 @@ core::Result<void> writeFile(const std::filesystem::path& path, std::span<const 
     return {};
 }
 
+// bitmaps.lod next to `archive` (any letter case): it holds the sprite palettes.
+core::Result<data::LodArchive> openSiblingBitmaps(const std::filesystem::path& archive) {
+    std::error_code error;
+    for (const auto& file : std::filesystem::directory_iterator(archive.parent_path(), error)) {
+        std::string name = file.path().filename().string();
+        for (char& c : name) {
+            c = static_cast<char>(c >= 'A' && c <= 'Z' ? c - 'A' + 'a' : c);
+        }
+        if (name == "bitmaps.lod") {
+            return data::LodArchive::open(file.path());
+        }
+    }
+    return core::makeError("sprite palettes need bitmaps.lod next to the archive", archive.string());
+}
+
+core::Result<std::vector<std::byte>> spriteToPng(std::span<const std::byte> bytes, const std::string& name,
+                                                 const data::LodArchive& bitmaps) {
+    const auto sprite = data::decodeLodSprite(bytes, name);
+    if (!sprite) {
+        return sprite.error();
+    }
+    const std::string paletteName = std::format("pal{:03}", sprite.value().paletteId);
+    const auto paletteEntry = bitmaps.data(paletteName);
+    if (!paletteEntry) {
+        return paletteEntry.error();
+    }
+    const auto palette = data::decodeLodPalette(paletteEntry.value(), paletteName);
+    if (!palette) {
+        return palette.error();
+    }
+    return core::encodePng(data::toImage(sprite.value(), palette.value()));
+}
+
 int extract(const std::filesystem::path& path, const std::filesystem::path& directory, bool png,
             std::ostream& out, std::ostream& err) {
     const auto archive = data::LodArchive::open(path);
@@ -85,6 +121,15 @@ int extract(const std::filesystem::path& path, const std::filesystem::path& dire
     }
     const auto infos = data::describeEntries(archive.value(), path.filename().string());
     const auto entries = archive.value().entries();
+    std::optional<data::LodArchive> bitmaps;
+    if (png &&
+        std::ranges::any_of(infos, [](const auto& i) { return i.kind == data::LodEntryKind::Sprite; })) {
+        auto opened = openSiblingBitmaps(path);
+        if (!opened) {
+            return fail(err, opened.error());
+        }
+        bitmaps = std::move(opened).value();
+    }
     int images = 0;
     for (std::size_t i = 0; i < entries.size(); ++i) {
         const auto& entry = entries[i];
@@ -99,6 +144,17 @@ int extract(const std::filesystem::path& path, const std::filesystem::path& dire
             }
             const auto encoded = core::encodePng(data::toImage(image.value()));
             if (auto written = writeFile(directory / (entry.name + ".png"), encoded); !written) {
+                return fail(err, written.error());
+            }
+            ++images;
+            continue;
+        }
+        if (png && infos[i].kind == data::LodEntryKind::Sprite) {
+            const auto encoded = spriteToPng(bytes, entry.name, *bitmaps);
+            if (!encoded) {
+                return fail(err, encoded.error());
+            }
+            if (auto written = writeFile(directory / (entry.name + ".png"), encoded.value()); !written) {
                 return fail(err, written.error());
             }
             ++images;

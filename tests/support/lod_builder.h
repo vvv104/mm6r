@@ -7,6 +7,8 @@
 #include <utility>
 #include <vector>
 
+#include "support/zlib_util.h"
+
 namespace mm6r::test {
 
 // Builds a synthetic LOD archive in the layout documented in
@@ -103,6 +105,42 @@ public:
         write32(out, 0, packedSize);
         write32(out, 4, unpackedSize);
         return out;
+    }
+
+    struct SpriteSpan {
+        std::int16_t begin; // -1: empty row
+        std::int16_t end;
+    };
+
+    // sprites.lod entry with one span per row; span pixel values are
+    // 10 * row + column. `packed` zlib-compresses the pixels.
+    static std::vector<std::byte> spriteEntry(std::string_view name, std::uint16_t width,
+                                              const std::vector<SpriteSpan>& rows, std::uint16_t paletteId,
+                                              bool packed = false) {
+        std::vector<std::byte> pixels;
+        std::vector<std::byte> table(8 * rows.size());
+        for (std::size_t y = 0; y < rows.size(); ++y) {
+            const SpriteSpan span = rows[y];
+            write16(table, 8 * y, static_cast<std::uint16_t>(span.begin));
+            write16(table, (8 * y) + 2, static_cast<std::uint16_t>(span.end));
+            write32(table, (8 * y) + 4, static_cast<std::uint32_t>(pixels.size()));
+            for (int x = span.begin; span.begin >= 0 && x <= span.end; ++x) {
+                pixels.push_back(static_cast<std::byte>((10 * static_cast<int>(y)) + x));
+            }
+        }
+        const std::vector<std::byte> data = packed ? deflate(pixels) : pixels;
+        std::vector<std::byte> entry(32);
+        writeText(entry, 0, name, 12);
+        write32(entry, 12, static_cast<std::uint32_t>(data.size()));
+        write16(entry, 16, width);
+        write16(entry, 18, static_cast<std::uint16_t>(rows.size()));
+        write16(entry, 20, paletteId);
+        write16(entry, 24, 5);      // unknown18
+        write16(entry, 26, 0xFFFF); // unknown1A
+        write32(entry, 28, packed ? static_cast<std::uint32_t>(pixels.size()) : 0);
+        entry.insert(entry.end(), table.begin(), table.end());
+        entry.insert(entry.end(), data.begin(), data.end());
+        return entry;
     }
 
     static void write16(std::vector<std::byte>& out, std::size_t at, std::uint16_t value) {

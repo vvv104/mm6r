@@ -44,8 +44,9 @@ Output: `data::LodImage` (indices per level and palette) and `core::Image` RGBA8
 
 ## Sprites (`sprites.lod`)
 
-- Header: name, dimensions, palette, data size; line table (start/end of the opaque span, offset).
-- The palette is set by the frame table (`dsft.bin`), not by the sprite itself.
+- Verified on all 4314 sprites (M2); the byte layout is in `src/data/include/mm6r/data/lod_sprite.h`. Header (32 bytes): name, data size, width, height, palette id, three unknown u16, unpacked size; then one 8-byte line record per row (begin, end inclusive, offset into the pixels; begin −1 marks an empty row); then the pixels, zlib-packed.
+- The sprite has no palette of its own: its palette id names `pal<id>` in `bitmaps.lod` (66 distinct ids, all present). The frame table (`dsft.bin`) may assign another palette per frame — **verify** with `dsft.bin`.
+- Transparency: pixels outside the row spans, and index 0 inside them (the cyan colour key around the figure), are transparent (checked visually).
 - A monster = a set of frames for 8 directions × states (standing, walking, attacking, taking damage, dying, dead).
 
 Descriptor tables (in `icons.lod`): `dsft.bin` (sprite frames), `dtft.bin` (animated textures), `dift.bin` (icon animations), `dpft.bin` (portrait animations), `dmonlist.bin` (monsters: sprites, sizes, sounds), `dobjlist.bin` (objects/projectiles), `ddeclist.bin` (decorations), `dchest.bin` (chests), `doverlay.bin`, `dsounds.bin`.

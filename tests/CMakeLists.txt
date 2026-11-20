@@ -14,6 +14,7 @@ add_executable(mm6r_tests
     unit/data/test_lod_entry.cpp
     unit/data/test_lod_image.cpp
     unit/data/test_lod_image_corpus.cpp
+    unit/data/test_lod_sprite.cpp
     unit/data/test_lod_inventory.cpp
     unit/data/test_tab_table.cpp
     unit/data/test_tab_table_corpus.cpp

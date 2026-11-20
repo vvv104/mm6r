@@ -7,6 +7,7 @@ mm6r_add_module(data
         lod_entry.cpp
         lod_image.cpp
         lod_inventory.cpp
+        lod_sprite.cpp
         tab_table.cpp
     DEPS
         mm6r::core
