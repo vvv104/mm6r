@@ -44,4 +44,10 @@ private:
     std::vector<Rgba8> m_pixels;
 };
 
+// Half-size image (each dimension halved, at least 1): pixel (x, y) averages
+// the 2x2 block at (2x, 2y), clipped to the image. Colours are averaged
+// over the opaque pixels of the block only, so transparent pixels do not
+// darken the edges; alpha is the plain average. Averages are rounded.
+[[nodiscard]] Image downsample(const Image& image);
+
 } // namespace mm6r::core

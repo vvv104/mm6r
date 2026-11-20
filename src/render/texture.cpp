@@ -2,28 +2,86 @@
 
 #include <bgfx/bgfx.h>
 
+#include <algorithm>
+#include <cstring>
 #include <utility>
+#include <vector>
 
 namespace mm6r::render {
 
 static_assert(sizeof(core::Rgba8) == 4, "Image pixels are uploaded as RGBA8");
 
+namespace {
+
+u64 samplerFlags(Texture::Filter filter, Texture::Wrap wrap) {
+    u64 flags = 0;
+    if (wrap == Texture::Wrap::Clamp) {
+        flags |= BGFX_SAMPLER_U_CLAMP | BGFX_SAMPLER_V_CLAMP;
+    }
+    if (filter == Texture::Filter::Point) {
+        flags |= BGFX_SAMPLER_POINT;
+    }
+    return flags;
+}
+
+// Level 0 first, every level half the previous one, down to 1x1.
+std::vector<core::Image> mipChain(std::span<const core::Image> levels) {
+    std::vector<core::Image> chain;
+    chain.push_back(levels.front());
+    while (chain.back().width() > 1 || chain.back().height() > 1) {
+        const core::Image& last = chain.back();
+        const u32 width = std::max<u32>(last.width() / 2, 1);
+        const u32 height = std::max<u32>(last.height() / 2, 1);
+        const std::size_t next = chain.size();
+        if (next < levels.size() && levels[next].width() == width && levels[next].height() == height) {
+            chain.push_back(levels[next]);
+        } else {
+            chain.push_back(core::downsample(last));
+        }
+    }
+    return chain;
+}
+
+} // namespace
+
 Texture::Texture(const core::Image& image, Filter filter) {
     if (image.empty()) {
         return;
     }
-    u64 flags = BGFX_SAMPLER_U_CLAMP | BGFX_SAMPLER_V_CLAMP;
-    if (filter == Filter::Point) {
-        flags |= BGFX_SAMPLER_POINT;
-    }
     const auto& pixels = image.pixels();
     const auto bytes = static_cast<u32>(pixels.size() * sizeof(core::Rgba8));
-    const bgfx::TextureHandle handle =
-        bgfx::createTexture2D(static_cast<u16>(image.width()), static_cast<u16>(image.height()), false, 1,
-                              bgfx::TextureFormat::RGBA8, flags, bgfx::copy(pixels.data(), bytes));
+    const bgfx::TextureHandle handle = bgfx::createTexture2D(
+        static_cast<u16>(image.width()), static_cast<u16>(image.height()), false, 1,
+        bgfx::TextureFormat::RGBA8, samplerFlags(filter, Wrap::Clamp), bgfx::copy(pixels.data(), bytes));
     if (bgfx::isValid(handle)) {
         m_handle = handle.idx;
         m_size = {static_cast<int>(image.width()), static_cast<int>(image.height())};
+    }
+}
+
+Texture::Texture(std::span<const core::Image> levels, Filter filter, Wrap wrap) {
+    if (levels.empty() || levels.front().empty()) {
+        return;
+    }
+    const auto chain = mipChain(levels);
+    std::size_t total = 0;
+    for (const auto& level : chain) {
+        total += level.pixels().size() * sizeof(core::Rgba8);
+    }
+    const bgfx::Memory* memory = bgfx::alloc(static_cast<u32>(total));
+    std::size_t offset = 0;
+    for (const auto& level : chain) {
+        const std::size_t size = level.pixels().size() * sizeof(core::Rgba8);
+        std::memcpy(memory->data + offset, level.pixels().data(), size);
+        offset += size;
+    }
+    const core::Image& base = chain.front();
+    const bgfx::TextureHandle handle =
+        bgfx::createTexture2D(static_cast<u16>(base.width()), static_cast<u16>(base.height()), true, 1,
+                              bgfx::TextureFormat::RGBA8, samplerFlags(filter, wrap), memory);
+    if (bgfx::isValid(handle)) {
+        m_handle = handle.idx;
+        m_size = {static_cast<int>(base.width()), static_cast<int>(base.height())};
     }
 }
 

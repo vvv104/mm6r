@@ -24,6 +24,10 @@ bool lessIgnoreCase(std::string_view a, std::string_view b) {
     return std::ranges::lexicographical_compare(a, b, {}, lowerAscii, lowerAscii);
 }
 
+bool equalIgnoreCase(std::string_view a, std::string_view b) {
+    return std::ranges::equal(a, b, {}, lowerAscii, lowerAscii);
+}
+
 Result<data::LodArchive> openArchive(const core::Vfs& vfs, std::string_view name) {
     const auto path = vfs.resolve(std::format("data/{}", name));
     if (!path) {
@@ -56,12 +60,19 @@ Result<data::Palette> loadPalette(const data::LodArchive& bitmaps, int id) {
 } // namespace
 
 AssetCatalog::AssetCatalog(data::LodArchive bitmaps, data::LodArchive icons, data::LodArchive sprites,
-                           data::SpriteFrameTable frames)
+                           data::LodArchive games, data::SpriteFrameTable frames)
     : m_bitmaps(std::move(bitmaps)), m_icons(std::move(icons)), m_sprites(std::move(sprites)),
-      m_frames(std::move(frames)) {
+      m_games(std::move(games)), m_frames(std::move(frames)) {
     m_names[static_cast<std::size_t>(Kind::Texture)] = namesOf(m_bitmaps, data::LodEntryKind::Image);
     m_names[static_cast<std::size_t>(Kind::Icon)] = namesOf(m_icons, data::LodEntryKind::Image);
     m_names[static_cast<std::size_t>(Kind::Sprite)] = namesOf(m_sprites, data::LodEntryKind::Sprite);
+    for (const auto& entry : m_games.entries()) {
+        const std::string_view name = entry.name;
+        if (name.size() > 4 && equalIgnoreCase(name.substr(name.size() - 4), ".blv")) {
+            m_indoorMaps.emplace_back(name.substr(0, name.size() - 4));
+        }
+    }
+    std::ranges::sort(m_indoorMaps, lessIgnoreCase);
 
     const auto all = m_frames.frames();
     for (std::size_t i = 0; i < all.size(); ++i) {
@@ -91,6 +102,10 @@ Result<AssetCatalog> AssetCatalog::open(const std::filesystem::path& gameDir) {
     if (!sprites) {
         return sprites.error();
     }
+    auto games = openArchive(vfs, "games.lod");
+    if (!games) {
+        return games.error();
+    }
     const auto dsftEntry = icons.value().data("dsft.bin");
     if (!dsftEntry) {
         return dsftEntry.error();
@@ -104,7 +119,7 @@ Result<AssetCatalog> AssetCatalog::open(const std::filesystem::path& gameDir) {
         return frames.error();
     }
     return AssetCatalog(std::move(bitmaps).value(), std::move(icons).value(), std::move(sprites).value(),
-                        std::move(frames).value());
+                        std::move(games).value(), std::move(frames).value());
 }
 
 std::span<const std::string> AssetCatalog::names(Kind kind) const {
@@ -152,6 +167,49 @@ Result<core::Image> AssetCatalog::sprite(std::string_view name, int paletteId) c
         return palette.error();
     }
     return data::toImage(sprite.value(), palette.value());
+}
+
+std::vector<core::Image> AssetCatalog::textureLevels(std::string_view name) const {
+    const auto lod = image(Kind::Texture, name);
+    if (!lod) {
+        return {};
+    }
+    std::vector<core::Image> levels;
+    levels.reserve(lod.value().levels.size());
+    for (std::size_t level = 0; level < lod.value().levels.size(); ++level) {
+        levels.push_back(data::toImage(lod.value(), level));
+    }
+    return levels;
+}
+
+Result<AssetCatalog::IndoorMap> AssetCatalog::indoorMap(std::string_view name) const {
+    const std::string blvName = std::format("{}.blv", name);
+    const std::string dlvName = std::format("{}.dlv", name);
+    const auto blvEntry = m_games.data(blvName);
+    if (!blvEntry) {
+        return blvEntry.error();
+    }
+    const auto blvBytes = data::unpackMapEntry(blvEntry.value(), blvName);
+    if (!blvBytes) {
+        return blvBytes.error();
+    }
+    auto geometry = data::parseBlv(blvBytes.value(), blvName);
+    if (!geometry) {
+        return geometry.error();
+    }
+    const auto dlvEntry = m_games.data(dlvName);
+    if (!dlvEntry) {
+        return dlvEntry.error();
+    }
+    const auto dlvBytes = data::unpackMapEntry(dlvEntry.value(), dlvName);
+    if (!dlvBytes) {
+        return dlvBytes.error();
+    }
+    auto state = data::parseDlv(dlvBytes.value(), geometry.value(), dlvName);
+    if (!state) {
+        return state.error();
+    }
+    return IndoorMap{.geometry = std::move(geometry).value(), .state = std::move(state).value()};
 }
 
 } // namespace mm6r::tools

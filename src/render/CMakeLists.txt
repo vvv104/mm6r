@@ -5,10 +5,13 @@ include(shaders)
 
 mm6r_add_module(render
     SOURCES
+        camera.cpp
         imgui_input.cpp
         imgui_layer.cpp
+        indoor_scene.cpp
         renderer.cpp
         shader_blob.cpp
+        shader_program.cpp
         texture.cpp
     DEPS
         mm6r::core
@@ -18,9 +21,11 @@ mm6r_add_module(render
         imgui::imgui
 )
 
-set(shader_dir ${PROJECT_SOURCE_DIR}/shaders/imgui)
-mm6r_add_shaders(mm6r_render
-    GROUP imgui
-    VARYING ${shader_dir}/varying.def.sc
-    SHADERS ${shader_dir}/vs_imgui.sc ${shader_dir}/fs_imgui.sc
-)
+foreach(group imgui world)
+    set(shader_dir ${PROJECT_SOURCE_DIR}/shaders/${group})
+    mm6r_add_shaders(mm6r_render
+        GROUP ${group}
+        VARYING ${shader_dir}/varying.def.sc
+        SHADERS ${shader_dir}/vs_${group}.sc ${shader_dir}/fs_${group}.sc
+    )
+endforeach()

@@ -3,16 +3,24 @@
 #include "mm6r/core/image.h"
 #include "mm6r/core/types.h"
 
+#include <span>
+
 namespace mm6r::render {
 
-// A GPU texture made from an RGBA8 image. Needs a live Renderer for its whole
+// A GPU texture made from RGBA8 images. Needs a live Renderer for its whole
 // life. Move-only.
 class Texture {
 public:
     enum class Filter { Linear, Point };
+    enum class Wrap { Clamp, Repeat };
 
     Texture() = default;
+    // One level, clamped at the edges.
     Texture(const core::Image& image, Filter filter);
+    // Mip-mapped: `levels` holds level 0 first, each level half the size of
+    // the previous one; missing smaller levels down to 1x1 are made with
+    // core::downsample.
+    Texture(std::span<const core::Image> levels, Filter filter, Wrap wrap);
     ~Texture();
 
     Texture(Texture&& other) noexcept;
@@ -23,7 +31,8 @@ public:
     [[nodiscard]] bool valid() const noexcept { return m_handle != kInvalid; }
     [[nodiscard]] IVec2 size() const noexcept { return m_size; }
 
-    // Identifier for ImGui::Image (ImTextureID).
+    // bgfx texture handle index; also the identifier for ImGui::Image.
+    [[nodiscard]] u16 handle() const noexcept { return m_handle; }
     [[nodiscard]] u64 imguiId() const noexcept { return m_handle; }
 
 private:

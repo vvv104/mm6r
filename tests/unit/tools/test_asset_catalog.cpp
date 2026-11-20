@@ -9,8 +9,11 @@
 #include <string_view>
 #include <vector>
 
+#include "support/blv_writer.h"
+#include "support/dlv_writer.h"
 #include "support/lod_builder.h"
 #include "support/temp_dir.h"
+#include "support/zlib_util.h"
 
 using mm6r::core::Rgba8;
 using mm6r::test::LodBuilder;
@@ -67,6 +70,39 @@ std::vector<std::byte> frameTable() {
     return entry;
 }
 
+// games.lod entry: u32 packed size, u32 unpacked size, zlib stream.
+std::vector<std::byte> packedMap(const std::vector<std::byte>& bytes) {
+    const auto packed = mm6r::test::deflate(bytes);
+    std::vector<std::byte> entry(8);
+    LodBuilder::write32(entry, 0, static_cast<std::uint32_t>(packed.size()));
+    LodBuilder::write32(entry, 4, static_cast<std::uint32_t>(bytes.size()));
+    entry.insert(entry.end(), packed.begin(), packed.end());
+    return entry;
+}
+
+// One-sector map with a floor triangle textured "Bark" and no doors.
+void writeMaps(const TempDir& dir) {
+    mm6r::data::BlvMap map;
+    map.vertices = {{0, 0, 0}, {512, 0, 0}, {0, 512, 0}};
+    mm6r::data::BlvFace floor;
+    floor.sector = 1;
+    floor.vertices = {0, 1, 2};
+    floor.xDisplacements = floor.yDisplacements = floor.zDisplacements = {0, 0, 0};
+    floor.textureU = floor.textureV = {0, 0, 0};
+    floor.texture = "Bark";
+    map.faces = {floor};
+    map.faceExtras.resize(1);
+    map.sectors.resize(2);
+    mm6r::data::DlvMap state;
+    state.chests.resize(1);
+    dir.write("Data/games.lod", LodBuilder("GameMMVI", "Maps for MMVI.")
+                                    .directory("maps")
+                                    .entry("d01.blv", packedMap(mm6r::test::writeBlv(map)))
+                                    .entry("d01.dlv", packedMap(mm6r::test::writeDlv(state)))
+                                    .entry("outa1.odm", packedMap(std::vector<std::byte>(16)))
+                                    .build());
+}
+
 // A game folder with three textures, two icons, a sprite and dsft.bin;
 // archive names in mixed letter case as in the original (one directory:
 // on a case-sensitive file system "DATA" and "data" would be two).
@@ -90,6 +126,7 @@ void writeGame(const TempDir& dir) {
                                       .directory("sprites08")
                                       .entry("gob", LodBuilder::spriteEntry("gob", 2, {{0, 1}, {0, 1}}, 1))
                                       .build());
+    writeMaps(dir);
 }
 
 } // namespace
@@ -148,6 +185,38 @@ TEST_CASE("AssetCatalog decodes images and colours sprites by palette") {
     CHECK(recoloured.value().at(0, 1) == Rgba8{255, 0, 0, 255});
     CHECK_FALSE(catalog.value().sprite("gob", 9).ok());
     CHECK_FALSE(catalog.value().sprite("nosuch").ok());
+}
+
+TEST_CASE("AssetCatalog lists indoor maps and loads geometry with state") {
+    const TempDir dir;
+    writeGame(dir);
+    const auto catalog = AssetCatalog::open(dir.path());
+    REQUIRE(catalog.ok());
+
+    const auto maps = catalog.value().indoorMaps();
+    REQUIRE(maps.size() == 1);
+    CHECK(maps[0] == "d01");
+
+    const auto map = catalog.value().indoorMap("D01");
+    if (!map) {
+        FAIL(map.error().message, " ", map.error().context);
+    }
+    CHECK(map.value().geometry.faces.size() == 1);
+    CHECK(map.value().geometry.faces[0].texture == "Bark");
+    CHECK(map.value().state.chests.size() == 1);
+    CHECK_FALSE(catalog.value().indoorMap("d02").ok());
+}
+
+TEST_CASE("AssetCatalog gives every mip level of a texture") {
+    const TempDir dir;
+    writeGame(dir);
+    const auto catalog = AssetCatalog::open(dir.path());
+    REQUIRE(catalog.ok());
+    const auto levels = catalog.value().textureLevels("bark");
+    REQUIRE(levels.size() == 1); // the fixture textures have one level
+    CHECK(levels[0].width() == 8);
+    CHECK(levels[0].height() == 4);
+    CHECK(catalog.value().textureLevels("missing").empty());
 }
 
 TEST_CASE("AssetCatalog fails without the archives") {
