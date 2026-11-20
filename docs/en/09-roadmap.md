@@ -39,7 +39,7 @@ Notation: `[ ]` — not done, `[x]` — done. Document references are in parenth
 
 - [x] Palettes, textures with mip levels → `core::Image` (03)
 - [x] UI icons with transparency
-- [ ] Sprites + `dsft.bin` (frames, palettes, groups) (03)
+- [x] Sprites + `dsft.bin` (frames, palettes, groups) (03)
 - [x] `mm6tool extract --png` for textures, icons, sprites
 - [ ] `tools/mm6viewer`: texture and sprite browser with animation (ImGui)
 
