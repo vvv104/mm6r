@@ -1,0 +1,93 @@
+#include "mm6r/tools/mm6tool.h"
+
+#include <doctest/doctest.h>
+
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <sstream>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "support/lod_builder.h"
+#include "support/temp_dir.h"
+
+using mm6r::test::LodBuilder;
+using mm6r::test::TempDir;
+namespace tools = mm6r::tools;
+
+namespace {
+
+struct Output {
+    int code = 0;
+    std::string out;
+    std::string err;
+};
+
+Output runTool(std::vector<std::string> args) {
+    const std::vector<std::string_view> views(args.begin(), args.end());
+    std::ostringstream out;
+    std::ostringstream err;
+    const int code = tools::run(views, out, err);
+    return {.code = code, .out = out.str(), .err = err.str()};
+}
+
+std::string readFile(const std::filesystem::path& path) {
+    std::ifstream in(path, std::ios::binary);
+    return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+}
+
+void writeArchive(const TempDir& dir) {
+    dir.write("icons.lod", LodBuilder("MMVI", "test")
+                               .directory("icons")
+                               .entry("Class.txt", "table")
+                               .entry("dsft.bin", "xy")
+                               .build());
+}
+
+} // namespace
+
+TEST_CASE("mm6tool without a command prints usage") {
+    const auto result = runTool({});
+    CHECK(result.code == tools::kExitUsage);
+    CHECK(result.err.find("usage") != std::string::npos);
+    CHECK(runTool({"bogus"}).code == tools::kExitUsage);
+    CHECK(runTool({"list"}).code == tools::kExitUsage);
+}
+
+TEST_CASE("mm6tool list prints every entry") {
+    TempDir dir;
+    writeArchive(dir);
+    const auto result = runTool({"list", (dir.path() / "icons.lod").string()});
+    CHECK(result.code == tools::kExitOk);
+    CHECK(result.out.find("Class.txt") != std::string::npos);
+    CHECK(result.out.find("dsft.bin") != std::string::npos);
+    CHECK(result.out.find("2 entries") != std::string::npos);
+}
+
+TEST_CASE("mm6tool list reports a missing archive") {
+    TempDir dir;
+    const auto result = runTool({"list", (dir.path() / "missing.lod").string()});
+    CHECK(result.code == tools::kExitFailure);
+    CHECK(result.err.find("missing.lod") != std::string::npos);
+}
+
+TEST_CASE("mm6tool extract writes each entry as stored") {
+    TempDir dir;
+    writeArchive(dir);
+    const auto outDir = dir.path() / "out";
+    const auto result = runTool({"extract", (dir.path() / "icons.lod").string(), outDir.string()});
+    CHECK(result.code == tools::kExitOk);
+    CHECK(readFile(outDir / "Class.txt") == "table");
+    CHECK(readFile(outDir / "dsft.bin") == "xy");
+}
+
+TEST_CASE("mm6tool extract refuses entry names that leave the directory") {
+    TempDir dir;
+    dir.write("bad.lod", LodBuilder("MMVI", "").directory("icons").entry("../evil.txt", "x").build());
+    const auto result =
+        runTool({"extract", (dir.path() / "bad.lod").string(), (dir.path() / "out").string()});
+    CHECK(result.code == tools::kExitFailure);
+    CHECK_FALSE(std::filesystem::exists(dir.path() / "evil.txt"));
+}

@@ -69,7 +69,7 @@
 
 ## Текстовые таблицы (`icons.lod`)
 
-Таблицы с разделителем TAB, первые строки — заголовки. Примеры: `items.txt`, `stditems.txt`, `spcitems.txt`, `spells.txt`, `monsters.txt`, `npcdata.txt`, `npcnews.txt`, `npctopic.txt`, `npctext.txt`, `2devents.txt` (дома/лавки/гильдии), `quests.txt`, `skilldes.txt`, `class.txt`, `stats.txt`, `trans.txt`, `hostile.txt`, `potion.txt`, `mapstats.txt`, `scroll.txt`, `merchant.txt`. Список и колонки **проверить** по реальным данным, прогнав `m6tool inventory`.
+Таблицы с разделителем TAB, первые строки — заголовки. Примеры: `items.txt`, `stditems.txt`, `spcitems.txt`, `spells.txt`, `monsters.txt`, `npcdata.txt`, `npcnews.txt`, `npctopic.txt`, `npctext.txt`, `2devents.txt` (дома/лавки/гильдии), `quests.txt`, `skilldes.txt`, `class.txt`, `stats.txt`, `trans.txt`, `hostile.txt`, `potion.txt`, `mapstats.txt`, `scroll.txt`, `merchant.txt`. Список и колонки **проверить** по реальным данным, прогнав `mm6tool inventory`.
 
 Парсер: `data::TabTable` (строки, колонки, типизированный доступ с проверкой), конкретные таблицы — отдельные классы с юнит-тестами на синтетических фикстурах.
 
@@ -79,7 +79,7 @@
 
 ## Порядок реализации
 
-1. LOD + zlib + каталог → `m6tool list/extract`.
+1. LOD + zlib + каталог → `mm6tool list/extract`.
 2. Палитры и текстуры → PNG-дамп (локально, не в git).
 3. Текстовые таблицы → JSON-дамп для отладки.
 4. Спрайты и `dsft.bin`.
