@@ -27,7 +27,7 @@ Format: question · what it affects · how to find out · status. A closed quest
 | ODM terrain height multiplier in MM6 | 03 |
 | Location of `global.evt` / `global.str` | 03 |
 | MM6 EVT opcode table and differences from MM7 | 03 |
-| List and columns of the text tables | 03 |
+| List and columns of the text tables | 03 — list closed (30 tables); columns checked per table |
 | Ticks per game minute | 02 |
 | Party height and unit scale | 05 |
 

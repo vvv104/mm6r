@@ -28,7 +28,7 @@ Notation: `[ ]` — not done, `[x]` — done. Document references are in parenth
 - [x] `data::BinaryReader` with bounds checking (03)
 - [x] `data::LodArchive`: header, directory, mmap, zlib (03)
 - [x] `mm6tool list`, `mm6tool extract` (raw files) (07)
-- [ ] `data::TabTable` + synthetic fixtures (03)
+- [x] `data::TabTable` + synthetic fixtures (03)
 - [ ] `mm6tool inventory`: list of files in all LODs with types and sizes → JSON/CSV (07)
 - [ ] Refine `03-data-formats.md` against real data: file list, versions, discrepancies
 - [x] Reference run of the original from the extracted data directory, without the installer: what it needs (registry keys, CD2 image, official patch) and running on Windows 11; steps in `reference-run.md` (golden values in M7 are taken from it)
