@@ -65,6 +65,46 @@ public:
         return out;
     }
 
+    // Entry with the 48-byte icons/bitmaps header (see mm6r/data/lod_entry.h)
+    // followed by `bodySize` zero bytes.
+    static std::vector<std::byte> headerEntry(std::string_view name, std::uint32_t pixelSize,
+                                              std::uint32_t dataSize, std::uint16_t width,
+                                              std::uint16_t height, std::uint32_t unpackedSize,
+                                              std::size_t bodySize) {
+        std::vector<std::byte> out(48 + bodySize);
+        writeText(out, 0, name, 16);
+        write32(out, 16, pixelSize);
+        write32(out, 20, dataSize);
+        write16(out, 24, width);
+        write16(out, 26, height);
+        write32(out, 40, unpackedSize);
+        return out;
+    }
+
+    static std::vector<std::byte> fileEntry(std::string_view name, std::uint32_t dataSize,
+                                            std::uint32_t unpackedSize) {
+        return headerEntry(name, 0, dataSize, 0, 0, unpackedSize, dataSize);
+    }
+
+    // Image: pixels (data) followed by a 768-byte palette.
+    static std::vector<std::byte> imageEntry(std::string_view name, std::uint16_t width, std::uint16_t height,
+                                             std::uint32_t dataSize) {
+        return headerEntry(name, std::uint32_t{width} * height, dataSize, width, height,
+                           std::uint32_t{width} * height, dataSize + 768);
+    }
+
+    static std::vector<std::byte> paletteEntry(std::string_view name) {
+        return headerEntry(name, 0, 0, 0, 0, 0, 768);
+    }
+
+    // games.lod entry: u32 packed size, u32 unpacked size, then the stream.
+    static std::vector<std::byte> mapEntry(std::uint32_t packedSize, std::uint32_t unpackedSize) {
+        std::vector<std::byte> out(8 + packedSize);
+        write32(out, 0, packedSize);
+        write32(out, 4, unpackedSize);
+        return out;
+    }
+
     static void write16(std::vector<std::byte>& out, std::size_t at, std::uint16_t value) {
         out[at] = static_cast<std::byte>(value & 0xFFu);
         out[at + 1] = static_cast<std::byte>(value >> 8u);

@@ -11,6 +11,7 @@ add_executable(mm6r_tests
     unit/data/test_lod_archive.cpp
     unit/data/test_lod_corpus.cpp
     unit/data/test_lod_entry.cpp
+    unit/data/test_lod_inventory.cpp
     unit/data/test_tab_table.cpp
     unit/data/test_tab_table_corpus.cpp
 )
@@ -20,8 +21,9 @@ target_include_directories(mm6r_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 
 # Tool tests exist only when the tools are built.
 if(TARGET mm6tool_lib)
+    find_package(nlohmann_json REQUIRED CONFIG)
     target_sources(mm6r_tests PRIVATE unit/tools/test_mm6tool.cpp)
-    target_link_libraries(mm6r_tests PRIVATE mm6tool_lib)
+    target_link_libraries(mm6r_tests PRIVATE mm6tool_lib nlohmann_json::nlohmann_json)
 endif()
 
 add_test(NAME unit COMMAND mm6r_tests)

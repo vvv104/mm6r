@@ -7,11 +7,12 @@
 
 | File | Contents |
 | --- | --- |
-| `data/bitmaps.lod` | World textures (8-bit with palette), palettes |
-| `data/sprites.lod` | Sprites: monsters, NPCs, trees, decorations, items on the ground |
-| `data/icons.lod` | UI, portraits, item and spell icons, text tables (`*.txt`), binary tables (`d*.bin`) |
-| `data/games.lod` | Maps: `*.odm`, `*.blv`, deltas `*.ddm`/`*.dlv`, scripts `*.evt`, strings `*.str` |
-| `data/new.lod` | (if present) — **verify** |
+| `data/bitmaps.lod` | World textures (8-bit with palette), palettes `pal*` |
+| `data/sprites.lod` | Sprites: monsters, NPCs, trees, decorations, items on the ground (`spriteLO.lod` — the low-detail install option) |
+| `data/icons.lod` | UI, portraits, item and spell icons, palettes, text tables (`*.txt`), binary tables (`d*.bin`), map scripts `*.evt` and their strings `*.str`, bitmap fonts `*.fnt`, full-screen pictures `*.pcx` |
+| `data/games.lod` | Maps: `*.odm`, `*.blv` and their initial state `*.ddm`/`*.dlv` |
+| `data/new.lod` | Not part of the installation: the game creates it when a game starts and keeps the current state there (directory `chapter`: map states `*.dlv`/`*.ddm` of visited maps, `party.bin`, `clock.bin`, `header.bin`, `npcdata.bin`, `overlay.bin`, `image.pcx`) |
+| `data/00 *.lod` | Optional archives of the GrayFace patch, loaded over the stock ones (`reference-run.md`) |
 | `sounds/audio.snd` | Sounds (WAV, some zlib-compressed) |
 | `anims/*.vid` | Containers with Smacker videos |
 | `music/*.mp3` or CD audio | Music (in the disc version — CD tracks; see open-questions) |
@@ -21,10 +22,10 @@
 An archive of one or more directories, each a flat list of entries. Verified on the MM6 archives (M1); the byte layout is in `src/data/include/mm6r/data/lod_archive.h`.
 
 - Header (256 bytes): signature `LOD\0`, version (`MMVI`; `GameMMVI` in `games.lod`), description (for example "Icons for MMVI."), unknown u32 = 100, directory count. The rest of the header holds uninitialised bytes.
-- Directory record (32 bytes, from offset 0x100): name, offset, size, entry count. Every MM6 archive has exactly one directory (`icons`, `bitmaps`, `sprites08`, `maps`).
-- Entry record (32 bytes): name (16 bytes, ASCIIZ), offset relative to the directory, size. Every entry lies inside its directory.
+- Directory record (32 bytes, from offset 0x100): name, offset, size, entry count. Every MM6 archive has exactly one directory (`icons`, `bitmaps`, `sprites08`, `maps`; `chapter` in `new.lod`).
+- Entry record (32 bytes): name (16 bytes, ASCIIZ), offset relative to the directory, size. Every entry lies inside its directory. Names are not guaranteed to be unique: `new.lod` written by the game holds `header.bin` twice (the second copy is zero-filled); a lookup by name returns the first entry.
 - Entry contents depend on the archive:
-  - `games.lod`: u32 packed size, u32 unpacked size, zlib stream (all 134 entries).
+  - `games.lod`: u32 packed size, u32 unpacked size, zlib stream (all 134 entries). Map states in `new.lod` use the same container; its other entries are stored raw.
   - `icons.lod`, `bitmaps.lod`: a 48-byte header (name, pixel size, data size, image fields, unpacked size at +40, flags at +44); unpacked size 0 means the data is stored as is. Files (tables, `.bin`) have pixel size 0 and entry size = 48 + data size; images also carry a 768-byte palette after the data.
   - `sprites.lod`: sprite format (header + RLE lines).
 

@@ -26,8 +26,9 @@ Error systemError(std::string_view what, int code, const std::filesystem::path& 
 #if defined(_WIN32)
 
 Result<MappedFile> MappedFile::open(const std::filesystem::path& path) {
-    HANDLE file = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING,
-                              FILE_ATTRIBUTE_NORMAL, nullptr);
+    // Share writing too: the original game keeps its archives open while it runs.
+    HANDLE file = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr,
+                              OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
     if (file == INVALID_HANDLE_VALUE) {
         return systemError("cannot open file", static_cast<int>(GetLastError()), path);
     }
