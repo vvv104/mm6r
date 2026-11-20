@@ -4,6 +4,7 @@ find_package(ZLIB REQUIRED)
 
 mm6r_add_module(core
     SOURCES
+        image.cpp
         log.cpp
         mapped_file.cpp
         png.cpp

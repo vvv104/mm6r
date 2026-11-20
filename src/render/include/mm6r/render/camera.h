@@ -1,0 +1,33 @@
+#pragma once
+
+#include "mm6r/core/types.h"
+
+#include <glm/mat4x4.hpp>
+
+namespace mm6r::render {
+
+// Free camera in map coordinates: right-handed, z up (05-rendering.md).
+// Yaw 0 looks along +x and grows towards +y (counter-clockwise seen from
+// above); pitch grows upwards and stays within +-89 degrees.
+class Camera {
+public:
+    Vec3 position{0.0f};
+    float yaw = 0.0f;               // radians
+    float pitch = 0.0f;             // radians
+    float fieldOfView = 1.0471976f; // vertical, radians (60 degrees)
+    float nearPlane = 16.0f;        // map units
+    float farPlane = 65536.0f;
+
+    [[nodiscard]] Vec3 forward() const;
+    [[nodiscard]] Vec3 right() const;
+
+    // Moves along the view direction, to the right, and up the world z axis.
+    void move(float forwardAmount, float rightAmount, float upAmount);
+    void turn(float yawDelta, float pitchDelta);
+
+    [[nodiscard]] glm::mat4 view() const;
+    // `homogeneousDepth`: clip depth -1..1 (OpenGL) instead of 0..1.
+    [[nodiscard]] glm::mat4 projection(float aspect, bool homogeneousDepth) const;
+};
+
+} // namespace mm6r::render

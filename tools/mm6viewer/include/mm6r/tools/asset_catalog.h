@@ -2,6 +2,8 @@
 
 #include "mm6r/core/image.h"
 #include "mm6r/core/result.h"
+#include "mm6r/data/blv.h"
+#include "mm6r/data/dlv.h"
 #include "mm6r/data/lod_archive.h"
 #include "mm6r/data/lod_image.h"
 #include "mm6r/data/sprite_frames.h"
@@ -18,14 +20,15 @@
 namespace mm6r::tools {
 
 // What mm6viewer can show from a game folder: the images of bitmaps.lod
-// (textures) and icons.lod (icons), the sprites of sprites.lod and the
-// animations of dsft.bin. Lists are sorted by name ignoring case.
+// (textures) and icons.lod (icons), the sprites of sprites.lod, the
+// animations of dsft.bin and the indoor maps of games.lod. Lists are sorted
+// by name ignoring case.
 class AssetCatalog {
 public:
     enum class Kind : std::uint8_t { Texture, Icon, Sprite };
 
-    // Opens <gameDir>/data/{bitmaps,icons,sprites}.lod (any letter case) and
-    // reads dsft.bin from icons.lod.
+    // Opens <gameDir>/data/{bitmaps,icons,sprites,games}.lod (any letter
+    // case) and reads dsft.bin from icons.lod.
     static core::Result<AssetCatalog> open(const std::filesystem::path& gameDir);
 
     [[nodiscard]] std::span<const std::string> names(Kind kind) const;
@@ -44,18 +47,35 @@ public:
     // First frame of every animation group, sorted by group name.
     [[nodiscard]] std::span<const std::size_t> animations() const noexcept { return m_animations; }
 
+    // Every mip level of a texture of bitmaps.lod as RGBA, level 0 first;
+    // empty if the texture does not exist or does not decode.
+    [[nodiscard]] std::vector<core::Image> textureLevels(std::string_view name) const;
+
+    // Names of the indoor maps (*.blv of games.lod) without the extension.
+    [[nodiscard]] std::span<const std::string> indoorMaps() const noexcept { return m_indoorMaps; }
+
+    struct IndoorMap {
+        data::BlvMap geometry;
+        data::DlvMap state;
+    };
+    // The map `name` (no extension, any letter case): <name>.blv and
+    // <name>.dlv.
+    [[nodiscard]] core::Result<IndoorMap> indoorMap(std::string_view name) const;
+
 private:
     AssetCatalog(data::LodArchive bitmaps, data::LodArchive icons, data::LodArchive sprites,
-                 data::SpriteFrameTable frames);
+                 data::LodArchive games, data::SpriteFrameTable frames);
 
     [[nodiscard]] const data::LodArchive& archive(Kind kind) const;
 
     data::LodArchive m_bitmaps;
     data::LodArchive m_icons;
     data::LodArchive m_sprites;
+    data::LodArchive m_games;
     data::SpriteFrameTable m_frames;
     std::array<std::vector<std::string>, 3> m_names;
     std::vector<std::size_t> m_animations;
+    std::vector<std::string> m_indoorMaps;
 };
 
 } // namespace mm6r::tools

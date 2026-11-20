@@ -1,7 +1,6 @@
 #include "mm6r/render/imgui_layer.h"
 
 #include "mm6r/render/imgui_input.h"
-#include "mm6r/render/shader_blob.h"
 #include "mm6r/shaders/imgui.h"
 
 #include <bgfx/bgfx.h>
@@ -12,41 +11,16 @@
 #include <algorithm>
 #include <cstring>
 
+#include "shader_program.h"
+
 namespace mm6r::render {
 
-using core::makeError;
 using core::Result;
 
 namespace {
 
 // Drawn after the world view (0).
 constexpr bgfx::ViewId kView = 1;
-
-// Shader variant names of cmake/shaders.cmake for a graphics API.
-const char* shaderProfile(bgfx::RendererType::Enum type) {
-    switch (type) {
-    case bgfx::RendererType::Direct3D11:
-    case bgfx::RendererType::Direct3D12:
-        return "dx11";
-    case bgfx::RendererType::Vulkan:
-        return "spirv";
-    case bgfx::RendererType::OpenGL:
-        return "glsl";
-    case bgfx::RendererType::Metal:
-        return "metal";
-    default:
-        return nullptr;
-    }
-}
-
-bgfx::ShaderHandle loadShader(const shaders::Blob* table, const char* profile) {
-    const auto bytes = findShader(table, profile);
-    if (bytes.empty()) {
-        return BGFX_INVALID_HANDLE;
-    }
-    // The bytes are static, so bgfx may reference them without a copy.
-    return bgfx::createShader(bgfx::makeRef(bytes.data(), static_cast<u32>(bytes.size())));
-}
 
 bgfx::TextureHandle textureHandle(ImTextureID id) {
     return bgfx::TextureHandle{static_cast<u16>(id)};
@@ -114,19 +88,13 @@ struct ImGuiLayer::State {
 ImGuiLayer::ImGuiLayer(std::unique_ptr<State> state) : m_state(std::move(state)) {}
 
 Result<std::unique_ptr<ImGuiLayer>> ImGuiLayer::create() {
-    const bgfx::RendererType::Enum backend = bgfx::getRendererType();
-    const char* profile = shaderProfile(backend);
-    if (profile == nullptr) {
-        return makeError("no debug UI shaders for this graphics API", bgfx::getRendererName(backend));
-    }
-    const bgfx::ShaderHandle vertex = loadShader(shaders::kShader_vs_imgui, profile);
-    const bgfx::ShaderHandle fragment = loadShader(shaders::kShader_fs_imgui, profile);
-    if (!bgfx::isValid(vertex) || !bgfx::isValid(fragment)) {
-        return makeError("debug UI shaders were not built for this graphics API", profile);
+    auto program = loadProgram(shaders::kShader_vs_imgui, shaders::kShader_fs_imgui);
+    if (!program) {
+        return program.error();
     }
 
     auto state = std::make_unique<State>();
-    state->program = bgfx::createProgram(vertex, fragment, true);
+    state->program = program.value();
     state->sampler = bgfx::createUniform("s_texture", bgfx::UniformType::Sampler);
     state->layout.begin()
         .add(bgfx::Attrib::Position, 2, bgfx::AttribType::Float)

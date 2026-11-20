@@ -1,13 +1,16 @@
-// mm6viewer: debug browser for the textures, icons, sprites and sprite
-// animations of a game folder.
+// mm6viewer: debug browser for the textures, icons, sprites, sprite
+// animations and indoor maps of a game folder.
 //
-//   mm6viewer <game dir> [textures|icons|sprites|animations <name>]
+//   mm6viewer <game dir> [textures|icons|sprites|animations|maps <name>]
 
+#include "mm6r/assets/indoor_mesh.h"
 #include "mm6r/core/log.h"
 #include "mm6r/data/lod_image.h"
 #include "mm6r/data/sprite_frames.h"
 #include "mm6r/platform/window.h"
+#include "mm6r/render/camera.h"
 #include "mm6r/render/imgui_layer.h"
+#include "mm6r/render/indoor_scene.h"
 #include "mm6r/render/renderer.h"
 #include "mm6r/render/texture.h"
 #include "mm6r/tools/asset_catalog.h"
@@ -17,10 +20,13 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <cmath>
 #include <cstdio>
 #include <exception>
 #include <format>
 #include <map>
+#include <memory>
+#include <numbers>
 #include <optional>
 #include <span>
 #include <string>
@@ -37,7 +43,18 @@ constexpr mm6r::u32 kBackground = 0x202020ff;
 // Assumed unit of dsft.bin frame times: 1/16 s (open-questions.md).
 constexpr double kFrameUnitsPerSecond = 16.0;
 
-constexpr std::array<const char*, 4> kTabs{"Textures", "Icons", "Sprites", "Animations"};
+constexpr std::array<const char*, 5> kTabs{"Textures", "Icons", "Sprites", "Animations", "Maps"};
+constexpr int kAnimationsTab = 3;
+constexpr int kMapsTab = 4;
+
+// Free camera: map units per second, radians per pixel of mouse motion.
+constexpr float kCameraSpeed = 1024.0f;
+constexpr float kFastFactor = 4.0f;
+constexpr float kLookSpeed = 0.004f;
+// Eye height above the party start (map units) and the angle unit of the
+// map data (a full turn is 2048, as in MM7; check in M5).
+constexpr float kEyeHeight = 160.0f;
+constexpr float kAngleUnits = 2048.0f;
 // dsft.bin views: images 0 (front) to 4 (back); 5-7 reuse 3-1, mirrored when
 // the frame says so. Which side 1-3 face is not known yet.
 constexpr std::array<const char*, 8> kDirections{"0 front", "1",        "2",        "3",
@@ -70,7 +87,7 @@ public:
     explicit Viewer(const AssetCatalog& catalog) : m_catalog(catalog) {}
 
     // Selects the item `name` (ignoring case) of the list `tab` ("textures",
-    // "icons", "sprites", "animations"); false if there is none.
+    // "icons", "sprites", "animations", "maps"); false if there is none.
     bool open(std::string_view tab, std::string_view name) {
         std::size_t tabIndex = 0;
         while (tabIndex < kTabs.size() && !equalIgnoreCase(kTabs[tabIndex], tab)) {
@@ -81,9 +98,7 @@ public:
         }
         m_tab = static_cast<int>(tabIndex);
         for (std::size_t i = 0; i < itemCount(); ++i) {
-            const std::string_view item =
-                animations() ? std::string_view(m_catalog.frames().frames()[m_catalog.animations()[i]].group)
-                             : std::string_view(m_catalog.names(kind())[i]);
+            const std::string_view item = listName(i);
             if (equalIgnoreCase(item, name)) {
                 select(static_cast<int>(i));
                 m_scrollToSelection = true;
@@ -95,11 +110,20 @@ public:
 
     void draw(float deltaSeconds) {
         const ImGuiViewport* viewport = ImGui::GetMainViewport();
-        ImGui::SetNextWindowPos(viewport->WorkPos);
-        ImGui::SetNextWindowSize(viewport->WorkSize);
         constexpr ImGuiWindowFlags kFlags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove |
                                             ImGuiWindowFlags_NoSavedSettings |
                                             ImGuiWindowFlags_NoBringToFrontOnFocus;
+        ImGui::SetNextWindowPos(viewport->WorkPos);
+        if (maps()) {
+            // The map is drawn behind the interface; only the list covers it.
+            ImGui::SetNextWindowSize(ImVec2(em(29.0f), viewport->WorkSize.y));
+            ImGui::Begin("mm6viewer", nullptr, kFlags);
+            drawList();
+            ImGui::End();
+            drawMapInfo();
+            return;
+        }
+        ImGui::SetNextWindowSize(viewport->WorkSize);
         ImGui::Begin("mm6viewer", nullptr, kFlags);
         drawList();
         ImGui::SameLine();
@@ -107,9 +131,82 @@ public:
         ImGui::End();
     }
 
+    // Camera input while the map tab is shown and ImGui does not use it.
+    void handleEvent(const mm6r::platform::Event& event, bool uiMouse, bool uiKeyboard) {
+        using mm6r::platform::Event;
+        using mm6r::platform::Key;
+        switch (event.type) {
+        case Event::Type::KeyDown:
+        case Event::Type::KeyUp: {
+            const bool down = event.type == Event::Type::KeyDown;
+            m_fast = (event.modifiers & mm6r::platform::kModShift) != 0;
+            if (down && uiKeyboard) {
+                break;
+            }
+            for (const auto& [key, held] :
+                 {std::pair{Key::W, &m_forward}, std::pair{Key::S, &m_back}, std::pair{Key::A, &m_left},
+                  std::pair{Key::D, &m_right}, std::pair{Key::E, &m_up}, std::pair{Key::Q, &m_down}}) {
+                if (event.key == key) {
+                    *held = down;
+                }
+            }
+            break;
+        }
+        case Event::Type::MouseDown:
+            if (event.button == mm6r::platform::MouseButton::Right && !uiMouse) {
+                m_looking = true;
+            }
+            break;
+        case Event::Type::MouseUp:
+            if (event.button == mm6r::platform::MouseButton::Right) {
+                m_looking = false;
+            }
+            break;
+        case Event::Type::MouseMoved:
+            if (m_looking && maps()) {
+                const mm6r::Vec2 delta = event.position - m_mouse;
+                m_camera.turn(-delta.x * kLookSpeed, -delta.y * kLookSpeed);
+            }
+            m_mouse = event.position;
+            break;
+        default:
+            break;
+        }
+    }
+
+    void update(float deltaSeconds) {
+        if (!maps() || !m_scene) {
+            return;
+        }
+        const float step = kCameraSpeed * (m_fast ? kFastFactor : 1.0f) * deltaSeconds;
+        const auto axis = [](bool plus, bool minus) { return (plus ? 1.0f : 0.0f) - (minus ? 1.0f : 0.0f); };
+        m_camera.move(axis(m_forward, m_back) * step, axis(m_right, m_left) * step,
+                      axis(m_up, m_down) * step);
+    }
+
+    // Between Renderer::beginFrame and the ImGui layer.
+    void drawWorld(mm6r::IVec2 viewport) const {
+        if (maps() && m_scene) {
+            m_scene->draw(m_camera, viewport);
+        }
+    }
+
 private:
     [[nodiscard]] AssetCatalog::Kind kind() const { return static_cast<AssetCatalog::Kind>(m_tab); }
-    [[nodiscard]] bool animations() const { return m_tab == 3; }
+    [[nodiscard]] bool animations() const { return m_tab == kAnimationsTab; }
+    [[nodiscard]] bool maps() const { return m_tab == kMapsTab; }
+
+    // Name an item is opened by: the group name of an animation, the entry name
+    // otherwise.
+    [[nodiscard]] std::string_view listName(std::size_t index) const {
+        if (animations()) {
+            return m_catalog.frames().frames()[m_catalog.animations()[index]].group;
+        }
+        if (maps()) {
+            return m_catalog.indoorMaps()[index];
+        }
+        return m_catalog.names(kind())[index];
+    }
 
     [[nodiscard]] std::string itemName(std::size_t index) const {
         if (animations()) {
@@ -117,11 +214,17 @@ private:
             const auto group = m_catalog.frames().group(first);
             return std::format("{} ({})", group.front().group, group.size());
         }
+        if (maps()) {
+            return m_catalog.indoorMaps()[index];
+        }
         return m_catalog.names(kind())[index];
     }
 
     [[nodiscard]] std::size_t itemCount() const {
-        return animations() ? m_catalog.animations().size() : m_catalog.names(kind()).size();
+        if (animations()) {
+            return m_catalog.animations().size();
+        }
+        return maps() ? m_catalog.indoorMaps().size() : m_catalog.names(kind()).size();
     }
 
     void select(int item) {
@@ -130,6 +233,85 @@ private:
         m_image.reset();
         m_level = 0;
         m_time = 0.0;
+        m_scene.reset();
+        m_mapStatus.clear();
+        if (maps() && item >= 0) {
+            openMap(m_catalog.indoorMaps()[static_cast<std::size_t>(item)]);
+        }
+    }
+
+    void openMap(const std::string& name) {
+        const auto map = m_catalog.indoorMap(name);
+        if (!map) {
+            m_mapStatus = map.error().message + " " + map.error().context;
+            return;
+        }
+        // Each texture is decoded once for both its size and its levels.
+        std::map<std::string, std::vector<mm6r::core::Image>> textures;
+        const auto levels = [&](std::string_view texture) -> const std::vector<mm6r::core::Image>& {
+            auto [it, fresh] = textures.try_emplace(std::string(texture));
+            if (fresh) {
+                it->second = m_catalog.textureLevels(texture);
+            }
+            return it->second;
+        };
+        const auto mesh = mm6r::assets::buildIndoorMesh(
+            map.value().geometry, &map.value().state,
+            [&](std::string_view texture) -> std::optional<mm6r::IVec2> {
+                const auto& l = levels(texture);
+                if (l.empty()) {
+                    return std::nullopt;
+                }
+                return mm6r::IVec2(static_cast<int>(l[0].width()), static_cast<int>(l[0].height()));
+            });
+        auto scene =
+            render::IndoorScene::create(mesh, [&](std::string_view texture) { return levels(texture); });
+        if (!scene) {
+            m_mapStatus = scene.error().message + " " + scene.error().context;
+            return;
+        }
+        m_scene = std::move(scene).value();
+        m_mapStatus = std::format("{}: {} faces, {} sectors, {} textures, {} triangles", name,
+                                  map.value().geometry.faces.size(), map.value().geometry.sectors.size(),
+                                  m_scene->batchCount(), m_scene->triangleCount());
+        placeCamera(map.value().geometry, mesh);
+    }
+
+    // At the party start if the map has one, else above the middle of the map.
+    void placeCamera(const mm6r::data::BlvMap& geometry, const mm6r::assets::IndoorMesh& mesh) {
+        m_camera = render::Camera();
+        for (const auto& decoration : geometry.decorations) {
+            if (equalIgnoreCase(decoration.name, "Party Start")) {
+                m_camera.position = {static_cast<float>(decoration.position[0]),
+                                     static_cast<float>(decoration.position[1]),
+                                     static_cast<float>(decoration.position[2]) + kEyeHeight};
+                m_camera.yaw =
+                    static_cast<float>(decoration.rotation) * 2.0f * std::numbers::pi_v<float> / kAngleUnits;
+                return;
+            }
+        }
+        m_camera.position = (mesh.boundsMin + mesh.boundsMax) * 0.5f;
+    }
+
+    void drawMapInfo() const {
+        const ImGuiViewport* viewport = ImGui::GetMainViewport();
+        ImGui::SetNextWindowPos(
+            ImVec2(viewport->WorkPos.x + viewport->WorkSize.x - em(1.0f), viewport->WorkPos.y + em(1.0f)),
+            ImGuiCond_Always, ImVec2(1.0f, 0.0f));
+        ImGui::SetNextWindowBgAlpha(0.6f);
+        constexpr ImGuiWindowFlags kFlags =
+            ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize |
+            ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav;
+        ImGui::Begin("map info", nullptr, kFlags);
+        ImGui::TextUnformatted(m_mapStatus.empty() ? "Select a map on the left." : m_mapStatus.c_str());
+        if (m_scene) {
+            ImGui::Text(
+                "camera %.0f %.0f %.0f  yaw %.0f  pitch %.0f", static_cast<double>(m_camera.position.x),
+                static_cast<double>(m_camera.position.y), static_cast<double>(m_camera.position.z),
+                static_cast<double>(m_camera.yaw * 57.2958f), static_cast<double>(m_camera.pitch * 57.2958f));
+            ImGui::TextUnformatted("WASD move, Q/E down/up, Shift faster, right mouse button to look");
+        }
+        ImGui::End();
     }
 
     void drawList() {
@@ -375,6 +557,18 @@ private:
     float m_speed = 1.0f;
     double m_time = 0.0;
     std::map<std::string, Picture> m_pictures;
+    std::unique_ptr<render::IndoorScene> m_scene; // selected map
+    std::string m_mapStatus;
+    render::Camera m_camera;
+    bool m_forward = false;
+    bool m_back = false;
+    bool m_left = false;
+    bool m_right = false;
+    bool m_up = false;
+    bool m_down = false;
+    bool m_fast = false;
+    bool m_looking = false;
+    mm6r::Vec2 m_mouse{0.0f};
     std::optional<mm6r::core::Result<mm6r::data::LodImage>> m_image; // selected texture or icon
 };
 
@@ -386,7 +580,7 @@ int fail(const mm6r::core::Error& error) {
 int run(int argc, char** argv) {
     const std::span<char*> args(argv, static_cast<std::size_t>(argc));
     if (args.size() != 2 && args.size() != 4) {
-        std::fputs("usage: mm6viewer <game dir> [textures|icons|sprites|animations <name>]\n", stderr);
+        std::fputs("usage: mm6viewer <game dir> [textures|icons|sprites|animations|maps <name>]\n", stderr);
         return 2;
     }
     const auto catalog = AssetCatalog::open(args[1]);
@@ -420,6 +614,7 @@ int run(int argc, char** argv) {
     while (running) {
         while (const auto event = mm6r::platform::pollEvent()) {
             layer.value()->handleEvent(*event);
+            viewer.handleEvent(*event, layer.value()->wantsMouse(), layer.value()->wantsKeyboard());
             using Type = mm6r::platform::Event::Type;
             const bool escape = event->type == Type::KeyDown && event->key == mm6r::platform::Key::Escape &&
                                 !layer.value()->wantsKeyboard();
@@ -433,9 +628,11 @@ int run(int argc, char** argv) {
         const float delta = std::chrono::duration<float>(now - last).count();
         last = now;
 
+        viewer.update(delta);
         layer.value()->beginFrame(window.value()->pixelSize(), window.value()->displayScale(), delta);
         viewer.draw(delta);
         renderer.value()->beginFrame(kBackground);
+        viewer.drawWorld(window.value()->pixelSize());
         layer.value()->render();
         render::Renderer::endFrame();
     }

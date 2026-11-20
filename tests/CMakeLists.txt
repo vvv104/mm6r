@@ -3,6 +3,7 @@ find_package(doctest REQUIRED CONFIG)
 add_executable(mm6r_tests
     unit/main.cpp
     unit/assets/test_indoor_mesh.cpp
+    unit/core/test_image.cpp
     unit/core/test_log.cpp
     unit/core/test_mapped_file.cpp
     unit/core/test_png.cpp
@@ -26,6 +27,7 @@ add_executable(mm6r_tests
     unit/data/test_tab_table.cpp
     unit/data/test_tab_table_corpus.cpp
     unit/platform/test_events.cpp
+    unit/render/test_camera.cpp
     unit/render/test_imgui_input.cpp
     unit/render/test_shader_blob.cpp
 )
