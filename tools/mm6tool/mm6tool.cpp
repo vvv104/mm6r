@@ -1,6 +1,8 @@
 #include "mm6r/tools/mm6tool.h"
 
+#include "mm6r/core/png.h"
 #include "mm6r/data/lod_archive.h"
+#include "mm6r/data/lod_image.h"
 #include "mm6r/data/lod_inventory.h"
 
 #include <nlohmann/json.hpp>
@@ -23,7 +25,9 @@ constexpr std::string_view kUsage =
     "\n"
     "commands:\n"
     "  list <archive.lod>                list entries: name, size, directory\n"
-    "  extract <archive.lod> <directory> write every entry as stored\n"
+    "  extract [--png] <archive.lod> <directory>\n"
+    "                                    write every entry as stored; with --png,\n"
+    "                                    images as <name>.png\n"
     "  inventory <game dir> [<out dir>]  describe every entry of <game dir>/data/*.lod\n"
     "                                    into inventory.json and inventory.csv\n";
 
@@ -59,8 +63,17 @@ int list(const std::filesystem::path& path, std::ostream& out, std::ostream& err
     return kExitOk;
 }
 
-int extract(const std::filesystem::path& path, const std::filesystem::path& directory, std::ostream& out,
-            std::ostream& err) {
+core::Result<void> writeFile(const std::filesystem::path& path, std::span<const std::byte> bytes) {
+    std::ofstream file(path, std::ios::binary);
+    file.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+    if (!file) {
+        return core::makeError("cannot write file", path.string());
+    }
+    return {};
+}
+
+int extract(const std::filesystem::path& path, const std::filesystem::path& directory, bool png,
+            std::ostream& out, std::ostream& err) {
     const auto archive = data::LodArchive::open(path);
     if (!archive) {
         return fail(err, archive.error());
@@ -70,18 +83,36 @@ int extract(const std::filesystem::path& path, const std::filesystem::path& dire
     if (error) {
         return fail(err, core::makeError("cannot create directory: " + error.message(), directory.string()));
     }
-    for (const auto& entry : archive.value().entries()) {
+    const auto infos = data::describeEntries(archive.value(), path.filename().string());
+    const auto entries = archive.value().entries();
+    int images = 0;
+    for (std::size_t i = 0; i < entries.size(); ++i) {
+        const auto& entry = entries[i];
         if (!isSafeFileName(entry.name)) {
             return fail(err, core::makeError("unsafe entry name", entry.name));
         }
         const auto bytes = archive.value().data(entry);
-        std::ofstream file(directory / entry.name, std::ios::binary);
-        file.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
-        if (!file) {
-            return fail(err, core::makeError("cannot write file", (directory / entry.name).string()));
+        if (png && infos[i].kind == data::LodEntryKind::Image) {
+            const auto image = data::decodeLodImage(bytes, entry.name);
+            if (!image) {
+                return fail(err, image.error());
+            }
+            const auto encoded = core::encodePng(data::toImage(image.value()));
+            if (auto written = writeFile(directory / (entry.name + ".png"), encoded); !written) {
+                return fail(err, written.error());
+            }
+            ++images;
+            continue;
+        }
+        if (auto written = writeFile(directory / entry.name, bytes); !written) {
+            return fail(err, written.error());
         }
     }
-    out << std::format("{} entries extracted to {}\n", archive.value().entries().size(), directory.string());
+    out << std::format("{} entries extracted to {}", entries.size(), directory.string());
+    if (png) {
+        out << std::format(" ({} as PNG)", images);
+    }
+    out << '\n';
     return kExitOk;
 }
 
@@ -189,7 +220,10 @@ int run(std::span<const std::string_view> args, std::ostream& out, std::ostream&
         return list(std::filesystem::path(args[1]), out, err);
     }
     if (command == "extract" && args.size() == 3) {
-        return extract(std::filesystem::path(args[1]), std::filesystem::path(args[2]), out, err);
+        return extract(std::filesystem::path(args[1]), std::filesystem::path(args[2]), false, out, err);
+    }
+    if (command == "extract" && args.size() == 4 && args[1] == "--png") {
+        return extract(std::filesystem::path(args[2]), std::filesystem::path(args[3]), true, out, err);
     }
     if (command == "inventory" && (args.size() == 2 || args.size() == 3)) {
         const std::filesystem::path outDir = args.size() == 3 ? std::filesystem::path(args[2]) : ".";

@@ -111,6 +111,18 @@ TEST_CASE("decodeLodPalette reads a pal entry") {
     CHECK_FALSE(decodeLodPalette(std::vector<std::byte>(100), "short").ok());
 }
 
+TEST_CASE("toImage makes index 0 transparent for colour-keyed images only") {
+    const auto keyed = decodeLodImage(imageEntry(4, 2, 1, false, 0, mm6r::data::kLodImageColorKey), "item");
+    REQUIRE(keyed.ok());
+    const auto rgba = toImage(keyed.value());
+    CHECK(rgba.at(0, 0).a == 0); // index 0
+    CHECK(rgba.at(1, 0) == Rgba8{1, 254, 0, 255});
+
+    const auto opaque = decodeLodImage(imageEntry(4, 2, 1, false, 0, 0x10), "button");
+    REQUIRE(opaque.ok());
+    CHECK(toImage(opaque.value()).at(0, 0) == Rgba8{0, 255, 0, 255});
+}
+
 TEST_CASE("toImage maps indices through the palette") {
     const auto image = decodeLodImage(imageEntry(16, 8, 4, true), "tex");
     REQUIRE(image.ok());

@@ -1,13 +1,16 @@
 find_package(glm REQUIRED CONFIG)
 find_package(spdlog REQUIRED CONFIG)
+find_package(ZLIB REQUIRED)
 
 mm6r_add_module(core
     SOURCES
         log.cpp
         mapped_file.cpp
+        png.cpp
         random.cpp
         vfs.cpp
     DEPS
         glm::glm
         spdlog::spdlog
+        ZLIB::ZLIB
 )

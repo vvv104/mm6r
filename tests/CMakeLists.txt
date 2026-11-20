@@ -4,6 +4,7 @@ add_executable(mm6r_tests
     unit/main.cpp
     unit/core/test_log.cpp
     unit/core/test_mapped_file.cpp
+    unit/core/test_png.cpp
     unit/core/test_random.cpp
     unit/core/test_result.cpp
     unit/core/test_vfs.cpp
