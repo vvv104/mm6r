@@ -78,7 +78,7 @@ Parser: `data::TabTable` splits a table into rows and cells and keeps the origin
 
 ## Original saves
 
-The `.mm6` format is a LOD-like archive with the party state and map deltas. Import support is an optional task (M9+).
+A `.mm6` save is a LOD archive with directory `chapter`, the same layout as `new.lod`: `party.bin`, `clock.bin`, `header.bin`, `npcdata.bin`, `overlay.bin`, the states of visited maps (`*.dlv`, `*.ddm`, packed like in `games.lod`) and `image.pcx`. Importing them is a goal (ADR-0010): the party in M7, the rest in M9. Parsers keep the fields they do not interpret, so that export stays possible.
 
 ## Implementation order
 

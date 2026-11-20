@@ -91,6 +91,7 @@ Notation: `[ ]` — not done, `[x]` — done. Document references are in parenth
 - [ ] `rules`: loader, merge patch, JSON Schema, validation, hash (04)
 - [ ] `rules/mm6.json` with the real values of the original (04)
 - [ ] Characters: stats, skills, levels, conditions, `collectEffects` (04, 08)
+- [ ] Import of the party from an original save (`party.bin` of a `.mm6`): characters, skills, items; unknown fields kept (ADR-0010)
 - [ ] Items: tables, generation, properties, inventory grid, equipment (08)
 - [ ] Party creation with rules profile selection (06)
 - [ ] UI framework: JSON layout, anchors, bindings, commands (06)
@@ -116,6 +117,7 @@ Notation: `[ ]` — not done, `[x]` — done. Document references are in parenth
 - [ ] Time, rest, food, day/night cycle, respawn and shop restocking (08)
 - [ ] Travel (stables, ships), class promotion (08)
 - [ ] Save/load, autosave, version migrations (08)
+- [ ] Full import of original saves: time, map states, NPCs; corpus test on saves from the reference run; decision on export (ADR-0010)
 - [ ] Sound, music, video clips (08)
 - [ ] Main menu, settings, key bindings
 - [ ] Playthrough of the whole game (console cheats allowed to speed it up) — the list of found discrepancies with the original is closed or entered in open-questions
