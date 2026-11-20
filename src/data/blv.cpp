@@ -1,11 +1,10 @@
 #include "mm6r/data/blv.h"
 
-#include "mm6r/data/binary_reader.h"
-
 #include <algorithm>
 #include <format>
 #include <optional>
-#include <utility>
+
+#include "record_reader.h"
 
 namespace mm6r::data {
 
@@ -27,80 +26,7 @@ constexpr std::size_t kFaceNameSize = 10;
 constexpr std::size_t kExtraNameSize = 10;
 constexpr std::size_t kDecorationNameSize = 32;
 
-// BinaryReader that remembers the first failure, so a record can be read
-// field by field and checked once.
-class Reader {
-public:
-    Reader(std::span<const std::byte> bytes, const std::string& source) : m_reader(bytes, source) {}
-
-    template <typename T>
-    T get() {
-        if (m_error) {
-            return T{};
-        }
-        auto value = m_reader.read<T>();
-        if (!value) {
-            m_error = value.error();
-            return T{};
-        }
-        return value.value();
-    }
-
-    std::string text(std::size_t length) {
-        if (m_error) {
-            return {};
-        }
-        auto value = m_reader.readFixedString(length);
-        if (!value) {
-            m_error = value.error();
-            return {};
-        }
-        return std::move(value).value();
-    }
-
-    std::span<const std::byte> bytes(std::size_t count) {
-        if (m_error) {
-            return {};
-        }
-        auto value = m_reader.readBytes(count);
-        if (!value) {
-            m_error = value.error();
-            return {};
-        }
-        return value.value();
-    }
-
-    void skip(std::size_t count) { (void)bytes(count); }
-
-    // A record count, checked against the bytes left so that garbage cannot
-    // make the parser allocate without bound.
-    std::size_t count(std::size_t recordSize, const char* what) {
-        const auto value = get<std::uint32_t>();
-        if (!m_error && std::size_t{value} * recordSize > m_reader.remaining()) {
-            fail(std::format("{} count {} exceeds the data", what, value));
-        }
-        return m_error ? 0 : value;
-    }
-
-    void fail(std::string message) {
-        if (!m_error) {
-            m_error = makeError(std::move(message), m_source);
-        }
-    }
-
-    void setSource(std::string source) { m_source = std::move(source); }
-    [[nodiscard]] bool failed() const { return m_error.has_value(); }
-    [[nodiscard]] const core::Error& error() const { return *m_error; }
-    [[nodiscard]] std::size_t position() const { return m_reader.position(); }
-    [[nodiscard]] bool atEnd() const { return m_reader.atEnd(); }
-
-private:
-    BinaryReader m_reader;
-    std::optional<core::Error> m_error;
-    std::string m_source;
-};
-
-BlvBox readBox(Reader& in) {
+BlvBox readBox(RecordReader& in) {
     BlvBox box;
     box.minX = in.get<std::int16_t>();
     box.maxX = in.get<std::int16_t>();
@@ -112,7 +38,7 @@ BlvBox readBox(Reader& in) {
 }
 
 // Face record without its per-vertex data; returns the stored vertex count.
-std::size_t readFace(Reader& in, BlvFace& face) {
+std::size_t readFace(RecordReader& in, BlvFace& face) {
     for (auto& n : face.normal) {
         n = in.get<std::int32_t>();
     }
@@ -134,7 +60,7 @@ std::size_t readFace(Reader& in, BlvFace& face) {
 }
 
 template <typename T>
-std::vector<T> readArray(Reader& in, std::size_t count) {
+std::vector<T> readArray(RecordReader& in, std::size_t count) {
     std::vector<T> values(count);
     for (auto& v : values) {
         v = static_cast<T>(in.get<std::int16_t>());
@@ -144,7 +70,7 @@ std::vector<T> readArray(Reader& in, std::size_t count) {
 
 // The 6 per-vertex arrays of a face: n + 1 entries each, the last one
 // repeating the first. A face stored with 0 vertices keeps empty arrays.
-void readFaceData(Reader& in, BlvFace& face, std::size_t vertexCount) {
+void readFaceData(RecordReader& in, BlvFace& face, std::size_t vertexCount) {
     const auto array = [&in, vertexCount]<typename T>(std::vector<T>& out) {
         out = readArray<T>(in, vertexCount);
         in.skip(2); // closing repeat (or a garbage id when there are no vertices)
@@ -157,7 +83,7 @@ void readFaceData(Reader& in, BlvFace& face, std::size_t vertexCount) {
     array(face.textureV);
 }
 
-void readFaceExtra(Reader& in, BlvFaceExtra& extra) {
+void readFaceExtra(RecordReader& in, BlvFaceExtra& extra) {
     const auto record = in.bytes(kFaceExtraSize);
     if (record.size() != kFaceExtraSize) {
         return;
@@ -174,7 +100,7 @@ void readFaceExtra(Reader& in, BlvFaceExtra& extra) {
 }
 
 // Sector record; returns the list lengths (floors..lights, 11 entries).
-std::array<std::uint16_t, 11> readSector(Reader& in, BlvSector& sector) {
+std::array<std::uint16_t, 11> readSector(RecordReader& in, BlvSector& sector) {
     sector.flags = in.get<std::uint32_t>();
     std::array<std::uint16_t, 11> counts{};
     for (std::size_t list = 0; list < counts.size(); ++list) {
@@ -193,7 +119,7 @@ std::array<std::uint16_t, 11> readSector(Reader& in, BlvSector& sector) {
     return counts;
 }
 
-std::vector<std::uint16_t> readIds(Reader& in, std::size_t count) {
+std::vector<std::uint16_t> readIds(RecordReader& in, std::size_t count) {
     std::vector<std::uint16_t> ids(count);
     for (auto& id : ids) {
         id = in.get<std::uint16_t>();
@@ -242,8 +168,7 @@ std::optional<std::string> checkReferences(const BlvMap& map) {
 } // namespace
 
 Result<BlvMap> parseBlv(std::span<const std::byte> bytes, const std::string& source) {
-    Reader in(bytes, source);
-    in.setSource(source);
+    RecordReader in(bytes, source);
     BlvMap map;
 
     in.skip(kHeaderTextSize);

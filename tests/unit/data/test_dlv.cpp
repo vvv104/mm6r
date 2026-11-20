@@ -1,0 +1,128 @@
+#include "mm6r/data/dlv.h"
+
+#include <doctest/doctest.h>
+
+#include <cstddef>
+#include <cstdint>
+#include <ostream>
+#include <string>
+#include <vector>
+
+#include "support/dlv_writer.h"
+
+using mm6r::data::BlvMap;
+using mm6r::data::DlvDoor;
+using mm6r::data::DlvMap;
+using mm6r::data::parseDlv;
+
+namespace {
+
+// Geometry the state refers to: 4 vertices, 2 faces, 2 sectors, 2 doors.
+BlvMap geometry(std::uint32_t doorDataSize) {
+    BlvMap map;
+    map.vertices.resize(4);
+    map.faces.resize(2);
+    map.sectors.resize(2);
+    map.doorCount = 2;
+    map.doorDataSize = doorDataSize;
+    return map;
+}
+
+DlvMap sampleState() {
+    DlvMap map;
+    map.monsters.resize(1);
+    map.monsters[0].name = "Lord Tantalus";
+    map.monsters[0].raw[100] = std::byte{7};
+    map.objects.resize(1);
+    map.objects[0].raw[3] = std::byte{9};
+    map.chests.resize(1);
+    map.chests[0].type = 7;
+    map.chests[0].flags = 1;
+    map.chests[0].items[0] = std::byte{0x2A};
+    map.chests[0].inventory[5] = -3;
+
+    DlvDoor lift;
+    lift.id = 4;
+    lift.direction = {0, 0, 0x10000};
+    lift.moveLength = 250;
+    lift.openSpeed = 85;
+    lift.closeSpeed = 85;
+    lift.state = 2;
+    lift.vertices = {1, 3};
+    lift.faces = {0};
+    lift.sectors = {1};
+    lift.textureDeltaU = {16};
+    lift.textureDeltaV = {-16};
+    lift.xOffsets = {10, 30};
+    lift.yOffsets = {11, 31};
+    lift.zOffsets = {12, 32};
+    map.doors = {lift, DlvDoor{}};
+    map.eventVariables[0] = std::byte{1};
+    map.time[55] = std::byte{2};
+    return map;
+}
+
+} // namespace
+
+TEST_CASE("parseDlv reads monsters, objects, chests and doors") {
+    const auto state = sampleState();
+    const auto bytes = mm6r::test::writeDlv(state);
+    const auto parsed = parseDlv(bytes, geometry(mm6r::test::dlvDoorDataSize(state.doors)), "test.dlv");
+    if (!parsed) {
+        FAIL(parsed.error().message, " ", parsed.error().context);
+    }
+    const DlvMap& map = parsed.value();
+
+    REQUIRE(map.monsters.size() == 1);
+    CHECK(map.monsters[0].name == "Lord Tantalus");
+    CHECK(map.monsters[0].raw[100] == std::byte{7});
+    REQUIRE(map.objects.size() == 1);
+    CHECK(map.objects[0].raw[3] == std::byte{9});
+    REQUIRE(map.chests.size() == 1);
+    CHECK(map.chests[0].type == 7);
+    CHECK(map.chests[0].flags == 1);
+    CHECK(map.chests[0].items[0] == std::byte{0x2A});
+    CHECK(map.chests[0].inventory[5] == -3);
+
+    REQUIRE(map.doors.size() == 2);
+    const auto& lift = map.doors[0];
+    CHECK(lift.id == 4);
+    CHECK(lift.direction[2] == 0x10000);
+    CHECK(lift.moveLength == 250);
+    CHECK(lift.openSpeed == 85);
+    CHECK(lift.state == 2);
+    CHECK(lift.vertices == std::vector<std::uint16_t>{1, 3});
+    CHECK(lift.faces == std::vector<std::uint16_t>{0});
+    CHECK(lift.sectors == std::vector<std::uint16_t>{1});
+    CHECK(lift.textureDeltaU == std::vector<std::int16_t>{16});
+    CHECK(lift.textureDeltaV == std::vector<std::int16_t>{-16});
+    CHECK(lift.xOffsets == std::vector<std::int16_t>{10, 30});
+    CHECK(lift.zOffsets == std::vector<std::int16_t>{12, 32});
+    CHECK(map.doors[1].vertices.empty());
+    CHECK(map.eventVariables[0] == std::byte{1});
+    CHECK(map.time[55] == std::byte{2});
+}
+
+TEST_CASE("parseDlv rejects data that disagrees with the map") {
+    const auto state = sampleState();
+    const auto bytes = mm6r::test::writeDlv(state);
+    const auto size = mm6r::test::dlvDoorDataSize(state.doors);
+
+    CHECK_FALSE(parseDlv(bytes, geometry(size + 2), "test.dlv").ok());
+    auto truncated = bytes;
+    truncated.pop_back();
+    CHECK_FALSE(parseDlv(truncated, geometry(size), "test.dlv").ok());
+    auto trailing = bytes;
+    trailing.push_back(std::byte{0});
+    CHECK_FALSE(parseDlv(trailing, geometry(size), "test.dlv").ok());
+
+    auto badVertex = state;
+    badVertex.doors[0].vertices[1] = 4;
+    CHECK_FALSE(parseDlv(mm6r::test::writeDlv(badVertex), geometry(size), "test.dlv").ok());
+    auto badFace = state;
+    badFace.doors[0].faces[0] = 2;
+    CHECK_FALSE(parseDlv(mm6r::test::writeDlv(badFace), geometry(size), "test.dlv").ok());
+    auto badSector = state;
+    badSector.doors[0].sectors[0] = 2;
+    CHECK_FALSE(parseDlv(mm6r::test::writeDlv(badSector), geometry(size), "test.dlv").ok());
+}

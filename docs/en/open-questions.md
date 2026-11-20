@@ -25,6 +25,8 @@ Format: question · what it affects · how to find out · status. A closed quest
 | Exact LOD signature/version in MM6 | 03 — closed: `LOD\0`, `MMVI` / `GameMMVI` |
 | Does MM6 have `new.lod` and what is in it | 03 — closed: created by the game, holds the current state |
 | Transparency rules for icons and sprites | 03 — closed for icons (flag 0x200, index 0) and sprites (outside spans, index 0); world textures in M3 |
+| Meaning of the 883-byte DLV header (zero in every initial state; map exploration and face state expected in saves) | 03 — check with saves in M9 |
+| DLV door states 0 and 2 (closed and open, as in MM7?) and the open position (offset + direction × move length?) | 03 — check visually in M3 |
 | Unit of `dsft.bin` frame times (mm6viewer assumes 1/16 s; usual frame time is 2) | 03 — compare animation speed with the original in M8 |
 | Which side `dsft.bin` views 1–3 face (left or right of the viewer) | 03 — check against the original in M8 |
 | 65 sprite names referenced by `dsft.bin` frames are absent from `sprites.lod` (arrow views 1–3, `3gem7`, `NULL`…): unused frames or a special rule for these objects | 03 — check in M8 with objects and monsters |
