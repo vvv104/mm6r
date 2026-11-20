@@ -3,7 +3,7 @@
 ## Foundation
 
 - **bgfx** on top of Vulkan (Windows/Linux), D3D12 (Windows, fallback), Metal (macOS). Backend selection is automatic, overridden with `--renderer`.
-- Shaders are bgfx `.sc`, compiled by `shaderc` at build time for all backends.
+- Shaders are bgfx `.sc` in `shaders/`, compiled by `shaderc` at build time (`cmake/shaders.cmake`) for the backends of the build platform: Windows — D3D11/D3D12 (`s_5_0`), Vulkan (SPIR-V), OpenGL (GLSL 120); Linux — Vulkan, OpenGL; macOS — Metal. `shaderc` comes from Conan (`bgfx` with `tools=True` as a build requirement). The binaries are embedded into the executable as C arrays; the renderer picks the variant of the graphics API in use (`render/shader_blob.h`).
 - Original world coordinates: right-handed system, Z up, unit = 1 MM "unit" (character height ≈ 192 units — **verify**). Inside the renderer: we convert to meters (scale in `render::kUnitsPerMeter`), keeping Z up.
 
 ## Implementation stages
@@ -36,7 +36,7 @@
 
 ## Debugging
 
-ImGui overlay in the debug build: wireframe, sector and face numbers, BSP, portals, collisions, light sources, frame statistics. `tools/mm6viewer` opens a map without game logic.
+The ImGui layer (`render::ImGuiLayer`) is our own bgfx backend: it draws ImGui's lists in view 1 over the world, honours ImGui's texture requests (font atlas) and takes input as platform events (`render/imgui_input.h`). Fonts and spacing follow the monitor's display scale (`platform::Window::displayScale`). ImGui overlay in the debug build: wireframe, sector and face numbers, BSP, portals, collisions, light sources, frame statistics. `tools/mm6viewer` opens a map without game logic.
 
 ## Performance (1.0 target)
 

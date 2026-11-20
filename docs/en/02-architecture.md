@@ -33,7 +33,7 @@ tools/mm6tool ──► data, assets, core
 | `ui` | Overlay UI: windows, widgets, markup, strings by key (`lang/*.json`) | core, assets, render, game |
 | `app` | Main loop, states (menu, party creation, game, loading), configuration | everything |
 | `tools/mm6tool` | CLI: unpacking, inventory, conversion, map validation | core, data, assets |
-| `tools/mm6viewer` | ImGui viewer for maps, models and textures (debug) | core, data, assets, render |
+| `tools/mm6viewer` | ImGui viewer for maps, models and textures (debug) | core, data, assets, platform, render |
 
 The dependency direction is strict; CMake targets declare dependencies explicitly, cycles are forbidden.
 

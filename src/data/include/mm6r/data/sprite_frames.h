@@ -56,6 +56,13 @@ struct SpriteFrame {
     [[nodiscard]] View view(int direction) const;
 };
 
+// Index into `group` of the frame shown `time` units after a looping
+// animation started; frames with time 0 are never shown. The group's total
+// time equals the sum of its frame times (checked on the MM6 table); the
+// unit of time is an open question (open-questions.md). 0 for an empty group
+// or a group without timed frames.
+[[nodiscard]] std::size_t frameAt(std::span<const SpriteFrame> group, std::int64_t time);
+
 // The sprite frame table: frames in file order, groups as runs of frames
 // that start with a kFirst frame.
 //

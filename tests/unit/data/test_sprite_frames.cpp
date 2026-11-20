@@ -132,6 +132,29 @@ TEST_CASE("SpriteFrame maps view directions to images") {
     CHECK(goblin.view(7).mirrored);
 }
 
+TEST_CASE("frameAt loops through the frames by their times") {
+    std::vector<SpriteFrame> group(3);
+    group[0].time = 2;
+    group[1].time = 2;
+    group[2].time = 2;
+    CHECK(mm6r::data::frameAt(group, 0) == 0);
+    CHECK(mm6r::data::frameAt(group, 1) == 0);
+    CHECK(mm6r::data::frameAt(group, 2) == 1);
+    CHECK(mm6r::data::frameAt(group, 5) == 2);
+    CHECK(mm6r::data::frameAt(group, 6) == 0);
+    CHECK(mm6r::data::frameAt(group, 13) == 0);
+    CHECK(mm6r::data::frameAt(group, 15) == 1);
+
+    group[0].time = 0; // never shown
+    CHECK(mm6r::data::frameAt(group, 0) == 1);
+    CHECK(mm6r::data::frameAt(group, 3) == 2);
+
+    group[1].time = 0;
+    group[2].time = 0;
+    CHECK(mm6r::data::frameAt(group, 7) == 0);
+    CHECK(mm6r::data::frameAt({}, 7) == 0);
+}
+
 TEST_CASE("SpriteFrameTable rejects truncated data and bad group indices") {
     auto bytes = sampleTable();
     bytes.pop_back();

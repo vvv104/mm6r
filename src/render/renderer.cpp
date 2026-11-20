@@ -68,11 +68,19 @@ void Renderer::resize(IVec2 pixelSize) {
     bgfx::reset(static_cast<u32>(pixelSize.x), static_cast<u32>(pixelSize.y), kResetFlags);
 }
 
-void Renderer::clearFrame(u32 rgba) const {
+void Renderer::beginFrame(u32 rgba) const {
     bgfx::setViewClear(kMainView, BGFX_CLEAR_COLOR | BGFX_CLEAR_DEPTH, rgba, 1.0f, 0);
     bgfx::setViewRect(kMainView, 0, 0, static_cast<u16>(m_size.x), static_cast<u16>(m_size.y));
     bgfx::touch(kMainView);
+}
+
+void Renderer::endFrame() {
     bgfx::frame();
+}
+
+void Renderer::clearFrame(u32 rgba) const {
+    beginFrame(rgba);
+    endFrame();
 }
 
 std::string_view Renderer::backendName() {

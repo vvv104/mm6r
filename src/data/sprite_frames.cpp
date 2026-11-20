@@ -46,6 +46,25 @@ SpriteFrame::View SpriteFrame::view(int direction) const {
     return View{.sprite = sprite + std::to_string(image), .mirrored = mirrored};
 }
 
+std::size_t frameAt(std::span<const SpriteFrame> group, std::int64_t time) {
+    std::int64_t total = 0;
+    for (const auto& frame : group) {
+        total += std::max<std::int64_t>(frame.time, 0);
+    }
+    if (total == 0) {
+        return 0;
+    }
+    std::int64_t remaining = ((time % total) + total) % total;
+    for (std::size_t i = 0; i < group.size(); ++i) {
+        const std::int64_t frameTime = std::max<std::int64_t>(group[i].time, 0);
+        if (remaining < frameTime) {
+            return i;
+        }
+        remaining -= frameTime;
+    }
+    return 0; // not reached: remaining < total
+}
+
 Result<SpriteFrameTable> SpriteFrameTable::parse(std::span<const std::byte> bytes) {
     BinaryReader reader(bytes, "dsft.bin");
     const auto frameCount = reader.read<std::uint32_t>();

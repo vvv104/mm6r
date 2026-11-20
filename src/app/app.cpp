@@ -44,6 +44,8 @@ int run(int /*argc*/, char** /*argv*/) {
             case platform::Event::Type::Resized:
                 renderer.value()->resize(event->size);
                 break;
+            default:
+                break;
             }
         }
         renderer.value()->clearFrame(kClearColor);

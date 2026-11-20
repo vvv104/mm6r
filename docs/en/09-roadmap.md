@@ -41,7 +41,7 @@ Notation: `[ ]` — not done, `[x]` — done. Document references are in parenth
 - [x] UI icons with transparency
 - [x] Sprites + `dsft.bin` (frames, palettes, groups) (03)
 - [x] `mm6tool extract --png` for textures, icons, sprites
-- [ ] `tools/mm6viewer`: texture and sprite browser with animation (ImGui)
+- [x] `tools/mm6viewer`: texture and sprite browser with animation (ImGui)
 
 **Acceptance:** all textures, icons and sprites decode (0 errors across the inventory); visual check of 20 random samples against the original game.
 
