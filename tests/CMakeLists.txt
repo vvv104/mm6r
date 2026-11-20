@@ -10,6 +10,7 @@ add_executable(mm6r_tests
     unit/data/test_binary_reader.cpp
     unit/data/test_lod_archive.cpp
     unit/data/test_lod_corpus.cpp
+    unit/data/test_lod_entry.cpp
 )
 target_link_libraries(mm6r_tests PRIVATE mm6r::options mm6r::core mm6r::data doctest::doctest)
 

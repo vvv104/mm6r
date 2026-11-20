@@ -26,7 +26,7 @@ Notation: `[ ]` — not done, `[x]` — done. Document references are in parenth
 ## M1. Archives and inventory
 
 - [x] `data::BinaryReader` with bounds checking (03)
-- [ ] `data::LodArchive`: header, directory, mmap, zlib (03)
+- [x] `data::LodArchive`: header, directory, mmap, zlib (03)
 - [ ] `m6tool list`, `m6tool extract` (raw files) (07)
 - [ ] `data::TabTable` + synthetic fixtures (03)
 - [ ] `m6tool inventory`: list of files in all LODs with types and sizes → JSON/CSV (07)
