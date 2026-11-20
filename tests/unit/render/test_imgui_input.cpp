@@ -61,7 +61,8 @@ TEST_CASE("render: ImGui receives keys, modifiers and text") {
     ImGui::NewFrame();
 
     CHECK(ImGui::IsKeyDown(ImGuiKey_C));
-    CHECK(io.KeyCtrl);
+    // On macOS ImGui swaps Ctrl and Cmd, so the Ctrl key shows as Super.
+    CHECK((io.ConfigMacOSXBehaviors ? io.KeySuper : io.KeyCtrl));
     CHECK_FALSE(io.KeyShift);
     CHECK_FALSE(ImGui::IsKeyDown(ImGuiKey_LeftArrow));
     REQUIRE(io.InputQueueCharacters.Size == 2);
