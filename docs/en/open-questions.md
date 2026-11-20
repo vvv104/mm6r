@@ -11,7 +11,8 @@ Format: question · what it affects · how to find out · status. A closed quest
 | Our own replacements for sound and music | Art pack | Owner's decision | open |
 | Music of the disc version (CD audio) — how to hook it up | M9 | Check an installation from disc | open |
 | Where to find artists and 3D modelers, budget | M10–M11 | Owner's decision | open |
-| Latest official patch for the original, trusted source of its installer; how to run the original on Windows 11 (DirectDraw, 8-bit colour) | M1 | Try running from the extracted directory; owner's approval before installing anything | open |
+| Latest official patch for the original, trusted source of its installer; how to run the original on Windows 11 (DirectDraw, 8-bit colour) | M1 | Try running from the extracted directory; owner's approval before installing anything | closed: GrayFace MM6 Patch 2.5.7 (includes 1.1 and 1.2), see `reference-run.md` |
+| Reference data: disc 1.0, official 1.2, or 1.2 with GrayFace fixes; whether the engine loads patch LOD archives (`00 patch.*.lod`) over the stock ones | M1–M7 | Owner's decision; ADR when data loading is designed | open |
 | Support for localized copies of the original (encodings, string lengths) | M13 | Check on available copies | open |
 | Which packages need our own Conan recipes (`bgfx`, `libsmacker`) | M0 | Check ConanCenter | closed: none, all are in ConanCenter (ADR-0007) |
 

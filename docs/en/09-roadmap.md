@@ -31,7 +31,7 @@ Notation: `[ ]` — not done, `[x]` — done. Document references are in parenth
 - [ ] `data::TabTable` + synthetic fixtures (03)
 - [ ] `m6tool inventory`: list of files in all LODs with types and sizes → JSON/CSV (07)
 - [ ] Refine `03-data-formats.md` against real data: file list, versions, discrepancies
-- [ ] Reference run of the original from the extracted data directory, without the installer: what it needs (registry keys, CD2 image, official patch) and running on Windows 11; steps in `reference-run.md` (golden values in M7 are taken from it)
+- [x] Reference run of the original from the extracted data directory, without the installer: what it needs (registry keys, CD2 image, official patch) and running on Windows 11; steps in `reference-run.md` (golden values in M7 are taken from it)
 
 **Acceptance:** `m6tool inventory` on an MM6 installation lists all entries of the four LODs without errors; the report is attached to the PR (locally, not in git).
 

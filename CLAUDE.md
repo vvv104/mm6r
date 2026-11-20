@@ -93,6 +93,7 @@ Every file exists as `docs/en/<file>` and `docs/ru/<file>`.
 | `10-testing.md` | Test strategy, golden tests, CI |
 | `11-coding-standards.md` | Code style, errors, warnings, logging, performance |
 | `release.md` | Release process |
+| `reference-run.md` | Running the original from disc images for comparison |
 | `adr/` | Architecture decision records |
 | `open-questions.md` | Open questions and unknown behaviour of the original |
 | `glossary.md` | Terms |
