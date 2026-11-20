@@ -36,7 +36,7 @@
 
 ## Debugging
 
-ImGui overlay in the debug build: wireframe, sector and face numbers, BSP, portals, collisions, light sources, frame statistics. `tools/viewer` opens a map without game logic.
+ImGui overlay in the debug build: wireframe, sector and face numbers, BSP, portals, collisions, light sources, frame statistics. `tools/mm6viewer` opens a map without game logic.
 
 ## Performance (1.0 target)
 

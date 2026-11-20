@@ -33,7 +33,7 @@ tools/mm6tool ──► data, assets, core
 | `ui` | Оверлей-интерфейс: окна, виджеты, разметка, строки по ключам (`lang/*.json`) | core, assets, render, game |
 | `app` | Главный цикл, состояния (меню, создание партии, игра, загрузка), конфигурация | всё |
 | `tools/mm6tool` | CLI: распаковка, инвентарь, конвертация, проверка карт | core, data, assets |
-| `tools/viewer` | ImGui-просмотрщик карт, моделей и текстур (debug) | core, data, assets, render |
+| `tools/mm6viewer` | ImGui-просмотрщик карт, моделей и текстур (debug) | core, data, assets, render |
 
 Направление зависимостей строгое; CMake-таргеты объявляют их явно, циклы запрещены.
 
@@ -59,7 +59,7 @@ apps/mm6r/                  точка входа игры
 src/CMakeLists.txt         единственное место, где объявлен стандарт C++
 src/<module>/              include/mm6r/<module>/*.h + *.cpp
 lang/en.json  lang/*.json  строки интерфейса по ключам (en — базовый)
-tools/mm6tool/  tools/viewer/
+tools/mm6tool/  tools/mm6viewer/
 rules/mm6.json  rules/enhanced.json  rules/schema/*.schema.json
 ui/layouts/*.json          разметка окон оверлея
 shaders/                   bgfx .sc шейдеры

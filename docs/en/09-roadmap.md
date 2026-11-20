@@ -41,7 +41,7 @@ Notation: `[ ]` — not done, `[x]` — done. Document references are in parenth
 - [ ] UI icons with transparency
 - [ ] Sprites + `dsft.bin` (frames, palettes, groups) (03)
 - [ ] `mm6tool extract --png` for textures, icons, sprites
-- [ ] `tools/viewer`: texture and sprite browser with animation (ImGui)
+- [ ] `tools/mm6viewer`: texture and sprite browser with animation (ImGui)
 
 **Acceptance:** all textures, icons and sprites decode (0 errors across the inventory); visual check of 20 random samples against the original game.
 
@@ -50,7 +50,7 @@ Notation: `[ ]` — not done, `[x]` — done. Document references are in parenth
 - [ ] BLV: vertices, faces, sectors, portals, BSP, lights, decorations, spawns (03)
 - [ ] DLV: initial state (03)
 - [ ] Sector meshes, face textures, animated textures (05)
-- [ ] Free camera in `viewer`, portal culling, debug modes (05)
+- [ ] Free camera in `mm6viewer`, portal culling, debug modes (05)
 - [ ] Decorations and monsters as billboards in starting poses
 
 **Acceptance:** all `*.blv` load; three dungeons visually match the original in geometry and textures (comparison screenshots).
