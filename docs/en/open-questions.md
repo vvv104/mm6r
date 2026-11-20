@@ -19,7 +19,7 @@ Format: question · what it affects · how to find out · status. A closed quest
 
 | Question | Document |
 | --- | --- |
-| Exact LOD signature/version in MM6 | 03 |
+| Exact LOD signature/version in MM6 | 03 — closed: `LOD\0`, `MMVI` / `GameMMVI` |
 | Does MM6 have `new.lod` and what is in it | 03 |
 | Transparency rules for icons and sprites | 03 |
 | ODM terrain height multiplier in MM6 | 03 |

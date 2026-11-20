@@ -32,7 +32,7 @@ Result<MappedFile> MappedFile::open(const std::filesystem::path& path) {
         return systemError("cannot open file", static_cast<int>(GetLastError()), path);
     }
     LARGE_INTEGER size{};
-    if (!GetFileSizeEx(file, &size)) {
+    if (GetFileSizeEx(file, &size) == 0) {
         const auto code = static_cast<int>(GetLastError());
         CloseHandle(file);
         return systemError("cannot get file size", code, path);
