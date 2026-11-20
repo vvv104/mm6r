@@ -5,6 +5,7 @@ mm6r_add_module(data
         binary_reader.cpp
         lod_archive.cpp
         lod_entry.cpp
+        tab_table.cpp
     DEPS
         mm6r::core
         ZLIB::ZLIB

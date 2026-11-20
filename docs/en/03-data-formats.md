@@ -69,9 +69,11 @@ For 3D replacement a stable key is needed: `monster + state + direction` → `as
 
 ## Text tables (`icons.lod`)
 
-TAB-separated tables, the first lines are headers. Examples: `items.txt`, `stditems.txt`, `spcitems.txt`, `spells.txt`, `monsters.txt`, `npcdata.txt`, `npcnews.txt`, `npctopic.txt`, `npctext.txt`, `2devents.txt` (houses/shops/guilds), `quests.txt`, `skilldes.txt`, `class.txt`, `stats.txt`, `trans.txt`, `hostile.txt`, `potion.txt`, `mapstats.txt`, `scroll.txt`, `merchant.txt`. **Verify** the list and columns against real data by running `mm6tool inventory`.
+`icons.lod` of MM6 holds 30 tables (verified in M1): `2DEvents.txt` (houses/shops/guilds), `Autonote.txt`, `Autonotes.txt`, `Awards.txt`, `Class.txt`, `errorlog.txt`, `GLOBAL.TXT`, `ITEMS.TXT`, `MapStats.txt`, `Merchant.txt`, `MONSTERS.TXT`, `npcbtb.txt`, `NPCdata.txt`, `npcnames.txt`, `NPCNews.txt`, `npcprof.txt`, `npctext.txt`, `npctopic.txt`, `passwords.txt`, `PROFTEXT.txt`, `Quests.txt`, `RNDITEMS.TXT`, `Scroll.txt`, `SKILLDES.TXT`, `SPCITEMS.TXT`, `Spells.txt`, `stats.txt`, `STDITEMS.TXT`, `Trans.txt`, `USEITEMS.TXT`. There is no `hostile.txt` or `potion.txt` in MM6. Columns are verified table by table when each table gets its class.
 
-Parser: `data::TabTable` (rows, columns, typed access with checks); specific tables are separate classes with unit tests on synthetic fixtures.
+Format (verified on all 30): Excel "Text (Tab delimited)" export. Records end with CRLF, fields are separated by tabs, the first 1–3 rows are headers. A field that starts with a quote is quoted: it may contain tabs and line breaks (a bare LF inside a field; multi-line texts in `npctext.txt`, `PROFTEXT.txt`, `Scroll.txt`), and a doubled quote stands for one quote. Text is in Windows-1252 (curly quotes, dashes, ellipsis: bytes 0x85, 0x91–0x97).
+
+Parser: `data::TabTable` splits a table into rows and cells and keeps the original bytes; it does not interpret headers or convert the encoding. Specific tables are separate classes with typed access and unit tests on synthetic fixtures.
 
 ## Original saves
 

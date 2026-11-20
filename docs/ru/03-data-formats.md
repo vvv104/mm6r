@@ -69,9 +69,11 @@
 
 ## Текстовые таблицы (`icons.lod`)
 
-Таблицы с разделителем TAB, первые строки — заголовки. Примеры: `items.txt`, `stditems.txt`, `spcitems.txt`, `spells.txt`, `monsters.txt`, `npcdata.txt`, `npcnews.txt`, `npctopic.txt`, `npctext.txt`, `2devents.txt` (дома/лавки/гильдии), `quests.txt`, `skilldes.txt`, `class.txt`, `stats.txt`, `trans.txt`, `hostile.txt`, `potion.txt`, `mapstats.txt`, `scroll.txt`, `merchant.txt`. Список и колонки **проверить** по реальным данным, прогнав `mm6tool inventory`.
+В `icons.lod` MM6 — 30 таблиц (проверено в M1): `2DEvents.txt` (дома/лавки/гильдии), `Autonote.txt`, `Autonotes.txt`, `Awards.txt`, `Class.txt`, `errorlog.txt`, `GLOBAL.TXT`, `ITEMS.TXT`, `MapStats.txt`, `Merchant.txt`, `MONSTERS.TXT`, `npcbtb.txt`, `NPCdata.txt`, `npcnames.txt`, `NPCNews.txt`, `npcprof.txt`, `npctext.txt`, `npctopic.txt`, `passwords.txt`, `PROFTEXT.txt`, `Quests.txt`, `RNDITEMS.TXT`, `Scroll.txt`, `SKILLDES.TXT`, `SPCITEMS.TXT`, `Spells.txt`, `stats.txt`, `STDITEMS.TXT`, `Trans.txt`, `USEITEMS.TXT`. Таблиц `hostile.txt` и `potion.txt` в MM6 нет. Колонки проверяются по каждой таблице, когда у неё появляется свой класс.
 
-Парсер: `data::TabTable` (строки, колонки, типизированный доступ с проверкой), конкретные таблицы — отдельные классы с юнит-тестами на синтетических фикстурах.
+Формат (проверено на всех 30): экспорт Excel «Текст (разделители — табуляция)». Записи заканчиваются CRLF, поля разделены табуляцией, первые 1–3 строки — заголовки. Поле, начинающееся с кавычки, — в кавычках: может содержать табуляцию и переводы строк (внутри поля одиночный LF; многострочные тексты в `npctext.txt`, `PROFTEXT.txt`, `Scroll.txt`), удвоенная кавычка означает одну кавычку. Кодировка — Windows-1252 (типографские кавычки, тире, многоточие: байты 0x85, 0x91–0x97).
+
+Парсер: `data::TabTable` делит таблицу на строки и ячейки и хранит исходные байты; заголовки не интерпретирует и кодировку не меняет. Конкретные таблицы — отдельные классы с типизированным доступом и юнит-тестами на синтетических фикстурах.
 
 ## Сохранения оригинала
 
