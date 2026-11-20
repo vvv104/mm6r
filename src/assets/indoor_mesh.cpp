@@ -1,0 +1,110 @@
+#include "mm6r/assets/indoor_mesh.h"
+
+#include <glm/common.hpp>
+
+#include <algorithm>
+#include <limits>
+#include <map>
+
+namespace mm6r::assets {
+
+namespace {
+
+constexpr std::uint16_t kDoorOpen = 2;
+constexpr float kFixedOne = 65536.0f;
+
+// Vertex positions with the doors that start open moved to their open place.
+std::vector<Vec3> vertexPositions(const data::BlvMap& map, const data::DlvMap* state) {
+    std::vector<Vec3> positions;
+    positions.reserve(map.vertices.size());
+    for (const auto& v : map.vertices) {
+        positions.emplace_back(static_cast<float>(v.x), static_cast<float>(v.y), static_cast<float>(v.z));
+    }
+    if (state == nullptr) {
+        return positions;
+    }
+    for (const auto& door : state->doors) {
+        if (door.state != kDoorOpen || door.xOffsets.size() != door.vertices.size()) {
+            continue;
+        }
+        const auto length = static_cast<float>(door.moveLength);
+        const Vec3 shift(static_cast<float>(door.direction[0]) / kFixedOne * length,
+                         static_cast<float>(door.direction[1]) / kFixedOne * length,
+                         static_cast<float>(door.direction[2]) / kFixedOne * length);
+        for (std::size_t i = 0; i < door.vertices.size(); ++i) {
+            const auto id = door.vertices[i];
+            if (id < positions.size()) {
+                positions[id] =
+                    Vec3(static_cast<float>(door.xOffsets[i]), static_cast<float>(door.yOffsets[i]),
+                         static_cast<float>(door.zOffsets[i])) +
+                    shift;
+            }
+        }
+    }
+    return positions;
+}
+
+} // namespace
+
+IndoorMesh buildIndoorMesh(const data::BlvMap& map, const data::DlvMap* state,
+                           const TextureSizeLookup& textureSize) {
+    const auto positions = vertexPositions(map, state);
+    std::map<std::string, MeshBatch> batches;
+    std::map<std::string, std::optional<IVec2>> sizes;
+
+    IndoorMesh mesh;
+    mesh.boundsMin = Vec3(std::numeric_limits<float>::max());
+    mesh.boundsMax = Vec3(std::numeric_limits<float>::lowest());
+    bool any = false;
+
+    for (const auto& face : map.faces) {
+        if (face.portal() || face.vertices.size() < 3) {
+            continue;
+        }
+        auto [sizeIt, fresh] = sizes.try_emplace(face.texture);
+        if (fresh) {
+            sizeIt->second = textureSize(face.texture);
+        }
+        if (!sizeIt->second || sizeIt->second->x <= 0 || sizeIt->second->y <= 0) {
+            continue;
+        }
+        const auto width = static_cast<float>(sizeIt->second->x);
+        const auto height = static_cast<float>(sizeIt->second->y);
+        float deltaU = 0.0f;
+        float deltaV = 0.0f;
+        if (face.extra < map.faceExtras.size()) {
+            deltaU = static_cast<float>(map.faceExtras[face.extra].textureDeltaU);
+            deltaV = static_cast<float>(map.faceExtras[face.extra].textureDeltaV);
+        }
+
+        MeshBatch& batch = batches[face.texture];
+        batch.texture = face.texture;
+        const auto first = static_cast<u32>(batch.vertices.size());
+        for (std::size_t i = 0; i < face.vertices.size(); ++i) {
+            const Vec3 p = positions[face.vertices[i]];
+            batch.vertices.push_back({.x = p.x,
+                                      .y = p.y,
+                                      .z = p.z,
+                                      .u = (static_cast<float>(face.textureU[i]) + deltaU) / width,
+                                      .v = (static_cast<float>(face.textureV[i]) + deltaV) / height});
+            mesh.boundsMin = glm::min(mesh.boundsMin, p);
+            mesh.boundsMax = glm::max(mesh.boundsMax, p);
+            any = true;
+        }
+        for (u32 i = 1; i + 1 < face.vertices.size(); ++i) {
+            batch.indices.insert(batch.indices.end(), {first, first + i, first + i + 1});
+        }
+    }
+
+    if (!any) {
+        mesh.boundsMin = Vec3(0.0f);
+        mesh.boundsMax = Vec3(0.0f);
+    }
+    mesh.batches.reserve(batches.size());
+    for (auto& [name, batch] : batches) {
+        mesh.batches.push_back(std::move(batch));
+    }
+    return mesh;
+}
+
+} // namespace mm6r::assets

@@ -2,6 +2,7 @@ find_package(doctest REQUIRED CONFIG)
 
 add_executable(mm6r_tests
     unit/main.cpp
+    unit/assets/test_indoor_mesh.cpp
     unit/core/test_log.cpp
     unit/core/test_mapped_file.cpp
     unit/core/test_png.cpp
@@ -31,7 +32,7 @@ add_executable(mm6r_tests
 find_package(SDL3 REQUIRED CONFIG)
 
 target_link_libraries(mm6r_tests PRIVATE
-    mm6r::options mm6r::core mm6r::data mm6r::platform mm6r::render SDL3::SDL3 doctest::doctest)
+    mm6r::options mm6r::core mm6r::data mm6r::assets mm6r::platform mm6r::render SDL3::SDL3 doctest::doctest)
 
 target_include_directories(mm6r_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 
