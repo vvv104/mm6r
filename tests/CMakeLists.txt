@@ -8,6 +8,8 @@ add_executable(mm6r_tests
     unit/core/test_result.cpp
     unit/core/test_vfs.cpp
     unit/data/test_binary_reader.cpp
+    unit/data/test_lod_archive.cpp
+    unit/data/test_lod_corpus.cpp
 )
 target_link_libraries(mm6r_tests PRIVATE mm6r::options mm6r::core mm6r::data doctest::doctest)
 

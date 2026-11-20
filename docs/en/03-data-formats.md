@@ -18,13 +18,17 @@
 
 ## LOD
 
-An archive with a flat directory.
+An archive of one or more directories, each a flat list of entries. Verified on the MM6 archives (M1); the byte layout is in `src/data/include/mm6r/data/lod_archive.h`.
 
-- Header: signature `LOD\0`, version (`GameMM6`/`MMVI` — **verify the exact string**), description, sizes.
-- Directory: name (16 bytes, ASCIIZ), offset, size, service fields.
-- Entry contents depend on the archive: texture (header + palette + mip levels), sprite (header + RLE lines), "raw" file with a zlib header (packed/unpacked size) for tables and maps.
+- Header (256 bytes): signature `LOD\0`, version (`MMVI`; `GameMMVI` in `games.lod`), description (for example "Icons for MMVI."), unknown u32 = 100, directory count. The rest of the header holds uninitialised bytes.
+- Directory record (32 bytes, from offset 0x100): name, offset, size, entry count. Every MM6 archive has exactly one directory (`icons`, `bitmaps`, `sprites08`, `maps`).
+- Entry record (32 bytes): name (16 bytes, ASCIIZ), offset relative to the directory, size. Every entry lies inside its directory.
+- Entry contents depend on the archive:
+  - `games.lod`: u32 packed size, u32 unpacked size, zlib stream (all 134 entries).
+  - `icons.lod`, `bitmaps.lod`: a 48-byte header (name, pixel size, data size, image fields, unpacked size at +40, flags at +44); unpacked size 0 means the data is stored as is. Files (tables, `.bin`) have pixel size 0 and entry size = 48 + data size; images also carry a 768-byte palette after the data.
+  - `sprites.lod`: sprite format (header + RLE lines).
 
-Implementation: `data::LodArchive` — opens the file, reads the directory, returns `std::span<const std::byte>` via mmap; decompression is lazy and cached.
+Implementation: `data::LodArchive` maps the file into memory (`core::MappedFile`), reads the directories and returns entry bytes as `std::span<const std::byte>`; decompression is done by the callers.
 
 ## Textures (`bitmaps.lod`, `icons.lod`)
 
