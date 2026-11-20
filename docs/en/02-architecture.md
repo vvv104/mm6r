@@ -25,7 +25,7 @@ tools/mm6tool ──► data, assets, core
 | `core` | Base types, math (glm), IDs, PRNG, errors (`Result<T>`), logging, file system (VFS) | — |
 | `data` | Reading original MM6 formats: LOD, palettes, textures, sprites, ODM/BLV/DDM/DLV, EVT/STR, text and binary tables | core |
 | `rules` | Loading and merging `rules/*.json`, validation, `Ruleset` | core, data |
-| `assets` | Art pack: manifest, loading HD textures and glTF, `Resolver` with fallback to `data` | core, data |
+| `assets` | Art pack: manifest, loading HD textures and glTF, `Resolver` with fallback to `data`; meshes of the original maps (`buildIndoorMesh`) | core, data |
 | `game` | Simulation: world, party, characters, items, monsters, AI, combat, magic, events, time, saves | core, data, rules |
 | `platform` | SDL3: window, input, audio device, file dialogs, user paths | core |
 | `render` | bgfx: world, models, materials, lighting, shadows, post-processing, debug drawing | core, assets, platform |
