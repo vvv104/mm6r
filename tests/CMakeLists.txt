@@ -9,6 +9,8 @@ add_executable(mm6r_tests
     unit/core/test_result.cpp
     unit/core/test_vfs.cpp
     unit/data/test_binary_reader.cpp
+    unit/data/test_blv.cpp
+    unit/data/test_blv_corpus.cpp
     unit/data/test_lod_archive.cpp
     unit/data/test_lod_corpus.cpp
     unit/data/test_lod_entry.cpp

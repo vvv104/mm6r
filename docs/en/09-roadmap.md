@@ -47,7 +47,7 @@ Notation: `[ ]` — not done, `[x]` — done. Document references are in parenth
 
 ## M3. Indoor maps
 
-- [ ] BLV: vertices, faces, sectors, portals, BSP, lights, decorations, spawns (03)
+- [x] BLV: vertices, faces, sectors, portals, BSP, lights, decorations, spawns (03)
 - [ ] DLV: initial state (03)
 - [ ] Sector meshes, face textures, animated textures (05)
 - [ ] Free camera in `mm6viewer`, portal culling, debug modes (05)

@@ -65,6 +65,27 @@ For 3D replacement a stable key is needed: `monster + state + direction` → `as
 - `*.blv` — portal geometry: vertices, faces (polygons with plane, texture, flags), sectors, portals between sectors, BSP nodes, doors, light sources, decorations, spawns.
 - `*.dlv` — mutable state: doors, faces, monsters, items, chests, variables.
 
+BLV layout, verified on all 52 `*.blv` of `games.lod` (M3; every file is consumed to its last byte; byte layout in `src/data/include/mm6r/data/blv.h`). The entry is packed like every `games.lod` entry; the layout below is the unpacked data.
+
+| Part | Contents |
+| --- | --- |
+| Header, 136 bytes | 104 bytes of text (unused), then u32 sizes of the face data, the sector data, the sector light data and the door data (in `*.dlv`), 16 bytes of zeros |
+| Vertices | u32 count, 3 × i16 each |
+| Faces | u32 count, 80 bytes each: plane (normal and distance, 16.16 fixed point), 3 × i32 floor height coefficients, u32 attributes, 6 run-time pointers, u16 face extra, u16 bitmap (run time), u16 sector, i16 back sector, bounding box (6 × i16), u8 polygon type, u8 vertex count, 2 bytes padding. MM7 faces have 16 more bytes: a float copy of the plane |
+| Face data | per face 6 arrays of `vertex count + 1` i16: vertex ids, x, y, z displacements, texture u, texture v; the last vertex repeats the first. Two faces (`d18`, `d19`) have 0 vertices and a garbage id |
+| Face textures | 10-byte name per face (bitmaps.lod) |
+| Face extras | u32 count, 36 bytes each (face id at +12, texture delta u, v at +20, +22, event id at +26, the rest not interpreted), then a 10-byte name per extra (mostly empty) |
+| Sectors | u32 count, 116 bytes each: u32 flags, 11 lists (u16 count, padding, run-time pointer): floors, walls, ceilings, fluids, portals, faces (the padding holds the count of non-BSP faces), cylinder faces, cogs, decorations, markers, lights; then 6 × i16 (not interpreted; observed -30000, 0, 0, 16, BSP node, 0) and the bounding box |
+| Sector data | u16 ids of the 9 lists floors…markers of every sector (cylinder faces are not stored); then the light ids of every sector |
+| Doors | u32 count only (the doors are in `*.dlv`) |
+| Decorations | u32 count, 28 bytes each: u16 description id (0 in the file; the name selects the description), u16 flags, 3 × i32 position, i32 rotation, 4 × u16 not interpreted; then a 32-byte name per decoration (`ddeclist.bin`) |
+| Lights | u32 count, 12 bytes each: 3 × i16 position, 3 × i16 not interpreted (observed 0, 31, 256) |
+| BSP | u32 count, 8 bytes each: i16 front, back, first coplanar face, coplanar face count |
+| Spawns | u32 count, 20 bytes each: 3 × i32 position, u16 radius, kind, index, attributes |
+| Outlines (map) | u32 count, 12 bytes each: u16 vertex 1, 2, face 1, 2, i16 z, u16 flags |
+
+Polygon types: 1 wall, 3 floor, 4 sloped floor, 5 ceiling, 6 sloped ceiling. Attribute 0x1 marks a portal (every face listed as a sector portal has it); other attribute bits are decoded as their effects are implemented.
+
 ## Events: EVT + STR
 
 - `*.evt` — map script bytecode: records of the form `(eventId, step, opcode, args…)`. Triggers — click on a face/decoration, entering a zone, timer, conversation.
