@@ -25,7 +25,7 @@
 
 ## M1. Архивы и инвентарь
 
-- [ ] `data::BinaryReader` с проверкой границ (03)
+- [x] `data::BinaryReader` с проверкой границ (03)
 - [ ] `data::LodArchive`: заголовок, каталог, mmap, zlib (03)
 - [ ] `m6tool list`, `m6tool extract` (сырые файлы) (07)
 - [ ] `data::TabTable` + синтетические фикстуры (03)
