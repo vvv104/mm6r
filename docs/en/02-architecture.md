@@ -1,0 +1,94 @@
+# 02. Architecture
+
+## Principles
+
+- **Data separate from code.** Original data is read by the `data` layer and converted into our own `core` structures; beyond that, nobody sees it in raw form.
+- **Simulation separate from presentation.** `game` knows nothing about bgfx or SDL; render and UI read the world state but do not change it directly — only through commands.
+- **Deterministic simulation.** Fixed logic step (see "Main loop"), our own PRNG with the seed stored in the save. This gives reproducible tests and replays.
+- **Replaceable assets.** Every visual resource goes through `assets::Resolver`: art pack first, then fallback to the original data.
+
+## Modules
+
+```
+apps/m6r ──► app ──► ui ──► render ──► platform
+               │      │        │
+               │      └──► game ◄──┘(read-only)
+               │            │
+               └──► assets ─┴──► rules ──► core
+                     │                     ▲
+                     └──► data ────────────┘
+tools/m6tool ──► data, assets, core
+```
+
+| Module | Purpose | Depends on |
+| --- | --- | --- |
+| `core` | Base types, math (glm), IDs, PRNG, errors (`Result<T>`), logging, file system (VFS) | — |
+| `data` | Reading original MM6 formats: LOD, palettes, textures, sprites, ODM/BLV/DDM/DLV, EVT/STR, text and binary tables | core |
+| `rules` | Loading and merging `rules/*.json`, validation, `Ruleset` | core, data |
+| `assets` | Art pack: manifest, loading HD textures and glTF, `Resolver` with fallback to `data` | core, data |
+| `game` | Simulation: world, party, characters, items, monsters, AI, combat, magic, events, time, saves | core, data, rules |
+| `platform` | SDL3: window, input, audio device, file dialogs, user paths | core |
+| `render` | bgfx: world, models, materials, lighting, shadows, post-processing, debug drawing | core, assets, platform |
+| `audio` | miniaudio: effects, 3D sound, music; source — original sounds or replacements | core, data, platform |
+| `ui` | Overlay UI: windows, widgets, markup, strings by key (`lang/*.json`) | core, assets, render, game |
+| `app` | Main loop, states (menu, party creation, game, loading), configuration | everything |
+| `tools/m6tool` | CLI: unpacking, inventory, conversion, map validation | core, data, assets |
+| `tools/viewer` | ImGui viewer for maps, models and textures (debug) | core, data, assets, render |
+
+The dependency direction is strict; CMake targets declare dependencies explicitly, cycles are forbidden.
+
+## Main loop and time
+
+- Logic: fixed step of 1/60 s (`kSimHz = 60`). The original measures game time in "ticks" (128 ticks = 1 game minute in MM6/7 — **verify** for MM6); the conversion is encapsulated in `game::Clock`.
+- Render: variable rate, pose interpolation between simulation steps.
+- Turn-based combat does not stop the loop — it changes the time advancement rules in `game`.
+
+## Threads
+
+- Main thread: SDL events, simulation, frame assembly.
+- bgfx render thread (`bgfx::renderFrame` in a separate thread — bgfx's standard mode).
+- Task pool (`std::jthread` × N) for asset loading and decompression. The simulation is single-threaded.
+
+## Repository structure
+
+```
+CLAUDE.md
+CMakeLists.txt  CMakePresets.json  conanfile.py  LICENSE (GPL-3.0)
+conan/profiles/  conan/recipes/   Conan profiles and our own package recipes
+apps/m6r/                  game entry point
+src/CMakeLists.txt         the only place where the C++ standard is declared
+src/<module>/              include/m6r/<module>/*.h + *.cpp
+lang/en.json  lang/*.json  UI strings by key (en is the base)
+tools/m6tool/  tools/viewer/
+rules/mm6.json  rules/enhanced.json  rules/schema/*.schema.json
+ui/layouts/*.json          overlay window markup
+shaders/                   bgfx .sc shaders
+tests/unit/  tests/data/ (synthetic fixtures)  tests/golden/
+docs/en/  docs/ru/         documentation: English and Russian versions, adr/ in each
+artpack/                   ← git submodule pointing to a separate art repository (optional)
+```
+
+## Configuration
+
+`config.toml` in the user directory (SDL `SDL_GetPrefPath`): data path, resolution, window mode, volume, art pack path, UI language. Command-line arguments override the config.
+
+## External dependencies
+
+All dependencies come through Conan 2 (`conanfile.py`, ADR-0007). We do not put third-party library sources in the repository; if a package is not in ConanCenter, we write our own recipe in `conan/recipes/` that downloads the sources from a URL and verifies the hash.
+
+| Library | Purpose | License |
+| --- | --- | --- |
+| SDL3 | window, input, platform | zlib |
+| bgfx (+bx, bimg) | rendering on top of Vulkan/D3D12/Metal/GL | BSD-2 |
+| glm | math | MIT |
+| nlohmann/json | rules, manifests, markup | MIT |
+| zlib | LOD decompression | zlib |
+| fmt, spdlog | formatting, logs | MIT |
+| doctest | tests | MIT |
+| Dear ImGui | debug tools | MIT |
+| cgltf | glTF 2.0 loading | MIT |
+| stb_image | PNG/KTX previews | public domain |
+| miniaudio | sound | MIT-0 |
+| libsmacker | Smacker video | LGPL-2.1 (dynamic linking) |
+
+All are compatible with GPL-3.0.

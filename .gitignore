@@ -1,0 +1,46 @@
+# --- Original MM6 data: NEVER commit ---
+# Original game disc images
+/orig/
+*.bin
+*.BIN
+*.cue
+*.CUE
+*.mdf
+*.MDF
+*.mds
+*.MDS
+*.iso
+*.ISO
+*.lod
+*.LOD
+*.snd
+*.SND
+*.vid
+*.VID
+*.smk
+*.SMK
+*.mm6
+*.MM6
+*.odm
+*.ddm
+*.blv
+*.dlv
+*.evt
+*.str
+/extracted/
+/dump/
+/mm6data/
+inventory.json
+inventory.csv
+
+# --- Build ---
+/build/
+/out/
+CMakeUserPresets.json
+
+# --- IDE ---
+.vs/
+.vscode/
+.idea/
+*.swp
+.DS_Store

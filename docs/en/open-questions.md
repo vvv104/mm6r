@@ -1,0 +1,48 @@
+# Open questions
+
+Format: question · what it affects · how to find out · status. A closed question is moved to the corresponding document; a line with a link remains here.
+
+## Product
+
+| Question | Affects | How to find out | Status |
+| --- | --- | --- | --- |
+| Final project name (no trademarks) | Repository, icon, packages | Owner's decision | open |
+| Importing saves from the original MM6 | M9 | Assess the format after M7 | open |
+| Our own replacements for sound and music | Art pack | Owner's decision | open |
+| Music of the disc version (CD audio) — how to hook it up | M9 | Check an installation from disc | open |
+| Where to find artists and 3D modelers, budget | M10–M11 | Owner's decision | open |
+| Support for localized copies of the original (encodings, string lengths) | M13 | Check on available copies | open |
+| Which packages need our own Conan recipes (`bgfx`, `libsmacker`) | M0 | Check ConanCenter | open |
+
+## Formats (closed during M1–M6)
+
+| Question | Document |
+| --- | --- |
+| Exact LOD signature/version in MM6 | 03 |
+| Does MM6 have `new.lod` and what is in it | 03 |
+| Transparency rules for icons and sprites | 03 |
+| ODM terrain height multiplier in MM6 | 03 |
+| Location of `global.evt` / `global.str` | 03 |
+| MM6 EVT opcode table and differences from MM7 | 03 |
+| List and columns of the text tables | 03 |
+| Ticks per game minute | 02 |
+| Party height and unit scale | 05 |
+
+## Mechanics (closed during M7–M9)
+
+| Question | Document |
+| --- | --- |
+| Skill availability by class — in the exe or in a table | 04 |
+| Actual prices and thresholds for mastery training in MM6 | 04 |
+| Inventory grid size | 08 |
+| Is character race used in MM6 | 08 |
+| Shop restock and respawn periods | 08 |
+
+## Enhanced mode (resolved in M12, recorded as ADRs)
+
+| Question | Document |
+| --- | --- |
+| Grandmaster effects: from MM7 or our own calibration | 04 |
+| GM parameters for each spell | 04 |
+| GM teachers: new NPCs or existing ones with a condition | 04 |
+| Strengthening late-game monsters | 04 |

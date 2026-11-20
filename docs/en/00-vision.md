@@ -1,0 +1,40 @@
+# 00. Vision
+
+## Idea
+
+Play MM6 the way it would look if it were made today: the same world, story, maps and mechanics, but modern graphics — HD textures, 3D monsters and characters instead of sprites, dynamic lighting, high resolution, widescreen. The UI keeps the familiar window layout and contents, but becomes an overlay on top of a full-screen world.
+
+Separately — the **enhanced** mode: mechanics improvements MM6 was missing (Grandmaster, per-class mastery caps), enabled at party creation.
+
+## Goals
+
+1. **Full MM6 playthrough** from party creation to the ending on our own engine; the `mm6` rules profile is mechanically indistinguishable from the original.
+2. **New graphics without a single original pixel** in the final image (given a complete art pack). Until the art is ready — fallback to the original graphics from the player's data.
+3. **3D instead of sprites** for monsters, NPCs, trees and decorations.
+4. **Overlay UI** with the original's window layout and contents.
+5. **Enhanced mode** with Grandmaster and per-class caps.
+6. **Windows, Linux, macOS** from a single codebase.
+7. **Modding through data**: rules, art and replacements are plugged in as files, without rebuilding.
+
+## Non-goals
+
+- MM7 and MM8 support (possible later, but the architecture is not made more complex for them in advance).
+- Multiplayer.
+- New story, new maps, new quests (except Grandmaster teachers in enhanced).
+- Compatibility with the original game's saves (desirable but not required; see open-questions).
+- Distributing original data in any form.
+- Console and mobile platform support.
+
+## Success criteria for version 1.0
+
+- The game can be fully completed in `mm6` mode on all three platforms.
+- 60 FPS at 2560×1440 on a GTX 1660 / Radeon RX 5600 class GPU.
+- All world textures and all monster types replaced with our own art.
+- `enhanced` mode can be fully completed, with no "dead" skills (every available level can be obtained from a teacher).
+- Not a single commit with original data found (CI check).
+
+## Who works on it
+
+- Project owner — C++ developer (architecture, review, decisions).
+- Claude Code — the main code implementer, working from the documentation.
+- Artists/3D modelers — join at milestones M10–M11 (see roadmap).

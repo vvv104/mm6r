@@ -1,0 +1,176 @@
+# 09. Roadmap
+
+Milestones are sequential; within a milestone tasks can be taken in any order unless there is an explicit dependency. Each milestone ends with **acceptance criteria** — a milestone is closed only when they are met and verified by tests or by the manual check described right here.
+
+Notation: `[ ]` — not done, `[x]` — done. Document references are in parentheses.
+
+---
+
+## M0. Project skeleton
+
+- [ ] Repository: directory structure, `LICENSE` (GPL-3.0), `.gitignore` with the original formats (02)
+- [ ] CMake + presets `dev`/`release`/`ci`, `conanfile.py` with all dependencies; those missing from ConanCenter get our own recipes in `conan/recipes/` (02, ADR-0007)
+- [ ] C++ standard declared once in `src/CMakeLists.txt`; `/W4 /WX` and `-Wall -Wextra -Werror` on all targets (11)
+- [ ] Stub targets for all modules with correct dependencies
+- [ ] `core`: `Result<T>`, logging (spdlog), VFS, PRNG, base types (11)
+- [ ] `platform` + `render`: SDL3 window, bgfx init, clear screen with a color, exit on Esc
+- [ ] doctest, first unit test; `ctest` runs
+- [ ] GitHub Actions CI: Windows (MSVC), Linux (GCC + Clang), macOS (AppleClang); build + tests (10)
+- [ ] CI check "no original data" (01)
+- [ ] clang-format, clang-tidy, configs and a CI check (11)
+- [ ] CI check: no machine-specific paths in tracked files (11)
+- [ ] Tag-triggered release workflow following the `release.md` process (no packages yet — build and checks only)
+
+**Acceptance:** on all three OSes the window opens with the Vulkan/D3D12/Metal backend; CI is green; a commit containing `test.lod` is blocked by the check.
+
+## M1. Archives and inventory
+
+- [ ] `data::BinaryReader` with bounds checking (03)
+- [ ] `data::LodArchive`: header, directory, mmap, zlib (03)
+- [ ] `m6tool list`, `m6tool extract` (raw files) (07)
+- [ ] `data::TabTable` + synthetic fixtures (03)
+- [ ] `m6tool inventory`: list of files in all LODs with types and sizes → JSON/CSV (07)
+- [ ] Refine `03-data-formats.md` against real data: file list, versions, discrepancies
+
+**Acceptance:** `m6tool inventory` on an MM6 installation lists all entries of the four LODs without errors; the report is attached to the PR (locally, not in git).
+
+## M2. Images
+
+- [ ] Palettes, textures with mip levels → `core::Image` (03)
+- [ ] UI icons with transparency
+- [ ] Sprites + `dsft.bin` (frames, palettes, groups) (03)
+- [ ] `m6tool extract --png` for textures, icons, sprites
+- [ ] `tools/viewer`: texture and sprite browser with animation (ImGui)
+
+**Acceptance:** all textures, icons and sprites decode (0 errors across the inventory); visual check of 20 random samples against the original game.
+
+## M3. Indoor maps
+
+- [ ] BLV: vertices, faces, sectors, portals, BSP, lights, decorations, spawns (03)
+- [ ] DLV: initial state (03)
+- [ ] Sector meshes, face textures, animated textures (05)
+- [ ] Free camera in `viewer`, portal culling, debug modes (05)
+- [ ] Decorations and monsters as billboards in starting poses
+
+**Acceptance:** all `*.blv` load; three dungeons visually match the original in geometry and textures (comparison screenshots).
+
+## M4. Outdoor maps
+
+- [ ] ODM: terrain, tileset, BSP models, decorations, spawns (03)
+- [ ] DDM: initial state
+- [ ] Chunked terrain rendering, tile transitions, water, sky (05)
+- [ ] Buildings and trees
+
+**Acceptance:** all `*.odm` load; the starting map and two others visually match the original.
+
+## M5. Party in the world
+
+- [ ] `game::World`, map loading, transitions between maps (08)
+- [ ] Party controller: movement, turning, gravity, jumping, falling (08)
+- [ ] Collisions with BLV and ODM, steps and slopes
+- [ ] Doors and moving faces
+- [ ] Fixed simulation step, interpolation in rendering (02)
+- [ ] `app`: "in game" state with a minimal HUD
+
+**Acceptance:** you can walk through the starting town and one dungeon, open doors, move to a neighboring map and back.
+
+## M6. Events, NPCs, houses
+
+- [ ] `EventVM`: opcodes across the corpus of all maps, tracing (08)
+- [ ] Triggers: click on a face/decoration, zones, timers
+- [ ] Chests and items on the ground (pickup)
+- [ ] Houses from `2devents.txt`: 2D screen, NPCs, topics (temporary UI)
+- [ ] NPC dialogs, news, quest bits, auto notes
+- [ ] Teleports between maps via events
+
+**Acceptance:** a test runs all EVT files: 0 unknown opcodes; the first quest of the starting town can be taken and turned in.
+
+## M7. Characters, rules, interface
+
+- [ ] `rules`: loader, merge patch, JSON Schema, validation, hash (04)
+- [ ] `rules/mm6.json` with the real values of the original (04)
+- [ ] Characters: stats, skills, levels, conditions, `collectEffects` (04, 08)
+- [ ] Items: tables, generation, properties, inventory grid, equipment (08)
+- [ ] Party creation with rules profile selection (06)
+- [ ] UI framework: JSON layout, anchors, bindings, commands (06)
+- [ ] UI strings only via keys from `lang/en.json`; not a single UI string in code (06, ADR-0009)
+- [ ] All overlay windows from the list in `06-ui-overlay.md` with original graphics
+- [ ] Shops, teachers (with `canTrain`), training halls, guilds
+
+**Acceptance:** a party is created, items are bought and equipped, skills and mastery up to Master are learned; the numbers in the character window match the original for a reference party (golden test, 10).
+
+## M8. Combat, monsters, magic
+
+- [ ] Monsters: tables, spawning, states, sprite animations (08)
+- [ ] AI and pathfinding (outdoor, indoor)
+- [ ] Real-time and turn-based combat (08)
+- [ ] Projectiles, damage, death, loot, experience
+- [ ] All spells of the 9 schools by mastery (08)
+- [ ] Character conditions, death, resurrection at a temple
+
+**Acceptance:** the first dungeon is cleared in both combat modes; every spell can be cast and has its effect (automated test over the spell list + manual check).
+
+## M9. Full game in mm6 mode
+
+- [ ] Time, rest, food, day/night cycle, respawn and shop restocking (08)
+- [ ] Travel (stables, ships), class promotion (08)
+- [ ] Save/load, autosave, version migrations (08)
+- [ ] Sound, music, video clips (08)
+- [ ] Main menu, settings, key bindings
+- [ ] Playthrough of the whole game (console cheats allowed to speed it up) — the list of found discrepancies with the original is closed or entered in open-questions
+
+**Acceptance:** the game can be completed from party creation to the final video on all three OSes, with original graphics. This is the **engine alpha**.
+
+## M10. Graphics replacement: textures and interface
+
+- [ ] `assets::Resolver`, manifest, pack priority (07)
+- [ ] KTX2/Basis loading, PBR materials (05, 07)
+- [ ] Modern pipeline: Forward+, lighting, shadows, sky, post-processing (05)
+- [ ] `m6tool coverage`, `validate-pack`, `upscale` (07)
+- [ ] Interface using art pack graphics, MSDF fonts, UI scale, blur under panels (06)
+- [ ] First art pack: starting zone textures + the entire interface
+
+**Acceptance:** the starting zone has not a single original texture (`coverage` = 100% for its keys); 60 FPS @ 1440p on the reference machine.
+
+## M11. 3D models
+
+- [ ] glTF loading, skeletal animation, GPU skinning, instancing (05)
+- [ ] Mapping monster states to clips (07)
+- [ ] Collisions and hitboxes for models (radius from the manifest)
+- [ ] 3D trees and decorations
+- [ ] Monster models in order of encounter frequency; NPCs and portraits
+
+**Acceptance:** all monsters of the starting zone and the first dungeon are 3D, animations match states, combat works the same as with sprites.
+
+## M12. Enhanced mode
+
+- [ ] Decisions on the open questions from `04-rules-and-skills.md` (ADR)
+- [ ] `rules/enhanced.json`: Grandmaster for all skills, caps for 6 class lines × 31 skills × 3 tiers
+- [ ] Grandmaster effects in combat and magic
+- [ ] Grandmaster teachers on maps (new NPCs or conditions)
+- [ ] Mastery cap indicator in the skills window (06)
+- [ ] Late-game balance; playthrough in enhanced
+
+**Acceptance:** the rules validator passes without errors; every reachable mastery level can be obtained; the game can be completed in enhanced.
+
+## M13. Localization
+
+- [ ] Interface language selection in settings; switching without restart (06)
+- [ ] Russian translation of our own interface strings: `lang/ru.json` (06)
+- [ ] Detecting the language of the player's copy; game texts come from its data (06, ADR-0009)
+- [ ] Layout check: long strings, line wrapping, Cyrillic in all windows
+- [ ] Test: every key from `lang/en.json` exists in every `lang/*.json`
+
+**Acceptance:** all interface windows pass a manual check in English and Russian; the key completeness test is green.
+
+## M14. Release 1.0
+
+- [ ] Full art pack: all world textures, all monsters, the entire interface
+- [ ] Performance: profiling, budgets from 05
+- [ ] Installers/packages: Windows (zip + optionally MSI), Linux (AppImage), macOS (signed .app/.dmg — if possible)
+- [ ] First-run wizard: locating MM6 data, file verification (01)
+- [ ] Player documentation (README, FAQ), project page
+- [ ] Beta test, critical bug fixes
+- [ ] Release following `release.md`
+
+**Acceptance:** the success criteria from `00-vision.md` are met.
