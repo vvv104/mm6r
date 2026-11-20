@@ -4,6 +4,7 @@ find_package(spdlog REQUIRED CONFIG)
 mm6r_add_module(core
     SOURCES
         log.cpp
+        mapped_file.cpp
         random.cpp
         vfs.cpp
     DEPS
