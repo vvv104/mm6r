@@ -86,6 +86,19 @@ BLV layout, verified on all 52 `*.blv` of `games.lod` (M3; every file is consume
 
 Polygon types: 1 wall, 3 floor, 4 sloped floor, 5 ceiling, 6 sloped ceiling. Attribute 0x1 marks a portal (every face listed as a sector portal has it); other attribute bits are decoded as their effects are implemented.
 
+DLV layout of the initial state, verified on all 52 `*.dlv` of `games.lod` (M3; every file consumed to its last byte together with its BLV; byte layout in `src/data/include/mm6r/data/dlv.h`):
+
+| Part | Contents |
+| --- | --- |
+| Header, 883 bytes | all zero in the initial states; its meaning (map exploration and face state in saves) is checked with saves in M9 |
+| Monsters | u32 count, 548 bytes each, name (32 bytes) first; the rest is decoded with monsters (M8). Most maps start with 0 or 1 monster; the others come from spawn points |
+| Objects | u32 count, 100 bytes each (items on the ground; decoded in M8) |
+| Chests | u32 count, 4204 bytes each: u16 type, u16 flags, 140 items of 28 bytes, 140 × i16 inventory grid |
+| Doors | as many as the BLV door count (200 in every map), 80 bytes each: u32 attributes, u32 id, u32 time since triggered, 3 × i32 direction (16.16), i32 move length, i32 open speed, i32 close speed, 8 run-time pointers, u16 vertex, face, sector and offset counts, u16 state (observed 0 and 2), 2 bytes padding |
+| Door data | the BLV door data size: per door, i16 arrays of vertex ids, face ids, sector ids, texture delta u (per face), texture delta v (per face), x, y, z offsets; the offsets equal the BLV positions of the door vertices |
+| Event variables | 200 bytes |
+| Time | 56 bytes |
+
 ## Events: EVT + STR
 
 - `*.evt` — map script bytecode: records of the form `(eventId, step, opcode, args…)`. Triggers — click on a face/decoration, entering a zone, timer, conversation.

@@ -11,6 +11,8 @@ add_executable(mm6r_tests
     unit/data/test_binary_reader.cpp
     unit/data/test_blv.cpp
     unit/data/test_blv_corpus.cpp
+    unit/data/test_dlv.cpp
+    unit/data/test_dlv_corpus.cpp
     unit/data/test_lod_archive.cpp
     unit/data/test_lod_corpus.cpp
     unit/data/test_lod_entry.cpp

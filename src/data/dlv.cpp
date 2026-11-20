@@ -1,0 +1,160 @@
+#include "mm6r/data/dlv.h"
+
+#include <algorithm>
+#include <format>
+#include <optional>
+
+#include "record_reader.h"
+
+namespace mm6r::data {
+
+using core::makeError;
+using core::Result;
+
+namespace {
+
+constexpr std::size_t kMonsterSize = 548;
+constexpr std::size_t kMonsterNameSize = 32;
+constexpr std::size_t kObjectSize = 100;
+constexpr std::size_t kChestSize = 4204;
+constexpr std::size_t kDoorSize = 80;
+
+template <std::size_t N>
+void readRaw(RecordReader& in, std::array<std::byte, N>& out) {
+    const auto bytes = in.bytes(N);
+    if (bytes.size() == N) {
+        std::ranges::copy(bytes, out.begin());
+    }
+}
+
+template <typename T>
+std::vector<T> readList(RecordReader& in, std::size_t count) {
+    std::vector<T> values(count);
+    for (auto& v : values) {
+        v = in.get<T>();
+    }
+    return values;
+}
+
+struct DoorCounts {
+    std::uint16_t vertices = 0;
+    std::uint16_t faces = 0;
+    std::uint16_t sectors = 0;
+    std::uint16_t offsets = 0;
+};
+
+DoorCounts readDoor(RecordReader& in, DlvDoor& door) {
+    door.attributes = in.get<std::uint32_t>();
+    door.id = in.get<std::uint32_t>();
+    door.timeSinceTriggered = in.get<std::uint32_t>();
+    for (auto& d : door.direction) {
+        d = in.get<std::int32_t>();
+    }
+    door.moveLength = in.get<std::int32_t>();
+    door.openSpeed = in.get<std::int32_t>();
+    door.closeSpeed = in.get<std::int32_t>();
+    in.skip(32); // run-time pointers
+    DoorCounts counts;
+    counts.vertices = in.get<std::uint16_t>();
+    counts.faces = in.get<std::uint16_t>();
+    counts.sectors = in.get<std::uint16_t>();
+    counts.offsets = in.get<std::uint16_t>();
+    door.state = in.get<std::uint16_t>();
+    in.skip(2);
+    return counts;
+}
+
+void readDoorData(RecordReader& in, DlvDoor& door, const DoorCounts& counts) {
+    door.vertices = readList<std::uint16_t>(in, counts.vertices);
+    door.faces = readList<std::uint16_t>(in, counts.faces);
+    door.sectors = readList<std::uint16_t>(in, counts.sectors);
+    door.textureDeltaU = readList<std::int16_t>(in, counts.faces);
+    door.textureDeltaV = readList<std::int16_t>(in, counts.faces);
+    door.xOffsets = readList<std::int16_t>(in, counts.offsets);
+    door.yOffsets = readList<std::int16_t>(in, counts.offsets);
+    door.zOffsets = readList<std::int16_t>(in, counts.offsets);
+}
+
+bool allBelow(const std::vector<std::uint16_t>& ids, std::size_t limit) {
+    return std::ranges::all_of(ids, [limit](std::uint16_t id) { return id < limit; });
+}
+
+std::optional<std::string> checkDoors(const DlvMap& map, const BlvMap& geometry) {
+    for (std::size_t i = 0; i < map.doors.size(); ++i) {
+        const auto& door = map.doors[i];
+        if (!allBelow(door.vertices, geometry.vertices.size())) {
+            return std::format("door {} refers to a missing vertex", i);
+        }
+        if (!allBelow(door.faces, geometry.faces.size())) {
+            return std::format("door {} refers to a missing face", i);
+        }
+        if (!allBelow(door.sectors, geometry.sectors.size())) {
+            return std::format("door {} refers to a missing sector", i);
+        }
+    }
+    return std::nullopt;
+}
+
+} // namespace
+
+Result<DlvMap> parseDlv(std::span<const std::byte> bytes, const BlvMap& geometry, const std::string& source) {
+    RecordReader in(bytes, source);
+    DlvMap map;
+
+    readRaw(in, map.header);
+
+    map.monsters.resize(in.count(kMonsterSize, "monster"));
+    for (auto& monster : map.monsters) {
+        readRaw(in, monster.raw);
+        const auto* text = reinterpret_cast<const char*>(monster.raw.data());
+        monster.name.assign(text, std::find(text, text + kMonsterNameSize, '\0'));
+    }
+
+    map.objects.resize(in.count(kObjectSize, "object"));
+    for (auto& object : map.objects) {
+        readRaw(in, object.raw);
+    }
+
+    map.chests.resize(in.count(kChestSize, "chest"));
+    for (auto& chest : map.chests) {
+        chest.type = in.get<std::uint16_t>();
+        chest.flags = in.get<std::uint16_t>();
+        readRaw(in, chest.items);
+        for (auto& cell : chest.inventory) {
+            cell = in.get<std::int16_t>();
+        }
+    }
+
+    if (std::size_t{geometry.doorCount} * kDoorSize > bytes.size()) {
+        return makeError(std::format("door count {} exceeds the data", geometry.doorCount), source);
+    }
+    map.doors.resize(geometry.doorCount);
+    std::vector<DoorCounts> counts(map.doors.size());
+    for (std::size_t i = 0; i < map.doors.size(); ++i) {
+        counts[i] = readDoor(in, map.doors[i]);
+    }
+    const std::size_t doorDataStart = in.position();
+    for (std::size_t i = 0; i < map.doors.size(); ++i) {
+        readDoorData(in, map.doors[i], counts[i]);
+    }
+    if (!in.failed() && in.position() - doorDataStart != geometry.doorDataSize) {
+        in.fail(std::format("door data takes {} bytes, the map says {}", in.position() - doorDataStart,
+                            geometry.doorDataSize));
+    }
+
+    readRaw(in, map.eventVariables);
+    readRaw(in, map.time);
+
+    if (in.failed()) {
+        return in.error();
+    }
+    if (!in.atEnd()) {
+        return makeError(std::format("{} trailing bytes", bytes.size() - in.position()), source);
+    }
+    if (const auto problem = checkDoors(map, geometry)) {
+        return makeError(*problem, source);
+    }
+    return map;
+}
+
+} // namespace mm6r::data
