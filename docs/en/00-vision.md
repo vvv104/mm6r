@@ -10,7 +10,7 @@ Separately — the **enhanced** mode: mechanics improvements MM6 was missing (Gr
 
 1. **Full MM6 playthrough** from party creation to the ending on our own engine; the `mm6` rules profile is mechanically indistinguishable from the original.
 2. **New graphics without a single original pixel** in the final image (given a complete art pack). Until the art is ready — fallback to the original graphics from the player's data.
-3. **3D instead of sprites** for monsters, NPCs, trees and decorations.
+3. **3D instead of sprites** for monsters, NPCs, trees and decorations, faithful to the original sprites: the same creatures, poses and animations in high quality (ADR-0011).
 4. **Overlay UI** with the original's window layout and contents.
 5. **Enhanced mode** with Grandmaster and per-class caps.
 6. **Windows, Linux, macOS** from a single codebase.
@@ -37,4 +37,4 @@ Separately — the **enhanced** mode: mechanics improvements MM6 was missing (Gr
 
 - Project owner — C++ developer (architecture, review, decisions).
 - Claude Code — the main code implementer, working from the documentation.
-- Artists/3D modelers — join at milestones M10–M11 (see roadmap).
+- Models — generative image-to-3D tools on the owner's GPU, driven by our reference and comparison tools, with artists touching up where needed (ADR-0011); milestones M10–M11.

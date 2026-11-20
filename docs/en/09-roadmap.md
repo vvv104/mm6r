@@ -141,9 +141,11 @@ Notation: `[ ]` — not done, `[x]` — done. Document references are in parenth
 - [ ] Mapping monster states to clips (07)
 - [ ] Collisions and hitboxes for models (radius from the manifest)
 - [ ] 3D trees and decorations
-- [ ] Monster models in order of encounter frequency; NPCs and portraits
+- [ ] `mm6tool` reference sheets per monster: views and state frames (07, ADR-0011)
+- [ ] `mm6viewer`: model next to the sprite at the same camera, direction and frame (ADR-0011)
+- [ ] Monster models after their sprites in order of encounter frequency; NPCs and portraits
 
-**Acceptance:** all monsters of the starting zone and the first dungeon are 3D, animations match states, combat works the same as with sprites.
+**Acceptance:** all monsters of the starting zone and the first dungeon are 3D, look like their sprites in the `mm6viewer` comparison, animations match states, combat works the same as with sprites.
 
 ## M12. Enhanced mode
 

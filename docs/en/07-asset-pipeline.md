@@ -75,6 +75,17 @@ Several packs are loaded by priority (the last one wins) — this allows partial
 4. Decorations and trees (3D, instancing).
 5. Monsters and NPCs (3D + animations) — the most expensive, prioritized by frequency of appearance.
 
+## 3D models from sprites
+
+Monsters, NPCs and sprite decorations are modelled after their sprites (ADR-0011): same silhouette, colours, equipment, poses and timing.
+
+1. `mm6tool` exports reference sheets per monster: the five views of a representative frame and the frames of every state with palettes applied (locally).
+2. A generative image-to-3D model (Hunyuan3D / TRELLIS class, on a local GPU) builds the mesh and textures; the result is cleaned up and rigged.
+3. Animation clips are posed after the sprite frames, with the frame timing of `dsft.bin`.
+4. `mm6viewer` compares the model with the sprite at the same camera, direction and frame — the acceptance check.
+
+The generators run outside the build; only their glTF output enters the art pack.
+
 ## References for artists
 
 Exported locally with `mm6tool extract`; artists receive them privately from the project owner, references are not put into the art repository.
