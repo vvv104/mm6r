@@ -64,6 +64,8 @@ rules/mm6.json  rules/enhanced.json  rules/schema/*.schema.json
 ui/layouts/*.json          overlay window markup
 shaders/                   bgfx .sc shaders
 tests/unit/  tests/data/ (synthetic fixtures)  tests/golden/
+scripts/check_repository.py  hygiene check: no original data, no machine-specific paths
+.github/workflows/         CI (ci.yml) and release verification (release.yml)
 docs/en/  docs/ru/         documentation: English and Russian versions, adr/ in each
 artpack/                   ← git submodule pointing to a separate art repository (optional)
 ```

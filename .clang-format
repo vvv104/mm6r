@@ -1,0 +1,20 @@
+---
+BasedOnStyle: LLVM
+IndentWidth: 4
+ColumnLimit: 110
+AccessModifierOffset: -4
+AllowShortFunctionsOnASingleLine: Inline
+AllowShortIfStatementsOnASingleLine: Never
+AllowShortLoopsOnASingleLine: false
+AlwaysBreakTemplateDeclarations: Yes
+IncludeBlocks: Regroup
+IncludeCategories:
+  # The module's own header first is handled by IncludeIsMainRegex.
+  - Regex: '^"mm6r/'
+    Priority: 1
+  - Regex: '^<(SDL3|bgfx|bx|glm|spdlog|fmt|nlohmann|doctest|imgui|zlib)'
+    Priority: 2
+  - Regex: '^<'
+    Priority: 3
+PointerAlignment: Left
+...

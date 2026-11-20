@@ -55,15 +55,19 @@ Full description: `docs/en/00-vision.md`. Work order: `docs/en/09-roadmap.md`.
 ## Commands
 
 ```bash
-conan install . -pr:a conan/profiles/dev --build=missing   # dependencies (Conan 2)
-cmake --preset dev            # configure (Debug, tests, ImGui tools)
+conan install . -pr:a conan/profiles/dev --output-folder=build/dev --build=missing   # dependencies
+cmake --preset dev            # configure (Debug, tests, tools)
 cmake --build --preset dev    # build
 ctest --preset dev            # tests (with data: MM6R_DATA_PATH=/path/to/mm6)
-conan install . -pr:a conan/profiles/release --build=missing
+conan install . -pr:a conan/profiles/release --output-folder=build/release --build=missing
 cmake --preset release && cmake --build --preset release
-./build/dev/tools/m6tool inventory "$MM6R_DATA_PATH"   # asset inventory
-./build/dev/mm6r --data "$MM6R_DATA_PATH" --rules mm6   # run the game
+python scripts/check_repository.py   # no original data, no machine-specific paths
+./build/dev/apps/mm6r/mm6r            # run the game (M0: window cleared to a colour, Esc quits)
 ```
+
+The presets use Ninja. On Windows, run CMake from a Visual Studio developer
+shell (or after `build/<preset>/conanvcvars.bat`) so that MSVC is on `PATH`.
+`clang-format` 20.1.8 and `clang-tidy` 20 match CI.
 
 ## Stack
 

@@ -64,6 +64,8 @@ rules/mm6.json  rules/enhanced.json  rules/schema/*.schema.json
 ui/layouts/*.json          разметка окон оверлея
 shaders/                   bgfx .sc шейдеры
 tests/unit/  tests/data/ (синтетические фикстуры)  tests/golden/
+scripts/check_repository.py  проверка: нет оригинальных данных и машинных путей
+.github/workflows/         CI (ci.yml) и проверка релиза (release.yml)
 docs/en/  docs/ru/         документация: английская и русская версии, adr/ в каждой
 artpack/                   ← git submodule на отдельный репозиторий арта (необязателен)
 ```

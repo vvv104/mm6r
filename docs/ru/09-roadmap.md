@@ -8,13 +8,13 @@
 
 ## M0. Скелет проекта
 
-- [ ] Репозиторий: структура каталогов, `LICENSE` (GPL-3.0), `.gitignore` с оригинальными форматами (02)
-- [ ] CMake + presets `dev`/`release`/`ci`, `conanfile.py` со всеми зависимостями; недостающие в ConanCenter — свои рецепты в `conan/recipes/` (02, ADR-0007)
-- [ ] Стандарт C++ объявлен один раз в `src/CMakeLists.txt`; `/W4 /WX` и `-Wall -Wextra -Werror` на всех таргетах (11)
-- [ ] Таргеты-заглушки для всех модулей с правильными зависимостями
-- [ ] `core`: `Result<T>`, логирование (spdlog), VFS, ГПСЧ, базовые типы (11)
-- [ ] `platform` + `render`: окно SDL3, bgfx init, очистка экрана цветом, выход по Esc
-- [ ] doctest, первый юнит-тест; `ctest` запускается
+- [x] Репозиторий: структура каталогов, `LICENSE` (GPL-3.0), `.gitignore` с оригинальными форматами (02)
+- [x] CMake + presets `dev`/`release`/`ci`, `conanfile.py` со всеми зависимостями; недостающие в ConanCenter — свои рецепты в `conan/recipes/` (02, ADR-0007)
+- [x] Стандарт C++ объявлен один раз в `src/CMakeLists.txt`; `/W4 /WX` и `-Wall -Wextra -Werror` на всех таргетах (11)
+- [x] Таргеты-заглушки для всех модулей с правильными зависимостями
+- [x] `core`: `Result<T>`, логирование (spdlog), VFS, ГПСЧ, базовые типы (11)
+- [x] `platform` + `render`: окно SDL3, bgfx init, очистка экрана цветом, выход по Esc
+- [x] doctest, первый юнит-тест; `ctest` запускается
 - [ ] CI GitHub Actions: Windows (MSVC), Linux (GCC + Clang), macOS (AppleClang); сборка + тесты (10)
 - [ ] CI-проверка «нет оригинальных данных» (01)
 - [ ] clang-format, clang-tidy, конфиги и проверка в CI (11)

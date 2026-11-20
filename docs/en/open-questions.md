@@ -12,7 +12,7 @@ Format: question · what it affects · how to find out · status. A closed quest
 | Music of the disc version (CD audio) — how to hook it up | M9 | Check an installation from disc | open |
 | Where to find artists and 3D modelers, budget | M10–M11 | Owner's decision | open |
 | Support for localized copies of the original (encodings, string lengths) | M13 | Check on available copies | open |
-| Which packages need our own Conan recipes (`bgfx`, `libsmacker`) | M0 | Check ConanCenter | open |
+| Which packages need our own Conan recipes (`bgfx`, `libsmacker`) | M0 | Check ConanCenter | closed: none, all are in ConanCenter (ADR-0007) |
 
 ## Formats (closed during M1–M6)
 
