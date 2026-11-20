@@ -3,6 +3,7 @@ find_package(ZLIB REQUIRED)
 mm6r_add_module(data
     SOURCES
         binary_reader.cpp
+        blv.cpp
         lod_archive.cpp
         lod_entry.cpp
         lod_image.cpp
