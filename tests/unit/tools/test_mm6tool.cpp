@@ -132,6 +132,21 @@ TEST_CASE("mm6tool inventory fails without a data directory") {
     CHECK(result.code == tools::kExitFailure);
 }
 
+TEST_CASE("mm6tool extract --png converts images and keeps other entries raw") {
+    TempDir dir;
+    // Stored (unpacked size 0) 4x2 image: 8 index bytes and a palette.
+    auto image = LodBuilder::headerEntry("Footer", 8, 8, 4, 2, 0, 8 + 768);
+    dir.write(
+        "icons.lod",
+        LodBuilder("MMVI", "").directory("icons").entry("Footer", image).entry("Class.txt", "table").build());
+    const auto outDir = dir.path() / "out";
+    const auto result = runTool({"extract", "--png", (dir.path() / "icons.lod").string(), outDir.string()});
+    CHECK(result.code == tools::kExitOk);
+    CHECK(readFile(outDir / "Footer.png").starts_with("\x89PNG"));
+    CHECK_FALSE(std::filesystem::exists(outDir / "Footer"));
+    CHECK(readFile(outDir / "Class.txt") == "table");
+}
+
 TEST_CASE("mm6tool extract refuses entry names that leave the directory") {
     TempDir dir;
     dir.write("bad.lod", LodBuilder("MMVI", "").directory("icons").entry("../evil.txt", "x").build());

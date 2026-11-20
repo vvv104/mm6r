@@ -15,7 +15,9 @@ inline constexpr int kExitUsage = 2;   // bad command line
 // goes to `out`, diagnostics to `err`.
 //
 //   list <archive.lod>                  entries: name, size, directory
-//   extract <archive.lod> <directory>   every entry as stored, one file each
+//   extract [--png] <archive.lod> <directory>
+//                                       every entry as stored, one file each;
+//                                       with --png images become <name>.png
 //   inventory <game dir> [<out dir>]    every entry of every <game dir>/data/*.lod with
 //                                       kind, sizes, image size and asset key ->
 //                                       inventory.json + inventory.csv (default: current dir)

@@ -38,7 +38,7 @@ Verified on all images (M2); the byte layout is in `src/data/include/mm6r/data/l
 - Header (48 bytes): name, pixel size (= width × height), data size, width, height, log2 of both (textures), two unknown u16 (width − 1 and height − 1 for textures), palette id, unpacked size, flags.
 - Pixels are 8-bit indices of every mip level, level 0 first, then levels of half the size; zlib-packed when the unpacked size is set. The 1692 world textures of `bitmaps.lod` are power-of-two sized and have 4 levels (/1, /2, /4, /8); the 2467 images of `icons.lod` have 1 level and any size.
 - Palette: 256 × RGB, 8 bits per channel, stored right after the pixels of every image. Textures also name a palette by id; the embedded palette always equals `pal<id>` of `bitmaps.lod`. Palette entries `pal*` (266 in `bitmaps.lod`, 3 in `icons.lod`) are an empty header followed by the 768 bytes.
-- Flags: textures 0x12/0x13; icons 0x0, 0x10, 0x200, 0x210. Their meaning and the transparency rules are **verify** (next M2 task).
+- Flags: textures 0x12/0x13; icons 0x0, 0x10, 0x200, 0x210. Flag 0x200 marks a colour key: palette index 0 is transparent (573 icons — items, spell icons; index 0 is cyan or magenta in their palettes; checked visually). Icons without it are opaque. The meaning of 0x10 and of the texture flags, and transparency of world textures, are **verify** in M3.
 
 Output: `data::LodImage` (indices per level and palette) and `core::Image` RGBA8 via `data::toImage`.
 

@@ -50,7 +50,14 @@ core::Result<LodImage> decodeLodImage(std::span<const std::byte> entry, std::str
 // Palette entry (pal*): the 48-byte header, then 768 bytes of RGB.
 core::Result<Palette> decodeLodPalette(std::span<const std::byte> entry, std::string_view name);
 
-// Mip level `level` of the image as RGBA, every pixel opaque.
+// Flag of icons.lod images whose palette index 0 is a transparent colour key
+// (items, spell icons: cyan or magenta background in the palette).
+// Source: observed on the MM6 icons.lod; verified visually (03-data-formats.md).
+inline constexpr std::uint32_t kLodImageColorKey = 0x200;
+
+// Mip level `level` of the image as RGBA. Pixels with index 0 are fully
+// transparent when the image has kLodImageColorKey, every other pixel is
+// opaque.
 [[nodiscard]] core::Image toImage(const LodImage& image, std::size_t level = 0);
 
 } // namespace mm6r::data

@@ -119,9 +119,15 @@ core::Image toImage(const LodImage& image, std::size_t level) {
     const auto height = static_cast<u32>(image.height >> level);
     core::Image out(width, height);
     const auto& indices = image.levels[level];
+    const bool colorKey = (image.flags & kLodImageColorKey) != 0;
     for (u32 y = 0; y < height; ++y) {
         for (u32 x = 0; x < width; ++x) {
-            out.at(x, y) = image.palette[indices[(std::size_t{y} * width) + x]];
+            const std::uint8_t index = indices[(std::size_t{y} * width) + x];
+            core::Rgba8 color = image.palette[index];
+            if (colorKey && index == 0) {
+                color.a = 0;
+            }
+            out.at(x, y) = color;
         }
     }
     return out;
