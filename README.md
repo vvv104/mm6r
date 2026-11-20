@@ -1,4 +1,4 @@
-# m6r
+# mm6r
 
 An open engine for a Might and Magic VI remake with new graphics: HD textures, 3D models, an overlay UI, and an enhanced rules mode with Grandmaster.
 

@@ -5,7 +5,7 @@ A release is the entire process below, from a green `main` to published packages
 ## Versions
 
 - SemVer: `MAJOR.MINOR.PATCH`. Before 1.0 — `0.<milestone>.<patch>` (e.g. `0.9.0` — the alpha after M9).
-- The version is set in one place — `project(m6r VERSION …)` in the root `CMakeLists.txt`.
+- The version is set in one place — `project(mm6r VERSION …)` in the root `CMakeLists.txt`.
 - The tag is annotated, `vX.Y.Z`.
 
 ## CI gates
@@ -23,7 +23,7 @@ A tag is never placed on a red or unverified commit. If the tag build fails, the
 - [ ] `CHANGELOG.md`: a section for the version with changes since the previous tag (based on Conventional Commits).
 - [ ] Tasks checked off in `docs/en/09-roadmap.md` and `docs/ru/09-roadmap.md`.
 - [ ] Documentation in both language versions matches the code.
-- [ ] Full tests with data (`M6R_DATA_PATH`) run locally, result stated in the PR.
+- [ ] Full tests with data (`MM6R_DATA_PATH`) run locally, result stated in the PR.
 
 ## Publishing
 

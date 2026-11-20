@@ -6,7 +6,7 @@ Format: question · what it affects · how to find out · status. A closed quest
 
 | Question | Affects | How to find out | Status |
 | --- | --- | --- | --- |
-| Final project name (no trademarks) | Repository, icon, packages | Owner's decision | open |
+| Final project name (no trademarks) | Repository, icon, packages | Owner's decision | closed: **mm6r** |
 | Importing saves from the original MM6 | M9 | Assess the format after M7 | open |
 | Our own replacements for sound and music | Art pack | Owner's decision | open |
 | Music of the disc version (CD audio) — how to hook it up | M9 | Check an installation from disc | open |

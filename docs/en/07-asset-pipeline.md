@@ -34,7 +34,7 @@ artpack/
 
 ```json
 {
-  "name": "m6r-hd", "version": "0.3.0", "license": "CC-BY-SA-4.0",
+  "name": "mm6r-hd", "version": "0.3.0", "license": "CC-BY-SA-4.0",
   "entries": {
     "tex/wtrtyl": { "albedo": "textures/tex/wtrtyl/albedo.ktx2",
                     "normal": "textures/tex/wtrtyl/normal.ktx2",

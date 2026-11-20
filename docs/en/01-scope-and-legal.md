@@ -4,7 +4,7 @@
 
 ## What comes from where
 
-| Layer | Source | Included in the m6r distribution |
+| Layer | Source | Included in the mm6r distribution |
 | --- | --- | --- |
 | Story, quests, dialogues, texts | Player's original data (`games.lod`, `icons.lod`) | No |
 | Maps: geometry, placement, events | Player's original data | No |

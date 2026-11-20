@@ -10,7 +10,7 @@
 ## Модули
 
 ```
-apps/m6r ──► app ──► ui ──► render ──► platform
+apps/mm6r ──► app ──► ui ──► render ──► platform
                │      │        │
                │      └──► game ◄──┘(только чтение)
                │            │
@@ -55,9 +55,9 @@ tools/m6tool ──► data, assets, core
 CLAUDE.md
 CMakeLists.txt  CMakePresets.json  conanfile.py  LICENSE (GPL-3.0)
 conan/profiles/  conan/recipes/   профили Conan и свои рецепты пакетов
-apps/m6r/                  точка входа игры
+apps/mm6r/                  точка входа игры
 src/CMakeLists.txt         единственное место, где объявлен стандарт C++
-src/<module>/              include/m6r/<module>/*.h + *.cpp
+src/<module>/              include/mm6r/<module>/*.h + *.cpp
 lang/en.json  lang/*.json  строки интерфейса по ключам (en — базовый)
 tools/m6tool/  tools/viewer/
 rules/mm6.json  rules/enhanced.json  rules/schema/*.schema.json

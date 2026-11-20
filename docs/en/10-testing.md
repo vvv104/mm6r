@@ -5,12 +5,12 @@
 | Level | What it checks | Needs original data |
 | --- | --- | --- |
 | Unit | Parsers on synthetic fixtures, formulas, rules, event VM on artificial scripts | No |
-| Corpus | All installation files parse without errors; all EVT without unknown opcodes; all maps load | Yes (`M6R_DATA_PATH`) |
+| Corpus | All installation files parse without errors; all EVT without unknown opcodes; all maps load | Yes (`MM6R_DATA_PATH`) |
 | Golden | Computed values (reference party attributes, damage, prices) match the reference taken from the original | Yes |
 | Scenario | Input script + deterministic simulation: reach a point, open a door, take a quest | Yes |
 | Visual | Render screenshot against a reference one (tolerance by metric) — local only | Yes |
 
-Tests that need data are tagged `*data*` in doctest and are skipped if `M6R_DATA_PATH` is not set. CI runs only data-free tests; the project owner runs the full tests locally before closing a milestone.
+Tests that need data are tagged `*data*` in doctest and are skipped if `MM6R_DATA_PATH` is not set. CI runs only data-free tests; the project owner runs the full tests locally before closing a milestone.
 
 ## Synthetic fixtures
 

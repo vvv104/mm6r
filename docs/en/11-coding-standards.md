@@ -6,15 +6,15 @@
 - C++20, no compiler extensions. The standard is declared once in `src/CMakeLists.txt`, not in individual targets. C++20 modules are not used (support is uneven).
 - clang-format (LLVM base, indent 4, width 110); clang-tidy with the `bugprone-*`, `performance-*`, `modernize-*`, `readability-*` sets (with exclusions in `.clang-tidy`).
 - Names: types `PascalCase`, functions and variables `camelCase`, constants `kPascalCase`, private class members `m_camelCase`, fields of public data structs `camelCase` without a prefix.
-- Namespaces per module: `m6r::data`, `m6r::game` …
-- Headers `include/m6r/<module>/…`, `#pragma once`.
+- Namespaces per module: `mm6r::data`, `mm6r::game` …
+- Headers `include/mm6r/<module>/…`, `#pragma once`.
 - One class — one header, if the class is public.
 
 ## Errors
 
 - Expected errors (corrupt file, missing data, invalid rules) — `Result<T>` (`std::expected<T, Error>` or our own implementation before C++23), with a message and context (file, offset, JSON path).
 - Exceptions are not thrown across module boundaries; inside a module — only for fatal errors.
-- Invariant violations — `M6R_ASSERT` (in release it logs and continues where possible).
+- Invariant violations — `MM6R_ASSERT` (in release it logs and continues where possible).
 
 ## Binary data parsing
 

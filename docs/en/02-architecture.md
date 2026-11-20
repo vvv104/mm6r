@@ -10,7 +10,7 @@
 ## Modules
 
 ```
-apps/m6r ──► app ──► ui ──► render ──► platform
+apps/mm6r ──► app ──► ui ──► render ──► platform
                │      │        │
                │      └──► game ◄──┘(read-only)
                │            │
@@ -55,9 +55,9 @@ The dependency direction is strict; CMake targets declare dependencies explicitl
 CLAUDE.md
 CMakeLists.txt  CMakePresets.json  conanfile.py  LICENSE (GPL-3.0)
 conan/profiles/  conan/recipes/   Conan profiles and our own package recipes
-apps/m6r/                  game entry point
+apps/mm6r/                  game entry point
 src/CMakeLists.txt         the only place where the C++ standard is declared
-src/<module>/              include/m6r/<module>/*.h + *.cpp
+src/<module>/              include/mm6r/<module>/*.h + *.cpp
 lang/en.json  lang/*.json  UI strings by key (en is the base)
 tools/m6tool/  tools/viewer/
 rules/mm6.json  rules/enhanced.json  rules/schema/*.schema.json
