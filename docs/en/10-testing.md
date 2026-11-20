@@ -29,6 +29,8 @@ A simulation with a fixed seed and recorded input must produce a bit-identical s
 - Matrix: Windows MSVC, Linux GCC, Linux Clang, macOS AppleClang.
 - Steps: `conan install` → configure → build (zero warnings, `/WX`/`-Werror`) → tests (without data) → clang-tidy (changed files) → clang-format check → check for forbidden files and machine-specific paths.
 - CI is the gate for merge and release: PR green on all platforms → merge → `main` green → only then a tag (`release.md`).
+- A push to `main` from a merged PR is not built twice: `scripts/ci_main_verified.py` compares the file tree of `main` with the PR's head and checks that CI passed on that head. Same files — `main` is green without rebuilding (the PR run tested exactly these files); different files (`main` moved on) or any doubt — full build. Tags are always built in full.
+- The Conan package cache is restored before `conan install` and saved right after it, so a failing build or test does not lose the built dependencies. A verified push to `main` only fills the cache when the key (`conanfile.py`, profiles) has none.
 - Tests are written before code (TDD): interface → tests → implementation.
 - Sanitizers (ASan + UBSan) in a separate Linux job.
 - Parser fuzzing (libFuzzer) — nightly job from M1.

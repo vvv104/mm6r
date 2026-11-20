@@ -12,7 +12,7 @@ A release is the entire process below, from a green `main` to published packages
 
 1. The PR to `main` is green on all platform jobs (Windows MSVC, Linux GCC, Linux Clang, macOS AppleClang, sanitizers).
 2. Merge into `main`.
-3. `main` is green after the merge.
+3. `main` is green after the merge: either confirmed without a rebuild because `main` has exactly the files the PR tested, or by a full build (`10-testing.md`).
 4. Only after that — the tag.
 
 A tag is never placed on a red or unverified commit. If the tag build fails, the tag is deleted, the fix goes the usual way through a PR, then a new tag with the next `PATCH`.

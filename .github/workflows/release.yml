@@ -7,8 +7,12 @@ on:
   push:
     tags: ["v*"]
 
+# The called CI workflow declares these for its main-push check (skipped on
+# tags); a caller must grant at least what the called jobs ask for.
 permissions:
   contents: read
+  pull-requests: read
+  actions: read
 
 jobs:
   verify:

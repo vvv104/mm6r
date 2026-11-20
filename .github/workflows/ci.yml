@@ -29,8 +29,30 @@ jobs:
           pip install clang-format==20.1.8
           git ls-files '*.h' '*.cpp' | xargs clang-format --dry-run --Werror
 
+  # A push to main that carries exactly the files its pull request tested
+  # needs no second build (docs/en/10-testing.md). Tags and other pushes are
+  # always built.
+  verified:
+    name: Verified in the pull request
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+      actions: read
+    outputs:
+      verified: ${{ steps.check.outputs.verified }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/ci_main_verified.py
+
   build:
     name: ${{ matrix.name }}
+    needs: verified
+    if: ${{ !cancelled() }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -52,37 +74,65 @@ jobs:
     env:
       CC: ${{ matrix.cc }}
       CXX: ${{ matrix.cxx }}
+      # Build and test unless the pull request already did.
+      FULL: ${{ needs.verified.outputs.verified != 'true' }}
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - name: MSVC environment
-        if: runner.os == 'Windows'
-        uses: ilammy/msvc-dev-cmd@v1
-      - name: Tools
-        run: pip install conan ninja cmake
-      - name: Conan profile
-        run: conan profile detect --force
+      # Restore before the dependencies and save right after them, so that a
+      # failing build or test does not lose the built packages. A verified
+      # push only checks that the cache exists and fills it when it does not.
       - name: Conan cache
-        uses: actions/cache@v4
+        id: cache
+        uses: actions/cache/restore@v4
         with:
           path: ~/.conan2/p
           key: conan-${{ matrix.os }}-${{ matrix.cxx }}-${{ hashFiles('conanfile.py', 'conan/profiles/*') }}
+          lookup-only: ${{ env.FULL != 'true' }}
+      - name: Decide what to run
+        id: plan
+        shell: bash
+        run: |
+          deps=false
+          if [ "$FULL" = "true" ] || [ "${{ steps.cache.outputs.cache-hit }}" != "true" ]; then deps=true; fi
+          echo "deps=$deps" >> "$GITHUB_OUTPUT"
+          echo "full=$FULL, dependencies=$deps"
+      - uses: actions/setup-python@v5
+        if: steps.plan.outputs.deps == 'true'
+        with:
+          python-version: "3.12"
+      - name: MSVC environment
+        if: steps.plan.outputs.deps == 'true' && runner.os == 'Windows'
+        uses: ilammy/msvc-dev-cmd@v1
+      - name: Tools
+        if: steps.plan.outputs.deps == 'true'
+        run: pip install conan ninja cmake
+      - name: Conan profile
+        if: steps.plan.outputs.deps == 'true'
+        run: conan profile detect --force
       - name: Dependencies
+        if: steps.plan.outputs.deps == 'true'
         shell: bash
         run: >
           conan install . -pr:a conan/profiles/release --output-folder=build/ci --build=missing
           -c tools.system.package_manager:mode=install
           -c tools.system.package_manager:sudo=True
+      - name: Save Conan cache
+        if: steps.plan.outputs.deps == 'true' && steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.conan2/p
+          key: ${{ steps.cache.outputs.cache-primary-key }}
       - name: Configure
+        if: env.FULL == 'true'
         run: cmake --preset ci
       - name: Build
+        if: env.FULL == 'true'
         run: cmake --build --preset ci
       - name: Test
+        if: env.FULL == 'true'
         run: ctest --preset ci
       - name: clang-tidy
-        if: matrix.tidy
+        if: env.FULL == 'true' && matrix.tidy
         run: |
           pip install "clang-tidy~=20.1"
           git ls-files 'src/*.cpp' 'apps/*.cpp' 'tools/*.cpp' | xargs clang-tidy -p build/ci --quiet
