@@ -5,6 +5,7 @@ mm6r_add_module(data
         binary_reader.cpp
         lod_archive.cpp
         lod_entry.cpp
+        lod_image.cpp
         lod_inventory.cpp
         tab_table.cpp
     DEPS

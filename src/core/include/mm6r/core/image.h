@@ -1,0 +1,47 @@
+#pragma once
+
+#include "mm6r/core/types.h"
+
+#include <cassert>
+#include <cstddef>
+#include <vector>
+
+namespace mm6r::core {
+
+struct Rgba8 {
+    u8 r = 0;
+    u8 g = 0;
+    u8 b = 0;
+    u8 a = 0;
+
+    friend bool operator==(const Rgba8&, const Rgba8&) = default;
+};
+
+// RGBA8 image, rows top to bottom.
+class Image {
+public:
+    Image() = default;
+    Image(u32 width, u32 height) : m_width(width), m_height(height), m_pixels(std::size_t{width} * height) {}
+
+    [[nodiscard]] u32 width() const noexcept { return m_width; }
+    [[nodiscard]] u32 height() const noexcept { return m_height; }
+    [[nodiscard]] bool empty() const noexcept { return m_pixels.empty(); }
+
+    [[nodiscard]] Rgba8& at(u32 x, u32 y) {
+        assert(x < m_width && y < m_height);
+        return m_pixels[std::size_t{y} * m_width + x];
+    }
+    [[nodiscard]] const Rgba8& at(u32 x, u32 y) const {
+        assert(x < m_width && y < m_height);
+        return m_pixels[std::size_t{y} * m_width + x];
+    }
+
+    [[nodiscard]] const std::vector<Rgba8>& pixels() const noexcept { return m_pixels; }
+
+private:
+    u32 m_width = 0;
+    u32 m_height = 0;
+    std::vector<Rgba8> m_pixels;
+};
+
+} // namespace mm6r::core
