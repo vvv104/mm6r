@@ -3,45 +3,15 @@
 #include <doctest/doctest.h>
 
 #include <cstddef>
-#include <filesystem>
-#include <fstream>
-#include <random>
 #include <string>
-#include <string_view>
 #include <vector>
 
-namespace fs = std::filesystem;
+#include "support/temp_dir.h"
+
 using mm6r::core::Vfs;
+using mm6r::test::TempDir;
 
 namespace {
-
-// A unique temporary directory, removed when the test ends.
-class TempDir {
-public:
-    TempDir() {
-        std::random_device device;
-        m_path = fs::temp_directory_path() / ("mm6r-vfs-test-" + std::to_string(device()));
-        fs::create_directories(m_path);
-    }
-    ~TempDir() {
-        std::error_code ignored;
-        fs::remove_all(m_path, ignored);
-    }
-    TempDir(const TempDir&) = delete;
-    TempDir& operator=(const TempDir&) = delete;
-
-    [[nodiscard]] const fs::path& path() const { return m_path; }
-
-    void write(const fs::path& relative, std::string_view contents) const {
-        const fs::path full = m_path / relative;
-        fs::create_directories(full.parent_path());
-        std::ofstream out(full, std::ios::binary);
-        out.write(contents.data(), static_cast<std::streamsize>(contents.size()));
-    }
-
-private:
-    fs::path m_path;
-};
 
 std::string asString(const std::vector<std::byte>& bytes) {
     std::string text;
