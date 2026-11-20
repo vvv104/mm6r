@@ -15,11 +15,11 @@ Notation: `[ ]` — not done, `[x]` — done. Document references are in parenth
 - [x] `core`: `Result<T>`, logging (spdlog), VFS, PRNG, base types (11)
 - [x] `platform` + `render`: SDL3 window, bgfx init, clear screen with a color, exit on Esc
 - [x] doctest, first unit test; `ctest` runs
-- [ ] GitHub Actions CI: Windows (MSVC), Linux (GCC + Clang), macOS (AppleClang); build + tests (10)
-- [ ] CI check "no original data" (01)
-- [ ] clang-format, clang-tidy, configs and a CI check (11)
-- [ ] CI check: no machine-specific paths in tracked files (11)
-- [ ] Tag-triggered release workflow following the `release.md` process (no packages yet — build and checks only)
+- [x] GitHub Actions CI: Windows (MSVC), Linux (GCC + Clang), macOS (AppleClang); build + tests (10)
+- [x] CI check "no original data" (01)
+- [x] clang-format, clang-tidy, configs and a CI check (11)
+- [x] CI check: no machine-specific paths in tracked files (11)
+- [x] Tag-triggered release workflow following the `release.md` process (no packages yet — build and checks only)
 
 **Acceptance:** on all three OSes the window opens with the Vulkan/D3D12/Metal backend; CI is green; a commit containing `test.lod` is blocked by the check.
 
