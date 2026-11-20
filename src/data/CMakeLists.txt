@@ -8,6 +8,7 @@ mm6r_add_module(data
         lod_image.cpp
         lod_inventory.cpp
         lod_sprite.cpp
+        sprite_frames.cpp
         tab_table.cpp
     DEPS
         mm6r::core
