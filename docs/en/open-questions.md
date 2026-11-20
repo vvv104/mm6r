@@ -9,7 +9,8 @@ Format: question · what it affects · how to find out · status. A closed quest
 | Final project name (no trademarks) | Repository, icon, packages | Owner's decision | closed: **mm6r** |
 | Importing saves from the original MM6 | M9 | Assess the format after M7 | open |
 | Our own replacements for sound and music | Art pack | Owner's decision | open |
-| Music of the disc version (CD audio) — how to hook it up | M9 | Check an installation from disc | open |
+| Music of the disc version (CD audio) — how to hook it up | M9 | Check an installation from disc | closed: files `Music/<N>`, selection in `08-gameplay-systems.md` |
+| When `mm6.exe` starts tracks 10 and 13 outside map music (13: `[0x6149d4] == 2 && [0x90cf70] > 20`; 10: call at `0x4533f8`) | M9 | Trace in the reference run | open |
 | Where to find artists and 3D modelers, budget | M10–M11 | Owner's decision | open |
 | Latest official patch for the original, trusted source of its installer; how to run the original on Windows 11 (DirectDraw, 8-bit colour) | M1 | Try running from the extracted directory; owner's approval before installing anything | closed: GrayFace MM6 Patch 2.5.7 (includes 1.1 and 1.2), see `reference-run.md` |
 | Reference data: disc 1.0, official 1.2, or 1.2 with GrayFace fixes; whether the engine loads patch LOD archives (`00 patch.*.lod`) over the stock ones | M1–M7 | Owner's decision; ADR when data loading is designed | open |

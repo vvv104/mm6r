@@ -62,4 +62,8 @@
 ## Sound and video
 
 - Sounds from `audio.snd` by id (`dsounds.bin`), 3D positioning, per-map music.
+- Music. The disc version plays CD-audio tracks 2–16 of disc 2 (track 1 is data) through the Miles Sound System (`AIL_redbook_track_info` / `AIL_redbook_play`, 1-based CD track numbers). The engine plays them from files named by track number (`Music/<N>.wav|mp3`, the layout the GrayFace patch also uses). Track selection, observed in `mm6.exe` 1.0:
+  - a map plays its "Redbook Track" from `MapStats.txt`;
+  - track 2 → random 2–4, track 7 → random 7–9, track 14 → random 14–15 (hard-coded in the exe; goes to `rules/mm6.json` as a mechanics fact);
+  - tracks 10 and 13 are also started from fixed places in the code (conditions in `open-questions.md`).
 - Smacker videos from `anims/*.vid` via libsmacker with scaling.
