@@ -78,6 +78,10 @@ struct BlvFace {
     static constexpr std::uint32_t kPortal = 0x00000001;
     // Not drawn: event triggers stepped on and invisible walls (05-rendering.md).
     static constexpr std::uint32_t kInvisible = 0x00002000;
+    // The texture moves with the door that moves some of the face's vertices
+    // (the leaf of a door, not its frame); observed on the doors of Goblinwatch
+    // (08-gameplay-systems.md).
+    static constexpr std::uint32_t kTextureMovesWithDoor = 0x02000000;
 
     std::array<std::int32_t, 3> normal{}; // 16.16
     std::int32_t distance = 0;            // 16.16

@@ -91,6 +91,30 @@ TEST_CASE("Doors open along their direction at their speed and close again") {
     CHECK(doors.vertices()[0].z == doctest::Approx(0.0f));
 }
 
+TEST_CASE("Doors::textureShifts carries the leaf's texture and keeps the frame's") {
+    Gate gate;
+    // A frame face sharing two of the gate's vertices, and the gate listed twice as stored.
+    auto frame = gate.map.faces[0];
+    frame.vertices = {0, 1, 4};
+    gate.map.faces.push_back(frame);
+    auto leaf = frame;
+    leaf.vertices = {2, 3, 5};
+    leaf.attributes = mm6r::data::BlvFace::kTextureMovesWithDoor;
+    gate.map.faces.push_back(leaf);
+    gate.state.doors[0].faces = {0, 0, 2, 2, 3};
+    Doors doors(gate.map, gate.state);
+    doors.toggle(0);
+    doors.update(1.0f); // 100 up
+    const auto shifts = doors.textureShifts();
+    REQUIRE(shifts.size() == 3);
+    CHECK(shifts[0].face == 0); // all its vertices move
+    CHECK(shifts[0].shift.z == doctest::Approx(100.0f));
+    CHECK(shifts[1].face == 2); // the frame
+    CHECK(shifts[1].shift.z == doctest::Approx(0.0f));
+    CHECK(shifts[2].face == 3); // marked as a leaf
+    CHECK(shifts[2].shift.z == doctest::Approx(100.0f));
+}
+
 TEST_CASE("Doors that start in state 2 start open") {
     Gate gate;
     gate.state.doors[0].state = 2;

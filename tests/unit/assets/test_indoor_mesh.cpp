@@ -208,6 +208,38 @@ TextureFrameTable frameTable(const std::vector<FrameSpec>& frames) {
 
 } // namespace
 
+TEST_CASE("buildIndoorMesh maps moved faces by their plane, shifted with their door or not") {
+    // A wall 512 wide and 256 high; u = x / 4, v = (256 - z) / 4 on a 64 x 64 texture.
+    BlvMap map;
+    map.vertices = {{0, 0, 0}, {512, 0, 0}, {512, 0, 256}, {0, 0, 256}};
+    auto wall = face({0, 1, 2, 3}, "wall");
+    wall.textureU = {0, 128, 128, 0};
+    wall.textureV = {64, 64, 0, 0};
+    map.faces = {wall};
+    // A door raised its bottom edge by 128.
+    const std::vector<mm6r::Vec3> raised{
+        {0.0f, 0.0f, 128.0f}, {512.0f, 0.0f, 128.0f}, {512.0f, 0.0f, 256.0f}, {0.0f, 0.0f, 256.0f}};
+
+    // Stored coordinates would stretch the texture over the shorter face.
+    const auto stretched = buildIndoorMesh(map, raised, sizes);
+    REQUIRE(batch(stretched, "wall") != nullptr);
+    CHECK(batch(stretched, "wall")->vertices[0].v == doctest::Approx(1.0f));
+
+    // By the plane, the texture stays where it was: the raised edge shows the middle of it.
+    const std::vector<mm6r::assets::TextureShift> fixed{{.face = 0, .shift = mm6r::Vec3(0.0f)}};
+    const auto still = buildIndoorMesh(map, raised, sizes, nullptr, fixed);
+    CHECK(batch(still, "wall")->vertices[0].v == doctest::Approx(0.5f));
+    CHECK(batch(still, "wall")->vertices[1].u == doctest::Approx(2.0f));
+    CHECK(batch(still, "wall")->vertices[2].v == doctest::Approx(0.0f));
+
+    // Shifted with the door, the texture rises with the edge: its bottom stays at the edge, and
+    // the top edge, where the face ends, shows the middle of it.
+    const std::vector<mm6r::assets::TextureShift> moving{{.face = 0, .shift = {0.0f, 0.0f, 128.0f}}};
+    const auto carried = buildIndoorMesh(map, raised, sizes, nullptr, moving);
+    CHECK(batch(carried, "wall")->vertices[0].v == doctest::Approx(1.0f));
+    CHECK(batch(carried, "wall")->vertices[3].v == doctest::Approx(0.5f));
+}
+
 TEST_CASE("buildIndoorMesh gives animated textures their frames") {
     constexpr std::uint16_t kFirst = TextureFrame::kFirst;
     constexpr std::uint16_t kMore = TextureFrame::kHasMore;
