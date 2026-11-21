@@ -33,6 +33,7 @@ struct SpriteBillboards::State {
     bgfx::ProgramHandle program = BGFX_INVALID_HANDLE;
     bgfx::UniformHandle sampler = BGFX_INVALID_HANDLE;
     bgfx::UniformHandle color = BGFX_INVALID_HANDLE;
+    bgfx::UniformHandle uvOffset = BGFX_INVALID_HANDLE;
     LightingUniforms lighting;
     bgfx::IndexBufferHandle quad = BGFX_INVALID_HANDLE;
     bgfx::VertexLayout layout;
@@ -63,6 +64,7 @@ core::Result<std::unique_ptr<SpriteBillboards>> SpriteBillboards::create(SpriteL
     state->program = program.value();
     state->sampler = bgfx::createUniform("s_texture", bgfx::UniformType::Sampler);
     state->color = bgfx::createUniform("u_color", bgfx::UniformType::Vec4);
+    state->uvOffset = bgfx::createUniform("u_uvOffset", bgfx::UniformType::Vec4);
     static constexpr std::array<u16, 6> kQuad{0, 1, 2, 0, 2, 3};
     state->quad = bgfx::createIndexBuffer(bgfx::makeRef(kQuad.data(), sizeof(kQuad)));
     state->layout.begin()
@@ -76,6 +78,7 @@ core::Result<std::unique_ptr<SpriteBillboards>> SpriteBillboards::create(SpriteL
 SpriteBillboards::~SpriteBillboards() {
     m_state->textures.clear();
     bgfx::destroy(m_state->quad);
+    bgfx::destroy(m_state->uvOffset);
     bgfx::destroy(m_state->color);
     bgfx::destroy(m_state->sampler);
     bgfx::destroy(m_state->program);
@@ -143,6 +146,8 @@ void SpriteBillboards::draw(const Camera& camera, std::span<const assets::Sprite
         }
         m_state->lighting.set({.enabled = false, .lights = {}});
         bgfx::setUniform(m_state->color, tint.data());
+        constexpr std::array<float, 4> kNoOffset{};
+        bgfx::setUniform(m_state->uvOffset, kNoOffset.data());
         bgfx::setState(kState);
         bgfx::submit(kWorldView, m_state->program);
         ++m_state->drawn;

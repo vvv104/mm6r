@@ -7,12 +7,14 @@ $output v_texcoord0, v_world, v_shade
 
 #include <bgfx_shader.sh>
 
-uniform vec4 u_uvOffset; // xy: added to the texture coordinates (flowing water)
+uniform vec4 u_uvOffset; // xy: added to the texture coordinates (flowing water), z: depth push (terrain)
 
 void main()
 {
-	gl_Position = mul(u_modelViewProj, vec4(a_position, 1.0));
 	vec4 view = mul(u_modelView, vec4(a_position, 1.0));
+	// Terrain is pushed away from the eye by a fraction of its distance, so
+	// that faces lying on it win the depth test, as when drawn after it.
+	gl_Position = mul(u_proj, vec4(view.xyz * (1.0 + u_uvOffset.z), 1.0));
 	v_texcoord0 = a_texcoord0 + u_uvOffset.xy;
 	v_world = a_position;
 	v_shade = vec2(-view.z, a_texcoord1); // the view looks along -z

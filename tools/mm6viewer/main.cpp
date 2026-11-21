@@ -265,6 +265,7 @@ public:
                            .textured = m_textured,
                            .wireframe = m_wireframe,
                            .portals = m_portals,
+                           .invisible = m_invisible,
                            .lighting = lighting(),
                            .waterFlow = m_waterFlow});
             if (m_showSprites && m_billboards) {
@@ -525,6 +526,8 @@ private:
         ImGui::Checkbox("sprites", &m_showSprites);
         ImGui::SameLine();
         ImGui::Checkbox("spawn points", &m_showSpawns);
+        ImGui::SameLine();
+        ImGui::Checkbox("invisible faces", &m_invisible);
         if (!m_geometry) {
             return;
         }
@@ -878,6 +881,7 @@ private:
     bool m_sectorNumbers = false;
     bool m_showSprites = true;
     bool m_showSpawns = false;
+    bool m_invisible = false;
     bool m_lighting = true;
     std::vector<mm6r::assets::PointLight> m_lights;     // of the selected map
     std::vector<mm6r::assets::PointLight> m_nearLights; // the nearest ones of the drawn sectors

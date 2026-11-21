@@ -136,6 +136,16 @@ TEST_CASE("buildIndoorMesh outlines faces and groups them by sector") {
     CHECK(mesh.portalLines[5].z == doctest::Approx(0.0f));
 }
 
+TEST_CASE("buildIndoorMesh skips invisible faces") {
+    auto map = sampleMap();
+    map.faces[1].attributes = BlvFace::kInvisible;
+    const auto mesh = buildIndoorMesh(map, nullptr, sizes);
+    REQUIRE(mesh.batches.size() == 1);
+    CHECK(mesh.batches[0].texture == "floor");
+    REQUIRE(mesh.invisibleTriangles.size() == 3); // the wall triangle, for debugging
+    CHECK(mesh.invisibleTriangles[2].z == doctest::Approx(256.0f));
+}
+
 TEST_CASE("buildIndoorMesh skips faces whose texture does not exist") {
     auto map = sampleMap();
     map.faces[1].texture = "missing";

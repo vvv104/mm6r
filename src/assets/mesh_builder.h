@@ -17,6 +17,7 @@ struct PolygonStyle {
     u8 layer = MeshBatch::kMainLayer;
     bool colorKey = false;
     bool water = false;
+    bool terrain = false;
 };
 
 class MeshBuilder {
@@ -41,6 +42,9 @@ public:
     // Adds the outline of a portal.
     void addPortal(std::span<const Vec3> corners);
 
+    // Adds an invisible face (a triangle fan), kept apart for debugging.
+    void addInvisible(std::span<const Vec3> corners);
+
     // The mesh, batches sorted by layer and texture name; batches whose texture starts
     // an animation of `animations` (may be null) get its frames.
     [[nodiscard]] WorldMesh finish(const data::TextureFrameTable* animations);
@@ -50,7 +54,7 @@ private:
 
     const TextureSizeLookup& m_lookup;
     std::map<std::string, std::optional<IVec2>> m_sizes;
-    std::map<std::tuple<u8, std::string, bool, bool>, MeshBatch> m_batches;
+    std::map<std::tuple<u8, std::string, bool, bool, bool>, MeshBatch> m_batches;
     WorldMesh m_mesh;
     bool m_any = false;
 };

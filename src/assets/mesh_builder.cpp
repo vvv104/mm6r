@@ -55,11 +55,12 @@ void MeshBuilder::addPolygon(const std::string& texture, std::span<const Corner>
     if (corners.size() < 3) {
         return;
     }
-    MeshBatch& batch = m_batches[{style.layer, texture, style.colorKey, style.water}];
+    MeshBatch& batch = m_batches[{style.layer, texture, style.colorKey, style.water, style.terrain}];
     batch.texture = texture;
     batch.layer = style.layer;
     batch.colorKey = style.colorKey;
     batch.water = style.water;
+    batch.terrain = style.terrain;
     if (batch.sectors.empty() || batch.sectors.back().sector != sector) {
         batch.sectors.push_back({.sector = sector,
                                  .firstIndex = static_cast<u32>(batch.indices.size()),
@@ -93,6 +94,13 @@ void MeshBuilder::addPortal(std::span<const Vec3> corners) {
     for (std::size_t i = 0; i < corners.size(); ++i) {
         m_mesh.portalLines.push_back(corners[i]);
         m_mesh.portalLines.push_back(corners[(i + 1) % corners.size()]);
+    }
+}
+
+void MeshBuilder::addInvisible(std::span<const Vec3> corners) {
+    for (std::size_t i = 1; i + 1 < corners.size(); ++i) {
+        m_mesh.invisibleTriangles.insert(m_mesh.invisibleTriangles.end(),
+                                         {corners[0], corners[i], corners[i + 1]});
     }
 }
 

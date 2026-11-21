@@ -33,6 +33,7 @@ struct IndoorDrawOptions {
     bool textured = true;   // faces with their textures
     bool wireframe = false; // face outlines
     bool portals = false;   // portal outlines, also through walls
+    bool invisible = false; // invisible faces (triggers, invisible walls) in see-through red
     IndoorLighting lighting{};
     Vec2 waterFlow{0.0f}; // textures per second the texture of water batches moves
 };
