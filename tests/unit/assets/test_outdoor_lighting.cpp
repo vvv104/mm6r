@@ -18,15 +18,20 @@ TEST_CASE("outdoorDarkness follows the hour") {
     CHECK(outdoorDarkness(21.0f) == doctest::Approx(28.0f));
     CHECK(outdoorDarkness(23.5f) == doctest::Approx(28.0f));
     CHECK(outdoorDarkness(2.0f) == doctest::Approx(28.0f));
-    CHECK(outdoorDarkness(6.0f) == doctest::Approx(7.0f)); // dawn mirrors dusk
+    CHECK(outdoorDarkness(4.5f) == doctest::Approx(28.0f));
+    CHECK(outdoorDarkness(5.0f) == doctest::Approx(20.0f)); // night ends at 5:00
+    CHECK(outdoorDarkness(6.0f) == doctest::Approx(7.0f));  // as 20:00
     CHECK(outdoorDarkness(7.0f) == doctest::Approx(0.0f));
     CHECK(outdoorDarkness(26.0f) == doctest::Approx(28.0f)); // wraps
     CHECK(outdoorDarkness(-4.0f) == doctest::Approx(7.0f));
 }
 
-TEST_CASE("partyLight shines only in the dark of night") {
+TEST_CASE("partyLight shines only at night, 21:00 to 5:00") {
     CHECK_FALSE(partyLight(Vec3(0.0f), 12.0f).has_value());
-    CHECK_FALSE(partyLight(Vec3(0.0f), 20.0f).has_value());
+    CHECK_FALSE(partyLight(Vec3(0.0f), 20.9f).has_value());
+    CHECK_FALSE(partyLight(Vec3(0.0f), 5.0f).has_value()); // dawn: dark, but no light
+    CHECK(partyLight(Vec3(0.0f), 21.0f).has_value());
+    CHECK(partyLight(Vec3(0.0f), 4.9f).has_value());
     const auto light = partyLight(Vec3(10.0f, 20.0f, 30.0f), 23.0f);
     REQUIRE(light.has_value());
     CHECK(light->position.y == doctest::Approx(20.0f));
