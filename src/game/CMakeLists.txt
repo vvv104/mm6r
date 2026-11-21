@@ -1,1 +1,10 @@
-mm6r_add_module(game DEPS mm6r::core mm6r::data mm6r::rules)
+mm6r_add_module(game
+    SOURCES
+        map_source.cpp
+        outdoor_grid.cpp
+        world.cpp
+    DEPS
+        mm6r::core
+        mm6r::data
+        mm6r::rules
+)

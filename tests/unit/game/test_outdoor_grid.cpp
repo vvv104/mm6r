@@ -1,0 +1,82 @@
+#include "mm6r/game/outdoor_grid.h"
+
+#include <doctest/doctest.h>
+
+#include <optional>
+#include <ostream>
+#include <string>
+
+#include "support/terrain_tiles.h"
+
+using mm6r::Vec3;
+using mm6r::game::arrivalPosition;
+using mm6r::game::GridStep;
+using mm6r::game::neighbourMap;
+using mm6r::game::overWater;
+using mm6r::game::stepOut;
+
+namespace {
+
+constexpr GridStep kNorth{.east = 0, .north = 1};
+constexpr GridStep kSouth{.east = 0, .north = -1};
+constexpr GridStep kEast{.east = 1, .north = 0};
+constexpr GridStep kWest{.east = -1, .north = 0};
+
+} // namespace
+
+TEST_CASE("neighbourMap walks the grid of outdoor maps") {
+    CHECK(neighbourMap("oute3.odm", kWest) == std::optional<std::string>("outd3.odm"));
+    CHECK(neighbourMap("OutE3.Odm", kNorth) == std::optional<std::string>("oute2.odm"));
+    CHECK(neighbourMap("outc2.odm", kEast) == std::optional<std::string>("outd2.odm"));
+    CHECK(neighbourMap("outc2.odm", kSouth) == std::optional<std::string>("outc3.odm"));
+    CHECK(neighbourMap("outc2.odm", {.east = -1, .north = 1}) == std::optional<std::string>("outb1.odm"));
+    CHECK(neighbourMap("oute3.odm", {.east = -1, .north = 1}) == std::optional<std::string>("outd2.odm"));
+    CHECK_FALSE(neighbourMap("oute3.odm", kEast).has_value()); // the border of the world
+    CHECK_FALSE(neighbourMap("oute3.odm", kSouth).has_value());
+    CHECK_FALSE(neighbourMap("oute3.odm", {.east = -1, .north = -1}).has_value());
+    CHECK_FALSE(neighbourMap("outa1.odm", kWest).has_value());
+    CHECK_FALSE(neighbourMap("outa1.odm", kNorth).has_value());
+    CHECK_FALSE(neighbourMap("d01.blv", kNorth).has_value()); // not a grid name
+    CHECK_FALSE(neighbourMap("outf1.odm", kWest).has_value());
+    CHECK_FALSE(neighbourMap("outa4.odm", kNorth).has_value());
+}
+
+TEST_CASE("stepOut finds the edge or corner a position lies past") {
+    CHECK_FALSE(stepOut(Vec3(0.0f)).has_value());
+    CHECK_FALSE(stepOut(Vec3(32768.0f, -32768.0f, 0.0f)).has_value()); // on the edge is inside
+    CHECK(stepOut(Vec3(0.0f, 32800.0f, 0.0f)) == kNorth);
+    CHECK(stepOut(Vec3(0.0f, -32800.0f, 0.0f)) == kSouth);
+    CHECK(stepOut(Vec3(32800.0f, 0.0f, 0.0f)) == kEast);
+    CHECK(stepOut(Vec3(-32800.0f, 0.0f, 0.0f)) == kWest);
+    CHECK(stepOut(Vec3(-33000.0f, 32800.0f, 0.0f)) == GridStep{.east = -1, .north = 1}); // a corner
+}
+
+TEST_CASE("arrivalPosition is inside the opposite edge") {
+    const Vec3 west = arrivalPosition({-32800.0f, 1234.0f, 160.0f}, kWest);
+    CHECK(west.x == doctest::Approx(32768.0f - 512.0f));
+    CHECK(west.y == doctest::Approx(1234.0f));
+    CHECK(west.z == doctest::Approx(160.0f));
+    const Vec3 north = arrivalPosition({-500.0f, 32800.0f, 0.0f}, kNorth);
+    CHECK(north.x == doctest::Approx(-500.0f));
+    CHECK(north.y == doctest::Approx(-32768.0f + 512.0f));
+    CHECK(arrivalPosition({0.0f, -32800.0f, 0.0f}, kSouth).y == doctest::Approx(32768.0f - 512.0f));
+    CHECK(arrivalPosition({32800.0f, 0.0f, 0.0f}, kEast).x == doctest::Approx(-32768.0f + 512.0f));
+    const Vec3 corner = arrivalPosition({-33000.0f, 32900.0f, 0.0f}, {.east = -1, .north = 1});
+    CHECK(corner.x == doctest::Approx(32768.0f - 512.0f));
+    CHECK(corner.y == doctest::Approx(-32768.0f + 512.0f));
+    // An arrival is never itself past an edge.
+    CHECK_FALSE(stepOut(arrivalPosition({-33000.0f, 40000.0f, 0.0f}, kWest)).has_value());
+}
+
+TEST_CASE("overWater reads the tile of the cell under a position") {
+    const auto tiles = mm6r::test::landAndWaterTiles();
+    auto map = mm6r::test::terrainOf(0);
+    // Cell (column 3, row 5) is water: x from -32768 + 3 * 512, y from 32768 - 5 * 512 down.
+    map.tiles[(5 * mm6r::data::kOdmCells) + 3] = 1;
+    CHECK(overWater(map, tiles, {-32768.0f + 1700.0f, 32768.0f - 2700.0f, 0.0f}));
+    CHECK_FALSE(overWater(map, tiles, {-32768.0f + 1300.0f, 32768.0f - 2700.0f, 0.0f}));
+    CHECK_FALSE(overWater(map, tiles, Vec3(0.0f)));
+    CHECK_FALSE(overWater(map, tiles, {40000.0f, 0.0f, 0.0f}));                     // outside the map
+    CHECK_FALSE(overWater(mm6r::data::OdmMap{}, tiles, Vec3(0.0f)));                // no terrain
+    CHECK(overWater(mm6r::test::terrainOf(1), tiles, {32767.0f, -32767.0f, 0.0f})); // the last cell
+}

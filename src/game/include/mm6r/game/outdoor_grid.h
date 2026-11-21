@@ -1,0 +1,49 @@
+#pragma once
+
+#include "mm6r/core/types.h"
+#include "mm6r/data/odm.h"
+#include "mm6r/data/tile_table.h"
+
+#include <optional>
+#include <string>
+#include <string_view>
+
+namespace mm6r::game {
+
+// The outdoor maps form a grid named out<column><row>.odm: columns a-e from
+// west to east, rows 1-3 from north to south (08-gameplay-systems.md). A
+// party walks to a neighbour across an edge, or to a diagonal one across a
+// corner.
+struct GridStep {
+    int east = 0;  // -1 west, +1 east
+    int north = 0; // -1 south, +1 north
+
+    bool operator==(const GridStep&) const = default;
+};
+
+// Half the side of an outdoor map's square, map units (128 cells of 512).
+inline constexpr float kOutdoorHalfSize = 32768.0f;
+
+// How far inside the opposite edge a party that crossed appears, map units
+// (one cell; assumed, open-questions.md).
+inline constexpr float kArrivalInset = 512.0f;
+
+// The file name of the outdoor map one `step` away from `file` (an *.odm
+// name of the grid, any letter case), lower case; nullopt beyond the border
+// of the world or for a name outside the grid.
+[[nodiscard]] std::optional<std::string> neighbourMap(std::string_view file, GridStep step);
+
+// The step out of the map's square that a position lies past: one axis past
+// an edge, both past a corner; nullopt inside (on the edge is inside).
+[[nodiscard]] std::optional<GridStep> stepOut(Vec3 position);
+
+// Whether the terrain cell under `position` has a water tile (shores are
+// land); false outside the map or for a map without terrain.
+[[nodiscard]] bool overWater(const data::OdmMap& map, const data::TileTable& tiles, Vec3 position);
+
+// Where a party that left its map at `position` by `step` appears on the
+// neighbour: inside the opposite edge (both, across a corner), the other
+// coordinate and the height kept.
+[[nodiscard]] Vec3 arrivalPosition(Vec3 position, GridStep step);
+
+} // namespace mm6r::game
