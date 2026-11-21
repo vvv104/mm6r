@@ -55,10 +55,11 @@ void MeshBuilder::addPolygon(const std::string& texture, std::span<const Corner>
     if (corners.size() < 3) {
         return;
     }
-    MeshBatch& batch = m_batches[{style.layer, texture, style.colorKey}];
+    MeshBatch& batch = m_batches[{style.layer, texture, style.colorKey, style.water}];
     batch.texture = texture;
     batch.layer = style.layer;
     batch.colorKey = style.colorKey;
+    batch.water = style.water;
     if (batch.sectors.empty() || batch.sectors.back().sector != sector) {
         batch.sectors.push_back({.sector = sector,
                                  .firstIndex = static_cast<u32>(batch.indices.size()),

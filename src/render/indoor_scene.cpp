@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <string_view>
 #include <vector>
 
@@ -33,6 +34,7 @@ struct GpuBatch {
     std::vector<data::TextureFrame> animation;
     std::vector<assets::SectorRange> sectors;
     std::size_t triangles = 0;
+    bool water = false;
 };
 
 Texture loadBatchTexture(const IndoorScene::TextureLoader& loadTexture, std::string_view name,
@@ -55,6 +57,7 @@ struct IndoorScene::State {
     bgfx::ProgramHandle program = BGFX_INVALID_HANDLE;
     bgfx::UniformHandle sampler = BGFX_INVALID_HANDLE;
     bgfx::UniformHandle color = BGFX_INVALID_HANDLE;
+    bgfx::UniformHandle uvOffset = BGFX_INVALID_HANDLE;
     LightingUniforms lighting;
     Texture white; // for lines
     std::vector<GpuBatch> batches;
@@ -76,6 +79,7 @@ core::Result<std::unique_ptr<IndoorScene>> IndoorScene::create(const assets::Wor
     state->program = program.value();
     state->sampler = bgfx::createUniform("s_texture", bgfx::UniformType::Sampler);
     state->color = bgfx::createUniform("u_color", bgfx::UniformType::Vec4);
+    state->uvOffset = bgfx::createUniform("u_uvOffset", bgfx::UniformType::Vec4);
     core::Image white(1, 1);
     white.at(0, 0) = core::Rgba8{.r = 255, .g = 255, .b = 255, .a = 255};
     state->white = Texture(white, Texture::Filter::Point);
@@ -111,6 +115,7 @@ core::Result<std::unique_ptr<IndoorScene>> IndoorScene::create(const assets::Wor
         gpu.indices = indexBuffer(batch.indices);
         gpu.lines = indexBuffer(batch.lines);
         gpu.sectors = batch.sectors;
+        gpu.water = batch.water;
         gpu.triangles = batch.indices.size() / 3;
         state->batches.push_back(std::move(gpu));
     }
@@ -137,6 +142,7 @@ IndoorScene::~IndoorScene() {
     if (bgfx::isValid(m_state->portals)) {
         bgfx::destroy(m_state->portals);
     }
+    bgfx::destroy(m_state->uvOffset);
     bgfx::destroy(m_state->color);
     bgfx::destroy(m_state->sampler);
     bgfx::destroy(m_state->program);
@@ -162,26 +168,35 @@ void IndoorScene::draw(const Camera& camera, IVec2 viewport, const IndoorDrawOpt
     const std::vector<bool> every;
     const std::vector<bool>& sectors = options.sectors != nullptr ? *options.sectors : every;
 
-    const auto submit = [this, &options](u64 state, const std::array<float, 4>& color,
-                                         const Texture& texture) {
+    // Flowing water: the offset wraps at whole textures.
+    const auto flow = [&options](float speed) {
+        return static_cast<float>(std::fmod(static_cast<double>(speed) * options.seconds, 1.0));
+    };
+    const std::array<float, 4> waterOffset{flow(options.waterFlow.x), flow(options.waterFlow.y), 0.0f, 0.0f};
+    constexpr std::array<float, 4> kNoOffset{};
+
+    const auto submit = [this, &options](u64 state, const std::array<float, 4>& color, const Texture& texture,
+                                         const std::array<float, 4>& uvOffset) {
         // Faces are lit; lines are drawn as they are.
         m_state->lighting.set(state == kFaces ? options.lighting
                                               : IndoorLighting{.enabled = false, .lights = {}});
         bgfx::setTexture(0, m_state->sampler, bgfx::TextureHandle{texture.handle()});
         bgfx::setUniform(m_state->color, color.data());
+        bgfx::setUniform(m_state->uvOffset, uvOffset.data());
         bgfx::setState(state);
         bgfx::submit(kWorldView, m_state->program);
         ++m_state->drawnCalls;
     };
 
     for (const auto& batch : m_state->batches) {
+        const auto& uvOffset = batch.water ? waterOffset : kNoOffset;
         if (options.textured) {
             const Texture& texture =
                 batch.textures[assets::animationFrameAt(batch.animation, options.seconds)];
             for (const auto& run : visibleRuns(batch.sectors, sectors, false)) {
                 bgfx::setVertexBuffer(0, batch.vertices);
                 bgfx::setIndexBuffer(batch.indices, run.first, run.count);
-                submit(kFaces, kWhite, texture);
+                submit(kFaces, kWhite, texture, uvOffset);
                 m_state->drawnTriangles += run.count / 3;
             }
         }
@@ -189,14 +204,14 @@ void IndoorScene::draw(const Camera& camera, IVec2 viewport, const IndoorDrawOpt
             for (const auto& run : visibleRuns(batch.sectors, sectors, true)) {
                 bgfx::setVertexBuffer(0, batch.vertices);
                 bgfx::setIndexBuffer(batch.lines, run.first, run.count);
-                submit(kLines, kWireColor, m_state->white);
+                submit(kLines, kWireColor, m_state->white, uvOffset);
             }
         }
     }
     if (options.portals && m_state->portalVertices > 0) {
         bgfx::setVertexBuffer(0, m_state->portals, 0, m_state->portalVertices);
         submit((kLines & ~BGFX_STATE_DEPTH_TEST_MASK) | BGFX_STATE_DEPTH_TEST_ALWAYS, kPortalColor,
-               m_state->white);
+               m_state->white, kNoOffset);
     }
 }
 

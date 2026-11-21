@@ -120,11 +120,13 @@ TEST_CASE("buildOutdoorMesh puts water under shores and draws it first") {
     CHECK(water.texture == "water");
     CHECK(water.layer == mm6r::assets::MeshBatch::kUnderLayer);
     CHECK_FALSE(water.colorKey);
+    CHECK(water.water);
     CHECK(water.vertices.size() == 8); // the water cell and under the shore
     const auto& shore = mesh.batches[1];
     CHECK(shore.texture == "shoreN");
     CHECK(shore.layer == mm6r::assets::MeshBatch::kMainLayer);
     CHECK(shore.colorKey);
+    CHECK_FALSE(shore.water);
     CHECK(shore.vertices.size() == 4);
     CHECK(shore.vertices[0].x == doctest::Approx(water.vertices[4].x));
 }

@@ -58,12 +58,14 @@ WorldMesh buildOutdoorMesh(const data::OdmMap& map, const data::TileTable& tiles
                 {.position = terrainCorner(map, row + 1, column), .u = 0.0f, .v = 1.0f},
             }};
             if (desc.water()) {
-                builder.addPolygon(desc.texture, corners, 0.0f, 0, {.layer = MeshBatch::kUnderLayer});
+                builder.addPolygon(desc.texture, corners, 0.0f, 0,
+                                   {.layer = MeshBatch::kUnderLayer, .water = true});
             } else if (desc.overWater()) {
                 // A shore: the water of its tile set under it, showing where
                 // its index 0 is.
                 if (const auto water = waterOf(entries, desc.tileSet); water && builder.textureSize(*water)) {
-                    builder.addPolygon(*water, corners, 0.0f, 0, {.layer = MeshBatch::kUnderLayer});
+                    builder.addPolygon(*water, corners, 0.0f, 0,
+                                       {.layer = MeshBatch::kUnderLayer, .water = true});
                 }
                 builder.addPolygon(desc.texture, corners, 0.0f, 0, {.colorKey = true});
             } else {

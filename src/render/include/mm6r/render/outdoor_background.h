@@ -28,8 +28,9 @@ public:
     OutdoorBackground& operator=(const OutdoorBackground&) = delete;
 
     // Between Renderer::beginFrame and the world. `seconds` since the map was
-    // opened moves the clouds.
-    void draw(const Camera& camera, IVec2 viewport, double seconds) const;
+    // opened moves the clouds by `cloudFlow` and the sea by `waterFlow`
+    // (textures per second, as IndoorDrawOptions::waterFlow).
+    void draw(const Camera& camera, IVec2 viewport, double seconds, Vec2 cloudFlow, Vec2 waterFlow) const;
 
 private:
     struct State;

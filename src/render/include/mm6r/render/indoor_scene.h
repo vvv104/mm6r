@@ -34,6 +34,7 @@ struct IndoorDrawOptions {
     bool wireframe = false; // face outlines
     bool portals = false;   // portal outlines, also through walls
     IndoorLighting lighting{};
+    Vec2 waterFlow{0.0f}; // textures per second the texture of water batches moves
 };
 
 // An indoor map on the GPU: per mesh batch one vertex buffer, index buffers

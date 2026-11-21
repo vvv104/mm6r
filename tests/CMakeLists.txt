@@ -6,6 +6,7 @@ add_executable(mm6r_tests
     unit/assets/test_indoor_mesh.cpp
     unit/assets/test_indoor_sprites.cpp
     unit/assets/test_outdoor_mesh.cpp
+    unit/assets/test_texture_flow.cpp
     unit/core/test_image.cpp
     unit/core/test_log.cpp
     unit/core/test_mapped_file.cpp
