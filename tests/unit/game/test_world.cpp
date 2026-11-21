@@ -152,6 +152,17 @@ TEST_CASE("World::crossEdge cannot walk the sea between maps") {
     CHECK(world.party().position.x == doctest::Approx(-32768.0f));
 }
 
+TEST_CASE("World::groundHeight is the terrain outdoors and unknown indoors") {
+    const FakeMaps maps;
+    World world(maps);
+    CHECK_FALSE(world.groundHeight(Vec3(0.0f)).has_value());
+    REQUIRE(world.enter("oute3.odm", {}).ok());
+    REQUIRE(world.groundHeight(Vec3(0.0f)).has_value());
+    CHECK(*world.groundHeight(Vec3(0.0f)) == doctest::Approx(0.0f));
+    REQUIRE(world.enter("d01.blv", {}).ok());
+    CHECK_FALSE(world.groundHeight(Vec3(0.0f)).has_value());
+}
+
 TEST_CASE("World::crossEdge does nothing indoors") {
     const FakeMaps maps;
     World world(maps);

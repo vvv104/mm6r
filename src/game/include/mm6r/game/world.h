@@ -5,6 +5,7 @@
 #include "mm6r/data/map_files.h"
 #include "mm6r/game/map_source.h"
 
+#include <optional>
 #include <string>
 #include <string_view>
 #include <variant>
@@ -35,6 +36,10 @@ public:
     // The current map, or nullptr when it is of the other kind (or none).
     [[nodiscard]] const data::OutdoorMapFiles* outdoor() const noexcept;
     [[nodiscard]] const data::IndoorMapFiles* indoor() const noexcept;
+
+    // The height of the ground under `position`: the terrain on outdoor maps;
+    // nullopt indoors and before a map (floors come with collisions).
+    [[nodiscard]] std::optional<float> groundHeight(Vec3 position) const;
 
     [[nodiscard]] const Placement& party() const noexcept { return m_party; }
     void placeParty(Placement placement) noexcept { m_party = placement; }

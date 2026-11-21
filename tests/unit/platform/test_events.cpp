@@ -63,10 +63,10 @@ TEST_CASE("platform: key events carry the key and modifiers") {
 
 TEST_CASE("platform: movement keys are translated") {
     const EventQueue queue;
-    for (const SDL_Keycode key : {SDLK_W, SDLK_A, SDLK_S, SDLK_D, SDLK_Q, SDLK_E}) {
+    for (const SDL_Keycode key : {SDLK_W, SDLK_A, SDLK_S, SDLK_D, SDLK_Q, SDLK_E, SDLK_G}) {
         EventQueue::push(keyEvent(SDL_EVENT_KEY_DOWN, key, SDL_KMOD_NONE));
     }
-    for (const Key expected : {Key::W, Key::A, Key::S, Key::D, Key::Q, Key::E}) {
+    for (const Key expected : {Key::W, Key::A, Key::S, Key::D, Key::Q, Key::E, Key::G}) {
         const auto event = pollEvent();
         REQUIRE(event.has_value());
         CHECK(event->key == expected);

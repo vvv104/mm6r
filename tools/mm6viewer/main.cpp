@@ -12,6 +12,7 @@
 #include "mm6r/core/log.h"
 #include "mm6r/data/lod_image.h"
 #include "mm6r/data/sprite_frames.h"
+#include "mm6r/game/party_motion.h"
 #include "mm6r/platform/window.h"
 #include "mm6r/render/camera.h"
 #include "mm6r/render/imgui_layer.h"
@@ -21,6 +22,7 @@
 #include "mm6r/render/renderer.h"
 #include "mm6r/render/sprite_billboards.h"
 #include "mm6r/render/texture.h"
+#include "mm6r/rules/movement.h"
 #include "mm6r/tools/asset_catalog.h"
 
 #include <glm/mat4x4.hpp>
@@ -204,6 +206,17 @@ public:
             if (down && event.key == Key::Tab && maps()) {
                 m_hideInterface = !m_hideInterface;
             }
+            if (down && event.key == Key::G && maps()) {
+                setWalking(!m_walk);
+            }
+            for (const auto& [key, held] :
+                 {std::pair{Key::Left, &m_turnLeft}, std::pair{Key::Right, &m_turnRight},
+                  std::pair{Key::Up, &m_arrowForward}, std::pair{Key::Down, &m_arrowBack},
+                  std::pair{Key::Space, &m_jump}}) {
+                if (event.key == key) {
+                    *held = down;
+                }
+            }
             for (const auto& [key, held] :
                  {std::pair{Key::W, &m_forward}, std::pair{Key::S, &m_back}, std::pair{Key::A, &m_left},
                   std::pair{Key::D, &m_right}, std::pair{Key::E, &m_up}, std::pair{Key::Q, &m_down}}) {
@@ -240,10 +253,14 @@ public:
             return;
         }
         m_mapSeconds += static_cast<double>(deltaSeconds);
-        const float step = kCameraSpeed * (m_fast ? kFastFactor : 1.0f) * deltaSeconds;
         const auto axis = [](bool plus, bool minus) { return (plus ? 1.0f : 0.0f) - (minus ? 1.0f : 0.0f); };
-        m_camera.move(axis(m_forward, m_back) * step, axis(m_right, m_left) * step,
-                      axis(m_up, m_down) * step);
+        if (m_walk && m_movement) {
+            walk(deltaSeconds, *m_movement);
+        } else {
+            const float step = kCameraSpeed * (m_fast ? kFastFactor : 1.0f) * deltaSeconds;
+            m_camera.move(axis(m_forward, m_back) * step, axis(m_right, m_left) * step,
+                          axis(m_up, m_down) * step);
+        }
 
         m_visible.clear(); // every sector
         m_cameraSector.reset();
@@ -260,6 +277,42 @@ public:
                 m_nearLights.insert(m_nearLights.begin(), *light);
             }
         }
+    }
+
+    void setMovement(mm6r::rules::Movement movement) { m_movement = movement; }
+
+    // Walking starts where the camera is: the party's feet an eye height below.
+    void setWalking(bool walk) {
+        m_walk = walk && m_movement.has_value();
+        if (m_walk) {
+            m_body = {};
+            m_body.placement.position = m_camera.position - mm6r::Vec3(0.0f, 0.0f, m_movement->eyeHeight);
+            m_body.placement.yaw = m_camera.yaw;
+        }
+    }
+
+    // The party walks on the terrain of an outdoor map; indoors, until
+    // collisions, it keeps its height. Steps of at most 1/60 s.
+    void walk(float deltaSeconds, const mm6r::rules::Movement& movement) {
+        const auto axis = [](bool plus, bool minus) { return (plus ? 1.0f : 0.0f) - (minus ? 1.0f : 0.0f); };
+        const mm6r::game::MotionInput input{.forward =
+                                                axis(m_forward || m_arrowForward, m_back || m_arrowBack),
+                                            .strafe = axis(m_right, m_left),
+                                            .turn = axis(m_turnLeft, m_turnRight),
+                                            .jump = m_jump};
+        const mm6r::game::GroundHeight ground = [this](mm6r::Vec3 position) -> std::optional<float> {
+            if (m_terrain) {
+                return mm6r::game::terrainHeight(*m_terrain, position);
+            }
+            return std::nullopt;
+        };
+        m_body.placement.yaw = m_camera.yaw; // the mouse turns the party too
+        constexpr float kStep = 1.0f / 60.0f;
+        for (float left = std::min(deltaSeconds, 0.25f); left > 0.0f; left -= kStep) {
+            mm6r::game::stepParty(m_body, input, movement, std::min(left, kStep), ground);
+        }
+        m_camera.position = m_body.placement.position + mm6r::Vec3(0.0f, 0.0f, movement.eyeHeight);
+        m_camera.yaw = m_body.placement.yaw;
     }
 
     // Between Renderer::beginFrame and the ImGui layer.
@@ -341,6 +394,8 @@ private:
         m_scene.reset();
         m_background.reset();
         m_outdoor = false;
+        m_terrain.reset();
+        m_walk = false;
         m_cloudFlow = mm6r::Vec2(0.0f);
         m_waterFlow = mm6r::Vec2(0.0f);
         m_geometry.reset();
@@ -408,6 +463,7 @@ private:
             return;
         }
         m_outdoor = true;
+        m_terrain = map.value().geometry;
         TextureCache cache(m_catalog);
         const auto mesh = mm6r::assets::buildOutdoorMesh(
             map.value().geometry, m_catalog.tiles(),
@@ -529,6 +585,12 @@ private:
                 static_cast<double>(m_camera.yaw * 57.2958f), static_cast<double>(m_camera.pitch * 57.2958f));
             ImGui::TextUnformatted(
                 "WASD move, Q/E down/up, Shift faster, right mouse button to look, Tab hides the interface");
+            ImGui::TextUnformatted(m_movement ? "G switches free flight / walking with gravity: WASD, right "
+                                                "mouse button turns, Space jumps"
+                                              : "walking needs rules/mm6.json");
+            if (m_walk) {
+                ImGui::Text("walking%s", m_body.onGround ? "" : ", in the air");
+            }
             ImGui::Separator();
             drawDebugControls();
         }
@@ -935,6 +997,16 @@ private:
     bool m_down = false;
     bool m_fast = false;
     bool m_looking = false;
+    // Walking as the party (G): the arrows turn and move, Space jumps.
+    std::optional<mm6r::rules::Movement> m_movement; // rules/mm6.json; walking needs it
+    std::optional<mm6r::data::OdmMap> m_terrain;     // of an open outdoor map
+    bool m_walk = false;
+    mm6r::game::PartyBody m_body;
+    bool m_turnLeft = false;
+    bool m_turnRight = false;
+    bool m_arrowForward = false;
+    bool m_arrowBack = false;
+    bool m_jump = false;
     mm6r::Vec2 m_mouse{0.0f};
     std::optional<mm6r::core::Result<mm6r::data::LodImage>> m_image; // selected texture or icon
 };
@@ -1016,6 +1088,12 @@ int run(int argc, char** argv) {
         viewer.placeCameraAt({camera[0], camera[1], camera[2]}, camera[3]);
     }
     viewer.hideInterface(hideInterface);
+    // Walking reads the party's movement from rules/mm6.json of the source tree.
+    if (auto movement = mm6r::rules::loadMovement(std::filesystem::path(MM6R_RULES_DIR) / "mm6.json")) {
+        viewer.setMovement(movement.value());
+    } else {
+        mm6r::core::logger("viewer")->warn("{}: {}", movement.error().message, movement.error().context);
+    }
     if (hour) {
         viewer.setHour(*hour);
     }
