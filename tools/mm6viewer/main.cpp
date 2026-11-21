@@ -6,6 +6,7 @@
 #include "mm6r/assets/indoor_lighting.h"
 #include "mm6r/assets/indoor_mesh.h"
 #include "mm6r/assets/indoor_sprites.h"
+#include "mm6r/assets/outdoor_lighting.h"
 #include "mm6r/assets/outdoor_mesh.h"
 #include "mm6r/assets/texture_flow.h"
 #include "mm6r/core/log.h"
@@ -151,8 +152,14 @@ public:
     }
 
     void hideInterface(bool hide) { m_hideInterface = hide; }
+    void setHour(float hour) { m_hour = hour; }
 
     [[nodiscard]] render::IndoorLighting lighting() const {
+        if (m_outdoor) {
+            return {.enabled = m_lighting,
+                    .lights = m_nearLights,
+                    .uniformDarkness = mm6r::assets::outdoorDarkness(m_hour)};
+        }
         return {.enabled = m_lighting, .lights = m_nearLights};
     }
 
@@ -248,6 +255,11 @@ public:
         }
         m_nearLights =
             mm6r::assets::nearestLights(m_lights, m_visible, m_camera.position, render::kMaxLights);
+        if (m_outdoor) {
+            if (const auto light = mm6r::assets::partyLight(m_camera.position, m_hour)) {
+                m_nearLights.insert(m_nearLights.begin(), *light);
+            }
+        }
     }
 
     // Between Renderer::beginFrame and the ImGui layer.
@@ -257,7 +269,11 @@ public:
         }
         if (maps() && m_scene) {
             if (m_background) {
-                m_background->draw(m_camera, viewport, m_mapSeconds, m_cloudFlow, m_waterFlow);
+                const float brightness =
+                    m_lighting ? (mm6r::assets::kDarknessLevels - mm6r::assets::outdoorDarkness(m_hour)) /
+                                     mm6r::assets::kDarknessLevels
+                               : 1.0f;
+                m_background->draw(m_camera, viewport, m_mapSeconds, m_cloudFlow, m_waterFlow, brightness);
             }
             m_scene->draw(m_camera, viewport,
                           {.seconds = m_mapSeconds,
@@ -327,6 +343,7 @@ private:
         m_mapSeconds = 0.0;
         m_scene.reset();
         m_background.reset();
+        m_outdoor = false;
         m_cloudFlow = mm6r::Vec2(0.0f);
         m_waterFlow = mm6r::Vec2(0.0f);
         m_geometry.reset();
@@ -393,6 +410,7 @@ private:
             m_mapStatus = map.error().message + " " + map.error().context;
             return;
         }
+        m_outdoor = true;
         TextureCache cache(m_catalog);
         const auto mesh = mm6r::assets::buildOutdoorMesh(
             map.value().geometry, m_catalog.tiles(),
@@ -528,6 +546,11 @@ private:
 
     void drawDebugControls() {
         ImGui::Checkbox("lighting", &m_lighting);
+        if (m_outdoor) {
+            ImGui::SameLine();
+            ImGui::SetNextItemWidth(em(10.0f));
+            ImGui::SliderFloat("hour", &m_hour, 0.0f, 24.0f, "%.1f");
+        }
         ImGui::SameLine();
         ImGui::Checkbox("portal culling", &m_culling);
         ImGui::SameLine();
@@ -896,6 +919,8 @@ private:
     bool m_showSpawns = false;
     bool m_invisible = false;
     bool m_lighting = true;
+    bool m_outdoor = false;                               // the open map is an outdoor one
+    float m_hour = 12.0f;                                 // time of day on outdoor maps
     std::vector<mm6r::assets::PointLight> m_lights;       // of the selected map
     std::vector<mm6r::assets::PointLight> m_nearLights;   // the nearest ones of the drawn sectors
     bool m_hideInterface = false;                         // Tab on the map tab
@@ -923,7 +948,8 @@ int fail(const mm6r::core::Error& error) {
 }
 
 int usage() {
-    std::fputs("usage: mm6viewer [--no-interface] <game dir> [textures|icons|sprites|animations <name> |\n"
+    std::fputs("usage: mm6viewer [--no-interface] [--hour=H] <game dir> [textures|icons|sprites|animations "
+               "<name> |\n"
                "                 maps <name> [x y z yaw]]\n",
                stderr);
     return 2;
@@ -933,9 +959,19 @@ int run(int argc, char** argv) {
     // --no-interface starts a map with the interface hidden (Tab shows it).
     std::vector<std::string_view> args;
     bool hideInterface = false;
+    std::optional<float> hour; // --hour=H: time of day on outdoor maps
     for (const char* arg : std::span<char*>(argv, static_cast<std::size_t>(argc))) {
-        if (std::string_view(arg) == "--no-interface") {
+        const std::string_view text(arg);
+        if (text == "--no-interface") {
             hideInterface = true;
+        } else if (text.starts_with("--hour=")) {
+            const std::string_view value = text.substr(7);
+            float parsed = 0.0f;
+            const auto result = std::from_chars(value.data(), value.data() + value.size(), parsed);
+            if (result.ec != std::errc{} || result.ptr != value.data() + value.size()) {
+                return usage();
+            }
+            hour = parsed;
         } else {
             args.emplace_back(arg);
         }
@@ -983,6 +1019,9 @@ int run(int argc, char** argv) {
         viewer.placeCameraAt({camera[0], camera[1], camera[2]}, camera[3]);
     }
     viewer.hideInterface(hideInterface);
+    if (hour) {
+        viewer.setHour(*hour);
+    }
     auto last = std::chrono::steady_clock::now();
     bool running = true;
     while (running) {

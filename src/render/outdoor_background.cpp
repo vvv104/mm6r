@@ -76,14 +76,14 @@ OutdoorBackground::~OutdoorBackground() {
 }
 
 void OutdoorBackground::draw(const Camera& camera, IVec2 viewport, double seconds, Vec2 cloudFlow,
-                             Vec2 waterFlow) const {
+                             Vec2 waterFlow, float brightness) const {
     if (viewport.x <= 0 || viewport.y <= 0 || !m_state->sky.valid() || !m_state->water.valid()) {
         return;
     }
     const float aspect = static_cast<float>(viewport.x) / static_cast<float>(viewport.y);
     const glm::mat4 inverse =
         glm::inverse(camera.projection(aspect, bgfx::getCaps()->homogeneousDepth) * camera.view());
-    const std::array<float, 4> eye{camera.position.x, camera.position.y, camera.position.z, 0.0f};
+    const std::array<float, 4> eye{camera.position.x, camera.position.y, camera.position.z, brightness};
     const auto offset = [seconds](float speed) {
         return static_cast<float>(std::fmod(static_cast<double>(speed) * seconds, 1.0));
     };

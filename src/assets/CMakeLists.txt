@@ -4,6 +4,7 @@ mm6r_add_module(assets
         indoor_mesh.cpp
         indoor_sprites.cpp
         mesh_builder.cpp
+        outdoor_lighting.cpp
         outdoor_mesh.cpp
         texture_flow.cpp
     DEPS

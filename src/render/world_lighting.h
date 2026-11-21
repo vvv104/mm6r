@@ -42,7 +42,7 @@ public:
             brightness[4 * i] = std::max(light.brightness, 0.0f);
         }
         const std::array<float, 4> parameters{static_cast<float>(count), lighting.enabled ? 1.0f : 0.0f,
-                                              assets::kFullDarknessDepth, 0.0f};
+                                              assets::kFullDarknessDepth, lighting.uniformDarkness};
         bgfx::setUniform(m_lighting, parameters.data());
         if (count > 0) {
             bgfx::setUniform(m_lights, positions.data(), static_cast<u16>(count));

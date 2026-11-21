@@ -20,9 +20,13 @@ namespace mm6r::render {
 inline constexpr std::size_t kMaxLights = 32;
 
 // The original's indoor lighting for a draw (assets/indoor_lighting.h).
+// With `uniformDarkness` at 0 or more, surfaces take that level everywhere
+// instead of darkening with depth to their sector's darkness (outdoor maps,
+// assets/outdoor_lighting.h).
 struct IndoorLighting {
     bool enabled = true;
     std::span<const assets::PointLight> lights; // at most kMaxLights are used
+    float uniformDarkness = -1.0f;
 };
 
 // What IndoorScene::draw shows.

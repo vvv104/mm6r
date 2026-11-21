@@ -11,7 +11,8 @@ $input v_texcoord0, v_world, v_shade
 
 SAMPLER2D(s_texture, 0);
 uniform vec4 u_color;
-uniform vec4 u_lighting;                    // x: light count, y: 1 to light, z: depth of full darkness
+uniform vec4 u_lighting;                    // x: light count, y: 1 to light, z: depth of full darkness,
+                                            // w: uniform darkness (0 or more) instead of the depth term
 uniform vec4 u_lights[MAX_LIGHTS];          // xyz: position, w: radius
 uniform vec4 u_lightBrightness[MAX_LIGHTS]; // x: brightness 0..31
 
@@ -24,7 +25,7 @@ void main()
 	}
 	if (u_lighting.y > 0.5)
 	{
-		float level = v_shade.y * clamp(v_shade.x / u_lighting.z, 0.0, 1.0);
+		float level = u_lighting.w >= 0.0 ? u_lighting.w : v_shade.y * clamp(v_shade.x / u_lighting.z, 0.0, 1.0);
 		for (int i = 0; i < MAX_LIGHTS; ++i)
 		{
 			if (float(i) >= u_lighting.x)
