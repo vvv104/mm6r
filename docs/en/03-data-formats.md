@@ -64,7 +64,21 @@ For 3D replacement a stable key is needed: `monster + state + direction` → `as
 
 - `*.odm` — static part: name, 128×128 terrain (height map, tile map, attributes), tile set, BSP models (buildings) with faces and textures, decorations, spawns, event faces.
 - `*.ddm` — mutable state: map exploration, face and decoration state, monsters, items on the ground, chests, map variables.
-- Terrain cell height is a multiplier (32 in MM7, **verify** for MM6), cell size is 512 units.
+- Terrain: map z = height × 32 (verified: on all 580 models standing on non-zero ground, the model bottom is the height of its cell × 32), cell size 512 units, the map centre at x = y = 0, row 0 at the north edge (+y), column 0 at the west edge (−x).
+
+ODM layout, verified on all 15 `*.odm` of `games.lod` (M4; every file consumed to its last byte; byte layout in `src/data/include/mm6r/data/odm.h`):
+
+| Part | Contents |
+| --- | --- |
+| Header, 176 bytes | name, file name, version (`MM6 Outdoor v1.11`), sky texture, tile set (32 bytes each), 4 × (u16 tile group, u16 first tile) |
+| Terrain | 128 × 128 u8 heights, 128 × 128 u8 tiles, 128 × 128 u8 attributes, row by row from the north |
+| Models | u32 count, 188-byte headers (two names, counts of vertices, faces and BSP nodes, position, bounding data); then per model: vertices (3 × i32), faces (308 bytes), u16 per face (run time), BSP nodes (none in MM6), 10-byte texture name per face |
+| Model face, 308 bytes | plane (16.16), floor height coefficients, u32 attributes, 20 vertex ids and 20 each of texture u, v and x, y, z displacements (up to 20 vertices; with fewer the next entry repeats the first), texture delta u/v, bounding box, cog number, event id, cog trigger, vertex count, polygon type. Faces with fewer than 3 vertices and faces without a texture exist |
+| Decorations | as in `*.blv` |
+| Face id grid | u32 count, u16 face ids; then 128 × 128 u32, per cell the index of its first face id (probably the model faces over the cell, for collisions; checked in M5) |
+| Spawn points | as in `*.blv` |
+
+Totals: 921 models, 37 187 faces. The starting area New Sorpigal is `oute3.odm` (sky `plansky2`, tile set `grastyl`, 85 models, 478 decorations, 56 spawn points).
 
 ## Indoor maps: BLV + DLV
 

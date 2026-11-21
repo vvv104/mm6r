@@ -43,6 +43,48 @@ inline void putBox(ByteWriter& out, const data::BlvBox& box) {
     }
 }
 
+// Records stored alike in *.blv and *.odm.
+inline void writeDecorations(ByteWriter& out, const std::vector<data::BlvDecoration>& decorations) {
+    out.put(static_cast<std::uint32_t>(decorations.size()));
+    for (const auto& deco : decorations) {
+        out.put(deco.description);
+        out.put(deco.flags);
+        for (const auto p : deco.position) {
+            out.put(p);
+        }
+        out.put(deco.rotation);
+        for (const auto u : deco.unknown14) {
+            out.put(u);
+        }
+    }
+    for (const auto& deco : decorations) {
+        out.text(deco.name, 32);
+    }
+}
+
+inline void writeBspNodes(ByteWriter& out, const std::vector<data::BlvBspNode>& nodes) {
+    out.put(static_cast<std::uint32_t>(nodes.size()));
+    for (const auto& node : nodes) {
+        out.put(node.front);
+        out.put(node.back);
+        out.put(node.coplanarOffset);
+        out.put(node.coplanarCount);
+    }
+}
+
+inline void writeSpawns(ByteWriter& out, const std::vector<data::BlvSpawn>& spawns) {
+    out.put(static_cast<std::uint32_t>(spawns.size()));
+    for (const auto& spawn : spawns) {
+        for (const auto p : spawn.position) {
+            out.put(p);
+        }
+        out.put(spawn.radius);
+        out.put(spawn.kind);
+        out.put(spawn.index);
+        out.put(spawn.attributes);
+    }
+}
+
 inline std::vector<std::byte> writeBlv(const data::BlvMap& map) {
     // Face data: 6 arrays of (n + 1) i16 per face, the first entry repeated.
     ByteWriter faceData;
@@ -160,21 +202,7 @@ inline std::vector<std::byte> writeBlv(const data::BlvMap& map) {
     out.bytes(sectorData.take());
     out.bytes(lightData.take());
     out.put(map.doorCount);
-    out.put(static_cast<std::uint32_t>(map.decorations.size()));
-    for (const auto& deco : map.decorations) {
-        out.put(deco.description);
-        out.put(deco.flags);
-        for (const auto p : deco.position) {
-            out.put(p);
-        }
-        out.put(deco.rotation);
-        for (const auto u : deco.unknown14) {
-            out.put(u);
-        }
-    }
-    for (const auto& deco : map.decorations) {
-        out.text(deco.name, 32);
-    }
+    writeDecorations(out, map.decorations);
     out.put(static_cast<std::uint32_t>(map.lights.size()));
     for (const auto& light : map.lights) {
         for (const auto p : light.position) {
@@ -184,23 +212,8 @@ inline std::vector<std::byte> writeBlv(const data::BlvMap& map) {
         out.put(light.brightness);
         out.put(light.radius);
     }
-    out.put(static_cast<std::uint32_t>(map.bspNodes.size()));
-    for (const auto& node : map.bspNodes) {
-        out.put(node.front);
-        out.put(node.back);
-        out.put(node.coplanarOffset);
-        out.put(node.coplanarCount);
-    }
-    out.put(static_cast<std::uint32_t>(map.spawns.size()));
-    for (const auto& spawn : map.spawns) {
-        for (const auto p : spawn.position) {
-            out.put(p);
-        }
-        out.put(spawn.radius);
-        out.put(spawn.kind);
-        out.put(spawn.index);
-        out.put(spawn.attributes);
-    }
+    writeBspNodes(out, map.bspNodes);
+    writeSpawns(out, map.spawns);
     out.put(static_cast<std::uint32_t>(map.outlines.size()));
     for (const auto& outline : map.outlines) {
         out.put(outline.vertex1);

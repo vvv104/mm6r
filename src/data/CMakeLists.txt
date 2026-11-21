@@ -11,6 +11,7 @@ mm6r_add_module(data
         lod_inventory.cpp
         lod_sprite.cpp
         object_lists.cpp
+        odm.cpp
         sprite_frames.cpp
         tab_table.cpp
         texture_frames.cpp
