@@ -52,6 +52,7 @@ BlvMap sampleMap() {
     map.faceExtras[1].textureDeltaU = 64;
     map.faceExtras[1].textureDeltaV = -32;
     map.sectors.resize(2);
+    map.sectors[1].darkness = 19;
     return map;
 }
 
@@ -93,6 +94,7 @@ TEST_CASE("buildIndoorMesh splits faces into textured triangles") {
     CHECK(floor->vertices[0].v == doctest::Approx(-0.5f));
     CHECK(floor->vertices[2].u == doctest::Approx(1.5f));
     CHECK(floor->vertices[2].v == doctest::Approx(0.5f));
+    CHECK(floor->vertices[2].darkness == doctest::Approx(19.0f));
 
     const auto* wall = batch(mesh, "wall");
     REQUIRE(wall != nullptr);

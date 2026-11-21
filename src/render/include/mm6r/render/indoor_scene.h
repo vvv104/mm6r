@@ -1,5 +1,6 @@
 #pragma once
 
+#include "mm6r/assets/indoor_lighting.h"
 #include "mm6r/assets/indoor_mesh.h"
 #include "mm6r/core/image.h"
 #include "mm6r/core/result.h"
@@ -8,10 +9,21 @@
 
 #include <functional>
 #include <memory>
+#include <span>
 #include <string_view>
 #include <vector>
 
 namespace mm6r::render {
+
+// Lights the world shader takes at once (the nearest ones; see
+// assets::nearestLights).
+inline constexpr std::size_t kMaxLights = 32;
+
+// The original's indoor lighting for a draw (assets/indoor_lighting.h).
+struct IndoorLighting {
+    bool enabled = true;
+    std::span<const assets::PointLight> lights; // at most kMaxLights are used
+};
 
 // What IndoorScene::draw shows.
 struct IndoorDrawOptions {
@@ -21,6 +33,7 @@ struct IndoorDrawOptions {
     bool textured = true;   // faces with their textures
     bool wireframe = false; // face outlines
     bool portals = false;   // portal outlines, also through walls
+    IndoorLighting lighting{};
 };
 
 // An indoor map on the GPU: per mesh batch one vertex buffer, index buffers

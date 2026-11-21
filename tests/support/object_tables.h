@@ -67,6 +67,7 @@ struct DecorationSpec {
     std::string name;
     std::uint16_t spriteFrame = 0;
     std::uint16_t flags = 0;
+    std::int16_t lightRadius = 0;
 };
 
 inline std::vector<std::byte> decorationList(const std::vector<DecorationSpec>& entries) {
@@ -75,6 +76,7 @@ inline std::vector<std::byte> decorationList(const std::vector<DecorationSpec>& 
     for (std::size_t i = 0; i < entries.size(); ++i) {
         const std::size_t at = 4 + (80 * i);
         putText(out, at, entries[i].name);
+        LodBuilder::write16(out, at + 70, static_cast<std::uint16_t>(entries[i].lightRadius));
         LodBuilder::write16(out, at + 72, entries[i].spriteFrame);
         LodBuilder::write16(out, at + 74, entries[i].flags);
     }

@@ -6,6 +6,7 @@
 #include "mm6r/core/types.h"
 #include "mm6r/data/sprite_frames.h"
 #include "mm6r/render/camera.h"
+#include "mm6r/render/indoor_scene.h"
 
 #include <cstddef>
 #include <functional>
@@ -37,9 +38,12 @@ public:
     // Between Renderer::beginFrame and Renderer::endFrame, after the view
     // transform of the world view is set (IndoorScene::draw). `sectors` as in
     // IndoorDrawOptions: sprites of unflagged sectors are skipped; empty
-    // flags every sector, and sprites in no sector are always drawn.
+    // flags every sector, and sprites in no sector are always drawn. With
+    // lighting, a sprite takes the brightness of the middle of its picture
+    // (assets::shade) unless its frame is luminous.
     void draw(const Camera& camera, std::span<const assets::SpritePlacement> sprites,
-              const data::SpriteFrameTable& frames, double seconds, const std::vector<bool>& sectors);
+              const data::SpriteFrameTable& frames, double seconds, const std::vector<bool>& sectors,
+              const IndoorLighting& lighting);
 
     // Of the last draw.
     [[nodiscard]] std::size_t drawnSprites() const;

@@ -13,6 +13,7 @@
 #include <utility>
 
 #include "shader_program.h"
+#include "world_lighting.h"
 
 namespace mm6r::render {
 
@@ -22,7 +23,7 @@ constexpr bgfx::ViewId kWorldView = 0;
 constexpr std::array<float, 4> kWhite{1.0f, 1.0f, 1.0f, 1.0f};
 
 struct Vertex {
-    float x, y, z, u, v;
+    float x, y, z, u, v, darkness;
 };
 
 } // namespace
@@ -32,6 +33,7 @@ struct SpriteBillboards::State {
     bgfx::ProgramHandle program = BGFX_INVALID_HANDLE;
     bgfx::UniformHandle sampler = BGFX_INVALID_HANDLE;
     bgfx::UniformHandle color = BGFX_INVALID_HANDLE;
+    LightingUniforms lighting;
     bgfx::IndexBufferHandle quad = BGFX_INVALID_HANDLE;
     bgfx::VertexLayout layout;
     std::unordered_map<std::string, Texture> textures; // by "<sprite>#<palette>"; invalid: cannot load
@@ -66,6 +68,7 @@ core::Result<std::unique_ptr<SpriteBillboards>> SpriteBillboards::create(SpriteL
     state->layout.begin()
         .add(bgfx::Attrib::Position, 3, bgfx::AttribType::Float)
         .add(bgfx::Attrib::TexCoord0, 2, bgfx::AttribType::Float)
+        .add(bgfx::Attrib::TexCoord1, 1, bgfx::AttribType::Float)
         .end();
     return std::unique_ptr<SpriteBillboards>(new SpriteBillboards(std::move(state)));
 }
@@ -80,7 +83,7 @@ SpriteBillboards::~SpriteBillboards() {
 
 void SpriteBillboards::draw(const Camera& camera, std::span<const assets::SpritePlacement> sprites,
                             const data::SpriteFrameTable& frames, double seconds,
-                            const std::vector<bool>& sectors) {
+                            const std::vector<bool>& sectors, const IndoorLighting& lighting) {
     m_state->drawn = 0;
     // Upright, turned to the camera around the world z axis.
     Vec3 right = camera.right();
@@ -120,7 +123,7 @@ void SpriteBillboards::draw(const Camera& camera, std::span<const assets::Sprite
         const Vec3 topLeft = left + (up * height);
         const Vec3 topRight = rightEdge + (up * height);
         const auto corner = [](Vec3 p, float u, float tv) {
-            return Vertex{.x = p.x, .y = p.y, .z = p.z, .u = u, .v = tv};
+            return Vertex{.x = p.x, .y = p.y, .z = p.z, .u = u, .v = tv, .darkness = 0.0f};
         };
         v[0] = corner(left, u0, 1.0f);
         v[1] = corner(rightEdge, u1, 1.0f);
@@ -130,7 +133,16 @@ void SpriteBillboards::draw(const Camera& camera, std::span<const assets::Sprite
         bgfx::setVertexBuffer(0, &vertices);
         bgfx::setIndexBuffer(m_state->quad);
         bgfx::setTexture(0, m_state->sampler, bgfx::TextureHandle{texture.handle()});
-        bgfx::setUniform(m_state->color, kWhite.data());
+        // One brightness for the whole sprite, from the middle of its picture.
+        std::array<float, 4> tint = kWhite;
+        if (lighting.enabled && !image.luminous) {
+            const Vec3 middle = sprite.position + (up * (height * 0.5f));
+            const float depth = glm::dot(middle - camera.position, camera.forward());
+            const float brightness = assets::shade(sprite.darkness, depth, middle, lighting.lights);
+            tint = {brightness, brightness, brightness, 1.0f};
+        }
+        m_state->lighting.set({.enabled = false, .lights = {}});
+        bgfx::setUniform(m_state->color, tint.data());
         bgfx::setState(kState);
         bgfx::submit(kWorldView, m_state->program);
         ++m_state->drawn;

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "mm6r/assets/indoor_lighting.h"
 #include "mm6r/core/types.h"
 #include "mm6r/data/blv.h"
 #include "mm6r/data/dlv.h"
@@ -9,6 +10,7 @@
 #include <cstddef>
 #include <functional>
 #include <optional>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -27,6 +29,8 @@ struct SpritePlacement {
     float yaw = 0.0f;           // direction it faces, radians (0: +x, counter-clockwise)
     std::size_t firstFrame = 0; // dsft.bin index of the first frame of its group
     std::size_t sector = 0;     // 0: in no sector
+    float darkness = 0.0f;      // of its sector (indoor_lighting.h)
+    float lightRadius = 0.0f;   // light it gives (decorations of ddeclist.bin); 0: none
     std::string name;           // decoration kind or monster name, for debugging
 };
 
@@ -37,12 +41,16 @@ using SectorLookup = std::function<std::optional<std::size_t>(Vec3)>;
 // their sprite groups. Decorations are found in `decorations` by name;
 // markers, and decorations whose name is not in the table, are left out.
 // Monsters stand in their standing pose. Decorations get their sector from
-// `sectorOf`; monsters carry theirs.
+// `sectorOf`; monsters carry theirs. The darkness is that of the sector.
 std::vector<SpritePlacement> buildIndoorSprites(const data::BlvMap& map, const data::DlvMap* state,
                                                 const data::DecorationList& decorations,
                                                 const data::MonsterList& monsters,
                                                 const data::SpriteFrameTable& frames,
                                                 const SectorLookup& sectorOf);
+
+// Lights of the sprites that give light: at full brightness, at their
+// placement, in their sector.
+[[nodiscard]] std::vector<PointLight> spriteLights(std::span<const SpritePlacement> sprites);
 
 // View 0..7 of an object at `position` facing `yaw` seen from `eye`: 0 when
 // the eye is in front of it, growing as the eye goes round it
@@ -56,6 +64,7 @@ struct SpriteImage {
     bool mirrored = false;
     int paletteId = 0;
     float scale = 1.0f;
+    bool luminous = false; // shown at full brightness whatever the lighting
 };
 
 // The image of the group starting at `firstFrame`, `seconds` into its loop,

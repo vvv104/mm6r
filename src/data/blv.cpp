@@ -115,6 +115,10 @@ std::array<std::uint16_t, 11> readSector(RecordReader& in, BlvSector& sector) {
     for (auto& v : sector.unknown5C) {
         v = in.get<std::int16_t>();
     }
+    sector.darkness = in.get<std::int16_t>();
+    for (auto& v : sector.unknown64) {
+        v = in.get<std::int16_t>();
+    }
     sector.bounds = readBox(in);
     return counts;
 }
@@ -265,9 +269,9 @@ Result<BlvMap> parseBlv(std::span<const std::byte> bytes, const std::string& sou
         for (auto& p : light.position) {
             p = in.get<std::int16_t>();
         }
-        for (auto& u : light.unknown06) {
-            u = in.get<std::int16_t>();
-        }
+        light.unknown06 = in.get<std::int16_t>();
+        light.brightness = in.get<std::int16_t>();
+        light.radius = in.get<std::int16_t>();
     }
 
     map.bspNodes.resize(in.count(kBspNodeSize, "BSP node"));

@@ -73,7 +73,9 @@ BlvMap sampleMap() {
     room.nonBspFaceCount = 2;
     room.decorations = {0};
     room.lights = {0};
-    room.unknown5C = {-30000, 0, 0, 16, 0, 0};
+    room.unknown5C = {-30000, 0, 0};
+    room.darkness = 16;
+    room.unknown64 = {252, 0};
     room.bounds = {.minX = 0, .maxX = 512, .minY = 0, .maxY = 512, .minZ = 0, .maxZ = 256};
     map.sectors[2].portals = {1};
 
@@ -84,7 +86,7 @@ BlvMap sampleMap() {
                                .rotation = 512,
                                .unknown14 = {256, 0, 0, 5},
                                .name = "Torch01"});
-    map.lights.push_back({.position = {10, 20, 30}, .unknown06 = {0, 31, 256}});
+    map.lights.push_back({.position = {10, 20, 30}, .unknown06 = 0, .brightness = 31, .radius = 256});
     map.bspNodes.push_back({.front = -1, .back = -1, .coplanarOffset = 0, .coplanarCount = 2});
     map.spawns.push_back(
         {.position = {-2560, 5416, 224}, .radius = 32, .kind = 3, .index = 2, .attributes = 0});
@@ -143,6 +145,8 @@ TEST_CASE("parseBlv reads every section of a map") {
     CHECK(room.decorations == std::vector<std::uint16_t>{0});
     CHECK(room.lights == std::vector<std::uint16_t>{0});
     CHECK(room.unknown5C[0] == -30000);
+    CHECK(room.darkness == 16);
+    CHECK(room.unknown64[0] == 252);
     CHECK(room.bounds.maxZ == 256);
     CHECK(map.sectors[2].portals == std::vector<std::uint16_t>{1});
 
@@ -155,7 +159,8 @@ TEST_CASE("parseBlv reads every section of a map") {
     CHECK(map.decorations[0].unknown14[3] == 5);
     REQUIRE(map.lights.size() == 1);
     CHECK(map.lights[0].position[2] == 30);
-    CHECK(map.lights[0].unknown06[1] == 31);
+    CHECK(map.lights[0].brightness == 31);
+    CHECK(map.lights[0].radius == 256);
     REQUIRE(map.bspNodes.size() == 1);
     CHECK(map.bspNodes[0].coplanarCount == 2);
     REQUIRE(map.spawns.size() == 1);

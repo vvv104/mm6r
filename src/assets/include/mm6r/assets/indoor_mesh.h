@@ -16,13 +16,15 @@
 namespace mm6r::assets {
 
 // Vertex of the world mesh: position in map units (x, y on the ground, z
-// up, as in the original) and texture coordinates in texture sizes.
+// up, as in the original), texture coordinates in texture sizes and the
+// darkness of its sector (indoor_lighting.h).
 struct WorldVertex {
     float x = 0.0f;
     float y = 0.0f;
     float z = 0.0f;
     float u = 0.0f;
     float v = 0.0f;
+    float darkness = 0.0f;
 };
 
 // The triangle and outline indices of a batch that belong to one sector.
@@ -70,7 +72,8 @@ using TextureSizeLookup = std::function<std::optional<IVec2>(std::string_view)>;
 // split into triangle fans and outlined. Skipped: portals (only outlined in
 // `portalLines`), faces with fewer than 3
 // vertices and faces whose texture does not exist. Texture coordinates are
-// (face u, v + face extra delta u, v) / texture size. Doors that start open
+// (face u, v + face extra delta u, v) / texture size; the darkness is that of
+// the face's sector. Doors that start open
 // (state 2 in `state`) move their vertices by direction x move length
 // (open-questions.md). Batches whose texture starts an animation of
 // `animations` get its frames. `state` and `animations` may be null.

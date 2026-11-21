@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "shader_program.h"
+#include "world_lighting.h"
 
 namespace mm6r::render {
 
@@ -53,6 +54,7 @@ struct IndoorScene::State {
     bgfx::ProgramHandle program = BGFX_INVALID_HANDLE;
     bgfx::UniformHandle sampler = BGFX_INVALID_HANDLE;
     bgfx::UniformHandle color = BGFX_INVALID_HANDLE;
+    LightingUniforms lighting;
     Texture white; // for lines
     std::vector<GpuBatch> batches;
     bgfx::VertexBufferHandle portals = BGFX_INVALID_HANDLE;
@@ -81,8 +83,9 @@ core::Result<std::unique_ptr<IndoorScene>> IndoorScene::create(const assets::Ind
     layout.begin()
         .add(bgfx::Attrib::Position, 3, bgfx::AttribType::Float)
         .add(bgfx::Attrib::TexCoord0, 2, bgfx::AttribType::Float)
+        .add(bgfx::Attrib::TexCoord1, 1, bgfx::AttribType::Float)
         .end();
-    static_assert(sizeof(assets::WorldVertex) == 5 * sizeof(float));
+    static_assert(sizeof(assets::WorldVertex) == 6 * sizeof(float));
 
     for (const auto& batch : mesh.batches) {
         if (batch.indices.empty()) {
@@ -115,7 +118,7 @@ core::Result<std::unique_ptr<IndoorScene>> IndoorScene::create(const assets::Ind
         std::vector<assets::WorldVertex> points;
         points.reserve(mesh.portalLines.size());
         for (const Vec3& p : mesh.portalLines) {
-            points.push_back({.x = p.x, .y = p.y, .z = p.z, .u = 0.0f, .v = 0.0f});
+            points.push_back({.x = p.x, .y = p.y, .z = p.z, .u = 0.0f, .v = 0.0f, .darkness = 0.0f});
         }
         state->portals = bgfx::createVertexBuffer(
             bgfx::copy(points.data(), static_cast<u32>(points.size() * sizeof(assets::WorldVertex))), layout);
@@ -157,7 +160,11 @@ void IndoorScene::draw(const Camera& camera, IVec2 viewport, const IndoorDrawOpt
     const std::vector<bool> every;
     const std::vector<bool>& sectors = options.sectors != nullptr ? *options.sectors : every;
 
-    const auto submit = [this](u64 state, const std::array<float, 4>& color, const Texture& texture) {
+    const auto submit = [this, &options](u64 state, const std::array<float, 4>& color,
+                                         const Texture& texture) {
+        // Faces are lit; lines are drawn as they are.
+        m_state->lighting.set(state == kFaces ? options.lighting
+                                              : IndoorLighting{.enabled = false, .lights = {}});
         bgfx::setTexture(0, m_state->sampler, bgfx::TextureHandle{texture.handle()});
         bgfx::setUniform(m_state->color, color.data());
         bgfx::setState(state);
