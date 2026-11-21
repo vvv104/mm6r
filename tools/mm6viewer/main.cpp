@@ -7,6 +7,7 @@
 #include "mm6r/assets/indoor_mesh.h"
 #include "mm6r/assets/indoor_sprites.h"
 #include "mm6r/assets/outdoor_mesh.h"
+#include "mm6r/assets/texture_flow.h"
 #include "mm6r/core/log.h"
 #include "mm6r/data/lod_image.h"
 #include "mm6r/data/sprite_frames.h"
@@ -84,6 +85,8 @@ constexpr int kMapsTab = 4;
 constexpr float kCameraSpeed = 1024.0f;
 constexpr float kFastFactor = 4.0f;
 constexpr float kLookSpeed = 0.004f;
+// Sky of the outdoor maps that name none: that of the starting map.
+constexpr std::string_view kDefaultSky = "plansky2";
 // Eye height above the party start (map units).
 constexpr float kEyeHeight = 160.0f;
 // dsft.bin views: images 0 (front) to 4 (back); 5-7 reuse 3-1, mirrored when
@@ -254,7 +257,7 @@ public:
         }
         if (maps() && m_scene) {
             if (m_background) {
-                m_background->draw(m_camera, viewport, m_mapSeconds);
+                m_background->draw(m_camera, viewport, m_mapSeconds, m_cloudFlow, m_waterFlow);
             }
             m_scene->draw(m_camera, viewport,
                           {.seconds = m_mapSeconds,
@@ -262,7 +265,8 @@ public:
                            .textured = m_textured,
                            .wireframe = m_wireframe,
                            .portals = m_portals,
-                           .lighting = lighting()});
+                           .lighting = lighting(),
+                           .waterFlow = m_waterFlow});
             if (m_showSprites && m_billboards) {
                 m_billboards->draw(m_camera, m_sprites, m_catalog.frames(), m_mapSeconds, m_visible,
                                    lighting());
@@ -322,6 +326,8 @@ private:
         m_mapSeconds = 0.0;
         m_scene.reset();
         m_background.reset();
+        m_cloudFlow = mm6r::Vec2(0.0f);
+        m_waterFlow = mm6r::Vec2(0.0f);
         m_geometry.reset();
         m_sprites.clear();
         m_lights.clear();
@@ -391,8 +397,15 @@ private:
         if (!createScene(mesh, cache)) {
             return;
         }
-        const auto& sky = cache.levels(map.value().geometry.sky);
+        // Only the starting map names its sky; the others take that one
+        // (open-questions.md).
+        const auto& named = cache.levels(map.value().geometry.sky);
+        const auto& sky = named.empty() ? cache.levels(kDefaultSky) : named;
         const auto& water = cache.levels(waterTexture(map.value().geometry));
+        m_cloudFlow =
+            sky.empty() ? mm6r::Vec2(0.0f) : mm6r::assets::acrossStreaks(sky[0]) * mm6r::assets::kCloudSpeed;
+        m_waterFlow = water.empty() ? mm6r::Vec2(0.0f)
+                                    : mm6r::assets::acrossStreaks(water[0]) * mm6r::assets::kWaterSpeed;
         if (!sky.empty() && !water.empty()) {
             auto background = render::OutdoorBackground::create(sky, water);
             if (background) {
@@ -852,7 +865,9 @@ private:
     std::map<std::string, Picture> m_pictures;
     std::unique_ptr<render::IndoorScene> m_scene;            // selected map
     std::unique_ptr<render::OutdoorBackground> m_background; // sky and sea of the selected outdoor map
-    std::optional<mm6r::data::BlvMap> m_geometry;            // of the selected map
+    mm6r::Vec2 m_cloudFlow{0.0f};                            // textures per second
+    mm6r::Vec2 m_waterFlow{0.0f};
+    std::optional<mm6r::data::BlvMap> m_geometry; // of the selected map
     std::optional<std::size_t> m_cameraSector;
     std::vector<bool> m_visible; // sectors to draw; empty: every sector
     float m_aspect = 16.0f / 9.0f;

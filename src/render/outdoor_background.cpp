@@ -21,8 +21,6 @@ constexpr float kCloudHeight = 2500.0f;      // above the camera
 constexpr float kCloudTextureSize = 8000.0f; // map units one sky texture covers
 constexpr float kSeaLevel = 0.0f;            // the height of water cells
 constexpr float kWaterTextureSize = 512.0f;  // one per terrain cell, as on the terrain
-// Assumed cloud drift, in sky textures per second (open-questions.md).
-constexpr std::array<double, 2> kCloudDrift{0.004, 0.0015};
 
 } // namespace
 
@@ -77,7 +75,8 @@ OutdoorBackground::~OutdoorBackground() {
     bgfx::destroy(m_state->program);
 }
 
-void OutdoorBackground::draw(const Camera& camera, IVec2 viewport, double seconds) const {
+void OutdoorBackground::draw(const Camera& camera, IVec2 viewport, double seconds, Vec2 cloudFlow,
+                             Vec2 waterFlow) const {
     if (viewport.x <= 0 || viewport.y <= 0 || !m_state->sky.valid() || !m_state->water.valid()) {
         return;
     }
@@ -85,10 +84,13 @@ void OutdoorBackground::draw(const Camera& camera, IVec2 viewport, double second
     const glm::mat4 inverse =
         glm::inverse(camera.projection(aspect, bgfx::getCaps()->homogeneousDepth) * camera.view());
     const std::array<float, 4> eye{camera.position.x, camera.position.y, camera.position.z, 0.0f};
-    const std::array<float, 4> skyPlane{kCloudHeight, kCloudTextureSize,
-                                        static_cast<float>(std::fmod(seconds * kCloudDrift[0], 1.0)),
-                                        static_cast<float>(std::fmod(seconds * kCloudDrift[1], 1.0))};
-    const std::array<float, 4> seaPlane{kSeaLevel, kWaterTextureSize, 0.0f, 0.0f};
+    const auto offset = [seconds](float speed) {
+        return static_cast<float>(std::fmod(static_cast<double>(speed) * seconds, 1.0));
+    };
+    const std::array<float, 4> skyPlane{kCloudHeight, kCloudTextureSize, offset(cloudFlow.x),
+                                        offset(cloudFlow.y)};
+    const std::array<float, 4> seaPlane{kSeaLevel, kWaterTextureSize, offset(waterFlow.x),
+                                        offset(waterFlow.y)};
     bgfx::setUniform(m_state->inverseViewProjection, glm::value_ptr(inverse));
     bgfx::setUniform(m_state->eye, eye.data());
     bgfx::setUniform(m_state->skyPlane, skyPlane.data());

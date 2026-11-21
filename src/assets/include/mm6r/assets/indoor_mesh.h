@@ -42,7 +42,7 @@ struct SectorRange {
 // Indices and lines are grouped by the sector of their face, in ascending
 // sector order, one SectorRange per group. Batches of a lower layer are drawn
 // first (water under shores); with `colorKey`, palette index 0 of the
-// texture is transparent.
+// texture is transparent; water batches move their texture.
 struct MeshBatch {
     static constexpr u8 kUnderLayer = 0;
     static constexpr u8 kMainLayer = 1;
@@ -50,6 +50,7 @@ struct MeshBatch {
     std::string texture;
     u8 layer = kMainLayer;
     bool colorKey = false;
+    bool water = false; // its texture flows (IndoorDrawOptions::waterFlow)
     std::vector<data::TextureFrame> animation;
     std::vector<WorldVertex> vertices;
     std::vector<u32> indices; // triangles

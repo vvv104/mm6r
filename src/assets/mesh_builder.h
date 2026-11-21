@@ -16,6 +16,7 @@ namespace mm6r::assets {
 struct PolygonStyle {
     u8 layer = MeshBatch::kMainLayer;
     bool colorKey = false;
+    bool water = false;
 };
 
 class MeshBuilder {
@@ -49,7 +50,7 @@ private:
 
     const TextureSizeLookup& m_lookup;
     std::map<std::string, std::optional<IVec2>> m_sizes;
-    std::map<std::tuple<u8, std::string, bool>, MeshBatch> m_batches;
+    std::map<std::tuple<u8, std::string, bool, bool>, MeshBatch> m_batches;
     WorldMesh m_mesh;
     bool m_any = false;
 };
