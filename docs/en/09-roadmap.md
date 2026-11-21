@@ -134,6 +134,7 @@ Notation: `[ ]` — not done, `[x]` — done. Document references are in parenth
 - [ ] KTX2/Basis loading, PBR materials (05, 07)
 - [ ] Modern pipeline: Forward+, lighting, shadows, sky, post-processing (05)
 - [ ] Smooth day and night: light changes without the original's jumps at 21:00 and 5:00, a sun moving across the sky by day with shadows of houses and trees following it, moon and stars at night; the time of day is seen in the world itself, so the day/night picture next to the minimap is no longer needed, and waiting does not cover the view with the rest dialog — time is seen passing (05, 06)
+- [ ] New sky and water: the sky drawn anew instead of the original's flat cloud texture (clouds with depth that move with the wind and colour with the hour), the sea and rivers with waves, reflections of the sky and shores, and foam at the coast (05)
 - [ ] `mm6tool coverage`, `validate-pack`, `upscale` (07)
 - [ ] Interface using art pack graphics, MSDF fonts, UI scale, blur under panels (06)
 - [ ] First art pack: starting zone textures + the entire interface
