@@ -352,6 +352,19 @@ private:
         return true;
     }
 
+    void ensureBillboards() {
+        if (m_billboards) {
+            return;
+        }
+        auto billboards = render::SpriteBillboards::create([this](std::string_view sprite, int paletteId) {
+            auto image = m_catalog.sprite(sprite, paletteId);
+            return image ? std::move(image).value() : mm6r::core::Image{};
+        });
+        if (billboards) {
+            m_billboards = std::move(billboards).value();
+        }
+    }
+
     void openOutdoorMap(const std::string& name) {
         const auto map = m_catalog.outdoorMap(name);
         if (!map) {
@@ -371,6 +384,10 @@ private:
                 m_sky = std::move(dome).value();
             }
         }
+        m_sprites = mm6r::assets::buildOutdoorSprites(map.value().geometry, &map.value().state,
+                                                      m_catalog.decorations(), m_catalog.monsters(),
+                                                      m_catalog.frames());
+        ensureBillboards();
         std::size_t faces = 0;
         for (const auto& model : map.value().geometry.models) {
             faces += model.faces.size();
@@ -410,16 +427,7 @@ private:
         m_lights = mm6r::assets::indoorLights(geometry);
         const auto decorationLights = mm6r::assets::spriteLights(m_sprites);
         m_lights.insert(m_lights.end(), decorationLights.begin(), decorationLights.end());
-        if (!m_billboards) {
-            auto billboards =
-                render::SpriteBillboards::create([this](std::string_view sprite, int paletteId) {
-                    auto image = m_catalog.sprite(sprite, paletteId);
-                    return image ? std::move(image).value() : mm6r::core::Image{};
-                });
-            if (billboards) {
-                m_billboards = std::move(billboards).value();
-            }
-        }
+        ensureBillboards();
         m_mapStatus = std::format("{}: {} faces, {} sectors, {} textures, {} triangles", name,
                                   map.value().geometry.faces.size(), map.value().geometry.sectors.size(),
                                   m_scene->batchCount(), m_scene->triangleCount());

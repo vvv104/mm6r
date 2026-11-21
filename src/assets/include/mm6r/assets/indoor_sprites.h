@@ -3,8 +3,10 @@
 #include "mm6r/assets/indoor_lighting.h"
 #include "mm6r/core/types.h"
 #include "mm6r/data/blv.h"
+#include "mm6r/data/ddm.h"
 #include "mm6r/data/dlv.h"
 #include "mm6r/data/object_lists.h"
+#include "mm6r/data/odm.h"
 #include "mm6r/data/sprite_frames.h"
 
 #include <cstddef>
@@ -51,6 +53,14 @@ std::vector<SpritePlacement> buildIndoorSprites(const data::BlvMap& map, const d
 // Lights of the sprites that give light: at full brightness, at their
 // placement, in their sector.
 [[nodiscard]] std::vector<PointLight> spriteLights(std::span<const SpritePlacement> sprites);
+
+// The decorations of an outdoor map and the monsters of its state (may be
+// null), as buildIndoorSprites does for indoor maps; every sprite is in
+// sector 0 with darkness 0.
+std::vector<SpritePlacement> buildOutdoorSprites(const data::OdmMap& map, const data::DdmMap* state,
+                                                 const data::DecorationList& decorations,
+                                                 const data::MonsterList& monsters,
+                                                 const data::SpriteFrameTable& frames);
 
 // View 0..7 of an object at `position` facing `yaw` seen from `eye`: 0 when
 // the eye is in front of it, growing as the eye goes round it

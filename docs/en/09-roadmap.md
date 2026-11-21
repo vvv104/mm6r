@@ -64,7 +64,7 @@ Notation: `[ ]` — not done, `[x]` — done. Document references are in parenth
 - [ ] Original lighting of outdoor maps (05)
 - [x] DDM: initial state
 - [ ] Chunked terrain rendering, tile transitions, water, sky (05)
-- [ ] Buildings and trees
+- [x] Buildings and trees
 
 **Acceptance:** all `*.odm` load; the starting map and two others visually match the original.
 
