@@ -4,8 +4,10 @@
 #include "mm6r/core/types.h"
 #include "mm6r/data/map_files.h"
 #include "mm6r/game/collision.h"
+#include "mm6r/game/doors.h"
 #include "mm6r/game/map_source.h"
 
+#include <optional>
 #include <string>
 #include <string_view>
 #include <variant>
@@ -45,6 +47,18 @@ public:
     [[nodiscard]] const Placement& party() const noexcept { return m_party; }
     void placeParty(Placement placement) noexcept { m_party = placement; }
 
+    // The doors of the current indoor map; null outdoors and before a map.
+    [[nodiscard]] const Doors* doors() const noexcept { return m_doors ? &*m_doors : nullptr; }
+
+    // Acts on the face of an indoor map that a ray from `eye` along `direction`
+    // meets within `reach`: a face of a door opens or closes it (until the
+    // map's events do, M6). Returns whether a door was set moving.
+    bool act(Vec3 eye, Vec3 direction, float reach);
+
+    // Moves the doors by `seconds`, and the collider with them; returns
+    // whether anything moved.
+    bool update(float seconds);
+
     // On an outdoor map, a party past the edge of its square enters the
     // neighbour on that side, past a corner the diagonal one
     // (game/outdoor_grid.h). It is held inside at the
@@ -58,6 +72,7 @@ private:
     std::string m_file;
     std::variant<std::monostate, data::OutdoorMapFiles, data::IndoorMapFiles> m_map;
     Collider m_collider;
+    std::optional<Doors> m_doors;
     Placement m_party;
 };
 

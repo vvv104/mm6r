@@ -20,6 +20,7 @@ struct Movement {
     float height = 0.0f;     // of the cylinder
     float stepHeight = 0.0f; // the highest rise walked up without a jump
     float maxSlope = 0.0f;   // radians (degrees in the file): steeper terrain is not climbed
+    float reach = 0.0f;      // how far from the eye the party acts on a face (doors)
 };
 
 // Reads `movement` from the text of a rules file; every field is required and

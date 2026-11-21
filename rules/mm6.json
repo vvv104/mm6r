@@ -9,6 +9,7 @@
     "radius": 40,
     "height": 192,
     "stepHeight": 32,
-    "maxSlopeDegrees": 45
+    "maxSlopeDegrees": 45,
+    "reach": 384
   }
 }

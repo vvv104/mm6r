@@ -75,7 +75,7 @@ Notation: `[ ]` — not done, `[x]` — done. Document references are in parenth
 - [x] `game::World`, map loading, transitions between maps (08)
 - [x] Party controller: movement, turning, gravity, jumping, falling (08)
 - [x] Collisions with BLV and ODM, steps and slopes
-- [ ] Doors and moving faces
+- [x] Doors and moving faces
 - [ ] Fixed simulation step, interpolation in rendering (02)
 - [ ] `app`: "in game" state with a minimal HUD
 

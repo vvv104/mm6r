@@ -13,6 +13,7 @@
 #include "mm6r/data/lod_image.h"
 #include "mm6r/data/sprite_frames.h"
 #include "mm6r/game/collision.h"
+#include "mm6r/game/doors.h"
 #include "mm6r/game/party_motion.h"
 #include "mm6r/platform/window.h"
 #include "mm6r/render/camera.h"
@@ -87,6 +88,8 @@ constexpr int kMapsTab = 4;
 
 // Free camera: map units per second, radians per pixel of mouse motion.
 constexpr float kCameraSpeed = 1024.0f;
+// How far Space reaches without rules/mm6.json.
+constexpr float kDefaultReach = 384.0f;
 constexpr float kFastFactor = 4.0f;
 constexpr float kLookSpeed = 0.004f;
 // Sky of the outdoor maps that name none: that of the starting map.
@@ -210,10 +213,13 @@ public:
             if (down && event.key == Key::G && maps()) {
                 setWalking(!m_walk);
             }
+            if (down && event.key == Key::Space && maps()) {
+                act();
+            }
             for (const auto& [key, held] :
                  {std::pair{Key::Left, &m_turnLeft}, std::pair{Key::Right, &m_turnRight},
                   std::pair{Key::Up, &m_arrowForward}, std::pair{Key::Down, &m_arrowBack},
-                  std::pair{Key::Space, &m_jump}}) {
+                  std::pair{Key::X, &m_jump}}) {
                 if (event.key == key) {
                     *held = down;
                 }
@@ -254,6 +260,7 @@ public:
             return;
         }
         m_mapSeconds += static_cast<double>(deltaSeconds);
+        moveDoors(deltaSeconds);
         const auto axis = [](bool plus, bool minus) { return (plus ? 1.0f : 0.0f) - (minus ? 1.0f : 0.0f); };
         if (m_walk && m_movement) {
             walk(deltaSeconds, *m_movement);
@@ -281,6 +288,39 @@ public:
     }
 
     void setMovement(mm6r::rules::Movement movement) { m_movement = movement; }
+
+    // Space: the face in the middle of the view within reach; a door's face
+    // opens or closes the door (until the map's events do, M6).
+    void act() {
+        if (!m_doors || !m_geometry) {
+            return;
+        }
+        const float reach = m_movement ? m_movement->reach : kDefaultReach;
+        const auto face = mm6r::game::faceAlongRay(*m_geometry, m_doors->vertices(), m_camera.position,
+                                                   m_camera.forward(), reach);
+        if (face) {
+            if (const auto door = m_doors->doorOfFace(*face)) {
+                m_doors->toggle(*door);
+            }
+        }
+    }
+
+    // Moving doors carry their faces in the collider and the drawn mesh.
+    void moveDoors(float deltaSeconds) {
+        if (!m_doors || !m_geometry || !m_indoorState || !m_scene || !m_doors->update(deltaSeconds)) {
+            return;
+        }
+        m_collider = mm6r::game::Collider::indoor(*m_geometry, m_doors->vertices(), m_catalog.decorations(),
+                                                  m_indoorState->monsters);
+        const auto mesh = mm6r::assets::buildIndoorMesh(
+            *m_geometry, m_doors->vertices(),
+            [this](std::string_view texture) -> std::optional<mm6r::IVec2> {
+                const auto found = m_textureSizes.find(texture);
+                return found != m_textureSizes.end() ? found->second : std::nullopt;
+            },
+            &m_catalog.textureFrames());
+        m_scene->updateVertices(mesh);
+    }
 
     // Walking starts where the camera is: the party's feet an eye height below.
     void setWalking(bool walk) {
@@ -310,7 +350,9 @@ public:
                 return mm6r::game::indoorSurroundings(m_collider, movement);
             }
             return mm6r::game::Surroundings{
-                .ground = [](mm6r::Vec3) { return std::optional<mm6r::game::Ground>(); }, .pushOut = {}};
+                .ground = [](mm6r::Vec3) { return std::optional<mm6r::game::Ground>(); },
+                .pushOut = {},
+                .ceiling = {}};
         }();
         m_body.placement.yaw = m_camera.yaw; // the mouse turns the party too
         constexpr float kStep = 1.0f / 60.0f;
@@ -402,6 +444,8 @@ private:
         m_outdoor = false;
         m_terrain.reset();
         m_collider = {};
+        m_doors.reset();
+        m_indoorState.reset();
         m_walk = false;
         m_cloudFlow = mm6r::Vec2(0.0f);
         m_waterFlow = mm6r::Vec2(0.0f);
@@ -529,17 +573,24 @@ private:
             return;
         }
         TextureCache cache(m_catalog);
+        m_textureSizes.clear();
         const auto mesh = mm6r::assets::buildIndoorMesh(
             map.value().geometry, &map.value().state,
-            [&cache](std::string_view texture) { return cache.size(texture); }, &m_catalog.textureFrames());
+            [this, &cache](std::string_view texture) {
+                const auto size = cache.size(texture);
+                m_textureSizes.insert_or_assign(std::string(texture), size);
+                return size;
+            },
+            &m_catalog.textureFrames());
         if (!createScene(mesh, cache)) {
             return;
         }
         m_geometry = map.value().geometry;
         const auto& geometry = *m_geometry;
-        m_collider = mm6r::game::Collider::indoor(
-            geometry, mm6r::data::startingVertexPositions(geometry, &map.value().state),
-            m_catalog.decorations(), map.value().state.monsters);
+        m_indoorState = map.value().state;
+        m_doors.emplace(geometry, map.value().state);
+        m_collider = mm6r::game::Collider::indoor(geometry, m_doors->vertices(), m_catalog.decorations(),
+                                                  map.value().state.monsters);
 
         m_spawns = geometry.spawns;
         m_spawnSectors.clear();
@@ -598,6 +649,7 @@ private:
             ImGui::TextUnformatted(
                 "WASD move, Q/E down/up, Shift faster, right mouse button to look, Tab hides the interface");
             ImGui::TextUnformatted(m_movement ? "G switches free flight / walking with gravity: WASD, right "
+                                                "mouse button turns, X jumps; Space opens doors"
                                                 "mouse button turns, Space jumps"
                                               : "walking needs rules/mm6.json");
             if (m_walk) {
@@ -1012,7 +1064,10 @@ private:
     // Walking as the party (G): the arrows turn and move, Space jumps.
     std::optional<mm6r::rules::Movement> m_movement; // rules/mm6.json; walking needs it
     std::optional<mm6r::data::OdmMap> m_terrain;     // of an open outdoor map
-    mm6r::game::Collider m_collider;                 // of an open outdoor map
+    mm6r::game::Collider m_collider;                 // of the open map
+    std::optional<mm6r::game::Doors> m_doors;        // of an open indoor map
+    std::optional<mm6r::data::DlvMap> m_indoorState; // of an open indoor map
+    std::map<std::string, std::optional<mm6r::IVec2>, std::less<>> m_textureSizes; // for rebuilding the mesh
     bool m_walk = false;
     mm6r::game::PartyBody m_body;
     bool m_turnLeft = false;

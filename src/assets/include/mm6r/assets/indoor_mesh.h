@@ -89,4 +89,10 @@ WorldMesh buildIndoorMesh(const data::BlvMap& map, const data::DlvMap* state,
                           const TextureSizeLookup& textureSize,
                           const data::TextureFrameTable* animations = nullptr);
 
+// The same mesh with the map's vertices at `positions` (one per vertex of
+// `map`; doors where game::Doors has them).
+WorldMesh buildIndoorMesh(const data::BlvMap& map, std::span<const Vec3> positions,
+                          const TextureSizeLookup& textureSize,
+                          const data::TextureFrameTable* animations = nullptr);
+
 } // namespace mm6r::assets
