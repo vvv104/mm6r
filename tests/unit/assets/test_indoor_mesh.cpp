@@ -66,7 +66,7 @@ std::optional<IVec2> sizes(std::string_view name) {
     return std::nullopt;
 }
 
-const mm6r::assets::MeshBatch* batch(const mm6r::assets::IndoorMesh& mesh, std::string_view texture) {
+const mm6r::assets::MeshBatch* batch(const mm6r::assets::WorldMesh& mesh, std::string_view texture) {
     for (const auto& b : mesh.batches) {
         if (b.texture == texture) {
             return &b;

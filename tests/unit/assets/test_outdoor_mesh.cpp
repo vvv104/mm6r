@@ -1,0 +1,100 @@
+#include "mm6r/assets/outdoor_mesh.h"
+
+#include <doctest/doctest.h>
+
+#include <optional>
+#include <ostream>
+#include <string_view>
+#include <vector>
+
+#include "support/object_tables.h"
+
+using mm6r::IVec2;
+using mm6r::assets::buildOutdoorMesh;
+using mm6r::data::OdmMap;
+
+namespace {
+
+// One grass cell in the north-west corner, raised at its north-west corner;
+// one model with a roof.
+OdmMap sampleMap() {
+    OdmMap map;
+    map.tileGroups = {{{0, 1}, {5, 2}, {3, 2}, {22, 2}}};
+    map.heights.assign(128 * 128, 0);
+    map.tiles.assign(128 * 128, 0); // tile 0 has no texture
+    map.attributes.assign(128 * 128, 0);
+    map.heights[0] = 3;
+    map.tiles[0] = 90; // first of group 0: tile 1
+
+    mm6r::data::OdmModel hut;
+    hut.vertices = {{0, 0, 400}, {200, 0, 400}, {200, 200, 400}};
+    mm6r::data::OdmFace roof;
+    roof.vertices = {0, 1, 2};
+    roof.textureU = {0, 32, 32};
+    roof.textureV = {0, 0, 64};
+    roof.textureDeltaU = 16;
+    roof.texture = "thatch";
+    mm6r::data::OdmFace hidden = roof;
+    hidden.texture = "missing";
+    hut.faces = {roof, hidden};
+    map.models = {hut};
+    return map;
+}
+
+mm6r::data::TileTable tiles() {
+    auto table = mm6r::data::TileTable::parse(mm6r::test::tileTable({"", "grass"}));
+    REQUIRE(table.ok());
+    return std::move(table).value();
+}
+
+std::optional<IVec2> sizes(std::string_view name) {
+    if (name == "grass") {
+        return IVec2{128, 128};
+    }
+    if (name == "thatch") {
+        return IVec2{64, 64};
+    }
+    return std::nullopt;
+}
+
+} // namespace
+
+TEST_CASE("terrainCorner places the grid around the map centre") {
+    const auto map = sampleMap();
+    const auto nw = mm6r::assets::terrainCorner(map, 0, 0);
+    CHECK(nw.x == doctest::Approx(-32768.0f));
+    CHECK(nw.y == doctest::Approx(32768.0f));
+    CHECK(nw.z == doctest::Approx(96.0f)); // 3 x 32
+    const auto centre = mm6r::assets::terrainCorner(map, 64, 64);
+    CHECK(centre.x == doctest::Approx(0.0f));
+    CHECK(centre.y == doctest::Approx(0.0f));
+}
+
+TEST_CASE("buildOutdoorMesh makes a textured quad per cell and the model faces") {
+    const auto mesh = buildOutdoorMesh(sampleMap(), tiles(), sizes);
+    REQUIRE(mesh.batches.size() == 2);
+    const auto& grass = mesh.batches[0];
+    CHECK(grass.texture == "grass");
+    REQUIRE(grass.vertices.size() == 4);
+    CHECK(grass.indices.size() == 6);
+    // North-west, north-east, south-east, south-west.
+    CHECK(grass.vertices[0].z == doctest::Approx(96.0f));
+    CHECK(grass.vertices[1].x == doctest::Approx(-32256.0f));
+    CHECK(grass.vertices[2].y == doctest::Approx(32256.0f));
+    CHECK(grass.vertices[1].u == doctest::Approx(1.0f));
+    CHECK(grass.vertices[1].v == doctest::Approx(0.0f));
+    CHECK(grass.vertices[3].u == doctest::Approx(0.0f));
+    CHECK(grass.vertices[3].v == doctest::Approx(1.0f));
+    CHECK(grass.vertices[0].darkness == doctest::Approx(0.0f));
+    REQUIRE(grass.sectors.size() == 1);
+    CHECK(grass.sectors[0].sector == 0);
+
+    const auto& thatch = mesh.batches[1];
+    CHECK(thatch.texture == "thatch");
+    REQUIRE(thatch.vertices.size() == 3);
+    CHECK(thatch.vertices[1].x == doctest::Approx(200.0f));
+    CHECK(thatch.vertices[1].u == doctest::Approx(0.75f)); // (32 + 16) / 64
+    CHECK(thatch.vertices[2].v == doctest::Approx(1.0f));
+
+    CHECK(mesh.boundsMax.z == doctest::Approx(400.0f));
+}

@@ -65,7 +65,7 @@ struct IndoorScene::State {
 
 IndoorScene::IndoorScene(std::unique_ptr<State> state) : m_state(std::move(state)) {}
 
-core::Result<std::unique_ptr<IndoorScene>> IndoorScene::create(const assets::IndoorMesh& mesh,
+core::Result<std::unique_ptr<IndoorScene>> IndoorScene::create(const assets::WorldMesh& mesh,
                                                                const TextureLoader& loadTexture) {
     auto program = loadProgram(shaders::kShader_vs_world, shaders::kShader_fs_world);
     if (!program) {

@@ -5,6 +5,7 @@ add_executable(mm6r_tests
     unit/assets/test_indoor_lighting.cpp
     unit/assets/test_indoor_mesh.cpp
     unit/assets/test_indoor_sprites.cpp
+    unit/assets/test_outdoor_mesh.cpp
     unit/core/test_image.cpp
     unit/core/test_log.cpp
     unit/core/test_mapped_file.cpp
@@ -36,6 +37,7 @@ add_executable(mm6r_tests
     unit/data/test_lod_inventory.cpp
     unit/data/test_tab_table.cpp
     unit/data/test_tab_table_corpus.cpp
+    unit/data/test_tile_table.cpp
     unit/platform/test_events.cpp
     unit/render/test_camera.cpp
     unit/render/test_imgui_input.cpp

@@ -1,0 +1,23 @@
+#pragma once
+
+#include "mm6r/assets/indoor_mesh.h"
+#include "mm6r/data/odm.h"
+#include "mm6r/data/tile_table.h"
+
+namespace mm6r::assets {
+
+// Map position of the terrain grid corner at `row`, `column` (0..127): cells
+// are kOdmCellSize units, row 0 is the north edge (+y), column 0 the west
+// edge, the map centre is at x = y = 0; z = height x kOdmHeightScale.
+[[nodiscard]] Vec3 terrainCorner(const data::OdmMap& map, std::size_t row, std::size_t column);
+
+// Builds the static mesh of an outdoor map: the terrain, one quad per cell
+// between its four corners, textured with the cell's tile once across
+// (u from west to east, v from north to south), and the faces of the
+// building models as for indoor faces. Cells and faces whose texture does not
+// exist are skipped. Everything is in sector 0 with darkness 0.
+WorldMesh buildOutdoorMesh(const data::OdmMap& map, const data::TileTable& tiles,
+                           const TextureSizeLookup& textureSize,
+                           const data::TextureFrameTable* animations = nullptr);
+
+} // namespace mm6r::assets

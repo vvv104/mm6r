@@ -3,12 +3,15 @@
 #include "mm6r/core/image.h"
 #include "mm6r/core/result.h"
 #include "mm6r/data/blv.h"
+#include "mm6r/data/ddm.h"
 #include "mm6r/data/dlv.h"
 #include "mm6r/data/lod_archive.h"
 #include "mm6r/data/lod_image.h"
 #include "mm6r/data/object_lists.h"
+#include "mm6r/data/odm.h"
 #include "mm6r/data/sprite_frames.h"
 #include "mm6r/data/texture_frames.h"
+#include "mm6r/data/tile_table.h"
 
 #include <array>
 #include <cstddef>
@@ -23,8 +26,8 @@ namespace mm6r::tools {
 
 // What mm6viewer can show from a game folder: the images of bitmaps.lod
 // (textures) and icons.lod (icons), the sprites of sprites.lod, the
-// animations of dsft.bin, the animated textures of dtft.bin and the indoor maps of games.lod. Lists are
-// sorted by name ignoring case.
+// animations of dsft.bin, the animated textures of dtft.bin and the indoor and outdoor maps of games.lod.
+// Lists are sorted by name ignoring case.
 class AssetCatalog {
 public:
     enum class Kind : std::uint8_t { Texture, Icon, Sprite };
@@ -73,12 +76,27 @@ public:
     // <name>.dlv.
     [[nodiscard]] core::Result<IndoorMap> indoorMap(std::string_view name) const;
 
+    // Names of the outdoor maps (*.odm of games.lod) without the extension.
+    [[nodiscard]] std::span<const std::string> outdoorMaps() const noexcept { return m_outdoorMaps; }
+
+    struct OutdoorMap {
+        data::OdmMap geometry;
+        data::DdmMap state;
+    };
+    // The map `name` (no extension, any letter case): <name>.odm and
+    // <name>.ddm.
+    [[nodiscard]] core::Result<OutdoorMap> outdoorMap(std::string_view name) const;
+
+    // Terrain tiles (dtile.bin).
+    [[nodiscard]] const data::TileTable& tiles() const noexcept { return m_tables.tiles; }
+
 private:
     // The descriptor tables of icons.lod besides dsft.bin.
     struct Tables {
         data::TextureFrameTable textureFrames;
         data::DecorationList decorations;
         data::MonsterList monsters;
+        data::TileTable tiles;
     };
 
     AssetCatalog(data::LodArchive bitmaps, data::LodArchive icons, data::LodArchive sprites,
@@ -95,6 +113,7 @@ private:
     std::array<std::vector<std::string>, 3> m_names;
     std::vector<std::size_t> m_animations;
     std::vector<std::string> m_indoorMaps;
+    std::vector<std::string> m_outdoorMaps;
 };
 
 } // namespace mm6r::tools

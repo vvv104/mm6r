@@ -14,6 +14,7 @@
 #include "support/dlv_writer.h"
 #include "support/lod_builder.h"
 #include "support/object_tables.h"
+#include "support/odm_writer.h"
 #include "support/temp_dir.h"
 #include "support/zlib_util.h"
 
@@ -123,11 +124,15 @@ void writeMaps(const TempDir& dir) {
     map.sectors.resize(2);
     mm6r::data::DlvMap state;
     state.chests.resize(1);
+    mm6r::data::OdmMap outdoor;
+    outdoor.sky = "wtrtyl";
+    outdoor.decorations.resize(2);
     dir.write("Data/games.lod", LodBuilder("GameMMVI", "Maps for MMVI.")
                                     .directory("maps")
                                     .entry("d01.blv", packedMap(mm6r::test::writeBlv(map)))
                                     .entry("d01.dlv", packedMap(mm6r::test::writeDlv(state)))
-                                    .entry("outa1.odm", packedMap(std::vector<std::byte>(16)))
+                                    .entry("outa1.odm", packedMap(mm6r::test::writeOdm(outdoor)))
+                                    .entry("outa1.ddm", packedMap(mm6r::test::writeDdm(mm6r::data::DdmMap{})))
                                     .build());
 }
 
@@ -149,6 +154,7 @@ void writeGame(const TempDir& dir) {
                   .entry("quit", image("quit", 3, 2, 4))
                   .entry("dsft.bin", frameTable())
                   .entry("dtft.bin", textureFrameTable())
+                  .entry("dtile.bin", tableEntry("dtile.bin", mm6r::test::tileTable({"", "Bark"})))
                   .entry("ddeclist.bin",
                          tableEntry("ddeclist.bin",
                                     mm6r::test::decorationList({{.name = "Lamp", .spriteFrame = 0}})))
@@ -251,6 +257,24 @@ TEST_CASE("AssetCatalog lists indoor maps and loads geometry with state") {
     CHECK(map.value().geometry.faces[0].texture == "Bark");
     CHECK(map.value().state.chests.size() == 1);
     CHECK_FALSE(catalog.value().indoorMap("d02").ok());
+}
+
+TEST_CASE("AssetCatalog lists outdoor maps and loads them with state and tiles") {
+    const TempDir dir;
+    writeGame(dir);
+    const auto catalog = AssetCatalog::open(dir.path());
+    REQUIRE(catalog.ok());
+    const auto maps = catalog.value().outdoorMaps();
+    REQUIRE(maps.size() == 1);
+    CHECK(maps[0] == "outa1");
+    const auto map = catalog.value().outdoorMap("OUTA1");
+    if (!map) {
+        FAIL(map.error().message, " ", map.error().context);
+    }
+    CHECK(map.value().geometry.sky == "wtrtyl");
+    CHECK(map.value().geometry.decorations.size() == 2);
+    CHECK(catalog.value().tiles().entries().size() == 2);
+    CHECK(catalog.value().tiles().entries()[1].texture == "Bark");
 }
 
 TEST_CASE("AssetCatalog gives every mip level of a texture") {

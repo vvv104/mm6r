@@ -109,4 +109,10 @@ struct OdmMap {
 
 core::Result<OdmMap> parseOdm(std::span<const std::byte> bytes, const std::string& source);
 
+// Index in dtile.bin of a terrain tile value of `map`: values below 90 are
+// indices themselves; from 90 on, every 36 values form a group whose first
+// tile is given by `map.tileGroups` (the fourth group runs on to 255).
+// Checked on every cell of the 15 MM6 maps (03-data-formats.md).
+[[nodiscard]] std::size_t terrainTileIndex(const OdmMap& map, std::uint8_t value);
+
 } // namespace mm6r::data

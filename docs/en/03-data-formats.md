@@ -80,6 +80,8 @@ ODM layout, verified on all 15 `*.odm` of `games.lod` (M4; every file consumed t
 
 DDM layout of the initial state, verified on all 15 `*.ddm` (M4; byte layout in `src/data/include/mm6r/data/ddm.h`): a 1944-byte header, zero in every initial state (map exploration expected in saves; checked in M9), then monsters, objects and chests exactly as in `*.dlv`, 200 bytes of event variables and 56 bytes of time; there are no doors. Every map has 20 chests; 266 monsters are placed in all outdoor maps (38 in New Sorpigal), all of existing kinds.
 
+Terrain tiles `dtile.bin` (icons.lod; 882 records, layout in `src/data/include/mm6r/data/tile_table.h`): u32 count, 26-byte records: texture name (16 bytes; bitmaps.lod; empty for unused entries), two run-time u16, u16 tile set, u16 section, u16 attributes (2 on water, 512 on roads). A cell's tile value below 90 is the index itself; from 90 on, every 36 values form a group whose first tile is in the ODM header (`tileGroups`; the fourth group, roads, runs on to 255) — this leads every cell of the 15 maps to an existing texture (`data::terrainTileIndex`). Transitions between tile sets are tiles of their own (`grdrtNE`…), so the terrain needs no blending. 146 names of the table are absent from bitmaps.lod (tile sets MM6 does not use).
+
 Totals: 921 models, 37 187 faces. The starting area New Sorpigal is `oute3.odm` (sky `plansky2`, tile set `grastyl`, 85 models, 478 decorations, 56 spawn points).
 
 ## Indoor maps: BLV + DLV

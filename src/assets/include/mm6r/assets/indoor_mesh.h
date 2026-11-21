@@ -58,7 +58,7 @@ inline constexpr double kFrameTimeUnitsPerSecond = 16.0;
 // was loaded; 0 for an empty animation.
 [[nodiscard]] std::size_t animationFrameAt(std::span<const data::TextureFrame> animation, double seconds);
 
-struct IndoorMesh {
+struct WorldMesh {
     std::vector<MeshBatch> batches; // sorted by texture name
     std::vector<Vec3> portalLines;  // outlines of the portals: pairs of points
     Vec3 boundsMin{0.0f};
@@ -77,8 +77,8 @@ using TextureSizeLookup = std::function<std::optional<IVec2>(std::string_view)>;
 // (state 2 in `state`) move their vertices by direction x move length
 // (open-questions.md). Batches whose texture starts an animation of
 // `animations` get its frames. `state` and `animations` may be null.
-IndoorMesh buildIndoorMesh(const data::BlvMap& map, const data::DlvMap* state,
-                           const TextureSizeLookup& textureSize,
-                           const data::TextureFrameTable* animations = nullptr);
+WorldMesh buildIndoorMesh(const data::BlvMap& map, const data::DlvMap* state,
+                          const TextureSizeLookup& textureSize,
+                          const data::TextureFrameTable* animations = nullptr);
 
 } // namespace mm6r::assets

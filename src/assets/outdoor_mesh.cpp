@@ -1,0 +1,73 @@
+#include "mm6r/assets/outdoor_mesh.h"
+
+#include <array>
+#include <vector>
+
+#include "mesh_builder.h"
+
+namespace mm6r::assets {
+
+Vec3 terrainCorner(const data::OdmMap& map, std::size_t row, std::size_t column) {
+    constexpr auto kHalf = static_cast<std::int64_t>(data::kOdmCells / 2);
+    const std::size_t index = (row * data::kOdmCells) + column;
+    const std::uint8_t height = index < map.heights.size() ? map.heights[index] : 0;
+    return {static_cast<float>((static_cast<std::int64_t>(column) - kHalf) * data::kOdmCellSize),
+            static_cast<float>((kHalf - static_cast<std::int64_t>(row)) * data::kOdmCellSize),
+            static_cast<float>(std::int64_t{height} * data::kOdmHeightScale)};
+}
+
+WorldMesh buildOutdoorMesh(const data::OdmMap& map, const data::TileTable& tiles,
+                           const TextureSizeLookup& textureSize, const data::TextureFrameTable* animations) {
+    MeshBuilder builder(textureSize);
+    const auto entries = tiles.entries();
+
+    // Terrain: the cell between corners (row, column) and (row + 1, column + 1).
+    for (std::size_t row = 0; row + 1 < data::kOdmCells; ++row) {
+        for (std::size_t column = 0; column + 1 < data::kOdmCells; ++column) {
+            const std::size_t cell = (row * data::kOdmCells) + column;
+            if (cell >= map.tiles.size()) {
+                continue;
+            }
+            const std::size_t tile = data::terrainTileIndex(map, map.tiles[cell]);
+            if (tile >= entries.size() || entries[tile].texture.empty() ||
+                !builder.textureSize(entries[tile].texture)) {
+                continue;
+            }
+            const std::array<MeshBuilder::Corner, 4> corners{{
+                {.position = terrainCorner(map, row, column), .u = 0.0f, .v = 0.0f},
+                {.position = terrainCorner(map, row, column + 1), .u = 1.0f, .v = 0.0f},
+                {.position = terrainCorner(map, row + 1, column + 1), .u = 1.0f, .v = 1.0f},
+                {.position = terrainCorner(map, row + 1, column), .u = 0.0f, .v = 1.0f},
+            }};
+            builder.addPolygon(entries[tile].texture, corners, 0.0f, 0);
+        }
+    }
+
+    // Buildings.
+    std::vector<MeshBuilder::Corner> corners;
+    for (const auto& model : map.models) {
+        for (const auto& face : model.faces) {
+            if (face.vertices.size() < 3) {
+                continue;
+            }
+            const auto size = builder.textureSize(face.texture);
+            if (!size) {
+                continue;
+            }
+            corners.clear();
+            for (std::size_t i = 0; i < face.vertices.size(); ++i) {
+                const auto& v = model.vertices[face.vertices[i]];
+                corners.push_back({.position = Vec3(static_cast<float>(v[0]), static_cast<float>(v[1]),
+                                                    static_cast<float>(v[2])),
+                                   .u = static_cast<float>(face.textureU[i] + face.textureDeltaU) /
+                                        static_cast<float>(size->x),
+                                   .v = static_cast<float>(face.textureV[i] + face.textureDeltaV) /
+                                        static_cast<float>(size->y)});
+            }
+            builder.addPolygon(face.texture, corners, 0.0f, 0);
+        }
+    }
+    return builder.finish(animations);
+}
+
+} // namespace mm6r::assets

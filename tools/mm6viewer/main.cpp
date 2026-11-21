@@ -6,6 +6,7 @@
 #include "mm6r/assets/indoor_lighting.h"
 #include "mm6r/assets/indoor_mesh.h"
 #include "mm6r/assets/indoor_sprites.h"
+#include "mm6r/assets/outdoor_mesh.h"
 #include "mm6r/core/log.h"
 #include "mm6r/data/lod_image.h"
 #include "mm6r/data/sprite_frames.h"
@@ -45,6 +46,32 @@ namespace {
 
 using mm6r::tools::AssetCatalog;
 namespace render = mm6r::render;
+
+// Decodes each texture of a map once, for both its size and its levels.
+class TextureCache {
+public:
+    explicit TextureCache(const AssetCatalog& catalog) : m_catalog(catalog) {}
+
+    const std::vector<mm6r::core::Image>& levels(std::string_view texture) {
+        auto [it, fresh] = m_textures.try_emplace(std::string(texture));
+        if (fresh) {
+            it->second = m_catalog.textureLevels(texture);
+        }
+        return it->second;
+    }
+
+    std::optional<mm6r::IVec2> size(std::string_view texture) {
+        const auto& l = levels(texture);
+        if (l.empty()) {
+            return std::nullopt;
+        }
+        return mm6r::IVec2(static_cast<int>(l[0].width()), static_cast<int>(l[0].height()));
+    }
+
+private:
+    const AssetCatalog& m_catalog;
+    std::map<std::string, std::vector<mm6r::core::Image>> m_textures;
+};
 
 constexpr mm6r::u32 kBackground = 0x202020ff;
 
@@ -198,7 +225,7 @@ public:
     }
 
     void update(float deltaSeconds) {
-        if (!maps() || !m_scene || !m_geometry) {
+        if (!maps() || !m_scene) {
             return;
         }
         m_mapSeconds += static_cast<double>(deltaSeconds);
@@ -207,10 +234,13 @@ public:
         m_camera.move(axis(m_forward, m_back) * step, axis(m_right, m_left) * step,
                       axis(m_up, m_down) * step);
 
-        m_cameraSector = render::findSector(*m_geometry, m_camera.position);
         m_visible.clear(); // every sector
-        if (m_culling && m_cameraSector) {
-            m_visible = render::visibleSectors(*m_geometry, m_camera, m_aspect, *m_cameraSector);
+        m_cameraSector.reset();
+        if (m_geometry) {
+            m_cameraSector = render::findSector(*m_geometry, m_camera.position);
+            if (m_culling && m_cameraSector) {
+                m_visible = render::visibleSectors(*m_geometry, m_camera, m_aspect, *m_cameraSector);
+            }
         }
         m_nearLights =
             mm6r::assets::nearestLights(m_lights, m_visible, m_camera.position, render::kMaxLights);
@@ -248,9 +278,15 @@ private:
             return m_catalog.frames().frames()[m_catalog.animations()[index]].group;
         }
         if (maps()) {
-            return m_catalog.indoorMaps()[index];
+            return mapName(index);
         }
         return m_catalog.names(kind())[index];
+    }
+
+    // Maps are listed indoor ones first, then outdoor ones.
+    [[nodiscard]] const std::string& mapName(std::size_t index) const {
+        const auto indoor = m_catalog.indoorMaps();
+        return index < indoor.size() ? indoor[index] : m_catalog.outdoorMaps()[index - indoor.size()];
     }
 
     [[nodiscard]] std::string itemName(std::size_t index) const {
@@ -260,7 +296,7 @@ private:
             return std::format("{} ({})", group.front().group, group.size());
         }
         if (maps()) {
-            return m_catalog.indoorMaps()[index];
+            return mapName(index);
         }
         return m_catalog.names(kind())[index];
     }
@@ -269,7 +305,8 @@ private:
         if (animations()) {
             return m_catalog.animations().size();
         }
-        return maps() ? m_catalog.indoorMaps().size() : m_catalog.names(kind()).size();
+        return maps() ? m_catalog.indoorMaps().size() + m_catalog.outdoorMaps().size()
+                      : m_catalog.names(kind()).size();
     }
 
     void select(int item) {
@@ -288,42 +325,64 @@ private:
         m_cameraSector.reset();
         m_mapStatus.clear();
         if (maps() && item >= 0) {
-            openMap(m_catalog.indoorMaps()[static_cast<std::size_t>(item)]);
+            const auto index = static_cast<std::size_t>(item);
+            if (index < m_catalog.indoorMaps().size()) {
+                openIndoorMap(mapName(index));
+            } else {
+                openOutdoorMap(mapName(index));
+            }
         }
     }
 
-    void openMap(const std::string& name) {
+    // Makes the scene of `mesh` with the textures of `cache`; false on failure
+    // (the status says why).
+    bool createScene(const mm6r::assets::WorldMesh& mesh, TextureCache& cache) {
+        auto scene = render::IndoorScene::create(
+            mesh, [&cache](std::string_view texture) { return cache.levels(texture); });
+        if (!scene) {
+            m_mapStatus = scene.error().message + " " + scene.error().context;
+            return false;
+        }
+        m_scene = std::move(scene).value();
+        return true;
+    }
+
+    void openOutdoorMap(const std::string& name) {
+        const auto map = m_catalog.outdoorMap(name);
+        if (!map) {
+            m_mapStatus = map.error().message + " " + map.error().context;
+            return;
+        }
+        TextureCache cache(m_catalog);
+        const auto mesh = mm6r::assets::buildOutdoorMesh(
+            map.value().geometry, m_catalog.tiles(),
+            [&cache](std::string_view texture) { return cache.size(texture); }, &m_catalog.textureFrames());
+        if (!createScene(mesh, cache)) {
+            return;
+        }
+        std::size_t faces = 0;
+        for (const auto& model : map.value().geometry.models) {
+            faces += model.faces.size();
+        }
+        m_mapStatus = std::format("{}: {} models, {} faces, {} textures, {} triangles", name,
+                                  map.value().geometry.models.size(), faces, m_scene->batchCount(),
+                                  m_scene->triangleCount());
+        placeCamera(map.value().geometry.decorations, mesh);
+    }
+
+    void openIndoorMap(const std::string& name) {
         const auto map = m_catalog.indoorMap(name);
         if (!map) {
             m_mapStatus = map.error().message + " " + map.error().context;
             return;
         }
-        // Each texture is decoded once for both its size and its levels.
-        std::map<std::string, std::vector<mm6r::core::Image>> textures;
-        const auto levels = [&](std::string_view texture) -> const std::vector<mm6r::core::Image>& {
-            auto [it, fresh] = textures.try_emplace(std::string(texture));
-            if (fresh) {
-                it->second = m_catalog.textureLevels(texture);
-            }
-            return it->second;
-        };
+        TextureCache cache(m_catalog);
         const auto mesh = mm6r::assets::buildIndoorMesh(
             map.value().geometry, &map.value().state,
-            [&](std::string_view texture) -> std::optional<mm6r::IVec2> {
-                const auto& l = levels(texture);
-                if (l.empty()) {
-                    return std::nullopt;
-                }
-                return mm6r::IVec2(static_cast<int>(l[0].width()), static_cast<int>(l[0].height()));
-            },
-            &m_catalog.textureFrames());
-        auto scene =
-            render::IndoorScene::create(mesh, [&](std::string_view texture) { return levels(texture); });
-        if (!scene) {
-            m_mapStatus = scene.error().message + " " + scene.error().context;
+            [&cache](std::string_view texture) { return cache.size(texture); }, &m_catalog.textureFrames());
+        if (!createScene(mesh, cache)) {
             return;
         }
-        m_scene = std::move(scene).value();
         m_geometry = map.value().geometry;
         const auto& geometry = *m_geometry;
 
@@ -353,13 +412,14 @@ private:
         m_mapStatus = std::format("{}: {} faces, {} sectors, {} textures, {} triangles", name,
                                   map.value().geometry.faces.size(), map.value().geometry.sectors.size(),
                                   m_scene->batchCount(), m_scene->triangleCount());
-        placeCamera(map.value().geometry, mesh);
+        placeCamera(map.value().geometry.decorations, mesh);
     }
 
     // At the party start if the map has one, else above the middle of the map.
-    void placeCamera(const mm6r::data::BlvMap& geometry, const mm6r::assets::IndoorMesh& mesh) {
+    void placeCamera(std::span<const mm6r::data::BlvDecoration> decorations,
+                     const mm6r::assets::WorldMesh& mesh) {
         m_camera = render::Camera();
-        for (const auto& decoration : geometry.decorations) {
+        for (const auto& decoration : decorations) {
             if (equalIgnoreCase(decoration.name, "Party Start")) {
                 m_camera.position = {static_cast<float>(decoration.position[0]),
                                      static_cast<float>(decoration.position[1]),

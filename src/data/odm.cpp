@@ -210,3 +210,18 @@ Result<OdmMap> parseOdm(std::span<const std::byte> bytes, const std::string& sou
 }
 
 } // namespace mm6r::data
+
+namespace mm6r::data {
+
+std::size_t terrainTileIndex(const OdmMap& map, std::uint8_t value) {
+    constexpr std::size_t kFirstGrouped = 90;
+    constexpr std::size_t kGroupSize = 36;
+    if (value < kFirstGrouped) {
+        return value;
+    }
+    const std::size_t offset = value - kFirstGrouped;
+    const std::size_t group = std::min(offset / kGroupSize, map.tileGroups.size() - 1);
+    return map.tileGroups[group][1] + (offset - (group * kGroupSize));
+}
+
+} // namespace mm6r::data

@@ -4,6 +4,7 @@
 #include "mm6r/data/lod_archive.h"
 #include "mm6r/data/lod_entry.h"
 #include "mm6r/data/odm.h"
+#include "mm6r/data/tile_table.h"
 
 #include <doctest/doctest.h>
 
@@ -15,8 +16,18 @@
 using mm6r::data::LodArchive;
 
 TEST_CASE("data: every ODM of games.lod parses" * doctest::skip(!mm6r::test::hasData())) {
-    const auto games = LodArchive::open(*mm6r::test::dataPath() / "data" / "games.lod");
+    const auto dir = *mm6r::test::dataPath() / "data";
+    const auto games = LodArchive::open(dir / "games.lod");
+    const auto icons = LodArchive::open(dir / "icons.lod");
+    const auto bitmaps = LodArchive::open(dir / "BITMAPS.LOD");
     REQUIRE(games.ok());
+    REQUIRE(icons.ok());
+    REQUIRE(bitmaps.ok());
+    const auto tileBytes = mm6r::data::unpackDataFile(icons.value().data("dtile.bin").value(), "dtile.bin");
+    REQUIRE(tileBytes.ok());
+    const auto tiles = mm6r::data::TileTable::parse(tileBytes.value());
+    REQUIRE(tiles.ok());
+    CHECK(tiles.value().entries().size() == 882);
 
     int maps = 0;
     std::size_t models = 0;
@@ -34,6 +45,16 @@ TEST_CASE("data: every ODM of games.lod parses" * doctest::skip(!mm6r::test::has
         }
         ++maps;
         CHECK(map.value().version == "MM6 Outdoor v1.11");
+        // Every cell's tile exists and has a texture.
+        std::size_t badCells = 0;
+        for (const auto value : map.value().tiles) {
+            const auto index = mm6r::data::terrainTileIndex(map.value(), value);
+            if (index >= tiles.value().entries().size() ||
+                bitmaps.value().find(tiles.value().entries()[index].texture) == nullptr) {
+                ++badCells;
+            }
+        }
+        CHECK_MESSAGE(badCells == 0, name);
         for (const auto& model : map.value().models) {
             ++models;
             CHECK(model.bspNodes.empty());

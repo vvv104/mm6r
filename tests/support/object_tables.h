@@ -99,4 +99,14 @@ inline std::vector<std::byte> monsterList(const std::vector<MonsterSpec>& entrie
     return out;
 }
 
+// dtile.bin with the given texture names (tile set, section, attributes 0).
+inline std::vector<std::byte> tileTable(const std::vector<std::string>& textures) {
+    std::vector<std::byte> out(4 + (26 * textures.size()));
+    LodBuilder::write32(out, 0, static_cast<std::uint32_t>(textures.size()));
+    for (std::size_t i = 0; i < textures.size(); ++i) {
+        putText(out, 4 + (26 * i), textures[i]);
+    }
+    return out;
+}
+
 } // namespace mm6r::test

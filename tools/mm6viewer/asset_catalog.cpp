@@ -80,8 +80,12 @@ AssetCatalog::AssetCatalog(data::LodArchive bitmaps, data::LodArchive icons, dat
         if (name.size() > 4 && equalIgnoreCase(name.substr(name.size() - 4), ".blv")) {
             m_indoorMaps.emplace_back(name.substr(0, name.size() - 4));
         }
+        if (name.size() > 4 && equalIgnoreCase(name.substr(name.size() - 4), ".odm")) {
+            m_outdoorMaps.emplace_back(name.substr(0, name.size() - 4));
+        }
     }
     std::ranges::sort(m_indoorMaps, lessIgnoreCase);
+    std::ranges::sort(m_outdoorMaps, lessIgnoreCase);
 
     const auto all = m_frames.frames();
     for (std::size_t i = 0; i < all.size(); ++i) {
@@ -147,11 +151,20 @@ Result<AssetCatalog> AssetCatalog::open(const std::filesystem::path& gameDir) {
     if (!monsters) {
         return monsters.error();
     }
+    const auto dtile = dataFile(icons.value(), "dtile.bin");
+    if (!dtile) {
+        return dtile.error();
+    }
+    auto tiles = data::TileTable::parse(dtile.value());
+    if (!tiles) {
+        return tiles.error();
+    }
     return AssetCatalog(std::move(bitmaps).value(), std::move(icons).value(), std::move(sprites).value(),
                         std::move(games).value(), std::move(frames).value(),
                         Tables{.textureFrames = std::move(textureFrames).value(),
                                .decorations = std::move(decorations).value(),
-                               .monsters = std::move(monsters).value()});
+                               .monsters = std::move(monsters).value(),
+                               .tiles = std::move(tiles).value()});
 }
 
 std::span<const std::string> AssetCatalog::names(Kind kind) const {
@@ -212,6 +225,36 @@ std::vector<core::Image> AssetCatalog::textureLevels(std::string_view name) cons
         levels.push_back(data::toImage(lod.value(), level));
     }
     return levels;
+}
+
+Result<AssetCatalog::OutdoorMap> AssetCatalog::outdoorMap(std::string_view name) const {
+    const std::string odmName = std::format("{}.odm", name);
+    const std::string ddmName = std::format("{}.ddm", name);
+    const auto odmEntry = m_games.data(odmName);
+    if (!odmEntry) {
+        return odmEntry.error();
+    }
+    const auto odmBytes = data::unpackMapEntry(odmEntry.value(), odmName);
+    if (!odmBytes) {
+        return odmBytes.error();
+    }
+    auto geometry = data::parseOdm(odmBytes.value(), odmName);
+    if (!geometry) {
+        return geometry.error();
+    }
+    const auto ddmEntry = m_games.data(ddmName);
+    if (!ddmEntry) {
+        return ddmEntry.error();
+    }
+    const auto ddmBytes = data::unpackMapEntry(ddmEntry.value(), ddmName);
+    if (!ddmBytes) {
+        return ddmBytes.error();
+    }
+    auto state = data::parseDdm(ddmBytes.value(), ddmName);
+    if (!state) {
+        return state.error();
+    }
+    return OutdoorMap{.geometry = std::move(geometry).value(), .state = std::move(state).value()};
 }
 
 Result<AssetCatalog::IndoorMap> AssetCatalog::indoorMap(std::string_view name) const {
