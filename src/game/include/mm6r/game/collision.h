@@ -1,6 +1,7 @@
 #pragma once
 
 #include "mm6r/core/types.h"
+#include "mm6r/data/dlv.h"
 #include "mm6r/data/object_lists.h"
 #include "mm6r/data/odm.h"
 
@@ -15,9 +16,12 @@ namespace mm6r::game {
 // cylinders (decorations). Map units.
 class Collider {
 public:
-    // The faces of the models of an outdoor map and its decorations that have
-    // a radius in `kinds` (ddeclist.bin); markers are left out.
-    static Collider outdoor(const data::OdmMap& map, const data::DecorationList& kinds);
+    // The faces of the models of an outdoor map, its decorations that have a
+    // radius in `kinds` (ddeclist.bin; markers left out), and its monsters and
+    // people (`monsters` of its *.ddm) by the radius and height of their
+    // records, standing on the terrain where they are stored under it.
+    static Collider outdoor(const data::OdmMap& map, const data::DecorationList& kinds,
+                            std::span<const data::DlvMonster> monsters);
 
     // A convex face; `normal` need not be unit length, only its direction
     // counts (up for floors). Fewer than three points are ignored.

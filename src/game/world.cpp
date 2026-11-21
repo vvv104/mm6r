@@ -26,7 +26,8 @@ Result<void> World::enter(std::string_view file, Placement placement) {
         if (!map) {
             return map.error();
         }
-        m_collider = Collider::outdoor(map.value().geometry, m_maps->decorations());
+        m_collider =
+            Collider::outdoor(map.value().geometry, m_maps->decorations(), map.value().state.monsters);
         m_map = std::move(map).value();
     } else if (lower.ends_with(".blv")) {
         auto map = m_maps->indoor(name);

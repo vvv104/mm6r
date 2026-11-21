@@ -466,7 +466,8 @@ private:
         }
         m_outdoor = true;
         m_terrain = map.value().geometry;
-        m_collider = mm6r::game::Collider::outdoor(map.value().geometry, m_catalog.decorations());
+        m_collider = mm6r::game::Collider::outdoor(map.value().geometry, m_catalog.decorations(),
+                                                   map.value().state.monsters);
         TextureCache cache(m_catalog);
         const auto mesh = mm6r::assets::buildOutdoorMesh(
             map.value().geometry, m_catalog.tiles(),
