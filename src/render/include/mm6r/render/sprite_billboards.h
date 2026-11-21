@@ -1,0 +1,55 @@
+#pragma once
+
+#include "mm6r/assets/indoor_sprites.h"
+#include "mm6r/core/image.h"
+#include "mm6r/core/result.h"
+#include "mm6r/core/types.h"
+#include "mm6r/data/sprite_frames.h"
+#include "mm6r/render/camera.h"
+
+#include <cstddef>
+#include <functional>
+#include <memory>
+#include <span>
+#include <string_view>
+#include <vector>
+
+namespace mm6r::render {
+
+// Sprites standing in the world as billboards: upright rectangles turned to
+// face the camera, the bottom edge at the placement, image size x frame
+// scale map units (05-rendering.md). The image follows the view and the
+// frame of the sprite group as in the original. Drawn in the world view (0)
+// with the depth test; transparent pixels are cut out. Needs a live Renderer
+// for its whole life.
+class SpriteBillboards {
+public:
+    // A sprite of sprites.lod coloured with palette pal<paletteId>; empty if
+    // it cannot be loaded (it is then not drawn).
+    using SpriteLoader = std::function<core::Image(std::string_view sprite, int paletteId)>;
+
+    static core::Result<std::unique_ptr<SpriteBillboards>> create(SpriteLoader loadSprite);
+    ~SpriteBillboards();
+
+    SpriteBillboards(const SpriteBillboards&) = delete;
+    SpriteBillboards& operator=(const SpriteBillboards&) = delete;
+
+    // Between Renderer::beginFrame and Renderer::endFrame, after the view
+    // transform of the world view is set (IndoorScene::draw). `sectors` as in
+    // IndoorDrawOptions: sprites of unflagged sectors are skipped; empty
+    // flags every sector, and sprites in no sector are always drawn.
+    void draw(const Camera& camera, std::span<const assets::SpritePlacement> sprites,
+              const data::SpriteFrameTable& frames, double seconds, const std::vector<bool>& sectors);
+
+    // Of the last draw.
+    [[nodiscard]] std::size_t drawnSprites() const;
+
+private:
+    struct State;
+
+    explicit SpriteBillboards(std::unique_ptr<State> state);
+
+    std::unique_ptr<State> m_state;
+};
+
+} // namespace mm6r::render

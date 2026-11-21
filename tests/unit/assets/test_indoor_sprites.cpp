@@ -1,0 +1,136 @@
+#include "mm6r/assets/indoor_sprites.h"
+
+#include <doctest/doctest.h>
+#include <glm/ext/scalar_constants.hpp>
+
+#include <optional>
+#include <ostream>
+#include <vector>
+
+#include "support/object_tables.h"
+
+using mm6r::Vec3;
+using mm6r::assets::SpritePlacement;
+using mm6r::assets::spriteView;
+
+namespace {
+
+constexpr float kPi = glm::pi<float>();
+
+struct Tables {
+    mm6r::data::SpriteFrameTable frames;
+    mm6r::data::DecorationList decorations;
+    mm6r::data::MonsterList monsters;
+};
+
+// "lamp": two single-image frames of 2 units; "rat1st": one frame with 8
+// views, mirrored for views 5-7, half size.
+Tables tables() {
+    using mm6r::data::SpriteFrame;
+    auto frames = mm6r::data::SpriteFrameTable::parse(mm6r::test::spriteFrameTable({
+        {.group = "lamp",
+         .sprite = "lamp0",
+         .flags = SpriteFrame::kFirst | SpriteFrame::kHasMore | SpriteFrame::kSingleImage,
+         .palette = 12,
+         .time = 2},
+        {.group = "", .sprite = "lamp1", .flags = SpriteFrame::kSingleImage, .palette = 12, .time = 2},
+        {.group = "rat1st",
+         .sprite = "rat1st",
+         .flags = SpriteFrame::kFirst | 0xE000,
+         .scale = 0x8000,
+         .palette = 40,
+         .time = 4},
+    }));
+    auto decorations = mm6r::data::DecorationList::parse(mm6r::test::decorationList({
+        {.name = "Start", .spriteFrame = 0, .flags = mm6r::data::DecorationDesc::kMarker},
+        {.name = "Lamp", .spriteFrame = 0},
+    }));
+    auto monsters =
+        mm6r::data::MonsterList::parse(mm6r::test::monsterList({{.name = "RatA", .standing = "rat1st"}}));
+    REQUIRE(frames.ok());
+    REQUIRE(decorations.ok());
+    REQUIRE(monsters.ok());
+    return {std::move(frames).value(), std::move(decorations).value(), std::move(monsters).value()};
+}
+
+mm6r::data::BlvDecoration decoration(std::string name, std::int32_t x, std::int32_t y, std::int32_t z,
+                                     std::int32_t rotation) {
+    mm6r::data::BlvDecoration d;
+    d.name = std::move(name);
+    d.position = {x, y, z};
+    d.rotation = rotation;
+    return d;
+}
+
+} // namespace
+
+TEST_CASE("buildIndoorSprites places decorations and monsters with their sprite groups") {
+    const auto t = tables();
+    mm6r::data::BlvMap map;
+    map.decorations = {decoration("Start", 0, 0, 0, 0), decoration("LAMP", 100, 200, 30, 512),
+                       decoration("Unknown", 5, 5, 5, 0)};
+    mm6r::data::DlvMap state;
+    state.monsters.resize(1);
+    state.monsters[0].name = "Big Rat";
+    state.monsters[0].kind = 1;
+    state.monsters[0].position = {300, 0, -16};
+    state.monsters[0].yaw = 1024;
+    state.monsters[0].sector = 4;
+    const auto sectorOf = [](Vec3 p) -> std::optional<std::size_t> {
+        return p.x < 200.0f ? std::optional<std::size_t>{2} : std::nullopt;
+    };
+
+    const auto sprites =
+        mm6r::assets::buildIndoorSprites(map, &state, t.decorations, t.monsters, t.frames, sectorOf);
+    REQUIRE(sprites.size() == 2);
+    const auto& lamp = sprites[0];
+    CHECK(lamp.kind == SpritePlacement::Kind::Decoration);
+    CHECK(lamp.name == "Lamp");
+    CHECK(lamp.position.y == doctest::Approx(200.0f));
+    CHECK(lamp.position.z == doctest::Approx(30.0f));
+    CHECK(lamp.yaw == doctest::Approx(kPi / 2.0f));
+    CHECK(lamp.firstFrame == 0);
+    CHECK(lamp.sector == 2);
+
+    const auto& rat = sprites[1];
+    CHECK(rat.kind == SpritePlacement::Kind::Monster);
+    CHECK(rat.name == "Big Rat");
+    CHECK(rat.position.x == doctest::Approx(300.0f));
+    CHECK(rat.position.z == doctest::Approx(-16.0f));
+    CHECK(rat.yaw == doctest::Approx(kPi));
+    CHECK(rat.firstFrame == 2);
+    CHECK(rat.sector == 4);
+
+    CHECK(mm6r::assets::buildIndoorSprites(map, nullptr, t.decorations, t.monsters, t.frames, sectorOf)
+              .size() == 1);
+}
+
+TEST_CASE("spriteView counts views counter-clockwise from the front") {
+    const Vec3 origin(0.0f);
+    CHECK(spriteView(origin, 0.0f, {100.0f, 0.0f, 50.0f}) == 0);
+    CHECK(spriteView(origin, 0.0f, {100.0f, 30.0f, 0.0f}) == 0);
+    CHECK(spriteView(origin, 0.0f, {100.0f, 100.0f, 0.0f}) == 1);
+    CHECK(spriteView(origin, 0.0f, {0.0f, 100.0f, 0.0f}) == 2);
+    CHECK(spriteView(origin, 0.0f, {-100.0f, 0.0f, 0.0f}) == 4);
+    CHECK(spriteView(origin, 0.0f, {100.0f, -100.0f, 0.0f}) == 7);
+    CHECK(spriteView(origin, kPi / 2.0f, {0.0f, 100.0f, 0.0f}) == 0);
+    CHECK(spriteView({10.0f, 10.0f, 0.0f}, kPi, {0.0f, 10.0f, 0.0f}) == 0);
+}
+
+TEST_CASE("spriteImage picks the frame by time and the image by view") {
+    const auto t = tables();
+    auto image = mm6r::assets::spriteImage(t.frames, 0, 0.0, 3);
+    CHECK(image.sprite == "lamp0");
+    CHECK_FALSE(image.mirrored);
+    CHECK(image.paletteId == 12);
+    CHECK(image.scale == doctest::Approx(1.0f));
+    CHECK(mm6r::assets::spriteImage(t.frames, 0, 0.125, 3).sprite == "lamp1"); // 2 units at 16 per second
+    CHECK(mm6r::assets::spriteImage(t.frames, 0, 0.25, 3).sprite == "lamp0");
+
+    image = mm6r::assets::spriteImage(t.frames, 2, 1.0, 5);
+    CHECK(image.sprite == "rat1st3");
+    CHECK(image.mirrored);
+    CHECK(image.paletteId == 40);
+    CHECK(image.scale == doctest::Approx(0.5f));
+    CHECK(mm6r::assets::spriteImage(t.frames, 2, 1.0, 0).sprite == "rat1st0");
+}
