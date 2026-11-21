@@ -16,6 +16,7 @@
 #include "mm6r/render/indoor_scene.h"
 #include "mm6r/render/portal_visibility.h"
 #include "mm6r/render/renderer.h"
+#include "mm6r/render/sky_dome.h"
 #include "mm6r/render/sprite_billboards.h"
 #include "mm6r/render/texture.h"
 #include "mm6r/tools/asset_catalog.h"
@@ -252,6 +253,9 @@ public:
             m_aspect = static_cast<float>(viewport.x) / static_cast<float>(viewport.y);
         }
         if (maps() && m_scene) {
+            if (m_sky) {
+                m_sky->draw(m_camera);
+            }
             m_scene->draw(m_camera, viewport,
                           {.seconds = m_mapSeconds,
                            .sectors = &m_visible,
@@ -317,6 +321,7 @@ private:
         m_time = 0.0;
         m_mapSeconds = 0.0;
         m_scene.reset();
+        m_sky.reset();
         m_geometry.reset();
         m_sprites.clear();
         m_lights.clear();
@@ -359,6 +364,12 @@ private:
             [&cache](std::string_view texture) { return cache.size(texture); }, &m_catalog.textureFrames());
         if (!createScene(mesh, cache)) {
             return;
+        }
+        if (const auto& sky = cache.levels(map.value().geometry.sky); !sky.empty()) {
+            auto dome = render::SkyDome::create(sky);
+            if (dome) {
+                m_sky = std::move(dome).value();
+            }
         }
         std::size_t faces = 0;
         for (const auto& model : map.value().geometry.models) {
@@ -817,6 +828,7 @@ private:
     double m_mapSeconds = 0.0; // since the selected map was opened
     std::map<std::string, Picture> m_pictures;
     std::unique_ptr<render::IndoorScene> m_scene; // selected map
+    std::unique_ptr<render::SkyDome> m_sky;       // of the selected outdoor map
     std::optional<mm6r::data::BlvMap> m_geometry; // of the selected map
     std::optional<std::size_t> m_cameraSector;
     std::vector<bool> m_visible; // sectors to draw; empty: every sector
