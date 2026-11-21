@@ -63,10 +63,12 @@ Notation: `[ ]` — not done, `[x]` — done. Document references are in parenth
 - [x] Original lighting of indoor maps: sector darkness, light sources, darkening with distance (05; found missing in the M3 comparison)
 - [x] Original lighting of outdoor maps (05)
 - [x] DDM: initial state
-- [ ] Chunked terrain rendering, tile transitions, water, sky (05)
+- [x] Terrain rendering, tile transitions, water, sky (05); chunks and distance LOD moved to M10
 - [x] Buildings and trees
 
 **Acceptance:** all `*.odm` load; the starting map and two others visually match the original.
+
+**Accepted:** all 15 `*.odm` load; New Sorpigal (the gate, the entrances of Goblinwatch and the Abandoned Temple), the Misty Islands pier and Castle Ironfist match the original in terrain, models, decorations and lighting, the camera placed at the party's position read from the original's saves. Known differences: the original's camera (horizon 16 of 344 pixels higher, far objects 10–13 % larger), the size and choice of the clouds, the draw distance (kept full by decision), weather (open-questions.md).
 
 ## M5. Party in the world
 
@@ -133,6 +135,7 @@ Notation: `[ ]` — not done, `[x]` — done. Document references are in parenth
 - [ ] `assets::Resolver`, manifest, pack priority (07)
 - [ ] KTX2/Basis loading, PBR materials (05, 07)
 - [ ] Modern pipeline: Forward+, lighting, shadows, sky, post-processing (05)
+- [ ] Terrain in chunks with distance LOD and mask-based tile transitions (05)
 - [ ] Smooth day and night: light changes without the original's jumps at 21:00 and 5:00, a sun moving across the sky by day with shadows of houses and trees following it, moon and stars at night; the time of day is seen in the world itself, so the day/night picture next to the minimap is no longer needed, and waiting does not cover the view with the rest dialog — time is seen passing (05, 06)
 - [ ] New sky and water: the sky drawn anew instead of the original's flat cloud texture (clouds with depth that move with the wind and colour with the hour), the sea and rivers with waves, reflections of the sky and shores, and foam at the coast (05)
 - [ ] `mm6tool coverage`, `validate-pack`, `upscale` (07)
