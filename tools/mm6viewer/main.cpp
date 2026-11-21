@@ -331,6 +331,8 @@ private:
         m_waterFlow = mm6r::Vec2(0.0f);
         m_geometry.reset();
         m_sprites.clear();
+        m_spawns.clear();
+        m_spawnSectors.clear();
         m_lights.clear();
         m_nearLights.clear();
         m_visible.clear();
@@ -413,6 +415,8 @@ private:
                 m_background = std::move(background).value();
             }
         }
+        m_spawns = map.value().geometry.spawns;
+        m_spawnSectors.assign(m_spawns.size(), 0); // outdoors there are no sectors
         m_sprites = mm6r::assets::buildOutdoorSprites(map.value().geometry, &map.value().state,
                                                       m_catalog.decorations(), m_catalog.monsters(),
                                                       m_catalog.frames());
@@ -443,6 +447,7 @@ private:
         m_geometry = map.value().geometry;
         const auto& geometry = *m_geometry;
 
+        m_spawns = geometry.spawns;
         m_spawnSectors.clear();
         for (const auto& spawn : geometry.spawns) {
             const mm6r::Vec3 point(static_cast<float>(spawn.position[0]),
@@ -560,12 +565,9 @@ private:
     // stored: "M" for kind 3, "I" for kind 2 (monsters and items, assumed;
     // open-questions.md), the number for any other kind.
     void drawSpawns() const {
-        if (!m_geometry) {
-            return;
-        }
         const glm::mat4 viewProjection = m_camera.projection(m_aspect, true) * m_camera.view();
         ImDrawList* list = ImGui::GetBackgroundDrawList();
-        const auto& spawns = m_geometry->spawns;
+        const auto& spawns = m_spawns;
         for (std::size_t i = 0; i < spawns.size(); ++i) {
             const std::size_t sector = m_spawnSectors[i];
             if (!m_visible.empty() && sector != 0 && (sector >= m_visible.size() || !m_visible[sector])) {
@@ -883,10 +885,11 @@ private:
     bool m_showSpawns = false;
     bool m_invisible = false;
     bool m_lighting = true;
-    std::vector<mm6r::assets::PointLight> m_lights;     // of the selected map
-    std::vector<mm6r::assets::PointLight> m_nearLights; // the nearest ones of the drawn sectors
-    bool m_hideInterface = false;                       // Tab on the map tab
-    std::vector<std::size_t> m_spawnSectors; // per spawn point of the selected map; 0: in no sector
+    std::vector<mm6r::assets::PointLight> m_lights;       // of the selected map
+    std::vector<mm6r::assets::PointLight> m_nearLights;   // the nearest ones of the drawn sectors
+    bool m_hideInterface = false;                         // Tab on the map tab
+    std::vector<mm6r::data::BlvSpawn> m_spawns;           // of the selected map
+    std::vector<std::size_t> m_spawnSectors;              // per spawn point; 0: in no sector
     std::vector<mm6r::assets::SpritePlacement> m_sprites; // of the selected map
     std::unique_ptr<render::SpriteBillboards> m_billboards;
     std::string m_mapStatus;
