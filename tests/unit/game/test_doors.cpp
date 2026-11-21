@@ -1,3 +1,4 @@
+#include "mm6r/game/collision.h"
 #include "mm6r/game/doors.h"
 
 #include <doctest/doctest.h>
@@ -113,6 +114,38 @@ TEST_CASE("Doors::textureShifts carries the leaf's texture and keeps the frame's
     CHECK(shifts[1].shift.z == doctest::Approx(0.0f));
     CHECK(shifts[2].face == 3); // marked as a leaf
     CHECK(shifts[2].shift.z == doctest::Approx(100.0f));
+}
+
+TEST_CASE("Doors::movedFaces names the faces the last update moved") {
+    const Gate gate;
+    Doors doors(gate.map, gate.state);
+    doors.update(1.0f);
+    CHECK(doors.movedFaces().empty());
+    doors.toggle(0);
+    doors.update(0.5f);
+    REQUIRE(doors.movedFaces().size() == 1);
+    CHECK(doors.movedFaces()[0] == 0u);
+    doors.update(5.0f); // reaches the open place
+    doors.update(1.0f); // nothing moves any more
+    CHECK(doors.movedFaces().empty());
+}
+
+TEST_CASE("Collider::moveFaces moves an indoor face as building it again would") {
+    const Gate gate;
+    Doors doors(gate.map, gate.state);
+    auto collider = mm6r::game::Collider::indoor(gate.map, doors.vertices(), {}, {});
+    // The closed gate blocks a party walking at it.
+    CHECK(collider.pushOut({30.0f, 0.0f, 0.0f}, 40.0f, 192.0f, 32.0f).x == doctest::Approx(40.0f));
+    doors.toggle(0);
+    doors.update(10.0f); // open: lifted 150, its bottom above a step but below the party's top
+    collider.moveFaces(gate.map, doors.vertices(), doors.movedFaces());
+    const auto rebuilt = mm6r::game::Collider::indoor(gate.map, doors.vertices(), {}, {});
+    for (const float z : {0.0f, 100.0f, 200.0f}) {
+        CHECK(collider.pushOut({30.0f, 0.0f, z}, 40.0f, 192.0f, 32.0f).x ==
+              doctest::Approx(rebuilt.pushOut({30.0f, 0.0f, z}, 40.0f, 192.0f, 32.0f).x));
+    }
+    // Lifted above the party's head, it no longer blocks.
+    CHECK(collider.pushOut({30.0f, 0.0f, -200.0f}, 40.0f, 192.0f, 32.0f).x == doctest::Approx(30.0f));
 }
 
 TEST_CASE("Doors that start in state 2 start open") {

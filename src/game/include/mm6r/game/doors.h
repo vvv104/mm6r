@@ -53,6 +53,9 @@ public:
     // whether any vertex moved.
     bool update(float seconds);
 
+    // The faces the last update moved, each once.
+    [[nodiscard]] std::span<const std::size_t> movedFaces() const noexcept { return m_moved; }
+
 private:
     struct Door {
         Vec3 direction{0.0f};
@@ -71,6 +74,7 @@ private:
 
     std::vector<Door> m_doors;
     std::vector<Vec3> m_vertices;
+    std::vector<std::size_t> m_moved;
 };
 
 // The first face of `map` (portals left out) that a ray from `origin` along

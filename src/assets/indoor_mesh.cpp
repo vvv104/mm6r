@@ -62,6 +62,36 @@ PlanarMap fitPlane(const data::BlvMap& map, const data::BlvFace& face, std::span
     return result;
 }
 
+// The corners of a drawn face: its vertices at `positions`, its texture by
+// its stored coordinates, or by its plane at the vertices minus `shift`.
+void faceCorners(const data::BlvMap& map, const data::BlvFace& face, std::span<const Vec3> positions,
+                 const Vec3* shift, IVec2 size, std::vector<MeshBuilder::Corner>& corners) {
+    float deltaU = 0.0f;
+    float deltaV = 0.0f;
+    if (face.extra < map.faceExtras.size()) {
+        deltaU = static_cast<float>(map.faceExtras[face.extra].textureDeltaU);
+        deltaV = static_cast<float>(map.faceExtras[face.extra].textureDeltaV);
+    }
+    corners.clear();
+    if (shift != nullptr) {
+        const PlanarMap u = fitPlane(map, face, face.textureU);
+        const PlanarMap v = fitPlane(map, face, face.textureV);
+        for (const auto id : face.vertices) {
+            const Vec3 at = positions[id] - *shift;
+            corners.push_back({.position = positions[id],
+                               .u = (u.at(at) + deltaU) / static_cast<float>(size.x),
+                               .v = (v.at(at) + deltaV) / static_cast<float>(size.y)});
+        }
+        return;
+    }
+    for (std::size_t i = 0; i < face.vertices.size(); ++i) {
+        corners.push_back(
+            {.position = positions[face.vertices[i]],
+             .u = (static_cast<float>(face.textureU[i]) + deltaU) / static_cast<float>(size.x),
+             .v = (static_cast<float>(face.textureV[i]) + deltaV) / static_cast<float>(size.y)});
+    }
+}
+
 } // namespace
 
 WorldMesh buildIndoorMesh(const data::BlvMap& map, const data::DlvMap* state,
@@ -113,35 +143,54 @@ WorldMesh buildIndoorMesh(const data::BlvMap& map, std::span<const Vec3> positio
         if (!size) {
             continue;
         }
-        float deltaU = 0.0f;
-        float deltaV = 0.0f;
-        if (face.extra < map.faceExtras.size()) {
-            deltaU = static_cast<float>(map.faceExtras[face.extra].textureDeltaU);
-            deltaV = static_cast<float>(map.faceExtras[face.extra].textureDeltaV);
-        }
-        corners.clear();
-        if (const auto& shift = shiftOf[faceIndex]) {
-            const PlanarMap u = fitPlane(map, face, face.textureU);
-            const PlanarMap v = fitPlane(map, face, face.textureV);
-            for (const auto id : face.vertices) {
-                const Vec3 at = positions[id] - *shift;
-                corners.push_back({.position = positions[id],
-                                   .u = (u.at(at) + deltaU) / static_cast<float>(size->x),
-                                   .v = (v.at(at) + deltaV) / static_cast<float>(size->y)});
-            }
-        } else {
-            for (std::size_t i = 0; i < face.vertices.size(); ++i) {
-                corners.push_back(
-                    {.position = positions[face.vertices[i]],
-                     .u = (static_cast<float>(face.textureU[i]) + deltaU) / static_cast<float>(size->x),
-                     .v = (static_cast<float>(face.textureV[i]) + deltaV) / static_cast<float>(size->y)});
-            }
-        }
+        faceCorners(map, face, positions, shiftOf[faceIndex] ? &*shiftOf[faceIndex] : nullptr, *size,
+                    corners);
         const float darkness =
             face.sector < map.sectors.size() ? static_cast<float>(map.sectors[face.sector].darkness) : 0.0f;
-        builder.addPolygon(face.texture, corners, darkness, face.sector);
+        builder.addFacePolygon(faceIndex, map.faces.size(), face.texture, corners, darkness, face.sector);
     }
     return builder.finish(animations);
+}
+
+std::vector<std::size_t> moveIndoorFaces(WorldMesh& mesh, const data::BlvMap& map,
+                                         std::span<const Vec3> positions, std::span<const std::size_t> faces,
+                                         std::span<const TextureShift> planar,
+                                         const TextureSizeLookup& textureSize) {
+    std::vector<std::size_t> changed;
+    std::vector<MeshBuilder::Corner> corners;
+    for (const std::size_t f : faces) {
+        if (f >= mesh.faces.size() || f >= map.faces.size() ||
+            mesh.faces[f].batch == FaceVertices::kNotDrawn) {
+            continue;
+        }
+        const FaceVertices& placed = mesh.faces[f];
+        const auto& face = map.faces[f];
+        const auto size = textureSize(face.texture);
+        if (!size || placed.batch >= mesh.batches.size() || placed.count != face.vertices.size()) {
+            continue;
+        }
+        const Vec3* shift = nullptr;
+        for (const auto& entry : planar) {
+            if (entry.face == f) {
+                shift = &entry.shift;
+                break;
+            }
+        }
+        faceCorners(map, face, positions, shift, *size, corners);
+        auto& vertices = mesh.batches[placed.batch].vertices;
+        for (std::size_t i = 0; i < corners.size() && placed.first + i < vertices.size(); ++i) {
+            auto& vertex = vertices[placed.first + i];
+            vertex.x = corners[i].position.x;
+            vertex.y = corners[i].position.y;
+            vertex.z = corners[i].position.z;
+            vertex.u = corners[i].u;
+            vertex.v = corners[i].v;
+        }
+        if (std::ranges::find(changed, placed.batch) == changed.end()) {
+            changed.push_back(placed.batch);
+        }
+    }
+    return changed;
 }
 
 std::size_t animationFrameAt(std::span<const data::TextureFrame> animation, double seconds) {

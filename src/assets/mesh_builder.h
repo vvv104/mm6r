@@ -9,6 +9,7 @@
 #include <span>
 #include <string>
 #include <tuple>
+#include <vector>
 
 namespace mm6r::assets {
 
@@ -39,6 +40,11 @@ public:
     void addPolygon(const std::string& texture, std::span<const Corner> corners, float darkness, u16 sector,
                     PolygonStyle style = {});
 
+    // The same, remembering where the corners of face `face` of the map go
+    // (WorldMesh::faces, for `faceCount` faces).
+    void addFacePolygon(std::size_t face, std::size_t faceCount, const std::string& texture,
+                        std::span<const Corner> corners, float darkness, u16 sector);
+
     // Adds the outline of a portal.
     void addPortal(std::span<const Vec3> corners);
 
@@ -54,7 +60,16 @@ private:
 
     const TextureSizeLookup& m_lookup;
     std::map<std::string, std::optional<IVec2>> m_sizes;
-    std::map<std::tuple<u8, std::string, bool, bool, bool>, MeshBatch> m_batches;
+    using BatchKey = std::tuple<u8, std::string, bool, bool, bool>;
+    std::map<BatchKey, MeshBatch> m_batches;
+    struct PlacedFace {
+        std::size_t face = 0;
+        BatchKey key;
+        u32 first = 0;
+        u32 count = 0;
+    };
+    std::vector<PlacedFace> m_placed;
+    std::size_t m_faceCount = 0;
     WorldMesh m_mesh;
     bool m_any = false;
 };

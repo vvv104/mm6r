@@ -152,9 +152,9 @@ core::Result<std::unique_ptr<IndoorScene>> IndoorScene::create(const assets::Wor
     return std::unique_ptr<IndoorScene>(new IndoorScene(std::move(state)));
 }
 
-void IndoorScene::updateVertices(const assets::WorldMesh& mesh) {
+void IndoorScene::updateVertices(const assets::WorldMesh& mesh, std::span<const std::size_t> batches) {
     for (const auto& gpu : m_state->batches) {
-        if (gpu.source >= mesh.batches.size()) {
+        if (gpu.source >= mesh.batches.size() || std::ranges::find(batches, gpu.source) == batches.end()) {
             continue;
         }
         const auto& vertices = mesh.batches[gpu.source].vertices;

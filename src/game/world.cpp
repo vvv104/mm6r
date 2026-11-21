@@ -78,8 +78,7 @@ bool World::update(float seconds) {
     if (map == nullptr || !m_doors || !m_doors->update(seconds)) {
         return false;
     }
-    m_collider =
-        Collider::indoor(map->geometry, m_doors->vertices(), m_maps->decorations(), map->state.monsters);
+    m_collider.moveFaces(map->geometry, m_doors->vertices(), m_doors->movedFaces());
     return true;
 }
 
