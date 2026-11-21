@@ -35,11 +35,12 @@ mm6r::rules::Movement movement() {
             .maxSlope = kPi / 4.0f};
 }
 
-Surroundings ground(std::function<float(Vec3)> height, std::function<bool(Vec3)> steep = {}) {
+Surroundings ground(const std::function<float(Vec3)>& height, const std::function<bool(Vec3)>& steep = {}) {
     return {.ground = [height, steep](Vec3 p) -> std::optional<Ground> {
-                return Ground{.height = height(p), .steep = steep && steep(p)};
+                return Ground{.height = height(p), .steep = steep && steep(p), .water = false};
             },
-            .pushOut = {}};
+            .pushOut = {},
+            .ceiling = {}};
 }
 
 Surroundings flat(float height) {
@@ -117,7 +118,8 @@ TEST_CASE("stepParty jumps from the ground and comes back down") {
 TEST_CASE("stepParty keeps its height where no ground is known") {
     PartyBody body;
     body.placement.position = {0.0f, 0.0f, 300.0f};
-    const Surroundings none{.ground = [](Vec3) { return std::optional<Ground>(); }, .pushOut = {}};
+    const Surroundings none{
+        .ground = [](Vec3) { return std::optional<Ground>(); }, .pushOut = {}, .ceiling = {}};
     stepParty(body, {.forward = 1.0f}, movement(), 0.1f, none);
     CHECK(body.onGround);
     CHECK(body.placement.position.z == doctest::Approx(300.0f));
@@ -142,7 +144,7 @@ TEST_CASE("stepParty walks up a step but not up a higher rise") {
     CHECK(blocked.placement.position.z == doctest::Approx(0.0f));
     // A jump gets it up there.
     stepParty(blocked, {.jump = true}, movement(), 0.02f, wall);
-    for (int i = 0; i < 100 && !(blocked.onGround && blocked.placement.position.x > 50.0f); ++i) {
+    for (int i = 0; i < 100 && (!blocked.onGround || blocked.placement.position.x <= 50.0f); ++i) {
         stepParty(blocked, {.forward = 1.0f}, movement(), 0.01f, wall);
     }
     CHECK(blocked.placement.position.x > 50.0f);
@@ -171,7 +173,8 @@ TEST_CASE("stepParty is stopped at the edge of water unless it jumps") {
     const Surroundings shore{.ground = [](Vec3 p) -> std::optional<Ground> {
                                  return Ground{.height = 0.0f, .steep = false, .water = p.x > 50.0f};
                              },
-                             .pushOut = {}};
+                             .pushOut = {},
+                             .ceiling = {}};
     PartyBody body;
     for (int i = 0; i < 20; ++i) {
         stepParty(body, {.forward = 1.0f}, movement(), 0.02f, shore);

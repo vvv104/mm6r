@@ -11,7 +11,11 @@ namespace mm6r::assets {
 
 WorldMesh buildIndoorMesh(const data::BlvMap& map, const data::DlvMap* state,
                           const TextureSizeLookup& textureSize, const data::TextureFrameTable* animations) {
-    const auto positions = data::startingVertexPositions(map, state);
+    return buildIndoorMesh(map, data::startingVertexPositions(map, state), textureSize, animations);
+}
+
+WorldMesh buildIndoorMesh(const data::BlvMap& map, std::span<const Vec3> positions,
+                          const TextureSizeLookup& textureSize, const data::TextureFrameTable* animations) {
     MeshBuilder builder(textureSize);
 
     // Faces in ascending sector order, so that every batch groups its

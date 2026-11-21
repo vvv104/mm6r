@@ -28,7 +28,10 @@ constexpr std::array<float, 4> kPortalColor{1.0f, 0.3f, 0.9f, 1.0f};
 constexpr std::array<float, 4> kInvisibleColor{1.0f, 0.1f, 0.1f, 0.4f};
 
 struct GpuBatch {
-    bgfx::VertexBufferHandle vertices = BGFX_INVALID_HANDLE;
+    // Dynamic: moving faces (doors) update the vertices in place.
+    bgfx::DynamicVertexBufferHandle vertices = BGFX_INVALID_HANDLE;
+    std::size_t source = 0; // the batch of the mesh it was made from
+    std::size_t vertexCount = 0;
     bgfx::IndexBufferHandle indices = BGFX_INVALID_HANDLE;
     bgfx::IndexBufferHandle lines = BGFX_INVALID_HANDLE;
     std::vector<Texture> textures; // one per animation frame, or the still texture
@@ -96,11 +99,14 @@ core::Result<std::unique_ptr<IndoorScene>> IndoorScene::create(const assets::Wor
         .end();
     static_assert(sizeof(assets::WorldVertex) == 6 * sizeof(float));
 
-    for (const auto& batch : mesh.batches) {
+    for (std::size_t b = 0; b < mesh.batches.size(); ++b) {
+        const auto& batch = mesh.batches[b];
         if (batch.indices.empty()) {
             continue;
         }
         GpuBatch gpu;
+        gpu.source = b;
+        gpu.vertexCount = batch.vertices.size();
         if (batch.animation.empty()) {
             gpu.textures.push_back(loadBatchTexture(loadTexture, batch.texture, batch.colorKey));
         } else {
@@ -112,7 +118,7 @@ core::Result<std::unique_ptr<IndoorScene>> IndoorScene::create(const assets::Wor
         if (!std::ranges::all_of(gpu.textures, &Texture::valid)) {
             continue;
         }
-        gpu.vertices = bgfx::createVertexBuffer(
+        gpu.vertices = bgfx::createDynamicVertexBuffer(
             bgfx::copy(batch.vertices.data(),
                        static_cast<u32>(batch.vertices.size() * sizeof(assets::WorldVertex))),
             layout);
@@ -144,6 +150,21 @@ core::Result<std::unique_ptr<IndoorScene>> IndoorScene::create(const assets::Wor
         state->invisibleVertices = static_cast<u32>(mesh.invisibleTriangles.size());
     }
     return std::unique_ptr<IndoorScene>(new IndoorScene(std::move(state)));
+}
+
+void IndoorScene::updateVertices(const assets::WorldMesh& mesh) {
+    for (const auto& gpu : m_state->batches) {
+        if (gpu.source >= mesh.batches.size()) {
+            continue;
+        }
+        const auto& vertices = mesh.batches[gpu.source].vertices;
+        if (vertices.size() != gpu.vertexCount) {
+            continue;
+        }
+        bgfx::update(
+            gpu.vertices, 0,
+            bgfx::copy(vertices.data(), static_cast<u32>(vertices.size() * sizeof(assets::WorldVertex))));
+    }
 }
 
 IndoorScene::~IndoorScene() {

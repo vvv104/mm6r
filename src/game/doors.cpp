@@ -1,0 +1,152 @@
+#include "mm6r/game/doors.h"
+
+#include <glm/geometric.hpp>
+
+#include <algorithm>
+#include <cmath>
+#include <limits>
+
+namespace mm6r::game {
+
+namespace {
+
+constexpr std::uint16_t kStartsOpen = 2;
+constexpr float kFixedOne = 65536.0f;
+
+} // namespace
+
+Doors::Doors(const data::BlvMap& map, const data::DlvMap& state) {
+    m_vertices.reserve(map.vertices.size());
+    for (const auto& v : map.vertices) {
+        m_vertices.emplace_back(static_cast<float>(v.x), static_cast<float>(v.y), static_cast<float>(v.z));
+    }
+    for (const auto& stored : state.doors) {
+        Door door;
+        door.direction =
+            Vec3(static_cast<float>(stored.direction[0]), static_cast<float>(stored.direction[1]),
+                 static_cast<float>(stored.direction[2])) /
+            kFixedOne;
+        door.length = static_cast<float>(stored.moveLength);
+        door.openSpeed = static_cast<float>(stored.openSpeed);
+        door.closeSpeed = static_cast<float>(stored.closeSpeed);
+        door.faces = stored.faces;
+        const std::size_t count = std::min(
+            {stored.vertices.size(), stored.xOffsets.size(), stored.yOffsets.size(), stored.zOffsets.size()});
+        for (std::size_t i = 0; i < count; ++i) {
+            if (stored.vertices[i] < m_vertices.size()) {
+                door.vertices.push_back(stored.vertices[i]);
+                door.offsets.emplace_back(static_cast<float>(stored.xOffsets[i]),
+                                          static_cast<float>(stored.yOffsets[i]),
+                                          static_cast<float>(stored.zOffsets[i]));
+            }
+        }
+        if (stored.state == kStartsOpen) {
+            door.state = DoorState::Open;
+            door.distance = door.length;
+            place(door);
+        }
+        m_doors.push_back(std::move(door));
+    }
+}
+
+std::optional<std::size_t> Doors::doorOfFace(std::size_t face) const {
+    for (std::size_t d = 0; d < m_doors.size(); ++d) {
+        if (std::ranges::find(m_doors[d].faces, face) != m_doors[d].faces.end()) {
+            return d;
+        }
+    }
+    return std::nullopt;
+}
+
+void Doors::toggle(std::size_t door) {
+    DoorState& state = m_doors.at(door).state;
+    state =
+        (state == DoorState::Closed || state == DoorState::Closing) ? DoorState::Opening : DoorState::Closing;
+}
+
+bool Doors::moving() const noexcept {
+    return std::ranges::any_of(m_doors, [](const Door& door) {
+        return door.state == DoorState::Opening || door.state == DoorState::Closing;
+    });
+}
+
+bool Doors::update(float seconds) {
+    bool moved = false;
+    for (Door& door : m_doors) {
+        if (door.state == DoorState::Opening) {
+            door.distance = std::min(door.length, door.distance + (door.openSpeed * seconds));
+            if (door.distance >= door.length) {
+                door.state = DoorState::Open;
+            }
+        } else if (door.state == DoorState::Closing) {
+            door.distance = std::max(0.0f, door.distance - (door.closeSpeed * seconds));
+            if (door.distance <= 0.0f) {
+                door.state = DoorState::Closed;
+            }
+        } else {
+            continue;
+        }
+        place(door);
+        moved = moved || !door.vertices.empty();
+    }
+    return moved;
+}
+
+void Doors::place(const Door& door) {
+    for (std::size_t i = 0; i < door.vertices.size(); ++i) {
+        m_vertices[door.vertices[i]] = door.offsets[i] + (door.direction * door.distance);
+    }
+}
+
+std::optional<std::size_t> faceAlongRay(const data::BlvMap& map, std::span<const Vec3> vertices, Vec3 origin,
+                                        Vec3 direction, float reach) {
+    const float length = glm::length(direction);
+    if (length <= 0.0f) {
+        return std::nullopt;
+    }
+    direction /= length;
+    std::optional<std::size_t> best;
+    float bestDistance = reach;
+    for (std::size_t f = 0; f < map.faces.size(); ++f) {
+        const auto& face = map.faces[f];
+        if (face.portal() || face.vertices.size() < 3) {
+            continue;
+        }
+        Vec3 normal(static_cast<float>(face.normal[0]), static_cast<float>(face.normal[1]),
+                    static_cast<float>(face.normal[2]));
+        if (glm::dot(normal, normal) <= 0.0f || face.vertices[0] >= vertices.size()) {
+            continue;
+        }
+        normal = glm::normalize(normal);
+        const float facing = glm::dot(direction, normal);
+        if (std::abs(facing) < std::numeric_limits<float>::epsilon()) {
+            continue;
+        }
+        const Vec3 first = vertices[face.vertices[0]];
+        const float distance = glm::dot(first - origin, normal) / facing;
+        if (distance <= 0.0f || distance > bestDistance) {
+            continue;
+        }
+        // Inside if on the same side of every edge (either winding).
+        const Vec3 hit = origin + (direction * distance);
+        int positive = 0;
+        int negative = 0;
+        for (std::size_t i = 0; i < face.vertices.size(); ++i) {
+            const auto a = face.vertices[i];
+            const auto b = face.vertices[(i + 1) % face.vertices.size()];
+            if (a >= vertices.size() || b >= vertices.size()) {
+                continue;
+            }
+            const float side = glm::dot(glm::cross(vertices[b] - vertices[a], hit - vertices[a]), normal);
+            positive += side > 0.0f ? 1 : 0;
+            negative += side < 0.0f ? 1 : 0;
+        }
+        if (positive == 0 || negative == 0) {
+            best = f;
+            bestDistance = distance;
+        }
+    }
+    return best;
+}
+
+} // namespace mm6r::game

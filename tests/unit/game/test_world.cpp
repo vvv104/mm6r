@@ -5,6 +5,7 @@
 
 #include <cmath>
 #include <filesystem>
+#include <numbers>
 #include <ostream>
 #include <string>
 #include <string_view>
@@ -175,9 +176,9 @@ TEST_CASE("surroundingsOf gives the terrain outdoors and the floors indoors") {
     CHECK_FALSE(mm6r::game::surroundingsOf(world, movement).ground(Vec3(0.0f)).has_value());
     REQUIRE(world.enter("oute3.odm", {}).ok());
     const auto ground = mm6r::game::surroundingsOf(world, movement).ground(Vec3(0.0f));
-    REQUIRE(ground.has_value());
-    CHECK(ground->height == doctest::Approx(0.0f));
-    CHECK_FALSE(ground->water);
+    CHECK(ground.value_or(mm6r::game::Ground{.height = -1.0f, .steep = false, .water = true}).height ==
+          doctest::Approx(0.0f));
+    CHECK_FALSE(ground.value_or(mm6r::game::Ground{.height = 0.0f, .steep = false, .water = true}).water);
     REQUIRE(world.enter("d01.blv", {}).ok());
     // The fake indoor map is empty: no floor anywhere.
     CHECK_FALSE(mm6r::game::surroundingsOf(world, movement).ground(Vec3(0.0f)).has_value());
@@ -228,7 +229,8 @@ TEST_CASE("game: World loads the maps of games.lod" * doctest::skip(!mm6r::test:
             REQUIRE(movement.ok());
             mm6r::game::PartyBody body;
             body.placement.position = start;
-            body.placement.yaw = static_cast<float>(decoration.rotation) * 2.0f * 3.14159265f / 2048.0f;
+            body.placement.yaw =
+                static_cast<float>(decoration.rotation) * 2.0f * std::numbers::pi_v<float> / 2048.0f;
             const auto around = mm6r::game::surroundingsOf(world, movement.value());
             for (int i = 0; i < 30; ++i) {
                 mm6r::game::stepParty(body, {.forward = 1.0f}, movement.value(), 1.0f / 60.0f, around);
@@ -237,4 +239,26 @@ TEST_CASE("game: World loads the maps of games.lod" * doctest::skip(!mm6r::test:
             CHECK(std::hypot(walked.x, walked.y) > 200.0f);
         }
     }
+
+    // Acting on the face of a door from in front of it sets the door moving.
+    const auto* doors = world.doors();
+    REQUIRE(doors != nullptr);
+    REQUIRE(doors->count() > 0);
+    const auto& geometry = world.indoor()->geometry;
+    const auto& door = world.indoor()->state.doors[0];
+    REQUIRE_FALSE(door.faces.empty());
+    const auto& face = geometry.faces[door.faces[0]];
+    Vec3 centre(0.0f);
+    for (const auto id : face.vertices) {
+        centre += doors->vertices()[id];
+    }
+    centre /= static_cast<float>(face.vertices.size());
+    const Vec3 normal = Vec3(static_cast<float>(face.normal[0]), static_cast<float>(face.normal[1]),
+                             static_cast<float>(face.normal[2])) /
+                        65536.0f;
+    const Vec3 before = doors->vertices()[door.vertices[0]];
+    CHECK(world.act(centre + (normal * 100.0f), -normal, 384.0f));
+    CHECK(doors->state(0) == mm6r::game::DoorState::Opening);
+    CHECK(world.update(0.5f));
+    CHECK(doors->vertices()[door.vertices[0]] != before);
 }

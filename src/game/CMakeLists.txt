@@ -1,6 +1,7 @@
 mm6r_add_module(game
     SOURCES
         collision.cpp
+        doors.cpp
         map_source.cpp
         outdoor_grid.cpp
         party_motion.cpp

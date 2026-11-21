@@ -28,6 +28,7 @@ Result<void> World::enter(std::string_view file, Placement placement) {
         }
         m_collider =
             Collider::outdoor(map.value().geometry, m_maps->decorations(), map.value().state.monsters);
+        m_doors.reset();
         m_map = std::move(map).value();
     } else if (lower.ends_with(".blv")) {
         auto map = m_maps->indoor(name);
@@ -35,9 +36,9 @@ Result<void> World::enter(std::string_view file, Placement placement) {
             return map.error();
         }
         const auto& indoor = map.value();
-        m_collider =
-            Collider::indoor(indoor.geometry, data::startingVertexPositions(indoor.geometry, &indoor.state),
-                             m_maps->decorations(), indoor.state.monsters);
+        m_doors.emplace(indoor.geometry, indoor.state);
+        m_collider = Collider::indoor(indoor.geometry, m_doors->vertices(), m_maps->decorations(),
+                                      indoor.state.monsters);
         m_map = std::move(map).value();
     } else {
         return core::makeError("not a map file (*.odm or *.blv)", std::string(file));
@@ -53,6 +54,33 @@ const data::OutdoorMapFiles* World::outdoor() const noexcept {
 
 const data::IndoorMapFiles* World::indoor() const noexcept {
     return std::get_if<data::IndoorMapFiles>(&m_map);
+}
+
+bool World::act(Vec3 eye, Vec3 direction, float reach) {
+    const data::IndoorMapFiles* map = indoor();
+    if (map == nullptr || !m_doors) {
+        return false;
+    }
+    const auto face = faceAlongRay(map->geometry, m_doors->vertices(), eye, direction, reach);
+    if (!face) {
+        return false;
+    }
+    const auto door = m_doors->doorOfFace(*face);
+    if (!door) {
+        return false;
+    }
+    m_doors->toggle(*door);
+    return true;
+}
+
+bool World::update(float seconds) {
+    const data::IndoorMapFiles* map = indoor();
+    if (map == nullptr || !m_doors || !m_doors->update(seconds)) {
+        return false;
+    }
+    m_collider =
+        Collider::indoor(map->geometry, m_doors->vertices(), m_maps->decorations(), map->state.monsters);
+    return true;
 }
 
 Result<bool> World::crossEdge() {
