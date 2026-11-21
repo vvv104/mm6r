@@ -73,6 +73,14 @@ WorldMesh buildIndoorMesh(const data::BlvMap& map, const data::DlvMap* state,
             builder.addPortal(outline);
             continue;
         }
+        if (face.invisible()) {
+            outline.clear();
+            for (const auto id : face.vertices) {
+                outline.push_back(positions[id]);
+            }
+            builder.addInvisible(outline);
+            continue;
+        }
         const auto size = builder.textureSize(face.texture);
         if (!size) {
             continue;

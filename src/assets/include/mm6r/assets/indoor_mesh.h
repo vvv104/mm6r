@@ -50,7 +50,8 @@ struct MeshBatch {
     std::string texture;
     u8 layer = kMainLayer;
     bool colorKey = false;
-    bool water = false; // its texture flows (IndoorDrawOptions::waterFlow)
+    bool water = false;   // its texture flows (IndoorDrawOptions::waterFlow)
+    bool terrain = false; // yields to faces lying on it (drawn a little farther)
     std::vector<data::TextureFrame> animation;
     std::vector<WorldVertex> vertices;
     std::vector<u32> indices; // triangles
@@ -67,8 +68,9 @@ inline constexpr double kFrameTimeUnitsPerSecond = 16.0;
 [[nodiscard]] std::size_t animationFrameAt(std::span<const data::TextureFrame> animation, double seconds);
 
 struct WorldMesh {
-    std::vector<MeshBatch> batches; // sorted by layer, then texture name
-    std::vector<Vec3> portalLines;  // outlines of the portals: pairs of points
+    std::vector<MeshBatch> batches;       // sorted by layer, then texture name
+    std::vector<Vec3> portalLines;        // outlines of the portals: pairs of points
+    std::vector<Vec3> invisibleTriangles; // the invisible faces, three points per triangle (debugging)
     Vec3 boundsMin{0.0f};
     Vec3 boundsMax{0.0f};
 };
@@ -78,13 +80,11 @@ using TextureSizeLookup = std::function<std::optional<IVec2>(std::string_view)>;
 
 // Builds the static mesh of an indoor map. Faces are convex polygons and are
 // split into triangle fans and outlined. Skipped: portals (only outlined in
-// `portalLines`), faces with fewer than 3
-// vertices and faces whose texture does not exist. Texture coordinates are
-// (face u, v + face extra delta u, v) / texture size; the darkness is that of
-// the face's sector. Doors that start open
-// (state 2 in `state`) move their vertices by direction x move length
-// (open-questions.md). Batches whose texture starts an animation of
-// `animations` get its frames. `state` and `animations` may be null.
+// `portalLines`), invisible faces (BlvFace::kInvisible; kept in `invisibleTriangles`), faces with fewer than
+// 3 vertices and faces whose texture does not exist. Texture coordinates are (face u, v + face extra delta u,
+// v) / texture size; the darkness is that of the face's sector. Doors that start open (state 2 in `state`)
+// move their vertices by direction x move length (open-questions.md). Batches whose texture starts an
+// animation of `animations` get its frames. `state` and `animations` may be null.
 WorldMesh buildIndoorMesh(const data::BlvMap& map, const data::DlvMap* state,
                           const TextureSizeLookup& textureSize,
                           const data::TextureFrameTable* animations = nullptr);

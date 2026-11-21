@@ -76,6 +76,8 @@ enum class BlvPolygonType : std::uint8_t {
 
 struct BlvFace {
     static constexpr std::uint32_t kPortal = 0x00000001;
+    // Not drawn: event triggers stepped on and invisible walls (05-rendering.md).
+    static constexpr std::uint32_t kInvisible = 0x00002000;
 
     std::array<std::int32_t, 3> normal{}; // 16.16
     std::int32_t distance = 0;            // 16.16
@@ -97,6 +99,7 @@ struct BlvFace {
     std::string texture; // bitmaps.lod
 
     [[nodiscard]] bool portal() const noexcept { return (attributes & kPortal) != 0; }
+    [[nodiscard]] bool invisible() const noexcept { return (attributes & kInvisible) != 0; }
 };
 
 struct BlvFaceExtra {

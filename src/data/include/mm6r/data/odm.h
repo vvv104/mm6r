@@ -50,6 +50,9 @@ inline constexpr std::int32_t kOdmCellSize = 512;
 inline constexpr std::int32_t kOdmHeightScale = 32;
 
 struct OdmFace {
+    // Not drawn: event triggers stepped on and invisible walls (05-rendering.md).
+    static constexpr std::uint32_t kInvisible = 0x00002000;
+
     std::array<std::int32_t, 3> normal{}; // 16.16
     std::int32_t distance = 0;            // 16.16
     std::array<std::int32_t, 3> floorHeight{};
@@ -72,6 +75,8 @@ struct OdmFace {
     std::uint8_t unknown130 = 0;
     std::uint8_t unknown131 = 0;
     std::string texture; // bitmaps.lod
+
+    [[nodiscard]] bool invisible() const noexcept { return (attributes & kInvisible) != 0; }
 };
 
 struct OdmModel {

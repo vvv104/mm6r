@@ -15,9 +15,10 @@ namespace mm6r::assets {
 // between its four corners, textured with the cell's tile once across
 // (u from west to east, v from north to south), and the faces of the
 // building models as for indoor faces. Cells and faces whose texture does not
-// exist are skipped. Water cells go in the under layer; a shore cell
-// (TileDesc::kOverWater) gets the water of its tile set under it there and
-// its own texture, colour-keyed, above. Everything is in sector 0 with
+// exist, and invisible faces (OdmFace::kInvisible; kept in `invisibleTriangles`), are skipped. Water cells go
+// in the under layer; a shore cell (TileDesc::kOverWater) gets the water of its tile set under it there and
+// its own texture, colour-keyed, above. Terrain batches are marked
+// MeshBatch::terrain. Everything is in sector 0 with
 // darkness 0.
 WorldMesh buildOutdoorMesh(const data::OdmMap& map, const data::TileTable& tiles,
                            const TextureSizeLookup& textureSize,

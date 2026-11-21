@@ -36,7 +36,10 @@ OdmMap sampleMap() {
     roof.texture = "thatch";
     mm6r::data::OdmFace hidden = roof;
     hidden.texture = "missing";
-    hut.faces = {roof, hidden};
+    mm6r::data::OdmFace trigger = roof;
+    trigger.texture = "grass";
+    trigger.attributes = mm6r::data::OdmFace::kInvisible;
+    hut.faces = {roof, hidden, trigger};
     map.models = {hut};
     return map;
 }
@@ -89,17 +92,20 @@ TEST_CASE("buildOutdoorMesh makes a textured quad per cell and the model faces")
     CHECK(grass.vertices[3].u == doctest::Approx(0.0f));
     CHECK(grass.vertices[3].v == doctest::Approx(1.0f));
     CHECK(grass.vertices[0].darkness == doctest::Approx(0.0f));
+    CHECK(grass.terrain);
     REQUIRE(grass.sectors.size() == 1);
     CHECK(grass.sectors[0].sector == 0);
 
     const auto& thatch = mesh.batches[1];
     CHECK(thatch.texture == "thatch");
+    CHECK_FALSE(thatch.terrain);
     REQUIRE(thatch.vertices.size() == 3);
     CHECK(thatch.vertices[1].x == doctest::Approx(200.0f));
     CHECK(thatch.vertices[1].u == doctest::Approx(0.75f)); // (32 + 16) / 64
     CHECK(thatch.vertices[2].v == doctest::Approx(1.0f));
 
     CHECK(mesh.boundsMax.z == doctest::Approx(400.0f));
+    CHECK(mesh.invisibleTriangles.size() == 3); // the trigger, kept apart
 }
 
 TEST_CASE("buildOutdoorMesh puts water under shores and draws it first") {

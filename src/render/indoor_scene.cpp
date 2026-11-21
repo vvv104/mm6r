@@ -25,6 +25,7 @@ constexpr bgfx::ViewId kWorldView = 0;
 constexpr std::array<float, 4> kWhite{1.0f, 1.0f, 1.0f, 1.0f};
 constexpr std::array<float, 4> kWireColor{0.2f, 1.0f, 0.3f, 1.0f};
 constexpr std::array<float, 4> kPortalColor{1.0f, 0.3f, 0.9f, 1.0f};
+constexpr std::array<float, 4> kInvisibleColor{1.0f, 0.1f, 0.1f, 0.4f};
 
 struct GpuBatch {
     bgfx::VertexBufferHandle vertices = BGFX_INVALID_HANDLE;
@@ -35,6 +36,7 @@ struct GpuBatch {
     std::vector<assets::SectorRange> sectors;
     std::size_t triangles = 0;
     bool water = false;
+    bool terrain = false;
 };
 
 Texture loadBatchTexture(const IndoorScene::TextureLoader& loadTexture, std::string_view name,
@@ -63,6 +65,8 @@ struct IndoorScene::State {
     std::vector<GpuBatch> batches;
     bgfx::VertexBufferHandle portals = BGFX_INVALID_HANDLE;
     u32 portalVertices = 0;
+    bgfx::VertexBufferHandle invisible = BGFX_INVALID_HANDLE;
+    u32 invisibleVertices = 0;
     std::size_t drawnCalls = 0;
     std::size_t drawnTriangles = 0;
 };
@@ -116,19 +120,28 @@ core::Result<std::unique_ptr<IndoorScene>> IndoorScene::create(const assets::Wor
         gpu.lines = indexBuffer(batch.lines);
         gpu.sectors = batch.sectors;
         gpu.water = batch.water;
+        gpu.terrain = batch.terrain;
         gpu.triangles = batch.indices.size() / 3;
         state->batches.push_back(std::move(gpu));
     }
 
-    if (!mesh.portalLines.empty()) {
+    // Untextured points, for the debug overlays.
+    const auto pointBuffer = [&layout](const std::vector<Vec3>& positions) {
         std::vector<assets::WorldVertex> points;
-        points.reserve(mesh.portalLines.size());
-        for (const Vec3& p : mesh.portalLines) {
+        points.reserve(positions.size());
+        for (const Vec3& p : positions) {
             points.push_back({.x = p.x, .y = p.y, .z = p.z, .u = 0.0f, .v = 0.0f, .darkness = 0.0f});
         }
-        state->portals = bgfx::createVertexBuffer(
+        return bgfx::createVertexBuffer(
             bgfx::copy(points.data(), static_cast<u32>(points.size() * sizeof(assets::WorldVertex))), layout);
-        state->portalVertices = static_cast<u32>(points.size());
+    };
+    if (!mesh.portalLines.empty()) {
+        state->portals = pointBuffer(mesh.portalLines);
+        state->portalVertices = static_cast<u32>(mesh.portalLines.size());
+    }
+    if (!mesh.invisibleTriangles.empty()) {
+        state->invisible = pointBuffer(mesh.invisibleTriangles);
+        state->invisibleVertices = static_cast<u32>(mesh.invisibleTriangles.size());
     }
     return std::unique_ptr<IndoorScene>(new IndoorScene(std::move(state)));
 }
@@ -141,6 +154,9 @@ IndoorScene::~IndoorScene() {
     }
     if (bgfx::isValid(m_state->portals)) {
         bgfx::destroy(m_state->portals);
+    }
+    if (bgfx::isValid(m_state->invisible)) {
+        bgfx::destroy(m_state->invisible);
     }
     bgfx::destroy(m_state->uvOffset);
     bgfx::destroy(m_state->color);
@@ -172,6 +188,9 @@ void IndoorScene::draw(const Camera& camera, IVec2 viewport, const IndoorDrawOpt
     const auto flow = [&options](float speed) {
         return static_cast<float>(std::fmod(static_cast<double>(speed) * options.seconds, 1.0));
     };
+    // Fraction of its distance terrain is pushed back (24-bit depth resolves
+    // about 1e-4 of the distance at the far plane).
+    constexpr float kTerrainPush = 0.001f;
     const std::array<float, 4> waterOffset{flow(options.waterFlow.x), flow(options.waterFlow.y), 0.0f, 0.0f};
     constexpr std::array<float, 4> kNoOffset{};
 
@@ -189,7 +208,8 @@ void IndoorScene::draw(const Camera& camera, IVec2 viewport, const IndoorDrawOpt
     };
 
     for (const auto& batch : m_state->batches) {
-        const auto& uvOffset = batch.water ? waterOffset : kNoOffset;
+        std::array<float, 4> uvOffset = batch.water ? waterOffset : kNoOffset;
+        uvOffset[2] = batch.terrain ? kTerrainPush : 0.0f;
         if (options.textured) {
             const Texture& texture =
                 batch.textures[assets::animationFrameAt(batch.animation, options.seconds)];
@@ -207,6 +227,11 @@ void IndoorScene::draw(const Camera& camera, IVec2 viewport, const IndoorDrawOpt
                 submit(kLines, kWireColor, m_state->white, uvOffset);
             }
         }
+    }
+    if (options.invisible && m_state->invisibleVertices > 0) {
+        bgfx::setVertexBuffer(0, m_state->invisible, 0, m_state->invisibleVertices);
+        submit(BGFX_STATE_WRITE_RGB | BGFX_STATE_DEPTH_TEST_LEQUAL | BGFX_STATE_BLEND_ALPHA, kInvisibleColor,
+               m_state->white, kNoOffset);
     }
     if (options.portals && m_state->portalVertices > 0) {
         bgfx::setVertexBuffer(0, m_state->portals, 0, m_state->portalVertices);

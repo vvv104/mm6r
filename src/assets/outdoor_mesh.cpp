@@ -59,17 +59,17 @@ WorldMesh buildOutdoorMesh(const data::OdmMap& map, const data::TileTable& tiles
             }};
             if (desc.water()) {
                 builder.addPolygon(desc.texture, corners, 0.0f, 0,
-                                   {.layer = MeshBatch::kUnderLayer, .water = true});
+                                   {.layer = MeshBatch::kUnderLayer, .water = true, .terrain = true});
             } else if (desc.overWater()) {
                 // A shore: the water of its tile set under it, showing where
                 // its index 0 is.
                 if (const auto water = waterOf(entries, desc.tileSet); water && builder.textureSize(*water)) {
                     builder.addPolygon(*water, corners, 0.0f, 0,
-                                       {.layer = MeshBatch::kUnderLayer, .water = true});
+                                       {.layer = MeshBatch::kUnderLayer, .water = true, .terrain = true});
                 }
-                builder.addPolygon(desc.texture, corners, 0.0f, 0, {.colorKey = true});
+                builder.addPolygon(desc.texture, corners, 0.0f, 0, {.colorKey = true, .terrain = true});
             } else {
-                builder.addPolygon(desc.texture, corners, 0.0f, 0);
+                builder.addPolygon(desc.texture, corners, 0.0f, 0, {.terrain = true});
             }
         }
     }
@@ -79,6 +79,16 @@ WorldMesh buildOutdoorMesh(const data::OdmMap& map, const data::TileTable& tiles
     for (const auto& model : map.models) {
         for (const auto& face : model.faces) {
             if (face.vertices.size() < 3) {
+                continue;
+            }
+            if (face.invisible()) {
+                std::vector<Vec3> outline;
+                for (const auto id : face.vertices) {
+                    const auto& v = model.vertices[id];
+                    outline.emplace_back(static_cast<float>(v[0]), static_cast<float>(v[1]),
+                                         static_cast<float>(v[2]));
+                }
+                builder.addInvisible(outline);
                 continue;
             }
             const auto size = builder.textureSize(face.texture);
