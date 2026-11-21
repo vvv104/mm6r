@@ -10,6 +10,7 @@ mm6r_add_module(data
         lod_image.cpp
         lod_inventory.cpp
         lod_sprite.cpp
+        map_files.cpp
         object_lists.cpp
         odm.cpp
         sprite_frames.cpp

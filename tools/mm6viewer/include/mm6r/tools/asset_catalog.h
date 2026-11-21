@@ -7,6 +7,7 @@
 #include "mm6r/data/dlv.h"
 #include "mm6r/data/lod_archive.h"
 #include "mm6r/data/lod_image.h"
+#include "mm6r/data/map_files.h"
 #include "mm6r/data/object_lists.h"
 #include "mm6r/data/odm.h"
 #include "mm6r/data/sprite_frames.h"
@@ -69,10 +70,7 @@ public:
     // Names of the indoor maps (*.blv of games.lod) without the extension.
     [[nodiscard]] std::span<const std::string> indoorMaps() const noexcept { return m_indoorMaps; }
 
-    struct IndoorMap {
-        data::BlvMap geometry;
-        data::DlvMap state;
-    };
+    using IndoorMap = data::IndoorMapFiles;
     // The map `name` (no extension, any letter case): <name>.blv and
     // <name>.dlv.
     [[nodiscard]] core::Result<IndoorMap> indoorMap(std::string_view name) const;
@@ -80,10 +78,7 @@ public:
     // Names of the outdoor maps (*.odm of games.lod) without the extension.
     [[nodiscard]] std::span<const std::string> outdoorMaps() const noexcept { return m_outdoorMaps; }
 
-    struct OutdoorMap {
-        data::OdmMap geometry;
-        data::DdmMap state;
-    };
+    using OutdoorMap = data::OutdoorMapFiles;
     // The map `name` (no extension, any letter case): <name>.odm and
     // <name>.ddm.
     [[nodiscard]] core::Result<OutdoorMap> outdoorMap(std::string_view name) const;

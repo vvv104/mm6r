@@ -89,6 +89,7 @@ Notation: `[ ]` — not done, `[x]` — done. Document references are in parenth
 - [ ] Houses from `2devents.txt`: 2D screen, NPCs, topics (temporary UI)
 - [ ] NPC dialogs, news, quest bits, auto notes
 - [ ] Teleports between maps via events
+- [ ] Stables and boats: destinations by weekday, the days on the road (08; where the original keeps the schedule is to be found)
 
 **Acceptance:** a test runs all EVT files: 0 unknown opcodes; the first quest of the starting town can be taken and turned in.
 

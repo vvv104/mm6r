@@ -1,0 +1,180 @@
+#include "mm6r/game/world.h"
+
+#include <doctest/doctest.h>
+
+#include <ostream>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "support/data_path.h"
+#include "support/terrain_tiles.h"
+
+using mm6r::Vec3;
+using mm6r::core::Result;
+using mm6r::game::Placement;
+using mm6r::game::World;
+
+namespace {
+
+// Serves empty maps under the names it is given and records what was asked.
+class FakeMaps final : public mm6r::game::MapSource {
+public:
+    std::vector<std::string> outdoorNames{"oute3", "outd3", "oute2", "outd2"};
+    std::vector<std::string> indoorNames{"d01"};
+    std::vector<std::string> waterMaps; // served as all water
+    mutable std::vector<std::string> requests;
+    mm6r::data::TileTable tileTable = mm6r::test::landAndWaterTiles();
+
+    [[nodiscard]] const mm6r::data::TileTable& tiles() const noexcept override { return tileTable; }
+
+    [[nodiscard]] Result<mm6r::data::IndoorMapFiles> indoor(std::string_view name) const override {
+        requests.emplace_back(name);
+        for (const auto& known : indoorNames) {
+            if (known == name) {
+                return mm6r::data::IndoorMapFiles{};
+            }
+        }
+        return mm6r::core::makeError("no such map", std::string(name));
+    }
+
+    [[nodiscard]] Result<mm6r::data::OutdoorMapFiles> outdoor(std::string_view name) const override {
+        requests.emplace_back(name);
+        for (const auto& known : waterMaps) {
+            if (known == name) {
+                return mm6r::data::OutdoorMapFiles{.geometry = mm6r::test::terrainOf(1), .state = {}};
+            }
+        }
+        for (const auto& known : outdoorNames) {
+            if (known == name) {
+                return mm6r::data::OutdoorMapFiles{.geometry = mm6r::test::terrainOf(0), .state = {}};
+            }
+        }
+        return mm6r::core::makeError("no such map", std::string(name));
+    }
+};
+
+} // namespace
+
+TEST_CASE("World enters a map by its file name") {
+    const FakeMaps maps;
+    World world(maps);
+    CHECK(world.mapFile().empty());
+    CHECK(world.outdoor() == nullptr);
+    CHECK(world.indoor() == nullptr);
+
+    REQUIRE(world.enter("OutE3.Odm", {.position = {100.0f, 200.0f, 160.0f}, .yaw = 1.5f}).ok());
+    CHECK(world.mapFile() == "oute3.odm");
+    CHECK(maps.requests.back() == "oute3");
+    CHECK(world.outdoor() != nullptr);
+    CHECK(world.indoor() == nullptr);
+    CHECK(world.party().position.y == doctest::Approx(200.0f));
+    CHECK(world.party().yaw == doctest::Approx(1.5f));
+
+    REQUIRE(world.enter("d01.blv", {}).ok());
+    CHECK(world.mapFile() == "d01.blv");
+    CHECK(world.indoor() != nullptr);
+    CHECK(world.outdoor() == nullptr);
+}
+
+TEST_CASE("World keeps its state when a map fails to load") {
+    const FakeMaps maps;
+    World world(maps);
+    REQUIRE(world.enter("oute3.odm", {.position = Vec3(5.0f)}).ok());
+    CHECK_FALSE(world.enter("nowhere.odm", {}).ok());
+    CHECK_FALSE(world.enter("readme.txt", {}).ok()); // neither *.odm nor *.blv
+    CHECK(world.mapFile() == "oute3.odm");
+    CHECK(world.outdoor() != nullptr);
+    CHECK(world.party().position.x == doctest::Approx(5.0f));
+}
+
+TEST_CASE("World::crossEdge moves the party to the neighbouring map") {
+    const FakeMaps maps;
+    World world(maps);
+    REQUIRE(world.enter("oute3.odm", {.position = {0.0f, 0.0f, 160.0f}, .yaw = 3.0f}).ok());
+
+    // Inside: nothing happens.
+    auto crossed = world.crossEdge();
+    REQUIRE(crossed.ok());
+    CHECK_FALSE(crossed.value());
+
+    // West of New Sorpigal lies Castle Ironfist.
+    world.placeParty({.position = {-32900.0f, 700.0f, 160.0f}, .yaw = 3.0f});
+    crossed = world.crossEdge();
+    REQUIRE(crossed.ok());
+    CHECK(crossed.value());
+    CHECK(world.mapFile() == "outd3.odm");
+    CHECK(world.party().position.x == doctest::Approx(32768.0f - 512.0f));
+    CHECK(world.party().position.y == doctest::Approx(700.0f));
+    CHECK(world.party().yaw == doctest::Approx(3.0f));
+
+    // And back east.
+    world.placeParty({.position = {32900.0f, 700.0f, 160.0f}});
+    REQUIRE(world.crossEdge().ok());
+    CHECK(world.mapFile() == "oute3.odm");
+}
+
+TEST_CASE("World::crossEdge goes to the diagonal map across a corner") {
+    const FakeMaps maps;
+    World world(maps);
+    REQUIRE(world.enter("oute3.odm", {}).ok());
+    world.placeParty({.position = {-32900.0f, 32900.0f, 0.0f}});
+    REQUIRE(world.crossEdge().ok());
+    CHECK(world.mapFile() == "outd2.odm");
+    CHECK(world.party().position.x == doctest::Approx(32768.0f - 512.0f));
+    CHECK(world.party().position.y == doctest::Approx(-32768.0f + 512.0f));
+}
+
+TEST_CASE("World::crossEdge holds the party at the border of the world") {
+    const FakeMaps maps;
+    World world(maps);
+    REQUIRE(world.enter("oute3.odm", {}).ok());
+    world.placeParty({.position = {33000.0f, -40000.0f, 50.0f}}); // past east and south: no maps there
+    const auto crossed = world.crossEdge();
+    REQUIRE(crossed.ok());
+    CHECK_FALSE(crossed.value());
+    CHECK(world.mapFile() == "oute3.odm");
+    CHECK(world.party().position.x == doctest::Approx(32768.0f));
+    CHECK(world.party().position.y == doctest::Approx(-32768.0f));
+    CHECK(world.party().position.z == doctest::Approx(50.0f));
+}
+
+TEST_CASE("World::crossEdge cannot walk the sea between maps") {
+    FakeMaps maps;
+    maps.waterMaps = {"oute2"};
+    World world(maps);
+    REQUIRE(world.enter("oute2.odm", {}).ok());
+    world.placeParty({.position = {-32900.0f, 0.0f, 0.0f}});
+    const auto crossed = world.crossEdge();
+    REQUIRE(crossed.ok());
+    CHECK_FALSE(crossed.value());
+    CHECK(world.mapFile() == "oute2.odm");
+    CHECK(world.party().position.x == doctest::Approx(-32768.0f));
+}
+
+TEST_CASE("World::crossEdge does nothing indoors") {
+    const FakeMaps maps;
+    World world(maps);
+    REQUIRE(world.enter("d01.blv", {.position = {40000.0f, 0.0f, 0.0f}}).ok());
+    const auto crossed = world.crossEdge();
+    REQUIRE(crossed.ok());
+    CHECK_FALSE(crossed.value());
+    CHECK(world.party().position.x == doctest::Approx(40000.0f));
+}
+
+TEST_CASE("game: World loads the maps of games.lod" * doctest::skip(!mm6r::test::hasData())) {
+    const auto maps = mm6r::game::LodMapSource::open(*mm6r::test::dataPath());
+    REQUIRE(maps.ok());
+    World world(maps.value());
+    REQUIRE(world.enter("OutE3.Odm", {}).ok());
+    REQUIRE(world.outdoor() != nullptr);
+    CHECK_FALSE(world.outdoor()->geometry.models.empty());
+    world.placeParty({.position = {-33000.0f, 0.0f, 0.0f}});
+    const auto crossed = world.crossEdge();
+    REQUIRE(crossed.ok());
+    CHECK(crossed.value());
+    CHECK(world.mapFile() == "outd3.odm");
+    REQUIRE(world.enter("d01.blv", {}).ok());
+    REQUIRE(world.indoor() != nullptr);
+    CHECK_FALSE(world.indoor()->geometry.faces.empty());
+}

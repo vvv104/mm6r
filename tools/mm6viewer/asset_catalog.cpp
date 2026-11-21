@@ -229,63 +229,11 @@ std::vector<core::Image> AssetCatalog::textureLevels(std::string_view name, bool
 }
 
 Result<AssetCatalog::OutdoorMap> AssetCatalog::outdoorMap(std::string_view name) const {
-    const std::string odmName = std::format("{}.odm", name);
-    const std::string ddmName = std::format("{}.ddm", name);
-    const auto odmEntry = m_games.data(odmName);
-    if (!odmEntry) {
-        return odmEntry.error();
-    }
-    const auto odmBytes = data::unpackMapEntry(odmEntry.value(), odmName);
-    if (!odmBytes) {
-        return odmBytes.error();
-    }
-    auto geometry = data::parseOdm(odmBytes.value(), odmName);
-    if (!geometry) {
-        return geometry.error();
-    }
-    const auto ddmEntry = m_games.data(ddmName);
-    if (!ddmEntry) {
-        return ddmEntry.error();
-    }
-    const auto ddmBytes = data::unpackMapEntry(ddmEntry.value(), ddmName);
-    if (!ddmBytes) {
-        return ddmBytes.error();
-    }
-    auto state = data::parseDdm(ddmBytes.value(), ddmName);
-    if (!state) {
-        return state.error();
-    }
-    return OutdoorMap{.geometry = std::move(geometry).value(), .state = std::move(state).value()};
+    return data::loadOutdoorMap(m_games, name);
 }
 
 Result<AssetCatalog::IndoorMap> AssetCatalog::indoorMap(std::string_view name) const {
-    const std::string blvName = std::format("{}.blv", name);
-    const std::string dlvName = std::format("{}.dlv", name);
-    const auto blvEntry = m_games.data(blvName);
-    if (!blvEntry) {
-        return blvEntry.error();
-    }
-    const auto blvBytes = data::unpackMapEntry(blvEntry.value(), blvName);
-    if (!blvBytes) {
-        return blvBytes.error();
-    }
-    auto geometry = data::parseBlv(blvBytes.value(), blvName);
-    if (!geometry) {
-        return geometry.error();
-    }
-    const auto dlvEntry = m_games.data(dlvName);
-    if (!dlvEntry) {
-        return dlvEntry.error();
-    }
-    const auto dlvBytes = data::unpackMapEntry(dlvEntry.value(), dlvName);
-    if (!dlvBytes) {
-        return dlvBytes.error();
-    }
-    auto state = data::parseDlv(dlvBytes.value(), geometry.value(), dlvName);
-    if (!state) {
-        return state.error();
-    }
-    return IndoorMap{.geometry = std::move(geometry).value(), .state = std::move(state).value()};
+    return data::loadIndoorMap(m_games, name);
 }
 
 } // namespace mm6r::tools

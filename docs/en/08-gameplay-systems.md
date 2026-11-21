@@ -7,6 +7,8 @@
 - Current map: static part (from ODM/BLV) + delta (DDM/DLV) + our changes.
 - Visited maps keep their deltas in the save.
 - Global: party, time, quest bits, auto-notes, reputation, event variables.
+- State in M5 (`game/world.h`): `game::World` holds the current map — its static part and initial state, read by `data::loadOutdoorMap` / `data::loadIndoorMap` through a `game::MapSource` (`game::LodMapSource` over `games.lod`; a fake one in tests) — and the party's placement: the position of its feet in map units and its yaw in radians, 0 along +x (east), counter-clockwise. `World::enter(file, placement)` loads a `*.odm` or a `*.blv` by the extension of the file name, as `MapStats.txt` names the maps.
+- Outdoor maps form a grid named `out<column><row>.odm`: columns a–e from west to east, rows 1–3 from north to south (the names of the 15 maps; New Sorpigal `oute3` borders Castle Ironfist `outd3` to the west and the Misty Islands `oute2` to the north, as the original's roads and boats go). Maps are left in three ways, each taking its own number of days: on foot across the edge (5 days to a neighbour, per published walkthroughs), by coach from the stables and by boat from the docks (houses with a schedule by weekday; M6). On foot, a party that leaves the map's square (±32 768 units) enters the neighbour on that side, across a corner the diagonal one, and appears one cell (512 units) inside the opposite edge, the other coordinate kept (`World::crossEdge`). It is held inside at the border of the world and over water: the sea between maps cannot be walked, not even with Water Walk, which ends before the journey does. The original's edge and arrival points are an open question.
 
 ## Party and characters
 
