@@ -1,5 +1,7 @@
 #include "mm6r/game/collision.h"
 
+#include "mm6r/game/party_motion.h"
+
 #include <glm/geometric.hpp>
 
 #include <algorithm>
@@ -76,7 +78,8 @@ bool insideFromAbove(std::span<const Vec3> points, Vec2 point) {
 
 } // namespace
 
-Collider Collider::outdoor(const data::OdmMap& map, const data::DecorationList& kinds) {
+Collider Collider::outdoor(const data::OdmMap& map, const data::DecorationList& kinds,
+                           std::span<const data::DlvMonster> monsters) {
     Collider collider;
     std::vector<Vec3> points;
     for (const auto& model : map.models) {
@@ -103,6 +106,15 @@ Collider Collider::outdoor(const data::OdmMap& map, const data::DecorationList& 
                               static_cast<float>(decoration.position[1]),
                               static_cast<float>(decoration.position[2])},
                              static_cast<float>(kind->radius), static_cast<float>(kind->height));
+    }
+    for (const auto& monster : monsters) {
+        if (monster.radius == 0) {
+            continue;
+        }
+        Vec3 base{static_cast<float>(monster.position[0]), static_cast<float>(monster.position[1]),
+                  static_cast<float>(monster.position[2])};
+        base.z = std::max(base.z, terrainHeight(map, base));
+        collider.addCylinder(base, static_cast<float>(monster.radius), static_cast<float>(monster.height));
     }
     return collider;
 }

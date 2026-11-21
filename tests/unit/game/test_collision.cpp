@@ -118,8 +118,24 @@ TEST_CASE("Collider::outdoor takes the model faces and the decorations with a ra
         map.decorations.push_back(decoration);
     }
 
-    const Collider collider = Collider::outdoor(map, kinds.value());
+    const Collider collider = Collider::outdoor(map, kinds.value(), {});
     CHECK(collider.wallCount() == 1);
     CHECK(collider.floorCount() == 1);
     CHECK(collider.cylinderCount() == 1);
+}
+
+TEST_CASE("Collider::outdoor makes the monsters and people of the map cylinders on the ground") {
+    mm6r::data::OdmMap map;
+    map.heights.assign(mm6r::data::kOdmCells * mm6r::data::kOdmCells, 5); // terrain at 160
+    std::vector<mm6r::data::DlvMonster> monsters(2);
+    monsters[0].radius = 50;
+    monsters[0].height = 180;
+    monsters[0].position = {1000, 0, 0};   // stored under the ground
+    monsters[1].position = {2000, 0, 160}; // no radius: left out
+
+    const Collider collider = Collider::outdoor(map, mm6r::data::DecorationList{}, monsters);
+    CHECK(collider.cylinderCount() == 1);
+    // Standing on the terrain, it blocks a party walking there.
+    const Vec3 pushed = collider.pushOut({1060.0f, 0.0f, 160.0f}, 40.0f, 192.0f, 32.0f);
+    CHECK(pushed.x == doctest::Approx(1090.0f));
 }
