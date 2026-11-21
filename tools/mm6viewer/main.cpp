@@ -269,10 +269,7 @@ public:
         }
         if (maps() && m_scene) {
             if (m_background) {
-                const float brightness =
-                    m_lighting ? (mm6r::assets::kDarknessLevels - mm6r::assets::outdoorDarkness(m_hour)) /
-                                     mm6r::assets::kDarknessLevels
-                               : 1.0f;
+                const float brightness = m_lighting ? mm6r::assets::outdoorSkyBrightness(m_hour) : 1.0f;
                 m_background->draw(m_camera, viewport, m_mapSeconds, m_cloudFlow, m_waterFlow, brightness);
             }
             m_scene->draw(m_camera, viewport,

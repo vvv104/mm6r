@@ -7,23 +7,31 @@
 
 using mm6r::Vec3;
 using mm6r::assets::outdoorDarkness;
+using mm6r::assets::outdoorSkyBrightness;
 using mm6r::assets::partyLight;
 using mm6r::assets::shadeUniform;
 
-TEST_CASE("outdoorDarkness follows the hour") {
-    CHECK(outdoorDarkness(12.0f) == doctest::Approx(0.0f));
-    CHECK(outdoorDarkness(19.0f) == doctest::Approx(0.0f));
-    CHECK(outdoorDarkness(20.0f) == doctest::Approx(7.0f));
-    CHECK(outdoorDarkness(20.5f) == doctest::Approx(17.5f));
-    CHECK(outdoorDarkness(21.0f) == doctest::Approx(28.0f));
-    CHECK(outdoorDarkness(23.5f) == doctest::Approx(28.0f));
+TEST_CASE("outdoorDarkness follows the sun by day and holds at night") {
+    CHECK(outdoorDarkness(13.0f) == doctest::Approx(0.0f));     // midday
+    CHECK(outdoorDarkness(5.0f) == doctest::Approx(20.0f));     // sunrise
+    CHECK(outdoorDarkness(9.0f) == doctest::Approx(5.85786f));  // 20 (1 - sin 45°)
+    CHECK(outdoorDarkness(17.0f) == doctest::Approx(5.85786f)); // symmetric about 13:00
+    CHECK(outdoorDarkness(20.99f) == doctest::Approx(20.0f).epsilon(0.01));
+    CHECK(outdoorDarkness(21.0f) == doctest::Approx(28.0f)); // night
     CHECK(outdoorDarkness(2.0f) == doctest::Approx(28.0f));
-    CHECK(outdoorDarkness(4.5f) == doctest::Approx(28.0f));
-    CHECK(outdoorDarkness(5.0f) == doctest::Approx(20.0f)); // night ends at 5:00
-    CHECK(outdoorDarkness(6.0f) == doctest::Approx(7.0f));  // as 20:00
-    CHECK(outdoorDarkness(7.0f) == doctest::Approx(0.0f));
+    CHECK(outdoorDarkness(4.99f) == doctest::Approx(28.0f));
     CHECK(outdoorDarkness(26.0f) == doctest::Approx(28.0f)); // wraps
-    CHECK(outdoorDarkness(-4.0f) == doctest::Approx(7.0f));
+    CHECK(outdoorDarkness(-11.0f) == doctest::Approx(0.0f));
+}
+
+TEST_CASE("outdoorSkyBrightness stays full by day and dims around night") {
+    CHECK(outdoorSkyBrightness(12.0f) == doctest::Approx(1.0f));
+    CHECK(outdoorSkyBrightness(20.0f) == doctest::Approx(1.0f));
+    CHECK(outdoorSkyBrightness(20.8f) == doctest::Approx(0.37f));
+    CHECK(outdoorSkyBrightness(21.0f) == doctest::Approx(0.1f));
+    CHECK(outdoorSkyBrightness(23.0f) == doctest::Approx(0.1f));
+    CHECK(outdoorSkyBrightness(5.0f) == doctest::Approx(0.43f));
+    CHECK(outdoorSkyBrightness(6.0f) == doctest::Approx(1.0f));
 }
 
 TEST_CASE("partyLight shines only at night, 21:00 to 5:00") {
