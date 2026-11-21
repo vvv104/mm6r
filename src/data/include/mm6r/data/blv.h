@@ -34,14 +34,16 @@ namespace mm6r::data {
 //   u32 count, sectors, 116 bytes each: u32 flags; 11 x (u16 count, u16
 //     padding, u32 pointer) for floors, walls, ceilings, fluids, portals,
 //     faces (padding: non-BSP face count), cylinder faces, cogs, decorations,
-//     markers, lights; 6 x i16; bounding box 6 x i16
+//     markers, lights; 3 x i16; i16 darkness (+0x62); 2 x i16; bounding box
+//     6 x i16
 //   sector data: u16 ids of floors..markers (no cylinder faces) of every
 //     sector; then sector light data: u16 light ids of every sector
 //   u32 door count (doors are in *.dlv)
 //   u32 count, decorations, 28 bytes each (+0 u16 description id, +2 u16
 //     flags, +4 3 x i32 position, +16 i32 rotation, +20 4 x u16); then
 //     char[32] name per decoration
-//   u32 count, lights, 12 bytes each: 3 x i16 position, 3 x i16
+//   u32 count, lights, 12 bytes each: 3 x i16 position, i16 (0), i16
+//     brightness, i16 radius
 //   u32 count, BSP nodes: i16 front, back, coplanar offset, coplanar count
 //   u32 count, spawns, 20 bytes each: 3 x i32 position, u16 radius, kind,
 //     index, attributes
@@ -120,7 +122,11 @@ struct BlvSector {
     std::vector<std::uint16_t> decorations;
     std::vector<std::uint16_t> markers;
     std::vector<std::uint16_t> lights;
-    std::array<std::int16_t, 6> unknown5C{};
+    std::array<std::int16_t, 3> unknown5C{};
+    // Darkness the sector fades to with distance, 0 (none) to 31 (black)
+    // (05-rendering.md).
+    std::int16_t darkness = 0;
+    std::array<std::int16_t, 2> unknown64{};
     BlvBox bounds;
 };
 
@@ -135,7 +141,9 @@ struct BlvDecoration {
 
 struct BlvLight {
     std::array<std::int16_t, 3> position{};
-    std::array<std::int16_t, 3> unknown06{};
+    std::int16_t unknown06 = 0;  // 0, or 8 in a few maps
+    std::int16_t brightness = 0; // 31; -31 once (open-questions.md)
+    std::int16_t radius = 0;     // map units
 };
 
 struct BlvBspNode {

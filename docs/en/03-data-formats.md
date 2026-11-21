@@ -81,11 +81,11 @@ BLV layout, verified on all 52 `*.blv` of `games.lod` (M3; every file is consume
 | Face data | per face 6 arrays of `vertex count + 1` i16: vertex ids, x, y, z displacements, texture u, texture v; the last vertex repeats the first. Two faces (`d18`, `d19`) have 0 vertices and a garbage id |
 | Face textures | 10-byte name per face (bitmaps.lod) |
 | Face extras | u32 count, 36 bytes each (face id at +12, texture delta u, v at +20, +22, event id at +26, the rest not interpreted), then a 10-byte name per extra (mostly empty) |
-| Sectors | u32 count, 116 bytes each: u32 flags, 11 lists (u16 count, padding, run-time pointer): floors, walls, ceilings, fluids, portals, faces (the padding holds the count of non-BSP faces), cylinder faces, cogs, decorations, markers, lights; then 6 × i16 (not interpreted; observed -30000, 0, 0, 16, BSP node, 0) and the bounding box |
+| Sectors | u32 count, 116 bytes each: u32 flags, 11 lists (u16 count, padding, run-time pointer): floors, walls, ceilings, fluids, portals, faces (the padding holds the count of non-BSP faces), cylinder faces, cogs, decorations, markers, lights; then 3 × i16 (not interpreted; observed -30000, 0, 0), i16 darkness 0–31 (7–31 observed; the lighting, see 05), 2 × i16 (BSP node, 0) and the bounding box |
 | Sector data | u16 ids of the 9 lists floors…markers of every sector (cylinder faces are not stored); then the light ids of every sector |
 | Doors | u32 count only (the doors are in `*.dlv`) |
 | Decorations | u32 count, 28 bytes each: u16 description id (0 in the file; the name selects the description), u16 flags, 3 × i32 position, i32 rotation, 4 × u16 not interpreted; then a 32-byte name per decoration (`ddeclist.bin`) |
-| Lights | u32 count, 12 bytes each: 3 × i16 position, 3 × i16 not interpreted (observed 0, 31, 256) |
+| Lights | u32 count, 12 bytes each: 3 × i16 position, i16 (0; 8 in four maps), i16 brightness (31; -31 once, in `d10`), i16 radius (8–768) |
 | BSP | u32 count, 8 bytes each: i16 front, back, first coplanar face, coplanar face count |
 | Spawns | u32 count, 20 bytes each: 3 × i32 position, u16 radius, kind, index, attributes |
 | Outlines (map) | u32 count, 12 bytes each: u16 vertex 1, 2, face 1, 2, i16 z, u16 flags |

@@ -63,7 +63,7 @@ conan install . -pr:a conan/profiles/release --output-folder=build/release --bui
 cmake --preset release && cmake --build --preset release
 python scripts/check_repository.py   # no original data, no machine-specific paths
 ./build/dev/apps/mm6r/mm6r            # run the game (M0: window cleared to a colour, Esc quits)
-./build/dev/tools/mm6viewer/mm6viewer /path/to/mm6 [textures|icons|sprites|animations <name> | maps <name> [x y z yaw]]   # asset and map browser
+./build/dev/tools/mm6viewer/mm6viewer [--no-interface] /path/to/mm6 [textures|icons|sprites|animations <name> | maps <name> [x y z yaw]]   # asset and map browser
 ```
 
 The presets use Ninja. On Windows, run CMake from a Visual Studio developer

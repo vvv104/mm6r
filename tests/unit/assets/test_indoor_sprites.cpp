@@ -30,10 +30,15 @@ Tables tables() {
     auto frames = mm6r::data::SpriteFrameTable::parse(mm6r::test::spriteFrameTable({
         {.group = "lamp",
          .sprite = "lamp0",
-         .flags = SpriteFrame::kFirst | SpriteFrame::kHasMore | SpriteFrame::kSingleImage,
+         .flags =
+             SpriteFrame::kFirst | SpriteFrame::kHasMore | SpriteFrame::kSingleImage | SpriteFrame::kLuminous,
          .palette = 12,
          .time = 2},
-        {.group = "", .sprite = "lamp1", .flags = SpriteFrame::kSingleImage, .palette = 12, .time = 2},
+        {.group = "",
+         .sprite = "lamp1",
+         .flags = SpriteFrame::kSingleImage | SpriteFrame::kLuminous,
+         .palette = 12,
+         .time = 2},
         {.group = "rat1st",
          .sprite = "rat1st",
          .flags = SpriteFrame::kFirst | 0xE000,
@@ -43,7 +48,7 @@ Tables tables() {
     }));
     auto decorations = mm6r::data::DecorationList::parse(mm6r::test::decorationList({
         {.name = "Start", .spriteFrame = 0, .flags = mm6r::data::DecorationDesc::kMarker},
-        {.name = "Lamp", .spriteFrame = 0},
+        {.name = "Lamp", .spriteFrame = 0, .lightRadius = 256},
     }));
     auto monsters =
         mm6r::data::MonsterList::parse(mm6r::test::monsterList({{.name = "RatA", .standing = "rat1st"}}));
@@ -69,6 +74,9 @@ TEST_CASE("buildIndoorSprites places decorations and monsters with their sprite 
     mm6r::data::BlvMap map;
     map.decorations = {decoration("Start", 0, 0, 0, 0), decoration("LAMP", 100, 200, 30, 512),
                        decoration("Unknown", 5, 5, 5, 0)};
+    map.sectors.resize(5);
+    map.sectors[2].darkness = 22;
+    map.sectors[4].darkness = 9;
     mm6r::data::DlvMap state;
     state.monsters.resize(1);
     state.monsters[0].name = "Big Rat";
@@ -91,6 +99,8 @@ TEST_CASE("buildIndoorSprites places decorations and monsters with their sprite 
     CHECK(lamp.yaw == doctest::Approx(kPi / 2.0f));
     CHECK(lamp.firstFrame == 0);
     CHECK(lamp.sector == 2);
+    CHECK(lamp.darkness == doctest::Approx(22.0f));
+    CHECK(lamp.lightRadius == doctest::Approx(256.0f));
 
     const auto& rat = sprites[1];
     CHECK(rat.kind == SpritePlacement::Kind::Monster);
@@ -100,6 +110,16 @@ TEST_CASE("buildIndoorSprites places decorations and monsters with their sprite 
     CHECK(rat.yaw == doctest::Approx(kPi));
     CHECK(rat.firstFrame == 2);
     CHECK(rat.sector == 4);
+    CHECK(rat.darkness == doctest::Approx(9.0f));
+    CHECK(rat.lightRadius == doctest::Approx(0.0f));
+
+    // Only the lamp gives light.
+    const auto lights = mm6r::assets::spriteLights(sprites);
+    REQUIRE(lights.size() == 1);
+    CHECK(lights[0].position.x == doctest::Approx(100.0f));
+    CHECK(lights[0].radius == doctest::Approx(256.0f));
+    CHECK(lights[0].brightness == doctest::Approx(31.0f));
+    CHECK(lights[0].sector == 2);
 
     CHECK(mm6r::assets::buildIndoorSprites(map, nullptr, t.decorations, t.monsters, t.frames, sectorOf)
               .size() == 1);
@@ -124,6 +144,7 @@ TEST_CASE("spriteImage picks the frame by time and the image by view") {
     CHECK_FALSE(image.mirrored);
     CHECK(image.paletteId == 12);
     CHECK(image.scale == doctest::Approx(1.0f));
+    CHECK(image.luminous);
     CHECK(mm6r::assets::spriteImage(t.frames, 0, 0.125, 3).sprite == "lamp1"); // 2 units at 16 per second
     CHECK(mm6r::assets::spriteImage(t.frames, 0, 0.25, 3).sprite == "lamp0");
 
@@ -132,5 +153,6 @@ TEST_CASE("spriteImage picks the frame by time and the image by view") {
     CHECK(image.mirrored);
     CHECK(image.paletteId == 40);
     CHECK(image.scale == doctest::Approx(0.5f));
+    CHECK_FALSE(image.luminous);
     CHECK(mm6r::assets::spriteImage(t.frames, 2, 1.0, 0).sprite == "rat1st0");
 }

@@ -151,6 +151,10 @@ inline std::vector<std::byte> writeBlv(const data::BlvMap& map) {
         for (const auto v : sector.unknown5C) {
             out.put(v);
         }
+        out.put(sector.darkness);
+        for (const auto v : sector.unknown64) {
+            out.put(v);
+        }
         putBox(out, sector.bounds);
     }
     out.bytes(sectorData.take());
@@ -176,9 +180,9 @@ inline std::vector<std::byte> writeBlv(const data::BlvMap& map) {
         for (const auto p : light.position) {
             out.put(p);
         }
-        for (const auto u : light.unknown06) {
-            out.put(u);
-        }
+        out.put(light.unknown06);
+        out.put(light.brightness);
+        out.put(light.radius);
     }
     out.put(static_cast<std::uint32_t>(map.bspNodes.size()));
     for (const auto& node : map.bspNodes) {

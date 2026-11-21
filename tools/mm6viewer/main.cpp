@@ -3,6 +3,7 @@
 //
 //   mm6viewer <game dir> [textures|icons|sprites|animations|maps <name>]
 
+#include "mm6r/assets/indoor_lighting.h"
 #include "mm6r/assets/indoor_mesh.h"
 #include "mm6r/assets/indoor_sprites.h"
 #include "mm6r/core/log.h"
@@ -29,6 +30,7 @@
 #include <cmath>
 #include <cstdio>
 #include <exception>
+#include <filesystem>
 #include <format>
 #include <map>
 #include <memory>
@@ -115,6 +117,12 @@ public:
         m_camera.position = position;
         m_camera.yaw = yawDegrees * std::numbers::pi_v<float> / 180.0f;
         m_camera.pitch = 0.0f;
+    }
+
+    void hideInterface(bool hide) { m_hideInterface = hide; }
+
+    [[nodiscard]] render::IndoorLighting lighting() const {
+        return {.enabled = m_lighting, .lights = m_nearLights};
     }
 
     void draw(float deltaSeconds) {
@@ -204,6 +212,8 @@ public:
         if (m_culling && m_cameraSector) {
             m_visible = render::visibleSectors(*m_geometry, m_camera, m_aspect, *m_cameraSector);
         }
+        m_nearLights =
+            mm6r::assets::nearestLights(m_lights, m_visible, m_camera.position, render::kMaxLights);
     }
 
     // Between Renderer::beginFrame and the ImGui layer.
@@ -217,9 +227,11 @@ public:
                            .sectors = &m_visible,
                            .textured = m_textured,
                            .wireframe = m_wireframe,
-                           .portals = m_portals});
+                           .portals = m_portals,
+                           .lighting = lighting()});
             if (m_showSprites && m_billboards) {
-                m_billboards->draw(m_camera, m_sprites, m_catalog.frames(), m_mapSeconds, m_visible);
+                m_billboards->draw(m_camera, m_sprites, m_catalog.frames(), m_mapSeconds, m_visible,
+                                   lighting());
             }
         }
     }
@@ -270,6 +282,8 @@ private:
         m_scene.reset();
         m_geometry.reset();
         m_sprites.clear();
+        m_lights.clear();
+        m_nearLights.clear();
         m_visible.clear();
         m_cameraSector.reset();
         m_mapStatus.clear();
@@ -312,6 +326,7 @@ private:
         m_scene = std::move(scene).value();
         m_geometry = map.value().geometry;
         const auto& geometry = *m_geometry;
+
         m_spawnSectors.clear();
         for (const auto& spawn : geometry.spawns) {
             const mm6r::Vec3 point(static_cast<float>(spawn.position[0]),
@@ -322,6 +337,9 @@ private:
         m_sprites = mm6r::assets::buildIndoorSprites(
             geometry, &map.value().state, m_catalog.decorations(), m_catalog.monsters(), m_catalog.frames(),
             [&geometry](mm6r::Vec3 point) { return render::findSector(geometry, point); });
+        m_lights = mm6r::assets::indoorLights(geometry);
+        const auto decorationLights = mm6r::assets::spriteLights(m_sprites);
+        m_lights.insert(m_lights.end(), decorationLights.begin(), decorationLights.end());
         if (!m_billboards) {
             auto billboards =
                 render::SpriteBillboards::create([this](std::string_view sprite, int paletteId) {
@@ -385,6 +403,8 @@ private:
     }
 
     void drawDebugControls() {
+        ImGui::Checkbox("lighting", &m_lighting);
+        ImGui::SameLine();
         ImGui::Checkbox("portal culling", &m_culling);
         ImGui::SameLine();
         ImGui::Checkbox("textures", &m_textured);
@@ -412,6 +432,7 @@ private:
         ImGui::Text("%zu draw calls, %zu triangles, %zu of %zu sprites", m_scene->drawnCalls(),
                     m_scene->drawnTriangles(), m_billboards ? m_billboards->drawnSprites() : std::size_t{0},
                     m_sprites.size());
+        ImGui::Text("%zu of %zu lights used", m_nearLights.size(), m_lights.size());
     }
 
     // Screen position of a map point; nullopt if it is behind the camera.
@@ -747,7 +768,10 @@ private:
     bool m_sectorNumbers = false;
     bool m_showSprites = true;
     bool m_showSpawns = false;
-    bool m_hideInterface = false;            // Tab on the map tab
+    bool m_lighting = true;
+    std::vector<mm6r::assets::PointLight> m_lights;     // of the selected map
+    std::vector<mm6r::assets::PointLight> m_nearLights; // the nearest ones of the drawn sectors
+    bool m_hideInterface = false;                       // Tab on the map tab
     std::vector<std::size_t> m_spawnSectors; // per spawn point of the selected map; 0: in no sector
     std::vector<mm6r::assets::SpritePlacement> m_sprites; // of the selected map
     std::unique_ptr<render::SpriteBillboards> m_billboards;
@@ -771,14 +795,23 @@ int fail(const mm6r::core::Error& error) {
 }
 
 int usage() {
-    std::fputs(
-        "usage: mm6viewer <game dir> [textures|icons|sprites|animations <name> | maps <name> [x y z yaw]]\n",
-        stderr);
+    std::fputs("usage: mm6viewer [--no-interface] <game dir> [textures|icons|sprites|animations <name> |\n"
+               "                 maps <name> [x y z yaw]]\n",
+               stderr);
     return 2;
 }
 
 int run(int argc, char** argv) {
-    const std::span<char*> args(argv, static_cast<std::size_t>(argc));
+    // --no-interface starts a map with the interface hidden (Tab shows it).
+    std::vector<std::string_view> args;
+    bool hideInterface = false;
+    for (const char* arg : std::span<char*>(argv, static_cast<std::size_t>(argc))) {
+        if (std::string_view(arg) == "--no-interface") {
+            hideInterface = true;
+        } else {
+            args.emplace_back(arg);
+        }
+    }
     // Optional camera for a map: x y z yaw (degrees).
     std::array<float, 4> camera{};
     const bool hasCamera = args.size() == 8;
@@ -792,7 +825,7 @@ int run(int argc, char** argv) {
     if (args.size() != 2 && args.size() != 4 && !hasCamera) {
         return usage();
     }
-    const auto catalog = AssetCatalog::open(args[1]);
+    const auto catalog = AssetCatalog::open(std::filesystem::path(args[1]));
     if (!catalog) {
         return fail(catalog.error());
     }
@@ -821,6 +854,7 @@ int run(int argc, char** argv) {
     if (hasCamera) {
         viewer.placeCameraAt({camera[0], camera[1], camera[2]}, camera[3]);
     }
+    viewer.hideInterface(hideInterface);
     auto last = std::chrono::steady_clock::now();
     bool running = true;
     while (running) {

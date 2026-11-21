@@ -2,6 +2,7 @@
 
 #include "mm6r/assets/indoor_mesh.h"
 
+#include <algorithm>
 #include <cmath>
 #include <numbers>
 
@@ -11,6 +12,11 @@ namespace {
 
 float angle(float units) {
     return units * 2.0f * std::numbers::pi_v<float> / kAngleUnitsPerTurn;
+}
+
+float darknessOf(const data::BlvMap& map, std::size_t sector) {
+    return sector != 0 && sector < map.sectors.size() ? static_cast<float>(map.sectors[sector].darkness)
+                                                      : 0.0f;
 }
 
 } // namespace
@@ -35,6 +41,8 @@ std::vector<SpritePlacement> buildIndoorSprites(const data::BlvMap& map, const d
         sprite.yaw = angle(static_cast<float>(decoration.rotation));
         sprite.firstFrame = desc->spriteFrame;
         sprite.sector = sectorOf(sprite.position).value_or(0);
+        sprite.darkness = darknessOf(map, sprite.sector);
+        sprite.lightRadius = static_cast<float>(std::max<std::int16_t>(desc->lightRadius, 0));
         sprite.name = desc->name;
         sprites.push_back(std::move(sprite));
     }
@@ -58,10 +66,24 @@ std::vector<SpritePlacement> buildIndoorSprites(const data::BlvMap& map, const d
         sprite.yaw = angle(static_cast<float>(monster.yaw));
         sprite.firstFrame = *group;
         sprite.sector = monster.sector > 0 ? static_cast<std::size_t>(monster.sector) : 0;
+        sprite.darkness = darknessOf(map, sprite.sector);
         sprite.name = monster.name;
         sprites.push_back(std::move(sprite));
     }
     return sprites;
+}
+
+std::vector<PointLight> spriteLights(std::span<const SpritePlacement> sprites) {
+    std::vector<PointLight> lights;
+    for (const auto& sprite : sprites) {
+        if (sprite.lightRadius > 0.0f) {
+            lights.push_back({.position = sprite.position,
+                              .radius = sprite.lightRadius,
+                              .brightness = kDarknessLevels,
+                              .sector = sprite.sector});
+        }
+    }
+    return lights;
 }
 
 int spriteView(Vec3 position, float yaw, Vec3 eye) {
@@ -83,7 +105,8 @@ SpriteImage spriteImage(const data::SpriteFrameTable& frames, std::size_t firstF
     return {.sprite = std::move(picture.sprite),
             .mirrored = picture.mirrored,
             .paletteId = frame.paletteId,
-            .scale = static_cast<float>(frame.scale) / 65536.0f};
+            .scale = static_cast<float>(frame.scale) / 65536.0f,
+            .luminous = frame.luminous()};
 }
 
 } // namespace mm6r::assets

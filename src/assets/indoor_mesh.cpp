@@ -112,6 +112,8 @@ IndoorMesh buildIndoorMesh(const data::BlvMap& map, const data::DlvMap* state,
             deltaV = static_cast<float>(map.faceExtras[face.extra].textureDeltaV);
         }
 
+        const float darkness =
+            face.sector < map.sectors.size() ? static_cast<float>(map.sectors[face.sector].darkness) : 0.0f;
         MeshBatch& batch = batches[face.texture];
         batch.texture = face.texture;
         if (batch.sectors.empty() || batch.sectors.back().sector != face.sector) {
@@ -129,7 +131,8 @@ IndoorMesh buildIndoorMesh(const data::BlvMap& map, const data::DlvMap* state,
                                       .y = p.y,
                                       .z = p.z,
                                       .u = (static_cast<float>(face.textureU[i]) + deltaU) / width,
-                                      .v = (static_cast<float>(face.textureV[i]) + deltaV) / height});
+                                      .v = (static_cast<float>(face.textureV[i]) + deltaV) / height,
+                                      .darkness = darkness});
             mesh.boundsMin = glm::min(mesh.boundsMin, p);
             mesh.boundsMax = glm::max(mesh.boundsMax, p);
             any = true;

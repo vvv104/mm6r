@@ -51,6 +51,13 @@ TEST_CASE("data: every BLV of games.lod parses" * doctest::skip(!mm6r::test::has
             for (const auto portal : sector.portals) {
                 CHECK(map.value().faces[portal].portal());
             }
+            CHECK(sector.darkness >= 0);
+            CHECK(sector.darkness <= 31);
+        }
+        for (const auto& light : map.value().lights) {
+            CHECK((light.unknown06 == 0 || light.unknown06 == 8));
+            CHECK((light.brightness == 31 || light.brightness == -31)); // -31 once, in d10
+            CHECK(light.radius > 0);
         }
         if (entry.name == "d01.blv") {
             CHECK(map.value().vertices.size() == 2287);

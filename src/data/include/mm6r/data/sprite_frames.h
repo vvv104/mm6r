@@ -29,6 +29,7 @@ namespace mm6r::data {
 // Source: observed on the 6455 frames of the MM6 dsft.bin (03-data-formats.md).
 struct SpriteFrame {
     static constexpr std::uint16_t kHasMore = 0x0001;     // the group continues with the next frame
+    static constexpr std::uint16_t kLuminous = 0x0002;    // shown at full brightness (with a glow radius)
     static constexpr std::uint16_t kFirst = 0x0004;       // first frame of a group
     static constexpr std::uint16_t kSingleImage = 0x0010; // one image for all directions
 
@@ -44,6 +45,7 @@ struct SpriteFrame {
     [[nodiscard]] bool first() const noexcept { return (flags & kFirst) != 0; }
     [[nodiscard]] bool hasMore() const noexcept { return (flags & kHasMore) != 0; }
     [[nodiscard]] bool singleImage() const noexcept { return (flags & kSingleImage) != 0; }
+    [[nodiscard]] bool luminous() const noexcept { return (flags & kLuminous) != 0; }
 
     // Image of a view direction 0..7 (0: front, 4: back). Without
     // kSingleImage, directions 0..4 are the sprites <sprite>0..<sprite>4 and
