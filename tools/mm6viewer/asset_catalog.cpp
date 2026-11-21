@@ -57,12 +57,22 @@ Result<data::Palette> loadPalette(const data::LodArchive& bitmaps, int id) {
     return data::decodeLodPalette(entry.value(), name);
 }
 
+// The unpacked contents of the data file `name` of an archive.
+Result<std::vector<std::byte>> dataFile(const data::LodArchive& archive, const std::string& name) {
+    const auto entry = archive.data(name);
+    if (!entry) {
+        return entry.error();
+    }
+    return data::unpackDataFile(entry.value(), name);
+}
+
 } // namespace
 
 AssetCatalog::AssetCatalog(data::LodArchive bitmaps, data::LodArchive icons, data::LodArchive sprites,
-                           data::LodArchive games, data::SpriteFrameTable frames)
+                           data::LodArchive games, data::SpriteFrameTable frames,
+                           data::TextureFrameTable textureFrames)
     : m_bitmaps(std::move(bitmaps)), m_icons(std::move(icons)), m_sprites(std::move(sprites)),
-      m_games(std::move(games)), m_frames(std::move(frames)) {
+      m_games(std::move(games)), m_frames(std::move(frames)), m_textureFrames(std::move(textureFrames)) {
     m_names[static_cast<std::size_t>(Kind::Texture)] = namesOf(m_bitmaps, data::LodEntryKind::Image);
     m_names[static_cast<std::size_t>(Kind::Icon)] = namesOf(m_icons, data::LodEntryKind::Image);
     m_names[static_cast<std::size_t>(Kind::Sprite)] = namesOf(m_sprites, data::LodEntryKind::Sprite);
@@ -106,11 +116,7 @@ Result<AssetCatalog> AssetCatalog::open(const std::filesystem::path& gameDir) {
     if (!games) {
         return games.error();
     }
-    const auto dsftEntry = icons.value().data("dsft.bin");
-    if (!dsftEntry) {
-        return dsftEntry.error();
-    }
-    const auto dsft = data::unpackDataFile(dsftEntry.value(), "dsft.bin");
+    const auto dsft = dataFile(icons.value(), "dsft.bin");
     if (!dsft) {
         return dsft.error();
     }
@@ -118,8 +124,17 @@ Result<AssetCatalog> AssetCatalog::open(const std::filesystem::path& gameDir) {
     if (!frames) {
         return frames.error();
     }
+    const auto dtft = dataFile(icons.value(), "dtft.bin");
+    if (!dtft) {
+        return dtft.error();
+    }
+    auto textureFrames = data::TextureFrameTable::parse(dtft.value());
+    if (!textureFrames) {
+        return textureFrames.error();
+    }
     return AssetCatalog(std::move(bitmaps).value(), std::move(icons).value(), std::move(sprites).value(),
-                        std::move(games).value(), std::move(frames).value());
+                        std::move(games).value(), std::move(frames).value(),
+                        std::move(textureFrames).value());
 }
 
 std::span<const std::string> AssetCatalog::names(Kind kind) const {

@@ -40,9 +40,6 @@ namespace render = mm6r::render;
 
 constexpr mm6r::u32 kBackground = 0x202020ff;
 
-// Assumed unit of dsft.bin frame times: 1/16 s (open-questions.md).
-constexpr double kFrameUnitsPerSecond = 16.0;
-
 constexpr std::array<const char*, 5> kTabs{"Textures", "Icons", "Sprites", "Animations", "Maps"};
 constexpr int kAnimationsTab = 3;
 constexpr int kMapsTab = 4;
@@ -178,6 +175,7 @@ public:
         if (!maps() || !m_scene) {
             return;
         }
+        m_mapSeconds += static_cast<double>(deltaSeconds);
         const float step = kCameraSpeed * (m_fast ? kFastFactor : 1.0f) * deltaSeconds;
         const auto axis = [](bool plus, bool minus) { return (plus ? 1.0f : 0.0f) - (minus ? 1.0f : 0.0f); };
         m_camera.move(axis(m_forward, m_back) * step, axis(m_right, m_left) * step,
@@ -187,7 +185,7 @@ public:
     // Between Renderer::beginFrame and the ImGui layer.
     void drawWorld(mm6r::IVec2 viewport) const {
         if (maps() && m_scene) {
-            m_scene->draw(m_camera, viewport);
+            m_scene->draw(m_camera, viewport, m_mapSeconds);
         }
     }
 
@@ -233,6 +231,7 @@ private:
         m_image.reset();
         m_level = 0;
         m_time = 0.0;
+        m_mapSeconds = 0.0;
         m_scene.reset();
         m_mapStatus.clear();
         if (maps() && item >= 0) {
@@ -263,7 +262,8 @@ private:
                     return std::nullopt;
                 }
                 return mm6r::IVec2(static_cast<int>(l[0].width()), static_cast<int>(l[0].height()));
-            });
+            },
+            &m_catalog.textureFrames());
         auto scene =
             render::IndoorScene::create(mesh, [&](std::string_view texture) { return levels(texture); });
         if (!scene) {
@@ -491,7 +491,8 @@ private:
         ImGui::SetNextItemWidth(em(12.0f));
         ImGui::Combo("direction", &m_direction, kDirections.data(), static_cast<int>(kDirections.size()));
         if (m_playing) {
-            m_time += static_cast<double>(deltaSeconds) * kFrameUnitsPerSecond * static_cast<double>(m_speed);
+            m_time += static_cast<double>(deltaSeconds) * mm6r::assets::kFrameTimeUnitsPerSecond *
+                      static_cast<double>(m_speed);
         }
         const std::size_t current = mm6r::data::frameAt(group, static_cast<mm6r::i64>(m_time));
 
@@ -556,6 +557,7 @@ private:
     bool m_playing = true;
     float m_speed = 1.0f;
     double m_time = 0.0;
+    double m_mapSeconds = 0.0; // since the selected map was opened
     std::map<std::string, Picture> m_pictures;
     std::unique_ptr<render::IndoorScene> m_scene; // selected map
     std::string m_mapStatus;

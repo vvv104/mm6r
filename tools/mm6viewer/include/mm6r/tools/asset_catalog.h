@@ -7,6 +7,7 @@
 #include "mm6r/data/lod_archive.h"
 #include "mm6r/data/lod_image.h"
 #include "mm6r/data/sprite_frames.h"
+#include "mm6r/data/texture_frames.h"
 
 #include <array>
 #include <cstddef>
@@ -21,8 +22,8 @@ namespace mm6r::tools {
 
 // What mm6viewer can show from a game folder: the images of bitmaps.lod
 // (textures) and icons.lod (icons), the sprites of sprites.lod, the
-// animations of dsft.bin and the indoor maps of games.lod. Lists are sorted
-// by name ignoring case.
+// animations of dsft.bin, the animated textures of dtft.bin and the indoor maps of games.lod. Lists are
+// sorted by name ignoring case.
 class AssetCatalog {
 public:
     enum class Kind : std::uint8_t { Texture, Icon, Sprite };
@@ -44,6 +45,9 @@ public:
 
     [[nodiscard]] const data::SpriteFrameTable& frames() const noexcept { return m_frames; }
 
+    // Animated textures (dtft.bin).
+    [[nodiscard]] const data::TextureFrameTable& textureFrames() const noexcept { return m_textureFrames; }
+
     // First frame of every animation group, sorted by group name.
     [[nodiscard]] std::span<const std::size_t> animations() const noexcept { return m_animations; }
 
@@ -64,7 +68,8 @@ public:
 
 private:
     AssetCatalog(data::LodArchive bitmaps, data::LodArchive icons, data::LodArchive sprites,
-                 data::LodArchive games, data::SpriteFrameTable frames);
+                 data::LodArchive games, data::SpriteFrameTable frames,
+                 data::TextureFrameTable textureFrames);
 
     [[nodiscard]] const data::LodArchive& archive(Kind kind) const;
 
@@ -73,6 +78,7 @@ private:
     data::LodArchive m_sprites;
     data::LodArchive m_games;
     data::SpriteFrameTable m_frames;
+    data::TextureFrameTable m_textureFrames;
     std::array<std::vector<std::string>, 3> m_names;
     std::vector<std::size_t> m_animations;
     std::vector<std::string> m_indoorMaps;

@@ -2,6 +2,7 @@
 
 #include <doctest/doctest.h>
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <ostream>
@@ -70,6 +71,25 @@ std::vector<std::byte> frameTable() {
     return entry;
 }
 
+// dtft.bin with one animated texture: "wtrtyl" then "Bark", stored as an
+// icons.lod file entry.
+std::vector<std::byte> textureFrameTable() {
+    std::vector<std::byte> table(4 + (2 * 20));
+    LodBuilder::write32(table, 0, 2);
+    const std::array<std::string_view, 2> names{"wtrtyl", "Bark"};
+    for (std::size_t f = 0; f < names.size(); ++f) {
+        const std::size_t at = 4 + (20 * f);
+        for (std::size_t i = 0; i < names[f].size(); ++i) {
+            table[at + i] = static_cast<std::byte>(names[f][i]);
+        }
+        LodBuilder::write16(table, at + 14, 4);
+        LodBuilder::write16(table, at + 18, f == 0 ? 3 : 0); // first + more, then last
+    }
+    auto entry = LodBuilder::headerEntry("dtft.bin", 0, static_cast<std::uint32_t>(table.size()), 0, 0, 0, 0);
+    entry.insert(entry.end(), table.begin(), table.end());
+    return entry;
+}
+
 // games.lod entry: u32 packed size, u32 unpacked size, zlib stream.
 std::vector<std::byte> packedMap(const std::vector<std::byte>& bytes) {
     const auto packed = mm6r::test::deflate(bytes);
@@ -119,6 +139,7 @@ void writeGame(const TempDir& dir) {
                                     .directory("icons")
                                     .entry("quit", image("quit", 3, 2, 4))
                                     .entry("dsft.bin", frameTable())
+                                    .entry("dtft.bin", textureFrameTable())
                                     .entry("Class.txt", LodBuilder::fileEntry("Class.txt", 4, 0))
                                     .entry("BtnNew", image("BtnNew", 5, 1, 5))
                                     .build());
@@ -161,6 +182,12 @@ TEST_CASE("AssetCatalog lists textures, icons, sprites and animations") {
     const auto group = catalog.value().frames().group(animations[0]);
     REQUIRE(group.size() == 2);
     CHECK(group[0].group == "gobsta");
+
+    const auto& textureFrames = catalog.value().textureFrames();
+    REQUIRE(textureFrames.findAnimation("WTRTYL").has_value());
+    const auto water = textureFrames.animation(*textureFrames.findAnimation("wtrtyl"));
+    REQUIRE(water.size() == 2);
+    CHECK(water[1].texture == "Bark");
 }
 
 TEST_CASE("AssetCatalog decodes images and colours sprites by palette") {
