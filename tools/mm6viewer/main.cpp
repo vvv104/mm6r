@@ -273,9 +273,11 @@ public:
         m_visible.clear(); // every sector
         m_cameraSector.reset();
         if (m_geometry) {
-            m_cameraSector = render::findSector(*m_geometry, m_camera.position);
+            const std::span<const mm6r::Vec3> moved =
+                m_doors ? m_doors->vertices() : std::span<const mm6r::Vec3>{};
+            m_cameraSector = render::findSector(*m_geometry, m_camera.position, moved);
             if (m_culling && m_cameraSector) {
-                m_visible = render::visibleSectors(*m_geometry, m_camera, m_aspect, *m_cameraSector);
+                m_visible = render::visibleSectors(*m_geometry, m_camera, m_aspect, *m_cameraSector, moved);
             }
         }
         m_nearLights =
@@ -652,10 +654,10 @@ private:
                 static_cast<double>(m_camera.yaw * 57.2958f), static_cast<double>(m_camera.pitch * 57.2958f));
             ImGui::TextUnformatted(
                 "WASD move, Q/E down/up, Shift faster, right mouse button to look, Tab hides the interface");
-            ImGui::TextUnformatted(m_movement ? "G switches free flight / walking with gravity: WASD, right "
-                                                "mouse button turns, X jumps; Space opens doors"
-                                                "mouse button turns, Space jumps"
-                                              : "walking needs rules/mm6.json");
+            ImGui::TextUnformatted(m_movement
+                                       ? "G switches free flight / walking with gravity: WASD, right mouse "
+                                         "button turns, X jumps; Space opens doors"
+                                       : "walking needs rules/mm6.json");
             if (m_walk) {
                 ImGui::Text("walking%s", m_body.onGround ? "" : ", in the air");
             }

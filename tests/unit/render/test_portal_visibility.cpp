@@ -140,6 +140,23 @@ TEST_CASE("visibleSectors follows portals that are on screen") {
     CHECK(seen[4]);
 }
 
+TEST_CASE("visibleSectors takes the vertices where doors have moved them") {
+    const auto map = rooms();
+    // Looking east and up at 40 degrees, the window (z 200..300) is below the view.
+    auto camera = cameraAt({500.0f, 500.0f, 250.0f}, 0.0f);
+    camera.pitch = 40.0f * kPi / 180.0f;
+    CHECK_FALSE(visibleSectors(map, camera, 16.0f / 9.0f, 1)[2]);
+    // A door lifted the top of the window (its vertices 18 and 19) to z 1000: now it is in view.
+    std::vector<Vec3> moved;
+    for (const auto& v : map.vertices) {
+        moved.emplace_back(static_cast<float>(v.x), static_cast<float>(v.y), static_cast<float>(v.z));
+    }
+    moved[18].z = 1000.0f;
+    moved[19].z = 1000.0f;
+    CHECK(visibleSectors(map, camera, 16.0f / 9.0f, 1, moved)[2]);
+    CHECK(findSector(map, {500.0f, 500.0f, 160.0f}, moved) == std::optional<std::size_t>{1});
+}
+
 TEST_CASE("visibleSectors sees through a portal the camera stands in") {
     const auto map = rooms();
     // Exactly in the plane of the opening between rooms 2 and 3, looking
