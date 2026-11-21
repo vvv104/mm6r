@@ -312,13 +312,17 @@ public:
         }
         m_collider = mm6r::game::Collider::indoor(*m_geometry, m_doors->vertices(), m_catalog.decorations(),
                                                   m_indoorState->monsters);
+        std::vector<mm6r::assets::TextureShift> planar;
+        for (const auto& moved : m_doors->textureShifts()) {
+            planar.push_back({.face = moved.face, .shift = moved.shift});
+        }
         const auto mesh = mm6r::assets::buildIndoorMesh(
             *m_geometry, m_doors->vertices(),
             [this](std::string_view texture) -> std::optional<mm6r::IVec2> {
                 const auto found = m_textureSizes.find(texture);
                 return found != m_textureSizes.end() ? found->second : std::nullopt;
             },
-            &m_catalog.textureFrames());
+            &m_catalog.textureFrames(), planar);
         m_scene->updateVertices(mesh);
     }
 

@@ -29,7 +29,12 @@ Doors::Doors(const data::BlvMap& map, const data::DlvMap& state) {
         door.length = static_cast<float>(stored.moveLength);
         door.openSpeed = static_cast<float>(stored.openSpeed);
         door.closeSpeed = static_cast<float>(stored.closeSpeed);
-        door.faces = stored.faces;
+        // Each face is listed once per vertex the door moves; keep it once.
+        for (const auto face : stored.faces) {
+            if (face < map.faces.size() && std::ranges::find(door.faces, face) == door.faces.end()) {
+                door.faces.push_back(face);
+            }
+        }
         const std::size_t count = std::min(
             {stored.vertices.size(), stored.xOffsets.size(), stored.yOffsets.size(), stored.zOffsets.size()});
         for (std::size_t i = 0; i < count; ++i) {
@@ -38,6 +43,15 @@ Doors::Doors(const data::BlvMap& map, const data::DlvMap& state) {
                 door.offsets.emplace_back(static_cast<float>(stored.xOffsets[i]),
                                           static_cast<float>(stored.yOffsets[i]),
                                           static_cast<float>(stored.zOffsets[i]));
+            }
+        }
+        for (const auto face : door.faces) {
+            const auto& f = map.faces[face];
+            const bool allMove = std::ranges::all_of(f.vertices, [&door](std::uint16_t v) {
+                return std::ranges::find(door.vertices, v) != door.vertices.end();
+            });
+            if (allMove || (f.attributes & data::BlvFace::kTextureMovesWithDoor) != 0) {
+                door.carried.push_back(face);
             }
         }
         if (stored.state == kStartsOpen) {
@@ -68,6 +82,18 @@ bool Doors::moving() const noexcept {
     return std::ranges::any_of(m_doors, [](const Door& door) {
         return door.state == DoorState::Opening || door.state == DoorState::Closing;
     });
+}
+
+std::vector<FaceShift> Doors::textureShifts() const {
+    std::vector<FaceShift> shifts;
+    for (const Door& door : m_doors) {
+        const Vec3 moved = door.direction * door.distance;
+        for (const auto face : door.faces) {
+            const bool carried = std::ranges::find(door.carried, face) != door.carried.end();
+            shifts.push_back({.face = face, .shift = carried ? moved : Vec3(0.0f)});
+        }
+    }
+    return shifts;
 }
 
 bool Doors::update(float seconds) {

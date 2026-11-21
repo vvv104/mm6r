@@ -89,10 +89,22 @@ WorldMesh buildIndoorMesh(const data::BlvMap& map, const data::DlvMap* state,
                           const TextureSizeLookup& textureSize,
                           const data::TextureFrameTable* animations = nullptr);
 
+// A face moved by a door whose texture follows its plane rather than its
+// vertices (08-gameplay-systems.md): its coordinates are those its stored
+// vertices map to, taken at its vertices minus `shift`; a zero shift keeps the
+// texture still while the face shrinks or grows, the door's shift carries the
+// texture with it.
+struct TextureShift {
+    std::size_t face = 0;
+    Vec3 shift{0.0f};
+};
+
 // The same mesh with the map's vertices at `positions` (one per vertex of
-// `map`; doors where game::Doors has them).
+// `map`; doors where game::Doors has them), the faces in `planar` mapped by
+// their plane.
 WorldMesh buildIndoorMesh(const data::BlvMap& map, std::span<const Vec3> positions,
                           const TextureSizeLookup& textureSize,
-                          const data::TextureFrameTable* animations = nullptr);
+                          const data::TextureFrameTable* animations = nullptr,
+                          std::span<const TextureShift> planar = {});
 
 } // namespace mm6r::assets

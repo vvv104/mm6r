@@ -14,6 +14,12 @@ namespace mm6r::game {
 
 enum class DoorState : std::uint8_t { Closed, Opening, Open, Closing };
 
+// How far the texture of a face moved by a door has moved with it.
+struct FaceShift {
+    std::size_t face = 0;
+    Vec3 shift{0.0f};
+};
+
 // The doors of an indoor map and the vertices they move
 // (08-gameplay-systems.md): a door's vertex is at its offset plus the door's
 // direction times how far the door is open, from 0 (closed) to its move
@@ -37,6 +43,12 @@ public:
 
     [[nodiscard]] bool moving() const noexcept;
 
+    // Every face a door moves, once, with how far its texture moved: with the
+    // door for the faces whose vertices all move and those marked
+    // BlvFace::kTextureMovesWithDoor (the leaf), not at all for the rest (the
+    // frame, whose texture stays while the face stretches).
+    [[nodiscard]] std::vector<FaceShift> textureShifts() const;
+
     // Moves the doors that are opening or closing by `seconds`; returns
     // whether any vertex moved.
     bool update(float seconds);
@@ -52,6 +64,7 @@ private:
         std::vector<std::uint16_t> vertices;
         std::vector<Vec3> offsets;
         std::vector<std::uint16_t> faces;
+        std::vector<std::uint16_t> carried; // faces whose texture moves with the door
     };
 
     void place(const Door& door);
