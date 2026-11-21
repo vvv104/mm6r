@@ -67,10 +67,20 @@ inline constexpr double kFrameTimeUnitsPerSecond = 16.0;
 // was loaded; 0 for an empty animation.
 [[nodiscard]] std::size_t animationFrameAt(std::span<const data::TextureFrame> animation, double seconds);
 
+// Where the corners of one face of the map lie in a WorldMesh: `count`
+// vertices from `first` in batch `batch`; kNotDrawn for faces not drawn.
+struct FaceVertices {
+    static constexpr u32 kNotDrawn = 0xFFFFFFFF;
+    u32 batch = kNotDrawn;
+    u32 first = 0;
+    u32 count = 0;
+};
+
 struct WorldMesh {
     std::vector<MeshBatch> batches;       // sorted by layer, then texture name
     std::vector<Vec3> portalLines;        // outlines of the portals: pairs of points
     std::vector<Vec3> invisibleTriangles; // the invisible faces, three points per triangle (debugging)
+    std::vector<FaceVertices> faces;      // per face of an indoor map (buildIndoorMesh)
     Vec3 boundsMin{0.0f};
     Vec3 boundsMax{0.0f};
 };
@@ -106,5 +116,14 @@ WorldMesh buildIndoorMesh(const data::BlvMap& map, std::span<const Vec3> positio
                           const TextureSizeLookup& textureSize,
                           const data::TextureFrameTable* animations = nullptr,
                           std::span<const TextureShift> planar = {});
+
+// Moves the corners of `faces` of `mesh`, built by buildIndoorMesh from
+// `map`, to `positions`, mapping their textures as buildIndoorMesh does with
+// `planar`; returns the batches whose vertices changed, each once. Much
+// cheaper than building the mesh again while doors move.
+std::vector<std::size_t> moveIndoorFaces(WorldMesh& mesh, const data::BlvMap& map,
+                                         std::span<const Vec3> positions, std::span<const std::size_t> faces,
+                                         std::span<const TextureShift> planar,
+                                         const TextureSizeLookup& textureSize);
 
 } // namespace mm6r::assets

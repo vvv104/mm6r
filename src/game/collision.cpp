@@ -131,7 +131,8 @@ Collider Collider::indoor(const data::BlvMap& map, std::span<const Vec3> vertice
                           const data::DecorationList& kinds, std::span<const data::DlvMonster> monsters) {
     Collider collider;
     std::vector<Vec3> points;
-    for (const auto& face : map.faces) {
+    for (std::size_t f = 0; f < map.faces.size(); ++f) {
+        const auto& face = map.faces[f];
         if (face.portal()) {
             continue;
         }
@@ -141,7 +142,7 @@ Collider Collider::indoor(const data::BlvMap& map, std::span<const Vec3> vertice
                 points.push_back(vertices[id]);
             }
         }
-        collider.addFace(points, toVec3(face.normal));
+        collider.addFace(points, toVec3(face.normal), f);
     }
     addDecorations(collider, map.decorations, kinds);
     for (const auto& monster : monsters) {
@@ -156,11 +157,16 @@ Collider Collider::indoor(const data::BlvMap& map, std::span<const Vec3> vertice
 }
 
 void Collider::addFace(std::span<const Vec3> points, Vec3 normal) {
+    addFace(points, normal, kNoSource);
+}
+
+void Collider::addFace(std::span<const Vec3> points, Vec3 normal, std::size_t source) {
     const float length = glm::length(normal);
     if (points.size() < 3 || length <= 0.0f) {
         return;
     }
-    Face face{.points = {points.begin(), points.end()},
+    Face face{.source = source,
+              .points = {points.begin(), points.end()},
               .normal = normal / length,
               .min = points[0],
               .max = points[0]};
@@ -168,12 +174,48 @@ void Collider::addFace(std::span<const Vec3> points, Vec3 normal) {
         face.min = glm::min(face.min, point);
         face.max = glm::max(face.max, point);
     }
+    std::uint8_t list = 2;
+    std::vector<Face>* into = &m_walls;
     if (face.normal.z >= kFloorNormalZ) {
-        m_floors.push_back(std::move(face));
+        list = 0;
+        into = &m_floors;
     } else if (face.normal.z <= -kFloorNormalZ) {
-        m_ceilings.push_back(std::move(face));
-    } else {
-        m_walls.push_back(std::move(face));
+        list = 1;
+        into = &m_ceilings;
+    }
+    if (source != kNoSource) {
+        if (m_sources.size() <= source) {
+            m_sources.resize(source + 1, {std::uint8_t{3}, 0});
+        }
+        m_sources[source] = {list, into->size()};
+    }
+    into->push_back(std::move(face));
+}
+
+void Collider::moveFaces(const data::BlvMap& map, std::span<const Vec3> vertices,
+                         std::span<const std::size_t> faces) {
+    for (const std::size_t f : faces) {
+        if (f >= m_sources.size() || f >= map.faces.size() || m_sources[f].first > 2) {
+            continue;
+        }
+        const auto [list, place] = m_sources[f];
+        std::array<std::vector<Face>*, 3> lists{&m_floors, &m_ceilings, &m_walls};
+        Face& face = (*lists.at(list))[place];
+        face.points.clear();
+        for (const auto id : map.faces[f].vertices) {
+            if (id < vertices.size()) {
+                face.points.push_back(vertices[id]);
+            }
+        }
+        if (face.points.empty()) {
+            continue;
+        }
+        face.min = face.points[0];
+        face.max = face.points[0];
+        for (const Vec3 point : face.points) {
+            face.min = glm::min(face.min, point);
+            face.max = glm::max(face.max, point);
+        }
     }
 }
 

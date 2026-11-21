@@ -312,20 +312,19 @@ public:
         if (!m_doors || !m_geometry || !m_indoorState || !m_scene || !m_doors->update(deltaSeconds)) {
             return;
         }
-        m_collider = mm6r::game::Collider::indoor(*m_geometry, m_doors->vertices(), m_catalog.decorations(),
-                                                  m_indoorState->monsters);
+        // Only the faces the doors moved change, in the collider and in the mesh.
+        m_collider.moveFaces(*m_geometry, m_doors->vertices(), m_doors->movedFaces());
         std::vector<mm6r::assets::TextureShift> planar;
         for (const auto& moved : m_doors->textureShifts()) {
             planar.push_back({.face = moved.face, .shift = moved.shift});
         }
-        const auto mesh = mm6r::assets::buildIndoorMesh(
-            *m_geometry, m_doors->vertices(),
+        const auto changed = mm6r::assets::moveIndoorFaces(
+            m_mesh, *m_geometry, m_doors->vertices(), m_doors->movedFaces(), planar,
             [this](std::string_view texture) -> std::optional<mm6r::IVec2> {
                 const auto found = m_textureSizes.find(texture);
                 return found != m_textureSizes.end() ? found->second : std::nullopt;
-            },
-            &m_catalog.textureFrames(), planar);
-        m_scene->updateVertices(mesh);
+            });
+        m_scene->updateVertices(m_mesh, changed);
     }
 
     // Walking starts where the camera is: the party's feet an eye height below.
@@ -452,6 +451,7 @@ private:
         m_collider = {};
         m_doors.reset();
         m_indoorState.reset();
+        m_mesh = {};
         m_walk = false;
         m_cloudFlow = mm6r::Vec2(0.0f);
         m_waterFlow = mm6r::Vec2(0.0f);
@@ -594,6 +594,7 @@ private:
         m_geometry = map.value().geometry;
         const auto& geometry = *m_geometry;
         m_indoorState = map.value().state;
+        m_mesh = mesh; // doors move its faces
         m_doors.emplace(geometry, map.value().state);
         m_collider = mm6r::game::Collider::indoor(geometry, m_doors->vertices(), m_catalog.decorations(),
                                                   map.value().state.monsters);
@@ -1073,6 +1074,7 @@ private:
     mm6r::game::Collider m_collider;                 // of the open map
     std::optional<mm6r::game::Doors> m_doors;        // of an open indoor map
     std::optional<mm6r::data::DlvMap> m_indoorState; // of an open indoor map
+    mm6r::assets::WorldMesh m_mesh;                  // of an open indoor map, as drawn
     std::map<std::string, std::optional<mm6r::IVec2>, std::less<>> m_textureSizes; // for rebuilding the mesh
     bool m_walk = false;
     mm6r::game::PartyBody m_body;

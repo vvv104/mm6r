@@ -98,6 +98,7 @@ std::vector<FaceShift> Doors::textureShifts() const {
 
 bool Doors::update(float seconds) {
     bool moved = false;
+    m_moved.clear();
     for (Door& door : m_doors) {
         if (door.state == DoorState::Opening) {
             door.distance = std::min(door.length, door.distance + (door.openSpeed * seconds));
@@ -114,6 +115,11 @@ bool Doors::update(float seconds) {
         }
         place(door);
         moved = moved || !door.vertices.empty();
+        for (const auto face : door.faces) {
+            if (std::ranges::find(m_moved, face) == m_moved.end()) {
+                m_moved.push_back(face);
+            }
+        }
     }
     return moved;
 }

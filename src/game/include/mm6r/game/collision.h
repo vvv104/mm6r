@@ -6,8 +6,10 @@
 #include "mm6r/data/object_lists.h"
 #include "mm6r/data/odm.h"
 
+#include <cstdint>
 #include <optional>
 #include <span>
+#include <utility>
 #include <vector>
 
 namespace mm6r::game {
@@ -29,6 +31,11 @@ public:
     // decorations with a radius in `kinds`, and its monsters (*.dlv).
     static Collider indoor(const data::BlvMap& map, std::span<const Vec3> vertices,
                            const data::DecorationList& kinds, std::span<const data::DlvMonster> monsters);
+
+    // Moves the faces of an indoor map that `faces` names (built by indoor())
+    // to their vertices at `vertices`, keeping each in its kind.
+    void moveFaces(const data::BlvMap& map, std::span<const Vec3> vertices,
+                   std::span<const std::size_t> faces);
 
     // A convex face; `normal` need not be unit length, only its direction
     // counts (up for floors). Fewer than three points are ignored.
@@ -55,6 +62,7 @@ public:
 
 private:
     struct Face {
+        std::size_t source = kNoSource; // the face of the map it was made from
         std::vector<Vec3> points;
         Vec3 normal{0.0f}; // unit
         Vec3 min{0.0f};
@@ -70,6 +78,12 @@ private:
     std::vector<Face> m_ceilings;
     std::vector<Face> m_walls;
     std::vector<Cylinder> m_cylinders;
+
+    static constexpr std::size_t kNoSource = static_cast<std::size_t>(-1);
+    // Per face of an indoor map: the list it is in (0 floors, 1 ceilings,
+    // 2 walls) and its place there; list 3 if it is not kept.
+    std::vector<std::pair<std::uint8_t, std::size_t>> m_sources;
+    void addFace(std::span<const Vec3> points, Vec3 normal, std::size_t source);
 };
 
 } // namespace mm6r::game

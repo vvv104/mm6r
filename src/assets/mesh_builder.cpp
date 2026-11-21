@@ -90,6 +90,19 @@ void MeshBuilder::addPolygon(const std::string& texture, std::span<const Corner>
     range.lineCount = static_cast<u32>(batch.lines.size()) - range.firstLine;
 }
 
+void MeshBuilder::addFacePolygon(std::size_t face, std::size_t faceCount, const std::string& texture,
+                                 std::span<const Corner> corners, float darkness, u16 sector) {
+    if (corners.size() < 3) {
+        return;
+    }
+    const PolygonStyle style{};
+    const BatchKey key{style.layer, texture, style.colorKey, style.water, style.terrain};
+    const auto first = static_cast<u32>(m_batches[key].vertices.size());
+    addPolygon(texture, corners, darkness, sector, style);
+    m_placed.push_back({.face = face, .key = key, .first = first, .count = static_cast<u32>(corners.size())});
+    m_faceCount = faceCount;
+}
+
 void MeshBuilder::addPortal(std::span<const Vec3> corners) {
     for (std::size_t i = 0; i < corners.size(); ++i) {
         m_mesh.portalLines.push_back(corners[i]);
@@ -110,13 +123,22 @@ WorldMesh MeshBuilder::finish(const data::TextureFrameTable* animations) {
         m_mesh.boundsMax = Vec3(0.0f);
     }
     m_mesh.batches.reserve(m_batches.size());
+    std::map<BatchKey, u32> batchIndex;
     for (auto& [key, batch] : m_batches) {
         if (animations != nullptr) {
             batch.animation = animationFrames(*animations, batch.texture, m_lookup);
         }
+        batchIndex[key] = static_cast<u32>(m_mesh.batches.size());
         m_mesh.batches.push_back(std::move(batch));
     }
     m_batches.clear();
+    if (m_faceCount > 0) {
+        m_mesh.faces.assign(m_faceCount, FaceVertices{});
+        for (const PlacedFace& placed : m_placed) {
+            m_mesh.faces[placed.face] = {
+                .batch = batchIndex[placed.key], .first = placed.first, .count = placed.count};
+        }
+    }
     return std::move(m_mesh);
 }
 

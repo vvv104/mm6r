@@ -240,6 +240,34 @@ TEST_CASE("buildIndoorMesh maps moved faces by their plane, shifted with their d
     CHECK(batch(carried, "wall")->vertices[3].v == doctest::Approx(0.5f));
 }
 
+TEST_CASE("moveIndoorFaces moves only the given faces, as a full rebuild would") {
+    auto map = sampleMap();
+    const auto start = mm6r::data::startingVertexPositions(map, nullptr);
+    auto mesh = buildIndoorMesh(map, start, sizes);
+    REQUIRE(mesh.faces.size() == map.faces.size());
+    CHECK(mesh.faces[2].batch == mm6r::assets::FaceVertices::kNotDrawn); // the portal
+    CHECK(mesh.faces[3].batch == mm6r::assets::FaceVertices::kNotDrawn); // degenerate
+
+    // Vertex 4 (the top of the wall, face 1) rises by 100.
+    auto moved = start;
+    moved[4].z += 100.0f;
+    const std::vector<mm6r::assets::TextureShift> planar{{.face = 1, .shift = mm6r::Vec3(0.0f)}};
+    const std::vector<std::size_t> faces{1};
+    const auto changed = mm6r::assets::moveIndoorFaces(mesh, map, moved, faces, planar, sizes);
+    const auto rebuilt = buildIndoorMesh(map, moved, sizes, nullptr, planar);
+    REQUIRE(changed.size() == 1);
+    CHECK(mesh.batches[changed[0]].texture == "wall");
+    REQUIRE(mesh.batches.size() == rebuilt.batches.size());
+    for (std::size_t b = 0; b < mesh.batches.size(); ++b) {
+        REQUIRE(mesh.batches[b].vertices.size() == rebuilt.batches[b].vertices.size());
+        for (std::size_t i = 0; i < mesh.batches[b].vertices.size(); ++i) {
+            CHECK(mesh.batches[b].vertices[i].z == doctest::Approx(rebuilt.batches[b].vertices[i].z));
+            CHECK(mesh.batches[b].vertices[i].u == doctest::Approx(rebuilt.batches[b].vertices[i].u));
+            CHECK(mesh.batches[b].vertices[i].v == doctest::Approx(rebuilt.batches[b].vertices[i].v));
+        }
+    }
+}
+
 TEST_CASE("buildIndoorMesh gives animated textures their frames") {
     constexpr std::uint16_t kFirst = TextureFrame::kFirst;
     constexpr std::uint16_t kMore = TextureFrame::kHasMore;

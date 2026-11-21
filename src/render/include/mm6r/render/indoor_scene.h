@@ -62,10 +62,10 @@ public:
     IndoorScene& operator=(const IndoorScene&) = delete;
 
     // Between Renderer::beginFrame and Renderer::endFrame.
-    // New vertex positions for the mesh the scene was made from, rebuilt with
-    // moved faces (doors): same batches, same vertex counts; batches that do
-    // not match are left as they are.
-    void updateVertices(const assets::WorldMesh& mesh);
+    // New vertex positions for the mesh the scene was made from, with moved
+    // faces (doors): same batches, same vertex counts; batches that do not
+    // match are left as they are. Only `batches` (of the mesh) are uploaded.
+    void updateVertices(const assets::WorldMesh& mesh, std::span<const std::size_t> batches);
 
     void draw(const Camera& camera, IVec2 viewport, const IndoorDrawOptions& options);
 
