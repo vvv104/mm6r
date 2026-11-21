@@ -415,7 +415,18 @@ private:
                 m_background = std::move(background).value();
             }
         }
+        // Most outdoor spawn points lie at height 0, under the ground
+        // (open-questions.md); their rings are shown on the terrain.
         m_spawns = map.value().geometry.spawns;
+        for (auto& spawn : m_spawns) {
+            const auto column = static_cast<std::size_t>(
+                std::clamp((spawn.position[0] / mm6r::data::kOdmCellSize) + 64, 0, 127));
+            const auto row = static_cast<std::size_t>(
+                std::clamp(64 - (spawn.position[1] / mm6r::data::kOdmCellSize), 0, 127));
+            const auto ground =
+                static_cast<std::int32_t>(mm6r::assets::terrainCorner(map.value().geometry, row, column).z);
+            spawn.position[2] = std::max(spawn.position[2], ground);
+        }
         m_spawnSectors.assign(m_spawns.size(), 0); // outdoors there are no sectors
         m_sprites = mm6r::assets::buildOutdoorSprites(map.value().geometry, &map.value().state,
                                                       m_catalog.decorations(), m_catalog.monsters(),
