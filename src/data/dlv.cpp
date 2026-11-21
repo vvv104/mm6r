@@ -1,5 +1,7 @@
 #include "mm6r/data/dlv.h"
 
+#include "mm6r/data/ddm.h"
+
 #include <algorithm>
 #include <cstring>
 #include <format>
@@ -118,29 +120,22 @@ std::optional<std::string> checkDoors(const DlvMap& map, const BlvMap& geometry)
     return std::nullopt;
 }
 
-} // namespace
-
-Result<DlvMap> parseDlv(std::span<const std::byte> bytes, const BlvMap& geometry, const std::string& source) {
-    RecordReader in(bytes, source);
-    DlvMap map;
-
-    readRaw(in, map.header);
-
-    map.monsters.resize(in.count(kMonsterSize, "monster"));
-    for (auto& monster : map.monsters) {
+// Monsters, objects and chests, stored alike in *.dlv and *.ddm.
+void readThings(RecordReader& in, std::vector<DlvMonster>& monsters, std::vector<DlvObject>& objects,
+                std::vector<DlvChest>& chests) {
+    monsters.resize(in.count(kMonsterSize, "monster"));
+    for (auto& monster : monsters) {
         readRaw(in, monster.raw);
         const auto* text = reinterpret_cast<const char*>(monster.raw.data());
         monster.name.assign(text, std::find(text, text + kMonsterNameSize, '\0'));
         decodeMonster(monster);
     }
-
-    map.objects.resize(in.count(kObjectSize, "object"));
-    for (auto& object : map.objects) {
+    objects.resize(in.count(kObjectSize, "object"));
+    for (auto& object : objects) {
         readRaw(in, object.raw);
     }
-
-    map.chests.resize(in.count(kChestSize, "chest"));
-    for (auto& chest : map.chests) {
+    chests.resize(in.count(kChestSize, "chest"));
+    for (auto& chest : chests) {
         chest.type = in.get<std::uint16_t>();
         chest.flags = in.get<std::uint16_t>();
         readRaw(in, chest.items);
@@ -148,6 +143,16 @@ Result<DlvMap> parseDlv(std::span<const std::byte> bytes, const BlvMap& geometry
             cell = in.get<std::int16_t>();
         }
     }
+}
+
+} // namespace
+
+Result<DlvMap> parseDlv(std::span<const std::byte> bytes, const BlvMap& geometry, const std::string& source) {
+    RecordReader in(bytes, source);
+    DlvMap map;
+
+    readRaw(in, map.header);
+    readThings(in, map.monsters, map.objects, map.chests);
 
     if (std::size_t{geometry.doorCount} * kDoorSize > bytes.size()) {
         return makeError(std::format("door count {} exceeds the data", geometry.doorCount), source);
@@ -177,6 +182,22 @@ Result<DlvMap> parseDlv(std::span<const std::byte> bytes, const BlvMap& geometry
     }
     if (const auto problem = checkDoors(map, geometry)) {
         return makeError(*problem, source);
+    }
+    return map;
+}
+
+Result<DdmMap> parseDdm(std::span<const std::byte> bytes, const std::string& source) {
+    RecordReader in(bytes, source);
+    DdmMap map;
+    readRaw(in, map.header);
+    readThings(in, map.monsters, map.objects, map.chests);
+    readRaw(in, map.eventVariables);
+    readRaw(in, map.time);
+    if (in.failed()) {
+        return in.error();
+    }
+    if (!in.atEnd()) {
+        return makeError(std::format("{} trailing bytes", bytes.size() - in.position()), source);
     }
     return map;
 }

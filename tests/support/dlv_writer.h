@@ -3,6 +3,7 @@
 // Writes a data::DlvMap in the *.dlv layout (mm6r/data/dlv.h), for parser
 // tests on synthetic maps. Run-time fields are written as zero.
 
+#include "mm6r/data/ddm.h"
 #include "mm6r/data/dlv.h"
 
 #include <cstdint>
@@ -24,11 +25,12 @@ inline std::uint32_t dlvDoorDataSize(const std::vector<data::DlvDoor>& doors) {
     return static_cast<std::uint32_t>(2 * entries);
 }
 
-inline std::vector<std::byte> writeDlv(const data::DlvMap& map) {
-    ByteWriter out;
-    out.bytes({map.header.begin(), map.header.end()});
-    out.put(static_cast<std::uint32_t>(map.monsters.size()));
-    for (const auto& monster : map.monsters) {
+// Monsters, objects and chests, stored alike in *.dlv and *.ddm.
+inline void writeThings(ByteWriter& out, const std::vector<data::DlvMonster>& monsters,
+                        const std::vector<data::DlvObject>& objects,
+                        const std::vector<data::DlvChest>& chests) {
+    out.put(static_cast<std::uint32_t>(monsters.size()));
+    for (const auto& monster : monsters) {
         auto raw = monster.raw;
         for (std::size_t i = 0; i < 32; ++i) {
             raw[i] = i < monster.name.size() ? static_cast<std::byte>(monster.name[i]) : std::byte{0};
@@ -47,12 +49,12 @@ inline std::vector<std::byte> writeDlv(const data::DlvMap& map) {
         field(0x8E, monster.sector);
         out.bytes({raw.begin(), raw.end()});
     }
-    out.put(static_cast<std::uint32_t>(map.objects.size()));
-    for (const auto& object : map.objects) {
+    out.put(static_cast<std::uint32_t>(objects.size()));
+    for (const auto& object : objects) {
         out.bytes({object.raw.begin(), object.raw.end()});
     }
-    out.put(static_cast<std::uint32_t>(map.chests.size()));
-    for (const auto& chest : map.chests) {
+    out.put(static_cast<std::uint32_t>(chests.size()));
+    for (const auto& chest : chests) {
         out.put(chest.type);
         out.put(chest.flags);
         out.bytes({chest.items.begin(), chest.items.end()});
@@ -60,6 +62,12 @@ inline std::vector<std::byte> writeDlv(const data::DlvMap& map) {
             out.put(cell);
         }
     }
+}
+
+inline std::vector<std::byte> writeDlv(const data::DlvMap& map) {
+    ByteWriter out;
+    out.bytes({map.header.begin(), map.header.end()});
+    writeThings(out, map.monsters, map.objects, map.chests);
     for (const auto& door : map.doors) {
         out.put(door.attributes);
         out.put(door.id);
@@ -91,6 +99,15 @@ inline std::vector<std::byte> writeDlv(const data::DlvMap& map) {
             }
         }
     }
+    out.bytes({map.eventVariables.begin(), map.eventVariables.end()});
+    out.bytes({map.time.begin(), map.time.end()});
+    return out.take();
+}
+
+inline std::vector<std::byte> writeDdm(const data::DdmMap& map) {
+    ByteWriter out;
+    out.bytes({map.header.begin(), map.header.end()});
+    writeThings(out, map.monsters, map.objects, map.chests);
     out.bytes({map.eventVariables.begin(), map.eventVariables.end()});
     out.bytes({map.time.begin(), map.time.end()});
     return out.take();
