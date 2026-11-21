@@ -158,7 +158,7 @@ TEST_CASE("World::crossEdge cannot walk the sea between maps") {
     CHECK(world.party().position.x == doctest::Approx(-32768.0f));
 }
 
-TEST_CASE("surroundingsOf gives the terrain outdoors and nothing indoors yet") {
+TEST_CASE("surroundingsOf gives the terrain outdoors and the floors indoors") {
     const FakeMaps maps;
     World world(maps);
     const mm6r::rules::Movement movement{.speed = 800.0f,
@@ -177,6 +177,7 @@ TEST_CASE("surroundingsOf gives the terrain outdoors and nothing indoors yet") {
     CHECK(ground->height == doctest::Approx(0.0f));
     CHECK_FALSE(ground->water);
     REQUIRE(world.enter("d01.blv", {}).ok());
+    // The fake indoor map is empty: no floor anywhere.
     CHECK_FALSE(mm6r::game::surroundingsOf(world, movement).ground(Vec3(0.0f)).has_value());
 }
 
@@ -209,4 +210,15 @@ TEST_CASE("game: World loads the maps of games.lod" * doctest::skip(!mm6r::test:
     REQUIRE(world.enter("d01.blv", {}).ok());
     REQUIRE(world.indoor() != nullptr);
     CHECK_FALSE(world.indoor()->geometry.faces.empty());
+    // Goblinwatch has walls and floors; the party start stands on a floor.
+    CHECK(world.collider().wallCount() > 100);
+    CHECK(world.collider().floorCount() > 10);
+    for (const auto& decoration : world.indoor()->geometry.decorations) {
+        if (decoration.name == "Party Start" || decoration.name == "party start") {
+            const Vec3 start(static_cast<float>(decoration.position[0]),
+                             static_cast<float>(decoration.position[1]),
+                             static_cast<float>(decoration.position[2]));
+            CHECK(world.collider().floorUnder(start, start.z + 32.0f).has_value());
+        }
+    }
 }

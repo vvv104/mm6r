@@ -78,6 +78,27 @@ bool insideFromAbove(std::span<const Vec3> points, Vec2 point) {
 
 } // namespace
 
+namespace {
+
+Vec3 toVec3(const std::array<std::int32_t, 3>& v) {
+    return {static_cast<float>(v[0]), static_cast<float>(v[1]), static_cast<float>(v[2])};
+}
+
+// Decorations with a radius are cylinders on their place; markers are not.
+void addDecorations(Collider& collider, std::span<const data::BlvDecoration> decorations,
+                    const data::DecorationList& kinds) {
+    for (const auto& decoration : decorations) {
+        const data::DecorationDesc* kind = kinds.find(decoration.name);
+        if (kind == nullptr || kind->marker() || kind->radius == 0) {
+            continue;
+        }
+        collider.addCylinder(toVec3(decoration.position), static_cast<float>(kind->radius),
+                             static_cast<float>(kind->height));
+    }
+}
+
+} // namespace
+
 Collider Collider::outdoor(const data::OdmMap& map, const data::DecorationList& kinds,
                            std::span<const data::DlvMonster> monsters) {
     Collider collider;
@@ -87,26 +108,13 @@ Collider Collider::outdoor(const data::OdmMap& map, const data::DecorationList& 
             points.clear();
             for (const std::uint16_t id : face.vertices) {
                 if (id < model.vertices.size()) {
-                    const auto& v = model.vertices[id];
-                    points.emplace_back(static_cast<float>(v[0]), static_cast<float>(v[1]),
-                                        static_cast<float>(v[2]));
+                    points.push_back(toVec3(model.vertices[id]));
                 }
             }
-            const Vec3 normal{static_cast<float>(face.normal[0]), static_cast<float>(face.normal[1]),
-                              static_cast<float>(face.normal[2])};
-            collider.addFace(points, normal);
+            collider.addFace(points, toVec3(face.normal));
         }
     }
-    for (const auto& decoration : map.decorations) {
-        const data::DecorationDesc* kind = kinds.find(decoration.name);
-        if (kind == nullptr || kind->marker() || kind->radius == 0) {
-            continue;
-        }
-        collider.addCylinder({static_cast<float>(decoration.position[0]),
-                              static_cast<float>(decoration.position[1]),
-                              static_cast<float>(decoration.position[2])},
-                             static_cast<float>(kind->radius), static_cast<float>(kind->height));
-    }
+    addDecorations(collider, map.decorations, kinds);
     for (const auto& monster : monsters) {
         if (monster.radius == 0) {
             continue;
@@ -115,6 +123,34 @@ Collider Collider::outdoor(const data::OdmMap& map, const data::DecorationList& 
                   static_cast<float>(monster.position[2])};
         base.z = std::max(base.z, terrainHeight(map, base));
         collider.addCylinder(base, static_cast<float>(monster.radius), static_cast<float>(monster.height));
+    }
+    return collider;
+}
+
+Collider Collider::indoor(const data::BlvMap& map, std::span<const Vec3> vertices,
+                          const data::DecorationList& kinds, std::span<const data::DlvMonster> monsters) {
+    Collider collider;
+    std::vector<Vec3> points;
+    for (const auto& face : map.faces) {
+        if (face.portal()) {
+            continue;
+        }
+        points.clear();
+        for (const std::uint16_t id : face.vertices) {
+            if (id < vertices.size()) {
+                points.push_back(vertices[id]);
+            }
+        }
+        collider.addFace(points, toVec3(face.normal));
+    }
+    addDecorations(collider, map.decorations, kinds);
+    for (const auto& monster : monsters) {
+        if (monster.radius != 0) {
+            collider.addCylinder({static_cast<float>(monster.position[0]),
+                                  static_cast<float>(monster.position[1]),
+                                  static_cast<float>(monster.position[2])},
+                                 static_cast<float>(monster.radius), static_cast<float>(monster.height));
+        }
     }
     return collider;
 }

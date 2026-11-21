@@ -1,6 +1,7 @@
 #pragma once
 
 #include "mm6r/core/types.h"
+#include "mm6r/data/blv.h"
 #include "mm6r/data/dlv.h"
 #include "mm6r/data/object_lists.h"
 #include "mm6r/data/odm.h"
@@ -22,6 +23,12 @@ public:
     // records, standing on the terrain where they are stored under it.
     static Collider outdoor(const data::OdmMap& map, const data::DecorationList& kinds,
                             std::span<const data::DlvMonster> monsters);
+
+    // The faces of an indoor map, with its vertices at `vertices` (as the map
+    // starts: data::startingVertexPositions), portals left out; its
+    // decorations with a radius in `kinds`, and its monsters (*.dlv).
+    static Collider indoor(const data::BlvMap& map, std::span<const Vec3> vertices,
+                           const data::DecorationList& kinds, std::span<const data::DlvMonster> monsters);
 
     // A convex face; `normal` need not be unit length, only its direction
     // counts (up for floors). Fewer than three points are ignored.

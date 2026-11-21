@@ -37,8 +37,8 @@ public:
     [[nodiscard]] const data::OutdoorMapFiles* outdoor() const noexcept;
     [[nodiscard]] const data::IndoorMapFiles* indoor() const noexcept;
 
-    // What the party collides with on the current map (empty indoors until
-    // indoor collisions), and the terrain tiles of the map source.
+    // What the party collides with on the current map, and the terrain tiles
+    // of the map source.
     [[nodiscard]] const Collider& collider() const noexcept { return m_collider; }
     [[nodiscard]] const data::TileTable& tiles() const noexcept { return m_maps->tiles(); }
 

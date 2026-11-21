@@ -202,4 +202,41 @@ Result<DdmMap> parseDdm(std::span<const std::byte> bytes, const std::string& sou
     return map;
 }
 
+namespace {
+
+constexpr std::uint16_t kDoorOpen = 2;
+constexpr float kFixedOne = 65536.0f;
+
+} // namespace
+
+std::vector<Vec3> startingVertexPositions(const BlvMap& geometry, const DlvMap* state) {
+    std::vector<Vec3> positions;
+    positions.reserve(geometry.vertices.size());
+    for (const auto& v : geometry.vertices) {
+        positions.emplace_back(static_cast<float>(v.x), static_cast<float>(v.y), static_cast<float>(v.z));
+    }
+    if (state == nullptr) {
+        return positions;
+    }
+    for (const auto& door : state->doors) {
+        if (door.state != kDoorOpen || door.xOffsets.size() != door.vertices.size()) {
+            continue;
+        }
+        const auto length = static_cast<float>(door.moveLength);
+        const Vec3 shift(static_cast<float>(door.direction[0]) / kFixedOne * length,
+                         static_cast<float>(door.direction[1]) / kFixedOne * length,
+                         static_cast<float>(door.direction[2]) / kFixedOne * length);
+        for (std::size_t i = 0; i < door.vertices.size(); ++i) {
+            const auto id = door.vertices[i];
+            if (id < positions.size()) {
+                positions[id] =
+                    Vec3(static_cast<float>(door.xOffsets[i]), static_cast<float>(door.yOffsets[i]),
+                         static_cast<float>(door.zOffsets[i])) +
+                    shift;
+            }
+        }
+    }
+    return positions;
+}
+
 } // namespace mm6r::data
