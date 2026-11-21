@@ -1,5 +1,6 @@
 #include "mm6r/render/indoor_scene.h"
 
+#include "mm6r/render/portal_visibility.h"
 #include "mm6r/render/texture.h"
 #include "mm6r/shaders/world.h"
 
@@ -7,6 +8,7 @@
 #include <glm/gtc/type_ptr.hpp>
 
 #include <algorithm>
+#include <array>
 #include <string_view>
 #include <vector>
 
@@ -18,11 +20,17 @@ namespace {
 
 constexpr bgfx::ViewId kWorldView = 0;
 
+constexpr std::array<float, 4> kWhite{1.0f, 1.0f, 1.0f, 1.0f};
+constexpr std::array<float, 4> kWireColor{0.2f, 1.0f, 0.3f, 1.0f};
+constexpr std::array<float, 4> kPortalColor{1.0f, 0.3f, 0.9f, 1.0f};
+
 struct GpuBatch {
     bgfx::VertexBufferHandle vertices = BGFX_INVALID_HANDLE;
     bgfx::IndexBufferHandle indices = BGFX_INVALID_HANDLE;
+    bgfx::IndexBufferHandle lines = BGFX_INVALID_HANDLE;
     std::vector<Texture> textures; // one per animation frame, or the still texture
     std::vector<data::TextureFrame> animation;
+    std::vector<assets::SectorRange> sectors;
     std::size_t triangles = 0;
 };
 
@@ -34,12 +42,23 @@ Texture loadBatchTexture(const IndoorScene::TextureLoader& loadTexture, std::str
     return {levels, Texture::Filter::Point, Texture::Wrap::Repeat};
 }
 
+bgfx::IndexBufferHandle indexBuffer(const std::vector<u32>& indices) {
+    return bgfx::createIndexBuffer(bgfx::copy(indices.data(), static_cast<u32>(indices.size() * sizeof(u32))),
+                                   BGFX_BUFFER_INDEX32);
+}
+
 } // namespace
 
 struct IndoorScene::State {
     bgfx::ProgramHandle program = BGFX_INVALID_HANDLE;
     bgfx::UniformHandle sampler = BGFX_INVALID_HANDLE;
+    bgfx::UniformHandle color = BGFX_INVALID_HANDLE;
+    Texture white; // for lines
     std::vector<GpuBatch> batches;
+    bgfx::VertexBufferHandle portals = BGFX_INVALID_HANDLE;
+    u32 portalVertices = 0;
+    std::size_t drawnCalls = 0;
+    std::size_t drawnTriangles = 0;
 };
 
 IndoorScene::IndoorScene(std::unique_ptr<State> state) : m_state(std::move(state)) {}
@@ -53,6 +72,10 @@ core::Result<std::unique_ptr<IndoorScene>> IndoorScene::create(const assets::Ind
     auto state = std::make_unique<State>();
     state->program = program.value();
     state->sampler = bgfx::createUniform("s_texture", bgfx::UniformType::Sampler);
+    state->color = bgfx::createUniform("u_color", bgfx::UniformType::Vec4);
+    core::Image white(1, 1);
+    white.at(0, 0) = core::Rgba8{.r = 255, .g = 255, .b = 255, .a = 255};
+    state->white = Texture(white, Texture::Filter::Point);
 
     bgfx::VertexLayout layout;
     layout.begin()
@@ -81,11 +104,22 @@ core::Result<std::unique_ptr<IndoorScene>> IndoorScene::create(const assets::Ind
             bgfx::copy(batch.vertices.data(),
                        static_cast<u32>(batch.vertices.size() * sizeof(assets::WorldVertex))),
             layout);
-        gpu.indices = bgfx::createIndexBuffer(
-            bgfx::copy(batch.indices.data(), static_cast<u32>(batch.indices.size() * sizeof(u32))),
-            BGFX_BUFFER_INDEX32);
+        gpu.indices = indexBuffer(batch.indices);
+        gpu.lines = indexBuffer(batch.lines);
+        gpu.sectors = batch.sectors;
         gpu.triangles = batch.indices.size() / 3;
         state->batches.push_back(std::move(gpu));
+    }
+
+    if (!mesh.portalLines.empty()) {
+        std::vector<assets::WorldVertex> points;
+        points.reserve(mesh.portalLines.size());
+        for (const Vec3& p : mesh.portalLines) {
+            points.push_back({.x = p.x, .y = p.y, .z = p.z, .u = 0.0f, .v = 0.0f});
+        }
+        state->portals = bgfx::createVertexBuffer(
+            bgfx::copy(points.data(), static_cast<u32>(points.size() * sizeof(assets::WorldVertex))), layout);
+        state->portalVertices = static_cast<u32>(points.size());
     }
     return std::unique_ptr<IndoorScene>(new IndoorScene(std::move(state)));
 }
@@ -94,12 +128,19 @@ IndoorScene::~IndoorScene() {
     for (auto& batch : m_state->batches) {
         bgfx::destroy(batch.vertices);
         bgfx::destroy(batch.indices);
+        bgfx::destroy(batch.lines);
     }
+    if (bgfx::isValid(m_state->portals)) {
+        bgfx::destroy(m_state->portals);
+    }
+    bgfx::destroy(m_state->color);
     bgfx::destroy(m_state->sampler);
     bgfx::destroy(m_state->program);
 }
 
-void IndoorScene::draw(const Camera& camera, IVec2 viewport, double seconds) const {
+void IndoorScene::draw(const Camera& camera, IVec2 viewport, const IndoorDrawOptions& options) {
+    m_state->drawnCalls = 0;
+    m_state->drawnTriangles = 0;
     if (viewport.x <= 0 || viewport.y <= 0) {
         return;
     }
@@ -109,15 +150,44 @@ void IndoorScene::draw(const Camera& camera, IVec2 viewport, double seconds) con
     bgfx::setViewTransform(kWorldView, glm::value_ptr(view), glm::value_ptr(projection));
 
     // Face winding is not settled yet, so both sides are drawn.
-    constexpr u64 kState = BGFX_STATE_WRITE_RGB | BGFX_STATE_WRITE_A | BGFX_STATE_WRITE_Z |
+    constexpr u64 kFaces = BGFX_STATE_WRITE_RGB | BGFX_STATE_WRITE_A | BGFX_STATE_WRITE_Z |
                            BGFX_STATE_DEPTH_TEST_LESS | BGFX_STATE_MSAA;
-    for (const auto& batch : m_state->batches) {
-        bgfx::setVertexBuffer(0, batch.vertices);
-        bgfx::setIndexBuffer(batch.indices);
-        const Texture& texture = batch.textures[assets::animationFrameAt(batch.animation, seconds)];
+    constexpr u64 kLines =
+        BGFX_STATE_WRITE_RGB | BGFX_STATE_WRITE_A | BGFX_STATE_DEPTH_TEST_LEQUAL | BGFX_STATE_PT_LINES;
+    const std::vector<bool> every;
+    const std::vector<bool>& sectors = options.sectors != nullptr ? *options.sectors : every;
+
+    const auto submit = [this](u64 state, const std::array<float, 4>& color, const Texture& texture) {
         bgfx::setTexture(0, m_state->sampler, bgfx::TextureHandle{texture.handle()});
-        bgfx::setState(kState);
+        bgfx::setUniform(m_state->color, color.data());
+        bgfx::setState(state);
         bgfx::submit(kWorldView, m_state->program);
+        ++m_state->drawnCalls;
+    };
+
+    for (const auto& batch : m_state->batches) {
+        if (options.textured) {
+            const Texture& texture =
+                batch.textures[assets::animationFrameAt(batch.animation, options.seconds)];
+            for (const auto& run : visibleRuns(batch.sectors, sectors, false)) {
+                bgfx::setVertexBuffer(0, batch.vertices);
+                bgfx::setIndexBuffer(batch.indices, run.first, run.count);
+                submit(kFaces, kWhite, texture);
+                m_state->drawnTriangles += run.count / 3;
+            }
+        }
+        if (options.wireframe) {
+            for (const auto& run : visibleRuns(batch.sectors, sectors, true)) {
+                bgfx::setVertexBuffer(0, batch.vertices);
+                bgfx::setIndexBuffer(batch.lines, run.first, run.count);
+                submit(kLines, kWireColor, m_state->white);
+            }
+        }
+    }
+    if (options.portals && m_state->portalVertices > 0) {
+        bgfx::setVertexBuffer(0, m_state->portals, 0, m_state->portalVertices);
+        submit((kLines & ~BGFX_STATE_DEPTH_TEST_MASK) | BGFX_STATE_DEPTH_TEST_ALWAYS, kPortalColor,
+               m_state->white);
     }
 }
 
@@ -131,6 +201,14 @@ std::size_t IndoorScene::triangleCount() const {
         total += batch.triangles;
     }
     return total;
+}
+
+std::size_t IndoorScene::drawnCalls() const {
+    return m_state->drawnCalls;
+}
+
+std::size_t IndoorScene::drawnTriangles() const {
+    return m_state->drawnTriangles;
 }
 
 } // namespace mm6r::render

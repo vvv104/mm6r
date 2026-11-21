@@ -11,10 +11,13 @@
 #include "mm6r/render/camera.h"
 #include "mm6r/render/imgui_layer.h"
 #include "mm6r/render/indoor_scene.h"
+#include "mm6r/render/portal_visibility.h"
 #include "mm6r/render/renderer.h"
 #include "mm6r/render/texture.h"
 #include "mm6r/tools/asset_catalog.h"
 
+#include <glm/mat4x4.hpp>
+#include <glm/vec4.hpp>
 #include <imgui.h>
 
 #include <algorithm>
@@ -172,7 +175,7 @@ public:
     }
 
     void update(float deltaSeconds) {
-        if (!maps() || !m_scene) {
+        if (!maps() || !m_scene || !m_geometry) {
             return;
         }
         m_mapSeconds += static_cast<double>(deltaSeconds);
@@ -180,12 +183,26 @@ public:
         const auto axis = [](bool plus, bool minus) { return (plus ? 1.0f : 0.0f) - (minus ? 1.0f : 0.0f); };
         m_camera.move(axis(m_forward, m_back) * step, axis(m_right, m_left) * step,
                       axis(m_up, m_down) * step);
+
+        m_cameraSector = render::findSector(*m_geometry, m_camera.position);
+        m_visible.clear(); // every sector
+        if (m_culling && m_cameraSector) {
+            m_visible = render::visibleSectors(*m_geometry, m_camera, m_aspect, *m_cameraSector);
+        }
     }
 
     // Between Renderer::beginFrame and the ImGui layer.
-    void drawWorld(mm6r::IVec2 viewport) const {
+    void drawWorld(mm6r::IVec2 viewport) {
+        if (viewport.x > 0 && viewport.y > 0) {
+            m_aspect = static_cast<float>(viewport.x) / static_cast<float>(viewport.y);
+        }
         if (maps() && m_scene) {
-            m_scene->draw(m_camera, viewport, m_mapSeconds);
+            m_scene->draw(m_camera, viewport,
+                          {.seconds = m_mapSeconds,
+                           .sectors = &m_visible,
+                           .textured = m_textured,
+                           .wireframe = m_wireframe,
+                           .portals = m_portals});
         }
     }
 
@@ -233,6 +250,9 @@ private:
         m_time = 0.0;
         m_mapSeconds = 0.0;
         m_scene.reset();
+        m_geometry.reset();
+        m_visible.clear();
+        m_cameraSector.reset();
         m_mapStatus.clear();
         if (maps() && item >= 0) {
             openMap(m_catalog.indoorMaps()[static_cast<std::size_t>(item)]);
@@ -271,6 +291,7 @@ private:
             return;
         }
         m_scene = std::move(scene).value();
+        m_geometry = map.value().geometry;
         m_mapStatus = std::format("{}: {} faces, {} sectors, {} textures, {} triangles", name,
                                   map.value().geometry.faces.size(), map.value().geometry.sectors.size(),
                                   m_scene->batchCount(), m_scene->triangleCount());
@@ -293,7 +314,7 @@ private:
         m_camera.position = (mesh.boundsMin + mesh.boundsMax) * 0.5f;
     }
 
-    void drawMapInfo() const {
+    void drawMapInfo() {
         const ImGuiViewport* viewport = ImGui::GetMainViewport();
         ImGui::SetNextWindowPos(
             ImVec2(viewport->WorkPos.x + viewport->WorkSize.x - em(1.0f), viewport->WorkPos.y + em(1.0f)),
@@ -310,8 +331,65 @@ private:
                 static_cast<double>(m_camera.position.y), static_cast<double>(m_camera.position.z),
                 static_cast<double>(m_camera.yaw * 57.2958f), static_cast<double>(m_camera.pitch * 57.2958f));
             ImGui::TextUnformatted("WASD move, Q/E down/up, Shift faster, right mouse button to look");
+            ImGui::Separator();
+            drawDebugControls();
         }
         ImGui::End();
+        if (m_scene && m_sectorNumbers) {
+            drawSectorNumbers();
+        }
+    }
+
+    void drawDebugControls() {
+        ImGui::Checkbox("portal culling", &m_culling);
+        ImGui::SameLine();
+        ImGui::Checkbox("textures", &m_textured);
+        ImGui::SameLine();
+        ImGui::Checkbox("wireframe", &m_wireframe);
+        ImGui::SameLine();
+        ImGui::Checkbox("portals", &m_portals);
+        ImGui::SameLine();
+        ImGui::Checkbox("sector numbers", &m_sectorNumbers);
+        if (!m_geometry) {
+            return;
+        }
+        const std::size_t sectors = m_geometry->sectors.size();
+        const auto seen =
+            m_visible.empty() ? sectors : static_cast<std::size_t>(std::ranges::count(m_visible, true));
+        if (m_cameraSector) {
+            ImGui::Text("sector %zu, %zu of %zu sectors drawn", *m_cameraSector, seen, sectors);
+        } else {
+            ImGui::Text("outside every sector, all %zu sectors drawn", sectors);
+        }
+        ImGui::Text("%zu draw calls, %zu triangles", m_scene->drawnCalls(), m_scene->drawnTriangles());
+    }
+
+    // The number of every drawn sector at the middle of its box.
+    void drawSectorNumbers() const {
+        if (!m_geometry) {
+            return;
+        }
+        const ImGuiViewport* viewport = ImGui::GetMainViewport();
+        const glm::mat4 viewProjection = m_camera.projection(m_aspect, true) * m_camera.view();
+        ImDrawList* list = ImGui::GetBackgroundDrawList();
+        for (std::size_t s = 1; s < m_geometry->sectors.size(); ++s) {
+            if (!m_visible.empty() && !m_visible[s]) {
+                continue;
+            }
+            const auto& box = m_geometry->sectors[s].bounds;
+            const glm::vec4 middle(static_cast<float>(box.minX + box.maxX) * 0.5f,
+                                   static_cast<float>(box.minY + box.maxY) * 0.5f,
+                                   static_cast<float>(box.minZ + box.maxZ) * 0.5f, 1.0f);
+            const glm::vec4 clip = viewProjection * middle;
+            if (clip.w <= m_camera.nearPlane) {
+                continue;
+            }
+            const ImVec2 at(viewport->Pos.x + ((clip.x / clip.w + 1.0f) * 0.5f * viewport->Size.x),
+                            viewport->Pos.y + ((1.0f - clip.y / clip.w) * 0.5f * viewport->Size.y));
+            const std::string label = std::to_string(s);
+            list->AddText(ImVec2(at.x + 1.0f, at.y + 1.0f), IM_COL32(0, 0, 0, 255), label.c_str());
+            list->AddText(at, IM_COL32(255, 255, 80, 255), label.c_str());
+        }
     }
 
     void drawList() {
@@ -560,6 +638,15 @@ private:
     double m_mapSeconds = 0.0; // since the selected map was opened
     std::map<std::string, Picture> m_pictures;
     std::unique_ptr<render::IndoorScene> m_scene; // selected map
+    std::optional<mm6r::data::BlvMap> m_geometry; // of the selected map
+    std::optional<std::size_t> m_cameraSector;
+    std::vector<bool> m_visible; // sectors to draw; empty: every sector
+    float m_aspect = 16.0f / 9.0f;
+    bool m_culling = true;
+    bool m_textured = true;
+    bool m_wireframe = false;
+    bool m_portals = false;
+    bool m_sectorNumbers = false;
     std::string m_mapStatus;
     render::Camera m_camera;
     bool m_forward = false;

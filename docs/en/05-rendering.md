@@ -22,7 +22,7 @@
 
 - **Outdoor (ODM):** terrain → 128×128 grid with 16×16 chunks, distance-based LOD; tiles — a texture array with mask-based transitions. Building BSP models → static meshes with materials.
 - **Indoor (BLV):** face polygons → triangulation → per-sector meshes. Portals are used for portal culling — cheap and precise for maps like these.
-  - State in M3: `assets::buildIndoorMesh` makes one batch per texture (triangle fans of the faces, texture coordinates = (face u, v + face extra delta) / texture size, doors that start open moved to their open place); portals are skipped. `render::IndoorScene` uploads the batches and draws them in view 0 with the original textures, point sampled, with their own mip levels; a texture that starts an animation of `dtft.bin` switches frames by the time since the map was opened (`assets::animationFrameAt`). Both sides of faces are drawn and there is no portal culling yet. Geometry stays in map units. `render::Camera` is a free camera in map coordinates: right-handed, Z up, yaw 0 along +x.
+  - State in M3: `assets::buildIndoorMesh` makes one batch per texture (triangle fans of the faces, texture coordinates = (face u, v + face extra delta) / texture size, doors that start open moved to their open place); portals are skipped. `render::IndoorScene` uploads the batches and draws them in view 0 with the original textures, point sampled, with their own mip levels; a texture that starts an animation of `dtft.bin` switches frames by the time since the map was opened (`assets::animationFrameAt`). Every batch groups its triangles by sector (`assets::SectorRange`). Portal culling (`render/portal_visibility.h`): the camera sector is the one whose box holds the camera and whose floor polygon right under it is highest (`render::findSector`; it finds 2171 of the 2181 spawn points of all maps); from it the portals are followed while each one projects inside the screen rectangle of the portals before it, the rectangle narrowing on the way (`render::visibleSectors`); a camera in no sector draws every sector. Both sides of faces are drawn. Geometry stays in map units. `render::Camera` is a free camera in map coordinates: right-handed, Z up, yaw 0 along +x.
 - **Doors and moving faces:** separate dynamic meshes, transform from `game`.
 
 ## Objects
@@ -37,7 +37,7 @@
 
 ## Debugging
 
-The ImGui layer (`render::ImGuiLayer`) is our own bgfx backend: it draws ImGui's lists in view 1 over the world, honours ImGui's texture requests (font atlas) and takes input as platform events (`render/imgui_input.h`). Fonts and spacing follow the monitor's display scale (`platform::Window::displayScale`). ImGui overlay in the debug build: wireframe, sector and face numbers, BSP, portals, collisions, light sources, frame statistics. `tools/mm6viewer` opens a map without game logic.
+The ImGui layer (`render::ImGuiLayer`) is our own bgfx backend: it draws ImGui's lists in view 1 over the world, honours ImGui's texture requests (font atlas) and takes input as platform events (`render/imgui_input.h`). Fonts and spacing follow the monitor's display scale (`platform::Window::displayScale`). ImGui overlay in the debug build: wireframe, sector and face numbers, BSP, portals, collisions, light sources, frame statistics. `tools/mm6viewer` opens a map without game logic; its map overlay switches portal culling, textures, the face wireframe, portal outlines (drawn through walls) and sector numbers, and shows the camera sector, the sectors drawn, draw calls and triangles.
 
 ## Performance (1.0 target)
 
