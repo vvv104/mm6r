@@ -38,7 +38,7 @@
 
 ## Debugging
 
-The ImGui layer (`render::ImGuiLayer`) is our own bgfx backend: it draws ImGui's lists in view 1 over the world, honours ImGui's texture requests (font atlas) and takes input as platform events (`render/imgui_input.h`). Fonts and spacing follow the monitor's display scale (`platform::Window::displayScale`). ImGui overlay in the debug build: wireframe, sector and face numbers, BSP, portals, collisions, light sources, frame statistics. `tools/mm6viewer` opens a map without game logic; its map overlay switches portal culling, textures, the face wireframe, portal outlines (drawn through walls) and sector numbers, and shows the camera sector, the sectors drawn, draw calls and triangles.
+The ImGui layer (`render::ImGuiLayer`) is our own bgfx backend: it draws ImGui's lists in view 1 over the world, honours ImGui's texture requests (font atlas) and takes input as platform events (`render/imgui_input.h`). Fonts and spacing follow the monitor's display scale (`platform::Window::displayScale`). ImGui overlay in the debug build: wireframe, sector and face numbers, BSP, portals, collisions, light sources, frame statistics. `tools/mm6viewer` opens a map without game logic; its map overlay switches portal culling, textures, the face wireframe, portal outlines (drawn through walls), sector numbers, sprites and spawn points (kind and index as stored), and shows the camera sector, the sectors drawn, draw calls and triangles.
 
 ## Performance (1.0 target)
 
