@@ -58,6 +58,7 @@ Notation: `[ ]` — not done, `[x]` — done. Document references are in parenth
 ## M4. Outdoor maps
 
 - [ ] ODM: terrain, tileset, BSP models, decorations, spawns (03)
+- [ ] Original lighting of indoor and outdoor maps: sector and light-source brightness, darkening with distance (05; found missing in the M3 comparison)
 - [ ] DDM: initial state
 - [ ] Chunked terrain rendering, tile transitions, water, sky (05)
 - [ ] Buildings and trees
