@@ -17,7 +17,10 @@ namespace mm6r::data {
 // verified on the initial states of all 52 MM6 maps (03-data-formats.md):
 //
 //   header, 883 bytes (zero in every initial state)
-//   u32 count, monsters, 548 bytes each (char[32] name first)
+//   u32 count, monsters, 548 bytes each: +0 char[32] name, +0x34 u8 monster
+//     kind (1-based id in dmonlist.bin), +0x78 u16 radius, height, speed,
+//     +0x7E 3 x i16 position, +0x84 3 x i16 velocity, +0x8A u16 yaw,
+//     +0x8E i16 sector, +0x92 3 x i16 start position
 //   u32 count, objects, 100 bytes each
 //   u32 count, chests, 4204 bytes each: u16 type, u16 flags, 140 items of
 //     28 bytes, 140 x i16 inventory grid
@@ -35,7 +38,14 @@ namespace mm6r::data {
 
 struct DlvMonster {
     std::string name;
-    std::array<std::byte, 548> raw{};
+    std::uint8_t kind = 0; // 1-based id in dmonlist.bin
+    std::uint16_t radius = 0;
+    std::uint16_t height = 0;
+    std::array<std::int16_t, 3> position{};
+    std::uint16_t yaw = 0; // 0 in every initial state
+    std::int16_t sector = 0;
+    std::array<std::int16_t, 3> startPosition{};
+    std::array<std::byte, 548> raw{}; // the whole record as stored
 };
 
 struct DlvObject {

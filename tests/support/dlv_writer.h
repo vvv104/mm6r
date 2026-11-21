@@ -6,6 +6,7 @@
 #include "mm6r/data/dlv.h"
 
 #include <cstdint>
+#include <cstring>
 #include <vector>
 
 #include "support/blv_writer.h"
@@ -32,6 +33,18 @@ inline std::vector<std::byte> writeDlv(const data::DlvMap& map) {
         for (std::size_t i = 0; i < 32; ++i) {
             raw[i] = i < monster.name.size() ? static_cast<std::byte>(monster.name[i]) : std::byte{0};
         }
+        const auto field = [&raw](std::size_t offset, auto value) {
+            std::memcpy(raw.data() + offset, &value, sizeof(value));
+        };
+        field(0x34, monster.kind);
+        field(0x78, monster.radius);
+        field(0x7A, monster.height);
+        for (std::size_t i = 0; i < 3; ++i) {
+            field(0x7E + (2 * i), monster.position[i]);
+            field(0x92 + (2 * i), monster.startPosition[i]);
+        }
+        field(0x8A, monster.yaw);
+        field(0x8E, monster.sector);
         out.bytes({raw.begin(), raw.end()});
     }
     out.put(static_cast<std::uint32_t>(map.objects.size()));
