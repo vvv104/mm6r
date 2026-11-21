@@ -62,7 +62,7 @@ Notation: `[ ]` — not done, `[x]` — done. Document references are in parenth
 - [x] ODM: terrain, tileset, BSP models, decorations, spawns (03)
 - [x] Original lighting of indoor maps: sector darkness, light sources, darkening with distance (05; found missing in the M3 comparison)
 - [ ] Original lighting of outdoor maps (05)
-- [ ] DDM: initial state
+- [x] DDM: initial state
 - [ ] Chunked terrain rendering, tile transitions, water, sky (05)
 - [ ] Buildings and trees
 

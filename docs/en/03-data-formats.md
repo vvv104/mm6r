@@ -78,6 +78,8 @@ ODM layout, verified on all 15 `*.odm` of `games.lod` (M4; every file consumed t
 | Face id grid | u32 count, u16 face ids; then 128 × 128 u32, per cell the index of its first face id (probably the model faces over the cell, for collisions; checked in M5) |
 | Spawn points | as in `*.blv` |
 
+DDM layout of the initial state, verified on all 15 `*.ddm` (M4; byte layout in `src/data/include/mm6r/data/ddm.h`): a 1944-byte header, zero in every initial state (map exploration expected in saves; checked in M9), then monsters, objects and chests exactly as in `*.dlv`, 200 bytes of event variables and 56 bytes of time; there are no doors. Every map has 20 chests; 266 monsters are placed in all outdoor maps (38 in New Sorpigal), all of existing kinds.
+
 Totals: 921 models, 37 187 faces. The starting area New Sorpigal is `oute3.odm` (sky `plansky2`, tile set `grastyl`, 85 models, 478 decorations, 56 spawn points).
 
 ## Indoor maps: BLV + DLV
