@@ -5,6 +5,10 @@
     "turnRateDegrees": 180,
     "eyeHeight": 160,
     "gravity": 2000,
-    "jumpSpeed": 600
+    "jumpSpeed": 600,
+    "radius": 40,
+    "height": 192,
+    "stepHeight": 32,
+    "maxSlopeDegrees": 45
   }
 }

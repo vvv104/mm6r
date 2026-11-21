@@ -1,3 +1,4 @@
+#include "mm6r/game/party_motion.h"
 #include "mm6r/game/world.h"
 
 #include <doctest/doctest.h>
@@ -26,7 +27,12 @@ public:
     mutable std::vector<std::string> requests;
     mm6r::data::TileTable tileTable = mm6r::test::landAndWaterTiles();
 
+    mm6r::data::DecorationList decorationKinds;
+
     [[nodiscard]] const mm6r::data::TileTable& tiles() const noexcept override { return tileTable; }
+    [[nodiscard]] const mm6r::data::DecorationList& decorations() const noexcept override {
+        return decorationKinds;
+    }
 
     [[nodiscard]] Result<mm6r::data::IndoorMapFiles> indoor(std::string_view name) const override {
         requests.emplace_back(name);
@@ -152,15 +158,26 @@ TEST_CASE("World::crossEdge cannot walk the sea between maps") {
     CHECK(world.party().position.x == doctest::Approx(-32768.0f));
 }
 
-TEST_CASE("World::groundHeight is the terrain outdoors and unknown indoors") {
+TEST_CASE("surroundingsOf gives the terrain outdoors and nothing indoors yet") {
     const FakeMaps maps;
     World world(maps);
-    CHECK_FALSE(world.groundHeight(Vec3(0.0f)).has_value());
+    const mm6r::rules::Movement movement{.speed = 800.0f,
+                                         .turnRate = 3.0f,
+                                         .eyeHeight = 160.0f,
+                                         .gravity = 2000.0f,
+                                         .jumpSpeed = 600.0f,
+                                         .radius = 40.0f,
+                                         .height = 192.0f,
+                                         .stepHeight = 32.0f,
+                                         .maxSlope = 0.78f};
+    CHECK_FALSE(mm6r::game::surroundingsOf(world, movement).ground(Vec3(0.0f)).has_value());
     REQUIRE(world.enter("oute3.odm", {}).ok());
-    REQUIRE(world.groundHeight(Vec3(0.0f)).has_value());
-    CHECK(*world.groundHeight(Vec3(0.0f)) == doctest::Approx(0.0f));
+    const auto ground = mm6r::game::surroundingsOf(world, movement).ground(Vec3(0.0f));
+    REQUIRE(ground.has_value());
+    CHECK(ground->height == doctest::Approx(0.0f));
+    CHECK_FALSE(ground->water);
     REQUIRE(world.enter("d01.blv", {}).ok());
-    CHECK_FALSE(world.groundHeight(Vec3(0.0f)).has_value());
+    CHECK_FALSE(mm6r::game::surroundingsOf(world, movement).ground(Vec3(0.0f)).has_value());
 }
 
 TEST_CASE("World::crossEdge does nothing indoors") {
@@ -180,6 +197,10 @@ TEST_CASE("game: World loads the maps of games.lod" * doctest::skip(!mm6r::test:
     REQUIRE(world.enter("OutE3.Odm", {}).ok());
     REQUIRE(world.outdoor() != nullptr);
     CHECK_FALSE(world.outdoor()->geometry.models.empty());
+    // New Sorpigal has walls and floors in its models, and trees among its decorations.
+    CHECK(world.collider().wallCount() > 100);
+    CHECK(world.collider().floorCount() > 10);
+    CHECK(world.collider().cylinderCount() > 10);
     world.placeParty({.position = {-33000.0f, 0.0f, 0.0f}});
     const auto crossed = world.crossEdge();
     REQUIRE(crossed.ok());

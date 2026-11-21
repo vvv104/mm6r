@@ -11,7 +11,8 @@ using mm6r::rules::parseMovement;
 
 TEST_CASE("parseMovement reads the movement of a rules file") {
     const auto movement = parseMovement(R"({"profile": "test", "movement": {
-        "speed": 700, "turnRateDegrees": 90, "eyeHeight": 150, "gravity": 1000, "jumpSpeed": 400}})",
+        "speed": 700, "turnRateDegrees": 90, "eyeHeight": 150, "gravity": 1000, "jumpSpeed": 400,
+        "radius": 30, "height": 180, "stepHeight": 20, "maxSlopeDegrees": 30}})",
                                         "test.json");
     REQUIRE(movement.ok());
     CHECK(movement.value().speed == doctest::Approx(700.0f));
@@ -19,6 +20,10 @@ TEST_CASE("parseMovement reads the movement of a rules file") {
     CHECK(movement.value().eyeHeight == doctest::Approx(150.0f));
     CHECK(movement.value().gravity == doctest::Approx(1000.0f));
     CHECK(movement.value().jumpSpeed == doctest::Approx(400.0f));
+    CHECK(movement.value().radius == doctest::Approx(30.0f));
+    CHECK(movement.value().height == doctest::Approx(180.0f));
+    CHECK(movement.value().stepHeight == doctest::Approx(20.0f));
+    CHECK(movement.value().maxSlope == doctest::Approx(std::numbers::pi_v<float> / 6.0f));
 }
 
 TEST_CASE("parseMovement names what is wrong") {

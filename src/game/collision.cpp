@@ -1,0 +1,225 @@
+#include "mm6r/game/collision.h"
+
+#include <glm/geometric.hpp>
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <limits>
+
+namespace mm6r::game {
+
+namespace {
+
+// Faces whose normal is within 45 degrees of up are floors, of down
+// ceilings; the rest are walls.
+constexpr float kFloorNormalZ = 0.7071f;
+
+// The closest point of a convex face to `point`.
+Vec3 closestPoint(std::span<const Vec3> points, Vec3 normal, Vec3 point) {
+    const Vec3 onPlane = point - (normal * glm::dot(point - points[0], normal));
+    bool inside = true;
+    for (std::size_t i = 0; i < points.size(); ++i) {
+        const Vec3 a = points[i];
+        const Vec3 b = points[(i + 1) % points.size()];
+        if (glm::dot(glm::cross(b - a, onPlane - a), normal) < 0.0f) {
+            inside = false;
+            break;
+        }
+    }
+    // Either winding: inside if on the same side of every edge.
+    if (!inside) {
+        inside = true;
+        for (std::size_t i = 0; i < points.size(); ++i) {
+            const Vec3 a = points[i];
+            const Vec3 b = points[(i + 1) % points.size()];
+            if (glm::dot(glm::cross(b - a, onPlane - a), normal) > 0.0f) {
+                inside = false;
+                break;
+            }
+        }
+    }
+    if (inside) {
+        return onPlane;
+    }
+    Vec3 best = points[0];
+    float bestDistance = std::numeric_limits<float>::max();
+    for (std::size_t i = 0; i < points.size(); ++i) {
+        const Vec3 a = points[i];
+        const Vec3 b = points[(i + 1) % points.size()];
+        const Vec3 edge = b - a;
+        const float length = glm::dot(edge, edge);
+        const float t = length > 0.0f ? std::clamp(glm::dot(point - a, edge) / length, 0.0f, 1.0f) : 0.0f;
+        const Vec3 candidate = a + (edge * t);
+        const float distance = glm::dot(candidate - point, candidate - point);
+        if (distance < bestDistance) {
+            bestDistance = distance;
+            best = candidate;
+        }
+    }
+    return best;
+}
+
+// Whether (x, y) lies inside the outline of a face seen from above.
+bool insideFromAbove(std::span<const Vec3> points, Vec2 point) {
+    bool inside = false;
+    for (std::size_t i = 0, j = points.size() - 1; i < points.size(); j = i++) {
+        const Vec3 a = points[i];
+        const Vec3 b = points[j];
+        if ((a.y > point.y) != (b.y > point.y) &&
+            point.x < ((b.x - a.x) * (point.y - a.y) / (b.y - a.y)) + a.x) {
+            inside = !inside;
+        }
+    }
+    return inside;
+}
+
+} // namespace
+
+Collider Collider::outdoor(const data::OdmMap& map, const data::DecorationList& kinds) {
+    Collider collider;
+    std::vector<Vec3> points;
+    for (const auto& model : map.models) {
+        for (const auto& face : model.faces) {
+            points.clear();
+            for (const std::uint16_t id : face.vertices) {
+                if (id < model.vertices.size()) {
+                    const auto& v = model.vertices[id];
+                    points.emplace_back(static_cast<float>(v[0]), static_cast<float>(v[1]),
+                                        static_cast<float>(v[2]));
+                }
+            }
+            const Vec3 normal{static_cast<float>(face.normal[0]), static_cast<float>(face.normal[1]),
+                              static_cast<float>(face.normal[2])};
+            collider.addFace(points, normal);
+        }
+    }
+    for (const auto& decoration : map.decorations) {
+        const data::DecorationDesc* kind = kinds.find(decoration.name);
+        if (kind == nullptr || kind->marker() || kind->radius == 0) {
+            continue;
+        }
+        collider.addCylinder({static_cast<float>(decoration.position[0]),
+                              static_cast<float>(decoration.position[1]),
+                              static_cast<float>(decoration.position[2])},
+                             static_cast<float>(kind->radius), static_cast<float>(kind->height));
+    }
+    return collider;
+}
+
+void Collider::addFace(std::span<const Vec3> points, Vec3 normal) {
+    const float length = glm::length(normal);
+    if (points.size() < 3 || length <= 0.0f) {
+        return;
+    }
+    Face face{.points = {points.begin(), points.end()},
+              .normal = normal / length,
+              .min = points[0],
+              .max = points[0]};
+    for (const Vec3 point : points) {
+        face.min = glm::min(face.min, point);
+        face.max = glm::max(face.max, point);
+    }
+    if (face.normal.z >= kFloorNormalZ) {
+        m_floors.push_back(std::move(face));
+    } else if (face.normal.z <= -kFloorNormalZ) {
+        m_ceilings.push_back(std::move(face));
+    } else {
+        m_walls.push_back(std::move(face));
+    }
+}
+
+void Collider::addCylinder(Vec3 base, float radius, float height) {
+    m_cylinders.push_back({.base = base, .radius = radius, .height = height});
+}
+
+std::optional<float> Collider::floorUnder(Vec3 point, float top) const {
+    std::optional<float> best;
+    for (const Face& face : m_floors) {
+        if (point.x < face.min.x || point.x > face.max.x || point.y < face.min.y || point.y > face.max.y ||
+            face.min.z > top) {
+            continue;
+        }
+        if (!insideFromAbove(face.points, {point.x, point.y})) {
+            continue;
+        }
+        // The plane's height at (x, y).
+        const Vec3 n = face.normal;
+        const Vec3 p = face.points[0];
+        const float z = p.z - (((n.x * (point.x - p.x)) + (n.y * (point.y - p.y))) / n.z);
+        if (z <= top && (!best || z > *best)) {
+            best = z;
+        }
+    }
+    return best;
+}
+
+Vec3 Collider::pushOut(Vec3 feet, float radius, float height, float stepHeight) const {
+    // A few passes settle the party in corners where walls push it into each other.
+    constexpr int kPasses = 3;
+    // The party's side is sampled at a few heights between its step and its top.
+    constexpr std::array<float, 3> kLevels{0.0f, 0.5f, 1.0f};
+    constexpr float kSameHeight = 1.0f;
+    for (int pass = 0; pass < kPasses; ++pass) {
+        bool moved = false;
+        for (const Face& face : m_walls) {
+            const float bottom = feet.z + stepHeight;
+            const float top = feet.z + height;
+            if (face.max.z <= bottom || face.min.z >= top || feet.x + radius < face.min.x ||
+                feet.x - radius > face.max.x || feet.y + radius < face.min.y ||
+                feet.y - radius > face.max.y) {
+                continue;
+            }
+            Vec2 push{0.0f};
+            for (const float level : kLevels) {
+                const float z = std::clamp(bottom + ((top - bottom) * level), face.min.z, face.max.z);
+                const Vec3 centre{feet.x, feet.y, z};
+                const Vec3 nearest = closestPoint(face.points, face.normal, centre);
+                if (std::abs(nearest.z - z) > kSameHeight) {
+                    continue;
+                }
+                Vec2 away{centre.x - nearest.x, centre.y - nearest.y};
+                const float distance = glm::length(away);
+                if (distance >= radius) {
+                    continue;
+                }
+                if (distance > 0.0f) {
+                    away /= distance;
+                } else {
+                    away = glm::normalize(Vec2(face.normal.x, face.normal.y));
+                }
+                const Vec2 candidate = away * (radius - distance);
+                if (glm::dot(candidate, candidate) > glm::dot(push, push)) {
+                    push = candidate;
+                }
+            }
+            if (push != Vec2(0.0f)) {
+                feet.x += push.x;
+                feet.y += push.y;
+                moved = true;
+            }
+        }
+        for (const Cylinder& cylinder : m_cylinders) {
+            if (cylinder.base.z + cylinder.height <= feet.z + stepHeight ||
+                cylinder.base.z >= feet.z + height) {
+                continue;
+            }
+            Vec2 away{feet.x - cylinder.base.x, feet.y - cylinder.base.y};
+            const float distance = glm::length(away);
+            const float reach = radius + cylinder.radius;
+            if (distance >= reach) {
+                continue;
+            }
+            away = distance > 0.0f ? away / distance : Vec2(1.0f, 0.0f);
+            feet.x = cylinder.base.x + (away.x * reach);
+            feet.y = cylinder.base.y + (away.y * reach);
+            moved = true;
+        }
+        if (!moved) {
+            break;
+        }
+    }
+    return feet;
+}
+
+} // namespace mm6r::game

@@ -3,9 +3,9 @@
 #include "mm6r/core/result.h"
 #include "mm6r/core/types.h"
 #include "mm6r/data/map_files.h"
+#include "mm6r/game/collision.h"
 #include "mm6r/game/map_source.h"
 
-#include <optional>
 #include <string>
 #include <string_view>
 #include <variant>
@@ -37,9 +37,10 @@ public:
     [[nodiscard]] const data::OutdoorMapFiles* outdoor() const noexcept;
     [[nodiscard]] const data::IndoorMapFiles* indoor() const noexcept;
 
-    // The height of the ground under `position`: the terrain on outdoor maps;
-    // nullopt indoors and before a map (floors come with collisions).
-    [[nodiscard]] std::optional<float> groundHeight(Vec3 position) const;
+    // What the party collides with on the current map (empty indoors until
+    // indoor collisions), and the terrain tiles of the map source.
+    [[nodiscard]] const Collider& collider() const noexcept { return m_collider; }
+    [[nodiscard]] const data::TileTable& tiles() const noexcept { return m_maps->tiles(); }
 
     [[nodiscard]] const Placement& party() const noexcept { return m_party; }
     void placeParty(Placement placement) noexcept { m_party = placement; }
@@ -56,6 +57,7 @@ private:
     const MapSource* m_maps;
     std::string m_file;
     std::variant<std::monostate, data::OutdoorMapFiles, data::IndoorMapFiles> m_map;
+    Collider m_collider;
     Placement m_party;
 };
 
