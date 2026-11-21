@@ -39,17 +39,20 @@ struct Ground {
 
 // What surrounds the party (08-gameplay-systems.md): the ground under its
 // feet, or nullopt where nothing is known to hold it (it then keeps its
-// height); and, optionally, its feet pushed out of walls and obstacles.
+// height); and, optionally, its feet pushed out of walls and obstacles, and
+// the lowest ceiling above its feet.
 struct Surroundings {
     std::function<std::optional<Ground>(Vec3)> ground;
     std::function<Vec3(Vec3)> pushOut;
+    std::function<std::optional<float>(Vec3)> ceiling;
 };
 
 // Advances the party by `seconds` (08-gameplay-systems.md): turns, moves along
 // its yaw and out of walls, is stopped by a rise higher than a step, a too
-// steep slope or, walking, the edge of water (a jump gets it onto water, and
-// once there it walks on), jumps from the ground, falls when the ground drops
-// away faster than a 45-degree slope, lands. Returns the speed it landed at this step, 0
+// steep slope, a passage lower than itself or, walking, the edge of water (a
+// jump gets it onto water, and once there it walks on), jumps from the
+// ground and bumps its head on ceilings, falls when the ground drops away
+// faster than a 45-degree slope, lands. Returns the speed it landed at this step, 0
 // if it did not land.
 float stepParty(PartyBody& body, const MotionInput& input, const rules::Movement& movement, float seconds,
                 const Surroundings& around);

@@ -195,6 +195,38 @@ TEST_CASE("stepParty is stopped at the edge of water unless it jumps") {
     CHECK(body.placement.position.x < 50.0f);
 }
 
+TEST_CASE("stepParty bumps its head on a ceiling") {
+    Surroundings room = flat(0.0f);
+    room.ceiling = [](Vec3) { return std::optional<float>(240.0f); }; // 48 above the party's head
+    PartyBody body;
+    stepParty(body, {.jump = true}, movement(), 0.01f, room);
+    float top = 0.0f;
+    for (int i = 0; i < 200 && !body.onGround; ++i) {
+        stepParty(body, {}, movement(), 0.01f, room);
+        top = std::max(top, body.placement.position.z);
+    }
+    CHECK(body.onGround);
+    CHECK(top == doctest::Approx(48.0f)); // stopped by the ceiling instead of rising to 90
+}
+
+TEST_CASE("stepParty cannot walk into a passage lower than the party") {
+    Surroundings tunnel = flat(0.0f);
+    tunnel.ceiling = [](Vec3 p) { return std::optional<float>(p.x > 50.0f ? 150.0f : 1000.0f); };
+    PartyBody body;
+    for (int i = 0; i < 20; ++i) {
+        stepParty(body, {.forward = 1.0f}, movement(), 0.02f, tunnel);
+    }
+    CHECK(body.placement.position.x <= 50.0f);
+
+    Surroundings hall = flat(0.0f);
+    hall.ceiling = [](Vec3 p) { return std::optional<float>(p.x > 50.0f ? 250.0f : 1000.0f); };
+    PartyBody walker;
+    for (int i = 0; i < 20; ++i) {
+        stepParty(walker, {.forward = 1.0f}, movement(), 0.02f, hall);
+    }
+    CHECK(walker.placement.position.x > 50.0f);
+}
+
 TEST_CASE("stepParty is pushed out of walls") {
     PartyBody body;
     Surroundings walled = flat(0.0f);

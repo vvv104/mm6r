@@ -52,6 +52,20 @@ TEST_CASE("Collider::floorUnder finds the highest floor not above a height") {
     CHECK_FALSE(collider.floorUnder({900.0f, 200.0f, 0.0f}, 1000.0f).has_value());
 }
 
+TEST_CASE("Collider::ceilingAbove finds the lowest ceiling not below a height") {
+    Collider collider;
+    // A flat ceiling at z 300 and, above it, another at 600, over x, y in 0..400.
+    for (const float z : {300.0f, 600.0f}) {
+        const std::array<Vec3, 4> ceiling{
+            Vec3{0.0f, 0.0f, z}, {0.0f, 400.0f, z}, {400.0f, 400.0f, z}, {400.0f, 0.0f, z}};
+        collider.addFace(ceiling, {0.0f, 0.0f, -1.0f});
+    }
+    CHECK(collider.ceilingAbove({200.0f, 200.0f, 0.0f}, 0.0f) == doctest::Approx(300.0f));
+    CHECK(collider.ceilingAbove({200.0f, 200.0f, 0.0f}, 350.0f) == doctest::Approx(600.0f));
+    CHECK_FALSE(collider.ceilingAbove({200.0f, 200.0f, 0.0f}, 700.0f).has_value());
+    CHECK_FALSE(collider.ceilingAbove({500.0f, 200.0f, 0.0f}, 0.0f).has_value());
+}
+
 TEST_CASE("Collider::pushOut slides the party along a wall") {
     const Collider collider = wallAtX100();
     // Feet 30 units from the wall with a radius of 40: pushed back to 40.

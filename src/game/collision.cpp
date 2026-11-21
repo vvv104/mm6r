@@ -181,21 +181,43 @@ void Collider::addCylinder(Vec3 base, float radius, float height) {
     m_cylinders.push_back({.base = base, .radius = radius, .height = height});
 }
 
+namespace {
+
+// The height of the plane of `face` at (x, y), if (x, y) lies within its
+// outline seen from above.
+std::optional<float> heightOver(std::span<const Vec3> points, Vec3 normal, Vec3 min, Vec3 max, Vec3 point) {
+    if (point.x < min.x || point.x > max.x || point.y < min.y || point.y > max.y ||
+        !insideFromAbove(points, {point.x, point.y})) {
+        return std::nullopt;
+    }
+    const Vec3 p = points[0];
+    return p.z - (((normal.x * (point.x - p.x)) + (normal.y * (point.y - p.y))) / normal.z);
+}
+
+} // namespace
+
 std::optional<float> Collider::floorUnder(Vec3 point, float top) const {
     std::optional<float> best;
     for (const Face& face : m_floors) {
-        if (point.x < face.min.x || point.x > face.max.x || point.y < face.min.y || point.y > face.max.y ||
-            face.min.z > top) {
+        if (face.min.z > top) {
             continue;
         }
-        if (!insideFromAbove(face.points, {point.x, point.y})) {
+        const auto z = heightOver(face.points, face.normal, face.min, face.max, point);
+        if (z && *z <= top && (!best || *z > *best)) {
+            best = z;
+        }
+    }
+    return best;
+}
+
+std::optional<float> Collider::ceilingAbove(Vec3 point, float bottom) const {
+    std::optional<float> best;
+    for (const Face& face : m_ceilings) {
+        if (face.max.z < bottom) {
             continue;
         }
-        // The plane's height at (x, y).
-        const Vec3 n = face.normal;
-        const Vec3 p = face.points[0];
-        const float z = p.z - (((n.x * (point.x - p.x)) + (n.y * (point.y - p.y))) / n.z);
-        if (z <= top && (!best || z > *best)) {
+        const auto z = heightOver(face.points, face.normal, face.min, face.max, point);
+        if (z && *z >= bottom && (!best || *z < *best)) {
             best = z;
         }
     }

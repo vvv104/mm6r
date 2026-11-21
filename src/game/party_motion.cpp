@@ -41,7 +41,16 @@ float stepParty(PartyBody& body, const MotionInput& input, const rules::Movement
         const auto under = around.ground(from);
         return !under || !under->water;
     };
-    if (tooHigh || tooSteep || intoWater()) {
+    // Where the ceiling would not leave room for the party standing there.
+    const auto tooLow = [&] {
+        if (!around.ceiling) {
+            return false;
+        }
+        const auto ceiling = around.ceiling(at.position);
+        const float feet = floor && body.onGround ? floor->height : at.position.z;
+        return ceiling && *ceiling < feet + movement.height;
+    };
+    if (tooHigh || tooSteep || intoWater() || tooLow()) {
         at.position.x = from.x;
         at.position.y = from.y;
         floor = around.ground(at.position);
@@ -66,6 +75,13 @@ float stepParty(PartyBody& body, const MotionInput& input, const rules::Movement
 
     body.verticalSpeed -= movement.gravity * seconds;
     at.position.z += body.verticalSpeed * seconds;
+    if (body.verticalSpeed > 0.0f && around.ceiling) {
+        if (const auto ceiling = around.ceiling(from);
+            ceiling && at.position.z + movement.height > *ceiling) {
+            at.position.z = std::max(from.z, *ceiling - movement.height); // the head hits it
+            body.verticalSpeed = 0.0f;
+        }
+    }
     if (floor && at.position.z <= floor->height) {
         const float landed = -body.verticalSpeed;
         at.position.z = floor->height;
@@ -140,7 +156,8 @@ Surroundings outdoorSurroundings(const data::OdmMap& map, const data::TileTable&
             .pushOut =
                 [&collider, &movement](Vec3 feet) {
                     return collider.pushOut(feet, movement.radius, movement.height, movement.stepHeight);
-                }};
+                },
+            .ceiling = [&collider](Vec3 feet) { return collider.ceilingAbove(feet, feet.z); }};
 }
 
 Surroundings indoorSurroundings(const Collider& collider, const rules::Movement& movement) {
@@ -153,7 +170,8 @@ Surroundings indoorSurroundings(const Collider& collider, const rules::Movement&
             .pushOut =
                 [&collider, &movement](Vec3 feet) {
                     return collider.pushOut(feet, movement.radius, movement.height, movement.stepHeight);
-                }};
+                },
+            .ceiling = [&collider](Vec3 feet) { return collider.ceilingAbove(feet, feet.z); }};
 }
 
 Surroundings surroundingsOf(const World& world, const rules::Movement& movement) {
@@ -163,7 +181,7 @@ Surroundings surroundingsOf(const World& world, const rules::Movement& movement)
     if (world.indoor() != nullptr) {
         return indoorSurroundings(world.collider(), movement);
     }
-    return {.ground = [](Vec3) { return std::optional<Ground>(); }, .pushOut = {}};
+    return {.ground = [](Vec3) { return std::optional<Ground>(); }, .pushOut = {}, .ceiling = {}};
 }
 
 } // namespace mm6r::game

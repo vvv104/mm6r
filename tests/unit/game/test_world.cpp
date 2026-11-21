@@ -3,6 +3,8 @@
 
 #include <doctest/doctest.h>
 
+#include <cmath>
+#include <filesystem>
 #include <ostream>
 #include <string>
 #include <string_view>
@@ -219,6 +221,20 @@ TEST_CASE("game: World loads the maps of games.lod" * doctest::skip(!mm6r::test:
                              static_cast<float>(decoration.position[1]),
                              static_cast<float>(decoration.position[2]));
             CHECK(world.collider().floorUnder(start, start.z + 32.0f).has_value());
+            // From the start the party walks into the dungeon: the corridor ahead is neither
+            // walled nor too low.
+            const auto movement =
+                mm6r::rules::loadMovement(std::filesystem::path(MM6R_RULES_DIR) / "mm6.json");
+            REQUIRE(movement.ok());
+            mm6r::game::PartyBody body;
+            body.placement.position = start;
+            body.placement.yaw = static_cast<float>(decoration.rotation) * 2.0f * 3.14159265f / 2048.0f;
+            const auto around = mm6r::game::surroundingsOf(world, movement.value());
+            for (int i = 0; i < 30; ++i) {
+                mm6r::game::stepParty(body, {.forward = 1.0f}, movement.value(), 1.0f / 60.0f, around);
+            }
+            const Vec3 walked = body.placement.position - start;
+            CHECK(std::hypot(walked.x, walked.y) > 200.0f);
         }
     }
 }
