@@ -4,6 +4,7 @@
 #include <format>
 #include <optional>
 
+#include "map_records.h"
 #include "record_reader.h"
 
 namespace mm6r::data {
@@ -17,14 +18,10 @@ constexpr std::size_t kHeaderTextSize = 104;
 constexpr std::size_t kFaceSize = 80;
 constexpr std::size_t kFaceExtraSize = 36;
 constexpr std::size_t kSectorSize = 116;
-constexpr std::size_t kDecorationSize = 28;
 constexpr std::size_t kLightSize = 12;
-constexpr std::size_t kBspNodeSize = 8;
-constexpr std::size_t kSpawnSize = 20;
 constexpr std::size_t kOutlineSize = 12;
 constexpr std::size_t kFaceNameSize = 10;
 constexpr std::size_t kExtraNameSize = 10;
-constexpr std::size_t kDecorationNameSize = 32;
 
 BlvBox readBox(RecordReader& in) {
     BlvBox box;
@@ -248,21 +245,7 @@ Result<BlvMap> parseBlv(std::span<const std::byte> bytes, const std::string& sou
 
     map.doorCount = in.get<std::uint32_t>();
 
-    map.decorations.resize(in.count(kDecorationSize + kDecorationNameSize, "decoration"));
-    for (auto& deco : map.decorations) {
-        deco.description = in.get<std::uint16_t>();
-        deco.flags = in.get<std::uint16_t>();
-        for (auto& p : deco.position) {
-            p = in.get<std::int32_t>();
-        }
-        deco.rotation = in.get<std::int32_t>();
-        for (auto& u : deco.unknown14) {
-            u = in.get<std::uint16_t>();
-        }
-    }
-    for (auto& deco : map.decorations) {
-        deco.name = in.text(kDecorationNameSize);
-    }
+    map.decorations = detail::readDecorations(in);
 
     map.lights.resize(in.count(kLightSize, "light"));
     for (auto& light : map.lights) {
@@ -274,24 +257,8 @@ Result<BlvMap> parseBlv(std::span<const std::byte> bytes, const std::string& sou
         light.radius = in.get<std::int16_t>();
     }
 
-    map.bspNodes.resize(in.count(kBspNodeSize, "BSP node"));
-    for (auto& node : map.bspNodes) {
-        node.front = in.get<std::int16_t>();
-        node.back = in.get<std::int16_t>();
-        node.coplanarOffset = in.get<std::int16_t>();
-        node.coplanarCount = in.get<std::int16_t>();
-    }
-
-    map.spawns.resize(in.count(kSpawnSize, "spawn"));
-    for (auto& spawn : map.spawns) {
-        for (auto& p : spawn.position) {
-            p = in.get<std::int32_t>();
-        }
-        spawn.radius = in.get<std::uint16_t>();
-        spawn.kind = in.get<std::uint16_t>();
-        spawn.index = in.get<std::uint16_t>();
-        spawn.attributes = in.get<std::uint16_t>();
-    }
+    map.bspNodes = detail::readBspNodes(in);
+    map.spawns = detail::readSpawns(in);
 
     map.outlines.resize(in.count(kOutlineSize, "outline"));
     for (auto& outline : map.outlines) {

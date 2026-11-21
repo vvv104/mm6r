@@ -38,7 +38,6 @@ Format: question · what it affects · how to find out · status. A closed quest
 | Meaning of BLV spawn points: kind 3 (1767 points, index 1–12) taken for monsters and kind 2 (414, index 1–6) for items; how the index picks the monster kind and level, or the treasure level, is not in the map | 08 — with monster generation in M8 |
 | Indoor lighting formula: fitted to two screenshots (`assets::kFullDarknessDepth` = 550, linear in depth); which lights the original uses (BLV lights of radius 64, decoration lights of radius 256, or both); meaning of the light field that is 8 in four maps and of brightness -31 in `d10` | 05 — refine with more comparison screenshots |
 | Sprite frame flag 0x2 taken for "luminous" (always together with a glow radius) | 03 |
-| ODM terrain height multiplier in MM6 | 03 |
 | Location of `global.evt` / `global.str` | 03 — `GLOBAL.EVT` is in `icons.lod`; there is no `global.str` (strings probably in `GLOBAL.TXT`, verify in M6) |
 | MM6 EVT opcode table and differences from MM7 | 03 |
 | List and columns of the text tables | 03 — list closed (30 tables); columns checked per table |
