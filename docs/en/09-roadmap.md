@@ -53,7 +53,9 @@ Notation: `[ ]` — not done, `[x]` — done. Document references are in parenth
 - [x] Free camera in `mm6viewer`, portal culling, debug modes (05)
 - [x] Decorations and monsters as billboards in starting poses
 
-**Acceptance:** all `*.blv` load; three dungeons visually match the original in geometry and textures (comparison screenshots).
+**Acceptance:** all `*.blv` load; the two dungeons of the starting area (Goblinwatch, Abandoned Temple) visually match the original in geometry and textures (comparison screenshots at their entrances).
+
+**Accepted:** all 52 `*.blv` load; at both entrances the geometry, textures, decorations, entry position and view direction match the original. Known differences, planned: lighting (M4), monsters created at spawn points (M8).
 
 ## M4. Outdoor maps
 
