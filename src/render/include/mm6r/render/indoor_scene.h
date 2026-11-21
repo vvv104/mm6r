@@ -43,9 +43,10 @@ struct IndoorDrawOptions {
 // for its whole life.
 class IndoorScene {
 public:
-    // Mip levels of a texture, level 0 first; empty if it cannot be loaded
-    // (its batch is not drawn).
-    using TextureLoader = std::function<std::vector<core::Image>(std::string_view name)>;
+    // Mip levels of a texture, level 0 first, palette index 0 transparent
+    // when `colorKey` (MeshBatch::colorKey); empty if it cannot be loaded (its
+    // batch is not drawn).
+    using TextureLoader = std::function<std::vector<core::Image>(std::string_view name, bool colorKey)>;
 
     static core::Result<std::unique_ptr<IndoorScene>> create(const assets::WorldMesh& mesh,
                                                              const TextureLoader& loadTexture);

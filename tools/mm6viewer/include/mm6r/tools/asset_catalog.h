@@ -61,9 +61,10 @@ public:
     // First frame of every animation group, sorted by group name.
     [[nodiscard]] std::span<const std::size_t> animations() const noexcept { return m_animations; }
 
-    // Every mip level of a texture of bitmaps.lod as RGBA, level 0 first;
-    // empty if the texture does not exist or does not decode.
-    [[nodiscard]] std::vector<core::Image> textureLevels(std::string_view name) const;
+    // Every mip level of a texture of bitmaps.lod as RGBA, level 0 first,
+    // palette index 0 transparent if `colorKey`; empty if the texture does not
+    // exist or does not decode.
+    [[nodiscard]] std::vector<core::Image> textureLevels(std::string_view name, bool colorKey = false) const;
 
     // Names of the indoor maps (*.blv of games.lod) without the extension.
     [[nodiscard]] std::span<const std::string> indoorMaps() const noexcept { return m_indoorMaps; }

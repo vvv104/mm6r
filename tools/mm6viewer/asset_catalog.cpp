@@ -214,7 +214,7 @@ Result<core::Image> AssetCatalog::sprite(std::string_view name, int paletteId) c
     return data::toImage(sprite.value(), palette.value());
 }
 
-std::vector<core::Image> AssetCatalog::textureLevels(std::string_view name) const {
+std::vector<core::Image> AssetCatalog::textureLevels(std::string_view name, bool colorKey) const {
     const auto lod = image(Kind::Texture, name);
     if (!lod) {
         return {};
@@ -222,7 +222,8 @@ std::vector<core::Image> AssetCatalog::textureLevels(std::string_view name) cons
     std::vector<core::Image> levels;
     levels.reserve(lod.value().levels.size());
     for (std::size_t level = 0; level < lod.value().levels.size(); ++level) {
-        levels.push_back(data::toImage(lod.value(), level));
+        levels.push_back(
+            data::toImage(lod.value(), level, colorKey ? data::ColorKey::Index0 : data::ColorKey::AsFlagged));
     }
     return levels;
 }

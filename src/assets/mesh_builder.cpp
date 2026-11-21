@@ -51,12 +51,14 @@ void MeshBuilder::grow(Vec3 point) {
 }
 
 void MeshBuilder::addPolygon(const std::string& texture, std::span<const Corner> corners, float darkness,
-                             u16 sector) {
+                             u16 sector, PolygonStyle style) {
     if (corners.size() < 3) {
         return;
     }
-    MeshBatch& batch = m_batches[texture];
+    MeshBatch& batch = m_batches[{style.layer, texture, style.colorKey}];
     batch.texture = texture;
+    batch.layer = style.layer;
+    batch.colorKey = style.colorKey;
     if (batch.sectors.empty() || batch.sectors.back().sector != sector) {
         batch.sectors.push_back({.sector = sector,
                                  .firstIndex = static_cast<u32>(batch.indices.size()),
@@ -99,9 +101,9 @@ WorldMesh MeshBuilder::finish(const data::TextureFrameTable* animations) {
         m_mesh.boundsMax = Vec3(0.0f);
     }
     m_mesh.batches.reserve(m_batches.size());
-    for (auto& [name, batch] : m_batches) {
+    for (auto& [key, batch] : m_batches) {
         if (animations != nullptr) {
-            batch.animation = animationFrames(*animations, name, m_lookup);
+            batch.animation = animationFrames(*animations, batch.texture, m_lookup);
         }
         m_mesh.batches.push_back(std::move(batch));
     }

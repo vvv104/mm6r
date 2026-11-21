@@ -99,14 +99,31 @@ inline std::vector<std::byte> monsterList(const std::vector<MonsterSpec>& entrie
     return out;
 }
 
-// dtile.bin with the given texture names (tile set, section, attributes 0).
-inline std::vector<std::byte> tileTable(const std::vector<std::string>& textures) {
-    std::vector<std::byte> out(4 + (26 * textures.size()));
-    LodBuilder::write32(out, 0, static_cast<std::uint32_t>(textures.size()));
-    for (std::size_t i = 0; i < textures.size(); ++i) {
-        putText(out, 4 + (26 * i), textures[i]);
+struct TileSpec {
+    std::string texture;
+    std::uint16_t tileSet = 0;
+    std::uint16_t attributes = 0;
+};
+
+inline std::vector<std::byte> tileTableOf(const std::vector<TileSpec>& tiles) {
+    std::vector<std::byte> out(4 + (26 * tiles.size()));
+    LodBuilder::write32(out, 0, static_cast<std::uint32_t>(tiles.size()));
+    for (std::size_t i = 0; i < tiles.size(); ++i) {
+        const std::size_t at = 4 + (26 * i);
+        putText(out, at, tiles[i].texture);
+        LodBuilder::write16(out, at + 20, tiles[i].tileSet);
+        LodBuilder::write16(out, at + 24, tiles[i].attributes);
     }
     return out;
+}
+
+// dtile.bin with the given texture names (tile set, section, attributes 0).
+inline std::vector<std::byte> tileTable(const std::vector<std::string>& textures) {
+    std::vector<TileSpec> tiles;
+    for (const auto& texture : textures) {
+        tiles.push_back({.texture = texture});
+    }
+    return tileTableOf(tiles);
 }
 
 } // namespace mm6r::test

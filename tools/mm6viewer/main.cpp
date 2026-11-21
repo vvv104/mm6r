@@ -14,9 +14,9 @@
 #include "mm6r/render/camera.h"
 #include "mm6r/render/imgui_layer.h"
 #include "mm6r/render/indoor_scene.h"
+#include "mm6r/render/outdoor_background.h"
 #include "mm6r/render/portal_visibility.h"
 #include "mm6r/render/renderer.h"
-#include "mm6r/render/sky_dome.h"
 #include "mm6r/render/sprite_billboards.h"
 #include "mm6r/render/texture.h"
 #include "mm6r/tools/asset_catalog.h"
@@ -53,10 +53,10 @@ class TextureCache {
 public:
     explicit TextureCache(const AssetCatalog& catalog) : m_catalog(catalog) {}
 
-    const std::vector<mm6r::core::Image>& levels(std::string_view texture) {
-        auto [it, fresh] = m_textures.try_emplace(std::string(texture));
+    const std::vector<mm6r::core::Image>& levels(std::string_view texture, bool colorKey = false) {
+        auto [it, fresh] = m_textures.try_emplace({std::string(texture), colorKey});
         if (fresh) {
-            it->second = m_catalog.textureLevels(texture);
+            it->second = m_catalog.textureLevels(texture, colorKey);
         }
         return it->second;
     }
@@ -71,7 +71,7 @@ public:
 
 private:
     const AssetCatalog& m_catalog;
-    std::map<std::string, std::vector<mm6r::core::Image>> m_textures;
+    std::map<std::pair<std::string, bool>, std::vector<mm6r::core::Image>> m_textures;
 };
 
 constexpr mm6r::u32 kBackground = 0x202020ff;
@@ -253,8 +253,8 @@ public:
             m_aspect = static_cast<float>(viewport.x) / static_cast<float>(viewport.y);
         }
         if (maps() && m_scene) {
-            if (m_sky) {
-                m_sky->draw(m_camera);
+            if (m_background) {
+                m_background->draw(m_camera, viewport, m_mapSeconds);
             }
             m_scene->draw(m_camera, viewport,
                           {.seconds = m_mapSeconds,
@@ -321,7 +321,7 @@ private:
         m_time = 0.0;
         m_mapSeconds = 0.0;
         m_scene.reset();
-        m_sky.reset();
+        m_background.reset();
         m_geometry.reset();
         m_sprites.clear();
         m_lights.clear();
@@ -342,8 +342,9 @@ private:
     // Makes the scene of `mesh` with the textures of `cache`; false on failure
     // (the status says why).
     bool createScene(const mm6r::assets::WorldMesh& mesh, TextureCache& cache) {
-        auto scene = render::IndoorScene::create(
-            mesh, [&cache](std::string_view texture) { return cache.levels(texture); });
+        auto scene = render::IndoorScene::create(mesh, [&cache](std::string_view texture, bool colorKey) {
+            return cache.levels(texture, colorKey);
+        });
         if (!scene) {
             m_mapStatus = scene.error().message + " " + scene.error().context;
             return false;
@@ -365,6 +366,18 @@ private:
         }
     }
 
+    // The texture of the first water tile of the tile sets of `map`.
+    [[nodiscard]] std::string waterTexture(const mm6r::data::OdmMap& map) const {
+        for (const auto& tile : m_catalog.tiles().entries()) {
+            const bool ofMap = std::ranges::any_of(
+                map.tileGroups, [&tile](const auto& group) { return group[0] == tile.tileSet; });
+            if (ofMap && tile.water() && !tile.texture.empty()) {
+                return tile.texture;
+            }
+        }
+        return {};
+    }
+
     void openOutdoorMap(const std::string& name) {
         const auto map = m_catalog.outdoorMap(name);
         if (!map) {
@@ -378,10 +391,12 @@ private:
         if (!createScene(mesh, cache)) {
             return;
         }
-        if (const auto& sky = cache.levels(map.value().geometry.sky); !sky.empty()) {
-            auto dome = render::SkyDome::create(sky);
-            if (dome) {
-                m_sky = std::move(dome).value();
+        const auto& sky = cache.levels(map.value().geometry.sky);
+        const auto& water = cache.levels(waterTexture(map.value().geometry));
+        if (!sky.empty() && !water.empty()) {
+            auto background = render::OutdoorBackground::create(sky, water);
+            if (background) {
+                m_background = std::move(background).value();
             }
         }
         m_sprites = mm6r::assets::buildOutdoorSprites(map.value().geometry, &map.value().state,
@@ -835,9 +850,9 @@ private:
     double m_time = 0.0;
     double m_mapSeconds = 0.0; // since the selected map was opened
     std::map<std::string, Picture> m_pictures;
-    std::unique_ptr<render::IndoorScene> m_scene; // selected map
-    std::unique_ptr<render::SkyDome> m_sky;       // of the selected outdoor map
-    std::optional<mm6r::data::BlvMap> m_geometry; // of the selected map
+    std::unique_ptr<render::IndoorScene> m_scene;            // selected map
+    std::unique_ptr<render::OutdoorBackground> m_background; // sky and sea of the selected outdoor map
+    std::optional<mm6r::data::BlvMap> m_geometry;            // of the selected map
     std::optional<std::size_t> m_cameraSector;
     std::vector<bool> m_visible; // sectors to draw; empty: every sector
     float m_aspect = 16.0f / 9.0f;

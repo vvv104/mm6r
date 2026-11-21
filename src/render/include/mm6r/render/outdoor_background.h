@@ -1,0 +1,42 @@
+#pragma once
+
+#include "mm6r/core/image.h"
+#include "mm6r/core/result.h"
+#include "mm6r/core/types.h"
+#include "mm6r/render/camera.h"
+
+#include <memory>
+#include <span>
+
+namespace mm6r::render {
+
+// What lies behind the world of an outdoor map: an endless cloud plane above
+// the camera, textured with the map's sky and drifting with time, and an
+// endless sea at height 0 below it, textured with water one texture per
+// terrain cell, so that sea and sky meet at the horizon beyond the map's
+// edge (05-rendering.md). Drawn as one screen-covering pass in the world view
+// (0) without depth, before the world. Needs a live Renderer for its whole
+// life.
+class OutdoorBackground {
+public:
+    // Mip levels of the sky and water textures, level 0 first.
+    static core::Result<std::unique_ptr<OutdoorBackground>> create(std::span<const core::Image> sky,
+                                                                   std::span<const core::Image> water);
+    ~OutdoorBackground();
+
+    OutdoorBackground(const OutdoorBackground&) = delete;
+    OutdoorBackground& operator=(const OutdoorBackground&) = delete;
+
+    // Between Renderer::beginFrame and the world. `seconds` since the map was
+    // opened moves the clouds.
+    void draw(const Camera& camera, IVec2 viewport, double seconds) const;
+
+private:
+    struct State;
+
+    explicit OutdoorBackground(std::unique_ptr<State> state);
+
+    std::unique_ptr<State> m_state;
+};
+
+} // namespace mm6r::render

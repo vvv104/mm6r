@@ -18,10 +18,18 @@ namespace mm6r::data {
 //
 // Source: observed on the 882 records of the MM6 table (03-data-formats.md).
 struct TileDesc {
+    static constexpr std::uint16_t kWater = 0x0002;
+    // Shore tiles: drawn over the water of their tile set, palette index 0
+    // showing it (the light blue of their pictures); observed on wtrdr*.
+    static constexpr std::uint16_t kOverWater = 0x0100;
+
     std::string texture;
     std::uint16_t tileSet = 0;
     std::uint16_t section = 0;
     std::uint16_t attributes = 0;
+
+    [[nodiscard]] bool water() const noexcept { return (attributes & kWater) != 0; }
+    [[nodiscard]] bool overWater() const noexcept { return (attributes & kOverWater) != 0; }
 };
 
 // dtile.bin: u32 count, records.
