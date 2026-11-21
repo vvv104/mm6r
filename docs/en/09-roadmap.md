@@ -72,7 +72,7 @@ Notation: `[ ]` — not done, `[x]` — done. Document references are in parenth
 
 ## M5. Party in the world
 
-- [ ] `game::World`, map loading, transitions between maps (08)
+- [x] `game::World`, map loading, transitions between maps (08)
 - [ ] Party controller: movement, turning, gravity, jumping, falling (08)
 - [ ] Collisions with BLV and ODM, steps and slopes
 - [ ] Doors and moving faces
