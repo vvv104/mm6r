@@ -31,6 +31,8 @@ add_executable(mm6r_tests
     unit/platform/test_events.cpp
     unit/render/test_camera.cpp
     unit/render/test_imgui_input.cpp
+    unit/render/test_portal_visibility.cpp
+    unit/render/test_portal_visibility_corpus.cpp
     unit/render/test_shader_blob.cpp
 )
 find_package(SDL3 REQUIRED CONFIG)

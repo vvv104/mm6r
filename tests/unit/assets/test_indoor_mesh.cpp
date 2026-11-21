@@ -104,6 +104,36 @@ TEST_CASE("buildIndoorMesh splits faces into textured triangles") {
     CHECK(mesh.boundsMin.z == doctest::Approx(0.0f));
 }
 
+TEST_CASE("buildIndoorMesh outlines faces and groups them by sector") {
+    auto map = sampleMap();
+    map.sectors.resize(3);
+    map.faces[0].sector = 2;                       // floor quad
+    map.faces.push_back(face({1, 2, 4}, "floor")); // a triangle in sector 1
+    const auto mesh = buildIndoorMesh(map, nullptr, sizes);
+
+    const auto* floor = batch(mesh, "floor");
+    REQUIRE(floor != nullptr);
+    REQUIRE(floor->sectors.size() == 2);
+    // Sector 1 first: the triangle, then sector 2: the quad.
+    CHECK(floor->sectors[0].sector == 1);
+    CHECK(floor->sectors[0].firstIndex == 0);
+    CHECK(floor->sectors[0].indexCount == 3);
+    CHECK(floor->sectors[0].firstLine == 0);
+    CHECK(floor->sectors[0].lineCount == 6);
+    CHECK(floor->sectors[1].sector == 2);
+    CHECK(floor->sectors[1].firstIndex == 3);
+    CHECK(floor->sectors[1].indexCount == 6);
+    CHECK(floor->sectors[1].firstLine == 6);
+    CHECK(floor->sectors[1].lineCount == 8);
+    CHECK(floor->vertices[0].x == doctest::Approx(512.0f)); // the triangle comes first
+    CHECK(floor->lines == std::vector<mm6r::u32>{0, 1, 1, 2, 2, 0, 3, 4, 4, 5, 5, 6, 6, 3});
+
+    // The portal triangle is outlined only.
+    REQUIRE(mesh.portalLines.size() == 6);
+    CHECK(mesh.portalLines[0].x == doctest::Approx(512.0f));
+    CHECK(mesh.portalLines[5].z == doctest::Approx(0.0f));
+}
+
 TEST_CASE("buildIndoorMesh skips faces whose texture does not exist") {
     auto map = sampleMap();
     map.faces[1].texture = "missing";
