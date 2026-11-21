@@ -12,6 +12,7 @@ mm6r_add_module(render
         portal_visibility.cpp
         sprite_billboards.cpp
         renderer.cpp
+        sky_dome.cpp
         shader_blob.cpp
         shader_program.cpp
         texture.cpp
