@@ -12,6 +12,7 @@
 #include "mm6r/core/log.h"
 #include "mm6r/data/lod_image.h"
 #include "mm6r/data/sprite_frames.h"
+#include "mm6r/game/collision.h"
 #include "mm6r/game/party_motion.h"
 #include "mm6r/platform/window.h"
 #include "mm6r/render/camera.h"
@@ -291,8 +292,9 @@ public:
         }
     }
 
-    // The party walks on the terrain of an outdoor map; indoors, until
-    // collisions, it keeps its height. Steps of at most 1/60 s.
+    // The party walks on the terrain and the models of an outdoor map, kept
+    // out of walls and trees; indoors, until indoor collisions, it keeps its
+    // height. Steps of at most 1/60 s.
     void walk(float deltaSeconds, const mm6r::rules::Movement& movement) {
         const auto axis = [](bool plus, bool minus) { return (plus ? 1.0f : 0.0f) - (minus ? 1.0f : 0.0f); };
         const mm6r::game::MotionInput input{.forward =
@@ -300,16 +302,15 @@ public:
                                             .strafe = axis(m_right, m_left),
                                             .turn = axis(m_turnLeft, m_turnRight),
                                             .jump = m_jump};
-        const mm6r::game::GroundHeight ground = [this](mm6r::Vec3 position) -> std::optional<float> {
-            if (m_terrain) {
-                return mm6r::game::terrainHeight(*m_terrain, position);
-            }
-            return std::nullopt;
-        };
+        const mm6r::game::Surroundings around =
+            m_terrain ? mm6r::game::outdoorSurroundings(*m_terrain, m_catalog.tiles(), m_collider, movement)
+                      : mm6r::game::Surroundings{
+                            .ground = [](mm6r::Vec3) { return std::optional<mm6r::game::Ground>(); },
+                            .pushOut = {}};
         m_body.placement.yaw = m_camera.yaw; // the mouse turns the party too
         constexpr float kStep = 1.0f / 60.0f;
         for (float left = std::min(deltaSeconds, 0.25f); left > 0.0f; left -= kStep) {
-            mm6r::game::stepParty(m_body, input, movement, std::min(left, kStep), ground);
+            mm6r::game::stepParty(m_body, input, movement, std::min(left, kStep), around);
         }
         m_camera.position = m_body.placement.position + mm6r::Vec3(0.0f, 0.0f, movement.eyeHeight);
         m_camera.yaw = m_body.placement.yaw;
@@ -395,6 +396,7 @@ private:
         m_background.reset();
         m_outdoor = false;
         m_terrain.reset();
+        m_collider = {};
         m_walk = false;
         m_cloudFlow = mm6r::Vec2(0.0f);
         m_waterFlow = mm6r::Vec2(0.0f);
@@ -464,6 +466,7 @@ private:
         }
         m_outdoor = true;
         m_terrain = map.value().geometry;
+        m_collider = mm6r::game::Collider::outdoor(map.value().geometry, m_catalog.decorations());
         TextureCache cache(m_catalog);
         const auto mesh = mm6r::assets::buildOutdoorMesh(
             map.value().geometry, m_catalog.tiles(),
@@ -1000,6 +1003,7 @@ private:
     // Walking as the party (G): the arrows turn and move, Space jumps.
     std::optional<mm6r::rules::Movement> m_movement; // rules/mm6.json; walking needs it
     std::optional<mm6r::data::OdmMap> m_terrain;     // of an open outdoor map
+    mm6r::game::Collider m_collider;                 // of an open outdoor map
     bool m_walk = false;
     mm6r::game::PartyBody m_body;
     bool m_turnLeft = false;

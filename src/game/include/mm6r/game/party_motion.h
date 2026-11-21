@@ -2,6 +2,8 @@
 
 #include "mm6r/core/types.h"
 #include "mm6r/data/odm.h"
+#include "mm6r/data/tile_table.h"
+#include "mm6r/game/collision.h"
 #include "mm6r/game/world.h"
 #include "mm6r/rules/movement.h"
 
@@ -27,20 +29,50 @@ struct PartyBody {
     bool onGround = true;
 };
 
-// The height of the ground under a position, or nullopt where nothing is
-// known to hold the party (it then keeps its height).
-using GroundHeight = std::function<std::optional<float>(Vec3)>;
+// The ground under the party's feet: its height, whether it is too steep to
+// walk up (terrain steeper than the maximum slope), and whether it is water.
+struct Ground {
+    float height = 0.0f;
+    bool steep = false;
+    bool water = false;
+};
+
+// What surrounds the party (08-gameplay-systems.md): the ground under its
+// feet, or nullopt where nothing is known to hold it (it then keeps its
+// height); and, optionally, its feet pushed out of walls and obstacles.
+struct Surroundings {
+    std::function<std::optional<Ground>(Vec3)> ground;
+    std::function<Vec3(Vec3)> pushOut;
+};
 
 // Advances the party by `seconds` (08-gameplay-systems.md): turns, moves along
-// its yaw, jumps from the ground, falls when the ground drops away faster than
-// a 45-degree slope, lands. Returns the speed it landed at this step, 0 if it
-// did not land.
+// its yaw and out of walls, is stopped by a rise higher than a step, a too
+// steep slope or, walking, the edge of water (a jump gets it onto water, and
+// once there it walks on), jumps from the ground, falls when the ground drops
+// away faster than a 45-degree slope, lands. Returns the speed it landed at this step, 0
+// if it did not land.
 float stepParty(PartyBody& body, const MotionInput& input, const rules::Movement& movement, float seconds,
-                const GroundHeight& ground);
+                const Surroundings& around);
 
 // The height of the terrain of `map` at (x, y), on the triangles it is drawn
 // with (two per cell, split from the north-west corner); positions outside
 // the map take the nearest edge; 0 for a map without terrain.
 [[nodiscard]] float terrainHeight(const data::OdmMap& map, Vec3 position);
+
+// Whether the terrain triangle under (x, y) is steeper than `maxSlope`
+// (radians); false outside the map or for a map without terrain.
+[[nodiscard]] bool terrainSteeperThan(const data::OdmMap& map, Vec3 position, float maxSlope);
+
+// The surroundings of a party on an outdoor map: the ground is the higher of
+// the terrain (steep beyond the maximum slope, water by its tile) and the
+// floors of `collider` no higher than a step above the feet; walls and
+// decorations push it out. The arguments must outlive the result.
+[[nodiscard]] Surroundings outdoorSurroundings(const data::OdmMap& map, const data::TileTable& tiles,
+                                               const Collider& collider, const rules::Movement& movement);
+
+// The surroundings of the party in `world`: outdoorSurroundings on an outdoor
+// map; indoors, until indoor collisions, no ground and no walls. `world` and
+// `movement` must outlive the result.
+[[nodiscard]] Surroundings surroundingsOf(const World& world, const rules::Movement& movement);
 
 } // namespace mm6r::game

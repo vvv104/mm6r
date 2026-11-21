@@ -11,11 +11,15 @@ namespace mm6r::rules {
 // the `movement` object of a rules file such as rules/mm6.json. Map units
 // and seconds.
 struct Movement {
-    float speed = 0.0f;     // units per second
-    float turnRate = 0.0f;  // radians per second (degrees in the file)
-    float eyeHeight = 0.0f; // above the party's feet
-    float gravity = 0.0f;   // units per second squared
-    float jumpSpeed = 0.0f; // upward units per second at the jump
+    float speed = 0.0f;      // units per second
+    float turnRate = 0.0f;   // radians per second (degrees in the file)
+    float eyeHeight = 0.0f;  // above the party's feet
+    float gravity = 0.0f;    // units per second squared
+    float jumpSpeed = 0.0f;  // upward units per second at the jump
+    float radius = 0.0f;     // of the party's upright cylinder
+    float height = 0.0f;     // of the cylinder
+    float stepHeight = 0.0f; // the highest rise walked up without a jump
+    float maxSlope = 0.0f;   // radians (degrees in the file): steeper terrain is not climbed
 };
 
 // Reads `movement` from the text of a rules file; every field is required and

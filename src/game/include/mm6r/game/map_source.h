@@ -3,6 +3,7 @@
 #include "mm6r/core/result.h"
 #include "mm6r/data/lod_archive.h"
 #include "mm6r/data/map_files.h"
+#include "mm6r/data/object_lists.h"
 #include "mm6r/data/tile_table.h"
 
 #include <filesystem>
@@ -26,9 +27,12 @@ public:
 
     // The terrain tiles (dtile.bin), for what the ground of an outdoor map is.
     [[nodiscard]] virtual const data::TileTable& tiles() const noexcept = 0;
+
+    // The decoration kinds (ddeclist.bin), for which decorations block.
+    [[nodiscard]] virtual const data::DecorationList& decorations() const noexcept = 0;
 };
 
-// The maps of <gameDir>/data/games.lod and the tiles of dtile.bin in
+// The maps of <gameDir>/data/games.lod, and dtile.bin and ddeclist.bin of
 // icons.lod (any letter case).
 class LodMapSource final : public MapSource {
 public:
@@ -37,12 +41,14 @@ public:
     [[nodiscard]] core::Result<data::IndoorMapFiles> indoor(std::string_view name) const override;
     [[nodiscard]] core::Result<data::OutdoorMapFiles> outdoor(std::string_view name) const override;
     [[nodiscard]] const data::TileTable& tiles() const noexcept override { return m_tiles; }
+    [[nodiscard]] const data::DecorationList& decorations() const noexcept override { return m_decorations; }
 
 private:
-    LodMapSource(data::LodArchive games, data::TileTable tiles);
+    LodMapSource(data::LodArchive games, data::TileTable tiles, data::DecorationList decorations);
 
     data::LodArchive m_games;
     data::TileTable m_tiles;
+    data::DecorationList m_decorations;
 };
 
 } // namespace mm6r::game

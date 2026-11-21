@@ -1,0 +1,60 @@
+#pragma once
+
+#include "mm6r/core/types.h"
+#include "mm6r/data/object_lists.h"
+#include "mm6r/data/odm.h"
+
+#include <optional>
+#include <span>
+#include <vector>
+
+namespace mm6r::game {
+
+// What the party collides with on a map (08-gameplay-systems.md): convex
+// faces, sorted by their normal into floors, ceilings and walls, and upright
+// cylinders (decorations). Map units.
+class Collider {
+public:
+    // The faces of the models of an outdoor map and its decorations that have
+    // a radius in `kinds` (ddeclist.bin); markers are left out.
+    static Collider outdoor(const data::OdmMap& map, const data::DecorationList& kinds);
+
+    // A convex face; `normal` need not be unit length, only its direction
+    // counts (up for floors). Fewer than three points are ignored.
+    void addFace(std::span<const Vec3> points, Vec3 normal);
+
+    // An upright cylinder standing on `base`.
+    void addCylinder(Vec3 base, float radius, float height);
+
+    [[nodiscard]] std::size_t floorCount() const noexcept { return m_floors.size(); }
+    [[nodiscard]] std::size_t wallCount() const noexcept { return m_walls.size(); }
+    [[nodiscard]] std::size_t cylinderCount() const noexcept { return m_cylinders.size(); }
+
+    // The highest floor under (x, y) no higher than `top`; nullopt if none.
+    [[nodiscard]] std::optional<float> floorUnder(Vec3 point, float top) const;
+
+    // The feet of a party (an upright cylinder of `radius` and `height`)
+    // moved sideways out of the walls and cylinders it overlaps above its
+    // step; feet that overlap nothing come back unchanged.
+    [[nodiscard]] Vec3 pushOut(Vec3 feet, float radius, float height, float stepHeight) const;
+
+private:
+    struct Face {
+        std::vector<Vec3> points;
+        Vec3 normal{0.0f}; // unit
+        Vec3 min{0.0f};
+        Vec3 max{0.0f};
+    };
+    struct Cylinder {
+        Vec3 base{0.0f};
+        float radius = 0.0f;
+        float height = 0.0f;
+    };
+
+    std::vector<Face> m_floors;
+    std::vector<Face> m_ceilings;
+    std::vector<Face> m_walls;
+    std::vector<Cylinder> m_cylinders;
+};
+
+} // namespace mm6r::game

@@ -3,7 +3,10 @@
 #include "mm6r/core/vfs.h"
 #include "mm6r/data/lod_entry.h"
 
+#include <cstddef>
+#include <string>
 #include <utility>
+#include <vector>
 
 namespace mm6r::game {
 
@@ -21,8 +24,20 @@ Result<data::LodArchive> openArchive(const core::Vfs& vfs, std::string_view name
 
 } // namespace
 
-LodMapSource::LodMapSource(data::LodArchive games, data::TileTable tiles)
-    : m_games(std::move(games)), m_tiles(std::move(tiles)) {}
+LodMapSource::LodMapSource(data::LodArchive games, data::TileTable tiles, data::DecorationList decorations)
+    : m_games(std::move(games)), m_tiles(std::move(tiles)), m_decorations(std::move(decorations)) {}
+
+namespace {
+
+Result<std::vector<std::byte>> dataFile(const data::LodArchive& archive, std::string_view name) {
+    const auto entry = archive.data(name);
+    if (!entry) {
+        return entry.error();
+    }
+    return data::unpackDataFile(entry.value(), std::string(name));
+}
+
+} // namespace
 
 Result<LodMapSource> LodMapSource::open(const std::filesystem::path& gameDir) {
     core::Vfs vfs;
@@ -37,19 +52,23 @@ Result<LodMapSource> LodMapSource::open(const std::filesystem::path& gameDir) {
     if (!icons) {
         return icons.error();
     }
-    const auto entry = icons.value().data("dtile.bin");
-    if (!entry) {
-        return entry.error();
+    const auto tileBytes = dataFile(icons.value(), "dtile.bin");
+    if (!tileBytes) {
+        return tileBytes.error();
     }
-    const auto bytes = data::unpackDataFile(entry.value(), "dtile.bin");
-    if (!bytes) {
-        return bytes.error();
-    }
-    auto tiles = data::TileTable::parse(bytes.value());
+    auto tiles = data::TileTable::parse(tileBytes.value());
     if (!tiles) {
         return tiles.error();
     }
-    return LodMapSource(std::move(games).value(), std::move(tiles).value());
+    const auto decorationBytes = dataFile(icons.value(), "ddeclist.bin");
+    if (!decorationBytes) {
+        return decorationBytes.error();
+    }
+    auto decorations = data::DecorationList::parse(decorationBytes.value());
+    if (!decorations) {
+        return decorations.error();
+    }
+    return LodMapSource(std::move(games).value(), std::move(tiles).value(), std::move(decorations).value());
 }
 
 Result<data::IndoorMapFiles> LodMapSource::indoor(std::string_view name) const {

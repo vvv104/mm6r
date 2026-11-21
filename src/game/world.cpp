@@ -1,7 +1,6 @@
 #include "mm6r/game/world.h"
 
 #include "mm6r/game/outdoor_grid.h"
-#include "mm6r/game/party_motion.h"
 
 #include <algorithm>
 #include <utility>
@@ -27,12 +26,14 @@ Result<void> World::enter(std::string_view file, Placement placement) {
         if (!map) {
             return map.error();
         }
+        m_collider = Collider::outdoor(map.value().geometry, m_maps->decorations());
         m_map = std::move(map).value();
     } else if (lower.ends_with(".blv")) {
         auto map = m_maps->indoor(name);
         if (!map) {
             return map.error();
         }
+        m_collider = Collider();
         m_map = std::move(map).value();
     } else {
         return core::makeError("not a map file (*.odm or *.blv)", std::string(file));
@@ -48,13 +49,6 @@ const data::OutdoorMapFiles* World::outdoor() const noexcept {
 
 const data::IndoorMapFiles* World::indoor() const noexcept {
     return std::get_if<data::IndoorMapFiles>(&m_map);
-}
-
-std::optional<float> World::groundHeight(Vec3 position) const {
-    if (const data::OutdoorMapFiles* map = outdoor()) {
-        return terrainHeight(map->geometry, position);
-    }
-    return std::nullopt;
 }
 
 Result<bool> World::crossEdge() {

@@ -1,0 +1,125 @@
+#include "mm6r/game/collision.h"
+
+#include <doctest/doctest.h>
+
+#include <array>
+#include <ostream>
+
+#include "support/object_tables.h"
+
+using mm6r::Vec3;
+using mm6r::game::Collider;
+
+namespace {
+
+// A wall in the plane x = 100, from y -500 to 500 and z 0 to 300.
+Collider wallAtX100() {
+    Collider collider;
+    const std::array<Vec3, 4> wall{Vec3{100.0f, -500.0f, 0.0f},
+                                   {100.0f, 500.0f, 0.0f},
+                                   {100.0f, 500.0f, 300.0f},
+                                   {100.0f, -500.0f, 300.0f}};
+    collider.addFace(wall, {-1.0f, 0.0f, 0.0f});
+    return collider;
+}
+
+} // namespace
+
+TEST_CASE("Collider sorts faces by their normal") {
+    Collider collider;
+    const std::array<Vec3, 3> tri{Vec3{0.0f, 0.0f, 0.0f}, {100.0f, 0.0f, 0.0f}, {0.0f, 100.0f, 0.0f}};
+    collider.addFace(tri, {0.0f, 0.0f, 1.0f});                     // floor
+    collider.addFace(tri, {0.0f, 0.3f, 1.0f});                     // a gentle slope: floor
+    collider.addFace(tri, {0.0f, 0.0f, -2.0f});                    // ceiling
+    collider.addFace(tri, {1.0f, 0.0f, 0.2f});                     // wall
+    collider.addFace(std::span(tri).first(2), {0.0f, 0.0f, 1.0f}); // too few points
+    CHECK(collider.floorCount() == 2);
+    CHECK(collider.wallCount() == 1);
+}
+
+TEST_CASE("Collider::floorUnder finds the highest floor not above a height") {
+    Collider collider;
+    // A bridge deck at z 200 over x, y in 0..400, and a ramp rising east from 0 to 400 over 400..800.
+    const std::array<Vec3, 4> deck{
+        Vec3{0.0f, 0.0f, 200.0f}, {400.0f, 0.0f, 200.0f}, {400.0f, 400.0f, 200.0f}, {0.0f, 400.0f, 200.0f}};
+    collider.addFace(deck, {0.0f, 0.0f, 1.0f});
+    const std::array<Vec3, 4> ramp{
+        Vec3{400.0f, 0.0f, 0.0f}, {800.0f, 0.0f, 400.0f}, {800.0f, 400.0f, 400.0f}, {400.0f, 400.0f, 0.0f}};
+    collider.addFace(ramp, {-1.0f, 0.0f, 1.0f});
+    CHECK(collider.floorUnder({200.0f, 200.0f, 0.0f}, 250.0f) == doctest::Approx(200.0f));
+    CHECK_FALSE(collider.floorUnder({200.0f, 200.0f, 0.0f}, 150.0f).has_value()); // under the bridge
+    CHECK(collider.floorUnder({600.0f, 200.0f, 0.0f}, 1000.0f) == doctest::Approx(200.0f));
+    CHECK_FALSE(collider.floorUnder({900.0f, 200.0f, 0.0f}, 1000.0f).has_value());
+}
+
+TEST_CASE("Collider::pushOut slides the party along a wall") {
+    const Collider collider = wallAtX100();
+    // Feet 30 units from the wall with a radius of 40: pushed back to 40.
+    const Vec3 pushed = collider.pushOut({70.0f, 0.0f, 0.0f}, 40.0f, 192.0f, 32.0f);
+    CHECK(pushed.x == doctest::Approx(60.0f));
+    CHECK(pushed.y == doctest::Approx(0.0f));
+    // On the other side of the wall it is pushed the other way.
+    CHECK(collider.pushOut({130.0f, 0.0f, 0.0f}, 40.0f, 192.0f, 32.0f).x == doctest::Approx(140.0f));
+    // Far enough, above it, or beyond its end, nothing happens.
+    CHECK(collider.pushOut({50.0f, 0.0f, 0.0f}, 40.0f, 192.0f, 32.0f).x == doctest::Approx(50.0f));
+    CHECK(collider.pushOut({70.0f, 0.0f, 400.0f}, 40.0f, 192.0f, 32.0f).x == doctest::Approx(70.0f));
+    CHECK(collider.pushOut({70.0f, 700.0f, 0.0f}, 40.0f, 192.0f, 32.0f).x == doctest::Approx(70.0f));
+    // A low wall, under the step, is stepped over rather than pushed against.
+    Collider kerb;
+    const std::array<Vec3, 4> low{Vec3{100.0f, -500.0f, 0.0f},
+                                  {100.0f, 500.0f, 0.0f},
+                                  {100.0f, 500.0f, 20.0f},
+                                  {100.0f, -500.0f, 20.0f}};
+    kerb.addFace(low, {-1.0f, 0.0f, 0.0f});
+    CHECK(kerb.pushOut({70.0f, 0.0f, 0.0f}, 40.0f, 192.0f, 32.0f).x == doctest::Approx(70.0f));
+}
+
+TEST_CASE("Collider::pushOut rounds the end of a wall") {
+    const Collider collider = wallAtX100();
+    // Near the end at (100, 500): pushed away from the edge, not the plane.
+    const Vec3 pushed = collider.pushOut({100.0f, 520.0f, 0.0f}, 40.0f, 192.0f, 32.0f);
+    CHECK(pushed.x == doctest::Approx(100.0f));
+    CHECK(pushed.y == doctest::Approx(540.0f));
+}
+
+TEST_CASE("Collider::pushOut keeps the party out of cylinders") {
+    Collider collider;
+    collider.addCylinder({0.0f, 0.0f, 0.0f}, 60.0f, 300.0f); // a tree
+    const Vec3 pushed = collider.pushOut({80.0f, 0.0f, 0.0f}, 40.0f, 192.0f, 32.0f);
+    CHECK(pushed.x == doctest::Approx(100.0f));
+    CHECK(collider.pushOut({0.0f, 150.0f, 0.0f}, 40.0f, 192.0f, 32.0f).y == doctest::Approx(150.0f));
+    CHECK(collider.pushOut({80.0f, 0.0f, 400.0f}, 40.0f, 192.0f, 32.0f).x ==
+          doctest::Approx(80.0f)); // above it
+}
+
+TEST_CASE("Collider::outdoor takes the model faces and the decorations with a radius") {
+    mm6r::data::OdmMap map;
+    mm6r::data::OdmModel hut;
+    hut.vertices = {{0, 0, 0}, {512, 0, 0}, {512, 0, 256}, {0, 0, 256}, {512, 512, 0}, {0, 512, 0}};
+    mm6r::data::OdmFace wall;
+    wall.vertices = {0, 1, 2, 3};
+    wall.normal = {0, -65536, 0};
+    hut.faces.push_back(wall);
+    mm6r::data::OdmFace floor;
+    floor.vertices = {0, 1, 4, 5};
+    floor.normal = {0, 0, 65536};
+    hut.faces.push_back(floor);
+    map.models.push_back(hut);
+
+    const auto kinds = mm6r::data::DecorationList::parse(mm6r::test::decorationList({
+        {.name = "flower"},                            // no radius: passed through
+        {.name = "tree", .height = 300, .radius = 60}, // blocks
+        {.name = "party start", .flags = mm6r::data::DecorationDesc::kMarker, .radius = 50},
+    }));
+    REQUIRE(kinds.ok());
+    for (const char* name : {"flower", "tree", "party start", "unknown"}) {
+        mm6r::data::BlvDecoration decoration;
+        decoration.name = name;
+        map.decorations.push_back(decoration);
+    }
+
+    const Collider collider = Collider::outdoor(map, kinds.value());
+    CHECK(collider.wallCount() == 1);
+    CHECK(collider.floorCount() == 1);
+    CHECK(collider.cylinderCount() == 1);
+}

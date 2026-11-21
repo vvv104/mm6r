@@ -1,5 +1,7 @@
 #include "mm6r/game/party_motion.h"
 
+#include "mm6r/game/outdoor_grid.h"
+
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -7,7 +9,7 @@
 namespace mm6r::game {
 
 float stepParty(PartyBody& body, const MotionInput& input, const rules::Movement& movement, float seconds,
-                const GroundHeight& ground) {
+                const Surroundings& around) {
     Placement& at = body.placement;
     at.yaw += std::clamp(input.turn, -1.0f, 1.0f) * movement.turnRate * seconds;
 
@@ -19,34 +21,57 @@ float stepParty(PartyBody& body, const MotionInput& input, const rules::Movement
     const Vec2 ahead{std::cos(at.yaw), std::sin(at.yaw)};
     const Vec2 right{ahead.y, -ahead.x};
     const Vec2 step = ((ahead * move.x) + (right * move.y)) * (movement.speed * seconds);
+    const Vec3 from = at.position;
     at.position.x += step.x;
     at.position.y += step.y;
+    if (around.pushOut) {
+        at.position = around.pushOut(at.position);
+    }
 
-    const std::optional<float> floor = ground(at.position);
+    std::optional<Ground> floor = around.ground(at.position);
+    // A rise higher than a step stops the party, and so does terrain too
+    // steep to walk up; it may still walk down it.
+    const bool tooHigh = floor && floor->height > from.z + movement.stepHeight;
+    const bool tooSteep = body.onGround && floor && floor->steep && floor->height > from.z;
+    // Walking, the edge of water stops the party as an invisible wall.
+    const auto intoWater = [&] {
+        if (!body.onGround || !floor || !floor->water) {
+            return false;
+        }
+        const auto under = around.ground(from);
+        return !under || !under->water;
+    };
+    if (tooHigh || tooSteep || intoWater()) {
+        at.position.x = from.x;
+        at.position.y = from.y;
+        floor = around.ground(at.position);
+    }
+    const float moved = std::hypot(at.position.x - from.x, at.position.y - from.y);
+
     if (body.onGround) {
         if (input.jump) {
             body.onGround = false;
             body.verticalSpeed = movement.jumpSpeed;
         } else if (!floor) {
             return 0.0f;
-        } else if (at.position.z - *floor > std::hypot(step.x, step.y)) {
+        } else if (at.position.z - floor->height > moved) {
             // The ground drops away faster than a 45-degree slope: a ledge.
             body.onGround = false;
             body.verticalSpeed = 0.0f;
         } else {
-            at.position.z = *floor;
+            at.position.z = floor->height;
             return 0.0f;
         }
     }
 
     body.verticalSpeed -= movement.gravity * seconds;
     at.position.z += body.verticalSpeed * seconds;
-    if (floor && at.position.z <= *floor) {
+    if (floor && at.position.z <= floor->height) {
         const float landed = -body.verticalSpeed;
-        at.position.z = *floor;
+        at.position.z = floor->height;
         body.verticalSpeed = 0.0f;
         body.onGround = true;
-        return landed;
+        return std::max(landed, 0.0f);
     }
     return 0.0f;
 }
@@ -76,6 +101,42 @@ float terrainHeight(const data::OdmMap& map, Vec3 position) {
         return northWest + (u * (northEast - northWest)) + (v * (southEast - northEast));
     }
     return northWest + (v * (southWest - northWest)) + (u * (southEast - southWest));
+}
+
+bool terrainSteeperThan(const data::OdmMap& map, Vec3 position, float maxSlope) {
+    // The gradient of the plane of the triangle, from heights a little apart
+    // within it: the same triangle unless the point is on its edge.
+    constexpr float kProbe = 1.0f;
+    const float here = terrainHeight(map, position);
+    const float east = terrainHeight(map, position + Vec3(kProbe, 0.0f, 0.0f)) - here;
+    const float north = terrainHeight(map, position + Vec3(0.0f, kProbe, 0.0f)) - here;
+    const float rise = std::hypot(east, north) / kProbe;
+    return rise > std::tan(maxSlope);
+}
+
+Surroundings outdoorSurroundings(const data::OdmMap& map, const data::TileTable& tiles,
+                                 const Collider& collider, const rules::Movement& movement) {
+    return {.ground = [&map, &tiles, &collider, &movement](Vec3 feet) -> std::optional<Ground> {
+                Ground ground{.height = terrainHeight(map, feet),
+                              .steep = terrainSteeperThan(map, feet, movement.maxSlope),
+                              .water = overWater(map, tiles, feet)};
+                if (const auto floor = collider.floorUnder(feet, feet.z + movement.stepHeight);
+                    floor && *floor >= ground.height) {
+                    ground = {.height = *floor, .steep = false, .water = false};
+                }
+                return ground;
+            },
+            .pushOut =
+                [&collider, &movement](Vec3 feet) {
+                    return collider.pushOut(feet, movement.radius, movement.height, movement.stepHeight);
+                }};
+}
+
+Surroundings surroundingsOf(const World& world, const rules::Movement& movement) {
+    if (const data::OutdoorMapFiles* map = world.outdoor()) {
+        return outdoorSurroundings(map->geometry, world.tiles(), world.collider(), movement);
+    }
+    return {.ground = [](Vec3) { return std::optional<Ground>(); }, .pushOut = {}};
 }
 
 } // namespace mm6r::game
