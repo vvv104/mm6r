@@ -54,10 +54,8 @@ constexpr int kMapsTab = 4;
 constexpr float kCameraSpeed = 1024.0f;
 constexpr float kFastFactor = 4.0f;
 constexpr float kLookSpeed = 0.004f;
-// Eye height above the party start (map units) and the angle unit of the
-// map data (a full turn is 2048, as in MM7; check in M5).
+// Eye height above the party start (map units).
 constexpr float kEyeHeight = 160.0f;
-constexpr float kAngleUnits = 2048.0f;
 // dsft.bin views: images 0 (front) to 4 (back); 5-7 reuse 3-1, mirrored when
 // the frame says so. Which side 1-3 face is not known yet.
 constexpr std::array<const char*, 8> kDirections{"0 front", "1",        "2",        "3",
@@ -125,6 +123,9 @@ public:
                                             ImGuiWindowFlags_NoSavedSettings |
                                             ImGuiWindowFlags_NoBringToFrontOnFocus;
         ImGui::SetNextWindowPos(viewport->WorkPos);
+        if (maps() && m_hideInterface) {
+            return; // the map alone, for comparison screenshots
+        }
         if (maps()) {
             // The map is drawn behind the interface; only the list covers it.
             ImGui::SetNextWindowSize(ImVec2(em(29.0f), viewport->WorkSize.y));
@@ -153,6 +154,9 @@ public:
             m_fast = (event.modifiers & mm6r::platform::kModShift) != 0;
             if (down && uiKeyboard) {
                 break;
+            }
+            if (down && event.key == Key::Tab && maps()) {
+                m_hideInterface = !m_hideInterface;
             }
             for (const auto& [key, held] :
                  {std::pair{Key::W, &m_forward}, std::pair{Key::S, &m_back}, std::pair{Key::A, &m_left},
@@ -342,8 +346,8 @@ private:
                 m_camera.position = {static_cast<float>(decoration.position[0]),
                                      static_cast<float>(decoration.position[1]),
                                      static_cast<float>(decoration.position[2]) + kEyeHeight};
-                m_camera.yaw =
-                    static_cast<float>(decoration.rotation) * 2.0f * std::numbers::pi_v<float> / kAngleUnits;
+                m_camera.yaw = static_cast<float>(decoration.rotation) * 2.0f * std::numbers::pi_v<float> /
+                               mm6r::assets::kAngleUnitsPerTurn;
                 return;
             }
         }
@@ -366,7 +370,8 @@ private:
                 "camera %.0f %.0f %.0f  yaw %.0f  pitch %.0f", static_cast<double>(m_camera.position.x),
                 static_cast<double>(m_camera.position.y), static_cast<double>(m_camera.position.z),
                 static_cast<double>(m_camera.yaw * 57.2958f), static_cast<double>(m_camera.pitch * 57.2958f));
-            ImGui::TextUnformatted("WASD move, Q/E down/up, Shift faster, right mouse button to look");
+            ImGui::TextUnformatted(
+                "WASD move, Q/E down/up, Shift faster, right mouse button to look, Tab hides the interface");
             ImGui::Separator();
             drawDebugControls();
         }
@@ -742,6 +747,7 @@ private:
     bool m_sectorNumbers = false;
     bool m_showSprites = true;
     bool m_showSpawns = false;
+    bool m_hideInterface = false;            // Tab on the map tab
     std::vector<std::size_t> m_spawnSectors; // per spawn point of the selected map; 0: in no sector
     std::vector<mm6r::assets::SpritePlacement> m_sprites; // of the selected map
     std::unique_ptr<render::SpriteBillboards> m_billboards;

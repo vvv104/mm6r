@@ -12,10 +12,12 @@ namespace mm6r::render {
 class Camera {
 public:
     Vec3 position{0.0f};
-    float yaw = 0.0f;               // radians
-    float pitch = 0.0f;             // radians
-    float fieldOfView = 1.0471976f; // vertical, radians (60 degrees)
-    float nearPlane = 16.0f;        // map units
+    float yaw = 0.0f;   // radians
+    float pitch = 0.0f; // radians
+    // Vertical, radians: 52 degrees, measured on the 3D view of the original
+    // (66 degrees across its 4:3 view; 05-rendering.md).
+    float fieldOfView = 0.9075712f;
+    float nearPlane = 16.0f; // map units
     float farPlane = 65536.0f;
 
     [[nodiscard]] Vec3 forward() const;

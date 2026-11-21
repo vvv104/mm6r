@@ -14,8 +14,8 @@
 
 namespace mm6r::assets {
 
-// Angle units of map rotations per full turn, assumed for decorations and
-// monsters alike (open-questions.md).
+// Angle units of map rotations per full turn, for the party, decorations and
+// monsters alike (confirmed against the original; 05-rendering.md).
 inline constexpr float kAngleUnitsPerTurn = 2048.0f;
 
 // Something drawn with a sprite where the map puts it.
