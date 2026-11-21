@@ -15,16 +15,21 @@ namespace mm6r::render {
 // Sector of an indoor map that holds `point`: among the sectors whose box
 // holds it, the one whose floor (or fluid) polygon right under the point is
 // highest; a floor up to kFloorTolerance above the point still counts.
-// nullopt if the point is in no sector (05-rendering.md).
+// nullopt if the point is in no sector (05-rendering.md). `vertices`, when
+// given, are the map's vertices where moving faces (doors) have them; else
+// the stored ones.
 inline constexpr float kFloorTolerance = 64.0f;
-[[nodiscard]] std::optional<std::size_t> findSector(const data::BlvMap& map, Vec3 point);
+[[nodiscard]] std::optional<std::size_t> findSector(const data::BlvMap& map, Vec3 point,
+                                                    std::span<const Vec3> vertices = {});
 
 // Sectors seen from `camera`, which is in sector `start`, through the
 // portals: flags indexed by sector. A sector is seen when a chain of portals
 // leads to it and every portal of the chain is on screen within the screen
 // rectangle of the portals before it. `aspect` is the viewport width / height.
+// `vertices` as for findSector: a portal grows as the door it belongs to
+// opens.
 [[nodiscard]] std::vector<bool> visibleSectors(const data::BlvMap& map, const Camera& camera, float aspect,
-                                               std::size_t start);
+                                               std::size_t start, std::span<const Vec3> vertices = {});
 
 // A run of consecutive indices to draw.
 struct IndexRun {

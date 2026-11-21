@@ -14,18 +14,23 @@ namespace {
 
 constexpr float kFixedOne = 65536.0f;
 
-Vec3 position(const data::BlvMap& map, std::uint16_t vertex) {
+// A vertex where moving faces have it (`vertices`), else where it is stored.
+Vec3 position(const data::BlvMap& map, std::span<const Vec3> vertices, std::uint16_t vertex) {
+    if (vertex < vertices.size()) {
+        return vertices[vertex];
+    }
     const auto& v = map.vertices[vertex];
     return {static_cast<float>(v.x), static_cast<float>(v.y), static_cast<float>(v.z)};
 }
 
 // Even-odd test of (x, y) against the face polygon projected on the ground.
-bool insideOnGround(const data::BlvMap& map, const data::BlvFace& face, float x, float y) {
+bool insideOnGround(const data::BlvMap& map, std::span<const Vec3> vertices, const data::BlvFace& face,
+                    float x, float y) {
     bool inside = false;
     const std::size_t n = face.vertices.size();
     for (std::size_t i = 0, j = n - 1; i < n; j = i++) {
-        const Vec3 a = position(map, face.vertices[i]);
-        const Vec3 b = position(map, face.vertices[j]);
+        const Vec3 a = position(map, vertices, face.vertices[i]);
+        const Vec3 b = position(map, vertices, face.vertices[j]);
         if ((a.y > y) != (b.y > y)) {
             const float crossX = a.x + ((y - a.y) * (b.x - a.x) / (b.y - a.y));
             if (x < crossX) {
@@ -100,7 +105,8 @@ Rect screenRect(std::span<const glm::vec4> polygon, float nearW) {
 
 // Whether the camera is in the plane of the portal, within its box: it then
 // sees through the whole of it whatever the projection says.
-bool standsIn(const data::BlvMap& map, const data::BlvFace& portal, Vec3 eye, float margin) {
+bool standsIn(const data::BlvMap& map, std::span<const Vec3> vertices, const data::BlvFace& portal, Vec3 eye,
+              float margin) {
     const float distance =
         ((static_cast<float>(portal.normal[0]) * eye.x) + (static_cast<float>(portal.normal[1]) * eye.y) +
          (static_cast<float>(portal.normal[2]) * eye.z) + static_cast<float>(portal.distance)) /
@@ -108,11 +114,11 @@ bool standsIn(const data::BlvMap& map, const data::BlvFace& portal, Vec3 eye, fl
     if (std::abs(distance) > margin) {
         return false;
     }
-    Vec3 low(position(map, portal.vertices[0]));
+    Vec3 low(position(map, vertices, portal.vertices[0]));
     Vec3 high(low);
     for (const auto vertex : portal.vertices) {
-        low = glm::min(low, position(map, vertex));
-        high = glm::max(high, position(map, vertex));
+        low = glm::min(low, position(map, vertices, vertex));
+        high = glm::max(high, position(map, vertices, vertex));
     }
     return glm::all(glm::greaterThanEqual(eye, low - margin)) &&
            glm::all(glm::lessThanEqual(eye, high + margin));
@@ -120,7 +126,7 @@ bool standsIn(const data::BlvMap& map, const data::BlvFace& portal, Vec3 eye, fl
 
 } // namespace
 
-std::optional<std::size_t> findSector(const data::BlvMap& map, Vec3 point) {
+std::optional<std::size_t> findSector(const data::BlvMap& map, Vec3 point, std::span<const Vec3> vertices) {
     std::optional<std::size_t> best;
     float bestHeight = 0.0f;
     for (std::size_t s = 1; s < map.sectors.size(); ++s) {
@@ -135,7 +141,7 @@ std::optional<std::size_t> findSector(const data::BlvMap& map, Vec3 point) {
                 }
                 const auto& face = map.faces[id];
                 if (face.portal() || face.vertices.size() < 3 ||
-                    !insideOnGround(map, face, point.x, point.y)) {
+                    !insideOnGround(map, vertices, face, point.x, point.y)) {
                     continue;
                 }
                 const auto height = planeHeight(face, point.x, point.y);
@@ -153,7 +159,7 @@ std::optional<std::size_t> findSector(const data::BlvMap& map, Vec3 point) {
 }
 
 std::vector<bool> visibleSectors(const data::BlvMap& map, const Camera& camera, float aspect,
-                                 std::size_t start) {
+                                 std::size_t start, std::span<const Vec3> vertices) {
     std::vector<bool> seen(map.sectors.size(), false);
     if (start >= map.sectors.size()) {
         return seen;
@@ -186,10 +192,10 @@ std::vector<bool> visibleSectors(const data::BlvMap& map, const Camera& camera, 
                 continue;
             }
             Rect through = rect;
-            if (!standsIn(map, portal, camera.position, 2.0f * camera.nearPlane)) {
+            if (!standsIn(map, vertices, portal, camera.position, 2.0f * camera.nearPlane)) {
                 clip.clear();
                 for (const auto vertex : portal.vertices) {
-                    clip.push_back(viewProjection * glm::vec4(position(map, vertex), 1.0f));
+                    clip.push_back(viewProjection * glm::vec4(position(map, vertices, vertex), 1.0f));
                 }
                 through = intersect(rect, screenRect(clip, camera.nearPlane));
             }

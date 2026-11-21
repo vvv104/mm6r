@@ -50,6 +50,7 @@ add_executable(mm6r_tests
     unit/render/test_imgui_input.cpp
     unit/render/test_portal_visibility.cpp
     unit/render/test_portal_visibility_corpus.cpp
+    unit/render/test_portal_doors_corpus.cpp
     unit/render/test_shader_blob.cpp
     unit/rules/test_movement.cpp
 )
