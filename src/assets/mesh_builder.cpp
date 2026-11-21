@@ -1,0 +1,112 @@
+#include "mesh_builder.h"
+
+#include <glm/common.hpp>
+
+#include <limits>
+
+namespace mm6r::assets {
+
+namespace {
+
+// Frames of the animation that starts with `texture`, without the frames
+// whose texture does not exist; empty if no animation starts with it.
+std::vector<data::TextureFrame> animationFrames(const data::TextureFrameTable& table,
+                                                std::string_view texture,
+                                                const TextureSizeLookup& textureSize) {
+    std::vector<data::TextureFrame> frames;
+    const auto first = table.findAnimation(texture);
+    if (!first) {
+        return frames;
+    }
+    for (const auto& frame : table.animation(*first)) {
+        if (textureSize(frame.texture)) {
+            frames.push_back(frame);
+        }
+    }
+    return frames;
+}
+
+} // namespace
+
+MeshBuilder::MeshBuilder(const TextureSizeLookup& textureSize) : m_lookup(textureSize) {
+    m_mesh.boundsMin = Vec3(std::numeric_limits<float>::max());
+    m_mesh.boundsMax = Vec3(std::numeric_limits<float>::lowest());
+}
+
+std::optional<IVec2> MeshBuilder::textureSize(const std::string& texture) {
+    auto [it, fresh] = m_sizes.try_emplace(texture);
+    if (fresh) {
+        it->second = m_lookup(texture);
+        if (it->second && (it->second->x <= 0 || it->second->y <= 0)) {
+            it->second.reset();
+        }
+    }
+    return it->second;
+}
+
+void MeshBuilder::grow(Vec3 point) {
+    m_mesh.boundsMin = glm::min(m_mesh.boundsMin, point);
+    m_mesh.boundsMax = glm::max(m_mesh.boundsMax, point);
+    m_any = true;
+}
+
+void MeshBuilder::addPolygon(const std::string& texture, std::span<const Corner> corners, float darkness,
+                             u16 sector) {
+    if (corners.size() < 3) {
+        return;
+    }
+    MeshBatch& batch = m_batches[texture];
+    batch.texture = texture;
+    if (batch.sectors.empty() || batch.sectors.back().sector != sector) {
+        batch.sectors.push_back({.sector = sector,
+                                 .firstIndex = static_cast<u32>(batch.indices.size()),
+                                 .indexCount = 0,
+                                 .firstLine = static_cast<u32>(batch.lines.size()),
+                                 .lineCount = 0});
+    }
+    const auto first = static_cast<u32>(batch.vertices.size());
+    const auto count = static_cast<u32>(corners.size());
+    for (const auto& corner : corners) {
+        batch.vertices.push_back({.x = corner.position.x,
+                                  .y = corner.position.y,
+                                  .z = corner.position.z,
+                                  .u = corner.u,
+                                  .v = corner.v,
+                                  .darkness = darkness});
+        grow(corner.position);
+    }
+    for (u32 i = 1; i + 1 < count; ++i) {
+        batch.indices.insert(batch.indices.end(), {first, first + i, first + i + 1});
+    }
+    for (u32 i = 0; i < count; ++i) {
+        batch.lines.insert(batch.lines.end(), {first + i, first + ((i + 1) % count)});
+    }
+    SectorRange& range = batch.sectors.back();
+    range.indexCount = static_cast<u32>(batch.indices.size()) - range.firstIndex;
+    range.lineCount = static_cast<u32>(batch.lines.size()) - range.firstLine;
+}
+
+void MeshBuilder::addPortal(std::span<const Vec3> corners) {
+    for (std::size_t i = 0; i < corners.size(); ++i) {
+        m_mesh.portalLines.push_back(corners[i]);
+        m_mesh.portalLines.push_back(corners[(i + 1) % corners.size()]);
+    }
+}
+
+WorldMesh MeshBuilder::finish(const data::TextureFrameTable* animations) {
+    if (!m_any) {
+        m_mesh.boundsMin = Vec3(0.0f);
+        m_mesh.boundsMax = Vec3(0.0f);
+    }
+    m_mesh.batches.reserve(m_batches.size());
+    for (auto& [name, batch] : m_batches) {
+        if (animations != nullptr) {
+            batch.animation = animationFrames(*animations, name, m_lookup);
+        }
+        m_mesh.batches.push_back(std::move(batch));
+    }
+    m_batches.clear();
+    return std::move(m_mesh);
+}
+
+} // namespace mm6r::assets

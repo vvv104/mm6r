@@ -14,6 +14,7 @@ mm6r_add_module(data
         odm.cpp
         sprite_frames.cpp
         tab_table.cpp
+        tile_table.cpp
         texture_frames.cpp
     DEPS
         mm6r::core
