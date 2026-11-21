@@ -22,6 +22,7 @@
 
 - **Outdoor (ODM):** terrain → 128×128 grid with 16×16 chunks, distance-based LOD; tiles — a texture array with mask-based transitions. Building BSP models → static meshes with materials.
 - **Indoor (BLV):** face polygons → triangulation → per-sector meshes. Portals are used for portal culling — cheap and precise for maps like these.
+  - State in M3: `assets::buildIndoorMesh` makes one batch per texture (triangle fans of the faces, texture coordinates = (face u, v + face extra delta) / texture size, doors that start open moved to their open place); portals are skipped. `render::IndoorScene` uploads the batches and draws them in view 0 with the original textures, point sampled, with their own mip levels; a texture that starts an animation of `dtft.bin` switches frames by the time since the map was opened (`assets::animationFrameAt`). Both sides of faces are drawn and there is no portal culling yet. Geometry stays in map units. `render::Camera` is a free camera in map coordinates: right-handed, Z up, yaw 0 along +x.
 - **Doors and moving faces:** separate dynamic meshes, transform from `game`.
 
 ## Objects

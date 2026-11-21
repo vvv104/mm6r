@@ -12,6 +12,7 @@ mm6r_add_module(data
         lod_sprite.cpp
         sprite_frames.cpp
         tab_table.cpp
+        texture_frames.cpp
     DEPS
         mm6r::core
         ZLIB::ZLIB

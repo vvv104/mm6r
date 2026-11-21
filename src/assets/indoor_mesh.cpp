@@ -3,6 +3,8 @@
 #include <glm/common.hpp>
 
 #include <algorithm>
+#include <cmath>
+#include <cstdint>
 #include <limits>
 #include <map>
 
@@ -44,10 +46,28 @@ std::vector<Vec3> vertexPositions(const data::BlvMap& map, const data::DlvMap* s
     return positions;
 }
 
+// Frames of the animation that starts with `texture`, without the frames
+// whose texture does not exist; empty if no animation starts with it.
+std::vector<data::TextureFrame> animationFrames(const data::TextureFrameTable& table,
+                                                std::string_view texture,
+                                                const TextureSizeLookup& textureSize) {
+    std::vector<data::TextureFrame> frames;
+    const auto first = table.findAnimation(texture);
+    if (!first) {
+        return frames;
+    }
+    for (const auto& frame : table.animation(*first)) {
+        if (textureSize(frame.texture)) {
+            frames.push_back(frame);
+        }
+    }
+    return frames;
+}
+
 } // namespace
 
 IndoorMesh buildIndoorMesh(const data::BlvMap& map, const data::DlvMap* state,
-                           const TextureSizeLookup& textureSize) {
+                           const TextureSizeLookup& textureSize, const data::TextureFrameTable* animations) {
     const auto positions = vertexPositions(map, state);
     std::map<std::string, MeshBatch> batches;
     std::map<std::string, std::optional<IVec2>> sizes;
@@ -102,9 +122,17 @@ IndoorMesh buildIndoorMesh(const data::BlvMap& map, const data::DlvMap* state,
     }
     mesh.batches.reserve(batches.size());
     for (auto& [name, batch] : batches) {
+        if (animations != nullptr) {
+            batch.animation = animationFrames(*animations, name, textureSize);
+        }
         mesh.batches.push_back(std::move(batch));
     }
     return mesh;
+}
+
+std::size_t animationFrameAt(std::span<const data::TextureFrame> animation, double seconds) {
+    const auto units = static_cast<std::int64_t>(std::floor(seconds * kFrameTimeUnitsPerSecond));
+    return data::frameAt(animation, units);
 }
 
 } // namespace mm6r::assets

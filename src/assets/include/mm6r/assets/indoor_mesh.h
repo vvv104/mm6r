@@ -3,9 +3,12 @@
 #include "mm6r/core/types.h"
 #include "mm6r/data/blv.h"
 #include "mm6r/data/dlv.h"
+#include "mm6r/data/texture_frames.h"
 
+#include <cstddef>
 #include <functional>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -22,12 +25,23 @@ struct WorldVertex {
     float v = 0.0f;
 };
 
-// Triangles of one texture.
+// Triangles of one texture. When the texture starts an animation of
+// dtft.bin, `animation` holds its frames and the batch shows them in turn
+// (frames whose texture does not exist are dropped); otherwise it is empty.
 struct MeshBatch {
     std::string texture;
+    std::vector<data::TextureFrame> animation;
     std::vector<WorldVertex> vertices;
     std::vector<u32> indices;
 };
+
+// Frame time units per second, assumed for dtft.bin and dsft.bin alike
+// (open-questions.md).
+inline constexpr double kFrameTimeUnitsPerSecond = 16.0;
+
+// Index into `animation` (a batch's frames) of the frame shown `seconds` after the map
+// was loaded; 0 for an empty animation.
+[[nodiscard]] std::size_t animationFrameAt(std::span<const data::TextureFrame> animation, double seconds);
 
 struct IndoorMesh {
     std::vector<MeshBatch> batches; // sorted by texture name
@@ -43,8 +57,10 @@ using TextureSizeLookup = std::function<std::optional<IVec2>(std::string_view)>;
 // vertices and faces whose texture does not exist. Texture coordinates are
 // (face u, v + face extra delta u, v) / texture size. Doors that start open
 // (state 2 in `state`) move their vertices by direction x move length
-// (open-questions.md). `state` may be null.
+// (open-questions.md). Batches whose texture starts an animation of
+// `animations` get its frames. `state` and `animations` may be null.
 IndoorMesh buildIndoorMesh(const data::BlvMap& map, const data::DlvMap* state,
-                           const TextureSizeLookup& textureSize);
+                           const TextureSizeLookup& textureSize,
+                           const data::TextureFrameTable* animations = nullptr);
 
 } // namespace mm6r::assets

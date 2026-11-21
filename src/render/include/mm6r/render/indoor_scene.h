@@ -14,7 +14,7 @@
 namespace mm6r::render {
 
 // An indoor map on the GPU: one vertex and index buffer and one texture per
-// mesh batch, drawn in the world view (0) with the original look: point
+// mesh batch (one per frame for animated textures), drawn in the world view (0) with the original look: point
 // sampled textures, no lighting yet (05-rendering.md). Needs a live Renderer
 // for its whole life.
 class IndoorScene {
@@ -30,8 +30,9 @@ public:
     IndoorScene(const IndoorScene&) = delete;
     IndoorScene& operator=(const IndoorScene&) = delete;
 
-    // Between Renderer::beginFrame and Renderer::endFrame.
-    void draw(const Camera& camera, IVec2 viewport) const;
+    // Between Renderer::beginFrame and Renderer::endFrame. `seconds` since
+    // the map was loaded picks the frame of animated textures.
+    void draw(const Camera& camera, IVec2 viewport, double seconds) const;
 
     [[nodiscard]] std::size_t batchCount() const;
     [[nodiscard]] std::size_t triangleCount() const;

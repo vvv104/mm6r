@@ -6,6 +6,10 @@
 #include <bgfx/bgfx.h>
 #include <glm/gtc/type_ptr.hpp>
 
+#include <algorithm>
+#include <string_view>
+#include <vector>
+
 #include "shader_program.h"
 
 namespace mm6r::render {
@@ -17,9 +21,18 @@ constexpr bgfx::ViewId kWorldView = 0;
 struct GpuBatch {
     bgfx::VertexBufferHandle vertices = BGFX_INVALID_HANDLE;
     bgfx::IndexBufferHandle indices = BGFX_INVALID_HANDLE;
-    Texture texture;
+    std::vector<Texture> textures; // one per animation frame, or the still texture
+    std::vector<data::TextureFrame> animation;
     std::size_t triangles = 0;
 };
+
+Texture loadBatchTexture(const IndoorScene::TextureLoader& loadTexture, std::string_view name) {
+    const auto levels = loadTexture(name);
+    if (levels.empty()) {
+        return {};
+    }
+    return {levels, Texture::Filter::Point, Texture::Wrap::Repeat};
+}
 
 } // namespace
 
@@ -49,12 +62,21 @@ core::Result<std::unique_ptr<IndoorScene>> IndoorScene::create(const assets::Ind
     static_assert(sizeof(assets::WorldVertex) == 5 * sizeof(float));
 
     for (const auto& batch : mesh.batches) {
-        const auto levels = loadTexture(batch.texture);
-        if (levels.empty() || batch.indices.empty()) {
+        if (batch.indices.empty()) {
             continue;
         }
         GpuBatch gpu;
-        gpu.texture = Texture(levels, Texture::Filter::Point, Texture::Wrap::Repeat);
+        if (batch.animation.empty()) {
+            gpu.textures.push_back(loadBatchTexture(loadTexture, batch.texture));
+        } else {
+            for (const auto& frame : batch.animation) {
+                gpu.textures.push_back(loadBatchTexture(loadTexture, frame.texture));
+            }
+            gpu.animation = batch.animation;
+        }
+        if (!std::ranges::all_of(gpu.textures, &Texture::valid)) {
+            continue;
+        }
         gpu.vertices = bgfx::createVertexBuffer(
             bgfx::copy(batch.vertices.data(),
                        static_cast<u32>(batch.vertices.size() * sizeof(assets::WorldVertex))),
@@ -77,7 +99,7 @@ IndoorScene::~IndoorScene() {
     bgfx::destroy(m_state->program);
 }
 
-void IndoorScene::draw(const Camera& camera, IVec2 viewport) const {
+void IndoorScene::draw(const Camera& camera, IVec2 viewport, double seconds) const {
     if (viewport.x <= 0 || viewport.y <= 0) {
         return;
     }
@@ -92,7 +114,8 @@ void IndoorScene::draw(const Camera& camera, IVec2 viewport) const {
     for (const auto& batch : m_state->batches) {
         bgfx::setVertexBuffer(0, batch.vertices);
         bgfx::setIndexBuffer(batch.indices);
-        bgfx::setTexture(0, m_state->sampler, bgfx::TextureHandle{batch.texture.handle()});
+        const Texture& texture = batch.textures[assets::animationFrameAt(batch.animation, seconds)];
+        bgfx::setTexture(0, m_state->sampler, bgfx::TextureHandle{texture.handle()});
         bgfx::setState(kState);
         bgfx::submit(kWorldView, m_state->program);
     }

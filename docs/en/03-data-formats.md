@@ -52,6 +52,8 @@ Output: `data::LodImage` (indices per level and palette) and `core::Image` RGBA8
 
 Descriptor tables (in `icons.lod`): `dsft.bin` (sprite frames), `dtft.bin` (animated textures), `dift.bin` (icon animations), `dpft.bin` (portrait animations), `dmonlist.bin` (monsters: sprites, sizes, sounds), `dobjlist.bin` (objects/projectiles), `ddeclist.bin` (decorations), `dchest.bin` (chests), `doverlay.bin`, `dsounds.bin`.
 
+Animated texture table `dtft.bin` (icons.lod; verified on all 19 frames, layout in `src/data/include/mm6r/data/texture_frames.h`): u32 frame count, then 20-byte frame records (texture name, run-time texture id, frame time, total time of the animation on its first frame, flags). Flags: 0x2 first frame of an animation, 0x1 more frames follow. An animation is named by the texture of its first frame; its total time equals the sum of its frame times; the time unit is taken to be that of `dsft.bin` (open). Of the 4 animations the first is a single `null` frame and one names textures absent from `bitmaps.lod`. No face of any `*.blv` starts with an animated texture: animations appear when an event sets a face texture to the first frame of one (seen in `d12.evt` and `d17.evt`).
+
 For 3D replacement a stable key is needed: `monster + state + direction` → `assets` maps it to a model and an animation clip (see `07-asset-pipeline.md`).
 
 ## Outdoor maps: ODM + DDM

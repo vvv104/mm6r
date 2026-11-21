@@ -2,6 +2,8 @@
 
 #include <doctest/doctest.h>
 
+#include <cstddef>
+#include <cstdint>
 #include <optional>
 #include <ostream>
 #include <string>
@@ -9,11 +11,14 @@
 #include <vector>
 
 using mm6r::IVec2;
+using mm6r::assets::animationFrameAt;
 using mm6r::assets::buildIndoorMesh;
 using mm6r::data::BlvFace;
 using mm6r::data::BlvMap;
 using mm6r::data::DlvDoor;
 using mm6r::data::DlvMap;
+using mm6r::data::TextureFrame;
+using mm6r::data::TextureFrameTable;
 
 namespace {
 
@@ -128,4 +133,65 @@ TEST_CASE("buildIndoorMesh moves the vertices of doors that start open") {
     REQUIRE(wall != nullptr);
     CHECK(wall->vertices[2].z == doctest::Approx(356.0f));
     CHECK(wall->vertices[1].x == doctest::Approx(512.0f)); // closed door: unchanged
+}
+
+namespace {
+
+struct FrameSpec {
+    std::string_view texture;
+    std::uint16_t time;
+    std::uint16_t flags;
+};
+
+// dtft.bin bytes with the given frames.
+TextureFrameTable frameTable(const std::vector<FrameSpec>& frames) {
+    std::vector<std::byte> bytes(4 + (20 * frames.size()));
+    const auto put16 = [&bytes](std::size_t at, std::uint16_t value) {
+        bytes[at] = static_cast<std::byte>(value & 0xFF);
+        bytes[at + 1] = static_cast<std::byte>(value >> 8);
+    };
+    put16(0, static_cast<std::uint16_t>(frames.size()));
+    for (std::size_t i = 0; i < frames.size(); ++i) {
+        const std::size_t at = 4 + (20 * i);
+        for (std::size_t c = 0; c < frames[i].texture.size(); ++c) {
+            bytes[at + c] = static_cast<std::byte>(frames[i].texture[c]);
+        }
+        put16(at + 14, frames[i].time);
+        put16(at + 18, frames[i].flags);
+    }
+    auto table = TextureFrameTable::parse(bytes);
+    REQUIRE(table.ok());
+    return std::move(table).value();
+}
+
+} // namespace
+
+TEST_CASE("buildIndoorMesh gives animated textures their frames") {
+    constexpr std::uint16_t kFirst = TextureFrame::kFirst;
+    constexpr std::uint16_t kMore = TextureFrame::kHasMore;
+    // "wall" animates through wall, a missing texture and floor; "floor" only
+    // appears inside that animation, so the floor batch stays still.
+    const auto frames = frameTable({{.texture = "wall", .time = 4, .flags = kFirst | kMore},
+                                    {.texture = "gone", .time = 4, .flags = kMore},
+                                    {.texture = "floor", .time = 8, .flags = 0}});
+    const auto mesh = buildIndoorMesh(sampleMap(), nullptr, sizes, &frames);
+
+    const auto* wall = batch(mesh, "wall");
+    REQUIRE(wall != nullptr);
+    REQUIRE(wall->animation.size() == 2);
+    CHECK(wall->animation[0].texture == "wall");
+    CHECK(wall->animation[1].texture == "floor");
+    const auto* floor = batch(mesh, "floor");
+    REQUIRE(floor != nullptr);
+    CHECK(floor->animation.empty());
+
+    // 16 time units per second: wall for 4 units, floor for 8, then again.
+    CHECK(animationFrameAt(wall->animation, 0.0) == 0);
+    CHECK(animationFrameAt(wall->animation, 0.2) == 0);
+    CHECK(animationFrameAt(wall->animation, 0.25) == 1);
+    CHECK(animationFrameAt(wall->animation, 0.7) == 1);
+    CHECK(animationFrameAt(wall->animation, 0.75) == 0);
+    CHECK(animationFrameAt(floor->animation, 0.5) == 0);
+
+    CHECK(buildIndoorMesh(sampleMap(), nullptr, sizes, nullptr).batches[1].animation.empty());
 }
