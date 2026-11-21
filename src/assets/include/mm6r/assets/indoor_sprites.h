@@ -1,0 +1,66 @@
+#pragma once
+
+#include "mm6r/core/types.h"
+#include "mm6r/data/blv.h"
+#include "mm6r/data/dlv.h"
+#include "mm6r/data/object_lists.h"
+#include "mm6r/data/sprite_frames.h"
+
+#include <cstddef>
+#include <functional>
+#include <optional>
+#include <string>
+#include <vector>
+
+namespace mm6r::assets {
+
+// Angle units of map rotations per full turn, assumed for decorations and
+// monsters alike (open-questions.md).
+inline constexpr float kAngleUnitsPerTurn = 2048.0f;
+
+// Something drawn with a sprite where the map puts it.
+struct SpritePlacement {
+    enum class Kind : std::uint8_t { Decoration, Monster };
+
+    Kind kind = Kind::Decoration;
+    Vec3 position{0.0f};        // middle of the bottom edge, map units
+    float yaw = 0.0f;           // direction it faces, radians (0: +x, counter-clockwise)
+    std::size_t firstFrame = 0; // dsft.bin index of the first frame of its group
+    std::size_t sector = 0;     // 0: in no sector
+    std::string name;           // decoration kind or monster name, for debugging
+};
+
+// Sector holding a point; nullopt if none.
+using SectorLookup = std::function<std::optional<std::size_t>(Vec3)>;
+
+// The decorations of `map` and the monsters of `state` (may be null) with
+// their sprite groups. Decorations are found in `decorations` by name;
+// markers, and decorations whose name is not in the table, are left out.
+// Monsters stand in their standing pose. Decorations get their sector from
+// `sectorOf`; monsters carry theirs.
+std::vector<SpritePlacement> buildIndoorSprites(const data::BlvMap& map, const data::DlvMap* state,
+                                                const data::DecorationList& decorations,
+                                                const data::MonsterList& monsters,
+                                                const data::SpriteFrameTable& frames,
+                                                const SectorLookup& sectorOf);
+
+// View 0..7 of an object at `position` facing `yaw` seen from `eye`: 0 when
+// the eye is in front of it, growing as the eye goes round it
+// counter-clockwise seen from above (open-questions.md).
+[[nodiscard]] int spriteView(Vec3 position, float yaw, Vec3 eye);
+
+// The picture to show for a sprite group: sprites.lod name, mirrored or not,
+// palette (pal<id> in bitmaps.lod) and size factor (map units per pixel).
+struct SpriteImage {
+    std::string sprite;
+    bool mirrored = false;
+    int paletteId = 0;
+    float scale = 1.0f;
+};
+
+// The image of the group starting at `firstFrame`, `seconds` into its loop,
+// seen from view `view`.
+[[nodiscard]] SpriteImage spriteImage(const data::SpriteFrameTable& frames, std::size_t firstFrame,
+                                      double seconds, int view);
+
+} // namespace mm6r::assets

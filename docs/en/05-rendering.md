@@ -28,6 +28,7 @@
 ## Objects
 
 - No 3D model yet: billboard with a sprite, frame chosen by angle to the camera (8 directions), as in the original.
+  - State in M3: `assets::buildIndoorSprites` places the decorations of the BLV (through `ddeclist.bin`, markers left out) and the monsters of the DLV (standing pose through `dmonlist.bin`). `render::SpriteBillboards` draws each as an upright rectangle turned to the camera around Z, its bottom edge at the placement, the image size × frame scale map units, mirrored when the frame says so; the view comes from the angle between the object's facing and the camera (`assets::spriteView`), the frame from the time (`assets::spriteImage`). Sprites of sectors not seen through the portals are skipped. `mm6viewer <dir> maps <name> x y z yaw` opens a map at a given camera, for comparison screenshots.
 - glTF model available: skeletal animation (GPU skinning, up to 4 bones per vertex), clip chosen by monster state (`idle`, `walk`, `attack`, `hit`, `die`, `dead`).
 - Trees and decorations: instancing.
 

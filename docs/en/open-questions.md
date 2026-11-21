@@ -33,6 +33,9 @@ Format: question · what it affects · how to find out · status. A closed quest
 | Decorations placed under names absent from `ddeclist.bin` (`Flour Sack`, `Flambeaux`, `cndlabr0`, `Cactus14`; 15 of 5776): not drawn by the original, or matched by another rule | 03 — compare with the original in the M3 acceptance |
 | Meaning of `ddeclist.bin` flags other than 0x20 (marker), e.g. 0x8 on torches | 03 |
 | The dead pose of two sea serpent kinds names a group absent from `dsft.bin` | 03 — check in M8 |
+| Angle unit of map rotations (party start, decorations, monsters): `assets::kAngleUnitsPerTurn` assumes 2048 per turn | 03 — compare facings with the original in the M3 acceptance |
+| Order of sprite views 1–3: `assets::spriteView` counts them counter-clockwise from the front, seen from above | 05 — compare a monster seen from its sides with the original |
+| Sprite size in the world: taken as image pixels × frame scale map units | 05 — compare sizes with the original in the M3 acceptance |
 | ODM terrain height multiplier in MM6 | 03 |
 | Location of `global.evt` / `global.str` | 03 — `GLOBAL.EVT` is in `icons.lod`; there is no `global.str` (strings probably in `GLOBAL.TXT`, verify in M6) |
 | MM6 EVT opcode table and differences from MM7 | 03 |

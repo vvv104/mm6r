@@ -69,10 +69,9 @@ Result<std::vector<std::byte>> dataFile(const data::LodArchive& archive, const s
 } // namespace
 
 AssetCatalog::AssetCatalog(data::LodArchive bitmaps, data::LodArchive icons, data::LodArchive sprites,
-                           data::LodArchive games, data::SpriteFrameTable frames,
-                           data::TextureFrameTable textureFrames)
+                           data::LodArchive games, data::SpriteFrameTable frames, Tables tables)
     : m_bitmaps(std::move(bitmaps)), m_icons(std::move(icons)), m_sprites(std::move(sprites)),
-      m_games(std::move(games)), m_frames(std::move(frames)), m_textureFrames(std::move(textureFrames)) {
+      m_games(std::move(games)), m_frames(std::move(frames)), m_tables(std::move(tables)) {
     m_names[static_cast<std::size_t>(Kind::Texture)] = namesOf(m_bitmaps, data::LodEntryKind::Image);
     m_names[static_cast<std::size_t>(Kind::Icon)] = namesOf(m_icons, data::LodEntryKind::Image);
     m_names[static_cast<std::size_t>(Kind::Sprite)] = namesOf(m_sprites, data::LodEntryKind::Sprite);
@@ -132,9 +131,27 @@ Result<AssetCatalog> AssetCatalog::open(const std::filesystem::path& gameDir) {
     if (!textureFrames) {
         return textureFrames.error();
     }
+    const auto ddeclist = dataFile(icons.value(), "ddeclist.bin");
+    if (!ddeclist) {
+        return ddeclist.error();
+    }
+    auto decorations = data::DecorationList::parse(ddeclist.value());
+    if (!decorations) {
+        return decorations.error();
+    }
+    const auto dmonlist = dataFile(icons.value(), "dmonlist.bin");
+    if (!dmonlist) {
+        return dmonlist.error();
+    }
+    auto monsters = data::MonsterList::parse(dmonlist.value());
+    if (!monsters) {
+        return monsters.error();
+    }
     return AssetCatalog(std::move(bitmaps).value(), std::move(icons).value(), std::move(sprites).value(),
                         std::move(games).value(), std::move(frames).value(),
-                        std::move(textureFrames).value());
+                        Tables{.textureFrames = std::move(textureFrames).value(),
+                               .decorations = std::move(decorations).value(),
+                               .monsters = std::move(monsters).value()});
 }
 
 std::span<const std::string> AssetCatalog::names(Kind kind) const {

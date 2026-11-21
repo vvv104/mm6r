@@ -1,0 +1,144 @@
+#include "mm6r/render/sprite_billboards.h"
+
+#include "mm6r/render/texture.h"
+#include "mm6r/shaders/world.h"
+
+#include <bgfx/bgfx.h>
+#include <glm/geometric.hpp>
+
+#include <array>
+#include <format>
+#include <string>
+#include <unordered_map>
+#include <utility>
+
+#include "shader_program.h"
+
+namespace mm6r::render {
+
+namespace {
+
+constexpr bgfx::ViewId kWorldView = 0;
+constexpr std::array<float, 4> kWhite{1.0f, 1.0f, 1.0f, 1.0f};
+
+struct Vertex {
+    float x, y, z, u, v;
+};
+
+} // namespace
+
+struct SpriteBillboards::State {
+    SpriteLoader loadSprite;
+    bgfx::ProgramHandle program = BGFX_INVALID_HANDLE;
+    bgfx::UniformHandle sampler = BGFX_INVALID_HANDLE;
+    bgfx::UniformHandle color = BGFX_INVALID_HANDLE;
+    bgfx::IndexBufferHandle quad = BGFX_INVALID_HANDLE;
+    bgfx::VertexLayout layout;
+    std::unordered_map<std::string, Texture> textures; // by "<sprite>#<palette>"; invalid: cannot load
+    std::size_t drawn = 0;
+
+    const Texture& texture(const std::string& sprite, int paletteId) {
+        auto [it, fresh] = textures.try_emplace(std::format("{}#{}", sprite, paletteId));
+        if (fresh) {
+            const core::Image image = loadSprite(sprite, paletteId);
+            if (!image.empty()) {
+                it->second = Texture(image, Texture::Filter::Point);
+            }
+        }
+        return it->second;
+    }
+};
+
+SpriteBillboards::SpriteBillboards(std::unique_ptr<State> state) : m_state(std::move(state)) {}
+
+core::Result<std::unique_ptr<SpriteBillboards>> SpriteBillboards::create(SpriteLoader loadSprite) {
+    auto program = loadProgram(shaders::kShader_vs_world, shaders::kShader_fs_world);
+    if (!program) {
+        return program.error();
+    }
+    auto state = std::make_unique<State>();
+    state->loadSprite = std::move(loadSprite);
+    state->program = program.value();
+    state->sampler = bgfx::createUniform("s_texture", bgfx::UniformType::Sampler);
+    state->color = bgfx::createUniform("u_color", bgfx::UniformType::Vec4);
+    static constexpr std::array<u16, 6> kQuad{0, 1, 2, 0, 2, 3};
+    state->quad = bgfx::createIndexBuffer(bgfx::makeRef(kQuad.data(), sizeof(kQuad)));
+    state->layout.begin()
+        .add(bgfx::Attrib::Position, 3, bgfx::AttribType::Float)
+        .add(bgfx::Attrib::TexCoord0, 2, bgfx::AttribType::Float)
+        .end();
+    return std::unique_ptr<SpriteBillboards>(new SpriteBillboards(std::move(state)));
+}
+
+SpriteBillboards::~SpriteBillboards() {
+    m_state->textures.clear();
+    bgfx::destroy(m_state->quad);
+    bgfx::destroy(m_state->color);
+    bgfx::destroy(m_state->sampler);
+    bgfx::destroy(m_state->program);
+}
+
+void SpriteBillboards::draw(const Camera& camera, std::span<const assets::SpritePlacement> sprites,
+                            const data::SpriteFrameTable& frames, double seconds,
+                            const std::vector<bool>& sectors) {
+    m_state->drawn = 0;
+    // Upright, turned to the camera around the world z axis.
+    Vec3 right = camera.right();
+    right.z = 0.0f;
+    if (glm::length(right) < 1e-4f) {
+        return;
+    }
+    right = glm::normalize(right);
+    const Vec3 up(0.0f, 0.0f, 1.0f);
+
+    constexpr u64 kState = BGFX_STATE_WRITE_RGB | BGFX_STATE_WRITE_A | BGFX_STATE_WRITE_Z |
+                           BGFX_STATE_DEPTH_TEST_LESS | BGFX_STATE_MSAA;
+    for (const auto& sprite : sprites) {
+        if (!sectors.empty() && sprite.sector != 0 &&
+            (sprite.sector >= sectors.size() || !sectors[sprite.sector])) {
+            continue;
+        }
+        const int view = assets::spriteView(sprite.position, sprite.yaw, camera.position);
+        const auto image = assets::spriteImage(frames, sprite.firstFrame, seconds, view);
+        if (image.sprite.empty()) {
+            continue;
+        }
+        const Texture& texture = m_state->texture(image.sprite, image.paletteId);
+        if (!texture.valid() || bgfx::getAvailTransientVertexBuffer(4, m_state->layout) < 4) {
+            continue;
+        }
+        const float width = static_cast<float>(texture.size().x) * image.scale;
+        const float height = static_cast<float>(texture.size().y) * image.scale;
+        const Vec3 left = sprite.position - (right * (width * 0.5f));
+        const Vec3 rightEdge = sprite.position + (right * (width * 0.5f));
+        const float u0 = image.mirrored ? 1.0f : 0.0f;
+        const float u1 = 1.0f - u0;
+
+        bgfx::TransientVertexBuffer vertices{};
+        bgfx::allocTransientVertexBuffer(&vertices, 4, m_state->layout);
+        auto* v = reinterpret_cast<Vertex*>(vertices.data);
+        const Vec3 topLeft = left + (up * height);
+        const Vec3 topRight = rightEdge + (up * height);
+        const auto corner = [](Vec3 p, float u, float tv) {
+            return Vertex{.x = p.x, .y = p.y, .z = p.z, .u = u, .v = tv};
+        };
+        v[0] = corner(left, u0, 1.0f);
+        v[1] = corner(rightEdge, u1, 1.0f);
+        v[2] = corner(topRight, u1, 0.0f);
+        v[3] = corner(topLeft, u0, 0.0f);
+
+        bgfx::setVertexBuffer(0, &vertices);
+        bgfx::setIndexBuffer(m_state->quad);
+        bgfx::setTexture(0, m_state->sampler, bgfx::TextureHandle{texture.handle()});
+        bgfx::setUniform(m_state->color, kWhite.data());
+        bgfx::setState(kState);
+        bgfx::submit(kWorldView, m_state->program);
+        ++m_state->drawn;
+    }
+}
+
+std::size_t SpriteBillboards::drawnSprites() const {
+    return m_state->drawn;
+}
+
+} // namespace mm6r::render

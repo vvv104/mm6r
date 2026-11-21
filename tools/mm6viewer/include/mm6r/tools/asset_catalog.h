@@ -6,6 +6,7 @@
 #include "mm6r/data/dlv.h"
 #include "mm6r/data/lod_archive.h"
 #include "mm6r/data/lod_image.h"
+#include "mm6r/data/object_lists.h"
 #include "mm6r/data/sprite_frames.h"
 #include "mm6r/data/texture_frames.h"
 
@@ -45,8 +46,14 @@ public:
 
     [[nodiscard]] const data::SpriteFrameTable& frames() const noexcept { return m_frames; }
 
+    // Decoration and monster kinds (ddeclist.bin, dmonlist.bin).
+    [[nodiscard]] const data::DecorationList& decorations() const noexcept { return m_tables.decorations; }
+    [[nodiscard]] const data::MonsterList& monsters() const noexcept { return m_tables.monsters; }
+
     // Animated textures (dtft.bin).
-    [[nodiscard]] const data::TextureFrameTable& textureFrames() const noexcept { return m_textureFrames; }
+    [[nodiscard]] const data::TextureFrameTable& textureFrames() const noexcept {
+        return m_tables.textureFrames;
+    }
 
     // First frame of every animation group, sorted by group name.
     [[nodiscard]] std::span<const std::size_t> animations() const noexcept { return m_animations; }
@@ -67,9 +74,15 @@ public:
     [[nodiscard]] core::Result<IndoorMap> indoorMap(std::string_view name) const;
 
 private:
+    // The descriptor tables of icons.lod besides dsft.bin.
+    struct Tables {
+        data::TextureFrameTable textureFrames;
+        data::DecorationList decorations;
+        data::MonsterList monsters;
+    };
+
     AssetCatalog(data::LodArchive bitmaps, data::LodArchive icons, data::LodArchive sprites,
-                 data::LodArchive games, data::SpriteFrameTable frames,
-                 data::TextureFrameTable textureFrames);
+                 data::LodArchive games, data::SpriteFrameTable frames, Tables tables);
 
     [[nodiscard]] const data::LodArchive& archive(Kind kind) const;
 
@@ -78,7 +91,7 @@ private:
     data::LodArchive m_sprites;
     data::LodArchive m_games;
     data::SpriteFrameTable m_frames;
-    data::TextureFrameTable m_textureFrames;
+    Tables m_tables;
     std::array<std::vector<std::string>, 3> m_names;
     std::vector<std::size_t> m_animations;
     std::vector<std::string> m_indoorMaps;

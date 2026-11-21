@@ -4,6 +4,7 @@
 //   mm6viewer <game dir> [textures|icons|sprites|animations|maps <name>]
 
 #include "mm6r/assets/indoor_mesh.h"
+#include "mm6r/assets/indoor_sprites.h"
 #include "mm6r/core/log.h"
 #include "mm6r/data/lod_image.h"
 #include "mm6r/data/sprite_frames.h"
@@ -13,6 +14,7 @@
 #include "mm6r/render/indoor_scene.h"
 #include "mm6r/render/portal_visibility.h"
 #include "mm6r/render/renderer.h"
+#include "mm6r/render/sprite_billboards.h"
 #include "mm6r/render/texture.h"
 #include "mm6r/tools/asset_catalog.h"
 
@@ -22,6 +24,7 @@
 
 #include <algorithm>
 #include <array>
+#include <charconv>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -106,6 +109,14 @@ public:
             }
         }
         return false;
+    }
+
+    // Puts the camera of the open map at `position` looking along `yawDegrees`
+    // (0: +x, counter-clockwise), level.
+    void placeCameraAt(mm6r::Vec3 position, float yawDegrees) {
+        m_camera.position = position;
+        m_camera.yaw = yawDegrees * std::numbers::pi_v<float> / 180.0f;
+        m_camera.pitch = 0.0f;
     }
 
     void draw(float deltaSeconds) {
@@ -203,6 +214,9 @@ public:
                            .textured = m_textured,
                            .wireframe = m_wireframe,
                            .portals = m_portals});
+            if (m_showSprites && m_billboards) {
+                m_billboards->draw(m_camera, m_sprites, m_catalog.frames(), m_mapSeconds, m_visible);
+            }
         }
     }
 
@@ -251,6 +265,7 @@ private:
         m_mapSeconds = 0.0;
         m_scene.reset();
         m_geometry.reset();
+        m_sprites.clear();
         m_visible.clear();
         m_cameraSector.reset();
         m_mapStatus.clear();
@@ -292,6 +307,20 @@ private:
         }
         m_scene = std::move(scene).value();
         m_geometry = map.value().geometry;
+        const auto& geometry = *m_geometry;
+        m_sprites = mm6r::assets::buildIndoorSprites(
+            geometry, &map.value().state, m_catalog.decorations(), m_catalog.monsters(), m_catalog.frames(),
+            [&geometry](mm6r::Vec3 point) { return render::findSector(geometry, point); });
+        if (!m_billboards) {
+            auto billboards =
+                render::SpriteBillboards::create([this](std::string_view sprite, int paletteId) {
+                    auto image = m_catalog.sprite(sprite, paletteId);
+                    return image ? std::move(image).value() : mm6r::core::Image{};
+                });
+            if (billboards) {
+                m_billboards = std::move(billboards).value();
+            }
+        }
         m_mapStatus = std::format("{}: {} faces, {} sectors, {} textures, {} triangles", name,
                                   map.value().geometry.faces.size(), map.value().geometry.sectors.size(),
                                   m_scene->batchCount(), m_scene->triangleCount());
@@ -350,6 +379,8 @@ private:
         ImGui::Checkbox("portals", &m_portals);
         ImGui::SameLine();
         ImGui::Checkbox("sector numbers", &m_sectorNumbers);
+        ImGui::SameLine();
+        ImGui::Checkbox("sprites", &m_showSprites);
         if (!m_geometry) {
             return;
         }
@@ -361,7 +392,9 @@ private:
         } else {
             ImGui::Text("outside every sector, all %zu sectors drawn", sectors);
         }
-        ImGui::Text("%zu draw calls, %zu triangles", m_scene->drawnCalls(), m_scene->drawnTriangles());
+        ImGui::Text("%zu draw calls, %zu triangles, %zu of %zu sprites", m_scene->drawnCalls(),
+                    m_scene->drawnTriangles(), m_billboards ? m_billboards->drawnSprites() : std::size_t{0},
+                    m_sprites.size());
     }
 
     // The number of every drawn sector at the middle of its box.
@@ -647,6 +680,9 @@ private:
     bool m_wireframe = false;
     bool m_portals = false;
     bool m_sectorNumbers = false;
+    bool m_showSprites = true;
+    std::vector<mm6r::assets::SpritePlacement> m_sprites; // of the selected map
+    std::unique_ptr<render::SpriteBillboards> m_billboards;
     std::string m_mapStatus;
     render::Camera m_camera;
     bool m_forward = false;
@@ -666,11 +702,27 @@ int fail(const mm6r::core::Error& error) {
     return 1;
 }
 
+int usage() {
+    std::fputs(
+        "usage: mm6viewer <game dir> [textures|icons|sprites|animations <name> | maps <name> [x y z yaw]]\n",
+        stderr);
+    return 2;
+}
+
 int run(int argc, char** argv) {
     const std::span<char*> args(argv, static_cast<std::size_t>(argc));
-    if (args.size() != 2 && args.size() != 4) {
-        std::fputs("usage: mm6viewer <game dir> [textures|icons|sprites|animations|maps <name>]\n", stderr);
-        return 2;
+    // Optional camera for a map: x y z yaw (degrees).
+    std::array<float, 4> camera{};
+    const bool hasCamera = args.size() == 8;
+    for (std::size_t i = 0; hasCamera && i < camera.size(); ++i) {
+        const std::string_view text = args[4 + i];
+        const auto parsed = std::from_chars(text.data(), text.data() + text.size(), camera[i]);
+        if (parsed.ec != std::errc{} || parsed.ptr != text.data() + text.size()) {
+            return usage();
+        }
+    }
+    if (args.size() != 2 && args.size() != 4 && !hasCamera) {
+        return usage();
     }
     const auto catalog = AssetCatalog::open(args[1]);
     if (!catalog) {
@@ -695,8 +747,11 @@ int run(int argc, char** argv) {
     window.value()->startTextInput();
 
     Viewer viewer(catalog.value());
-    if (args.size() == 4 && !viewer.open(args[2], args[3])) {
+    if (args.size() >= 4 && !viewer.open(args[2], args[3])) {
         mm6r::core::logger("viewer")->warn("no {} named {}", args[2], args[3]);
+    }
+    if (hasCamera) {
+        viewer.placeCameraAt({camera[0], camera[1], camera[2]}, camera[3]);
     }
     auto last = std::chrono::steady_clock::now();
     bool running = true;

@@ -51,7 +51,7 @@ Notation: `[ ]` — not done, `[x]` — done. Document references are in parenth
 - [x] DLV: initial state (03)
 - [x] Sector meshes, face textures, animated textures (05)
 - [x] Free camera in `mm6viewer`, portal culling, debug modes (05)
-- [ ] Decorations and monsters as billboards in starting poses
+- [x] Decorations and monsters as billboards in starting poses
 
 **Acceptance:** all `*.blv` load; three dungeons visually match the original in geometry and textures (comparison screenshots).
 

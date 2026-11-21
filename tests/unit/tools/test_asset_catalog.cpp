@@ -13,6 +13,7 @@
 #include "support/blv_writer.h"
 #include "support/dlv_writer.h"
 #include "support/lod_builder.h"
+#include "support/object_tables.h"
 #include "support/temp_dir.h"
 #include "support/zlib_util.h"
 
@@ -90,6 +91,13 @@ std::vector<std::byte> textureFrameTable() {
     return entry;
 }
 
+// A descriptor table stored unpacked as an icons.lod file entry.
+std::vector<std::byte> tableEntry(std::string_view name, const std::vector<std::byte>& table) {
+    auto entry = LodBuilder::headerEntry(name, 0, static_cast<std::uint32_t>(table.size()), 0, 0, 0, 0);
+    entry.insert(entry.end(), table.begin(), table.end());
+    return entry;
+}
+
 // games.lod entry: u32 packed size, u32 unpacked size, zlib stream.
 std::vector<std::byte> packedMap(const std::vector<std::byte>& bytes) {
     const auto packed = mm6r::test::deflate(bytes);
@@ -135,14 +143,21 @@ void writeGame(const TempDir& dir) {
                                       .entry("pal002", palette("pal002", {255, 0, 0, 0}))
                                       .entry("cobble", image("cobble", 2, 2, 3))
                                       .build());
-    dir.write("Data/icons.lod", LodBuilder("MMVI", "Icons for MMVI.")
-                                    .directory("icons")
-                                    .entry("quit", image("quit", 3, 2, 4))
-                                    .entry("dsft.bin", frameTable())
-                                    .entry("dtft.bin", textureFrameTable())
-                                    .entry("Class.txt", LodBuilder::fileEntry("Class.txt", 4, 0))
-                                    .entry("BtnNew", image("BtnNew", 5, 1, 5))
-                                    .build());
+    dir.write("Data/icons.lod",
+              LodBuilder("MMVI", "Icons for MMVI.")
+                  .directory("icons")
+                  .entry("quit", image("quit", 3, 2, 4))
+                  .entry("dsft.bin", frameTable())
+                  .entry("dtft.bin", textureFrameTable())
+                  .entry("ddeclist.bin",
+                         tableEntry("ddeclist.bin",
+                                    mm6r::test::decorationList({{.name = "Lamp", .spriteFrame = 0}})))
+                  .entry("dmonlist.bin",
+                         tableEntry("dmonlist.bin",
+                                    mm6r::test::monsterList({{.name = "GoblinA", .standing = "gobsta"}})))
+                  .entry("Class.txt", LodBuilder::fileEntry("Class.txt", 4, 0))
+                  .entry("BtnNew", image("BtnNew", 5, 1, 5))
+                  .build());
     dir.write("Data/Sprites.lod", LodBuilder("MMVI", "Sprites for MMVI.")
                                       .directory("sprites08")
                                       .entry("gob", LodBuilder::spriteEntry("gob", 2, {{0, 1}, {0, 1}}, 1))
@@ -182,6 +197,10 @@ TEST_CASE("AssetCatalog lists textures, icons, sprites and animations") {
     const auto group = catalog.value().frames().group(animations[0]);
     REQUIRE(group.size() == 2);
     CHECK(group[0].group == "gobsta");
+
+    CHECK(catalog.value().decorations().find("lamp") != nullptr);
+    REQUIRE(catalog.value().monsters().byId(1) != nullptr);
+    CHECK(catalog.value().monsters().byId(1)->sprite(mm6r::data::MonsterPose::Standing) == "gobsta");
 
     const auto& textureFrames = catalog.value().textureFrames();
     REQUIRE(textureFrames.findAnimation("WTRTYL").has_value());
