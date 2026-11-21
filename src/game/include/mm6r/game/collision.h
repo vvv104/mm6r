@@ -14,7 +14,7 @@ namespace mm6r::game {
 
 // What the party collides with on a map (08-gameplay-systems.md): convex
 // faces, sorted by their normal into floors, ceilings and walls, and upright
-// cylinders (decorations). Map units.
+// cylinders (decorations, monsters). Map units.
 class Collider {
 public:
     // The faces of the models of an outdoor map, its decorations that have a
@@ -39,10 +39,14 @@ public:
 
     [[nodiscard]] std::size_t floorCount() const noexcept { return m_floors.size(); }
     [[nodiscard]] std::size_t wallCount() const noexcept { return m_walls.size(); }
+    [[nodiscard]] std::size_t ceilingCount() const noexcept { return m_ceilings.size(); }
     [[nodiscard]] std::size_t cylinderCount() const noexcept { return m_cylinders.size(); }
 
     // The highest floor under (x, y) no higher than `top`; nullopt if none.
     [[nodiscard]] std::optional<float> floorUnder(Vec3 point, float top) const;
+
+    // The lowest ceiling over (x, y) no lower than `bottom`; nullopt if none.
+    [[nodiscard]] std::optional<float> ceilingAbove(Vec3 point, float bottom) const;
 
     // The feet of a party (an upright cylinder of `radius` and `height`)
     // moved sideways out of the walls and cylinders it overlaps above its
