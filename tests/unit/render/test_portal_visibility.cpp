@@ -148,3 +148,24 @@ TEST_CASE("visibleSectors sees through a portal the camera stands in") {
     CHECK(seen[2]);
     CHECK(seen[3]);
 }
+
+TEST_CASE("visibleRuns joins the index ranges of flagged sectors") {
+    using mm6r::assets::SectorRange;
+    using mm6r::render::IndexRun;
+    using mm6r::render::visibleRuns;
+    const std::vector<SectorRange> ranges{
+        {.sector = 1, .firstIndex = 0, .indexCount = 6, .firstLine = 0, .lineCount = 8},
+        {.sector = 2, .firstIndex = 6, .indexCount = 3, .firstLine = 8, .lineCount = 6},
+        {.sector = 4, .firstIndex = 9, .indexCount = 12, .firstLine = 14, .lineCount = 10},
+    };
+    CHECK(visibleRuns(ranges, {}, false) == std::vector<IndexRun>{{.first = 0, .count = 21}});
+    CHECK(visibleRuns(ranges, {false, true, true, false, false}, false) ==
+          std::vector<IndexRun>{{.first = 0, .count = 9}});
+    CHECK(visibleRuns(ranges, {false, true, false, false, true}, false) ==
+          std::vector<IndexRun>{{.first = 0, .count = 6}, {.first = 9, .count = 12}});
+    CHECK(visibleRuns(ranges, {false, true, false, false, true}, true) ==
+          std::vector<IndexRun>{{.first = 0, .count = 8}, {.first = 14, .count = 10}});
+    CHECK(visibleRuns(ranges, {false, false, true}, false) ==
+          std::vector<IndexRun>{{.first = 6, .count = 3}});
+    CHECK(visibleRuns({}, {}, false).empty());
+}

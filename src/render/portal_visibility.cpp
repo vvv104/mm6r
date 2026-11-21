@@ -207,4 +207,25 @@ std::vector<bool> visibleSectors(const data::BlvMap& map, const Camera& camera, 
     return seen;
 }
 
+std::vector<IndexRun> visibleRuns(std::span<const assets::SectorRange> ranges,
+                                  const std::vector<bool>& sectors, bool lines) {
+    std::vector<IndexRun> runs;
+    for (const auto& range : ranges) {
+        if (!sectors.empty() && (range.sector >= sectors.size() || !sectors[range.sector])) {
+            continue;
+        }
+        const u32 first = lines ? range.firstLine : range.firstIndex;
+        const u32 count = lines ? range.lineCount : range.indexCount;
+        if (count == 0) {
+            continue;
+        }
+        if (!runs.empty() && runs.back().first + runs.back().count == first) {
+            runs.back().count += count;
+        } else {
+            runs.push_back({.first = first, .count = count});
+        }
+    }
+    return runs;
+}
+
 } // namespace mm6r::render

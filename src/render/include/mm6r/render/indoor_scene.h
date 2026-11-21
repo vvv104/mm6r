@@ -13,8 +13,19 @@
 
 namespace mm6r::render {
 
-// An indoor map on the GPU: one vertex and index buffer and one texture per
-// mesh batch (one per frame for animated textures), drawn in the world view (0) with the original look: point
+// What IndoorScene::draw shows.
+struct IndoorDrawOptions {
+    double seconds = 0.0; // since the map was loaded: frame of animated textures
+    // Sectors to draw (see visibleSectors); null or empty: every sector.
+    const std::vector<bool>* sectors = nullptr;
+    bool textured = true;   // faces with their textures
+    bool wireframe = false; // face outlines
+    bool portals = false;   // portal outlines, also through walls
+};
+
+// An indoor map on the GPU: per mesh batch one vertex buffer, index buffers
+// for triangles and outlines, and one texture (one per frame for animated
+// textures); drawn sector by sector in the world view (0) with the original look: point
 // sampled textures, no lighting yet (05-rendering.md). Needs a live Renderer
 // for its whole life.
 class IndoorScene {
@@ -30,12 +41,14 @@ public:
     IndoorScene(const IndoorScene&) = delete;
     IndoorScene& operator=(const IndoorScene&) = delete;
 
-    // Between Renderer::beginFrame and Renderer::endFrame. `seconds` since
-    // the map was loaded picks the frame of animated textures.
-    void draw(const Camera& camera, IVec2 viewport, double seconds) const;
+    // Between Renderer::beginFrame and Renderer::endFrame.
+    void draw(const Camera& camera, IVec2 viewport, const IndoorDrawOptions& options);
 
     [[nodiscard]] std::size_t batchCount() const;
     [[nodiscard]] std::size_t triangleCount() const;
+    // Of the last draw: draw calls and triangles submitted.
+    [[nodiscard]] std::size_t drawnCalls() const;
+    [[nodiscard]] std::size_t drawnTriangles() const;
 
 private:
     struct State;
