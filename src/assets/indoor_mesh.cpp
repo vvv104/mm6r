@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <limits>
 #include <map>
+#include <numeric>
 
 namespace mm6r::assets {
 
@@ -77,8 +78,22 @@ IndoorMesh buildIndoorMesh(const data::BlvMap& map, const data::DlvMap* state,
     mesh.boundsMax = Vec3(std::numeric_limits<float>::lowest());
     bool any = false;
 
-    for (const auto& face : map.faces) {
-        if (face.portal() || face.vertices.size() < 3) {
+    // Faces in ascending sector order, so that every batch groups its
+    // indices by sector.
+    std::vector<std::size_t> order(map.faces.size());
+    std::iota(order.begin(), order.end(), std::size_t{0});
+    std::ranges::stable_sort(order, {}, [&map](std::size_t f) { return map.faces[f].sector; });
+
+    for (const std::size_t faceIndex : order) {
+        const auto& face = map.faces[faceIndex];
+        if (face.vertices.size() < 3) {
+            continue;
+        }
+        if (face.portal()) {
+            for (std::size_t i = 0; i < face.vertices.size(); ++i) {
+                mesh.portalLines.push_back(positions[face.vertices[i]]);
+                mesh.portalLines.push_back(positions[face.vertices[(i + 1) % face.vertices.size()]]);
+            }
             continue;
         }
         auto [sizeIt, fresh] = sizes.try_emplace(face.texture);
@@ -99,7 +114,15 @@ IndoorMesh buildIndoorMesh(const data::BlvMap& map, const data::DlvMap* state,
 
         MeshBatch& batch = batches[face.texture];
         batch.texture = face.texture;
+        if (batch.sectors.empty() || batch.sectors.back().sector != face.sector) {
+            batch.sectors.push_back({.sector = face.sector,
+                                     .firstIndex = static_cast<u32>(batch.indices.size()),
+                                     .indexCount = 0,
+                                     .firstLine = static_cast<u32>(batch.lines.size()),
+                                     .lineCount = 0});
+        }
         const auto first = static_cast<u32>(batch.vertices.size());
+        const auto count = static_cast<u32>(face.vertices.size());
         for (std::size_t i = 0; i < face.vertices.size(); ++i) {
             const Vec3 p = positions[face.vertices[i]];
             batch.vertices.push_back({.x = p.x,
@@ -111,9 +134,15 @@ IndoorMesh buildIndoorMesh(const data::BlvMap& map, const data::DlvMap* state,
             mesh.boundsMax = glm::max(mesh.boundsMax, p);
             any = true;
         }
-        for (u32 i = 1; i + 1 < face.vertices.size(); ++i) {
+        for (u32 i = 1; i + 1 < count; ++i) {
             batch.indices.insert(batch.indices.end(), {first, first + i, first + i + 1});
         }
+        for (u32 i = 0; i < count; ++i) {
+            batch.lines.insert(batch.lines.end(), {first + i, first + ((i + 1) % count)});
+        }
+        SectorRange& range = batch.sectors.back();
+        range.indexCount = static_cast<u32>(batch.indices.size()) - range.firstIndex;
+        range.lineCount = static_cast<u32>(batch.lines.size()) - range.firstLine;
     }
 
     if (!any) {

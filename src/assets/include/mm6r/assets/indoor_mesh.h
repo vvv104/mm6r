@@ -25,14 +25,27 @@ struct WorldVertex {
     float v = 0.0f;
 };
 
+// The triangle and outline indices of a batch that belong to one sector.
+struct SectorRange {
+    u16 sector = 0;
+    u32 firstIndex = 0;
+    u32 indexCount = 0;
+    u32 firstLine = 0; // into MeshBatch::lines
+    u32 lineCount = 0;
+};
+
 // Triangles of one texture. When the texture starts an animation of
 // dtft.bin, `animation` holds its frames and the batch shows them in turn
 // (frames whose texture does not exist are dropped); otherwise it is empty.
+// Indices and lines are grouped by the sector of their face, in ascending
+// sector order, one SectorRange per group.
 struct MeshBatch {
     std::string texture;
     std::vector<data::TextureFrame> animation;
     std::vector<WorldVertex> vertices;
-    std::vector<u32> indices;
+    std::vector<u32> indices; // triangles
+    std::vector<u32> lines;   // face outlines: pairs of vertex indices
+    std::vector<SectorRange> sectors;
 };
 
 // Frame time units per second, assumed for dtft.bin and dsft.bin alike
@@ -45,6 +58,7 @@ inline constexpr double kFrameTimeUnitsPerSecond = 16.0;
 
 struct IndoorMesh {
     std::vector<MeshBatch> batches; // sorted by texture name
+    std::vector<Vec3> portalLines;  // outlines of the portals: pairs of points
     Vec3 boundsMin{0.0f};
     Vec3 boundsMax{0.0f};
 };
@@ -53,7 +67,8 @@ struct IndoorMesh {
 using TextureSizeLookup = std::function<std::optional<IVec2>(std::string_view)>;
 
 // Builds the static mesh of an indoor map. Faces are convex polygons and are
-// split into triangle fans. Skipped: portals, faces with fewer than 3
+// split into triangle fans and outlined. Skipped: portals (only outlined in
+// `portalLines`), faces with fewer than 3
 // vertices and faces whose texture does not exist. Texture coordinates are
 // (face u, v + face extra delta u, v) / texture size. Doors that start open
 // (state 2 in `state`) move their vertices by direction x move length

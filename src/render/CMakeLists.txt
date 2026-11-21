@@ -9,6 +9,7 @@ mm6r_add_module(render
         imgui_input.cpp
         imgui_layer.cpp
         indoor_scene.cpp
+        portal_visibility.cpp
         renderer.cpp
         shader_blob.cpp
         shader_program.cpp

@@ -1,0 +1,150 @@
+#include "mm6r/render/portal_visibility.h"
+
+#include <doctest/doctest.h>
+#include <glm/ext/scalar_constants.hpp>
+
+#include <cstdint>
+#include <optional>
+#include <ostream>
+#include <vector>
+
+using mm6r::Vec3;
+using mm6r::data::BlvFace;
+using mm6r::data::BlvMap;
+using mm6r::render::Camera;
+using mm6r::render::findSector;
+using mm6r::render::visibleSectors;
+
+namespace {
+
+constexpr std::int32_t kOne = 0x10000;
+
+std::uint16_t addVertex(BlvMap& map, std::int16_t x, std::int16_t y, std::int16_t z) {
+    map.vertices.push_back({.x = x, .y = y, .z = z});
+    return static_cast<std::uint16_t>(map.vertices.size() - 1);
+}
+
+std::uint16_t addFace(BlvMap& map, BlvFace face) {
+    map.faces.push_back(std::move(face));
+    return static_cast<std::uint16_t>(map.faces.size() - 1);
+}
+
+// A floor rectangle at height 0 for sector `sector`.
+void addFloor(BlvMap& map, std::uint16_t sector, std::int16_t x0, std::int16_t y0, std::int16_t x1,
+              std::int16_t y1) {
+    BlvFace floor;
+    floor.normal = {0, 0, kOne};
+    floor.polygonType = static_cast<std::uint8_t>(mm6r::data::BlvPolygonType::Floor);
+    floor.sector = sector;
+    floor.vertices = {addVertex(map, x0, y0, 0), addVertex(map, x1, y0, 0), addVertex(map, x1, y1, 0),
+                      addVertex(map, x0, y1, 0)};
+    const auto id = addFace(map, floor);
+    map.sectors[sector].floors.push_back(id);
+    map.sectors[sector].bounds = {.minX = x0, .maxX = x1, .minY = y0, .maxY = y1, .minZ = 0, .maxZ = 500};
+}
+
+// A rectangular portal between sectors `a` and `b` in the plane x = `x`
+// (normal +x) spanning y0..y1, z0..z1.
+void addPortalX(BlvMap& map, std::uint16_t a, std::uint16_t b, std::int16_t x, std::int16_t y0,
+                std::int16_t y1, std::int16_t z0, std::int16_t z1) {
+    BlvFace portal;
+    portal.attributes = BlvFace::kPortal;
+    portal.normal = {kOne, 0, 0};
+    portal.distance = -x * kOne;
+    portal.sector = a;
+    portal.backSector = static_cast<std::int16_t>(b);
+    portal.vertices = {addVertex(map, x, y0, z0), addVertex(map, x, y1, z0), addVertex(map, x, y1, z1),
+                       addVertex(map, x, y0, z1)};
+    const auto id = addFace(map, portal);
+    map.sectors[a].portals.push_back(id);
+    map.sectors[b].portals.push_back(id);
+}
+
+// Same in the plane y = `y` (normal +y) spanning x0..x1.
+void addPortalY(BlvMap& map, std::uint16_t a, std::uint16_t b, std::int16_t y, std::int16_t x0,
+                std::int16_t x1, std::int16_t z0, std::int16_t z1) {
+    BlvFace portal;
+    portal.attributes = BlvFace::kPortal;
+    portal.normal = {0, kOne, 0};
+    portal.distance = -y * kOne;
+    portal.sector = a;
+    portal.backSector = static_cast<std::int16_t>(b);
+    portal.vertices = {addVertex(map, x0, y, z0), addVertex(map, x1, y, z0), addVertex(map, x1, y, z1),
+                       addVertex(map, x0, y, z1)};
+    const auto id = addFace(map, portal);
+    map.sectors[a].portals.push_back(id);
+    map.sectors[b].portals.push_back(id);
+}
+
+// Rooms 1, 2, 3 in a row along +x (1000 units each, y 0..1000); room 4 north
+// of room 2. Room 1 sees room 2 through a small window at x = 1000; rooms 2
+// and 3 share a full wall opening; room 4 opens to room 2 at y = 1000.
+BlvMap rooms() {
+    BlvMap map;
+    map.sectors.resize(5); // sector 0 is unused, as in the original
+    addFloor(map, 1, 0, 0, 1000, 1000);
+    addFloor(map, 2, 1000, 0, 2000, 1000);
+    addFloor(map, 3, 2000, 0, 3000, 1000);
+    addFloor(map, 4, 1000, 1000, 2000, 2000);
+    addPortalX(map, 1, 2, 1000, 400, 600, 200, 300);
+    addPortalX(map, 2, 3, 2000, 0, 1000, 0, 500);
+    addPortalY(map, 2, 4, 1000, 1200, 1800, 0, 500);
+    return map;
+}
+
+Camera cameraAt(Vec3 position, float yaw) {
+    Camera camera;
+    camera.position = position;
+    camera.yaw = yaw;
+    return camera;
+}
+
+constexpr float kPi = glm::pi<float>();
+
+} // namespace
+
+TEST_CASE("findSector picks the sector whose floor is under the point") {
+    const auto map = rooms();
+    CHECK(findSector(map, {500.0f, 500.0f, 160.0f}) == std::optional<std::size_t>{1});
+    CHECK(findSector(map, {1500.0f, 1500.0f, 10.0f}) == std::optional<std::size_t>{4});
+    CHECK(findSector(map, {2500.0f, 10.0f, -20.0f}) == std::optional<std::size_t>{3}); // within tolerance
+    CHECK_FALSE(findSector(map, {500.0f, 500.0f, -500.0f}).has_value());               // below the floor
+    CHECK_FALSE(findSector(map, {5000.0f, 500.0f, 100.0f}).has_value());
+}
+
+TEST_CASE("visibleSectors follows portals that are on screen") {
+    const auto map = rooms();
+
+    // Room 1 looking east through the window: room 2 and room 3 behind it;
+    // the opening to room 4 is far outside the window.
+    auto seen = visibleSectors(map, cameraAt({500.0f, 500.0f, 250.0f}, 0.0f), 16.0f / 9.0f, 1);
+    REQUIRE(seen.size() == 5);
+    CHECK_FALSE(seen[0]);
+    CHECK(seen[1]);
+    CHECK(seen[2]);
+    CHECK(seen[3]);
+    CHECK_FALSE(seen[4]);
+
+    // Looking west: every portal is behind the camera.
+    seen = visibleSectors(map, cameraAt({500.0f, 500.0f, 250.0f}, kPi), 16.0f / 9.0f, 1);
+    CHECK(seen[1]);
+    CHECK_FALSE(seen[2]);
+    CHECK_FALSE(seen[3]);
+
+    // In room 2 looking north-east: room 4 and room 3 through their openings,
+    // room 1 behind.
+    seen = visibleSectors(map, cameraAt({1500.0f, 300.0f, 250.0f}, kPi / 4.0f), 16.0f / 9.0f, 2);
+    CHECK_FALSE(seen[1]);
+    CHECK(seen[2]);
+    CHECK(seen[3]);
+    CHECK(seen[4]);
+}
+
+TEST_CASE("visibleSectors sees through a portal the camera stands in") {
+    const auto map = rooms();
+    // Exactly in the plane of the opening between rooms 2 and 3, looking
+    // along it: the opening projects to nothing but room 3 is around the camera.
+    const auto seen = visibleSectors(map, cameraAt({2000.0f, 500.0f, 250.0f}, kPi / 2.0f), 1.0f, 2);
+    CHECK(seen[2]);
+    CHECK(seen[3]);
+}
