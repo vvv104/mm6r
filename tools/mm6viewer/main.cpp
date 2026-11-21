@@ -308,6 +308,13 @@ private:
         m_scene = std::move(scene).value();
         m_geometry = map.value().geometry;
         const auto& geometry = *m_geometry;
+        m_spawnSectors.clear();
+        for (const auto& spawn : geometry.spawns) {
+            const mm6r::Vec3 point(static_cast<float>(spawn.position[0]),
+                                   static_cast<float>(spawn.position[1]),
+                                   static_cast<float>(spawn.position[2]));
+            m_spawnSectors.push_back(render::findSector(geometry, point).value_or(0));
+        }
         m_sprites = mm6r::assets::buildIndoorSprites(
             geometry, &map.value().state, m_catalog.decorations(), m_catalog.monsters(), m_catalog.frames(),
             [&geometry](mm6r::Vec3 point) { return render::findSector(geometry, point); });
@@ -367,6 +374,9 @@ private:
         if (m_scene && m_sectorNumbers) {
             drawSectorNumbers();
         }
+        if (m_scene && m_showSpawns) {
+            drawSpawns();
+        }
     }
 
     void drawDebugControls() {
@@ -381,6 +391,8 @@ private:
         ImGui::Checkbox("sector numbers", &m_sectorNumbers);
         ImGui::SameLine();
         ImGui::Checkbox("sprites", &m_showSprites);
+        ImGui::SameLine();
+        ImGui::Checkbox("spawn points", &m_showSpawns);
         if (!m_geometry) {
             return;
         }
@@ -395,6 +407,54 @@ private:
         ImGui::Text("%zu draw calls, %zu triangles, %zu of %zu sprites", m_scene->drawnCalls(),
                     m_scene->drawnTriangles(), m_billboards ? m_billboards->drawnSprites() : std::size_t{0},
                     m_sprites.size());
+    }
+
+    // Screen position of a map point; nullopt if it is behind the camera.
+    [[nodiscard]] std::optional<ImVec2> toScreen(const glm::mat4& viewProjection, mm6r::Vec3 point) const {
+        const ImGuiViewport* viewport = ImGui::GetMainViewport();
+        const glm::vec4 clip = viewProjection * glm::vec4(point, 1.0f);
+        if (clip.w <= m_camera.nearPlane) {
+            return std::nullopt;
+        }
+        return ImVec2(viewport->Pos.x + ((clip.x / clip.w + 1.0f) * 0.5f * viewport->Size.x),
+                      viewport->Pos.y + ((1.0f - clip.y / clip.w) * 0.5f * viewport->Size.y));
+    }
+
+    // Spawn points of the drawn sectors as rings with their kind and index as
+    // stored: "M" for kind 3, "I" for kind 2 (monsters and items, assumed;
+    // open-questions.md), the number for any other kind.
+    void drawSpawns() const {
+        if (!m_geometry) {
+            return;
+        }
+        const glm::mat4 viewProjection = m_camera.projection(m_aspect, true) * m_camera.view();
+        ImDrawList* list = ImGui::GetBackgroundDrawList();
+        const auto& spawns = m_geometry->spawns;
+        for (std::size_t i = 0; i < spawns.size(); ++i) {
+            const std::size_t sector = m_spawnSectors[i];
+            if (!m_visible.empty() && sector != 0 && (sector >= m_visible.size() || !m_visible[sector])) {
+                continue;
+            }
+            const auto& spawn = spawns[i];
+            const mm6r::Vec3 ground(static_cast<float>(spawn.position[0]),
+                                    static_cast<float>(spawn.position[1]),
+                                    static_cast<float>(spawn.position[2]));
+            const auto at = toScreen(viewProjection, ground);
+            if (!at) {
+                continue;
+            }
+            const bool monster = spawn.kind == 3;
+            const ImU32 color = monster ? IM_COL32(255, 80, 60, 255) : IM_COL32(80, 200, 255, 255);
+            std::string label = std::format("{}:{}", spawn.kind, spawn.index);
+            if (monster) {
+                label = std::format("M{}", spawn.index);
+            } else if (spawn.kind == 2) {
+                label = std::format("I{}", spawn.index);
+            }
+            const float font = ImGui::GetFontSize();
+            list->AddCircle(*at, font * 0.6f, color, 0, 2.0f);
+            list->AddText(ImVec2(at->x + (font * 0.8f), at->y - (font * 0.5f)), color, label.c_str());
+        }
     }
 
     // The number of every drawn sector at the middle of its box.
@@ -681,6 +741,8 @@ private:
     bool m_portals = false;
     bool m_sectorNumbers = false;
     bool m_showSprites = true;
+    bool m_showSpawns = false;
+    std::vector<std::size_t> m_spawnSectors; // per spawn point of the selected map; 0: in no sector
     std::vector<mm6r::assets::SpritePlacement> m_sprites; // of the selected map
     std::unique_ptr<render::SpriteBillboards> m_billboards;
     std::string m_mapStatus;
