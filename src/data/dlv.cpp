@@ -1,8 +1,10 @@
 #include "mm6r/data/dlv.h"
 
 #include <algorithm>
+#include <cstring>
 #include <format>
 #include <optional>
+#include <span>
 
 #include "record_reader.h"
 
@@ -15,6 +17,27 @@ namespace {
 
 constexpr std::size_t kMonsterSize = 548;
 constexpr std::size_t kMonsterNameSize = 32;
+
+template <typename T>
+T fieldAt(std::span<const std::byte> record, std::size_t offset) {
+    T value{};
+    std::memcpy(&value, record.data() + offset, sizeof(T));
+    return value;
+}
+
+// The fields of a monster record that are understood (see dlv.h).
+void decodeMonster(DlvMonster& monster) {
+    const std::span<const std::byte> r(monster.raw);
+    monster.kind = fieldAt<std::uint8_t>(r, 0x34);
+    monster.radius = fieldAt<std::uint16_t>(r, 0x78);
+    monster.height = fieldAt<std::uint16_t>(r, 0x7A);
+    for (std::size_t i = 0; i < 3; ++i) {
+        monster.position[i] = fieldAt<std::int16_t>(r, 0x7E + (2 * i));
+        monster.startPosition[i] = fieldAt<std::int16_t>(r, 0x92 + (2 * i));
+    }
+    monster.yaw = fieldAt<std::uint16_t>(r, 0x8A);
+    monster.sector = fieldAt<std::int16_t>(r, 0x8E);
+}
 constexpr std::size_t kObjectSize = 100;
 constexpr std::size_t kChestSize = 4204;
 constexpr std::size_t kDoorSize = 80;
@@ -108,6 +131,7 @@ Result<DlvMap> parseDlv(std::span<const std::byte> bytes, const BlvMap& geometry
         readRaw(in, monster.raw);
         const auto* text = reinterpret_cast<const char*>(monster.raw.data());
         monster.name.assign(text, std::find(text, text + kMonsterNameSize, '\0'));
+        decodeMonster(monster);
     }
 
     map.objects.resize(in.count(kObjectSize, "object"));

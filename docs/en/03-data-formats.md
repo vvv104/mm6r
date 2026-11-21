@@ -54,6 +54,10 @@ Descriptor tables (in `icons.lod`): `dsft.bin` (sprite frames), `dtft.bin` (anim
 
 Animated texture table `dtft.bin` (icons.lod; verified on all 19 frames, layout in `src/data/include/mm6r/data/texture_frames.h`): u32 frame count, then 20-byte frame records (texture name, run-time texture id, frame time, total time of the animation on its first frame, flags). Flags: 0x2 first frame of an animation, 0x1 more frames follow. An animation is named by the texture of its first frame; its total time equals the sum of its frame times; the time unit is taken to be that of `dsft.bin` (open). Of the 4 animations the first is a single `null` frame and one names textures absent from `bitmaps.lod`. No face of any `*.blv` starts with an animated texture: animations appear when an event sets a face texture to the first frame of one (seen in `d12.evt` and `d17.evt`).
 
+Decoration table `ddeclist.bin` (icons.lod; 230 records, layout in `src/data/include/mm6r/data/object_lists.h`): u32 count, 80-byte records: name (32 bytes; maps place decorations by it, ignoring case), description (32 bytes), i16 (always 0), u16 height, u16 radius, i16 light radius, u16 sprite — the index in `dsft.bin` of the first frame of its group (true for all 230), u16 flags, i16 sound id, u16. Flag 0x20 marks a place that is not drawn (only the party start has it); torches have 0x8, meaning open. 5761 of the 5776 decorations placed in maps find their record; the rest have names absent from the table (`Flour Sack`, `Flambeaux`, `cndlabr0`, `Cactus14`).
+
+Monster table `dmonlist.bin` (icons.lod; 173 records, same header): 148-byte records: u16 height, u16 radius, u16 speed, i16 (always 0), 4 × u16 sound ids, internal name (32 bytes), 10 sprite groups of `dsft.bin` (10 bytes each) by pose: standing, walking, melee attack, ranged attack, hit, dying, dead, fidget; the last two are always empty. Every group exists in `dsft.bin` except the dead pose of two sea serpent kinds.
+
 For 3D replacement a stable key is needed: `monster + state + direction` → `assets` maps it to a model and an animation clip (see `07-asset-pipeline.md`).
 
 ## Outdoor maps: ODM + DDM
@@ -93,7 +97,7 @@ DLV layout of the initial state, verified on all 52 `*.dlv` of `games.lod` (M3; 
 | Part | Contents |
 | --- | --- |
 | Header, 883 bytes | all zero in the initial states; its meaning (map exploration and face state in saves) is checked with saves in M9 |
-| Monsters | u32 count, 548 bytes each, name (32 bytes) first; the rest is decoded with monsters (M8). Most maps start with 0 or 1 monster; the others come from spawn points |
+| Monsters | u32 count, 548 bytes each: name (32 bytes), u8 monster kind at 0x34 (1-based id in `dmonlist.bin`), u16 radius, height, speed at 0x78, 3 × i16 position at 0x7E, velocity at 0x84, u16 yaw at 0x8A (0 in every initial state), i16 sector at 0x8E, 3 × i16 start position at 0x92 (equal to the position); the rest is decoded with monsters (M8). The kind is confirmed by the names on all 20 distinct monsters (a lich boss is a lich, a spider queen a spider). 76 monsters in all maps, most maps start with 0 or 1; the others come from spawn points |
 | Objects | u32 count, 100 bytes each (items on the ground; decoded in M8) |
 | Chests | u32 count, 4204 bytes each: u16 type, u16 flags, 140 items of 28 bytes, 140 × i16 inventory grid |
 | Doors | as many as the BLV door count (200 in every map), 80 bytes each: u32 attributes, u32 id, u32 time since triggered, 3 × i32 direction (16.16), i32 move length, i32 open speed, i32 close speed, 8 run-time pointers, u16 vertex, face, sector and offset counts, u16 state (observed 0 and 2), 2 bytes padding |

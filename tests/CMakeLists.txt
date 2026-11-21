@@ -25,6 +25,8 @@ add_executable(mm6r_tests
     unit/data/test_sprite_frames_corpus.cpp
     unit/data/test_texture_frames.cpp
     unit/data/test_texture_frames_corpus.cpp
+    unit/data/test_object_lists.cpp
+    unit/data/test_object_lists_corpus.cpp
     unit/data/test_lod_inventory.cpp
     unit/data/test_tab_table.cpp
     unit/data/test_tab_table_corpus.cpp

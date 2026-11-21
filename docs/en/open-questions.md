@@ -30,6 +30,9 @@ Format: question · what it affects · how to find out · status. A closed quest
 | Unit of `dsft.bin` and `dtft.bin` frame times (`assets::kFrameTimeUnitsPerSecond` assumes 1/16 s; usual sprite frame time is 2) | 03 — compare animation speed with the original in M8 |
 | Which side `dsft.bin` views 1–3 face (left or right of the viewer) | 03 — check against the original in M8 |
 | 65 sprite names referenced by `dsft.bin` frames are absent from `sprites.lod` (arrow views 1–3, `3gem7`, `NULL`…): unused frames or a special rule for these objects | 03 — check in M8 with objects and monsters |
+| Decorations placed under names absent from `ddeclist.bin` (`Flour Sack`, `Flambeaux`, `cndlabr0`, `Cactus14`; 15 of 5776): not drawn by the original, or matched by another rule | 03 — compare with the original in the M3 acceptance |
+| Meaning of `ddeclist.bin` flags other than 0x20 (marker), e.g. 0x8 on torches | 03 |
+| The dead pose of two sea serpent kinds names a group absent from `dsft.bin` | 03 — check in M8 |
 | ODM terrain height multiplier in MM6 | 03 |
 | Location of `global.evt` / `global.str` | 03 — `GLOBAL.EVT` is in `icons.lod`; there is no `global.str` (strings probably in `GLOBAL.TXT`, verify in M6) |
 | MM6 EVT opcode table and differences from MM7 | 03 |

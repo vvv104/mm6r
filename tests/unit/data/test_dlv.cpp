@@ -2,6 +2,7 @@
 
 #include <doctest/doctest.h>
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <ostream>
@@ -33,6 +34,13 @@ DlvMap sampleState() {
     map.monsters.resize(1);
     map.monsters[0].name = "Lord Tantalus";
     map.monsters[0].raw[100] = std::byte{7};
+    map.monsters[0].kind = 96;
+    map.monsters[0].radius = 40;
+    map.monsters[0].height = 180;
+    map.monsters[0].position = {-1400, 1488, -24};
+    map.monsters[0].yaw = 512;
+    map.monsters[0].sector = 9;
+    map.monsters[0].startPosition = {-1400, 1488, -20};
     map.objects.resize(1);
     map.objects[0].raw[3] = std::byte{9};
     map.chests.resize(1);
@@ -76,6 +84,13 @@ TEST_CASE("parseDlv reads monsters, objects, chests and doors") {
     REQUIRE(map.monsters.size() == 1);
     CHECK(map.monsters[0].name == "Lord Tantalus");
     CHECK(map.monsters[0].raw[100] == std::byte{7});
+    CHECK(map.monsters[0].kind == 96);
+    CHECK(map.monsters[0].radius == 40);
+    CHECK(map.monsters[0].height == 180);
+    CHECK(map.monsters[0].position == std::array<std::int16_t, 3>{-1400, 1488, -24});
+    CHECK(map.monsters[0].yaw == 512);
+    CHECK(map.monsters[0].sector == 9);
+    CHECK(map.monsters[0].startPosition[2] == -20);
     REQUIRE(map.objects.size() == 1);
     CHECK(map.objects[0].raw[3] == std::byte{9});
     REQUIRE(map.chests.size() == 1);
