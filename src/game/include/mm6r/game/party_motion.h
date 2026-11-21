@@ -70,9 +70,15 @@ float stepParty(PartyBody& body, const MotionInput& input, const rules::Movement
 [[nodiscard]] Surroundings outdoorSurroundings(const data::OdmMap& map, const data::TileTable& tiles,
                                                const Collider& collider, const rules::Movement& movement);
 
-// The surroundings of the party in `world`: outdoorSurroundings on an outdoor
-// map; indoors, until indoor collisions, no ground and no walls. `world` and
-// `movement` must outlive the result.
+// The surroundings of a party on an indoor map: the ground is the highest
+// floor of `collider` no higher than a step above the feet (none outside the
+// rooms: the party keeps its height); walls, decorations and monsters push it
+// out. The arguments must outlive the result.
+[[nodiscard]] Surroundings indoorSurroundings(const Collider& collider, const rules::Movement& movement);
+
+// The surroundings of the party in `world`: outdoorSurroundings or
+// indoorSurroundings by its map; before a map, no ground and no walls.
+// `world` and `movement` must outlive the result.
 [[nodiscard]] Surroundings surroundingsOf(const World& world, const rules::Movement& movement);
 
 } // namespace mm6r::game

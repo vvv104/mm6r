@@ -124,6 +124,43 @@ TEST_CASE("Collider::outdoor takes the model faces and the decorations with a ra
     CHECK(collider.cylinderCount() == 1);
 }
 
+TEST_CASE("Collider::indoor takes the faces but not the portals, and the decorations and monsters") {
+    mm6r::data::BlvMap map;
+    // A room corner: a floor at z 0, a wall at y 512, and a portal at x 512.
+    const std::vector<Vec3> vertices{{0.0f, 0.0f, 0.0f},    {512.0f, 0.0f, 0.0f},   {512.0f, 512.0f, 0.0f},
+                                     {0.0f, 512.0f, 0.0f},  {0.0f, 512.0f, 256.0f}, {512.0f, 512.0f, 256.0f},
+                                     {512.0f, 0.0f, 256.0f}};
+    mm6r::data::BlvFace floor;
+    floor.vertices = {0, 1, 2, 3};
+    floor.normal = {0, 0, 65536};
+    mm6r::data::BlvFace wall;
+    wall.vertices = {3, 2, 5, 4};
+    wall.normal = {0, -65536, 0};
+    mm6r::data::BlvFace portal;
+    portal.vertices = {1, 2, 5, 6};
+    portal.normal = {-65536, 0, 0};
+    portal.attributes = mm6r::data::BlvFace::kPortal;
+    map.faces = {floor, wall, portal};
+
+    const auto kinds = mm6r::data::DecorationList::parse(
+        mm6r::test::decorationList({{.name = "column", .height = 300, .radius = 30}}));
+    REQUIRE(kinds.ok());
+    mm6r::data::BlvDecoration column;
+    column.name = "column";
+    column.position = {256, 256, 0};
+    map.decorations.push_back(column);
+    std::vector<mm6r::data::DlvMonster> monsters(1);
+    monsters[0].radius = 40;
+    monsters[0].height = 150;
+    monsters[0].position = {100, 100, 0};
+
+    const Collider collider = Collider::indoor(map, vertices, kinds.value(), monsters);
+    CHECK(collider.floorCount() == 1);
+    CHECK(collider.wallCount() == 1); // the portal is open
+    CHECK(collider.cylinderCount() == 2);
+    CHECK(collider.floorUnder({300.0f, 50.0f, 0.0f}, 32.0f) == doctest::Approx(0.0f));
+}
+
 TEST_CASE("Collider::outdoor makes the monsters and people of the map cylinders on the ground") {
     mm6r::data::OdmMap map;
     map.heights.assign(mm6r::data::kOdmCells * mm6r::data::kOdmCells, 5); // terrain at 160

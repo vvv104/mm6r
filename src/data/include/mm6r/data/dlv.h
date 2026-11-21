@@ -1,6 +1,7 @@
 #pragma once
 
 #include "mm6r/core/result.h"
+#include "mm6r/core/types.h"
 #include "mm6r/data/blv.h"
 
 #include <array>
@@ -87,6 +88,11 @@ struct DlvMap {
     std::array<std::byte, 200> eventVariables{};
     std::array<std::byte, 56> time{};
 };
+
+// The vertices of `geometry` as the map starts: the doors that start open
+// (state 2 in `state`) moved by direction x move length from their offsets
+// (open-questions.md); the stored positions where `state` is null.
+[[nodiscard]] std::vector<Vec3> startingVertexPositions(const BlvMap& geometry, const DlvMap* state);
 
 // Parses an unpacked *.dlv of the map `geometry`. Fails on truncated data,
 // trailing bytes, door data that disagrees with the BLV size, and door

@@ -143,9 +143,25 @@ Surroundings outdoorSurroundings(const data::OdmMap& map, const data::TileTable&
                 }};
 }
 
+Surroundings indoorSurroundings(const Collider& collider, const rules::Movement& movement) {
+    return {.ground = [&collider, &movement](Vec3 feet) -> std::optional<Ground> {
+                if (const auto floor = collider.floorUnder(feet, feet.z + movement.stepHeight)) {
+                    return Ground{.height = *floor, .steep = false, .water = false};
+                }
+                return std::nullopt;
+            },
+            .pushOut =
+                [&collider, &movement](Vec3 feet) {
+                    return collider.pushOut(feet, movement.radius, movement.height, movement.stepHeight);
+                }};
+}
+
 Surroundings surroundingsOf(const World& world, const rules::Movement& movement) {
     if (const data::OutdoorMapFiles* map = world.outdoor()) {
         return outdoorSurroundings(map->geometry, world.tiles(), world.collider(), movement);
+    }
+    if (world.indoor() != nullptr) {
+        return indoorSurroundings(world.collider(), movement);
     }
     return {.ground = [](Vec3) { return std::optional<Ground>(); }, .pushOut = {}};
 }

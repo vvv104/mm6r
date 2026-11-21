@@ -292,9 +292,9 @@ public:
         }
     }
 
-    // The party walks on the terrain and the models of an outdoor map, kept
-    // out of walls and trees; indoors, until indoor collisions, it keeps its
-    // height. Steps of at most 1/60 s.
+    // The party walks on the terrain and the models of an outdoor map or the
+    // floors of an indoor one, kept out of walls, trees and monsters. Steps of
+    // at most 1/60 s.
     void walk(float deltaSeconds, const mm6r::rules::Movement& movement) {
         const auto axis = [](bool plus, bool minus) { return (plus ? 1.0f : 0.0f) - (minus ? 1.0f : 0.0f); };
         const mm6r::game::MotionInput input{.forward =
@@ -302,11 +302,16 @@ public:
                                             .strafe = axis(m_right, m_left),
                                             .turn = axis(m_turnLeft, m_turnRight),
                                             .jump = m_jump};
-        const mm6r::game::Surroundings around =
-            m_terrain ? mm6r::game::outdoorSurroundings(*m_terrain, m_catalog.tiles(), m_collider, movement)
-                      : mm6r::game::Surroundings{
-                            .ground = [](mm6r::Vec3) { return std::optional<mm6r::game::Ground>(); },
-                            .pushOut = {}};
+        const mm6r::game::Surroundings around = [&] {
+            if (m_terrain) {
+                return mm6r::game::outdoorSurroundings(*m_terrain, m_catalog.tiles(), m_collider, movement);
+            }
+            if (m_geometry) {
+                return mm6r::game::indoorSurroundings(m_collider, movement);
+            }
+            return mm6r::game::Surroundings{
+                .ground = [](mm6r::Vec3) { return std::optional<mm6r::game::Ground>(); }, .pushOut = {}};
+        }();
         m_body.placement.yaw = m_camera.yaw; // the mouse turns the party too
         constexpr float kStep = 1.0f / 60.0f;
         for (float left = std::min(deltaSeconds, 0.25f); left > 0.0f; left -= kStep) {
@@ -532,6 +537,9 @@ private:
         }
         m_geometry = map.value().geometry;
         const auto& geometry = *m_geometry;
+        m_collider = mm6r::game::Collider::indoor(
+            geometry, mm6r::data::startingVertexPositions(geometry, &map.value().state),
+            m_catalog.decorations(), map.value().state.monsters);
 
         m_spawns = geometry.spawns;
         m_spawnSectors.clear();

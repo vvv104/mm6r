@@ -34,7 +34,10 @@ Result<void> World::enter(std::string_view file, Placement placement) {
         if (!map) {
             return map.error();
         }
-        m_collider = Collider();
+        const auto& indoor = map.value();
+        m_collider =
+            Collider::indoor(indoor.geometry, data::startingVertexPositions(indoor.geometry, &indoor.state),
+                             m_maps->decorations(), indoor.state.monsters);
         m_map = std::move(map).value();
     } else {
         return core::makeError("not a map file (*.odm or *.blv)", std::string(file));
