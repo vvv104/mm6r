@@ -9,7 +9,7 @@ $input v_ndc
 SAMPLER2D(s_sky, 0);
 SAMPLER2D(s_water, 1);
 uniform mat4 u_inverseViewProjection;
-uniform vec4 u_eye;         // xyz: camera position
+uniform vec4 u_eye;         // xyz: camera position, w: brightness
 uniform vec4 u_skyPlane;    // x: height above the camera, y: units per texture, zw: drift in textures
 uniform vec4 u_seaPlane;    // x: sea level, y: units per texture, zw: flow in textures
 
@@ -30,5 +30,5 @@ void main()
 		// Texture v grows to the south (-y), as on the terrain.
 		color = texture2D(s_water, vec2(hit.x, -hit.y) / u_seaPlane.y + u_seaPlane.zw);
 	}
-	gl_FragColor = vec4(color.rgb, 1.0);
+	gl_FragColor = vec4(color.rgb * u_eye.w, 1.0);
 }
