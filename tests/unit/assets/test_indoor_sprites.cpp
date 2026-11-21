@@ -156,3 +156,24 @@ TEST_CASE("spriteImage picks the frame by time and the image by view") {
     CHECK_FALSE(image.luminous);
     CHECK(mm6r::assets::spriteImage(t.frames, 2, 1.0, 0).sprite == "rat1st0");
 }
+
+TEST_CASE("buildOutdoorSprites places the decorations and monsters of an outdoor map") {
+    const auto t = tables();
+    mm6r::data::OdmMap map;
+    map.decorations = {decoration("Lamp", -2000, 3000, 64, 0), decoration("Start", 0, 0, 0, 0)};
+    mm6r::data::DdmMap state;
+    state.monsters.resize(1);
+    state.monsters[0].name = "Rat";
+    state.monsters[0].kind = 1;
+    state.monsters[0].position = {500, 600, 0};
+
+    const auto sprites = mm6r::assets::buildOutdoorSprites(map, &state, t.decorations, t.monsters, t.frames);
+    REQUIRE(sprites.size() == 2);
+    CHECK(sprites[0].name == "Lamp");
+    CHECK(sprites[0].position.x == doctest::Approx(-2000.0f));
+    CHECK(sprites[0].sector == 0);
+    CHECK(sprites[0].darkness == doctest::Approx(0.0f));
+    CHECK(sprites[1].kind == SpritePlacement::Kind::Monster);
+    CHECK(sprites[1].position.y == doctest::Approx(600.0f));
+    CHECK(mm6r::assets::buildOutdoorSprites(map, nullptr, t.decorations, t.monsters, t.frames).size() == 1);
+}

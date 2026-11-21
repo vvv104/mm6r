@@ -19,16 +19,17 @@ float darknessOf(const data::BlvMap& map, std::size_t sector) {
                                                       : 0.0f;
 }
 
-} // namespace
-
-std::vector<SpritePlacement> buildIndoorSprites(const data::BlvMap& map, const data::DlvMap* state,
-                                                const data::DecorationList& decorations,
-                                                const data::MonsterList& monsters,
-                                                const data::SpriteFrameTable& frames,
-                                                const SectorLookup& sectorOf) {
+// Decorations found by name and monsters in their standing pose; `sectorOf`
+// gives the sector of a decoration and `darknessOf` that of a sector.
+std::vector<SpritePlacement> placeSprites(std::span<const data::BlvDecoration> placed,
+                                          std::span<const data::DlvMonster> monsters,
+                                          const data::DecorationList& decorations,
+                                          const data::MonsterList& monsterKinds,
+                                          const data::SpriteFrameTable& frames, const SectorLookup& sectorOf,
+                                          const std::function<float(std::size_t)>& darkness) {
     std::vector<SpritePlacement> sprites;
     const std::size_t frameCount = frames.frames().size();
-    for (const auto& decoration : map.decorations) {
+    for (const auto& decoration : placed) {
         const auto* desc = decorations.find(decoration.name);
         if (desc == nullptr || desc->marker() || desc->spriteFrame >= frameCount) {
             continue;
@@ -41,16 +42,13 @@ std::vector<SpritePlacement> buildIndoorSprites(const data::BlvMap& map, const d
         sprite.yaw = angle(static_cast<float>(decoration.rotation));
         sprite.firstFrame = desc->spriteFrame;
         sprite.sector = sectorOf(sprite.position).value_or(0);
-        sprite.darkness = darknessOf(map, sprite.sector);
+        sprite.darkness = darkness(sprite.sector);
         sprite.lightRadius = static_cast<float>(std::max<std::int16_t>(desc->lightRadius, 0));
         sprite.name = desc->name;
         sprites.push_back(std::move(sprite));
     }
-    if (state == nullptr) {
-        return sprites;
-    }
-    for (const auto& monster : state->monsters) {
-        const auto* desc = monsters.byId(monster.kind);
+    for (const auto& monster : monsters) {
+        const auto* desc = monsterKinds.byId(monster.kind);
         if (desc == nullptr) {
             continue;
         }
@@ -66,11 +64,37 @@ std::vector<SpritePlacement> buildIndoorSprites(const data::BlvMap& map, const d
         sprite.yaw = angle(static_cast<float>(monster.yaw));
         sprite.firstFrame = *group;
         sprite.sector = monster.sector > 0 ? static_cast<std::size_t>(monster.sector) : 0;
-        sprite.darkness = darknessOf(map, sprite.sector);
+        sprite.darkness = darkness(sprite.sector);
         sprite.name = monster.name;
         sprites.push_back(std::move(sprite));
     }
     return sprites;
+}
+
+} // namespace
+
+std::vector<SpritePlacement> buildIndoorSprites(const data::BlvMap& map, const data::DlvMap* state,
+                                                const data::DecorationList& decorations,
+                                                const data::MonsterList& monsters,
+                                                const data::SpriteFrameTable& frames,
+                                                const SectorLookup& sectorOf) {
+    return placeSprites(map.decorations,
+                        state != nullptr ? std::span<const data::DlvMonster>(state->monsters)
+                                         : std::span<const data::DlvMonster>{},
+                        decorations, monsters, frames, sectorOf,
+                        [&map](std::size_t sector) { return darknessOf(map, sector); });
+}
+
+std::vector<SpritePlacement> buildOutdoorSprites(const data::OdmMap& map, const data::DdmMap* state,
+                                                 const data::DecorationList& decorations,
+                                                 const data::MonsterList& monsters,
+                                                 const data::SpriteFrameTable& frames) {
+    return placeSprites(
+        map.decorations,
+        state != nullptr ? std::span<const data::DlvMonster>(state->monsters)
+                         : std::span<const data::DlvMonster>{},
+        decorations, monsters, frames, [](Vec3) { return std::optional<std::size_t>{}; },
+        [](std::size_t) { return 0.0f; });
 }
 
 std::vector<PointLight> spriteLights(std::span<const SpritePlacement> sprites) {
