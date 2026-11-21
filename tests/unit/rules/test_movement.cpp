@@ -1,0 +1,52 @@
+#include "mm6r/rules/movement.h"
+
+#include <doctest/doctest.h>
+
+#include <filesystem>
+#include <numbers>
+#include <ostream>
+
+using mm6r::rules::loadMovement;
+using mm6r::rules::parseMovement;
+
+TEST_CASE("parseMovement reads the movement of a rules file") {
+    const auto movement = parseMovement(R"({"profile": "test", "movement": {
+        "speed": 700, "turnRateDegrees": 90, "eyeHeight": 150, "gravity": 1000, "jumpSpeed": 400}})",
+                                        "test.json");
+    REQUIRE(movement.ok());
+    CHECK(movement.value().speed == doctest::Approx(700.0f));
+    CHECK(movement.value().turnRate == doctest::Approx(std::numbers::pi_v<float> / 2.0f));
+    CHECK(movement.value().eyeHeight == doctest::Approx(150.0f));
+    CHECK(movement.value().gravity == doctest::Approx(1000.0f));
+    CHECK(movement.value().jumpSpeed == doctest::Approx(400.0f));
+}
+
+TEST_CASE("parseMovement names what is wrong") {
+    const auto broken = parseMovement("{", "a.json");
+    REQUIRE_FALSE(broken.ok());
+    CHECK(broken.error().context == "a.json");
+
+    const auto missing = parseMovement(R"({"movement": {"speed": 700}})", "b.json");
+    REQUIRE_FALSE(missing.ok());
+    CHECK(missing.error().context == "b.json: movement.turnRateDegrees");
+
+    const auto negative = parseMovement(R"({"movement": {"speed": -1, "turnRateDegrees": 90,
+        "eyeHeight": 150, "gravity": 1000, "jumpSpeed": 400}})",
+                                        "c.json");
+    REQUIRE_FALSE(negative.ok());
+    CHECK(negative.error().context == "c.json: movement.speed");
+
+    const auto text = parseMovement(R"({"movement": {"speed": "fast", "turnRateDegrees": 90,
+        "eyeHeight": 150, "gravity": 1000, "jumpSpeed": 400}})",
+                                    "d.json");
+    REQUIRE_FALSE(text.ok());
+
+    CHECK_FALSE(parseMovement(R"({"profile": "mm6"})", "e.json").ok());
+    CHECK_FALSE(loadMovement("no/such/rules.json").ok());
+}
+
+TEST_CASE("rules/mm6.json has the movement of the party") {
+    const auto movement = loadMovement(std::filesystem::path(MM6R_RULES_DIR) / "mm6.json");
+    REQUIRE(movement.ok());
+    CHECK(movement.value().eyeHeight == doctest::Approx(160.0f));
+}

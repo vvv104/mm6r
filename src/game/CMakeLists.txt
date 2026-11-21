@@ -2,6 +2,7 @@ mm6r_add_module(game
     SOURCES
         map_source.cpp
         outdoor_grid.cpp
+        party_motion.cpp
         world.cpp
     DEPS
         mm6r::core

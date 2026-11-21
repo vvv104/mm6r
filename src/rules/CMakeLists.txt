@@ -1,1 +1,12 @@
-mm6r_add_module(rules DEPS mm6r::core mm6r::data)
+find_package(nlohmann_json REQUIRED CONFIG)
+
+mm6r_add_module(rules
+    SOURCES
+        movement.cpp
+    DEPS
+        mm6r::core
+        mm6r::data
+)
+
+# nlohmann/json stays an implementation detail of the rules loader.
+target_link_libraries(mm6r_rules PRIVATE nlohmann_json::nlohmann_json)

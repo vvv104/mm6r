@@ -1,6 +1,7 @@
 #include "mm6r/game/world.h"
 
 #include "mm6r/game/outdoor_grid.h"
+#include "mm6r/game/party_motion.h"
 
 #include <algorithm>
 #include <utility>
@@ -47,6 +48,13 @@ const data::OutdoorMapFiles* World::outdoor() const noexcept {
 
 const data::IndoorMapFiles* World::indoor() const noexcept {
     return std::get_if<data::IndoorMapFiles>(&m_map);
+}
+
+std::optional<float> World::groundHeight(Vec3 position) const {
+    if (const data::OutdoorMapFiles* map = outdoor()) {
+        return terrainHeight(map->geometry, position);
+    }
+    return std::nullopt;
 }
 
 Result<bool> World::crossEdge() {

@@ -86,6 +86,8 @@ Key translateKey(SDL_Keycode key) {
         return Key::D;
     case SDLK_E:
         return Key::E;
+    case SDLK_G:
+        return Key::G;
     case SDLK_Q:
         return Key::Q;
     case SDLK_S:
