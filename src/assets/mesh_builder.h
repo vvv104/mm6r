@@ -8,8 +8,15 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <tuple>
 
 namespace mm6r::assets {
+
+// How a polygon's batch is drawn (MeshBatch).
+struct PolygonStyle {
+    u8 layer = MeshBatch::kMainLayer;
+    bool colorKey = false;
+};
 
 class MeshBuilder {
 public:
@@ -27,12 +34,13 @@ public:
 
     // Adds a convex polygon as a triangle fan, outlined. Polygons must come in
     // ascending sector order, so that every batch groups them by sector.
-    void addPolygon(const std::string& texture, std::span<const Corner> corners, float darkness, u16 sector);
+    void addPolygon(const std::string& texture, std::span<const Corner> corners, float darkness, u16 sector,
+                    PolygonStyle style = {});
 
     // Adds the outline of a portal.
     void addPortal(std::span<const Vec3> corners);
 
-    // The mesh, batches sorted by texture name; batches whose texture starts
+    // The mesh, batches sorted by layer and texture name; batches whose texture starts
     // an animation of `animations` (may be null) get its frames.
     [[nodiscard]] WorldMesh finish(const data::TextureFrameTable* animations);
 
@@ -41,7 +49,7 @@ private:
 
     const TextureSizeLookup& m_lookup;
     std::map<std::string, std::optional<IVec2>> m_sizes;
-    std::map<std::string, MeshBatch> m_batches;
+    std::map<std::tuple<u8, std::string, bool>, MeshBatch> m_batches;
     WorldMesh m_mesh;
     bool m_any = false;
 };

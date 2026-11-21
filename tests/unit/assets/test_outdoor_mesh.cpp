@@ -54,6 +54,9 @@ std::optional<IVec2> sizes(std::string_view name) {
     if (name == "thatch") {
         return IVec2{64, 64};
     }
+    if (name == "water" || name == "shoreN") {
+        return IVec2{128, 128};
+    }
     return std::nullopt;
 }
 
@@ -97,4 +100,31 @@ TEST_CASE("buildOutdoorMesh makes a textured quad per cell and the model faces")
     CHECK(thatch.vertices[2].v == doctest::Approx(1.0f));
 
     CHECK(mesh.boundsMax.z == doctest::Approx(400.0f));
+}
+
+TEST_CASE("buildOutdoorMesh puts water under shores and draws it first") {
+    auto map = sampleMap();
+    map.models.clear();
+    map.tiles[0] = 91; // tile 2: water
+    map.tiles[1] = 92; // tile 3: shore over the water of set 5
+    auto table = mm6r::data::TileTable::parse(mm6r::test::tileTableOf({
+        {.texture = ""},
+        {.texture = "grass"},
+        {.texture = "water", .tileSet = 5, .attributes = mm6r::data::TileDesc::kWater},
+        {.texture = "shoreN", .tileSet = 5, .attributes = 0x0300},
+    }));
+    REQUIRE(table.ok());
+    const auto mesh = buildOutdoorMesh(map, table.value(), sizes);
+    REQUIRE(mesh.batches.size() == 2);
+    const auto& water = mesh.batches[0];
+    CHECK(water.texture == "water");
+    CHECK(water.layer == mm6r::assets::MeshBatch::kUnderLayer);
+    CHECK_FALSE(water.colorKey);
+    CHECK(water.vertices.size() == 8); // the water cell and under the shore
+    const auto& shore = mesh.batches[1];
+    CHECK(shore.texture == "shoreN");
+    CHECK(shore.layer == mm6r::assets::MeshBatch::kMainLayer);
+    CHECK(shore.colorKey);
+    CHECK(shore.vertices.size() == 4);
+    CHECK(shore.vertices[0].x == doctest::Approx(water.vertices[4].x));
 }

@@ -12,7 +12,7 @@ mm6r_add_module(render
         portal_visibility.cpp
         sprite_billboards.cpp
         renderer.cpp
-        sky_dome.cpp
+        outdoor_background.cpp
         shader_blob.cpp
         shader_program.cpp
         texture.cpp
@@ -24,7 +24,7 @@ mm6r_add_module(render
         imgui::imgui
 )
 
-foreach(group imgui world)
+foreach(group imgui sky world)
     set(shader_dir ${PROJECT_SOURCE_DIR}/shaders/${group})
     mm6r_add_shaders(mm6r_render
         GROUP ${group}

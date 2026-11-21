@@ -1,11 +1,28 @@
 #include "mm6r/assets/outdoor_mesh.h"
 
 #include <array>
+#include <optional>
+#include <span>
+#include <string>
 #include <vector>
 
 #include "mesh_builder.h"
 
 namespace mm6r::assets {
+
+namespace {
+
+// The texture of the first water tile of `tileSet`.
+std::optional<std::string> waterOf(std::span<const data::TileDesc> tiles, std::uint16_t tileSet) {
+    for (const auto& tile : tiles) {
+        if (tile.tileSet == tileSet && tile.water() && !tile.texture.empty()) {
+            return tile.texture;
+        }
+    }
+    return std::nullopt;
+}
+
+} // namespace
 
 Vec3 terrainCorner(const data::OdmMap& map, std::size_t row, std::size_t column) {
     constexpr auto kHalf = static_cast<std::int64_t>(data::kOdmCells / 2);
@@ -33,13 +50,25 @@ WorldMesh buildOutdoorMesh(const data::OdmMap& map, const data::TileTable& tiles
                 !builder.textureSize(entries[tile].texture)) {
                 continue;
             }
+            const auto& desc = entries[tile];
             const std::array<MeshBuilder::Corner, 4> corners{{
                 {.position = terrainCorner(map, row, column), .u = 0.0f, .v = 0.0f},
                 {.position = terrainCorner(map, row, column + 1), .u = 1.0f, .v = 0.0f},
                 {.position = terrainCorner(map, row + 1, column + 1), .u = 1.0f, .v = 1.0f},
                 {.position = terrainCorner(map, row + 1, column), .u = 0.0f, .v = 1.0f},
             }};
-            builder.addPolygon(entries[tile].texture, corners, 0.0f, 0);
+            if (desc.water()) {
+                builder.addPolygon(desc.texture, corners, 0.0f, 0, {.layer = MeshBatch::kUnderLayer});
+            } else if (desc.overWater()) {
+                // A shore: the water of its tile set under it, showing where
+                // its index 0 is.
+                if (const auto water = waterOf(entries, desc.tileSet); water && builder.textureSize(*water)) {
+                    builder.addPolygon(*water, corners, 0.0f, 0, {.layer = MeshBatch::kUnderLayer});
+                }
+                builder.addPolygon(desc.texture, corners, 0.0f, 0, {.colorKey = true});
+            } else {
+                builder.addPolygon(desc.texture, corners, 0.0f, 0);
+            }
         }
     }
 

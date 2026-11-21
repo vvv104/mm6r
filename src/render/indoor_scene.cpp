@@ -35,8 +35,9 @@ struct GpuBatch {
     std::size_t triangles = 0;
 };
 
-Texture loadBatchTexture(const IndoorScene::TextureLoader& loadTexture, std::string_view name) {
-    const auto levels = loadTexture(name);
+Texture loadBatchTexture(const IndoorScene::TextureLoader& loadTexture, std::string_view name,
+                         bool colorKey) {
+    const auto levels = loadTexture(name, colorKey);
     if (levels.empty()) {
         return {};
     }
@@ -93,10 +94,10 @@ core::Result<std::unique_ptr<IndoorScene>> IndoorScene::create(const assets::Wor
         }
         GpuBatch gpu;
         if (batch.animation.empty()) {
-            gpu.textures.push_back(loadBatchTexture(loadTexture, batch.texture));
+            gpu.textures.push_back(loadBatchTexture(loadTexture, batch.texture, batch.colorKey));
         } else {
             for (const auto& frame : batch.animation) {
-                gpu.textures.push_back(loadBatchTexture(loadTexture, frame.texture));
+                gpu.textures.push_back(loadBatchTexture(loadTexture, frame.texture, batch.colorKey));
             }
             gpu.animation = batch.animation;
         }
@@ -152,9 +153,10 @@ void IndoorScene::draw(const Camera& camera, IVec2 viewport, const IndoorDrawOpt
     const glm::mat4 projection = camera.projection(aspect, bgfx::getCaps()->homogeneousDepth);
     bgfx::setViewTransform(kWorldView, glm::value_ptr(view), glm::value_ptr(projection));
 
-    // Face winding is not settled yet, so both sides are drawn.
+    // Face winding is not settled yet, so both sides are drawn. Batches come
+    // in layer order and a later one wins at equal depth (shores over water).
     constexpr u64 kFaces = BGFX_STATE_WRITE_RGB | BGFX_STATE_WRITE_A | BGFX_STATE_WRITE_Z |
-                           BGFX_STATE_DEPTH_TEST_LESS | BGFX_STATE_MSAA;
+                           BGFX_STATE_DEPTH_TEST_LEQUAL | BGFX_STATE_MSAA;
     constexpr u64 kLines =
         BGFX_STATE_WRITE_RGB | BGFX_STATE_WRITE_A | BGFX_STATE_DEPTH_TEST_LEQUAL | BGFX_STATE_PT_LINES;
     const std::vector<bool> every;

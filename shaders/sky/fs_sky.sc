@@ -1,0 +1,34 @@
+$input v_ndc
+
+// Background of outdoor maps: the view ray of the pixel meets an endless
+// cloud plane above the camera or an endless sea plane below it
+// (render/outdoor_background.h).
+
+#include <bgfx_shader.sh>
+
+SAMPLER2D(s_sky, 0);
+SAMPLER2D(s_water, 1);
+uniform mat4 u_inverseViewProjection;
+uniform vec4 u_eye;         // xyz: camera position
+uniform vec4 u_skyPlane;    // x: height above the camera, y: units per texture, zw: drift in textures
+uniform vec4 u_seaPlane;    // x: sea level, y: units per texture
+
+void main()
+{
+	vec4 far = mul(u_inverseViewProjection, vec4(v_ndc, 1.0, 1.0));
+	vec3 ray = normalize(far.xyz / far.w - u_eye.xyz);
+	vec4 color;
+	if (ray.z > 0.0)
+	{
+		vec2 hit = u_eye.xy + ray.xy * (u_skyPlane.x / ray.z);
+		color = texture2D(s_sky, hit / u_skyPlane.y + u_skyPlane.zw);
+	}
+	else
+	{
+		float drop = max(u_eye.z - u_seaPlane.x, 1.0);
+		vec2 hit = u_eye.xy + ray.xy * (drop / max(-ray.z, 0.00001));
+		// Texture v grows to the south (-y), as on the terrain.
+		color = texture2D(s_water, vec2(hit.x, -hit.y) / u_seaPlane.y);
+	}
+	gl_FragColor = vec4(color.rgb, 1.0);
+}

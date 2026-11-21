@@ -40,9 +40,16 @@ struct SectorRange {
 // dtft.bin, `animation` holds its frames and the batch shows them in turn
 // (frames whose texture does not exist are dropped); otherwise it is empty.
 // Indices and lines are grouped by the sector of their face, in ascending
-// sector order, one SectorRange per group.
+// sector order, one SectorRange per group. Batches of a lower layer are drawn
+// first (water under shores); with `colorKey`, palette index 0 of the
+// texture is transparent.
 struct MeshBatch {
+    static constexpr u8 kUnderLayer = 0;
+    static constexpr u8 kMainLayer = 1;
+
     std::string texture;
+    u8 layer = kMainLayer;
+    bool colorKey = false;
     std::vector<data::TextureFrame> animation;
     std::vector<WorldVertex> vertices;
     std::vector<u32> indices; // triangles
@@ -59,7 +66,7 @@ inline constexpr double kFrameTimeUnitsPerSecond = 16.0;
 [[nodiscard]] std::size_t animationFrameAt(std::span<const data::TextureFrame> animation, double seconds);
 
 struct WorldMesh {
-    std::vector<MeshBatch> batches; // sorted by texture name
+    std::vector<MeshBatch> batches; // sorted by layer, then texture name
     std::vector<Vec3> portalLines;  // outlines of the portals: pairs of points
     Vec3 boundsMin{0.0f};
     Vec3 boundsMax{0.0f};
