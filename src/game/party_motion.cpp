@@ -76,11 +76,20 @@ float stepParty(PartyBody& body, const MotionInput& input, const rules::Movement
     return 0.0f;
 }
 
-float terrainHeight(const data::OdmMap& map, Vec3 position) {
+namespace {
+
+// The terrain under (x, y): its height and its gradient (rise per unit east
+// and north), on the triangle the point is in.
+struct TerrainPoint {
+    float height = 0.0f;
+    Vec2 gradient{0.0f};
+};
+
+TerrainPoint terrainAt(const data::OdmMap& map, Vec3 position) {
     constexpr auto kCells = static_cast<float>(data::kOdmCells);
     constexpr auto kCellSize = static_cast<float>(data::kOdmCellSize);
     if (map.heights.size() < data::kOdmCells * data::kOdmCells) {
-        return 0.0f;
+        return {};
     }
     // Corner coordinates: column from the west, row from the north.
     const float column = std::clamp((position.x / kCellSize) + (kCells / 2.0f), 0.0f, kCells - 1.0f);
@@ -98,20 +107,22 @@ float terrainHeight(const data::OdmMap& map, Vec3 position) {
     const float southEast = height(r + 1, c + 1);
     const float southWest = height(r + 1, c);
     if (u >= v) { // the north-east triangle
-        return northWest + (u * (northEast - northWest)) + (v * (southEast - northEast));
+        return {.height = northWest + (u * (northEast - northWest)) + (v * (southEast - northEast)),
+                .gradient = Vec2(northEast - northWest, northEast - southEast) / kCellSize};
     }
-    return northWest + (v * (southWest - northWest)) + (u * (southEast - southWest));
+    return {.height = northWest + (v * (southWest - northWest)) + (u * (southEast - southWest)),
+            .gradient = Vec2(southEast - southWest, northWest - southWest) / kCellSize};
+}
+
+} // namespace
+
+float terrainHeight(const data::OdmMap& map, Vec3 position) {
+    return terrainAt(map, position).height;
 }
 
 bool terrainSteeperThan(const data::OdmMap& map, Vec3 position, float maxSlope) {
-    // The gradient of the plane of the triangle, from heights a little apart
-    // within it: the same triangle unless the point is on its edge.
-    constexpr float kProbe = 1.0f;
-    const float here = terrainHeight(map, position);
-    const float east = terrainHeight(map, position + Vec3(kProbe, 0.0f, 0.0f)) - here;
-    const float north = terrainHeight(map, position + Vec3(0.0f, kProbe, 0.0f)) - here;
-    const float rise = std::hypot(east, north) / kProbe;
-    return rise > std::tan(maxSlope);
+    const Vec2 gradient = terrainAt(map, position).gradient;
+    return std::hypot(gradient.x, gradient.y) > std::tan(maxSlope);
 }
 
 Surroundings outdoorSurroundings(const data::OdmMap& map, const data::TileTable& tiles,

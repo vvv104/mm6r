@@ -229,3 +229,13 @@ TEST_CASE("terrainSteeperThan measures the triangle under a point") {
     CHECK_FALSE(terrainSteeperThan(map, {5000.0f, 5000.0f, 0.0f}, 0.1f)); // flat
     CHECK_FALSE(terrainSteeperThan(mm6r::data::OdmMap{}, Vec3(0.0f), 0.1f));
 }
+
+TEST_CASE("terrainSteeperThan judges the very triangle a point is in, up to its edge") {
+    auto map = mm6r::test::terrainOf(0);
+    // Raising the south-west corner of cell (64, 64) makes its south-west triangle steep and
+    // leaves the north-east one flat.
+    map.heights[(65 * mm6r::data::kOdmCells) + 64] = 20;
+    // Half a unit inside the steep triangle, next to the diagonal.
+    CHECK(terrainSteeperThan(map, {256.0f, -256.5f, 0.0f}, kPi / 4.0f));
+    CHECK_FALSE(terrainSteeperThan(map, {256.5f, -256.0f, 0.0f}, kPi / 4.0f));
+}
