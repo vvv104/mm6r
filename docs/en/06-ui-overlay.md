@@ -25,7 +25,7 @@ The world fills the screen; the original's marble frame is not drawn. Every elem
 | Message line | One line between the view and the portraits | Above the portraits: one line by default, expands into the log of events |
 | Hirelings | Two windows on the right, arrows when there are more | On the right edge, one under another, only those hired |
 | Minimap | An arch at the top right, with − and + for the scale | A circle at the top right, the − and + buttons attached to it |
-| Compass | A plate with the direction above the minimap | On the minimap's circle (open: how exactly) |
+| Compass | A plate with the direction above the minimap | On the minimap's circle; clicking it switches the minimap between north up and turning with the party |
 | Time of day | The sky behind the minimap's arch | Not shown: the world shows it |
 | Food and gold | Under the buttons on the right | The top row: food at the left, gold at the right |
 | Buttons | Two rows on the right: the world and information (books); spells, rest, history, menu | One list of buttons, each opening its window; how to arrange them is decided later |
