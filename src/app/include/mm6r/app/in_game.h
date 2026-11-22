@@ -10,6 +10,7 @@
 #include "mm6r/platform/window.h"
 #include "mm6r/render/camera.h"
 #include "mm6r/render/map_view.h"
+#include "mm6r/rules/clock.h"
 #include "mm6r/rules/movement.h"
 #include "mm6r/rules/new_game.h"
 
@@ -27,7 +28,7 @@ class InGame {
 public:
     static core::Result<std::unique_ptr<InGame>>
     start(const assets::AssetCatalog& catalog, const game::MapSource& maps, const rules::Movement& movement,
-          const rules::Travel& travel, const rules::NewGame& newGame);
+          const rules::Travel& travel, const rules::Clock& clock, const rules::NewGame& newGame);
 
     void handleEvent(const platform::Event& event);
 
@@ -40,7 +41,7 @@ public:
 
 private:
     InGame(const assets::AssetCatalog& catalog, const game::MapSource& maps, const rules::Movement& movement,
-           const rules::Travel& travel, float hour);
+           const rules::Travel& travel, const rules::Clock& clock);
 
     // The view of the world's current map.
     core::Result<void> showMap();
@@ -50,7 +51,6 @@ private:
     const assets::AssetCatalog* m_catalog;
     game::World m_world;
     rules::Movement m_movement;
-    float m_hour;
     std::unique_ptr<render::MapView> m_view;
     render::MapViewOptions m_options;
     Controls m_controls;

@@ -5,6 +5,7 @@
 #include "mm6r/data/map_files.h"
 #include "mm6r/game/collision.h"
 #include "mm6r/game/doors.h"
+#include "mm6r/game/game_clock.h"
 #include "mm6r/game/map_source.h"
 #include "mm6r/rules/movement.h"
 #include "mm6r/rules/travel.h"
@@ -52,8 +53,14 @@ struct StepResult {
 // its static part and initial state, and the party in it.
 class World {
 public:
-    // `travel`: where the party goes from one outdoor map to the next.
-    World(const MapSource& maps, const rules::Travel& travel) : m_maps(&maps), m_travel(travel) {}
+    // `travel`: where the party goes from one outdoor map to the next;
+    // `clock`: the pace of the game's time (still by default).
+    World(const MapSource& maps, const rules::Travel& travel, const rules::Clock& clock = {})
+        : m_maps(&maps), m_travel(travel), m_clock(clock) {}
+
+    // The game's time; each step moves it on.
+    [[nodiscard]] const GameClock& clock() const noexcept { return m_clock; }
+    [[nodiscard]] GameClock& clock() noexcept { return m_clock; }
 
     // Loads the map `file` (as MapStats.txt names it: <name>.odm or
     // <name>.blv, any letter case) and its script, puts the party at
@@ -108,8 +115,8 @@ public:
     // Returns true when the map changed.
     core::Result<bool> crossEdge();
 
-    // One step of the simulation of `seconds` (game/fixed_step.h): the doors
-    // move (update), the party moves by `input` with `movement`
+    // One step of the simulation of `seconds` (game/fixed_step.h): the clock
+    // moves on, the doors move (update), the party moves by `input` with `movement`
     // (game::stepParty), goes over an edge into the next map (crossEdge) and,
     // stepping onto a face that runs its event when stepped on, runs it.
     core::Result<StepResult> step(const MotionInput& input, const rules::Movement& movement, float seconds);
@@ -129,6 +136,7 @@ private:
 
     const MapSource* m_maps;
     rules::Travel m_travel;
+    GameClock m_clock;
     std::string m_file;
     std::variant<std::monostate, data::OutdoorMapFiles, data::IndoorMapFiles> m_map;
     Collider m_collider;

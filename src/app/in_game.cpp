@@ -19,13 +19,16 @@ constexpr float kMessageSeconds = 4.0f;
 } // namespace
 
 InGame::InGame(const assets::AssetCatalog& catalog, const game::MapSource& maps,
-               const rules::Movement& movement, const rules::Travel& travel, float hour)
-    : m_catalog(&catalog), m_world(maps, travel), m_movement(movement), m_hour(hour) {}
+               const rules::Movement& movement, const rules::Travel& travel, const rules::Clock& clock)
+    : m_catalog(&catalog), m_world(maps, travel, clock), m_movement(movement) {}
 
-core::Result<std::unique_ptr<InGame>>
-InGame::start(const assets::AssetCatalog& catalog, const game::MapSource& maps,
-              const rules::Movement& movement, const rules::Travel& travel, const rules::NewGame& newGame) {
-    std::unique_ptr<InGame> game(new InGame(catalog, maps, movement, travel, newGame.hour));
+core::Result<std::unique_ptr<InGame>> InGame::start(const assets::AssetCatalog& catalog,
+                                                    const game::MapSource& maps,
+                                                    const rules::Movement& movement,
+                                                    const rules::Travel& travel, const rules::Clock& clock,
+                                                    const rules::NewGame& newGame) {
+    std::unique_ptr<InGame> game(new InGame(catalog, maps, movement, travel, clock));
+    game->m_world.clock().setTime(0, newGame.hour);
     if (auto entered = game->m_world.enter(newGame.map, {}); !entered) {
         return entered.error();
     }
@@ -105,7 +108,7 @@ core::Result<void> InGame::update(float seconds) {
     }
     const std::span<const Vec3> vertices =
         m_world.doors() != nullptr ? m_world.doors()->vertices() : std::span<const Vec3>{};
-    m_view->update(m_camera, m_aspect, m_hour, vertices, m_options);
+    m_view->update(m_camera, m_aspect, m_world.clock().hour(), vertices, m_options);
     return {};
 }
 
@@ -119,7 +122,7 @@ void InGame::draw(IVec2 viewport) {
     if (viewport.x > 0 && viewport.y > 0) {
         m_aspect = static_cast<float>(viewport.x) / static_cast<float>(viewport.y);
     }
-    m_view->draw(m_camera, viewport, m_mapSeconds, m_hour, m_options);
+    m_view->draw(m_camera, viewport, m_mapSeconds, m_world.clock().hour(), m_options);
     // The minimal HUD: the name of the map as the game's data gives it.
     const auto name = m_catalog->mapStats().nameOf(m_world.mapFile());
     render::Renderer::text({1, 1}, name ? *name : m_world.mapFile());

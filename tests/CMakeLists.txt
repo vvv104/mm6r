@@ -50,6 +50,7 @@ add_executable(mm6r_tests
     unit/game/test_event_vm.cpp
     unit/game/test_event_vm_corpus.cpp
     unit/game/test_fixed_step.cpp
+    unit/game/test_game_clock.cpp
     unit/game/test_outdoor_grid.cpp
     unit/game/test_party_motion.cpp
     unit/game/test_picking.cpp
@@ -62,6 +63,7 @@ add_executable(mm6r_tests
     unit/render/test_portal_doors_corpus.cpp
     unit/render/test_shader_blob.cpp
     unit/rules/test_movement.cpp
+    unit/rules/test_clock.cpp
     unit/rules/test_new_game.cpp
     unit/rules/test_travel.cpp
 )

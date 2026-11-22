@@ -6,6 +6,7 @@
 #include "mm6r/game/map_source.h"
 #include "mm6r/platform/window.h"
 #include "mm6r/render/renderer.h"
+#include "mm6r/rules/clock.h"
 #include "mm6r/rules/movement.h"
 #include "mm6r/rules/new_game.h"
 #include "mm6r/rules/travel.h"
@@ -93,6 +94,10 @@ int run(int argc, char** argv) {
     if (!travel) {
         return fail(travel.error());
     }
+    const auto clock = rules::loadClock(rulesFile);
+    if (!clock) {
+        return fail(clock.error());
+    }
     auto newGame = rules::loadNewGame(rulesFile);
     if (!newGame) {
         return fail(newGame.error());
@@ -121,8 +126,8 @@ int run(int argc, char** argv) {
     if (!renderer) {
         return fail(renderer.error());
     }
-    auto game =
-        InGame::start(catalog.value(), maps.value(), movement.value(), travel.value(), newGame.value());
+    auto game = InGame::start(catalog.value(), maps.value(), movement.value(), travel.value(), clock.value(),
+                              newGame.value());
     if (!game) {
         return fail(game.error());
     }

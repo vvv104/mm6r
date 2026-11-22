@@ -388,6 +388,7 @@ Result<bool> World::crossEdge() {
 
 Result<StepResult> World::step(const MotionInput& input, const rules::Movement& movement, float seconds) {
     StepResult result;
+    m_clock.advance(seconds);
     result.doorsMoved = update(seconds);
     stepParty(m_body, input, movement, seconds, surroundingsOf(*this, movement));
     auto crossed = crossEdge();

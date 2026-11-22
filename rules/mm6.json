@@ -16,6 +16,9 @@
     "edge": 22528,
     "arrivalInset": 12
   },
+  "clock": {
+    "gameSecondsPerRealSecond": 30
+  },
   "newGame": {
     "map": "oute3.odm",
     "hour": 9
