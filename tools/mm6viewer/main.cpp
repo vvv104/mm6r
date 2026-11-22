@@ -3,6 +3,7 @@
 //
 //   mm6viewer <game dir> [textures|icons|sprites|animations|maps <name>]
 
+#include "mm6r/assets/asset_catalog.h"
 #include "mm6r/assets/indoor_lighting.h"
 #include "mm6r/assets/indoor_mesh.h"
 #include "mm6r/assets/indoor_sprites.h"
@@ -20,13 +21,13 @@
 #include "mm6r/render/camera.h"
 #include "mm6r/render/imgui_layer.h"
 #include "mm6r/render/indoor_scene.h"
+#include "mm6r/render/map_view.h"
 #include "mm6r/render/outdoor_background.h"
 #include "mm6r/render/portal_visibility.h"
 #include "mm6r/render/renderer.h"
 #include "mm6r/render/sprite_billboards.h"
 #include "mm6r/render/texture.h"
 #include "mm6r/rules/movement.h"
-#include "mm6r/assets/asset_catalog.h"
 
 #include <glm/mat4x4.hpp>
 #include <glm/vec4.hpp>
@@ -55,32 +56,6 @@ namespace {
 using mm6r::assets::AssetCatalog;
 namespace render = mm6r::render;
 
-// Decodes each texture of a map once, for both its size and its levels.
-class TextureCache {
-public:
-    explicit TextureCache(const AssetCatalog& catalog) : m_catalog(catalog) {}
-
-    const std::vector<mm6r::core::Image>& levels(std::string_view texture, bool colorKey = false) {
-        auto [it, fresh] = m_textures.try_emplace({std::string(texture), colorKey});
-        if (fresh) {
-            it->second = m_catalog.textureLevels(texture, colorKey);
-        }
-        return it->second;
-    }
-
-    std::optional<mm6r::IVec2> size(std::string_view texture) {
-        const auto& l = levels(texture);
-        if (l.empty()) {
-            return std::nullopt;
-        }
-        return mm6r::IVec2(static_cast<int>(l[0].width()), static_cast<int>(l[0].height()));
-    }
-
-private:
-    const AssetCatalog& m_catalog;
-    std::map<std::pair<std::string, bool>, std::vector<mm6r::core::Image>> m_textures;
-};
-
 constexpr mm6r::u32 kBackground = 0x202020ff;
 
 constexpr std::array<const char*, 5> kTabs{"Textures", "Icons", "Sprites", "Animations", "Maps"};
@@ -89,14 +64,11 @@ constexpr int kMapsTab = 4;
 
 // Free camera: map units per second, radians per pixel of mouse motion.
 constexpr float kCameraSpeed = 1024.0f;
-// How far Space reaches without rules/mm6.json.
+// How far Space reaches and how high the eye is without rules/mm6.json.
 constexpr float kDefaultReach = 384.0f;
+constexpr float kDefaultEyeHeight = 160.0f;
 constexpr float kFastFactor = 4.0f;
 constexpr float kLookSpeed = 0.004f;
-// Sky of the outdoor maps that name none: that of the starting map.
-constexpr std::string_view kDefaultSky = "plansky2";
-// Eye height above the party start (map units).
-constexpr float kEyeHeight = 160.0f;
 // dsft.bin views: images 0 (front) to 4 (back); 5-7 reuse 3-1, mirrored when
 // the frame says so. Which side 1-3 face is not known yet.
 constexpr std::array<const char*, 8> kDirections{"0 front", "1",        "2",        "3",
@@ -160,15 +132,6 @@ public:
 
     void hideInterface(bool hide) { m_hideInterface = hide; }
     void setHour(float hour) { m_hour = hour; }
-
-    [[nodiscard]] render::IndoorLighting lighting() const {
-        if (m_outdoor) {
-            return {.enabled = m_lighting,
-                    .lights = m_nearLights,
-                    .uniformDarkness = mm6r::assets::outdoorDarkness(m_hour)};
-        }
-        return {.enabled = m_lighting, .lights = m_nearLights};
-    }
 
     void draw(float deltaSeconds) {
         const ImGuiViewport* viewport = ImGui::GetMainViewport();
@@ -257,7 +220,7 @@ public:
     }
 
     void update(float deltaSeconds) {
-        if (!maps() || !m_scene) {
+        if (!maps() || !m_view) {
             return;
         }
         m_mapSeconds += static_cast<double>(deltaSeconds);
@@ -275,23 +238,9 @@ public:
                           axis(m_up, m_down) * step);
         }
 
-        m_visible.clear(); // every sector
-        m_cameraSector.reset();
-        if (m_geometry) {
-            const std::span<const mm6r::Vec3> moved =
-                m_doors ? m_doors->vertices() : std::span<const mm6r::Vec3>{};
-            m_cameraSector = render::findSector(*m_geometry, m_camera.position, moved);
-            if (m_culling && m_cameraSector) {
-                m_visible = render::visibleSectors(*m_geometry, m_camera, m_aspect, *m_cameraSector, moved);
-            }
-        }
-        m_nearLights =
-            mm6r::assets::nearestLights(m_lights, m_visible, m_camera.position, render::kMaxLights);
-        if (m_outdoor) {
-            if (const auto light = mm6r::assets::partyLight(m_camera.position, m_hour)) {
-                m_nearLights.insert(m_nearLights.begin(), *light);
-            }
-        }
+        const std::span<const mm6r::Vec3> moved =
+            m_doors ? m_doors->vertices() : std::span<const mm6r::Vec3>{};
+        m_view->update(m_camera, m_aspect, m_hour, moved, m_options);
     }
 
     void setMovement(mm6r::rules::Movement movement) { m_movement = movement; }
@@ -299,11 +248,11 @@ public:
     // Space: the face in the middle of the view within reach; a door's face
     // opens or closes the door (until the map's events do, M6).
     void act() {
-        if (!m_doors || !m_geometry) {
+        if (!m_doors || geometry() == nullptr) {
             return;
         }
         const float reach = m_movement ? m_movement->reach : kDefaultReach;
-        const auto face = mm6r::game::faceAlongRay(*m_geometry, m_doors->vertices(), m_camera.position,
+        const auto face = mm6r::game::faceAlongRay(*geometry(), m_doors->vertices(), m_camera.position,
                                                    m_camera.forward(), reach);
         if (face) {
             if (const auto door = m_doors->doorOfFace(*face)) {
@@ -314,22 +263,16 @@ public:
 
     // Moving doors carry their faces in the collider and the drawn mesh.
     void moveDoors(float deltaSeconds) {
-        if (!m_doors || !m_geometry || !m_indoorState || !m_scene || !m_doors->update(deltaSeconds)) {
+        if (!m_doors || geometry() == nullptr || !m_doors->update(deltaSeconds)) {
             return;
         }
         // Only the faces the doors moved change, in the collider and in the mesh.
-        m_collider.moveFaces(*m_geometry, m_doors->vertices(), m_doors->movedFaces());
+        m_collider.moveFaces(*geometry(), m_doors->vertices(), m_doors->movedFaces());
         std::vector<mm6r::assets::TextureShift> planar;
         for (const auto& moved : m_doors->textureShifts()) {
             planar.push_back({.face = moved.face, .shift = moved.shift});
         }
-        const auto changed = mm6r::assets::moveIndoorFaces(
-            m_mesh, *m_geometry, m_doors->vertices(), m_doors->movedFaces(), planar,
-            [this](std::string_view texture) -> std::optional<mm6r::IVec2> {
-                const auto found = m_textureSizes.find(texture);
-                return found != m_textureSizes.end() ? found->second : std::nullopt;
-            });
-        m_scene->updateVertices(m_mesh, changed);
+        m_view->moveFaces(m_doors->vertices(), m_doors->movedFaces(), planar);
     }
 
     // Walking starts where the camera is: the party's feet an eye height below.
@@ -359,7 +302,7 @@ public:
             if (m_terrain) {
                 return mm6r::game::outdoorSurroundings(*m_terrain, m_catalog.tiles(), m_collider, movement);
             }
-            if (m_geometry) {
+            if (geometry() != nullptr) {
                 return mm6r::game::indoorSurroundings(m_collider, movement);
             }
             return mm6r::game::Surroundings{
@@ -386,28 +329,18 @@ public:
         if (viewport.x > 0 && viewport.y > 0) {
             m_aspect = static_cast<float>(viewport.x) / static_cast<float>(viewport.y);
         }
-        if (maps() && m_scene) {
-            if (m_background) {
-                const float brightness = m_lighting ? mm6r::assets::outdoorSkyBrightness(m_hour) : 1.0f;
-                m_background->draw(m_camera, viewport, m_mapSeconds, m_cloudFlow, m_waterFlow, brightness);
-            }
-            m_scene->draw(m_camera, viewport,
-                          {.seconds = m_mapSeconds,
-                           .sectors = &m_visible,
-                           .textured = m_textured,
-                           .wireframe = m_wireframe,
-                           .portals = m_portals,
-                           .invisible = m_invisible,
-                           .lighting = lighting(),
-                           .waterFlow = m_waterFlow});
-            if (m_showSprites && m_billboards) {
-                m_billboards->draw(m_camera, m_sprites, m_catalog.frames(), m_mapSeconds, m_visible,
-                                   lighting());
-            }
+        if (maps() && m_view) {
+            m_options.sprites = m_showSprites;
+            m_view->draw(m_camera, viewport, m_mapSeconds, m_hour, m_options);
         }
     }
 
 private:
+    // The open indoor map; null outdoors and with no map.
+    [[nodiscard]] const mm6r::data::BlvMap* geometry() const {
+        return m_view ? m_view->indoorGeometry() : nullptr;
+    }
+
     [[nodiscard]] AssetCatalog::Kind kind() const { return static_cast<AssetCatalog::Kind>(m_tab); }
     [[nodiscard]] bool animations() const { return m_tab == kAnimationsTab; }
     [[nodiscard]] bool maps() const { return m_tab == kMapsTab; }
@@ -457,25 +390,13 @@ private:
         m_level = 0;
         m_time = 0.0;
         m_mapSeconds = 0.0;
-        m_scene.reset();
-        m_background.reset();
-        m_outdoor = false;
+        m_view.reset();
         m_terrain.reset();
         m_collider = {};
         m_doors.reset();
-        m_indoorState.reset();
-        m_mesh = {};
         m_walk = false;
-        m_cloudFlow = mm6r::Vec2(0.0f);
-        m_waterFlow = mm6r::Vec2(0.0f);
-        m_geometry.reset();
-        m_sprites.clear();
         m_spawns.clear();
         m_spawnSectors.clear();
-        m_lights.clear();
-        m_nearLights.clear();
-        m_visible.clear();
-        m_cameraSector.reset();
         m_mapStatus.clear();
         if (maps() && item >= 0) {
             const auto index = static_cast<std::size_t>(item);
@@ -487,43 +408,16 @@ private:
         }
     }
 
-    // Makes the scene of `mesh` with the textures of `cache`; false on failure
-    // (the status says why).
-    bool createScene(const mm6r::assets::WorldMesh& mesh, TextureCache& cache) {
-        auto scene = render::IndoorScene::create(mesh, [&cache](std::string_view texture, bool colorKey) {
-            return cache.levels(texture, colorKey);
-        });
-        if (!scene) {
-            m_mapStatus = scene.error().message + " " + scene.error().context;
+    // The open map as drawn; false on failure (the status says why).
+    template <typename Map, typename Create>
+    bool createView(const Map& map, Create create) {
+        auto view = create(m_catalog, map);
+        if (!view) {
+            m_mapStatus = view.error().message + " " + view.error().context;
             return false;
         }
-        m_scene = std::move(scene).value();
+        m_view = std::move(view).value();
         return true;
-    }
-
-    void ensureBillboards() {
-        if (m_billboards) {
-            return;
-        }
-        auto billboards = render::SpriteBillboards::create([this](std::string_view sprite, int paletteId) {
-            auto image = m_catalog.sprite(sprite, paletteId);
-            return image ? std::move(image).value() : mm6r::core::Image{};
-        });
-        if (billboards) {
-            m_billboards = std::move(billboards).value();
-        }
-    }
-
-    // The texture of the first water tile of the tile sets of `map`.
-    [[nodiscard]] std::string waterTexture(const mm6r::data::OdmMap& map) const {
-        for (const auto& tile : m_catalog.tiles().entries()) {
-            const bool ofMap = std::ranges::any_of(
-                map.tileGroups, [&tile](const auto& group) { return group[0] == tile.tileSet; });
-            if (ofMap && tile.water() && !tile.texture.empty()) {
-                return tile.texture;
-            }
-        }
-        return {};
     }
 
     void openOutdoorMap(const std::string& name) {
@@ -532,32 +426,12 @@ private:
             m_mapStatus = map.error().message + " " + map.error().context;
             return;
         }
-        m_outdoor = true;
+        if (!createView(map.value(), render::MapView::createOutdoor)) {
+            return;
+        }
         m_terrain = map.value().geometry;
         m_collider = mm6r::game::Collider::outdoor(map.value().geometry, m_catalog.decorations(),
                                                    map.value().state.monsters);
-        TextureCache cache(m_catalog);
-        const auto mesh = mm6r::assets::buildOutdoorMesh(
-            map.value().geometry, m_catalog.tiles(),
-            [&cache](std::string_view texture) { return cache.size(texture); }, &m_catalog.textureFrames());
-        if (!createScene(mesh, cache)) {
-            return;
-        }
-        // Only the starting map names its sky; the others take that one
-        // (open-questions.md).
-        const auto& named = cache.levels(map.value().geometry.sky);
-        const auto& sky = named.empty() ? cache.levels(kDefaultSky) : named;
-        const auto& water = cache.levels(waterTexture(map.value().geometry));
-        m_cloudFlow =
-            sky.empty() ? mm6r::Vec2(0.0f) : mm6r::assets::acrossStreaks(sky[0]) * mm6r::assets::kCloudSpeed;
-        m_waterFlow = water.empty() ? mm6r::Vec2(0.0f)
-                                    : mm6r::assets::acrossStreaks(water[0]) * mm6r::assets::kWaterSpeed;
-        if (!sky.empty() && !water.empty()) {
-            auto background = render::OutdoorBackground::create(sky, water);
-            if (background) {
-                m_background = std::move(background).value();
-            }
-        }
         // Most outdoor spawn points lie at height 0, under the ground
         // (open-questions.md); their rings are shown on the terrain.
         m_spawns = map.value().geometry.spawns;
@@ -571,18 +445,14 @@ private:
             spawn.position[2] = std::max(spawn.position[2], ground);
         }
         m_spawnSectors.assign(m_spawns.size(), 0); // outdoors there are no sectors
-        m_sprites = mm6r::assets::buildOutdoorSprites(map.value().geometry, &map.value().state,
-                                                      m_catalog.decorations(), m_catalog.monsters(),
-                                                      m_catalog.frames());
-        ensureBillboards();
         std::size_t faces = 0;
         for (const auto& model : map.value().geometry.models) {
             faces += model.faces.size();
         }
         m_mapStatus = std::format("{}: {} models, {} faces, {} textures, {} triangles", name,
-                                  map.value().geometry.models.size(), faces, m_scene->batchCount(),
-                                  m_scene->triangleCount());
-        placeCamera(map.value().geometry.decorations, mesh);
+                                  map.value().geometry.models.size(), faces, m_view->batchCount(),
+                                  m_view->triangleCount());
+        placeCamera(map.value().geometry.decorations);
     }
 
     void openIndoorMap(const std::string& name) {
@@ -591,27 +461,13 @@ private:
             m_mapStatus = map.error().message + " " + map.error().context;
             return;
         }
-        TextureCache cache(m_catalog);
-        m_textureSizes.clear();
-        const auto mesh = mm6r::assets::buildIndoorMesh(
-            map.value().geometry, &map.value().state,
-            [this, &cache](std::string_view texture) {
-                const auto size = cache.size(texture);
-                m_textureSizes.insert_or_assign(std::string(texture), size);
-                return size;
-            },
-            &m_catalog.textureFrames());
-        if (!createScene(mesh, cache)) {
+        if (!createView(map.value(), render::MapView::createIndoor)) {
             return;
         }
-        m_geometry = map.value().geometry;
-        const auto& geometry = *m_geometry;
-        m_indoorState = map.value().state;
-        m_mesh = mesh; // doors move its faces
+        const auto& geometry = map.value().geometry;
         m_doors.emplace(geometry, map.value().state);
         m_collider = mm6r::game::Collider::indoor(geometry, m_doors->vertices(), m_catalog.decorations(),
                                                   map.value().state.monsters);
-
         m_spawns = geometry.spawns;
         m_spawnSectors.clear();
         for (const auto& spawn : geometry.spawns) {
@@ -620,34 +476,22 @@ private:
                                    static_cast<float>(spawn.position[2]));
             m_spawnSectors.push_back(render::findSector(geometry, point).value_or(0));
         }
-        m_sprites = mm6r::assets::buildIndoorSprites(
-            geometry, &map.value().state, m_catalog.decorations(), m_catalog.monsters(), m_catalog.frames(),
-            [&geometry](mm6r::Vec3 point) { return render::findSector(geometry, point); });
-        m_lights = mm6r::assets::indoorLights(geometry);
-        const auto decorationLights = mm6r::assets::spriteLights(m_sprites);
-        m_lights.insert(m_lights.end(), decorationLights.begin(), decorationLights.end());
-        ensureBillboards();
-        m_mapStatus = std::format("{}: {} faces, {} sectors, {} textures, {} triangles", name,
-                                  map.value().geometry.faces.size(), map.value().geometry.sectors.size(),
-                                  m_scene->batchCount(), m_scene->triangleCount());
-        placeCamera(map.value().geometry.decorations, mesh);
+        m_mapStatus =
+            std::format("{}: {} faces, {} sectors, {} textures, {} triangles", name, geometry.faces.size(),
+                        geometry.sectors.size(), m_view->batchCount(), m_view->triangleCount());
+        placeCamera(geometry.decorations);
     }
 
     // At the party start if the map has one, else above the middle of the map.
-    void placeCamera(std::span<const mm6r::data::BlvDecoration> decorations,
-                     const mm6r::assets::WorldMesh& mesh) {
+    void placeCamera(std::span<const mm6r::data::BlvDecoration> decorations) {
         m_camera = render::Camera();
-        for (const auto& decoration : decorations) {
-            if (equalIgnoreCase(decoration.name, "Party Start")) {
-                m_camera.position = {static_cast<float>(decoration.position[0]),
-                                     static_cast<float>(decoration.position[1]),
-                                     static_cast<float>(decoration.position[2]) + kEyeHeight};
-                m_camera.yaw = static_cast<float>(decoration.rotation) * 2.0f * std::numbers::pi_v<float> /
-                               mm6r::assets::kAngleUnitsPerTurn;
-                return;
-            }
+        if (const auto start = mm6r::assets::partyStart(decorations)) {
+            const float eye = m_movement ? m_movement->eyeHeight : kDefaultEyeHeight;
+            m_camera.position = start->position + mm6r::Vec3(0.0f, 0.0f, eye);
+            m_camera.yaw = start->yaw;
+            return;
         }
-        m_camera.position = (mesh.boundsMin + mesh.boundsMax) * 0.5f;
+        m_camera.position = (m_view->mesh().boundsMin + m_view->mesh().boundsMax) * 0.5f;
     }
 
     void drawMapInfo() {
@@ -661,7 +505,7 @@ private:
             ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav;
         ImGui::Begin("map info", nullptr, kFlags);
         ImGui::TextUnformatted(m_mapStatus.empty() ? "Select a map on the left." : m_mapStatus.c_str());
-        if (m_scene) {
+        if (m_view) {
             ImGui::Text(
                 "camera %.0f %.0f %.0f  yaw %.0f  pitch %.0f", static_cast<double>(m_camera.position.x),
                 static_cast<double>(m_camera.position.y), static_cast<double>(m_camera.position.z),
@@ -679,29 +523,29 @@ private:
             drawDebugControls();
         }
         ImGui::End();
-        if (m_scene && m_sectorNumbers) {
+        if (m_view && m_sectorNumbers) {
             drawSectorNumbers();
         }
-        if (m_scene && m_showSpawns) {
+        if (m_view && m_showSpawns) {
             drawSpawns();
         }
     }
 
     void drawDebugControls() {
-        ImGui::Checkbox("lighting", &m_lighting);
-        if (m_outdoor) {
+        ImGui::Checkbox("lighting", &m_options.lighting);
+        if (m_view->outdoor()) {
             ImGui::SameLine();
             ImGui::SetNextItemWidth(em(10.0f));
             ImGui::SliderFloat("hour", &m_hour, 0.0f, 24.0f, "%.1f");
         }
         ImGui::SameLine();
-        ImGui::Checkbox("portal culling", &m_culling);
+        ImGui::Checkbox("portal culling", &m_options.culling);
         ImGui::SameLine();
-        ImGui::Checkbox("textures", &m_textured);
+        ImGui::Checkbox("textures", &m_options.textured);
         ImGui::SameLine();
-        ImGui::Checkbox("wireframe", &m_wireframe);
+        ImGui::Checkbox("wireframe", &m_options.wireframe);
         ImGui::SameLine();
-        ImGui::Checkbox("portals", &m_portals);
+        ImGui::Checkbox("portals", &m_options.portals);
         ImGui::SameLine();
         ImGui::Checkbox("sector numbers", &m_sectorNumbers);
         ImGui::SameLine();
@@ -709,22 +553,22 @@ private:
         ImGui::SameLine();
         ImGui::Checkbox("spawn points", &m_showSpawns);
         ImGui::SameLine();
-        ImGui::Checkbox("invisible faces", &m_invisible);
-        if (!m_geometry) {
+        ImGui::Checkbox("invisible faces", &m_options.invisible);
+        if (geometry() == nullptr) {
             return;
         }
-        const std::size_t sectors = m_geometry->sectors.size();
+        const std::size_t sectors = geometry()->sectors.size();
+        const auto& visible = m_view->visibleSectors();
         const auto seen =
-            m_visible.empty() ? sectors : static_cast<std::size_t>(std::ranges::count(m_visible, true));
-        if (m_cameraSector) {
-            ImGui::Text("sector %zu, %zu of %zu sectors drawn", *m_cameraSector, seen, sectors);
+            visible.empty() ? sectors : static_cast<std::size_t>(std::ranges::count(visible, true));
+        if (const auto sector = m_view->cameraSector()) {
+            ImGui::Text("sector %zu, %zu of %zu sectors drawn", *sector, seen, sectors);
         } else {
             ImGui::Text("outside every sector, all %zu sectors drawn", sectors);
         }
-        ImGui::Text("%zu draw calls, %zu triangles, %zu of %zu sprites", m_scene->drawnCalls(),
-                    m_scene->drawnTriangles(), m_billboards ? m_billboards->drawnSprites() : std::size_t{0},
-                    m_sprites.size());
-        ImGui::Text("%zu of %zu lights used", m_nearLights.size(), m_lights.size());
+        ImGui::Text("%zu draw calls, %zu triangles, %zu of %zu sprites", m_view->drawnCalls(),
+                    m_view->drawnTriangles(), m_view->drawnSprites(), m_view->spriteCount());
+        ImGui::Text("%zu of %zu lights used", m_view->usedLightCount(), m_view->lightCount());
     }
 
     // Screen position of a map point; nullopt if it is behind the camera.
@@ -745,9 +589,10 @@ private:
         const glm::mat4 viewProjection = m_camera.projection(m_aspect, true) * m_camera.view();
         ImDrawList* list = ImGui::GetBackgroundDrawList();
         const auto& spawns = m_spawns;
+        const auto& visible = m_view->visibleSectors();
         for (std::size_t i = 0; i < spawns.size(); ++i) {
             const std::size_t sector = m_spawnSectors[i];
-            if (!m_visible.empty() && sector != 0 && (sector >= m_visible.size() || !m_visible[sector])) {
+            if (!visible.empty() && sector != 0 && (sector >= visible.size() || !visible[sector])) {
                 continue;
             }
             const auto& spawn = spawns[i];
@@ -774,17 +619,18 @@ private:
 
     // The number of every drawn sector at the middle of its box.
     void drawSectorNumbers() const {
-        if (!m_geometry) {
+        if (geometry() == nullptr) {
             return;
         }
+        const auto& visible = m_view->visibleSectors();
         const ImGuiViewport* viewport = ImGui::GetMainViewport();
         const glm::mat4 viewProjection = m_camera.projection(m_aspect, true) * m_camera.view();
         ImDrawList* list = ImGui::GetBackgroundDrawList();
-        for (std::size_t s = 1; s < m_geometry->sectors.size(); ++s) {
-            if (!m_visible.empty() && !m_visible[s]) {
+        for (std::size_t s = 1; s < geometry()->sectors.size(); ++s) {
+            if (!visible.empty() && !visible[s]) {
                 continue;
             }
-            const auto& box = m_geometry->sectors[s].bounds;
+            const auto& box = geometry()->sectors[s].bounds;
             const glm::vec4 middle(static_cast<float>(box.minX + box.maxX) * 0.5f,
                                    static_cast<float>(box.minY + box.maxY) * 0.5f,
                                    static_cast<float>(box.minZ + box.maxZ) * 0.5f, 1.0f);
@@ -1045,32 +891,16 @@ private:
     double m_time = 0.0;
     double m_mapSeconds = 0.0; // since the selected map was opened
     std::map<std::string, Picture> m_pictures;
-    std::unique_ptr<render::IndoorScene> m_scene;            // selected map
-    std::unique_ptr<render::OutdoorBackground> m_background; // sky and sea of the selected outdoor map
-    mm6r::Vec2 m_cloudFlow{0.0f};                            // textures per second
-    mm6r::Vec2 m_waterFlow{0.0f};
-    std::optional<mm6r::data::BlvMap> m_geometry; // of the selected map
-    std::optional<std::size_t> m_cameraSector;
-    std::vector<bool> m_visible; // sectors to draw; empty: every sector
+    std::unique_ptr<render::MapView> m_view; // selected map
+    render::MapViewOptions m_options;
     float m_aspect = 16.0f / 9.0f;
-    bool m_culling = true;
-    bool m_textured = true;
-    bool m_wireframe = false;
-    bool m_portals = false;
     bool m_sectorNumbers = false;
     bool m_showSprites = true;
     bool m_showSpawns = false;
-    bool m_invisible = false;
-    bool m_lighting = true;
-    bool m_outdoor = false;                               // the open map is an outdoor one
-    float m_hour = 12.0f;                                 // time of day on outdoor maps
-    std::vector<mm6r::assets::PointLight> m_lights;       // of the selected map
-    std::vector<mm6r::assets::PointLight> m_nearLights;   // the nearest ones of the drawn sectors
-    bool m_hideInterface = false;                         // Tab on the map tab
-    std::vector<mm6r::data::BlvSpawn> m_spawns;           // of the selected map
-    std::vector<std::size_t> m_spawnSectors;              // per spawn point; 0: in no sector
-    std::vector<mm6r::assets::SpritePlacement> m_sprites; // of the selected map
-    std::unique_ptr<render::SpriteBillboards> m_billboards;
+    float m_hour = 12.0f;                       // time of day on outdoor maps
+    bool m_hideInterface = false;               // Tab on the map tab
+    std::vector<mm6r::data::BlvSpawn> m_spawns; // of the selected map
+    std::vector<std::size_t> m_spawnSectors;    // per spawn point; 0: in no sector
     std::string m_mapStatus;
     render::Camera m_camera;
     bool m_forward = false;
@@ -1086,9 +916,6 @@ private:
     std::optional<mm6r::data::OdmMap> m_terrain;     // of an open outdoor map
     mm6r::game::Collider m_collider;                 // of the open map
     std::optional<mm6r::game::Doors> m_doors;        // of an open indoor map
-    std::optional<mm6r::data::DlvMap> m_indoorState; // of an open indoor map
-    mm6r::assets::WorldMesh m_mesh;                  // of an open indoor map, as drawn
-    std::map<std::string, std::optional<mm6r::IVec2>, std::less<>> m_textureSizes; // for rebuilding the mesh
     bool m_walk = false;
     mm6r::game::FixedStep m_clock;    // steps of the simulation
     mm6r::game::PartyBody m_body;     // after the last step

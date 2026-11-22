@@ -1,9 +1,14 @@
 #include "mm6r/assets/outdoor_mesh.h"
 
+#include "mm6r/assets/indoor_sprites.h"
+
+#include <algorithm>
 #include <array>
+#include <numbers>
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "mesh_builder.h"
@@ -109,6 +114,32 @@ WorldMesh buildOutdoorMesh(const data::OdmMap& map, const data::TileTable& tiles
         }
     }
     return builder.finish(animations);
+}
+
+std::string waterTexture(const data::OdmMap& map, const data::TileTable& tiles) {
+    for (const auto& tile : tiles.entries()) {
+        const bool ofMap = std::ranges::any_of(
+            map.tileGroups, [&tile](const auto& group) { return group[0] == tile.tileSet; });
+        if (ofMap && tile.water() && !tile.texture.empty()) {
+            return tile.texture;
+        }
+    }
+    return {};
+}
+
+std::optional<MapStart> partyStart(std::span<const data::BlvDecoration> decorations) {
+    constexpr std::string_view kPartyStart = "party start";
+    const auto lower = [](char c) { return (c >= 'A' && c <= 'Z') ? static_cast<char>(c - 'A' + 'a') : c; };
+    for (const auto& decoration : decorations) {
+        if (std::ranges::equal(decoration.name, kPartyStart, {}, lower)) {
+            return MapStart{.position = {static_cast<float>(decoration.position[0]),
+                                         static_cast<float>(decoration.position[1]),
+                                         static_cast<float>(decoration.position[2])},
+                            .yaw = static_cast<float>(decoration.rotation) * 2.0f *
+                                   std::numbers::pi_v<float> / kAngleUnitsPerTurn};
+        }
+    }
+    return std::nullopt;
 }
 
 } // namespace mm6r::assets

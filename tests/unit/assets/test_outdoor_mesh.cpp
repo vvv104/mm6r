@@ -2,8 +2,10 @@
 
 #include <doctest/doctest.h>
 
+#include <numbers>
 #include <optional>
 #include <ostream>
+#include <span>
 #include <string_view>
 #include <vector>
 
@@ -64,6 +66,38 @@ std::optional<IVec2> sizes(std::string_view name) {
 }
 
 } // namespace
+
+TEST_CASE("waterTexture is the first water tile of the map's tile sets") {
+    auto map = sampleMap();
+    auto table = mm6r::data::TileTable::parse(mm6r::test::tileTableOf({
+        {.texture = ""},
+        {.texture = "lava", .tileSet = 9, .attributes = mm6r::data::TileDesc::kWater}, // not of the map
+        {.texture = "water", .tileSet = 5, .attributes = mm6r::data::TileDesc::kWater},
+        {.texture = "water2", .tileSet = 5, .attributes = mm6r::data::TileDesc::kWater},
+    }));
+    REQUIRE(table.ok());
+    CHECK(mm6r::assets::waterTexture(map, table.value()) == "water");
+    map.tileGroups = {{{1, 1}, {1, 1}, {1, 1}, {1, 1}}};
+    CHECK(mm6r::assets::waterTexture(map, table.value()).empty());
+}
+
+TEST_CASE("partyStart finds the Party Start decoration of a map") {
+    mm6r::data::BlvDecoration tree;
+    tree.name = "Tree";
+    tree.position = {1, 2, 3};
+    mm6r::data::BlvDecoration start;
+    start.name = "party start"; // any letter case
+    start.position = {100, -200, 30};
+    start.rotation = 512; // a quarter turn
+    const std::vector<mm6r::data::BlvDecoration> decorations{tree, start};
+    const auto found = mm6r::assets::partyStart(decorations);
+    REQUIRE(found.has_value());
+    CHECK(found->position.x == doctest::Approx(100.0f));
+    CHECK(found->position.y == doctest::Approx(-200.0f));
+    CHECK(found->position.z == doctest::Approx(30.0f));
+    CHECK(found->yaw == doctest::Approx(std::numbers::pi_v<float> / 2.0f));
+    CHECK_FALSE(mm6r::assets::partyStart(std::span(decorations).first(1)).has_value());
+}
 
 TEST_CASE("terrainCorner places the grid around the map centre") {
     const auto map = sampleMap();

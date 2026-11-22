@@ -1,0 +1,111 @@
+#pragma once
+
+#include "mm6r/assets/asset_catalog.h"
+#include "mm6r/assets/indoor_lighting.h"
+#include "mm6r/assets/indoor_mesh.h"
+#include "mm6r/assets/indoor_sprites.h"
+#include "mm6r/core/result.h"
+#include "mm6r/core/types.h"
+#include "mm6r/data/map_files.h"
+#include "mm6r/render/camera.h"
+#include "mm6r/render/indoor_scene.h"
+#include "mm6r/render/outdoor_background.h"
+#include "mm6r/render/sprite_billboards.h"
+
+#include <cstddef>
+#include <map>
+#include <memory>
+#include <optional>
+#include <span>
+#include <string>
+#include <vector>
+
+namespace mm6r::render {
+
+// What MapView::draw shows; all but the defaults are for debugging.
+struct MapViewOptions {
+    bool culling = true;    // only the sectors seen through portals
+    bool textured = true;   // faces with their textures
+    bool wireframe = false; // face outlines
+    bool portals = false;   // portal outlines
+    bool invisible = false; // invisible faces in see-through red
+    bool sprites = true;    // decorations and monsters
+    bool lighting = true;   // the original's lighting; flat otherwise
+};
+
+// A map as drawn (05-rendering.md): the faces of its models or rooms with
+// their textures, the sky and the sea of an outdoor map, its decorations and
+// monsters as billboards and its lights; indoors only the sectors seen
+// through the portals from the camera are drawn. The geometry follows the
+// moving doors of an indoor map. Needs a live Renderer and `catalog` for its
+// whole life.
+class MapView {
+public:
+    static core::Result<std::unique_ptr<MapView>> createOutdoor(const assets::AssetCatalog& catalog,
+                                                                const data::OutdoorMapFiles& map);
+    static core::Result<std::unique_ptr<MapView>> createIndoor(const assets::AssetCatalog& catalog,
+                                                               const data::IndoorMapFiles& map);
+    ~MapView();
+
+    MapView(const MapView&) = delete;
+    MapView& operator=(const MapView&) = delete;
+
+    // Indoors: the faces `faces` moved to their vertices at `vertices`, with
+    // the texture of each face of `shifts` mapped by its plane moved by its
+    // shift (game::Doors). Between Renderer::beginFrame and endFrame.
+    void moveFaces(std::span<const Vec3> vertices, std::span<const std::size_t> faces,
+                   std::span<const assets::TextureShift> shifts);
+
+    // Before each draw: the sectors seen from `camera` (with the indoor
+    // vertices at `vertices`, the stored ones if empty) and the lights nearest
+    // to it, `hour` the time of day outdoors.
+    void update(const Camera& camera, float aspect, float hour, std::span<const Vec3> vertices,
+                const MapViewOptions& options);
+
+    // In the world view, between Renderer::beginFrame and endFrame;
+    // `seconds` since the map was opened.
+    void draw(const Camera& camera, IVec2 viewport, double seconds, float hour,
+              const MapViewOptions& options);
+
+    [[nodiscard]] bool outdoor() const noexcept { return !m_indoor; }
+    // The indoor map's geometry; null outdoors.
+    [[nodiscard]] const data::BlvMap* indoorGeometry() const noexcept {
+        return m_indoor ? &*m_indoor : nullptr;
+    }
+    [[nodiscard]] const assets::WorldMesh& mesh() const noexcept { return m_mesh; }
+    // Of the last update: the camera's sector (indoors) and the sectors to
+    // draw (empty: every sector).
+    [[nodiscard]] std::optional<std::size_t> cameraSector() const noexcept { return m_cameraSector; }
+    [[nodiscard]] const std::vector<bool>& visibleSectors() const noexcept { return m_visible; }
+
+    [[nodiscard]] std::size_t batchCount() const { return m_scene->batchCount(); }
+    [[nodiscard]] std::size_t triangleCount() const { return m_scene->triangleCount(); }
+    [[nodiscard]] std::size_t drawnCalls() const { return m_scene->drawnCalls(); }
+    [[nodiscard]] std::size_t drawnTriangles() const { return m_scene->drawnTriangles(); }
+    [[nodiscard]] std::size_t drawnSprites() const;
+    [[nodiscard]] std::size_t spriteCount() const noexcept { return m_sprites.size(); }
+    [[nodiscard]] std::size_t lightCount() const noexcept { return m_lights.size(); }
+    [[nodiscard]] std::size_t usedLightCount() const noexcept { return m_nearLights.size(); }
+
+private:
+    explicit MapView(const assets::AssetCatalog& catalog) : m_catalog(&catalog) {}
+
+    [[nodiscard]] IndoorLighting lighting(float hour, bool enabled) const;
+
+    const assets::AssetCatalog* m_catalog;
+    std::unique_ptr<IndoorScene> m_scene;
+    std::unique_ptr<OutdoorBackground> m_background; // outdoors, if its textures load
+    std::unique_ptr<SpriteBillboards> m_billboards;
+    Vec2 m_cloudFlow{0.0f}; // textures per second
+    Vec2 m_waterFlow{0.0f};
+    std::optional<data::BlvMap> m_indoor;
+    assets::WorldMesh m_mesh; // as drawn
+    std::map<std::string, std::optional<IVec2>, std::less<>> m_textureSizes;
+    std::vector<assets::SpritePlacement> m_sprites;
+    std::vector<assets::PointLight> m_lights;
+    std::vector<assets::PointLight> m_nearLights;
+    std::optional<std::size_t> m_cameraSector;
+    std::vector<bool> m_visible;
+};
+
+} // namespace mm6r::render
