@@ -30,6 +30,26 @@ The world fills the screen; the original's marble frame is not drawn. Every elem
 | Food and gold | Under the buttons on the right | The top row: food at the left, gold at the right |
 | Buttons | Two rows on the right: the world and information (books); spells, rest, history, menu | One list of buttons, each opening its window; how to arrange them is decided later |
 
+### Hints
+
+In the original, pointing at an element puts a short hint into the message line, and holding the right button over it opens a small window with details while the button is held. Checked on the main screen of the original (save in New Sorpigal, 2026-11-22). The texts come from the player's data (`global.txt` and the map's names), never from our code.
+
+| Element | Pointing, in the original | Right button held, in the original | mm6r |
+| --- | --- | --- | --- |
+| Portrait | Name, class and condition | The character's window: portrait, name and class, HP, SP, condition, quick spell, active spells; the same over the bars, the gem and the whole column of that character | Kept, on the portrait, its bars and its spell icons |
+| HP and SP bars | Current and full HP and SP | As the portrait | Kept |
+| Readiness gem | Nothing | As the portrait | Kept |
+| Sky and compass | Time and date | The map's name | Both on the compass and the minimap, since the sky indicator is gone |
+| − and + of the minimap | Zoom Out, Zoom In | The map's name | Kept |
+| Minimap | Nothing | The map's name | Kept; the name may also show on pointing |
+| Hirelings | Nothing while the windows are empty | Nothing while empty | The hireling's name and profession; to check with a hired NPC |
+| Spells on the party | Nothing | A window listing the active party spells | Kept; each icon also names its spell and the time left on pointing |
+| Books and buttons | The window each opens (quests, notes, maps, calendar, cast spell, rest, quick reference, game options) | Nothing | Kept on the list of buttons |
+| Food and gold | How much food; how much gold and how much in the bank (on the apple and the coins, not on the numbers) | Nothing | Kept, on the whole element |
+| The world | What the cursor is on: here the house behind a door; monsters, NPCs and items to check with M6 and M8 | Nothing on a door; monsters and items to check | Kept |
+
+The original's message line keeps the last hint after the cursor leaves the element, so it often shows something stale. In mm6r a pointing hint is shown next to the cursor and disappears when the cursor leaves; it does not go into the log, which keeps only events. The right-button window stays as in the original.
+
 ## Implementation
 
 - Our own retained-mode UI on bgfx (not ImGui — that is for debugging only).
