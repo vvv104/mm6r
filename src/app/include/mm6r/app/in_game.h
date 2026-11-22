@@ -1,6 +1,7 @@
 #pragma once
 
 #include "mm6r/app/controls.h"
+#include "mm6r/app/house_screen.h"
 #include "mm6r/assets/asset_catalog.h"
 #include "mm6r/core/result.h"
 #include "mm6r/core/types.h"
@@ -10,9 +11,11 @@
 #include "mm6r/game/world.h"
 #include "mm6r/platform/window.h"
 #include "mm6r/render/camera.h"
+#include "mm6r/render/canvas.h"
 #include "mm6r/render/map_view.h"
 #include "mm6r/rules/arrivals.h"
 #include "mm6r/rules/clock.h"
+#include "mm6r/rules/house_videos.h"
 #include "mm6r/rules/movement.h"
 #include "mm6r/rules/new_game.h"
 
@@ -28,14 +31,14 @@ namespace mm6r::app {
 // The "in game" state of the application (02-architecture.md): the party
 // walks the world from the start of a new game, opens doors and goes from
 // map to map; the world is drawn from the party's eyes with a minimal HUD
-// (the map's name). Needs a live Renderer, `catalog` and `maps` for its
-// whole life.
+// (the map's name), and a house the party is in by its screen (HouseScreen).
+// Needs a live Renderer, `catalog` and `maps` for its whole life.
 class InGame {
 public:
     static core::Result<std::unique_ptr<InGame>>
     start(const assets::AssetCatalog& catalog, const game::MapSource& maps, const rules::Movement& movement,
           const rules::Travel& travel, const rules::Clock& clock, const rules::NewGame& newGame,
-          rules::Arrivals arrivals = {});
+          rules::Arrivals arrivals = {}, rules::HouseVideos houseVideos = {});
 
     // Returns whether the event was used up: Escape in a house leaves it.
     bool handleEvent(const platform::Event& event);
@@ -63,6 +66,9 @@ private:
     // Whether the house the party is in is a stable or boat with routes.
     [[nodiscard]] bool offersJourneys() const;
 
+    // What the screen of the house the party is in shows.
+    [[nodiscard]] HouseContent houseContent(const std::vector<Choice>& list) const;
+
     // The view of the world's current map.
     core::Result<void> showMap();
     // The camera at the party's eyes, between its last two steps.
@@ -79,14 +85,20 @@ private:
     game::Placement m_previous; // of the party before its last step
     render::Camera m_camera;
     float m_aspect = 16.0f / 9.0f;
-    double m_mapSeconds = 0.0;       // since the current map was entered
-    std::string m_hint;              // of what the middle of the view is on
-    std::string m_message;           // the last text an event showed
-    float m_messageSeconds = 0.0f;   // how long it stays shown
-    std::size_t m_choice = 0;        // the topic picked in a house
-    std::optional<Choice> m_journey; // picked, to take in the next update
-    rules::Arrivals m_arrivals;      // where journeys put the party
-    std::uint32_t m_shownLoads = 0;  // World::mapLoads of the map shown
+    double m_mapSeconds = 0.0;        // since the current map was entered
+    std::string m_hint;               // of what the middle of the view is on
+    std::string m_message;            // the last text an event showed
+    float m_messageSeconds = 0.0f;    // how long it stays shown
+    std::size_t m_choice = 0;         // the topic picked in a house
+    std::optional<Choice> m_journey;  // picked, to take in the next update
+    rules::Arrivals m_arrivals;       // where journeys put the party
+    std::uint32_t m_shownLoads = 0;   // World::mapLoads of the map shown
+    rules::HouseVideos m_houseVideos; // which video a house shows
+    std::unique_ptr<render::Canvas> m_canvas;
+    std::optional<assets::FontAtlas> m_font; // of the interface's texts
+    render::Texture m_fontTexture;
+    std::unique_ptr<HouseScreen> m_houseScreen; // while the party is in a house
+    std::uint32_t m_screenHouse = 0;            // the house it shows
 };
 
 } // namespace mm6r::app

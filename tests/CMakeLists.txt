@@ -3,6 +3,7 @@ find_package(doctest REQUIRED CONFIG)
 add_executable(mm6r_tests
     unit/main.cpp
     unit/app/test_controls.cpp
+    unit/app/test_house_screen.cpp
     unit/assets/test_asset_catalog.cpp
     unit/assets/test_font_atlas.cpp
     unit/assets/test_indoor_lighting.cpp
