@@ -142,7 +142,7 @@ Parser: `data::TabTable` splits a table into rows and cells and keeps the origin
 
 ## Original saves
 
-A `.mm6` save is a LOD archive with directory `chapter`, the same layout as `new.lod`: `party.bin`, `clock.bin`, `header.bin`, `npcdata.bin`, `overlay.bin`, the states of visited maps (`*.dlv`, `*.ddm`, packed like in `games.lod`) and `image.pcx`. Importing them is a goal (ADR-0010): the party in M7, the rest in M9. Parsers keep the fields they do not interpret, so that export stays possible.
+A `.mm6` save is a LOD archive with directory `chapter`, the same layout as `new.lod`: `party.bin`, `clock.bin`, `header.bin`, `npcdata.bin`, `overlay.bin`, the states of visited maps (`*.dlv`, `*.ddm`, packed like in `games.lod`) and `image.pcx`. `party.bin` holds the party's position at +40 (3 × i32 x, y, z of the feet, i32 yaw at +52, 2048 to a turn, 0 east) and the game's clock at +152 (u64, 256 to a game minute; 08), read from saves of the original in M5 and M6. Importing them is a goal (ADR-0010): the party in M7, the rest in M9. Parsers keep the fields they do not interpret, so that export stays possible.
 
 ## Implementation order
 
