@@ -138,7 +138,7 @@ Format (verified on all 30): Excel "Text (Tab delimited)" export. Records end wi
 
 Parser: `data::TabTable` splits a table into rows and cells and keeps the original bytes; it does not interpret headers or convert the encoding. Specific tables are separate classes with typed access and unit tests on synthetic fixtures.
 
-`MapStats.txt` (`data::MapStats`, M5): three header rows, then one row per map: column 0 its number, 1 its name as the game shows it, 2 its file (`OutE3.Odm`, `D01.Blv`, letter case as stored); the other columns (reset days, locks, traps, random encounters, music track) are not read yet. Every map of `games.lod` has a row. `assets::AssetCatalog::mapStats` holds the table.
+`MapStats.txt` (`data::MapStats`, M5): three header rows, then one row per map: column 0 its number, 1 its name as the game shows it, 2 its file (`OutE3.Odm`, `D01.Blv`, letter case as stored); the other columns are not read yet: 3 reset, 4 first visit day, 5 refill (days until the monsters come back: 7 for the Hive, 168 for New Sorpigal, 672 for Goblinwatch), 6 locks and 7 traps (0–10), 8 treasure (0–6), 9 the chance of an encounter while resting (%), 10–12 the shares of the map's three monsters (%), then for each monster its picture, name, difficulty (1–5) and group size (" 3-5"), 25 the music track, 26 the designer. The figures a walkthrough gives per location (respawn, locks, traps, encounters on rest) agree with them (checked for New Sorpigal, Goblinwatch, Hermit's Isle and the Hive). Every map of `games.lod` has a row. `assets::AssetCatalog::mapStats` holds the table.
 
 ## Original saves
 
