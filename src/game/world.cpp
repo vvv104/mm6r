@@ -61,7 +61,8 @@ constexpr std::uint8_t kDoorToggle = 2;
 // changes are dropped.
 class WorldEvents final : public EventHost {
 public:
-    explicit WorldEvents(World& world) : m_world(&world) {}
+    WorldEvents(World& world, const std::vector<std::string>& strings)
+        : m_world(&world), m_strings(&strings) {}
 
     void perform(const data::EvtStep& step) override {
         switch (static_cast<data::EvtOp>(step.op)) {
@@ -120,13 +121,13 @@ private:
     }
 
     void show(std::uint32_t text) {
-        const auto& strings = m_world->m_script.strings;
-        if (text < strings.size()) {
-            m_world->m_messages.push_back(strings[text]);
+        if (text < m_strings->size() && !(*m_strings)[text].empty()) {
+            m_world->m_messages.push_back((*m_strings)[text]);
         }
     }
 
     World* m_world;
+    const std::vector<std::string>* m_strings;
 };
 
 Result<void> World::enter(std::string_view file, Placement placement) {
@@ -381,8 +382,12 @@ std::optional<World::SteppedOn> World::steppedOn() const {
 }
 
 void World::runEvent(std::uint16_t event) {
-    WorldEvents host(*this);
-    EventVM vm(m_script.events, host);
+    run(m_script, event);
+}
+
+void World::run(const MapScript& script, std::uint16_t event) {
+    WorldEvents host(*this, script.strings);
+    EventVM vm(script.events, host);
     auto state = vm.start(event);
     while (state == EventVM::State::Question) {
         state = vm.answer(false);
@@ -391,6 +396,21 @@ void World::runEvent(std::uint16_t event) {
 
 const data::House* World::house() const noexcept {
     return m_house ? m_maps->houses().find(*m_house) : nullptr;
+}
+
+std::vector<const data::Npc*> World::people() const {
+    return m_house ? m_maps->npcs().inHouse(*m_house) : std::vector<const data::Npc*>{};
+}
+
+std::string_view World::topic(std::uint32_t event) const {
+    return m_maps->topics().at(event);
+}
+
+void World::talk(std::uint32_t event) {
+    if (event == 0 || event > 0xFFFFU) {
+        return;
+    }
+    run(m_maps->talk(), static_cast<std::uint16_t>(event));
 }
 
 std::vector<std::string> World::takeMessages() {

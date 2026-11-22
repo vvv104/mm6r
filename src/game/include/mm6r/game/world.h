@@ -108,6 +108,15 @@ public:
     [[nodiscard]] const data::House* house() const noexcept;
     void leaveHouse() noexcept { m_house.reset(); }
 
+    // The people in the house the party is in (none outside one).
+    [[nodiscard]] std::vector<const data::Npc*> people() const;
+    // The title of topic `event` (npctopic.txt).
+    [[nodiscard]] std::string_view topic(std::uint32_t event) const;
+    // Talks about topic `event`: runs that event of global.evt, whose
+    // messages are lines of npctext.txt. The topics the game answers itself
+    // (teaching, guilds, the bounty hunt, the arena) do nothing yet.
+    void talk(std::uint32_t event);
+
     // Moves the doors by `seconds`, and the collider with them; returns
     // whether anything moved.
     bool update(float seconds);
@@ -128,6 +137,9 @@ public:
 
 private:
     friend class WorldEvents;
+
+    // Runs event `event` of `script`, its messages from `script.strings`.
+    void run(const MapScript& script, std::uint16_t event);
 
     // The event of what act would click, if any.
     [[nodiscard]] std::optional<std::uint16_t> eventAlong(Vec3 eye, Vec3 direction, float reach) const;

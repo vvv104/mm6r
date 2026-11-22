@@ -14,8 +14,11 @@
 #include "mm6r/rules/movement.h"
 #include "mm6r/rules/new_game.h"
 
+#include <cstddef>
+#include <cstdint>
 #include <memory>
 #include <string>
+#include <vector>
 
 namespace mm6r::app {
 
@@ -44,6 +47,13 @@ private:
     InGame(const assets::AssetCatalog& catalog, const game::MapSource& maps, const rules::Movement& movement,
            const rules::Travel& travel, const rules::Clock& clock);
 
+    // A topic someone in the house the party is in talks about.
+    struct Topic {
+        const data::Npc* npc = nullptr;
+        std::uint32_t event = 0;
+    };
+    [[nodiscard]] std::vector<Topic> topics() const;
+
     // The view of the world's current map.
     core::Result<void> showMap();
     // The camera at the party's eyes, between its last two steps.
@@ -64,6 +74,7 @@ private:
     std::string m_hint;            // of what the middle of the view is on
     std::string m_message;         // the last text an event showed
     float m_messageSeconds = 0.0f; // how long it stays shown
+    std::size_t m_choice = 0;      // the topic picked in a house
 };
 
 } // namespace mm6r::app

@@ -5,6 +5,7 @@
 #include "mm6r/data/house_table.h"
 #include "mm6r/data/lod_archive.h"
 #include "mm6r/data/map_files.h"
+#include "mm6r/data/npc_table.h"
 #include "mm6r/data/numbered_text.h"
 #include "mm6r/data/object_lists.h"
 #include "mm6r/data/tile_table.h"
@@ -48,10 +49,18 @@ public:
     // (GLOBAL.TXT), for what a closed house says.
     [[nodiscard]] virtual const data::HouseTable& houses() const noexcept = 0;
     [[nodiscard]] virtual const data::NumberedText& text() const noexcept = 0;
+
+    // The people in houses (NPCdata.txt), the topics they talk about
+    // (npctopic.txt) and the events of global.evt that talking runs, with
+    // what they say (npctext.txt) as the strings of those events.
+    [[nodiscard]] virtual const data::NpcTable& npcs() const noexcept = 0;
+    [[nodiscard]] virtual const data::NumberedText& topics() const noexcept = 0;
+    [[nodiscard]] virtual const MapScript& talk() const noexcept = 0;
 };
 
 // The maps of <gameDir>/data/games.lod, and their scripts, dtile.bin,
-// ddeclist.bin, 2DEvents.txt and GLOBAL.TXT of icons.lod (any letter case).
+// ddeclist.bin, 2DEvents.txt, GLOBAL.TXT, NPCdata.txt, npctopic.txt,
+// npctext.txt and global.evt of icons.lod (any letter case).
 class LodMapSource final : public MapSource {
 public:
     static core::Result<LodMapSource> open(const std::filesystem::path& gameDir);
@@ -63,10 +72,21 @@ public:
     [[nodiscard]] const data::DecorationList& decorations() const noexcept override { return m_decorations; }
     [[nodiscard]] const data::HouseTable& houses() const noexcept override { return m_houses; }
     [[nodiscard]] const data::NumberedText& text() const noexcept override { return m_text; }
+    [[nodiscard]] const data::NpcTable& npcs() const noexcept override { return m_people.npcs; }
+    [[nodiscard]] const data::NumberedText& topics() const noexcept override { return m_people.topics; }
+    [[nodiscard]] const MapScript& talk() const noexcept override { return m_people.talk; }
+
+    // What LodMapSource reads about people.
+    struct People {
+        data::NpcTable npcs;
+        data::NumberedText topics;
+        MapScript talk;
+    };
 
 private:
     LodMapSource(data::LodArchive games, data::LodArchive icons, data::TileTable tiles,
-                 data::DecorationList decorations, data::HouseTable houses, data::NumberedText text);
+                 data::DecorationList decorations, data::HouseTable houses, data::NumberedText text,
+                 People people);
 
     data::LodArchive m_games;
     data::LodArchive m_icons;
@@ -74,6 +94,7 @@ private:
     data::DecorationList m_decorations;
     data::HouseTable m_houses;
     data::NumberedText m_text;
+    People m_people;
 };
 
 } // namespace mm6r::game
