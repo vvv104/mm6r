@@ -60,7 +60,7 @@
 ## Time
 
 - Game hours, days, months; rest, sleep, food; day/night cycle; shop resets and respawns on a schedule (**verify** the periods).
-- The pace of the clock, measured in the original (M6): with the pointer over the sky, the time in the message line goes on by a minute every 2.000 real seconds (59 changes in 120 s sampled every 100 ms: 1 998–2 001 ms each), so the game's time runs 30 times as fast as real time. The clock in a save (`party.bin`, 03) counts 256 to a game minute, 128 to a real second: between saves taken before and after walking from New Sorpigal to Castle Ironfist and back it grew by 7 202.4 and 7 202.5 minutes — the 5 days of the journey and the minutes walked.
+- The pace of the clock, measured in the original (M6): with the pointer over the sky, the time in the message line goes on by a minute every 2.000 real seconds (59 changes in 120 s sampled every 100 ms: 1 998–2 001 ms each), so the game's time runs 30 times as fast as real time. The clock in a save (`party.bin`, 03) counts 256 to a game minute, 128 to a real second: between saves taken before and after walking from New Sorpigal to Castle Ironfist and back it grew by 7 202.4 and 7 202.5 minutes — the 5 days of the journey and the minutes walked. It counts from midnight of 1 January: a save made at once after a new game started holds 540.2 minutes, 9:00 as the screen showed (`newGame.hour`). The Load screen shows another time than the clock (9:23pm for a save whose clock says 21:33, which the sky confirmed after loading); what it shows is open.
 
 ## Saves
 
