@@ -4,11 +4,11 @@
 
 #include <array>
 #include <format>
-#include <fstream>
-#include <iterator>
 #include <numbers>
 #include <string>
 #include <utility>
+
+#include "rules_file.h"
 
 namespace mm6r::rules {
 
@@ -52,12 +52,11 @@ Result<Movement> parseMovement(std::string_view json, std::string_view source) {
 }
 
 Result<Movement> loadMovement(const std::filesystem::path& file) {
-    std::ifstream in(file, std::ios::binary);
-    if (!in) {
-        return makeError("cannot open", file.generic_string());
+    const auto text = readRulesFile(file);
+    if (!text) {
+        return text.error();
     }
-    const std::string text{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
-    return parseMovement(text, file.generic_string());
+    return parseMovement(text.value(), file.generic_string());
 }
 
 } // namespace mm6r::rules
