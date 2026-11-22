@@ -8,6 +8,7 @@
 #include "mm6r/data/lod_archive.h"
 #include "mm6r/data/lod_image.h"
 #include "mm6r/data/map_files.h"
+#include "mm6r/data/map_stats.h"
 #include "mm6r/data/object_lists.h"
 #include "mm6r/data/odm.h"
 #include "mm6r/data/sprite_frames.h"
@@ -86,6 +87,9 @@ public:
     // Terrain tiles (dtile.bin).
     [[nodiscard]] const data::TileTable& tiles() const noexcept { return m_tables.tiles; }
 
+    // The maps of MapStats.txt (icons.lod), empty if it is missing.
+    [[nodiscard]] const data::MapStats& mapStats() const noexcept { return m_tables.mapStats; }
+
 private:
     // The descriptor tables of icons.lod besides dsft.bin.
     struct Tables {
@@ -93,6 +97,7 @@ private:
         data::DecorationList decorations;
         data::MonsterList monsters;
         data::TileTable tiles;
+        data::MapStats mapStats;
     };
 
     AssetCatalog(data::LodArchive bitmaps, data::LodArchive icons, data::LodArchive sprites,

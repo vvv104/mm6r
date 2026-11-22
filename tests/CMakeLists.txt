@@ -29,6 +29,7 @@ add_executable(mm6r_tests
     unit/data/test_lod_image.cpp
     unit/data/test_lod_image_corpus.cpp
     unit/data/test_lod_sprite.cpp
+    unit/data/test_map_stats.cpp
     unit/data/test_sprite_frames.cpp
     unit/data/test_sprite_frames_corpus.cpp
     unit/data/test_texture_frames.cpp

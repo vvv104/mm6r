@@ -1,0 +1,26 @@
+#include "mm6r/data/map_stats.h"
+
+#include <doctest/doctest.h>
+
+#include <ostream>
+#include <string>
+
+using mm6r::data::MapStats;
+using mm6r::data::TabTable;
+
+TEST_CASE("MapStats reads the name and file of every map row") {
+    const auto table = TabTable::parse("\tMap Stats\t\r\n"
+                                       "#\tName\tFile name\t#\r\n"
+                                       "1\tGreen Hills\tOutA1.Odm\t0\r\n"
+                                       "2\tOld Cellar\tD07.Blv\t0\r\n"
+                                       "\t\t\t\r\n",
+                                       "MapStats.txt");
+    REQUIRE(table.ok());
+    const auto stats = MapStats::parse(table.value());
+    REQUIRE(stats.maps().size() == 2);
+    CHECK(stats.maps()[0].name == "Green Hills");
+    CHECK(stats.maps()[1].file == "D07.Blv");
+    CHECK(stats.nameOf("d07.blv") == "Old Cellar");
+    CHECK(stats.nameOf("OUTA1.ODM") == "Green Hills");
+    CHECK_FALSE(stats.nameOf("outa2.odm").has_value());
+}

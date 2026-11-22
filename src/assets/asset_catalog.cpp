@@ -16,6 +16,8 @@ using core::Result;
 
 namespace {
 
+constexpr std::string_view kMapStats = "mapstats.txt";
+
 char lowerAscii(char c) {
     return (c >= 'A' && c <= 'Z') ? static_cast<char>(c - 'A' + 'a') : c;
 }
@@ -159,12 +161,28 @@ Result<AssetCatalog> AssetCatalog::open(const std::filesystem::path& gameDir) {
     if (!tiles) {
         return tiles.error();
     }
+    // The names of the maps; a data directory without the table has none.
+    data::MapStats mapStats;
+    if (icons.value().find(kMapStats) != nullptr) {
+        const auto text = dataFile(icons.value(), std::string(kMapStats));
+        if (!text) {
+            return text.error();
+        }
+        const auto table = data::TabTable::parse(
+            std::string_view(reinterpret_cast<const char*>(text.value().data()), text.value().size()),
+            std::string(kMapStats));
+        if (!table) {
+            return table.error();
+        }
+        mapStats = data::MapStats::parse(table.value());
+    }
     return AssetCatalog(std::move(bitmaps).value(), std::move(icons).value(), std::move(sprites).value(),
                         std::move(games).value(), std::move(frames).value(),
                         Tables{.textureFrames = std::move(textureFrames).value(),
                                .decorations = std::move(decorations).value(),
                                .monsters = std::move(monsters).value(),
-                               .tiles = std::move(tiles).value()});
+                               .tiles = std::move(tiles).value(),
+                               .mapStats = std::move(mapStats)});
 }
 
 std::span<const std::string> AssetCatalog::names(Kind kind) const {
