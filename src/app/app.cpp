@@ -1,8 +1,20 @@
 #include "mm6r/app/app.h"
 
+#include "mm6r/app/in_game.h"
+#include "mm6r/assets/asset_catalog.h"
 #include "mm6r/core/log.h"
+#include "mm6r/game/map_source.h"
 #include "mm6r/platform/window.h"
 #include "mm6r/render/renderer.h"
+#include "mm6r/rules/movement.h"
+#include "mm6r/rules/new_game.h"
+
+#include <chrono>
+#include <cstdlib>
+#include <filesystem>
+#include <optional>
+#include <span>
+#include <string>
 
 namespace mm6r::app {
 
@@ -10,27 +22,83 @@ namespace {
 
 constexpr u32 kClearColor = 0x1a2433ff;
 
+// The directory with the player's game data: the first argument, else
+// MM6R_DATA_PATH.
+std::optional<std::filesystem::path> gameDirectory(int argc, char** argv) {
+    const std::span<char*> args(argv, static_cast<std::size_t>(argc));
+    if (args.size() > 1) {
+        return std::filesystem::path(args[1]);
+    }
+    std::string value;
+#if defined(_MSC_VER)
+    char* buffer = nullptr;
+    std::size_t length = 0;
+    if (_dupenv_s(&buffer, &length, "MM6R_DATA_PATH") == 0 && buffer != nullptr) {
+        value = buffer;
+    }
+    std::free(buffer);
+#else
+    if (const char* env = std::getenv("MM6R_DATA_PATH")) {
+        value = env;
+    }
+#endif
+    if (value.empty()) {
+        return std::nullopt;
+    }
+    return std::filesystem::path(value);
+}
+
 } // namespace
 
-int run(int /*argc*/, char** /*argv*/) {
+int run(int argc, char** argv) {
     const auto log = core::logger("app");
+    const auto fail = [&log](const core::Error& error) {
+        log->critical("{}: {}", error.message, error.context);
+        return 1;
+    };
+
+    const auto gameDir = gameDirectory(argc, argv);
+    if (!gameDir) {
+        log->critical("usage: mm6r <game dir> (or set MM6R_DATA_PATH)");
+        return 2;
+    }
+    // The rules of the source tree until the game is packaged (M14).
+    const std::filesystem::path rulesFile = std::filesystem::path(MM6R_RULES_DIR) / "mm6.json";
+    const auto movement = rules::loadMovement(rulesFile);
+    if (!movement) {
+        return fail(movement.error());
+    }
+    const auto newGame = rules::loadNewGame(rulesFile);
+    if (!newGame) {
+        return fail(newGame.error());
+    }
+    const auto catalog = assets::AssetCatalog::open(*gameDir);
+    if (!catalog) {
+        return fail(catalog.error());
+    }
+    const auto maps = game::LodMapSource::open(*gameDir);
+    if (!maps) {
+        return fail(maps.error());
+    }
 
     auto platform = platform::Platform::create();
     if (!platform) {
-        log->critical("{}: {}", platform.error().message, platform.error().context);
-        return 1;
+        return fail(platform.error());
     }
     auto window = platform::Window::create({.title = "mm6r"});
     if (!window) {
-        log->critical("{}: {}", window.error().message, window.error().context);
-        return 1;
+        return fail(window.error());
     }
     auto renderer = render::Renderer::create(*window.value());
     if (!renderer) {
-        log->critical("{}: {}", renderer.error().message, renderer.error().context);
-        return 1;
+        return fail(renderer.error());
+    }
+    auto game = InGame::start(catalog.value(), maps.value(), movement.value(), newGame.value());
+    if (!game) {
+        return fail(game.error());
     }
 
+    auto last = std::chrono::steady_clock::now();
     bool running = true;
     while (running) {
         while (const auto event = platform::pollEvent()) {
@@ -47,8 +115,17 @@ int run(int /*argc*/, char** /*argv*/) {
             default:
                 break;
             }
+            game.value()->handleEvent(*event);
         }
-        renderer.value()->clearFrame(kClearColor);
+        const auto now = std::chrono::steady_clock::now();
+        const float delta = std::chrono::duration<float>(now - last).count();
+        last = now;
+        if (auto updated = game.value()->update(delta); !updated) {
+            return fail(updated.error());
+        }
+        renderer.value()->beginFrame(kClearColor);
+        game.value()->draw(window.value()->pixelSize());
+        render::Renderer::endFrame();
     }
     return 0;
 }

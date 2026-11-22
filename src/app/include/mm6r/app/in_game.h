@@ -1,0 +1,64 @@
+#pragma once
+
+#include "mm6r/app/controls.h"
+#include "mm6r/assets/asset_catalog.h"
+#include "mm6r/core/result.h"
+#include "mm6r/core/types.h"
+#include "mm6r/game/fixed_step.h"
+#include "mm6r/game/map_source.h"
+#include "mm6r/game/world.h"
+#include "mm6r/platform/window.h"
+#include "mm6r/render/camera.h"
+#include "mm6r/render/map_view.h"
+#include "mm6r/rules/movement.h"
+#include "mm6r/rules/new_game.h"
+
+#include <memory>
+
+namespace mm6r::app {
+
+// The "in game" state of the application (02-architecture.md): the party
+// walks the world from the start of a new game, opens doors and goes from
+// map to map; the world is drawn from the party's eyes with a minimal HUD
+// (the map's name). Needs a live Renderer, `catalog` and `maps` for its
+// whole life.
+class InGame {
+public:
+    static core::Result<std::unique_ptr<InGame>> start(const assets::AssetCatalog& catalog,
+                                                       const game::MapSource& maps,
+                                                       const rules::Movement& movement,
+                                                       const rules::NewGame& newGame);
+
+    void handleEvent(const platform::Event& event);
+
+    // Runs the steps of the simulation due after `seconds` of real time;
+    // fails when a map the party goes to cannot be loaded or drawn.
+    core::Result<void> update(float seconds);
+
+    // The world and the HUD, between Renderer::beginFrame and endFrame.
+    void draw(IVec2 viewport);
+
+private:
+    InGame(const assets::AssetCatalog& catalog, const game::MapSource& maps, const rules::Movement& movement,
+           float hour);
+
+    // The view of the world's current map.
+    core::Result<void> showMap();
+    // The camera at the party's eyes, between its last two steps.
+    void placeCamera();
+
+    const assets::AssetCatalog* m_catalog;
+    game::World m_world;
+    rules::Movement m_movement;
+    float m_hour;
+    std::unique_ptr<render::MapView> m_view;
+    render::MapViewOptions m_options;
+    Controls m_controls;
+    game::FixedStep m_clock;
+    game::Placement m_previous; // of the party before its last step
+    render::Camera m_camera;
+    float m_aspect = 16.0f / 9.0f;
+    double m_mapSeconds = 0.0; // since the current map was entered
+};
+
+} // namespace mm6r::app

@@ -4,6 +4,8 @@
 
 #include <bgfx/bgfx.h>
 
+#include <string>
+
 namespace mm6r::render {
 
 using core::makeError;
@@ -54,6 +56,7 @@ Result<std::unique_ptr<Renderer>> Renderer::create(const platform::Window& windo
             return makeError("bgfx::init failed");
         }
     }
+    bgfx::setDebug(BGFX_DEBUG_TEXT);
     auto renderer = std::unique_ptr<Renderer>(new Renderer(size));
     core::logger("render")->info("graphics API: {}", Renderer::backendName());
     return renderer;
@@ -74,10 +77,22 @@ void Renderer::beginFrame(u32 rgba) const {
     // In submission order: backgrounds such as the sky are drawn first.
     bgfx::setViewMode(kMainView, bgfx::ViewMode::Sequential);
     bgfx::touch(kMainView);
+    bgfx::dbgTextClear();
 }
 
 void Renderer::endFrame() {
     bgfx::frame();
+}
+
+void Renderer::text(IVec2 cell, std::string_view line) {
+    // Attribute: background colour in the high nibble, foreground in the low.
+    constexpr u8 kWhiteOnDarkGrey = 0x8f;
+    if (cell.x < 0 || cell.y < 0) {
+        return;
+    }
+    const std::string copy(line);
+    bgfx::dbgTextPrintf(static_cast<u16>(cell.x), static_cast<u16>(cell.y), kWhiteOnDarkGrey, "%s",
+                        copy.c_str());
 }
 
 void Renderer::clearFrame(u32 rgba) const {

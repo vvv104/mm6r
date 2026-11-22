@@ -25,6 +25,11 @@ public:
     // Submits the frame.
     static void endFrame();
 
+    // A line of plain ASCII text over the frame in the built-in debug font,
+    // from character cell `cell` (columns of 8 pixels, rows of 16), white on
+    // a dark band. Between beginFrame and endFrame; until the overlay UI (M7).
+    static void text(IVec2 cell, std::string_view line);
+
     // Draws an empty frame cleared to `rgba`.
     void clearFrame(u32 rgba) const;
 
