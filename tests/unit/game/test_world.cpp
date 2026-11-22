@@ -297,6 +297,17 @@ TEST_CASE("World runs the event of a face the party steps onto, once") {
     CHECK(world.takeMessages().empty());
 }
 
+TEST_CASE("World moves its clock on with every step") {
+    FakeMaps maps;
+    World world(maps, kTravel, mm6r::rules::Clock{.gameSecondsPerRealSecond = 30.0f});
+    REQUIRE(world.enter("oute3.odm", {}).ok());
+    world.clock().setTime(0, 9.0f);
+    for (int i = 0; i < 120; ++i) {
+        REQUIRE(world.step({}, mm6r::rules::Movement{}, 1.0f / 60.0f).ok());
+    }
+    CHECK(world.clock().hour() == doctest::Approx(9.0f + (1.0f / 60.0f))); // a game minute in 2 s
+}
+
 TEST_CASE("World enters a map by its file name") {
     const FakeMaps maps;
     World world(maps, kTravel);

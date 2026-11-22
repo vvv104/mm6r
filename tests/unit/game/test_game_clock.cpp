@@ -1,0 +1,43 @@
+#include "mm6r/game/game_clock.h"
+
+#include <doctest/doctest.h>
+
+#include <ostream>
+
+using mm6r::game::GameClock;
+
+TEST_CASE("GameClock counts 256 ticks to a game minute from midnight of the first day") {
+    GameClock clock;
+    CHECK(clock.ticks() == 0);
+    clock.setTime(1, 21.5f); // 2 January, 21:30
+    CHECK(clock.ticks() == ((24 * 60) + (21 * 60) + 30) * 256);
+    CHECK(clock.day() == 1);
+    CHECK(clock.hour() == doctest::Approx(21.5f));
+    clock.setTicks(138240); // a new game of the original starts at 9:00
+    CHECK(clock.day() == 0);
+    CHECK(clock.hour() == doctest::Approx(9.0f));
+}
+
+TEST_CASE("GameClock runs at its pace and keeps fractions of a tick") {
+    GameClock clock(mm6r::rules::Clock{.gameSecondsPerRealSecond = 30.0f});
+    clock.setTime(0, 9.0f);
+    const auto start = clock.ticks();
+    clock.advance(2.0f); // one game minute
+    CHECK(clock.ticks() - start == 256);
+    for (int i = 0; i < 60; ++i) {
+        clock.advance(1.0f / 60.0f); // 128 ticks a real second: 2.133 a step
+    }
+    CHECK(clock.ticks() - start == 256 + 128);
+
+    GameClock stopped;
+    stopped.advance(100.0f);
+    CHECK(stopped.ticks() == 0);
+}
+
+TEST_CASE("GameClock goes into the next day") {
+    GameClock clock(mm6r::rules::Clock{.gameSecondsPerRealSecond = 30.0f});
+    clock.setTime(0, 23.9f);
+    clock.advance(20.0f); // ten game minutes
+    CHECK(clock.day() == 1);
+    CHECK(clock.hour() == doctest::Approx(0.0667f).epsilon(0.01));
+}
