@@ -4,6 +4,7 @@
 #include "mm6r/render/renderer.h"
 
 #include <algorithm>
+#include <array>
 #include <format>
 #include <span>
 #include <string>
@@ -16,8 +17,22 @@ namespace {
 // How long a text an event showed stays on the screen, seconds.
 constexpr float kMessageSeconds = 4.0f;
 
-// GLOBAL.TXT: how the game names leaving a house.
+// GLOBAL.TXT: how the game names leaving a house; the weekdays from Sunday,
+// the months, the halves of the day.
 constexpr std::size_t kExitBuildingText = 80;
+constexpr std::array<std::size_t, 7> kWeekdayText{222, 145, 230, 243, 227, 91, 188};
+constexpr std::size_t kFirstMonthText = 415;
+constexpr std::size_t kAmText = 472;
+constexpr std::size_t kPmText = 473;
+
+// "9:46pm Tuesday 2 January 1165", as the original shows the time.
+std::string timeText(const game::GameClock::Date& date, const data::GlobalText& text) {
+    const int hour = date.hour % 12 == 0 ? 12 : date.hour % 12;
+    return std::format("{}:{:02}{} {} {} {} {}", hour, date.minute,
+                       text.at(date.hour < 12 ? kAmText : kPmText),
+                       text.at(kWeekdayText.at(static_cast<std::size_t>(date.weekday))), date.day,
+                       text.at(kFirstMonthText + static_cast<std::size_t>(date.month)), date.year);
+}
 
 } // namespace
 
@@ -138,6 +153,7 @@ void InGame::draw(IVec2 viewport) {
     // The minimal HUD: the name of the map as the game's data gives it.
     const auto name = m_catalog->mapStats().nameOf(m_world.mapFile());
     render::Renderer::text({1, 1}, name ? *name : m_world.mapFile());
+    render::Renderer::text({1, 2}, timeText(m_world.clock().date(), m_maps->text()));
     if (const auto* house = m_world.house(); house != nullptr) {
         // The temporary screen of a house: what the data says of it.
         render::Renderer::text({1, 3}, house->name);

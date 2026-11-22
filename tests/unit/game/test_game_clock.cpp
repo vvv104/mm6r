@@ -41,3 +41,26 @@ TEST_CASE("GameClock goes into the next day") {
     CHECK(clock.day() == 1);
     CHECK(clock.hour() == doctest::Approx(0.0667f).epsilon(0.01));
 }
+
+TEST_CASE("GameClock tells the date by the calendar") {
+    const mm6r::rules::Clock rules{.gameSecondsPerRealSecond = 30.0f,
+                                   .daysPerMonth = 28,
+                                   .monthsPerYear = 12,
+                                   .firstYear = 1165,
+                                   .firstWeekday = 1};
+    GameClock clock(rules);
+    clock.setTime(1, 21.0f + (33.0f / 60.0f)); // 2 January 1165, 21:33, a Tuesday
+    auto date = clock.date();
+    CHECK(date.year == 1165);
+    CHECK(date.month == 0);
+    CHECK(date.day == 2);
+    CHECK(date.weekday == 2);
+    CHECK(date.hour == 21);
+    CHECK(date.minute == 33);
+    clock.setTime((28 * 12) + 28 + 6, 0.0f); // 7 February 1166
+    date = clock.date();
+    CHECK(date.year == 1166);
+    CHECK(date.month == 1);
+    CHECK(date.day == 7);
+    CHECK(date.weekday == 0); // 28-day months keep the weekdays: the 7th is a Sunday
+}
