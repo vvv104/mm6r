@@ -8,7 +8,9 @@
 #include <format>
 #include <span>
 #include <string>
+#include <string_view>
 #include <utility>
+#include <vector>
 
 namespace mm6r::app {
 
@@ -16,6 +18,8 @@ namespace {
 
 // How long a text an event showed stays on the screen, seconds.
 constexpr float kMessageSeconds = 4.0f;
+// How long what people say in a house stays there.
+constexpr float kTalkSeconds = 60.0f;
 
 // GLOBAL.TXT: how the game names leaving a house; the weekdays from Sunday,
 // the months, the halves of the day.
@@ -24,6 +28,34 @@ constexpr std::array<std::size_t, 7> kWeekdayText{222, 145, 230, 243, 227, 91, 1
 constexpr std::size_t kFirstMonthText = 415;
 constexpr std::size_t kAmText = 472;
 constexpr std::size_t kPmText = 473;
+
+// How wide the lines of the temporary text screens are, in characters.
+constexpr std::size_t kTextColumns = 100;
+
+// `text` broken into lines of at most `columns` characters at spaces.
+std::vector<std::string> wrapped(std::string_view text, std::size_t columns) {
+    std::vector<std::string> lines;
+    std::string line;
+    std::size_t at = 0;
+    while (at < text.size()) {
+        const auto space = text.find(' ', at);
+        const auto word =
+            text.substr(at, space == std::string_view::npos ? std::string_view::npos : space - at);
+        if (!line.empty() && line.size() + 1 + word.size() > columns) {
+            lines.push_back(std::move(line));
+            line.clear();
+        }
+        if (!line.empty()) {
+            line += ' ';
+        }
+        line += word;
+        at = space == std::string_view::npos ? text.size() : space + 1;
+    }
+    if (!line.empty()) {
+        lines.push_back(std::move(line));
+    }
+    return lines;
+}
 
 // "9:46pm Tuesday 2 January 1165", as the original shows the time.
 std::string timeText(const game::GameClock::Date& date, const data::NumberedText& text) {
@@ -79,14 +111,46 @@ core::Result<void> InGame::showMap() {
     return {};
 }
 
-bool InGame::handleEvent(const platform::Event& event) {
-    if (m_world.house() != nullptr && event.type == platform::Event::Type::KeyDown &&
-        event.key == platform::Key::Escape) {
-        m_world.leaveHouse();
-        return true;
+std::vector<InGame::Topic> InGame::topics() const {
+    std::vector<Topic> list;
+    for (const auto* npc : m_world.people()) {
+        for (const auto event : npc->events) {
+            if (event != 0) {
+                list.push_back({.npc = npc, .event = event});
+            }
+        }
     }
-    m_controls.handle(event);
-    return false;
+    return list;
+}
+
+bool InGame::handleEvent(const platform::Event& event) {
+    if (m_world.house() == nullptr || event.type != platform::Event::Type::KeyDown) {
+        m_controls.handle(event);
+        return false;
+    }
+    // In a house the keys pick a topic and leave; the party does not walk.
+    const auto list = topics();
+    switch (event.key) {
+    case platform::Key::Escape:
+        m_world.leaveHouse();
+        m_choice = 0;
+        break;
+    case platform::Key::Up:
+        m_choice = m_choice == 0 ? 0 : m_choice - 1;
+        break;
+    case platform::Key::Down:
+        m_choice = list.empty() ? 0 : std::min(m_choice + 1, list.size() - 1);
+        break;
+    case platform::Key::Enter:
+    case platform::Key::Space:
+        if (m_choice < list.size()) {
+            m_world.talk(list[m_choice].event);
+        }
+        break;
+    default:
+        break;
+    }
+    return true;
 }
 
 core::Result<void> InGame::update(float seconds) {
@@ -131,7 +195,7 @@ core::Result<void> InGame::update(float seconds) {
     m_messageSeconds = std::max(0.0f, m_messageSeconds - seconds);
     for (auto& text : m_world.takeMessages()) {
         m_message = std::move(text);
-        m_messageSeconds = kMessageSeconds;
+        m_messageSeconds = inside ? kTalkSeconds : kMessageSeconds;
     }
     const std::span<const Vec3> vertices =
         m_world.doors() != nullptr ? m_world.doors()->vertices() : std::span<const Vec3>{};
@@ -155,11 +219,25 @@ void InGame::draw(IVec2 viewport) {
     render::Renderer::text({1, 1}, name ? *name : m_world.mapFile());
     render::Renderer::text({1, 2}, timeText(m_world.clock().date(), m_maps->text()));
     if (const auto* house = m_world.house(); house != nullptr) {
-        // The temporary screen of a house: what the data says of it.
+        // The temporary screen of a house: what the data says of it, the
+        // people in it and their topics, and what was last said.
         render::Renderer::text({1, 3}, house->name);
         render::Renderer::text({1, 4}, house->owner + ", " + house->title);
         render::Renderer::text({1, 5}, house->type);
-        render::Renderer::text({1, 7}, m_maps->text().at(kExitBuildingText));
+        int row = 7;
+        const auto list = topics();
+        for (std::size_t i = 0; i < list.size(); ++i) {
+            const char* mark = i == m_choice ? "> " : "  ";
+            render::Renderer::text(
+                {1, row++}, std::format("{}{}: {}", mark, list[i].npc->name, m_world.topic(list[i].event)));
+        }
+        render::Renderer::text({1, ++row}, m_maps->text().at(kExitBuildingText));
+        row += 2;
+        if (m_messageSeconds > 0.0f) {
+            for (const auto& line : wrapped(m_message, kTextColumns)) {
+                render::Renderer::text({1, row++}, line);
+            }
+        }
         return;
     }
     if (!m_hint.empty()) {

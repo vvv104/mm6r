@@ -25,9 +25,11 @@ Result<data::LodArchive> openArchive(const core::Vfs& vfs, std::string_view name
 } // namespace
 
 LodMapSource::LodMapSource(data::LodArchive games, data::LodArchive icons, data::TileTable tiles,
-                           data::DecorationList decorations, data::HouseTable houses, data::NumberedText text)
+                           data::DecorationList decorations, data::HouseTable houses, data::NumberedText text,
+                           People people)
     : m_games(std::move(games)), m_icons(std::move(icons)), m_tiles(std::move(tiles)),
-      m_decorations(std::move(decorations)), m_houses(std::move(houses)), m_text(std::move(text)) {}
+      m_decorations(std::move(decorations)), m_houses(std::move(houses)), m_text(std::move(text)),
+      m_people(std::move(people)) {}
 
 namespace {
 
@@ -88,9 +90,33 @@ Result<LodMapSource> LodMapSource::open(const std::filesystem::path& gameDir) {
     if (!text) {
         return text.error();
     }
+    People people;
+    for (const auto& [file, read] :
+         {std::pair<std::string_view, int>{"npcdata.txt", 0}, {"npctopic.txt", 1}, {"npctext.txt", 2}}) {
+        const auto table = tableFile(icons.value(), file);
+        if (!table) {
+            return table.error();
+        }
+        if (read == 0) {
+            people.npcs = data::NpcTable::parse(table.value());
+        } else if (read == 1) {
+            people.topics = data::NumberedText::parse(table.value());
+        } else {
+            people.talk.strings = data::NumberedText::parse(table.value()).strings();
+        }
+    }
+    const auto global = dataFile(icons.value(), "global.evt");
+    if (!global) {
+        return global.error();
+    }
+    auto events = data::EvtScript::parse(global.value(), "global.evt");
+    if (!events) {
+        return events.error();
+    }
+    people.talk.events = std::move(events).value();
     return LodMapSource(std::move(games).value(), std::move(icons).value(), std::move(tiles).value(),
                         std::move(decorations).value(), data::HouseTable::parse(houses.value()),
-                        data::NumberedText::parse(text.value()));
+                        data::NumberedText::parse(text.value()), std::move(people));
 }
 
 Result<data::IndoorMapFiles> LodMapSource::indoor(std::string_view name) const {

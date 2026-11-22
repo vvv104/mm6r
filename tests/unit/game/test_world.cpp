@@ -48,6 +48,13 @@ public:
     [[nodiscard]] const mm6r::data::HouseTable& houses() const noexcept override { return houseTable; }
     [[nodiscard]] const mm6r::data::NumberedText& text() const noexcept override { return globalText; }
 
+    mm6r::data::NpcTable npcTable;
+    mm6r::data::NumberedText topicTable;
+    mm6r::game::MapScript talkScript;
+    [[nodiscard]] const mm6r::data::NpcTable& npcs() const noexcept override { return npcTable; }
+    [[nodiscard]] const mm6r::data::NumberedText& topics() const noexcept override { return topicTable; }
+    [[nodiscard]] const mm6r::game::MapScript& talk() const noexcept override { return talkScript; }
+
     [[nodiscard]] const mm6r::data::TileTable& tiles() const noexcept override { return tileTable; }
     [[nodiscard]] const mm6r::data::DecorationList& decorations() const noexcept override {
         return decorationKinds;
@@ -340,6 +347,42 @@ TEST_CASE("World lets the party into an open house and names the hours of a clos
     CHECK(world.house()->name == "Supply");
     world.leaveHouse();
     CHECK(world.house() == nullptr);
+}
+
+TEST_CASE("World knows who is in the house and talks about their topics") {
+    using mm6r::data::EvtOp;
+    FakeMaps maps;
+    maps.indoorMap = doorRoom(mm6r::data::BlvFace::kClickable);
+    maps.houseTable = mm6r::data::HouseTable::parse(
+        mm6r::data::TabTable::parse("92\t92\tHouse R1\tE3\t1\tHome\tAndover\tPeasant\r\n", "2DEvents.txt")
+            .value());
+    maps.npcTable = mm6r::data::NpcTable::parse(
+        mm6r::data::TabTable::parse("1\tAndover\t81\t0\t0\t0\t92\t74\t0\t0\t1\t0\t0\r\n"
+                                    "2\tMaria\t126\t0\t0\t0\t93\t48\t0\t1\t8\t0\t0\r\n",
+                                    "NPCdata.txt")
+            .value());
+    maps.topicTable = mm6r::data::NumberedText::parse(
+        mm6r::data::TabTable::parse("1\tThe Letter\r\n", "npctopic.txt").value());
+    std::vector<std::byte> talk;
+    addRecord(talk, 1, 0, EvtOp::ShowMessage, {3, 0, 0, 0});
+    maps.talkScript = {.events = mm6r::data::EvtScript::parse(talk, "global.evt").value(),
+                       .strings = {"", "", "", "Oh! The Seal."}};
+    std::vector<std::byte> door;
+    addRecord(door, 5, 0, EvtOp::SpeakInHouse, {92, 0, 0, 0});
+    maps.scripts.emplace_back(
+        "d01", mm6r::game::MapScript{.events = mm6r::data::EvtScript::parse(door, "d01.evt").value(),
+                                     .strings = {}});
+    World world(maps, kTravel);
+    REQUIRE(world.enter("d01.blv", {}).ok());
+    CHECK(world.people().empty());
+    REQUIRE(world.act({100.0f, 0.0f, 100.0f}, {-1.0f, 0.0f, 0.0f}, 384.0f));
+
+    const auto people = world.people();
+    REQUIRE(people.size() == 1);
+    CHECK(people[0]->name == "Andover");
+    CHECK(world.topic(people[0]->events[0]) == "The Letter");
+    world.talk(people[0]->events[0]);
+    CHECK(world.takeMessages() == std::vector<std::string>{"Oh! The Seal."});
 }
 
 TEST_CASE("World moves its clock on with every step") {
