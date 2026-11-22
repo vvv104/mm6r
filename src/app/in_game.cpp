@@ -1,11 +1,13 @@
 #include "mm6r/app/in_game.h"
 
 #include "mm6r/assets/outdoor_mesh.h"
+#include "mm6r/data/route.h"
 #include "mm6r/render/renderer.h"
 
 #include <algorithm>
 #include <array>
 #include <format>
+#include <initializer_list>
 #include <span>
 #include <string>
 #include <string_view>
@@ -24,6 +26,9 @@ constexpr float kTalkSeconds = 60.0f;
 // GLOBAL.TXT: how the game names leaving a house; the weekdays from Sunday,
 // the months, the halves of the day.
 constexpr std::size_t kExitBuildingText = 80;
+// GLOBAL.TXT: a journey ("%d days to %s"), and a stable or boat with none today.
+constexpr std::size_t kJourneyText = 404;
+constexpr std::size_t kNoJourneyText = 561;
 constexpr std::array<std::size_t, 7> kWeekdayText{222, 145, 230, 243, 227, 91, 188};
 constexpr std::size_t kFirstMonthText = 415;
 constexpr std::size_t kAmText = 472;
@@ -57,6 +62,23 @@ std::vector<std::string> wrapped(std::string_view text, std::size_t columns) {
     return lines;
 }
 
+// `pattern` (a string of GLOBAL.TXT) with its %d and %s filled with `values`
+// in order.
+std::string filled(std::string_view pattern, std::initializer_list<std::string_view> values) {
+    std::string out;
+    const auto* value = values.begin();
+    for (std::size_t at = 0; at < pattern.size(); ++at) {
+        if (pattern[at] == '%' && at + 1 < pattern.size() &&
+            (pattern[at + 1] == 'd' || pattern[at + 1] == 's') && value != values.end()) {
+            out += *value++;
+            ++at;
+        } else {
+            out += pattern[at];
+        }
+    }
+    return out;
+}
+
 // "9:46pm Tuesday 2 January 1165", as the original shows the time.
 std::string timeText(const game::GameClock::Date& date, const data::NumberedText& text) {
     const int hour = date.hour % 12 == 0 ? 12 : date.hour % 12;
@@ -79,17 +101,9 @@ core::Result<std::unique_ptr<InGame>> InGame::start(const assets::AssetCatalog& 
                                                     const rules::NewGame& newGame) {
     std::unique_ptr<InGame> game(new InGame(catalog, maps, movement, travel, clock));
     game->m_world.clock().setTime(0, newGame.hour);
-    if (auto entered = game->m_world.enter(newGame.map, {}); !entered) {
+    if (auto entered = game->m_world.enterAtStart(newGame.map); !entered) {
         return entered.error();
     }
-    const auto& decorations = game->m_world.outdoor() != nullptr
-                                  ? game->m_world.outdoor()->geometry.decorations
-                                  : game->m_world.indoor()->geometry.decorations;
-    const auto start = assets::partyStart(decorations);
-    if (!start) {
-        return core::makeError("the map has no party start", newGame.map);
-    }
-    game->m_world.placeParty({.position = start->position, .yaw = start->yaw});
     if (auto shown = game->showMap(); !shown) {
         return shown.error();
     }
@@ -111,12 +125,32 @@ core::Result<void> InGame::showMap() {
     return {};
 }
 
-std::vector<InGame::Topic> InGame::topics() const {
-    std::vector<Topic> list;
+bool InGame::offersJourneys() const {
+    const auto* house = m_world.house();
+    return house != nullptr && !data::routes(*house).empty();
+}
+
+std::vector<InGame::Choice> InGame::choices() const {
+    std::vector<Choice> list;
+    const auto* house = m_world.house();
+    if (house == nullptr) {
+        return list;
+    }
+    const int today = m_world.clock().date().weekday;
+    for (const auto& route : data::routes(*house)) {
+        const auto* map = data::routeMap(route, m_catalog->mapStats());
+        if (map != nullptr && route.runsOn(today)) {
+            const auto days = std::to_string(route.days);
+            list.push_back({.label = filled(m_maps->text().at(kJourneyText), {days, map->name}),
+                            .map = map,
+                            .days = route.days});
+        }
+    }
     for (const auto* npc : m_world.people()) {
         for (const auto event : npc->events) {
             if (event != 0) {
-                list.push_back({.npc = npc, .event = event});
+                list.push_back(
+                    {.label = std::format("{}: {}", npc->name, m_world.topic(event)), .event = event});
             }
         }
     }
@@ -128,8 +162,8 @@ bool InGame::handleEvent(const platform::Event& event) {
         m_controls.handle(event);
         return false;
     }
-    // In a house the keys pick a topic and leave; the party does not walk.
-    const auto list = topics();
+    // In a house the keys pick a journey or topic and leave; the party does not walk.
+    const auto list = choices();
     switch (event.key) {
     case platform::Key::Escape:
         m_world.leaveHouse();
@@ -143,7 +177,9 @@ bool InGame::handleEvent(const platform::Event& event) {
         break;
     case platform::Key::Enter:
     case platform::Key::Space:
-        if (m_choice < list.size()) {
+        if (m_choice < list.size() && list[m_choice].map != nullptr) {
+            m_journey = list[m_choice];
+        } else if (m_choice < list.size()) {
             m_world.talk(list[m_choice].event);
         }
         break;
@@ -162,6 +198,18 @@ core::Result<void> InGame::update(float seconds) {
     m_world.placeParty(turned);
     m_previous.yaw += look.x;
     m_camera.turn(0.0f, look.y);
+    // A journey picked in a stable or boat: the days pass and the party
+    // arrives on another map.
+    if (m_journey) {
+        const auto journey = *std::exchange(m_journey, std::nullopt);
+        if (auto travelled = m_world.travel(journey.map->file, journey.days); !travelled) {
+            return travelled.error();
+        }
+        m_choice = 0;
+        if (auto shown = showMap(); !shown) {
+            return shown.error();
+        }
+    }
     // In a house the party stands where it entered: no acting, no walking.
     const bool inside = m_world.house() != nullptr;
     if (m_controls.takeAct() && !inside) {
@@ -225,11 +273,14 @@ void InGame::draw(IVec2 viewport) {
         render::Renderer::text({1, 4}, house->owner + ", " + house->title);
         render::Renderer::text({1, 5}, house->type);
         int row = 7;
-        const auto list = topics();
+        const auto list = choices();
+        if (offersJourneys() &&
+            std::ranges::none_of(list, [](const Choice& c) { return c.map != nullptr; })) {
+            render::Renderer::text({1, row++}, m_maps->text().at(kNoJourneyText));
+        }
         for (std::size_t i = 0; i < list.size(); ++i) {
-            const char* mark = i == m_choice ? "> " : "  ";
-            render::Renderer::text(
-                {1, row++}, std::format("{}{}: {}", mark, list[i].npc->name, m_world.topic(list[i].event)));
+            render::Renderer::text({1, row++},
+                                   std::format("{}{}", i == m_choice ? "> " : "  ", list[i].label));
         }
         render::Renderer::text({1, ++row}, m_maps->text().at(kExitBuildingText));
         row += 2;
