@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "support/blv_writer.h"
+#include "support/data_path.h"
 #include "support/dlv_writer.h"
 #include "support/lod_builder.h"
 #include "support/object_tables.h"
@@ -292,4 +293,15 @@ TEST_CASE("AssetCatalog gives every mip level of a texture") {
 TEST_CASE("AssetCatalog fails without the archives") {
     const TempDir dir;
     CHECK_FALSE(AssetCatalog::open(dir.path()).ok());
+}
+
+TEST_CASE("assets: AssetCatalog names every map of games.lod" * doctest::skip(!mm6r::test::hasData())) {
+    const auto catalog = AssetCatalog::open(*mm6r::test::dataPath());
+    REQUIRE(catalog.ok());
+    const auto& stats = catalog.value().mapStats();
+    CHECK_FALSE(stats.maps().empty());
+    for (const auto& map : catalog.value().outdoorMaps()) {
+        CHECK_MESSAGE(stats.nameOf(map + ".odm").has_value(), map);
+    }
+    CHECK(stats.nameOf("d01.blv").has_value());
 }

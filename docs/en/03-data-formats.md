@@ -138,6 +138,8 @@ Format (verified on all 30): Excel "Text (Tab delimited)" export. Records end wi
 
 Parser: `data::TabTable` splits a table into rows and cells and keeps the original bytes; it does not interpret headers or convert the encoding. Specific tables are separate classes with typed access and unit tests on synthetic fixtures.
 
+`MapStats.txt` (`data::MapStats`, M5): three header rows, then one row per map: column 0 its number, 1 its name as the game shows it, 2 its file (`OutE3.Odm`, `D01.Blv`, letter case as stored); the other columns (reset days, locks, traps, random encounters, music track) are not read yet. Every map of `games.lod` has a row. `assets::AssetCatalog::mapStats` holds the table.
+
 ## Original saves
 
 A `.mm6` save is a LOD archive with directory `chapter`, the same layout as `new.lod`: `party.bin`, `clock.bin`, `header.bin`, `npcdata.bin`, `overlay.bin`, the states of visited maps (`*.dlv`, `*.ddm`, packed like in `games.lod`) and `image.pcx`. Importing them is a goal (ADR-0010): the party in M7, the rest in M9. Parsers keep the fields they do not interpret, so that export stays possible.
