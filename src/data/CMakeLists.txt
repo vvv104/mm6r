@@ -6,6 +6,7 @@ mm6r_add_module(data
         blv.cpp
         dlv.cpp
         evt.cpp
+        house_table.cpp
         lod_archive.cpp
         lod_entry.cpp
         lod_image.cpp
