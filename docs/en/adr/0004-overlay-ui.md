@@ -1,6 +1,6 @@
 # ADR-0004. Overlay UI
 
-- **Status:** accepted
+- **Status:** accepted; the main screen refined by ADR-0012
 - **Date:** 2026-11-20
 
 ## Context
