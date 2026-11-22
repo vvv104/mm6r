@@ -2,6 +2,7 @@ find_package(nlohmann_json REQUIRED CONFIG)
 
 mm6r_add_module(rules
     SOURCES
+        arrivals.cpp
         clock.cpp
         movement.cpp
         new_game.cpp

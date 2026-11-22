@@ -157,11 +157,11 @@ Result<void> World::enterAtStart(std::string_view file) {
     return load(file, std::nullopt);
 }
 
-Result<void> World::travel(std::string_view file, int days) {
+Result<void> World::travel(std::string_view file, int days, std::optional<Placement> arrival) {
     const auto ticks = m_clock.ticks();
     m_clock.setTicks(ticks + (static_cast<std::uint64_t>(std::max(days, 0)) * GameClock::kMinutesPerDay *
                               GameClock::kTicksPerMinute));
-    if (auto entered = enterAtStart(file); !entered) {
+    if (auto entered = load(file, arrival); !entered) {
         m_clock.setTicks(ticks);
         return entered.error();
     }

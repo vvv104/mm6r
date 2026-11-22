@@ -69,6 +69,7 @@ add_executable(mm6r_tests
     unit/rules/test_movement.cpp
     unit/rules/test_clock.cpp
     unit/rules/test_new_game.cpp
+    unit/rules/test_arrivals.cpp
     unit/rules/test_travel.cpp
 )
 find_package(SDL3 REQUIRED CONFIG)

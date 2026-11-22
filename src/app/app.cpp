@@ -6,6 +6,7 @@
 #include "mm6r/game/map_source.h"
 #include "mm6r/platform/window.h"
 #include "mm6r/render/renderer.h"
+#include "mm6r/rules/arrivals.h"
 #include "mm6r/rules/clock.h"
 #include "mm6r/rules/movement.h"
 #include "mm6r/rules/new_game.h"
@@ -18,6 +19,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 
 namespace mm6r::app {
 
@@ -102,6 +104,10 @@ int run(int argc, char** argv) {
     if (!newGame) {
         return fail(newGame.error());
     }
+    auto arrivals = rules::loadArrivals(rulesFile);
+    if (!arrivals) {
+        return fail(arrivals.error());
+    }
     if (!args.map.empty()) {
         newGame.value().map = args.map;
     }
@@ -127,7 +133,7 @@ int run(int argc, char** argv) {
         return fail(renderer.error());
     }
     auto game = InGame::start(catalog.value(), maps.value(), movement.value(), travel.value(), clock.value(),
-                              newGame.value());
+                              newGame.value(), std::move(arrivals).value());
     if (!game) {
         return fail(game.error());
     }
