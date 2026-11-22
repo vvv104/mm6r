@@ -70,6 +70,7 @@ add_executable(mm6r_tests
     unit/render/test_shader_blob.cpp
     unit/rules/test_movement.cpp
     unit/rules/test_clock.cpp
+    unit/rules/test_house_videos.cpp
     unit/rules/test_new_game.cpp
     unit/rules/test_arrivals.cpp
     unit/rules/test_travel.cpp

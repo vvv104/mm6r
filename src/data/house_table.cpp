@@ -11,6 +11,7 @@ namespace {
 constexpr std::size_t kNumberColumn = 0;
 constexpr std::size_t kTypeColumn = 2;
 constexpr std::size_t kMapColumn = 3;
+constexpr std::size_t kPictureColumn = 4;
 constexpr std::size_t kNameColumn = 5;
 constexpr std::size_t kOwnerColumn = 6;
 constexpr std::size_t kTitleColumn = 7;
@@ -47,6 +48,7 @@ HouseTable HouseTable::parse(const TabTable& table) {
         house.number = static_cast<std::uint32_t>(*id);
         house.type = trimmed(table.cell(r, kTypeColumn));
         house.map = trimmed(table.cell(r, kMapColumn));
+        house.picture = cellNumber(table.cell(r, kPictureColumn)).value_or(0);
         house.name = trimmed(table.cell(r, kNameColumn));
         house.owner = trimmed(table.cell(r, kOwnerColumn));
         house.title = trimmed(table.cell(r, kTitleColumn));
