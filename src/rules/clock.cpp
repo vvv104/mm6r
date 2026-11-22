@@ -26,7 +26,27 @@ Result<Clock> parseClock(std::string_view json, std::string_view source) {
         return makeError("a positive number is required",
                          std::format("{}: clock.gameSecondsPerRealSecond", source));
     }
-    return Clock{.gameSecondsPerRealSecond = pace->get<float>()};
+    Clock result{.gameSecondsPerRealSecond = pace->get<float>()};
+    struct Field {
+        const char* key;
+        int* target;
+        int least;
+        int most;
+    };
+    for (const Field& field :
+         {Field{.key = "daysPerMonth", .target = &result.daysPerMonth, .least = 1, .most = 1000},
+          Field{.key = "monthsPerYear", .target = &result.monthsPerYear, .least = 1, .most = 1000},
+          Field{.key = "firstYear", .target = &result.firstYear, .least = 0, .most = 1000000},
+          Field{.key = "firstWeekday", .target = &result.firstWeekday, .least = 0, .most = 6}}) {
+        const auto value = clock->find(field.key);
+        if (value == clock->end() || !value->is_number_integer() || value->get<int>() < field.least ||
+            value->get<int>() > field.most) {
+            return makeError(std::format("a whole number from {} to {} is required", field.least, field.most),
+                             std::format("{}: clock.{}", source, field.key));
+        }
+        *field.target = value->get<int>();
+    }
+    return result;
 }
 
 Result<Clock> loadClock(const std::filesystem::path& file) {

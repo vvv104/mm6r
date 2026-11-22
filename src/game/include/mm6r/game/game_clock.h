@@ -31,6 +31,17 @@ public:
     [[nodiscard]] std::uint64_t day() const noexcept;
     [[nodiscard]] float hour() const noexcept;
 
+    // The date by the calendar of the rules (with no calendar, all 0).
+    struct Date {
+        int year = 0;
+        int month = 0;   // 0: the first
+        int day = 0;     // of the month, 1: the first
+        int weekday = 0; // 0 Sunday .. 6 Saturday
+        int hour = 0;    // 0..23
+        int minute = 0;  // 0..59
+    };
+    [[nodiscard]] Date date() const noexcept;
+
 private:
     rules::Clock m_pace;
     std::uint64_t m_ticks = 0;

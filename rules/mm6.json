@@ -17,7 +17,11 @@
     "arrivalInset": 12
   },
   "clock": {
-    "gameSecondsPerRealSecond": 30
+    "gameSecondsPerRealSecond": 30,
+    "daysPerMonth": 28,
+    "monthsPerYear": 12,
+    "firstYear": 1165,
+    "firstWeekday": 1
   },
   "newGame": {
     "map": "oute3.odm",

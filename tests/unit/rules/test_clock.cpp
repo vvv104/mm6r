@@ -9,9 +9,15 @@ using mm6r::rules::loadClock;
 using mm6r::rules::parseClock;
 
 TEST_CASE("parseClock reads the pace of the game's clock") {
-    const auto clock = parseClock(R"({"clock": {"gameSecondsPerRealSecond": 12.5}})", "test.json");
+    const auto clock = parseClock(R"({"clock": {"gameSecondsPerRealSecond": 12.5, "daysPerMonth": 30,
+        "monthsPerYear": 10, "firstYear": 900, "firstWeekday": 3}})",
+                                  "test.json");
     REQUIRE(clock.ok());
     CHECK(clock.value().gameSecondsPerRealSecond == doctest::Approx(12.5f));
+    CHECK(clock.value().daysPerMonth == 30);
+    CHECK(clock.value().monthsPerYear == 10);
+    CHECK(clock.value().firstYear == 900);
+    CHECK(clock.value().firstWeekday == 3);
 }
 
 TEST_CASE("parseClock names what is wrong") {
@@ -21,6 +27,13 @@ TEST_CASE("parseClock names what is wrong") {
           "c.json: clock.gameSecondsPerRealSecond");
     CHECK(parseClock(R"({"clock": {"gameSecondsPerRealSecond": 0}})", "d.json").error().context ==
           "d.json: clock.gameSecondsPerRealSecond");
+    CHECK(parseClock(R"({"clock": {"gameSecondsPerRealSecond": 30, "daysPerMonth": 28, "monthsPerYear": 12,
+        "firstYear": 1165, "firstWeekday": 7}})",
+                     "e.json")
+              .error()
+              .context == "e.json: clock.firstWeekday");
+    CHECK(parseClock(R"({"clock": {"gameSecondsPerRealSecond": 30}})", "f.json").error().context ==
+          "f.json: clock.daysPerMonth");
     CHECK_FALSE(loadClock("no/such/rules.json").ok());
 }
 
@@ -28,4 +41,6 @@ TEST_CASE("rules/mm6.json has the measured pace of the clock") {
     const auto clock = loadClock(std::filesystem::path(MM6R_RULES_DIR) / "mm6.json");
     REQUIRE(clock.ok());
     CHECK(clock.value().gameSecondsPerRealSecond == doctest::Approx(30.0f));
+    CHECK(clock.value().daysPerMonth == 28);
+    CHECK(clock.value().firstWeekday == 1); // 1 January 1165 is a Monday
 }
