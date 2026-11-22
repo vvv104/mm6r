@@ -1,0 +1,187 @@
+#include "mm6r/render/map_view.h"
+
+#include "mm6r/assets/outdoor_lighting.h"
+#include "mm6r/assets/outdoor_mesh.h"
+#include "mm6r/assets/texture_flow.h"
+#include "mm6r/render/portal_visibility.h"
+
+#include <string_view>
+#include <utility>
+
+namespace mm6r::render {
+
+namespace {
+
+// Sky of the outdoor maps that name none: that of the starting map
+// (open-questions.md).
+constexpr std::string_view kDefaultSky = "plansky2";
+
+// Decodes each texture of a map once, for both its size and its levels.
+class TextureCache {
+public:
+    explicit TextureCache(const assets::AssetCatalog& catalog) : m_catalog(catalog) {}
+
+    const std::vector<core::Image>& levels(std::string_view texture, bool colorKey = false) {
+        auto [it, fresh] = m_textures.try_emplace({std::string(texture), colorKey});
+        if (fresh) {
+            it->second = m_catalog.textureLevels(texture, colorKey);
+        }
+        return it->second;
+    }
+
+    std::optional<IVec2> size(std::string_view texture) {
+        const auto& l = levels(texture);
+        if (l.empty()) {
+            return std::nullopt;
+        }
+        return IVec2(static_cast<int>(l[0].width()), static_cast<int>(l[0].height()));
+    }
+
+private:
+    const assets::AssetCatalog& m_catalog;
+    std::map<std::pair<std::string, bool>, std::vector<core::Image>> m_textures;
+};
+
+core::Result<std::unique_ptr<IndoorScene>> createScene(const assets::WorldMesh& mesh, TextureCache& cache) {
+    return IndoorScene::create(
+        mesh, [&cache](std::string_view texture, bool colorKey) { return cache.levels(texture, colorKey); });
+}
+
+core::Result<std::unique_ptr<SpriteBillboards>> createBillboards(const assets::AssetCatalog& catalog) {
+    return SpriteBillboards::create([&catalog](std::string_view sprite, int paletteId) {
+        auto image = catalog.sprite(sprite, paletteId);
+        return image ? std::move(image).value() : core::Image{};
+    });
+}
+
+} // namespace
+
+MapView::~MapView() = default;
+
+core::Result<std::unique_ptr<MapView>> MapView::createOutdoor(const assets::AssetCatalog& catalog,
+                                                              const data::OutdoorMapFiles& map) {
+    std::unique_ptr<MapView> view(new MapView(catalog));
+    TextureCache cache(catalog);
+    view->m_mesh = assets::buildOutdoorMesh(
+        map.geometry, catalog.tiles(), [&cache](std::string_view texture) { return cache.size(texture); },
+        &catalog.textureFrames());
+    auto scene = createScene(view->m_mesh, cache);
+    if (!scene) {
+        return scene.error();
+    }
+    view->m_scene = std::move(scene).value();
+    // Only the starting map names its sky; the others take that one.
+    const auto& named = cache.levels(map.geometry.sky);
+    const auto& sky = named.empty() ? cache.levels(kDefaultSky) : named;
+    const auto& water = cache.levels(assets::waterTexture(map.geometry, catalog.tiles()));
+    view->m_cloudFlow = sky.empty() ? Vec2(0.0f) : assets::acrossStreaks(sky[0]) * assets::kCloudSpeed;
+    view->m_waterFlow = water.empty() ? Vec2(0.0f) : assets::acrossStreaks(water[0]) * assets::kWaterSpeed;
+    if (!sky.empty() && !water.empty()) {
+        if (auto background = OutdoorBackground::create(sky, water)) {
+            view->m_background = std::move(background).value();
+        }
+    }
+    view->m_sprites = assets::buildOutdoorSprites(map.geometry, &map.state, catalog.decorations(),
+                                                  catalog.monsters(), catalog.frames());
+    if (auto billboards = createBillboards(catalog)) {
+        view->m_billboards = std::move(billboards).value();
+    }
+    return view;
+}
+
+core::Result<std::unique_ptr<MapView>> MapView::createIndoor(const assets::AssetCatalog& catalog,
+                                                             const data::IndoorMapFiles& map) {
+    std::unique_ptr<MapView> view(new MapView(catalog));
+    TextureCache cache(catalog);
+    auto* sizes = &view->m_textureSizes;
+    view->m_mesh = assets::buildIndoorMesh(
+        map.geometry, &map.state,
+        [sizes, &cache](std::string_view texture) {
+            const auto size = cache.size(texture);
+            sizes->insert_or_assign(std::string(texture), size);
+            return size;
+        },
+        &catalog.textureFrames());
+    auto scene = createScene(view->m_mesh, cache);
+    if (!scene) {
+        return scene.error();
+    }
+    view->m_scene = std::move(scene).value();
+    view->m_indoor = map.geometry;
+    const auto& geometry = *view->m_indoor;
+    view->m_sprites = assets::buildIndoorSprites(
+        geometry, &map.state, catalog.decorations(), catalog.monsters(), catalog.frames(),
+        [&geometry](Vec3 point) { return findSector(geometry, point); });
+    view->m_lights = assets::indoorLights(geometry);
+    const auto decorationLights = assets::spriteLights(view->m_sprites);
+    view->m_lights.insert(view->m_lights.end(), decorationLights.begin(), decorationLights.end());
+    if (auto billboards = createBillboards(catalog)) {
+        view->m_billboards = std::move(billboards).value();
+    }
+    return view;
+}
+
+void MapView::moveFaces(std::span<const Vec3> vertices, std::span<const std::size_t> faces,
+                        std::span<const assets::TextureShift> shifts) {
+    if (!m_indoor || faces.empty()) {
+        return;
+    }
+    const auto changed = assets::moveIndoorFaces(
+        m_mesh, *m_indoor, vertices, faces, shifts, [this](std::string_view texture) -> std::optional<IVec2> {
+            const auto found = m_textureSizes.find(texture);
+            return found != m_textureSizes.end() ? found->second : std::nullopt;
+        });
+    m_scene->updateVertices(m_mesh, changed);
+}
+
+void MapView::update(const Camera& camera, float aspect, float hour, std::span<const Vec3> vertices,
+                     const MapViewOptions& options) {
+    m_visible.clear(); // every sector
+    m_cameraSector.reset();
+    if (m_indoor) {
+        m_cameraSector = findSector(*m_indoor, camera.position, vertices);
+        if (options.culling && m_cameraSector) {
+            m_visible = render::visibleSectors(*m_indoor, camera, aspect, *m_cameraSector, vertices);
+        }
+    }
+    m_nearLights = assets::nearestLights(m_lights, m_visible, camera.position, kMaxLights);
+    if (!m_indoor) {
+        if (const auto light = assets::partyLight(camera.position, hour)) {
+            m_nearLights.insert(m_nearLights.begin(), *light);
+        }
+    }
+}
+
+IndoorLighting MapView::lighting(float hour, bool enabled) const {
+    if (!m_indoor) {
+        return {.enabled = enabled, .lights = m_nearLights, .uniformDarkness = assets::outdoorDarkness(hour)};
+    }
+    return {.enabled = enabled, .lights = m_nearLights};
+}
+
+void MapView::draw(const Camera& camera, IVec2 viewport, double seconds, float hour,
+                   const MapViewOptions& options) {
+    if (m_background) {
+        const float brightness = options.lighting ? assets::outdoorSkyBrightness(hour) : 1.0f;
+        m_background->draw(camera, viewport, seconds, m_cloudFlow, m_waterFlow, brightness);
+    }
+    const IndoorLighting light = lighting(hour, options.lighting);
+    m_scene->draw(camera, viewport,
+                  {.seconds = seconds,
+                   .sectors = &m_visible,
+                   .textured = options.textured,
+                   .wireframe = options.wireframe,
+                   .portals = options.portals,
+                   .invisible = options.invisible,
+                   .lighting = light,
+                   .waterFlow = m_waterFlow});
+    if (options.sprites && m_billboards) {
+        m_billboards->draw(camera, m_sprites, m_catalog->frames(), seconds, m_visible, light);
+    }
+}
+
+std::size_t MapView::drawnSprites() const {
+    return m_billboards ? m_billboards->drawnSprites() : 0;
+}
+
+} // namespace mm6r::render

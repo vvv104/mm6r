@@ -10,6 +10,7 @@ mm6r_add_module(render
         imgui_layer.cpp
         indoor_scene.cpp
         portal_visibility.cpp
+        map_view.cpp
         sprite_billboards.cpp
         renderer.cpp
         outdoor_background.cpp
