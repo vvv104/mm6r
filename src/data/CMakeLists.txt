@@ -6,6 +6,7 @@ mm6r_add_module(data
         blv.cpp
         dlv.cpp
         evt.cpp
+        font.cpp
         house_table.cpp
         route.cpp
         lod_archive.cpp

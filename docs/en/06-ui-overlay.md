@@ -9,7 +9,7 @@ The world is rendered full-screen. The windows of MM6 — character, inventory, 
 - **The same windows, the same contents, the same navigation logic** as in the original. New windows may be added only for enhanced (e.g. a mastery cap indicator) and for settings.
 - **Resolution independence.** Layout in logical units against a reference height of 1080; UI scale is configurable (75–200%). Anchors: the default places of the main screen's elements are below; the player's own places are kept relative to the nearest corner or edge.
 - **Our own graphics.** Frames, buttons, icons come from the art pack (9-slice for frames). Until the art is ready — original elements from `icons.lod`, scaled.
-- **Texts come from the player's data.** Our own font (TTF/MSDF) supporting Latin and Cyrillic; the original bitmap fonts are not used.
+- **Texts come from the player's data.** Until our own font (TTF/MSDF, Latin and Cyrillic) is made with the art pack, texts are drawn with the original bitmap fonts of the player's `icons.lod` (`data::Font`, 03), scaled like the other original elements; the font is the player's data, as the texts are.
 - **Multilingual.** The reference is the English version of the original (ADR-0009). Game texts are taken from the data of the player's copy; our own interface strings (menus, settings, enhanced windows) are only by keys from `lang/<language>.json`, the base file is `lang/en.json`. No interface strings in code from the very first window; translations to other languages — milestone M13.
 - **Full-screen views** (house/shop/guild, dialog, spellbook, map) are modal and dim the world, but the world keeps rendering.
 
