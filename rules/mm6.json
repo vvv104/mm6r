@@ -26,5 +26,8 @@
   "newGame": {
     "map": "oute3.odm",
     "hour": 9
-  }
+  },
+  "arrivals": [
+    {"house": 48, "map": "outd3.odm", "position": [14317, 2696, 96], "yawDegrees": 180}
+  ]
 }

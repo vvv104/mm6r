@@ -98,8 +98,9 @@ core::Result<std::unique_ptr<InGame>> InGame::start(const assets::AssetCatalog& 
                                                     const game::MapSource& maps,
                                                     const rules::Movement& movement,
                                                     const rules::Travel& travel, const rules::Clock& clock,
-                                                    const rules::NewGame& newGame) {
+                                                    const rules::NewGame& newGame, rules::Arrivals arrivals) {
     std::unique_ptr<InGame> game(new InGame(catalog, maps, movement, travel, clock));
+    game->m_arrivals = std::move(arrivals);
     game->m_world.clock().setTime(0, newGame.hour);
     if (auto entered = game->m_world.enterAtStart(newGame.map); !entered) {
         return entered.error();
@@ -202,7 +203,13 @@ core::Result<void> InGame::update(float seconds) {
     // arrives on another map.
     if (m_journey) {
         const auto journey = *std::exchange(m_journey, std::nullopt);
-        if (auto travelled = m_world.travel(journey.map->file, journey.days); !travelled) {
+        std::optional<game::Placement> arrival;
+        if (const auto* house = m_world.house(); house != nullptr) {
+            if (const auto* at = m_arrivals.find(house->number, journey.map->file); at != nullptr) {
+                arrival = game::Placement{.position = at->position, .yaw = at->yaw};
+            }
+        }
+        if (auto travelled = m_world.travel(journey.map->file, journey.days, arrival); !travelled) {
             return travelled.error();
         }
         m_choice = 0;

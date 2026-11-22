@@ -463,6 +463,14 @@ TEST_CASE("World::travel passes the days on the road and arrives at the Party St
     CHECK(world.clock().day() == 5);
     CHECK(world.clock().hour() == doctest::Approx(10.5f));
     CHECK(world.party().position.x == doctest::Approx(-3000.0f));
+
+    // Where the rules say the journey arrives, it arrives there.
+    REQUIRE(world.enter("d01.blv", {}).ok());
+    REQUIRE(world.act({100.0f, 0.0f, 100.0f}, {-1.0f, 0.0f, 0.0f}, 384.0f));
+    REQUIRE(world.travel("oute3.odm", 2, Placement{.position = {700.0f, 800.0f, 0.0f}, .yaw = 1.0f}).ok());
+    CHECK(world.party().position.x == doctest::Approx(700.0f));
+    CHECK(world.party().position.y == doctest::Approx(800.0f));
+    CHECK(world.party().yaw == doctest::Approx(1.0f));
 }
 
 TEST_CASE("World enters a map by its file name") {

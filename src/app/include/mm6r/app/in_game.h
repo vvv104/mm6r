@@ -11,6 +11,7 @@
 #include "mm6r/platform/window.h"
 #include "mm6r/render/camera.h"
 #include "mm6r/render/map_view.h"
+#include "mm6r/rules/arrivals.h"
 #include "mm6r/rules/clock.h"
 #include "mm6r/rules/movement.h"
 #include "mm6r/rules/new_game.h"
@@ -33,7 +34,8 @@ class InGame {
 public:
     static core::Result<std::unique_ptr<InGame>>
     start(const assets::AssetCatalog& catalog, const game::MapSource& maps, const rules::Movement& movement,
-          const rules::Travel& travel, const rules::Clock& clock, const rules::NewGame& newGame);
+          const rules::Travel& travel, const rules::Clock& clock, const rules::NewGame& newGame,
+          rules::Arrivals arrivals = {});
 
     // Returns whether the event was used up: Escape in a house leaves it.
     bool handleEvent(const platform::Event& event);
@@ -83,6 +85,7 @@ private:
     float m_messageSeconds = 0.0f;   // how long it stays shown
     std::size_t m_choice = 0;        // the topic picked in a house
     std::optional<Choice> m_journey; // picked, to take in the next update
+    rules::Arrivals m_arrivals;      // where journeys put the party
 };
 
 } // namespace mm6r::app

@@ -77,11 +77,12 @@ public:
     // an error if the map has none.
     core::Result<void> enterAtStart(std::string_view file);
 
-    // A journey of a stable or boat (data/route.h): `days` pass, and the
-    // party, out of the house, arrives on map `file` at its Party Start (where
-    // the original puts it is not known yet). On failure the world and its
-    // clock are left as they were.
-    core::Result<void> travel(std::string_view file, int days);
+    // A journey of a stable or boat (data/route.h): `days` pass, the hour of
+    // the day kept, and the party, out of the house, arrives on map `file` at
+    // `arrival` (rules/arrivals.h), or at its Party Start without one. On
+    // failure the world and its clock are left as they were.
+    core::Result<void> travel(std::string_view file, int days,
+                              std::optional<Placement> arrival = std::nullopt);
 
     // Lower-case file name of the current map; empty before the first enter.
     [[nodiscard]] const std::string& mapFile() const noexcept { return m_file; }
