@@ -15,6 +15,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 
 namespace mm6r::app {
 
@@ -22,13 +23,31 @@ namespace {
 
 constexpr u32 kClearColor = 0x1a2433ff;
 
-// The directory with the player's game data: the first argument, else
-// MM6R_DATA_PATH.
-std::optional<std::filesystem::path> gameDirectory(int argc, char** argv) {
-    const std::span<char*> args(argv, static_cast<std::size_t>(argc));
-    if (args.size() > 1) {
-        return std::filesystem::path(args[1]);
+// The command line: mm6r [--map=<file>] [<game dir>].
+struct Arguments {
+    std::optional<std::filesystem::path> gameDir; // else MM6R_DATA_PATH
+    std::string map;                              // a new game starts there instead (testing)
+    bool valid = true;
+};
+
+Arguments parseArguments(int argc, char** argv) {
+    constexpr std::string_view kMapOption = "--map=";
+    Arguments result;
+    for (const char* arg : std::span<char*>(argv, static_cast<std::size_t>(argc)).subspan(1)) {
+        const std::string_view text(arg);
+        if (text.starts_with(kMapOption)) {
+            result.map = text.substr(kMapOption.size());
+        } else if (!result.gameDir && !text.starts_with("-")) {
+            result.gameDir = std::filesystem::path(text);
+        } else {
+            result.valid = false;
+        }
     }
+    return result;
+}
+
+// MM6R_DATA_PATH, if set.
+std::optional<std::filesystem::path> dataPathVariable() {
     std::string value;
 #if defined(_MSC_VER)
     char* buffer = nullptr;
@@ -57,9 +76,10 @@ int run(int argc, char** argv) {
         return 1;
     };
 
-    const auto gameDir = gameDirectory(argc, argv);
-    if (!gameDir) {
-        log->critical("usage: mm6r <game dir> (or set MM6R_DATA_PATH)");
+    const Arguments args = parseArguments(argc, argv);
+    const auto gameDir = args.gameDir ? args.gameDir : dataPathVariable();
+    if (!args.valid || !gameDir) {
+        log->critical("usage: mm6r [--map=<file.odm|file.blv>] <game dir> (or set MM6R_DATA_PATH)");
         return 2;
     }
     // The rules of the source tree until the game is packaged (M14).
@@ -68,9 +88,12 @@ int run(int argc, char** argv) {
     if (!movement) {
         return fail(movement.error());
     }
-    const auto newGame = rules::loadNewGame(rulesFile);
+    auto newGame = rules::loadNewGame(rulesFile);
     if (!newGame) {
         return fail(newGame.error());
+    }
+    if (!args.map.empty()) {
+        newGame.value().map = args.map;
     }
     const auto catalog = assets::AssetCatalog::open(*gameDir);
     if (!catalog) {
