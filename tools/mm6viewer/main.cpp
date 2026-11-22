@@ -26,7 +26,7 @@
 #include "mm6r/render/sprite_billboards.h"
 #include "mm6r/render/texture.h"
 #include "mm6r/rules/movement.h"
-#include "mm6r/tools/asset_catalog.h"
+#include "mm6r/assets/asset_catalog.h"
 
 #include <glm/mat4x4.hpp>
 #include <glm/vec4.hpp>
@@ -52,7 +52,7 @@
 
 namespace {
 
-using mm6r::tools::AssetCatalog;
+using mm6r::assets::AssetCatalog;
 namespace render = mm6r::render;
 
 // Decodes each texture of a map once, for both its size and its levels.

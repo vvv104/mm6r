@@ -1,5 +1,6 @@
 mm6r_add_module(assets
     SOURCES
+        asset_catalog.cpp
         indoor_lighting.cpp
         indoor_mesh.cpp
         indoor_sprites.cpp
