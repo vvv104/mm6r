@@ -5,8 +5,10 @@
 #include "mm6r/data/house_table.h"
 #include "mm6r/data/lod_archive.h"
 #include "mm6r/data/lod_entry.h"
+#include "mm6r/data/map_stats.h"
 #include "mm6r/data/npc_table.h"
 #include "mm6r/data/numbered_text.h"
+#include "mm6r/data/route.h"
 
 #include <doctest/doctest.h>
 
@@ -112,4 +114,37 @@ TEST_CASE("data: the houses of 2DEvents.txt are those the map scripts enter" *
 
     const auto text = mm6r::data::NumberedText::parse(tableOf(icons.value(), "global.txt"));
     CHECK(text.at(414).find("%d") != std::string_view::npos); // the opening hours of a closed house
+}
+
+TEST_CASE("data: the routes of stables and boats parse and lead to maps" *
+          doctest::skip(!mm6r::test::hasData())) {
+    const auto icons = LodArchive::open(*mm6r::test::dataPath() / "data" / "icons.lod");
+    REQUIRE(icons.ok());
+    const auto houses = mm6r::data::HouseTable::parse(tableOf(icons.value(), "2devents.txt"));
+    const auto maps = mm6r::data::MapStats::parse(tableOf(icons.value(), "mapstats.txt"));
+    std::size_t transports = 0;
+    std::size_t routes = 0;
+    std::set<std::string> lost;
+    for (const auto& house : houses.houses()) {
+        if (house.type != "Stables" && house.type != "Boats") {
+            continue;
+        }
+        ++transports;
+        for (const auto& note : house.notes) {
+            const auto route = mm6r::data::parseRoute(note);
+            // Every note is a route but the free text of the boat Enterprise.
+            CHECK_MESSAGE((route.has_value() || note.empty() || house.number == 68), house.name, ": ", note);
+            if (!route) {
+                continue;
+            }
+            ++routes;
+            if (mm6r::data::routeMap(*route, maps) == nullptr) {
+                lost.insert(route->destination);
+            }
+        }
+    }
+    CHECK(transports == 21);
+    CHECK(routes == 36);
+    // Only "Island North", noted without its area, names no map.
+    CHECK(lost == std::set<std::string>{"Island North"});
 }
