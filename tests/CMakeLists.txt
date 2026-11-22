@@ -42,6 +42,7 @@ add_executable(mm6r_tests
     unit/data/test_tile_table.cpp
     unit/game/test_collision.cpp
     unit/game/test_doors.cpp
+    unit/game/test_fixed_step.cpp
     unit/game/test_outdoor_grid.cpp
     unit/game/test_party_motion.cpp
     unit/game/test_world.cpp

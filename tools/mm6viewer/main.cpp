@@ -14,6 +14,7 @@
 #include "mm6r/data/sprite_frames.h"
 #include "mm6r/game/collision.h"
 #include "mm6r/game/doors.h"
+#include "mm6r/game/fixed_step.h"
 #include "mm6r/game/party_motion.h"
 #include "mm6r/platform/window.h"
 #include "mm6r/render/camera.h"
@@ -260,10 +261,14 @@ public:
             return;
         }
         m_mapSeconds += static_cast<double>(deltaSeconds);
-        moveDoors(deltaSeconds);
+        // Doors and the party move in fixed steps of the simulation.
+        const int steps = m_clock.advance(static_cast<double>(deltaSeconds));
+        for (int step = 0; step < steps; ++step) {
+            moveDoors(m_clock.seconds());
+        }
         const auto axis = [](bool plus, bool minus) { return (plus ? 1.0f : 0.0f) - (minus ? 1.0f : 0.0f); };
         if (m_walk && m_movement) {
-            walk(deltaSeconds, *m_movement);
+            walk(steps, *m_movement);
         } else {
             const float step = kCameraSpeed * (m_fast ? kFastFactor : 1.0f) * deltaSeconds;
             m_camera.move(axis(m_forward, m_back) * step, axis(m_right, m_left) * step,
@@ -334,13 +339,16 @@ public:
             m_body = {};
             m_body.placement.position = m_camera.position - mm6r::Vec3(0.0f, 0.0f, m_movement->eyeHeight);
             m_body.placement.yaw = m_camera.yaw;
+            m_previous = m_body.placement;
+            m_shownYaw = m_camera.yaw;
         }
     }
 
     // The party walks on the terrain and the models of an outdoor map or the
-    // floors of an indoor one, kept out of walls, trees and monsters. Steps of
-    // at most 1/60 s.
-    void walk(float deltaSeconds, const mm6r::rules::Movement& movement) {
+    // floors of an indoor one, kept out of walls, trees and monsters, by
+    // `steps` steps of the simulation; the camera is placed between the last
+    // two of them as far as the time has gone past the last.
+    void walk(int steps, const mm6r::rules::Movement& movement) {
         const auto axis = [](bool plus, bool minus) { return (plus ? 1.0f : 0.0f) - (minus ? 1.0f : 0.0f); };
         const mm6r::game::MotionInput input{.forward =
                                                 axis(m_forward || m_arrowForward, m_back || m_arrowBack),
@@ -359,13 +367,18 @@ public:
                 .pushOut = {},
                 .ceiling = {}};
         }();
-        m_body.placement.yaw = m_camera.yaw; // the mouse turns the party too
-        constexpr float kStep = 1.0f / 60.0f;
-        for (float left = std::min(deltaSeconds, 0.25f); left > 0.0f; left -= kStep) {
-            mm6r::game::stepParty(m_body, input, movement, std::min(left, kStep), around);
+        // The mouse turns the party at once, between steps too.
+        const float mouseTurn = m_camera.yaw - m_shownYaw;
+        m_body.placement.yaw += mouseTurn;
+        m_previous.yaw += mouseTurn;
+        for (int step = 0; step < steps; ++step) {
+            m_previous = m_body.placement;
+            mm6r::game::stepParty(m_body, input, movement, m_clock.seconds(), around);
         }
-        m_camera.position = m_body.placement.position + mm6r::Vec3(0.0f, 0.0f, movement.eyeHeight);
-        m_camera.yaw = m_body.placement.yaw;
+        const auto shown = mm6r::game::interpolate(m_previous, m_body.placement, m_clock.alpha());
+        m_camera.position = shown.position + mm6r::Vec3(0.0f, 0.0f, movement.eyeHeight);
+        m_camera.yaw = shown.yaw;
+        m_shownYaw = m_camera.yaw;
     }
 
     // Between Renderer::beginFrame and the ImGui layer.
@@ -1077,7 +1090,10 @@ private:
     mm6r::assets::WorldMesh m_mesh;                  // of an open indoor map, as drawn
     std::map<std::string, std::optional<mm6r::IVec2>, std::less<>> m_textureSizes; // for rebuilding the mesh
     bool m_walk = false;
-    mm6r::game::PartyBody m_body;
+    mm6r::game::FixedStep m_clock;    // steps of the simulation
+    mm6r::game::PartyBody m_body;     // after the last step
+    mm6r::game::Placement m_previous; // before the last step
+    float m_shownYaw = 0.0f;          // of the camera as last placed
     bool m_turnLeft = false;
     bool m_turnRight = false;
     bool m_arrowForward = false;
