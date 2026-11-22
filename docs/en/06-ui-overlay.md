@@ -69,6 +69,10 @@ What the left button does on the main screen of the original (checked on the sam
 | Game options | The game menu: resume, controls, new, load, save, quit | Kept |
 | A door in the world | Enters the house: its screen replaces the view and the right panel (the house's name, its NPC, topics) | The house screen as in "Decision" |
 
+## The house screen (M6)
+
+Entering a house, its screen replaces the view of the world, which comes back as it was on leaving (`app::HouseScreen`). Where the original shows the house's video in the frame of the view, mm6r shows it over the whole screen, as it shows the world: the video named by the house's picture (`rules::HouseVideos`, 08) from `anims/*.vid`, played on and looped, covering the screen with its proportions kept. The original's right panel is drawn on it, semi-transparent, laid out against the original's 640x480 (its 172 pixels on the right) and scaled to the screen's height: the house's name, a portrait, the proprietor (GLOBAL.TXT "%s the %s"), the journeys of the day and the topics (the picked one yellow), "Exit Building" at the bottom; what was said is on a band at the bottom of the interior. Texts are the player's data in the player's fonts (`ARRUS.FNT`). The portrait is that of the first of the people in the house; where the original takes its proprietors' portraits from is not in the tables (open-questions.md). Until the UI framework (M7) the screen is laid out in code, and picked with the keyboard (Up, Down, Enter, Escape).
+
 ## Implementation
 
 - Our own retained-mode UI on bgfx (not ImGui — that is for debugging only).

@@ -23,6 +23,11 @@ constexpr float kMessageSeconds = 4.0f;
 // How long what people say in a house stays there.
 constexpr float kTalkSeconds = 60.0f;
 
+// The font of the interface's texts (icons.lod).
+constexpr std::string_view kFont = "arrus.fnt";
+// GLOBAL.TXT: a proprietor and their title ("%s the %s").
+constexpr std::size_t kOwnerText = 429;
+
 // GLOBAL.TXT: how the game names leaving a house; the weekdays from Sunday,
 // the months, the halves of the day.
 constexpr std::size_t kExitBuildingText = 80;
@@ -33,34 +38,6 @@ constexpr std::array<std::size_t, 7> kWeekdayText{222, 145, 230, 243, 227, 91, 1
 constexpr std::size_t kFirstMonthText = 415;
 constexpr std::size_t kAmText = 472;
 constexpr std::size_t kPmText = 473;
-
-// How wide the lines of the temporary text screens are, in characters.
-constexpr std::size_t kTextColumns = 100;
-
-// `text` broken into lines of at most `columns` characters at spaces.
-std::vector<std::string> wrapped(std::string_view text, std::size_t columns) {
-    std::vector<std::string> lines;
-    std::string line;
-    std::size_t at = 0;
-    while (at < text.size()) {
-        const auto space = text.find(' ', at);
-        const auto word =
-            text.substr(at, space == std::string_view::npos ? std::string_view::npos : space - at);
-        if (!line.empty() && line.size() + 1 + word.size() > columns) {
-            lines.push_back(std::move(line));
-            line.clear();
-        }
-        if (!line.empty()) {
-            line += ' ';
-        }
-        line += word;
-        at = space == std::string_view::npos ? text.size() : space + 1;
-    }
-    if (!line.empty()) {
-        lines.push_back(std::move(line));
-    }
-    return lines;
-}
 
 // `pattern` (a string of GLOBAL.TXT) with its %d and %s filled with `values`
 // in order.
@@ -94,13 +71,24 @@ InGame::InGame(const assets::AssetCatalog& catalog, const game::MapSource& maps,
                const rules::Movement& movement, const rules::Travel& travel, const rules::Clock& clock)
     : m_catalog(&catalog), m_maps(&maps), m_world(maps, travel, clock), m_movement(movement) {}
 
-core::Result<std::unique_ptr<InGame>> InGame::start(const assets::AssetCatalog& catalog,
-                                                    const game::MapSource& maps,
-                                                    const rules::Movement& movement,
-                                                    const rules::Travel& travel, const rules::Clock& clock,
-                                                    const rules::NewGame& newGame, rules::Arrivals arrivals) {
+core::Result<std::unique_ptr<InGame>>
+InGame::start(const assets::AssetCatalog& catalog, const game::MapSource& maps,
+              const rules::Movement& movement, const rules::Travel& travel, const rules::Clock& clock,
+              const rules::NewGame& newGame, rules::Arrivals arrivals, rules::HouseVideos houseVideos) {
     std::unique_ptr<InGame> game(new InGame(catalog, maps, movement, travel, clock));
     game->m_arrivals = std::move(arrivals);
+    game->m_houseVideos = std::move(houseVideos);
+    auto canvas = render::Canvas::create();
+    if (!canvas) {
+        return canvas.error();
+    }
+    game->m_canvas = std::move(canvas).value();
+    const auto font = catalog.font(kFont);
+    if (!font) {
+        return font.error();
+    }
+    game->m_font = assets::FontAtlas::build(font.value());
+    game->m_fontTexture = render::Texture(game->m_font->image(), render::Texture::Filter::Linear);
     game->m_world.clock().setTime(0, newGame.hour);
     if (auto entered = game->m_world.enterAtStart(newGame.map); !entered) {
         return entered.error();
@@ -217,6 +205,23 @@ core::Result<void> InGame::update(float seconds) {
     }
     // In a house the party stands where it entered: no acting, no walking.
     const bool inside = m_world.house() != nullptr;
+    if (const auto* house = m_world.house(); house == nullptr) {
+        m_houseScreen.reset();
+        m_screenHouse = 0;
+    } else if (!m_houseScreen || m_screenHouse != house->number) {
+        // The portrait of the first of the people in it (NPCdata.txt); where
+        // the proprietor's comes from is not known yet (open-questions.md).
+        const auto people = m_world.people();
+        const auto portrait =
+            people.empty() ? std::string{} : std::format("NPC{:03}", people.front()->picture);
+        m_houseScreen = HouseScreen::open(*m_catalog, m_houseVideos.of(house->picture), portrait);
+        m_screenHouse = house->number;
+    }
+    if (m_houseScreen) {
+        if (auto played = m_houseScreen->update(seconds); !played) {
+            return played.error();
+        }
+    }
     if (m_controls.takeAct() && !inside) {
         m_world.act(m_camera.position, m_camera.forward(), m_movement.reach);
     }
@@ -268,40 +273,42 @@ void InGame::placeCamera() {
     m_camera.yaw = shown.yaw;
 }
 
+HouseContent InGame::houseContent(const std::vector<Choice>& list) const {
+    const auto* house = m_world.house();
+    HouseContent content;
+    content.name = house->name;
+    if (!house->owner.empty()) {
+        content.owner = filled(m_maps->text().at(kOwnerText), {house->owner, house->title});
+    }
+    if (offersJourneys() && std::ranges::none_of(list, [](const Choice& c) { return c.map != nullptr; })) {
+        content.notice = m_maps->text().at(kNoJourneyText);
+    }
+    for (const auto& choice : list) {
+        content.choices.push_back(choice.label);
+    }
+    content.selected = m_choice;
+    if (m_messageSeconds > 0.0f) {
+        content.message = m_message;
+    }
+    content.exit = m_maps->text().at(kExitBuildingText);
+    return content;
+}
+
 void InGame::draw(IVec2 viewport) {
     if (viewport.x > 0 && viewport.y > 0) {
         m_aspect = static_cast<float>(viewport.x) / static_cast<float>(viewport.y);
+    }
+    m_canvas->begin(viewport);
+    // A house's screen replaces the view of the world while the party is in it.
+    if (m_world.house() != nullptr && m_houseScreen) {
+        m_houseScreen->draw(*m_canvas, viewport, *m_font, m_fontTexture, houseContent(choices()));
+        return;
     }
     m_view->draw(m_camera, viewport, m_mapSeconds, m_world.clock().hour(), m_options);
     // The minimal HUD: the name of the map as the game's data gives it.
     const auto name = m_catalog->mapStats().nameOf(m_world.mapFile());
     render::Renderer::text({1, 1}, name ? *name : m_world.mapFile());
     render::Renderer::text({1, 2}, timeText(m_world.clock().date(), m_maps->text()));
-    if (const auto* house = m_world.house(); house != nullptr) {
-        // The temporary screen of a house: what the data says of it, the
-        // people in it and their topics, and what was last said.
-        render::Renderer::text({1, 3}, house->name);
-        render::Renderer::text({1, 4}, house->owner + ", " + house->title);
-        render::Renderer::text({1, 5}, house->type);
-        int row = 7;
-        const auto list = choices();
-        if (offersJourneys() &&
-            std::ranges::none_of(list, [](const Choice& c) { return c.map != nullptr; })) {
-            render::Renderer::text({1, row++}, m_maps->text().at(kNoJourneyText));
-        }
-        for (std::size_t i = 0; i < list.size(); ++i) {
-            render::Renderer::text({1, row++},
-                                   std::format("{}{}", i == m_choice ? "> " : "  ", list[i].label));
-        }
-        render::Renderer::text({1, ++row}, m_maps->text().at(kExitBuildingText));
-        row += 2;
-        if (m_messageSeconds > 0.0f) {
-            for (const auto& line : wrapped(m_message, kTextColumns)) {
-                render::Renderer::text({1, row++}, line);
-            }
-        }
-        return;
-    }
     if (!m_hint.empty()) {
         render::Renderer::text({1, 3}, m_hint);
     }

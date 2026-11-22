@@ -2,6 +2,7 @@ mm6r_add_module(app
     SOURCES
         app.cpp
         controls.cpp
+        house_screen.cpp
         in_game.cpp
     DEPS
         mm6r::core
