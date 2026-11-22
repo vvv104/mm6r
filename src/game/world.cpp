@@ -88,19 +88,19 @@ Result<bool> World::crossEdge() {
     if (map == nullptr) {
         return false;
     }
-    const auto step = stepOut(m_body.placement.position);
+    const auto step = stepOut(m_body.placement.position, m_travel.edge);
     if (!step) {
         return false;
     }
     Vec3 held = m_body.placement.position;
-    held.x = std::clamp(held.x, -kOutdoorHalfSize, kOutdoorHalfSize);
-    held.y = std::clamp(held.y, -kOutdoorHalfSize, kOutdoorHalfSize);
+    held.x = std::clamp(held.x, -m_travel.edge, m_travel.edge);
+    held.y = std::clamp(held.y, -m_travel.edge, m_travel.edge);
     const auto neighbour = neighbourMap(m_file, *step);
     if (!neighbour || overWater(map->geometry, m_maps->tiles(), held)) {
         m_body.placement.position = held;
         return false;
     }
-    const Placement arrival{.position = arrivalPosition(m_body.placement.position, *step),
+    const Placement arrival{.position = arrivalPosition(m_body.placement.position, *step, m_travel),
                             .yaw = m_body.placement.yaw};
     if (auto entered = enter(*neighbour, arrival); !entered) {
         return entered.error();

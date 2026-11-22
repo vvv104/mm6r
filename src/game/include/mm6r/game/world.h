@@ -7,6 +7,7 @@
 #include "mm6r/game/doors.h"
 #include "mm6r/game/map_source.h"
 #include "mm6r/rules/movement.h"
+#include "mm6r/rules/travel.h"
 
 #include <optional>
 #include <string>
@@ -49,7 +50,8 @@ struct StepResult {
 // its static part and initial state, and the party in it.
 class World {
 public:
-    explicit World(const MapSource& maps) : m_maps(&maps) {}
+    // `travel`: where the party goes from one outdoor map to the next.
+    World(const MapSource& maps, const rules::Travel& travel) : m_maps(&maps), m_travel(travel) {}
 
     // Loads the map `file` (as MapStats.txt names it: <name>.odm or
     // <name>.blv, any letter case) and puts the party at `placement`, at rest. On
@@ -99,6 +101,7 @@ public:
 
 private:
     const MapSource* m_maps;
+    rules::Travel m_travel;
     std::string m_file;
     std::variant<std::monostate, data::OutdoorMapFiles, data::IndoorMapFiles> m_map;
     Collider m_collider;

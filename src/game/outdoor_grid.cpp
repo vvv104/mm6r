@@ -17,19 +17,19 @@ char lowerAscii(char c) {
     return (c >= 'A' && c <= 'Z') ? static_cast<char>(c - 'A' + 'a') : c;
 }
 
-int axisOut(float coordinate) {
-    if (coordinate > kOutdoorHalfSize) {
+int axisOut(float coordinate, float edge) {
+    if (coordinate > edge) {
         return 1;
     }
-    return coordinate < -kOutdoorHalfSize ? -1 : 0;
+    return coordinate < -edge ? -1 : 0;
 }
 
-float axisArrival(float coordinate, int step) {
-    constexpr float kInside = kOutdoorHalfSize - kArrivalInset;
+float axisArrival(float coordinate, int step, const rules::Travel& travel) {
+    const float inside = travel.edge - travel.arrivalInset;
     if (step == 0) {
-        return std::clamp(coordinate, -kInside, kInside);
+        return std::clamp(coordinate, -inside, inside);
     }
-    return step > 0 ? -kInside : kInside;
+    return step > 0 ? -inside : inside;
 }
 
 } // namespace
@@ -52,8 +52,8 @@ std::optional<std::string> neighbourMap(std::string_view file, GridStep step) {
     return name;
 }
 
-std::optional<GridStep> stepOut(Vec3 position) {
-    const GridStep step{.east = axisOut(position.x), .north = axisOut(position.y)};
+std::optional<GridStep> stepOut(Vec3 position, float edge) {
+    const GridStep step{.east = axisOut(position.x, edge), .north = axisOut(position.y, edge)};
     if (step == GridStep{}) {
         return std::nullopt;
     }
@@ -77,8 +77,9 @@ bool overWater(const data::OdmMap& map, const data::TileTable& tiles, Vec3 posit
     return tile < entries.size() && entries[tile].water();
 }
 
-Vec3 arrivalPosition(Vec3 position, GridStep step) {
-    return {axisArrival(position.x, step.east), axisArrival(position.y, step.north), position.z};
+Vec3 arrivalPosition(Vec3 position, GridStep step, const rules::Travel& travel) {
+    return {axisArrival(position.x, step.east, travel), axisArrival(position.y, step.north, travel),
+            position.z};
 }
 
 } // namespace mm6r::game
