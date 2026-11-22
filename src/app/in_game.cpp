@@ -119,6 +119,7 @@ core::Result<void> InGame::showMap() {
     }
     m_view = std::move(view).value();
     m_mapSeconds = 0.0;
+    m_shownLoads = m_world.mapLoads();
     m_message.clear();
     m_messageSeconds = 0.0f;
     m_previous = m_world.party();
@@ -213,14 +214,17 @@ core::Result<void> InGame::update(float seconds) {
             return travelled.error();
         }
         m_choice = 0;
-        if (auto shown = showMap(); !shown) {
-            return shown.error();
-        }
     }
     // In a house the party stands where it entered: no acting, no walking.
     const bool inside = m_world.house() != nullptr;
     if (m_controls.takeAct() && !inside) {
         m_world.act(m_camera.position, m_camera.forward(), m_movement.reach);
+    }
+    // A journey or an event took the party into another map.
+    if (m_world.mapLoads() != m_shownLoads) {
+        if (auto shown = showMap(); !shown) {
+            return shown.error();
+        }
     }
 
     const int steps = m_clock.advance(static_cast<double>(seconds));
@@ -231,7 +235,7 @@ core::Result<void> InGame::update(float seconds) {
         if (!stepped) {
             return stepped.error();
         }
-        if (stepped.value().mapChanged) {
+        if (stepped.value().mapChanged || m_world.mapLoads() != m_shownLoads) {
             if (auto shown = showMap(); !shown) {
                 return shown.error();
             }

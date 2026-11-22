@@ -397,6 +397,84 @@ TEST_CASE("World moves its clock on with every step") {
     CHECK(world.clock().hour() == doctest::Approx(9.0f + (1.0f / 60.0f))); // a game minute in 2 s
 }
 
+namespace {
+
+// The arguments of a MoveToMap record: x, y, z, yaw, no pitch or speed, no
+// entrance or dialog, and the map ("0": the same).
+std::vector<int> moveArgs(std::int32_t x, std::int32_t y, std::int32_t z, std::int32_t yaw,
+                          std::string_view map) {
+    std::vector<int> args;
+    for (const std::int32_t value : {x, y, z, yaw, 0, 0}) {
+        for (unsigned i = 0; i < 4; ++i) {
+            args.push_back(static_cast<int>((static_cast<std::uint32_t>(value) >> (8U * i)) & 0xFFU));
+        }
+    }
+    args.push_back(0);
+    args.push_back(0);
+    for (const char c : map) {
+        args.push_back(c);
+    }
+    args.push_back(0);
+    return args;
+}
+
+// A room whose clickable door runs event 5: a MoveToMap with `move`.
+FakeMaps roomWithMove(const std::vector<int>& move) {
+    FakeMaps maps;
+    maps.indoorMap = doorRoom(mm6r::data::BlvFace::kClickable);
+    // A record: length, event 5, step 0, the opcode, the arguments.
+    std::vector<std::byte> script;
+    script.push_back(static_cast<std::byte>(4 + move.size()));
+    script.push_back(std::byte{5});
+    script.push_back(std::byte{0});
+    script.push_back(std::byte{0});
+    script.push_back(static_cast<std::byte>(mm6r::data::EvtOp::MoveToMap));
+    for (const int value : move) {
+        script.push_back(static_cast<std::byte>(value));
+    }
+    maps.scripts.emplace_back(
+        "d01", mm6r::game::MapScript{.events = mm6r::data::EvtScript::parse(script, "d01.evt").value(),
+                                     .strings = {}});
+    return maps;
+}
+
+} // namespace
+
+TEST_CASE("World moves the party where an event sends it, on the same map") {
+    const auto maps = roomWithMove(moveArgs(250, -40, 0, 512, "0"));
+    World world(maps, kTravel);
+    REQUIRE(world.enter("d01.blv", {}).ok());
+    const auto loads = world.mapLoads();
+    REQUIRE(world.act({100.0f, 0.0f, 100.0f}, {-1.0f, 0.0f, 0.0f}, 384.0f));
+    CHECK(world.mapFile() == "d01.blv");
+    CHECK(world.mapLoads() == loads);
+    CHECK(world.party().position.x == doctest::Approx(250.0f));
+    CHECK(world.party().position.y == doctest::Approx(-40.0f));
+    CHECK(world.party().yaw == doctest::Approx(std::numbers::pi_v<float> / 2.0f));
+}
+
+TEST_CASE("World takes the party into another map where an event sends it") {
+    const auto maps = roomWithMove(moveArgs(-1000, 2000, 30, 1024, "OutE3.Odm"));
+    World world(maps, kTravel);
+    REQUIRE(world.enter("d01.blv", {}).ok());
+    const auto loads = world.mapLoads();
+    REQUIRE(world.act({100.0f, 0.0f, 100.0f}, {-1.0f, 0.0f, 0.0f}, 384.0f));
+    CHECK(world.mapFile() == "oute3.odm");
+    CHECK(world.mapLoads() == loads + 1);
+    CHECK(world.party().position.x == doctest::Approx(-1000.0f));
+    CHECK(world.party().position.y == doctest::Approx(2000.0f));
+    CHECK(world.party().yaw == doctest::Approx(std::numbers::pi_v<float>));
+}
+
+TEST_CASE("World leaves the party where it is when the map an event sends it to is missing") {
+    const auto maps = roomWithMove(moveArgs(-1000, 2000, 30, 1024, "nowhere.odm"));
+    World world(maps, kTravel);
+    REQUIRE(world.enter("d01.blv", {.position = {100.0f, 0.0f, 0.0f}}).ok());
+    REQUIRE(world.act({100.0f, 0.0f, 100.0f}, {-1.0f, 0.0f, 0.0f}, 384.0f));
+    CHECK(world.mapFile() == "d01.blv");
+    CHECK(world.party().position.x == doctest::Approx(100.0f));
+}
+
 TEST_CASE("partyStart finds the Party Start decoration of a map") {
     mm6r::data::BlvDecoration tree;
     tree.name = "Tree";
@@ -700,6 +778,20 @@ TEST_CASE("game: the doors and shops of New Sorpigal show their hints" *
     }
     CHECK(clickable > 20);
     CHECK(hinted * 10 >= clickable * 9);
+}
+
+TEST_CASE("game: the events of New Sorpigal take the party into Gharik's Forge and back" *
+          doctest::skip(!mm6r::test::hasData())) {
+    const auto maps = mm6r::game::LodMapSource::open(*mm6r::test::dataPath());
+    REQUIRE(maps.ok());
+    World world(maps.value(), kTravel);
+    REQUIRE(world.enterAtStart("OutE3.Odm").ok());
+    world.runEvent(103); // the entrance of the forge
+    CHECK(world.mapFile() == "d18.blv");
+    world.runEvent(90); // its way out
+    CHECK(world.mapFile() == "oute3.odm");
+    CHECK(world.party().position.x == doctest::Approx(15585.0f));
+    CHECK(world.party().position.y == doctest::Approx(11125.0f));
 }
 
 TEST_CASE("game: World loads the maps of games.lod" * doctest::skip(!mm6r::test::hasData())) {

@@ -86,6 +86,7 @@ private:
     std::size_t m_choice = 0;        // the topic picked in a house
     std::optional<Choice> m_journey; // picked, to take in the next update
     rules::Arrivals m_arrivals;      // where journeys put the party
+    std::uint32_t m_shownLoads = 0;  // World::mapLoads of the map shown
 };
 
 } // namespace mm6r::app

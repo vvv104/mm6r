@@ -2,7 +2,9 @@
 
 #include <doctest/doctest.h>
 
+#include <array>
 #include <cstddef>
+#include <cstdint>
 #include <initializer_list>
 #include <ostream>
 #include <string>
@@ -67,6 +69,31 @@ TEST_CASE("evtOpInfo describes the opcodes of MM6") {
     CHECK(evtOpInfo(6).value_or(mm6r::data::EvtOpInfo{}).endsWithText);
     CHECK_FALSE(evtOpInfo(0).has_value());
     CHECK_FALSE(evtOpInfo(44).has_value());
+}
+
+TEST_CASE("moveToMapOf reads where a step sends the party") {
+    mm6r::data::EvtStep step;
+    step.op = static_cast<std::uint8_t>(EvtOp::MoveToMap);
+    // x 601, y -2 (0xFFFFFFFE), z 177, yaw 1400, pitch 0, speed 0, entrance 171, dialog 5, "D01.blv".
+    step.args = bytes({0x59, 0x02, 0, 0, 0xFE, 0xFF, 0xFF, 0xFF, 177, 0,   0,   0,   0x78, 0x05, 0,   0, 0, 0,
+                       0,    0,    0, 0, 0,    0,    171,  5,    'D', '0', '1', '.', 'b',  'l',  'v', 0});
+    const auto move = mm6r::data::moveToMapOf(step);
+    REQUIRE(move.has_value());
+    CHECK(move->position == std::array<std::int32_t, 3>{601, -2, 177});
+    CHECK(move->yaw == 1400);
+    CHECK(move->entrance == 171);
+    CHECK(move->dialog == 5);
+    CHECK(move->map == "D01.blv");
+
+    // "0" names the map the party is on.
+    step.args = bytes({0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, '0', 0});
+    REQUIRE(mm6r::data::moveToMapOf(step).has_value());
+    CHECK(mm6r::data::moveToMapOf(step)->map.empty());
+
+    step.args.resize(20);
+    CHECK_FALSE(mm6r::data::moveToMapOf(step).has_value());
+    step.op = static_cast<std::uint8_t>(EvtOp::Exit);
+    CHECK_FALSE(mm6r::data::moveToMapOf(step).has_value());
 }
 
 TEST_CASE("parseEvtStrings splits the strings at NUL") {

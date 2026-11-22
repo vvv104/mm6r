@@ -87,6 +87,11 @@ public:
     // Lower-case file name of the current map; empty before the first enter.
     [[nodiscard]] const std::string& mapFile() const noexcept { return m_file; }
 
+    // How many times a map was entered (enter, a journey, an edge, an event
+    // that moves the party to another map): what draws the map redraws it
+    // when this changes.
+    [[nodiscard]] std::uint32_t mapLoads() const noexcept { return m_loads; }
+
     // The current map, or nullptr when it is of the other kind (or none).
     [[nodiscard]] const data::OutdoorMapFiles* outdoor() const noexcept;
     [[nodiscard]] const data::IndoorMapFiles* indoor() const noexcept;
@@ -113,7 +118,9 @@ public:
 
     // Runs event `event` of the current map's script (game/event_vm.h). A
     // question to the player is answered wrong for now: there is no way to
-    // type an answer yet.
+    // type an answer yet. Where the event moves the party (MoveToMap), it goes
+    // when the event is over: to that place of the same map, or into another
+    // map there; the dialog of an entrance is not shown yet.
     void runEvent(std::uint16_t event);
 
     // The texts events showed (StatusText, ShowMessage) since the last call.
@@ -182,6 +189,15 @@ private:
     std::vector<std::string> m_messages;
     std::optional<std::size_t> m_standingOn; // SteppedOn::face of the last step
     std::optional<std::uint32_t> m_house;    // its number in 2DEvents.txt
+    std::uint32_t m_loads = 0;               // mapLoads
+    bool m_loading = false;                  // in load: events do not move the party
+    // Where an event moves the party once it is over (MoveToMap): a map's
+    // file, empty for the current one.
+    struct Move {
+        std::string map;
+        Placement placement;
+    };
+    std::optional<Move> m_move;
 };
 
 } // namespace mm6r::game

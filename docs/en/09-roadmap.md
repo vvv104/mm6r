@@ -87,9 +87,9 @@ Notation: `[ ]` — not done, `[x]` — done. Document references are in parenth
 - [x] Triggers: click on a face/decoration, zones (faces stepped on), on loading the map (08)
 - [ ] Timers of events (SetTimer, OnLongTimer) over the game's clock (08, open-questions.md)
 - [ ] Chests and items on the ground (pickup)
-- [ ] Houses from `2devents.txt`: 2D screen, NPCs, topics, opening hours (temporary UI)
+- [x] Houses from `2devents.txt`: 2D screen, NPCs, topics, opening hours (temporary UI)
 - [ ] NPC dialogs, news, quest bits, auto notes
-- [ ] Teleports between maps via events
+- [x] Teleports between maps via events (MoveToMap; the dialog of entrances with the house screen of 06)
 - [ ] Stables and boats: destinations by weekday, the days on the road (08; columns A–C of `2DEvents.txt`; done: the routes of today, the journey, the arrival of the coach of New Sorpigal; left: the arrival points of the other routes, read in the original)
 
 **Acceptance:** a test runs all EVT files: 0 unknown opcodes; the first quest of the starting town can be taken and turned in.
