@@ -2,21 +2,38 @@
 
 ## Decision
 
-The world is rendered full-screen. The MM6 interface — the party panel with portraits, the right panel (minimap, compass, buttons, indicators), the message line, the character/inventory/spellbook/map/quests/house windows — **keeps the original's layout and contents**, but is drawn as semi-transparent panels over the world (ADR-0004).
+The world is rendered full-screen. The windows of MM6 — character, inventory, spellbook, map, quests, house — **keep the original's layout and contents**, but are drawn as semi-transparent panels over the world (ADR-0004). The main screen keeps the original's contents without its marble frame: each of its elements is drawn on its own over the world, and the player can move and set up each of them (ADR-0012, "Main screen" below).
 
 ## Principles
 
 - **The same windows, the same contents, the same navigation logic** as in the original. New windows may be added only for enhanced (e.g. a mastery cap indicator) and for settings.
-- **Resolution independence.** Layout in logical units against a reference height of 1080; UI scale is configurable (75–200%). Anchors: party panel — bottom center, right panel — right edge, messages — bottom.
+- **Resolution independence.** Layout in logical units against a reference height of 1080; UI scale is configurable (75–200%). Anchors: the default places of the main screen's elements are below; the player's own places are kept relative to the nearest corner or edge.
 - **Our own graphics.** Frames, buttons, icons come from the art pack (9-slice for frames). Until the art is ready — original elements from `icons.lod`, scaled.
 - **Texts come from the player's data.** Our own font (TTF/MSDF) supporting Latin and Cyrillic; the original bitmap fonts are not used.
 - **Multilingual.** The reference is the English version of the original (ADR-0009). Game texts are taken from the data of the player's copy; our own interface strings (menus, settings, enhanced windows) are only by keys from `lang/<language>.json`, the base file is `lang/en.json`. No interface strings in code from the very first window; translations to other languages — milestone M13.
 - **Full-screen views** (house/shop/guild, dialog, spellbook, map) are modal and dim the world, but the world keeps rendering.
 
+## Main screen
+
+The world fills the screen; the original's marble frame is not drawn. Every element below has a default place and can be moved and set up by the player (place, size, shown or hidden; an element that has nothing to show, such as hirelings before anyone is hired, takes no room). The player's layout is kept with the settings, and the defaults can be restored.
+
+| Element | In the original | Default in mm6r |
+| --- | --- | --- |
+| Party | 4 portraits in a marble panel at the bottom, with HP and SP bars and the readiness gem | Bottom centre: the portraits with their animation, the bars and the gem, without the panel |
+| Spells on a character | Around the portraits, on the marble | Icons next to that character's portrait |
+| Spells on the party | Icons under the hirelings' windows on the right | A row of icons at the top centre; spells the view itself shows (Fly, Feather Fall) are also seen in the world, as now |
+| Message line | One line between the view and the portraits | Above the portraits: one line by default, expands into the log of events |
+| Hirelings | Two windows on the right, arrows when there are more | On the right edge, one under another, only those hired |
+| Minimap | An arch at the top right, with − and + for the scale | A circle at the top right, the − and + buttons attached to it |
+| Compass | A plate with the direction above the minimap | On the minimap's circle (open: how exactly) |
+| Time of day | The sky behind the minimap's arch | Not shown: the world shows it |
+| Food and gold | Under the buttons on the right | The top row: food at the left, gold at the right |
+| Buttons | Two rows on the right: the world and information (books); spells, rest, history, menu | One list of buttons, each opening its window; how to arrange them is decided later |
+
 ## Implementation
 
 - Our own retained-mode UI on bgfx (not ImGui — that is for debugging only).
-- Layout — `ui/layouts/*.json`: a widget tree (`panel`, `image`, `label`, `button`, `portrait`, `bar`, `grid`, `list`, `scroll`), anchors, margins, data bindings (`bind: "party.member[0].hp"`).
+- Layout — `ui/layouts/*.json` (the main screen's defaults among them; the player's changes are kept with the settings): a widget tree (`panel`, `image`, `label`, `button`, `portrait`, `bar`, `grid`, `list`, `scroll`), anchors, margins, data bindings (`bind: "party.member[0].hp"`).
 - Bindings read a snapshot of `game` state (`UiModel`), actions send commands to `game` (`GameCommand`); the UI does not change the world directly.
 - Input: mouse and keyboard as in the original, key bindings are configurable; gamepad is not a 1.0 goal.
 
@@ -24,9 +41,9 @@ The world is rendered full-screen. The MM6 interface — the party panel with po
 
 | Window | Contents |
 | --- | --- |
-| Party panel | 4 portraits, HP/SP, conditions, selected character, readiness indicator |
-| Right panel | Minimap, compass, time of day, buttons (rest, map, quests, notes, menu), combat mode |
-| Message line | Hints, damage, events |
+| Main screen: party | 4 portraits, HP/SP, conditions, spells on each, selected character, readiness indicator |
+| Main screen: the rest | Minimap with compass, hirelings, spells on the party, food and gold, buttons (spellbook, rest, map, quests, notes, menu), combat mode ("Main screen") |
+| Message line and log | Hints, damage, events; one line, expands into the log |
 | Character: stats | Attributes, age, level, experience, resistances |
 | Character: skills | Skills by category, level, mastery |
 | Character: inventory | Inventory grid, paper doll with equipment |
