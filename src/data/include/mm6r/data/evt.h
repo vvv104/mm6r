@@ -1,0 +1,77 @@
+#pragma once
+
+#include "mm6r/core/result.h"
+
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <span>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace mm6r::data {
+
+// The opcodes of MM6 map scripts, from evt_opcodes_mm6.inc.
+enum class EvtOp : std::uint8_t {
+#define MM6R_EVT_OP(code, name, args, text, verified) name = (code),
+#include "mm6r/data/evt_opcodes_mm6.inc"
+#undef MM6R_EVT_OP
+};
+
+// What the opcode table says about one opcode.
+struct EvtOpInfo {
+    EvtOp op{};
+    std::string_view name;
+    std::size_t argBytes = 0;  // fixed arguments
+    bool endsWithText = false; // a NUL-terminated name follows them
+    bool verified = false;     // meaning checked against the original
+};
+
+// The table entry of opcode `code`; nullopt for an opcode MM6 does not have.
+[[nodiscard]] std::optional<EvtOpInfo> evtOpInfo(std::uint8_t code);
+
+// One record of a map script.
+struct EvtStep {
+    std::uint16_t event = 0;
+    std::uint8_t step = 0;
+    std::uint8_t op = 0;
+    std::vector<std::byte> args;
+};
+
+// A map script (*.evt in icons.lod, unpacked). Layout: records one after
+// another, each u8 length of the rest, u16 event id, u8 step, u8 opcode,
+// then the arguments. The records of an event are contiguous; step numbers
+// do not have to be unique (the hint of a face shares step 0 with the first
+// action). Source: observed on every script of MM6 (03-data-formats.md).
+class EvtScript {
+public:
+    // Fails on a record that runs past the end or is shorter than its
+    // header, and on an event whose records are not contiguous. Opcodes are
+    // not checked here (see evtOpInfo).
+    static core::Result<EvtScript> parse(std::span<const std::byte> bytes, std::string_view source);
+
+    [[nodiscard]] std::span<const EvtStep> steps() const noexcept { return m_steps; }
+
+    // Event ids in the order of the file.
+    [[nodiscard]] std::vector<std::uint16_t> events() const;
+
+    // The records of event `id` in file order; empty if there is no such event.
+    [[nodiscard]] std::span<const EvtStep> event(std::uint16_t id) const;
+
+private:
+    struct Range {
+        std::uint16_t event = 0;
+        std::size_t first = 0;
+        std::size_t count = 0;
+    };
+
+    std::vector<EvtStep> m_steps;
+    std::vector<Range> m_events;
+};
+
+// The strings of a map script (*.str in icons.lod, unpacked): NUL-terminated
+// strings one after another, numbered from 0, in Windows-1252.
+[[nodiscard]] std::vector<std::string> parseEvtStrings(std::span<const std::byte> bytes);
+
+} // namespace mm6r::data

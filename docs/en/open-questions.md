@@ -56,7 +56,7 @@ Format: question · what it affects · how to find out · status. A closed quest
 | Castle Ironfist at 9:31 is 16–20 % darker in the original than by the lighting fitted in New Sorpigal (where 9:13 matched); the day of the calendar or the weather may darken it | 05 — more outdoor screenshots on other days |
 | Sprite frame flag 0x2 taken for "luminous" (always together with a glow radius) | 03 |
 | Location of `global.evt` / `global.str` | 03 — `GLOBAL.EVT` is in `icons.lod`; there is no `global.str` (strings probably in `GLOBAL.TXT`, verify in M6) |
-| MM6 EVT opcode table and differences from MM7 | 03 |
+| MM6 EVT opcode table and differences from MM7 | 03 — the 43 opcodes and their argument sizes verified on every script (M6); meanings to check one by one; not identified yet: 20 (u32, u8; 7 times, only in the NWC room), 27 (u8, u8; once, before a door opens in D09), 28 (u8; once, on bookshelves in D09), 33 (u8; follows a message, 77 times) |
 | List and columns of the text tables | 03 — list closed (30 tables); columns checked per table |
 | Ticks per game minute | 02 |
 | Party height and unit scale | 05 |

@@ -125,10 +125,10 @@ DLV layout of the initial state, verified on all 52 `*.dlv` of `games.lod` (M3; 
 
 ## Events: EVT + STR
 
-- `*.evt` — map script bytecode: records of the form `(eventId, step, opcode, args…)`. Triggers — click on a face/decoration, entering a zone, timer, conversation.
-- `*.str` — strings referenced by events.
-- Global events: `global.evt` / `global.str` in `icons.lod` (**verify**).
-- The MM6 opcode set is a subset of MM7's, with partially different numbers. The opcode table is maintained in `src/data/evt_opcodes_mm6.inc` with a "verified / not verified" mark.
+- `*.evt` (icons.lod, packed like the other files of icons.lod) — map script bytecode, verified in M6 on the scripts of all 67 maps of `MapStats.txt` and `global.evt` (byte layout in `src/data/include/mm6r/data/evt.h`): records one after another, each a u8 length of the rest, u16 event id, u8 step, u8 opcode and the arguments. The records of an event are contiguous; step numbers are not unique (the hint of a face shares step 0 with the first action) and decrease only once in all the scripts. Triggers — click on a face/decoration, entering a zone, timer, conversation.
+- `*.str` — the strings events refer to by number: NUL-terminated, one after another, numbered from 0.
+- Global events: `global.evt` in `icons.lod` (no `global.str`).
+- The scripts of the 68 files hold 2 859 events and 14 433 records with 43 opcodes, 1 to 43. Each opcode has a fixed argument size; the six that name a texture, a sprite or a map end with a NUL-terminated name. The opcode table is `src/data/include/mm6r/data/evt_opcodes_mm6.inc`: the argument sizes are verified on every record, the meanings are marked verified one by one against the original; four opcodes (20, 27, 28, 33) are not identified yet (open-questions.md). `icons.lod` holds 15 more `*.evt` that no map uses (`out`, `dbm1`–`dbm5` and others); they are not part of the corpus.
 
 ## Text tables (`icons.lod`)
 
