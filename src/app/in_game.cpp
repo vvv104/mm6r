@@ -11,14 +11,13 @@
 namespace mm6r::app {
 
 InGame::InGame(const assets::AssetCatalog& catalog, const game::MapSource& maps,
-               const rules::Movement& movement, float hour)
-    : m_catalog(&catalog), m_world(maps), m_movement(movement), m_hour(hour) {}
+               const rules::Movement& movement, const rules::Travel& travel, float hour)
+    : m_catalog(&catalog), m_world(maps, travel), m_movement(movement), m_hour(hour) {}
 
-core::Result<std::unique_ptr<InGame>> InGame::start(const assets::AssetCatalog& catalog,
-                                                    const game::MapSource& maps,
-                                                    const rules::Movement& movement,
-                                                    const rules::NewGame& newGame) {
-    std::unique_ptr<InGame> game(new InGame(catalog, maps, movement, newGame.hour));
+core::Result<std::unique_ptr<InGame>>
+InGame::start(const assets::AssetCatalog& catalog, const game::MapSource& maps,
+              const rules::Movement& movement, const rules::Travel& travel, const rules::NewGame& newGame) {
+    std::unique_ptr<InGame> game(new InGame(catalog, maps, movement, travel, newGame.hour));
     if (auto entered = game->m_world.enter(newGame.map, {}); !entered) {
         return entered.error();
     }

@@ -21,6 +21,8 @@ using mm6r::game::World;
 
 namespace {
 
+constexpr mm6r::rules::Travel kTravel{.edge = 22528.0f, .arrivalInset = 512.0f};
+
 // Serves empty maps under the names it is given and records what was asked.
 class FakeMaps final : public mm6r::game::MapSource {
 public:
@@ -67,7 +69,7 @@ public:
 
 TEST_CASE("World enters a map by its file name") {
     const FakeMaps maps;
-    World world(maps);
+    World world(maps, kTravel);
     CHECK(world.mapFile().empty());
     CHECK(world.outdoor() == nullptr);
     CHECK(world.indoor() == nullptr);
@@ -88,7 +90,7 @@ TEST_CASE("World enters a map by its file name") {
 
 TEST_CASE("World keeps its state when a map fails to load") {
     const FakeMaps maps;
-    World world(maps);
+    World world(maps, kTravel);
     REQUIRE(world.enter("oute3.odm", {.position = Vec3(5.0f)}).ok());
     CHECK_FALSE(world.enter("nowhere.odm", {}).ok());
     CHECK_FALSE(world.enter("readme.txt", {}).ok()); // neither *.odm nor *.blv
@@ -99,7 +101,7 @@ TEST_CASE("World keeps its state when a map fails to load") {
 
 TEST_CASE("World::crossEdge moves the party to the neighbouring map") {
     const FakeMaps maps;
-    World world(maps);
+    World world(maps, kTravel);
     REQUIRE(world.enter("oute3.odm", {.position = {0.0f, 0.0f, 160.0f}, .yaw = 3.0f}).ok());
 
     // Inside: nothing happens.
@@ -108,62 +110,62 @@ TEST_CASE("World::crossEdge moves the party to the neighbouring map") {
     CHECK_FALSE(crossed.value());
 
     // West of New Sorpigal lies Castle Ironfist.
-    world.placeParty({.position = {-32900.0f, 700.0f, 160.0f}, .yaw = 3.0f});
+    world.placeParty({.position = {-22600.0f, 700.0f, 160.0f}, .yaw = 3.0f});
     crossed = world.crossEdge();
     REQUIRE(crossed.ok());
     CHECK(crossed.value());
     CHECK(world.mapFile() == "outd3.odm");
-    CHECK(world.party().position.x == doctest::Approx(32768.0f - 512.0f));
+    CHECK(world.party().position.x == doctest::Approx(22528.0f - 512.0f));
     CHECK(world.party().position.y == doctest::Approx(700.0f));
     CHECK(world.party().yaw == doctest::Approx(3.0f));
 
     // And back east.
-    world.placeParty({.position = {32900.0f, 700.0f, 160.0f}});
+    world.placeParty({.position = {22600.0f, 700.0f, 160.0f}});
     REQUIRE(world.crossEdge().ok());
     CHECK(world.mapFile() == "oute3.odm");
 }
 
 TEST_CASE("World::crossEdge goes to the diagonal map across a corner") {
     const FakeMaps maps;
-    World world(maps);
+    World world(maps, kTravel);
     REQUIRE(world.enter("oute3.odm", {}).ok());
-    world.placeParty({.position = {-32900.0f, 32900.0f, 0.0f}});
+    world.placeParty({.position = {-22600.0f, 22600.0f, 0.0f}});
     REQUIRE(world.crossEdge().ok());
     CHECK(world.mapFile() == "outd2.odm");
-    CHECK(world.party().position.x == doctest::Approx(32768.0f - 512.0f));
-    CHECK(world.party().position.y == doctest::Approx(-32768.0f + 512.0f));
+    CHECK(world.party().position.x == doctest::Approx(22528.0f - 512.0f));
+    CHECK(world.party().position.y == doctest::Approx(-22528.0f + 512.0f));
 }
 
 TEST_CASE("World::crossEdge holds the party at the border of the world") {
     const FakeMaps maps;
-    World world(maps);
+    World world(maps, kTravel);
     REQUIRE(world.enter("oute3.odm", {}).ok());
-    world.placeParty({.position = {33000.0f, -40000.0f, 50.0f}}); // past east and south: no maps there
+    world.placeParty({.position = {23000.0f, -30000.0f, 50.0f}}); // past east and south: no maps there
     const auto crossed = world.crossEdge();
     REQUIRE(crossed.ok());
     CHECK_FALSE(crossed.value());
     CHECK(world.mapFile() == "oute3.odm");
-    CHECK(world.party().position.x == doctest::Approx(32768.0f));
-    CHECK(world.party().position.y == doctest::Approx(-32768.0f));
+    CHECK(world.party().position.x == doctest::Approx(22528.0f));
+    CHECK(world.party().position.y == doctest::Approx(-22528.0f));
     CHECK(world.party().position.z == doctest::Approx(50.0f));
 }
 
 TEST_CASE("World::crossEdge cannot walk the sea between maps") {
     FakeMaps maps;
     maps.waterMaps = {"oute2"};
-    World world(maps);
+    World world(maps, kTravel);
     REQUIRE(world.enter("oute2.odm", {}).ok());
-    world.placeParty({.position = {-32900.0f, 0.0f, 0.0f}});
+    world.placeParty({.position = {-22600.0f, 0.0f, 0.0f}});
     const auto crossed = world.crossEdge();
     REQUIRE(crossed.ok());
     CHECK_FALSE(crossed.value());
     CHECK(world.mapFile() == "oute2.odm");
-    CHECK(world.party().position.x == doctest::Approx(-32768.0f));
+    CHECK(world.party().position.x == doctest::Approx(-22528.0f));
 }
 
 TEST_CASE("surroundingsOf gives the terrain outdoors and the floors indoors") {
     const FakeMaps maps;
-    World world(maps);
+    World world(maps, kTravel);
     const mm6r::rules::Movement movement{.speed = 800.0f,
                                          .turnRate = 3.0f,
                                          .eyeHeight = 160.0f,
@@ -201,7 +203,7 @@ const mm6r::rules::Movement kMovement{.speed = 600.0f,
 
 TEST_CASE("World::step moves the party by its input on the ground") {
     const FakeMaps maps;
-    World world(maps);
+    World world(maps, kTravel);
     REQUIRE(world.enter("oute3.odm", {.position = {0.0f, 0.0f, 100.0f}, .yaw = 0.0f}).ok());
     // Standing still, the party falls to the ground of the flat map.
     for (int i = 0; i < 60; ++i) {
@@ -219,19 +221,19 @@ TEST_CASE("World::step moves the party by its input on the ground") {
 
 TEST_CASE("World::step takes the party over the edge into the next map") {
     const FakeMaps maps;
-    World world(maps);
-    REQUIRE(world.enter("oute3.odm", {.position = {-32760.0f, 0.0f, 0.0f}, .yaw = std::numbers::pi_v<float>})
+    World world(maps, kTravel);
+    REQUIRE(world.enter("oute3.odm", {.position = {-22520.0f, 0.0f, 0.0f}, .yaw = std::numbers::pi_v<float>})
                 .ok());
     const auto stepped = world.step({.forward = 1.0f}, kMovement, 0.1f);
     REQUIRE(stepped.ok());
     CHECK(stepped.value().mapChanged);
     CHECK(world.mapFile() == "outd3.odm");
-    CHECK(world.party().position.x == doctest::Approx(32768.0f - 512.0f));
+    CHECK(world.party().position.x == doctest::Approx(22528.0f - 512.0f));
 }
 
 TEST_CASE("World::enter places the party at rest") {
     const FakeMaps maps;
-    World world(maps);
+    World world(maps, kTravel);
     REQUIRE(world.enter("oute3.odm", {.position = {0.0f, 0.0f, 500.0f}}).ok());
     REQUIRE(world.step({}, kMovement, 0.1f).ok()); // falling
     CHECK(world.body().verticalSpeed < 0.0f);
@@ -241,7 +243,7 @@ TEST_CASE("World::enter places the party at rest") {
 
 TEST_CASE("World::crossEdge does nothing indoors") {
     const FakeMaps maps;
-    World world(maps);
+    World world(maps, kTravel);
     REQUIRE(world.enter("d01.blv", {.position = {40000.0f, 0.0f, 0.0f}}).ok());
     const auto crossed = world.crossEdge();
     REQUIRE(crossed.ok());
@@ -252,7 +254,7 @@ TEST_CASE("World::crossEdge does nothing indoors") {
 TEST_CASE("game: World loads the maps of games.lod" * doctest::skip(!mm6r::test::hasData())) {
     const auto maps = mm6r::game::LodMapSource::open(*mm6r::test::dataPath());
     REQUIRE(maps.ok());
-    World world(maps.value());
+    World world(maps.value(), kTravel);
     REQUIRE(world.enter("OutE3.Odm", {}).ok());
     REQUIRE(world.outdoor() != nullptr);
     CHECK_FALSE(world.outdoor()->geometry.models.empty());
@@ -260,7 +262,8 @@ TEST_CASE("game: World loads the maps of games.lod" * doctest::skip(!mm6r::test:
     CHECK(world.collider().wallCount() > 100);
     CHECK(world.collider().floorCount() > 10);
     CHECK(world.collider().cylinderCount() > 10);
-    world.placeParty({.position = {-33000.0f, 0.0f, 0.0f}});
+    // A step west of where the original offers the way to Castle Ironfist (x -22528).
+    world.placeParty({.position = {-22540.0f, -10498.0f, 64.0f}});
     const auto crossed = world.crossEdge();
     REQUIRE(crossed.ok());
     CHECK(crossed.value());

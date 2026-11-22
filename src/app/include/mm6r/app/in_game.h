@@ -24,10 +24,9 @@ namespace mm6r::app {
 // whole life.
 class InGame {
 public:
-    static core::Result<std::unique_ptr<InGame>> start(const assets::AssetCatalog& catalog,
-                                                       const game::MapSource& maps,
-                                                       const rules::Movement& movement,
-                                                       const rules::NewGame& newGame);
+    static core::Result<std::unique_ptr<InGame>>
+    start(const assets::AssetCatalog& catalog, const game::MapSource& maps, const rules::Movement& movement,
+          const rules::Travel& travel, const rules::NewGame& newGame);
 
     void handleEvent(const platform::Event& event);
 
@@ -40,7 +39,7 @@ public:
 
 private:
     InGame(const assets::AssetCatalog& catalog, const game::MapSource& maps, const rules::Movement& movement,
-           float hour);
+           const rules::Travel& travel, float hour);
 
     // The view of the world's current map.
     core::Result<void> showMap();

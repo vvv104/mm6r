@@ -42,30 +42,33 @@ TEST_CASE("neighbourMap walks the grid of outdoor maps") {
 }
 
 TEST_CASE("stepOut finds the edge or corner a position lies past") {
-    CHECK_FALSE(stepOut(Vec3(0.0f)).has_value());
-    CHECK_FALSE(stepOut(Vec3(32768.0f, -32768.0f, 0.0f)).has_value()); // on the edge is inside
-    CHECK(stepOut(Vec3(0.0f, 32800.0f, 0.0f)) == kNorth);
-    CHECK(stepOut(Vec3(0.0f, -32800.0f, 0.0f)) == kSouth);
-    CHECK(stepOut(Vec3(32800.0f, 0.0f, 0.0f)) == kEast);
-    CHECK(stepOut(Vec3(-32800.0f, 0.0f, 0.0f)) == kWest);
-    CHECK(stepOut(Vec3(-33000.0f, 32800.0f, 0.0f)) == GridStep{.east = -1, .north = 1}); // a corner
+    constexpr float kEdge = 20000.0f;
+    CHECK_FALSE(stepOut(Vec3(0.0f), kEdge).has_value());
+    CHECK_FALSE(stepOut(Vec3(20000.0f, -20000.0f, 0.0f), kEdge).has_value()); // on the edge is inside
+    CHECK(stepOut(Vec3(0.0f, 20001.0f, 0.0f), kEdge) == kNorth);
+    CHECK(stepOut(Vec3(0.0f, -20001.0f, 0.0f), kEdge) == kSouth);
+    CHECK(stepOut(Vec3(20001.0f, 0.0f, 0.0f), kEdge) == kEast);
+    CHECK(stepOut(Vec3(-20001.0f, 0.0f, 0.0f), kEdge) == kWest);
+    CHECK(stepOut(Vec3(-20100.0f, 20001.0f, 0.0f), kEdge) == GridStep{.east = -1, .north = 1}); // a corner
 }
 
 TEST_CASE("arrivalPosition is inside the opposite edge") {
-    const Vec3 west = arrivalPosition({-32800.0f, 1234.0f, 160.0f}, kWest);
-    CHECK(west.x == doctest::Approx(32768.0f - 512.0f));
+    const mm6r::rules::Travel travel{.edge = 20000.0f, .arrivalInset = 300.0f};
+    const Vec3 west = arrivalPosition({-20001.0f, 1234.0f, 160.0f}, kWest, travel);
+    CHECK(west.x == doctest::Approx(19700.0f));
     CHECK(west.y == doctest::Approx(1234.0f));
     CHECK(west.z == doctest::Approx(160.0f));
-    const Vec3 north = arrivalPosition({-500.0f, 32800.0f, 0.0f}, kNorth);
+    const Vec3 north = arrivalPosition({-500.0f, 20001.0f, 0.0f}, kNorth, travel);
     CHECK(north.x == doctest::Approx(-500.0f));
-    CHECK(north.y == doctest::Approx(-32768.0f + 512.0f));
-    CHECK(arrivalPosition({0.0f, -32800.0f, 0.0f}, kSouth).y == doctest::Approx(32768.0f - 512.0f));
-    CHECK(arrivalPosition({32800.0f, 0.0f, 0.0f}, kEast).x == doctest::Approx(-32768.0f + 512.0f));
-    const Vec3 corner = arrivalPosition({-33000.0f, 32900.0f, 0.0f}, {.east = -1, .north = 1});
-    CHECK(corner.x == doctest::Approx(32768.0f - 512.0f));
-    CHECK(corner.y == doctest::Approx(-32768.0f + 512.0f));
+    CHECK(north.y == doctest::Approx(-19700.0f));
+    CHECK(arrivalPosition({0.0f, -20001.0f, 0.0f}, kSouth, travel).y == doctest::Approx(19700.0f));
+    CHECK(arrivalPosition({20001.0f, 0.0f, 0.0f}, kEast, travel).x == doctest::Approx(-19700.0f));
+    const Vec3 corner = arrivalPosition({-20100.0f, 20200.0f, 0.0f}, {.east = -1, .north = 1}, travel);
+    CHECK(corner.x == doctest::Approx(19700.0f));
+    CHECK(corner.y == doctest::Approx(-19700.0f));
     // An arrival is never itself past an edge.
-    CHECK_FALSE(stepOut(arrivalPosition({-33000.0f, 40000.0f, 0.0f}, kWest)).has_value());
+    CHECK_FALSE(
+        stepOut(arrivalPosition({-20100.0f, 30000.0f, 0.0f}, kWest, travel), travel.edge).has_value());
 }
 
 TEST_CASE("overWater reads the tile of the cell under a position") {
