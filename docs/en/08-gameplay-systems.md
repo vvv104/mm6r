@@ -48,6 +48,7 @@
 
 - EVT interpreter (`game::EventVM`): steps, conditions, jumps, variables, UI calls (messages, questions, choices), world changes (doors, faces, items, monsters), quest bits, gold, experience, teleport between maps.
 - Determinism and tracing: in debug mode every event step can be logged.
+- The VM in M6 (`game/event_vm.h`): `EventVM::start` runs the records of one event of a map script (`data::EvtScript`) in file order until Exit, the end of the event or a question to the player; `answer` goes on after the question. It runs the control flow itself: GoTo, Compare and CheckSkill jump to a step when their test holds, RandomGoTo to one of its non-zero steps; Question shows a text and waits for the player to type an answer, and a right one (either of two strings, such as a password in capitals and in small letters) jumps to its step. A jump goes to the first record of the event with that step number; a jump to a step the event lacks ends it. The records that only describe the event (Hint, MazeInfo, OnLoadMap, OnLongTimer, SetTimer) are skipped when it runs. Variables, skills, the chosen character and chance belong to the game: the VM asks its `EventHost` (`compare`, `change` for Add, Subtract and Set, `hasSkill`, `choosePlayer`, `random`), and hands it every other record (`perform`) — doors, textures, messages, monsters, items, travel. A run stops after 10 000 records, which no script of MM6 needs; a trace callback sees every record run.
 - Unknown opcodes: warning in the log + skip; a test catches them across the whole map corpus.
 
 ## NPCs, houses, trade

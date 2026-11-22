@@ -83,7 +83,7 @@ Notation: `[ ]` — not done, `[x]` — done. Document references are in parenth
 
 ## M6. Events, NPCs, houses
 
-- [ ] `EventVM`: opcodes across the corpus of all maps, tracing (08)
+- [x] `EventVM`: opcodes across the corpus of all maps, tracing (08)
 - [ ] Triggers: click on a face/decoration, zones, timers
 - [ ] Chests and items on the ground (pickup)
 - [ ] Houses from `2devents.txt`: 2D screen, NPCs, topics (temporary UI)
