@@ -1,9 +1,14 @@
+#include "mm6r/data/lod_archive.h"
+#include "mm6r/data/map_files.h"
 #include "mm6r/game/collision.h"
 #include "mm6r/game/doors.h"
 
 #include <doctest/doctest.h>
+#include <glm/geometric.hpp>
 
 #include <ostream>
+
+#include "support/data_path.h"
 
 using mm6r::Vec3;
 using mm6r::game::Doors;
@@ -154,6 +159,32 @@ TEST_CASE("Doors that start in state 2 start open") {
     const Doors doors(gate.map, gate.state);
     CHECK(doors.state(0) == DoorState::Open);
     CHECK(doors.vertices()[0].z == doctest::Approx(150.0f));
+}
+
+TEST_CASE("game: the sliding leaves of Goblinwatch's coded gate carry their texture" *
+          doctest::skip(!mm6r::test::hasData())) {
+    const auto games = mm6r::data::LodArchive::open(*mm6r::test::dataPath() / "data" / "games.lod");
+    REQUIRE(games.ok());
+    const auto map = mm6r::data::loadIndoorMap(games.value(), "d01");
+    REQUIRE(map.ok());
+    Doors doors(map.value().geometry, map.value().state);
+    // Door 49 slides one leaf of the gate sideways: face 2023 is a side of the
+    // leaf that shrinks into the wall, face 2090 the floor of its frame.
+    constexpr std::size_t kDoor = 49;
+    REQUIRE(doors.count() > kDoor);
+    doors.toggle(kDoor);
+    doors.update(1.0f);
+    float leaf = 0.0f;
+    float frame = -1.0f;
+    for (const auto& moved : doors.textureShifts()) {
+        if (moved.face == 2023) {
+            leaf = glm::length(moved.shift);
+        } else if (moved.face == 2090) {
+            frame = glm::length(moved.shift);
+        }
+    }
+    CHECK(leaf > 0.0f);
+    CHECK(frame == doctest::Approx(0.0f));
 }
 
 TEST_CASE("faceAlongRay finds the first face a ray meets within reach") {
