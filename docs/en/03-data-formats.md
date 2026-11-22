@@ -14,7 +14,7 @@
 | `data/new.lod` | Not part of the installation: the game creates it when a game starts and keeps the current state there (directory `chapter`: map states `*.dlv`/`*.ddm` of visited maps, `party.bin`, `clock.bin`, `header.bin`, `npcdata.bin`, `overlay.bin`, `image.pcx`) |
 | `data/00 *.lod` | Optional archives of the GrayFace patch, loaded over the stock ones (`reference-run.md`) |
 | `sounds/audio.snd` | Sounds (WAV, some zlib-compressed) |
-| `anims/*.vid` | Containers with Smacker videos |
+| `anims/*.vid` | Containers with Smacker videos (`data::VidArchive`, M6): u32 count, then 44-byte entries, char[40] name (without extension) and u32 offset; a video runs to the next offset. Anims1.vid holds 40 (house interiors: `Stables`, `Ship`, `BlcksMid`...), Anims2.vid 87 (more interiors, dungeon entrances `d01`..., cut scenes) |
 | `music/*.mp3` or CD audio | Music (in the disc version — CD tracks; see open-questions) |
 
 ## LOD
