@@ -11,6 +11,7 @@
 #include <cstddef>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -34,6 +35,17 @@ struct HouseContent {
     std::size_t selected = 0;
     std::string message; // what was last said, or empty
     std::string exit;    // "Exit Building"
+    // Which of the screen's portraits to show, in order (all the people
+    // until one is picked, then that one).
+    std::vector<std::size_t> portraits;
+};
+
+// What a point of the screen is on: a portrait (its index among the
+// screen's portraits), a choice (its index), the way out, or nothing.
+struct HouseHit {
+    enum class Kind { None, Portrait, Choice, Exit };
+    Kind kind = Kind::None;
+    std::size_t index = 0;
 };
 
 // The screen of a house the party is in: its interior (the house's video)
@@ -42,18 +54,23 @@ struct HouseContent {
 class HouseScreen {
 public:
     // `video`: the name of the house's video (rules::HouseVideos), none
-    // without one; `portrait`: an icon of icons.lod (NPC<n>), none without
-    // one. A video or portrait that cannot be read is left out.
+    // without one; `portraits`: icons of icons.lod (NPC<n>) of the people in
+    // the house, two or three in some. A video or portrait that cannot be
+    // read is left out.
     static std::unique_ptr<HouseScreen> open(const assets::AssetCatalog& catalog, std::string_view video,
-                                             std::string_view portrait);
+                                             std::span<const std::string> portraits);
 
     // Plays the video on by `seconds`.
     core::Result<void> update(float seconds);
 
     // Draws the screen over a frame of `viewport` pixels with `font`
-    // (`fontTexture` its image).
+    // (`fontTexture` its image), and keeps where its portraits and choices
+    // went for hit.
     void draw(render::Canvas& canvas, IVec2 viewport, const assets::FontAtlas& font,
-              const render::Texture& fontTexture, const HouseContent& content) const;
+              const render::Texture& fontTexture, const HouseContent& content);
+
+    // What `point` (pixels) is on, as last drawn.
+    [[nodiscard]] HouseHit hit(Vec2 point) const;
 
 private:
     HouseScreen() = default;
@@ -61,7 +78,15 @@ private:
     std::optional<assets::SmackerVideo> m_video;
     render::Texture m_frame;  // the video's current frame
     double m_frameTime = 0.0; // since the frame was shown
-    render::Texture m_portrait;
+    std::vector<render::Texture> m_portraits;
+
+    // Where the last draw put things: top left and size, and what they are.
+    struct Area {
+        Vec2 position{0.0f};
+        Vec2 size{0.0f};
+        HouseHit what;
+    };
+    std::vector<Area> m_areas;
 };
 
 } // namespace mm6r::app

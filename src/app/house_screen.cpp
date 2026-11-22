@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <utility>
 
 namespace mm6r::app {
@@ -15,6 +16,8 @@ constexpr float kPanelWidth = 172.0f;
 constexpr float kMargin = 6.0f;
 constexpr float kPortraitTop = 28.0f;
 constexpr float kLineGap = 3.0f;
+// The size of the portraits of icons.lod, for a person whose portrait is not known.
+constexpr IVec2 kPortraitSize{63, 73};
 
 // Colours (0xRRGGBBAA): the panel is the world's shade of 06, its texts
 // those of the original's panel.
@@ -23,10 +26,11 @@ constexpr u32 kBand = 0x000000A0;
 constexpr u32 kWhite = 0xFFFFFFFF;
 constexpr u32 kOwner = 0x40B0FFFF;
 constexpr u32 kSelected = 0xFFFF40FF;
+constexpr u32 kNoPortrait = 0x40404080;
 
 void drawText(render::Canvas& canvas, const assets::FontAtlas& font, const render::Texture& texture,
               std::string_view text, Vec2 origin, float scale, u32 rgba) {
-    const auto glyphs = font.layout(text, origin, scale);
+    const auto glyphs = font.layout(text, {std::round(origin.x), std::round(origin.y)}, scale);
     std::vector<render::Canvas::Quad> quads;
     quads.reserve(glyphs.size());
     for (const auto& g : glyphs) {
@@ -63,7 +67,7 @@ Cover coverRect(IVec2 image, IVec2 frame) {
 }
 
 std::unique_ptr<HouseScreen> HouseScreen::open(const assets::AssetCatalog& catalog, std::string_view video,
-                                               std::string_view portrait) {
+                                               std::span<const std::string> portraits) {
     std::unique_ptr<HouseScreen> screen(new HouseScreen());
     if (!video.empty()) {
         if (const auto bytes = catalog.video(video)) {
@@ -73,10 +77,12 @@ std::unique_ptr<HouseScreen> HouseScreen::open(const assets::AssetCatalog& catal
             }
         }
     }
-    if (!portrait.empty()) {
-        if (const auto image = catalog.icon(portrait)) {
-            screen->m_portrait = render::Texture(image.value(), render::Texture::Filter::Linear);
-        }
+    // One for each person; an empty one where the portrait is not known.
+    for (const auto& portrait : portraits) {
+        const auto image = portrait.empty() ? core::Result<core::Image>(core::makeError("no portrait", ""))
+                                            : catalog.icon(portrait);
+        screen->m_portraits.emplace_back(
+            image ? render::Texture(image.value(), render::Texture::Filter::Linear) : render::Texture());
     }
     return screen;
 }
@@ -100,9 +106,22 @@ core::Result<void> HouseScreen::update(float seconds) {
     return {};
 }
 
+HouseHit HouseScreen::hit(Vec2 point) const {
+    for (const auto& area : m_areas) {
+        if (point.x >= area.position.x && point.y >= area.position.y &&
+            point.x < area.position.x + area.size.x && point.y < area.position.y + area.size.y) {
+            return area.what;
+        }
+    }
+    return {};
+}
+
 void HouseScreen::draw(render::Canvas& canvas, IVec2 viewport, const assets::FontAtlas& font,
-                       const render::Texture& fontTexture, const HouseContent& content) const {
+                       const render::Texture& fontTexture, const HouseContent& content) {
+    m_areas.clear();
     const float scale = static_cast<float>(viewport.y) / kReferenceHeight;
+    // Text in whole multiples of the font's pixels, which keeps its one-pixel strokes whole.
+    const float textScale = std::max(1.0f, std::round(scale));
     const Vec2 frame{static_cast<float>(viewport.x), static_cast<float>(viewport.y)};
     // The interior instead of the view of the world.
     if (m_frame.valid()) {
@@ -121,41 +140,79 @@ void HouseScreen::draw(render::Canvas& canvas, IVec2 viewport, const assets::Fon
     const float inner = panelWidth - (2.0f * margin);
     canvas.fill({left, 0.0f}, {panelWidth, frame.y}, kPanel);
     float y =
-        drawCentred(canvas, font, fontTexture, content.name, left + margin, inner, margin, scale, kWhite);
+        drawCentred(canvas, font, fontTexture, content.name, left + margin, inner, margin, textScale, kWhite);
     y = std::max(y, kPortraitTop * scale);
-    if (m_portrait.valid()) {
-        const Vec2 size{static_cast<float>(m_portrait.size().x) * scale,
-                        static_cast<float>(m_portrait.size().y) * scale};
-        const std::array<render::Canvas::Quad, 1> quad{
-            render::Canvas::Quad{.position = {left + ((panelWidth - size.x) / 2.0f), y}, .size = size}};
-        canvas.draw(m_portrait, quad);
-        y += size.y + margin;
+    // The people in the house side by side, smaller where they do not fit.
+    std::vector<std::size_t> shown;
+    for (const auto index : content.portraits) {
+        if (index < m_portraits.size()) {
+            shown.push_back(index);
+        }
     }
-    y = drawCentred(canvas, font, fontTexture, content.owner, left + margin, inner, y, scale, kOwner);
+    if (!shown.empty()) {
+        const auto count = static_cast<float>(shown.size());
+        const float room = (inner - ((count - 1.0f) * margin)) / count;
+        float x = 0.0f;
+        float tallest = 0.0f;
+        std::vector<Vec2> sizes;
+        for (const auto index : shown) {
+            const auto& portrait = m_portraits[index];
+            const IVec2 pixels = portrait.valid() ? portrait.size() : kPortraitSize;
+            const Vec2 native{static_cast<float>(pixels.x) * scale, static_cast<float>(pixels.y) * scale};
+            const float fit = std::min(1.0f, room / native.x);
+            sizes.push_back(native * fit);
+            x += native.x * fit;
+            tallest = std::max(tallest, native.y * fit);
+        }
+        x = left + ((panelWidth - (x + ((count - 1.0f) * margin))) / 2.0f);
+        for (std::size_t i = 0; i < shown.size(); ++i) {
+            const std::array<render::Canvas::Quad, 1> quad{
+                render::Canvas::Quad{.position = {x, y}, .size = sizes[i]}};
+            if (m_portraits[shown[i]].valid()) {
+                canvas.draw(m_portraits[shown[i]], quad);
+            } else {
+                canvas.fill({x, y}, sizes[i], kNoPortrait);
+            }
+            m_areas.push_back({.position = {x, y},
+                               .size = sizes[i],
+                               .what = {.kind = HouseHit::Kind::Portrait, .index = shown[i]}});
+            x += sizes[i].x + margin;
+        }
+        y += tallest + margin;
+    }
+    y = drawCentred(canvas, font, fontTexture, content.owner, left + margin, inner, y, textScale, kOwner);
     y += margin * 2.0f;
     if (!content.notice.empty()) {
-        y = drawCentred(canvas, font, fontTexture, content.notice, left + margin, inner, y, scale, kWhite);
+        y = drawCentred(canvas, font, fontTexture, content.notice, left + margin, inner, y, textScale,
+                        kWhite);
         y += margin;
     }
     for (std::size_t i = 0; i < content.choices.size(); ++i) {
-        y = drawCentred(canvas, font, fontTexture, content.choices[i], left + margin, inner, y, scale,
+        const float top = y;
+        y = drawCentred(canvas, font, fontTexture, content.choices[i], left + margin, inner, y, textScale,
                         i == content.selected ? kSelected : kWhite);
+        m_areas.push_back({.position = {left, top},
+                           .size = {panelWidth, y - top},
+                           .what = {.kind = HouseHit::Kind::Choice, .index = i}});
         y += margin;
     }
-    const float lineHeight = (static_cast<float>(font.height()) + kLineGap) * scale;
-    drawCentred(canvas, font, fontTexture, content.exit, left + margin, inner, frame.y - lineHeight - margin,
-                scale, kWhite);
+    const float lineHeight = (static_cast<float>(font.height()) + kLineGap) * textScale;
+    const float exitTop = frame.y - lineHeight - margin;
+    m_areas.push_back({.position = {left, exitTop},
+                       .size = {panelWidth, lineHeight},
+                       .what = {.kind = HouseHit::Kind::Exit}});
+    drawCentred(canvas, font, fontTexture, content.exit, left + margin, inner, exitTop, textScale, kWhite);
 
     // What was last said, on a band at the bottom of the interior.
     if (!content.message.empty()) {
         const float width = left - (4.0f * margin);
-        const auto lines = font.wrap(content.message, width, scale);
+        const auto lines = font.wrap(content.message, width, textScale);
         const float height = (static_cast<float>(lines.size()) * lineHeight) + (2.0f * margin);
         const float top = frame.y - height - margin;
         canvas.fill({margin, top}, {left - (2.0f * margin), height}, kBand);
         float lineTop = top + margin;
         for (const auto line : lines) {
-            drawText(canvas, font, fontTexture, line, {2.0f * margin, lineTop}, scale, kWhite);
+            drawText(canvas, font, fontTexture, line, {2.0f * margin, lineTop}, textScale, kWhite);
             lineTop += lineHeight;
         }
     }

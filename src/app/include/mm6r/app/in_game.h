@@ -57,14 +57,32 @@ private:
     // What the party can pick in the house it is in: a journey of a stable
     // or boat that leaves today, or a topic someone there talks about.
     struct Choice {
+        static constexpr std::size_t kNobody = static_cast<std::size_t>(-1);
+
         std::string label;
         const data::MapStats::Map* map = nullptr; // a journey there
         int days = 0;                             // on the road
         std::uint32_t event = 0;                  // else the topic
+        std::size_t person = kNobody;             // else someone to turn to
     };
     [[nodiscard]] std::vector<Choice> choices() const;
     // Whether the house the party is in is a stable or boat with routes.
     [[nodiscard]] bool offersJourneys() const;
+
+    // Someone in the house the party is in: its proprietor (2DEvents.txt),
+    // who offers what the house does, or one of the people of NPCdata.txt.
+    struct Person {
+        std::string name;
+        std::string portrait;           // an icon of icons.lod; empty when not known
+        const data::Npc* npc = nullptr; // null for the proprietor
+    };
+    [[nodiscard]] std::vector<Person> persons() const;
+
+    // The one of the people in the house whose topics show: the one picked,
+    // or the only one; kNobody while several wait to be picked.
+    [[nodiscard]] std::size_t talkingTo() const;
+    // Does what a choice is for.
+    void pick(const Choice& choice);
 
     // What the screen of the house the party is in shows.
     [[nodiscard]] HouseContent houseContent(const std::vector<Choice>& list) const;
@@ -99,6 +117,8 @@ private:
     render::Texture m_fontTexture;
     std::unique_ptr<HouseScreen> m_houseScreen; // while the party is in a house
     std::uint32_t m_screenHouse = 0;            // the house it shows
+    std::size_t m_person = Choice::kNobody;     // of several people, the one picked
+    Vec2 m_pointer{0.0f};                       // where the mouse is
 };
 
 } // namespace mm6r::app
