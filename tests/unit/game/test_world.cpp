@@ -184,6 +184,61 @@ TEST_CASE("surroundingsOf gives the terrain outdoors and the floors indoors") {
     CHECK_FALSE(mm6r::game::surroundingsOf(world, movement).ground(Vec3(0.0f)).has_value());
 }
 
+namespace {
+
+const mm6r::rules::Movement kMovement{.speed = 600.0f,
+                                      .turnRate = 3.0f,
+                                      .eyeHeight = 160.0f,
+                                      .gravity = 2000.0f,
+                                      .jumpSpeed = 600.0f,
+                                      .radius = 40.0f,
+                                      .height = 192.0f,
+                                      .stepHeight = 32.0f,
+                                      .maxSlope = 0.78f,
+                                      .reach = 384.0f};
+
+} // namespace
+
+TEST_CASE("World::step moves the party by its input on the ground") {
+    const FakeMaps maps;
+    World world(maps);
+    REQUIRE(world.enter("oute3.odm", {.position = {0.0f, 0.0f, 100.0f}, .yaw = 0.0f}).ok());
+    // Standing still, the party falls to the ground of the flat map.
+    for (int i = 0; i < 60; ++i) {
+        REQUIRE(world.step({}, kMovement, 1.0f / 60.0f).ok());
+    }
+    CHECK(world.party().position.z == doctest::Approx(0.0f));
+    CHECK(world.body().onGround);
+    // A tenth of a second forward, east.
+    const auto stepped = world.step({.forward = 1.0f}, kMovement, 0.1f);
+    REQUIRE(stepped.ok());
+    CHECK_FALSE(stepped.value().mapChanged);
+    CHECK(world.party().position.x == doctest::Approx(60.0f));
+    CHECK(world.party().position.y == doctest::Approx(0.0f));
+}
+
+TEST_CASE("World::step takes the party over the edge into the next map") {
+    const FakeMaps maps;
+    World world(maps);
+    REQUIRE(world.enter("oute3.odm", {.position = {-32760.0f, 0.0f, 0.0f}, .yaw = std::numbers::pi_v<float>})
+                .ok());
+    const auto stepped = world.step({.forward = 1.0f}, kMovement, 0.1f);
+    REQUIRE(stepped.ok());
+    CHECK(stepped.value().mapChanged);
+    CHECK(world.mapFile() == "outd3.odm");
+    CHECK(world.party().position.x == doctest::Approx(32768.0f - 512.0f));
+}
+
+TEST_CASE("World::enter places the party at rest") {
+    const FakeMaps maps;
+    World world(maps);
+    REQUIRE(world.enter("oute3.odm", {.position = {0.0f, 0.0f, 500.0f}}).ok());
+    REQUIRE(world.step({}, kMovement, 0.1f).ok()); // falling
+    CHECK(world.body().verticalSpeed < 0.0f);
+    REQUIRE(world.enter("oute3.odm", {.position = {0.0f, 0.0f, 500.0f}}).ok());
+    CHECK(world.body().verticalSpeed == doctest::Approx(0.0f));
+}
+
 TEST_CASE("World::crossEdge does nothing indoors") {
     const FakeMaps maps;
     World world(maps);
