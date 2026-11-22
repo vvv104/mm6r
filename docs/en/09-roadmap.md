@@ -84,7 +84,8 @@ Notation: `[ ]` — not done, `[x]` — done. Document references are in parenth
 ## M6. Events, NPCs, houses
 
 - [x] `EventVM`: opcodes across the corpus of all maps, tracing (08)
-- [ ] Triggers: click on a face/decoration, zones, timers
+- [x] Triggers: click on a face/decoration, zones (faces stepped on), on loading the map (08)
+- [ ] Timers of events (SetTimer, OnLongTimer) over the game's clock (08, open-questions.md)
 - [ ] Chests and items on the ground (pickup)
 - [ ] Houses from `2devents.txt`: 2D screen, NPCs, topics (temporary UI)
 - [ ] NPC dialogs, news, quest bits, auto notes
