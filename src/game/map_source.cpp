@@ -24,8 +24,10 @@ Result<data::LodArchive> openArchive(const core::Vfs& vfs, std::string_view name
 
 } // namespace
 
-LodMapSource::LodMapSource(data::LodArchive games, data::TileTable tiles, data::DecorationList decorations)
-    : m_games(std::move(games)), m_tiles(std::move(tiles)), m_decorations(std::move(decorations)) {}
+LodMapSource::LodMapSource(data::LodArchive games, data::LodArchive icons, data::TileTable tiles,
+                           data::DecorationList decorations)
+    : m_games(std::move(games)), m_icons(std::move(icons)), m_tiles(std::move(tiles)),
+      m_decorations(std::move(decorations)) {}
 
 namespace {
 
@@ -48,7 +50,7 @@ Result<LodMapSource> LodMapSource::open(const std::filesystem::path& gameDir) {
     if (!games) {
         return games.error();
     }
-    const auto icons = openArchive(vfs, "data/icons.lod");
+    auto icons = openArchive(vfs, "data/icons.lod");
     if (!icons) {
         return icons.error();
     }
@@ -68,7 +70,8 @@ Result<LodMapSource> LodMapSource::open(const std::filesystem::path& gameDir) {
     if (!decorations) {
         return decorations.error();
     }
-    return LodMapSource(std::move(games).value(), std::move(tiles).value(), std::move(decorations).value());
+    return LodMapSource(std::move(games).value(), std::move(icons).value(), std::move(tiles).value(),
+                        std::move(decorations).value());
 }
 
 Result<data::IndoorMapFiles> LodMapSource::indoor(std::string_view name) const {
@@ -77,6 +80,31 @@ Result<data::IndoorMapFiles> LodMapSource::indoor(std::string_view name) const {
 
 Result<data::OutdoorMapFiles> LodMapSource::outdoor(std::string_view name) const {
     return data::loadOutdoorMap(m_games, name);
+}
+
+Result<MapScript> LodMapSource::script(std::string_view name) const {
+    MapScript script;
+    const std::string events = std::string(name) + ".evt";
+    if (m_icons.find(events) != nullptr) {
+        const auto bytes = dataFile(m_icons, events);
+        if (!bytes) {
+            return bytes.error();
+        }
+        auto parsed = data::EvtScript::parse(bytes.value(), events);
+        if (!parsed) {
+            return parsed.error();
+        }
+        script.events = std::move(parsed).value();
+    }
+    const std::string strings = std::string(name) + ".str";
+    if (m_icons.find(strings) != nullptr) {
+        const auto bytes = dataFile(m_icons, strings);
+        if (!bytes) {
+            return bytes.error();
+        }
+        script.strings = data::parseEvtStrings(bytes.value());
+    }
+    return script;
 }
 
 } // namespace mm6r::game

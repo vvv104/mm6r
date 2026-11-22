@@ -97,6 +97,26 @@ TEST_CASE("Doors open along their direction at their speed and close again") {
     CHECK(doors.vertices()[0].z == doctest::Approx(0.0f));
 }
 
+TEST_CASE("Doors open and close by the id the map's events use") {
+    Gate gate;
+    gate.state.doors[0].id = 7;
+    Doors doors(gate.map, gate.state);
+    CHECK(doors.doorWithId(7) == 0u);
+    CHECK_FALSE(doors.doorWithId(8).has_value());
+
+    doors.close(0); // already closed
+    CHECK(doors.state(0) == DoorState::Closed);
+    doors.open(0);
+    CHECK(doors.state(0) == DoorState::Opening);
+    doors.open(0); // keeps opening
+    CHECK(doors.state(0) == DoorState::Opening);
+    doors.update(10.0f);
+    doors.open(0); // stays open
+    CHECK(doors.state(0) == DoorState::Open);
+    doors.close(0);
+    CHECK(doors.state(0) == DoorState::Closing);
+}
+
 TEST_CASE("Doors::textureShifts carries the leaf's texture and keeps the frame's") {
     Gate gate;
     // A frame face sharing two of the gate's vertices, and the gate listed twice as stored.

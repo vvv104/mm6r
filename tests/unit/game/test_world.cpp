@@ -3,12 +3,17 @@
 
 #include <doctest/doctest.h>
 
+#include <array>
 #include <cmath>
+#include <cstddef>
+#include <cstdint>
 #include <filesystem>
+#include <initializer_list>
 #include <numbers>
 #include <ostream>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "support/data_path.h"
@@ -28,7 +33,8 @@ class FakeMaps final : public mm6r::game::MapSource {
 public:
     std::vector<std::string> outdoorNames{"oute3", "outd3", "oute2", "outd2"};
     std::vector<std::string> indoorNames{"d01"};
-    std::vector<std::string> waterMaps; // served as all water
+    std::vector<std::string> waterMaps;   // served as all water
+    mm6r::data::IndoorMapFiles indoorMap; // served for every indoor name
     mutable std::vector<std::string> requests;
     mm6r::data::TileTable tileTable = mm6r::test::landAndWaterTiles();
 
@@ -43,7 +49,7 @@ public:
         requests.emplace_back(name);
         for (const auto& known : indoorNames) {
             if (known == name) {
-                return mm6r::data::IndoorMapFiles{};
+                return indoorMap;
             }
         }
         return mm6r::core::makeError("no such map", std::string(name));
@@ -63,9 +69,127 @@ public:
         }
         return mm6r::core::makeError("no such map", std::string(name));
     }
+
+    // Scripts by map name; other maps have none.
+    std::vector<std::pair<std::string, mm6r::game::MapScript>> scripts;
+
+    [[nodiscard]] Result<mm6r::game::MapScript> script(std::string_view name) const override {
+        for (const auto& [known, script] : scripts) {
+            if (known == name) {
+                return script;
+            }
+        }
+        return mm6r::game::MapScript{};
+    }
 };
 
+// A record of a map script: event, step, opcode, argument bytes.
+void addRecord(std::vector<std::byte>& bytes, std::uint16_t event, std::uint8_t step, mm6r::data::EvtOp op,
+               std::initializer_list<int> args) {
+    bytes.push_back(static_cast<std::byte>(4 + args.size()));
+    bytes.push_back(static_cast<std::byte>(event & 0xFFU));
+    bytes.push_back(static_cast<std::byte>(event >> 8U));
+    bytes.push_back(static_cast<std::byte>(step));
+    bytes.push_back(static_cast<std::byte>(op));
+    for (const int value : args) {
+        bytes.push_back(static_cast<std::byte>(value));
+    }
+}
+
+// A wall at x = 0 facing +x, y -100..100, z 0..200: face 0, the leaf of door
+// id 3, with event 5 through its extra; `attributes` on the face.
+mm6r::data::IndoorMapFiles doorRoom(std::uint32_t attributes) {
+    mm6r::data::IndoorMapFiles room;
+    for (const auto& v :
+         {std::array<std::int16_t, 3>{0, -100, 0}, {0, 100, 0}, {0, 100, 200}, {0, -100, 200}}) {
+        mm6r::data::BlvVertex vertex;
+        vertex.x = v[0];
+        vertex.y = v[1];
+        vertex.z = v[2];
+        room.geometry.vertices.push_back(vertex);
+    }
+    mm6r::data::BlvFace wall;
+    wall.vertices = {0, 1, 2, 3};
+    wall.normal = {65536, 0, 0};
+    wall.attributes = attributes;
+    wall.extra = 1;
+    room.geometry.faces = {wall};
+    room.geometry.faceExtras.resize(2);
+    room.geometry.faceExtras[1].event = 5;
+
+    mm6r::data::DlvDoor door;
+    door.id = 3;
+    door.direction = {0, 0, 65536};
+    door.moveLength = 150;
+    door.openSpeed = 100;
+    door.closeSpeed = 100;
+    door.vertices = {0, 1, 2, 3};
+    door.faces = {0};
+    for (const auto id : door.vertices) {
+        door.xOffsets.push_back(room.geometry.vertices[id].x);
+        door.yOffsets.push_back(room.geometry.vertices[id].y);
+        door.zOffsets.push_back(room.geometry.vertices[id].z);
+    }
+    room.state.doors.push_back(door);
+    return room;
+}
+
+// Event 5: hint "Door", open door 3, say "It opens".
+mm6r::game::MapScript doorScript() {
+    using mm6r::data::EvtOp;
+    std::vector<std::byte> bytes;
+    addRecord(bytes, 5, 0, EvtOp::Hint, {0});
+    addRecord(bytes, 5, 0, EvtOp::SetDoorState, {3, 1});
+    addRecord(bytes, 5, 1, EvtOp::StatusText, {1, 0, 0, 0});
+    addRecord(bytes, 5, 2, EvtOp::Exit, {0});
+    return {.events = mm6r::data::EvtScript::parse(bytes, "d01.evt").value(),
+            .strings = {"Door", "It opens"}};
+}
+
 } // namespace
+
+TEST_CASE("World runs the event of a clickable face and shows its hint") {
+    FakeMaps maps;
+    maps.indoorMap = doorRoom(mm6r::data::BlvFace::kClickable);
+    maps.scripts.emplace_back("d01", doorScript());
+    World world(maps, kTravel);
+    REQUIRE(world.enter("d01.blv", {}).ok());
+
+    const Vec3 eye(100.0f, 0.0f, 100.0f);
+    const Vec3 west(-1.0f, 0.0f, 0.0f);
+    CHECK(world.hint(eye, west, 384.0f) == "Door");
+    CHECK_FALSE(world.hint(eye, west, 50.0f).has_value()); // out of reach
+    CHECK(world.act(eye, west, 384.0f));
+    CHECK(world.doors()->state(0) == mm6r::game::DoorState::Opening);
+    CHECK(world.takeMessages() == std::vector<std::string>{"It opens"});
+    CHECK(world.takeMessages().empty());
+}
+
+TEST_CASE("World ignores faces that are not clickable") {
+    FakeMaps maps;
+    maps.indoorMap = doorRoom(0);
+    maps.scripts.emplace_back("d01", doorScript());
+    World world(maps, kTravel);
+    REQUIRE(world.enter("d01.blv", {}).ok());
+    CHECK_FALSE(world.act({100.0f, 0.0f, 100.0f}, {-1.0f, 0.0f, 0.0f}, 384.0f));
+    CHECK_FALSE(world.hint({100.0f, 0.0f, 100.0f}, {-1.0f, 0.0f, 0.0f}, 384.0f).has_value());
+    CHECK(world.doors()->state(0) == mm6r::game::DoorState::Closed);
+}
+
+TEST_CASE("World runs the events of a map that run when it loads") {
+    using mm6r::data::EvtOp;
+    FakeMaps maps;
+    maps.indoorMap = doorRoom(0);
+    std::vector<std::byte> bytes;
+    addRecord(bytes, 9, 0, EvtOp::OnLoadMap, {0});
+    addRecord(bytes, 9, 1, EvtOp::SetDoorState, {3, 2});
+    maps.scripts.emplace_back(
+        "d01", mm6r::game::MapScript{.events = mm6r::data::EvtScript::parse(bytes, "d01.evt").value(),
+                                     .strings = {}});
+    World world(maps, kTravel);
+    REQUIRE(world.enter("d01.blv", {}).ok());
+    CHECK(world.doors()->state(0) == mm6r::game::DoorState::Opening);
+}
 
 TEST_CASE("World enters a map by its file name") {
     const FakeMaps maps;
@@ -298,14 +422,26 @@ TEST_CASE("game: World loads the maps of games.lod" * doctest::skip(!mm6r::test:
         }
     }
 
-    // Acting on the face of a door from in front of it sets the door moving.
+    // Clicking a clickable face of a door from in front of it runs its event,
+    // which sets the door moving.
     const auto* doors = world.doors();
     REQUIRE(doors != nullptr);
     REQUIRE(doors->count() > 0);
     const auto& geometry = world.indoor()->geometry;
-    const auto& door = world.indoor()->state.doors[0];
-    REQUIRE_FALSE(door.faces.empty());
-    const auto& face = geometry.faces[door.faces[0]];
+    std::optional<std::size_t> clicked;
+    for (const auto& door : world.indoor()->state.doors) {
+        for (const auto id : door.faces) {
+            const auto& candidate = geometry.faces[id];
+            if (!clicked && (candidate.attributes & mm6r::data::BlvFace::kClickable) != 0 &&
+                candidate.extra < geometry.faceExtras.size() &&
+                geometry.faceExtras[candidate.extra].event != 0) {
+                clicked = id;
+            }
+        }
+    }
+    REQUIRE(clicked.has_value());
+    const auto& face = geometry.faces[clicked.value_or(0)];
+    REQUIRE(world.hint(Vec3(0.0f), Vec3(1.0f, 0.0f, 0.0f), 1.0f) == std::nullopt);
     Vec3 centre(0.0f);
     for (const auto id : face.vertices) {
         centre += doors->vertices()[id];
@@ -314,9 +450,8 @@ TEST_CASE("game: World loads the maps of games.lod" * doctest::skip(!mm6r::test:
     const Vec3 normal = Vec3(static_cast<float>(face.normal[0]), static_cast<float>(face.normal[1]),
                              static_cast<float>(face.normal[2])) /
                         65536.0f;
-    const Vec3 before = doors->vertices()[door.vertices[0]];
+    CHECK(world.hint(centre + (normal * 100.0f), -normal, 384.0f).has_value());
     CHECK(world.act(centre + (normal * 100.0f), -normal, 384.0f));
-    CHECK(doors->state(0) == mm6r::game::DoorState::Opening);
+    CHECK(doors->moving());
     CHECK(world.update(0.5f));
-    CHECK(doors->vertices()[door.vertices[0]] != before);
 }

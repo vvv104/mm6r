@@ -3,12 +3,20 @@
 #include "mm6r/assets/outdoor_mesh.h"
 #include "mm6r/render/renderer.h"
 
+#include <algorithm>
 #include <format>
 #include <span>
 #include <string>
 #include <utility>
 
 namespace mm6r::app {
+
+namespace {
+
+// How long a text an event showed stays on the screen, seconds.
+constexpr float kMessageSeconds = 4.0f;
+
+} // namespace
 
 InGame::InGame(const assets::AssetCatalog& catalog, const game::MapSource& maps,
                const rules::Movement& movement, const rules::Travel& travel, float hour)
@@ -43,6 +51,8 @@ core::Result<void> InGame::showMap() {
     }
     m_view = std::move(view).value();
     m_mapSeconds = 0.0;
+    m_message.clear();
+    m_messageSeconds = 0.0f;
     m_previous = m_world.party();
     placeCamera();
     return {};
@@ -85,6 +95,14 @@ core::Result<void> InGame::update(float seconds) {
         }
     }
     placeCamera();
+    // The hint of what the middle of the view is on, and the texts events
+    // showed, each for a few seconds.
+    m_hint = m_world.hint(m_camera.position, m_camera.forward(), m_movement.reach).value_or(std::string{});
+    m_messageSeconds = std::max(0.0f, m_messageSeconds - seconds);
+    for (auto& text : m_world.takeMessages()) {
+        m_message = std::move(text);
+        m_messageSeconds = kMessageSeconds;
+    }
     const std::span<const Vec3> vertices =
         m_world.doors() != nullptr ? m_world.doors()->vertices() : std::span<const Vec3>{};
     m_view->update(m_camera, m_aspect, m_hour, vertices, m_options);
@@ -105,6 +123,12 @@ void InGame::draw(IVec2 viewport) {
     // The minimal HUD: the name of the map as the game's data gives it.
     const auto name = m_catalog->mapStats().nameOf(m_world.mapFile());
     render::Renderer::text({1, 1}, name ? *name : m_world.mapFile());
+    if (!m_hint.empty()) {
+        render::Renderer::text({1, 3}, m_hint);
+    }
+    if (m_messageSeconds > 0.0f) {
+        render::Renderer::text({1, 5}, m_message);
+    }
 }
 
 } // namespace mm6r::app

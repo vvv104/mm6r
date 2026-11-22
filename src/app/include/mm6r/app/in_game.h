@@ -14,6 +14,7 @@
 #include "mm6r/rules/new_game.h"
 
 #include <memory>
+#include <string>
 
 namespace mm6r::app {
 
@@ -57,7 +58,10 @@ private:
     game::Placement m_previous; // of the party before its last step
     render::Camera m_camera;
     float m_aspect = 16.0f / 9.0f;
-    double m_mapSeconds = 0.0; // since the current map was entered
+    double m_mapSeconds = 0.0;     // since the current map was entered
+    std::string m_hint;            // of what the middle of the view is on
+    std::string m_message;         // the last text an event showed
+    float m_messageSeconds = 0.0f; // how long it stays shown
 };
 
 } // namespace mm6r::app

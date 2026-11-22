@@ -108,7 +108,7 @@ BLV layout, verified on all 52 `*.blv` of `games.lod` (M3; every file is consume
 | Spawns | u32 count, 20 bytes each: 3 × i32 position, u16 radius, kind, index, attributes |
 | Outlines (map) | u32 count, 12 bytes each: u16 vertex 1, 2, face 1, 2, i16 z, u16 flags |
 
-Polygon types: 1 wall, 3 floor, 4 sloped floor, 5 ceiling, 6 sloped ceiling. Attribute 0x1 marks a portal (every face listed as a sector portal has it); other attribute bits are decoded as their effects are implemented.
+Polygon types: 1 wall, 3 floor, 4 sloped floor, 5 ceiling, 6 sloped ceiling. Attribute 0x1 marks a portal (every face listed as a sector portal has it); other attribute bits are decoded as their effects are implemented. Of the faces with an event (in a sample of 8 indoor and 4 outdoor maps, M6), 1 273 of 1 338 have 0x02000000, which only 18 faces without one have: clicking the face runs its event (`BlvFace::kClickable`, `OdmFace::kClickable`); 58 have 0x04000000, taken as running the event when the party steps on the face (`kSteppedOn`).
 
 DLV layout of the initial state, verified on all 52 `*.dlv` of `games.lod` (M3; every file consumed to its last byte together with its BLV; byte layout in `src/data/include/mm6r/data/dlv.h`):
 

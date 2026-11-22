@@ -38,8 +38,15 @@ public:
     // The door (its index in the *.dlv) whose faces include `face`.
     [[nodiscard]] std::optional<std::size_t> doorOfFace(std::size_t face) const;
 
+    // The door whose id in the *.dlv is `id` (the map's events name doors by it).
+    [[nodiscard]] std::optional<std::size_t> doorWithId(std::uint32_t id) const;
+
     // A closed or closing door opens; an open or opening one closes.
     void toggle(std::size_t door);
+    // A closed or closing door opens; an open or opening one goes on.
+    void open(std::size_t door);
+    // An open or opening door closes; a closed or closing one goes on.
+    void close(std::size_t door);
 
     [[nodiscard]] bool moving() const noexcept;
 
@@ -58,6 +65,7 @@ public:
 
 private:
     struct Door {
+        std::uint32_t id = 0;
         Vec3 direction{0.0f};
         float length = 0.0f;
         float openSpeed = 0.0f;

@@ -22,6 +22,7 @@ Doors::Doors(const data::BlvMap& map, const data::DlvMap& state) {
     }
     for (const auto& stored : state.doors) {
         Door door;
+        door.id = stored.id;
         door.direction =
             Vec3(static_cast<float>(stored.direction[0]), static_cast<float>(stored.direction[1]),
                  static_cast<float>(stored.direction[2])) /
@@ -76,6 +77,28 @@ void Doors::toggle(std::size_t door) {
     DoorState& state = m_doors.at(door).state;
     state =
         (state == DoorState::Closed || state == DoorState::Closing) ? DoorState::Opening : DoorState::Closing;
+}
+
+std::optional<std::size_t> Doors::doorWithId(std::uint32_t id) const {
+    const auto found = std::ranges::find(m_doors, id, &Door::id);
+    if (found == m_doors.end()) {
+        return std::nullopt;
+    }
+    return static_cast<std::size_t>(found - m_doors.begin());
+}
+
+void Doors::open(std::size_t door) {
+    DoorState& state = m_doors.at(door).state;
+    if (state == DoorState::Closed || state == DoorState::Closing) {
+        state = DoorState::Opening;
+    }
+}
+
+void Doors::close(std::size_t door) {
+    DoorState& state = m_doors.at(door).state;
+    if (state == DoorState::Open || state == DoorState::Opening) {
+        state = DoorState::Closing;
+    }
 }
 
 bool Doors::moving() const noexcept {
