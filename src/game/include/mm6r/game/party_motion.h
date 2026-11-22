@@ -12,23 +12,6 @@
 
 namespace mm6r::game {
 
-// What the player asks of the party in one step, each in -1..1: forward
-// (+1) or back, strafe right (+1) or left, turn left (+1, counter-clockwise)
-// or right; and a jump.
-struct MotionInput {
-    float forward = 0.0f;
-    float strafe = 0.0f;
-    float turn = 0.0f;
-    bool jump = false;
-};
-
-// The party as a moving body: where it stands and how it is falling.
-struct PartyBody {
-    Placement placement;
-    float verticalSpeed = 0.0f; // units per second, up positive
-    bool onGround = true;
-};
-
 // The ground under the party's feet: its height, whether it is too steep to
 // walk up (terrain steeper than the maximum slope), and whether it is water.
 struct Ground {

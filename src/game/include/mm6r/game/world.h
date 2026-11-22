@@ -6,6 +6,7 @@
 #include "mm6r/game/collision.h"
 #include "mm6r/game/doors.h"
 #include "mm6r/game/map_source.h"
+#include "mm6r/rules/movement.h"
 
 #include <optional>
 #include <string>
@@ -21,6 +22,29 @@ struct Placement {
     float yaw = 0.0f;
 };
 
+// What the player asks of the party in one step, each in -1..1: forward
+// (+1) or back, strafe right (+1) or left, turn left (+1, counter-clockwise)
+// or right; and a jump.
+struct MotionInput {
+    float forward = 0.0f;
+    float strafe = 0.0f;
+    float turn = 0.0f;
+    bool jump = false;
+};
+
+// The party as a moving body: where it stands and how it is falling.
+struct PartyBody {
+    Placement placement;
+    float verticalSpeed = 0.0f; // units per second, up positive
+    bool onGround = true;
+};
+
+// What one step of the world changed.
+struct StepResult {
+    bool mapChanged = false; // the party went over an edge into another map
+    bool doorsMoved = false; // Doors::movedFaces names the faces
+};
+
 // The state of the game world (08-gameplay-systems.md): the current map, as
 // its static part and initial state, and the party in it.
 class World {
@@ -28,7 +52,7 @@ public:
     explicit World(const MapSource& maps) : m_maps(&maps) {}
 
     // Loads the map `file` (as MapStats.txt names it: <name>.odm or
-    // <name>.blv, any letter case) and puts the party at `placement`. On
+    // <name>.blv, any letter case) and puts the party at `placement`, at rest. On
     // failure the world is left as it was.
     core::Result<void> enter(std::string_view file, Placement placement);
 
@@ -44,8 +68,9 @@ public:
     [[nodiscard]] const Collider& collider() const noexcept { return m_collider; }
     [[nodiscard]] const data::TileTable& tiles() const noexcept { return m_maps->tiles(); }
 
-    [[nodiscard]] const Placement& party() const noexcept { return m_party; }
-    void placeParty(Placement placement) noexcept { m_party = placement; }
+    [[nodiscard]] const Placement& party() const noexcept { return m_body.placement; }
+    [[nodiscard]] const PartyBody& body() const noexcept { return m_body; }
+    void placeParty(Placement placement) noexcept { m_body.placement = placement; }
 
     // The doors of the current indoor map; null outdoors and before a map.
     [[nodiscard]] const Doors* doors() const noexcept { return m_doors ? &*m_doors : nullptr; }
@@ -67,13 +92,18 @@ public:
     // Returns true when the map changed.
     core::Result<bool> crossEdge();
 
+    // One step of the simulation of `seconds` (game/fixed_step.h): the doors
+    // move (update), the party moves by `input` with `movement`
+    // (game::stepParty) and goes over an edge into the next map (crossEdge).
+    core::Result<StepResult> step(const MotionInput& input, const rules::Movement& movement, float seconds);
+
 private:
     const MapSource* m_maps;
     std::string m_file;
     std::variant<std::monostate, data::OutdoorMapFiles, data::IndoorMapFiles> m_map;
     Collider m_collider;
     std::optional<Doors> m_doors;
-    Placement m_party;
+    PartyBody m_body;
 };
 
 } // namespace mm6r::game

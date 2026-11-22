@@ -1,6 +1,7 @@
 #include "mm6r/game/world.h"
 
 #include "mm6r/game/outdoor_grid.h"
+#include "mm6r/game/party_motion.h"
 
 #include <algorithm>
 #include <utility>
@@ -44,7 +45,7 @@ Result<void> World::enter(std::string_view file, Placement placement) {
         return core::makeError("not a map file (*.odm or *.blv)", std::string(file));
     }
     m_file = std::move(lower);
-    m_party = placement;
+    m_body = PartyBody{.placement = placement};
     return {};
 }
 
@@ -87,23 +88,36 @@ Result<bool> World::crossEdge() {
     if (map == nullptr) {
         return false;
     }
-    const auto step = stepOut(m_party.position);
+    const auto step = stepOut(m_body.placement.position);
     if (!step) {
         return false;
     }
-    Vec3 held = m_party.position;
+    Vec3 held = m_body.placement.position;
     held.x = std::clamp(held.x, -kOutdoorHalfSize, kOutdoorHalfSize);
     held.y = std::clamp(held.y, -kOutdoorHalfSize, kOutdoorHalfSize);
     const auto neighbour = neighbourMap(m_file, *step);
     if (!neighbour || overWater(map->geometry, m_maps->tiles(), held)) {
-        m_party.position = held;
+        m_body.placement.position = held;
         return false;
     }
-    const Placement arrival{.position = arrivalPosition(m_party.position, *step), .yaw = m_party.yaw};
+    const Placement arrival{.position = arrivalPosition(m_body.placement.position, *step),
+                            .yaw = m_body.placement.yaw};
     if (auto entered = enter(*neighbour, arrival); !entered) {
         return entered.error();
     }
     return true;
+}
+
+Result<StepResult> World::step(const MotionInput& input, const rules::Movement& movement, float seconds) {
+    StepResult result;
+    result.doorsMoved = update(seconds);
+    stepParty(m_body, input, movement, seconds, surroundingsOf(*this, movement));
+    auto crossed = crossEdge();
+    if (!crossed) {
+        return crossed.error();
+    }
+    result.mapChanged = crossed.value();
+    return result;
 }
 
 } // namespace mm6r::game
