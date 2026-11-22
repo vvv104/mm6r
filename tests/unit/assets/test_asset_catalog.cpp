@@ -305,3 +305,19 @@ TEST_CASE("assets: AssetCatalog names every map of games.lod" * doctest::skip(!m
     }
     CHECK(stats.nameOf("d01.blv").has_value());
 }
+
+TEST_CASE("assets: AssetCatalog gives the icons, fonts and videos a house shows" *
+          doctest::skip(!mm6r::test::hasData())) {
+    const auto catalog = mm6r::assets::AssetCatalog::open(*mm6r::test::dataPath());
+    REQUIRE(catalog.ok());
+    const auto portrait = catalog.value().icon("npc385");
+    REQUIRE(portrait.ok());
+    CHECK(portrait.value().width() > 40);
+    const auto font = catalog.value().font("ARRUS.FNT");
+    REQUIRE(font.ok());
+    CHECK(font.value().height() == 19);
+    const auto video = catalog.value().video("STABLES");
+    REQUIRE(video.ok());
+    CHECK(video.value().size() > 1000);
+    CHECK_FALSE(catalog.value().video("nothing").ok());
+}

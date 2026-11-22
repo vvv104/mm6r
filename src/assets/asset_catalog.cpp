@@ -71,9 +71,11 @@ Result<std::vector<std::byte>> dataFile(const data::LodArchive& archive, const s
 } // namespace
 
 AssetCatalog::AssetCatalog(data::LodArchive bitmaps, data::LodArchive icons, data::LodArchive sprites,
-                           data::LodArchive games, data::SpriteFrameTable frames, Tables tables)
+                           data::LodArchive games, data::SpriteFrameTable frames, Tables tables,
+                           std::vector<data::VidArchive> videos)
     : m_bitmaps(std::move(bitmaps)), m_icons(std::move(icons)), m_sprites(std::move(sprites)),
-      m_games(std::move(games)), m_frames(std::move(frames)), m_tables(std::move(tables)) {
+      m_games(std::move(games)), m_frames(std::move(frames)), m_tables(std::move(tables)),
+      m_videos(std::move(videos)) {
     m_names[static_cast<std::size_t>(Kind::Texture)] = namesOf(m_bitmaps, data::LodEntryKind::Image);
     m_names[static_cast<std::size_t>(Kind::Icon)] = namesOf(m_icons, data::LodEntryKind::Image);
     m_names[static_cast<std::size_t>(Kind::Sprite)] = namesOf(m_sprites, data::LodEntryKind::Sprite);
@@ -176,13 +178,29 @@ Result<AssetCatalog> AssetCatalog::open(const std::filesystem::path& gameDir) {
         }
         mapStats = data::MapStats::parse(table.value());
     }
+    std::vector<data::VidArchive> videos;
+    for (const char* name : {"anims/anims1.vid", "anims/anims2.vid"}) {
+        if (!vfs.exists(name)) {
+            continue;
+        }
+        const auto path = vfs.resolve(name);
+        if (!path) {
+            return path.error();
+        }
+        auto vid = data::VidArchive::open(path.value());
+        if (!vid) {
+            return vid.error();
+        }
+        videos.push_back(std::move(vid).value());
+    }
     return AssetCatalog(std::move(bitmaps).value(), std::move(icons).value(), std::move(sprites).value(),
                         std::move(games).value(), std::move(frames).value(),
                         Tables{.textureFrames = std::move(textureFrames).value(),
                                .decorations = std::move(decorations).value(),
                                .monsters = std::move(monsters).value(),
                                .tiles = std::move(tiles).value(),
-                               .mapStats = std::move(mapStats)});
+                               .mapStats = std::move(mapStats)},
+                        std::move(videos));
 }
 
 std::span<const std::string> AssetCatalog::names(Kind kind) const {
@@ -230,6 +248,31 @@ Result<core::Image> AssetCatalog::sprite(std::string_view name, int paletteId) c
         return palette.error();
     }
     return data::toImage(sprite.value(), palette.value());
+}
+
+Result<core::Image> AssetCatalog::icon(std::string_view name) const {
+    const auto lod = image(Kind::Icon, name);
+    if (!lod) {
+        return lod.error();
+    }
+    return data::toImage(lod.value(), 0, data::ColorKey::AsFlagged);
+}
+
+Result<data::Font> AssetCatalog::font(std::string_view name) const {
+    const auto bytes = dataFile(m_icons, std::string(name));
+    if (!bytes) {
+        return bytes.error();
+    }
+    return data::Font::parse(bytes.value(), name);
+}
+
+Result<std::span<const std::byte>> AssetCatalog::video(std::string_view name) const {
+    for (const auto& vid : m_videos) {
+        if (const auto* entry = vid.find(name); entry != nullptr) {
+            return vid.data(*entry);
+        }
+    }
+    return core::makeError("no such video in anims/*.vid", std::string(name));
 }
 
 std::vector<core::Image> AssetCatalog::textureLevels(std::string_view name, bool colorKey) const {

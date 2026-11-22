@@ -5,6 +5,7 @@
 #include "mm6r/data/blv.h"
 #include "mm6r/data/ddm.h"
 #include "mm6r/data/dlv.h"
+#include "mm6r/data/font.h"
 #include "mm6r/data/lod_archive.h"
 #include "mm6r/data/lod_image.h"
 #include "mm6r/data/map_files.h"
@@ -14,6 +15,7 @@
 #include "mm6r/data/sprite_frames.h"
 #include "mm6r/data/texture_frames.h"
 #include "mm6r/data/tile_table.h"
+#include "mm6r/data/vid_archive.h"
 
 #include <array>
 #include <cstddef>
@@ -26,16 +28,19 @@
 
 namespace mm6r::assets {
 
-// What mm6viewer can show from a game folder: the images of bitmaps.lod
-// (textures) and icons.lod (icons), the sprites of sprites.lod, the
-// animations of dsft.bin, the animated textures of dtft.bin and the indoor and outdoor maps of games.lod.
+// What mm6viewer and the game show from a game folder: the images of
+// bitmaps.lod (textures) and icons.lod (icons), the sprites of sprites.lod,
+// the animations of dsft.bin, the animated textures of dtft.bin, the indoor
+// and outdoor maps of games.lod, the fonts of icons.lod and the videos of
+// anims/*.vid.
 // Lists are sorted by name ignoring case.
 class AssetCatalog {
 public:
     enum class Kind : std::uint8_t { Texture, Icon, Sprite };
 
     // Opens <gameDir>/data/{bitmaps,icons,sprites,games}.lod (any letter
-    // case) and reads dsft.bin from icons.lod.
+    // case) and reads dsft.bin from icons.lod; opens <gameDir>/anims/anims1.vid
+    // and anims2.vid where they are.
     static core::Result<AssetCatalog> open(const std::filesystem::path& gameDir);
 
     [[nodiscard]] std::span<const std::string> names(Kind kind) const;
@@ -48,6 +53,16 @@ public:
     [[nodiscard]] core::Result<core::Image> sprite(std::string_view name, int paletteId = 0) const;
 
     [[nodiscard]] bool hasSprite(std::string_view name) const;
+
+    // An icon of icons.lod in RGBA, its largest level (portraits, panels).
+    [[nodiscard]] core::Result<core::Image> icon(std::string_view name) const;
+
+    // A bitmap font of icons.lod ("arrus.fnt"; any letter case).
+    [[nodiscard]] core::Result<data::Font> font(std::string_view name) const;
+
+    // The bytes of a video of anims/*.vid by its name ("stables"; any letter
+    // case); valid while the catalog lives.
+    [[nodiscard]] core::Result<std::span<const std::byte>> video(std::string_view name) const;
 
     [[nodiscard]] const data::SpriteFrameTable& frames() const noexcept { return m_frames; }
 
@@ -101,7 +116,8 @@ private:
     };
 
     AssetCatalog(data::LodArchive bitmaps, data::LodArchive icons, data::LodArchive sprites,
-                 data::LodArchive games, data::SpriteFrameTable frames, Tables tables);
+                 data::LodArchive games, data::SpriteFrameTable frames, Tables tables,
+                 std::vector<data::VidArchive> videos);
 
     [[nodiscard]] const data::LodArchive& archive(Kind kind) const;
 
@@ -111,6 +127,7 @@ private:
     data::LodArchive m_games;
     data::SpriteFrameTable m_frames;
     Tables m_tables;
+    std::vector<data::VidArchive> m_videos;
     std::array<std::vector<std::string>, 3> m_names;
     std::vector<std::size_t> m_animations;
     std::vector<std::string> m_indoorMaps;
