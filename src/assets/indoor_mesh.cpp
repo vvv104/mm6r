@@ -143,8 +143,8 @@ WorldMesh buildIndoorMesh(const data::BlvMap& map, std::span<const Vec3> positio
         if (!size) {
             continue;
         }
-        faceCorners(map, face, positions, shiftOf[faceIndex] ? &*shiftOf[faceIndex] : nullptr, *size,
-                    corners);
+        const auto& shift = shiftOf[faceIndex];
+        faceCorners(map, face, positions, shift ? &*shift : nullptr, *size, corners);
         const float darkness =
             face.sector < map.sectors.size() ? static_cast<float>(map.sectors[face.sector].darkness) : 0.0f;
         builder.addFacePolygon(faceIndex, map.faces.size(), face.texture, corners, darkness, face.sector);
