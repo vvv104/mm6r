@@ -27,6 +27,20 @@
     "map": "oute3.odm",
     "hour": 9
   },
+  "houseVideos": [
+    "blcksrch", "Blcksmid", "blcksPor", "Apthcrch", "Apthcmid", "Apthcwch", "magrch", "magmid", "magicpor", "genstrch",
+    "genstmid", "genstpor", "Cityrich", "Citymid", "CityPoor", "CitySpec", "Citytrtr", "throne06", "throne03", "throne02",
+    "throne01", "throne05", "throne04", "tavpoor1", "tavrich", "tavpoor2", "TavMid", "tavpirat", "tavgob", "temppoor",
+    "tempmid", "temprich", "tempevil", "tempruin", "t7", "t6", "t1", "t4", "t5", "t8",
+    "oracrich", "oracpoor", "circus1", "Bank", "stables", "ship", "jail", "thfrich", "thfpoor", "thfpirat",
+    "mercrich", "mercmid", "mercpoor", "elemFire", "elemerth", "elemair", "elemwatr", "elemall", "mirpthl", "mirpthd",
+    "mirpthdl", "selfspir", "selfmind", "selfbody", "selfall", "roompor1", "roompor2", "roompor3", "roompor4", "roommid1",
+    "roommid2", "roommid3", "roommid4", "roomrch1", "roomrch2", "roomrch3", "roomrch4", "ArmRich", "Armmid", "Armpoor",
+    "train1", "train2", "train3", "train4", "train5", "train6", "Pyramid", "hive", "d14", "d06",
+    "d16", "d05", "d15", "d13", "d17", "d03", "d09", "d12", "t2", "t3",
+    "d10", "d11", "d02", "d04", "d18", "d19", "d07", "d20", "d08", "CstlGood",
+    "d01", "cd1", "cd2", "cd3", "circus2", "statue", "archloop", "noarchie"
+  ],
   "arrivals": [
     {"house": 48, "map": "outd3.odm", "position": [14317, 2696, 96], "yawDegrees": 180}
   ]

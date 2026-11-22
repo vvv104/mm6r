@@ -40,6 +40,7 @@ TEST_CASE("HouseTable reads the houses of 2DEvents.txt") {
     CHECK(shop->owner == "Caine");
     CHECK(shop->title == "Blacksmith");
     CHECK(shop->map == "E3");
+    CHECK(shop->picture == 2);
     CHECK(shop->opens == 6);
     CHECK(shop->closes == 18);
     CHECK(houses.find(48)->notes[0] == "Castle D3,M,W,F,2");
