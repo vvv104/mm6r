@@ -30,6 +30,25 @@ std::uint32_t uint32At(const data::EvtStep& step, std::size_t offset) {
     return value;
 }
 
+// GLOBAL.TXT: what a closed house says, and the halves of the day.
+constexpr std::size_t kOpenHoursText = 414;
+constexpr std::size_t kAmText = 472;
+constexpr std::size_t kPmText = 473;
+
+// "This place is open from %d%s to %d%s" with the hours on a 12-hour clock.
+std::string openingHours(const data::GlobalText& text, int opens, int closes) {
+    std::string out(text.at(kOpenHoursText));
+    for (const int hour : {opens, closes}) {
+        const auto at = out.find("%d%s");
+        if (at == std::string::npos) {
+            break;
+        }
+        const int shown = hour % 12 == 0 ? 12 : hour % 12;
+        out.replace(at, 4, std::to_string(shown) + std::string(text.at(hour % 24 < 12 ? kAmText : kPmText)));
+    }
+    return out;
+}
+
 // The states of SetDoorState (assumed from the scripts, open-questions.md).
 constexpr std::uint8_t kDoorClose = 0;
 constexpr std::uint8_t kDoorOpen = 1;
@@ -52,6 +71,9 @@ public:
         case data::EvtOp::StatusText:
         case data::EvtOp::ShowMessage:
             show(uint32At(step, 0));
+            break;
+        case data::EvtOp::SpeakInHouse:
+            enter(uint32At(step, 0));
             break;
         default:
             break;
@@ -80,6 +102,20 @@ private:
             m_world->m_doors->open(*door);
         } else if (state == kDoorToggle) {
             m_world->m_doors->toggle(*door);
+        }
+    }
+
+    // A house lets the party in while it is open; a closed one says when it is.
+    void enter(std::uint32_t number) {
+        const auto* house = m_world->m_maps->houses().find(number);
+        if (house == nullptr) {
+            return;
+        }
+        if (house->openAt(m_world->m_clock.hour())) {
+            m_world->m_house = number;
+        } else if (house->opens && house->closes) {
+            m_world->m_messages.push_back(
+                openingHours(m_world->m_maps->text(), *house->opens, *house->closes));
         }
     }
 
@@ -128,6 +164,7 @@ Result<void> World::enter(std::string_view file, Placement placement) {
     m_body = PartyBody{.placement = placement};
     m_script = std::move(script).value();
     m_messages.clear();
+    m_house.reset();
     // Arriving on such a face does not run its event; stepping onto it does.
     const auto standing = steppedOn();
     m_standingOn = standing ? std::optional<std::size_t>(standing->face) : std::nullopt;
@@ -258,12 +295,16 @@ std::optional<std::string> World::hint(Vec3 eye, Vec3 direction, float reach) co
         return std::nullopt;
     }
     // The door of a house: its Hint holds the low byte of the house's number,
-    // not a string; the hint is the house's name (2DEvents.txt), not read yet.
+    // not a string; the hint is the house's name.
     const auto steps = m_script.events.event(*event);
-    if (std::ranges::any_of(steps, [](const data::EvtStep& step) {
-            return step.op == static_cast<std::uint8_t>(data::EvtOp::SpeakInHouse);
-        })) {
-        return std::nullopt;
+    for (const auto& step : steps) {
+        if (step.op == static_cast<std::uint8_t>(data::EvtOp::SpeakInHouse) && step.args.size() == 4) {
+            const auto* house = m_maps->houses().find(uint32At(step, 0));
+            if (house == nullptr || house->name.empty()) {
+                return std::nullopt;
+            }
+            return house->name;
+        }
     }
     for (const auto& step : steps) {
         if (step.op == static_cast<std::uint8_t>(data::EvtOp::Hint) && !step.args.empty()) {
@@ -346,6 +387,10 @@ void World::runEvent(std::uint16_t event) {
     while (state == EventVM::State::Question) {
         state = vm.answer(false);
     }
+}
+
+const data::House* World::house() const noexcept {
+    return m_house ? m_maps->houses().find(*m_house) : nullptr;
 }
 
 std::vector<std::string> World::takeMessages() {

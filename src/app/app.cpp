@@ -136,12 +136,14 @@ int run(int argc, char** argv) {
     bool running = true;
     while (running) {
         while (const auto event = platform::pollEvent()) {
+            // Escape leaves a house first; outside one it quits.
+            const bool consumed = game.value()->handleEvent(*event);
             switch (event->type) {
             case platform::Event::Type::Quit:
                 running = false;
                 break;
             case platform::Event::Type::KeyDown:
-                running = running && event->key != platform::Key::Escape;
+                running = running && (consumed || event->key != platform::Key::Escape);
                 break;
             case platform::Event::Type::Resized:
                 renderer.value()->resize(event->size);
@@ -149,7 +151,6 @@ int run(int argc, char** argv) {
             default:
                 break;
             }
-            game.value()->handleEvent(*event);
         }
         const auto now = std::chrono::steady_clock::now();
         const float delta = std::chrono::duration<float>(now - last).count();

@@ -25,9 +25,9 @@ Result<data::LodArchive> openArchive(const core::Vfs& vfs, std::string_view name
 } // namespace
 
 LodMapSource::LodMapSource(data::LodArchive games, data::LodArchive icons, data::TileTable tiles,
-                           data::DecorationList decorations)
+                           data::DecorationList decorations, data::HouseTable houses, data::GlobalText text)
     : m_games(std::move(games)), m_icons(std::move(icons)), m_tiles(std::move(tiles)),
-      m_decorations(std::move(decorations)) {}
+      m_decorations(std::move(decorations)), m_houses(std::move(houses)), m_text(std::move(text)) {}
 
 namespace {
 
@@ -37,6 +37,16 @@ Result<std::vector<std::byte>> dataFile(const data::LodArchive& archive, std::st
         return entry.error();
     }
     return data::unpackDataFile(entry.value(), std::string(name));
+}
+
+Result<data::TabTable> tableFile(const data::LodArchive& archive, std::string_view name) {
+    const auto bytes = dataFile(archive, name);
+    if (!bytes) {
+        return bytes.error();
+    }
+    return data::TabTable::parse(
+        std::string_view(reinterpret_cast<const char*>(bytes.value().data()), bytes.value().size()),
+        std::string(name));
 }
 
 } // namespace
@@ -70,8 +80,17 @@ Result<LodMapSource> LodMapSource::open(const std::filesystem::path& gameDir) {
     if (!decorations) {
         return decorations.error();
     }
+    const auto houses = tableFile(icons.value(), "2devents.txt");
+    if (!houses) {
+        return houses.error();
+    }
+    const auto text = tableFile(icons.value(), "global.txt");
+    if (!text) {
+        return text.error();
+    }
     return LodMapSource(std::move(games).value(), std::move(icons).value(), std::move(tiles).value(),
-                        std::move(decorations).value());
+                        std::move(decorations).value(), data::HouseTable::parse(houses.value()),
+                        data::GlobalText::parse(text.value()));
 }
 
 Result<data::IndoorMapFiles> LodMapSource::indoor(std::string_view name) const {
