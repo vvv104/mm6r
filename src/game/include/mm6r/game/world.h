@@ -103,6 +103,11 @@ public:
     // The texts events showed (StatusText, ShowMessage) since the last call.
     std::vector<std::string> takeMessages();
 
+    // The house the party is in (SpeakInHouse let it in), or null; leaving
+    // puts it back in the world where it stood.
+    [[nodiscard]] const data::House* house() const noexcept;
+    void leaveHouse() noexcept { m_house.reset(); }
+
     // Moves the doors by `seconds`, and the collider with them; returns
     // whether anything moved.
     bool update(float seconds);
@@ -145,6 +150,7 @@ private:
     MapScript m_script;
     std::vector<std::string> m_messages;
     std::optional<std::size_t> m_standingOn; // SteppedOn::face of the last step
+    std::optional<std::uint32_t> m_house;    // its number in 2DEvents.txt
 };
 
 } // namespace mm6r::game

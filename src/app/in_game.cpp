@@ -16,11 +16,14 @@ namespace {
 // How long a text an event showed stays on the screen, seconds.
 constexpr float kMessageSeconds = 4.0f;
 
+// GLOBAL.TXT: how the game names leaving a house.
+constexpr std::size_t kExitBuildingText = 80;
+
 } // namespace
 
 InGame::InGame(const assets::AssetCatalog& catalog, const game::MapSource& maps,
                const rules::Movement& movement, const rules::Travel& travel, const rules::Clock& clock)
-    : m_catalog(&catalog), m_world(maps, travel, clock), m_movement(movement) {}
+    : m_catalog(&catalog), m_maps(&maps), m_world(maps, travel, clock), m_movement(movement) {}
 
 core::Result<std::unique_ptr<InGame>> InGame::start(const assets::AssetCatalog& catalog,
                                                     const game::MapSource& maps,
@@ -61,8 +64,14 @@ core::Result<void> InGame::showMap() {
     return {};
 }
 
-void InGame::handleEvent(const platform::Event& event) {
+bool InGame::handleEvent(const platform::Event& event) {
+    if (m_world.house() != nullptr && event.type == platform::Event::Type::KeyDown &&
+        event.key == platform::Key::Escape) {
+        m_world.leaveHouse();
+        return true;
+    }
     m_controls.handle(event);
+    return false;
 }
 
 core::Result<void> InGame::update(float seconds) {
@@ -74,14 +83,17 @@ core::Result<void> InGame::update(float seconds) {
     m_world.placeParty(turned);
     m_previous.yaw += look.x;
     m_camera.turn(0.0f, look.y);
-    if (m_controls.takeAct()) {
+    // In a house the party stands where it entered: no acting, no walking.
+    const bool inside = m_world.house() != nullptr;
+    if (m_controls.takeAct() && !inside) {
         m_world.act(m_camera.position, m_camera.forward(), m_movement.reach);
     }
 
     const int steps = m_clock.advance(static_cast<double>(seconds));
     for (int i = 0; i < steps; ++i) {
         m_previous = m_world.party();
-        const auto stepped = m_world.step(m_controls.motion(), m_movement, m_clock.seconds());
+        const auto stepped =
+            m_world.step(inside ? game::MotionInput{} : m_controls.motion(), m_movement, m_clock.seconds());
         if (!stepped) {
             return stepped.error();
         }
@@ -126,6 +138,14 @@ void InGame::draw(IVec2 viewport) {
     // The minimal HUD: the name of the map as the game's data gives it.
     const auto name = m_catalog->mapStats().nameOf(m_world.mapFile());
     render::Renderer::text({1, 1}, name ? *name : m_world.mapFile());
+    if (const auto* house = m_world.house(); house != nullptr) {
+        // The temporary screen of a house: what the data says of it.
+        render::Renderer::text({1, 3}, house->name);
+        render::Renderer::text({1, 4}, house->owner + ", " + house->title);
+        render::Renderer::text({1, 5}, house->type);
+        render::Renderer::text({1, 7}, m_maps->text().at(kExitBuildingText));
+        return;
+    }
     if (!m_hint.empty()) {
         render::Renderer::text({1, 3}, m_hint);
     }

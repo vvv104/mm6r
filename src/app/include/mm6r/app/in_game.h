@@ -30,7 +30,8 @@ public:
     start(const assets::AssetCatalog& catalog, const game::MapSource& maps, const rules::Movement& movement,
           const rules::Travel& travel, const rules::Clock& clock, const rules::NewGame& newGame);
 
-    void handleEvent(const platform::Event& event);
+    // Returns whether the event was used up: Escape in a house leaves it.
+    bool handleEvent(const platform::Event& event);
 
     // Runs the steps of the simulation due after `seconds` of real time;
     // fails when a map the party goes to cannot be loaded or drawn.
@@ -49,6 +50,7 @@ private:
     void placeCamera();
 
     const assets::AssetCatalog* m_catalog;
+    const game::MapSource* m_maps;
     game::World m_world;
     rules::Movement m_movement;
     std::unique_ptr<render::MapView> m_view;

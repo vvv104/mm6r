@@ -42,6 +42,11 @@ public:
     mm6r::data::TileTable tileTable = mm6r::test::landAndWaterTiles();
 
     mm6r::data::DecorationList decorationKinds;
+    mm6r::data::HouseTable houseTable;
+    mm6r::data::GlobalText globalText;
+
+    [[nodiscard]] const mm6r::data::HouseTable& houses() const noexcept override { return houseTable; }
+    [[nodiscard]] const mm6r::data::GlobalText& text() const noexcept override { return globalText; }
 
     [[nodiscard]] const mm6r::data::TileTable& tiles() const noexcept override { return tileTable; }
     [[nodiscard]] const mm6r::data::DecorationList& decorations() const noexcept override {
@@ -297,6 +302,46 @@ TEST_CASE("World runs the event of a face the party steps onto, once") {
     CHECK(world.takeMessages().empty());
 }
 
+TEST_CASE("World lets the party into an open house and names the hours of a closed one") {
+    using mm6r::data::EvtOp;
+    FakeMaps maps;
+    maps.indoorMap = doorRoom(mm6r::data::BlvFace::kClickable);
+    // House 42, open 6 to 18; GLOBAL.TXT with the strings a closed house uses.
+    maps.houseTable = mm6r::data::HouseTable::parse(
+        mm6r::data::TabTable::parse(
+            "42\t42\tGeneral Store\tE3\t12\tSupply\tGloria\tShopkeeper\t0\t0\t0\t0\t1\t-"
+            "\t-\t-\t\t\t6\t18\r\n",
+            "2DEvents.txt")
+            .value());
+    maps.globalText = mm6r::data::GlobalText::parse(
+        mm6r::data::TabTable::parse("414\tThis place is open from %d%s to %d%s\r\n472\tam\r\n473\tpm\r\n",
+                                    "GLOBAL.TXT")
+            .value());
+    std::vector<std::byte> bytes;
+    addRecord(bytes, 5, 0, EvtOp::Hint, {42});
+    addRecord(bytes, 5, 0, EvtOp::SpeakInHouse, {42, 0, 0, 0});
+    maps.scripts.emplace_back(
+        "d01", mm6r::game::MapScript{.events = mm6r::data::EvtScript::parse(bytes, "d01.evt").value(),
+                                     .strings = {}});
+    World world(maps, kTravel);
+    REQUIRE(world.enter("d01.blv", {}).ok());
+
+    const Vec3 eye(100.0f, 0.0f, 100.0f);
+    const Vec3 west(-1.0f, 0.0f, 0.0f);
+    CHECK(world.hint(eye, west, 384.0f) == "Supply"); // the house's name, not string 42
+    world.clock().setTime(0, 22.0f);
+    CHECK(world.act(eye, west, 384.0f));
+    CHECK(world.house() == nullptr);
+    CHECK(world.takeMessages() == std::vector<std::string>{"This place is open from 6am to 6pm"});
+
+    world.clock().setTime(1, 9.0f);
+    CHECK(world.act(eye, west, 384.0f));
+    REQUIRE(world.house() != nullptr);
+    CHECK(world.house()->name == "Supply");
+    world.leaveHouse();
+    CHECK(world.house() == nullptr);
+}
+
 TEST_CASE("World moves its clock on with every step") {
     FakeMaps maps;
     World world(maps, kTravel, mm6r::rules::Clock{.gameSecondsPerRealSecond = 30.0f});
@@ -499,17 +544,15 @@ TEST_CASE("game: the doors and shops of New Sorpigal show their hints" *
     World world(maps.value(), kTravel);
     REQUIRE(world.enter("OutE3.Odm", {}).ok());
     // From a little in front of every clickable face of a building whose
-    // event has a hint and is not the door of a house (whose hint is the
-    // house's name, 2DEvents.txt), looking at its middle, the hint shows.
+    // event has a hint or enters a house (whose hint is its name), looking at
+    // its middle, the hint shows.
     const auto script = maps.value().script("oute3");
     REQUIRE(script.ok());
     const auto hasHint = [&](std::int16_t event) {
         bool hint = false;
         for (const auto& step : script.value().events.event(static_cast<std::uint16_t>(event))) {
-            if (step.op == static_cast<std::uint8_t>(mm6r::data::EvtOp::SpeakInHouse)) {
-                return false;
-            }
-            hint = hint || step.op == static_cast<std::uint8_t>(mm6r::data::EvtOp::Hint);
+            hint = hint || step.op == static_cast<std::uint8_t>(mm6r::data::EvtOp::Hint) ||
+                   step.op == static_cast<std::uint8_t>(mm6r::data::EvtOp::SpeakInHouse);
         }
         return hint;
     };

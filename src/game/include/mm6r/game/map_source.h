@@ -2,6 +2,7 @@
 
 #include "mm6r/core/result.h"
 #include "mm6r/data/evt.h"
+#include "mm6r/data/house_table.h"
 #include "mm6r/data/lod_archive.h"
 #include "mm6r/data/map_files.h"
 #include "mm6r/data/object_lists.h"
@@ -41,10 +42,15 @@ public:
 
     // The decoration kinds (ddeclist.bin), for which decorations block.
     [[nodiscard]] virtual const data::DecorationList& decorations() const noexcept = 0;
+
+    // The houses events enter (2DEvents.txt) and the game's own strings
+    // (GLOBAL.TXT), for what a closed house says.
+    [[nodiscard]] virtual const data::HouseTable& houses() const noexcept = 0;
+    [[nodiscard]] virtual const data::GlobalText& text() const noexcept = 0;
 };
 
-// The maps of <gameDir>/data/games.lod, and their scripts, dtile.bin and
-// ddeclist.bin of icons.lod (any letter case).
+// The maps of <gameDir>/data/games.lod, and their scripts, dtile.bin,
+// ddeclist.bin, 2DEvents.txt and GLOBAL.TXT of icons.lod (any letter case).
 class LodMapSource final : public MapSource {
 public:
     static core::Result<LodMapSource> open(const std::filesystem::path& gameDir);
@@ -54,15 +60,19 @@ public:
     [[nodiscard]] core::Result<MapScript> script(std::string_view name) const override;
     [[nodiscard]] const data::TileTable& tiles() const noexcept override { return m_tiles; }
     [[nodiscard]] const data::DecorationList& decorations() const noexcept override { return m_decorations; }
+    [[nodiscard]] const data::HouseTable& houses() const noexcept override { return m_houses; }
+    [[nodiscard]] const data::GlobalText& text() const noexcept override { return m_text; }
 
 private:
     LodMapSource(data::LodArchive games, data::LodArchive icons, data::TileTable tiles,
-                 data::DecorationList decorations);
+                 data::DecorationList decorations, data::HouseTable houses, data::GlobalText text);
 
     data::LodArchive m_games;
     data::LodArchive m_icons;
     data::TileTable m_tiles;
     data::DecorationList m_decorations;
+    data::HouseTable m_houses;
+    data::GlobalText m_text;
 };
 
 } // namespace mm6r::game
