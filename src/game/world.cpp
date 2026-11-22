@@ -9,6 +9,8 @@
 
 #include <algorithm>
 #include <array>
+#include <numbers>
+#include <optional>
 #include <span>
 #include <utility>
 
@@ -29,6 +31,9 @@ std::uint32_t uint32At(const data::EvtStep& step, std::size_t offset) {
     }
     return value;
 }
+
+// A whole turn in the angle units of the maps.
+constexpr float kAngleUnitsPerTurn = 2048.0f;
 
 // GLOBAL.TXT: what a closed house says, and the halves of the day.
 constexpr std::size_t kOpenHoursText = 414;
@@ -130,7 +135,40 @@ private:
     const std::vector<std::string>* m_strings;
 };
 
+std::optional<Placement> partyStart(std::span<const data::BlvDecoration> decorations) {
+    constexpr std::string_view kPartyStart = "party start";
+    for (const auto& decoration : decorations) {
+        if (std::ranges::equal(decoration.name, kPartyStart, {}, lowerAscii)) {
+            return Placement{.position = {static_cast<float>(decoration.position[0]),
+                                          static_cast<float>(decoration.position[1]),
+                                          static_cast<float>(decoration.position[2])},
+                             .yaw = static_cast<float>(decoration.rotation) * 2.0f *
+                                    std::numbers::pi_v<float> / kAngleUnitsPerTurn};
+        }
+    }
+    return std::nullopt;
+}
+
 Result<void> World::enter(std::string_view file, Placement placement) {
+    return load(file, placement);
+}
+
+Result<void> World::enterAtStart(std::string_view file) {
+    return load(file, std::nullopt);
+}
+
+Result<void> World::travel(std::string_view file, int days) {
+    const auto ticks = m_clock.ticks();
+    m_clock.setTicks(ticks + (static_cast<std::uint64_t>(std::max(days, 0)) * GameClock::kMinutesPerDay *
+                              GameClock::kTicksPerMinute));
+    if (auto entered = enterAtStart(file); !entered) {
+        m_clock.setTicks(ticks);
+        return entered.error();
+    }
+    return {};
+}
+
+Result<void> World::load(std::string_view file, std::optional<Placement> placement) {
     std::string lower(file);
     std::ranges::transform(lower, lower.begin(), lowerAscii);
     const std::string_view name = std::string_view(lower).substr(0, lower.size() < 4 ? 0 : lower.size() - 4);
@@ -146,6 +184,12 @@ Result<void> World::enter(std::string_view file, Placement placement) {
         if (!map) {
             return map.error();
         }
+        if (!placement) {
+            placement = partyStart(map.value().geometry.decorations);
+            if (!placement) {
+                return core::makeError("the map has no party start", std::string(file));
+            }
+        }
         m_collider =
             Collider::outdoor(map.value().geometry, m_maps->decorations(), map.value().state.monsters);
         m_doors.reset();
@@ -155,6 +199,12 @@ Result<void> World::enter(std::string_view file, Placement placement) {
         if (!map) {
             return map.error();
         }
+        if (!placement) {
+            placement = partyStart(map.value().geometry.decorations);
+            if (!placement) {
+                return core::makeError("the map has no party start", std::string(file));
+            }
+        }
         const auto& indoor = map.value();
         m_doors.emplace(indoor.geometry, indoor.state);
         m_collider = Collider::indoor(indoor.geometry, m_doors->vertices(), m_maps->decorations(),
@@ -162,7 +212,7 @@ Result<void> World::enter(std::string_view file, Placement placement) {
         m_map = std::move(map).value();
     }
     m_file = std::move(lower);
-    m_body = PartyBody{.placement = placement};
+    m_body = PartyBody{.placement = *placement};
     m_script = std::move(script).value();
     m_messages.clear();
     m_house.reset();

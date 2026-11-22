@@ -17,6 +17,7 @@
 #include "mm6r/game/doors.h"
 #include "mm6r/game/fixed_step.h"
 #include "mm6r/game/party_motion.h"
+#include "mm6r/game/world.h"
 #include "mm6r/platform/window.h"
 #include "mm6r/render/camera.h"
 #include "mm6r/render/imgui_layer.h"
@@ -485,7 +486,7 @@ private:
     // At the party start if the map has one, else above the middle of the map.
     void placeCamera(std::span<const mm6r::data::BlvDecoration> decorations) {
         m_camera = render::Camera();
-        if (const auto start = mm6r::assets::partyStart(decorations)) {
+        if (const auto start = mm6r::game::partyStart(decorations)) {
             const float eye = m_movement ? m_movement->eyeHeight : kDefaultEyeHeight;
             m_camera.position = start->position + mm6r::Vec3(0.0f, 0.0f, eye);
             m_camera.yaw = start->yaw;

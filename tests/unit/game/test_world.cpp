@@ -11,6 +11,7 @@
 #include <initializer_list>
 #include <numbers>
 #include <ostream>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -394,6 +395,74 @@ TEST_CASE("World moves its clock on with every step") {
         REQUIRE(world.step({}, mm6r::rules::Movement{}, 1.0f / 60.0f).ok());
     }
     CHECK(world.clock().hour() == doctest::Approx(9.0f + (1.0f / 60.0f))); // a game minute in 2 s
+}
+
+TEST_CASE("partyStart finds the Party Start decoration of a map") {
+    mm6r::data::BlvDecoration tree;
+    tree.name = "Tree";
+    tree.position = {1, 2, 3};
+    mm6r::data::BlvDecoration start;
+    start.name = "party start"; // any letter case
+    start.position = {100, -200, 30};
+    start.rotation = 512; // a quarter turn
+    const std::vector<mm6r::data::BlvDecoration> decorations{tree, start};
+    const auto found = mm6r::game::partyStart(decorations);
+    REQUIRE(found.has_value());
+    CHECK(found->position.x == doctest::Approx(100.0f));
+    CHECK(found->position.y == doctest::Approx(-200.0f));
+    CHECK(found->position.z == doctest::Approx(30.0f));
+    CHECK(found->yaw == doctest::Approx(std::numbers::pi_v<float> / 2.0f));
+    CHECK_FALSE(mm6r::game::partyStart(std::span(decorations).first(1)).has_value());
+}
+
+TEST_CASE("World::enterAtStart puts the party at the map's Party Start, and fails without one") {
+    FakeMaps maps;
+    World world(maps, kTravel);
+    CHECK_FALSE(world.enterAtStart("oute3.odm").ok());
+    CHECK(world.mapFile().empty());
+    mm6r::data::BlvDecoration start;
+    start.name = "Party Start";
+    start.position = {1000, 2000, 0};
+    maps.outdoorDecorations = {start};
+    REQUIRE(world.enterAtStart("oute3.odm").ok());
+    CHECK(world.party().position.x == doctest::Approx(1000.0f));
+    CHECK(world.party().position.y == doctest::Approx(2000.0f));
+}
+
+TEST_CASE("World::travel passes the days on the road and arrives at the Party Start") {
+    using mm6r::data::EvtOp;
+    FakeMaps maps;
+    mm6r::data::BlvDecoration start;
+    start.name = "Party Start";
+    start.position = {-3000, 500, 0};
+    maps.outdoorDecorations = {start};
+    maps.indoorMap = doorRoom(mm6r::data::BlvFace::kClickable);
+    maps.houseTable = mm6r::data::HouseTable::parse(
+        mm6r::data::TabTable::parse("48\t48\tStables\tE3\t45\tCoach\tAaron\tStablemaster\t0\t0\t0\t0\t1\t"
+                                    "\"New Sorpigal E3,M,W,F,2\"\t-\t-\t\t\t5\t18\r\n",
+                                    "2DEvents.txt")
+            .value());
+    std::vector<std::byte> door;
+    addRecord(door, 5, 0, EvtOp::SpeakInHouse, {48, 0, 0, 0});
+    maps.scripts.emplace_back(
+        "d01", mm6r::game::MapScript{.events = mm6r::data::EvtScript::parse(door, "d01.evt").value(),
+                                     .strings = {}});
+    World world(maps, kTravel);
+    REQUIRE(world.enter("d01.blv", {}).ok());
+    world.clock().setTime(3, 10.5f);
+    REQUIRE(world.act({100.0f, 0.0f, 100.0f}, {-1.0f, 0.0f, 0.0f}, 384.0f));
+    REQUIRE(world.house() != nullptr);
+
+    CHECK_FALSE(world.travel("nowhere.odm", 2).ok());
+    CHECK(world.clock().day() == 3);
+    CHECK(world.house() != nullptr);
+
+    REQUIRE(world.travel("oute3.odm", 2).ok());
+    CHECK(world.mapFile() == "oute3.odm");
+    CHECK(world.house() == nullptr);
+    CHECK(world.clock().day() == 5);
+    CHECK(world.clock().hour() == doctest::Approx(10.5f));
+    CHECK(world.party().position.x == doctest::Approx(-3000.0f));
 }
 
 TEST_CASE("World enters a map by its file name") {

@@ -12,6 +12,7 @@
 
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <variant>
@@ -49,6 +50,11 @@ struct StepResult {
     bool doorsMoved = false; // Doors::movedFaces names the faces
 };
 
+// Where a map puts the party when it is entered without a place of its own:
+// the decoration named "Party Start" (any letter case) among its
+// decorations; nullopt if there is none.
+[[nodiscard]] std::optional<Placement> partyStart(std::span<const data::BlvDecoration> decorations);
+
 // The state of the game world (08-gameplay-systems.md): the current map, as
 // its static part and initial state, and the party in it.
 class World {
@@ -67,6 +73,15 @@ public:
     // `placement`, at rest, and runs the events the script runs when the map
     // loads (OnLoadMap). On failure the world is left as it was.
     core::Result<void> enter(std::string_view file, Placement placement);
+    // Enters `file` as enter does, the party at its Party Start (partyStart);
+    // an error if the map has none.
+    core::Result<void> enterAtStart(std::string_view file);
+
+    // A journey of a stable or boat (data/route.h): `days` pass, and the
+    // party, out of the house, arrives on map `file` at its Party Start (where
+    // the original puts it is not known yet). On failure the world and its
+    // clock are left as they were.
+    core::Result<void> travel(std::string_view file, int days);
 
     // Lower-case file name of the current map; empty before the first enter.
     [[nodiscard]] const std::string& mapFile() const noexcept { return m_file; }
@@ -137,6 +152,9 @@ public:
 
 private:
     friend class WorldEvents;
+
+    // enter and enterAtStart: the party at `placement`, or at the map's Party Start.
+    core::Result<void> load(std::string_view file, std::optional<Placement> placement);
 
     // Runs event `event` of `script`, its messages from `script.strings`.
     void run(const MapScript& script, std::uint16_t event);

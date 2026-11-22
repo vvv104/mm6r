@@ -4,6 +4,7 @@
 #include "mm6r/assets/asset_catalog.h"
 #include "mm6r/core/result.h"
 #include "mm6r/core/types.h"
+#include "mm6r/data/map_stats.h"
 #include "mm6r/game/fixed_step.h"
 #include "mm6r/game/map_source.h"
 #include "mm6r/game/world.h"
@@ -17,6 +18,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -47,12 +49,17 @@ private:
     InGame(const assets::AssetCatalog& catalog, const game::MapSource& maps, const rules::Movement& movement,
            const rules::Travel& travel, const rules::Clock& clock);
 
-    // A topic someone in the house the party is in talks about.
-    struct Topic {
-        const data::Npc* npc = nullptr;
-        std::uint32_t event = 0;
+    // What the party can pick in the house it is in: a journey of a stable
+    // or boat that leaves today, or a topic someone there talks about.
+    struct Choice {
+        std::string label;
+        const data::MapStats::Map* map = nullptr; // a journey there
+        int days = 0;                             // on the road
+        std::uint32_t event = 0;                  // else the topic
     };
-    [[nodiscard]] std::vector<Topic> topics() const;
+    [[nodiscard]] std::vector<Choice> choices() const;
+    // Whether the house the party is in is a stable or boat with routes.
+    [[nodiscard]] bool offersJourneys() const;
 
     // The view of the world's current map.
     core::Result<void> showMap();
@@ -70,11 +77,12 @@ private:
     game::Placement m_previous; // of the party before its last step
     render::Camera m_camera;
     float m_aspect = 16.0f / 9.0f;
-    double m_mapSeconds = 0.0;     // since the current map was entered
-    std::string m_hint;            // of what the middle of the view is on
-    std::string m_message;         // the last text an event showed
-    float m_messageSeconds = 0.0f; // how long it stays shown
-    std::size_t m_choice = 0;      // the topic picked in a house
+    double m_mapSeconds = 0.0;       // since the current map was entered
+    std::string m_hint;              // of what the middle of the view is on
+    std::string m_message;           // the last text an event showed
+    float m_messageSeconds = 0.0f;   // how long it stays shown
+    std::size_t m_choice = 0;        // the topic picked in a house
+    std::optional<Choice> m_journey; // picked, to take in the next update
 };
 
 } // namespace mm6r::app
