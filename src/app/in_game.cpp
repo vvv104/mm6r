@@ -88,7 +88,7 @@ InGame::start(const assets::AssetCatalog& catalog, const game::MapSource& maps,
         return font.error();
     }
     game->m_font = assets::FontAtlas::build(font.value());
-    game->m_fontTexture = render::Texture(game->m_font->image(), render::Texture::Filter::Linear);
+    game->m_fontTexture = render::Texture(game->m_font->image(), render::Texture::Filter::Point);
     game->m_world.clock().setTime(0, newGame.hour);
     if (auto entered = game->m_world.enterAtStart(newGame.map); !entered) {
         return entered.error();
@@ -120,43 +120,130 @@ bool InGame::offersJourneys() const {
     return house != nullptr && !data::routes(*house).empty();
 }
 
+std::vector<InGame::Person> InGame::persons() const {
+    std::vector<Person> list;
+    const auto* house = m_world.house();
+    if (house == nullptr) {
+        return list;
+    }
+    // Where the original takes the proprietors' portraits from is not known
+    // yet (open-questions.md).
+    if (!house->owner.empty()) {
+        list.push_back({.name = filled(m_maps->text().at(kOwnerText), {house->owner, house->title}),
+                        .portrait = {},
+                        .npc = nullptr});
+    }
+    for (const auto* npc : m_world.people()) {
+        list.push_back({.name = npc->name, .portrait = std::format("NPC{:03}", npc->picture), .npc = npc});
+    }
+    return list;
+}
+
 std::vector<InGame::Choice> InGame::choices() const {
     std::vector<Choice> list;
     const auto* house = m_world.house();
     if (house == nullptr) {
         return list;
     }
-    const int today = m_world.clock().date().weekday;
-    for (const auto& route : data::routes(*house)) {
-        const auto* map = data::routeMap(route, m_catalog->mapStats());
-        if (map != nullptr && route.runsOn(today)) {
-            const auto days = std::to_string(route.days);
-            list.push_back({.label = filled(m_maps->text().at(kJourneyText), {days, map->name}),
-                            .map = map,
-                            .days = route.days});
+    // Of several people, each is turned to first (their portrait or name);
+    // then, or with only one, what they offer or talk about shows.
+    const auto people = persons();
+    const auto person = talkingTo();
+    if (person == Choice::kNobody) {
+        for (std::size_t i = 0; i < people.size(); ++i) {
+            list.push_back({.label = people[i].name, .person = i});
         }
+        return list;
     }
-    for (const auto* npc : m_world.people()) {
-        for (const auto event : npc->events) {
-            if (event != 0) {
-                list.push_back(
-                    {.label = std::format("{}: {}", npc->name, m_world.topic(event)), .event = event});
+    if (people[person].npc == nullptr) {
+        const int today = m_world.clock().date().weekday;
+        for (const auto& route : data::routes(*house)) {
+            const auto* map = data::routeMap(route, m_catalog->mapStats());
+            if (map != nullptr && route.runsOn(today)) {
+                const auto days = std::to_string(route.days);
+                list.push_back({.label = filled(m_maps->text().at(kJourneyText), {days, map->name}),
+                                .map = map,
+                                .days = route.days});
             }
+        }
+        return list;
+    }
+    for (const auto event : people[person].npc->events) {
+        if (event != 0) {
+            list.push_back({.label = std::string(m_world.topic(event)), .event = event});
         }
     }
     return list;
 }
 
+std::size_t InGame::talkingTo() const {
+    const auto count = persons().size();
+    if (count == 1) {
+        return 0;
+    }
+    return m_person < count ? m_person : Choice::kNobody;
+}
+
+void InGame::pick(const Choice& choice) {
+    if (choice.map != nullptr) {
+        m_journey = choice;
+    } else if (choice.person != Choice::kNobody) {
+        m_person = choice.person;
+        m_choice = 0;
+    } else {
+        m_world.talk(choice.event);
+    }
+}
+
 bool InGame::handleEvent(const platform::Event& event) {
-    if (m_world.house() == nullptr || event.type != platform::Event::Type::KeyDown) {
+    using Type = platform::Event::Type;
+    if (event.type == Type::MouseMoved) {
+        m_pointer = event.position;
+    }
+    if (m_world.house() == nullptr || !m_houseScreen) {
         m_controls.handle(event);
         return false;
     }
-    // In a house the keys pick a journey or topic and leave; the party does not walk.
+    // In a house the mouse and the keys pick a person, a journey or a topic
+    // and leave; the party does not walk.
     const auto list = choices();
+    // Keys let go in the house are let go for walking too.
+    if (event.type == Type::KeyUp) {
+        m_controls.handle(event);
+        return true;
+    }
+    if (event.type == Type::MouseMoved) {
+        if (const auto hit = m_houseScreen->hit(m_pointer); hit.kind == HouseHit::Kind::Choice) {
+            m_choice = hit.index;
+        }
+        return true;
+    }
+    if (event.type == Type::MouseDown && event.button == platform::MouseButton::Left) {
+        const auto hit = m_houseScreen->hit(m_pointer);
+        if (hit.kind == HouseHit::Kind::Choice && hit.index < list.size()) {
+            pick(list[hit.index]);
+        } else if (hit.kind == HouseHit::Kind::Portrait && persons().size() > 1) {
+            m_person = hit.index;
+            m_choice = 0;
+        } else if (hit.kind == HouseHit::Kind::Exit) {
+            m_world.leaveHouse();
+            m_person = Choice::kNobody;
+            m_choice = 0;
+        }
+        return true;
+    }
+    if (event.type != Type::KeyDown) {
+        return true;
+    }
     switch (event.key) {
     case platform::Key::Escape:
-        m_world.leaveHouse();
+        // Back from one of several people to them all; else out of the house.
+        if (persons().size() > 1 && m_person != Choice::kNobody) {
+            m_person = Choice::kNobody;
+        } else {
+            m_world.leaveHouse();
+            m_person = Choice::kNobody;
+        }
         m_choice = 0;
         break;
     case platform::Key::Up:
@@ -167,10 +254,8 @@ bool InGame::handleEvent(const platform::Event& event) {
         break;
     case platform::Key::Enter:
     case platform::Key::Space:
-        if (m_choice < list.size() && list[m_choice].map != nullptr) {
-            m_journey = list[m_choice];
-        } else if (m_choice < list.size()) {
-            m_world.talk(list[m_choice].event);
+        if (m_choice < list.size()) {
+            pick(list[m_choice]);
         }
         break;
     default:
@@ -209,12 +294,14 @@ core::Result<void> InGame::update(float seconds) {
         m_houseScreen.reset();
         m_screenHouse = 0;
     } else if (!m_houseScreen || m_screenHouse != house->number) {
-        // The portrait of the first of the people in it (NPCdata.txt); where
-        // the proprietor's comes from is not known yet (open-questions.md).
-        const auto people = m_world.people();
-        const auto portrait =
-            people.empty() ? std::string{} : std::format("NPC{:03}", people.front()->picture);
-        m_houseScreen = HouseScreen::open(*m_catalog, m_houseVideos.of(house->picture), portrait);
+        // The portraits of the people in it, the proprietor's unknown.
+        std::vector<std::string> portraits;
+        for (const auto& person : persons()) {
+            portraits.push_back(person.portrait);
+        }
+        m_houseScreen = HouseScreen::open(*m_catalog, m_houseVideos.of(house->picture), portraits);
+        m_person = Choice::kNobody;
+        m_choice = 0;
         m_screenHouse = house->number;
     }
     if (m_houseScreen) {
@@ -277,10 +364,11 @@ HouseContent InGame::houseContent(const std::vector<Choice>& list) const {
     const auto* house = m_world.house();
     HouseContent content;
     content.name = house->name;
-    if (!house->owner.empty()) {
-        content.owner = filled(m_maps->text().at(kOwnerText), {house->owner, house->title});
-    }
-    if (offersJourneys() && std::ranges::none_of(list, [](const Choice& c) { return c.map != nullptr; })) {
+    const auto people = persons();
+    const auto person = talkingTo();
+    const bool proprietor = person != Choice::kNobody && people[person].npc == nullptr;
+    if (proprietor && offersJourneys() &&
+        std::ranges::none_of(list, [](const Choice& c) { return c.map != nullptr; })) {
         content.notice = m_maps->text().at(kNoJourneyText);
     }
     for (const auto& choice : list) {
@@ -291,6 +379,14 @@ HouseContent InGame::houseContent(const std::vector<Choice>& list) const {
         content.message = m_message;
     }
     content.exit = m_maps->text().at(kExitBuildingText);
+    if (person != Choice::kNobody) {
+        content.portraits = {person};
+        content.owner = people[person].name; // the one talked to
+    } else {
+        for (std::size_t i = 0; i < people.size(); ++i) {
+            content.portraits.push_back(i);
+        }
+    }
     return content;
 }
 
