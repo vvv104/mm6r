@@ -11,5 +11,9 @@
     "stepHeight": 32,
     "maxSlopeDegrees": 45,
     "reach": 384
+  },
+  "newGame": {
+    "map": "oute3.odm",
+    "hour": 9
   }
 }

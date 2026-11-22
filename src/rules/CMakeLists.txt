@@ -3,6 +3,7 @@ find_package(nlohmann_json REQUIRED CONFIG)
 mm6r_add_module(rules
     SOURCES
         movement.cpp
+        new_game.cpp
     DEPS
         mm6r::core
         mm6r::data
