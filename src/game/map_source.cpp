@@ -25,7 +25,7 @@ Result<data::LodArchive> openArchive(const core::Vfs& vfs, std::string_view name
 } // namespace
 
 LodMapSource::LodMapSource(data::LodArchive games, data::LodArchive icons, data::TileTable tiles,
-                           data::DecorationList decorations, data::HouseTable houses, data::GlobalText text)
+                           data::DecorationList decorations, data::HouseTable houses, data::NumberedText text)
     : m_games(std::move(games)), m_icons(std::move(icons)), m_tiles(std::move(tiles)),
       m_decorations(std::move(decorations)), m_houses(std::move(houses)), m_text(std::move(text)) {}
 
@@ -90,7 +90,7 @@ Result<LodMapSource> LodMapSource::open(const std::filesystem::path& gameDir) {
     }
     return LodMapSource(std::move(games).value(), std::move(icons).value(), std::move(tiles).value(),
                         std::move(decorations).value(), data::HouseTable::parse(houses.value()),
-                        data::GlobalText::parse(text.value()));
+                        data::NumberedText::parse(text.value()));
 }
 
 Result<data::IndoorMapFiles> LodMapSource::indoor(std::string_view name) const {

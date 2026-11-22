@@ -47,18 +47,4 @@ private:
     std::vector<House> m_houses;
 };
 
-// GLOBAL.TXT (icons.lod): the game's own interface strings by number,
-// column 0 the number, 1 the text. Rows whose first cell is not a number are
-// skipped.
-class GlobalText {
-public:
-    static GlobalText parse(const TabTable& table);
-
-    // The string numbered `number`; empty if there is none.
-    [[nodiscard]] std::string_view at(std::size_t number) const;
-
-private:
-    std::vector<std::string> m_strings; // by number, gaps empty
-};
-
 } // namespace mm6r::data

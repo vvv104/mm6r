@@ -5,6 +5,8 @@
 #include "mm6r/data/house_table.h"
 #include "mm6r/data/lod_archive.h"
 #include "mm6r/data/lod_entry.h"
+#include "mm6r/data/npc_table.h"
+#include "mm6r/data/numbered_text.h"
 
 #include <doctest/doctest.h>
 
@@ -73,6 +75,41 @@ TEST_CASE("data: the houses of 2DEvents.txt are those the map scripts enter" *
     // Only the end of the Hive (event 60) enters numbers past the table.
     CHECK(missing == std::set<std::uint32_t>{600, 601});
 
-    const auto text = mm6r::data::GlobalText::parse(tableOf(icons.value(), "global.txt"));
+    // The people of NPCdata.txt live in houses of the table and talk about
+    // events of global.evt, each a topic of npctopic.txt.
+    const auto npcs = mm6r::data::NpcTable::parse(tableOf(icons.value(), "npcdata.txt"));
+    const auto topics = mm6r::data::NumberedText::parse(tableOf(icons.value(), "npctopic.txt"));
+    const auto globalBytes =
+        mm6r::data::unpackDataFile(icons.value().data("global.evt").value(), "global.evt");
+    REQUIRE(globalBytes.ok());
+    const auto global = mm6r::data::EvtScript::parse(globalBytes.value(), "global.evt");
+    REQUIRE(global.ok());
+    CHECK(npcs.npcs().size() == 398);
+    std::size_t housed = 0;
+    std::size_t talks = 0;
+    for (const auto& npc : npcs.npcs()) {
+        if (npc.house != 0) {
+            ++housed;
+            CHECK_MESSAGE(houses.find(npc.house) != nullptr, npc.name, " house ", npc.house);
+        }
+        for (const auto event : npc.events) {
+            if (event != 0) {
+                ++talks;
+                CHECK_MESSAGE(!topics.at(event).empty(), npc.name, " topic ", event);
+                // The topics global.evt lacks are the game's own: teaching a
+                // skill to expert or master (200-259), joining a guild
+                // (381-397), the bounty hunt (399), the arena's award (400) and
+                // "I lost it" (45).
+                const bool own = event == 45 || (event >= 200 && event <= 259) ||
+                                 (event >= 381 && event <= 397) || event == 399 || event == 400;
+                CHECK_MESSAGE((own || !global.value().event(static_cast<std::uint16_t>(event)).empty()),
+                              npc.name, " ", event);
+            }
+        }
+    }
+    CHECK(housed > 300);
+    CHECK(talks > 200);
+
+    const auto text = mm6r::data::NumberedText::parse(tableOf(icons.value(), "global.txt"));
     CHECK(text.at(414).find("%d") != std::string_view::npos); // the opening hours of a closed house
 }

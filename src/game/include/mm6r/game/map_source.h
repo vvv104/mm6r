@@ -5,6 +5,7 @@
 #include "mm6r/data/house_table.h"
 #include "mm6r/data/lod_archive.h"
 #include "mm6r/data/map_files.h"
+#include "mm6r/data/numbered_text.h"
 #include "mm6r/data/object_lists.h"
 #include "mm6r/data/tile_table.h"
 
@@ -46,7 +47,7 @@ public:
     // The houses events enter (2DEvents.txt) and the game's own strings
     // (GLOBAL.TXT), for what a closed house says.
     [[nodiscard]] virtual const data::HouseTable& houses() const noexcept = 0;
-    [[nodiscard]] virtual const data::GlobalText& text() const noexcept = 0;
+    [[nodiscard]] virtual const data::NumberedText& text() const noexcept = 0;
 };
 
 // The maps of <gameDir>/data/games.lod, and their scripts, dtile.bin,
@@ -61,18 +62,18 @@ public:
     [[nodiscard]] const data::TileTable& tiles() const noexcept override { return m_tiles; }
     [[nodiscard]] const data::DecorationList& decorations() const noexcept override { return m_decorations; }
     [[nodiscard]] const data::HouseTable& houses() const noexcept override { return m_houses; }
-    [[nodiscard]] const data::GlobalText& text() const noexcept override { return m_text; }
+    [[nodiscard]] const data::NumberedText& text() const noexcept override { return m_text; }
 
 private:
     LodMapSource(data::LodArchive games, data::LodArchive icons, data::TileTable tiles,
-                 data::DecorationList decorations, data::HouseTable houses, data::GlobalText text);
+                 data::DecorationList decorations, data::HouseTable houses, data::NumberedText text);
 
     data::LodArchive m_games;
     data::LodArchive m_icons;
     data::TileTable m_tiles;
     data::DecorationList m_decorations;
     data::HouseTable m_houses;
-    data::GlobalText m_text;
+    data::NumberedText m_text;
 };
 
 } // namespace mm6r::game

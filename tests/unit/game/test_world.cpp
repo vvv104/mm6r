@@ -43,10 +43,10 @@ public:
 
     mm6r::data::DecorationList decorationKinds;
     mm6r::data::HouseTable houseTable;
-    mm6r::data::GlobalText globalText;
+    mm6r::data::NumberedText globalText;
 
     [[nodiscard]] const mm6r::data::HouseTable& houses() const noexcept override { return houseTable; }
-    [[nodiscard]] const mm6r::data::GlobalText& text() const noexcept override { return globalText; }
+    [[nodiscard]] const mm6r::data::NumberedText& text() const noexcept override { return globalText; }
 
     [[nodiscard]] const mm6r::data::TileTable& tiles() const noexcept override { return tileTable; }
     [[nodiscard]] const mm6r::data::DecorationList& decorations() const noexcept override {
@@ -313,7 +313,7 @@ TEST_CASE("World lets the party into an open house and names the hours of a clos
             "\t-\t-\t\t\t6\t18\r\n",
             "2DEvents.txt")
             .value());
-    maps.globalText = mm6r::data::GlobalText::parse(
+    maps.globalText = mm6r::data::NumberedText::parse(
         mm6r::data::TabTable::parse("414\tThis place is open from %d%s to %d%s\r\n472\tam\r\n473\tpm\r\n",
                                     "GLOBAL.TXT")
             .value());

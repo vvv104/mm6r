@@ -1,0 +1,39 @@
+#pragma once
+
+#include "mm6r/data/tab_table.h"
+
+#include <array>
+#include <cstdint>
+#include <span>
+#include <string>
+#include <vector>
+
+namespace mm6r::data {
+
+// One of the particular people of NPCdata.txt (icons.lod; 03-data-formats.md),
+// who live in houses and give quests and news.
+struct Npc {
+    std::uint32_t number = 0;     // column 0
+    std::string name;             // 1
+    std::uint32_t picture = 0;    // 2: the portrait, NPC<picture> in icons.lod
+    std::uint32_t house = 0;      // 6: the house of 2DEvents.txt they are in; 0 for none
+    std::uint32_t profession = 0; // 7
+    // 10 to 12: the events of global.evt they talk about; each number is
+    // also the topic of npctopic.txt. 0 for none.
+    std::array<std::uint32_t, 3> events{};
+};
+
+// NPCdata.txt. Rows whose first cell is not a number (the headers) are skipped.
+class NpcTable {
+public:
+    static NpcTable parse(const TabTable& table);
+
+    [[nodiscard]] std::span<const Npc> npcs() const noexcept { return m_npcs; }
+    // The people of house `house`, in the order of the table.
+    [[nodiscard]] std::vector<const Npc*> inHouse(std::uint32_t house) const;
+
+private:
+    std::vector<Npc> m_npcs;
+};
+
+} // namespace mm6r::data

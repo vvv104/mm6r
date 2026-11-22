@@ -26,7 +26,7 @@ constexpr std::size_t kAmText = 472;
 constexpr std::size_t kPmText = 473;
 
 // "9:46pm Tuesday 2 January 1165", as the original shows the time.
-std::string timeText(const game::GameClock::Date& date, const data::GlobalText& text) {
+std::string timeText(const game::GameClock::Date& date, const data::NumberedText& text) {
     const int hour = date.hour % 12 == 0 ? 12 : date.hour % 12;
     return std::format("{}:{:02}{} {} {} {} {}", hour, date.minute,
                        text.at(date.hour < 12 ? kAmText : kPmText),

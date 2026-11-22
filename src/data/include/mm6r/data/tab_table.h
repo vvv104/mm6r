@@ -4,6 +4,7 @@
 
 #include <cassert>
 #include <cstddef>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -45,5 +46,9 @@ public:
 private:
     std::vector<std::vector<std::string>> m_rows;
 };
+
+// The whole number in a cell, spaces around it allowed; nullopt for an empty
+// cell or one that holds anything else (the headers of the tables).
+[[nodiscard]] std::optional<int> cellNumber(std::string_view cell);
 
 } // namespace mm6r::data
