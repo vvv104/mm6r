@@ -77,7 +77,7 @@ Notation: `[ ]` — not done, `[x]` — done. Document references are in parenth
 - [x] Collisions with BLV and ODM, steps and slopes
 - [x] Doors and moving faces
 - [x] Fixed simulation step, interpolation in rendering (02)
-- [ ] `app`: "in game" state with a minimal HUD
+- [x] `app`: "in game" state with a minimal HUD
 
 **Acceptance:** you can walk through the starting town and one dungeon, open doors, move to a neighboring map and back.
 

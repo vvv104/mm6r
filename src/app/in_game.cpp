@@ -1,0 +1,111 @@
+#include "mm6r/app/in_game.h"
+
+#include "mm6r/assets/outdoor_mesh.h"
+#include "mm6r/render/renderer.h"
+
+#include <format>
+#include <span>
+#include <string>
+#include <utility>
+
+namespace mm6r::app {
+
+InGame::InGame(const assets::AssetCatalog& catalog, const game::MapSource& maps,
+               const rules::Movement& movement, float hour)
+    : m_catalog(&catalog), m_world(maps), m_movement(movement), m_hour(hour) {}
+
+core::Result<std::unique_ptr<InGame>> InGame::start(const assets::AssetCatalog& catalog,
+                                                    const game::MapSource& maps,
+                                                    const rules::Movement& movement,
+                                                    const rules::NewGame& newGame) {
+    std::unique_ptr<InGame> game(new InGame(catalog, maps, movement, newGame.hour));
+    if (auto entered = game->m_world.enter(newGame.map, {}); !entered) {
+        return entered.error();
+    }
+    const auto& decorations = game->m_world.outdoor() != nullptr
+                                  ? game->m_world.outdoor()->geometry.decorations
+                                  : game->m_world.indoor()->geometry.decorations;
+    const auto start = assets::partyStart(decorations);
+    if (!start) {
+        return core::makeError("the map has no party start", newGame.map);
+    }
+    game->m_world.placeParty({.position = start->position, .yaw = start->yaw});
+    if (auto shown = game->showMap(); !shown) {
+        return shown.error();
+    }
+    return game;
+}
+
+core::Result<void> InGame::showMap() {
+    auto view = m_world.outdoor() != nullptr ? render::MapView::createOutdoor(*m_catalog, *m_world.outdoor())
+                                             : render::MapView::createIndoor(*m_catalog, *m_world.indoor());
+    if (!view) {
+        return view.error();
+    }
+    m_view = std::move(view).value();
+    m_mapSeconds = 0.0;
+    m_previous = m_world.party();
+    placeCamera();
+    return {};
+}
+
+void InGame::handleEvent(const platform::Event& event) {
+    m_controls.handle(event);
+}
+
+core::Result<void> InGame::update(float seconds) {
+    m_mapSeconds += static_cast<double>(seconds);
+    // The mouse turns the party at once and tilts the view.
+    const Vec2 look = m_controls.takeLook();
+    game::Placement turned = m_world.party();
+    turned.yaw += look.x;
+    m_world.placeParty(turned);
+    m_previous.yaw += look.x;
+    m_camera.turn(0.0f, look.y);
+    if (m_controls.takeAct()) {
+        m_world.act(m_camera.position, m_camera.forward(), m_movement.reach);
+    }
+
+    const int steps = m_clock.advance(static_cast<double>(seconds));
+    for (int i = 0; i < steps; ++i) {
+        m_previous = m_world.party();
+        const auto stepped = m_world.step(m_controls.motion(), m_movement, m_clock.seconds());
+        if (!stepped) {
+            return stepped.error();
+        }
+        if (stepped.value().mapChanged) {
+            if (auto shown = showMap(); !shown) {
+                return shown.error();
+            }
+        } else if (stepped.value().doorsMoved && m_world.doors() != nullptr) {
+            std::vector<assets::TextureShift> shifts;
+            for (const auto& moved : m_world.doors()->textureShifts()) {
+                shifts.push_back({.face = moved.face, .shift = moved.shift});
+            }
+            m_view->moveFaces(m_world.doors()->vertices(), m_world.doors()->movedFaces(), shifts);
+        }
+    }
+    placeCamera();
+    const std::span<const Vec3> vertices =
+        m_world.doors() != nullptr ? m_world.doors()->vertices() : std::span<const Vec3>{};
+    m_view->update(m_camera, m_aspect, m_hour, vertices, m_options);
+    return {};
+}
+
+void InGame::placeCamera() {
+    const auto shown = game::interpolate(m_previous, m_world.party(), m_clock.alpha());
+    m_camera.position = shown.position + Vec3(0.0f, 0.0f, m_movement.eyeHeight);
+    m_camera.yaw = shown.yaw;
+}
+
+void InGame::draw(IVec2 viewport) {
+    if (viewport.x > 0 && viewport.y > 0) {
+        m_aspect = static_cast<float>(viewport.x) / static_cast<float>(viewport.y);
+    }
+    m_view->draw(m_camera, viewport, m_mapSeconds, m_hour, m_options);
+    // The minimal HUD: the name of the map as the game's data gives it.
+    const auto name = m_catalog->mapStats().nameOf(m_world.mapFile());
+    render::Renderer::text({1, 1}, name ? *name : m_world.mapFile());
+}
+
+} // namespace mm6r::app
