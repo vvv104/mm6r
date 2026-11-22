@@ -90,7 +90,7 @@ Notation: `[ ]` — not done, `[x]` — done. Document references are in parenth
 - [ ] Houses from `2devents.txt`: 2D screen, NPCs, topics, opening hours (temporary UI)
 - [ ] NPC dialogs, news, quest bits, auto notes
 - [ ] Teleports between maps via events
-- [ ] Stables and boats: destinations by weekday, the days on the road (08; not in the tables: read them in the original into `rules/mm6.json`)
+- [ ] Stables and boats: destinations by weekday, the days on the road (08; columns A–C of `2DEvents.txt`; arrival points to find)
 
 **Acceptance:** a test runs all EVT files: 0 unknown opcodes; the first quest of the starting town can be taken and turned in.
 
