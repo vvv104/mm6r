@@ -27,6 +27,7 @@ add_executable(mm6r_tests
     unit/data/test_dlv_corpus.cpp
     unit/data/test_evt.cpp
     unit/data/test_evt_corpus.cpp
+    unit/data/test_font.cpp
     unit/data/test_house_table.cpp
     unit/data/test_house_table_corpus.cpp
     unit/data/test_route.cpp
