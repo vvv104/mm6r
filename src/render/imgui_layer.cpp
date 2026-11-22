@@ -19,8 +19,8 @@ using core::Result;
 
 namespace {
 
-// Drawn after the world view (0).
-constexpr bgfx::ViewId kView = 1;
+// Drawn after the world (view 0) and the interface (view 1).
+constexpr bgfx::ViewId kView = 2;
 
 bgfx::TextureHandle textureHandle(ImTextureID id) {
     return bgfx::TextureHandle{static_cast<u16>(id)};
