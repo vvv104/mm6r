@@ -57,10 +57,12 @@ TEST_CASE("render: ImGui receives keys, modifiers and text") {
     const auto ctrl = mm6r::platform::kModCtrl;
     feedImGuiInput(io, Event{.type = Event::Type::KeyDown, .key = Key::Left, .modifiers = ctrl});
     feedImGuiInput(io, Event{.type = Event::Type::KeyUp, .key = Key::Left, .modifiers = ctrl});
+    feedImGuiInput(io, Event{.type = Event::Type::KeyDown, .key = Key::G, .modifiers = ctrl});
     feedImGuiInput(io, Event{.type = Event::Type::TextInput, .text = "ab"});
     ImGui::NewFrame();
 
     CHECK(ImGui::IsKeyDown(ImGuiKey_C));
+    CHECK(ImGui::IsKeyDown(ImGuiKey_G));
     // On macOS ImGui swaps Ctrl and Cmd, so the Ctrl key shows as Super.
     CHECK((io.ConfigMacOSXBehaviors ? io.KeySuper : io.KeyCtrl));
     CHECK_FALSE(io.KeyShift);
