@@ -87,10 +87,10 @@ Notation: `[ ]` — not done, `[x]` — done. Document references are in parenth
 - [x] Triggers: click on a face/decoration, zones (faces stepped on), on loading the map (08)
 - [ ] Timers of events (SetTimer, OnLongTimer) over the game's clock (08, open-questions.md)
 - [ ] Chests and items on the ground (pickup)
-- [ ] Houses from `2devents.txt`: 2D screen, NPCs, topics (temporary UI)
+- [ ] Houses from `2devents.txt`: 2D screen, NPCs, topics, opening hours (temporary UI)
 - [ ] NPC dialogs, news, quest bits, auto notes
 - [ ] Teleports between maps via events
-- [ ] Stables and boats: destinations by weekday, the days on the road (08; where the original keeps the schedule is to be found)
+- [ ] Stables and boats: destinations by weekday, the days on the road (08; not in the tables: read them in the original into `rules/mm6.json`)
 
 **Acceptance:** a test runs all EVT files: 0 unknown opcodes; the first quest of the starting town can be taken and turned in.
 
