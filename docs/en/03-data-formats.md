@@ -102,7 +102,7 @@ BLV layout, verified on all 52 `*.blv` of `games.lod` (M3; every file is consume
 | Sectors | u32 count, 116 bytes each: u32 flags, 11 lists (u16 count, padding, run-time pointer): floors, walls, ceilings, fluids, portals, faces (the padding holds the count of non-BSP faces), cylinder faces, cogs, decorations, markers, lights; then 3 × i16 (not interpreted; observed -30000, 0, 0), i16 darkness 0–31 (7–31 observed; the lighting, see 05), 2 × i16 (BSP node, 0) and the bounding box |
 | Sector data | u16 ids of the 9 lists floors…markers of every sector (cylinder faces are not stored); then the light ids of every sector |
 | Doors | u32 count only (the doors are in `*.dlv`) |
-| Decorations | u32 count, 28 bytes each: u16 description id (0 in the file; the name selects the description), u16 flags, 3 × i32 position, i32 rotation, 4 × u16 not interpreted; then a 32-byte name per decoration (`ddeclist.bin`) |
+| Decorations | u32 count, 28 bytes each: u16 description id (0 in the file; the name selects the description), u16 flags, 3 × i32 position, i32 rotation, 4 × u16 of which the second (+22) is the event clicking the decoration runs (40 of 45 non-zero values in a sample of 12 maps are events of the map's script; M6), the rest not interpreted; then a 32-byte name per decoration (`ddeclist.bin`) |
 | Lights | u32 count, 12 bytes each: 3 × i16 position, i16 (0; 8 in four maps), i16 brightness (31; -31 once, in `d10`), i16 radius (8–768) |
 | BSP | u32 count, 8 bytes each: i16 front, back, first coplanar face, coplanar face count |
 | Spawns | u32 count, 20 bytes each: 3 × i32 position, u16 radius, kind, index, attributes |

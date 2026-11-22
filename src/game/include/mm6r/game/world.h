@@ -80,9 +80,9 @@ public:
     // The doors of the current indoor map; null outdoors and before a map.
     [[nodiscard]] const Doors* doors() const noexcept { return m_doors ? &*m_doors : nullptr; }
 
-    // Runs the event of the clickable face of an indoor map that a ray from
-    // `eye` along `direction` meets first within `reach`. Returns whether an
-    // event ran.
+    // Runs the event of what a ray from `eye` along `direction` meets first
+    // within `reach`, if it is a clickable face (of an indoor map or a
+    // building) or a decoration with an event. Returns whether an event ran.
     bool act(Vec3 eye, Vec3 direction, float reach);
 
     // The hint of the event act would run there (its Hint record), if any.
@@ -110,14 +110,22 @@ public:
 
     // One step of the simulation of `seconds` (game/fixed_step.h): the doors
     // move (update), the party moves by `input` with `movement`
-    // (game::stepParty) and goes over an edge into the next map (crossEdge).
+    // (game::stepParty), goes over an edge into the next map (crossEdge) and,
+    // stepping onto a face that runs its event when stepped on, runs it.
     core::Result<StepResult> step(const MotionInput& input, const rules::Movement& movement, float seconds);
 
 private:
     friend class WorldEvents;
 
-    // The event of the clickable face along the ray, if any.
+    // The event of what act would click, if any.
     [[nodiscard]] std::optional<std::uint16_t> eventAlong(Vec3 eye, Vec3 direction, float reach) const;
+
+    // A face the party stands on that runs its event when stepped on.
+    struct SteppedOn {
+        std::size_t face = 0; // indoors its index; outdoors model << 16 | face
+        std::uint16_t event = 0;
+    };
+    [[nodiscard]] std::optional<SteppedOn> steppedOn() const;
 
     const MapSource* m_maps;
     rules::Travel m_travel;
@@ -128,6 +136,7 @@ private:
     PartyBody m_body;
     MapScript m_script;
     std::vector<std::string> m_messages;
+    std::optional<std::size_t> m_standingOn; // SteppedOn::face of the last step
 };
 
 } // namespace mm6r::game

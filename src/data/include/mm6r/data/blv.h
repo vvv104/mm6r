@@ -146,8 +146,11 @@ struct BlvDecoration {
     std::uint16_t flags = 0;
     std::array<std::int32_t, 3> position{};
     std::int32_t rotation = 0;
-    std::array<std::uint16_t, 4> unknown14{};
-    std::string name; // ddeclist.bin
+    std::array<std::uint16_t, 4> unknown14{}; // +20; [1], at +22, is the event id
+    std::string name;                         // ddeclist.bin
+
+    // The event clicking the decoration runs; 0 for none (03-data-formats.md).
+    [[nodiscard]] std::uint16_t event() const noexcept { return unknown14[1]; }
 };
 
 struct BlvLight {

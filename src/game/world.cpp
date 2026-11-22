@@ -3,8 +3,13 @@
 #include "mm6r/game/event_vm.h"
 #include "mm6r/game/outdoor_grid.h"
 #include "mm6r/game/party_motion.h"
+#include "mm6r/game/picking.h"
+
+#include <glm/geometric.hpp>
 
 #include <algorithm>
+#include <array>
+#include <span>
 #include <utility>
 
 namespace mm6r::game {
@@ -123,6 +128,9 @@ Result<void> World::enter(std::string_view file, Placement placement) {
     m_body = PartyBody{.placement = placement};
     m_script = std::move(script).value();
     m_messages.clear();
+    // Arriving on such a face does not run its event; stepping onto it does.
+    const auto standing = steppedOn();
+    m_standingOn = standing ? std::optional<std::size_t>(standing->face) : std::nullopt;
     for (const auto event : m_script.events.events()) {
         const auto steps = m_script.events.event(event);
         if (std::ranges::any_of(steps, [](const data::EvtStep& step) {
@@ -142,24 +150,97 @@ const data::IndoorMapFiles* World::indoor() const noexcept {
     return std::get_if<data::IndoorMapFiles>(&m_map);
 }
 
+namespace {
+
+// The nearest thing along a ray and the event clicking it runs (0: none).
+struct Pick {
+    float distance = 0.0f;
+    std::uint16_t event = 0;
+};
+
+void consider(std::optional<Pick>& best, std::optional<float> distance, std::uint16_t event) {
+    if (distance && (!best || *distance < best->distance)) {
+        best = Pick{.distance = *distance, .event = event};
+    }
+}
+
+Vec3 normalOf(const std::array<std::int32_t, 3>& normal) {
+    return {static_cast<float>(normal[0]), static_cast<float>(normal[1]), static_cast<float>(normal[2])};
+}
+
+// Every decoration that has a size blocks the ray; those with an event can be
+// clicked.
+void considerDecorations(std::optional<Pick>& best, std::span<const data::BlvDecoration> decorations,
+                         const data::DecorationList& kinds, Vec3 eye, Vec3 direction, float reach) {
+    for (const auto& decoration : decorations) {
+        const auto* kind = kinds.find(decoration.name);
+        if (kind == nullptr || kind->radius == 0 || (kind->flags & data::DecorationDesc::kMarker) != 0) {
+            continue;
+        }
+        const Vec3 base(static_cast<float>(decoration.position[0]),
+                        static_cast<float>(decoration.position[1]),
+                        static_cast<float>(decoration.position[2]));
+        consider(best,
+                 rayCylinder(base, static_cast<float>(kind->radius), static_cast<float>(kind->height), eye,
+                             direction, reach),
+                 decoration.event());
+    }
+}
+
+} // namespace
+
 std::optional<std::uint16_t> World::eventAlong(Vec3 eye, Vec3 direction, float reach) const {
-    const data::IndoorMapFiles* map = indoor();
-    if (map == nullptr || !m_doors) {
+    const float length = glm::length(direction);
+    if (length <= 0.0f) {
         return std::nullopt;
     }
-    const auto found = faceAlongRay(map->geometry, m_doors->vertices(), eye, direction, reach);
-    if (!found) {
+    direction /= length;
+    std::optional<Pick> best;
+    std::vector<Vec3> points;
+    if (const auto* map = indoor(); map != nullptr && m_doors) {
+        const auto& geometry = map->geometry;
+        const auto vertices = m_doors->vertices();
+        for (const auto& face : geometry.faces) {
+            if (face.portal()) {
+                continue;
+            }
+            points.clear();
+            for (const auto id : face.vertices) {
+                if (id < vertices.size()) {
+                    points.push_back(vertices[id]);
+                }
+            }
+            std::uint16_t event = 0;
+            if ((face.attributes & data::BlvFace::kClickable) != 0 &&
+                face.extra < geometry.faceExtras.size()) {
+                event = geometry.faceExtras[face.extra].event;
+            }
+            consider(best, rayPolygon(points, normalOf(face.normal), eye, direction, reach), event);
+        }
+        considerDecorations(best, geometry.decorations, m_maps->decorations(), eye, direction, reach);
+    } else if (const auto* outdoorMap = outdoor(); outdoorMap != nullptr) {
+        const auto& geometry = outdoorMap->geometry;
+        for (const auto& model : geometry.models) {
+            for (const auto& face : model.faces) {
+                points.clear();
+                for (const auto id : face.vertices) {
+                    if (id < model.vertices.size()) {
+                        const auto& v = model.vertices[id];
+                        points.emplace_back(static_cast<float>(v[0]), static_cast<float>(v[1]),
+                                            static_cast<float>(v[2]));
+                    }
+                }
+                const bool clickable = (face.attributes & data::OdmFace::kClickable) != 0 && face.event > 0;
+                consider(best, rayPolygon(points, normalOf(face.normal), eye, direction, reach),
+                         clickable ? static_cast<std::uint16_t>(face.event) : std::uint16_t{0});
+            }
+        }
+        considerDecorations(best, geometry.decorations, m_maps->decorations(), eye, direction, reach);
+    }
+    if (!best || best->event == 0) {
         return std::nullopt;
     }
-    const auto& face = map->geometry.faces[*found];
-    if ((face.attributes & data::BlvFace::kClickable) == 0 || face.extra >= map->geometry.faceExtras.size()) {
-        return std::nullopt;
-    }
-    const auto event = map->geometry.faceExtras[face.extra].event;
-    if (event == 0) {
-        return std::nullopt;
-    }
-    return event;
+    return best->event;
 }
 
 bool World::act(Vec3 eye, Vec3 direction, float reach) {
@@ -176,7 +257,15 @@ std::optional<std::string> World::hint(Vec3 eye, Vec3 direction, float reach) co
     if (!event) {
         return std::nullopt;
     }
-    for (const auto& step : m_script.events.event(*event)) {
+    // The door of a house: its Hint holds the low byte of the house's number,
+    // not a string; the hint is the house's name (2DEvents.txt), not read yet.
+    const auto steps = m_script.events.event(*event);
+    if (std::ranges::any_of(steps, [](const data::EvtStep& step) {
+            return step.op == static_cast<std::uint8_t>(data::EvtOp::SpeakInHouse);
+        })) {
+        return std::nullopt;
+    }
+    for (const auto& step : steps) {
         if (step.op == static_cast<std::uint8_t>(data::EvtOp::Hint) && !step.args.empty()) {
             const auto text = static_cast<std::size_t>(step.args[0]);
             if (text < m_script.strings.size() && !m_script.strings[text].empty()) {
@@ -185,6 +274,69 @@ std::optional<std::string> World::hint(Vec3 eye, Vec3 direction, float reach) co
         }
     }
     return std::nullopt;
+}
+
+namespace {
+
+// How far above and below the feet a face counts as stood on.
+constexpr float kStandingSlack = 32.0f;
+
+} // namespace
+
+std::optional<World::SteppedOn> World::steppedOn() const {
+    const Vec3 above = m_body.placement.position + Vec3(0.0f, 0.0f, kStandingSlack);
+    const Vec3 down(0.0f, 0.0f, -1.0f);
+    std::optional<float> nearest;
+    std::optional<SteppedOn> found;
+    std::vector<Vec3> points;
+    const auto consider = [&](std::optional<float> distance, std::size_t face, std::uint16_t event) {
+        if (distance && (!nearest || *distance < *nearest)) {
+            nearest = distance;
+            found =
+                event != 0 ? std::optional<SteppedOn>(SteppedOn{.face = face, .event = event}) : std::nullopt;
+        }
+    };
+    if (const auto* map = indoor(); map != nullptr && m_doors) {
+        const auto& geometry = map->geometry;
+        const auto vertices = m_doors->vertices();
+        for (std::size_t f = 0; f < geometry.faces.size(); ++f) {
+            const auto& face = geometry.faces[f];
+            if (face.portal()) {
+                continue;
+            }
+            points.clear();
+            for (const auto id : face.vertices) {
+                if (id < vertices.size()) {
+                    points.push_back(vertices[id]);
+                }
+            }
+            std::uint16_t event = 0;
+            if ((face.attributes & data::BlvFace::kSteppedOn) != 0 &&
+                face.extra < geometry.faceExtras.size()) {
+                event = geometry.faceExtras[face.extra].event;
+            }
+            consider(rayPolygon(points, normalOf(face.normal), above, down, 2.0f * kStandingSlack), f, event);
+        }
+    } else if (const auto* outdoorMap = outdoor(); outdoorMap != nullptr) {
+        const auto& models = outdoorMap->geometry.models;
+        for (std::size_t m = 0; m < models.size(); ++m) {
+            for (std::size_t f = 0; f < models[m].faces.size(); ++f) {
+                const auto& face = models[m].faces[f];
+                points.clear();
+                for (const auto id : face.vertices) {
+                    if (id < models[m].vertices.size()) {
+                        const auto& v = models[m].vertices[id];
+                        points.emplace_back(static_cast<float>(v[0]), static_cast<float>(v[1]),
+                                            static_cast<float>(v[2]));
+                    }
+                }
+                const bool stepped = (face.attributes & data::OdmFace::kSteppedOn) != 0 && face.event > 0;
+                consider(rayPolygon(points, normalOf(face.normal), above, down, 2.0f * kStandingSlack),
+                         (m << 16U) | f, stepped ? static_cast<std::uint16_t>(face.event) : std::uint16_t{0});
+            }
+        }
+    }
+    return found;
 }
 
 void World::runEvent(std::uint16_t event) {
@@ -243,6 +395,13 @@ Result<StepResult> World::step(const MotionInput& input, const rules::Movement& 
         return crossed.error();
     }
     result.mapChanged = crossed.value();
+    if (!result.mapChanged) {
+        const auto standing = steppedOn();
+        if (standing && standing->face != m_standingOn) {
+            runEvent(standing->event);
+        }
+        m_standingOn = standing ? std::optional<std::size_t>(standing->face) : std::nullopt;
+    }
     return result;
 }
 
