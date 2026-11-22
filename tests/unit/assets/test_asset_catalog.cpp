@@ -1,4 +1,4 @@
-#include "mm6r/tools/asset_catalog.h"
+#include "mm6r/assets/asset_catalog.h"
 
 #include <doctest/doctest.h>
 
@@ -21,7 +21,7 @@
 using mm6r::core::Rgba8;
 using mm6r::test::LodBuilder;
 using mm6r::test::TempDir;
-using mm6r::tools::AssetCatalog;
+using mm6r::assets::AssetCatalog;
 using Kind = AssetCatalog::Kind;
 
 namespace {

@@ -2,6 +2,7 @@ find_package(doctest REQUIRED CONFIG)
 
 add_executable(mm6r_tests
     unit/main.cpp
+    unit/assets/test_asset_catalog.cpp
     unit/assets/test_indoor_lighting.cpp
     unit/assets/test_indoor_mesh.cpp
     unit/assets/test_indoor_sprites.cpp
@@ -68,11 +69,6 @@ if(TARGET mm6tool_lib)
     find_package(nlohmann_json REQUIRED CONFIG)
     target_sources(mm6r_tests PRIVATE unit/tools/test_mm6tool.cpp)
     target_link_libraries(mm6r_tests PRIVATE mm6tool_lib nlohmann_json::nlohmann_json)
-endif()
-
-if(TARGET mm6viewer_lib)
-    target_sources(mm6r_tests PRIVATE unit/tools/test_asset_catalog.cpp)
-    target_link_libraries(mm6r_tests PRIVATE mm6viewer_lib)
 endif()
 
 add_test(NAME unit COMMAND mm6r_tests)

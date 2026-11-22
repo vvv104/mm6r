@@ -23,7 +23,7 @@
 #include <string_view>
 #include <vector>
 
-namespace mm6r::tools {
+namespace mm6r::assets {
 
 // What mm6viewer can show from a game folder: the images of bitmaps.lod
 // (textures) and icons.lod (icons), the sprites of sprites.lod, the
@@ -112,4 +112,4 @@ private:
     std::vector<std::string> m_outdoorMaps;
 };
 
-} // namespace mm6r::tools
+} // namespace mm6r::assets

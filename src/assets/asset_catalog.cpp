@@ -1,4 +1,4 @@
-#include "mm6r/tools/asset_catalog.h"
+#include "mm6r/assets/asset_catalog.h"
 
 #include "mm6r/core/vfs.h"
 #include "mm6r/data/lod_entry.h"
@@ -9,7 +9,7 @@
 #include <format>
 #include <utility>
 
-namespace mm6r::tools {
+namespace mm6r::assets {
 
 using core::makeError;
 using core::Result;
@@ -236,4 +236,4 @@ Result<AssetCatalog::IndoorMap> AssetCatalog::indoorMap(std::string_view name) c
     return data::loadIndoorMap(m_games, name);
 }
 
-} // namespace mm6r::tools
+} // namespace mm6r::assets
