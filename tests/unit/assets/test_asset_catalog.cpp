@@ -18,10 +18,10 @@
 #include "support/temp_dir.h"
 #include "support/zlib_util.h"
 
+using mm6r::assets::AssetCatalog;
 using mm6r::core::Rgba8;
 using mm6r::test::LodBuilder;
 using mm6r::test::TempDir;
-using mm6r::assets::AssetCatalog;
 using Kind = AssetCatalog::Kind;
 
 namespace {
