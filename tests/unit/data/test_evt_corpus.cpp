@@ -10,6 +10,7 @@
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <cctype>
 #include <cstddef>
 #include <ostream>
@@ -54,6 +55,7 @@ TEST_CASE("data: every map script uses only known opcodes with their argument si
     }
 
     std::size_t steps = 0;
+    std::size_t moves = 0;
     std::size_t events = 0;
     std::set<int> opcodes;
     for (const auto& name : scripts) {
@@ -79,6 +81,16 @@ TEST_CASE("data: every map script uses only known opcodes with their argument si
                     nuls += step.args[i] == std::byte{0} ? 1 : 0;
                 }
                 CHECK_MESSAGE((nuls == 1 && step.args.back() == std::byte{0}), name, " event ", step.event);
+                // The name of MoveToMap is a map's file, or "0" for the map it is on.
+                if (const auto move = mm6r::data::moveToMapOf(step)) {
+                    ++moves;
+                    std::string map = move->map;
+                    std::ranges::transform(map, map.begin(), [](char c) {
+                        return (c >= 'A' && c <= 'Z') ? char(c - 'A' + 'a') : c;
+                    });
+                    CHECK_MESSAGE((map.empty() || map.ends_with(".odm") || map.ends_with(".blv")), name,
+                                  " event ", step.event, " ", move->map);
+                }
             } else {
                 CHECK_MESSAGE(step.args.size() == info->argBytes, name, " event ", step.event, " ",
                               info->name);
@@ -89,4 +101,5 @@ TEST_CASE("data: every map script uses only known opcodes with their argument si
     CHECK(events == 2859);
     CHECK(steps == 14433);
     CHECK(opcodes.size() == 43);
+    CHECK(moves > 150);
 }

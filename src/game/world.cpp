@@ -81,6 +81,17 @@ public:
         case data::EvtOp::SpeakInHouse:
             enter(uint32At(step, 0));
             break;
+        case data::EvtOp::MoveToMap:
+            if (const auto move = data::moveToMapOf(step); move && !m_world->m_loading) {
+                m_world->m_move =
+                    World::Move{.map = move->map,
+                                .placement = {.position = {static_cast<float>(move->position[0]),
+                                                           static_cast<float>(move->position[1]),
+                                                           static_cast<float>(move->position[2])},
+                                              .yaw = static_cast<float>(move->yaw) * 2.0f *
+                                                     std::numbers::pi_v<float> / kAngleUnitsPerTurn}};
+            }
+            break;
         default:
             break;
         }
@@ -212,6 +223,7 @@ Result<void> World::load(std::string_view file, std::optional<Placement> placeme
         m_map = std::move(map).value();
     }
     m_file = std::move(lower);
+    ++m_loads;
     m_body = PartyBody{.placement = *placement};
     m_script = std::move(script).value();
     m_messages.clear();
@@ -219,6 +231,8 @@ Result<void> World::load(std::string_view file, std::optional<Placement> placeme
     // Arriving on such a face does not run its event; stepping onto it does.
     const auto standing = steppedOn();
     m_standingOn = standing ? std::optional<std::size_t>(standing->face) : std::nullopt;
+    // What runs as the map loads does not move the party (open-questions.md).
+    m_loading = true;
     for (const auto event : m_script.events.events()) {
         const auto steps = m_script.events.event(event);
         if (std::ranges::any_of(steps, [](const data::EvtStep& step) {
@@ -227,6 +241,7 @@ Result<void> World::load(std::string_view file, std::optional<Placement> placeme
             runEvent(event);
         }
     }
+    m_loading = false;
     return {};
 }
 
@@ -442,6 +457,17 @@ void World::run(const MapScript& script, std::uint16_t event) {
     while (state == EventVM::State::Question) {
         state = vm.answer(false);
     }
+    if (!m_move) {
+        return;
+    }
+    const auto move = *std::exchange(m_move, std::nullopt);
+    if (move.map.empty()) {
+        m_body = PartyBody{.placement = move.placement};
+        m_house.reset();
+        return;
+    }
+    // A map that cannot be loaded leaves the party where it is.
+    (void)load(move.map, move.placement);
 }
 
 const data::House* World::house() const noexcept {

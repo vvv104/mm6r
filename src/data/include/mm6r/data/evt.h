@@ -2,6 +2,7 @@
 
 #include "mm6r/core/result.h"
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -38,6 +39,24 @@ struct EvtStep {
     std::uint8_t op = 0;
     std::vector<std::byte> args;
 };
+
+// The arguments of a MoveToMap step (03-data-formats.md): i32 x, y, z, yaw
+// (2048 to a turn), pitch and vertical speed, u8 the entrance it goes
+// through (a house of 2DEvents.txt, "Dungeon Ent" and the like; 0 none), u8
+// the kind of its dialog (5 at entrances, 6 at exits, 0 none: assumed), then
+// the map's file name, "0" for the map it is on.
+struct EvtMoveToMap {
+    std::array<std::int32_t, 3> position{};
+    std::int32_t yaw = 0;
+    std::int32_t pitch = 0;
+    std::int32_t zSpeed = 0;
+    std::uint8_t entrance = 0;
+    std::uint8_t dialog = 0;
+    std::string map; // empty for the map it is on
+};
+
+// The arguments of `step` if it is a MoveToMap with all of them; nullopt otherwise.
+[[nodiscard]] std::optional<EvtMoveToMap> moveToMapOf(const EvtStep& step);
 
 // A map script (*.evt in icons.lod, unpacked). Layout: records one after
 // another, each u8 length of the rest, u16 event id, u8 step, u8 opcode,

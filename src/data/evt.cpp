@@ -81,6 +81,34 @@ std::span<const EvtStep> EvtScript::event(std::uint16_t id) const {
     return std::span<const EvtStep>(m_steps).subspan(found->first, found->count);
 }
 
+std::optional<EvtMoveToMap> moveToMapOf(const EvtStep& step) {
+    constexpr std::size_t kNameAt = 26;
+    if (step.op != static_cast<std::uint8_t>(EvtOp::MoveToMap) || step.args.size() <= kNameAt) {
+        return std::nullopt;
+    }
+    const auto int32At = [&step](std::size_t at) {
+        std::uint32_t value = 0;
+        for (std::size_t i = 0; i < 4; ++i) {
+            value |= static_cast<std::uint32_t>(step.args[at + i]) << (8U * i);
+        }
+        return static_cast<std::int32_t>(value);
+    };
+    EvtMoveToMap move;
+    move.position = {int32At(0), int32At(4), int32At(8)};
+    move.yaw = int32At(12);
+    move.pitch = int32At(16);
+    move.zSpeed = int32At(20);
+    move.entrance = static_cast<std::uint8_t>(step.args[24]);
+    move.dialog = static_cast<std::uint8_t>(step.args[25]);
+    for (std::size_t i = kNameAt; i < step.args.size() && step.args[i] != std::byte{0}; ++i) {
+        move.map += static_cast<char>(step.args[i]);
+    }
+    if (move.map == "0") {
+        move.map.clear();
+    }
+    return move;
+}
+
 std::vector<std::string> parseEvtStrings(std::span<const std::byte> bytes) {
     std::vector<std::string> strings;
     std::string current;
