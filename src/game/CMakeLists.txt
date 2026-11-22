@@ -6,6 +6,7 @@ mm6r_add_module(game
         fixed_step.cpp
         map_source.cpp
         outdoor_grid.cpp
+        picking.cpp
         party_motion.cpp
         world.cpp
     DEPS

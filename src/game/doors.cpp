@@ -1,5 +1,7 @@
 #include "mm6r/game/doors.h"
 
+#include "mm6r/game/picking.h"
+
 #include <glm/geometric.hpp>
 
 #include <algorithm>
@@ -162,43 +164,24 @@ std::optional<std::size_t> faceAlongRay(const data::BlvMap& map, std::span<const
     direction /= length;
     std::optional<std::size_t> best;
     float bestDistance = reach;
+    std::vector<Vec3> points;
     for (std::size_t f = 0; f < map.faces.size(); ++f) {
         const auto& face = map.faces[f];
-        if (face.portal() || face.vertices.size() < 3) {
+        if (face.portal()) {
             continue;
         }
-        Vec3 normal(static_cast<float>(face.normal[0]), static_cast<float>(face.normal[1]),
-                    static_cast<float>(face.normal[2]));
-        if (glm::dot(normal, normal) <= 0.0f || face.vertices[0] >= vertices.size()) {
-            continue;
-        }
-        normal = glm::normalize(normal);
-        const float facing = glm::dot(direction, normal);
-        if (std::abs(facing) < std::numeric_limits<float>::epsilon()) {
-            continue;
-        }
-        const Vec3 first = vertices[face.vertices[0]];
-        const float distance = glm::dot(first - origin, normal) / facing;
-        if (distance <= 0.0f || distance > bestDistance) {
-            continue;
-        }
-        // Inside if on the same side of every edge (either winding).
-        const Vec3 hit = origin + (direction * distance);
-        int positive = 0;
-        int negative = 0;
-        for (std::size_t i = 0; i < face.vertices.size(); ++i) {
-            const auto a = face.vertices[i];
-            const auto b = face.vertices[(i + 1) % face.vertices.size()];
-            if (a >= vertices.size() || b >= vertices.size()) {
-                continue;
+        points.clear();
+        for (const auto id : face.vertices) {
+            if (id < vertices.size()) {
+                points.push_back(vertices[id]);
             }
-            const float side = glm::dot(glm::cross(vertices[b] - vertices[a], hit - vertices[a]), normal);
-            positive += side > 0.0f ? 1 : 0;
-            negative += side < 0.0f ? 1 : 0;
         }
-        if (positive == 0 || negative == 0) {
+        const Vec3 normal(static_cast<float>(face.normal[0]), static_cast<float>(face.normal[1]),
+                          static_cast<float>(face.normal[2]));
+        const auto distance = rayPolygon(points, normal, origin, direction, bestDistance);
+        if (distance) {
             best = f;
-            bestDistance = distance;
+            bestDistance = *distance;
         }
     }
     return best;

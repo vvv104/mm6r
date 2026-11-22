@@ -17,6 +17,7 @@
 #include <vector>
 
 #include "support/data_path.h"
+#include "support/object_tables.h"
 #include "support/terrain_tiles.h"
 
 using mm6r::Vec3;
@@ -33,8 +34,10 @@ class FakeMaps final : public mm6r::game::MapSource {
 public:
     std::vector<std::string> outdoorNames{"oute3", "outd3", "oute2", "outd2"};
     std::vector<std::string> indoorNames{"d01"};
-    std::vector<std::string> waterMaps;   // served as all water
-    mm6r::data::IndoorMapFiles indoorMap; // served for every indoor name
+    std::vector<std::string> waterMaps;                        // served as all water
+    mm6r::data::IndoorMapFiles indoorMap;                      // served for every indoor name
+    std::vector<mm6r::data::OdmModel> models;                  // added to every land map
+    std::vector<mm6r::data::BlvDecoration> outdoorDecorations; // likewise
     mutable std::vector<std::string> requests;
     mm6r::data::TileTable tileTable = mm6r::test::landAndWaterTiles();
 
@@ -64,7 +67,10 @@ public:
         }
         for (const auto& known : outdoorNames) {
             if (known == name) {
-                return mm6r::data::OutdoorMapFiles{.geometry = mm6r::test::terrainOf(0), .state = {}};
+                mm6r::data::OutdoorMapFiles land{.geometry = mm6r::test::terrainOf(0), .state = {}};
+                land.geometry.models = models;
+                land.geometry.decorations = outdoorDecorations;
+                return land;
             }
         }
         return mm6r::core::makeError("no such map", std::string(name));
@@ -189,6 +195,106 @@ TEST_CASE("World runs the events of a map that run when it loads") {
     World world(maps, kTravel);
     REQUIRE(world.enter("d01.blv", {}).ok());
     CHECK(world.doors()->state(0) == mm6r::game::DoorState::Opening);
+}
+
+TEST_CASE("World clicks the faces of buildings and decorations with events") {
+    using mm6r::data::EvtOp;
+    FakeMaps maps;
+    // A building wall at x = 0 facing +x (event 6) and, behind the party to the
+    // east, a well (event 7) of a kind 60 wide and 100 high.
+    mm6r::data::OdmModel house;
+    house.vertices = {{0, -100, 0}, {0, 100, 0}, {0, 100, 200}, {0, -100, 200}};
+    mm6r::data::OdmFace wall;
+    wall.vertices = {0, 1, 2, 3};
+    wall.normal = {65536, 0, 0};
+    wall.attributes = mm6r::data::OdmFace::kClickable;
+    wall.event = 6;
+    house.faces = {wall};
+    maps.models = {house};
+    mm6r::data::BlvDecoration well;
+    well.name = "well";
+    well.position = {400, 0, 0};
+    well.unknown14[1] = 7;
+    maps.outdoorDecorations = {well};
+    const auto kinds = mm6r::data::DecorationList::parse(
+        mm6r::test::decorationList({{.name = "well", .height = 100, .radius = 60}}));
+    REQUIRE(kinds.ok());
+    maps.decorationKinds = kinds.value();
+
+    std::vector<std::byte> bytes;
+    addRecord(bytes, 6, 0, EvtOp::Hint, {0});
+    addRecord(bytes, 6, 0, EvtOp::StatusText, {0, 0, 0, 0});
+    addRecord(bytes, 7, 0, EvtOp::Hint, {1});
+    addRecord(bytes, 7, 0, EvtOp::StatusText, {1, 0, 0, 0});
+    maps.scripts.emplace_back(
+        "oute3", mm6r::game::MapScript{.events = mm6r::data::EvtScript::parse(bytes, "oute3.evt").value(),
+                                       .strings = {"Shop", "Well"}});
+    World world(maps, kTravel);
+    REQUIRE(world.enter("oute3.odm", {}).ok());
+
+    const Vec3 eye(200.0f, 0.0f, 50.0f);
+    CHECK(world.hint(eye, {-1.0f, 0.0f, 0.0f}, 384.0f) == "Shop");
+    CHECK(world.hint(eye, {1.0f, 0.0f, 0.0f}, 384.0f) == "Well");
+    CHECK_FALSE(world.hint(eye, {0.0f, 1.0f, 0.0f}, 384.0f).has_value());
+    CHECK(world.act(eye, {1.0f, 0.0f, 0.0f}, 384.0f));
+    CHECK(world.takeMessages() == std::vector<std::string>{"Well"});
+}
+
+TEST_CASE("World runs the event of a face the party steps onto, once") {
+    using mm6r::data::EvtOp;
+    FakeMaps maps;
+    // Two floor tiles at z = 0: x -200..0 plain, x 0..200 a trap (event 4).
+    mm6r::data::IndoorMapFiles room;
+    for (const auto& v : {std::array<std::int16_t, 3>{-200, -200, 0},
+                          {0, -200, 0},
+                          {0, 200, 0},
+                          {-200, 200, 0},
+                          {200, -200, 0},
+                          {200, 200, 0}}) {
+        mm6r::data::BlvVertex vertex;
+        vertex.x = v[0];
+        vertex.y = v[1];
+        vertex.z = v[2];
+        room.geometry.vertices.push_back(vertex);
+    }
+    mm6r::data::BlvFace plain;
+    plain.vertices = {0, 1, 2, 3};
+    plain.normal = {0, 0, 65536};
+    plain.polygonType = 3;
+    mm6r::data::BlvFace trap = plain;
+    trap.vertices = {1, 4, 5, 2};
+    trap.attributes = mm6r::data::BlvFace::kSteppedOn;
+    trap.extra = 1;
+    room.geometry.faces = {plain, trap};
+    room.geometry.faceExtras.resize(2);
+    room.geometry.faceExtras[1].event = 4;
+    maps.indoorMap = room;
+    std::vector<std::byte> bytes;
+    addRecord(bytes, 4, 0, EvtOp::StatusText, {0, 0, 0, 0});
+    maps.scripts.emplace_back(
+        "d01", mm6r::game::MapScript{.events = mm6r::data::EvtScript::parse(bytes, "d01.evt").value(),
+                                     .strings = {"A trap!"}});
+    const auto movement = mm6r::rules::Movement{};
+    World world(maps, kTravel);
+    REQUIRE(world.enter("d01.blv", {.position = {-100.0f, 0.0f, 0.0f}}).ok());
+
+    REQUIRE(world.step({}, movement, 1.0f / 60.0f).ok());
+    CHECK(world.takeMessages().empty());
+    world.placeParty({.position = {100.0f, 0.0f, 0.0f}});
+    REQUIRE(world.step({}, movement, 1.0f / 60.0f).ok());
+    CHECK(world.takeMessages() == std::vector<std::string>{"A trap!"});
+    REQUIRE(world.step({}, movement, 1.0f / 60.0f).ok()); // still on it
+    CHECK(world.takeMessages().empty());
+    world.placeParty({.position = {-100.0f, 0.0f, 0.0f}});
+    REQUIRE(world.step({}, movement, 1.0f / 60.0f).ok());
+    world.placeParty({.position = {100.0f, 0.0f, 0.0f}});
+    REQUIRE(world.step({}, movement, 1.0f / 60.0f).ok());
+    CHECK(world.takeMessages() == std::vector<std::string>{"A trap!"});
+
+    // Arriving on it does not run the event.
+    REQUIRE(world.enter("d01.blv", {.position = {100.0f, 0.0f, 0.0f}}).ok());
+    REQUIRE(world.step({}, movement, 1.0f / 60.0f).ok());
+    CHECK(world.takeMessages().empty());
 }
 
 TEST_CASE("World enters a map by its file name") {
@@ -373,6 +479,53 @@ TEST_CASE("World::crossEdge does nothing indoors") {
     REQUIRE(crossed.ok());
     CHECK_FALSE(crossed.value());
     CHECK(world.party().position.x == doctest::Approx(40000.0f));
+}
+
+TEST_CASE("game: the doors and shops of New Sorpigal show their hints" *
+          doctest::skip(!mm6r::test::hasData())) {
+    const auto maps = mm6r::game::LodMapSource::open(*mm6r::test::dataPath());
+    REQUIRE(maps.ok());
+    World world(maps.value(), kTravel);
+    REQUIRE(world.enter("OutE3.Odm", {}).ok());
+    // From a little in front of every clickable face of a building whose
+    // event has a hint and is not the door of a house (whose hint is the
+    // house's name, 2DEvents.txt), looking at its middle, the hint shows.
+    const auto script = maps.value().script("oute3");
+    REQUIRE(script.ok());
+    const auto hasHint = [&](std::int16_t event) {
+        bool hint = false;
+        for (const auto& step : script.value().events.event(static_cast<std::uint16_t>(event))) {
+            if (step.op == static_cast<std::uint8_t>(mm6r::data::EvtOp::SpeakInHouse)) {
+                return false;
+            }
+            hint = hint || step.op == static_cast<std::uint8_t>(mm6r::data::EvtOp::Hint);
+        }
+        return hint;
+    };
+    std::size_t clickable = 0;
+    std::size_t hinted = 0;
+    for (const auto& model : world.outdoor()->geometry.models) {
+        for (const auto& face : model.faces) {
+            if ((face.attributes & mm6r::data::OdmFace::kClickable) == 0 || face.event <= 0 ||
+                face.vertices.empty() || !hasHint(face.event)) {
+                continue;
+            }
+            ++clickable;
+            Vec3 centre(0.0f);
+            for (const auto id : face.vertices) {
+                centre +=
+                    Vec3(static_cast<float>(model.vertices[id][0]), static_cast<float>(model.vertices[id][1]),
+                         static_cast<float>(model.vertices[id][2]));
+            }
+            centre /= static_cast<float>(face.vertices.size());
+            const Vec3 normal = Vec3(static_cast<float>(face.normal[0]), static_cast<float>(face.normal[1]),
+                                     static_cast<float>(face.normal[2])) /
+                                65536.0f;
+            hinted += world.hint(centre + (normal * 50.0f), -normal, 384.0f).has_value() ? 1 : 0;
+        }
+    }
+    CHECK(clickable > 20);
+    CHECK(hinted * 10 >= clickable * 9);
 }
 
 TEST_CASE("game: World loads the maps of games.lod" * doctest::skip(!mm6r::test::hasData())) {
