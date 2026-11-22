@@ -36,7 +36,7 @@ constexpr std::size_t kAmText = 472;
 constexpr std::size_t kPmText = 473;
 
 // "This place is open from %d%s to %d%s" with the hours on a 12-hour clock.
-std::string openingHours(const data::GlobalText& text, int opens, int closes) {
+std::string openingHours(const data::NumberedText& text, int opens, int closes) {
     std::string out(text.at(kOpenHoursText));
     for (const int hour : {opens, closes}) {
         const auto at = out.find("%d%s");

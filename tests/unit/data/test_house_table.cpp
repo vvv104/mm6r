@@ -1,13 +1,14 @@
 #include "mm6r/data/house_table.h"
+#include "mm6r/data/numbered_text.h"
 
 #include <doctest/doctest.h>
 
 #include <ostream>
 #include <string>
 
-using mm6r::data::GlobalText;
 using mm6r::data::House;
 using mm6r::data::HouseTable;
+using mm6r::data::NumberedText;
 using mm6r::data::TabTable;
 
 namespace {
@@ -66,10 +67,10 @@ TEST_CASE("House::openAt keeps the hours, past midnight too") {
     CHECK(House{}.openAt(3.0f)); // a home has no hours
 }
 
-TEST_CASE("GlobalText finds the game's strings by number") {
+TEST_CASE("NumberedText finds the game's strings by number") {
     const auto table = TabTable::parse("0\tAC\r\n2\tAdd to Stat\r\n\t\r\n", "GLOBAL.TXT");
     REQUIRE(table.ok());
-    const auto text = GlobalText::parse(table.value());
+    const auto text = NumberedText::parse(table.value());
     CHECK(text.at(0) == "AC");
     CHECK(text.at(2) == "Add to Stat");
     CHECK(text.at(1).empty());

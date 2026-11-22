@@ -14,6 +14,8 @@ mm6r_add_module(data
         lod_sprite.cpp
         map_files.cpp
         map_stats.cpp
+        npc_table.cpp
+        numbered_text.cpp
         object_lists.cpp
         odm.cpp
         sprite_frames.cpp

@@ -86,3 +86,12 @@ TEST_CASE("TabTable rejects an unterminated quoted field") {
     REQUIRE_FALSE(table.ok());
     CHECK(table.error().context.find("broken.txt") != std::string::npos);
 }
+
+TEST_CASE("cellNumber reads whole numbers and nothing else") {
+    CHECK(mm6r::data::cellNumber("42") == 42);
+    CHECK(mm6r::data::cellNumber(" 7 ") == 7);
+    CHECK(mm6r::data::cellNumber("-3") == -3);
+    CHECK_FALSE(mm6r::data::cellNumber("").has_value());
+    CHECK_FALSE(mm6r::data::cellNumber("#").has_value());
+    CHECK_FALSE(mm6r::data::cellNumber("1.5").has_value());
+}
