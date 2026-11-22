@@ -50,6 +50,25 @@ In the original, pointing at an element puts a short hint into the message line,
 
 The original's message line keeps the last hint after the cursor leaves the element, so it often shows something stale. In mm6r a pointing hint is shown next to the cursor and disappears when the cursor leaves; it does not go into the log, which keeps only events. The right-button window stays as in the original.
 
+### Clicks
+
+What the left button does on the main screen of the original (checked on the same save). A window opens in place of the view, the right panel and the party stay, and Escape closes it; Escape on the main screen itself opens the game menu.
+
+| Element | Left button, in the original | mm6r |
+| --- | --- | --- |
+| Portrait, its bars and gem | Selects the character; on the selected one, opens the character's screen (stats, with buttons for skills, inventory, awards and exit) | Kept |
+| Message line | Nothing | Expands the log |
+| Compass and sky | Nothing | The compass switches how the minimap turns |
+| − and + | Change the minimap's scale | Kept |
+| Minimap | Nothing | Kept; the map window from the minimap is to decide |
+| Hirelings (empty), spells on the party, food and gold | Nothing | Kept |
+| Books | Quests; notes (with tabs by kind); the map of the area (with its own scale); the calendar (time, day, month, year, moon, location) | Kept, in the list of buttons |
+| Cast spell | The selected character's spellbook | Kept |
+| Rest | The rest window: rest and heal 8 hours (for food), wait without healing, until dawn, 1 hour, 5 minutes | Kept |
+| Quick reference | A table of the party: level, class, HP, SP, AC, attack, damage, shooting, skills, points, condition, quick spell; reputation and fame | Kept |
+| Game options | The game menu: resume, controls, new, load, save, quit | Kept |
+| A door in the world | Enters the house: its screen replaces the view and the right panel (the house's name, its NPC, topics) | The house screen as in "Decision" |
+
 ## Implementation
 
 - Our own retained-mode UI on bgfx (not ImGui — that is for debugging only).
