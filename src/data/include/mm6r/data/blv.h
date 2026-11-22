@@ -83,6 +83,9 @@ struct BlvFace {
     // indoor map, the sliding leaves of Goblinwatch's coded gate among them
     // (08-gameplay-systems.md).
     static constexpr std::uint32_t kTextureMovesWithDoor = 0x00040000;
+    // Clicking the face runs its event; stepping on it does (03-data-formats.md).
+    static constexpr std::uint32_t kClickable = 0x02000000;
+    static constexpr std::uint32_t kSteppedOn = 0x04000000;
 
     std::array<std::int32_t, 3> normal{}; // 16.16
     std::int32_t distance = 0;            // 16.16

@@ -9,10 +9,12 @@
 #include "mm6r/rules/movement.h"
 #include "mm6r/rules/travel.h"
 
+#include <cstdint>
 #include <optional>
 #include <string>
 #include <string_view>
 #include <variant>
+#include <vector>
 
 namespace mm6r::game {
 
@@ -54,8 +56,9 @@ public:
     World(const MapSource& maps, const rules::Travel& travel) : m_maps(&maps), m_travel(travel) {}
 
     // Loads the map `file` (as MapStats.txt names it: <name>.odm or
-    // <name>.blv, any letter case) and puts the party at `placement`, at rest. On
-    // failure the world is left as it was.
+    // <name>.blv, any letter case) and its script, puts the party at
+    // `placement`, at rest, and runs the events the script runs when the map
+    // loads (OnLoadMap). On failure the world is left as it was.
     core::Result<void> enter(std::string_view file, Placement placement);
 
     // Lower-case file name of the current map; empty before the first enter.
@@ -77,10 +80,21 @@ public:
     // The doors of the current indoor map; null outdoors and before a map.
     [[nodiscard]] const Doors* doors() const noexcept { return m_doors ? &*m_doors : nullptr; }
 
-    // Acts on the face of an indoor map that a ray from `eye` along `direction`
-    // meets within `reach`: a face of a door opens or closes it (until the
-    // map's events do, M6). Returns whether a door was set moving.
+    // Runs the event of the clickable face of an indoor map that a ray from
+    // `eye` along `direction` meets first within `reach`. Returns whether an
+    // event ran.
     bool act(Vec3 eye, Vec3 direction, float reach);
+
+    // The hint of the event act would run there (its Hint record), if any.
+    [[nodiscard]] std::optional<std::string> hint(Vec3 eye, Vec3 direction, float reach) const;
+
+    // Runs event `event` of the current map's script (game/event_vm.h). A
+    // question to the player is answered wrong for now: there is no way to
+    // type an answer yet.
+    void runEvent(std::uint16_t event);
+
+    // The texts events showed (StatusText, ShowMessage) since the last call.
+    std::vector<std::string> takeMessages();
 
     // Moves the doors by `seconds`, and the collider with them; returns
     // whether anything moved.
@@ -100,6 +114,11 @@ public:
     core::Result<StepResult> step(const MotionInput& input, const rules::Movement& movement, float seconds);
 
 private:
+    friend class WorldEvents;
+
+    // The event of the clickable face along the ray, if any.
+    [[nodiscard]] std::optional<std::uint16_t> eventAlong(Vec3 eye, Vec3 direction, float reach) const;
+
     const MapSource* m_maps;
     rules::Travel m_travel;
     std::string m_file;
@@ -107,6 +126,8 @@ private:
     Collider m_collider;
     std::optional<Doors> m_doors;
     PartyBody m_body;
+    MapScript m_script;
+    std::vector<std::string> m_messages;
 };
 
 } // namespace mm6r::game
