@@ -56,6 +56,8 @@
 
 - NPCs: portraits, professions, topics, news (`npcdata`, `npctopic`, `npctext`, `npcnews`).
 - Houses (`2devents.txt`): shops (buy/sell/repair/identify), guilds (spells, membership), trainers (skills, mastery, `Ruleset::canTrain` check), temples, taverns (rest, food), banks, stables/ships (travel between towns costing days), training halls (level for experience and gold), class promotion (quests).
+- Opening hours of houses, from `2DEvents.txt` (columns Open and Closed, whole hours): shops, the guilds of the elements, the training halls 6–18, the bank 9–17, stables and boats 5–18, magic shops 8–16, the general store 5–22, the mercenary guild 9–21, the light guild and the town hall 10–14; some stay open past midnight or only at night: taverns 5–2, temples 5–1, the dark guild 22–2, the thieves' guild 18–6. Homes, dungeon entrances and the like have no hours. A house that is closed is not entered; the original says when it is open (`GLOBAL.TXT`: "This place is open from %d%s to %d%s"). Whether the closing hour itself is still open is to check in the original.
+- The destinations of stables and boats by weekday are not in the tables of `icons.lod` (`Trans.txt` holds the descriptions of dungeon entrances); they are taken to be in the exe, to be read in the original (each stable and boat on each weekday) and kept in `rules/mm6.json`.
 
 ## Time
 
