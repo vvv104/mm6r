@@ -11,9 +11,12 @@
 #include "mm6r/rules/movement.h"
 #include "mm6r/rules/travel.h"
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
+#include <map>
 #include <optional>
+#include <set>
 #include <span>
 #include <string>
 #include <string_view>
@@ -141,6 +144,13 @@ public:
     // inventory (M7): numbers in ITEMS.TXT.
     [[nodiscard]] std::span<const std::int32_t> bag() const noexcept { return m_bag; }
 
+    // What events keep for the whole party (data::EvtVariable): the quest
+    // bits (Quests.txt) and auto notes (Autonote.txt) set, and the gold.
+    // The bag is the party's inventory for them.
+    [[nodiscard]] bool hasQuestBit(std::int32_t bit) const;
+    [[nodiscard]] bool hasAutonote(std::int32_t note) const;
+    [[nodiscard]] std::int64_t gold() const noexcept { return m_gold; }
+
     // Runs event `event` of the current map's script (game/event_vm.h). A
     // question to the player is answered wrong for now: there is no way to
     // type an answer yet. Where the event moves the party (MoveToMap), it goes
@@ -156,8 +166,12 @@ public:
     [[nodiscard]] const data::House* house() const noexcept;
     void leaveHouse() noexcept { m_house.reset(); }
 
-    // The people in the house the party is in (none outside one).
+    // The people in the house the party is in (none outside one): those of
+    // NPCdata.txt who live there, as events moved them (MoveNpc).
     [[nodiscard]] std::vector<const data::Npc*> people() const;
+    // The events `npc` talks about: theirs in NPCdata.txt as events changed
+    // them (SetNpcTopic); 0 for none.
+    [[nodiscard]] std::array<std::uint32_t, 3> topicsOf(const data::Npc& npc) const;
     // The title of topic `event` (npctopic.txt).
     [[nodiscard]] std::string_view topic(std::uint32_t event) const;
     // Talks about topic `event`: runs that event of global.evt, whose
@@ -242,9 +256,14 @@ private:
     std::uint32_t m_groundChanges = 0;
     std::vector<std::vector<std::int32_t>> m_chests; // data::chestItems of each chest
     std::vector<std::int32_t> m_bag;
-    std::optional<std::uint32_t> m_house; // its number in 2DEvents.txt
-    std::uint32_t m_loads = 0;            // mapLoads
-    bool m_loading = false;               // in load: events do not move the party
+    std::set<std::int32_t> m_questBits;
+    std::set<std::int32_t> m_autonotes;
+    std::int64_t m_gold = 0;
+    std::map<std::uint32_t, std::array<std::uint32_t, 3>> m_npcTopics; // by person, as SetNpcTopic left them
+    std::map<std::uint32_t, std::uint32_t> m_npcHouses;                // by person, as MoveNpc left them
+    std::optional<std::uint32_t> m_house;                              // its number in 2DEvents.txt
+    std::uint32_t m_loads = 0;                                         // mapLoads
+    bool m_loading = false; // in load: events do not move the party
     // Where an event moves the party once it is over (MoveToMap): a map's
     // file, empty for the current one.
     struct Move {

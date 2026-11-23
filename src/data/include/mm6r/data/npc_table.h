@@ -31,6 +31,8 @@ public:
     [[nodiscard]] std::span<const Npc> npcs() const noexcept { return m_npcs; }
     // The people of house `house`, in the order of the table.
     [[nodiscard]] std::vector<const Npc*> inHouse(std::uint32_t house) const;
+    // The person numbered `number`; nullptr if none is.
+    [[nodiscard]] const Npc* find(std::uint32_t number) const;
 
 private:
     std::vector<Npc> m_npcs;

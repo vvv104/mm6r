@@ -78,6 +78,34 @@ struct EvtTimer {
 // them; nullopt otherwise.
 [[nodiscard]] std::optional<EvtTimer> timerOf(const EvtStep& step);
 
+// The variables of Compare, Add, Subtract and Set (their first argument)
+// that the game keeps for the whole party (03-data-formats.md). Their
+// meanings are taken from what the scripts do with them (open-questions.md).
+enum class EvtVariable : std::uint8_t {
+    QuestBits = 16, // the bit of Quests.txt the value names
+    Inventory = 17, // an item of ITEMS.TXT the party carries
+    Gold = 21,
+    Autonotes = 205, // the note of Autonote.txt the value names
+};
+
+// The arguments of a SetNpcTopic step: u32 the person (NPCdata.txt), u8
+// which of their three topics (0-2), u32 the event that topic becomes (0
+// none).
+struct EvtNpcTopic {
+    std::uint32_t npc = 0;
+    std::uint8_t slot = 0;
+    std::uint32_t event = 0;
+};
+[[nodiscard]] std::optional<EvtNpcTopic> npcTopicOf(const EvtStep& step);
+
+// The arguments of a MoveNpc step: u32 the person, u32 the house of
+// 2DEvents.txt they are in from now on (0: none, they leave).
+struct EvtNpcMove {
+    std::uint32_t npc = 0;
+    std::uint32_t house = 0;
+};
+[[nodiscard]] std::optional<EvtNpcMove> npcMoveOf(const EvtStep& step);
+
 // A map script (*.evt in icons.lod, unpacked). Layout: records one after
 // another, each u8 length of the rest, u16 event id, u8 step, u8 opcode,
 // then the arguments. The records of an event are contiguous; step numbers

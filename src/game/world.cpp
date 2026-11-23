@@ -75,9 +75,10 @@ constexpr std::uint8_t kDoorToggle = 2;
 
 } // namespace
 
-// What the world does for the events of its map. Variables, skills and the
-// characters come with the party (M7): until then every test fails and
-// changes are dropped.
+// What the world does for the events of its map. It keeps the variables of
+// the whole party (data::EvtVariable); those of the characters, their skills
+// and the choice of one come with the party (M7): until then their tests
+// fail and their changes are dropped.
 class WorldEvents final : public EventHost {
 public:
     WorldEvents(World& world, const std::vector<std::string>& strings)
@@ -98,6 +99,16 @@ public:
         case data::EvtOp::OpenChest:
             m_world->openChest(static_cast<std::size_t>(step.args[0]));
             break;
+        case data::EvtOp::SetNpcTopic:
+            if (const auto topic = data::npcTopicOf(step)) {
+                setNpcTopic(*topic);
+            }
+            break;
+        case data::EvtOp::MoveNpc:
+            if (const auto move = data::npcMoveOf(step)) {
+                m_world->m_npcHouses[move->npc] = move->house;
+            }
+            break;
         case data::EvtOp::MoveToMap:
             if (const auto move = data::moveToMapOf(step); move && !m_world->m_loading) {
                 m_world->m_move =
@@ -113,8 +124,52 @@ public:
             break;
         }
     }
-    bool compare(std::uint8_t /*variable*/, std::int32_t /*value*/) override { return false; }
-    void change(std::uint8_t /*variable*/, Change /*how*/, std::int32_t /*value*/) override {}
+    bool compare(std::uint8_t variable, std::int32_t value) override {
+        World& world = *m_world;
+        switch (static_cast<data::EvtVariable>(variable)) {
+        case data::EvtVariable::QuestBits:
+            return world.m_questBits.contains(value);
+        case data::EvtVariable::Autonotes:
+            return world.m_autonotes.contains(value);
+        case data::EvtVariable::Inventory:
+            return std::ranges::find(world.m_bag, value) != world.m_bag.end();
+        case data::EvtVariable::Gold:
+            return world.m_gold >= value;
+        default:
+            return false;
+        }
+    }
+    void change(std::uint8_t variable, Change how, std::int32_t value) override {
+        World& world = *m_world;
+        switch (static_cast<data::EvtVariable>(variable)) {
+        case data::EvtVariable::QuestBits:
+            mark(world.m_questBits, how, value);
+            break;
+        case data::EvtVariable::Autonotes:
+            mark(world.m_autonotes, how, value);
+            break;
+        case data::EvtVariable::Inventory:
+            if (how == Change::Subtract) {
+                if (const auto found = std::ranges::find(world.m_bag, value); found != world.m_bag.end()) {
+                    world.m_bag.erase(found);
+                }
+            } else if (value > 0) {
+                world.m_bag.push_back(value); // given: no "You found an item"
+            }
+            break;
+        case data::EvtVariable::Gold:
+            if (how == Change::Add) {
+                world.m_gold += value;
+            } else if (how == Change::Subtract) {
+                world.m_gold = std::max<std::int64_t>(0, world.m_gold - value);
+            } else {
+                world.m_gold = value;
+            }
+            break;
+        default:
+            break;
+        }
+    }
     bool hasSkill(std::uint8_t /*skill*/, std::uint8_t /*mastery*/, std::int32_t /*level*/) override {
         return false;
     }
@@ -122,6 +177,28 @@ public:
     std::size_t random(std::size_t /*count*/) override { return 0; }
 
 private:
+    // A set of bits: Add and Set set bit `value`, Subtract clears it.
+    static void mark(std::set<std::int32_t>& bits, Change how, std::int32_t value) {
+        if (how == Change::Subtract) {
+            bits.erase(value);
+        } else {
+            bits.insert(value);
+        }
+    }
+
+    void setNpcTopic(const data::EvtNpcTopic& topic) {
+        constexpr std::size_t kSlots = 3;
+        if (topic.slot >= kSlots) {
+            return;
+        }
+        const auto* npc = m_world->m_maps->npcs().find(topic.npc);
+        if (npc == nullptr) {
+            return;
+        }
+        auto [entry, added] = m_world->m_npcTopics.try_emplace(topic.npc, npc->events);
+        entry->second[topic.slot] = topic.event;
+    }
+
     void setDoorState(std::uint8_t id, std::uint8_t state) {
         if (!m_world->m_doors) {
             return;
@@ -609,7 +686,31 @@ const data::House* World::house() const noexcept {
 }
 
 std::vector<const data::Npc*> World::people() const {
-    return m_house ? m_maps->npcs().inHouse(*m_house) : std::vector<const data::Npc*>{};
+    std::vector<const data::Npc*> people;
+    if (!m_house) {
+        return people;
+    }
+    for (const auto& npc : m_maps->npcs().npcs()) {
+        const auto moved = m_npcHouses.find(npc.number);
+        const auto house = moved != m_npcHouses.end() ? moved->second : npc.house;
+        if (house != 0 && house == *m_house) {
+            people.push_back(&npc);
+        }
+    }
+    return people;
+}
+
+std::array<std::uint32_t, 3> World::topicsOf(const data::Npc& npc) const {
+    const auto changed = m_npcTopics.find(npc.number);
+    return changed != m_npcTopics.end() ? changed->second : npc.events;
+}
+
+bool World::hasQuestBit(std::int32_t bit) const {
+    return m_questBits.contains(bit);
+}
+
+bool World::hasAutonote(std::int32_t note) const {
+    return m_autonotes.contains(note);
 }
 
 std::string_view World::topic(std::uint32_t event) const {

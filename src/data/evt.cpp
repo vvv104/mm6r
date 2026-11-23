@@ -23,6 +23,14 @@ constexpr std::array kOps{
 // step and opcode.
 constexpr std::size_t kHeaderBytes = 4;
 
+std::uint32_t uint32At(const EvtStep& step, std::size_t at) {
+    std::uint32_t value = 0;
+    for (std::size_t i = 0; i < 4; ++i) {
+        value |= static_cast<std::uint32_t>(step.args[at + i]) << (8U * i);
+    }
+    return value;
+}
+
 } // namespace
 
 std::optional<EvtOpInfo> evtOpInfo(std::uint8_t code) {
@@ -101,6 +109,24 @@ std::optional<EvtTimer> timerOf(const EvtStep& step) {
                     .second = byteAt(5),
                     .interval = interval,
                     .longTimer = longTimer};
+}
+
+std::optional<EvtNpcTopic> npcTopicOf(const EvtStep& step) {
+    constexpr std::size_t kBytes = 9;
+    if (step.op != static_cast<std::uint8_t>(EvtOp::SetNpcTopic) || step.args.size() < kBytes) {
+        return std::nullopt;
+    }
+    return EvtNpcTopic{.npc = uint32At(step, 0),
+                       .slot = static_cast<std::uint8_t>(step.args[4]),
+                       .event = uint32At(step, 5)};
+}
+
+std::optional<EvtNpcMove> npcMoveOf(const EvtStep& step) {
+    constexpr std::size_t kBytes = 8;
+    if (step.op != static_cast<std::uint8_t>(EvtOp::MoveNpc) || step.args.size() < kBytes) {
+        return std::nullopt;
+    }
+    return EvtNpcMove{.npc = uint32At(step, 0), .house = uint32At(step, 4)};
 }
 
 std::optional<EvtMoveToMap> moveToMapOf(const EvtStep& step) {
