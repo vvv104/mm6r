@@ -1,0 +1,51 @@
+#pragma once
+
+#include "mm6r/rules/character.h"
+
+#include <cstddef>
+#include <optional>
+
+namespace mm6r::data {
+struct Item;
+} // namespace mm6r::data
+
+namespace mm6r::rules {
+
+// The bag of a character: 14 cells by 9 rows (the layout of a save, 03).
+inline constexpr int kBagColumns = 14;
+inline constexpr int kBagRows = 9;
+
+// The cells an item covers in the bag.
+struct ItemShape {
+    int columns = 1;
+    int rows = 1;
+};
+
+// The shape of an item whose icon is `width` × `height` pixels: each side
+// rounded to the nearest 32-pixel cell, at least one (measured on every item
+// in the bags of the original's saves, 08).
+[[nodiscard]] ItemShape shapeOfIcon(int width, int height) noexcept;
+
+// The cell where an item of `shape` can lie with its top left corner, the
+// first free one row by row; nullopt if the bag has no room.
+[[nodiscard]] std::optional<std::size_t> findRoom(const Character& character, ItemShape shape);
+
+// Whether an item of `shape` fits with its top left corner at `cell`.
+[[nodiscard]] bool fits(const Character& character, ItemShape shape, std::size_t cell);
+
+// Puts `item` into the bag at `cell` (which `fits`), into the first free
+// entry of `items`; the index + 1 it got, or nullopt if it does not fit or
+// no entry is free.
+std::optional<int> putInBag(Character& character, const CharacterItem& item, ItemShape shape,
+                            std::size_t cell);
+
+// Takes the item that covers `cell` out of the bag; it, or nullopt if the
+// cell is empty.
+std::optional<CharacterItem> takeFromBag(Character& character, std::size_t cell);
+
+// Where an item of the kind `item` (ITEMS.TXT) is worn: its equip stat;
+// nullopt for what is not worn (scrolls, potions...). Rings go to the first
+// free ring slot of `character`, or Ring1.
+[[nodiscard]] std::optional<EquipmentSlot> slotFor(const data::Item& item, const Character& character);
+
+} // namespace mm6r::rules

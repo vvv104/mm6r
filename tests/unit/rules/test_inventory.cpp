@@ -1,0 +1,147 @@
+#include "mm6r/data/item_table.h"
+#include "mm6r/data/lod_archive.h"
+#include "mm6r/data/lod_entry.h"
+#include "mm6r/data/lod_image.h"
+#include "mm6r/data/party_save.h"
+#include "mm6r/rules/inventory.h"
+
+#include <doctest/doctest.h>
+
+#include <filesystem>
+#include <ostream>
+#include <string>
+#include <string_view>
+
+#include "support/data_path.h"
+
+using mm6r::rules::Character;
+using mm6r::rules::EquipmentSlot;
+using mm6r::rules::findRoom;
+using mm6r::rules::fits;
+using mm6r::rules::ItemShape;
+using mm6r::rules::putInBag;
+using mm6r::rules::shapeOfIcon;
+using mm6r::rules::slotFor;
+using mm6r::rules::takeFromBag;
+
+namespace {
+
+Character emptyCharacter() {
+    Character c;
+    c.items.resize(mm6r::data::SavedCharacter::kItems);
+    return c;
+}
+
+} // namespace
+
+TEST_CASE("shapeOfIcon rounds each side to the nearest cell of 32 pixels") {
+    CHECK(shapeOfIcon(45, 184).columns == 1);
+    CHECK(shapeOfIcon(45, 184).rows == 6);
+    CHECK(shapeOfIcon(70, 145).columns == 2);
+    CHECK(shapeOfIcon(70, 145).rows == 5);
+    CHECK(shapeOfIcon(38, 109).rows == 3);
+    CHECK(shapeOfIcon(10, 8).columns == 1);
+    CHECK(shapeOfIcon(10, 8).rows == 1);
+}
+
+TEST_CASE("the bag takes items where they fit and gives them back") {
+    auto c = emptyCharacter();
+    const ItemShape sword{.columns = 1, .rows = 6};
+    const ItemShape shield{.columns = 2, .rows = 2};
+    CHECK(findRoom(c, sword) == 0U);
+    const auto first = putInBag(c, {.number = 1}, sword, 0);
+    REQUIRE(first.has_value());
+    CHECK(*first == 1);
+    CHECK(c.inventory[0] == 1);
+    CHECK(c.inventory[70] == -1);
+    CHECK_FALSE(fits(c, shield, 0));
+    CHECK(findRoom(c, shield) == 1U);
+    // The last column and row bound a shape.
+    CHECK_FALSE(fits(c, shield, 13));
+    CHECK_FALSE(fits(c, shield, (14 * 8) + 2));
+    CHECK(fits(c, shield, (14 * 7) + 12));
+    const auto second = putInBag(c, {.number = 84}, shield, 2);
+    REQUIRE(second.has_value());
+    CHECK(*second == 2);
+    CHECK_FALSE(putInBag(c, {.number = 5}, shield, 3).has_value());
+    // Taking from a covered cell takes the whole item.
+    const auto taken = takeFromBag(c, (14 * 1) + 3);
+    REQUIRE(taken.has_value());
+    CHECK(taken.value_or(mm6r::rules::CharacterItem{}).number == 84);
+    CHECK(c.inventory[2] == 0);
+    CHECK(c.inventory[14 + 3] == 0);
+    CHECK(c.items[1].number == 0);
+    CHECK_FALSE(takeFromBag(c, 2).has_value());
+    CHECK(c.inventory[0] == 1);
+}
+
+TEST_CASE("slotFor follows the equip stat; rings take the first free ring") {
+    mm6r::data::Item item;
+    auto c = emptyCharacter();
+    item.equipStat = "Weapon1or2";
+    CHECK(slotFor(item, c) == EquipmentSlot::MainHand);
+    item.equipStat = "Shield";
+    CHECK(slotFor(item, c) == EquipmentSlot::OffHand);
+    item.equipStat = "Missile";
+    CHECK(slotFor(item, c) == EquipmentSlot::Bow);
+    item.equipStat = "cloak";
+    CHECK(slotFor(item, c) == EquipmentSlot::Cloak);
+    item.equipStat = "Ring";
+    CHECK(slotFor(item, c) == EquipmentSlot::Ring1);
+    c.equipment[static_cast<std::size_t>(EquipmentSlot::Ring1)] = 1;
+    CHECK(slotFor(item, c) == EquipmentSlot::Ring2);
+    item.equipStat = "Bottle";
+    CHECK_FALSE(slotFor(item, c).has_value());
+}
+
+TEST_CASE("saves: every item in the bags of the original's saves has the shape of its icon" *
+          doctest::skip(!mm6r::test::hasSaves() || !mm6r::test::hasData())) {
+    const auto icons = mm6r::data::LodArchive::open(*mm6r::test::dataPath() / "data" / "icons.lod");
+    REQUIRE(icons.ok());
+    const auto text = mm6r::data::unpackDataFile(icons.value().data("items.txt").value(), "items.txt");
+    REQUIRE(text.ok());
+    const auto table = mm6r::data::TabTable::parse(
+        std::string_view(reinterpret_cast<const char*>(text.value().data()), text.value().size()),
+        "items.txt");
+    const auto items = mm6r::data::ItemTable::parse(table.value());
+    int checked = 0;
+    for (const auto& file : std::filesystem::directory_iterator(*mm6r::test::savesPath())) {
+        if (file.path().extension() != ".mm6") {
+            continue;
+        }
+        const auto save = mm6r::data::LodArchive::open(file.path());
+        REQUIRE(save.ok());
+        const auto party = mm6r::data::parsePartySave(save.value().data("party.bin").value(), "party.bin");
+        REQUIRE(party.ok());
+        for (const auto& character : party.value().characters) {
+            for (std::size_t cell = 0; cell < character.inventory.size(); ++cell) {
+                const auto index = character.inventory[cell];
+                if (index <= 0) {
+                    continue;
+                }
+                const auto* kind = items.find(character.items[static_cast<std::size_t>(index) - 1].number);
+                REQUIRE(kind != nullptr);
+                const auto image =
+                    mm6r::data::decodeLodImage(icons.value().data(kind->picture).value(), kind->picture);
+                REQUIRE(image.ok());
+                const auto shape = shapeOfIcon(image.value().width, image.value().height);
+                int columns = 0;
+                int rows = 0;
+                for (std::size_t k = 0; k < character.inventory.size(); ++k) {
+                    const bool covered = k == cell || character.inventory[k] == -(static_cast<int>(cell) + 1);
+                    if (covered && k / 14 == cell / 14) {
+                        ++columns;
+                    }
+                    if (covered && k % 14 == cell % 14) {
+                        ++rows;
+                    }
+                }
+                CAPTURE(kind->picture);
+                CHECK(shape.columns == columns);
+                CHECK(shape.rows == rows);
+                ++checked;
+            }
+        }
+    }
+    MESSAGE(checked, " items checked");
+}

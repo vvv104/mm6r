@@ -84,6 +84,7 @@ add_executable(mm6r_tests
     unit/rules/test_character.cpp
     unit/rules/test_character_saves.cpp
     unit/rules/test_ruleset.cpp
+    unit/rules/test_inventory.cpp
     unit/rules/test_travel.cpp
 )
 find_package(SDL3 REQUIRED CONFIG)
