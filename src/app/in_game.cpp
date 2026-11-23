@@ -180,7 +180,7 @@ std::vector<InGame::Choice> InGame::choices() const {
         }
         return list;
     }
-    for (const auto event : people[person].npc->events) {
+    for (const auto event : m_world.topicsOf(*people[person].npc)) {
         if (event != 0) {
             list.push_back({.label = std::string(m_world.topic(event)), .event = event});
         }

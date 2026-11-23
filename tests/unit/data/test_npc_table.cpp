@@ -30,4 +30,8 @@ TEST_CASE("NpcTable reads the people of NPCdata.txt and finds them by house") {
     CHECK(inside[1]->name == "Maria");
     CHECK(npcs.inHouse(1).empty());
     CHECK(npcs.inHouse(0).empty());
+
+    REQUIRE(npcs.find(3) != nullptr);
+    CHECK(npcs.find(3)->name == "Wilbur");
+    CHECK(npcs.find(4) == nullptr);
 }

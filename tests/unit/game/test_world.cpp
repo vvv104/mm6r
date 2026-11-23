@@ -427,6 +427,163 @@ TEST_CASE("World knows who is in the house and talks about their topics") {
     CHECK(world.takeMessages() == std::vector<std::string>{"Oh! The Seal."});
 }
 
+TEST_CASE("World keeps the quest bits, items, gold and topics events change") {
+    using mm6r::data::EvtOp;
+    using mm6r::data::EvtVariable;
+    constexpr auto kBits = static_cast<int>(EvtVariable::QuestBits);
+    constexpr auto kItems = static_cast<int>(EvtVariable::Inventory);
+    constexpr auto kGold = static_cast<int>(EvtVariable::Gold);
+    constexpr auto kNotes = static_cast<int>(EvtVariable::Autonotes);
+    FakeMaps maps;
+    maps.indoorMap = doorRoom(mm6r::data::BlvFace::kClickable);
+    mm6r::data::DlvChest chest;
+    chest.items[0] = std::byte{43}; // the code
+    maps.indoorMap.state.chests = {chest};
+    maps.houseTable = mm6r::data::HouseTable::parse(
+        mm6r::data::TabTable::parse("89\t1\tTown Hall\tE3\t14\tTown Hall\tJanice\tClerk\r\n", "2DEvents.txt")
+            .value());
+    maps.npcTable = mm6r::data::NpcTable::parse(
+        mm6r::data::TabTable::parse("7\tJanice\t537\t0\t0\t0\t89\t72\t0\t0\t3\t0\t9\r\n"
+                                    "8\tMaria\t126\t0\t0\t0\t93\t48\t0\t1\t8\t0\t0\r\n",
+                                    "NPCdata.txt")
+            .value());
+    maps.itemTable = mm6r::data::ItemTable::parse(
+        mm6r::data::TabTable::parse("42\tkeys3\tKey\t0\r\n43\tscroll5\tCode\t0\r\n", "ITEMS.TXT").value());
+    maps.globalText = mm6r::data::NumberedText::parse(
+        mm6r::data::TabTable::parse("471\tYou found an item (%s)!\r\n", "GLOBAL.TXT").value());
+
+    // Topic 3 gives the quest and its key; topic 4 pays for the code, once.
+    std::vector<std::byte> talk;
+    addRecord(talk, 3, 0, EvtOp::Set, {kBits, 83, 0, 0, 0});
+    addRecord(talk, 3, 1, EvtOp::Add, {kItems, 42, 0, 0, 0});
+    addRecord(talk, 3, 2, EvtOp::SetNpcTopic, {7, 0, 0, 0, 0, 4, 0, 0, 0});
+    addRecord(talk, 4, 0, EvtOp::ForPlayer, {5});
+    addRecord(talk, 4, 1, EvtOp::Compare, {kItems, 43, 0, 0, 0, 4});
+    addRecord(talk, 4, 2, EvtOp::ShowMessage, {1, 0, 0, 0});
+    addRecord(talk, 4, 3, EvtOp::Exit, {0});
+    addRecord(talk, 4, 4, EvtOp::ShowMessage, {2, 0, 0, 0});
+    addRecord(talk, 4, 5, EvtOp::Subtract, {kItems, 43, 0, 0, 0});
+    addRecord(talk, 4, 6, EvtOp::Add, {kGold, 0xD0, 0x07, 0, 0}); // 2000
+    addRecord(talk, 4, 7, EvtOp::Subtract, {kBits, 83, 0, 0, 0});
+    addRecord(talk, 4, 8, EvtOp::Set, {kNotes, 4, 0, 0, 0});
+    addRecord(talk, 4, 9, EvtOp::SetNpcTopic, {7, 0, 0, 0, 0, 5, 0, 0, 0});
+    addRecord(talk, 4, 10, EvtOp::MoveNpc, {8, 0, 0, 0, 89, 0, 0, 0});
+    maps.talkScript = {.events = mm6r::data::EvtScript::parse(talk, "global.evt").value(),
+                       .strings = {"", "Get going!", "Here's your gold!"}};
+
+    // The door of the hall; a locked door the key opens; the chest; a well
+    // that pays what is above 100 gold.
+    std::vector<std::byte> map;
+    addRecord(map, 5, 0, EvtOp::SpeakInHouse, {89, 0, 0, 0});
+    addRecord(map, 6, 0, EvtOp::Compare, {kBits, 0x2C, 0x01, 0, 0, 4}); // 300
+    addRecord(map, 6, 1, EvtOp::Compare, {kItems, 42, 0, 0, 0, 3});
+    addRecord(map, 6, 2, EvtOp::Exit, {0});
+    addRecord(map, 6, 3, EvtOp::Subtract, {kItems, 42, 0, 0, 0});
+    addRecord(map, 6, 4, EvtOp::Set, {kBits, 0x2C, 0x01, 0, 0});
+    addRecord(map, 7, 0, EvtOp::OpenChest, {0});
+    addRecord(map, 8, 0, EvtOp::Compare, {kGold, 0xE8, 0x07, 0, 0, 2}); // 2024
+    addRecord(map, 8, 1, EvtOp::Exit, {0});
+    addRecord(map, 8, 2, EvtOp::StatusText, {0, 0, 0, 0});
+    maps.scripts.emplace_back(
+        "d01", mm6r::game::MapScript{.events = mm6r::data::EvtScript::parse(map, "d01.evt").value(),
+                                     .strings = {"Rich!"}});
+    World world(maps, kTravel);
+    REQUIRE(world.enter("d01.blv", {}).ok());
+    const auto bag = [&world] { return std::vector<std::int32_t>(world.bag().begin(), world.bag().end()); };
+
+    // The door stays locked without the key.
+    world.runEvent(6);
+    CHECK_FALSE(world.hasQuestBit(300));
+
+    world.runEvent(5);
+    REQUIRE(world.people().size() == 1);
+    const auto& janice = *world.people()[0];
+    CHECK(world.topicsOf(janice) == std::array<std::uint32_t, 3>{3, 0, 9});
+    world.talk(3);
+    CHECK(world.hasQuestBit(83));
+    CHECK(bag() == std::vector<std::int32_t>{42});
+    CHECK(world.takeMessages().empty()); // given, not found
+    CHECK(world.topicsOf(janice) == std::array<std::uint32_t, 3>{4, 0, 9});
+    // Without the code she sends the party off.
+    world.talk(4);
+    CHECK(world.takeMessages() == std::vector<std::string>{"Get going!"});
+    world.leaveHouse();
+
+    // The key opens the door, and is kept by it; the door stays open.
+    world.runEvent(6);
+    CHECK(world.hasQuestBit(300));
+    CHECK(bag().empty());
+    world.runEvent(6);
+    CHECK(world.hasQuestBit(300));
+
+    world.runEvent(7);
+    CHECK(bag() == std::vector<std::int32_t>{43});
+    (void)world.takeMessages();
+
+    world.runEvent(5);
+    world.talk(4);
+    CHECK(world.takeMessages() == std::vector<std::string>{"Here's your gold!"});
+    CHECK(bag().empty());
+    CHECK(world.gold() == 2000);
+    CHECK_FALSE(world.hasQuestBit(83));
+    CHECK(world.hasAutonote(4));
+    CHECK_FALSE(world.hasAutonote(5));
+    CHECK(world.topicsOf(janice) == std::array<std::uint32_t, 3>{5, 0, 9});
+    // Maria moved into the hall.
+    const auto people = world.people();
+    REQUIRE(people.size() == 2);
+    CHECK(people[1]->name == "Maria");
+    world.leaveHouse();
+
+    // Gold is compared as at least the value.
+    world.runEvent(8);
+    CHECK(world.takeMessages().empty());
+}
+
+TEST_CASE("game: the Goblinwatch quest of New Sorpigal is taken and turned in" *
+          doctest::skip(!mm6r::test::hasData())) {
+    const auto maps = mm6r::game::LodMapSource::open(*mm6r::test::dataPath());
+    REQUIRE(maps.ok());
+    World world(maps.value(), kTravel);
+    REQUIRE(world.enterAtStart("OutE3.Odm").ok());
+    const auto bag = [&world] { return std::vector<std::int32_t>(world.bag().begin(), world.bag().end()); };
+    // The Town Hall of New Sorpigal: its clerk gives the quest and the key.
+    const auto* janice = [&]() -> const mm6r::data::Npc* {
+        for (const auto& npc : maps.value().npcs().npcs()) {
+            if (npc.house == 89 && npc.events[0] == 3) {
+                return &npc;
+            }
+        }
+        return nullptr;
+    }();
+    REQUIRE(janice != nullptr);
+    world.talk(world.topicsOf(*janice)[0]);
+    const auto key = bag();
+    REQUIRE(key.size() == 1);
+    CHECK(world.topicsOf(*janice)[0] == 4);
+    (void)world.takeMessages();
+    // Without the code she sends the party off.
+    world.talk(4);
+    CHECK(world.gold() == 0);
+    CHECK(world.takeMessages().size() == 1);
+
+    // Goblinwatch opens with the key, which stays in its door.
+    world.runEvent(101);
+    CHECK(world.mapFile() == "d01.blv");
+    CHECK(bag().empty());
+    // Its first chest holds the code.
+    world.runEvent(41);
+    const auto code = bag();
+    REQUIRE(code.size() == 1);
+    (void)world.takeMessages();
+
+    world.talk(4);
+    CHECK(world.gold() == 2000);
+    CHECK(bag() == code); // her event does not take the code
+    CHECK(world.topicsOf(*janice)[0] == 5);
+    CHECK(world.takeMessages().size() == 1);
+}
+
 TEST_CASE("World moves its clock on with every step") {
     FakeMaps maps;
     World world(maps, kTravel, mm6r::rules::Clock{.gameSecondsPerRealSecond = 30.0f});

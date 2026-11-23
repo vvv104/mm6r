@@ -49,4 +49,13 @@ std::vector<const Npc*> NpcTable::inHouse(std::uint32_t house) const {
     return people;
 }
 
+const Npc* NpcTable::find(std::uint32_t number) const {
+    for (const Npc& npc : m_npcs) {
+        if (npc.number == number) {
+            return &npc;
+        }
+    }
+    return nullptr;
+}
+
 } // namespace mm6r::data

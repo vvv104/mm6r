@@ -96,6 +96,37 @@ TEST_CASE("moveToMapOf reads where a step sends the party") {
     CHECK_FALSE(mm6r::data::moveToMapOf(step).has_value());
 }
 
+TEST_CASE("npcTopicOf and npcMoveOf read what an event does to a person") {
+    mm6r::data::EvtStep step;
+    step.op = static_cast<std::uint8_t>(EvtOp::SetNpcTopic);
+    // Person 291's first topic becomes event 4.
+    step.args = bytes({0x23, 0x01, 0, 0, 0, 4, 0, 0, 0});
+    auto topic = mm6r::data::npcTopicOf(step);
+    REQUIRE(topic.has_value());
+    CHECK(topic->npc == 291);
+    CHECK(topic->slot == 0);
+    CHECK(topic->event == 4);
+    step.args = bytes({1, 0, 0, 0, 2, 0x2C, 0x01, 0, 0});
+    topic = mm6r::data::npcTopicOf(step);
+    REQUIRE(topic.has_value());
+    CHECK(topic->slot == 2);
+    CHECK(topic->event == 300);
+    step.args.resize(8);
+    CHECK_FALSE(mm6r::data::npcTopicOf(step).has_value());
+    CHECK_FALSE(mm6r::data::npcMoveOf(step).has_value()); // not a MoveNpc
+
+    step.op = static_cast<std::uint8_t>(EvtOp::MoveNpc);
+    // Person 43 moves into house 486.
+    step.args = bytes({43, 0, 0, 0, 0xE6, 0x01, 0, 0});
+    const auto move = mm6r::data::npcMoveOf(step);
+    REQUIRE(move.has_value());
+    CHECK(move->npc == 43);
+    CHECK(move->house == 486);
+    CHECK_FALSE(mm6r::data::npcTopicOf(step).has_value());
+    step.args.resize(7);
+    CHECK_FALSE(mm6r::data::npcMoveOf(step).has_value());
+}
+
 TEST_CASE("timerOf reads when a timer goes off") {
     mm6r::data::EvtStep step;
     step.op = static_cast<std::uint8_t>(EvtOp::SetTimer);
