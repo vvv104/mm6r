@@ -1,0 +1,25 @@
+#include "mm6r/game/party.h"
+
+#include "mm6r/data/party_save.h"
+#include "mm6r/rules/classes.h"
+
+#include <utility>
+
+namespace mm6r::game {
+
+core::Result<Party> importParty(const data::SavedParty& saved, const rules::CharacterRules& rules) {
+    Party party;
+    party.gold = saved.gold;
+    party.bankGold = saved.bankGold;
+    party.food = saved.food;
+    for (std::size_t i = 0; i < party.characters.size(); ++i) {
+        auto character = rules::importCharacter(saved.characters[i], rules);
+        if (!character) {
+            return character.error();
+        }
+        party.characters[i] = std::move(character).value();
+    }
+    return party;
+}
+
+} // namespace mm6r::game

@@ -8,6 +8,7 @@
 #include "mm6r/game/doors.h"
 #include "mm6r/game/game_clock.h"
 #include "mm6r/game/map_source.h"
+#include "mm6r/game/party.h"
 #include "mm6r/rules/movement.h"
 #include "mm6r/rules/travel.h"
 
@@ -153,7 +154,11 @@ public:
     // The bag is the party's inventory for them.
     [[nodiscard]] bool hasQuestBit(std::int32_t bit) const;
     [[nodiscard]] bool hasAutonote(std::int32_t note) const;
-    [[nodiscard]] std::int64_t gold() const noexcept { return m_gold; }
+    [[nodiscard]] std::int64_t gold() const noexcept { return m_party.gold; }
+
+    // The party as people: its characters, gold and food (game/party.h).
+    [[nodiscard]] const Party& roster() const noexcept { return m_party; }
+    [[nodiscard]] Party& roster() noexcept { return m_party; }
 
     // Runs event `event` of the current map's script (game/event_vm.h). A
     // question to the player is answered wrong for now: there is no way to
@@ -262,7 +267,7 @@ private:
     std::vector<std::int32_t> m_bag;
     std::set<std::int32_t> m_questBits;
     std::set<std::int32_t> m_autonotes;
-    std::int64_t m_gold = 0;
+    Party m_party;
     std::map<std::uint32_t, std::array<std::uint32_t, 3>> m_npcTopics; // by person, as SetNpcTopic left them
     std::map<std::uint32_t, std::uint32_t> m_npcHouses;                // by person, as MoveNpc left them
     std::optional<std::uint32_t> m_house;                              // its number in 2DEvents.txt

@@ -134,7 +134,7 @@ public:
         case data::EvtVariable::Inventory:
             return std::ranges::find(world.m_bag, value) != world.m_bag.end();
         case data::EvtVariable::Gold:
-            return world.m_gold >= value;
+            return world.m_party.gold >= value;
         default:
             return false;
         }
@@ -159,11 +159,11 @@ public:
             break;
         case data::EvtVariable::Gold:
             if (how == Change::Add) {
-                world.m_gold += value;
+                world.m_party.gold += value;
             } else if (how == Change::Subtract) {
-                world.m_gold = std::max<std::int64_t>(0, world.m_gold - value);
+                world.m_party.gold = std::max<std::int64_t>(0, world.m_party.gold - value);
             } else {
-                world.m_gold = value;
+                world.m_party.gold = value;
             }
             break;
         default:
