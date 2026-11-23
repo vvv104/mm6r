@@ -19,6 +19,8 @@ public:
     explicit GameClock(const rules::Clock& pace = {}) : m_pace(pace) {}
 
     [[nodiscard]] std::uint64_t ticks() const noexcept { return m_ticks; }
+    // Its pace and calendar.
+    [[nodiscard]] const rules::Clock& pace() const noexcept { return m_pace; }
     void setTicks(std::uint64_t ticks) noexcept;
     // Sets the clock to `hour` (0..24, fractions allowed) of day `day` (0: the first).
     void setTime(std::uint64_t day, float hour) noexcept;

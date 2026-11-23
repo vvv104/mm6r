@@ -1,5 +1,6 @@
 #include "mm6r/game/party_motion.h"
 #include "mm6r/game/world.h"
+#include "mm6r/rules/clock.h"
 
 #include <doctest/doctest.h>
 
@@ -429,6 +430,54 @@ TEST_CASE("World moves its clock on with every step") {
         REQUIRE(world.step({}, mm6r::rules::Movement{}, 1.0f / 60.0f).ok());
     }
     CHECK(world.clock().hour() == doctest::Approx(9.0f + (1.0f / 60.0f))); // a game minute in 2 s
+}
+
+TEST_CASE("World runs the events of timers as the clock goes") {
+    using mm6r::data::EvtOp;
+    FakeMaps maps;
+    maps.indoorMap = doorRoom(0);
+    std::vector<std::byte> bytes;
+    // A trap every 2 half-minutes (2 s at 30 game seconds a real second).
+    addRecord(bytes, 7, 0, EvtOp::SetTimer, {0, 0, 0, 0, 0, 0, 2, 0, 0, 0});
+    addRecord(bytes, 7, 1, EvtOp::StatusText, {0, 0, 0, 0});
+    // A well: what clicking it does, then what its timer runs every day at 9:01.
+    addRecord(bytes, 8, 0, EvtOp::StatusText, {1, 0, 0, 0});
+    addRecord(bytes, 8, 1, EvtOp::Exit, {0});
+    addRecord(bytes, 8, 2, EvtOp::OnLongTimer, {0, 0, 0, 9, 1, 0, 0, 0, 0, 0});
+    addRecord(bytes, 8, 3, EvtOp::StatusText, {2, 0, 0, 0});
+    maps.scripts.emplace_back(
+        "d01", mm6r::game::MapScript{.events = mm6r::data::EvtScript::parse(bytes, "d01.evt").value(),
+                                     .strings = {"Zap", "Refreshing", "Full again"}});
+    World world(maps, kTravel, mm6r::rules::Clock{.gameSecondsPerRealSecond = 30.0f});
+    world.clock().setTime(0, 9.0f);
+    REQUIRE(world.enter("d01.blv", {}).ok());
+    const auto run = [&world](float seconds) {
+        std::vector<std::string> said;
+        for (int i = 0; i < static_cast<int>(seconds * 60.0f); ++i) {
+            REQUIRE(world.step({}, mm6r::rules::Movement{}, 1.0f / 60.0f).ok());
+            for (auto& message : world.takeMessages()) {
+                said.push_back(std::move(message));
+            }
+        }
+        return said;
+    };
+    CHECK(run(1.5f).empty());
+    CHECK(run(1.0f) == std::vector<std::string>{"Zap", "Full again"}); // 2 s, a game minute
+    CHECK(run(2.0f) == std::vector<std::string>{"Zap"});
+    // The well's timer runs only what follows it; a click runs the rest.
+    world.runEvent(8);
+    CHECK(world.takeMessages() == std::vector<std::string>{"Refreshing"});
+}
+
+TEST_CASE("game: the timers of New Sorpigal are set as it loads" * doctest::skip(!mm6r::test::hasData())) {
+    const auto maps = mm6r::game::LodMapSource::open(*mm6r::test::dataPath());
+    REQUIRE(maps.ok());
+    const auto clock = mm6r::rules::loadClock(std::filesystem::path(MM6R_RULES_DIR) / "mm6.json");
+    REQUIRE(clock.ok());
+    World world(maps.value(), kTravel, clock.value());
+    REQUIRE(world.enterAtStart("OutE3.Odm").ok());
+    // Its two wells, the event of the day and the spell every 10 half-minutes.
+    CHECK(world.timers() == 4);
 }
 
 namespace {

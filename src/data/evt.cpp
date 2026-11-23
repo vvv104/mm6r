@@ -81,6 +81,28 @@ std::span<const EvtStep> EvtScript::event(std::uint16_t id) const {
     return std::span<const EvtStep>(m_steps).subspan(found->first, found->count);
 }
 
+std::optional<EvtTimer> timerOf(const EvtStep& step) {
+    constexpr std::size_t kBytes = 10;
+    const bool setTimer = step.op == static_cast<std::uint8_t>(EvtOp::SetTimer);
+    const bool longTimer = step.op == static_cast<std::uint8_t>(EvtOp::OnLongTimer);
+    if ((!setTimer && !longTimer) || step.args.size() < kBytes) {
+        return std::nullopt;
+    }
+    const auto byteAt = [&step](std::size_t at) { return static_cast<std::uint8_t>(step.args[at]); };
+    std::uint32_t interval = 0;
+    for (std::size_t i = 0; i < 4; ++i) {
+        interval |= static_cast<std::uint32_t>(byteAt(6 + i)) << (8U * i);
+    }
+    return EvtTimer{.yearly = byteAt(0) != 0,
+                    .monthly = byteAt(1) != 0,
+                    .weekly = byteAt(2) != 0,
+                    .hour = byteAt(3),
+                    .minute = byteAt(4),
+                    .second = byteAt(5),
+                    .interval = interval,
+                    .longTimer = longTimer};
+}
+
 std::optional<EvtMoveToMap> moveToMapOf(const EvtStep& step) {
     constexpr std::size_t kNameAt = 26;
     if (step.op != static_cast<std::uint8_t>(EvtOp::MoveToMap) || step.args.size() <= kNameAt) {
