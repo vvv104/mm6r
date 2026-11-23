@@ -4,7 +4,7 @@ mm6r_add_module(rules
     SOURCES
         arrivals.cpp
         clock.cpp
-        house_videos.cpp
+        house_pictures.cpp
         movement.cpp
         new_game.cpp
         travel.cpp

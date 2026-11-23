@@ -74,10 +74,10 @@ InGame::InGame(const assets::AssetCatalog& catalog, const game::MapSource& maps,
 core::Result<std::unique_ptr<InGame>>
 InGame::start(const assets::AssetCatalog& catalog, const game::MapSource& maps,
               const rules::Movement& movement, const rules::Travel& travel, const rules::Clock& clock,
-              const rules::NewGame& newGame, rules::Arrivals arrivals, rules::HouseVideos houseVideos) {
+              const rules::NewGame& newGame, rules::Arrivals arrivals, rules::HousePictures housePictures) {
     std::unique_ptr<InGame> game(new InGame(catalog, maps, movement, travel, clock));
     game->m_arrivals = std::move(arrivals);
-    game->m_houseVideos = std::move(houseVideos);
+    game->m_housePictures = std::move(housePictures);
     auto canvas = render::Canvas::create();
     if (!canvas) {
         return canvas.error();
@@ -126,11 +126,13 @@ std::vector<InGame::Person> InGame::persons() const {
     if (house == nullptr) {
         return list;
     }
-    // Where the original takes the proprietors' portraits from is not known
-    // yet (open-questions.md).
+    // The proprietor's portrait is the one of the house's picture.
     if (!house->owner.empty()) {
+        const auto* picture = m_housePictures.of(house->picture);
         list.push_back({.name = filled(m_maps->text().at(kOwnerText), {house->owner, house->title}),
-                        .portrait = {},
+                        .portrait = picture != nullptr && picture->portrait != 0
+                                        ? std::format("NPC{:03}", picture->portrait)
+                                        : std::string(),
                         .npc = nullptr});
     }
     for (const auto* npc : m_world.people()) {
@@ -294,12 +296,15 @@ core::Result<void> InGame::update(float seconds) {
         m_houseScreen.reset();
         m_screenHouse = 0;
     } else if (!m_houseScreen || m_screenHouse != house->number) {
-        // The portraits of the people in it, the proprietor's unknown.
+        // Its video and panel, and the portraits of the people in it.
+        const auto* picture = m_housePictures.of(house->picture);
         std::vector<std::string> portraits;
         for (const auto& person : persons()) {
             portraits.push_back(person.portrait);
         }
-        m_houseScreen = HouseScreen::open(*m_catalog, m_houseVideos.of(house->picture), portraits);
+        m_houseScreen = HouseScreen::open(
+            *m_catalog, picture != nullptr ? picture->video : std::string(),
+            picture != nullptr ? std::format("EVPAN{:03}", picture->panel) : std::string(), portraits);
         m_person = Choice::kNobody;
         m_choice = 0;
         m_screenHouse = house->number;

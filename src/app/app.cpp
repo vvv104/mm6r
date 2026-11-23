@@ -8,7 +8,7 @@
 #include "mm6r/render/renderer.h"
 #include "mm6r/rules/arrivals.h"
 #include "mm6r/rules/clock.h"
-#include "mm6r/rules/house_videos.h"
+#include "mm6r/rules/house_pictures.h"
 #include "mm6r/rules/movement.h"
 #include "mm6r/rules/new_game.h"
 #include "mm6r/rules/travel.h"
@@ -109,9 +109,9 @@ int run(int argc, char** argv) {
     if (!arrivals) {
         return fail(arrivals.error());
     }
-    auto houseVideos = rules::loadHouseVideos(rulesFile);
-    if (!houseVideos) {
-        return fail(houseVideos.error());
+    auto housePictures = rules::loadHousePictures(rulesFile);
+    if (!housePictures) {
+        return fail(housePictures.error());
     }
     if (!args.map.empty()) {
         newGame.value().map = args.map;
@@ -138,7 +138,7 @@ int run(int argc, char** argv) {
         return fail(renderer.error());
     }
     auto game = InGame::start(catalog.value(), maps.value(), movement.value(), travel.value(), clock.value(),
-                              newGame.value(), std::move(arrivals).value(), std::move(houseVideos).value());
+                              newGame.value(), std::move(arrivals).value(), std::move(housePictures).value());
     if (!game) {
         return fail(game.error());
     }

@@ -19,7 +19,7 @@ struct House {
     std::uint32_t number = 0; // column 0
     std::string type;         // 2: "Weapon Shop", "Stables", "House R1"...
     std::string map;          // 3: the map it stands on, as noted ("E3", "D1,N isle")
-    int picture = 0;          // 4: its video, numbered from 1 (rules/house_videos.h)
+    int picture = 0;          // 4: its video, numbered from 1 (rules/house_pictures.h)
     std::string name;         // 5: as the game shows it
     std::string owner;        // 6: the proprietor's name
     std::string title;        // 7: the proprietor's title

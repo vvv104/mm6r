@@ -50,15 +50,17 @@ struct HouseHit {
 
 // The screen of a house the party is in: its interior (the house's video)
 // over the whole frame instead of the view of the world, and the panel of
-// the house on the right as in the original, drawn semi-transparent over it.
+// the house on the right as in the original, on the house's own background.
 class HouseScreen {
 public:
-    // `video`: the name of the house's video (rules::HouseVideos), none
-    // without one; `portraits`: icons of icons.lod (NPC<n>) of the people in
-    // the house, two or three in some. A video or portrait that cannot be
-    // read is left out.
+    // `video`: the name of the house's video (rules::HousePictures), none
+    // without one; `panel`: the icon of icons.lod (EVPAN<n>) behind the
+    // panel, none without one; `portraits`: icons of icons.lod (NPC<n>) of
+    // the people in the house, two or three in some, empty for one whose
+    // portrait is not known. A video or picture that cannot be read is left
+    // out.
     static std::unique_ptr<HouseScreen> open(const assets::AssetCatalog& catalog, std::string_view video,
-                                             std::span<const std::string> portraits);
+                                             std::string_view panel, std::span<const std::string> portraits);
 
     // Plays the video on by `seconds`.
     core::Result<void> update(float seconds);
@@ -78,6 +80,7 @@ private:
     std::optional<assets::SmackerVideo> m_video;
     render::Texture m_frame;  // the video's current frame
     double m_frameTime = 0.0; // since the frame was shown
+    render::Texture m_panel;  // behind the panel, or none
     std::vector<render::Texture> m_portraits;
 
     // Where the last draw put things: top left and size, and what they are.
