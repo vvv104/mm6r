@@ -45,6 +45,29 @@ TEST_CASE("Controls turn held keys into the party's motion") {
     CHECK_FALSE(motion.jump);
 }
 
+TEST_CASE("Controls let go, without walking or looking, while the party is busy") {
+    Controls controls;
+    controls.handle(key(Key::W, true));
+    controls.handle(button(MouseButton::Right, true));
+    controls.handle(mouse(100.0f, 100.0f));
+    // In a house: what is pressed or moved there does nothing, what is let
+    // go is let go.
+    controls.release(key(Key::A, true));
+    controls.release(button(MouseButton::Right, false));
+    controls.release(key(Key::W, false));
+    controls.release(mouse(300.0f, 50.0f));
+    CHECK(controls.motion().forward == doctest::Approx(0.0f));
+    CHECK(controls.motion().strafe == doctest::Approx(0.0f));
+    CHECK(controls.takeLook().x == doctest::Approx(0.0f));
+    // Back outside the mouse does not look, and pressing again looks from
+    // where the pointer is, not from where it was before the house.
+    controls.handle(mouse(310.0f, 50.0f));
+    CHECK(controls.takeLook().x == doctest::Approx(0.0f));
+    controls.handle(button(MouseButton::Right, true));
+    controls.handle(mouse(320.0f, 50.0f));
+    CHECK(controls.takeLook().x == doctest::Approx(-10.0f * Controls::kLookSpeed));
+}
+
 TEST_CASE("Controls act once per press of Space") {
     Controls controls;
     CHECK_FALSE(controls.takeAct());

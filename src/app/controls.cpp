@@ -51,6 +51,22 @@ void Controls::handle(const platform::Event& event) {
     }
 }
 
+void Controls::release(const platform::Event& event) {
+    using platform::Event;
+    switch (event.type) {
+    case Event::Type::KeyUp:
+    case Event::Type::MouseUp:
+        handle(event);
+        break;
+    case Event::Type::MouseMoved:
+        m_mouse = event.position;
+        m_hasMouse = true;
+        break;
+    default:
+        break;
+    }
+}
+
 game::MotionInput Controls::motion() const {
     const auto axis = [](bool plus, bool minus) { return (plus ? 1.0f : 0.0f) - (minus ? 1.0f : 0.0f); };
     return {.forward = axis(m_forward || m_upArrow, m_back || m_downArrow),

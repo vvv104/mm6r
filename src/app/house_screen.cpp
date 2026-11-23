@@ -129,19 +129,20 @@ void HouseScreen::draw(render::Canvas& canvas, IVec2 viewport, const assets::Fon
     // Text in whole multiples of the font's pixels, which keeps its one-pixel strokes whole.
     const float textScale = std::max(1.0f, std::round(scale));
     const Vec2 frame{static_cast<float>(viewport.x), static_cast<float>(viewport.y)};
-    // The interior instead of the view of the world.
+    // The interior instead of the view of the world, all of it left of the
+    // panel: what stands on its right (the smith of the Knife Shoppe) stays
+    // in sight.
+    const float panelWidth = kPanelWidth * scale;
+    const float left = frame.x - panelWidth;
+    canvas.fill({0.0f, 0.0f}, frame, 0x000000FF);
     if (m_frame.valid()) {
-        const auto cover = coverRect(m_frame.size(), viewport);
+        const auto cover = coverRect(m_frame.size(), {static_cast<int>(left), viewport.y});
         const std::array<render::Canvas::Quad, 1> quad{
             render::Canvas::Quad{.position = cover.position, .size = cover.size}};
         canvas.draw(m_frame, quad);
-    } else {
-        canvas.fill({0.0f, 0.0f}, frame, 0x000000FF);
     }
 
     // The panel of the house on the right.
-    const float panelWidth = kPanelWidth * scale;
-    const float left = frame.x - panelWidth;
     const float margin = kMargin * scale;
     const float inner = panelWidth - (2.0f * margin);
     canvas.fill({left, 0.0f}, {panelWidth, frame.y}, kPanel);

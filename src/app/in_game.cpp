@@ -209,9 +209,10 @@ bool InGame::handleEvent(const platform::Event& event) {
     // In a house the mouse and the keys pick a person, a journey or a topic
     // and leave; the party does not walk.
     const auto list = choices();
-    // Keys let go in the house are let go for walking too.
-    if (event.type == Type::KeyUp) {
-        m_controls.handle(event);
+    // Keys and buttons let go in the house are let go for walking and
+    // looking too.
+    m_controls.release(event);
+    if (event.type == Type::KeyUp || event.type == Type::MouseUp) {
         return true;
     }
     if (event.type == Type::MouseMoved) {

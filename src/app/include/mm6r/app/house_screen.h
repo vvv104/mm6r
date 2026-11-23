@@ -49,8 +49,9 @@ struct HouseHit {
 };
 
 // The screen of a house the party is in: its interior (the house's video)
-// over the whole frame instead of the view of the world, and the panel of
-// the house on the right as in the original, on the house's own background.
+// instead of the view of the world, over the whole frame left of the panel
+// of the house, which stands on the right as in the original, on the
+// house's own background.
 class HouseScreen {
 public:
     // `video`: the name of the house's video (rules::HousePictures), none

@@ -18,6 +18,11 @@ public:
 
     void handle(const platform::Event& event);
 
+    // While the party does nothing of itself (in a house): lets go of the
+    // keys and buttons let go and follows the pointer, but presses nothing
+    // and does not look.
+    void release(const platform::Event& event);
+
     // The motion asked for by the keys held now.
     [[nodiscard]] game::MotionInput motion() const;
 
