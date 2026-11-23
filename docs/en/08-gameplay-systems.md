@@ -15,6 +15,9 @@
 
 - 4 characters: class + tier, race is not used in MM6 (**verify**), attributes (Might, Intellect, Personality, Endurance, Accuracy, Speed, Luck), HP/SP, age, level, experience, skill points, skills, conditions, resistances, inventory (14×9 grid — **verify**), equipment.
 - Active character selection, readiness (recovery) after an action.
+- Hit and spell points (M7, measured on 8 characters of two new parties in the original): HP = the HP of the class at level 0 + the HP its rank gives a level × (level + the effect of Endurance); SP the same with the SP of the class and the effect of Intellect (Sorcerer, Archer) or Personality (Cleric, Paladin); the effect of a statistic is its step in the table of the exe (03): Endurance 21 gives a Paladin 25 + 3 × (1 + 4) = 40 HP, Intellect 25 a Sorcerer 10 + 3 × (1 + 5) = 28 SP. The Druid, whose SP both statistics give, is still to measure; a Knight has no SP. mm6world.ru has the same per-level table and the same steps (a Champion's Endurance gives 8 HP a step).
+- Creating the party (M7, in the original): each character starts with the statistics of its class (03), two skills of its class and two more picked from those the class is offered (four in all), aged 20 to 25 and with 250 to 350 experience; 50 bonus points must all be spent, and two skills picked for each, before the party can start. A statistic goes from 2 below its start up to 25, a point each way (measured on the Might and Intellect of a Paladin). Quick Start makes the default party with the points spent for it.
+- What a class can learn is the table of the exe (03); the GameFAQs guide agrees for 29 of the 31 skills; it says Druids cannot use maces, but the original offers Mace to a new Druid (and so does mm6world.ru), and Thievery belongs to no class.
 
 ## Movement and collisions
 
