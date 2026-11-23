@@ -55,7 +55,9 @@ public:
     [[nodiscard]] bool hasSprite(std::string_view name) const;
 
     // An icon of icons.lod in RGBA, its largest level (portraits, panels).
-    [[nodiscard]] core::Result<core::Image> icon(std::string_view name) const;
+    // `keyIndex0`: palette index 0 is transparent even where the image's flag
+    // does not say so (the class icons of the creation screen).
+    [[nodiscard]] core::Result<core::Image> icon(std::string_view name, bool keyIndex0 = false) const;
 
     // A bitmap font of icons.lod ("arrus.fnt"; any letter case).
     [[nodiscard]] core::Result<data::Font> font(std::string_view name) const;

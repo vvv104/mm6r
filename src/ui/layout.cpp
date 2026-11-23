@@ -89,7 +89,8 @@ Result<Node> readNode(const nlohmann::json& json, const std::string& where) {
     for (const auto& [name, out] :
          {std::pair{"id", &node.id}, std::pair{"image", &node.image}, std::pair{"text", &node.text},
           std::pair{"command", &node.command}, std::pair{"visibleIf", &node.visibleIf},
-          std::pair{"colorFrom", &node.colorFrom}, std::pair{"after", &node.after}}) {
+          std::pair{"colorFrom", &node.colorFrom}, std::pair{"after", &node.after},
+          std::pair{"imageFrom", &node.imageFrom}}) {
         if (const auto it = field(name); it != json.end()) {
             if (!it->is_string()) {
                 return makeError("a string is required", at(name));
@@ -143,11 +144,14 @@ Result<Node> readNode(const nlohmann::json& json, const std::string& where) {
             node.colors.emplace_back(name, *parsed);
         }
     }
-    if (const auto it = field("visible"); it != json.end()) {
-        if (!it->is_boolean()) {
-            return makeError("true or false is required", at("visible"));
+    for (const auto& [name, out] :
+         {std::pair{"visible", &node.visible}, std::pair{"colorKey", &node.colorKey}}) {
+        if (const auto it = field(name); it != json.end()) {
+            if (!it->is_boolean()) {
+                return makeError("true or false is required", at(name));
+            }
+            *out = it->get<bool>();
         }
-        node.visible = it->get<bool>();
     }
     if (const auto it = field("children"); it != json.end()) {
         if (!it->is_array()) {

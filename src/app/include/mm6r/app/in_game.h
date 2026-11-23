@@ -2,6 +2,7 @@
 
 #include "mm6r/app/character_window.h"
 #include "mm6r/app/controls.h"
+#include "mm6r/app/creation_screen.h"
 #include "mm6r/app/house_screen.h"
 #include "mm6r/assets/asset_catalog.h"
 #include "mm6r/core/result.h"
@@ -41,7 +42,8 @@ public:
     start(const assets::AssetCatalog& catalog, const game::MapSource& maps, const rules::Movement& movement,
           const rules::Travel& travel, const rules::Clock& clock, const rules::NewGame& newGame,
           rules::Journeys journeys = {}, rules::HousePictures housePictures = {},
-          rules::CharacterRules characters = {});
+          rules::CharacterRules characters = {},
+          std::optional<rules::PartyCreationRules> creation = std::nullopt);
 
     // Gives the party its characters, gold and food (an original save's, 08).
     void setParty(game::Party party);
@@ -133,6 +135,10 @@ private:
     bool m_characterOpen = false;                       // C opens it, Escape closes it
     std::size_t m_character = 0;                        // the character it shows
 
+    std::unique_ptr<CreationScreen> m_creation; // the creation screen, until the party is made
+
+    // Handles `event` while the creation screen is shown.
+    bool handleCreation(const platform::Event& event);
     // Handles `event` while the character window is open.
     bool handleCharacterWindow(const platform::Event& event);
 };

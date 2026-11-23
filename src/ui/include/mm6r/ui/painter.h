@@ -27,7 +27,7 @@ public:
               const Bindings& bindings);
 
 private:
-    const render::Texture* icon(const std::string& name);
+    const render::Texture* icon(const std::string& name, bool colorKey);
 
     const assets::AssetCatalog* m_catalog;
     const assets::FontAtlas* m_font;

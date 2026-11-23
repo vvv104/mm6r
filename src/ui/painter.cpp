@@ -6,13 +6,14 @@
 
 namespace mm6r::ui {
 
-const render::Texture* Painter::icon(const std::string& name) {
-    auto found = m_icons.find(name);
+const render::Texture* Painter::icon(const std::string& name, bool colorKey) {
+    const auto key = colorKey ? name + "#key" : name;
+    auto found = m_icons.find(key);
     if (found == m_icons.end()) {
-        const auto image = m_catalog->icon(name);
+        const auto image = m_catalog->icon(name, colorKey);
         found = m_icons
-                    .emplace(name, image ? render::Texture(image.value(), render::Texture::Filter::Linear)
-                                         : render::Texture())
+                    .emplace(key, image ? render::Texture(image.value(), render::Texture::Filter::Linear)
+                                        : render::Texture())
                     .first;
     }
     return found->second.valid() ? &found->second : nullptr;
@@ -27,14 +28,20 @@ void Painter::draw(render::Canvas& canvas, const std::vector<Placed>& placed, fl
         const auto& node = *p.node;
         switch (node.type) {
         case Node::Type::Panel:
+        case Node::Type::Stack:
             break;
         case Node::Type::Image:
-        case Node::Type::Button:
-            if (const auto* texture = node.image.empty() ? nullptr : icon(node.image)) {
+        case Node::Type::Button: {
+            auto name = node.image;
+            if (!node.imageFrom.empty() && bindings) {
+                name = bindings(node.imageFrom).value_or(std::string());
+            }
+            if (const auto* texture = name.empty() ? nullptr : icon(name, node.colorKey)) {
                 const std::array<render::Canvas::Quad, 1> quad{{{.position = p.position, .size = p.size}}};
                 canvas.draw(*texture, quad, node.color);
             }
             break;
+        }
         case Node::Type::Label: {
             const auto text = resolveText(node.text, strings, bindings);
             if (text.empty()) {

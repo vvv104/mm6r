@@ -8,6 +8,7 @@
 #include <array>
 #include <format>
 #include <initializer_list>
+#include <random>
 #include <span>
 #include <string>
 #include <string_view>
@@ -75,7 +76,7 @@ core::Result<std::unique_ptr<InGame>>
 InGame::start(const assets::AssetCatalog& catalog, const game::MapSource& maps,
               const rules::Movement& movement, const rules::Travel& travel, const rules::Clock& clock,
               const rules::NewGame& newGame, rules::Journeys journeys, rules::HousePictures housePictures,
-              rules::CharacterRules characters) {
+              rules::CharacterRules characters, std::optional<rules::PartyCreationRules> creation) {
     std::unique_ptr<InGame> game(new InGame(catalog, maps, movement, travel, clock));
     game->m_journeys = std::move(journeys);
     game->m_characterRules = std::move(characters);
@@ -103,6 +104,15 @@ InGame::start(const assets::AssetCatalog& catalog, const game::MapSource& maps,
         return window.error();
     }
     game->m_characterWindow = std::move(window).value();
+    if (creation) {
+        auto screen = CreationScreen::open(
+            catalog, std::filesystem::path(MM6R_UI_DIR) / "layouts" / "party_creation.json",
+            game->m_characterRules, *creation, maps.text(), maps.classNames());
+        if (!screen) {
+            return screen.error();
+        }
+        game->m_creation = std::move(screen).value();
+    }
     game->m_world.clock().setTime(0, newGame.hour);
     if (auto entered = game->m_world.enterAtStart(newGame.map); !entered) {
         return entered.error();
@@ -115,6 +125,31 @@ InGame::start(const assets::AssetCatalog& catalog, const game::MapSource& maps,
 
 void InGame::setParty(game::Party party) {
     m_world.roster() = std::move(party);
+}
+
+bool InGame::handleCreation(const platform::Event& event) {
+    using Type = platform::Event::Type;
+    m_controls.release(event);
+    if (event.type == Type::KeyDown) {
+        return event.key != platform::Key::Escape; // Escape leaves the game
+    }
+    if (event.type == Type::MouseDown && event.button == platform::MouseButton::Left) {
+        m_creation->click(m_pointer);
+        if (m_creation->done()) {
+            std::mt19937 random(std::random_device{}());
+            const auto made = m_creation->party().make(
+                m_world.clock().date().year,
+                [&random](std::size_t count) {
+                    return std::uniform_int_distribution<std::size_t>(0, count - 1)(random);
+                },
+                m_maps->items());
+            for (std::size_t i = 0; i < made.size(); ++i) {
+                m_world.roster().characters[i] = made[i];
+            }
+            m_creation.reset();
+        }
+    }
+    return true;
 }
 
 bool InGame::handleCharacterWindow(const platform::Event& event) {
@@ -263,6 +298,9 @@ bool InGame::handleEvent(const platform::Event& event) {
         m_world.wait(game::GameClock::kMinutesPerDay);
         m_choice = 0;
         return true;
+    }
+    if (m_creation) {
+        return handleCreation(event);
     }
     if (m_characterOpen && m_characterWindow) {
         return handleCharacterWindow(event);
@@ -471,6 +509,10 @@ void InGame::draw(IVec2 viewport) {
         m_aspect = static_cast<float>(viewport.x) / static_cast<float>(viewport.y);
     }
     m_canvas->begin(viewport);
+    if (m_creation) {
+        m_creation->draw(*m_canvas, viewport);
+        return;
+    }
     // A house's screen replaces the view of the world while the party is in it.
     if (m_world.house() != nullptr && m_houseScreen && m_font) {
         m_houseScreen->draw(*m_canvas, viewport, *m_font, m_fontTexture, houseContent(choices()));

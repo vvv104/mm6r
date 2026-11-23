@@ -7,6 +7,7 @@
 #include "mm6r/rules/journeys.h"
 #include "mm6r/rules/movement.h"
 #include "mm6r/rules/new_game.h"
+#include "mm6r/rules/party_creation.h"
 #include "mm6r/rules/travel.h"
 
 #include <cstdint>
@@ -27,6 +28,7 @@ struct Ruleset {
     HousePictures housePictures;
     Journeys journeys;
     CharacterRules characters;
+    PartyCreationRules creation;
 };
 
 // The rules of `profile` from the directory `dir` as one JSON text (04):

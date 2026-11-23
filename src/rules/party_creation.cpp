@@ -62,6 +62,14 @@ Result<PartyCreationRules> parsePartyCreation(std::string_view json, std::string
     for (const auto& face : *faces) {
         out.faces.push_back(face.get<std::string>());
     }
+    const auto icons = entry->find("classIcons");
+    if (icons == entry->end() || !icons->is_array() ||
+        !std::ranges::all_of(*icons, [](const nlohmann::json& i) { return i.is_string(); })) {
+        return makeError("an array of icon names is required", at("classIcons"));
+    }
+    for (const auto& icon : *icons) {
+        out.classIcons.push_back(icon.get<std::string>());
+    }
     const auto party = entry->find("party");
     if (party == entry->end() || !party->is_array() || party->size() != 4) {
         return makeError("four characters are required", at("party"));

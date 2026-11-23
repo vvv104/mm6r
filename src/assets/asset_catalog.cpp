@@ -274,7 +274,7 @@ Result<core::Image> AssetCatalog::sprite(std::string_view name, int paletteId) c
     return data::toImage(sprite.value(), palette.value());
 }
 
-Result<core::Image> AssetCatalog::icon(std::string_view name) const {
+Result<core::Image> AssetCatalog::icon(std::string_view name, bool keyIndex0) const {
     // The screens of the interface are PCX files (Makeme.pcx).
     constexpr std::string_view kPcx = ".pcx";
     if (name.size() > kPcx.size() && equalsIgnoringCase(name.substr(name.size() - kPcx.size()), kPcx)) {
@@ -288,7 +288,7 @@ Result<core::Image> AssetCatalog::icon(std::string_view name) const {
     if (!lod) {
         return lod.error();
     }
-    return data::toImage(lod.value(), 0, data::ColorKey::AsFlagged);
+    return data::toImage(lod.value(), 0, keyIndex0 ? data::ColorKey::Index0 : data::ColorKey::AsFlagged);
 }
 
 Result<data::Font> AssetCatalog::font(std::string_view name) const {

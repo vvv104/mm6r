@@ -6,6 +6,7 @@ add_executable(mm6r_tests
     unit/app/test_house_screen.cpp
     unit/ui/test_layout.cpp
     unit/ui/test_character_model.cpp
+    unit/ui/test_creation_model.cpp
     unit/assets/test_asset_catalog.cpp
     unit/assets/test_font_atlas.cpp
     unit/assets/test_indoor_lighting.cpp

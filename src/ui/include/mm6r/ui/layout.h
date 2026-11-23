@@ -25,12 +25,14 @@ struct Node {
 
     Type type = Type::Panel;
     std::string id;
-    Vec2 anchor{0.0f}; // point of the parent, 0..1 each way (0, 0 top left)
-    Vec2 pivot{0.0f};  // point of the node put on it, 0..1 each way
-    Vec2 offset{0.0f}; // from there, in units
-    Vec2 size{0.0f};   // in units; 0 each way: the parent's
-    std::string image; // an icon of icons.lod (Image, Button)
-    std::string text;  // what a Label shows: "@key" a string of lang/*.json, "{path}" a binding
+    Vec2 anchor{0.0f};     // point of the parent, 0..1 each way (0, 0 top left)
+    Vec2 pivot{0.0f};      // point of the node put on it, 0..1 each way
+    Vec2 offset{0.0f};     // from there, in units
+    Vec2 size{0.0f};       // in units; 0 each way: the parent's
+    std::string image;     // an icon of icons.lod (Image, Button)
+    std::string imageFrom; // a binding that names the icon in place of `image`; empty: none
+    bool colorKey = false; // the icon's palette index 0 is transparent though not flagged
+    std::string text;      // what a Label shows: "@key" a string of lang/*.json, "{path}" a binding
     Align align = Align::Left;
     std::uint32_t color = 0xFFFFFFFF; // 0xRRGGBBAA
     std::string colorFrom; // a binding whose value names a colour of `colors`, or is "#RRGGBB"; empty: none
@@ -45,10 +47,10 @@ struct Node {
 // Reads a layout: a JSON object for the root node. Fields of a node: `type`
 // (panel, image, label, button, stack), `id`, `anchor` and `pivot` (two numbers or
 // one of topLeft, top, topRight, left, center, right, bottomLeft, bottom,
-// bottomRight), `offset` and `size` (two numbers), `image`, `text`, `align`
+// bottomRight), `offset` and `size` (two numbers), `image`, `imageFrom`, `text`, `align`
 // (left, center, right), `color` ("#RRGGBB" or "#RRGGBBAA"), `command`,
-// `colorFrom` and `colors` (names to colours), `after`, `visible`, `visibleIf`, `children`. `source` names it
-// in errors, with the path of the field.
+// `colorFrom` and `colors` (names to colours), `after`, `colorKey`, `visible`, `visibleIf`, `children`.
+// `source` names it in errors, with the path of the field.
 [[nodiscard]] core::Result<Node> parseLayout(std::string_view json, std::string_view source);
 
 // A colour "#RRGGBB" or "#RRGGBBAA" as 0xRRGGBBAA; nullopt for anything else.

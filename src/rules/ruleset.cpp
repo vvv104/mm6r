@@ -128,7 +128,8 @@ Result<Ruleset> loadRuleset(const std::filesystem::path& dir, std::string_view p
     for (const auto& result :
          {read(parseMovement, rules.movement), read(parseTravel, rules.travel), read(parseClock, rules.clock),
           read(parseNewGame, rules.newGame), read(parseHousePictures, rules.housePictures),
-          read(parseJourneys, rules.journeys), read(parseCharacterRules, rules.characters)}) {
+          read(parseJourneys, rules.journeys), read(parseCharacterRules, rules.characters),
+          read(parsePartyCreation, rules.creation)}) {
         if (!result) {
             return result.error();
         }

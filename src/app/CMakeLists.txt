@@ -2,6 +2,7 @@ mm6r_add_module(app
     SOURCES
         app.cpp
         character_window.cpp
+        creation_screen.cpp
         controls.cpp
         house_screen.cpp
         in_game.cpp
