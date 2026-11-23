@@ -50,6 +50,8 @@ struct CharacterItem {
 
 // The conditions of a character, in the order of the saves and the exe.
 inline constexpr std::size_t kConditions = 17;
+// The items a character can carry (the entries of a save, 03).
+inline constexpr std::size_t kItemSlots = 138;
 
 // A character of the party (08): what is kept; what follows from it is
 // `collectEffects`.

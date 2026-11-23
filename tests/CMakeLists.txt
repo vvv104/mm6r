@@ -90,6 +90,7 @@ add_executable(mm6r_tests
     unit/rules/test_ruleset.cpp
     unit/rules/test_inventory.cpp
     unit/rules/test_item_generation.cpp
+    unit/rules/test_party_creation.cpp
     unit/rules/test_travel.cpp
 )
 find_package(SDL3 REQUIRED CONFIG)

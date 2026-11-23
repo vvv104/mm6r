@@ -1,0 +1,235 @@
+#include "mm6r/rules/party_creation.h"
+
+#include <nlohmann/json.hpp>
+
+#include <algorithm>
+#include <format>
+#include <utility>
+
+namespace mm6r::rules {
+
+using core::makeError;
+using core::Result;
+
+namespace {
+
+std::optional<std::array<int, 2>> range(const nlohmann::json& value) {
+    if (!value.is_array() || value.size() != 2 || !value[0].is_number_integer() ||
+        !value[1].is_number_integer() || value[0].get<int>() > value[1].get<int>()) {
+        return std::nullopt;
+    }
+    return std::array<int, 2>{value[0].get<int>(), value[1].get<int>()};
+}
+
+} // namespace
+
+Result<PartyCreationRules> parsePartyCreation(std::string_view json, std::string_view source) {
+    const auto root = nlohmann::json::parse(json, nullptr, /*allow_exceptions=*/false);
+    if (root.is_discarded() || !root.is_object()) {
+        return makeError("not a JSON object", std::string(source));
+    }
+    const auto at = [&](std::string_view field) {
+        return std::format("{}: partyCreation.{}", source, field);
+    };
+    const auto entry = root.find("partyCreation");
+    if (entry == root.end() || !entry->is_object()) {
+        return makeError("an object is required", std::format("{}: partyCreation", source));
+    }
+    PartyCreationRules out;
+    for (const auto& [name, field] :
+         {std::pair{"bonusPoints", &out.bonusPoints}, std::pair{"belowStart", &out.belowStart},
+          std::pair{"maximum", &out.maximum}, std::pair{"picks", &out.picks}}) {
+        const auto value = entry->find(name);
+        if (value == entry->end() || !value->is_number_unsigned()) {
+            return makeError("a whole number is required", at(name));
+        }
+        *field = value->get<int>();
+    }
+    for (const auto& [name, field] :
+         {std::pair{"ages", &out.ages}, std::pair{"experience", &out.experience}}) {
+        const auto value = entry->find(name);
+        const auto read = value != entry->end() ? range(*value) : std::nullopt;
+        if (!read) {
+            return makeError("two whole numbers are required, the least first", at(name));
+        }
+        *field = *read;
+    }
+    const auto faces = entry->find("faces");
+    if (faces == entry->end() || !faces->is_array() || faces->empty() ||
+        !std::ranges::all_of(*faces, [](const nlohmann::json& f) { return f.is_string(); })) {
+        return makeError("an array of picture names is required", at("faces"));
+    }
+    for (const auto& face : *faces) {
+        out.faces.push_back(face.get<std::string>());
+    }
+    const auto party = entry->find("party");
+    if (party == entry->end() || !party->is_array() || party->size() != 4) {
+        return makeError("four characters are required", at("party"));
+    }
+    for (std::size_t i = 0; i < party->size(); ++i) {
+        const auto& c = (*party)[i];
+        const auto where = std::format("{}[{}]", at("party"), i);
+        const auto classKey = c.is_object() ? c.find("class") : c.end();
+        const auto face = c.is_object() ? c.find("face") : c.end();
+        const auto name = c.is_object() ? c.find("nameText") : c.end();
+        if (!c.is_object() || classKey == c.end() || !classKey->is_string() || face == c.end() ||
+            !face->is_number_unsigned() || name == c.end() || !name->is_number_unsigned()) {
+            return makeError("a class, a face and a nameText are required", where);
+        }
+        out.party.push_back({.classKey = classKey->get<std::string>(),
+                             .face = face->get<int>(),
+                             .nameText = name->get<int>()});
+    }
+    return out;
+}
+
+PartyCreation::PartyCreation(const CharacterRules& rules, const PartyCreationRules& creation,
+                             std::vector<std::string> names)
+    : m_rules(&rules), m_creation(creation), m_pool(creation.bonusPoints) {
+    for (std::size_t i = 0; i < m_characters.size(); ++i) {
+        const auto& start = i < creation.party.size() ? creation.party[i] : PartyCreationRules::Default{};
+        const auto* line = rules.findClass(start.classKey);
+        const auto index = line != nullptr ? static_cast<std::size_t>(line - rules.classes.data()) : 0;
+        m_characters[i].face = start.face;
+        m_characters[i].name = i < names.size() ? std::move(names[i]) : std::string();
+        setClass(i, index);
+    }
+    m_pool = creation.bonusPoints;
+}
+
+bool PartyCreation::raise(std::size_t character, Statistic statistic) {
+    auto& value = m_characters.at(character).statistics[static_cast<std::size_t>(statistic)];
+    if (m_pool <= 0 || value >= m_creation.maximum) {
+        return false;
+    }
+    ++value;
+    --m_pool;
+    return true;
+}
+
+bool PartyCreation::lower(std::size_t character, Statistic statistic) {
+    const auto& c = m_characters.at(character);
+    if (c.classLine >= m_rules->classes.size()) {
+        return false;
+    }
+    const auto s = static_cast<std::size_t>(statistic);
+    auto& value = m_characters[character].statistics[s];
+    if (value <= m_rules->classes[c.classLine].startStatistics[s] - m_creation.belowStart) {
+        return false;
+    }
+    --value;
+    ++m_pool;
+    return true;
+}
+
+void PartyCreation::setClass(std::size_t character, std::size_t line) {
+    if (line >= m_rules->classes.size()) {
+        return;
+    }
+    auto& c = m_characters.at(character);
+    // The points spent on the old class come back.
+    if (c.classLine < m_rules->classes.size() && !c.picks.empty()) {
+        const auto& old = m_rules->classes[c.classLine].startStatistics;
+        for (std::size_t s = 0; s < kStatistics; ++s) {
+            m_pool += c.statistics[s] - old[s];
+        }
+    }
+    c.classLine = line;
+    c.statistics = m_rules->classes[line].startStatistics;
+    c.picks.assign(static_cast<std::size_t>(std::max(0, m_creation.picks)), -1);
+}
+
+void PartyCreation::setFace(std::size_t character, int face) {
+    m_characters.at(character).face = face;
+}
+
+void PartyCreation::setName(std::size_t character, std::string name) {
+    m_characters.at(character).name = std::move(name);
+}
+
+std::vector<std::size_t> PartyCreation::startSkills(std::size_t character) const {
+    std::vector<std::size_t> out;
+    const auto& line = m_rules->classes.at(m_characters.at(character).classLine);
+    for (std::size_t s = 0; s < line.skills.size(); ++s) {
+        if (line.skills[s] == SkillAccess::Start) {
+            out.push_back(s);
+        }
+    }
+    return out;
+}
+
+std::vector<std::size_t> PartyCreation::offeredSkills(std::size_t character) const {
+    std::vector<std::size_t> out;
+    const auto& line = m_rules->classes.at(m_characters.at(character).classLine);
+    for (std::size_t s = 0; s < line.skills.size(); ++s) {
+        if (line.skills[s] == SkillAccess::Offered) {
+            out.push_back(s);
+        }
+    }
+    return out;
+}
+
+bool PartyCreation::pick(std::size_t character, std::size_t skill) {
+    auto& c = m_characters.at(character);
+    const auto offered = offeredSkills(character);
+    const auto asIndex = static_cast<int>(skill);
+    if (std::ranges::find(offered, skill) == offered.end() ||
+        std::ranges::find(c.picks, asIndex) != c.picks.end()) {
+        return false;
+    }
+    const auto free = std::ranges::find(c.picks, -1);
+    if (free == c.picks.end()) {
+        return false;
+    }
+    *free = asIndex;
+    return true;
+}
+
+void PartyCreation::unpick(std::size_t character, std::size_t slot) {
+    auto& picks = m_characters.at(character).picks;
+    if (slot < picks.size()) {
+        picks[slot] = -1;
+    }
+}
+
+bool PartyCreation::ready() const noexcept {
+    return m_pool == 0 && std::ranges::all_of(m_characters, [](const CreationCharacter& c) {
+               return std::ranges::find(c.picks, -1) == c.picks.end();
+           });
+}
+
+std::array<Character, 4> PartyCreation::make(int year, const std::function<std::size_t(std::size_t)>& random,
+                                             const data::ItemTable& items) const {
+    std::array<Character, 4> out;
+    const auto between = [&](const std::array<int, 2>& bounds) {
+        const auto span = static_cast<std::size_t>(bounds[1] - bounds[0]) + 1;
+        return bounds[0] + static_cast<int>(random(span));
+    };
+    for (std::size_t i = 0; i < out.size(); ++i) {
+        const auto& made = m_characters[i];
+        auto& c = out[i];
+        c.name = made.name;
+        c.face = static_cast<std::uint8_t>(made.face);
+        c.classLine = made.classLine;
+        c.statistics = made.statistics;
+        c.skills.resize(m_rules->skills.size());
+        auto known = startSkills(i);
+        for (const auto pick : made.picks) {
+            if (pick >= 0) {
+                known.push_back(static_cast<std::size_t>(pick));
+            }
+        }
+        for (const auto skill : known) {
+            c.skills[skill] = {.level = 1, .mastery = Mastery::Basic};
+        }
+        c.items.resize(kItemSlots);
+        c.birthYear = year - between(m_creation.ages);
+        c.experience = between(m_creation.experience);
+        const auto effects = collectEffects(*m_rules, items, c);
+        c.hitPoints = effects.fullHitPoints;
+        c.spellPoints = effects.fullSpellPoints;
+    }
+    return out;
+}
+
+} // namespace mm6r::rules
