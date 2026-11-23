@@ -92,6 +92,8 @@ Key translateKey(SDL_Keycode key) {
         return Key::Q;
     case SDLK_S:
         return Key::S;
+    case SDLK_R:
+        return Key::R;
     case SDLK_W:
         return Key::W;
     case SDLK_V:
