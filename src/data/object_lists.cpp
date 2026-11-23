@@ -16,6 +16,8 @@ namespace {
 
 constexpr std::size_t kDecorationSize = 80;
 constexpr std::size_t kMonsterSize = 148;
+constexpr std::size_t kObjectSize = 52;
+constexpr std::size_t kObjectUndecoded = 10;
 
 // Reads the u32 count and checks that `recordSize` records fill the rest.
 Result<std::uint32_t> recordCount(BinaryReader& reader, std::span<const std::byte> bytes,
@@ -63,6 +65,34 @@ Result<DecorationList> DecorationList::parse(std::span<const std::byte> bytes) {
 const DecorationDesc* DecorationList::find(std::string_view name) const {
     const auto it = std::ranges::find_if(
         m_entries, [name](const DecorationDesc& desc) { return detail::equalIgnoreCase(desc.name, name); });
+    return it == m_entries.end() ? nullptr : &*it;
+}
+
+Result<ObjectList> ObjectList::parse(std::span<const std::byte> bytes) {
+    const std::string source = "dobjlist.bin";
+    BinaryReader reader(bytes, source);
+    const auto count = recordCount(reader, bytes, kObjectSize, source);
+    if (!count) {
+        return count.error();
+    }
+    ObjectList list;
+    list.m_entries.reserve(count.value());
+    for (std::uint32_t i = 0; i < count.value(); ++i) {
+        ObjectDesc desc;
+        desc.name = reader.readFixedString(32).value();
+        desc.id = reader.read<std::uint16_t>().value();
+        desc.radius = reader.read<std::uint16_t>().value();
+        desc.height = reader.read<std::uint16_t>().value();
+        desc.flags = reader.read<std::uint16_t>().value();
+        desc.spriteFrame = reader.read<std::uint16_t>().value();
+        (void)reader.skip(kObjectUndecoded);
+        list.m_entries.push_back(std::move(desc));
+    }
+    return list;
+}
+
+const ObjectDesc* ObjectList::byId(std::uint16_t id) const {
+    const auto it = std::ranges::find_if(m_entries, [id](const ObjectDesc& desc) { return desc.id == id; });
     return it == m_entries.end() ? nullptr : &*it;
 }
 

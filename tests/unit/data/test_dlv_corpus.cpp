@@ -54,6 +54,24 @@ TEST_CASE("data: every DLV of games.lod parses with its BLV" * doctest::skip(!mm
         if (stem == "d01") {
             CHECK(state.value().chests.size() == 20);
             CHECK(state.value().monsters.empty());
+            // Goblinwatch's first chest holds its code and two random items of level 1.
+            CHECK(mm6r::data::chestItems(state.value().chests[1]) == std::vector<std::int32_t>{543, -1, -1});
+        }
+        // Every item is one of ITEMS.TXT (1..580) or a random one of a
+        // treasure level (-1..-6).
+        for (const auto& chest : state.value().chests) {
+            for (const auto item : mm6r::data::chestItems(chest)) {
+                CHECK(((item >= 1 && item <= 580) || (item >= -6 && item <= -1)));
+            }
+        }
+        for (const auto& object : state.value().objects) {
+            CHECK(object.item >= 1);
+            CHECK(object.item <= 580);
+        }
+        if (stem == "cd2") {
+            REQUIRE_FALSE(state.value().objects.empty());
+            CHECK(state.value().objects[0].kind == 70);
+            CHECK(state.value().objects[0].item == 397);
         }
     }
     CHECK(maps == 52);

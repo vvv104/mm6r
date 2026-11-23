@@ -76,6 +76,26 @@ struct MonsterDesc {
     }
 };
 
+// One object kind of dobjlist.bin (icons.lod): items lying on the ground and
+// what flies (projectiles, spells).
+//
+// Record, 52 bytes:
+//   +0   char[32] name
+//   +32  u16 id (the kind maps and the "Sprite Index" of ITEMS.TXT name)
+//   +34  u16 radius, +36 u16 height, +38 u16 flags
+//   +40  u16 sprite: index in dsft.bin of the first frame of its group
+//   +42  10 bytes not decoded
+//
+// Source: observed on the 232 records of the MM6 table (03-data-formats.md).
+struct ObjectDesc {
+    std::string name;
+    std::uint16_t id = 0;
+    std::uint16_t radius = 0;
+    std::uint16_t height = 0;
+    std::uint16_t flags = 0;
+    std::uint16_t spriteFrame = 0;
+};
+
 // ddeclist.bin: u32 count, records.
 class DecorationList {
 public:
@@ -101,6 +121,19 @@ public:
 
 private:
     std::vector<MonsterDesc> m_entries;
+};
+
+// dobjlist.bin: u32 count, records.
+class ObjectList {
+public:
+    static core::Result<ObjectList> parse(std::span<const std::byte> bytes);
+
+    [[nodiscard]] std::span<const ObjectDesc> entries() const noexcept { return m_entries; }
+    // The object kind with id `id`; null if none.
+    [[nodiscard]] const ObjectDesc* byId(std::uint16_t id) const;
+
+private:
+    std::vector<ObjectDesc> m_entries;
 };
 
 } // namespace mm6r::data

@@ -40,6 +40,17 @@ void decodeMonster(DlvMonster& monster) {
     monster.yaw = fieldAt<std::uint16_t>(r, 0x8A);
     monster.sector = fieldAt<std::int16_t>(r, 0x8E);
 }
+void decodeObject(DlvObject& object) {
+    const std::span<const std::byte> r(object.raw);
+    object.kind = fieldAt<std::uint16_t>(r, 0);
+    object.descriptor = fieldAt<std::uint16_t>(r, 2);
+    for (std::size_t i = 0; i < 3; ++i) {
+        object.position[i] = fieldAt<std::int32_t>(r, 4 + (4 * i));
+    }
+    object.sector = fieldAt<std::int16_t>(r, 28);
+    object.item = fieldAt<std::int32_t>(r, 36);
+}
+
 constexpr std::size_t kObjectSize = 100;
 constexpr std::size_t kChestSize = 4204;
 constexpr std::size_t kDoorSize = 80;
@@ -133,6 +144,7 @@ void readThings(RecordReader& in, std::vector<DlvMonster>& monsters, std::vector
     objects.resize(in.count(kObjectSize, "object"));
     for (auto& object : objects) {
         readRaw(in, object.raw);
+        decodeObject(object);
     }
     chests.resize(in.count(kChestSize, "chest"));
     for (auto& chest : chests) {
@@ -146,6 +158,17 @@ void readThings(RecordReader& in, std::vector<DlvMonster>& monsters, std::vector
 }
 
 } // namespace
+
+std::vector<std::int32_t> chestItems(const DlvChest& chest) {
+    constexpr std::size_t kItemSize = 28;
+    std::vector<std::int32_t> items;
+    for (std::size_t at = 0; at + kItemSize <= chest.items.size(); at += kItemSize) {
+        if (const auto item = fieldAt<std::int32_t>(std::span<const std::byte>(chest.items), at); item != 0) {
+            items.push_back(item);
+        }
+    }
+    return items;
+}
 
 Result<DlvMap> parseDlv(std::span<const std::byte> bytes, const BlvMap& geometry, const std::string& source) {
     RecordReader in(bytes, source);

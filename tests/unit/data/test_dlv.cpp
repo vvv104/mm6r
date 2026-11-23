@@ -42,11 +42,30 @@ DlvMap sampleState() {
     map.monsters[0].sector = 9;
     map.monsters[0].startPosition = {-1400, 1488, -20};
     map.objects.resize(1);
-    map.objects[0].raw[3] = std::byte{9};
+    // A book (kind 70, record 49 of dobjlist.bin) at (-15488, 17024, 600) in
+    // sector 191, holding item 397.
+    auto& raw = map.objects[0].raw;
+    const auto put = [&raw](std::size_t at, std::uint32_t value, std::size_t size) {
+        for (std::size_t i = 0; i < size; ++i) {
+            raw[at + i] = static_cast<std::byte>((value >> (8U * i)) & 0xFFU);
+        }
+    };
+    put(0, 70, 2);
+    put(2, 49, 2);
+    put(4, static_cast<std::uint32_t>(-15488), 4);
+    put(8, 17024, 4);
+    put(12, 600, 4);
+    put(28, 191, 2);
+    put(36, 397, 4);
+    put(99, 9, 1);
     map.chests.resize(1);
     map.chests[0].type = 7;
     map.chests[0].flags = 1;
     map.chests[0].items[0] = std::byte{0x2A};
+    // Slot 2: a random item of level 1 (-1).
+    for (std::size_t i = 0; i < 4; ++i) {
+        map.chests[0].items[(2 * 28) + i] = std::byte{0xFF};
+    }
     map.chests[0].inventory[5] = -3;
 
     DlvDoor lift;
@@ -92,11 +111,17 @@ TEST_CASE("parseDlv reads monsters, objects, chests and doors") {
     CHECK(map.monsters[0].sector == 9);
     CHECK(map.monsters[0].startPosition[2] == -20);
     REQUIRE(map.objects.size() == 1);
-    CHECK(map.objects[0].raw[3] == std::byte{9});
+    CHECK(map.objects[0].raw[99] == std::byte{9});
+    CHECK(map.objects[0].kind == 70);
+    CHECK(map.objects[0].descriptor == 49);
+    CHECK(map.objects[0].position == std::array<std::int32_t, 3>{-15488, 17024, 600});
+    CHECK(map.objects[0].sector == 191);
+    CHECK(map.objects[0].item == 397);
     REQUIRE(map.chests.size() == 1);
     CHECK(map.chests[0].type == 7);
     CHECK(map.chests[0].flags == 1);
     CHECK(map.chests[0].items[0] == std::byte{0x2A});
+    CHECK(mm6r::data::chestItems(map.chests[0]) == std::vector<std::int32_t>{42, -1});
     CHECK(map.chests[0].inventory[5] == -3);
 
     REQUIRE(map.doors.size() == 2);

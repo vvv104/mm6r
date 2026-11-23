@@ -22,9 +22,14 @@ namespace mm6r::data {
 //     kind (1-based id in dmonlist.bin), +0x78 u16 radius, height, speed,
 //     +0x7E 3 x i16 position, +0x84 3 x i16 velocity, +0x8A u16 yaw,
 //     +0x8E i16 sector, +0x92 3 x i16 start position
-//   u32 count, objects, 100 bytes each
+//   u32 count, objects, 100 bytes each: +0 u16 kind (its id in
+//     dobjlist.bin, the "Sprite Index" of its item in ITEMS.TXT; 0 in a
+//     few), +2 u16 its record in dobjlist.bin (one off in a few: the kind is
+//     what agrees with the item), +4 3 x i32 position, +28 i16 sector (0
+//     outdoors), +36 the item: i32 its number in ITEMS.TXT, then 24 bytes
 //   u32 count, chests, 4204 bytes each: u16 type, u16 flags, 140 items of
-//     28 bytes, 140 x i16 inventory grid
+//     28 bytes (i32 the number in ITEMS.TXT, or -1..-6 a random item of
+//     that treasure level; 0 an empty slot), 140 x i16 inventory grid
 //   BLV door count x doors, 80 bytes each:
 //     +0 u32 attributes, +4 u32 id, +8 u32 time since triggered,
 //     +12 3 x i32 direction (16.16), +24 i32 move length, +28 i32 open
@@ -49,8 +54,14 @@ struct DlvMonster {
     std::array<std::byte, 548> raw{}; // the whole record as stored
 };
 
+// Something lying on the map: an item on the ground in every initial state.
 struct DlvObject {
-    std::array<std::byte, 100> raw{};
+    std::uint16_t kind = 0;       // its id in dobjlist.bin
+    std::uint16_t descriptor = 0; // its record in dobjlist.bin
+    std::array<std::int32_t, 3> position{};
+    std::int16_t sector = 0;          // 0 outdoors
+    std::int32_t item = 0;            // its number in ITEMS.TXT
+    std::array<std::byte, 100> raw{}; // the whole record as stored
 };
 
 struct DlvChest {
@@ -78,6 +89,10 @@ struct DlvDoor {
     std::vector<std::int16_t> yOffsets;
     std::vector<std::int16_t> zOffsets;
 };
+
+// The items of `chest` slot by slot, empty slots left out: numbers in
+// ITEMS.TXT, or -1..-6 for a random item of that treasure level.
+[[nodiscard]] std::vector<std::int32_t> chestItems(const DlvChest& chest);
 
 struct DlvMap {
     std::array<std::byte, 883> header{};

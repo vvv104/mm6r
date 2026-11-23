@@ -1,0 +1,36 @@
+#pragma once
+
+#include "mm6r/data/tab_table.h"
+
+#include <cstdint>
+#include <span>
+#include <string>
+#include <vector>
+
+namespace mm6r::data {
+
+// One item kind of ITEMS.TXT (icons.lod; 03-data-formats.md).
+struct Item {
+    std::uint32_t number = 0;     // column 0
+    std::string picture;          // 1: its icon in icons.lod
+    std::string name;             // 2
+    std::uint32_t value = 0;      // 3: gold
+    std::string unidentifiedName; // 10: its name until identified
+    std::uint16_t sprite = 0;     // 11: its object kind on the ground (dobjlist.bin)
+};
+
+// ITEMS.TXT. Rows whose first cell is not a positive number (the headers
+// and the empty item 0) are skipped.
+class ItemTable {
+public:
+    static ItemTable parse(const TabTable& table);
+
+    [[nodiscard]] std::span<const Item> items() const noexcept { return m_items; }
+    // The item of number `number`; null if none.
+    [[nodiscard]] const Item* find(std::int32_t number) const;
+
+private:
+    std::vector<Item> m_items;
+};
+
+} // namespace mm6r::data

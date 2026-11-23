@@ -13,6 +13,7 @@
 using mm6r::data::DecorationList;
 using mm6r::data::MonsterList;
 using mm6r::data::MonsterPose;
+using mm6r::data::ObjectList;
 using mm6r::test::LodBuilder;
 
 namespace {
@@ -59,7 +60,39 @@ std::vector<std::byte> monsters() {
     return out;
 }
 
+std::vector<std::byte> objects() {
+    std::vector<std::byte> out(4 + (2 * 52));
+    LodBuilder::write32(out, 0, 2);
+    putText(out, 4, "null");
+    const std::size_t at = 4 + 52;
+    putText(out, at, "book");
+    LodBuilder::write16(out, at + 32, 70);
+    LodBuilder::write16(out, at + 34, 64);
+    LodBuilder::write16(out, at + 36, 16);
+    LodBuilder::write16(out, at + 38, 1);
+    LodBuilder::write16(out, at + 40, 780);
+    return out;
+}
+
 } // namespace
+
+TEST_CASE("ObjectList reads object kinds and finds them by id") {
+    const auto list = ObjectList::parse(objects());
+    REQUIRE(list.ok());
+    REQUIRE(list.value().entries().size() == 2);
+    const auto* book = list.value().byId(70);
+    REQUIRE(book != nullptr);
+    CHECK(book->name == "book");
+    CHECK(book->radius == 64);
+    CHECK(book->height == 16);
+    CHECK(book->flags == 1);
+    CHECK(book->spriteFrame == 780);
+    CHECK(list.value().byId(0)->name == "null");
+    CHECK(list.value().byId(71) == nullptr);
+    auto truncated = objects();
+    truncated.pop_back();
+    CHECK_FALSE(ObjectList::parse(truncated).ok());
+}
 
 TEST_CASE("DecorationList reads decorations and finds them by name") {
     const auto list = DecorationList::parse(decorations());
