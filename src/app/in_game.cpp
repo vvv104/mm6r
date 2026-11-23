@@ -295,8 +295,8 @@ core::Result<void> InGame::update(float seconds) {
     m_camera.turn(0.0f, look.y);
     // A journey picked in a stable or boat: the days pass and the party
     // arrives on another map.
-    if (m_journey) {
-        const auto& journey = *std::exchange(m_journey, std::nullopt)->journey;
+    if (const auto picked = std::exchange(m_journey, std::nullopt); picked && picked->journey != nullptr) {
+        const auto& journey = *picked->journey;
         const game::Placement arrival{.position = journey.position, .yaw = journey.yaw};
         if (auto travelled = m_world.travel(journey.map, journey.days, arrival); !travelled) {
             return travelled.error();
@@ -418,7 +418,7 @@ void InGame::draw(IVec2 viewport) {
     }
     m_canvas->begin(viewport);
     // A house's screen replaces the view of the world while the party is in it.
-    if (m_world.house() != nullptr && m_houseScreen) {
+    if (m_world.house() != nullptr && m_houseScreen && m_font) {
         m_houseScreen->draw(*m_canvas, viewport, *m_font, m_fontTexture, houseContent(choices()));
         return;
     }
