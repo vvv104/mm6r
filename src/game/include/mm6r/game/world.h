@@ -164,8 +164,9 @@ private:
     // enter and enterAtStart: the party at `placement`, or at the map's Party Start.
     core::Result<void> load(std::string_view file, std::optional<Placement> placement);
 
-    // Runs event `event` of `script`, its messages from `script.strings`.
-    void run(const MapScript& script, std::uint16_t event);
+    // Runs event `event` of `script` from its record `first`, its messages
+    // from `script.strings`.
+    void run(const MapScript& script, std::uint16_t event, std::size_t first = 0);
 
     // The event of what act would click, if any.
     [[nodiscard]] std::optional<std::uint16_t> eventAlong(Vec3 eye, Vec3 direction, float reach) const;

@@ -50,9 +50,9 @@ bool describesEvent(EvtOp op) {
 
 EventVM::EventVM(const data::EvtScript& script, EventHost& host) : m_script(&script), m_host(&host) {}
 
-EventVM::State EventVM::start(std::uint16_t event) {
+EventVM::State EventVM::start(std::uint16_t event, std::size_t first) {
     m_event = m_script->event(event);
-    m_next = 0;
+    m_next = first;
     m_question.reset();
     return run();
 }

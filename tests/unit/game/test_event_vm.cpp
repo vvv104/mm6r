@@ -104,6 +104,23 @@ TEST_CASE("EventVM hands world records to the host and stops at Exit") {
     CHECK(vm.start(9) == EventVM::State::Finished);
 }
 
+TEST_CASE("EventVM starts an event at a record of it") {
+    // What clicking runs, then what runs as the map loads.
+    const auto script = ScriptBuilder{}
+                            .add(1, 0, EvtOp::SetDoorState, {2, 1})
+                            .add(1, 1, EvtOp::Exit, {0})
+                            .add(1, 2, EvtOp::OnLoadMap, {0})
+                            .add(1, 3, EvtOp::StatusText, {4, 0, 0, 0})
+                            .build();
+    RecordingHost host;
+    EventVM vm(script, host);
+    CHECK(vm.start(1, 3) == EventVM::State::Finished);
+    CHECK(host.performed == std::vector<std::uint8_t>{op(EvtOp::StatusText)});
+    // Past the last record it finishes at once.
+    CHECK(vm.start(1, 4) == EventVM::State::Finished);
+    CHECK(host.performed.size() == 1);
+}
+
 TEST_CASE("EventVM jumps on Compare, CheckSkill and GoTo") {
     const auto script = ScriptBuilder{}
                             .add(1, 0, EvtOp::Compare, {0x11, 5, 0, 0, 0, 3})
