@@ -161,7 +161,7 @@ Some mechanics the original keeps in `MM6.exe` itself, as static arrays of its i
 | Offset | Layout | What it is | Checked |
 | --- | --- | --- | --- |
 | — | 118 × 16 bytes | the pictures of houses (08) | the houses of New Sorpigal |
-| `0xC2630` | 6 × u8, 2 bytes, 6 × u8 | HP and SP of a class at level 0 (Knight 30, Cleric 20, Sorcerer 20, Paladin 25, Archer 25, Druid 20; SP 0, 10, 10, 5, 5, 10) | 8 characters in the original (08) |
+| `0xC2630` | 6 × u8, 2 bytes, 6 × u8 | HP and SP of a class at level 0 (Knight 30, Cleric 20, Sorcerer 20, Paladin 25, Archer 25, Druid 20; SP 0, 10, 10, 5, 5, 10) | 16 characters in the original (08) |
 | `0xC2640` | 18 × u8, then 18 × u8 after 2 bytes | HP and SP a level gives, by class and rank (base, first and second promotion) | 8 characters; the class descriptions of the game; mm6world.ru |
 | `0xC2668` | 6 × 7 × u8 | the statistics a class starts with (Might, Intellect, Personality, Endurance, Accuracy, Speed, Luck) | the party creation screen, all six classes |
 | `0xC2694` | 6 × 31 × u8 | what a class can do with each skill (SKILLDES.TXT order): 0 never, 1 starts with it, 2 offered at the creation of the party, 3 learned in the game | the creation screen (starting skills of all six, the offered ones of three); the GameFAQs guide and mm6world.ru for who can learn what (08) |
