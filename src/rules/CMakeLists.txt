@@ -3,6 +3,7 @@ find_package(nlohmann_json REQUIRED CONFIG)
 mm6r_add_module(rules
     SOURCES
         journeys.cpp
+        classes.cpp
         clock.cpp
         house_pictures.cpp
         movement.cpp

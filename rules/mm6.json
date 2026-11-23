@@ -27,6 +27,84 @@
     "map": "oute3.odm",
     "hour": 9
   },
+  "skills": [
+    {"key": "staff", "originalIndex": 1},
+    {"key": "sword", "originalIndex": 2},
+    {"key": "dagger", "originalIndex": 3},
+    {"key": "axe", "originalIndex": 4},
+    {"key": "spear", "originalIndex": 5},
+    {"key": "bow", "originalIndex": 6},
+    {"key": "mace", "originalIndex": 7},
+    {"key": "blaster", "originalIndex": 8},
+    {"key": "shield", "originalIndex": 9},
+    {"key": "leather", "originalIndex": 10},
+    {"key": "chain", "originalIndex": 11},
+    {"key": "plate", "originalIndex": 12},
+    {"key": "fire", "originalIndex": 13},
+    {"key": "air", "originalIndex": 14},
+    {"key": "water", "originalIndex": 15},
+    {"key": "earth", "originalIndex": 16},
+    {"key": "spirit", "originalIndex": 17},
+    {"key": "mind", "originalIndex": 18},
+    {"key": "body", "originalIndex": 19},
+    {"key": "light", "originalIndex": 20},
+    {"key": "dark", "originalIndex": 21},
+    {"key": "identify", "originalIndex": 22},
+    {"key": "merchant", "originalIndex": 23},
+    {"key": "repair", "originalIndex": 24},
+    {"key": "bodybuilding", "originalIndex": 25},
+    {"key": "meditation", "originalIndex": 26},
+    {"key": "perception", "originalIndex": 27},
+    {"key": "diplomacy", "originalIndex": 28},
+    {"key": "thievery", "originalIndex": 29},
+    {"key": "disarmtraps", "originalIndex": 30},
+    {"key": "learning", "originalIndex": 31}
+  ],
+  "classes": [
+    {
+      "key": "knight", "tiers": ["knight", "cavalier", "champion"],
+      "hitPoints": {"base": 30, "perLevel": [4, 6, 8]},
+      "spellPoints": {"base": 0, "perLevel": [0, 0, 0], "statistics": []},
+      "startStatistics": {"might": 14, "intellect": 7, "personality": 7, "endurance": 14, "accuracy": 11, "speed": 11, "luck": 9},
+      "skills": {"staff": "learned", "sword": "start", "dagger": "offered", "axe": "offered", "spear": "offered", "bow": "offered", "mace": "learned", "blaster": "learned", "shield": "offered", "leather": "start", "chain": "offered", "plate": "learned", "identify": "learned", "merchant": "learned", "repair": "learned", "bodybuilding": "offered", "perception": "offered", "diplomacy": "learned", "disarmtraps": "offered", "learning": "learned"}
+    },
+    {
+      "key": "cleric", "tiers": ["cleric", "priest", "highpriest"],
+      "hitPoints": {"base": 20, "perLevel": [2, 3, 4]},
+      "spellPoints": {"base": 10, "perLevel": [3, 4, 5], "statistics": ["personality"]},
+      "startStatistics": {"might": 7, "intellect": 9, "personality": 14, "endurance": 11, "accuracy": 11, "speed": 7, "luck": 14},
+      "skills": {"staff": "offered", "bow": "learned", "mace": "start", "blaster": "learned", "shield": "offered", "leather": "offered", "chain": "learned", "spirit": "offered", "mind": "offered", "body": "start", "light": "learned", "dark": "learned", "identify": "offered", "merchant": "learned", "repair": "offered", "bodybuilding": "learned", "meditation": "offered", "perception": "learned", "diplomacy": "offered", "disarmtraps": "learned", "learning": "learned"}
+    },
+    {
+      "key": "sorcerer", "tiers": ["sorcerer", "wizard", "archmage"],
+      "hitPoints": {"base": 20, "perLevel": [2, 3, 4]},
+      "spellPoints": {"base": 10, "perLevel": [3, 4, 5], "statistics": ["intellect"]},
+      "startStatistics": {"might": 7, "intellect": 14, "personality": 9, "endurance": 11, "accuracy": 7, "speed": 14, "luck": 11},
+      "skills": {"staff": "offered", "dagger": "start", "bow": "learned", "blaster": "learned", "leather": "offered", "fire": "start", "air": "offered", "water": "offered", "earth": "offered", "light": "learned", "dark": "learned", "identify": "offered", "merchant": "learned", "repair": "offered", "bodybuilding": "learned", "meditation": "offered", "perception": "learned", "diplomacy": "offered", "disarmtraps": "learned", "learning": "learned"}
+    },
+    {
+      "key": "paladin", "tiers": ["paladin", "crusader", "hero"],
+      "hitPoints": {"base": 25, "perLevel": [3, 4, 5]},
+      "spellPoints": {"base": 5, "perLevel": [1, 2, 3], "statistics": ["personality"]},
+      "startStatistics": {"might": 14, "intellect": 7, "personality": 14, "endurance": 11, "accuracy": 11, "speed": 9, "luck": 7},
+      "skills": {"staff": "learned", "sword": "start", "dagger": "offered", "axe": "learned", "spear": "offered", "bow": "learned", "mace": "offered", "blaster": "learned", "shield": "offered", "leather": "offered", "chain": "offered", "plate": "learned", "spirit": "start", "mind": "learned", "body": "learned", "identify": "learned", "merchant": "learned", "repair": "learned", "bodybuilding": "learned", "meditation": "learned", "perception": "offered", "diplomacy": "offered", "disarmtraps": "offered", "learning": "learned"}
+    },
+    {
+      "key": "archer", "tiers": ["archer", "battlemage", "warriormage"],
+      "hitPoints": {"base": 25, "perLevel": [3, 4, 5]},
+      "spellPoints": {"base": 5, "perLevel": [1, 2, 3], "statistics": ["intellect"]},
+      "startStatistics": {"might": 9, "intellect": 14, "personality": 7, "endurance": 11, "accuracy": 14, "speed": 11, "luck": 7},
+      "skills": {"staff": "learned", "sword": "offered", "dagger": "offered", "axe": "offered", "spear": "learned", "bow": "start", "mace": "learned", "blaster": "learned", "leather": "offered", "chain": "learned", "fire": "offered", "air": "start", "water": "learned", "earth": "learned", "identify": "offered", "merchant": "learned", "repair": "learned", "bodybuilding": "learned", "meditation": "learned", "perception": "offered", "diplomacy": "offered", "disarmtraps": "offered", "learning": "learned"}
+    },
+    {
+      "key": "druid", "tiers": ["druid", "greatdruid", "archdruid"],
+      "hitPoints": {"base": 20, "perLevel": [2, 3, 4]},
+      "spellPoints": {"base": 10, "perLevel": [3, 4, 5], "statistics": ["intellect", "personality"]},
+      "startStatistics": {"might": 7, "intellect": 14, "personality": 14, "endurance": 11, "accuracy": 7, "speed": 11, "luck": 9},
+      "skills": {"staff": "start", "dagger": "learned", "bow": "learned", "mace": "offered", "blaster": "learned", "shield": "learned", "leather": "offered", "fire": "learned", "air": "learned", "water": "offered", "earth": "start", "spirit": "offered", "mind": "learned", "body": "offered", "identify": "offered", "merchant": "learned", "repair": "offered", "bodybuilding": "learned", "meditation": "offered", "perception": "learned", "diplomacy": "learned", "disarmtraps": "learned", "learning": "offered"}
+    }
+  ],
+  "statisticEffects": [[500, 30], [400, 25], [350, 20], [300, 19], [275, 18], [250, 17], [225, 16], [200, 15], [175, 14], [150, 13], [125, 12], [100, 11], [75, 10], [50, 9], [40, 8], [35, 7], [30, 6], [25, 5], [21, 4], [19, 3], [17, 2], [15, 1], [13, 0], [11, -1], [9, -2], [7, -3], [5, -4], [3, -5], [0, -6]],
   "housePictures": [
     {"video": "blcksrch", "panel": 22, "portrait": 505},
     {"video": "Blcksmid", "panel": 13, "portrait": 506},

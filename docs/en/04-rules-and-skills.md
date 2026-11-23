@@ -146,6 +146,16 @@ JSON + JSON Schema (`rules/schema/`). Objects are addressed by text keys; numeri
 
 Merge semantics — JSON Merge Patch (RFC 7396, `nlohmann::json::merge_patch`): objects are merged, arrays are replaced wholesale, `null` removes an entry.
 
+## Classes in `rules/mm6.json` (M7)
+
+The first part of the model that holds real values: the skills, classes and steps of statistics of the exe (03), read by `rules::loadCharacterRules` (`src/rules/classes.h`).
+
+- `skills`: an array of `{key, originalIndex}`, the row of SKILLDES.TXT with the name and description; the 31 skills in the order of that file.
+- `classes`: an array, in the order of the exe and of Class.txt (whose row of tier t of class i is 1 + 3i + t), of `{key, tiers, hitPoints, spellPoints, startStatistics, skills}`; `hitPoints` and `spellPoints` are `{base, perLevel: [tier 0, 1, 2]}`, `spellPoints.statistics` the statistics whose effects give SP (none for a Knight, both Intellect and Personality for a Druid, measured in the original, 08); `skills` maps a skill to `start`, `offered` (may be picked at the creation of the party) or `learned` (in the game only), and a skill not named is one the class never has.
+- `statisticEffects`: `[from, effect]` steps, highest first, the last from 0.
+
+HP = `hitPoints.base` + `hitPoints.perLevel[tier]` × (level + the effect of Endurance); SP the same with the sum of the effects of `spellPoints.statistics` (08). Skills, items and conditions do not enter yet: what Meditation and Bodybuilding add is open (open-questions.md). In the `mm6` profile a class that has a skill can take it to Master (the caps above); this, and the trainers, are the next part.
+
 ## Layers
 
 1. The player's original data — names and descriptions of skills and classes.

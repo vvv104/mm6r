@@ -165,10 +165,10 @@ Some mechanics the original keeps in `MM6.exe` itself, as static arrays of its i
 | `0xC2640` | 18 × u8, then 18 × u8 after 2 bytes | HP and SP a level gives, by class and rank (base, first and second promotion) | 8 characters; the class descriptions of the game; mm6world.ru |
 | `0xC2668` | 6 × 7 × u8 | the statistics a class starts with (Might, Intellect, Personality, Endurance, Accuracy, Speed, Luck) | the party creation screen, all six classes |
 | `0xC2694` | 6 × 31 × u8 | what a class can do with each skill (SKILLDES.TXT order): 0 never, 1 starts with it, 2 offered at the creation of the party, 3 learned in the game | the creation screen (starting skills of all six, the offered ones of three); the GameFAQs guide and mm6world.ru for who can learn what (08) |
-| `0xC2860` | 29 × i16, then 29 × i8 | the steps of a statistic and their effect: 500, 400, 350, 300, 275, 250, 225, 200, 175, 150, 125, 100, 75, 50, 40, 35, 30, 25, 21, 19, 17, 15, 13, 11, 9, 7, 5, 3, 0 give 30, 25, 20, 19 … 1, 0, −1 … −6 | Attack and Shoot of the character window; HP and SP of 8 characters; mm6world.ru |
+| `0xC2860` | 29 × i16, then 29 × i8 after 2 bytes | the steps of a statistic and their effect: 500, 400, 350, 300, 275, 250, 225, 200, 175, 150, 125, 100, 75, 50, 40, 35, 30, 25, 21, 19, 17, 15, 13, 11, 9, 7, 5, 3, 0 give 30, 25, 20, 19 … 1, 0, −1 … −6 | Attack and Shoot of the character window; HP and SP of 8 characters; mm6world.ru |
 | `0xC3F20` | 36 × 32 bytes, then 20 × 3 × u8 at `0xC43A0` | the journeys of stables and boats (08) | the coach of New Sorpigal; the walkthroughs |
 
-The rest of the 44 KB is still to map (09).
+The skills, classes and steps of statistics are in `rules/mm6.json` (`skills`, `classes`, `statisticEffects`, 04). The rest of the 44 KB is still to map (09).
 
 ## Original saves
 

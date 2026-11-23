@@ -77,6 +77,7 @@ add_executable(mm6r_tests
     unit/rules/test_house_pictures.cpp
     unit/rules/test_new_game.cpp
     unit/rules/test_journeys.cpp
+    unit/rules/test_classes.cpp
     unit/rules/test_travel.cpp
 )
 find_package(SDL3 REQUIRED CONFIG)
