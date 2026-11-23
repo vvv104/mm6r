@@ -1,1 +1,15 @@
-mm6r_add_module(ui DEPS mm6r::core mm6r::assets mm6r::render mm6r::game)
+find_package(nlohmann_json REQUIRED CONFIG)
+
+mm6r_add_module(ui
+    SOURCES
+        layout.cpp
+        strings.cpp
+    DEPS
+        mm6r::core
+        mm6r::assets
+        mm6r::render
+        mm6r::game
+)
+
+# nlohmann/json stays an implementation detail of the layout and strings readers.
+target_link_libraries(mm6r_ui PRIVATE nlohmann_json::nlohmann_json)

@@ -1,0 +1,128 @@
+#include "mm6r/ui/layout.h"
+#include "mm6r/ui/strings.h"
+
+#include <doctest/doctest.h>
+
+#include <map>
+#include <memory>
+#include <optional>
+#include <ostream>
+#include <string>
+#include <string_view>
+#include <utility>
+
+using mm6r::Vec2;
+using mm6r::ui::arrange;
+using mm6r::ui::Bindings;
+using mm6r::ui::buttonAt;
+using mm6r::ui::Node;
+using mm6r::ui::parseLayout;
+using mm6r::ui::resolveText;
+using mm6r::ui::Strings;
+
+namespace {
+
+constexpr const char* kWindow = R"({
+  "id": "window", "size": [460, 344],
+  "children": [
+    {"type": "image", "id": "frame", "image": "fr_stats", "offset": [8, 8], "size": [443, 295]},
+    {"type": "label", "id": "name", "text": "{character.name} the {character.class}", "offset": [20, 12],
+     "size": [200, 16], "color": "#FFFF9C"},
+    {"type": "button", "id": "exit", "image": "buttexi1", "command": "close", "anchor": "bottomRight",
+     "pivot": "bottomRight", "offset": [-4, -4], "size": [64, 32]},
+    {"type": "label", "id": "hidden", "text": "x", "visibleIf": "{character.weak}"},
+    {"type": "panel", "id": "row", "offset": [0, 100], "size": [100, 20], "children": [
+      {"type": "label", "id": "value", "text": "17", "align": "right", "anchor": "right", "pivot": "right",
+       "size": [30, 0]}]}
+  ]})";
+
+// What a model knows, by path.
+struct Values {
+    std::shared_ptr<const std::map<std::string, std::string, std::less<>>> known;
+
+    std::optional<std::string> operator()(std::string_view path) const {
+        const auto found = known->find(path);
+        return found == known->end() ? std::nullopt : std::optional<std::string>(found->second);
+    }
+};
+
+Bindings model(std::map<std::string, std::string, std::less<>> values) {
+    return Values{
+        .known = std::make_shared<const std::map<std::string, std::string, std::less<>>>(std::move(values))};
+}
+
+} // namespace
+
+TEST_CASE("parseLayout reads a tree of widgets") {
+    const auto layout = parseLayout(kWindow, "window.json");
+    REQUIRE(layout.ok());
+    const auto& root = layout.value();
+    CHECK(root.type == Node::Type::Panel);
+    REQUIRE(root.children.size() == 5);
+    CHECK(root.children[0].type == Node::Type::Image);
+    CHECK(root.children[0].image == "fr_stats");
+    CHECK(root.children[1].color == 0xFFFF9CFFU);
+    CHECK(root.children[2].command == "close");
+    CHECK(root.children[2].anchor == Vec2(1.0f, 1.0f));
+    CHECK(root.children[4].children[0].align == Node::Align::Right);
+    CHECK(mm6r::ui::findNode(root, "value") == root.children[4].children.data());
+    CHECK(mm6r::ui::findNode(root, "none") == nullptr);
+}
+
+TEST_CASE("parseLayout names the field that is wrong") {
+    const auto context = [](const char* json) { return parseLayout(json, "w.json").error().context; };
+    CHECK(context("[") == "w.json");
+    CHECK(context(R"({"type": "box"})") == "w.json: type");
+    CHECK(context(R"({"children": [{"size": [1]}]})") == "w.json: children[0].size");
+    CHECK(context(R"({"anchor": "middle"})") == "w.json: anchor");
+    CHECK(context(R"({"children": [{}, {"color": "red"}]})") == "w.json: children[1].color");
+    CHECK(context(R"({"type": "label", "align": "justify"})") == "w.json: align");
+}
+
+TEST_CASE("arrange places nodes by anchor, pivot and scale") {
+    const auto root = parseLayout(kWindow, "window.json").value();
+    const auto placed = arrange(root, Vec2(100.0f, 50.0f), Vec2(920.0f, 688.0f), 2.0f, model({}));
+    // The root, frame, name, exit, row and value: the hidden label is left out.
+    REQUIRE(placed.size() == 6);
+    CHECK(placed[0].node == &root);
+    CHECK(placed[0].position == Vec2(100.0f, 50.0f));
+    CHECK(placed[0].size == Vec2(920.0f, 688.0f));
+    CHECK(placed[1].position == Vec2(116.0f, 66.0f));
+    CHECK(placed[1].size == Vec2(886.0f, 590.0f));
+    // Bottom right of the window, 4 units in.
+    CHECK(placed[3].position == Vec2(100.0f + 920.0f - 8.0f - 128.0f, 50.0f + 688.0f - 8.0f - 64.0f));
+    // A size of 0 takes the parent's; the right edge of the row.
+    CHECK(placed[5].position == Vec2(100.0f + 200.0f - 60.0f, 250.0f));
+    CHECK(placed[5].size == Vec2(60.0f, 40.0f));
+    CHECK(arrange(root, Vec2(0.0f), Vec2(460.0f, 344.0f), 1.0f, model({{"character.weak", "yes"}})).size() ==
+          7);
+    CHECK(arrange(root, Vec2(0.0f), Vec2(460.0f, 344.0f), 1.0f, model({{"character.weak", "0"}})).size() ==
+          6);
+}
+
+TEST_CASE("buttonAt finds the button under a point") {
+    const auto root = parseLayout(kWindow, "window.json").value();
+    const auto placed = arrange(root, Vec2(0.0f), Vec2(460.0f, 344.0f), 1.0f, model({}));
+    const auto* exit = buttonAt(placed, Vec2(420.0f, 320.0f));
+    REQUIRE(exit != nullptr);
+    CHECK(exit->node->command == "close");
+    CHECK(buttonAt(placed, Vec2(20.0f, 20.0f)) == nullptr);
+}
+
+TEST_CASE("Strings reads nested keys; resolveText fills bindings") {
+    const auto strings =
+        Strings::parse(R"({"menu": {"quit": "Quit", "new": "New game"}, "ok": "OK"})", "en.json");
+    REQUIRE(strings.ok());
+    CHECK(strings.value().get("menu.quit") == "Quit");
+    CHECK(strings.value().get("ok") == "OK");
+    CHECK(strings.value().has("menu.new"));
+    CHECK(strings.value().get("menu.load") == "[menu.load]");
+    CHECK_FALSE(Strings::parse(R"({"a": 1})", "en.json").ok());
+    const auto values = model({{"character.name", "Roderick"}, {"character.class", "Paladin"}});
+    CHECK(resolveText("@menu.quit", strings.value(), values) == "Quit");
+    CHECK(resolveText("{character.name} the {character.class}", strings.value(), values) ==
+          "Roderick the Paladin");
+    CHECK(resolveText("{unknown}!", strings.value(), values) == "!");
+    CHECK(resolveText("{{x}}", strings.value(), values) == "{x}");
+    CHECK(resolveText("plain", strings.value(), values) == "plain");
+}

@@ -1,0 +1,247 @@
+#include "mm6r/ui/layout.h"
+
+#include <nlohmann/json.hpp>
+
+#include <array>
+#include <charconv>
+#include <format>
+#include <utility>
+
+namespace mm6r::ui {
+
+using core::makeError;
+using core::Result;
+
+namespace {
+
+constexpr std::array<std::pair<std::string_view, Node::Type>, 4> kTypes = {{
+    {"panel", Node::Type::Panel},
+    {"image", Node::Type::Image},
+    {"label", Node::Type::Label},
+    {"button", Node::Type::Button},
+}};
+
+constexpr std::array<std::pair<std::string_view, Vec2>, 9> kPoints = {{
+    {"topLeft", Vec2(0.0f, 0.0f)},
+    {"top", Vec2(0.5f, 0.0f)},
+    {"topRight", Vec2(1.0f, 0.0f)},
+    {"left", Vec2(0.0f, 0.5f)},
+    {"center", Vec2(0.5f, 0.5f)},
+    {"right", Vec2(1.0f, 0.5f)},
+    {"bottomLeft", Vec2(0.0f, 1.0f)},
+    {"bottom", Vec2(0.5f, 1.0f)},
+    {"bottomRight", Vec2(1.0f, 1.0f)},
+}};
+
+constexpr std::array<std::pair<std::string_view, Node::Align>, 3> kAligns = {{
+    {"left", Node::Align::Left},
+    {"center", Node::Align::Center},
+    {"right", Node::Align::Right},
+}};
+
+template <typename T, std::size_t N>
+std::optional<T> lookUp(const std::array<std::pair<std::string_view, T>, N>& names,
+                        const nlohmann::json& value) {
+    if (!value.is_string()) {
+        return std::nullopt;
+    }
+    const auto name = value.get<std::string>();
+    for (const auto& [key, result] : names) {
+        if (key == name) {
+            return result;
+        }
+    }
+    return std::nullopt;
+}
+
+std::optional<Vec2> pair(const nlohmann::json& value) {
+    if (!value.is_array() || value.size() != 2 || !value[0].is_number() || !value[1].is_number()) {
+        return std::nullopt;
+    }
+    return Vec2(value[0].get<float>(), value[1].get<float>());
+}
+
+std::optional<std::uint32_t> colour(const nlohmann::json& value) {
+    if (!value.is_string()) {
+        return std::nullopt;
+    }
+    const auto text = value.get<std::string>();
+    constexpr std::size_t kRgb = 7;
+    constexpr std::size_t kRgba = 9;
+    if ((text.size() != kRgb && text.size() != kRgba) || text[0] != '#') {
+        return std::nullopt;
+    }
+    std::uint32_t parsed = 0;
+    const auto* end = text.data() + text.size();
+    const auto [ptr, error] = std::from_chars(text.data() + 1, end, parsed, 16);
+    if (error != std::errc() || ptr != end) {
+        return std::nullopt;
+    }
+    constexpr std::uint32_t kOpaque = 0xFF;
+    return text.size() == kRgb ? ((parsed << 8U) | kOpaque) : parsed;
+}
+
+Result<Node> readNode(const nlohmann::json& json, const std::string& where) {
+    const auto at = [&](std::string_view field) {
+        return where.ends_with(":") ? std::format("{} {}", where, field) : std::format("{}.{}", where, field);
+    };
+    const auto whole = where.ends_with(":") ? where.substr(0, where.size() - 1) : where;
+    if (!json.is_object()) {
+        return makeError("an object is required", whole);
+    }
+    Node node;
+    const auto field = [&](const char* name) { return json.find(name); };
+    if (const auto it = field("type"); it != json.end()) {
+        const auto type = lookUp(kTypes, *it);
+        if (!type) {
+            return makeError("panel, image, label or button is required", at("type"));
+        }
+        node.type = *type;
+    }
+    for (const auto& [name, out] :
+         {std::pair{"id", &node.id}, std::pair{"image", &node.image}, std::pair{"text", &node.text},
+          std::pair{"command", &node.command}, std::pair{"visibleIf", &node.visibleIf}}) {
+        if (const auto it = field(name); it != json.end()) {
+            if (!it->is_string()) {
+                return makeError("a string is required", at(name));
+            }
+            *out = it->get<std::string>();
+        }
+    }
+    for (const auto& [name, out] : {std::pair{"anchor", &node.anchor}, std::pair{"pivot", &node.pivot}}) {
+        if (const auto it = field(name); it != json.end()) {
+            const auto point = it->is_string() ? lookUp(kPoints, *it) : pair(*it);
+            if (!point) {
+                return makeError("two numbers or a named point (topLeft ... bottomRight) are required",
+                                 at(name));
+            }
+            *out = *point;
+        }
+    }
+    for (const auto& [name, out] : {std::pair{"offset", &node.offset}, std::pair{"size", &node.size}}) {
+        if (const auto it = field(name); it != json.end()) {
+            const auto value = pair(*it);
+            if (!value) {
+                return makeError("two numbers are required", at(name));
+            }
+            *out = *value;
+        }
+    }
+    if (const auto it = field("align"); it != json.end()) {
+        const auto align = lookUp(kAligns, *it);
+        if (!align) {
+            return makeError("left, center or right is required", at("align"));
+        }
+        node.align = *align;
+    }
+    if (const auto it = field("color"); it != json.end()) {
+        const auto value = colour(*it);
+        if (!value) {
+            return makeError("#RRGGBB or #RRGGBBAA is required", at("color"));
+        }
+        node.color = *value;
+    }
+    if (const auto it = field("visible"); it != json.end()) {
+        if (!it->is_boolean()) {
+            return makeError("true or false is required", at("visible"));
+        }
+        node.visible = it->get<bool>();
+    }
+    if (const auto it = field("children"); it != json.end()) {
+        if (!it->is_array()) {
+            return makeError("an array is required", at("children"));
+        }
+        for (std::size_t i = 0; i < it->size(); ++i) {
+            auto child = readNode((*it)[i], std::format("{}[{}]", at("children"), i));
+            if (!child) {
+                return child.error();
+            }
+            node.children.push_back(std::move(child).value());
+        }
+    }
+    return node;
+}
+
+bool shown(const Node& node, const Bindings& bindings) {
+    if (!node.visible) {
+        return false;
+    }
+    if (node.visibleIf.empty()) {
+        return true;
+    }
+    auto path = std::string_view(node.visibleIf);
+    if (path.size() >= 2 && path.front() == '{' && path.back() == '}') {
+        path = path.substr(1, path.size() - 2);
+    }
+    const auto value = bindings ? bindings(path) : std::nullopt;
+    return value && !value->empty() && *value != "0" && *value != "false";
+}
+
+void place(const Node& node, Vec2 parentPosition, Vec2 parentSize, float scale, const Bindings& bindings,
+           std::vector<Placed>& out) {
+    if (!shown(node, bindings)) {
+        return;
+    }
+    const Vec2 size(node.size.x > 0.0f ? node.size.x * scale : parentSize.x,
+                    node.size.y > 0.0f ? node.size.y * scale : parentSize.y);
+    const Vec2 position =
+        parentPosition + (node.anchor * parentSize) + (node.offset * scale) - (node.pivot * size);
+    out.push_back({.node = &node, .position = position, .size = size});
+    for (const auto& child : node.children) {
+        place(child, position, size, scale, bindings, out);
+    }
+}
+
+const Node* find(const Node& node, std::string_view id) {
+    if (node.id == id) {
+        return &node;
+    }
+    for (const auto& child : node.children) {
+        if (const auto* found = find(child, id)) {
+            return found;
+        }
+    }
+    return nullptr;
+}
+
+} // namespace
+
+Result<Node> parseLayout(std::string_view json, std::string_view source) {
+    const auto root = nlohmann::json::parse(json, nullptr, /*allow_exceptions=*/false);
+    if (root.is_discarded()) {
+        return makeError("not JSON", std::string(source));
+    }
+    return readNode(root, std::format("{}:", source));
+}
+
+std::vector<Placed> arrange(const Node& root, Vec2 position, Vec2 size, float scale,
+                            const Bindings& bindings) {
+    std::vector<Placed> out;
+    if (!shown(root, bindings)) {
+        return out;
+    }
+    out.push_back({.node = &root, .position = position, .size = size});
+    for (const auto& child : root.children) {
+        place(child, position, size, scale, bindings, out);
+    }
+    return out;
+}
+
+const Placed* buttonAt(const std::vector<Placed>& placed, Vec2 point) {
+    for (auto it = placed.rbegin(); it != placed.rend(); ++it) {
+        if (it->node->type != Node::Type::Button) {
+            continue;
+        }
+        const auto end = it->position + it->size;
+        if (point.x >= it->position.x && point.y >= it->position.y && point.x < end.x && point.y < end.y) {
+            return &*it;
+        }
+    }
+    return nullptr;
+}
+
+const Node* findNode(const Node& root, std::string_view id) {
+    return find(root, id);
+}
+
+} // namespace mm6r::ui
