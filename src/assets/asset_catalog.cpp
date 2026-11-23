@@ -155,6 +155,19 @@ Result<AssetCatalog> AssetCatalog::open(const std::filesystem::path& gameDir) {
     if (!monsters) {
         return monsters.error();
     }
+    // The object kinds; a data directory without the table has none.
+    data::ObjectList objects;
+    if (icons.value().find("dobjlist.bin") != nullptr) {
+        const auto dobjlist = dataFile(icons.value(), "dobjlist.bin");
+        if (!dobjlist) {
+            return dobjlist.error();
+        }
+        auto parsed = data::ObjectList::parse(dobjlist.value());
+        if (!parsed) {
+            return parsed.error();
+        }
+        objects = std::move(parsed).value();
+    }
     const auto dtile = dataFile(icons.value(), "dtile.bin");
     if (!dtile) {
         return dtile.error();
@@ -198,6 +211,7 @@ Result<AssetCatalog> AssetCatalog::open(const std::filesystem::path& gameDir) {
                         Tables{.textureFrames = std::move(textureFrames).value(),
                                .decorations = std::move(decorations).value(),
                                .monsters = std::move(monsters).value(),
+                               .objects = std::move(objects),
                                .tiles = std::move(tiles).value(),
                                .mapStats = std::move(mapStats)},
                         std::move(videos));

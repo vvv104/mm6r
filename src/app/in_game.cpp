@@ -106,6 +106,7 @@ core::Result<void> InGame::showMap() {
         return view.error();
     }
     m_view = std::move(view).value();
+    showGround();
     m_mapSeconds = 0.0;
     m_shownLoads = m_world.mapLoads();
     m_message.clear();
@@ -113,6 +114,15 @@ core::Result<void> InGame::showMap() {
     m_previous = m_world.party();
     placeCamera();
     return {};
+}
+
+void InGame::showGround() {
+    std::vector<assets::ObjectSprite> objects;
+    for (const auto& item : m_world.groundItems()) {
+        objects.push_back({.position = item.position, .kind = item.kind, .sector = item.sector});
+    }
+    m_view->setObjects(objects);
+    m_shownGround = m_world.groundChanges();
 }
 
 bool InGame::offersJourneys() const {
@@ -356,6 +366,10 @@ core::Result<void> InGame::update(float seconds) {
     }
     const std::span<const Vec3> vertices =
         m_world.doors() != nullptr ? m_world.doors()->vertices() : std::span<const Vec3>{};
+    // An item picked up leaves the ground.
+    if (m_world.groundChanges() != m_shownGround) {
+        showGround();
+    }
     m_view->update(m_camera, m_aspect, m_world.clock().hour(), vertices, m_options);
     return {};
 }

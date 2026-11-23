@@ -56,6 +56,18 @@ std::string openingHours(const data::NumberedText& text, int opens, int closes) 
     return out;
 }
 
+// GLOBAL.TXT: "You found an item (%s)!".
+constexpr std::size_t kFoundItemText = 471;
+
+// `text` with its first %s replaced by `value`; empty without a text.
+std::string withValue(std::string_view text, std::string_view value) {
+    std::string out(text);
+    if (const auto at = out.find("%s"); at != std::string::npos) {
+        out.replace(at, 2, value);
+    }
+    return out;
+}
+
 // The states of SetDoorState (assumed from the scripts, open-questions.md).
 constexpr std::uint8_t kDoorClose = 0;
 constexpr std::uint8_t kDoorOpen = 1;
@@ -82,6 +94,9 @@ public:
             break;
         case data::EvtOp::SpeakInHouse:
             enter(uint32At(step, 0));
+            break;
+        case data::EvtOp::OpenChest:
+            m_world->openChest(static_cast<std::size_t>(step.args[0]));
             break;
         case data::EvtOp::MoveToMap:
             if (const auto move = data::moveToMapOf(step); move && !m_world->m_loading) {
@@ -231,6 +246,34 @@ Result<void> World::load(std::string_view file, std::optional<Placement> placeme
     m_messages.clear();
     m_house.reset();
     m_timers.clear();
+    // Its items on the ground and in chests, from its state.
+    std::span<const data::DlvObject> objects;
+    std::span<const data::DlvChest> chests;
+    if (const auto* map = indoor()) {
+        objects = map->state.objects;
+        chests = map->state.chests;
+    } else if (const auto* land = outdoor()) {
+        objects = land->state.objects;
+        chests = land->state.chests;
+    }
+    m_ground.clear();
+    for (const auto& object : objects) {
+        auto kind = object.kind;
+        if (const auto* item = m_maps->items().find(object.item); kind == 0 && item != nullptr) {
+            kind = item->sprite;
+        }
+        m_ground.push_back(
+            {.position = {static_cast<float>(object.position[0]), static_cast<float>(object.position[1]),
+                          static_cast<float>(object.position[2])},
+             .item = object.item,
+             .kind = kind,
+             .sector = object.sector > 0 ? static_cast<std::size_t>(object.sector) : 0});
+    }
+    ++m_groundChanges;
+    m_chests.clear();
+    for (const auto& chest : chests) {
+        m_chests.push_back(data::chestItems(chest));
+    }
     // Arriving on such a face does not run its event; stepping onto it does.
     const auto standing = steppedOn();
     m_standingOn = standing ? std::optional<std::size_t>(standing->face) : std::nullopt;
@@ -272,15 +315,18 @@ const data::IndoorMapFiles* World::indoor() const noexcept {
 
 namespace {
 
-// The nearest thing along a ray and the event clicking it runs (0: none).
+// The nearest thing along a ray: the event clicking it runs (0: none), or
+// the item on the ground it is.
 struct Pick {
     float distance = 0.0f;
     std::uint16_t event = 0;
+    std::optional<std::size_t> item;
 };
 
-void consider(std::optional<Pick>& best, std::optional<float> distance, std::uint16_t event) {
+void consider(std::optional<Pick>& best, std::optional<float> distance, std::uint16_t event,
+              std::optional<std::size_t> item = std::nullopt) {
     if (distance && (!best || *distance < best->distance)) {
-        best = Pick{.distance = *distance, .event = event};
+        best = Pick{.distance = *distance, .event = event, .item = item};
     }
 }
 
@@ -309,10 +355,10 @@ void considerDecorations(std::optional<Pick>& best, std::span<const data::BlvDec
 
 } // namespace
 
-std::optional<std::uint16_t> World::eventAlong(Vec3 eye, Vec3 direction, float reach) const {
+World::Target World::targetAlong(Vec3 eye, Vec3 direction, float reach) const {
     const float length = glm::length(direction);
     if (length <= 0.0f) {
-        return std::nullopt;
+        return {};
     }
     direction /= length;
     std::optional<Pick> best;
@@ -357,29 +403,81 @@ std::optional<std::uint16_t> World::eventAlong(Vec3 eye, Vec3 direction, float r
         }
         considerDecorations(best, geometry.decorations, m_maps->decorations(), eye, direction, reach);
     }
-    if (!best || best->event == 0) {
-        return std::nullopt;
+    // The items on the ground, at the feet below the eyes: the ray meets the
+    // column of an item's radius over it, from its place up past the eyes
+    // (how the original picks what is at the feet is assumed,
+    // open-questions.md).
+    for (std::size_t i = 0; i < m_ground.size(); ++i) {
+        const auto* kind = m_maps->objects().byId(m_ground[i].kind);
+        const auto& position = m_ground[i].position;
+        if (kind == nullptr || kind->radius == 0 || position.z > eye.z || eye.z - position.z > reach) {
+            continue;
+        }
+        const float height = (eye.z - position.z) + static_cast<float>(kind->height);
+        consider(best, rayCylinder(position, static_cast<float>(kind->radius), height, eye, direction, reach),
+                 0, i);
     }
-    return best->event;
+    if (!best) {
+        return {};
+    }
+    return {.event = best->event, .item = best->item};
 }
 
 bool World::act(Vec3 eye, Vec3 direction, float reach) {
-    const auto event = eventAlong(eye, direction, reach);
-    if (!event) {
+    const auto target = targetAlong(eye, direction, reach);
+    if (target.item) {
+        const auto item = m_ground[*target.item].item;
+        m_ground.erase(m_ground.begin() + static_cast<std::ptrdiff_t>(*target.item));
+        ++m_groundChanges;
+        take(item);
+        return true;
+    }
+    if (target.event == 0) {
         return false;
     }
-    runEvent(*event);
+    runEvent(target.event);
     return true;
 }
 
+void World::take(std::int32_t item) {
+    m_bag.push_back(item);
+    const auto* known = m_maps->items().find(item);
+    const auto said = withValue(m_maps->text().at(kFoundItemText), known != nullptr ? known->name : "");
+    if (!said.empty()) {
+        m_messages.push_back(said);
+    }
+}
+
+void World::openChest(std::size_t chest) {
+    if (chest >= m_chests.size()) {
+        return;
+    }
+    std::vector<std::int32_t> left;
+    for (const auto item : m_chests[chest]) {
+        if (item > 0) {
+            take(item);
+        } else {
+            left.push_back(item);
+        }
+    }
+    m_chests[chest] = std::move(left);
+}
+
 std::optional<std::string> World::hint(Vec3 eye, Vec3 direction, float reach) const {
-    const auto event = eventAlong(eye, direction, reach);
-    if (!event) {
+    const auto target = targetAlong(eye, direction, reach);
+    if (target.item) {
+        const auto* item = m_maps->items().find(m_ground[*target.item].item);
+        if (item == nullptr || item->name.empty()) {
+            return std::nullopt;
+        }
+        return item->name;
+    }
+    if (target.event == 0) {
         return std::nullopt;
     }
     // The door of a house: its Hint holds the low byte of the house's number,
     // not a string; the hint is the house's name.
-    const auto steps = m_script.events.event(*event);
+    const auto steps = m_script.events.event(target.event);
     for (const auto& step : steps) {
         if (step.op == static_cast<std::uint8_t>(data::EvtOp::SpeakInHouse) && step.args.size() == 4) {
             const auto* house = m_maps->houses().find(uint32At(step, 0));

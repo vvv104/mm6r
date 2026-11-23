@@ -97,6 +97,28 @@ std::vector<SpritePlacement> buildOutdoorSprites(const data::OdmMap& map, const 
         [](std::size_t) { return 0.0f; });
 }
 
+std::vector<SpritePlacement> buildObjectSprites(std::span<const ObjectSprite> objects,
+                                                const data::ObjectList& kinds,
+                                                const data::SpriteFrameTable& frames,
+                                                const data::BlvMap* indoor) {
+    std::vector<SpritePlacement> sprites;
+    for (const auto& object : objects) {
+        const auto* desc = kinds.byId(object.kind);
+        if (desc == nullptr || desc->spriteFrame >= frames.frames().size()) {
+            continue;
+        }
+        SpritePlacement sprite;
+        sprite.kind = SpritePlacement::Kind::Object;
+        sprite.position = object.position;
+        sprite.firstFrame = desc->spriteFrame;
+        sprite.sector = object.sector;
+        sprite.darkness = indoor != nullptr ? darknessOf(*indoor, object.sector) : 0.0f;
+        sprite.name = desc->name;
+        sprites.push_back(std::move(sprite));
+    }
+    return sprites;
+}
+
 std::vector<PointLight> spriteLights(std::span<const SpritePlacement> sprites) {
     std::vector<PointLight> lights;
     for (const auto& sprite : sprites) {

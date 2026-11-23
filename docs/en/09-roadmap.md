@@ -86,7 +86,7 @@ Notation: `[ ]` — not done, `[x]` — done. Document references are in parenth
 - [x] `EventVM`: opcodes across the corpus of all maps, tracing (08)
 - [x] Triggers: click on a face/decoration, zones (faces stepped on), on loading the map (08)
 - [x] Timers of events (SetTimer, OnLongTimer) over the game's clock (08, open-questions.md)
-- [ ] Chests and items on the ground (pickup)
+- [x] Chests and items on the ground (pickup; into a bag until the inventory and the chest window of M7, random items generated then)
 - [x] Houses from `2devents.txt`: 2D screen, NPCs, topics, opening hours (temporary UI)
 - [ ] NPC dialogs, news, quest bits, auto notes
 - [x] Teleports between maps via events (MoveToMap; the dialog of entrances with the house screen of 06)

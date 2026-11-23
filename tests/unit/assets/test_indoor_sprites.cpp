@@ -125,6 +125,37 @@ TEST_CASE("buildIndoorSprites places decorations and monsters with their sprite 
               .size() == 1);
 }
 
+TEST_CASE("buildObjectSprites places the items on the ground with the sprites of their kinds") {
+    const auto t = tables();
+    // dobjlist.bin: kind 70 drawn with the group starting at frame 2, kind 71 with none.
+    std::vector<std::byte> bytes(4 + (2 * 52));
+    bytes[0] = std::byte{2};
+    bytes[4 + 32] = std::byte{70};
+    bytes[4 + 40] = std::byte{2};
+    bytes[4 + 52 + 32] = std::byte{71};
+    bytes[4 + 52 + 40] = std::byte{200};
+    const auto kinds = mm6r::data::ObjectList::parse(bytes);
+    REQUIRE(kinds.ok());
+    mm6r::data::BlvMap map;
+    map.sectors.resize(3);
+    map.sectors[2].darkness = 9;
+    const std::vector<mm6r::assets::ObjectSprite> objects{
+        {.position = Vec3(1.0f, 2.0f, 3.0f), .kind = 70, .sector = 2},
+        {.position = Vec3(0.0f), .kind = 71, .sector = 0}, // its frame is past the table
+        {.position = Vec3(0.0f), .kind = 5, .sector = 0},  // no such kind
+    };
+    const auto indoor = mm6r::assets::buildObjectSprites(objects, kinds.value(), t.frames, &map);
+    REQUIRE(indoor.size() == 1);
+    CHECK(indoor[0].kind == SpritePlacement::Kind::Object);
+    CHECK(indoor[0].position == Vec3(1.0f, 2.0f, 3.0f));
+    CHECK(indoor[0].firstFrame == 2);
+    CHECK(indoor[0].sector == 2);
+    CHECK(indoor[0].darkness == doctest::Approx(9.0f));
+    const auto outdoor = mm6r::assets::buildObjectSprites(objects, kinds.value(), t.frames, nullptr);
+    REQUIRE(outdoor.size() == 1);
+    CHECK(outdoor[0].darkness == doctest::Approx(0.0f));
+}
+
 TEST_CASE("spriteView counts views counter-clockwise from the front") {
     const Vec3 origin(0.0f);
     CHECK(spriteView(origin, 0.0f, {100.0f, 0.0f, 50.0f}) == 0);

@@ -114,13 +114,32 @@ public:
     // The doors of the current indoor map; null outdoors and before a map.
     [[nodiscard]] const Doors* doors() const noexcept { return m_doors ? &*m_doors : nullptr; }
 
-    // Runs the event of what a ray from `eye` along `direction` meets first
-    // within `reach`, if it is a clickable face (of an indoor map or a
-    // building) or a decoration with an event. Returns whether an event ran.
+    // Acts on what a ray from `eye` along `direction` meets first within
+    // `reach`: runs the event of a clickable face (of an indoor map or a
+    // building) or of a decoration with one, or picks up an item on the
+    // ground into the bag ("You found an item (%s)!"). Returns whether it
+    // did either.
     bool act(Vec3 eye, Vec3 direction, float reach);
 
-    // The hint of the event act would run there (its Hint record), if any.
+    // The hint of the event act would run there (its Hint record), or the
+    // name of the item it would pick up, if any.
     [[nodiscard]] std::optional<std::string> hint(Vec3 eye, Vec3 direction, float reach) const;
+
+    // An item lying on the map (its objects): its number in ITEMS.TXT, its
+    // object kind in dobjlist.bin (that of the item where the map gives
+    // none), where it lies and its sector (0 outdoors).
+    struct GroundItem {
+        Vec3 position{0.0f};
+        std::int32_t item = 0;
+        std::uint16_t kind = 0;
+        std::size_t sector = 0;
+    };
+    [[nodiscard]] std::span<const GroundItem> groundItems() const noexcept { return m_ground; }
+    // Counts every change of groundItems (a map loaded, an item picked up).
+    [[nodiscard]] std::uint32_t groundChanges() const noexcept { return m_groundChanges; }
+    // What the party has picked up and taken from chests, until it has an
+    // inventory (M7): numbers in ITEMS.TXT.
+    [[nodiscard]] std::span<const std::int32_t> bag() const noexcept { return m_bag; }
 
     // Runs event `event` of the current map's script (game/event_vm.h). A
     // question to the player is answered wrong for now: there is no way to
@@ -178,8 +197,19 @@ private:
     // Runs the events of the timers the clock has reached.
     void runTimers();
 
-    // The event of what act would click, if any.
-    [[nodiscard]] std::optional<std::uint16_t> eventAlong(Vec3 eye, Vec3 direction, float reach) const;
+    // What act would click: the event of a face or decoration, or an item
+    // on the ground (its index in m_ground); neither if nothing is clicked.
+    struct Target {
+        std::uint16_t event = 0;
+        std::optional<std::size_t> item;
+    };
+    [[nodiscard]] Target targetAlong(Vec3 eye, Vec3 direction, float reach) const;
+
+    // Puts item `item` into the bag and says so ("You found an item (%s)!").
+    void take(std::int32_t item);
+    // OpenChest: takes the items of chest `chest`; the random ones stay
+    // until items are generated (M7).
+    void openChest(std::size_t chest);
 
     // A face the party stands on that runs its event when stepped on.
     struct SteppedOn {
@@ -208,6 +238,10 @@ private:
         std::uint64_t next = 0;
     };
     std::vector<Timer> m_timers;
+    std::vector<GroundItem> m_ground;
+    std::uint32_t m_groundChanges = 0;
+    std::vector<std::vector<std::int32_t>> m_chests; // data::chestItems of each chest
+    std::vector<std::int32_t> m_bag;
     std::optional<std::uint32_t> m_house; // its number in 2DEvents.txt
     std::uint32_t m_loads = 0;            // mapLoads
     bool m_loading = false;               // in load: events do not move the party

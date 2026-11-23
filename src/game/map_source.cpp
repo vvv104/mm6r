@@ -26,10 +26,10 @@ Result<data::LodArchive> openArchive(const core::Vfs& vfs, std::string_view name
 
 LodMapSource::LodMapSource(data::LodArchive games, data::LodArchive icons, data::TileTable tiles,
                            data::DecorationList decorations, data::HouseTable houses, data::NumberedText text,
-                           People people)
+                           People people, Things things)
     : m_games(std::move(games)), m_icons(std::move(icons)), m_tiles(std::move(tiles)),
       m_decorations(std::move(decorations)), m_houses(std::move(houses)), m_text(std::move(text)),
-      m_people(std::move(people)) {}
+      m_people(std::move(people)), m_things(std::move(things)) {}
 
 namespace {
 
@@ -114,9 +114,24 @@ Result<LodMapSource> LodMapSource::open(const std::filesystem::path& gameDir) {
         return events.error();
     }
     people.talk.events = std::move(events).value();
+    Things things;
+    const auto items = tableFile(icons.value(), "items.txt");
+    if (!items) {
+        return items.error();
+    }
+    things.items = data::ItemTable::parse(items.value());
+    const auto objectBytes = dataFile(icons.value(), "dobjlist.bin");
+    if (!objectBytes) {
+        return objectBytes.error();
+    }
+    auto objects = data::ObjectList::parse(objectBytes.value());
+    if (!objects) {
+        return objects.error();
+    }
+    things.objects = std::move(objects).value();
     return LodMapSource(std::move(games).value(), std::move(icons).value(), std::move(tiles).value(),
                         std::move(decorations).value(), data::HouseTable::parse(houses.value()),
-                        data::NumberedText::parse(text.value()), std::move(people));
+                        data::NumberedText::parse(text.value()), std::move(people), std::move(things));
 }
 
 Result<data::IndoorMapFiles> LodMapSource::indoor(std::string_view name) const {

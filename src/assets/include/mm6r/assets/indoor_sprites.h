@@ -24,7 +24,7 @@ inline constexpr float kAngleUnitsPerTurn = 2048.0f;
 
 // Something drawn with a sprite where the map puts it.
 struct SpritePlacement {
-    enum class Kind : std::uint8_t { Decoration, Monster };
+    enum class Kind : std::uint8_t { Decoration, Monster, Object };
 
     Kind kind = Kind::Decoration;
     Vec3 position{0.0f};        // middle of the bottom edge, map units
@@ -33,7 +33,7 @@ struct SpritePlacement {
     std::size_t sector = 0;     // 0: in no sector
     float darkness = 0.0f;      // of its sector (indoor_lighting.h)
     float lightRadius = 0.0f;   // light it gives (decorations of ddeclist.bin); 0: none
-    std::string name;           // decoration kind or monster name, for debugging
+    std::string name;           // decoration kind, monster or object name, for debugging
 };
 
 // Sector holding a point; nullopt if none.
@@ -61,6 +61,22 @@ std::vector<SpritePlacement> buildOutdoorSprites(const data::OdmMap& map, const 
                                                  const data::DecorationList& decorations,
                                                  const data::MonsterList& monsters,
                                                  const data::SpriteFrameTable& frames);
+
+// Something lying on a map (an item on the ground): where, its object kind
+// (an id of dobjlist.bin) and its sector (0 outdoors).
+struct ObjectSprite {
+    Vec3 position{0.0f};
+    std::uint16_t kind = 0;
+    std::size_t sector = 0;
+};
+
+// The objects with the sprite groups of their kinds; those whose kind is not
+// in `kinds`, or whose group is not in `frames`, are left out. Indoors
+// (`indoor` not null) each takes the darkness of its sector.
+std::vector<SpritePlacement> buildObjectSprites(std::span<const ObjectSprite> objects,
+                                                const data::ObjectList& kinds,
+                                                const data::SpriteFrameTable& frames,
+                                                const data::BlvMap* indoor);
 
 // View 0..7 of an object at `position` facing `yaw` seen from `eye`: 0 when
 // the eye is in front of it, growing as the eye goes round it

@@ -83,6 +83,7 @@ core::Result<std::unique_ptr<MapView>> MapView::createOutdoor(const assets::Asse
     }
     view->m_sprites = assets::buildOutdoorSprites(map.geometry, &map.state, catalog.decorations(),
                                                   catalog.monsters(), catalog.frames());
+    view->m_drawList = view->m_sprites;
     if (auto billboards = createBillboards(catalog)) {
         view->m_billboards = std::move(billboards).value();
     }
@@ -113,6 +114,7 @@ core::Result<std::unique_ptr<MapView>> MapView::createIndoor(const assets::Asset
         geometry, &map.state, catalog.decorations(), catalog.monsters(), catalog.frames(),
         [&geometry](Vec3 point) { return findSector(geometry, point); });
     view->m_lights = assets::indoorLights(geometry);
+    view->m_drawList = view->m_sprites;
     const auto decorationLights = assets::spriteLights(view->m_sprites);
     view->m_lights.insert(view->m_lights.end(), decorationLights.begin(), decorationLights.end());
     if (auto billboards = createBillboards(catalog)) {
@@ -176,8 +178,15 @@ void MapView::draw(const Camera& camera, IVec2 viewport, double seconds, float h
                    .lighting = light,
                    .waterFlow = m_waterFlow});
     if (options.sprites && m_billboards) {
-        m_billboards->draw(camera, m_sprites, m_catalog->frames(), seconds, m_visible, light);
+        m_billboards->draw(camera, m_drawList, m_catalog->frames(), seconds, m_visible, light);
     }
+}
+
+void MapView::setObjects(std::span<const assets::ObjectSprite> objects) {
+    m_objects = assets::buildObjectSprites(objects, m_catalog->objects(), m_catalog->frames(),
+                                           m_indoor ? &*m_indoor : nullptr);
+    m_drawList = m_sprites;
+    m_drawList.insert(m_drawList.end(), m_objects.begin(), m_objects.end());
 }
 
 std::size_t MapView::drawnSprites() const {
