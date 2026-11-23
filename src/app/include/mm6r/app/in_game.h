@@ -42,8 +42,8 @@ public:
     start(const assets::AssetCatalog& catalog, const game::MapSource& maps, const rules::Movement& movement,
           const rules::Travel& travel, const rules::Clock& clock, const rules::NewGame& newGame,
           rules::Journeys journeys = {}, rules::HousePictures housePictures = {},
-          rules::CharacterRules characters = {},
-          std::optional<rules::PartyCreationRules> creation = std::nullopt);
+          rules::CharacterRules characters = {}, const rules::PartyCreationRules& creation = {},
+          bool createParty = false);
 
     // Gives the party its characters, gold and food (an original save's, 08).
     void setParty(game::Party party);
@@ -136,6 +136,15 @@ private:
     std::size_t m_character = 0;                        // the character it shows
 
     std::unique_ptr<CreationScreen> m_creation; // the creation screen, until the party is made
+    rules::PartyCreationRules m_creationRules;  // its faces, for the portraits
+    std::optional<ui::Node> m_partyLayout;      // the party on the main screen (ui/layouts/party.json)
+    std::optional<ui::Painter> m_partyPainter;
+    std::vector<ui::Placed> m_partyPlaced; // as last drawn
+
+    // Draws the party over the world; a click on a portrait picks its
+    // character, on the one picked opens the character window.
+    void drawParty(IVec2 viewport);
+    bool clickParty();
 
     // Handles `event` while the creation screen is shown.
     bool handleCreation(const platform::Event& event);

@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdlib>
 
 namespace mm6r::ui {
 
@@ -39,6 +40,24 @@ void Painter::draw(render::Canvas& canvas, const std::vector<Placed>& placed, fl
             if (const auto* texture = name.empty() ? nullptr : icon(name, node.colorKey)) {
                 const std::array<render::Canvas::Quad, 1> quad{{{.position = p.position, .size = p.size}}};
                 canvas.draw(*texture, quad, node.color);
+            }
+            break;
+        }
+        case Node::Type::Bar: {
+            float share = 0.0f;
+            if (const auto value = bindings ? bindings(node.valueFrom) : std::nullopt) {
+                share = std::clamp(static_cast<float>(std::atof(value->c_str())), 0.0f, 1.0f);
+            }
+            const Vec2 size(p.size.x, p.size.y * share);
+            const Vec2 position(p.position.x, p.position.y + p.size.y - size.y);
+            if (const auto* texture = node.image.empty() ? nullptr : icon(node.image, node.colorKey)) {
+                const std::array<render::Canvas::Quad, 1> quad{{{.position = position,
+                                                                 .size = size,
+                                                                 .uvMin = {0.0f, 1.0f - share},
+                                                                 .uvMax = {1.0f, 1.0f}}}};
+                canvas.draw(*texture, quad, node.color);
+            } else if (share > 0.0f) {
+                canvas.fill(position, size, colourOf(node, bindings));
             }
             break;
         }

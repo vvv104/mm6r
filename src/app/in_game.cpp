@@ -3,11 +3,14 @@
 #include "mm6r/assets/outdoor_mesh.h"
 #include "mm6r/render/renderer.h"
 #include "mm6r/ui/character_model.h"
+#include "mm6r/ui/party_model.h"
 
 #include <algorithm>
 #include <array>
 #include <format>
+#include <fstream>
 #include <initializer_list>
+#include <iterator>
 #include <random>
 #include <span>
 #include <string>
@@ -76,7 +79,7 @@ core::Result<std::unique_ptr<InGame>>
 InGame::start(const assets::AssetCatalog& catalog, const game::MapSource& maps,
               const rules::Movement& movement, const rules::Travel& travel, const rules::Clock& clock,
               const rules::NewGame& newGame, rules::Journeys journeys, rules::HousePictures housePictures,
-              rules::CharacterRules characters, std::optional<rules::PartyCreationRules> creation) {
+              rules::CharacterRules characters, const rules::PartyCreationRules& creation, bool createParty) {
     std::unique_ptr<InGame> game(new InGame(catalog, maps, movement, travel, clock));
     game->m_journeys = std::move(journeys);
     game->m_characterRules = std::move(characters);
@@ -104,10 +107,22 @@ InGame::start(const assets::AssetCatalog& catalog, const game::MapSource& maps,
         return window.error();
     }
     game->m_characterWindow = std::move(window).value();
-    if (creation) {
+    game->m_creationRules = creation;
+    {
+        const auto file = std::filesystem::path(MM6R_UI_DIR) / "layouts" / "party.json";
+        std::ifstream in(file, std::ios::binary);
+        const std::string text{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+        auto layout = ui::parseLayout(text, file.generic_string());
+        if (!layout) {
+            return layout.error();
+        }
+        game->m_partyLayout = std::move(layout).value();
+        game->m_partyPainter.emplace(catalog, *game->m_font, game->m_fontTexture);
+    }
+    if (createParty) {
         auto screen = CreationScreen::open(
             catalog, std::filesystem::path(MM6R_UI_DIR) / "layouts" / "party_creation.json",
-            game->m_characterRules, *creation, maps.text(), maps.classNames());
+            game->m_characterRules, creation, maps.text(), maps.classNames());
         if (!screen) {
             return screen.error();
         }
@@ -125,6 +140,36 @@ InGame::start(const assets::AssetCatalog& catalog, const game::MapSource& maps,
 
 void InGame::setParty(game::Party party) {
     m_world.roster() = std::move(party);
+}
+
+void InGame::drawParty(IVec2 viewport) {
+    if (!m_partyLayout || !m_partyPainter || !m_characterWindow) {
+        return;
+    }
+    const Vec2 screen(static_cast<float>(viewport.x), static_cast<float>(viewport.y));
+    constexpr Vec2 kFrame{640.0f, 480.0f};
+    const float scale = screen.y / kFrame.y;
+    const Vec2 size = kFrame * scale;
+    const Vec2 position((screen.x - size.x) / 2.0f, 0.0f);
+    const auto bindings =
+        ui::partyBindings(m_characterRules, m_maps->items(), m_world.roster(), m_creationRules, m_character);
+    m_partyPlaced = ui::arrange(*m_partyLayout, position, size, scale, bindings);
+    m_partyPainter->draw(*m_canvas, m_partyPlaced, scale, m_characterWindow->strings(), bindings);
+}
+
+bool InGame::clickParty() {
+    const auto* button = ui::buttonAt(m_partyPlaced, m_pointer);
+    constexpr std::string_view kSelect = "party.select.";
+    if (button == nullptr || !button->node->command.starts_with(kSelect)) {
+        return false;
+    }
+    const auto index = static_cast<std::size_t>(button->node->command.back() - '0');
+    if (index == m_character && m_characterWindow) {
+        m_characterOpen = true;
+        m_characterWindow->reset();
+    }
+    m_character = index;
+    return true;
 }
 
 bool InGame::handleCreation(const platform::Event& event) {
@@ -306,6 +351,9 @@ bool InGame::handleEvent(const platform::Event& event) {
         return handleCharacterWindow(event);
     }
     if (m_world.house() == nullptr || !m_houseScreen) {
+        if (event.type == Type::MouseDown && event.button == platform::MouseButton::Left && clickParty()) {
+            return true;
+        }
         if (event.type == Type::KeyDown && event.key == platform::Key::C && m_characterWindow) {
             m_characterOpen = true;
             m_characterWindow->reset();
@@ -528,6 +576,9 @@ void InGame::draw(IVec2 viewport) {
     }
     if (m_messageSeconds > 0.0f) {
         render::Renderer::text({1, 5}, m_message);
+    }
+    if (m_partyLayout) {
+        drawParty(viewport);
     }
     if (m_characterOpen && m_characterWindow) {
         const ui::CharacterTexts texts{.global = &m_maps->text(),

@@ -14,7 +14,8 @@ using core::Result;
 
 namespace {
 
-constexpr std::array<std::pair<std::string_view, Node::Type>, 5> kTypes = {{
+constexpr std::array<std::pair<std::string_view, Node::Type>, 6> kTypes = {{
+    {"bar", Node::Type::Bar},
     {"panel", Node::Type::Panel},
     {"image", Node::Type::Image},
     {"label", Node::Type::Label},
@@ -82,7 +83,7 @@ Result<Node> readNode(const nlohmann::json& json, const std::string& where) {
     if (const auto it = field("type"); it != json.end()) {
         const auto type = lookUp(kTypes, *it);
         if (!type) {
-            return makeError("panel, image, label, button or stack is required", at("type"));
+            return makeError("panel, image, label, button, stack or bar is required", at("type"));
         }
         node.type = *type;
     }
@@ -90,7 +91,7 @@ Result<Node> readNode(const nlohmann::json& json, const std::string& where) {
          {std::pair{"id", &node.id}, std::pair{"image", &node.image}, std::pair{"text", &node.text},
           std::pair{"command", &node.command}, std::pair{"visibleIf", &node.visibleIf},
           std::pair{"colorFrom", &node.colorFrom}, std::pair{"after", &node.after},
-          std::pair{"imageFrom", &node.imageFrom}}) {
+          std::pair{"imageFrom", &node.imageFrom}, std::pair{"valueFrom", &node.valueFrom}}) {
         if (const auto it = field(name); it != json.end()) {
             if (!it->is_string()) {
                 return makeError("a string is required", at(name));

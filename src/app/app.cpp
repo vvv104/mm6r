@@ -171,10 +171,9 @@ int run(int argc, char** argv) {
     if (!renderer) {
         return fail(renderer.error());
     }
-    auto game =
-        InGame::start(catalog.value(), maps.value(), rules.movement, rules.travel, rules.clock, rules.newGame,
-                      std::move(rules.journeys), std::move(rules.housePictures), rules.characters,
-                      args.party.empty() ? std::optional(rules.creation) : std::nullopt);
+    auto game = InGame::start(catalog.value(), maps.value(), rules.movement, rules.travel, rules.clock,
+                              rules.newGame, std::move(rules.journeys), std::move(rules.housePictures),
+                              rules.characters, rules.creation, args.party.empty());
     if (!game) {
         return fail(game.error());
     }

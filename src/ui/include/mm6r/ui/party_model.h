@@ -1,0 +1,32 @@
+#pragma once
+
+#include "mm6r/ui/layout.h"
+
+#include <cstddef>
+
+namespace mm6r::data {
+class ItemTable;
+} // namespace mm6r::data
+
+namespace mm6r::game {
+struct Party;
+} // namespace mm6r::game
+
+namespace mm6r::rules {
+struct CharacterRules;
+struct PartyCreationRules;
+} // namespace mm6r::rules
+
+namespace mm6r::ui {
+
+// The bindings of the party on the main screen (06):
+//   party.<i>.face              the icon of character i's face (its set's first picture)
+//   party.<i>.hp, party.<i>.sp  current over full, 0 to 1
+//   party.<i>.hp.state          high (over half), half (over a quarter) or low
+//   party.<i>.selected          "1" for the selected character
+//   party.<i>.present           "1" when the character exists (has a name)
+[[nodiscard]] Bindings partyBindings(const rules::CharacterRules& rules, const data::ItemTable& items,
+                                     const game::Party& party, const rules::PartyCreationRules& creation,
+                                     std::size_t selected);
+
+} // namespace mm6r::ui

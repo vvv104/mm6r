@@ -7,6 +7,7 @@ mm6r_add_module(ui
         painter.cpp
         character_model.cpp
         creation_model.cpp
+        party_model.cpp
     DEPS
         mm6r::core
         mm6r::assets

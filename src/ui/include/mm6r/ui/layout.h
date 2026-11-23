@@ -20,7 +20,9 @@ namespace mm6r::ui {
 struct Node {
     // A Stack puts its shown children one under another, each `offset.y`
     // below the end of the one before (their own `size.y` tall).
-    enum class Type : std::uint8_t { Panel, Image, Label, Button, Stack };
+    // A Bar fills itself from the bottom by the share `valueFrom` gives (0 to
+    // 1), with the bottom of its image or with its colour.
+    enum class Type : std::uint8_t { Panel, Image, Label, Button, Stack, Bar };
     enum class Align : std::uint8_t { Left, Center, Right };
 
     Type type = Type::Panel;
@@ -32,6 +34,7 @@ struct Node {
     std::string image;     // an icon of icons.lod (Image, Button)
     std::string imageFrom; // a binding that names the icon in place of `image`; empty: none
     bool colorKey = false; // the icon's palette index 0 is transparent though not flagged
+    std::string valueFrom; // a Bar: the binding of its share, 0 to 1
     std::string text;      // what a Label shows: "@key" a string of lang/*.json, "{path}" a binding
     Align align = Align::Left;
     std::uint32_t color = 0xFFFFFFFF; // 0xRRGGBBAA
@@ -45,12 +48,12 @@ struct Node {
 };
 
 // Reads a layout: a JSON object for the root node. Fields of a node: `type`
-// (panel, image, label, button, stack), `id`, `anchor` and `pivot` (two numbers or
+// (panel, image, label, button, stack, bar), `id`, `anchor` and `pivot` (two numbers or
 // one of topLeft, top, topRight, left, center, right, bottomLeft, bottom,
 // bottomRight), `offset` and `size` (two numbers), `image`, `imageFrom`, `text`, `align`
 // (left, center, right), `color` ("#RRGGBB" or "#RRGGBBAA"), `command`,
-// `colorFrom` and `colors` (names to colours), `after`, `colorKey`, `visible`, `visibleIf`, `children`.
-// `source` names it in errors, with the path of the field.
+// `colorFrom` and `colors` (names to colours), `after`, `colorKey`, `valueFrom`, `visible`, `visibleIf`,
+// `children`. `source` names it in errors, with the path of the field.
 [[nodiscard]] core::Result<Node> parseLayout(std::string_view json, std::string_view source);
 
 // A colour "#RRGGBB" or "#RRGGBBAA" as 0xRRGGBBAA; nullopt for anything else.
