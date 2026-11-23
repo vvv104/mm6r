@@ -7,6 +7,7 @@ mm6r_add_module(rules
         character.cpp
         ruleset.cpp
         inventory.cpp
+        item_generation.cpp
         clock.cpp
         house_pictures.cpp
         movement.cpp

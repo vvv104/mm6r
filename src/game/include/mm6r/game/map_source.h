@@ -3,6 +3,7 @@
 #include "mm6r/core/result.h"
 #include "mm6r/data/evt.h"
 #include "mm6r/data/house_table.h"
+#include "mm6r/data/item_bonus_tables.h"
 #include "mm6r/data/item_table.h"
 #include "mm6r/data/lod_archive.h"
 #include "mm6r/data/map_files.h"
@@ -24,6 +25,8 @@ struct MapScript {
     data::EvtScript events;
     std::vector<std::string> strings;
 };
+
+struct ItemBonusTables;
 
 // Where the world reads maps from: the original's games.lod, or a fake in
 // tests. `name` has no extension; any letter case.
@@ -61,6 +64,16 @@ public:
     // items on the ground and in chests.
     [[nodiscard]] virtual const data::ItemTable& items() const noexcept = 0;
     [[nodiscard]] virtual const data::ObjectList& objects() const noexcept = 0;
+    // The tables random items are made from (STDITEMS.TXT, SPCITEMS.TXT,
+    // RNDITEMS.TXT); none by default.
+    [[nodiscard]] virtual const ItemBonusTables& itemBonuses() const noexcept;
+};
+
+// The tables random items are made from.
+struct ItemBonusTables {
+    data::StandardBonusTable standard;
+    data::SpecialBonusTable special;
+    data::RandomItemTable random;
 };
 
 // The maps of <gameDir>/data/games.lod, and their scripts, dtile.bin,
@@ -83,6 +96,7 @@ public:
     [[nodiscard]] const MapScript& talk() const noexcept override { return m_people.talk; }
     [[nodiscard]] const data::ItemTable& items() const noexcept override { return m_things.items; }
     [[nodiscard]] const data::ObjectList& objects() const noexcept override { return m_things.objects; }
+    [[nodiscard]] const ItemBonusTables& itemBonuses() const noexcept override { return m_things.bonuses; }
 
     // What LodMapSource reads about people.
     struct People {
@@ -94,6 +108,7 @@ public:
     struct Things {
         data::ItemTable items;
         data::ObjectList objects;
+        ItemBonusTables bonuses;
     };
 
 private:

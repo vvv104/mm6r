@@ -17,6 +17,7 @@
 #include <cstdint>
 #include <map>
 #include <optional>
+#include <random>
 #include <set>
 #include <span>
 #include <string>
@@ -145,9 +146,13 @@ public:
     [[nodiscard]] std::span<const GroundItem> groundItems() const noexcept { return m_ground; }
     // Counts every change of groundItems (a map loaded, an item picked up).
     [[nodiscard]] std::uint32_t groundChanges() const noexcept { return m_groundChanges; }
-    // What the party has picked up and taken from chests, until it has an
-    // inventory (M7): numbers in ITEMS.TXT.
-    [[nodiscard]] std::span<const std::int32_t> bag() const noexcept { return m_bag; }
+    // What the party has picked up and taken from chests, until the items
+    // go into the characters' bags (M7).
+    [[nodiscard]] std::span<const rules::CharacterItem> bag() const noexcept { return m_bag; }
+
+    // Seeds the chance of the world (random items of chests); the same seed
+    // gives the same items.
+    void seed(std::uint32_t value) { m_random.seed(value); }
 
     // What events keep for the whole party (data::EvtVariable): the quest
     // bits (Quests.txt) and auto notes (Autonote.txt) set, and the gold.
@@ -228,10 +233,10 @@ private:
     };
     [[nodiscard]] Target targetAlong(Vec3 eye, Vec3 direction, float reach) const;
 
-    // Puts item `item` into the bag and says so ("You found an item (%s)!").
-    void take(std::int32_t item);
-    // OpenChest: takes the items of chest `chest`; the random ones stay
-    // until items are generated (M7).
+    // Puts `item` into the bag and says so ("You found an item (%s)!").
+    void take(const rules::CharacterItem& item);
+    // OpenChest: takes the items of chest `chest`, making its random ones
+    // (-1 ... -6, a treasure level) from the item tables (rules/item_generation.h).
     void openChest(std::size_t chest);
 
     // A face the party stands on that runs its event when stepped on.
@@ -264,7 +269,8 @@ private:
     std::vector<GroundItem> m_ground;
     std::uint32_t m_groundChanges = 0;
     std::vector<std::vector<std::int32_t>> m_chests; // data::chestItems of each chest
-    std::vector<std::int32_t> m_bag;
+    std::vector<rules::CharacterItem> m_bag;
+    std::mt19937 m_random;
     std::set<std::int32_t> m_questBits;
     std::set<std::int32_t> m_autonotes;
     Party m_party;

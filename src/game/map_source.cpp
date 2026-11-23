@@ -120,6 +120,19 @@ Result<LodMapSource> LodMapSource::open(const std::filesystem::path& gameDir) {
         return items.error();
     }
     things.items = data::ItemTable::parse(items.value());
+    for (const char* name : {"stditems.txt", "spcitems.txt", "rnditems.txt"}) {
+        const auto table = tableFile(icons.value(), name);
+        if (!table) {
+            return table.error();
+        }
+        if (name[0] == 's' && name[1] == 't') {
+            things.bonuses.standard = data::StandardBonusTable::parse(table.value());
+        } else if (name[0] == 's') {
+            things.bonuses.special = data::SpecialBonusTable::parse(table.value());
+        } else {
+            things.bonuses.random = data::RandomItemTable::parse(table.value());
+        }
+    }
     const auto objectBytes = dataFile(icons.value(), "dobjlist.bin");
     if (!objectBytes) {
         return objectBytes.error();
@@ -132,6 +145,11 @@ Result<LodMapSource> LodMapSource::open(const std::filesystem::path& gameDir) {
     return LodMapSource(std::move(games).value(), std::move(icons).value(), std::move(tiles).value(),
                         std::move(decorations).value(), data::HouseTable::parse(houses.value()),
                         data::NumberedText::parse(text.value()), std::move(people), std::move(things));
+}
+
+const ItemBonusTables& MapSource::itemBonuses() const noexcept {
+    static const ItemBonusTables kNone;
+    return kNone;
 }
 
 Result<data::IndoorMapFiles> LodMapSource::indoor(std::string_view name) const {

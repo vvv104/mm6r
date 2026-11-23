@@ -1,0 +1,147 @@
+#include "mm6r/rules/item_generation.h"
+
+#include "mm6r/data/item_table.h"
+
+#include <algorithm>
+#include <array>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+namespace mm6r::rules {
+
+namespace {
+
+using data::BonusGroup;
+
+bool equalsIgnoringCase(std::string_view a, std::string_view b) {
+    return std::ranges::equal(a, b, [](char x, char y) {
+        const auto lower = [](char c) {
+            return (c >= 'A' && c <= 'Z') ? static_cast<char>(c - 'A' + 'a') : c;
+        };
+        return lower(x) == lower(y);
+    });
+}
+
+// An index into `weights` chosen with chances proportional to them;
+// nullopt if they are all 0.
+std::optional<std::size_t> pick(const std::vector<int>& weights, const Random& random) {
+    int total = 0;
+    for (const auto w : weights) {
+        total += std::max(0, w);
+    }
+    if (total == 0) {
+        return std::nullopt;
+    }
+    auto roll = static_cast<int>(random(static_cast<std::size_t>(total)));
+    for (std::size_t i = 0; i < weights.size(); ++i) {
+        roll -= std::max(0, weights[i]);
+        if (roll < 0) {
+            return i;
+        }
+    }
+    return std::nullopt;
+}
+
+bool isWeapon(BonusGroup group) {
+    return group == BonusGroup::Weapon1 || group == BonusGroup::Weapon2 || group == BonusGroup::Missile;
+}
+
+// A percent chance.
+bool chance(int percent, const Random& random) {
+    constexpr std::size_t kPercent = 100;
+    return std::cmp_less(random(kPercent), percent);
+}
+
+std::optional<int> pickSpecial(const data::SpecialBonusTable& table, BonusGroup group, int level,
+                               const Random& random) {
+    std::vector<int> weights;
+    weights.reserve(table.bonuses.size());
+    for (const auto& bonus : table.bonuses) {
+        weights.push_back(
+            specialAllowed(table, bonus.level, level) ? bonus.chance[static_cast<std::size_t>(group)] : 0);
+    }
+    const auto chosen = pick(weights, random);
+    return chosen ? std::optional<int>(static_cast<int>(*chosen) + 1) : std::nullopt;
+}
+
+} // namespace
+
+std::optional<BonusGroup> bonusGroupOf(const data::Item& item) {
+    constexpr std::array<std::pair<std::string_view, BonusGroup>, 13> kGroups = {{
+        {"Weapon", BonusGroup::Weapon1},
+        {"Weapon1or2", BonusGroup::Weapon1},
+        {"Weapon2", BonusGroup::Weapon2},
+        {"Missile", BonusGroup::Missile},
+        {"Armor", BonusGroup::Armor},
+        {"Shield", BonusGroup::Shield},
+        {"Helm", BonusGroup::Helm},
+        {"Belt", BonusGroup::Belt},
+        {"Cloak", BonusGroup::Cloak},
+        {"Gauntlets", BonusGroup::Gauntlets},
+        {"Boots", BonusGroup::Boots},
+        {"Ring", BonusGroup::Ring},
+        {"Amulet", BonusGroup::Amulet},
+    }};
+    for (const auto& [stat, group] : kGroups) {
+        if (equalsIgnoringCase(item.equipStat, stat)) {
+            return group;
+        }
+    }
+    return std::nullopt;
+}
+
+bool specialAllowed(const data::SpecialBonusTable& table, char level, int treasureLevel) noexcept {
+    if (level < 'A' || level > 'D') {
+        return false;
+    }
+    const auto& range = table.levels[static_cast<std::size_t>(level - 'A')];
+    return treasureLevel >= range.minimum && treasureLevel <= range.maximum;
+}
+
+std::optional<CharacterItem> generateItem(const ItemTables& tables, int treasureLevel, const Random& random) {
+    if (treasureLevel < 1 || std::cmp_greater(treasureLevel, data::kTreasureLevels) ||
+        tables.items == nullptr || tables.random == nullptr) {
+        return std::nullopt;
+    }
+    const auto level = static_cast<std::size_t>(treasureLevel) - 1;
+    std::vector<int> weights;
+    weights.reserve(tables.random->items.size());
+    for (const auto& entry : tables.random->items) {
+        weights.push_back(entry.chance[level]);
+    }
+    const auto chosen = pick(weights, random);
+    if (!chosen) {
+        return std::nullopt;
+    }
+    CharacterItem item{.number = tables.random->items[*chosen].number};
+    const auto* kind = tables.items->find(item.number);
+    const auto group = kind != nullptr ? bonusGroupOf(*kind) : std::nullopt;
+    if (!group) {
+        return item;
+    }
+    if (isWeapon(*group)) {
+        if (tables.special != nullptr && chance(tables.random->weaponSpecialChance[level], random)) {
+            item.special = pickSpecial(*tables.special, *group, treasureLevel, random).value_or(0);
+        }
+        return item;
+    }
+    if (tables.standard != nullptr && chance(tables.random->standardChance[level], random)) {
+        std::vector<int> standard;
+        standard.reserve(tables.standard->bonuses.size());
+        for (const auto& bonus : tables.standard->bonuses) {
+            standard.push_back(bonus.chance[static_cast<std::size_t>(*group)]);
+        }
+        if (const auto bonus = pick(standard, random)) {
+            const auto& range = tables.standard->ranges[level];
+            item.bonus = static_cast<int>(*bonus) + 1;
+            item.bonusStrength = range.minimum + static_cast<int>(random(static_cast<std::size_t>(
+                                                     std::max(1, range.maximum - range.minimum + 1))));
+        }
+    } else if (tables.special != nullptr && chance(tables.random->specialChance[level], random)) {
+        item.special = pickSpecial(*tables.special, *group, treasureLevel, random).value_or(0);
+    }
+    return item;
+}
+
+} // namespace mm6r::rules

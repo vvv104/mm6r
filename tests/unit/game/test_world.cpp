@@ -33,6 +33,15 @@ namespace {
 
 constexpr mm6r::rules::Travel kTravel{.edge = 22528.0f, .arrivalInset = 512.0f};
 
+// The numbers of the items in the bag of `world`.
+std::vector<std::int32_t> bagNumbers(const World& world) {
+    std::vector<std::int32_t> numbers;
+    for (const auto& item : world.bag()) {
+        numbers.push_back(item.number);
+    }
+    return numbers;
+}
+
 // Serves empty maps under the names it is given and records what was asked.
 class FakeMaps final : public mm6r::game::MapSource {
 public:
@@ -63,6 +72,10 @@ public:
     mm6r::data::ObjectList objectKinds;
     [[nodiscard]] const mm6r::data::ItemTable& items() const noexcept override { return itemTable; }
     [[nodiscard]] const mm6r::data::ObjectList& objects() const noexcept override { return objectKinds; }
+    mm6r::game::ItemBonusTables bonusTables;
+    [[nodiscard]] const mm6r::game::ItemBonusTables& itemBonuses() const noexcept override {
+        return bonusTables;
+    }
 
     [[nodiscard]] const mm6r::data::TileTable& tiles() const noexcept override { return tileTable; }
     [[nodiscard]] const mm6r::data::DecorationList& decorations() const noexcept override {
@@ -490,7 +503,7 @@ TEST_CASE("World keeps the quest bits, items, gold and topics events change") {
                                      .strings = {"Rich!"}});
     World world(maps, kTravel);
     REQUIRE(world.enter("d01.blv", {}).ok());
-    const auto bag = [&world] { return std::vector<std::int32_t>(world.bag().begin(), world.bag().end()); };
+    const auto bag = [&world] { return bagNumbers(world); };
 
     // The door stays locked without the key.
     world.runEvent(6);
@@ -547,7 +560,7 @@ TEST_CASE("game: the Goblinwatch quest of New Sorpigal is taken and turned in" *
     REQUIRE(maps.ok());
     World world(maps.value(), kTravel);
     REQUIRE(world.enterAtStart("OutE3.Odm").ok());
-    const auto bag = [&world] { return std::vector<std::int32_t>(world.bag().begin(), world.bag().end()); };
+    const auto bag = [&world] { return bagNumbers(world); };
     // The Town Hall of New Sorpigal: its clerk gives the quest and the key.
     const auto* janice = [&]() -> const mm6r::data::Npc* {
         for (const auto& npc : maps.value().npcs().npcs()) {
@@ -572,10 +585,14 @@ TEST_CASE("game: the Goblinwatch quest of New Sorpigal is taken and turned in" *
     world.runEvent(101);
     CHECK(world.mapFile() == "d01.blv");
     CHECK(bag().empty());
-    // Its first chest holds the code.
+    // Its first chest holds the code, first, and random items made as it opens.
     world.runEvent(41);
     const auto code = bag();
-    REQUIRE(code.size() == 1);
+    REQUIRE_FALSE(code.empty());
+    CHECK(maps.value().items().find(code[0]) != nullptr);
+    for (const auto item : code) {
+        CHECK(maps.value().items().find(item) != nullptr);
+    }
     (void)world.takeMessages();
 
     world.talk(4);
@@ -699,6 +716,8 @@ TEST_CASE("World picks up the items on the ground and takes the items of a chest
                                     "ITEMS.TXT")
             .value());
     maps.objectKinds = objectKind(12);
+    // At treasure level 1 only the longbow comes.
+    maps.bonusTables.random.items = {{.number = 42, .chance = {7, 0, 0, 0, 0, 0}}};
     maps.globalText = mm6r::data::NumberedText::parse(
         mm6r::data::TabTable::parse("471\tYou found an item (%s)!\r\n", "GLOBAL.TXT").value());
     std::vector<std::byte> bytes;
@@ -719,21 +738,21 @@ TEST_CASE("World picks up the items on the ground and takes the items of a chest
     const Vec3 west(-1.0f, 0.0f, 0.0f);
     CHECK(world.hint(eye, west, 1000.0f) == "Longbow");
     CHECK(world.act(eye, west, 1000.0f));
-    CHECK(std::vector<std::int32_t>(world.bag().begin(), world.bag().end()) == std::vector<std::int32_t>{42});
+    CHECK(bagNumbers(world) == std::vector<std::int32_t>{42});
     CHECK(world.takeMessages() == std::vector<std::string>{"You found an item (Longbow)!"});
     REQUIRE(world.groundItems().size() == 1);
     CHECK(world.groundChanges() != changes);
     // Behind it was the wall, without an event.
     CHECK_FALSE(world.act(eye, west, 1000.0f));
 
-    // The chest gives its longsword; the random item waits for the rules of items (M7).
+    // The chest gives its longsword and makes its random item.
     world.runEvent(9);
-    CHECK(std::vector<std::int32_t>(world.bag().begin(), world.bag().end()) ==
-          std::vector<std::int32_t>{42, 1});
-    CHECK(world.takeMessages() == std::vector<std::string>{"You found an item (Longsword)!"});
+    CHECK(bagNumbers(world) == std::vector<std::int32_t>{42, 1, 42});
+    CHECK(world.takeMessages() ==
+          std::vector<std::string>{"You found an item (Longsword)!", "You found an item (Longbow)!"});
     world.runEvent(9);
     CHECK(world.takeMessages().empty());
-    CHECK(world.bag().size() == 2);
+    CHECK(world.bag().size() == 3);
 }
 
 TEST_CASE("game: the items on the ground of New Sorpigal" * doctest::skip(!mm6r::test::hasData())) {

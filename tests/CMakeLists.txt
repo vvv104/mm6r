@@ -32,6 +32,7 @@ add_executable(mm6r_tests
     unit/data/test_font.cpp
     unit/data/test_house_table.cpp
     unit/data/test_item_table.cpp
+    unit/data/test_item_bonus_tables.cpp
     unit/data/test_house_table_corpus.cpp
     unit/data/test_vid_archive.cpp
     unit/data/test_npc_table.cpp
@@ -85,6 +86,7 @@ add_executable(mm6r_tests
     unit/rules/test_character_saves.cpp
     unit/rules/test_ruleset.cpp
     unit/rules/test_inventory.cpp
+    unit/rules/test_item_generation.cpp
     unit/rules/test_travel.cpp
 )
 find_package(SDL3 REQUIRED CONFIG)

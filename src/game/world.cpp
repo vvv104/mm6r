@@ -5,6 +5,7 @@
 #include "mm6r/game/outdoor_grid.h"
 #include "mm6r/game/party_motion.h"
 #include "mm6r/game/picking.h"
+#include "mm6r/rules/item_generation.h"
 
 #include <glm/geometric.hpp>
 
@@ -132,7 +133,7 @@ public:
         case data::EvtVariable::Autonotes:
             return world.m_autonotes.contains(value);
         case data::EvtVariable::Inventory:
-            return std::ranges::find(world.m_bag, value) != world.m_bag.end();
+            return std::ranges::find(world.m_bag, value, &rules::CharacterItem::number) != world.m_bag.end();
         case data::EvtVariable::Gold:
             return world.m_party.gold >= value;
         default:
@@ -150,11 +151,12 @@ public:
             break;
         case data::EvtVariable::Inventory:
             if (how == Change::Subtract) {
-                if (const auto found = std::ranges::find(world.m_bag, value); found != world.m_bag.end()) {
+                if (const auto found = std::ranges::find(world.m_bag, value, &rules::CharacterItem::number);
+                    found != world.m_bag.end()) {
                     world.m_bag.erase(found);
                 }
             } else if (value > 0) {
-                world.m_bag.push_back(value); // given: no "You found an item"
+                world.m_bag.push_back({.number = value}); // given: no "You found an item"
             }
             break;
         case data::EvtVariable::Gold:
@@ -506,7 +508,7 @@ bool World::act(Vec3 eye, Vec3 direction, float reach) {
         const auto item = m_ground[*target.item].item;
         m_ground.erase(m_ground.begin() + static_cast<std::ptrdiff_t>(*target.item));
         ++m_groundChanges;
-        take(item);
+        take({.number = item});
         return true;
     }
     if (target.event == 0) {
@@ -516,9 +518,9 @@ bool World::act(Vec3 eye, Vec3 direction, float reach) {
     return true;
 }
 
-void World::take(std::int32_t item) {
+void World::take(const rules::CharacterItem& item) {
     m_bag.push_back(item);
-    const auto* known = m_maps->items().find(item);
+    const auto* known = m_maps->items().find(item.number);
     const auto said = withValue(m_maps->text().at(kFoundItemText), known != nullptr ? known->name : "");
     if (!said.empty()) {
         m_messages.push_back(said);
@@ -529,15 +531,22 @@ void World::openChest(std::size_t chest) {
     if (chest >= m_chests.size()) {
         return;
     }
-    std::vector<std::int32_t> left;
+    const auto& bonuses = m_maps->itemBonuses();
+    const rules::ItemTables tables{.items = &m_maps->items(),
+                                   .standard = &bonuses.standard,
+                                   .special = &bonuses.special,
+                                   .random = &bonuses.random};
+    const rules::Random random = [this](std::size_t count) {
+        return std::uniform_int_distribution<std::size_t>(0, count - 1)(m_random);
+    };
     for (const auto item : m_chests[chest]) {
         if (item > 0) {
-            take(item);
-        } else {
-            left.push_back(item);
+            take({.number = item});
+        } else if (const auto made = rules::generateItem(tables, -item, random)) {
+            take(*made);
         }
     }
-    m_chests[chest] = std::move(left);
+    m_chests[chest].clear();
 }
 
 std::optional<std::string> World::hint(Vec3 eye, Vec3 direction, float reach) const {

@@ -9,6 +9,7 @@ mm6r_add_module(data
         font.cpp
         house_table.cpp
         item_table.cpp
+        item_bonus_tables.cpp
         lod_archive.cpp
         lod_entry.cpp
         lod_image.cpp
