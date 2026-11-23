@@ -233,12 +233,15 @@ Result<void> World::load(std::string_view file, std::optional<Placement> placeme
     m_standingOn = standing ? std::optional<std::size_t>(standing->face) : std::nullopt;
     // What runs as the map loads does not move the party (open-questions.md).
     m_loading = true;
+    // An event may hold what clicking its object does first, up to an Exit,
+    // and what runs as the map loads after an OnLoadMap: only that runs.
     for (const auto event : m_script.events.events()) {
         const auto steps = m_script.events.event(event);
-        if (std::ranges::any_of(steps, [](const data::EvtStep& step) {
-                return step.op == static_cast<std::uint8_t>(data::EvtOp::OnLoadMap);
-            })) {
-            runEvent(event);
+        const auto marker = std::ranges::find_if(steps, [](const data::EvtStep& step) {
+            return step.op == static_cast<std::uint8_t>(data::EvtOp::OnLoadMap);
+        });
+        if (marker != steps.end()) {
+            run(m_script, event, static_cast<std::size_t>(marker - steps.begin()) + 1);
         }
     }
     m_loading = false;
@@ -450,10 +453,10 @@ void World::runEvent(std::uint16_t event) {
     run(m_script, event);
 }
 
-void World::run(const MapScript& script, std::uint16_t event) {
+void World::run(const MapScript& script, std::uint16_t event, std::size_t first) {
     WorldEvents host(*this, script.strings);
     EventVM vm(script.events, host);
-    auto state = vm.start(event);
+    auto state = vm.start(event, first);
     while (state == EventVM::State::Question) {
         state = vm.answer(false);
     }

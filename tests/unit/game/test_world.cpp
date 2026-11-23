@@ -210,6 +210,40 @@ TEST_CASE("World runs the events of a map that run when it loads") {
     CHECK(world.doors()->state(0) == mm6r::game::DoorState::Opening);
 }
 
+TEST_CASE("World runs only what follows OnLoadMap as a map loads, the rest on a click") {
+    using mm6r::data::EvtOp;
+    FakeMaps maps;
+    maps.indoorMap = doorRoom(0);
+    // As the sword in the stone of New Sorpigal: what clicking it does, up to
+    // Exit, then what runs as the map loads.
+    std::vector<std::byte> bytes;
+    addRecord(bytes, 9, 0, EvtOp::SetDoorState, {3, 2});
+    addRecord(bytes, 9, 1, EvtOp::StatusText, {0, 0, 0, 0});
+    addRecord(bytes, 9, 2, EvtOp::Exit, {0});
+    addRecord(bytes, 9, 3, EvtOp::OnLoadMap, {0});
+    addRecord(bytes, 9, 4, EvtOp::Exit, {0});
+    maps.scripts.emplace_back(
+        "d01", mm6r::game::MapScript{.events = mm6r::data::EvtScript::parse(bytes, "d01.evt").value(),
+                                     .strings = {"It won't budge"}});
+    World world(maps, kTravel);
+    REQUIRE(world.enter("d01.blv", {}).ok());
+    CHECK(world.doors()->state(0) == mm6r::game::DoorState::Closed);
+    CHECK(world.takeMessages().empty());
+    world.runEvent(9);
+    CHECK(world.doors()->state(0) == mm6r::game::DoorState::Opening);
+    CHECK(world.takeMessages() == std::vector<std::string>{"It won't budge"});
+}
+
+TEST_CASE("game: nothing is clicked as New Sorpigal loads" * doctest::skip(!mm6r::test::hasData())) {
+    const auto maps = mm6r::game::LodMapSource::open(*mm6r::test::dataPath());
+    REQUIRE(maps.ok());
+    World world(maps.value(), kTravel);
+    REQUIRE(world.enterAtStart("OutE3.Odm").ok());
+    // Its apple trees and the sword in the stone have what loading runs after
+    // what clicking them does.
+    CHECK(world.takeMessages().empty());
+}
+
 TEST_CASE("World clicks the faces of buildings and decorations with events") {
     using mm6r::data::EvtOp;
     FakeMaps maps;

@@ -54,9 +54,9 @@ public:
     // Called with every record run.
     void setTrace(std::function<void(const data::EvtStep&)> trace) { m_trace = std::move(trace); }
 
-    // Runs event `event` from its first record; an event the script lacks
-    // finishes at once.
-    State start(std::uint16_t event);
+    // Runs event `event` from its record `first` (0 its first); an event
+    // the script lacks, or one without that record, finishes at once.
+    State start(std::uint16_t event, std::size_t first = 0);
     // After State::Question: whether the player typed a right answer.
     State answer(bool right);
 
