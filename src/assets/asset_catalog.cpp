@@ -4,6 +4,7 @@
 #include "mm6r/data/lod_entry.h"
 #include "mm6r/data/lod_inventory.h"
 #include "mm6r/data/lod_sprite.h"
+#include "mm6r/data/pcx.h"
 
 #include <algorithm>
 #include <format>
@@ -57,6 +58,15 @@ Result<data::Palette> loadPalette(const data::LodArchive& bitmaps, int id) {
         return entry.error();
     }
     return data::decodeLodPalette(entry.value(), name);
+}
+
+bool equalsIgnoringCase(std::string_view a, std::string_view b) {
+    return std::ranges::equal(a, b, [](char x, char y) {
+        const auto lower = [](char c) {
+            return (c >= 'A' && c <= 'Z') ? static_cast<char>(c - 'A' + 'a') : c;
+        };
+        return lower(x) == lower(y);
+    });
 }
 
 // The unpacked contents of the data file `name` of an archive.
@@ -265,6 +275,15 @@ Result<core::Image> AssetCatalog::sprite(std::string_view name, int paletteId) c
 }
 
 Result<core::Image> AssetCatalog::icon(std::string_view name) const {
+    // The screens of the interface are PCX files (Makeme.pcx).
+    constexpr std::string_view kPcx = ".pcx";
+    if (name.size() > kPcx.size() && equalsIgnoringCase(name.substr(name.size() - kPcx.size()), kPcx)) {
+        const auto bytes = dataFile(m_icons, std::string(name));
+        if (!bytes) {
+            return bytes.error();
+        }
+        return data::decodePcx(bytes.value(), name);
+    }
     const auto lod = image(Kind::Icon, name);
     if (!lod) {
         return lod.error();
