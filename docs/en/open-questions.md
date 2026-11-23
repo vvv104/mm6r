@@ -17,6 +17,7 @@ Format: question · what it affects · how to find out · status. A closed quest
 | Reference data: disc 1.0, official 1.2, or 1.2 with GrayFace fixes; whether the engine loads patch LOD archives (`00 patch.*.lod`) over the stock ones | M1–M7 | Owner's decision; ADR when data loading is designed | open |
 | Support for localized copies of the original (encodings, string lengths) | M13 | Check on available copies | open |
 | Which packages need our own Conan recipes (`bgfx`, `libsmacker`) | M0 | Check ConanCenter | closed: none, all are in ConanCenter (ADR-0007) |
+| The house screen at any aspect ratio: the house's video (460x344) beside the panel is cut or hidden in part when the window is resized, and covering the whole frame cuts it too; the party's portraits, centred at the bottom of the main view, stay in a house and would have to move to the middle of the picture, or the panel go. Removing the panel looks the most right, but where the house's name, the people, the choices and what is said then go is not decided | 06, M7 (UI framework) | Owner's decision, with the layout of the party's portraits | open |
 
 ## Formats (closed during M1–M6)
 
