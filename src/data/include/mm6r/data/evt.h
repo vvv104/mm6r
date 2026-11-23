@@ -58,6 +58,26 @@ struct EvtMoveToMap {
 // The arguments of `step` if it is a MoveToMap with all of them; nullopt otherwise.
 [[nodiscard]] std::optional<EvtMoveToMap> moveToMapOf(const EvtStep& step);
 
+// The arguments of a SetTimer or OnLongTimer step (03-data-formats.md): u8
+// flags for once a year, a month and a week, u8 the hour, minute and second
+// of the day it goes off at, then u32 an interval in half-minutes of game
+// time (0 none). Like OnLoadMap, the step marks where what the timer runs
+// starts in its event.
+struct EvtTimer {
+    bool yearly = false;
+    bool monthly = false;
+    bool weekly = false;
+    std::uint8_t hour = 0;
+    std::uint8_t minute = 0;
+    std::uint8_t second = 0;
+    std::uint32_t interval = 0;
+    bool longTimer = false; // OnLongTimer rather than SetTimer
+};
+
+// The arguments of `step` if it is a SetTimer or OnLongTimer with all of
+// them; nullopt otherwise.
+[[nodiscard]] std::optional<EvtTimer> timerOf(const EvtStep& step);
+
 // A map script (*.evt in icons.lod, unpacked). Layout: records one after
 // another, each u8 length of the rest, u16 event id, u8 step, u8 opcode,
 // then the arguments. The records of an event are contiguous; step numbers

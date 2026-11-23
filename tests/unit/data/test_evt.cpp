@@ -96,6 +96,46 @@ TEST_CASE("moveToMapOf reads where a step sends the party") {
     CHECK_FALSE(mm6r::data::moveToMapOf(step).has_value());
 }
 
+TEST_CASE("timerOf reads when a timer goes off") {
+    mm6r::data::EvtStep step;
+    step.op = static_cast<std::uint8_t>(EvtOp::SetTimer);
+    // Every 10 half-minutes, as the traps of the Sewer.
+    step.args = bytes({0, 0, 0, 0, 0, 0, 10, 0, 0, 0});
+    auto timer = mm6r::data::timerOf(step);
+    REQUIRE(timer.has_value());
+    CHECK(timer->interval == 10);
+    CHECK_FALSE(timer->yearly);
+    CHECK_FALSE(timer->monthly);
+    CHECK_FALSE(timer->weekly);
+    CHECK_FALSE(timer->longTimer);
+
+    // Once a month, as a well that gives its bonus again.
+    step.op = static_cast<std::uint8_t>(EvtOp::OnLongTimer);
+    step.args = bytes({0, 1, 0, 0, 0, 0, 0, 0, 0, 0});
+    timer = mm6r::data::timerOf(step);
+    REQUIRE(timer.has_value());
+    CHECK(timer->monthly);
+    CHECK(timer->longTimer);
+    CHECK(timer->interval == 0);
+
+    // Every day at 12:30:01; a year, a week; an interval of more than a byte.
+    step.args = bytes({1, 0, 1, 12, 30, 1, 0x2C, 0x01, 0, 0});
+    timer = mm6r::data::timerOf(step);
+    REQUIRE(timer.has_value());
+    CHECK(timer->yearly);
+    CHECK(timer->weekly);
+    CHECK(timer->hour == 12);
+    CHECK(timer->minute == 30);
+    CHECK(timer->second == 1);
+    CHECK(timer->interval == 300);
+
+    step.args.resize(9);
+    CHECK_FALSE(mm6r::data::timerOf(step).has_value());
+    step.op = static_cast<std::uint8_t>(EvtOp::OnLoadMap);
+    step.args = bytes({0});
+    CHECK_FALSE(mm6r::data::timerOf(step).has_value());
+}
+
 TEST_CASE("parseEvtStrings splits the strings at NUL") {
     const auto strings = parseEvtStrings(bytes({'D', 'o', 'o', 'r', 0, 0, 'T', 'r', 'e', 'e', 0}));
     CHECK(strings == std::vector<std::string>{"Door", "", "Tree"});

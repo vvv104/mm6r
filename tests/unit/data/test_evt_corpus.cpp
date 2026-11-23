@@ -56,6 +56,7 @@ TEST_CASE("data: every map script uses only known opcodes with their argument si
 
     std::size_t steps = 0;
     std::size_t moves = 0;
+    std::size_t timers = 0;
     std::size_t events = 0;
     std::set<int> opcodes;
     for (const auto& name : scripts) {
@@ -95,6 +96,11 @@ TEST_CASE("data: every map script uses only known opcodes with their argument si
                 CHECK_MESSAGE(step.args.size() == info->argBytes, name, " event ", step.event, " ",
                               info->name);
             }
+            if (step.op == static_cast<std::uint8_t>(mm6r::data::EvtOp::SetTimer) ||
+                step.op == static_cast<std::uint8_t>(mm6r::data::EvtOp::OnLongTimer)) {
+                CHECK_MESSAGE(mm6r::data::timerOf(step).has_value(), name, " event ", step.event);
+                ++timers;
+            }
         }
     }
     CHECK(scripts.size() == 68);
@@ -102,4 +108,5 @@ TEST_CASE("data: every map script uses only known opcodes with their argument si
     CHECK(steps == 14433);
     CHECK(opcodes.size() == 43);
     CHECK(moves > 150);
+    CHECK(timers > 50);
 }

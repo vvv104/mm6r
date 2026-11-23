@@ -2,6 +2,7 @@ mm6r_add_module(game
     SOURCES
         collision.cpp
         doors.cpp
+        event_timers.cpp
         event_vm.cpp
         fixed_step.cpp
         game_clock.cpp

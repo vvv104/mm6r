@@ -2,6 +2,7 @@
 
 #include "mm6r/core/result.h"
 #include "mm6r/core/types.h"
+#include "mm6r/data/evt.h"
 #include "mm6r/data/map_files.h"
 #include "mm6r/game/collision.h"
 #include "mm6r/game/doors.h"
@@ -10,6 +11,7 @@
 #include "mm6r/rules/movement.h"
 #include "mm6r/rules/travel.h"
 
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <span>
@@ -92,6 +94,10 @@ public:
     // when this changes.
     [[nodiscard]] std::uint32_t mapLoads() const noexcept { return m_loads; }
 
+    // The timers of the map's events (SetTimer, OnLongTimer) that will go
+    // off; step runs what follows each as the clock reaches it.
+    [[nodiscard]] std::size_t timers() const noexcept { return m_timers.size(); }
+
     // The current map, or nullptr when it is of the other kind (or none).
     [[nodiscard]] const data::OutdoorMapFiles* outdoor() const noexcept;
     [[nodiscard]] const data::IndoorMapFiles* indoor() const noexcept;
@@ -153,9 +159,10 @@ public:
     core::Result<bool> crossEdge();
 
     // One step of the simulation of `seconds` (game/fixed_step.h): the clock
-    // moves on, the doors move (update), the party moves by `input` with `movement`
-    // (game::stepParty), goes over an edge into the next map (crossEdge) and,
-    // stepping onto a face that runs its event when stepped on, runs it.
+    // moves on, the events of the timers it reached run, the doors move
+    // (update), the party moves by `input` with `movement` (game::stepParty),
+    // goes over an edge into the next map (crossEdge) and, stepping onto a
+    // face that runs its event when stepped on, runs it.
     core::Result<StepResult> step(const MotionInput& input, const rules::Movement& movement, float seconds);
 
 private:
@@ -167,6 +174,9 @@ private:
     // Runs event `event` of `script` from its record `first`, its messages
     // from `script.strings`.
     void run(const MapScript& script, std::uint16_t event, std::size_t first = 0);
+
+    // Runs the events of the timers the clock has reached.
+    void runTimers();
 
     // The event of what act would click, if any.
     [[nodiscard]] std::optional<std::uint16_t> eventAlong(Vec3 eye, Vec3 direction, float reach) const;
@@ -189,9 +199,18 @@ private:
     MapScript m_script;
     std::vector<std::string> m_messages;
     std::optional<std::size_t> m_standingOn; // SteppedOn::face of the last step
-    std::optional<std::uint32_t> m_house;    // its number in 2DEvents.txt
-    std::uint32_t m_loads = 0;               // mapLoads
-    bool m_loading = false;                  // in load: events do not move the party
+    // A timer of the map's script: its event, the record after the timer's,
+    // and when it goes off next (GameClock ticks).
+    struct Timer {
+        std::uint16_t event = 0;
+        std::size_t first = 0;
+        data::EvtTimer timer;
+        std::uint64_t next = 0;
+    };
+    std::vector<Timer> m_timers;
+    std::optional<std::uint32_t> m_house; // its number in 2DEvents.txt
+    std::uint32_t m_loads = 0;            // mapLoads
+    bool m_loading = false;               // in load: events do not move the party
     // Where an event moves the party once it is over (MoveToMap): a map's
     // file, empty for the current one.
     struct Move {

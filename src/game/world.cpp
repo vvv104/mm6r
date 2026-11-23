@@ -1,5 +1,6 @@
 #include "mm6r/game/world.h"
 
+#include "mm6r/game/event_timers.h"
 #include "mm6r/game/event_vm.h"
 #include "mm6r/game/outdoor_grid.h"
 #include "mm6r/game/party_motion.h"
@@ -9,6 +10,7 @@
 
 #include <algorithm>
 #include <array>
+#include <limits>
 #include <numbers>
 #include <optional>
 #include <span>
@@ -228,6 +230,7 @@ Result<void> World::load(std::string_view file, std::optional<Placement> placeme
     m_script = std::move(script).value();
     m_messages.clear();
     m_house.reset();
+    m_timers.clear();
     // Arriving on such a face does not run its event; stepping onto it does.
     const auto standing = steppedOn();
     m_standingOn = standing ? std::optional<std::size_t>(standing->face) : std::nullopt;
@@ -245,6 +248,17 @@ Result<void> World::load(std::string_view file, std::optional<Placement> placeme
         }
     }
     m_loading = false;
+    // The timers start with the map; one that never goes off is left out.
+    for (const auto event : m_script.events.events()) {
+        const auto steps = m_script.events.event(event);
+        for (std::size_t i = 0; i < steps.size(); ++i) {
+            if (const auto timer = data::timerOf(steps[i])) {
+                if (const auto next = nextFiring(*timer, m_clock.ticks(), m_clock.pace())) {
+                    m_timers.push_back({.event = event, .first = i + 1, .timer = *timer, .next = *next});
+                }
+            }
+        }
+    }
     return {};
 }
 
@@ -473,6 +487,25 @@ void World::run(const MapScript& script, std::uint16_t event, std::size_t first)
     (void)load(move.map, move.placement);
 }
 
+void World::runTimers() {
+    const auto loads = m_loads;
+    const auto now = m_clock.ticks();
+    for (auto& timer : m_timers) {
+        if (timer.next > now) {
+            continue;
+        }
+        // Once however long it was since; then from now on.
+        timer.next =
+            nextFiring(timer.timer, now, m_clock.pace()).value_or(std::numeric_limits<std::uint64_t>::max());
+        const auto event = timer.event;
+        const auto first = timer.first;
+        run(m_script, event, first);
+        if (m_loads != loads) {
+            return; // the event took the party into another map, with its own timers: `timer` is gone
+        }
+    }
+}
+
 const data::House* World::house() const noexcept {
     return m_house ? m_maps->houses().find(*m_house) : nullptr;
 }
@@ -533,6 +566,7 @@ Result<bool> World::crossEdge() {
 Result<StepResult> World::step(const MotionInput& input, const rules::Movement& movement, float seconds) {
     StepResult result;
     m_clock.advance(seconds);
+    runTimers();
     result.doorsMoved = update(seconds);
     stepParty(m_body, input, movement, seconds, surroundingsOf(*this, movement));
     auto crossed = crossEdge();
