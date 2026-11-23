@@ -39,7 +39,7 @@ struct Arguments {
     bool valid = true;
 };
 
-// The keys of --press=<keys>: letters, Tab, Enter, Escape, Space, separated by commas.
+// The keys of --press=<keys>: letters, Tab, Enter, Escape, Space, Right, separated by commas.
 std::optional<std::vector<platform::Key>> parseKeys(std::string_view text) {
     using platform::Key;
     constexpr std::array<std::pair<std::string_view, Key>, 18> kNames = {{
@@ -60,7 +60,7 @@ std::optional<std::vector<platform::Key>> parseKeys(std::string_view text) {
         {"Enter", Key::Enter},
         {"Escape", Key::Escape},
         {"Space", Key::Space},
-        {"Up", Key::Up},
+        {"Right", Key::Right},
     }};
     std::vector<Key> keys;
     while (!text.empty()) {

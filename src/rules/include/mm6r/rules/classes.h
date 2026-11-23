@@ -48,8 +48,12 @@ struct ClassPointsBonus {
 // A skill of the rules; its name and description are the row
 // `originalIndex` of SKILLDES.TXT.
 struct SkillDef {
+    enum class Category : std::uint8_t { Weapon, Armor, Magic, Misc };
+
     std::string key;
     std::uint16_t originalIndex = 0;
+    Category category = Category::Misc;
+    int nameText = 0; // its name in the character window (GLOBAL.TXT); 0 none
     ClassPointsBonus classPoints;
     // Per level of the skill, by mastery (Basic, Expert, Master): what a
     // weapon of the skill in hand adds to attack and to damage, and what a

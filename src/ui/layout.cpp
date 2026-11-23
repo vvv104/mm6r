@@ -14,11 +14,12 @@ using core::Result;
 
 namespace {
 
-constexpr std::array<std::pair<std::string_view, Node::Type>, 4> kTypes = {{
+constexpr std::array<std::pair<std::string_view, Node::Type>, 5> kTypes = {{
     {"panel", Node::Type::Panel},
     {"image", Node::Type::Image},
     {"label", Node::Type::Label},
     {"button", Node::Type::Button},
+    {"stack", Node::Type::Stack},
 }};
 
 constexpr std::array<std::pair<std::string_view, Vec2>, 9> kPoints = {{
@@ -81,7 +82,7 @@ Result<Node> readNode(const nlohmann::json& json, const std::string& where) {
     if (const auto it = field("type"); it != json.end()) {
         const auto type = lookUp(kTypes, *it);
         if (!type) {
-            return makeError("panel, image, label or button is required", at("type"));
+            return makeError("panel, image, label, button or stack is required", at("type"));
         }
         node.type = *type;
     }
@@ -178,19 +179,29 @@ bool shown(const Node& node, const Bindings& bindings) {
     return value && !value->empty() && *value != "0" && *value != "false";
 }
 
-void place(const Node& node, Vec2 parentPosition, Vec2 parentSize, float scale, const Bindings& bindings,
-           std::vector<Placed>& out) {
+// Places `node` and its children; `stackTop`, for a child of a stack, is
+// where it goes down from instead of its anchor. Returns its bottom.
+float place(const Node& node, Vec2 parentPosition, Vec2 parentSize, float scale, const Bindings& bindings,
+            std::vector<Placed>& out, std::optional<float> stackTop = std::nullopt) {
     if (!shown(node, bindings)) {
-        return;
+        return stackTop.value_or(parentPosition.y);
     }
     const Vec2 size(node.size.x > 0.0f ? node.size.x * scale : parentSize.x,
                     node.size.y > 0.0f ? node.size.y * scale : parentSize.y);
-    const Vec2 position =
-        parentPosition + (node.anchor * parentSize) + (node.offset * scale) - (node.pivot * size);
-    out.push_back({.node = &node, .position = position, .size = size});
-    for (const auto& child : node.children) {
-        place(child, position, size, scale, bindings, out);
+    Vec2 position = parentPosition + (node.anchor * parentSize) + (node.offset * scale) - (node.pivot * size);
+    if (stackTop) {
+        position.y = *stackTop + (node.offset.y * scale);
     }
+    out.push_back({.node = &node, .position = position, .size = size});
+    float top = position.y;
+    for (const auto& child : node.children) {
+        if (node.type == Node::Type::Stack) {
+            top = place(child, position, size, scale, bindings, out, top);
+        } else {
+            place(child, position, size, scale, bindings, out);
+        }
+    }
+    return position.y + size.y;
 }
 
 const Node* find(const Node& node, std::string_view id) {
@@ -238,8 +249,13 @@ std::vector<Placed> arrange(const Node& root, Vec2 position, Vec2 size, float sc
         return out;
     }
     out.push_back({.node = &root, .position = position, .size = size});
+    float top = position.y;
     for (const auto& child : root.children) {
-        place(child, position, size, scale, bindings, out);
+        if (root.type == Node::Type::Stack) {
+            top = place(child, position, size, scale, bindings, out, top);
+        } else {
+            place(child, position, size, scale, bindings, out);
+        }
     }
     return out;
 }

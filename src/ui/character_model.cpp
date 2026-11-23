@@ -1,5 +1,6 @@
 #include "mm6r/ui/character_model.h"
 
+#include "mm6r/data/item_table.h"
 #include "mm6r/data/numbered_text.h"
 #include "mm6r/rules/character.h"
 #include "mm6r/rules/classes.h"
@@ -62,6 +63,63 @@ void putPair(std::map<std::string, std::string, std::less<>>& values, const std:
     values[name + ".now"] = std::format("{}", now);
     values[name + ".base"] = std::format("{}", base);
     values[name + ".state"] = state(now, base, lowPercent);
+}
+
+// The skill (by index of rules.skills) of the weapon in the main hand, if any.
+std::optional<std::size_t> skillInHand(const rules::CharacterRules& rules, const data::ItemTable& items,
+                                       const rules::Character& character) {
+    const auto* worn = character.equipped(rules::EquipmentSlot::MainHand);
+    const auto* kind = worn != nullptr ? items.find(worn->number) : nullptr;
+    if (kind == nullptr) {
+        return std::nullopt;
+    }
+    std::string key;
+    for (const char c : kind->skillGroup) {
+        key += (c >= 'A' && c <= 'Z') ? static_cast<char>(c - 'A' + 'a') : c;
+    }
+    const auto index = rules.skillIndex(key);
+    return index < 0 ? std::nullopt : std::optional<std::size_t>(static_cast<std::size_t>(index));
+}
+
+// skills.<weapons|armor|magic|misc>: count, none, and for each skill known
+// .<i>.name, .mastery (Expert or Master, else empty), .level, .state (used
+// for the skill of the weapon in hand).
+template <typename Global>
+void putSkills(std::map<std::string, std::string, std::less<>>& v, const rules::CharacterRules& rules,
+               const data::ItemTable& items, const rules::Character& character, const Global& global) {
+    using Category = rules::SkillDef::Category;
+    constexpr std::array<std::pair<Category, std::string_view>, 4> kCategories = {{
+        {Category::Weapon, "weapons"},
+        {Category::Armor, "armor"},
+        {Category::Magic, "magic"},
+        {Category::Misc, "misc"},
+    }};
+    constexpr int kExpert = 433;
+    constexpr int kMaster = 432;
+    const auto inHand = skillInHand(rules, items, character);
+    for (const auto& [category, name] : kCategories) {
+        std::size_t count = 0;
+        for (std::size_t s = 0; s < rules.skills.size() && s < character.skills.size(); ++s) {
+            const auto& known = character.skills[s];
+            if (rules.skills[s].category != category || known.mastery == rules::Mastery::None) {
+                continue;
+            }
+            const auto at = std::format("skills.{}.{}", name, count);
+            v[at + ".name"] = global(rules.skills[s].nameText);
+            std::string mastery;
+            if (known.mastery == rules::Mastery::Expert) {
+                mastery = global(kExpert);
+            } else if (known.mastery == rules::Mastery::Master) {
+                mastery = global(kMaster);
+            }
+            v[at + ".mastery"] = mastery;
+            v[at + ".level"] = std::format("{}", known.level);
+            v[at + ".state"] = inHand == s ? "used" : "";
+            ++count;
+        }
+        v[std::format("skills.{}.count", name)] = std::format("{}", count);
+        v[std::format("skills.{}.none", name)] = count == 0 ? "1" : "";
+    }
 }
 
 // Every binding of the window but global.<n>, which is read as asked.
@@ -136,6 +194,7 @@ Bindings characterBindings(const rules::CharacterRules& rules, const data::ItemT
     } else if (texts.strings != nullptr) {
         v["shootDamage"] = texts.strings->get("character.notAvailable");
     }
+    putSkills(v, rules, items, character, global);
     return [model = std::move(model)](std::string_view path) { return (*model)(path); };
 }
 

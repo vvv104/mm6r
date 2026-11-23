@@ -126,3 +126,18 @@ TEST_CASE("Strings reads nested keys; resolveText fills bindings") {
     CHECK(resolveText("{{x}}", strings.value(), values) == "{x}");
     CHECK(resolveText("plain", strings.value(), values) == "plain");
 }
+
+TEST_CASE("a stack puts its shown children one under another") {
+    const auto root = parseLayout(R"({"type": "stack", "offset": [0, 0], "size": [100, 200], "children": [
+        {"type": "label", "text": "a", "size": [50, 10]},
+        {"type": "label", "text": "b", "size": [50, 10], "visibleIf": "{hide}"},
+        {"type": "label", "text": "c", "offset": [5, 4], "size": [50, 12]},
+        {"type": "label", "text": "d", "offset": [0, 2], "size": [50, 10]}]})",
+                                  "stack.json")
+                          .value();
+    const auto placed = arrange(root, Vec2(10.0f, 20.0f), Vec2(100.0f, 200.0f), 1.0f, model({}));
+    REQUIRE(placed.size() == 4);
+    CHECK(placed[1].position == Vec2(10.0f, 20.0f));
+    CHECK(placed[2].position == Vec2(15.0f, 34.0f)); // under a, 4 below, 5 right
+    CHECK(placed[3].position == Vec2(10.0f, 48.0f)); // under c, 2 below
+}

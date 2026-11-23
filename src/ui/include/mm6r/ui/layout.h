@@ -18,7 +18,9 @@ namespace mm6r::ui {
 // 640x480 for the windows that keep its layout), placed against the parent
 // at its anchor.
 struct Node {
-    enum class Type : std::uint8_t { Panel, Image, Label, Button };
+    // A Stack puts its shown children one under another, each `offset.y`
+    // below the end of the one before (their own `size.y` tall).
+    enum class Type : std::uint8_t { Panel, Image, Label, Button, Stack };
     enum class Align : std::uint8_t { Left, Center, Right };
 
     Type type = Type::Panel;
@@ -41,7 +43,7 @@ struct Node {
 };
 
 // Reads a layout: a JSON object for the root node. Fields of a node: `type`
-// (panel, image, label, button), `id`, `anchor` and `pivot` (two numbers or
+// (panel, image, label, button, stack), `id`, `anchor` and `pivot` (two numbers or
 // one of topLeft, top, topRight, left, center, right, bottomLeft, bottom,
 // bottomRight), `offset` and `size` (two numbers), `image`, `text`, `align`
 // (left, center, right), `color` ("#RRGGBB" or "#RRGGBBAA"), `command`,

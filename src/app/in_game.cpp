@@ -96,9 +96,9 @@ InGame::start(const assets::AssetCatalog& catalog, const game::MapSource& maps,
     if (!strings) {
         return strings.error();
     }
-    auto window = CharacterWindow::open(
-        catalog, *game->m_font, game->m_fontTexture,
-        std::filesystem::path(MM6R_UI_DIR) / "layouts" / "character_stats.json", std::move(strings).value());
+    auto window =
+        CharacterWindow::open(catalog, *game->m_font, game->m_fontTexture,
+                              std::filesystem::path(MM6R_UI_DIR) / "layouts", std::move(strings).value());
     if (!window) {
         return window.error();
     }
@@ -125,12 +125,19 @@ bool InGame::handleCharacterWindow(const platform::Event& event) {
             m_characterOpen = false;
         } else if (event.key == platform::Key::Tab) {
             m_character = (m_character + 1) % m_world.roster().characters.size();
+        } else if (event.key == platform::Key::Right) {
+            // Not in the original: the pages also turn by keys.
+            m_characterWindow->command(m_characterWindow->page() == "stats" ? "page.skills" : "page.stats");
         }
         return true;
     }
     if (event.type == Type::MouseDown && event.button == platform::MouseButton::Left) {
-        if (const auto command = m_characterWindow->commandAt(m_pointer); command == "close") {
-            m_characterOpen = false;
+        if (const auto command = m_characterWindow->commandAt(m_pointer)) {
+            if (*command == "close") {
+                m_characterOpen = false;
+            } else {
+                m_characterWindow->command(*command);
+            }
         }
     }
     return true;
@@ -263,6 +270,7 @@ bool InGame::handleEvent(const platform::Event& event) {
     if (m_world.house() == nullptr || !m_houseScreen) {
         if (event.type == Type::KeyDown && event.key == platform::Key::C && m_characterWindow) {
             m_characterOpen = true;
+            m_characterWindow->reset();
             m_controls.release(event);
             return true;
         }

@@ -99,12 +99,35 @@ Result<std::vector<SkillDef>> readSkills(const nlohmann::json& root, std::string
         }
         SkillDef skill{.key = name,
                        .originalIndex = index->get<std::uint16_t>(),
+                       .category = SkillDef::Category::Misc,
+                       .nameText = 0,
                        .classPoints = {},
                        .attack = {},
                        .damage = {},
                        .armorClass = {},
                        .ignoresMight = false,
                        .shoots = false};
+        if (const auto category = entry.find("category"); category != entry.end()) {
+            constexpr std::array<std::pair<std::string_view, SkillDef::Category>, 4> kCategories = {{
+                {"weapon", SkillDef::Category::Weapon},
+                {"armor", SkillDef::Category::Armor},
+                {"magic", SkillDef::Category::Magic},
+                {"misc", SkillDef::Category::Misc},
+            }};
+            const auto categoryName = category->is_string() ? category->get<std::string>() : std::string();
+            const auto found = std::ranges::find(kCategories, categoryName,
+                                                 &std::pair<std::string_view, SkillDef::Category>::first);
+            if (found == kCategories.end()) {
+                return makeError("weapon, armor, magic or misc is required", where("category"));
+            }
+            skill.category = found->second;
+        }
+        if (const auto nameText = entry.find("nameText"); nameText != entry.end()) {
+            if (!nameText->is_number_unsigned()) {
+                return makeError("a whole number is required", where("nameText"));
+            }
+            skill.nameText = nameText->get<int>();
+        }
         for (const auto& [field, out] :
              {std::pair{"ignoresMight", &skill.ignoresMight}, std::pair{"shoots", &skill.shoots}}) {
             const auto value = entry.find(field);
