@@ -1,0 +1,115 @@
+#include "mm6r/data/party_save.h"
+
+#include <doctest/doctest.h>
+
+#include <cstddef>
+#include <cstdint>
+#include <cstring>
+#include <string>
+#include <vector>
+
+using mm6r::data::parsePartySave;
+using mm6r::data::SavedCharacter;
+using mm6r::data::SavedStatistic;
+
+namespace {
+
+constexpr std::size_t kPartySize = 64720;
+constexpr std::size_t kFirst = 0x2C4;
+
+template <typename T>
+void put(std::vector<std::byte>& bytes, std::size_t offset, T value) {
+    std::memcpy(bytes.data() + offset, &value, sizeof(T));
+}
+
+void putText(std::vector<std::byte>& bytes, std::size_t offset, const std::string& text) {
+    std::memcpy(bytes.data() + offset, text.data(), text.size());
+}
+
+std::size_t character(std::size_t i) {
+    return kFirst + (i * SavedCharacter::kSize);
+}
+
+} // namespace
+
+TEST_CASE("parsePartySave reads the party and its characters") {
+    std::vector<std::byte> bytes(kPartySize);
+    put<std::int32_t>(bytes, 0xBC, 7);
+    put<std::int32_t>(bytes, 0xE0, 200);
+    put<std::int32_t>(bytes, 0xE4, 1000);
+    const auto c = character(2);
+    put<std::uint8_t>(bytes, c, 5);
+    putText(bytes, c + 1, "Serena");
+    put<std::uint8_t>(bytes, c + 0x11, 1);
+    put<std::uint8_t>(bytes, c + 0x12, 3);
+    put<std::int16_t>(bytes, c + 0x14, 11);                    // Might
+    put<std::int16_t>(bytes, c + 0x14 + 0x10, 13);             // Speed
+    put<std::int16_t>(bytes, c + 0x14 + 0x14, 15);             // Accuracy
+    put<std::int16_t>(bytes, c + 0x14 + 0x16, -2);             // its bonus
+    put<std::int16_t>(bytes, c + 0x32, 4);                     // level
+    put<std::uint8_t>(bytes, c + 0x60 + 25, 0x43);             // Meditation 3, Expert
+    put<std::uint8_t>(bytes, c + 0x60 + 24, 0x81);             // Bodybuilding 1, Master
+    put<std::uint8_t>(bytes, c + 0x60 + 6, 1);                 // Mace 1
+    put<std::uint8_t>(bytes, c + 0xBF + 66, 1);                // spell 67
+    put<std::int32_t>(bytes, c + 0x144 + 28, 84);              // item 2: number
+    put<std::uint32_t>(bytes, c + 0x144 + 28 + 20, 1);         // its flags
+    put<std::int32_t>(bytes, c + 0x105C + 0x7C, 2);            // cell 3 of row 2
+    put<std::int16_t>(bytes, c + 0x1254 + 2, 5);               // fire bonus
+    put<std::int64_t>(bytes, c + 0x1380 + 0x80, 123456789012); // condition 16
+    put<std::int32_t>(bytes, c + 0x1410, 3);
+    put<std::int32_t>(bytes, c + 0x1414, 24);
+    put<std::int32_t>(bytes, c + 0x1418, 22);
+    put<std::int32_t>(bytes, c + 0x141C, 1140);
+    put<std::int64_t>(bytes, c + 0x1420, 5000000000);
+    put<std::int32_t>(bytes, c + 0x1428 + 4, 2); // main hand: item 2
+    put<std::uint8_t>(bytes, c + 0x152F, 9);
+
+    const auto parsed = parsePartySave(bytes, "party.bin");
+    REQUIRE(parsed.ok());
+    const auto& party = parsed.value();
+    CHECK(party.food == 7);
+    CHECK(party.gold == 200);
+    CHECK(party.bankGold == 1000);
+    const auto& serena = party.characters[2];
+    CHECK(serena.face == 5);
+    CHECK(serena.name == "Serena");
+    CHECK(serena.sex == 1);
+    CHECK(serena.classIndex == 3);
+    CHECK(serena.statistics[static_cast<std::size_t>(SavedStatistic::Might)].base == 11);
+    CHECK(serena.statistics[static_cast<std::size_t>(SavedStatistic::Speed)].base == 13);
+    CHECK(serena.statistics[static_cast<std::size_t>(SavedStatistic::Accuracy)].base == 15);
+    CHECK(serena.statistics[static_cast<std::size_t>(SavedStatistic::Accuracy)].bonus == -2);
+    CHECK(serena.levelBase == 4);
+    CHECK(serena.skillLevel(25) == 3);
+    CHECK(serena.skillMastery(25) == 2);
+    CHECK(serena.skillLevel(24) == 1);
+    CHECK(serena.skillMastery(24) == 3);
+    CHECK(serena.skillMastery(6) == 1);
+    CHECK(serena.skillMastery(0) == 0);
+    CHECK(serena.spells[66] == 1);
+    REQUIRE(serena.items.size() == SavedCharacter::kItems);
+    CHECK(serena.items[1].number == 84);
+    CHECK(serena.items[1].flags == 1);
+    CHECK(serena.items[0].number == 0);
+    CHECK(serena.inventory[(14 * 2) + 3] == 2);
+    CHECK(serena.inventory[3] == 0);
+    CHECK(serena.resistances[0].bonus == 5);
+    CHECK(serena.conditions[16] == 123456789012);
+    CHECK(serena.skillPoints == 3);
+    CHECK(serena.hitPoints == 24);
+    CHECK(serena.spellPoints == 22);
+    CHECK(serena.birthYear == 1140);
+    CHECK(serena.experience == 5000000000);
+    CHECK(serena.equipment[1] == 2);
+    CHECK(serena.quickSpell == 9);
+    REQUIRE(serena.record.size() == SavedCharacter::kSize);
+    CHECK(serena.record[1] == std::byte{'S'});
+    CHECK(party.characters[0].name.empty());
+}
+
+TEST_CASE("parsePartySave refuses a party.bin too short for four characters") {
+    const std::vector<std::byte> bytes(kFirst + (4 * SavedCharacter::kSize) - 1);
+    const auto parsed = parsePartySave(bytes, "party.bin");
+    REQUIRE_FALSE(parsed.ok());
+    CHECK(parsed.error().context == "party.bin");
+}

@@ -174,6 +174,29 @@ The skills, classes and steps of statistics are in `rules/mm6.json` (`skills`, `
 
 A `.mm6` save is a LOD archive with directory `chapter`, the same layout as `new.lod`: `party.bin`, `clock.bin`, `header.bin`, `npcdata.bin`, `overlay.bin`, the states of visited maps (`*.dlv`, `*.ddm`, packed like in `games.lod`) and `image.pcx`. `party.bin` holds the party's position at +40 (3 × i32 x, y, z of the feet, i32 yaw at +52, 2048 to a turn, 0 east) and the game's clock at +152 (u64, 256 to a game minute; 08), read from saves of the original in M5 and M6. Importing them is a goal (ADR-0010): the party in M7, the rest in M9. Parsers keep the fields they do not interpret, so that export stays possible.
 
+The party of `party.bin` (M7, `data/party_save.h`; 64 720 bytes): i32 food at +0xBC, gold at +0xE0, gold in the bank at +0xE4, and from +0x2C4 the four characters, 5660 bytes each. The meaning of the fields was taken from GrayFace's MMExtension (its structures of the game's memory, where the party has the same layout) and checked on saves of the original: the characters of Quick Start, saves given other skills, masteries and classes (08), and the corpus test over every save in `MM6R_SAVES_PATH` (10). A character:
+
+| Offset | Field |
+| --- | --- |
+| +0x00 | u8 face |
+| +0x01 | char[16] name |
+| +0x11, +0x12 | u8 sex; u8 class, the row of Class.txt from 0 (tier included) |
+| +0x14 | 7 × (i16 base, i16 bonus): Might, Intellect, Personality, Endurance, Speed, Accuracy, Luck — Speed before Accuracy, unlike the tables of the exe |
+| +0x30 | i16 armor class bonus, level, level bonus, age bonus |
+| +0x60 | u8 × 31 skills in the order of SKILLDES.TXT: the level in the low 6 bits, 0x40 Expert, 0x80 Master |
+| +0x7F | awards, a bit each |
+| +0xBF | u8 × 100: 1 for each spell known (Spells.txt) |
+| +0x144 | 138 items, 28 bytes each: i32 number (ITEMS.TXT), standard bonus and its strength, special bonus, charges, u32 flags (1: identified), u8 body location (the slot + 1), u8 maximum charges, 2 bytes |
+| +0x105C | i32 × 126 the bag, 14 cells by 9 rows: the item's index + 1 in the cell where it starts, −(1 + that cell) in the others it covers |
+| +0x1254 | 5 × (i16 base, i16 bonus) resistances: fire, cold, electricity, poison, magic |
+| +0x1268 | 16 spells on the character |
+| +0x1380 | i64 × 17 conditions: when each began, 0 none |
+| +0x1410 | i32 skill points, HP, SP, birth year; i64 experience at +0x1420 |
+| +0x1428 | i32 × 16 equipment: the item's index + 1, 0 none (off hand, main hand, bow, armor, …) |
+| +0x152F | u8 quick spell |
+
+The age is the year of the clock minus the birth year (26 for a character born in 1139, on 1 January 1165). The full HP and SP are not stored: the game computes them (08); the stored ones are the current.
+
 ## Implementation order
 
 1. LOD + zlib + directory → `mm6tool list/extract`.

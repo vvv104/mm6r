@@ -1,0 +1,169 @@
+#include "mm6r/data/party_save.h"
+
+#include "mm6r/data/binary_reader.h"
+
+#include <format>
+#include <utility>
+
+namespace mm6r::data {
+
+using core::makeError;
+using core::Result;
+
+namespace {
+
+// Offsets in party.bin and in a character's record (03-data-formats.md).
+constexpr std::size_t kFood = 0xBC;
+constexpr std::size_t kGold = 0xE0;
+constexpr std::size_t kBankGold = 0xE4;
+constexpr std::size_t kCharacters = 0x2C4;
+
+constexpr std::size_t kName = 0x01;
+constexpr std::size_t kNameLength = 16;
+constexpr std::size_t kSex = 0x11;
+constexpr std::size_t kClass = 0x12;
+constexpr std::size_t kStatistics = 0x14;
+constexpr std::size_t kArmorClassBonus = 0x30;
+constexpr std::size_t kSkills = 0x60;
+constexpr std::size_t kSpells = 0xBF;
+constexpr std::size_t kItems = 0x144;
+constexpr std::size_t kInventory = 0x105C;
+constexpr std::size_t kResistances = 0x1254;
+constexpr std::size_t kConditions = 0x1380;
+constexpr std::size_t kSkillPoints = 0x1410;
+constexpr std::size_t kEquipment = 0x1428;
+constexpr std::size_t kQuickSpell = 0x152F;
+
+// Reads fields at offsets of a record that is known to be whole, so no read fails.
+class Fields {
+public:
+    explicit Fields(BinaryReader reader) : m_in(std::move(reader)) {}
+
+    template <typename T>
+    T at(std::size_t offset) {
+        (void)m_in.seek(offset);
+        return m_in.read<T>().value();
+    }
+
+    template <typename T>
+    T next() {
+        return m_in.read<T>().value();
+    }
+
+    std::string text(std::size_t offset, std::size_t length) {
+        (void)m_in.seek(offset);
+        return m_in.readFixedString(length).value();
+    }
+
+    BaseBonus baseBonus() {
+        const auto base = next<std::int16_t>();
+        return {.base = base, .bonus = next<std::int16_t>()};
+    }
+
+    void seek(std::size_t offset) { (void)m_in.seek(offset); }
+
+private:
+    BinaryReader m_in;
+};
+
+SavedItem readItem(Fields& in) {
+    SavedItem item;
+    item.number = in.next<std::int32_t>();
+    item.bonus = in.next<std::int32_t>();
+    item.bonusStrength = in.next<std::int32_t>();
+    item.special = in.next<std::int32_t>();
+    item.charges = in.next<std::int32_t>();
+    item.flags = in.next<std::uint32_t>();
+    item.bodyLocation = in.next<std::uint8_t>();
+    item.maxCharges = in.next<std::uint8_t>();
+    item.unknown[0] = in.next<std::uint8_t>();
+    item.unknown[1] = in.next<std::uint8_t>();
+    return item;
+}
+
+SavedCharacter readCharacter(std::span<const std::byte> record, const std::string& source) {
+    SavedCharacter c;
+    c.record.assign(record.begin(), record.end());
+    Fields in(BinaryReader(record, source));
+    c.face = in.at<std::uint8_t>(0);
+    c.name = in.text(kName, kNameLength);
+    c.sex = in.at<std::uint8_t>(kSex);
+    c.classIndex = in.at<std::uint8_t>(kClass);
+    in.seek(kStatistics);
+    for (auto& statistic : c.statistics) {
+        statistic = in.baseBonus();
+    }
+    c.armorClassBonus = in.at<std::int16_t>(kArmorClassBonus);
+    c.levelBase = in.next<std::int16_t>();
+    c.levelBonus = in.next<std::int16_t>();
+    c.ageBonus = in.next<std::int16_t>();
+    in.seek(kSkills);
+    for (auto& skill : c.skills) {
+        skill = in.next<std::uint8_t>();
+    }
+    in.seek(kSpells);
+    for (auto& spell : c.spells) {
+        spell = in.next<std::uint8_t>();
+    }
+    in.seek(kItems);
+    c.items.reserve(SavedCharacter::kItems);
+    for (std::size_t i = 0; i < SavedCharacter::kItems; ++i) {
+        c.items.push_back(readItem(in));
+    }
+    in.seek(kInventory);
+    for (auto& cell : c.inventory) {
+        cell = in.next<std::int32_t>();
+    }
+    in.seek(kResistances);
+    for (auto& resistance : c.resistances) {
+        resistance = in.baseBonus();
+    }
+    in.seek(kConditions);
+    for (auto& condition : c.conditions) {
+        condition = in.next<std::int64_t>();
+    }
+    c.skillPoints = in.at<std::int32_t>(kSkillPoints);
+    c.hitPoints = in.next<std::int32_t>();
+    c.spellPoints = in.next<std::int32_t>();
+    c.birthYear = in.next<std::int32_t>();
+    c.experience = in.next<std::int64_t>();
+    in.seek(kEquipment);
+    for (auto& slot : c.equipment) {
+        slot = in.next<std::int32_t>();
+    }
+    c.quickSpell = in.at<std::uint8_t>(kQuickSpell);
+    return c;
+}
+
+} // namespace
+
+int SavedCharacter::skillMastery(std::size_t skill) const noexcept {
+    const auto value = skills.at(skill);
+    if ((value & 0x3F) == 0) {
+        return 0;
+    }
+    if ((value & 0x80) != 0) {
+        return 3;
+    }
+    return (value & 0x40) != 0 ? 2 : 1;
+}
+
+Result<SavedParty> parsePartySave(std::span<const std::byte> bytes, const std::string& source) {
+    constexpr std::size_t kEnd = kCharacters + (4 * SavedCharacter::kSize);
+    if (bytes.size() < kEnd) {
+        return makeError(std::format("too short: {} bytes, the characters end at {}", bytes.size(), kEnd),
+                         source);
+    }
+    SavedParty party;
+    Fields in(BinaryReader(bytes, source));
+    party.food = in.at<std::int32_t>(kFood);
+    party.gold = in.at<std::int32_t>(kGold);
+    party.bankGold = in.at<std::int32_t>(kBankGold);
+    for (std::size_t i = 0; i < party.characters.size(); ++i) {
+        const auto record = bytes.subspan(kCharacters + (i * SavedCharacter::kSize), SavedCharacter::kSize);
+        party.characters[i] = readCharacter(record, std::format("{}: character {}", source, i));
+    }
+    return party;
+}
+
+} // namespace mm6r::data

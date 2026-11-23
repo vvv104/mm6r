@@ -1,0 +1,92 @@
+#pragma once
+
+#include "mm6r/core/result.h"
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <span>
+#include <string>
+#include <vector>
+
+namespace mm6r::data {
+
+// A base value and the bonus on top of it (statistics, resistances).
+struct BaseBonus {
+    std::int16_t base = 0;
+    std::int16_t bonus = 0;
+};
+
+// An item a character carries (28 bytes, as in the chests of map states).
+struct SavedItem {
+    std::int32_t number = 0; // in ITEMS.TXT; 0 an empty slot
+    std::int32_t bonus = 0;  // the standard bonus (STDITEMS.TXT) and its strength
+    std::int32_t bonusStrength = 0;
+    std::int32_t special = 0; // the special bonus (SPCITEMS.TXT)
+    std::int32_t charges = 0;
+    std::uint32_t flags = 0; // bit 0: identified
+    std::uint8_t bodyLocation = 0;
+    std::uint8_t maxCharges = 0;
+    std::array<std::uint8_t, 2> unknown{};
+};
+
+// The statistics of a save in their order there; Speed comes before
+// Accuracy, unlike the tables of the exe.
+enum class SavedStatistic : std::uint8_t { Might, Intellect, Personality, Endurance, Speed, Accuracy, Luck };
+
+// One character of party.bin (5660 bytes, 03-data-formats.md).
+struct SavedCharacter {
+    static constexpr std::size_t kSize = 0x161C;
+    static constexpr std::size_t kSkills = 31;
+    static constexpr std::size_t kSpells = 100;
+    static constexpr std::size_t kItems = 138;
+    static constexpr std::size_t kInventoryCells = 126; // 14 × 9
+    static constexpr std::size_t kConditions = 17;
+    static constexpr std::size_t kEquipmentSlots = 16;
+
+    std::uint8_t face = 0;
+    std::string name;
+    std::uint8_t sex = 0;
+    std::uint8_t classIndex = 0;           // the row of Class.txt, from 0 (Knight)
+    std::array<BaseBonus, 7> statistics{}; // by SavedStatistic
+    std::int16_t armorClassBonus = 0;
+    std::int16_t levelBase = 0;
+    std::int16_t levelBonus = 0;
+    std::int16_t ageBonus = 0;
+    // By the rows of SKILLDES.TXT: the level in the low 6 bits, 0x40 Expert,
+    // 0x80 Master (measured in the original).
+    std::array<std::uint8_t, kSkills> skills{};
+    std::array<std::uint8_t, kSpells> spells{}; // 1: knows spell n + 1 (Spells.txt)
+    std::vector<SavedItem> items;               // items[i] is the item i + 1 that cells and slots name
+    // Per cell of the bag, by rows: i + 1 for the cell where item i + 1
+    // starts, -(1 + that cell) for the other cells it covers, 0 empty.
+    std::array<std::int32_t, kInventoryCells> inventory{};
+    std::array<BaseBonus, 5> resistances{};             // fire, cold, electricity, poison, magic
+    std::array<std::int64_t, kConditions> conditions{}; // when each began; 0 none
+    std::int32_t skillPoints = 0;
+    std::int32_t hitPoints = 0;
+    std::int32_t spellPoints = 0;
+    std::int32_t birthYear = 0;
+    std::int64_t experience = 0;
+    std::array<std::int32_t, kEquipmentSlots> equipment{}; // the item number in `items` + 1, 0 none
+    std::uint8_t quickSpell = 0;
+    std::vector<std::byte> record; // all 5660 bytes, for what is not read
+
+    [[nodiscard]] int skillLevel(std::size_t skill) const noexcept { return skills.at(skill) & 0x3F; }
+    // 0 none, 1 Basic (Normal), 2 Expert, 3 Master.
+    [[nodiscard]] int skillMastery(std::size_t skill) const noexcept;
+};
+
+// party.bin of a save (64 720 bytes in MM6).
+struct SavedParty {
+    std::int32_t food = 0;
+    std::int32_t gold = 0;
+    std::int32_t bankGold = 0;
+    std::array<SavedCharacter, 4> characters;
+};
+
+// Reads party.bin. `source` names it in errors.
+[[nodiscard]] core::Result<SavedParty> parsePartySave(std::span<const std::byte> bytes,
+                                                      const std::string& source);
+
+} // namespace mm6r::data
