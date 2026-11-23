@@ -1,0 +1,126 @@
+#pragma once
+
+#include "mm6r/core/result.h"
+#include "mm6r/rules/classes.h"
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <string>
+#include <vector>
+
+namespace mm6r::data {
+class ItemTable;
+struct SavedCharacter;
+} // namespace mm6r::data
+
+namespace mm6r::rules {
+
+// Where an item is worn (the order of the equipment of a save, 03).
+enum class EquipmentSlot : std::uint8_t {
+    OffHand,
+    MainHand,
+    Bow,
+    Armor,
+    Helm,
+    Belt,
+    Cloak,
+    Gauntlets,
+    Boots,
+    Amulet,
+    Ring1,
+    Ring2,
+    Ring3,
+    Ring4,
+    Ring5,
+    Ring6,
+};
+inline constexpr std::size_t kEquipmentSlots = 16;
+
+// An item a character carries.
+struct CharacterItem {
+    std::int32_t number = 0; // in ITEMS.TXT; 0 none
+    std::int32_t bonus = 0;
+    std::int32_t bonusStrength = 0;
+    std::int32_t special = 0;
+    std::int32_t charges = 0;
+    std::uint32_t flags = 0; // bit 0: identified
+};
+
+// The conditions of a character, in the order of the saves and the exe.
+inline constexpr std::size_t kConditions = 17;
+
+// A character of the party (08): what is kept; what follows from it is
+// `collectEffects`.
+struct Character {
+    std::string name;
+    std::uint8_t face = 0;
+    std::uint8_t sex = 0;
+    std::size_t classLine = 0; // index of CharacterRules::classes
+    int tier = 0;              // 0, 1 or 2
+    Statistics statistics{};   // the base, by Statistic
+    Statistics statisticBonuses{};
+    int level = 1;
+    int levelBonus = 0;
+    int armorClassBonus = 0;
+    int ageBonus = 0;
+    std::int64_t experience = 0;
+    int birthYear = 0;
+    int skillPoints = 0;
+    std::vector<SkillLevel> skills;            // by the index of CharacterRules::skills
+    std::vector<std::uint8_t> spells;          // 1 for each spell known, by its number - 1
+    std::vector<CharacterItem> items;          // what `inventory` and `equipment` name, by index + 1
+    std::array<std::int32_t, 126> inventory{}; // the bag, 14 × 9 cells (03)
+    std::array<std::int32_t, kEquipmentSlots> equipment{}; // index + 1 of `items`, 0 none
+    std::array<int, 5> resistances{}; // fire, cold, electricity, poison, magic (as in saves)
+    std::array<int, 5> resistanceBonuses{};
+    std::array<std::int64_t, kConditions> conditions{}; // when each began; 0 none
+    int hitPoints = 0;                                  // current
+    int spellPoints = 0;                                // current
+
+    // The item worn in `slot`, or null.
+    [[nodiscard]] const CharacterItem* equipped(EquipmentSlot slot) const noexcept;
+};
+
+// A range of damage.
+struct DamageRange {
+    int minimum = 0;
+    int maximum = 0;
+};
+
+// What the character window of the original shows, each as now and as at
+// base (08): the statistics, level and armor class as now include the
+// bonuses and the main condition, the base ones do not.
+struct EffectSummary {
+    std::optional<std::size_t> condition; // the main condition; nullopt: good
+    Statistics statistics{};
+    Statistics baseStatistics{};
+    int level = 0;
+    int baseLevel = 0;
+    int fullHitPoints = 0;
+    int fullSpellPoints = 0;
+    int armorClass = 0;
+    int baseArmorClass = 0;
+    int attack = 0;
+    DamageRange damage;
+    int shoot = 0;
+    std::optional<DamageRange> shootDamage; // nullopt: nothing to shoot with
+    std::array<int, 5> resistances{};
+    std::array<int, 5> baseResistances{};
+};
+
+// Everything that follows from `character` under `rules`, with the items
+// of `items` (ITEMS.TXT).
+[[nodiscard]] EffectSummary collectEffects(const CharacterRules& rules, const data::ItemTable& items,
+                                           const Character& character);
+
+// The age of `character` in `year`, without and with its bonus.
+[[nodiscard]] int baseAge(const Character& character, int year) noexcept;
+[[nodiscard]] int age(const Character& character, int year) noexcept;
+
+// A character of a save of the original (03), under `rules`.
+[[nodiscard]] core::Result<Character> importCharacter(const data::SavedCharacter& saved,
+                                                      const CharacterRules& rules);
+
+} // namespace mm6r::rules

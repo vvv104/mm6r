@@ -1,0 +1,296 @@
+#include "mm6r/rules/character.h"
+
+#include "mm6r/data/item_table.h"
+#include "mm6r/data/party_save.h"
+
+#include <algorithm>
+#include <charconv>
+#include <format>
+#include <string_view>
+
+namespace mm6r::rules {
+
+using core::makeError;
+using core::Result;
+
+namespace {
+
+// How an item of ITEMS.TXT is used, by its equip stat (03).
+enum class ItemUse : std::uint8_t { Other, Melee, MeleeOneOrTwoHands, Missile, Worn };
+
+bool equalsIgnoringCase(std::string_view a, std::string_view b) {
+    return std::ranges::equal(a, b, [](char x, char y) {
+        const auto lower = [](char c) {
+            return (c >= 'A' && c <= 'Z') ? static_cast<char>(c - 'A' + 'a') : c;
+        };
+        return lower(x) == lower(y);
+    });
+}
+
+ItemUse useOf(const data::Item& item) {
+    const std::string_view stat = item.equipStat;
+    if (equalsIgnoringCase(stat, "Weapon") || equalsIgnoringCase(stat, "Weapon2")) {
+        return ItemUse::Melee;
+    }
+    if (equalsIgnoringCase(stat, "Weapon1or2")) {
+        return ItemUse::MeleeOneOrTwoHands;
+    }
+    if (equalsIgnoringCase(stat, "Missile")) {
+        return ItemUse::Missile;
+    }
+    for (const std::string_view worn : {"Armor", "Shield", "Helm", "Belt", "Cloak", "Gauntlets", "Boots"}) {
+        if (equalsIgnoringCase(stat, worn)) {
+            return ItemUse::Worn;
+        }
+    }
+    return ItemUse::Other;
+}
+
+int parseNumber(std::string_view text) {
+    int value = 0;
+    std::from_chars(text.data(), text.data() + text.size(), value);
+    return value;
+}
+
+// The dice of a weapon: "3d3".
+struct Dice {
+    int count = 0;
+    int sides = 0;
+};
+
+Dice diceOf(std::string_view mod1) {
+    const auto d = mod1.find_first_of("dD");
+    if (d == std::string_view::npos) {
+        return {};
+    }
+    return {.count = parseNumber(mod1.substr(0, d)), .sides = parseNumber(mod1.substr(d + 1))};
+}
+
+// The skill of an item (its skill group as a key of the rules), or nullptr.
+const SkillDef* skillOf(const CharacterRules& rules, const data::Item& item) {
+    std::string key;
+    for (const char c : item.skillGroup) {
+        key += (c >= 'A' && c <= 'Z') ? static_cast<char>(c - 'A' + 'a') : c;
+    }
+    const auto index = rules.skillIndex(key);
+    return index < 0 ? nullptr : &rules.skills[static_cast<std::size_t>(index)];
+}
+
+// What `perMastery` of `skill` gives the character at its level and mastery.
+int skillBonus(const CharacterRules& rules, const Character& character, const SkillDef* skill,
+               std::array<int, 3> SkillDef::* perMastery) {
+    if (skill == nullptr) {
+        return 0;
+    }
+    const auto index = static_cast<std::size_t>(skill - rules.skills.data());
+    if (index >= character.skills.size()) {
+        return 0;
+    }
+    const auto& known = character.skills[index];
+    if (known.mastery == Mastery::None) {
+        return 0;
+    }
+    return known.level * (skill->*perMastery).at(static_cast<std::size_t>(known.mastery) - 1);
+}
+
+int atLeast(const std::optional<int>& minimum, int value) {
+    return minimum ? std::max(*minimum, value) : value;
+}
+
+DamageRange bounded(const CharacterRules& rules, DamageRange range) {
+    return {.minimum = atLeast(rules.limits.minimumDamage, range.minimum),
+            .maximum = atLeast(rules.limits.minimumDamage, range.maximum)};
+}
+
+// The item worn in `slot` and its kind in the table, if both exist.
+struct Worn {
+    const CharacterItem* item = nullptr;
+    const data::Item* kind = nullptr;
+};
+
+Worn wornIn(const data::ItemTable& items, const Character& character, EquipmentSlot slot) {
+    const auto* item = character.equipped(slot);
+    if (item == nullptr) {
+        return {};
+    }
+    const auto* kind = items.find(item->number);
+    return kind == nullptr ? Worn{} : Worn{.item = item, .kind = kind};
+}
+
+} // namespace
+
+const CharacterItem* Character::equipped(EquipmentSlot slot) const noexcept {
+    const auto index = equipment[static_cast<std::size_t>(slot)];
+    if (index <= 0 || static_cast<std::size_t>(index) > items.size()) {
+        return nullptr;
+    }
+    const auto& item = items[static_cast<std::size_t>(index) - 1];
+    return item.number == 0 ? nullptr : &item;
+}
+
+EffectSummary collectEffects(const CharacterRules& rules, const data::ItemTable& items,
+                             const Character& character) {
+    EffectSummary out;
+    std::array<bool, kConditions> active{};
+    for (std::size_t i = 0; i < kConditions; ++i) {
+        active[i] = character.conditions[i] != 0;
+    }
+    out.condition = rules.mainCondition(active);
+    const ConditionDef* condition = (out.condition && *out.condition < rules.conditions.size())
+                                        ? &rules.conditions[*out.condition]
+                                        : nullptr;
+    for (std::size_t s = 0; s < kStatistics; ++s) {
+        const auto base = character.statistics[s];
+        const auto percent = condition != nullptr ? condition->statisticPercents[s] : 100;
+        out.baseStatistics[s] = base;
+        out.statistics[s] = (base * percent / 100) + character.statisticBonuses[s];
+    }
+    const auto effect = [&](Statistic s) {
+        return rules.effectOf(out.statistics[static_cast<std::size_t>(s)]);
+    };
+
+    out.baseLevel = character.level;
+    out.level = character.level + character.levelBonus;
+    if (character.classLine < rules.classes.size()) {
+        const auto& line = rules.classes[character.classLine];
+        out.fullHitPoints =
+            rules.hitPoints(line, character.tier, out.level, out.statistics, character.skills);
+        out.fullSpellPoints =
+            rules.spellPoints(line, character.tier, out.level, out.statistics, character.skills);
+    }
+
+    // Melee: the weapon in the main hand, or none.
+    const auto weapon = wornIn(items, character, EquipmentSlot::MainHand);
+    const auto weaponUse = weapon.kind != nullptr ? useOf(*weapon.kind) : ItemUse::Other;
+    const bool armed = weaponUse == ItemUse::Melee || weaponUse == ItemUse::MeleeOneOrTwoHands;
+    const auto* weaponSkill = armed ? skillOf(rules, *weapon.kind) : nullptr;
+    out.attack = effect(Statistic::Accuracy);
+    if (armed) {
+        out.attack += skillBonus(rules, character, weaponSkill, &SkillDef::attack) + weapon.kind->mod2;
+        auto dice = diceOf(weapon.kind->mod1);
+        if (weaponUse == ItemUse::MeleeOneOrTwoHands &&
+            character.equipped(EquipmentSlot::OffHand) == nullptr) {
+            dice.count += rules.limits.twoHandedExtraDice;
+        }
+        const auto add =
+            weapon.kind->mod2 + skillBonus(rules, character, weaponSkill, &SkillDef::damage) +
+            ((weaponSkill != nullptr && weaponSkill->ignoresMight) ? 0 : effect(Statistic::Might));
+        out.damage =
+            bounded(rules, {.minimum = dice.count + add, .maximum = (dice.count * dice.sides) + add});
+    } else {
+        const auto might = effect(Statistic::Might);
+        out.damage = bounded(rules, {.minimum = might, .maximum = might});
+    }
+
+    // Shooting: a weapon in hand that shoots, else the bow.
+    out.shoot = effect(Statistic::Accuracy);
+    if (weaponSkill != nullptr && weaponSkill->shoots) {
+        out.shoot = out.attack;
+        out.shootDamage = out.damage;
+    } else if (const auto bow = wornIn(items, character, EquipmentSlot::Bow);
+               bow.kind != nullptr && useOf(*bow.kind) == ItemUse::Missile) {
+        const auto* bowSkill = skillOf(rules, *bow.kind);
+        out.shoot += skillBonus(rules, character, bowSkill, &SkillDef::attack) + bow.kind->mod2;
+        const auto dice = diceOf(bow.kind->mod1);
+        const auto add = bow.kind->mod2 + skillBonus(rules, character, bowSkill, &SkillDef::damage) +
+                         ((bowSkill != nullptr && bowSkill->ignoresMight) ? 0 : effect(Statistic::Might));
+        out.shootDamage =
+            bounded(rules, {.minimum = dice.count + add, .maximum = (dice.count * dice.sides) + add});
+    }
+
+    // Armor class: what is worn, the skills of what is worn and of the weapon in hand, and Speed.
+    int armorClass = effect(Statistic::Speed);
+    for (std::size_t slot = 0; slot < kEquipmentSlots; ++slot) {
+        const auto worn = wornIn(items, character, static_cast<EquipmentSlot>(slot));
+        if (worn.kind == nullptr) {
+            continue;
+        }
+        const auto use = useOf(*worn.kind);
+        if (use == ItemUse::Worn) {
+            armorClass += parseNumber(worn.kind->mod1) + worn.kind->mod2;
+        }
+        const bool inHand = static_cast<EquipmentSlot>(slot) == EquipmentSlot::MainHand;
+        if (use == ItemUse::Worn || (inHand && armed)) {
+            armorClass += skillBonus(rules, character, skillOf(rules, *worn.kind), &SkillDef::armorClass);
+        }
+    }
+    out.baseArmorClass = atLeast(rules.limits.minimumArmorClass, armorClass);
+    out.armorClass = out.baseArmorClass + character.armorClassBonus;
+
+    for (std::size_t i = 0; i < out.resistances.size(); ++i) {
+        out.baseResistances[i] = character.resistances[i];
+        out.resistances[i] = character.resistances[i] + character.resistanceBonuses[i];
+    }
+    return out;
+}
+
+int baseAge(const Character& character, int year) noexcept {
+    return year - character.birthYear;
+}
+
+int age(const Character& character, int year) noexcept {
+    return baseAge(character, year) + character.ageBonus;
+}
+
+Result<Character> importCharacter(const data::SavedCharacter& saved, const CharacterRules& rules) {
+    constexpr int kTiers = 3;
+    Character c;
+    c.name = saved.name;
+    c.face = saved.face;
+    c.sex = saved.sex;
+    c.classLine = saved.classIndex / kTiers;
+    c.tier = saved.classIndex % kTiers;
+    if (c.classLine >= rules.classes.size()) {
+        return makeError(std::format("class {} is not of the rules", saved.classIndex), saved.name);
+    }
+    // A save keeps Speed before Accuracy (03).
+    using S = data::SavedStatistic;
+    constexpr std::array<std::pair<Statistic, S>, kStatistics> kOrder = {{
+        {Statistic::Might, S::Might},
+        {Statistic::Intellect, S::Intellect},
+        {Statistic::Personality, S::Personality},
+        {Statistic::Endurance, S::Endurance},
+        {Statistic::Accuracy, S::Accuracy},
+        {Statistic::Speed, S::Speed},
+        {Statistic::Luck, S::Luck},
+    }};
+    for (const auto& [ours, theirs] : kOrder) {
+        const auto& value = saved.statistics[static_cast<std::size_t>(theirs)];
+        c.statistics[static_cast<std::size_t>(ours)] = value.base;
+        c.statisticBonuses[static_cast<std::size_t>(ours)] = value.bonus;
+    }
+    c.level = saved.levelBase;
+    c.levelBonus = saved.levelBonus;
+    c.armorClassBonus = saved.armorClassBonus;
+    c.ageBonus = saved.ageBonus;
+    c.experience = saved.experience;
+    c.birthYear = saved.birthYear;
+    c.skillPoints = saved.skillPoints;
+    c.skills.resize(rules.skills.size());
+    for (std::size_t i = 0; i < c.skills.size() && i < saved.skills.size(); ++i) {
+        const auto mastery = saved.skillMastery(i);
+        c.skills[i] = {.level = saved.skillLevel(i), .mastery = static_cast<Mastery>(mastery)};
+    }
+    c.spells.assign(saved.spells.begin(), saved.spells.end());
+    c.items.reserve(saved.items.size());
+    for (const auto& item : saved.items) {
+        c.items.push_back({.number = item.number,
+                           .bonus = item.bonus,
+                           .bonusStrength = item.bonusStrength,
+                           .special = item.special,
+                           .charges = item.charges,
+                           .flags = item.flags});
+    }
+    c.inventory = saved.inventory;
+    c.equipment = saved.equipment;
+    for (std::size_t i = 0; i < c.resistances.size(); ++i) {
+        c.resistances[i] = saved.resistances[i].base;
+        c.resistanceBonuses[i] = saved.resistances[i].bonus;
+    }
+    c.conditions = saved.conditions;
+    c.hitPoints = saved.hitPoints;
+    c.spellPoints = saved.spellPoints;
+    return c;
+}
+
+} // namespace mm6r::rules

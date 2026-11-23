@@ -80,6 +80,8 @@ add_executable(mm6r_tests
     unit/rules/test_new_game.cpp
     unit/rules/test_journeys.cpp
     unit/rules/test_classes.cpp
+    unit/rules/test_character.cpp
+    unit/rules/test_character_saves.cpp
     unit/rules/test_travel.cpp
 )
 find_package(SDL3 REQUIRED CONFIG)

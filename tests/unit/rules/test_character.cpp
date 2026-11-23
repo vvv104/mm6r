@@ -1,0 +1,156 @@
+#include "mm6r/data/item_table.h"
+#include "mm6r/data/party_save.h"
+#include "mm6r/data/tab_table.h"
+#include "mm6r/rules/character.h"
+#include "mm6r/rules/classes.h"
+
+#include <doctest/doctest.h>
+
+#include <filesystem>
+#include <ostream>
+
+using mm6r::rules::Character;
+using mm6r::rules::CharacterRules;
+using mm6r::rules::collectEffects;
+using mm6r::rules::DamageRange;
+using mm6r::rules::EquipmentSlot;
+using mm6r::rules::Mastery;
+using mm6r::rules::Statistic;
+
+namespace {
+
+// A few items of the kinds the rules tell apart (the numbers are made up).
+mm6r::data::ItemTable testItems() {
+    const auto table =
+        mm6r::data::TabTable::parse("Item #\tPic\tName\tValue\tEquip Stat\tSkill Group\tMod1\tMod2\r\n"
+                                    "1\ta\tBlade\t1\tWeapon\tSword\t3d3\t2\r\n"
+                                    "2\tb\tPike\t1\tWeapon1or2\tSpear\t2d6\t0\r\n"
+                                    "3\tc\tShot\t1\tMissile\tBow\t4d2\t1\r\n"
+                                    "4\td\tMail\t1\tArmor\tChain\t8\t2\r\n"
+                                    "5\te\tBoard\t1\tShield\tShield\t4\t0\r\n"
+                                    "6\tf\tRay\t1\tWeapon\tBlaster\t3d5\t8\r\n",
+                                    "ITEMS.TXT")
+            .value();
+    return mm6r::data::ItemTable::parse(table);
+}
+
+CharacterRules mm6Rules() {
+    return mm6r::rules::loadCharacterRules(std::filesystem::path(MM6R_RULES_DIR) / "mm6.json").value();
+}
+
+// A level 1 Paladin whose statistics all have the effect 0, holding `items`.
+Character paladin(const CharacterRules& rules, std::initializer_list<std::pair<EquipmentSlot, int>> worn) {
+    Character c;
+    c.classLine = 3;
+    c.statistics = {13, 13, 13, 13, 13, 13, 13};
+    c.skills.resize(rules.skills.size());
+    for (const auto& [slot, number] : worn) {
+        c.items.push_back({.number = number});
+        c.equipment[static_cast<std::size_t>(slot)] = static_cast<int>(c.items.size());
+    }
+    return c;
+}
+
+void learn(const CharacterRules& rules, Character& c, const char* skill, int level, Mastery mastery) {
+    c.skills[static_cast<std::size_t>(rules.skillIndex(skill))] = {.level = level, .mastery = mastery};
+}
+
+} // namespace
+
+TEST_CASE("collectEffects: attack, damage and armor class of what is held and worn") {
+    const auto rules = mm6Rules();
+    const auto items = testItems();
+    auto c = paladin(rules,
+                     {{EquipmentSlot::MainHand, 1}, {EquipmentSlot::Armor, 4}, {EquipmentSlot::OffHand, 5}});
+    learn(rules, c, "sword", 3, Mastery::Basic);
+    learn(rules, c, "chain", 2, Mastery::Expert);
+    learn(rules, c, "shield", 2, Mastery::Master);
+    const auto e = collectEffects(rules, items, c);
+    CHECK(e.attack == 3 + 2);
+    CHECK(e.damage.minimum == 3 + 2);
+    CHECK(e.damage.maximum == 9 + 2);
+    CHECK(e.shoot == 0);
+    CHECK_FALSE(e.shootDamage.has_value());
+    // Mail 8 + 2, its skill 2 (×1 at Expert), the board 4 and its skill 2 × 3.
+    CHECK(e.armorClass == 10 + 2 + 4 + 6);
+    CHECK(e.baseArmorClass == e.armorClass);
+}
+
+TEST_CASE("collectEffects: a weapon for one or two hands gets a die with the other hand free") {
+    const auto rules = mm6Rules();
+    const auto items = testItems();
+    auto twoHands = paladin(rules, {{EquipmentSlot::MainHand, 2}});
+    learn(rules, twoHands, "spear", 4, Mastery::Master);
+    const auto e = collectEffects(rules, items, twoHands);
+    CHECK(e.damage.minimum == 3 + 4);
+    CHECK(e.damage.maximum == 18 + 4);
+    CHECK(e.armorClass == 4); // the spear's skill at Master
+    const auto oneHand = paladin(rules, {{EquipmentSlot::MainHand, 2}, {EquipmentSlot::OffHand, 5}});
+    CHECK(collectEffects(rules, items, oneHand).damage.maximum == 12);
+}
+
+TEST_CASE("collectEffects: Might, the bow, the blaster and no weapon") {
+    const auto rules = mm6Rules();
+    const auto items = testItems();
+    auto c = paladin(rules, {{EquipmentSlot::Bow, 3}});
+    c.statistics[static_cast<std::size_t>(Statistic::Might)] = 25; // effect 5
+    learn(rules, c, "bow", 2, Mastery::Basic);
+    auto e = collectEffects(rules, items, c);
+    CHECK(e.damage.minimum == 5); // no weapon: Might alone
+    CHECK(e.damage.maximum == 5);
+    CHECK(e.shoot == 2 + 1);
+    REQUIRE(e.shootDamage.has_value());
+    CHECK(e.shootDamage.value_or(DamageRange{}).minimum == 4 + 1); // Might does not add to a bow
+    auto gunner = paladin(rules, {{EquipmentSlot::MainHand, 6}, {EquipmentSlot::Bow, 3}});
+    gunner.statistics[static_cast<std::size_t>(Statistic::Might)] = 25;
+    learn(rules, gunner, "blaster", 2, Mastery::Master);
+    e = collectEffects(rules, items, gunner);
+    CHECK(e.attack == (2 * 3) + 8);
+    CHECK(e.damage.minimum == 3 + 8);
+    CHECK(e.shoot == e.attack);
+    REQUIRE(e.shootDamage.has_value());
+    CHECK(e.shootDamage.value_or(DamageRange{}).maximum == 15 + 8);
+}
+
+TEST_CASE("collectEffects: the main condition scales the base, the bonus comes after") {
+    const auto rules = mm6Rules();
+    const auto items = testItems();
+    auto c = paladin(rules, {});
+    c.statistics[static_cast<std::size_t>(Statistic::Might)] = 17;
+    c.statisticBonuses[static_cast<std::size_t>(Statistic::Might)] = 10;
+    const auto insane = std::ranges::find(rules.conditions, "insane", &mm6r::rules::ConditionDef::key);
+    const auto weak = std::ranges::find(rules.conditions, "weak", &mm6r::rules::ConditionDef::key);
+    c.conditions[static_cast<std::size_t>(insane - rules.conditions.begin())] = 1;
+    c.conditions[static_cast<std::size_t>(weak - rules.conditions.begin())] = 1;
+    const auto e = collectEffects(rules, items, c);
+    REQUIRE(e.condition.has_value());
+    CHECK(rules.conditions[*e.condition].key == "insane");
+    CHECK(e.statistics[static_cast<std::size_t>(Statistic::Might)] == (17 * 2) + 10);
+    CHECK(e.baseStatistics[static_cast<std::size_t>(Statistic::Might)] == 17);
+}
+
+TEST_CASE("importCharacter reorders the statistics of a save and reads the skills") {
+    const auto rules = mm6Rules();
+    mm6r::data::SavedCharacter saved;
+    saved.name = "Ann";
+    saved.classIndex = 13; // the Archer line at tier 1
+    saved.statistics[static_cast<std::size_t>(mm6r::data::SavedStatistic::Speed)] = {.base = 9, .bonus = 1};
+    saved.statistics[static_cast<std::size_t>(mm6r::data::SavedStatistic::Accuracy)] = {.base = 20,
+                                                                                        .bonus = 0};
+    saved.skills[5] = 0x43; // Bow 3, Expert
+    saved.levelBase = 4;
+    saved.birthYear = 1140;
+    const auto c = mm6r::rules::importCharacter(saved, rules);
+    REQUIRE(c.ok());
+    CHECK(rules.classes[c.value().classLine].key == "archer");
+    CHECK(c.value().tier == 1);
+    CHECK(c.value().statistics[static_cast<std::size_t>(Statistic::Accuracy)] == 20);
+    CHECK(c.value().statistics[static_cast<std::size_t>(Statistic::Speed)] == 9);
+    CHECK(c.value().statisticBonuses[static_cast<std::size_t>(Statistic::Speed)] == 1);
+    CHECK(c.value().skills[5].level == 3);
+    CHECK(c.value().skills[5].mastery == Mastery::Expert);
+    CHECK(c.value().level == 4);
+    CHECK(mm6r::rules::age(c.value(), 1165) == 25);
+    saved.classIndex = 18;
+    CHECK_FALSE(mm6r::rules::importCharacter(saved, rules).ok());
+}

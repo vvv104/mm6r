@@ -11,10 +11,14 @@ namespace mm6r::data {
 
 // One item kind of ITEMS.TXT (icons.lod; 03-data-formats.md).
 struct Item {
-    std::uint32_t number = 0;     // column 0
-    std::string picture;          // 1: its icon in icons.lod
-    std::string name;             // 2
-    std::uint32_t value = 0;      // 3: gold
+    std::uint32_t number = 0; // column 0
+    std::string picture;      // 1: its icon in icons.lod
+    std::string name;         // 2
+    std::uint32_t value = 0;  // 3: gold
+    std::string equipStat;    // 4: how it is used (Weapon, Weapon1or2, Missile, Armor, Shield, Ring...)
+    std::string skillGroup;   // 5: the skill it uses (Sword ... Plate), or Club, Misc
+    std::string mod1;         // 6: a weapon's dice (3d3), armor's armor class, S<n> a spell, P<n> a potion
+    std::int32_t mod2 = 0;    // 7: a weapon's bonus to attack and damage, armor's to armor class
     std::string unidentifiedName; // 10: its name until identified
     std::uint16_t sprite = 0;     // 11: its object kind on the ground (dobjlist.bin)
 };

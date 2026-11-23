@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -50,6 +51,29 @@ struct SkillDef {
     std::string key;
     std::uint16_t originalIndex = 0;
     ClassPointsBonus classPoints;
+    // Per level of the skill, by mastery (Basic, Expert, Master): what a
+    // weapon of the skill in hand adds to attack and to damage, and what a
+    // worn item or weapon in hand of the skill adds to armor class (08).
+    std::array<int, 3> attack{};
+    std::array<int, 3> damage{};
+    std::array<int, 3> armorClass{};
+    bool ignoresMight = false; // Might adds nothing to the damage of its weapons
+    bool shoots = false;       // its weapon in hand also shoots, in place of the bow
+};
+
+// A condition of a character, in the order of the saves; its percent of
+// each statistic (by Statistic) while it is the main one.
+struct ConditionDef {
+    std::string key;
+    std::array<int, kStatistics> statisticPercents{};
+};
+
+// Bounds of what the character window shows (08); without them nothing is bounded.
+struct CharacterLimits {
+    std::optional<int> minimumDamage;      // each end of a damage range
+    std::optional<int> minimumArmorClass;  // before the armor class bonus
+    std::optional<int> minimumSpellPoints; // full spell points
+    int twoHandedExtraDice = 0; // added to a weapon for one or two hands held with nothing in the other
 };
 
 // Points a class gets: `base` at level 0 and `perLevel[tier]` a level.
@@ -80,6 +104,13 @@ struct CharacterRules {
     std::vector<SkillDef> skills;       // by originalIndex
     std::vector<ClassLineDef> classes;  // in the order of the exe
     std::vector<StatisticStep> effects; // by `from`, highest first, the last from 0
+    std::vector<ConditionDef> conditions;
+    std::vector<std::size_t> conditionPriority; // indices of `conditions`, the one shown first
+    CharacterLimits limits;
+
+    // The main condition among those `active` (by index of `conditions`):
+    // the first of `conditionPriority` that is; nullopt if none.
+    [[nodiscard]] std::optional<std::size_t> mainCondition(std::span<const bool> active) const;
 
     // The effect of a statistic of `value`; below every step, that of the last.
     [[nodiscard]] int effectOf(int value) const noexcept;
@@ -102,8 +133,10 @@ private:
                                   std::span<const SkillLevel> known) const;
 };
 
-// Reads `skills` (each may have `classPoints`), `classes` and `statisticEffects` from the text of a rules
-// file (04). `source` names the file in errors.
+// Reads `skills` (each may have `classPoints`, `attack`, `damage` and
+// `armorClass`), `classes`, `statisticEffects`, `conditions`,
+// `conditionPriority` and `characterLimits` from the text of a rules file
+// (04). `source` names the file in errors.
 [[nodiscard]] core::Result<CharacterRules> parseCharacterRules(std::string_view json,
                                                                std::string_view source);
 

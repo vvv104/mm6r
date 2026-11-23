@@ -4,6 +4,7 @@ mm6r_add_module(rules
     SOURCES
         journeys.cpp
         classes.cpp
+        character.cpp
         clock.cpp
         house_pictures.cpp
         movement.cpp

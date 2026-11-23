@@ -16,7 +16,7 @@ TEST_CASE("ItemTable reads the items by number") {
     const auto table =
         TabTable::parse("Item #\tPic File\tName\tValue\r\n"
                         "0\t\t\t\r\n"
-                        "1\tlsword1\tLongsword\t50\tWeapon\tSword\t3d3\t0\t8\t1\tLongsword\t1\r\n"
+                        "1\tlsword1\tLongsword\t50\tWeapon\tSword\t3d3\t6\t8\t1\tLongsword\t1\r\n"
                         "42\tbow1\tLongbow\t100\tMissile\tBow\t5d2\t0\t3\t1\tBow\t12\r\n",
                         "ITEMS.TXT")
             .value();
@@ -29,7 +29,12 @@ TEST_CASE("ItemTable reads the items by number") {
     CHECK(bow->value == 100);
     CHECK(bow->unidentifiedName == "Bow");
     CHECK(bow->sprite == 12);
+    CHECK(bow->equipStat == "Missile");
+    CHECK(bow->skillGroup == "Bow");
+    CHECK(bow->mod1 == "5d2");
+    CHECK(bow->mod2 == 0);
     CHECK(items.find(1)->name == "Longsword");
+    CHECK(items.find(1)->mod2 == 6);
     CHECK(items.find(0) == nullptr);
     CHECK(items.find(-1) == nullptr);
     CHECK(items.find(43) == nullptr);

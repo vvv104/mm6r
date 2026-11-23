@@ -97,7 +97,32 @@ Result<std::vector<SkillDef>> readSkills(const nlohmann::json& root, std::string
             index->get<unsigned>() > 0xFFFFU) {
             return makeError("a positive row of SKILLDES.TXT is required", where("originalIndex"));
         }
-        SkillDef skill{.key = name, .originalIndex = index->get<std::uint16_t>(), .classPoints = {}};
+        SkillDef skill{.key = name,
+                       .originalIndex = index->get<std::uint16_t>(),
+                       .classPoints = {},
+                       .attack = {},
+                       .damage = {},
+                       .armorClass = {},
+                       .ignoresMight = false,
+                       .shoots = false};
+        for (const auto& [field, out] :
+             {std::pair{"ignoresMight", &skill.ignoresMight}, std::pair{"shoots", &skill.shoots}}) {
+            const auto value = entry.find(field);
+            if (value != entry.end()) {
+                if (!value->is_boolean()) {
+                    return makeError("true or false is required", where(field));
+                }
+                *out = value->get<bool>();
+            }
+        }
+        for (const auto& [field, out] :
+             {std::pair{"attack", &skill.attack}, std::pair{"damage", &skill.damage},
+              std::pair{"armorClass", &skill.armorClass}}) {
+            const auto value = entry.find(field);
+            if (value != entry.end() && !readTriple(*value, *out)) {
+                return makeError("three whole numbers are required: Basic, Expert, Master", where(field));
+            }
+        }
         const auto bonus = entry.find("classPoints");
         if (bonus != entry.end()) {
             if (!bonus->is_object()) {
@@ -223,6 +248,91 @@ Result<std::vector<StatisticStep>> readEffects(const nlohmann::json& root, std::
     return result;
 }
 
+// `conditions` and `conditionPriority`; both may be absent.
+Result<void> readConditions(const nlohmann::json& root, std::string_view source, CharacterRules& rules) {
+    const auto conditions = root.find("conditions");
+    if (conditions != root.end()) {
+        if (!conditions->is_array()) {
+            return makeError("an array is required", std::format("{}: conditions", source));
+        }
+        for (std::size_t i = 0; i < conditions->size(); ++i) {
+            const auto& entry = (*conditions)[i];
+            const auto at = std::format("{}: conditions[{}]", source, i);
+            const auto key = entry.is_object() ? entry.find("key") : entry.end();
+            if (!entry.is_object() || key == entry.end() || !isKey(*key)) {
+                return makeError("an object with a key is required", at);
+            }
+            ConditionDef condition{.key = key->get<std::string>(), .statisticPercents = {}};
+            const auto percents = entry.find("statisticPercents");
+            if (percents == entry.end() || !percents->is_object()) {
+                return makeError("an object is required", at + ".statisticPercents");
+            }
+            for (std::size_t s = 0; s < kStatistics; ++s) {
+                const auto value = percents->find(kStatisticKeys[s]);
+                if (value == percents->end() || !value->is_number_unsigned()) {
+                    return makeError("a whole number is required",
+                                     std::format("{}.statisticPercents.{}", at, kStatisticKeys[s]));
+                }
+                condition.statisticPercents[s] = value->get<int>();
+            }
+            if (std::ranges::find(rules.conditions, condition.key, &ConditionDef::key) !=
+                rules.conditions.end()) {
+                return makeError("the key is used twice", at + ".key");
+            }
+            rules.conditions.push_back(std::move(condition));
+        }
+    }
+    const auto priority = root.find("conditionPriority");
+    if (priority != root.end()) {
+        const auto where = std::format("{}: conditionPriority", source);
+        if (!priority->is_array()) {
+            return makeError("an array of conditions is required", where);
+        }
+        for (const auto& key : *priority) {
+            const auto found = key.is_string() ? std::ranges::find(rules.conditions, key.get<std::string>(),
+                                                                   &ConditionDef::key)
+                                               : rules.conditions.end();
+            if (found == rules.conditions.end()) {
+                return makeError("a condition of `conditions` is required", where);
+            }
+            rules.conditionPriority.push_back(static_cast<std::size_t>(found - rules.conditions.begin()));
+        }
+    }
+    return {};
+}
+
+// `characterLimits`; may be absent.
+Result<void> readLimits(const nlohmann::json& root, std::string_view source, CharacterLimits& limits) {
+    const auto entry = root.find("characterLimits");
+    if (entry == root.end()) {
+        return {};
+    }
+    const auto at = std::format("{}: characterLimits", source);
+    if (!entry->is_object()) {
+        return makeError("an object is required", at);
+    }
+    for (const auto& [name, out] : {std::pair{"minimumDamage", &limits.minimumDamage},
+                                    std::pair{"minimumArmorClass", &limits.minimumArmorClass},
+                                    std::pair{"minimumSpellPoints", &limits.minimumSpellPoints}}) {
+        const auto value = entry->find(name);
+        if (value == entry->end()) {
+            continue;
+        }
+        if (!value->is_number_integer()) {
+            return makeError("a whole number is required", std::format("{}.{}", at, name));
+        }
+        *out = value->get<int>();
+    }
+    const auto dice = entry->find("twoHandedExtraDice");
+    if (dice != entry->end()) {
+        if (!dice->is_number_unsigned()) {
+            return makeError("a whole number is required", at + ".twoHandedExtraDice");
+        }
+        limits.twoHandedExtraDice = dice->get<int>();
+    }
+    return {};
+}
+
 int sumOfPoints(const PointsDef& points, int tier, int level, int effect) {
     return points.base + (points.perLevel.at(static_cast<std::size_t>(tier)) * (level + effect));
 }
@@ -283,8 +393,18 @@ int CharacterRules::spellPoints(const ClassLineDef& line, int tier, int level, c
     for (const auto statistic : line.spellStatistics) {
         effect += effectOf(statistics[static_cast<std::size_t>(statistic)]);
     }
-    return sumOfPoints(line.spellPoints, tier, level, effect) +
-           skillPoints(line.spellPoints, ClassPointsBonus::Target::SpellPoints, tier, known);
+    const auto points = sumOfPoints(line.spellPoints, tier, level, effect) +
+                        skillPoints(line.spellPoints, ClassPointsBonus::Target::SpellPoints, tier, known);
+    return limits.minimumSpellPoints ? std::max(points, *limits.minimumSpellPoints) : points;
+}
+
+std::optional<std::size_t> CharacterRules::mainCondition(std::span<const bool> active) const {
+    for (const auto index : conditionPriority) {
+        if (index < active.size() && active[index]) {
+            return index;
+        }
+    }
+    return std::nullopt;
 }
 
 Result<CharacterRules> parseCharacterRules(std::string_view json, std::string_view source) {
@@ -318,6 +438,12 @@ Result<CharacterRules> parseCharacterRules(std::string_view json, std::string_vi
         return effects.error();
     }
     rules.effects = std::move(effects).value();
+    if (auto read = readConditions(root, source, rules); !read) {
+        return read.error();
+    }
+    if (auto read = readLimits(root, source, rules.limits); !read) {
+        return read.error();
+    }
     return rules;
 }
 
