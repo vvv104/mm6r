@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -25,11 +26,30 @@ enum class SkillAccess : std::uint8_t {
     Learned, // learned in the game only
 };
 
+// The mastery of a skill a character has; None: the character lacks it.
+enum class Mastery : std::uint8_t { None, Basic, Expert, Master };
+
+// The level and mastery of a skill of a character.
+struct SkillLevel {
+    int level = 0;
+    Mastery mastery = Mastery::None;
+};
+
+// What a skill adds to the hit or spell points of a character: its level ×
+// the points its class gets a level at its tier × `byMastery` of its
+// mastery (Basic, Expert, Master); measured in the original (08).
+struct ClassPointsBonus {
+    enum class Target : std::uint8_t { None, HitPoints, SpellPoints };
+    Target target = Target::None;
+    std::array<int, 3> byMastery{};
+};
+
 // A skill of the rules; its name and description are the row
 // `originalIndex` of SKILLDES.TXT.
 struct SkillDef {
     std::string key;
     std::uint16_t originalIndex = 0;
+    ClassPointsBonus classPoints;
 };
 
 // Points a class gets: `base` at level 0 and `perLevel[tier]` a level.
@@ -69,14 +89,20 @@ struct CharacterRules {
     [[nodiscard]] SkillAccess access(const ClassLineDef& line, std::string_view skill) const noexcept;
 
     // Full hit and spell points of a character of `line` at `tier` and
-    // `level` with `statistics` (08), before skills and items.
-    [[nodiscard]] int hitPoints(const ClassLineDef& line, int tier, int level,
-                                const Statistics& statistics) const;
-    [[nodiscard]] int spellPoints(const ClassLineDef& line, int tier, int level,
-                                  const Statistics& statistics) const;
+    // `level` with `statistics` and the skills `known` (by the index of `skills`; may
+    // be shorter) (08), before items and spells.
+    [[nodiscard]] int hitPoints(const ClassLineDef& line, int tier, int level, const Statistics& statistics,
+                                std::span<const SkillLevel> known = {}) const;
+    [[nodiscard]] int spellPoints(const ClassLineDef& line, int tier, int level, const Statistics& statistics,
+                                  std::span<const SkillLevel> known = {}) const;
+
+private:
+    // What the skills of `known` with `target` add to `points` at `tier`.
+    [[nodiscard]] int skillPoints(const PointsDef& points, ClassPointsBonus::Target target, int tier,
+                                  std::span<const SkillLevel> known) const;
 };
 
-// Reads `skills`, `classes` and `statisticEffects` from the text of a rules
+// Reads `skills` (each may have `classPoints`), `classes` and `statisticEffects` from the text of a rules
 // file (04). `source` names the file in errors.
 [[nodiscard]] core::Result<CharacterRules> parseCharacterRules(std::string_view json,
                                                                std::string_view source);

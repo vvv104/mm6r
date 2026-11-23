@@ -150,11 +150,11 @@ JSON + JSON Schema (`rules/schema/`). Объекты адресуются тек
 
 Первая часть модели с настоящими значениями: навыки, классы и ступени характеристик из exe (03), их читает `rules::loadCharacterRules` (`src/rules/classes.h`).
 
-- `skills`: массив `{key, originalIndex}`, где `originalIndex` — строка SKILLDES.TXT с названием и описанием; 31 навык в порядке этого файла.
+- `skills`: массив `{key, originalIndex}`, где `originalIndex` — строка SKILLDES.TXT с названием и описанием; 31 навык в порядке этого файла. Навык может иметь `classPoints`: `{to: hitPoints | spellPoints, byMastery: [Basic, Expert, Master]}` — его уровень × очки класса за уровень на его ранге × множитель мастерства (Bodybuilding и Meditation, 08).
 - `classes`: массив в порядке exe и Class.txt (строка ранга t класса i — 1 + 3i + t) из `{key, tiers, hitPoints, spellPoints, startStatistics, skills}`; `hitPoints` и `spellPoints` — `{base, perLevel: [ранг 0, 1, 2]}`, `spellPoints.statistics` — характеристики, чьи эффекты дают SP (у рыцаря никаких, у друида интеллект и личность, измерено в оригинале, 08); `skills` сопоставляет навыку `start`, `offered` (можно выбрать при создании партии) или `learned` (только в игре), а навыка, которого нет в списке, у класса не бывает.
 - `statisticEffects`: ступени `[from, effect]`, от высшей, последняя — от 0.
 
-HP = `hitPoints.base` + `hitPoints.perLevel[ранг]` × (уровень + эффект выносливости); SP — так же, с суммой эффектов `spellPoints.statistics` (08). Навыки, предметы и состояния пока не учитываются: что прибавляют Meditation и Bodybuilding — открытый вопрос (open-questions.md). В профиле `mm6` класс, у которого навык есть, может довести его до Master (caps выше); это и учителя — следующая часть.
+HP = `hitPoints.base` + `hitPoints.perLevel[ранг]` × (уровень + эффект выносливости); SP — так же, с суммой эффектов `spellPoints.statistics` (08). Предметы, заклинания и состояния пока не учитываются. В профиле `mm6` класс, у которого навык есть, может довести его до Master (caps выше); это и учителя — следующая часть.
 
 ## Слои
 

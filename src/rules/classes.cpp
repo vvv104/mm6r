@@ -97,7 +97,29 @@ Result<std::vector<SkillDef>> readSkills(const nlohmann::json& root, std::string
             index->get<unsigned>() > 0xFFFFU) {
             return makeError("a positive row of SKILLDES.TXT is required", where("originalIndex"));
         }
-        result.push_back({.key = name, .originalIndex = index->get<std::uint16_t>()});
+        SkillDef skill{.key = name, .originalIndex = index->get<std::uint16_t>(), .classPoints = {}};
+        const auto bonus = entry.find("classPoints");
+        if (bonus != entry.end()) {
+            if (!bonus->is_object()) {
+                return makeError("an object is required", where("classPoints"));
+            }
+            const auto to = bonus->find("to");
+            const auto target =
+                (to == bonus->end() || !to->is_string()) ? std::string() : to->get<std::string>();
+            if (target == "hitPoints") {
+                skill.classPoints.target = ClassPointsBonus::Target::HitPoints;
+            } else if (target == "spellPoints") {
+                skill.classPoints.target = ClassPointsBonus::Target::SpellPoints;
+            } else {
+                return makeError("hitPoints or spellPoints is required", where("classPoints.to"));
+            }
+            const auto byMastery = bonus->find("byMastery");
+            if (byMastery == bonus->end() || !readTriple(*byMastery, skill.classPoints.byMastery)) {
+                return makeError("three whole numbers are required: Basic, Expert, Master",
+                                 where("classPoints.byMastery"));
+            }
+        }
+        result.push_back(std::move(skill));
     }
     return result;
 }
@@ -233,22 +255,36 @@ SkillAccess CharacterRules::access(const ClassLineDef& line, std::string_view sk
     return line.skills[static_cast<std::size_t>(index)];
 }
 
-int CharacterRules::hitPoints(const ClassLineDef& line, int tier, int level,
-                              const Statistics& statistics) const {
-    const auto endurance = statistics[static_cast<std::size_t>(Statistic::Endurance)];
-    return sumOfPoints(line.hitPoints, tier, level, effectOf(endurance));
+int CharacterRules::skillPoints(const PointsDef& points, ClassPointsBonus::Target target, int tier,
+                                std::span<const SkillLevel> known) const {
+    const auto perLevel = points.perLevel.at(static_cast<std::size_t>(tier));
+    int sum = 0;
+    for (std::size_t i = 0; i < known.size() && i < skills.size(); ++i) {
+        const auto& bonus = skills[i].classPoints;
+        if (bonus.target != target || known[i].mastery == Mastery::None) {
+            continue;
+        }
+        const auto rank = static_cast<std::size_t>(known[i].mastery) - 1;
+        sum += known[i].level * perLevel * bonus.byMastery.at(rank);
+    }
+    return sum;
 }
 
-int CharacterRules::spellPoints(const ClassLineDef& line, int tier, int level,
-                                const Statistics& statistics) const {
-    if (line.spellStatistics.empty()) {
-        return line.spellPoints.base;
-    }
+int CharacterRules::hitPoints(const ClassLineDef& line, int tier, int level, const Statistics& statistics,
+                              std::span<const SkillLevel> known) const {
+    const auto endurance = statistics[static_cast<std::size_t>(Statistic::Endurance)];
+    return sumOfPoints(line.hitPoints, tier, level, effectOf(endurance)) +
+           skillPoints(line.hitPoints, ClassPointsBonus::Target::HitPoints, tier, known);
+}
+
+int CharacterRules::spellPoints(const ClassLineDef& line, int tier, int level, const Statistics& statistics,
+                                std::span<const SkillLevel> known) const {
     int effect = 0;
     for (const auto statistic : line.spellStatistics) {
         effect += effectOf(statistics[static_cast<std::size_t>(statistic)]);
     }
-    return sumOfPoints(line.spellPoints, tier, level, effect);
+    return sumOfPoints(line.spellPoints, tier, level, effect) +
+           skillPoints(line.spellPoints, ClassPointsBonus::Target::SpellPoints, tier, known);
 }
 
 Result<CharacterRules> parseCharacterRules(std::string_view json, std::string_view source) {

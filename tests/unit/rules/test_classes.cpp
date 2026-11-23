@@ -2,13 +2,22 @@
 
 #include <doctest/doctest.h>
 
+#include <cstddef>
 #include <filesystem>
+#include <initializer_list>
 #include <ostream>
 #include <string>
+#include <string_view>
+#include <tuple>
+#include <vector>
 
+using mm6r::rules::CharacterRules;
+using mm6r::rules::ClassPointsBonus;
 using mm6r::rules::loadCharacterRules;
+using mm6r::rules::Mastery;
 using mm6r::rules::parseCharacterRules;
 using mm6r::rules::SkillAccess;
+using mm6r::rules::SkillLevel;
 using mm6r::rules::Statistic;
 using mm6r::rules::Statistics;
 
@@ -16,7 +25,10 @@ namespace {
 
 constexpr const char* kRules = R"({
   "skills": [{"key": "staff", "originalIndex": 1}, {"key": "fire", "originalIndex": 2},
-             {"key": "meditation", "originalIndex": 3}],
+             {"key": "meditation", "originalIndex": 3,
+              "classPoints": {"to": "spellPoints", "byMastery": [1, 2, 3]}},
+             {"key": "bodybuilding", "originalIndex": 4,
+              "classPoints": {"to": "hitPoints", "byMastery": [1, 2, 3]}}],
   "classes": [
     {"key": "fighter", "tiers": ["fighter", "veteran", "hero"],
      "hitPoints": {"base": 30, "perLevel": [4, 6, 8]},
@@ -37,6 +49,18 @@ Statistics statistics(int might, int intellect, int personality, int endurance) 
     return {might, intellect, personality, endurance, 11, 11, 11};
 }
 
+// Skills of a character: `skill` at `level` and `mastery`, the rest none.
+std::vector<SkillLevel> skills(const CharacterRules& rules,
+                               std::initializer_list<std::tuple<std::string_view, int, Mastery>> known) {
+    std::vector<SkillLevel> out(rules.skills.size());
+    for (const auto& [key, level, mastery] : known) {
+        const auto index = rules.skillIndex(key);
+        REQUIRE(index >= 0);
+        out[static_cast<std::size_t>(index)] = {.level = level, .mastery = mastery};
+    }
+    return out;
+}
+
 std::string contextOf(const std::string& json) {
     return parseCharacterRules(json, "a.json").error().context;
 }
@@ -55,7 +79,11 @@ TEST_CASE("parseCharacterRules reads skills, classes and the effects of statisti
     const auto parsed = parseCharacterRules(kRules, "test.json");
     REQUIRE(parsed.ok());
     const auto& rules = parsed.value();
-    REQUIRE(rules.skills.size() == 3);
+    REQUIRE(rules.skills.size() == 4);
+    CHECK(rules.skills[0].classPoints.target == ClassPointsBonus::Target::None);
+    CHECK(rules.skills[2].classPoints.target == ClassPointsBonus::Target::SpellPoints);
+    CHECK(rules.skills[3].classPoints.target == ClassPointsBonus::Target::HitPoints);
+    CHECK(rules.skills[3].classPoints.byMastery[2] == 3);
     CHECK(rules.skills[1].key == "fire");
     CHECK(rules.skills[1].originalIndex == 2);
     CHECK(rules.skillIndex("meditation") == 2);
@@ -101,6 +129,28 @@ TEST_CASE("hit and spell points grow with level, rank and statistics") {
     CHECK(rules.spellPoints(fighter, 0, 5, statistics(7, 25, 25, 11)) == 0);
 }
 
+TEST_CASE("a skill adds its level times the points of the class a level, by mastery") {
+    const auto rules = parseCharacterRules(kRules, "test.json").value();
+    const auto& mystic = *rules.findClass("mystic");
+    const auto stats = statistics(7, 13, 13, 13); // every effect 0
+    CHECK(rules.spellPoints(mystic, 0, 1, stats) == 10 + 3);
+    CHECK(rules.spellPoints(mystic, 0, 1, stats, skills(rules, {{"meditation", 3, Mastery::Basic}})) ==
+          10 + 3 + (3 * 3));
+    // At tier 1 the class gets 4 SP and 3 HP a level; Expert doubles, Master triples.
+    CHECK(rules.spellPoints(mystic, 1, 1, stats, skills(rules, {{"meditation", 3, Mastery::Expert}})) ==
+          10 + 4 + (3 * 4 * 2));
+    CHECK(rules.hitPoints(mystic, 1, 1, stats, skills(rules, {{"bodybuilding", 2, Mastery::Master}})) ==
+          20 + 3 + (2 * 3 * 3));
+    // Bodybuilding gives no SP, Meditation no HP, other skills nothing.
+    CHECK(rules.spellPoints(
+              mystic, 0, 1, stats,
+              skills(rules, {{"bodybuilding", 5, Mastery::Basic}, {"staff", 5, Mastery::Master}})) == 10 + 3);
+    CHECK(rules.hitPoints(mystic, 0, 1, stats, skills(rules, {{"meditation", 5, Mastery::Basic}})) == 20 + 2);
+    // A list shorter than the skills is the skills before its end.
+    const std::vector<SkillLevel> none;
+    CHECK(rules.hitPoints(mystic, 0, 1, stats, none) == 20 + 2);
+}
+
 TEST_CASE("parseCharacterRules names what is wrong") {
     CHECK(contextOf("{") == "a.json");
     CHECK(contextOf(with(R"("originalIndex": 2)", R"("originalIndex": 0)")) ==
@@ -119,6 +169,10 @@ TEST_CASE("parseCharacterRules names what is wrong") {
     CHECK(contextOf(with(R"({"key": "mystic")", R"({"key": "fighter")")) == "a.json: classes[1].key");
     CHECK(contextOf(with("[11, -1], [0, -6]", "[11, -1]")) == "a.json: statisticEffects");
     CHECK(contextOf(with("[21, 4], [13, 0]", "[13, 4], [21, 0]")) == "a.json: statisticEffects");
+    CHECK(contextOf(with(R"("to": "spellPoints")", R"("to": "armorClass")")) ==
+          "a.json: skills[2].classPoints.to");
+    CHECK(contextOf(with(R"("byMastery": [1, 2, 3]}},)", R"("byMastery": [1, 2]}},)")) ==
+          "a.json: skills[2].classPoints.byMastery");
     CHECK_FALSE(loadCharacterRules("no/such/rules.json").ok());
 }
 
@@ -141,4 +195,42 @@ TEST_CASE("rules/mm6.json has the classes of the exe") {
     CHECK(rules.access(*rules.findClass("archer"), "meditation") == SkillAccess::Learned);
     CHECK(rules.effectOf(500) == 30);
     CHECK(rules.effectOf(0) == -6);
+}
+
+TEST_CASE("rules/mm6.json gives the HP and SP of the original's skills and promotions") {
+    const auto rules = loadCharacterRules(std::filesystem::path(MM6R_RULES_DIR) / "mm6.json").value();
+    // Read in the original from saves of the Quick Start party at level 1
+    // with these skills and classes (08). Endurance 15 has the effect 1.
+    const Statistics roderick{17, 5, 15, 15, 15, 13, 6};
+    const auto& paladin = *rules.findClass("paladin");
+    const auto basic =
+        skills(rules, {{"bodybuilding", 1, Mastery::Basic}, {"meditation", 1, Mastery::Basic}});
+    CHECK(rules.hitPoints(paladin, 0, 1, roderick, basic) == 34);
+    CHECK(rules.spellPoints(paladin, 0, 1, roderick, basic) == 8);
+    CHECK(rules.hitPoints(paladin, 1, 1, roderick, basic) == 37);
+    CHECK(rules.spellPoints(paladin, 1, 1, roderick, basic) == 11);
+    CHECK(rules.hitPoints(paladin, 2, 1, roderick, basic) == 40);
+    CHECK(rules.spellPoints(paladin, 2, 1, roderick, basic) == 14);
+    const auto mastered =
+        skills(rules, {{"bodybuilding", 1, Mastery::Expert}, {"meditation", 1, Mastery::Master}});
+    CHECK(rules.hitPoints(paladin, 0, 1, roderick, mastered) == 37);
+    CHECK(rules.spellPoints(paladin, 0, 1, roderick, mastered) == 10);
+    const Statistics serena{11, 7, 17, 15, 13, 11, 12};
+    const auto& cleric = *rules.findClass("cleric");
+    const auto serenaSkills =
+        skills(rules, {{"bodybuilding", 1, Mastery::Master}, {"meditation", 3, Mastery::Expert}});
+    CHECK(rules.hitPoints(cleric, 0, 1, serena, serenaSkills) == 30);
+    CHECK(rules.spellPoints(cleric, 0, 1, serena, serenaSkills) == 37);
+    const Statistics zoltan{11, 17, 7, 15, 13, 13, 9};
+    const auto& sorcerer = *rules.findClass("sorcerer");
+    const auto zoltanSkills =
+        skills(rules, {{"bodybuilding", 5, Mastery::Basic}, {"meditation", 1, Mastery::Basic}});
+    CHECK(rules.hitPoints(sorcerer, 1, 1, zoltan, zoltanSkills) == 41);
+    CHECK(rules.spellPoints(sorcerer, 1, 1, zoltan, zoltanSkills) == 26);
+    CHECK(rules.hitPoints(sorcerer, 2, 1, zoltan, zoltanSkills) == 48);
+    CHECK(rules.spellPoints(sorcerer, 2, 1, zoltan, zoltanSkills) == 30);
+    // Druids: the effects of Intellect and Personality are summed (0 + 1, −1 + 0).
+    const auto& druid = *rules.findClass("druid");
+    CHECK(rules.spellPoints(druid, 0, 1, Statistics{11, 13, 15, 15, 13, 11, 12}) == 16);
+    CHECK(rules.spellPoints(druid, 0, 1, Statistics{11, 11, 13, 15, 13, 13, 9}) == 10);
 }
