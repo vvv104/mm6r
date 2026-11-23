@@ -29,7 +29,7 @@ struct MapViewOptions {
     bool wireframe = false; // face outlines
     bool portals = false;   // portal outlines
     bool invisible = false; // invisible faces in see-through red
-    bool sprites = true;    // decorations and monsters
+    bool sprites = true;    // decorations, monsters and objects
     bool lighting = true;   // the original's lighting; flat otherwise
 };
 
@@ -55,6 +55,10 @@ public:
     // shift (game::Doors). Between Renderer::beginFrame and endFrame.
     void moveFaces(std::span<const Vec3> vertices, std::span<const std::size_t> faces,
                    std::span<const assets::TextureShift> shifts);
+
+    // The objects lying on the map (the items on the ground) from now on,
+    // drawn with its decorations and monsters.
+    void setObjects(std::span<const assets::ObjectSprite> objects);
 
     // Before each draw: the sectors seen from `camera` (with the indoor
     // vertices at `vertices`, the stored ones if empty) and the lights nearest
@@ -83,7 +87,7 @@ public:
     [[nodiscard]] std::size_t drawnCalls() const { return m_scene->drawnCalls(); }
     [[nodiscard]] std::size_t drawnTriangles() const { return m_scene->drawnTriangles(); }
     [[nodiscard]] std::size_t drawnSprites() const;
-    [[nodiscard]] std::size_t spriteCount() const noexcept { return m_sprites.size(); }
+    [[nodiscard]] std::size_t spriteCount() const noexcept { return m_drawList.size(); }
     [[nodiscard]] std::size_t lightCount() const noexcept { return m_lights.size(); }
     [[nodiscard]] std::size_t usedLightCount() const noexcept { return m_nearLights.size(); }
 
@@ -101,7 +105,9 @@ private:
     std::optional<data::BlvMap> m_indoor;
     assets::WorldMesh m_mesh; // as drawn
     std::map<std::string, std::optional<IVec2>, std::less<>> m_textureSizes;
-    std::vector<assets::SpritePlacement> m_sprites;
+    std::vector<assets::SpritePlacement> m_sprites;  // decorations and monsters
+    std::vector<assets::SpritePlacement> m_objects;  // items on the ground
+    std::vector<assets::SpritePlacement> m_drawList; // both, for the billboards
     std::vector<assets::PointLight> m_lights;
     std::vector<assets::PointLight> m_nearLights;
     std::optional<std::size_t> m_cameraSector;

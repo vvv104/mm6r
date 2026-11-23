@@ -89,6 +89,8 @@ private:
 
     // The view of the world's current map.
     core::Result<void> showMap();
+    // Hands the items on the ground to the view.
+    void showGround();
     // The camera at the party's eyes, between its last two steps.
     void placeCamera();
 
@@ -103,14 +105,16 @@ private:
     game::Placement m_previous; // of the party before its last step
     render::Camera m_camera;
     float m_aspect = 16.0f / 9.0f;
-    double m_mapSeconds = 0.0;            // since the current map was entered
-    std::string m_hint;                   // of what the middle of the view is on
-    std::string m_message;                // the last text an event showed
-    float m_messageSeconds = 0.0f;        // how long it stays shown
-    std::size_t m_choice = 0;             // the topic picked in a house
-    std::optional<Choice> m_journey;      // picked, to take in the next update
-    rules::Arrivals m_arrivals;           // where journeys put the party
-    std::uint32_t m_shownLoads = 0;       // World::mapLoads of the map shown
+    double m_mapSeconds = 0.0;       // since the current map was entered
+    std::string m_hint;              // of what the middle of the view is on
+    std::string m_message;           // the last text an event showed
+    float m_messageSeconds = 0.0f;   // how long it stays shown
+    std::size_t m_choice = 0;        // the topic picked in a house
+    std::optional<Choice> m_journey; // picked, to take in the next update
+    rules::Arrivals m_arrivals;      // where journeys put the party
+    std::uint32_t m_shownLoads = 0;
+    std::uint32_t m_shownGround =
+        0; // World::groundChanges of the items drawn       // World::mapLoads of the map shown
     rules::HousePictures m_housePictures; // which video a house shows
     std::unique_ptr<render::Canvas> m_canvas;
     std::optional<assets::FontAtlas> m_font; // of the interface's texts

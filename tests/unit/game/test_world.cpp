@@ -1,3 +1,4 @@
+#include "mm6r/data/item_table.h"
 #include "mm6r/game/party_motion.h"
 #include "mm6r/game/world.h"
 #include "mm6r/rules/clock.h"
@@ -56,6 +57,11 @@ public:
     [[nodiscard]] const mm6r::data::NpcTable& npcs() const noexcept override { return npcTable; }
     [[nodiscard]] const mm6r::data::NumberedText& topics() const noexcept override { return topicTable; }
     [[nodiscard]] const mm6r::game::MapScript& talk() const noexcept override { return talkScript; }
+
+    mm6r::data::ItemTable itemTable;
+    mm6r::data::ObjectList objectKinds;
+    [[nodiscard]] const mm6r::data::ItemTable& items() const noexcept override { return itemTable; }
+    [[nodiscard]] const mm6r::data::ObjectList& objects() const noexcept override { return objectKinds; }
 
     [[nodiscard]] const mm6r::data::TileTable& tiles() const noexcept override { return tileTable; }
     [[nodiscard]] const mm6r::data::DecorationList& decorations() const noexcept override {
@@ -478,6 +484,102 @@ TEST_CASE("game: the timers of New Sorpigal are set as it loads" * doctest::skip
     REQUIRE(world.enterAtStart("OutE3.Odm").ok());
     // Its two wells, the event of the day and the spell every 10 half-minutes.
     CHECK(world.timers() == 4);
+}
+
+namespace {
+
+// dobjlist.bin with one object kind: `id`, radius 64, height 16.
+mm6r::data::ObjectList objectKind(std::uint16_t id) {
+    std::vector<std::byte> bytes(4 + 52);
+    bytes[0] = std::byte{1};
+    const auto put16 = [&bytes](std::size_t at, std::uint16_t value) {
+        bytes[at] = static_cast<std::byte>(value & 0xFFU);
+        bytes[at + 1] = static_cast<std::byte>(value >> 8U);
+    };
+    put16(4 + 32, id);
+    put16(4 + 34, 64);
+    put16(4 + 36, 16);
+    return mm6r::data::ObjectList::parse(bytes).value();
+}
+
+// A raw object of a map state: an item of kind `kind` at `position`.
+mm6r::data::DlvObject groundItem(std::uint16_t kind, std::int32_t item,
+                                 std::array<std::int32_t, 3> position) {
+    mm6r::data::DlvObject object;
+    object.kind = kind;
+    object.item = item;
+    object.position = position;
+    return object;
+}
+
+} // namespace
+
+TEST_CASE("World picks up the items on the ground and takes the items of a chest") {
+    using mm6r::data::EvtOp;
+    FakeMaps maps;
+    maps.indoorMap = doorRoom(0);
+    // A longbow on the floor in front of the wall, and one without its kind.
+    maps.indoorMap.state.objects = {groundItem(12, 42, {200, 0, 0}), groundItem(0, 1, {200, 300, 0})};
+    // A chest with a longsword and a random item of level 1.
+    mm6r::data::DlvChest chest;
+    chest.items[0] = std::byte{1};
+    for (std::size_t i = 0; i < 4; ++i) {
+        chest.items[28 + i] = std::byte{0xFF};
+    }
+    maps.indoorMap.state.chests = {chest};
+    maps.itemTable = mm6r::data::ItemTable::parse(
+        mm6r::data::TabTable::parse("1\tlsword1\tLongsword\t50\t\t\t\t\t\t\tSword\t12\r\n"
+                                    "42\tbow1\tLongbow\t100\t\t\t\t\t\t\tBow\t12\r\n",
+                                    "ITEMS.TXT")
+            .value());
+    maps.objectKinds = objectKind(12);
+    maps.globalText = mm6r::data::NumberedText::parse(
+        mm6r::data::TabTable::parse("471\tYou found an item (%s)!\r\n", "GLOBAL.TXT").value());
+    std::vector<std::byte> bytes;
+    addRecord(bytes, 9, 0, EvtOp::OpenChest, {0});
+    maps.scripts.emplace_back(
+        "d01", mm6r::game::MapScript{.events = mm6r::data::EvtScript::parse(bytes, "d01.evt").value(),
+                                     .strings = {}});
+    World world(maps, kTravel);
+    REQUIRE(world.enter("d01.blv", {}).ok());
+    REQUIRE(world.groundItems().size() == 2);
+    CHECK(world.groundItems()[0].kind == 12);
+    CHECK(world.groundItems()[1].kind == 12); // the kind of its item, its own being 0
+    CHECK(world.groundItems()[0].position == Vec3(200.0f, 0.0f, 0.0f));
+    const auto changes = world.groundChanges();
+
+    // Pointing at the bow names it; clicking it picks it up.
+    const Vec3 eye(600.0f, 0.0f, 170.0f); // at the height of the eyes, the bow at the feet
+    const Vec3 west(-1.0f, 0.0f, 0.0f);
+    CHECK(world.hint(eye, west, 1000.0f) == "Longbow");
+    CHECK(world.act(eye, west, 1000.0f));
+    CHECK(std::vector<std::int32_t>(world.bag().begin(), world.bag().end()) == std::vector<std::int32_t>{42});
+    CHECK(world.takeMessages() == std::vector<std::string>{"You found an item (Longbow)!"});
+    REQUIRE(world.groundItems().size() == 1);
+    CHECK(world.groundChanges() != changes);
+    // Behind it was the wall, without an event.
+    CHECK_FALSE(world.act(eye, west, 1000.0f));
+
+    // The chest gives its longsword; the random item waits for the rules of items (M7).
+    world.runEvent(9);
+    CHECK(std::vector<std::int32_t>(world.bag().begin(), world.bag().end()) ==
+          std::vector<std::int32_t>{42, 1});
+    CHECK(world.takeMessages() == std::vector<std::string>{"You found an item (Longsword)!"});
+    world.runEvent(9);
+    CHECK(world.takeMessages().empty());
+    CHECK(world.bag().size() == 2);
+}
+
+TEST_CASE("game: the items on the ground of New Sorpigal" * doctest::skip(!mm6r::test::hasData())) {
+    const auto maps = mm6r::game::LodMapSource::open(*mm6r::test::dataPath());
+    REQUIRE(maps.ok());
+    World world(maps.value(), kTravel);
+    REQUIRE(world.enterAtStart("OutE3.Odm").ok());
+    REQUIRE_FALSE(world.groundItems().empty());
+    for (const auto& item : world.groundItems()) {
+        CHECK(maps.value().items().find(item.item) != nullptr);
+        CHECK(maps.value().objects().byId(item.kind) != nullptr);
+    }
 }
 
 namespace {

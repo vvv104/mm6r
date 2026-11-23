@@ -69,6 +69,8 @@ public:
     // Decoration and monster kinds (ddeclist.bin, dmonlist.bin).
     [[nodiscard]] const data::DecorationList& decorations() const noexcept { return m_tables.decorations; }
     [[nodiscard]] const data::MonsterList& monsters() const noexcept { return m_tables.monsters; }
+    // The object kinds (dobjlist.bin), empty if it is missing.
+    [[nodiscard]] const data::ObjectList& objects() const noexcept { return m_tables.objects; }
 
     // Animated textures (dtft.bin).
     [[nodiscard]] const data::TextureFrameTable& textureFrames() const noexcept {
@@ -111,6 +113,7 @@ private:
         data::TextureFrameTable textureFrames;
         data::DecorationList decorations;
         data::MonsterList monsters;
+        data::ObjectList objects;
         data::TileTable tiles;
         data::MapStats mapStats;
     };
