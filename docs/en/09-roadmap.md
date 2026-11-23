@@ -97,7 +97,7 @@ Notation: `[ ]` — not done, `[x]` — done. Document references are in parenth
 ## M7. Characters, rules, interface
 
 - [ ] Inventory of the tables of the exe: the initialized data of `MM6.exe` (`.data`, 44 KB) mapped table by table, each found by a value known from the game, checked by at least one measurement in the original, its facts into `rules/mm6.json` and 03 (the house pictures and journeys of M6 are two of them)
-- [ ] `rules`: loader, merge patch, JSON Schema, validation, hash (04)
+- [x] `rules`: loader, merge patch, validation (by the readers, not a JSON Schema), hash (04)
 - [ ] `rules/mm6.json` with the real values of the original (04)
 - [x] Characters: stats, skills, levels, conditions, `collectEffects` (04, 08)
 - [x] Import of the party from an original save (`party.bin` of a `.mm6`): characters, skills, items; unknown fields kept (ADR-0010)

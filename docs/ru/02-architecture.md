@@ -62,7 +62,7 @@ src/CMakeLists.txt         единственное место, где объя�
 src/<module>/              include/mm6r/<module>/*.h + *.cpp
 lang/en.json  lang/*.json  строки интерфейса по ключам (en — базовый)
 tools/mm6tool/  tools/mm6viewer/
-rules/mm6.json  rules/enhanced.json  rules/schema/*.schema.json
+rules/mm6.json  rules/enhanced.json  rules/user/*.json
 ui/layouts/*.json          разметка окон оверлея
 shaders/                   bgfx .sc шейдеры
 tests/unit/  tests/data/ (синтетические фикстуры)  tests/golden/

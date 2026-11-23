@@ -44,3 +44,6 @@ CMakeUserPresets.json
 .idea/
 *.swp
 .DS_Store
+
+# Local tweaks of the rules (04)
+rules/user/

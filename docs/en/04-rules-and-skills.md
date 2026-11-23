@@ -96,7 +96,7 @@ Bonuses are computed by a single function `rules::collectEffects(const Character
 
 ## File format
 
-JSON + JSON Schema (`rules/schema/`). Objects are addressed by text keys; numeric ids are assigned by the loader.
+JSON, checked by the readers of its parts (M7): each reads its part into C++ structures and names the path of the first field that is wrong (`rules.json: classes[2].hitPoints.perLevel`); a separate JSON Schema is not kept, since it would repeat the readers and could disagree with them. Objects are addressed by text keys; numeric ids are assigned by the loader.
 
 `rules/mm6.json` (fragment; **the numbers are placeholders**, the real values are taken from the original in M7):
 
@@ -166,7 +166,7 @@ HP = `hitPoints.base` + `hitPoints.perLevel[tier]` × (level + the effect of End
 3. `enhanced.json` — on top of `mm6`.
 4. `rules/user/*.json` — local tweaks and mods, in alphabetical order.
 
-Loader: `extends` chain → merge patch → schema validation → building structures → hash of the canonical JSON.
+Loader (`rules::loadRuleset`, `src/rules/ruleset.h`, M7): `extends` chain → merge patch → `rules/user/*.json` in the order of their names → hash (FNV-1a, 64 bits) of the canonical JSON (keys sorted, no spaces) → each part read and checked; the merged `profile` must be the one asked for.
 
 ## Validation (error = load failure with the path to the field)
 

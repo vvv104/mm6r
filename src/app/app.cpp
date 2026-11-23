@@ -6,12 +6,7 @@
 #include "mm6r/game/map_source.h"
 #include "mm6r/platform/window.h"
 #include "mm6r/render/renderer.h"
-#include "mm6r/rules/clock.h"
-#include "mm6r/rules/house_pictures.h"
-#include "mm6r/rules/journeys.h"
-#include "mm6r/rules/movement.h"
-#include "mm6r/rules/new_game.h"
-#include "mm6r/rules/travel.h"
+#include "mm6r/rules/ruleset.h"
 
 #include <chrono>
 #include <cstdlib>
@@ -88,33 +83,14 @@ int run(int argc, char** argv) {
         return 2;
     }
     // The rules of the source tree until the game is packaged (M14).
-    const std::filesystem::path rulesFile = std::filesystem::path(MM6R_RULES_DIR) / "mm6.json";
-    const auto movement = rules::loadMovement(rulesFile);
-    if (!movement) {
-        return fail(movement.error());
+    auto ruleset = rules::loadRuleset(MM6R_RULES_DIR, "mm6");
+    if (!ruleset) {
+        return fail(ruleset.error());
     }
-    const auto travel = rules::loadTravel(rulesFile);
-    if (!travel) {
-        return fail(travel.error());
-    }
-    const auto clock = rules::loadClock(rulesFile);
-    if (!clock) {
-        return fail(clock.error());
-    }
-    auto newGame = rules::loadNewGame(rulesFile);
-    if (!newGame) {
-        return fail(newGame.error());
-    }
-    auto journeys = rules::loadJourneys(rulesFile);
-    if (!journeys) {
-        return fail(journeys.error());
-    }
-    auto housePictures = rules::loadHousePictures(rulesFile);
-    if (!housePictures) {
-        return fail(housePictures.error());
-    }
+    auto& rules = ruleset.value();
+    log->info("rules {} ({:016x})", rules.profile, rules.hash);
     if (!args.map.empty()) {
-        newGame.value().map = args.map;
+        rules.newGame.map = args.map;
     }
     const auto catalog = assets::AssetCatalog::open(*gameDir);
     if (!catalog) {
@@ -137,8 +113,8 @@ int run(int argc, char** argv) {
     if (!renderer) {
         return fail(renderer.error());
     }
-    auto game = InGame::start(catalog.value(), maps.value(), movement.value(), travel.value(), clock.value(),
-                              newGame.value(), std::move(journeys).value(), std::move(housePictures).value());
+    auto game = InGame::start(catalog.value(), maps.value(), rules.movement, rules.travel, rules.clock,
+                              rules.newGame, std::move(rules.journeys), std::move(rules.housePictures));
     if (!game) {
         return fail(game.error());
     }

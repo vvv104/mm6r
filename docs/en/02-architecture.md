@@ -62,7 +62,7 @@ src/CMakeLists.txt         the only place where the C++ standard is declared
 src/<module>/              include/mm6r/<module>/*.h + *.cpp
 lang/en.json  lang/*.json  UI strings by key (en is the base)
 tools/mm6tool/  tools/mm6viewer/
-rules/mm6.json  rules/enhanced.json  rules/schema/*.schema.json
+rules/mm6.json  rules/enhanced.json  rules/user/*.json
 ui/layouts/*.json          overlay window markup
 shaders/                   bgfx .sc shaders
 tests/unit/  tests/data/ (synthetic fixtures)  tests/golden/
