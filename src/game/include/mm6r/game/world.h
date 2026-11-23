@@ -82,9 +82,9 @@ public:
     // an error if the map has none.
     core::Result<void> enterAtStart(std::string_view file);
 
-    // A journey of a stable or boat (data/route.h): `days` pass, the hour of
+    // A journey of a stable or boat (rules/journeys.h): `days` pass, the hour of
     // the day kept, and the party, out of the house, arrives on map `file` at
-    // `arrival` (rules/arrivals.h), or at its Party Start without one. On
+    // `arrival`, or at its Party Start without one. On
     // failure the world and its clock are left as they were.
     core::Result<void> travel(std::string_view file, int days,
                               std::optional<Placement> arrival = std::nullopt);

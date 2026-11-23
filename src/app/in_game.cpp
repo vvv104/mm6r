@@ -1,7 +1,6 @@
 #include "mm6r/app/in_game.h"
 
 #include "mm6r/assets/outdoor_mesh.h"
-#include "mm6r/data/route.h"
 #include "mm6r/render/renderer.h"
 
 #include <algorithm>
@@ -74,9 +73,9 @@ InGame::InGame(const assets::AssetCatalog& catalog, const game::MapSource& maps,
 core::Result<std::unique_ptr<InGame>>
 InGame::start(const assets::AssetCatalog& catalog, const game::MapSource& maps,
               const rules::Movement& movement, const rules::Travel& travel, const rules::Clock& clock,
-              const rules::NewGame& newGame, rules::Arrivals arrivals, rules::HousePictures housePictures) {
+              const rules::NewGame& newGame, rules::Journeys journeys, rules::HousePictures housePictures) {
     std::unique_ptr<InGame> game(new InGame(catalog, maps, movement, travel, clock));
-    game->m_arrivals = std::move(arrivals);
+    game->m_journeys = std::move(journeys);
     game->m_housePictures = std::move(housePictures);
     auto canvas = render::Canvas::create();
     if (!canvas) {
@@ -127,7 +126,7 @@ void InGame::showGround() {
 
 bool InGame::offersJourneys() const {
     const auto* house = m_world.house();
-    return house != nullptr && !data::routes(*house).empty();
+    return house != nullptr && !m_journeys.from(house->number).empty();
 }
 
 std::vector<InGame::Person> InGame::persons() const {
@@ -169,13 +168,14 @@ std::vector<InGame::Choice> InGame::choices() const {
     }
     if (people[person].npc == nullptr) {
         const int today = m_world.clock().date().weekday;
-        for (const auto& route : data::routes(*house)) {
-            const auto* map = data::routeMap(route, m_catalog->mapStats());
-            if (map != nullptr && route.runsOn(today)) {
-                const auto days = std::to_string(route.days);
-                list.push_back({.label = filled(m_maps->text().at(kJourneyText), {days, map->name}),
-                                .map = map,
-                                .days = route.days});
+        // Those that leave today, once their quest bit is set.
+        for (const auto* journey : m_journeys.from(house->number)) {
+            const auto name = m_catalog->mapStats().nameOf(journey->map);
+            if (name && journey->runsOn(today) &&
+                (journey->questBit == 0 || m_world.hasQuestBit(journey->questBit))) {
+                list.push_back({.label = filled(m_maps->text().at(kJourneyText),
+                                                {std::to_string(journey->days), std::string(*name)}),
+                                .journey = journey});
             }
         }
         return list;
@@ -197,7 +197,7 @@ std::size_t InGame::talkingTo() const {
 }
 
 void InGame::pick(const Choice& choice) {
-    if (choice.map != nullptr) {
+    if (choice.journey != nullptr) {
         m_journey = choice;
     } else if (choice.person != Choice::kNobody) {
         m_person = choice.person;
@@ -289,14 +289,9 @@ core::Result<void> InGame::update(float seconds) {
     // A journey picked in a stable or boat: the days pass and the party
     // arrives on another map.
     if (m_journey) {
-        const auto journey = *std::exchange(m_journey, std::nullopt);
-        std::optional<game::Placement> arrival;
-        if (const auto* house = m_world.house(); house != nullptr) {
-            if (const auto* at = m_arrivals.find(house->number, journey.map->file); at != nullptr) {
-                arrival = game::Placement{.position = at->position, .yaw = at->yaw};
-            }
-        }
-        if (auto travelled = m_world.travel(journey.map->file, journey.days, arrival); !travelled) {
+        const auto& journey = *std::exchange(m_journey, std::nullopt)->journey;
+        const game::Placement arrival{.position = journey.position, .yaw = journey.yaw};
+        if (auto travelled = m_world.travel(journey.map, journey.days, arrival); !travelled) {
             return travelled.error();
         }
         m_choice = 0;
@@ -388,7 +383,7 @@ HouseContent InGame::houseContent(const std::vector<Choice>& list) const {
     const auto person = talkingTo();
     const bool proprietor = person != Choice::kNobody && people[person].npc == nullptr;
     if (proprietor && offersJourneys() &&
-        std::ranges::none_of(list, [](const Choice& c) { return c.map != nullptr; })) {
+        std::ranges::none_of(list, [](const Choice& c) { return c.journey != nullptr; })) {
         content.notice = m_maps->text().at(kNoJourneyText);
     }
     for (const auto& choice : list) {

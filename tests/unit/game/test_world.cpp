@@ -2,6 +2,7 @@
 #include "mm6r/game/party_motion.h"
 #include "mm6r/game/world.h"
 #include "mm6r/rules/clock.h"
+#include "mm6r/rules/journeys.h"
 
 #include <doctest/doctest.h>
 
@@ -1215,4 +1216,31 @@ TEST_CASE("game: World loads the maps of games.lod" * doctest::skip(!mm6r::test:
     CHECK(world.act(centre + (normal * 100.0f), -normal, 384.0f));
     CHECK(doors->moving());
     CHECK(world.update(0.5f));
+}
+
+TEST_CASE("game: every journey of rules/mm6.json arrives on the ground" *
+          doctest::skip(!mm6r::test::hasData())) {
+    const auto maps = mm6r::game::LodMapSource::open(*mm6r::test::dataPath());
+    REQUIRE(maps.ok());
+    const auto journeys = mm6r::rules::loadJourneys(std::filesystem::path(MM6R_RULES_DIR) / "mm6.json");
+    REQUIRE(journeys.ok());
+    World world(maps.value(), kTravel);
+    for (const auto& journey : journeys.value().list) {
+        REQUIRE(world.enterAtStart("OutE3.Odm").ok());
+        REQUIRE(world
+                    .travel(journey.map, journey.days,
+                            Placement{.position = journey.position, .yaw = journey.yaw})
+                    .ok());
+        // A second at rest: the party stands where it arrived, neither
+        // falling nor pushed out of a wall; it may stand a little off a wall
+        // beside it (23 units at White Cap: the radius of our party's body).
+        for (int i = 0; i < 60; ++i) {
+            REQUIRE(world.step({}, kMovement, 1.0f / 60.0f).ok());
+        }
+        CHECK_MESSAGE(world.mapFile() == journey.map, journey.house, " ", journey.map);
+        CHECK_MESSAGE(world.body().onGround, journey.house, " ", journey.map);
+        const Vec3 moved = world.party().position - journey.position;
+        CHECK_MESSAGE(std::abs(moved.x) + std::abs(moved.y) < 32.0f, journey.house, " ", journey.map);
+        CHECK_MESSAGE(std::abs(moved.z) < 64.0f, journey.house, " ", journey.map, " z ", moved.z);
+    }
 }

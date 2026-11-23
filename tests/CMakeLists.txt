@@ -33,7 +33,6 @@ add_executable(mm6r_tests
     unit/data/test_house_table.cpp
     unit/data/test_item_table.cpp
     unit/data/test_house_table_corpus.cpp
-    unit/data/test_route.cpp
     unit/data/test_vid_archive.cpp
     unit/data/test_npc_table.cpp
     unit/data/test_lod_archive.cpp
@@ -77,7 +76,7 @@ add_executable(mm6r_tests
     unit/rules/test_clock.cpp
     unit/rules/test_house_pictures.cpp
     unit/rules/test_new_game.cpp
-    unit/rules/test_arrivals.cpp
+    unit/rules/test_journeys.cpp
     unit/rules/test_travel.cpp
 )
 find_package(SDL3 REQUIRED CONFIG)
