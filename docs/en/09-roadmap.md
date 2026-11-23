@@ -88,7 +88,7 @@ Notation: `[ ]` — not done, `[x]` — done. Document references are in parenth
 - [x] Timers of events (SetTimer, OnLongTimer) over the game's clock (08, open-questions.md)
 - [x] Chests and items on the ground (pickup; into a bag until the inventory and the chest window of M7, random items generated then)
 - [x] Houses from `2devents.txt`: 2D screen, NPCs, topics, opening hours (temporary UI)
-- [ ] NPC dialogs, news, quest bits, auto notes (done: the variables of the party, topics and people changed by events, the first quest taken and turned in; left: news, open-questions.md)
+- [x] NPC dialogs, quest bits, auto notes (the variables of the party, topics and people changed by events, the first quest taken and turned in; news moved to M8, with the people of the streets)
 - [x] Teleports between maps via events (MoveToMap; the dialog of entrances with the house screen of 06)
 - [ ] Stables and boats: destinations by weekday, the days on the road (08; columns A–C of `2DEvents.txt`; done: the routes of today, the journey, the arrival of the coach of New Sorpigal; left: the arrival points of the other routes, read in the original)
 
@@ -113,6 +113,7 @@ Notation: `[ ]` — not done, `[x]` — done. Document references are in parenth
 ## M8. Combat, monsters, magic
 
 - [ ] Monsters: tables, spawning, states, sprite animations (08)
+- [ ] The people of the streets and the news they tell (`NPCNews.txt`, open-questions.md)
 - [ ] AI and pathfinding (outdoor, indoor)
 - [ ] Real-time and turn-based combat (08)
 - [ ] Projectiles, damage, death, loot, experience
