@@ -52,6 +52,8 @@ ImGuiKey imguiKey(Key key) {
         return ImGuiKey_G;
     case Key::Q:
         return ImGuiKey_Q;
+    case Key::R:
+        return ImGuiKey_R;
     case Key::S:
         return ImGuiKey_S;
     case Key::W:
