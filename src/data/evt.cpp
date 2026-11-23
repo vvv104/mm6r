@@ -34,12 +34,12 @@ std::uint32_t uint32At(const EvtStep& step, std::size_t at) {
 } // namespace
 
 std::optional<EvtOpInfo> evtOpInfo(std::uint8_t code) {
-    const auto found = std::ranges::find_if(
-        kOps, [code](const EvtOpInfo& info) { return static_cast<std::uint8_t>(info.op) == code; });
-    if (found == kOps.end()) {
-        return std::nullopt;
+    for (const EvtOpInfo& info : kOps) {
+        if (static_cast<std::uint8_t>(info.op) == code) {
+            return info;
+        }
     }
-    return *found;
+    return std::nullopt;
 }
 
 core::Result<EvtScript> EvtScript::parse(std::span<const std::byte> bytes, std::string_view source) {
