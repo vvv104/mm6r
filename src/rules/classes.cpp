@@ -262,7 +262,13 @@ Result<void> readConditions(const nlohmann::json& root, std::string_view source,
             if (!entry.is_object() || key == entry.end() || !isKey(*key)) {
                 return makeError("an object with a key is required", at);
             }
-            ConditionDef condition{.key = key->get<std::string>(), .statisticPercents = {}};
+            ConditionDef condition{.key = key->get<std::string>(), .statisticPercents = {}, .nameText = 0};
+            if (const auto name = entry.find("nameText"); name != entry.end()) {
+                if (!name->is_number_unsigned()) {
+                    return makeError("a whole number is required", at + ".nameText");
+                }
+                condition.nameText = name->get<int>();
+            }
             const auto percents = entry.find("statisticPercents");
             if (percents == entry.end() || !percents->is_object()) {
                 return makeError("an object is required", at + ".statisticPercents");
@@ -281,6 +287,12 @@ Result<void> readConditions(const nlohmann::json& root, std::string_view source,
             }
             rules.conditions.push_back(std::move(condition));
         }
+    }
+    if (const auto good = root.find("conditionGoodText"); good != root.end()) {
+        if (!good->is_number_unsigned()) {
+            return makeError("a whole number is required", std::format("{}: conditionGoodText", source));
+        }
+        rules.goodConditionText = good->get<int>();
     }
     const auto priority = root.find("conditionPriority");
     if (priority != root.end()) {

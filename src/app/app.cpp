@@ -3,11 +3,16 @@
 #include "mm6r/app/in_game.h"
 #include "mm6r/assets/asset_catalog.h"
 #include "mm6r/core/log.h"
+#include "mm6r/data/lod_archive.h"
+#include "mm6r/data/party_save.h"
 #include "mm6r/game/map_source.h"
+#include "mm6r/game/party.h"
 #include "mm6r/platform/window.h"
 #include "mm6r/render/renderer.h"
 #include "mm6r/rules/ruleset.h"
 
+#include <algorithm>
+#include <array>
 #include <chrono>
 #include <cstdlib>
 #include <filesystem>
@@ -16,6 +21,7 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 namespace mm6r::app {
 
@@ -23,20 +29,71 @@ namespace {
 
 constexpr u32 kClearColor = 0x1a2433ff;
 
-// The command line: mm6r [--map=<file>] [<game dir>].
+// The command line: mm6r [--map=<file>] [--party=<save.mm6>] [<game dir>].
 struct Arguments {
     std::optional<std::filesystem::path> gameDir; // else MM6R_DATA_PATH
     std::string map;                              // a new game starts there instead (testing)
+    std::filesystem::path party;                  // a save of the original whose party plays
+    std::vector<platform::Key> press;             // pressed once the game has started (checks)
+    std::filesystem::path shot;                   // a frame saved there, then the game quits (checks)
     bool valid = true;
 };
 
+// The keys of --press=<keys>: letters, Tab, Enter, Escape, Space, separated by commas.
+std::optional<std::vector<platform::Key>> parseKeys(std::string_view text) {
+    using platform::Key;
+    constexpr std::array<std::pair<std::string_view, Key>, 18> kNames = {{
+        {"A", Key::A},
+        {"C", Key::C},
+        {"D", Key::D},
+        {"E", Key::E},
+        {"G", Key::G},
+        {"Q", Key::Q},
+        {"R", Key::R},
+        {"S", Key::S},
+        {"V", Key::V},
+        {"W", Key::W},
+        {"X", Key::X},
+        {"Y", Key::Y},
+        {"Z", Key::Z},
+        {"Tab", Key::Tab},
+        {"Enter", Key::Enter},
+        {"Escape", Key::Escape},
+        {"Space", Key::Space},
+        {"Up", Key::Up},
+    }};
+    std::vector<Key> keys;
+    while (!text.empty()) {
+        const auto comma = text.find(',');
+        const auto name = text.substr(0, comma);
+        const auto found = std::ranges::find(kNames, name, &std::pair<std::string_view, Key>::first);
+        if (found == kNames.end()) {
+            return std::nullopt;
+        }
+        keys.push_back(found->second);
+        text = comma == std::string_view::npos ? std::string_view() : text.substr(comma + 1);
+    }
+    return keys;
+}
+
 Arguments parseArguments(int argc, char** argv) {
     constexpr std::string_view kMapOption = "--map=";
+    constexpr std::string_view kPartyOption = "--party=";
+    constexpr std::string_view kPressOption = "--press=";
+    constexpr std::string_view kShotOption = "--shot=";
     Arguments result;
     for (const char* arg : std::span<char*>(argv, static_cast<std::size_t>(argc)).subspan(1)) {
         const std::string_view text(arg);
         if (text.starts_with(kMapOption)) {
             result.map = text.substr(kMapOption.size());
+        } else if (text.starts_with(kPartyOption)) {
+            result.party = std::filesystem::path(text.substr(kPartyOption.size()));
+        } else if (text.starts_with(kPressOption)) {
+            auto keys = parseKeys(text.substr(kPressOption.size()));
+            result.valid = result.valid && keys.has_value();
+            result.press = keys.value_or(std::vector<platform::Key>{});
+        } else if (text.starts_with(kShotOption)) {
+            result.shot = std::filesystem::path(text.substr(kShotOption.size()));
         } else if (!result.gameDir && !text.starts_with("-")) {
             result.gameDir = std::filesystem::path(text);
         } else {
@@ -79,7 +136,8 @@ int run(int argc, char** argv) {
     const Arguments args = parseArguments(argc, argv);
     const auto gameDir = args.gameDir ? args.gameDir : dataPathVariable();
     if (!args.valid || !gameDir) {
-        log->critical("usage: mm6r [--map=<file.odm|file.blv>] <game dir> (or set MM6R_DATA_PATH)");
+        log->critical("usage: mm6r [--map=<file.odm|file.blv>] [--party=<save.mm6>] [--press=<keys>] "
+                      "[--shot=<file.png>] <game dir> (or set MM6R_DATA_PATH)");
         return 2;
     }
     // The rules of the source tree until the game is packaged (M14).
@@ -113,15 +171,56 @@ int run(int argc, char** argv) {
     if (!renderer) {
         return fail(renderer.error());
     }
-    auto game = InGame::start(catalog.value(), maps.value(), rules.movement, rules.travel, rules.clock,
-                              rules.newGame, std::move(rules.journeys), std::move(rules.housePictures));
+    auto game =
+        InGame::start(catalog.value(), maps.value(), rules.movement, rules.travel, rules.clock, rules.newGame,
+                      std::move(rules.journeys), std::move(rules.housePictures), rules.characters);
     if (!game) {
         return fail(game.error());
     }
+    if (!args.party.empty()) {
+        const auto save = data::LodArchive::open(args.party);
+        if (!save) {
+            return fail(save.error());
+        }
+        const auto bytes = save.value().data("party.bin");
+        if (!bytes) {
+            return fail(bytes.error());
+        }
+        const auto saved = data::parsePartySave(bytes.value(), args.party.generic_string());
+        if (!saved) {
+            return fail(saved.error());
+        }
+        auto party = game::importParty(saved.value(), rules.characters);
+        if (!party) {
+            return fail(party.error());
+        }
+        game.value()->setParty(std::move(party).value());
+    }
+
+    for (const auto key : args.press) {
+        platform::Event press;
+        press.type = platform::Event::Type::KeyDown;
+        press.key = key;
+        game.value()->handleEvent(press);
+    }
 
     auto last = std::chrono::steady_clock::now();
+    const auto started = last;
     bool running = true;
+    bool shotAsked = false;
     while (running) {
+        // --shot: a frame once the world has settled, then quit.
+        constexpr float kShotAfter = 3.0f;
+        if (!args.shot.empty()) {
+            const float since =
+                std::chrono::duration<float>(std::chrono::steady_clock::now() - started).count();
+            if (!shotAsked && since > kShotAfter) {
+                render::Renderer::captureFrame(args.shot);
+                shotAsked = true;
+            } else if (shotAsked && render::Renderer::frameCaptured()) {
+                running = false;
+            }
+        }
         while (const auto event = platform::pollEvent()) {
             // Escape leaves a house first; outside one it quits.
             const bool consumed = game.value()->handleEvent(*event);

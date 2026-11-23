@@ -4,6 +4,8 @@ mm6r_add_module(ui
     SOURCES
         layout.cpp
         strings.cpp
+        painter.cpp
+        character_model.cpp
     DEPS
         mm6r::core
         mm6r::assets

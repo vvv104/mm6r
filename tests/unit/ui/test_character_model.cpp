@@ -1,0 +1,112 @@
+#include "mm6r/data/item_table.h"
+#include "mm6r/data/numbered_text.h"
+#include "mm6r/data/tab_table.h"
+#include "mm6r/rules/character.h"
+#include "mm6r/rules/classes.h"
+#include "mm6r/ui/character_model.h"
+#include "mm6r/ui/layout.h"
+#include "mm6r/ui/strings.h"
+
+#include <doctest/doctest.h>
+
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <ostream>
+#include <string>
+
+using mm6r::rules::Character;
+using mm6r::rules::Statistic;
+using mm6r::ui::characterBindings;
+using mm6r::ui::CharacterTexts;
+
+TEST_CASE("characterBindings gives the texts and numbers of the character window") {
+    const auto rules =
+        mm6r::rules::loadCharacterRules(std::filesystem::path(MM6R_RULES_DIR) / "mm6.json").value();
+    const auto items = mm6r::data::ItemTable::parse(
+        mm6r::data::TabTable::parse("1\ta\tBlade\t1\tWeapon\tSword\t3d3\t0\r\n", "ITEMS.TXT").value());
+    const auto global = mm6r::data::NumberedText::parse(
+        mm6r::data::TabTable::parse("98\tGood\r\n153\tNone\r\n241\tWeak\r\n144\tMight\r\n429\t%s the %s\r\n",
+                                    "G")
+            .value());
+    const auto strings =
+        mm6r::ui::Strings::parse(R"({"character": {"notAvailable": "N/A"}})", "en.json").value();
+    CharacterTexts texts{.global = &global, .classNames = {}, .strings = &strings};
+    texts.classNames.assign(18, "");
+    texts.classNames[9] = "Paladin";
+    texts.classNames[10] = "Crusader";
+
+    Character c;
+    c.name = "Roderick";
+    c.classLine = 3;
+    c.statistics = {17, 5, 15, 15, 15, 13, 6};
+    c.statisticBonuses[static_cast<std::size_t>(Statistic::Might)] = 3;
+    c.skills.resize(rules.skills.size());
+    c.skills[static_cast<std::size_t>(rules.skillIndex("sword"))] = {.level = 1,
+                                                                     .mastery = mm6r::rules::Mastery::Basic};
+    c.items.push_back({.number = 1});
+    c.equipment[static_cast<std::size_t>(mm6r::rules::EquipmentSlot::MainHand)] = 1;
+    c.hitPoints = 20;
+    c.spellPoints = 7;
+    c.birthYear = 1139;
+    c.experience = 290;
+    const auto bind = characterBindings(rules, items, c, 1165, texts, 25);
+    const auto get = [&](const char* path) { return bind(path).value_or("<none>"); };
+    CHECK(get("title") == "Roderick the Paladin");
+    CHECK(get("global.144") == "Might");
+    CHECK(get("stat.might.now") == "20");
+    CHECK(get("stat.might.base") == "17");
+    CHECK(get("stat.might.state") == "higher");
+    CHECK(get("stat.luck.state") == "same");
+    CHECK(get("hp.now") == "20");
+    CHECK(get("hp.base") == "31"); // 25 + 3 × (1 + 1)
+    CHECK(get("hp.state") == "lower");
+    CHECK(get("age.now") == "26");
+    CHECK(get("experience") == "290");
+    CHECK(get("condition") == "Good");
+    CHECK(get("condition.state") == "good");
+    CHECK(get("quickSpell") == "None");
+    CHECK(get("attack") == "+2");
+    CHECK(get("damage") == "6 - 12"); // 3d3 and Might 20
+    CHECK(get("shoot") == "+1");
+    CHECK(get("shootDamage") == "N/A");
+    CHECK_FALSE(bind("nothing").has_value());
+
+    c.hitPoints = 7; // under a quarter of 31
+    c.tier = 1;
+    c.conditions[1] = 1; // weak
+    const auto weak = characterBindings(rules, items, c, 1165, texts, 25);
+    CHECK(weak("hp.state").value_or("") == "low");
+    CHECK(weak("condition").value_or("") == "Weak");
+    CHECK(weak("condition.state").value_or("") == "bad");
+    CHECK(weak("class").value_or("") == "Crusader");
+}
+
+TEST_CASE("colourOf picks the colour named by a binding") {
+    const auto node = mm6r::ui::parseLayout(R"({"type": "label", "color": "#FFFFFF", "colorFrom": "x.state",
+                                  "colors": {"low": "#FF0000"}})",
+                                            "n.json")
+                          .value();
+    const auto with = [](const char* value) -> mm6r::ui::Bindings {
+        return [value](std::string_view) { return std::optional<std::string>(value); };
+    };
+    CHECK(mm6r::ui::colourOf(node, with("low")) == 0xFF0000FFU);
+    CHECK(mm6r::ui::colourOf(node, with("#00FF00")) == 0x00FF00FFU);
+    CHECK(mm6r::ui::colourOf(node, with("same")) == 0xFFFFFFFFU);
+    CHECK(mm6r::ui::parseLayout(R"({"colors": {"low": "red"}})", "n.json").error().context ==
+          "n.json: colors.low");
+}
+
+TEST_CASE("the layouts of ui/layouts read") {
+    int read = 0;
+    for (const auto& file : std::filesystem::directory_iterator(MM6R_UI_DIR "/layouts")) {
+        std::ifstream in(file.path(), std::ios::binary);
+        const std::string text{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+        const auto layout = mm6r::ui::parseLayout(text, file.path().filename().string());
+        CAPTURE(file.path().filename().string());
+        CHECK(layout.ok());
+        ++read;
+    }
+    CHECK(read > 0);
+    CHECK(mm6r::ui::Strings::load(MM6R_LANG_DIR "/en.json").ok());
+}

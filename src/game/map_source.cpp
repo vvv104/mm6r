@@ -120,6 +120,16 @@ Result<LodMapSource> LodMapSource::open(const std::filesystem::path& gameDir) {
         return items.error();
     }
     things.items = data::ItemTable::parse(items.value());
+    const auto classes = tableFile(icons.value(), "class.txt");
+    if (!classes) {
+        return classes.error();
+    }
+    // Below its header, a class a row.
+    for (std::size_t r = 1; r < classes.value().rowCount(); ++r) {
+        if (const auto name = classes.value().cell(r, 0); !name.empty()) {
+            things.classNames.emplace_back(name);
+        }
+    }
     for (const char* name : {"stditems.txt", "spcitems.txt", "rnditems.txt"}) {
         const auto table = tableFile(icons.value(), name);
         if (!table) {
@@ -149,6 +159,11 @@ Result<LodMapSource> LodMapSource::open(const std::filesystem::path& gameDir) {
 
 const ItemBonusTables& MapSource::itemBonuses() const noexcept {
     static const ItemBonusTables kNone;
+    return kNone;
+}
+
+const std::vector<std::string>& MapSource::classNames() const noexcept {
+    static const std::vector<std::string> kNone;
     return kNone;
 }
 

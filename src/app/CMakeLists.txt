@@ -1,6 +1,7 @@
 mm6r_add_module(app
     SOURCES
         app.cpp
+        character_window.cpp
         controls.cpp
         house_screen.cpp
         in_game.cpp
@@ -16,5 +17,7 @@ mm6r_add_module(app
         mm6r::ui
 )
 
-# Until the game is packaged (M14) it reads the rules of the source tree.
-target_compile_definitions(mm6r_app PRIVATE MM6R_RULES_DIR="${PROJECT_SOURCE_DIR}/rules")
+# Until the game is packaged (M14) it reads the rules, layouts and strings of
+# the source tree.
+target_compile_definitions(mm6r_app PRIVATE MM6R_RULES_DIR="${PROJECT_SOURCE_DIR}/rules"
+    MM6R_UI_DIR="${PROJECT_SOURCE_DIR}/ui" MM6R_LANG_DIR="${PROJECT_SOURCE_DIR}/lang")

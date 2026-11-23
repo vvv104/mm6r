@@ -66,6 +66,7 @@ struct SkillDef {
 struct ConditionDef {
     std::string key;
     std::array<int, kStatistics> statisticPercents{};
+    int nameText = 0; // its name in GLOBAL.TXT; 0 none
 };
 
 // Bounds of what the character window shows (08); without them nothing is bounded.
@@ -106,6 +107,7 @@ struct CharacterRules {
     std::vector<StatisticStep> effects; // by `from`, highest first, the last from 0
     std::vector<ConditionDef> conditions;
     std::vector<std::size_t> conditionPriority; // indices of `conditions`, the one shown first
+    int goodConditionText = 0;                  // the name of no condition in GLOBAL.TXT
     CharacterLimits limits;
 
     // The main condition among those `active` (by index of `conditions`):

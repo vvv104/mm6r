@@ -67,6 +67,8 @@ public:
     // The tables random items are made from (STDITEMS.TXT, SPCITEMS.TXT,
     // RNDITEMS.TXT); none by default.
     [[nodiscard]] virtual const ItemBonusTables& itemBonuses() const noexcept;
+    // The names of the classes (Class.txt), by their row from 0 (Knight); none by default.
+    [[nodiscard]] virtual const std::vector<std::string>& classNames() const noexcept;
 };
 
 // The tables random items are made from.
@@ -97,6 +99,9 @@ public:
     [[nodiscard]] const data::ItemTable& items() const noexcept override { return m_things.items; }
     [[nodiscard]] const data::ObjectList& objects() const noexcept override { return m_things.objects; }
     [[nodiscard]] const ItemBonusTables& itemBonuses() const noexcept override { return m_things.bonuses; }
+    [[nodiscard]] const std::vector<std::string>& classNames() const noexcept override {
+        return m_things.classNames;
+    }
 
     // What LodMapSource reads about people.
     struct People {
@@ -109,6 +114,7 @@ public:
         data::ItemTable items;
         data::ObjectList objects;
         ItemBonusTables bonuses;
+        std::vector<std::string> classNames;
     };
 
 private:

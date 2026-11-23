@@ -1,0 +1,43 @@
+#pragma once
+
+#include "mm6r/ui/layout.h"
+#include "mm6r/ui/strings.h"
+
+#include <string>
+#include <vector>
+
+namespace mm6r::data {
+class ItemTable;
+class NumberedText;
+} // namespace mm6r::data
+
+namespace mm6r::rules {
+struct Character;
+struct CharacterRules;
+} // namespace mm6r::rules
+
+namespace mm6r::ui {
+
+// The texts a character window reads from the player's data.
+struct CharacterTexts {
+    const data::NumberedText* global = nullptr; // GLOBAL.TXT
+    std::vector<std::string> classNames;        // Class.txt, by its row from 0 (Knight)
+    const Strings* strings = nullptr;           // our own (N/A)
+};
+
+// The bindings of the character window (06, 08) for `character` in `year`:
+//   global.<n>                  the text n of GLOBAL.TXT
+//   name, class, title          "Roderick", "Paladin", "Roderick the Paladin" (GLOBAL.TXT 429)
+//   skillPoints, experience
+//   stat.<might|...|luck>.now/.base/.state, hp, sp, ac, level, age, resist.<0-4>
+//                               as now and as at base (hp and sp: current and full);
+//                               .state is same, higher, lower or low (below lowPercent
+//                               of the base)
+//   condition, condition.state  the main condition's name (GLOBAL.TXT), good or bad
+//   quickSpell                  None (GLOBAL.TXT 153) until spells
+//   attack, damage, shoot, shootDamage  "+2", "5 - 11" (or "5"), N/A without a bow
+[[nodiscard]] Bindings characterBindings(const rules::CharacterRules& rules, const data::ItemTable& items,
+                                         const rules::Character& character, int year,
+                                         const CharacterTexts& texts, int lowPercent);
+
+} // namespace mm6r::ui

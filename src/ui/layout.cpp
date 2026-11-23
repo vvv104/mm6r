@@ -65,20 +65,7 @@ std::optional<std::uint32_t> colour(const nlohmann::json& value) {
     if (!value.is_string()) {
         return std::nullopt;
     }
-    const auto text = value.get<std::string>();
-    constexpr std::size_t kRgb = 7;
-    constexpr std::size_t kRgba = 9;
-    if ((text.size() != kRgb && text.size() != kRgba) || text[0] != '#') {
-        return std::nullopt;
-    }
-    std::uint32_t parsed = 0;
-    const auto* end = text.data() + text.size();
-    const auto [ptr, error] = std::from_chars(text.data() + 1, end, parsed, 16);
-    if (error != std::errc() || ptr != end) {
-        return std::nullopt;
-    }
-    constexpr std::uint32_t kOpaque = 0xFF;
-    return text.size() == kRgb ? ((parsed << 8U) | kOpaque) : parsed;
+    return parseColor(value.get<std::string>());
 }
 
 Result<Node> readNode(const nlohmann::json& json, const std::string& where) {
@@ -100,7 +87,8 @@ Result<Node> readNode(const nlohmann::json& json, const std::string& where) {
     }
     for (const auto& [name, out] :
          {std::pair{"id", &node.id}, std::pair{"image", &node.image}, std::pair{"text", &node.text},
-          std::pair{"command", &node.command}, std::pair{"visibleIf", &node.visibleIf}}) {
+          std::pair{"command", &node.command}, std::pair{"visibleIf", &node.visibleIf},
+          std::pair{"colorFrom", &node.colorFrom}, std::pair{"after", &node.after}}) {
         if (const auto it = field(name); it != json.end()) {
             if (!it->is_string()) {
                 return makeError("a string is required", at(name));
@@ -140,6 +128,19 @@ Result<Node> readNode(const nlohmann::json& json, const std::string& where) {
             return makeError("#RRGGBB or #RRGGBBAA is required", at("color"));
         }
         node.color = *value;
+    }
+    if (const auto it = field("colors"); it != json.end()) {
+        if (!it->is_object()) {
+            return makeError("an object of names to colours is required", at("colors"));
+        }
+        for (const auto& [name, value] : it->items()) {
+            const auto parsed = colour(value);
+            if (!parsed) {
+                return makeError("#RRGGBB or #RRGGBBAA is required",
+                                 std::format("{}.{}", at("colors"), name));
+            }
+            node.colors.emplace_back(name, *parsed);
+        }
     }
     if (const auto it = field("visible"); it != json.end()) {
         if (!it->is_boolean()) {
@@ -206,6 +207,22 @@ const Node* find(const Node& node, std::string_view id) {
 
 } // namespace
 
+std::optional<std::uint32_t> parseColor(std::string_view text) {
+    constexpr std::size_t kRgb = 7;
+    constexpr std::size_t kRgba = 9;
+    if ((text.size() != kRgb && text.size() != kRgba) || text[0] != '#') {
+        return std::nullopt;
+    }
+    std::uint32_t parsed = 0;
+    const auto* end = text.data() + text.size();
+    const auto [ptr, error] = std::from_chars(text.data() + 1, end, parsed, 16);
+    if (error != std::errc() || ptr != end) {
+        return std::nullopt;
+    }
+    constexpr std::uint32_t kOpaque = 0xFF;
+    return text.size() == kRgb ? ((parsed << 8U) | kOpaque) : parsed;
+}
+
 Result<Node> parseLayout(std::string_view json, std::string_view source) {
     const auto root = nlohmann::json::parse(json, nullptr, /*allow_exceptions=*/false);
     if (root.is_discarded()) {
@@ -225,6 +242,22 @@ std::vector<Placed> arrange(const Node& root, Vec2 position, Vec2 size, float sc
         place(child, position, size, scale, bindings, out);
     }
     return out;
+}
+
+std::uint32_t colourOf(const Node& node, const Bindings& bindings) {
+    if (node.colorFrom.empty() || !bindings) {
+        return node.color;
+    }
+    const auto value = bindings(node.colorFrom);
+    if (!value) {
+        return node.color;
+    }
+    for (const auto& [name, colour] : node.colors) {
+        if (name == *value) {
+            return colour;
+        }
+    }
+    return parseColor(*value).value_or(node.color);
 }
 
 const Placed* buttonAt(const std::vector<Placed>& placed, Vec2 point) {

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "mm6r/app/character_window.h"
 #include "mm6r/app/controls.h"
 #include "mm6r/app/house_screen.h"
 #include "mm6r/assets/asset_catalog.h"
@@ -13,6 +14,7 @@
 #include "mm6r/render/camera.h"
 #include "mm6r/render/canvas.h"
 #include "mm6r/render/map_view.h"
+#include "mm6r/rules/classes.h"
 #include "mm6r/rules/clock.h"
 #include "mm6r/rules/house_pictures.h"
 #include "mm6r/rules/journeys.h"
@@ -38,7 +40,11 @@ public:
     static core::Result<std::unique_ptr<InGame>>
     start(const assets::AssetCatalog& catalog, const game::MapSource& maps, const rules::Movement& movement,
           const rules::Travel& travel, const rules::Clock& clock, const rules::NewGame& newGame,
-          rules::Journeys journeys = {}, rules::HousePictures housePictures = {});
+          rules::Journeys journeys = {}, rules::HousePictures housePictures = {},
+          rules::CharacterRules characters = {});
+
+    // Gives the party its characters, gold and food (an original save's, 08).
+    void setParty(game::Party party);
 
     // Returns whether the event was used up: Escape in a house leaves it.
     bool handleEvent(const platform::Event& event);
@@ -122,6 +128,13 @@ private:
     std::uint32_t m_screenHouse = 0;            // the house it shows
     std::size_t m_person = Choice::kNobody;     // of several people, the one picked
     Vec2 m_pointer{0.0f};                       // where the mouse is
+    rules::CharacterRules m_characterRules;
+    std::unique_ptr<CharacterWindow> m_characterWindow; // none if its layout did not read
+    bool m_characterOpen = false;                       // C opens it, Escape closes it
+    std::size_t m_character = 0;                        // the character it shows
+
+    // Handles `event` while the character window is open.
+    bool handleCharacterWindow(const platform::Event& event);
 };
 
 } // namespace mm6r::app

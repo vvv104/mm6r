@@ -1,9 +1,14 @@
 #include "mm6r/render/renderer.h"
 
 #include "mm6r/core/log.h"
+#include "mm6r/core/png.h"
 
 #include <bgfx/bgfx.h>
 
+#include <atomic>
+#include <cstdarg>
+#include <cstdlib>
+#include <fstream>
 #include <string>
 
 namespace mm6r::render {
@@ -15,6 +20,55 @@ namespace {
 
 constexpr bgfx::ViewId kMainView = 0;
 constexpr u32 kResetFlags = BGFX_RESET_VSYNC;
+
+// What bgfx calls back: fatal errors to the log, and frames asked for to PNG
+// files; no shader cache, profiling or video capture.
+class Callback final : public bgfx::CallbackI {
+public:
+    std::atomic<bool> captured{false};
+
+    void fatal(const char* filePath, uint16_t line, bgfx::Fatal::Enum code, const char* text) override {
+        core::logger("render")->critical("bgfx: {} ({}:{})", text, filePath, line);
+        if (code != bgfx::Fatal::DebugCheck) {
+            std::abort();
+        }
+    }
+    void traceVargs(const char* /*filePath*/, uint16_t /*line*/, const char* /*format*/,
+                    va_list /*args*/) override {}
+    void profilerBegin(const char* /*name*/, uint32_t /*abgr*/, const char* /*filePath*/,
+                       uint16_t /*line*/) override {}
+    void profilerBeginLiteral(const char* /*name*/, uint32_t /*abgr*/, const char* /*filePath*/,
+                              uint16_t /*line*/) override {}
+    void profilerEnd() override {}
+    uint32_t cacheReadSize(uint64_t /*id*/) override { return 0; }
+    bool cacheRead(uint64_t /*id*/, void* /*data*/, uint32_t /*size*/) override { return false; }
+    void cacheWrite(uint64_t /*id*/, const void* /*data*/, uint32_t /*size*/) override {}
+    void screenShot(const char* filePath, uint32_t width, uint32_t height, uint32_t pitch, const void* data,
+                    uint32_t /*size*/, bool yflip) override {
+        core::Image image(width, height);
+        const auto* bytes = static_cast<const u8*>(data);
+        for (u32 y = 0; y < height; ++y) {
+            const auto* row = bytes + (std::size_t{yflip ? height - 1 - y : y} * pitch);
+            for (u32 x = 0; x < width; ++x) {
+                const auto* bgra = row + (std::size_t{x} * 4);
+                image.at(x, y) = {.r = bgra[2], .g = bgra[1], .b = bgra[0], .a = 255};
+            }
+        }
+        const auto png = core::encodePng(image);
+        std::ofstream(filePath, std::ios::binary)
+            .write(reinterpret_cast<const char*>(png.data()), static_cast<std::streamsize>(png.size()));
+        captured = true;
+    }
+    void captureBegin(uint32_t /*width*/, uint32_t /*height*/, uint32_t /*pitch*/,
+                      bgfx::TextureFormat::Enum /*format*/, bool /*yflip*/) override {}
+    void captureEnd() override {}
+    void captureFrame(const void* /*data*/, uint32_t /*size*/) override {}
+};
+
+Callback& callback() {
+    static Callback instance;
+    return instance;
+}
 
 // Graphics API tried first on each platform; bgfx picks another one if it
 // is unavailable.
@@ -39,6 +93,7 @@ bool initBgfx(bgfx::RendererType::Enum backend, const platform::NativeWindow& na
     init.resolution.width = static_cast<u32>(size.x);
     init.resolution.height = static_cast<u32>(size.y);
     init.resolution.reset = kResetFlags;
+    init.callback = &callback();
     return bgfx::init(init);
 }
 
@@ -78,6 +133,15 @@ void Renderer::beginFrame(u32 rgba) const {
     bgfx::setViewMode(kMainView, bgfx::ViewMode::Sequential);
     bgfx::touch(kMainView);
     bgfx::dbgTextClear();
+}
+
+void Renderer::captureFrame(const std::filesystem::path& file) {
+    callback().captured = false;
+    bgfx::requestScreenShot(BGFX_INVALID_HANDLE, file.string().c_str());
+}
+
+bool Renderer::frameCaptured() {
+    return callback().captured;
 }
 
 void Renderer::endFrame() {

@@ -1,0 +1,70 @@
+#include "mm6r/ui/painter.h"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+
+namespace mm6r::ui {
+
+const render::Texture* Painter::icon(const std::string& name) {
+    auto found = m_icons.find(name);
+    if (found == m_icons.end()) {
+        const auto image = m_catalog->icon(name);
+        found = m_icons
+                    .emplace(name, image ? render::Texture(image.value(), render::Texture::Filter::Linear)
+                                         : render::Texture())
+                    .first;
+    }
+    return found->second.valid() ? &found->second : nullptr;
+}
+
+void Painter::draw(render::Canvas& canvas, const std::vector<Placed>& placed, float scale,
+                   const Strings& strings, const Bindings& bindings) {
+    // Text at a whole multiple of the font's pixels keeps its strokes whole.
+    const float textScale = std::max(1.0f, std::floor(scale));
+    std::map<std::string_view, float> textEnds; // of the labels with an id drawn so far
+    for (const auto& p : placed) {
+        const auto& node = *p.node;
+        switch (node.type) {
+        case Node::Type::Panel:
+            break;
+        case Node::Type::Image:
+        case Node::Type::Button:
+            if (const auto* texture = node.image.empty() ? nullptr : icon(node.image)) {
+                const std::array<render::Canvas::Quad, 1> quad{{{.position = p.position, .size = p.size}}};
+                canvas.draw(*texture, quad, node.color);
+            }
+            break;
+        case Node::Type::Label: {
+            const auto text = resolveText(node.text, strings, bindings);
+            if (text.empty()) {
+                break;
+            }
+            const auto colour = colourOf(node, bindings);
+            const float width = m_font->width(text, textScale);
+            float x = p.position.x;
+            if (const auto before = textEnds.find(node.after);
+                !node.after.empty() && before != textEnds.end()) {
+                x = before->second + (node.offset.x * scale);
+            } else if (node.align == Node::Align::Center) {
+                x += (p.size.x - width) / 2.0f;
+            } else if (node.align == Node::Align::Right) {
+                x += p.size.x - width;
+            }
+            if (!node.id.empty()) {
+                textEnds[node.id] = x + width;
+            }
+            const auto glyphs = m_font->layout(text, {std::round(x), std::round(p.position.y)}, textScale);
+            std::vector<render::Canvas::Quad> quads;
+            quads.reserve(glyphs.size());
+            for (const auto& g : glyphs) {
+                quads.push_back({.position = g.position, .size = g.size, .uvMin = g.uvMin, .uvMax = g.uvMax});
+            }
+            canvas.draw(*m_fontTexture, quads, colour);
+            break;
+        }
+        }
+    }
+}
+
+} // namespace mm6r::ui

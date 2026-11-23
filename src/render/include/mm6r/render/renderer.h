@@ -4,6 +4,7 @@
 #include "mm6r/core/types.h"
 #include "mm6r/platform/window.h"
 
+#include <filesystem>
 #include <memory>
 #include <string_view>
 
@@ -32,6 +33,12 @@ public:
 
     // Draws an empty frame cleared to `rgba`.
     void clearFrame(u32 rgba) const;
+
+    // Saves the next frame submitted as a PNG file at `file` (for checks of
+    // the image; it is written a frame or two later). Whether one was saved
+    // since the last request: `frameCaptured`.
+    static void captureFrame(const std::filesystem::path& file);
+    [[nodiscard]] static bool frameCaptured();
 
     // Name of the graphics API in use ("Direct3D 12", "Vulkan", "Metal"...).
     [[nodiscard]] static std::string_view backendName();

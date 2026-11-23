@@ -8,6 +8,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace mm6r::ui {
@@ -30,7 +31,10 @@ struct Node {
     std::string text;  // what a Label shows: "@key" a string of lang/*.json, "{path}" a binding
     Align align = Align::Left;
     std::uint32_t color = 0xFFFFFFFF; // 0xRRGGBBAA
-    std::string command;              // what a Button asks for
+    std::string colorFrom; // a binding whose value names a colour of `colors`, or is "#RRGGBB"; empty: none
+    std::vector<std::pair<std::string, std::uint32_t>> colors; // by the value of `colorFrom`
+    std::string command;                                       // what a Button asks for
+    std::string after; // a Label: the id of a label drawn before it whose text it follows, `offset.x` on
     bool visible = true;
     std::string visibleIf; // a binding: shown while it is not empty, "0" or "false"
     std::vector<Node> children;
@@ -41,9 +45,12 @@ struct Node {
 // one of topLeft, top, topRight, left, center, right, bottomLeft, bottom,
 // bottomRight), `offset` and `size` (two numbers), `image`, `text`, `align`
 // (left, center, right), `color` ("#RRGGBB" or "#RRGGBBAA"), `command`,
-// `visible`, `visibleIf`, `children`. `source` names it in errors, with the
-// path of the field.
+// `colorFrom` and `colors` (names to colours), `after`, `visible`, `visibleIf`, `children`. `source` names it
+// in errors, with the path of the field.
 [[nodiscard]] core::Result<Node> parseLayout(std::string_view json, std::string_view source);
+
+// A colour "#RRGGBB" or "#RRGGBBAA" as 0xRRGGBBAA; nullopt for anything else.
+[[nodiscard]] std::optional<std::uint32_t> parseColor(std::string_view text);
 
 // A node placed on the screen.
 struct Placed {
@@ -60,6 +67,10 @@ using Bindings = std::function<std::optional<std::string>(std::string_view path)
 // order to draw them in). `bindings` decides `visibleIf`.
 [[nodiscard]] std::vector<Placed> arrange(const Node& root, Vec2 position, Vec2 size, float scale,
                                           const Bindings& bindings);
+
+// The colour `node` is drawn in: by the value of its `colorFrom` binding
+// among its `colors`, or as "#RRGGBB"; otherwise its `color`.
+[[nodiscard]] std::uint32_t colourOf(const Node& node, const Bindings& bindings);
 
 // The button `point` is on among `placed` (the last drawn wins), or null.
 [[nodiscard]] const Placed* buttonAt(const std::vector<Placed>& placed, Vec2 point);

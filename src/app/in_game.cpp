@@ -2,6 +2,7 @@
 
 #include "mm6r/assets/outdoor_mesh.h"
 #include "mm6r/render/renderer.h"
+#include "mm6r/ui/character_model.h"
 
 #include <algorithm>
 #include <array>
@@ -73,9 +74,11 @@ InGame::InGame(const assets::AssetCatalog& catalog, const game::MapSource& maps,
 core::Result<std::unique_ptr<InGame>>
 InGame::start(const assets::AssetCatalog& catalog, const game::MapSource& maps,
               const rules::Movement& movement, const rules::Travel& travel, const rules::Clock& clock,
-              const rules::NewGame& newGame, rules::Journeys journeys, rules::HousePictures housePictures) {
+              const rules::NewGame& newGame, rules::Journeys journeys, rules::HousePictures housePictures,
+              rules::CharacterRules characters) {
     std::unique_ptr<InGame> game(new InGame(catalog, maps, movement, travel, clock));
     game->m_journeys = std::move(journeys);
+    game->m_characterRules = std::move(characters);
     game->m_housePictures = std::move(housePictures);
     auto canvas = render::Canvas::create();
     if (!canvas) {
@@ -88,6 +91,18 @@ InGame::start(const assets::AssetCatalog& catalog, const game::MapSource& maps,
     }
     game->m_font = assets::FontAtlas::build(font.value());
     game->m_fontTexture = render::Texture(game->m_font->image(), render::Texture::Filter::Point);
+    // The layouts and strings of the source tree until the game is packaged (M14).
+    auto strings = ui::Strings::load(std::filesystem::path(MM6R_LANG_DIR) / "en.json");
+    if (!strings) {
+        return strings.error();
+    }
+    auto window = CharacterWindow::open(
+        catalog, *game->m_font, game->m_fontTexture,
+        std::filesystem::path(MM6R_UI_DIR) / "layouts" / "character_stats.json", std::move(strings).value());
+    if (!window) {
+        return window.error();
+    }
+    game->m_characterWindow = std::move(window).value();
     game->m_world.clock().setTime(0, newGame.hour);
     if (auto entered = game->m_world.enterAtStart(newGame.map); !entered) {
         return entered.error();
@@ -96,6 +111,29 @@ InGame::start(const assets::AssetCatalog& catalog, const game::MapSource& maps,
         return shown.error();
     }
     return game;
+}
+
+void InGame::setParty(game::Party party) {
+    m_world.roster() = std::move(party);
+}
+
+bool InGame::handleCharacterWindow(const platform::Event& event) {
+    using Type = platform::Event::Type;
+    m_controls.release(event);
+    if (event.type == Type::KeyDown) {
+        if (event.key == platform::Key::Escape || event.key == platform::Key::C) {
+            m_characterOpen = false;
+        } else if (event.key == platform::Key::Tab) {
+            m_character = (m_character + 1) % m_world.roster().characters.size();
+        }
+        return true;
+    }
+    if (event.type == Type::MouseDown && event.button == platform::MouseButton::Left) {
+        if (const auto command = m_characterWindow->commandAt(m_pointer); command == "close") {
+            m_characterOpen = false;
+        }
+    }
+    return true;
 }
 
 core::Result<void> InGame::showMap() {
@@ -219,7 +257,15 @@ bool InGame::handleEvent(const platform::Event& event) {
         m_choice = 0;
         return true;
     }
+    if (m_characterOpen && m_characterWindow) {
+        return handleCharacterWindow(event);
+    }
     if (m_world.house() == nullptr || !m_houseScreen) {
+        if (event.type == Type::KeyDown && event.key == platform::Key::C && m_characterWindow) {
+            m_characterOpen = true;
+            m_controls.release(event);
+            return true;
+        }
         m_controls.handle(event);
         return false;
     }
@@ -432,6 +478,16 @@ void InGame::draw(IVec2 viewport) {
     }
     if (m_messageSeconds > 0.0f) {
         render::Renderer::text({1, 5}, m_message);
+    }
+    if (m_characterOpen && m_characterWindow) {
+        const ui::CharacterTexts texts{.global = &m_maps->text(),
+                                       .classNames = m_maps->classNames(),
+                                       .strings = &m_characterWindow->strings()};
+        constexpr int kLowPercent = 25; // below it a value shows red (open-questions.md)
+        const auto& character = m_world.roster().characters.at(m_character);
+        m_characterWindow->draw(*m_canvas, viewport,
+                                ui::characterBindings(m_characterRules, m_maps->items(), character,
+                                                      m_world.clock().date().year, texts, kLowPercent));
     }
 }
 

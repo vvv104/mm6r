@@ -5,6 +5,7 @@ add_executable(mm6r_tests
     unit/app/test_controls.cpp
     unit/app/test_house_screen.cpp
     unit/ui/test_layout.cpp
+    unit/ui/test_character_model.cpp
     unit/assets/test_asset_catalog.cpp
     unit/assets/test_font_atlas.cpp
     unit/assets/test_indoor_lighting.cpp
@@ -96,7 +97,8 @@ target_link_libraries(mm6r_tests PRIVATE
     mm6r::options mm6r::core mm6r::data mm6r::assets mm6r::app mm6r::game mm6r::rules mm6r::platform mm6r::render mm6r::ui SDL3::SDL3 doctest::doctest)
 
 target_include_directories(mm6r_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
-target_compile_definitions(mm6r_tests PRIVATE MM6R_RULES_DIR="${PROJECT_SOURCE_DIR}/rules")
+target_compile_definitions(mm6r_tests PRIVATE MM6R_RULES_DIR="${PROJECT_SOURCE_DIR}/rules"
+    MM6R_UI_DIR="${PROJECT_SOURCE_DIR}/ui" MM6R_LANG_DIR="${PROJECT_SOURCE_DIR}/lang")
 
 # Tool tests exist only when the tools are built.
 if(TARGET mm6tool_lib)
