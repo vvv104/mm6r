@@ -631,6 +631,14 @@ TEST_CASE("World runs the events of timers as the clock goes") {
     // The well's timer runs only what follows it; a click runs the rest.
     world.runEvent(8);
     CHECK(world.takeMessages() == std::vector<std::string>{"Refreshing"});
+
+    // Waiting a day keeps the hour; each timer it passed runs once.
+    const auto day = world.clock().day();
+    const auto hour = world.clock().hour();
+    world.wait(mm6r::game::GameClock::kMinutesPerDay);
+    CHECK(world.clock().day() == day + 1);
+    CHECK(world.clock().hour() == doctest::Approx(hour));
+    CHECK(world.takeMessages() == std::vector<std::string>{"Zap", "Full again"});
 }
 
 TEST_CASE("game: the timers of New Sorpigal are set as it loads" * doctest::skip(!mm6r::test::hasData())) {

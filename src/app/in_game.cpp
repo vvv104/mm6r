@@ -212,6 +212,13 @@ bool InGame::handleEvent(const platform::Event& event) {
     if (event.type == Type::MouseMoved) {
         m_pointer = event.position;
     }
+    // R waits a day, the hour kept, outside and in a house: temporary, until
+    // the rest window of M7 (08-gameplay-systems.md).
+    if (event.type == Type::KeyDown && event.key == platform::Key::R) {
+        m_world.wait(game::GameClock::kMinutesPerDay);
+        m_choice = 0;
+        return true;
+    }
     if (m_world.house() == nullptr || !m_houseScreen) {
         m_controls.handle(event);
         return false;

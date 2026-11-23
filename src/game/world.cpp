@@ -662,6 +662,11 @@ void World::run(const MapScript& script, std::uint16_t event, std::size_t first)
     (void)load(move.map, move.placement);
 }
 
+void World::wait(std::uint64_t minutes) {
+    m_clock.setTicks(m_clock.ticks() + (minutes * GameClock::kTicksPerMinute));
+    runTimers();
+}
+
 void World::runTimers() {
     const auto loads = m_loads;
     const auto now = m_clock.ticks();

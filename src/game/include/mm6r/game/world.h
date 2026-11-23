@@ -89,6 +89,10 @@ public:
     core::Result<void> travel(std::string_view file, int days,
                               std::optional<Placement> arrival = std::nullopt);
 
+    // Waits `minutes` of game time where the party is: the clock moves on and
+    // the timers it reached run, each once (like a journey).
+    void wait(std::uint64_t minutes);
+
     // Lower-case file name of the current map; empty before the first enter.
     [[nodiscard]] const std::string& mapFile() const noexcept { return m_file; }
 
