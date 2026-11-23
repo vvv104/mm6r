@@ -108,3 +108,50 @@ TEST_CASE("data: decorations and monsters of every map resolve to sprite groups"
     CHECK(placed - resolved <= 15); // a few names are not in the table (open-questions.md)
     CHECK(monsterCount == 76);
 }
+
+TEST_CASE("data: the items on the ground of every map have their object kind and sprite group" *
+          doctest::skip(!mm6r::test::hasData())) {
+    const auto dir = *mm6r::test::dataPath() / "data";
+    const auto icons = LodArchive::open(dir / "icons.lod");
+    const auto games = LodArchive::open(dir / "games.lod");
+    REQUIRE(icons.ok());
+    REQUIRE(games.ok());
+    const auto frames = SpriteFrameTable::parse(dataFile(icons.value(), "dsft.bin"));
+    const auto objects = mm6r::data::ObjectList::parse(dataFile(icons.value(), "dobjlist.bin"));
+    REQUIRE(frames.ok());
+    REQUIRE(objects.ok());
+    CHECK(objects.value().entries().size() == 232);
+    std::size_t items = 0;
+    std::size_t withKind = 0;
+    std::size_t staleRecords = 0;
+    for (const auto& entry : games.value().entries()) {
+        const std::string& name = entry.name;
+        if (name.size() < 4 || name.substr(name.size() - 4) != ".blv") {
+            continue;
+        }
+        const std::string stem = name.substr(0, name.size() - 4);
+        const auto geometry = mm6r::data::parseBlv(mapFile(games.value(), name), name);
+        REQUIRE(geometry.ok());
+        const auto state =
+            mm6r::data::parseDlv(mapFile(games.value(), stem + ".dlv"), geometry.value(), stem + ".dlv");
+        REQUIRE(state.ok());
+        for (const auto& object : state.value().objects) {
+            ++items;
+            // A few have no kind (0); the rest name it by id, and by record
+            // too, which in a few is one record off (the id agrees with the item).
+            if (object.kind == 0) {
+                continue;
+            }
+            ++withKind;
+            const auto* desc = objects.value().byId(object.kind);
+            REQUIRE(desc != nullptr);
+            REQUIRE(object.descriptor < objects.value().entries().size());
+            staleRecords += &objects.value().entries()[object.descriptor] == desc ? 0 : 1;
+            REQUIRE(desc->spriteFrame < frames.value().frames().size());
+            CHECK(frames.value().frames()[desc->spriteFrame].first());
+        }
+    }
+    CHECK(items > 200);
+    CHECK(items - withKind <= 3);
+    CHECK(staleRecords <= 20);
+}
