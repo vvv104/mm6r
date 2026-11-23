@@ -13,9 +13,9 @@
 #include "mm6r/render/camera.h"
 #include "mm6r/render/canvas.h"
 #include "mm6r/render/map_view.h"
-#include "mm6r/rules/arrivals.h"
 #include "mm6r/rules/clock.h"
 #include "mm6r/rules/house_pictures.h"
+#include "mm6r/rules/journeys.h"
 #include "mm6r/rules/movement.h"
 #include "mm6r/rules/new_game.h"
 
@@ -38,7 +38,7 @@ public:
     static core::Result<std::unique_ptr<InGame>>
     start(const assets::AssetCatalog& catalog, const game::MapSource& maps, const rules::Movement& movement,
           const rules::Travel& travel, const rules::Clock& clock, const rules::NewGame& newGame,
-          rules::Arrivals arrivals = {}, rules::HousePictures housePictures = {});
+          rules::Journeys journeys = {}, rules::HousePictures housePictures = {});
 
     // Returns whether the event was used up: Escape in a house leaves it.
     bool handleEvent(const platform::Event& event);
@@ -60,10 +60,9 @@ private:
         static constexpr std::size_t kNobody = static_cast<std::size_t>(-1);
 
         std::string label;
-        const data::MapStats::Map* map = nullptr; // a journey there
-        int days = 0;                             // on the road
-        std::uint32_t event = 0;                  // else the topic
-        std::size_t person = kNobody;             // else someone to turn to
+        const rules::Journey* journey = nullptr; // a journey
+        std::uint32_t event = 0;                 // else the topic
+        std::size_t person = kNobody;            // else someone to turn to
     };
     [[nodiscard]] std::vector<Choice> choices() const;
     // Whether the house the party is in is a stable or boat with routes.
@@ -111,7 +110,7 @@ private:
     float m_messageSeconds = 0.0f;   // how long it stays shown
     std::size_t m_choice = 0;        // the topic picked in a house
     std::optional<Choice> m_journey; // picked, to take in the next update
-    rules::Arrivals m_arrivals;      // where journeys put the party
+    rules::Journeys m_journeys;      // of stables and boats
     std::uint32_t m_shownLoads = 0;
     std::uint32_t m_shownGround =
         0; // World::groundChanges of the items drawn       // World::mapLoads of the map shown

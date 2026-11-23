@@ -90,7 +90,7 @@ Notation: `[ ]` — not done, `[x]` — done. Document references are in parenth
 - [x] Houses from `2devents.txt`: 2D screen, NPCs, topics, opening hours (temporary UI)
 - [x] NPC dialogs, quest bits, auto notes (the variables of the party, topics and people changed by events, the first quest taken and turned in; news moved to M8, with the people of the streets)
 - [x] Teleports between maps via events (MoveToMap; the dialog of entrances with the house screen of 06)
-- [ ] Stables and boats: destinations by weekday, the days on the road (08; columns A–C of `2DEvents.txt`; done: the routes of today, the journey, the arrival of the coach of New Sorpigal; left: the arrival points of the other routes, read in the original)
+- [x] Stables and boats: destinations by weekday, the days on the road, the arrival points (08; the table of journeys of the exe in `rules/mm6.json`; the price and food with M7)
 
 **Acceptance:** a test runs all EVT files: 0 unknown opcodes; the first quest of the starting town can be taken and turned in.
 
