@@ -67,6 +67,7 @@ Cover coverRect(IVec2 image, IVec2 frame) {
 }
 
 std::unique_ptr<HouseScreen> HouseScreen::open(const assets::AssetCatalog& catalog, std::string_view video,
+                                               std::string_view panel,
                                                std::span<const std::string> portraits) {
     std::unique_ptr<HouseScreen> screen(new HouseScreen());
     if (!video.empty()) {
@@ -75,6 +76,11 @@ std::unique_ptr<HouseScreen> HouseScreen::open(const assets::AssetCatalog& catal
                 screen->m_video.emplace(std::move(decoded).value());
                 screen->m_frame = render::Texture(screen->m_video->frame(), render::Texture::Filter::Linear);
             }
+        }
+    }
+    if (!panel.empty()) {
+        if (const auto image = catalog.icon(panel)) {
+            screen->m_panel = render::Texture(image.value(), render::Texture::Filter::Linear);
         }
     }
     // One for each person; an empty one where the portrait is not known.
@@ -139,6 +145,14 @@ void HouseScreen::draw(render::Canvas& canvas, IVec2 viewport, const assets::Fon
     const float margin = kMargin * scale;
     const float inner = panelWidth - (2.0f * margin);
     canvas.fill({left, 0.0f}, {panelWidth, frame.y}, kPanel);
+    // The house's background over the panel's width, keeping its proportions.
+    if (m_panel.valid()) {
+        const float height =
+            panelWidth * static_cast<float>(m_panel.size().y) / static_cast<float>(m_panel.size().x);
+        const std::array<render::Canvas::Quad, 1> quad{
+            render::Canvas::Quad{.position = {left, 0.0f}, .size = {panelWidth, height}}};
+        canvas.draw(m_panel, quad);
+    }
     float y =
         drawCentred(canvas, font, fontTexture, content.name, left + margin, inner, margin, textScale, kWhite);
     y = std::max(y, kPortraitTop * scale);

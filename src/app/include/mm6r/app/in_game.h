@@ -15,7 +15,7 @@
 #include "mm6r/render/map_view.h"
 #include "mm6r/rules/arrivals.h"
 #include "mm6r/rules/clock.h"
-#include "mm6r/rules/house_videos.h"
+#include "mm6r/rules/house_pictures.h"
 #include "mm6r/rules/movement.h"
 #include "mm6r/rules/new_game.h"
 
@@ -38,7 +38,7 @@ public:
     static core::Result<std::unique_ptr<InGame>>
     start(const assets::AssetCatalog& catalog, const game::MapSource& maps, const rules::Movement& movement,
           const rules::Travel& travel, const rules::Clock& clock, const rules::NewGame& newGame,
-          rules::Arrivals arrivals = {}, rules::HouseVideos houseVideos = {});
+          rules::Arrivals arrivals = {}, rules::HousePictures housePictures = {});
 
     // Returns whether the event was used up: Escape in a house leaves it.
     bool handleEvent(const platform::Event& event);
@@ -103,15 +103,15 @@ private:
     game::Placement m_previous; // of the party before its last step
     render::Camera m_camera;
     float m_aspect = 16.0f / 9.0f;
-    double m_mapSeconds = 0.0;        // since the current map was entered
-    std::string m_hint;               // of what the middle of the view is on
-    std::string m_message;            // the last text an event showed
-    float m_messageSeconds = 0.0f;    // how long it stays shown
-    std::size_t m_choice = 0;         // the topic picked in a house
-    std::optional<Choice> m_journey;  // picked, to take in the next update
-    rules::Arrivals m_arrivals;       // where journeys put the party
-    std::uint32_t m_shownLoads = 0;   // World::mapLoads of the map shown
-    rules::HouseVideos m_houseVideos; // which video a house shows
+    double m_mapSeconds = 0.0;            // since the current map was entered
+    std::string m_hint;                   // of what the middle of the view is on
+    std::string m_message;                // the last text an event showed
+    float m_messageSeconds = 0.0f;        // how long it stays shown
+    std::size_t m_choice = 0;             // the topic picked in a house
+    std::optional<Choice> m_journey;      // picked, to take in the next update
+    rules::Arrivals m_arrivals;           // where journeys put the party
+    std::uint32_t m_shownLoads = 0;       // World::mapLoads of the map shown
+    rules::HousePictures m_housePictures; // which video a house shows
     std::unique_ptr<render::Canvas> m_canvas;
     std::optional<assets::FontAtlas> m_font; // of the interface's texts
     render::Texture m_fontTexture;
