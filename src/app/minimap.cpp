@@ -13,9 +13,16 @@ namespace {
 
 constexpr float kHalfWorld = 32768.0f;
 constexpr float kUnitsPerPixel = 128.0f;
-// The circle shows this many pixels of the picture across (8192 units).
-constexpr int kWindow = 64;
+// How many pixels of the picture the circle shows across, by zoom: the
+// widest the whole picture, so that the map's edge is not inside the circle
+// while the party stands in its middle.
+constexpr std::array<int, 4> kWindows{64, 128, 256, 512};
+constexpr std::size_t kFirstZoom = 1;
+// The circle is cut at this many pixels whatever the zoom.
+constexpr int kCut = 256;
 constexpr u32 kRim = 0xA0A0A0FF;
+// Off the map: dark, until the maps around are shown (the edges of maps joined).
+constexpr core::Rgba8 kBeyond{.r = 12, .g = 14, .b = 22, .a = 255};
 
 } // namespace
 
@@ -30,8 +37,40 @@ int mapArrow(float yaw) noexcept {
     return direction == 0 ? 8 : direction;
 }
 
+Minimap::Minimap(const assets::AssetCatalog& catalog) : m_catalog(&catalog), m_zoom(kFirstZoom) {
+    // The circle's edge, smoothed, once.
+    core::Image mask(kCut, kCut);
+    for (u32 y = 0; y < kCut; ++y) {
+        for (u32 x = 0; x < kCut; ++x) {
+            mask.at(x, y).a = 255;
+        }
+    }
+    ui::maskOval(mask);
+    m_mask.reserve(static_cast<std::size_t>(kCut) * kCut);
+    for (const auto& pixel : mask.pixels()) {
+        m_mask.push_back(pixel.a);
+    }
+}
+
+int Minimap::window() const noexcept {
+    return kWindows.at(m_zoom);
+}
+
+void Minimap::zoom(int steps) noexcept {
+    const auto last = static_cast<int>(kWindows.size()) - 1;
+    // In: fewer pixels of the picture across.
+    m_zoom = static_cast<std::size_t>(std::clamp(static_cast<int>(m_zoom) - steps, 0, last));
+}
+
+bool Minimap::contains(Vec2 point) const noexcept {
+    const Vec2 d = point - m_centre;
+    return m_radius > 0.0f && ((d.x * d.x) + (d.y * d.y)) <= m_radius * m_radius;
+}
+
 void Minimap::draw(render::Canvas& canvas, std::string_view mapFile, Vec3 position, float yaw, Vec2 centre,
                    float radius, float scale) {
+    m_centre = centre;
+    m_radius = radius;
     // The picture is named as the map without its extension.
     const auto name = std::string(mapFile.substr(0, mapFile.find('.')));
     if (name != m_map) {
@@ -43,25 +82,29 @@ void Minimap::draw(render::Canvas& canvas, std::string_view mapFile, Vec3 positi
     if (m_overview.empty()) {
         return;
     }
-    // The circle around the party, cut anew when it is on another pixel.
+    // The circle around the party, cut anew when it moves a pixel of the cut.
+    const int across = window();
+    const float step = static_cast<float>(across) / kCut;
     const auto pixel = overviewPixel(position);
-    const IVec2 at(static_cast<int>(std::floor(pixel.x)), static_cast<int>(std::floor(pixel.y)));
+    const IVec3 at(static_cast<int>(std::floor(pixel.x / step)), static_cast<int>(std::floor(pixel.y / step)),
+                   across);
     if (m_cutAt != at) {
-        core::Image cut(kWindow, kWindow);
+        core::Image cut(kCut, kCut);
         const int width = static_cast<int>(m_overview.width());
         const int height = static_cast<int>(m_overview.height());
-        for (int y = 0; y < kWindow; ++y) {
-            for (int x = 0; x < kWindow; ++x) {
-                const int sx = at.x - (kWindow / 2) + x;
-                const int sy = at.y - (kWindow / 2) + y;
-                // Off the picture: its edge, as the sea goes on.
-                const auto cx = static_cast<u32>(std::clamp(sx, 0, width - 1));
-                const auto cy = static_cast<u32>(std::clamp(sy, 0, height - 1));
-                cut.at(static_cast<u32>(x), static_cast<u32>(y)) = m_overview.at(cx, cy);
-                cut.at(static_cast<u32>(x), static_cast<u32>(y)).a = 255;
+        const float left = pixel.x - (static_cast<float>(across) / 2.0f);
+        const float top = pixel.y - (static_cast<float>(across) / 2.0f);
+        for (int y = 0; y < kCut; ++y) {
+            for (int x = 0; x < kCut; ++x) {
+                const int sx = static_cast<int>(std::floor(left + ((static_cast<float>(x) + 0.5f) * step)));
+                const int sy = static_cast<int>(std::floor(top + ((static_cast<float>(y) + 0.5f) * step)));
+                auto colour = (sx >= 0 && sy >= 0 && sx < width && sy < height)
+                                  ? m_overview.at(static_cast<u32>(sx), static_cast<u32>(sy))
+                                  : kBeyond;
+                colour.a = m_mask[(static_cast<std::size_t>(y) * kCut) + static_cast<std::size_t>(x)];
+                cut.at(static_cast<u32>(x), static_cast<u32>(y)) = colour;
             }
         }
-        ui::maskOval(cut);
         m_view = render::Texture(cut, render::Texture::Filter::Linear);
         m_cutAt = at;
     }

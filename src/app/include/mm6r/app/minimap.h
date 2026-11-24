@@ -10,6 +10,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace mm6r::app {
 
@@ -24,10 +25,18 @@ namespace mm6r::app {
 
 // The map of the main screen (06): a circle of an outdoor map's picture
 // around the party, north up, the party's arrow in its middle, a raised
-// rim round it. Needs `catalog` for its whole life.
+// rim round it; zoomed from 64 pixels of the picture across to all of it.
+// Needs `catalog` for its whole life.
 class Minimap {
 public:
-    explicit Minimap(const assets::AssetCatalog& catalog) : m_catalog(&catalog) {}
+    explicit Minimap(const assets::AssetCatalog& catalog);
+
+    // Zooms in (positive steps) or out, within the zooms there are.
+    void zoom(int steps) noexcept;
+    // How many pixels of the picture the circle shows across now.
+    [[nodiscard]] int window() const noexcept;
+    // Whether `point` (pixels) is in the circle as last drawn.
+    [[nodiscard]] bool contains(Vec2 point) const noexcept;
 
     // Draws the map `mapFile` (an outdoor map: "oute3.odm") around
     // `position` in a circle of `radius` pixels at `centre`; `scale` is
@@ -41,7 +50,11 @@ private:
     std::string m_map;            // whose picture `m_overview` is
     core::Image m_overview;       // its picture
     render::Texture m_view;       // the circle cut from it
-    std::optional<IVec2> m_cutAt; // the pixel `m_view` is around
+    std::optional<IVec3> m_cutAt; // the pixel of the cut `m_view` is around, and its window
+    std::vector<u8> m_mask;       // the circle's alpha, by pixel of the cut
+    std::size_t m_zoom = 0;
+    Vec2 m_centre{0.0f};
+    float m_radius = 0.0f;
     render::Texture m_rim;
     int m_rimSize = 0;
     std::array<render::Texture, 8> m_arrows; // MAPDIR1 ... MAPDIR8, loaded once

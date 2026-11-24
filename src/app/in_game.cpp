@@ -996,6 +996,11 @@ bool InGame::handleEvent(const platform::Event& event) {
         return true;
     }
     if (m_world.house() == nullptr || !m_houseScreen) {
+        // The wheel over the map zooms it.
+        if (event.type == Type::MouseWheel && m_minimap && m_minimap->contains(m_pointer)) {
+            m_minimap->zoom(event.wheel.y > 0.0f ? 1 : -1);
+            return true;
+        }
         if (event.type == Type::MouseDown && event.button == platform::MouseButton::Left && clickParty()) {
             return true;
         }
@@ -1248,11 +1253,10 @@ void InGame::draw(IVec2 viewport) {
         // The map at the top right, under the gold; outdoors only for now.
         if (m_minimap && m_world.outdoor() != nullptr) {
             constexpr float kRadius = 56.0f;
-            constexpr float kMargin = 8.0f;
-            constexpr float kTopRow = 58.0f;
+            constexpr float kMargin = 6.0f;
             const float scale = static_cast<float>(viewport.y) / kFrameHeight;
             const Vec2 centre(static_cast<float>(viewport.x) - ((kRadius + kMargin) * scale),
-                              (kTopRow + kRadius) * scale);
+                              (kRadius + kMargin) * scale);
             m_minimap->draw(*m_canvas, m_world.mapFile(), m_world.party().position, m_world.party().yaw,
                             centre, kRadius * scale, scale);
         }
