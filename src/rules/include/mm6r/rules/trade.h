@@ -41,6 +41,10 @@ struct TradeRules {
     // skill (by its key; only those measured).
     int expertLevel = 0;
     std::vector<std::pair<std::string, int>> expertCosts;
+    // The topics of teachers (npctopic.txt) the game answers itself: from
+    // `firstTeacherTopic` on, two a skill of `teacherSkills` (Expert, Master).
+    std::uint32_t firstTeacherTopic = 0;
+    std::vector<std::string> teacherSkills;
 };
 
 // The Merchant discount of a character whose Merchant skill is `merchant`.
@@ -90,6 +94,24 @@ struct TrainingOffer {
 // Trains `character` a level: its level and the skill points of the new one
 // (the gold, hit and spell points are the caller's).
 void train(const TradeRules& rules, Character& character);
+
+// What a teacher's topic teaches: a skill (its key) to a mastery.
+struct TeacherTopic {
+    std::string_view skill;
+    Mastery mastery = Mastery::Expert;
+};
+[[nodiscard]] std::optional<TeacherTopic> teacherTopic(const TradeRules& rules, std::uint32_t event) noexcept;
+
+// What a teacher answers a character whose skill is `current`: teaching for
+// `cost`, or the skill unknown, its level too low, the mastery had, or what
+// is not measured yet (Master; the price of a skill not measured).
+struct TeacherOffer {
+    enum class Kind : std::uint8_t { Teach, NoSkill, NotReady, Already, NotKnown };
+    Kind kind = Kind::NotKnown;
+    int cost = 0;
+};
+[[nodiscard]] TeacherOffer teacherOffer(const TradeRules& rules, SkillLevel current,
+                                        TeacherTopic topic) noexcept;
 
 // Reads `trade`, `training` and `teachers` from the text of a rules file;
 // every field is required. `source` names the file in errors.

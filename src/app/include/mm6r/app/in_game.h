@@ -83,6 +83,9 @@ private:
     [[nodiscard]] rules::TrainingOffer trainingOffer() const;
     [[nodiscard]] std::string trainingText() const;
     void trainSelected();
+    // A teacher's topic (rules::teacherTopic): the first pick says the offer
+    // or why not, the same pick again teaches.
+    void teach(std::uint32_t event, rules::TeacherTopic topic);
     [[nodiscard]] int merchantDiscountOf(const rules::Character& character) const;
     // Whether the house the party is in is a stable or boat with routes.
     [[nodiscard]] bool offersJourneys() const;
@@ -143,6 +146,7 @@ private:
     Vec2 m_pointer{0.0f};                       // where the mouse is
     rules::CharacterRules m_characterRules;
     rules::TradeRules m_trade;
+    std::uint32_t m_offeredTopic = 0;                   // the teacher's topic whose offer was said
     std::unique_ptr<CharacterWindow> m_characterWindow; // none if its layout did not read
     bool m_characterOpen = false;                       // C opens it, Escape closes it
     std::size_t m_character = 0;                        // the character it shows

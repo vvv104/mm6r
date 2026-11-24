@@ -51,6 +51,15 @@ constexpr std::size_t kNeedExperienceText = 538;
 constexpr std::size_t kTeacherText = 536;
 constexpr std::size_t kCannotTrainText = 529;
 constexpr std::size_t kNoGoldText = 155;
+// GLOBAL.TXT: a teacher's offer ("Become %s in %s for %lu gold") with the
+// name of the mastery, and a mastery had; npctext.txt: a level too low, a
+// skill not known.
+constexpr std::size_t kBecomeText = 534;
+constexpr std::size_t kExpertText = 433;
+constexpr std::size_t kMasterText = 432;
+constexpr std::size_t kMasteredText = 487;
+constexpr std::size_t kNotReadyTalk = 261;
+constexpr std::size_t kNoSkillTalk = 262;
 // The type of a training hall in 2DEvents.txt.
 constexpr std::string_view kTrainingHall = "Training";
 constexpr std::size_t kPmText = 473;
@@ -62,9 +71,13 @@ std::string filled(std::string_view pattern, std::initializer_list<std::string_v
     const auto* value = values.begin();
     for (std::size_t at = 0; at < pattern.size(); ++at) {
         if (pattern[at] == '%' && at + 1 < pattern.size() &&
-            (pattern[at + 1] == 'd' || pattern[at + 1] == 's') && value != values.end()) {
+            (pattern[at + 1] == 'd' || pattern[at + 1] == 's' || pattern[at + 1] == 'u') &&
+            value != values.end()) {
             out += *value++;
             ++at;
+        } else if (pattern.substr(at).starts_with("%lu") && value != values.end()) {
+            out += *value++;
+            at += 2;
         } else {
             out += pattern[at];
         }
@@ -520,8 +533,61 @@ void InGame::trainSelected() {
     character.spellPoints = effects.fullSpellPoints;
 }
 
+void InGame::teach(std::uint32_t event, rules::TeacherTopic topic) {
+    auto& party = m_world.roster();
+    const auto index = m_characterRules.skillIndex(topic.skill);
+    if (m_world.selected() >= party.characters.size() || index < 0) {
+        return;
+    }
+    auto& character = party.characters[m_world.selected()];
+    const auto at = static_cast<std::size_t>(index);
+    if (at >= character.skills.size()) {
+        return;
+    }
+    auto& skill = character.skills[at];
+    const auto offer = rules::teacherOffer(m_trade, skill, topic);
+    const auto& text = m_maps->text();
+    const auto& talk = m_maps->talk().strings;
+    const auto spoken = [&talk](std::size_t line) { return line < talk.size() ? talk[line] : std::string(); };
+    std::string said;
+    switch (offer.kind) {
+    case rules::TeacherOffer::Kind::Teach:
+        if (m_offeredTopic != event) {
+            const auto& def = m_characterRules.skills[at];
+            said = filled(text.at(kBecomeText),
+                          {text.at(topic.mastery == rules::Mastery::Master ? kMasterText : kExpertText),
+                           text.at(static_cast<std::size_t>(def.nameText)), std::to_string(offer.cost)});
+            m_offeredTopic = event;
+        } else if (party.gold < offer.cost) {
+            said = std::string(text.at(kNoGoldText));
+        } else {
+            party.gold -= offer.cost;
+            skill.mastery = topic.mastery;
+            m_offeredTopic = 0;
+        }
+        break;
+    case rules::TeacherOffer::Kind::NoSkill:
+        said = spoken(kNoSkillTalk);
+        break;
+    case rules::TeacherOffer::Kind::NotReady:
+        said = spoken(kNotReadyTalk);
+        break;
+    case rules::TeacherOffer::Kind::Already:
+        said = std::string(text.at(kMasteredText));
+        break;
+    case rules::TeacherOffer::Kind::NotKnown:
+        break; // Master and the prices not measured (open-questions.md)
+    }
+    if (!said.empty()) {
+        m_message = std::move(said);
+        m_messageSeconds = kTalkSeconds;
+    }
+}
+
 void InGame::pick(const Choice& choice) {
-    if (choice.train) {
+    if (const auto topic = rules::teacherTopic(m_trade, choice.event); topic && choice.journey == nullptr) {
+        teach(choice.event, *topic);
+    } else if (choice.train) {
         trainSelected();
     } else if (choice.journey != nullptr) {
         m_journey = choice;

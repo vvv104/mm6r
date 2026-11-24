@@ -112,6 +112,29 @@ TEST_CASE("trade: teachers make a skill Expert from level 4 for its price") {
     CHECK(expertCost(rules, "bodybuilding") == 500);
     CHECK(expertCost(rules, "blaster") == 2000);
     CHECK_FALSE(expertCost(rules, "sword").has_value());
+    // The topics: 224 Fire Magic Expertise, 225 Master of Fire, 214 Ancient
+    // Weapon Expertise, 248 Expert Body Building, 258 Expert Learning.
+    using mm6r::rules::TeacherOffer;
+    const auto fire = teacherTopic(rules, 224);
+    REQUIRE(fire.has_value());
+    CHECK(fire->skill == "fire");
+    CHECK(fire->mastery == Mastery::Expert);
+    CHECK(teacherTopic(rules, 225)->mastery == Mastery::Master);
+    CHECK(teacherTopic(rules, 214)->skill == "blaster");
+    CHECK(teacherTopic(rules, 248)->skill == "bodybuilding");
+    CHECK(teacherTopic(rules, 258)->skill == "learning");
+    CHECK_FALSE(teacherTopic(rules, 199).has_value());
+    CHECK_FALSE(teacherTopic(rules, 260).has_value());
+    // Measured: no Fire, Fire 3, Fire 4.
+    CHECK(teacherOffer(rules, {.level = 0, .mastery = Mastery::None}, *fire).kind ==
+          TeacherOffer::Kind::NoSkill);
+    CHECK(teacherOffer(rules, {.level = 3, .mastery = Mastery::Basic}, *fire).kind ==
+          TeacherOffer::Kind::NotReady);
+    const auto offer = teacherOffer(rules, {.level = 4, .mastery = Mastery::Basic}, *fire);
+    CHECK(offer.kind == TeacherOffer::Kind::Teach);
+    CHECK(offer.cost == 1000);
+    CHECK(teacherOffer(rules, {.level = 4, .mastery = Mastery::Expert}, *fire).kind ==
+          TeacherOffer::Kind::Already);
 }
 
 TEST_CASE("trade: parseTradeRules names what is missing") {

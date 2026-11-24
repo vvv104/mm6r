@@ -137,6 +137,21 @@ Result<void> readTeachers(const nlohmann::json& root, std::string_view source, T
     if (!costs) {
         return costs.error();
     }
+    const auto first = wholeAt(*teachers.value(), "firstTopic", 1, at + "teachers");
+    if (!first) {
+        return first.error();
+    }
+    out.firstTeacherTopic = static_cast<std::uint32_t>(first.value());
+    const auto skills = teachers.value()->find("skills");
+    if (skills == teachers.value()->end() || !skills->is_array()) {
+        return makeError("an array of skill keys is required", at + "teachers.skills");
+    }
+    for (const auto& skill : *skills) {
+        if (!skill.is_string()) {
+            return makeError("an array of skill keys is required", at + "teachers.skills");
+        }
+        out.teacherSkills.push_back(skill.get<std::string>());
+    }
     for (const auto& [skill, cost] : costs.value()->items()) {
         if (!cost.is_number_integer() || cost.get<int>() < 0) {
             return makeError("a whole number from 0 is required",
@@ -228,6 +243,38 @@ TrainingOffer trainingOffer(const TradeRules& rules, const Character& character,
 void train(const TradeRules& rules, Character& character) {
     ++character.level;
     character.skillPoints += skillPointsForLevel(rules, character.level);
+}
+
+std::optional<TeacherTopic> teacherTopic(const TradeRules& rules, std::uint32_t event) noexcept {
+    if (event < rules.firstTeacherTopic) {
+        return std::nullopt;
+    }
+    const auto index = event - rules.firstTeacherTopic;
+    if (index / 2 >= rules.teacherSkills.size()) {
+        return std::nullopt;
+    }
+    return TeacherTopic{.skill = rules.teacherSkills[index / 2],
+                        .mastery = index % 2 == 0 ? Mastery::Expert : Mastery::Master};
+}
+
+TeacherOffer teacherOffer(const TradeRules& rules, SkillLevel current, TeacherTopic topic) noexcept {
+    if (current.mastery == Mastery::None) {
+        return {.kind = TeacherOffer::Kind::NoSkill};
+    }
+    if (current.mastery >= topic.mastery) {
+        return {.kind = TeacherOffer::Kind::Already};
+    }
+    if (topic.mastery != Mastery::Expert) {
+        return {.kind = TeacherOffer::Kind::NotKnown};
+    }
+    if (current.level < rules.expertLevel) {
+        return {.kind = TeacherOffer::Kind::NotReady};
+    }
+    const auto cost = expertCost(rules, topic.skill);
+    if (!cost) {
+        return {.kind = TeacherOffer::Kind::NotKnown};
+    }
+    return {.kind = TeacherOffer::Kind::Teach, .cost = *cost};
 }
 
 Result<TradeRules> parseTradeRules(std::string_view json, std::string_view source) {

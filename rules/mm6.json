@@ -133,7 +133,13 @@
     "sale": {"multiplierAdd": 2, "generalStoreDivisor": 2, "minimum": 1}
   },
   "training": {"experience": 1000, "skillPoints": {"base": 5, "perLevels": 10}},
-  "teachers": {"expertLevel": 4, "expertCost": {"fire": 1000, "bodybuilding": 500, "blaster": 2000}},
+  "teachers": {
+    "expertLevel": 4, "expertCost": {"fire": 1000, "bodybuilding": 500, "blaster": 2000},
+    "firstTopic": 200,
+    "skills": ["staff", "sword", "dagger", "axe", "spear", "bow", "mace", "blaster", "shield", "leather", "chain",
+               "plate", "fire", "air", "water", "earth", "spirit", "mind", "body", "light", "dark", "identify",
+               "merchant", "repair", "bodybuilding", "meditation", "perception", "diplomacy", "disarmtraps", "learning"]
+  },
   "itemBonuses": {
     "standard": ["might", "intellect", "personality", "endurance", "accuracy", "speed", "luck",
                  "hitPoints", "spellPoints", "armorClass", "fire", "electricity", "cold", "poison"],
