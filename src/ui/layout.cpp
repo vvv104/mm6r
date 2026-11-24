@@ -161,6 +161,15 @@ Result<Node> readNode(const nlohmann::json& json, const std::string& where) {
             *out = it->get<bool>();
         }
     }
+    if (const auto it = field("crop"); it != json.end()) {
+        if (!it->is_array() || it->size() != 4 || !std::ranges::all_of(*it, [](const nlohmann::json& v) {
+                return v.is_number() && v.get<float>() >= 0.0f;
+            })) {
+            return makeError("four numbers from 0 are required", at("crop"));
+        }
+        node.crop = std::array<float, 4>{(*it)[0].get<float>(), (*it)[1].get<float>(), (*it)[2].get<float>(),
+                                         (*it)[3].get<float>()};
+    }
     for (const auto& [name, out] : {std::pair{"thickness", &node.thickness}, std::pair{"span", &node.span}}) {
         if (const auto it = field(name); it != json.end()) {
             if (!it->is_number() || it->get<float>() < 0.0f) {

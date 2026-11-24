@@ -1224,6 +1224,12 @@ void InGame::draw(IVec2 viewport) {
         const auto& character = m_world.roster().characters.at(m_character);
         auto bindings = ui::characterBindings(m_characterRules, m_maps->items(), character,
                                               m_world.clock().date().year, texts, kLowPercent);
+        // The whole window, its background and the buttons of its pages; a shop
+        // shows its inventory only.
+        bindings = [inner = std::move(bindings), pages = selling ? std::string() : std::string("1")](
+                       std::string_view path) -> std::optional<std::string> {
+            return path == "window.pages" ? std::optional<std::string>(pages) : inner(path);
+        };
         // The item in the hand follows the pointer.
         if (m_held) {
             const auto* kind = m_maps->items().find(m_held->number);

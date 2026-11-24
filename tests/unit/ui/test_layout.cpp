@@ -85,6 +85,13 @@ TEST_CASE("parseLayout reads arcs and oval images") {
     CHECK(children[1].thickness == doctest::Approx(4.0f));
     CHECK(children[1].span == doctest::Approx(60.0f));
     CHECK(parseLayout(R"({"thickness": -1})", "a.json").error().context == "a.json: thickness");
+    const auto cropped =
+        parseLayout(R"({"type": "image", "image": "doll", "crop": [15, 0, 150, 353]})", "c.json");
+    REQUIRE(cropped.ok());
+    REQUIRE(cropped.value().crop.has_value());
+    CHECK((*cropped.value().crop)[0] == doctest::Approx(15.0f));
+    CHECK((*cropped.value().crop)[3] == doctest::Approx(353.0f));
+    CHECK(parseLayout(R"({"crop": [1, 2]})", "c.json").error().context == "c.json: crop");
 }
 
 TEST_CASE("parseLayout names the field that is wrong") {

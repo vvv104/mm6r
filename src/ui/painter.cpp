@@ -160,8 +160,19 @@ void Painter::draw(render::Canvas& canvas, const std::vector<Placed>& placed, fl
                 name = bindings(node.imageFrom).value_or(std::string());
             }
             if (const auto* texture = name.empty() ? nullptr : icon(name, node.colorKey, node.oval)) {
-                const Vec2 size = node.natural ? Vec2(texture->size()) * scale : p.size;
-                const std::array<render::Canvas::Quad, 1> quad{{{.position = p.position, .size = size}}};
+                const Vec2 pixels(texture->size());
+                Vec2 uvMin(0.0f);
+                Vec2 uvMax(1.0f);
+                Vec2 natural = pixels;
+                if (node.crop && pixels.x > 0.0f && pixels.y > 0.0f) {
+                    const auto& [x, y, w, h] = *node.crop;
+                    uvMin = Vec2(x, y) / pixels;
+                    uvMax = Vec2(x + w, y + h) / pixels;
+                    natural = Vec2(w, h);
+                }
+                const Vec2 size = node.natural ? natural * scale : p.size;
+                const std::array<render::Canvas::Quad, 1> quad{
+                    {{.position = p.position, .size = size, .uvMin = uvMin, .uvMax = uvMax}}};
                 canvas.draw(*texture, quad, node.color);
             }
             break;
