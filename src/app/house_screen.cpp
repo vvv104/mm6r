@@ -19,8 +19,8 @@ constexpr float kColumnWidth = 200.0f;
 // Where the party at the bottom of the screen begins, as a share of its height
 // (ui/layouts/party.json): what the house shows at the bottom stays above it.
 constexpr float kPartyTop = 0.75f;
-// The row of the food and the gold at the top (ui/layouts/party.json), in the original's units.
-constexpr float kTopRow = 52.0f;
+// The row of the house's name at the top, in the original's units.
+constexpr float kTopRow = 24.0f;
 // The size of the portraits of icons.lod, for a person whose portrait is not known.
 constexpr IVec2 kPortraitSize{63, 73};
 
@@ -155,7 +155,7 @@ void HouseScreen::draw(render::Canvas& canvas, IVec2 viewport, const assets::Fon
     const float right = frame.x - margin;
     const float column = std::min(frame.x * 0.4f, kColumnWidth * scale);
     const float columnLeft = right - column;
-    // Below the row of the food and the gold at the top of the screen.
+    // Below the row of the name at the top of the screen.
     float y = kTopRow * scale;
     for (std::size_t n = 0; n < content.portraits.size(); ++n) {
         const auto index = content.portraits[n];

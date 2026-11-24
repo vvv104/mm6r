@@ -241,8 +241,10 @@ void InGame::drawParty(IVec2 viewport) {
     const Vec2 screen(static_cast<float>(viewport.x), static_cast<float>(viewport.y));
     constexpr Vec2 kFrame{640.0f, 480.0f};
     const float scale = screen.y / kFrame.y;
-    const Vec2 size = kFrame * scale;
-    const Vec2 position((screen.x - size.x) / 2.0f, 0.0f);
+    // The whole screen: the layout centres its frame and puts the food and the gold at its corners.
+    const Vec2 size = screen;
+    const Vec2 position(0.0f);
+
     const auto name = m_catalog->mapStats().nameOf(m_world.mapFile());
     const auto hud = std::make_shared<std::map<std::string, std::string, std::less<>>>(
         std::map<std::string, std::string, std::less<>>{
