@@ -65,8 +65,6 @@ constexpr std::size_t kSellText = 200;
 constexpr std::size_t kBuySpellsText = 400;
 // npctext.txt: a guild to one who is not of it.
 constexpr std::size_t kNotMemberTalk = 172;
-// The width of the house's panel in the original's 640 x 480 (house_screen.cpp).
-constexpr float kShopPanelWidth = 172.0f;
 
 // `phrase` of Merchant.txt with its fields filled: %24 the item, %25 its usual
 // price, %27 the price, %28 the merchant's title, %06 the character.
@@ -673,17 +671,20 @@ void InGame::drawShop(IVec2 viewport) {
     if ((kind == nullptr && guildKind() == nullptr) || m_shopMode == ShopMode::None || !m_shopView) {
         return;
     }
-    const float scale = static_cast<float>(viewport.y) / 480.0f;
-    const Vec2 area(static_cast<float>(viewport.x) - (kShopPanelWidth * scale),
-                    static_cast<float>(viewport.y));
+    // A box in the middle of the screen, of the original's proportions.
+    constexpr float kBoxHeight = 0.72f;
+    const Vec2 screen(static_cast<float>(viewport.x), static_cast<float>(viewport.y));
+    const float height = screen.y * kBoxHeight;
+    const Vec2 area(std::min(screen.x * 0.9f, height * 4.0f / 3.0f), height);
+    const Vec2 corner = (screen - area) / 2.0f;
     if (m_shopMode == ShopMode::Buy) {
         std::vector<std::string> icons;
         for (const auto& item : m_world.goods(m_shops)) {
             const auto* known = m_maps->items().find(item.number);
             icons.push_back(known != nullptr ? known->picture : std::string());
         }
-        m_shopView->drawGoods(*m_canvas, Vec2(0.0f), area,
-                              kind != nullptr ? kind->shelf : m_shops.guilds.shelf, icons);
+        m_shopView->drawGoods(*m_canvas, corner, area, kind != nullptr ? kind->shelf : m_shops.guilds.shelf,
+                              icons);
         return;
     }
     std::vector<ShopView::BagItem> items;
@@ -700,7 +701,7 @@ void InGame::drawShop(IVec2 viewport) {
             items.push_back({.icon = known != nullptr ? known->picture : std::string(), .cell = cell});
         }
     }
-    m_shopView->drawBag(*m_canvas, Vec2(0.0f), area, items);
+    m_shopView->drawBag(*m_canvas, corner, area, items);
 }
 
 std::string InGame::shopSays() {
@@ -961,9 +962,8 @@ core::Result<void> InGame::update(float seconds) {
         for (const auto& person : persons()) {
             portraits.push_back(person.portrait);
         }
-        m_houseScreen = HouseScreen::open(
-            *m_catalog, picture != nullptr ? picture->video : std::string(),
-            picture != nullptr ? std::format("EVPAN{:03}", picture->panel) : std::string(), portraits);
+        m_houseScreen =
+            HouseScreen::open(*m_catalog, picture != nullptr ? picture->video : std::string(), portraits);
         m_person = Choice::kNobody;
         m_choice = 0;
         m_screenHouse = house->number;
