@@ -65,25 +65,29 @@ const render::Texture* Painter::round(const Node& node, const std::string& face,
     }
     auto found = m_icons.find(key);
     if (found == m_icons.end()) {
-        auto rim = m_catalog->icon(node.rim, node.colorKey);
-        core::Image picture;
-        if (!face.empty()) {
-            if (auto image = m_catalog->icon(face, node.colorKey)) {
-                picture = node.crop ? cut(image.value(), *node.crop) : std::move(image.value());
+        const auto image = m_catalog->made().get(key, [&] {
+            auto rim = m_catalog->icon(node.rim, node.colorKey);
+            if (!rim) {
+                return core::Image();
             }
-        }
-        Mark mark = Mark::None;
-        if (node.mark == "plus") {
-            mark = Mark::Plus;
-        } else if (node.mark == "minus") {
-            mark = Mark::Minus;
-        }
-        found =
-            m_icons
-                .emplace(key, rim ? render::Texture(roundButton(rim.value(), picture, pixels, kInner, mark),
-                                                    render::Texture::Filter::Linear)
-                                  : render::Texture())
-                .first;
+            core::Image picture;
+            if (!face.empty()) {
+                if (auto icon = m_catalog->icon(face, node.colorKey)) {
+                    picture = node.crop ? cut(icon.value(), *node.crop) : std::move(icon.value());
+                }
+            }
+            Mark mark = Mark::None;
+            if (node.mark == "plus") {
+                mark = Mark::Plus;
+            } else if (node.mark == "minus") {
+                mark = Mark::Minus;
+            }
+            return roundButton(rim.value(), picture, pixels, kInner, mark);
+        });
+        found = m_icons
+                    .emplace(key, image.empty() ? render::Texture()
+                                                : render::Texture(image, render::Texture::Filter::Linear))
+                    .first;
     }
     return found->second.valid() ? &found->second : nullptr;
 }
@@ -99,7 +103,12 @@ const render::Texture& Painter::arc(const Node& node, Vec2 size, float scale, Tu
     auto found = m_icons.find(key);
     if (found == m_icons.end()) {
         found = m_icons
-                    .emplace(key, render::Texture(ovalTube(width, height, thickness, side, node.span, layer),
+                    .emplace(key, render::Texture(m_catalog->made().get(key,
+                                                                        [&] {
+                                                                            return ovalTube(width, height,
+                                                                                            thickness, side,
+                                                                                            node.span, layer);
+                                                                        }),
                                                   render::Texture::Filter::Linear))
                     .first;
     }
@@ -187,10 +196,13 @@ void Painter::draw(render::Canvas& canvas, const std::vector<Placed>& placed, fl
                     std::format("#tube:{}x{}:{}", width, height, layer == TubeLayer::Glass ? 'g' : 'l');
                 auto found = m_icons.find(key);
                 if (found == m_icons.end()) {
-                    found = m_icons
-                                .emplace(key, render::Texture(straightTube(width, height, layer),
-                                                              render::Texture::Filter::Linear))
-                                .first;
+                    found =
+                        m_icons
+                            .emplace(key, render::Texture(
+                                              m_catalog->made().get(
+                                                  key, [&] { return straightTube(width, height, layer); }),
+                                              render::Texture::Filter::Linear))
+                            .first;
                 }
                 canvas.draw(found->second, quad,
                             layer == TubeLayer::Liquid ? colourOf(node, bindings) : 0xFFFFFFFFU);
@@ -204,10 +216,13 @@ void Painter::draw(render::Canvas& canvas, const std::vector<Placed>& placed, fl
             const auto key = std::format("#ring:{}x{}:{}", width, height, thickness);
             auto found = m_icons.find(key);
             if (found == m_icons.end()) {
-                found = m_icons
-                            .emplace(key, render::Texture(ovalRing(width, height, thickness),
-                                                          render::Texture::Filter::Linear))
-                            .first;
+                found =
+                    m_icons
+                        .emplace(key,
+                                 render::Texture(m_catalog->made().get(
+                                                     key, [&] { return ovalRing(width, height, thickness); }),
+                                                 render::Texture::Filter::Linear))
+                        .first;
             }
             const std::array<render::Canvas::Quad, 1> quad{{{.position = p.position, .size = p.size}}};
             canvas.draw(found->second, quad, colourOf(node, bindings));

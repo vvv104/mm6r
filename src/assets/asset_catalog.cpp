@@ -82,10 +82,10 @@ Result<std::vector<std::byte>> dataFile(const data::LodArchive& archive, const s
 
 AssetCatalog::AssetCatalog(data::LodArchive bitmaps, data::LodArchive icons, data::LodArchive sprites,
                            data::LodArchive games, data::SpriteFrameTable frames, Tables tables,
-                           std::vector<data::VidArchive> videos)
+                           std::vector<data::VidArchive> videos, MadeImages made)
     : m_bitmaps(std::move(bitmaps)), m_icons(std::move(icons)), m_sprites(std::move(sprites)),
       m_games(std::move(games)), m_frames(std::move(frames)), m_tables(std::move(tables)),
-      m_videos(std::move(videos)) {
+      m_made(std::move(made)), m_videos(std::move(videos)) {
     m_names[static_cast<std::size_t>(Kind::Texture)] = namesOf(m_bitmaps, data::LodEntryKind::Image);
     m_names[static_cast<std::size_t>(Kind::Icon)] = namesOf(m_icons, data::LodEntryKind::Image);
     m_names[static_cast<std::size_t>(Kind::Sprite)] = namesOf(m_sprites, data::LodEntryKind::Sprite);
@@ -224,7 +224,7 @@ Result<AssetCatalog> AssetCatalog::open(const std::filesystem::path& gameDir) {
                                .objects = std::move(objects),
                                .tiles = std::move(tiles).value(),
                                .mapStats = std::move(mapStats)},
-                        std::move(videos));
+                        std::move(videos), MadeImages(gameDir / "mm6r-ui" / std::format("v{}", kMadeVersion)));
 }
 
 std::span<const std::string> AssetCatalog::names(Kind kind) const {

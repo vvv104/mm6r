@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <format>
 
 namespace mm6r::app {
 
@@ -179,9 +180,11 @@ void ShopView::drawFrame(render::Canvas& canvas, float scale) {
         return;
     }
     if (size != m_frameSize) {
-        m_frame =
-            render::Texture(ui::rectFrame(static_cast<u32>(size.x), static_cast<u32>(size.y), thickness),
-                            render::Texture::Filter::Linear);
+        const auto image =
+            m_catalog->made().get(std::format("frame:{}x{}:{}", size.x, size.y, thickness), [&] {
+                return ui::rectFrame(static_cast<u32>(size.x), static_cast<u32>(size.y), thickness);
+            });
+        m_frame = render::Texture(image, render::Texture::Filter::Linear);
         m_frameSize = size;
     }
     const std::array<render::Canvas::Quad, 1> quad{{{.position = corner - Vec2(thickness), .size = outer}}};

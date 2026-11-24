@@ -1,5 +1,6 @@
 #pragma once
 
+#include "mm6r/assets/made_images.h"
 #include "mm6r/core/image.h"
 #include "mm6r/core/result.h"
 #include "mm6r/data/blv.h"
@@ -109,6 +110,9 @@ public:
     // The maps of MapStats.txt (icons.lod), empty if it is missing.
     [[nodiscard]] const data::MapStats& mapStats() const noexcept { return m_tables.mapStats; }
 
+    // The images the game makes itself, kept in <gameDir>/mm6r-ui/v<kMadeVersion> (07).
+    [[nodiscard]] const MadeImages& made() const noexcept { return m_made; }
+
 private:
     // The descriptor tables of icons.lod besides dsft.bin.
     struct Tables {
@@ -122,7 +126,7 @@ private:
 
     AssetCatalog(data::LodArchive bitmaps, data::LodArchive icons, data::LodArchive sprites,
                  data::LodArchive games, data::SpriteFrameTable frames, Tables tables,
-                 std::vector<data::VidArchive> videos);
+                 std::vector<data::VidArchive> videos, MadeImages made);
 
     [[nodiscard]] const data::LodArchive& archive(Kind kind) const;
 
@@ -132,6 +136,7 @@ private:
     data::LodArchive m_games;
     data::SpriteFrameTable m_frames;
     Tables m_tables;
+    MadeImages m_made;
     std::vector<data::VidArchive> m_videos;
     std::array<std::vector<std::string>, 3> m_names;
     std::vector<std::size_t> m_animations;

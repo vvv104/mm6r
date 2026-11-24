@@ -50,6 +50,10 @@ artpack/
 
 Several packs are loaded by priority (the last one wins) — this allows partial packs.
 
+## Images the game makes (a working set)
+
+What the overlay draws itself (the portraits' rings and tubes, the frames round boxes, the round buttons, the map's rim and mask) is made once and kept as PNG files in `<game dir>/mm6r-ui/v<n>/` (`assets::MadeImages`, `AssetCatalog::made()`), the way patches put loose files beside the game: later runs only read them, nothing of it is drawn while playing. A file is named by what it depends on, its size included (`_ring_195x255_9.png`), so another screen size makes its own. `n` (`kMadeVersion`) is raised whenever the drawing of one changes, so that old files are not shown. Some are made from the original's pictures (the round buttons), so they stay out of the repository, as the player's data. They are loose working files while the interface is being worked on; once it is settled they are to be packed with the art pack.
+
 ## Formats
 
 - Textures: KTX2 + Basis Universal (BC7 on desktop); sources — 16-bit PNG in a separate artists' repository.

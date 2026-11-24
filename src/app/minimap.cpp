@@ -39,13 +39,16 @@ int mapArrow(float yaw) noexcept {
 
 Minimap::Minimap(const assets::AssetCatalog& catalog) : m_catalog(&catalog), m_zoom(kFirstZoom) {
     // The circle's edge, smoothed, once.
-    core::Image mask(kCut, kCut);
-    for (u32 y = 0; y < kCut; ++y) {
-        for (u32 x = 0; x < kCut; ++x) {
-            mask.at(x, y).a = 255;
+    const auto mask = catalog.made().get(std::format("minimap-mask:{}", kCut), [] {
+        core::Image circle(kCut, kCut);
+        for (u32 y = 0; y < kCut; ++y) {
+            for (u32 x = 0; x < kCut; ++x) {
+                circle.at(x, y).a = 255;
+            }
         }
-    }
-    ui::maskOval(mask);
+        ui::maskOval(circle);
+        return circle;
+    });
     m_mask.reserve(static_cast<std::size_t>(kCut) * kCut);
     for (const auto& pixel : mask.pixels()) {
         m_mask.push_back(pixel.a);
@@ -116,9 +119,11 @@ void Minimap::draw(render::Canvas& canvas, std::string_view mapFile, Vec3 positi
     const int size = static_cast<int>(std::lround(2.0f * radius));
     if (size != m_rimSize && size > 0) {
         constexpr float kRimWidth = 4.0f;
-        m_rim =
-            render::Texture(ui::ovalRing(static_cast<u32>(size), static_cast<u32>(size), kRimWidth * scale),
-                            render::Texture::Filter::Linear);
+        const float width = kRimWidth * scale;
+        const auto image = m_catalog->made().get(std::format("ring:{}x{}:{}", size, size, width), [&] {
+            return ui::ovalRing(static_cast<u32>(size), static_cast<u32>(size), width);
+        });
+        m_rim = render::Texture(image, render::Texture::Filter::Linear);
         m_rimSize = size;
     }
     canvas.draw(m_rim, view, kRim);
