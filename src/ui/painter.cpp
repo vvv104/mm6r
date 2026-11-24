@@ -31,16 +31,11 @@ const render::Texture* Painter::icon(const std::string& name, bool colorKey, boo
 const render::Texture& Painter::arc(const Node& node, Vec2 size, float scale, TubeLayer layer) {
     const auto width = static_cast<u32>(std::max(1.0f, std::round(size.x)));
     const auto height = static_cast<u32>(std::max(1.0f, std::round(size.y)));
-    // Centred: all round.
-    auto side = ArcSide::Left;
-    if (node.align == Node::Align::Right) {
-        side = ArcSide::Right;
-    } else if (node.align == Node::Align::Center) {
-        side = ArcSide::Both;
-    }
+    const auto side = node.align == Node::Align::Right ? ArcSide::Right : ArcSide::Left;
     const float thickness = node.thickness * scale;
-    const auto key = std::format("#arc:{}x{}:{}:{}:{}:{}", width, height, thickness, static_cast<int>(side),
-                                 node.span, layer == TubeLayer::Glass ? 'g' : 'l');
+    const auto key =
+        std::format("#arc:{}x{}:{}:{}:{}:{}", width, height, thickness, side == ArcSide::Right ? 'r' : 'l',
+                    node.span, layer == TubeLayer::Glass ? 'g' : 'l');
     auto found = m_icons.find(key);
     if (found == m_icons.end()) {
         found = m_icons
@@ -143,17 +138,6 @@ void Painter::draw(render::Canvas& canvas, const std::vector<Placed>& placed, fl
             break;
         }
         case Node::Type::Ring: {
-            if (node.glass) {
-                // An empty glass tube all round.
-                constexpr u32 kInside = 0x181820C0;
-                const std::array<render::Canvas::Quad, 1> whole{{{.position = p.position, .size = p.size}}};
-                Node round = node;
-                round.align = Node::Align::Center;
-                round.span = 90.0f;
-                canvas.draw(arc(round, p.size, scale, TubeLayer::Liquid), whole, kInside);
-                canvas.draw(arc(round, p.size, scale, TubeLayer::Glass), whole);
-                break;
-            }
             const auto width = static_cast<u32>(std::max(1.0f, std::round(p.size.x)));
             const auto height = static_cast<u32>(std::max(1.0f, std::round(p.size.y)));
             const float thickness = node.thickness * scale;

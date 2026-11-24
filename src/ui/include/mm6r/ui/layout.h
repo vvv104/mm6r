@@ -53,7 +53,6 @@ struct Node {
     bool oval = false;      // an Image or Button shown as the oval inscribed in it, without corners
     float thickness = 0.0f; // an Arc or a Ring: its width, in units
     float span = 70.0f;     // an Arc: degrees above and below the oval's middle
-    bool glass = false;     // a Ring of empty glass (its dark inside and the glass), not a raised rim
     std::string text;       // what a Label shows: "@key" a string of lang/*.json, "{path}" a binding
     Align align = Align::Left;
     std::uint32_t color = 0xFFFFFFFF; // 0xRRGGBBAA
@@ -71,8 +70,8 @@ struct Node {
 // or one of topLeft, top, topRight, left, center, right, bottomLeft, bottom, bottomRight), `offset` and
 // `size` (two numbers), `image`, `imageFrom`, `text`, `align` (left, center, right), `color` ("#RRGGBB" or
 // "#RRGGBBAA"), `command`, `colorFrom` and `colors` (names to colours), `after`, `colorKey`, `valueFrom`,
-// `offsetFrom`, `natural`, `oval`, `thickness`, `span`, `glass`, `visible`, `visibleIf`, `children`. `source`
-// names it in errors, with the path of the field.
+// `offsetFrom`, `natural`, `oval`, `thickness`, `span`, `visible`, `visibleIf`, `children`. `source` names it
+// in errors, with the path of the field.
 [[nodiscard]] core::Result<Node> parseLayout(std::string_view json, std::string_view source);
 
 // A colour "#RRGGBB" or "#RRGGBBAA" as 0xRRGGBBAA; nullopt for anything else.

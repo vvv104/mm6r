@@ -73,13 +73,12 @@ TEST_CASE("parseLayout reads arcs and oval images") {
     const auto layout = parseLayout(R"({"children": [
         {"type": "image", "image": "face", "oval": true},
         {"type": "arc", "align": "right", "thickness": 4, "span": 60, "valueFrom": "hp"},
-        {"type": "ring", "thickness": 3, "glass": true}]})",
+        {"type": "ring", "thickness": 3}]})",
                                     "arc.json");
     REQUIRE(layout.ok());
     const auto& children = layout.value().children;
     REQUIRE(children.size() == 3);
     CHECK(children[2].type == Node::Type::Ring);
-    CHECK(children[2].glass);
     CHECK(children[0].oval);
     CHECK(children[1].type == Node::Type::Arc);
     CHECK(children[1].align == Node::Align::Right);
