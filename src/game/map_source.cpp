@@ -130,6 +130,18 @@ Result<LodMapSource> LodMapSource::open(const std::filesystem::path& gameDir) {
             things.classNames.emplace_back(name);
         }
     }
+    const auto merchant = tableFile(icons.value(), "merchant.txt");
+    if (!merchant) {
+        return merchant.error();
+    }
+    // Below its header, a row of phrases: its name, then Buy, Sell, Repair, Identify.
+    constexpr std::size_t kColumns = 4;
+    for (std::size_t r = 1; r < merchant.value().rowCount(); ++r) {
+        auto& phrases = things.merchant.emplace_back();
+        for (std::size_t c = 1; c <= kColumns; ++c) {
+            phrases.emplace_back(merchant.value().cell(r, c));
+        }
+    }
     for (const char* name : {"stditems.txt", "spcitems.txt", "rnditems.txt"}) {
         const auto table = tableFile(icons.value(), name);
         if (!table) {
@@ -165,6 +177,26 @@ const ItemBonusTables& MapSource::itemBonuses() const noexcept {
 const std::vector<std::string>& MapSource::classNames() const noexcept {
     static const std::vector<std::string> kNone;
     return kNone;
+}
+
+const std::vector<std::vector<std::string>>& MapSource::merchantPhrases() const noexcept {
+    static const std::vector<std::vector<std::string>> kNone;
+    return kNone;
+}
+
+std::string_view MapSource::merchantSays(MerchantRow row, MerchantColumn column) const noexcept {
+    const auto& phrases = merchantPhrases();
+    const auto r = static_cast<std::size_t>(row);
+    const auto c = static_cast<std::size_t>(column);
+    if (r >= phrases.size() || c >= phrases[r].size()) {
+        return {};
+    }
+    std::string_view said = phrases[r][c];
+    // The table quotes the phrases that hold a comma.
+    if (said.size() >= 2 && said.front() == '"' && said.back() == '"') {
+        said = said.substr(1, said.size() - 2);
+    }
+    return said;
 }
 
 Result<data::IndoorMapFiles> LodMapSource::indoor(std::string_view name) const {

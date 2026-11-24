@@ -268,6 +268,19 @@ TEST_CASE("game: nothing is clicked as New Sorpigal loads" * doctest::skip(!mm6r
     CHECK(world.takeMessages().empty());
 }
 
+TEST_CASE("game: merchants say what Merchant.txt has" * doctest::skip(!mm6r::test::hasData())) {
+    using Row = mm6r::game::MapSource::MerchantRow;
+    using Column = mm6r::game::MapSource::MerchantColumn;
+    const auto maps = mm6r::game::LodMapSource::open(*mm6r::test::dataPath());
+    REQUIRE(maps.ok());
+    // As the Knife Shoppe said them (measured): the offer without Merchant, a
+    // shop of another kind refusing.
+    CHECK(maps.value().merchantSays(Row::NoSkill, Column::Buy).starts_with("An excellent choice!"));
+    CHECK(maps.value().merchantSays(Row::NoSkill, Column::Buy).find("%27") != std::string_view::npos);
+    CHECK(maps.value().merchantSays(Row::WrongKind, Column::Sell).starts_with("Sorry, I am a %28."));
+    CHECK(maps.value().merchantSays(Row::Skill, Column::Sell).starts_with("Usually I try to buy"));
+}
+
 TEST_CASE("World clicks the faces of buildings and decorations with events") {
     using mm6r::data::EvtOp;
     FakeMaps maps;

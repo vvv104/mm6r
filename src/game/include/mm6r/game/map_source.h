@@ -12,6 +12,7 @@
 #include "mm6r/data/object_lists.h"
 #include "mm6r/data/tile_table.h"
 
+#include <cstdint>
 #include <filesystem>
 #include <string>
 #include <string_view>
@@ -69,6 +70,13 @@ public:
     [[nodiscard]] virtual const ItemBonusTables& itemBonuses() const noexcept;
     // The names of the classes (Class.txt), by their row from 0 (Knight); none by default.
     [[nodiscard]] virtual const std::vector<std::string>& classNames() const noexcept;
+    // What merchants say (Merchant.txt): by row (MerchantRow) and column
+    // (MerchantColumn), with %24 the item, %25 its usual price, %27 the price,
+    // %28 the merchant's title, %06 the character; none by default.
+    enum class MerchantRow : std::uint8_t { NoGold, NoSkill, Skill, GoodSkill, WrongKind, Needless };
+    enum class MerchantColumn : std::uint8_t { Buy, Sell, Repair, Identify };
+    [[nodiscard]] std::string_view merchantSays(MerchantRow row, MerchantColumn column) const noexcept;
+    [[nodiscard]] virtual const std::vector<std::vector<std::string>>& merchantPhrases() const noexcept;
 };
 
 // The tables random items are made from.
@@ -102,6 +110,9 @@ public:
     [[nodiscard]] const std::vector<std::string>& classNames() const noexcept override {
         return m_things.classNames;
     }
+    [[nodiscard]] const std::vector<std::vector<std::string>>& merchantPhrases() const noexcept override {
+        return m_things.merchant;
+    }
 
     // What LodMapSource reads about people.
     struct People {
@@ -115,6 +126,7 @@ public:
         data::ObjectList objects;
         ItemBonusTables bonuses;
         std::vector<std::string> classNames;
+        std::vector<std::vector<std::string>> merchant;
     };
 
 private:
