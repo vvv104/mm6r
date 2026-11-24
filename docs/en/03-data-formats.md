@@ -142,6 +142,8 @@ DLV layout of the initial state, verified on all 52 `*.dlv` of `games.lod` (M3; 
 
 ## Text tables (`icons.lod`)
 
+`dchest.bin` (icons.lod, `data::ChestList`): u32 count, 36 bytes a kind of chest: its name (32 bytes), u8 columns and rows of its grid, u16 its picture (CHEST0<n>); the 8 kinds of MM6 all have 14 x 10 cells, as the 140 items a chest of a map keeps.
+
 `icons.lod` of MM6 holds 30 tables (verified in M1): `2DEvents.txt` (houses/shops/guilds), `Autonote.txt`, `Autonotes.txt`, `Awards.txt`, `Class.txt`, `errorlog.txt`, `GLOBAL.TXT`, `ITEMS.TXT`, `MapStats.txt`, `Merchant.txt`, `MONSTERS.TXT`, `npcbtb.txt`, `NPCdata.txt`, `npcnames.txt`, `NPCNews.txt`, `npcprof.txt`, `npctext.txt`, `npctopic.txt`, `passwords.txt`, `PROFTEXT.txt`, `Quests.txt`, `RNDITEMS.TXT`, `Scroll.txt`, `SKILLDES.TXT`, `SPCITEMS.TXT`, `Spells.txt`, `stats.txt`, `STDITEMS.TXT`, `Trans.txt`, `USEITEMS.TXT`. There is no `hostile.txt` or `potion.txt` in MM6. Columns are verified table by table when each table gets its class.
 
 Format (verified on all 30): Excel "Text (Tab delimited)" export. Records end with CRLF, fields are separated by tabs, the first 1–3 rows are headers. A field that starts with a quote is quoted: it may contain tabs and line breaks (a bare LF inside a field; multi-line texts in `npctext.txt`, `PROFTEXT.txt`, `Scroll.txt`), and a doubled quote stands for one quote. Text is in Windows-1252 (curly quotes, dashes, ellipsis: bytes 0x85, 0x91–0x97).

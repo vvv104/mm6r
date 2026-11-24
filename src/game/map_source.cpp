@@ -155,6 +155,15 @@ Result<LodMapSource> LodMapSource::open(const std::filesystem::path& gameDir) {
             things.bonuses.random = data::RandomItemTable::parse(table.value());
         }
     }
+    const auto chestBytes = dataFile(icons.value(), "dchest.bin");
+    if (!chestBytes) {
+        return chestBytes.error();
+    }
+    auto chests = data::ChestList::parse(chestBytes.value());
+    if (!chests) {
+        return chests.error();
+    }
+    things.chests = std::move(chests).value();
     const auto objectBytes = dataFile(icons.value(), "dobjlist.bin");
     if (!objectBytes) {
         return objectBytes.error();
@@ -176,6 +185,11 @@ const ItemBonusTables& MapSource::itemBonuses() const noexcept {
 
 const std::vector<std::string>& MapSource::classNames() const noexcept {
     static const std::vector<std::string> kNone;
+    return kNone;
+}
+
+const data::ChestList& MapSource::chests() const noexcept {
+    static const data::ChestList kNone;
     return kNone;
 }
 

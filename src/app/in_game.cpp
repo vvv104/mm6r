@@ -666,6 +666,26 @@ std::string InGame::itemName(const rules::CharacterItem& item) const {
     return suffix.starts_with("of ") ? name + " " + std::string(suffix) : std::string(suffix) + " " + name;
 }
 
+void InGame::drawChest(IVec2 viewport) {
+    const auto* chest = m_world.openedChest();
+    if (chest == nullptr || !m_shopView) {
+        return;
+    }
+    const auto kinds = m_maps->chests().entries();
+    const auto picture = chest->kind < kinds.size() ? kinds[chest->kind].picture : 1;
+    std::vector<ShopView::BagItem> items;
+    for (const auto& entry : chest->items) {
+        const auto* known = m_maps->items().find(entry.item.number);
+        items.push_back({.icon = known != nullptr ? known->picture : std::string(), .cell = entry.cell});
+    }
+    constexpr float kBoxHeight = 0.72f;
+    const Vec2 screen(static_cast<float>(viewport.x), static_cast<float>(viewport.y));
+    const float height = screen.y * kBoxHeight;
+    const Vec2 area(std::min(screen.x * 0.9f, height * 4.0f / 3.0f), height);
+    m_shopView->drawGrid(*m_canvas, (screen - area) / 2.0f, area, std::format("chest{:02}", picture),
+                         chest->columns, chest->rows, items);
+}
+
 void InGame::drawShop(IVec2 viewport) {
     const auto* kind = shopKind();
     if ((kind == nullptr && guildKind() == nullptr) || m_shopMode == ShopMode::None || !m_shopView) {
@@ -848,6 +868,18 @@ bool InGame::handleEvent(const platform::Event& event) {
     }
     if (m_characterOpen && m_characterWindow) {
         return handleCharacterWindow(event);
+    }
+    // An open chest: a click takes what is under the pointer, Escape closes it.
+    if (m_world.openedChest() != nullptr && m_world.house() == nullptr) {
+        m_controls.release(event);
+        if (event.type == Type::MouseDown && event.button == platform::MouseButton::Left && m_shopView) {
+            if (const auto cell = m_shopView->cellAt(m_pointer)) {
+                (void)m_world.takeFromChest(*cell);
+            }
+        } else if (event.type == Type::KeyDown && event.key == platform::Key::Escape) {
+            m_world.closeChest();
+        }
+        return true;
     }
     if (m_world.house() == nullptr || !m_houseScreen) {
         if (event.type == Type::MouseDown && event.button == platform::MouseButton::Left && clickParty()) {
@@ -1089,6 +1121,7 @@ void InGame::draw(IVec2 viewport) {
     if (m_partyLayout) {
         drawParty(viewport);
     }
+    drawChest(viewport);
     if (m_characterOpen && m_characterWindow) {
         const ui::CharacterTexts texts{.global = &m_maps->text(),
                                        .classNames = m_maps->classNames(),

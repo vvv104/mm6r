@@ -137,6 +137,28 @@ TEST_CASE("MonsterList reads monster kinds addressed by 1-based id") {
     CHECK(list.value().byId(3) == nullptr);
 }
 
+TEST_CASE("ChestList reads the kinds of chests") {
+    std::vector<std::byte> bytes(4 + (2 * 36));
+    LodBuilder::write32(bytes, 0, 2);
+    putText(bytes, 4, "wooden chest");
+    bytes[4 + 32] = std::byte{14};
+    bytes[4 + 33] = std::byte{10};
+    LodBuilder::write16(bytes, 4 + 34, 1);
+    putText(bytes, 40, "sack");
+    bytes[40 + 32] = std::byte{14};
+    bytes[40 + 33] = std::byte{10};
+    LodBuilder::write16(bytes, 40 + 34, 3);
+    const auto list = mm6r::data::ChestList::parse(bytes);
+    REQUIRE(list.ok());
+    REQUIRE(list.value().entries().size() == 2);
+    CHECK(list.value().entries()[0].name == "wooden chest");
+    CHECK(list.value().entries()[0].columns == 14);
+    CHECK(list.value().entries()[0].rows == 10);
+    CHECK(list.value().entries()[1].picture == 3);
+    bytes.pop_back();
+    CHECK_FALSE(mm6r::data::ChestList::parse(bytes).ok());
+}
+
 TEST_CASE("Object lists reject data whose size does not match the count") {
     auto bytes = decorations();
     bytes.pop_back();

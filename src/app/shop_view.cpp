@@ -67,30 +67,62 @@ void ShopView::drawGoods(render::Canvas& canvas, Vec2 position, Vec2 size, std::
     }
 }
 
-void ShopView::drawBag(render::Canvas& canvas, Vec2 position, Vec2 size, std::span<const BagItem> items) {
-    m_goods.clear();
-    const float cell = std::min(size.x / kColumns, size.y / kRows) * 0.9f;
-    const Vec2 whole(cell * kColumns, cell * kRows);
-    const Vec2 corner = position + ((size - whole) / 2.0f);
-    canvas.fill(corner, whole, kBagShade);
-    m_bag = std::pair{corner, cell};
+void ShopView::drawItems(render::Canvas& canvas, Vec2 corner, float cell, int columns,
+                         std::span<const BagItem> items) {
     for (const auto& entry : items) {
         const auto* item = texture(entry.icon);
         if (item == nullptr) {
             continue;
         }
         const auto shape = rules::shapeOfIcon(item->size().x, item->size().y);
-        const int column = static_cast<int>(entry.cell) % kColumns;
-        const int row = static_cast<int>(entry.cell) / kColumns;
+        const int column = static_cast<int>(entry.cell) % columns;
+        const int row = static_cast<int>(entry.cell) / columns;
         const Vec2 top = corner + (Vec2(static_cast<float>(column), static_cast<float>(row)) * cell);
         const Vec2 room(static_cast<float>(shape.columns) * cell, static_cast<float>(shape.rows) * cell);
-        // At the bag's scale: 32 pixels of an icon a cell.
+        // At the grid's scale: 32 pixels of an icon a cell.
         constexpr float kIconCell = 32.0f;
         const Vec2 itemSize = Vec2(item->size()) * (cell / kIconCell);
         const std::array<render::Canvas::Quad, 1> quad{
             {{.position = top + ((room - itemSize) / 2.0f), .size = itemSize}}};
         canvas.draw(*item, quad);
     }
+}
+
+void ShopView::drawBag(render::Canvas& canvas, Vec2 position, Vec2 size, std::span<const BagItem> items) {
+    m_goods.clear();
+    m_columns = kColumns;
+    m_rows = kRows;
+    const float cell = std::min(size.x / kColumns, size.y / kRows) * 0.9f;
+    const Vec2 whole(cell * kColumns, cell * kRows);
+    const Vec2 corner = position + ((size - whole) / 2.0f);
+    canvas.fill(corner, whole, kBagShade);
+    m_bag = std::pair{corner, cell};
+    drawItems(canvas, corner, cell, kColumns, items);
+}
+
+void ShopView::drawGrid(render::Canvas& canvas, Vec2 position, Vec2 size, std::string_view picture,
+                        int columns, int rows, std::span<const BagItem> items) {
+    m_goods.clear();
+    m_bag.reset();
+    m_columns = columns;
+    m_rows = rows;
+    const auto* back = texture(std::string(picture));
+    if (back == nullptr || columns <= 0 || rows <= 0) {
+        return;
+    }
+    const Vec2 native(back->size());
+    const float scale = std::min(size.x / native.x, size.y / native.y);
+    const Vec2 drawn = native * scale;
+    const Vec2 place = position + ((size - drawn) / 2.0f);
+    const std::array<render::Canvas::Quad, 1> quad{{{.position = place, .size = drawn}}};
+    canvas.draw(*back, quad);
+    // The grid in the middle of the picture (taken; open-questions.md).
+    constexpr float kIconCell = 32.0f;
+    const float cell = kIconCell * scale;
+    const Vec2 whole(cell * static_cast<float>(columns), cell * static_cast<float>(rows));
+    const Vec2 corner = place + ((drawn - whole) / 2.0f);
+    m_bag = std::pair{corner, cell};
+    drawItems(canvas, corner, cell, columns, items);
 }
 
 std::optional<std::size_t> ShopView::goodsAt(Vec2 point) const {
@@ -109,10 +141,12 @@ std::optional<std::size_t> ShopView::cellAt(Vec2 point) const {
     }
     const auto [corner, cell] = *m_bag;
     const Vec2 local = (point - corner) / cell;
-    if (local.x < 0.0f || local.y < 0.0f || local.x >= kColumns || local.y >= kRows) {
+    if (local.x < 0.0f || local.y < 0.0f || local.x >= static_cast<float>(m_columns) ||
+        local.y >= static_cast<float>(m_rows)) {
         return std::nullopt;
     }
-    return (static_cast<std::size_t>(local.y) * kColumns) + static_cast<std::size_t>(local.x);
+    return (static_cast<std::size_t>(local.y) * static_cast<std::size_t>(m_columns)) +
+           static_cast<std::size_t>(local.x);
 }
 
 } // namespace mm6r::app

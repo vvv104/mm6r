@@ -17,7 +17,8 @@
 namespace mm6r::app {
 
 // What a shop shows over its interior (06-ui-overlay.md): its goods on its
-// shelf, or the bag of the character who sells; and what the pointer is on.
+// shelf, the bag of the character who sells, or a chest's inside; and what
+// the pointer is on.
 // Needs `catalog` for its whole life.
 class ShopView {
 public:
@@ -37,6 +38,11 @@ public:
         std::size_t cell = 0;
     };
     void drawBag(render::Canvas& canvas, Vec2 position, Vec2 size, std::span<const BagItem> items);
+    // A grid of `columns` x `rows` cells of 32 pixels of `picture` (an icon
+    // of icons.lod: a chest's inside), the picture fitted to the area and the
+    // grid in its middle at its scale; the items as in a bag.
+    void drawGrid(render::Canvas& canvas, Vec2 position, Vec2 size, std::string_view picture, int columns,
+                  int rows, std::span<const BagItem> items);
 
     // What `point` (pixels) is on, as last drawn: one of the goods (its
     // index), a cell of the bag.
@@ -45,11 +51,15 @@ public:
 
 private:
     const render::Texture* texture(const std::string& name);
+    void drawItems(render::Canvas& canvas, Vec2 corner, float cell, int columns,
+                   std::span<const BagItem> items);
 
     const assets::AssetCatalog* m_catalog;
     std::map<std::string, render::Texture, std::less<>> m_textures; // an empty one for a name not found
     std::vector<std::pair<Vec2, Vec2>> m_goods;                     // where each is: top left, size
-    std::optional<std::pair<Vec2, float>> m_bag;                    // its top left and cell size
+    std::optional<std::pair<Vec2, float>> m_bag;                    // the grid's top left and cell size
+    int m_columns = 14;                                             // of the grid drawn last
+    int m_rows = 9;
 };
 
 } // namespace mm6r::app

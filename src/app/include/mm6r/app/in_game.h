@@ -96,6 +96,8 @@ private:
     [[nodiscard]] const rules::GuildKind* guildKind() const;
     [[nodiscard]] bool guildMember() const;
     void drawShop(IVec2 viewport);
+    // The chest the party has open: its box over the view of the world.
+    void drawChest(IVec2 viewport);
     [[nodiscard]] std::string shopSays();
     void shopClick();
     [[nodiscard]] std::string itemName(const rules::CharacterItem& item) const;

@@ -127,6 +127,16 @@ public:
 };
 
 // A record of a map script: event, step, opcode, argument bytes.
+// Takes everything out of the chest the party has open, and closes it.
+void takeAll(World& world) {
+    while (world.openedChest() != nullptr && !world.openedChest()->items.empty()) {
+        if (!world.takeFromChest(world.openedChest()->items[0].cell)) {
+            break;
+        }
+    }
+    world.closeChest();
+}
+
 void addRecord(std::vector<std::byte>& bytes, std::uint16_t event, std::uint8_t step, mm6r::data::EvtOp op,
                std::initializer_list<int> args) {
     bytes.push_back(static_cast<std::byte>(4 + args.size()));
@@ -547,6 +557,7 @@ TEST_CASE("World keeps the quest bits, items, gold and topics events change") {
     CHECK(world.hasQuestBit(300));
 
     world.runEvent(7);
+    takeAll(world);
     CHECK(bag() == std::vector<std::int32_t>{43});
     (void)world.takeMessages();
 
@@ -603,6 +614,7 @@ TEST_CASE("game: the Goblinwatch quest of New Sorpigal is taken and turned in" *
     CHECK(bag().empty());
     // Its first chest holds the code, first, and random items made as it opens.
     world.runEvent(41);
+    takeAll(world);
     const auto code = bag();
     REQUIRE_FALSE(code.empty());
     CHECK(maps.value().items().find(code[0]) != nullptr);
@@ -763,10 +775,12 @@ TEST_CASE("World picks up the items on the ground and takes the items of a chest
 
     // The chest gives its longsword and makes its random item.
     world.runEvent(9);
+    takeAll(world);
     CHECK(bagNumbers(world) == std::vector<std::int32_t>{42, 1, 42});
     CHECK(world.takeMessages() ==
           std::vector<std::string>{"You found an item (Longsword)!", "You found an item (Longbow)!"});
     world.runEvent(9);
+    takeAll(world);
     CHECK(world.takeMessages().empty());
     CHECK(world.bag().size() == 3);
 }
@@ -1311,6 +1325,16 @@ TEST_CASE("World puts what the party takes into the bags of its characters") {
     world.setItemShapes([](std::int32_t) { return mm6r::rules::ItemShape{.columns = 14, .rows = 9}; });
     world.select(2);
     world.runEvent(9);
+    // The chest opens with its items laid out; each is taken by a click.
+    const auto* opened = world.openedChest();
+    REQUIRE(opened != nullptr);
+    REQUIRE(opened->items.size() == 2);
+    CHECK(opened->items[0].cell == 0);
+    CHECK(world.takeFromChest(0));
+    CHECK(world.takeFromChest(world.openedChest()->items[0].cell));
+    CHECK(world.openedChest()->items.empty());
+    world.closeChest();
+    CHECK(world.openedChest() == nullptr);
     CHECK(world.bag().empty());
     CHECK(world.roster().characters[2].items[0].number == 1);
     CHECK(world.roster().characters[2].inventory[0] == 1);

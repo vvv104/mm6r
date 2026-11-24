@@ -136,4 +136,25 @@ private:
     std::vector<ObjectDesc> m_entries;
 };
 
+// A kind of chest (dchest.bin of icons.lod, 36 bytes each after a u32
+// count): its name (32 bytes), the columns and rows of its grid (u8 each)
+// and the number of its picture (u16: CHEST0<n> of icons.lod). Every kind of
+// MM6 has 14 x 10 cells, as the 140 items a chest of a map keeps.
+struct ChestDesc {
+    std::string name;
+    std::uint8_t columns = 0;
+    std::uint8_t rows = 0;
+    std::uint16_t picture = 0;
+};
+
+class ChestList {
+public:
+    static core::Result<ChestList> parse(std::span<const std::byte> bytes);
+
+    [[nodiscard]] std::span<const ChestDesc> entries() const noexcept { return m_entries; }
+
+private:
+    std::vector<ChestDesc> m_entries;
+};
+
 } // namespace mm6r::data

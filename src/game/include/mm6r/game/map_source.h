@@ -77,6 +77,8 @@ public:
     enum class MerchantColumn : std::uint8_t { Buy, Sell, Repair, Identify };
     [[nodiscard]] std::string_view merchantSays(MerchantRow row, MerchantColumn column) const noexcept;
     [[nodiscard]] virtual const std::vector<std::vector<std::string>>& merchantPhrases() const noexcept;
+    // The kinds of chests (dchest.bin); none by default.
+    [[nodiscard]] virtual const data::ChestList& chests() const noexcept;
 };
 
 // The tables random items are made from.
@@ -113,6 +115,7 @@ public:
     [[nodiscard]] const std::vector<std::vector<std::string>>& merchantPhrases() const noexcept override {
         return m_things.merchant;
     }
+    [[nodiscard]] const data::ChestList& chests() const noexcept override { return m_things.chests; }
 
     // What LodMapSource reads about people.
     struct People {
@@ -127,6 +130,7 @@ public:
         ItemBonusTables bonuses;
         std::vector<std::string> classNames;
         std::vector<std::vector<std::string>> merchant;
+        data::ChestList chests;
     };
 
 private:

@@ -130,4 +130,25 @@ const MonsterDesc* MonsterList::byId(std::size_t id) const {
     return &m_entries[id - 1];
 }
 
+Result<ChestList> ChestList::parse(std::span<const std::byte> bytes) {
+    constexpr std::size_t kChestSize = 36;
+    const std::string source = "dchest.bin";
+    BinaryReader reader(bytes, source);
+    const auto count = recordCount(reader, bytes, kChestSize, source);
+    if (!count) {
+        return count.error();
+    }
+    ChestList list;
+    list.m_entries.reserve(count.value());
+    for (std::uint32_t i = 0; i < count.value(); ++i) {
+        ChestDesc desc;
+        desc.name = reader.readFixedString(32).value();
+        desc.columns = reader.read<std::uint8_t>().value();
+        desc.rows = reader.read<std::uint8_t>().value();
+        desc.picture = reader.read<std::uint16_t>().value();
+        list.m_entries.push_back(std::move(desc));
+    }
+    return list;
+}
+
 } // namespace mm6r::data

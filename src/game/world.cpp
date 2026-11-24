@@ -347,8 +347,12 @@ Result<void> World::load(std::string_view file, std::optional<Placement> placeme
     }
     ++m_groundChanges;
     m_chests.clear();
+    m_chestKinds.clear();
+    m_openedChests.clear();
+    m_openChest.reset();
     for (const auto& chest : chests) {
         m_chests.push_back(data::chestItems(chest));
+        m_chestKinds.push_back(chest.type);
     }
     // Arriving on such a face does not run its event; stepping onto it does.
     const auto standing = steppedOn();
@@ -634,22 +638,97 @@ void World::openChest(std::size_t chest) {
     if (chest >= m_chests.size()) {
         return;
     }
-    const auto& bonuses = m_maps->itemBonuses();
-    const rules::ItemTables tables{.items = &m_maps->items(),
-                                   .standard = &bonuses.standard,
-                                   .special = &bonuses.special,
-                                   .random = &bonuses.random};
-    const rules::Random random = [this](std::size_t count) {
-        return std::uniform_int_distribution<std::size_t>(0, count - 1)(m_random);
-    };
-    for (const auto item : m_chests[chest]) {
-        if (item > 0) {
-            take({.number = item});
-        } else if (const auto made = rules::generateItem(tables, -item, random)) {
-            take(*made);
+    if (!m_openedChests.contains(chest)) {
+        const auto& bonuses = m_maps->itemBonuses();
+        const rules::ItemTables tables{.items = &m_maps->items(),
+                                       .standard = &bonuses.standard,
+                                       .special = &bonuses.special,
+                                       .random = &bonuses.random};
+        const rules::Random random = [this](std::size_t count) {
+            return std::uniform_int_distribution<std::size_t>(0, count - 1)(m_random);
+        };
+        // Every kind of chest of MM6 has a grid of 14 x 10 (dchest.bin).
+        constexpr int kColumns = 14;
+        constexpr int kRows = 10;
+        OpenedChest opened{.kind = m_chestKinds[chest], .columns = kColumns, .rows = kRows, .items = {}};
+        std::vector<bool> taken(static_cast<std::size_t>(kColumns * kRows), false);
+        const auto place = [&](const rules::CharacterItem& item) {
+            const auto shape = m_itemShapes ? m_itemShapes(item.number) : std::nullopt;
+            const int width = shape ? shape->columns : 1;
+            const int height = shape ? shape->rows : 1;
+            const auto fits = [&](int column, int row) {
+                if (column + width > kColumns || row + height > kRows) {
+                    return false;
+                }
+                for (int y = row; y < row + height; ++y) {
+                    for (int x = column; x < column + width; ++x) {
+                        if (taken[(static_cast<std::size_t>(y) * kColumns) + static_cast<std::size_t>(x)]) {
+                            return false;
+                        }
+                    }
+                }
+                return true;
+            };
+            // Column by column, top to bottom, as a bag fills.
+            for (int column = 0; column < kColumns; ++column) {
+                for (int row = 0; row < kRows; ++row) {
+                    if (!fits(column, row)) {
+                        continue;
+                    }
+                    for (int y = row; y < row + height; ++y) {
+                        for (int x = column; x < column + width; ++x) {
+                            taken[(static_cast<std::size_t>(y) * kColumns) + static_cast<std::size_t>(x)] = true;
+                        }
+                    }
+                    opened.items.push_back(
+                        {.item = item, .cell = static_cast<std::size_t>((row * kColumns) + column)});
+                    return;
+                }
+            }
+            // No room left: at the first cell, over the others, rather than lost.
+            opened.items.push_back({.item = item, .cell = 0});
+        };
+        for (const auto item : m_chests[chest]) {
+            if (item > 0) {
+                place({.number = item});
+            } else if (const auto made = rules::generateItem(tables, -item, random)) {
+                place(*made);
+            }
+        }
+        m_chests[chest].clear();
+        m_openedChests.emplace(chest, std::move(opened));
+    }
+    m_openChest = chest;
+}
+
+const World::OpenedChest* World::openedChest() const {
+    if (!m_openChest) {
+        return nullptr;
+    }
+    const auto found = m_openedChests.find(*m_openChest);
+    return found == m_openedChests.end() ? nullptr : &found->second;
+}
+
+bool World::takeFromChest(std::size_t cell) {
+    if (!m_openChest) {
+        return false;
+    }
+    auto& opened = m_openedChests.at(*m_openChest);
+    const auto column = static_cast<int>(cell) % opened.columns;
+    const auto row = static_cast<int>(cell) / opened.columns;
+    for (auto entry = opened.items.begin(); entry != opened.items.end(); ++entry) {
+        const auto shape = m_itemShapes ? m_itemShapes(entry->item.number) : std::nullopt;
+        const int left = static_cast<int>(entry->cell) % opened.columns;
+        const int top = static_cast<int>(entry->cell) / opened.columns;
+        const int width = shape ? shape->columns : 1;
+        const int height = shape ? shape->rows : 1;
+        if (column >= left && column < left + width && row >= top && row < top + height) {
+            take(entry->item);
+            opened.items.erase(entry);
+            return true;
         }
     }
-    m_chests[chest].clear();
+    return false;
 }
 
 std::optional<std::string> World::hint(Vec3 eye, Vec3 direction, float reach) const {

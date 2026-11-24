@@ -204,6 +204,26 @@ public:
     Bought buy(const rules::ShopRules& shops, std::size_t index, std::int64_t price);
     bool sell(std::size_t cell, std::int64_t price);
 
+    // The chest an event opened (OpenChest), until it is closed: its kind
+    // (DlvChest::type, a row of dchest.bin) and its items, each at the top
+    // left cell it covers in a grid of `columns` x `rows`, laid out column
+    // by column as a bag; what is not taken stays in it.
+    struct OpenedChest {
+        std::uint16_t kind = 0;
+        int columns = 0;
+        int rows = 0;
+        struct Entry {
+            rules::CharacterItem item;
+            std::size_t cell = 0;
+        };
+        std::vector<Entry> items;
+    };
+    [[nodiscard]] const OpenedChest* openedChest() const;
+    // Takes the item that covers `cell` of the open chest into a bag (as an
+    // item found); false if none.
+    bool takeFromChest(std::size_t cell);
+    void closeChest() noexcept { m_openChest.reset(); }
+
     // The people in the house the party is in (none outside one): those of
     // NPCdata.txt who live there, as events moved them (MoveNpc).
     [[nodiscard]] std::vector<const data::Npc*> people() const;
@@ -264,8 +284,9 @@ private:
     void stow(const rules::CharacterItem& item);
     // Takes one item of `number` from the party: `m_bag` first, then the bags.
     void giveUp(std::int32_t number);
-    // OpenChest: takes the items of chest `chest`, making its random ones
-    // (-1 ... -6, a treasure level) from the item tables (rules/item_generation.h).
+    // OpenChest: opens chest `chest`, the first time making its random items
+    // (-1 ... -6, a treasure level) from the item tables (rules/item_generation.h)
+    // and laying all of them out in its grid.
     void openChest(std::size_t chest);
 
     // A face the party stands on that runs its event when stepped on.
@@ -297,7 +318,10 @@ private:
     std::vector<Timer> m_timers;
     std::vector<GroundItem> m_ground;
     std::uint32_t m_groundChanges = 0;
-    std::vector<std::vector<std::int32_t>> m_chests; // data::chestItems of each chest
+    std::vector<std::vector<std::int32_t>> m_chests;   // data::chestItems of each chest not yet opened
+    std::vector<std::uint16_t> m_chestKinds;           // DlvChest::type of each
+    std::map<std::size_t, OpenedChest> m_openedChests; // those opened once, as they are now
+    std::optional<std::size_t> m_openChest;            // the one open now
     std::vector<rules::CharacterItem> m_bag;
     ItemShapes m_itemShapes;
     std::size_t m_selected = 0;
