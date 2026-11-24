@@ -63,6 +63,9 @@ constexpr std::size_t kNotReadyTalk = 261;
 constexpr std::size_t kBuyText = 33;
 constexpr std::size_t kSellText = 200;
 constexpr std::size_t kBuySpellsText = 400;
+// GLOBAL.TXT: a spellbook read by one who knows its spell, or lacks the skill.
+constexpr std::size_t kKnownSpellText = 380;
+constexpr std::size_t kNoSpellSkillText = 381;
 // The rows of the original's screen, against which boxes are scaled.
 constexpr float kFrameHeight = 480.0f;
 // npctext.txt: a guild to one who is not of it.
@@ -265,6 +268,39 @@ void InGame::drawParty(IVec2 viewport) {
     m_partyPainter->draw(*m_canvas, m_partyPlaced, scale, m_characterWindow->strings(), bindings);
 }
 
+std::optional<std::size_t> InGame::portraitAt() const {
+    const auto* button = ui::buttonAt(m_partyPlaced, m_pointer);
+    constexpr std::string_view kSelect = "party.select.";
+    if (button == nullptr || !button->node->command.starts_with(kSelect)) {
+        return std::nullopt;
+    }
+    return static_cast<std::size_t>(button->node->command.back() - '0');
+}
+
+bool InGame::readHeldBook() {
+    const auto reader = m_held ? portraitAt() : std::nullopt;
+    auto& characters = m_world.roster().characters;
+    const auto* kind = m_held ? m_maps->items().find(m_held->number) : nullptr;
+    const auto spell = kind != nullptr ? rules::bookSpell(*kind) : std::nullopt;
+    if (!reader || *reader >= characters.size() || !spell) {
+        return false;
+    }
+    // The original's words: the skill missing, the spell known; read, the book is gone.
+    switch (rules::readBook(characters[*reader], m_characterRules, m_shops.guilds, *spell)) {
+    case rules::Reading::Learned:
+        m_held.reset();
+        return true;
+    case rules::Reading::Known:
+        m_message = filled(m_maps->text().at(kKnownSpellText), {kind->name});
+        break;
+    case rules::Reading::NoSkill:
+        m_message = filled(m_maps->text().at(kNoSpellSkillText), {kind->name});
+        break;
+    }
+    m_messageSeconds = kMessageSeconds;
+    return true;
+}
+
 bool InGame::clickParty() {
     const auto* button = ui::buttonAt(m_partyPlaced, m_pointer);
     constexpr std::string_view kSelect = "party.select.";
@@ -405,6 +441,9 @@ bool InGame::handleCharacterWindow(const platform::Event& event) {
         return true;
     }
     if (event.type == Type::MouseDown && event.button == platform::MouseButton::Left) {
+        if (readHeldBook()) {
+            return true;
+        }
         if (m_characterWindow->page() == "inventory" &&
             clickInventory(m_world.roster().characters.at(m_character))) {
             return true;
@@ -881,7 +920,7 @@ bool InGame::handleSell(const platform::Event& event) {
     if (event.type != Type::MouseDown || event.button != platform::MouseButton::Left) {
         return true;
     }
-    if (!m_held && clickParty()) {
+    if (readHeldBook() || (!m_held && clickParty())) {
         return true;
     }
     if (const auto command = m_characterWindow->commandAt(m_pointer)) {

@@ -23,6 +23,7 @@
 #include "mm6r/rules/movement.h"
 #include "mm6r/rules/new_game.h"
 #include "mm6r/rules/shop.h"
+#include "mm6r/rules/spells.h"
 #include "mm6r/rules/trade.h"
 
 #include <cstddef>
@@ -107,6 +108,10 @@ private:
     [[nodiscard]] const rules::CharacterItem* sellable() const;
     void sellPointed();
     bool handleSell(const platform::Event& event);
+    // The character whose portrait is under the pointer; a spellbook in the hand
+    // put on a portrait is read by that character (rules/spells.h).
+    [[nodiscard]] std::optional<std::size_t> portraitAt() const;
+    bool readHeldBook();
     [[nodiscard]] std::string itemName(const rules::CharacterItem& item) const;
     // A teacher's topic (rules::teacherTopic): the first pick says the offer
     // or why not, the same pick again teaches.

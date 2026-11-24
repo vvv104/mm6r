@@ -1,0 +1,44 @@
+#include "mm6r/rules/spells.h"
+
+#include "mm6r/data/item_table.h"
+
+#include <charconv>
+#include <system_error>
+
+namespace mm6r::rules {
+
+std::optional<int> bookSpell(const data::Item& item) {
+    const std::string_view mod = item.mod1;
+    if (mod.size() < 2 || (mod[0] != 'S' && mod[0] != 's')) {
+        return std::nullopt;
+    }
+    int spell = 0;
+    const auto [end, error] = std::from_chars(mod.data() + 1, mod.data() + mod.size(), spell);
+    if (error != std::errc{} || end != mod.data() + mod.size() || spell < 1) {
+        return std::nullopt;
+    }
+    return spell;
+}
+
+Reading readBook(Character& character, const CharacterRules& rules, const GuildRules& guilds, int spell) {
+    if (spell < 1 || guilds.spellsPerSchool <= 0) {
+        return Reading::NoSkill;
+    }
+    const auto school = static_cast<std::size_t>((spell - 1) / guilds.spellsPerSchool);
+    const auto skill = school < guilds.schools.size() ? rules.skillIndex(guilds.schools[school]) : -1;
+    if (skill < 0 || static_cast<std::size_t>(skill) >= character.skills.size() ||
+        character.skills[static_cast<std::size_t>(skill)].mastery == Mastery::None) {
+        return Reading::NoSkill;
+    }
+    const auto at = static_cast<std::size_t>(spell) - 1;
+    if (character.spells.size() <= at) {
+        character.spells.resize(at + 1, 0);
+    }
+    if (character.spells[at] != 0) {
+        return Reading::Known;
+    }
+    character.spells[at] = 1;
+    return Reading::Learned;
+}
+
+} // namespace mm6r::rules

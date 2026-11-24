@@ -1,0 +1,27 @@
+#pragma once
+
+#include "mm6r/rules/character.h"
+#include "mm6r/rules/classes.h"
+#include "mm6r/rules/shop.h"
+
+#include <optional>
+
+namespace mm6r::data {
+struct Item;
+} // namespace mm6r::data
+
+namespace mm6r::rules {
+
+// The spell a spellbook teaches (its Mod1 "S<n>", ITEMS.TXT): 1 to 99;
+// nullopt for another item.
+[[nodiscard]] std::optional<int> bookSpell(const data::Item& item);
+
+// What reading a spellbook of `spell` does to `character` (08): it learns
+// the spell if it has the skill of the spell's school (the school by the
+// spell's number, `guilds.spellsPerSchool` a school in the order of
+// `guilds.schools`, whose names are skill keys); one that knows it, or
+// lacks the skill, learns nothing.
+enum class Reading : std::uint8_t { Learned, Known, NoSkill };
+Reading readBook(Character& character, const CharacterRules& rules, const GuildRules& guilds, int spell);
+
+} // namespace mm6r::rules

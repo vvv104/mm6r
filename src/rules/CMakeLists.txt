@@ -16,6 +16,7 @@ mm6r_add_module(rules
         travel.cpp
         trade.cpp
         shop.cpp
+        spells.cpp
     DEPS
         mm6r::core
         mm6r::data
