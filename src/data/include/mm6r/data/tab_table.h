@@ -51,4 +51,8 @@ private:
 // cell or one that holds anything else (the headers of the tables).
 [[nodiscard]] std::optional<int> cellNumber(std::string_view cell);
 
+// The number in a cell, whole or with a decimal point ("1.5"), spaces
+// around it allowed; nullopt otherwise.
+[[nodiscard]] std::optional<double> cellReal(std::string_view cell);
+
 } // namespace mm6r::data

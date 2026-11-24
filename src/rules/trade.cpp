@@ -3,6 +3,7 @@
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <charconv>
 #include <cmath>
 #include <format>
 #include <string>
@@ -195,6 +196,38 @@ std::optional<int> expertCost(const TradeRules& rules, std::string_view skill) n
         return std::nullopt;
     }
     return found->second;
+}
+
+std::optional<int> hallMaximumLevel(std::string_view note) {
+    const auto digit = note.find_first_of("0123456789");
+    if (digit == std::string_view::npos) {
+        return std::nullopt;
+    }
+    int value = 0;
+    std::from_chars(note.data() + digit, note.data() + note.size(), value);
+    return value;
+}
+
+TrainingOffer trainingOffer(const TradeRules& rules, const Character& character, double multiplier,
+                            std::optional<int> maximumLevel, int discount) {
+    TrainingOffer offer{.level = character.level + 1};
+    if (maximumLevel && character.level >= *maximumLevel) {
+        offer.kind = TrainingOffer::Kind::AtMaximum;
+        return offer;
+    }
+    const auto needed = experienceToTrain(rules, character.level);
+    if (character.experience < needed) {
+        offer.kind = TrainingOffer::Kind::NeedExperience;
+        offer.missingExperience = needed - character.experience;
+        return offer;
+    }
+    offer.cost = trainingCost(character.level, multiplier, discount);
+    return offer;
+}
+
+void train(const TradeRules& rules, Character& character) {
+    ++character.level;
+    character.skillPoints += skillPointsForLevel(rules, character.level);
 }
 
 Result<TradeRules> parseTradeRules(std::string_view json, std::string_view source) {

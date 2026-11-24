@@ -74,6 +74,21 @@ std::string_view TabTable::cell(std::size_t row, std::size_t column) const {
     return m_rows[row][column];
 }
 
+std::optional<double> cellReal(std::string_view cell) {
+    while (!cell.empty() && cell.front() == ' ') {
+        cell.remove_prefix(1);
+    }
+    while (!cell.empty() && cell.back() == ' ') {
+        cell.remove_suffix(1);
+    }
+    double value = 0.0;
+    const auto [end, error] = std::from_chars(cell.data(), cell.data() + cell.size(), value);
+    if (cell.empty() || error != std::errc{} || end != cell.data() + cell.size()) {
+        return std::nullopt;
+    }
+    return value;
+}
+
 std::optional<int> cellNumber(std::string_view cell) {
     while (!cell.empty() && cell.front() == ' ') {
         cell.remove_prefix(1);

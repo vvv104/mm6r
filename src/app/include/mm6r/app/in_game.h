@@ -21,6 +21,7 @@
 #include "mm6r/rules/journeys.h"
 #include "mm6r/rules/movement.h"
 #include "mm6r/rules/new_game.h"
+#include "mm6r/rules/trade.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -43,10 +44,13 @@ public:
           const rules::Travel& travel, const rules::Clock& clock, const rules::NewGame& newGame,
           rules::Journeys journeys = {}, rules::HousePictures housePictures = {},
           rules::CharacterRules characters = {}, const rules::PartyCreationRules& creation = {},
-          bool createParty = false);
+          bool createParty = false, rules::TradeRules trade = {});
 
     // Gives the party its characters, gold and food (an original save's, 08).
     void setParty(game::Party party);
+    // Puts the party at `position` on the current map facing `yaw` (radians,
+    // 0 east, counter-clockwise), as a save of the original keeps it (checks).
+    void placeParty(Vec3 position, float yaw);
 
     // Returns whether the event was used up: Escape in a house leaves it.
     bool handleEvent(const platform::Event& event);
@@ -70,9 +74,16 @@ private:
         std::string label;
         const rules::Journey* journey = nullptr; // a journey
         std::uint32_t event = 0;                 // else the topic
+        bool train = false;                      // else training in a hall
         std::size_t person = kNobody;            // else someone to turn to
     };
     [[nodiscard]] std::vector<Choice> choices() const;
+    // In a training hall: what it offers the selected character, its text,
+    // and training them (rules/trade.h).
+    [[nodiscard]] rules::TrainingOffer trainingOffer() const;
+    [[nodiscard]] std::string trainingText() const;
+    void trainSelected();
+    [[nodiscard]] int merchantDiscountOf(const rules::Character& character) const;
     // Whether the house the party is in is a stable or boat with routes.
     [[nodiscard]] bool offersJourneys() const;
 
@@ -131,6 +142,7 @@ private:
     std::size_t m_person = Choice::kNobody;     // of several people, the one picked
     Vec2 m_pointer{0.0f};                       // where the mouse is
     rules::CharacterRules m_characterRules;
+    rules::TradeRules m_trade;
     std::unique_ptr<CharacterWindow> m_characterWindow; // none if its layout did not read
     bool m_characterOpen = false;                       // C opens it, Escape closes it
     std::size_t m_character = 0;                        // the character it shows

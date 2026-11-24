@@ -15,6 +15,7 @@ constexpr std::size_t kPictureColumn = 4;
 constexpr std::size_t kNameColumn = 5;
 constexpr std::size_t kOwnerColumn = 6;
 constexpr std::size_t kTitleColumn = 7;
+constexpr std::size_t kMultiplierColumn = 12;
 constexpr std::size_t kFirstNoteColumn = 13;
 constexpr std::size_t kOpenColumn = 18;
 constexpr std::size_t kClosedColumn = 19;
@@ -52,6 +53,7 @@ HouseTable HouseTable::parse(const TabTable& table) {
         house.name = trimmed(table.cell(r, kNameColumn));
         house.owner = trimmed(table.cell(r, kOwnerColumn));
         house.title = trimmed(table.cell(r, kTitleColumn));
+        house.multiplier = cellReal(table.cell(r, kMultiplierColumn)).value_or(0.0);
         house.opens = cellNumber(table.cell(r, kOpenColumn));
         house.closes = cellNumber(table.cell(r, kClosedColumn));
         for (std::size_t n = 0; n < house.notes.size(); ++n) {

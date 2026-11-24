@@ -13,13 +13,16 @@
 
 #include <algorithm>
 #include <array>
+#include <charconv>
 #include <chrono>
 #include <cstdlib>
 #include <filesystem>
+#include <numbers>
 #include <optional>
 #include <span>
 #include <string>
 #include <string_view>
+#include <system_error>
 #include <utility>
 #include <vector>
 
@@ -36,6 +39,7 @@ struct Arguments {
     std::filesystem::path party;                  // a save of the original whose party plays
     std::vector<platform::Key> press;             // pressed once the game has started (checks)
     std::filesystem::path shot;                   // a frame saved there, then the game quits (checks)
+    std::optional<std::array<int, 4>> at;         // x, y, z and yaw (2048 a turn) to stand at (checks)
     bool valid = true;
 };
 
@@ -76,11 +80,28 @@ std::optional<std::vector<platform::Key>> parseKeys(std::string_view text) {
     return keys;
 }
 
+// The four whole numbers of --at=x,y,z,yaw.
+std::optional<std::array<int, 4>> parsePlace(std::string_view text) {
+    std::array<int, 4> values{};
+    for (std::size_t i = 0; i < values.size(); ++i) {
+        const auto comma = text.find(',');
+        const auto part = text.substr(0, comma);
+        const auto [end, error] = std::from_chars(part.data(), part.data() + part.size(), values.at(i));
+        if (error != std::errc{} || end != part.data() + part.size() ||
+            (comma == std::string_view::npos) != (i == 3)) {
+            return std::nullopt;
+        }
+        text = comma == std::string_view::npos ? std::string_view() : text.substr(comma + 1);
+    }
+    return values;
+}
+
 Arguments parseArguments(int argc, char** argv) {
     constexpr std::string_view kMapOption = "--map=";
     constexpr std::string_view kPartyOption = "--party=";
     constexpr std::string_view kPressOption = "--press=";
     constexpr std::string_view kShotOption = "--shot=";
+    constexpr std::string_view kAtOption = "--at=";
     Arguments result;
     for (const char* arg : std::span<char*>(argv, static_cast<std::size_t>(argc)).subspan(1)) {
         const std::string_view text(arg);
@@ -94,6 +115,9 @@ Arguments parseArguments(int argc, char** argv) {
             result.press = keys.value_or(std::vector<platform::Key>{});
         } else if (text.starts_with(kShotOption)) {
             result.shot = std::filesystem::path(text.substr(kShotOption.size()));
+        } else if (text.starts_with(kAtOption)) {
+            result.at = parsePlace(text.substr(kAtOption.size()));
+            result.valid = result.valid && result.at.has_value();
         } else if (!result.gameDir && !text.starts_with("-")) {
             result.gameDir = std::filesystem::path(text);
         } else {
@@ -174,7 +198,7 @@ int run(int argc, char** argv) {
     }
     auto game = InGame::start(catalog.value(), maps.value(), rules.movement, rules.travel, rules.clock,
                               rules.newGame, std::move(rules.journeys), std::move(rules.housePictures),
-                              rules.characters, rules.creation, args.party.empty());
+                              rules.characters, rules.creation, args.party.empty(), rules.trade);
     if (!game) {
         return fail(game.error());
     }
@@ -196,6 +220,14 @@ int run(int argc, char** argv) {
             return fail(party.error());
         }
         game.value()->setParty(std::move(party).value());
+    }
+
+    if (args.at) {
+        constexpr float kAngleUnitsPerTurn = 2048.0f;
+        const auto& at = *args.at;
+        game.value()->placeParty(
+            Vec3{static_cast<float>(at[0]), static_cast<float>(at[1]), static_cast<float>(at[2])},
+            static_cast<float>(at[3]) * 2.0f * std::numbers::pi_v<float> / kAngleUnitsPerTurn);
     }
 
     for (const auto key : args.press) {

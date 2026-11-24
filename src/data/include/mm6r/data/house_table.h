@@ -23,6 +23,7 @@ struct House {
     std::string name;         // 5: as the game shows it
     std::string owner;        // 6: the proprietor's name
     std::string title;        // 7: the proprietor's title
+    double multiplier = 0.0;  // 12: the factor of its prices (shops, guilds, halls; 08)
     // 18 and 19: the hours it opens and closes; none for houses always open.
     std::optional<int> opens;
     std::optional<int> closes;

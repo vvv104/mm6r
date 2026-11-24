@@ -1,6 +1,7 @@
 #pragma once
 
 #include "mm6r/core/result.h"
+#include "mm6r/rules/character.h"
 #include "mm6r/rules/classes.h"
 
 #include <array>
@@ -69,6 +70,26 @@ struct TradeRules {
 
 // What a teacher asks to make `skill` Expert; nullopt if not known.
 [[nodiscard]] std::optional<int> expertCost(const TradeRules& rules, std::string_view skill) noexcept;
+
+// The level a hall trains up to, from the note of its row in 2DEvents.txt
+// ("Max level = 15"); nullopt for none ("No Max") or a note without a number.
+[[nodiscard]] std::optional<int> hallMaximumLevel(std::string_view note);
+
+// What a hall offers a character: training to `level` for `cost`, or not
+// yet (`missingExperience` more needed), or no more (at the hall's maximum).
+struct TrainingOffer {
+    enum class Kind : std::uint8_t { Train, NeedExperience, AtMaximum };
+    Kind kind = Kind::Train;
+    int level = 0;
+    int cost = 0;
+    std::int64_t missingExperience = 0;
+};
+[[nodiscard]] TrainingOffer trainingOffer(const TradeRules& rules, const Character& character,
+                                          double multiplier, std::optional<int> maximumLevel, int discount);
+
+// Trains `character` a level: its level and the skill points of the new one
+// (the gold, hit and spell points are the caller's).
+void train(const TradeRules& rules, Character& character);
 
 // Reads `trade`, `training` and `teachers` from the text of a rules file;
 // every field is required. `source` names the file in errors.

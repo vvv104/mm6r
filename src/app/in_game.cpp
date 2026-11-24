@@ -43,6 +43,16 @@ constexpr std::size_t kNoJourneyText = 561;
 constexpr std::array<std::size_t, 7> kWeekdayText{222, 145, 230, 243, 227, 91, 188};
 constexpr std::size_t kFirstMonthText = 415;
 constexpr std::size_t kAmText = 472;
+// GLOBAL.TXT: a training hall's offer ("Train to level %d for %d gold"),
+// the experience missing ("You need %d more experience to train to level
+// %d"), a character at its maximum (two sentences), and too little gold.
+constexpr std::size_t kTrainText = 537;
+constexpr std::size_t kNeedExperienceText = 538;
+constexpr std::size_t kTeacherText = 536;
+constexpr std::size_t kCannotTrainText = 529;
+constexpr std::size_t kNoGoldText = 155;
+// The type of a training hall in 2DEvents.txt.
+constexpr std::string_view kTrainingHall = "Training";
 constexpr std::size_t kPmText = 473;
 
 // `pattern` (a string of GLOBAL.TXT) with its %d and %s filled with `values`
@@ -77,14 +87,22 @@ InGame::InGame(const assets::AssetCatalog& catalog, const game::MapSource& maps,
                const rules::Movement& movement, const rules::Travel& travel, const rules::Clock& clock)
     : m_catalog(&catalog), m_maps(&maps), m_world(maps, travel, clock), m_movement(movement) {}
 
+void InGame::placeParty(Vec3 position, float yaw) {
+    m_world.placeParty({.position = position, .yaw = yaw});
+    m_previous = m_world.party();
+    placeCamera();
+}
+
 core::Result<std::unique_ptr<InGame>>
 InGame::start(const assets::AssetCatalog& catalog, const game::MapSource& maps,
               const rules::Movement& movement, const rules::Travel& travel, const rules::Clock& clock,
               const rules::NewGame& newGame, rules::Journeys journeys, rules::HousePictures housePictures,
-              rules::CharacterRules characters, const rules::PartyCreationRules& creation, bool createParty) {
+              rules::CharacterRules characters, const rules::PartyCreationRules& creation, bool createParty,
+              rules::TradeRules trade) {
     std::unique_ptr<InGame> game(new InGame(catalog, maps, movement, travel, clock));
     game->m_journeys = std::move(journeys);
     game->m_characterRules = std::move(characters);
+    game->m_trade = std::move(trade);
     game->m_housePictures = std::move(housePictures);
     auto canvas = render::Canvas::create();
     if (!canvas) {
@@ -414,6 +432,10 @@ std::vector<InGame::Choice> InGame::choices() const {
         }
         return list;
     }
+    if (people[person].npc == nullptr && house->type == kTrainingHall) {
+        list.push_back({.label = trainingText(), .train = true});
+        return list;
+    }
     if (people[person].npc == nullptr) {
         const int today = m_world.clock().date().weekday;
         // Those that leave today, once their quest bit is set.
@@ -444,8 +466,64 @@ std::size_t InGame::talkingTo() const {
     return m_person < count ? m_person : Choice::kNobody;
 }
 
+rules::TrainingOffer InGame::trainingOffer() const {
+    const auto* house = m_world.house();
+    const auto& characters = m_world.roster().characters;
+    if (house == nullptr || m_world.selected() >= characters.size()) {
+        return {.kind = rules::TrainingOffer::Kind::AtMaximum};
+    }
+    const auto& character = characters[m_world.selected()];
+    return rules::trainingOffer(m_trade, character, house->multiplier,
+                                rules::hallMaximumLevel(house->notes[0]), merchantDiscountOf(character));
+}
+
+int InGame::merchantDiscountOf(const rules::Character& character) const {
+    const auto merchant = m_characterRules.skillIndex("merchant");
+    if (merchant < 0 || static_cast<std::size_t>(merchant) >= character.skills.size()) {
+        return 0;
+    }
+    return rules::merchantDiscount(m_trade, character.skills[static_cast<std::size_t>(merchant)]);
+}
+
+std::string InGame::trainingText() const {
+    const auto offer = trainingOffer();
+    const auto& text = m_maps->text();
+    switch (offer.kind) {
+    case rules::TrainingOffer::Kind::Train:
+        return filled(text.at(kTrainText), {std::to_string(offer.level), std::to_string(offer.cost)});
+    case rules::TrainingOffer::Kind::NeedExperience:
+        return filled(text.at(kNeedExperienceText),
+                      {std::to_string(offer.missingExperience), std::to_string(offer.level)});
+    case rules::TrainingOffer::Kind::AtMaximum:
+        break;
+    }
+    return std::format("{} {}", text.at(kTeacherText), text.at(kCannotTrainText));
+}
+
+void InGame::trainSelected() {
+    const auto offer = trainingOffer();
+    if (offer.kind != rules::TrainingOffer::Kind::Train) {
+        return;
+    }
+    auto& party = m_world.roster();
+    if (party.gold < offer.cost) {
+        m_message = std::string(m_maps->text().at(kNoGoldText));
+        m_messageSeconds = kTalkSeconds;
+        return;
+    }
+    party.gold -= offer.cost;
+    auto& character = party.characters[m_world.selected()];
+    rules::train(m_trade, character);
+    // Measured: a character trained has full hit and spell points.
+    const auto effects = rules::collectEffects(m_characterRules, m_maps->items(), character);
+    character.hitPoints = effects.fullHitPoints;
+    character.spellPoints = effects.fullSpellPoints;
+}
+
 void InGame::pick(const Choice& choice) {
-    if (choice.journey != nullptr) {
+    if (choice.train) {
+        trainSelected();
+    } else if (choice.journey != nullptr) {
         m_journey = choice;
     } else if (choice.person != Choice::kNobody) {
         m_person = choice.person;

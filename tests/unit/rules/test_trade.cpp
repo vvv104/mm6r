@@ -80,6 +80,31 @@ TEST_CASE("trade: training costs level × multiplier less the discount") {
     CHECK(skillPointsForLevel(rules, 15) == 6);
 }
 
+TEST_CASE("trade: a hall trains with the experience, up to its maximum") {
+    const auto rules = mm6Trade();
+    CHECK(mm6r::rules::hallMaximumLevel("Max level = 15") == 15);
+    CHECK(mm6r::rules::hallMaximumLevel("Max Level =100") == 100);
+    CHECK_FALSE(mm6r::rules::hallMaximumLevel("No Max").has_value());
+    mm6r::rules::Character c;
+    c.level = 2;
+    c.experience = 290; // measured: "You need 2710 more experience to train to level 3"
+    auto offer = trainingOffer(rules, c, 10.0, 15, 0);
+    CHECK(offer.kind == mm6r::rules::TrainingOffer::Kind::NeedExperience);
+    CHECK(offer.level == 3);
+    CHECK(offer.missingExperience == 2710);
+    c.level = 10;
+    c.experience = 1048576;
+    offer = trainingOffer(rules, c, 10.0, 15, 19);
+    CHECK(offer.kind == mm6r::rules::TrainingOffer::Kind::Train);
+    CHECK(offer.cost == 81);
+    train(rules, c);
+    CHECK(c.level == 11);
+    CHECK(c.skillPoints == 6);
+    c.level = 15;
+    CHECK(trainingOffer(rules, c, 10.0, 15, 0).kind == mm6r::rules::TrainingOffer::Kind::AtMaximum);
+    CHECK(trainingOffer(rules, c, 10.0, std::nullopt, 0).kind == mm6r::rules::TrainingOffer::Kind::Train);
+}
+
 TEST_CASE("trade: teachers make a skill Expert from level 4 for its price") {
     const auto rules = mm6Trade();
     CHECK(rules.expertLevel == 4);

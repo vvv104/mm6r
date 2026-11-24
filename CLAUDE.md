@@ -62,7 +62,7 @@ ctest --preset dev            # tests (with data: MM6R_DATA_PATH=/path/to/mm6)
 conan install . -pr:a conan/profiles/release --output-folder=build/release --build=missing
 cmake --preset release && cmake --build --preset release
 python scripts/check_repository.py   # no original data, no machine-specific paths
-./build/dev/apps/mm6r/mm6r [--map=d01.blv] [--party=save.mm6] [--press=C] [--shot=frame.png] [/path/to/mm6]   # run the game (a new game in New Sorpigal, or on --map; --party plays the party of an original save; --press presses keys at the start and --shot saves a frame and quits, for checks; data from the argument or MM6R_DATA_PATH; C the character window; Esc quits)
+./build/dev/apps/mm6r/mm6r [--map=d01.blv] [--party=save.mm6] [--at=x,y,z,yaw] [--press=C] [--shot=frame.png] [/path/to/mm6]   # run the game (a new game in New Sorpigal, or on --map; --party plays the party of an original save; --at puts it at a place of the map; --press presses keys at the start and --shot saves a frame and quits, for checks; data from the argument or MM6R_DATA_PATH; C the character window; Esc quits)
 ./build/dev/tools/mm6viewer/mm6viewer [--no-interface] [--hour=H] /path/to/mm6 [textures|icons|sprites|animations <name> | maps <name> [x y z yaw]]   # asset and map browser
 ```
 

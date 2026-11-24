@@ -87,6 +87,13 @@ TEST_CASE("TabTable rejects an unterminated quoted field") {
     CHECK(table.error().context.find("broken.txt") != std::string::npos);
 }
 
+TEST_CASE("cellReal reads numbers with a decimal point") {
+    CHECK(mm6r::data::cellReal("1.5") == doctest::Approx(1.5));
+    CHECK(mm6r::data::cellReal(" 10 ") == doctest::Approx(10.0));
+    CHECK_FALSE(mm6r::data::cellReal("Val").has_value());
+    CHECK_FALSE(mm6r::data::cellReal("").has_value());
+}
+
 TEST_CASE("cellNumber reads whole numbers and nothing else") {
     CHECK(mm6r::data::cellNumber("42") == 42);
     CHECK(mm6r::data::cellNumber(" 7 ") == 7);
