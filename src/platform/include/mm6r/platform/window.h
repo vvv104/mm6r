@@ -6,6 +6,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 
 struct SDL_Window;
 
@@ -46,6 +47,7 @@ enum class Key {
     C,
     D,
     E,
+    F,
     G,
     Q,
     R,
@@ -75,10 +77,16 @@ struct Event {
     u8 modifiers = 0;                       // KeyDown, KeyUp: Modifier bits
     IVec2 size{};                           // Resized: new size in pixels
     Vec2 position{};                        // MouseMoved: cursor position in pixels
+    Vec2 motion{};                          // MouseMoved: how far it moved, in pixels (also
+                                            // while the mouse is relative and the cursor hidden)
     MouseButton button = MouseButton::Left; // MouseDown, MouseUp
     Vec2 wheel{};                           // MouseWheel: x right, y away from the user
     std::string text{};                     // TextInput: UTF-8
 };
+
+// The key of a name in key settings and --press: a letter ("F"), Tab,
+// Enter, Escape, Space, Left, Right, Up, Down; nullopt for any other.
+[[nodiscard]] std::optional<Key> keyNamed(std::string_view name);
 
 // Next pending event of the application, if any. Never blocks. Requires a
 // live Platform.
@@ -115,6 +123,10 @@ public:
 
     // Starts delivering TextInput events for this window.
     void startTextInput() const;
+
+    // The mouse relative (free look): the cursor hidden and kept in the
+    // window, MouseMoved giving only how far it moved; or back to normal.
+    void setRelativeMouse(bool relative) const;
 
 private:
     explicit Window(SDL_Window* window) : m_window(window) {}

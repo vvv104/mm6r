@@ -2,6 +2,7 @@
 
 #include <glm/ext/matrix_clip_space.hpp>
 #include <glm/ext/matrix_transform.hpp>
+#include <glm/geometric.hpp>
 
 #include <algorithm>
 #include <cmath>
@@ -21,6 +22,14 @@ Vec3 Camera::forward() const {
 
 Vec3 Camera::right() const {
     return {std::sin(yaw), -std::cos(yaw), 0.0f};
+}
+
+Vec3 Camera::through(Vec2 point, float aspect) const {
+    const float tanHalf = std::tan(fieldOfView / 2.0f);
+    const Vec3 ahead = forward();
+    const Vec3 side = right();
+    const Vec3 up = glm::cross(side, ahead);
+    return glm::normalize(ahead + (side * (point.x * tanHalf * aspect)) + (up * (point.y * tanHalf)));
 }
 
 void Camera::move(float forwardAmount, float rightAmount, float upAmount) {

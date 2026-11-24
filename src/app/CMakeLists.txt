@@ -1,3 +1,5 @@
+find_package(nlohmann_json REQUIRED CONFIG)
+
 mm6r_add_module(app
     SOURCES
         app.cpp
@@ -24,3 +26,6 @@ mm6r_add_module(app
 # the source tree.
 target_compile_definitions(mm6r_app PRIVATE MM6R_RULES_DIR="${PROJECT_SOURCE_DIR}/rules"
     MM6R_UI_DIR="${PROJECT_SOURCE_DIR}/ui" MM6R_LANG_DIR="${PROJECT_SOURCE_DIR}/lang")
+
+# nlohmann/json reads the keys of the commands (ui/controls.json).
+target_link_libraries(mm6r_app PRIVATE nlohmann_json::nlohmann_json)

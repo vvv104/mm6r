@@ -79,6 +79,8 @@ TEST_CASE("platform: mouse events carry position, button and wheel") {
     motion.motion.type = SDL_EVENT_MOUSE_MOTION;
     motion.motion.x = 12.5f;
     motion.motion.y = 40.0f;
+    motion.motion.xrel = -3.0f;
+    motion.motion.yrel = 2.0f;
     EventQueue::push(motion);
 
     SDL_Event press{};
@@ -104,6 +106,8 @@ TEST_CASE("platform: mouse events carry position, button and wheel") {
     CHECK(moved->type == Event::Type::MouseMoved);
     CHECK(moved->position.x == doctest::Approx(12.5f));
     CHECK(moved->position.y == doctest::Approx(40.0f));
+    CHECK(moved->motion.x == doctest::Approx(-3.0f));
+    CHECK(moved->motion.y == doctest::Approx(2.0f));
 
     const auto down = pollEvent();
     REQUIRE(down.has_value());
@@ -119,6 +123,14 @@ TEST_CASE("platform: mouse events carry position, button and wheel") {
     REQUIRE(scrolled.has_value());
     CHECK(scrolled->type == Event::Type::MouseWheel);
     CHECK(scrolled->wheel.y == doctest::Approx(-2.0f));
+}
+
+TEST_CASE("platform: keys by their names") {
+    CHECK(mm6r::platform::keyNamed("F") == Key::F);
+    CHECK(mm6r::platform::keyNamed("Space") == Key::Space);
+    CHECK(mm6r::platform::keyNamed("Left") == Key::Left);
+    CHECK_FALSE(mm6r::platform::keyNamed("f").has_value());
+    CHECK_FALSE(mm6r::platform::keyNamed("F13").has_value());
 }
 
 TEST_CASE("platform: text input events carry UTF-8 text") {

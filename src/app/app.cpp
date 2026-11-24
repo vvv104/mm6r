@@ -43,25 +43,16 @@ struct Arguments {
     bool valid = true;
 };
 
-// The keys of --press=<keys>: letters, Tab, Enter, Escape, Space, Right, Up, Down, separated by commas.
+// The keys of --press=<keys>: names of platform::keyNamed, separated by commas.
 std::optional<std::vector<platform::Key>> parseKeys(std::string_view text) {
-    using platform::Key;
-    constexpr std::array<std::pair<std::string_view, Key>, 20> kNames = {{
-        {"A", Key::A},         {"C", Key::C},         {"D", Key::D},         {"E", Key::E},
-        {"G", Key::G},         {"Q", Key::Q},         {"R", Key::R},         {"S", Key::S},
-        {"V", Key::V},         {"W", Key::W},         {"X", Key::X},         {"Y", Key::Y},
-        {"Z", Key::Z},         {"Tab", Key::Tab},     {"Enter", Key::Enter}, {"Escape", Key::Escape},
-        {"Space", Key::Space}, {"Right", Key::Right}, {"Up", Key::Up},       {"Down", Key::Down},
-    }};
-    std::vector<Key> keys;
+    std::vector<platform::Key> keys;
     while (!text.empty()) {
         const auto comma = text.find(',');
-        const auto name = text.substr(0, comma);
-        const auto found = std::ranges::find(kNames, name, &std::pair<std::string_view, Key>::first);
-        if (found == kNames.end()) {
+        const auto key = platform::keyNamed(text.substr(0, comma));
+        if (!key) {
             return std::nullopt;
         }
-        keys.push_back(found->second);
+        keys.push_back(*key);
         text = comma == std::string_view::npos ? std::string_view() : text.substr(comma + 1);
     }
     return keys;
@@ -222,6 +213,7 @@ int run(int argc, char** argv) {
     bool running = true;
     bool shotAsked = false;
     std::size_t pressed = 0;
+    bool relativeMouse = false;
     while (running) {
         // --press: a key every half second from the start, so that what one
         // opens (a house) is there for the next; --shot: a frame once the
@@ -265,6 +257,10 @@ int run(int argc, char** argv) {
         last = now;
         if (auto updated = game.value()->update(delta); !updated) {
             return fail(updated.error());
+        }
+        if (const bool relative = game.value()->relativeMouse(); relative != relativeMouse) {
+            window.value()->setRelativeMouse(relative);
+            relativeMouse = relative;
         }
         renderer.value()->beginFrame(kClearColor);
         game.value()->draw(window.value()->pixelSize());

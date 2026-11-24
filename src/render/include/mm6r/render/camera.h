@@ -22,6 +22,10 @@ public:
 
     [[nodiscard]] Vec3 forward() const;
     [[nodiscard]] Vec3 right() const;
+    // The direction from the eye through a point of the view, `point` from
+    // -1 to 1 across it (x right, y up), the view `aspect` times as wide as
+    // high: what the pointer is on. (0, 0) is forward().
+    [[nodiscard]] Vec3 through(Vec2 point, float aspect) const;
 
     // Moves along the view direction, to the right, and up the world z axis.
     void move(float forwardAmount, float rightAmount, float upAmount);

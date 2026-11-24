@@ -211,6 +211,17 @@ InGame::start(const assets::AssetCatalog& catalog, const game::MapSource& maps,
         game->m_partyLayout = std::move(layout).value();
         game->m_partyPainter.emplace(catalog, *game->m_font, game->m_fontTexture);
     }
+    {
+        // The keys of the commands one may choose (08).
+        const auto file = std::filesystem::path(MM6R_UI_DIR) / "controls.json";
+        std::ifstream in(file, std::ios::binary);
+        const std::string text{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+        auto keys = parseControlKeys(text, file.generic_string());
+        if (!keys) {
+            return keys.error();
+        }
+        game->m_controls = Controls(keys.value());
+    }
     if (createParty) {
         auto screen = CreationScreen::open(
             catalog, std::filesystem::path(MM6R_UI_DIR) / "layouts" / "party_creation.json",
@@ -970,6 +981,44 @@ void InGame::pick(const Choice& choice) {
     }
 }
 
+Vec3 InGame::pointed() const {
+    if (m_controls.freeLook() || m_viewport.x <= 0 || m_viewport.y <= 0) {
+        return m_camera.forward();
+    }
+    const Vec2 point((2.0f * m_pointer.x / static_cast<float>(m_viewport.x)) - 1.0f,
+                     1.0f - (2.0f * m_pointer.y / static_cast<float>(m_viewport.y)));
+    return m_camera.through(point, m_aspect);
+}
+
+bool InGame::relativeMouse() const {
+    return m_controls.freeLook() && !m_creation && !m_characterOpen && m_world.house() == nullptr &&
+           m_world.openedChest() == nullptr;
+}
+
+void InGame::drawCrosshair(IVec2 viewport) {
+    // Four short bars round an empty middle, dark-edged to be seen on any ground.
+    const float scale = static_cast<float>(viewport.y) / kFrameHeight;
+    const Vec2 middle(static_cast<float>(viewport.x) / 2.0f, static_cast<float>(viewport.y) / 2.0f);
+    const float gap = 4.0f * scale;
+    const float length = 7.0f * scale;
+    const float width = std::max(1.0f, 1.5f * scale);
+    const float edge = std::max(1.0f, scale);
+    constexpr u32 kBar = 0xFFFFFFE0;
+    constexpr u32 kEdge = 0x00000090;
+    const std::array<std::pair<Vec2, Vec2>, 4> bars{{
+        {{middle.x - (width / 2.0f), middle.y - gap - length}, {width, length}},
+        {{middle.x - (width / 2.0f), middle.y + gap}, {width, length}},
+        {{middle.x - gap - length, middle.y - (width / 2.0f)}, {length, width}},
+        {{middle.x + gap, middle.y - (width / 2.0f)}, {length, width}},
+    }};
+    for (const auto& [at, size] : bars) {
+        m_canvas->fill(at - Vec2(edge), size + Vec2(2.0f * edge), kEdge);
+    }
+    for (const auto& [at, size] : bars) {
+        m_canvas->fill(at, size, kBar);
+    }
+}
+
 bool InGame::handleEvent(const platform::Event& event) {
     using Type = platform::Event::Type;
     if (event.type == Type::MouseMoved) {
@@ -1030,6 +1079,12 @@ bool InGame::handleEvent(const platform::Event& event) {
             }
         }
         if (event.type == Type::MouseDown && event.button == platform::MouseButton::Left && clickParty()) {
+            return true;
+        }
+        // A click elsewhere acts on what the pointer (or, in free look, the
+        // cross) is on, as Space does on what is ahead.
+        if (event.type == Type::MouseDown && event.button == platform::MouseButton::Left) {
+            m_world.act(m_camera.position, pointed(), m_movement.reach);
             return true;
         }
         if (event.type == Type::KeyDown && event.key == platform::Key::C && m_characterWindow) {
@@ -1196,9 +1251,9 @@ core::Result<void> InGame::update(float seconds) {
         }
     }
     placeCamera();
-    // The hint of what the middle of the view is on, and the texts events
-    // showed, each for a few seconds.
-    m_hint = m_world.hint(m_camera.position, m_camera.forward(), m_movement.reach).value_or(std::string{});
+    // The hint of what the cross in the middle (free look) or the pointer is
+    // on, and the texts events showed, each for a few seconds.
+    m_hint = m_world.hint(m_camera.position, pointed(), m_movement.reach).value_or(std::string{});
     m_messageSeconds = std::max(0.0f, m_messageSeconds - seconds);
     for (auto& text : m_world.takeMessages()) {
         m_message = std::move(text);
@@ -1267,6 +1322,7 @@ void InGame::draw(IVec2 viewport) {
         m_aspect = static_cast<float>(viewport.x) / static_cast<float>(viewport.y);
     }
     m_canvas->begin(viewport);
+    m_viewport = viewport;
     if (m_creation) {
         m_creation->draw(*m_canvas, viewport);
         return;
@@ -1289,6 +1345,9 @@ void InGame::draw(IVec2 viewport) {
                             centre, kRadius * scale, scale);
         }
         drawChest(viewport);
+        if (relativeMouse()) {
+            drawCrosshair(viewport);
+        }
     }
     if (m_partyLayout) {
         drawParty(viewport);

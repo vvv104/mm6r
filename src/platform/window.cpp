@@ -2,9 +2,11 @@
 
 #include <SDL3/SDL.h>
 
+#include <array>
 #include <bit>
 #include <cstdint>
 #include <string_view>
+#include <utility>
 
 namespace mm6r::platform {
 
@@ -86,6 +88,8 @@ Key translateKey(SDL_Keycode key) {
         return Key::D;
     case SDLK_E:
         return Key::E;
+    case SDLK_F:
+        return Key::F;
     case SDLK_G:
         return Key::G;
     case SDLK_Q:
@@ -161,7 +165,8 @@ std::optional<Event> translate(const SDL_Event& event) {
     case SDL_EVENT_MOUSE_MOTION: {
         const float density = pixelDensity(event.motion.windowID);
         return Event{.type = Event::Type::MouseMoved,
-                     .position = {event.motion.x * density, event.motion.y * density}};
+                     .position = {event.motion.x * density, event.motion.y * density},
+                     .motion = {event.motion.xrel * density, event.motion.yrel * density}};
     }
     case SDL_EVENT_MOUSE_BUTTON_DOWN:
     case SDL_EVENT_MOUSE_BUTTON_UP: {
@@ -186,6 +191,23 @@ std::optional<Event> translate(const SDL_Event& event) {
 
 } // namespace
 
+std::optional<Key> keyNamed(std::string_view name) {
+    constexpr std::array<std::pair<std::string_view, Key>, 22> kNames = {{
+        {"A", Key::A},           {"C", Key::C},         {"D", Key::D},       {"E", Key::E},
+        {"F", Key::F},           {"G", Key::G},         {"Q", Key::Q},       {"R", Key::R},
+        {"S", Key::S},           {"V", Key::V},         {"W", Key::W},       {"X", Key::X},
+        {"Y", Key::Y},           {"Z", Key::Z},         {"Tab", Key::Tab},   {"Enter", Key::Enter},
+        {"Escape", Key::Escape}, {"Space", Key::Space}, {"Left", Key::Left}, {"Right", Key::Right},
+        {"Up", Key::Up},         {"Down", Key::Down},
+    }};
+    for (const auto& [known, key] : kNames) {
+        if (known == name) {
+            return key;
+        }
+    }
+    return std::nullopt;
+}
+
 std::optional<Event> pollEvent() {
     SDL_Event event;
     while (SDL_PollEvent(&event)) {
@@ -208,6 +230,10 @@ float Window::displayScale() const {
 
 void Window::startTextInput() const {
     SDL_StartTextInput(m_window);
+}
+
+void Window::setRelativeMouse(bool relative) const {
+    SDL_SetWindowRelativeMouseMode(m_window, relative);
 }
 
 Result<NativeWindow> Window::nativeWindow() const {

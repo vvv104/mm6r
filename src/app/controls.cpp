@@ -1,9 +1,33 @@
 #include "mm6r/app/controls.h"
 
+#include <nlohmann/json.hpp>
+
 #include <array>
+#include <format>
+#include <string>
 #include <utility>
 
 namespace mm6r::app {
+
+core::Result<ControlKeys> parseControlKeys(std::string_view json, std::string_view source) {
+    const auto parsed = nlohmann::json::parse(json, nullptr, false);
+    if (parsed.is_discarded() || !parsed.is_object()) {
+        return core::makeError("a JSON object is required", std::string(source));
+    }
+    ControlKeys keys;
+    for (const auto& [name, out] : {std::pair{"freeLook", &keys.freeLook}}) {
+        const auto it = parsed.find(name);
+        if (it == parsed.end()) {
+            continue;
+        }
+        const auto key = it->is_string() ? platform::keyNamed(it->get<std::string>()) : std::nullopt;
+        if (!key) {
+            return core::makeError("the name of a key is required", std::format("{}: {}", source, name));
+        }
+        *out = *key;
+    }
+    return keys;
+}
 
 void Controls::handle(const platform::Event& event) {
     using platform::Event;
@@ -31,20 +55,15 @@ void Controls::handle(const platform::Event& event) {
         if (down && event.key == Key::Space) {
             m_act = true;
         }
+        if (down && event.key == m_keys.freeLook) {
+            m_freeLook = !m_freeLook;
+        }
         break;
     }
-    case Event::Type::MouseDown:
-    case Event::Type::MouseUp:
-        if (event.button == platform::MouseButton::Right) {
-            m_looking = event.type == Event::Type::MouseDown;
-        }
-        break;
     case Event::Type::MouseMoved:
-        if (m_looking && m_hasMouse) {
-            m_look -= (event.position - m_mouse) * kLookSpeed;
+        if (m_freeLook) {
+            m_look -= event.motion * kLookSpeed;
         }
-        m_mouse = event.position;
-        m_hasMouse = true;
         break;
     default:
         break;
@@ -57,10 +76,6 @@ void Controls::release(const platform::Event& event) {
     case Event::Type::KeyUp:
     case Event::Type::MouseUp:
         handle(event);
-        break;
-    case Event::Type::MouseMoved:
-        m_mouse = event.position;
-        m_hasMouse = true;
         break;
     default:
         break;

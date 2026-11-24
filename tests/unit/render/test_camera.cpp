@@ -2,7 +2,10 @@
 
 #include <doctest/doctest.h>
 #include <glm/ext/scalar_constants.hpp>
+#include <glm/geometric.hpp>
 #include <glm/vec4.hpp>
+
+#include <cmath>
 
 using mm6r::Vec3;
 using mm6r::render::Camera;
@@ -32,6 +35,23 @@ TEST_CASE("render: camera directions follow yaw and pitch") {
     CHECK(camera.pitch < kQuarter);
     CHECK(camera.forward().z > 0.99f);
     CHECK(camera.right().z == doctest::Approx(0.0f));
+}
+
+TEST_CASE("render: the ray through a point of the view") {
+    Camera camera;
+    camera.turn(0.3f, 0.2f);
+    checkVec(camera.through({0.0f, 0.0f}, 1.5f), camera.forward());
+    // The right edge of the view is half its width of field off forward.
+    const Vec3 edge = camera.through({1.0f, 0.0f}, 1.5f);
+    const float half = std::atan(std::tan(camera.fieldOfView / 2.0f) * 1.5f);
+    CHECK(glm::dot(edge, camera.forward()) == doctest::Approx(std::cos(half)).epsilon(1e-4));
+    CHECK(glm::dot(edge, camera.right()) > 0.0f);
+    // The top: up from forward, half the field of view.
+    const Vec3 top = camera.through({0.0f, 1.0f}, 1.5f);
+    CHECK(glm::dot(top, camera.forward()) ==
+          doctest::Approx(std::cos(camera.fieldOfView / 2.0f)).epsilon(1e-4));
+    CHECK(top.z > camera.forward().z);
+    CHECK(glm::length(top) == doctest::Approx(1.0f));
 }
 
 TEST_CASE("render: camera moves along its axes and the world z") {

@@ -66,6 +66,10 @@ public:
     // The world and the HUD, between Renderer::beginFrame and endFrame.
     void draw(IVec2 viewport);
 
+    // Whether the mouse is to be relative, its cursor hidden: free look on
+    // while the party is out in the world (no house, window or chest open).
+    [[nodiscard]] bool relativeMouse() const;
+
 private:
     InGame(const assets::AssetCatalog& catalog, const game::MapSource& maps, const rules::Movement& movement,
            const rules::Travel& travel, const rules::Clock& clock);
@@ -157,6 +161,7 @@ private:
     game::Placement m_previous; // of the party before its last step
     render::Camera m_camera;
     float m_aspect = 16.0f / 9.0f;
+    IVec2 m_viewport{0};             // the size of the last frame drawn
     double m_mapSeconds = 0.0;       // since the current map was entered
     std::string m_hint;              // of what the middle of the view is on
     std::string m_message;           // the last text an event showed
@@ -195,6 +200,11 @@ private:
     // Draws the party over the world; a click on a portrait picks its
     // character, on the one picked opens the character window.
     void drawParty(IVec2 viewport);
+    // The cross in the middle of the view while free look is on.
+    void drawCrosshair(IVec2 viewport);
+    // The direction from the eye of what is pointed at: the middle of the
+    // view in free look, the pointer else.
+    [[nodiscard]] Vec3 pointed() const;
     bool clickParty();
 
     // Handles `event` while the creation screen is shown.
