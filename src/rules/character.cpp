@@ -328,6 +328,7 @@ Result<Character> importCharacter(const data::SavedCharacter& saved, const Chara
         c.skills[i] = {.level = saved.skillLevel(i), .mastery = static_cast<Mastery>(mastery)};
     }
     c.spells.assign(saved.spells.begin(), saved.spells.end());
+    c.awards = saved.awards;
     c.items.reserve(saved.items.size());
     for (const auto& item : saved.items) {
         c.items.push_back({.number = item.number,

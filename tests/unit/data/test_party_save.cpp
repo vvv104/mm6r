@@ -51,6 +51,7 @@ TEST_CASE("parsePartySave reads the party and its characters") {
     put<std::uint8_t>(bytes, c + 0x60 + 24, 0x81);             // Bodybuilding 1, Master
     put<std::uint8_t>(bytes, c + 0x60 + 6, 1);                 // Mace 1
     put<std::uint8_t>(bytes, c + 0xBF + 66, 1);                // spell 67
+    put<std::uint8_t>(bytes, c + 0x7F + 8, 0x80);              // award 64 (measured order)
     put<std::int32_t>(bytes, c + 0x144 + 28, 84);              // item 2: number
     put<std::uint32_t>(bytes, c + 0x144 + 28 + 20, 1);         // its flags
     put<std::int32_t>(bytes, c + 0x105C + 0x7C, 2);            // cell 3 of row 2
@@ -87,6 +88,9 @@ TEST_CASE("parsePartySave reads the party and its characters") {
     CHECK(serena.skillMastery(6) == 1);
     CHECK(serena.skillMastery(0) == 0);
     CHECK(serena.spells[66] == 1);
+    CHECK(serena.hasAward(64));
+    CHECK_FALSE(serena.hasAward(71));
+    CHECK_FALSE(serena.hasAward(63));
     REQUIRE(serena.items.size() == SavedCharacter::kItems);
     CHECK(serena.items[1].number == 84);
     CHECK(serena.items[1].flags == 1);

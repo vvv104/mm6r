@@ -70,8 +70,12 @@ struct Character {
     std::int64_t experience = 0;
     int birthYear = 0;
     int skillPoints = 0;
-    std::vector<SkillLevel> skills;            // by the index of CharacterRules::skills
-    std::vector<std::uint8_t> spells;          // 1 for each spell known, by its number - 1
+    std::vector<SkillLevel> skills;        // by the index of CharacterRules::skills
+    std::vector<std::uint8_t> spells;      // 1 for each spell known, by its number - 1
+    std::array<std::uint8_t, 64> awards{}; // as saves keep them (data::SavedCharacter::hasAward)
+    [[nodiscard]] bool hasAward(std::size_t award) const noexcept {
+        return award / 8 < awards.size() && (awards[award / 8] & (0x80U >> (award % 8))) != 0;
+    }
     std::vector<CharacterItem> items;          // what `inventory` and `equipment` name, by index + 1
     std::array<std::int32_t, 126> inventory{}; // the bag, 14 × 9 cells (03)
     std::array<std::int32_t, kEquipmentSlots> equipment{}; // index + 1 of `items`, 0 none

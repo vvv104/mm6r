@@ -39,6 +39,7 @@ struct SavedCharacter {
     static constexpr std::size_t kSize = 0x161C;
     static constexpr std::size_t kSkills = 31;
     static constexpr std::size_t kSpells = 100;
+    static constexpr std::size_t kAwardBytes = 64;
     static constexpr std::size_t kItems = 138;
     static constexpr std::size_t kInventoryCells = 126; // 14 × 9
     static constexpr std::size_t kConditions = 17;
@@ -57,7 +58,13 @@ struct SavedCharacter {
     // 0x80 Master (measured in the original).
     std::array<std::uint8_t, kSkills> skills{};
     std::array<std::uint8_t, kSpells> spells{}; // 1: knows spell n + 1 (Spells.txt)
-    std::vector<SavedItem> items;               // items[i] is the item i + 1 that cells and slots name
+    // The awards (Awards.txt): award n is the bit 0x80 >> (n mod 8) of byte
+    // n / 8 (measured on awards 56, 64 and 71).
+    std::array<std::uint8_t, kAwardBytes> awards{};
+    [[nodiscard]] bool hasAward(std::size_t award) const noexcept {
+        return award / 8 < awards.size() && (awards[award / 8] & (0x80U >> (award % 8))) != 0;
+    }
+    std::vector<SavedItem> items; // items[i] is the item i + 1 that cells and slots name
     // Per cell of the bag, by rows: i + 1 for the cell where item i + 1
     // starts, -(1 + that cell) for the other cells it covers, 0 empty.
     std::array<std::int32_t, kInventoryCells> inventory{};
