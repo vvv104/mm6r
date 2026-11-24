@@ -159,7 +159,8 @@ void ShopView::drawClose(render::Canvas& canvas, float scale) {
     }
     const Vec2 size = Vec2(button->size()) * scale;
     const auto& [corner, box] = m_box;
-    const Vec2 at(corner.x + box.x - (size.x / 2.0f), corner.y - (size.y / 2.0f));
+    constexpr Vec2 kExitAt{385.0f, 309.0f};
+    const Vec2 at = corner + (kExitAt * scale);
     const std::array<render::Canvas::Quad, 1> quad{{{.position = at, .size = size}}};
     canvas.draw(*button, quad);
     m_close = {at, size};

@@ -102,6 +102,11 @@ private:
     [[nodiscard]] static std::pair<Vec2, Vec2> boxArea(IVec2 viewport);
     [[nodiscard]] std::string shopSays();
     void shopClick();
+    // Selling in a shop: what would be sold (the item in the hand, else the one
+    // under the pointer in the bag of the window), selling it, and the events.
+    [[nodiscard]] const rules::CharacterItem* sellable() const;
+    void sellPointed();
+    bool handleSell(const platform::Event& event);
     [[nodiscard]] std::string itemName(const rules::CharacterItem& item) const;
     // A teacher's topic (rules::teacherTopic): the first pick says the offer
     // or why not, the same pick again teaches.

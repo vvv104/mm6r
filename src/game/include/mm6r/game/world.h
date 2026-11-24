@@ -161,6 +161,8 @@ public:
     // The character the party acts through (0 to 3).
     void select(std::size_t character) noexcept { m_selected = character; }
     [[nodiscard]] std::size_t selected() const noexcept { return m_selected; }
+    // Puts `item` into a bag, the selected character's first (else the party's bag()).
+    void putAway(const rules::CharacterItem& item) { stow(item); }
     // Whether the party carries an item of `number`: in a bag, worn, or in `bag()`.
     [[nodiscard]] bool carries(std::int32_t number) const;
 

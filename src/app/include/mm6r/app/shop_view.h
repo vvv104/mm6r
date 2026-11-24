@@ -49,8 +49,9 @@ public:
     [[nodiscard]] std::optional<std::size_t> goodsAt(Vec2 point) const;
     [[nodiscard]] std::optional<std::size_t> cellAt(Vec2 point) const;
     // The way out of the box drawn last: the original's exit button (buttexi1)
-    // over its top right corner, at `scale` (screen pixels to the original's);
-    // whether `point` is on it.
+    // at its bottom right, where the character window has it (385, 309 of its
+    // 460 x 344), at `scale` (screen pixels to the original's); whether
+    // `point` is on it.
     void drawClose(render::Canvas& canvas, float scale);
     [[nodiscard]] bool closeAt(Vec2 point) const;
 
