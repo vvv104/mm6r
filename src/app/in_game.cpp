@@ -155,6 +155,7 @@ InGame::start(const assets::AssetCatalog& catalog, const game::MapSource& maps,
     game->m_trade = std::move(trade);
     game->m_shops = std::move(shops);
     game->m_shopView = std::make_unique<ShopView>(catalog);
+    game->m_minimap = std::make_unique<Minimap>(catalog);
     game->m_housePictures = std::move(housePictures);
     auto canvas = render::Canvas::create();
     if (!canvas) {
@@ -1244,6 +1245,17 @@ void InGame::draw(IVec2 viewport) {
         drawShop(viewport);
     } else {
         m_view->draw(m_camera, viewport, m_mapSeconds, m_world.clock().hour(), m_options);
+        // The map at the top right, under the gold; outdoors only for now.
+        if (m_minimap && m_world.outdoor() != nullptr) {
+            constexpr float kRadius = 56.0f;
+            constexpr float kMargin = 8.0f;
+            constexpr float kTopRow = 58.0f;
+            const float scale = static_cast<float>(viewport.y) / kFrameHeight;
+            const Vec2 centre(static_cast<float>(viewport.x) - ((kRadius + kMargin) * scale),
+                              (kTopRow + kRadius) * scale);
+            m_minimap->draw(*m_canvas, m_world.mapFile(), m_world.party().position, m_world.party().yaw,
+                            centre, kRadius * scale, scale);
+        }
         drawChest(viewport);
     }
     if (m_partyLayout) {
