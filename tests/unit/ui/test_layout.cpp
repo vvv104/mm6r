@@ -69,6 +69,22 @@ TEST_CASE("parseLayout reads a tree of widgets") {
     CHECK(mm6r::ui::findNode(root, "none") == nullptr);
 }
 
+TEST_CASE("parseLayout reads arcs and oval images") {
+    const auto layout = parseLayout(R"({"children": [
+        {"type": "image", "image": "face", "oval": true},
+        {"type": "arc", "align": "right", "thickness": 4, "span": 60, "valueFrom": "hp"}]})",
+                                    "arc.json");
+    REQUIRE(layout.ok());
+    const auto& children = layout.value().children;
+    REQUIRE(children.size() == 2);
+    CHECK(children[0].oval);
+    CHECK(children[1].type == Node::Type::Arc);
+    CHECK(children[1].align == Node::Align::Right);
+    CHECK(children[1].thickness == doctest::Approx(4.0f));
+    CHECK(children[1].span == doctest::Approx(60.0f));
+    CHECK(parseLayout(R"({"thickness": -1})", "a.json").error().context == "a.json: thickness");
+}
+
 TEST_CASE("parseLayout names the field that is wrong") {
     const auto context = [](const char* json) { return parseLayout(json, "w.json").error().context; };
     CHECK(context("[") == "w.json");

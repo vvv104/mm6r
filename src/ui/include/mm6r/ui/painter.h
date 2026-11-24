@@ -27,7 +27,10 @@ public:
               const Bindings& bindings);
 
 private:
-    const render::Texture* icon(const std::string& name, bool colorKey);
+    const render::Texture* icon(const std::string& name, bool colorKey, bool oval = false);
+    // The band of an arc node of `size` pixels, made once for each size.
+    const render::Texture& arc(const Node& node, Vec2 size, float scale);
+    void drawArc(render::Canvas& canvas, const Placed& placed, float scale, const Bindings& bindings);
     void drawGrid(render::Canvas& canvas, const Placed& grid, float scale, const Bindings& bindings);
 
     const assets::AssetCatalog* m_catalog;

@@ -27,7 +27,11 @@ struct Node {
     // list, whose <list>.count, <list>.<n>.icon and <list>.<n>.cell bindings
     // give each item's icon and top left cell; an item covers the cells of
     // its icon (rules::shapeOfIcon) and is drawn at its size in their middle.
-    enum class Type : std::uint8_t { Panel, Image, Label, Button, Stack, Bar, Grid };
+    // An Arc is a Bar along the edge of the oval inscribed in its size: on
+    // the side `align` names (left or right), `thickness` units wide inwards,
+    // `span` degrees above and below the oval's middle, filled from the
+    // bottom over a dark track (ui/shapes.h).
+    enum class Type : std::uint8_t { Panel, Image, Label, Button, Stack, Bar, Grid, Arc };
     enum class Align : std::uint8_t { Left, Center, Right };
 
     Type type = Type::Panel;
@@ -42,6 +46,9 @@ struct Node {
     std::string valueFrom;  // a Bar: the binding of its share, 0 to 1; a Grid: its list
     std::string offsetFrom; // a binding giving "x,y" in place of `offset`; empty: none
     bool natural = false;   // an Image drawn at its icon's size (times the scale), not `size`
+    bool oval = false;      // an Image or Button shown as the oval inscribed in it, without corners
+    float thickness = 0.0f; // an Arc: its width, in units
+    float span = 70.0f;     // an Arc: degrees above and below the oval's middle
     std::string text;       // what a Label shows: "@key" a string of lang/*.json, "{path}" a binding
     Align align = Align::Left;
     std::uint32_t color = 0xFFFFFFFF; // 0xRRGGBBAA
@@ -55,12 +62,13 @@ struct Node {
 };
 
 // Reads a layout: a JSON object for the root node. Fields of a node: `type`
-// (panel, image, label, button, stack, bar, grid), `id`, `anchor` and `pivot` (two numbers or
+// (panel, image, label, button, stack, bar, grid, arc), `id`, `anchor` and `pivot` (two numbers or
 // one of topLeft, top, topRight, left, center, right, bottomLeft, bottom,
 // bottomRight), `offset` and `size` (two numbers), `image`, `imageFrom`, `text`, `align`
 // (left, center, right), `color` ("#RRGGBB" or "#RRGGBBAA"), `command`,
 // `colorFrom` and `colors` (names to colours), `after`, `colorKey`, `valueFrom`, `offsetFrom`, `natural`,
-// `visible`, `visibleIf`, `children`. `source` names it in errors, with the path of the field.
+// `oval`, `thickness`, `span`, `visible`, `visibleIf`, `children`. `source` names it in errors, with the path
+// of the field.
 [[nodiscard]] core::Result<Node> parseLayout(std::string_view json, std::string_view source);
 
 // A colour "#RRGGBB" or "#RRGGBBAA" as 0xRRGGBBAA; nullopt for anything else.

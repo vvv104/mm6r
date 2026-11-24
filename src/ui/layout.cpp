@@ -15,7 +15,8 @@ using core::Result;
 
 namespace {
 
-constexpr std::array<std::pair<std::string_view, Node::Type>, 7> kTypes = {{
+constexpr std::array<std::pair<std::string_view, Node::Type>, 8> kTypes = {{
+    {"arc", Node::Type::Arc},
     {"grid", Node::Type::Grid},
     {"bar", Node::Type::Bar},
     {"panel", Node::Type::Panel},
@@ -150,12 +151,20 @@ Result<Node> readNode(const nlohmann::json& json, const std::string& where) {
     }
     for (const auto& [name, out] :
          {std::pair{"visible", &node.visible}, std::pair{"colorKey", &node.colorKey},
-          std::pair{"natural", &node.natural}}) {
+          std::pair{"natural", &node.natural}, std::pair{"oval", &node.oval}}) {
         if (const auto it = field(name); it != json.end()) {
             if (!it->is_boolean()) {
                 return makeError("true or false is required", at(name));
             }
             *out = it->get<bool>();
+        }
+    }
+    for (const auto& [name, out] : {std::pair{"thickness", &node.thickness}, std::pair{"span", &node.span}}) {
+        if (const auto it = field(name); it != json.end()) {
+            if (!it->is_number() || it->get<float>() < 0.0f) {
+                return makeError("a number from 0 is required", at(name));
+            }
+            *out = it->get<float>();
         }
     }
     if (const auto it = field("children"); it != json.end()) {

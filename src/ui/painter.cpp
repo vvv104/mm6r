@@ -1,26 +1,72 @@
 #include "mm6r/ui/painter.h"
 
 #include "mm6r/rules/inventory.h"
+#include "mm6r/ui/shapes.h"
 
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdlib>
+#include <format>
 #include <string>
 
 namespace mm6r::ui {
 
-const render::Texture* Painter::icon(const std::string& name, bool colorKey) {
-    const auto key = colorKey ? name + "#key" : name;
+const render::Texture* Painter::icon(const std::string& name, bool colorKey, bool oval) {
+    const auto key = name + (colorKey ? "#key" : "") + (oval ? "#oval" : "");
     auto found = m_icons.find(key);
     if (found == m_icons.end()) {
-        const auto image = m_catalog->icon(name, colorKey);
+        auto image = m_catalog->icon(name, colorKey);
+        if (image && oval) {
+            maskOval(image.value());
+        }
         found = m_icons
                     .emplace(key, image ? render::Texture(image.value(), render::Texture::Filter::Linear)
                                         : render::Texture())
                     .first;
     }
     return found->second.valid() ? &found->second : nullptr;
+}
+
+const render::Texture& Painter::arc(const Node& node, Vec2 size, float scale) {
+    const auto width = static_cast<u32>(std::max(1.0f, std::round(size.x)));
+    const auto height = static_cast<u32>(std::max(1.0f, std::round(size.y)));
+    const auto side = node.align == Node::Align::Right ? ArcSide::Right : ArcSide::Left;
+    const float thickness = node.thickness * scale;
+    const auto key = std::format("#arc:{}x{}:{}:{}:{}", width, height, thickness,
+                                 side == ArcSide::Right ? 'r' : 'l', node.span);
+    auto found = m_icons.find(key);
+    if (found == m_icons.end()) {
+        found = m_icons
+                    .emplace(key, render::Texture(ovalArc(width, height, thickness, side, node.span),
+                                                  render::Texture::Filter::Linear))
+                    .first;
+    }
+    return found->second;
+}
+
+void Painter::drawArc(render::Canvas& canvas, const Placed& placed, float scale, const Bindings& bindings) {
+    const auto& node = *placed.node;
+    float share = 0.0f;
+    if (const auto value = bindings ? bindings(node.valueFrom) : std::nullopt) {
+        share = std::clamp(static_cast<float>(std::atof(value->c_str())), 0.0f, 1.0f);
+    }
+    const auto& band = arc(node, placed.size, scale);
+    // The dark track, then the share of the band from its bottom.
+    constexpr u32 kTrack = 0x000000A0;
+    const std::array<render::Canvas::Quad, 1> track{{{.position = placed.position, .size = placed.size}}};
+    canvas.draw(band, track, kTrack);
+    if (share <= 0.0f) {
+        return;
+    }
+    const auto [top, bottom] = arcRows(node.span);
+    const float from = bottom - ((bottom - top) * share);
+    const std::array<render::Canvas::Quad, 1> filled{
+        {{.position = {placed.position.x, placed.position.y + (placed.size.y * from)},
+          .size = {placed.size.x, placed.size.y * (1.0f - from)},
+          .uvMin = {0.0f, from},
+          .uvMax = {1.0f, 1.0f}}}};
+    canvas.draw(band, filled, colourOf(node, bindings));
 }
 
 void Painter::drawGrid(render::Canvas& canvas, const Placed& grid, float scale, const Bindings& bindings) {
@@ -41,7 +87,8 @@ void Painter::drawGrid(render::Canvas& canvas, const Placed& grid, float scale, 
         const auto shape = rules::shapeOfIcon(texture->size().x, texture->size().y);
         const int column = index % kGridColumns;
         const int row = index / kGridColumns;
-        const Vec2 corner = grid.position + (Vec2(static_cast<float>(column), static_cast<float>(row)) * cell);
+        const Vec2 corner =
+            grid.position + (Vec2(static_cast<float>(column), static_cast<float>(row)) * cell);
         const Vec2 room(static_cast<float>(shape.columns) * cell.x, static_cast<float>(shape.rows) * cell.y);
         const Vec2 size = Vec2(texture->size()) * scale;
         const std::array<render::Canvas::Quad, 1> quad{
@@ -64,13 +111,16 @@ void Painter::draw(render::Canvas& canvas, const std::vector<Placed>& placed, fl
         case Node::Type::Grid:
             drawGrid(canvas, p, scale, bindings);
             break;
+        case Node::Type::Arc:
+            drawArc(canvas, p, scale, bindings);
+            break;
         case Node::Type::Image:
         case Node::Type::Button: {
             auto name = node.image;
             if (!node.imageFrom.empty() && bindings) {
                 name = bindings(node.imageFrom).value_or(std::string());
             }
-            if (const auto* texture = name.empty() ? nullptr : icon(name, node.colorKey)) {
+            if (const auto* texture = name.empty() ? nullptr : icon(name, node.colorKey, node.oval)) {
                 const Vec2 size = node.natural ? Vec2(texture->size()) * scale : p.size;
                 const std::array<render::Canvas::Quad, 1> quad{{{.position = p.position, .size = size}}};
                 canvas.draw(*texture, quad, node.color);
