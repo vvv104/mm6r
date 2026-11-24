@@ -5,57 +5,74 @@
 #include "mm6r/game/world.h"
 #include "mm6r/platform/window.h"
 
+#include <array>
+#include <cstddef>
+#include <initializer_list>
 #include <optional>
 #include <string_view>
+#include <utility>
+#include <vector>
 
 namespace mm6r::app {
 
-// What a command is bound to: a key, a mouse button, or nothing.
-struct Binding {
+// One key or one mouse button.
+struct Input {
     std::optional<platform::Key> key;
     std::optional<platform::MouseButton> button;
-
-    [[nodiscard]] static Binding ofKey(platform::Key key) { return {.key = key, .button = std::nullopt}; }
-    [[nodiscard]] static Binding ofButton(platform::MouseButton button) {
-        return {.key = std::nullopt, .button = button};
-    }
-
-    // Whether `event` presses (KeyDown, MouseDown) what this is bound to.
-    [[nodiscard]] bool pressedBy(const platform::Event& event) const;
-    // Whether `event` presses or lets go of it; `down` is which.
-    [[nodiscard]] bool changedBy(const platform::Event& event, bool& down) const;
 };
 
-// What the commands one may choose are bound to (ui/controls.json, 08).
+// What a command is bound to: any of a list of keys and mouse buttons, or
+// nothing.
+struct Binding {
+    std::vector<Input> inputs;
+
+    [[nodiscard]] static Binding ofKeys(std::initializer_list<platform::Key> keys);
+    [[nodiscard]] static Binding ofKey(platform::Key key) { return ofKeys({key}); }
+    [[nodiscard]] static Binding ofButton(platform::MouseButton button);
+
+    // Whether `event` presses (KeyDown, MouseDown) one of the inputs.
+    [[nodiscard]] bool pressedBy(const platform::Event& event) const;
+    // Which input `event` presses or lets go of, if any; `down` is which.
+    [[nodiscard]] std::optional<std::size_t> changedBy(const platform::Event& event, bool& down) const;
+};
+
+// What the commands are bound to (ui/controls.json, 08): every key but
+// Escape may be chosen.
 struct ControlKeys {
+    // Held: the party walks, strafes, turns and jumps while one is down.
+    Binding forward = Binding::ofKeys({platform::Key::W, platform::Key::Up});
+    Binding back = Binding::ofKeys({platform::Key::S, platform::Key::Down});
+    Binding strafeLeft = Binding::ofKey(platform::Key::A);
+    Binding strafeRight = Binding::ofKey(platform::Key::D);
+    Binding turnLeft = Binding::ofKeys({platform::Key::Q, platform::Key::Left});
+    Binding turnRight = Binding::ofKeys({platform::Key::E, platform::Key::Right});
+    Binding jump = Binding::ofKey(platform::Key::Space);
+    // Pressed.
     Binding freeLook = Binding::ofKey(platform::Key::CapsLock);           // free look on and off
     Binding action = Binding::ofButton(platform::MouseButton::Left);      // act on what is pointed at
     Binding castCombat = Binding::ofButton(platform::MouseButton::Right); // cast a combat spell at it
     Binding castNonCombat;                                                // cast a spell not of combat
-    Binding turnLeft = Binding::ofKey(platform::Key::Q);
-    Binding turnRight = Binding::ofKey(platform::Key::E);
-    Binding jump = Binding::ofKey(platform::Key::Space);
-    Binding fullscreen = Binding::ofKey(platform::Key::F11); // full screen and back
+    Binding nextCharacter = Binding::ofKey(platform::Key::Tab);           // select the next who can act
+    Binding characterWindow = Binding::ofKey(platform::Key::C); // the character window, open and shut
+    Binding rest = Binding::ofKey(platform::Key::R);            // wait a day (until the rest window)
+    Binding fullscreen = Binding::ofKey(platform::Key::F11);    // full screen and back
 };
 
-// The bindings of a JSON object of command names (freeLook, action,
-// castCombat, castNonCombat, turnLeft, turnRight, jump, fullscreen) to the name of a key
-// (platform::keyNamed), of a mouse button (MouseLeft, MouseRight,
-// MouseMiddle) or null for none; a command left out keeps its binding.
+// The bindings of a JSON object of command names (the fields of
+// ControlKeys) to the name of a key (platform::keyNamed) or of a mouse
+// button (MouseLeft, MouseRight, MouseMiddle), a list of them, or null for
+// none; a command left out keeps its binding. Escape is not bound.
 [[nodiscard]] core::Result<ControlKeys> parseControlKeys(std::string_view json, std::string_view source);
 
 // What the keys and the mouse ask of the party in the game (08-gameplay-
-// systems.md; the user's design, the rest of the layout an open question):
-// W and S or the up and down arrows walk forward and back, A and D strafe,
-// the left and right arrows and the turn keys (Q, E) turn, the jump key
-// (Space) jumps. The free look key turns free look on and off (off at the
-// start): while it is on the mouse turns the party and tilts the view; while
-// it is off the mouse moves the pointer and the view stays. Action (the only
-// way to act) and the casts are asked for on what is pointed at, in either
-// mode.
+// systems.md; the user's design): the held commands walk, strafe, turn and
+// jump. The free look key turns free look on and off (off at the start):
+// while it is on the mouse turns the party and tilts the view; while it is
+// off the mouse moves the pointer and the view stays. Action (the only way
+// to act) and the casts are asked for on what is pointed at, in either mode.
 class Controls {
 public:
-    explicit Controls(ControlKeys keys = {}) : m_keys(keys) {}
+    explicit Controls(ControlKeys keys = {}) : m_keys(std::move(keys)) {}
 
     // Radians of turn per pixel the mouse moves.
     static constexpr float kLookSpeed = 0.004f;
@@ -63,8 +80,7 @@ public:
     void handle(const platform::Event& event);
 
     // While the party does nothing of itself (in a house): lets go of the
-    // keys and buttons let go and follows the pointer, but presses nothing
-    // and does not look.
+    // keys and buttons let go, but presses nothing and does not look.
     void release(const platform::Event& event);
 
     // The motion asked for by the keys held now.
@@ -88,20 +104,15 @@ public:
     [[nodiscard]] const ControlKeys& keys() const noexcept { return m_keys; }
 
 private:
-    bool m_forward = false;
-    bool m_back = false;
-    bool m_upArrow = false;
-    bool m_downArrow = false;
-    bool m_left = false;
-    bool m_right = false;
-    bool m_turnLeft = false;
-    bool m_turnRight = false;
-    bool m_jump = false;
+    // The held commands, in this order.
+    enum Held : std::size_t { Forward, Back, StrafeLeft, StrafeRight, TurnLeft, TurnRight, Jump, kHeld };
+    [[nodiscard]] std::array<const Binding*, kHeld> heldBindings() const;
+    [[nodiscard]] bool held(Held command) const;
+
+    std::array<std::vector<bool>, kHeld> m_held; // by command, by input
     bool m_action = false;
     bool m_castCombat = false;
     bool m_castNonCombat = false;
-    bool m_turnLeftKey = false;
-    bool m_turnRightKey = false;
     bool m_freeLook = false;
     ControlKeys m_keys;
     Vec2 m_look{0.0f};

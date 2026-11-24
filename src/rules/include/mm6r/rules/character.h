@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -120,6 +121,16 @@ struct EffectSummary {
 // of `items` (ITEMS.TXT).
 [[nodiscard]] EffectSummary collectEffects(const CharacterRules& rules, const data::ItemTable& items,
                                            const Character& character);
+
+// Whether `character` can act under `rules` (no condition that keeps it
+// from acting; recovery after an action is to come with combat, M8).
+[[nodiscard]] bool canAct(const Character& character, const CharacterRules& rules);
+
+// The next of `characters` after `from`, left to right and round again to
+// the leftmost, that can act; `from` itself if no other can and it can;
+// nullopt if none can.
+[[nodiscard]] std::optional<std::size_t> nextAble(std::span<const Character> characters,
+                                                  const CharacterRules& rules, std::size_t from);
 
 // The age of `character` in `year`, without and with its bonus.
 [[nodiscard]] int baseAge(const Character& character, int year) noexcept;

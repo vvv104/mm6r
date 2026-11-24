@@ -448,11 +448,19 @@ bool InGame::handleCreation(const platform::Event& event) {
 bool InGame::handleCharacterWindow(const platform::Event& event) {
     using Type = platform::Event::Type;
     m_controls.release(event);
+    const auto& keys = m_controls.keys();
+    if (keys.characterWindow.pressedBy(event)) {
+        m_characterOpen = false;
+        return true;
+    }
+    if (keys.nextCharacter.pressedBy(event)) {
+        // In the window every character is shown in turn, whatever its condition.
+        m_character = (m_character + 1) % m_world.roster().characters.size();
+        return true;
+    }
     if (event.type == Type::KeyDown) {
-        if (event.key == platform::Key::Escape || event.key == platform::Key::C) {
+        if (event.key == platform::Key::Escape) {
             m_characterOpen = false;
-        } else if (event.key == platform::Key::Tab) {
-            m_character = (m_character + 1) % m_world.roster().characters.size();
         } else if (event.key == platform::Key::Right) {
             // Not in the original: the pages also turn by keys.
             m_characterWindow->nextPage();
@@ -1029,9 +1037,9 @@ bool InGame::handleEvent(const platform::Event& event) {
         m_pointer = event.position;
         m_pointerMoved = true;
     }
-    // R waits a day, the hour kept, outside and in a house: temporary, until
-    // the rest window of M7 (08-gameplay-systems.md).
-    if (event.type == Type::KeyDown && event.key == platform::Key::R) {
+    // Rest waits a day, the hour kept, outside and in a house: temporary,
+    // until the rest window of M7 (08-gameplay-systems.md).
+    if (m_controls.keys().rest.pressedBy(event)) {
         m_world.wait(game::GameClock::kMinutesPerDay);
         m_choice = 0;
         return true;
@@ -1041,6 +1049,16 @@ bool InGame::handleEvent(const platform::Event& event) {
     }
     if (m_characterOpen && m_characterWindow) {
         return handleCharacterWindow(event);
+    }
+    // Tab selects the next character who can act, out in the world, in a
+    // house (who buys) and at a chest (who takes).
+    if (m_controls.keys().nextCharacter.pressedBy(event)) {
+        if (const auto next =
+                rules::nextAble(m_world.roster().characters, m_characterRules, m_world.selected())) {
+            m_world.select(*next);
+            m_character = *next; // the ring and the window follow, as a click on the face
+        }
+        return true;
     }
     // An open chest: a click takes what is under the pointer, Escape closes it.
     if (m_world.openedChest() != nullptr && m_world.house() == nullptr) {
@@ -1082,7 +1100,7 @@ bool InGame::handleEvent(const platform::Event& event) {
         if (event.type == Type::MouseDown && event.button == platform::MouseButton::Left && clickParty()) {
             return true;
         }
-        if (event.type == Type::KeyDown && event.key == platform::Key::C && m_characterWindow) {
+        if (m_controls.keys().characterWindow.pressedBy(event) && m_characterWindow) {
             m_characterOpen = true;
             m_characterWindow->reset();
             m_controls.release(event);

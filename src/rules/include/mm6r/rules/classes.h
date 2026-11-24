@@ -131,6 +131,7 @@ struct CharacterRules {
     std::vector<StatisticStep> effects; // by `from`, highest first, the last from 0
     std::vector<ConditionDef> conditions;
     std::vector<std::size_t> conditionPriority; // indices of `conditions`, the one shown first
+    std::vector<std::size_t> conditionsUnable;  // indices of `conditions` under which one cannot act
     int goodConditionText = 0;                  // the name of no condition in GLOBAL.TXT
     CharacterLimits limits;
     ItemBonusRules itemBonuses;
@@ -138,6 +139,9 @@ struct CharacterRules {
     // The main condition among those `active` (by index of `conditions`):
     // the first of `conditionPriority` that is; nullopt if none.
     [[nodiscard]] std::optional<std::size_t> mainCondition(std::span<const bool> active) const;
+    // Whether a character with the conditions `active` can act: none of
+    // `conditionsUnable` is.
+    [[nodiscard]] bool canAct(std::span<const bool> active) const;
 
     // The effect of a statistic of `value`; below every step, that of the last.
     [[nodiscard]] int effectOf(int value) const noexcept;

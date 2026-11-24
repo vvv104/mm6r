@@ -133,24 +133,47 @@ TEST_CASE("Controls: the left button acts, the right casts, once a press") {
     CHECK(bound.takeCastNonCombat());
 }
 
+TEST_CASE("Controls: a held command lasts while any of its keys is down") {
+    Controls controls;
+    controls.handle(key(Key::W, true));
+    controls.handle(key(Key::Up, true));
+    controls.handle(key(Key::W, false));
+    CHECK(controls.motion().forward == doctest::Approx(1.0f)); // Up still down
+    controls.handle(key(Key::Up, false));
+    CHECK(controls.motion().forward == doctest::Approx(0.0f));
+}
+
 TEST_CASE("Controls: the keys of the commands from JSON") {
     const auto keys = mm6r::app::parseControlKeys(
         R"({"freeLook": "Tab", "action": "Space", "castNonCombat": "MouseMiddle", "castCombat": null})",
         "controls.json");
     REQUIRE(keys);
-    CHECK(keys.value().freeLook.key == Key::Tab);
-    CHECK(keys.value().action.key == Key::Space);
-    CHECK_FALSE(keys.value().action.button.has_value());
-    CHECK(keys.value().castNonCombat.button == MouseButton::Middle);
-    CHECK_FALSE(keys.value().castCombat.key.has_value());
-    CHECK_FALSE(keys.value().castCombat.button.has_value());
+    CHECK(keys.value().freeLook.pressedBy(key(Key::Tab, true)));
+    CHECK(keys.value().action.pressedBy(key(Key::Space, true)));
+    CHECK_FALSE(keys.value().action.pressedBy(button(MouseButton::Left, true)));
+    CHECK(keys.value().castNonCombat.pressedBy(button(MouseButton::Middle, true)));
+    CHECK(keys.value().castCombat.inputs.empty());
     const auto kept = mm6r::app::parseControlKeys("{}", "controls.json");
     REQUIRE(kept);
-    CHECK(kept.value().freeLook.key == Key::CapsLock);
-    CHECK(kept.value().action.button == MouseButton::Left);
-    CHECK(kept.value().castCombat.button == MouseButton::Right);
-    CHECK(kept.value().turnLeft.key == Key::Q);
-    CHECK(kept.value().fullscreen.key == Key::F11);
+    const auto& k = kept.value();
+    CHECK(k.freeLook.pressedBy(key(Key::CapsLock, true)));
+    CHECK(k.action.pressedBy(button(MouseButton::Left, true)));
+    CHECK(k.castCombat.pressedBy(button(MouseButton::Right, true)));
+    CHECK(k.turnLeft.pressedBy(key(Key::Q, true)));
+    CHECK(k.turnLeft.pressedBy(key(Key::Left, true)));
+    CHECK(k.forward.pressedBy(key(Key::W, true)));
+    CHECK(k.forward.pressedBy(key(Key::Up, true)));
+    CHECK(k.fullscreen.pressedBy(key(Key::F11, true)));
+    CHECK(k.nextCharacter.pressedBy(key(Key::Tab, true)));
+    CHECK(k.characterWindow.pressedBy(key(Key::C, true)));
+    CHECK(k.rest.pressedBy(key(Key::R, true)));
+    // A list of inputs; Escape is never bound.
+    const auto list = mm6r::app::parseControlKeys(R"({"forward": ["Up", "MouseMiddle"]})", "controls.json");
+    REQUIRE(list);
+    CHECK(list.value().forward.pressedBy(button(MouseButton::Middle, true)));
+    CHECK_FALSE(list.value().forward.pressedBy(key(Key::W, true)));
+    CHECK_FALSE(mm6r::app::parseControlKeys(R"({"rest": "Escape"})", "controls.json"));
+    CHECK_FALSE(mm6r::app::parseControlKeys(R"({"forward": ["Up", "Nope"]})", "controls.json"));
     CHECK_FALSE(mm6r::app::parseControlKeys(R"({"freeLook": "Nope"})", "controls.json"));
     CHECK_FALSE(mm6r::app::parseControlKeys(R"({"freeLook": 5})", "controls.json"));
     CHECK_FALSE(mm6r::app::parseControlKeys("[", "controls.json"));

@@ -90,6 +90,7 @@ Format: question · what it affects · how to find out · status. A closed quest
 | Inventory grid size | 08 |
 | Is character race used in MM6 | 08 |
 | Shop restock and respawn periods | 08 |
+| Which conditions keep a character from acting (taken: eradicated, stoned, dead, unconscious, asleep, paralyzed, `conditionsUnable`); whether afraid or insane do too — in the original: Tab with such a character | 08 |
 
 ## Enhanced mode (resolved in M12, recorded as ADRs)
 

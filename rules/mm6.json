@@ -126,6 +126,7 @@
   ],
   "conditionGoodText": 98,
   "conditionPriority": ["eradicated", "stoned", "dead", "unconscious", "asleep", "paralyzed", "disease3", "poison3", "disease2", "poison2", "disease1", "poison1", "insane", "drunk", "afraid", "weak", "cursed"],
+  "conditionsUnable": ["eradicated", "stoned", "dead", "unconscious", "asleep", "paralyzed"],
   "characterLimits": {"minimumDamage": 1, "minimumArmorClass": 0, "minimumSpellPoints": 0, "twoHandedExtraDice": 1},
   "trade": {
     "merchant": {"base": 7, "perLevel": [3, 4, 5]},

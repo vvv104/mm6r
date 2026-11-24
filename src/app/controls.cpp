@@ -2,6 +2,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include <algorithm>
 #include <array>
 #include <format>
 #include <string>
@@ -9,31 +10,44 @@
 
 namespace mm6r::app {
 
-bool Binding::pressedBy(const platform::Event& event) const {
-    bool down = false;
-    return changedBy(event, down) && down;
+Binding Binding::ofKeys(std::initializer_list<platform::Key> keys) {
+    Binding binding;
+    for (const auto key : keys) {
+        binding.inputs.push_back({.key = key, .button = std::nullopt});
+    }
+    return binding;
 }
 
-bool Binding::changedBy(const platform::Event& event, bool& down) const {
+Binding Binding::ofButton(platform::MouseButton button) {
+    Binding binding;
+    binding.inputs.push_back({.key = std::nullopt, .button = button});
+    return binding;
+}
+
+bool Binding::pressedBy(const platform::Event& event) const {
+    bool down = false;
+    return changedBy(event, down).has_value() && down;
+}
+
+std::optional<std::size_t> Binding::changedBy(const platform::Event& event, bool& down) const {
     using Type = platform::Event::Type;
-    if ((event.type == Type::KeyDown || event.type == Type::KeyUp) && key && event.key == *key) {
-        down = event.type == Type::KeyDown;
-        return true;
+    const bool isKey = event.type == Type::KeyDown || event.type == Type::KeyUp;
+    const bool isButton = event.type == Type::MouseDown || event.type == Type::MouseUp;
+    for (std::size_t i = 0; i < inputs.size(); ++i) {
+        const auto& input = inputs[i];
+        if ((isKey && input.key && event.key == *input.key) ||
+            (isButton && input.button && event.button == *input.button)) {
+            down = event.type == Type::KeyDown || event.type == Type::MouseDown;
+            return i;
+        }
     }
-    if ((event.type == Type::MouseDown || event.type == Type::MouseUp) && button && event.button == *button) {
-        down = event.type == Type::MouseDown;
-        return true;
-    }
-    return false;
+    return std::nullopt;
 }
 
 namespace {
 
-// The binding of a name: a key, a mouse button, or none for null.
-std::optional<Binding> bindingNamed(const nlohmann::json& value) {
-    if (value.is_null()) {
-        return Binding{};
-    }
+// The input of a name: a mouse button or a key, Escape not.
+std::optional<Input> inputNamed(const nlohmann::json& value) {
     if (!value.is_string()) {
         return std::nullopt;
     }
@@ -45,13 +59,37 @@ std::optional<Binding> bindingNamed(const nlohmann::json& value) {
     }};
     for (const auto& [known, button] : kButtons) {
         if (known == name) {
-            return Binding::ofButton(button);
+            return Input{.key = std::nullopt, .button = button};
         }
     }
-    if (const auto key = platform::keyNamed(name)) {
-        return Binding::ofKey(*key);
+    if (const auto key = platform::keyNamed(name); key && *key != platform::Key::Escape) {
+        return Input{.key = *key, .button = std::nullopt};
     }
     return std::nullopt;
+}
+
+// The binding of a name, a list of names, or none for null.
+std::optional<Binding> bindingNamed(const nlohmann::json& value) {
+    Binding binding;
+    if (value.is_null()) {
+        return binding;
+    }
+    if (!value.is_array()) {
+        const auto input = inputNamed(value);
+        if (!input) {
+            return std::nullopt;
+        }
+        binding.inputs.push_back(*input);
+        return binding;
+    }
+    for (const auto& item : value) {
+        const auto input = inputNamed(item);
+        if (!input) {
+            return std::nullopt;
+        }
+        binding.inputs.push_back(*input);
+    }
+    return binding;
 }
 
 } // namespace
@@ -62,92 +100,83 @@ core::Result<ControlKeys> parseControlKeys(std::string_view json, std::string_vi
         return core::makeError("a JSON object is required", std::string(source));
     }
     ControlKeys keys;
-    for (const auto& [name, out] :
-         {std::pair{"freeLook", &keys.freeLook}, std::pair{"action", &keys.action},
-          std::pair{"castCombat", &keys.castCombat}, std::pair{"castNonCombat", &keys.castNonCombat},
-          std::pair{"turnLeft", &keys.turnLeft}, std::pair{"turnRight", &keys.turnRight},
-          std::pair{"jump", &keys.jump}, std::pair{"fullscreen", &keys.fullscreen}}) {
+    for (const auto& [name, out] : {
+             std::pair{"forward", &keys.forward},
+             std::pair{"back", &keys.back},
+             std::pair{"strafeLeft", &keys.strafeLeft},
+             std::pair{"strafeRight", &keys.strafeRight},
+             std::pair{"turnLeft", &keys.turnLeft},
+             std::pair{"turnRight", &keys.turnRight},
+             std::pair{"jump", &keys.jump},
+             std::pair{"freeLook", &keys.freeLook},
+             std::pair{"action", &keys.action},
+             std::pair{"castCombat", &keys.castCombat},
+             std::pair{"castNonCombat", &keys.castNonCombat},
+             std::pair{"nextCharacter", &keys.nextCharacter},
+             std::pair{"characterWindow", &keys.characterWindow},
+             std::pair{"rest", &keys.rest},
+             std::pair{"fullscreen", &keys.fullscreen},
+         }) {
         const auto it = parsed.find(name);
         if (it == parsed.end()) {
             continue;
         }
-        const auto binding = bindingNamed(*it);
+        auto binding = bindingNamed(*it);
         if (!binding) {
-            return core::makeError("the name of a key or a mouse button, or null, is required",
-                                   std::format("{}: {}", source, name));
+            return core::makeError(
+                "the name of a key (not Escape) or a mouse button, a list of them, or null, is required",
+                std::format("{}: {}", source, name));
         }
-        *out = *binding;
+        *out = std::move(*binding);
     }
     return keys;
 }
 
+std::array<const Binding*, Controls::kHeld> Controls::heldBindings() const {
+    return {&m_keys.forward,  &m_keys.back,      &m_keys.strafeLeft, &m_keys.strafeRight,
+            &m_keys.turnLeft, &m_keys.turnRight, &m_keys.jump};
+}
+
+bool Controls::held(Held command) const {
+    return std::ranges::any_of(m_held.at(command), [](bool down) { return down; });
+}
+
 void Controls::handle(const platform::Event& event) {
-    using platform::Event;
-    using platform::Key;
-    // The commands one may bind, to keys or mouse buttons.
     if (m_keys.freeLook.pressedBy(event)) {
         m_freeLook = !m_freeLook;
     }
     m_action = m_action || m_keys.action.pressedBy(event);
     m_castCombat = m_castCombat || m_keys.castCombat.pressedBy(event);
     m_castNonCombat = m_castNonCombat || m_keys.castNonCombat.pressedBy(event);
-    for (const auto& [binding, held] :
-         {std::pair{&m_keys.turnLeft, &m_turnLeftKey}, std::pair{&m_keys.turnRight, &m_turnRightKey},
-          std::pair{&m_keys.jump, &m_jump}}) {
+    // Each input of a held command is held on its own: letting go of one
+    // keeps the command while another is down.
+    const auto bindings = heldBindings();
+    for (std::size_t command = 0; command < kHeld; ++command) {
         bool down = false;
-        if (binding->changedBy(event, down)) {
-            *held = down;
+        if (const auto input = bindings.at(command)->changedBy(event, down)) {
+            auto& inputs = m_held.at(command);
+            inputs.resize(bindings.at(command)->inputs.size());
+            inputs.at(*input) = down;
         }
     }
-    switch (event.type) {
-    case Event::Type::KeyDown:
-    case Event::Type::KeyUp: {
-        const bool down = event.type == Event::Type::KeyDown;
-        const std::array<std::pair<Key, bool*>, 8> keys{{
-            {Key::W, &m_forward},
-            {Key::Up, &m_upArrow},
-            {Key::S, &m_back},
-            {Key::Down, &m_downArrow},
-            {Key::A, &m_left},
-            {Key::D, &m_right},
-            {Key::Left, &m_turnLeft},
-            {Key::Right, &m_turnRight},
-        }};
-        for (const auto& [k, held] : keys) {
-            if (event.key == k) {
-                *held = down;
-            }
-        }
-        break;
-    }
-    case Event::Type::MouseMoved:
-        if (m_freeLook) {
-            m_look -= event.motion * kLookSpeed;
-        }
-        break;
-    default:
-        break;
+    if (event.type == platform::Event::Type::MouseMoved && m_freeLook) {
+        m_look -= event.motion * kLookSpeed;
     }
 }
 
 void Controls::release(const platform::Event& event) {
     using platform::Event;
-    switch (event.type) {
-    case Event::Type::KeyUp:
-    case Event::Type::MouseUp:
+    if (event.type == Event::Type::KeyUp || event.type == Event::Type::MouseUp) {
         handle(event);
-        break;
-    default:
-        break;
     }
 }
 
 game::MotionInput Controls::motion() const {
     const auto axis = [](bool plus, bool minus) { return (plus ? 1.0f : 0.0f) - (minus ? 1.0f : 0.0f); };
-    return {.forward = axis(m_forward || m_upArrow, m_back || m_downArrow),
-            .strafe = axis(m_right, m_left),
-            .turn = axis(m_turnLeft || m_turnLeftKey, m_turnRight || m_turnRightKey),
-            .jump = m_jump};
+    return {.forward = axis(held(Forward), held(Back)),
+            .strafe = axis(held(StrafeRight), held(StrafeLeft)),
+            .turn = axis(held(TurnLeft), held(TurnRight)),
+            .jump = held(Jump)};
 }
 
 bool Controls::takeAction() {

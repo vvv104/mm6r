@@ -319,20 +319,25 @@ Result<void> readConditions(const nlohmann::json& root, std::string_view source,
         }
         rules.goodConditionText = good->get<int>();
     }
-    const auto priority = root.find("conditionPriority");
-    if (priority != root.end()) {
-        const auto where = std::format("{}: conditionPriority", source);
-        if (!priority->is_array()) {
+    // Lists of conditions by their keys: their indices in `conditions`.
+    for (const auto& [name, out] : {std::pair{"conditionPriority", &rules.conditionPriority},
+                                    std::pair{"conditionsUnable", &rules.conditionsUnable}}) {
+        const auto list = root.find(name);
+        if (list == root.end()) {
+            continue;
+        }
+        const auto where = std::format("{}: {}", source, name);
+        if (!list->is_array()) {
             return makeError("an array of conditions is required", where);
         }
-        for (const auto& key : *priority) {
+        for (const auto& key : *list) {
             const auto found = key.is_string() ? std::ranges::find(rules.conditions, key.get<std::string>(),
                                                                    &ConditionDef::key)
                                                : rules.conditions.end();
             if (found == rules.conditions.end()) {
                 return makeError("a condition of `conditions` is required", where);
             }
-            rules.conditionPriority.push_back(static_cast<std::size_t>(found - rules.conditions.begin()));
+            out->push_back(static_cast<std::size_t>(found - rules.conditions.begin()));
         }
     }
     return {};
@@ -525,6 +530,11 @@ std::optional<std::size_t> CharacterRules::mainCondition(std::span<const bool> a
         }
     }
     return std::nullopt;
+}
+
+bool CharacterRules::canAct(std::span<const bool> active) const {
+    return std::ranges::none_of(conditionsUnable,
+                                [&](std::size_t index) { return index < active.size() && active[index]; });
 }
 
 Result<CharacterRules> parseCharacterRules(std::string_view json, std::string_view source) {

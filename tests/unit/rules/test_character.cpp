@@ -8,6 +8,8 @@
 
 #include <filesystem>
 #include <ostream>
+#include <string_view>
+#include <vector>
 
 using mm6r::rules::Character;
 using mm6r::rules::CharacterRules;
@@ -186,4 +188,39 @@ TEST_CASE("importCharacter reorders the statistics of a save and reads the skill
     CHECK(mm6r::rules::age(c.value(), 1165) == 25);
     saved.classIndex = 18;
     CHECK_FALSE(mm6r::rules::importCharacter(saved, rules).ok());
+}
+
+TEST_CASE("Tab's order: the next who can act, left to right and round again") {
+    const auto loaded = mm6r::rules::loadCharacterRules(std::filesystem::path(MM6R_RULES_DIR) / "mm6.json");
+    REQUIRE(loaded.ok());
+    const auto& rules = loaded.value();
+    std::vector<mm6r::rules::Character> party(4);
+    const auto conditionOf = [&](std::string_view key) {
+        for (std::size_t i = 0; i < rules.conditions.size(); ++i) {
+            if (rules.conditions[i].key == key) {
+                return i;
+            }
+        }
+        FAIL("no condition ", key);
+        return std::size_t{0};
+    };
+    CHECK(mm6r::rules::nextAble(party, rules, 0) == 1);
+    CHECK(mm6r::rules::nextAble(party, rules, 3) == 0); // round again to the leftmost
+    party[1].conditions.at(conditionOf("dead")) = 1;
+    party[2].conditions.at(conditionOf("asleep")) = 1;
+    CHECK(mm6r::rules::nextAble(party, rules, 0) == 3); // past the dead and the sleeping
+    party[2].conditions.at(conditionOf("asleep")) = 0;
+    party[2].conditions.at(conditionOf("drunk")) = 1; // drunk still acts
+    CHECK(mm6r::rules::nextAble(party, rules, 0) == 2);
+    for (const auto* key : {"stoned", "unconscious", "paralyzed", "eradicated"}) {
+        mm6r::rules::Character one;
+        one.conditions.at(conditionOf(key)) = 1;
+        CHECK_FALSE(mm6r::rules::canAct(one, rules));
+    }
+    // Only the one selected can act: it stays; none can: none.
+    party[0].conditions.at(conditionOf("unconscious")) = 1;
+    party[2].conditions.at(conditionOf("stoned")) = 1;
+    CHECK(mm6r::rules::nextAble(party, rules, 3) == 3);
+    party[3].conditions.at(conditionOf("dead")) = 1;
+    CHECK_FALSE(mm6r::rules::nextAble(party, rules, 3).has_value());
 }

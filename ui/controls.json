@@ -1,10 +1,17 @@
 {
+  "forward": ["W", "Up"],
+  "back": ["S", "Down"],
+  "strafeLeft": "A",
+  "strafeRight": "D",
+  "turnLeft": ["Q", "Left"],
+  "turnRight": ["E", "Right"],
+  "jump": "Space",
   "freeLook": "CapsLock",
   "action": "MouseLeft",
   "castCombat": "MouseRight",
   "castNonCombat": null,
-  "turnLeft": "Q",
-  "turnRight": "E",
-  "jump": "Space",
+  "nextCharacter": "Tab",
+  "characterWindow": "C",
+  "rest": "R",
   "fullscreen": "F11"
 }

@@ -4,6 +4,7 @@
 #include "mm6r/data/party_save.h"
 
 #include <algorithm>
+#include <array>
 #include <charconv>
 #include <format>
 #include <string_view>
@@ -278,6 +279,26 @@ EffectSummary collectEffects(const CharacterRules& rules, const data::ItemTable&
         out.resistances[i] = out.baseResistances[i] + character.resistanceBonuses[i];
     }
     return out;
+}
+
+bool canAct(const Character& character, const CharacterRules& rules) {
+    std::array<bool, kConditions> active{};
+    for (std::size_t i = 0; i < kConditions; ++i) {
+        active.at(i) = character.conditions.at(i) != 0;
+    }
+    return rules.canAct(active);
+}
+
+std::optional<std::size_t> nextAble(std::span<const Character> characters, const CharacterRules& rules,
+                                    std::size_t from) {
+    const std::size_t count = characters.size();
+    for (std::size_t step = 1; step <= count; ++step) {
+        const std::size_t at = (from + step) % count;
+        if (canAct(characters[at], rules)) {
+            return at;
+        }
+    }
+    return std::nullopt;
 }
 
 int baseAge(const Character& character, int year) noexcept {
