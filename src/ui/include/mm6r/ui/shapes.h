@@ -40,6 +40,10 @@ enum class TubeLayer : std::uint8_t { Liquid, Glass };
 // rim: grey-white, lit from the top left as the tubes are, for tinting.
 [[nodiscard]] core::Image ovalRing(u32 width, u32 height, float thickness);
 
+// A rectangular frame along the edges of a box of `width` x `height` pixels,
+// `thickness` pixels wide inwards, raised like the ring, lit alike.
+[[nodiscard]] core::Image rectFrame(u32 width, u32 height, float thickness);
+
 // The rows of the box that tube covers, ends included, as shares of its
 // height from the top: where it begins and ends.
 [[nodiscard]] std::pair<float, float> tubeRows(u32 height, float thickness, float span) noexcept;

@@ -81,6 +81,17 @@ TEST_CASE("straightTube: a lying tube with rounded ends, lit from above") {
     CHECK(liquid.at(50, 3).r > liquid.at(50, 9).r); // brighter above its middle than at its bottom
 }
 
+TEST_CASE("rectFrame: a raised frame along the edges, lit from the top left") {
+    const auto frame = mm6r::ui::rectFrame(100, 60, 8.0f);
+    CHECK(frame.at(50, 30).a == 0);  // inside
+    CHECK(frame.at(0, 30).a == 255); // the left edge
+    CHECK(frame.at(99, 30).a == 255);
+    CHECK(frame.at(50, 2).a == 255); // the top
+    CHECK(frame.at(50, 57).a == 255);
+    // The outer half of the top is brighter than that of the bottom.
+    CHECK(frame.at(50, 1).r > frame.at(50, 58).r);
+}
+
 TEST_CASE("tubeRows: the rows a tube covers, its ends included") {
     const auto [top, bottom] = mm6r::ui::tubeRows(100, 10.0f, 90.0f);
     CHECK(top == doctest::Approx(0.0f));

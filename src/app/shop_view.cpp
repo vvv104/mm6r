@@ -1,9 +1,11 @@
 #include "mm6r/app/shop_view.h"
 
 #include "mm6r/rules/inventory.h"
+#include "mm6r/ui/shapes.h"
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 
 namespace mm6r::app {
 
@@ -164,6 +166,26 @@ void ShopView::drawClose(render::Canvas& canvas, float scale) {
     const std::array<render::Canvas::Quad, 1> quad{{{.position = at, .size = size}}};
     canvas.draw(*button, quad);
     m_close = {at, size};
+}
+
+void ShopView::drawFrame(render::Canvas& canvas, float scale) {
+    constexpr float kThickness = 7.0f;
+    constexpr u32 kRim = 0xA0A0A0FF;
+    const float thickness = kThickness * scale;
+    const auto& [corner, box] = m_box;
+    const Vec2 outer = box + Vec2(2.0f * thickness);
+    const IVec2 size(static_cast<int>(std::lround(outer.x)), static_cast<int>(std::lround(outer.y)));
+    if (size.x <= 0 || size.y <= 0) {
+        return;
+    }
+    if (size != m_frameSize) {
+        m_frame =
+            render::Texture(ui::rectFrame(static_cast<u32>(size.x), static_cast<u32>(size.y), thickness),
+                            render::Texture::Filter::Linear);
+        m_frameSize = size;
+    }
+    const std::array<render::Canvas::Quad, 1> quad{{{.position = corner - Vec2(thickness), .size = outer}}};
+    canvas.draw(m_frame, quad, kRim);
 }
 
 bool ShopView::closeAt(Vec2 point) const {

@@ -730,6 +730,7 @@ void InGame::drawChest(IVec2 viewport) {
     const auto [corner, area] = boxArea(viewport);
     m_shopView->drawGrid(*m_canvas, corner, area, std::format("chest{:02}", picture), chest->columns,
                          chest->rows, items);
+    m_shopView->drawFrame(*m_canvas, static_cast<float>(viewport.y) / kFrameHeight);
     m_shopView->drawClose(*m_canvas, static_cast<float>(viewport.y) / kFrameHeight);
 }
 
@@ -758,6 +759,7 @@ void InGame::drawShop(IVec2 viewport) {
         }
         m_shopView->drawGoods(*m_canvas, corner, area, kind != nullptr ? kind->shelf : m_shops.guilds.shelf,
                               icons);
+        m_shopView->drawFrame(*m_canvas, scale);
         m_shopView->drawClose(*m_canvas, scale);
         return;
     }
