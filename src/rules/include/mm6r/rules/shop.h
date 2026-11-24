@@ -12,6 +12,7 @@
 
 namespace mm6r::data {
 struct Item;
+class ItemTable;
 } // namespace mm6r::data
 
 namespace mm6r::rules {
@@ -37,9 +38,32 @@ struct ShopWord {
     std::vector<std::string> skills;
 };
 
+// A kind of guild, by the type of its house ("Element Guild"): the award a
+// character must have to study there (Awards.txt) and the schools of magic
+// whose spellbooks it sells.
+struct GuildKind {
+    std::string type;
+    int award = 0;
+    std::vector<std::string> schools;
+};
+
+// The guilds (`shops.guilds` of a rules file): the schools in the order of
+// the spells (`spellsPerSchool` each, from 1: a spellbook's Mod1 is S<n>),
+// how many books a guild has and the picture of its shelf.
+struct GuildRules {
+    std::vector<std::string> schools;
+    int spellsPerSchool = 0;
+    std::size_t goods = 0;
+    std::string shelf;
+    std::vector<GuildKind> kinds;
+
+    [[nodiscard]] const GuildKind* kindOf(std::string_view type) const noexcept;
+};
+
 struct ShopRules {
     std::vector<ShopKind> kinds;
     std::vector<ShopWord> words;
+    GuildRules guilds;
 
     // The kind of a house of `type`; null if it is no shop.
     [[nodiscard]] const ShopKind* kindOf(std::string_view type) const noexcept;
@@ -61,6 +85,15 @@ struct ShopGoods {
 [[nodiscard]] std::vector<CharacterItem> shopStock(const ShopRules& rules, const ShopKind& kind,
                                                    std::string_view note, const ItemTables& tables,
                                                    const Random& random);
+
+// The spellbooks a guild of `kind` has with the spells its row notes
+// ("Type = Fire, Spells 1-7": the levels in each school from the first to
+// the last number): `guilds.goods` books, each a spell of a school of
+// `kind` and a level of that range at random (repeats allowed: two Wizard
+// Eyes seen), shown identified; none for a note without the levels.
+[[nodiscard]] std::vector<CharacterItem> guildStock(const GuildRules& rules, const GuildKind& kind,
+                                                    std::string_view note, const data::ItemTable& items,
+                                                    const Random& random);
 
 // Whether a shop of `kind` buys `item`.
 [[nodiscard]] bool shopBuys(const ShopKind& kind, const data::Item& item);

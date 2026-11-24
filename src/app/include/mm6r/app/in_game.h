@@ -92,6 +92,9 @@ private:
     // if none; the goods and the bag drawn over the interior; what the
     // merchant says of what the pointer is on; buying or selling it.
     [[nodiscard]] const rules::ShopKind* shopKind() const;
+    // In a guild: its kind, null if none, and whether the selected character is of it.
+    [[nodiscard]] const rules::GuildKind* guildKind() const;
+    [[nodiscard]] bool guildMember() const;
     void drawShop(IVec2 viewport);
     [[nodiscard]] std::string shopSays();
     void shopClick();

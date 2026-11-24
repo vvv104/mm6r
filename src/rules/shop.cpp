@@ -57,6 +57,12 @@ const ShopKind* ShopRules::kindOf(std::string_view type) const noexcept {
     return found == kinds.end() ? nullptr : &*found;
 }
 
+const GuildKind* GuildRules::kindOf(std::string_view type) const noexcept {
+    const auto found =
+        std::ranges::find_if(kinds, [&](const GuildKind& kind) { return sameText(kind.type, type); });
+    return found == kinds.end() ? nullptr : &*found;
+}
+
 bool ShopGoods::accepts(const data::Item& item) const {
     return std::ranges::any_of(words, [&](const ShopWord* word) {
         return listed(word->equip, item.equipStat) || listed(word->skills, item.skillGroup);
@@ -105,6 +111,51 @@ std::vector<CharacterItem> shopStock(const ShopRules& rules, const ShopKind& kin
         if (auto item = generateItem(tables, goods->level, random, accept)) {
             item->flags = 1; // identified, as a shop shows its goods
             stock.push_back(*item);
+        }
+    }
+    return stock;
+}
+
+std::vector<CharacterItem> guildStock(const GuildRules& rules, const GuildKind& kind, std::string_view note,
+                                      const data::ItemTable& items, const Random& random) {
+    std::vector<CharacterItem> stock;
+    const auto spells = note.find("Spells");
+    if (spells == std::string_view::npos || kind.schools.empty()) {
+        return stock;
+    }
+    // The first and the last number after "Spells".
+    int first = 0;
+    int last = 0;
+    auto text = note.substr(spells);
+    for (int* out : {&first, &last}) {
+        const auto digit = text.find_first_of("0123456789");
+        if (digit == std::string_view::npos) {
+            return stock;
+        }
+        const auto [end, error] = std::from_chars(text.data() + digit, text.data() + text.size(), *out);
+        if (error != std::errc{}) {
+            return stock;
+        }
+        text = text.substr(static_cast<std::size_t>(end - text.data()));
+    }
+    if (first < 1 || last < first) {
+        return stock;
+    }
+    for (std::size_t i = 0; i < rules.goods; ++i) {
+        const auto& school = kind.schools[random(kind.schools.size())];
+        const auto place = std::ranges::find(rules.schools, school);
+        if (place == rules.schools.end()) {
+            continue;
+        }
+        const auto levels = static_cast<std::size_t>(last) - static_cast<std::size_t>(first) + 1;
+        const int level = first + static_cast<int>(random(levels));
+        const int spell = (static_cast<int>(place - rules.schools.begin()) * rules.spellsPerSchool) + level;
+        const auto mod = std::format("S{}", spell);
+        const auto book = std::ranges::find_if(items.items(), [&](const data::Item& item) {
+            return sameText(item.equipStat, "Book") && item.mod1 == mod;
+        });
+        if (book != items.items().end()) {
+            stock.push_back({.number = static_cast<std::int32_t>(book->number), .flags = 1});
         }
     }
     return stock;
@@ -163,6 +214,37 @@ Result<ShopRules> parseShopRules(std::string_view json, std::string_view source)
         }
         rules.words.push_back(
             {.word = word, .equip = std::move(equip).value(), .skills = std::move(skills).value()});
+    }
+    const auto guilds = shops->find("guilds");
+    if (guilds == shops->end() || !guilds->is_object()) {
+        return makeError("an object is required", at + ".guilds");
+    }
+    auto schools = strings(*guilds, "schools", at + ".guilds");
+    if (!schools) {
+        return schools.error();
+    }
+    rules.guilds.schools = std::move(schools).value();
+    rules.guilds.spellsPerSchool = guilds->value("spellsPerSchool", 0);
+    rules.guilds.goods = guilds->value("goods", std::size_t{0});
+    rules.guilds.shelf = guilds->value("shelf", std::string());
+    const auto guildKinds = guilds->find("kinds");
+    if (guildKinds == guilds->end() || !guildKinds->is_array() || rules.guilds.spellsPerSchool <= 0) {
+        return makeError("kinds and spellsPerSchool are required", at + ".guilds");
+    }
+    for (std::size_t i = 0; i < guildKinds->size(); ++i) {
+        const auto& entry = (*guildKinds)[i];
+        const auto where = std::format("{}.guilds.kinds[{}]", at, i);
+        if (!entry.is_object() || !entry.contains("type") || !entry["type"].is_string() ||
+            !entry.contains("award") || !entry["award"].is_number_integer()) {
+            return makeError("type and award are required", where);
+        }
+        auto guildSchools = strings(entry, "schools", where);
+        if (!guildSchools) {
+            return guildSchools.error();
+        }
+        rules.guilds.kinds.push_back({.type = entry["type"].get<std::string>(),
+                                      .award = entry["award"].get<int>(),
+                                      .schools = std::move(guildSchools).value()});
     }
     return rules;
 }

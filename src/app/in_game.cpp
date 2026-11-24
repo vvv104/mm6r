@@ -62,6 +62,9 @@ constexpr std::size_t kNotReadyTalk = 261;
 // GLOBAL.TXT: a shop's choices.
 constexpr std::size_t kBuyText = 33;
 constexpr std::size_t kSellText = 200;
+constexpr std::size_t kBuySpellsText = 400;
+// npctext.txt: a guild to one who is not of it.
+constexpr std::size_t kNotMemberTalk = 172;
 // The width of the house's panel in the original's 640 x 480 (house_screen.cpp).
 constexpr float kShopPanelWidth = 172.0f;
 
@@ -485,6 +488,13 @@ std::vector<InGame::Choice> InGame::choices() const {
         }
         return list;
     }
+    if (people[person].npc == nullptr && m_shops.guilds.kindOf(house->type) != nullptr) {
+        // Members study there; the rest are told so (houseContent).
+        if (m_shopMode == ShopMode::None && guildMember()) {
+            list.push_back({.label = std::string(m_maps->text().at(kBuySpellsText)), .shop = ShopMode::Buy});
+        }
+        return list;
+    }
     if (people[person].npc == nullptr && house->type == kTrainingHall) {
         list.push_back({.label = trainingText(), .train = true});
         return list;
@@ -629,6 +639,18 @@ const rules::ShopKind* InGame::shopKind() const {
     return house != nullptr ? m_shops.kindOf(house->type) : nullptr;
 }
 
+const rules::GuildKind* InGame::guildKind() const {
+    const auto* house = m_world.house();
+    return house != nullptr ? m_shops.guilds.kindOf(house->type) : nullptr;
+}
+
+bool InGame::guildMember() const {
+    const auto* guild = guildKind();
+    const auto& characters = m_world.roster().characters;
+    return guild != nullptr && m_world.selected() < characters.size() &&
+           characters[m_world.selected()].hasAward(static_cast<std::size_t>(guild->award));
+}
+
 std::string InGame::itemName(const rules::CharacterItem& item) const {
     const auto* kind = m_maps->items().find(item.number);
     std::string name = kind != nullptr ? kind->name : std::string();
@@ -648,7 +670,7 @@ std::string InGame::itemName(const rules::CharacterItem& item) const {
 
 void InGame::drawShop(IVec2 viewport) {
     const auto* kind = shopKind();
-    if (kind == nullptr || m_shopMode == ShopMode::None || !m_shopView) {
+    if ((kind == nullptr && guildKind() == nullptr) || m_shopMode == ShopMode::None || !m_shopView) {
         return;
     }
     const float scale = static_cast<float>(viewport.y) / 480.0f;
@@ -660,7 +682,8 @@ void InGame::drawShop(IVec2 viewport) {
             const auto* known = m_maps->items().find(item.number);
             icons.push_back(known != nullptr ? known->picture : std::string());
         }
-        m_shopView->drawGoods(*m_canvas, Vec2(0.0f), area, kind->shelf, icons);
+        m_shopView->drawGoods(*m_canvas, Vec2(0.0f), area,
+                              kind != nullptr ? kind->shelf : m_shops.guilds.shelf, icons);
         return;
     }
     std::vector<ShopView::BagItem> items;
@@ -686,8 +709,8 @@ std::string InGame::shopSays() {
     const auto* kind = shopKind();
     const auto* house = m_world.house();
     const auto& characters = m_world.roster().characters;
-    if (kind == nullptr || house == nullptr || m_shopMode == ShopMode::None || !m_shopView ||
-        m_world.selected() >= characters.size()) {
+    if ((kind == nullptr && guildKind() == nullptr) || house == nullptr || m_shopMode == ShopMode::None ||
+        !m_shopView || m_world.selected() >= characters.size()) {
         return {};
     }
     const auto& character = characters[m_world.selected()];
@@ -714,7 +737,7 @@ std::string InGame::shopSays() {
                               house->title, character.name);
     }
     const auto cell = m_shopView->cellAt(m_pointer);
-    if (!cell || *cell >= character.inventory.size()) {
+    if (kind == nullptr || !cell || *cell >= character.inventory.size()) {
         return {};
     }
     auto index = character.inventory[*cell];
@@ -742,7 +765,8 @@ void InGame::shopClick() {
     const auto* kind = shopKind();
     const auto* house = m_world.house();
     const auto& characters = m_world.roster().characters;
-    if (kind == nullptr || house == nullptr || !m_shopView || m_world.selected() >= characters.size()) {
+    if ((kind == nullptr && guildKind() == nullptr) || house == nullptr || !m_shopView ||
+        m_world.selected() >= characters.size()) {
         return;
     }
     const auto& character = characters[m_world.selected()];
@@ -766,7 +790,7 @@ void InGame::shopClick() {
         return;
     }
     const auto cell = m_shopView->cellAt(m_pointer);
-    if (!cell || *cell >= character.inventory.size()) {
+    if (kind == nullptr || !cell || *cell >= character.inventory.size()) {
         return;
     }
     auto at = *cell;
@@ -782,7 +806,8 @@ void InGame::shopClick() {
     if (known == nullptr || !rules::shopBuys(*kind, *known)) {
         return;
     }
-    const auto value = rules::itemValue(m_trade, static_cast<int>(known->value), item.bonus > 0 ? item.bonusStrength : 0);
+    const auto value =
+        rules::itemValue(m_trade, static_cast<int>(known->value), item.bonus > 0 ? item.bonusStrength : 0);
     (void)m_world.sell(at, rules::salePrice(m_trade, value, house->multiplier, discount, kind->general));
 }
 
@@ -1025,6 +1050,11 @@ HouseContent InGame::houseContent(const std::vector<Choice>& list) {
         if (auto said = shopSays(); !said.empty()) {
             content.message = std::move(said);
         }
+    }
+    if (guildKind() != nullptr && !guildMember() && talkingTo() != Choice::kNobody &&
+        persons()[talkingTo()].npc == nullptr) {
+        const auto& talk = m_maps->talk().strings;
+        content.notice = kNotMemberTalk < talk.size() ? talk[kNotMemberTalk] : std::string();
     }
     content.exit = m_maps->text().at(kExitBuildingText);
     if (person != Choice::kNobody) {

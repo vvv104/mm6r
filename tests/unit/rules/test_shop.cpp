@@ -67,3 +67,34 @@ TEST_CASE("shops: a note gives the level and the kinds of the goods") {
     CHECK(goodsOf(rules, "L3 Leat,Chai,Shld,Plate, H or G")->accepts(*items.find(4)));
     CHECK_FALSE(goodsOf(rules, "Weapon Shop gets:").has_value());
 }
+
+TEST_CASE("shops: a guild sells books of its schools and levels to its members") {
+    const auto rules = mm6Shops();
+    const auto* element = rules.guilds.kindOf("Element Guild");
+    REQUIRE(element != nullptr);
+    CHECK(element->award == 64);     // measured: the award that let Roderick in
+    CHECK(rules.guilds.goods == 12); // measured: twelve books on the shelves
+    const auto items = mm6r::data::ItemTable::parse(
+        mm6r::data::TabTable::parse("Item #\tPic\tName\tValue\tEquip Stat\tSkill Group\tMod1\tMod2\r\n"
+                                    "300\tb1\tTorch Light\t100\tBook\tMisc\tS1\t0\r\n"
+                                    "303\tb4\tFire Bolt\t400\tBook\tMisc\tS4\t0\r\n"
+                                    "311\tb12\tWizard Eye\t100\tBook\tMisc\tS12\t0\r\n"
+                                    "305\tb6\tFireball\t750\tBook\tMisc\tS6\t0\r\n",
+                                    "ITEMS.TXT")
+            .value());
+    // Rolls: fire, level 1; air, level 1; fire, level 4.
+    std::vector<std::size_t> rolls{0, 0, 1, 0, 0, 3};
+    std::size_t next = 0;
+    const mm6r::rules::Random random = [&](std::size_t count) {
+        return rolls[next++ % rolls.size()] % count;
+    };
+    const auto stock = guildStock(rules.guilds, *element, "Type = F, A, W, E, Spells = 1-4", items, random);
+    REQUIRE(stock.size() == 12);
+    CHECK(stock[0].number == 300);
+    CHECK(stock[1].number == 311);
+    CHECK(stock[2].number == 303);
+    for (const auto& book : stock) {
+        CHECK(book.number != 305); // Fireball is of level 6
+    }
+    CHECK(guildStock(rules.guilds, *element, "Skill = Learning", items, random).empty());
+}

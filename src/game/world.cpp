@@ -547,7 +547,8 @@ const std::vector<rules::CharacterItem>& World::goods(const rules::ShopRules& sh
     static const std::vector<rules::CharacterItem> kNone;
     const auto* shop = house();
     const auto* kind = shop != nullptr ? shops.kindOf(shop->type) : nullptr;
-    if (kind == nullptr) {
+    const auto* guild = shop != nullptr ? shops.guilds.kindOf(shop->type) : nullptr;
+    if (kind == nullptr && guild == nullptr) {
         return kNone;
     }
     auto found = m_goods.find(shop->number);
@@ -560,7 +561,11 @@ const std::vector<rules::CharacterItem>& World::goods(const rules::ShopRules& sh
         const rules::Random random = [this](std::size_t count) {
             return std::uniform_int_distribution<std::size_t>(0, count - 1)(m_random);
         };
-        found = m_goods.emplace(shop->number, rules::shopStock(shops, *kind, shop->notes[0], tables, random))
+        found = m_goods
+                    .emplace(shop->number,
+                             kind != nullptr ? rules::shopStock(shops, *kind, shop->notes[0], tables, random)
+                                             : rules::guildStock(shops.guilds, *guild, shop->notes[0],
+                                                                 m_maps->items(), random))
                     .first;
     }
     return found->second;

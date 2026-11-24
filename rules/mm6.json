@@ -154,6 +154,23 @@
       "G": {"equip": ["Gauntlets"]},
       "Misc": {"equip": ["Ring", "Amulet", "Bottle", "Sscroll", "WeaponW"]},
       "Items": {"equip": ["Bottle", "Herb"]}, "Bottles": {"equip": ["Bottle"]}, "herbs": {"equip": ["Herb"]}
+    },
+    "guilds": {
+      "schools": ["fire", "air", "water", "earth", "spirit", "mind", "body", "light", "dark"],
+      "spellsPerSchool": 11, "goods": 12, "shelf": "MAGSHELF",
+      "kinds": [
+        {"type": "Element Guild", "award": 64, "schools": ["fire", "air", "water", "earth"]},
+        {"type": "Self Guild", "award": 65, "schools": ["spirit", "mind", "body"]},
+        {"type": "Air Guild", "award": 72, "schools": ["air"]},
+        {"type": "Earth Guild", "award": 73, "schools": ["earth"]},
+        {"type": "Fire Guild", "award": 74, "schools": ["fire"]},
+        {"type": "Water Guild", "award": 75, "schools": ["water"]},
+        {"type": "Body Guild", "award": 76, "schools": ["body"]},
+        {"type": "Mind Guild", "award": 77, "schools": ["mind"]},
+        {"type": "Spirit Guild", "award": 78, "schools": ["spirit"]},
+        {"type": "Light Guild", "award": 79, "schools": ["light"]},
+        {"type": "Dark Guild", "award": 80, "schools": ["dark"]}
+      ]
     }
   },
   "training": {"experience": 1000, "skillPoints": {"base": 5, "perLevels": 10}},
