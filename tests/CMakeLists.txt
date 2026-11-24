@@ -41,6 +41,7 @@ add_executable(mm6r_tests
     unit/data/test_house_table_corpus.cpp
     unit/data/test_vid_archive.cpp
     unit/data/test_npc_table.cpp
+    unit/data/test_spell_table.cpp
     unit/data/test_party_save.cpp
     unit/data/test_party_save_corpus.cpp
     unit/data/test_pcx.cpp

@@ -18,6 +18,7 @@ mm6r_add_module(data
         map_files.cpp
         map_stats.cpp
         npc_table.cpp
+        spell_table.cpp
         party_save.cpp
         pcx.cpp
         numbered_text.cpp

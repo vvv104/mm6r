@@ -144,6 +144,8 @@
 
 `dchest.bin` (icons.lod, `data::ChestList`): u32 число, по 36 байт на род сундука: название (32 байта), u8 столбцы и строки его сетки, u16 его картинка (CHEST0<n>); у всех 8 родов MM6 по 14 x 10 клеток, как 140 предметов, которые хранит сундук карты.
 
+`Spells.txt` (`data::SpellTable`, M7): строка-заголовок на школу, затем её 11 заклинаний: 0 номер (1–99, как его называет Mod1 S<n> книги), 1 номер в школе, 2 название, 3 сопротивление, 4 короткое название, 5–7 очки заклинаний на Normal, Expert и Master, 8 описание, 9–11 что оно делает по мастерству.
+
 В `icons.lod` MM6 — 30 таблиц (проверено в M1): `2DEvents.txt` (дома/лавки/гильдии), `Autonote.txt`, `Autonotes.txt`, `Awards.txt`, `Class.txt`, `errorlog.txt`, `GLOBAL.TXT`, `ITEMS.TXT`, `MapStats.txt`, `Merchant.txt`, `MONSTERS.TXT`, `npcbtb.txt`, `NPCdata.txt`, `npcnames.txt`, `NPCNews.txt`, `npcprof.txt`, `npctext.txt`, `npctopic.txt`, `passwords.txt`, `PROFTEXT.txt`, `Quests.txt`, `RNDITEMS.TXT`, `Scroll.txt`, `SKILLDES.TXT`, `SPCITEMS.TXT`, `Spells.txt`, `stats.txt`, `STDITEMS.TXT`, `Trans.txt`, `USEITEMS.TXT`. Таблиц `hostile.txt` и `potion.txt` в MM6 нет. Колонки проверяются по каждой таблице, когда у неё появляется свой класс.
 
 Формат (проверено на всех 30): экспорт Excel «Текст (разделители — табуляция)». Записи заканчиваются CRLF, поля разделены табуляцией, первые 1–3 строки — заголовки. Поле, начинающееся с кавычки, — в кавычках: может содержать табуляцию и переводы строк (внутри поля одиночный LF; многострочные тексты в `npctext.txt`, `PROFTEXT.txt`, `Scroll.txt`), удвоенная кавычка означает одну кавычку. Кодировка — Windows-1252 (типографские кавычки, тире, многоточие: байты 0x85, 0x91–0x97).
