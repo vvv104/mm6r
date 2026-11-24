@@ -1081,12 +1081,6 @@ bool InGame::handleEvent(const platform::Event& event) {
         if (event.type == Type::MouseDown && event.button == platform::MouseButton::Left && clickParty()) {
             return true;
         }
-        // A click elsewhere acts on what the pointer (or, in free look, the
-        // cross) is on, as Space does on what is ahead.
-        if (event.type == Type::MouseDown && event.button == platform::MouseButton::Left) {
-            m_world.act(m_camera.position, pointed(), m_movement.reach);
-            return true;
-        }
         if (event.type == Type::KeyDown && event.key == platform::Key::C && m_characterWindow) {
             m_characterOpen = true;
             m_characterWindow->reset();
@@ -1223,6 +1217,13 @@ core::Result<void> InGame::update(float seconds) {
     if (m_controls.takeAct() && !inside) {
         m_world.act(m_camera.position, m_camera.forward(), m_movement.reach);
     }
+    // Action acts on what the pointer (in free look, the cross) is on; the
+    // casts at it wait for the spells (M8): their presses are let go.
+    if (m_controls.takeAction() && !inside) {
+        m_world.act(m_camera.position, pointed(), m_movement.reach);
+    }
+    (void)m_controls.takeCastCombat();
+    (void)m_controls.takeCastNonCombat();
     // A journey or an event took the party into another map.
     if (m_world.mapLoads() != m_shownLoads) {
         if (auto shown = showMap(); !shown) {

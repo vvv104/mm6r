@@ -34,6 +34,7 @@ enum class Key {
     Tab,
     Backspace,
     Delete,
+    CapsLock,
     Space,
     Left,
     Right,
@@ -85,7 +86,7 @@ struct Event {
 };
 
 // The key of a name in key settings and --press: a letter ("F"), Tab,
-// Enter, Escape, Space, Left, Right, Up, Down; nullopt for any other.
+// Enter, Escape, Space, CapsLock, Left, Right, Up, Down; nullopt for any other.
 [[nodiscard]] std::optional<Key> keyNamed(std::string_view name);
 
 // Next pending event of the application, if any. Never blocks. Requires a

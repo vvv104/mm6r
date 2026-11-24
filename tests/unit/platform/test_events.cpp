@@ -129,6 +129,7 @@ TEST_CASE("platform: keys by their names") {
     CHECK(mm6r::platform::keyNamed("F") == Key::F);
     CHECK(mm6r::platform::keyNamed("Space") == Key::Space);
     CHECK(mm6r::platform::keyNamed("Left") == Key::Left);
+    CHECK(mm6r::platform::keyNamed("CapsLock") == Key::CapsLock);
     CHECK_FALSE(mm6r::platform::keyNamed("f").has_value());
     CHECK_FALSE(mm6r::platform::keyNamed("F13").has_value());
 }

@@ -60,6 +60,8 @@ Key translateKey(SDL_Keycode key) {
         return Key::Tab;
     case SDLK_BACKSPACE:
         return Key::Backspace;
+    case SDLK_CAPSLOCK:
+        return Key::CapsLock;
     case SDLK_DELETE:
         return Key::Delete;
     case SDLK_SPACE:
@@ -192,13 +194,15 @@ std::optional<Event> translate(const SDL_Event& event) {
 } // namespace
 
 std::optional<Key> keyNamed(std::string_view name) {
-    constexpr std::array<std::pair<std::string_view, Key>, 22> kNames = {{
-        {"A", Key::A},           {"C", Key::C},         {"D", Key::D},       {"E", Key::E},
-        {"F", Key::F},           {"G", Key::G},         {"Q", Key::Q},       {"R", Key::R},
-        {"S", Key::S},           {"V", Key::V},         {"W", Key::W},       {"X", Key::X},
-        {"Y", Key::Y},           {"Z", Key::Z},         {"Tab", Key::Tab},   {"Enter", Key::Enter},
-        {"Escape", Key::Escape}, {"Space", Key::Space}, {"Left", Key::Left}, {"Right", Key::Right},
-        {"Up", Key::Up},         {"Down", Key::Down},
+    constexpr std::array<std::pair<std::string_view, Key>, 23> kNames = {{
+        {"A", Key::A},         {"C", Key::C},           {"D", Key::D},
+        {"E", Key::E},         {"F", Key::F},           {"G", Key::G},
+        {"Q", Key::Q},         {"R", Key::R},           {"S", Key::S},
+        {"V", Key::V},         {"W", Key::W},           {"X", Key::X},
+        {"Y", Key::Y},         {"Z", Key::Z},           {"Tab", Key::Tab},
+        {"Enter", Key::Enter}, {"Escape", Key::Escape}, {"Space", Key::Space},
+        {"Left", Key::Left},   {"Right", Key::Right},   {"CapsLock", Key::CapsLock},
+        {"Up", Key::Up},       {"Down", Key::Down},
     }};
     for (const auto& [known, key] : kNames) {
         if (known == name) {

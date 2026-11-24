@@ -1,3 +1,8 @@
 {
-  "freeLook": "F"
+  "freeLook": "CapsLock",
+  "action": "MouseLeft",
+  "castCombat": "MouseRight",
+  "castNonCombat": null,
+  "turnLeft": "Q",
+  "turnRight": "E"
 }

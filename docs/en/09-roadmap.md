@@ -105,6 +105,7 @@ Notation: `[ ]` — not done, `[x]` — done. Document references are in parenth
 - [ ] Party creation with rules profile selection (06)
 - [x] UI framework: JSON layout, anchors, bindings, commands (06)
 - [ ] Main screen without the frame: party with spells on each, message line expanding into the log, minimap in a circle, hirelings, spells on the party, food and gold, a list of buttons, hints on pointing and on the right button; every element moved and set up by the player (06, ADR-0012)
+- [ ] A window to bind the commands to keys and mouse buttons in the game (`ui/controls.json` until then; 08)
 - [x] UI strings only via keys from `lang/en.json`; not a single UI string in code (06, ADR-0009)
 - [ ] All overlay windows from the list in `06-ui-overlay.md` with original graphics
 - [ ] Shops, teachers (with `canTrain`), training halls, guilds
