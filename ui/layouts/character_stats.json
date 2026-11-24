@@ -92,7 +92,7 @@
     {"type": "button", "image": "buttinv1", "command": "page.inventory", "offset": [207, 317], "size": [64, 32], "visibleIf": "{window.pages}"},
     {"type": "button", "image": "buttawa1", "command": "page.awards", "offset": [300, 317], "size": [64, 32], "visibleIf": "{window.pages}"},
     {"type": "button", "image": "buttexi1", "command": "close", "offset": [393, 317], "size": [64, 32]},
-    {"type": "image", "id": "doll", "image": "backdoll", "offset": [482, 0], "natural": true, "crop": [15, 0, 150, 353]},
+    {"type": "image", "id": "doll", "image": "backdoll", "offset": [482, 22], "natural": true, "crop": [15, 22, 150, 331]},
     {"type": "image", "imageFrom": "doll.body", "offset": [495, 51], "natural": true},
     {"type": "image", "imageFrom": "doll.3.icon", "offsetFrom": "doll.3.at", "natural": true},
     {"type": "image", "imageFrom": "doll.4.icon", "offsetFrom": "doll.4.at", "natural": true},
