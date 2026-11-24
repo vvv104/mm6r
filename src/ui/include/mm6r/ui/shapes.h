@@ -45,8 +45,7 @@ enum class TubeLayer : std::uint8_t { Liquid, Glass };
 [[nodiscard]] core::Image rectFrame(u32 width, u32 height, float thickness);
 
 // A mark drawn on a round button.
-// A star is an even five-pointed one, point up, centred by its height.
-enum class Mark : std::uint8_t { None, Plus, Minus, Star };
+enum class Mark : std::uint8_t { None, Plus, Minus };
 
 // A round button `size` pixels across (06): the rim of the original's oval
 // button `oval` (its part from `inner` of its half-axes out) bent round into a
