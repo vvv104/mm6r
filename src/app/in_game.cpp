@@ -12,6 +12,7 @@
 #include <initializer_list>
 #include <iterator>
 #include <map>
+#include <memory>
 #include <random>
 #include <span>
 #include <string>
@@ -171,8 +172,21 @@ void InGame::drawParty(IVec2 viewport) {
     const float scale = screen.y / kFrame.y;
     const Vec2 size = kFrame * scale;
     const Vec2 position((screen.x - size.x) / 2.0f, 0.0f);
-    const auto bindings =
-        ui::partyBindings(m_characterRules, m_maps->items(), m_world.roster(), m_creationRules, m_character);
+    const auto name = m_catalog->mapStats().nameOf(m_world.mapFile());
+    const auto hud = std::make_shared<std::map<std::string, std::string, std::less<>>>(
+        std::map<std::string, std::string, std::less<>>{
+            {"hud.map", name ? std::string(*name) : m_world.mapFile()},
+            {"hud.time", timeText(m_world.clock().date(), m_maps->text())},
+            {"hud.hint", m_hint},
+            {"hud.message", m_messageSeconds > 0.0f ? m_message : std::string()}});
+    const ui::Bindings bindings =
+        [hud, party = ui::partyBindings(m_characterRules, m_maps->items(), m_world.roster(), m_creationRules,
+                                        m_character)](std::string_view path) -> std::optional<std::string> {
+        if (const auto found = hud->find(path); found != hud->end()) {
+            return found->second;
+        }
+        return party(path);
+    };
     m_partyPlaced = ui::arrange(*m_partyLayout, position, size, scale, bindings);
     m_partyPainter->draw(*m_canvas, m_partyPlaced, scale, m_characterWindow->strings(), bindings);
 }
@@ -668,16 +682,6 @@ void InGame::draw(IVec2 viewport) {
         return;
     }
     m_view->draw(m_camera, viewport, m_mapSeconds, m_world.clock().hour(), m_options);
-    // The minimal HUD: the name of the map as the game's data gives it.
-    const auto name = m_catalog->mapStats().nameOf(m_world.mapFile());
-    render::Renderer::text({1, 1}, name ? *name : m_world.mapFile());
-    render::Renderer::text({1, 2}, timeText(m_world.clock().date(), m_maps->text()));
-    if (!m_hint.empty()) {
-        render::Renderer::text({1, 3}, m_hint);
-    }
-    if (m_messageSeconds > 0.0f) {
-        render::Renderer::text({1, 5}, m_message);
-    }
     if (m_partyLayout) {
         drawParty(viewport);
     }

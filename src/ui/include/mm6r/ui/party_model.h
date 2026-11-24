@@ -25,6 +25,7 @@ namespace mm6r::ui {
 //   party.<i>.hp.state          high (over half), half (over a quarter) or low
 //   party.<i>.selected          "1" for the selected character
 //   party.<i>.present           "1" when the character exists (has a name)
+//   party.food, party.gold
 [[nodiscard]] Bindings partyBindings(const rules::CharacterRules& rules, const data::ItemTable& items,
                                      const game::Party& party, const rules::PartyCreationRules& creation,
                                      std::size_t selected);
