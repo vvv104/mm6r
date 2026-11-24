@@ -88,6 +88,15 @@ TEST_CASE("generateItem picks the kind by its chance at the level") {
     CHECK_FALSE(generateItem(f.tables(), 7, Rolls({0})).has_value());
 }
 
+TEST_CASE("generateItem makes only the kinds a filter accepts") {
+    const Fixture f;
+    const auto rings = [](const mm6r::data::Item& item) { return item.equipStat == "Ring"; };
+    // Of the Blade and the Band at level 3 only the Band, whatever the roll.
+    CHECK(made(generateItem(f.tables(), 3, Rolls({0, 99, 99}), rings)).number == 2);
+    CHECK(made(generateItem(f.tables(), 3, Rolls({9, 99, 99}), rings)).number == 2);
+    CHECK_FALSE(generateItem(f.tables(), 1, Rolls({0}), rings).has_value()); // only herbs there
+}
+
 TEST_CASE("generateItem gives a worn item a standard bonus of the strength of the level") {
     const Fixture f;
     // Ring; the standard chance (39 < 40); Luck (the second 10); strength 3 + 4.

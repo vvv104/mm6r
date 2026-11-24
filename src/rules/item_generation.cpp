@@ -99,7 +99,8 @@ bool specialAllowed(const data::SpecialBonusTable& table, char level, int treasu
     return treasureLevel >= range.minimum && treasureLevel <= range.maximum;
 }
 
-std::optional<CharacterItem> generateItem(const ItemTables& tables, int treasureLevel, const Random& random) {
+std::optional<CharacterItem> generateItem(const ItemTables& tables, int treasureLevel, const Random& random,
+                                          const ItemFilter& accept) {
     if (treasureLevel < 1 || std::cmp_greater(treasureLevel, data::kTreasureLevels) ||
         tables.items == nullptr || tables.random == nullptr) {
         return std::nullopt;
@@ -108,7 +109,8 @@ std::optional<CharacterItem> generateItem(const ItemTables& tables, int treasure
     std::vector<int> weights;
     weights.reserve(tables.random->items.size());
     for (const auto& entry : tables.random->items) {
-        weights.push_back(entry.chance[level]);
+        const auto* kind = accept ? tables.items->find(entry.number) : nullptr;
+        weights.push_back(!accept || (kind != nullptr && accept(*kind)) ? entry.chance[level] : 0);
     }
     const auto chosen = pick(weights, random);
     if (!chosen) {

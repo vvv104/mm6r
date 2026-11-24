@@ -39,8 +39,10 @@ using Random = std::function<std::size_t(std::size_t count)>;
 // special bonus, anything else worn a standard or a special one, by the
 // chances by level; a standard bonus by its chance for the group, of a
 // strength in the range of the level; a special one by its chance among
-// those its level allows. nullopt if the level has no items.
+// those its level allows. With `accept`, only the kinds it accepts come (a
+// shop's goods). nullopt if the level has no items (of those kinds).
+using ItemFilter = std::function<bool(const data::Item&)>;
 [[nodiscard]] std::optional<CharacterItem> generateItem(const ItemTables& tables, int treasureLevel,
-                                                        const Random& random);
+                                                        const Random& random, const ItemFilter& accept = {});
 
 } // namespace mm6r::rules
