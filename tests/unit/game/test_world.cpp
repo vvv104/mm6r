@@ -856,10 +856,11 @@ TEST_CASE("partyStart finds the Party Start decoration of a map") {
     const std::vector<mm6r::data::BlvDecoration> decorations{tree, start};
     const auto found = mm6r::game::partyStart(decorations);
     REQUIRE(found.has_value());
-    CHECK(found->position.x == doctest::Approx(100.0f));
-    CHECK(found->position.y == doctest::Approx(-200.0f));
-    CHECK(found->position.z == doctest::Approx(30.0f));
-    CHECK(found->yaw == doctest::Approx(std::numbers::pi_v<float> / 2.0f));
+    const auto placement = found.value_or(mm6r::game::Placement{});
+    CHECK(placement.position.x == doctest::Approx(100.0f));
+    CHECK(placement.position.y == doctest::Approx(-200.0f));
+    CHECK(placement.position.z == doctest::Approx(30.0f));
+    CHECK(placement.yaw == doctest::Approx(std::numbers::pi_v<float> / 2.0f));
     CHECK_FALSE(mm6r::game::partyStart(std::span(decorations).first(1)).has_value());
 }
 
@@ -1270,4 +1271,34 @@ TEST_CASE("game: every journey of rules/mm6.json arrives on the ground" *
         CHECK_MESSAGE(std::abs(moved.x) + std::abs(moved.y) < 32.0f, journey.house, " ", journey.map);
         CHECK_MESSAGE(std::abs(moved.z) < 64.0f, journey.house, " ", journey.map, " z ", moved.z);
     }
+}
+
+TEST_CASE("World puts what the party takes into the bags of its characters") {
+    using mm6r::data::EvtOp;
+    FakeMaps maps;
+    maps.indoorMap = doorRoom(0);
+    mm6r::data::DlvChest chest;
+    chest.items[0] = std::byte{1};
+    chest.items[28] = std::byte{2};
+    maps.indoorMap.state.chests = {chest};
+    std::vector<std::byte> bytes;
+    addRecord(bytes, 9, 0, EvtOp::OpenChest, {0});
+    maps.scripts.emplace_back(
+        "d01", mm6r::game::MapScript{.events = mm6r::data::EvtScript::parse(bytes, "d01.evt").value(),
+                                     .strings = {}});
+    World world(maps, kTravel);
+    REQUIRE(world.enter("d01.blv", {}).ok());
+    for (auto& character : world.roster().characters) {
+        character.items.resize(mm6r::rules::kItemSlots);
+    }
+    // A 14 x 9 item fills a whole bag: the second goes to the next character.
+    world.setItemShapes([](std::int32_t) { return mm6r::rules::ItemShape{.columns = 14, .rows = 9}; });
+    world.select(2);
+    world.runEvent(9);
+    CHECK(world.bag().empty());
+    CHECK(world.roster().characters[2].items[0].number == 1);
+    CHECK(world.roster().characters[2].inventory[0] == 1);
+    CHECK(world.roster().characters[3].items[0].number == 2);
+    CHECK(world.carries(2));
+    CHECK_FALSE(world.carries(3));
 }

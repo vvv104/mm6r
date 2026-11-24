@@ -9,12 +9,14 @@
 #include "mm6r/game/game_clock.h"
 #include "mm6r/game/map_source.h"
 #include "mm6r/game/party.h"
+#include "mm6r/rules/inventory.h"
 #include "mm6r/rules/movement.h"
 #include "mm6r/rules/travel.h"
 
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <map>
 #include <optional>
 #include <random>
@@ -146,9 +148,20 @@ public:
     [[nodiscard]] std::span<const GroundItem> groundItems() const noexcept { return m_ground; }
     // Counts every change of groundItems (a map loaded, an item picked up).
     [[nodiscard]] std::uint32_t groundChanges() const noexcept { return m_groundChanges; }
-    // What the party has picked up and taken from chests, until the items
-    // go into the characters' bags (M7).
+    // What the party has picked up and taken from chests that went into no
+    // character's bag: without item shapes, or with every bag full.
     [[nodiscard]] std::span<const rules::CharacterItem> bag() const noexcept { return m_bag; }
+
+    // How many cells each item covers in a bag (rules::shapeOfIcon of its
+    // icon), by its number; nullopt if not known. With it the items the
+    // party takes go into the characters' bags, the selected one first.
+    using ItemShapes = std::function<std::optional<rules::ItemShape>(std::int32_t number)>;
+    void setItemShapes(ItemShapes shapes) { m_itemShapes = std::move(shapes); }
+    // The character the party acts through (0 to 3).
+    void select(std::size_t character) noexcept { m_selected = character; }
+    [[nodiscard]] std::size_t selected() const noexcept { return m_selected; }
+    // Whether the party carries an item of `number`: in a bag, worn, or in `bag()`.
+    [[nodiscard]] bool carries(std::int32_t number) const;
 
     // Seeds the chance of the world (random items of chests); the same seed
     // gives the same items.
@@ -233,8 +246,13 @@ private:
     };
     [[nodiscard]] Target targetAlong(Vec3 eye, Vec3 direction, float reach) const;
 
-    // Puts `item` into the bag and says so ("You found an item (%s)!").
+    // Puts `item` into a bag and says so ("You found an item (%s)!").
     void take(const rules::CharacterItem& item);
+    // Puts `item` into the bag of the selected character or the next with
+    // room, else into `m_bag`.
+    void stow(const rules::CharacterItem& item);
+    // Takes one item of `number` from the party: `m_bag` first, then the bags.
+    void giveUp(std::int32_t number);
     // OpenChest: takes the items of chest `chest`, making its random ones
     // (-1 ... -6, a treasure level) from the item tables (rules/item_generation.h).
     void openChest(std::size_t chest);
@@ -270,6 +288,8 @@ private:
     std::uint32_t m_groundChanges = 0;
     std::vector<std::vector<std::int32_t>> m_chests; // data::chestItems of each chest
     std::vector<rules::CharacterItem> m_bag;
+    ItemShapes m_itemShapes;
+    std::size_t m_selected = 0;
     std::mt19937 m_random;
     std::set<std::int32_t> m_questBits;
     std::set<std::int32_t> m_autonotes;

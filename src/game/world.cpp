@@ -133,7 +133,7 @@ public:
         case data::EvtVariable::Autonotes:
             return world.m_autonotes.contains(value);
         case data::EvtVariable::Inventory:
-            return std::ranges::find(world.m_bag, value, &rules::CharacterItem::number) != world.m_bag.end();
+            return world.carries(value);
         case data::EvtVariable::Gold:
             return world.m_party.gold >= value;
         default:
@@ -151,12 +151,9 @@ public:
             break;
         case data::EvtVariable::Inventory:
             if (how == Change::Subtract) {
-                if (const auto found = std::ranges::find(world.m_bag, value, &rules::CharacterItem::number);
-                    found != world.m_bag.end()) {
-                    world.m_bag.erase(found);
-                }
+                world.giveUp(value);
             } else if (value > 0) {
-                world.m_bag.push_back({.number = value}); // given: no "You found an item"
+                world.stow({.number = value}); // given: no "You found an item"
             }
             break;
         case data::EvtVariable::Gold:
@@ -518,8 +515,54 @@ bool World::act(Vec3 eye, Vec3 direction, float reach) {
     return true;
 }
 
-void World::take(const rules::CharacterItem& item) {
+bool World::carries(std::int32_t number) const {
+    if (std::ranges::find(m_bag, number, &rules::CharacterItem::number) != m_bag.end()) {
+        return true;
+    }
+    return std::ranges::any_of(m_party.characters, [number](const rules::Character& c) {
+        return std::ranges::find(c.items, number, &rules::CharacterItem::number) != c.items.end();
+    });
+}
+
+void World::stow(const rules::CharacterItem& item) {
+    const auto shape = m_itemShapes ? m_itemShapes(item.number) : std::nullopt;
+    if (shape) {
+        const auto count = m_party.characters.size();
+        for (std::size_t k = 0; k < count; ++k) {
+            auto& character = m_party.characters[(m_selected + k) % count];
+            if (character.items.empty()) {
+                continue;
+            }
+            if (const auto cell = rules::findRoom(character, *shape)) {
+                if (rules::putInBag(character, item, *shape, *cell)) {
+                    return;
+                }
+            }
+        }
+    }
     m_bag.push_back(item);
+}
+
+void World::giveUp(std::int32_t number) {
+    if (const auto found = std::ranges::find(m_bag, number, &rules::CharacterItem::number);
+        found != m_bag.end()) {
+        m_bag.erase(found);
+        return;
+    }
+    for (auto& character : m_party.characters) {
+        for (std::size_t cell = 0; cell < character.inventory.size(); ++cell) {
+            const auto index = character.inventory[cell];
+            if (index > 0 && static_cast<std::size_t>(index) <= character.items.size() &&
+                character.items[static_cast<std::size_t>(index) - 1].number == number) {
+                (void)rules::takeFromBag(character, cell);
+                return;
+            }
+        }
+    }
+}
+
+void World::take(const rules::CharacterItem& item) {
+    stow(item);
     const auto* known = m_maps->items().find(item.number);
     const auto said = withValue(m_maps->text().at(kFoundItemText), known != nullptr ? known->name : "");
     if (!said.empty()) {

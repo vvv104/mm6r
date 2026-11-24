@@ -11,6 +11,7 @@
 #include <fstream>
 #include <initializer_list>
 #include <iterator>
+#include <map>
 #include <random>
 #include <span>
 #include <string>
@@ -108,6 +109,25 @@ InGame::start(const assets::AssetCatalog& catalog, const game::MapSource& maps,
     }
     game->m_characterWindow = std::move(window).value();
     game->m_creationRules = creation;
+    // An item covers the cells of its icon (rules::shapeOfIcon).
+    auto shapes = std::make_shared<std::map<std::int32_t, rules::ItemShape>>();
+    game->m_world.setItemShapes(
+        [&catalog, &maps, shapes](std::int32_t number) -> std::optional<rules::ItemShape> {
+            if (const auto found = shapes->find(number); found != shapes->end()) {
+                return found->second;
+            }
+            const auto* kind = maps.items().find(number);
+            if (kind == nullptr) {
+                return std::nullopt;
+            }
+            const auto image = catalog.image(assets::AssetCatalog::Kind::Icon, kind->picture);
+            if (!image) {
+                return std::nullopt;
+            }
+            const auto shape = rules::shapeOfIcon(image.value().width, image.value().height);
+            shapes->emplace(number, shape);
+            return shape;
+        });
     {
         const auto file = std::filesystem::path(MM6R_UI_DIR) / "layouts" / "party.json";
         std::ifstream in(file, std::ios::binary);
@@ -164,6 +184,7 @@ bool InGame::clickParty() {
         return false;
     }
     const auto index = static_cast<std::size_t>(button->node->command.back() - '0');
+    m_world.select(index);
     if (index == m_character && m_characterWindow) {
         m_characterOpen = true;
         m_characterWindow->reset();
