@@ -251,11 +251,13 @@ void InGame::drawParty(IVec2 viewport) {
             {"hud.map", name ? std::string(*name) : m_world.mapFile()},
             {"hud.time", timeText(m_world.clock().date(), m_maps->text())},
             {"hud.hint", m_hint},
-            {"hud.message", m_messageSeconds > 0.0f ? m_message : std::string()}});
-    // In a house its own screen names it and says what is said; the map,
-    // the time, the hint and the messages of the world wait outside.
+            {"hud.message", m_messageSeconds > 0.0f ? m_message : std::string()},
+            // Whether the map is shown, and its buttons with it: outdoors for now.
+            {"hud.minimap", m_minimap && m_world.outdoor() != nullptr ? "1" : ""}});
+    // In a house its own screen names it and says what is said; the map's
+    // name, the time, the hint, the messages and the map wait outside.
     if (m_world.house() != nullptr) {
-        for (const auto* key : {"hud.map", "hud.time", "hud.hint", "hud.message"}) {
+        for (const auto* key : {"hud.map", "hud.time", "hud.hint", "hud.message", "hud.minimap"}) {
             (*hud)[key].clear();
         }
     }

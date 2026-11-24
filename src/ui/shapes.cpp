@@ -356,8 +356,15 @@ core::Image rectFrame(u32 width, u32 height, float thickness) {
     core::Image image(width, height);
     const auto w = static_cast<float>(width);
     const auto h = static_cast<float>(height);
+    // Only the band along the edges is worked out: inside it the box stays
+    // clear (a box fills the screen, its inside is millions of samples).
+    const auto band = static_cast<u32>(std::ceil(thickness)) + 1;
     for (u32 y = 0; y < height; ++y) {
+        const bool edgeRow = y < band || y + band >= height;
         for (u32 x = 0; x < width; ++x) {
+            if (!edgeRow && x == band && width > 2 * band) {
+                x = width - band; // on to the right band
+            }
             int hits = 0;
             float bright = 0.0f;
             for (int sy = 0; sy < kSamples; ++sy) {
