@@ -23,6 +23,7 @@ struct CharacterTexts {
     const data::NumberedText* global = nullptr; // GLOBAL.TXT
     std::vector<std::string> classNames;        // Class.txt, by its row from 0 (Knight)
     const Strings* strings = nullptr;           // our own (N/A)
+    std::vector<std::string> bodies;            // the paper doll's body of each face
 };
 
 // The bindings of the character window (06, 08) for `character` in `year`:
@@ -36,6 +37,9 @@ struct CharacterTexts {
 //   condition, condition.state  the main condition's name (GLOBAL.TXT), good or bad
 //   quickSpell                  None (GLOBAL.TXT 153) until spells
 //   attack, damage, shoot, shootDamage  "+2", "5 - 11" (or "5"), N/A without a bow
+//   inventory.count, inventory.<n>.icon, .cell   the items of the bag and their top left cells
+//   doll.body                   the paper doll's body (its face's)
+//   doll.<slot>.icon, .at       a worn item drawn on the doll and where ("x,y", ITEMS.TXT)
 [[nodiscard]] Bindings characterBindings(const rules::CharacterRules& rules, const data::ItemTable& items,
                                          const rules::Character& character, int year,
                                          const CharacterTexts& texts, int lowPercent);

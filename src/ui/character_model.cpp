@@ -195,6 +195,29 @@ Bindings characterBindings(const rules::CharacterRules& rules, const data::ItemT
         v["shootDamage"] = texts.strings->get("character.notAvailable");
     }
     putSkills(v, rules, items, character, global);
+    int listed = 0;
+    for (std::size_t cell = 0; cell < character.inventory.size(); ++cell) {
+        const auto index = character.inventory[cell];
+        if (index <= 0 || static_cast<std::size_t>(index) > character.items.size()) {
+            continue;
+        }
+        if (const auto* kind = items.find(character.items[static_cast<std::size_t>(index) - 1].number)) {
+            v[std::format("inventory.{}.icon", listed)] = kind->picture;
+            v[std::format("inventory.{}.cell", listed)] = std::format("{}", cell);
+            ++listed;
+        }
+    }
+    v["inventory.count"] = std::format("{}", listed);
+    const auto face = static_cast<std::size_t>(character.face);
+    v["doll.body"] = face < texts.bodies.size() ? texts.bodies[face] : std::string();
+    for (std::size_t slot = 0; slot < rules::kEquipmentSlots; ++slot) {
+        const auto* worn = character.equipped(static_cast<rules::EquipmentSlot>(slot));
+        const auto* kind = worn != nullptr ? items.find(worn->number) : nullptr;
+        if (kind != nullptr && (kind->equipX != 0 || kind->equipY != 0)) {
+            v[std::format("doll.{}.icon", slot)] = kind->picture;
+            v[std::format("doll.{}.at", slot)] = std::format("{},{}", kind->equipX, kind->equipY);
+        }
+    }
     return [model = std::move(model)](std::string_view path) { return (*model)(path); };
 }
 

@@ -39,6 +39,10 @@ public:
 
     // The command of the button at `point` (pixels), as last drawn.
     [[nodiscard]] std::optional<std::string> commandAt(Vec2 point) const;
+    // The cell of the bag at `point`, as last drawn.
+    [[nodiscard]] std::optional<std::size_t> bagCellAt(Vec2 point) const;
+    // `point` (pixels) in the units of the window's frame, as last drawn.
+    [[nodiscard]] Vec2 toUnits(Vec2 point) const noexcept { return (point - m_position) / m_scale; }
 
     // Does a command of the window: page.<name> shows that page. Whether it
     // was the window's.
@@ -46,6 +50,11 @@ public:
 
     // Shows the first page (stats).
     void reset() noexcept { m_page = 0; }
+    // Shows the next page, after the last the first.
+    void nextPage() noexcept {
+        m_page = (m_page + 1) % m_pages.size();
+        m_placed.clear();
+    }
     [[nodiscard]] std::string_view page() const noexcept { return m_pages[m_page].first; }
 
     [[nodiscard]] const ui::Strings& strings() const noexcept { return m_strings; }
@@ -60,6 +69,8 @@ private:
     ui::Strings m_strings;
     ui::Painter m_painter;
     std::vector<ui::Placed> m_placed; // as last drawn
+    Vec2 m_position{0.0f};            // of the frame, as last drawn
+    float m_scale = 1.0f;
 };
 
 } // namespace mm6r::app

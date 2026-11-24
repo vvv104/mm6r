@@ -3,6 +3,7 @@
 #include "mm6r/core/result.h"
 #include "mm6r/core/types.h"
 
+#include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <optional>
@@ -22,20 +23,26 @@ struct Node {
     // below the end of the one before (their own `size.y` tall).
     // A Bar fills itself from the bottom by the share `valueFrom` gives (0 to
     // 1), with the bottom of its image or with its colour.
-    enum class Type : std::uint8_t { Panel, Image, Label, Button, Stack, Bar };
+    // A Grid lays items on cells (14 x 9 of its size): `valueFrom` names the
+    // list, whose <list>.count, <list>.<n>.icon and <list>.<n>.cell bindings
+    // give each item's icon and top left cell; an item covers the cells of
+    // its icon (rules::shapeOfIcon) and is drawn at its size in their middle.
+    enum class Type : std::uint8_t { Panel, Image, Label, Button, Stack, Bar, Grid };
     enum class Align : std::uint8_t { Left, Center, Right };
 
     Type type = Type::Panel;
     std::string id;
-    Vec2 anchor{0.0f};     // point of the parent, 0..1 each way (0, 0 top left)
-    Vec2 pivot{0.0f};      // point of the node put on it, 0..1 each way
-    Vec2 offset{0.0f};     // from there, in units
-    Vec2 size{0.0f};       // in units; 0 each way: the parent's
-    std::string image;     // an icon of icons.lod (Image, Button)
-    std::string imageFrom; // a binding that names the icon in place of `image`; empty: none
-    bool colorKey = false; // the icon's palette index 0 is transparent though not flagged
-    std::string valueFrom; // a Bar: the binding of its share, 0 to 1
-    std::string text;      // what a Label shows: "@key" a string of lang/*.json, "{path}" a binding
+    Vec2 anchor{0.0f};      // point of the parent, 0..1 each way (0, 0 top left)
+    Vec2 pivot{0.0f};       // point of the node put on it, 0..1 each way
+    Vec2 offset{0.0f};      // from there, in units
+    Vec2 size{0.0f};        // in units; 0 each way: the parent's
+    std::string image;      // an icon of icons.lod (Image, Button)
+    std::string imageFrom;  // a binding that names the icon in place of `image`; empty: none
+    bool colorKey = false;  // the icon's palette index 0 is transparent though not flagged
+    std::string valueFrom;  // a Bar: the binding of its share, 0 to 1; a Grid: its list
+    std::string offsetFrom; // a binding giving "x,y" in place of `offset`; empty: none
+    bool natural = false;   // an Image drawn at its icon's size (times the scale), not `size`
+    std::string text;       // what a Label shows: "@key" a string of lang/*.json, "{path}" a binding
     Align align = Align::Left;
     std::uint32_t color = 0xFFFFFFFF; // 0xRRGGBBAA
     std::string colorFrom; // a binding whose value names a colour of `colors`, or is "#RRGGBB"; empty: none
@@ -48,12 +55,12 @@ struct Node {
 };
 
 // Reads a layout: a JSON object for the root node. Fields of a node: `type`
-// (panel, image, label, button, stack, bar), `id`, `anchor` and `pivot` (two numbers or
+// (panel, image, label, button, stack, bar, grid), `id`, `anchor` and `pivot` (two numbers or
 // one of topLeft, top, topRight, left, center, right, bottomLeft, bottom,
 // bottomRight), `offset` and `size` (two numbers), `image`, `imageFrom`, `text`, `align`
 // (left, center, right), `color` ("#RRGGBB" or "#RRGGBBAA"), `command`,
-// `colorFrom` and `colors` (names to colours), `after`, `colorKey`, `valueFrom`, `visible`, `visibleIf`,
-// `children`. `source` names it in errors, with the path of the field.
+// `colorFrom` and `colors` (names to colours), `after`, `colorKey`, `valueFrom`, `offsetFrom`, `natural`,
+// `visible`, `visibleIf`, `children`. `source` names it in errors, with the path of the field.
 [[nodiscard]] core::Result<Node> parseLayout(std::string_view json, std::string_view source);
 
 // A colour "#RRGGBB" or "#RRGGBBAA" as 0xRRGGBBAA; nullopt for anything else.
@@ -78,6 +85,16 @@ using Bindings = std::function<std::optional<std::string>(std::string_view path)
 // The colour `node` is drawn in: by the value of its `colorFrom` binding
 // among its `colors`, or as "#RRGGBB"; otherwise its `color`.
 [[nodiscard]] std::uint32_t colourOf(const Node& node, const Bindings& bindings);
+
+// The cell of a grid among `placed` that `point` is on: the grid and the
+// cell (row by row from its top left), the last drawn winning.
+struct GridCell {
+    const Placed* grid = nullptr;
+    std::size_t cell = 0;
+};
+[[nodiscard]] std::optional<GridCell> gridCellAt(const std::vector<Placed>& placed, Vec2 point);
+inline constexpr int kGridColumns = 14;
+inline constexpr int kGridRows = 9;
 
 // The button `point` is on among `placed` (the last drawn wins), or null.
 [[nodiscard]] const Placed* buttonAt(const std::vector<Placed>& placed, Vec2 point);

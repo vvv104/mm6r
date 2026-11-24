@@ -1,9 +1,12 @@
 #include "mm6r/ui/painter.h"
 
+#include "mm6r/rules/inventory.h"
+
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdlib>
+#include <string>
 
 namespace mm6r::ui {
 
@@ -20,6 +23,33 @@ const render::Texture* Painter::icon(const std::string& name, bool colorKey) {
     return found->second.valid() ? &found->second : nullptr;
 }
 
+void Painter::drawGrid(render::Canvas& canvas, const Placed& grid, float scale, const Bindings& bindings) {
+    if (!bindings) {
+        return;
+    }
+    const auto& list = grid.node->valueFrom;
+    const auto count = std::atoi(bindings(list + ".count").value_or("0").c_str());
+    const Vec2 cell(grid.size.x / kGridColumns, grid.size.y / kGridRows);
+    for (int n = 0; n < count; ++n) {
+        const auto at = list + "." + std::to_string(n);
+        const auto name = bindings(at + ".icon").value_or("");
+        const auto index = std::atoi(bindings(at + ".cell").value_or("0").c_str());
+        const auto* texture = name.empty() ? nullptr : icon(name, false);
+        if (texture == nullptr) {
+            continue;
+        }
+        const auto shape = rules::shapeOfIcon(texture->size().x, texture->size().y);
+        const int column = index % kGridColumns;
+        const int row = index / kGridColumns;
+        const Vec2 corner = grid.position + (Vec2(static_cast<float>(column), static_cast<float>(row)) * cell);
+        const Vec2 room(static_cast<float>(shape.columns) * cell.x, static_cast<float>(shape.rows) * cell.y);
+        const Vec2 size = Vec2(texture->size()) * scale;
+        const std::array<render::Canvas::Quad, 1> quad{
+            {{.position = corner + ((room - size) / 2.0f), .size = size}}};
+        canvas.draw(*texture, quad);
+    }
+}
+
 void Painter::draw(render::Canvas& canvas, const std::vector<Placed>& placed, float scale,
                    const Strings& strings, const Bindings& bindings) {
     // Text at a whole multiple of the font's pixels keeps its strokes whole.
@@ -31,6 +61,9 @@ void Painter::draw(render::Canvas& canvas, const std::vector<Placed>& placed, fl
         case Node::Type::Panel:
         case Node::Type::Stack:
             break;
+        case Node::Type::Grid:
+            drawGrid(canvas, p, scale, bindings);
+            break;
         case Node::Type::Image:
         case Node::Type::Button: {
             auto name = node.image;
@@ -38,7 +71,8 @@ void Painter::draw(render::Canvas& canvas, const std::vector<Placed>& placed, fl
                 name = bindings(node.imageFrom).value_or(std::string());
             }
             if (const auto* texture = name.empty() ? nullptr : icon(name, node.colorKey)) {
-                const std::array<render::Canvas::Quad, 1> quad{{{.position = p.position, .size = p.size}}};
+                const Vec2 size = node.natural ? Vec2(texture->size()) * scale : p.size;
+                const std::array<render::Canvas::Quad, 1> quad{{{.position = p.position, .size = size}}};
                 canvas.draw(*texture, quad, node.color);
             }
             break;

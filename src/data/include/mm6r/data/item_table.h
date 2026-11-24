@@ -21,6 +21,8 @@ struct Item {
     std::int32_t mod2 = 0;    // 7: a weapon's bonus to attack and damage, armor's to armor class
     std::string unidentifiedName; // 10: its name until identified
     std::uint16_t sprite = 0;     // 11: its object kind on the ground (dobjlist.bin)
+    std::int32_t equipX = 0;      // 13, 14: where it is drawn on the paper doll (the screen's
+    std::int32_t equipY = 0;      //   640x480, its top left); 0 and 0 for what is not drawn
 };
 
 // ITEMS.TXT. Rows whose first cell is not a positive number (the headers

@@ -28,6 +28,7 @@ public:
 
 private:
     const render::Texture* icon(const std::string& name, bool colorKey);
+    void drawGrid(render::Canvas& canvas, const Placed& grid, float scale, const Bindings& bindings);
 
     const assets::AssetCatalog* m_catalog;
     const assets::FontAtlas* m_font;

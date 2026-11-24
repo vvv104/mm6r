@@ -4,6 +4,7 @@
 
 #include <array>
 #include <charconv>
+#include <cstdlib>
 #include <format>
 #include <utility>
 
@@ -14,7 +15,8 @@ using core::Result;
 
 namespace {
 
-constexpr std::array<std::pair<std::string_view, Node::Type>, 6> kTypes = {{
+constexpr std::array<std::pair<std::string_view, Node::Type>, 7> kTypes = {{
+    {"grid", Node::Type::Grid},
     {"bar", Node::Type::Bar},
     {"panel", Node::Type::Panel},
     {"image", Node::Type::Image},
@@ -83,7 +85,7 @@ Result<Node> readNode(const nlohmann::json& json, const std::string& where) {
     if (const auto it = field("type"); it != json.end()) {
         const auto type = lookUp(kTypes, *it);
         if (!type) {
-            return makeError("panel, image, label, button, stack or bar is required", at("type"));
+            return makeError("panel, image, label, button, stack, bar or grid is required", at("type"));
         }
         node.type = *type;
     }
@@ -91,7 +93,8 @@ Result<Node> readNode(const nlohmann::json& json, const std::string& where) {
          {std::pair{"id", &node.id}, std::pair{"image", &node.image}, std::pair{"text", &node.text},
           std::pair{"command", &node.command}, std::pair{"visibleIf", &node.visibleIf},
           std::pair{"colorFrom", &node.colorFrom}, std::pair{"after", &node.after},
-          std::pair{"imageFrom", &node.imageFrom}, std::pair{"valueFrom", &node.valueFrom}}) {
+          std::pair{"imageFrom", &node.imageFrom}, std::pair{"valueFrom", &node.valueFrom},
+          std::pair{"offsetFrom", &node.offsetFrom}}) {
         if (const auto it = field(name); it != json.end()) {
             if (!it->is_string()) {
                 return makeError("a string is required", at(name));
@@ -146,7 +149,8 @@ Result<Node> readNode(const nlohmann::json& json, const std::string& where) {
         }
     }
     for (const auto& [name, out] :
-         {std::pair{"visible", &node.visible}, std::pair{"colorKey", &node.colorKey}}) {
+         {std::pair{"visible", &node.visible}, std::pair{"colorKey", &node.colorKey},
+          std::pair{"natural", &node.natural}}) {
         if (const auto it = field(name); it != json.end()) {
             if (!it->is_boolean()) {
                 return makeError("true or false is required", at(name));
@@ -193,7 +197,17 @@ float place(const Node& node, Vec2 parentPosition, Vec2 parentSize, float scale,
     }
     const Vec2 size(node.size.x > 0.0f ? node.size.x * scale : parentSize.x,
                     node.size.y > 0.0f ? node.size.y * scale : parentSize.y);
-    Vec2 position = parentPosition + (node.anchor * parentSize) + (node.offset * scale) - (node.pivot * size);
+    Vec2 offset = node.offset;
+    if (!node.offsetFrom.empty() && bindings) {
+        if (const auto value = bindings(node.offsetFrom)) {
+            const auto comma = value->find(',');
+            if (comma != std::string::npos) {
+                offset = Vec2(std::strtof(value->c_str(), nullptr),
+                              std::strtof(value->c_str() + comma + 1, nullptr));
+            }
+        }
+    }
+    Vec2 position = parentPosition + (node.anchor * parentSize) + (offset * scale) - (node.pivot * size);
     if (stackTop) {
         position.y = *stackTop + (node.offset.y * scale);
     }
@@ -279,6 +293,21 @@ std::uint32_t colourOf(const Node& node, const Bindings& bindings) {
         }
     }
     return parseColor(*value).value_or(node.color);
+}
+
+std::optional<GridCell> gridCellAt(const std::vector<Placed>& placed, Vec2 point) {
+    for (auto it = placed.rbegin(); it != placed.rend(); ++it) {
+        if (it->node->type != Node::Type::Grid || it->size.x <= 0.0f || it->size.y <= 0.0f) {
+            continue;
+        }
+        const Vec2 at = (point - it->position) / it->size;
+        if (at.x >= 0.0f && at.y >= 0.0f && at.x < 1.0f && at.y < 1.0f) {
+            const auto column = static_cast<std::size_t>(at.x * kGridColumns);
+            const auto row = static_cast<std::size_t>(at.y * kGridRows);
+            return GridCell{.grid = &*it, .cell = (row * kGridColumns) + column};
+        }
+    }
+    return std::nullopt;
 }
 
 const Placed* buttonAt(const std::vector<Placed>& placed, Vec2 point) {

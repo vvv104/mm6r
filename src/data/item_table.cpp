@@ -16,6 +16,8 @@ constexpr std::size_t kMod1Column = 6;
 constexpr std::size_t kMod2Column = 7;
 constexpr std::size_t kUnidentifiedColumn = 10;
 constexpr std::size_t kSpriteColumn = 11;
+constexpr std::size_t kEquipXColumn = 13;
+constexpr std::size_t kEquipYColumn = 14;
 
 std::uint32_t unsignedCell(const TabTable& table, std::size_t row, std::size_t column) {
     const auto value = cellNumber(table.cell(row, column));
@@ -31,17 +33,18 @@ ItemTable ItemTable::parse(const TabTable& table) {
         if (!number || *number <= 0) {
             continue;
         }
-        items.m_items.push_back(
-            {.number = static_cast<std::uint32_t>(*number),
-             .picture = std::string(table.cell(r, kPictureColumn)),
-             .name = std::string(table.cell(r, kNameColumn)),
-             .value = unsignedCell(table, r, kValueColumn),
-             .equipStat = std::string(table.cell(r, kEquipStatColumn)),
-             .skillGroup = std::string(table.cell(r, kSkillGroupColumn)),
-             .mod1 = std::string(table.cell(r, kMod1Column)),
-             .mod2 = cellNumber(table.cell(r, kMod2Column)).value_or(0),
-             .unidentifiedName = std::string(table.cell(r, kUnidentifiedColumn)),
-             .sprite = static_cast<std::uint16_t>(unsignedCell(table, r, kSpriteColumn))});
+        items.m_items.push_back({.number = static_cast<std::uint32_t>(*number),
+                                 .picture = std::string(table.cell(r, kPictureColumn)),
+                                 .name = std::string(table.cell(r, kNameColumn)),
+                                 .value = unsignedCell(table, r, kValueColumn),
+                                 .equipStat = std::string(table.cell(r, kEquipStatColumn)),
+                                 .skillGroup = std::string(table.cell(r, kSkillGroupColumn)),
+                                 .mod1 = std::string(table.cell(r, kMod1Column)),
+                                 .mod2 = cellNumber(table.cell(r, kMod2Column)).value_or(0),
+                                 .unidentifiedName = std::string(table.cell(r, kUnidentifiedColumn)),
+                                 .sprite = static_cast<std::uint16_t>(unsignedCell(table, r, kSpriteColumn)),
+                                 .equipX = cellNumber(table.cell(r, kEquipXColumn)).value_or(0),
+                                 .equipY = cellNumber(table.cell(r, kEquipYColumn)).value_or(0)});
     }
     return items;
 }

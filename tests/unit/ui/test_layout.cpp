@@ -141,3 +141,21 @@ TEST_CASE("a stack puts its shown children one under another") {
     CHECK(placed[2].position == Vec2(15.0f, 34.0f)); // under a, 4 below, 5 right
     CHECK(placed[3].position == Vec2(10.0f, 48.0f)); // under c, 2 below
 }
+
+TEST_CASE("a grid finds the cell under a point; offsetFrom places a node by a binding") {
+    const auto root = parseLayout(R"({"size": [640, 480], "children": [
+        {"type": "grid", "valueFrom": "bag", "offset": [14, 16], "size": [448, 288]},
+        {"type": "image", "imageFrom": "held.icon", "offsetFrom": "held.at", "natural": true}]})",
+                                  "inventory.json")
+                          .value();
+    CHECK(root.children[1].natural);
+    const auto placed =
+        arrange(root, Vec2(0.0f), Vec2(640.0f, 480.0f), 1.0f, model({{"held.at", "100.5,200"}}));
+    REQUIRE(placed.size() == 3);
+    CHECK(placed[2].position == Vec2(100.5f, 200.0f));
+    const auto cell =
+        mm6r::ui::gridCellAt(placed, Vec2(14.0f + (32.0f * 3) + 5.0f, 16.0f + (32.0f * 2) + 1.0f));
+    REQUIRE(cell.has_value());
+    CHECK(cell.value_or(mm6r::ui::GridCell{}).cell == (14U * 2U) + 3U);
+    CHECK_FALSE(mm6r::ui::gridCellAt(placed, Vec2(5.0f, 5.0f)).has_value());
+}

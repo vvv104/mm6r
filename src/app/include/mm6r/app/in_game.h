@@ -148,6 +148,10 @@ private:
 
     // Handles `event` while the creation screen is shown.
     bool handleCreation(const platform::Event& event);
+    std::optional<rules::CharacterItem> m_held; // the item in the hand on the inventory page
+
+    // A click on the inventory page: on the bag, on the doll.
+    bool clickInventory(rules::Character& character);
     // Handles `event` while the character window is open.
     bool handleCharacterWindow(const platform::Event& event);
 };

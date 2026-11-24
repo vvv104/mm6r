@@ -14,7 +14,7 @@ namespace {
 constexpr Vec2 kFrame{640.0f, 480.0f};
 
 // The pages, in the order of the window's buttons.
-constexpr std::array<std::string_view, 2> kPages = {"stats", "skills"};
+constexpr std::array<std::string_view, 3> kPages = {"stats", "skills", "inventory"};
 
 constexpr std::string_view kPageCommand = "page.";
 
@@ -48,6 +48,8 @@ void CharacterWindow::draw(render::Canvas& canvas, IVec2 viewport, const ui::Bin
     const float scale = screen.y / kFrame.y;
     const Vec2 size = kFrame * scale;
     const Vec2 position((screen.x - size.x) / 2.0f, 0.0f);
+    m_position = position;
+    m_scale = scale;
     m_placed = ui::arrange(m_pages[m_page].second, position, size, scale, bindings);
     m_painter.draw(canvas, m_placed, scale, m_strings, bindings);
 }
@@ -58,6 +60,11 @@ std::optional<std::string> CharacterWindow::commandAt(Vec2 point) const {
         return std::nullopt;
     }
     return button->node->command;
+}
+
+std::optional<std::size_t> CharacterWindow::bagCellAt(Vec2 point) const {
+    const auto cell = ui::gridCellAt(m_placed, point);
+    return cell ? std::optional<std::size_t>(cell->cell) : std::nullopt;
 }
 
 bool CharacterWindow::command(std::string_view command) {

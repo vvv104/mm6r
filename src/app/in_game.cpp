@@ -193,6 +193,82 @@ bool InGame::clickParty() {
     return true;
 }
 
+bool InGame::clickInventory(rules::Character& character) {
+    const auto shapeOf = [this](const rules::CharacterItem& item) {
+        const auto* kind = m_maps->items().find(item.number);
+        const auto image = kind != nullptr ? m_catalog->image(assets::AssetCatalog::Kind::Icon, kind->picture)
+                                           : core::Result<data::LodImage>(core::makeError("no item", ""));
+        return image ? rules::shapeOfIcon(image.value().width, image.value().height) : rules::ItemShape{};
+    };
+    if (character.items.empty()) {
+        character.items.resize(rules::kItemSlots);
+    }
+    if (const auto cell = m_characterWindow->bagCellAt(m_pointer)) {
+        if (m_held) {
+            if (rules::putInBag(character, *m_held, shapeOf(*m_held), *cell)) {
+                m_held.reset();
+            }
+        } else {
+            m_held = rules::takeFromBag(character, *cell);
+        }
+        return true;
+    }
+    // The doll: wear what is held (what was worn there comes to the hand), or take off what is clicked.
+    constexpr float kDollLeft = 467.0f;
+    if (m_characterWindow->toUnits(m_pointer).x < kDollLeft) {
+        return false;
+    }
+    if (m_held) {
+        const auto* kind = m_maps->items().find(m_held->number);
+        const auto slot = kind != nullptr ? rules::slotFor(*kind, character) : std::nullopt;
+        if (!slot) {
+            return true;
+        }
+        const auto at = static_cast<std::size_t>(*slot);
+        std::optional<rules::CharacterItem> worn;
+        if (const auto index = character.equipment[at]; index > 0) {
+            worn =
+                std::exchange(character.items[static_cast<std::size_t>(index) - 1], rules::CharacterItem{});
+            character.equipment[at] = 0;
+        }
+        for (std::size_t entry = 0; entry < character.items.size(); ++entry) {
+            if (character.items[entry].number == 0) {
+                character.items[entry] = *m_held;
+                character.equipment[at] = static_cast<int>(entry) + 1;
+                m_held = worn;
+                break;
+            }
+        }
+        return true;
+    }
+    // The worn item drawn under the pointer, the last drawn first.
+    const auto units = m_characterWindow->toUnits(m_pointer);
+    for (auto slot = rules::kEquipmentSlots; slot-- > 0;) {
+        const auto index = character.equipment[slot];
+        if (index <= 0) {
+            continue;
+        }
+        auto& item = character.items[static_cast<std::size_t>(index) - 1];
+        const auto* kind = m_maps->items().find(item.number);
+        if (kind == nullptr || (kind->equipX == 0 && kind->equipY == 0)) {
+            continue;
+        }
+        const auto image = m_catalog->image(assets::AssetCatalog::Kind::Icon, kind->picture);
+        if (!image) {
+            continue;
+        }
+        const Vec2 corner(static_cast<float>(kind->equipX), static_cast<float>(kind->equipY));
+        const Vec2 end =
+            corner + Vec2(static_cast<float>(image.value().width), static_cast<float>(image.value().height));
+        if (units.x >= corner.x && units.y >= corner.y && units.x < end.x && units.y < end.y) {
+            m_held = std::exchange(item, rules::CharacterItem{});
+            character.equipment[slot] = 0;
+            return true;
+        }
+    }
+    return true;
+}
+
 bool InGame::handleCreation(const platform::Event& event) {
     using Type = platform::Event::Type;
     m_controls.release(event);
@@ -228,11 +304,15 @@ bool InGame::handleCharacterWindow(const platform::Event& event) {
             m_character = (m_character + 1) % m_world.roster().characters.size();
         } else if (event.key == platform::Key::Right) {
             // Not in the original: the pages also turn by keys.
-            m_characterWindow->command(m_characterWindow->page() == "stats" ? "page.skills" : "page.stats");
+            m_characterWindow->nextPage();
         }
         return true;
     }
     if (event.type == Type::MouseDown && event.button == platform::MouseButton::Left) {
+        if (m_characterWindow->page() == "inventory" &&
+            clickInventory(m_world.roster().characters.at(m_character))) {
+            return true;
+        }
         if (const auto command = m_characterWindow->commandAt(m_pointer)) {
             if (*command == "close") {
                 m_characterOpen = false;
@@ -604,12 +684,29 @@ void InGame::draw(IVec2 viewport) {
     if (m_characterOpen && m_characterWindow) {
         const ui::CharacterTexts texts{.global = &m_maps->text(),
                                        .classNames = m_maps->classNames(),
-                                       .strings = &m_characterWindow->strings()};
+                                       .strings = &m_characterWindow->strings(),
+                                       .bodies = m_creationRules.bodies};
         constexpr int kLowPercent = 25; // below it a value shows red (open-questions.md)
         const auto& character = m_world.roster().characters.at(m_character);
-        m_characterWindow->draw(*m_canvas, viewport,
-                                ui::characterBindings(m_characterRules, m_maps->items(), character,
-                                                      m_world.clock().date().year, texts, kLowPercent));
+        auto bindings = ui::characterBindings(m_characterRules, m_maps->items(), character,
+                                              m_world.clock().date().year, texts, kLowPercent);
+        // The item in the hand follows the pointer.
+        if (m_held) {
+            const auto* kind = m_maps->items().find(m_held->number);
+            const auto at = m_characterWindow->toUnits(m_pointer);
+            bindings = [inner = std::move(bindings), icon = kind != nullptr ? kind->picture : std::string(),
+                        place = std::format("{},{}", at.x, at.y)](
+                           std::string_view path) -> std::optional<std::string> {
+                if (path == "held.icon") {
+                    return icon;
+                }
+                if (path == "held.at") {
+                    return place;
+                }
+                return inner(path);
+            };
+        }
+        m_characterWindow->draw(*m_canvas, viewport, bindings);
     }
 }
 

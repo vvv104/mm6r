@@ -29,6 +29,7 @@ struct PartyCreationRules {
     std::vector<Default> party;          // the four the screen starts with
     std::vector<std::string> faces;      // the sets of face pictures (icons.lod <set>01 ...), by face
     std::vector<std::string> classIcons; // the icon of each class line (icons.lod), in the order of classes
+    std::vector<std::string> bodies;     // the paper doll's body of each face (icons.lod)
     std::array<int, 2> ages{};           // a made character's age, least and most
     std::array<int, 2> experience{};     // its experience, least and most
 };
