@@ -5,6 +5,7 @@
 #include "mm6r/core/result.h"
 #include "mm6r/core/types.h"
 #include "mm6r/data/numbered_text.h"
+#include "mm6r/platform/window.h"
 #include "mm6r/render/canvas.h"
 #include "mm6r/render/texture.h"
 #include "mm6r/rules/party_creation.h"
@@ -15,6 +16,7 @@
 
 #include <filesystem>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -43,6 +45,14 @@ public:
     // Does a command of the screen (creation.raise ...); for a click and for checks.
     void command(std::string_view command);
 
+    // Typing a name: a click on a name box starts it; text goes into the
+    // name (UTF-8, kept as the font's Windows-1252, up to 15 letters as a
+    // save keeps them), Backspace takes the last letter, Enter or Escape
+    // ends it. Whether a name is being typed.
+    void type(std::string_view text);
+    void key(platform::Key key);
+    [[nodiscard]] bool typing() const noexcept { return m_typing.has_value(); }
+
     // Whether OK was pressed with the party ready.
     [[nodiscard]] bool done() const noexcept { return m_done; }
     [[nodiscard]] const rules::PartyCreation& party() const noexcept { return m_party; }
@@ -65,6 +75,7 @@ private:
     ui::CreationSelection m_selection;
     std::vector<ui::Placed> m_placed;
     bool m_done = false;
+    std::optional<std::size_t> m_typing; // the character whose name is typed
 };
 
 } // namespace mm6r::app

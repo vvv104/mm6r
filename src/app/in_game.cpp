@@ -286,7 +286,15 @@ bool InGame::clickInventory(rules::Character& character) {
 bool InGame::handleCreation(const platform::Event& event) {
     using Type = platform::Event::Type;
     m_controls.release(event);
+    if (event.type == Type::TextInput) {
+        m_creation->type(event.text);
+        return true;
+    }
     if (event.type == Type::KeyDown) {
+        if (m_creation->typing()) {
+            m_creation->key(event.key);
+            return true;
+        }
         return event.key != platform::Key::Escape; // Escape leaves the game
     }
     if (event.type == Type::MouseDown && event.button == platform::MouseButton::Left) {

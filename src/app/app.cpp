@@ -167,6 +167,7 @@ int run(int argc, char** argv) {
     if (!window) {
         return fail(window.error());
     }
+    window.value()->startTextInput(); // names on the creation screen
     auto renderer = render::Renderer::create(*window.value());
     if (!renderer) {
         return fail(renderer.error());
