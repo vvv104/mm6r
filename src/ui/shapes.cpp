@@ -256,6 +256,31 @@ std::array<float, 4> sample(const core::Image& image, float x, float y) {
     return out;
 }
 
+// Whether (u, v) is inside the even five-pointed star of outer radius
+// `outer` round (0, 0), point up.
+bool inStar(float u, float v, float outer) {
+    constexpr int kPoints = 5;
+    // The inner corners of an even pentagram: cos 72 / cos 36 of the outer.
+    const float inner = outer * std::cos(2.0f * std::numbers::pi_v<float> / kPoints) /
+                        std::cos(std::numbers::pi_v<float> / kPoints);
+    std::array<std::array<float, 2>, std::size_t{2} * kPoints> corners{};
+    for (std::size_t n = 0; n < corners.size(); ++n) {
+        const float a = (std::numbers::pi_v<float> * static_cast<float>(n) / kPoints) -
+                        (std::numbers::pi_v<float> / 2.0f);
+        const float r = n % 2 == 0 ? outer : inner;
+        corners.at(n) = {r * std::cos(a), r * std::sin(a)};
+    }
+    bool inside = false;
+    for (std::size_t i = 0, j = corners.size() - 1; i < corners.size(); j = i++) {
+        const auto& [xi, yi] = corners.at(i);
+        const auto& [xj, yj] = corners.at(j);
+        if ((yi > v) != (yj > v) && u < ((xj - xi) * (v - yi) / (yj - yi)) + xi) {
+            inside = !inside;
+        }
+    }
+    return inside;
+}
+
 // Whether (u, v), from -1 to 1 across a button, is on its `mark`.
 bool onMark(float u, float v, Mark mark) {
     constexpr float kLength = 0.55f;
@@ -267,6 +292,13 @@ bool onMark(float u, float v, Mark mark) {
         return across || down;
     case Mark::Minus:
         return across;
+    case Mark::Star: {
+        constexpr float kOuter = 0.66f;
+        // Its top at -outer, its lower points at outer x cos 36: moved down by
+        // half of what is left so that its height is centred.
+        const float drop = kOuter * (1.0f - std::cos(std::numbers::pi_v<float> / 5.0f)) / 2.0f;
+        return inStar(u, v - drop, kOuter);
+    }
     case Mark::None:
         break;
     }

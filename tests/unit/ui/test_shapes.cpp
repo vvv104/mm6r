@@ -104,6 +104,11 @@ TEST_CASE("roundButton: the oval's rim bent round, its face inside, the corners 
     CHECK(plus.at(20, 20).r < 50);                // the mark
     CHECK(plus.at(14, 14).r > 50);                // the gold of the rim made a dome inside
     CHECK(plus.at(14, 14).r > plus.at(26, 26).r); // lit from the top left
+    const auto star = mm6r::ui::roundButton(oval, {}, 40, 0.75f, mm6r::ui::Mark::Star);
+    CHECK(star.at(20, 20).r < 50); // its middle
+    CHECK(star.at(20, 10).r < 50); // near its top point
+    CHECK(star.at(14, 9).r > 50);  // beside the top point
+    CHECK(star.at(20, 31).r > 50); // between the lower points
     const auto minus = mm6r::ui::roundButton(oval, {}, 40, 0.75f, mm6r::ui::Mark::Minus);
     CHECK(minus.at(20, 12).r > 50); // no upright bar
 }

@@ -77,6 +77,8 @@ const render::Texture* Painter::round(const Node& node, const std::string& face,
             mark = Mark::Plus;
         } else if (node.mark == "minus") {
             mark = Mark::Minus;
+        } else if (node.mark == "star") {
+            mark = Mark::Star;
         }
         found =
             m_icons
