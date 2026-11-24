@@ -1311,11 +1311,11 @@ HouseContent InGame::houseContent(const std::vector<Choice>& list) {
     return content;
 }
 
-void InGame::draw(IVec2 viewport) {
+void InGame::draw(IVec2 viewport, IVec2 origin) {
     if (viewport.x > 0 && viewport.y > 0) {
         m_aspect = static_cast<float>(viewport.x) / static_cast<float>(viewport.y);
     }
-    m_canvas->begin(viewport);
+    m_canvas->begin(viewport, origin);
     m_viewport = viewport;
     if (!m_pointerMoved) {
         m_pointer = Vec2(static_cast<float>(viewport.x), static_cast<float>(viewport.y)) / 2.0f;

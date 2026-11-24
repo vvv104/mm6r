@@ -1,6 +1,7 @@
 #include "mm6r/app/app.h"
 
 #include "mm6r/app/in_game.h"
+#include "mm6r/app/screen.h"
 #include "mm6r/assets/asset_catalog.h"
 #include "mm6r/core/log.h"
 #include "mm6r/data/lod_archive.h"
@@ -178,6 +179,7 @@ int run(int argc, char** argv) {
         return fail(window.error());
     }
     window.value()->startTextInput(); // names on the creation screen
+    window.value()->setAspectLimits(kMinAspect, kMaxAspect);
     auto renderer = render::Renderer::create(*window.value());
     if (!renderer) {
         return fail(renderer.error());
@@ -240,7 +242,12 @@ int run(int argc, char** argv) {
                 running = false;
             }
         }
-        while (const auto event = platform::pollEvent()) {
+        const GameRect rect = fitAspect(window.value()->pixelSize());
+        while (auto event = platform::pollEvent()) {
+            // The pointer in the game's pixels, the bars left out.
+            if (event->type == platform::Event::Type::MouseMoved) {
+                event->position -= Vec2(rect.origin);
+            }
             // Escape leaves a house first; outside one it quits.
             const bool consumed = game.value()->handleEvent(*event);
             switch (event->type) {
@@ -267,8 +274,10 @@ int run(int argc, char** argv) {
             window.value()->setRelativeMouse(relative);
             relativeMouse = relative;
         }
+        const GameRect drawn = fitAspect(window.value()->pixelSize());
+        renderer.value()->setGameRect(drawn.origin, drawn.size);
         renderer.value()->beginFrame(kClearColor);
-        game.value()->draw(window.value()->pixelSize());
+        game.value()->draw(drawn.size, drawn.origin);
         render::Renderer::endFrame();
     }
     return 0;

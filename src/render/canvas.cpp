@@ -74,13 +74,14 @@ Canvas::~Canvas() {
     bgfx::destroy(m_state->program);
 }
 
-void Canvas::begin(IVec2 size) {
+void Canvas::begin(IVec2 size, IVec2 origin) {
     m_state->size = size;
     const glm::mat4 projection =
         glm::ortho(0.0f, static_cast<float>(size.x), static_cast<float>(size.y), 0.0f);
     bgfx::setViewName(kView, "ui");
     bgfx::setViewMode(kView, bgfx::ViewMode::Sequential);
-    bgfx::setViewRect(kView, 0, 0, static_cast<u16>(size.x), static_cast<u16>(size.y));
+    bgfx::setViewRect(kView, static_cast<u16>(origin.x), static_cast<u16>(origin.y), static_cast<u16>(size.x),
+                      static_cast<u16>(size.y));
     bgfx::setViewTransform(kView, nullptr, glm::value_ptr(projection));
     bgfx::touch(kView);
 }

@@ -129,6 +129,10 @@ public:
     // window, MouseMoved giving only how far it moved; or back to normal.
     void setRelativeMouse(bool relative) const;
 
+    // Keeps the proportions of the window, width to height, within
+    // [minimum, maximum] while the player resizes it.
+    void setAspectLimits(float minimum, float maximum) const;
+
 private:
     explicit Window(SDL_Window* window) : m_window(window) {}
 

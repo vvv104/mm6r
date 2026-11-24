@@ -5,8 +5,11 @@
 
 #include <bgfx/bgfx.h>
 
+#include <algorithm>
+#include <array>
 #include <atomic>
 #include <cstdarg>
+#include <cstddef>
 #include <cstdlib>
 #include <fstream>
 #include <string>
@@ -19,6 +22,8 @@ using core::Result;
 namespace {
 
 constexpr bgfx::ViewId kMainView = 0;
+// The two views that clear the black bars round the game (after the UI's).
+constexpr bgfx::ViewId kFirstBarView = 3;
 constexpr u32 kResetFlags = BGFX_RESET_VSYNC;
 
 // What bgfx calls back: fatal errors to the log, and frames asked for to PNG
@@ -121,14 +126,40 @@ Renderer::~Renderer() {
     bgfx::shutdown();
 }
 
+void Renderer::setGameRect(IVec2 origin, IVec2 size) {
+    m_gameOrigin = origin;
+    m_gameSize = size;
+}
+
 void Renderer::resize(IVec2 pixelSize) {
     m_size = pixelSize;
+    m_gameOrigin = IVec2(0);
+    m_gameSize = pixelSize;
     bgfx::reset(static_cast<u32>(pixelSize.x), static_cast<u32>(pixelSize.y), kResetFlags);
 }
 
 void Renderer::beginFrame(u32 rgba) const {
     bgfx::setViewClear(kMainView, BGFX_CLEAR_COLOR | BGFX_CLEAR_DEPTH, rgba, 1.0f, 0);
-    bgfx::setViewRect(kMainView, 0, 0, static_cast<u16>(m_size.x), static_cast<u16>(m_size.y));
+    bgfx::setViewRect(kMainView, static_cast<u16>(m_gameOrigin.x), static_cast<u16>(m_gameOrigin.y),
+                      static_cast<u16>(m_gameSize.x), static_cast<u16>(m_gameSize.y));
+    // The bars round the game's rect, black: before it and after it, across
+    // or down the window (empty when the game has all of it).
+    const IVec2 after = m_gameOrigin + m_gameSize;
+    const bool sides = m_gameSize.y == m_size.y;
+    const std::array<std::array<int, 4>, 2> bars{{
+        sides ? std::array<int, 4>{0, 0, m_gameOrigin.x, m_size.y}
+              : std::array<int, 4>{0, 0, m_size.x, m_gameOrigin.y},
+        sides ? std::array<int, 4>{after.x, 0, m_size.x - after.x, m_size.y}
+              : std::array<int, 4>{0, after.y, m_size.x, m_size.y - after.y},
+    }};
+    for (std::size_t n = 0; n < bars.size(); ++n) {
+        const auto view = static_cast<bgfx::ViewId>(kFirstBarView + n);
+        const auto& [x, y, w, h] = bars.at(n);
+        bgfx::setViewRect(view, static_cast<u16>(x), static_cast<u16>(y), static_cast<u16>(std::max(0, w)),
+                          static_cast<u16>(std::max(0, h)));
+        bgfx::setViewClear(view, BGFX_CLEAR_COLOR, 0x000000FF, 1.0f, 0);
+        bgfx::touch(view);
+    }
     // In submission order: backgrounds such as the sky are drawn first.
     bgfx::setViewMode(kMainView, bgfx::ViewMode::Sequential);
     bgfx::touch(kMainView);

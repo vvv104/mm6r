@@ -30,7 +30,7 @@ public:
     Canvas& operator=(const Canvas&) = delete;
 
     // Starts the layer of this frame over a frame of `size` pixels.
-    void begin(IVec2 size);
+    void begin(IVec2 size, IVec2 origin = IVec2(0));
 
     // Draws `quads` of `texture` tinted by `rgba` (0xRRGGBBAA: white keeps
     // its colours).

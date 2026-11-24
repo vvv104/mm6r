@@ -236,6 +236,10 @@ void Window::startTextInput() const {
     SDL_StartTextInput(m_window);
 }
 
+void Window::setAspectLimits(float minimum, float maximum) const {
+    SDL_SetWindowAspectRatio(m_window, minimum, maximum);
+}
+
 void Window::setRelativeMouse(bool relative) const {
     SDL_SetWindowRelativeMouseMode(m_window, relative);
 }

@@ -9,6 +9,7 @@ mm6r_add_module(app
         house_screen.cpp
         in_game.cpp
         minimap.cpp
+        screen.cpp
         shop_view.cpp
     DEPS
         mm6r::core

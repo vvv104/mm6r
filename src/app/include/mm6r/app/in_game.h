@@ -63,8 +63,9 @@ public:
     // fails when a map the party goes to cannot be loaded or drawn.
     core::Result<void> update(float seconds);
 
-    // The world and the HUD, between Renderer::beginFrame and endFrame.
-    void draw(IVec2 viewport);
+    // The world and the HUD, between Renderer::beginFrame and endFrame, in
+    // the part of the window at `origin` of `viewport` pixels.
+    void draw(IVec2 viewport, IVec2 origin = IVec2(0));
 
     // Whether the mouse is to be relative, its cursor hidden: free look on
     // while the party is out in the world (no house, window or chest open).

@@ -21,6 +21,11 @@ public:
 
     void resize(IVec2 pixelSize);
 
+    // Where in the window the game is drawn (the world's view; the canvas is
+    // given it too); the rest of the window is cleared black. All of it by
+    // default.
+    void setGameRect(IVec2 origin, IVec2 size);
+
     // Starts a frame cleared to `rgba` (0xRRGGBBAA); layers draw after it.
     void beginFrame(u32 rgba) const;
     // Submits the frame.
@@ -44,8 +49,10 @@ public:
     [[nodiscard]] static std::string_view backendName();
 
 private:
-    explicit Renderer(IVec2 size) : m_size(size) {}
+    explicit Renderer(IVec2 size) : m_gameSize(size), m_size(size) {}
 
+    IVec2 m_gameOrigin{0};
+    IVec2 m_gameSize{0};
     IVec2 m_size;
 };
 
