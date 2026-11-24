@@ -16,8 +16,8 @@ namespace mm6r::ui {
 // the share the oval covers, so the corners are gone.
 void maskOval(core::Image& image);
 
-// The side of an oval a tube runs along.
-enum class ArcSide : std::uint8_t { Left, Right };
+// The side of an oval a tube runs along; both: all round (with a span of 90).
+enum class ArcSide : std::uint8_t { Left, Right, Both };
 
 // What of a glass tube an image holds: the liquid (white, darker towards the
 // walls, for tinting) or the glass over it (its walls and a highlight, to

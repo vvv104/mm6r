@@ -52,7 +52,7 @@ struct Tube {
     [[nodiscard]] TubePoint at(float px, float py) const {
         const float dx = px - a;
         const float dy = py - b;
-        if ((side == ArcSide::Left) != (dx < 0.0f)) {
+        if (side != ArcSide::Both && (side == ArcSide::Left) != (dx < 0.0f)) {
             return {};
         }
         // The middle line of the tube; the point's parameter on it, across

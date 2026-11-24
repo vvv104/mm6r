@@ -24,6 +24,9 @@ namespace mm6r::ui {
 //   party.<i>.hp, party.<i>.sp  current over full, 0 to 1
 //   party.<i>.hp.state          high (over half), half (over a quarter) or low
 //   party.<i>.selected          "1" for the selected character
+//   party.<i>.recovering        "1" while character i recovers after acting (cannot be
+//                               selected); never until combat (M8)
+//   party.<i>.idle              "1" for a character neither selected nor recovering
 //   party.<i>.present           "1" when the character exists (has a name)
 //   party.food, party.gold
 //   party.alarm                 none (no monsters about), seen (they see the party) or near
