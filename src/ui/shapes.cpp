@@ -175,6 +175,43 @@ core::Image ovalTube(u32 width, u32 height, float thickness, ArcSide side, float
     return image;
 }
 
+core::Image straightTube(u32 width, u32 height, TubeLayer layer) {
+    core::Image image(width, height);
+    const auto w = static_cast<float>(width);
+    const float r = static_cast<float>(height) / 2.0f;
+    // The top of a lying tube is its side towards the light.
+    const float facing = facingLight(0.0f, -1.0f);
+    for (u32 y = 0; y < height; ++y) {
+        for (u32 x = 0; x < width; ++x) {
+            int hits = 0;
+            float across = 0.0f;
+            for (int sy = 0; sy < kSamples; ++sy) {
+                for (int sx = 0; sx < kSamples; ++sx) {
+                    const float px = static_cast<float>(x) + ((static_cast<float>(sx) + 0.5f) / kSamples);
+                    const float py = static_cast<float>(y) + ((static_cast<float>(sy) + 0.5f) / kSamples);
+                    const float cx = std::clamp(px, r, w - r);
+                    const float distance = std::hypot(px - cx, py - r);
+                    if (distance > r) {
+                        continue;
+                    }
+                    ++hits;
+                    // Along its length across by the height (1 at the top);
+                    // on an end by the distance from its centre, on the side of the light.
+                    across += px == cx ? 1.0f - (py / (2.0f * r)) : 0.5f + (0.5f * distance / r);
+                }
+            }
+            if (hits == 0) {
+                continue;
+            }
+            auto colour = tubeColour(
+                layer, {.inside = true, .across = across / static_cast<float>(hits), .facing = facing});
+            colour.a = static_cast<u8>(colour.a * hits / (kSamples * kSamples));
+            image.at(x, y) = colour;
+        }
+    }
+    return image;
+}
+
 core::Image ovalRing(u32 width, u32 height, float thickness) {
     core::Image image(width, height);
     const float a = static_cast<float>(width) / 2.0f;

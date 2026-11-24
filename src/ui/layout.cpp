@@ -15,7 +15,8 @@ using core::Result;
 
 namespace {
 
-constexpr std::array<std::pair<std::string_view, Node::Type>, 9> kTypes = {{
+constexpr std::array<std::pair<std::string_view, Node::Type>, 10> kTypes = {{
+    {"tube", Node::Type::Tube},
     {"ring", Node::Type::Ring},
     {"arc", Node::Type::Arc},
     {"grid", Node::Type::Grid},

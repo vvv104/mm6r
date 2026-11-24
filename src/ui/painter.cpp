@@ -118,6 +118,25 @@ void Painter::draw(render::Canvas& canvas, const std::vector<Placed>& placed, fl
         case Node::Type::Arc:
             drawArc(canvas, p, scale, bindings);
             break;
+        case Node::Type::Tube: {
+            const auto width = static_cast<u32>(std::max(1.0f, std::round(p.size.x)));
+            const auto height = static_cast<u32>(std::max(1.0f, std::round(p.size.y)));
+            const std::array<render::Canvas::Quad, 1> quad{{{.position = p.position, .size = p.size}}};
+            for (const auto layer : {TubeLayer::Liquid, TubeLayer::Glass}) {
+                const auto key =
+                    std::format("#tube:{}x{}:{}", width, height, layer == TubeLayer::Glass ? 'g' : 'l');
+                auto found = m_icons.find(key);
+                if (found == m_icons.end()) {
+                    found = m_icons
+                                .emplace(key, render::Texture(straightTube(width, height, layer),
+                                                              render::Texture::Filter::Linear))
+                                .first;
+                }
+                canvas.draw(found->second, quad,
+                            layer == TubeLayer::Liquid ? colourOf(node, bindings) : 0xFFFFFFFFU);
+            }
+            break;
+        }
         case Node::Type::Ring: {
             const auto width = static_cast<u32>(std::max(1.0f, std::round(p.size.x)));
             const auto height = static_cast<u32>(std::max(1.0f, std::round(p.size.y)));

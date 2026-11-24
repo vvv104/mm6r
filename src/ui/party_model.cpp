@@ -30,6 +30,7 @@ Bindings partyBindings(const rules::CharacterRules& rules, const data::ItemTable
     auto& v = *values;
     v["party.food"] = std::format("{}", party.food);
     v["party.gold"] = std::format("{}", party.gold);
+    v["party.alarm"] = "none"; // no monsters yet (M8)
     for (std::size_t i = 0; i < party.characters.size(); ++i) {
         const auto& c = party.characters[i];
         const auto at = std::format("party.{}", i);
