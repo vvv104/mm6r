@@ -101,7 +101,7 @@ Notation: `[ ]` — not done, `[x]` — done. Document references are in parenth
 - [ ] `rules/mm6.json` with the real values of the original (04)
 - [x] Characters: stats, skills, levels, conditions, `collectEffects` (04, 08)
 - [x] Import of the party from an original save (`party.bin` of a `.mm6`): characters, skills, items; unknown fields kept (ADR-0010)
-- [ ] Items: tables, generation, properties, inventory grid, equipment (08)
+- [x] Items: tables, generation, properties, inventory grid, equipment (08)
 - [ ] Party creation with rules profile selection (06)
 - [x] UI framework: JSON layout, anchors, bindings, commands (06)
 - [ ] Main screen without the frame: party with spells on each, message line expanding into the log, minimap in a circle, hirelings, spells on the party, food and gold, a list of buttons, hints on pointing and on the right button; every element moved and set up by the player (06, ADR-0012)
