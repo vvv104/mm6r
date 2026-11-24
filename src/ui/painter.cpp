@@ -28,17 +28,18 @@ const render::Texture* Painter::icon(const std::string& name, bool colorKey, boo
     return found->second.valid() ? &found->second : nullptr;
 }
 
-const render::Texture& Painter::arc(const Node& node, Vec2 size, float scale) {
+const render::Texture& Painter::arc(const Node& node, Vec2 size, float scale, TubeLayer layer) {
     const auto width = static_cast<u32>(std::max(1.0f, std::round(size.x)));
     const auto height = static_cast<u32>(std::max(1.0f, std::round(size.y)));
     const auto side = node.align == Node::Align::Right ? ArcSide::Right : ArcSide::Left;
     const float thickness = node.thickness * scale;
-    const auto key = std::format("#arc:{}x{}:{}:{}:{}", width, height, thickness,
-                                 side == ArcSide::Right ? 'r' : 'l', node.span);
+    const auto key =
+        std::format("#arc:{}x{}:{}:{}:{}:{}", width, height, thickness, side == ArcSide::Right ? 'r' : 'l',
+                    node.span, layer == TubeLayer::Glass ? 'g' : 'l');
     auto found = m_icons.find(key);
     if (found == m_icons.end()) {
         found = m_icons
-                    .emplace(key, render::Texture(ovalArc(width, height, thickness, side, node.span),
+                    .emplace(key, render::Texture(ovalTube(width, height, thickness, side, node.span, layer),
                                                   render::Texture::Filter::Linear))
                     .first;
     }
@@ -51,22 +52,25 @@ void Painter::drawArc(render::Canvas& canvas, const Placed& placed, float scale,
     if (const auto value = bindings ? bindings(node.valueFrom) : std::nullopt) {
         share = std::clamp(static_cast<float>(std::atof(value->c_str())), 0.0f, 1.0f);
     }
-    const auto& band = arc(node, placed.size, scale);
-    // The dark track, then the share of the band from its bottom.
-    constexpr u32 kTrack = 0x000000A0;
-    const std::array<render::Canvas::Quad, 1> track{{{.position = placed.position, .size = placed.size}}};
-    canvas.draw(band, track, kTrack);
-    if (share <= 0.0f) {
-        return;
+    // A glass tube: its dark inside, the liquid up to the share from the
+    // bottom, lit like a cylinder and tinted, then the glass over it all.
+    const auto& liquid = arc(node, placed.size, scale, TubeLayer::Liquid);
+    const auto& glass = arc(node, placed.size, scale, TubeLayer::Glass);
+    constexpr u32 kInside = 0x181820C0;
+    const std::array<render::Canvas::Quad, 1> whole{{{.position = placed.position, .size = placed.size}}};
+    canvas.draw(liquid, whole, kInside);
+    if (share > 0.0f) {
+        const auto [top, bottom] = tubeRows(static_cast<u32>(std::max(1.0f, std::round(placed.size.y))),
+                                            node.thickness * scale, node.span);
+        const float from = bottom - ((bottom - top) * share);
+        const std::array<render::Canvas::Quad, 1> filled{
+            {{.position = {placed.position.x, placed.position.y + (placed.size.y * from)},
+              .size = {placed.size.x, placed.size.y * (1.0f - from)},
+              .uvMin = {0.0f, from},
+              .uvMax = {1.0f, 1.0f}}}};
+        canvas.draw(liquid, filled, colourOf(node, bindings));
     }
-    const auto [top, bottom] = arcRows(node.span);
-    const float from = bottom - ((bottom - top) * share);
-    const std::array<render::Canvas::Quad, 1> filled{
-        {{.position = {placed.position.x, placed.position.y + (placed.size.y * from)},
-          .size = {placed.size.x, placed.size.y * (1.0f - from)},
-          .uvMin = {0.0f, from},
-          .uvMax = {1.0f, 1.0f}}}};
-    canvas.draw(band, filled, colourOf(node, bindings));
+    canvas.draw(glass, whole);
 }
 
 void Painter::drawGrid(render::Canvas& canvas, const Placed& grid, float scale, const Bindings& bindings) {

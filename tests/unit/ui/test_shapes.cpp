@@ -6,6 +6,7 @@
 
 using mm6r::core::Image;
 using mm6r::ui::ArcSide;
+using mm6r::ui::TubeLayer;
 
 namespace {
 
@@ -33,24 +34,38 @@ TEST_CASE("maskOval clears the corners and keeps the middle") {
     CHECK(image.at(30, 40).r == 10); // colours kept
 }
 
-TEST_CASE("ovalArc is a band on one side of the oval's edge") {
-    const auto left = mm6r::ui::ovalArc(60, 80, 6.0f, ArcSide::Left, 70.0f);
+TEST_CASE("ovalTube: liquid lit like a cylinder along one side of the oval") {
+    const auto left = mm6r::ui::ovalTube(60, 80, 8.0f, ArcSide::Left, 80.0f, TubeLayer::Liquid);
     REQUIRE(left.width() == 60);
-    CHECK(left.at(2, 40).a == 255); // on the band, at the middle of the left
-    CHECK(left.at(30, 40).a == 0);  // inside the oval
-    CHECK(left.at(57, 40).a == 0);  // the other side
-    CHECK(left.at(30, 1).a == 0);   // the top is past the span
-    CHECK(left.at(2, 40).r == 255); // white, for tinting
-    const auto right = mm6r::ui::ovalArc(60, 80, 6.0f, ArcSide::Right, 70.0f);
-    CHECK(right.at(57, 40).a == 255);
-    CHECK(right.at(2, 40).a == 0);
+    // Across the tube at the middle row: brightest in its middle, darker at the walls.
+    const auto middle = left.at(4, 40);
+    const auto wall = left.at(7, 40);
+    CHECK(middle.a == 255);
+    CHECK(middle.r > wall.r);
+    CHECK(left.at(30, 40).a == 0); // inside the oval
+    CHECK(left.at(56, 40).a == 0); // the other side
+    // It reaches near the top, rounded: something above the row of 80 degrees.
+    bool nearTop = false;
+    for (mm6r::u32 x = 0; x < 30; ++x) {
+        nearTop = nearTop || left.at(x, 2).a > 0;
+    }
+    CHECK(nearTop);
+    const auto right = mm6r::ui::ovalTube(60, 80, 8.0f, ArcSide::Right, 80.0f, TubeLayer::Liquid);
+    CHECK(right.at(55, 40).a == 255);
+    CHECK(right.at(4, 40).a == 0);
 }
 
-TEST_CASE("arcRows: the rows an arc of a span covers") {
-    const auto [top, bottom] = mm6r::ui::arcRows(90.0f);
+TEST_CASE("ovalTube: the glass shows its walls more than its middle") {
+    const auto glass = mm6r::ui::ovalTube(60, 80, 8.0f, ArcSide::Left, 80.0f, TubeLayer::Glass);
+    CHECK(glass.at(0, 40).a > glass.at(3, 40).a); // the outer wall over the inside
+    CHECK(glass.at(3, 40).a > 0);                 // the glass is there all across
+}
+
+TEST_CASE("tubeRows: the rows a tube covers, its ends included") {
+    const auto [top, bottom] = mm6r::ui::tubeRows(100, 10.0f, 90.0f);
     CHECK(top == doctest::Approx(0.0f));
     CHECK(bottom == doctest::Approx(1.0f));
-    const auto [top30, bottom30] = mm6r::ui::arcRows(30.0f);
-    CHECK(top30 == doctest::Approx(0.25f));
-    CHECK(bottom30 == doctest::Approx(0.75f));
+    const auto [top30, bottom30] = mm6r::ui::tubeRows(100, 10.0f, 30.0f);
+    CHECK(top30 == doctest::Approx((50.0f - (45.0f * 0.5f) - 5.0f) / 100.0f));
+    CHECK(bottom30 == doctest::Approx((50.0f + (45.0f * 0.5f) + 5.0f) / 100.0f));
 }

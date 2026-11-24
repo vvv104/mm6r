@@ -5,6 +5,7 @@
 #include "mm6r/render/canvas.h"
 #include "mm6r/render/texture.h"
 #include "mm6r/ui/layout.h"
+#include "mm6r/ui/shapes.h"
 #include "mm6r/ui/strings.h"
 
 #include <map>
@@ -28,8 +29,8 @@ public:
 
 private:
     const render::Texture* icon(const std::string& name, bool colorKey, bool oval = false);
-    // The band of an arc node of `size` pixels, made once for each size.
-    const render::Texture& arc(const Node& node, Vec2 size, float scale);
+    // A layer of the tube of an arc node of `size` pixels, made once for each size.
+    const render::Texture& arc(const Node& node, Vec2 size, float scale, TubeLayer layer);
     void drawArc(render::Canvas& canvas, const Placed& placed, float scale, const Bindings& bindings);
     void drawGrid(render::Canvas& canvas, const Placed& grid, float scale, const Bindings& bindings);
 
