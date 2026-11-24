@@ -150,6 +150,7 @@ TEST_CASE("Controls: the keys of the commands from JSON") {
     CHECK(kept.value().action.button == MouseButton::Left);
     CHECK(kept.value().castCombat.button == MouseButton::Right);
     CHECK(kept.value().turnLeft.key == Key::Q);
+    CHECK(kept.value().fullscreen.key == Key::F11);
     CHECK_FALSE(mm6r::app::parseControlKeys(R"({"freeLook": "Nope"})", "controls.json"));
     CHECK_FALSE(mm6r::app::parseControlKeys(R"({"freeLook": 5})", "controls.json"));
     CHECK_FALSE(mm6r::app::parseControlKeys("[", "controls.json"));

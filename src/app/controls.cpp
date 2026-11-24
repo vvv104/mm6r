@@ -66,7 +66,7 @@ core::Result<ControlKeys> parseControlKeys(std::string_view json, std::string_vi
          {std::pair{"freeLook", &keys.freeLook}, std::pair{"action", &keys.action},
           std::pair{"castCombat", &keys.castCombat}, std::pair{"castNonCombat", &keys.castNonCombat},
           std::pair{"turnLeft", &keys.turnLeft}, std::pair{"turnRight", &keys.turnRight},
-          std::pair{"jump", &keys.jump}}) {
+          std::pair{"jump", &keys.jump}, std::pair{"fullscreen", &keys.fullscreen}}) {
         const auto it = parsed.find(name);
         if (it == parsed.end()) {
             continue;

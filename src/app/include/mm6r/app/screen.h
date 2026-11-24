@@ -1,6 +1,9 @@
 #pragma once
 
+#include "mm6r/core/result.h"
 #include "mm6r/core/types.h"
+
+#include <string_view>
 
 namespace mm6r::app {
 
@@ -18,5 +21,17 @@ struct GameRect {
     IVec2 size{0};
 };
 [[nodiscard]] GameRect fitAspect(IVec2 window);
+
+// How the game is shown at the start (ui/display.json): full screen or in a
+// window, and the window's size in the screen's pixels.
+struct DisplaySettings {
+    bool fullscreen = false;
+    IVec2 window{1280, 720};
+};
+
+// The settings of a JSON object: "fullscreen" (true or false) and "window"
+// (two whole numbers from 1); one left out keeps its default.
+[[nodiscard]] core::Result<DisplaySettings> parseDisplaySettings(std::string_view json,
+                                                                 std::string_view source);
 
 } // namespace mm6r::app

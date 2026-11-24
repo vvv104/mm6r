@@ -35,7 +35,7 @@ Result<std::unique_ptr<Window>> Window::create(const WindowDesc& desc) {
     // pixel density already covers it.
     const float density = SDL_GetWindowPixelDensity(window);
     const float factor = SDL_GetWindowDisplayScale(window) / (density > 0.0f ? density : 1.0f);
-    if (factor > 1.0f) {
+    if (factor > 1.0f && !desc.inPixels) {
         SDL_SetWindowSize(window, static_cast<int>(static_cast<float>(desc.size.x) * factor),
                           static_cast<int>(static_cast<float>(desc.size.y) * factor));
         SDL_SetWindowPosition(window, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
@@ -110,6 +110,8 @@ Key translateKey(SDL_Keycode key) {
         return Key::Y;
     case SDLK_Z:
         return Key::Z;
+    case SDLK_F11:
+        return Key::F11;
     default:
         return Key::Unknown;
     }
@@ -194,7 +196,7 @@ std::optional<Event> translate(const SDL_Event& event) {
 } // namespace
 
 std::optional<Key> keyNamed(std::string_view name) {
-    constexpr std::array<std::pair<std::string_view, Key>, 23> kNames = {{
+    constexpr std::array<std::pair<std::string_view, Key>, 24> kNames = {{
         {"A", Key::A},         {"C", Key::C},           {"D", Key::D},
         {"E", Key::E},         {"F", Key::F},           {"G", Key::G},
         {"Q", Key::Q},         {"R", Key::R},           {"S", Key::S},
@@ -202,7 +204,7 @@ std::optional<Key> keyNamed(std::string_view name) {
         {"Y", Key::Y},         {"Z", Key::Z},           {"Tab", Key::Tab},
         {"Enter", Key::Enter}, {"Escape", Key::Escape}, {"Space", Key::Space},
         {"Left", Key::Left},   {"Right", Key::Right},   {"CapsLock", Key::CapsLock},
-        {"Up", Key::Up},       {"Down", Key::Down},
+        {"Up", Key::Up},       {"Down", Key::Down},     {"F11", Key::F11},
     }};
     for (const auto& [known, key] : kNames) {
         if (known == name) {
@@ -238,6 +240,10 @@ void Window::startTextInput() const {
 
 void Window::setAspectLimits(float minimum, float maximum) const {
     SDL_SetWindowAspectRatio(m_window, minimum, maximum);
+}
+
+void Window::setFullscreen(bool fullscreen) const {
+    SDL_SetWindowFullscreen(m_window, fullscreen);
 }
 
 void Window::setRelativeMouse(bool relative) const {

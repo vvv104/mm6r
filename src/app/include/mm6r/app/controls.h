@@ -35,10 +35,11 @@ struct ControlKeys {
     Binding turnLeft = Binding::ofKey(platform::Key::Q);
     Binding turnRight = Binding::ofKey(platform::Key::E);
     Binding jump = Binding::ofKey(platform::Key::Space);
+    Binding fullscreen = Binding::ofKey(platform::Key::F11); // full screen and back
 };
 
 // The bindings of a JSON object of command names (freeLook, action,
-// castCombat, castNonCombat, turnLeft, turnRight, jump) to the name of a key
+// castCombat, castNonCombat, turnLeft, turnRight, jump, fullscreen) to the name of a key
 // (platform::keyNamed), of a mouse button (MouseLeft, MouseRight,
 // MouseMiddle) or null for none; a command left out keeps its binding.
 [[nodiscard]] core::Result<ControlKeys> parseControlKeys(std::string_view json, std::string_view source);
@@ -82,6 +83,9 @@ public:
 
     // Whether free look is on.
     [[nodiscard]] bool freeLook() const noexcept { return m_freeLook; }
+
+    // What the commands are bound to.
+    [[nodiscard]] const ControlKeys& keys() const noexcept { return m_keys; }
 
 private:
     bool m_forward = false;

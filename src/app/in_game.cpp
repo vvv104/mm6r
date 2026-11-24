@@ -1021,6 +1021,10 @@ void InGame::drawCrosshair(IVec2 viewport) {
 
 bool InGame::handleEvent(const platform::Event& event) {
     using Type = platform::Event::Type;
+    if (m_controls.keys().fullscreen.pressedBy(event)) {
+        m_fullscreenAsked = true;
+        return true;
+    }
     if (event.type == Type::MouseMoved) {
         m_pointer = event.position;
         m_pointerMoved = true;

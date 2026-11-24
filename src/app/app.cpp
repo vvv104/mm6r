@@ -18,6 +18,8 @@
 #include <chrono>
 #include <cstdlib>
 #include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <numbers>
 #include <optional>
 #include <span>
@@ -174,7 +176,19 @@ int run(int argc, char** argv) {
     if (!platform) {
         return fail(platform.error());
     }
-    auto window = platform::Window::create({.title = "mm6r"});
+    // Full screen or a window of a size (ui/display.json; F11 switches while playing).
+    DisplaySettings display;
+    {
+        const auto file = std::filesystem::path(MM6R_UI_DIR) / "display.json";
+        std::ifstream in(file, std::ios::binary);
+        const std::string text{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+        auto read = parseDisplaySettings(text, file.generic_string());
+        if (!read) {
+            return fail(read.error());
+        }
+        display = read.value();
+    }
+    auto window = platform::Window::create({.title = "mm6r", .size = display.window, .inPixels = true});
     if (!window) {
         return fail(window.error());
     }
@@ -224,6 +238,8 @@ int run(int argc, char** argv) {
     bool shotAsked = false;
     std::size_t pressed = 0;
     bool relativeMouse = false;
+    bool fullscreen = display.fullscreen;
+    window.value()->setFullscreen(fullscreen);
     while (running) {
         // --press: a key every half second from the start, so that what one
         // opens (a house) is there for the next; --shot: a frame once the
@@ -269,6 +285,10 @@ int run(int argc, char** argv) {
         last = now;
         if (auto updated = game.value()->update(delta); !updated) {
             return fail(updated.error());
+        }
+        if (game.value()->takeFullscreen()) {
+            fullscreen = !fullscreen;
+            window.value()->setFullscreen(fullscreen);
         }
         if (const bool relative = game.value()->relativeMouse(); relative != relativeMouse) {
             window.value()->setRelativeMouse(relative);

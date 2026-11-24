@@ -58,6 +58,7 @@ enum class Key {
     X,
     Y,
     Z,
+    F11,
 };
 
 // Modifier keys held during a key event (bit set).
@@ -86,7 +87,7 @@ struct Event {
 };
 
 // The key of a name in key settings and --press: a letter ("F"), Tab,
-// Enter, Escape, Space, CapsLock, Left, Right, Up, Down; nullopt for any other.
+// Enter, Escape, Space, CapsLock, F11, Left, Right, Up, Down; nullopt for any other.
 [[nodiscard]] std::optional<Key> keyNamed(std::string_view name);
 
 // Next pending event of the application, if any. Never blocks. Requires a
@@ -105,6 +106,7 @@ struct NativeWindow {
 struct WindowDesc {
     std::string title;
     IVec2 size{1280, 720}; // at 100% display scale; scaled to the monitor's DPI
+    bool inPixels = false; // `size` in the screen's pixels, not scaled
 };
 
 class Window {
@@ -128,6 +130,10 @@ public:
     // The mouse relative (free look): the cursor hidden and kept in the
     // window, MouseMoved giving only how far it moved; or back to normal.
     void setRelativeMouse(bool relative) const;
+
+    // Full screen (borderless, the monitor's own resolution) or back to the
+    // window as it was.
+    void setFullscreen(bool fullscreen) const;
 
     // Keeps the proportions of the window, width to height, within
     // [minimum, maximum] while the player resizes it.

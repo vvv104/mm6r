@@ -32,6 +32,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace mm6r::app {
@@ -70,6 +71,10 @@ public:
     // Whether the mouse is to be relative, its cursor hidden: free look on
     // while the party is out in the world (no house, window or chest open).
     [[nodiscard]] bool relativeMouse() const;
+
+    // Whether the full screen key was pressed since the last call (on any
+    // screen): the window goes full screen or back.
+    [[nodiscard]] bool takeFullscreen() { return std::exchange(m_fullscreenAsked, false); }
 
 private:
     InGame(const assets::AssetCatalog& catalog, const game::MapSource& maps, const rules::Movement& movement,
@@ -180,8 +185,9 @@ private:
     std::unique_ptr<HouseScreen> m_houseScreen; // while the party is in a house
     std::uint32_t m_screenHouse = 0;            // the house it shows
     std::size_t m_person = Choice::kNobody;     // of several people, the one picked
-    bool m_pointerMoved = false;                // until then the pointer is in the middle of the view
-    Vec2 m_pointer{0.0f};                       // where the mouse is
+    bool m_fullscreenAsked = false;
+    bool m_pointerMoved = false; // until then the pointer is in the middle of the view
+    Vec2 m_pointer{0.0f};        // where the mouse is
     rules::CharacterRules m_characterRules;
     rules::TradeRules m_trade;
     rules::ShopRules m_shops;

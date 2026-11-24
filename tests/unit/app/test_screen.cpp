@@ -21,6 +21,22 @@ TEST_CASE("fitAspect: a window within the proportions is all the game's") {
     CHECK(fitAspect({3440, 1440}).size == IVec2(3440, 1440)); // 21:9
 }
 
+TEST_CASE("display settings: full screen or a window of a size") {
+    const auto set =
+        mm6r::app::parseDisplaySettings(R"({"fullscreen": true, "window": [1600, 1000]})", "display.json");
+    REQUIRE(set);
+    CHECK(set.value().fullscreen);
+    CHECK(set.value().window == IVec2(1600, 1000));
+    const auto kept = mm6r::app::parseDisplaySettings("{}", "display.json");
+    REQUIRE(kept);
+    CHECK_FALSE(kept.value().fullscreen);
+    CHECK(kept.value().window == IVec2(1280, 720));
+    CHECK_FALSE(mm6r::app::parseDisplaySettings(R"({"fullscreen": 1})", "display.json"));
+    CHECK_FALSE(mm6r::app::parseDisplaySettings(R"({"window": [0, 720]})", "display.json"));
+    CHECK_FALSE(mm6r::app::parseDisplaySettings(R"({"window": [1280]})", "display.json"));
+    CHECK_FALSE(mm6r::app::parseDisplaySettings("nope", "display.json"));
+}
+
 TEST_CASE("fitAspect: too wide gets bars at the sides, too narrow above and below") {
     const auto wide = fitAspect({5120, 1440}); // 32:9
     CHECK(wide.size == IVec2(3456, 1440));
