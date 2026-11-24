@@ -54,6 +54,8 @@ Bindings partyBindings(const rules::CharacterRules& rules, const data::ItemTable
         v[at + ".hp.state"] = state;
         v[at + ".sp"] = std::format("{}", share(c.spellPoints, effects.fullSpellPoints));
         v[at + ".selected"] = i == selected ? "1" : "";
+        // Recovering after an action: set with combat (M8); none until then.
+        v[at + ".recovering"] = "";
     }
     return [values = std::move(values)](std::string_view path) -> std::optional<std::string> {
         const auto found = values->find(path);

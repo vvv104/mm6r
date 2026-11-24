@@ -37,8 +37,9 @@ enum class TubeLayer : std::uint8_t { Liquid, Glass };
 
 // A whole ring along the edge of the oval inscribed in a box of `width` x
 // `height` pixels, `thickness` pixels wide inwards, raised like a rounded
-// rim: grey-white, lit from the top left as the tubes are, for tinting.
-[[nodiscard]] core::Image ovalRing(u32 width, u32 height, float thickness);
+// rim: grey-white, lit from the top left as the tubes are, for tinting;
+// `concave`: a groove instead, sunk where the rim rises.
+[[nodiscard]] core::Image ovalRing(u32 width, u32 height, float thickness, bool concave = false);
 
 // A rectangular frame along the edges of a box of `width` x `height` pixels,
 // `thickness` pixels wide inwards, raised like the ring, lit alike.

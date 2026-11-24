@@ -108,6 +108,16 @@ TEST_CASE("roundButton: the oval's rim bent round, its face inside, the corners 
     CHECK(minus.at(20, 12).r > 50); // no upright bar
 }
 
+TEST_CASE("ovalRing: a concave ring is lit the other way across") {
+    const auto raised = mm6r::ui::ovalRing(80, 100, 8.0f);
+    const auto sunk = mm6r::ui::ovalRing(80, 100, 8.0f, true);
+    // At the top: the outer edge of a raised rim faces the light, of a groove
+    // its inner edge does.
+    CHECK(raised.at(40, 1).r > raised.at(40, 7).r);
+    CHECK(sunk.at(40, 1).r < sunk.at(40, 7).r);
+    CHECK(sunk.at(40, 50).a == 0); // the middle is clear
+}
+
 TEST_CASE("rectFrame: a raised frame along the edges, lit from the top left") {
     const auto frame = mm6r::ui::rectFrame(100, 60, 8.0f);
     CHECK(frame.at(50, 30).a == 0);  // inside

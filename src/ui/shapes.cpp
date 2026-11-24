@@ -395,7 +395,7 @@ core::Image rectFrame(u32 width, u32 height, float thickness) {
     return image;
 }
 
-core::Image ovalRing(u32 width, u32 height, float thickness) {
+core::Image ovalRing(u32 width, u32 height, float thickness, bool concave) {
     core::Image image(width, height);
     const float a = static_cast<float>(width) / 2.0f;
     const float b = static_cast<float>(height) / 2.0f;
@@ -424,7 +424,7 @@ core::Image ovalRing(u32 width, u32 height, float thickness) {
                     const float nx0 = dx / (a * a);
                     const float ny0 = dy / (b * b);
                     const float flat = std::hypot(nx0, ny0);
-                    const float lean = across;
+                    const float lean = concave ? -across : across;
                     const float up = std::sqrt(std::max(0.0f, 1.0f - (lean * lean)));
                     const float nx = flat > 0.0f ? nx0 / flat * lean : 0.0f;
                     const float ny = flat > 0.0f ? ny0 / flat * lean : 0.0f;

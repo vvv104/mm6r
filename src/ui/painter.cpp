@@ -213,15 +213,19 @@ void Painter::draw(render::Canvas& canvas, const std::vector<Placed>& placed, fl
             const auto width = static_cast<u32>(std::max(1.0f, std::round(p.size.x)));
             const auto height = static_cast<u32>(std::max(1.0f, std::round(p.size.y)));
             const float thickness = node.thickness * scale;
-            const auto key = std::format("#ring:{}x{}:{}", width, height, thickness);
+            const auto key =
+                std::format("#ring:{}x{}:{}{}", width, height, thickness, node.concave ? ":c" : "");
             auto found = m_icons.find(key);
             if (found == m_icons.end()) {
                 found =
                     m_icons
-                        .emplace(key,
-                                 render::Texture(m_catalog->made().get(
-                                                     key, [&] { return ovalRing(width, height, thickness); }),
-                                                 render::Texture::Filter::Linear))
+                        .emplace(key, render::Texture(m_catalog->made().get(key,
+                                                                            [&] {
+                                                                                return ovalRing(width, height,
+                                                                                                thickness,
+                                                                                                node.concave);
+                                                                            }),
+                                                      render::Texture::Filter::Linear))
                         .first;
             }
             const std::array<render::Canvas::Quad, 1> quad{{{.position = p.position, .size = p.size}}};

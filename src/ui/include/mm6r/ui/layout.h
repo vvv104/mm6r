@@ -52,6 +52,7 @@ struct Node {
     std::string offsetFrom; // a binding giving "x,y" in place of `offset`; empty: none
     bool natural = false;   // an Image drawn at its icon's size (times the scale), not `size`
     bool oval = false;      // an Image or Button shown as the oval inscribed in it, without corners
+    bool concave = false;   // a Ring sunk as a groove instead of raised
     // An Image of only this part of its icon: x, y, width, height in its pixels;
     // nullopt: all of it.
     std::optional<std::array<float, 4>> crop;
@@ -78,8 +79,9 @@ struct Node {
 // or one of topLeft, top, topRight, left, center, right, bottomLeft, bottom, bottomRight), `offset` and
 // `size` (two numbers), `image`, `imageFrom`, `text`, `align` (left, center, right), `color` ("#RRGGBB" or
 // "#RRGGBBAA"), `command`, `colorFrom` and `colors` (names to colours), `after`, `colorKey`, `valueFrom`,
-// `offsetFrom`, `natural`, `oval`, `crop` (four numbers), `rim`, `mark` (plus, minus), `thickness`, `span`,
-// `visible`, `visibleIf`, `children`. `source` names it in errors, with the path of the field.
+// `offsetFrom`, `natural`, `oval`, `concave`, `crop` (four numbers), `rim`, `mark` (plus, minus),
+// `thickness`, `span`, `visible`, `visibleIf`, `children`. `source` names it in errors, with the path of the
+// field.
 [[nodiscard]] core::Result<Node> parseLayout(std::string_view json, std::string_view source);
 
 // A colour "#RRGGBB" or "#RRGGBBAA" as 0xRRGGBBAA; nullopt for anything else.
