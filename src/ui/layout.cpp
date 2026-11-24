@@ -97,7 +97,8 @@ Result<Node> readNode(const nlohmann::json& json, const std::string& where) {
           std::pair{"command", &node.command}, std::pair{"visibleIf", &node.visibleIf},
           std::pair{"colorFrom", &node.colorFrom}, std::pair{"after", &node.after},
           std::pair{"imageFrom", &node.imageFrom}, std::pair{"valueFrom", &node.valueFrom},
-          std::pair{"offsetFrom", &node.offsetFrom}}) {
+          std::pair{"offsetFrom", &node.offsetFrom}, std::pair{"rim", &node.rim},
+          std::pair{"mark", &node.mark}}) {
         if (const auto it = field(name); it != json.end()) {
             if (!it->is_string()) {
                 return makeError("a string is required", at(name));

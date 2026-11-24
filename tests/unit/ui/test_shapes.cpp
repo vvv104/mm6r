@@ -81,6 +81,33 @@ TEST_CASE("straightTube: a lying tube with rounded ends, lit from above") {
     CHECK(liquid.at(50, 3).r > liquid.at(50, 9).r); // brighter above its middle than at its bottom
 }
 
+TEST_CASE("roundButton: the oval's rim bent round, its face inside, the corners gone") {
+    // A grey oval twice as tall as wide with a red middle.
+    mm6r::core::Image oval(10, 20);
+    for (mm6r::u32 y = 0; y < 20; ++y) {
+        for (mm6r::u32 x = 0; x < 10; ++x) {
+            oval.at(x, y) = {.r = 100, .g = 100, .b = 100, .a = 255};
+        }
+    }
+    mm6r::core::Image face(4, 4);
+    for (mm6r::u32 y = 0; y < 4; ++y) {
+        for (mm6r::u32 x = 0; x < 4; ++x) {
+            face.at(x, y) = {.r = 0, .g = 0, .b = 255, .a = 255};
+        }
+    }
+    const auto button = mm6r::ui::roundButton(oval, face, 40, 0.75f, mm6r::ui::Mark::None);
+    CHECK(button.at(0, 0).a == 0);     // a corner
+    CHECK(button.at(20, 1).r == 100);  // the rim at the top
+    CHECK(button.at(1, 20).r == 100);  // and at the left: round, not oval
+    CHECK(button.at(20, 20).b == 255); // the face in the middle
+    const auto plus = mm6r::ui::roundButton(oval, {}, 40, 0.75f, mm6r::ui::Mark::Plus);
+    CHECK(plus.at(20, 20).r < 50);                // the mark
+    CHECK(plus.at(14, 14).r > 50);                // the gold of the rim made a dome inside
+    CHECK(plus.at(14, 14).r > plus.at(26, 26).r); // lit from the top left
+    const auto minus = mm6r::ui::roundButton(oval, {}, 40, 0.75f, mm6r::ui::Mark::Minus);
+    CHECK(minus.at(20, 12).r > 50); // no upright bar
+}
+
 TEST_CASE("rectFrame: a raised frame along the edges, lit from the top left") {
     const auto frame = mm6r::ui::rectFrame(100, 60, 8.0f);
     CHECK(frame.at(50, 30).a == 0);  // inside

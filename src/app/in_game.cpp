@@ -1017,6 +1017,11 @@ bool InGame::handleEvent(const platform::Event& event) {
                     m_controls.act();
                     return true;
                 }
+                if (m_minimap &&
+                    (button->node->command == "ui.map.in" || button->node->command == "ui.map.out")) {
+                    m_minimap->zoom(button->node->command == "ui.map.in" ? 1 : -1);
+                    return true;
+                }
             }
         }
         if (event.type == Type::MouseDown && event.button == platform::MouseButton::Left && clickParty()) {

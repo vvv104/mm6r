@@ -54,6 +54,40 @@ const render::Texture* Painter::icon(const std::string& name, bool colorKey, boo
     return found->second.valid() ? &found->second : nullptr;
 }
 
+const render::Texture* Painter::round(const Node& node, const std::string& face, Vec2 size) {
+    // The rim is the oval's outer fifth, its dark edge and its bevel.
+    constexpr float kInner = 0.78f;
+    const auto pixels = static_cast<u32>(std::max(1.0f, std::round(std::min(size.x, size.y))));
+    auto key = std::format("#round:{}:{}:{}:{}", node.rim, face, node.mark, pixels);
+    if (node.crop) {
+        key +=
+            std::format(":{},{},{},{}", (*node.crop)[0], (*node.crop)[1], (*node.crop)[2], (*node.crop)[3]);
+    }
+    auto found = m_icons.find(key);
+    if (found == m_icons.end()) {
+        auto rim = m_catalog->icon(node.rim, node.colorKey);
+        core::Image picture;
+        if (!face.empty()) {
+            if (auto image = m_catalog->icon(face, node.colorKey)) {
+                picture = node.crop ? cut(image.value(), *node.crop) : std::move(image.value());
+            }
+        }
+        Mark mark = Mark::None;
+        if (node.mark == "plus") {
+            mark = Mark::Plus;
+        } else if (node.mark == "minus") {
+            mark = Mark::Minus;
+        }
+        found =
+            m_icons
+                .emplace(key, rim ? render::Texture(roundButton(rim.value(), picture, pixels, kInner, mark),
+                                                    render::Texture::Filter::Linear)
+                                  : render::Texture())
+                .first;
+    }
+    return found->second.valid() ? &found->second : nullptr;
+}
+
 const render::Texture& Painter::arc(const Node& node, Vec2 size, float scale, TubeLayer layer) {
     const auto width = static_cast<u32>(std::max(1.0f, std::round(size.x)));
     const auto height = static_cast<u32>(std::max(1.0f, std::round(size.y)));
@@ -185,8 +219,14 @@ void Painter::draw(render::Canvas& canvas, const std::vector<Placed>& placed, fl
             if (!node.imageFrom.empty() && bindings) {
                 name = bindings(node.imageFrom).value_or(std::string());
             }
-            if (const auto* texture =
-                    name.empty() ? nullptr : icon(name, node.colorKey, node.oval, node.crop)) {
+            if (!node.rim.empty()) {
+                if (const auto* texture = round(node, name, p.size)) {
+                    const std::array<render::Canvas::Quad, 1> quad{
+                        {{.position = p.position, .size = p.size}}};
+                    canvas.draw(*texture, quad, node.color);
+                }
+            } else if (const auto* texture =
+                           name.empty() ? nullptr : icon(name, node.colorKey, node.oval, node.crop)) {
                 const Vec2 size = node.natural ? Vec2(texture->size()) * scale : p.size;
                 const std::array<render::Canvas::Quad, 1> quad{{{.position = p.position, .size = size}}};
                 canvas.draw(*texture, quad, node.color);

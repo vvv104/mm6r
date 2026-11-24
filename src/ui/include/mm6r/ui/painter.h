@@ -36,6 +36,8 @@ private:
                                 const std::optional<std::array<float, 4>>& crop = std::nullopt);
     // A layer of the tube of an arc node of `size` pixels, made once for each size.
     const render::Texture& arc(const Node& node, Vec2 size, float scale, TubeLayer layer);
+    // A round button of `node` (`rim` set) `size` across.
+    const render::Texture* round(const Node& node, const std::string& face, Vec2 size);
     void drawArc(render::Canvas& canvas, const Placed& placed, float scale, const Bindings& bindings);
     void drawGrid(render::Canvas& canvas, const Placed& grid, float scale, const Bindings& bindings);
 

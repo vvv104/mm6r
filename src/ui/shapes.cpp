@@ -4,6 +4,7 @@
 #include <array>
 #include <cmath>
 #include <numbers>
+#include <tuple>
 
 namespace mm6r::ui {
 
@@ -228,6 +229,128 @@ float rimLight(float nx, float ny, float lean) {
 }
 
 } // namespace
+
+namespace {
+
+// The colour of `image` at (x, y) in its pixels, between its four nearest
+// pixels, kept inside it.
+std::array<float, 4> sample(const core::Image& image, float x, float y) {
+    const float fx = std::clamp(x - 0.5f, 0.0f, static_cast<float>(image.width() - 1));
+    const float fy = std::clamp(y - 0.5f, 0.0f, static_cast<float>(image.height() - 1));
+    const auto x0 = static_cast<u32>(fx);
+    const auto y0 = static_cast<u32>(fy);
+    const u32 x1 = std::min(x0 + 1, image.width() - 1);
+    const u32 y1 = std::min(y0 + 1, image.height() - 1);
+    const float tx = fx - static_cast<float>(x0);
+    const float ty = fy - static_cast<float>(y0);
+    std::array<float, 4> out{};
+    for (const auto& [px, py, weight] :
+         {std::tuple{x0, y0, (1.0f - tx) * (1.0f - ty)}, std::tuple{x1, y0, tx * (1.0f - ty)},
+          std::tuple{x0, y1, (1.0f - tx) * ty}, std::tuple{x1, y1, tx * ty}}) {
+        const auto& pixel = image.at(px, py);
+        out[0] += weight * static_cast<float>(pixel.r);
+        out[1] += weight * static_cast<float>(pixel.g);
+        out[2] += weight * static_cast<float>(pixel.b);
+        out[3] += weight * static_cast<float>(pixel.a);
+    }
+    return out;
+}
+
+// Whether (u, v), from -1 to 1 across a button, is on its `mark`.
+bool onMark(float u, float v, Mark mark) {
+    constexpr float kLength = 0.55f;
+    constexpr float kWidth = 0.17f;
+    const bool across = std::abs(u) <= kLength && std::abs(v) <= kWidth;
+    const bool down = std::abs(v) <= kLength && std::abs(u) <= kWidth;
+    switch (mark) {
+    case Mark::Plus:
+        return across || down;
+    case Mark::Minus:
+        return across;
+    case Mark::None:
+        break;
+    }
+    return false;
+}
+
+} // namespace
+
+core::Image roundButton(const core::Image& oval, const core::Image& face, u32 size, float inner, Mark mark) {
+    // The dark of the original's marks.
+    constexpr std::array<float, 4> kMark{24.0f, 18.0f, 8.0f, 255.0f};
+    core::Image image(size, size);
+    if (oval.empty() || size == 0) {
+        return image;
+    }
+    const float half = static_cast<float>(size) / 2.0f;
+    const float ox = static_cast<float>(oval.width()) / 2.0f;
+    const float oy = static_cast<float>(oval.height()) / 2.0f;
+    // The gold of the oval just inside its rim, all round.
+    constexpr int kRound = 64;
+    std::array<float, 4> gold{};
+    for (int n = 0; n < kRound; ++n) {
+        const float a = 2.0f * std::numbers::pi_v<float> * static_cast<float>(n) / kRound;
+        const auto at =
+            sample(oval, ox + (std::cos(a) * inner * 0.97f * ox), oy + (std::sin(a) * inner * 0.97f * oy));
+        for (std::size_t c = 0; c < 4; ++c) {
+            gold.at(c) += at.at(c) / kRound;
+        }
+    }
+    for (u32 y = 0; y < size; ++y) {
+        for (u32 x = 0; x < size; ++x) {
+            int hits = 0;
+            std::array<float, 4> sum{};
+            for (int sy = 0; sy < kSamples; ++sy) {
+                for (int sx = 0; sx < kSamples; ++sx) {
+                    const float u =
+                        ((static_cast<float>(x) + ((static_cast<float>(sx) + 0.5f) / kSamples)) / half) -
+                        1.0f;
+                    const float v =
+                        ((static_cast<float>(y) + ((static_cast<float>(sy) + 0.5f) / kSamples)) / half) -
+                        1.0f;
+                    const float r = std::hypot(u, v);
+                    if (r > 1.0f) {
+                        continue;
+                    }
+                    std::array<float, 4> colour{};
+                    if (onMark(u, v, mark)) {
+                        colour = kMark;
+                    } else if (r >= inner) {
+                        colour = sample(oval, ox + (u * ox), oy + (v * oy));
+                    } else if (!face.empty()) {
+                        colour = sample(face, ((u / inner) + 1.0f) * static_cast<float>(face.width()) / 2.0f,
+                                        ((v / inner) + 1.0f) * static_cast<float>(face.height()) / 2.0f);
+                    } else {
+                        // A dome of the gold, lit from the top left.
+                        const float du = u / inner;
+                        const float dv = v / inner;
+                        const float up = std::sqrt(std::max(0.0f, 1.0f - (du * du) - (dv * dv)));
+                        const float lit =
+                            ((du * kLightX) + (dv * kLightY) + up) / std::hypot(kLightX, kLightY, 1.0f);
+                        const float shade = 0.55f + (0.6f * std::max(0.0f, lit));
+                        colour = {gold[0] * shade, gold[1] * shade, gold[2] * shade, kOpaque};
+                    }
+                    for (std::size_t c = 0; c < 3; ++c) {
+                        sum[c] += colour[c] * colour[3] / kOpaque;
+                    }
+                    sum[3] += colour[3];
+                    ++hits;
+                }
+            }
+            if (hits == 0 || sum[3] <= 0.0f) {
+                continue;
+            }
+            // Colours weighed by their alpha; the alpha the share of the circle.
+            const float alpha = sum[3] / static_cast<float>(kSamples * kSamples);
+            const float weight = kOpaque / sum[3];
+            image.at(x, y) = {.r = static_cast<u8>(std::clamp(std::lround(sum[0] * weight), 0L, 255L)),
+                              .g = static_cast<u8>(std::clamp(std::lround(sum[1] * weight), 0L, 255L)),
+                              .b = static_cast<u8>(std::clamp(std::lround(sum[2] * weight), 0L, 255L)),
+                              .a = static_cast<u8>(std::clamp(std::lround(alpha), 0L, 255L))};
+        }
+    }
+    return image;
+}
 
 core::Image rectFrame(u32 width, u32 height, float thickness) {
     core::Image image(width, height);

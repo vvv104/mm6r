@@ -44,6 +44,16 @@ enum class TubeLayer : std::uint8_t { Liquid, Glass };
 // `thickness` pixels wide inwards, raised like the ring, lit alike.
 [[nodiscard]] core::Image rectFrame(u32 width, u32 height, float thickness);
 
+// A mark drawn on a round button.
+enum class Mark : std::uint8_t { None, Plus, Minus };
+
+// A round button `size` pixels across (06): the rim of the original's oval
+// button `oval` (its part from `inner` of its half-axes out) bent round into a
+// circle, inside it `face` stretched over the inner circle, or, when `face` is
+// empty, the gold just inside the rim spread inwards; `mark` drawn dark on it.
+[[nodiscard]] core::Image roundButton(const core::Image& oval, const core::Image& face, u32 size, float inner,
+                                      Mark mark);
+
 // The rows of the box that tube covers, ends included, as shares of its
 // height from the top: where it begins and ends.
 [[nodiscard]] std::pair<float, float> tubeRows(u32 height, float thickness, float span) noexcept;

@@ -55,6 +55,10 @@ struct Node {
     // An Image of only this part of its icon: x, y, width, height in its pixels;
     // nullopt: all of it.
     std::optional<std::array<float, 4>> crop;
+    // An Image or Button made a round button (ui::roundButton): the rim of
+    // this oval icon round `image` (cut to `crop`); empty: not one.
+    std::string rim;
+    std::string mark;       // a round button's mark: "plus", "minus"; empty: none
     float thickness = 0.0f; // an Arc or a Ring: its width, in units
     float span = 70.0f;     // an Arc: degrees above and below the oval's middle
     std::string text;       // what a Label shows: "@key" a string of lang/*.json, "{path}" a binding
@@ -74,8 +78,8 @@ struct Node {
 // or one of topLeft, top, topRight, left, center, right, bottomLeft, bottom, bottomRight), `offset` and
 // `size` (two numbers), `image`, `imageFrom`, `text`, `align` (left, center, right), `color` ("#RRGGBB" or
 // "#RRGGBBAA"), `command`, `colorFrom` and `colors` (names to colours), `after`, `colorKey`, `valueFrom`,
-// `offsetFrom`, `natural`, `oval`, `crop` (four numbers), `thickness`, `span`, `visible`, `visibleIf`,
-// `children`. `source` names it in errors, with the path of the field.
+// `offsetFrom`, `natural`, `oval`, `crop` (four numbers), `rim`, `mark` (plus, minus), `thickness`, `span`,
+// `visible`, `visibleIf`, `children`. `source` names it in errors, with the path of the field.
 [[nodiscard]] core::Result<Node> parseLayout(std::string_view json, std::string_view source);
 
 // A colour "#RRGGBB" or "#RRGGBBAA" as 0xRRGGBBAA; nullopt for anything else.
