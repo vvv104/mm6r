@@ -81,6 +81,26 @@ struct CharacterLimits {
     int twoHandedExtraDice = 0; // added to a weapon for one or two hands held with nothing in the other
 };
 
+// What a bonus of a worn item adds (08): to a statistic, the full hit or
+// spell points, the armor class, the level or a resistance; to both columns
+// of the character window, after the percent of the main condition.
+struct ItemEffect {
+    enum class Target : std::uint8_t { Statistic, HitPoints, SpellPoints, ArmorClass, Level, Resistance };
+    Target target = Target::Statistic;
+    std::size_t index = 0; // the statistic (by Statistic) or the resistance (as in saves)
+    int amount = 0;
+};
+
+// The effects of the bonuses of items, by their numbers in an item: a
+// standard bonus b (row b of STDITEMS.TXT, 1 the first) adds the strength of
+// the item to `standard[b - 1]` (whose amount is unused); a special bonus s
+// (row s of SPCITEMS.TXT) adds each of `special[s - 1]`. A mechanics fact of
+// the exe, measured in the original.
+struct ItemBonusRules {
+    std::vector<ItemEffect> standard;
+    std::vector<std::vector<ItemEffect>> special;
+};
+
 // Points a class gets: `base` at level 0 and `perLevel[tier]` a level.
 struct PointsDef {
     int base = 0;
@@ -113,6 +133,7 @@ struct CharacterRules {
     std::vector<std::size_t> conditionPriority; // indices of `conditions`, the one shown first
     int goodConditionText = 0;                  // the name of no condition in GLOBAL.TXT
     CharacterLimits limits;
+    ItemBonusRules itemBonuses;
 
     // The main condition among those `active` (by index of `conditions`):
     // the first of `conditionPriority` that is; nullopt if none.
@@ -141,7 +162,7 @@ private:
 
 // Reads `skills` (each may have `classPoints`, `attack`, `damage` and
 // `armorClass`), `classes`, `statisticEffects`, `conditions`,
-// `conditionPriority` and `characterLimits` from the text of a rules file
+// `conditionPriority`, `characterLimits` and `itemBonuses` from the text of a rules file
 // (04). `source` names the file in errors.
 [[nodiscard]] core::Result<CharacterRules> parseCharacterRules(std::string_view json,
                                                                std::string_view source);

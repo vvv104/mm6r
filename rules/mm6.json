@@ -127,6 +127,32 @@
   "conditionGoodText": 98,
   "conditionPriority": ["eradicated", "stoned", "dead", "unconscious", "asleep", "paralyzed", "disease3", "poison3", "disease2", "poison2", "disease1", "poison1", "insane", "drunk", "afraid", "weak", "cursed"],
   "characterLimits": {"minimumDamage": 1, "minimumArmorClass": 0, "minimumSpellPoints": 0, "twoHandedExtraDice": 1},
+  "itemBonuses": {
+    "standard": ["might", "intellect", "personality", "endurance", "accuracy", "speed", "luck",
+                 "hitPoints", "spellPoints", "armorClass", "fire", "electricity", "cold", "poison"],
+    "special": {
+      "1": {"fire": 10, "electricity": 10, "cold": 10, "poison": 10},
+      "2": {"might": 10, "intellect": 10, "personality": 10, "endurance": 10, "accuracy": 10, "speed": 10, "luck": 10},
+      "25": {"level": 5},
+      "42": {"might": 1, "intellect": 1, "personality": 1, "endurance": 1, "accuracy": 1, "speed": 1, "luck": 1,
+             "hitPoints": 1, "spellPoints": 1, "armorClass": 1, "fire": 1, "electricity": 1, "cold": 1, "poison": 1},
+      "43": {"endurance": 10, "armorClass": 10, "hitPoints": 10},
+      "44": {"hitPoints": 10},
+      "45": {"speed": 5, "accuracy": 5},
+      "46": {"might": 25},
+      "47": {"spellPoints": 10},
+      "48": {"endurance": 15, "armorClass": 5},
+      "49": {"luck": 10, "intellect": 10},
+      "50": {"fire": 30},
+      "51": {"intellect": 10, "speed": 10, "spellPoints": 10},
+      "52": {"endurance": 10, "accuracy": 10},
+      "53": {"might": 10, "personality": 10},
+      "54": {"endurance": 15},
+      "55": {"luck": 15},
+      "56": {"might": 5, "endurance": 5},
+      "57": {"intellect": 5, "personality": 5}
+    }
+  },
   "partyCreation": {
     "bonusPoints": 50, "belowStart": 2, "maximum": 25, "picks": 2, "ages": [20, 25], "experience": [250, 350],
     "party": [

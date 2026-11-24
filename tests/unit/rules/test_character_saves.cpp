@@ -71,6 +71,20 @@ struct Window {
         statistics = now;
         return *this;
     }
+    Window& base(const Statistics& value) {
+        baseStatistics = value;
+        return *this;
+    }
+    Window& level(int now, int value) {
+        levelNow = now;
+        levelBase = value;
+        return *this;
+    }
+    // In the order of saves: fire, cold, electricity, poison, magic; both columns.
+    Window& resist(const std::array<int, 5>& value) {
+        resistances = value;
+        return *this;
+    }
 
     std::string save;
     std::size_t character = 0;
@@ -84,7 +98,11 @@ struct Window {
     int shootBonus = kAny;
     int shootMin = kAny;
     int shootMax = kAny;
-    std::optional<Statistics> statistics; // as now
+    int levelNow = kAny;
+    int levelBase = kAny;
+    std::optional<Statistics> statistics;     // as now
+    std::optional<Statistics> baseStatistics; // the second column
+    std::optional<std::array<int, 5>> resistances;
 };
 
 // clang-format off
@@ -147,6 +165,21 @@ const std::vector<Window> kWindows = {
     Window{"Window7", 1}.ac(6, kAny),
     Window{"Window7", 2}.ac(0, kAny).attack(3).damage(1, 7),
     Window{"Window7", 3}.attack(2).damage(1, 3),
+    // Bonuses of items: of Might on the armor, of The Gods on the weapon, of Health and of Defense on rings.
+    Window{"Bonuses1", 0}.hp(31).sp(7).ac(14, 14).attack(2).damage(7, 13).shoot(1).shootDamage(0, 0).stats(Statistics{22, 5, 15, 15, 15, 13, 6}).base(Statistics{22, 5, 15, 15, 15, 13, 6}),
+    Window{"Bonuses1", 1}.hp(43).sp(11).ac(4, 4).attack(6).damage(8, 12).shoot(6).shootDamage(4, 8).stats(Statistics{24, 25, 15, 25, 27, 23, 16}).base(Statistics{24, 25, 15, 25, 27, 23, 16}),
+    Window{"Bonuses1", 2}.hp(34).sp(22).ac(0, 0).attack(1).damage(1, 7).shoot(0).shootDamage(0, 0).stats(Statistics{11, 7, 17, 15, 13, 11, 12}),
+    Window{"Bonuses1", 3}.hp(24).sp(22).ac(7, 7).attack(1).damage(1, 3).shoot(0).shootDamage(0, 0),
+    // Drunk with of Might; of Power; of Doom; of Magic and of Fire (fire damage is not shown).
+    Window{"Bonuses2", 0}.hp(19).sp(1).ac(8, 8).attack(-5).damage(3, 9).shoot(-6).shootDamage(0, 0).stats(Statistics{13, 1, 3, 7, 1, 2, 12}).base(Statistics{22, 5, 15, 15, 15, 13, 6}),
+    Window{"Bonuses2", 1}.hp(46).sp(12).ac(0, 0).attack(3).damage(4, 8).shoot(3).shootDamage(4, 8).level(6, 6),
+    Window{"Bonuses2", 2}.hp(25).sp(23).ac(0, 0).attack(1).damage(1, 7).shoot(0).stats(Statistics{12, 8, 18, 16, 14, 12, 13}).resist({1, 1, 1, 1, 0}),
+    Window{"Bonuses2", 3}.hp(24).sp(29).ac(0, 0).attack(1).damage(1, 3).shoot(0),
+    // Rings of special bonuses, and of Fire Resistance and of Speed.
+    Window{"Bonuses3", 0}.hp(46).sp(19).ac(0, 0).attack(1).damage(8, 8).shoot(1).shootDamage(0, 0).stats(Statistics{42, 10, 20, 30, 15, 13, 6}).resist({10, 10, 10, 10, 0}),
+    Window{"Bonuses3", 1}.hp(53).sp(11).ac(12, 12).attack(4).damage(1, 1).shoot(4).shootDamage(0, 0).stats(Statistics{14, 25, 5, 25, 22, 18, 16}).resist({30, 0, 0, 0, 0}),
+    Window{"Bonuses3", 2}.hp(34).sp(41).ac(9, 9).attack(0).damage(4, 4).shoot(0).stats(Statistics{21, 17, 27, 30, 13, 21, 27}).resist({0, 0, 0, 0, 0}),
+    Window{"Bonuses3", 3}.hp(44).sp(22).ac(2, 2).attack(4).damage(1, 1).shoot(4).stats(Statistics{16, 17, 7, 30, 23, 17, 9}).resist({6, 0, 0, 0, 0}),
 };
 // clang-format on
 
@@ -221,6 +254,15 @@ TEST_CASE("saves: the character window of the original" *
         }
         if (window.statistics) {
             CHECK(effects.statistics == *window.statistics);
+        }
+        if (window.baseStatistics) {
+            CHECK(effects.baseStatistics == *window.baseStatistics);
+        }
+        check(window.levelNow, effects.level, "level");
+        check(window.levelBase, effects.baseLevel, "base level");
+        if (window.resistances) {
+            CHECK(effects.resistances == *window.resistances);
+            CHECK(effects.baseResistances == *window.resistances);
         }
         ++compared;
     }

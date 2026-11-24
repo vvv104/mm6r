@@ -176,6 +176,38 @@ TEST_CASE("parseCharacterRules names what is wrong") {
     CHECK_FALSE(loadCharacterRules("no/such/rules.json").ok());
 }
 
+TEST_CASE("parseCharacterRules reads the effects of item bonuses") {
+    using Target = mm6r::rules::ItemEffect::Target;
+    const auto rules = parseCharacterRules(with(R"("statisticEffects")", R"("itemBonuses": {
+        "standard": ["might", "hitPoints", "cold"],
+        "special": {"2": {"luck": 10, "level": 5}, "4": {"armorClass": 3}}},
+      "statisticEffects")"),
+                                           "a.json");
+    REQUIRE(rules.ok());
+    const auto& bonuses = rules.value().itemBonuses;
+    REQUIRE(bonuses.standard.size() == 3);
+    CHECK(bonuses.standard[0].target == Target::Statistic);
+    CHECK(bonuses.standard[0].index == static_cast<std::size_t>(Statistic::Might));
+    CHECK(bonuses.standard[1].target == Target::HitPoints);
+    CHECK(bonuses.standard[2].target == Target::Resistance);
+    CHECK(bonuses.standard[2].index == 1); // as in saves: fire, cold, ...
+    REQUIRE(bonuses.special.size() == 4);
+    CHECK(bonuses.special[0].empty());
+    REQUIRE(bonuses.special[1].size() == 2);
+    CHECK(bonuses.special[1][0].target == Target::Level);
+    CHECK(bonuses.special[1][0].amount == 5);
+    CHECK(bonuses.special[1][1].index == static_cast<std::size_t>(Statistic::Luck));
+    CHECK(bonuses.special[1][1].amount == 10);
+    CHECK(bonuses.special[3][0].target == Target::ArmorClass);
+
+    CHECK(contextOf(with(R"("statisticEffects")", R"("itemBonuses": {"standard": ["wisdom"]},
+      "statisticEffects")")) == "a.json: itemBonuses.standard[0]");
+    CHECK(contextOf(with(R"("statisticEffects")", R"("itemBonuses": {"special": {"0": {"luck": 1}}},
+      "statisticEffects")")) == "a.json: itemBonuses.special.0");
+    CHECK(contextOf(with(R"("statisticEffects")", R"("itemBonuses": {"special": {"1": {"luck": "x"}}},
+      "statisticEffects")")) == "a.json: itemBonuses.special.1.luck");
+}
+
 TEST_CASE("rules/mm6.json has the classes of the exe") {
     const auto loaded = loadCharacterRules(std::filesystem::path(MM6R_RULES_DIR) / "mm6.json");
     REQUIRE(loaded.ok());

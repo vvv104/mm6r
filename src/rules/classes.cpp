@@ -3,9 +3,11 @@
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <charconv>
 #include <format>
 #include <optional>
 #include <string>
+#include <system_error>
 #include <utility>
 
 #include "rules_file.h"
@@ -368,6 +370,89 @@ Result<void> readLimits(const nlohmann::json& root, std::string_view source, Cha
     return {};
 }
 
+// The target of an item effect named `key`: a statistic, a resistance or
+// one of the points; nullopt if none.
+std::optional<ItemEffect> itemEffectOf(std::string_view key) {
+    using Target = ItemEffect::Target;
+    if (const auto found = std::ranges::find(kStatisticKeys, key); found != kStatisticKeys.end()) {
+        return ItemEffect{.target = Target::Statistic,
+                          .index = static_cast<std::size_t>(found - kStatisticKeys.begin())};
+    }
+    // As in saves.
+    constexpr std::array<std::string_view, 5> kResistances = {"fire", "cold", "electricity", "poison",
+                                                              "magic"};
+    if (const auto found = std::ranges::find(kResistances, key); found != kResistances.end()) {
+        return ItemEffect{.target = Target::Resistance,
+                          .index = static_cast<std::size_t>(found - kResistances.begin())};
+    }
+    constexpr std::array<std::pair<std::string_view, Target>, 4> kPoints = {
+        {{"hitPoints", Target::HitPoints},
+         {"spellPoints", Target::SpellPoints},
+         {"armorClass", Target::ArmorClass},
+         {"level", Target::Level}}};
+    for (const auto& [name, target] : kPoints) {
+        if (name == key) {
+            return ItemEffect{.target = target};
+        }
+    }
+    return std::nullopt;
+}
+
+// `itemBonuses`; may be absent.
+Result<void> readItemBonuses(const nlohmann::json& root, std::string_view source, ItemBonusRules& bonuses) {
+    const auto entry = root.find("itemBonuses");
+    if (entry == root.end()) {
+        return {};
+    }
+    const auto at = std::format("{}: itemBonuses", source);
+    if (!entry->is_object()) {
+        return makeError("an object is required", at);
+    }
+    if (const auto standard = entry->find("standard"); standard != entry->end()) {
+        if (!standard->is_array()) {
+            return makeError("an array is required", at + ".standard");
+        }
+        for (std::size_t i = 0; i < standard->size(); ++i) {
+            const auto& key = (*standard)[i];
+            const auto effect = key.is_string() ? itemEffectOf(key.get<std::string>()) : std::nullopt;
+            if (!effect) {
+                return makeError("a statistic, a resistance or points are required",
+                                 std::format("{}.standard[{}]", at, i));
+            }
+            bonuses.standard.push_back(*effect);
+        }
+    }
+    if (const auto special = entry->find("special"); special != entry->end()) {
+        if (!special->is_object()) {
+            return makeError("an object is required", at + ".special");
+        }
+        for (const auto& [row, effects] : special->items()) {
+            const auto where = std::format("{}.special.{}", at, row);
+            std::size_t number = 0;
+            const auto [end, error] = std::from_chars(row.data(), row.data() + row.size(), number);
+            if (error != std::errc{} || end != row.data() + row.size() || number == 0) {
+                return makeError("a row number from 1 is required", where);
+            }
+            if (!effects.is_object()) {
+                return makeError("an object is required", where);
+            }
+            if (bonuses.special.size() < number) {
+                bonuses.special.resize(number);
+            }
+            for (const auto& [key, amount] : effects.items()) {
+                auto effect = itemEffectOf(key);
+                if (!effect || !amount.is_number_integer()) {
+                    return makeError("a statistic, a resistance or points with a whole number are required",
+                                     std::format("{}.{}", where, key));
+                }
+                effect->amount = amount.get<int>();
+                bonuses.special[number - 1].push_back(*effect);
+            }
+        }
+    }
+    return {};
+}
+
 int sumOfPoints(const PointsDef& points, int tier, int level, int effect) {
     return points.base + (points.perLevel.at(static_cast<std::size_t>(tier)) * (level + effect));
 }
@@ -477,6 +562,9 @@ Result<CharacterRules> parseCharacterRules(std::string_view json, std::string_vi
         return read.error();
     }
     if (auto read = readLimits(root, source, rules.limits); !read) {
+        return read.error();
+    }
+    if (auto read = readItemBonuses(root, source, rules.itemBonuses); !read) {
         return read.error();
     }
     return rules;

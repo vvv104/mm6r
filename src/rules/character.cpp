@@ -117,6 +117,58 @@ Worn wornIn(const data::ItemTable& items, const Character& character, EquipmentS
     return kind == nullptr ? Worn{} : Worn{.item = item, .kind = kind};
 }
 
+// What the bonuses of the worn items add together.
+struct ItemBonuses {
+    Statistics statistics{};
+    std::array<int, 5> resistances{};
+    int hitPoints = 0;
+    int spellPoints = 0;
+    int armorClass = 0;
+    int level = 0;
+
+    void add(const ItemEffect& effect, int amount) {
+        switch (effect.target) {
+        case ItemEffect::Target::Statistic:
+            statistics.at(effect.index) += amount;
+            break;
+        case ItemEffect::Target::Resistance:
+            resistances.at(effect.index) += amount;
+            break;
+        case ItemEffect::Target::HitPoints:
+            hitPoints += amount;
+            break;
+        case ItemEffect::Target::SpellPoints:
+            spellPoints += amount;
+            break;
+        case ItemEffect::Target::ArmorClass:
+            armorClass += amount;
+            break;
+        case ItemEffect::Target::Level:
+            level += amount;
+            break;
+        }
+    }
+};
+
+ItemBonuses bonusesOf(const ItemBonusRules& rules, const Character& character) {
+    ItemBonuses out;
+    for (std::size_t slot = 0; slot < kEquipmentSlots; ++slot) {
+        const auto* item = character.equipped(static_cast<EquipmentSlot>(slot));
+        if (item == nullptr) {
+            continue;
+        }
+        if (item->bonus > 0 && static_cast<std::size_t>(item->bonus) <= rules.standard.size()) {
+            out.add(rules.standard[static_cast<std::size_t>(item->bonus) - 1], item->bonusStrength);
+        }
+        if (item->special > 0 && static_cast<std::size_t>(item->special) <= rules.special.size()) {
+            for (const auto& effect : rules.special[static_cast<std::size_t>(item->special) - 1]) {
+                out.add(effect, effect.amount);
+            }
+        }
+    }
+    return out;
+}
+
 } // namespace
 
 const CharacterItem* Character::equipped(EquipmentSlot slot) const noexcept {
@@ -139,24 +191,28 @@ EffectSummary collectEffects(const CharacterRules& rules, const data::ItemTable&
     const ConditionDef* condition = (out.condition && *out.condition < rules.conditions.size())
                                         ? &rules.conditions[*out.condition]
                                         : nullptr;
+    // The bonuses of worn items add to both columns, after the condition (measured).
+    const auto bonuses = bonusesOf(rules.itemBonuses, character);
     for (std::size_t s = 0; s < kStatistics; ++s) {
         const auto base = character.statistics[s];
         const auto percent = condition != nullptr ? condition->statisticPercents[s] : 100;
-        out.baseStatistics[s] = base;
-        out.statistics[s] = (base * percent / 100) + character.statisticBonuses[s];
+        out.baseStatistics[s] = base + bonuses.statistics[s];
+        out.statistics[s] = (base * percent / 100) + character.statisticBonuses[s] + bonuses.statistics[s];
     }
     const auto effect = [&](Statistic s) {
         return rules.effectOf(out.statistics[static_cast<std::size_t>(s)]);
     };
 
-    out.baseLevel = character.level;
-    out.level = character.level + character.levelBonus;
+    out.baseLevel = character.level + bonuses.level;
+    out.level = character.level + character.levelBonus + bonuses.level;
     if (character.classLine < rules.classes.size()) {
         const auto& line = rules.classes[character.classLine];
         out.fullHitPoints =
-            rules.hitPoints(line, character.tier, out.level, out.statistics, character.skills);
+            rules.hitPoints(line, character.tier, out.level, out.statistics, character.skills) +
+            bonuses.hitPoints;
         out.fullSpellPoints =
-            rules.spellPoints(line, character.tier, out.level, out.statistics, character.skills);
+            rules.spellPoints(line, character.tier, out.level, out.statistics, character.skills) +
+            bonuses.spellPoints;
     }
 
     // Melee: the weapon in the main hand, or none.
@@ -199,7 +255,7 @@ EffectSummary collectEffects(const CharacterRules& rules, const data::ItemTable&
     }
 
     // Armor class: what is worn, the skills of what is worn and of the weapon in hand, and Speed.
-    int armorClass = effect(Statistic::Speed);
+    int armorClass = effect(Statistic::Speed) + bonuses.armorClass;
     for (std::size_t slot = 0; slot < kEquipmentSlots; ++slot) {
         const auto worn = wornIn(items, character, static_cast<EquipmentSlot>(slot));
         if (worn.kind == nullptr) {
@@ -218,8 +274,8 @@ EffectSummary collectEffects(const CharacterRules& rules, const data::ItemTable&
     out.armorClass = out.baseArmorClass + character.armorClassBonus;
 
     for (std::size_t i = 0; i < out.resistances.size(); ++i) {
-        out.baseResistances[i] = character.resistances[i];
-        out.resistances[i] = character.resistances[i] + character.resistanceBonuses[i];
+        out.baseResistances[i] = character.resistances[i] + bonuses.resistances.at(i);
+        out.resistances[i] = out.baseResistances[i] + character.resistanceBonuses[i];
     }
     return out;
 }

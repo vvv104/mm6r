@@ -28,7 +28,8 @@ mm6r::data::ItemTable testItems() {
                                     "3\tc\tShot\t1\tMissile\tBow\t4d2\t1\r\n"
                                     "4\td\tMail\t1\tArmor\tChain\t8\t2\r\n"
                                     "5\te\tBoard\t1\tShield\tShield\t4\t0\r\n"
-                                    "6\tf\tRay\t1\tWeapon\tBlaster\t3d5\t8\r\n",
+                                    "6\tf\tRay\t1\tWeapon\tBlaster\t3d5\t8\r\n"
+                                    "7\tg\tBand\t1\tRing\tMisc\t0\t0\r\n",
                                     "ITEMS.TXT")
             .value();
     return mm6r::data::ItemTable::parse(table);
@@ -127,6 +128,38 @@ TEST_CASE("collectEffects: the main condition scales the base, the bonus comes a
     CHECK(rules.conditions[*e.condition].key == "insane");
     CHECK(e.statistics[static_cast<std::size_t>(Statistic::Might)] == (17 * 2) + 10);
     CHECK(e.baseStatistics[static_cast<std::size_t>(Statistic::Might)] == 17);
+}
+
+TEST_CASE("collectEffects: the bonuses of worn items add to both columns, after the condition") {
+    const auto rules = mm6Rules();
+    const auto items = testItems();
+    auto c =
+        paladin(rules, {{EquipmentSlot::Armor, 4}, {EquipmentSlot::MainHand, 1}, {EquipmentSlot::Ring1, 7}});
+    c.statistics[static_cast<std::size_t>(Statistic::Might)] = 17;
+    c.items[0].bonus = 1; // STDITEMS row 1: Might
+    c.items[0].bonusStrength = 5;
+    c.items[1].special = 25; // SPCITEMS row 25: of Power, +5 level
+    c.items[2].special = 1;  // of Protection: +10 to four resistances
+    c.items.push_back({.number = 5, .bonus = 10, .bonusStrength = 7}); // armor class, but not worn
+    const auto drunk = std::ranges::find(rules.conditions, "drunk", &mm6r::rules::ConditionDef::key);
+    c.conditions[static_cast<std::size_t>(drunk - rules.conditions.begin())] = 1;
+    const auto e = collectEffects(rules, items, c);
+    // Measured in the original (save "Bonuses2"): Might 17 drunk with +5 shows 13 / 22.
+    CHECK(e.statistics[static_cast<std::size_t>(Statistic::Might)] == (17 / 2) + 5);
+    CHECK(e.baseStatistics[static_cast<std::size_t>(Statistic::Might)] == 17 + 5);
+    CHECK(e.level == 6);
+    CHECK(e.baseLevel == 6);
+    CHECK(e.resistances == std::array<int, 5>{10, 10, 10, 10, 0});
+    CHECK(e.baseResistances == e.resistances);
+    CHECK(e.armorClass == 10 - 6); // the mail and drunk Speed 2; the board in the bag adds nothing
+    auto sober = c;
+    sober.conditions = {};
+    sober.items[0].bonus = 0;
+    sober.items[1].special = 0;
+    const auto plain = collectEffects(rules, items, sober);
+    sober.items[0].bonus = 8; // Hit Points
+    sober.items[0].bonusStrength = 10;
+    CHECK(collectEffects(rules, items, sober).fullHitPoints == plain.fullHitPoints + 10);
 }
 
 TEST_CASE("importCharacter reorders the statistics of a save and reads the skills") {
