@@ -12,11 +12,37 @@
 
 namespace mm6r::ui {
 
-const render::Texture* Painter::icon(const std::string& name, bool colorKey, bool oval) {
-    const auto key = name + (colorKey ? "#key" : "") + (oval ? "#oval" : "");
+namespace {
+
+// The part of `image` in `crop` (x, y, width, height in pixels), kept inside it.
+core::Image cut(const core::Image& image, const std::array<float, 4>& crop) {
+    const auto x0 = static_cast<u32>(std::clamp(std::lround(crop[0]), 0L, static_cast<long>(image.width())));
+    const auto y0 = static_cast<u32>(std::clamp(std::lround(crop[1]), 0L, static_cast<long>(image.height())));
+    const auto w = std::min(static_cast<u32>(std::max(0L, std::lround(crop[2]))), image.width() - x0);
+    const auto h = std::min(static_cast<u32>(std::max(0L, std::lround(crop[3]))), image.height() - y0);
+    core::Image part(w, h);
+    for (u32 y = 0; y < h; ++y) {
+        for (u32 x = 0; x < w; ++x) {
+            part.at(x, y) = image.at(x0 + x, y0 + y);
+        }
+    }
+    return part;
+}
+
+} // namespace
+
+const render::Texture* Painter::icon(const std::string& name, bool colorKey, bool oval,
+                                     const std::optional<std::array<float, 4>>& crop) {
+    auto key = name + (colorKey ? "#key" : "") + (oval ? "#oval" : "");
+    if (crop) {
+        key += std::format("#{},{},{},{}", (*crop)[0], (*crop)[1], (*crop)[2], (*crop)[3]);
+    }
     auto found = m_icons.find(key);
     if (found == m_icons.end()) {
         auto image = m_catalog->icon(name, colorKey);
+        if (image && crop) {
+            image = cut(image.value(), *crop);
+        }
         if (image && oval) {
             maskOval(image.value());
         }
@@ -159,20 +185,10 @@ void Painter::draw(render::Canvas& canvas, const std::vector<Placed>& placed, fl
             if (!node.imageFrom.empty() && bindings) {
                 name = bindings(node.imageFrom).value_or(std::string());
             }
-            if (const auto* texture = name.empty() ? nullptr : icon(name, node.colorKey, node.oval)) {
-                const Vec2 pixels(texture->size());
-                Vec2 uvMin(0.0f);
-                Vec2 uvMax(1.0f);
-                Vec2 natural = pixels;
-                if (node.crop && pixels.x > 0.0f && pixels.y > 0.0f) {
-                    const auto& [x, y, w, h] = *node.crop;
-                    uvMin = Vec2(x, y) / pixels;
-                    uvMax = Vec2(x + w, y + h) / pixels;
-                    natural = Vec2(w, h);
-                }
-                const Vec2 size = node.natural ? natural * scale : p.size;
-                const std::array<render::Canvas::Quad, 1> quad{
-                    {{.position = p.position, .size = size, .uvMin = uvMin, .uvMax = uvMax}}};
+            if (const auto* texture =
+                    name.empty() ? nullptr : icon(name, node.colorKey, node.oval, node.crop)) {
+                const Vec2 size = node.natural ? Vec2(texture->size()) * scale : p.size;
+                const std::array<render::Canvas::Quad, 1> quad{{{.position = p.position, .size = size}}};
                 canvas.draw(*texture, quad, node.color);
             }
             break;

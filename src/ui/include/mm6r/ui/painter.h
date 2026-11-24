@@ -8,7 +8,9 @@
 #include "mm6r/ui/shapes.h"
 #include "mm6r/ui/strings.h"
 
+#include <array>
 #include <map>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -28,7 +30,10 @@ public:
               const Bindings& bindings);
 
 private:
-    const render::Texture* icon(const std::string& name, bool colorKey, bool oval = false);
+    // The picture `name`, cut to `crop` (x, y, width, height in its pixels) when
+    // given and then to an oval when `oval`.
+    const render::Texture* icon(const std::string& name, bool colorKey, bool oval = false,
+                                const std::optional<std::array<float, 4>>& crop = std::nullopt);
     // A layer of the tube of an arc node of `size` pixels, made once for each size.
     const render::Texture& arc(const Node& node, Vec2 size, float scale, TubeLayer layer);
     void drawArc(render::Canvas& canvas, const Placed& placed, float scale, const Bindings& bindings);

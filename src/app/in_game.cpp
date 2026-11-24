@@ -1005,13 +1005,18 @@ bool InGame::handleEvent(const platform::Event& event) {
             m_minimap->zoom(event.wheel.y > 0.0f ? 1 : -1);
             return true;
         }
-        // The buttons at the top left: rest waits a day for now (as R); the
-        // windows of the others are to come (06).
+        // Rest waits a day for now (as R), Action acts as Space; the windows
+        // of the other buttons are to come (06).
         if (event.type == Type::MouseDown && event.button == platform::MouseButton::Left) {
-            if (const auto* button = ui::buttonAt(m_partyPlaced, m_pointer);
-                button != nullptr && button->node->command == "ui.rest") {
-                m_world.wait(game::GameClock::kMinutesPerDay);
-                return true;
+            if (const auto* button = ui::buttonAt(m_partyPlaced, m_pointer); button != nullptr) {
+                if (button->node->command == "ui.rest") {
+                    m_world.wait(game::GameClock::kMinutesPerDay);
+                    return true;
+                }
+                if (button->node->command == "ui.action") {
+                    m_controls.act();
+                    return true;
+                }
             }
         }
         if (event.type == Type::MouseDown && event.button == platform::MouseButton::Left && clickParty()) {

@@ -26,6 +26,9 @@ public:
     // The motion asked for by the keys held now.
     [[nodiscard]] game::MotionInput motion() const;
 
+    // Act as Space does (the Action button).
+    void act() { m_act = true; }
+
     // Whether Space was pressed since the last call.
     [[nodiscard]] bool takeAct();
 
