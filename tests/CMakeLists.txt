@@ -72,6 +72,7 @@ add_executable(mm6r_tests
     unit/game/test_game_clock.cpp
     unit/game/test_outdoor_grid.cpp
     unit/rules/test_trade.cpp
+    unit/rules/test_shop.cpp
     unit/game/test_party_motion.cpp
     unit/game/test_picking.cpp
     unit/game/test_world.cpp

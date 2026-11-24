@@ -8,6 +8,7 @@
 #include "mm6r/rules/movement.h"
 #include "mm6r/rules/new_game.h"
 #include "mm6r/rules/party_creation.h"
+#include "mm6r/rules/shop.h"
 #include "mm6r/rules/trade.h"
 #include "mm6r/rules/travel.h"
 
@@ -31,6 +32,7 @@ struct Ruleset {
     CharacterRules characters;
     PartyCreationRules creation;
     TradeRules trade;
+    ShopRules shops;
 };
 
 // The rules of `profile` from the directory `dir` as one JSON text (04):

@@ -132,6 +132,30 @@
     "bonusValuePerStrength": 100,
     "sale": {"multiplierAdd": 2, "generalStoreDivisor": 2, "minimum": 1}
   },
+  "shops": {
+    "kinds": [
+      {"type": "Weapon Shop", "shelf": "WEPNTABL", "goods": 6,
+       "buys": ["Weapon", "Weapon2", "Weapon1or2", "Missile", "WeaponW"]},
+      {"type": "Armor Shop", "shelf": "ARMORY", "goods": 8,
+       "buys": ["Armor", "Shield", "Helm", "Belt", "Cloak", "Gauntlets", "Boots"]},
+      {"type": "Magic Shop", "shelf": "MAGSHELF", "goods": 12,
+       "buys": ["Ring", "Amulet", "Bottle", "Herb", "Sscroll", "Book", "WeaponW"]},
+      {"type": "General Store", "shelf": "GENSHELF", "goods": 12, "general": true}
+    ],
+    "words": {
+      "Weap": {"equip": ["Weapon", "Weapon2", "Weapon1or2", "Missile"]},
+      "Sword": {"skills": ["Sword"]}, "Dagger": {"skills": ["Dagger"]}, "Axe": {"skills": ["Axe"]},
+      "Spear": {"skills": ["Spear"]}, "Hal": {"skills": ["Spear"]}, "Trid": {"skills": ["Spear"]},
+      "Staff": {"skills": ["Staff"]}, "Mace": {"skills": ["Mace"]}, "Ham": {"skills": ["Mace"]},
+      "Club": {"skills": ["Club"]}, "Bows": {"skills": ["Bow"]},
+      "Leat": {"skills": ["Leather"]}, "Chai": {"skills": ["Chain"]}, "Chain": {"skills": ["Chain"]},
+      "Plate": {"skills": ["Plate"]}, "Shld": {"equip": ["Shield"]}, "shd": {"equip": ["Shield"]},
+      "Helm": {"equip": ["Helm"]}, "H": {"equip": ["Helm"]}, "Gaunt": {"equip": ["Gauntlets"]},
+      "G": {"equip": ["Gauntlets"]},
+      "Misc": {"equip": ["Ring", "Amulet", "Bottle", "Sscroll", "WeaponW"]},
+      "Items": {"equip": ["Bottle", "Herb"]}, "Bottles": {"equip": ["Bottle"]}, "herbs": {"equip": ["Herb"]}
+    }
+  },
   "training": {"experience": 1000, "skillPoints": {"base": 5, "perLevels": 10}},
   "teachers": {
     "expertLevel": 4, "expertCost": {"fire": 1000, "bodybuilding": 500, "blaster": 2000},

@@ -1,0 +1,170 @@
+#include "mm6r/rules/shop.h"
+
+#include "mm6r/data/item_table.h"
+
+#include <nlohmann/json.hpp>
+
+#include <algorithm>
+#include <charconv>
+#include <format>
+#include <string>
+
+namespace mm6r::rules {
+
+using core::makeError;
+using core::Result;
+
+namespace {
+
+bool sameText(std::string_view a, std::string_view b) {
+    return std::ranges::equal(a, b, [](char x, char y) {
+        const auto lower = [](char c) {
+            return (c >= 'A' && c <= 'Z') ? static_cast<char>(c - 'A' + 'a') : c;
+        };
+        return lower(x) == lower(y);
+    });
+}
+
+bool listed(const std::vector<std::string>& list, std::string_view value) {
+    return std::ranges::any_of(list, [&](const std::string& entry) { return sameText(entry, value); });
+}
+
+// The strings of `key` in `object`, all required to be strings.
+Result<std::vector<std::string>> strings(const nlohmann::json& object, const char* key,
+                                         const std::string& at) {
+    std::vector<std::string> out;
+    const auto value = object.find(key);
+    if (value == object.end()) {
+        return out;
+    }
+    if (!value->is_array()) {
+        return makeError("an array of strings is required", std::format("{}.{}", at, key));
+    }
+    for (const auto& entry : *value) {
+        if (!entry.is_string()) {
+            return makeError("an array of strings is required", std::format("{}.{}", at, key));
+        }
+        out.push_back(entry.get<std::string>());
+    }
+    return out;
+}
+
+} // namespace
+
+const ShopKind* ShopRules::kindOf(std::string_view type) const noexcept {
+    const auto found =
+        std::ranges::find_if(kinds, [&](const ShopKind& kind) { return sameText(kind.type, type); });
+    return found == kinds.end() ? nullptr : &*found;
+}
+
+bool ShopGoods::accepts(const data::Item& item) const {
+    return std::ranges::any_of(words, [&](const ShopWord* word) {
+        return listed(word->equip, item.equipStat) || listed(word->skills, item.skillGroup);
+    });
+}
+
+std::optional<ShopGoods> goodsOf(const ShopRules& rules, std::string_view note) {
+    if (note.size() < 2 || (note[0] != 'L' && note[0] != 'l')) {
+        return std::nullopt;
+    }
+    ShopGoods goods;
+    const auto* end = note.data() + note.size();
+    const auto [rest, error] = std::from_chars(note.data() + 1, end, goods.level);
+    if (error != std::errc{} || goods.level < 1) {
+        return std::nullopt;
+    }
+    // Words separated by commas and spaces.
+    std::string_view text(rest, static_cast<std::size_t>(end - rest));
+    while (!text.empty()) {
+        const auto start = text.find_first_not_of(", ");
+        if (start == std::string_view::npos) {
+            break;
+        }
+        text.remove_prefix(start);
+        const auto stop = std::min(text.find_first_of(", "), text.size());
+        const auto word = text.substr(0, stop);
+        text.remove_prefix(stop);
+        const auto found = std::ranges::find_if(
+            rules.words, [&](const ShopWord& known) { return sameText(known.word, word); });
+        if (found != rules.words.end()) {
+            goods.words.push_back(&*found);
+        }
+    }
+    return goods;
+}
+
+std::vector<CharacterItem> shopStock(const ShopRules& rules, const ShopKind& kind, std::string_view note,
+                                     const ItemTables& tables, const Random& random) {
+    std::vector<CharacterItem> stock;
+    const auto goods = goodsOf(rules, note);
+    if (!goods) {
+        return stock;
+    }
+    const auto accept = [&](const data::Item& item) { return goods->accepts(item); };
+    for (std::size_t i = 0; i < kind.goods; ++i) {
+        if (auto item = generateItem(tables, goods->level, random, accept)) {
+            item->flags = 1; // identified, as a shop shows its goods
+            stock.push_back(*item);
+        }
+    }
+    return stock;
+}
+
+bool shopBuys(const ShopKind& kind, const data::Item& item) {
+    return kind.buys.empty() || listed(kind.buys, item.equipStat);
+}
+
+Result<ShopRules> parseShopRules(std::string_view json, std::string_view source) {
+    const auto root = nlohmann::json::parse(json, nullptr, /*allow_exceptions=*/false);
+    if (root.is_discarded() || !root.is_object()) {
+        return makeError("not a JSON object", std::string(source));
+    }
+    const auto shops = root.find("shops");
+    const auto at = std::format("{}: shops", source);
+    if (shops == root.end() || !shops->is_object()) {
+        return makeError("an object is required", at);
+    }
+    ShopRules rules;
+    const auto kinds = shops->find("kinds");
+    if (kinds == shops->end() || !kinds->is_array()) {
+        return makeError("an array is required", at + ".kinds");
+    }
+    for (std::size_t i = 0; i < kinds->size(); ++i) {
+        const auto& entry = (*kinds)[i];
+        const auto where = std::format("{}.kinds[{}]", at, i);
+        if (!entry.is_object() || !entry.contains("type") || !entry["type"].is_string() ||
+            !entry.contains("shelf") || !entry["shelf"].is_string() || !entry.contains("goods") ||
+            !entry["goods"].is_number_unsigned()) {
+            return makeError("type, shelf and goods are required", where);
+        }
+        auto buys = strings(entry, "buys", where);
+        if (!buys) {
+            return buys.error();
+        }
+        rules.kinds.push_back({.type = entry["type"].get<std::string>(),
+                               .shelf = entry["shelf"].get<std::string>(),
+                               .goods = entry["goods"].get<std::size_t>(),
+                               .buys = std::move(buys).value(),
+                               .general = entry.value("general", false)});
+    }
+    const auto words = shops->find("words");
+    if (words == shops->end() || !words->is_object()) {
+        return makeError("an object is required", at + ".words");
+    }
+    for (const auto& [word, meaning] : words->items()) {
+        const auto where = std::format("{}.words.{}", at, word);
+        auto equip = strings(meaning, "equip", where);
+        auto skills = strings(meaning, "skills", where);
+        if (!equip) {
+            return equip.error();
+        }
+        if (!skills) {
+            return skills.error();
+        }
+        rules.words.push_back(
+            {.word = word, .equip = std::move(equip).value(), .skills = std::move(skills).value()});
+    }
+    return rules;
+}
+
+} // namespace mm6r::rules
