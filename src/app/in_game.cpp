@@ -1058,13 +1058,15 @@ HouseContent InGame::houseContent(const std::vector<Choice>& list) {
     }
     content.exit = m_maps->text().at(kExitBuildingText);
     if (person != Choice::kNobody) {
-        content.portraits = {person};
-        content.owner = people[person].name; // the one talked to
+        content.portraits = {person}; // the one talked to
+        content.names = {people[person].name};
     } else {
         for (std::size_t i = 0; i < people.size(); ++i) {
             content.portraits.push_back(i);
+            content.names.push_back(people[i].name);
         }
     }
+    content.boxOpen = m_shopMode != ShopMode::None;
     return content;
 }
 

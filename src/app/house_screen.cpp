@@ -145,12 +145,20 @@ void HouseScreen::draw(render::Canvas& canvas, IVec2 viewport, const assets::Fon
     drawLines(canvas, font, fontTexture, content.name, 0.0f, frame.x, margin, textScale, kWhite,
               Side::Centre);
 
-    // The people in a column at the top right, against the right edge.
+    // The people in a column at the top right, against the right edge, each
+    // with the name over the portrait.
     const float right = frame.x - margin;
+    const float column = std::min(frame.x * 0.4f, kColumnWidth * scale);
+    const float columnLeft = right - column;
     float y = margin;
-    for (const auto index : content.portraits) {
+    for (std::size_t n = 0; n < content.portraits.size(); ++n) {
+        const auto index = content.portraits[n];
         if (index >= m_portraits.size()) {
             continue;
+        }
+        if (n < content.names.size()) {
+            y = drawLines(canvas, font, fontTexture, content.names[n], columnLeft, column, y, textScale,
+                          kOwner, Side::Right);
         }
         const auto& portrait = m_portraits[index];
         const IVec2 pixels = portrait.valid() ? portrait.size() : kPortraitSize;
@@ -166,18 +174,15 @@ void HouseScreen::draw(render::Canvas& canvas, IVec2 viewport, const assets::Fon
             {.position = at, .size = size, .what = {.kind = HouseHit::Kind::Portrait, .index = index}});
         y += size.y + margin;
     }
-    // Below them, against the same edge: who speaks, a notice, the choices.
-    const float column = std::min(frame.x * 0.4f, kColumnWidth * scale);
-    const float columnLeft = right - column;
-    y = drawLines(canvas, font, fontTexture, content.owner, columnLeft, column, y, textScale, kOwner,
-                  Side::Right);
-    y += margin * 2.0f;
-    if (!content.notice.empty()) {
+    // Below them, against the same edge, a notice and the choices; none of
+    // them, nor the way out, while a box is open.
+    y += margin;
+    if (!content.boxOpen && !content.notice.empty()) {
         y = drawLines(canvas, font, fontTexture, content.notice, columnLeft, column, y, textScale, kWhite,
                       Side::Right);
         y += margin;
     }
-    for (std::size_t i = 0; i < content.choices.size(); ++i) {
+    for (std::size_t i = 0; !content.boxOpen && i < content.choices.size(); ++i) {
         const float top = y;
         y = drawLines(canvas, font, fontTexture, content.choices[i], columnLeft, column, y, textScale,
                       i == content.selected ? kSelected : kWhite, Side::Right);
@@ -189,11 +194,13 @@ void HouseScreen::draw(render::Canvas& canvas, IVec2 viewport, const assets::Fon
 
     // The way out at the bottom right.
     const float exitTop = frame.y - lineHeight - margin;
-    m_areas.push_back({.position = {columnLeft, exitTop},
-                       .size = {column, lineHeight},
-                       .what = {.kind = HouseHit::Kind::Exit}});
-    drawLines(canvas, font, fontTexture, content.exit, columnLeft, column, exitTop, textScale, kWhite,
-              Side::Right);
+    if (!content.boxOpen) {
+        m_areas.push_back({.position = {columnLeft, exitTop},
+                           .size = {column, lineHeight},
+                           .what = {.kind = HouseHit::Kind::Exit}});
+        drawLines(canvas, font, fontTexture, content.exit, columnLeft, column, exitTop, textScale, kWhite,
+                  Side::Right);
+    }
 
     // What was last said, over the bottom of the picture in its middle.
     if (!content.message.empty()) {

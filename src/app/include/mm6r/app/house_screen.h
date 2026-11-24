@@ -29,15 +29,19 @@ struct Cover {
 // What the house screen shows (06-ui-overlay.md): texts from the data.
 struct HouseContent {
     std::string name;                 // the house's
-    std::string owner;                // "Aaron the Stablemaster"
     std::string notice;               // a line above the choices (no journey today), or empty
     std::vector<std::string> choices; // journeys and topics
     std::size_t selected = 0;
     std::string message; // what was last said, or empty
     std::string exit;    // "Exit Building"
     // Which of the screen's portraits to show, in order (all the people
-    // until one is picked, then that one).
+    // until one is picked, then that one), and the name over each
+    // ("Aaron the Stablemaster").
     std::vector<std::size_t> portraits;
+    std::vector<std::string> names;
+    // A box is open in the middle (a shop's shelf): the choices, the notice
+    // and the way out are not shown, only the people and what is said.
+    bool boxOpen = false;
 };
 
 // What a point of the screen is on: a portrait (its index among the
