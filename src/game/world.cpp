@@ -543,6 +543,61 @@ void World::stow(const rules::CharacterItem& item) {
     m_bag.push_back(item);
 }
 
+const std::vector<rules::CharacterItem>& World::goods(const rules::ShopRules& shops) {
+    static const std::vector<rules::CharacterItem> kNone;
+    const auto* shop = house();
+    const auto* kind = shop != nullptr ? shops.kindOf(shop->type) : nullptr;
+    if (kind == nullptr) {
+        return kNone;
+    }
+    auto found = m_goods.find(shop->number);
+    if (found == m_goods.end()) {
+        const auto& bonuses = m_maps->itemBonuses();
+        const rules::ItemTables tables{.items = &m_maps->items(),
+                                       .standard = &bonuses.standard,
+                                       .special = &bonuses.special,
+                                       .random = &bonuses.random};
+        const rules::Random random = [this](std::size_t count) {
+            return std::uniform_int_distribution<std::size_t>(0, count - 1)(m_random);
+        };
+        found = m_goods.emplace(shop->number, rules::shopStock(shops, *kind, shop->notes[0], tables, random))
+                    .first;
+    }
+    return found->second;
+}
+
+World::Bought World::buy(const rules::ShopRules& shops, std::size_t index, std::int64_t price) {
+    (void)goods(shops);
+    const auto found = m_house ? m_goods.find(*m_house) : m_goods.end();
+    if (found == m_goods.end() || index >= found->second.size() || m_selected >= m_party.characters.size()) {
+        return Bought::NoItem;
+    }
+    if (m_party.gold < price) {
+        return Bought::NoGold;
+    }
+    const auto item = found->second[index];
+    auto& character = m_party.characters[m_selected];
+    const auto shape = m_itemShapes ? m_itemShapes(item.number) : std::nullopt;
+    const auto cell = shape ? rules::findRoom(character, *shape) : std::nullopt;
+    if (!cell || !rules::putInBag(character, item, *shape, *cell)) {
+        return Bought::NoRoom;
+    }
+    m_party.gold -= price;
+    found->second.erase(found->second.begin() + static_cast<std::ptrdiff_t>(index));
+    return Bought::Done;
+}
+
+bool World::sell(std::size_t cell, std::int64_t price) {
+    if (m_selected >= m_party.characters.size()) {
+        return false;
+    }
+    if (!rules::takeFromBag(m_party.characters[m_selected], cell)) {
+        return false;
+    }
+    m_party.gold += price;
+    return true;
+}
+
 void World::giveUp(std::int32_t number) {
     if (const auto found = std::ranges::find(m_bag, number, &rules::CharacterItem::number);
         found != m_bag.end()) {

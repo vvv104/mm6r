@@ -3,6 +3,7 @@
 #include "mm6r/game/world.h"
 #include "mm6r/rules/clock.h"
 #include "mm6r/rules/journeys.h"
+#include "mm6r/rules/shop.h"
 
 #include <doctest/doctest.h>
 
@@ -11,10 +12,12 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <fstream>
 #include <initializer_list>
 #include <numbers>
 #include <ostream>
 #include <span>
+#include <sstream>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -1301,4 +1304,54 @@ TEST_CASE("World puts what the party takes into the bags of its characters") {
     CHECK(world.roster().characters[3].items[0].number == 2);
     CHECK(world.carries(2));
     CHECK_FALSE(world.carries(3));
+}
+
+TEST_CASE("World: a shop's goods are made once; buying and selling move the item and the gold") {
+    using mm6r::data::EvtOp;
+    FakeMaps maps;
+    maps.indoorMap = doorRoom(0);
+    maps.houseTable = mm6r::data::HouseTable::parse(
+        mm6r::data::TabTable::parse(
+            "2D\r\n#\r\n1\t1\tWeapon Shop\tE3\t2\tKnife\tCaine\tBlacksmith\t0\t0\t0\t0"
+            "\t1.5\tL1 Weap\t-\t2\t\t\t\t\r\n",
+            "2DEvents.txt")
+            .value());
+    maps.itemTable = mm6r::data::ItemTable::parse(
+        mm6r::data::TabTable::parse("Item #\tPic\tName\tValue\tEquip Stat\tSkill Group\tMod1\tMod2\r\n"
+                                    "1\ta\tBlade\t50\tWeapon\tSword\t3d3\t0\r\n",
+                                    "ITEMS.TXT")
+            .value());
+    maps.bonusTables.random.items = {{.number = 1, .chance = {10, 0, 0, 0, 0, 0}}};
+    std::vector<std::byte> bytes;
+    addRecord(bytes, 9, 0, EvtOp::SpeakInHouse, {1, 0, 0, 0});
+    maps.scripts.emplace_back(
+        "d01", mm6r::game::MapScript{.events = mm6r::data::EvtScript::parse(bytes, "d01.evt").value(),
+                                     .strings = {}});
+    std::ifstream file(std::filesystem::path(MM6R_RULES_DIR) / "mm6.json");
+    std::stringstream text;
+    text << file.rdbuf();
+    const auto shops = mm6r::rules::parseShopRules(text.str(), "mm6.json").value();
+
+    World world(maps, kTravel);
+    REQUIRE(world.enter("d01.blv", {}).ok());
+    for (auto& character : world.roster().characters) {
+        character.items.resize(mm6r::rules::kItemSlots);
+    }
+    world.setItemShapes([](std::int32_t) { return mm6r::rules::ItemShape{.columns = 1, .rows = 3}; });
+    world.roster().gold = 100;
+    world.runEvent(9);
+    REQUIRE(world.house() != nullptr);
+    REQUIRE(world.goods(shops).size() == 6);
+    CHECK(world.goods(shops)[0].number == 1);
+
+    CHECK(world.buy(shops, 0, 75) == World::Bought::Done);
+    CHECK(world.roster().gold == 25);
+    CHECK(world.goods(shops).size() == 5); // kept, less the one bought
+    CHECK(world.roster().characters[0].inventory[0] == 1);
+    CHECK(world.buy(shops, 0, 75) == World::Bought::NoGold);
+
+    CHECK(world.sell(0, 14));
+    CHECK(world.roster().gold == 39);
+    CHECK_FALSE(world.carries(1));
+    CHECK_FALSE(world.sell(0, 14)); // nothing there now
 }

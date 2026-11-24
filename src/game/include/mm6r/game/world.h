@@ -11,6 +11,7 @@
 #include "mm6r/game/party.h"
 #include "mm6r/rules/inventory.h"
 #include "mm6r/rules/movement.h"
+#include "mm6r/rules/shop.h"
 #include "mm6r/rules/travel.h"
 
 #include <array>
@@ -193,6 +194,16 @@ public:
     [[nodiscard]] const data::House* house() const noexcept;
     void leaveHouse() noexcept { m_house.reset(); }
 
+    // The goods of the shop the party is in (rules/shop.h): made the first
+    // time they are asked for, then kept; none outside a shop.
+    [[nodiscard]] const std::vector<rules::CharacterItem>& goods(const rules::ShopRules& shops);
+    // Buys goods(shops)[index] for `price` gold into the bag of the selected
+    // character (where the original puts it); sells the item at `cell` of
+    // that bag for `price`, false if there is none.
+    enum class Bought : std::uint8_t { Done, NoGold, NoRoom, NoItem };
+    Bought buy(const rules::ShopRules& shops, std::size_t index, std::int64_t price);
+    bool sell(std::size_t cell, std::int64_t price);
+
     // The people in the house the party is in (none outside one): those of
     // NPCdata.txt who live there, as events moved them (MoveNpc).
     [[nodiscard]] std::vector<const data::Npc*> people() const;
@@ -294,10 +305,11 @@ private:
     std::set<std::int32_t> m_questBits;
     std::set<std::int32_t> m_autonotes;
     Party m_party;
-    std::map<std::uint32_t, std::array<std::uint32_t, 3>> m_npcTopics; // by person, as SetNpcTopic left them
-    std::map<std::uint32_t, std::uint32_t> m_npcHouses;                // by person, as MoveNpc left them
-    std::optional<std::uint32_t> m_house;                              // its number in 2DEvents.txt
-    std::uint32_t m_loads = 0;                                         // mapLoads
+    std::map<std::uint32_t, std::array<std::uint32_t, 3>> m_npcTopics;  // by person, as SetNpcTopic left them
+    std::map<std::uint32_t, std::uint32_t> m_npcHouses;                 // by person, as MoveNpc left them
+    std::optional<std::uint32_t> m_house;                               // its number in 2DEvents.txt
+    std::map<std::uint32_t, std::vector<rules::CharacterItem>> m_goods; // of the shops, by house
+    std::uint32_t m_loads = 0;                                          // mapLoads
     bool m_loading = false; // in load: events do not move the party
     // Where an event moves the party once it is over (MoveToMap): a map's
     // file, empty for the current one.
