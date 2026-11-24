@@ -50,9 +50,14 @@ bool fits(const Character& character, ItemShape shape, std::size_t cell) {
 }
 
 std::optional<std::size_t> findRoom(const Character& character, ItemShape shape) {
-    for (std::size_t cell = 0; cell < character.inventory.size(); ++cell) {
-        if (fits(character, shape, cell)) {
-            return cell;
+    // Column by column, top to bottom (measured: items bought go there).
+    for (int column = 0; column < kBagColumns; ++column) {
+        for (int row = 0; row < kBagRows; ++row) {
+            const auto cell =
+                (static_cast<std::size_t>(row) * kBagColumns) + static_cast<std::size_t>(column);
+            if (cell < character.inventory.size() && fits(character, shape, cell)) {
+                return cell;
+            }
         }
     }
     return std::nullopt;

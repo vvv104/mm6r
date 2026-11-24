@@ -127,6 +127,13 @@
   "conditionGoodText": 98,
   "conditionPriority": ["eradicated", "stoned", "dead", "unconscious", "asleep", "paralyzed", "disease3", "poison3", "disease2", "poison2", "disease1", "poison1", "insane", "drunk", "afraid", "weak", "cursed"],
   "characterLimits": {"minimumDamage": 1, "minimumArmorClass": 0, "minimumSpellPoints": 0, "twoHandedExtraDice": 1},
+  "trade": {
+    "merchant": {"base": 7, "perLevel": [3, 4, 5]},
+    "bonusValuePerStrength": 100,
+    "sale": {"multiplierAdd": 2, "generalStoreDivisor": 2, "minimum": 1}
+  },
+  "training": {"experience": 1000, "skillPoints": {"base": 5, "perLevels": 10}},
+  "teachers": {"expertLevel": 4, "expertCost": {"fire": 1000, "bodybuilding": 500, "blaster": 2000}},
   "itemBonuses": {
     "standard": ["might", "intellect", "personality", "endurance", "accuracy", "speed", "luck",
                  "hitPoints", "spellPoints", "armorClass", "fire", "electricity", "cold", "poison"],

@@ -1,0 +1,214 @@
+#include "mm6r/rules/trade.h"
+
+#include <nlohmann/json.hpp>
+
+#include <algorithm>
+#include <cmath>
+#include <format>
+#include <string>
+
+namespace mm6r::rules {
+
+using core::makeError;
+using core::Result;
+
+namespace {
+
+constexpr int kPercent = 100;
+constexpr double kRounding = 1e-9; // multipliers like 1.5 times whole values are exact; guard the rest
+
+int roundedDown(double value) noexcept {
+    return static_cast<int>(std::floor(value + kRounding));
+}
+
+// The whole number at `key` of `object`, from `least` on.
+Result<int> wholeAt(const nlohmann::json& object, const char* key, int least, const std::string& at) {
+    const auto value = object.find(key);
+    if (value == object.end() || !value->is_number_integer() || value->get<int>() < least) {
+        return makeError(std::format("a whole number from {} is required", least),
+                         std::format("{}.{}", at, key));
+    }
+    return value->get<int>();
+}
+
+// The object at `key` of `root`.
+Result<const nlohmann::json*> objectAt(const nlohmann::json& root, const char* key, const std::string& at) {
+    const auto value = root.find(key);
+    if (value == root.end() || !value->is_object()) {
+        return makeError("an object is required", std::format("{}{}", at, key));
+    }
+    return &*value;
+}
+
+Result<void> readTrade(const nlohmann::json& root, std::string_view source, TradeRules& out) {
+    const auto at = std::format("{}: ", source);
+    const auto trade = objectAt(root, "trade", at);
+    if (!trade) {
+        return trade.error();
+    }
+    const auto& t = *trade.value();
+    const auto merchant = objectAt(t, "merchant", at + "trade.");
+    if (!merchant) {
+        return merchant.error();
+    }
+    const auto base = wholeAt(*merchant.value(), "base", 0, at + "trade.merchant");
+    if (!base) {
+        return base.error();
+    }
+    out.merchantBase = base.value();
+    const auto perLevel = merchant.value()->find("perLevel");
+    if (perLevel == merchant.value()->end() || !perLevel->is_array() || perLevel->size() != 3) {
+        return makeError("three whole numbers are required", at + "trade.merchant.perLevel");
+    }
+    for (std::size_t i = 0; i < 3; ++i) {
+        if (!(*perLevel)[i].is_number_integer()) {
+            return makeError("three whole numbers are required", at + "trade.merchant.perLevel");
+        }
+        out.merchantPerLevel.at(i) = (*perLevel)[i].get<int>();
+    }
+    const auto value = wholeAt(t, "bonusValuePerStrength", 0, at + "trade");
+    if (!value) {
+        return value.error();
+    }
+    out.bonusValuePerStrength = value.value();
+    const auto sale = objectAt(t, "sale", at + "trade.");
+    if (!sale) {
+        return sale.error();
+    }
+    const auto add = sale.value()->find("multiplierAdd");
+    if (add == sale.value()->end() || !add->is_number() || add->get<double>() < 0.0) {
+        return makeError("a number from 0 is required", at + "trade.sale.multiplierAdd");
+    }
+    out.saleMultiplierAdd = add->get<double>();
+    const auto divisor = wholeAt(*sale.value(), "generalStoreDivisor", 1, at + "trade.sale");
+    const auto minimum = wholeAt(*sale.value(), "minimum", 0, at + "trade.sale");
+    if (!divisor) {
+        return divisor.error();
+    }
+    if (!minimum) {
+        return minimum.error();
+    }
+    out.generalStoreSaleDivisor = divisor.value();
+    out.minimumSale = minimum.value();
+    return {};
+}
+
+Result<void> readTraining(const nlohmann::json& root, std::string_view source, TradeRules& out) {
+    const auto at = std::format("{}: ", source);
+    const auto training = objectAt(root, "training", at);
+    if (!training) {
+        return training.error();
+    }
+    const auto experience = wholeAt(*training.value(), "experience", 1, at + "training");
+    if (!experience) {
+        return experience.error();
+    }
+    out.trainingExperience = experience.value();
+    const auto points = objectAt(*training.value(), "skillPoints", at + "training.");
+    if (!points) {
+        return points.error();
+    }
+    const auto base = wholeAt(*points.value(), "base", 0, at + "training.skillPoints");
+    const auto per = wholeAt(*points.value(), "perLevels", 1, at + "training.skillPoints");
+    if (!base) {
+        return base.error();
+    }
+    if (!per) {
+        return per.error();
+    }
+    out.skillPointsBase = base.value();
+    out.skillPointsPerLevels = per.value();
+    return {};
+}
+
+Result<void> readTeachers(const nlohmann::json& root, std::string_view source, TradeRules& out) {
+    const auto at = std::format("{}: ", source);
+    const auto teachers = objectAt(root, "teachers", at);
+    if (!teachers) {
+        return teachers.error();
+    }
+    const auto level = wholeAt(*teachers.value(), "expertLevel", 1, at + "teachers");
+    if (!level) {
+        return level.error();
+    }
+    out.expertLevel = level.value();
+    const auto costs = objectAt(*teachers.value(), "expertCost", at + "teachers.");
+    if (!costs) {
+        return costs.error();
+    }
+    for (const auto& [skill, cost] : costs.value()->items()) {
+        if (!cost.is_number_integer() || cost.get<int>() < 0) {
+            return makeError("a whole number from 0 is required",
+                             std::format("{}teachers.expertCost.{}", at, skill));
+        }
+        out.expertCosts.emplace_back(skill, cost.get<int>());
+    }
+    return {};
+}
+
+} // namespace
+
+int merchantDiscount(const TradeRules& rules, SkillLevel merchant) noexcept {
+    if (merchant.mastery == Mastery::None) {
+        return 0;
+    }
+    const auto factor = rules.merchantPerLevel.at(static_cast<std::size_t>(merchant.mastery) - 1);
+    return rules.merchantBase + (merchant.level * factor);
+}
+
+int itemValue(const TradeRules& rules, int baseValue, int bonusStrength) noexcept {
+    return baseValue + (bonusStrength * rules.bonusValuePerStrength);
+}
+
+int buyPrice(int value, double multiplier, int discount) noexcept {
+    const auto asked = roundedDown(value * multiplier);
+    return std::max(value, asked * (kPercent - discount) / kPercent);
+}
+
+int salePrice(const TradeRules& rules, int value, double multiplier, int discount,
+              bool generalStore) noexcept {
+    double paid =
+        (value / (multiplier + rules.saleMultiplierAdd)) + (static_cast<double>(value) * discount / kPercent);
+    if (generalStore) {
+        paid /= rules.generalStoreSaleDivisor;
+    }
+    return std::max(rules.minimumSale, roundedDown(paid));
+}
+
+int trainingCost(int level, double multiplier, int discount) noexcept {
+    return roundedDown(level * multiplier) * (kPercent - discount) / kPercent;
+}
+
+std::int64_t experienceToTrain(const TradeRules& rules, int level) noexcept {
+    const auto l = static_cast<std::int64_t>(level);
+    return rules.trainingExperience * l * (l + 1) / 2;
+}
+
+int skillPointsForLevel(const TradeRules& rules, int newLevel) noexcept {
+    return rules.skillPointsBase + (newLevel / rules.skillPointsPerLevels);
+}
+
+std::optional<int> expertCost(const TradeRules& rules, std::string_view skill) noexcept {
+    const auto found =
+        std::ranges::find_if(rules.expertCosts, [&](const auto& entry) { return entry.first == skill; });
+    if (found == rules.expertCosts.end()) {
+        return std::nullopt;
+    }
+    return found->second;
+}
+
+Result<TradeRules> parseTradeRules(std::string_view json, std::string_view source) {
+    const auto root = nlohmann::json::parse(json, nullptr, /*allow_exceptions=*/false);
+    if (root.is_discarded() || !root.is_object()) {
+        return makeError("not a JSON object", std::string(source));
+    }
+    TradeRules rules;
+    for (const auto read : {&readTrade, &readTraining, &readTeachers}) {
+        if (auto done = read(root, source, rules); !done) {
+            return done.error();
+        }
+    }
+    return rules;
+}
+
+} // namespace mm6r::rules

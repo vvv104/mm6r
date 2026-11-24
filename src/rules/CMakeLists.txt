@@ -14,6 +14,7 @@ mm6r_add_module(rules
         movement.cpp
         new_game.cpp
         travel.cpp
+        trade.cpp
     DEPS
         mm6r::core
         mm6r::data

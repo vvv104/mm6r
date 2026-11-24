@@ -190,7 +190,7 @@ The party of `party.bin` (M7, `data/party_save.h`; 64 720 bytes): i32 food at +0
 | +0x14 | 7 × (i16 base, i16 bonus): Might, Intellect, Personality, Endurance, Speed, Accuracy, Luck — Speed before Accuracy, unlike the tables of the exe |
 | +0x30 | i16 armor class bonus, level, level bonus, age bonus |
 | +0x60 | u8 × 31 skills in the order of SKILLDES.TXT: the level in the low 6 bits, 0x40 Expert, 0x80 Master |
-| +0x7F | awards, a bit each |
+| +0x7F | awards, a bit each: award n of `Awards.txt` is the bit 0x80 >> (n mod 8) of byte n / 8 (measured on awards 56, 64 and 71) |
 | +0xBF | u8 × 100: 1 for each spell known (Spells.txt) |
 | +0x144 | 138 items, 28 bytes each: i32 number (ITEMS.TXT), standard bonus and its strength, special bonus, charges, u32 flags (1: identified), u8 body location (the slot + 1), u8 maximum charges, 2 bytes |
 | +0x105C | i32 × 126 the bag, 14 cells by 9 rows: the item's index + 1 in the cell where it starts, −(1 + that cell) in the others it covers |

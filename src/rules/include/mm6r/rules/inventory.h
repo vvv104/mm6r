@@ -27,7 +27,7 @@ struct ItemShape {
 [[nodiscard]] ItemShape shapeOfIcon(int width, int height) noexcept;
 
 // The cell where an item of `shape` can lie with its top left corner, the
-// first free one row by row; nullopt if the bag has no room.
+// first free one column by column, top to bottom (as the original); nullopt if the bag has no room.
 [[nodiscard]] std::optional<std::size_t> findRoom(const Character& character, ItemShape shape);
 
 // Whether an item of `shape` fits with its top left corner at `cell`.

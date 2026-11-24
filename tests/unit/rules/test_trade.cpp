@@ -1,0 +1,96 @@
+// Prices measured in the original's shops, guild, hall and teachers of New
+// Sorpigal (08): a weapon shop and a guild of multiplier 1.5, a general store
+// of 2, a hall of 10.
+#include "mm6r/rules/trade.h"
+
+#include <doctest/doctest.h>
+
+#include <filesystem>
+#include <fstream>
+#include <ostream>
+#include <sstream>
+#include <string>
+
+using mm6r::rules::Mastery;
+using mm6r::rules::TradeRules;
+
+namespace {
+
+TradeRules mm6Trade() {
+    std::ifstream file(std::filesystem::path(MM6R_RULES_DIR) / "mm6.json");
+    std::stringstream text;
+    text << file.rdbuf();
+    auto rules = mm6r::rules::parseTradeRules(text.str(), "mm6.json");
+    REQUIRE(rules.ok());
+    return std::move(rules).value();
+}
+
+} // namespace
+
+TEST_CASE("trade: the Merchant discount grows with level and mastery") {
+    const auto rules = mm6Trade();
+    CHECK(merchantDiscount(rules, {.level = 0, .mastery = Mastery::None}) == 0);
+    CHECK(merchantDiscount(rules, {.level = 1, .mastery = Mastery::Basic}) == 10);
+    CHECK(merchantDiscount(rules, {.level = 4, .mastery = Mastery::Basic}) == 19);
+    CHECK(merchantDiscount(rules, {.level = 3, .mastery = Mastery::Expert}) == 19);
+    CHECK(merchantDiscount(rules, {.level = 4, .mastery = Mastery::Master}) == 27);
+}
+
+TEST_CASE("trade: a shop asks value × multiplier less the discount, not below the value") {
+    CHECK(mm6r::rules::buyPrice(50, 1.5, 0) == 75);
+    CHECK(mm6r::rules::buyPrice(15, 1.5, 0) == 22);
+    CHECK(mm6r::rules::buyPrice(290, 1.5, 0) == 435);
+    CHECK(mm6r::rules::buyPrice(290, 1.5, 19) == 352);
+    CHECK(mm6r::rules::buyPrice(15, 1.5, 19) == 17);
+    CHECK(mm6r::rules::buyPrice(290, 1.5, 23) == 334);
+    CHECK(mm6r::rules::buyPrice(40, 1.5, 13) == 52);
+    CHECK(mm6r::rules::buyPrice(290, 1.5, 27) == 317);
+    CHECK(mm6r::rules::buyPrice(290, 1.5, 37) == 290); // the value at least
+    CHECK(mm6r::rules::buyPrice(200, 1.5, 0) == 300);  // a spellbook in the guild
+}
+
+TEST_CASE("trade: a shop pays less than a general store's half") {
+    const auto rules = mm6Trade();
+    CHECK(salePrice(rules, 290, 1.5, 0, false) == 82);
+    CHECK(salePrice(rules, 120, 1.5, 0, false) == 34);
+    CHECK(salePrice(rules, 290, 1.5, 19, false) == 137);
+    CHECK(salePrice(rules, 100, 1.5, 19, false) == 47);
+    CHECK(salePrice(rules, 8, 1.5, 19, false) == 3);
+    CHECK(salePrice(rules, 200, 2.0, 0, true) == 25);
+    CHECK(salePrice(rules, 5, 2.0, 0, true) == 1); // at least 1
+    CHECK(salePrice(rules, 200, 2.0, 19, true) == 44);
+    CHECK(salePrice(rules, 300, 2.0, 19, true) == 66);
+    CHECK(salePrice(rules, 200, 2.0, 57, true) == 82);
+    // A Witch Ring (700) with a standard bonus of strength 2.
+    CHECK(salePrice(rules, itemValue(rules, 700, 2), 2.0, 0, true) == 112);
+    CHECK(salePrice(rules, itemValue(rules, 700, 2), 2.0, 27, true) == 234);
+}
+
+TEST_CASE("trade: training costs level × multiplier less the discount") {
+    const auto rules = mm6Trade();
+    CHECK(mm6r::rules::trainingCost(1, 10.0, 0) == 10);
+    CHECK(mm6r::rules::trainingCost(14, 10.0, 0) == 140);
+    CHECK(mm6r::rules::trainingCost(10, 10.0, 19) == 81);
+    CHECK(mm6r::rules::trainingCost(10, 10.0, 57) == 43);
+    CHECK(experienceToTrain(rules, 2) == 3000);
+    CHECK(experienceToTrain(rules, 5) == 15000);
+    CHECK(experienceToTrain(rules, 10) == 55000);
+    CHECK(skillPointsForLevel(rules, 2) == 5);
+    CHECK(skillPointsForLevel(rules, 10) == 6);
+    CHECK(skillPointsForLevel(rules, 15) == 6);
+}
+
+TEST_CASE("trade: teachers make a skill Expert from level 4 for its price") {
+    const auto rules = mm6Trade();
+    CHECK(rules.expertLevel == 4);
+    CHECK(expertCost(rules, "fire") == 1000);
+    CHECK(expertCost(rules, "bodybuilding") == 500);
+    CHECK(expertCost(rules, "blaster") == 2000);
+    CHECK_FALSE(expertCost(rules, "sword").has_value());
+}
+
+TEST_CASE("trade: parseTradeRules names what is missing") {
+    const auto bad = mm6r::rules::parseTradeRules(R"({"trade": {}})", "a.json");
+    REQUIRE_FALSE(bad.ok());
+    CHECK(bad.error().context == "a.json: trade.merchant");
+}

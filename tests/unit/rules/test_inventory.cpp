@@ -55,7 +55,10 @@ TEST_CASE("the bag takes items where they fit and gives them back") {
     CHECK(c.inventory[0] == 1);
     CHECK(c.inventory[70] == -1);
     CHECK_FALSE(fits(c, shield, 0));
-    CHECK(findRoom(c, shield) == 1U);
+    // Column by column, as the original fills a bag (an item bought goes
+    // under the others of the first column it fits in): below the sword.
+    CHECK(findRoom(c, shield) == 14U * 6);
+    CHECK(findRoom(c, ItemShape{.columns = 1, .rows = 4}) == 1U);
     // The last column and row bound a shape.
     CHECK_FALSE(fits(c, shield, 13));
     CHECK_FALSE(fits(c, shield, (14 * 8) + 2));
