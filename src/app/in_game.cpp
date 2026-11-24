@@ -63,6 +63,8 @@ constexpr std::size_t kNotReadyTalk = 261;
 constexpr std::size_t kBuyText = 33;
 constexpr std::size_t kSellText = 200;
 constexpr std::size_t kBuySpellsText = 400;
+// The rows of the original's screen, against which boxes are scaled.
+constexpr float kFrameHeight = 480.0f;
 // npctext.txt: a guild to one who is not of it.
 constexpr std::size_t kNotMemberTalk = 172;
 
@@ -244,6 +246,13 @@ void InGame::drawParty(IVec2 viewport) {
             {"hud.time", timeText(m_world.clock().date(), m_maps->text())},
             {"hud.hint", m_hint},
             {"hud.message", m_messageSeconds > 0.0f ? m_message : std::string()}});
+    // In a house its own screen names it and says what is said; the map,
+    // the time, the hint and the messages of the world wait outside.
+    if (m_world.house() != nullptr) {
+        for (const auto* key : {"hud.map", "hud.time", "hud.hint", "hud.message"}) {
+            (*hud)[key].clear();
+        }
+    }
     const ui::Bindings bindings =
         [hud, party = ui::partyBindings(m_characterRules, m_maps->items(), m_world.roster(), m_creationRules,
                                         m_character)](std::string_view path) -> std::optional<std::string> {
@@ -678,12 +687,20 @@ void InGame::drawChest(IVec2 viewport) {
         const auto* known = m_maps->items().find(entry.item.number);
         items.push_back({.icon = known != nullptr ? known->picture : std::string(), .cell = entry.cell});
     }
-    constexpr float kBoxHeight = 0.72f;
+    const auto [corner, area] = boxArea(viewport);
+    m_shopView->drawGrid(*m_canvas, corner, area, std::format("chest{:02}", picture), chest->columns,
+                         chest->rows, items);
+    m_shopView->drawClose(*m_canvas, static_cast<float>(viewport.y) / kFrameHeight);
+}
+
+std::pair<Vec2, Vec2> InGame::boxArea(IVec2 viewport) {
+    // A box of the original's proportions in the middle, above the party at the bottom.
+    constexpr float kBoxTop = 0.1f;
+    constexpr float kBoxHeight = 0.6f;
     const Vec2 screen(static_cast<float>(viewport.x), static_cast<float>(viewport.y));
     const float height = screen.y * kBoxHeight;
     const Vec2 area(std::min(screen.x * 0.9f, height * 4.0f / 3.0f), height);
-    m_shopView->drawGrid(*m_canvas, (screen - area) / 2.0f, area, std::format("chest{:02}", picture),
-                         chest->columns, chest->rows, items);
+    return {Vec2((screen.x - area.x) / 2.0f, screen.y * kBoxTop), area};
 }
 
 void InGame::drawShop(IVec2 viewport) {
@@ -691,12 +708,8 @@ void InGame::drawShop(IVec2 viewport) {
     if ((kind == nullptr && guildKind() == nullptr) || m_shopMode == ShopMode::None || !m_shopView) {
         return;
     }
-    // A box in the middle of the screen, of the original's proportions.
-    constexpr float kBoxHeight = 0.72f;
-    const Vec2 screen(static_cast<float>(viewport.x), static_cast<float>(viewport.y));
-    const float height = screen.y * kBoxHeight;
-    const Vec2 area(std::min(screen.x * 0.9f, height * 4.0f / 3.0f), height);
-    const Vec2 corner = (screen - area) / 2.0f;
+    const auto [corner, area] = boxArea(viewport);
+    const float scale = static_cast<float>(viewport.y) / kFrameHeight;
     if (m_shopMode == ShopMode::Buy) {
         std::vector<std::string> icons;
         for (const auto& item : m_world.goods(m_shops)) {
@@ -705,6 +718,7 @@ void InGame::drawShop(IVec2 viewport) {
         }
         m_shopView->drawGoods(*m_canvas, corner, area, kind != nullptr ? kind->shelf : m_shops.guilds.shelf,
                               icons);
+        m_shopView->drawClose(*m_canvas, scale);
         return;
     }
     std::vector<ShopView::BagItem> items;
@@ -722,6 +736,7 @@ void InGame::drawShop(IVec2 viewport) {
         }
     }
     m_shopView->drawBag(*m_canvas, corner, area, items);
+    m_shopView->drawClose(*m_canvas, scale);
 }
 
 std::string InGame::shopSays() {
@@ -873,8 +888,12 @@ bool InGame::handleEvent(const platform::Event& event) {
     if (m_world.openedChest() != nullptr && m_world.house() == nullptr) {
         m_controls.release(event);
         if (event.type == Type::MouseDown && event.button == platform::MouseButton::Left && m_shopView) {
-            if (const auto cell = m_shopView->cellAt(m_pointer)) {
+            if (m_shopView->closeAt(m_pointer)) {
+                m_world.closeChest();
+            } else if (const auto cell = m_shopView->cellAt(m_pointer)) {
                 (void)m_world.takeFromChest(*cell);
+            } else {
+                (void)clickParty(); // who takes
             }
         } else if (event.type == Type::KeyDown && event.key == platform::Key::Escape) {
             m_world.closeChest();
@@ -911,6 +930,14 @@ bool InGame::handleEvent(const platform::Event& event) {
     }
     if (event.type == Type::MouseDown && event.button == platform::MouseButton::Left) {
         const auto hit = m_houseScreen->hit(m_pointer);
+        // The party picks who buys or sells; a box's way out closes it.
+        if (clickParty()) {
+            return true;
+        }
+        if (m_shopMode != ShopMode::None && m_shopView && m_shopView->closeAt(m_pointer)) {
+            m_shopMode = ShopMode::None;
+            return true;
+        }
         if (m_shopMode != ShopMode::None && hit.kind != HouseHit::Kind::Exit) {
             shopClick();
             return true;
@@ -1112,16 +1139,17 @@ void InGame::draw(IVec2 viewport) {
         return;
     }
     // A house's screen replaces the view of the world while the party is in it.
+    // The party is at the bottom of every screen, in houses too.
     if (m_world.house() != nullptr && m_houseScreen && m_font) {
         m_houseScreen->draw(*m_canvas, viewport, *m_font, m_fontTexture, houseContent(choices()));
         drawShop(viewport);
-        return;
+    } else {
+        m_view->draw(m_camera, viewport, m_mapSeconds, m_world.clock().hour(), m_options);
+        drawChest(viewport);
     }
-    m_view->draw(m_camera, viewport, m_mapSeconds, m_world.clock().hour(), m_options);
     if (m_partyLayout) {
         drawParty(viewport);
     }
-    drawChest(viewport);
     if (m_characterOpen && m_characterWindow) {
         const ui::CharacterTexts texts{.global = &m_maps->text(),
                                        .classNames = m_maps->classNames(),

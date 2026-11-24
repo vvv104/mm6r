@@ -16,6 +16,11 @@ constexpr float kMargin = 6.0f;
 constexpr float kLineGap = 3.0f;
 // The widest the column of what the people offer may be, in the original's units.
 constexpr float kColumnWidth = 200.0f;
+// Where the party at the bottom of the screen begins, as a share of its height
+// (ui/layouts/party.json): what the house shows at the bottom stays above it.
+constexpr float kPartyTop = 0.75f;
+// The row of the food and the gold at the top (ui/layouts/party.json), in the original's units.
+constexpr float kTopRow = 52.0f;
 // The size of the portraits of icons.lod, for a person whose portrait is not known.
 constexpr IVec2 kPortraitSize{63, 73};
 
@@ -150,7 +155,8 @@ void HouseScreen::draw(render::Canvas& canvas, IVec2 viewport, const assets::Fon
     const float right = frame.x - margin;
     const float column = std::min(frame.x * 0.4f, kColumnWidth * scale);
     const float columnLeft = right - column;
-    float y = margin;
+    // Below the row of the food and the gold at the top of the screen.
+    float y = kTopRow * scale;
     for (std::size_t n = 0; n < content.portraits.size(); ++n) {
         const auto index = content.portraits[n];
         if (index >= m_portraits.size()) {
@@ -193,7 +199,7 @@ void HouseScreen::draw(render::Canvas& canvas, IVec2 viewport, const assets::Fon
     }
 
     // The way out at the bottom right.
-    const float exitTop = frame.y - lineHeight - margin;
+    const float exitTop = (frame.y * kPartyTop) - lineHeight - margin;
     if (!content.boxOpen) {
         m_areas.push_back({.position = {columnLeft, exitTop},
                            .size = {column, lineHeight},
@@ -206,7 +212,8 @@ void HouseScreen::draw(render::Canvas& canvas, IVec2 viewport, const assets::Fon
     if (!content.message.empty()) {
         const float width = frame.x * 0.6f;
         const auto lines = font.wrap(content.message, width, textScale);
-        float top = frame.y - (static_cast<float>(lines.size()) * lineHeight) - (2.0f * margin) - lineHeight;
+        float top = (frame.y * kPartyTop) - (static_cast<float>(lines.size()) * lineHeight) -
+                    (2.0f * margin) - lineHeight;
         for (const auto line : lines) {
             drawText(canvas, font, fontTexture, line, {(frame.x - font.width(line, textScale)) / 2.0f, top},
                      textScale, kWhite);

@@ -48,6 +48,11 @@ public:
     // index), a cell of the bag.
     [[nodiscard]] std::optional<std::size_t> goodsAt(Vec2 point) const;
     [[nodiscard]] std::optional<std::size_t> cellAt(Vec2 point) const;
+    // The way out of the box drawn last: the original's exit button (buttexi1)
+    // over its top right corner, at `scale` (screen pixels to the original's);
+    // whether `point` is on it.
+    void drawClose(render::Canvas& canvas, float scale);
+    [[nodiscard]] bool closeAt(Vec2 point) const;
 
 private:
     const render::Texture* texture(const std::string& name);
@@ -58,6 +63,8 @@ private:
     std::map<std::string, render::Texture, std::less<>> m_textures; // an empty one for a name not found
     std::vector<std::pair<Vec2, Vec2>> m_goods;                     // where each is: top left, size
     std::optional<std::pair<Vec2, float>> m_bag;                    // the grid's top left and cell size
+    std::pair<Vec2, Vec2> m_box{};                                  // the box drawn last: top left, size
+    std::pair<Vec2, Vec2> m_close{};                                // its way out
     int m_columns = 14;                                             // of the grid drawn last
     int m_rows = 9;
 };

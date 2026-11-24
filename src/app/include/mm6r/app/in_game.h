@@ -98,6 +98,8 @@ private:
     void drawShop(IVec2 viewport);
     // The chest the party has open: its box over the view of the world.
     void drawChest(IVec2 viewport);
+    // Where a box goes on a screen of `viewport`: in the middle above the party; top left and size.
+    [[nodiscard]] static std::pair<Vec2, Vec2> boxArea(IVec2 viewport);
     [[nodiscard]] std::string shopSays();
     void shopClick();
     [[nodiscard]] std::string itemName(const rules::CharacterItem& item) const;

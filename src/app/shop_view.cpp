@@ -17,7 +17,7 @@ constexpr float kHangTop = 0.06f;
 constexpr std::array<float, 2> kBoards{0.47f, 0.95f};
 constexpr int kColumns = rules::kBagColumns;
 constexpr int kRows = rules::kBagRows;
-constexpr u32 kBagShade = 0x000000A0;
+constexpr u32 kBagShade = 0x000000D0;
 
 } // namespace
 
@@ -47,6 +47,7 @@ void ShopView::drawGoods(render::Canvas& canvas, Vec2 position, Vec2 size, std::
     const Vec2 corner = position + ((size - drawn) / 2.0f);
     const std::array<render::Canvas::Quad, 1> quad{{{.position = corner, .size = drawn}}};
     canvas.draw(*board, quad);
+    m_box = {corner, drawn};
     const bool hanging = icons.size() <= kPerRow;
     const float slot = drawn.x / static_cast<float>(kPerRow);
     for (std::size_t i = 0; i < icons.size(); ++i) {
@@ -96,6 +97,7 @@ void ShopView::drawBag(render::Canvas& canvas, Vec2 position, Vec2 size, std::sp
     const Vec2 whole(cell * kColumns, cell * kRows);
     const Vec2 corner = position + ((size - whole) / 2.0f);
     canvas.fill(corner, whole, kBagShade);
+    m_box = {corner, whole};
     m_bag = std::pair{corner, cell};
     drawItems(canvas, corner, cell, kColumns, items);
 }
@@ -116,6 +118,7 @@ void ShopView::drawGrid(render::Canvas& canvas, Vec2 position, Vec2 size, std::s
     const Vec2 place = position + ((size - drawn) / 2.0f);
     const std::array<render::Canvas::Quad, 1> quad{{{.position = place, .size = drawn}}};
     canvas.draw(*back, quad);
+    m_box = {place, drawn};
     // The grid in the middle of the picture (taken; open-questions.md).
     constexpr float kIconCell = 32.0f;
     const float cell = kIconCell * scale;
@@ -123,6 +126,25 @@ void ShopView::drawGrid(render::Canvas& canvas, Vec2 position, Vec2 size, std::s
     const Vec2 corner = place + ((drawn - whole) / 2.0f);
     m_bag = std::pair{corner, cell};
     drawItems(canvas, corner, cell, columns, items);
+}
+
+void ShopView::drawClose(render::Canvas& canvas, float scale) {
+    const auto* button = texture("buttexi1");
+    if (button == nullptr) {
+        m_close = {};
+        return;
+    }
+    const Vec2 size = Vec2(button->size()) * scale;
+    const auto& [corner, box] = m_box;
+    const Vec2 at(corner.x + box.x - (size.x / 2.0f), corner.y - (size.y / 2.0f));
+    const std::array<render::Canvas::Quad, 1> quad{{{.position = at, .size = size}}};
+    canvas.draw(*button, quad);
+    m_close = {at, size};
+}
+
+bool ShopView::closeAt(Vec2 point) const {
+    const auto& [at, size] = m_close;
+    return point.x >= at.x && point.y >= at.y && point.x < at.x + size.x && point.y < at.y + size.y;
 }
 
 std::optional<std::size_t> ShopView::goodsAt(Vec2 point) const {
