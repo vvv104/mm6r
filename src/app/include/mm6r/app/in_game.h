@@ -4,6 +4,7 @@
 #include "mm6r/app/controls.h"
 #include "mm6r/app/creation_screen.h"
 #include "mm6r/app/house_screen.h"
+#include "mm6r/app/shop_view.h"
 #include "mm6r/assets/asset_catalog.h"
 #include "mm6r/core/result.h"
 #include "mm6r/core/types.h"
@@ -21,6 +22,7 @@
 #include "mm6r/rules/journeys.h"
 #include "mm6r/rules/movement.h"
 #include "mm6r/rules/new_game.h"
+#include "mm6r/rules/shop.h"
 #include "mm6r/rules/trade.h"
 
 #include <cstddef>
@@ -44,7 +46,7 @@ public:
           const rules::Travel& travel, const rules::Clock& clock, const rules::NewGame& newGame,
           rules::Journeys journeys = {}, rules::HousePictures housePictures = {},
           rules::CharacterRules characters = {}, const rules::PartyCreationRules& creation = {},
-          bool createParty = false, rules::TradeRules trade = {});
+          bool createParty = false, rules::TradeRules trade = {}, rules::ShopRules shops = {});
 
     // Gives the party its characters, gold and food (an original save's, 08).
     void setParty(game::Party party);
@@ -68,6 +70,8 @@ private:
 
     // What the party can pick in the house it is in: a journey of a stable
     // or boat that leaves today, or a topic someone there talks about.
+    // What a shop shows: its proprietor's choices, its goods, or the bag to sell from.
+    enum class ShopMode : std::uint8_t { None, Buy, Sell };
     struct Choice {
         static constexpr std::size_t kNobody = static_cast<std::size_t>(-1);
 
@@ -75,6 +79,7 @@ private:
         const rules::Journey* journey = nullptr; // a journey
         std::uint32_t event = 0;                 // else the topic
         bool train = false;                      // else training in a hall
+        ShopMode shop = ShopMode::None;          // else the goods or the bag of a shop
         std::size_t person = kNobody;            // else someone to turn to
     };
     [[nodiscard]] std::vector<Choice> choices() const;
@@ -83,6 +88,14 @@ private:
     [[nodiscard]] rules::TrainingOffer trainingOffer() const;
     [[nodiscard]] std::string trainingText() const;
     void trainSelected();
+    // In a shop (rules/shop.h): the kind of the house the party is in, null
+    // if none; the goods and the bag drawn over the interior; what the
+    // merchant says of what the pointer is on; buying or selling it.
+    [[nodiscard]] const rules::ShopKind* shopKind() const;
+    void drawShop(IVec2 viewport);
+    [[nodiscard]] std::string shopSays();
+    void shopClick();
+    [[nodiscard]] std::string itemName(const rules::CharacterItem& item) const;
     // A teacher's topic (rules::teacherTopic): the first pick says the offer
     // or why not, the same pick again teaches.
     void teach(std::uint32_t event, rules::TeacherTopic topic);
@@ -106,7 +119,7 @@ private:
     void pick(const Choice& choice);
 
     // What the screen of the house the party is in shows.
-    [[nodiscard]] HouseContent houseContent(const std::vector<Choice>& list) const;
+    [[nodiscard]] HouseContent houseContent(const std::vector<Choice>& list);
 
     // The view of the world's current map.
     core::Result<void> showMap();
@@ -146,6 +159,9 @@ private:
     Vec2 m_pointer{0.0f};                       // where the mouse is
     rules::CharacterRules m_characterRules;
     rules::TradeRules m_trade;
+    rules::ShopRules m_shops;
+    ShopMode m_shopMode = ShopMode::None;
+    std::unique_ptr<ShopView> m_shopView;
     std::uint32_t m_offeredTopic = 0;                   // the teacher's topic whose offer was said
     std::unique_ptr<CharacterWindow> m_characterWindow; // none if its layout did not read
     bool m_characterOpen = false;                       // C opens it, Escape closes it

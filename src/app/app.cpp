@@ -43,28 +43,15 @@ struct Arguments {
     bool valid = true;
 };
 
-// The keys of --press=<keys>: letters, Tab, Enter, Escape, Space, Right, separated by commas.
+// The keys of --press=<keys>: letters, Tab, Enter, Escape, Space, Right, Up, Down, separated by commas.
 std::optional<std::vector<platform::Key>> parseKeys(std::string_view text) {
     using platform::Key;
-    constexpr std::array<std::pair<std::string_view, Key>, 18> kNames = {{
-        {"A", Key::A},
-        {"C", Key::C},
-        {"D", Key::D},
-        {"E", Key::E},
-        {"G", Key::G},
-        {"Q", Key::Q},
-        {"R", Key::R},
-        {"S", Key::S},
-        {"V", Key::V},
-        {"W", Key::W},
-        {"X", Key::X},
-        {"Y", Key::Y},
-        {"Z", Key::Z},
-        {"Tab", Key::Tab},
-        {"Enter", Key::Enter},
-        {"Escape", Key::Escape},
-        {"Space", Key::Space},
-        {"Right", Key::Right},
+    constexpr std::array<std::pair<std::string_view, Key>, 20> kNames = {{
+        {"A", Key::A},         {"C", Key::C},         {"D", Key::D},         {"E", Key::E},
+        {"G", Key::G},         {"Q", Key::Q},         {"R", Key::R},         {"S", Key::S},
+        {"V", Key::V},         {"W", Key::W},         {"X", Key::X},         {"Y", Key::Y},
+        {"Z", Key::Z},         {"Tab", Key::Tab},     {"Enter", Key::Enter}, {"Escape", Key::Escape},
+        {"Space", Key::Space}, {"Right", Key::Right}, {"Up", Key::Up},       {"Down", Key::Down},
     }};
     std::vector<Key> keys;
     while (!text.empty()) {
@@ -198,7 +185,7 @@ int run(int argc, char** argv) {
     }
     auto game = InGame::start(catalog.value(), maps.value(), rules.movement, rules.travel, rules.clock,
                               rules.newGame, std::move(rules.journeys), std::move(rules.housePictures),
-                              rules.characters, rules.creation, args.party.empty(), rules.trade);
+                              rules.characters, rules.creation, args.party.empty(), rules.trade, rules.shops);
     if (!game) {
         return fail(game.error());
     }
@@ -230,24 +217,26 @@ int run(int argc, char** argv) {
             static_cast<float>(at[3]) * 2.0f * std::numbers::pi_v<float> / kAngleUnitsPerTurn);
     }
 
-    for (const auto key : args.press) {
-        platform::Event press;
-        press.type = platform::Event::Type::KeyDown;
-        press.key = key;
-        game.value()->handleEvent(press);
-    }
-
     auto last = std::chrono::steady_clock::now();
     const auto started = last;
     bool running = true;
     bool shotAsked = false;
+    std::size_t pressed = 0;
     while (running) {
-        // --shot: a frame once the world has settled, then quit.
-        constexpr float kShotAfter = 3.0f;
+        // --press: a key every half second from the start, so that what one
+        // opens (a house) is there for the next; --shot: a frame once the
+        // world has settled after them, then quit.
+        constexpr float kPressEvery = 0.5f;
+        const float since = std::chrono::duration<float>(std::chrono::steady_clock::now() - started).count();
+        if (pressed < args.press.size() && since >= kPressEvery * static_cast<float>(pressed)) {
+            platform::Event press;
+            press.type = platform::Event::Type::KeyDown;
+            press.key = args.press[pressed++];
+            game.value()->handleEvent(press);
+        }
+        const float shotAfter = 3.0f + (kPressEvery * static_cast<float>(args.press.size()));
         if (!args.shot.empty()) {
-            const float since =
-                std::chrono::duration<float>(std::chrono::steady_clock::now() - started).count();
-            if (!shotAsked && since > kShotAfter) {
+            if (!shotAsked && since > shotAfter) {
                 render::Renderer::captureFrame(args.shot);
                 shotAsked = true;
             } else if (shotAsked && render::Renderer::frameCaptured()) {

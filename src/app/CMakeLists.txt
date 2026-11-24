@@ -6,6 +6,7 @@ mm6r_add_module(app
         controls.cpp
         house_screen.cpp
         in_game.cpp
+        shop_view.cpp
     DEPS
         mm6r::core
         mm6r::data

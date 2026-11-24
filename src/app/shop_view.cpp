@@ -1,0 +1,118 @@
+#include "mm6r/app/shop_view.h"
+
+#include "mm6r/rules/inventory.h"
+
+#include <algorithm>
+#include <array>
+
+namespace mm6r::app {
+
+namespace {
+
+constexpr std::size_t kPerRow = 6;
+// Where goods stand, as shares of the shelf's height: hanging from the top
+// of a table of one row; on the two boards of a shelf (taken from the
+// pictures, open-questions.md).
+constexpr float kHangTop = 0.06f;
+constexpr std::array<float, 2> kBoards{0.47f, 0.95f};
+constexpr int kColumns = rules::kBagColumns;
+constexpr int kRows = rules::kBagRows;
+constexpr u32 kBagShade = 0x000000A0;
+
+} // namespace
+
+const render::Texture* ShopView::texture(const std::string& name) {
+    auto found = m_textures.find(name);
+    if (found == m_textures.end()) {
+        const auto image = m_catalog->icon(name);
+        found = m_textures
+                    .emplace(name, image ? render::Texture(image.value(), render::Texture::Filter::Linear)
+                                         : render::Texture())
+                    .first;
+    }
+    return found->second.valid() ? &found->second : nullptr;
+}
+
+void ShopView::drawGoods(render::Canvas& canvas, Vec2 position, Vec2 size, std::string_view shelf,
+                         std::span<const std::string> icons) {
+    m_goods.clear();
+    m_bag.reset();
+    const auto* board = texture(std::string(shelf));
+    if (board == nullptr) {
+        return;
+    }
+    const Vec2 native(board->size());
+    const float scale = std::min(size.x / native.x, size.y / native.y);
+    const Vec2 drawn = native * scale;
+    const Vec2 corner = position + ((size - drawn) / 2.0f);
+    const std::array<render::Canvas::Quad, 1> quad{{{.position = corner, .size = drawn}}};
+    canvas.draw(*board, quad);
+    const bool hanging = icons.size() <= kPerRow;
+    const float slot = drawn.x / static_cast<float>(kPerRow);
+    for (std::size_t i = 0; i < icons.size(); ++i) {
+        const auto* item = texture(icons[i]);
+        if (item == nullptr) {
+            m_goods.emplace_back(Vec2(0.0f), Vec2(0.0f));
+            continue;
+        }
+        const Vec2 itemSize = Vec2(item->size()) * scale;
+        const float middle = corner.x + ((static_cast<float>(i % kPerRow) + 0.5f) * slot);
+        const float top =
+            hanging ? corner.y + (drawn.y * kHangTop)
+                    : corner.y + (drawn.y * kBoards.at(std::min<std::size_t>(i / kPerRow, 1))) - itemSize.y;
+        const Vec2 at(middle - (itemSize.x / 2.0f), top);
+        const std::array<render::Canvas::Quad, 1> good{{{.position = at, .size = itemSize}}};
+        canvas.draw(*item, good);
+        m_goods.emplace_back(at, itemSize);
+    }
+}
+
+void ShopView::drawBag(render::Canvas& canvas, Vec2 position, Vec2 size, std::span<const BagItem> items) {
+    m_goods.clear();
+    const float cell = std::min(size.x / kColumns, size.y / kRows) * 0.9f;
+    const Vec2 whole(cell * kColumns, cell * kRows);
+    const Vec2 corner = position + ((size - whole) / 2.0f);
+    canvas.fill(corner, whole, kBagShade);
+    m_bag = std::pair{corner, cell};
+    for (const auto& entry : items) {
+        const auto* item = texture(entry.icon);
+        if (item == nullptr) {
+            continue;
+        }
+        const auto shape = rules::shapeOfIcon(item->size().x, item->size().y);
+        const int column = static_cast<int>(entry.cell) % kColumns;
+        const int row = static_cast<int>(entry.cell) / kColumns;
+        const Vec2 top = corner + (Vec2(static_cast<float>(column), static_cast<float>(row)) * cell);
+        const Vec2 room(static_cast<float>(shape.columns) * cell, static_cast<float>(shape.rows) * cell);
+        // At the bag's scale: 32 pixels of an icon a cell.
+        constexpr float kIconCell = 32.0f;
+        const Vec2 itemSize = Vec2(item->size()) * (cell / kIconCell);
+        const std::array<render::Canvas::Quad, 1> quad{
+            {{.position = top + ((room - itemSize) / 2.0f), .size = itemSize}}};
+        canvas.draw(*item, quad);
+    }
+}
+
+std::optional<std::size_t> ShopView::goodsAt(Vec2 point) const {
+    for (std::size_t i = m_goods.size(); i-- > 0;) {
+        const auto& [at, size] = m_goods[i];
+        if (point.x >= at.x && point.y >= at.y && point.x < at.x + size.x && point.y < at.y + size.y) {
+            return i;
+        }
+    }
+    return std::nullopt;
+}
+
+std::optional<std::size_t> ShopView::cellAt(Vec2 point) const {
+    if (!m_bag) {
+        return std::nullopt;
+    }
+    const auto [corner, cell] = *m_bag;
+    const Vec2 local = (point - corner) / cell;
+    if (local.x < 0.0f || local.y < 0.0f || local.x >= kColumns || local.y >= kRows) {
+        return std::nullopt;
+    }
+    return (static_cast<std::size_t>(local.y) * kColumns) + static_cast<std::size_t>(local.x);
+}
+
+} // namespace mm6r::app
