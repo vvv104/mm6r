@@ -130,6 +130,9 @@ core::Image toImage(const LodImage& image, std::size_t level, ColorKey key) {
             out.at(x, y) = color;
         }
     }
+    if (colorKey) {
+        core::bleedIntoTransparent(out);
+    }
     return out;
 }
 

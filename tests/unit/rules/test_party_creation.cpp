@@ -36,6 +36,11 @@ TEST_CASE("parsePartyCreation reads the creation of rules/mm6.json") {
     CHECK(f.creation.party[0].classKey == "paladin");
     CHECK(f.creation.faces.size() == 12);
     CHECK(f.creation.ages[0] == 20);
+    // Measured on the original's window: Zoltan's body (the 8th) has its free arm at 585, 104.
+    REQUIRE(f.creation.bareArms.size() == 12);
+    REQUIRE(f.creation.bareArms[7].has_value());
+    CHECK((*f.creation.bareArms[7])[0] == 585);
+    CHECK((*f.creation.bareArms[7])[1] == 104);
     CHECK_FALSE(mm6r::rules::parsePartyCreation(R"({"partyCreation": {}})", "a.json").ok());
 }
 

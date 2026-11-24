@@ -36,3 +36,21 @@ TEST_CASE("core: downsample keeps at least one pixel per dimension") {
     CHECK(downsample(Image(1, 1)).width() == 1);
     CHECK(downsample(Image()).empty());
 }
+
+TEST_CASE("bleedIntoTransparent gives transparent pixels their neighbours' colour") {
+    mm6r::core::Image image(3, 1);
+    image.at(0, 0) = {.r = 200, .g = 10, .b = 20, .a = 255};
+    image.at(1, 0) = {.r = 255, .g = 0, .b = 255, .a = 0}; // the key's magenta
+    image.at(2, 0) = {.r = 255, .g = 0, .b = 255, .a = 0};
+    mm6r::core::bleedIntoTransparent(image, 1);
+    CHECK(image.at(1, 0).r == 200);
+    CHECK(image.at(1, 0).g == 10);
+    CHECK(image.at(1, 0).a == 0); // still clear
+    CHECK(image.at(2, 0).g == 0); // two away: not in one pass
+    mm6r::core::Image twice(3, 1);
+    twice.at(0, 0) = {.r = 200, .g = 10, .b = 20, .a = 255};
+    mm6r::core::bleedIntoTransparent(twice, 2);
+    CHECK(twice.at(2, 0).r == 200);
+    CHECK(twice.at(2, 0).a == 0);
+    CHECK(image.at(0, 0).a == 255); // the picture itself kept
+}

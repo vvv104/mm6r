@@ -11,7 +11,7 @@ namespace mm6r::assets {
 
 // The version of how the images are made: raised whenever the drawing of one
 // changes, so that they are kept in a directory of their own and made anew.
-inline constexpr int kMadeVersion = 1;
+inline constexpr int kMadeVersion = 2;
 
 // Images the game makes itself (the overlay's rings, tubes, frames, round
 // buttons) kept as PNG files in a directory beside the game's data, so that

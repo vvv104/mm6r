@@ -71,6 +71,13 @@ TEST_CASE("characterBindings gives the texts and numbers of the character window
     CHECK(get("shoot") == "+1");
     CHECK(get("shootDamage") == "N/A");
     CHECK_FALSE(bind("nothing").has_value());
+    CHECK_FALSE(bind("doll.arm").has_value()); // no body given
+
+    texts.bodies.assign(1, "mlhbod");
+    texts.bareArms.assign(1, std::array<int, 2>{585, 104});
+    const auto doll = characterBindings(rules, items, c, 1165, texts, 25);
+    CHECK(doll("doll.arm").value_or("") == "mlharm1");
+    CHECK(doll("doll.arm.at").value_or("") == "585,104");
 
     c.hitPoints = 7; // under a quarter of 31
     c.tier = 1;

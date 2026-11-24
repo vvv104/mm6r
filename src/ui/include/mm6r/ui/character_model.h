@@ -3,6 +3,8 @@
 #include "mm6r/ui/layout.h"
 #include "mm6r/ui/strings.h"
 
+#include <array>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -20,10 +22,11 @@ namespace mm6r::ui {
 
 // The texts a character window reads from the player's data.
 struct CharacterTexts {
-    const data::NumberedText* global = nullptr; // GLOBAL.TXT
-    std::vector<std::string> classNames;        // Class.txt, by its row from 0 (Knight)
-    const Strings* strings = nullptr;           // our own (N/A)
-    std::vector<std::string> bodies;            // the paper doll's body of each face
+    const data::NumberedText* global = nullptr;              // GLOBAL.TXT
+    std::vector<std::string> classNames;                     // Class.txt, by its row from 0 (Knight)
+    const Strings* strings = nullptr;                        // our own (N/A)
+    std::vector<std::string> bodies;                         // the paper doll's body of each face
+    std::vector<std::optional<std::array<int, 2>>> bareArms; // where each body's free arm goes
 };
 
 // The bindings of the character window (06, 08) for `character` in `year`:
@@ -39,6 +42,7 @@ struct CharacterTexts {
 //   attack, damage, shoot, shootDamage  "+2", "5 - 11" (or "5"), N/A without a bow
 //   inventory.count, inventory.<n>.icon, .cell   the items of the bag and their top left cells
 //   doll.body                   the paper doll's body (its face's)
+//   doll.arm, doll.arm.at       its free arm (<body>arm1) and where ("x,y"; none if not known)
 //   doll.<slot>.icon, .at       a worn item drawn on the doll and where ("x,y", ITEMS.TXT)
 [[nodiscard]] Bindings characterBindings(const rules::CharacterRules& rules, const data::ItemTable& items,
                                          const rules::Character& character, int year,

@@ -61,7 +61,9 @@ inline constexpr std::uint32_t kLodImageColorKey = 0x200;
 enum class ColorKey : std::uint8_t { AsFlagged, Index0 };
 
 // Mip level `level` of the image as RGBA. Pixels with index 0 are fully
-// transparent as `key` says, every other pixel is opaque.
+// transparent as `key` says, every other pixel is opaque; the transparent
+// ones take the colour of the picture round them (core::bleedIntoTransparent),
+// so that a smoothed edge shows no key colour.
 [[nodiscard]] core::Image toImage(const LodImage& image, std::size_t level = 0,
                                   ColorKey key = ColorKey::AsFlagged);
 

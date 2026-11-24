@@ -210,6 +210,15 @@ Bindings characterBindings(const rules::CharacterRules& rules, const data::ItemT
     v["inventory.count"] = std::format("{}", listed);
     const auto face = static_cast<std::size_t>(character.face);
     v["doll.body"] = face < texts.bodies.size() ? texts.bodies[face] : std::string();
+    // The free arm: <body>arm1 for <body>bod, where the original puts it.
+    constexpr std::string_view kBody = "bod";
+    if (face < texts.bodies.size() && face < texts.bareArms.size() && texts.bodies[face].ends_with(kBody)) {
+        if (const auto& at = texts.bareArms[face]; at.has_value()) {
+            const auto& body = texts.bodies[face];
+            v["doll.arm"] = body.substr(0, body.size() - kBody.size()) + "arm1";
+            v["doll.arm.at"] = std::format("{},{}", at->at(0), at->at(1));
+        }
+    }
     for (std::size_t slot = 0; slot < rules::kEquipmentSlots; ++slot) {
         const auto* worn = character.equipped(static_cast<rules::EquipmentSlot>(slot));
         const auto* kind = worn != nullptr ? items.find(worn->number) : nullptr;

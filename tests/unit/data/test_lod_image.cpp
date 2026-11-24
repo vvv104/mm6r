@@ -116,6 +116,7 @@ TEST_CASE("toImage makes index 0 transparent for colour-keyed images only") {
     REQUIRE(keyed.ok());
     const auto rgba = toImage(keyed.value());
     CHECK(rgba.at(0, 0).a == 0); // index 0
+    CHECK(rgba.at(0, 0).r > 0);  // not the key's own colour (0, 255, 0): the picture's beside it
     CHECK(rgba.at(1, 0) == Rgba8{1, 254, 0, 255});
 
     const auto opaque = decodeLodImage(imageEntry(4, 2, 1, false, 0, 0x10), "button");

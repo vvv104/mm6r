@@ -220,7 +220,8 @@
               "girla", "girlb", "girlc", "girld"],
     "classIcons": ["ic_knig", "ic_cler", "ic_sorc", "ic_palad", "ic_arch", "ic_druid"],
     "bodies": ["mlabod", "mlbbod", "mlcbod", "mldbod", "mlebod", "mlfbod", "mlgbod", "mlhbod",
-               "grlabod", "grlbbod", "grlcbod", "grldbod"]
+               "grlabod", "grlbbod", "grlcbod", "grldbod"],
+    "bareArms": [null, null, null, null, null, null, null, [585, 104], null, [583, 103], null, [584, 101]]
   },
   "housePictures": [
     {"video": "blcksrch", "panel": 22, "portrait": 505},

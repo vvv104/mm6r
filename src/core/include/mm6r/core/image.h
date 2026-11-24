@@ -50,4 +50,10 @@ private:
 // darken the edges; alpha is the plain average. Averages are rounded.
 [[nodiscard]] Image downsample(const Image& image);
 
+// Gives the fully transparent pixels of `image` the colour of their opaque
+// neighbours (the average of the 8 round them, `passes` times outwards),
+// alpha kept 0: a smoothed edge then blends the picture's own colours, not
+// those of its transparent background (a pink halo round a keyed icon).
+void bleedIntoTransparent(Image& image, int passes = 2);
+
 } // namespace mm6r::core

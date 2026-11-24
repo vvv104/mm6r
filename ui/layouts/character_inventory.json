@@ -11,6 +11,7 @@
     {"type": "button", "image": "buttexi1", "command": "close", "offset": [393, 317], "size": [64, 32]},
     {"type": "image", "id": "doll", "image": "backdoll", "offset": [482, 22], "natural": true, "crop": [15, 22, 150, 331]},
     {"type": "image", "imageFrom": "doll.body", "offset": [495, 51], "natural": true},
+    {"type": "image", "imageFrom": "doll.arm", "offsetFrom": "doll.arm.at", "natural": true, "visibleIf": "{doll.arm.at}"},
     {"type": "image", "imageFrom": "doll.3.icon", "offsetFrom": "doll.3.at", "natural": true},
     {"type": "image", "imageFrom": "doll.4.icon", "offsetFrom": "doll.4.at", "natural": true},
     {"type": "image", "imageFrom": "doll.5.icon", "offsetFrom": "doll.5.at", "natural": true},
