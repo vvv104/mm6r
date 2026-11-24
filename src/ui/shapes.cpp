@@ -86,9 +86,13 @@ struct Tube {
         const float nx = ex / (ma * ma);
         const float ny = ey / (mb * mb);
         const float normal = std::hypot(nx, ny);
-        const float outward =
-            normal > 0.0f ? (((dx - ex) * nx) + ((dy - ey) * ny)) / (normal * radius) : 0.0f;
-        return {.inside = true, .across = 0.5f + (0.5f * outward), .facing = facingLight(nx, ny)};
+        // Across the end by the distance from its centre, on the outer or the
+        // inner half: the walls and the highlight go round it as on a capsule.
+        const float outward = normal > 0.0f ? ((dx - ex) * nx) + ((dy - ey) * ny) : 0.0f;
+        const float half = outward >= 0.0f ? 1.0f : -1.0f;
+        return {.inside = true,
+                .across = 0.5f + (0.5f * half * distance / radius),
+                .facing = facingLight(nx, ny)};
     }
 };
 
