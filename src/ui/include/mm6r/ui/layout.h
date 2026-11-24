@@ -31,7 +31,9 @@ struct Node {
     // the side `align` names (left or right), `thickness` units wide inwards,
     // `span` degrees above and below the oval's middle, filled from the
     // bottom over a dark track (ui/shapes.h).
-    enum class Type : std::uint8_t { Panel, Image, Label, Button, Stack, Bar, Grid, Arc };
+    // A Ring is a raised rim all round that oval, `thickness` units wide
+    // inwards, tinted by its colour.
+    enum class Type : std::uint8_t { Panel, Image, Label, Button, Stack, Bar, Grid, Arc, Ring };
     enum class Align : std::uint8_t { Left, Center, Right };
 
     Type type = Type::Panel;
@@ -47,7 +49,7 @@ struct Node {
     std::string offsetFrom; // a binding giving "x,y" in place of `offset`; empty: none
     bool natural = false;   // an Image drawn at its icon's size (times the scale), not `size`
     bool oval = false;      // an Image or Button shown as the oval inscribed in it, without corners
-    float thickness = 0.0f; // an Arc: its width, in units
+    float thickness = 0.0f; // an Arc or a Ring: its width, in units
     float span = 70.0f;     // an Arc: degrees above and below the oval's middle
     std::string text;       // what a Label shows: "@key" a string of lang/*.json, "{path}" a binding
     Align align = Align::Left;
@@ -62,7 +64,7 @@ struct Node {
 };
 
 // Reads a layout: a JSON object for the root node. Fields of a node: `type`
-// (panel, image, label, button, stack, bar, grid, arc), `id`, `anchor` and `pivot` (two numbers or
+// (panel, image, label, button, stack, bar, grid, arc, ring), `id`, `anchor` and `pivot` (two numbers or
 // one of topLeft, top, topRight, left, center, right, bottomLeft, bottom,
 // bottomRight), `offset` and `size` (two numbers), `image`, `imageFrom`, `text`, `align`
 // (left, center, right), `color` ("#RRGGBB" or "#RRGGBBAA"), `command`,

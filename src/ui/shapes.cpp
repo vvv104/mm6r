@@ -175,6 +175,56 @@ core::Image ovalTube(u32 width, u32 height, float thickness, ArcSide side, float
     return image;
 }
 
+core::Image ovalRing(u32 width, u32 height, float thickness) {
+    core::Image image(width, height);
+    const float a = static_cast<float>(width) / 2.0f;
+    const float b = static_cast<float>(height) / 2.0f;
+    // The light falls from the top left and from in front.
+    constexpr float kLightZ = 0.9f;
+    const float lightLength = std::hypot(kLightX, kLightY, kLightZ);
+    for (u32 y = 0; y < height; ++y) {
+        for (u32 x = 0; x < width; ++x) {
+            int hits = 0;
+            float bright = 0.0f;
+            for (int sy = 0; sy < kSamples; ++sy) {
+                for (int sx = 0; sx < kSamples; ++sx) {
+                    const float dx = static_cast<float>(x) + ((static_cast<float>(sx) + 0.5f) / kSamples) - a;
+                    const float dy = static_cast<float>(y) + ((static_cast<float>(sy) + 0.5f) / kSamples) - b;
+                    const float ko = std::hypot(dx / a, dy / b);
+                    const float ki = std::hypot(dx / (a - thickness), dy / (b - thickness));
+                    if (ko > 1.0f || ki < 1.0f || ko <= 0.0f) {
+                        continue;
+                    }
+                    // Across the rim, -1 at its inner edge to 1 at its outer;
+                    // its surface leans that way, round like a bead.
+                    const float outer = 1.0f / ko;
+                    const float inner = 1.0f / ki;
+                    const float across =
+                        std::clamp((2.0f * (1.0f - inner) / (outer - inner)) - 1.0f, -1.0f, 1.0f);
+                    const float nx0 = dx / (a * a);
+                    const float ny0 = dy / (b * b);
+                    const float flat = std::hypot(nx0, ny0);
+                    const float lean = across;
+                    const float up = std::sqrt(std::max(0.0f, 1.0f - (lean * lean)));
+                    const float nx = flat > 0.0f ? nx0 / flat * lean : 0.0f;
+                    const float ny = flat > 0.0f ? ny0 / flat * lean : 0.0f;
+                    const float lit = ((nx * kLightX) + (ny * kLightY) + (up * kLightZ)) / lightLength;
+                    const float shine = std::pow(std::max(0.0f, lit), 24.0f);
+                    bright += std::clamp(0.35f + (0.55f * std::max(0.0f, lit)) + (0.6f * shine), 0.0f, 1.0f);
+                    ++hits;
+                }
+            }
+            if (hits == 0) {
+                continue;
+            }
+            const auto value = static_cast<u8>(std::lround(kOpaque * bright / static_cast<float>(hits)));
+            image.at(x, y) = {
+                .r = value, .g = value, .b = value, .a = static_cast<u8>(255 * hits / (kSamples * kSamples))};
+        }
+    }
+    return image;
+}
+
 std::pair<float, float> tubeRows(u32 height, float thickness, float span) noexcept {
     const auto h = static_cast<float>(height);
     if (h <= 0.0f) {

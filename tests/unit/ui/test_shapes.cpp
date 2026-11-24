@@ -61,6 +61,18 @@ TEST_CASE("ovalTube: the glass shows its walls more than its middle") {
     CHECK(glass.at(3, 40).a > 0);                 // the glass is there all across
 }
 
+TEST_CASE("ovalRing: a raised rim all round, lit from the top left") {
+    const auto ring = mm6r::ui::ovalRing(60, 80, 6.0f);
+    CHECK(ring.at(30, 40).a == 0);  // inside
+    CHECK(ring.at(0, 0).a == 0);    // a corner
+    CHECK(ring.at(3, 40).a == 255); // left
+    CHECK(ring.at(56, 40).a == 255);
+    CHECK(ring.at(30, 2).a == 255); // top
+    CHECK(ring.at(30, 77).a == 255);
+    // Its outer half is brighter at the top left than at the bottom right.
+    CHECK(ring.at(9, 12).r > ring.at(50, 67).r); // mirrored points near the outer edge
+}
+
 TEST_CASE("tubeRows: the rows a tube covers, its ends included") {
     const auto [top, bottom] = mm6r::ui::tubeRows(100, 10.0f, 90.0f);
     CHECK(top == doctest::Approx(0.0f));

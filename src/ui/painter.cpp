@@ -118,6 +118,22 @@ void Painter::draw(render::Canvas& canvas, const std::vector<Placed>& placed, fl
         case Node::Type::Arc:
             drawArc(canvas, p, scale, bindings);
             break;
+        case Node::Type::Ring: {
+            const auto width = static_cast<u32>(std::max(1.0f, std::round(p.size.x)));
+            const auto height = static_cast<u32>(std::max(1.0f, std::round(p.size.y)));
+            const float thickness = node.thickness * scale;
+            const auto key = std::format("#ring:{}x{}:{}", width, height, thickness);
+            auto found = m_icons.find(key);
+            if (found == m_icons.end()) {
+                found = m_icons
+                            .emplace(key, render::Texture(ovalRing(width, height, thickness),
+                                                          render::Texture::Filter::Linear))
+                            .first;
+            }
+            const std::array<render::Canvas::Quad, 1> quad{{{.position = p.position, .size = p.size}}};
+            canvas.draw(found->second, quad, colourOf(node, bindings));
+            break;
+        }
         case Node::Type::Image:
         case Node::Type::Button: {
             auto name = node.image;
