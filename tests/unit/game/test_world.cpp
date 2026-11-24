@@ -6,6 +6,7 @@
 #include "mm6r/rules/shop.h"
 
 #include <doctest/doctest.h>
+#include <glm/geometric.hpp>
 
 #include <array>
 #include <cmath>
@@ -211,7 +212,8 @@ TEST_CASE("World runs the event of a clickable face and shows its hint") {
     const Vec3 eye(100.0f, 0.0f, 100.0f);
     const Vec3 west(-1.0f, 0.0f, 0.0f);
     CHECK(world.hint(eye, west, 384.0f) == "Door");
-    CHECK_FALSE(world.hint(eye, west, 50.0f).has_value()); // out of reach
+    CHECK(world.hint(eye, west, 50.0f) == "Door"); // named at any distance
+    CHECK_FALSE(world.act(eye, west, 50.0f));      // but out of reach
     CHECK(world.act(eye, west, 384.0f));
     CHECK(world.doors()->state(0) == mm6r::game::DoorState::Opening);
     CHECK(world.takeMessages() == std::vector<std::string>{"It opens"});
@@ -765,6 +767,11 @@ TEST_CASE("World picks up the items on the ground and takes the items of a chest
     const Vec3 eye(600.0f, 0.0f, 170.0f); // at the height of the eyes, the bow at the feet
     const Vec3 west(-1.0f, 0.0f, 0.0f);
     CHECK(world.hint(eye, west, 1000.0f) == "Longbow");
+    // Far off it is named only where the ray meets the bow itself, not the
+    // column above it that the feet's reach gives.
+    CHECK_FALSE(world.hint(eye, west, 100.0f).has_value());
+    const auto down = glm::normalize(Vec3(200.0f, 0.0f, 0.0f) - eye);
+    CHECK(world.hint(eye, down, 100.0f) == "Longbow");
     CHECK(world.act(eye, west, 1000.0f));
     CHECK(bagNumbers(world) == std::vector<std::int32_t>{42});
     CHECK(world.takeMessages() == std::vector<std::string>{"You found an item (Longbow)!"});

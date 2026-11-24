@@ -435,7 +435,7 @@ void considerDecorations(std::optional<Pick>& best, std::span<const data::BlvDec
 
 } // namespace
 
-World::Target World::targetAlong(Vec3 eye, Vec3 direction, float reach) const {
+World::Target World::targetAlong(Vec3 eye, Vec3 direction, float distance, float feet) const {
     const float length = glm::length(direction);
     if (length <= 0.0f) {
         return {};
@@ -461,9 +461,9 @@ World::Target World::targetAlong(Vec3 eye, Vec3 direction, float reach) const {
                 face.extra < geometry.faceExtras.size()) {
                 event = geometry.faceExtras[face.extra].event;
             }
-            consider(best, rayPolygon(points, normalOf(face.normal), eye, direction, reach), event);
+            consider(best, rayPolygon(points, normalOf(face.normal), eye, direction, distance), event);
         }
-        considerDecorations(best, geometry.decorations, m_maps->decorations(), eye, direction, reach);
+        considerDecorations(best, geometry.decorations, m_maps->decorations(), eye, direction, distance);
     } else if (const auto* outdoorMap = outdoor(); outdoorMap != nullptr) {
         const auto& geometry = outdoorMap->geometry;
         for (const auto& model : geometry.models) {
@@ -477,11 +477,11 @@ World::Target World::targetAlong(Vec3 eye, Vec3 direction, float reach) const {
                     }
                 }
                 const bool clickable = (face.attributes & data::OdmFace::kClickable) != 0 && face.event > 0;
-                consider(best, rayPolygon(points, normalOf(face.normal), eye, direction, reach),
+                consider(best, rayPolygon(points, normalOf(face.normal), eye, direction, distance),
                          clickable ? static_cast<std::uint16_t>(face.event) : std::uint16_t{0});
             }
         }
-        considerDecorations(best, geometry.decorations, m_maps->decorations(), eye, direction, reach);
+        considerDecorations(best, geometry.decorations, m_maps->decorations(), eye, direction, distance);
     }
     // The items on the ground, at the feet below the eyes: the ray meets the
     // column of an item's radius over it, from its place up past the eyes
@@ -490,12 +490,15 @@ World::Target World::targetAlong(Vec3 eye, Vec3 direction, float reach) const {
     for (std::size_t i = 0; i < m_ground.size(); ++i) {
         const auto* kind = m_maps->objects().byId(m_ground[i].kind);
         const auto& position = m_ground[i].position;
-        if (kind == nullptr || kind->radius == 0 || position.z > eye.z || eye.z - position.z > reach) {
+        if (kind == nullptr || kind->radius == 0) {
             continue;
         }
-        const float height = (eye.z - position.z) + static_cast<float>(kind->height);
-        consider(best, rayCylinder(position, static_cast<float>(kind->radius), height, eye, direction, reach),
-                 0, i);
+        const bool atFeet = position.z <= eye.z && eye.z - position.z <= feet &&
+                            glm::length(Vec2(position) - Vec2(eye)) <= feet;
+        const float height = static_cast<float>(kind->height) + (atFeet ? eye.z - position.z : 0.0f);
+        consider(best,
+                 rayCylinder(position, static_cast<float>(kind->radius), height, eye, direction, distance), 0,
+                 i);
     }
     if (!best) {
         return {};
@@ -504,7 +507,7 @@ World::Target World::targetAlong(Vec3 eye, Vec3 direction, float reach) const {
 }
 
 bool World::act(Vec3 eye, Vec3 direction, float reach) {
-    const auto target = targetAlong(eye, direction, reach);
+    const auto target = targetAlong(eye, direction, reach, reach);
     if (target.item) {
         const auto item = m_ground[*target.item].item;
         m_ground.erase(m_ground.begin() + static_cast<std::ptrdiff_t>(*target.item));
@@ -677,7 +680,8 @@ void World::openChest(std::size_t chest) {
                     }
                     for (int y = row; y < row + height; ++y) {
                         for (int x = column; x < column + width; ++x) {
-                            taken[(static_cast<std::size_t>(y) * kColumns) + static_cast<std::size_t>(x)] = true;
+                            taken[(static_cast<std::size_t>(y) * kColumns) + static_cast<std::size_t>(x)] =
+                                true;
                         }
                     }
                     opened.items.push_back(
@@ -732,7 +736,9 @@ bool World::takeFromChest(std::size_t cell) {
 }
 
 std::optional<std::string> World::hint(Vec3 eye, Vec3 direction, float reach) const {
-    const auto target = targetAlong(eye, direction, reach);
+    // Any distance: across the largest map and more.
+    constexpr float kAnyDistance = 1.0e6f;
+    const auto target = targetAlong(eye, direction, kAnyDistance, reach);
     if (target.item) {
         const auto* item = m_maps->items().find(m_ground[*target.item].item);
         if (item == nullptr || item->name.empty()) {

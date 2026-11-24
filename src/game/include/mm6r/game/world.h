@@ -133,8 +133,10 @@ public:
     // did either.
     bool act(Vec3 eye, Vec3 direction, float reach);
 
-    // The hint of the event act would run there (its Hint record), or the
-    // name of the item it would pick up, if any.
+    // The hint of what the ray meets first at any distance: of the event
+    // act would run on it (its Hint record), or the name of an item; `reach`
+    // only says how near an item at the feet is met by the column above it,
+    // as act meets it.
     [[nodiscard]] std::optional<std::string> hint(Vec3 eye, Vec3 direction, float reach) const;
 
     // An item lying on the map (its objects): its number in ITEMS.TXT, its
@@ -277,7 +279,10 @@ private:
         std::uint16_t event = 0;
         std::optional<std::size_t> item;
     };
-    [[nodiscard]] Target targetAlong(Vec3 eye, Vec3 direction, float reach) const;
+    // What the ray meets first within `distance`; an item within `feet` of
+    // the eye is met by the column from it up past the eyes, any other by
+    // its own height.
+    [[nodiscard]] Target targetAlong(Vec3 eye, Vec3 direction, float distance, float feet) const;
 
     // Puts `item` into a bag and says so ("You found an item (%s)!").
     void take(const rules::CharacterItem& item);
