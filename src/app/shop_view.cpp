@@ -93,11 +93,34 @@ void ShopView::drawBag(render::Canvas& canvas, Vec2 position, Vec2 size, std::sp
     m_goods.clear();
     m_columns = kColumns;
     m_rows = kRows;
-    const float cell = std::min(size.x / kColumns, size.y / kRows) * 0.9f;
-    const Vec2 whole(cell * kColumns, cell * kRows);
-    const Vec2 corner = position + ((size - whole) / 2.0f);
-    canvas.fill(corner, whole, kBagShade);
-    m_box = {corner, whole};
+    // As the character window shows it: the leather and on it the cells of
+    // the bag (fr_inven, 32 pixels a cell), 6 and 8 pixels in.
+    const auto* leather = texture("leather");
+    const auto* cells = texture("fr_inven");
+    if (leather == nullptr || cells == nullptr) {
+        const float cell = std::min(size.x / kColumns, size.y / kRows) * 0.9f;
+        const Vec2 whole(cell * kColumns, cell * kRows);
+        const Vec2 corner = position + ((size - whole) / 2.0f);
+        canvas.fill(corner, whole, kBagShade);
+        m_box = {corner, whole};
+        m_bag = std::pair{corner, cell};
+        drawItems(canvas, corner, cell, kColumns, items);
+        return;
+    }
+    const Vec2 native(leather->size());
+    const float scale = std::min(size.x / native.x, size.y / native.y);
+    const Vec2 drawn = native * scale;
+    const Vec2 place = position + ((size - drawn) / 2.0f);
+    const std::array<render::Canvas::Quad, 1> back{{{.position = place, .size = drawn}}};
+    canvas.draw(*leather, back);
+    constexpr Vec2 kCellsAt{6.0f, 8.0f};
+    const Vec2 corner = place + (kCellsAt * scale);
+    const std::array<render::Canvas::Quad, 1> grid{
+        {{.position = corner, .size = Vec2(cells->size()) * scale}}};
+    canvas.draw(*cells, grid);
+    constexpr float kIconCell = 32.0f;
+    const float cell = kIconCell * scale;
+    m_box = {place, drawn};
     m_bag = std::pair{corner, cell};
     drawItems(canvas, corner, cell, kColumns, items);
 }
