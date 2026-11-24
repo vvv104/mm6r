@@ -65,7 +65,8 @@ core::Result<ControlKeys> parseControlKeys(std::string_view json, std::string_vi
     for (const auto& [name, out] :
          {std::pair{"freeLook", &keys.freeLook}, std::pair{"action", &keys.action},
           std::pair{"castCombat", &keys.castCombat}, std::pair{"castNonCombat", &keys.castNonCombat},
-          std::pair{"turnLeft", &keys.turnLeft}, std::pair{"turnRight", &keys.turnRight}}) {
+          std::pair{"turnLeft", &keys.turnLeft}, std::pair{"turnRight", &keys.turnRight},
+          std::pair{"jump", &keys.jump}}) {
         const auto it = parsed.find(name);
         if (it == parsed.end()) {
             continue;
@@ -91,7 +92,8 @@ void Controls::handle(const platform::Event& event) {
     m_castCombat = m_castCombat || m_keys.castCombat.pressedBy(event);
     m_castNonCombat = m_castNonCombat || m_keys.castNonCombat.pressedBy(event);
     for (const auto& [binding, held] :
-         {std::pair{&m_keys.turnLeft, &m_turnLeftKey}, std::pair{&m_keys.turnRight, &m_turnRightKey}}) {
+         {std::pair{&m_keys.turnLeft, &m_turnLeftKey}, std::pair{&m_keys.turnRight, &m_turnRightKey},
+          std::pair{&m_keys.jump, &m_jump}}) {
         bool down = false;
         if (binding->changedBy(event, down)) {
             *held = down;
@@ -101,7 +103,7 @@ void Controls::handle(const platform::Event& event) {
     case Event::Type::KeyDown:
     case Event::Type::KeyUp: {
         const bool down = event.type == Event::Type::KeyDown;
-        const std::array<std::pair<Key, bool*>, 9> keys{{
+        const std::array<std::pair<Key, bool*>, 8> keys{{
             {Key::W, &m_forward},
             {Key::Up, &m_upArrow},
             {Key::S, &m_back},
@@ -110,15 +112,11 @@ void Controls::handle(const platform::Event& event) {
             {Key::D, &m_right},
             {Key::Left, &m_turnLeft},
             {Key::Right, &m_turnRight},
-            {Key::X, &m_jump},
         }};
         for (const auto& [k, held] : keys) {
             if (event.key == k) {
                 *held = down;
             }
-        }
-        if (down && event.key == Key::Space) {
-            m_act = true;
         }
         break;
     }
@@ -150,10 +148,6 @@ game::MotionInput Controls::motion() const {
             .strafe = axis(m_right, m_left),
             .turn = axis(m_turnLeft || m_turnLeftKey, m_turnRight || m_turnRightKey),
             .jump = m_jump};
-}
-
-bool Controls::takeAct() {
-    return std::exchange(m_act, false);
 }
 
 bool Controls::takeAction() {

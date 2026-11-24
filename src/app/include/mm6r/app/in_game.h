@@ -179,6 +179,7 @@ private:
     std::unique_ptr<HouseScreen> m_houseScreen; // while the party is in a house
     std::uint32_t m_screenHouse = 0;            // the house it shows
     std::size_t m_person = Choice::kNobody;     // of several people, the one picked
+    bool m_pointerMoved = false;                // until then the pointer is in the middle of the view
     Vec2 m_pointer{0.0f};                       // where the mouse is
     rules::CharacterRules m_characterRules;
     rules::TradeRules m_trade;

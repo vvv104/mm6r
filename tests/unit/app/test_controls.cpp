@@ -31,7 +31,7 @@ TEST_CASE("Controls turn held keys into the party's motion") {
     controls.handle(key(Key::W, true));
     controls.handle(key(Key::A, true));
     controls.handle(key(Key::Right, true));
-    controls.handle(key(Key::X, true));
+    controls.handle(key(Key::Space, true));
     auto motion = controls.motion();
     CHECK(motion.forward == doctest::Approx(1.0f));
     CHECK(motion.strafe == doctest::Approx(-1.0f));
@@ -39,7 +39,7 @@ TEST_CASE("Controls turn held keys into the party's motion") {
     CHECK(motion.jump);
     controls.handle(key(Key::Down, true)); // back cancels forward
     controls.handle(key(Key::W, false));
-    controls.handle(key(Key::X, false));
+    controls.handle(key(Key::Space, false));
     motion = controls.motion();
     CHECK(motion.forward == doctest::Approx(-1.0f));
     CHECK_FALSE(motion.jump);
@@ -64,12 +64,14 @@ TEST_CASE("Controls let go, without walking or looking, while the party is busy"
     CHECK(controls.takeLook().x == doctest::Approx(-10.0f * Controls::kLookSpeed));
 }
 
-TEST_CASE("Controls act once per press of Space") {
+TEST_CASE("Controls: Space jumps and acts on nothing; X does nothing") {
     Controls controls;
-    CHECK_FALSE(controls.takeAct());
     controls.handle(key(Key::Space, true));
-    CHECK(controls.takeAct());
-    CHECK_FALSE(controls.takeAct());
+    CHECK(controls.motion().jump);
+    CHECK_FALSE(controls.takeAction());
+    controls.handle(key(Key::Space, false));
+    controls.handle(key(Key::X, true));
+    CHECK_FALSE(controls.motion().jump);
 }
 
 TEST_CASE("Controls look with the mouse only while free look is on") {

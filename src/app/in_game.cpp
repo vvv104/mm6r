@@ -1023,6 +1023,7 @@ bool InGame::handleEvent(const platform::Event& event) {
     using Type = platform::Event::Type;
     if (event.type == Type::MouseMoved) {
         m_pointer = event.position;
+        m_pointerMoved = true;
     }
     // R waits a day, the hour kept, outside and in a house: temporary, until
     // the rest window of M7 (08-gameplay-systems.md).
@@ -1059,16 +1060,12 @@ bool InGame::handleEvent(const platform::Event& event) {
             m_minimap->zoom(event.wheel.y > 0.0f ? 1 : -1);
             return true;
         }
-        // Rest waits a day for now (as R), Action acts as Space; the windows
-        // of the other buttons are to come (06).
+        // Rest waits a day for now (as R); the windows of the other buttons
+        // are to come (06).
         if (event.type == Type::MouseDown && event.button == platform::MouseButton::Left) {
             if (const auto* button = ui::buttonAt(m_partyPlaced, m_pointer); button != nullptr) {
                 if (button->node->command == "ui.rest") {
                     m_world.wait(game::GameClock::kMinutesPerDay);
-                    return true;
-                }
-                if (button->node->command == "ui.action") {
-                    m_controls.act();
                     return true;
                 }
                 if (m_minimap &&
@@ -1160,7 +1157,6 @@ bool InGame::handleEvent(const platform::Event& event) {
         m_choice = list.empty() ? 0 : std::min(m_choice + 1, list.size() - 1);
         break;
     case platform::Key::Enter:
-    case platform::Key::Space:
         if (m_choice < list.size()) {
             pick(list[m_choice]);
         }
@@ -1213,9 +1209,6 @@ core::Result<void> InGame::update(float seconds) {
         if (auto played = m_houseScreen->update(seconds); !played) {
             return played.error();
         }
-    }
-    if (m_controls.takeAct() && !inside) {
-        m_world.act(m_camera.position, m_camera.forward(), m_movement.reach);
     }
     // Action acts on what the pointer (in free look, the cross) is on; the
     // casts at it wait for the spells (M8): their presses are let go.
@@ -1324,6 +1317,9 @@ void InGame::draw(IVec2 viewport) {
     }
     m_canvas->begin(viewport);
     m_viewport = viewport;
+    if (!m_pointerMoved) {
+        m_pointer = Vec2(static_cast<float>(viewport.x), static_cast<float>(viewport.y)) / 2.0f;
+    }
     if (m_creation) {
         m_creation->draw(*m_canvas, viewport);
         return;

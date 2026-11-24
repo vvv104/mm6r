@@ -4,5 +4,6 @@
   "castCombat": "MouseRight",
   "castNonCombat": null,
   "turnLeft": "Q",
-  "turnRight": "E"
+  "turnRight": "E",
+  "jump": "Space"
 }

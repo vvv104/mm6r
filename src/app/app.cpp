@@ -37,25 +37,33 @@ struct Arguments {
     std::optional<std::filesystem::path> gameDir; // else MM6R_DATA_PATH
     std::string map;                              // a new game starts there instead (testing)
     std::filesystem::path party;                  // a save of the original whose party plays
-    std::vector<platform::Key> press;             // pressed once the game has started (checks)
+    std::vector<platform::Event> press;           // pressed once the game has started (checks)
     std::filesystem::path shot;                   // a frame saved there, then the game quits (checks)
     std::optional<std::array<int, 4>> at;         // x, y, z and yaw (2048 a turn) to stand at (checks)
     bool valid = true;
 };
 
-// The keys of --press=<keys>: names of platform::keyNamed, separated by commas.
-std::optional<std::vector<platform::Key>> parseKeys(std::string_view text) {
-    std::vector<platform::Key> keys;
+// The presses of --press=<keys>: names of platform::keyNamed or MouseLeft,
+// MouseRight, separated by commas; each a key or a button pressed down.
+std::optional<std::vector<platform::Event>> parseKeys(std::string_view text) {
+    std::vector<platform::Event> presses;
     while (!text.empty()) {
         const auto comma = text.find(',');
-        const auto key = platform::keyNamed(text.substr(0, comma));
-        if (!key) {
+        const auto name = text.substr(0, comma);
+        platform::Event press;
+        if (name == "MouseLeft" || name == "MouseRight") {
+            press.type = platform::Event::Type::MouseDown;
+            press.button = name == "MouseLeft" ? platform::MouseButton::Left : platform::MouseButton::Right;
+        } else if (const auto key = platform::keyNamed(name)) {
+            press.type = platform::Event::Type::KeyDown;
+            press.key = *key;
+        } else {
             return std::nullopt;
         }
-        keys.push_back(*key);
+        presses.push_back(press);
         text = comma == std::string_view::npos ? std::string_view() : text.substr(comma + 1);
     }
-    return keys;
+    return presses;
 }
 
 // The four whole numbers of --at=x,y,z,yaw.
@@ -90,7 +98,7 @@ Arguments parseArguments(int argc, char** argv) {
         } else if (text.starts_with(kPressOption)) {
             auto keys = parseKeys(text.substr(kPressOption.size()));
             result.valid = result.valid && keys.has_value();
-            result.press = keys.value_or(std::vector<platform::Key>{});
+            result.press = keys.value_or(std::vector<platform::Event>{});
         } else if (text.starts_with(kShotOption)) {
             result.shot = std::filesystem::path(text.substr(kShotOption.size()));
         } else if (text.starts_with(kAtOption)) {
@@ -221,10 +229,7 @@ int run(int argc, char** argv) {
         constexpr float kPressEvery = 0.5f;
         const float since = std::chrono::duration<float>(std::chrono::steady_clock::now() - started).count();
         if (pressed < args.press.size() && since >= kPressEvery * static_cast<float>(pressed)) {
-            platform::Event press;
-            press.type = platform::Event::Type::KeyDown;
-            press.key = args.press[pressed++];
-            game.value()->handleEvent(press);
+            game.value()->handleEvent(args.press[pressed++]);
         }
         const float shotAfter = 3.0f + (kPressEvery * static_cast<float>(args.press.size()));
         if (!args.shot.empty()) {
