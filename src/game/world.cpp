@@ -617,13 +617,13 @@ bool World::sell(std::size_t cell, std::int64_t price) {
     return true;
 }
 
-World::Identified World::identify(std::size_t cell, std::int64_t price) {
+rules::CharacterItem* World::bagItem(std::size_t cell) {
     if (m_selected >= m_party.characters.size()) {
-        return Identified::NoItem;
+        return nullptr;
     }
     auto& character = m_party.characters[m_selected];
     if (cell >= character.inventory.size()) {
-        return Identified::NoItem;
+        return nullptr;
     }
     auto index = character.inventory[cell];
     if (index < 0) { // a cell an item covers: the item of its first cell
@@ -631,18 +631,41 @@ World::Identified World::identify(std::size_t cell, std::int64_t price) {
         index = first < character.inventory.size() ? character.inventory[first] : 0;
     }
     if (index <= 0 || static_cast<std::size_t>(index) > character.items.size()) {
+        return nullptr;
+    }
+    return &character.items[static_cast<std::size_t>(index) - 1];
+}
+
+World::Identified World::identify(std::size_t cell, std::int64_t price) {
+    auto* item = bagItem(cell);
+    if (item == nullptr) {
         return Identified::NoItem;
     }
-    auto& item = character.items[static_cast<std::size_t>(index) - 1];
-    if ((item.flags & 1U) != 0) {
+    if ((item->flags & rules::kIdentified) != 0) {
         return Identified::Known;
     }
     if (m_party.gold < price) {
         return Identified::NoGold;
     }
     m_party.gold -= price;
-    item.flags |= 1U;
+    item->flags |= rules::kIdentified;
     return Identified::Done;
+}
+
+World::Repaired World::repair(std::size_t cell, std::int64_t price) {
+    auto* item = bagItem(cell);
+    if (item == nullptr) {
+        return Repaired::NoItem;
+    }
+    if ((item->flags & rules::kBroken) == 0) {
+        return Repaired::Whole;
+    }
+    if (m_party.gold < price) {
+        return Repaired::NoGold;
+    }
+    m_party.gold -= price;
+    item->flags &= ~rules::kBroken;
+    return Repaired::Done;
 }
 
 void World::giveUp(std::int32_t number) {

@@ -46,8 +46,11 @@ struct CharacterItem {
     std::int32_t bonusStrength = 0;
     std::int32_t special = 0;
     std::int32_t charges = 0;
-    std::uint32_t flags = 0; // bit 0: identified
+    std::uint32_t flags = 0; // kIdentified, kBroken
 };
+// The flags of an item (measured: a broken one shows red and sells for the least).
+inline constexpr std::uint32_t kIdentified = 1U;
+inline constexpr std::uint32_t kBroken = 2U;
 
 // The conditions of a character, in the order of the saves and the exe.
 inline constexpr std::size_t kConditions = 17;

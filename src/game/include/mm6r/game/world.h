@@ -216,6 +216,10 @@ public:
     // `price` gold.
     enum class Identified : std::uint8_t { Done, NoGold, NoItem, Known };
     Identified identify(std::size_t cell, std::int64_t price);
+    // Repairs the broken item at `cell` of the selected character's bag for
+    // `price` gold.
+    enum class Repaired : std::uint8_t { Done, NoGold, NoItem, Whole };
+    Repaired repair(std::size_t cell, std::int64_t price);
 
     // The chest an event opened (OpenChest), until it is closed: its kind
     // (DlvChest::type, a row of dchest.bin) and its items, each at the top
@@ -270,6 +274,8 @@ public:
     core::Result<StepResult> step(const MotionInput& input, const rules::Movement& movement, float seconds);
 
 private:
+    // The item at `cell` of the selected character's bag (or covering it); null if none.
+    rules::CharacterItem* bagItem(std::size_t cell);
     friend class WorldEvents;
 
     // enter and enterAtStart: the party at `placement`, or at the map's Party Start.

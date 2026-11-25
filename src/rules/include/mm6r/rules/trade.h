@@ -32,6 +32,9 @@ struct TradeRules {
     double saleMultiplierAdd = 0.0;
     int generalStoreSaleDivisor = 1;
     int minimumSale = 0;
+    // Repairing costs value / (the multiplier + `repairMultiplierAdd`) (`repair`
+    // of the rules: 600, 150 and 60 for 133, 33 and 13 at an armor shop of 1.5).
+    double repairMultiplierAdd = 0.0;
     // Training from level L needs `trainingExperience` × L(L+1)/2 experience
     // in all and gives `skillPointsBase` + the new level / `skillPointsPerLevels`.
     std::int64_t trainingExperience = 0;
@@ -62,6 +65,8 @@ struct TradeRules {
 // What a shop of `multiplier` pays for an item of `value`.
 [[nodiscard]] int salePrice(const TradeRules& rules, int value, double multiplier, int discount,
                             bool generalStore) noexcept;
+// What a shop of `multiplier` asks to repair an item of `value`, rounded down.
+[[nodiscard]] int repairPrice(const TradeRules& rules, int value, double multiplier) noexcept;
 
 // What a hall of `multiplier` asks to train a character of `discount` from `level`.
 [[nodiscard]] int trainingCost(int level, double multiplier, int discount) noexcept;

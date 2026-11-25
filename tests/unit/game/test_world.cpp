@@ -1408,6 +1408,13 @@ TEST_CASE("World: a shop's goods are made once; buying and selling move the item
     CHECK(world.roster().gold == 15);
     CHECK((world.roster().characters[0].items[0].flags & 1U) != 0);
     CHECK(world.identify(5, 10) == World::Identified::NoItem);
+    // Repairing: only what is broken.
+    CHECK(world.repair(0, 5) == World::Repaired::Whole);
+    world.roster().characters[0].items[0].flags |= mm6r::rules::kBroken;
+    CHECK(world.repair(0, 20) == World::Repaired::NoGold);
+    CHECK(world.repair(0, 5) == World::Repaired::Done);
+    CHECK(world.roster().gold == 10);
+    CHECK((world.roster().characters[0].items[0].flags & mm6r::rules::kBroken) == 0);
     world.roster().gold = 25;
 
     CHECK(world.sell(0, 14));

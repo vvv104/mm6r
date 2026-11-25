@@ -111,7 +111,7 @@ std::vector<CharacterItem> shopStock(const ShopRules& rules, const ShopKind& kin
         for (std::size_t i = 0; i < count; ++i) {
             auto item = generateItem(tables, goods->level, random, accept);
             if (item) {
-                item->flags = 1; // identified, as a shop shows its goods
+                item->flags = kIdentified; // as a shop shows its goods
             }
             stock.push_back(item.value_or(CharacterItem{}));
         }
@@ -271,6 +271,7 @@ Result<ShopRules> parseShopRules(std::string_view json, std::string_view source)
                                .general = entry.value("general", false),
                                .rows = std::move(rows).value(),
                                .identifies = entry.value("identifies", false),
+                               .repairs = entry.value("repairs", false),
                                .special = entry.value("special", false)});
     }
     const auto words = shops->find("words");

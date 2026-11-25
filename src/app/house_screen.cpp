@@ -181,37 +181,58 @@ void HouseScreen::draw(render::Canvas& canvas, IVec2 viewport, const assets::Fon
         y += size.y + margin;
     }
     // Below them, against the same edge, a notice and the choices, or what
-    // is said while a box is open: smaller, still in whole pixels of the
-    // font, where it would run into the way out (the font rounded up to the
-    // next multiple is taller than the screen grows).
+    // is said while a box is open; where they would run into the way out
+    // (the font rounded up to the next multiple is taller than the screen
+    // grows), without the gaps between them, and if that is not enough
+    // smaller, still in whole pixels of the font.
     y += margin;
     const float exitTop = (frame.y * kPartyTop) - lineHeight - margin;
+    std::vector<std::string_view> texts;
     if (content.boxOpen && !content.message.empty()) {
-        const auto tall = [&](float textSize) {
-            const auto lines = font.wrap(content.message, column, textSize);
-            return static_cast<float>(lines.size()) * (static_cast<float>(font.height()) + kLineGap) * textSize;
-        };
-        float sayScale = textScale;
-        if (y + tall(sayScale) > exitTop - margin) {
-            sayScale = std::max(1.0f, std::floor(scale));
-        }
-        y = drawLines(canvas, font, fontTexture, content.message, columnLeft, column, y, sayScale, kWhite,
-                      Side::Right);
-        y += margin;
+        texts.emplace_back(content.message);
     }
     if (!content.notice.empty()) {
-        y = drawLines(canvas, font, fontTexture, content.notice, columnLeft, column, y, textScale, kWhite,
+        texts.emplace_back(content.notice);
+    }
+    for (const auto& choice : content.choices) {
+        texts.emplace_back(choice);
+    }
+    const auto tall = [&](float textSize, float gap) {
+        float height = 0.0f;
+        for (const auto text : texts) {
+            const auto lines = font.wrap(text, column, textSize);
+            height +=
+                (static_cast<float>(lines.size()) * (static_cast<float>(font.height()) + kLineGap) * textSize) + gap;
+        }
+        return height;
+    };
+    float columnScale = textScale;
+    float gap = margin;
+    if (y + tall(textScale, margin) > exitTop) {
+        gap = 0.0f;
+        if (y + tall(textScale, gap) > exitTop) {
+            columnScale = std::max(1.0f, std::floor(scale));
+            gap = margin;
+        }
+    }
+    if (content.boxOpen && !content.message.empty()) {
+        y = drawLines(canvas, font, fontTexture, content.message, columnLeft, column, y, columnScale, kWhite,
                       Side::Right);
-        y += margin;
+        y += gap;
+    }
+    if (!content.notice.empty()) {
+        y = drawLines(canvas, font, fontTexture, content.notice, columnLeft, column, y, columnScale, kWhite,
+                      Side::Right);
+        y += gap;
     }
     for (std::size_t i = 0; i < content.choices.size(); ++i) {
         const float top = y;
-        y = drawLines(canvas, font, fontTexture, content.choices[i], columnLeft, column, y, textScale,
+        y = drawLines(canvas, font, fontTexture, content.choices[i], columnLeft, column, y, columnScale,
                       i == content.selected && !content.exitLit ? kSelected : kWhite, Side::Right);
         m_areas.push_back({.position = {columnLeft, top},
                            .size = {column, y - top},
                            .what = {.kind = HouseHit::Kind::Choice, .index = i}});
-        y += margin;
+        y += gap;
     }
 
     // The way out at the bottom right.

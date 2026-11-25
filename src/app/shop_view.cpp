@@ -20,6 +20,7 @@ constexpr int kColumns = rules::kBagColumns;
 constexpr int kRows = rules::kBagRows;
 constexpr u32 kBagShade = 0x000000D0;
 constexpr u32 kUnidentified = 0x60FF60FF; // the tint of an item not identified
+constexpr u32 kBrokenTint = 0xFF5050FF;    // of a broken one, over that
 
 } // namespace
 
@@ -97,7 +98,13 @@ void ShopView::drawItems(render::Canvas& canvas, Vec2 corner, float cell, int co
         const Vec2 itemSize = Vec2(item->size()) * (cell / kIconCell);
         const std::array<render::Canvas::Quad, 1> quad{
             {{.position = top + ((room - itemSize) / 2.0f), .size = itemSize}}};
-        canvas.draw(*item, quad, entry.unidentified ? kUnidentified : 0xFFFFFFFFU);
+        u32 tint = 0xFFFFFFFFU;
+        if (entry.broken) {
+            tint = kBrokenTint;
+        } else if (entry.unidentified) {
+            tint = kUnidentified;
+        }
+        canvas.draw(*item, quad, tint);
     }
 }
 

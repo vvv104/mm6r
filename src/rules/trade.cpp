@@ -91,6 +91,15 @@ Result<void> readTrade(const nlohmann::json& root, std::string_view source, Trad
     }
     out.generalStoreSaleDivisor = divisor.value();
     out.minimumSale = minimum.value();
+    const auto repair = objectAt(t, "repair", at + "trade.");
+    if (!repair) {
+        return repair.error();
+    }
+    const auto repairAdd = repair.value()->find("multiplierAdd");
+    if (repairAdd == repair.value()->end() || !repairAdd->is_number() || repairAdd->get<double>() < 0.0) {
+        return makeError("a number from 0 is required", at + "trade.repair.multiplierAdd");
+    }
+    out.repairMultiplierAdd = repairAdd->get<double>();
     return {};
 }
 
@@ -189,6 +198,10 @@ int salePrice(const TradeRules& rules, int value, double multiplier, int discoun
         paid /= rules.generalStoreSaleDivisor;
     }
     return std::max(rules.minimumSale, roundedDown(paid));
+}
+
+int repairPrice(const TradeRules& rules, int value, double multiplier) noexcept {
+    return roundedDown(value / (multiplier + rules.repairMultiplierAdd));
 }
 
 int trainingCost(int level, double multiplier, int discount) noexcept {

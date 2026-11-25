@@ -63,6 +63,7 @@ constexpr std::size_t kNotReadyTalk = 261;
 constexpr std::size_t kBuyText = 33;
 constexpr std::size_t kSellText = 200;
 constexpr std::size_t kIdentifyText = 113;
+constexpr std::size_t kRepairText = 179;
 constexpr std::size_t kSpecialText = 210;
 constexpr std::size_t kBuySpellsText = 400;
 // GLOBAL.TXT: a spellbook read by one who knows its spell, or lacks the skill.
@@ -555,7 +556,7 @@ std::vector<InGame::Choice> InGame::choices() const {
         return list;
     }
     if (people[person].npc == nullptr && m_shops.kindOf(house->type) != nullptr) {
-        // In the original's order: Buy, Sell, Identify, (Repair,) Special.
+        // In the original's order: Buy, Sell, Identify, Repair, Special.
         const auto* kind = m_shops.kindOf(house->type);
         if (m_shopMode == ShopMode::None) {
             list.push_back({.label = std::string(m_maps->text().at(kBuyText)), .shop = ShopMode::Buy});
@@ -563,6 +564,9 @@ std::vector<InGame::Choice> InGame::choices() const {
             if (kind->identifies) {
                 list.push_back(
                     {.label = std::string(m_maps->text().at(kIdentifyText)), .shop = ShopMode::Identify});
+            }
+            if (kind->repairs) {
+                list.push_back({.label = std::string(m_maps->text().at(kRepairText)), .shop = ShopMode::Repair});
             }
             if (kind->special) {
                 list.push_back({.label = std::string(m_maps->text().at(kSpecialText)), .shop = ShopMode::Special});
@@ -739,7 +743,7 @@ bool InGame::guildMember() const {
 
 std::string InGame::itemName(const rules::CharacterItem& item) const {
     const auto* kind = m_maps->items().find(item.number);
-    if (kind != nullptr && (item.flags & 1U) == 0 && !kind->unidentifiedName.empty()) {
+    if (kind != nullptr && (item.flags & rules::kIdentified) == 0 && !kind->unidentifiedName.empty()) {
         return kind->unidentifiedName;
     }
     std::string name = kind != nullptr ? kind->name : std::string();
@@ -825,7 +829,10 @@ void InGame::drawShop(IVec2 viewport) {
         }
         const auto& item = character.items[static_cast<std::size_t>(index) - 1];
         if (const auto* known = m_maps->items().find(item.number)) {
-            items.push_back({.icon = known->picture, .cell = cell, .unidentified = (item.flags & 1U) == 0});
+            items.push_back({.icon = known->picture,
+                             .cell = cell,
+                             .unidentified = (item.flags & rules::kIdentified) == 0,
+                             .broken = (item.flags & rules::kBroken) != 0});
         }
     }
     m_shopView->drawBag(*m_canvas, corner, area, items);
@@ -870,9 +877,19 @@ std::string InGame::shopSays() {
     }
     const auto& item = *pointed;
     const auto* known = m_maps->items().find(item.number);
+    const bool broken = (item.flags & rules::kBroken) != 0;
+    // Repair speaks only of what is broken and of the shop's kinds (measured).
+    if (m_shopMode == ShopMode::Repair) {
+        if (!broken || known == nullptr || !rules::shopBuys(*kind, *known)) {
+            return {};
+        }
+        const auto price = rules::repairPrice(m_trade, valueOf(item), house->multiplier);
+        return merchantFilled(m_maps->merchantSays(Row::NoSkill, Column::Repair), itemName(item), price, price,
+                              house->title, character.name);
+    }
     const auto column = m_shopMode == ShopMode::Identify ? Column::Identify : Column::Sell;
     // What is known is only named in Identify (measured: a spellbook at an armor shop).
-    if (m_shopMode == ShopMode::Identify && (item.flags & 1U) != 0) {
+    if (m_shopMode == ShopMode::Identify && (item.flags & rules::kIdentified) != 0) {
         return itemName(item);
     }
     if (known == nullptr || !rules::shopBuys(*kind, *known)) {
@@ -884,9 +901,12 @@ std::string InGame::shopSays() {
         return merchantFilled(m_maps->merchantSays(Row::NoSkill, Column::Identify), itemName(item), price, price,
                               house->title, character.name);
     }
+    // A broken item sells for the least (measured: 1 gold).
     const auto value = valueOf(item);
-    const auto price = rules::salePrice(m_trade, value, house->multiplier, discount, kind->general);
-    const auto usual = rules::salePrice(m_trade, value, house->multiplier, 0, kind->general);
+    const auto price =
+        broken ? m_trade.minimumSale : rules::salePrice(m_trade, value, house->multiplier, discount, kind->general);
+    const auto usual =
+        broken ? m_trade.minimumSale : rules::salePrice(m_trade, value, house->multiplier, 0, kind->general);
     return merchantFilled(m_maps->merchantSays(discount > 0 ? Row::Skill : Row::NoSkill, Column::Sell),
                           itemName(item), usual, price, house->title, character.name);
 }
@@ -940,7 +960,16 @@ void InGame::shopClick() {
     }
     const auto value =
         rules::itemValue(m_trade, static_cast<int>(known->value), item->bonus > 0 ? item->bonusStrength : 0);
-    (void)m_world.sell(cell, rules::salePrice(m_trade, value, house->multiplier, discount, kind->general));
+    if (m_shopMode == ShopMode::Repair) {
+        if (m_world.repair(cell, rules::repairPrice(m_trade, value, house->multiplier)) ==
+            game::World::Repaired::NoGold) {
+            say(Column::Repair);
+        }
+        return;
+    }
+    const bool broken = (item->flags & rules::kBroken) != 0;
+    (void)m_world.sell(cell, broken ? m_trade.minimumSale
+                                    : rules::salePrice(m_trade, value, house->multiplier, discount, kind->general));
 }
 
 std::pair<const rules::CharacterItem*, std::size_t> InGame::bagItemPointed() const {

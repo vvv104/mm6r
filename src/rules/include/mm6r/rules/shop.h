@@ -35,8 +35,8 @@ struct ShopRow {
 // how many goods it has, the equip stats of what it buys (none: anything)
 // and whether it pays as a general store; the rows of its shelf, if its
 // goods have places of their own (as many goods as the rows hold); whether
-// it identifies what it buys and has Special goods (measured: weapon and
-// armor shops do, a general store does not).
+// it identifies and repairs what it buys and has Special goods (measured:
+// weapon and armor shops do, a general store does not).
 struct ShopKind {
     std::string type;
     std::string shelf;
@@ -45,6 +45,7 @@ struct ShopKind {
     bool general = false;
     std::vector<ShopRow> rows;
     bool identifies = false;
+    bool repairs = false;
     bool special = false;
 };
 

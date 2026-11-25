@@ -131,13 +131,14 @@
   "trade": {
     "merchant": {"base": 7, "perLevel": [3, 4, 5]},
     "bonusValuePerStrength": 100,
-    "sale": {"multiplierAdd": 2, "generalStoreDivisor": 2, "minimum": 1}
+    "sale": {"multiplierAdd": 2, "generalStoreDivisor": 2, "minimum": 1},
+    "repair": {"multiplierAdd": 3}
   },
   "shops": {
     "kinds": [
-      {"type": "Weapon Shop", "shelf": "WEPNTABL", "goods": 6, "identifies": true, "special": true,
+      {"type": "Weapon Shop", "shelf": "WEPNTABL", "goods": 6, "identifies": true, "repairs": true, "special": true,
        "buys": ["Weapon", "Weapon2", "Weapon1or2", "Missile", "WeaponW"]},
-      {"type": "Armor Shop", "shelf": "ARMORY", "goods": 8, "identifies": true, "special": true,
+      {"type": "Armor Shop", "shelf": "ARMORY", "goods": 8, "identifies": true, "repairs": true, "special": true,
        "buys": ["Armor", "Shield", "Helm", "Belt", "Cloak", "Gauntlets", "Boots"],
        "rows": [{"goods": 4, "equip": ["Armor", "Shield"], "hangFrom": 118, "x": [84, 187, 291, 399]},
                 {"goods": 4, "equip": ["Helm", "Gauntlets"], "standOn": 90, "x": [77, 186, 290, 394]}]},

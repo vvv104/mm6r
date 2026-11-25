@@ -58,6 +58,10 @@ TEST_CASE("trade: a shop pays less than a general store's half") {
     CHECK(salePrice(rules, 8, 1.5, 19, false) == 3);
     CHECK(salePrice(rules, 200, 2.0, 0, true) == 25);
     CHECK(salePrice(rules, 5, 2.0, 0, true) == 1); // at least 1
+    // Measured at The Common Defense (1.5): Steel Chain Mail, Leather Armor, Helm.
+    CHECK(repairPrice(rules, 600, 1.5) == 133);
+    CHECK(repairPrice(rules, 150, 1.5) == 33);
+    CHECK(repairPrice(rules, 60, 1.5) == 13);
     CHECK(salePrice(rules, 200, 2.0, 19, true) == 44);
     CHECK(salePrice(rules, 300, 2.0, 19, true) == 66);
     CHECK(salePrice(rules, 200, 2.0, 57, true) == 82);

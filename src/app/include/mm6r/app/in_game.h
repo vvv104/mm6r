@@ -87,8 +87,8 @@ private:
     // What the party can pick in the house it is in: a journey of a stable
     // or boat that leaves today, or a topic someone there talks about.
     // What a shop shows: its proprietor's choices, its goods or its Special
-    // goods, or the bag to sell from or to identify in.
-    enum class ShopMode : std::uint8_t { None, Buy, Special, Sell, Identify };
+    // goods, or the bag to sell from, to identify or to repair in.
+    enum class ShopMode : std::uint8_t { None, Buy, Special, Sell, Identify, Repair };
     // The goods a mode shows: the Special ones in Special, else the usual.
     [[nodiscard]] static game::World::Stock stockOf(ShopMode mode) noexcept {
         return mode == ShopMode::Special ? game::World::Stock::Special : game::World::Stock::Usual;

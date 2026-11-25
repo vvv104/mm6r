@@ -62,6 +62,8 @@ TEST_CASE("shops: the kinds of shops and what they buy") {
     CHECK(weapons->rows.empty());
     // Measured: weapon and armor shops identify and have Special goods, a general store not.
     CHECK(weapons->identifies);
+    CHECK(weapons->repairs);
+    CHECK_FALSE(general->repairs);
     CHECK(weapons->special);
     CHECK_FALSE(general->identifies);
     CHECK_FALSE(general->special);
