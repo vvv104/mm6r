@@ -893,16 +893,12 @@ std::vector<InGame::Person> InGame::persons() const {
         return list;
     }
     // An entrance or the way out of a dungeon: its picture (the original's
-    // panel shows it under its name), as the exe draws it (rules/entrances.h).
-    if (m_world.leaving()) {
-        list.push_back({.name = std::string(), .portrait = m_entrances.exit, .npc = nullptr});
-        return list;
-    }
-    if (m_world.atEntrance()) {
-        if (!house->icon.empty()) {
-            list.push_back({.name = std::string(),
-                            .portrait = std::string(m_entrances.iconOf(house->icon)),
-                            .npc = nullptr});
+    // panel shows it under its name), the one the dialog of the move picks
+    // (rules/entrances.h).
+    if (m_world.leaving() || m_world.atEntrance()) {
+        const auto picture = m_entrances.pictureOf(m_world.passageDialog());
+        if (!picture.empty()) {
+            list.push_back({.name = std::string(), .portrait = std::string(picture), .npc = nullptr});
         }
         return list;
     }

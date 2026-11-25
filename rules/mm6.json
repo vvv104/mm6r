@@ -17,8 +17,7 @@
     "arrivalInset": 12
   },
   "entrances": {
-    "icons": { "Dungeon": "Castle" },
-    "exit": "ISTAIRUP"
+    "pictures": { "1": "Castle", "5": "ISTAIRDN", "6": "ISTAIRUP", "8": "Outside" }
   },
   "exploration": {
     "cell": 512,

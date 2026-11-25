@@ -258,6 +258,11 @@ public:
     // kWayOut and no picture): the move waits till it goes through.
     static constexpr std::uint32_t kWayOut = 0xFFFFFFFFU;
     [[nodiscard]] bool leaving() const noexcept { return m_leaving.has_value(); }
+    // The dialog the move an entrance or the way out waits with names: it
+    // picks the picture of the panel (rules/entrances.h); 0 without one.
+    [[nodiscard]] std::uint8_t passageDialog() const noexcept {
+        return leaving() || atEntrance() ? m_passageDialog : std::uint8_t{0};
+    }
     // Makes the move an entrance or the way out waits with.
     core::Result<void> goThrough();
 
@@ -458,6 +463,7 @@ private:
     };
     std::optional<Entrance> m_entrance; // shown, the move waiting
     std::optional<Move> m_leaving;      // the way out asked, the move waiting
+    std::uint8_t m_passageDialog = 0;   // the dialog the waiting move names
     data::House m_wayOut = wayOut();    // what house() is while it is asked
     [[nodiscard]] static data::House wayOut() {
         data::House house;

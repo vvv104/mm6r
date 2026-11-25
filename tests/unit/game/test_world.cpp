@@ -654,9 +654,11 @@ TEST_CASE("game: the Goblinwatch quest of New Sorpigal is taken and turned in" *
     CHECK(world.gold() == 0);
     CHECK(world.takeMessages().size() == 1);
 
-    // Goblinwatch opens with the key, which stays in its door; its entrance shows first.
+    // Goblinwatch opens with the key, which stays in its door; its entrance shows first,
+    // its picture a staircase down (dialog 5).
     world.runEvent(101);
     REQUIRE(world.atEntrance());
+    CHECK(world.passageDialog() == 5);
     CHECK(world.house()->name == "Goblinwatch");
     REQUIRE(world.goThrough().ok());
     CHECK(world.mapFile() == "d01.blv");
@@ -1712,7 +1714,10 @@ TEST_CASE("World asks before the party leaves a dungeon whatever dialog its move
     REQUIRE(world.enter("d01.blv", {}).ok());
     REQUIRE(world.act({100.0f, 0.0f, 100.0f}, {-1.0f, 0.0f, 0.0f}, 384.0f));
     CHECK(world.leaving());
+    CHECK(world.passageDialog() == 8); // the picture of its panel
     CHECK(world.mapFile() == "d01.blv");
+    REQUIRE(world.goThrough().ok());
+    CHECK(world.passageDialog() == 0);
 }
 
 TEST_CASE("game: the way out of Goblinwatch is asked first" * doctest::skip(!mm6r::test::hasData())) {
@@ -1722,6 +1727,7 @@ TEST_CASE("game: the way out of Goblinwatch is asked first" * doctest::skip(!mm6
     REQUIRE(world.enterAtStart("d01.blv").ok());
     world.runEvent(51);
     CHECK(world.leaving());
+    CHECK(world.passageDialog() == 8); // Outside, measured
     REQUIRE(world.goThrough().ok());
     CHECK(world.mapFile() == "oute3.odm");
 }

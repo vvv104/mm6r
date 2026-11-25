@@ -126,6 +126,7 @@ public:
                 // Through an entrance: shown first (World::atEntrance); out of
                 // a dungeon, a move naming a dialog: asked first (World::leaving;
                 // Goblinwatch's names 8, the others 6).
+                m_world->m_passageDialog = move->dialog;
                 if (move->entrance != 0 && m_world->m_maps->houses().find(move->entrance) != nullptr) {
                     m_world->m_entrance = World::Entrance{.house = move->entrance, .move = std::move(to)};
                 } else if (move->entrance == 0 && move->dialog != 0 && m_world->indoor() != nullptr) {

@@ -2,8 +2,10 @@
 
 #include <nlohmann/json.hpp>
 
+#include <charconv>
 #include <format>
 #include <string>
+#include <system_error>
 
 #include "rules_file.h"
 
@@ -12,9 +14,9 @@ namespace mm6r::rules {
 using core::makeError;
 using core::Result;
 
-std::string_view Entrances::iconOf(std::string_view named) const noexcept {
-    const auto found = icons.find(named);
-    return found != icons.end() ? std::string_view(found->second) : named;
+std::string_view Entrances::pictureOf(std::uint8_t dialog) const noexcept {
+    const auto found = pictures.find(dialog);
+    return found != pictures.end() ? std::string_view(found->second) : std::string_view();
 }
 
 Result<Entrances> parseEntrances(std::string_view json, std::string_view source) {
@@ -30,22 +32,25 @@ Result<Entrances> parseEntrances(std::string_view json, std::string_view source)
     if (!entrances->is_object()) {
         return makeError("an object is required", std::format("{}: entrances", source));
     }
-    if (const auto icons = entrances->find("icons"); icons != entrances->end()) {
-        if (!icons->is_object()) {
-            return makeError("an object is required", std::format("{}: entrances.icons", source));
-        }
-        for (const auto& [named, icon] : icons->items()) {
-            if (!icon.is_string()) {
-                return makeError("a name is required", std::format("{}: entrances.icons.{}", source, named));
-            }
-            result.icons.emplace(named, icon.get<std::string>());
-        }
+    const auto pictures = entrances->find("pictures");
+    if (pictures == entrances->end()) {
+        return result;
     }
-    if (const auto exit = entrances->find("exit"); exit != entrances->end()) {
-        if (!exit->is_string()) {
-            return makeError("a name is required", std::format("{}: entrances.exit", source));
+    if (!pictures->is_object()) {
+        return makeError("an object is required", std::format("{}: entrances.pictures", source));
+    }
+    for (const auto& [named, picture] : pictures->items()) {
+        std::uint8_t dialog = 0;
+        const auto* const end = named.data() + named.size();
+        const auto [at, error] = std::from_chars(named.data(), end, dialog);
+        if (error != std::errc() || at != end || dialog == 0) {
+            return makeError("a dialog, 1 to 255, is required",
+                             std::format("{}: entrances.pictures.{}", source, named));
         }
-        result.exit = exit->get<std::string>();
+        if (!picture.is_string()) {
+            return makeError("a name is required", std::format("{}: entrances.pictures.{}", source, named));
+        }
+        result.pictures.emplace(dialog, picture.get<std::string>());
     }
     return result;
 }

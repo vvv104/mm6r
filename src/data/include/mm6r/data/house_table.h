@@ -29,8 +29,9 @@ struct House {
     std::optional<int> closes;
     // 13 to 15: for stables and boats, the routes as the designers noted them.
     std::array<std::string, 3> notes;
-    // 20 and 23: an entrance's picture on its panel ("Dungeon", icons.lod)
-    // and the word of the way in ("Enter").
+    // 20 and 23: a kind of picture an entrance names ("Dungeon"; the panel
+    // shows the one the dialog of the move picks, rules/entrances.h) and the
+    // word of the way in ("Enter").
     std::string icon;
     std::string enter;
 

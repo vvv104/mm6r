@@ -8,29 +8,35 @@
 using mm6r::rules::loadEntrances;
 using mm6r::rules::parseEntrances;
 
-TEST_CASE("parseEntrances reads the pictures of entrances and of the way out") {
+TEST_CASE("parseEntrances reads the pictures of the panels by the dialog a move names") {
     const auto entrances =
-        parseEntrances(R"({"entrances": {"icons": {"Dungeon": "Castle"}, "exit": "ISTAIRUP"}})", "test.json");
+        parseEntrances(R"({"entrances": {"pictures": {"1": "Castle", "6": "ISTAIRUP"}}})", "test.json");
     REQUIRE(entrances.ok());
-    CHECK(entrances.value().iconOf("Dungeon") == "Castle");
-    CHECK(entrances.value().iconOf("Throne") == "Throne"); // not measured: the name itself
-    CHECK(entrances.value().exit == "ISTAIRUP");
-    CHECK(parseEntrances("{}", "none.json").value().icons.empty());
+    CHECK(entrances.value().pictureOf(1) == "Castle");
+    CHECK(entrances.value().pictureOf(6) == "ISTAIRUP");
+    CHECK(entrances.value().pictureOf(3).empty()); // not measured: none
+    CHECK(parseEntrances("{}", "none.json").value().pictures.empty());
 }
 
 TEST_CASE("parseEntrances names what is wrong") {
     CHECK(parseEntrances("{", "a.json").error().context == "a.json");
     CHECK(parseEntrances(R"({"entrances": 1})", "b.json").error().context == "b.json: entrances");
-    CHECK(parseEntrances(R"({"entrances": {"icons": {"Dungeon": 1}}})", "c.json").error().context ==
-          "c.json: entrances.icons.Dungeon");
-    CHECK(parseEntrances(R"({"entrances": {"exit": 2}})", "d.json").error().context ==
-          "d.json: entrances.exit");
+    CHECK(parseEntrances(R"({"entrances": {"pictures": 1}})", "c.json").error().context ==
+          "c.json: entrances.pictures");
+    CHECK(parseEntrances(R"({"entrances": {"pictures": {"1": 2}}})", "d.json").error().context ==
+          "d.json: entrances.pictures.1");
+    CHECK(parseEntrances(R"({"entrances": {"pictures": {"x": "Castle"}}})", "e.json").error().context ==
+          "e.json: entrances.pictures.x");
+    CHECK(parseEntrances(R"({"entrances": {"pictures": {"256": "Castle"}}})", "f.json").error().context ==
+          "f.json: entrances.pictures.256");
     CHECK_FALSE(loadEntrances("no/such/rules.json").ok());
 }
 
-TEST_CASE("rules/mm6.json has the pictures measured at the Abandoned Temple") {
+TEST_CASE("rules/mm6.json has the pictures measured at the Abandoned Temple and Goblinwatch") {
     const auto entrances = loadEntrances(std::filesystem::path(MM6R_RULES_DIR) / "mm6.json");
     REQUIRE(entrances.ok());
-    CHECK(entrances.value().iconOf("Dungeon") == "Castle");
-    CHECK(entrances.value().exit == "ISTAIRUP");
+    CHECK(entrances.value().pictureOf(1) == "Castle");
+    CHECK(entrances.value().pictureOf(5) == "ISTAIRDN");
+    CHECK(entrances.value().pictureOf(6) == "ISTAIRUP");
+    CHECK(entrances.value().pictureOf(8) == "Outside");
 }
