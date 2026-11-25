@@ -1,7 +1,7 @@
 {
   "id": "characterAwards", "size": [640, 480],
   "children": [
-    {"type": "panel", "id": "page", "anchor": "top", "pivot": "top", "offset": [0, 18], "size": [626, 356], "children": [
+    {"type": "panel", "id": "page", "anchor": "top", "pivot": "top", "offset": [0, 30], "size": [626, 356], "children": [
       {"type": "image", "id": "background", "image": "leather"},
       {"type": "bevel", "id": "edge", "thickness": 3},
       {"type": "panel", "id": "group", "offset": [3, 6], "size": [610, 344], "children": [
