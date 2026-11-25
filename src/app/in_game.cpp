@@ -457,8 +457,10 @@ bool InGame::handleCharacterWindow(const platform::Event& event) {
         return true;
     }
     if (keys.nextCharacter.pressedBy(event)) {
-        // In the window every character is shown in turn, whatever its condition.
+        // In the window every character is shown in turn, whatever its
+        // condition, and selected, the page kept.
         m_character = (m_character + 1) % m_world.roster().characters.size();
+        m_world.select(m_character);
         return true;
     }
     if (event.type == Type::KeyDown) {
@@ -472,6 +474,16 @@ bool InGame::handleCharacterWindow(const platform::Event& event) {
     }
     if (event.type == Type::MouseDown && event.button == platform::MouseButton::Left) {
         if (readHeldBook()) {
+            return true;
+        }
+        // A click on any portrait, the dead too, shows that character, the page kept.
+        if (const auto* button = ui::buttonAt(m_partyPlaced, m_pointer);
+            button != nullptr && button->node->command.starts_with("party.select.")) {
+            const auto index = static_cast<std::size_t>(button->node->command.back() - '0');
+            if (index < m_world.roster().characters.size()) {
+                m_character = index;
+                m_world.select(index);
+            }
             return true;
         }
         if (m_characterWindow->page() == "inventory" &&
