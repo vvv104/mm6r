@@ -15,11 +15,11 @@ namespace {
 
 // A calendar of 28-day months and 12-month years, as MM6's.
 const mm6r::rules::Clock kCalendar{.gameSecondsPerRealSecond = 30.0f,
-                                       .daysPerMonth = 28,
-                                       .monthsPerYear = 12,
-                                       .firstYear = 1165,
-                                       .firstWeekday = 1,
-                                       .moon = {}};
+                                   .daysPerMonth = 28,
+                                   .monthsPerYear = 12,
+                                   .firstYear = 1165,
+                                   .firstWeekday = 1,
+                                   .moon = {}};
 
 constexpr std::uint64_t kMinute = GameClock::kTicksPerMinute;
 constexpr std::uint64_t kHour = 60 * kMinute;

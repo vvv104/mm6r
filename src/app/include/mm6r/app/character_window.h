@@ -80,7 +80,7 @@ private:
     std::size_t m_awardsTop = 0;
     std::size_t m_awardsCount = 0;
     std::size_t m_awardLines = 0;
-    Vec2 m_position{0.0f};            // of the frame, as last drawn
+    Vec2 m_position{0.0f}; // of the frame, as last drawn
     float m_scale = 1.0f;
 };
 

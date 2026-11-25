@@ -78,7 +78,7 @@ private:
     std::optional<std::pair<Vec2, float>> m_bag;                    // the grid's top left and cell size
     std::pair<Vec2, Vec2> m_box{};                                  // the box drawn last: top left, size
     std::pair<Vec2, Vec2> m_close{};
-    int m_columns = 14;   // of the grid drawn last
+    int m_columns = 14; // of the grid drawn last
     int m_rows = 9;
 };
 

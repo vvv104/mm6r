@@ -224,7 +224,8 @@ Result<AssetCatalog> AssetCatalog::open(const std::filesystem::path& gameDir) {
                                .objects = std::move(objects),
                                .tiles = std::move(tiles).value(),
                                .mapStats = std::move(mapStats)},
-                        std::move(videos), MadeImages(gameDir / "mm6r-ui" / std::format("v{}", kMadeVersion)));
+                        std::move(videos),
+                        MadeImages(gameDir / "mm6r-ui" / std::format("v{}", kMadeVersion)));
 }
 
 std::span<const std::string> AssetCatalog::names(Kind kind) const {

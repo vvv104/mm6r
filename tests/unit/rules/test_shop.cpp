@@ -81,9 +81,10 @@ TEST_CASE("shops: rows of a shelf take the goods they hold, in their order") {
     const mm6r::data::StandardBonusTable standard;
     const mm6r::data::SpecialBonusTable special;
     mm6r::data::RandomItemTable random;
-    random.items = {{.number = 1, .chance = {10, 0, 0, 0, 0, 0}}, {.number = 2, .chance = {10, 0, 0, 0, 0, 0}}};
-    const mm6r::rules::ItemTables tables{.items = &items, .standard = &standard, .special = &special,
-                                          .random = &random};
+    random.items = {{.number = 1, .chance = {10, 0, 0, 0, 0, 0}},
+                    {.number = 2, .chance = {10, 0, 0, 0, 0, 0}}};
+    const mm6r::rules::ItemTables tables{
+        .items = &items, .standard = &standard, .special = &special, .random = &random};
     const mm6r::rules::Random first = [](std::size_t) { return std::size_t{0}; };
     const auto* armor = rules.kindOf("Armor Shop");
     REQUIRE(armor != nullptr);

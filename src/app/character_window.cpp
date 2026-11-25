@@ -67,10 +67,12 @@ void CharacterWindow::draw(render::Canvas& canvas, IVec2 viewport, const ui::Bin
     // The awards from the first shown on: award.<n> is awards.<top + n>.
     m_awardsCount = static_cast<std::size_t>(std::atoi(bindings("awards.count").value_or("0").c_str()));
     m_awardLines = awardLines(m_pages[m_page].second);
-    const ui::Bindings shown = [&bindings, top = m_awardsTop](std::string_view path) -> std::optional<std::string> {
+    const ui::Bindings shown = [&bindings,
+                                top = m_awardsTop](std::string_view path) -> std::optional<std::string> {
         constexpr std::string_view kAward = "award.";
         if (path.starts_with(kAward)) {
-            const auto line = static_cast<std::size_t>(std::atoi(std::string(path.substr(kAward.size())).c_str()));
+            const auto line =
+                static_cast<std::size_t>(std::atoi(std::string(path.substr(kAward.size())).c_str()));
             return bindings(std::format("awards.{}", top + line));
         }
         return bindings(path);
@@ -93,7 +95,8 @@ std::optional<std::size_t> CharacterWindow::bagCellAt(Vec2 point) const {
 }
 
 std::optional<Vec2> CharacterWindow::toDollUnits(Vec2 point) const {
-    const auto found = std::ranges::find_if(m_placed, [](const ui::Placed& p) { return p.node->id == "dollPanel"; });
+    const auto found =
+        std::ranges::find_if(m_placed, [](const ui::Placed& p) { return p.node->id == "dollPanel"; });
     if (found == m_placed.end()) {
         return std::nullopt;
     }

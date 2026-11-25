@@ -20,7 +20,7 @@ constexpr int kColumns = rules::kBagColumns;
 constexpr int kRows = rules::kBagRows;
 constexpr u32 kBagShade = 0x000000D0;
 constexpr u32 kUnidentified = 0x60FF60FF; // the tint of an item not identified
-constexpr u32 kBrokenTint = 0xFF5050FF;    // of a broken one, over that
+constexpr u32 kBrokenTint = 0xFF5050FF;   // of a broken one, over that
 
 } // namespace
 
