@@ -76,6 +76,10 @@ public:
     // screen): the window goes full screen or back.
     [[nodiscard]] bool takeFullscreen() { return std::exchange(m_fullscreenAsked, false); }
 
+    // The content scale of the monitor (platform::Window::displayScale): the
+    // cross of free look is as big as the mouse pointer, whatever the window.
+    void setDisplayScale(float scale) { m_displayScale = scale; }
+
 private:
     InGame(const assets::AssetCatalog& catalog, const game::MapSource& maps, const rules::Movement& movement,
            const rules::Travel& travel, const rules::Clock& clock);
@@ -186,6 +190,7 @@ private:
     std::uint32_t m_screenHouse = 0;            // the house it shows
     std::size_t m_person = Choice::kNobody;     // of several people, the one picked
     bool m_fullscreenAsked = false;
+    float m_displayScale = 1.0f;
     bool m_pointerMoved = false; // until then the pointer is in the middle of the view
     Vec2 m_pointer{0.0f};        // where the mouse is
     rules::CharacterRules m_characterRules;

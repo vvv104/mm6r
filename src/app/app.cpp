@@ -297,6 +297,7 @@ int run(int argc, char** argv) {
         const GameRect drawn = fitAspect(window.value()->pixelSize());
         renderer.value()->setGameRect(drawn.origin, drawn.size);
         renderer.value()->beginFrame(kClearColor);
+        game.value()->setDisplayScale(window.value()->displayScale());
         game.value()->draw(drawn.size, drawn.origin);
         render::Renderer::endFrame();
     }

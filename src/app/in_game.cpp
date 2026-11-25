@@ -1004,13 +1004,16 @@ bool InGame::relativeMouse() const {
 }
 
 void InGame::drawCrosshair(IVec2 viewport) {
-    // Four short bars round an empty middle, dark-edged to be seen on any ground.
-    const float scale = static_cast<float>(viewport.y) / kFrameHeight;
-    const Vec2 middle(static_cast<float>(viewport.x) / 2.0f, static_cast<float>(viewport.y) / 2.0f);
-    const float gap = 4.0f * scale;
-    const float length = 7.0f * scale;
-    const float width = std::max(1.0f, 1.5f * scale);
-    const float edge = std::max(1.0f, scale);
+    // Four short bars round an empty middle, dark-edged to be seen on any
+    // ground; in the screen's pixels, as the mouse pointer: the same on any
+    // window, grown only with the monitor's scale.
+    const float scale = m_displayScale;
+    const Vec2 middle(std::round(static_cast<float>(viewport.x) / 2.0f),
+                      std::round(static_cast<float>(viewport.y) / 2.0f));
+    const float gap = std::round(4.0f * scale);
+    const float length = std::round(7.0f * scale);
+    const float width = std::round(2.0f * scale);
+    const float edge = std::max(1.0f, std::round(scale));
     constexpr u32 kBar = 0xFFFFFFE0;
     constexpr u32 kEdge = 0x00000090;
     const std::array<std::pair<Vec2, Vec2>, 4> bars{{
