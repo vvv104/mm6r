@@ -271,6 +271,9 @@ private:
     // The hint of what the pointer (or the cross of free look) is on: the
     // world's, the minimap's buildings', the party bar's.
     [[nodiscard]] std::string pointedHint() const;
+    // The hint of a building on the minimap: its door's, and once the party
+    // has been in the house who teaches or gives a quest there, and what about.
+    [[nodiscard]] std::string buildingHint(const game::World::Building& building) const;
     // "Roderick the Paladin: Good": a character's name, class and main condition.
     [[nodiscard]] std::string characterHint(const rules::Character& character) const;
     // Opens the book at `page`; at it already, closes it.

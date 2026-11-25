@@ -376,11 +376,15 @@ std::string InGame::pointedHint() const {
     if (relativeMouse()) {
         return hint;
     }
-    // The building under the pointer on the minimap: its door's hint (ours;
-    // the original's map names nothing).
+    // The buildings under the pointer on the minimap, each as buildingHint
+    // (ours; the original's map names nothing).
     if (m_minimap && m_world.outdoor() != nullptr && m_world.house() == nullptr) {
         if (const auto place = m_minimap->placeAt(m_pointer, m_world.party().position)) {
-            return m_world.buildingHintAt(*place).value_or(std::string{});
+            std::string names;
+            for (const auto& building : m_world.buildingsAt(*place)) {
+                names += (names.empty() ? "" : ", ") + buildingHint(building);
+            }
+            return names;
         }
     }
     // The party's bar, as the original's: a face its name, class and
@@ -420,6 +424,30 @@ std::string InGame::pointedHint() const {
         }
     }
     return hint;
+}
+
+std::string InGame::buildingHint(const game::World::Building& building) const {
+    std::string hint = building.hint;
+    if (!building.house || !m_world.visited(*building.house)) {
+        return hint;
+    }
+    // A house the party has been in: who teaches or gives a quest there, and
+    // what about ("Home: Aaron Strongmun (Expert Swordsmanship)"); talk alone is left out.
+    std::string people;
+    for (const auto* npc : m_world.peopleOf(*building.house)) {
+        std::string topics;
+        for (const auto topic : m_world.topicsOf(*npc)) {
+            const auto title = m_world.topic(topic);
+            const bool matters = rules::teacherTopic(m_trade, topic).has_value() || m_world.questTopic(topic);
+            if (topic != 0 && !title.empty() && matters) {
+                topics += (topics.empty() ? "" : ", ") + std::string(title);
+            }
+        }
+        if (!topics.empty()) {
+            people += (people.empty() ? "" : "; ") + npc->name + " (" + topics + ")";
+        }
+    }
+    return people.empty() ? hint : hint + ": " + people;
 }
 
 std::string InGame::characterHint(const rules::Character& character) const {

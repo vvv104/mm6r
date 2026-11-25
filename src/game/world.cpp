@@ -228,6 +228,7 @@ private:
         }
         if (house->openAt(m_world->m_clock.hour())) {
             m_world->m_house = number;
+            m_world->m_visited.insert(number);
         } else if (house->opens && house->closes) {
             m_world->m_messages.push_back(
                 openingHours(m_world->m_maps->text(), *house->opens, *house->closes));
@@ -862,32 +863,90 @@ World::Pointed World::pointed(Vec3 eye, Vec3 direction, float reach) const {
     return out;
 }
 
-std::optional<std::string> World::buildingHintAt(Vec2 place) const {
+std::vector<World::Building> World::buildingsAt(Vec2 place) const {
+    std::vector<Building> buildings;
     const auto* map = outdoor();
     if (map == nullptr) {
-        return std::nullopt;
+        return buildings;
     }
-    for (const auto& model : map->geometry.models) {
-        if (model.vertices.empty()) {
-            continue;
-        }
-        Vec2 low(std::numeric_limits<float>::max());
-        Vec2 high(std::numeric_limits<float>::lowest());
-        for (const auto& v : model.vertices) {
-            const Vec2 at(static_cast<float>(v[0]), static_cast<float>(v[1]));
-            low = glm::min(low, at);
-            high = glm::max(high, at);
-        }
+    for (std::size_t m = 0; m < map->geometry.models.size() && m < m_modelBoxes.size(); ++m) {
+        const auto& [low, high] = m_modelBoxes[m];
         if (place.x < low.x || place.y < low.y || place.x > high.x || place.y > high.y) {
             continue;
         }
-        for (const auto& face : model.faces) {
+        for (const auto& face : map->geometry.models[m].faces) {
             if ((face.attributes & data::OdmFace::kClickable) == 0 || face.event <= 0) {
                 continue;
             }
-            if (auto text = eventHint(static_cast<std::uint16_t>(face.event))) {
-                return text;
+            const auto event = static_cast<std::uint16_t>(face.event);
+            if (auto text = eventHint(event)) {
+                buildings.push_back({.hint = std::move(*text), .house = houseOfEvent(event)});
+                break;
             }
+        }
+    }
+    return buildings;
+}
+
+bool World::questTopic(std::uint32_t event) const {
+    // Talking about it without changing anything: what it would change, what it asks.
+    class DryTalk final : public EventHost {
+    public:
+        explicit DryTalk(const World& world) : m_world(&world) {}
+        void perform(const data::EvtStep& /*step*/) override {}
+        bool compare(std::uint8_t variable, std::int32_t value) override {
+            const World& world = *m_world;
+            switch (static_cast<data::EvtVariable>(variable)) {
+            case data::EvtVariable::QuestBits: {
+                const bool set = world.hasQuestBit(value);
+                if (set && !world.m_maps->quests().at(static_cast<std::size_t>(value)).empty()) {
+                    m_matters = true; // a quest under way
+                }
+                return set;
+            }
+            case data::EvtVariable::Autonotes:
+                return world.hasAutonote(value);
+            // What a quest asks to bring is taken to be brought: a quest under
+            // way shows until it is ended (Sulman's letter: its topic first asks
+            // for the letter).
+            case data::EvtVariable::Inventory:
+            case data::EvtVariable::Gold:
+                return true;
+            default:
+                return false;
+            }
+        }
+        // Only a change that changes something: taking off a bit set, setting one not set.
+        void change(std::uint8_t variable, Change how, std::int32_t value) override {
+            if (static_cast<data::EvtVariable>(variable) == data::EvtVariable::QuestBits &&
+                m_world->hasQuestBit(value) == (how == Change::Subtract)) {
+                m_matters = true;
+            }
+        }
+        bool hasSkill(std::uint8_t /*skill*/, std::uint8_t /*mastery*/, std::int32_t /*level*/) override {
+            return false;
+        }
+        void choosePlayer(std::uint8_t /*who*/) override {}
+        std::size_t random(std::size_t /*count*/) override { return 0; }
+        [[nodiscard]] bool matters() const noexcept { return m_matters; }
+
+    private:
+        const World* m_world;
+        bool m_matters = false;
+    };
+    DryTalk host(*this);
+    EventVM vm(m_maps->talk().events, host);
+    auto state = vm.start(static_cast<std::uint16_t>(event));
+    while (state == EventVM::State::Question) {
+        state = vm.answer(false);
+    }
+    return host.matters();
+}
+
+std::optional<std::uint32_t> World::houseOfEvent(std::uint16_t event) const {
+    for (const auto& step : m_script.events.event(event)) {
+        if (step.op == static_cast<std::uint8_t>(data::EvtOp::SpeakInHouse) && step.args.size() == 4) {
+            return uint32At(step, 0);
         }
     }
     return std::nullopt;
@@ -1033,14 +1092,15 @@ const data::House* World::house() const noexcept {
 }
 
 std::vector<const data::Npc*> World::people() const {
+    return m_house ? peopleOf(*m_house) : std::vector<const data::Npc*>{};
+}
+
+std::vector<const data::Npc*> World::peopleOf(std::uint32_t number) const {
     std::vector<const data::Npc*> people;
-    if (!m_house) {
-        return people;
-    }
     for (const auto& npc : m_maps->npcs().npcs()) {
         const auto moved = m_npcHouses.find(npc.number);
         const auto house = moved != m_npcHouses.end() ? moved->second : npc.house;
-        if (house != 0 && house == *m_house) {
+        if (house != 0 && house == number) {
             people.push_back(&npc);
         }
     }

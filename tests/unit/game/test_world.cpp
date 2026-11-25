@@ -71,6 +71,8 @@ public:
     mm6r::game::MapScript talkScript;
     [[nodiscard]] const mm6r::data::NpcTable& npcs() const noexcept override { return npcTable; }
     [[nodiscard]] const mm6r::data::NumberedText& topics() const noexcept override { return topicTable; }
+    mm6r::data::NumberedText questTable;
+    [[nodiscard]] const mm6r::data::NumberedText& quests() const noexcept override { return questTable; }
     [[nodiscard]] const mm6r::game::MapScript& talk() const noexcept override { return talkScript; }
 
     mm6r::data::ItemTable itemTable;
@@ -336,8 +338,11 @@ TEST_CASE("World clicks the faces of buildings and decorations with events") {
     CHECK(world.pointed(eye, {-1.0f, 0.0f, 0.0f}, 384.0f).distance == doctest::Approx(200.0f));
     CHECK(world.pointed(eye, {0.0f, 1.0f, 0.0f}, 384.0f).distance == std::numeric_limits<float>::infinity());
     // The building at a place of the map, from above (the minimap).
-    CHECK(world.buildingHintAt({0.0f, 50.0f}) == "Shop");
-    CHECK_FALSE(world.buildingHintAt({0.0f, 150.0f}).has_value());
+    const auto shop = world.buildingsAt({0.0f, 50.0f});
+    REQUIRE(shop.size() == 1);
+    CHECK(shop[0].hint == "Shop");
+    CHECK_FALSE(shop[0].house.has_value());
+    CHECK(world.buildingsAt({0.0f, 150.0f}).empty());
     CHECK(world.act(eye, {1.0f, 0.0f, 0.0f}, 384.0f));
     CHECK(world.takeMessages() == std::vector<std::string>{"Well"});
 }
@@ -1504,4 +1509,100 @@ TEST_CASE("World sees the outdoor map about the party with every step") {
     CHECK(seen->at(at.x, at.y) == mm6r::game::ExploredMap::Seen::Fully);
     world.setExplored("outd3.odm", mm6r::game::ExploredMap(88));
     CHECK(world.explored("outd3.odm") != nullptr);
+}
+
+TEST_CASE("World names every building under a place of the map, and the houses the party has been in") {
+    using mm6r::data::EvtOp;
+    using mm6r::data::EvtVariable;
+    FakeMaps maps;
+    // A tavern (event 6) and a house over it (event 7), both standing at 0, 0.
+    const auto building = [](std::int32_t top, std::int16_t event) {
+        mm6r::data::OdmModel model;
+        model.vertices = {{0, -100, top - 100}, {0, 100, top - 100}, {0, 100, top}, {0, -100, top}};
+        mm6r::data::OdmFace door;
+        door.vertices = {0, 1, 2, 3};
+        door.normal = {65536, 0, 0};
+        door.attributes = mm6r::data::OdmFace::kClickable;
+        door.event = event;
+        model.faces = {door};
+        return model;
+    };
+    maps.models = {building(100, 6), building(300, 7)};
+    maps.houseTable = mm6r::data::HouseTable::parse(
+        mm6r::data::TabTable::parse("92\t92\tTavern\tE3\t1\tThe Inn\tAndover\tKeeper\r\n"
+                                    "93\t93\tHouse R1\tE3\t1\tHome\t\t\r\n",
+                                    "2DEvents.txt")
+            .value());
+    std::vector<std::byte> bytes;
+    addRecord(bytes, 6, 0, EvtOp::SpeakInHouse, {92, 0, 0, 0});
+    addRecord(bytes, 7, 0, EvtOp::SpeakInHouse, {93, 0, 0, 0});
+    maps.scripts.emplace_back(
+        "oute3", mm6r::game::MapScript{.events = mm6r::data::EvtScript::parse(bytes, "oute3.evt").value(),
+                                       .strings = {}});
+    // Topic 1 gives quest 90; topic 2 only talks; topic 3 asks about quest 90
+    // (under way once given); topic 4 thanks for quest 91, done.
+    constexpr int kBits = static_cast<int>(EvtVariable::QuestBits);
+    std::vector<std::byte> talk;
+    addRecord(talk, 1, 0, EvtOp::Add, {kBits, 90, 0, 0, 0});
+    addRecord(talk, 2, 0, EvtOp::ShowMessage, {0, 0, 0, 0});
+    addRecord(talk, 3, 0, EvtOp::Compare, {kBits, 90, 0, 0, 0, 2});
+    addRecord(talk, 3, 1, EvtOp::Exit, {0});
+    addRecord(talk, 3, 2, EvtOp::ShowMessage, {0, 0, 0, 0});
+    addRecord(talk, 4, 0, EvtOp::Compare, {kBits, 91, 0, 0, 0, 2});
+    addRecord(talk, 4, 1, EvtOp::Add, {kBits, 91, 0, 0, 0});
+    addRecord(talk, 4, 2, EvtOp::ShowMessage, {0, 0, 0, 0});
+    maps.talkScript = {.events = mm6r::data::EvtScript::parse(talk, "global.evt").value(), .strings = {""}};
+    maps.questTable = mm6r::data::NumberedText::parse(
+        mm6r::data::TabTable::parse("90\tBring the letter.\r\n91\t\r\n", "Quests.txt").value());
+    World world(maps, kTravel);
+    REQUIRE(world.enter("oute3.odm", {}).ok());
+    const auto both = world.buildingsAt({0.0f, 0.0f});
+    REQUIRE(both.size() == 2);
+    CHECK(both[0].hint == "The Inn");
+    CHECK(both[0].house == 92U);
+    CHECK(both[1].hint == "Home");
+    CHECK(both[1].house == 93U);
+    CHECK_FALSE(world.visited(93));
+    world.runEvent(7);
+    REQUIRE(world.house() != nullptr);
+    world.leaveHouse();
+    CHECK(world.visited(93));
+    CHECK(world.questTopic(1));       // gives a quest
+    CHECK_FALSE(world.questTopic(2)); // talk
+    CHECK_FALSE(world.questTopic(3)); // asks about a quest not given
+    world.setQuestBits({90, 91});
+    CHECK(world.questTopic(3));       // a quest under way
+    CHECK_FALSE(world.questTopic(4)); // done: only thanks
+}
+
+TEST_CASE("game: the topics of New Sorpigal's tavern about quests, for a party just started" *
+          doctest::skip(!mm6r::test::hasData())) {
+    const auto maps = mm6r::game::LodMapSource::open(*mm6r::test::dataPath());
+    REQUIRE(maps.ok());
+    World world(maps.value(), kTravel);
+    REQUIRE(world.enterAtStart("oute3.odm").ok());
+    world.setQuestBits({81}); // Show Sulman's letter to Andover Potbello
+    const auto topicNamed = [&](std::string_view person, std::string_view title) -> std::uint32_t {
+        for (const auto& npc : maps.value().npcs().npcs()) {
+            if (npc.name == person) {
+                for (const auto topic : world.topicsOf(npc)) {
+                    if (topic != 0 && world.topic(topic) == title) {
+                        return topic;
+                    }
+                }
+            }
+        }
+        return 0;
+    };
+    const auto letter = topicNamed("Andover Potbello", "The Letter");
+    const auto moon = topicNamed("Maria", "The Howling Moon");
+    REQUIRE(letter != 0);
+    REQUIRE(moon != 0);
+    MESSAGE("The Letter ", letter, ": ", world.questTopic(letter), "; The Howling Moon ", moon, ": ",
+            world.questTopic(moon));
+    CHECK(world.questTopic(letter));
+    CHECK_FALSE(world.questTopic(moon));
+    // The letter shown: its bit off, the next (Bring it to Wilbur Humphrey) on.
+    world.setQuestBits({82});
+    CHECK_FALSE(world.questTopic(letter));
 }

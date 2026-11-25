@@ -159,10 +159,26 @@ public:
         float distance = 0.0f;
     };
     [[nodiscard]] Pointed pointed(Vec3 eye, Vec3 direction, float reach) const;
-    // The hint of the building of the current outdoor map standing at `place`
-    // (map units, x and y): of the first clickable face with a hint of a model
-    // whose footprint holds it (the door of a house: its name); nullopt if none.
-    [[nodiscard]] std::optional<std::string> buildingHintAt(Vec2 place) const;
+    // The buildings of the current outdoor map standing at `place` (map
+    // units, x and y; a tavern under the houses above it too), each by the
+    // first clickable face with a hint of a model whose footprint holds it:
+    // that hint (the door of a house: its name) and the house it lets the
+    // party into, if any.
+    struct Building {
+        std::string hint;
+        std::optional<std::uint32_t> house;
+    };
+    [[nodiscard]] std::vector<Building> buildingsAt(Vec2 place) const;
+    // Whether topic `event` (global.evt) is about a quest now: talking about
+    // it would change a quest bit, set or take one off that is not so (give a
+    // quest or end one), or it asks about
+    // a quest bit set that the book of quests shows (a quest under way).
+    // Found by running it without changing anything, what it asks to be
+    // brought (items, gold) taken to be brought; a finished quest, whose topic
+    // only thanks, is not.
+    [[nodiscard]] bool questTopic(std::uint32_t event) const;
+    // Whether the party has been in house `number` (2DEvents.txt).
+    [[nodiscard]] bool visited(std::uint32_t number) const { return m_visited.contains(number); }
 
     // An item lying on the map (its objects): its number in ITEMS.TXT, its
     // object kind in dobjlist.bin (that of the item where the map gives
@@ -274,6 +290,8 @@ public:
     // The people in the house the party is in (none outside one): those of
     // NPCdata.txt who live there, as events moved them (MoveNpc).
     [[nodiscard]] std::vector<const data::Npc*> people() const;
+    // The people living in house `number`, as events moved them.
+    [[nodiscard]] std::vector<const data::Npc*> peopleOf(std::uint32_t number) const;
     // The events `npc` talks about: theirs in NPCdata.txt as events changed
     // them (SetNpcTopic); 0 for none.
     [[nodiscard]] std::array<std::uint32_t, 3> topicsOf(const data::Npc& npc) const;
@@ -336,6 +354,8 @@ private:
     // The hint of event `event` of the map's script: the name of the house
     // it lets the party into, or its Hint record.
     [[nodiscard]] std::optional<std::string> eventHint(std::uint16_t event) const;
+    // The house event `event` lets the party into (SpeakInHouse); nullopt if none.
+    [[nodiscard]] std::optional<std::uint32_t> houseOfEvent(std::uint16_t event) const;
     // What the ray meets first within `distance`; an item within `feet` of
     // the eye is met by the column from it up past the eyes, any other by
     // its own height.
@@ -395,6 +415,7 @@ private:
     Party m_party;
     std::map<std::uint32_t, std::array<std::uint32_t, 3>> m_npcTopics; // by person, as SetNpcTopic left them
     std::map<std::uint32_t, std::uint32_t> m_npcHouses;                // by person, as MoveNpc left them
+    std::set<std::uint32_t> m_visited;                                 // the houses the party has been in
     std::optional<std::uint32_t> m_house;                              // its number in 2DEvents.txt
     // Of the shops, by house and stock.
     std::map<std::pair<std::uint32_t, Stock>, std::vector<rules::CharacterItem>> m_goods;
