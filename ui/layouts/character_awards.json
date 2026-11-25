@@ -32,6 +32,7 @@
         ]},
         {"type": "panel", "id": "dollPanel", "offset": [460, 0], "size": [150, 344], "origin": [482, 8], "children": [
           {"type": "image", "id": "doll", "image": "backdoll", "offset": [482, 8], "size": [150, 344], "crop": [15, 22, 150, 312]},
+          {"type": "bevel", "id": "dollEdge", "offset": [482, 8], "size": [150, 344], "thickness": 3, "concave": true},
           {"type": "image", "imageFrom": "doll.body", "offset": [495, 51], "natural": true},
           {"type": "image", "imageFrom": "doll.arm", "offsetFrom": "doll.arm.at", "natural": true, "visibleIf": "{doll.arm.at}"},
           {"type": "image", "imageFrom": "doll.3.icon", "offsetFrom": "doll.3.at", "natural": true},

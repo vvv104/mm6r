@@ -214,10 +214,12 @@ void Painter::draw(render::Canvas& canvas, const std::vector<Placed>& placed, fl
                 return more >= 0.0f ? (0xFFFFFF00U | alpha) : alpha;
             };
             const int lines = std::max(1, static_cast<int>(std::lround(node.thickness * scale)));
+            // Concave: sunk into the face, the surface turning inwards instead.
+            const float sense = node.concave ? -1.0f : 1.0f;
             for (int i = 0; i < lines; ++i) {
                 const float across = (static_cast<float>(i) + 0.5f) / static_cast<float>(lines);
                 const float angle = (1.0f - across) * (std::numbers::pi_v<float> / 2.0f); // from the face to the edge
-                const float out = std::sin(angle);
+                const float out = sense * std::sin(angle);
                 const float up = std::cos(angle);
                 const float at = static_cast<float>(i);
                 const float w = p.size.x - (2.0f * at);

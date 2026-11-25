@@ -38,7 +38,7 @@ struct Node {
     // A Bevel rounds the edge of its box off towards the viewer, `thickness`
     // units wide inwards (a quarter round lit from the top left, the sunken
     // frames of the original turned out), the sides meeting on the
-    // diagonals of the corners.
+    // diagonals of the corners; `concave`: sunk like those frames instead.
     enum class Type : std::uint8_t { Panel, Image, Label, Button, Stack, Bar, Grid, Arc, Ring, Bevel };
     enum class Align : std::uint8_t { Left, Center, Right };
 
@@ -55,7 +55,7 @@ struct Node {
     std::string offsetFrom; // a binding giving "x,y" in place of `offset`; empty: none
     bool natural = false;   // an Image drawn at its icon's size (times the scale), not `size`
     bool oval = false;      // an Image or Button shown as the oval inscribed in it, without corners
-    bool concave = false;   // a Ring sunk as a groove instead of raised
+    bool concave = false;   // a Ring or a Bevel sunk instead of raised
     // An Image of only this part of its icon: x, y, width, height in its pixels;
     // nullopt: all of it.
     std::optional<std::array<float, 4>> crop;
