@@ -138,6 +138,13 @@ TEST_CASE("a panel counts its children's offsets from its origin") {
     CHECK(placed[2].position == Vec2(936.0f + 26.0f, 16.0f + 86.0f));
 }
 
+TEST_CASE("parseLayout reads a bevel") {
+    const auto root = parseLayout(R"({"children": [{"type": "bevel", "thickness": 4}]})", "bevel.json").value();
+    REQUIRE(root.children.size() == 1);
+    CHECK(root.children[0].type == mm6r::ui::Node::Type::Bevel);
+    CHECK(root.children[0].thickness == doctest::Approx(4.0f));
+}
+
 TEST_CASE("a size below 0 is the parent's less that") {
     const auto root = parseLayout(R"({"children": [{"type": "panel", "size": [-150, 344]}]})", "wide.json").value();
     const auto placed = arrange(root, Vec2(0.0f), Vec2(1280.0f, 720.0f), 1.5f, model({}));

@@ -196,6 +196,35 @@ void Painter::draw(render::Canvas& canvas, const std::vector<Placed>& placed, fl
         case Node::Type::Arc:
             drawArc(canvas, p, scale, bindings);
             break;
+        case Node::Type::Bevel: {
+            // The sunken frames inside turned over: at the top and left a
+            // light rim and inside it a dark step down to the face, at the
+            // bottom and right a dark rim and inside it a light step; a line
+            // a pixel, the rim fading inwards.
+            const int lines = std::max(2, static_cast<int>(std::lround(node.thickness * scale)));
+            const int step = std::max(1, static_cast<int>(std::lround(scale)));
+            for (int i = 0; i < lines; ++i) {
+                u32 topLeft = 0;
+                u32 bottomRight = 0;
+                if (i < lines - step) {
+                    const float fade =
+                        1.0f - (static_cast<float>(i) / static_cast<float>(lines - step)) * 0.6f;
+                    topLeft = 0xFFFFFF00U | static_cast<u32>(std::lround(170.0f * fade));
+                    bottomRight = static_cast<u32>(std::lround(200.0f * fade));
+                } else {
+                    topLeft = 150U;
+                    bottomRight = 0xFFFFFF00U | 110U;
+                }
+                const float at = static_cast<float>(i);
+                const float w = p.size.x - (2.0f * at);
+                const float h = p.size.y - (2.0f * at);
+                canvas.fill(p.position + Vec2(at, at), Vec2(w, 1.0f), topLeft);
+                canvas.fill(p.position + Vec2(at, at + 1.0f), Vec2(1.0f, h - 2.0f), topLeft);
+                canvas.fill(p.position + Vec2(at, p.size.y - at - 1.0f), Vec2(w, 1.0f), bottomRight);
+                canvas.fill(p.position + Vec2(p.size.x - at - 1.0f, at + 1.0f), Vec2(1.0f, h - 2.0f), bottomRight);
+            }
+            break;
+        }
         case Node::Type::Ring: {
             const auto width = static_cast<u32>(std::max(1.0f, std::round(p.size.x)));
             const auto height = static_cast<u32>(std::max(1.0f, std::round(p.size.y)));

@@ -17,6 +17,7 @@ namespace {
 
 constexpr std::array<std::pair<std::string_view, Node::Type>, 10> kTypes = {{
     {"ring", Node::Type::Ring},
+    {"bevel", Node::Type::Bevel},
     {"arc", Node::Type::Arc},
     {"grid", Node::Type::Grid},
     {"bar", Node::Type::Bar},
