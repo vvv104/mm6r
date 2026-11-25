@@ -21,7 +21,13 @@
     "daysPerMonth": 28,
     "monthsPerYear": 12,
     "firstYear": 1165,
-    "firstWeekday": 1
+    "firstWeekday": 1,
+    "moon": [
+      {"from": 1, "text": 150, "picture": "MOON_NEW"}, {"from": 4, "text": 171, "picture": "MOON_4"},
+      {"from": 8, "text": 102, "picture": "MOON_2"}, {"from": 11, "text": 169, "picture": "MOON_3"},
+      {"from": 15, "text": 92, "picture": "MOON_FUL"}, {"from": 18, "text": 169, "picture": "MOON_3"},
+      {"from": 22, "text": 102, "picture": "MOON_2"}, {"from": 25, "text": 171, "picture": "MOON_4"}
+    ]
   },
   "newGame": {
     "map": "oute3.odm",

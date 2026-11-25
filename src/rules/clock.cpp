@@ -46,7 +46,35 @@ Result<Clock> parseClock(std::string_view json, std::string_view source) {
         }
         *field.target = value->get<int>();
     }
+    if (const auto moon = clock->find("moon"); moon != clock->end()) {
+        const auto at = std::format("{}: clock.moon", source);
+        if (!moon->is_array()) {
+            return makeError("an array is required", at);
+        }
+        for (const auto& phase : *moon) {
+            const int before = result.moon.empty() ? 0 : result.moon.back().from;
+            if (!phase.is_object() || !phase.contains("from") || !phase["from"].is_number_integer() ||
+                !phase.contains("text") || !phase["text"].is_number_integer() || !phase.contains("picture") ||
+                !phase["picture"].is_string() || phase["from"].get<int>() <= before ||
+                (result.moon.empty() && phase["from"].get<int>() != 1)) {
+                return makeError("phases from day 1, each later, with from, text and picture are required", at);
+            }
+            result.moon.push_back({.from = phase["from"].get<int>(),
+                                   .text = phase["text"].get<int>(),
+                                   .picture = phase["picture"].get<std::string>()});
+        }
+    }
     return result;
+}
+
+const Clock::MoonPhase* moonOn(const Clock& clock, int day) noexcept {
+    const Clock::MoonPhase* found = nullptr;
+    for (const auto& phase : clock.moon) {
+        if (phase.from <= day) {
+            found = &phase;
+        }
+    }
+    return found;
 }
 
 Result<Clock> loadClock(const std::filesystem::path& file) {

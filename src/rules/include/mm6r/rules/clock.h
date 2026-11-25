@@ -3,7 +3,9 @@
 #include "mm6r/core/result.h"
 
 #include <filesystem>
+#include <string>
 #include <string_view>
+#include <vector>
 
 namespace mm6r::rules {
 
@@ -19,11 +21,24 @@ struct Clock {
     int monthsPerYear = 0;
     int firstYear = 0;
     int firstWeekday = 0;
+    // The moon's phases by the day of the month (measured: the original's
+    // Time in Enroth): each from its day on (the first from day 1), its
+    // name (GLOBAL.TXT) and its picture (icons.lod).
+    struct MoonPhase {
+        int from = 1;
+        int text = 0;
+        std::string picture;
+    };
+    std::vector<MoonPhase> moon;
 };
 
+// The moon's phase on `day` of a month (1-based); null without phases.
+[[nodiscard]] const Clock::MoonPhase* moonOn(const Clock& clock, int day) noexcept;
+
 // Reads `clock` from the text of a rules file; every field is required, the
-// pace, the days and the months positive, the weekday 0..6. `source` names
-// the file in errors.
+// pace, the days and the months positive, the weekday 0..6; `moon`, if
+// there, the phases from day 1 on, each a later day than the one before.
+// `source` names the file in errors.
 [[nodiscard]] core::Result<Clock> parseClock(std::string_view json, std::string_view source);
 
 [[nodiscard]] core::Result<Clock> loadClock(const std::filesystem::path& file);

@@ -37,10 +37,37 @@ TEST_CASE("parseClock names what is wrong") {
     CHECK_FALSE(loadClock("no/such/rules.json").ok());
 }
 
+TEST_CASE("parseClock reads the moon's phases by the day of the month") {
+    const auto clock = parseClock(R"({"clock": {"gameSecondsPerRealSecond": 30, "daysPerMonth": 28,
+        "monthsPerYear": 12, "firstYear": 1165, "firstWeekday": 1,
+        "moon": [{"from": 1, "text": 150, "picture": "MOON_NEW"}, {"from": 4, "text": 171, "picture": "MOON_4"}]}})",
+                                  "moon.json");
+    REQUIRE(clock.ok());
+    REQUIRE(mm6r::rules::moonOn(clock.value(), 3) != nullptr);
+    CHECK(mm6r::rules::moonOn(clock.value(), 3)->picture == "MOON_NEW");
+    CHECK(mm6r::rules::moonOn(clock.value(), 4)->text == 171);
+    CHECK(mm6r::rules::moonOn(clock.value(), 28)->picture == "MOON_4");
+    CHECK_FALSE(parseClock(R"({"clock": {"gameSecondsPerRealSecond": 30, "daysPerMonth": 28,
+        "monthsPerYear": 12, "firstYear": 1165, "firstWeekday": 1,
+        "moon": [{"from": 2, "text": 150, "picture": "MOON_NEW"}]}})",
+                           "late.json")
+                    .ok());
+}
+
 TEST_CASE("rules/mm6.json has the measured pace of the clock") {
     const auto clock = loadClock(std::filesystem::path(MM6R_RULES_DIR) / "mm6.json");
     REQUIRE(clock.ok());
     CHECK(clock.value().gameSecondsPerRealSecond == doctest::Approx(30.0f));
     CHECK(clock.value().daysPerMonth == 28);
     CHECK(clock.value().firstWeekday == 1); // 1 January 1165 is a Monday
+    // Measured in the original's Time in Enroth: by the day of the month.
+    const auto& measured = clock.value();
+    CHECK(mm6r::rules::moonOn(measured, 1)->picture == "MOON_NEW");
+    CHECK(mm6r::rules::moonOn(measured, 7)->picture == "MOON_4");
+    CHECK(mm6r::rules::moonOn(measured, 10)->picture == "MOON_2");
+    CHECK(mm6r::rules::moonOn(measured, 14)->picture == "MOON_3");
+    CHECK(mm6r::rules::moonOn(measured, 17)->picture == "MOON_FUL");
+    CHECK(mm6r::rules::moonOn(measured, 21)->picture == "MOON_3");
+    CHECK(mm6r::rules::moonOn(measured, 24)->picture == "MOON_2");
+    CHECK(mm6r::rules::moonOn(measured, 28)->picture == "MOON_4");
 }
