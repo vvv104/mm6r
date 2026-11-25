@@ -34,6 +34,7 @@ struct HouseContent {
     std::size_t selected = 0;
     std::string message; // what was last said, or empty
     std::string exit;    // "Exit Building"
+    bool exitLit = false; // the way out under the pointer: lit as a choice is, none of them lit
     // Which of the screen's portraits to show, in order (all the people
     // until one is picked, then that one), and the name over each
     // ("Aaron the Stablemaster").

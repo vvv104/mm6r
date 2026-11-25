@@ -191,7 +191,7 @@ void HouseScreen::draw(render::Canvas& canvas, IVec2 viewport, const assets::Fon
     for (std::size_t i = 0; !content.boxOpen && i < content.choices.size(); ++i) {
         const float top = y;
         y = drawLines(canvas, font, fontTexture, content.choices[i], columnLeft, column, y, textScale,
-                      i == content.selected ? kSelected : kWhite, Side::Right);
+                      i == content.selected && !content.exitLit ? kSelected : kWhite, Side::Right);
         m_areas.push_back({.position = {columnLeft, top},
                            .size = {column, y - top},
                            .what = {.kind = HouseHit::Kind::Choice, .index = i}});
@@ -204,8 +204,8 @@ void HouseScreen::draw(render::Canvas& canvas, IVec2 viewport, const assets::Fon
         m_areas.push_back({.position = {columnLeft, exitTop},
                            .size = {column, lineHeight},
                            .what = {.kind = HouseHit::Kind::Exit}});
-        drawLines(canvas, font, fontTexture, content.exit, columnLeft, column, exitTop, textScale, kWhite,
-                  Side::Right);
+        drawLines(canvas, font, fontTexture, content.exit, columnLeft, column, exitTop, textScale,
+                  content.exitLit ? kSelected : kWhite, Side::Right);
     }
 
     // What was last said, over the bottom of the picture in its middle.

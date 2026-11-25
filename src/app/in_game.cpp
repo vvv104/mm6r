@@ -1327,6 +1327,7 @@ HouseContent InGame::houseContent(const std::vector<Choice>& list) {
         const auto& talk = m_maps->talk().strings;
         content.notice = kNotMemberTalk < talk.size() ? talk[kNotMemberTalk] : std::string();
     }
+    content.exitLit = m_houseScreen && m_houseScreen->hit(m_pointer).kind == HouseHit::Kind::Exit;
     // Of several people, the one talked to is left for them all.
     content.exit = backToPeople() && m_characterWindow ? m_characterWindow->strings().get("house.back")
                                                        : std::string(m_maps->text().at(kExitBuildingText));
