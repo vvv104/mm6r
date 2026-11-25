@@ -43,7 +43,7 @@ struct Node {
     Vec2 anchor{0.0f};      // point of the parent, 0..1 each way (0, 0 top left)
     Vec2 pivot{0.0f};       // point of the node put on it, 0..1 each way
     Vec2 offset{0.0f};      // from there, in units
-    Vec2 size{0.0f};        // in units; 0 each way: the parent's
+    Vec2 size{0.0f};        // in units; 0 each way: the parent's, below 0: the parent's less that
     std::string image;      // an icon of icons.lod (Image, Button)
     std::string imageFrom;  // a binding that names the icon in place of `image`; empty: none
     bool colorKey = false;  // the icon's palette index 0 is transparent though not flagged

@@ -217,8 +217,14 @@ float place(const Node& node, Vec2 parentPosition, Vec2 parentSize, float scale,
     if (!shown(node, bindings)) {
         return stackTop.value_or(parentPosition.y);
     }
-    const Vec2 size(node.size.x > 0.0f ? node.size.x * scale : parentSize.x,
-                    node.size.y > 0.0f ? node.size.y * scale : parentSize.y);
+    // 0 each way: the parent's; below 0: the parent's less that.
+    const auto along = [&](float units, float parent) {
+        if (units > 0.0f) {
+            return units * scale;
+        }
+        return parent + (units * scale);
+    };
+    const Vec2 size(along(node.size.x, parentSize.x), along(node.size.y, parentSize.y));
     Vec2 offset = node.offset;
     if (!node.offsetFrom.empty() && bindings) {
         if (const auto value = bindings(node.offsetFrom)) {

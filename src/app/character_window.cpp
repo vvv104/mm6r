@@ -57,9 +57,11 @@ core::Result<std::unique_ptr<CharacterWindow>> CharacterWindow::open(const asset
 
 void CharacterWindow::draw(render::Canvas& canvas, IVec2 viewport, const ui::Bindings& bindings) {
     const Vec2 screen(static_cast<float>(viewport.x), static_cast<float>(viewport.y));
+    // Across the whole screen at the original's scale of its height (the
+    // pages stretch to its width, 06).
     const float scale = screen.y / kFrame.y;
-    const Vec2 size = kFrame * scale;
-    const Vec2 position((screen.x - size.x) / 2.0f, 0.0f);
+    const Vec2 size = screen;
+    const Vec2 position(0.0f);
     m_position = position;
     m_scale = scale;
     // The awards from the first shown on: award.<n> is awards.<top + n>.
