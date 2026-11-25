@@ -24,7 +24,7 @@ constexpr float kTop = 30.0f;
 // further left (not a piece of the bottom clasp, of another shape), coloured
 // as the column left of the corner.
 constexpr u32 kCoverFrom = 334;
-constexpr float kCover = 10.0f;
+constexpr float kCover = 5.0f;
 constexpr u32 kCornerX = 400;
 constexpr u32 kPlainShift = 120;
 constexpr u32 kLitRows = 3;
