@@ -153,43 +153,34 @@ void HouseScreen::draw(render::Canvas& canvas, IVec2 viewport, const assets::Fon
         return;
     }
 
-    // The people in a column at the top right, against the right edge, each
-    // with the name over the portrait.
+    // The people, each with the name under the portrait as in the original,
+    // and below them a notice and the choices, or what is said while a box is
+    // open: a column against the right edge, in the middle of the height
+    // between the house's name and the way out (a window without a frame).
+    // Where the texts would not fit, without the gaps between them, and if
+    // that is not enough smaller, still in whole pixels of the font (the font
+    // rounded up to the next multiple is taller than the screen grows).
     const float right = frame.x - margin;
     const float column = std::min(frame.x * 0.4f, kColumnWidth * scale);
     const float columnLeft = right - column;
-    // Below the row of the name at the top of the screen.
-    float y = kTopRow * scale;
-    for (std::size_t n = 0; n < content.portraits.size(); ++n) {
-        const auto index = content.portraits[n];
-        if (index >= m_portraits.size()) {
-            continue;
-        }
-        if (n < content.names.size()) {
-            y = drawLines(canvas, font, fontTexture, content.names[n], columnLeft, column, y, textScale,
-                          kOwner, Side::Right);
-        }
-        const auto& portrait = m_portraits[index];
-        const IVec2 pixels = portrait.valid() ? portrait.size() : kPortraitSize;
-        const Vec2 size{static_cast<float>(pixels.x) * scale, static_cast<float>(pixels.y) * scale};
-        const Vec2 at{right - size.x, y};
-        const std::array<render::Canvas::Quad, 1> quad{render::Canvas::Quad{.position = at, .size = size}};
-        if (portrait.valid()) {
-            canvas.draw(portrait, quad);
-        } else {
-            canvas.fill(at, size, kNoPortrait);
-        }
-        m_areas.push_back(
-            {.position = at, .size = size, .what = {.kind = HouseHit::Kind::Portrait, .index = index}});
-        y += size.y + margin;
-    }
-    // Below them, against the same edge, a notice and the choices, or what
-    // is said while a box is open; where they would run into the way out
-    // (the font rounded up to the next multiple is taller than the screen
-    // grows), without the gaps between them, and if that is not enough
-    // smaller, still in whole pixels of the font.
-    y += margin;
+    const float top = kTopRow * scale;
     const float exitTop = (frame.y * kPartyTop) - lineHeight - margin;
+    const float bottom = exitTop - margin;
+    const auto linesTall = [&](std::string_view text, float textSize) {
+        return static_cast<float>(font.wrap(text, column, textSize).size()) *
+               (static_cast<float>(font.height()) + kLineGap) * textSize;
+    };
+    const auto portraitSize = [&](std::size_t index) {
+        const IVec2 pixels = m_portraits[index].valid() ? m_portraits[index].size() : kPortraitSize;
+        return Vec2{static_cast<float>(pixels.x) * scale, static_cast<float>(pixels.y) * scale};
+    };
+    float people = 0.0f;
+    for (std::size_t n = 0; n < content.portraits.size(); ++n) {
+        if (content.portraits[n] < m_portraits.size()) {
+            people += portraitSize(content.portraits[n]).y +
+                      (n < content.names.size() ? linesTall(content.names[n], textScale) : 0.0f) + margin;
+        }
+    }
     std::vector<std::string_view> texts;
     if (content.boxOpen && !content.message.empty()) {
         texts.emplace_back(content.message);
@@ -201,22 +192,47 @@ void HouseScreen::draw(render::Canvas& canvas, IVec2 viewport, const assets::Fon
         texts.emplace_back(choice);
     }
     const auto tall = [&](float textSize, float gap) {
-        float height = 0.0f;
+        float height = texts.empty() ? 0.0f : margin;
         for (const auto text : texts) {
-            const auto lines = font.wrap(text, column, textSize);
-            height +=
-                (static_cast<float>(lines.size()) * (static_cast<float>(font.height()) + kLineGap) * textSize) + gap;
+            height += linesTall(text, textSize) + gap;
         }
         return height;
     };
     float columnScale = textScale;
     float gap = margin;
-    if (y + tall(textScale, margin) > exitTop) {
+    if (top + people + tall(textScale, margin) > bottom) {
         gap = 0.0f;
-        if (y + tall(textScale, gap) > exitTop) {
+        if (top + people + tall(textScale, gap) > bottom) {
             columnScale = std::max(1.0f, std::floor(scale));
             gap = margin;
         }
+    }
+    float y = top + std::max(0.0f, (bottom - top - people - tall(columnScale, gap)) / 2.0f);
+    for (std::size_t n = 0; n < content.portraits.size(); ++n) {
+        const auto index = content.portraits[n];
+        if (index >= m_portraits.size()) {
+            continue;
+        }
+        const auto& portrait = m_portraits[index];
+        const Vec2 size = portraitSize(index);
+        const Vec2 at{right - size.x, y};
+        const std::array<render::Canvas::Quad, 1> quad{render::Canvas::Quad{.position = at, .size = size}};
+        if (portrait.valid()) {
+            canvas.draw(portrait, quad);
+        } else {
+            canvas.fill(at, size, kNoPortrait);
+        }
+        m_areas.push_back(
+            {.position = at, .size = size, .what = {.kind = HouseHit::Kind::Portrait, .index = index}});
+        y += size.y;
+        if (n < content.names.size()) {
+            y = drawLines(canvas, font, fontTexture, content.names[n], columnLeft, column, y, textScale, kOwner,
+                          Side::Right);
+        }
+        y += margin;
+    }
+    if (!texts.empty()) {
+        y += margin;
     }
     if (content.boxOpen && !content.message.empty()) {
         y = drawLines(canvas, font, fontTexture, content.message, columnLeft, column, y, columnScale, kWhite,
@@ -229,11 +245,11 @@ void HouseScreen::draw(render::Canvas& canvas, IVec2 viewport, const assets::Fon
         y += gap;
     }
     for (std::size_t i = 0; i < content.choices.size(); ++i) {
-        const float top = y;
+        const float choiceTop = y;
         y = drawLines(canvas, font, fontTexture, content.choices[i], columnLeft, column, y, columnScale,
                       i == content.selected && !content.exitLit ? kSelected : kWhite, Side::Right);
-        m_areas.push_back({.position = {columnLeft, top},
-                           .size = {column, y - top},
+        m_areas.push_back({.position = {columnLeft, choiceTop},
+                           .size = {column, y - choiceTop},
                            .what = {.kind = HouseHit::Kind::Choice, .index = i}});
         y += gap;
     }
@@ -248,12 +264,12 @@ void HouseScreen::draw(render::Canvas& canvas, IVec2 viewport, const assets::Fon
     if (!content.boxOpen && !content.message.empty()) {
         const float width = frame.x * 0.6f;
         const auto lines = font.wrap(content.message, width, textScale);
-        float top = (frame.y * kPartyTop) - (static_cast<float>(lines.size()) * lineHeight) -
-                    (2.0f * margin) - lineHeight;
+        float said = (frame.y * kPartyTop) - (static_cast<float>(lines.size()) * lineHeight) -
+                     (2.0f * margin) - lineHeight;
         for (const auto line : lines) {
-            drawText(canvas, font, fontTexture, line, {(frame.x - font.width(line, textScale)) / 2.0f, top},
+            drawText(canvas, font, fontTexture, line, {(frame.x - font.width(line, textScale)) / 2.0f, said},
                      textScale, kWhite);
-            top += lineHeight;
+            said += lineHeight;
         }
     }
 }
