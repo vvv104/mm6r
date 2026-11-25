@@ -124,11 +124,11 @@ public:
                                              .yaw = static_cast<float>(move->yaw) * 2.0f *
                                                     std::numbers::pi_v<float> / kAngleUnitsPerTurn}};
                 // Through an entrance: shown first (World::atEntrance); out of
-                // a dungeon: asked first (World::leaving).
-                constexpr std::uint8_t kLeaving = 6;
+                // a dungeon, a move naming a dialog: asked first (World::leaving;
+                // Goblinwatch's names 8, the others 6).
                 if (move->entrance != 0 && m_world->m_maps->houses().find(move->entrance) != nullptr) {
                     m_world->m_entrance = World::Entrance{.house = move->entrance, .move = std::move(to)};
-                } else if (move->entrance == 0 && move->dialog == kLeaving) {
+                } else if (move->entrance == 0 && move->dialog != 0 && m_world->indoor() != nullptr) {
                     m_world->m_leaving = std::move(to);
                 } else {
                     m_world->m_move = std::move(to);

@@ -1704,3 +1704,24 @@ TEST_CASE("World asks before the party leaves a dungeon") {
     CHECK(world.mapFile() == "oute3.odm");
     CHECK(world.house() == nullptr);
 }
+
+TEST_CASE("World asks before the party leaves a dungeon whatever dialog its move names") {
+    // Goblinwatch's way out names dialog 8, the others 6.
+    const auto maps = roomWithMove(moveArgs(-1000, 2000, 30, 1024, "OutE3.Odm", 0, 8));
+    World world(maps, kTravel);
+    REQUIRE(world.enter("d01.blv", {}).ok());
+    REQUIRE(world.act({100.0f, 0.0f, 100.0f}, {-1.0f, 0.0f, 0.0f}, 384.0f));
+    CHECK(world.leaving());
+    CHECK(world.mapFile() == "d01.blv");
+}
+
+TEST_CASE("game: the way out of Goblinwatch is asked first" * doctest::skip(!mm6r::test::hasData())) {
+    const auto maps = mm6r::game::LodMapSource::open(*mm6r::test::dataPath());
+    REQUIRE(maps.ok());
+    World world(maps.value(), kTravel);
+    REQUIRE(world.enterAtStart("d01.blv").ok());
+    world.runEvent(51);
+    CHECK(world.leaving());
+    REQUIRE(world.goThrough().ok());
+    CHECK(world.mapFile() == "oute3.odm");
+}

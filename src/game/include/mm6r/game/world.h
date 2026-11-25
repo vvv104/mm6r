@@ -253,7 +253,7 @@ public:
     // house the party is in: the move waits till it goes through; leaving
     // the entrance stays outside.
     [[nodiscard]] bool atEntrance() const noexcept { return m_entrance && m_house == m_entrance->house; }
-    // An event that leads the party out of a dungeon (MoveToMap, its dialog 6)
+    // An event that leads the party out of a dungeon (MoveToMap naming a dialog, no entrance)
     // asks first, as a house without one of 2DEvents.txt (house() has number
     // kWayOut and no picture): the move waits till it goes through.
     static constexpr std::uint32_t kWayOut = 0xFFFFFFFFU;
