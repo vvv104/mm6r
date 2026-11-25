@@ -27,7 +27,8 @@ struct Node {
     // A Grid lays items on cells (14 x 9 of its size): `valueFrom` names the
     // list, whose <list>.count, <list>.<n>.icon and <list>.<n>.cell bindings
     // give each item's icon and top left cell; an item covers the cells of
-    // its icon (rules::shapeOfIcon) and is drawn at its size in their middle.
+    // its icon (rules::shapeOfIcon) and is drawn at its size in their middle,
+    // tinted by the colour of `colors` its <list>.<n>.state names.
     // An Arc is a Bar along the edge of the oval inscribed in its size: on
     // the side `align` names (left or right), `thickness` units wide inwards,
     // `span` degrees above and below the oval's middle, filled from the

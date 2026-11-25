@@ -130,6 +130,11 @@ Result<LodMapSource> LodMapSource::open(const std::filesystem::path& gameDir) {
             things.classNames.emplace_back(name);
         }
     }
+    const auto awards = tableFile(icons.value(), "awards.txt");
+    if (!awards) {
+        return awards.error();
+    }
+    things.awards = data::NumberedText::parse(awards.value());
     const auto merchant = tableFile(icons.value(), "merchant.txt");
     if (!merchant) {
         return merchant.error();
@@ -185,6 +190,11 @@ const ItemBonusTables& MapSource::itemBonuses() const noexcept {
 
 const std::vector<std::string>& MapSource::classNames() const noexcept {
     static const std::vector<std::string> kNone;
+    return kNone;
+}
+
+const data::NumberedText& MapSource::awards() const noexcept {
+    static const data::NumberedText kNone;
     return kNone;
 }
 

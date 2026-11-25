@@ -47,12 +47,15 @@ public:
     // worn: the panel "dollPanel" moved them), if it is on the doll.
     [[nodiscard]] std::optional<Vec2> toDollUnits(Vec2 point) const;
 
-    // Does a command of the window: page.<name> shows that page. Whether it
-    // was the window's.
+    // Does a command of the window: page.<name> shows that page, awards.up
+    // and awards.down scroll the awards by a line. Whether it was the window's.
     bool command(std::string_view command);
 
     // Shows the first page (stats).
-    void reset() noexcept { m_page = 0; }
+    void reset() noexcept {
+        m_page = 0;
+        m_awardsTop = 0;
+    }
     // Shows the next page, after the last the first.
     void nextPage() noexcept {
         m_page = (m_page + 1) % m_pages.size();
@@ -72,6 +75,11 @@ private:
     ui::Strings m_strings;
     ui::Painter m_painter;
     std::vector<ui::Placed> m_placed; // as last drawn
+    // The awards page: the first award shown, how many there are (as last
+    // drawn) and how many lines it shows (its labels of award.<n>).
+    std::size_t m_awardsTop = 0;
+    std::size_t m_awardsCount = 0;
+    std::size_t m_awardLines = 0;
     Vec2 m_position{0.0f};            // of the frame, as last drawn
     float m_scale = 1.0f;
 };

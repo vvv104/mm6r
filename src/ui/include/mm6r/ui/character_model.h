@@ -27,6 +27,7 @@ struct CharacterTexts {
     const Strings* strings = nullptr;                        // our own (N/A)
     std::vector<std::string> bodies;                         // the paper doll's body of each face
     std::vector<std::optional<std::array<int, 2>>> bareArms; // where each body's free arm goes
+    const data::NumberedText* awards = nullptr;              // Awards.txt
 };
 
 // The bindings of the character window (06, 08) for `character` in `year`:
@@ -41,9 +42,11 @@ struct CharacterTexts {
 //   quickSpell                  None (GLOBAL.TXT 153) until spells
 //   attack, damage, shoot, shootDamage  "+2", "5 - 11" (or "5"), N/A without a bow
 //   inventory.count, inventory.<n>.icon, .cell   the items of the bag and their top left cells
+//   inventory.<n>.state         broken, unidentified or empty
 //   doll.body                   the paper doll's body (its face's)
 //   doll.arm, doll.arm.at       its free arm (<body>arm1) and where ("x,y"; none if not known)
 //   doll.<slot>.icon, .at       a worn item drawn on the doll and where ("x,y", ITEMS.TXT)
+//   awards.count, awards.<n>    the awards the character has (Awards.txt), by their bit
 [[nodiscard]] Bindings characterBindings(const rules::CharacterRules& rules, const data::ItemTable& items,
                                          const rules::Character& character, int year,
                                          const CharacterTexts& texts, int lowPercent);

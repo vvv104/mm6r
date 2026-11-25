@@ -53,6 +53,7 @@ TEST_CASE("characterBindings gives the texts and numbers of the character window
     const auto bind = characterBindings(rules, items, c, 1165, texts, 25);
     const auto get = [&](const char* path) { return bind(path).value_or("<none>"); };
     CHECK(get("title") == "Roderick the Paladin");
+    CHECK(get("awards.count") == "0"); // no table given
     CHECK(get("global.144") == "Might");
     CHECK(get("stat.might.now") == "20");
     CHECK(get("stat.might.base") == "17");
@@ -89,6 +90,27 @@ TEST_CASE("characterBindings gives the texts and numbers of the character window
     CHECK(weak("class").value_or("") == "Crusader");
 }
 
+TEST_CASE("characterBindings lists the awards a character has, by their bits") {
+    const auto rules =
+        mm6r::rules::loadCharacterRules(std::filesystem::path(MM6R_RULES_DIR) / "mm6.json").value();
+    const auto items = mm6r::data::ItemTable::parse(mm6r::data::TabTable::parse("", "ITEMS.TXT").value());
+    const auto awards = mm6r::data::NumberedText::parse(
+        mm6r::data::TabTable::parse("A Bit\tAwards\r\n1\tReturned the Prince\r\n64\tJoined the Elemental "
+                                    "Guild\r\n65\tJoined the Self Guild\r\n",
+                                    "Awards.txt")
+            .value());
+    CharacterTexts texts{.global = nullptr, .classNames = {}, .strings = nullptr};
+    texts.awards = &awards;
+    Character c;
+    c.awards[65 / 8] |= 0x80U >> (65 % 8);
+    c.awards[64 / 8] |= 0x80U >> (64 % 8);
+    const auto bind = characterBindings(rules, items, c, 1165, texts, 25);
+    CHECK(bind("awards.count").value_or("") == "2");
+    CHECK(bind("awards.0").value_or("") == "Joined the Elemental Guild");
+    CHECK(bind("awards.1").value_or("") == "Joined the Self Guild");
+    CHECK_FALSE(bind("awards.2").has_value());
+}
+
 TEST_CASE("colourOf picks the colour named by a binding") {
     const auto node = mm6r::ui::parseLayout(R"({"type": "label", "color": "#FFFFFF", "colorFrom": "x.state",
                                   "colors": {"low": "#FF0000"}})",
@@ -116,4 +138,23 @@ TEST_CASE("the layouts of ui/layouts read") {
     }
     CHECK(read > 0);
     CHECK(mm6r::ui::Strings::load(MM6R_LANG_DIR "/en.json").ok());
+}
+
+TEST_CASE("characterBindings tells what of the bag is broken or not identified") {
+    const auto rules =
+        mm6r::rules::loadCharacterRules(std::filesystem::path(MM6R_RULES_DIR) / "mm6.json").value();
+    const auto items = mm6r::data::ItemTable::parse(
+        mm6r::data::TabTable::parse("1\ta\tBlade\t1\tWeapon\tSword\t3d3\t0\r\n", "ITEMS.TXT").value());
+    const CharacterTexts texts{.global = nullptr, .classNames = {}, .strings = nullptr};
+    Character c;
+    c.items = {{.number = 1, .flags = mm6r::rules::kIdentified | mm6r::rules::kBroken},
+               {.number = 1, .flags = 0},
+               {.number = 1, .flags = mm6r::rules::kIdentified}};
+    c.inventory[0] = 1;
+    c.inventory[1] = 2;
+    c.inventory[2] = 3;
+    const auto bind = characterBindings(rules, items, c, 1165, texts, 25);
+    CHECK(bind("inventory.0.state").value_or("?") == "broken");
+    CHECK(bind("inventory.1.state").value_or("?") == "unidentified");
+    CHECK(bind("inventory.2.state").value_or("?").empty());
 }

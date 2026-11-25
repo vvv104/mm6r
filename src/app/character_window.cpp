@@ -2,8 +2,11 @@
 
 #include <algorithm>
 #include <array>
+#include <cstdlib>
+#include <format>
 #include <fstream>
 #include <iterator>
+#include <string>
 #include <utility>
 
 namespace mm6r::app {
@@ -14,7 +17,16 @@ namespace {
 constexpr Vec2 kFrame{640.0f, 480.0f};
 
 // The pages, in the order of the window's buttons.
-constexpr std::array<std::string_view, 3> kPages = {"stats", "skills", "inventory"};
+constexpr std::array<std::string_view, 4> kPages = {"stats", "skills", "inventory", "awards"};
+
+// The lines of the awards page: its labels showing award.<n>.
+std::size_t awardLines(const ui::Node& node) {
+    std::size_t lines = node.text.starts_with("{award.") ? 1 : 0;
+    for (const auto& child : node.children) {
+        lines += awardLines(child);
+    }
+    return lines;
+}
 
 constexpr std::string_view kPageCommand = "page.";
 
@@ -50,8 +62,19 @@ void CharacterWindow::draw(render::Canvas& canvas, IVec2 viewport, const ui::Bin
     const Vec2 position((screen.x - size.x) / 2.0f, 0.0f);
     m_position = position;
     m_scale = scale;
-    m_placed = ui::arrange(m_pages[m_page].second, position, size, scale, bindings);
-    m_painter.draw(canvas, m_placed, scale, m_strings, bindings);
+    // The awards from the first shown on: award.<n> is awards.<top + n>.
+    m_awardsCount = static_cast<std::size_t>(std::atoi(bindings("awards.count").value_or("0").c_str()));
+    m_awardLines = awardLines(m_pages[m_page].second);
+    const ui::Bindings shown = [&bindings, top = m_awardsTop](std::string_view path) -> std::optional<std::string> {
+        constexpr std::string_view kAward = "award.";
+        if (path.starts_with(kAward)) {
+            const auto line = static_cast<std::size_t>(std::atoi(std::string(path.substr(kAward.size())).c_str()));
+            return bindings(std::format("awards.{}", top + line));
+        }
+        return bindings(path);
+    };
+    m_placed = ui::arrange(m_pages[m_page].second, position, size, scale, shown);
+    m_painter.draw(canvas, m_placed, scale, m_strings, shown);
 }
 
 std::optional<std::string> CharacterWindow::commandAt(Vec2 point) const {
@@ -80,6 +103,16 @@ std::optional<Vec2> CharacterWindow::toDollUnits(Vec2 point) const {
 }
 
 bool CharacterWindow::command(std::string_view command) {
+    if (command == "awards.up") {
+        m_awardsTop = m_awardsTop > 0 ? m_awardsTop - 1 : 0;
+        return true;
+    }
+    if (command == "awards.down") {
+        if (m_awardsTop + m_awardLines < m_awardsCount) {
+            ++m_awardsTop;
+        }
+        return true;
+    }
     if (!command.starts_with(kPageCommand)) {
         return false;
     }

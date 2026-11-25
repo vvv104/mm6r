@@ -166,7 +166,16 @@ void Painter::drawGrid(render::Canvas& canvas, const Placed& grid, float scale, 
         const Vec2 size = Vec2(texture->size()) * scale;
         const std::array<render::Canvas::Quad, 1> quad{
             {{.position = corner + ((room - size) / 2.0f), .size = size}}};
-        canvas.draw(*texture, quad);
+        // Tinted by the colour its <list>.<n>.state names in `colors`.
+        u32 tint = 0xFFFFFFFFU;
+        if (const auto state = bindings(at + ".state")) {
+            for (const auto& [named, colour] : grid.node->colors) {
+                if (named == *state) {
+                    tint = colour;
+                }
+            }
+        }
+        canvas.draw(*texture, quad, tint);
     }
 }
 

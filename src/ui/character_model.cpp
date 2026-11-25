@@ -202,8 +202,17 @@ Bindings characterBindings(const rules::CharacterRules& rules, const data::ItemT
             continue;
         }
         if (const auto* kind = items.find(character.items[static_cast<std::size_t>(index) - 1].number)) {
+            const auto& item = character.items[static_cast<std::size_t>(index) - 1];
             v[std::format("inventory.{}.icon", listed)] = kind->picture;
             v[std::format("inventory.{}.cell", listed)] = std::format("{}", cell);
+            // Broken red over not identified green, as the original shows them.
+            std::string state;
+            if ((item.flags & rules::kBroken) != 0) {
+                state = "broken";
+            } else if ((item.flags & rules::kIdentified) == 0) {
+                state = "unidentified";
+            }
+            v[std::format("inventory.{}.state", listed)] = state;
             ++listed;
         }
     }
@@ -227,6 +236,16 @@ Bindings characterBindings(const rules::CharacterRules& rules, const data::ItemT
             v[std::format("doll.{}.at", slot)] = std::format("{},{}", kind->equipX, kind->equipY);
         }
     }
+    // The awards it has, in the order of their bits (measured: four guilds).
+    std::size_t awarded = 0;
+    if (texts.awards != nullptr) {
+        for (std::size_t bit = 0; bit < texts.awards->size(); ++bit) {
+            if (const auto text = texts.awards->at(bit); !text.empty() && character.hasAward(bit)) {
+                v[std::format("awards.{}", awarded++)] = std::string(text);
+            }
+        }
+    }
+    v["awards.count"] = std::format("{}", awarded);
     return [model = std::move(model)](std::string_view path) { return (*model)(path); };
 }
 

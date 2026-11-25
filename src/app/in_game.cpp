@@ -1410,7 +1410,8 @@ void InGame::draw(IVec2 viewport, IVec2 origin) {
                                        .classNames = m_maps->classNames(),
                                        .strings = &m_characterWindow->strings(),
                                        .bodies = m_creationRules.bodies,
-                                       .bareArms = m_creationRules.bareArms};
+                                       .bareArms = m_creationRules.bareArms,
+                                       .awards = &m_maps->awards()};
         constexpr int kLowPercent = 25; // below it a value shows red (open-questions.md)
         const auto& character = m_world.roster().characters.at(m_character);
         auto bindings = ui::characterBindings(m_characterRules, m_maps->items(), character,

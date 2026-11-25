@@ -70,6 +70,8 @@ public:
     [[nodiscard]] virtual const ItemBonusTables& itemBonuses() const noexcept;
     // The names of the classes (Class.txt), by their row from 0 (Knight); none by default.
     [[nodiscard]] virtual const std::vector<std::string>& classNames() const noexcept;
+    // The awards (Awards.txt), by their bit; none by default.
+    [[nodiscard]] virtual const data::NumberedText& awards() const noexcept;
     // What merchants say (Merchant.txt): by row (MerchantRow) and column
     // (MerchantColumn), with %24 the item, %25 its usual price, %27 the price,
     // %28 the merchant's title, %06 the character; none by default.
@@ -112,6 +114,7 @@ public:
     [[nodiscard]] const std::vector<std::string>& classNames() const noexcept override {
         return m_things.classNames;
     }
+    [[nodiscard]] const data::NumberedText& awards() const noexcept override { return m_things.awards; }
     [[nodiscard]] const std::vector<std::vector<std::string>>& merchantPhrases() const noexcept override {
         return m_things.merchant;
     }
@@ -129,6 +132,7 @@ public:
         data::ObjectList objects;
         ItemBonusTables bonuses;
         std::vector<std::string> classNames;
+        data::NumberedText awards;
         std::vector<std::vector<std::string>> merchant;
         data::ChestList chests;
     };
