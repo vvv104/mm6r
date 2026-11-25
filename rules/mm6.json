@@ -138,7 +138,9 @@
       {"type": "Weapon Shop", "shelf": "WEPNTABL", "goods": 6,
        "buys": ["Weapon", "Weapon2", "Weapon1or2", "Missile", "WeaponW"]},
       {"type": "Armor Shop", "shelf": "ARMORY", "goods": 8,
-       "buys": ["Armor", "Shield", "Helm", "Belt", "Cloak", "Gauntlets", "Boots"]},
+       "buys": ["Armor", "Shield", "Helm", "Belt", "Cloak", "Gauntlets", "Boots"],
+       "rows": [{"goods": 4, "equip": ["Armor", "Shield"], "hangFrom": 118, "x": [84, 187, 291, 399]},
+                {"goods": 4, "equip": ["Helm", "Gauntlets"], "standOn": 90, "x": [77, 186, 290, 394]}]},
       {"type": "Magic Shop", "shelf": "MAGSHELF", "goods": 12,
        "buys": ["Ring", "Amulet", "Bottle", "Herb", "Sscroll", "Book", "WeaponW"]},
       {"type": "General Store", "shelf": "GENSHELF", "goods": 12, "general": true}

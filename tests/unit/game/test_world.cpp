@@ -1390,9 +1390,11 @@ TEST_CASE("World: a shop's goods are made once; buying and selling move the item
 
     CHECK(world.buy(shops, 0, 75) == World::Bought::Done);
     CHECK(world.roster().gold == 25);
-    CHECK(world.goods(shops).size() == 5); // kept, less the one bought
+    CHECK(world.goods(shops).size() == 6); // kept, the place of the one bought empty
+    CHECK(world.goods(shops)[0].number == 0);
     CHECK(world.roster().characters[0].inventory[0] == 1);
-    CHECK(world.buy(shops, 0, 75) == World::Bought::NoGold);
+    CHECK(world.buy(shops, 0, 75) == World::Bought::NoItem);
+    CHECK(world.buy(shops, 1, 75) == World::Bought::NoGold);
 
     CHECK(world.sell(0, 14));
     CHECK(world.roster().gold == 39);

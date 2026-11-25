@@ -35,7 +35,7 @@ const render::Texture* ShopView::texture(const std::string& name) {
 }
 
 void ShopView::drawGoods(render::Canvas& canvas, Vec2 position, Vec2 size, std::string_view shelf,
-                         std::span<const std::string> icons) {
+                         std::span<const std::string> icons, std::span<const Spot> spots) {
     m_goods.clear();
     m_bag.reset();
     const auto* board = texture(std::string(shelf));
@@ -52,12 +52,21 @@ void ShopView::drawGoods(render::Canvas& canvas, Vec2 position, Vec2 size, std::
     const bool hanging = icons.size() <= kPerRow;
     const float slot = drawn.x / static_cast<float>(kPerRow);
     for (std::size_t i = 0; i < icons.size(); ++i) {
-        const auto* item = texture(icons[i]);
+        const auto* item = icons[i].empty() ? nullptr : texture(icons[i]);
         if (item == nullptr) {
             m_goods.emplace_back(Vec2(0.0f), Vec2(0.0f));
             continue;
         }
         const Vec2 itemSize = Vec2(item->size()) * scale;
+        if (i < spots.size()) {
+            const auto& spot = spots[i];
+            const float top = spot.hang ? spot.y * scale : (spot.y * scale) - itemSize.y;
+            const Vec2 at(corner.x + (spot.x * scale) - (itemSize.x / 2.0f), corner.y + top);
+            const std::array<render::Canvas::Quad, 1> good{{{.position = at, .size = itemSize}}};
+            canvas.draw(*item, good);
+            m_goods.emplace_back(at, itemSize);
+            continue;
+        }
         const float middle = corner.x + ((static_cast<float>(i % kPerRow) + 0.5f) * slot);
         const float top =
             hanging ? corner.y + (drawn.y * kHangTop)

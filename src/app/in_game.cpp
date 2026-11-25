@@ -781,11 +781,19 @@ void InGame::drawShop(IVec2 viewport) {
     if (m_shopMode == ShopMode::Buy) {
         std::vector<std::string> icons;
         for (const auto& item : m_world.goods(m_shops)) {
-            const auto* known = m_maps->items().find(item.number);
+            const auto* known = item.number != 0 ? m_maps->items().find(item.number) : nullptr;
             icons.push_back(known != nullptr ? known->picture : std::string());
         }
+        // Each at its place, row after row, if the shelf has places.
+        std::vector<ShopView::Spot> spots;
+        for (const auto& row : kind != nullptr ? kind->rows : std::vector<rules::ShopRow>{}) {
+            for (const int x : row.x) {
+                spots.push_back(
+                    {.x = static_cast<float>(x), .y = static_cast<float>(row.y), .hang = row.hang});
+            }
+        }
         m_shopView->drawGoods(*m_canvas, corner, area, kind != nullptr ? kind->shelf : m_shops.guilds.shelf,
-                              icons);
+                              icons, spots);
         m_shopView->drawClose(*m_canvas, scale);
         return;
     }

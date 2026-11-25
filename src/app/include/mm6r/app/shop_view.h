@@ -24,12 +24,21 @@ class ShopView {
 public:
     explicit ShopView(const assets::AssetCatalog& catalog) : m_catalog(&catalog) {}
 
-    // The goods (their icons) on `shelf` (an icon of icons.lod) over the
-    // area at `position` of `size` pixels: the shelf fitted to the area and
-    // centred, the goods at the shelf's scale, up to six a row — one row
-    // hanging from the top of the shelf, two standing on its boards.
+    // Where one of the goods goes on a shelf with places (rules::ShopRow): the
+    // middle of its place across the shelf's picture and the row it hangs
+    // from (its top) or stands on (its bottom), in the picture's pixels.
+    struct Spot {
+        float x = 0.0f;
+        float y = 0.0f;
+        bool hang = false;
+    };
+    // The goods (their icons; an empty one: an empty place) on `shelf` (an
+    // icon of icons.lod) over the area at `position` of `size` pixels: the
+    // shelf fitted to the area and centred, the goods at the shelf's scale,
+    // each at its spot; without spots up to six a row — one row hanging from
+    // the top of the shelf, two standing on its boards.
     void drawGoods(render::Canvas& canvas, Vec2 position, Vec2 size, std::string_view shelf,
-                   std::span<const std::string> icons);
+                   std::span<const std::string> icons, std::span<const Spot> spots = {});
 
     // A bag of 14 x 9 cells over the area, each item (its icon and top left
     // cell) in the middle of the cells it covers.

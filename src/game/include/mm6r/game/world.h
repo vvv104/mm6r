@@ -199,10 +199,11 @@ public:
     void leaveHouse() noexcept { m_house.reset(); }
 
     // The goods of the shop the party is in (rules/shop.h): made the first
-    // time they are asked for, then kept; none outside a shop.
+    // time they are asked for, then kept (an empty place: an item of number
+    // 0); none outside a shop.
     [[nodiscard]] const std::vector<rules::CharacterItem>& goods(const rules::ShopRules& shops);
     // Buys goods(shops)[index] for `price` gold into the bag of the selected
-    // character (where the original puts it); sells the item at `cell` of
+    // character (where the original puts it), its place left empty; sells the item at `cell` of
     // that bag for `price`, false if there is none.
     enum class Bought : std::uint8_t { Done, NoGold, NoRoom, NoItem };
     Bought buy(const rules::ShopRules& shops, std::size_t index, std::int64_t price);

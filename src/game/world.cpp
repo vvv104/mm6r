@@ -581,7 +581,8 @@ const std::vector<rules::CharacterItem>& World::goods(const rules::ShopRules& sh
 World::Bought World::buy(const rules::ShopRules& shops, std::size_t index, std::int64_t price) {
     (void)goods(shops);
     const auto found = m_house ? m_goods.find(*m_house) : m_goods.end();
-    if (found == m_goods.end() || index >= found->second.size() || m_selected >= m_party.characters.size()) {
+    if (found == m_goods.end() || index >= found->second.size() || found->second[index].number == 0 ||
+        m_selected >= m_party.characters.size()) {
         return Bought::NoItem;
     }
     if (m_party.gold < price) {
@@ -595,7 +596,8 @@ World::Bought World::buy(const rules::ShopRules& shops, std::size_t index, std::
         return Bought::NoRoom;
     }
     m_party.gold -= price;
-    found->second.erase(found->second.begin() + static_cast<std::ptrdiff_t>(index));
+    // Its place stays empty, the others where they are (measured).
+    found->second[index] = {};
     return Bought::Done;
 }
 

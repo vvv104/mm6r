@@ -106,12 +106,25 @@ std::vector<CharacterItem> shopStock(const ShopRules& rules, const ShopKind& kin
     if (!goods) {
         return stock;
     }
-    const auto accept = [&](const data::Item& item) { return goods->accepts(item); };
-    for (std::size_t i = 0; i < kind.goods; ++i) {
-        if (auto item = generateItem(tables, goods->level, random, accept)) {
-            item->flags = 1; // identified, as a shop shows its goods
-            stock.push_back(*item);
+    const auto fill = [&](std::size_t count, const ItemFilter& accept) {
+        for (std::size_t i = 0; i < count; ++i) {
+            auto item = generateItem(tables, goods->level, random, accept);
+            if (item) {
+                item->flags = 1; // identified, as a shop shows its goods
+            }
+            stock.push_back(item.value_or(CharacterItem{}));
         }
+    };
+    if (kind.rows.empty()) {
+        fill(kind.goods, [&](const data::Item& item) { return goods->accepts(item); });
+        return stock;
+    }
+    for (const auto& row : kind.rows) {
+        fill(row.goods, [&](const data::Item& item) {
+            return goods->accepts(item) && std::ranges::any_of(row.equip, [&](const std::string& stat) {
+                       return sameText(stat, item.equipStat);
+                   });
+        });
     }
     return stock;
 }
@@ -165,6 +178,48 @@ bool shopBuys(const ShopKind& kind, const data::Item& item) {
     return kind.buys.empty() || listed(kind.buys, item.equipStat);
 }
 
+namespace {
+
+// The `rows` of a kind of shop: goods, equip, the places' x and hangFrom or standOn.
+Result<std::vector<ShopRow>> shelfRows(const nlohmann::json& kind, const std::string& where) {
+    std::vector<ShopRow> rows;
+    const auto found = kind.find("rows");
+    if (found == kind.end()) {
+        return rows;
+    }
+    if (!found->is_array()) {
+        return makeError("an array is required", where + ".rows");
+    }
+    for (std::size_t i = 0; i < found->size(); ++i) {
+        const auto& entry = (*found)[i];
+        const auto at = std::format("{}.rows[{}]", where, i);
+        const bool hang = entry.is_object() && entry.contains("hangFrom");
+        const char* height = hang ? "hangFrom" : "standOn";
+        if (!entry.is_object() || !entry.contains("goods") || !entry["goods"].is_number_unsigned() ||
+            !entry.contains(height) || !entry[height].is_number_integer() ||
+            (hang && entry.contains("standOn")) || !entry.contains("x") || !entry["x"].is_array() ||
+            entry["x"].size() != entry["goods"].get<std::size_t>() ||
+            !std::ranges::all_of(entry["x"], [](const nlohmann::json& x) { return x.is_number_integer(); })) {
+            return makeError("goods, an x for each and hangFrom or standOn are required", at);
+        }
+        auto equip = strings(entry, "equip", at);
+        if (!equip) {
+            return equip.error();
+        }
+        ShopRow row{.goods = entry["goods"].get<std::size_t>(),
+                    .equip = std::move(equip).value(),
+                    .hang = hang,
+                    .y = entry[height].get<int>()};
+        for (const auto& x : entry["x"]) {
+            row.x.push_back(x.get<int>());
+        }
+        rows.push_back(std::move(row));
+    }
+    return rows;
+}
+
+} // namespace
+
 Result<ShopRules> parseShopRules(std::string_view json, std::string_view source) {
     const auto root = nlohmann::json::parse(json, nullptr, /*allow_exceptions=*/false);
     if (root.is_discarded() || !root.is_object()) {
@@ -192,11 +247,23 @@ Result<ShopRules> parseShopRules(std::string_view json, std::string_view source)
         if (!buys) {
             return buys.error();
         }
+        auto rows = shelfRows(entry, where);
+        if (!rows) {
+            return rows.error();
+        }
+        std::size_t total = 0;
+        for (const auto& row : rows.value()) {
+            total += row.goods;
+        }
+        if (!rows.value().empty() && total != entry["goods"].get<std::size_t>()) {
+            return makeError("the rows must hold the goods", where + ".rows");
+        }
         rules.kinds.push_back({.type = entry["type"].get<std::string>(),
                                .shelf = entry["shelf"].get<std::string>(),
                                .goods = entry["goods"].get<std::size_t>(),
                                .buys = std::move(buys).value(),
-                               .general = entry.value("general", false)});
+                               .general = entry.value("general", false),
+                               .rows = std::move(rows).value()});
     }
     const auto words = shops->find("words");
     if (words == shops->end() || !words->is_object()) {

@@ -17,16 +17,31 @@ class ItemTable;
 
 namespace mm6r::rules {
 
+// A row of places on a shop's shelf (measured in the original): how many
+// goods it holds, the equip stats of those (an armor shop hangs armor and
+// shields on its stands, puts helms and gauntlets on its board), and where:
+// the middle of each place across the shelf's picture (`x`, its pixels) and
+// the row the goods hang from (their tops) or stand on (their bottoms).
+struct ShopRow {
+    std::size_t goods = 0;
+    std::vector<std::string> equip;
+    bool hang = false;
+    int y = 0;
+    std::vector<int> x;
+};
+
 // A kind of shop, by the type of its house in 2DEvents.txt ("Weapon Shop"),
 // the `shops` of a rules file (08): the picture of its shelf (icons.lod),
 // how many goods it has, the equip stats of what it buys (none: anything)
-// and whether it pays as a general store.
+// and whether it pays as a general store; the rows of its shelf, if its
+// goods have places of their own (as many goods as the rows hold).
 struct ShopKind {
     std::string type;
     std::string shelf;
     std::size_t goods = 0;
     std::vector<std::string> buys;
     bool general = false;
+    std::vector<ShopRow> rows;
 };
 
 // A word of the designers' notes of the goods of shops ("L2 Sword,Dagger":
@@ -81,7 +96,9 @@ struct ShopGoods {
 [[nodiscard]] std::optional<ShopGoods> goodsOf(const ShopRules& rules, std::string_view note);
 
 // What a shop of `kind` has with the goods of `note`: `kind.goods` random
-// items of those kinds and level (fewer if the tables have none).
+// items of those kinds and level; with rows, each row's of those kinds
+// that it holds, row after row. A place the tables have nothing for stays
+// empty (an item of number 0), as one bought does (World::buy).
 [[nodiscard]] std::vector<CharacterItem> shopStock(const ShopRules& rules, const ShopKind& kind,
                                                    std::string_view note, const ItemTables& tables,
                                                    const Random& random);

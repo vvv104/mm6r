@@ -49,6 +49,47 @@ TEST_CASE("shops: the kinds of shops and what they buy") {
     CHECK(general->general);
     CHECK(shopBuys(*general, *items.find(5)));
     CHECK(rules.kindOf("Stables") == nullptr);
+    // Measured: an armor shop hangs four armors or shields on its stands, four
+    // helms or gauntlets stand on its board.
+    const auto* armor = rules.kindOf("Armor Shop");
+    REQUIRE(armor != nullptr);
+    REQUIRE(armor->rows.size() == 2);
+    CHECK(armor->rows[0].hang);
+    CHECK(armor->rows[0].y == 118);
+    CHECK(armor->rows[0].x.size() == 4);
+    CHECK_FALSE(armor->rows[1].hang);
+    CHECK(armor->rows[1].equip == std::vector<std::string>{"Helm", "Gauntlets"});
+    CHECK(weapons->rows.empty());
+}
+
+TEST_CASE("shops: rows of a shelf take the goods they hold, in their order") {
+    const auto rules = mm6Shops();
+    const auto items = mm6r::data::ItemTable::parse(
+        mm6r::data::TabTable::parse("Item #\tPic\tName\tValue\tEquip Stat\tSkill Group\tMod1\tMod2\r\n"
+                                    "1\ta\tVest\t50\tArmor\tLeather\t3\t0\r\n"
+                                    "2\tb\tCap\t15\tHelm\tMisc\t1\t0\r\n",
+                                    "ITEMS.TXT")
+            .value());
+    const mm6r::data::StandardBonusTable standard;
+    const mm6r::data::SpecialBonusTable special;
+    mm6r::data::RandomItemTable random;
+    random.items = {{.number = 1, .chance = {10, 0, 0, 0, 0, 0}}, {.number = 2, .chance = {10, 0, 0, 0, 0, 0}}};
+    const mm6r::rules::ItemTables tables{.items = &items, .standard = &standard, .special = &special,
+                                          .random = &random};
+    const mm6r::rules::Random first = [](std::size_t) { return std::size_t{0}; };
+    const auto* armor = rules.kindOf("Armor Shop");
+    REQUIRE(armor != nullptr);
+    const auto stock = shopStock(rules, *armor, "L1 Leat,Helm", tables, first);
+    REQUIRE(stock.size() == 8);
+    CHECK(stock[0].number == 1); // the stands: armor
+    CHECK(stock[3].number == 1);
+    CHECK(stock[4].number == 2); // the board: helms
+    CHECK(stock[7].number == 2);
+    // Nothing of a row's kinds: its places stay empty.
+    const auto bare = shopStock(rules, *armor, "L1 Leat", tables, first);
+    REQUIRE(bare.size() == 8);
+    CHECK(bare[0].number == 1);
+    CHECK(bare[4].number == 0);
 }
 
 TEST_CASE("shops: a note gives the level and the kinds of the goods") {
