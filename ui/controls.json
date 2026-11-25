@@ -12,6 +12,8 @@
   "castNonCombat": null,
   "nextCharacter": "Tab",
   "characterWindow": "C",
+  "questBook": "J",
+  "notesBook": "N",
   "rest": "R",
   "fullscreen": "F11"
 }

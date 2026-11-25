@@ -11,9 +11,11 @@
 
 #include <array>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -27,6 +29,12 @@ namespace mm6r::app {
 // Screen pixels a pixel of the party's arrow (MAPDIR) on the maps: `arrowScale`
 // of the original's pixels, `scale` screen pixels each, whole, at least one.
 [[nodiscard]] float arrowPixels(float arrowScale, float scale) noexcept;
+
+// The lines `text` takes where a line is at most `width` wide, as
+// `measure` measures a text: broken between words, a word wider than a line
+// on a line of its own.
+[[nodiscard]] std::vector<std::string> wrapWords(std::string_view text, float width,
+                                                 const std::function<float(std::string_view)>& measure);
 
 // The view of the book of the map (06), as measured in the original: at its
 // widest (zoom 0) the whole grid; each zoom in twice as near, to the third,
@@ -89,6 +97,32 @@ public:
     // scroll (tabN, tabS, tabW, tabE).
     enum class MapButton : std::uint8_t { ZoomIn, ZoomOut, Up, Down, Left, Right };
 
+    // What a page of texts shows (the books of quests and of notes): the
+    // title, the page's picture (icons.lod: QUEST_BG, NOTE_BG), the entries
+    // in their order, and for the notes the category open (none: no tabs of
+    // categories).
+    struct TextPage {
+        std::string title;
+        std::string picture;
+        std::vector<std::string> entries;
+        std::optional<std::size_t> category;
+    };
+    // The buttons of a page of texts, as the original's: the next and the
+    // previous page (tab+, tab--) and the five categories of notes (Anot*):
+    // potions, fountains, obelisks, seers, the rest.
+    enum class TextButton : std::uint8_t { Down, Up, Potion, Fountain, Obelisk, Seer, Misc };
+    static constexpr std::size_t kNoteCategories = 5;
+
+    // A page of texts opens at its first page.
+    void openText() noexcept { m_textPage = 0; }
+    // Draws the book with a page of texts: the entries in Autonote.FNT, each
+    // followed by a bar (DIVBAR), as many as fit, the rest on the next pages.
+    void drawText(render::Canvas& canvas, IVec2 viewport, const TextPage& page);
+    // The button under `point` (pixels) as last drawn.
+    [[nodiscard]] std::optional<TextButton> textButtonAt(Vec2 point) const noexcept;
+    // Turns to the next or the previous page, as far as there are pages.
+    void turn(TextButton button) noexcept;
+
     // The page of the map opens at its widest.
     void openMap(const MapPage& page);
     // Draws the book with the page of the map: its frame (MapBordr), the map
@@ -112,6 +146,8 @@ private:
     render::Texture m_book;                   // its picture, the cover above the pages made whole
     std::optional<assets::FontAtlas> m_text;  // Book.FNT
     std::optional<assets::FontAtlas> m_title; // Book2.FNT
+    std::optional<assets::FontAtlas> m_note;  // Autonote.FNT
+    render::Texture m_noteTexture;
     render::Texture m_textTexture;
     render::Texture m_titleTexture;
     std::array<std::pair<std::string, render::Texture>, 2> m_icons; // the page's picture and the moon
@@ -141,6 +177,17 @@ private:
     };
     std::optional<MapKey> m_mapKey;
     std::array<std::pair<Vec2, Vec2>, 6> m_buttons{}; // by MapButton: top left and size, pixels
+
+    // The pages of texts.
+    struct TextParts {
+        std::array<render::Texture, 4> turn;   // tab+Off, tab+On, tab--Off, tab--On
+        std::array<render::Texture, 10> notes; // by category: its OFF, its ON
+        render::Texture bar;                   // DIVBAR
+    };
+    std::optional<TextParts> m_textParts;
+    std::size_t m_textPage = 0;                           // the page shown
+    std::size_t m_textPages = 1;                          // how many there are, as last drawn
+    std::array<std::pair<Vec2, Vec2>, 7> m_textButtons{}; // by TextButton; zero size: not drawn
 };
 
 } // namespace mm6r::app

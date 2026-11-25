@@ -189,6 +189,11 @@ public:
     // The bag is the party's inventory for them.
     [[nodiscard]] bool hasQuestBit(std::int32_t bit) const;
     [[nodiscard]] bool hasAutonote(std::int32_t note) const;
+    // Every quest bit and auto note set, ascending; and what a save says.
+    [[nodiscard]] const std::set<std::int32_t>& questBits() const noexcept { return m_questBits; }
+    [[nodiscard]] const std::set<std::int32_t>& autonotes() const noexcept { return m_autonotes; }
+    void setQuestBits(std::set<std::int32_t> bits) { m_questBits = std::move(bits); }
+    void setAutonotes(std::set<std::int32_t> notes) { m_autonotes = std::move(notes); }
     [[nodiscard]] std::int64_t gold() const noexcept { return m_party.gold; }
 
     // The party as people: its characters, gold and food (game/party.h).

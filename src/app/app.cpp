@@ -25,6 +25,7 @@
 #include <iterator>
 #include <numbers>
 #include <optional>
+#include <set>
 #include <span>
 #include <string>
 #include <string_view>
@@ -226,6 +227,9 @@ int run(int argc, char** argv) {
             return fail(party.error());
         }
         game.value()->setParty(std::move(party).value());
+        game.value()->setNotes(
+            std::set<std::int32_t>(saved.value().questBits.begin(), saved.value().questBits.end()),
+            std::set<std::int32_t>(saved.value().autonotes.begin(), saved.value().autonotes.end()));
         // What the party has seen of each outdoor map: the header of its *.ddm in the save.
         for (const auto& entry : save.value().entries()) {
             std::string name = entry.name;

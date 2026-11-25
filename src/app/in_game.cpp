@@ -50,6 +50,15 @@ constexpr float kArrowScale = 0.75f;
 // The hints of the buttons of the book of the map, by BookWindow::MapButton:
 // Zoom In, Zoom Out, Scroll Up, Scroll Down, Scroll Left, Scroll Right.
 constexpr std::array<std::size_t, 6> kMapButtonText{251, 252, 192, 193, 572, 573};
+// The books of quests and notes: their titles (Current Quests, Auto Notes);
+// the hints of their buttons, by BookWindow::TextButton: Scroll Down, Scroll
+// Up, Potion Notes, Fountain Notes, Obelisk Notes, Seer Notes, Miscellaneous Notes.
+constexpr std::size_t kQuestsTitleText = 174;
+constexpr std::size_t kNotesTitleText = 154;
+constexpr std::array<std::size_t, 7> kTextButtonText{193, 192, 85, 137, 8, 141, 123};
+// The categories of Autonote.txt under each tab of notes, in their order
+// (measured: a note of "Stat" shows under Fountain Notes; "Award" under none).
+constexpr std::array<std::string_view, 5> kNoteCategoryNames{"potion", "stat", "obelisk", "seer", "misc"};
 constexpr std::array<std::size_t, 6> kTimeWordText{526, 56, 146, 245, 530, 531};
 constexpr std::size_t kAmText = 472;
 // GLOBAL.TXT: a training hall's offer ("Train to level %d for %d gold"),
@@ -497,13 +506,87 @@ BookWindow::TimePage InGame::timePage() const {
     return page;
 }
 
+void InGame::openBook(BookPage page) {
+    if (!m_book) {
+        return;
+    }
+    if (m_bookOpen && m_bookPage == page) {
+        m_bookOpen = false;
+        return;
+    }
+    m_bookOpen = true;
+    m_bookPage = page;
+    if (page == BookPage::Map) {
+        m_book->openMap(mapPage());
+    } else if (page == BookPage::Quests || page == BookPage::Notes) {
+        m_book->openText();
+    }
+}
+
+BookWindow::TextPage InGame::textPage() const {
+    BookWindow::TextPage page;
+    const auto& text = m_maps->text();
+    if (m_bookPage == BookPage::Quests) {
+        page.title = std::string(text.at(kQuestsTitleText));
+        page.picture = "QUEST_BG";
+        for (const auto bit : m_world.questBits()) {
+            if (const auto quest = m_maps->quests().at(static_cast<std::size_t>(bit)); !quest.empty()) {
+                page.entries.emplace_back(quest);
+            }
+        }
+        return page;
+    }
+    page.title = std::string(text.at(kNotesTitleText));
+    page.picture = "NOTE_BG";
+    page.category = m_noteCategory;
+    const auto& categories = m_maps->autonoteCategories();
+    for (const auto note : m_world.autonotes()) {
+        const auto at = static_cast<std::size_t>(note);
+        if (at >= categories.size()) {
+            continue;
+        }
+        std::string category = categories[at];
+        std::ranges::transform(category, category.begin(), [](char c) {
+            return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c;
+        });
+        if (category == kNoteCategoryNames.at(m_noteCategory)) {
+            if (const auto words = m_maps->autonotes().at(at); !words.empty()) {
+                page.entries.emplace_back(words);
+            }
+        }
+    }
+    return page;
+}
+
 bool InGame::handleBook(const platform::Event& event) {
     using Type = platform::Event::Type;
     m_controls.release(event);
+    const auto& keys = m_controls.keys();
+    if (keys.questBook.pressedBy(event)) {
+        openBook(BookPage::Quests);
+        return true;
+    }
+    if (keys.notesBook.pressedBy(event)) {
+        openBook(BookPage::Notes);
+        return true;
+    }
     if (m_bookPage == BookPage::Map && event.type == Type::MouseDown &&
         event.button == platform::MouseButton::Left) {
         if (const auto button = m_book->mapButtonAt(m_pointer)) {
             m_book->press(*button, mapPage());
+            return true;
+        }
+    }
+    if ((m_bookPage == BookPage::Quests || m_bookPage == BookPage::Notes) && event.type == Type::MouseDown &&
+        event.button == platform::MouseButton::Left) {
+        if (const auto button = m_book->textButtonAt(m_pointer)) {
+            using Button = BookWindow::TextButton;
+            if (*button == Button::Down || *button == Button::Up) {
+                m_book->turn(*button);
+            } else {
+                m_noteCategory = static_cast<std::size_t>(*button) - static_cast<std::size_t>(Button::Potion);
+                m_book->openText();
+            }
             return true;
         }
     }
@@ -1215,16 +1298,13 @@ bool InGame::handleEvent(const platform::Event& event) {
         // time, on the map the book of the map.
         if (event.type == Type::MouseDown && event.button == platform::MouseButton::Left && m_clockDial &&
             m_clockDial->contains(m_pointer) && m_book) {
-            m_bookOpen = true;
-            m_bookPage = BookPage::Time;
+            openBook(BookPage::Time);
             m_controls.release(event);
             return true;
         }
         if (event.type == Type::MouseDown && event.button == platform::MouseButton::Left && m_minimap &&
             m_minimap->contains(m_pointer) && m_world.outdoor() != nullptr && m_book) {
-            m_bookOpen = true;
-            m_bookPage = BookPage::Map;
-            m_book->openMap(mapPage());
+            openBook(BookPage::Map);
             m_controls.release(event);
             return true;
         }
@@ -1238,6 +1318,11 @@ bool InGame::handleEvent(const platform::Event& event) {
             }
         }
         if (event.type == Type::MouseDown && event.button == platform::MouseButton::Left && clickParty()) {
+            return true;
+        }
+        if (m_controls.keys().questBook.pressedBy(event) || m_controls.keys().notesBook.pressedBy(event)) {
+            openBook(m_controls.keys().questBook.pressedBy(event) ? BookPage::Quests : BookPage::Notes);
+            m_controls.release(event);
             return true;
         }
         if (m_controls.keys().characterWindow.pressedBy(event) && m_characterWindow) {
@@ -1424,6 +1509,11 @@ core::Result<void> InGame::update(float seconds) {
             m_hint = std::string(m_maps->text().at(kMapButtonText.at(static_cast<std::size_t>(*button))));
         }
     }
+    if (m_bookOpen && m_book && (m_bookPage == BookPage::Quests || m_bookPage == BookPage::Notes)) {
+        if (const auto button = m_book->textButtonAt(m_pointer)) {
+            m_hint = std::string(m_maps->text().at(kTextButtonText.at(static_cast<std::size_t>(*button))));
+        }
+    }
     // The pointer on the clock: the time and the date, as the hint of anything.
     if (!inside && !m_characterOpen && !m_bookOpen && !relativeMouse() && m_clockDial &&
         m_clockDial->contains(m_pointer)) {
@@ -1562,8 +1652,10 @@ void InGame::draw(IVec2 viewport, IVec2 origin) {
     if (m_bookOpen && m_book) {
         if (m_bookPage == BookPage::Map) {
             m_book->drawMap(*m_canvas, viewport, mapPage());
-        } else {
+        } else if (m_bookPage == BookPage::Time) {
             m_book->drawTime(*m_canvas, viewport, timePage());
+        } else {
+            m_book->drawText(*m_canvas, viewport, textPage());
         }
     }
     if (m_partyLayout) {

@@ -3,6 +3,9 @@
 #include <doctest/doctest.h>
 
 #include <ostream>
+#include <string>
+#include <string_view>
+#include <vector>
 
 using mm6r::Vec2;
 using mm6r::Vec3;
@@ -56,4 +59,14 @@ TEST_CASE("arrowPixels grows the party's arrow with the map, in whole pixels") {
     CHECK(mm6r::app::arrowPixels(0.75f, 2560.0f / 480.0f) == doctest::Approx(4.0f)); // a full screen of 2560
     CHECK(mm6r::app::arrowPixels(0.75f, 720.0f / 480.0f) == doctest::Approx(1.0f));
     CHECK(mm6r::app::arrowPixels(0.75f, 0.5f) == doctest::Approx(1.0f));
+}
+
+TEST_CASE("wrapWords breaks a text between words where a line would be too wide") {
+    const auto measure = [](std::string_view text) { return static_cast<float>(text.size()); };
+    using Lines = std::vector<std::string>;
+    CHECK(mm6r::app::wrapWords("Find the Combination to the vault", 12.0f, measure) ==
+          Lines{"Find the", "Combination", "to the vault"});
+    CHECK(mm6r::app::wrapWords("  a  b ", 3.0f, measure) == Lines{"a b"});
+    CHECK(mm6r::app::wrapWords("", 3.0f, measure).empty());
+    CHECK(mm6r::app::wrapWords("abcdef gh", 3.0f, measure) == Lines{"abcdef", "gh"}); // too wide alone
 }

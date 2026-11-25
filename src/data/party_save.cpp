@@ -16,6 +16,10 @@ namespace {
 constexpr std::size_t kFood = 0xBC;
 constexpr std::size_t kGold = 0xE0;
 constexpr std::size_t kBankGold = 0xE4;
+constexpr std::size_t kQuestBits = 0xFD;
+constexpr std::size_t kQuestBytes = 64;
+constexpr std::size_t kAutonotes = 0x13D;
+constexpr std::size_t kAutonoteBytes = 16;
 constexpr std::size_t kCharacters = 0x2C4;
 
 constexpr std::size_t kName = 0x01;
@@ -164,6 +168,18 @@ Result<SavedParty> parsePartySave(std::span<const std::byte> bytes, const std::s
     party.food = in.at<std::int32_t>(kFood);
     party.gold = in.at<std::int32_t>(kGold);
     party.bankGold = in.at<std::int32_t>(kBankGold);
+    // Bit i, the high bit of a byte first; quest i, note i + 1.
+    const auto bitsAt = [&](std::size_t from, std::size_t count, std::int32_t first) {
+        std::vector<std::int32_t> set;
+        for (std::size_t i = 0; i < count * 8; ++i) {
+            if (((std::to_integer<unsigned>(bytes[from + (i / 8)]) >> (7U - (i % 8))) & 1U) != 0) {
+                set.push_back(static_cast<std::int32_t>(i) + first);
+            }
+        }
+        return set;
+    };
+    party.questBits = bitsAt(kQuestBits, kQuestBytes, 0);
+    party.autonotes = bitsAt(kAutonotes, kAutonoteBytes, 1);
     for (std::size_t i = 0; i < party.characters.size(); ++i) {
         const auto record = bytes.subspan(kCharacters + (i * SavedCharacter::kSize), SavedCharacter::kSize);
         party.characters[i] = readCharacter(record, std::format("{}: character {}", source, i));

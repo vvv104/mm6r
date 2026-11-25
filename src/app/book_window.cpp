@@ -43,6 +43,29 @@ constexpr Vec2 kTitleMiddle{229.0f, 36.0f + kCover};
 // the bottom with them; the cover round them is not.
 constexpr Vec2 kPagesAt{0.0f, 4.0f + kCover};
 constexpr Vec2 kPagesSize{421.0f, 327.0f};
+// Where the original lays its pages of texts out (measured on its screen, the
+// book at 8, 8: the picture as that of time; the first line's top at 48, 69,
+// its letters' ink 4 lower; a line every 15; lines up to 360 wide; after an
+// entry a bar DIVBAR at 100, 13 below the line after its last, the next
+// entry 24 below that line; the next page's tab at 418, 13, the previous
+// page's at 418, 48, each 3 to the left at the end of its way (tab+On,
+// tab--On); the categories at 418, 118 every 35, the open one 3 to the left
+// in its ON): from the book's top left. A page ends where its picture does
+// (taken: an entry whose last line would end below it waits for the next).
+constexpr float kTextX = 40.0f;
+constexpr float kFirstLine = 61.0f + kCover;
+constexpr float kLineStep = 15.0f;
+constexpr float kLineWidth = 360.0f;
+constexpr float kBarX = 92.0f;
+constexpr float kBarBelow = 13.0f;
+constexpr float kEntryBelow = 24.0f;
+constexpr float kPageEnd = 314.0f + kCover;
+constexpr float kTabX = 410.0f;
+constexpr float kTabOut = 3.0f;
+constexpr std::array<float, 2> kTurnY{5.0f + kCover, 40.0f + kCover};
+constexpr float kCategoryY = 110.0f + kCover;
+constexpr float kCategoryStep = 35.0f;
+constexpr u32 kNoteInk = 0x000000FF;
 constexpr u32 kTitleInk = 0xFFFFFFFF;
 constexpr u32 kRowInk = 0x201810FF;
 // Where the original lays the page of the map out on its book (measured on
@@ -79,8 +102,9 @@ std::unique_ptr<BookWindow> BookWindow::open(const assets::AssetCatalog& catalog
     auto book = catalog.icon("Book");
     auto text = catalog.font("book.fnt");
     auto title = catalog.font("book2.fnt");
+    auto note = catalog.font("autonote.fnt");
     const auto added = static_cast<u32>(kCover);
-    if (!book || !text || !title || book.value().height() < kCoverFrom + added ||
+    if (!book || !text || !title || !note || book.value().height() < kCoverFrom + added ||
         book.value().width() <= kCornerX) {
         return nullptr;
     }
@@ -148,6 +172,8 @@ std::unique_ptr<BookWindow> BookWindow::open(const assets::AssetCatalog& catalog
     window->m_title = assets::FontAtlas::build(title.value());
     window->m_textTexture = render::Texture(window->m_text->image(), render::Texture::Filter::Point);
     window->m_titleTexture = render::Texture(window->m_title->image(), render::Texture::Filter::Point);
+    window->m_note = assets::FontAtlas::build(note.value());
+    window->m_noteTexture = render::Texture(window->m_note->image(), render::Texture::Filter::Point);
     return window;
 }
 
@@ -411,6 +437,154 @@ void BookWindow::drawMap(render::Canvas& canvas, IVec2 viewport, const MapPage& 
     const float titleHeight = static_cast<float>(titleFont.height()) * textScale;
     write(canvas, titleFont, m_titleTexture, page.title,
           m_position + (kMapTitleMiddle * scale) - Vec2(titleWidth / 2.0f, titleHeight / 2.0f), textScale,
+          kTitleInk);
+}
+
+std::vector<std::string> wrapWords(std::string_view text, float width,
+                                   const std::function<float(std::string_view)>& measure) {
+    std::vector<std::string> lines;
+    std::string line;
+    std::size_t at = 0;
+    while (at < text.size()) {
+        const auto start = text.find_first_not_of(' ', at);
+        if (start == std::string_view::npos) {
+            break;
+        }
+        const auto end = std::min(text.find(' ', start), text.size());
+        const auto word = text.substr(start, end - start);
+        const std::string longer = line.empty() ? std::string(word) : line + " " + std::string(word);
+        if (!line.empty() && measure(longer) > width) {
+            lines.push_back(line);
+            line = std::string(word);
+        } else {
+            line = longer;
+        }
+        at = end;
+    }
+    if (!line.empty()) {
+        lines.push_back(line);
+    }
+    return lines;
+}
+
+std::optional<BookWindow::TextButton> BookWindow::textButtonAt(Vec2 point) const noexcept {
+    for (std::size_t i = 0; i < m_textButtons.size(); ++i) {
+        const auto& [at, size] = m_textButtons.at(i);
+        if (size.x > 0.0f && point.x >= at.x && point.y >= at.y && point.x < at.x + size.x &&
+            point.y < at.y + size.y) {
+            return static_cast<TextButton>(i);
+        }
+    }
+    return std::nullopt;
+}
+
+void BookWindow::turn(TextButton button) noexcept {
+    if (button == TextButton::Down && m_textPage + 1 < m_textPages) {
+        ++m_textPage;
+    } else if (button == TextButton::Up && m_textPage > 0) {
+        --m_textPage;
+    }
+}
+
+void BookWindow::drawText(render::Canvas& canvas, IVec2 viewport, const TextPage& page) {
+    if (!m_title || !m_note) {
+        return;
+    }
+    const assets::FontAtlas& titleFont = *m_title;
+    const assets::FontAtlas& noteFont = *m_note;
+    if (!m_textParts) {
+        TextParts parts;
+        const auto load = [&](const char* name) {
+            auto image = m_catalog->icon(name, true);
+            return image ? render::Texture(image.value(), render::Texture::Filter::Linear)
+                         : render::Texture();
+        };
+        parts.turn = {load("tab+Off"), load("tab+On"), load("tab--Off"), load("tab--On")};
+        // Potions, fountains, obelisks, seers, the rest (measured: the seer's hood is ANOT5, the pyramid
+        // Anot4).
+        parts.notes = {load("Anot1OFF"), load("Anot1ON"), load("Anot2OFF"), load("Anot2ON"),
+                       load("Anot3OFF"), load("Anot3ON"), load("ANOT5OFF"), load("ANOT5ON"),
+                       load("Anot4OFF"), load("Anot4ON")};
+        parts.bar = load("DIVBAR");
+        m_textParts = std::move(parts);
+    }
+    const auto& parts = *m_textParts;
+    const float scale = static_cast<float>(viewport.y) / kFrameHeight;
+    const float textScale = std::max(1.0f, std::floor(scale));
+    m_position = {0.0f, kTop * scale};
+    m_scale = scale;
+    const auto draw = [&](const render::Texture& texture, Vec2 at) {
+        if (!texture.valid()) {
+            return;
+        }
+        const std::array<render::Canvas::Quad, 1> quad{
+            {{.position = m_position + (at * scale), .size = Vec2(texture.size()) * scale}}};
+        canvas.draw(texture, quad);
+    };
+    draw(m_book, {0.0f, 0.0f});
+    if (const auto* picture = page.picture.empty() ? nullptr : icon(page.picture)) {
+        draw(*picture, kPicture);
+    }
+
+    // The entries laid out page by page, at the original's size.
+    const auto measure = [&](std::string_view text) { return noteFont.width(text, 1.0f); };
+    struct Placed {
+        std::size_t entry = 0;
+        std::size_t page = 0;
+        float top = 0.0f;
+        std::vector<std::string> lines;
+    };
+    std::vector<Placed> placed;
+    std::size_t pageOf = 0;
+    float top = kFirstLine;
+    for (std::size_t i = 0; i < page.entries.size(); ++i) {
+        auto lines = wrapWords(page.entries[i], kLineWidth, measure);
+        const float end = top + (kLineStep * static_cast<float>(lines.size()));
+        if (end > kPageEnd && top > kFirstLine) {
+            ++pageOf;
+            top = kFirstLine;
+        }
+        const float after = top + (kLineStep * static_cast<float>(lines.size()));
+        placed.push_back({.entry = i, .page = pageOf, .top = top, .lines = std::move(lines)});
+        top = after + kEntryBelow;
+    }
+    m_textPages = pageOf + 1;
+    m_textPage = std::min(m_textPage, m_textPages - 1);
+    for (const auto& entry : placed) {
+        if (entry.page != m_textPage) {
+            continue;
+        }
+        float y = entry.top;
+        for (const auto& line : entry.lines) {
+            write(canvas, noteFont, m_noteTexture, line, m_position + (Vec2(kTextX, y) * scale), textScale,
+                  kNoteInk);
+            y += kLineStep;
+        }
+        draw(parts.bar, {kBarX, y + kBarBelow});
+    }
+
+    // The tabs: the pages, then the categories.
+    m_textButtons = {};
+    const auto tab = [&](const render::Texture& texture, TextButton button, Vec2 at) {
+        draw(texture, at);
+        m_textButtons.at(static_cast<std::size_t>(button)) = {m_position + (at * scale),
+                                                              Vec2(texture.size()) * scale};
+    };
+    const bool last = m_textPage + 1 >= m_textPages;
+    const bool first = m_textPage == 0;
+    tab(parts.turn.at(last ? 1 : 0), TextButton::Down, {kTabX - (last ? kTabOut : 0.0f), kTurnY[0]});
+    tab(parts.turn.at(first ? 3 : 2), TextButton::Up, {kTabX - (first ? kTabOut : 0.0f), kTurnY[1]});
+    if (page.category) {
+        for (std::size_t c = 0; c < kNoteCategories; ++c) {
+            const bool open = *page.category == c;
+            tab(parts.notes.at((2 * c) + (open ? 1 : 0)), static_cast<TextButton>(c + 2),
+                {kTabX - (open ? kTabOut : 0.0f), kCategoryY + (kCategoryStep * static_cast<float>(c))});
+        }
+    }
+    const float titleWidth = titleFont.width(page.title, textScale);
+    const float titleHeight = static_cast<float>(titleFont.height()) * textScale;
+    write(canvas, titleFont, m_titleTexture, page.title,
+          m_position + (kTitleMiddle * scale) - Vec2(titleWidth / 2.0f, titleHeight / 2.0f), textScale,
           kTitleInk);
 }
 

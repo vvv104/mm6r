@@ -3,6 +3,7 @@
 #include "mm6r/core/vfs.h"
 #include "mm6r/data/lod_entry.h"
 
+#include <charconv>
 #include <cstddef>
 #include <string>
 #include <utility>
@@ -135,6 +136,27 @@ Result<LodMapSource> LodMapSource::open(const std::filesystem::path& gameDir) {
         return awards.error();
     }
     things.awards = data::NumberedText::parse(awards.value());
+    const auto quests = tableFile(icons.value(), "quests.txt");
+    if (!quests) {
+        return quests.error();
+    }
+    things.quests = data::NumberedText::parse(quests.value());
+    const auto autonotes = tableFile(icons.value(), "autonote.txt");
+    if (!autonotes) {
+        return autonotes.error();
+    }
+    things.autonotes = data::NumberedText::parse(autonotes.value());
+    // The category of each note, its third column, by its number.
+    things.autonoteCategories.resize(things.autonotes.size());
+    for (std::size_t row = 0; row < autonotes.value().rowCount(); ++row) {
+        std::size_t number = 0;
+        const auto cell = autonotes.value().cell(row, 0);
+        const auto [end, error] = std::from_chars(cell.data(), cell.data() + cell.size(), number);
+        if (error == std::errc() && end == cell.data() + cell.size() &&
+            number < things.autonoteCategories.size()) {
+            things.autonoteCategories[number] = std::string(autonotes.value().cell(row, 2));
+        }
+    }
     const auto merchant = tableFile(icons.value(), "merchant.txt");
     if (!merchant) {
         return merchant.error();
@@ -195,6 +217,21 @@ const std::vector<std::string>& MapSource::classNames() const noexcept {
 
 const data::NumberedText& MapSource::awards() const noexcept {
     static const data::NumberedText kNone;
+    return kNone;
+}
+
+const data::NumberedText& MapSource::quests() const noexcept {
+    static const data::NumberedText kNone;
+    return kNone;
+}
+
+const data::NumberedText& MapSource::autonotes() const noexcept {
+    static const data::NumberedText kNone;
+    return kNone;
+}
+
+const std::vector<std::string>& MapSource::autonoteCategories() const noexcept {
+    static const std::vector<std::string> kNone;
     return kNone;
 }
 

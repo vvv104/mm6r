@@ -89,6 +89,12 @@ struct SavedParty {
     std::int32_t food = 0;
     std::int32_t gold = 0;
     std::int32_t bankGold = 0;
+    // The quest bits (Quests.txt) and auto notes (Autonote.txt) set, by
+    // number, ascending (measured in the original, M7: 64 bytes of quest bits
+    // at 0xFD, bit n of quest n; 16 bytes of notes at 0x13D, bit n - 1 of
+    // note n; the high bit of a byte first).
+    std::vector<std::int32_t> questBits;
+    std::vector<std::int32_t> autonotes;
     std::array<SavedCharacter, 4> characters;
 };
 

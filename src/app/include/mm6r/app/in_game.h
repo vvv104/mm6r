@@ -34,6 +34,7 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -61,6 +62,11 @@ public:
     void setExploration(const rules::Exploration& rules);
     void setExplored(std::string file, game::ExploredMap map) {
         m_world.setExplored(std::move(file), std::move(map));
+    }
+    // The quest bits and auto notes a save says are set.
+    void setNotes(std::set<std::int32_t> questBits, std::set<std::int32_t> autonotes) {
+        m_world.setQuestBits(std::move(questBits));
+        m_world.setAutonotes(std::move(autonotes));
     }
     // Puts the party at `position` on the current map facing `yaw` (radians,
     // 0 east, counter-clockwise), as a save of the original keeps it (checks).
@@ -218,8 +224,9 @@ private:
     std::unique_ptr<ClockDial> m_clockDial;
     std::unique_ptr<BookWindow> m_book;
     bool m_bookOpen = false;
-    enum class BookPage : std::uint8_t { Time, Map };
-    BookPage m_bookPage = BookPage::Time; // the clock opens time, the minimap the map
+    enum class BookPage : std::uint8_t { Time, Map, Quests, Notes };
+    BookPage m_bookPage = BookPage::Time; // the clock opens time, the minimap the map, J quests, N notes
+    std::size_t m_noteCategory = 0;       // the notes' category open (BookWindow::TextButton order)
     rules::Exploration m_exploration;
     std::uint32_t m_offeredTopic = 0;                   // the teacher's topic whose offer was said
     std::unique_ptr<CharacterWindow> m_characterWindow; // none if its layout did not read
@@ -258,6 +265,11 @@ private:
     [[nodiscard]] BookWindow::TimePage timePage() const;
     // What the page of the map shows: the current map as far as the party has seen it.
     [[nodiscard]] BookWindow::MapPage mapPage() const;
+    // What the pages of quests and notes show: the texts of the quest bits
+    // set (Quests.txt), and of the notes taken of the open category (Autonote.txt).
+    [[nodiscard]] BookWindow::TextPage textPage() const;
+    // Opens the book at `page`; at it already, closes it.
+    void openBook(BookPage page);
 };
 
 } // namespace mm6r::app

@@ -90,6 +90,7 @@ Format: question · what it affects · how to find out · status. A closed quest
 | Inventory grid size | 08 |
 | Is character race used in MM6 | 08 |
 | Shop restock and respawn periods | 08 |
+| The books of quests and notes: where a page ends (taken: the bottom of its picture; four entries of 2, 3, 2 and 3 lines fitted, a fifth of 3 did not) and which category of notes the book opens at after another was open (taken: the potions) | 06 |
 | The book of the map: how far its scroll goes (in the original it went past the grid; taken: the view stays on the grid) and where a zoom out from the nearest puts the middle (taken: the party, as a zoom in does); how the original draws indoor maps in it | 06 |
 | The awards page: how far its arrows scroll (taken: a line) and how many lines it shows (taken 13, as many as fit; four awards measured) | 06 |
 | The paper doll's arms (hard-coded in the exe): where each body's free arm goes (measured: mlhbod 585,104, grlbbod 583,103, grldbod 584,101; the other nine to measure with parties of those faces); when the other arm, `<body>arm2` (reaching across), is drawn — likely for a weapon held in both hands; armour sleeves (`chn1arm1` drawn over Roderick's arm at 577,96: each armour's place to measure) | 06 |
