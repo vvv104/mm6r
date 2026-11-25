@@ -1232,6 +1232,10 @@ core::Result<void> InGame::update(float seconds) {
     }
     // In a house the party stands where it entered: no acting, no walking.
     const bool inside = m_world.house() != nullptr;
+    // Time stands still in houses but training halls and while a window is
+    // open (08).
+    m_world.setPaused(game::World::Pause::House, inside && m_world.house()->type != kTrainingHall);
+    m_world.setPaused(game::World::Pause::Window, m_characterOpen);
     // What was said in a house stays in it: it goes on leaving.
     if (m_world.house() == nullptr && m_houseScreen) {
         m_message.clear();

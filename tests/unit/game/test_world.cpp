@@ -393,6 +393,38 @@ TEST_CASE("World runs the event of a face the party steps onto, once") {
     CHECK(world.takeMessages().empty());
 }
 
+TEST_CASE("World stands still while paused, for as long as any reason holds") {
+    using mm6r::game::World;
+    FakeMaps maps;
+    maps.indoorMap = doorRoom(0);
+    const auto movement = mm6r::rules::Movement{};
+    World world(maps, kTravel, mm6r::rules::Clock{.gameSecondsPerRealSecond = 30.0f});
+    REQUIRE(world.enter("d01.blv", {}).ok());
+    const auto before = world.clock().ticks();
+    const mm6r::game::MotionInput forward{.forward = 1.0f};
+
+    world.setPaused(World::Pause::House, true);
+    world.setPaused(World::Pause::Window, true);
+    CHECK(world.paused());
+    REQUIRE(world.step(forward, movement, 1.0f).ok());
+    CHECK(world.clock().ticks() == before); // no time passes
+    CHECK(world.party().position.x == doctest::Approx(0.0f)); // nor does the party move
+    world.setPaused(World::Pause::House, false);
+    CHECK(world.paused()); // the window still holds it
+    REQUIRE(world.step(forward, movement, 1.0f).ok());
+    CHECK(world.clock().ticks() == before);
+
+    world.setPaused(World::Pause::Window, false);
+    CHECK_FALSE(world.paused());
+    REQUIRE(world.step({}, movement, 1.0f).ok());
+    CHECK(world.clock().ticks() > before);
+    // Waiting passes time even while paused.
+    world.setPaused(World::Pause::House, true);
+    const auto waited = world.clock().ticks();
+    world.wait(60);
+    CHECK(world.clock().ticks() > waited);
+}
+
 TEST_CASE("World lets the party into an open house and names the hours of a closed one") {
     using mm6r::data::EvtOp;
     FakeMaps maps;

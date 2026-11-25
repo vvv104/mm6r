@@ -270,8 +270,16 @@ public:
     // moves on, the events of the timers it reached run, the doors move
     // (update), the party moves by `input` with `movement` (game::stepParty),
     // goes over an edge into the next map (crossEdge) and, stepping onto a
-    // face that runs its event when stepped on, runs it.
+    // face that runs its event when stepped on, runs it. Paused, none of it.
     core::Result<StepResult> step(const MotionInput& input, const rules::Movement& movement, float seconds);
+
+    // The pause (08): the world stands still, its time with it, for as long
+    // as any of its reasons holds — the party in a house where time does not
+    // run, a window open over the world (the turn-based mode and choosing
+    // the target of a spell will be others). Waiting (wait) still passes time.
+    enum class Pause : std::uint8_t { House = 1U << 0U, Window = 1U << 1U };
+    void setPaused(Pause reason, bool on) noexcept;
+    [[nodiscard]] bool paused() const noexcept { return m_pauses != 0; }
 
 private:
     // The item at `cell` of the selected character's bag (or covering it); null if none.
@@ -356,6 +364,7 @@ private:
     std::optional<std::uint32_t> m_house;                               // its number in 2DEvents.txt
     // Of the shops, by house and stock.
     std::map<std::pair<std::uint32_t, Stock>, std::vector<rules::CharacterItem>> m_goods;
+    std::uint8_t m_pauses = 0; // the reasons of the pause (Pause) that hold
     std::uint32_t m_loads = 0;                                          // mapLoads
     bool m_loading = false; // in load: events do not move the party
     // Where an event moves the party once it is over (MoveToMap): a map's

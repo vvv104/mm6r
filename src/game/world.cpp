@@ -1022,8 +1022,16 @@ Result<bool> World::crossEdge() {
     return true;
 }
 
+void World::setPaused(Pause reason, bool on) noexcept {
+    const auto bit = static_cast<std::uint8_t>(reason);
+    m_pauses = on ? static_cast<std::uint8_t>(m_pauses | bit) : static_cast<std::uint8_t>(m_pauses & ~bit);
+}
+
 Result<StepResult> World::step(const MotionInput& input, const rules::Movement& movement, float seconds) {
     StepResult result;
+    if (paused()) {
+        return result;
+    }
     m_clock.advance(seconds);
     runTimers();
     result.doorsMoved = update(seconds);
