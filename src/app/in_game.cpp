@@ -176,7 +176,7 @@ InGame::start(const assets::AssetCatalog& catalog, const game::MapSource& maps,
     game->m_trade = std::move(trade);
     game->m_shops = std::move(shops);
     game->m_shopView = std::make_unique<ShopView>(catalog);
-    game->m_minimap = std::make_unique<Minimap>(catalog);
+    game->m_minimap = std::make_unique<Minimap>(catalog, travel.edge);
     game->m_clockDial = std::make_unique<ClockDial>(catalog);
     game->m_book = BookWindow::open(catalog);
     game->m_housePictures = std::move(housePictures);

@@ -13,11 +13,12 @@ namespace {
 
 constexpr float kHalfWorld = 32768.0f;
 constexpr float kUnitsPerPixel = 128.0f;
-// How many pixels of the picture the circle shows across, by zoom: the
-// widest the whole picture, so that the map's edge is not inside the circle
-// while the party stands in its middle.
-constexpr std::array<int, 4> kWindows{64, 128, 256, 512};
+// How many pixels of the picture the circle shows across, by zoom, before the
+// widest (widestWindow): the second as the original's widest (measured: a
+// pixel of the picture an original's pixel), where it starts.
+constexpr std::array<int, 2> kWindows{64, 128};
 constexpr std::size_t kFirstZoom = 1;
+constexpr int kPicture = 512;
 // The circle is cut at this many pixels whatever the zoom.
 constexpr int kCut = 256;
 constexpr u32 kRim = 0xA0A0A0FF;
@@ -30,6 +31,13 @@ Vec2 overviewPixel(Vec3 position) noexcept {
     return {(position.x + kHalfWorld) / kUnitsPerPixel, (kHalfWorld - position.y) / kUnitsPerPixel};
 }
 
+int widestWindow(float edge) noexcept {
+    if (edge <= 0.0f || edge >= kHalfWorld) {
+        return kPicture;
+    }
+    return static_cast<int>(std::floor(2.0f * (kHalfWorld - edge) / kUnitsPerPixel));
+}
+
 int mapArrow(float yaw) noexcept {
     constexpr float kEighth = std::numbers::pi_v<float> / 4.0f;
     const int step = static_cast<int>(std::lround(yaw / kEighth));
@@ -37,7 +45,11 @@ int mapArrow(float yaw) noexcept {
     return direction == 0 ? 8 : direction;
 }
 
-Minimap::Minimap(const assets::AssetCatalog& catalog) : m_catalog(&catalog), m_zoom(kFirstZoom) {
+Minimap::Minimap(const assets::AssetCatalog& catalog, float edge)
+    : m_catalog(&catalog), m_zoom(kFirstZoom), m_windows(kWindows.begin(), kWindows.end()) {
+    if (const int widest = widestWindow(edge); widest > m_windows.back()) {
+        m_windows.push_back(widest);
+    }
     // The circle's edge, smoothed, once.
     const auto mask = catalog.made().get(std::format("minimap-mask:{}", kCut), [] {
         core::Image circle(kCut, kCut);
@@ -56,11 +68,11 @@ Minimap::Minimap(const assets::AssetCatalog& catalog) : m_catalog(&catalog), m_z
 }
 
 int Minimap::window() const noexcept {
-    return kWindows.at(m_zoom);
+    return m_windows.at(m_zoom);
 }
 
 void Minimap::zoom(int steps) noexcept {
-    const auto last = static_cast<int>(kWindows.size()) - 1;
+    const auto last = static_cast<int>(m_windows.size()) - 1;
     // In: fewer pixels of the picture across.
     m_zoom = static_cast<std::size_t>(std::clamp(static_cast<int>(m_zoom) - steps, 0, last));
 }

@@ -28,3 +28,9 @@ TEST_CASE("mapArrow picks the arrow of the way the party faces") {
     CHECK(mm6r::app::mapArrow(2.0f * kPi) == 8);  // a whole turn
     CHECK(mm6r::app::mapArrow(0.3f) == 8);        // nearer east than north-east
 }
+
+TEST_CASE("widestWindow keeps the minimap on the map's picture at the edge the party walks to") {
+    // New Sorpigal's edge, 22528: 10240 units, 80 pixels, of picture beyond it on each side.
+    CHECK(mm6r::app::widestWindow(22528.0f) == 160);
+    CHECK(mm6r::app::widestWindow(0.0f) == 512);
+}

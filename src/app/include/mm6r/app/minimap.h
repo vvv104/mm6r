@@ -23,13 +23,20 @@ namespace mm6r::app {
 // (radians, 0 east, counter-clockwise): 1 north-east, 2 north ... 8 east.
 [[nodiscard]] int mapArrow(float yaw) noexcept;
 
+// How many pixels of a map's picture the minimap shows across at its widest:
+// as many as keep the circle on the picture while the party stands at
+// `edge` (rules::Travel::edge), the farthest it walks from the middle; the
+// whole picture without an edge.
+[[nodiscard]] int widestWindow(float edge) noexcept;
+
 // The map of the main screen (06): a circle of an outdoor map's picture
 // around the party, north up, the party's arrow in its middle, a raised
-// rim round it; zoomed from 64 pixels of the picture across to all of it.
-// Needs `catalog` for its whole life.
+// rim round it; zoomed from 64 pixels of the picture across to 128 (as the
+// original's widest, where it starts) and to widestWindow(edge), never past
+// the picture. Needs `catalog` for its whole life.
 class Minimap {
 public:
-    explicit Minimap(const assets::AssetCatalog& catalog);
+    explicit Minimap(const assets::AssetCatalog& catalog, float edge = 0.0f);
 
     // Zooms in (positive steps) or out, within the zooms there are.
     void zoom(int steps) noexcept;
@@ -54,6 +61,7 @@ private:
     std::optional<IVec3> m_cutAt; // the pixel of the cut `m_view` is around, and its window
     std::vector<u8> m_mask;       // the circle's alpha, by pixel of the cut
     std::size_t m_zoom = 0;
+    std::vector<int> m_windows; // pixels of the picture across, by zoom, nearest first
     Vec2 m_centre{0.0f};
     float m_radius = 0.0f;
     render::Texture m_rim;
