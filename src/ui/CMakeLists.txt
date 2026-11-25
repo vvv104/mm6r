@@ -10,6 +10,7 @@ mm6r_add_module(ui
         party_model.cpp
         shapes.cpp
         clock_face.cpp
+        coloured_text.cpp
     DEPS
         mm6r::core
         mm6r::assets

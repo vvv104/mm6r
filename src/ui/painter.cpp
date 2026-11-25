@@ -1,6 +1,7 @@
 #include "mm6r/ui/painter.h"
 
 #include "mm6r/rules/inventory.h"
+#include "mm6r/ui/coloured_text.h"
 #include "mm6r/ui/shapes.h"
 
 #include <glm/geometric.hpp>
@@ -218,15 +219,18 @@ void Painter::draw(render::Canvas& canvas, const std::vector<Placed>& placed, fl
             const float sense = node.concave ? -1.0f : 1.0f;
             for (int i = 0; i < lines; ++i) {
                 const float across = (static_cast<float>(i) + 0.5f) / static_cast<float>(lines);
-                const float angle = (1.0f - across) * (std::numbers::pi_v<float> / 2.0f); // from the face to the edge
+                const float angle =
+                    (1.0f - across) * (std::numbers::pi_v<float> / 2.0f); // from the face to the edge
                 const float out = sense * std::sin(angle);
                 const float up = std::cos(angle);
-                const float at = static_cast<float>(i);
+                const auto at = static_cast<float>(i);
                 const float w = p.size.x - (2.0f * at);
                 const float h = p.size.y - (2.0f * at);
                 canvas.fill(p.position + Vec2(at, at), Vec2(w, 1.0f), shade(Vec3(0.0f, -out, up)));
-                canvas.fill(p.position + Vec2(at, p.size.y - at - 1.0f), Vec2(w, 1.0f), shade(Vec3(0.0f, out, up)));
-                canvas.fill(p.position + Vec2(at, at + 1.0f), Vec2(1.0f, h - 2.0f), shade(Vec3(-out, 0.0f, up)));
+                canvas.fill(p.position + Vec2(at, p.size.y - at - 1.0f), Vec2(w, 1.0f),
+                            shade(Vec3(0.0f, out, up)));
+                canvas.fill(p.position + Vec2(at, at + 1.0f), Vec2(1.0f, h - 2.0f),
+                            shade(Vec3(-out, 0.0f, up)));
                 canvas.fill(p.position + Vec2(p.size.x - at - 1.0f, at + 1.0f), Vec2(1.0f, h - 2.0f),
                             shade(Vec3(out, 0.0f, up)));
             }
@@ -298,8 +302,12 @@ void Painter::draw(render::Canvas& canvas, const std::vector<Placed>& placed, fl
             if (text.empty()) {
                 break;
             }
-            const auto colour = colourOf(node, bindings);
-            const float width = m_font->width(text, textScale);
+            // Its coloured parts (ui/coloured_text.h), the rest in its colour.
+            const auto runs = colouredRuns(text, colourOf(node, bindings));
+            float width = 0.0f;
+            for (const auto& run : runs) {
+                width += m_font->width(run.text, textScale);
+            }
             float x = p.position.x;
             if (const auto before = textEnds.find(node.after);
                 !node.after.empty() && before != textEnds.end()) {
@@ -312,13 +320,18 @@ void Painter::draw(render::Canvas& canvas, const std::vector<Placed>& placed, fl
             if (!node.id.empty()) {
                 textEnds[node.id] = x + width;
             }
-            const auto glyphs = m_font->layout(text, {std::round(x), std::round(p.position.y)}, textScale);
-            std::vector<render::Canvas::Quad> quads;
-            quads.reserve(glyphs.size());
-            for (const auto& g : glyphs) {
-                quads.push_back({.position = g.position, .size = g.size, .uvMin = g.uvMin, .uvMax = g.uvMax});
+            for (const auto& run : runs) {
+                const auto glyphs =
+                    m_font->layout(run.text, {std::round(x), std::round(p.position.y)}, textScale);
+                std::vector<render::Canvas::Quad> quads;
+                quads.reserve(glyphs.size());
+                for (const auto& g : glyphs) {
+                    quads.push_back(
+                        {.position = g.position, .size = g.size, .uvMin = g.uvMin, .uvMax = g.uvMax});
+                }
+                canvas.draw(*m_fontTexture, quads, run.colour);
+                x += m_font->width(run.text, textScale);
             }
-            canvas.draw(*m_fontTexture, quads, colour);
             break;
         }
         }

@@ -3,6 +3,7 @@
 #include "mm6r/assets/outdoor_mesh.h"
 #include "mm6r/render/renderer.h"
 #include "mm6r/ui/character_model.h"
+#include "mm6r/ui/coloured_text.h"
 #include "mm6r/ui/party_model.h"
 
 #include <algorithm>
@@ -427,7 +428,21 @@ std::string InGame::pointedHint() const {
 }
 
 std::string InGame::buildingHint(const game::World::Building& building) const {
+    // Coloured by what it is (the user's design): a shop light green, a stable
+    // or a boat light red, a quest's topic light blue, a teacher's light yellow.
+    constexpr u32 kShop = 0xA8F0A0FF;
+    constexpr u32 kTransport = 0xFF9F9FFF;
+    constexpr u32 kQuest = 0x9FD8FFFF;
+    constexpr u32 kTeacher = 0xFFF29FFF;
     std::string hint = building.hint;
+    if (building.house) {
+        const auto* house = m_maps->houses().find(*building.house);
+        if (house != nullptr && m_shops.kindOf(house->type) != nullptr) {
+            hint = ui::coloured(hint, kShop);
+        } else if (!m_journeys.from(*building.house).empty()) {
+            hint = ui::coloured(hint, kTransport);
+        }
+    }
     if (!building.house || !m_world.visited(*building.house)) {
         return hint;
     }
@@ -438,9 +453,13 @@ std::string InGame::buildingHint(const game::World::Building& building) const {
         std::string topics;
         for (const auto topic : m_world.topicsOf(*npc)) {
             const auto title = m_world.topic(topic);
-            const bool matters = rules::teacherTopic(m_trade, topic).has_value() || m_world.questTopic(topic);
-            if (topic != 0 && !title.empty() && matters) {
-                topics += (topics.empty() ? "" : ", ") + std::string(title);
+            if (topic == 0 || title.empty()) {
+                continue;
+            }
+            if (rules::teacherTopic(m_trade, topic)) {
+                topics += (topics.empty() ? "" : ", ") + ui::coloured(title, kTeacher);
+            } else if (m_world.questTopic(topic)) {
+                topics += (topics.empty() ? "" : ", ") + ui::coloured(title, kQuest);
             }
         }
         if (!topics.empty()) {
