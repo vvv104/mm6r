@@ -44,6 +44,9 @@ public:
     [[nodiscard]] int window() const noexcept;
     // Whether `point` (pixels) is in the circle as last drawn.
     [[nodiscard]] bool contains(Vec2 point) const noexcept;
+    // The place of the map (x, y in map units) under `point` (pixels) of the
+    // circle as last drawn around the party at `party`; nullopt off it.
+    [[nodiscard]] std::optional<Vec2> placeAt(Vec2 point, Vec3 party) const noexcept;
 
     // Draws the map `mapFile` (an outdoor map: "oute3.odm") around
     // `position` in a circle of `radius` pixels at `centre`; `scale` is

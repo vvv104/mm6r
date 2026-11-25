@@ -11,11 +11,24 @@
 #include <cstddef>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string_view>
 #include <vector>
 
 namespace mm6r::render {
+
+// Where a ray from `eye` along `direction` (unit) meets an upright billboard
+// whose bottom edge runs from `left` along `right` (unit, level) for `width`
+// and which is `height` tall: its distance along the ray and the point on it
+// (u from its left, v from its top, each 0..1); nullopt if it misses or the
+// billboard is behind.
+struct BillboardHit {
+    float distance = 0.0f;
+    Vec2 uv{0.0f};
+};
+[[nodiscard]] std::optional<BillboardHit> rayBillboard(Vec3 left, Vec3 right, float width, float height,
+                                                       Vec3 eye, Vec3 direction) noexcept;
 
 // Sprites standing in the world as billboards: upright rectangles turned to
 // face the camera, the bottom edge at the placement, image size x frame
@@ -47,6 +60,15 @@ public:
 
     // Of the last draw.
     [[nodiscard]] std::size_t drawnSprites() const;
+
+    // The sprite of the last draw a ray from `eye` along `direction` meets
+    // first on a pixel that is not transparent: its index in the sprites
+    // drawn and its distance; nullopt if none.
+    struct Picked {
+        std::size_t sprite = 0;
+        float distance = 0.0f;
+    };
+    [[nodiscard]] std::optional<Picked> pick(Vec3 eye, Vec3 direction) const;
 
 private:
     struct State;

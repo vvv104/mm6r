@@ -193,4 +193,15 @@ std::size_t MapView::drawnSprites() const {
     return m_billboards ? m_billboards->drawnSprites() : 0;
 }
 
+std::optional<MapView::SpriteHit> MapView::spriteAt(Vec3 eye, Vec3 direction) const {
+    if (!m_billboards) {
+        return std::nullopt;
+    }
+    const auto picked = m_billboards->pick(eye, direction);
+    if (!picked || picked->sprite >= m_drawList.size()) {
+        return std::nullopt;
+    }
+    return SpriteHit{.sprite = &m_drawList[picked->sprite], .distance = picked->distance};
+}
+
 } // namespace mm6r::render

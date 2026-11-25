@@ -15,6 +15,7 @@
 #include <filesystem>
 #include <fstream>
 #include <initializer_list>
+#include <limits>
 #include <numbers>
 #include <ostream>
 #include <span>
@@ -332,6 +333,11 @@ TEST_CASE("World clicks the faces of buildings and decorations with events") {
     CHECK(world.hint(eye, {-1.0f, 0.0f, 0.0f}, 384.0f) == "Shop");
     CHECK(world.hint(eye, {1.0f, 0.0f, 0.0f}, 384.0f) == "Well");
     CHECK_FALSE(world.hint(eye, {0.0f, 1.0f, 0.0f}, 384.0f).has_value());
+    CHECK(world.pointed(eye, {-1.0f, 0.0f, 0.0f}, 384.0f).distance == doctest::Approx(200.0f));
+    CHECK(world.pointed(eye, {0.0f, 1.0f, 0.0f}, 384.0f).distance == std::numeric_limits<float>::infinity());
+    // The building at a place of the map, from above (the minimap).
+    CHECK(world.buildingHintAt({0.0f, 50.0f}) == "Shop");
+    CHECK_FALSE(world.buildingHintAt({0.0f, 150.0f}).has_value());
     CHECK(world.act(eye, {1.0f, 0.0f, 0.0f}, 384.0f));
     CHECK(world.takeMessages() == std::vector<std::string>{"Well"});
 }

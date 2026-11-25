@@ -6,11 +6,15 @@
 #include <bgfx/bgfx.h>
 #include <glm/geometric.hpp>
 
+#include <algorithm>
 #include <array>
+#include <cmath>
 #include <format>
+#include <optional>
 #include <string>
 #include <unordered_map>
 #include <utility>
+#include <vector>
 
 #include "shader_program.h"
 #include "world_lighting.h"
@@ -28,6 +32,27 @@ struct Vertex {
 
 } // namespace
 
+std::optional<BillboardHit> rayBillboard(Vec3 left, Vec3 right, float width, float height, Vec3 eye,
+                                         Vec3 direction) noexcept {
+    // The billboard's plane: through `left`, upright, along `right`.
+    const Vec3 normal(-right.y, right.x, 0.0f);
+    const float facing = glm::dot(direction, normal);
+    if (std::abs(facing) < 1e-6f || width <= 0.0f || height <= 0.0f) {
+        return std::nullopt;
+    }
+    const float distance = glm::dot(left - eye, normal) / facing;
+    if (distance <= 0.0f) {
+        return std::nullopt;
+    }
+    const Vec3 at = eye + (direction * distance) - left;
+    const float u = glm::dot(at, right) / width;
+    const float v = 1.0f - (at.z / height);
+    if (u < 0.0f || u >= 1.0f || v < 0.0f || v >= 1.0f) {
+        return std::nullopt;
+    }
+    return BillboardHit{.distance = distance, .uv = {u, v}};
+}
+
 struct SpriteBillboards::State {
     SpriteLoader loadSprite;
     bgfx::ProgramHandle program = BGFX_INVALID_HANDLE;
@@ -37,15 +62,37 @@ struct SpriteBillboards::State {
     LightingUniforms lighting;
     bgfx::IndexBufferHandle quad = BGFX_INVALID_HANDLE;
     bgfx::VertexLayout layout;
-    std::unordered_map<std::string, Texture> textures; // by "<sprite>#<palette>"; invalid: cannot load
+    // A sprite's picture: on the GPU, and which of its pixels show (for picking).
+    struct Picture {
+        Texture texture;
+        IVec2 size{0};
+        std::vector<bool> shows; // row by row
+    };
+    std::unordered_map<std::string, Picture> pictures; // by "<sprite>#<palette>"; invalid: cannot load
     std::size_t drawn = 0;
+    // The billboards of the last draw, for picking.
+    struct Drawn {
+        std::size_t sprite = 0;
+        Vec3 left{0.0f};
+        Vec3 right{0.0f};
+        float width = 0.0f;
+        float height = 0.0f;
+        bool mirrored = false;
+        const Picture* picture = nullptr;
+    };
+    std::vector<Drawn> last;
 
-    const Texture& texture(const std::string& sprite, int paletteId) {
-        auto [it, fresh] = textures.try_emplace(std::format("{}#{}", sprite, paletteId));
+    const Picture& picture(const std::string& sprite, int paletteId) {
+        auto [it, fresh] = pictures.try_emplace(std::format("{}#{}", sprite, paletteId));
         if (fresh) {
             const core::Image image = loadSprite(sprite, paletteId);
             if (!image.empty()) {
-                it->second = Texture(image, Texture::Filter::Point);
+                it->second.texture = Texture(image, Texture::Filter::Point);
+                it->second.size = IVec2(static_cast<int>(image.width()), static_cast<int>(image.height()));
+                it->second.shows.reserve(image.pixels().size());
+                for (const auto& pixel : image.pixels()) {
+                    it->second.shows.push_back(pixel.a != 0);
+                }
             }
         }
         return it->second;
@@ -76,7 +123,7 @@ core::Result<std::unique_ptr<SpriteBillboards>> SpriteBillboards::create(SpriteL
 }
 
 SpriteBillboards::~SpriteBillboards() {
-    m_state->textures.clear();
+    m_state->pictures.clear();
     bgfx::destroy(m_state->quad);
     bgfx::destroy(m_state->uvOffset);
     bgfx::destroy(m_state->color);
@@ -88,6 +135,7 @@ void SpriteBillboards::draw(const Camera& camera, std::span<const assets::Sprite
                             const data::SpriteFrameTable& frames, double seconds,
                             const std::vector<bool>& sectors, const IndoorLighting& lighting) {
     m_state->drawn = 0;
+    m_state->last.clear();
     // Upright, turned to the camera around the world z axis.
     Vec3 right = camera.right();
     right.z = 0.0f;
@@ -99,7 +147,8 @@ void SpriteBillboards::draw(const Camera& camera, std::span<const assets::Sprite
 
     constexpr u64 kState = BGFX_STATE_WRITE_RGB | BGFX_STATE_WRITE_A | BGFX_STATE_WRITE_Z |
                            BGFX_STATE_DEPTH_TEST_LESS | BGFX_STATE_MSAA;
-    for (const auto& sprite : sprites) {
+    for (std::size_t index = 0; index < sprites.size(); ++index) {
+        const auto& sprite = sprites[index];
         if (!sectors.empty() && sprite.sector != 0 &&
             (sprite.sector >= sectors.size() || !sectors[sprite.sector])) {
             continue;
@@ -109,7 +158,8 @@ void SpriteBillboards::draw(const Camera& camera, std::span<const assets::Sprite
         if (image.sprite.empty()) {
             continue;
         }
-        const Texture& texture = m_state->texture(image.sprite, image.paletteId);
+        const auto& picture = m_state->picture(image.sprite, image.paletteId);
+        const Texture& texture = picture.texture;
         if (!texture.valid() || bgfx::getAvailTransientVertexBuffer(4, m_state->layout) < 4) {
             continue;
         }
@@ -117,6 +167,13 @@ void SpriteBillboards::draw(const Camera& camera, std::span<const assets::Sprite
         const float height = static_cast<float>(texture.size().y) * image.scale;
         const Vec3 left = sprite.position - (right * (width * 0.5f));
         const Vec3 rightEdge = sprite.position + (right * (width * 0.5f));
+        m_state->last.push_back({.sprite = index,
+                                 .left = left,
+                                 .right = right,
+                                 .width = width,
+                                 .height = height,
+                                 .mirrored = image.mirrored,
+                                 .picture = &picture});
         const float u0 = image.mirrored ? 1.0f : 0.0f;
         const float u1 = 1.0f - u0;
 
@@ -159,6 +216,33 @@ void SpriteBillboards::draw(const Camera& camera, std::span<const assets::Sprite
 
 std::size_t SpriteBillboards::drawnSprites() const {
     return m_state->drawn;
+}
+
+std::optional<SpriteBillboards::Picked> SpriteBillboards::pick(Vec3 eye, Vec3 direction) const {
+    const float length = glm::length(direction);
+    if (length <= 0.0f) {
+        return std::nullopt;
+    }
+    direction /= length;
+    std::optional<Picked> best;
+    for (const auto& drawn : m_state->last) {
+        const auto hit = rayBillboard(drawn.left, drawn.right, drawn.width, drawn.height, eye, direction);
+        if (!hit || (best && best->distance <= hit->distance) || drawn.picture == nullptr) {
+            continue;
+        }
+        const auto& picture = *drawn.picture;
+        const float u = drawn.mirrored ? 1.0f - hit->uv.x : hit->uv.x;
+        const auto x = std::min(static_cast<int>(u * static_cast<float>(picture.size.x)), picture.size.x - 1);
+        const auto y =
+            std::min(static_cast<int>(hit->uv.y * static_cast<float>(picture.size.y)), picture.size.y - 1);
+        const auto at = (static_cast<std::size_t>(y) * static_cast<std::size_t>(picture.size.x)) +
+                        static_cast<std::size_t>(x);
+        if (x < 0 || y < 0 || at >= picture.shows.size() || !picture.shows[at]) {
+            continue;
+        }
+        best = Picked{.sprite = drawn.sprite, .distance = hit->distance};
+    }
+    return best;
 }
 
 } // namespace mm6r::render

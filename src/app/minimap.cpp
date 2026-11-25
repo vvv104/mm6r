@@ -82,6 +82,15 @@ bool Minimap::contains(Vec2 point) const noexcept {
     return m_radius > 0.0f && ((d.x * d.x) + (d.y * d.y)) <= m_radius * m_radius;
 }
 
+std::optional<Vec2> Minimap::placeAt(Vec2 point, Vec3 party) const noexcept {
+    if (!contains(point)) {
+        return std::nullopt;
+    }
+    // The circle shows window() pixels of the picture across, north up.
+    const Vec2 pixels = (point - m_centre) / m_radius * (static_cast<float>(window()) / 2.0f);
+    return Vec2(party.x + (pixels.x * kUnitsPerPixel), party.y - (pixels.y * kUnitsPerPixel));
+}
+
 void Minimap::draw(render::Canvas& canvas, std::string_view mapFile, Vec3 position, float yaw, Vec2 centre,
                    float radius, float scale, float arrowPixel) {
     m_centre = centre;

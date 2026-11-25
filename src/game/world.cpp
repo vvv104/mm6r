@@ -7,6 +7,7 @@
 #include "mm6r/game/picking.h"
 #include "mm6r/rules/item_generation.h"
 
+#include <glm/common.hpp>
 #include <glm/geometric.hpp>
 
 #include <algorithm>
@@ -507,7 +508,7 @@ World::Target World::targetAlong(Vec3 eye, Vec3 direction, float distance, float
     if (!best) {
         return {};
     }
-    return {.event = best->event, .item = best->item};
+    return {.event = best->event, .item = best->item, .distance = best->distance};
 }
 
 bool World::act(Vec3 eye, Vec3 direction, float reach) {
@@ -798,22 +799,62 @@ bool World::takeFromChest(std::size_t cell) {
 }
 
 std::optional<std::string> World::hint(Vec3 eye, Vec3 direction, float reach) const {
+    return pointed(eye, direction, reach).hint;
+}
+
+World::Pointed World::pointed(Vec3 eye, Vec3 direction, float reach) const {
     // Any distance: across the largest map and more.
     constexpr float kAnyDistance = 1.0e6f;
     const auto target = targetAlong(eye, direction, kAnyDistance, reach);
+    Pointed out{.hint = std::nullopt, .distance = target.distance};
     if (target.item) {
         const auto* item = m_maps->items().find(m_ground[*target.item].item);
-        if (item == nullptr || item->name.empty()) {
-            return std::nullopt;
+        if (item != nullptr && !item->name.empty()) {
+            out.hint = item->name;
         }
-        return item->name;
+        return out;
     }
-    if (target.event == 0) {
+    if (target.event != 0) {
+        out.hint = eventHint(target.event);
+    }
+    return out;
+}
+
+std::optional<std::string> World::buildingHintAt(Vec2 place) const {
+    const auto* map = outdoor();
+    if (map == nullptr) {
         return std::nullopt;
     }
+    for (const auto& model : map->geometry.models) {
+        if (model.vertices.empty()) {
+            continue;
+        }
+        Vec2 low(std::numeric_limits<float>::max());
+        Vec2 high(std::numeric_limits<float>::lowest());
+        for (const auto& v : model.vertices) {
+            const Vec2 at(static_cast<float>(v[0]), static_cast<float>(v[1]));
+            low = glm::min(low, at);
+            high = glm::max(high, at);
+        }
+        if (place.x < low.x || place.y < low.y || place.x > high.x || place.y > high.y) {
+            continue;
+        }
+        for (const auto& face : model.faces) {
+            if ((face.attributes & data::OdmFace::kClickable) == 0 || face.event <= 0) {
+                continue;
+            }
+            if (auto text = eventHint(static_cast<std::uint16_t>(face.event))) {
+                return text;
+            }
+        }
+    }
+    return std::nullopt;
+}
+
+std::optional<std::string> World::eventHint(std::uint16_t event) const {
     // The door of a house: its Hint holds the low byte of the house's number,
     // not a string; the hint is the house's name.
-    const auto steps = m_script.events.event(target.event);
+    const auto steps = m_script.events.event(event);
     for (const auto& step : steps) {
         if (step.op == static_cast<std::uint8_t>(data::EvtOp::SpeakInHouse) && step.args.size() == 4) {
             const auto* house = m_maps->houses().find(uint32At(step, 0));

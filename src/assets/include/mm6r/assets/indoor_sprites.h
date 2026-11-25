@@ -34,6 +34,7 @@ struct SpritePlacement {
     float darkness = 0.0f;      // of its sector (indoor_lighting.h)
     float lightRadius = 0.0f;   // light it gives (decorations of ddeclist.bin); 0: none
     std::string name;           // decoration kind, monster or object name, for debugging
+    std::string hint;           // what pointing at it shows: a decoration's description, a monster's name
 };
 
 // Sector holding a point; nullopt if none.

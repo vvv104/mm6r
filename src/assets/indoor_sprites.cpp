@@ -45,6 +45,7 @@ std::vector<SpritePlacement> placeSprites(std::span<const data::BlvDecoration> p
         sprite.darkness = darkness(sprite.sector);
         sprite.lightRadius = static_cast<float>(std::max<std::int16_t>(desc->lightRadius, 0));
         sprite.name = desc->name;
+        sprite.hint = desc->description;
         sprites.push_back(std::move(sprite));
     }
     for (const auto& monster : monsters) {
@@ -66,6 +67,7 @@ std::vector<SpritePlacement> placeSprites(std::span<const data::BlvDecoration> p
         sprite.sector = monster.sector > 0 ? static_cast<std::size_t>(monster.sector) : 0;
         sprite.darkness = darkness(sprite.sector);
         sprite.name = monster.name;
+        sprite.hint = monster.name;
         sprites.push_back(std::move(sprite));
     }
     return sprites;

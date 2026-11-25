@@ -44,6 +44,14 @@ constexpr std::array<std::size_t, 7> kWeekdayText{222, 145, 230, 243, 227, 91, 1
 constexpr std::size_t kFirstMonthText = 415;
 // The page of time (Time in Enroth): its title and its words.
 constexpr std::size_t kTimeTitleText = 525;
+// The hints of the party's bar (measured: the original's): the books of
+// quests and notes, Quick Reference, Cast Spell; the food ("You have %lu
+// food"); the gold (the original's "You have %d total gold, %d in the Bank"
+// is in its exe: GLOBAL.TXT has it without "total").
+constexpr std::array<std::pair<std::string_view, std::size_t>, 4> kButtonTexts{
+    {{"ui.quests", 174}, {"ui.notes", 154}, {"ui.reference", 173}, {"ui.spellbook", 38}}};
+constexpr std::size_t kFoodText = 501;
+constexpr std::size_t kGoldText = 489;
 // The party's arrow on the maps: three quarters of the original's pixels a
 // pixel of it (as large as the map, chosen on a full screen).
 constexpr float kArrowScale = 0.75f;
@@ -349,6 +357,88 @@ bool InGame::readHeldBook() {
     }
     m_messageSeconds = kMessageSeconds;
     return true;
+}
+
+std::string InGame::pointedHint() const {
+    // The world: a face, a decoration or an item it meets first, unless a
+    // sprite drawn nearer (a decoration or a monster, as the original: "tree",
+    // "Peasant") hides it.
+    const Vec3 direction = pointed();
+    const auto world = m_world.pointed(m_camera.position, direction, m_movement.reach);
+    std::string hint = world.hint.value_or(std::string{});
+    if (m_view && m_world.house() == nullptr) {
+        if (const auto sprite = m_view->spriteAt(m_camera.position, direction);
+            sprite && sprite->sprite->kind != assets::SpritePlacement::Kind::Object &&
+            sprite->distance < world.distance) {
+            hint = sprite->sprite->hint;
+        }
+    }
+    if (relativeMouse()) {
+        return hint;
+    }
+    // The building under the pointer on the minimap: its door's hint (ours;
+    // the original's map names nothing).
+    if (m_minimap && m_world.outdoor() != nullptr && m_world.house() == nullptr) {
+        if (const auto place = m_minimap->placeAt(m_pointer, m_world.party().position)) {
+            return m_world.buildingHintAt(*place).value_or(std::string{});
+        }
+    }
+    // The party's bar, as the original's: a face its name, class and
+    // condition; the food and the gold how much; the books and buttons their names.
+    const auto& text = m_maps->text();
+    if (const auto* button = ui::buttonAt(m_partyPlaced, m_pointer)) {
+        const auto& command = button->node->command;
+        constexpr std::string_view kSelect = "party.select.";
+        if (command.starts_with(kSelect)) {
+            const auto index = static_cast<std::size_t>(command.back() - '0');
+            const auto& characters = m_world.roster().characters;
+            if (index < characters.size()) {
+                return characterHint(characters[index]);
+            }
+        }
+        for (const auto& [name, number] : kButtonTexts) {
+            if (command == name) {
+                return std::string(text.at(number));
+            }
+        }
+    }
+    for (const auto& placed : m_partyPlaced) {
+        const bool on = m_pointer.x >= placed.position.x && m_pointer.y >= placed.position.y &&
+                        m_pointer.x < placed.position.x + placed.size.x &&
+                        m_pointer.y < placed.position.y + placed.size.y;
+        if (!on) {
+            continue;
+        }
+        const auto& party = m_world.roster();
+        if (placed.node->id == "hud.apple") {
+            return filled(text.at(kFoodText), {std::format("{}", party.food)});
+        }
+        if (placed.node->id == "hud.coins") {
+            std::string pattern(text.at(kGoldText));
+            std::erase(pattern, '"');
+            return filled(pattern, {std::format("{}", party.gold), std::format("{}", party.bankGold)});
+        }
+    }
+    return hint;
+}
+
+std::string InGame::characterHint(const rules::Character& character) const {
+    const auto& text = m_maps->text();
+    constexpr std::size_t kTiers = 3;
+    const auto row = (character.classLine * kTiers) + static_cast<std::size_t>(character.tier);
+    const auto& classes = m_maps->classNames();
+    const std::string className = row < classes.size() ? classes[row] : std::string();
+    std::array<bool, rules::kConditions> active{};
+    for (std::size_t i = 0; i < rules::kConditions; ++i) {
+        active.at(i) = character.conditions.at(i) != 0;
+    }
+    const auto condition = m_characterRules.mainCondition(active);
+    const int conditionText = condition && *condition < m_characterRules.conditions.size()
+                                  ? m_characterRules.conditions[*condition].nameText
+                                  : m_characterRules.goodConditionText;
+    // "Roderick the Paladin: Good" (measured): "%s the %s", then the condition.
+    return std::format("{}: {}", filled(text.at(kOwnerText), {character.name, className}),
+                       text.at(static_cast<std::size_t>(conditionText)));
 }
 
 bool InGame::clickParty() {
@@ -1502,9 +1592,7 @@ core::Result<void> InGame::update(float seconds) {
     // The hint of what the cross in the middle (free look) or the pointer is
     // on, and the texts events showed, each for a few seconds.
     // Nothing of the world is pointed at through a window over it.
-    m_hint = m_characterOpen || m_bookOpen
-                 ? std::string()
-                 : m_world.hint(m_camera.position, pointed(), m_movement.reach).value_or(std::string{});
+    m_hint = m_characterOpen || m_bookOpen ? std::string() : pointedHint();
     // The pointer on a button of the book of the map: what it does.
     if (m_bookOpen && m_book && m_bookPage == BookPage::Map) {
         if (const auto button = m_book->mapButtonAt(m_pointer)) {

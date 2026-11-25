@@ -87,6 +87,14 @@ public:
     [[nodiscard]] std::size_t drawnCalls() const { return m_scene->drawnCalls(); }
     [[nodiscard]] std::size_t drawnTriangles() const { return m_scene->drawnTriangles(); }
     [[nodiscard]] std::size_t drawnSprites() const;
+    // The sprite of the last draw (a decoration, a monster or an item on the
+    // ground) a ray from `eye` along `direction` meets first on a pixel that
+    // shows, and its distance; nullopt if none.
+    struct SpriteHit {
+        const assets::SpritePlacement* sprite = nullptr;
+        float distance = 0.0f;
+    };
+    [[nodiscard]] std::optional<SpriteHit> spriteAt(Vec3 eye, Vec3 direction) const;
     [[nodiscard]] std::size_t spriteCount() const noexcept { return m_drawList.size(); }
     [[nodiscard]] std::size_t lightCount() const noexcept { return m_lights.size(); }
     [[nodiscard]] std::size_t usedLightCount() const noexcept { return m_nearLights.size(); }

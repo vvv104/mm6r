@@ -87,6 +87,7 @@ add_executable(mm6r_tests
     unit/game/test_party.cpp
     unit/platform/test_events.cpp
     unit/render/test_camera.cpp
+    unit/render/test_sprite_billboards.cpp
     unit/render/test_imgui_input.cpp
     unit/render/test_portal_visibility.cpp
     unit/render/test_portal_visibility_corpus.cpp

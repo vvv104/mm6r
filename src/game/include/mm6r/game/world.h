@@ -20,6 +20,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <limits>
 #include <map>
 #include <optional>
 #include <random>
@@ -150,6 +151,18 @@ public:
     // only says how near an item at the feet is met by the column above it,
     // as act meets it.
     [[nodiscard]] std::optional<std::string> hint(Vec3 eye, Vec3 direction, float reach) const;
+    // As hint, and how far along the ray the first thing it meets is (a
+    // face, a decoration or an item, with a hint or not; infinite if none):
+    // what is drawn nearer (a sprite) hides it.
+    struct Pointed {
+        std::optional<std::string> hint;
+        float distance = 0.0f;
+    };
+    [[nodiscard]] Pointed pointed(Vec3 eye, Vec3 direction, float reach) const;
+    // The hint of the building of the current outdoor map standing at `place`
+    // (map units, x and y): of the first clickable face with a hint of a model
+    // whose footprint holds it (the door of a house: its name); nullopt if none.
+    [[nodiscard]] std::optional<std::string> buildingHintAt(Vec2 place) const;
 
     // An item lying on the map (its objects): its number in ITEMS.TXT, its
     // object kind in dobjlist.bin (that of the item where the map gives
@@ -318,7 +331,11 @@ private:
     struct Target {
         std::uint16_t event = 0;
         std::optional<std::size_t> item;
+        float distance = std::numeric_limits<float>::infinity();
     };
+    // The hint of event `event` of the map's script: the name of the house
+    // it lets the party into, or its Hint record.
+    [[nodiscard]] std::optional<std::string> eventHint(std::uint16_t event) const;
     // What the ray meets first within `distance`; an item within `feet` of
     // the eye is met by the column from it up past the eyes, any other by
     // its own height.

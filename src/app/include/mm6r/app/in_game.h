@@ -268,6 +268,11 @@ private:
     // What the pages of quests and notes show: the texts of the quest bits
     // set (Quests.txt), and of the notes taken of the open category (Autonote.txt).
     [[nodiscard]] BookWindow::TextPage textPage() const;
+    // The hint of what the pointer (or the cross of free look) is on: the
+    // world's, the minimap's buildings', the party bar's.
+    [[nodiscard]] std::string pointedHint() const;
+    // "Roderick the Paladin: Good": a character's name, class and main condition.
+    [[nodiscard]] std::string characterHint(const rules::Character& character) const;
     // Opens the book at `page`; at it already, closes it.
     void openBook(BookPage page);
 };
