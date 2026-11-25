@@ -184,8 +184,9 @@ void Painter::drawGrid(render::Canvas& canvas, const Placed& grid, float scale, 
 
 void Painter::draw(render::Canvas& canvas, const std::vector<Placed>& placed, float scale,
                    const Strings& strings, const Bindings& bindings) {
-    // Text at a whole multiple of the font's pixels keeps its strokes whole.
-    const float textScale = std::max(1.0f, std::floor(scale));
+    // Text at the scale of everything else, the same share of the screen at
+    // every resolution (the font's texture smoothed).
+    const float textScale = scale;
     std::map<std::string_view, float> textEnds; // of the labels with an id drawn so far
     for (const auto& p : placed) {
         const auto& node = *p.node;

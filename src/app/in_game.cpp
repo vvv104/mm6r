@@ -170,7 +170,7 @@ InGame::start(const assets::AssetCatalog& catalog, const game::MapSource& maps,
         return font.error();
     }
     game->m_font = assets::FontAtlas::build(font.value());
-    game->m_fontTexture = render::Texture(game->m_font->image(), render::Texture::Filter::Point);
+    game->m_fontTexture = render::Texture(game->m_font->image(), render::Texture::Filter::Linear);
     // The layouts and strings of the source tree until the game is packaged (M14).
     auto strings = ui::Strings::load(std::filesystem::path(MM6R_LANG_DIR) / "en.json");
     if (!strings) {

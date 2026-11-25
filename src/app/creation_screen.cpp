@@ -50,7 +50,7 @@ std::vector<std::string> defaultNames(const rules::PartyCreationRules& creation,
 CreationScreen::CreationScreen(const assets::AssetCatalog& catalog, const data::Font& font, ui::Node layout,
                                const rules::CharacterRules& rules, const rules::PartyCreationRules& creation,
                                const data::NumberedText& global, std::vector<std::string> classNames)
-    : m_font(assets::FontAtlas::build(font)), m_fontTexture(m_font.image(), render::Texture::Filter::Point),
+    : m_font(assets::FontAtlas::build(font)), m_fontTexture(m_font.image(), render::Texture::Filter::Linear),
       m_layout(std::move(layout)), m_painter(catalog, m_font, m_fontTexture), m_rules(&rules),
       m_creation(creation), m_global(&global), m_classNames(std::move(classNames)),
       m_party(rules, creation, defaultNames(creation, global)) {}
