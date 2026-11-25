@@ -3,7 +3,7 @@
   "children": [
     {"type": "panel", "id": "page", "size": [0, 360], "children": [
       {"type": "image", "id": "background", "image": "leather"},
-      {"type": "bevel", "id": "edge", "thickness": 4},
+      {"type": "bevel", "id": "edge", "thickness": 6},
       {"type": "panel", "id": "group", "anchor": "top", "pivot": "top", "offset": [-5, 0], "size": [610, 360], "children": [
         {"type": "panel", "id": "content", "offset": [0, 8], "size": [460, 344], "origin": [8, 8], "children": [
           {"type": "image", "id": "frame", "image": "fr_inven", "offset": [14, 16], "size": [449, 289]},
