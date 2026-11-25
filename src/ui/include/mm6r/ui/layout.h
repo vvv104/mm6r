@@ -34,9 +34,7 @@ struct Node {
     // bottom over a dark track (ui/shapes.h).
     // A Ring is a raised rim all round that oval, `thickness` units wide
     // inwards, tinted by its colour.
-    // A Tube is a straight glass tube lying across its size, full of the
-    // liquid of its colour.
-    enum class Type : std::uint8_t { Panel, Image, Label, Button, Stack, Bar, Grid, Arc, Ring, Tube };
+    enum class Type : std::uint8_t { Panel, Image, Label, Button, Stack, Bar, Grid, Arc, Ring };
     enum class Align : std::uint8_t { Left, Center, Right };
 
     Type type = Type::Panel;
@@ -75,7 +73,7 @@ struct Node {
 };
 
 // Reads a layout: a JSON object for the root node. Fields of a node: `type`
-// (panel, image, label, button, stack, bar, grid, arc, ring, tube), `id`, `anchor` and `pivot` (two numbers
+// (panel, image, label, button, stack, bar, grid, arc, ring), `id`, `anchor` and `pivot` (two numbers
 // or one of topLeft, top, topRight, left, center, right, bottomLeft, bottom, bottomRight), `offset` and
 // `size` (two numbers), `image`, `imageFrom`, `text`, `align` (left, center, right), `color` ("#RRGGBB" or
 // "#RRGGBBAA"), `command`, `colorFrom` and `colors` (names to colours), `after`, `colorKey`, `valueFrom`,

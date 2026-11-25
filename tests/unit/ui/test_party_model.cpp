@@ -36,5 +36,4 @@ TEST_CASE("partyBindings gives the portraits and bars of the party") {
     CHECK(std::stof(get("party.1.sp")) == doctest::Approx(1.0f)); // 13 of 13
     CHECK(get("party.1.selected") == "1");
     CHECK(get("party.0.present") == "<none>");
-    CHECK(get("party.alarm") == "none");
 }

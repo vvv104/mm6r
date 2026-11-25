@@ -73,14 +73,6 @@ TEST_CASE("ovalRing: a raised rim all round, lit from the top left") {
     CHECK(ring.at(9, 12).r > ring.at(50, 67).r); // mirrored points near the outer edge
 }
 
-TEST_CASE("straightTube: a lying tube with rounded ends, lit from above") {
-    const auto liquid = mm6r::ui::straightTube(100, 10, TubeLayer::Liquid);
-    CHECK(liquid.at(50, 5).a == 255);
-    CHECK(liquid.at(0, 0).a == 0); // a rounded corner
-    CHECK(liquid.at(99, 9).a == 0);
-    CHECK(liquid.at(50, 3).r > liquid.at(50, 9).r); // brighter above its middle than at its bottom
-}
-
 TEST_CASE("roundButton: the oval's rim bent round, its face inside, the corners gone") {
     // A grey oval twice as tall as wide with a red middle.
     mm6r::core::Image oval(10, 20);

@@ -26,8 +26,6 @@ namespace mm6r::ui {
 //   party.<i>.selected          "1" for the selected character
 //   party.<i>.present           "1" when the character exists (has a name)
 //   party.food, party.gold
-//   party.alarm                 none (no monsters about), seen (they see the party) or near
-//                               (within a blow); none until monsters come (M8)
 [[nodiscard]] Bindings partyBindings(const rules::CharacterRules& rules, const data::ItemTable& items,
                                      const game::Party& party, const rules::PartyCreationRules& creation,
                                      std::size_t selected);
