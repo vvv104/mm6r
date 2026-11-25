@@ -264,7 +264,6 @@ void InGame::drawParty(IVec2 viewport) {
     const auto hud = std::make_shared<std::map<std::string, std::string, std::less<>>>(
         std::map<std::string, std::string, std::less<>>{
             {"hud.map", name ? std::string(*name) : m_world.mapFile()},
-            {"hud.time", timeText(m_world.clock().date(), m_maps->text())},
             {"hud.hint", m_hint},
             {"hud.message", m_messageSeconds > 0.0f ? m_message : std::string()},
             // Whether the map is shown, and its buttons with it: outdoors for now.
@@ -277,14 +276,14 @@ void InGame::drawParty(IVec2 viewport) {
     // name, the time, the hint, the messages and the map wait outside.
     if (m_world.house() != nullptr) {
         for (const auto* key :
-             {"hud.map", "hud.time", "hud.hint", "hud.message", "hud.minimap", "hud.outside", "hud.menu"}) {
+             {"hud.map", "hud.hint", "hud.message", "hud.minimap", "hud.outside", "hud.menu"}) {
             (*hud)[key].clear();
         }
     }
     // Under the character window only the map's name stays at the top: the
     // time, the map and the buttons would stick out from under it.
     if (m_characterOpen) {
-        for (const auto* key : {"hud.time", "hud.minimap", "hud.menu"}) {
+        for (const auto* key : {"hud.minimap", "hud.menu"}) {
             (*hud)[key].clear();
         }
     }
@@ -1328,6 +1327,10 @@ core::Result<void> InGame::update(float seconds) {
     // The hint of what the cross in the middle (free look) or the pointer is
     // on, and the texts events showed, each for a few seconds.
     m_hint = m_world.hint(m_camera.position, pointed(), m_movement.reach).value_or(std::string{});
+    // The pointer on the clock: the time and the date, as the hint of anything.
+    if (!inside && !m_characterOpen && !relativeMouse() && m_clockDial && m_clockDial->contains(m_pointer)) {
+        m_hint = timeText(m_world.clock().date(), m_maps->text());
+    }
     m_messageSeconds = std::max(0.0f, m_messageSeconds - seconds);
     for (auto& text : m_world.takeMessages()) {
         m_message = std::move(text);
