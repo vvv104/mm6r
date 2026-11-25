@@ -149,6 +149,9 @@ void HouseScreen::draw(render::Canvas& canvas, IVec2 viewport, const assets::Fon
     }
     drawLines(canvas, font, fontTexture, content.name, 0.0f, frame.x, margin, textScale, kWhite,
               Side::Centre);
+    if (content.nameOnly) {
+        return;
+    }
 
     // The people in a column at the top right, against the right edge, each
     // with the name over the portrait.

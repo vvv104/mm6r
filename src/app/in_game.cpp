@@ -1404,8 +1404,18 @@ void InGame::draw(IVec2 viewport, IVec2 origin) {
     // A house's screen replaces the view of the world while the party is in it.
     // The party is at the bottom of every screen, in houses too.
     if (m_world.house() != nullptr && m_houseScreen && m_font) {
-        m_houseScreen->draw(*m_canvas, viewport, *m_font, m_fontTexture, houseContent(choices()));
-        drawShop(viewport);
+        // Under the character window only the house's name stays (and the
+        // party at the bottom): the people, the choices and a shop's box would
+        // stick out from under it.
+        if (m_characterOpen) {
+            HouseContent named;
+            named.name = m_world.house()->name;
+            named.nameOnly = true;
+            m_houseScreen->draw(*m_canvas, viewport, *m_font, m_fontTexture, named);
+        } else {
+            m_houseScreen->draw(*m_canvas, viewport, *m_font, m_fontTexture, houseContent(choices()));
+            drawShop(viewport);
+        }
     } else {
         m_view->draw(m_camera, viewport, m_mapSeconds, m_world.clock().hour(), m_options);
         // The map at the top right, under the gold; outdoors only for now.

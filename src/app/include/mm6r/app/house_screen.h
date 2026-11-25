@@ -43,6 +43,9 @@ struct HouseContent {
     // A box is open in the middle (a shop's goods or bag): what is said goes
     // in the column below the people, as in the original's panel.
     bool boxOpen = false;
+    // A window is open over the house (the character window): only its
+    // interior and its name show, nothing to pick.
+    bool nameOnly = false;
 };
 
 // What a point of the screen is on: a portrait (its index among the
