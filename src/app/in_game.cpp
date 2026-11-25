@@ -268,13 +268,22 @@ void InGame::drawParty(IVec2 viewport) {
             {"hud.message", m_messageSeconds > 0.0f ? m_message : std::string()},
             // Whether the map is shown, and its buttons with it: outdoors for now.
             {"hud.minimap", m_minimap && m_world.outdoor() != nullptr ? "1" : ""},
-            // Whether the party is out in the world: the menu's buttons with it.
-            {"hud.outside", "1"}});
+            // Whether the party is out in the world (the spellbook's button
+            // with it) and the menu's buttons are shown.
+            {"hud.outside", "1"},
+            {"hud.menu", "1"}});
     // In a house its own screen names it and says what is said; the map's
     // name, the time, the hint, the messages and the map wait outside.
     if (m_world.house() != nullptr) {
         for (const auto* key :
-             {"hud.map", "hud.time", "hud.hint", "hud.message", "hud.minimap", "hud.outside"}) {
+             {"hud.map", "hud.time", "hud.hint", "hud.message", "hud.minimap", "hud.outside", "hud.menu"}) {
+            (*hud)[key].clear();
+        }
+    }
+    // Under the character window only the map's name stays at the top: the
+    // time, the map and the buttons would stick out from under it.
+    if (m_characterOpen) {
+        for (const auto* key : {"hud.time", "hud.minimap", "hud.menu"}) {
             (*hud)[key].clear();
         }
     }
@@ -1400,7 +1409,7 @@ void InGame::draw(IVec2 viewport, IVec2 origin) {
     } else {
         m_view->draw(m_camera, viewport, m_mapSeconds, m_world.clock().hour(), m_options);
         // The map at the top right, under the gold; outdoors only for now.
-        if (m_minimap && m_world.outdoor() != nullptr) {
+        if (m_minimap && m_world.outdoor() != nullptr && !m_characterOpen) {
             constexpr float kRadius = 56.0f;
             constexpr float kMargin = 6.0f;
             const float scale = static_cast<float>(viewport.y) / kFrameHeight;

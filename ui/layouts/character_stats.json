@@ -1,11 +1,11 @@
 {
   "id": "characterStats", "size": [640, 480],
   "children": [
-    {"type": "panel", "id": "page", "size": [0, 360], "children": [
+    {"type": "panel", "id": "page", "anchor": "top", "pivot": "top", "offset": [0, 18], "size": [626, 356], "children": [
       {"type": "image", "id": "background", "image": "leather"},
       {"type": "bevel", "id": "edge", "thickness": 3},
-      {"type": "panel", "id": "group", "anchor": "top", "pivot": "top", "offset": [-5, 0], "size": [610, 360], "children": [
-        {"type": "panel", "id": "content", "offset": [0, 8], "size": [460, 344], "origin": [8, 8], "children": [
+      {"type": "panel", "id": "group", "offset": [3, 6], "size": [610, 344], "children": [
+        {"type": "panel", "id": "content", "size": [460, 344], "origin": [8, 8], "children": [
           {"type": "image", "id": "frame", "image": "fr_stats", "offset": [18, 16], "size": [443, 295]},
           {"type": "label", "text": "{title}", "offset": [27, 19], "size": [250, 14], "color": "#FFFF9B", "id": "title"},
           {"type": "label", "text": "{global.207}: {skillPoints}", "offset": [300, 19], "size": [150, 14], "align": "right"},
@@ -97,7 +97,7 @@
           {"type": "button", "image": "buttawa1", "command": "page.awards", "offset": [300, 317], "size": [64, 32]},
           {"type": "button", "image": "buttexi1", "command": "close", "offset": [393, 317], "size": [64, 32]}
         ]},
-        {"type": "panel", "id": "dollPanel", "offset": [460, 8], "size": [150, 344], "origin": [482, 8], "children": [
+        {"type": "panel", "id": "dollPanel", "offset": [460, 0], "size": [150, 344], "origin": [482, 8], "children": [
           {"type": "image", "id": "doll", "image": "backdoll", "offset": [482, 8], "size": [150, 344], "crop": [15, 22, 150, 312]},
           {"type": "image", "imageFrom": "doll.body", "offset": [495, 51], "natural": true},
           {"type": "image", "imageFrom": "doll.arm", "offsetFrom": "doll.arm.at", "natural": true, "visibleIf": "{doll.arm.at}"},
