@@ -37,7 +37,13 @@ constexpr std::size_t kOwnerText = 429;
 
 // GLOBAL.TXT: how the game names leaving a house; the weekdays from Sunday,
 // the months, the halves of the day.
-constexpr std::size_t kExitText = 79; // "Exit" (the user's choice over 80, "Exit Building")
+// The way out of a dungeon: "Do you wish to leave %s?", "Leave %s"; an
+// entrance: "Enter %s" (the original's buttons' names).
+constexpr std::size_t kLeaveAskText = 409;
+constexpr std::size_t kLeaveText = 410;
+constexpr std::size_t kEnterText = 411;
+constexpr std::size_t kExitText = 79;
+constexpr std::size_t kCancelText = 34; // "Exit" (the user's choice over 80, "Exit Building")
 // GLOBAL.TXT: a journey ("%d days to %s"), and a stable or boat with none today.
 constexpr std::size_t kJourneyText = 404;
 constexpr std::size_t kNoJourneyText = 561;
@@ -503,6 +509,11 @@ std::string InGame::buildingHint(const game::World::Building& building) const {
     return people.empty() ? hint : hint + ": " + people;
 }
 
+std::string InGame::dungeonName() const {
+    const auto name = m_catalog->mapStats().nameOf(m_world.mapFile());
+    return name ? std::string(*name) : m_world.mapFile();
+}
+
 std::string InGame::characterHint(const rules::Character& character) const {
     const auto& text = m_maps->text();
     constexpr std::size_t kTiers = 3;
@@ -881,10 +892,17 @@ std::vector<InGame::Person> InGame::persons() const {
     if (house == nullptr) {
         return list;
     }
-    // An entrance: its picture (the original's panel shows it under its name).
+    // An entrance or the way out of a dungeon: its picture (the original's
+    // panel shows it under its name), as the exe draws it (rules/entrances.h).
+    if (m_world.leaving()) {
+        list.push_back({.name = std::string(), .portrait = m_entrances.exit, .npc = nullptr});
+        return list;
+    }
     if (m_world.atEntrance()) {
         if (!house->icon.empty()) {
-            list.push_back({.name = std::string(), .portrait = house->icon, .npc = nullptr});
+            list.push_back({.name = std::string(),
+                            .portrait = std::string(m_entrances.iconOf(house->icon)),
+                            .npc = nullptr});
         }
         return list;
     }
@@ -911,9 +929,14 @@ std::vector<InGame::Choice> InGame::choices() const {
     if (house == nullptr) {
         return list;
     }
-    // An entrance: the way in ("Enter"); the way out stays outside.
+    // An entrance: the way in ("Enter Abandoned Temple", as the original's
+    // button names it); the way out of a dungeon ("Leave Abandoned Temple").
+    if (m_world.leaving()) {
+        list.push_back({.label = filled(m_maps->text().at(kLeaveText), {dungeonName()}), .enter = true});
+        return list;
+    }
     if (m_world.atEntrance()) {
-        list.push_back({.label = house->enter, .enter = true});
+        list.push_back({.label = filled(m_maps->text().at(kEnterText), {house->name}), .enter = true});
         return list;
     }
     // Of several people, each is turned to first by their portrait (no
@@ -1745,7 +1768,8 @@ void InGame::placeCamera() {
 HouseContent InGame::houseContent(const std::vector<Choice>& list) {
     const auto* house = m_world.house();
     HouseContent content;
-    content.name = house->name;
+    content.name = m_world.leaving() ? dungeonName() : house->name;
+    content.overWorld = m_world.leaving();
     const auto people = persons();
     const auto person = talkingTo();
     const bool proprietor = person != Choice::kNobody && people[person].npc == nullptr;
@@ -1756,8 +1780,10 @@ HouseContent InGame::houseContent(const std::vector<Choice>& list) {
     for (const auto& choice : list) {
         content.choices.push_back(choice.label);
     }
-    // An entrance tells of what lies behind it (Trans.txt).
-    if (m_world.atEntrance()) {
+    // The way out of a dungeon asks; an entrance tells of what lies behind it (Trans.txt).
+    if (m_world.leaving()) {
+        content.notice = filled(m_maps->text().at(kLeaveAskText), {dungeonName()});
+    } else if (m_world.atEntrance()) {
         std::string told(m_maps->transitions().at(house->number));
         std::erase(told, '"');
         content.notice = told;
@@ -1782,6 +1808,10 @@ HouseContent InGame::houseContent(const std::vector<Choice>& list) {
     content.exit = (m_shopMode != ShopMode::None || backToPeople()) && m_characterWindow
                        ? m_characterWindow->strings().get("house.back")
                        : std::string(m_maps->text().at(kExitText));
+    // A dungeon's entrance and way out: Cancel (the user's choice).
+    if (m_world.atEntrance() || m_world.leaving()) {
+        content.exit = std::string(m_maps->text().at(kCancelText));
+    }
     if (person != Choice::kNobody) {
         content.portraits = {person}; // the one talked to
         content.names = {people[person].name};
@@ -1809,6 +1839,10 @@ void InGame::draw(IVec2 viewport, IVec2 origin) {
     }
     // A house's screen replaces the view of the world while the party is in it.
     // The party is at the bottom of every screen, in houses too.
+    // The way out of a dungeon is asked over the view of it.
+    if (m_world.leaving()) {
+        m_view->draw(m_camera, viewport, m_mapSeconds, m_world.clock().hour(), m_options);
+    }
     if (m_world.house() != nullptr && m_houseScreen && m_font) {
         // Under the character window only the house's name stays (and the
         // party at the bottom): the people, the choices and a shop's box would

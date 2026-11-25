@@ -16,6 +16,10 @@
     "edge": 22528,
     "arrivalInset": 12
   },
+  "entrances": {
+    "icons": { "Dungeon": "Castle" },
+    "exit": "ISTAIRUP"
+  },
   "exploration": {
     "cell": 512,
     "cells": 88,

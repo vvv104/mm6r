@@ -246,12 +246,19 @@ public:
     void leaveHouse() noexcept {
         m_house.reset();
         m_entrance.reset();
+        m_leaving.reset();
     }
     // An event that moves the party through an entrance (MoveToMap naming a
     // house of 2DEvents.txt: a dungeon's door) shows the entrance first, as a
     // house the party is in: the move waits till it goes through; leaving
     // the entrance stays outside.
     [[nodiscard]] bool atEntrance() const noexcept { return m_entrance && m_house == m_entrance->house; }
+    // An event that leads the party out of a dungeon (MoveToMap, its dialog 6)
+    // asks first, as a house without one of 2DEvents.txt (house() has number
+    // kWayOut and no picture): the move waits till it goes through.
+    static constexpr std::uint32_t kWayOut = 0xFFFFFFFFU;
+    [[nodiscard]] bool leaving() const noexcept { return m_leaving.has_value(); }
+    // Makes the move an entrance or the way out waits with.
     core::Result<void> goThrough();
 
     // The goods of the shop the party is in (rules/shop.h): its usual ones
@@ -450,6 +457,13 @@ private:
         Move move;
     };
     std::optional<Entrance> m_entrance; // shown, the move waiting
+    std::optional<Move> m_leaving;      // the way out asked, the move waiting
+    data::House m_wayOut = wayOut();    // what house() is while it is asked
+    [[nodiscard]] static data::House wayOut() {
+        data::House house;
+        house.number = kWayOut;
+        return house;
+    }
     // Moves the party as `move` says: on its map, or into another map (a
     // map that cannot be loaded leaves it where it is).
     core::Result<void> moveParty(const Move& move);

@@ -856,7 +856,7 @@ namespace {
 // The arguments of a MoveToMap record: x, y, z, yaw, no pitch or speed, the
 // entrance (0 none), no dialog, and the map ("0": the same).
 std::vector<int> moveArgs(std::int32_t x, std::int32_t y, std::int32_t z, std::int32_t yaw,
-                          std::string_view map, int entrance = 0) {
+                          std::string_view map, int entrance = 0, int dialog = 0) {
     std::vector<int> args;
     for (const std::int32_t value : {x, y, z, yaw, 0, 0}) {
         for (unsigned i = 0; i < 4; ++i) {
@@ -864,7 +864,7 @@ std::vector<int> moveArgs(std::int32_t x, std::int32_t y, std::int32_t z, std::i
         }
     }
     args.push_back(entrance);
-    args.push_back(0);
+    args.push_back(dialog);
     for (const char c : map) {
         args.push_back(c);
     }
@@ -1271,10 +1271,9 @@ TEST_CASE("game: the events of New Sorpigal take the party into Gharik's Forge a
         REQUIRE(world.goThrough().ok());
     }
     CHECK(world.mapFile() == "d18.blv");
-    world.runEvent(90); // its way out
-    if (world.atEntrance()) {
-        REQUIRE(world.goThrough().ok());
-    }
+    world.runEvent(90); // its way out, asked first
+    CHECK(world.leaving());
+    REQUIRE(world.goThrough().ok());
     CHECK(world.mapFile() == "oute3.odm");
     CHECK(world.party().position.x == doctest::Approx(15585.0f));
     CHECK(world.party().position.y == doctest::Approx(11125.0f));
@@ -1685,4 +1684,23 @@ TEST_CASE("World shows a dungeon's entrance before the party goes through it") {
     CHECK(world.house() == nullptr);
     CHECK(world.mapFile() == "oute3.odm");
     CHECK(world.party().position.x == doctest::Approx(-1000.0f));
+}
+
+TEST_CASE("World asks before the party leaves a dungeon") {
+    const auto maps = roomWithMove(moveArgs(-1000, 2000, 30, 1024, "OutE3.Odm", 0, 6));
+    World world(maps, kTravel);
+    REQUIRE(world.enter("d01.blv", {}).ok());
+    REQUIRE(world.act({100.0f, 0.0f, 100.0f}, {-1.0f, 0.0f, 0.0f}, 384.0f));
+    CHECK(world.leaving());
+    REQUIRE(world.house() != nullptr);
+    CHECK(world.house()->number == World::kWayOut);
+    CHECK(world.mapFile() == "d01.blv");
+    world.leaveHouse(); // stays
+    CHECK_FALSE(world.leaving());
+    CHECK(world.house() == nullptr);
+
+    REQUIRE(world.act({100.0f, 0.0f, 100.0f}, {-1.0f, 0.0f, 0.0f}, 384.0f));
+    REQUIRE(world.goThrough().ok());
+    CHECK(world.mapFile() == "oute3.odm");
+    CHECK(world.house() == nullptr);
 }

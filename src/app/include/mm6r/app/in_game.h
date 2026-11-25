@@ -21,6 +21,7 @@
 #include "mm6r/render/map_view.h"
 #include "mm6r/rules/classes.h"
 #include "mm6r/rules/clock.h"
+#include "mm6r/rules/entrances.h"
 #include "mm6r/rules/exploration.h"
 #include "mm6r/rules/house_pictures.h"
 #include "mm6r/rules/journeys.h"
@@ -60,6 +61,8 @@ public:
     // What the party sees of the outdoor maps (rules/exploration.h), and
     // what a save says it has seen of the map `file`.
     void setExploration(const rules::Exploration& rules);
+    // The pictures of entrances and of the way out of dungeons (rules/entrances.h).
+    void setEntrances(rules::Entrances entrances) { m_entrances = std::move(entrances); }
     void setExplored(std::string file, game::ExploredMap map) {
         m_world.setExplored(std::move(file), std::move(map));
     }
@@ -229,6 +232,7 @@ private:
     BookPage m_bookPage = BookPage::Time; // the clock opens time, the minimap the map, J quests, N notes
     std::size_t m_noteCategory = 0;       // the notes' category open (BookWindow::TextButton order)
     rules::Exploration m_exploration;
+    rules::Entrances m_entrances;
     std::uint32_t m_offeredTopic = 0;                   // the teacher's topic whose offer was said
     std::unique_ptr<CharacterWindow> m_characterWindow; // none if its layout did not read
     bool m_characterOpen = false;                       // C opens it, Escape closes it
@@ -278,6 +282,8 @@ private:
     // The hint of a building on the minimap: its door's, and once the party
     // has been in the house who teaches or gives a quest there, and what about.
     [[nodiscard]] std::string buildingHint(const game::World::Building& building) const;
+    // The name of the current map (MapStats.txt): the dungeon the way out leaves.
+    [[nodiscard]] std::string dungeonName() const;
     // "Roderick the Paladin: Good": a character's name, class and main condition.
     [[nodiscard]] std::string characterHint(const rules::Character& character) const;
     // Opens the book at `page`; at it already, closes it.

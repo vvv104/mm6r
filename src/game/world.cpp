@@ -123,9 +123,13 @@ public:
                                                           static_cast<float>(move->position[2])},
                                              .yaw = static_cast<float>(move->yaw) * 2.0f *
                                                     std::numbers::pi_v<float> / kAngleUnitsPerTurn}};
-                // Through an entrance: shown first (World::atEntrance).
+                // Through an entrance: shown first (World::atEntrance); out of
+                // a dungeon: asked first (World::leaving).
+                constexpr std::uint8_t kLeaving = 6;
                 if (move->entrance != 0 && m_world->m_maps->houses().find(move->entrance) != nullptr) {
                     m_world->m_entrance = World::Entrance{.house = move->entrance, .move = std::move(to)};
+                } else if (move->entrance == 0 && move->dialog == kLeaving) {
+                    m_world->m_leaving = std::move(to);
                 } else {
                     m_world->m_move = std::move(to);
                 }
@@ -1085,6 +1089,11 @@ Result<void> World::moveParty(const Move& move) {
 }
 
 Result<void> World::goThrough() {
+    if (m_leaving) {
+        const auto move = std::move(*m_leaving);
+        m_leaving.reset();
+        return moveParty(move);
+    }
     if (!atEntrance() || !m_entrance) {
         return {};
     }
@@ -1119,6 +1128,9 @@ void World::runTimers() {
 }
 
 const data::House* World::house() const noexcept {
+    if (m_leaving) {
+        return &m_wayOut;
+    }
     return m_house ? m_maps->houses().find(*m_house) : nullptr;
 }
 

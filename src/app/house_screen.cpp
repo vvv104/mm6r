@@ -142,8 +142,10 @@ void HouseScreen::draw(render::Canvas& canvas, IVec2 viewport, const assets::Fon
     // The interior over the whole screen, as the world is outside; the rest
     // hangs over it (06): the name at the top, the people at the top right,
     // what they offer below them, what was said at the bottom, the way out.
-    canvas.fill({0.0f, 0.0f}, frame, 0x000000FF);
-    if (m_frame.valid()) {
+    if (!content.overWorld) {
+        canvas.fill({0.0f, 0.0f}, frame, 0x000000FF);
+    }
+    if (m_frame.valid() && !content.overWorld) {
         const auto cover = coverRect(m_frame.size(), viewport);
         const std::array<render::Canvas::Quad, 1> quad{
             render::Canvas::Quad{.position = cover.position, .size = cover.size}};
@@ -247,8 +249,8 @@ void HouseScreen::draw(render::Canvas& canvas, IVec2 viewport, const assets::Fon
             {.position = at, .size = size, .what = {.kind = HouseHit::Kind::Portrait, .index = index}});
         y += size.y;
         if (n < content.names.size()) {
-            y = drawLines(canvas, font, fontTexture, content.names[n], columnLeft, column, y, textScale, kOwner,
-                          Side::Centre);
+            y = drawLines(canvas, font, fontTexture, content.names[n], columnLeft, column, y, textScale,
+                          kOwner, Side::Centre);
         }
         y += margin;
     }
@@ -276,8 +278,9 @@ void HouseScreen::draw(render::Canvas& canvas, IVec2 viewport, const assets::Fon
     }
 
     // The way out at the bottom right.
-    m_areas.push_back(
-        {.position = {columnLeft, exitTop}, .size = {column, lineHeight}, .what = {.kind = HouseHit::Kind::Exit}});
+    m_areas.push_back({.position = {columnLeft, exitTop},
+                       .size = {column, lineHeight},
+                       .what = {.kind = HouseHit::Kind::Exit}});
     drawLines(canvas, font, fontTexture, content.exit, columnLeft, column, exitTop, textScale,
               content.exitLit ? kSelected : kWhite, Side::Centre);
 

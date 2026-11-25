@@ -46,6 +46,9 @@ struct HouseContent {
     // A window is open over the house (the character window): only its
     // interior and its name show, nothing to pick.
     bool nameOnly = false;
+    // Over the view of the world, without an interior (the way out of a
+    // dungeon asked): nothing behind the rest.
+    bool overWorld = false;
 };
 
 // What a point of the screen is on: a portrait (its index among the
