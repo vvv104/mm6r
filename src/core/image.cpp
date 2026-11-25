@@ -47,41 +47,40 @@ Image downsample(const Image& image) {
 }
 
 void bleedIntoTransparent(Image& image, int passes) {
-    const auto width = static_cast<int>(image.width());
-    const auto height = static_cast<int>(image.height());
-    // Whether a pixel's colour is its own or already given.
-    std::vector<bool> known(image.pixels().size());
-    for (int y = 0; y < height; ++y) {
-        for (int x = 0; x < width; ++x) {
-            known[(static_cast<std::size_t>(y) * image.width()) + static_cast<std::size_t>(x)] =
-                image.at(static_cast<u32>(x), static_cast<u32>(y)).a != 0;
-        }
+    const auto width = static_cast<std::size_t>(image.width());
+    const auto height = static_cast<std::size_t>(image.height());
+    auto& pixels = image.pixels();
+    // Whether a pixel's colour is its own or already given; the rows are
+    // walked by index, the loading of every picture of the interface waits
+    // for it.
+    std::vector<std::uint8_t> known(pixels.size());
+    for (std::size_t i = 0; i < pixels.size(); ++i) {
+        known[i] = pixels[i].a != 0 ? 1 : 0;
     }
+    std::vector<std::pair<std::size_t, Rgba8>> given;
     for (int pass = 0; pass < passes; ++pass) {
-        std::vector<std::pair<std::size_t, Rgba8>> given;
-        for (int y = 0; y < height; ++y) {
-            for (int x = 0; x < width; ++x) {
-                const auto at = (static_cast<std::size_t>(y) * image.width()) + static_cast<std::size_t>(x);
-                if (known[at]) {
+        given.clear();
+        for (std::size_t y = 0; y < height; ++y) {
+            const std::size_t top = y > 0 ? y - 1 : y;
+            const std::size_t bottom = y + 1 < height ? y + 1 : y;
+            for (std::size_t x = 0; x < width; ++x) {
+                const auto at = (y * width) + x;
+                if (known[at] != 0) {
                     continue;
                 }
+                const std::size_t left = x > 0 ? x - 1 : x;
+                const std::size_t right = x + 1 < width ? x + 1 : x;
                 int r = 0;
                 int g = 0;
                 int b = 0;
                 int count = 0;
-                for (int dy = -1; dy <= 1; ++dy) {
-                    for (int dx = -1; dx <= 1; ++dx) {
-                        const int nx = x + dx;
-                        const int ny = y + dy;
-                        if (nx < 0 || ny < 0 || nx >= width || ny >= height) {
+                for (std::size_t ny = top; ny <= bottom; ++ny) {
+                    for (std::size_t nx = left; nx <= right; ++nx) {
+                        const auto n = (ny * width) + nx;
+                        if (known[n] == 0) {
                             continue;
                         }
-                        const auto n =
-                            (static_cast<std::size_t>(ny) * image.width()) + static_cast<std::size_t>(nx);
-                        if (!known[n]) {
-                            continue;
-                        }
-                        const auto& c = image.at(static_cast<u32>(nx), static_cast<u32>(ny));
+                        const auto& c = pixels[n];
                         r += c.r;
                         g += c.g;
                         b += c.b;
@@ -100,8 +99,8 @@ void bleedIntoTransparent(Image& image, int passes) {
             break;
         }
         for (const auto& [at, colour] : given) {
-            image.at(static_cast<u32>(at % image.width()), static_cast<u32>(at / image.width())) = colour;
-            known[at] = true;
+            pixels[at] = colour;
+            known[at] = 1;
         }
     }
 }

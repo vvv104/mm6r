@@ -120,15 +120,14 @@ core::Image toImage(const LodImage& image, std::size_t level, ColorKey key) {
     core::Image out(width, height);
     const auto& indices = image.levels[level];
     const bool colorKey = key == ColorKey::Index0 || (image.flags & kLodImageColorKey) != 0;
-    for (u32 y = 0; y < height; ++y) {
-        for (u32 x = 0; x < width; ++x) {
-            const std::uint8_t index = indices[(std::size_t{y} * width) + x];
-            core::Rgba8 color = image.palette[index];
-            if (colorKey && index == 0) {
-                color.a = 0;
-            }
-            out.at(x, y) = color;
+    auto& pixels = out.pixels();
+    for (std::size_t i = 0; i < pixels.size(); ++i) {
+        const std::uint8_t index = indices[i];
+        core::Rgba8 color = image.palette[index];
+        if (colorKey && index == 0) {
+            color.a = 0;
         }
+        pixels[i] = color;
     }
     if (colorKey) {
         core::bleedIntoTransparent(out);

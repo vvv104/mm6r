@@ -37,6 +37,7 @@ public:
     }
 
     [[nodiscard]] const std::vector<Rgba8>& pixels() const noexcept { return m_pixels; }
+    [[nodiscard]] std::vector<Rgba8>& pixels() noexcept { return m_pixels; }
 
 private:
     u32 m_width = 0;
