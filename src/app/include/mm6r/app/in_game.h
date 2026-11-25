@@ -144,6 +144,8 @@ private:
     };
     [[nodiscard]] std::vector<Person> persons() const;
 
+    // Whether one of several people is talked to: the way out goes back to them all.
+    [[nodiscard]] bool backToPeople() const;
     // The one of the people in the house whose topics show: the one picked,
     // or the only one; kNobody while several wait to be picked.
     [[nodiscard]] std::size_t talkingTo() const;

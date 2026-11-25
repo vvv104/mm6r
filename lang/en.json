@@ -1,5 +1,8 @@
 {
   "character": {
     "notAvailable": "N/A"
+  },
+  "house": {
+    "back": "Back"
   }
 }

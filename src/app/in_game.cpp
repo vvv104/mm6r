@@ -544,14 +544,12 @@ std::vector<InGame::Choice> InGame::choices() const {
     if (house == nullptr) {
         return list;
     }
-    // Of several people, each is turned to first (their portrait or name);
-    // then, or with only one, what they offer or talk about shows.
+    // Of several people, each is turned to first by their portrait (no
+    // choices till then); then, or with only one, what they offer or talk
+    // about shows.
     const auto people = persons();
     const auto person = talkingTo();
     if (person == Choice::kNobody) {
-        for (std::size_t i = 0; i < people.size(); ++i) {
-            list.push_back({.label = people[i].name, .person = i});
-        }
         return list;
     }
     if (people[person].npc == nullptr && m_shops.kindOf(house->type) != nullptr) {
@@ -592,6 +590,10 @@ std::vector<InGame::Choice> InGame::choices() const {
         }
     }
     return list;
+}
+
+bool InGame::backToPeople() const {
+    return persons().size() > 1 && talkingTo() != Choice::kNobody;
 }
 
 std::size_t InGame::talkingTo() const {
@@ -1152,7 +1154,10 @@ bool InGame::handleEvent(const platform::Event& event) {
             m_person = hit.index;
             m_choice = 0;
         } else if (hit.kind == HouseHit::Kind::Exit) {
-            m_world.leaveHouse();
+            // Back from one of several people to them all, else out.
+            if (!backToPeople()) {
+                m_world.leaveHouse();
+            }
             m_person = Choice::kNobody;
             m_choice = 0;
         }
@@ -1167,7 +1172,7 @@ bool InGame::handleEvent(const platform::Event& event) {
         // to them all; else out of the house.
         if (m_shopMode != ShopMode::None) {
             m_shopMode = ShopMode::None;
-        } else if (persons().size() > 1 && m_person != Choice::kNobody) {
+        } else if (backToPeople()) {
             m_person = Choice::kNobody;
         } else {
             m_world.leaveHouse();
@@ -1322,7 +1327,9 @@ HouseContent InGame::houseContent(const std::vector<Choice>& list) {
         const auto& talk = m_maps->talk().strings;
         content.notice = kNotMemberTalk < talk.size() ? talk[kNotMemberTalk] : std::string();
     }
-    content.exit = m_maps->text().at(kExitBuildingText);
+    // Of several people, the one talked to is left for them all.
+    content.exit = backToPeople() && m_characterWindow ? m_characterWindow->strings().get("house.back")
+                                                       : std::string(m_maps->text().at(kExitBuildingText));
     if (person != Choice::kNobody) {
         content.portraits = {person}; // the one talked to
         content.names = {people[person].name};
