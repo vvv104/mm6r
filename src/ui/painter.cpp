@@ -3,11 +3,14 @@
 #include "mm6r/rules/inventory.h"
 #include "mm6r/ui/shapes.h"
 
+#include <glm/geometric.hpp>
+
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdlib>
 #include <format>
+#include <numbers>
 #include <string>
 
 namespace mm6r::ui {
@@ -197,23 +200,33 @@ void Painter::draw(render::Canvas& canvas, const std::vector<Placed>& placed, fl
             drawArc(canvas, p, scale, bindings);
             break;
         case Node::Type::Bevel: {
-            // A chamfer: the edge cut off at 45 degrees, its four faces flat,
-            // each lit evenly by the light from the top left, meeting on the
-            // diagonals of the corners (each line a pixel shorter at both ends
-            // than the one outside it).
-            constexpr u32 kTop = 0xFFFFFF00U | 110U;
-            constexpr u32 kLeft = 0xFFFFFF00U | 70U;
-            constexpr u32 kRight = 90U;
-            constexpr u32 kBottom = 130U;
+            // A rounded edge, the frames inside turned out: a quarter round
+            // `thickness` wide, its surface turning from facing out at the
+            // edge to facing the viewer inside, lit from the top left; each
+            // line a pixel, lighter or darker than the flat face by how much
+            // more or less it faces the light, the sides meeting on the
+            // diagonals of the corners.
+            const Vec3 light = glm::normalize(Vec3(-1.0f, -1.4f, 1.2f));
+            constexpr float kStrength = 420.0f;
+            const auto shade = [&](Vec3 normal) {
+                const float more = glm::dot(normal, light) - light.z;
+                const auto alpha = static_cast<u32>(std::clamp(std::abs(more) * kStrength, 0.0f, 255.0f));
+                return more >= 0.0f ? (0xFFFFFF00U | alpha) : alpha;
+            };
             const int lines = std::max(1, static_cast<int>(std::lround(node.thickness * scale)));
             for (int i = 0; i < lines; ++i) {
+                const float across = (static_cast<float>(i) + 0.5f) / static_cast<float>(lines);
+                const float angle = (1.0f - across) * (std::numbers::pi_v<float> / 2.0f); // from the face to the edge
+                const float out = std::sin(angle);
+                const float up = std::cos(angle);
                 const float at = static_cast<float>(i);
                 const float w = p.size.x - (2.0f * at);
                 const float h = p.size.y - (2.0f * at);
-                canvas.fill(p.position + Vec2(at, at), Vec2(w, 1.0f), kTop);
-                canvas.fill(p.position + Vec2(at, p.size.y - at - 1.0f), Vec2(w, 1.0f), kBottom);
-                canvas.fill(p.position + Vec2(at, at + 1.0f), Vec2(1.0f, h - 2.0f), kLeft);
-                canvas.fill(p.position + Vec2(p.size.x - at - 1.0f, at + 1.0f), Vec2(1.0f, h - 2.0f), kRight);
+                canvas.fill(p.position + Vec2(at, at), Vec2(w, 1.0f), shade(Vec3(0.0f, -out, up)));
+                canvas.fill(p.position + Vec2(at, p.size.y - at - 1.0f), Vec2(w, 1.0f), shade(Vec3(0.0f, out, up)));
+                canvas.fill(p.position + Vec2(at, at + 1.0f), Vec2(1.0f, h - 2.0f), shade(Vec3(-out, 0.0f, up)));
+                canvas.fill(p.position + Vec2(p.size.x - at - 1.0f, at + 1.0f), Vec2(1.0f, h - 2.0f),
+                            shade(Vec3(out, 0.0f, up)));
             }
             break;
         }

@@ -35,8 +35,9 @@ struct Node {
     // bottom over a dark track (ui/shapes.h).
     // A Ring is a raised rim all round that oval, `thickness` units wide
     // inwards, tinted by its colour.
-    // A Bevel cuts the edge of its box off at 45 degrees, `thickness` units
-    // wide inwards: four flat faces lit from the top left, meeting on the
+    // A Bevel rounds the edge of its box off towards the viewer, `thickness`
+    // units wide inwards (a quarter round lit from the top left, the sunken
+    // frames of the original turned out), the sides meeting on the
     // diagonals of the corners.
     enum class Type : std::uint8_t { Panel, Image, Label, Button, Stack, Bar, Grid, Arc, Ring, Bevel };
     enum class Align : std::uint8_t { Left, Center, Right };
