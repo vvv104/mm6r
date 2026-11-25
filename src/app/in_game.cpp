@@ -706,13 +706,15 @@ std::vector<InGame::Person> InGame::persons() const {
     if (house == nullptr) {
         return list;
     }
-    // The proprietor's portrait is the one of the house's picture.
-    if (!house->owner.empty()) {
-        const auto* picture = m_housePictures.of(house->picture);
+    // The proprietor's portrait is the one of the house's picture. A
+    // proprietor without one is not shown where nothing is offered through
+    // them (as the original: the Town Hall shows only the people in it).
+    const auto* picture = m_housePictures.of(house->picture);
+    const bool portrait = picture != nullptr && picture->portrait != 0;
+    const bool offers = m_shops.kindOf(house->type) != nullptr || offersJourneys();
+    if (!house->owner.empty() && (portrait || offers)) {
         list.push_back({.name = filled(m_maps->text().at(kOwnerText), {house->owner, house->title}),
-                        .portrait = picture != nullptr && picture->portrait != 0
-                                        ? std::format("NPC{:03}", picture->portrait)
-                                        : std::string(),
+                        .portrait = portrait ? std::format("NPC{:03}", picture->portrait) : std::string(),
                         .npc = nullptr});
     }
     for (const auto* npc : m_world.people()) {
