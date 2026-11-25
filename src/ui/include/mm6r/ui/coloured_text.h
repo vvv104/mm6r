@@ -2,6 +2,7 @@
 
 #include "mm6r/core/types.h"
 
+#include <functional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -25,5 +26,12 @@ struct ColouredRun {
 // The runs of `text`, those not marked in `base`; the marks are left out, an
 // unfinished mark ends the text.
 [[nodiscard]] std::vector<ColouredRun> colouredRuns(std::string_view text, u32 base);
+
+// `runs` broken between words into lines at most `width` wide as `measure`
+// measures a text (a word wider than a line on a line of its own), each
+// line its runs; the spaces at the breaks left out.
+[[nodiscard]] std::vector<std::vector<ColouredRun>>
+wrapRuns(const std::vector<ColouredRun>& runs, float width,
+         const std::function<float(std::string_view)>& measure);
 
 } // namespace mm6r::ui

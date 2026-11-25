@@ -23,6 +23,74 @@ int hexValue(char c) noexcept {
 
 } // namespace
 
+std::vector<std::vector<ColouredRun>> wrapRuns(const std::vector<ColouredRun>& runs, float width,
+                                               const std::function<float(std::string_view)>& measure) {
+    // The words between spaces, each of its coloured pieces, and the colour
+    // of the space before it.
+    struct Word {
+        std::vector<ColouredRun> pieces;
+        u32 space = 0;
+        [[nodiscard]] std::string plain() const {
+            std::string text;
+            for (const auto& piece : pieces) {
+                text += piece.text;
+            }
+            return text;
+        }
+    };
+    std::vector<Word> words;
+    bool spaced = true;
+    for (const auto& run : runs) {
+        for (const char c : run.text) {
+            if (c == ' ') {
+                spaced = true;
+                if (!words.empty()) {
+                    words.back().space = run.colour; // taken by the next word below
+                }
+                continue;
+            }
+            if (spaced) {
+                words.push_back({.pieces = {}, .space = words.empty() ? run.colour : words.back().space});
+                spaced = false;
+            }
+            auto& pieces = words.back().pieces;
+            if (pieces.empty() || pieces.back().colour != run.colour) {
+                pieces.push_back({.text = std::string(1, c), .colour = run.colour});
+            } else {
+                pieces.back().text += c;
+            }
+        }
+    }
+    std::vector<std::vector<ColouredRun>> lines;
+    std::string plain; // the line so far, to measure
+    const auto add = [](std::vector<ColouredRun>& line, const std::string& text, u32 colour) {
+        if (!line.empty() && line.back().colour == colour) {
+            line.back().text += text;
+        } else {
+            line.push_back({.text = text, .colour = colour});
+        }
+    };
+    for (const auto& word : words) {
+        const auto text = word.plain();
+        std::string longer = plain;
+        longer.append(" ").append(text);
+        if (lines.empty() || (!plain.empty() && measure(longer) > width)) {
+            lines.emplace_back();
+            plain.clear();
+        }
+        auto& line = lines.back();
+        if (!plain.empty()) {
+            add(line, " ", word.space);
+            plain += " ";
+        }
+        for (const auto& piece : word.pieces) {
+            add(line, piece.text, piece.colour);
+        }
+        plain += text;
+    }
+    return lines;
+}
+
 std::string coloured(std::string_view text, u32 rgba) {
     return std::format("{}{:06X}{}{}", kColourMark, rgba >> 8U, text, kColourEnd);
 }

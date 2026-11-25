@@ -156,7 +156,7 @@ Result<Node> readNode(const nlohmann::json& json, const std::string& where) {
     for (const auto& [name, out] :
          {std::pair{"visible", &node.visible}, std::pair{"colorKey", &node.colorKey},
           std::pair{"natural", &node.natural}, std::pair{"oval", &node.oval},
-          std::pair{"concave", &node.concave}}) {
+          std::pair{"concave", &node.concave}, std::pair{"wrapUp", &node.wrapUp}}) {
         if (const auto it = field(name); it != json.end()) {
             if (!it->is_boolean()) {
                 return makeError("true or false is required", at(name));

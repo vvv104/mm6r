@@ -56,13 +56,15 @@ struct Node {
     bool natural = false;   // an Image drawn at its icon's size (times the scale), not `size`
     bool oval = false;      // an Image or Button shown as the oval inscribed in it, without corners
     bool concave = false;   // a Ring or a Bevel sunk instead of raised
+    bool wrapUp = false;    // a Label broken between words into lines as wide as it, the last in its place,
+                            // those before it above it
     // An Image of only this part of its icon: x, y, width, height in its pixels;
     // nullopt: all of it.
     std::optional<std::array<float, 4>> crop;
     // An Image or Button made a round button (ui::roundButton): the rim of
     // this oval icon round `image` (cut to `crop`); empty: not one.
     std::string rim;
-    std::string mark;       // a round button's mark: "plus", "minus"; empty: none
+    std::string mark; // a round button's mark: "plus", "minus"; empty: none
     // A Panel counts its children's offsets from `origin` (the paper doll
     // keeps the original's places of the body and of what is worn where its
     // panel moved).

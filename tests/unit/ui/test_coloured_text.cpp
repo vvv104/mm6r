@@ -3,6 +3,8 @@
 #include <doctest/doctest.h>
 
 #include <ostream>
+#include <string_view>
+#include <vector>
 
 using mm6r::ui::coloured;
 using mm6r::ui::colouredRuns;
@@ -31,4 +33,28 @@ TEST_CASE("colouredRuns keeps a plain text whole and drops a broken mark") {
     const auto broken = colouredRuns(std::string("ab") + mm6r::ui::kColourMark + "12", 0xFFFFFFFF);
     REQUIRE(broken.size() == 1);
     CHECK(broken[0].text == "ab");
+}
+
+TEST_CASE("wrapRuns breaks coloured runs between words into lines") {
+    using mm6r::ui::ColouredRun;
+    const auto measure = [](std::string_view text) { return static_cast<float>(text.size()); };
+    const std::vector<ColouredRun> runs{{.text = "Home: ", .colour = 1},
+                                        {.text = "Maria", .colour = 2},
+                                        {.text = " (", .colour = 1},
+                                        {.text = "Quest", .colour = 3},
+                                        {.text = "), Inn", .colour = 1}};
+    const auto lines = mm6r::ui::wrapRuns(runs, 13.0f, measure);
+    REQUIRE(lines.size() == 2);
+    // "Home: Maria" fits; "(Quest)," is one word of three colours and goes on.
+    REQUIRE(lines[0].size() == 2);
+    CHECK(lines[0][0].text == "Home: ");
+    CHECK(lines[0][1].text == "Maria");
+    CHECK(lines[0][1].colour == 2U);
+    REQUIRE(lines[1].size() == 3);
+    CHECK(lines[1][0].text == "(");
+    CHECK(lines[1][1].text == "Quest");
+    CHECK(lines[1][1].colour == 3U);
+    CHECK(lines[1][2].text == "), Inn");
+    CHECK(mm6r::ui::wrapRuns(runs, 100.0f, measure).size() == 1);
+    CHECK(mm6r::ui::wrapRuns({}, 10.0f, measure).empty());
 }

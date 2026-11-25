@@ -320,6 +320,39 @@ void Painter::draw(render::Canvas& canvas, const std::vector<Placed>& placed, fl
             if (!node.id.empty()) {
                 textEnds[node.id] = x + width;
             }
+            // Too wide for it: lines up from its place (wrapUp).
+            if (node.wrapUp && width > p.size.x) {
+                const auto lines = wrapRuns(
+                    runs, p.size.x, [&](std::string_view part) { return m_font->width(part, textScale); });
+                const float step = static_cast<float>(m_font->height()) * textScale;
+                float y = p.position.y - (step * static_cast<float>(lines.size() - 1));
+                for (const auto& line : lines) {
+                    float lineWidth = 0.0f;
+                    for (const auto& run : line) {
+                        lineWidth += m_font->width(run.text, textScale);
+                    }
+                    float lineX = p.position.x;
+                    if (node.align == Node::Align::Center) {
+                        lineX += (p.size.x - lineWidth) / 2.0f;
+                    } else if (node.align == Node::Align::Right) {
+                        lineX += p.size.x - lineWidth;
+                    }
+                    for (const auto& run : line) {
+                        const auto glyphs =
+                            m_font->layout(run.text, {std::round(lineX), std::round(y)}, textScale);
+                        std::vector<render::Canvas::Quad> quads;
+                        quads.reserve(glyphs.size());
+                        for (const auto& g : glyphs) {
+                            quads.push_back(
+                                {.position = g.position, .size = g.size, .uvMin = g.uvMin, .uvMax = g.uvMax});
+                        }
+                        canvas.draw(*m_fontTexture, quads, run.colour);
+                        lineX += m_font->width(run.text, textScale);
+                    }
+                    y += step;
+                }
+                break;
+            }
             for (const auto& run : runs) {
                 const auto glyphs =
                     m_font->layout(run.text, {std::round(x), std::round(p.position.y)}, textScale);
