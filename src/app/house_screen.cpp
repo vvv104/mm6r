@@ -158,9 +158,9 @@ void HouseScreen::draw(render::Canvas& canvas, IVec2 viewport, const assets::Fon
     // The people, each with the name under the portrait as in the original,
     // and below them a notice and the choices, or what is said while a box is
     // open, and the way out at the bottom: an imagined panel at the right,
-    // everything in the middle of its width, the people and the texts in the
-    // middle of the height between the house's name and the way out (a
-    // window without a frame). Where the texts would not fit, without the gaps
+    // everything in the middle of its width, the people and the texts from
+    // its top under the house's name (a window without a frame). Where the
+    // texts would not fit, without the gaps
     // between them; where the people would not fit, their portraits smaller.
     // The panel as wide as what it holds (the widest portrait or line), at
     // most its usual width, against the right edge: it follows the text's
@@ -228,8 +228,7 @@ void HouseScreen::draw(render::Canvas& canvas, IVec2 viewport, const assets::Fon
         shrink = std::max(kSmallest, room / faces);
         faces *= shrink;
     }
-    const float people = faces + names;
-    float y = top + std::max(0.0f, (bottom - top - people - tall(columnScale, gap)) / 2.0f);
+    float y = top;
     for (std::size_t n = 0; n < content.portraits.size(); ++n) {
         const auto index = content.portraits[n];
         if (index >= m_portraits.size()) {
