@@ -50,7 +50,7 @@ const render::Texture* ClockDial::text(const std::string& text, float height) {
     if (!m_script) {
         return nullptr;
     }
-    const auto key = std::format("#text:{}:{}", text, std::lround(height));
+    const auto key = std::format("#text:{}:{}:bold", text, std::lround(height));
     auto found = m_textures.find(key);
     if (found == m_textures.end()) {
         // The date changes once a day: what is no longer shown goes.
@@ -58,7 +58,7 @@ const render::Texture* ClockDial::text(const std::string& text, float height) {
             std::erase_if(m_textures, [](const auto& entry) { return entry.first.starts_with("#text:"); });
         }
         found = m_textures
-                    .emplace(key, render::Texture(ui::scriptText(*m_script, text, height, kInk),
+                    .emplace(key, render::Texture(ui::scriptText(*m_script, text, height, kInk, true),
                                                   render::Texture::Filter::Linear))
                     .first;
     }
@@ -124,7 +124,7 @@ void ClockDial::draw(render::Canvas& canvas, const Reading& reading, Vec2 centre
         }
     }
     // The date in the script: the day at nine, the month at three, the year at six.
-    const float dateHeight = faceRadius * 0.17f;
+    const float dateHeight = faceRadius * 0.24f; // bold, larger than the hours
     for (const auto& [words, at] : std::array<std::pair<std::string, Vec2>, 3>{
              {{std::to_string(reading.day), Vec2(-faceRadius * 0.46f, 0.0f)},
               {reading.month.substr(0, 3), Vec2(faceRadius * 0.44f, 0.0f)},

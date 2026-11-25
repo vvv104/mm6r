@@ -18,9 +18,10 @@ namespace mm6r::ui {
 // (the original's Book2.FNT).
 [[nodiscard]] core::Image clockFace(const core::Image& engraving, const data::Font& script, u32 size);
 
-// `text` written in `font`, `height` pixels tall, in `ink`; its shadow left out.
+// `text` written in `font`, `height` pixels tall, in `ink`; its shadow left
+// out; `bold`: its strokes a pixel of the font thicker.
 [[nodiscard]] core::Image scriptText(const data::Font& font, std::string_view text, float height,
-                                     core::Rgba8 ink);
+                                     core::Rgba8 ink, bool bold = false);
 
 // A hand of the clock over a square `size` pixels across, pointing `angle`
 // radians clockwise from twelve, `length` pixels from the middle, `width`

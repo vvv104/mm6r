@@ -54,6 +54,27 @@ TEST_CASE("scriptText: the text's ink scaled to the height asked") {
     CHECK(text.at(1, 4).r == 80);
 }
 
+TEST_CASE("scriptText: bold strokes are a pixel of the font thicker") {
+    // A glyph 3 wide whose only ink is its first column.
+    std::vector<std::byte> bytes(0x20 + (256 * 16), std::byte{0});
+    bytes[0] = std::byte{'l'};
+    bytes[1] = std::byte{'l'};
+    bytes[5] = std::byte{4};
+    bytes[0x20 + ('l' * 12) + 4] = std::byte{3};
+    for (int y = 0; y < 4; ++y) {
+        bytes.push_back(std::byte{255});
+        bytes.push_back(std::byte{0});
+        bytes.push_back(std::byte{0});
+    }
+    const auto font = mm6r::data::Font::parse(bytes, "thin.fnt").value();
+    constexpr mm6r::core::Rgba8 kInk{.r = 80, .g = 40, .b = 20, .a = 255};
+    const auto thin = mm6r::ui::scriptText(font, "l", 4.0f, kInk);
+    const auto bold = mm6r::ui::scriptText(font, "l", 4.0f, kInk, true);
+    CHECK(thin.at(1, 2).a == 0);
+    CHECK(bold.at(1, 2).a == 255);
+    CHECK(bold.at(2, 2).a == 0);
+}
+
 TEST_CASE("silverHand: the hand along its angle, silver lit unevenly, nothing opposite") {
     constexpr u32 kSize = 100;
     // Pointing to three o'clock.

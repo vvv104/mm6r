@@ -108,7 +108,8 @@ void tint(core::Rgba8& pixel, core::Rgba8 ink, float share) {
 
 } // namespace
 
-core::Image scriptText(const data::Font& font, std::string_view text, float height, core::Rgba8 ink) {
+core::Image scriptText(const data::Font& font, std::string_view text, float height, core::Rgba8 ink,
+                       bool bold) {
     // The line at the font's own size, ink or not.
     const int lineWidth = std::max(1, font.width(text));
     const int lineHeight = std::max(1, font.height());
@@ -130,6 +131,22 @@ core::Image scriptText(const data::Font& font, std::string_view text, float heig
             }
         }
         x += glyph.width + glyph.after;
+    }
+    // Bold: each stroke a pixel wider to the right and lower.
+    if (bold) {
+        auto thick = line;
+        for (int ly = 0; ly < lineHeight; ++ly) {
+            for (int lx = 0; lx < lineWidth; ++lx) {
+                const auto at = [&](int px, int py) {
+                    return (static_cast<std::size_t>(py) * static_cast<std::size_t>(lineWidth)) +
+                           static_cast<std::size_t>(px);
+                };
+                if ((lx > 0 && line[at(lx - 1, ly)] != 0) || (ly > 0 && line[at(lx, ly - 1)] != 0)) {
+                    thick[at(lx, ly)] = 1;
+                }
+            }
+        }
+        line = std::move(thick);
     }
     // Scaled, each pixel the share of its 4 x 4 samples that fall on ink.
     const float k = height / static_cast<float>(lineHeight);
