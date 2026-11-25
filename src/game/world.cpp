@@ -550,7 +550,7 @@ void World::stow(const rules::CharacterItem& item) {
     m_bag.push_back(item);
 }
 
-const std::vector<rules::CharacterItem>& World::goods(const rules::ShopRules& shops) {
+const std::vector<rules::CharacterItem>& World::goods(const rules::ShopRules& shops, Stock stock) {
     static const std::vector<rules::CharacterItem> kNone;
     const auto* shop = house();
     const auto* kind = shop != nullptr ? shops.kindOf(shop->type) : nullptr;
@@ -558,7 +558,13 @@ const std::vector<rules::CharacterItem>& World::goods(const rules::ShopRules& sh
     if (kind == nullptr && guild == nullptr) {
         return kNone;
     }
-    auto found = m_goods.find(shop->number);
+    // A guild has no Special goods.
+    if (guild != nullptr && stock == Stock::Special) {
+        return kNone;
+    }
+    const auto key = std::pair{shop->number, stock};
+    const auto& note = shop->notes[stock == Stock::Usual ? 0 : 1];
+    auto found = m_goods.find(key);
     if (found == m_goods.end()) {
         const auto& bonuses = m_maps->itemBonuses();
         const rules::ItemTables tables{.items = &m_maps->items(),
@@ -569,18 +575,17 @@ const std::vector<rules::CharacterItem>& World::goods(const rules::ShopRules& sh
             return std::uniform_int_distribution<std::size_t>(0, count - 1)(m_random);
         };
         found = m_goods
-                    .emplace(shop->number,
-                             kind != nullptr ? rules::shopStock(shops, *kind, shop->notes[0], tables, random)
-                                             : rules::guildStock(shops.guilds, *guild, shop->notes[0],
-                                                                 m_maps->items(), random))
+                    .emplace(key, kind != nullptr ? rules::shopStock(shops, *kind, note, tables, random)
+                                                  : rules::guildStock(shops.guilds, *guild, note, m_maps->items(),
+                                                                      random))
                     .first;
     }
     return found->second;
 }
 
-World::Bought World::buy(const rules::ShopRules& shops, std::size_t index, std::int64_t price) {
-    (void)goods(shops);
-    const auto found = m_house ? m_goods.find(*m_house) : m_goods.end();
+World::Bought World::buy(const rules::ShopRules& shops, Stock stock, std::size_t index, std::int64_t price) {
+    (void)goods(shops, stock);
+    const auto found = m_house ? m_goods.find(std::pair{*m_house, stock}) : m_goods.end();
     if (found == m_goods.end() || index >= found->second.size() || found->second[index].number == 0 ||
         m_selected >= m_party.characters.size()) {
         return Bought::NoItem;
@@ -610,6 +615,34 @@ bool World::sell(std::size_t cell, std::int64_t price) {
     }
     m_party.gold += price;
     return true;
+}
+
+World::Identified World::identify(std::size_t cell, std::int64_t price) {
+    if (m_selected >= m_party.characters.size()) {
+        return Identified::NoItem;
+    }
+    auto& character = m_party.characters[m_selected];
+    if (cell >= character.inventory.size()) {
+        return Identified::NoItem;
+    }
+    auto index = character.inventory[cell];
+    if (index < 0) { // a cell an item covers: the item of its first cell
+        const auto first = static_cast<std::size_t>(-(index + 1));
+        index = first < character.inventory.size() ? character.inventory[first] : 0;
+    }
+    if (index <= 0 || static_cast<std::size_t>(index) > character.items.size()) {
+        return Identified::NoItem;
+    }
+    auto& item = character.items[static_cast<std::size_t>(index) - 1];
+    if ((item.flags & 1U) != 0) {
+        return Identified::Known;
+    }
+    if (m_party.gold < price) {
+        return Identified::NoGold;
+    }
+    m_party.gold -= price;
+    item.flags |= 1U;
+    return Identified::Done;
 }
 
 void World::giveUp(std::int32_t number) {

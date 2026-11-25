@@ -1,13 +1,13 @@
 {
   "id": "characterInventory", "size": [640, 480],
   "children": [
-    {"type": "image", "id": "background", "image": "leather", "offset": [8, 8], "size": [460, 344], "color": "#FFFFFFE0", "visibleIf": "{window.pages}"},
+    {"type": "image", "id": "background", "image": "leather", "offset": [8, 8], "size": [460, 344], "color": "#FFFFFFE0"},
     {"type": "image", "id": "frame", "image": "fr_inven", "offset": [14, 16], "size": [449, 289]},
     {"type": "grid", "id": "bag", "valueFrom": "inventory", "offset": [14, 16], "size": [448, 288]},
-    {"type": "button", "image": "buttsta1", "command": "page.stats", "offset": [20, 317], "size": [64, 32], "visibleIf": "{window.pages}"},
-    {"type": "button", "image": "buttski1", "command": "page.skills", "offset": [113, 317], "size": [64, 32], "visibleIf": "{window.pages}"},
-    {"type": "button", "image": "buttinv1", "command": "page.inventory", "offset": [207, 317], "size": [64, 32], "visibleIf": "{window.pages}"},
-    {"type": "button", "image": "buttawa1", "command": "page.awards", "offset": [300, 317], "size": [64, 32], "visibleIf": "{window.pages}"},
+    {"type": "button", "image": "buttsta1", "command": "page.stats", "offset": [20, 317], "size": [64, 32]},
+    {"type": "button", "image": "buttski1", "command": "page.skills", "offset": [113, 317], "size": [64, 32]},
+    {"type": "button", "image": "buttinv1", "command": "page.inventory", "offset": [207, 317], "size": [64, 32]},
+    {"type": "button", "image": "buttawa1", "command": "page.awards", "offset": [300, 317], "size": [64, 32]},
     {"type": "button", "image": "buttexi1", "command": "close", "offset": [393, 317], "size": [64, 32]},
     {"type": "image", "id": "doll", "image": "backdoll", "offset": [482, 22], "natural": true, "crop": [15, 22, 150, 331]},
     {"type": "image", "imageFrom": "doll.body", "offset": [495, 51], "natural": true},

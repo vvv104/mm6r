@@ -34,7 +34,9 @@ struct ShopRow {
 // the `shops` of a rules file (08): the picture of its shelf (icons.lod),
 // how many goods it has, the equip stats of what it buys (none: anything)
 // and whether it pays as a general store; the rows of its shelf, if its
-// goods have places of their own (as many goods as the rows hold).
+// goods have places of their own (as many goods as the rows hold); whether
+// it identifies what it buys and has Special goods (measured: weapon and
+// armor shops do, a general store does not).
 struct ShopKind {
     std::string type;
     std::string shelf;
@@ -42,6 +44,8 @@ struct ShopKind {
     std::vector<std::string> buys;
     bool general = false;
     std::vector<ShopRow> rows;
+    bool identifies = false;
+    bool special = false;
 };
 
 // A word of the designers' notes of the goods of shops ("L2 Sword,Dagger":
@@ -79,6 +83,9 @@ struct ShopRules {
     std::vector<ShopKind> kinds;
     std::vector<ShopWord> words;
     GuildRules guilds;
+    // What identifying an item costs, times the multiplier of the shop
+    // (`identify` of the rules: 75 measured at an armor shop of 1.5).
+    int identify = 0;
 
     // The kind of a house of `type`; null if it is no shop.
     [[nodiscard]] const ShopKind* kindOf(std::string_view type) const noexcept;
@@ -111,6 +118,9 @@ struct ShopGoods {
 [[nodiscard]] std::vector<CharacterItem> guildStock(const GuildRules& rules, const GuildKind& kind,
                                                     std::string_view note, const data::ItemTable& items,
                                                     const Random& random);
+
+// The price of identifying an item at a shop of `multiplier`, rounded down.
+[[nodiscard]] int identifyPrice(const ShopRules& rules, double multiplier) noexcept;
 
 // Whether a shop of `kind` buys `item`.
 [[nodiscard]] bool shopBuys(const ShopKind& kind, const data::Item& item);

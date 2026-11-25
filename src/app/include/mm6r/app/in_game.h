@@ -86,8 +86,13 @@ private:
 
     // What the party can pick in the house it is in: a journey of a stable
     // or boat that leaves today, or a topic someone there talks about.
-    // What a shop shows: its proprietor's choices, its goods, or the bag to sell from.
-    enum class ShopMode : std::uint8_t { None, Buy, Sell };
+    // What a shop shows: its proprietor's choices, its goods or its Special
+    // goods, or the bag to sell from or to identify in.
+    enum class ShopMode : std::uint8_t { None, Buy, Special, Sell, Identify };
+    // The goods a mode shows: the Special ones in Special, else the usual.
+    [[nodiscard]] static game::World::Stock stockOf(ShopMode mode) noexcept {
+        return mode == ShopMode::Special ? game::World::Stock::Special : game::World::Stock::Usual;
+    }
     struct Choice {
         static constexpr std::size_t kNobody = static_cast<std::size_t>(-1);
 
@@ -120,9 +125,9 @@ private:
     void shopClick();
     // Selling in a shop: what would be sold (the item in the hand, else the one
     // under the pointer in the bag of the window), selling it, and the events.
-    [[nodiscard]] const rules::CharacterItem* sellable() const;
-    void sellPointed();
-    bool handleSell(const platform::Event& event);
+    // The item of the selected character's bag under the pointer in Sell or
+    // Identify, and the cell it starts at; null if none.
+    [[nodiscard]] std::pair<const rules::CharacterItem*, std::size_t> bagItemPointed() const;
     // The character whose portrait is under the pointer; a spellbook in the hand
     // put on a portrait is read by that character (rules/spells.h).
     [[nodiscard]] std::optional<std::size_t> portraitAt() const;

@@ -60,6 +60,12 @@ TEST_CASE("shops: the kinds of shops and what they buy") {
     CHECK_FALSE(armor->rows[1].hang);
     CHECK(armor->rows[1].equip == std::vector<std::string>{"Helm", "Gauntlets"});
     CHECK(weapons->rows.empty());
+    // Measured: weapon and armor shops identify and have Special goods, a general store not.
+    CHECK(weapons->identifies);
+    CHECK(weapons->special);
+    CHECK_FALSE(general->identifies);
+    CHECK_FALSE(general->special);
+    CHECK(identifyPrice(rules, 1.5) == 75); // measured at The Common Defense
 }
 
 TEST_CASE("shops: rows of a shelf take the goods they hold, in their order") {

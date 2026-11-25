@@ -62,6 +62,8 @@ constexpr std::size_t kNotReadyTalk = 261;
 // GLOBAL.TXT: a shop's choices.
 constexpr std::size_t kBuyText = 33;
 constexpr std::size_t kSellText = 200;
+constexpr std::size_t kIdentifyText = 113;
+constexpr std::size_t kSpecialText = 210;
 constexpr std::size_t kBuySpellsText = 400;
 // GLOBAL.TXT: a spellbook read by one who knows its spell, or lacks the skill.
 constexpr std::size_t kKnownSpellText = 380;
@@ -82,7 +84,7 @@ std::string merchantFilled(std::string_view phrase, std::string_view item, std::
             out += item;
         } else if (field == "%25") {
             out += std::to_string(usual);
-        } else if (field == "%27") {
+        } else if (field == "%27" || field == "%29") { // %29: the price of identifying
             out += std::to_string(price);
         } else if (field == "%28") {
             out += title;
@@ -553,9 +555,18 @@ std::vector<InGame::Choice> InGame::choices() const {
         return list;
     }
     if (people[person].npc == nullptr && m_shops.kindOf(house->type) != nullptr) {
+        // In the original's order: Buy, Sell, Identify, (Repair,) Special.
+        const auto* kind = m_shops.kindOf(house->type);
         if (m_shopMode == ShopMode::None) {
             list.push_back({.label = std::string(m_maps->text().at(kBuyText)), .shop = ShopMode::Buy});
             list.push_back({.label = std::string(m_maps->text().at(kSellText)), .shop = ShopMode::Sell});
+            if (kind->identifies) {
+                list.push_back(
+                    {.label = std::string(m_maps->text().at(kIdentifyText)), .shop = ShopMode::Identify});
+            }
+            if (kind->special) {
+                list.push_back({.label = std::string(m_maps->text().at(kSpecialText)), .shop = ShopMode::Special});
+            }
         }
         return list;
     }
@@ -728,6 +739,9 @@ bool InGame::guildMember() const {
 
 std::string InGame::itemName(const rules::CharacterItem& item) const {
     const auto* kind = m_maps->items().find(item.number);
+    if (kind != nullptr && (item.flags & 1U) == 0 && !kind->unidentifiedName.empty()) {
+        return kind->unidentifiedName;
+    }
     std::string name = kind != nullptr ? kind->name : std::string();
     // Its bonus names it further: "of Thought" after the name, "Vampiric" before it.
     const auto& bonuses = m_maps->itemBonuses();
@@ -777,9 +791,10 @@ void InGame::drawShop(IVec2 viewport) {
         return;
     }
     const auto [corner, area] = boxArea(viewport);
-    if (m_shopMode == ShopMode::Buy) {
+    // Every box's way out is the house's, Back (houseContent).
+    if (m_shopMode == ShopMode::Buy || m_shopMode == ShopMode::Special) {
         std::vector<std::string> icons;
-        for (const auto& item : m_world.goods(m_shops)) {
+        for (const auto& item : m_world.goods(m_shops, stockOf(m_shopMode))) {
             const auto* known = item.number != 0 ? m_maps->items().find(item.number) : nullptr;
             icons.push_back(known != nullptr ? known->picture : std::string());
         }
@@ -791,12 +806,29 @@ void InGame::drawShop(IVec2 viewport) {
                     {.x = static_cast<float>(x), .y = static_cast<float>(row.y), .hang = row.hang});
             }
         }
-        // Its way out is the house's, Back (houseContent).
         m_shopView->drawGoods(*m_canvas, corner, area, kind != nullptr ? kind->shelf : m_shops.guilds.shelf,
                               icons, spots);
         return;
     }
-    // Sell shows the character window's inventory page instead (draw).
+    // Sell and Identify: the selected character's bag over the whole box, as
+    // the original shows it.
+    const auto& characters = m_world.roster().characters;
+    if (m_world.selected() >= characters.size()) {
+        return;
+    }
+    const auto& character = characters[m_world.selected()];
+    std::vector<ShopView::BagItem> items;
+    for (std::size_t cell = 0; cell < character.inventory.size(); ++cell) {
+        const auto index = character.inventory[cell];
+        if (index <= 0 || static_cast<std::size_t>(index) > character.items.size()) {
+            continue;
+        }
+        const auto& item = character.items[static_cast<std::size_t>(index) - 1];
+        if (const auto* known = m_maps->items().find(item.number)) {
+            items.push_back({.icon = known->picture, .cell = cell, .unidentified = (item.flags & 1U) == 0});
+        }
+    }
+    m_shopView->drawBag(*m_canvas, corner, area, items);
 }
 
 std::string InGame::shopSays() {
@@ -816,10 +848,10 @@ std::string InGame::shopSays() {
         return rules::itemValue(m_trade, known != nullptr ? static_cast<int>(known->value) : 0,
                                 item.bonus > 0 ? item.bonusStrength : 0);
     };
-    if (m_shopMode == ShopMode::Buy) {
+    if (m_shopMode == ShopMode::Buy || m_shopMode == ShopMode::Special) {
         const auto index = m_shopView->goodsAt(m_pointer);
-        const auto& goods = m_world.goods(m_shops);
-        if (!index || *index >= goods.size()) {
+        const auto& goods = m_world.goods(m_shops, stockOf(m_shopMode));
+        if (!index || *index >= goods.size() || goods[*index].number == 0) {
             return {};
         }
         const auto value = valueOf(goods[*index]);
@@ -832,14 +864,24 @@ std::string InGame::shopSays() {
         return merchantFilled(m_maps->merchantSays(row, Column::Buy), itemName(goods[*index]), usual, price,
                               house->title, character.name);
     }
-    const auto* sold = sellable();
-    if (kind == nullptr || sold == nullptr) {
+    const auto [pointed, cell] = bagItemPointed();
+    if (kind == nullptr || pointed == nullptr) {
         return {};
     }
-    const auto& item = *sold;
+    const auto& item = *pointed;
     const auto* known = m_maps->items().find(item.number);
+    const auto column = m_shopMode == ShopMode::Identify ? Column::Identify : Column::Sell;
+    // What is known is only named in Identify (measured: a spellbook at an armor shop).
+    if (m_shopMode == ShopMode::Identify && (item.flags & 1U) != 0) {
+        return itemName(item);
+    }
     if (known == nullptr || !rules::shopBuys(*kind, *known)) {
-        return merchantFilled(m_maps->merchantSays(Row::WrongKind, Column::Sell), itemName(item), 0, 0,
+        return merchantFilled(m_maps->merchantSays(Row::WrongKind, column), itemName(item), 0, 0, house->title,
+                              character.name);
+    }
+    if (m_shopMode == ShopMode::Identify) {
+        const auto price = rules::identifyPrice(m_shops, house->multiplier);
+        return merchantFilled(m_maps->merchantSays(Row::NoSkill, Column::Identify), itemName(item), price, price,
                               house->title, character.name);
     }
     const auto value = valueOf(item);
@@ -859,9 +901,17 @@ void InGame::shopClick() {
     }
     const auto& character = characters[m_world.selected()];
     const int discount = merchantDiscountOf(character);
-    if (m_shopMode == ShopMode::Buy) {
+    using Row = game::MapSource::MerchantRow;
+    using Column = game::MapSource::MerchantColumn;
+    const auto say = [&](Column column) {
+        m_message = merchantFilled(m_maps->merchantSays(Row::NoGold, column), {}, 0, 0, house->title,
+                                   character.name);
+        m_messageSeconds = kTalkSeconds;
+    };
+    if (m_shopMode == ShopMode::Buy || m_shopMode == ShopMode::Special) {
+        const auto stock = stockOf(m_shopMode);
         const auto index = m_shopView->goodsAt(m_pointer);
-        const auto& goods = m_world.goods(m_shops);
+        const auto& goods = m_world.goods(m_shops, stock);
         if (!index || *index >= goods.size()) {
             return;
         }
@@ -869,117 +919,54 @@ void InGame::shopClick() {
         const auto value = rules::itemValue(m_trade, known != nullptr ? static_cast<int>(known->value) : 0,
                                             goods[*index].bonus > 0 ? goods[*index].bonusStrength : 0);
         const auto price = rules::buyPrice(value, house->multiplier, discount);
-        if (m_world.buy(m_shops, *index, price) == game::World::Bought::NoGold) {
-            m_message = merchantFilled(m_maps->merchantSays(game::MapSource::MerchantRow::NoGold,
-                                                            game::MapSource::MerchantColumn::Buy),
-                                       {}, 0, 0, house->title, character.name);
-            m_messageSeconds = kTalkSeconds;
+        if (m_world.buy(m_shops, stock, *index, price) == game::World::Bought::NoGold) {
+            say(Column::Buy);
         }
         return;
     }
-    // Selling is sellHeld and a right click (handleSell).
-}
-
-const rules::CharacterItem* InGame::sellable() const {
-    if (m_held) {
-        return &*m_held;
-    }
-    const auto& characters = m_world.roster().characters;
-    const auto cell = m_characterWindow ? m_characterWindow->bagCellAt(m_pointer) : std::nullopt;
-    if (!cell || m_world.selected() >= characters.size()) {
-        return nullptr;
-    }
-    const auto& character = characters[m_world.selected()];
-    if (*cell >= character.inventory.size()) {
-        return nullptr;
-    }
-    auto index = character.inventory[*cell];
-    if (index < 0) { // a cell an item covers: the item of its first cell
-        const auto first = static_cast<std::size_t>(-(index + 1));
-        index = first < character.inventory.size() ? character.inventory[first] : 0;
-    }
-    if (index <= 0 || static_cast<std::size_t>(index) > character.items.size()) {
-        return nullptr;
-    }
-    return &character.items[static_cast<std::size_t>(index) - 1];
-}
-
-void InGame::sellPointed() {
-    const auto* kind = shopKind();
-    const auto* house = m_world.house();
-    const auto* item = sellable();
-    if (kind == nullptr || house == nullptr || item == nullptr) {
+    // Sell and Identify: a click on an item of the bag sells it at once, or
+    // identifies it (measured), if the shop deals in its kind.
+    const auto [item, cell] = bagItemPointed();
+    const auto* known = item != nullptr ? m_maps->items().find(item->number) : nullptr;
+    if (kind == nullptr || known == nullptr || !rules::shopBuys(*kind, *known)) {
         return;
     }
-    const auto* known = m_maps->items().find(item->number);
-    if (known == nullptr || !rules::shopBuys(*kind, *known)) {
+    if (m_shopMode == ShopMode::Identify) {
+        if (m_world.identify(cell, rules::identifyPrice(m_shops, house->multiplier)) ==
+            game::World::Identified::NoGold) {
+            say(Column::Identify);
+        }
         return;
     }
-    auto& character = m_world.roster().characters[m_world.selected()];
     const auto value =
         rules::itemValue(m_trade, static_cast<int>(known->value), item->bonus > 0 ? item->bonusStrength : 0);
-    const auto price =
-        rules::salePrice(m_trade, value, house->multiplier, merchantDiscountOf(character), kind->general);
-    if (m_held) {
-        m_held.reset();
-        m_world.roster().gold += price;
-        return;
-    }
-    if (const auto cell = m_characterWindow->bagCellAt(m_pointer)) {
-        auto at = *cell;
-        if (character.inventory[at] < 0) {
-            at = static_cast<std::size_t>(-(character.inventory[at] + 1));
-        }
-        (void)m_world.sell(at, price);
-    }
+    (void)m_world.sell(cell, rules::salePrice(m_trade, value, house->multiplier, discount, kind->general));
 }
 
-bool InGame::handleSell(const platform::Event& event) {
-    using Type = platform::Event::Type;
-    auto& character = m_world.roster().characters[m_world.selected()];
-    const auto leave = [&] {
-        // What is in the hand goes back into the bag.
-        if (m_held) {
-            m_world.putAway(*m_held);
-            m_held.reset();
-        }
-        m_shopMode = ShopMode::None;
-    };
-    if (event.type == Type::KeyDown && event.key == platform::Key::Escape) {
-        leave();
-        return true;
+std::pair<const rules::CharacterItem*, std::size_t> InGame::bagItemPointed() const {
+    const auto& characters = m_world.roster().characters;
+    const auto pointed = m_shopView ? m_shopView->cellAt(m_pointer) : std::nullopt;
+    if (!pointed || m_world.selected() >= characters.size()) {
+        return {nullptr, 0};
     }
-    if (event.type == Type::MouseDown && event.button == platform::MouseButton::Right) {
-        sellPointed();
-        return true;
+    const auto& character = characters[m_world.selected()];
+    auto cell = *pointed;
+    if (cell >= character.inventory.size()) {
+        return {nullptr, 0};
     }
-    if (event.type != Type::MouseDown || event.button != platform::MouseButton::Left) {
-        return true;
+    if (character.inventory[cell] < 0) { // a cell an item covers: the item of its first cell
+        cell = static_cast<std::size_t>(-(character.inventory[cell] + 1));
     }
-    if (readHeldBook() || (!m_held && clickParty())) {
-        return true;
+    const auto index = cell < character.inventory.size() ? character.inventory[cell] : 0;
+    if (index <= 0 || static_cast<std::size_t>(index) > character.items.size()) {
+        return {nullptr, 0};
     }
-    if (const auto command = m_characterWindow->commandAt(m_pointer)) {
-        if (*command == "close") {
-            leave();
-            return true;
-        }
-        if (m_characterWindow->command(*command)) {
-            return true;
-        }
-    }
-    if (m_characterWindow->page() == "inventory") {
-        (void)clickInventory(character);
-    }
-    return true;
+    return {&character.items[static_cast<std::size_t>(index) - 1], cell};
 }
 
 void InGame::pick(const Choice& choice) {
     if (choice.shop != ShopMode::None) {
         m_shopMode = choice.shop;
-        if (choice.shop == ShopMode::Sell && m_characterWindow) {
-            (void)m_characterWindow->command("page.inventory");
-        }
         return;
     }
     if (const auto topic = rules::teacherTopic(m_trade, choice.event); topic && choice.journey == nullptr) {
@@ -1119,11 +1106,6 @@ bool InGame::handleEvent(const platform::Event& event) {
         m_controls.handle(event);
         return false;
     }
-    // Selling: the character window's inventory page, the right button sells.
-    if (m_shopMode == ShopMode::Sell && m_characterWindow) {
-        m_controls.release(event);
-        return handleSell(event);
-    }
     // In a house the mouse and the keys pick a person, a journey or a topic
     // and leave; the party does not walk.
     const auto list = choices();
@@ -1141,12 +1123,8 @@ bool InGame::handleEvent(const platform::Event& event) {
     }
     if (event.type == Type::MouseDown && event.button == platform::MouseButton::Left) {
         const auto hit = m_houseScreen->hit(m_pointer);
-        // The party picks who buys or sells; a box's way out closes it.
+        // The party picks who buys, sells or identifies.
         if (clickParty()) {
-            return true;
-        }
-        if (m_shopMode != ShopMode::None && m_shopView && m_shopView->closeAt(m_pointer)) {
-            m_shopMode = ShopMode::None;
             return true;
         }
         if (m_shopMode != ShopMode::None && hit.kind != HouseHit::Kind::Exit) {
@@ -1339,9 +1317,10 @@ HouseContent InGame::houseContent(const std::vector<Choice>& list) {
         const auto& talk = m_maps->talk().strings;
         content.notice = kNotMemberTalk < talk.size() ? talk[kNotMemberTalk] : std::string();
     }
+    content.boxOpen = m_shopMode != ShopMode::None;
     content.exitLit = m_houseScreen && m_houseScreen->hit(m_pointer).kind == HouseHit::Kind::Exit;
     // The goods, or one of several people, are left for the choices.
-    content.exit = (m_shopMode == ShopMode::Buy || backToPeople()) && m_characterWindow ? m_characterWindow->strings().get("house.back")
+    content.exit = (m_shopMode != ShopMode::None || backToPeople()) && m_characterWindow ? m_characterWindow->strings().get("house.back")
                                                        : std::string(m_maps->text().at(kExitBuildingText));
     if (person != Choice::kNobody) {
         content.portraits = {person}; // the one talked to
@@ -1352,9 +1331,6 @@ HouseContent InGame::houseContent(const std::vector<Choice>& list) {
             content.names.push_back(people[i].name);
         }
     }
-    // The goods leave the house's way out, Back to the choices; Sell has the
-    // character window's own.
-    content.boxOpen = m_shopMode == ShopMode::Sell;
     return content;
 }
 
@@ -1396,12 +1372,7 @@ void InGame::draw(IVec2 viewport, IVec2 origin) {
     if (m_partyLayout) {
         drawParty(viewport);
     }
-    // The character window: opened, or in a shop's Sell (its inventory page).
-    const bool selling = m_world.house() != nullptr && m_shopMode == ShopMode::Sell;
-    if ((m_characterOpen || selling) && m_characterWindow) {
-        if (selling) {
-            m_character = m_world.selected();
-        }
+    if (m_characterOpen && m_characterWindow) {
         const ui::CharacterTexts texts{.global = &m_maps->text(),
                                        .classNames = m_maps->classNames(),
                                        .strings = &m_characterWindow->strings(),
@@ -1411,12 +1382,6 @@ void InGame::draw(IVec2 viewport, IVec2 origin) {
         const auto& character = m_world.roster().characters.at(m_character);
         auto bindings = ui::characterBindings(m_characterRules, m_maps->items(), character,
                                               m_world.clock().date().year, texts, kLowPercent);
-        // The whole window, its background and the buttons of its pages; a shop
-        // shows its inventory only.
-        bindings = [inner = std::move(bindings), pages = selling ? std::string() : std::string("1")](
-                       std::string_view path) -> std::optional<std::string> {
-            return path == "window.pages" ? std::optional<std::string>(pages) : inner(path);
-        };
         // The item in the hand follows the pointer.
         if (m_held) {
             const auto* kind = m_maps->items().find(m_held->number);

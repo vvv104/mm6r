@@ -41,10 +41,12 @@ public:
                    std::span<const std::string> icons, std::span<const Spot> spots = {});
 
     // A bag of 14 x 9 cells over the area, each item (its icon and top left
-    // cell) in the middle of the cells it covers.
+    // cell) in the middle of the cells it covers; one not identified green,
+    // as the original shows it.
     struct BagItem {
         std::string icon;
         std::size_t cell = 0;
+        bool unidentified = false;
     };
     void drawBag(render::Canvas& canvas, Vec2 position, Vec2 size, std::span<const BagItem> items);
     // A grid of `columns` x `rows` cells of 32 pixels of `picture` (an icon

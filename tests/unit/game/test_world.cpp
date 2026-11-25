@@ -1357,7 +1357,7 @@ TEST_CASE("World: a shop's goods are made once; buying and selling move the item
     maps.houseTable = mm6r::data::HouseTable::parse(
         mm6r::data::TabTable::parse(
             "2D\r\n#\r\n1\t1\tWeapon Shop\tE3\t2\tKnife\tCaine\tBlacksmith\t0\t0\t0\t0"
-            "\t1.5\tL1 Weap\t-\t2\t\t\t\t\r\n",
+            "\t1.5\tL1 Weap\tL1 Sword\t2\t\t\t\t\r\n",
             "2DEvents.txt")
             .value());
     maps.itemTable = mm6r::data::ItemTable::parse(
@@ -1388,13 +1388,27 @@ TEST_CASE("World: a shop's goods are made once; buying and selling move the item
     REQUIRE(world.goods(shops).size() == 6);
     CHECK(world.goods(shops)[0].number == 1);
 
-    CHECK(world.buy(shops, 0, 75) == World::Bought::Done);
+    using Stock = World::Stock;
+    CHECK(world.buy(shops, Stock::Usual, 0, 75) == World::Bought::Done);
     CHECK(world.roster().gold == 25);
     CHECK(world.goods(shops).size() == 6); // kept, the place of the one bought empty
     CHECK(world.goods(shops)[0].number == 0);
     CHECK(world.roster().characters[0].inventory[0] == 1);
-    CHECK(world.buy(shops, 0, 75) == World::Bought::NoItem);
-    CHECK(world.buy(shops, 1, 75) == World::Bought::NoGold);
+    CHECK(world.buy(shops, Stock::Usual, 0, 75) == World::Bought::NoItem);
+    CHECK(world.buy(shops, Stock::Usual, 1, 75) == World::Bought::NoGold);
+    // The Special goods are others, of the second note, kept apart.
+    REQUIRE(world.goods(shops, Stock::Special).size() == 6);
+    CHECK(world.goods(shops, Stock::Special)[0].number == 1);
+
+    // Identifying: the item the shop gave is known; one not known is told for gold.
+    CHECK(world.identify(0, 10) == World::Identified::Known);
+    world.roster().characters[0].items[0].flags = 0;
+    CHECK(world.identify(14, 30) == World::Identified::NoGold); // a cell the item covers
+    CHECK(world.identify(14, 10) == World::Identified::Done);
+    CHECK(world.roster().gold == 15);
+    CHECK((world.roster().characters[0].items[0].flags & 1U) != 0);
+    CHECK(world.identify(5, 10) == World::Identified::NoItem);
+    world.roster().gold = 25;
 
     CHECK(world.sell(0, 14));
     CHECK(world.roster().gold == 39);

@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <charconv>
+#include <cmath>
 #include <format>
 #include <string>
 
@@ -174,6 +175,10 @@ std::vector<CharacterItem> guildStock(const GuildRules& rules, const GuildKind& 
     return stock;
 }
 
+int identifyPrice(const ShopRules& rules, double multiplier) noexcept {
+    return static_cast<int>(std::floor(static_cast<double>(rules.identify) * multiplier));
+}
+
 bool shopBuys(const ShopKind& kind, const data::Item& item) {
     return kind.buys.empty() || listed(kind.buys, item.equipStat);
 }
@@ -206,14 +211,15 @@ Result<std::vector<ShopRow>> shelfRows(const nlohmann::json& kind, const std::st
         if (!equip) {
             return equip.error();
         }
-        ShopRow row{.goods = entry["goods"].get<std::size_t>(),
-                    .equip = std::move(equip).value(),
-                    .hang = hang,
-                    .y = entry[height].get<int>()};
+        std::vector<int> places;
         for (const auto& x : entry["x"]) {
-            row.x.push_back(x.get<int>());
+            places.push_back(x.get<int>());
         }
-        rows.push_back(std::move(row));
+        rows.push_back({.goods = entry["goods"].get<std::size_t>(),
+                        .equip = std::move(equip).value(),
+                        .hang = hang,
+                        .y = entry[height].get<int>(),
+                        .x = std::move(places)});
     }
     return rows;
 }
@@ -263,7 +269,9 @@ Result<ShopRules> parseShopRules(std::string_view json, std::string_view source)
                                .goods = entry["goods"].get<std::size_t>(),
                                .buys = std::move(buys).value(),
                                .general = entry.value("general", false),
-                               .rows = std::move(rows).value()});
+                               .rows = std::move(rows).value(),
+                               .identifies = entry.value("identifies", false),
+                               .special = entry.value("special", false)});
     }
     const auto words = shops->find("words");
     if (words == shops->end() || !words->is_object()) {
@@ -292,6 +300,7 @@ Result<ShopRules> parseShopRules(std::string_view json, std::string_view source)
     }
     rules.guilds.schools = std::move(schools).value();
     rules.guilds.spellsPerSchool = guilds->value("spellsPerSchool", 0);
+    rules.identify = shops->value("identify", 0);
     rules.guilds.goods = guilds->value("goods", std::size_t{0});
     rules.guilds.shelf = guilds->value("shelf", std::string());
     const auto guildKinds = guilds->find("kinds");

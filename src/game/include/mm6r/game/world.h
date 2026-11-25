@@ -198,16 +198,24 @@ public:
     [[nodiscard]] const data::House* house() const noexcept;
     void leaveHouse() noexcept { m_house.reset(); }
 
-    // The goods of the shop the party is in (rules/shop.h): made the first
-    // time they are asked for, then kept (an empty place: an item of number
-    // 0); none outside a shop.
-    [[nodiscard]] const std::vector<rules::CharacterItem>& goods(const rules::ShopRules& shops);
-    // Buys goods(shops)[index] for `price` gold into the bag of the selected
-    // character (where the original puts it), its place left empty; sells the item at `cell` of
-    // that bag for `price`, false if there is none.
+    // The goods of the shop the party is in (rules/shop.h): its usual ones
+    // (the first note of its row) or its Special ones (the second, measured:
+    // a weapon shop's "L2 Dagger" are daggers); made the first time they are
+    // asked for, then kept (an empty place: an item of number 0); none
+    // outside a shop.
+    enum class Stock : std::uint8_t { Usual, Special };
+    [[nodiscard]] const std::vector<rules::CharacterItem>& goods(const rules::ShopRules& shops,
+                                                                 Stock stock = Stock::Usual);
+    // Buys goods(shops, stock)[index] for `price` gold into the bag of the
+    // selected character (where the original puts it), its place left empty;
+    // sells the item at `cell` of that bag for `price`, false if there is none.
     enum class Bought : std::uint8_t { Done, NoGold, NoRoom, NoItem };
-    Bought buy(const rules::ShopRules& shops, std::size_t index, std::int64_t price);
+    Bought buy(const rules::ShopRules& shops, Stock stock, std::size_t index, std::int64_t price);
     bool sell(std::size_t cell, std::int64_t price);
+    // Identifies the item at `cell` of the selected character's bag for
+    // `price` gold.
+    enum class Identified : std::uint8_t { Done, NoGold, NoItem, Known };
+    Identified identify(std::size_t cell, std::int64_t price);
 
     // The chest an event opened (OpenChest), until it is closed: its kind
     // (DlvChest::type, a row of dchest.bin) and its items, each at the top
@@ -340,7 +348,8 @@ private:
     std::map<std::uint32_t, std::array<std::uint32_t, 3>> m_npcTopics;  // by person, as SetNpcTopic left them
     std::map<std::uint32_t, std::uint32_t> m_npcHouses;                 // by person, as MoveNpc left them
     std::optional<std::uint32_t> m_house;                               // its number in 2DEvents.txt
-    std::map<std::uint32_t, std::vector<rules::CharacterItem>> m_goods; // of the shops, by house
+    // Of the shops, by house and stock.
+    std::map<std::pair<std::uint32_t, Stock>, std::vector<rules::CharacterItem>> m_goods;
     std::uint32_t m_loads = 0;                                          // mapLoads
     bool m_loading = false; // in load: events do not move the party
     // Where an event moves the party once it is over (MoveToMap): a map's
