@@ -55,6 +55,10 @@ struct MapView {
     [[nodiscard]] float across(int cells) const noexcept;
 };
 
+// The place of an outdoor map (x, y in map units) at `fraction` (0..1 across
+// and down) of the window of the book of the map showing `view`.
+[[nodiscard]] Vec2 mapPlaceOf(Vec2 fraction, const MapView& view, const rules::Exploration& rules) noexcept;
+
 // The books of the original's panel, opened as windows (06): the open book
 // (Book; its cover above the pages, cut off by the original's frame, made
 // whole by the strip below the pages turned over, each column coloured as the
@@ -135,6 +139,9 @@ public:
     [[nodiscard]] bool onPages(Vec2 point) const noexcept;
     // The button under `point` (pixels) as last drawn.
     [[nodiscard]] std::optional<MapButton> mapButtonAt(Vec2 point) const noexcept;
+    // The place of the map (x, y in map units) under `point` (pixels) of its
+    // window as last drawn, where the party has seen it; nullopt elsewhere.
+    [[nodiscard]] std::optional<Vec2> mapPlaceAt(Vec2 point, const MapPage& page) const noexcept;
     // Does what `button` does.
     void press(MapButton button, const MapPage& page);
 

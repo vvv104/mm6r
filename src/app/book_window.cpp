@@ -186,6 +186,13 @@ float arrowPixels(float arrowScale, float scale) noexcept {
     return std::max(1.0f, std::round(arrowScale * scale));
 }
 
+Vec2 mapPlaceOf(Vec2 fraction, const MapView& view, const rules::Exploration& rules) noexcept {
+    const float across = view.across(rules.cells);
+    const Vec2 grid = view.middle - Vec2(across / 2.0f) + (fraction * across);
+    const float half = static_cast<float>(rules.cells) / 2.0f;
+    return {(grid.x - half) * rules.cell, (half - grid.y) * rules.cell};
+}
+
 float MapView::across(int cells) const noexcept {
     return static_cast<float>(cells) / static_cast<float>(1 << zoom);
 }
@@ -264,6 +271,24 @@ void BookWindow::drawTime(render::Canvas& canvas, IVec2 viewport, const TimePage
 
 void BookWindow::openMap(const MapPage& page) {
     m_view.reset(page.rules != nullptr ? page.rules->cells : 0);
+}
+
+std::optional<Vec2> BookWindow::mapPlaceAt(Vec2 point, const MapPage& page) const noexcept {
+    if (page.rules == nullptr || page.explored == nullptr || page.rules->cells <= 0) {
+        return std::nullopt;
+    }
+    const Vec2 fraction = (point - (m_position + (kMapWindow * m_scale))) / (kMapSide * m_scale);
+    if (fraction.x < 0.0f || fraction.y < 0.0f || fraction.x >= 1.0f || fraction.y >= 1.0f) {
+        return std::nullopt;
+    }
+    const auto& rules = *page.rules;
+    const Vec2 grid =
+        m_view.middle - Vec2(m_view.across(rules.cells) / 2.0f) + (fraction * m_view.across(rules.cells));
+    if (page.explored->at(static_cast<int>(std::floor(grid.x)), static_cast<int>(std::floor(grid.y))) ==
+        game::ExploredMap::Seen::No) {
+        return std::nullopt; // what the party has not seen is not named
+    }
+    return mapPlaceOf(fraction, m_view, rules);
 }
 
 bool BookWindow::onPages(Vec2 point) const noexcept {

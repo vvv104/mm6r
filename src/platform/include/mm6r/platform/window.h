@@ -51,6 +51,7 @@ enum class Key {
     F,
     G,
     J,
+    M,
     N,
     Q,
     R,

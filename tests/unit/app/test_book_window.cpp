@@ -70,3 +70,15 @@ TEST_CASE("wrapWords breaks a text between words where a line would be too wide"
     CHECK(mm6r::app::wrapWords("", 3.0f, measure).empty());
     CHECK(mm6r::app::wrapWords("abcdef gh", 3.0f, measure) == Lines{"abcdef", "gh"}); // too wide alone
 }
+
+TEST_CASE("mapPlaceOf finds the place of the map under a point of the book's window") {
+    const mm6r::rules::Exploration rules{.cell = 512.0f, .cells = 88};
+    MapView view;
+    view.reset(88);
+    CHECK(mm6r::app::mapPlaceOf({0.5f, 0.5f}, view, rules) == Vec2(0.0f, 0.0f));
+    CHECK(mm6r::app::mapPlaceOf({0.0f, 0.0f}, view, rules) == Vec2(-44.0f * 512.0f, 44.0f * 512.0f));
+    view.zoomBy(1, {25.0f, 66.0f}, 88); // 44 cells across, the middle at 25, 66
+    const auto place = mm6r::app::mapPlaceOf({0.5f, 0.5f}, view, rules);
+    CHECK(place.x == doctest::Approx((25.0f - 44.0f) * 512.0f));
+    CHECK(place.y == doctest::Approx((44.0f - 66.0f) * 512.0f));
+}

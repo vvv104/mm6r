@@ -96,6 +96,8 @@ Key translateKey(SDL_Keycode key) {
         return Key::G;
     case SDLK_J:
         return Key::J;
+    case SDLK_M:
+        return Key::M;
     case SDLK_N:
         return Key::N;
     case SDLK_Q:
@@ -200,7 +202,7 @@ std::optional<Event> translate(const SDL_Event& event) {
 } // namespace
 
 std::optional<Key> keyNamed(std::string_view name) {
-    constexpr std::array<std::pair<std::string_view, Key>, 26> kNames = {{
+    constexpr std::array<std::pair<std::string_view, Key>, 27> kNames = {{
         {"A", Key::A},         {"C", Key::C},           {"D", Key::D},
         {"E", Key::E},         {"F", Key::F},           {"G", Key::G},
         {"Q", Key::Q},         {"R", Key::R},           {"S", Key::S},
@@ -209,7 +211,7 @@ std::optional<Key> keyNamed(std::string_view name) {
         {"Enter", Key::Enter}, {"Escape", Key::Escape}, {"Space", Key::Space},
         {"Left", Key::Left},   {"Right", Key::Right},   {"CapsLock", Key::CapsLock},
         {"Up", Key::Up},       {"Down", Key::Down},     {"F11", Key::F11},
-        {"J", Key::J},         {"N", Key::N},
+        {"J", Key::J},         {"M", Key::M},           {"N", Key::N},
     }};
     for (const auto& [known, key] : kNames) {
         if (known == name) {

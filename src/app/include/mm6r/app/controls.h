@@ -56,6 +56,7 @@ struct ControlKeys {
     Binding characterWindow = Binding::ofKey(platform::Key::C); // the character window, open and shut
     Binding questBook = Binding::ofKey(platform::Key::J);       // the book of quests, open and shut
     Binding notesBook = Binding::ofKey(platform::Key::N);       // the book of notes, open and shut
+    Binding mapBook = Binding::ofKey(platform::Key::M);         // the book of the map, open and shut
     Binding rest = Binding::ofKey(platform::Key::R);            // wait a day (until the rest window)
     Binding fullscreen = Binding::ofKey(platform::Key::F11);    // full screen and back
 };

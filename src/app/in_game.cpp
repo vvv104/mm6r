@@ -728,6 +728,10 @@ bool InGame::handleBook(const platform::Event& event) {
         openBook(BookPage::Notes);
         return true;
     }
+    if (keys.mapBook.pressedBy(event) && m_world.outdoor() != nullptr) {
+        openBook(BookPage::Map);
+        return true;
+    }
     if (m_bookPage == BookPage::Map && event.type == Type::MouseDown &&
         event.button == platform::MouseButton::Left) {
         if (const auto button = m_book->mapButtonAt(m_pointer)) {
@@ -1485,6 +1489,12 @@ bool InGame::handleEvent(const platform::Event& event) {
             m_controls.release(event);
             return true;
         }
+        // The book of the map: outdoors for now.
+        if (m_controls.keys().mapBook.pressedBy(event) && m_world.outdoor() != nullptr) {
+            openBook(BookPage::Map);
+            m_controls.release(event);
+            return true;
+        }
         if (m_controls.keys().characterWindow.pressedBy(event) && m_characterWindow) {
             m_characterOpen = true;
             m_characterWindow->reset();
@@ -1665,6 +1675,11 @@ core::Result<void> InGame::update(float seconds) {
     if (m_bookOpen && m_book && m_bookPage == BookPage::Map) {
         if (const auto button = m_book->mapButtonAt(m_pointer)) {
             m_hint = std::string(m_maps->text().at(kMapButtonText.at(static_cast<std::size_t>(*button))));
+        } else if (const auto place = m_book->mapPlaceAt(m_pointer, mapPage())) {
+            // The houses there, as on the minimap, where the party has seen.
+            for (const auto& building : m_world.buildingsAt(*place)) {
+                m_hint += (m_hint.empty() ? "" : ", ") + buildingHint(building);
+            }
         }
     }
     if (m_bookOpen && m_book && (m_bookPage == BookPage::Quests || m_bookPage == BookPage::Notes)) {
