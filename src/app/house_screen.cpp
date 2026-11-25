@@ -162,8 +162,27 @@ void HouseScreen::draw(render::Canvas& canvas, IVec2 viewport, const assets::Fon
     // middle of the height between the house's name and the way out (a
     // window without a frame). Where the texts would not fit, without the gaps
     // between them; where the people would not fit, their portraits smaller.
+    // The panel as wide as what it holds (the widest portrait or line), at
+    // most its usual width, against the right edge: it follows the text's
+    // size, which goes in whole pixels of the font.
     const float right = frame.x - margin;
-    const float column = std::min(frame.x * 0.4f, kColumnWidth * scale);
+    float widest = font.width(content.exit, textScale);
+    for (const auto index : content.portraits) {
+        if (index < m_portraits.size()) {
+            const IVec2 pixels = m_portraits[index].valid() ? m_portraits[index].size() : kPortraitSize;
+            widest = std::max(widest, static_cast<float>(pixels.x) * scale);
+        }
+    }
+    for (const auto& text : content.names) {
+        widest = std::max(widest, font.width(text, textScale));
+    }
+    for (const auto& text : content.choices) {
+        widest = std::max(widest, font.width(text, textScale));
+    }
+    if (!content.notice.empty() || (content.boxOpen && !content.message.empty())) {
+        widest = kColumnWidth * scale; // long texts wrap in all of it
+    }
+    const float column = std::min({frame.x * 0.4f, kColumnWidth * scale, widest});
     const float columnLeft = right - column;
     const float top = kTopRow * scale;
     const float exitTop = (frame.y * kPartyTop) - lineHeight - margin;
