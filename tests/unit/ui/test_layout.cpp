@@ -125,6 +125,19 @@ TEST_CASE("arrange places nodes by anchor, pivot and scale") {
           6);
 }
 
+TEST_CASE("a panel counts its children's offsets from its origin") {
+    const auto root = parseLayout(R"({"size": [640, 480], "children": [
+      {"type": "panel", "id": "doll", "offset": [468, 8], "size": [150, 344], "origin": [482, 8],
+       "children": [{"type": "image", "id": "body", "image": "b", "offset": [495, 51], "natural": true}]}]})",
+                                  "doll.json")
+                          .value();
+    const auto placed = arrange(root, Vec2(0.0f), Vec2(1280.0f, 960.0f), 2.0f, model({}));
+    REQUIRE(placed.size() == 3);
+    CHECK(placed[1].position == Vec2(936.0f, 16.0f));
+    // 13 and 43 units from the origin, two pixels a unit.
+    CHECK(placed[2].position == Vec2(936.0f + 26.0f, 16.0f + 86.0f));
+}
+
 TEST_CASE("buttonAt finds the button under a point") {
     const auto root = parseLayout(kWindow, "window.json").value();
     const auto placed = arrange(root, Vec2(0.0f), Vec2(460.0f, 344.0f), 1.0f, model({}));

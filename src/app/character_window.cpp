@@ -67,6 +67,18 @@ std::optional<std::size_t> CharacterWindow::bagCellAt(Vec2 point) const {
     return cell ? std::optional<std::size_t>(cell->cell) : std::nullopt;
 }
 
+std::optional<Vec2> CharacterWindow::toDollUnits(Vec2 point) const {
+    const auto found = std::ranges::find_if(m_placed, [](const ui::Placed& p) { return p.node->id == "dollPanel"; });
+    if (found == m_placed.end()) {
+        return std::nullopt;
+    }
+    const auto end = found->position + found->size;
+    if (point.x < found->position.x || point.y < found->position.y || point.x >= end.x || point.y >= end.y) {
+        return std::nullopt;
+    }
+    return found->node->origin + ((point - found->position) / m_scale);
+}
+
 bool CharacterWindow::command(std::string_view command) {
     if (!command.starts_with(kPageCommand)) {
         return false;

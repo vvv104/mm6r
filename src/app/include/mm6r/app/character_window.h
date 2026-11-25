@@ -43,6 +43,9 @@ public:
     [[nodiscard]] std::optional<std::size_t> bagCellAt(Vec2 point) const;
     // `point` (pixels) in the units of the window's frame, as last drawn.
     [[nodiscard]] Vec2 toUnits(Vec2 point) const noexcept { return (point - m_position) / m_scale; }
+    // `point` in the original's units of the paper doll (where its items are
+    // worn: the panel "dollPanel" moved them), if it is on the doll.
+    [[nodiscard]] std::optional<Vec2> toDollUnits(Vec2 point) const;
 
     // Does a command of the window: page.<name> shows that page. Whether it
     // was the window's.

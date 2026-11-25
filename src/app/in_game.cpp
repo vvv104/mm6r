@@ -360,8 +360,8 @@ bool InGame::clickInventory(rules::Character& character) {
         return true;
     }
     // The doll: wear what is held (what was worn there comes to the hand), or take off what is clicked.
-    constexpr float kDollLeft = 467.0f;
-    if (m_characterWindow->toUnits(m_pointer).x < kDollLeft) {
+    const auto doll = m_characterWindow->toDollUnits(m_pointer);
+    if (!doll) {
         return false;
     }
     if (m_held) {
@@ -388,7 +388,7 @@ bool InGame::clickInventory(rules::Character& character) {
         return true;
     }
     // The worn item drawn under the pointer, the last drawn first.
-    const auto units = m_characterWindow->toUnits(m_pointer);
+    const auto units = *doll;
     for (auto slot = rules::kEquipmentSlots; slot-- > 0;) {
         const auto index = character.equipment[slot];
         if (index <= 0) {

@@ -115,7 +115,8 @@ Result<Node> readNode(const nlohmann::json& json, const std::string& where) {
             *out = *point;
         }
     }
-    for (const auto& [name, out] : {std::pair{"offset", &node.offset}, std::pair{"size", &node.size}}) {
+    for (const auto& [name, out] : {std::pair{"offset", &node.offset}, std::pair{"size", &node.size},
+                                    std::pair{"origin", &node.origin}}) {
         if (const auto it = field(name); it != json.end()) {
             const auto value = pair(*it);
             if (!value) {
@@ -233,12 +234,14 @@ float place(const Node& node, Vec2 parentPosition, Vec2 parentSize, float scale,
         position.y = *stackTop + (node.offset.y * scale);
     }
     out.push_back({.node = &node, .position = position, .size = size});
+    // A panel's children from its origin.
+    const Vec2 from = position - (node.origin * scale);
     float top = position.y;
     for (const auto& child : node.children) {
         if (node.type == Node::Type::Stack) {
             top = place(child, position, size, scale, bindings, out, top);
         } else {
-            place(child, position, size, scale, bindings, out);
+            place(child, from, size, scale, bindings, out);
         }
     }
     return position.y + size.y;
