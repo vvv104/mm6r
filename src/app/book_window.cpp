@@ -15,16 +15,14 @@ constexpr float kTop = 30.0f;
 // 44, their values from 177; the moon at 266, 198; the title in the middle of
 // the picture's banner): from the book's top left.
 // The cover added above the pages: the rows of the cover below them turned
-// over; the bottom right clasp turned over in place of the top right one,
-// cut off (right of the pages, so many rows down); both lightened by how much
-// darker the cover is below the pages than above them (the shadow).
+// over, lightened by how much darker the cover is below the pages than above
+// them (the shadow); over the top right corner, whose stack of pages and
+// clasp stay the original's, plain cover from further left (not a piece of
+// the bottom clasp, of another shape).
 constexpr u32 kCoverFrom = 334;
 constexpr float kCover = 10.0f;
-constexpr u32 kClaspX = 415;
-constexpr u32 kClaspRows = 60;
-// Left of it, over the top of the pages, the cut off end of the top clasp: covered alike.
-constexpr u32 kClaspEndX = 405;
-constexpr u32 kClaspEndRows = 17;
+constexpr u32 kCornerX = 400;
+constexpr u32 kPlainShift = 120;
 constexpr u32 kLitX0 = 100;
 constexpr u32 kLitX1 = 380;
 constexpr u32 kLitRows = 3;
@@ -55,7 +53,7 @@ std::unique_ptr<BookWindow> BookWindow::open(const assets::AssetCatalog& catalog
     auto book = catalog.icon("Book");
     auto text = catalog.font("book.fnt");
     auto title = catalog.font("book2.fnt");
-    if (!book || !text || !title || book.value().height() <= kClaspRows || book.value().width() <= kLitX1) {
+    if (!book || !text || !title || book.value().height() <= kCoverFrom || book.value().width() <= kCornerX) {
         return nullptr;
     }
     // The cover above the pages, which the original's frame hid.
@@ -82,9 +80,9 @@ std::unique_ptr<BookWindow> BookWindow::open(const assets::AssetCatalog& catalog
     core::Image whole(picture.width(), picture.height() + added);
     for (u32 y = 0; y < whole.height(); ++y) {
         for (u32 x = 0; x < whole.width(); ++x) {
-            const bool turned =
-                y < added || (x >= kClaspX && y < kClaspRows) || (x >= kClaspEndX && y < kClaspEndRows);
-            whole.at(x, y) = turned ? lit(picture.at(x, picture.height() - 1 - y)) : picture.at(x, y - added);
+            const u32 from = x >= kCornerX ? x - kPlainShift : x;
+            whole.at(x, y) =
+                y < added ? lit(picture.at(from, picture.height() - 1 - y)) : picture.at(x, y - added);
         }
     }
     std::unique_ptr<BookWindow> window(new BookWindow());
