@@ -1218,6 +1218,11 @@ core::Result<void> InGame::update(float seconds) {
     }
     // In a house the party stands where it entered: no acting, no walking.
     const bool inside = m_world.house() != nullptr;
+    // What was said in a house stays in it: it goes on leaving.
+    if (m_world.house() == nullptr && m_houseScreen) {
+        m_message.clear();
+        m_messageSeconds = 0.0f;
+    }
     if (const auto* house = m_world.house(); house == nullptr) {
         m_shopMode = ShopMode::None;
         m_houseScreen.reset();
