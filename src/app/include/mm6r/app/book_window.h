@@ -95,6 +95,10 @@ public:
     // as far as the party has seen it (the rest black, what is seen in part
     // every other pixel), the party's arrow (MAPDIR, white as on the minimap), the buttons.
     void drawMap(render::Canvas& canvas, IVec2 viewport, const MapPage& page);
+    // Whether `point` (pixels) is on the book's pages (the stacks of their
+    // edges with them, not the cover round them) as last drawn: a click there
+    // keeps the book open, on any page.
+    [[nodiscard]] bool onPages(Vec2 point) const noexcept;
     // The button under `point` (pixels) as last drawn.
     [[nodiscard]] std::optional<MapButton> mapButtonAt(Vec2 point) const noexcept;
     // Does what `button` does.

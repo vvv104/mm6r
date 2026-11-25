@@ -39,6 +39,10 @@ constexpr float kValueX = 169.0f;
 constexpr float kFirstRow = 59.0f + kCover;
 constexpr float kRowStep = 44.0f;
 constexpr Vec2 kTitleMiddle{229.0f, 36.0f + kCover};
+// The pages in the book's picture, the stacks of their edges at the right and
+// the bottom with them; the cover round them is not.
+constexpr Vec2 kPagesAt{0.0f, 4.0f + kCover};
+constexpr Vec2 kPagesSize{421.0f, 327.0f};
 constexpr u32 kTitleInk = 0xFFFFFFFF;
 constexpr u32 kRowInk = 0x201810FF;
 // Where the original lays the page of the map out on its book (measured on
@@ -205,6 +209,7 @@ void BookWindow::drawTime(render::Canvas& canvas, IVec2 viewport, const TimePage
     // Text at a whole multiple of the font's pixels, as all the screen's text.
     const float textScale = std::max(1.0f, std::floor(scale));
     m_position = {0.0f, kTop * scale};
+    m_scale = scale;
     const auto draw = [&](const render::Texture& texture, Vec2 at) {
         const std::array<render::Canvas::Quad, 1> quad{
             {{.position = m_position + (at * scale), .size = Vec2(texture.size()) * scale}}};
@@ -233,6 +238,12 @@ void BookWindow::drawTime(render::Canvas& canvas, IVec2 viewport, const TimePage
 
 void BookWindow::openMap(const MapPage& page) {
     m_view.reset(page.rules != nullptr ? page.rules->cells : 0);
+}
+
+bool BookWindow::onPages(Vec2 point) const noexcept {
+    const Vec2 at = m_position + (kPagesAt * m_scale);
+    const Vec2 size = kPagesSize * m_scale;
+    return point.x >= at.x && point.y >= at.y && point.x < at.x + size.x && point.y < at.y + size.y;
 }
 
 std::optional<BookWindow::MapButton> BookWindow::mapButtonAt(Vec2 point) const noexcept {

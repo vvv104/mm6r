@@ -250,8 +250,9 @@ private:
     bool clickInventory(rules::Character& character);
     // Handles `event` while the character window is open.
     bool handleCharacterWindow(const platform::Event& event);
-    // The book open: Escape or a click anywhere closes it, but on a button of
-    // the page of the map, which does what it does; nothing else is done meanwhile.
+    // The book open: Escape or a click off its pages (on its cover or off the
+    // book) closes it; a button of the page of the map does what it does;
+    // nothing else is done meanwhile.
     bool handleBook(const platform::Event& event);
     // What the page of time shows now.
     [[nodiscard]] BookWindow::TimePage timePage() const;

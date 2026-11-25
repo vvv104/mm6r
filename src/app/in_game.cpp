@@ -507,9 +507,9 @@ bool InGame::handleBook(const platform::Event& event) {
             return true;
         }
     }
-    // A click anywhere else closes it, as Escape does.
+    // A click off its pages (on its cover or off the book) closes it, as Escape does.
     if ((event.type == Type::KeyDown && event.key == platform::Key::Escape) ||
-        event.type == Type::MouseDown) {
+        (event.type == Type::MouseDown && !m_book->onPages(m_pointer))) {
         m_bookOpen = false;
     }
     return true;
