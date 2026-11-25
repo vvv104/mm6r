@@ -1294,8 +1294,7 @@ bool InGame::handleEvent(const platform::Event& event) {
             m_minimap->zoom(event.wheel.y > 0.0f ? 1 : -1);
             return true;
         }
-        // The map's + and - zoom it; a click on the clock opens the book of
-        // time, on the map the book of the map.
+        // A click on the clock opens the book of time, on the map the book of the map.
         if (event.type == Type::MouseDown && event.button == platform::MouseButton::Left && m_clockDial &&
             m_clockDial->contains(m_pointer) && m_book) {
             openBook(BookPage::Time);
@@ -1307,15 +1306,6 @@ bool InGame::handleEvent(const platform::Event& event) {
             openBook(BookPage::Map);
             m_controls.release(event);
             return true;
-        }
-        if (event.type == Type::MouseDown && event.button == platform::MouseButton::Left) {
-            if (const auto* button = ui::buttonAt(m_partyPlaced, m_pointer); button != nullptr) {
-                if (m_minimap &&
-                    (button->node->command == "ui.map.in" || button->node->command == "ui.map.out")) {
-                    m_minimap->zoom(button->node->command == "ui.map.in" ? 1 : -1);
-                    return true;
-                }
-            }
         }
         if (event.type == Type::MouseDown && event.button == platform::MouseButton::Left && clickParty()) {
             return true;
