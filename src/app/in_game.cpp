@@ -494,8 +494,9 @@ BookWindow::TimePage InGame::timePage() const {
 bool InGame::handleBook(const platform::Event& event) {
     using Type = platform::Event::Type;
     m_controls.release(event);
+    // A click anywhere closes it, as Escape does.
     if ((event.type == Type::KeyDown && event.key == platform::Key::Escape) ||
-        (event.type == Type::MouseDown && (m_book->exitAt(m_pointer) || !m_book->contains(m_pointer)))) {
+        event.type == Type::MouseDown) {
         m_bookOpen = false;
     }
     return true;

@@ -240,7 +240,7 @@ private:
     bool clickInventory(rules::Character& character);
     // Handles `event` while the character window is open.
     bool handleCharacterWindow(const platform::Event& event);
-    // The book open: Escape or a click off it closes it; nothing else is done meanwhile.
+    // The book open: Escape or a click anywhere closes it; nothing else is done meanwhile.
     bool handleBook(const platform::Event& event);
     // What the page of time shows now.
     [[nodiscard]] BookWindow::TimePage timePage() const;
