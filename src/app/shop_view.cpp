@@ -37,6 +37,7 @@ const render::Texture* ShopView::texture(const std::string& name) {
 void ShopView::drawGoods(render::Canvas& canvas, Vec2 position, Vec2 size, std::string_view shelf,
                          std::span<const std::string> icons, std::span<const Spot> spots) {
     m_goods.clear();
+    m_close = {}; // the goods have no way out of their own
     m_bag.reset();
     const auto* board = texture(std::string(shelf));
     if (board == nullptr) {

@@ -777,7 +777,6 @@ void InGame::drawShop(IVec2 viewport) {
         return;
     }
     const auto [corner, area] = boxArea(viewport);
-    const float scale = static_cast<float>(viewport.y) / kFrameHeight;
     if (m_shopMode == ShopMode::Buy) {
         std::vector<std::string> icons;
         for (const auto& item : m_world.goods(m_shops)) {
@@ -792,9 +791,9 @@ void InGame::drawShop(IVec2 viewport) {
                     {.x = static_cast<float>(x), .y = static_cast<float>(row.y), .hang = row.hang});
             }
         }
+        // Its way out is the house's, Back (houseContent).
         m_shopView->drawGoods(*m_canvas, corner, area, kind != nullptr ? kind->shelf : m_shops.guilds.shelf,
                               icons, spots);
-        m_shopView->drawClose(*m_canvas, scale);
         return;
     }
     // Sell shows the character window's inventory page instead (draw).
@@ -1159,6 +1158,8 @@ bool InGame::handleEvent(const platform::Event& event) {
         } else if (hit.kind == HouseHit::Kind::Portrait && persons().size() > 1) {
             m_person = hit.index;
             m_choice = 0;
+        } else if (hit.kind == HouseHit::Kind::Exit && m_shopMode != ShopMode::None) {
+            m_shopMode = ShopMode::None; // back from the goods to the choices
         } else if (hit.kind == HouseHit::Kind::Exit) {
             // Back from one of several people to them all, else out.
             if (!backToPeople()) {
@@ -1339,8 +1340,8 @@ HouseContent InGame::houseContent(const std::vector<Choice>& list) {
         content.notice = kNotMemberTalk < talk.size() ? talk[kNotMemberTalk] : std::string();
     }
     content.exitLit = m_houseScreen && m_houseScreen->hit(m_pointer).kind == HouseHit::Kind::Exit;
-    // Of several people, the one talked to is left for them all.
-    content.exit = backToPeople() && m_characterWindow ? m_characterWindow->strings().get("house.back")
+    // The goods, or one of several people, are left for the choices.
+    content.exit = (m_shopMode == ShopMode::Buy || backToPeople()) && m_characterWindow ? m_characterWindow->strings().get("house.back")
                                                        : std::string(m_maps->text().at(kExitBuildingText));
     if (person != Choice::kNobody) {
         content.portraits = {person}; // the one talked to
@@ -1351,7 +1352,9 @@ HouseContent InGame::houseContent(const std::vector<Choice>& list) {
             content.names.push_back(people[i].name);
         }
     }
-    content.boxOpen = m_shopMode != ShopMode::None;
+    // The goods leave the house's way out, Back to the choices; Sell has the
+    // character window's own.
+    content.boxOpen = m_shopMode == ShopMode::Sell;
     return content;
 }
 

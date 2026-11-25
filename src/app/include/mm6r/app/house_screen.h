@@ -40,8 +40,8 @@ struct HouseContent {
     // ("Aaron the Stablemaster").
     std::vector<std::size_t> portraits;
     std::vector<std::string> names;
-    // A box is open in the middle (a shop's shelf): the choices, the notice
-    // and the way out are not shown, only the people and what is said.
+    // A box with a way out of its own is open in the middle (the bag to sell
+    // from): the choices, the notice and the way out are not shown.
     bool boxOpen = false;
 };
 
