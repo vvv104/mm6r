@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
+#include <vector>
 
 namespace mm6r::app {
 
@@ -15,17 +17,18 @@ constexpr float kTop = 30.0f;
 // 44, their values from 177; the moon at 266, 198; the title in the middle of
 // the picture's banner): from the book's top left.
 // The cover added above the pages: the rows of the cover below them turned
-// over, lightened by how much darker the cover is below the pages than above
-// them (the shadow); over the top right corner, whose stack of pages and
-// clasp stay the original's, plain cover from further left (not a piece of
-// the bottom clasp, of another shape).
+// over, each column's colour brought to the cover's top rows there (the
+// shadow below the pages, the ornament at the left brown above and gold
+// below), averaged over the columns about it; over the top right corner,
+// whose stack of pages and clasp stay the original's, plain cover from
+// further left (not a piece of the bottom clasp, of another shape), coloured
+// as the column left of the corner.
 constexpr u32 kCoverFrom = 334;
 constexpr float kCover = 10.0f;
 constexpr u32 kCornerX = 400;
 constexpr u32 kPlainShift = 120;
-constexpr u32 kLitX0 = 100;
-constexpr u32 kLitX1 = 380;
 constexpr u32 kLitRows = 3;
+constexpr int kLitHalf = 6;
 constexpr Vec2 kPicture{39.0f, 14.0f + kCover};
 constexpr Vec2 kMoon{258.0f, 190.0f + kCover};
 constexpr float kWordX = 70.0f;
@@ -53,36 +56,66 @@ std::unique_ptr<BookWindow> BookWindow::open(const assets::AssetCatalog& catalog
     auto book = catalog.icon("Book");
     auto text = catalog.font("book.fnt");
     auto title = catalog.font("book2.fnt");
-    if (!book || !text || !title || book.value().height() <= kCoverFrom || book.value().width() <= kCornerX) {
+    const auto added = static_cast<u32>(kCover);
+    if (!book || !text || !title || book.value().height() < kCoverFrom + added ||
+        book.value().width() <= kCornerX) {
         return nullptr;
     }
     // The cover above the pages, which the original's frame hid.
     const auto& picture = book.value();
-    const auto mean = [&](u32 y0, u32 y1) {
-        double sum = 0.0;
-        for (u32 y = y0; y < y1; ++y) {
-            for (u32 x = kLitX0; x < kLitX1; ++x) {
-                const auto& p = picture.at(x, y);
-                sum += p.r + p.g + p.b;
+    const u32 width = picture.width();
+    const auto turnedAt = [&](u32 x, u32 y) {
+        return picture.at(x >= kCornerX ? x - kPlainShift : x, picture.height() - 1 - y);
+    };
+    // Each column's sums of the top rows and of the turned ones, per channel;
+    // the corner's columns as the one left of it.
+    std::vector<std::array<double, 3>> top(width);
+    std::vector<std::array<double, 3>> turned(width);
+    for (u32 x = 0; x < width; ++x) {
+        const u32 at = std::min(x, kCornerX - 1);
+        for (u32 y = 0; y < kLitRows; ++y) {
+            const auto& p = picture.at(at, y);
+            top[x] = {top[x][0] + (p.r / double{kLitRows}), top[x][1] + (p.g / double{kLitRows}),
+                      top[x][2] + (p.b / double{kLitRows})};
+        }
+        for (u32 y = 0; y < added; ++y) {
+            const auto p = turnedAt(at, y);
+            turned[x] = {turned[x][0] + (p.r / double{added}), turned[x][1] + (p.g / double{added}),
+                         turned[x][2] + (p.b / double{added})};
+        }
+    }
+    std::vector<std::array<float, 3>> gain(width);
+    for (u32 x = 0; x < width; ++x) {
+        std::array<double, 3> up{};
+        std::array<double, 3> down{};
+        for (int d = -kLitHalf; d <= kLitHalf; ++d) {
+            const auto at = static_cast<i64>(x) + d;
+            if (at < 0 || std::cmp_greater_equal(at, width)) {
+                continue;
+            }
+            for (std::size_t c = 0; c < 3; ++c) {
+                up.at(c) += top[static_cast<std::size_t>(at)].at(c);
+                down.at(c) += turned[static_cast<std::size_t>(at)].at(c);
             }
         }
-        return sum / static_cast<double>((y1 - y0) * (kLitX1 - kLitX0));
+        for (std::size_t c = 0; c < 3; ++c) {
+            gain[x].at(c) = down.at(c) > 0.0 ? static_cast<float>(up.at(c) / down.at(c)) : 1.0f;
+        }
+    }
+    const auto lit = [](u8 v, float by) {
+        return static_cast<u8>(std::min(255.0f, std::round(static_cast<float>(v) * by)));
     };
-    const double below = mean(kCoverFrom, picture.height());
-    const float light = below > 0.0 ? static_cast<float>(mean(0, kLitRows) / below) : 1.0f;
-    const auto lit = [&](core::Rgba8 p) {
-        const auto up = [&](u8 v) {
-            return static_cast<u8>(std::min(255.0f, std::round(static_cast<float>(v) * light)));
-        };
-        return core::Rgba8{.r = up(p.r), .g = up(p.g), .b = up(p.b), .a = p.a};
-    };
-    const auto added = static_cast<u32>(kCover);
-    core::Image whole(picture.width(), picture.height() + added);
+    core::Image whole(width, picture.height() + added);
     for (u32 y = 0; y < whole.height(); ++y) {
-        for (u32 x = 0; x < whole.width(); ++x) {
-            const u32 from = x >= kCornerX ? x - kPlainShift : x;
+        for (u32 x = 0; x < width; ++x) {
+            if (y >= added) {
+                whole.at(x, y) = picture.at(x, y - added);
+                continue;
+            }
+            const auto p = turnedAt(x, y);
+            const auto& g = gain[x];
             whole.at(x, y) =
-                y < added ? lit(picture.at(from, picture.height() - 1 - y)) : picture.at(x, y - added);
+                core::Rgba8{.r = lit(p.r, g[0]), .g = lit(p.g, g[1]), .b = lit(p.b, g[2]), .a = p.a};
         }
     }
     std::unique_ptr<BookWindow> window(new BookWindow());
@@ -110,6 +143,11 @@ const render::Texture* BookWindow::icon(const std::string& name) {
 }
 
 void BookWindow::drawTime(render::Canvas& canvas, IVec2 viewport, const TimePage& page) {
+    if (!m_title || !m_text) {
+        return;
+    }
+    const assets::FontAtlas& titleFont = *m_title;
+    const assets::FontAtlas& textFont = *m_text;
     const float scale = static_cast<float>(viewport.y) / kFrameHeight;
     // Text at a whole multiple of the font's pixels, as all the screen's text.
     const float textScale = std::max(1.0f, std::floor(scale));
@@ -126,16 +164,16 @@ void BookWindow::drawTime(render::Canvas& canvas, IVec2 viewport, const TimePage
     if (const auto* moon = page.moon.empty() ? nullptr : icon(page.moon)) {
         draw(*moon, kMoon);
     }
-    const float titleWidth = m_title->width(page.title, textScale);
-    const float titleHeight = static_cast<float>(m_title->height()) * textScale;
-    write(canvas, *m_title, m_titleTexture, page.title,
+    const float titleWidth = titleFont.width(page.title, textScale);
+    const float titleHeight = static_cast<float>(titleFont.height()) * textScale;
+    write(canvas, titleFont, m_titleTexture, page.title,
           m_position + (kTitleMiddle * scale) - Vec2(titleWidth / 2.0f, titleHeight / 2.0f), textScale,
           kTitleInk);
     for (std::size_t i = 0; i < page.rows.size(); ++i) {
         const float y = kFirstRow + (kRowStep * static_cast<float>(i));
-        write(canvas, *m_text, m_textTexture, page.rows[i].first, m_position + (Vec2(kWordX, y) * scale),
+        write(canvas, textFont, m_textTexture, page.rows[i].first, m_position + (Vec2(kWordX, y) * scale),
               textScale, kRowInk);
-        write(canvas, *m_text, m_textTexture, page.rows[i].second, m_position + (Vec2(kValueX, y) * scale),
+        write(canvas, textFont, m_textTexture, page.rows[i].second, m_position + (Vec2(kValueX, y) * scale),
               textScale, kRowInk);
     }
 }

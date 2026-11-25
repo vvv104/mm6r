@@ -16,12 +16,12 @@ namespace mm6r::app {
 
 // The books of the original's panel, opened as windows (06): the open book
 // (Book; its cover above the pages, cut off by the original's frame, made
-// whole by the strip below the pages turned over, lightened as the top is
-// lit, plain over the top right corner, which stays the original's) against the left edge of the screen, its
-// left page going off it, under the map's name and above the faces, at the original's scale of the height;
-// its page as the original lays it out on its book. For now the page of time (Time in Enroth): its picture
-// (TIME_BG), the title in the script (Book2.FNT), six rows of a word and a value (Book.FNT) and the moon.
-// Needs `catalog` for its whole life.
+// whole by the strip below the pages turned over, each column coloured as the
+// top there, plain over the top right corner, which stays the original's) against the left edge of the
+// screen, its left page going off it, under the map's name and above the faces, at the original's scale of
+// the height; its page as the original lays it out on its book. For now the page of time (Time in Enroth):
+// its picture (TIME_BG), the title in the script (Book2.FNT), six rows of a word and a value (Book.FNT) and
+// the moon. Needs `catalog` for its whole life.
 class BookWindow {
 public:
     // Nothing without the book's picture or its fonts.
