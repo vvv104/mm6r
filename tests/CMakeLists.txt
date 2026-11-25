@@ -11,6 +11,7 @@ add_executable(mm6r_tests
     unit/ui/test_creation_model.cpp
     unit/ui/test_party_model.cpp
     unit/ui/test_shapes.cpp
+    unit/ui/test_clock_face.cpp
     unit/assets/test_asset_catalog.cpp
     unit/assets/test_font_atlas.cpp
     unit/assets/test_indoor_lighting.cpp

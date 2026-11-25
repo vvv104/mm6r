@@ -159,6 +159,7 @@ InGame::start(const assets::AssetCatalog& catalog, const game::MapSource& maps,
     game->m_shops = std::move(shops);
     game->m_shopView = std::make_unique<ShopView>(catalog);
     game->m_minimap = std::make_unique<Minimap>(catalog);
+    game->m_clockDial = std::make_unique<ClockDial>(catalog);
     game->m_housePictures = std::move(housePictures);
     auto canvas = render::Canvas::create();
     if (!canvas) {
@@ -587,10 +588,12 @@ std::vector<InGame::Choice> InGame::choices() const {
                     {.label = std::string(m_maps->text().at(kIdentifyText)), .shop = ShopMode::Identify});
             }
             if (kind->repairs) {
-                list.push_back({.label = std::string(m_maps->text().at(kRepairText)), .shop = ShopMode::Repair});
+                list.push_back(
+                    {.label = std::string(m_maps->text().at(kRepairText)), .shop = ShopMode::Repair});
             }
             if (kind->special) {
-                list.push_back({.label = std::string(m_maps->text().at(kSpecialText)), .shop = ShopMode::Special});
+                list.push_back(
+                    {.label = std::string(m_maps->text().at(kSpecialText)), .shop = ShopMode::Special});
             }
         }
         return list;
@@ -905,8 +908,8 @@ std::string InGame::shopSays() {
             return {};
         }
         const auto price = rules::repairPrice(m_trade, valueOf(item), house->multiplier);
-        return merchantFilled(m_maps->merchantSays(Row::NoSkill, Column::Repair), itemName(item), price, price,
-                              house->title, character.name);
+        return merchantFilled(m_maps->merchantSays(Row::NoSkill, Column::Repair), itemName(item), price,
+                              price, house->title, character.name);
     }
     const auto column = m_shopMode == ShopMode::Identify ? Column::Identify : Column::Sell;
     // What is known is only named in Identify (measured: a spellbook at an armor shop).
@@ -914,18 +917,18 @@ std::string InGame::shopSays() {
         return itemName(item);
     }
     if (known == nullptr || !rules::shopBuys(*kind, *known)) {
-        return merchantFilled(m_maps->merchantSays(Row::WrongKind, column), itemName(item), 0, 0, house->title,
-                              character.name);
+        return merchantFilled(m_maps->merchantSays(Row::WrongKind, column), itemName(item), 0, 0,
+                              house->title, character.name);
     }
     if (m_shopMode == ShopMode::Identify) {
         const auto price = rules::identifyPrice(m_shops, house->multiplier);
-        return merchantFilled(m_maps->merchantSays(Row::NoSkill, Column::Identify), itemName(item), price, price,
-                              house->title, character.name);
+        return merchantFilled(m_maps->merchantSays(Row::NoSkill, Column::Identify), itemName(item), price,
+                              price, house->title, character.name);
     }
     // A broken item sells for the least (measured: 1 gold).
     const auto value = valueOf(item);
-    const auto price =
-        broken ? m_trade.minimumSale : rules::salePrice(m_trade, value, house->multiplier, discount, kind->general);
+    const auto price = broken ? m_trade.minimumSale
+                              : rules::salePrice(m_trade, value, house->multiplier, discount, kind->general);
     const auto usual =
         broken ? m_trade.minimumSale : rules::salePrice(m_trade, value, house->multiplier, 0, kind->general);
     return merchantFilled(m_maps->merchantSays(discount > 0 ? Row::Skill : Row::NoSkill, Column::Sell),
@@ -945,8 +948,8 @@ void InGame::shopClick() {
     using Row = game::MapSource::MerchantRow;
     using Column = game::MapSource::MerchantColumn;
     const auto say = [&](Column column) {
-        m_message = merchantFilled(m_maps->merchantSays(Row::NoGold, column), {}, 0, 0, house->title,
-                                   character.name);
+        m_message =
+            merchantFilled(m_maps->merchantSays(Row::NoGold, column), {}, 0, 0, house->title, character.name);
         m_messageSeconds = kTalkSeconds;
     };
     if (m_shopMode == ShopMode::Buy || m_shopMode == ShopMode::Special) {
@@ -989,8 +992,9 @@ void InGame::shopClick() {
         return;
     }
     const bool broken = (item->flags & rules::kBroken) != 0;
-    (void)m_world.sell(cell, broken ? m_trade.minimumSale
-                                    : rules::salePrice(m_trade, value, house->multiplier, discount, kind->general));
+    (void)m_world.sell(cell,
+                       broken ? m_trade.minimumSale
+                              : rules::salePrice(m_trade, value, house->multiplier, discount, kind->general));
 }
 
 std::pair<const rules::CharacterItem*, std::size_t> InGame::bagItemPointed() const {
@@ -1129,8 +1133,14 @@ bool InGame::handleEvent(const platform::Event& event) {
             m_minimap->zoom(event.wheel.y > 0.0f ? 1 : -1);
             return true;
         }
-        // The map's + and - zoom it; the windows of the other buttons are to
-        // come (06).
+        // The map's + and - zoom it; a click on the clock opens the rest
+        // window, on the map the big map (both to come: a day passes for now,
+        // as R, and the map does nothing).
+        if (event.type == Type::MouseDown && event.button == platform::MouseButton::Left && m_clockDial &&
+            m_clockDial->contains(m_pointer)) {
+            m_world.wait(game::GameClock::kMinutesPerDay);
+            return true;
+        }
         if (event.type == Type::MouseDown && event.button == platform::MouseButton::Left) {
             if (const auto* button = ui::buttonAt(m_partyPlaced, m_pointer); button != nullptr) {
                 if (m_minimap &&
@@ -1370,8 +1380,9 @@ HouseContent InGame::houseContent(const std::vector<Choice>& list) {
     content.boxOpen = m_shopMode != ShopMode::None;
     content.exitLit = m_houseScreen && m_houseScreen->hit(m_pointer).kind == HouseHit::Kind::Exit;
     // The goods, or one of several people, are left for the choices.
-    content.exit = (m_shopMode != ShopMode::None || backToPeople()) && m_characterWindow ? m_characterWindow->strings().get("house.back")
-                                                       : std::string(m_maps->text().at(kExitBuildingText));
+    content.exit = (m_shopMode != ShopMode::None || backToPeople()) && m_characterWindow
+                       ? m_characterWindow->strings().get("house.back")
+                       : std::string(m_maps->text().at(kExitBuildingText));
     if (person != Choice::kNobody) {
         content.portraits = {person}; // the one talked to
         content.names = {people[person].name};
@@ -1423,6 +1434,23 @@ void InGame::draw(IVec2 viewport, IVec2 origin) {
                               (kRadius + kMargin) * scale);
             m_minimap->draw(*m_canvas, m_world.mapFile(), m_world.party().position, m_world.party().yaw,
                             centre, kRadius * scale, scale);
+        }
+        // The clock at the top left, as large as the map; outdoors and in.
+        if (m_clockDial && !m_characterOpen) {
+            constexpr float kRadius = 56.0f;
+            constexpr float kMargin = 6.0f;
+            const float scale = static_cast<float>(viewport.y) / kFrameHeight;
+            const auto date = m_world.clock().date();
+            const auto* moon = rules::moonOn(m_world.clock().pace(), date.day);
+            m_clockDial->draw(*m_canvas,
+                              {.hour = date.hour,
+                               .minute = date.minute,
+                               .day = date.day,
+                               .month = std::string(
+                                   m_maps->text().at(kFirstMonthText + static_cast<std::size_t>(date.month))),
+                               .year = date.year,
+                               .moon = moon != nullptr ? moon->picture : std::string()},
+                              Vec2((kRadius + kMargin) * scale), kRadius * scale, scale);
         }
         drawChest(viewport);
         if (relativeMouse()) {

@@ -26,7 +26,8 @@ Result<Clock> parseClock(std::string_view json, std::string_view source) {
         return makeError("a positive number is required",
                          std::format("{}: clock.gameSecondsPerRealSecond", source));
     }
-    Clock result{.gameSecondsPerRealSecond = pace->get<float>()};
+    Clock result;
+    result.gameSecondsPerRealSecond = pace->get<float>();
     struct Field {
         const char* key;
         int* target;
@@ -57,7 +58,8 @@ Result<Clock> parseClock(std::string_view json, std::string_view source) {
                 !phase.contains("text") || !phase["text"].is_number_integer() || !phase.contains("picture") ||
                 !phase["picture"].is_string() || phase["from"].get<int>() <= before ||
                 (result.moon.empty() && phase["from"].get<int>() != 1)) {
-                return makeError("phases from day 1, each later, with from, text and picture are required", at);
+                return makeError("phases from day 1, each later, with from, text and picture are required",
+                                 at);
             }
             result.moon.push_back({.from = phase["from"].get<int>(),
                                    .text = phase["text"].get<int>(),

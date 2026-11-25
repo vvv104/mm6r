@@ -4,6 +4,7 @@
 #include "mm6r/app/controls.h"
 #include "mm6r/app/creation_screen.h"
 #include "mm6r/app/house_screen.h"
+#include "mm6r/app/clock_dial.h"
 #include "mm6r/app/minimap.h"
 #include "mm6r/app/shop_view.h"
 #include "mm6r/assets/asset_catalog.h"
@@ -206,6 +207,7 @@ private:
     ShopMode m_shopMode = ShopMode::None;
     std::unique_ptr<ShopView> m_shopView;
     std::unique_ptr<Minimap> m_minimap;
+    std::unique_ptr<ClockDial> m_clockDial;
     std::uint32_t m_offeredTopic = 0;                   // the teacher's topic whose offer was said
     std::unique_ptr<CharacterWindow> m_characterWindow; // none if its layout did not read
     bool m_characterOpen = false;                       // C opens it, Escape closes it
