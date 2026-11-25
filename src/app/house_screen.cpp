@@ -132,8 +132,10 @@ void HouseScreen::draw(render::Canvas& canvas, IVec2 viewport, const assets::Fon
                        const render::Texture& fontTexture, const HouseContent& content) {
     m_areas.clear();
     const float scale = static_cast<float>(viewport.y) / kReferenceHeight;
-    // Text in whole multiples of the font's pixels, which keeps its one-pixel strokes whole.
-    const float textScale = std::max(1.0f, std::round(scale));
+    // Text in whole multiples of the font's pixels, which keeps its one-pixel
+    // strokes whole, rounded down as everywhere else (ui::Painter): the same
+    // size as the rest of the screen's text.
+    const float textScale = std::max(1.0f, std::floor(scale));
     const Vec2 frame{static_cast<float>(viewport.x), static_cast<float>(viewport.y)};
     const float margin = kMargin * scale;
     const float lineHeight = (static_cast<float>(font.height()) + kLineGap) * textScale;
@@ -159,9 +161,7 @@ void HouseScreen::draw(render::Canvas& canvas, IVec2 viewport, const assets::Fon
     // everything in the middle of its width, the people and the texts in the
     // middle of the height between the house's name and the way out (a
     // window without a frame). Where the texts would not fit, without the gaps
-    // between them, and if that is not enough smaller, still in whole pixels
-    // of the font (the font rounded up to the next multiple is taller than the
-    // screen grows); where the people would not fit, their portraits smaller.
+    // between them; where the people would not fit, their portraits smaller.
     const float right = frame.x - margin;
     const float column = std::min(frame.x * 0.4f, kColumnWidth * scale);
     const float columnLeft = right - column;
@@ -202,15 +202,8 @@ void HouseScreen::draw(render::Canvas& canvas, IVec2 viewport, const assets::Fon
         }
         return height;
     };
-    float columnScale = textScale;
-    float gap = margin;
-    if (top + faces + names + tall(textScale, margin) > bottom) {
-        gap = 0.0f;
-        if (top + faces + names + tall(textScale, gap) > bottom) {
-            columnScale = std::max(1.0f, std::floor(scale));
-            gap = margin;
-        }
-    }
+    const float columnScale = textScale;
+    const float gap = top + faces + names + tall(textScale, margin) > bottom ? 0.0f : margin;
     if (const float room = bottom - top - names - tall(columnScale, gap); faces > 0.0f && faces > room) {
         constexpr float kSmallest = 0.4f;
         shrink = std::max(kSmallest, room / faces);
