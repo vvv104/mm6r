@@ -71,7 +71,7 @@ bool Minimap::contains(Vec2 point) const noexcept {
 }
 
 void Minimap::draw(render::Canvas& canvas, std::string_view mapFile, Vec3 position, float yaw, Vec2 centre,
-                   float radius, float scale) {
+                   float radius, float scale, float arrowPixel) {
     m_centre = centre;
     m_radius = radius;
     // The picture is named as the map without its extension.
@@ -128,7 +128,7 @@ void Minimap::draw(render::Canvas& canvas, std::string_view mapFile, Vec3 positi
     }
     canvas.draw(m_rim, view, kRim);
 
-    // The party's arrow in the middle, twice the original's size.
+    // The party's arrow in the middle, `arrowPixel` screen pixels a pixel of it.
     if (!m_arrowsLoaded) {
         for (std::size_t i = 0; i < m_arrows.size(); ++i) {
             if (auto image = m_catalog->icon(std::format("MAPDIR{}", i + 1), true)) {
@@ -139,9 +139,10 @@ void Minimap::draw(render::Canvas& canvas, std::string_view mapFile, Vec3 positi
     }
     const auto& arrow = m_arrows.at(static_cast<std::size_t>(mapArrow(yaw)) - 1);
     if (arrow.valid()) {
-        const Vec2 arrowSize = Vec2(arrow.size()) * (2.0f * scale);
+        const Vec2 arrowSize = Vec2(arrow.size()) * arrowPixel;
+        const Vec2 arrowAt = centre - (arrowSize / 2.0f);
         const std::array<render::Canvas::Quad, 1> quad{
-            {{.position = centre - (arrowSize / 2.0f), .size = arrowSize}}};
+            {{.position = {std::round(arrowAt.x), std::round(arrowAt.y)}, .size = arrowSize}}};
         canvas.draw(arrow, quad);
     }
 }

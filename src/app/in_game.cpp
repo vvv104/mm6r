@@ -1532,7 +1532,8 @@ void InGame::draw(IVec2 viewport, IVec2 origin) {
             const Vec2 centre(static_cast<float>(viewport.x) - ((kRadius + kMargin) * scale),
                               (kRadius + kMargin) * scale);
             m_minimap->draw(*m_canvas, m_world.mapFile(), m_world.party().position, m_world.party().yaw,
-                            centre, kRadius * scale, scale);
+                            centre, kRadius * scale, scale,
+                            std::max(1.0f, std::round(2.0f * m_displayScale)));
         }
         // The clock at the top left, as large as the map; outdoors and in.
         if (m_clockDial && !m_characterOpen && !m_bookOpen) {
