@@ -369,8 +369,9 @@ std::string InGame::pointedHint() const {
     // "Peasant") hides it.
     const Vec3 direction = pointed();
     const auto world = m_world.pointed(m_camera.position, direction, m_movement.reach);
-    // A house's door or sign in the colour of what the house is.
-    std::string hint = world.hint ? houseColoured(*world.hint, world.house) : std::string{};
+    // A house's door or sign as the house on the minimap: in the colour of
+    // what it is, and who teaches or gives a quest there once the party has been in.
+    std::string hint = world.hint ? buildingHint({.hint = *world.hint, .house = world.house}) : std::string{};
     if (m_view && m_world.house() == nullptr) {
         if (const auto sprite = m_view->spriteAt(m_camera.position, direction);
             sprite && sprite->sprite->kind != assets::SpritePlacement::Kind::Object &&
