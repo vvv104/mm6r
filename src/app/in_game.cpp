@@ -49,8 +49,17 @@ constexpr std::size_t kTimeTitleText = 525;
 // quests and notes, Quick Reference, Cast Spell; the food ("You have %lu
 // food"); the gold (the original's "You have %d total gold, %d in the Bank"
 // is in its exe: GLOBAL.TXT has it without "total").
-constexpr std::array<std::pair<std::string_view, std::size_t>, 4> kButtonTexts{
-    {{"ui.quests", 174}, {"ui.notes", 154}, {"ui.reference", 173}, {"ui.spellbook", 38}}};
+// With the key bound to what each does, if any.
+struct ButtonText {
+    std::string_view command;
+    std::size_t text = 0;
+    Binding ControlKeys::* key = nullptr;
+};
+constexpr std::array<ButtonText, 4> kButtonTexts{
+    {{.command = "ui.quests", .text = 174, .key = &ControlKeys::questBook},
+     {.command = "ui.notes", .text = 154, .key = &ControlKeys::notesBook},
+     {.command = "ui.reference", .text = 173},
+     {.command = "ui.spellbook", .text = 38}}};
 constexpr std::size_t kFoodText = 501;
 constexpr std::size_t kGoldText = 489;
 // The party's arrow on the maps: three quarters of the original's pixels a
@@ -406,15 +415,13 @@ std::string InGame::pointedHint() const {
                 return characterHint(characters[index]);
             }
         }
-        for (const auto& [name, number] : kButtonTexts) {
-            if (command == name) {
+        for (const auto& named : kButtonTexts) {
+            if (command == named.command) {
                 // The key bound to what it does, if any: "Current Quests (J)".
-                const auto& keys = m_controls.keys();
-                const auto key = command == "ui.quests"  ? keys.questBook.keyName()
-                                 : command == "ui.notes" ? keys.notesBook.keyName()
-                                                         : std::string_view{};
-                return key.empty() ? std::string(text.at(number))
-                                   : std::format("{} ({})", text.at(number), key);
+                const auto key =
+                    named.key != nullptr ? (m_controls.keys().*named.key).keyName() : std::string_view{};
+                const auto name = text.at(named.text);
+                return key.empty() ? std::string(name) : std::format("{} ({})", name, key);
             }
         }
     }
