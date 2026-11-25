@@ -111,7 +111,11 @@ public:
             }
             break;
         case data::EvtOp::MoveToMap:
-            if (const auto move = data::moveToMapOf(step); move && !m_world->m_loading) {
+            // To 0, 0, 0 of the same map: nowhere (the doors of castles show
+            // their entrance so, then let the party into the throne room).
+            if (const auto move = data::moveToMapOf(step);
+                move && !m_world->m_loading &&
+                !(move->map.empty() && move->position == std::array<std::int32_t, 3>{})) {
                 m_world->m_move =
                     World::Move{.map = move->map,
                                 .placement = {.position = {static_cast<float>(move->position[0]),

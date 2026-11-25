@@ -892,6 +892,31 @@ TEST_CASE("World moves the party where an event sends it, on the same map") {
     CHECK(world.party().yaw == doctest::Approx(std::numbers::pi_v<float> / 2.0f));
 }
 
+TEST_CASE("World leaves the party where it is when an event sends it to 0, 0, 0 of the same map") {
+    // As the doors of castles: their entrance shown, then the throne room (SpeakInHouse).
+    const auto maps = roomWithMove(moveArgs(0, 0, 0, 0, "0"));
+    World world(maps, kTravel);
+    REQUIRE(world.enter("d01.blv", {.position = {120.0f, 30.0f, 0.0f}, .yaw = 1.0f}).ok());
+    REQUIRE(world.act({100.0f, 0.0f, 100.0f}, {-1.0f, 0.0f, 0.0f}, 384.0f));
+    CHECK(world.party().position.x == doctest::Approx(120.0f));
+    CHECK(world.party().position.y == doctest::Approx(30.0f));
+    CHECK(world.party().yaw == doctest::Approx(1.0f));
+}
+
+TEST_CASE("game: the door of Castle Ironfist lets the party into its throne room" *
+          doctest::skip(!mm6r::test::hasData())) {
+    const auto maps = mm6r::game::LodMapSource::open(*mm6r::test::dataPath());
+    REQUIRE(maps.ok());
+    World world(maps.value(), kTravel);
+    REQUIRE(world.enter("outd3.odm", {.position = {-1000.0f, 2000.0f, 0.0f}, .yaw = 0.0f}).ok());
+    world.runEvent(43); // its door: MoveToMap to 0, 0, 0 of the map with the entrance, then house 154
+    REQUIRE(world.house() != nullptr);
+    CHECK(world.house()->number == 154);
+    CHECK(world.mapFile() == "outd3.odm");
+    CHECK(world.party().position.x == doctest::Approx(-1000.0f));
+    CHECK(world.party().position.y == doctest::Approx(2000.0f));
+}
+
 TEST_CASE("World takes the party into another map where an event sends it") {
     const auto maps = roomWithMove(moveArgs(-1000, 2000, 30, 1024, "OutE3.Odm"));
     World world(maps, kTravel);
