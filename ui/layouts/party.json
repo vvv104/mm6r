@@ -7,8 +7,8 @@
     {"type": "button", "rim": "BUTTCAST", "command": "ui.map.in", "offset": [-26.0, 98.0], "size": [20, 20], "anchor": "topRight", "mark": "plus", "visibleIf": "{hud.minimap}"},
     {"type": "button", "rim": "BUTTCAST", "command": "ui.map.out", "offset": [-51.9, 113.8], "size": [20, 20], "anchor": "topRight", "mark": "minus", "visibleIf": "{hud.minimap}"},
     {"type": "image", "id": "hud.apple", "image": "apple", "anchor": "bottomLeft", "pivot": "bottomLeft", "offset": [8, -8], "size": [29, 38], "colorKey": true},
-    {"type": "label", "id": "hud.food", "text": "{party.food}", "anchor": "bottomLeft", "pivot": "bottomLeft", "offset": [8, -50], "size": [60, 14]},
+    {"type": "label", "id": "hud.food", "text": "{party.food}", "anchor": "bottomLeft", "pivot": "bottomLeft", "offset": [8, -50], "size": [29, 14], "align": "center"},
     {"type": "image", "id": "hud.coins", "image": "coinlg", "anchor": "bottomRight", "pivot": "bottomRight", "offset": [-8, -8], "size": [87, 48], "colorKey": true},
-    {"type": "label", "id": "hud.gold", "text": "{party.gold}", "anchor": "bottomRight", "pivot": "bottomRight", "offset": [-8, -60], "size": [60, 14], "align": "right"}
+    {"type": "label", "id": "hud.gold", "text": "{party.gold}", "anchor": "bottomRight", "pivot": "bottomRight", "offset": [-8, -60], "size": [87, 14], "align": "center"}
   ]
 }
