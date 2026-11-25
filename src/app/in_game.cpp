@@ -1309,6 +1309,16 @@ bool InGame::handleEvent(const platform::Event& event) {
             m_controls.release(event);
             return true;
         }
+        if (event.type == Type::MouseDown && event.button == platform::MouseButton::Left) {
+            // The books of quests and of notes at the bottom left, as J and N.
+            if (const auto* button = ui::buttonAt(m_partyPlaced, m_pointer);
+                button != nullptr &&
+                (button->node->command == "ui.quests" || button->node->command == "ui.notes")) {
+                openBook(button->node->command == "ui.quests" ? BookPage::Quests : BookPage::Notes);
+                m_controls.release(event);
+                return true;
+            }
+        }
         if (event.type == Type::MouseDown && event.button == platform::MouseButton::Left && clickParty()) {
             return true;
         }
