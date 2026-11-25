@@ -243,7 +243,16 @@ public:
     // The house the party is in (SpeakInHouse let it in), or null; leaving
     // puts it back in the world where it stood.
     [[nodiscard]] const data::House* house() const noexcept;
-    void leaveHouse() noexcept { m_house.reset(); }
+    void leaveHouse() noexcept {
+        m_house.reset();
+        m_entrance.reset();
+    }
+    // An event that moves the party through an entrance (MoveToMap naming a
+    // house of 2DEvents.txt: a dungeon's door) shows the entrance first, as a
+    // house the party is in: the move waits till it goes through; leaving
+    // the entrance stays outside.
+    [[nodiscard]] bool atEntrance() const noexcept { return m_entrance && m_house == m_entrance->house; }
+    core::Result<void> goThrough();
 
     // The goods of the shop the party is in (rules/shop.h): its usual ones
     // (the first note of its row) or its Special ones (the second, measured:
@@ -436,6 +445,14 @@ private:
         Placement placement;
     };
     std::optional<Move> m_move;
+    struct Entrance {
+        std::uint32_t house = 0;
+        Move move;
+    };
+    std::optional<Entrance> m_entrance; // shown, the move waiting
+    // Moves the party as `move` says: on its map, or into another map (a
+    // map that cannot be loaded leaves it where it is).
+    core::Result<void> moveParty(const Move& move);
 };
 
 } // namespace mm6r::game

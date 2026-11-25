@@ -19,6 +19,8 @@ constexpr std::size_t kMultiplierColumn = 12;
 constexpr std::size_t kFirstNoteColumn = 13;
 constexpr std::size_t kOpenColumn = 18;
 constexpr std::size_t kClosedColumn = 19;
+constexpr std::size_t kIconColumn = 20;
+constexpr std::size_t kEnterColumn = 23;
 
 std::string trimmed(std::string_view text) {
     while (!text.empty() && text.back() == ' ') {
@@ -60,6 +62,8 @@ HouseTable HouseTable::parse(const TabTable& table) {
             const auto note = table.cell(r, kFirstNoteColumn + n);
             house.notes[n] = note == "-" ? std::string{} : trimmed(note);
         }
+        house.icon = trimmed(table.cell(r, kIconColumn));
+        house.enter = trimmed(table.cell(r, kEnterColumn));
         houses.m_houses.push_back(std::move(house));
     }
     return houses;

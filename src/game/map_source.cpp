@@ -141,6 +141,11 @@ Result<LodMapSource> LodMapSource::open(const std::filesystem::path& gameDir) {
         return quests.error();
     }
     things.quests = data::NumberedText::parse(quests.value());
+    const auto transitions = tableFile(icons.value(), "trans.txt");
+    if (!transitions) {
+        return transitions.error();
+    }
+    things.transitions = data::NumberedText::parse(transitions.value());
     const auto autonotes = tableFile(icons.value(), "autonote.txt");
     if (!autonotes) {
         return autonotes.error();
@@ -221,6 +226,11 @@ const data::NumberedText& MapSource::awards() const noexcept {
 }
 
 const data::NumberedText& MapSource::quests() const noexcept {
+    static const data::NumberedText kNone;
+    return kNone;
+}
+
+const data::NumberedText& MapSource::transitions() const noexcept {
     static const data::NumberedText kNone;
     return kNone;
 }

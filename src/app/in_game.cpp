@@ -37,7 +37,7 @@ constexpr std::size_t kOwnerText = 429;
 
 // GLOBAL.TXT: how the game names leaving a house; the weekdays from Sunday,
 // the months, the halves of the day.
-constexpr std::size_t kExitBuildingText = 80;
+constexpr std::size_t kExitText = 79; // "Exit" (the user's choice over 80, "Exit Building")
 // GLOBAL.TXT: a journey ("%d days to %s"), and a stable or boat with none today.
 constexpr std::size_t kJourneyText = 404;
 constexpr std::size_t kNoJourneyText = 561;
@@ -881,6 +881,13 @@ std::vector<InGame::Person> InGame::persons() const {
     if (house == nullptr) {
         return list;
     }
+    // An entrance: its picture (the original's panel shows it under its name).
+    if (m_world.atEntrance()) {
+        if (!house->icon.empty()) {
+            list.push_back({.name = std::string(), .portrait = house->icon, .npc = nullptr});
+        }
+        return list;
+    }
     // The proprietor's portrait is the one of the house's picture. A
     // proprietor without one is not shown where nothing is offered through
     // them (as the original: the Town Hall shows only the people in it).
@@ -902,6 +909,11 @@ std::vector<InGame::Choice> InGame::choices() const {
     std::vector<Choice> list;
     const auto* house = m_world.house();
     if (house == nullptr) {
+        return list;
+    }
+    // An entrance: the way in ("Enter"); the way out stays outside.
+    if (m_world.atEntrance()) {
+        list.push_back({.label = house->enter, .enter = true});
         return list;
     }
     // Of several people, each is turned to first by their portrait (no
@@ -1354,6 +1366,10 @@ std::pair<const rules::CharacterItem*, std::size_t> InGame::bagItemPointed() con
 }
 
 void InGame::pick(const Choice& choice) {
+    if (choice.enter) {
+        (void)m_world.goThrough();
+        return;
+    }
     if (choice.shop != ShopMode::None) {
         m_shopMode = choice.shop;
         return;
@@ -1740,6 +1756,12 @@ HouseContent InGame::houseContent(const std::vector<Choice>& list) {
     for (const auto& choice : list) {
         content.choices.push_back(choice.label);
     }
+    // An entrance tells of what lies behind it (Trans.txt).
+    if (m_world.atEntrance()) {
+        std::string told(m_maps->transitions().at(house->number));
+        std::erase(told, '"');
+        content.notice = told;
+    }
     content.selected = m_choice;
     if (m_messageSeconds > 0.0f) {
         content.message = m_message;
@@ -1759,7 +1781,7 @@ HouseContent InGame::houseContent(const std::vector<Choice>& list) {
     // The goods, or one of several people, are left for the choices.
     content.exit = (m_shopMode != ShopMode::None || backToPeople()) && m_characterWindow
                        ? m_characterWindow->strings().get("house.back")
-                       : std::string(m_maps->text().at(kExitBuildingText));
+                       : std::string(m_maps->text().at(kExitText));
     if (person != Choice::kNobody) {
         content.portraits = {person}; // the one talked to
         content.names = {people[person].name};

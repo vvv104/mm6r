@@ -654,8 +654,11 @@ TEST_CASE("game: the Goblinwatch quest of New Sorpigal is taken and turned in" *
     CHECK(world.gold() == 0);
     CHECK(world.takeMessages().size() == 1);
 
-    // Goblinwatch opens with the key, which stays in its door.
+    // Goblinwatch opens with the key, which stays in its door; its entrance shows first.
     world.runEvent(101);
+    REQUIRE(world.atEntrance());
+    CHECK(world.house()->name == "Goblinwatch");
+    REQUIRE(world.goThrough().ok());
     CHECK(world.mapFile() == "d01.blv");
     CHECK(bag().empty());
     // Its first chest holds the code, first, and random items made as it opens.
@@ -850,17 +853,17 @@ TEST_CASE("game: the items on the ground of New Sorpigal" * doctest::skip(!mm6r:
 
 namespace {
 
-// The arguments of a MoveToMap record: x, y, z, yaw, no pitch or speed, no
-// entrance or dialog, and the map ("0": the same).
+// The arguments of a MoveToMap record: x, y, z, yaw, no pitch or speed, the
+// entrance (0 none), no dialog, and the map ("0": the same).
 std::vector<int> moveArgs(std::int32_t x, std::int32_t y, std::int32_t z, std::int32_t yaw,
-                          std::string_view map) {
+                          std::string_view map, int entrance = 0) {
     std::vector<int> args;
     for (const std::int32_t value : {x, y, z, yaw, 0, 0}) {
         for (unsigned i = 0; i < 4; ++i) {
             args.push_back(static_cast<int>((static_cast<std::uint32_t>(value) >> (8U * i)) & 0xFFU));
         }
     }
-    args.push_back(0);
+    args.push_back(entrance);
     args.push_back(0);
     for (const char c : map) {
         args.push_back(c);
@@ -1263,9 +1266,15 @@ TEST_CASE("game: the events of New Sorpigal take the party into Gharik's Forge a
     REQUIRE(maps.ok());
     World world(maps.value(), kTravel);
     REQUIRE(world.enterAtStart("OutE3.Odm").ok());
-    world.runEvent(103); // the entrance of the forge
+    world.runEvent(103); // the entrance of the forge, shown first
+    if (world.atEntrance()) {
+        REQUIRE(world.goThrough().ok());
+    }
     CHECK(world.mapFile() == "d18.blv");
     world.runEvent(90); // its way out
+    if (world.atEntrance()) {
+        REQUIRE(world.goThrough().ok());
+    }
     CHECK(world.mapFile() == "oute3.odm");
     CHECK(world.party().position.x == doctest::Approx(15585.0f));
     CHECK(world.party().position.y == doctest::Approx(11125.0f));
@@ -1649,4 +1658,31 @@ TEST_CASE("World names every house of a building, a tavern under two houses") {
     const auto crateHere = world.buildingsAt({-1075.0f, 0.0f});
     REQUIRE(crateHere.size() == 1);
     CHECK(crateHere[0].hint == "Crate");
+}
+
+TEST_CASE("World shows a dungeon's entrance before the party goes through it") {
+    auto maps = roomWithMove(moveArgs(-1000, 2000, 30, 1024, "OutE3.Odm", 172));
+    maps.houseTable = mm6r::data::HouseTable::parse(
+        mm6r::data::TabTable::parse("172\t2\tDungeon Ent\tE3\t103\tAbandoned Temple\t\t\t\t\t\t\t\t\t\t\t\t\t"
+                                    "\t\tDungeon\t17\t\tEnter\r\n",
+                                    "2DEvents.txt")
+            .value());
+    World world(maps, kTravel);
+    REQUIRE(world.enter("d01.blv", {}).ok());
+    REQUIRE(world.act({100.0f, 0.0f, 100.0f}, {-1.0f, 0.0f, 0.0f}, 384.0f));
+    REQUIRE(world.house() != nullptr);
+    CHECK(world.house()->name == "Abandoned Temple");
+    CHECK(world.house()->icon == "Dungeon");
+    CHECK(world.house()->enter == "Enter");
+    CHECK(world.atEntrance());
+    CHECK(world.mapFile() == "d01.blv"); // not yet through
+    world.leaveHouse();                  // turned back
+    CHECK_FALSE(world.atEntrance());
+    CHECK(world.mapFile() == "d01.blv");
+
+    REQUIRE(world.act({100.0f, 0.0f, 100.0f}, {-1.0f, 0.0f, 0.0f}, 384.0f));
+    REQUIRE(world.goThrough().ok());
+    CHECK(world.house() == nullptr);
+    CHECK(world.mapFile() == "oute3.odm");
+    CHECK(world.party().position.x == doctest::Approx(-1000.0f));
 }

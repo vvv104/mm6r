@@ -117,13 +117,18 @@ public:
             if (const auto move = data::moveToMapOf(step);
                 move && !m_world->m_loading &&
                 !(move->map.empty() && move->position == std::array<std::int32_t, 3>{})) {
-                m_world->m_move =
-                    World::Move{.map = move->map,
-                                .placement = {.position = {static_cast<float>(move->position[0]),
-                                                           static_cast<float>(move->position[1]),
-                                                           static_cast<float>(move->position[2])},
-                                              .yaw = static_cast<float>(move->yaw) * 2.0f *
-                                                     std::numbers::pi_v<float> / kAngleUnitsPerTurn}};
+                World::Move to{.map = move->map,
+                               .placement = {.position = {static_cast<float>(move->position[0]),
+                                                          static_cast<float>(move->position[1]),
+                                                          static_cast<float>(move->position[2])},
+                                             .yaw = static_cast<float>(move->yaw) * 2.0f *
+                                                    std::numbers::pi_v<float> / kAngleUnitsPerTurn}};
+                // Through an entrance: shown first (World::atEntrance).
+                if (move->entrance != 0 && m_world->m_maps->houses().find(move->entrance) != nullptr) {
+                    m_world->m_entrance = World::Entrance{.house = move->entrance, .move = std::move(to)};
+                } else {
+                    m_world->m_move = std::move(to);
+                }
             }
             break;
         default:
@@ -849,7 +854,7 @@ World::Pointed World::pointed(Vec3 eye, Vec3 direction, float reach) const {
     // Any distance: across the largest map and more.
     constexpr float kAnyDistance = 1.0e6f;
     const auto target = targetAlong(eye, direction, kAnyDistance, reach);
-    Pointed out{.hint = std::nullopt, .distance = target.distance};
+    Pointed out{.hint = std::nullopt, .distance = target.distance, .house = std::nullopt};
     if (target.item) {
         const auto* item = m_maps->items().find(m_ground[*target.item].item);
         if (item != nullptr && !item->name.empty()) {
@@ -1059,17 +1064,34 @@ void World::run(const MapScript& script, std::uint16_t event, std::size_t first)
     while (state == EventVM::State::Question) {
         state = vm.answer(false);
     }
+    if (m_entrance) {
+        m_house = m_entrance->house;
+        return;
+    }
     if (!m_move) {
         return;
     }
-    const auto move = *std::exchange(m_move, std::nullopt);
+    (void)moveParty(*std::exchange(m_move, std::nullopt));
+}
+
+Result<void> World::moveParty(const Move& move) {
     if (move.map.empty()) {
         m_body = PartyBody{.placement = move.placement};
         m_house.reset();
-        return;
+        return {};
     }
     // A map that cannot be loaded leaves the party where it is.
-    (void)load(move.map, move.placement);
+    return load(move.map, move.placement);
+}
+
+Result<void> World::goThrough() {
+    if (!atEntrance() || !m_entrance) {
+        return {};
+    }
+    const auto move = std::move(m_entrance->move);
+    m_entrance.reset();
+    m_house.reset();
+    return moveParty(move);
 }
 
 void World::wait(std::uint64_t minutes) {

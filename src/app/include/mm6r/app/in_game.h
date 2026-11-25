@@ -117,6 +117,7 @@ private:
         bool train = false;                      // else training in a hall
         ShopMode shop = ShopMode::None;          // else the goods or the bag of a shop
         std::size_t person = kNobody;            // else someone to turn to
+        bool enter = false;                      // else through an entrance
     };
     [[nodiscard]] std::vector<Choice> choices() const;
     // In a training hall: what it offers the selected character, its text,

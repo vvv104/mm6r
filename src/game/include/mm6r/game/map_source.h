@@ -75,6 +75,9 @@ public:
     // The quests' texts (Quests.txt), by their bit; the auto notes' texts and
     // categories (Autonote.txt: "potion", "Stat" ...), by their number; none by default.
     [[nodiscard]] virtual const data::NumberedText& quests() const noexcept;
+    // What an entrance tells of what lies behind it (Trans.txt), by the
+    // entrance's house number; none by default.
+    [[nodiscard]] virtual const data::NumberedText& transitions() const noexcept;
     [[nodiscard]] virtual const data::NumberedText& autonotes() const noexcept;
     [[nodiscard]] virtual const std::vector<std::string>& autonoteCategories() const noexcept;
     // What merchants say (Merchant.txt): by row (MerchantRow) and column
@@ -121,6 +124,9 @@ public:
     }
     [[nodiscard]] const data::NumberedText& awards() const noexcept override { return m_things.awards; }
     [[nodiscard]] const data::NumberedText& quests() const noexcept override { return m_things.quests; }
+    [[nodiscard]] const data::NumberedText& transitions() const noexcept override {
+        return m_things.transitions;
+    }
     [[nodiscard]] const data::NumberedText& autonotes() const noexcept override { return m_things.autonotes; }
     [[nodiscard]] const std::vector<std::string>& autonoteCategories() const noexcept override {
         return m_things.autonoteCategories;
@@ -144,6 +150,7 @@ public:
         std::vector<std::string> classNames;
         data::NumberedText awards;
         data::NumberedText quests;
+        data::NumberedText transitions;
         data::NumberedText autonotes;
         std::vector<std::string> autonoteCategories; // by number
         std::vector<std::vector<std::string>> merchant;
