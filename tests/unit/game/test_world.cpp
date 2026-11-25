@@ -463,6 +463,7 @@ TEST_CASE("World lets the party into an open house and names the hours of a clos
     const Vec3 eye(100.0f, 0.0f, 100.0f);
     const Vec3 west(-1.0f, 0.0f, 0.0f);
     CHECK(world.hint(eye, west, 384.0f) == "Supply"); // the house's name, not string 42
+    CHECK(world.pointed(eye, west, 384.0f).house.has_value());
     world.clock().setTime(0, 22.0f);
     CHECK(world.act(eye, west, 384.0f));
     CHECK(world.house() == nullptr);

@@ -127,8 +127,11 @@ std::string merchantFilled(std::string_view phrase, std::string_view item, std::
     return out;
 }
 constexpr std::size_t kNoSkillTalk = 262;
-// The type of a training hall in 2DEvents.txt.
+// The types of a training hall and of a bank in 2DEvents.txt, and how the
+// types of the guilds that sell no spells end (Merc Guild, Thieves Guild).
 constexpr std::string_view kTrainingHall = "Training";
+constexpr std::string_view kBank = "Bank";
+constexpr std::string_view kGuild_ = "Guild";
 constexpr std::size_t kPmText = 473;
 
 // `pattern` (a string of GLOBAL.TXT) with its %d and %s filled with `values`
@@ -366,7 +369,8 @@ std::string InGame::pointedHint() const {
     // "Peasant") hides it.
     const Vec3 direction = pointed();
     const auto world = m_world.pointed(m_camera.position, direction, m_movement.reach);
-    std::string hint = world.hint.value_or(std::string{});
+    // A house's door or sign in the colour of what the house is.
+    std::string hint = world.hint ? houseColoured(*world.hint, world.house) : std::string{};
     if (m_view && m_world.house() == nullptr) {
         if (const auto sprite = m_view->spriteAt(m_camera.position, direction);
             sprite && sprite->sprite->kind != assets::SpritePlacement::Kind::Object &&
@@ -427,22 +431,38 @@ std::string InGame::pointedHint() const {
     return hint;
 }
 
+std::string InGame::houseColoured(const std::string& name, std::optional<std::uint32_t> number) const {
+    // Coloured by what the house is (the user's design): a shop or the bank
+    // light gold, a guild light green, a training hall light red, a stable or
+    // a boat light grey; the rest as the line.
+    constexpr u32 kShop = 0xF0D080FF;
+    constexpr u32 kGuild = 0xA8F0A0FF;
+    constexpr u32 kTraining = 0xFF9F9FFF;
+    constexpr u32 kTransport = 0xC8C8C8FF;
+    const auto* house = number ? m_maps->houses().find(*number) : nullptr;
+    if (house == nullptr) {
+        return name;
+    }
+    if (m_shops.kindOf(house->type) != nullptr || house->type == kBank) {
+        return ui::coloured(name, kShop);
+    }
+    if (m_shops.guilds.kindOf(house->type) != nullptr || house->type.ends_with(kGuild_)) {
+        return ui::coloured(name, kGuild);
+    }
+    if (house->type == kTrainingHall) {
+        return ui::coloured(name, kTraining);
+    }
+    if (!m_journeys.from(*number).empty()) {
+        return ui::coloured(name, kTransport);
+    }
+    return name;
+}
+
 std::string InGame::buildingHint(const game::World::Building& building) const {
-    // Coloured by what it is (the user's design): a shop light green, a stable
-    // or a boat light red, a quest's topic light blue, a teacher's light yellow.
-    constexpr u32 kShop = 0xA8F0A0FF;
-    constexpr u32 kTransport = 0xFF9F9FFF;
+    // A quest's topic light blue, a teacher's light yellow (the user's design).
     constexpr u32 kQuest = 0x9FD8FFFF;
     constexpr u32 kTeacher = 0xFFF29FFF;
-    std::string hint = building.hint;
-    if (building.house) {
-        const auto* house = m_maps->houses().find(*building.house);
-        if (house != nullptr && m_shops.kindOf(house->type) != nullptr) {
-            hint = ui::coloured(hint, kShop);
-        } else if (!m_journeys.from(*building.house).empty()) {
-            hint = ui::coloured(hint, kTransport);
-        }
-    }
+    std::string hint = houseColoured(building.hint, building.house);
     if (!building.house || !m_world.visited(*building.house)) {
         return hint;
     }

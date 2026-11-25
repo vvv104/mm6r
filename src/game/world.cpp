@@ -859,6 +859,7 @@ World::Pointed World::pointed(Vec3 eye, Vec3 direction, float reach) const {
     }
     if (target.event != 0) {
         out.hint = eventHint(target.event);
+        out.house = houseOfEvent(target.event);
     }
     return out;
 }

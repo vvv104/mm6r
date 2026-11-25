@@ -157,6 +157,7 @@ public:
     struct Pointed {
         std::optional<std::string> hint;
         float distance = 0.0f;
+        std::optional<std::uint32_t> house; // the house a door lets the party into
     };
     [[nodiscard]] Pointed pointed(Vec3 eye, Vec3 direction, float reach) const;
     // The buildings of the current outdoor map standing at `place` (map
