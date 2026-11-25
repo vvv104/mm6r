@@ -155,11 +155,13 @@ void HouseScreen::draw(render::Canvas& canvas, IVec2 viewport, const assets::Fon
 
     // The people, each with the name under the portrait as in the original,
     // and below them a notice and the choices, or what is said while a box is
-    // open: a column against the right edge, in the middle of the height
-    // between the house's name and the way out (a window without a frame).
-    // Where the texts would not fit, without the gaps between them, and if
-    // that is not enough smaller, still in whole pixels of the font (the font
-    // rounded up to the next multiple is taller than the screen grows).
+    // open, and the way out at the bottom: an imagined panel at the right,
+    // everything in the middle of its width, the people and the texts in the
+    // middle of the height between the house's name and the way out (a
+    // window without a frame). Where the texts would not fit, without the gaps
+    // between them, and if that is not enough smaller, still in whole pixels
+    // of the font (the font rounded up to the next multiple is taller than the
+    // screen grows); where the people would not fit, their portraits smaller.
     const float right = frame.x - margin;
     const float column = std::min(frame.x * 0.4f, kColumnWidth * scale);
     const float columnLeft = right - column;
@@ -170,15 +172,17 @@ void HouseScreen::draw(render::Canvas& canvas, IVec2 viewport, const assets::Fon
         return static_cast<float>(font.wrap(text, column, textSize).size()) *
                (static_cast<float>(font.height()) + kLineGap) * textSize;
     };
+    float shrink = 1.0f; // of the portraits, where they would not fit
     const auto portraitSize = [&](std::size_t index) {
         const IVec2 pixels = m_portraits[index].valid() ? m_portraits[index].size() : kPortraitSize;
-        return Vec2{static_cast<float>(pixels.x) * scale, static_cast<float>(pixels.y) * scale};
+        return Vec2{static_cast<float>(pixels.x), static_cast<float>(pixels.y)} * (scale * shrink);
     };
-    float people = 0.0f;
+    float faces = 0.0f; // the portraits' height
+    float names = 0.0f; // the rest of the people's
     for (std::size_t n = 0; n < content.portraits.size(); ++n) {
         if (content.portraits[n] < m_portraits.size()) {
-            people += portraitSize(content.portraits[n]).y +
-                      (n < content.names.size() ? linesTall(content.names[n], textScale) : 0.0f) + margin;
+            faces += portraitSize(content.portraits[n]).y;
+            names += (n < content.names.size() ? linesTall(content.names[n], textScale) : 0.0f) + margin;
         }
     }
     std::vector<std::string_view> texts;
@@ -200,13 +204,19 @@ void HouseScreen::draw(render::Canvas& canvas, IVec2 viewport, const assets::Fon
     };
     float columnScale = textScale;
     float gap = margin;
-    if (top + people + tall(textScale, margin) > bottom) {
+    if (top + faces + names + tall(textScale, margin) > bottom) {
         gap = 0.0f;
-        if (top + people + tall(textScale, gap) > bottom) {
+        if (top + faces + names + tall(textScale, gap) > bottom) {
             columnScale = std::max(1.0f, std::floor(scale));
             gap = margin;
         }
     }
+    if (const float room = bottom - top - names - tall(columnScale, gap); faces > 0.0f && faces > room) {
+        constexpr float kSmallest = 0.4f;
+        shrink = std::max(kSmallest, room / faces);
+        faces *= shrink;
+    }
+    const float people = faces + names;
     float y = top + std::max(0.0f, (bottom - top - people - tall(columnScale, gap)) / 2.0f);
     for (std::size_t n = 0; n < content.portraits.size(); ++n) {
         const auto index = content.portraits[n];
@@ -215,7 +225,7 @@ void HouseScreen::draw(render::Canvas& canvas, IVec2 viewport, const assets::Fon
         }
         const auto& portrait = m_portraits[index];
         const Vec2 size = portraitSize(index);
-        const Vec2 at{right - size.x, y};
+        const Vec2 at{columnLeft + ((column - size.x) / 2.0f), y};
         const std::array<render::Canvas::Quad, 1> quad{render::Canvas::Quad{.position = at, .size = size}};
         if (portrait.valid()) {
             canvas.draw(portrait, quad);
@@ -227,7 +237,7 @@ void HouseScreen::draw(render::Canvas& canvas, IVec2 viewport, const assets::Fon
         y += size.y;
         if (n < content.names.size()) {
             y = drawLines(canvas, font, fontTexture, content.names[n], columnLeft, column, y, textScale, kOwner,
-                          Side::Right);
+                          Side::Centre);
         }
         y += margin;
     }
@@ -236,18 +246,18 @@ void HouseScreen::draw(render::Canvas& canvas, IVec2 viewport, const assets::Fon
     }
     if (content.boxOpen && !content.message.empty()) {
         y = drawLines(canvas, font, fontTexture, content.message, columnLeft, column, y, columnScale, kWhite,
-                      Side::Right);
+                      Side::Centre);
         y += gap;
     }
     if (!content.notice.empty()) {
         y = drawLines(canvas, font, fontTexture, content.notice, columnLeft, column, y, columnScale, kWhite,
-                      Side::Right);
+                      Side::Centre);
         y += gap;
     }
     for (std::size_t i = 0; i < content.choices.size(); ++i) {
         const float choiceTop = y;
         y = drawLines(canvas, font, fontTexture, content.choices[i], columnLeft, column, y, columnScale,
-                      i == content.selected && !content.exitLit ? kSelected : kWhite, Side::Right);
+                      i == content.selected && !content.exitLit ? kSelected : kWhite, Side::Centre);
         m_areas.push_back({.position = {columnLeft, choiceTop},
                            .size = {column, y - choiceTop},
                            .what = {.kind = HouseHit::Kind::Choice, .index = i}});
@@ -258,7 +268,7 @@ void HouseScreen::draw(render::Canvas& canvas, IVec2 viewport, const assets::Fon
     m_areas.push_back(
         {.position = {columnLeft, exitTop}, .size = {column, lineHeight}, .what = {.kind = HouseHit::Kind::Exit}});
     drawLines(canvas, font, fontTexture, content.exit, columnLeft, column, exitTop, textScale,
-              content.exitLit ? kSelected : kWhite, Side::Right);
+              content.exitLit ? kSelected : kWhite, Side::Centre);
 
     // What was last said, over the bottom of the picture in its middle.
     if (!content.boxOpen && !content.message.empty()) {
