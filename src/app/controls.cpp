@@ -24,6 +24,15 @@ Binding Binding::ofButton(platform::MouseButton button) {
     return binding;
 }
 
+std::string_view Binding::keyName() const {
+    for (const auto& input : inputs) {
+        if (input.key) {
+            return platform::nameOf(*input.key);
+        }
+    }
+    return {};
+}
+
 bool Binding::pressedBy(const platform::Event& event) const {
     bool down = false;
     return changedBy(event, down).has_value() && down;

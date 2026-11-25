@@ -30,6 +30,8 @@ struct Binding {
     [[nodiscard]] static Binding ofKey(platform::Key key) { return ofKeys({key}); }
     [[nodiscard]] static Binding ofButton(platform::MouseButton button);
 
+    // The name of its first key (platform::nameOf), for hints; empty without one.
+    [[nodiscard]] std::string_view keyName() const;
     // Whether `event` presses (KeyDown, MouseDown) one of the inputs.
     [[nodiscard]] bool pressedBy(const platform::Event& event) const;
     // Which input `event` presses or lets go of, if any; `down` is which.

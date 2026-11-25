@@ -408,7 +408,13 @@ std::string InGame::pointedHint() const {
         }
         for (const auto& [name, number] : kButtonTexts) {
             if (command == name) {
-                return std::string(text.at(number));
+                // The key bound to what it does, if any: "Current Quests (J)".
+                const auto& keys = m_controls.keys();
+                const auto key = command == "ui.quests"  ? keys.questBook.keyName()
+                                 : command == "ui.notes" ? keys.notesBook.keyName()
+                                                         : std::string_view{};
+                return key.empty() ? std::string(text.at(number))
+                                   : std::format("{} ({})", text.at(number), key);
             }
         }
     }

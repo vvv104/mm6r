@@ -201,18 +201,29 @@ std::optional<Event> translate(const SDL_Event& event) {
 
 } // namespace
 
+// The names of the keys in ui/controls.json.
+constexpr std::array<std::pair<std::string_view, Key>, 27> kNames = {{
+    {"A", Key::A},         {"C", Key::C},           {"D", Key::D},
+    {"E", Key::E},         {"F", Key::F},           {"G", Key::G},
+    {"Q", Key::Q},         {"R", Key::R},           {"S", Key::S},
+    {"V", Key::V},         {"W", Key::W},           {"X", Key::X},
+    {"Y", Key::Y},         {"Z", Key::Z},           {"Tab", Key::Tab},
+    {"Enter", Key::Enter}, {"Escape", Key::Escape}, {"Space", Key::Space},
+    {"Left", Key::Left},   {"Right", Key::Right},   {"CapsLock", Key::CapsLock},
+    {"Up", Key::Up},       {"Down", Key::Down},     {"F11", Key::F11},
+    {"J", Key::J},         {"M", Key::M},           {"N", Key::N},
+}};
+
+std::string_view nameOf(Key key) {
+    for (const auto& [name, known] : kNames) {
+        if (known == key) {
+            return name;
+        }
+    }
+    return {};
+}
+
 std::optional<Key> keyNamed(std::string_view name) {
-    constexpr std::array<std::pair<std::string_view, Key>, 27> kNames = {{
-        {"A", Key::A},         {"C", Key::C},           {"D", Key::D},
-        {"E", Key::E},         {"F", Key::F},           {"G", Key::G},
-        {"Q", Key::Q},         {"R", Key::R},           {"S", Key::S},
-        {"V", Key::V},         {"W", Key::W},           {"X", Key::X},
-        {"Y", Key::Y},         {"Z", Key::Z},           {"Tab", Key::Tab},
-        {"Enter", Key::Enter}, {"Escape", Key::Escape}, {"Space", Key::Space},
-        {"Left", Key::Left},   {"Right", Key::Right},   {"CapsLock", Key::CapsLock},
-        {"Up", Key::Up},       {"Down", Key::Down},     {"F11", Key::F11},
-        {"J", Key::J},         {"M", Key::M},           {"N", Key::N},
-    }};
     for (const auto& [known, key] : kNames) {
         if (known == name) {
             return key;
