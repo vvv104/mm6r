@@ -179,22 +179,6 @@ core::Image ovalTube(u32 width, u32 height, float thickness, ArcSide side, float
 
 namespace {
 
-// How bright a raised rim is where its surface leans `lean` (-1 inwards to 1
-// outwards) along the outward normal (nx, ny) of its edge, lit from the top
-// left and from in front.
-float rimLight(float nx, float ny, float lean) {
-    constexpr float kLightZ = 0.9f;
-    const float lightLength = std::hypot(kLightX, kLightY, kLightZ);
-    const float up = std::sqrt(std::max(0.0f, 1.0f - (lean * lean)));
-    const float lit = ((nx * lean * kLightX) + (ny * lean * kLightY) + (up * kLightZ)) / lightLength;
-    const float shine = std::pow(std::max(0.0f, lit), 24.0f);
-    return std::clamp(0.35f + (0.55f * std::max(0.0f, lit)) + (0.6f * shine), 0.0f, 1.0f);
-}
-
-} // namespace
-
-namespace {
-
 // The colour of `image` at (x, y) in its pixels, between its four nearest
 // pixels, kept inside it.
 std::array<float, 4> sample(const core::Image& image, float x, float y) {
@@ -310,49 +294,6 @@ core::Image roundButton(const core::Image& oval, const core::Image& face, u32 si
                               .g = static_cast<u8>(std::clamp(std::lround(sum[1] * weight), 0L, 255L)),
                               .b = static_cast<u8>(std::clamp(std::lround(sum[2] * weight), 0L, 255L)),
                               .a = static_cast<u8>(std::clamp(std::lround(alpha), 0L, 255L))};
-        }
-    }
-    return image;
-}
-
-core::Image rectFrame(u32 width, u32 height, float thickness) {
-    core::Image image(width, height);
-    const auto w = static_cast<float>(width);
-    const auto h = static_cast<float>(height);
-    // Only the band along the edges is worked out: inside it the box stays
-    // clear (a box fills the screen, its inside is millions of samples).
-    const auto band = static_cast<u32>(std::ceil(thickness)) + 1;
-    for (u32 y = 0; y < height; ++y) {
-        const bool edgeRow = y < band || y + band >= height;
-        for (u32 x = 0; x < width; ++x) {
-            if (!edgeRow && x == band && width > 2 * band) {
-                x = width - band; // on to the right band
-            }
-            int hits = 0;
-            float bright = 0.0f;
-            for (int sy = 0; sy < kSamples; ++sy) {
-                for (int sx = 0; sx < kSamples; ++sx) {
-                    const float px = static_cast<float>(x) + ((static_cast<float>(sx) + 0.5f) / kSamples);
-                    const float py = static_cast<float>(y) + ((static_cast<float>(sy) + 0.5f) / kSamples);
-                    // The nearest edge and how far in from it.
-                    const std::array<std::array<float, 3>, 4> edges{
-                        {{px, -1.0f, 0.0f}, {w - px, 1.0f, 0.0f}, {py, 0.0f, -1.0f}, {h - py, 0.0f, 1.0f}}};
-                    const auto& nearest =
-                        *std::ranges::min_element(edges, {}, [](const auto& e) { return e[0]; });
-                    if (nearest[0] > thickness) {
-                        continue;
-                    }
-                    const float lean = 1.0f - (2.0f * nearest[0] / thickness);
-                    bright += rimLight(nearest[1], nearest[2], lean);
-                    ++hits;
-                }
-            }
-            if (hits == 0) {
-                continue;
-            }
-            const auto value = static_cast<u8>(std::lround(kOpaque * bright / static_cast<float>(hits)));
-            image.at(x, y) = {
-                .r = value, .g = value, .b = value, .a = static_cast<u8>(255 * hits / (kSamples * kSamples))};
         }
     }
     return image;

@@ -53,8 +53,6 @@ public:
     // 460 x 344), at `scale` (screen pixels to the original's); whether
     // `point` is on it.
     void drawClose(render::Canvas& canvas, float scale);
-    // A raised frame round the box drawn last, outside it, as the map's rim.
-    void drawFrame(render::Canvas& canvas, float scale);
     [[nodiscard]] bool closeAt(Vec2 point) const;
 
 private:
@@ -68,8 +66,6 @@ private:
     std::optional<std::pair<Vec2, float>> m_bag;                    // the grid's top left and cell size
     std::pair<Vec2, Vec2> m_box{};                                  // the box drawn last: top left, size
     std::pair<Vec2, Vec2> m_close{};
-    render::Texture m_frame;
-    IVec2 m_frameSize{0}; // its way out
     int m_columns = 14;   // of the grid drawn last
     int m_rows = 9;
 };
