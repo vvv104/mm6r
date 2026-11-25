@@ -869,19 +869,30 @@ std::vector<World::Building> World::buildingsAt(Vec2 place) const {
     if (map == nullptr) {
         return buildings;
     }
+    // Every door of each model standing there: a model may hold several
+    // houses (New Sorpigal's tavern A Lonely Knight and the two houses above it).
     for (std::size_t m = 0; m < map->geometry.models.size() && m < m_modelBoxes.size(); ++m) {
         const auto& [low, high] = m_modelBoxes[m];
         if (place.x < low.x || place.y < low.y || place.x > high.x || place.y > high.y) {
             continue;
         }
+        std::set<std::uint16_t> events;
         for (const auto& face : map->geometry.models[m].faces) {
             if ((face.attributes & data::OdmFace::kClickable) == 0 || face.event <= 0) {
                 continue;
             }
             const auto event = static_cast<std::uint16_t>(face.event);
+            if (!events.insert(event).second) {
+                continue;
+            }
             if (auto text = eventHint(event)) {
-                buildings.push_back({.hint = std::move(*text), .house = houseOfEvent(event)});
-                break;
+                Building building{.hint = std::move(*text), .house = houseOfEvent(event)};
+                const bool known = std::ranges::any_of(buildings, [&](const Building& b) {
+                    return b.hint == building.hint && b.house == building.house;
+                });
+                if (!known) {
+                    buildings.push_back(std::move(building));
+                }
             }
         }
     }
@@ -906,14 +917,11 @@ bool World::questTopic(std::uint32_t event) const {
             }
             case data::EvtVariable::Autonotes:
                 return world.hasAutonote(value);
-            // What a quest asks to bring is taken to be brought: a quest under
-            // way shows until it is ended (Sulman's letter: its topic first asks
-            // for the letter).
-            case data::EvtVariable::Inventory:
-            case data::EvtVariable::Gold:
-                return true;
+            // What a quest asks for besides its bits is taken to be done: a
+            // quest under way shows until it is ended (Sulman's letter: its topic
+            // first asks for the letter; Violet Dawson's for Angela in the party).
             default:
-                return false;
+                return true;
             }
         }
         // Only a change that changes something: taking off a bit set, setting one not set.

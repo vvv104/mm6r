@@ -1606,3 +1606,46 @@ TEST_CASE("game: the topics of New Sorpigal's tavern about quests, for a party j
     world.setQuestBits({82});
     CHECK_FALSE(world.questTopic(letter));
 }
+
+TEST_CASE("World names every house of a building, a tavern under two houses") {
+    using mm6r::data::EvtOp;
+    FakeMaps maps;
+    // One model: a wall, the tavern's door (event 6) and a house's (event 7),
+    // twice each; a crate beside it.
+    const auto face = [](std::int16_t event) {
+        mm6r::data::OdmFace f;
+        f.vertices = {0, 1, 2, 3};
+        f.normal = {0, 0, 65536};
+        f.attributes = event > 0 ? mm6r::data::OdmFace::kClickable : 0;
+        f.event = event;
+        return f;
+    };
+    mm6r::data::OdmModel inn;
+    inn.vertices = {{-1000, -100, 0}, {-200, -100, 0}, {-200, 100, 200}, {-1000, 100, 200}};
+    inn.faces = {face(0), face(6), face(7), face(6), face(7)};
+    mm6r::data::OdmModel crate;
+    crate.vertices = {{-1100, -100, 0}, {-1050, -100, 0}, {-1050, 100, 50}, {-1100, 100, 50}};
+    crate.faces = {face(8)};
+    maps.models = {inn, crate};
+    maps.houseTable = mm6r::data::HouseTable::parse(
+        mm6r::data::TabTable::parse("92\t92\tTavern\tE3\t1\tThe Inn\tAndover\tKeeper\r\n"
+                                    "93\t93\tHouse R1\tE3\t1\tHome\t\t\r\n",
+                                    "2DEvents.txt")
+            .value());
+    std::vector<std::byte> bytes;
+    addRecord(bytes, 6, 0, EvtOp::SpeakInHouse, {92, 0, 0, 0});
+    addRecord(bytes, 7, 0, EvtOp::SpeakInHouse, {93, 0, 0, 0});
+    addRecord(bytes, 8, 0, EvtOp::Hint, {0});
+    maps.scripts.emplace_back(
+        "oute3", mm6r::game::MapScript{.events = mm6r::data::EvtScript::parse(bytes, "oute3.evt").value(),
+                                       .strings = {"Crate"}});
+    World world(maps, kTravel);
+    REQUIRE(world.enter("oute3.odm", {}).ok());
+    const auto here = world.buildingsAt({-600.0f, 0.0f});
+    REQUIRE(here.size() == 2);
+    CHECK(here[0].hint == "The Inn");
+    CHECK(here[1].hint == "Home");
+    const auto crateHere = world.buildingsAt({-1075.0f, 0.0f});
+    REQUIRE(crateHere.size() == 1);
+    CHECK(crateHere[0].hint == "Crate");
+}

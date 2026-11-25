@@ -160,10 +160,10 @@ public:
     };
     [[nodiscard]] Pointed pointed(Vec3 eye, Vec3 direction, float reach) const;
     // The buildings of the current outdoor map standing at `place` (map
-    // units, x and y; a tavern under the houses above it too), each by the
-    // first clickable face with a hint of a model whose footprint holds it:
-    // that hint (the door of a house: its name) and the house it lets the
-    // party into, if any.
+    // units, x and y): every clickable face with a hint (each event once) of
+    // the models whose footprints hold it, a model holding several houses (a
+    // tavern and the houses above it): that hint (the door of a house: its
+    // name) and the house it lets the party into, if any.
     struct Building {
         std::string hint;
         std::optional<std::uint32_t> house;
@@ -173,9 +173,9 @@ public:
     // it would change a quest bit, set or take one off that is not so (give a
     // quest or end one), or it asks about
     // a quest bit set that the book of quests shows (a quest under way).
-    // Found by running it without changing anything, what it asks to be
-    // brought (items, gold) taken to be brought; a finished quest, whose topic
-    // only thanks, is not.
+    // Found by running it without changing anything, what else it asks for
+    // than quest bits and notes (an item brought, someone in the party) taken
+    // to be done; a finished quest, whose topic only thanks, is not.
     [[nodiscard]] bool questTopic(std::uint32_t event) const;
     // Whether the party has been in house `number` (2DEvents.txt).
     [[nodiscard]] bool visited(std::uint32_t number) const { return m_visited.contains(number); }
