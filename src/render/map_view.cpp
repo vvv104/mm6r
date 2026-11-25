@@ -86,6 +86,7 @@ core::Result<std::unique_ptr<MapView>> MapView::createOutdoor(const assets::Asse
     view->m_drawList = view->m_sprites;
     if (auto billboards = createBillboards(catalog)) {
         view->m_billboards = std::move(billboards).value();
+        view->m_billboards->preload(view->m_sprites, catalog.frames());
     }
     return view;
 }
@@ -119,6 +120,7 @@ core::Result<std::unique_ptr<MapView>> MapView::createIndoor(const assets::Asset
     view->m_lights.insert(view->m_lights.end(), decorationLights.begin(), decorationLights.end());
     if (auto billboards = createBillboards(catalog)) {
         view->m_billboards = std::move(billboards).value();
+        view->m_billboards->preload(view->m_sprites, catalog.frames());
     }
     return view;
 }
@@ -187,6 +189,9 @@ void MapView::setObjects(std::span<const assets::ObjectSprite> objects) {
                                            m_indoor ? &*m_indoor : nullptr);
     m_drawList = m_sprites;
     m_drawList.insert(m_drawList.end(), m_objects.begin(), m_objects.end());
+    if (m_billboards) {
+        m_billboards->preload(m_objects, m_catalog->frames());
+    }
 }
 
 std::size_t MapView::drawnSprites() const {

@@ -301,6 +301,17 @@ Result<void> World::load(std::string_view file, std::optional<Placement> placeme
         }
         m_collider =
             Collider::outdoor(map.value().geometry, m_maps->decorations(), map.value().state.monsters);
+        m_modelBoxes.clear();
+        for (const auto& model : map.value().geometry.models) {
+            Vec3 low(std::numeric_limits<float>::max());
+            Vec3 high(std::numeric_limits<float>::lowest());
+            for (const auto& v : model.vertices) {
+                const Vec3 at(static_cast<float>(v[0]), static_cast<float>(v[1]), static_cast<float>(v[2]));
+                low = glm::min(low, at);
+                high = glm::max(high, at);
+            }
+            m_modelBoxes.emplace_back(low, high);
+        }
         m_doors.reset();
         m_map = std::move(map).value();
     } else {
@@ -421,6 +432,32 @@ Vec3 normalOf(const std::array<std::int32_t, 3>& normal) {
 
 // Every decoration that has a size blocks the ray; those with an event can be
 // clicked.
+// Whether a ray from `eye` along `direction` (unit) meets the box from `low`
+// to `high` within `distance`.
+bool rayMeetsBox(Vec3 low, Vec3 high, Vec3 eye, Vec3 direction, float distance) {
+    float near = 0.0f;
+    float far = distance;
+    for (int axis = 0; axis < 3; ++axis) {
+        if (std::abs(direction[axis]) < 1e-9f) {
+            if (eye[axis] < low[axis] || eye[axis] > high[axis]) {
+                return false;
+            }
+            continue;
+        }
+        float t0 = (low[axis] - eye[axis]) / direction[axis];
+        float t1 = (high[axis] - eye[axis]) / direction[axis];
+        if (t0 > t1) {
+            std::swap(t0, t1);
+        }
+        near = std::max(near, t0);
+        far = std::min(far, t1);
+        if (near > far) {
+            return false;
+        }
+    }
+    return true;
+}
+
 void considerDecorations(std::optional<Pick>& best, std::span<const data::BlvDecoration> decorations,
                          const data::DecorationList& kinds, Vec3 eye, Vec3 direction, float reach) {
     for (const auto& decoration : decorations) {
@@ -471,7 +508,12 @@ World::Target World::targetAlong(Vec3 eye, Vec3 direction, float distance, float
         considerDecorations(best, geometry.decorations, m_maps->decorations(), eye, direction, distance);
     } else if (const auto* outdoorMap = outdoor(); outdoorMap != nullptr) {
         const auto& geometry = outdoorMap->geometry;
-        for (const auto& model : geometry.models) {
+        for (std::size_t m = 0; m < geometry.models.size(); ++m) {
+            const auto& model = geometry.models[m];
+            if (m < m_modelBoxes.size() &&
+                !rayMeetsBox(m_modelBoxes[m].first, m_modelBoxes[m].second, eye, direction, distance)) {
+                continue;
+            }
             for (const auto& face : model.faces) {
                 points.clear();
                 for (const auto id : face.vertices) {

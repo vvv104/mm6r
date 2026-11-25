@@ -11,6 +11,7 @@
 #include <cmath>
 #include <format>
 #include <optional>
+#include <set>
 #include <string>
 #include <unordered_map>
 #include <utility>
@@ -66,7 +67,7 @@ struct SpriteBillboards::State {
     struct Picture {
         Texture texture;
         IVec2 size{0};
-        std::vector<bool> shows; // row by row
+        std::vector<std::uint8_t> shows; // row by row, 1 where the pixel shows
     };
     std::unordered_map<std::string, Picture> pictures; // by "<sprite>#<palette>"; invalid: cannot load
     std::size_t drawn = 0;
@@ -89,10 +90,12 @@ struct SpriteBillboards::State {
             if (!image.empty()) {
                 it->second.texture = Texture(image, Texture::Filter::Point);
                 it->second.size = IVec2(static_cast<int>(image.width()), static_cast<int>(image.height()));
-                it->second.shows.reserve(image.pixels().size());
-                for (const auto& pixel : image.pixels()) {
-                    it->second.shows.push_back(pixel.a != 0);
-                }
+                // One byte a pixel, filled at once (a vector<bool> pushed bit by bit
+                // took a third of a second for a tree in a debug build).
+                const auto& pixels = image.pixels();
+                it->second.shows.resize(pixels.size());
+                std::ranges::transform(pixels, it->second.shows.begin(),
+                                       [](const core::Rgba8& pixel) { return pixel.a != 0 ? 1 : 0; });
             }
         }
         return it->second;
@@ -218,6 +221,30 @@ std::size_t SpriteBillboards::drawnSprites() const {
     return m_state->drawn;
 }
 
+void SpriteBillboards::preload(std::span<const assets::SpritePlacement> sprites,
+                               const data::SpriteFrameTable& frames) {
+    // Each group once, each of its pictures once.
+    std::set<std::size_t> groups;
+    for (const auto& sprite : sprites) {
+        groups.insert(sprite.firstFrame);
+    }
+    std::set<std::pair<std::string, int>> pictures;
+    constexpr int kSides = 8;
+    for (const auto first : groups) {
+        for (const auto& frame : frames.group(first)) {
+            for (int side = 0; side < kSides; ++side) {
+                auto view = frame.view(side);
+                if (!view.sprite.empty()) {
+                    pictures.emplace(std::move(view.sprite), frame.paletteId);
+                }
+            }
+        }
+    }
+    for (const auto& [sprite, palette] : pictures) {
+        (void)m_state->picture(sprite, palette);
+    }
+}
+
 std::optional<SpriteBillboards::Picked> SpriteBillboards::pick(Vec3 eye, Vec3 direction) const {
     const float length = glm::length(direction);
     if (length <= 0.0f) {
@@ -237,7 +264,7 @@ std::optional<SpriteBillboards::Picked> SpriteBillboards::pick(Vec3 eye, Vec3 di
             std::min(static_cast<int>(hit->uv.y * static_cast<float>(picture.size.y)), picture.size.y - 1);
         const auto at = (static_cast<std::size_t>(y) * static_cast<std::size_t>(picture.size.x)) +
                         static_cast<std::size_t>(x);
-        if (x < 0 || y < 0 || at >= picture.shows.size() || !picture.shows[at]) {
+        if (x < 0 || y < 0 || at >= picture.shows.size() || picture.shows[at] == 0) {
             continue;
         }
         best = Picked{.sprite = drawn.sprite, .distance = hit->distance};

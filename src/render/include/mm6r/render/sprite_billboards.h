@@ -58,6 +58,11 @@ public:
               const data::SpriteFrameTable& frames, double seconds, const std::vector<bool>& sectors,
               const IndoorLighting& lighting);
 
+    // Loads every picture `sprites` can show (each frame of their groups,
+    // from every side), so that none is loaded while drawing (a hitch when
+    // the camera turns to a side or a frame not seen yet).
+    void preload(std::span<const assets::SpritePlacement> sprites, const data::SpriteFrameTable& frames);
+
     // Of the last draw.
     [[nodiscard]] std::size_t drawnSprites() const;
 

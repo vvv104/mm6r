@@ -400,6 +400,10 @@ private:
     std::map<std::pair<std::uint32_t, Stock>, std::vector<rules::CharacterItem>> m_goods;
     std::uint8_t m_pauses = 0; // the reasons of the pause (Pause) that hold
     rules::Exploration m_exploration;
+    // The box of each model of the current outdoor map (its lowest and
+    // highest corners), made as the map loads: a ray that misses it meets
+    // none of its faces.
+    std::vector<std::pair<Vec3, Vec3>> m_modelBoxes;
     std::map<std::string, ExploredMap, std::less<>> m_explored; // by map file
     std::uint32_t m_loads = 0;                                  // mapLoads
     bool m_loading = false;                                     // in load: events do not move the party
