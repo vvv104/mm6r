@@ -22,6 +22,9 @@ constexpr u32 kCoverFrom = 334;
 constexpr float kCover = 10.0f;
 constexpr u32 kClaspX = 415;
 constexpr u32 kClaspRows = 60;
+// Left of it, over the top of the pages, the cut off end of the top clasp: covered alike.
+constexpr u32 kClaspEndX = 405;
+constexpr u32 kClaspEndRows = 17;
 constexpr u32 kLitX0 = 100;
 constexpr u32 kLitX1 = 380;
 constexpr u32 kLitRows = 3;
@@ -79,7 +82,8 @@ std::unique_ptr<BookWindow> BookWindow::open(const assets::AssetCatalog& catalog
     core::Image whole(picture.width(), picture.height() + added);
     for (u32 y = 0; y < whole.height(); ++y) {
         for (u32 x = 0; x < whole.width(); ++x) {
-            const bool turned = y < added || (x >= kClaspX && y < kClaspRows);
+            const bool turned =
+                y < added || (x >= kClaspX && y < kClaspRows) || (x >= kClaspEndX && y < kClaspEndRows);
             whole.at(x, y) = turned ? lit(picture.at(x, picture.height() - 1 - y)) : picture.at(x, y - added);
         }
     }
