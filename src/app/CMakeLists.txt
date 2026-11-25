@@ -10,6 +10,7 @@ mm6r_add_module(app
         in_game.cpp
         minimap.cpp
         clock_dial.cpp
+        book_window.cpp
         screen.cpp
         shop_view.cpp
     DEPS

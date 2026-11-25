@@ -66,7 +66,35 @@ Result<Clock> parseClock(std::string_view json, std::string_view source) {
                                    .picture = phase["picture"].get<std::string>()});
         }
     }
+    if (const auto parts = clock->find("dayParts"); parts != clock->end()) {
+        const auto at = std::format("{}: clock.dayParts", source);
+        if (!parts->is_array()) {
+            return makeError("an array is required", at);
+        }
+        constexpr int kHours = 24;
+        for (const auto& part : *parts) {
+            const int before = result.dayParts.empty() ? -1 : result.dayParts.back().from;
+            if (!part.is_object() || !part.contains("from") || !part["from"].is_number_integer() ||
+                !part.contains("text") || !part["text"].is_number_integer() ||
+                part["from"].get<int>() <= before || part["from"].get<int>() >= kHours ||
+                (result.dayParts.empty() && part["from"].get<int>() != 0)) {
+                return makeError(
+                    "parts from hour 0, each later and below 24, with from and text are required", at);
+            }
+            result.dayParts.push_back({.from = part["from"].get<int>(), .text = part["text"].get<int>()});
+        }
+    }
     return result;
+}
+
+const Clock::DayPart* dayPartAt(const Clock& clock, int hour) noexcept {
+    const Clock::DayPart* found = nullptr;
+    for (const auto& part : clock.dayParts) {
+        if (part.from <= hour) {
+            found = &part;
+        }
+    }
+    return found;
 }
 
 const Clock::MoonPhase* moonOn(const Clock& clock, int day) noexcept {

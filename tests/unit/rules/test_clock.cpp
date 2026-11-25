@@ -70,4 +70,11 @@ TEST_CASE("rules/mm6.json has the measured pace of the clock") {
     CHECK(mm6r::rules::moonOn(measured, 21)->picture == "MOON_3");
     CHECK(mm6r::rules::moonOn(measured, 24)->picture == "MOON_2");
     CHECK(mm6r::rules::moonOn(measured, 28)->picture == "MOON_4");
+    // Night to 5, Dawn the hour of 5, Day from 6, Dusk the hour of 20, Night from 21.
+    CHECK(mm6r::rules::dayPartAt(measured, 4)->text == 567);
+    CHECK(mm6r::rules::dayPartAt(measured, 5)->text == 55);
+    CHECK(mm6r::rules::dayPartAt(measured, 6)->text == 56);
+    CHECK(mm6r::rules::dayPartAt(measured, 19)->text == 56);
+    CHECK(mm6r::rules::dayPartAt(measured, 20)->text == 566);
+    CHECK(mm6r::rules::dayPartAt(measured, 23)->text == 567);
 }

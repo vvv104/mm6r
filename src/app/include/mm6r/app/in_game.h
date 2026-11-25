@@ -1,10 +1,11 @@
 #pragma once
 
+#include "mm6r/app/book_window.h"
 #include "mm6r/app/character_window.h"
+#include "mm6r/app/clock_dial.h"
 #include "mm6r/app/controls.h"
 #include "mm6r/app/creation_screen.h"
 #include "mm6r/app/house_screen.h"
-#include "mm6r/app/clock_dial.h"
 #include "mm6r/app/minimap.h"
 #include "mm6r/app/shop_view.h"
 #include "mm6r/assets/asset_catalog.h"
@@ -208,6 +209,8 @@ private:
     std::unique_ptr<ShopView> m_shopView;
     std::unique_ptr<Minimap> m_minimap;
     std::unique_ptr<ClockDial> m_clockDial;
+    std::unique_ptr<BookWindow> m_book;
+    bool m_bookOpen = false;                            // the book of time, opened by the clock
     std::uint32_t m_offeredTopic = 0;                   // the teacher's topic whose offer was said
     std::unique_ptr<CharacterWindow> m_characterWindow; // none if its layout did not read
     bool m_characterOpen = false;                       // C opens it, Escape closes it
@@ -237,6 +240,10 @@ private:
     bool clickInventory(rules::Character& character);
     // Handles `event` while the character window is open.
     bool handleCharacterWindow(const platform::Event& event);
+    // The book open: Escape or a click off it closes it; nothing else is done meanwhile.
+    bool handleBook(const platform::Event& event);
+    // What the page of time shows now.
+    [[nodiscard]] BookWindow::TimePage timePage() const;
 };
 
 } // namespace mm6r::app

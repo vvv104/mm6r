@@ -27,6 +27,10 @@
       {"from": 8, "text": 102, "picture": "MOON_2"}, {"from": 11, "text": 169, "picture": "MOON_3"},
       {"from": 15, "text": 92, "picture": "MOON_FUL"}, {"from": 18, "text": 169, "picture": "MOON_3"},
       {"from": 22, "text": 102, "picture": "MOON_2"}, {"from": 25, "text": 171, "picture": "MOON_4"}
+    ],
+    "dayParts": [
+      {"from": 0, "text": 567}, {"from": 5, "text": 55}, {"from": 6, "text": 56}, {"from": 20, "text": 566},
+      {"from": 21, "text": 567}
     ]
   },
   "newGame": {

@@ -42,6 +42,9 @@ constexpr std::size_t kJourneyText = 404;
 constexpr std::size_t kNoJourneyText = 561;
 constexpr std::array<std::size_t, 7> kWeekdayText{222, 145, 230, 243, 227, 91, 188};
 constexpr std::size_t kFirstMonthText = 415;
+// The page of time (Time in Enroth): its title and its words.
+constexpr std::size_t kTimeTitleText = 525;
+constexpr std::array<std::size_t, 6> kTimeWordText{526, 56, 146, 245, 530, 531};
 constexpr std::size_t kAmText = 472;
 // GLOBAL.TXT: a training hall's offer ("Train to level %d for %d gold"),
 // the experience missing ("You need %d more experience to train to level
@@ -160,6 +163,7 @@ InGame::start(const assets::AssetCatalog& catalog, const game::MapSource& maps,
     game->m_shopView = std::make_unique<ShopView>(catalog);
     game->m_minimap = std::make_unique<Minimap>(catalog);
     game->m_clockDial = std::make_unique<ClockDial>(catalog);
+    game->m_book = BookWindow::open(catalog);
     game->m_housePictures = std::move(housePictures);
     auto canvas = render::Canvas::create();
     if (!canvas) {
@@ -453,6 +457,46 @@ bool InGame::handleCreation(const platform::Event& event) {
             }
             m_creation.reset();
         }
+    }
+    return true;
+}
+
+BookWindow::TimePage InGame::timePage() const {
+    const auto& text = m_maps->text();
+    const auto date = m_world.clock().date();
+    const auto& pace = m_world.clock().pace();
+    BookWindow::TimePage page;
+    page.title = std::string(text.at(kTimeTitleText));
+    for (std::size_t i = 0; i < page.rows.size(); ++i) {
+        page.rows[i].first = std::string(text.at(kTimeWordText.at(i)));
+    }
+    // As the original writes them: ":7:22 pm - Day", ":1 - Monday", ":1 - January".
+    const int hour = date.hour % 12 == 0 ? 12 : date.hour % 12;
+    const auto* part = rules::dayPartAt(pace, date.hour);
+    page.rows[0].second =
+        std::format(":{}:{:02} {}{}", hour, date.minute, text.at(date.hour < 12 ? kAmText : kPmText),
+                    part != nullptr ? std::format(" - {}", text.at(static_cast<std::size_t>(part->text)))
+                                    : std::string());
+    page.rows[1].second =
+        std::format(":{} - {}", date.day, text.at(kWeekdayText.at(static_cast<std::size_t>(date.weekday))));
+    page.rows[2].second = std::format(":{} - {}", date.month + 1,
+                                      text.at(kFirstMonthText + static_cast<std::size_t>(date.month)));
+    page.rows[3].second = std::format(":{}", date.year);
+    const auto* moon = rules::moonOn(pace, date.day);
+    page.rows[4].second =
+        moon != nullptr ? std::format(":{}", text.at(static_cast<std::size_t>(moon->text))) : ":";
+    const auto name = m_catalog->mapStats().nameOf(m_world.mapFile());
+    page.rows[5].second = std::format(":{}", name ? std::string(*name) : m_world.mapFile());
+    page.moon = moon != nullptr ? moon->picture : std::string();
+    return page;
+}
+
+bool InGame::handleBook(const platform::Event& event) {
+    using Type = platform::Event::Type;
+    m_controls.release(event);
+    if ((event.type == Type::KeyDown && event.key == platform::Key::Escape) ||
+        (event.type == Type::MouseDown && !m_book->contains(m_pointer))) {
+        m_bookOpen = false;
     }
     return true;
 }
@@ -1046,8 +1090,8 @@ Vec3 InGame::pointed() const {
 }
 
 bool InGame::relativeMouse() const {
-    return m_controls.freeLook() && !m_creation && !m_characterOpen && m_world.house() == nullptr &&
-           m_world.openedChest() == nullptr;
+    return m_controls.freeLook() && !m_creation && !m_characterOpen && !m_bookOpen &&
+           m_world.house() == nullptr && m_world.openedChest() == nullptr;
 }
 
 void InGame::drawCrosshair(IVec2 viewport) {
@@ -1100,6 +1144,9 @@ bool InGame::handleEvent(const platform::Event& event) {
     if (m_characterOpen && m_characterWindow) {
         return handleCharacterWindow(event);
     }
+    if (m_bookOpen && m_book) {
+        return handleBook(event);
+    }
     // Tab selects the next character who can act, out in the world, in a
     // house (who buys) and at a chest (who takes).
     if (m_controls.keys().nextCharacter.pressedBy(event)) {
@@ -1132,12 +1179,12 @@ bool InGame::handleEvent(const platform::Event& event) {
             m_minimap->zoom(event.wheel.y > 0.0f ? 1 : -1);
             return true;
         }
-        // The map's + and - zoom it; a click on the clock opens the rest
-        // window, on the map the big map (both to come: a day passes for now,
-        // as R, and the map does nothing).
+        // The map's + and - zoom it; a click on the clock opens the book of
+        // time, on the map the big map (to come).
         if (event.type == Type::MouseDown && event.button == platform::MouseButton::Left && m_clockDial &&
-            m_clockDial->contains(m_pointer)) {
-            m_world.wait(game::GameClock::kMinutesPerDay);
+            m_clockDial->contains(m_pointer) && m_book) {
+            m_bookOpen = true; // the page of time
+            m_controls.release(event);
             return true;
         }
         if (event.type == Type::MouseDown && event.button == platform::MouseButton::Left) {
@@ -1261,7 +1308,7 @@ core::Result<void> InGame::update(float seconds) {
     // Time stands still in houses but training halls and while a window is
     // open (08).
     m_world.setPaused(game::World::Pause::House, inside && m_world.house()->type != kTrainingHall);
-    m_world.setPaused(game::World::Pause::Window, m_characterOpen);
+    m_world.setPaused(game::World::Pause::Window, m_characterOpen || m_bookOpen);
     // What was said in a house stays in it: it goes on leaving.
     if (m_world.house() == nullptr && m_houseScreen) {
         m_message.clear();
@@ -1328,7 +1375,8 @@ core::Result<void> InGame::update(float seconds) {
     // on, and the texts events showed, each for a few seconds.
     m_hint = m_world.hint(m_camera.position, pointed(), m_movement.reach).value_or(std::string{});
     // The pointer on the clock: the time and the date, as the hint of anything.
-    if (!inside && !m_characterOpen && !relativeMouse() && m_clockDial && m_clockDial->contains(m_pointer)) {
+    if (!inside && !m_characterOpen && !m_bookOpen && !relativeMouse() && m_clockDial &&
+        m_clockDial->contains(m_pointer)) {
         m_hint = timeText(m_world.clock().date(), m_maps->text());
     }
     m_messageSeconds = std::max(0.0f, m_messageSeconds - seconds);
@@ -1439,7 +1487,7 @@ void InGame::draw(IVec2 viewport, IVec2 origin) {
                             centre, kRadius * scale, scale);
         }
         // The clock at the top left, as large as the map; outdoors and in.
-        if (m_clockDial && !m_characterOpen) {
+        if (m_clockDial && !m_characterOpen && !m_bookOpen) {
             constexpr float kRadius = 56.0f;
             constexpr float kMargin = 6.0f;
             const float scale = static_cast<float>(viewport.y) / kFrameHeight;
@@ -1462,6 +1510,9 @@ void InGame::draw(IVec2 viewport, IVec2 origin) {
     }
     if (m_partyLayout) {
         drawParty(viewport);
+    }
+    if (m_bookOpen && m_book) {
+        m_book->drawTime(*m_canvas, viewport, timePage());
     }
     if (m_characterOpen && m_characterWindow) {
         const ui::CharacterTexts texts{.global = &m_maps->text(),

@@ -30,14 +30,25 @@ struct Clock {
         std::string picture;
     };
     std::vector<MoonPhase> moon;
+    // The parts of the day by the hour (measured: Time in Enroth): each from
+    // its hour on (the first from 0), its name (GLOBAL.TXT).
+    struct DayPart {
+        int from = 0;
+        int text = 0;
+    };
+    std::vector<DayPart> dayParts;
 };
+
+// The part of the day at `hour` (0..23); null without parts.
+[[nodiscard]] const Clock::DayPart* dayPartAt(const Clock& clock, int hour) noexcept;
 
 // The moon's phase on `day` of a month (1-based); null without phases.
 [[nodiscard]] const Clock::MoonPhase* moonOn(const Clock& clock, int day) noexcept;
 
 // Reads `clock` from the text of a rules file; every field is required, the
 // pace, the days and the months positive, the weekday 0..6; `moon`, if
-// there, the phases from day 1 on, each a later day than the one before.
+// there, the phases from day 1 on, each a later day than the one before;
+// `dayParts`, if there, the parts from hour 0 on, each later, below 24.
 // `source` names the file in errors.
 [[nodiscard]] core::Result<Clock> parseClock(std::string_view json, std::string_view source);
 
