@@ -14,13 +14,18 @@ constexpr float kTop = 30.0f;
 // screen: the book at 8, 8; its picture at 47, 22; the rows from 78, 67 every
 // 44, their values from 177; the moon at 266, 198; the title in the middle of
 // the picture's banner): from the book's top left.
-constexpr Vec2 kPicture{39.0f, 14.0f};
-constexpr Vec2 kMoon{258.0f, 190.0f};
+// The cover added above the pages: the rows of the cover below them, turned over.
+constexpr u32 kCoverFrom = 331;
+constexpr float kCover = 13.0f;
+constexpr Vec2 kPicture{39.0f, 14.0f + kCover};
+constexpr Vec2 kMoon{258.0f, 190.0f + kCover};
 constexpr float kWordX = 70.0f;
 constexpr float kValueX = 169.0f;
-constexpr float kFirstRow = 59.0f;
+constexpr float kFirstRow = 59.0f + kCover;
 constexpr float kRowStep = 44.0f;
-constexpr Vec2 kTitleMiddle{229.0f, 36.0f};
+constexpr Vec2 kTitleMiddle{229.0f, 36.0f + kCover};
+// The way out where the original has it (360, 332 of its screen).
+constexpr Vec2 kExit{352.0f, 324.0f + kCover};
 constexpr u32 kTitleInk = 0xFFFFFFFF;
 constexpr u32 kRowInk = 0x201810FF;
 
@@ -41,12 +46,25 @@ std::unique_ptr<BookWindow> BookWindow::open(const assets::AssetCatalog& catalog
     auto book = catalog.icon("Book");
     auto text = catalog.font("book.fnt");
     auto title = catalog.font("book2.fnt");
-    if (!book || !text || !title) {
+    auto exit = catalog.icon("TABEXIT");
+    if (!book || !text || !title || !exit || book.value().height() <= kCoverFrom) {
         return nullptr;
+    }
+    // The cover above the pages: the original's frame hid it; as deep as
+    // below them, its bottom strip turned over.
+    const auto& picture = book.value();
+    const auto added = static_cast<u32>(kCover);
+    core::Image whole(picture.width(), picture.height() + added);
+    for (u32 y = 0; y < whole.height(); ++y) {
+        for (u32 x = 0; x < whole.width(); ++x) {
+            const u32 from = y < added ? picture.height() - 1 - y : y - added;
+            whole.at(x, y) = picture.at(x, y < added ? std::max(kCoverFrom, from) : from);
+        }
     }
     std::unique_ptr<BookWindow> window(new BookWindow());
     window->m_catalog = &catalog;
-    window->m_book = render::Texture(book.value(), render::Texture::Filter::Linear);
+    window->m_book = render::Texture(whole, render::Texture::Filter::Linear);
+    window->m_exit = render::Texture(exit.value(), render::Texture::Filter::Linear);
     window->m_text = assets::FontAtlas::build(text.value());
     window->m_title = assets::FontAtlas::build(title.value());
     window->m_textTexture = render::Texture(window->m_text->image(), render::Texture::Filter::Point);
@@ -68,6 +86,11 @@ const render::Texture* BookWindow::icon(const std::string& name) {
     return slot.second.valid() ? &slot.second : nullptr;
 }
 
+bool BookWindow::exitAt(Vec2 point) const noexcept {
+    return point.x >= m_exitAt.x && point.y >= m_exitAt.y && point.x < m_exitAt.x + m_exitSize.x &&
+           point.y < m_exitAt.y + m_exitSize.y;
+}
+
 bool BookWindow::contains(Vec2 point) const noexcept {
     return point.x >= m_position.x && point.y >= m_position.y && point.x < m_position.x + m_size.x &&
            point.y < m_position.y + m_size.y;
@@ -85,6 +108,9 @@ void BookWindow::drawTime(render::Canvas& canvas, IVec2 viewport, const TimePage
         canvas.draw(texture, quad);
     };
     draw(m_book, {0.0f, 0.0f});
+    draw(m_exit, kExit);
+    m_exitAt = m_position + (kExit * scale);
+    m_exitSize = Vec2(m_exit.size()) * scale;
     if (const auto* picture = icon("TIME_BG")) {
         draw(*picture, kPicture);
     }

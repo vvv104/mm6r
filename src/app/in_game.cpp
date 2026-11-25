@@ -495,7 +495,7 @@ bool InGame::handleBook(const platform::Event& event) {
     using Type = platform::Event::Type;
     m_controls.release(event);
     if ((event.type == Type::KeyDown && event.key == platform::Key::Escape) ||
-        (event.type == Type::MouseDown && !m_book->contains(m_pointer))) {
+        (event.type == Type::MouseDown && (m_book->exitAt(m_pointer) || !m_book->contains(m_pointer)))) {
         m_bookOpen = false;
     }
     return true;
@@ -1373,7 +1373,10 @@ core::Result<void> InGame::update(float seconds) {
     placeCamera();
     // The hint of what the cross in the middle (free look) or the pointer is
     // on, and the texts events showed, each for a few seconds.
-    m_hint = m_world.hint(m_camera.position, pointed(), m_movement.reach).value_or(std::string{});
+    // Nothing of the world is pointed at through a window over it.
+    m_hint = m_characterOpen || m_bookOpen
+                 ? std::string()
+                 : m_world.hint(m_camera.position, pointed(), m_movement.reach).value_or(std::string{});
     // The pointer on the clock: the time and the date, as the hint of anything.
     if (!inside && !m_characterOpen && !m_bookOpen && !relativeMouse() && m_clockDial &&
         m_clockDial->contains(m_pointer)) {
