@@ -41,8 +41,8 @@ public:
     // Draws the map `mapFile` (an outdoor map: "oute3.odm") around
     // `position` in a circle of `radius` pixels at `centre`; `scale` is
     // screen pixels to the original's (for the rim), `arrowPixel` screen
-    // pixels a pixel of the party's arrow (as the mouse pointer, the same on
-    // any window). Nothing for a map without a picture.
+    // pixels a pixel of the party's arrow (arrowPixels: as large as the map). Nothing for a map without a
+    // picture.
     void draw(render::Canvas& canvas, std::string_view mapFile, Vec3 position, float yaw, Vec2 centre,
               float radius, float scale, float arrowPixel);
 

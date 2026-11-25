@@ -24,6 +24,10 @@ namespace mm6r::app {
 // it: column cells/2 + x / cell, row cells/2 - y / cell.
 [[nodiscard]] Vec2 gridPoint(Vec3 position, const rules::Exploration& rules) noexcept;
 
+// Screen pixels a pixel of the party's arrow (MAPDIR) on the maps: `arrowScale`
+// of the original's pixels, `scale` screen pixels each, whole, at least one.
+[[nodiscard]] float arrowPixels(float arrowScale, float scale) noexcept;
+
 // The view of the book of the map (06), as measured in the original: at its
 // widest (zoom 0) the whole grid; each zoom in twice as near, to the third,
 // the party in the middle; the scroll moves it by a cell, but not at the
@@ -78,9 +82,8 @@ public:
         const rules::Exploration* rules = nullptr;
         Vec3 party{0.0f};
         float yaw = 0.0f;
-        // Screen pixels a pixel of the party's arrow: as the mouse pointer,
-        // the same on any window.
-        float arrowPixel = 1.0f;
+        // The original's pixels a pixel of the party's arrow (arrowPixels).
+        float arrowScale = 1.0f;
     };
     // The page's buttons, as the original's: the zooms (ZOOM+, ZOOM-) and the
     // scroll (tabN, tabS, tabW, tabE).

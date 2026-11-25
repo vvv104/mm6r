@@ -44,6 +44,9 @@ constexpr std::array<std::size_t, 7> kWeekdayText{222, 145, 230, 243, 227, 91, 1
 constexpr std::size_t kFirstMonthText = 415;
 // The page of time (Time in Enroth): its title and its words.
 constexpr std::size_t kTimeTitleText = 525;
+// The party's arrow on the maps: three quarters of the original's pixels a
+// pixel of it (as large as the map, chosen on a full screen).
+constexpr float kArrowScale = 0.75f;
 // The hints of the buttons of the book of the map, by BookWindow::MapButton:
 // Zoom In, Zoom Out, Scroll Up, Scroll Down, Scroll Left, Scroll Right.
 constexpr std::array<std::size_t, 6> kMapButtonText{251, 252, 192, 193, 572, 573};
@@ -527,8 +530,7 @@ BookWindow::MapPage InGame::mapPage() const {
             .rules = &m_exploration,
             .party = m_world.party().position,
             .yaw = m_world.party().yaw,
-            // Twice the original's pixels, grown only with the monitor's scale.
-            .arrowPixel = std::max(1.0f, std::round(2.0f * m_displayScale))};
+            .arrowScale = kArrowScale};
 }
 
 bool InGame::handleCharacterWindow(const platform::Event& event) {
@@ -1532,8 +1534,7 @@ void InGame::draw(IVec2 viewport, IVec2 origin) {
             const Vec2 centre(static_cast<float>(viewport.x) - ((kRadius + kMargin) * scale),
                               (kRadius + kMargin) * scale);
             m_minimap->draw(*m_canvas, m_world.mapFile(), m_world.party().position, m_world.party().yaw,
-                            centre, kRadius * scale, scale,
-                            std::max(1.0f, std::round(2.0f * m_displayScale)));
+                            centre, kRadius * scale, scale, arrowPixels(kArrowScale, scale));
         }
         // The clock at the top left, as large as the map; outdoors and in.
         if (m_clockDial && !m_characterOpen && !m_bookOpen) {

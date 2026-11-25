@@ -152,6 +152,10 @@ Vec2 gridPoint(Vec3 position, const rules::Exploration& rules) noexcept {
     return {half + (position.x / rules.cell), half - (position.y / rules.cell)};
 }
 
+float arrowPixels(float arrowScale, float scale) noexcept {
+    return std::max(1.0f, std::round(arrowScale * scale));
+}
+
 float MapView::across(int cells) const noexcept {
     return static_cast<float>(cells) / static_cast<float>(1 << zoom);
 }
@@ -370,7 +374,7 @@ void BookWindow::drawMap(render::Canvas& canvas, IVec2 viewport, const MapPage& 
         const auto& arrow = parts.arrows.at(static_cast<std::size_t>(mapArrow(page.yaw)) - 1);
         if (arrow.valid() && inView.x >= 0.0f && inView.y >= 0.0f && inView.x < kMapSide &&
             inView.y < kMapSide) {
-            const Vec2 size = Vec2(arrow.size()) * page.arrowPixel;
+            const Vec2 size = Vec2(arrow.size()) * arrowPixels(page.arrowScale, scale);
             const Vec2 middle = m_position + ((kMapWindow + inView) * scale);
             const std::array<render::Canvas::Quad, 1> quad{
                 {{.position = {std::round(middle.x - (size.x / 2.0f)),
