@@ -2,6 +2,7 @@ find_package(doctest REQUIRED CONFIG)
 
 add_executable(mm6r_tests
     unit/main.cpp
+    unit/app/test_book_window.cpp
     unit/app/test_controls.cpp
     unit/app/test_house_screen.cpp
     unit/app/test_minimap.cpp
@@ -82,6 +83,7 @@ add_executable(mm6r_tests
     unit/game/test_party_motion.cpp
     unit/game/test_picking.cpp
     unit/game/test_world.cpp
+    unit/game/test_exploration.cpp
     unit/game/test_party.cpp
     unit/platform/test_events.cpp
     unit/render/test_camera.cpp
@@ -92,6 +94,7 @@ add_executable(mm6r_tests
     unit/render/test_shader_blob.cpp
     unit/rules/test_movement.cpp
     unit/rules/test_clock.cpp
+    unit/rules/test_exploration.cpp
     unit/rules/test_house_pictures.cpp
     unit/rules/test_new_game.cpp
     unit/rules/test_journeys.cpp

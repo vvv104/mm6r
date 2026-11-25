@@ -127,10 +127,10 @@ Result<Ruleset> loadRuleset(const std::filesystem::path& dir, std::string_view p
     };
     for (const auto& result :
          {read(parseMovement, rules.movement), read(parseTravel, rules.travel), read(parseClock, rules.clock),
-          read(parseNewGame, rules.newGame), read(parseHousePictures, rules.housePictures),
-          read(parseJourneys, rules.journeys), read(parseCharacterRules, rules.characters),
-          read(parsePartyCreation, rules.creation), read(parseTradeRules, rules.trade),
-          read(parseShopRules, rules.shops)}) {
+          read(parseExploration, rules.exploration), read(parseNewGame, rules.newGame),
+          read(parseHousePictures, rules.housePictures), read(parseJourneys, rules.journeys),
+          read(parseCharacterRules, rules.characters), read(parsePartyCreation, rules.creation),
+          read(parseTradeRules, rules.trade), read(parseShopRules, rules.shops)}) {
         if (!result) {
             return result.error();
         }

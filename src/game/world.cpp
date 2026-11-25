@@ -576,8 +576,8 @@ const std::vector<rules::CharacterItem>& World::goods(const rules::ShopRules& sh
         };
         found = m_goods
                     .emplace(key, kind != nullptr ? rules::shopStock(shops, *kind, note, tables, random)
-                                                  : rules::guildStock(shops.guilds, *guild, note, m_maps->items(),
-                                                                      random))
+                                                  : rules::guildStock(shops.guilds, *guild, note,
+                                                                      m_maps->items(), random))
                     .first;
     }
     return found->second;
@@ -1027,6 +1027,11 @@ void World::setPaused(Pause reason, bool on) noexcept {
     m_pauses = on ? static_cast<std::uint8_t>(m_pauses | bit) : static_cast<std::uint8_t>(m_pauses & ~bit);
 }
 
+const ExploredMap* World::explored(std::string_view file) const {
+    const auto found = m_explored.find(file);
+    return found != m_explored.end() ? &found->second : nullptr;
+}
+
 Result<StepResult> World::step(const MotionInput& input, const rules::Movement& movement, float seconds) {
     StepResult result;
     if (paused()) {
@@ -1041,6 +1046,9 @@ Result<StepResult> World::step(const MotionInput& input, const rules::Movement& 
         return crossed.error();
     }
     result.mapChanged = crossed.value();
+    if (m_exploration.cells > 0 && outdoor() != nullptr) {
+        (void)m_explored[m_file].see(m_body.placement.position, m_exploration);
+    }
     if (!result.mapChanged) {
         const auto standing = steppedOn();
         if (standing && standing->face != m_standingOn) {

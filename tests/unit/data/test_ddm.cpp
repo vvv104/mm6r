@@ -2,6 +2,7 @@
 
 #include <doctest/doctest.h>
 
+#include <array>
 #include <cstddef>
 #include <ostream>
 #include <vector>
@@ -55,4 +56,25 @@ TEST_CASE("parseDdm rejects truncated data and trailing bytes") {
     CHECK_FALSE(mm6r::data::parseDdm(truncated, "x.ddm").ok());
     bytes.push_back(std::byte{0});
     CHECK_FALSE(mm6r::data::parseDdm(bytes, "x.ddm").ok());
+}
+
+TEST_CASE("ddmExploration reads the cells seen fully and at all, rows from the north, high bit first") {
+    std::array<std::byte, 1944> header{};
+    header[8] = std::byte{0x80};          // full: row 0, column 0
+    header[8 + 11 + 1] = std::byte{0x01}; // full: row 1 (11 bytes a row), column 15
+    header[8 + 968] = std::byte{0xC0};    // partial: row 0, columns 0 and 1
+    const auto seen = mm6r::data::ddmExploration(header);
+    REQUIRE(seen.full.size() == 88 * 88);
+    REQUIRE(seen.partial.size() == 88 * 88);
+    CHECK(seen.full[0]);
+    CHECK_FALSE(seen.full[1]);
+    CHECK(seen.full[88 + 15]);
+    CHECK(seen.partial[0]);
+    CHECK(seen.partial[1]);
+    CHECK_FALSE(seen.partial[2]);
+    std::size_t set = 0;
+    for (const bool cell : seen.full) {
+        set += cell ? 1 : 0;
+    }
+    CHECK(set == 2);
 }

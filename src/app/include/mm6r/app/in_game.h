@@ -21,6 +21,7 @@
 #include "mm6r/render/map_view.h"
 #include "mm6r/rules/classes.h"
 #include "mm6r/rules/clock.h"
+#include "mm6r/rules/exploration.h"
 #include "mm6r/rules/house_pictures.h"
 #include "mm6r/rules/journeys.h"
 #include "mm6r/rules/movement.h"
@@ -55,6 +56,12 @@ public:
 
     // Gives the party its characters, gold and food (an original save's, 08).
     void setParty(game::Party party);
+    // What the party sees of the outdoor maps (rules/exploration.h), and
+    // what a save says it has seen of the map `file`.
+    void setExploration(const rules::Exploration& rules);
+    void setExplored(std::string file, game::ExploredMap map) {
+        m_world.setExplored(std::move(file), std::move(map));
+    }
     // Puts the party at `position` on the current map facing `yaw` (radians,
     // 0 east, counter-clockwise), as a save of the original keeps it (checks).
     void placeParty(Vec3 position, float yaw);
@@ -210,7 +217,10 @@ private:
     std::unique_ptr<Minimap> m_minimap;
     std::unique_ptr<ClockDial> m_clockDial;
     std::unique_ptr<BookWindow> m_book;
-    bool m_bookOpen = false;                            // the book of time, opened by the clock
+    bool m_bookOpen = false;
+    enum class BookPage : std::uint8_t { Time, Map };
+    BookPage m_bookPage = BookPage::Time; // the clock opens time, the minimap the map
+    rules::Exploration m_exploration;
     std::uint32_t m_offeredTopic = 0;                   // the teacher's topic whose offer was said
     std::unique_ptr<CharacterWindow> m_characterWindow; // none if its layout did not read
     bool m_characterOpen = false;                       // C opens it, Escape closes it
@@ -240,10 +250,13 @@ private:
     bool clickInventory(rules::Character& character);
     // Handles `event` while the character window is open.
     bool handleCharacterWindow(const platform::Event& event);
-    // The book open: Escape or a click anywhere closes it; nothing else is done meanwhile.
+    // The book open: Escape or a click anywhere closes it, but on a button of
+    // the page of the map, which does what it does; nothing else is done meanwhile.
     bool handleBook(const platform::Event& event);
     // What the page of time shows now.
     [[nodiscard]] BookWindow::TimePage timePage() const;
+    // What the page of the map shows: the current map as far as the party has seen it.
+    [[nodiscard]] BookWindow::MapPage mapPage() const;
 };
 
 } // namespace mm6r::app

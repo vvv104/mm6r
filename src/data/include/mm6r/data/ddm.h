@@ -15,7 +15,8 @@ namespace mm6r::data {
 // initial states of all 15 MM6 outdoor maps (03-data-formats.md): the
 // records of a *.dlv without the doors, after a longer header:
 //
-//   header, 1944 bytes (zero in every initial state)
+//   header, 1944 bytes (zero in every initial state; in a save what the
+//           party has seen of the map: ddmExploration)
 //   u32 count, monsters, 548 bytes each (as in *.dlv)
 //   u32 count, objects, 100 bytes each
 //   u32 count, chests, 4204 bytes each
@@ -31,5 +32,17 @@ struct DdmMap {
 
 // Parses an unpacked *.ddm. Fails on truncated data and trailing bytes.
 core::Result<DdmMap> parseDdm(std::span<const std::byte> bytes, const std::string& source);
+
+// What the party has seen of an outdoor map, in the header of its *.ddm in a
+// save (verified on saves of the original, M7): 8 bytes, then two grids of
+// 88 x 88 bits, rows from the north, the cells of a row from the west, the
+// first of each eight cells in a byte's high bit: the cells seen fully, then
+// the cells seen at all. Each grid row by row, a cell true where its bit is set.
+inline constexpr std::size_t kDdmExplorationCells = 88;
+struct DdmExploration {
+    std::vector<bool> full;
+    std::vector<bool> partial;
+};
+[[nodiscard]] DdmExploration ddmExploration(const std::array<std::byte, 1944>& header);
 
 } // namespace mm6r::data

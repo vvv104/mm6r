@@ -49,7 +49,12 @@ Result<std::vector<std::byte>> unpackMapEntry(std::span<const std::byte> entry, 
     if (!packedSize || !unpackedSize) {
         return makeError("truncated map entry header", std::string(name));
     }
-    const auto packed = reader.readBytes(packedSize.value());
+    // A save's own maps: the size of the whole entry.
+    constexpr std::uint32_t kHeader = 8;
+    const std::uint32_t size = packedSize.value() == entry.size() && entry.size() >= kHeader
+                                   ? packedSize.value() - kHeader
+                                   : packedSize.value();
+    const auto packed = reader.readBytes(size);
     if (!packed) {
         return packed.error();
     }

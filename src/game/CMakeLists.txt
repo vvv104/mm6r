@@ -4,6 +4,7 @@ mm6r_add_module(game
         doors.cpp
         event_timers.cpp
         event_vm.cpp
+        exploration.cpp
         fixed_step.cpp
         game_clock.cpp
         map_source.cpp

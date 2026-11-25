@@ -1,0 +1,53 @@
+#include "mm6r/app/book_window.h"
+
+#include <doctest/doctest.h>
+
+#include <ostream>
+
+using mm6r::Vec2;
+using mm6r::Vec3;
+using mm6r::app::MapView;
+
+namespace {
+
+const mm6r::rules::Exploration kRules{.cell = 512.0f, .cells = 88};
+
+} // namespace
+
+TEST_CASE("gridPoint puts the party where the original's book of the map draws it") {
+    // Measured: the party at -9728, -11319 drawn at 75.5, 199 of the widest
+    // view (3 pixels a cell).
+    const auto at = mm6r::app::gridPoint(Vec3(-9728.0f, -11319.0f, 160.0f), kRules);
+    CHECK(at.x * 3.0f == doctest::Approx(75.5f).epsilon(0.01));
+    CHECK(at.y * 3.0f == doctest::Approx(199.0f).epsilon(0.01));
+    CHECK(mm6r::app::gridPoint(Vec3(0.0f), kRules) == Vec2(44.0f, 44.0f));
+}
+
+TEST_CASE("MapView zooms to the party and scrolls by a cell, on the grid") {
+    MapView view;
+    view.reset(88);
+    CHECK(view.zoom == 0);
+    CHECK(view.middle == Vec2(44.0f, 44.0f));
+    CHECK(view.across(88) == doctest::Approx(88.0f));
+    view.scroll({1, 0}, 88); // not at the widest
+    CHECK(view.middle == Vec2(44.0f, 44.0f));
+
+    view.zoomBy(1, {25.0f, 50.5f}, 88);
+    CHECK(view.zoom == 1);
+    CHECK(view.across(88) == doctest::Approx(44.0f));
+    CHECK(view.middle == Vec2(25.0f, 50.5f));
+    view.scroll({0, -1}, 88);
+    CHECK(view.middle == Vec2(25.0f, 49.5f));
+    for (int i = 0; i < 40; ++i) {
+        view.scroll({-1, 0}, 88);
+    }
+    CHECK(view.middle.x == doctest::Approx(22.0f)); // half the view from the grid's west edge
+
+    view.zoomBy(5, {3.0f, 87.0f}, 88);
+    CHECK(view.zoom == 2);
+    CHECK(view.across(88) == doctest::Approx(22.0f));
+    CHECK(view.middle == Vec2(11.0f, 77.0f));
+    view.zoomBy(-5, {3.0f, 87.0f}, 88);
+    CHECK(view.zoom == 0);
+    CHECK(view.middle == Vec2(44.0f, 44.0f));
+}

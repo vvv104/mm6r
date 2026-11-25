@@ -4,8 +4,11 @@
 #include "mm6r/app/screen.h"
 #include "mm6r/assets/asset_catalog.h"
 #include "mm6r/core/log.h"
+#include "mm6r/data/ddm.h"
 #include "mm6r/data/lod_archive.h"
+#include "mm6r/data/lod_entry.h"
 #include "mm6r/data/party_save.h"
+#include "mm6r/game/exploration.h"
 #include "mm6r/game/map_source.h"
 #include "mm6r/game/party.h"
 #include "mm6r/platform/window.h"
@@ -204,6 +207,7 @@ int run(int argc, char** argv) {
     if (!game) {
         return fail(game.error());
     }
+    game.value()->setExploration(rules.exploration);
     if (!args.party.empty()) {
         const auto save = data::LodArchive::open(args.party);
         if (!save) {
@@ -222,6 +226,29 @@ int run(int argc, char** argv) {
             return fail(party.error());
         }
         game.value()->setParty(std::move(party).value());
+        // What the party has seen of each outdoor map: the header of its *.ddm in the save.
+        for (const auto& entry : save.value().entries()) {
+            std::string name = entry.name;
+            std::ranges::transform(name, name.begin(), [](char c) {
+                return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c;
+            });
+            if (!name.ends_with(".ddm")) {
+                continue;
+            }
+            const auto unpacked = data::unpackMapEntry(save.value().data(entry), name);
+            std::array<std::byte, 1944> header{};
+            if (!unpacked || unpacked.value().size() < header.size()) {
+                core::logger("app")->warn("{}: {} has no exploration", args.party.generic_string(), name);
+                continue;
+            }
+            std::ranges::copy_n(unpacked.value().begin(), static_cast<std::ptrdiff_t>(header.size()),
+                                header.begin());
+            const auto seen = data::ddmExploration(header);
+            game.value()->setExplored(
+                name.substr(0, name.size() - 4) + ".odm",
+                game::ExploredMap::fromGrids(static_cast<int>(data::kDdmExplorationCells), seen.full,
+                                             seen.partial));
+        }
     }
 
     if (args.at) {

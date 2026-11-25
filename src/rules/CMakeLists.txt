@@ -10,6 +10,7 @@ mm6r_add_module(rules
         party_creation.cpp
         item_generation.cpp
         clock.cpp
+        exploration.cpp
         house_pictures.cpp
         movement.cpp
         new_game.cpp

@@ -1,7 +1,10 @@
 #include "mm6r/app/book_window.h"
 
+#include "mm6r/app/minimap.h"
+
 #include <algorithm>
 #include <cmath>
+#include <format>
 #include <utility>
 #include <vector>
 
@@ -38,6 +41,22 @@ constexpr float kRowStep = 44.0f;
 constexpr Vec2 kTitleMiddle{229.0f, 36.0f + kCover};
 constexpr u32 kTitleInk = 0xFFFFFFFF;
 constexpr u32 kRowInk = 0x201810FF;
+// Where the original lays the page of the map out on its book (measured on
+// its screen, the book at 8, 8: its frame MapBordr at 75, 22, the map in it
+// at 97, 49, three pixels a cell at the widest; the zooms at 418, 13 and
+// 418, 48; the scroll at 418, 118, 153, 188 and 223; the map's name in the
+// middle as the title of time, eleven pixels higher): from the book's top left.
+constexpr Vec2 kMapFrame{67.0f, 14.0f + kCover};
+constexpr Vec2 kMapWindow{89.0f, 41.0f + kCover};
+constexpr float kMapSide = 264.0f;
+constexpr Vec2 kMapTitleMiddle{229.0f, 25.0f + kCover};
+constexpr std::array<Vec2, 6> kMapButtons{{{410.0f, 5.0f + kCover},
+                                           {410.0f, 40.0f + kCover},
+                                           {410.0f, 110.0f + kCover},
+                                           {410.0f, 145.0f + kCover},
+                                           {410.0f, 180.0f + kCover},
+                                           {410.0f, 215.0f + kCover}}};
+constexpr core::Rgba8 kUnseen{.r = 0, .g = 0, .b = 0, .a = 255};
 
 void write(render::Canvas& canvas, const assets::FontAtlas& font, const render::Texture& texture,
            std::string_view text, Vec2 origin, float scale, u32 ink) {
@@ -128,6 +147,36 @@ std::unique_ptr<BookWindow> BookWindow::open(const assets::AssetCatalog& catalog
     return window;
 }
 
+Vec2 gridPoint(Vec3 position, const rules::Exploration& rules) noexcept {
+    const float half = static_cast<float>(rules.cells) / 2.0f;
+    return {half + (position.x / rules.cell), half - (position.y / rules.cell)};
+}
+
+float MapView::across(int cells) const noexcept {
+    return static_cast<float>(cells) / static_cast<float>(1 << zoom);
+}
+
+void MapView::reset(int cells) noexcept {
+    zoom = 0;
+    middle = Vec2(static_cast<float>(cells) / 2.0f);
+}
+
+void MapView::zoomBy(int steps, Vec2 party, int cells) noexcept {
+    zoom = std::clamp(zoom + steps, 0, kZooms - 1);
+    middle = zoom == 0 ? Vec2(static_cast<float>(cells) / 2.0f) : party;
+    scroll({0, 0}, cells);
+}
+
+void MapView::scroll(IVec2 by, int cells) noexcept {
+    if (zoom == 0) {
+        return;
+    }
+    const float half = across(cells) / 2.0f;
+    const float most = static_cast<float>(cells) - half;
+    middle = {std::clamp(middle.x + static_cast<float>(by.x), half, most),
+              std::clamp(middle.y + static_cast<float>(by.y), half, most)};
+}
+
 const render::Texture* BookWindow::icon(const std::string& name) {
     for (auto& [held, texture] : m_icons) {
         if (held == name) {
@@ -176,6 +225,178 @@ void BookWindow::drawTime(render::Canvas& canvas, IVec2 viewport, const TimePage
         write(canvas, textFont, m_textTexture, page.rows[i].second, m_position + (Vec2(kValueX, y) * scale),
               textScale, kRowInk);
     }
+}
+
+void BookWindow::openMap(const MapPage& page) {
+    m_view.reset(page.rules != nullptr ? page.rules->cells : 0);
+}
+
+std::optional<BookWindow::MapButton> BookWindow::mapButtonAt(Vec2 point) const noexcept {
+    for (std::size_t i = 0; i < m_buttons.size(); ++i) {
+        const auto& [at, size] = m_buttons.at(i);
+        if (point.x >= at.x && point.y >= at.y && point.x < at.x + size.x && point.y < at.y + size.y) {
+            return static_cast<MapButton>(i);
+        }
+    }
+    return std::nullopt;
+}
+
+void BookWindow::press(MapButton button, const MapPage& page) {
+    if (page.rules == nullptr) {
+        return;
+    }
+    const int cells = page.rules->cells;
+    const Vec2 party = gridPoint(page.party, *page.rules);
+    switch (button) {
+    case MapButton::ZoomIn:
+        m_view.zoomBy(1, party, cells);
+        break;
+    case MapButton::ZoomOut:
+        m_view.zoomBy(-1, party, cells);
+        break;
+    case MapButton::Up:
+        m_view.scroll({0, -1}, cells);
+        break;
+    case MapButton::Down:
+        m_view.scroll({0, 1}, cells);
+        break;
+    case MapButton::Left:
+        m_view.scroll({-1, 0}, cells);
+        break;
+    case MapButton::Right:
+        m_view.scroll({1, 0}, cells);
+        break;
+    }
+}
+
+void BookWindow::drawMap(render::Canvas& canvas, IVec2 viewport, const MapPage& page) {
+    if (!m_title) {
+        return;
+    }
+    const assets::FontAtlas& titleFont = *m_title;
+    if (!m_parts) {
+        Parts parts;
+        const auto load = [&](const char* name) {
+            auto image = m_catalog->icon(name, true);
+            return image ? render::Texture(image.value(), render::Texture::Filter::Linear)
+                         : render::Texture();
+        };
+        parts.frame = load("MapBordr");
+        parts.zoom = {load("ZOOM+off"), load("ZOOM+on"), load("ZOOM-OFF"), load("ZOOM-ON")};
+        parts.scroll = {load("tabNOff"), load("tabSOff"), load("tabWOff"), load("tabEOff")};
+        for (std::size_t i = 0; i < parts.arrows.size(); ++i) {
+            if (auto image = m_catalog->icon(std::format("MAPDIR{}", i + 1), true)) {
+                parts.arrows.at(i) = render::Texture(image.value(), render::Texture::Filter::Point);
+            }
+        }
+        m_parts = std::move(parts);
+    }
+    const auto& parts = *m_parts;
+    const float scale = static_cast<float>(viewport.y) / kFrameHeight;
+    const float textScale = std::max(1.0f, std::floor(scale));
+    m_position = {0.0f, kTop * scale};
+    m_scale = scale;
+    const auto draw = [&](const render::Texture& texture, Vec2 at, u32 ink = 0xFFFFFFFF) {
+        if (!texture.valid()) {
+            return;
+        }
+        const std::array<render::Canvas::Quad, 1> quad{
+            {{.position = m_position + (at * scale), .size = Vec2(texture.size()) * scale}}};
+        canvas.draw(texture, quad, ink);
+    };
+    draw(m_book, {0.0f, 0.0f});
+
+    // The map: made anew when what it shows changes, at the original's pixels
+    // times the whole part of the scale (what is seen in part every other
+    // pixel of the original's).
+    if (page.picture != m_pictureName) {
+        m_pictureName = page.picture;
+        auto image =
+            page.picture.empty() ? core::Result<core::Image>(core::Image()) : m_catalog->icon(page.picture);
+        m_picture = image ? std::move(image).value() : core::Image();
+    }
+    const int fine = static_cast<int>(textScale);
+    const int cells = page.rules != nullptr ? page.rules->cells : 0;
+    const MapKey key{.picture = page.picture,
+                     .explored = page.explored,
+                     .changes = page.explored != nullptr ? page.explored->changes() : 0,
+                     .zoom = m_view.zoom,
+                     .middle = m_view.middle,
+                     .fine = fine};
+    if (m_mapKey != key) {
+        const auto side = static_cast<u32>(kMapSide) * static_cast<u32>(fine);
+        core::Image image(side, side);
+        const float across = cells > 0 ? m_view.across(cells) : 1.0f;
+        const float perPixel = across / static_cast<float>(side);
+        const Vec2 corner = m_view.middle - Vec2(across / 2.0f);
+        const float half = static_cast<float>(cells) / 2.0f;
+        for (u32 y = 0; y < side; ++y) {
+            for (u32 x = 0; x < side; ++x) {
+                auto& out = image.at(x, y);
+                out = kUnseen;
+                if (page.explored == nullptr || page.rules == nullptr || m_picture.empty()) {
+                    continue;
+                }
+                const Vec2 at =
+                    corner + (Vec2(static_cast<float>(x) + 0.5f, static_cast<float>(y) + 0.5f) * perPixel);
+                const auto seen =
+                    page.explored->at(static_cast<int>(std::floor(at.x)), static_cast<int>(std::floor(at.y)));
+                const bool odd = (((x / static_cast<u32>(fine)) + (y / static_cast<u32>(fine))) % 2U) != 0;
+                if (seen == game::ExploredMap::Seen::No || (seen == game::ExploredMap::Seen::Partly && odd)) {
+                    continue;
+                }
+                const auto pixel =
+                    overviewPixel({(at.x - half) * page.rules->cell, (half - at.y) * page.rules->cell, 0.0f});
+                const auto px = static_cast<long>(std::floor(pixel.x));
+                const auto py = static_cast<long>(std::floor(pixel.y));
+                if (px >= 0 && py >= 0 && std::cmp_less(px, m_picture.width()) &&
+                    std::cmp_less(py, m_picture.height())) {
+                    out = m_picture.at(static_cast<u32>(px), static_cast<u32>(py));
+                    out.a = 255;
+                }
+            }
+        }
+        m_map = render::Texture(image, render::Texture::Filter::Linear);
+        m_mapKey = key;
+    }
+    const std::array<render::Canvas::Quad, 1> map{
+        {{.position = m_position + (kMapWindow * scale), .size = Vec2(kMapSide * scale)}}};
+    canvas.draw(m_map, map);
+    // The party's arrow where it stands, when it is in the view.
+    if (page.rules != nullptr && cells > 0) {
+        const float across = m_view.across(cells);
+        const Vec2 inView = (gridPoint(page.party, *page.rules) - (m_view.middle - Vec2(across / 2.0f))) *
+                            (kMapSide / across);
+        const auto& arrow = parts.arrows.at(static_cast<std::size_t>(mapArrow(page.yaw)) - 1);
+        if (arrow.valid() && inView.x >= 0.0f && inView.y >= 0.0f && inView.x < kMapSide &&
+            inView.y < kMapSide) {
+            const Vec2 size = Vec2(arrow.size()) * page.arrowPixel;
+            const Vec2 middle = m_position + ((kMapWindow + inView) * scale);
+            const std::array<render::Canvas::Quad, 1> quad{
+                {{.position = {std::round(middle.x - (size.x / 2.0f)),
+                               std::round(middle.y - (size.y / 2.0f))},
+                  .size = size}}};
+            canvas.draw(arrow, quad);
+        }
+    }
+    draw(parts.frame, kMapFrame);
+    const bool nearest = m_view.zoom == MapView::kZooms - 1;
+    const bool widest = m_view.zoom == 0;
+    const std::array<const render::Texture*, 6> buttons{&parts.zoom.at(nearest ? 1 : 0),
+                                                        &parts.zoom.at(widest ? 3 : 2),
+                                                        parts.scroll.data(),
+                                                        &parts.scroll[1],
+                                                        &parts.scroll[2],
+                                                        &parts.scroll[3]};
+    for (std::size_t i = 0; i < buttons.size(); ++i) {
+        draw(*buttons.at(i), kMapButtons.at(i));
+        m_buttons.at(i) = {m_position + (kMapButtons.at(i) * scale), Vec2(buttons.at(i)->size()) * scale};
+    }
+    const float titleWidth = titleFont.width(page.title, textScale);
+    const float titleHeight = static_cast<float>(titleFont.height()) * textScale;
+    write(canvas, titleFont, m_titleTexture, page.title,
+          m_position + (kMapTitleMiddle * scale) - Vec2(titleWidth / 2.0f, titleHeight / 2.0f), textScale,
+          kTitleInk);
 }
 
 } // namespace mm6r::app

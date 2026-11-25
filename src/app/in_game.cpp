@@ -44,6 +44,9 @@ constexpr std::array<std::size_t, 7> kWeekdayText{222, 145, 230, 243, 227, 91, 1
 constexpr std::size_t kFirstMonthText = 415;
 // The page of time (Time in Enroth): its title and its words.
 constexpr std::size_t kTimeTitleText = 525;
+// The hints of the buttons of the book of the map, by BookWindow::MapButton:
+// Zoom In, Zoom Out, Scroll Up, Scroll Down, Scroll Left, Scroll Right.
+constexpr std::array<std::size_t, 6> kMapButtonText{251, 252, 192, 193, 572, 573};
 constexpr std::array<std::size_t, 6> kTimeWordText{526, 56, 146, 245, 530, 531};
 constexpr std::size_t kAmText = 472;
 // GLOBAL.TXT: a training hall's offer ("Train to level %d for %d gold"),
@@ -494,12 +497,38 @@ BookWindow::TimePage InGame::timePage() const {
 bool InGame::handleBook(const platform::Event& event) {
     using Type = platform::Event::Type;
     m_controls.release(event);
-    // A click anywhere closes it, as Escape does.
+    if (m_bookPage == BookPage::Map && event.type == Type::MouseDown &&
+        event.button == platform::MouseButton::Left) {
+        if (const auto button = m_book->mapButtonAt(m_pointer)) {
+            m_book->press(*button, mapPage());
+            return true;
+        }
+    }
+    // A click anywhere else closes it, as Escape does.
     if ((event.type == Type::KeyDown && event.key == platform::Key::Escape) ||
         event.type == Type::MouseDown) {
         m_bookOpen = false;
     }
     return true;
+}
+
+void InGame::setExploration(const rules::Exploration& rules) {
+    m_exploration = rules;
+    m_world.setExploration(rules);
+}
+
+BookWindow::MapPage InGame::mapPage() const {
+    const auto name = m_catalog->mapStats().nameOf(m_world.mapFile());
+    const bool outdoors = m_world.outdoor() != nullptr;
+    const auto& file = m_world.mapFile();
+    return {.title = name ? std::string(*name) : file,
+            .picture = outdoors ? file.substr(0, file.find('.')) : std::string(),
+            .explored = outdoors ? m_world.explored(file) : nullptr,
+            .rules = &m_exploration,
+            .party = m_world.party().position,
+            .yaw = m_world.party().yaw,
+            // Twice the original's pixels, grown only with the monitor's scale.
+            .arrowPixel = std::max(1.0f, std::round(2.0f * m_displayScale))};
 }
 
 bool InGame::handleCharacterWindow(const platform::Event& event) {
@@ -1181,10 +1210,19 @@ bool InGame::handleEvent(const platform::Event& event) {
             return true;
         }
         // The map's + and - zoom it; a click on the clock opens the book of
-        // time, on the map the big map (to come).
+        // time, on the map the book of the map.
         if (event.type == Type::MouseDown && event.button == platform::MouseButton::Left && m_clockDial &&
             m_clockDial->contains(m_pointer) && m_book) {
-            m_bookOpen = true; // the page of time
+            m_bookOpen = true;
+            m_bookPage = BookPage::Time;
+            m_controls.release(event);
+            return true;
+        }
+        if (event.type == Type::MouseDown && event.button == platform::MouseButton::Left && m_minimap &&
+            m_minimap->contains(m_pointer) && m_world.outdoor() != nullptr && m_book) {
+            m_bookOpen = true;
+            m_bookPage = BookPage::Map;
+            m_book->openMap(mapPage());
             m_controls.release(event);
             return true;
         }
@@ -1378,6 +1416,12 @@ core::Result<void> InGame::update(float seconds) {
     m_hint = m_characterOpen || m_bookOpen
                  ? std::string()
                  : m_world.hint(m_camera.position, pointed(), m_movement.reach).value_or(std::string{});
+    // The pointer on a button of the book of the map: what it does.
+    if (m_bookOpen && m_book && m_bookPage == BookPage::Map) {
+        if (const auto button = m_book->mapButtonAt(m_pointer)) {
+            m_hint = std::string(m_maps->text().at(kMapButtonText.at(static_cast<std::size_t>(*button))));
+        }
+    }
     // The pointer on the clock: the time and the date, as the hint of anything.
     if (!inside && !m_characterOpen && !m_bookOpen && !relativeMouse() && m_clockDial &&
         m_clockDial->contains(m_pointer)) {
@@ -1512,11 +1556,16 @@ void InGame::draw(IVec2 viewport, IVec2 origin) {
             drawCrosshair(viewport);
         }
     }
+    // The book under the party: the line of hints over the faces shows on it.
+    if (m_bookOpen && m_book) {
+        if (m_bookPage == BookPage::Map) {
+            m_book->drawMap(*m_canvas, viewport, mapPage());
+        } else {
+            m_book->drawTime(*m_canvas, viewport, timePage());
+        }
+    }
     if (m_partyLayout) {
         drawParty(viewport);
-    }
-    if (m_bookOpen && m_book) {
-        m_book->drawTime(*m_canvas, viewport, timePage());
     }
     if (m_characterOpen && m_characterWindow) {
         const ui::CharacterTexts texts{.global = &m_maps->text(),

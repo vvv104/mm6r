@@ -98,6 +98,14 @@ TEST_CASE("unpackMapEntry reads the size header and the stream") {
     CHECK(asString(result.value()) == std::string(kText));
 }
 
+TEST_CASE("unpackMapEntry reads a save's own map, the size of its whole entry first") {
+    auto entry = mapEntry(kText);
+    put32(entry, 0, static_cast<std::uint32_t>(entry.size()));
+    const auto result = unpackMapEntry(entry, "oute3.ddm");
+    REQUIRE(result.ok());
+    CHECK(asString(result.value()) == std::string(kText));
+}
+
 TEST_CASE("unpackMapEntry rejects truncated entries") {
     auto entry = mapEntry(kText);
     CHECK_FALSE(unpackMapEntry(std::vector<std::byte>(entry.begin(), entry.begin() + 6), "short").ok());

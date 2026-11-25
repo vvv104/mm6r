@@ -7,6 +7,7 @@
 #include <format>
 #include <optional>
 #include <span>
+#include <vector>
 
 #include "record_reader.h"
 
@@ -207,6 +208,22 @@ Result<DlvMap> parseDlv(std::span<const std::byte> bytes, const BlvMap& geometry
         return makeError(*problem, source);
     }
     return map;
+}
+
+DdmExploration ddmExploration(const std::array<std::byte, 1944>& header) {
+    constexpr std::size_t kFirst = 8;
+    constexpr std::size_t kCells = kDdmExplorationCells * kDdmExplorationCells;
+    constexpr std::size_t kBytes = kCells / 8;
+    static_assert(kFirst + (2 * kBytes) == 1944);
+    const auto grid = [&](std::size_t from) {
+        std::vector<bool> cells(kCells);
+        for (std::size_t i = 0; i < kCells; ++i) {
+            const auto byte = std::to_integer<unsigned>(header.at(from + (i / 8)));
+            cells[i] = ((byte >> (7U - (i % 8))) & 1U) != 0;
+        }
+        return cells;
+    };
+    return {.full = grid(kFirst), .partial = grid(kFirst + kBytes)};
 }
 
 Result<DdmMap> parseDdm(std::span<const std::byte> bytes, const std::string& source) {

@@ -16,6 +16,12 @@
     "edge": 22528,
     "arrivalInset": 12
   },
+  "exploration": {
+    "cell": 512,
+    "cells": 88,
+    "full": { "radiusSquared": 49, "from": -7, "to": 7 },
+    "partial": { "radiusSquared": 100, "from": -10, "to": 9 }
+  },
   "clock": {
     "gameSecondsPerRealSecond": 30,
     "daysPerMonth": 28,

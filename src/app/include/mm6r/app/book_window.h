@@ -2,26 +2,55 @@
 
 #include "mm6r/assets/asset_catalog.h"
 #include "mm6r/assets/font_atlas.h"
+#include "mm6r/core/image.h"
 #include "mm6r/core/types.h"
+#include "mm6r/game/exploration.h"
 #include "mm6r/render/canvas.h"
 #include "mm6r/render/texture.h"
+#include "mm6r/rules/exploration.h"
 
 #include <array>
+#include <cstdint>
 #include <memory>
 #include <optional>
 #include <string>
 #include <utility>
+#include <vector>
 
 namespace mm6r::app {
+
+// Where a point of an outdoor map is on the grid of what the party has seen
+// (rules/exploration.h), in cells, as the original's book of the map draws
+// it: column cells/2 + x / cell, row cells/2 - y / cell.
+[[nodiscard]] Vec2 gridPoint(Vec3 position, const rules::Exploration& rules) noexcept;
+
+// The view of the book of the map (06), as measured in the original: at its
+// widest (zoom 0) the whole grid; each zoom in twice as near, to the third,
+// the party in the middle; the scroll moves it by a cell, but not at the
+// widest; it stays on the grid.
+struct MapView {
+    static constexpr int kZooms = 3;
+    int zoom = 0;
+    Vec2 middle{0.0f}; // the grid's point in the middle of the view, in cells
+
+    // The widest, the middle of a grid of `cells`.
+    void reset(int cells) noexcept;
+    // Zooms in (positive) or out within the zooms, the middle at `party`.
+    void zoomBy(int steps, Vec2 party, int cells) noexcept;
+    // Moves the middle by `by` cells (x east, y south).
+    void scroll(IVec2 by, int cells) noexcept;
+    // How many cells the view shows across.
+    [[nodiscard]] float across(int cells) const noexcept;
+};
 
 // The books of the original's panel, opened as windows (06): the open book
 // (Book; its cover above the pages, cut off by the original's frame, made
 // whole by the strip below the pages turned over, each column coloured as the
 // top there, plain over the top right corner, which stays the original's) against the left edge of the
 // screen, its left page going off it, under the map's name and above the faces, at the original's scale of
-// the height; its page as the original lays it out on its book. For now the page of time (Time in Enroth):
+// the height; its page as the original lays it out on its book. The page of time (Time in Enroth):
 // its picture (TIME_BG), the title in the script (Book2.FNT), six rows of a word and a value (Book.FNT) and
-// the moon. Needs `catalog` for its whole life.
+// the moon; the page of the map (MapPage). Needs `catalog` for its whole life.
 class BookWindow {
 public:
     // Nothing without the book's picture or its fonts.
@@ -39,6 +68,35 @@ public:
     // Draws the book with the page of time over a frame of `viewport` pixels.
     void drawTime(render::Canvas& canvas, IVec2 viewport, const TimePage& page);
 
+    // What the page of the map shows: the map's name, its picture
+    // (icons.lod, as the minimap's; none indoors), what the party has seen
+    // of it (none: nothing) and where the party is and faces.
+    struct MapPage {
+        std::string title;
+        std::string picture;
+        const game::ExploredMap* explored = nullptr;
+        const rules::Exploration* rules = nullptr;
+        Vec3 party{0.0f};
+        float yaw = 0.0f;
+        // Screen pixels a pixel of the party's arrow: as the mouse pointer,
+        // the same on any window.
+        float arrowPixel = 1.0f;
+    };
+    // The page's buttons, as the original's: the zooms (ZOOM+, ZOOM-) and the
+    // scroll (tabN, tabS, tabW, tabE).
+    enum class MapButton : std::uint8_t { ZoomIn, ZoomOut, Up, Down, Left, Right };
+
+    // The page of the map opens at its widest.
+    void openMap(const MapPage& page);
+    // Draws the book with the page of the map: its frame (MapBordr), the map
+    // as far as the party has seen it (the rest black, what is seen in part
+    // every other pixel), the party's arrow (MAPDIR, white as on the minimap), the buttons.
+    void drawMap(render::Canvas& canvas, IVec2 viewport, const MapPage& page);
+    // The button under `point` (pixels) as last drawn.
+    [[nodiscard]] std::optional<MapButton> mapButtonAt(Vec2 point) const noexcept;
+    // Does what `button` does.
+    void press(MapButton button, const MapPage& page);
+
 private:
     BookWindow() = default;
     const render::Texture* icon(const std::string& name);
@@ -51,6 +109,31 @@ private:
     render::Texture m_titleTexture;
     std::array<std::pair<std::string, render::Texture>, 2> m_icons; // the page's picture and the moon
     Vec2 m_position{0.0f};
+    float m_scale = 1.0f;
+
+    // The page of the map.
+    struct Parts {
+        render::Texture frame;                 // MapBordr
+        std::array<render::Texture, 4> zoom;   // ZOOM+off, ZOOM+on, ZOOM-OFF, ZOOM-ON
+        std::array<render::Texture, 4> scroll; // tabNOff, tabSOff, tabWOff, tabEOff
+        std::array<render::Texture, 8> arrows; // MAPDIR1 ... MAPDIR8
+    };
+    std::optional<Parts> m_parts;
+    MapView m_view;
+    std::string m_pictureName; // whose picture m_picture is
+    core::Image m_picture;
+    render::Texture m_map; // the map as drawn last
+    struct MapKey {
+        std::string picture;
+        const game::ExploredMap* explored = nullptr;
+        std::uint32_t changes = 0;
+        int zoom = 0;
+        Vec2 middle{0.0f};
+        int fine = 0;
+        bool operator==(const MapKey&) const = default;
+    };
+    std::optional<MapKey> m_mapKey;
+    std::array<std::pair<Vec2, Vec2>, 6> m_buttons{}; // by MapButton: top left and size, pixels
 };
 
 } // namespace mm6r::app

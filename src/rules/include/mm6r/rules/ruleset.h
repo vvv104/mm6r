@@ -3,6 +3,7 @@
 #include "mm6r/core/result.h"
 #include "mm6r/rules/classes.h"
 #include "mm6r/rules/clock.h"
+#include "mm6r/rules/exploration.h"
 #include "mm6r/rules/house_pictures.h"
 #include "mm6r/rules/journeys.h"
 #include "mm6r/rules/movement.h"
@@ -26,6 +27,7 @@ struct Ruleset {
     Movement movement;
     Travel travel;
     Clock clock;
+    Exploration exploration;
     NewGame newGame;
     HousePictures housePictures;
     Journeys journeys;

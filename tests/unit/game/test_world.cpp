@@ -407,7 +407,7 @@ TEST_CASE("World stands still while paused, for as long as any reason holds") {
     world.setPaused(World::Pause::Window, true);
     CHECK(world.paused());
     REQUIRE(world.step(forward, movement, 1.0f).ok());
-    CHECK(world.clock().ticks() == before); // no time passes
+    CHECK(world.clock().ticks() == before);                   // no time passes
     CHECK(world.party().position.x == doctest::Approx(0.0f)); // nor does the party move
     world.setPaused(World::Pause::House, false);
     CHECK(world.paused()); // the window still holds it
@@ -1453,4 +1453,24 @@ TEST_CASE("World: a shop's goods are made once; buying and selling move the item
     CHECK(world.roster().gold == 39);
     CHECK_FALSE(world.carries(1));
     CHECK_FALSE(world.sell(0, 14)); // nothing there now
+}
+
+TEST_CASE("World sees the outdoor map about the party with every step") {
+    FakeMaps maps;
+    World world(maps, kTravel);
+    REQUIRE(world.enter("oute3.odm", {}).ok());
+    CHECK(world.explored("oute3.odm") == nullptr);
+    REQUIRE(world.step({}, mm6r::rules::Movement{}, 1.0f / 60.0f).ok());
+    CHECK(world.explored("oute3.odm") == nullptr); // no rules, nothing seen
+    world.setExploration({.cell = 512.0f,
+                          .cells = 88,
+                          .full = {.radiusSquared = 49, .from = -7, .to = 7},
+                          .partial = {.radiusSquared = 100, .from = -10, .to = 9}});
+    REQUIRE(world.step({}, mm6r::rules::Movement{}, 1.0f / 60.0f).ok());
+    const auto* seen = world.explored("oute3.odm");
+    REQUIRE(seen != nullptr);
+    const auto at = mm6r::game::ExploredMap::cellOf(world.party().position, {.cell = 512.0f, .cells = 88});
+    CHECK(seen->at(at.x, at.y) == mm6r::game::ExploredMap::Seen::Fully);
+    world.setExplored("outd3.odm", mm6r::game::ExploredMap(88));
+    CHECK(world.explored("outd3.odm") != nullptr);
 }

@@ -6,9 +6,11 @@
 #include "mm6r/data/map_files.h"
 #include "mm6r/game/collision.h"
 #include "mm6r/game/doors.h"
+#include "mm6r/game/exploration.h"
 #include "mm6r/game/game_clock.h"
 #include "mm6r/game/map_source.h"
 #include "mm6r/game/party.h"
+#include "mm6r/rules/exploration.h"
 #include "mm6r/rules/inventory.h"
 #include "mm6r/rules/movement.h"
 #include "mm6r/rules/shop.h"
@@ -97,6 +99,16 @@ public:
     // Waits `minutes` of game time where the party is: the clock moves on and
     // the timers it reached run, each once (like a journey).
     void wait(std::uint64_t minutes);
+
+    // What the party sees of an outdoor map (rules/exploration.h); without
+    // it (no cells) nothing is seen.
+    void setExploration(const rules::Exploration& rules) { m_exploration = rules; }
+    // What the party has seen of the outdoor map `file` (lower case, as
+    // mapFile names it); null if nothing yet. Each step sees what the party
+    // sees on the current outdoor map.
+    [[nodiscard]] const ExploredMap* explored(std::string_view file) const;
+    // What a save says the party has seen of `file`.
+    void setExplored(std::string file, ExploredMap map) { m_explored[std::move(file)] = std::move(map); }
 
     // Lower-case file name of the current map; empty before the first enter.
     [[nodiscard]] const std::string& mapFile() const noexcept { return m_file; }
@@ -359,14 +371,16 @@ private:
     std::set<std::int32_t> m_questBits;
     std::set<std::int32_t> m_autonotes;
     Party m_party;
-    std::map<std::uint32_t, std::array<std::uint32_t, 3>> m_npcTopics;  // by person, as SetNpcTopic left them
-    std::map<std::uint32_t, std::uint32_t> m_npcHouses;                 // by person, as MoveNpc left them
-    std::optional<std::uint32_t> m_house;                               // its number in 2DEvents.txt
+    std::map<std::uint32_t, std::array<std::uint32_t, 3>> m_npcTopics; // by person, as SetNpcTopic left them
+    std::map<std::uint32_t, std::uint32_t> m_npcHouses;                // by person, as MoveNpc left them
+    std::optional<std::uint32_t> m_house;                              // its number in 2DEvents.txt
     // Of the shops, by house and stock.
     std::map<std::pair<std::uint32_t, Stock>, std::vector<rules::CharacterItem>> m_goods;
     std::uint8_t m_pauses = 0; // the reasons of the pause (Pause) that hold
-    std::uint32_t m_loads = 0;                                          // mapLoads
-    bool m_loading = false; // in load: events do not move the party
+    rules::Exploration m_exploration;
+    std::map<std::string, ExploredMap, std::less<>> m_explored; // by map file
+    std::uint32_t m_loads = 0;                                  // mapLoads
+    bool m_loading = false;                                     // in load: events do not move the party
     // Where an event moves the party once it is over (MoveToMap): a map's
     // file, empty for the current one.
     struct Move {
