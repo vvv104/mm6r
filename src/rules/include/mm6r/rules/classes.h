@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <map>
 #include <optional>
 #include <span>
 #include <string>
@@ -110,11 +111,13 @@ struct ItemEffect {
 // The effects of the bonuses of items, by their numbers in an item: a
 // standard bonus b (row b of STDITEMS.TXT, 1 the first) adds the strength of
 // the item to `standard[b - 1]` (whose amount is unused); a special bonus s
-// (row s of SPCITEMS.TXT) adds each of `special[s - 1]`. A mechanics fact of
-// the exe, measured in the original.
+// (row s of SPCITEMS.TXT) adds each of `special[s - 1]`; an artifact adds
+// each of `artifacts` of its number, and nothing else (some take away). A
+// mechanics fact of the exe, measured in the original and read from it.
 struct ItemBonusRules {
     std::vector<ItemEffect> standard;
     std::vector<std::vector<ItemEffect>> special;
+    std::map<int, std::vector<ItemEffect>> artifacts;
 };
 
 // Points a class gets: `base` at level 0 and `perLevel[tier]` a level.

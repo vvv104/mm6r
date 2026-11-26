@@ -160,6 +160,12 @@ ItemBonuses bonusesOf(const ItemBonusRules& rules, const Character& character) {
         if (item == nullptr || (item->flags & kBroken) != 0) {
             continue;
         }
+        if (const auto artifact = rules.artifacts.find(item->number); artifact != rules.artifacts.end()) {
+            for (const auto& effect : artifact->second) {
+                out.add(effect, effect.amount);
+            }
+            continue;
+        }
         if (item->bonus > 0 && static_cast<std::size_t>(item->bonus) <= rules.standard.size()) {
             out.add(rules.standard[static_cast<std::size_t>(item->bonus) - 1], item->bonusStrength);
         }

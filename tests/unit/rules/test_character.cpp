@@ -269,3 +269,18 @@ TEST_CASE("canLearn: a skill the class can have and the character has not yet, r
     CHECK_FALSE(mm6r::rules::canLearn(c, rules, "mind")); // had
     CHECK_FALSE(mm6r::rules::canLearn(c, rules, "nothing"));
 }
+
+TEST_CASE("collectEffects: an artifact worn adds and takes away by its number, read from the exe") {
+    const auto rules = mm6Rules();
+    const auto items = testItems();
+    auto c = paladin(rules, {{EquipmentSlot::Ring1, 428}}); // +100 Intellect, -40 Might
+    const auto might = static_cast<std::size_t>(Statistic::Might);
+    const auto intellect = static_cast<std::size_t>(Statistic::Intellect);
+    const auto e = collectEffects(rules, items, c, kYear);
+    CHECK(e.baseStatistics[intellect] == 13 + 100);
+    CHECK(e.baseStatistics[might] == 13 - 40);
+    c.items[0].flags |= mm6r::rules::kBroken; // broken, it gives nothing
+    const auto broken = collectEffects(rules, items, c, kYear);
+    CHECK(broken.baseStatistics[intellect] == 13);
+    CHECK(rules.itemBonuses.artifacts.size() == 28); // 401-429 but 405
+}

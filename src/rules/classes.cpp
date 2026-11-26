@@ -462,31 +462,49 @@ Result<void> readItemBonuses(const nlohmann::json& root, std::string_view source
             bonuses.standard.push_back(*effect);
         }
     }
-    if (const auto special = entry->find("special"); special != entry->end()) {
-        if (!special->is_object()) {
-            return makeError("an object is required", at + ".special");
+    // An object of effects ({"might": 10}) into `out`.
+    const auto effectsOf = [](const nlohmann::json& effects, const std::string& where,
+                              std::vector<ItemEffect>& out) -> Result<void> {
+        if (!effects.is_object()) {
+            return makeError("an object is required", where);
         }
-        for (const auto& [row, effects] : special->items()) {
-            const auto where = std::format("{}.special.{}", at, row);
+        for (const auto& [key, amount] : effects.items()) {
+            auto effect = itemEffectOf(key);
+            if (!effect || !amount.is_number_integer()) {
+                return makeError("a statistic, a resistance or points with a whole number are required",
+                                 std::format("{}.{}", where, key));
+            }
+            effect->amount = amount.get<int>();
+            out.push_back(*effect);
+        }
+        return {};
+    };
+    for (const char* part : {"special", "artifacts"}) {
+        const auto rows = entry->find(part);
+        if (rows == entry->end()) {
+            continue;
+        }
+        if (!rows->is_object()) {
+            return makeError("an object is required", std::format("{}.{}", at, part));
+        }
+        for (const auto& [row, effects] : rows->items()) {
+            const auto where = std::format("{}.{}.{}", at, part, row);
             std::size_t number = 0;
             const auto [end, error] = std::from_chars(row.data(), row.data() + row.size(), number);
             if (error != std::errc{} || end != row.data() + row.size() || number == 0) {
-                return makeError("a row number from 1 is required", where);
+                return makeError("a number from 1 is required", where);
             }
-            if (!effects.is_object()) {
-                return makeError("an object is required", where);
+            std::vector<ItemEffect> list;
+            if (auto read = effectsOf(effects, where, list); !read) {
+                return read.error();
             }
-            if (bonuses.special.size() < number) {
-                bonuses.special.resize(number);
-            }
-            for (const auto& [key, amount] : effects.items()) {
-                auto effect = itemEffectOf(key);
-                if (!effect || !amount.is_number_integer()) {
-                    return makeError("a statistic, a resistance or points with a whole number are required",
-                                     std::format("{}.{}", where, key));
+            if (std::string_view(part) == "special") {
+                if (bonuses.special.size() < number) {
+                    bonuses.special.resize(number);
                 }
-                effect->amount = amount.get<int>();
-                bonuses.special[number - 1].push_back(*effect);
+                bonuses.special[number - 1] = std::move(list);
+            } else {
+                bonuses.artifacts[static_cast<int>(number)] = std::move(list);
             }
         }
     }
