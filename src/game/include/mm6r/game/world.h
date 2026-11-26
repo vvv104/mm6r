@@ -445,7 +445,8 @@ private:
     std::optional<std::uint32_t> m_house;                              // its number in 2DEvents.txt
     // Of the shops, by house and stock.
     std::map<std::pair<std::uint32_t, Stock>, std::vector<rules::CharacterItem>> m_goods;
-    std::uint8_t m_pauses = 0; // the reasons of the pause (Pause) that hold
+    std::map<std::uint32_t, std::uint64_t> m_restockAt; // by house: when its goods are made anew
+    std::uint8_t m_pauses = 0;                          // the reasons of the pause (Pause) that hold
     rules::Exploration m_exploration;
     // The box of each model of the current outdoor map (its lowest and
     // highest corners), made as the map loads: a ray that misses it meets

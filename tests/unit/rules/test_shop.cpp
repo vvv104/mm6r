@@ -69,8 +69,34 @@ TEST_CASE("shops: the kinds of shops and what they buy") {
     CHECK_FALSE(general->special);
 }
 
-TEST_CASE("shops: rows of a shelf take the goods they hold, in their order") {
+TEST_CASE("shops: the goods of each house, read from the exe") {
     const auto rules = mm6Shops();
+    // The Knife Shoppe: one-handed weapons of level 1, daggers of level 2 as Special.
+    const auto* knives = rules.goodsOf(1, false);
+    REQUIRE(knives != nullptr);
+    CHECK(knives->level == 1);
+    REQUIRE(knives->kinds.size() == 1);
+    CHECK(knives->kinds[0] == std::vector<int>{20, 20, 20, 20});
+    CHECK(rules.itemKinds.at(20).equip == std::vector<std::string>{"Weapon", "Weapon1or2"});
+    CHECK(rules.goodsOf(1, true)->level == 2);
+    CHECK(rules.itemKinds.at(rules.goodsOf(1, true)->kinds[0][0]).skills ==
+          std::vector<std::string>{"Dagger"});
+    // Fine Blades: swords and daggers, half and half.
+    CHECK(rules.goodsOf(3, false)->kinds[0] == std::vector<int>{23, 23, 24, 24});
+    // The Common Defense: armor and shields on the stands, helms and gauntlets on the board.
+    REQUIRE(rules.goodsOf(15, false)->kinds.size() == 2);
+    CHECK(rules.goodsOf(15, false)->kinds[1] == std::vector<int>{35, 35, 38, 38});
+    // A general store: a cloak or boots, a potion bottle twice, three herbs.
+    CHECK(rules.goodsOf(42, false)->picks == std::vector<std::int32_t>{0, 163, 163, 162, 161, 160});
+    CHECK(rules.goodsOf(47, false)->level == 3);
+    CHECK(rules.kindOf("General Store")->goods == 6);
+    CHECK(rules.goodsOf(48, false) == nullptr);
+}
+
+TEST_CASE("shops: a place is a kind of its part picked equally, an item of it by the tables") {
+    mm6r::rules::ShopRules rules;
+    rules.itemKinds = {{1, {.equip = {"Armor"}, .skills = {}}}, {2, {.equip = {"Helm"}, .skills = {}}}};
+    rules.randomKinds = {2};
     const auto items = mm6r::data::ItemTable::parse(
         mm6r::data::TabTable::parse("Item #\tPic\tName\tValue\tEquip Stat\tSkill Group\tMod1\tMod2\r\n"
                                     "1\ta\tVest\t50\tArmor\tLeather\t3\t0\r\n"
@@ -85,36 +111,27 @@ TEST_CASE("shops: rows of a shelf take the goods they hold, in their order") {
     const mm6r::rules::ItemTables tables{
         .items = &items, .standard = &standard, .special = &special, .random = &random};
     const mm6r::rules::Random first = [](std::size_t) { return std::size_t{0}; };
-    const auto* armor = rules.kindOf("Armor Shop");
-    REQUIRE(armor != nullptr);
-    const auto stock = shopStock(rules, *armor, "L1 Leat,Helm", tables, first);
-    REQUIRE(stock.size() == 8);
-    CHECK(stock[0].number == 1); // the stands: armor
-    CHECK(stock[3].number == 1);
-    CHECK(stock[4].number == 2); // the board: helms
-    CHECK(stock[7].number == 2);
-    // Nothing of a row's kinds: its places stay empty.
-    const auto bare = shopStock(rules, *armor, "L1 Leat", tables, first);
-    REQUIRE(bare.size() == 8);
-    CHECK(bare[0].number == 1);
-    CHECK(bare[4].number == 0);
-}
-
-TEST_CASE("shops: a note gives the level and the kinds of the goods") {
-    const auto rules = mm6Shops();
-    const auto items = testItems();
-    const auto goods = goodsOf(rules, "L2 Sword,Dagger");
-    REQUIRE(goods.has_value());
-    CHECK(goods->level == 2);
-    CHECK(goods->accepts(*items.find(1)));
-    CHECK(goods->accepts(*items.find(2)));
-    CHECK_FALSE(goods->accepts(*items.find(3)));
-    const auto all = goodsOf(rules, "L1 Weap");
-    REQUIRE(all.has_value());
-    CHECK(all->accepts(*items.find(3)));
-    CHECK_FALSE(all->accepts(*items.find(4)));
-    CHECK(goodsOf(rules, "L3 Leat,Chai,Shld,Plate, H or G")->accepts(*items.find(4)));
-    CHECK_FALSE(goodsOf(rules, "Weapon Shop gets:").has_value());
+    const mm6r::rules::ShopKind armor{.type = "Armor Shop", .shelf = "", .goods = 4};
+    // Two parts: the first half of the places of the first, the rest of the second.
+    const mm6r::rules::HouseGoods parts{.level = 1, .kinds = {{1, 1, 1, 1}, {2, 2, 2, 2}}, .picks = {}};
+    const auto stock = shopStock(rules, armor, parts, tables, first);
+    REQUIRE(stock.size() == 4);
+    CHECK(stock[0].number == 1);
+    CHECK(stock[1].number == 1);
+    CHECK(stock[2].number == 2);
+    CHECK(stock[3].number == 2);
+    CHECK((stock[0].flags & mm6r::rules::kIdentified) != 0);
+    // A kind of nothing: the place stays empty.
+    const mm6r::rules::HouseGoods none{.level = 2, .kinds = {{1, 1, 1, 1}}, .picks = {}};
+    CHECK(shopStock(rules, armor, none, tables, first)[0].number == 0);
+    // A general store's picks: an item, or 0 for one of the random kinds.
+    const mm6r::rules::ShopKind general{.type = "General Store", .shelf = "", .goods = 2};
+    const mm6r::rules::HouseGoods picks{.level = 1, .kinds = {}, .picks = {0, 7}};
+    std::size_t call = 0;
+    const mm6r::rules::Random second = [&call](std::size_t count) { return (call++ == 0 ? 1 : 0) % count; };
+    const auto store = shopStock(rules, general, picks, tables, second);
+    CHECK(store[0].number == 7);
+    CHECK(store[1].number == 2); // a cap: the random kind
 }
 
 TEST_CASE("shops: a guild sells books of its schools and levels to its members") {

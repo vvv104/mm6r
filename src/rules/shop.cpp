@@ -9,6 +9,7 @@
 #include <cmath>
 #include <format>
 #include <string>
+#include <system_error>
 
 namespace mm6r::rules {
 
@@ -64,68 +65,48 @@ const GuildKind* GuildRules::kindOf(std::string_view type) const noexcept {
     return found == kinds.end() ? nullptr : &*found;
 }
 
-bool ShopGoods::accepts(const data::Item& item) const {
-    return std::ranges::any_of(words, [&](const ShopWord* word) {
-        return listed(word->equip, item.equipStat) || listed(word->skills, item.skillGroup);
-    });
+bool ItemKind::accepts(const data::Item& item) const {
+    return listed(equip, item.equipStat) || listed(skills, item.skillGroup);
 }
 
-std::optional<ShopGoods> goodsOf(const ShopRules& rules, std::string_view note) {
-    if (note.size() < 2 || (note[0] != 'L' && note[0] != 'l')) {
-        return std::nullopt;
-    }
-    ShopGoods goods;
-    const auto* end = note.data() + note.size();
-    const auto [rest, error] = std::from_chars(note.data() + 1, end, goods.level);
-    if (error != std::errc{} || goods.level < 1) {
-        return std::nullopt;
-    }
-    // Words separated by commas and spaces.
-    std::string_view text(rest, static_cast<std::size_t>(end - rest));
-    while (!text.empty()) {
-        const auto start = text.find_first_not_of(", ");
-        if (start == std::string_view::npos) {
-            break;
-        }
-        text.remove_prefix(start);
-        const auto stop = std::min(text.find_first_of(", "), text.size());
-        const auto word = text.substr(0, stop);
-        text.remove_prefix(stop);
-        const auto found = std::ranges::find_if(
-            rules.words, [&](const ShopWord& known) { return sameText(known.word, word); });
-        if (found != rules.words.end()) {
-            goods.words.push_back(&*found);
-        }
-    }
-    return goods;
+const HouseGoods* ShopRules::goodsOf(std::uint32_t number, bool special) const noexcept {
+    const auto found = goods.find(number);
+    return found == goods.end() ? nullptr : &found->second.at(special ? 1 : 0);
 }
 
-std::vector<CharacterItem> shopStock(const ShopRules& rules, const ShopKind& kind, std::string_view note,
+std::vector<CharacterItem> shopStock(const ShopRules& rules, const ShopKind& kind, const HouseGoods& goods,
                                      const ItemTables& tables, const Random& random) {
     std::vector<CharacterItem> stock;
-    const auto goods = goodsOf(rules, note);
-    if (!goods) {
-        return stock;
-    }
-    const auto fill = [&](std::size_t count, const ItemFilter& accept) {
-        for (std::size_t i = 0; i < count; ++i) {
-            auto item = generateItem(tables, goods->level, random, accept);
-            if (item) {
-                item->flags = kIdentified; // as a shop shows its goods
-            }
-            stock.push_back(item.value_or(CharacterItem{}));
+    const auto made = [&](int code) {
+        const auto found = rules.itemKinds.find(code);
+        if (found == rules.itemKinds.end()) {
+            return CharacterItem{};
         }
-    };
-    if (kind.rows.empty()) {
-        fill(kind.goods, [&](const data::Item& item) { return goods->accepts(item); });
-        return stock;
-    }
-    for (const auto& row : kind.rows) {
-        fill(row.goods, [&](const data::Item& item) {
-            return goods->accepts(item) && std::ranges::any_of(row.equip, [&](const std::string& stat) {
-                       return sameText(stat, item.equipStat);
-                   });
+        auto item = generateItem(tables, goods.level, random, [&](const data::Item& candidate) {
+            return found->second.accepts(candidate);
         });
+        return item.value_or(CharacterItem{});
+    };
+    for (std::size_t i = 0; i < kind.goods; ++i) {
+        CharacterItem item;
+        if (!goods.picks.empty()) {
+            const auto pick = goods.picks[random(goods.picks.size())];
+            if (pick != 0) {
+                item.number = pick;
+            } else if (!rules.randomKinds.empty()) {
+                item = made(rules.randomKinds[random(rules.randomKinds.size())]);
+            }
+        } else if (!goods.kinds.empty()) {
+            const auto& part =
+                goods.kinds[std::min(goods.kinds.size() - 1, i * goods.kinds.size() / kind.goods)];
+            if (!part.empty()) {
+                item = made(part[random(part.size())]);
+            }
+        }
+        if (item.number != 0) {
+            item.flags = kIdentified; // as a shop shows its goods
+        }
+        stock.push_back(item);
     }
     return stock;
 }
@@ -270,12 +251,18 @@ Result<ShopRules> parseShopRules(std::string_view json, std::string_view source)
                                .repairs = entry.value("repairs", false),
                                .special = entry.value("special", false)});
     }
-    const auto words = shops->find("words");
-    if (words == shops->end() || !words->is_object()) {
-        return makeError("an object is required", at + ".words");
+    const auto itemKinds = shops->find("itemKinds");
+    if (itemKinds == shops->end() || !itemKinds->is_object()) {
+        return makeError("an object is required", at + ".itemKinds");
     }
-    for (const auto& [word, meaning] : words->items()) {
-        const auto where = std::format("{}.words.{}", at, word);
+    for (const auto& [code, meaning] : itemKinds->items()) {
+        const auto where = std::format("{}.itemKinds.{}", at, code);
+        int number = 0;
+        const auto* end = code.data() + code.size();
+        if (const auto [stop, error] = std::from_chars(code.data(), end, number);
+            error != std::errc{} || stop != end) {
+            return makeError("a number is required", where);
+        }
         auto equip = strings(meaning, "equip", where);
         auto skills = strings(meaning, "skills", where);
         if (!equip) {
@@ -284,8 +271,66 @@ Result<ShopRules> parseShopRules(std::string_view json, std::string_view source)
         if (!skills) {
             return skills.error();
         }
-        rules.words.push_back(
-            {.word = word, .equip = std::move(equip).value(), .skills = std::move(skills).value()});
+        rules.itemKinds.emplace(
+            number, ItemKind{.equip = std::move(equip).value(), .skills = std::move(skills).value()});
+    }
+    if (const auto randomKinds = shops->find("randomKinds"); randomKinds != shops->end()) {
+        if (!randomKinds->is_array() || !std::ranges::all_of(*randomKinds, [](const nlohmann::json& k) {
+                return k.is_number_integer();
+            })) {
+            return makeError("an array of item kinds is required", at + ".randomKinds");
+        }
+        for (const auto& k : *randomKinds) {
+            rules.randomKinds.push_back(k.get<int>());
+        }
+    }
+    const auto goods = shops->find("goods");
+    if (goods == shops->end() || !goods->is_object()) {
+        return makeError("an object is required", at + ".goods");
+    }
+    for (const auto& [house, stocks] : goods->items()) {
+        const auto where = std::format("{}.goods.{}", at, house);
+        std::uint32_t number = 0;
+        const auto* end = house.data() + house.size();
+        if (const auto [stop, error] = std::from_chars(house.data(), end, number);
+            error != std::errc{} || stop != end || !stocks.is_object()) {
+            return makeError("a house's number and its goods are required", where);
+        }
+        std::array<HouseGoods, 2> read{};
+        for (std::size_t s = 0; s < 2; ++s) {
+            const std::string_view name = s == 0 ? "usual" : "special";
+            const auto stock = stocks.find(name);
+            if (stock == stocks.end()) {
+                continue;
+            }
+            const auto here = std::format("{}.{}", where, name);
+            if (!stock->is_object() || !stock->contains("level") || !(*stock)["level"].is_number_integer()) {
+                return makeError("a level is required", here);
+            }
+            read.at(s).level = (*stock)["level"].get<int>();
+            if (const auto parts = stock->find("kinds"); parts != stock->end()) {
+                if (!parts->is_array()) {
+                    return makeError("arrays of item kinds are required", here + ".kinds");
+                }
+                for (const auto& part : *parts) {
+                    if (!part.is_array() || !std::ranges::all_of(part, [](const nlohmann::json& k) {
+                            return k.is_number_integer();
+                        })) {
+                        return makeError("arrays of item kinds are required", here + ".kinds");
+                    }
+                    read.at(s).kinds.push_back(part.get<std::vector<int>>());
+                }
+            }
+            if (const auto picks = stock->find("picks"); picks != stock->end()) {
+                if (!picks->is_array() || !std::ranges::all_of(*picks, [](const nlohmann::json& k) {
+                        return k.is_number_integer();
+                    })) {
+                    return makeError("an array of items is required", here + ".picks");
+                }
+                read.at(s).picks = picks->get<std::vector<std::int32_t>>();
+            }
+        }
+        rules.goods.emplace(number, std::move(read));
     }
     const auto guilds = shops->find("guilds");
     if (guilds == shops->end() || !guilds->is_object()) {

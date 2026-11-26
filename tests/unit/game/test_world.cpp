@@ -1448,10 +1448,12 @@ TEST_CASE("World: a shop's goods are made once; buying and selling move the item
             .value());
     maps.itemTable = mm6r::data::ItemTable::parse(
         mm6r::data::TabTable::parse("Item #\tPic\tName\tValue\tEquip Stat\tSkill Group\tMod1\tMod2\r\n"
-                                    "1\ta\tBlade\t50\tWeapon\tSword\t3d3\t0\r\n",
+                                    "1\ta\tBlade\t50\tWeapon\tSword\t3d3\t0\r\n"
+                                    "2\tb\tKnife\t20\tWeapon\tDagger\t2d2\t0\r\n",
                                     "ITEMS.TXT")
             .value());
-    maps.bonusTables.random.items = {{.number = 1, .chance = {10, 0, 0, 0, 0, 0}}};
+    maps.bonusTables.random.items = {{.number = 1, .chance = {10, 0, 0, 0, 0, 0}},
+                                     {.number = 2, .chance = {0, 10, 0, 0, 0, 0}}};
     std::vector<std::byte> bytes;
     addRecord(bytes, 9, 0, EvtOp::SpeakInHouse, {1, 0, 0, 0});
     maps.scripts.emplace_back(
@@ -1482,9 +1484,9 @@ TEST_CASE("World: a shop's goods are made once; buying and selling move the item
     CHECK(world.roster().characters[0].inventory[0] == 1);
     CHECK(world.buy(shops, Stock::Usual, 0, 75) == World::Bought::NoItem);
     CHECK(world.buy(shops, Stock::Usual, 1, 75) == World::Bought::NoGold);
-    // The Special goods are others, of the second note, kept apart.
+    // The Special goods are others, kept apart: the Knife Shoppe's are daggers of level 2 (the exe's).
     REQUIRE(world.goods(shops, Stock::Special).size() == 6);
-    CHECK(world.goods(shops, Stock::Special)[0].number == 1);
+    CHECK(world.goods(shops, Stock::Special)[0].number == 2);
 
     // Identifying: the item the shop gave is known; one not known is told for gold.
     CHECK(world.identify(0, 10) == World::Identified::Known);
@@ -1493,6 +1495,15 @@ TEST_CASE("World: a shop's goods are made once; buying and selling move the item
     CHECK(world.identify(14, 10) == World::Identified::Done);
     CHECK(world.roster().gold == 15);
     CHECK((world.roster().characters[0].items[0].flags & 1U) != 0);
+
+    // Two days on (the third note of its row), the shop has made its goods anew.
+    const auto bought = world.clock().ticks();
+    world.clock().setTicks(
+        bought + (2 * mm6r::game::GameClock::kTicksPerMinute * mm6r::game::GameClock::kMinutesPerDay) - 1);
+    CHECK(world.goods(shops)[0].number == 0);
+    world.clock().setTicks(
+        bought + (2 * mm6r::game::GameClock::kTicksPerMinute * mm6r::game::GameClock::kMinutesPerDay));
+    CHECK(world.goods(shops)[0].number == 1);
     CHECK(world.identify(5, 10) == World::Identified::NoItem);
     // Repairing: only what is broken.
     CHECK(world.repair(0, 5) == World::Repaired::Whole);
