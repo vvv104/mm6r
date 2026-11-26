@@ -27,7 +27,9 @@
   },
   "artifacts": {"level": 6, "chance": 5, "first": 400, "count": 30, "most": 13},
   "entrances": {
-    "pictures": { "1": "Castle", "5": "ISTAIRDN", "6": "ISTAIRUP", "8": "Outside" }
+    "pictures": { "1": "Castle", "2": "Dungeon", "3": "IDOOR", "4": "ISECDOOR", "5": "ISTAIRDN", "6": "ISTAIRUP",
+                  "7": "ITRAP", "8": "Outside" },
+    "enteredWithout": { "zddb01.blv": 1, "zdwj02.blv": 2 }
   },
   "exploration": {
     "cell": 512,

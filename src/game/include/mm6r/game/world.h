@@ -255,22 +255,35 @@ public:
         m_entrance.reset();
         m_leaving.reset();
     }
-    // An event that moves the party through an entrance (MoveToMap naming a
-    // house of 2DEvents.txt: a dungeon's door) shows the entrance first, as a
-    // house the party is in: the move waits till it goes through; leaving
-    // the entrance stays outside.
+    // A MoveToMap naming an entrance or a dialog asks first, anywhere (read
+    // from the exe, ADR-0013): the event stops there and the move waits till
+    // the party goes through, then the event goes on from its next record
+    // (the doors of castles: on into the throne room); leaving stays. One
+    // naming a house of 2DEvents.txt (a dungeon's door) shows it as a house
+    // the party is in.
     [[nodiscard]] bool atEntrance() const noexcept { return m_entrance && m_house == m_entrance->house; }
-    // An event that leads the party out of a dungeon (MoveToMap naming a dialog, no entrance)
-    // asks first, as a house without one of 2DEvents.txt (house() has number
-    // kWayOut and no picture): the move waits till it goes through.
+    // One naming none asks as a house without one of 2DEvents.txt (house()
+    // has number kWayOut and no picture): the way out of the map the party
+    // is on, or the way into one of `setEnteredWithout`.
     static constexpr std::uint32_t kWayOut = 0xFFFFFFFFU;
     [[nodiscard]] bool leaving() const noexcept { return m_leaving.has_value(); }
-    // The dialog the move an entrance or the way out waits with names: it
-    // picks the picture of the panel (rules/entrances.h); 0 without one.
+    // The dialog the waiting move names: it picks the picture of the panel
+    // (rules/entrances.h); 0 without one.
     [[nodiscard]] std::uint8_t passageDialog() const noexcept {
         return leaving() || atEntrance() ? m_passageDialog : std::uint8_t{0};
     }
-    // Makes the move an entrance or the way out waits with.
+    // The map the waiting move goes to ("" for the map the party is on).
+    [[nodiscard]] std::string passageTarget() const;
+    // The maps a move naming no entrance goes into rather than out of
+    // (`entrances.enteredWithout` of the rules: the exe's two caves), with
+    // the row of Trans.txt their panel tells.
+    void setEnteredWithout(std::map<std::string, std::uint32_t, std::less<>> maps) {
+        m_enteredWithout = std::move(maps);
+    }
+    // Of the way asked without an entrance: the row of Trans.txt it tells
+    // when it goes into a map of setEnteredWithout; nullopt when it leaves.
+    [[nodiscard]] std::optional<std::uint32_t> passageEnters() const;
+    // Makes the move the waiting passage waits with, then goes on with its event.
     core::Result<void> goThrough();
 
     // The goods of the shop the party is in (rules/shop.h): its usual ones
@@ -468,12 +481,15 @@ private:
     std::optional<Move> m_move;
     struct Entrance {
         std::uint32_t house = 0;
-        Move move;
+        std::optional<Move> move; // none: the party stays where it is
+        std::uint16_t event = 0;  // what goes on after it
+        std::size_t next = 0;
     };
     std::optional<Entrance> m_entrance; // shown, the move waiting
-    std::optional<Move> m_leaving;      // the way out asked, the move waiting
-    std::uint8_t m_passageDialog = 0;   // the dialog the waiting move names
-    data::House m_wayOut = wayOut();    // what house() is while it is asked
+    std::optional<Entrance> m_leaving;  // the way asked, the move waiting (house 0)
+    std::map<std::string, std::uint32_t, std::less<>> m_enteredWithout;
+    std::uint8_t m_passageDialog = 0; // the dialog the waiting move names
+    data::House m_wayOut = wayOut();  // what house() is while it is asked
     [[nodiscard]] static data::House wayOut() {
         data::House house;
         house.number = kWayOut;

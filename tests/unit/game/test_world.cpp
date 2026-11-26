@@ -934,6 +934,11 @@ TEST_CASE("game: the door of Castle Ironfist lets the party into its throne room
     World world(maps.value(), kTravel);
     REQUIRE(world.enter("outd3.odm", {.position = {-1000.0f, 2000.0f, 0.0f}, .yaw = 0.0f}).ok());
     world.runEvent(43); // its door: MoveToMap to 0, 0, 0 of the map with the entrance, then house 154
+    // Its entrance is asked first (the exe's), then the event goes on into the throne room.
+    REQUIRE(world.atEntrance());
+    CHECK(world.house()->number == 153);
+    CHECK(world.passageTarget().empty());
+    REQUIRE(world.goThrough().ok());
     REQUIRE(world.house() != nullptr);
     CHECK(world.house()->number == 154);
     CHECK(world.mapFile() == "outd3.odm");
@@ -1749,4 +1754,18 @@ TEST_CASE("game: the way out of Goblinwatch is asked first" * doctest::skip(!mm6
     CHECK(world.passageDialog() == 8); // Outside, measured
     REQUIRE(world.goThrough().ok());
     CHECK(world.mapFile() == "oute3.odm");
+}
+
+TEST_CASE("World asks of a move naming a dialog anywhere, and its event goes on after it on the same map") {
+    // Indoors to another dungeon (the Sewer and t6, dialog 5): asked too (the exe's).
+    const auto maps = roomWithMove(moveArgs(-1000, 2000, 30, 1024, "t6.blv", 0, 5));
+    World world(maps, kTravel);
+    REQUIRE(world.enter("d01.blv", {}).ok());
+    REQUIRE(world.act({100.0f, 0.0f, 100.0f}, {-1.0f, 0.0f, 0.0f}, 384.0f));
+    CHECK(world.leaving());
+    CHECK(world.passageTarget() == "t6.blv");
+    CHECK_FALSE(world.passageEnters().has_value());
+    // A cave the rules say is entered without an entrance is gone into, telling its row.
+    world.setEnteredWithout({{"t6.blv", 2}});
+    CHECK(world.passageEnters() == 2U);
 }

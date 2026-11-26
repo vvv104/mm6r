@@ -42,6 +42,7 @@ constexpr std::size_t kOwnerText = 429;
 constexpr std::size_t kLeaveAskText = 409;
 constexpr std::size_t kLeaveText = 410;
 constexpr std::size_t kEnterText = 411;
+constexpr std::size_t kEnterWordText = 73; // "Enter"
 constexpr std::size_t kExitText = 79;
 constexpr std::size_t kCancelText = 34; // "Exit" (the user's choice over 80, "Exit Building")
 // GLOBAL.TXT: a journey ("%d days to %s"), and a stable or boat with none today.
@@ -1014,14 +1015,23 @@ std::vector<InGame::Choice> InGame::choices() const {
     if (house == nullptr) {
         return list;
     }
-    // An entrance: the way in ("Enter Abandoned Temple", as the original's
-    // button names it); the way out of a dungeon ("Leave Abandoned Temple").
-    if (m_world.leaving()) {
-        list.push_back({.label = filled(m_maps->text().at(kLeaveText), {dungeonName()}), .enter = true});
-        return list;
-    }
-    if (m_world.atEntrance()) {
-        list.push_back({.label = filled(m_maps->text().at(kEnterText), {house->name}), .enter = true});
+    // A passage asked (read from the exe): the way in, "Enter <the map it
+    // goes to>" ("Enter" alone for one on this map or not known), or the way
+    // out, "Leave <the map the party is on>" ("Exit" if not known).
+    if (m_world.leaving() || m_world.atEntrance()) {
+        const auto target = m_world.passageTarget();
+        const auto targetName = target.empty() ? std::nullopt : m_catalog->mapStats().nameOf(target);
+        if (m_world.atEntrance() || m_world.passageEnters()) {
+            list.push_back({.label = targetName
+                                         ? filled(m_maps->text().at(kEnterText), {std::string(*targetName)})
+                                         : std::string(m_maps->text().at(kEnterWordText)),
+                            .enter = true});
+        } else {
+            const auto here = m_catalog->mapStats().nameOf(m_world.mapFile());
+            list.push_back({.label = here ? filled(m_maps->text().at(kLeaveText), {std::string(*here)})
+                                          : std::string(m_maps->text().at(kExitText)),
+                            .enter = true});
+        }
         return list;
     }
     // Of several people, each is turned to first by their portrait (no
@@ -1930,7 +1940,11 @@ void InGame::placeCamera() {
 HouseContent InGame::houseContent(const std::vector<Choice>& list) {
     const auto* house = m_world.house();
     HouseContent content;
+    const auto enteredRow = m_world.passageEnters();
     content.name = m_world.leaving() ? dungeonName() : house->name;
+    if (enteredRow) {
+        content.name = std::string(m_catalog->mapStats().nameOf(m_world.passageTarget()).value_or(""));
+    }
     content.overWorld = m_world.leaving();
     const auto people = persons();
     const auto person = talkingTo();
@@ -1944,13 +1958,14 @@ HouseContent InGame::houseContent(const std::vector<Choice>& list) {
     for (const auto& choice : list) {
         content.choices.push_back(choice.label);
     }
-    // The way out of a dungeon asks; an entrance tells of what lies behind it (Trans.txt).
-    if (m_world.leaving()) {
-        content.notice = filled(m_maps->text().at(kLeaveAskText), {dungeonName()});
-    } else if (m_world.atEntrance()) {
-        std::string told(m_maps->transitions().at(house->number));
+    // The way out asks; an entrance tells of what lies behind it (Trans.txt:
+    // a house's row, or the row of a cave entered without one).
+    if (m_world.atEntrance() || enteredRow) {
+        std::string told(m_maps->transitions().at(enteredRow ? *enteredRow : house->number));
         std::erase(told, '"');
         content.notice = told;
+    } else if (m_world.leaving()) {
+        content.notice = filled(m_maps->text().at(kLeaveAskText), {dungeonName()});
     }
     content.selected = m_choice;
     if (m_messageSeconds > 0.0f) {

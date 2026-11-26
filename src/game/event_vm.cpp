@@ -109,6 +109,9 @@ EventVM::State EventVM::run() {
         }
         if (!wellFormed(step)) {
             m_host->perform(step);
+            if (m_host->waits()) {
+                return State::Waiting;
+            }
             continue;
         }
         const auto op = static_cast<EvtOp>(step.op);
@@ -163,6 +166,9 @@ EventVM::State EventVM::run() {
             break;
         default:
             m_host->perform(step);
+            if (m_host->waits()) {
+                return State::Waiting;
+            }
             break;
         }
     }

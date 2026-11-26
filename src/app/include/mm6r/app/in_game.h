@@ -64,7 +64,10 @@ public:
     // what a save says it has seen of the map `file`.
     void setExploration(const rules::Exploration& rules);
     // The pictures of entrances and of the way out of dungeons (rules/entrances.h).
-    void setEntrances(rules::Entrances entrances) { m_entrances = std::move(entrances); }
+    void setEntrances(rules::Entrances entrances) {
+        m_world.setEnteredWithout(entrances.enteredWithout);
+        m_entrances = std::move(entrances);
+    }
     // The artifacts the random items of chests may be (rules/item_generation.h).
     void setArtifacts(const rules::ArtifactRules& rules) { m_world.setArtifacts(rules); }
     // What temples heal and ask (rules/temple.h).

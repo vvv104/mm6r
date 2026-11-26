@@ -32,6 +32,18 @@ Result<Entrances> parseEntrances(std::string_view json, std::string_view source)
     if (!entrances->is_object()) {
         return makeError("an object is required", std::format("{}: entrances", source));
     }
+    if (const auto entered = entrances->find("enteredWithout"); entered != entrances->end()) {
+        if (!entered->is_object()) {
+            return makeError("an object is required", std::format("{}: entrances.enteredWithout", source));
+        }
+        for (const auto& [map, row] : entered->items()) {
+            if (!row.is_number_unsigned()) {
+                return makeError("a row of Trans.txt is required",
+                                 std::format("{}: entrances.enteredWithout.{}", source, map));
+            }
+            result.enteredWithout.emplace(map, row.get<std::uint32_t>());
+        }
+    }
     const auto pictures = entrances->find("pictures");
     if (pictures == entrances->end()) {
         return result;

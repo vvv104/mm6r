@@ -48,4 +48,8 @@ TEST_CASE("rules/mm6.json has the pictures measured at the Abandoned Temple and 
     CHECK(entrances.value().pictureOf(5) == "ISTAIRDN");
     CHECK(entrances.value().pictureOf(6) == "ISTAIRUP");
     CHECK(entrances.value().pictureOf(8) == "Outside");
+    // The rest of the exe's table, and its two caves entered without an entrance.
+    CHECK(entrances.value().pictureOf(2) == "Dungeon");
+    CHECK(entrances.value().pictureOf(7) == "ITRAP");
+    CHECK(entrances.value().enteredWithout.at("zddb01.blv") == 1);
 }

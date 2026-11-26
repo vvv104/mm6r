@@ -4,6 +4,7 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <map>
 #include <string>
 #include <string_view>
@@ -18,6 +19,10 @@ namespace mm6r::rules {
 // Goblinwatch's (Outside).
 struct Entrances {
     std::map<std::uint8_t, std::string> pictures; // by the dialog
+    // The maps a move naming no entrance goes into rather than out of (the
+    // exe's two caves), by their file in lower case, with the row of
+    // Trans.txt their panel tells.
+    std::map<std::string, std::uint32_t, std::less<>> enteredWithout;
 
     // The picture for the dialog `dialog`: as measured, else none (empty).
     [[nodiscard]] std::string_view pictureOf(std::uint8_t dialog) const noexcept;

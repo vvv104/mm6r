@@ -84,8 +84,10 @@ constexpr std::uint8_t kDoorToggle = 2;
 // fail and their changes are dropped.
 class WorldEvents final : public EventHost {
 public:
-    WorldEvents(World& world, const std::vector<std::string>& strings)
-        : m_world(&world), m_strings(&strings) {}
+    WorldEvents(World& world, const std::vector<std::string>& strings, std::uint16_t event)
+        : m_world(&world), m_strings(&strings), m_event(event) {}
+
+    bool waits() override { return std::exchange(m_waits, false); }
 
     void perform(const data::EvtStep& step) override {
         switch (static_cast<data::EvtOp>(step.op)) {
@@ -113,28 +115,34 @@ public:
             }
             break;
         case data::EvtOp::MoveToMap:
-            // To 0, 0, 0 of the same map: nowhere (the doors of castles show
-            // their entrance so, then let the party into the throne room).
-            if (const auto move = data::moveToMapOf(step);
-                move && !m_world->m_loading &&
-                !(move->map.empty() && move->position == std::array<std::int32_t, 3>{})) {
-                World::Move to{.map = move->map,
-                               .placement = {.position = {static_cast<float>(move->position[0]),
-                                                          static_cast<float>(move->position[1]),
-                                                          static_cast<float>(move->position[2])},
-                                             .yaw = static_cast<float>(move->yaw) * 2.0f *
-                                                    std::numbers::pi_v<float> / kAngleUnitsPerTurn}};
-                // Through an entrance: shown first (World::atEntrance); out of
-                // a dungeon, a move naming a dialog: asked first (World::leaving;
-                // Goblinwatch's names 8, the others 6).
-                m_world->m_passageDialog = move->dialog;
-                if (move->entrance != 0 && m_world->m_maps->houses().find(move->entrance) != nullptr) {
-                    m_world->m_entrance = World::Entrance{.house = move->entrance, .move = std::move(to)};
-                } else if (move->entrance == 0 && move->dialog != 0 && m_world->indoor() != nullptr) {
-                    m_world->m_leaving = std::move(to);
-                } else {
-                    m_world->m_move = std::move(to);
+            if (const auto move = data::moveToMapOf(step); move && !m_world->m_loading) {
+                // To 0, 0, 0 of the same map: nowhere (the doors of castles).
+                std::optional<World::Move> to;
+                if (!(move->map.empty() && move->position == std::array<std::int32_t, 3>{})) {
+                    to = World::Move{.map = move->map,
+                                     .placement = {.position = {static_cast<float>(move->position[0]),
+                                                                static_cast<float>(move->position[1]),
+                                                                static_cast<float>(move->position[2])},
+                                                   .yaw = static_cast<float>(move->yaw) * 2.0f *
+                                                          std::numbers::pi_v<float> / kAngleUnitsPerTurn}};
                 }
+                // One naming an entrance or a dialog asks first and the event
+                // waits (World::atEntrance, World::leaving; read from the exe).
+                if (move->entrance == 0 && move->dialog == 0) {
+                    if (to) {
+                        m_world->m_move = std::move(to);
+                    }
+                    break;
+                }
+                m_world->m_passageDialog = move->dialog;
+                World::Entrance asked{.house = 0, .move = std::move(to), .event = m_event, .next = 0};
+                if (move->entrance != 0 && m_world->m_maps->houses().find(move->entrance) != nullptr) {
+                    asked.house = move->entrance;
+                    m_world->m_entrance = std::move(asked);
+                } else {
+                    m_world->m_leaving = std::move(asked);
+                }
+                m_waits = true;
             }
             break;
         default:
@@ -254,6 +262,8 @@ private:
 
     World* m_world;
     const std::vector<std::string>* m_strings;
+    std::uint16_t m_event = 0;
+    bool m_waits = false;
 };
 
 std::optional<Placement> partyStart(std::span<const data::BlvDecoration> decorations) {
@@ -1087,14 +1097,24 @@ void World::runEvent(std::uint16_t event) {
 }
 
 void World::run(const MapScript& script, std::uint16_t event, std::size_t first) {
-    WorldEvents host(*this, script.strings);
+    WorldEvents host(*this, script.strings, event);
     EventVM vm(script.events, host);
     auto state = vm.start(event, first);
     while (state == EventVM::State::Question) {
         state = vm.answer(false);
     }
+    // A passage asked: the event goes on from here when the party goes through.
+    if (state == EventVM::State::Waiting) {
+        auto& passage = m_entrance ? m_entrance : m_leaving;
+        if (passage) {
+            passage->next = vm.next();
+        }
+    }
     if (m_entrance) {
         m_house = m_entrance->house;
+        return;
+    }
+    if (m_leaving) {
         return;
     }
     if (!m_move) {
@@ -1114,18 +1134,44 @@ Result<void> World::moveParty(const Move& move) {
 }
 
 Result<void> World::goThrough() {
+    std::optional<Entrance> passage;
     if (m_leaving) {
-        const auto move = std::move(*m_leaving);
-        m_leaving.reset();
-        return moveParty(move);
+        passage = std::exchange(m_leaving, std::nullopt);
+    } else if (atEntrance()) {
+        passage = std::exchange(m_entrance, std::nullopt);
+        m_house.reset();
     }
-    if (!atEntrance() || !m_entrance) {
+    if (!passage) {
         return {};
     }
-    const auto move = std::move(m_entrance->move);
-    m_entrance.reset();
-    m_house.reset();
-    return moveParty(move);
+    // The event goes on after it while the party stays on the map (the
+    // doors of castles: on into the throne room).
+    const bool stays = !passage->move || passage->move->map.empty();
+    if (passage->move) {
+        if (auto moved = moveParty(*passage->move); !moved) {
+            return moved;
+        }
+    }
+    if (stays) {
+        run(m_script, passage->event, passage->next);
+    }
+    return {};
+}
+
+std::string World::passageTarget() const {
+    const auto& passage = m_leaving ? m_leaving : m_entrance;
+    return passage && passage->move ? passage->move->map : std::string();
+}
+
+std::optional<std::uint32_t> World::passageEnters() const {
+    if (!m_leaving || !m_leaving->move) {
+        return std::nullopt;
+    }
+    std::string map = m_leaving->move->map;
+    std::ranges::transform(map, map.begin(),
+                           [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    const auto found = m_enteredWithout.find(map);
+    return found != m_enteredWithout.end() ? std::optional(found->second) : std::nullopt;
 }
 
 void World::wait(std::uint64_t minutes) {

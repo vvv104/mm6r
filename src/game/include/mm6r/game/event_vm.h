@@ -35,6 +35,10 @@ public:
     virtual void choosePlayer(std::uint8_t who) = 0;
     // RandomGoTo: a number in [0, count).
     virtual std::size_t random(std::size_t count) = 0;
+    // Whether the record just performed stops the event to wait for the
+    // player (a passage asked, the exe's way: it goes on from the next
+    // record when the party goes through).
+    virtual bool waits() { return false; }
 };
 
 // Runs the events of one map script (08-gameplay-systems.md).
@@ -43,6 +47,7 @@ public:
     enum class State {
         Finished, // Exit, the end of the event or a jump to a missing step
         Question, // waiting for answer()
+        Waiting,  // a record the host waits with (EventHost::waits); next() goes on
     };
 
     // A run stops after this many records.
@@ -59,6 +64,9 @@ public:
     State start(std::uint16_t event, std::size_t first = 0);
     // After State::Question: whether the player typed a right answer.
     State answer(bool right);
+
+    // The record a run goes on from (after State::Waiting).
+    [[nodiscard]] std::size_t next() const noexcept { return m_next; }
 
     // The Question record waiting for its answer, if any.
     [[nodiscard]] const data::EvtStep* question() const;
