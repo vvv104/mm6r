@@ -27,6 +27,7 @@ constexpr float kPi = std::numbers::pi_v<float>;
 mm6r::rules::Movement movement() {
     return {.speed = 800.0f,
             .runFactor = 2.0f,
+            .backFactor = 1.0f,
             .strafeFactor = 1.0f,
             .turnRate = kPi,
             .eyeHeight = 160.0f,
@@ -39,7 +40,9 @@ mm6r::rules::Movement movement() {
             .steepRise = 512.0f,
             .reach = 384.0f,
             .fallHeight = 512.0f,
-            .fallDamagePercent = 10.0f};
+            .fallDamagePercent = 10.0f,
+            .runsAllWays = false,
+            .followsSlopesDown = true};
 }
 
 Surroundings ground(const std::function<float(Vec3)>& height, const std::function<bool(Vec3)>& steep = {},
@@ -110,6 +113,33 @@ TEST_CASE("stepParty keeps the party on sloping ground") {
     body.placement.yaw = kPi;
     stepParty(body, {.forward = 1.0f}, movement(), 0.05f, slope);
     CHECK(body.onGround);
+}
+
+TEST_CASE("stepParty hops down a slope as the exe does unless it follows slopes down") {
+    const auto slope = ground([](Vec3 p) { return -p.x * 0.5f; }); // gentle, down east
+    auto rules = movement();
+    rules.followsSlopesDown = false;
+    PartyBody hops;
+    stepParty(hops, {.forward = 1.0f}, rules, 0.05f, slope);
+    CHECK_FALSE(hops.onGround);
+    rules.followsSlopesDown = true;
+    PartyBody keeps;
+    stepParty(keeps, {.forward = 1.0f}, rules, 0.05f, slope);
+    CHECK(keeps.onGround);
+}
+
+TEST_CASE("stepParty runs back and to the side too only with the knob") {
+    auto rules = movement();
+    rules.backFactor = 0.5f;
+    rules.strafeFactor = 0.5f;
+    PartyBody back;
+    stepParty(back, {.forward = -1.0f, .run = true}, rules, 1.0f, flat(0.0f));
+    CHECK(back.placement.position.x == doctest::Approx(-400.0f));
+    rules.runsAllWays = true;
+    PartyBody fast;
+    stepParty(fast, {.forward = -1.0f, .strafe = 1.0f, .run = true}, rules, 1.0f, flat(0.0f));
+    CHECK(fast.placement.position.x == doctest::Approx(-800.0f));
+    CHECK(fast.placement.position.y == doctest::Approx(-800.0f));
 }
 
 TEST_CASE("stepParty falls off a ledge and lands") {

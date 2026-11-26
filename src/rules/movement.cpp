@@ -26,9 +26,10 @@ Result<Movement> parseMovement(std::string_view json, std::string_view source) {
     }
     Movement result;
     float turnRateDegrees = 0.0f;
-    const std::array<std::pair<const char*, float*>, 15> fields{{
+    const std::array<std::pair<const char*, float*>, 16> fields{{
         {"speed", &result.speed},
         {"runFactor", &result.runFactor},
+        {"backFactor", &result.backFactor},
         {"strafeFactor", &result.strafeFactor},
         {"turnRateDegrees", &turnRateDegrees},
         {"eyeHeight", &result.eyeHeight},
@@ -49,6 +50,17 @@ Result<Movement> parseMovement(std::string_view json, std::string_view source) {
             return makeError("a positive number is required", std::format("{}: movement.{}", source, key));
         }
         *target = field->get<float>();
+    }
+    const std::array<std::pair<const char*, bool*>, 2> switches{{
+        {"runsAllWays", &result.runsAllWays},
+        {"followsSlopesDown", &result.followsSlopesDown},
+    }};
+    for (const auto& [key, target] : switches) {
+        const auto field = movement->find(key);
+        if (field == movement->end() || !field->is_boolean()) {
+            return makeError("true or false is required", std::format("{}: movement.{}", source, key));
+        }
+        *target = field->get<bool>();
     }
     result.turnRate = turnRateDegrees * std::numbers::pi_v<float> / 180.0f;
     return result;

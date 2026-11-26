@@ -27,9 +27,14 @@ float stepParty(PartyBody& body, const MotionInput& input, const rules::Movement
     const Vec3 from = at.position;
     const auto under = around.ground(from);
     const bool sliding = body.onGround && under && under->steep;
-    // On a steep slope the party walks, running or not (the exe's).
-    const float aheadSpeed = forward * movement.speed * (forward > 0.0f && !sliding ? running : 1.0f);
-    Vec2 velocity = (ahead * aheadSpeed) + (right * (strafe * movement.speed * movement.strafeFactor));
+    // On a steep slope the party walks, running or not (the exe's); back and
+    // to the side it runs only with the knob.
+    const float gait = sliding ? 1.0f : running;
+    const float sideGait = movement.runsAllWays ? gait : 1.0f;
+    const float aheadSpeed = forward > 0.0f ? forward * movement.speed * gait
+                                            : forward * movement.speed * movement.backFactor * sideGait;
+    Vec2 velocity =
+        (ahead * aheadSpeed) + (right * (strafe * movement.speed * movement.strafeFactor * sideGait));
     if (body.onGround) {
         body.highest = from.z;
     }
@@ -101,10 +106,15 @@ float stepParty(PartyBody& body, const MotionInput& input, const rules::Movement
             body.verticalSpeed = movement.jumpSpeed;
         } else if (!floor) {
             return 0.0f;
-        } else if (at.position.z - floor->height > moved) {
+        } else if (movement.followsSlopesDown && at.position.z - floor->height > moved) {
             // The ground drops away faster than a 45-degree slope: a ledge.
             body.onGround = false;
             body.verticalSpeed = 0.0f;
+        } else if (!movement.followsSlopesDown &&
+                   from.z + (body.verticalSpeed * seconds) > floor->height + 1.0f) {
+            // The exe's: more than a unit above the ground where its vertical
+            // speed takes it, the party is in the air, keeping that speed.
+            body.onGround = false;
         } else {
             // No higher than a unit above the ground where its vertical speed
             // would have taken it, the party stands on it and stops rising or

@@ -118,6 +118,7 @@ Notation: `[ ]` — not done, `[x]` — done. Document references are in parenth
 - [ ] The people of the streets and the news they tell (`NPCNews.txt`, open-questions.md)
 - [ ] AI and pathfinding (outdoor, indoor)
 - [ ] Real-time and turn-based combat (08)
+- [ ] Monster speeds follow the party's movement knobs, so that a faster party keeps the balance (08)
 - [ ] Projectiles, damage, death, loot, experience
 - [ ] All spells of the 9 schools by mastery (08)
 - [ ] Character conditions, death, resurrection at a temple
@@ -127,7 +128,7 @@ Notation: `[ ]` — not done, `[x]` — done. Document references are in parenth
 ## M9. Full game in mm6 mode
 
 - [ ] Time, rest, food, day/night cycle, respawn and shop restocking (08)
-- [ ] The original's motion on slopes in the mm6 mode: thrown on along the slope where an ascent ends, hops on a descent (08; measure first)
+- [x] The original's motion on slopes in the mm6 mode: thrown on along the slope where an ascent ends, hops on a descent (08; read from the exe, knob `followsSlopesDown`)
 - [ ] Travel (stables, ships), class promotion (08)
 - [ ] Save/load, autosave, version migrations (08)
 - [ ] Full import of original saves: time, map states, NPCs; corpus test on saves from the reference run; decision on export (ADR-0010)

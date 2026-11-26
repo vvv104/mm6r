@@ -1167,6 +1167,7 @@ TEST_CASE("surroundingsOf gives the terrain outdoors and the floors indoors") {
     World world(maps, kTravel);
     const mm6r::rules::Movement movement{.speed = 800.0f,
                                          .runFactor = 2.0f,
+                                         .backFactor = 1.0f,
                                          .strafeFactor = 1.0f,
                                          .turnRate = 3.0f,
                                          .eyeHeight = 160.0f,
@@ -1179,7 +1180,9 @@ TEST_CASE("surroundingsOf gives the terrain outdoors and the floors indoors") {
                                          .steepRise = 512.0f,
                                          .reach = 384.0f,
                                          .fallHeight = 512.0f,
-                                         .fallDamagePercent = 10.0f};
+                                         .fallDamagePercent = 10.0f,
+                                         .runsAllWays = false,
+                                         .followsSlopesDown = true};
     CHECK_FALSE(mm6r::game::surroundingsOf(world, movement).ground(Vec3(0.0f)).has_value());
     REQUIRE(world.enter("oute3.odm", {}).ok());
     const auto ground = mm6r::game::surroundingsOf(world, movement).ground(Vec3(0.0f));
@@ -1200,6 +1203,7 @@ namespace {
 
 const mm6r::rules::Movement kMovement{.speed = 600.0f,
                                       .runFactor = 2.0f,
+                                      .backFactor = 1.0f,
                                       .strafeFactor = 1.0f,
                                       .turnRate = 3.0f,
                                       .eyeHeight = 160.0f,
@@ -1212,7 +1216,9 @@ const mm6r::rules::Movement kMovement{.speed = 600.0f,
                                       .steepRise = 512.0f,
                                       .reach = 384.0f,
                                       .fallHeight = 512.0f,
-                                      .fallDamagePercent = 10.0f};
+                                      .fallDamagePercent = 10.0f,
+                                      .runsAllWays = false,
+                                      .followsSlopesDown = true};
 
 } // namespace
 

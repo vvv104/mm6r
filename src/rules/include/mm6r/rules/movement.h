@@ -11,9 +11,10 @@ namespace mm6r::rules {
 // read from it, ADR-0013), the `movement` object of a rules file such as
 // rules/mm6.json. Map units and seconds.
 struct Movement {
-    float speed = 0.0f;              // walking forward or back, units per second
-    float runFactor = 0.0f;          // forward running, × the speed; turning too
-    float strafeFactor = 0.0f;       // to the side, × the speed (never run)
+    float speed = 0.0f;        // walking forward, units per second
+    float runFactor = 0.0f;    // forward running, × the speed; turning too
+    float backFactor = 0.0f;   // back, × the speed
+    float strafeFactor = 0.0f; // to the side, × the speed
     float turnRate = 0.0f;           // radians per second (degrees in the file), walking
     float eyeHeight = 0.0f;          // above the party's feet
     float gravity = 0.0f;            // units per second squared
@@ -30,10 +31,17 @@ struct Movement {
     // each character `fallDamagePercent` % of its full HP for each 256 units.
     float fallHeight = 0.0f;
     float fallDamagePercent = 0.0f;
+    // Knobs (the exe's: false, false): whether running speeds up going back
+    // and to the side too, and whether the party keeps to the ground going
+    // down slopes up to 45 degrees rather than leaving it wherever it drops
+    // more than a unit under its feet (the exe's hops down a slope, and its
+    // throw on along a slope where a climb ends).
+    bool runsAllWays = false;
+    bool followsSlopesDown = false;
 };
 
-// Reads `movement` from the text of a rules file; every field is required and
-// positive. `source` names the file in errors.
+// Reads `movement` from the text of a rules file; every field is required,
+// numbers positive. `source` names the file in errors.
 [[nodiscard]] core::Result<Movement> parseMovement(std::string_view json, std::string_view source);
 
 [[nodiscard]] core::Result<Movement> loadMovement(const std::filesystem::path& file);
