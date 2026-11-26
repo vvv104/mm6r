@@ -26,7 +26,8 @@ Result<Movement> parseMovement(std::string_view json, std::string_view source) {
     }
     Movement result;
     float turnRateDegrees = 0.0f;
-    const std::array<std::pair<const char*, float*>, 17> fields{{
+    float steepestClimbDegrees = 0.0f;
+    const std::array<std::pair<const char*, float*>, 16> fields{{
         {"speed", &result.speed},
         {"runFactor", &result.runFactor},
         {"backFactor", &result.backFactor},
@@ -34,7 +35,6 @@ Result<Movement> parseMovement(std::string_view json, std::string_view source) {
         {"turnRateDegrees", &turnRateDegrees},
         {"eyeHeight", &result.eyeHeight},
         {"gravity", &result.gravity},
-        {"steepGravityFactor", &result.steepGravityFactor},
         {"jumpSpeed", &result.jumpSpeed},
         {"radius", &result.radius},
         {"height", &result.height},
@@ -43,7 +43,7 @@ Result<Movement> parseMovement(std::string_view json, std::string_view source) {
         {"reach", &result.reach},
         {"fallHeight", &result.fallHeight},
         {"fallDamagePercent", &result.fallDamagePercent},
-        {"slideFrameSeconds", &result.slideFrameSeconds},
+        {"steepestClimbDegrees", &steepestClimbDegrees},
     }};
     for (const auto& [key, target] : fields) {
         const auto field = movement->find(key);
@@ -64,6 +64,11 @@ Result<Movement> parseMovement(std::string_view json, std::string_view source) {
         *target = field->get<bool>();
     }
     result.turnRate = turnRateDegrees * std::numbers::pi_v<float> / 180.0f;
+    if (steepestClimbDegrees >= 90.0f) {
+        return makeError("below 90 degrees is required",
+                         std::format("{}: movement.steepestClimbDegrees", source));
+    }
+    result.steepestClimb = steepestClimbDegrees * std::numbers::pi_v<float> / 180.0f;
     return result;
 }
 

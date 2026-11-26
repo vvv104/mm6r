@@ -38,12 +38,12 @@ float stepParty(PartyBody& body, const MotionInput& input, const rules::Movement
     if (body.onGround) {
         body.highest = from.z;
     }
-    // On a steep slope the party slides: gravity pulls harder, and what of
-    // its motion goes into the slope turns along it (read from the exe).
+    // On a steep slope the party slides: it is pulled down, so that it walks
+    // up no slope steeper than the steepest climb, and what of its motion goes
+    // into the slope turns along it (read from the exe, the pull fixed).
     if (sliding) {
         Vec3 slide(velocity.x, velocity.y,
-                   body.verticalSpeed -
-                       (movement.gravity * movement.steepGravityFactor * movement.slideFrameSeconds));
+                   body.verticalSpeed - (movement.speed / std::tan(movement.steepestClimb)));
         slide += under->normal * std::abs(glm::dot(slide, under->normal));
         velocity = {slide.x, slide.y};
         body.verticalSpeed = slide.z;

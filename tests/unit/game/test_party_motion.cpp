@@ -32,7 +32,6 @@ mm6r::rules::Movement movement() {
             .turnRate = kPi,
             .eyeHeight = 160.0f,
             .gravity = 2000.0f,
-            .steepGravityFactor = 8.0f,
             .jumpSpeed = 600.0f,
             .radius = 40.0f,
             .height = 192.0f,
@@ -41,7 +40,7 @@ mm6r::rules::Movement movement() {
             .reach = 384.0f,
             .fallHeight = 512.0f,
             .fallDamagePercent = 10.0f,
-            .slideFrameSeconds = 0.05f,
+            .steepestClimb = 0.7853982f,
             .runsAllWays = false,
             .followsSlopesDown = true};
 }
@@ -280,8 +279,8 @@ TEST_CASE("stepParty on a steep slope: it slides standing, cannot jump, climbs o
         body.placement.position = {1000.0f, 0.0f, 1000.0f * rise};
         return body;
     };
-    // The pull: 2000 x 8 x 0.05 = 800 units/s down, as the walking speed: a
-    // slope rising less than 1 per unit is climbed, a steeper one not.
+    // The steepest climb is 45 degrees: a slope rising less than 1 per unit
+    // is climbed, a steeper one not.
     auto standing = start(2.0f);
     for (int i = 0; i < 50; ++i) {
         stepParty(standing, {.jump = true}, movement(), 0.02f, slope(2.0f));

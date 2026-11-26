@@ -4,13 +4,13 @@
     "speed": 384, "runFactor": 2, "backFactor": 1, "strafeFactor": 0.5,
     "turnRateDegrees": 90,
     "eyeHeight": 160,
-    "gravity": 640, "steepGravityFactor": 8,
+    "gravity": 640,
     "jumpSpeed": 320,
     "radius": 37,
     "height": 192,
     "stepHeight": 32,
     "steepRise": 512,
-    "reach": 384, "fallHeight": 512, "fallDamagePercent": 10, "slideFrameSeconds": 0.05, "runsAllWays": false, "followsSlopesDown": false
+    "reach": 384, "fallHeight": 512, "fallDamagePercent": 10, "steepestClimbDegrees": 50, "runsAllWays": false, "followsSlopesDown": false
   },
   "travel": {
     "edge": 22528,

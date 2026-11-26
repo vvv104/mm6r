@@ -1172,7 +1172,6 @@ TEST_CASE("surroundingsOf gives the terrain outdoors and the floors indoors") {
                                          .turnRate = 3.0f,
                                          .eyeHeight = 160.0f,
                                          .gravity = 2000.0f,
-                                         .steepGravityFactor = 8.0f,
                                          .jumpSpeed = 600.0f,
                                          .radius = 40.0f,
                                          .height = 192.0f,
@@ -1181,7 +1180,7 @@ TEST_CASE("surroundingsOf gives the terrain outdoors and the floors indoors") {
                                          .reach = 384.0f,
                                          .fallHeight = 512.0f,
                                          .fallDamagePercent = 10.0f,
-                                         .slideFrameSeconds = 0.05f,
+                                         .steepestClimb = 0.7853982f,
                                          .runsAllWays = false,
                                          .followsSlopesDown = true};
     CHECK_FALSE(mm6r::game::surroundingsOf(world, movement).ground(Vec3(0.0f)).has_value());
@@ -1209,7 +1208,6 @@ const mm6r::rules::Movement kMovement{.speed = 600.0f,
                                       .turnRate = 3.0f,
                                       .eyeHeight = 160.0f,
                                       .gravity = 2000.0f,
-                                      .steepGravityFactor = 8.0f,
                                       .jumpSpeed = 600.0f,
                                       .radius = 40.0f,
                                       .height = 192.0f,
@@ -1218,7 +1216,7 @@ const mm6r::rules::Movement kMovement{.speed = 600.0f,
                                       .reach = 384.0f,
                                       .fallHeight = 512.0f,
                                       .fallDamagePercent = 10.0f,
-                                      .slideFrameSeconds = 0.05f,
+                                      .steepestClimb = 0.7853982f,
                                       .runsAllWays = false,
                                       .followsSlopesDown = true};
 

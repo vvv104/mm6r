@@ -11,18 +11,17 @@ namespace mm6r::rules {
 // read from it, ADR-0013), the `movement` object of a rules file such as
 // rules/mm6.json. Map units and seconds.
 struct Movement {
-    float speed = 0.0f;              // walking forward, units per second
-    float runFactor = 0.0f;          // forward running, × the speed; turning too
-    float backFactor = 0.0f;         // back, × the speed
-    float strafeFactor = 0.0f;       // to the side, × the speed
-    float turnRate = 0.0f;           // radians per second (degrees in the file), walking
-    float eyeHeight = 0.0f;          // above the party's feet
-    float gravity = 0.0f;            // units per second squared
-    float steepGravityFactor = 0.0f; // × the gravity on a steep slope
-    float jumpSpeed = 0.0f;          // upward units per second at the jump
-    float radius = 0.0f;             // of the party's upright cylinder
-    float height = 0.0f;             // of the cylinder
-    float stepHeight = 0.0f;         // the highest rise walked up without a jump
+    float speed = 0.0f;        // walking forward, units per second
+    float runFactor = 0.0f;    // forward running, × the speed; turning too
+    float backFactor = 0.0f;   // back, × the speed
+    float strafeFactor = 0.0f; // to the side, × the speed
+    float turnRate = 0.0f;     // radians per second (degrees in the file), walking
+    float eyeHeight = 0.0f;    // above the party's feet
+    float gravity = 0.0f;      // units per second squared
+    float jumpSpeed = 0.0f;    // upward units per second at the jump
+    float radius = 0.0f;       // of the party's upright cylinder
+    float height = 0.0f;       // of the cylinder
+    float stepHeight = 0.0f;   // the highest rise walked up without a jump
     // A triangle of terrain is steep when its corners differ by more than
     // this: the party slides along it, gravity pulling harder.
     float steepRise = 0.0f;
@@ -31,10 +30,10 @@ struct Movement {
     // each character `fallDamagePercent` % of its full HP for each 256 units.
     float fallHeight = 0.0f;
     float fallDamagePercent = 0.0f;
-    // On a steep slope the exe pulls the party down at gravity × the factor
-    // × the length of a frame, anew each frame: how steep a slope it climbs
-    // depends on the frame rate. We take one frame length for all.
-    float slideFrameSeconds = 0.0f;
+    // On a steep slope the party is pulled down so that it walks up no slope
+    // steeper than this (radians; degrees in the file): the exe's pull went by
+    // the length of its frame, so by the machine.
+    float steepestClimb = 0.0f;
     // Knobs (the exe's: false, false): whether running speeds up going back
     // and to the side too, and whether the party keeps to the ground going
     // down slopes up to 45 degrees rather than leaving it wherever it drops
