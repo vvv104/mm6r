@@ -22,6 +22,10 @@ ImGuiKey imguiKey(Key key) {
         return ImGuiKey_Backspace;
     case Key::Delete:
         return ImGuiKey_Delete;
+    case Key::CapsLock:
+        return ImGuiKey_CapsLock;
+    case Key::F11:
+        return ImGuiKey_F11;
     case Key::Space:
         return ImGuiKey_Space;
     case Key::Left:
@@ -48,6 +52,8 @@ ImGuiKey imguiKey(Key key) {
         return ImGuiKey_D;
     case Key::E:
         return ImGuiKey_E;
+    case Key::F:
+        return ImGuiKey_F;
     case Key::G:
         return ImGuiKey_G;
     case Key::J:
