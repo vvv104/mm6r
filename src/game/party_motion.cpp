@@ -200,6 +200,38 @@ float terrainHeight(const data::OdmMap& map, Vec3 position) {
     return terrainAt(map, position).height;
 }
 
+std::optional<float> rayTerrain(const data::OdmMap& map, Vec3 eye, Vec3 direction, float distance) {
+    if (map.heights.empty()) {
+        return std::nullopt;
+    }
+    // Steps of a quarter of a cell, then halving the step that went under:
+    // no farther than across the map twice.
+    constexpr float kStep = 128.0f;
+    constexpr float kFarthest = 2.0f * static_cast<float>(data::kOdmCells * data::kOdmCellSize);
+    constexpr int kHalvings = 8;
+    const auto above = [&](float along) {
+        const Vec3 at = eye + (direction * along);
+        return at.z > terrainHeight(map, at);
+    };
+    if (!above(0.0f)) {
+        return std::nullopt;
+    }
+    const float limit = std::min(distance, kFarthest);
+    for (float near = 0.0f; near < limit; near += kStep) {
+        float far = std::min(near + kStep, limit);
+        if (above(far)) {
+            continue;
+        }
+        float low = near;
+        for (int i = 0; i < kHalvings; ++i) {
+            const float middle = (low + far) / 2.0f;
+            (above(middle) ? low : far) = middle;
+        }
+        return far;
+    }
+    return std::nullopt;
+}
+
 bool terrainSteep(const data::OdmMap& map, Vec3 position, float rise) {
     return terrainAt(map, position).rise > rise;
 }

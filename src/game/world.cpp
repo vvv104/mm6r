@@ -554,6 +554,8 @@ World::Target World::targetAlong(Vec3 eye, Vec3 direction, float distance, float
             }
         }
         considerDecorations(best, geometry.decorations, m_maps->decorations(), eye, direction, distance);
+        // The ground hides what is behind a hill.
+        consider(best, rayTerrain(geometry, eye, direction, distance), 0);
     }
     // The items on the ground, at the feet below the eyes: the ray meets the
     // column of an item's radius over it, from its place up past the eyes

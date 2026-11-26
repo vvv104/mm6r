@@ -393,6 +393,19 @@ TEST_CASE("terrainHeight follows the drawn triangles") {
     CHECK(terrainHeight(mm6r::data::OdmMap{}, Vec3(0.0f)) == doctest::Approx(0.0f));
 }
 
+TEST_CASE("rayTerrain: where a ray meets the terrain, a hill hiding what is behind it") {
+    auto map = mm6r::test::terrainOf(0);
+    map.heights[(64 * mm6r::data::kOdmCells) + 64] = 10; // a hill of 320 at the centre
+    const Vec3 east(1.0f, 0.0f, 0.0f);
+    const auto hit = mm6r::game::rayTerrain(map, {-2000.0f, 0.0f, 160.0f}, east, 5000.0f);
+    REQUIRE(hit.has_value());
+    // The hill rises from x = -512 to 320 at the centre: 160 high at x = -256.
+    CHECK(*hit == doctest::Approx(1744.0f).epsilon(0.01));
+    CHECK_FALSE(mm6r::game::rayTerrain(map, {-2000.0f, 0.0f, 160.0f}, east, 1000.0f).has_value()); // short
+    CHECK_FALSE(mm6r::game::rayTerrain(map, {-2000.0f, 0.0f, 400.0f}, east, 5000.0f).has_value()); // over it
+    CHECK_FALSE(mm6r::game::rayTerrain(mm6r::data::OdmMap{}, Vec3(0.0f, 0.0f, 160.0f), east, 5000.0f));
+}
+
 TEST_CASE("terrainSteep: the corners of the triangle under a point differ by more than the rise, read from "
           "the exe") {
     auto map = mm6r::test::terrainOf(0);
