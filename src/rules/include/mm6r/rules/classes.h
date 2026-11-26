@@ -19,6 +19,9 @@ enum class Statistic : std::uint8_t { Might, Intellect, Personality, Endurance, 
 inline constexpr std::size_t kStatistics = 7;
 using Statistics = std::array<int, kStatistics>;
 
+// The statistic of a rules file's key ("might"); nullopt if none.
+[[nodiscard]] std::optional<Statistic> statisticOf(std::string_view key);
+
 // What a class can do with a skill (04): a mechanics fact of the exe.
 enum class SkillAccess : std::uint8_t {
     None,    // never

@@ -5,6 +5,8 @@
 
 #include <doctest/doctest.h>
 
+#include <array>
+#include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <ostream>
@@ -13,6 +15,7 @@
 #include <vector>
 
 using mm6r::rules::Mastery;
+using mm6r::rules::SkillLevel;
 using mm6r::rules::TradeRules;
 
 namespace {
@@ -24,6 +27,16 @@ TradeRules mm6Trade() {
     auto rules = mm6r::rules::parseTradeRules(text.str(), "mm6.json");
     REQUIRE(rules.ok());
     return std::move(rules).value();
+}
+
+mm6r::rules::TeacherAsker asking(mm6r::rules::SkillLevel skill) {
+    return {.skill = skill,
+            .classKey = "sorcerer",
+            .awards = {},
+            .statistics = {},
+            .carried = {},
+            .reputation = 0,
+            .partyExperience = 0};
 }
 
 } // namespace
@@ -128,8 +141,8 @@ TEST_CASE("trade: teachers make a skill Expert from level 4 for its price") {
     CHECK(rules.expertLevel == 4);
     CHECK(expertCost(rules, "fire") == 1000);
     CHECK(expertCost(rules, "bodybuilding") == 500);
-    CHECK(expertCost(rules, "blaster") == 2000);
-    CHECK_FALSE(expertCost(rules, "sword").has_value());
+    CHECK_FALSE(expertCost(rules, "blaster").has_value()); // the usual price
+    CHECK(rules.expertCost == 2000);
     // The topics: 224 Fire Magic Expertise, 225 Master of Fire, 214 Ancient
     // Weapon Expertise, 248 Expert Body Building, 258 Expert Learning.
     using mm6r::rules::TeacherOffer;
@@ -144,15 +157,84 @@ TEST_CASE("trade: teachers make a skill Expert from level 4 for its price") {
     CHECK_FALSE(teacherTopic(rules, 199).has_value());
     CHECK_FALSE(teacherTopic(rules, 260).has_value());
     // Measured: no Fire, Fire 3, Fire 4.
-    CHECK(teacherOffer(rules, {.level = 0, .mastery = Mastery::None}, *fire).kind ==
+    CHECK(teacherOffer(rules, asking({.level = 0, .mastery = Mastery::None}), *fire).kind ==
           TeacherOffer::Kind::NoSkill);
-    CHECK(teacherOffer(rules, {.level = 3, .mastery = Mastery::Basic}, *fire).kind ==
+    CHECK(teacherOffer(rules, asking({.level = 3, .mastery = Mastery::Basic}), *fire).kind ==
           TeacherOffer::Kind::NotReady);
-    const auto offer = teacherOffer(rules, {.level = 4, .mastery = Mastery::Basic}, *fire);
+    const auto offer = teacherOffer(rules, asking({.level = 4, .mastery = Mastery::Basic}), *fire);
     CHECK(offer.kind == TeacherOffer::Kind::Teach);
     CHECK(offer.cost == 1000);
-    CHECK(teacherOffer(rules, {.level = 4, .mastery = Mastery::Expert}, *fire).kind ==
+    CHECK(teacherOffer(rules, asking({.level = 4, .mastery = Mastery::Expert}), *fire).kind ==
           TeacherOffer::Kind::Already);
+    // Blaster at the usual price.
+    CHECK(teacherOffer(rules, asking({.level = 4, .mastery = Mastery::Basic}), *teacherTopic(rules, 214))
+              .cost == 2000);
+}
+
+TEST_CASE("trade: what Master needs, read from the exe") {
+    const auto rules = mm6Trade();
+    using mm6r::rules::TeacherOffer;
+    using Kind = TeacherOffer::Kind;
+    const auto master = [&](std::string_view skill) {
+        for (std::uint32_t event = 200; event < 260; ++event) {
+            const auto topic = teacherTopic(rules, event);
+            if (topic && topic->skill == skill && topic->mastery == Mastery::Master) {
+                return *topic;
+            }
+        }
+        FAIL("no topic");
+        return mm6r::rules::TeacherTopic{};
+    };
+    const SkillLevel expert8{.level = 8, .mastery = Mastery::Expert};
+    // Expert first.
+    CHECK(teacherOffer(rules, asking({.level = 12, .mastery = Mastery::Basic}), master("fire")).kind ==
+          Kind::NeedExpert);
+    // A level: Fire from 12, for 4000.
+    CHECK(teacherOffer(rules, asking({.level = 11, .mastery = Mastery::Expert}), master("fire")).kind ==
+          Kind::NotReady);
+    const auto fire = teacherOffer(rules, asking({.level = 12, .mastery = Mastery::Expert}), master("fire"));
+    CHECK(fire.kind == Kind::Teach);
+    CHECK(fire.cost == 4000);
+    // A class or its honorary award: Sword for a Cavalier or a Champion, free.
+    auto knight = asking(expert8);
+    knight.classKey = "knight";
+    CHECK(teacherOffer(rules, knight, master("sword")).kind == Kind::NotReady);
+    knight.classKey = "cavalier";
+    CHECK(teacherOffer(rules, knight, master("sword")).cost == 0);
+    CHECK(teacherOffer(rules, knight, master("sword")).kind == Kind::Teach);
+    std::array<std::uint8_t, 64> awards{};
+    awards[2] = 0x80U >> 1; // award 17, Honorary Cavalier
+    auto honorary = asking(expert8);
+    honorary.classKey = "knight";
+    honorary.awards = awards;
+    CHECK(teacherOffer(rules, honorary, master("sword")).kind == Kind::Teach);
+    // A statistic: Dagger needs Speed 40.
+    auto quick = asking(expert8);
+    quick.statistics[static_cast<std::size_t>(mm6r::rules::Statistic::Speed)] = 39;
+    CHECK(teacherOffer(rules, quick, master("dagger")).kind == Kind::NotReady);
+    quick.statistics[static_cast<std::size_t>(mm6r::rules::Statistic::Speed)] = 40;
+    CHECK(teacherOffer(rules, quick, master("dagger")).cost == 5000);
+    // An item carried: Blaster needs one.
+    auto armed = asking({.level = 4, .mastery = Mastery::Expert});
+    CHECK(teacherOffer(rules, armed, master("blaster")).kind == Kind::NotReady);
+    armed.carried = {"Blaster"};
+    CHECK(teacherOffer(rules, armed, master("blaster")).kind == Kind::Teach);
+    // The party's reputation: Light from 1000, Dark to -1000.
+    auto good = asking({.level = 1, .mastery = Mastery::Expert});
+    good.reputation = 999;
+    CHECK(teacherOffer(rules, good, master("light")).kind == Kind::NotReady);
+    good.reputation = 1000;
+    CHECK(teacherOffer(rules, good, master("light")).kind == Kind::Teach);
+    CHECK(teacherOffer(rules, good, master("dark")).kind == Kind::NotReady);
+    // The party's experience: Diplomacy from 200 000.
+    auto wise = asking({.level = 1, .mastery = Mastery::Expert});
+    wise.partyExperience = 199'999;
+    CHECK(teacherOffer(rules, wise, master("diplomacy")).kind == Kind::NotReady);
+    wise.partyExperience = 200'000;
+    CHECK(teacherOffer(rules, wise, master("diplomacy")).cost == 2500);
+    // Axe: Expert is all it needs, and it is free.
+    CHECK(teacherOffer(rules, asking({.level = 1, .mastery = Mastery::Expert}), master("axe")).kind ==
+          Kind::Teach);
 }
 
 TEST_CASE("trade: parseTradeRules names what is missing") {

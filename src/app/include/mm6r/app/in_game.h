@@ -156,6 +156,9 @@ private:
     // or why not, the same pick again teaches.
     void teach(std::uint32_t event, rules::TeacherTopic topic);
     [[nodiscard]] int merchantDiscountOf(const rules::Character& character) const;
+    // What a teacher weighs of `character` asking of its `skill`.
+    [[nodiscard]] rules::TeacherAsker teacherAsker(const rules::Character& character,
+                                                   rules::SkillLevel skill) const;
     // Whether the house the party is in is a stable or boat with routes.
     [[nodiscard]] bool offersJourneys() const;
 

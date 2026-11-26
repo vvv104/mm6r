@@ -142,6 +142,9 @@ std::string merchantFilled(std::string_view phrase, std::string_view item, std::
     return out;
 }
 constexpr std::size_t kNoSkillTalk = 262;
+// A teacher's words to one not Expert who asks for Master: the next of the
+// exe's table of them (read from the exe, ADR-0013).
+constexpr std::size_t kNeedExpertTalk = 263;
 // The types of a training hall and of a bank in 2DEvents.txt, and how the
 // types of the guilds that sell no spells end (Merc Guild, Thieves Guild).
 constexpr std::string_view kTrainingHall = "Training";
@@ -1066,6 +1069,30 @@ void InGame::trainSelected() {
     character.spellPoints = effects.fullSpellPoints;
 }
 
+rules::TeacherAsker InGame::teacherAsker(const rules::Character& character, rules::SkillLevel skill) const {
+    rules::TeacherAsker asker{
+        .skill = skill,
+        .classKey = {},
+        .awards = character.awards,
+        .statistics = rules::collectEffects(m_characterRules, m_maps->items(), character).statistics,
+        .carried = {},
+        .reputation = 0, // the party's reputation is to come (open-questions.md)
+        .partyExperience = 0};
+    if (character.classLine < m_characterRules.classes.size()) {
+        asker.classKey = m_characterRules.classes[character.classLine].tiers.at(
+            static_cast<std::size_t>(std::clamp(character.tier, 0, 2)));
+    }
+    for (const auto& item : character.items) {
+        if (const auto* known = m_maps->items().find(item.number); known != nullptr) {
+            asker.carried.push_back(known->skillGroup);
+        }
+    }
+    for (const auto& member : m_world.roster().characters) {
+        asker.partyExperience += member.experience;
+    }
+    return asker;
+}
+
 void InGame::teach(std::uint32_t event, rules::TeacherTopic topic) {
     auto& party = m_world.roster();
     const auto index = m_characterRules.skillIndex(topic.skill);
@@ -1078,7 +1105,7 @@ void InGame::teach(std::uint32_t event, rules::TeacherTopic topic) {
         return;
     }
     auto& skill = character.skills[at];
-    const auto offer = rules::teacherOffer(m_trade, skill, topic);
+    const auto offer = rules::teacherOffer(m_trade, teacherAsker(character, skill), topic);
     const auto& text = m_maps->text();
     const auto& talk = m_maps->talk().strings;
     const auto spoken = [&talk](std::size_t line) { return line < talk.size() ? talk[line] : std::string(); };
@@ -1105,11 +1132,14 @@ void InGame::teach(std::uint32_t event, rules::TeacherTopic topic) {
     case rules::TeacherOffer::Kind::NotReady:
         said = spoken(kNotReadyTalk);
         break;
+    case rules::TeacherOffer::Kind::NeedExpert:
+        said = spoken(kNeedExpertTalk);
+        break;
     case rules::TeacherOffer::Kind::Already:
         said = std::string(text.at(kMasteredText));
         break;
     case rules::TeacherOffer::Kind::NotKnown:
-        break; // Master and the prices not measured (open-questions.md)
+        break; // no such teaching (Thievery)
     }
     if (!said.empty()) {
         m_message = std::move(said);

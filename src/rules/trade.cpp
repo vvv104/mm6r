@@ -178,6 +178,82 @@ Result<void> readTraining(const nlohmann::json& root, std::string_view source, T
     return {};
 }
 
+Result<TradeRules::MasterNeeds> readMasterNeeds(const nlohmann::json& needs, const std::string& where) {
+    if (!needs.is_object()) {
+        return makeError("an object is required", where);
+    }
+    TradeRules::MasterNeeds out;
+    const auto whole = [&](std::string_view key) -> Result<std::optional<std::int64_t>> {
+        const auto found = needs.find(key);
+        if (found == needs.end()) {
+            return std::optional<std::int64_t>{};
+        }
+        if (!found->is_number_integer()) {
+            return makeError("a whole number is required", std::format("{}.{}", where, key));
+        }
+        return std::optional<std::int64_t>{found->get<std::int64_t>()};
+    };
+    for (const auto* key :
+         {"cost", "level", "reputationAtLeast", "reputationAtMost", "partyExperienceThousands"}) {
+        const auto value = whole(key);
+        if (!value) {
+            return value.error();
+        }
+        if (!value.value()) {
+            continue;
+        }
+        const auto v = *value.value();
+        const std::string_view k = key;
+        if (k == "cost") {
+            out.cost = static_cast<int>(v);
+        } else if (k == "level") {
+            out.level = static_cast<int>(v);
+        } else if (k == "reputationAtLeast") {
+            out.reputationAtLeast = static_cast<int>(v);
+        } else if (k == "reputationAtMost") {
+            out.reputationAtMost = static_cast<int>(v);
+        } else {
+            out.partyExperienceThousands = v;
+        }
+    }
+    if (const auto classes = needs.find("classes"); classes != needs.end()) {
+        if (!classes->is_array()) {
+            return makeError("an array of class keys is required", where + ".classes");
+        }
+        for (const auto& key : *classes) {
+            if (!key.is_string()) {
+                return makeError("an array of class keys is required", where + ".classes");
+            }
+            out.classes.push_back(key.get<std::string>());
+        }
+    }
+    if (const auto awards = needs.find("awards"); awards != needs.end()) {
+        if (!awards->is_array()) {
+            return makeError("an array of award numbers is required", where + ".awards");
+        }
+        for (const auto& award : *awards) {
+            if (!award.is_number_unsigned()) {
+                return makeError("an array of award numbers is required", where + ".awards");
+            }
+            out.awards.push_back(award.get<std::size_t>());
+        }
+    }
+    if (const auto statistic = needs.find("statistic"); statistic != needs.end()) {
+        if (!statistic->is_object() || statistic->size() != 1 || !statistic->begin()->is_number_integer() ||
+            !statisticOf(statistic->begin().key())) {
+            return makeError("one statistic and a whole number are required", where + ".statistic");
+        }
+        out.statistic = std::pair{*statisticOf(statistic->begin().key()), statistic->begin()->get<int>()};
+    }
+    if (const auto carries = needs.find("carries"); carries != needs.end()) {
+        if (!carries->is_string()) {
+            return makeError("a skill of ITEMS.TXT is required", where + ".carries");
+        }
+        out.carries = carries->get<std::string>();
+    }
+    return out;
+}
+
 Result<void> readTeachers(const nlohmann::json& root, std::string_view source, TradeRules& out) {
     const auto at = std::format("{}: ", source);
     const auto teachers = objectAt(root, "teachers", at);
@@ -189,7 +265,12 @@ Result<void> readTeachers(const nlohmann::json& root, std::string_view source, T
         return level.error();
     }
     out.expertLevel = level.value();
-    const auto costs = objectAt(*teachers.value(), "expertCost", at + "teachers.");
+    const auto defaultCost = wholeAt(*teachers.value(), "expertCost", 0, at + "teachers");
+    if (!defaultCost) {
+        return defaultCost.error();
+    }
+    out.expertCost = defaultCost.value();
+    const auto costs = objectAt(*teachers.value(), "expertCosts", at + "teachers.");
     if (!costs) {
         return costs.error();
     }
@@ -211,9 +292,20 @@ Result<void> readTeachers(const nlohmann::json& root, std::string_view source, T
     for (const auto& [skill, cost] : costs.value()->items()) {
         if (!cost.is_number_integer() || cost.get<int>() < 0) {
             return makeError("a whole number from 0 is required",
-                             std::format("{}teachers.expertCost.{}", at, skill));
+                             std::format("{}teachers.expertCosts.{}", at, skill));
         }
         out.expertCosts.emplace_back(skill, cost.get<int>());
+    }
+    const auto masters = objectAt(*teachers.value(), "master", at + "teachers.");
+    if (!masters) {
+        return masters.error();
+    }
+    for (const auto& [skill, needs] : masters.value()->items()) {
+        auto read = readMasterNeeds(needs, std::format("{}teachers.master.{}", at, skill));
+        if (!read) {
+            return read.error();
+        }
+        out.masters.emplace_back(skill, std::move(read).value());
     }
     return {};
 }
@@ -330,24 +422,49 @@ std::optional<TeacherTopic> teacherTopic(const TradeRules& rules, std::uint32_t 
                         .mastery = index % 2 == 0 ? Mastery::Expert : Mastery::Master};
 }
 
-TeacherOffer teacherOffer(const TradeRules& rules, SkillLevel current, TeacherTopic topic) noexcept {
+TeacherOffer teacherOffer(const TradeRules& rules, const TeacherAsker& asker, TeacherTopic topic) {
+    const auto current = asker.skill;
     if (current.mastery == Mastery::None) {
         return {.kind = TeacherOffer::Kind::NoSkill};
     }
     if (current.mastery >= topic.mastery) {
         return {.kind = TeacherOffer::Kind::Already};
     }
-    if (topic.mastery != Mastery::Expert) {
+    if (topic.mastery == Mastery::Expert) {
+        if (current.level < rules.expertLevel) {
+            return {.kind = TeacherOffer::Kind::NotReady};
+        }
+        return {.kind = TeacherOffer::Kind::Teach,
+                .cost = expertCost(rules, topic.skill).value_or(rules.expertCost)};
+    }
+    if (current.mastery != Mastery::Expert) {
+        return {.kind = TeacherOffer::Kind::NeedExpert};
+    }
+    const auto found =
+        std::ranges::find_if(rules.masters, [&](const auto& entry) { return entry.first == topic.skill; });
+    if (found == rules.masters.end()) {
         return {.kind = TeacherOffer::Kind::NotKnown};
     }
-    if (current.level < rules.expertLevel) {
+    const auto& needs = found->second;
+    const auto hasAward = [&](std::size_t award) {
+        return award / 8 < asker.awards.size() && (asker.awards[award / 8] & (0x80U >> (award % 8))) != 0;
+    };
+    const bool byClass = needs.classes.empty() && needs.awards.empty()
+                             ? true
+                             : std::ranges::find(needs.classes, asker.classKey) != needs.classes.end() ||
+                                   std::ranges::any_of(needs.awards, hasAward);
+    const bool ready =
+        current.level >= needs.level && byClass &&
+        (!needs.statistic ||
+         asker.statistics.at(static_cast<std::size_t>(needs.statistic->first)) >= needs.statistic->second) &&
+        (needs.carries.empty() || std::ranges::find(asker.carried, needs.carries) != asker.carried.end()) &&
+        (!needs.reputationAtLeast || asker.reputation >= *needs.reputationAtLeast) &&
+        (!needs.reputationAtMost || asker.reputation <= *needs.reputationAtMost) &&
+        asker.partyExperience / 1000 >= needs.partyExperienceThousands;
+    if (!ready) {
         return {.kind = TeacherOffer::Kind::NotReady};
     }
-    const auto cost = expertCost(rules, topic.skill);
-    if (!cost) {
-        return {.kind = TeacherOffer::Kind::NotKnown};
-    }
-    return {.kind = TeacherOffer::Kind::Teach, .cost = *cost};
+    return {.kind = TeacherOffer::Kind::Teach, .cost = needs.cost};
 }
 
 Result<TradeRules> parseTradeRules(std::string_view json, std::string_view source) {

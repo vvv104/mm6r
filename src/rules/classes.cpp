@@ -42,14 +42,6 @@ std::optional<std::size_t> indexOf(const Keys& keys, const Key& key, Projection 
     return std::nullopt;
 }
 
-std::optional<Statistic> statisticOf(std::string_view key) {
-    const auto index = indexOf(kStatisticKeys, key);
-    if (!index) {
-        return std::nullopt;
-    }
-    return static_cast<Statistic>(*index);
-}
-
 bool isKey(const nlohmann::json& value) {
     return value.is_string() && !value.get<std::string>().empty();
 }
@@ -597,6 +589,14 @@ Result<CharacterRules> loadCharacterRules(const std::filesystem::path& file) {
         return text.error();
     }
     return parseCharacterRules(text.value(), file.generic_string());
+}
+
+std::optional<Statistic> statisticOf(std::string_view key) {
+    const auto index = indexOf(kStatisticKeys, key);
+    if (!index) {
+        return std::nullopt;
+    }
+    return static_cast<Statistic>(*index);
 }
 
 } // namespace mm6r::rules

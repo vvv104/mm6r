@@ -52,10 +52,25 @@ struct TradeRules {
     std::array<int, 3> trainingCostByTier{};
     int skillPointsBase = 0;
     int skillPointsPerLevels = 1;
-    // A teacher makes a skill Expert from this level on, for the gold of the
-    // skill (by its key; only those measured).
+    // A teacher makes a skill Expert from this level on, for `expertCost` or
+    // the gold of the skill (by its key) (read from the exe).
     int expertLevel = 0;
+    int expertCost = 0;
     std::vector<std::pair<std::string, int>> expertCosts;
+    // What a teacher asks of one to be made Master of a skill, and for how
+    // much (read from the exe); a skill without one is never taught Master.
+    struct MasterNeeds {
+        int cost = 0;
+        int level = 0;                    // of the skill, at least
+        std::vector<std::string> classes; // the class at its tier is one of these,
+        std::vector<std::size_t> awards;  // or it has one of these awards (none of both: no need)
+        std::optional<std::pair<Statistic, int>> statistic; // as it is now, at least
+        std::string carries;                                // an item of this skill (ITEMS.TXT)
+        std::optional<int> reputationAtLeast;
+        std::optional<int> reputationAtMost;
+        std::int64_t partyExperienceThousands = 0; // the four's experience / 1000, at least
+    };
+    std::vector<std::pair<std::string, MasterNeeds>> masters;
     // The topics of teachers (npctopic.txt) the game answers itself: from
     // `firstTeacherTopic` on, two a skill of `teacherSkills` (Expert, Master).
     std::uint32_t firstTeacherTopic = 0;
@@ -129,16 +144,27 @@ struct TeacherTopic {
 };
 [[nodiscard]] std::optional<TeacherTopic> teacherTopic(const TradeRules& rules, std::uint32_t event) noexcept;
 
-// What a teacher answers a character whose skill is `current`: teaching for
-// `cost`, or the skill unknown, its level too low, the mastery had, or what
-// is not measured yet (Master; the price of a skill not measured).
+// What a teacher weighs of the one who asks to be taught.
+struct TeacherAsker {
+    SkillLevel skill;                     // the skill asked of
+    std::string_view classKey;            // the class at its tier ("cavalier")
+    std::span<const std::uint8_t> awards; // as saves keep them (Character::awards)
+    Statistics statistics{};              // as they are now (collectEffects)
+    std::vector<std::string> carried;     // the skills of the items it carries
+    int reputation = 0;                   // the party's
+    std::int64_t partyExperience = 0;     // the four's in all
+};
+
+// What a teacher answers: teaching for `cost`, or the skill unknown, its
+// level or the rest of what Master needs missing, Expert needed first, the
+// mastery had, or no such teaching.
 struct TeacherOffer {
-    enum class Kind : std::uint8_t { Teach, NoSkill, NotReady, Already, NotKnown };
+    enum class Kind : std::uint8_t { Teach, NoSkill, NotReady, NeedExpert, Already, NotKnown };
     Kind kind = Kind::NotKnown;
     int cost = 0;
 };
-[[nodiscard]] TeacherOffer teacherOffer(const TradeRules& rules, SkillLevel current,
-                                        TeacherTopic topic) noexcept;
+[[nodiscard]] TeacherOffer teacherOffer(const TradeRules& rules, const TeacherAsker& asker,
+                                        TeacherTopic topic);
 
 // Reads `trade`, `training` and `teachers` from the text of a rules file;
 // every field is required. `source` names the file in errors.
