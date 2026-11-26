@@ -29,8 +29,11 @@ TEST_CASE("characterBindings gives the texts and numbers of the character window
         mm6r::data::TabTable::parse("98\tGood\r\n153\tNone\r\n241\tWeak\r\n144\tMight\r\n429\t%s the %s\r\n",
                                     "G")
             .value());
-    const auto strings =
-        mm6r::ui::Strings::parse(R"({"character": {"notAvailable": "N/A"}})", "en.json").value();
+    // Kept as a result: GCC 15 at -O3 takes the copy out of a temporary for a
+    // free of an object never allocated (-Wfree-nonheap-object).
+    const auto parsed = mm6r::ui::Strings::parse(R"({"character": {"notAvailable": "N/A"}})", "en.json");
+    REQUIRE(parsed.ok());
+    const auto& strings = parsed.value();
     CharacterTexts texts{.global = &global,
                          .classNames = {},
                          .strings = &strings,

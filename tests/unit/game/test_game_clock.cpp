@@ -6,6 +6,17 @@
 
 using mm6r::game::GameClock;
 
+namespace {
+
+// A clock that runs at the original's pace, nothing else of a calendar.
+mm6r::rules::Clock runningClock() {
+    mm6r::rules::Clock clock;
+    clock.gameSecondsPerRealSecond = 30.0f;
+    return clock;
+}
+
+} // namespace
+
 TEST_CASE("GameClock counts 256 ticks to a game minute from midnight of the first day") {
     GameClock clock;
     CHECK(clock.ticks() == 0);
@@ -19,7 +30,7 @@ TEST_CASE("GameClock counts 256 ticks to a game minute from midnight of the firs
 }
 
 TEST_CASE("GameClock runs at its pace and keeps fractions of a tick") {
-    GameClock clock(mm6r::rules::Clock{.gameSecondsPerRealSecond = 30.0f});
+    GameClock clock(runningClock());
     clock.setTime(0, 9.0f);
     const auto start = clock.ticks();
     clock.advance(2.0f); // one game minute
@@ -35,7 +46,7 @@ TEST_CASE("GameClock runs at its pace and keeps fractions of a tick") {
 }
 
 TEST_CASE("GameClock goes into the next day") {
-    GameClock clock(mm6r::rules::Clock{.gameSecondsPerRealSecond = 30.0f});
+    GameClock clock(runningClock());
     clock.setTime(0, 23.9f);
     clock.advance(20.0f); // ten game minutes
     CHECK(clock.day() == 1);
@@ -47,7 +58,9 @@ TEST_CASE("GameClock tells the date by the calendar") {
                                    .daysPerMonth = 28,
                                    .monthsPerYear = 12,
                                    .firstYear = 1165,
-                                   .firstWeekday = 1};
+                                   .firstWeekday = 1,
+                                   .moon = {},
+                                   .dayParts = {}};
     GameClock clock(rules);
     clock.setTime(1, 21.0f + (33.0f / 60.0f)); // 2 January 1165, 21:33, a Tuesday
     auto date = clock.date();
