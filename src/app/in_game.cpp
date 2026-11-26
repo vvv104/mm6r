@@ -152,6 +152,10 @@ constexpr std::size_t kNeedExpertTalk = 263;
 constexpr std::string_view kTrainingHall = "Training";
 constexpr std::string_view kBank = "Bank";
 constexpr std::string_view kTemple = "Temple";
+constexpr std::string_view kTavern = "Tavern";
+// GLOBAL.TXT: a tavern's "Fill Packs to %d days for %d gold" and "Have a Drink" (read from the exe).
+constexpr std::size_t kFillPacksText = 86;
+constexpr std::size_t kDrinkText = 398;
 // GLOBAL.TXT: a temple's "Heal", "Gold" and "Donate" (read from the exe).
 constexpr std::size_t kHealText = 104;
 constexpr std::size_t kGoldWordText = 97;
@@ -926,6 +930,36 @@ void InGame::templeService(Choice::Service service) {
     }
 }
 
+void InGame::tavernService(Choice::Service service) {
+    const auto* house = m_world.house();
+    auto& party = m_world.roster();
+    if (house == nullptr || m_world.selected() >= party.characters.size()) {
+        return;
+    }
+    auto& character = party.characters[m_world.selected()];
+    const int price =
+        service == Choice::Service::Food
+            ? rules::foodPrice(m_tavern, m_trade, house->multiplier, merchantDiscountOf(character))
+            : m_tavern.drinkCost;
+    if (party.gold < price) {
+        m_message = std::string(m_maps->text().at(kNoGoldText));
+        m_messageSeconds = kTalkSeconds;
+        return;
+    }
+    party.gold -= price;
+    if (service == Choice::Service::Food) {
+        party.food = rules::foodDays(house->multiplier);
+        return;
+    }
+    const auto drunk = rules::drink(m_tavern, [this](std::size_t count) { return m_world.roll(count); });
+    if (drunk.drunk && m_tavern.drunk < character.conditions.size()) {
+        character.conditions.at(m_tavern.drunk) = static_cast<std::int64_t>(m_world.clock().ticks());
+    }
+    if (drunk.statistic) {
+        character.statisticBonuses.at(static_cast<std::size_t>(*drunk.statistic)) += drunk.gain;
+    }
+}
+
 int InGame::journeyPrice() const {
     const auto* house = m_world.house();
     const auto& party = m_world.roster();
@@ -1028,6 +1062,23 @@ std::vector<InGame::Choice> InGame::choices() const {
     }
     if (people[person].npc == nullptr && house->type == kTrainingHall) {
         list.push_back({.label = trainingText(), .train = true});
+        return list;
+    }
+    // A tavern: "Fill Packs to 10 days for 10 gold" while below that, and
+    // "Have a Drink" (read from the exe; a room comes with resting).
+    if (people[person].npc == nullptr && house->type == kTavern) {
+        const auto& party = m_world.roster();
+        if (rules::fillsPacks(party.food, house->multiplier) &&
+            m_world.selected() < party.characters.size()) {
+            const auto price = rules::foodPrice(m_tavern, m_trade, house->multiplier,
+                                                merchantDiscountOf(party.characters[m_world.selected()]));
+            list.push_back(
+                {.label = filled(m_maps->text().at(kFillPacksText),
+                                 {std::to_string(rules::foodDays(house->multiplier)), std::to_string(price)}),
+                 .service = Choice::Service::Food});
+        }
+        list.push_back(
+            {.label = std::string(m_maps->text().at(kDrinkText)), .service = Choice::Service::Drink});
         return list;
     }
     // A temple: "Heal 10 Gold" while it would heal the selected character,
@@ -1499,6 +1550,8 @@ void InGame::pick(const Choice& choice) {
         teach(choice.event, *topic);
     } else if (choice.train) {
         trainSelected();
+    } else if (choice.service == Choice::Service::Food || choice.service == Choice::Service::Drink) {
+        tavernService(choice.service);
     } else if (choice.service != Choice::Service::None) {
         templeService(choice.service);
     } else if (choice.journey != nullptr) {

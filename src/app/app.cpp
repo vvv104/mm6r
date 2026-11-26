@@ -212,6 +212,7 @@ int run(int argc, char** argv) {
     game.value()->setEntrances(rules.entrances);
     game.value()->setArtifacts(rules.artifacts);
     game.value()->setTemples(rules.temples);
+    game.value()->setTavern(rules.tavern);
     if (!args.party.empty()) {
         const auto save = data::LodArchive::open(args.party);
         if (!save) {

@@ -108,6 +108,10 @@ struct TradeRules {
 // What a shop of `multiplier` asks a character of `discount` to identify an item.
 [[nodiscard]] int identifyPrice(const TradeRules& rules, double multiplier, int discount) noexcept;
 
+// A service's `price` less the Merchant `discount`, never below the price /
+// `serviceFloorDivisor`; at least 1 (read from the exe).
+[[nodiscard]] int servicePrice(const TradeRules& rules, int price, int discount) noexcept;
+
 // What a journey from the house `number` of `type` and `multiplier` costs a
 // character of `discount`; 0 for a house that offers none or takes nothing.
 [[nodiscard]] int journeyPrice(const TradeRules& rules, std::string_view type, std::uint32_t number,

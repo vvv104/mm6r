@@ -28,11 +28,14 @@ int roundedDown(double value) noexcept {
     return static_cast<int>(std::floor(value + kRounding));
 }
 
-// A service's `price` less the discount, never below a part of it; at least 1.
+} // namespace
+
 int servicePrice(const TradeRules& rules, int price, int discount) noexcept {
     const int lowered = std::max(price * (kPercent - discount) / kPercent, price / rules.serviceFloorDivisor);
     return std::max(1, lowered);
 }
+
+namespace {
 
 // The whole number at `key` of `object`, from `least` on.
 Result<int> wholeAt(const nlohmann::json& object, const char* key, int least, const std::string& at) {

@@ -12,6 +12,7 @@
 #include "mm6r/rules/new_game.h"
 #include "mm6r/rules/party_creation.h"
 #include "mm6r/rules/shop.h"
+#include "mm6r/rules/tavern.h"
 #include "mm6r/rules/temple.h"
 #include "mm6r/rules/trade.h"
 #include "mm6r/rules/travel.h"
@@ -34,6 +35,7 @@ struct Ruleset {
     Entrances entrances;
     ArtifactRules artifacts;
     TempleRules temples;
+    TavernRules tavern;
     NewGame newGame;
     HousePictures housePictures;
     Journeys journeys;

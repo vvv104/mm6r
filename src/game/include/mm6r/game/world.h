@@ -216,6 +216,10 @@ public:
     // Seeds the chance of the world (random items of chests); the same seed
     // gives the same items.
     void seed(std::uint32_t value) { m_random.seed(value); }
+    // A number in [0, count) of the world's random numbers, for count > 0.
+    [[nodiscard]] std::size_t roll(std::size_t count) {
+        return std::uniform_int_distribution<std::size_t>(0, count - 1)(m_random);
+    }
 
     // What events keep for the whole party (data::EvtVariable): the quest
     // bits (Quests.txt) and auto notes (Autonote.txt) set, and the gold.

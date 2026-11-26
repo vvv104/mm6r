@@ -29,6 +29,7 @@
 #include "mm6r/rules/new_game.h"
 #include "mm6r/rules/shop.h"
 #include "mm6r/rules/spells.h"
+#include "mm6r/rules/tavern.h"
 #include "mm6r/rules/temple.h"
 #include "mm6r/rules/trade.h"
 
@@ -68,6 +69,8 @@ public:
     void setArtifacts(const rules::ArtifactRules& rules) { m_world.setArtifacts(rules); }
     // What temples heal and ask (rules/temple.h).
     void setTemples(rules::TempleRules temples) { m_temples = std::move(temples); }
+    // What taverns ask and give (rules/tavern.h).
+    void setTavern(const rules::TavernRules& tavern) { m_tavern = tavern; }
     void setExplored(std::string file, game::ExploredMap map) {
         m_world.setExplored(std::move(file), std::move(map));
     }
@@ -126,8 +129,9 @@ private:
         ShopMode shop = ShopMode::None;          // else the goods or the bag of a shop
         std::size_t person = kNobody;            // else someone to turn to
         bool enter = false;                      // else through an entrance
-        // Else a service of a temple (read from the exe, rules/temple.h).
-        enum class Service : std::uint8_t { None, Heal, Donate };
+        // Else a service of a temple or a tavern (read from the exe,
+        // rules/temple.h, rules/tavern.h).
+        enum class Service : std::uint8_t { None, Heal, Donate, Food, Drink };
         Service service = Service::None;
     };
     [[nodiscard]] std::vector<Choice> choices() const;
@@ -140,6 +144,8 @@ private:
     // or donating, each paid first (rules/temple.h).
     [[nodiscard]] int healPrice() const;
     void templeService(Choice::Service service);
+    // In a tavern: filling the packs or a drink for the selected character, each paid first.
+    void tavernService(Choice::Service service);
     // In a shop (rules/shop.h): the kind of the house the party is in, null
     // if none; the goods and the bag drawn over the interior; what the
     // merchant says of what the pointer is on; buying or selling it.
@@ -251,6 +257,7 @@ private:
     rules::Exploration m_exploration;
     rules::Entrances m_entrances;
     rules::TempleRules m_temples;
+    rules::TavernRules m_tavern;
     std::uint32_t m_offeredTopic = 0;                   // the teacher's topic whose offer was said
     std::unique_ptr<CharacterWindow> m_characterWindow; // none if its layout did not read
     bool m_characterOpen = false;                       // C opens it, Escape closes it
