@@ -25,11 +25,7 @@ int axisOut(float coordinate, float edge) {
 }
 
 float axisArrival(float coordinate, int step, const rules::Travel& travel) {
-    const float inside = travel.edge - travel.arrivalInset;
-    if (step == 0) {
-        return std::clamp(coordinate, -inside, inside);
-    }
-    return step > 0 ? -inside : inside;
+    return coordinate - (static_cast<float>(step) * travel.wrap);
 }
 
 } // namespace

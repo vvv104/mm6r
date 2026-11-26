@@ -250,11 +250,7 @@ public:
     // The house the party is in (SpeakInHouse let it in), or null; leaving
     // puts it back in the world where it stood.
     [[nodiscard]] const data::House* house() const noexcept;
-    void leaveHouse() noexcept {
-        m_house.reset();
-        m_entrance.reset();
-        m_leaving.reset();
-    }
+    void leaveHouse() noexcept;
     // A MoveToMap naming an entrance or a dialog asks first, anywhere (read
     // from the exe, ADR-0013): the event stops there and the move waits till
     // the party goes through, then the event goes on from its next record
@@ -283,7 +279,14 @@ public:
     // Of the way asked without an entrance: the row of Trans.txt it tells
     // when it goes into a map of setEnteredWithout; nullopt when it leaves.
     [[nodiscard]] std::optional<std::uint32_t> passageEnters() const;
-    // Makes the move the waiting passage waits with, then goes on with its event.
+    // A walk over an edge into the next map asks first, as the way out
+    // (read from the exe): the days it takes; nullopt for any other passage.
+    [[nodiscard]] std::optional<int> walkDays() const noexcept {
+        return m_leaving ? m_walkDays : std::nullopt;
+    }
+    // Makes the move the waiting passage waits with, then goes on with its
+    // event; a walk takes its days first, the party's food a day each (short
+    // of it, everyone weak).
     core::Result<void> goThrough();
 
     // The goods of the shop the party is in (rules/shop.h): its usual ones
@@ -487,6 +490,7 @@ private:
     };
     std::optional<Entrance> m_entrance; // shown, the move waiting
     std::optional<Entrance> m_leaving;  // the way asked, the move waiting (house 0)
+    std::optional<int> m_walkDays;      // of a walk over an edge
     std::map<std::string, std::uint32_t, std::less<>> m_enteredWithout;
     std::uint8_t m_passageDialog = 0; // the dialog the waiting move names
     data::House m_wayOut = wayOut();  // what house() is while it is asked

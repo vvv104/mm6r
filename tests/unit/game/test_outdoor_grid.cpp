@@ -52,23 +52,20 @@ TEST_CASE("stepOut finds the edge or corner a position lies past") {
     CHECK(stepOut(Vec3(-20100.0f, 20001.0f, 0.0f), kEdge) == GridStep{.east = -1, .north = 1}); // a corner
 }
 
-TEST_CASE("arrivalPosition is inside the opposite edge") {
-    const mm6r::rules::Travel travel{.edge = 20000.0f, .arrivalInset = 300.0f};
+TEST_CASE("arrivalPosition is as far inside the opposite edge as past this one, read from the exe") {
+    const mm6r::rules::Travel travel{.edge = 20000.0f, .wrap = 40000.0f, .days = 5, .dialog = 8};
     const Vec3 west = arrivalPosition({-20001.0f, 1234.0f, 160.0f}, kWest, travel);
-    CHECK(west.x == doctest::Approx(19700.0f));
+    CHECK(west.x == doctest::Approx(19999.0f));
     CHECK(west.y == doctest::Approx(1234.0f));
     CHECK(west.z == doctest::Approx(160.0f));
-    const Vec3 north = arrivalPosition({-500.0f, 20001.0f, 0.0f}, kNorth, travel);
+    const Vec3 north = arrivalPosition({-500.0f, 20300.0f, 0.0f}, kNorth, travel);
     CHECK(north.x == doctest::Approx(-500.0f));
     CHECK(north.y == doctest::Approx(-19700.0f));
-    CHECK(arrivalPosition({0.0f, -20001.0f, 0.0f}, kSouth, travel).y == doctest::Approx(19700.0f));
-    CHECK(arrivalPosition({20001.0f, 0.0f, 0.0f}, kEast, travel).x == doctest::Approx(-19700.0f));
+    CHECK(arrivalPosition({0.0f, -20001.0f, 0.0f}, kSouth, travel).y == doctest::Approx(19999.0f));
+    CHECK(arrivalPosition({20001.0f, 0.0f, 0.0f}, kEast, travel).x == doctest::Approx(-19999.0f));
     const Vec3 corner = arrivalPosition({-20100.0f, 20200.0f, 0.0f}, {.east = -1, .north = 1}, travel);
-    CHECK(corner.x == doctest::Approx(19700.0f));
-    CHECK(corner.y == doctest::Approx(-19700.0f));
-    // An arrival is never itself past an edge.
-    CHECK_FALSE(
-        stepOut(arrivalPosition({-20100.0f, 30000.0f, 0.0f}, kWest, travel), travel.edge).has_value());
+    CHECK(corner.x == doctest::Approx(19900.0f));
+    CHECK(corner.y == doctest::Approx(-19800.0f));
 }
 
 TEST_CASE("overWater reads the tile of the cell under a position") {

@@ -43,7 +43,7 @@ mm6r::rules::Clock runningClock() {
     return clock;
 }
 
-constexpr mm6r::rules::Travel kTravel{.edge = 22528.0f, .arrivalInset = 512.0f};
+constexpr mm6r::rules::Travel kTravel{.edge = 22528.0f, .wrap = 45056.0f, .days = 5, .dialog = 8};
 
 // The numbers of the items in the bag of `world`.
 std::vector<std::int32_t> bagNumbers(const World& world) {
@@ -1087,20 +1087,40 @@ TEST_CASE("World::crossEdge moves the party to the neighbouring map") {
     REQUIRE(crossed.ok());
     CHECK_FALSE(crossed.value());
 
-    // West of New Sorpigal lies Castle Ironfist.
+    // West of New Sorpigal lies Castle Ironfist: asked first, 5 days (the exe's).
     world.placeParty({.position = {-22600.0f, 700.0f, 160.0f}, .yaw = 3.0f});
+    world.roster().food = 7;
+    const auto before = world.clock().ticks();
     crossed = world.crossEdge();
     REQUIRE(crossed.ok());
-    CHECK(crossed.value());
+    CHECK_FALSE(crossed.value());
+    REQUIRE(world.leaving());
+    CHECK(world.walkDays() == 5);
+    CHECK(world.passageTarget() == "outd3.odm");
+    CHECK(world.mapFile() == "oute3.odm");
+    REQUIRE(world.goThrough().ok());
     CHECK(world.mapFile() == "outd3.odm");
-    CHECK(world.party().position.x == doctest::Approx(22528.0f - 512.0f));
+    // As far inside the opposite edge as it went past this one.
+    CHECK(world.party().position.x == doctest::Approx(-22600.0f + 45056.0f));
     CHECK(world.party().position.y == doctest::Approx(700.0f));
     CHECK(world.party().yaw == doctest::Approx(3.0f));
+    CHECK(world.clock().ticks() - before == 5ULL * 24 * 60 * 256);
+    CHECK(world.roster().food == 2);
 
-    // And back east.
+    // Back east, short of food: everyone weak, no food left.
     world.placeParty({.position = {22600.0f, 700.0f, 160.0f}});
     REQUIRE(world.crossEdge().ok());
+    REQUIRE(world.goThrough().ok());
     CHECK(world.mapFile() == "oute3.odm");
+    CHECK(world.roster().food == 0);
+    CHECK(world.roster().characters[0].conditions[1] != 0);
+
+    // Not going: back at the edge.
+    world.placeParty({.position = {-22600.0f, 700.0f, 160.0f}});
+    REQUIRE(world.crossEdge().ok());
+    world.leaveHouse();
+    CHECK(world.mapFile() == "oute3.odm");
+    CHECK(world.party().position.x == doctest::Approx(-22528.0f));
 }
 
 TEST_CASE("World::crossEdge goes to the diagonal map across a corner") {
@@ -1109,9 +1129,10 @@ TEST_CASE("World::crossEdge goes to the diagonal map across a corner") {
     REQUIRE(world.enter("oute3.odm", {}).ok());
     world.placeParty({.position = {-22600.0f, 22600.0f, 0.0f}});
     REQUIRE(world.crossEdge().ok());
+    REQUIRE(world.goThrough().ok());
     CHECK(world.mapFile() == "outd2.odm");
-    CHECK(world.party().position.x == doctest::Approx(22528.0f - 512.0f));
-    CHECK(world.party().position.y == doctest::Approx(-22528.0f + 512.0f));
+    CHECK(world.party().position.x == doctest::Approx(-22600.0f + 45056.0f));
+    CHECK(world.party().position.y == doctest::Approx(22600.0f - 45056.0f));
 }
 
 TEST_CASE("World::crossEdge holds the party at the border of the world") {
@@ -1204,9 +1225,11 @@ TEST_CASE("World::step takes the party over the edge into the next map") {
                 .ok());
     const auto stepped = world.step({.forward = 1.0f}, kMovement, 0.1f);
     REQUIRE(stepped.ok());
-    CHECK(stepped.value().mapChanged);
+    CHECK_FALSE(stepped.value().mapChanged); // asked first
+    REQUIRE(world.leaving());
+    REQUIRE(world.goThrough().ok());
     CHECK(world.mapFile() == "outd3.odm");
-    CHECK(world.party().position.x == doctest::Approx(22528.0f - 512.0f));
+    CHECK(world.party().position.x > 22528.0f - 100.0f);
 }
 
 TEST_CASE("World::enter places the party at rest") {
@@ -1308,7 +1331,8 @@ TEST_CASE("game: World loads the maps of games.lod" * doctest::skip(!mm6r::test:
     world.placeParty({.position = {-22540.0f, -10498.0f, 64.0f}});
     const auto crossed = world.crossEdge();
     REQUIRE(crossed.ok());
-    CHECK(crossed.value());
+    REQUIRE(world.leaving()); // asked first (the exe's)
+    REQUIRE(world.goThrough().ok());
     CHECK(world.mapFile() == "outd3.odm");
     REQUIRE(world.enter("d01.blv", {}).ok());
     REQUIRE(world.indoor() != nullptr);

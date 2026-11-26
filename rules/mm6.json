@@ -14,7 +14,7 @@
   },
   "travel": {
     "edge": 22528,
-    "arrivalInset": 12
+    "wrap": 45056, "days": 5, "dialog": 8
   },
   "tavern": {"room": 0.1, "food": 0.01, "drink": {"cost": 1, "drunk": 4, "gain": [5, 10]}},
   "temples": {

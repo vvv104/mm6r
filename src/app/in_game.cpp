@@ -42,6 +42,9 @@ constexpr std::size_t kOwnerText = 429;
 constexpr std::size_t kLeaveAskText = 409;
 constexpr std::size_t kLeaveText = 410;
 constexpr std::size_t kEnterText = 411;
+// A walk over an edge: "It will take %d days to travel to %s.", "Do you wish to leave %s?".
+constexpr std::size_t kWalkDaysText = 128;
+constexpr std::size_t kWalkLeaveText = 126;
 constexpr std::size_t kEnterWordText = 73; // "Enter"
 constexpr std::size_t kExitText = 79;
 constexpr std::size_t kCancelText = 34; // "Exit" (the user's choice over 80, "Exit Building")
@@ -1942,7 +1945,8 @@ HouseContent InGame::houseContent(const std::vector<Choice>& list) {
     HouseContent content;
     const auto enteredRow = m_world.passageEnters();
     content.name = m_world.leaving() ? dungeonName() : house->name;
-    if (enteredRow) {
+    const auto walk = m_world.walkDays();
+    if (enteredRow || walk) {
         content.name = std::string(m_catalog->mapStats().nameOf(m_world.passageTarget()).value_or(""));
     }
     content.overWorld = m_world.leaving();
@@ -1964,6 +1968,11 @@ HouseContent InGame::houseContent(const std::vector<Choice>& list) {
         std::string told(m_maps->transitions().at(enteredRow ? *enteredRow : house->number));
         std::erase(told, '"');
         content.notice = told;
+    } else if (walk) {
+        // A walk over an edge: "It will take 5 days to travel to Castle
+        // Ironfist. Do you wish to leave New Sorpigal?" (read from the exe).
+        content.notice = filled(m_maps->text().at(kWalkDaysText), {std::to_string(*walk), content.name}) +
+                         " " + filled(m_maps->text().at(kWalkLeaveText), {dungeonName()});
     } else if (m_world.leaving()) {
         content.notice = filled(m_maps->text().at(kLeaveAskText), {dungeonName()});
     }

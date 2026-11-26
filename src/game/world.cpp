@@ -25,6 +25,9 @@ using core::Result;
 
 namespace {
 
+// The condition a walk without food gives (its index in saves, read from the exe).
+constexpr std::size_t kWeak = 1;
+
 char lowerAscii(char c) {
     return (c >= 'A' && c <= 'Z') ? static_cast<char>(c - 'A' + 'a') : c;
 }
@@ -1137,6 +1140,16 @@ Result<void> World::goThrough() {
     std::optional<Entrance> passage;
     if (m_leaving) {
         passage = std::exchange(m_leaving, std::nullopt);
+        // A walk: its days pass, a food a day; short of food, everyone weak.
+        if (const auto days = std::exchange(m_walkDays, std::nullopt)) {
+            wait(static_cast<std::uint64_t>(*days) * GameClock::kMinutesPerDay);
+            if (m_party.food < *days) {
+                for (auto& character : m_party.characters) {
+                    character.conditions.at(kWeak) = static_cast<std::int64_t>(m_clock.ticks());
+                }
+            }
+            m_party.food = std::max(m_party.food - *days, 0);
+        }
     } else if (atEntrance()) {
         passage = std::exchange(m_entrance, std::nullopt);
         m_house.reset();
@@ -1275,12 +1288,31 @@ Result<bool> World::crossEdge() {
         m_body.placement.position = held;
         return false;
     }
-    const Placement arrival{.position = arrivalPosition(m_body.placement.position, *step, m_travel),
-                            .yaw = m_body.placement.yaw};
-    if (auto entered = enter(*neighbour, arrival); !entered) {
-        return entered.error();
+    // Asked first, as the way out (read from the exe); it goes when the party goes through.
+    if (!m_leaving) {
+        m_leaving = Entrance{.house = 0,
+                             .move = Move{.map = *neighbour,
+                                          .placement = {.position = arrivalPosition(m_body.placement.position,
+                                                                                    *step, m_travel),
+                                                        .yaw = m_body.placement.yaw}},
+                             .event = 0,
+                             .next = 0};
+        m_walkDays = m_travel.days;
+        m_passageDialog = m_travel.dialog;
     }
-    return true;
+    return false;
+}
+
+void World::leaveHouse() noexcept {
+    // Not going on: back at the edge.
+    if (m_leaving && m_walkDays) {
+        m_body.placement.position.x = std::clamp(m_body.placement.position.x, -m_travel.edge, m_travel.edge);
+        m_body.placement.position.y = std::clamp(m_body.placement.position.y, -m_travel.edge, m_travel.edge);
+    }
+    m_house.reset();
+    m_entrance.reset();
+    m_leaving.reset();
+    m_walkDays.reset();
 }
 
 void World::setPaused(Pause reason, bool on) noexcept {
