@@ -7,6 +7,7 @@
 #include <array>
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -24,6 +25,10 @@ struct TradeRules {
     // without the skill.
     int merchantBase = 0;
     std::array<int, 3> merchantPerLevel{};
+    // The levels hired NPCs of a profession (npcprof.txt, by its number) add
+    // to the Merchant skill of every character, each profession once; the
+    // factor of Basic applies to one without the skill (read from the exe).
+    std::vector<std::pair<std::uint32_t, int>> merchantHirelings;
     // A standard bonus of an item adds its strength × this to its value.
     int bonusValuePerStrength = 0;
     // A shop pays value / (its multiplier + `saleMultiplierAdd`) + value ×
@@ -50,8 +55,11 @@ struct TradeRules {
     std::vector<std::string> teacherSkills;
 };
 
-// The Merchant discount of a character whose Merchant skill is `merchant`.
-[[nodiscard]] int merchantDiscount(const TradeRules& rules, SkillLevel merchant) noexcept;
+// The Merchant discount of a character whose Merchant skill is `merchant`,
+// with the hired NPCs of professions `hired`: none when its level and theirs
+// add up to nothing.
+[[nodiscard]] int merchantDiscount(const TradeRules& rules, SkillLevel merchant,
+                                   std::span<const std::uint32_t> hired = {}) noexcept;
 
 // The value of an item of `baseValue` (ITEMS.TXT) with a standard bonus of
 // `bonusStrength` (0: none).

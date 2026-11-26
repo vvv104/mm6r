@@ -10,6 +10,7 @@
 #include <ostream>
 #include <sstream>
 #include <string>
+#include <vector>
 
 using mm6r::rules::Mastery;
 using mm6r::rules::TradeRules;
@@ -34,6 +35,19 @@ TEST_CASE("trade: the Merchant discount grows with level and mastery") {
     CHECK(merchantDiscount(rules, {.level = 4, .mastery = Mastery::Basic}) == 19);
     CHECK(merchantDiscount(rules, {.level = 3, .mastery = Mastery::Expert}) == 19);
     CHECK(merchantDiscount(rules, {.level = 4, .mastery = Mastery::Master}) == 27);
+}
+
+TEST_CASE("trade: hired traders add to the Merchant skill of everyone, read from the exe") {
+    const auto rules = mm6Trade();
+    // A Trader (npcprof.txt 20) adds 4: without the skill, 4 levels at the factor of Basic.
+    const std::vector<std::uint32_t> trader{20};
+    CHECK(merchantDiscount(rules, {.level = 0, .mastery = Mastery::None}, trader) == 19);
+    // A Trader and a Duper (50, 8) with Expert 3: 15 levels.
+    const std::vector<std::uint32_t> both{20, 50};
+    CHECK(merchantDiscount(rules, {.level = 3, .mastery = Mastery::Expert}, both) == 67);
+    // Two of the same profession count once; others add nothing.
+    const std::vector<std::uint32_t> twice{20, 20, 1};
+    CHECK(merchantDiscount(rules, {.level = 1, .mastery = Mastery::Basic}, twice) == 22);
 }
 
 TEST_CASE("trade: a shop asks value × multiplier less the discount, not below the value") {

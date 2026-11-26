@@ -7,6 +7,7 @@
 #include <cmath>
 #include <format>
 #include <string>
+#include <system_error>
 
 namespace mm6r::rules {
 
@@ -66,6 +67,21 @@ Result<void> readTrade(const nlohmann::json& root, std::string_view source, Trad
             return makeError("three whole numbers are required", at + "trade.merchant.perLevel");
         }
         out.merchantPerLevel.at(i) = (*perLevel)[i].get<int>();
+    }
+    if (const auto hirelings = merchant.value()->find("hirelings"); hirelings != merchant.value()->end()) {
+        if (!hirelings->is_object()) {
+            return makeError("an object is required", at + "trade.merchant.hirelings");
+        }
+        for (const auto& [named, bonus] : hirelings->items()) {
+            std::uint32_t profession = 0;
+            const auto* const end = named.data() + named.size();
+            const auto [stop, error] = std::from_chars(named.data(), end, profession);
+            if (error != std::errc() || stop != end || !bonus.is_number_integer()) {
+                return makeError("a profession's number and a whole number are required",
+                                 std::format("{}trade.merchant.hirelings.{}", at, named));
+            }
+            out.merchantHirelings.emplace_back(profession, bonus.get<int>());
+        }
     }
     const auto value = wholeAt(t, "bonusValuePerStrength", 0, at + "trade");
     if (!value) {
@@ -173,12 +189,19 @@ Result<void> readTeachers(const nlohmann::json& root, std::string_view source, T
 
 } // namespace
 
-int merchantDiscount(const TradeRules& rules, SkillLevel merchant) noexcept {
-    if (merchant.mastery == Mastery::None) {
+int merchantDiscount(const TradeRules& rules, SkillLevel merchant,
+                     std::span<const std::uint32_t> hired) noexcept {
+    int level = merchant.mastery == Mastery::None ? 0 : merchant.level;
+    for (const auto& [profession, bonus] : rules.merchantHirelings) {
+        if (std::ranges::find(hired, profession) != hired.end()) {
+            level += bonus;
+        }
+    }
+    if (level == 0) {
         return 0;
     }
-    const auto factor = rules.merchantPerLevel.at(static_cast<std::size_t>(merchant.mastery) - 1);
-    return rules.merchantBase + (merchant.level * factor);
+    const auto mastery = std::max(static_cast<std::size_t>(merchant.mastery), std::size_t{1});
+    return rules.merchantBase + (level * rules.merchantPerLevel.at(mastery - 1));
 }
 
 int itemValue(const TradeRules& rules, int baseValue, int bonusStrength) noexcept {
