@@ -61,6 +61,7 @@ enum class Key {
     X,
     Y,
     Z,
+    F6,
     F11,
 };
 
@@ -90,7 +91,7 @@ struct Event {
 };
 
 // The key of a name in key settings and --press: a letter ("F"), Tab,
-// Enter, Escape, Space, CapsLock, F11, Left, Right, Up, Down; nullopt for any other.
+// Enter, Escape, Space, CapsLock, F6, F11, Left, Right, Up, Down; nullopt for any other.
 [[nodiscard]] std::optional<Key> keyNamed(std::string_view name);
 // The name of `key` as keyNamed reads it; empty for a key without one.
 [[nodiscard]] std::string_view nameOf(Key key);
@@ -98,6 +99,9 @@ struct Event {
 // Next pending event of the application, if any. Never blocks. Requires a
 // live Platform.
 std::optional<Event> pollEvent();
+
+// The directory of the program (requires a live Platform); empty if unknown.
+[[nodiscard]] std::string programDirectory();
 
 // Native handles the renderer needs to create its swap chain.
 struct NativeWindow {

@@ -8,12 +8,14 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <format>
 #include <fstream>
 #include <initializer_list>
 #include <iterator>
 #include <map>
 #include <memory>
+#include <numbers>
 #include <random>
 #include <span>
 #include <string>
@@ -218,6 +220,10 @@ std::string timeText(const game::GameClock::Date& date, const data::NumberedText
 InGame::InGame(const assets::AssetCatalog& catalog, const game::MapSource& maps,
                const rules::Movement& movement, const rules::Travel& travel, const rules::Clock& clock)
     : m_catalog(&catalog), m_maps(&maps), m_world(maps, travel, clock), m_movement(movement) {}
+
+void InGame::setTicks(std::uint64_t ticks) {
+    m_world.clock().setTicks(ticks);
+}
 
 void InGame::placeParty(Vec3 position, float yaw) {
     m_world.placeParty({.position = position, .yaw = yaw});
@@ -1907,6 +1913,20 @@ bool InGame::handleEvent(const platform::Event& event) {
     using Type = platform::Event::Type;
     if (m_controls.keys().fullscreen.pressedBy(event)) {
         m_fullscreenAsked = true;
+        return true;
+    }
+    if (m_controls.keys().spot.pressedBy(event)) {
+        constexpr float kAngleUnitsPerTurn = 2048.0f;
+        const auto& party = m_world.party();
+        const auto turn = std::fmod((party.yaw / (2.0f * std::numbers::pi_v<float>)) + 1.0f, 1.0f);
+        m_spot = std::format("--map={} --at={},{},{},{} --ticks={}", m_world.mapFile(),
+                             std::lround(party.position.x), std::lround(party.position.y),
+                             std::lround(party.position.z), std::lround(turn * kAngleUnitsPerTurn),
+                             m_world.clock().ticks());
+        if (m_characterWindow) {
+            m_message = m_characterWindow->strings().get("spot.noted");
+            m_messageSeconds = kMessageSeconds;
+        }
         return true;
     }
     // In free look the pointer is the cross in the middle: where the mouse

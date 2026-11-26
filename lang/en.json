@@ -4,5 +4,8 @@
   },
   "house": {
     "back": "Back"
+  },
+  "spot": {
+    "noted": "The place is noted"
   }
 }

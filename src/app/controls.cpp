@@ -128,6 +128,7 @@ core::Result<ControlKeys> parseControlKeys(std::string_view json, std::string_vi
              std::pair{"mapBook", &keys.mapBook},
              std::pair{"rest", &keys.rest},
              std::pair{"fullscreen", &keys.fullscreen},
+             std::pair{"spot", &keys.spot},
          }) {
         const auto it = parsed.find(name);
         if (it == parsed.end()) {

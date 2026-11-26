@@ -61,6 +61,7 @@ struct ControlKeys {
     Binding mapBook = Binding::ofKey(platform::Key::M);         // the book of the map, open and shut
     Binding rest = Binding::ofKey(platform::Key::R);            // wait a day (until the rest window)
     Binding fullscreen = Binding::ofKey(platform::Key::F11);    // full screen and back
+    Binding spot = Binding::ofKey(platform::Key::F6);           // note where the party is (checks)
 };
 
 // The bindings of a JSON object of command names (the fields of

@@ -47,6 +47,7 @@ struct Arguments {
     std::vector<platform::Event> press;           // pressed once the game has started (checks)
     std::filesystem::path shot;                   // a frame saved there, then the game quits (checks)
     std::optional<std::array<int, 4>> at;         // x, y, z and yaw (2048 a turn) to stand at (checks)
+    std::optional<std::uint64_t> ticks;           // the time to start at, as the saves count it (checks)
     bool valid = true;
 };
 
@@ -95,6 +96,7 @@ Arguments parseArguments(int argc, char** argv) {
     constexpr std::string_view kPressOption = "--press=";
     constexpr std::string_view kShotOption = "--shot=";
     constexpr std::string_view kAtOption = "--at=";
+    constexpr std::string_view kTicksOption = "--ticks=";
     Arguments result;
     for (const char* arg : std::span<char*>(argv, static_cast<std::size_t>(argc)).subspan(1)) {
         const std::string_view text(arg);
@@ -111,6 +113,12 @@ Arguments parseArguments(int argc, char** argv) {
         } else if (text.starts_with(kAtOption)) {
             result.at = parsePlace(text.substr(kAtOption.size()));
             result.valid = result.valid && result.at.has_value();
+        } else if (text.starts_with(kTicksOption)) {
+            const auto digits = text.substr(kTicksOption.size());
+            std::uint64_t ticks = 0;
+            const auto [end, error] = std::from_chars(digits.data(), digits.data() + digits.size(), ticks);
+            result.valid = result.valid && error == std::errc{} && end == digits.data() + digits.size();
+            result.ticks = ticks;
         } else if (!result.gameDir && !text.starts_with("-")) {
             result.gameDir = std::filesystem::path(text);
         } else {
@@ -154,7 +162,7 @@ int run(int argc, char** argv) {
     const auto gameDir = args.gameDir ? args.gameDir : dataPathVariable();
     if (!args.valid || !gameDir) {
         log->critical("usage: mm6r [--map=<file.odm|file.blv>] [--party=<save.mm6>] [--press=<keys>] "
-                      "[--shot=<file.png>] <game dir> (or set MM6R_DATA_PATH)");
+                      "[--shot=<file.png>] [--at=x,y,z,yaw] [--ticks=<n>] <game dir> (or set MM6R_DATA_PATH)");
         return 2;
     }
     // The rules of the source tree until the game is packaged (M14).
@@ -268,6 +276,13 @@ int run(int argc, char** argv) {
             static_cast<float>(at[3]) * 2.0f * std::numbers::pi_v<float> / kAngleUnitsPerTurn);
     }
 
+    if (args.ticks) {
+        game.value()->setTicks(*args.ticks);
+    }
+    // F6 notes where the party is: a line of options to start there again,
+    // added to mm6r-spot.txt beside the program (checks).
+    const auto spotFile = std::filesystem::path(platform::programDirectory()) / "mm6r-spot.txt";
+
     auto last = std::chrono::steady_clock::now();
     const auto started = last;
     bool running = true;
@@ -321,6 +336,14 @@ int run(int argc, char** argv) {
         last = now;
         if (auto updated = game.value()->update(delta); !updated) {
             return fail(updated.error());
+        }
+        if (auto spot = game.value()->takeSpot()) {
+            if (!args.party.empty()) {
+                *spot += std::format(" --party={}", args.party.generic_string());
+            }
+            std::ofstream out(spotFile, std::ios::app);
+            out << *spot << '\n';
+            log->info("spot noted in {}: {}", spotFile.generic_string(), *spot);
         }
         if (game.value()->takeFullscreen()) {
             fullscreen = !fullscreen;

@@ -116,6 +116,8 @@ Key translateKey(SDL_Keycode key) {
         return Key::Y;
     case SDLK_Z:
         return Key::Z;
+    case SDLK_F6:
+        return Key::F6;
     case SDLK_F11:
         return Key::F11;
     default:
@@ -202,7 +204,7 @@ std::optional<Event> translate(const SDL_Event& event) {
 } // namespace
 
 // The names of the keys in ui/controls.json.
-constexpr std::array<std::pair<std::string_view, Key>, 27> kNames = {{
+constexpr std::array<std::pair<std::string_view, Key>, 28> kNames = {{
     {"A", Key::A},         {"C", Key::C},           {"D", Key::D},
     {"E", Key::E},         {"F", Key::F},           {"G", Key::G},
     {"Q", Key::Q},         {"R", Key::R},           {"S", Key::S},
@@ -210,7 +212,7 @@ constexpr std::array<std::pair<std::string_view, Key>, 27> kNames = {{
     {"Y", Key::Y},         {"Z", Key::Z},           {"Tab", Key::Tab},
     {"Enter", Key::Enter}, {"Escape", Key::Escape}, {"Space", Key::Space},
     {"Left", Key::Left},   {"Right", Key::Right},   {"CapsLock", Key::CapsLock},
-    {"Up", Key::Up},       {"Down", Key::Down},     {"F11", Key::F11},
+    {"Up", Key::Up},       {"Down", Key::Down},     {"F6", Key::F6},  {"F11", Key::F11},
     {"J", Key::J},         {"M", Key::M},           {"N", Key::N},
 }};
 
@@ -230,6 +232,11 @@ std::optional<Key> keyNamed(std::string_view name) {
         }
     }
     return std::nullopt;
+}
+
+std::string programDirectory() {
+    const char* base = SDL_GetBasePath();
+    return base != nullptr ? std::string(base) : std::string();
 }
 
 std::optional<Event> pollEvent() {

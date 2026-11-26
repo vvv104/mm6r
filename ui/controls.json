@@ -16,5 +16,6 @@
   "notesBook": "N",
   "mapBook": "M",
   "rest": "R",
-  "fullscreen": "F11"
+  "fullscreen": "F11",
+  "spot": "F6"
 }

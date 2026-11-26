@@ -164,6 +164,7 @@ TEST_CASE("Controls: the keys of the commands from JSON") {
     CHECK(k.forward.pressedBy(key(Key::W, true)));
     CHECK(k.forward.pressedBy(key(Key::Up, true)));
     CHECK(k.fullscreen.pressedBy(key(Key::F11, true)));
+    CHECK(k.spot.pressedBy(key(Key::F6, true)));
     CHECK(k.nextCharacter.pressedBy(key(Key::Tab, true)));
     CHECK(k.characterWindow.pressedBy(key(Key::C, true)));
     CHECK(k.rest.pressedBy(key(Key::R, true)));
