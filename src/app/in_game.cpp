@@ -1441,6 +1441,10 @@ std::string InGame::lessonNotice() const {
            std::string(text.at(kNothingFurtherText));
 }
 
+bool InGame::overWorld() const {
+    return m_world.leaving() || m_world.hirelingTalked().has_value();
+}
+
 const game::Hireling* InGame::hirelingTalked() const {
     const auto place = m_world.hirelingTalked();
     if (!place || *place >= m_world.roster().hirelings.size()) {
@@ -2018,7 +2022,12 @@ bool InGame::handleEvent(const platform::Event& event) {
             shopClick();
             return true;
         }
-        if (hit.kind == HouseHit::Kind::Choice && hit.index < list.size()) {
+        // A passage asked passes on a click anywhere but Cancel and the
+        // faces (the user's choice).
+        const bool passage = m_world.leaving() || m_world.atEntrance();
+        if (passage && hit.kind != HouseHit::Kind::Exit && !list.empty()) {
+            pick(list.front());
+        } else if (hit.kind == HouseHit::Kind::Choice && hit.index < list.size()) {
             pick(list[hit.index]);
         } else if (hit.kind == HouseHit::Kind::Portrait && persons().size() > 1) {
             m_person = hit.index;
@@ -2104,7 +2113,9 @@ core::Result<void> InGame::update(float seconds) {
         m_shopMode = ShopMode::None;
         m_houseScreen.reset();
         m_screenHouse = 0;
-    } else if (!m_houseScreen || m_screenHouse != house->number) {
+        m_screenHireling.reset();
+    } else if (!m_houseScreen || m_screenHouse != house->number ||
+               m_screenHireling != m_world.hirelingTalked()) {
         // Its video and panel, and the portraits of the people in it.
         const auto* picture = m_housePictures.of(house->picture);
         std::vector<std::string> portraits;
@@ -2116,6 +2127,7 @@ core::Result<void> InGame::update(float seconds) {
         m_person = Choice::kNobody;
         m_choice = 0;
         m_screenHouse = house->number;
+        m_screenHireling = m_world.hirelingTalked();
     }
     if (m_houseScreen) {
         if (auto played = m_houseScreen->update(seconds); !played) {
@@ -2224,7 +2236,7 @@ HouseContent InGame::houseContent(const std::vector<Choice>& list) {
     if (enteredRow || walk) {
         content.name = std::string(m_catalog->mapStats().nameOf(m_world.passageTarget()).value_or(""));
     }
-    content.overWorld = m_world.leaving() || m_world.hirelingTalked().has_value();
+    content.overWorld = overWorld();
     const auto people = persons();
     const auto person = talkingTo();
     const bool proprietor = person != Choice::kNobody && people[person].npc == nullptr;
@@ -2305,8 +2317,8 @@ void InGame::draw(IVec2 viewport, IVec2 origin) {
     }
     // A house's screen replaces the view of the world while the party is in it.
     // The party is at the bottom of every screen, in houses too.
-    // The way out of a dungeon is asked over the view of it.
-    if (m_world.leaving()) {
+    // The way out of a dungeon and a hireling's talk are over the view of it.
+    if (overWorld()) {
         m_view->draw(m_camera, viewport, m_mapSeconds, m_world.clock().hour(), m_options);
     }
     if (m_world.house() != nullptr && m_houseScreen && m_font) {

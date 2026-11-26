@@ -179,6 +179,9 @@ private:
     [[nodiscard]] std::string joinWords(const data::Npc& npc, bool benefit) const;
     void hire(Choice::Hire step);
     [[nodiscard]] const game::Hireling* hirelingTalked() const;
+    // Whether the house's screen is over the view of the world: the way out
+    // asked, a hireling talked to.
+    [[nodiscard]] bool overWorld() const;
     // The name of the skill `key` (GLOBAL.TXT); the key itself without one.
     [[nodiscard]] std::string skillName(std::string_view key) const;
     void drawShop(IVec2 viewport);
@@ -265,6 +268,7 @@ private:
     render::Texture m_fontTexture;
     std::unique_ptr<HouseScreen> m_houseScreen; // while the party is in a house
     std::uint32_t m_screenHouse = 0;            // the house it shows
+    std::optional<std::size_t> m_screenHireling; // the hireling it shows
     std::size_t m_person = Choice::kNobody;     // of several people, the one picked
     bool m_fullscreenAsked = false;
     float m_displayScale = 1.0f;
