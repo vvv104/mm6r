@@ -54,8 +54,8 @@ Drink drink(const TavernRules& rules, const Random& random) {
     }
     if (random(4) == 1) {
         out.statistic = kRaised.at(random(kRaised.size()));
-        out.gain = rules.gain[0] +
-                   static_cast<int>(random(static_cast<std::size_t>(rules.gain[1] - rules.gain[0] + 1)));
+        const int span = rules.gain[1] - rules.gain[0] + 1;
+        out.gain = rules.gain[0] + static_cast<int>(random(static_cast<std::size_t>(span)));
     }
     return out;
 }
