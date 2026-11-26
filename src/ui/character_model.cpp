@@ -148,7 +148,7 @@ struct Model {
 Bindings characterBindings(const rules::CharacterRules& rules, const data::ItemTable& items,
                            const rules::Character& character, int year, const CharacterTexts& texts,
                            int lowPercent) {
-    const auto effects = rules::collectEffects(rules, items, character);
+    const auto effects = rules::collectEffects(rules, items, character, year);
     auto model = std::make_shared<Model>();
     model->global = texts.global;
     auto& v = model->values;

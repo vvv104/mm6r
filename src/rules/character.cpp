@@ -39,7 +39,9 @@ ItemUse useOf(const data::Item& item) {
     if (equalsIgnoringCase(stat, "Missile")) {
         return ItemUse::Missile;
     }
-    for (const std::string_view worn : {"Armor", "Shield", "Helm", "Belt", "Cloak", "Gauntlets", "Boots"}) {
+    // What adds its numbers to the armor class (read from the exe: rings and amulets too).
+    for (const std::string_view worn :
+         {"Armor", "Shield", "Helm", "Belt", "Cloak", "Gauntlets", "Boots", "Ring", "Amulet"}) {
         if (equalsIgnoringCase(stat, worn)) {
             return ItemUse::Worn;
         }
@@ -111,7 +113,7 @@ struct Worn {
 
 Worn wornIn(const data::ItemTable& items, const Character& character, EquipmentSlot slot) {
     const auto* item = character.equipped(slot);
-    if (item == nullptr) {
+    if (item == nullptr || (item->flags & kBroken) != 0) {
         return {};
     }
     const auto* kind = items.find(item->number);
@@ -155,7 +157,7 @@ ItemBonuses bonusesOf(const ItemBonusRules& rules, const Character& character) {
     ItemBonuses out;
     for (std::size_t slot = 0; slot < kEquipmentSlots; ++slot) {
         const auto* item = character.equipped(static_cast<EquipmentSlot>(slot));
-        if (item == nullptr) {
+        if (item == nullptr || (item->flags & kBroken) != 0) {
             continue;
         }
         if (item->bonus > 0 && static_cast<std::size_t>(item->bonus) <= rules.standard.size()) {
@@ -182,7 +184,7 @@ const CharacterItem* Character::equipped(EquipmentSlot slot) const noexcept {
 }
 
 EffectSummary collectEffects(const CharacterRules& rules, const data::ItemTable& items,
-                             const Character& character) {
+                             const Character& character, int year) {
     EffectSummary out;
     std::array<bool, kConditions> active{};
     for (std::size_t i = 0; i < kConditions; ++i) {
@@ -194,11 +196,15 @@ EffectSummary collectEffects(const CharacterRules& rules, const data::ItemTable&
                                         : nullptr;
     // The bonuses of worn items add to both columns, after the condition (measured).
     const auto bonuses = bonusesOf(rules.itemBonuses, character);
+    // As now: the base by the percent of the age, then of the condition,
+    // each rounded down, then the bonuses (read from the exe).
+    const int years = age(character, year);
     for (std::size_t s = 0; s < kStatistics; ++s) {
         const auto base = character.statistics[s];
         const auto percent = condition != nullptr ? condition->statisticPercents[s] : 100;
+        const auto aged = base * rules.age.percentOf(static_cast<Statistic>(s), years) / 100;
         out.baseStatistics[s] = base + bonuses.statistics[s];
-        out.statistics[s] = (base * percent / 100) + character.statisticBonuses[s] + bonuses.statistics[s];
+        out.statistics[s] = (aged * percent / 100) + character.statisticBonuses[s] + bonuses.statistics[s];
     }
     const auto effect = [&](Statistic s) {
         return rules.effectOf(out.statistics[static_cast<std::size_t>(s)]);
@@ -209,11 +215,17 @@ EffectSummary collectEffects(const CharacterRules& rules, const data::ItemTable&
     if (character.classLine < rules.classes.size()) {
         const auto& line = rules.classes[character.classLine];
         out.fullHitPoints =
-            rules.hitPoints(line, character.tier, out.level, out.statistics, character.skills) +
-            bonuses.hitPoints;
-        out.fullSpellPoints =
-            rules.spellPoints(line, character.tier, out.level, out.statistics, character.skills) +
-            bonuses.spellPoints;
+            atLeast(rules.limits.minimumHitPoints,
+                    rules.hitPoints(line, character.tier, out.level, out.statistics, character.skills) +
+                        bonuses.hitPoints);
+        // A class without spell points gets none from items either; the
+        // bound comes after them (read from the exe).
+        out.fullSpellPoints = line.spellStatistics.empty()
+                                  ? 0
+                                  : atLeast(rules.limits.minimumSpellPoints,
+                                            rules.spellPoints(line, character.tier, out.level, out.statistics,
+                                                              character.skills) +
+                                                bonuses.spellPoints);
     }
 
     // Melee: the weapon in the main hand, or none.
@@ -225,9 +237,9 @@ EffectSummary collectEffects(const CharacterRules& rules, const data::ItemTable&
     if (armed) {
         out.attack += skillBonus(rules, character, weaponSkill, &SkillDef::attack) + weapon.kind->mod2;
         auto dice = diceOf(weapon.kind->mod1);
-        if (weaponUse == ItemUse::MeleeOneOrTwoHands &&
+        if (weaponSkill != nullptr && weaponSkill->key == rules.limits.extraDiceSkill &&
             character.equipped(EquipmentSlot::OffHand) == nullptr) {
-            dice.count += rules.limits.twoHandedExtraDice;
+            dice.count += rules.limits.extraDice;
         }
         const auto add =
             weapon.kind->mod2 + skillBonus(rules, character, weaponSkill, &SkillDef::damage) +
@@ -271,8 +283,9 @@ EffectSummary collectEffects(const CharacterRules& rules, const data::ItemTable&
             armorClass += skillBonus(rules, character, skillOf(rules, *worn.kind), &SkillDef::armorClass);
         }
     }
+    // Each column bounded with what is in it (read from the exe).
     out.baseArmorClass = atLeast(rules.limits.minimumArmorClass, armorClass);
-    out.armorClass = out.baseArmorClass + character.armorClassBonus;
+    out.armorClass = atLeast(rules.limits.minimumArmorClass, armorClass + character.armorClassBonus);
 
     for (std::size_t i = 0; i < out.resistances.size(); ++i) {
         out.baseResistances[i] = character.resistances[i] + bonuses.resistances.at(i);

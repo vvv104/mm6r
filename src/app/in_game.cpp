@@ -351,9 +351,10 @@ void InGame::drawParty(IVec2 viewport) {
             (*hud)[key].clear();
         }
     }
-    const ui::Bindings bindings =
-        [hud, party = ui::partyBindings(m_characterRules, m_maps->items(), m_world.roster(), m_creationRules,
-                                        m_character)](std::string_view path) -> std::optional<std::string> {
+    const ui::Bindings bindings = [hud, party = ui::partyBindings(m_characterRules, m_maps->items(),
+                                                                  m_world.roster(), m_creationRules,
+                                                                  m_character, m_world.clock().date().year)](
+                                      std::string_view path) -> std::optional<std::string> {
         if (const auto found = hud->find(path); found != hud->end()) {
             return found->second;
         }
@@ -927,7 +928,8 @@ void InGame::templeService(Choice::Service service) {
     party.gold -= price;
     if (service == Choice::Service::Heal) {
         auto& character = party.characters[m_world.selected()];
-        const auto effects = rules::collectEffects(m_characterRules, m_maps->items(), character);
+        const auto effects =
+            rules::collectEffects(m_characterRules, m_maps->items(), character, m_world.clock().date().year);
         rules::heal(m_temples, house->number, character, effects.fullHitPoints, effects.fullSpellPoints);
     } else {
         party.reputation = rules::donatedReputation(m_temples, house->number, party.reputation);
@@ -1100,7 +1102,8 @@ std::vector<InGame::Choice> InGame::choices() const {
         const auto& party = m_world.roster();
         if (m_world.selected() < party.characters.size()) {
             const auto& character = party.characters[m_world.selected()];
-            const auto effects = rules::collectEffects(m_characterRules, m_maps->items(), character);
+            const auto effects = rules::collectEffects(m_characterRules, m_maps->items(), character,
+                                                       m_world.clock().date().year);
             if (rules::offersHealing(m_temples, house->number, character, effects.fullHitPoints,
                                      effects.fullSpellPoints)) {
                 list.push_back({.label = std::format("{} {} {}", m_maps->text().at(kHealText), healPrice(),
@@ -1195,20 +1198,22 @@ void InGame::trainSelected() {
     auto& character = party.characters[m_world.selected()];
     rules::train(m_trade, character);
     // Measured: a character trained has full hit and spell points.
-    const auto effects = rules::collectEffects(m_characterRules, m_maps->items(), character);
+    const auto effects =
+        rules::collectEffects(m_characterRules, m_maps->items(), character, m_world.clock().date().year);
     character.hitPoints = effects.fullHitPoints;
     character.spellPoints = effects.fullSpellPoints;
 }
 
 rules::TeacherAsker InGame::teacherAsker(const rules::Character& character, rules::SkillLevel skill) const {
-    rules::TeacherAsker asker{
-        .skill = skill,
-        .classKey = {},
-        .awards = character.awards,
-        .statistics = rules::collectEffects(m_characterRules, m_maps->items(), character).statistics,
-        .carried = {},
-        .reputation = m_world.roster().reputation,
-        .partyExperience = 0};
+    rules::TeacherAsker asker{.skill = skill,
+                              .classKey = {},
+                              .awards = character.awards,
+                              .statistics = rules::collectEffects(m_characterRules, m_maps->items(),
+                                                                  character, m_world.clock().date().year)
+                                                .statistics,
+                              .carried = {},
+                              .reputation = m_world.roster().reputation,
+                              .partyExperience = 0};
     if (character.classLine < m_characterRules.classes.size()) {
         asker.classKey = m_characterRules.classes[character.classLine].tiers.at(
             static_cast<std::size_t>(std::clamp(character.tier, 0, 2)));

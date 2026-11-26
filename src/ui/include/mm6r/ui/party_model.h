@@ -28,6 +28,6 @@ namespace mm6r::ui {
 //   party.food, party.gold
 [[nodiscard]] Bindings partyBindings(const rules::CharacterRules& rules, const data::ItemTable& items,
                                      const game::Party& party, const rules::PartyCreationRules& creation,
-                                     std::size_t selected);
+                                     std::size_t selected, int year);
 
 } // namespace mm6r::ui

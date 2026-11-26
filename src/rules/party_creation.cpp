@@ -274,7 +274,7 @@ std::array<Character, 4> PartyCreation::make(int year, const std::function<std::
         c.items.resize(kItemSlots);
         c.birthYear = year - between(m_creation.ages);
         c.experience = between(m_creation.experience);
-        const auto effects = collectEffects(*m_rules, items, c);
+        const auto effects = collectEffects(*m_rules, items, c, year);
         c.hitPoints = effects.fullHitPoints;
         c.spellPoints = effects.fullSpellPoints;
     }

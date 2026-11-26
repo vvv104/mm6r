@@ -360,7 +360,8 @@ Result<void> readLimits(const nlohmann::json& root, std::string_view source, Cha
     }
     for (const auto& [name, out] : {std::pair{"minimumDamage", &limits.minimumDamage},
                                     std::pair{"minimumArmorClass", &limits.minimumArmorClass},
-                                    std::pair{"minimumSpellPoints", &limits.minimumSpellPoints}}) {
+                                    std::pair{"minimumSpellPoints", &limits.minimumSpellPoints},
+                                    std::pair{"minimumHitPoints", &limits.minimumHitPoints}}) {
         const auto value = entry->find(name);
         if (value == entry->end()) {
             continue;
@@ -370,12 +371,43 @@ Result<void> readLimits(const nlohmann::json& root, std::string_view source, Cha
         }
         *out = value->get<int>();
     }
-    const auto dice = entry->find("twoHandedExtraDice");
+    const auto dice = entry->find("extraDice");
     if (dice != entry->end()) {
-        if (!dice->is_number_unsigned()) {
-            return makeError("a whole number is required", at + ".twoHandedExtraDice");
+        if (!dice->is_object() || !dice->contains("count") || !(*dice)["count"].is_number_unsigned() ||
+            !dice->contains("skill") || !(*dice)["skill"].is_string()) {
+            return makeError("count and skill are required", at + ".extraDice");
         }
-        limits.twoHandedExtraDice = dice->get<int>();
+        limits.extraDice = (*dice)["count"].get<int>();
+        limits.extraDiceSkill = (*dice)["skill"].get<std::string>();
+    }
+    return {};
+}
+
+// `characterAge`; may be absent.
+Result<void> readAge(const nlohmann::json& root, std::string_view source, AgeEffects& age) {
+    const auto entry = root.find("characterAge");
+    if (entry == root.end()) {
+        return {};
+    }
+    const auto at = std::format("{}: characterAge", source);
+    if (!entry->is_object() || !entry->contains("bands") || !(*entry)["bands"].is_array() ||
+        !entry->contains("percents") || !(*entry)["percents"].is_object()) {
+        return makeError("bands and percents are required", at);
+    }
+    for (const auto& band : (*entry)["bands"]) {
+        if (!band.is_number_integer()) {
+            return makeError("whole numbers are required", at + ".bands");
+        }
+        age.bands.push_back(band.get<int>());
+    }
+    for (const auto& [key, list] : (*entry)["percents"].items()) {
+        const auto statistic = statisticOf(key);
+        if (!statistic || !list.is_array() || list.size() != age.bands.size() + 1 ||
+            !std::ranges::all_of(list, [](const nlohmann::json& p) { return p.is_number_integer(); })) {
+            return makeError("a statistic and a percent a band, and one past the last, are required",
+                             std::format("{}.percents.{}", at, key));
+        }
+        age.percents.at(static_cast<std::size_t>(*statistic)) = list.get<std::vector<int>>();
     }
     return {};
 }
@@ -521,9 +553,20 @@ int CharacterRules::spellPoints(const ClassLineDef& line, int tier, int level, c
     for (const auto statistic : line.spellStatistics) {
         effect += effectOf(statistics[static_cast<std::size_t>(statistic)]);
     }
-    const auto points = sumOfPoints(line.spellPoints, tier, level, effect) +
-                        skillPoints(line.spellPoints, ClassPointsBonus::Target::SpellPoints, tier, known);
-    return limits.minimumSpellPoints ? std::max(points, *limits.minimumSpellPoints) : points;
+    return sumOfPoints(line.spellPoints, tier, level, effect) +
+           skillPoints(line.spellPoints, ClassPointsBonus::Target::SpellPoints, tier, known);
+}
+
+int AgeEffects::percentOf(Statistic statistic, int age) const noexcept {
+    const auto& byBand = percents.at(static_cast<std::size_t>(statistic));
+    if (byBand.empty()) {
+        return 100;
+    }
+    std::size_t band = 0;
+    while (band < bands.size() && age >= bands[band]) {
+        ++band;
+    }
+    return byBand.at(std::min(band, byBand.size() - 1));
 }
 
 std::optional<std::size_t> CharacterRules::mainCondition(std::span<const bool> active) const {
@@ -576,6 +619,9 @@ Result<CharacterRules> parseCharacterRules(std::string_view json, std::string_vi
     }
     if (auto read = readLimits(root, source, rules.limits); !read) {
         return read.error();
+    }
+    if (auto aged = readAge(root, source, rules.age); !aged) {
+        return aged.error();
     }
     if (auto read = readItemBonuses(root, source, rules.itemBonuses); !read) {
         return read.error();

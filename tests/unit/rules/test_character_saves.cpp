@@ -236,7 +236,7 @@ TEST_CASE("saves: the character window of the original" *
         const auto character =
             mm6r::rules::importCharacter(party->second.characters[window.character], rules.value());
         REQUIRE(character.ok());
-        const auto effects = mm6r::rules::collectEffects(rules.value(), items, character.value());
+        const auto effects = mm6r::rules::collectEffects(rules.value(), items, character.value(), 1165);
         check(window.fullHitPoints, effects.fullHitPoints, "full HP");
         check(window.fullSpellPoints, effects.fullSpellPoints, "full SP");
         check(window.armorClass, effects.armorClass, "armor class");

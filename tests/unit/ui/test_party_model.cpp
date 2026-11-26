@@ -27,7 +27,7 @@ TEST_CASE("partyBindings gives the portraits and bars of the party") {
     c.statistics = {13, 13, 13, 13, 13, 13, 13};
     c.hitPoints = 11;
     c.spellPoints = 13;
-    const auto bind = mm6r::ui::partyBindings(rules, items, party, creation, 1);
+    const auto bind = mm6r::ui::partyBindings(rules, items, party, creation, 1, 20); // born in year 0: young
     const auto get = [&](const char* path) { return bind(path).value_or("<none>"); };
     CHECK(get("party.1.present") == "1");
     CHECK(get("party.1.face") == "girlb01");

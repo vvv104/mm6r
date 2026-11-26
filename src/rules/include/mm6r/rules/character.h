@@ -121,9 +121,10 @@ struct EffectSummary {
 };
 
 // Everything that follows from `character` under `rules`, with the items
-// of `items` (ITEMS.TXT).
+// of `items` (ITEMS.TXT), in the game's `year` (its age weighs on its
+// statistics; read from the exe). A broken item gives nothing.
 [[nodiscard]] EffectSummary collectEffects(const CharacterRules& rules, const data::ItemTable& items,
-                                           const Character& character);
+                                           const Character& character, int year);
 
 // Whether `character` can act under `rules` (no condition that keeps it
 // from acting; recovery after an action is to come with combat, M8).

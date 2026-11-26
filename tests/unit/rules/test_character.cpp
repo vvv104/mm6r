@@ -21,6 +21,8 @@ using mm6r::rules::Statistic;
 
 namespace {
 
+constexpr int kYear = 20; // those made here are born in year 0: young
+
 // A few items of the kinds the rules tell apart (the numbers are made up).
 mm6r::data::ItemTable testItems() {
     const auto table =
@@ -31,7 +33,8 @@ mm6r::data::ItemTable testItems() {
                                     "4\td\tMail\t1\tArmor\tChain\t8\t2\r\n"
                                     "5\te\tBoard\t1\tShield\tShield\t4\t0\r\n"
                                     "6\tf\tRay\t1\tWeapon\tBlaster\t3d5\t8\r\n"
-                                    "7\tg\tBand\t1\tRing\tMisc\t0\t0\r\n",
+                                    "7\tg\tBand\t1\tRing\tMisc\t0\t0\r\n"
+                                    "8\th\tCharm\t1\tAmulet\tMisc\t3\t1\r\n",
                                     "ITEMS.TXT")
             .value();
     return mm6r::data::ItemTable::parse(table);
@@ -68,7 +71,7 @@ TEST_CASE("collectEffects: attack, damage and armor class of what is held and wo
     learn(rules, c, "sword", 3, Mastery::Basic);
     learn(rules, c, "chain", 2, Mastery::Expert);
     learn(rules, c, "shield", 2, Mastery::Master);
-    const auto e = collectEffects(rules, items, c);
+    const auto e = collectEffects(rules, items, c, kYear);
     CHECK(e.attack == 3 + 2);
     CHECK(e.damage.minimum == 3 + 2);
     CHECK(e.damage.maximum == 9 + 2);
@@ -84,12 +87,12 @@ TEST_CASE("collectEffects: a weapon for one or two hands gets a die with the oth
     const auto items = testItems();
     auto twoHands = paladin(rules, {{EquipmentSlot::MainHand, 2}});
     learn(rules, twoHands, "spear", 4, Mastery::Master);
-    const auto e = collectEffects(rules, items, twoHands);
+    const auto e = collectEffects(rules, items, twoHands, kYear);
     CHECK(e.damage.minimum == 3 + 4);
     CHECK(e.damage.maximum == 18 + 4);
     CHECK(e.armorClass == 4); // the spear's skill at Master
     const auto oneHand = paladin(rules, {{EquipmentSlot::MainHand, 2}, {EquipmentSlot::OffHand, 5}});
-    CHECK(collectEffects(rules, items, oneHand).damage.maximum == 12);
+    CHECK(collectEffects(rules, items, oneHand, kYear).damage.maximum == 12);
 }
 
 TEST_CASE("collectEffects: Might, the bow, the blaster and no weapon") {
@@ -98,7 +101,7 @@ TEST_CASE("collectEffects: Might, the bow, the blaster and no weapon") {
     auto c = paladin(rules, {{EquipmentSlot::Bow, 3}});
     c.statistics[static_cast<std::size_t>(Statistic::Might)] = 25; // effect 5
     learn(rules, c, "bow", 2, Mastery::Basic);
-    auto e = collectEffects(rules, items, c);
+    auto e = collectEffects(rules, items, c, kYear);
     CHECK(e.damage.minimum == 5); // no weapon: Might alone
     CHECK(e.damage.maximum == 5);
     CHECK(e.shoot == 2 + 1);
@@ -107,7 +110,7 @@ TEST_CASE("collectEffects: Might, the bow, the blaster and no weapon") {
     auto gunner = paladin(rules, {{EquipmentSlot::MainHand, 6}, {EquipmentSlot::Bow, 3}});
     gunner.statistics[static_cast<std::size_t>(Statistic::Might)] = 25;
     learn(rules, gunner, "blaster", 2, Mastery::Master);
-    e = collectEffects(rules, items, gunner);
+    e = collectEffects(rules, items, gunner, kYear);
     CHECK(e.attack == (2 * 3) + 8);
     CHECK(e.damage.minimum == 3 + 8);
     CHECK(e.shoot == e.attack);
@@ -125,7 +128,7 @@ TEST_CASE("collectEffects: the main condition scales the base, the bonus comes a
     const auto weak = std::ranges::find(rules.conditions, "weak", &mm6r::rules::ConditionDef::key);
     c.conditions[static_cast<std::size_t>(insane - rules.conditions.begin())] = 1;
     c.conditions[static_cast<std::size_t>(weak - rules.conditions.begin())] = 1;
-    const auto e = collectEffects(rules, items, c);
+    const auto e = collectEffects(rules, items, c, kYear);
     REQUIRE(e.condition.has_value());
     CHECK(rules.conditions[*e.condition].key == "insane");
     CHECK(e.statistics[static_cast<std::size_t>(Statistic::Might)] == (17 * 2) + 10);
@@ -145,7 +148,7 @@ TEST_CASE("collectEffects: the bonuses of worn items add to both columns, after 
     c.items.push_back({.number = 5, .bonus = 10, .bonusStrength = 7}); // armor class, but not worn
     const auto drunk = std::ranges::find(rules.conditions, "drunk", &mm6r::rules::ConditionDef::key);
     c.conditions[static_cast<std::size_t>(drunk - rules.conditions.begin())] = 1;
-    const auto e = collectEffects(rules, items, c);
+    const auto e = collectEffects(rules, items, c, kYear);
     // Measured in the original (save "Bonuses2"): Might 17 drunk with +5 shows 13 / 22.
     CHECK(e.statistics[static_cast<std::size_t>(Statistic::Might)] == (17 / 2) + 5);
     CHECK(e.baseStatistics[static_cast<std::size_t>(Statistic::Might)] == 17 + 5);
@@ -158,10 +161,10 @@ TEST_CASE("collectEffects: the bonuses of worn items add to both columns, after 
     sober.conditions = {};
     sober.items[0].bonus = 0;
     sober.items[1].special = 0;
-    const auto plain = collectEffects(rules, items, sober);
+    const auto plain = collectEffects(rules, items, sober, kYear);
     sober.items[0].bonus = 8; // Hit Points
     sober.items[0].bonusStrength = 10;
-    CHECK(collectEffects(rules, items, sober).fullHitPoints == plain.fullHitPoints + 10);
+    CHECK(collectEffects(rules, items, sober, kYear).fullHitPoints == plain.fullHitPoints + 10);
 }
 
 TEST_CASE("importCharacter reorders the statistics of a save and reads the skills") {
@@ -223,4 +226,36 @@ TEST_CASE("Tab's order: the next who can act, left to right and round again") {
     CHECK(mm6r::rules::nextAble(party, rules, 3) == 3);
     party[3].conditions.at(conditionOf("dead")) = 1;
     CHECK_FALSE(mm6r::rules::nextAble(party, rules, 3).has_value());
+}
+
+TEST_CASE("collectEffects: what the exe does, read from it (ADR-0013)") {
+    const auto rules = mm6Rules();
+    const auto items = testItems();
+    // Age: at 55, Might 20 is 75 % of it, 15 (effect 1, not 3).
+    auto old = paladin(rules, {});
+    old.statistics[static_cast<std::size_t>(Statistic::Might)] = 20;
+    old.birthYear = 1110;
+    CHECK(collectEffects(rules, items, old, 1165).statistics[static_cast<std::size_t>(Statistic::Might)] ==
+          15);
+    CHECK(collectEffects(rules, items, old, 1150).statistics[static_cast<std::size_t>(Statistic::Might)] ==
+          20);
+    // A broken item gives nothing.
+    auto worn = paladin(rules, {{EquipmentSlot::Armor, 4}});
+    CHECK(collectEffects(rules, items, worn, kYear).armorClass == 10);
+    worn.items[0].flags = mm6r::rules::kBroken;
+    CHECK(collectEffects(rules, items, worn, kYear).armorClass == 0);
+    // An amulet adds its numbers to the armor class.
+    const auto charmed = paladin(rules, {{EquipmentSlot::Amulet, 8}});
+    CHECK(collectEffects(rules, items, charmed, kYear).armorClass == 4);
+    // The armor class bonus is bounded with it: below 0 with the bonus, 0.
+    auto bare = paladin(rules, {});
+    bare.statistics[static_cast<std::size_t>(Statistic::Speed)] = 0; // effect -6
+    bare.armorClassBonus = 3;
+    const auto e = collectEffects(rules, items, bare, kYear);
+    CHECK(e.baseArmorClass == 0);
+    CHECK(e.armorClass == 0);
+    // A Knight gets no spell points, not even of items.
+    auto knight = paladin(rules, {});
+    knight.classLine = 0;
+    CHECK(collectEffects(rules, items, knight, kYear).fullSpellPoints == 0);
 }

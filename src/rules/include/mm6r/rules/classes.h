@@ -79,9 +79,22 @@ struct ConditionDef {
 // Bounds of what the character window shows (08); without them nothing is bounded.
 struct CharacterLimits {
     std::optional<int> minimumDamage;      // each end of a damage range
-    std::optional<int> minimumArmorClass;  // before the armor class bonus
-    std::optional<int> minimumSpellPoints; // full spell points
-    int twoHandedExtraDice = 0; // added to a weapon for one or two hands held with nothing in the other
+    std::optional<int> minimumArmorClass;  // each column, the bonus in it (read from the exe)
+    std::optional<int> minimumSpellPoints; // full spell points, items in them (read from the exe)
+    std::optional<int> minimumHitPoints;   // full hit points, items in them (read from the exe)
+    // Dice added to a weapon of the skill `extraDiceSkill` held with nothing
+    // in the other hand (read from the exe: Spear).
+    int extraDice = 0;
+    std::string extraDiceSkill;
+};
+
+// What age does to the statistics (read from the exe, ADR-0013): below each
+// of `bands` (years), the percent of each statistic's base, by Statistic.
+struct AgeEffects {
+    std::vector<int> bands;
+    std::array<std::vector<int>, kStatistics> percents{}; // a percent per band, and one past the last
+
+    [[nodiscard]] int percentOf(Statistic statistic, int age) const noexcept;
 };
 
 // What a bonus of a worn item adds (08): to a statistic, the full hit or
@@ -137,6 +150,7 @@ struct CharacterRules {
     std::vector<std::size_t> conditionsUnable;  // indices of `conditions` under which one cannot act
     int goodConditionText = 0;                  // the name of no condition in GLOBAL.TXT
     CharacterLimits limits;
+    AgeEffects age;
     ItemBonusRules itemBonuses;
 
     // The main condition among those `active` (by index of `conditions`):
