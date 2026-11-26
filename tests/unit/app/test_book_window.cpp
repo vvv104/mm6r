@@ -13,7 +13,7 @@ using mm6r::app::MapView;
 
 namespace {
 
-const mm6r::rules::Exploration kRules{.cell = 512.0f, .cells = 88};
+const mm6r::rules::Exploration kRules{.cell = 512.0f, .cells = 88, .full = {}, .partial = {}};
 
 } // namespace
 
@@ -72,7 +72,7 @@ TEST_CASE("wrapWords breaks a text between words where a line would be too wide"
 }
 
 TEST_CASE("mapPlaceOf finds the place of the map under a point of the book's window") {
-    const mm6r::rules::Exploration rules{.cell = 512.0f, .cells = 88};
+    const mm6r::rules::Exploration rules{.cell = 512.0f, .cells = 88, .full = {}, .partial = {}};
     MapView view;
     view.reset(88);
     CHECK(mm6r::app::mapPlaceOf({0.5f, 0.5f}, view, rules) == Vec2(0.0f, 0.0f));

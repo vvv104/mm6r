@@ -36,6 +36,13 @@ using mm6r::game::World;
 
 namespace {
 
+// A clock that runs at the original's pace, nothing else of a calendar.
+mm6r::rules::Clock runningClock() {
+    mm6r::rules::Clock clock;
+    clock.gameSecondsPerRealSecond = 30.0f;
+    return clock;
+}
+
 constexpr mm6r::rules::Travel kTravel{.edge = 22528.0f, .arrivalInset = 512.0f};
 
 // The numbers of the items in the bag of `world`.
@@ -409,7 +416,7 @@ TEST_CASE("World stands still while paused, for as long as any reason holds") {
     FakeMaps maps;
     maps.indoorMap = doorRoom(0);
     const auto movement = mm6r::rules::Movement{};
-    World world(maps, kTravel, mm6r::rules::Clock{.gameSecondsPerRealSecond = 30.0f});
+    World world(maps, kTravel, runningClock());
     REQUIRE(world.enter("d01.blv", {}).ok());
     const auto before = world.clock().ticks();
     const mm6r::game::MotionInput forward{.forward = 1.0f};
@@ -683,7 +690,7 @@ TEST_CASE("game: the Goblinwatch quest of New Sorpigal is taken and turned in" *
 
 TEST_CASE("World moves its clock on with every step") {
     FakeMaps maps;
-    World world(maps, kTravel, mm6r::rules::Clock{.gameSecondsPerRealSecond = 30.0f});
+    World world(maps, kTravel, runningClock());
     REQUIRE(world.enter("oute3.odm", {}).ok());
     world.clock().setTime(0, 9.0f);
     for (int i = 0; i < 120; ++i) {
@@ -708,7 +715,7 @@ TEST_CASE("World runs the events of timers as the clock goes") {
     maps.scripts.emplace_back(
         "d01", mm6r::game::MapScript{.events = mm6r::data::EvtScript::parse(bytes, "d01.evt").value(),
                                      .strings = {"Zap", "Refreshing", "Full again"}});
-    World world(maps, kTravel, mm6r::rules::Clock{.gameSecondsPerRealSecond = 30.0f});
+    World world(maps, kTravel, runningClock());
     world.clock().setTime(0, 9.0f);
     REQUIRE(world.enter("d01.blv", {}).ok());
     const auto run = [&world](float seconds) {
@@ -1516,7 +1523,8 @@ TEST_CASE("World sees the outdoor map about the party with every step") {
     REQUIRE(world.step({}, mm6r::rules::Movement{}, 1.0f / 60.0f).ok());
     const auto* seen = world.explored("oute3.odm");
     REQUIRE(seen != nullptr);
-    const auto at = mm6r::game::ExploredMap::cellOf(world.party().position, {.cell = 512.0f, .cells = 88});
+    const auto at = mm6r::game::ExploredMap::cellOf(world.party().position,
+                                                    {.cell = 512.0f, .cells = 88, .full = {}, .partial = {}});
     CHECK(seen->at(at.x, at.y) == mm6r::game::ExploredMap::Seen::Fully);
     world.setExplored("outd3.odm", mm6r::game::ExploredMap(88));
     CHECK(world.explored("outd3.odm") != nullptr);

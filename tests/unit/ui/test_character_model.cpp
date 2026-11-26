@@ -31,7 +31,12 @@ TEST_CASE("characterBindings gives the texts and numbers of the character window
             .value());
     const auto strings =
         mm6r::ui::Strings::parse(R"({"character": {"notAvailable": "N/A"}})", "en.json").value();
-    CharacterTexts texts{.global = &global, .classNames = {}, .strings = &strings};
+    CharacterTexts texts{.global = &global,
+                         .classNames = {},
+                         .strings = &strings,
+                         .bodies = {},
+                         .bareArms = {},
+                         .awards = nullptr};
     texts.classNames.assign(18, "");
     texts.classNames[9] = "Paladin";
     texts.classNames[10] = "Crusader";
@@ -99,7 +104,12 @@ TEST_CASE("characterBindings lists the awards a character has, by their bits") {
                                     "Guild\r\n65\tJoined the Self Guild\r\n",
                                     "Awards.txt")
             .value());
-    CharacterTexts texts{.global = nullptr, .classNames = {}, .strings = nullptr};
+    CharacterTexts texts{.global = nullptr,
+                         .classNames = {},
+                         .strings = nullptr,
+                         .bodies = {},
+                         .bareArms = {},
+                         .awards = nullptr};
     texts.awards = &awards;
     Character c;
     c.awards[65 / 8] |= 0x80U >> (65 % 8);
@@ -145,7 +155,12 @@ TEST_CASE("characterBindings tells what of the bag is broken or not identified")
         mm6r::rules::loadCharacterRules(std::filesystem::path(MM6R_RULES_DIR) / "mm6.json").value();
     const auto items = mm6r::data::ItemTable::parse(
         mm6r::data::TabTable::parse("1\ta\tBlade\t1\tWeapon\tSword\t3d3\t0\r\n", "ITEMS.TXT").value());
-    const CharacterTexts texts{.global = nullptr, .classNames = {}, .strings = nullptr};
+    const CharacterTexts texts{.global = nullptr,
+                               .classNames = {},
+                               .strings = nullptr,
+                               .bodies = {},
+                               .bareArms = {},
+                               .awards = nullptr};
     Character c;
     c.items = {{.number = 1, .flags = mm6r::rules::kIdentified | mm6r::rules::kBroken},
                {.number = 1, .flags = 0},

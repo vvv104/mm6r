@@ -19,7 +19,8 @@ const mm6r::rules::Clock kCalendar{.gameSecondsPerRealSecond = 30.0f,
                                    .monthsPerYear = 12,
                                    .firstYear = 1165,
                                    .firstWeekday = 1,
-                                   .moon = {}};
+                                   .moon = {},
+                                   .dayParts = {}};
 
 constexpr std::uint64_t kMinute = GameClock::kTicksPerMinute;
 constexpr std::uint64_t kHour = 60 * kMinute;
