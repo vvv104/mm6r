@@ -72,7 +72,7 @@ std::optional<Input> inputNamed(const nlohmann::json& value) {
         }
     }
     if (const auto key = platform::keyNamed(name); key && *key != platform::Key::Escape) {
-        return Input{.key = *key, .button = std::nullopt};
+        return Input{.key = key, .button = std::nullopt};
     }
     return std::nullopt;
 }

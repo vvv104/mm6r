@@ -459,7 +459,10 @@ std::string InGame::houseColoured(const std::string& name, std::optional<std::ui
     constexpr u32 kGuild = 0xA8F0A0FF;
     constexpr u32 kTraining = 0xFF9F9FFF;
     constexpr u32 kTransport = 0xC8C8C8FF;
-    const auto* house = number ? m_maps->houses().find(*number) : nullptr;
+    if (!number) {
+        return name;
+    }
+    const auto* house = m_maps->houses().find(*number);
     if (house == nullptr) {
         return name;
     }

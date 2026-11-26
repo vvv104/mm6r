@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <charconv>
 #include <format>
+#include <functional>
 #include <optional>
 #include <string>
 #include <system_error>
@@ -28,12 +29,25 @@ constexpr std::array<std::pair<std::string_view, SkillAccess>, 3> kAccessKeys = 
     {"learned", SkillAccess::Learned},
 }};
 
+// The place of `key` among `keys` (through `projection`); nullopt if none.
+template <typename Keys, typename Key, typename Projection = std::identity>
+std::optional<std::size_t> indexOf(const Keys& keys, const Key& key, Projection projection = {}) {
+    std::size_t index = 0;
+    for (const auto& entry : keys) {
+        if (std::invoke(projection, entry) == key) {
+            return index;
+        }
+        ++index;
+    }
+    return std::nullopt;
+}
+
 std::optional<Statistic> statisticOf(std::string_view key) {
-    const auto found = std::ranges::find(kStatisticKeys, key);
-    if (found == kStatisticKeys.end()) {
+    const auto index = indexOf(kStatisticKeys, key);
+    if (!index) {
         return std::nullopt;
     }
-    return static_cast<Statistic>(found - kStatisticKeys.begin());
+    return static_cast<Statistic>(*index);
 }
 
 bool isKey(const nlohmann::json& value) {
@@ -117,12 +131,12 @@ Result<std::vector<SkillDef>> readSkills(const nlohmann::json& root, std::string
                 {"misc", SkillDef::Category::Misc},
             }};
             const auto categoryName = category->is_string() ? category->get<std::string>() : std::string();
-            const auto found = std::ranges::find(kCategories, categoryName,
-                                                 &std::pair<std::string_view, SkillDef::Category>::first);
-            if (found == kCategories.end()) {
+            const auto found =
+                indexOf(kCategories, categoryName, &std::pair<std::string_view, SkillDef::Category>::first);
+            if (!found) {
                 return makeError("weapon, armor, magic or misc is required", where("category"));
             }
-            skill.category = found->second;
+            skill.category = kCategories.at(*found).second;
         }
         if (const auto nameText = entry.find("nameText"); nameText != entry.end()) {
             if (!nameText->is_number_unsigned()) {
@@ -236,15 +250,14 @@ Result<ClassLineDef> readClass(const nlohmann::json& entry, const std::vector<Sk
     line.skills.assign(skills.size(), SkillAccess::None);
     for (const auto& [name, value] : access->items()) {
         const auto skill = std::ranges::find(skills, name, &SkillDef::key);
-        const auto kind = value.is_string()
-                              ? std::ranges::find(kAccessKeys, value.get<std::string>(),
-                                                  &std::pair<std::string_view, SkillAccess>::first)
-                              : kAccessKeys.end();
-        if (skill == skills.end() || kind == kAccessKeys.end()) {
+        const auto kind = value.is_string() ? indexOf(kAccessKeys, value.get<std::string>(),
+                                                      &std::pair<std::string_view, SkillAccess>::first)
+                                            : std::nullopt;
+        if (skill == skills.end() || !kind) {
             return makeError("a skill with start, offered or learned is required",
                              std::format("{}.skills.{}", at, name));
         }
-        line.skills[static_cast<std::size_t>(skill - skills.begin())] = kind->second;
+        line.skills[static_cast<std::size_t>(skill - skills.begin())] = kAccessKeys.at(*kind).second;
     }
     return line;
 }
@@ -379,16 +392,14 @@ Result<void> readLimits(const nlohmann::json& root, std::string_view source, Cha
 // one of the points; nullopt if none.
 std::optional<ItemEffect> itemEffectOf(std::string_view key) {
     using Target = ItemEffect::Target;
-    if (const auto found = std::ranges::find(kStatisticKeys, key); found != kStatisticKeys.end()) {
-        return ItemEffect{.target = Target::Statistic,
-                          .index = static_cast<std::size_t>(found - kStatisticKeys.begin())};
+    if (const auto found = indexOf(kStatisticKeys, key)) {
+        return ItemEffect{.target = Target::Statistic, .index = *found};
     }
     // As in saves.
     constexpr std::array<std::string_view, 5> kResistances = {"fire", "cold", "electricity", "poison",
                                                               "magic"};
-    if (const auto found = std::ranges::find(kResistances, key); found != kResistances.end()) {
-        return ItemEffect{.target = Target::Resistance,
-                          .index = static_cast<std::size_t>(found - kResistances.begin())};
+    if (const auto found = indexOf(kResistances, key)) {
+        return ItemEffect{.target = Target::Resistance, .index = *found};
     }
     constexpr std::array<std::pair<std::string_view, Target>, 4> kPoints = {
         {{"hitPoints", Target::HitPoints},

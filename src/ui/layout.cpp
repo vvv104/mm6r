@@ -6,6 +6,7 @@
 #include <charconv>
 #include <cstdlib>
 #include <format>
+#include <ranges>
 #include <utility>
 
 namespace mm6r::ui {
@@ -327,28 +328,29 @@ std::uint32_t colourOf(const Node& node, const Bindings& bindings) {
 }
 
 std::optional<GridCell> gridCellAt(const std::vector<Placed>& placed, Vec2 point) {
-    for (auto it = placed.rbegin(); it != placed.rend(); ++it) {
-        if (it->node->type != Node::Type::Grid || it->size.x <= 0.0f || it->size.y <= 0.0f) {
+    for (const auto& grid : placed | std::views::reverse) {
+        if (grid.node->type != Node::Type::Grid || grid.size.x <= 0.0f || grid.size.y <= 0.0f) {
             continue;
         }
-        const Vec2 at = (point - it->position) / it->size;
+        const Vec2 at = (point - grid.position) / grid.size;
         if (at.x >= 0.0f && at.y >= 0.0f && at.x < 1.0f && at.y < 1.0f) {
             const auto column = static_cast<std::size_t>(at.x * kGridColumns);
             const auto row = static_cast<std::size_t>(at.y * kGridRows);
-            return GridCell{.grid = &*it, .cell = (row * kGridColumns) + column};
+            return GridCell{.grid = &grid, .cell = (row * kGridColumns) + column};
         }
     }
     return std::nullopt;
 }
 
 const Placed* buttonAt(const std::vector<Placed>& placed, Vec2 point) {
-    for (auto it = placed.rbegin(); it != placed.rend(); ++it) {
-        if (it->node->type != Node::Type::Button) {
+    for (const auto& button : placed | std::views::reverse) {
+        if (button.node->type != Node::Type::Button) {
             continue;
         }
-        const auto end = it->position + it->size;
-        if (point.x >= it->position.x && point.y >= it->position.y && point.x < end.x && point.y < end.y) {
-            return &*it;
+        const auto end = button.position + button.size;
+        if (point.x >= button.position.x && point.y >= button.position.y && point.x < end.x &&
+            point.y < end.y) {
+            return &button;
         }
     }
     return nullptr;
