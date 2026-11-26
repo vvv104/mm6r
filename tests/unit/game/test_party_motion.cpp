@@ -216,6 +216,28 @@ TEST_CASE(
     CHECK(up.placement.position.x < 200.0f + (800.0f * 0.2f * 0.5f));
 }
 
+TEST_CASE(
+    "stepParty does not step from level ground up onto a steep slope, each axis apart, read from the exe") {
+    // Level west of x 100, a steep slope rising east beyond.
+    const auto foot = ground([](Vec3 p) { return std::max(0.0f, (p.x - 100.0f) * 2.0f); },
+                             [](Vec3 p) { return p.x > 100.0f; }, glm::normalize(Vec3(-2.0f, 0.0f, 1.0f)));
+    // Straight at it the party stops at its foot.
+    PartyBody into;
+    for (int i = 0; i < 50; ++i) {
+        stepParty(into, {.forward = 1.0f}, movement(), 0.02f, foot);
+    }
+    CHECK(into.placement.position.x <= 100.0f);
+    CHECK(into.placement.position.z == doctest::Approx(0.0f));
+    // At it at an angle, it goes on along the foot.
+    PartyBody aslant;
+    aslant.placement.yaw = kPi / 4.0f;
+    for (int i = 0; i < 50; ++i) {
+        stepParty(aslant, {.forward = 1.0f}, movement(), 0.02f, foot);
+    }
+    CHECK(aslant.placement.position.x <= 100.0f);
+    CHECK(aslant.placement.position.y == doctest::Approx(800.0f * std::numbers::sqrt2_v<float> / 2.0f));
+}
+
 TEST_CASE("stepParty is stopped at the edge of water unless it jumps") {
     // Water east of x = 50, at the same height as the shore.
     const Surroundings shore{.ground = [](Vec3 p) -> std::optional<Ground> {

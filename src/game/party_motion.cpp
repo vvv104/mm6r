@@ -45,8 +45,25 @@ float stepParty(PartyBody& body, const MotionInput& input, const rules::Movement
         body.verticalSpeed = 0.0f;
     }
     const Vec2 step = velocity * seconds;
-    at.position.x += step.x;
-    at.position.y += step.y;
+    // Onto steep terrain higher than it rises to this step the party does not
+    // go, east-west and north-south apart; with both refused it goes where
+    // the whole step leads if the terrain there is steep and not higher (the
+    // exe's; a unit of give for the party on the very slope). Only how far it
+    // rises counts: sinking as it slides, the exe refuses a way along the
+    // slope or not by the length of the frame, which we do not keep.
+    const float rises = from.z + std::max(0.0f, body.verticalSpeed * seconds);
+    const auto steepAbove = [&](Vec2 to) {
+        const auto there = around.ground(Vec3(to.x, to.y, rises));
+        return there && there->steep && there->height > rises + 1.0f;
+    };
+    const bool alongX = !steepAbove({from.x + step.x, from.y});
+    const bool alongY = !steepAbove({from.x, from.y + step.y});
+    const bool whole = !alongX && !alongY && [&] {
+        const auto there = around.ground(Vec3(from.x + step.x, from.y + step.y, rises));
+        return there && there->steep && there->height <= rises + 1.0f;
+    }();
+    at.position.x += alongX || whole ? step.x : 0.0f;
+    at.position.y += alongY || whole ? step.y : 0.0f;
     if (around.pushOut) {
         at.position = around.pushOut(at.position);
     }
