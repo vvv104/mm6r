@@ -151,7 +151,7 @@
     "merchant": {"base": 7, "perLevel": [3, 4, 5], "hirelings": {"20": 4, "21": 6, "48": 3, "49": 4, "50": 8}},
     "bonusValuePerStrength": 100,
     "sale": {"multiplierAdd": 2, "generalStoreDivisor": 2, "minimum": 1},
-    "repair": {"multiplierAdd": 3}
+    "repair": {"from": 6}, "identifyPerMultiplier": 50, "serviceFloorDivisor": 3
   },
   "shops": {
     "kinds": [
@@ -165,7 +165,6 @@
        "buys": ["Ring", "Amulet", "Bottle", "Herb", "Sscroll", "Book", "WeaponW"]},
       {"type": "General Store", "shelf": "GENSHELF", "goods": 12, "general": true}
     ],
-    "identify": 50,
     "words": {
       "Weap": {"equip": ["Weapon", "Weapon2", "Weapon1or2", "Missile"]},
       "Sword": {"skills": ["Sword"]}, "Dagger": {"skills": ["Dagger"]}, "Axe": {"skills": ["Axe"]},
@@ -197,7 +196,7 @@
       ]
     }
   },
-  "training": {"experience": 1000, "skillPoints": {"base": 5, "perLevels": 10}},
+  "training": {"experience": 1000, "costByTier": [1, 2, 3], "skillPoints": {"base": 5, "perLevels": 10}},
   "teachers": {
     "expertLevel": 4, "expertCost": {"fire": 1000, "bodybuilding": 500, "blaster": 2000},
     "firstTopic": 200,

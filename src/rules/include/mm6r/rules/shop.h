@@ -84,9 +84,6 @@ struct ShopRules {
     std::vector<ShopKind> kinds;
     std::vector<ShopWord> words;
     GuildRules guilds;
-    // What identifying an item costs, times the multiplier of the shop
-    // (`identify` of the rules: 75 measured at an armor shop of 1.5).
-    int identify = 0;
 
     // The kind of a house of `type`; null if it is no shop.
     [[nodiscard]] const ShopKind* kindOf(std::string_view type) const noexcept;
@@ -119,9 +116,6 @@ struct ShopGoods {
 [[nodiscard]] std::vector<CharacterItem> guildStock(const GuildRules& rules, const GuildKind& kind,
                                                     std::string_view note, const data::ItemTable& items,
                                                     const Random& random);
-
-// The price of identifying an item at a shop of `multiplier`, rounded down.
-[[nodiscard]] int identifyPrice(const ShopRules& rules, double multiplier) noexcept;
 
 // Whether a shop of `kind` buys `item`.
 [[nodiscard]] bool shopBuys(const ShopKind& kind, const data::Item& item);

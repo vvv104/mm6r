@@ -37,12 +37,19 @@ struct TradeRules {
     double saleMultiplierAdd = 0.0;
     int generalStoreSaleDivisor = 1;
     int minimumSale = 0;
-    // Repairing costs value / (the multiplier + `repairMultiplierAdd`) (`repair`
-    // of the rules: 600, 150 and 60 for 133, 33 and 13 at an armor shop of 1.5).
-    double repairMultiplierAdd = 0.0;
+    // Repairing costs value / (`repairFrom` - the multiplier) (read from the
+    // exe; measured: 600, 150 and 60 for 133, 33 and 13 at an armor shop of 1.5).
+    double repairFrom = 0.0;
+    // Identifying costs the multiplier × `identifyPerMultiplier`.
+    int identifyPerMultiplier = 0;
+    // Merchant lowers the price of a service (repair, identifying, training)
+    // never below the price / `serviceFloorDivisor`.
+    int serviceFloorDivisor = 1;
     // Training from level L needs `trainingExperience` × L(L+1)/2 experience
     // in all and gives `skillPointsBase` + the new level / `skillPointsPerLevels`.
     std::int64_t trainingExperience = 0;
+    // Training costs this, by the tier of the class, × the multiplier × the level.
+    std::array<int, 3> trainingCostByTier{};
     int skillPointsBase = 0;
     int skillPointsPerLevels = 1;
     // A teacher makes a skill Expert from this level on, for the gold of the
@@ -71,13 +78,20 @@ struct TradeRules {
 [[nodiscard]] int buyPrice(int value, double multiplier, int discount) noexcept;
 
 // What a shop of `multiplier` pays for an item of `value`.
+// value / (multiplier + 2), rounded down, + value × discount / 100, rounded
+// down, never more than the value; a general store halves it; at least 1.
 [[nodiscard]] int salePrice(const TradeRules& rules, int value, double multiplier, int discount,
                             bool generalStore) noexcept;
 // What a shop of `multiplier` asks to repair an item of `value`, rounded down.
-[[nodiscard]] int repairPrice(const TradeRules& rules, int value, double multiplier) noexcept;
+[[nodiscard]] int repairPrice(const TradeRules& rules, int value, double multiplier, int discount) noexcept;
 
-// What a hall of `multiplier` asks to train a character of `discount` from `level`.
-[[nodiscard]] int trainingCost(int level, double multiplier, int discount) noexcept;
+// What a shop of `multiplier` asks a character of `discount` to identify an item.
+[[nodiscard]] int identifyPrice(const TradeRules& rules, double multiplier, int discount) noexcept;
+
+// What a hall of `multiplier` asks to train a character of class tier `tier`
+// (0 to 2) and `discount` from `level`.
+[[nodiscard]] int trainingCost(const TradeRules& rules, int tier, int level, double multiplier,
+                               int discount) noexcept;
 
 // The experience a character needs in all to train from `level`.
 [[nodiscard]] std::int64_t experienceToTrain(const TradeRules& rules, int level) noexcept;

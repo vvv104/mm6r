@@ -1276,7 +1276,8 @@ std::string InGame::shopSays() {
         if (!broken || known == nullptr || !rules::shopBuys(*kind, *known)) {
             return {};
         }
-        const auto price = rules::repairPrice(m_trade, valueOf(item), house->multiplier);
+        const auto price =
+            rules::repairPrice(m_trade, valueOf(item), house->multiplier, merchantDiscountOf(character));
         return merchantFilled(m_maps->merchantSays(Row::NoSkill, Column::Repair), itemName(item), price,
                               price, house->title, character.name);
     }
@@ -1290,7 +1291,7 @@ std::string InGame::shopSays() {
                               house->title, character.name);
     }
     if (m_shopMode == ShopMode::Identify) {
-        const auto price = rules::identifyPrice(m_shops, house->multiplier);
+        const auto price = rules::identifyPrice(m_trade, house->multiplier, merchantDiscountOf(character));
         return merchantFilled(m_maps->merchantSays(Row::NoSkill, Column::Identify), itemName(item), price,
                               price, house->title, character.name);
     }
@@ -1345,7 +1346,8 @@ void InGame::shopClick() {
         return;
     }
     if (m_shopMode == ShopMode::Identify) {
-        if (m_world.identify(cell, rules::identifyPrice(m_shops, house->multiplier)) ==
+        if (m_world.identify(
+                cell, rules::identifyPrice(m_trade, house->multiplier, merchantDiscountOf(character))) ==
             game::World::Identified::NoGold) {
             say(Column::Identify);
         }
@@ -1354,7 +1356,7 @@ void InGame::shopClick() {
     const auto value =
         rules::itemValue(m_trade, static_cast<int>(known->value), item->bonus > 0 ? item->bonusStrength : 0);
     if (m_shopMode == ShopMode::Repair) {
-        if (m_world.repair(cell, rules::repairPrice(m_trade, value, house->multiplier)) ==
+        if (m_world.repair(cell, rules::repairPrice(m_trade, value, house->multiplier, discount)) ==
             game::World::Repaired::NoGold) {
             say(Column::Repair);
         }

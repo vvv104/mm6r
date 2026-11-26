@@ -175,10 +175,6 @@ std::vector<CharacterItem> guildStock(const GuildRules& rules, const GuildKind& 
     return stock;
 }
 
-int identifyPrice(const ShopRules& rules, double multiplier) noexcept {
-    return static_cast<int>(std::floor(static_cast<double>(rules.identify) * multiplier));
-}
-
 bool shopBuys(const ShopKind& kind, const data::Item& item) {
     return kind.buys.empty() || listed(kind.buys, item.equipStat);
 }
@@ -301,7 +297,6 @@ Result<ShopRules> parseShopRules(std::string_view json, std::string_view source)
     }
     rules.guilds.schools = std::move(schools).value();
     rules.guilds.spellsPerSchool = guilds->value("spellsPerSchool", 0);
-    rules.identify = shops->value("identify", 0);
     rules.guilds.goods = guilds->value("goods", std::size_t{0});
     rules.guilds.shelf = guilds->value("shelf", std::string());
     const auto guildKinds = guilds->find("kinds");

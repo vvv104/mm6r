@@ -67,7 +67,6 @@ TEST_CASE("shops: the kinds of shops and what they buy") {
     CHECK(weapons->special);
     CHECK_FALSE(general->identifies);
     CHECK_FALSE(general->special);
-    CHECK(identifyPrice(rules, 1.5) == 75); // measured at The Common Defense
 }
 
 TEST_CASE("shops: rows of a shelf take the goods they hold, in their order") {

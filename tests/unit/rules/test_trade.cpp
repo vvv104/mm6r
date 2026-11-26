@@ -73,9 +73,9 @@ TEST_CASE("trade: a shop pays less than a general store's half") {
     CHECK(salePrice(rules, 200, 2.0, 0, true) == 25);
     CHECK(salePrice(rules, 5, 2.0, 0, true) == 1); // at least 1
     // Measured at The Common Defense (1.5): Steel Chain Mail, Leather Armor, Helm.
-    CHECK(repairPrice(rules, 600, 1.5) == 133);
-    CHECK(repairPrice(rules, 150, 1.5) == 33);
-    CHECK(repairPrice(rules, 60, 1.5) == 13);
+    CHECK(repairPrice(rules, 600, 1.5, 0) == 133);
+    CHECK(repairPrice(rules, 150, 1.5, 0) == 33);
+    CHECK(repairPrice(rules, 60, 1.5, 0) == 13);
     CHECK(salePrice(rules, 200, 2.0, 19, true) == 44);
     CHECK(salePrice(rules, 300, 2.0, 19, true) == 66);
     CHECK(salePrice(rules, 200, 2.0, 57, true) == 82);
@@ -86,10 +86,10 @@ TEST_CASE("trade: a shop pays less than a general store's half") {
 
 TEST_CASE("trade: training costs level × multiplier less the discount") {
     const auto rules = mm6Trade();
-    CHECK(mm6r::rules::trainingCost(1, 10.0, 0) == 10);
-    CHECK(mm6r::rules::trainingCost(14, 10.0, 0) == 140);
-    CHECK(mm6r::rules::trainingCost(10, 10.0, 19) == 81);
-    CHECK(mm6r::rules::trainingCost(10, 10.0, 57) == 43);
+    CHECK(mm6r::rules::trainingCost(rules, 0, 1, 10.0, 0) == 10);
+    CHECK(mm6r::rules::trainingCost(rules, 0, 14, 10.0, 0) == 140);
+    CHECK(mm6r::rules::trainingCost(rules, 0, 10, 10.0, 19) == 81);
+    CHECK(mm6r::rules::trainingCost(rules, 0, 10, 10.0, 57) == 43);
     CHECK(experienceToTrain(rules, 2) == 3000);
     CHECK(experienceToTrain(rules, 5) == 15000);
     CHECK(experienceToTrain(rules, 10) == 55000);
@@ -159,4 +159,22 @@ TEST_CASE("trade: parseTradeRules names what is missing") {
     const auto bad = mm6r::rules::parseTradeRules(R"({"trade": {}})", "a.json");
     REQUIRE_FALSE(bad.ok());
     CHECK(bad.error().context == "a.json: trade.merchant");
+}
+
+TEST_CASE("trade: prices read from the exe where the measured rules part from them") {
+    const auto rules = mm6Trade();
+    // A shop never pays more than the value: 28 + 90 of 100.
+    CHECK(salePrice(rules, 100, 1.5, 90, false) == 100);
+    // Repairing divides by 6 less the multiplier: the same as 1.5 + 3 at 1.5, not at 2.
+    CHECK(repairPrice(rules, 600, 2.0, 0) == 150);
+    // Merchant lowers repairs, never below a third.
+    CHECK(repairPrice(rules, 600, 1.5, 19) == 107);
+    CHECK(repairPrice(rules, 600, 1.5, 80) == 44);
+    // Identifying costs 50 a point of the multiplier (measured: 75 at The Common Defense).
+    CHECK(identifyPrice(rules, 1.5, 0) == 75);
+    CHECK(identifyPrice(rules, 1.5, 80) == 25);
+    // Training costs more a tier of the class and never falls below a third.
+    CHECK(mm6r::rules::trainingCost(rules, 1, 10, 10.0, 0) == 200);
+    CHECK(mm6r::rules::trainingCost(rules, 2, 10, 10.0, 0) == 300);
+    CHECK(mm6r::rules::trainingCost(rules, 0, 10, 10.0, 80) == 33);
 }

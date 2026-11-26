@@ -19,8 +19,19 @@ namespace {
 constexpr int kPercent = 100;
 constexpr double kRounding = 1e-9; // multipliers like 1.5 times whole values are exact; guard the rest
 
+// A multiplier as the exe keeps it, a float (2DEvents.txt read into one).
+double asStored(double multiplier) noexcept {
+    return static_cast<double>(static_cast<float>(multiplier));
+}
+
 int roundedDown(double value) noexcept {
     return static_cast<int>(std::floor(value + kRounding));
+}
+
+// A service's `price` less the discount, never below a part of it; at least 1.
+int servicePrice(const TradeRules& rules, int price, int discount) noexcept {
+    const int lowered = std::max(price * (kPercent - discount) / kPercent, price / rules.serviceFloorDivisor);
+    return std::max(1, lowered);
 }
 
 // The whole number at `key` of `object`, from `least` on.
@@ -111,11 +122,21 @@ Result<void> readTrade(const nlohmann::json& root, std::string_view source, Trad
     if (!repair) {
         return repair.error();
     }
-    const auto repairAdd = repair.value()->find("multiplierAdd");
-    if (repairAdd == repair.value()->end() || !repairAdd->is_number() || repairAdd->get<double>() < 0.0) {
-        return makeError("a number from 0 is required", at + "trade.repair.multiplierAdd");
+    const auto repairFrom = repair.value()->find("from");
+    if (repairFrom == repair.value()->end() || !repairFrom->is_number() || repairFrom->get<double>() <= 0.0) {
+        return makeError("a number above 0 is required", at + "trade.repair.from");
     }
-    out.repairMultiplierAdd = repairAdd->get<double>();
+    out.repairFrom = repairFrom->get<double>();
+    const auto identify = wholeAt(t, "identifyPerMultiplier", 0, at + "trade");
+    if (!identify) {
+        return identify.error();
+    }
+    out.identifyPerMultiplier = identify.value();
+    const auto floor = wholeAt(t, "serviceFloorDivisor", 1, at + "trade");
+    if (!floor) {
+        return floor.error();
+    }
+    out.serviceFloorDivisor = floor.value();
     return {};
 }
 
@@ -130,6 +151,16 @@ Result<void> readTraining(const nlohmann::json& root, std::string_view source, T
         return experience.error();
     }
     out.trainingExperience = experience.value();
+    const auto byTier = training.value()->find("costByTier");
+    if (byTier == training.value()->end() || !byTier->is_array() || byTier->size() != 3) {
+        return makeError("three whole numbers are required", at + "training.costByTier");
+    }
+    for (std::size_t i = 0; i < 3; ++i) {
+        if (!(*byTier)[i].is_number_integer()) {
+            return makeError("three whole numbers are required", at + "training.costByTier");
+        }
+        out.trainingCostByTier.at(i) = (*byTier)[i].get<int>();
+    }
     const auto points = objectAt(*training.value(), "skillPoints", at + "training.");
     if (!points) {
         return points.error();
@@ -209,26 +240,32 @@ int itemValue(const TradeRules& rules, int baseValue, int bonusStrength) noexcep
 }
 
 int buyPrice(int value, double multiplier, int discount) noexcept {
-    const auto asked = roundedDown(value * multiplier);
+    const auto asked = roundedDown(value * asStored(multiplier));
     return std::max(value, asked * (kPercent - discount) / kPercent);
 }
 
 int salePrice(const TradeRules& rules, int value, double multiplier, int discount,
               bool generalStore) noexcept {
-    double paid =
-        (value / (multiplier + rules.saleMultiplierAdd)) + (static_cast<double>(value) * discount / kPercent);
+    int paid =
+        roundedDown(value / (asStored(multiplier) + rules.saleMultiplierAdd)) + (value * discount / kPercent);
+    paid = std::min(paid, value);
     if (generalStore) {
         paid /= rules.generalStoreSaleDivisor;
     }
-    return std::max(rules.minimumSale, roundedDown(paid));
+    return std::max(rules.minimumSale, paid);
 }
 
-int repairPrice(const TradeRules& rules, int value, double multiplier) noexcept {
-    return roundedDown(value / (multiplier + rules.repairMultiplierAdd));
+int repairPrice(const TradeRules& rules, int value, double multiplier, int discount) noexcept {
+    return servicePrice(rules, roundedDown(value / (rules.repairFrom - asStored(multiplier))), discount);
 }
 
-int trainingCost(int level, double multiplier, int discount) noexcept {
-    return roundedDown(level * multiplier) * (kPercent - discount) / kPercent;
+int identifyPrice(const TradeRules& rules, double multiplier, int discount) noexcept {
+    return servicePrice(rules, roundedDown(asStored(multiplier) * rules.identifyPerMultiplier), discount);
+}
+
+int trainingCost(const TradeRules& rules, int tier, int level, double multiplier, int discount) noexcept {
+    const auto byTier = rules.trainingCostByTier.at(static_cast<std::size_t>(std::clamp(tier, 0, 2)));
+    return servicePrice(rules, roundedDown(byTier * asStored(multiplier) * level), discount);
 }
 
 std::int64_t experienceToTrain(const TradeRules& rules, int level) noexcept {
@@ -272,7 +309,7 @@ TrainingOffer trainingOffer(const TradeRules& rules, const Character& character,
         offer.missingExperience = needed - character.experience;
         return offer;
     }
-    offer.cost = trainingCost(character.level, multiplier, discount);
+    offer.cost = trainingCost(rules, character.tier, character.level, multiplier, discount);
     return offer;
 }
 
