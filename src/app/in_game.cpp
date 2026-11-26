@@ -151,6 +151,11 @@ constexpr std::size_t kNeedExpertTalk = 263;
 // types of the guilds that sell no spells end (Merc Guild, Thieves Guild).
 constexpr std::string_view kTrainingHall = "Training";
 constexpr std::string_view kBank = "Bank";
+constexpr std::string_view kTemple = "Temple";
+// GLOBAL.TXT: a temple's "Heal", "Gold" and "Donate" (read from the exe).
+constexpr std::size_t kHealText = 104;
+constexpr std::size_t kGoldWordText = 97;
+constexpr std::size_t kDonateText = 68;
 constexpr std::string_view kGuild_ = "Guild";
 constexpr std::size_t kPmText = 473;
 
@@ -889,6 +894,38 @@ void InGame::showGround() {
     m_shownGround = m_world.groundChanges();
 }
 
+int InGame::healPrice() const {
+    const auto* house = m_world.house();
+    const auto& party = m_world.roster();
+    if (house == nullptr || m_world.selected() >= party.characters.size()) {
+        return 0;
+    }
+    return rules::healPrice(m_temples, party.characters[m_world.selected()], house->multiplier);
+}
+
+void InGame::templeService(Choice::Service service) {
+    const auto* house = m_world.house();
+    auto& party = m_world.roster();
+    if (house == nullptr || m_world.selected() >= party.characters.size()) {
+        return;
+    }
+    const int price =
+        service == Choice::Service::Heal ? healPrice() : rules::donationPrice(house->multiplier);
+    if (party.gold < price) {
+        m_message = std::string(m_maps->text().at(kNoGoldText));
+        m_messageSeconds = kTalkSeconds;
+        return;
+    }
+    party.gold -= price;
+    if (service == Choice::Service::Heal) {
+        auto& character = party.characters[m_world.selected()];
+        const auto effects = rules::collectEffects(m_characterRules, m_maps->items(), character);
+        rules::heal(m_temples, house->number, character, effects.fullHitPoints, effects.fullSpellPoints);
+    } else {
+        party.reputation = rules::donatedReputation(m_temples, house->number, party.reputation);
+    }
+}
+
 int InGame::journeyPrice() const {
     const auto* house = m_world.house();
     const auto& party = m_world.roster();
@@ -991,6 +1028,24 @@ std::vector<InGame::Choice> InGame::choices() const {
     }
     if (people[person].npc == nullptr && house->type == kTrainingHall) {
         list.push_back({.label = trainingText(), .train = true});
+        return list;
+    }
+    // A temple: "Heal 10 Gold" while it would heal the selected character,
+    // and "Donate" (read from the exe).
+    if (people[person].npc == nullptr && house->type == kTemple) {
+        const auto& party = m_world.roster();
+        if (m_world.selected() < party.characters.size()) {
+            const auto& character = party.characters[m_world.selected()];
+            const auto effects = rules::collectEffects(m_characterRules, m_maps->items(), character);
+            if (rules::offersHealing(m_temples, house->number, character, effects.fullHitPoints,
+                                     effects.fullSpellPoints)) {
+                list.push_back({.label = std::format("{} {} {}", m_maps->text().at(kHealText), healPrice(),
+                                                     m_maps->text().at(kGoldWordText)),
+                                .service = Choice::Service::Heal});
+            }
+        }
+        list.push_back(
+            {.label = std::string(m_maps->text().at(kDonateText)), .service = Choice::Service::Donate});
         return list;
     }
     if (people[person].npc == nullptr) {
@@ -1444,6 +1499,8 @@ void InGame::pick(const Choice& choice) {
         teach(choice.event, *topic);
     } else if (choice.train) {
         trainSelected();
+    } else if (choice.service != Choice::Service::None) {
+        templeService(choice.service);
     } else if (choice.journey != nullptr) {
         // It costs first (read from the exe); without the gold, nothing.
         const int price = journeyPrice();

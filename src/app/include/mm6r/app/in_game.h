@@ -29,6 +29,7 @@
 #include "mm6r/rules/new_game.h"
 #include "mm6r/rules/shop.h"
 #include "mm6r/rules/spells.h"
+#include "mm6r/rules/temple.h"
 #include "mm6r/rules/trade.h"
 
 #include <cstddef>
@@ -65,6 +66,8 @@ public:
     void setEntrances(rules::Entrances entrances) { m_entrances = std::move(entrances); }
     // The artifacts the random items of chests may be (rules/item_generation.h).
     void setArtifacts(const rules::ArtifactRules& rules) { m_world.setArtifacts(rules); }
+    // What temples heal and ask (rules/temple.h).
+    void setTemples(rules::TempleRules temples) { m_temples = std::move(temples); }
     void setExplored(std::string file, game::ExploredMap map) {
         m_world.setExplored(std::move(file), std::move(map));
     }
@@ -123,6 +126,9 @@ private:
         ShopMode shop = ShopMode::None;          // else the goods or the bag of a shop
         std::size_t person = kNobody;            // else someone to turn to
         bool enter = false;                      // else through an entrance
+        // Else a service of a temple (read from the exe, rules/temple.h).
+        enum class Service : std::uint8_t { None, Heal, Donate };
+        Service service = Service::None;
     };
     [[nodiscard]] std::vector<Choice> choices() const;
     // In a training hall: what it offers the selected character, its text,
@@ -130,6 +136,10 @@ private:
     [[nodiscard]] rules::TrainingOffer trainingOffer() const;
     [[nodiscard]] std::string trainingText() const;
     void trainSelected();
+    // In a temple: what healing the selected character costs, and healing it
+    // or donating, each paid first (rules/temple.h).
+    [[nodiscard]] int healPrice() const;
+    void templeService(Choice::Service service);
     // In a shop (rules/shop.h): the kind of the house the party is in, null
     // if none; the goods and the bag drawn over the interior; what the
     // merchant says of what the pointer is on; buying or selling it.
@@ -240,6 +250,7 @@ private:
     std::size_t m_noteCategory = 0;       // the notes' category open (BookWindow::TextButton order)
     rules::Exploration m_exploration;
     rules::Entrances m_entrances;
+    rules::TempleRules m_temples;
     std::uint32_t m_offeredTopic = 0;                   // the teacher's topic whose offer was said
     std::unique_ptr<CharacterWindow> m_characterWindow; // none if its layout did not read
     bool m_characterOpen = false;                       // C opens it, Escape closes it
