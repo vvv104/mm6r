@@ -13,6 +13,7 @@ core::Result<Party> importParty(const data::SavedParty& saved, const rules::Char
     party.bankGold = saved.bankGold;
     party.food = saved.food;
     party.reputation = saved.reputation;
+    party.artifactsFound = saved.artifactsFound;
     for (std::size_t i = 0; i < party.characters.size(); ++i) {
         auto character = rules::importCharacter(saved.characters[i], rules);
         if (!character) {

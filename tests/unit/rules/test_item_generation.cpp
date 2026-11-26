@@ -83,7 +83,7 @@ TEST_CASE("generateItem picks the kind by its chance at the level") {
     const Fixture f;
     CHECK(made(generateItem(f.tables(), 1, Rolls({4}))).number == 3);
     CHECK(made(generateItem(f.tables(), 3, Rolls({9, 99}))).number == 1);
-    CHECK(made(generateItem(f.tables(), 3, Rolls({10, 99, 99}))).number == 2);
+    CHECK(made(generateItem(f.tables(), 3, Rolls({11, 99, 99}))).number == 2); // 10 reaches the blade's (exe)
     CHECK_FALSE(generateItem(f.tables(), 2, Rolls({0})).has_value());
     CHECK_FALSE(generateItem(f.tables(), 7, Rolls({0})).has_value());
 }
@@ -115,5 +115,70 @@ TEST_CASE("generateItem gives a weapon only special bonuses of the levels that m
     CHECK(blade.special == 1);
     CHECK(blade.bonus == 0);
     const auto plain = made(generateItem(f.tables(), 3, Rolls({0, 10})));
+    CHECK(plain.special == 0);
+}
+
+TEST_CASE("generateItem picks as the exe does and makes artifacts at level 6") {
+    Fixture f;
+    f.random.items[2].chance[4] = 5; // the herb at levels 5 and 6 too
+    f.random.items[2].chance[5] = 5;
+    // Rolls given in turn: the first answers the artifact's slot, the second
+    // its chance, the third the kind.
+    std::vector<std::size_t> rolls;
+    std::size_t next = 0;
+    const auto scripted = [&](std::size_t count) {
+        const auto roll = next < rolls.size() ? rolls[next] : 0;
+        ++next;
+        return roll % count;
+    };
+    const mm6r::rules::ArtifactRules rules{.level = 6, .chance = 5, .first = 400, .count = 30, .most = 13};
+    std::array<std::uint8_t, 30> found{};
+    const mm6r::rules::Artifacts artifacts{.rules = &rules, .found = found};
+    rolls = {3, 4, 0};
+    const auto artifact = generateItem(f.tables(), 6, scripted, {}, artifacts);
+    REQUIRE(artifact.has_value());
+    CHECK(artifact->number == 403);
+    CHECK(found[3] == 1);
+    // The same again is not an artifact: it is found.
+    next = 0;
+    CHECK(generateItem(f.tables(), 6, scripted, {}, artifacts)->number != 403);
+    // Unlucky (5 of 100) or another level: none.
+    rolls = {4, 5, 0};
+    next = 0;
+    CHECK(generateItem(f.tables(), 6, scripted, {}, artifacts)->number != 404);
+    rolls = {4, 0, 0};
+    next = 0;
+    CHECK(generateItem(f.tables(), 5, scripted, {}, artifacts)->number != 404);
+    // 13 found: no more.
+    std::fill(found.begin(), found.begin() + 13, std::uint8_t{1});
+    rolls = {20, 0, 0};
+    next = 0;
+    CHECK(generateItem(f.tables(), 6, scripted, {}, artifacts)->number != 420);
+}
+
+TEST_CASE("generateItem takes the first kind whose running sum reaches the roll, as the exe") {
+    const Fixture f;
+    // At level 3: the blade 10, the band 10; a roll of 10 is the blade's.
+    const auto ten = [](std::size_t) { return std::size_t{10}; };
+    CHECK(made(generateItem(f.tables(), 3, ten)).number == 1);
+    const auto eleven = [](std::size_t count) { return count == 20 ? std::size_t{11} : std::size_t{0}; };
+    CHECK(made(generateItem(f.tables(), 3, eleven)).number == 2);
+}
+
+TEST_CASE("generateItem rolls once for a standard or a special bonus, as the exe") {
+    Fixture f;
+    f.special.bonuses[0].chance[static_cast<std::size_t>(BonusGroup::Ring)] = 20; // of Cold on rings too
+    // The band (a roll of 11 of 20), then a bonus roll of 39 of 100: below 40, a standard one.
+    const auto standard = made(generateItem(f.tables(), 3, Rolls({11, 39, 0, 0})));
+    CHECK(standard.number == 2);
+    CHECK(standard.bonus > 0);
+    CHECK(standard.special == 0);
+    // 45: past 40, below 40 + 10, a special one on the same roll.
+    const auto special = made(generateItem(f.tables(), 3, Rolls({11, 45, 0})));
+    CHECK(special.bonus == 0);
+    CHECK(special.special == 1);
+    // 50: none.
+    const auto plain = made(generateItem(f.tables(), 3, Rolls({11, 50})));
+    CHECK(plain.bonus == 0);
     CHECK(plain.special == 0);
 }

@@ -63,6 +63,8 @@ public:
     void setExploration(const rules::Exploration& rules);
     // The pictures of entrances and of the way out of dungeons (rules/entrances.h).
     void setEntrances(rules::Entrances entrances) { m_entrances = std::move(entrances); }
+    // The artifacts the random items of chests may be (rules/item_generation.h).
+    void setArtifacts(const rules::ArtifactRules& rules) { m_world.setArtifacts(rules); }
     void setExplored(std::string file, game::ExploredMap map) {
         m_world.setExplored(std::move(file), std::move(map));
     }

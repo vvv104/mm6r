@@ -12,6 +12,7 @@
 #include "mm6r/game/party.h"
 #include "mm6r/rules/exploration.h"
 #include "mm6r/rules/inventory.h"
+#include "mm6r/rules/item_generation.h"
 #include "mm6r/rules/movement.h"
 #include "mm6r/rules/shop.h"
 #include "mm6r/rules/travel.h"
@@ -202,6 +203,8 @@ public:
     // party takes go into the characters' bags, the selected one first.
     using ItemShapes = std::function<std::optional<rules::ItemShape>(std::int32_t number)>;
     void setItemShapes(ItemShapes shapes) { m_itemShapes = std::move(shapes); }
+    // The artifacts random items of chests may be (rules/item_generation.h).
+    void setArtifacts(const rules::ArtifactRules& rules) { m_artifacts = rules; }
     // The character the party acts through (0 to 3).
     void select(std::size_t character) noexcept { m_selected = character; }
     [[nodiscard]] std::size_t selected() const noexcept { return m_selected; }
@@ -429,6 +432,7 @@ private:
     std::map<std::size_t, OpenedChest> m_openedChests; // those opened once, as they are now
     std::optional<std::size_t> m_openChest;            // the one open now
     std::vector<rules::CharacterItem> m_bag;
+    rules::ArtifactRules m_artifacts;
     ItemShapes m_itemShapes;
     std::size_t m_selected = 0;
     std::mt19937 m_random;

@@ -811,7 +811,9 @@ void World::openChest(std::size_t chest) {
         for (const auto item : m_chests[chest]) {
             if (item > 0) {
                 place({.number = item});
-            } else if (const auto made = rules::generateItem(tables, -item, random)) {
+            } else if (const auto made =
+                           rules::generateItem(tables, -item, random, {},
+                                               {.rules = &m_artifacts, .found = m_party.artifactsFound})) {
                 place(*made);
             }
         }

@@ -23,6 +23,7 @@ struct Party {
     std::int64_t bankGold = 0;
     std::int32_t food = 0;
     std::int32_t reputation = 0; // as a save keeps it (data::SavedParty)
+    std::array<std::uint8_t, 30> artifactsFound{};
 };
 
 // The party of a save of the original (party.bin, 03), under `rules`.

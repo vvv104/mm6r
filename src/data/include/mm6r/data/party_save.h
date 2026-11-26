@@ -92,6 +92,8 @@ struct SavedParty {
     // The party's reputation, as the exe weighs it with its hirelings (read
     // from the exe: Master of Light from 1000, of Dark to -1000).
     std::int32_t reputation = 0;
+    // The artifacts found, one byte each (read from the exe: 30 at 0x15B).
+    std::array<std::uint8_t, 30> artifactsFound{};
     // The quest bits (Quests.txt) and auto notes (Autonote.txt) set, by
     // number, ascending (measured in the original, M7: 64 bytes of quest bits
     // at 0xFD, bit n of quest n; 16 bytes of notes at 0x13D, bit n - 1 of

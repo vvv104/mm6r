@@ -6,6 +6,7 @@
 #include "mm6r/rules/entrances.h"
 #include "mm6r/rules/exploration.h"
 #include "mm6r/rules/house_pictures.h"
+#include "mm6r/rules/item_generation.h"
 #include "mm6r/rules/journeys.h"
 #include "mm6r/rules/movement.h"
 #include "mm6r/rules/new_game.h"
@@ -30,6 +31,7 @@ struct Ruleset {
     Clock clock;
     Exploration exploration;
     Entrances entrances;
+    ArtifactRules artifacts;
     NewGame newGame;
     HousePictures housePictures;
     Journeys journeys;

@@ -16,6 +16,7 @@
     "edge": 22528,
     "arrivalInset": 12
   },
+  "artifacts": {"level": 6, "chance": 5, "first": 400, "count": 30, "most": 13},
   "entrances": {
     "pictures": { "1": "Castle", "5": "ISTAIRDN", "6": "ISTAIRUP", "8": "Outside" }
   },

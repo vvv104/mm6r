@@ -1,11 +1,16 @@
 #pragma once
 
+#include "mm6r/core/result.h"
 #include "mm6r/data/item_bonus_tables.h"
 #include "mm6r/rules/character.h"
 
 #include <cstddef>
+#include <cstdint>
+#include <filesystem>
 #include <functional>
 #include <optional>
+#include <span>
+#include <string_view>
 
 namespace mm6r::data {
 struct Item;
@@ -42,7 +47,33 @@ using Random = std::function<std::size_t(std::size_t count)>;
 // those its level allows. With `accept`, only the kinds it accepts come (a
 // shop's goods). nullopt if the level has no items (of those kinds).
 using ItemFilter = std::function<bool(const data::Item&)>;
+
+// The artifacts a random item may be (read from the exe; `artifacts` of a
+// rules file such as rules/mm6.json): at treasure level `level`, `chance`
+// percent of the time, one of `count` from item `first`, if not found yet and
+// fewer than `most` are.
+struct ArtifactRules {
+    int level = 0;
+    int chance = 0;
+    std::int32_t first = 0;
+    std::size_t count = 0;
+    int most = 0;
+};
+[[nodiscard]] core::Result<ArtifactRules> parseArtifacts(std::string_view json, std::string_view source);
+[[nodiscard]] core::Result<ArtifactRules> loadArtifacts(const std::filesystem::path& file);
+
+// The artifacts found (one byte each, as saves keep them) under `rules`.
+struct Artifacts {
+    const ArtifactRules* rules = nullptr;
+    std::span<std::uint8_t> found;
+};
+
+// The item is picked as the exe picks it: a roll below the sum of the
+// chances, the first of the kinds taken whose running sum reaches it (a roll
+// of 0 the first kind taken, whatever its chance). Without `accept`, an
+// artifact may come instead (`artifacts`; it is marked found).
 [[nodiscard]] std::optional<CharacterItem> generateItem(const ItemTables& tables, int treasureLevel,
-                                                        const Random& random, const ItemFilter& accept = {});
+                                                        const Random& random, const ItemFilter& accept = {},
+                                                        const Artifacts& artifacts = {});
 
 } // namespace mm6r::rules

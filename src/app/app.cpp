@@ -210,6 +210,7 @@ int run(int argc, char** argv) {
     }
     game.value()->setExploration(rules.exploration);
     game.value()->setEntrances(rules.entrances);
+    game.value()->setArtifacts(rules.artifacts);
     if (!args.party.empty()) {
         const auto save = data::LodArchive::open(args.party);
         if (!save) {

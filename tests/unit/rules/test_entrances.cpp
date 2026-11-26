@@ -1,4 +1,5 @@
 #include "mm6r/rules/entrances.h"
+#include "mm6r/rules/item_generation.h"
 
 #include <doctest/doctest.h>
 
@@ -30,6 +31,14 @@ TEST_CASE("parseEntrances names what is wrong") {
     CHECK(parseEntrances(R"({"entrances": {"pictures": {"256": "Castle"}}})", "f.json").error().context ==
           "f.json: entrances.pictures.256");
     CHECK_FALSE(loadEntrances("no/such/rules.json").ok());
+}
+
+TEST_CASE("rules/mm6.json has the artifacts read from the exe") {
+    const auto artifacts = mm6r::rules::loadArtifacts(std::filesystem::path(MM6R_RULES_DIR) / "mm6.json");
+    REQUIRE(artifacts.ok());
+    CHECK(artifacts.value().level == 6);
+    CHECK(artifacts.value().count == 30);
+    CHECK_FALSE(mm6r::rules::parseArtifacts(R"({"artifacts": {"level": 6}})", "a.json").ok());
 }
 
 TEST_CASE("rules/mm6.json has the pictures measured at the Abandoned Temple and Goblinwatch") {
