@@ -122,6 +122,25 @@ TEST_CASE("parsePartySave reads the party and its characters") {
     CHECK(party.characters[0].name.empty());
 }
 
+TEST_CASE("parsePartySave reads the two hirelings, the places of the exe") {
+    std::vector<std::byte> bytes(kPartySize);
+    // The second place taken: its name pointer set, the name kept apart.
+    put<std::uint32_t>(bytes, 0x5B70, 0x0091'88D2);
+    put<std::uint32_t>(bytes, 0x5B70 + 4, 117);
+    put<std::uint32_t>(bytes, 0x5B70 + 8, 0x80);
+    put<std::uint32_t>(bytes, 0x5B70 + 0x18, 6);
+    putText(bytes, 0xFC62, "Erin the Tracker");
+    putText(bytes, 0xFBFE, "left behind"); // the first place is empty, its old name stays
+    const auto party = mm6r::data::parsePartySave(bytes, "party.bin");
+    REQUIRE(party.ok());
+    CHECK_FALSE(party.value().hirelings[0].has_value());
+    REQUIRE(party.value().hirelings[1].has_value());
+    CHECK(party.value().hirelings[1]->name == "Erin the Tracker");
+    CHECK(party.value().hirelings[1]->picture == 117);
+    CHECK(party.value().hirelings[1]->flags == 0x80);
+    CHECK(party.value().hirelings[1]->profession == 6);
+}
+
 TEST_CASE("parsePartySave refuses a party.bin too short for four characters") {
     const std::vector<std::byte> bytes(kFirst + (4 * SavedCharacter::kSize) - 1);
     const auto parsed = parsePartySave(bytes, "party.bin");

@@ -345,18 +345,25 @@ void InGame::drawParty(IVec2 viewport) {
             // with it) and the menu's buttons are shown.
             {"hud.outside", "1"},
             {"hud.menu", "1"}});
+    // The hirelings' faces down the right edge, outdoors and in, as the map.
+    for (std::size_t i = 0; i < m_world.roster().hirelings.size(); ++i) {
+        const auto& hired = m_world.roster().hirelings.at(i);
+        const auto key = std::format("hud.hireling.{}", i);
+        (*hud)[key] = hired ? "1" : "";
+        (*hud)[key + ".face"] = hired ? std::format("NPC{:03}", hired->picture) : std::string();
+    }
     // In a house its own screen names it and says what is said; the map's
     // name, the time, the hint, the messages and the map wait outside.
     if (m_world.house() != nullptr) {
-        for (const auto* key :
-             {"hud.map", "hud.hint", "hud.message", "hud.minimap", "hud.outside", "hud.menu"}) {
+        for (const auto* key : {"hud.map", "hud.hint", "hud.message", "hud.minimap", "hud.outside",
+                                "hud.menu", "hud.hireling.0", "hud.hireling.1"}) {
             (*hud)[key].clear();
         }
     }
     // Under the character window only the map's name stays at the top: the
     // time, the map and the buttons would stick out from under it.
     if (m_characterOpen) {
-        for (const auto* key : {"hud.minimap", "hud.menu"}) {
+        for (const auto* key : {"hud.minimap", "hud.menu", "hud.hireling.0", "hud.hireling.1"}) {
             (*hud)[key].clear();
         }
     }

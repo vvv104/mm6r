@@ -7,6 +7,8 @@
     {"type": "image", "id": "hud.apple", "image": "apple", "anchor": "bottomLeft", "pivot": "bottomLeft", "offset": [67, -8], "size": [29, 38], "colorKey": true},
     {"type": "label", "id": "hud.food", "text": "{party.food}", "anchor": "bottomLeft", "pivot": "bottomLeft", "offset": [67, -50], "size": [29, 14], "align": "center"},
     {"type": "image", "id": "hud.coins", "image": "coinlg", "anchor": "bottomRight", "pivot": "bottomRight", "offset": [-8, -8], "size": [87, 48], "colorKey": true},
-    {"type": "label", "id": "hud.gold", "text": "{party.gold}", "anchor": "bottomRight", "pivot": "bottomRight", "offset": [-8, -60], "size": [87, 14], "align": "center"}
+    {"type": "label", "id": "hud.gold", "text": "{party.gold}", "anchor": "bottomRight", "pivot": "bottomRight", "offset": [-8, -60], "size": [87, 14], "align": "center"},
+    {"type": "panel", "id": "hud.hireling.0", "anchor": "topRight", "pivot": "topRight", "offset": [-39, 126], "size": [46, 62], "visibleIf": "{hud.hireling.0}", "children": [{"type": "image", "imageFrom": "hud.hireling.0.face", "oval": true, "size": [46, 62]}, {"type": "ring", "thickness": 2, "offset": [-2, -2], "size": [50, 66], "color": "#8C8C8C"}, {"type": "button", "command": "hireling.talk.0", "size": [46, 62]}]},
+    {"type": "panel", "id": "hud.hireling.1", "anchor": "topRight", "pivot": "topRight", "offset": [-39, 196], "size": [46, 62], "visibleIf": "{hud.hireling.1}", "children": [{"type": "image", "imageFrom": "hud.hireling.1.face", "oval": true, "size": [46, 62]}, {"type": "ring", "thickness": 2, "offset": [-2, -2], "size": [50, 66], "color": "#8C8C8C"}, {"type": "button", "command": "hireling.talk.1", "size": [46, 62]}]}
   ]
 }

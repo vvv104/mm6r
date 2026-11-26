@@ -14,6 +14,12 @@ core::Result<Party> importParty(const data::SavedParty& saved, const rules::Char
     party.food = saved.food;
     party.reputation = saved.reputation;
     party.artifactsFound = saved.artifactsFound;
+    for (std::size_t i = 0; i < party.hirelings.size(); ++i) {
+        if (const auto& hired = saved.hirelings.at(i)) {
+            party.hirelings.at(i) = Hireling{
+                .name = hired->name, .picture = hired->picture, .profession = hired->profession, .npc = 0};
+        }
+    }
     for (std::size_t i = 0; i < party.characters.size(); ++i) {
         auto character = rules::importCharacter(saved.characters[i], rules);
         if (!character) {

@@ -5,6 +5,8 @@
 
 #include <array>
 #include <cstdint>
+#include <optional>
+#include <string>
 
 namespace mm6r::data {
 struct SavedParty;
@@ -16,7 +18,18 @@ struct CharacterRules;
 
 namespace mm6r::game {
 
-// The party (08): its four characters and what they share.
+// One the party has hired (08): a person of NPCdata.txt (`npc`) or of the
+// street (`npc` 0), with their name, portrait (NPC<picture> of icons.lod)
+// and profession (npcprof.txt).
+struct Hireling {
+    std::string name;
+    std::uint32_t picture = 0;
+    std::uint32_t profession = 0;
+    std::uint32_t npc = 0;
+};
+
+// The party (08): its four characters and what they share; at most two
+// hirelings (read from the exe: two places in the party).
 struct Party {
     std::array<rules::Character, 4> characters{};
     std::int64_t gold = 0;
@@ -24,6 +37,7 @@ struct Party {
     std::int32_t food = 0;
     std::int32_t reputation = 0; // as a save keeps it (data::SavedParty)
     std::array<std::uint8_t, 30> artifactsFound{};
+    std::array<std::optional<Hireling>, 2> hirelings{};
 };
 
 // The party of a save of the original (party.bin, 03), under `rules`.

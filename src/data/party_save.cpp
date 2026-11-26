@@ -2,6 +2,7 @@
 
 #include "mm6r/data/binary_reader.h"
 
+#include <array>
 #include <format>
 #include <utility>
 
@@ -23,6 +24,12 @@ constexpr std::size_t kQuestBytes = 64;
 constexpr std::size_t kAutonotes = 0x13D;
 constexpr std::size_t kAutonoteBytes = 16;
 constexpr std::size_t kCharacters = 0x2C4;
+constexpr std::array<std::size_t, 2> kHirelings{0x5B34, 0x5B70};
+constexpr std::array<std::size_t, 2> kHirelingNames{0xFBFE, 0xFC62};
+constexpr std::size_t kHirelingNameLength = 100;
+constexpr std::size_t kHirelingPicture = 0x04;
+constexpr std::size_t kHirelingFlags = 0x08;
+constexpr std::size_t kHirelingProfession = 0x18;
 
 constexpr std::size_t kName = 0x01;
 constexpr std::size_t kNameLength = 16;
@@ -189,6 +196,21 @@ Result<SavedParty> parsePartySave(std::span<const std::byte> bytes, const std::s
     for (std::size_t i = 0; i < party.characters.size(); ++i) {
         const auto record = bytes.subspan(kCharacters + (i * SavedCharacter::kSize), SavedCharacter::kSize);
         party.characters[i] = readCharacter(record, std::format("{}: character {}", source, i));
+    }
+    for (std::size_t i = 0; i < kHirelings.size(); ++i) {
+        const std::size_t at = kHirelings.at(i);
+        const std::size_t name = kHirelingNames.at(i);
+        if (bytes.size() < name + kHirelingNameLength || in.at<std::uint32_t>(at) == 0) {
+            continue;
+        }
+        SavedHireling hired;
+        for (std::size_t c = 0; c < kHirelingNameLength && bytes[name + c] != std::byte{0}; ++c) {
+            hired.name.push_back(static_cast<char>(bytes[name + c]));
+        }
+        hired.picture = in.at<std::uint32_t>(at + kHirelingPicture);
+        hired.flags = in.at<std::uint32_t>(at + kHirelingFlags);
+        hired.profession = in.at<std::uint32_t>(at + kHirelingProfession);
+        party.hirelings.at(i) = std::move(hired);
     }
     return party;
 }

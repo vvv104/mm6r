@@ -5,6 +5,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <string>
 #include <vector>
@@ -84,6 +85,17 @@ struct SavedCharacter {
     [[nodiscard]] int skillMastery(std::size_t skill) const noexcept;
 };
 
+// One of the two hirelings of party.bin (read from the exe: a record of
+// NPCdata.txt's columns, 0x3C bytes at 0x5B34 and 0x5B70; its name pointer
+// at +0 is set while the place is taken, the name kept apart at 0xFBFE and
+// 0xFC62, 100 bytes each).
+struct SavedHireling {
+    std::string name;
+    std::uint32_t picture = 0;    // +4
+    std::uint32_t flags = 0;      // +8: 0x80 with the party
+    std::uint32_t profession = 0; // +0x18
+};
+
 // party.bin of a save (64 720 bytes in MM6).
 struct SavedParty {
     std::int32_t food = 0;
@@ -101,6 +113,7 @@ struct SavedParty {
     std::vector<std::int32_t> questBits;
     std::vector<std::int32_t> autonotes;
     std::array<SavedCharacter, 4> characters;
+    std::array<std::optional<SavedHireling>, 2> hirelings{};
 };
 
 // Reads party.bin. `source` names it in errors.
