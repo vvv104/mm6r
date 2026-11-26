@@ -623,10 +623,11 @@ const std::vector<rules::CharacterItem>& World::goods(const rules::ShopRules& sh
     }
     const auto key = std::pair{shop->number, stock};
     const auto& note = shop->notes[stock == Stock::Usual ? 0 : 1];
-    // A shop renews its goods, both, when the days of its row (the third
-    // note) have passed since they were made (read from the exe).
+    // A shop renews its goods, both, and a guild its books when the days of
+    // its row (the third note) have passed since they were made (read from
+    // the exe).
     if (const auto due = m_restockAt.find(shop->number);
-        kind != nullptr && due != m_restockAt.end() && m_clock.ticks() >= due->second) {
+        due != m_restockAt.end() && m_clock.ticks() >= due->second) {
         m_goods.erase(std::pair{shop->number, Stock::Usual});
         m_goods.erase(std::pair{shop->number, Stock::Special});
         m_restockAt.erase(due);
@@ -646,16 +647,16 @@ const std::vector<rules::CharacterItem>& World::goods(const rules::ShopRules& sh
             if (const auto* goods = shops.goodsOf(shop->number, stock == Stock::Special); goods != nullptr) {
                 made = rules::shopStock(shops, *kind, *goods, tables, random);
             }
-            if (!m_restockAt.contains(shop->number)) {
-                int days = 0;
-                const auto& renew = shop->notes[2];
-                std::from_chars(renew.data(), renew.data() + renew.size(), days);
-                m_restockAt.emplace(
-                    shop->number, m_clock.ticks() + (static_cast<std::uint64_t>(std::max(days, 0)) *
-                                                     GameClock::kTicksPerMinute * GameClock::kMinutesPerDay));
-            }
         } else {
             made = rules::guildStock(shops.guilds, *guild, note, m_maps->items(), random);
+        }
+        if (!m_restockAt.contains(shop->number)) {
+            int days = 0;
+            const auto& renew = shop->notes[2];
+            std::from_chars(renew.data(), renew.data() + renew.size(), days);
+            m_restockAt.emplace(shop->number,
+                                m_clock.ticks() + (static_cast<std::uint64_t>(std::max(days, 0)) *
+                                                   GameClock::kTicksPerMinute * GameClock::kMinutesPerDay));
         }
         found = m_goods.emplace(key, std::move(made)).first;
     }
