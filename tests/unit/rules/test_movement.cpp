@@ -13,7 +13,7 @@ TEST_CASE("parseMovement reads the movement of a rules file") {
     const auto movement = parseMovement(R"({"profile": "test", "movement": {
         "speed": 700, "runFactor": 2, "backFactor": 1, "strafeFactor": 0.5, "turnRateDegrees": 90, "eyeHeight": 150,
         "gravity": 1000, "steepGravityFactor": 8, "jumpSpeed": 400, "radius": 30, "height": 180, "stepHeight": 20,
-        "steepRise": 512, "reach": 300, "fallHeight": 512, "fallDamagePercent": 10,
+        "steepRise": 512, "reach": 300, "fallHeight": 512, "fallDamagePercent": 10, "slideFrameSeconds": 0.05,
         "runsAllWays": true, "followsSlopesDown": false}})",
                                         "test.json");
     REQUIRE(movement.ok());

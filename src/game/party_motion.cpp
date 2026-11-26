@@ -42,7 +42,8 @@ float stepParty(PartyBody& body, const MotionInput& input, const rules::Movement
     // its motion goes into the slope turns along it (read from the exe).
     if (sliding) {
         Vec3 slide(velocity.x, velocity.y,
-                   body.verticalSpeed - (movement.gravity * movement.steepGravityFactor * seconds));
+                   body.verticalSpeed -
+                       (movement.gravity * movement.steepGravityFactor * movement.slideFrameSeconds));
         slide += under->normal * std::abs(glm::dot(slide, under->normal));
         velocity = {slide.x, slide.y};
         body.verticalSpeed = slide.z;
@@ -101,13 +102,15 @@ float stepParty(PartyBody& body, const MotionInput& input, const rules::Movement
     const float moved = std::hypot(at.position.x - from.x, at.position.y - from.y);
 
     if (body.onGround) {
-        if (input.jump) {
+        if (input.jump && !sliding) { // no jump from a steep slope (the exe's)
             body.onGround = false;
             body.verticalSpeed = movement.jumpSpeed;
         } else if (!floor) {
             return 0.0f;
-        } else if (movement.followsSlopesDown && at.position.z - floor->height > moved) {
-            // The ground drops away faster than a 45-degree slope: a ledge.
+        } else if (movement.followsSlopesDown &&
+                   from.z + (body.verticalSpeed * seconds) - floor->height > moved) {
+            // The ground drops away faster than a 45-degree slope below where
+            // the party goes (sliding, along the slope): a ledge.
             body.onGround = false;
             body.verticalSpeed = 0.0f;
         } else if (!movement.followsSlopesDown &&

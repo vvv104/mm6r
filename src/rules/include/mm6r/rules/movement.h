@@ -11,10 +11,10 @@ namespace mm6r::rules {
 // read from it, ADR-0013), the `movement` object of a rules file such as
 // rules/mm6.json. Map units and seconds.
 struct Movement {
-    float speed = 0.0f;        // walking forward, units per second
-    float runFactor = 0.0f;    // forward running, × the speed; turning too
-    float backFactor = 0.0f;   // back, × the speed
-    float strafeFactor = 0.0f; // to the side, × the speed
+    float speed = 0.0f;              // walking forward, units per second
+    float runFactor = 0.0f;          // forward running, × the speed; turning too
+    float backFactor = 0.0f;         // back, × the speed
+    float strafeFactor = 0.0f;       // to the side, × the speed
     float turnRate = 0.0f;           // radians per second (degrees in the file), walking
     float eyeHeight = 0.0f;          // above the party's feet
     float gravity = 0.0f;            // units per second squared
@@ -31,6 +31,10 @@ struct Movement {
     // each character `fallDamagePercent` % of its full HP for each 256 units.
     float fallHeight = 0.0f;
     float fallDamagePercent = 0.0f;
+    // On a steep slope the exe pulls the party down at gravity × the factor
+    // × the length of a frame, anew each frame: how steep a slope it climbs
+    // depends on the frame rate. We take one frame length for all.
+    float slideFrameSeconds = 0.0f;
     // Knobs (the exe's: false, false): whether running speeds up going back
     // and to the side too, and whether the party keeps to the ground going
     // down slopes up to 45 degrees rather than leaving it wherever it drops

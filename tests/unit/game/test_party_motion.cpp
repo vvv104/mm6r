@@ -41,6 +41,7 @@ mm6r::rules::Movement movement() {
             .reach = 384.0f,
             .fallHeight = 512.0f,
             .fallDamagePercent = 10.0f,
+            .slideFrameSeconds = 0.05f,
             .runsAllWays = false,
             .followsSlopesDown = true};
 }
@@ -227,9 +228,9 @@ TEST_CASE(
     PartyBody walk;
     PartyBody run;
     walk.placement.position = run.placement.position = {200.0f, 0.0f, 300.0f};
-    const auto slope = ground([](Vec3 p) { return p.x; }, [](Vec3) { return true; },
-                              glm::normalize(Vec3(-1.0f, 0.0f, 1.0f)));
-    walk.placement.position.z = run.placement.position.z = 200.0f;
+    const auto slope = ground([](Vec3 p) { return p.x * 0.5f; }, [](Vec3) { return true; },
+                              glm::normalize(Vec3(-0.5f, 0.0f, 1.0f)));
+    walk.placement.position.z = run.placement.position.z = 100.0f;
     for (int i = 0; i < 50; ++i) {
         stepParty(walk, {.forward = 1.0f}, movement(), 0.02f, slope);
         stepParty(run, {.forward = 1.0f, .run = true}, movement(), 0.02f, slope);
@@ -266,6 +267,41 @@ TEST_CASE(
     }
     CHECK(aslant.placement.position.x <= 100.0f);
     CHECK(aslant.placement.position.y == doctest::Approx(800.0f * std::numbers::sqrt2_v<float> / 2.0f));
+}
+
+TEST_CASE("stepParty on a steep slope: it slides standing, cannot jump, climbs only a slope not too steep") {
+    // A slope rising east at `rise` per unit, all of it steep.
+    const auto slope = [](float rise) {
+        return ground([rise](Vec3 p) { return p.x * rise; }, [](Vec3) { return true; },
+                      glm::normalize(Vec3(-rise, 0.0f, 1.0f)));
+    };
+    const auto start = [](float rise) {
+        PartyBody body;
+        body.placement.position = {1000.0f, 0.0f, 1000.0f * rise};
+        return body;
+    };
+    // The pull: 2000 x 8 x 0.05 = 800 units/s down, as the walking speed: a
+    // slope rising less than 1 per unit is climbed, a steeper one not.
+    auto standing = start(2.0f);
+    for (int i = 0; i < 50; ++i) {
+        stepParty(standing, {.jump = true}, movement(), 0.02f, slope(2.0f));
+        CHECK(standing.onGround);
+    }
+    CHECK(standing.placement.position.x < 1000.0f);
+    auto steep = start(2.0f);
+    auto gentle = start(0.75f);
+    for (int i = 0; i < 50; ++i) {
+        stepParty(steep, {.forward = 1.0f}, movement(), 0.02f, slope(2.0f));
+        stepParty(gentle, {.forward = 1.0f}, movement(), 0.02f, slope(0.75f));
+    }
+    CHECK(steep.placement.position.x < 1000.0f);
+    CHECK(gentle.placement.position.x > 1000.0f);
+    // The same however long the frames.
+    auto fine = start(0.75f);
+    for (int i = 0; i < 1000; ++i) {
+        stepParty(fine, {.forward = 1.0f}, movement(), 0.001f, slope(0.75f));
+    }
+    CHECK(fine.placement.position.x == doctest::Approx(gentle.placement.position.x).epsilon(0.02));
 }
 
 TEST_CASE("stepParty is stopped at the edge of water unless it jumps") {
