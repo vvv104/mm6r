@@ -10,7 +10,7 @@ Mechanics that are not in the data (prices, mastery requirements, formulas) were
 
 ## Decision
 
-The mechanics of the original are read from the player's `MM6.exe` with a disassembler and decompiler (Ghidra), on the developer's machine, outside the repository:
+The mechanics of the original are read from the player's `MM6.exe` with a disassembler and decompiler (Ghidra), on the developer's machine, outside the repository. The reference is version 1.2, the official patch the measurements and the saves were made with (1.0 of the disc differs: the priority of conditions, a bug in Mace damage); what the GrayFace patch changes in memory is not read, as it can be switched off:
 
 - Only **facts** come out of it: numbers, tables, the rule a formula follows with its roundings, thresholds and caps, written in our own words in `rules/mm6.json` and in the documents (03, 04, 08).
 - **Never into the repository:** disassembly or decompiled listings, their line-by-line translation into our code, addresses of functions, Ghidra projects. Our code implements the rule as we write it (ADR-0008).
