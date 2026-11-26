@@ -1886,6 +1886,18 @@ core::Result<void> InGame::update(float seconds) {
         if (!stepped) {
             return stepped.error();
         }
+        // A fall from high enough hurts everyone: a part of their full HP
+        // for each 256 units (read from the exe).
+        if (const float fell = stepped.value().fell; fell > m_movement.fallHeight) {
+            for (auto& character : m_world.roster().characters) {
+                const auto full = rules::collectEffects(m_characterRules, m_maps->items(), character,
+                                                        m_world.clock().date().year)
+                                      .fullHitPoints;
+                const auto share =
+                    static_cast<int>(static_cast<float>(full) * m_movement.fallDamagePercent / 100.0f);
+                character.hitPoints -= share * static_cast<int>(fell) / 256;
+            }
+        }
         if (stepped.value().mapChanged || m_world.mapLoads() != m_shownLoads) {
             if (auto shown = showMap(); !shown) {
                 return shown.error();

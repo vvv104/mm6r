@@ -154,6 +154,7 @@ bool Controls::held(Held command) const {
 }
 
 void Controls::handle(const platform::Event& event) {
+    m_walking = (event.modifiers & platform::kModShift) != 0;
     if (m_keys.freeLook.pressedBy(event)) {
         m_freeLook = !m_freeLook;
     }
@@ -188,7 +189,8 @@ game::MotionInput Controls::motion() const {
     return {.forward = axis(held(Forward), held(Back)),
             .strafe = axis(held(StrafeRight), held(StrafeLeft)),
             .turn = axis(held(TurnLeft), held(TurnRight)),
-            .jump = held(Jump)};
+            .jump = held(Jump),
+            .run = !m_walking};
 }
 
 bool Controls::takeAction() {

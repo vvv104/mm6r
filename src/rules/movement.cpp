@@ -26,18 +26,22 @@ Result<Movement> parseMovement(std::string_view json, std::string_view source) {
     }
     Movement result;
     float turnRateDegrees = 0.0f;
-    float maxSlopeDegrees = 0.0f;
-    const std::array<std::pair<const char*, float*>, 10> fields{{
+    const std::array<std::pair<const char*, float*>, 15> fields{{
         {"speed", &result.speed},
+        {"runFactor", &result.runFactor},
+        {"strafeFactor", &result.strafeFactor},
         {"turnRateDegrees", &turnRateDegrees},
         {"eyeHeight", &result.eyeHeight},
         {"gravity", &result.gravity},
+        {"steepGravityFactor", &result.steepGravityFactor},
         {"jumpSpeed", &result.jumpSpeed},
         {"radius", &result.radius},
         {"height", &result.height},
         {"stepHeight", &result.stepHeight},
-        {"maxSlopeDegrees", &maxSlopeDegrees},
+        {"steepRise", &result.steepRise},
         {"reach", &result.reach},
+        {"fallHeight", &result.fallHeight},
+        {"fallDamagePercent", &result.fallDamagePercent},
     }};
     for (const auto& [key, target] : fields) {
         const auto field = movement->find(key);
@@ -47,7 +51,6 @@ Result<Movement> parseMovement(std::string_view json, std::string_view source) {
         *target = field->get<float>();
     }
     result.turnRate = turnRateDegrees * std::numbers::pi_v<float> / 180.0f;
-    result.maxSlope = maxSlopeDegrees * std::numbers::pi_v<float> / 180.0f;
     return result;
 }
 

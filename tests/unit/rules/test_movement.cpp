@@ -11,9 +11,9 @@ using mm6r::rules::parseMovement;
 
 TEST_CASE("parseMovement reads the movement of a rules file") {
     const auto movement = parseMovement(R"({"profile": "test", "movement": {
-        "speed": 700, "turnRateDegrees": 90, "eyeHeight": 150, "gravity": 1000, "jumpSpeed": 400,
-        "radius": 30, "height": 180, "stepHeight": 20, "maxSlopeDegrees": 30,
-        "reach": 300}})",
+        "speed": 700, "runFactor": 2, "strafeFactor": 0.5, "turnRateDegrees": 90, "eyeHeight": 150,
+        "gravity": 1000, "steepGravityFactor": 8, "jumpSpeed": 400, "radius": 30, "height": 180, "stepHeight": 20,
+        "steepRise": 512, "reach": 300, "fallHeight": 512, "fallDamagePercent": 10}})",
                                         "test.json");
     REQUIRE(movement.ok());
     CHECK(movement.value().speed == doctest::Approx(700.0f));
@@ -24,7 +24,8 @@ TEST_CASE("parseMovement reads the movement of a rules file") {
     CHECK(movement.value().radius == doctest::Approx(30.0f));
     CHECK(movement.value().height == doctest::Approx(180.0f));
     CHECK(movement.value().stepHeight == doctest::Approx(20.0f));
-    CHECK(movement.value().maxSlope == doctest::Approx(std::numbers::pi_v<float> / 6.0f));
+    CHECK(movement.value().steepRise == doctest::Approx(512.0f));
+    CHECK(movement.value().runFactor == doctest::Approx(2.0f));
     CHECK(movement.value().reach == doctest::Approx(300.0f));
 }
 
@@ -35,7 +36,7 @@ TEST_CASE("parseMovement names what is wrong") {
 
     const auto missing = parseMovement(R"({"movement": {"speed": 700}})", "b.json");
     REQUIRE_FALSE(missing.ok());
-    CHECK(missing.error().context == "b.json: movement.turnRateDegrees");
+    CHECK(missing.error().context == "b.json: movement.runFactor");
 
     const auto negative = parseMovement(R"({"movement": {"speed": -1, "turnRateDegrees": 90,
         "eyeHeight": 150, "gravity": 1000, "jumpSpeed": 400}})",

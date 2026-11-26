@@ -1,6 +1,7 @@
 #include "mm6r/game/party_motion.h"
 
 #include <doctest/doctest.h>
+#include <glm/geometric.hpp>
 
 #include <algorithm>
 #include <cmath>
@@ -17,7 +18,7 @@ using mm6r::game::PartyBody;
 using mm6r::game::stepParty;
 using mm6r::game::Surroundings;
 using mm6r::game::terrainHeight;
-using mm6r::game::terrainSteeperThan;
+using mm6r::game::terrainSteep;
 
 namespace {
 
@@ -25,19 +26,27 @@ constexpr float kPi = std::numbers::pi_v<float>;
 
 mm6r::rules::Movement movement() {
     return {.speed = 800.0f,
+            .runFactor = 2.0f,
+            .strafeFactor = 1.0f,
             .turnRate = kPi,
             .eyeHeight = 160.0f,
             .gravity = 2000.0f,
+            .steepGravityFactor = 8.0f,
             .jumpSpeed = 600.0f,
             .radius = 40.0f,
             .height = 192.0f,
             .stepHeight = 32.0f,
-            .maxSlope = kPi / 4.0f};
+            .steepRise = 512.0f,
+            .reach = 384.0f,
+            .fallHeight = 512.0f,
+            .fallDamagePercent = 10.0f};
 }
 
-Surroundings ground(const std::function<float(Vec3)>& height, const std::function<bool(Vec3)>& steep = {}) {
-    return {.ground = [height, steep](Vec3 p) -> std::optional<Ground> {
-                return Ground{.height = height(p), .steep = steep && steep(p), .water = false};
+Surroundings ground(const std::function<float(Vec3)>& height, const std::function<bool(Vec3)>& steep = {},
+                    Vec3 steepNormal = Vec3(0.0f, 0.0f, 1.0f)) {
+    return {.ground = [height, steep, steepNormal](Vec3 p) -> std::optional<Ground> {
+                return Ground{
+                    .height = height(p), .steep = steep && steep(p), .water = false, .normal = steepNormal};
             },
             .pushOut = {},
             .ceiling = {}};
@@ -65,11 +74,28 @@ TEST_CASE("stepParty turns and walks along the yaw") {
     CHECK(body.placement.position.y == doctest::Approx(0.0f).epsilon(0.001));
 }
 
-TEST_CASE("stepParty is no faster diagonally") {
+TEST_CASE("stepParty adds forward and to the side, as the exe: faster diagonally") {
     PartyBody body;
     stepParty(body, {.forward = 1.0f, .strafe = 1.0f}, movement(), 1.0f, flat(0.0f));
     const float distance = std::hypot(body.placement.position.x, body.placement.position.y);
-    CHECK(distance == doctest::Approx(800.0f));
+    CHECK(distance == doctest::Approx(800.0f * std::numbers::sqrt2_v<float>));
+}
+
+TEST_CASE("stepParty runs forward and turns faster, walks back and to the side, read from the exe") {
+    auto rules = movement();
+    rules.strafeFactor = 0.5f;
+    PartyBody run;
+    stepParty(run, {.forward = 1.0f, .run = true}, rules, 1.0f, flat(0.0f));
+    CHECK(run.placement.position.x == doctest::Approx(1600.0f));
+    PartyBody back;
+    stepParty(back, {.forward = -1.0f, .run = true}, rules, 1.0f, flat(0.0f));
+    CHECK(back.placement.position.x == doctest::Approx(-800.0f));
+    PartyBody side;
+    stepParty(side, {.strafe = 1.0f, .run = true}, rules, 1.0f, flat(0.0f));
+    CHECK(side.placement.position.y == doctest::Approx(-400.0f));
+    PartyBody turn;
+    stepParty(turn, {.turn = 1.0f, .run = true}, rules, 0.25f, flat(0.0f));
+    CHECK(turn.placement.yaw == doctest::Approx(kPi / 2.0f));
 }
 
 TEST_CASE("stepParty keeps the party on sloping ground") {
@@ -98,8 +124,8 @@ TEST_CASE("stepParty falls off a ledge and lands") {
     }
     CHECK(body.onGround);
     CHECK(body.placement.position.z == doctest::Approx(0.0f));
-    // A fall of 500 under 2000 units/s^2 lands at about sqrt(2 * 2000 * 500) = 1414 units/s.
-    CHECK(landed == doctest::Approx(1414.0f).epsilon(0.05));
+    // It fell the 500 from the ledge.
+    CHECK(landed == doctest::Approx(500.0f));
 }
 
 TEST_CASE("stepParty jumps from the ground and comes back down") {
@@ -151,27 +177,37 @@ TEST_CASE("stepParty walks up a step but not up a higher rise") {
     CHECK(blocked.placement.position.z == doctest::Approx(100.0f));
 }
 
-TEST_CASE("stepParty cannot walk up a slope that is too steep, but can walk down it") {
-    PartyBody body;
+TEST_CASE(
+    "stepParty slides on a steep slope: into it turns along it, gravity pulls down, read from the exe") {
+    // A slope rising to the east, its normal leaning west.
+    const Vec3 normal = glm::normalize(Vec3(-2.0f, 0.0f, 1.0f));
     const auto cliff = ground([](Vec3 p) { return std::max(0.0f, (p.x - 50.0f) * 2.0f); },
-                              [](Vec3 p) { return p.x > 50.0f; });
-    for (int i = 0; i < 20; ++i) {
-        stepParty(body, {.forward = 1.0f}, movement(), 0.02f, cliff);
+                              [](Vec3 p) { return p.x > 50.0f; }, normal);
+    // Walking north along it: the party goes north and slides west, down.
+    PartyBody along;
+    along.placement.position = {200.0f, 0.0f, 300.0f};
+    along.placement.yaw = kPi / 2.0f;
+    for (int i = 0; i < 10; ++i) {
+        stepParty(along, {.forward = 1.0f}, movement(), 0.02f, cliff);
     }
-    CHECK(body.placement.position.x <= 51.0f);
-    CHECK(body.placement.position.z < 5.0f);
-
-    PartyBody top;
-    top.placement.position = {200.0f, 0.0f, 300.0f};
-    top.placement.yaw = kPi; // west, downhill
-    stepParty(top, {.forward = 1.0f}, movement(), 0.02f, cliff);
-    CHECK(top.placement.position.x < 200.0f);
+    CHECK(along.placement.position.y > 100.0f);
+    CHECK(along.placement.position.x < 200.0f);
+    // Walking straight up it the party barely creeps, then slides back.
+    PartyBody up;
+    up.placement.position = {200.0f, 0.0f, 300.0f};
+    for (int i = 0; i < 10; ++i) {
+        stepParty(up, {.forward = 1.0f}, movement(), 0.02f, cliff);
+    }
+    CHECK(up.placement.position.x < 200.0f + (800.0f * 0.2f * 0.5f));
 }
 
 TEST_CASE("stepParty is stopped at the edge of water unless it jumps") {
     // Water east of x = 50, at the same height as the shore.
     const Surroundings shore{.ground = [](Vec3 p) -> std::optional<Ground> {
-                                 return Ground{.height = 0.0f, .steep = false, .water = p.x > 50.0f};
+                                 return Ground{.height = 0.0f,
+                                               .steep = false,
+                                               .water = p.x > 50.0f,
+                                               .normal = Vec3(0.0f, 0.0f, 1.0f)};
                              },
                              .pushOut = {},
                              .ceiling = {}};
@@ -255,22 +291,22 @@ TEST_CASE("terrainHeight follows the drawn triangles") {
     CHECK(terrainHeight(mm6r::data::OdmMap{}, Vec3(0.0f)) == doctest::Approx(0.0f));
 }
 
-TEST_CASE("terrainSteeperThan measures the triangle under a point") {
+TEST_CASE("terrainSteep: the corners of the triangle under a point differ by more than the rise, read from "
+          "the exe") {
     auto map = mm6r::test::terrainOf(0);
-    // Raising the centre corner by 320 over a cell of 512 makes a slope of about 32 degrees.
+    // Raising the centre corner by 320: the triangles at it rise 320.
     map.heights[(64 * mm6r::data::kOdmCells) + 64] = 10;
-    CHECK(terrainSteeperThan(map, {384.0f, -128.0f, 0.0f}, kPi / 8.0f)); // steeper than 22.5
-    CHECK_FALSE(terrainSteeperThan(map, {384.0f, -128.0f, 0.0f}, kPi / 4.0f));
-    CHECK_FALSE(terrainSteeperThan(map, {5000.0f, 5000.0f, 0.0f}, 0.1f)); // flat
-    CHECK_FALSE(terrainSteeperThan(mm6r::data::OdmMap{}, Vec3(0.0f), 0.1f));
+    CHECK(terrainSteep(map, {384.0f, -128.0f, 0.0f}, 300.0f));
+    CHECK_FALSE(terrainSteep(map, {384.0f, -128.0f, 0.0f}, 512.0f));
+    CHECK_FALSE(terrainSteep(map, {5000.0f, 5000.0f, 0.0f}, 1.0f)); // flat
+    CHECK_FALSE(terrainSteep(mm6r::data::OdmMap{}, Vec3(0.0f), 1.0f));
 }
 
-TEST_CASE("terrainSteeperThan judges the very triangle a point is in, up to its edge") {
+TEST_CASE("terrainSteep judges the very triangle a point is in, up to its edge") {
     auto map = mm6r::test::terrainOf(0);
-    // Raising the south-west corner of cell (64, 64) makes its south-west triangle steep and
+    // Raising the south-west corner of cell (64, 64) by 640 makes its south-west triangle steep and
     // leaves the north-east one flat.
     map.heights[(65 * mm6r::data::kOdmCells) + 64] = 20;
-    // Half a unit inside the steep triangle, next to the diagonal.
-    CHECK(terrainSteeperThan(map, {256.0f, -256.5f, 0.0f}, kPi / 4.0f));
-    CHECK_FALSE(terrainSteeperThan(map, {256.5f, -256.0f, 0.0f}, kPi / 4.0f));
+    CHECK(terrainSteep(map, {256.0f, -256.5f, 0.0f}, 512.0f));
+    CHECK_FALSE(terrainSteep(map, {256.5f, -256.0f, 0.0f}, 512.0f));
 }

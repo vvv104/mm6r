@@ -12,12 +12,13 @@
 
 namespace mm6r::game {
 
-// The ground under the party's feet: its height, whether it is too steep to
-// walk up (terrain steeper than the maximum slope), and whether it is water.
+// The ground under the party's feet: its height, whether it is steep (the
+// party slides on it), whether it is water, and which way it faces.
 struct Ground {
     float height = 0.0f;
     bool steep = false;
     bool water = false;
+    Vec3 normal{0.0f, 0.0f, 1.0f};
 };
 
 // What surrounds the party (08-gameplay-systems.md): the ground under its
@@ -30,13 +31,14 @@ struct Surroundings {
     std::function<std::optional<float>(Vec3)> ceiling;
 };
 
-// Advances the party by `seconds` (08-gameplay-systems.md): turns, moves along
-// its yaw and out of walls, is stopped by a rise higher than a step, a too
-// steep slope, a passage lower than itself or, walking, the edge of water (a
-// jump gets it onto water, and once there it walks on), jumps from the
-// ground and bumps its head on ceilings, falls when the ground drops away
-// faster than a 45-degree slope, lands. Returns the speed it landed at this step, 0
-// if it did not land.
+// Advances the party by `seconds` (08-gameplay-systems.md, read from the
+// exe): turns, moves along its yaw and out of walls, slides on a steep
+// slope, is stopped by a rise higher than a step, a passage lower than
+// itself or, walking, the edge of water (a jump gets it onto water, and once
+// there it walks on), jumps from the ground and bumps its head on ceilings,
+// falls when the ground drops away faster than a 45-degree slope, lands.
+// Returns how far it fell from its highest, landing this step; 0 if it did
+// not land.
 float stepParty(PartyBody& body, const MotionInput& input, const rules::Movement& movement, float seconds,
                 const Surroundings& around);
 
@@ -45,9 +47,11 @@ float stepParty(PartyBody& body, const MotionInput& input, const rules::Movement
 // the map take the nearest edge; 0 for a map without terrain.
 [[nodiscard]] float terrainHeight(const data::OdmMap& map, Vec3 position);
 
-// Whether the terrain triangle under (x, y) is steeper than `maxSlope`
-// (radians); false outside the map or for a map without terrain.
-[[nodiscard]] bool terrainSteeperThan(const data::OdmMap& map, Vec3 position, float maxSlope);
+// Whether the corners of the terrain triangle under (x, y) differ by more
+// than `rise` (the exe's steep slope); false for a map without terrain.
+[[nodiscard]] bool terrainSteep(const data::OdmMap& map, Vec3 position, float rise);
+// The upward normal of the terrain triangle under (x, y).
+[[nodiscard]] Vec3 terrainNormal(const data::OdmMap& map, Vec3 position);
 
 // The surroundings of a party on an outdoor map: the ground is the higher of
 // the terrain (steep beyond the maximum slope, water by its tile) and the

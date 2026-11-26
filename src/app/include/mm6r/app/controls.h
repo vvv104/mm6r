@@ -115,6 +115,7 @@ private:
     [[nodiscard]] bool held(Held command) const;
 
     std::array<std::vector<bool>, kHeld> m_held; // by command, by input
+    bool m_walking = false;                      // Shift held: walks rather than runs
     bool m_action = false;
     bool m_castCombat = false;
     bool m_castNonCombat = false;

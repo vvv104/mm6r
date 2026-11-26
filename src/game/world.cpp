@@ -1333,7 +1333,7 @@ Result<StepResult> World::step(const MotionInput& input, const rules::Movement& 
     m_clock.advance(seconds);
     runTimers();
     result.doorsMoved = update(seconds);
-    stepParty(m_body, input, movement, seconds, surroundingsOf(*this, movement));
+    result.fell = stepParty(m_body, input, movement, seconds, surroundingsOf(*this, movement));
     auto crossed = crossEdge();
     if (!crossed) {
         return crossed.error();

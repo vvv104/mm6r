@@ -2,6 +2,8 @@
 
 #include "mm6r/game/outdoor_grid.h"
 
+#include <glm/geometric.hpp>
+
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -11,17 +13,35 @@ namespace mm6r::game {
 float stepParty(PartyBody& body, const MotionInput& input, const rules::Movement& movement, float seconds,
                 const Surroundings& around) {
     Placement& at = body.placement;
-    at.yaw += std::clamp(input.turn, -1.0f, 1.0f) * movement.turnRate * seconds;
+    // Running turns and goes forward faster; back and to the side it walks
+    // (read from the exe; turning by the time, not by the frame as there).
+    const float running = input.run ? movement.runFactor : 1.0f;
+    at.yaw += std::clamp(input.turn, -1.0f, 1.0f) * movement.turnRate * running * seconds;
 
-    // Forward along the yaw, right a quarter turn clockwise of it.
-    Vec2 move{std::clamp(input.forward, -1.0f, 1.0f), std::clamp(input.strafe, -1.0f, 1.0f)};
-    if (const float length = std::hypot(move.x, move.y); length > 1.0f) {
-        move /= length;
-    }
+    // Forward along the yaw, right a quarter turn clockwise of it; each key
+    // adds its own (the exe's: no less fast diagonally).
+    const float forward = std::clamp(input.forward, -1.0f, 1.0f);
+    const float strafe = std::clamp(input.strafe, -1.0f, 1.0f);
     const Vec2 ahead{std::cos(at.yaw), std::sin(at.yaw)};
     const Vec2 right{ahead.y, -ahead.x};
-    const Vec2 step = ((ahead * move.x) + (right * move.y)) * (movement.speed * seconds);
+    Vec2 velocity = (ahead * (forward * movement.speed * (forward > 0.0f ? running : 1.0f))) +
+                    (right * (strafe * movement.speed * movement.strafeFactor));
     const Vec3 from = at.position;
+    if (body.onGround) {
+        body.highest = from.z;
+    }
+    // On a steep slope the party slides: gravity pulls harder, and what of
+    // its motion goes into the slope turns along it (read from the exe).
+    if (const auto under = around.ground(from); body.onGround && under && under->steep) {
+        Vec3 slide(velocity.x, velocity.y,
+                   body.verticalSpeed - (movement.gravity * movement.steepGravityFactor * seconds));
+        slide += under->normal * std::abs(glm::dot(slide, under->normal));
+        velocity = {slide.x, slide.y};
+        body.verticalSpeed = slide.z;
+    } else if (body.onGround) {
+        body.verticalSpeed = 0.0f;
+    }
+    const Vec2 step = velocity * seconds;
     at.position.x += step.x;
     at.position.y += step.y;
     if (around.pushOut) {
@@ -29,10 +49,8 @@ float stepParty(PartyBody& body, const MotionInput& input, const rules::Movement
     }
 
     std::optional<Ground> floor = around.ground(at.position);
-    // A rise higher than a step stops the party, and so does terrain too
-    // steep to walk up; it may still walk down it.
+    // A rise higher than a step stops the party.
     const bool tooHigh = floor && floor->height > from.z + movement.stepHeight;
-    const bool tooSteep = body.onGround && floor && floor->steep && floor->height > from.z;
     // Walking, the edge of water stops the party as an invisible wall.
     const auto intoWater = [&] {
         if (!body.onGround || !floor || !floor->water) {
@@ -50,7 +68,7 @@ float stepParty(PartyBody& body, const MotionInput& input, const rules::Movement
         const float feet = floor && body.onGround ? floor->height : at.position.z;
         return ceiling && *ceiling < feet + movement.height;
     };
-    if (tooHigh || tooSteep || intoWater() || tooLow()) {
+    if (tooHigh || intoWater() || tooLow()) {
         at.position.x = from.x;
         at.position.y = from.y;
         floor = around.ground(at.position);
@@ -82,23 +100,26 @@ float stepParty(PartyBody& body, const MotionInput& input, const rules::Movement
             body.verticalSpeed = 0.0f;
         }
     }
+    body.highest = std::max(body.highest, at.position.z);
     if (floor && at.position.z <= floor->height) {
-        const float landed = -body.verticalSpeed;
         at.position.z = floor->height;
         body.verticalSpeed = 0.0f;
         body.onGround = true;
-        return std::max(landed, 0.0f);
+        const float fell = body.highest - floor->height;
+        body.highest = floor->height;
+        return std::max(fell, 0.0f);
     }
     return 0.0f;
 }
 
 namespace {
 
-// The terrain under (x, y): its height and its gradient (rise per unit east
-// and north), on the triangle the point is in.
+// The terrain under (x, y): its height, its gradient (rise per unit east
+// and north) and how far its corners differ, on the triangle the point is in.
 struct TerrainPoint {
     float height = 0.0f;
     Vec2 gradient{0.0f};
+    float rise = 0.0f;
 };
 
 TerrainPoint terrainAt(const data::OdmMap& map, Vec3 position) {
@@ -124,10 +145,14 @@ TerrainPoint terrainAt(const data::OdmMap& map, Vec3 position) {
     const float southWest = height(r + 1, c);
     if (u >= v) { // the north-east triangle
         return {.height = northWest + (u * (northEast - northWest)) + (v * (southEast - northEast)),
-                .gradient = Vec2(northEast - northWest, northEast - southEast) / kCellSize};
+                .gradient = Vec2(northEast - northWest, northEast - southEast) / kCellSize,
+                .rise = std::max({northWest, northEast, southEast}) -
+                        std::min({northWest, northEast, southEast})};
     }
     return {.height = northWest + (v * (southWest - northWest)) + (u * (southEast - southWest)),
-            .gradient = Vec2(southEast - southWest, northWest - southWest) / kCellSize};
+            .gradient = Vec2(southEast - southWest, northWest - southWest) / kCellSize,
+            .rise =
+                std::max({northWest, southWest, southEast}) - std::min({northWest, southWest, southEast})};
 }
 
 } // namespace
@@ -136,20 +161,26 @@ float terrainHeight(const data::OdmMap& map, Vec3 position) {
     return terrainAt(map, position).height;
 }
 
-bool terrainSteeperThan(const data::OdmMap& map, Vec3 position, float maxSlope) {
+bool terrainSteep(const data::OdmMap& map, Vec3 position, float rise) {
+    return terrainAt(map, position).rise > rise;
+}
+
+Vec3 terrainNormal(const data::OdmMap& map, Vec3 position) {
     const Vec2 gradient = terrainAt(map, position).gradient;
-    return std::hypot(gradient.x, gradient.y) > std::tan(maxSlope);
+    return glm::normalize(Vec3(-gradient.x, -gradient.y, 1.0f));
 }
 
 Surroundings outdoorSurroundings(const data::OdmMap& map, const data::TileTable& tiles,
                                  const Collider& collider, const rules::Movement& movement) {
     return {.ground = [&map, &tiles, &collider, &movement](Vec3 feet) -> std::optional<Ground> {
                 Ground ground{.height = terrainHeight(map, feet),
-                              .steep = terrainSteeperThan(map, feet, movement.maxSlope),
-                              .water = overWater(map, tiles, feet)};
+                              .steep = terrainSteep(map, feet, movement.steepRise),
+                              .water = overWater(map, tiles, feet),
+                              .normal = terrainNormal(map, feet)};
                 if (const auto floor = collider.floorUnder(feet, feet.z + movement.stepHeight);
                     floor && *floor >= ground.height) {
-                    ground = {.height = *floor, .steep = false, .water = false};
+                    ground = {
+                        .height = *floor, .steep = false, .water = false, .normal = Vec3(0.0f, 0.0f, 1.0f)};
                 }
                 return ground;
             },
@@ -163,7 +194,8 @@ Surroundings outdoorSurroundings(const data::OdmMap& map, const data::TileTable&
 Surroundings indoorSurroundings(const Collider& collider, const rules::Movement& movement) {
     return {.ground = [&collider, &movement](Vec3 feet) -> std::optional<Ground> {
                 if (const auto floor = collider.floorUnder(feet, feet.z + movement.stepHeight)) {
-                    return Ground{.height = *floor, .steep = false, .water = false};
+                    return Ground{
+                        .height = *floor, .steep = false, .water = false, .normal = Vec3(0.0f, 0.0f, 1.0f)};
                 }
                 return std::nullopt;
             },

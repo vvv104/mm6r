@@ -1166,20 +1166,31 @@ TEST_CASE("surroundingsOf gives the terrain outdoors and the floors indoors") {
     const FakeMaps maps;
     World world(maps, kTravel);
     const mm6r::rules::Movement movement{.speed = 800.0f,
+                                         .runFactor = 2.0f,
+                                         .strafeFactor = 1.0f,
                                          .turnRate = 3.0f,
                                          .eyeHeight = 160.0f,
                                          .gravity = 2000.0f,
+                                         .steepGravityFactor = 8.0f,
                                          .jumpSpeed = 600.0f,
                                          .radius = 40.0f,
                                          .height = 192.0f,
                                          .stepHeight = 32.0f,
-                                         .maxSlope = 0.78f};
+                                         .steepRise = 512.0f,
+                                         .reach = 384.0f,
+                                         .fallHeight = 512.0f,
+                                         .fallDamagePercent = 10.0f};
     CHECK_FALSE(mm6r::game::surroundingsOf(world, movement).ground(Vec3(0.0f)).has_value());
     REQUIRE(world.enter("oute3.odm", {}).ok());
     const auto ground = mm6r::game::surroundingsOf(world, movement).ground(Vec3(0.0f));
-    CHECK(ground.value_or(mm6r::game::Ground{.height = -1.0f, .steep = false, .water = true}).height ==
-          doctest::Approx(0.0f));
-    CHECK_FALSE(ground.value_or(mm6r::game::Ground{.height = 0.0f, .steep = false, .water = true}).water);
+    CHECK(ground
+              .value_or(mm6r::game::Ground{
+                  .height = -1.0f, .steep = false, .water = true, .normal = Vec3(0.0f, 0.0f, 1.0f)})
+              .height == doctest::Approx(0.0f));
+    CHECK_FALSE(ground
+                    .value_or(mm6r::game::Ground{
+                        .height = 0.0f, .steep = false, .water = true, .normal = Vec3(0.0f, 0.0f, 1.0f)})
+                    .water);
     REQUIRE(world.enter("d01.blv", {}).ok());
     // The fake indoor map is empty: no floor anywhere.
     CHECK_FALSE(mm6r::game::surroundingsOf(world, movement).ground(Vec3(0.0f)).has_value());
@@ -1188,15 +1199,20 @@ TEST_CASE("surroundingsOf gives the terrain outdoors and the floors indoors") {
 namespace {
 
 const mm6r::rules::Movement kMovement{.speed = 600.0f,
+                                      .runFactor = 2.0f,
+                                      .strafeFactor = 1.0f,
                                       .turnRate = 3.0f,
                                       .eyeHeight = 160.0f,
                                       .gravity = 2000.0f,
+                                      .steepGravityFactor = 8.0f,
                                       .jumpSpeed = 600.0f,
                                       .radius = 40.0f,
                                       .height = 192.0f,
                                       .stepHeight = 32.0f,
-                                      .maxSlope = 0.78f,
-                                      .reach = 384.0f};
+                                      .steepRise = 512.0f,
+                                      .reach = 384.0f,
+                                      .fallHeight = 512.0f,
+                                      .fallDamagePercent = 10.0f};
 
 } // namespace
 
@@ -1357,7 +1373,8 @@ TEST_CASE("game: World loads the maps of games.lod" * doctest::skip(!mm6r::test:
                 static_cast<float>(decoration.rotation) * 2.0f * std::numbers::pi_v<float> / 2048.0f;
             const auto around = mm6r::game::surroundingsOf(world, movement.value());
             for (int i = 0; i < 30; ++i) {
-                mm6r::game::stepParty(body, {.forward = 1.0f}, movement.value(), 1.0f / 60.0f, around);
+                mm6r::game::stepParty(body, {.forward = 1.0f, .run = true}, movement.value(), 1.0f / 60.0f,
+                                      around);
             }
             const Vec3 walked = body.placement.position - start;
             CHECK(std::hypot(walked.x, walked.y) > 200.0f);

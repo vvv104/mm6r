@@ -49,6 +49,7 @@ struct MotionInput {
     float strafe = 0.0f;
     float turn = 0.0f;
     bool jump = false;
+    bool run = false; // forward and turning faster (rules::Movement::runFactor)
 };
 
 // The party as a moving body: where it stands and how it is falling.
@@ -56,11 +57,13 @@ struct PartyBody {
     Placement placement;
     float verticalSpeed = 0.0f; // units per second, up positive
     bool onGround = true;
+    float highest = 0.0f; // the highest it has been since it left the ground
 };
 
 // What one step of the world changed.
 struct StepResult {
     bool mapChanged = false; // the party went over an edge into another map
+    float fell = 0.0f;       // how far it fell, landing this step (0: it did not land)
     bool doorsMoved = false; // Doors::movedFaces names the faces
 };
 

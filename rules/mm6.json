@@ -1,16 +1,16 @@
 {
   "profile": "mm6",
   "movement": {
-    "speed": 776,
-    "turnRateDegrees": 180,
+    "speed": 384, "runFactor": 2, "strafeFactor": 0.5,
+    "turnRateDegrees": 90,
     "eyeHeight": 160,
-    "gravity": 2000,
-    "jumpSpeed": 600,
-    "radius": 40,
+    "gravity": 640, "steepGravityFactor": 8,
+    "jumpSpeed": 320,
+    "radius": 37,
     "height": 192,
     "stepHeight": 32,
-    "maxSlopeDegrees": 45,
-    "reach": 384
+    "steepRise": 512,
+    "reach": 384, "fallHeight": 512, "fallDamagePercent": 10
   },
   "travel": {
     "edge": 22528,
