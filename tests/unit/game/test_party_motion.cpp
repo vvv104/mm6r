@@ -192,7 +192,22 @@ TEST_CASE(
     }
     CHECK(along.placement.position.y > 100.0f);
     CHECK(along.placement.position.x < 200.0f);
-    // Walking straight up it the party barely creeps, then slides back.
+    // Running up it is walking up it, and slow: what the slope takes of each
+    // step's rise is not kept for the next (the exe's).
+    PartyBody walk;
+    PartyBody run;
+    walk.placement.position = run.placement.position = {200.0f, 0.0f, 300.0f};
+    const auto slope = ground([](Vec3 p) { return p.x; }, [](Vec3) { return true; },
+                              glm::normalize(Vec3(-1.0f, 0.0f, 1.0f)));
+    walk.placement.position.z = run.placement.position.z = 200.0f;
+    for (int i = 0; i < 50; ++i) {
+        stepParty(walk, {.forward = 1.0f}, movement(), 0.02f, slope);
+        stepParty(run, {.forward = 1.0f, .run = true}, movement(), 0.02f, slope);
+    }
+    CHECK(run.placement.position.x == doctest::Approx(walk.placement.position.x));
+    CHECK(walk.placement.position.x > 200.0f);
+    CHECK(walk.placement.position.x < 200.0f + (800.0f * 0.5f));
+    // Walking straight up a steeper one the party barely creeps, then slides back.
     PartyBody up;
     up.placement.position = {200.0f, 0.0f, 300.0f};
     for (int i = 0; i < 10; ++i) {

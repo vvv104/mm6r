@@ -24,15 +24,18 @@ float stepParty(PartyBody& body, const MotionInput& input, const rules::Movement
     const float strafe = std::clamp(input.strafe, -1.0f, 1.0f);
     const Vec2 ahead{std::cos(at.yaw), std::sin(at.yaw)};
     const Vec2 right{ahead.y, -ahead.x};
-    Vec2 velocity = (ahead * (forward * movement.speed * (forward > 0.0f ? running : 1.0f))) +
-                    (right * (strafe * movement.speed * movement.strafeFactor));
     const Vec3 from = at.position;
+    const auto under = around.ground(from);
+    const bool sliding = body.onGround && under && under->steep;
+    // On a steep slope the party walks, running or not (the exe's).
+    const float aheadSpeed = forward * movement.speed * (forward > 0.0f && !sliding ? running : 1.0f);
+    Vec2 velocity = (ahead * aheadSpeed) + (right * (strafe * movement.speed * movement.strafeFactor));
     if (body.onGround) {
         body.highest = from.z;
     }
     // On a steep slope the party slides: gravity pulls harder, and what of
     // its motion goes into the slope turns along it (read from the exe).
-    if (const auto under = around.ground(from); body.onGround && under && under->steep) {
+    if (sliding) {
         Vec3 slide(velocity.x, velocity.y,
                    body.verticalSpeed - (movement.gravity * movement.steepGravityFactor * seconds));
         slide += under->normal * std::abs(glm::dot(slide, under->normal));
@@ -86,6 +89,12 @@ float stepParty(PartyBody& body, const MotionInput& input, const rules::Movement
             body.onGround = false;
             body.verticalSpeed = 0.0f;
         } else {
+            // No higher than a unit above the ground where its vertical speed
+            // would have taken it, the party stands on it and stops rising or
+            // sinking (the exe's: in the air only above that).
+            if (from.z + (body.verticalSpeed * seconds) <= floor->height + 1.0f) {
+                body.verticalSpeed = 0.0f;
+            }
             at.position.z = floor->height;
             return 0.0f;
         }
