@@ -2138,37 +2138,6 @@ core::Result<void> InGame::update(float seconds) {
     // open (08).
     m_world.setPaused(game::World::Pause::House, inside && m_world.house()->type != kTrainingHall);
     m_world.setPaused(game::World::Pause::Window, m_characterOpen || m_bookOpen);
-    // What was said in a house stays in it: it goes on leaving.
-    if (m_world.house() == nullptr && m_houseScreen) {
-        m_message.clear();
-        m_messageSeconds = 0.0f;
-    }
-    if (const auto* house = m_world.house(); house == nullptr) {
-        m_joining = 0;
-        m_shopMode = ShopMode::None;
-        m_houseScreen.reset();
-        m_screenHouse = 0;
-        m_screenHireling.reset();
-    } else if (!m_houseScreen || m_screenHouse != house->number ||
-               m_screenHireling != m_world.hirelingTalked()) {
-        // Its video and panel, and the portraits of the people in it.
-        const auto* picture = m_housePictures.of(house->picture);
-        std::vector<std::string> portraits;
-        for (const auto& person : persons()) {
-            portraits.push_back(person.portrait);
-        }
-        m_houseScreen =
-            HouseScreen::open(*m_catalog, picture != nullptr ? picture->video : std::string(), portraits);
-        m_person = Choice::kNobody;
-        m_choice = 0;
-        m_screenHouse = house->number;
-        m_screenHireling = m_world.hirelingTalked();
-    }
-    if (m_houseScreen) {
-        if (auto played = m_houseScreen->update(seconds); !played) {
-            return played.error();
-        }
-    }
     // Action acts on what the pointer (in free look, the cross) is on; the
     // casts at it wait for the spells (M8): their presses are let go.
     if (m_controls.takeAction() && !inside) {
@@ -2213,6 +2182,40 @@ core::Result<void> InGame::update(float seconds) {
                 shifts.push_back({.face = moved.face, .shift = moved.shift});
             }
             m_view->moveFaces(m_world.doors()->vertices(), m_world.doors()->movedFaces(), shifts);
+        }
+    }
+    // The house's screen after the steps: one they let the party into
+    // (the way out asked at an edge, a door clicked) is drawn in this very
+    // frame, not the world without it. What was said in a house stays in
+    // it: it goes on leaving.
+    if (m_world.house() == nullptr && m_houseScreen) {
+        m_message.clear();
+        m_messageSeconds = 0.0f;
+    }
+    if (const auto* house = m_world.house(); house == nullptr) {
+        m_joining = 0;
+        m_shopMode = ShopMode::None;
+        m_houseScreen.reset();
+        m_screenHouse = 0;
+        m_screenHireling.reset();
+    } else if (!m_houseScreen || m_screenHouse != house->number ||
+               m_screenHireling != m_world.hirelingTalked()) {
+        // Its video and panel, and the portraits of the people in it.
+        const auto* picture = m_housePictures.of(house->picture);
+        std::vector<std::string> portraits;
+        for (const auto& person : persons()) {
+            portraits.push_back(person.portrait);
+        }
+        m_houseScreen =
+            HouseScreen::open(*m_catalog, picture != nullptr ? picture->video : std::string(), portraits);
+        m_person = Choice::kNobody;
+        m_choice = 0;
+        m_screenHouse = house->number;
+        m_screenHireling = m_world.hirelingTalked();
+    }
+    if (m_houseScreen) {
+        if (auto played = m_houseScreen->update(seconds); !played) {
+            return played.error();
         }
     }
     placeCamera();
@@ -2353,7 +2356,9 @@ void InGame::draw(IVec2 viewport, IVec2 origin) {
     // A house's screen replaces the view of the world while the party is in it.
     // The party is at the bottom of every screen, in houses too.
     // The way out of a dungeon and a hireling's talk are over the view of it.
-    if (overWorld()) {
+    // Once a frame: drawn again, its sky would cover the sprites drawn first.
+    const bool worldDrawn = overWorld();
+    if (worldDrawn) {
         m_view->draw(m_camera, viewport, m_mapSeconds, m_world.clock().hour(), m_options);
     }
     if (m_world.house() != nullptr && m_houseScreen && m_font) {
@@ -2370,7 +2375,9 @@ void InGame::draw(IVec2 viewport, IVec2 origin) {
             drawShop(viewport);
         }
     } else {
-        m_view->draw(m_camera, viewport, m_mapSeconds, m_world.clock().hour(), m_options);
+        if (!worldDrawn) {
+            m_view->draw(m_camera, viewport, m_mapSeconds, m_world.clock().hour(), m_options);
+        }
         // The map at the top right, under the gold; outdoors only for now.
         if (m_minimap && m_world.outdoor() != nullptr && !m_characterOpen) {
             constexpr float kRadius = 56.0f;

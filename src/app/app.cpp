@@ -48,6 +48,7 @@ struct Arguments {
     std::filesystem::path shot;                   // a frame saved there, then the game quits (checks)
     std::optional<std::array<int, 4>> at;         // x, y, z and yaw (2048 a turn) to stand at (checks)
     std::optional<std::uint64_t> ticks;           // the time to start at, as the saves count it (checks)
+    int frames = 0;                               // with --shot: every frame from the start, so many (checks)
     bool valid = true;
 };
 
@@ -97,6 +98,7 @@ Arguments parseArguments(int argc, char** argv) {
     constexpr std::string_view kShotOption = "--shot=";
     constexpr std::string_view kAtOption = "--at=";
     constexpr std::string_view kTicksOption = "--ticks=";
+    constexpr std::string_view kFramesOption = "--frames=";
     Arguments result;
     for (const char* arg : std::span<char*>(argv, static_cast<std::size_t>(argc)).subspan(1)) {
         const std::string_view text(arg);
@@ -119,6 +121,11 @@ Arguments parseArguments(int argc, char** argv) {
             const auto [end, error] = std::from_chars(digits.data(), digits.data() + digits.size(), ticks);
             result.valid = result.valid && error == std::errc{} && end == digits.data() + digits.size();
             result.ticks = ticks;
+        } else if (text.starts_with(kFramesOption)) {
+            const auto digits = text.substr(kFramesOption.size());
+            const auto [end, error] = std::from_chars(digits.data(), digits.data() + digits.size(), result.frames);
+            result.valid = result.valid && error == std::errc{} && end == digits.data() + digits.size() &&
+                           result.frames > 0;
         } else if (!result.gameDir && !text.starts_with("-")) {
             result.gameDir = std::filesystem::path(text);
         } else {
@@ -162,7 +169,7 @@ int run(int argc, char** argv) {
     const auto gameDir = args.gameDir ? args.gameDir : dataPathVariable();
     if (!args.valid || !gameDir) {
         log->critical("usage: mm6r [--map=<file.odm|file.blv>] [--party=<save.mm6>] [--press=<keys>] "
-                      "[--shot=<file.png>] [--at=x,y,z,yaw] [--ticks=<n>] <game dir> (or set MM6R_DATA_PATH)");
+                      "[--shot=<file.png>] [--frames=<n>] [--at=x,y,z,yaw] [--ticks=<n>] <game dir> (or set MM6R_DATA_PATH)");
         return 2;
     }
     // The rules of the source tree until the game is packaged (M14).
@@ -287,6 +294,7 @@ int run(int argc, char** argv) {
     const auto started = last;
     bool running = true;
     bool shotAsked = false;
+    int framesShot = 0;
     std::size_t pressed = 0;
     bool relativeMouse = false;
     bool fullscreen = display.fullscreen;
@@ -301,7 +309,18 @@ int run(int argc, char** argv) {
             game.value()->handleEvent(args.press[pressed++]);
         }
         const float shotAfter = 3.0f + (kPressEvery * static_cast<float>(args.press.size()));
-        if (!args.shot.empty()) {
+        if (!args.shot.empty() && args.frames > 0) {
+            // --frames: <shot>-0001.png and on, a frame each, from the first.
+            if (framesShot < args.frames) {
+                ++framesShot;
+                auto file = args.shot;
+                file.replace_filename(std::format("{}-{:04}{}", args.shot.stem().string(), framesShot,
+                                                  args.shot.extension().string()));
+                render::Renderer::captureFrame(file);
+            } else {
+                running = false;
+            }
+        } else if (!args.shot.empty()) {
             if (!shotAsked && since > shotAfter) {
                 render::Renderer::captureFrame(args.shot);
                 shotAsked = true;
