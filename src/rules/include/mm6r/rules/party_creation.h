@@ -35,6 +35,9 @@ struct PartyCreationRules {
     std::vector<std::optional<std::array<int, 2>>> bareArms;
     std::array<int, 2> ages{};       // a made character's age, least and most
     std::array<int, 2> experience{}; // its experience, least and most
+    // The spell (its number) a made character knows of each magic skill it
+    // has, by the skill's key: the first of its school (read from the exe).
+    std::vector<std::pair<std::string, std::size_t>> firstSpells;
 };
 
 // Reads `partyCreation` from the text of a rules file. `source` names it in errors.

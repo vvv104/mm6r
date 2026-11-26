@@ -35,7 +35,12 @@ TEST_CASE("parsePartyCreation reads the creation of rules/mm6.json") {
     REQUIRE(f.creation.party.size() == 4);
     CHECK(f.creation.party[0].classKey == "paladin");
     CHECK(f.creation.faces.size() == 12);
-    CHECK(f.creation.ages[0] == 20);
+    // Read from the exe and the original's saves: born 1139 to 1144, 1165 the first year.
+    CHECK(f.creation.ages[0] == 21);
+    CHECK(f.creation.ages[1] == 26);
+    CHECK(f.creation.experience[0] == 251);
+    CHECK(f.creation.experience[1] == 350);
+    CHECK(f.creation.firstSpells.size() == 9);
     // Measured on the original's window: Zoltan's body (the 8th) has its free arm at 585, 104.
     REQUIRE(f.creation.bareArms.size() == 12);
     REQUIRE(f.creation.bareArms[7].has_value());
@@ -105,9 +110,18 @@ TEST_CASE("each picks two skills offered to its class before the party can start
     const auto skill = static_cast<std::size_t>(offered[2]);
     CHECK(made[0].skills[skill].level == 1);
     CHECK(made[0].skills[skill].mastery == mm6r::rules::Mastery::Basic);
-    CHECK(1165 - made[0].birthYear >= 20);
-    CHECK(1165 - made[0].birthYear <= 25);
-    CHECK(made[0].experience >= 250);
+    CHECK(1165 - made[0].birthYear >= 21);
+    CHECK(1165 - made[0].birthYear <= 26);
+    CHECK(made[0].experience >= 251);
+    // Each knows the first spell of each school it has (read from the exe).
+    for (const auto& character : made) {
+        for (const auto& [key, spell] : f.creation.firstSpells) {
+            const auto index = f.rules.skillIndex(key);
+            const bool has = index >= 0 && character.skills[static_cast<std::size_t>(index)].level > 0;
+            const bool knows = spell <= character.spells.size() && character.spells[spell - 1] != 0;
+            CHECK(has == knows);
+        }
+    }
     CHECK(made[0].hitPoints > 0);
     CHECK(made[0].items.size() == mm6r::rules::kItemSlots);
 }

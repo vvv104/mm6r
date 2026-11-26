@@ -54,6 +54,17 @@ Result<PartyCreationRules> parsePartyCreation(std::string_view json, std::string
         }
         *field = *read;
     }
+    if (const auto spells = entry->find("firstSpells"); spells != entry->end()) {
+        if (!spells->is_object()) {
+            return makeError("an object of skill keys and spell numbers is required", at("firstSpells"));
+        }
+        for (const auto& [key, spell] : spells->items()) {
+            if (!spell.is_number_unsigned() || spell.get<std::size_t>() == 0) {
+                return makeError("a spell's number is required", at("firstSpells." + key));
+            }
+            out.firstSpells.emplace_back(key, spell.get<std::size_t>());
+        }
+    }
     const auto faces = entry->find("faces");
     if (faces == entry->end() || !faces->is_array() || faces->empty() ||
         !std::ranges::all_of(*faces, [](const nlohmann::json& f) { return f.is_string(); })) {
@@ -252,6 +263,13 @@ std::array<Character, 4> PartyCreation::make(int year, const std::function<std::
         }
         for (const auto skill : known) {
             c.skills[skill] = {.level = 1, .mastery = Mastery::Basic};
+        }
+        for (const auto& [key, spell] : m_creation.firstSpells) {
+            const auto index = m_rules->skillIndex(key);
+            if (index >= 0 && c.skills[static_cast<std::size_t>(index)].level > 0) {
+                c.spells.resize(std::max(c.spells.size(), spell));
+                c.spells[spell - 1] = 1;
+            }
         }
         c.items.resize(kItemSlots);
         c.birthYear = year - between(m_creation.ages);
