@@ -37,6 +37,7 @@ TEST_CASE("parsePartySave reads the party and its characters") {
     put<std::int32_t>(bytes, 0xBC, 7);
     put<std::int32_t>(bytes, 0xE0, 200);
     put<std::int32_t>(bytes, 0xE4, 1000);
+    put<std::int32_t>(bytes, 0xD8, -400);
     put<std::uint8_t>(bytes, 0xFD + 10, 0x30); // quests 82 and 83
     put<std::uint8_t>(bytes, 0xFD + 63, 0x01); // quest 511
     put<std::uint8_t>(bytes, 0x13D + 0, 0x20); // note 3 (measured: its bit 2)
@@ -77,6 +78,7 @@ TEST_CASE("parsePartySave reads the party and its characters") {
     CHECK(party.questBits == std::vector<std::int32_t>{82, 83, 511});
     CHECK(party.autonotes == std::vector<std::int32_t>{3, 54});
     CHECK(party.bankGold == 1000);
+    CHECK(party.reputation == -400);
     const auto& serena = party.characters[2];
     CHECK(serena.face == 5);
     CHECK(serena.name == "Serena");

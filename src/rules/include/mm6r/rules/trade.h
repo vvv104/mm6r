@@ -47,6 +47,11 @@ struct TradeRules {
     int serviceFloorDivisor = 1;
     // Training from level L needs `trainingExperience` × L(L+1)/2 experience
     // in all and gives `skillPointsBase` + the new level / `skillPointsPerLevels`.
+    // A journey costs this, by the type of its house (2DEvents.txt), × the
+    // multiplier, less the discount never below a third; some houses take
+    // the party for nothing (read from the exe).
+    std::vector<std::pair<std::string, int>> journeyCosts;
+    std::vector<std::uint32_t> freeJourneyHouses;
     std::int64_t trainingExperience = 0;
     // Training costs this, by the tier of the class, × the multiplier × the level.
     std::array<int, 3> trainingCostByTier{};
@@ -102,6 +107,11 @@ struct TradeRules {
 
 // What a shop of `multiplier` asks a character of `discount` to identify an item.
 [[nodiscard]] int identifyPrice(const TradeRules& rules, double multiplier, int discount) noexcept;
+
+// What a journey from the house `number` of `type` and `multiplier` costs a
+// character of `discount`; 0 for a house that offers none or takes nothing.
+[[nodiscard]] int journeyPrice(const TradeRules& rules, std::string_view type, std::uint32_t number,
+                               double multiplier, int discount) noexcept;
 
 // What a hall of `multiplier` asks to train a character of class tier `tier`
 // (0 to 2) and `discount` from `level`.

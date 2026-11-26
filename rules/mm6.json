@@ -151,7 +151,8 @@
     "merchant": {"base": 7, "perLevel": [3, 4, 5], "hirelings": {"20": 4, "21": 6, "48": 3, "49": 4, "50": 8}},
     "bonusValuePerStrength": 100,
     "sale": {"multiplierAdd": 2, "generalStoreDivisor": 2, "minimum": 1},
-    "repair": {"from": 6}, "identifyPerMultiplier": 50, "serviceFloorDivisor": 3
+    "repair": {"from": 6}, "identifyPerMultiplier": 50, "serviceFloorDivisor": 3,
+    "journeys": {"Stables": 25, "Boats": 24, "free": [59]}
   },
   "shops": {
     "kinds": [

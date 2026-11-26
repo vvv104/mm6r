@@ -47,6 +47,8 @@ constexpr std::size_t kCancelText = 34; // "Exit" (the user's choice over 80, "E
 // GLOBAL.TXT: a journey ("%d days to %s"), and a stable or boat with none today.
 constexpr std::size_t kJourneyText = 404;
 constexpr std::size_t kNoJourneyText = 561;
+// "Travel Cost %d gold".
+constexpr std::size_t kJourneyCostText = 405;
 constexpr std::array<std::size_t, 7> kWeekdayText{222, 145, 230, 243, 227, 91, 188};
 constexpr std::size_t kFirstMonthText = 415;
 // The page of time (Time in Enroth): its title and its words.
@@ -887,6 +889,16 @@ void InGame::showGround() {
     m_shownGround = m_world.groundChanges();
 }
 
+int InGame::journeyPrice() const {
+    const auto* house = m_world.house();
+    const auto& party = m_world.roster();
+    if (house == nullptr || m_world.selected() >= party.characters.size()) {
+        return 0;
+    }
+    return rules::journeyPrice(m_trade, house->type, house->number, house->multiplier,
+                               merchantDiscountOf(party.characters[m_world.selected()]));
+}
+
 bool InGame::offersJourneys() const {
     const auto* house = m_world.house();
     return house != nullptr && !m_journeys.from(house->number).empty();
@@ -1076,7 +1088,7 @@ rules::TeacherAsker InGame::teacherAsker(const rules::Character& character, rule
         .awards = character.awards,
         .statistics = rules::collectEffects(m_characterRules, m_maps->items(), character).statistics,
         .carried = {},
-        .reputation = 0, // the party's reputation is to come (open-questions.md)
+        .reputation = m_world.roster().reputation,
         .partyExperience = 0};
     if (character.classLine < m_characterRules.classes.size()) {
         asker.classKey = m_characterRules.classes[character.classLine].tiers.at(
@@ -1433,7 +1445,16 @@ void InGame::pick(const Choice& choice) {
     } else if (choice.train) {
         trainSelected();
     } else if (choice.journey != nullptr) {
-        m_journey = choice;
+        // It costs first (read from the exe); without the gold, nothing.
+        const int price = journeyPrice();
+        auto& party = m_world.roster();
+        if (party.gold < price) {
+            m_message = std::string(m_maps->text().at(kNoGoldText));
+            m_messageSeconds = kTalkSeconds;
+        } else {
+            party.gold -= price;
+            m_journey = choice;
+        }
     } else if (choice.person != Choice::kNobody) {
         m_person = choice.person;
         m_choice = 0;
@@ -1807,6 +1828,8 @@ HouseContent InGame::houseContent(const std::vector<Choice>& list) {
     if (proprietor && offersJourneys() &&
         std::ranges::none_of(list, [](const Choice& c) { return c.journey != nullptr; })) {
         content.notice = m_maps->text().at(kNoJourneyText);
+    } else if (proprietor && offersJourneys() && journeyPrice() > 0) {
+        content.notice = filled(m_maps->text().at(kJourneyCostText), {std::to_string(journeyPrice())});
     }
     for (const auto& choice : list) {
         content.choices.push_back(choice.label);

@@ -89,6 +89,9 @@ struct SavedParty {
     std::int32_t food = 0;
     std::int32_t gold = 0;
     std::int32_t bankGold = 0;
+    // The party's reputation, as the exe weighs it with its hirelings (read
+    // from the exe: Master of Light from 1000, of Dark to -1000).
+    std::int32_t reputation = 0;
     // The quest bits (Quests.txt) and auto notes (Autonote.txt) set, by
     // number, ascending (measured in the original, M7: 64 bytes of quest bits
     // at 0xFD, bit n of quest n; 16 bytes of notes at 0x13D, bit n - 1 of

@@ -137,6 +137,28 @@ Result<void> readTrade(const nlohmann::json& root, std::string_view source, Trad
         return floor.error();
     }
     out.serviceFloorDivisor = floor.value();
+    const auto journeys = objectAt(t, "journeys", at + "trade.");
+    if (!journeys) {
+        return journeys.error();
+    }
+    for (const auto& [type, entry] : journeys.value()->items()) {
+        if (type == "free") {
+            if (!entry.is_array()) {
+                return makeError("an array of house numbers is required", at + "trade.journeys.free");
+            }
+            for (const auto& number : entry) {
+                if (!number.is_number_unsigned()) {
+                    return makeError("an array of house numbers is required", at + "trade.journeys.free");
+                }
+                out.freeJourneyHouses.push_back(number.get<std::uint32_t>());
+            }
+            continue;
+        }
+        if (!entry.is_number_integer()) {
+            return makeError("a whole number is required", std::format("{}trade.journeys.{}", at, type));
+        }
+        out.journeyCosts.emplace_back(type, entry.get<int>());
+    }
     return {};
 }
 
@@ -353,6 +375,17 @@ int repairPrice(const TradeRules& rules, int value, double multiplier, int disco
 
 int identifyPrice(const TradeRules& rules, double multiplier, int discount) noexcept {
     return servicePrice(rules, roundedDown(asStored(multiplier) * rules.identifyPerMultiplier), discount);
+}
+
+int journeyPrice(const TradeRules& rules, std::string_view type, std::uint32_t number, double multiplier,
+                 int discount) noexcept {
+    const auto cost =
+        std::ranges::find_if(rules.journeyCosts, [&](const auto& entry) { return entry.first == type; });
+    if (cost == rules.journeyCosts.end() ||
+        std::ranges::find(rules.freeJourneyHouses, number) != rules.freeJourneyHouses.end()) {
+        return 0;
+    }
+    return servicePrice(rules, roundedDown(cost->second * asStored(multiplier)), discount);
 }
 
 int trainingCost(const TradeRules& rules, int tier, int level, double multiplier, int discount) noexcept {
