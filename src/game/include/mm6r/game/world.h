@@ -265,6 +265,9 @@ public:
     // has number kWayOut and no picture): the way out of the map the party
     // is on, or the way into one of `setEnteredWithout`.
     static constexpr std::uint32_t kWayOut = 0xFFFFFFFFU;
+    // A hireling talked to from the bar is shown as a house of number
+    // kHirelingTalk named after them, with no one but them in it.
+    static constexpr std::uint32_t kHirelingTalk = 0xFFFFFFFEU;
     [[nodiscard]] bool leaving() const noexcept { return m_leaving.has_value(); }
     // The dialog the waiting move names: it picks the picture of the panel
     // (rules/entrances.h); 0 without one.
@@ -335,8 +338,21 @@ public:
     bool takeFromChest(std::size_t cell);
     void closeChest() noexcept { m_openChest.reset(); }
 
+    // Hirelings (read from the exe): `npc` (NPCdata.txt) or one of the street
+    // joins the party in the first free place, false with both taken; one
+    // dismissed is gone. Whether `npc` is with the party (as the exe, by the
+    // number or the name).
+    bool hire(Hireling hireling);
+    void dismiss(std::size_t place);
+    [[nodiscard]] bool isHired(const data::Npc& npc) const;
+    // Talking to the hireling in `place` from the bar: house() is theirs
+    // (kHirelingTalk) till leaveHouse(); nullopt while not.
+    void talkToHireling(std::size_t place);
+    [[nodiscard]] std::optional<std::size_t> hirelingTalked() const noexcept { return m_hirelingTalk; }
+
     // The people in the house the party is in (none outside one): those of
-    // NPCdata.txt who live there, as events moved them (MoveNpc).
+    // NPCdata.txt who live there, as events moved them (MoveNpc), but those
+    // with the party.
     [[nodiscard]] std::vector<const data::Npc*> people() const;
     // The people living in house `number`, as events moved them.
     [[nodiscard]] std::vector<const data::Npc*> peopleOf(std::uint32_t number) const;
@@ -495,8 +511,10 @@ private:
     std::optional<Entrance> m_leaving;  // the way asked, the move waiting (house 0)
     std::optional<int> m_walkDays;      // of a walk over an edge
     std::map<std::string, std::uint32_t, std::less<>> m_enteredWithout;
-    std::uint8_t m_passageDialog = 0; // the dialog the waiting move names
-    data::House m_wayOut = wayOut();  // what house() is while it is asked
+    std::uint8_t m_passageDialog = 0;          // the dialog the waiting move names
+    data::House m_wayOut = wayOut();           // what house() is while it is asked
+    std::optional<std::size_t> m_hirelingTalk; // the place of the hireling talked to
+    data::House m_hirelingHouse;               // what house() is meanwhile
     [[nodiscard]] static data::House wayOut() {
         data::House house;
         house.number = kWayOut;

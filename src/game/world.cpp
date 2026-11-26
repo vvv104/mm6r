@@ -1215,6 +1215,9 @@ const data::House* World::house() const noexcept {
     if (m_leaving) {
         return &m_wayOut;
     }
+    if (m_hirelingTalk) {
+        return &m_hirelingHouse;
+    }
     return m_house ? m_maps->houses().find(*m_house) : nullptr;
 }
 
@@ -1227,11 +1230,51 @@ std::vector<const data::Npc*> World::peopleOf(std::uint32_t number) const {
     for (const auto& npc : m_maps->npcs().npcs()) {
         const auto moved = m_npcHouses.find(npc.number);
         const auto house = moved != m_npcHouses.end() ? moved->second : npc.house;
-        if (house != 0 && house == number) {
+        if (house != 0 && house == number && !isHired(npc)) {
             people.push_back(&npc);
         }
     }
     return people;
+}
+
+bool World::hire(Hireling hireling) {
+    for (auto& place : m_party.hirelings) {
+        if (!place) {
+            place = std::move(hireling);
+            return true;
+        }
+    }
+    return false;
+}
+
+void World::dismiss(std::size_t place) {
+    if (place < m_party.hirelings.size()) {
+        m_party.hirelings.at(place).reset();
+    }
+    if (m_hirelingTalk == place) {
+        leaveHouse();
+    }
+}
+
+bool World::isHired(const data::Npc& npc) const {
+    return std::ranges::any_of(m_party.hirelings, [&](const std::optional<Hireling>& hired) {
+        return hired && ((hired->npc != 0 && hired->npc == npc.number) || hired->name == npc.name);
+    });
+}
+
+void World::talkToHireling(std::size_t place) {
+    if (place >= m_party.hirelings.size()) {
+        return;
+    }
+    const auto& hired = m_party.hirelings.at(place);
+    if (!hired) {
+        return;
+    }
+    leaveHouse();
+    m_hirelingTalk = place;
+    m_hirelingHouse = {};
+    m_hirelingHouse.number = kHirelingTalk;
+    m_hirelingHouse.name = hired->name;
 }
 
 std::array<std::uint32_t, 3> World::topicsOf(const data::Npc& npc) const {
@@ -1313,6 +1356,7 @@ void World::leaveHouse() noexcept {
     m_entrance.reset();
     m_leaving.reset();
     m_walkDays.reset();
+    m_hirelingTalk.reset();
 }
 
 void World::setPaused(Pause reason, bool on) noexcept {

@@ -130,6 +130,13 @@ constexpr std::size_t kNothingFurtherText = 528;
 constexpr std::size_t kNoConditionText = 427;
 constexpr std::size_t kDoAnythingText = 562;
 constexpr std::string_view kLessonsGap = "\n \n";
+// GLOBAL.TXT: hiring (read from the exe): "Join", "More Information",
+// "Hire", "I cannot join you, you're party is full", "Dismiss %s".
+constexpr std::size_t kJoinText = 122;
+constexpr std::size_t kMoreInformationText = 407;
+constexpr std::size_t kHireText = 406;
+constexpr std::size_t kPartyFullText = 533;
+constexpr std::size_t kDismissText = 408;
 
 // `phrase` of Merchant.txt with its fields filled: %24 the item, %25 its usual
 // price, %27 the price, %28 the merchant's title, %06 the character.
@@ -573,6 +580,12 @@ std::string InGame::characterHint(const rules::Character& character) const {
 
 bool InGame::clickParty() {
     const auto* button = ui::buttonAt(m_partyPlaced, m_pointer);
+    constexpr std::string_view kTalk = "hireling.talk.";
+    if (button != nullptr && button->node->command.starts_with(kTalk)) {
+        m_world.talkToHireling(static_cast<std::size_t>(button->node->command.back() - '0'));
+        m_choice = 0;
+        return true;
+    }
     constexpr std::string_view kSelect = "party.select.";
     if (button == nullptr || !button->node->command.starts_with(kSelect)) {
         return false;
@@ -1003,6 +1016,12 @@ std::vector<InGame::Person> InGame::persons() const {
     if (house == nullptr) {
         return list;
     }
+    // A hireling talked to from the bar: they alone.
+    if (const auto* hired = hirelingTalked()) {
+        list.push_back(
+            {.name = hired->name, .portrait = std::format("NPC{:03}", hired->picture), .npc = nullptr});
+        return list;
+    }
     // An entrance or the way out of a dungeon: its picture (the original's
     // panel shows it under its name), the one the dialog of the move picks
     // (rules/entrances.h).
@@ -1053,6 +1072,17 @@ std::vector<InGame::Choice> InGame::choices() const {
                                           : std::string(m_maps->text().at(kExitText)),
                             .enter = true});
         }
+        return list;
+    }
+    // A hireling: their topic of the day (PROFTEXT.txt), dismissing them.
+    if (const auto* hired = hirelingTalked()) {
+        const auto* profession = m_maps->professions().find(hired->profession);
+        const auto day = static_cast<std::size_t>(m_world.clock().date().weekday);
+        if (profession != nullptr && !profession->talk.at(day).first.empty()) {
+            list.push_back({.label = profession->talk.at(day).first, .hire = Choice::Hire::Topic});
+        }
+        list.push_back(
+            {.label = filled(m_maps->text().at(kDismissText), {hired->name}), .hire = Choice::Hire::Dismiss});
         return list;
     }
     // Of several people, each is turned to first by their portrait (no
@@ -1157,10 +1187,24 @@ std::vector<InGame::Choice> InGame::choices() const {
         }
         return list;
     }
-    for (const auto event : m_world.topicsOf(*people[person].npc)) {
+    const auto& npc = *people[person].npc;
+    // Asked to join: more of what they do, if they say, and Hire.
+    if (m_joining == npc.number) {
+        const auto* profession = m_maps->professions().find(npc.profession);
+        if (profession != nullptr && !profession->benefit.empty()) {
+            list.push_back(
+                {.label = std::string(m_maps->text().at(kMoreInformationText)), .hire = Choice::Hire::More});
+        }
+        list.push_back({.label = std::string(m_maps->text().at(kHireText)), .hire = Choice::Hire::Take});
+        return list;
+    }
+    for (const auto event : m_world.topicsOf(npc)) {
         if (event != 0) {
             list.push_back({.label = std::string(m_world.topic(event)), .event = event});
         }
+    }
+    if (npc.joins && !m_world.isHired(npc)) {
+        list.push_back({.label = std::string(m_maps->text().at(kJoinText)), .hire = Choice::Hire::Join});
     }
     return list;
 }
@@ -1395,6 +1439,85 @@ std::string InGame::lessonNotice() const {
     const std::string className = row < classes.size() ? classes[row] : std::string();
     return filled(text.at(kSeekElsewhereText), {character.name, className}) + std::string(kLessonsGap) +
            std::string(text.at(kNothingFurtherText));
+}
+
+const game::Hireling* InGame::hirelingTalked() const {
+    const auto place = m_world.hirelingTalked();
+    if (!place || *place >= m_world.roster().hirelings.size()) {
+        return nullptr;
+    }
+    const auto& hired = m_world.roster().hirelings.at(*place);
+    return hired ? &*hired : nullptr;
+}
+
+std::string InGame::joinWords(const data::Npc& npc, bool benefit) const {
+    const auto* profession = m_maps->professions().find(npc.profession);
+    if (profession == nullptr) {
+        return {};
+    }
+    return rules::hirelingWords(benefit ? profession->benefit : profession->joinText, npc.name,
+                                rules::goldPercent(m_hirelings, profession->joinCost));
+}
+
+void InGame::hire(Choice::Hire step) {
+    const auto say = [this](std::string words) {
+        m_message = std::move(words);
+        m_messageSeconds = kTalkSeconds;
+    };
+    if (step == Choice::Hire::Topic || step == Choice::Hire::Dismiss) {
+        const auto* hired = hirelingTalked();
+        if (hired == nullptr) {
+            return;
+        }
+        if (step == Choice::Hire::Dismiss) {
+            m_world.dismiss(*m_world.hirelingTalked()); // no refund (read from the exe)
+            return;
+        }
+        const auto* profession = m_maps->professions().find(hired->profession);
+        if (profession != nullptr) {
+            say(profession->talk.at(static_cast<std::size_t>(m_world.clock().date().weekday)).second);
+        }
+        return;
+    }
+    const auto people = persons();
+    const auto person = talkingTo();
+    if (person == Choice::kNobody || people[person].npc == nullptr) {
+        return;
+    }
+    const auto& npc = *people[person].npc;
+    if (step == Choice::Hire::Join) {
+        m_joining = npc.number;
+        m_joinBenefit = false;
+        m_choice = 0;
+        say(joinWords(npc, false));
+        return;
+    }
+    if (step == Choice::Hire::More) {
+        m_joinBenefit = !m_joinBenefit;
+        say(joinWords(npc, m_joinBenefit));
+        return;
+    }
+    // Hire: not with both places taken; paid first; then they leave the house.
+    auto& party = m_world.roster();
+    if (std::ranges::all_of(party.hirelings, [](const auto& hired) { return hired.has_value(); })) {
+        say(std::string(m_maps->text().at(kPartyFullText)));
+        return;
+    }
+    const auto* profession = m_maps->professions().find(npc.profession);
+    const int price =
+        profession != nullptr ? rules::hirePrice(m_hirelings, npc.profession, profession->joinCost) : 0;
+    if (party.gold < price) {
+        say(std::string(m_maps->text().at(kNoGoldText)));
+        return;
+    }
+    party.gold -= price;
+    (void)m_world.hire(
+        {.name = npc.name, .picture = npc.picture, .profession = npc.profession, .npc = npc.number});
+    m_joining = 0;
+    m_person = Choice::kNobody;
+    m_choice = 0;
+    m_message.clear();
+    m_messageSeconds = 0.0f;
 }
 
 std::string InGame::skillName(std::string_view key) const {
@@ -1704,6 +1827,8 @@ void InGame::pick(const Choice& choice) {
         templeService(choice.service);
     } else if (!choice.lesson.empty()) {
         learnLesson(choice.lesson);
+    } else if (choice.hire != Choice::Hire::None) {
+        hire(choice.hire);
     } else if (choice.journey != nullptr) {
         // It costs first (read from the exe); without the gold, nothing.
         const int price = journeyPrice();
@@ -1975,6 +2100,7 @@ core::Result<void> InGame::update(float seconds) {
         m_messageSeconds = 0.0f;
     }
     if (const auto* house = m_world.house(); house == nullptr) {
+        m_joining = 0;
         m_shopMode = ShopMode::None;
         m_houseScreen.reset();
         m_screenHouse = 0;
@@ -2098,7 +2224,7 @@ HouseContent InGame::houseContent(const std::vector<Choice>& list) {
     if (enteredRow || walk) {
         content.name = std::string(m_catalog->mapStats().nameOf(m_world.passageTarget()).value_or(""));
     }
-    content.overWorld = m_world.leaving();
+    content.overWorld = m_world.leaving() || m_world.hirelingTalked().has_value();
     const auto people = persons();
     const auto person = talkingTo();
     const bool proprietor = person != Choice::kNobody && people[person].npc == nullptr;

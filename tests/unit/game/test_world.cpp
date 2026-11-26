@@ -1816,3 +1816,27 @@ TEST_CASE("World asks of a move naming a dialog anywhere, and its event goes on 
     world.setEnteredWithout({{"t6.blv", 2}});
     CHECK(world.passageEnters() == 2U);
 }
+
+TEST_CASE("World::hire takes two hirelings, the exe's places; one hired is no longer in a house") {
+    const FakeMaps maps;
+    World world(maps, kTravel);
+    CHECK(world.hire({.name = "Erin", .picture = 117, .profession = 6, .npc = 0}));
+    CHECK(world.hire({.name = "Noah White", .picture = 11, .profession = 14, .npc = 30}));
+    CHECK_FALSE(world.hire({.name = "Third", .picture = 1, .profession = 1, .npc = 0})); // full
+    mm6r::data::Npc noah;
+    noah.number = 30;
+    noah.name = "Noah White";
+    CHECK(world.isHired(noah));
+    mm6r::data::Npc erin;
+    erin.number = 99;
+    erin.name = "Erin"; // a save keeps no number: by the name, as the exe
+    CHECK(world.isHired(erin));
+    world.talkToHireling(1);
+    REQUIRE(world.house() != nullptr);
+    CHECK(world.house()->number == World::kHirelingTalk);
+    CHECK(world.house()->name == "Noah White");
+    world.dismiss(1); // dismissed while talked to: the talk ends
+    CHECK(world.house() == nullptr);
+    CHECK_FALSE(world.isHired(noah));
+    CHECK(world.hire({.name = "Third", .picture = 1, .profession = 1, .npc = 0}));
+}

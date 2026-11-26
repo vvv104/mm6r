@@ -59,6 +59,11 @@ public:
     // (npctopic.txt) and the events of global.evt that talking runs, with
     // what they say (npctext.txt) as the strings of those events.
     [[nodiscard]] virtual const data::NpcTable& npcs() const noexcept = 0;
+    // npcprof.txt; none unless a source reads it.
+    [[nodiscard]] virtual const data::ProfessionTable& professions() const noexcept {
+        static const data::ProfessionTable kNone;
+        return kNone;
+    }
     [[nodiscard]] virtual const data::NumberedText& topics() const noexcept = 0;
     [[nodiscard]] virtual const MapScript& talk() const noexcept = 0;
     // The items (ITEMS.TXT) and the object kinds (dobjlist.bin), for the
@@ -114,6 +119,9 @@ public:
     [[nodiscard]] const data::HouseTable& houses() const noexcept override { return m_houses; }
     [[nodiscard]] const data::NumberedText& text() const noexcept override { return m_text; }
     [[nodiscard]] const data::NpcTable& npcs() const noexcept override { return m_people.npcs; }
+    [[nodiscard]] const data::ProfessionTable& professions() const noexcept override {
+        return m_people.professions;
+    }
     [[nodiscard]] const data::NumberedText& topics() const noexcept override { return m_people.topics; }
     [[nodiscard]] const MapScript& talk() const noexcept override { return m_people.talk; }
     [[nodiscard]] const data::ItemTable& items() const noexcept override { return m_things.items; }
@@ -139,6 +147,7 @@ public:
     // What LodMapSource reads about people.
     struct People {
         data::NpcTable npcs;
+        data::ProfessionTable professions;
         data::NumberedText topics;
         MapScript talk;
     };

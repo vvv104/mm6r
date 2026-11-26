@@ -24,6 +24,7 @@ TEST_CASE("NpcTable reads the people of NPCdata.txt and finds them by house") {
     CHECK(andover.events[0] == 1);
     CHECK(andover.events[1] == 296);
     CHECK(andover.events[2] == 0);
+    CHECK_FALSE(andover.joins);
 
     const auto inside = npcs.inHouse(92);
     REQUIRE(inside.size() == 2);
@@ -34,4 +35,35 @@ TEST_CASE("NpcTable reads the people of NPCdata.txt and finds them by house") {
     REQUIRE(npcs.find(3) != nullptr);
     CHECK(npcs.find(3)->name == "Wilbur");
     CHECK(npcs.find(4) == nullptr);
+}
+
+TEST_CASE("ProfessionTable reads npcprof.txt: the cost of hiring and the words") {
+    const auto table = mm6r::data::TabTable::parse(
+        "\t\t\t\t\t\t\t\r\n#\tProfessions\tChance\tCost/w\tPersonality\tAction Text\tBenefit\tJoin\r\n"
+        "1\tSmith\t10\t200\tMerchant\t\tUnlimited weapon repair.\tI'll join you for 200 gold and %17 "
+        "percent.\r\n"
+        "6\tTracker\t10\t200\tAdventurer\t\tTwo days faster.\tI know shortcuts.\r\n",
+        "npcprof.txt");
+    REQUIRE(table.ok());
+    const auto professions = mm6r::data::ProfessionTable::parse(table.value());
+    REQUIRE(professions.professions().size() == 2);
+    const auto* smith = professions.find(1);
+    REQUIRE(smith != nullptr);
+    CHECK(smith->name == "Smith");
+    CHECK(smith->chance == 10);
+    CHECK(smith->joinCost == 200);
+    CHECK(smith->benefit == "Unlimited weapon repair.");
+    CHECK(smith->joinText == "I'll join you for 200 gold and %17 percent.");
+    CHECK(professions.find(2) == nullptr);
+
+    auto withTalk = professions;
+    const auto talk =
+        mm6r::data::TabTable::parse("Day of Week Profession Text\r\n#\t\tSunday topic\tSunday text\r\n"
+                                    "6\tTracker\tRest\tA day off.\tMonday\tBack to work.\r\n",
+                                    "PROFTEXT.txt");
+    REQUIRE(talk.ok());
+    withTalk.addTalk(talk.value());
+    CHECK(withTalk.find(6)->talk[0] == std::pair<std::string, std::string>{"Rest", "A day off."});
+    CHECK(withTalk.find(6)->talk[1].first == "Monday");
+    CHECK(withTalk.find(1)->talk[0].first.empty());
 }

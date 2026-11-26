@@ -18,6 +18,7 @@ mm6r_add_module(rules
         travel.cpp
         trade.cpp
         shop.cpp
+        hirelings.cpp
         tavern.cpp
         temple.cpp
         spells.cpp

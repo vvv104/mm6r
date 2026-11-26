@@ -16,6 +16,7 @@
     "edge": 22528,
     "wrap": 45056, "days": 5, "dialog": 8
   },
+  "hirelings": {"freeProfessions": [51], "sharePerCost": 100},
   "tavern": {"room": 0.1, "food": 0.01, "drink": {"cost": 1, "drunk": 4, "gain": [5, 10]}},
   "temples": {
     "severities": [{"from": 16, "factor": 10}, {"from": 14, "factor": 5}],

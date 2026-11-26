@@ -23,6 +23,7 @@
 #include "mm6r/rules/clock.h"
 #include "mm6r/rules/entrances.h"
 #include "mm6r/rules/exploration.h"
+#include "mm6r/rules/hirelings.h"
 #include "mm6r/rules/house_pictures.h"
 #include "mm6r/rules/journeys.h"
 #include "mm6r/rules/movement.h"
@@ -74,6 +75,7 @@ public:
     void setTemples(rules::TempleRules temples) { m_temples = std::move(temples); }
     // What taverns ask and give (rules/tavern.h).
     void setTavern(const rules::TavernRules& tavern) { m_tavern = tavern; }
+    void setHirelings(const rules::HirelingRules& hirelings) { m_hirelings = hirelings; }
     void setExplored(std::string file, game::ExploredMap map) {
         m_world.setExplored(std::move(file), std::move(map));
     }
@@ -137,6 +139,11 @@ private:
         enum class Service : std::uint8_t { None, Heal, Donate, Food, Drink };
         Service service = Service::None;
         std::string lesson{}; // else a skill a guild teaches (its key)
+        // Else hiring (read from the exe): asking one to join, more of what
+        // they do, hiring them; with a hireling, their topic of the day or
+        // dismissing them.
+        enum class Hire : std::uint8_t { None, Join, More, Take, Topic, Dismiss };
+        Hire hire = Hire::None;
     };
     [[nodiscard]] std::vector<Choice> choices() const;
     // In a training hall: what it offers the selected character, its text,
@@ -167,6 +174,11 @@ private:
     [[nodiscard]] int lessonPrice() const;
     [[nodiscard]] std::string lessonNotice() const;
     void learnLesson(const std::string& key);
+    // Hiring: the words of the one asked (their join text, or what they do),
+    // what the choices of hiring do, the hireling talked to.
+    [[nodiscard]] std::string joinWords(const data::Npc& npc, bool benefit) const;
+    void hire(Choice::Hire step);
+    [[nodiscard]] const game::Hireling* hirelingTalked() const;
     // The name of the skill `key` (GLOBAL.TXT); the key itself without one.
     [[nodiscard]] std::string skillName(std::string_view key) const;
     void drawShop(IVec2 viewport);
@@ -274,6 +286,9 @@ private:
     rules::Entrances m_entrances;
     rules::TempleRules m_temples;
     rules::TavernRules m_tavern;
+    rules::HirelingRules m_hirelings;
+    std::uint32_t m_joining = 0;                        // the one asked to join (NPCdata.txt), 0 none
+    bool m_joinBenefit = false;                         // and what they do shown rather than their words
     std::uint32_t m_offeredTopic = 0;                   // the teacher's topic whose offer was said
     std::unique_ptr<CharacterWindow> m_characterWindow; // none if its layout did not read
     bool m_characterOpen = false;                       // C opens it, Escape closes it

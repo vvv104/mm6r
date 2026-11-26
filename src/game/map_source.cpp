@@ -92,8 +92,11 @@ Result<LodMapSource> LodMapSource::open(const std::filesystem::path& gameDir) {
         return text.error();
     }
     People people;
-    for (const auto& [file, read] :
-         {std::pair<std::string_view, int>{"npcdata.txt", 0}, {"npctopic.txt", 1}, {"npctext.txt", 2}}) {
+    for (const auto& [file, read] : {std::pair<std::string_view, int>{"npcdata.txt", 0},
+                                     {"npctopic.txt", 1},
+                                     {"npctext.txt", 2},
+                                     {"npcprof.txt", 3},
+                                     {"proftext.txt", 4}}) {
         const auto table = tableFile(icons.value(), file);
         if (!table) {
             return table.error();
@@ -102,6 +105,10 @@ Result<LodMapSource> LodMapSource::open(const std::filesystem::path& gameDir) {
             people.npcs = data::NpcTable::parse(table.value());
         } else if (read == 1) {
             people.topics = data::NumberedText::parse(table.value());
+        } else if (read == 3) {
+            people.professions = data::ProfessionTable::parse(table.value());
+        } else if (read == 4) {
+            people.professions.addTalk(table.value());
         } else {
             people.talk.strings = data::NumberedText::parse(table.value()).strings();
         }
