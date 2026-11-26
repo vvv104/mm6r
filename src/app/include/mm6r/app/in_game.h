@@ -136,6 +136,7 @@ private:
         // rules/temple.h, rules/tavern.h).
         enum class Service : std::uint8_t { None, Heal, Donate, Food, Drink };
         Service service = Service::None;
+        std::string lesson{}; // else a skill a guild teaches (its key)
     };
     [[nodiscard]] std::vector<Choice> choices() const;
     // In a training hall: what it offers the selected character, its text,
@@ -156,6 +157,18 @@ private:
     // In a guild: its kind, null if none, and whether the selected character is of it.
     [[nodiscard]] const rules::GuildKind* guildKind() const;
     [[nodiscard]] bool guildMember() const;
+    // In a guild that teaches (read from the exe): what it teaches, null if
+    // none; whether one needs to be of it; the skills the selected character
+    // may learn there, a lesson's price, the line over them, and learning one,
+    // paid first.
+    [[nodiscard]] const rules::TradeRules::GuildHouse* lessonHouse() const;
+    [[nodiscard]] bool inGuild() const;
+    [[nodiscard]] std::vector<std::string> lessons() const;
+    [[nodiscard]] int lessonPrice() const;
+    [[nodiscard]] std::string lessonNotice() const;
+    void learnLesson(const std::string& key);
+    // The name of the skill `key` (GLOBAL.TXT); the key itself without one.
+    [[nodiscard]] std::string skillName(std::string_view key) const;
     void drawShop(IVec2 viewport);
     // The chest the party has open: its box over the view of the world.
     void drawChest(IVec2 viewport);

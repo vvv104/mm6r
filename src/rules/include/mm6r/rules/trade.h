@@ -6,6 +6,7 @@
 
 #include <array>
 #include <cstdint>
+#include <map>
 #include <optional>
 #include <span>
 #include <string>
@@ -80,6 +81,18 @@ struct TradeRules {
     // `firstTeacherTopic` on, two a skill of `teacherSkills` (Expert, Master).
     std::uint32_t firstTeacherTopic = 0;
     std::vector<std::string> teacherSkills;
+    // What guilds teach (read from the exe): by house, its skills and, for a
+    // guild whose kind has none (rules/shop.h), the award a character needs
+    // to study there. A lesson costs `guildLessonCosts` by the type of the
+    // house or else `guildLessonCost`, × the multiplier, less the discount
+    // never below a third.
+    struct GuildHouse {
+        std::vector<std::string> skills;
+        int award = 0;
+    };
+    std::map<std::uint32_t, GuildHouse> guildHouses;
+    std::vector<std::pair<std::string, int>> guildLessonCosts;
+    int guildLessonCost = 0;
 };
 
 // The Merchant discount of a character whose Merchant skill is `merchant`,
@@ -179,6 +192,11 @@ struct TeacherOffer {
 };
 [[nodiscard]] TeacherOffer teacherOffer(const TradeRules& rules, const TeacherAsker& asker,
                                         TeacherTopic topic);
+
+// What a guild of `type` and `multiplier` asks a character of `discount`
+// for a lesson (read from the exe).
+[[nodiscard]] int guildLessonPrice(const TradeRules& rules, std::string_view type, double multiplier,
+                                   int discount) noexcept;
 
 // Reads `trade`, `training` and `teachers` from the text of a rules file;
 // every field is required. `source` names the file in errors.

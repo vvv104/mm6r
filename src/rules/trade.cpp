@@ -380,6 +380,14 @@ int identifyPrice(const TradeRules& rules, double multiplier, int discount) noex
     return servicePrice(rules, roundedDown(asStored(multiplier) * rules.identifyPerMultiplier), discount);
 }
 
+int guildLessonPrice(const TradeRules& rules, std::string_view type, double multiplier,
+                     int discount) noexcept {
+    const auto cost =
+        std::ranges::find_if(rules.guildLessonCosts, [&](const auto& entry) { return entry.first == type; });
+    const int base = cost != rules.guildLessonCosts.end() ? cost->second : rules.guildLessonCost;
+    return servicePrice(rules, roundedDown(base * asStored(multiplier)), discount);
+}
+
 int journeyPrice(const TradeRules& rules, std::string_view type, std::uint32_t number, double multiplier,
                  int discount) noexcept {
     const auto cost =
@@ -503,13 +511,72 @@ TeacherOffer teacherOffer(const TradeRules& rules, const TeacherAsker& asker, Te
     return {.kind = TeacherOffer::Kind::Teach, .cost = needs.cost};
 }
 
+Result<void> readGuildLessons(const nlohmann::json& root, std::string_view source, TradeRules& out) {
+    const auto at = std::format("{}: teachers.guilds", source);
+    const auto teachers = root.find("teachers");
+    if (teachers == root.end() || !teachers->is_object()) {
+        return makeError("an object is required", std::format("{}: teachers", source));
+    }
+    const auto guilds = teachers->find("guilds");
+    if (guilds == teachers->end() || !guilds->is_object()) {
+        return makeError("an object is required", at);
+    }
+    const auto cost = wholeAt(*guilds, "cost", 1, at);
+    if (!cost) {
+        return cost.error();
+    }
+    out.guildLessonCost = cost.value();
+    const auto costs = guilds->find("costs");
+    if (costs == guilds->end() || !costs->is_object()) {
+        return makeError("an object is required", at + ".costs");
+    }
+    for (const auto& [type, entry] : costs->items()) {
+        if (!entry.is_number_integer() || entry.get<int>() < 1) {
+            return makeError("a whole number from 1 is required", std::format("{}.costs.{}", at, type));
+        }
+        out.guildLessonCosts.emplace_back(type, entry.get<int>());
+    }
+    const auto houses = guilds->find("houses");
+    if (houses == guilds->end() || !houses->is_object()) {
+        return makeError("an object is required", at + ".houses");
+    }
+    for (const auto& [number, entry] : houses->items()) {
+        const auto where = std::format("{}.houses.{}", at, number);
+        std::uint32_t house = 0;
+        if (std::from_chars(number.data(), number.data() + number.size(), house).ec != std::errc{} ||
+            !entry.is_object()) {
+            return makeError("a house number with an object is required", where);
+        }
+        TradeRules::GuildHouse guild;
+        const auto list = entry.find("skills");
+        if (list == entry.end() || !list->is_array() || list->empty()) {
+            return makeError("an array of skills is required", where + ".skills");
+        }
+        for (const auto& skill : *list) {
+            if (!skill.is_string()) {
+                return makeError("an array of skills is required", where + ".skills");
+            }
+            guild.skills.push_back(skill.get<std::string>());
+        }
+        if (entry.contains("award")) {
+            const auto award = wholeAt(entry, "award", 1, where);
+            if (!award) {
+                return award.error();
+            }
+            guild.award = award.value();
+        }
+        out.guildHouses.emplace(house, std::move(guild));
+    }
+    return {};
+}
+
 Result<TradeRules> parseTradeRules(std::string_view json, std::string_view source) {
     const auto root = nlohmann::json::parse(json, nullptr, /*allow_exceptions=*/false);
     if (root.is_discarded() || !root.is_object()) {
         return makeError("not a JSON object", std::string(source));
     }
     TradeRules rules;
-    for (const auto read : {&readTrade, &readTraining, &readTeachers}) {
+    for (const auto read : {&readTrade, &readTraining, &readTeachers, &readGuildLessons}) {
         if (auto done = read(root, source, rules); !done) {
             return done.error();
         }

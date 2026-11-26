@@ -121,6 +121,15 @@ constexpr std::size_t kNoSpellSkillText = 381;
 constexpr float kFrameHeight = 480.0f;
 // npctext.txt: a guild to one who is not of it.
 constexpr std::size_t kNotMemberTalk = 172;
+// GLOBAL.TXT: a guild's lessons (read from the exe): "Skill Cost: %lu", "Seek
+// knowledge elsewhere %s the %s", "I can offer you nothing further.", "%s is
+// in no condition to %s" with "do anything", and what the exe puts between.
+constexpr std::size_t kSkillCostText = 401;
+constexpr std::size_t kSeekElsewhereText = 544;
+constexpr std::size_t kNothingFurtherText = 528;
+constexpr std::size_t kNoConditionText = 427;
+constexpr std::size_t kDoAnythingText = 562;
+constexpr std::string_view kLessonsGap = "\n \n";
 
 // `phrase` of Merchant.txt with its fields filled: %24 the item, %25 its usual
 // price, %27 the price, %28 the merchant's title, %06 the character.
@@ -1072,6 +1081,18 @@ std::vector<InGame::Choice> InGame::choices() const {
         // Members study there; the rest are told so (houseContent).
         if (m_shopMode == ShopMode::None && guildMember()) {
             list.push_back({.label = std::string(m_maps->text().at(kBuySpellsText)), .shop = ShopMode::Buy});
+            for (auto& key : lessons()) {
+                list.push_back({.label = skillName(key), .lesson = std::move(key)});
+            }
+        }
+        return list;
+    }
+    // The fighters' and thieves' guilds teach and nothing else.
+    if (people[person].npc == nullptr && lessonHouse() != nullptr) {
+        if (guildMember()) {
+            for (auto& key : lessons()) {
+                list.push_back({.label = skillName(key), .lesson = std::move(key)});
+            }
         }
         return list;
     }
@@ -1295,9 +1316,111 @@ const rules::GuildKind* InGame::guildKind() const {
 
 bool InGame::guildMember() const {
     const auto* guild = guildKind();
+    const auto* house = lessonHouse();
+    int award = house != nullptr ? house->award : 0;
+    if (guild != nullptr) {
+        award = guild->award;
+    }
     const auto& characters = m_world.roster().characters;
-    return guild != nullptr && m_world.selected() < characters.size() &&
-           characters[m_world.selected()].hasAward(static_cast<std::size_t>(guild->award));
+    return inGuild() && m_world.selected() < characters.size() &&
+           characters[m_world.selected()].hasAward(static_cast<std::size_t>(award));
+}
+
+const rules::TradeRules::GuildHouse* InGame::lessonHouse() const {
+    const auto* house = m_world.house();
+    if (house == nullptr) {
+        return nullptr;
+    }
+    const auto found = m_trade.guildHouses.find(house->number);
+    return found != m_trade.guildHouses.end() ? &found->second : nullptr;
+}
+
+bool InGame::inGuild() const {
+    const auto* house = lessonHouse();
+    return guildKind() != nullptr || (house != nullptr && house->award != 0);
+}
+
+std::vector<std::string> InGame::lessons() const {
+    std::vector<std::string> out;
+    const auto* house = lessonHouse();
+    const auto& characters = m_world.roster().characters;
+    if (house == nullptr || m_world.selected() >= characters.size()) {
+        return out;
+    }
+    const auto& character = characters[m_world.selected()];
+    if (!rules::canAct(character, m_characterRules)) {
+        return out;
+    }
+    for (const auto& key : house->skills) {
+        if (rules::canLearn(character, m_characterRules, key)) {
+            out.push_back(key);
+        }
+    }
+    return out;
+}
+
+int InGame::lessonPrice() const {
+    const auto* house = m_world.house();
+    const auto& characters = m_world.roster().characters;
+    if (house == nullptr || m_world.selected() >= characters.size()) {
+        return 0;
+    }
+    return rules::guildLessonPrice(m_trade, house->type, house->multiplier,
+                                   merchantDiscountOf(characters[m_world.selected()]));
+}
+
+std::string InGame::lessonNotice() const {
+    const auto& characters = m_world.roster().characters;
+    if (lessonHouse() == nullptr || m_world.selected() >= characters.size()) {
+        return {};
+    }
+    const auto& text = m_maps->text();
+    const auto& character = characters[m_world.selected()];
+    if (!rules::canAct(character, m_characterRules)) {
+        return filled(text.at(kNoConditionText), {character.name, text.at(kDoAnythingText)});
+    }
+    if (!lessons().empty()) {
+        return filled(text.at(kSkillCostText), {std::to_string(lessonPrice())});
+    }
+    constexpr std::size_t kTiers = 3;
+    const auto row = (character.classLine * kTiers) + static_cast<std::size_t>(character.tier);
+    const auto& classes = m_maps->classNames();
+    const std::string className = row < classes.size() ? classes[row] : std::string();
+    return filled(text.at(kSeekElsewhereText), {character.name, className}) + std::string(kLessonsGap) +
+           std::string(text.at(kNothingFurtherText));
+}
+
+std::string InGame::skillName(std::string_view key) const {
+    const int index = m_characterRules.skillIndex(key);
+    if (index < 0) {
+        return std::string(key);
+    }
+    const int text = m_characterRules.skills[static_cast<std::size_t>(index)].nameText;
+    return text > 0 ? std::string(m_maps->text().at(static_cast<std::size_t>(text))) : std::string(key);
+}
+
+void InGame::learnLesson(const std::string& key) {
+    auto& party = m_world.roster();
+    if (m_world.selected() >= party.characters.size()) {
+        return;
+    }
+    auto& character = party.characters[m_world.selected()];
+    const int index = m_characterRules.skillIndex(key);
+    if (index < 0 || !rules::canLearn(character, m_characterRules, key)) {
+        return;
+    }
+    const int price = lessonPrice();
+    if (party.gold < price) {
+        m_message = std::string(m_maps->text().at(kNoGoldText));
+        m_messageSeconds = kTalkSeconds;
+        return;
+    }
+    party.gold -= price;
+    const auto at = static_cast<std::size_t>(index);
+    if (character.skills.size() <= at) {
+        character.skills.resize(at + 1);
+    }
+    character.skills[at] = {.level = 1, .mastery = rules::Mastery::Basic};
 }
 
 std::string InGame::itemName(const rules::CharacterItem& item) const {
@@ -1572,6 +1695,8 @@ void InGame::pick(const Choice& choice) {
         tavernService(choice.service);
     } else if (choice.service != Choice::Service::None) {
         templeService(choice.service);
+    } else if (!choice.lesson.empty()) {
+        learnLesson(choice.lesson);
     } else if (choice.journey != nullptr) {
         // It costs first (read from the exe); without the gold, nothing.
         const int price = journeyPrice();
@@ -2002,10 +2127,13 @@ HouseContent InGame::houseContent(const std::vector<Choice>& list) {
             content.message = std::move(said);
         }
     }
-    if (guildKind() != nullptr && !guildMember() && talkingTo() != Choice::kNobody &&
-        persons()[talkingTo()].npc == nullptr) {
-        const auto& talk = m_maps->talk().strings;
-        content.notice = kNotMemberTalk < talk.size() ? talk[kNotMemberTalk] : std::string();
+    if (inGuild() && talkingTo() != Choice::kNobody && persons()[talkingTo()].npc == nullptr) {
+        if (!guildMember()) {
+            const auto& talk = m_maps->talk().strings;
+            content.notice = kNotMemberTalk < talk.size() ? talk[kNotMemberTalk] : std::string();
+        } else if (m_shopMode == ShopMode::None) {
+            content.notice = lessonNotice();
+        }
     }
     content.boxOpen = m_shopMode != ShopMode::None;
     content.exitLit = m_houseScreen && m_houseScreen->hit(m_pointer).kind == HouseHit::Kind::Exit;

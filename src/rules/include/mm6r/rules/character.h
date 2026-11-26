@@ -130,6 +130,10 @@ struct EffectSummary {
 // from acting; recovery after an action is to come with combat, M8).
 [[nodiscard]] bool canAct(const Character& character, const CharacterRules& rules);
 
+// Whether `character` may learn the skill `key` (read from the exe): its
+// class can have it and it has it not yet.
+[[nodiscard]] bool canLearn(const Character& character, const CharacterRules& rules, std::string_view key);
+
 // The next of `characters` after `from`, left to right and round again to
 // the leftmost, that can act; `from` itself if no other can and it can;
 // nullopt if none can.

@@ -271,3 +271,25 @@ TEST_CASE("trade: a journey costs by the kind of its house, read from the exe") 
     CHECK(journeyPrice(rules, "Boats", 59, 2.0, 0) == 0);
     CHECK(journeyPrice(rules, "Weapon Shop", 1, 2.0, 0) == 0);
 }
+
+TEST_CASE(
+    "guildLessonPrice: 500, 250 or 356 by the guild x its multiplier, less Merchant, read from the exe") {
+    const auto rules = mm6Trade();
+    CHECK(mm6r::rules::guildLessonPrice(rules, "Fire Guild", 2.0, 0) == 1000);
+    CHECK(mm6r::rules::guildLessonPrice(rules, "Merc Guild", 1.5, 0) == 375);
+    CHECK(mm6r::rules::guildLessonPrice(rules, "Thieves Guild", 1.5, 0) == 534);
+    CHECK(mm6r::rules::guildLessonPrice(rules, "Merc Guild", 1.5, 10) == 337);
+    CHECK(mm6r::rules::guildLessonPrice(rules, "Merc Guild", 1.5, 90) == 125); // never below a third
+}
+
+TEST_CASE("the guilds teach the exe's skills, the fighters' and thieves' guilds by their own awards") {
+    const auto rules = mm6Trade();
+    REQUIRE(rules.guildHouses.contains(141));
+    CHECK(rules.guildHouses.at(141).skills ==
+          std::vector<std::string>{"sword", "axe", "spear", "staff", "leather"});
+    CHECK(rules.guildHouses.at(141).award == 69);
+    REQUIRE(rules.guildHouses.contains(119));
+    CHECK(rules.guildHouses.at(119).skills == std::vector<std::string>{"fire", "learning"});
+    CHECK(rules.guildHouses.at(119).award == 0); // its kind's
+    CHECK(rules.guildHouses.size() == 34);
+}

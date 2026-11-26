@@ -302,6 +302,16 @@ bool canAct(const Character& character, const CharacterRules& rules) {
     return rules.canAct(active);
 }
 
+bool canLearn(const Character& character, const CharacterRules& rules, std::string_view key) {
+    const int index = rules.skillIndex(key);
+    if (index < 0 || character.classLine >= rules.classes.size() ||
+        rules.access(rules.classes[character.classLine], key) == SkillAccess::None) {
+        return false;
+    }
+    const auto at = static_cast<std::size_t>(index);
+    return at >= character.skills.size() || character.skills[at].mastery == Mastery::None;
+}
+
 std::optional<std::size_t> nextAble(std::span<const Character> characters, const CharacterRules& rules,
                                     std::size_t from) {
     const std::size_t count = characters.size();

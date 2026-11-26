@@ -259,3 +259,13 @@ TEST_CASE("collectEffects: what the exe does, read from it (ADR-0013)") {
     knight.classLine = 0;
     CHECK(collectEffects(rules, items, knight, kYear).fullSpellPoints == 0);
 }
+
+TEST_CASE("canLearn: a skill the class can have and the character has not yet, read from the exe") {
+    const auto rules = mm6Rules();
+    auto c = paladin(rules, {});
+    CHECK(mm6r::rules::canLearn(c, rules, "mind"));
+    CHECK_FALSE(mm6r::rules::canLearn(c, rules, "fire")); // never a Paladin's
+    learn(rules, c, "mind", 1, Mastery::Basic);
+    CHECK_FALSE(mm6r::rules::canLearn(c, rules, "mind")); // had
+    CHECK_FALSE(mm6r::rules::canLearn(c, rules, "nothing"));
+}
