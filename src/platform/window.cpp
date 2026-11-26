@@ -266,6 +266,13 @@ void Window::setFullscreen(bool fullscreen) const {
 
 void Window::setRelativeMouse(bool relative) const {
     SDL_SetWindowRelativeMouseMode(m_window, relative);
+    // Out of it the pointer shows in the middle, where the cross was.
+    if (!relative) {
+        int width = 0;
+        int height = 0;
+        SDL_GetWindowSize(m_window, &width, &height);
+        SDL_WarpMouseInWindow(m_window, static_cast<float>(width) / 2.0f, static_cast<float>(height) / 2.0f);
+    }
 }
 
 Result<NativeWindow> Window::nativeWindow() const {

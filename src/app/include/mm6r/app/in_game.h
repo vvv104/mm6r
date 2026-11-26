@@ -182,6 +182,8 @@ private:
     // Whether the house's screen is over the view of the world: the way out
     // asked, a hireling talked to.
     [[nodiscard]] bool overWorld() const;
+    // The top of the party's faces as last drawn, in the view's pixels.
+    [[nodiscard]] float facesTop() const;
     // The name of the skill `key` (GLOBAL.TXT); the key itself without one.
     [[nodiscard]] std::string skillName(std::string_view key) const;
     void drawShop(IVec2 viewport);

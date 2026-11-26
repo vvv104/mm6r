@@ -1441,6 +1441,16 @@ std::string InGame::lessonNotice() const {
            std::string(text.at(kNothingFurtherText));
 }
 
+float InGame::facesTop() const {
+    auto top = static_cast<float>(m_viewport.y);
+    for (const auto& placed : m_partyPlaced) {
+        if (placed.node->command.starts_with("party.select.")) {
+            top = std::min(top, placed.position.y);
+        }
+    }
+    return top;
+}
+
 bool InGame::overWorld() const {
     return m_world.leaving() || m_world.hirelingTalked().has_value();
 }
@@ -1899,9 +1909,14 @@ bool InGame::handleEvent(const platform::Event& event) {
         m_fullscreenAsked = true;
         return true;
     }
-    if (event.type == Type::MouseMoved) {
+    // In free look the pointer is the cross in the middle: where the mouse
+    // was before is not clicked on.
+    if (event.type == Type::MouseMoved && !relativeMouse()) {
         m_pointer = event.position;
         m_pointerMoved = true;
+    }
+    if (relativeMouse()) {
+        m_pointer = Vec2(static_cast<float>(m_viewport.x), static_cast<float>(m_viewport.y)) / 2.0f;
     }
     // Rest waits a day, the hour kept, outside and in a house: temporary,
     // until the rest window of M7 (08-gameplay-systems.md).
@@ -2022,10 +2037,10 @@ bool InGame::handleEvent(const platform::Event& event) {
             shopClick();
             return true;
         }
-        // A passage asked passes on a click anywhere but Cancel and the
-        // faces (the user's choice).
+        // A passage asked passes on a click anywhere above the faces but
+        // Cancel (the user's choice).
         const bool passage = m_world.leaving() || m_world.atEntrance();
-        if (passage && hit.kind != HouseHit::Kind::Exit && !list.empty()) {
+        if (passage && hit.kind != HouseHit::Kind::Exit && m_pointer.y < facesTop() && !list.empty()) {
             pick(list.front());
         } else if (hit.kind == HouseHit::Kind::Choice && hit.index < list.size()) {
             pick(list[hit.index]);
@@ -2308,7 +2323,7 @@ void InGame::draw(IVec2 viewport, IVec2 origin) {
     }
     m_canvas->begin(viewport, origin);
     m_viewport = viewport;
-    if (!m_pointerMoved) {
+    if (!m_pointerMoved || relativeMouse()) {
         m_pointer = Vec2(static_cast<float>(viewport.x), static_cast<float>(viewport.y)) / 2.0f;
     }
     if (m_creation) {
