@@ -268,6 +268,9 @@ public:
     // A hireling talked to from the bar is shown as a house of number
     // kHirelingTalk named after them, with no one but them in it.
     static constexpr std::uint32_t kHirelingTalk = 0xFFFFFFFEU;
+    // One of the street talked to: a house of number kStreetTalk named
+    // after them, with no one but them in it.
+    static constexpr std::uint32_t kStreetTalk = 0xFFFFFFFDU;
     [[nodiscard]] bool leaving() const noexcept { return m_leaving.has_value(); }
     // The dialog the waiting move names: it picks the picture of the panel
     // (rules/entrances.h); 0 without one.
@@ -350,6 +353,21 @@ public:
     void talkToHireling(std::size_t place);
     [[nodiscard]] std::optional<std::size_t> hirelingTalked() const noexcept { return m_hirelingTalk; }
 
+    // The people of the street (read from the exe): as a map loads, each of
+    // its monsters `make` makes a person of (by its kind in dmonlist.bin,
+    // with the world's random numbers) is one; the others are not. One
+    // clicked (act) is talked to: house() is theirs (kStreetTalk) till
+    // leaveHouse(). One hired joins the party and leaves the map.
+    using StreetMaker = std::function<std::optional<Hireling>(std::uint8_t kind, std::mt19937& random)>;
+    void setStreetMaker(StreetMaker make);
+    [[nodiscard]] const Hireling* streetPerson(std::size_t monster) const;
+    [[nodiscard]] const Hireling* streetTalked() const;
+    bool hireStreetTalked();
+    // The map's monsters gone from it (hired), its index in the map's state;
+    // how many times that changed.
+    [[nodiscard]] const std::set<std::size_t>& goneMonsters() const noexcept { return m_goneMonsters; }
+    [[nodiscard]] std::uint32_t monsterChanges() const noexcept { return m_monsterChanges; }
+
     // The people in the house the party is in (none outside one): those of
     // NPCdata.txt who live there, as events moved them (MoveNpc), but those
     // with the party.
@@ -413,6 +431,7 @@ private:
     struct Target {
         std::uint16_t event = 0;
         std::optional<std::size_t> item;
+        std::optional<std::size_t> monster; // its index in the map's state
         float distance = std::numeric_limits<float>::infinity();
     };
     // The hint of event `event` of the map's script: the name of the house
@@ -515,6 +534,15 @@ private:
     data::House m_wayOut = wayOut();           // what house() is while it is asked
     std::optional<std::size_t> m_hirelingTalk; // the place of the hireling talked to
     data::House m_hirelingHouse;               // what house() is meanwhile
+    StreetMaker m_streetMaker;
+    std::map<std::size_t, Hireling> m_street;  // the people of the street, by monster
+    std::optional<std::size_t> m_streetTalk;   // the monster of the one talked to
+    data::House m_streetHouse;                 // what house() is meanwhile
+    std::set<std::size_t> m_goneMonsters;
+    std::uint32_t m_monsterChanges = 0;
+    // The monsters of the map's state.
+    [[nodiscard]] std::span<const data::DlvMonster> monsters() const;
+    void makeStreetPeople();
     [[nodiscard]] static data::House wayOut() {
         data::House house;
         house.number = kWayOut;

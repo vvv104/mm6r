@@ -182,7 +182,12 @@ private:
     void learnLesson(const std::string& key);
     // Hiring: the words of the one asked (their join text, or what they do),
     // what the choices of hiring do, the hireling talked to.
-    [[nodiscard]] std::string joinWords(const data::Npc& npc, bool benefit) const;
+    [[nodiscard]] std::string joinWords(std::string_view name, std::uint32_t number, bool benefit) const;
+    // The hireling talked to from the bar, else the one of the street; null if neither.
+    [[nodiscard]] const game::Hireling* talkedPerson() const;
+    // Paying to hire one of profession `number`: false, said why, with both places
+    // taken or without the gold.
+    bool payToHire(std::uint32_t number);
     void hire(Choice::Hire step);
     [[nodiscard]] const game::Hireling* hirelingTalked() const;
     // Whether the house's screen is over the view of the world: the way out
@@ -267,9 +272,9 @@ private:
     std::size_t m_choice = 0;        // the topic picked in a house
     std::optional<Choice> m_journey; // picked, to take in the next update
     rules::Journeys m_journeys;      // of stables and boats
-    std::uint32_t m_shownLoads = 0;
-    std::uint32_t m_shownGround =
-        0; // World::groundChanges of the items drawn       // World::mapLoads of the map shown
+    std::uint32_t m_shownLoads = 0;    // World::mapLoads of the map shown
+    std::uint32_t m_shownGround = 0;   // World::groundChanges of the items drawn
+    std::uint32_t m_shownMonsters = 0; // World::monsterChanges of the monsters drawn
     rules::HousePictures m_housePictures; // which video a house shows
     std::unique_ptr<render::Canvas> m_canvas;
     std::optional<assets::FontAtlas> m_font; // of the interface's texts
@@ -301,6 +306,7 @@ private:
     rules::TavernRules m_tavern;
     rules::HirelingRules m_hirelings;
     std::uint32_t m_joining = 0;                        // the one asked to join (NPCdata.txt), 0 none
+    bool m_streetJoining = false; // one of the street asked to join
     bool m_joinBenefit = false;                         // and what they do shown rather than their words
     std::uint32_t m_offeredTopic = 0;                   // the teacher's topic whose offer was said
     std::unique_ptr<CharacterWindow> m_characterWindow; // none if its layout did not read

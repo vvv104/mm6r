@@ -8,6 +8,7 @@
 #include "mm6r/data/lod_archive.h"
 #include "mm6r/data/map_files.h"
 #include "mm6r/data/npc_table.h"
+#include "mm6r/data/street_tables.h"
 #include "mm6r/data/numbered_text.h"
 #include "mm6r/data/object_lists.h"
 #include "mm6r/data/tile_table.h"
@@ -66,6 +67,17 @@ public:
     }
     [[nodiscard]] virtual const data::NumberedText& topics() const noexcept = 0;
     [[nodiscard]] virtual const MapScript& talk() const noexcept = 0;
+    // What the people of the street are made of and say: npcnames.txt,
+    // npcBTB.txt and NPCNews.txt; none by default.
+    struct Street {
+        data::NpcNames names;
+        data::NpcGreetings greetings;
+        data::NpcNews news;
+    };
+    [[nodiscard]] virtual const Street& street() const noexcept;
+    // The place of map `file` among the maps of games.lod, from 1 (the map
+    // of NPCNews.txt, read from the exe); 0 if not there.
+    [[nodiscard]] virtual int mapNumber(std::string_view file) const;
     // The items (ITEMS.TXT) and the object kinds (dobjlist.bin), for the
     // items on the ground and in chests.
     [[nodiscard]] virtual const data::ItemTable& items() const noexcept = 0;
@@ -143,6 +155,8 @@ public:
         return m_things.merchant;
     }
     [[nodiscard]] const data::ChestList& chests() const noexcept override { return m_things.chests; }
+    [[nodiscard]] const Street& street() const noexcept override { return m_people.street; }
+    [[nodiscard]] int mapNumber(std::string_view file) const override;
 
     // What LodMapSource reads about people.
     struct People {
@@ -150,6 +164,7 @@ public:
         data::ProfessionTable professions;
         data::NumberedText topics;
         MapScript talk;
+        Street street;
     };
     // What LodMapSource reads about items.
     struct Things {

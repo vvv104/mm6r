@@ -55,6 +55,7 @@ ProfessionTable ProfessionTable::parse(const TabTable& table) {
     constexpr std::size_t kName = 1;
     constexpr std::size_t kChance = 2;
     constexpr std::size_t kCost = 3;
+    constexpr std::size_t kPersonality = 4;
     constexpr std::size_t kBenefit = 6;
     constexpr std::size_t kJoinText = 7;
     ProfessionTable out;
@@ -68,6 +69,7 @@ ProfessionTable ProfessionTable::parse(const TabTable& table) {
         profession.name = std::string(table.cell(r, kName));
         profession.chance = static_cast<int>(unsignedCell(table, r, kChance));
         profession.joinCost = static_cast<int>(unsignedCell(table, r, kCost));
+        profession.personality = std::string(table.cell(r, kPersonality));
         profession.benefit = std::string(table.cell(r, kBenefit));
         profession.joinText = std::string(table.cell(r, kJoinText));
         out.m_professions.push_back(std::move(profession));

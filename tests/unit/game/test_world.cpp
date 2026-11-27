@@ -1840,3 +1840,41 @@ TEST_CASE("World::hire takes two hirelings, the exe's places; one hired is no lo
     CHECK_FALSE(world.isHired(noah));
     CHECK(world.hire({.name = "Third", .picture = 1, .profession = 1, .npc = 0}));
 }
+
+TEST_CASE("World: the people of the street are talked to on a click, and one hired leaves the map") {
+    FakeMaps maps;
+    maps.indoorMap = doorRoom(0);
+    mm6r::data::DlvMonster peasant;
+    peasant.kind = 121;
+    peasant.radius = 40;
+    peasant.height = 150;
+    peasant.position = {200, 0, 0};
+    mm6r::data::DlvMonster guard = peasant;
+    guard.kind = 7;
+    guard.position = {200, 300, 0};
+    maps.indoorMap.state.monsters = {peasant, guard};
+    World world(maps, kTravel);
+    world.setStreetMaker([](std::uint8_t kind, std::mt19937&) -> std::optional<mm6r::game::Hireling> {
+        if (kind != 121) {
+            return std::nullopt;
+        }
+        return mm6r::game::Hireling{.name = "Ann", .picture = 5, .profession = 14, .npc = 0};
+    });
+    REQUIRE(world.enter("d01.blv", {}).ok());
+    REQUIRE(world.streetPerson(0) != nullptr);
+    CHECK(world.streetPerson(1) == nullptr); // a guard is no one of the street
+    const Vec3 eye(0.0f, 0.0f, 100.0f);
+    CHECK(world.act(eye, {1.0f, 0.0f, 0.0f}, 384.0f));
+    REQUIRE(world.house() != nullptr);
+    CHECK(world.house()->number == World::kStreetTalk);
+    CHECK(world.house()->name == "Ann");
+    REQUIRE(world.streetTalked() != nullptr);
+    const auto changes = world.monsterChanges();
+    CHECK(world.hireStreetTalked());
+    CHECK(world.house() == nullptr);
+    const auto& ann = world.roster().hirelings[0];
+    CHECK((ann.has_value() && ann->name == "Ann"));
+    CHECK(world.goneMonsters().contains(0));
+    CHECK(world.monsterChanges() != changes);
+    CHECK_FALSE(world.act(eye, {1.0f, 0.0f, 0.0f}, 384.0f)); // gone: nothing there
+}

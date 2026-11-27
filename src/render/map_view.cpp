@@ -187,11 +187,25 @@ void MapView::draw(const Camera& camera, IVec2 viewport, double seconds, float h
 void MapView::setObjects(std::span<const assets::ObjectSprite> objects) {
     m_objects = assets::buildObjectSprites(objects, m_catalog->objects(), m_catalog->frames(),
                                            m_indoor ? &*m_indoor : nullptr);
-    m_drawList = m_sprites;
-    m_drawList.insert(m_drawList.end(), m_objects.begin(), m_objects.end());
+    makeDrawList();
     if (m_billboards) {
         m_billboards->preload(m_objects, m_catalog->frames());
     }
+}
+
+void MapView::hideMonsters(const std::set<std::size_t>& gone) {
+    m_goneMonsters = gone;
+    makeDrawList();
+}
+
+void MapView::makeDrawList() {
+    m_drawList.clear();
+    for (const auto& sprite : m_sprites) {
+        if (sprite.kind != assets::SpritePlacement::Kind::Monster || !m_goneMonsters.contains(sprite.monster)) {
+            m_drawList.push_back(sprite);
+        }
+    }
+    m_drawList.insert(m_drawList.end(), m_objects.begin(), m_objects.end());
 }
 
 std::size_t MapView::drawnSprites() const {

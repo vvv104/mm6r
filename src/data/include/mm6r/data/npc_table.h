@@ -33,6 +33,7 @@ struct NpcProfession {
     std::string name;         // 1
     int chance = 0;           // 2
     int joinCost = 0;         // 3
+    std::string personality;  // 4: its column of npcBTB.txt
     std::string benefit;      // 6
     std::string joinText;     // 7
     // PROFTEXT.txt: by weekday (0 Sunday), the topic and what is said of it.

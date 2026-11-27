@@ -3,6 +3,7 @@
 #include "mm6r/core/vfs.h"
 #include "mm6r/data/lod_entry.h"
 
+#include <algorithm>
 #include <charconv>
 #include <cstddef>
 #include <string>
@@ -111,6 +112,21 @@ Result<LodMapSource> LodMapSource::open(const std::filesystem::path& gameDir) {
             people.professions.addTalk(table.value());
         } else {
             people.talk.strings = data::NumberedText::parse(table.value()).strings();
+        }
+    }
+    for (const auto& [file, read] : {std::pair<std::string_view, int>{"npcnames.txt", 0},
+                                     {"npcbtb.txt", 1},
+                                     {"npcnews.txt", 2}}) {
+        const auto table = tableFile(icons.value(), file);
+        if (!table) {
+            return table.error();
+        }
+        if (read == 0) {
+            people.street.names = data::NpcNames::parse(table.value());
+        } else if (read == 1) {
+            people.street.greetings = data::NpcGreetings::parse(table.value());
+        } else {
+            people.street.news = data::NpcNews::parse(table.value());
         }
     }
     const auto global = dataFile(icons.value(), "global.evt");
@@ -250,6 +266,37 @@ const data::NumberedText& MapSource::autonotes() const noexcept {
 const std::vector<std::string>& MapSource::autonoteCategories() const noexcept {
     static const std::vector<std::string> kNone;
     return kNone;
+}
+
+const MapSource::Street& MapSource::street() const noexcept {
+    static const Street kNone;
+    return kNone;
+}
+
+int MapSource::mapNumber(std::string_view /*file*/) const {
+    return 0;
+}
+
+int LodMapSource::mapNumber(std::string_view file) const {
+    const auto lower = [](std::string_view text) {
+        std::string out(text);
+        std::ranges::transform(out, out.begin(), [](char c) {
+            return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c;
+        });
+        return out;
+    };
+    const auto wanted = lower(file);
+    int place = 0;
+    for (const auto& entry : m_games.entries()) {
+        if (lower(entry.directory) != "maps") {
+            continue;
+        }
+        ++place;
+        if (lower(entry.name) == wanted) {
+            return place;
+        }
+    }
+    return 0;
 }
 
 const data::ChestList& MapSource::chests() const noexcept {

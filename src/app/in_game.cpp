@@ -1022,8 +1022,8 @@ std::vector<InGame::Person> InGame::persons() const {
     if (house == nullptr) {
         return list;
     }
-    // A hireling talked to from the bar: they alone.
-    if (const auto* hired = hirelingTalked()) {
+    // A hireling talked to from the bar, or one of the street: they alone.
+    if (const auto* hired = talkedPerson()) {
         list.push_back(
             {.name = hired->name, .portrait = std::format("NPC{:03}", hired->picture), .npc = nullptr});
         return list;
@@ -1081,14 +1081,29 @@ std::vector<InGame::Choice> InGame::choices() const {
         return list;
     }
     // A hireling: their topic of the day (PROFTEXT.txt), dismissing them.
-    if (const auto* hired = hirelingTalked()) {
+    // One of the street: the same topic and Join; asked, more of what they
+    // do and Hire.
+    if (const auto* hired = talkedPerson()) {
         const auto* profession = m_maps->professions().find(hired->profession);
+        const bool street = hirelingTalked() == nullptr;
+        if (street && m_streetJoining) {
+            if (profession != nullptr && !profession->benefit.empty()) {
+                list.push_back({.label = std::string(m_maps->text().at(kMoreInformationText)),
+                                .hire = Choice::Hire::More});
+            }
+            list.push_back({.label = std::string(m_maps->text().at(kHireText)), .hire = Choice::Hire::Take});
+            return list;
+        }
         const auto day = static_cast<std::size_t>(m_world.clock().date().weekday);
         if (profession != nullptr && !profession->talk.at(day).first.empty()) {
             list.push_back({.label = profession->talk.at(day).first, .hire = Choice::Hire::Topic});
         }
-        list.push_back(
-            {.label = filled(m_maps->text().at(kDismissText), {hired->name}), .hire = Choice::Hire::Dismiss});
+        if (street) {
+            list.push_back({.label = std::string(m_maps->text().at(kJoinText)), .hire = Choice::Hire::Join});
+        } else {
+            list.push_back({.label = filled(m_maps->text().at(kDismissText), {hired->name}),
+                            .hire = Choice::Hire::Dismiss});
+        }
         return list;
     }
     // Of several people, each is turned to first by their portrait (no
@@ -1458,7 +1473,7 @@ float InGame::facesTop() const {
 }
 
 bool InGame::overWorld() const {
-    return m_world.leaving() || m_world.hirelingTalked().has_value();
+    return m_world.leaving() || m_world.hirelingTalked().has_value() || m_world.streetTalked() != nullptr;
 }
 
 const game::Hireling* InGame::hirelingTalked() const {
@@ -1470,13 +1485,41 @@ const game::Hireling* InGame::hirelingTalked() const {
     return hired ? &*hired : nullptr;
 }
 
-std::string InGame::joinWords(const data::Npc& npc, bool benefit) const {
-    const auto* profession = m_maps->professions().find(npc.profession);
+std::string InGame::joinWords(std::string_view name, std::uint32_t number, bool benefit) const {
+    const auto* profession = m_maps->professions().find(number);
     if (profession == nullptr) {
         return {};
     }
-    return rules::hirelingWords(benefit ? profession->benefit : profession->joinText, npc.name,
+    return rules::hirelingWords(benefit ? profession->benefit : profession->joinText, name,
                                 rules::goldPercent(m_hirelings, profession->joinCost));
+}
+
+const game::Hireling* InGame::talkedPerson() const {
+    if (const auto* hired = hirelingTalked()) {
+        return hired;
+    }
+    return m_world.streetTalked();
+}
+
+bool InGame::payToHire(std::uint32_t number) {
+    const auto say = [this](std::string words) {
+        m_message = std::move(words);
+        m_messageSeconds = kTalkSeconds;
+    };
+    // Not with both places taken; paid first.
+    auto& party = m_world.roster();
+    if (std::ranges::all_of(party.hirelings, [](const auto& hired) { return hired.has_value(); })) {
+        say(std::string(m_maps->text().at(kPartyFullText)));
+        return false;
+    }
+    const auto* profession = m_maps->professions().find(number);
+    const int price = profession != nullptr ? rules::hirePrice(m_hirelings, number, profession->joinCost) : 0;
+    if (party.gold < price) {
+        say(std::string(m_maps->text().at(kNoGoldText)));
+        return false;
+    }
+    party.gold -= price;
+    return true;
 }
 
 void InGame::hire(Choice::Hire step) {
@@ -1484,8 +1527,22 @@ void InGame::hire(Choice::Hire step) {
         m_message = std::move(words);
         m_messageSeconds = kTalkSeconds;
     };
+    if (const auto* person = m_world.streetTalked(); person != nullptr && step != Choice::Hire::Topic) {
+        if (step == Choice::Hire::Join || step == Choice::Hire::More) {
+            m_joinBenefit = step == Choice::Hire::More && !m_joinBenefit;
+            m_streetJoining = true;
+            m_choice = 0;
+            say(joinWords(person->name, person->profession, m_joinBenefit));
+        } else if (step == Choice::Hire::Take && payToHire(person->profession)) {
+            (void)m_world.hireStreetTalked(); // they leave the map (read from the exe)
+            m_streetJoining = false;
+            m_message.clear();
+            m_messageSeconds = 0.0f;
+        }
+        return;
+    }
     if (step == Choice::Hire::Topic || step == Choice::Hire::Dismiss) {
-        const auto* hired = hirelingTalked();
+        const auto* hired = talkedPerson();
         if (hired == nullptr) {
             return;
         }
@@ -1509,28 +1566,18 @@ void InGame::hire(Choice::Hire step) {
         m_joining = npc.number;
         m_joinBenefit = false;
         m_choice = 0;
-        say(joinWords(npc, false));
+        say(joinWords(npc.name, npc.profession, false));
         return;
     }
     if (step == Choice::Hire::More) {
         m_joinBenefit = !m_joinBenefit;
-        say(joinWords(npc, m_joinBenefit));
+        say(joinWords(npc.name, npc.profession, m_joinBenefit));
         return;
     }
-    // Hire: not with both places taken; paid first; then they leave the house.
-    auto& party = m_world.roster();
-    if (std::ranges::all_of(party.hirelings, [](const auto& hired) { return hired.has_value(); })) {
-        say(std::string(m_maps->text().at(kPartyFullText)));
+    // Hire: then they leave the house.
+    if (!payToHire(npc.profession)) {
         return;
     }
-    const auto* profession = m_maps->professions().find(npc.profession);
-    const int price =
-        profession != nullptr ? rules::hirePrice(m_hirelings, npc.profession, profession->joinCost) : 0;
-    if (party.gold < price) {
-        say(std::string(m_maps->text().at(kNoGoldText)));
-        return;
-    }
-    party.gold -= price;
     (void)m_world.hire(
         {.name = npc.name, .picture = npc.picture, .profession = npc.profession, .npc = npc.number});
     m_joining = 0;
@@ -2194,6 +2241,7 @@ core::Result<void> InGame::update(float seconds) {
     }
     if (const auto* house = m_world.house(); house == nullptr) {
         m_joining = 0;
+        m_streetJoining = false;
         m_shopMode = ShopMode::None;
         m_houseScreen.reset();
         m_screenHouse = 0;
@@ -2252,6 +2300,10 @@ core::Result<void> InGame::update(float seconds) {
     const std::span<const Vec3> vertices =
         m_world.doors() != nullptr ? m_world.doors()->vertices() : std::span<const Vec3>{};
     // An item picked up leaves the ground.
+    if (m_world.monsterChanges() != m_shownMonsters) {
+        m_view->hideMonsters(m_world.goneMonsters());
+        m_shownMonsters = m_world.monsterChanges();
+    }
     if (m_world.groundChanges() != m_shownGround) {
         showGround();
     }

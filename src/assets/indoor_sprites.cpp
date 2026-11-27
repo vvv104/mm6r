@@ -48,7 +48,8 @@ std::vector<SpritePlacement> placeSprites(std::span<const data::BlvDecoration> p
         sprite.hint = desc->description;
         sprites.push_back(std::move(sprite));
     }
-    for (const auto& monster : monsters) {
+    for (std::size_t index = 0; index < monsters.size(); ++index) {
+        const auto& monster = monsters[index];
         const auto* desc = monsterKinds.byId(monster.kind);
         if (desc == nullptr) {
             continue;
@@ -68,6 +69,7 @@ std::vector<SpritePlacement> placeSprites(std::span<const data::BlvDecoration> p
         sprite.darkness = darkness(sprite.sector);
         sprite.name = monster.name;
         sprite.hint = monster.name;
+        sprite.monster = index;
         sprites.push_back(std::move(sprite));
     }
     return sprites;

@@ -387,6 +387,7 @@ Result<void> World::load(std::string_view file, std::optional<Placement> placeme
              .sector = object.sector > 0 ? static_cast<std::size_t>(object.sector) : 0});
     }
     ++m_groundChanges;
+    makeStreetPeople();
     m_chests.clear();
     m_chestKinds.clear();
     m_openedChests.clear();
@@ -442,12 +443,13 @@ struct Pick {
     float distance = 0.0f;
     std::uint16_t event = 0;
     std::optional<std::size_t> item;
+    std::optional<std::size_t> monster;
 };
 
 void consider(std::optional<Pick>& best, std::optional<float> distance, std::uint16_t event,
-              std::optional<std::size_t> item = std::nullopt) {
+              std::optional<std::size_t> item = std::nullopt, std::optional<std::size_t> monster = std::nullopt) {
     if (distance && (!best || *distance < best->distance)) {
-        best = Pick{.distance = *distance, .event = event, .item = item};
+        best = Pick{.distance = *distance, .event = event, .item = item, .monster = monster};
     }
 }
 
@@ -574,14 +576,87 @@ World::Target World::targetAlong(Vec3 eye, Vec3 direction, float distance, float
                  rayCylinder(position, static_cast<float>(kind->radius), height, eye, direction, distance), 0,
                  i);
     }
+    // The monsters, each a column of its radius and height.
+    const auto standing = monsters();
+    for (std::size_t m = 0; m < standing.size(); ++m) {
+        const auto& monster = standing[m];
+        if (m_goneMonsters.contains(m) || monster.radius == 0) {
+            continue;
+        }
+        const Vec3 position(static_cast<float>(monster.position[0]), static_cast<float>(monster.position[1]),
+                            static_cast<float>(monster.position[2]));
+        consider(best,
+                 rayCylinder(position, static_cast<float>(monster.radius), static_cast<float>(monster.height),
+                             eye, direction, distance),
+                 0, std::nullopt, m);
+    }
     if (!best) {
         return {};
     }
-    return {.event = best->event, .item = best->item, .distance = best->distance};
+    return {.event = best->event, .item = best->item, .monster = best->monster, .distance = best->distance};
+}
+
+std::span<const data::DlvMonster> World::monsters() const {
+    if (const auto* map = indoor()) {
+        return map->state.monsters;
+    }
+    if (const auto* land = outdoor()) {
+        return land->state.monsters;
+    }
+    return {};
+}
+
+void World::makeStreetPeople() {
+    m_street.clear();
+    m_streetTalk.reset();
+    m_goneMonsters.clear();
+    ++m_monsterChanges;
+    if (!m_streetMaker) {
+        return;
+    }
+    const auto standing = monsters();
+    for (std::size_t m = 0; m < standing.size(); ++m) {
+        if (auto person = m_streetMaker(standing[m].kind, m_random)) {
+            m_street.emplace(m, std::move(*person));
+        }
+    }
+}
+
+void World::setStreetMaker(StreetMaker make) {
+    m_streetMaker = std::move(make);
+    makeStreetPeople();
+}
+
+const Hireling* World::streetPerson(std::size_t monster) const {
+    const auto found = m_street.find(monster);
+    return found != m_street.end() && !m_goneMonsters.contains(monster) ? &found->second : nullptr;
+}
+
+const Hireling* World::streetTalked() const {
+    return m_streetTalk ? streetPerson(*m_streetTalk) : nullptr;
+}
+
+bool World::hireStreetTalked() {
+    const auto* person = streetTalked();
+    if (person == nullptr || !hire(*person)) {
+        return false;
+    }
+    m_goneMonsters.insert(*m_streetTalk);
+    ++m_monsterChanges;
+    leaveHouse();
+    return true;
 }
 
 bool World::act(Vec3 eye, Vec3 direction, float reach) {
     const auto target = targetAlong(eye, direction, reach, reach);
+    if (const auto* person = target.monster ? streetPerson(*target.monster) : nullptr) {
+        leaveHouse();
+        m_streetTalk = target.monster;
+        m_streetHouse = {};
+        m_streetHouse.number = kStreetTalk;
+        m_streetHouse.name = person->name;
+        return true;
+    }
     if (target.item) {
         const auto item = m_ground[*target.item].item;
         m_ground.erase(m_ground.begin() + static_cast<std::ptrdiff_t>(*target.item));
@@ -1220,6 +1295,9 @@ const data::House* World::house() const noexcept {
     if (m_hirelingTalk) {
         return &m_hirelingHouse;
     }
+    if (m_streetTalk) {
+        return &m_streetHouse;
+    }
     return m_house ? m_maps->houses().find(*m_house) : nullptr;
 }
 
@@ -1359,6 +1437,7 @@ void World::leaveHouse() noexcept {
     m_leaving.reset();
     m_walkDays.reset();
     m_hirelingTalk.reset();
+    m_streetTalk.reset();
 }
 
 void World::setPaused(Pause reason, bool on) noexcept {

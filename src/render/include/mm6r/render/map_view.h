@@ -16,6 +16,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <set>
 #include <span>
 #include <string>
 #include <vector>
@@ -59,6 +60,8 @@ public:
     // The objects lying on the map (the items on the ground) from now on,
     // drawn with its decorations and monsters.
     void setObjects(std::span<const assets::ObjectSprite> objects);
+    // The monsters gone from the map (their indices in its state) are not drawn.
+    void hideMonsters(const std::set<std::size_t>& gone);
 
     // Before each draw: the sectors seen from `camera` (with the indoor
     // vertices at `vertices`, the stored ones if empty) and the lights nearest
@@ -116,6 +119,8 @@ private:
     std::vector<assets::SpritePlacement> m_sprites;  // decorations and monsters
     std::vector<assets::SpritePlacement> m_objects;  // items on the ground
     std::vector<assets::SpritePlacement> m_drawList; // both, for the billboards
+    std::set<std::size_t> m_goneMonsters;
+    void makeDrawList();
     std::vector<assets::PointLight> m_lights;
     std::vector<assets::PointLight> m_nearLights;
     std::optional<std::size_t> m_cameraSector;
