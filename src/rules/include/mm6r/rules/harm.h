@@ -1,0 +1,104 @@
+#pragma once
+
+#include "mm6r/core/result.h"
+#include "mm6r/rules/character.h"
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <filesystem>
+#include <span>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace mm6r::rules {
+
+// What hurts and heals the characters by itself (08): facts of the exe
+// (ADR-0013), the `harm` object of a rules file such as rules/mm6.json.
+// Conditions by their index in the order of saves
+// (rules::Character::conditions).
+struct HarmRules {
+    std::size_t asleep = 0;
+    std::size_t unconscious = 0;
+    std::size_t dead = 0;
+    std::size_t eradicated = 0;
+    // Hurt to this many hit points or below, or killed, the armour worn
+    // breaks.
+    int armorBreaksAt = 0;
+    // The conditions that take a character out of action: with all four out,
+    // the first asleep wakes, else the party dies.
+    std::vector<std::size_t> out;
+    // The party's death: `deathDays` pass, every condition goes, everyone has
+    // `deathHitPoints`, the gold carried is lost (`deathLosesGold`; the bank
+    // keeps its), and the party is put on `deathMap` at `deathAt` (map units)
+    // facing `deathYaw` (2048 to a turn).
+    int deathDays = 0;
+    int deathHitPoints = 0;
+    bool deathLosesGold = false;
+    std::string deathMap;
+    std::array<int, 3> deathAt{};
+    int deathYaw = 0;
+    // Every `itemMinutes` of game time a worn item that is not broken gives
+    // a hit point (`regenerationSpecials` of an item numbered below
+    // `specialsBelow`, or one of `regenerationItems`), a spell point
+    // (`manaSpecials`), or takes a hit point (`drainItems`); one each
+    // however many such items.
+    int itemMinutes = 0;
+    std::vector<std::int32_t> regenerationSpecials;
+    std::vector<std::int32_t> regenerationItems;
+    std::vector<std::int32_t> manaSpecials;
+    std::vector<std::int32_t> drainItems;
+    std::int32_t specialsBelow = 0;
+    // Standing in water, every `drowningSeconds` of game time each loses
+    // `drowningPercent` % of its full hit points.
+    int drowningSeconds = 0;
+    int drowningPercent = 0;
+};
+
+[[nodiscard]] core::Result<HarmRules> parseHarmRules(std::string_view json, std::string_view source);
+[[nodiscard]] core::Result<HarmRules> loadHarmRules(const std::filesystem::path& file);
+
+// Hurts `character` by `amount` of no kind a resistance takes (a fall, the
+// water), at the clock's `now` (read from the exe): it wakes; below 1 hit
+// point it dies when its hit points and `endurance` (its base Endurance
+// with the items') come below 1, else it falls unconscious; hurt to
+// `armorBreaksAt` or killed, the armour it wears breaks. Whether its hit
+// points changed.
+bool harm(const HarmRules& rules, Character& character, int amount, int endurance, std::int64_t now);
+
+// What the exe looks at every frame: at minus its `fullHitPoints` or below a
+// character dies, else below 1 it falls unconscious (and stays so until its
+// hit points are above 0 again).
+void checkHitPoints(const HarmRules& rules, Character& character, int fullHitPoints, std::int64_t now);
+
+// Whether `character` is out of action.
+[[nodiscard]] bool outOfAction(const HarmRules& rules, const Character& character) noexcept;
+
+// With all of `party` out of action: the first asleep wakes (`Woke`), or
+// there is none to wake (`Died`); else `Fine`.
+enum class PartyState : std::uint8_t { Fine, Woke, Died };
+[[nodiscard]] PartyState wakeOrDie(const HarmRules& rules, std::span<Character> party);
+
+// The characters after the party's death: no condition, `deathHitPoints`
+// each (the spell points stay).
+void raiseParty(const HarmRules& rules, std::span<Character> party);
+
+// What the worn items of `character` do every `itemMinutes`.
+struct WornEffects {
+    bool regeneration = false;
+    bool mana = false;
+    bool drain = false;
+};
+[[nodiscard]] WornEffects wornEffects(const HarmRules& rules, const Character& character) noexcept;
+
+// One `itemMinutes` step of the worn items (read from the exe): one living
+// (not dead, not eradicated) gets a hit point, no more than its
+// `fullHitPoints`, and wakes from unconsciousness above 0; a spell point, no
+// more than `fullSpellPoints`; the drain takes a hit point from one living,
+// knocks it out below 0 and kills it when its hit points and `endurance`
+// come below 1.
+void wornStep(const HarmRules& rules, Character& character, int fullHitPoints, int fullSpellPoints,
+              int endurance, std::int64_t now);
+
+} // namespace mm6r::rules

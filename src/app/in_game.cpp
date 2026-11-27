@@ -1065,6 +1065,79 @@ void InGame::sleepParty(bool asleep) {
     }
 }
 
+core::Result<void> InGame::stepHarm() {
+    // Not without rules, not before the party is made, not while time stands
+    // still (it runs while resting).
+    if (m_harm.itemMinutes <= 0 || m_creation || (m_world.paused() && m_rest == Rest::Closed)) {
+        return {};
+    }
+    auto& party = m_world.roster();
+    const auto now = m_world.clock().ticks();
+    const auto stamp = static_cast<std::int64_t>(now);
+    const int year = m_world.clock().date().year;
+    const auto effectsOf = [&](const rules::Character& character) {
+        return rules::collectEffects(m_characterRules, m_maps->items(), character, year);
+    };
+    const auto endurance = [](const rules::EffectSummary& effects) {
+        return effects.baseStatistics.at(static_cast<std::size_t>(rules::Statistic::Endurance));
+    };
+    constexpr std::uint64_t kSecondsPerMinute = 60;
+    constexpr int kPercent = 100;
+    constexpr float kAngleUnitsPerTurn = 2048.0f;
+    // Standing in water: at once, then every so often (read from the exe).
+    if (m_world.inWater() && now > m_drownTicks) {
+        m_drownTicks = now + (static_cast<std::uint64_t>(m_harm.drowningSeconds) *
+                              game::GameClock::kTicksPerMinute / kSecondsPerMinute);
+        for (auto& character : party.characters) {
+            const auto effects = effectsOf(character);
+            (void)rules::harm(m_harm, character, effects.fullHitPoints * m_harm.drowningPercent / kPercent,
+                              endurance(effects), stamp);
+        }
+    }
+    // The worn items, once each of their minutes passed, however many did.
+    m_wornTicks = std::min(m_wornTicks, now); // a save of an earlier time
+    const auto minutes = [](std::uint64_t ticks) { return ticks / game::GameClock::kTicksPerMinute; };
+    if (minutes(now) >= minutes(m_wornTicks) + static_cast<std::uint64_t>(m_harm.itemMinutes)) {
+        m_wornTicks = now;
+        for (auto& character : party.characters) {
+            const auto effects = effectsOf(character);
+            rules::wornStep(m_harm, character, effects.fullHitPoints, effects.fullSpellPoints,
+                            endurance(effects), stamp);
+        }
+    }
+    for (auto& character : party.characters) {
+        rules::checkHitPoints(m_harm, character, effectsOf(character).fullHitPoints, stamp);
+    }
+    // No one left to act: the first asleep wakes, else the party dies; not
+    // while it rests, asleep all (read from the exe).
+    if (m_rest != Rest::Closed || rules::wakeOrDie(m_harm, party.characters) != rules::PartyState::Died) {
+        return {};
+    }
+    rules::raiseParty(m_harm, party.characters);
+    party.daysWithoutRest = 0;
+    if (m_harm.deathLosesGold) {
+        party.gold = 0;
+    }
+    const game::Placement at{
+        .position = Vec3(static_cast<float>(m_harm.deathAt[0]), static_cast<float>(m_harm.deathAt[1]),
+                         static_cast<float>(m_harm.deathAt[2])),
+        .yaw = static_cast<float>(m_harm.deathYaw) * 2.0f * std::numbers::pi_v<float> / kAngleUnitsPerTurn};
+    if (m_world.mapFile() == m_harm.deathMap) {
+        // On the map already: put there, the days passed (the map is not
+        // loaded again).
+        m_world.clock().setTicks(now + (static_cast<std::uint64_t>(m_harm.deathDays) *
+                                        game::GameClock::kMinutesPerDay * game::GameClock::kTicksPerMinute));
+        m_world.placeParty(at);
+    } else if (auto moved = m_world.travel(m_harm.deathMap, m_harm.deathDays, at); !moved) {
+        return moved.error();
+    }
+    m_previous = m_world.party();
+    if (m_world.mapLoads() != m_shownLoads) {
+        return showMap();
+    }
+    return {};
+}
+
 void InGame::restCommand(std::string_view command) {
     // GLOBAL.TXT (read from the exe): "You are already resting!", "You don't
     // have enough food to rest".
@@ -3042,15 +3115,17 @@ core::Result<void> InGame::update(float seconds) {
             return stepped.error();
         }
         // A fall from high enough hurts everyone: a part of their full HP
-        // for each 256 units (read from the exe).
+        // for each 256 units, a harm no resistance takes (read from the exe).
         if (const float fell = stepped.value().fell; fell > m_movement.fallHeight) {
             for (auto& character : m_world.roster().characters) {
-                const auto full = rules::collectEffects(m_characterRules, m_maps->items(), character,
-                                                        m_world.clock().date().year)
-                                      .fullHitPoints;
-                const auto share =
-                    static_cast<int>(static_cast<float>(full) * m_movement.fallDamagePercent / 100.0f);
-                character.hitPoints -= share * static_cast<int>(fell) / 256;
+                const auto effects = rules::collectEffects(m_characterRules, m_maps->items(), character,
+                                                           m_world.clock().date().year);
+                const auto share = static_cast<int>(static_cast<float>(effects.fullHitPoints) *
+                                                    m_movement.fallDamagePercent / 100.0f);
+                (void)rules::harm(
+                    m_harm, character, share * static_cast<int>(fell) / 256,
+                    effects.baseStatistics.at(static_cast<std::size_t>(rules::Statistic::Endurance)),
+                    static_cast<std::int64_t>(m_world.clock().ticks()));
             }
             // Hurt, each makes a face (read from the exe).
             const auto& frames = m_maps->portraitFrames();
@@ -3074,6 +3149,9 @@ core::Result<void> InGame::update(float seconds) {
             }
             m_view->moveFaces(m_world.doors()->vertices(), m_world.doors()->movedFaces(), shifts);
         }
+    }
+    if (auto harmed = stepHarm(); !harmed) {
+        return harmed.error();
     }
     // The house's screen after the steps: one they let the party into
     // (the way out asked at an edge, a door clicked) is drawn in this very

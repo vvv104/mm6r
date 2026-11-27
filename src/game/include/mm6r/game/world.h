@@ -117,6 +117,9 @@ public:
     // The party more than a little above the ground under it (jumping,
     // falling): the exe's "airborne".
     [[nodiscard]] bool airborne() const noexcept { return !m_body.onGround; }
+    // The party standing on a water tile of an outdoor map (read from the
+    // exe: it drowns there; Water Walk and Fly are to come with the spells).
+    [[nodiscard]] bool inWater() const;
     // The food Rest & Heal takes where the party is (rules::restFood).
     [[nodiscard]] int restFood() const;
 

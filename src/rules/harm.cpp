@@ -1,0 +1,230 @@
+#include "mm6r/rules/harm.h"
+
+#include <nlohmann/json.hpp>
+
+#include <algorithm>
+#include <format>
+#include <string>
+#include <type_traits>
+
+#include "rules_file.h"
+
+namespace mm6r::rules {
+
+using core::makeError;
+using core::Result;
+
+namespace {
+
+bool set(const Character& character, std::size_t condition) noexcept {
+    return condition < character.conditions.size() && character.conditions.at(condition) != 0;
+}
+
+// Sets `condition` from `now` unless it is set already.
+void begin(Character& character, std::size_t condition, std::int64_t now) noexcept {
+    if (condition < character.conditions.size() && character.conditions.at(condition) == 0) {
+        character.conditions.at(condition) = now;
+    }
+}
+
+bool living(const HarmRules& rules, const Character& character) noexcept {
+    return !set(character, rules.dead) && !set(character, rules.eradicated);
+}
+
+bool contains(const std::vector<std::int32_t>& list, std::int32_t value) {
+    return std::ranges::find(list, value) != list.end();
+}
+
+} // namespace
+
+Result<HarmRules> parseHarmRules(std::string_view json, std::string_view source) {
+    const auto root = nlohmann::json::parse(json, nullptr, /*allow_exceptions=*/false);
+    if (root.is_discarded() || !root.is_object()) {
+        return makeError("not a JSON object", std::string(source));
+    }
+    const auto entry = root.find("harm");
+    if (entry == root.end() || !entry->is_object()) {
+        return makeError("an object is required", std::format("{}: harm", source));
+    }
+    const auto& h = *entry;
+    std::string missing;
+    const auto field = [&](const char* pointer) -> const nlohmann::json* {
+        const nlohmann::json::json_pointer at(pointer);
+        if (!h.contains(at)) {
+            missing = missing.empty() ? pointer : missing;
+            return nullptr;
+        }
+        return &h.at(at);
+    };
+    const auto integer = [&](const char* pointer, auto& out) {
+        const auto* value = field(pointer);
+        if (value == nullptr || !value->is_number_integer()) {
+            missing = missing.empty() ? pointer : missing;
+            return;
+        }
+        out = value->get<std::remove_reference_t<decltype(out)>>();
+    };
+    const auto list = [&](const char* pointer, auto& out) {
+        const auto* value = field(pointer);
+        if (value == nullptr || !value->is_array() ||
+            !std::ranges::all_of(*value, [](const nlohmann::json& v) { return v.is_number_integer(); })) {
+            missing = missing.empty() ? pointer : missing;
+            return;
+        }
+        out = value->get<std::remove_reference_t<decltype(out)>>();
+    };
+    HarmRules out;
+    integer("/asleep", out.asleep);
+    integer("/unconscious", out.unconscious);
+    integer("/dead", out.dead);
+    integer("/eradicated", out.eradicated);
+    integer("/armorBreaksAt", out.armorBreaksAt);
+    list("/out", out.out);
+    integer("/partyDeath/days", out.deathDays);
+    integer("/partyDeath/hitPoints", out.deathHitPoints);
+    if (const auto* loses = field("/partyDeath/losesGold"); loses != nullptr && loses->is_boolean()) {
+        out.deathLosesGold = loses->get<bool>();
+    } else {
+        missing = missing.empty() ? "/partyDeath/losesGold" : missing;
+    }
+    if (const auto* map = field("/partyDeath/map"); map != nullptr && map->is_string()) {
+        out.deathMap = map->get<std::string>();
+    } else {
+        missing = missing.empty() ? "/partyDeath/map" : missing;
+    }
+    if (const auto* at = field("/partyDeath/at");
+        at != nullptr && at->is_array() && at->size() == 3 &&
+        std::ranges::all_of(*at, [](const nlohmann::json& v) { return v.is_number_integer(); })) {
+        out.deathAt = at->get<std::array<int, 3>>();
+    } else {
+        missing = missing.empty() ? "/partyDeath/at" : missing;
+    }
+    integer("/partyDeath/yaw", out.deathYaw);
+    integer("/items/minutes", out.itemMinutes);
+    list("/items/regeneration/specials", out.regenerationSpecials);
+    list("/items/regeneration/items", out.regenerationItems);
+    list("/items/mana/specials", out.manaSpecials);
+    list("/items/drain/items", out.drainItems);
+    integer("/items/specialsBelow", out.specialsBelow);
+    integer("/drowning/seconds", out.drowningSeconds);
+    integer("/drowning/percent", out.drowningPercent);
+    if (!missing.empty()) {
+        return makeError("a field is missing or of the wrong kind",
+                         std::format("{}: harm{}", source, missing));
+    }
+    const auto condition = [](std::size_t c) { return c < kConditions; };
+    if (!condition(out.asleep) || !condition(out.unconscious) || !condition(out.dead) ||
+        !condition(out.eradicated) || !std::ranges::all_of(out.out, condition) || out.itemMinutes <= 0 ||
+        out.drowningSeconds <= 0 || out.deathDays < 0) {
+        return makeError("conditions and positive times are required", std::format("{}: harm", source));
+    }
+    return out;
+}
+
+Result<HarmRules> loadHarmRules(const std::filesystem::path& file) {
+    const auto text = readRulesFile(file);
+    if (!text) {
+        return text.error();
+    }
+    return parseHarmRules(text.value(), file.generic_string());
+}
+
+bool harm(const HarmRules& rules, Character& character, int amount, int endurance, std::int64_t now) {
+    const int before = character.hitPoints;
+    if (rules.asleep < character.conditions.size()) {
+        character.conditions.at(rules.asleep) = 0;
+    }
+    character.hitPoints -= amount;
+    if (character.hitPoints < 1) {
+        bool breaks = character.hitPoints <= rules.armorBreaksAt;
+        if (character.hitPoints + endurance < 1) {
+            if (!set(character, rules.dead)) {
+                begin(character, rules.dead, now);
+                breaks = true;
+            }
+        } else {
+            begin(character, rules.unconscious, now);
+        }
+        const auto armor = character.equipment.at(static_cast<std::size_t>(EquipmentSlot::Armor));
+        if (breaks && armor > 0 && static_cast<std::size_t>(armor) <= character.items.size()) {
+            character.items.at(static_cast<std::size_t>(armor) - 1).flags |= kBroken;
+        }
+    }
+    return character.hitPoints != before;
+}
+
+void checkHitPoints(const HarmRules& rules, Character& character, int fullHitPoints, std::int64_t now) {
+    if (character.hitPoints <= -fullHitPoints && !set(character, rules.dead)) {
+        begin(character, rules.dead, now);
+    } else if (character.hitPoints < 1) {
+        begin(character, rules.unconscious, now);
+    }
+}
+
+bool outOfAction(const HarmRules& rules, const Character& character) noexcept {
+    return std::ranges::any_of(rules.out, [&](std::size_t c) { return set(character, c); });
+}
+
+PartyState wakeOrDie(const HarmRules& rules, std::span<Character> party) {
+    if (party.empty() ||
+        !std::ranges::all_of(party, [&](const Character& c) { return outOfAction(rules, c); })) {
+        return PartyState::Fine;
+    }
+    for (auto& character : party) {
+        if (set(character, rules.asleep)) {
+            character.conditions.at(rules.asleep) = 0;
+            return PartyState::Woke;
+        }
+    }
+    return PartyState::Died;
+}
+
+void raiseParty(const HarmRules& rules, std::span<Character> party) {
+    for (auto& character : party) {
+        character.conditions = {};
+        character.hitPoints = rules.deathHitPoints;
+    }
+}
+
+WornEffects wornEffects(const HarmRules& rules, const Character& character) noexcept {
+    WornEffects out;
+    for (std::size_t slot = 0; slot < kEquipmentSlots; ++slot) {
+        const auto* item = character.equipped(static_cast<EquipmentSlot>(slot));
+        if (item == nullptr || (item->flags & kBroken) != 0) {
+            continue;
+        }
+        if (item->number < rules.specialsBelow) {
+            out.regeneration = out.regeneration || contains(rules.regenerationSpecials, item->special);
+            out.mana = out.mana || contains(rules.manaSpecials, item->special);
+        } else {
+            out.regeneration = out.regeneration || contains(rules.regenerationItems, item->number);
+            out.drain = out.drain || contains(rules.drainItems, item->number);
+        }
+    }
+    return out;
+}
+
+void wornStep(const HarmRules& rules, Character& character, int fullHitPoints, int fullSpellPoints,
+              int endurance, std::int64_t now) {
+    const auto worn = wornEffects(rules, character);
+    if (worn.regeneration && living(rules, character)) {
+        character.hitPoints = std::min(character.hitPoints + 1, fullHitPoints);
+        if (character.hitPoints > 0 && rules.unconscious < character.conditions.size()) {
+            character.conditions.at(rules.unconscious) = 0;
+        }
+    }
+    if (worn.mana) {
+        character.spellPoints = std::min(character.spellPoints + 1, fullSpellPoints);
+    }
+    if (worn.drain && living(rules, character)) {
+        character.hitPoints -= 1;
+        if (character.hitPoints < 0) {
+            begin(character, rules.unconscious, now);
+        }
+        if (character.hitPoints + endurance < 1) {
+            begin(character, rules.dead, now);
+        }
+    }
+}
+
+} // namespace mm6r::rules

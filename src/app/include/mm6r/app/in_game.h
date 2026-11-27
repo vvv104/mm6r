@@ -23,6 +23,7 @@
 #include "mm6r/rules/clock.h"
 #include "mm6r/rules/entrances.h"
 #include "mm6r/rules/exploration.h"
+#include "mm6r/rules/harm.h"
 #include "mm6r/rules/hirelings.h"
 #include "mm6r/rules/house_pictures.h"
 #include "mm6r/rules/journeys.h"
@@ -81,6 +82,8 @@ public:
     void setTreasureGold(rules::TreasureGold gold) { m_treasureGold = std::move(gold); }
     // The Quick Reference window's colours (rules/quick_reference.h).
     void setQuickReference(rules::QuickReferenceRules rules) { m_quickReference = std::move(rules); }
+    // What hurts and heals the characters by itself (rules/harm.h, 08).
+    void setHarm(rules::HarmRules harm) { m_harm = std::move(harm); }
     // Resting (rules/rest.h): the rest window (06).
     void setRest(const rules::RestRules& rest) {
         m_restRules = rest;
@@ -337,6 +340,11 @@ private:
     std::string m_restPressed;
     float m_restPressedSeconds = 0.0f;
     rules::RestRules m_restRules;
+    // What hurts and heals by itself (rules/harm.h): when the worn items
+    // last did, and when the water next hurts (clock ticks).
+    rules::HarmRules m_harm;
+    std::uint64_t m_wornTicks = 0;
+    std::uint64_t m_drownTicks = 0;
     rules::TreasureGold m_treasureGold;
     // The Quick Reference window (06): the four characters at a glance.
     bool m_quickReferenceOpen = false;
@@ -434,6 +442,10 @@ private:
     void drawQuickReference(IVec2 viewport);
     // Everyone asleep (from now) or awake.
     void sleepParty(bool asleep);
+    // What hurts and heals the characters by itself each frame (rules/harm.h):
+    // the water, the worn items, unconscious and dead by their hit points,
+    // and the party's death when no one is left to act.
+    core::Result<void> stepHarm();
     bool handleBook(const platform::Event& event);
     // What the page of time shows now.
     [[nodiscard]] BookWindow::TimePage timePage() const;

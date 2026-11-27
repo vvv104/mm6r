@@ -1319,6 +1319,12 @@ void World::countMissedRest(std::uint64_t before) {
     }
 }
 
+bool World::inWater() const {
+    const auto* map = outdoor();
+    return map != nullptr && m_body.onGround &&
+           overWater(map->geometry, m_maps->tiles(), m_body.placement.position);
+}
+
 bool World::hostileNear() const {
     if (!m_rest) {
         return false;
