@@ -53,8 +53,9 @@ inline constexpr float kMapEdge =
 // Share 0..1 of the haze at `position` (map units, the middle of the map at 0).
 [[nodiscard]] float hazeShare(Vec2 position);
 
-// The colour of the haze by day, white (the user's choice); it darkens by
+// The colour of the haze by day: a dull light grey a little blue, light
+// spread by the mist (the user's choice); it darkens by
 // the hour as the sky does.
-inline constexpr Vec3 kHazeColour{1.0f, 1.0f, 1.0f};
+inline constexpr Vec3 kHazeColour{0.70f, 0.72f, 0.76f};
 
 } // namespace mm6r::assets
