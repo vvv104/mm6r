@@ -11,6 +11,7 @@
 #include <map>
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace mm6r::app {
 
@@ -43,16 +44,19 @@ public:
 private:
     const render::Texture* made(const std::string& key, const auto& make);
     const render::Texture* text(const std::string& text, float height);
-    // The picture of a hand at `place` (of 60), and the next place's made
-    // meanwhile on another thread, so that a hand moving on is ready (a hand
-    // is made once, then read from its file).
+    // The picture of a hand at `place` (of 60). The first time a hand is
+    // asked for, all its places are made on another thread, so that a hand
+    // running on (as when resting, minutes a frame) finds them ready; until
+    // then the place asked for is made at once (a hand is made once, then
+    // read from its file).
     const render::Texture* hand(char kind, int place, u32 pixels, float length, float width);
 
     const assets::AssetCatalog* m_catalog;
-    std::optional<data::Font> m_script;                                     // Book2.FNT
-    core::Image m_engraving;                                                // TIME_BG
-    std::map<std::string, render::Texture, std::less<>> m_textures;         // by what they are and their size
-    std::map<std::string, std::future<core::Image>, std::less<>> m_pending; // hands being made
+    std::optional<data::Font> m_script;                             // Book2.FNT
+    core::Image m_engraving;                                        // TIME_BG
+    std::map<std::string, render::Texture, std::less<>> m_textures; // by what they are and their size
+    // A hand's 60 places being made, by the hand.
+    std::map<std::string, std::future<std::vector<core::Image>>, std::less<>> m_pending;
     render::Texture m_bezel; // ui/images/clock_ring.png
     bool m_bezelLoaded = false;
     Vec2 m_centre{0.0f};

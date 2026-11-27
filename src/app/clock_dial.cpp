@@ -4,6 +4,7 @@
 #include "mm6r/ui/shapes.h"
 
 #include <array>
+#include <chrono>
 #include <cmath>
 #include <format>
 #include <future>
@@ -67,30 +68,50 @@ const render::Texture* ClockDial::text(const std::string& text, float height) {
 }
 
 const render::Texture* ClockDial::hand(char kind, int place, u32 pixels, float length, float width) {
-    const auto keyOf = [&](int at) {
+    constexpr int kPlaces = 60;
+    const auto handKey = std::format("clock-hand:{}:{}:{:.1f}:{:.2f}", kind, pixels, length, width);
+    const auto keyOf = [=](int at) {
         return std::format("clock-hand:{}:{}:{}:{:.1f}:{:.2f}", kind, pixels, at, length, width);
     };
-    const auto makeOf = [catalog = m_catalog, pixels, length, width](const std::string& key, int at) {
-        return catalog->made().get(
-            key, [&] { return ui::silverHand(pixels, static_cast<float>(at) * kPi / 30.0f, length, width); });
+    const auto drawOf = [pixels, length, width](int at) {
+        return ui::silverHand(pixels, static_cast<float>(at) * kPi / 30.0f, length, width);
+    };
+    const auto makeOf = [catalog = m_catalog, drawOf](const std::string& key, int at) {
+        return catalog->made().get(key, [&] { return drawOf(at); });
     };
     const auto key = keyOf(place);
     auto found = m_textures.find(key);
-    if (found == m_textures.end()) {
-        core::Image image;
-        if (auto pending = m_pending.find(key); pending != m_pending.end()) {
-            image = pending->second.get();
-            m_pending.erase(pending);
-        } else {
-            image = makeOf(key, place);
-        }
-        found = m_textures.emplace(key, render::Texture(image, render::Texture::Filter::Linear)).first;
+    if (found != m_textures.end()) {
+        return found->second.valid() ? &found->second : nullptr;
     }
-    // The next place, made on another thread meanwhile.
-    constexpr int kPlaces = 60;
-    const int next = (place + 1) % kPlaces;
-    if (auto nextKey = keyOf(next); !m_textures.contains(nextKey) && !m_pending.contains(nextKey)) {
-        m_pending.emplace(nextKey, std::async(std::launch::async, makeOf, nextKey, next));
+    auto pending = m_pending.find(handKey);
+    if (pending == m_pending.end()) {
+        // All the hand's places, on another thread.
+        pending = m_pending
+                      .emplace(handKey, std::async(std::launch::async,
+                                                   [keyOf, makeOf] {
+                                                       std::vector<core::Image> images;
+                                                       images.reserve(kPlaces);
+                                                       for (int at = 0; at < kPlaces; ++at) {
+                                                           images.push_back(makeOf(keyOf(at), at));
+                                                       }
+                                                       return images;
+                                                   }))
+                      .first;
+    }
+    if (pending->second.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
+        const auto images = pending->second.get();
+        m_pending.erase(pending);
+        for (int at = 0; at < kPlaces; ++at) {
+            m_textures.try_emplace(keyOf(at), images.at(static_cast<std::size_t>(at)),
+                                   render::Texture::Filter::Linear);
+        }
+        found = m_textures.find(key);
+    } else {
+        // Not made yet: this place at once, drawn (its file is the other
+        // thread's to write).
+        found =
+            m_textures.emplace(key, render::Texture(drawOf(place), render::Texture::Filter::Linear)).first;
     }
     return found->second.valid() ? &found->second : nullptr;
 }
