@@ -8,13 +8,14 @@
 #include <format>
 #include <future>
 #include <numbers>
+#include <string_view>
 
 namespace mm6r::app {
 
 namespace {
 
 constexpr float kPi = std::numbers::pi_v<float>;
-constexpr u32 kRim = 0xA0A0A0FF; // as the map's
+constexpr std::string_view kBezel = "clock_ring.png";
 constexpr float kRimWidth = 4.0f;
 constexpr core::Rgba8 kInk{.r = 78, .g = 46, .b = 20, .a = 255};
 constexpr std::size_t kMostTexts = 32; // of the date kept drawn
@@ -142,14 +143,15 @@ void ClockDial::draw(render::Canvas& canvas, const Reading& reading, Vec2 centre
             quad(*texture, centre, Vec2(static_cast<float>(facePixels)));
         }
     }
-    // The rim, raised, as the map's.
-    const auto size = static_cast<int>(std::lround(2.0f * radius));
-    const auto key = std::format("ring:{}x{}:{}", size, size, rim);
-    if (const auto* ring =
-            made(key, [&] { return ui::ovalRing(static_cast<u32>(size), static_cast<u32>(size), rim); })) {
-        const std::array<render::Canvas::Quad, 1> one{
-            {{.position = centre - Vec2(radius), .size = Vec2(static_cast<float>(size))}}};
-        canvas.draw(*ring, one, kRim);
+    // The bezel, a picture of ours (ui/images), its outer edge the circle's.
+    if (!m_bezelLoaded) {
+        if (auto picture = m_catalog->icon(kBezel)) {
+            m_bezel = render::Texture(picture.value(), render::Texture::Filter::Linear);
+        }
+        m_bezelLoaded = true;
+    }
+    if (m_bezel.valid()) {
+        quad(m_bezel, centre, Vec2(2.0f * radius));
     }
 }
 

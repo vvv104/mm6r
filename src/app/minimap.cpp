@@ -6,6 +6,7 @@
 #include <cmath>
 #include <format>
 #include <numbers>
+#include <string_view>
 
 namespace mm6r::app {
 
@@ -21,7 +22,7 @@ constexpr std::size_t kFirstZoom = 1;
 constexpr int kPicture = 512;
 // The circle is cut at this many pixels whatever the zoom.
 constexpr int kCut = 256;
-constexpr u32 kRim = 0xA0A0A0FF;
+constexpr std::string_view kRim = "map_ring.png";
 // Off the map: dark, until the maps around are shown (the edges of maps joined).
 constexpr core::Rgba8 kBeyond{.r = 12, .g = 14, .b = 22, .a = 255};
 
@@ -92,7 +93,7 @@ std::optional<Vec2> Minimap::placeAt(Vec2 point, Vec3 party) const noexcept {
 }
 
 void Minimap::draw(render::Canvas& canvas, std::string_view mapFile, Vec3 position, float yaw, Vec2 centre,
-                   float radius, float scale, float arrowPixel) {
+                   float radius, float arrowPixel) {
     m_centre = centre;
     m_radius = radius;
     // The picture is named as the map without its extension.
@@ -136,18 +137,16 @@ void Minimap::draw(render::Canvas& canvas, std::string_view mapFile, Vec3 positi
     const std::array<render::Canvas::Quad, 1> view{{{.position = corner, .size = Vec2(2.0f * radius)}}};
     canvas.draw(m_view, view);
 
-    // The rim, made once for each size.
-    const int size = static_cast<int>(std::lround(2.0f * radius));
-    if (size != m_rimSize && size > 0) {
-        constexpr float kRimWidth = 4.0f;
-        const float width = kRimWidth * scale;
-        const auto image = m_catalog->made().get(std::format("ring:{}x{}:{}", size, size, width), [&] {
-            return ui::ovalRing(static_cast<u32>(size), static_cast<u32>(size), width);
-        });
-        m_rim = render::Texture(image, render::Texture::Filter::Linear);
-        m_rimSize = size;
+    // The rim, a picture of ours (ui/images), its outer edge the circle's.
+    if (!m_rimLoaded) {
+        if (auto picture = m_catalog->icon(kRim)) {
+            m_rim = render::Texture(picture.value(), render::Texture::Filter::Linear);
+        }
+        m_rimLoaded = true;
     }
-    canvas.draw(m_rim, view, kRim);
+    if (m_rim.valid()) {
+        canvas.draw(m_rim, view);
+    }
 
     // The party's arrow in the middle, `arrowPixel` screen pixels a pixel of it.
     if (!m_arrowsLoaded) {

@@ -49,12 +49,12 @@ public:
     [[nodiscard]] std::optional<Vec2> placeAt(Vec2 point, Vec3 party) const noexcept;
 
     // Draws the map `mapFile` (an outdoor map: "oute3.odm") around
-    // `position` in a circle of `radius` pixels at `centre`; `scale` is
-    // screen pixels to the original's (for the rim), `arrowPixel` screen
+    // `position` in a circle of `radius` pixels at `centre`, the rim
+    // map_ring.png round it; `arrowPixel` screen
     // pixels a pixel of the party's arrow (arrowPixels: as large as the map). Nothing for a map without a
     // picture.
     void draw(render::Canvas& canvas, std::string_view mapFile, Vec3 position, float yaw, Vec2 centre,
-              float radius, float scale, float arrowPixel);
+              float radius, float arrowPixel);
 
 private:
     const assets::AssetCatalog* m_catalog;
@@ -68,7 +68,7 @@ private:
     Vec2 m_centre{0.0f};
     float m_radius = 0.0f;
     render::Texture m_rim;
-    int m_rimSize = 0;
+    bool m_rimLoaded = false;
     std::array<render::Texture, 8> m_arrows; // MAPDIR1 ... MAPDIR8, loaded once
     bool m_arrowsLoaded = false;
 };

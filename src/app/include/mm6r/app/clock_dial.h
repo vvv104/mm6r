@@ -53,6 +53,8 @@ private:
     core::Image m_engraving;                                                // TIME_BG
     std::map<std::string, render::Texture, std::less<>> m_textures;         // by what they are and their size
     std::map<std::string, std::future<core::Image>, std::less<>> m_pending; // hands being made
+    render::Texture m_bezel; // ui/images/clock_ring.png
+    bool m_bezelLoaded = false;
     Vec2 m_centre{0.0f};
     float m_radius = 0.0f;
 };
