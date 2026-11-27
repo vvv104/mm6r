@@ -94,6 +94,8 @@ Key translateKey(SDL_Keycode key) {
         return Key::F;
     case SDLK_G:
         return Key::G;
+    case SDLK_H:
+        return Key::H;
     case SDLK_J:
         return Key::J;
     case SDLK_M:
@@ -210,17 +212,23 @@ std::optional<Event> translate(const SDL_Event& event) {
 } // namespace
 
 // The names of the keys in ui/controls.json.
-constexpr std::array<std::pair<std::string_view, Key>, 31> kNames = {{
-    {"A", Key::A},         {"C", Key::C},           {"D", Key::D},
-    {"E", Key::E},         {"F", Key::F},           {"G", Key::G},
-    {"Q", Key::Q},         {"R", Key::R},           {"S", Key::S},
-    {"V", Key::V},         {"W", Key::W},           {"X", Key::X},
-    {"Y", Key::Y},         {"Z", Key::Z},           {"Tab", Key::Tab},
-    {"Enter", Key::Enter}, {"Escape", Key::Escape}, {"Space", Key::Space},
-    {"Left", Key::Left},   {"Right", Key::Right},   {"CapsLock", Key::CapsLock},
-    {"Up", Key::Up},       {"Down", Key::Down},     {"F6", Key::F6},  {"F11", Key::F11},
-    {"J", Key::J},         {"M", Key::M},           {"N", Key::N},
-    {"B", Key::B},         {"O", Key::O},           {"T", Key::T},
+constexpr std::array<std::pair<std::string_view, Key>, 32> kNames = {{
+    {"A", Key::A},         {"C", Key::C},
+    {"D", Key::D},         {"E", Key::E},
+    {"F", Key::F},         {"G", Key::G},
+    {"H", Key::H},         {"Q", Key::Q},
+    {"R", Key::R},         {"S", Key::S},
+    {"V", Key::V},         {"W", Key::W},
+    {"X", Key::X},         {"Y", Key::Y},
+    {"Z", Key::Z},         {"Tab", Key::Tab},
+    {"Enter", Key::Enter}, {"Escape", Key::Escape},
+    {"Space", Key::Space}, {"Left", Key::Left},
+    {"Right", Key::Right}, {"CapsLock", Key::CapsLock},
+    {"Up", Key::Up},       {"Down", Key::Down},
+    {"F6", Key::F6},       {"F11", Key::F11},
+    {"J", Key::J},         {"M", Key::M},
+    {"N", Key::N},         {"B", Key::B},
+    {"O", Key::O},         {"T", Key::T},
 }};
 
 std::string_view nameOf(Key key) {

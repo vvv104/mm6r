@@ -6,15 +6,16 @@
 #include "mm6r/rules/entrances.h"
 #include "mm6r/rules/exploration.h"
 #include "mm6r/rules/hirelings.h"
-#include "mm6r/rules/portraits.h"
-#include "mm6r/rules/street.h"
 #include "mm6r/rules/house_pictures.h"
 #include "mm6r/rules/item_generation.h"
 #include "mm6r/rules/journeys.h"
 #include "mm6r/rules/movement.h"
 #include "mm6r/rules/new_game.h"
 #include "mm6r/rules/party_creation.h"
+#include "mm6r/rules/portraits.h"
+#include "mm6r/rules/rest.h"
 #include "mm6r/rules/shop.h"
+#include "mm6r/rules/street.h"
 #include "mm6r/rules/tavern.h"
 #include "mm6r/rules/temple.h"
 #include "mm6r/rules/trade.h"
@@ -38,6 +39,7 @@ struct Ruleset {
     Entrances entrances;
     ArtifactRules artifacts;
     TempleRules temples;
+    RestRules rest;
     TavernRules tavern;
     HirelingRules hirelings;
     StreetRules street;

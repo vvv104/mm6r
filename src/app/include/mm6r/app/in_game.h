@@ -22,13 +22,13 @@
 #include "mm6r/rules/classes.h"
 #include "mm6r/rules/clock.h"
 #include "mm6r/rules/entrances.h"
-#include "mm6r/rules/portraits.h"
 #include "mm6r/rules/exploration.h"
 #include "mm6r/rules/hirelings.h"
 #include "mm6r/rules/house_pictures.h"
 #include "mm6r/rules/journeys.h"
 #include "mm6r/rules/movement.h"
 #include "mm6r/rules/new_game.h"
+#include "mm6r/rules/portraits.h"
 #include "mm6r/rules/shop.h"
 #include "mm6r/rules/spells.h"
 #include "mm6r/rules/tavern.h"
@@ -74,6 +74,11 @@ public:
     void setArtifacts(const rules::ArtifactRules& rules) { m_world.setArtifacts(rules); }
     // What temples heal and ask (rules/temple.h).
     void setTemples(rules::TempleRules temples) { m_temples = std::move(temples); }
+    // Resting (rules/rest.h): the rest window (06).
+    void setRest(const rules::RestRules& rest) {
+        m_restRules = rest;
+        m_world.setRestRules(rest);
+    }
     // What taverns ask and give (rules/tavern.h).
     void setTavern(const rules::TavernRules& tavern) { m_tavern = tavern; }
     void setHirelings(const rules::HirelingRules& hirelings) { m_hirelings = hirelings; }
@@ -281,25 +286,25 @@ private:
     game::Placement m_previous; // of the party before its last step
     render::Camera m_camera;
     float m_aspect = 16.0f / 9.0f;
-    IVec2 m_viewport{0};             // the size of the last frame drawn
-    double m_mapSeconds = 0.0;       // since the current map was entered
-    std::string m_hint;              // of what the middle of the view is on
-    std::string m_message;           // the last text an event showed
-    float m_messageSeconds = 0.0f;   // how long it stays shown
-    std::size_t m_choice = 0;        // the topic picked in a house
-    std::optional<Choice> m_journey; // picked, to take in the next update
-    rules::Journeys m_journeys;      // of stables and boats
-    std::uint32_t m_shownLoads = 0;    // World::mapLoads of the map shown
-    std::uint32_t m_shownGround = 0;   // World::groundChanges of the items drawn
-    std::uint32_t m_shownMonsters = 0; // World::monsterChanges of the monsters drawn
+    IVec2 m_viewport{0};                  // the size of the last frame drawn
+    double m_mapSeconds = 0.0;            // since the current map was entered
+    std::string m_hint;                   // of what the middle of the view is on
+    std::string m_message;                // the last text an event showed
+    float m_messageSeconds = 0.0f;        // how long it stays shown
+    std::size_t m_choice = 0;             // the topic picked in a house
+    std::optional<Choice> m_journey;      // picked, to take in the next update
+    rules::Journeys m_journeys;           // of stables and boats
+    std::uint32_t m_shownLoads = 0;       // World::mapLoads of the map shown
+    std::uint32_t m_shownGround = 0;      // World::groundChanges of the items drawn
+    std::uint32_t m_shownMonsters = 0;    // World::monsterChanges of the monsters drawn
     rules::HousePictures m_housePictures; // which video a house shows
     std::unique_ptr<render::Canvas> m_canvas;
     std::optional<assets::FontAtlas> m_font; // of the interface's texts
     render::Texture m_fontTexture;
-    std::unique_ptr<HouseScreen> m_houseScreen; // while the party is in a house
-    std::uint32_t m_screenHouse = 0;            // the house it shows
+    std::unique_ptr<HouseScreen> m_houseScreen;  // while the party is in a house
+    std::uint32_t m_screenHouse = 0;             // the house it shows
     std::optional<std::size_t> m_screenHireling; // the hireling it shows
-    std::size_t m_person = Choice::kNobody;     // of several people, the one picked
+    std::size_t m_person = Choice::kNobody;      // of several people, the one picked
     bool m_fullscreenAsked = false;
     std::optional<std::string> m_spot; // the options of the spot noted
     float m_displayScale = 1.0f;
@@ -314,6 +319,22 @@ private:
     std::unique_ptr<ClockDial> m_clockDial;
     std::unique_ptr<BookWindow> m_book;
     bool m_bookOpen = false;
+    // The rest window (06, rules/rest.h): closed, open, time passing by a
+    // wait or by Rest & Heal; the minutes left, the food it takes, the frame
+    // of the hourglass, the button just pressed and how long it shows so.
+    enum class Rest : std::uint8_t { Closed, Idle, Waiting, Healing };
+    Rest m_rest = Rest::Closed;
+    int m_restMinutes = 0;
+    int m_restFood = 0;
+    int m_restGlass = 0;
+    std::string m_restPressed;
+    float m_restPressedSeconds = 0.0f;
+    rules::RestRules m_restRules;
+    std::optional<assets::FontAtlas> m_restFont; // create.fnt
+    render::Texture m_restFontTexture;
+    std::optional<ui::Node> m_restLayout; // ui/layouts/rest.json
+    std::optional<ui::Painter> m_restPainter;
+    std::vector<ui::Placed> m_restPlaced; // as last drawn
     enum class BookPage : std::uint8_t { Time, Map, Quests, Notes };
     BookPage m_bookPage = BookPage::Time; // the clock opens time, the minimap the map, J quests, N notes
     std::size_t m_noteCategory = 0;       // the notes' category open (BookWindow::TextButton order)
@@ -325,7 +346,7 @@ private:
     rules::StreetRules m_street;
     rules::PortraitRules m_portraits;
     std::array<rules::FaceState, 4> m_faces{};
-    double m_faceTicks = 0.0;   // of 1/128 s not yet stepped
+    double m_faceTicks = 0.0; // of 1/128 s not yet stepped
     std::mt19937 m_faceRandom{std::random_device{}()};
     // The key of the first condition of the priority `character` is in; empty if none.
     [[nodiscard]] std::string faceCondition(const rules::Character& character) const;
@@ -351,7 +372,7 @@ private:
     [[nodiscard]] std::string streetSays(int row) const;
     void streetWay(Choice::Street way);
     std::uint32_t m_joining = 0;                        // the one asked to join (NPCdata.txt), 0 none
-    bool m_streetJoining = false; // one of the street asked to join
+    bool m_streetJoining = false;                       // one of the street asked to join
     bool m_joinBenefit = false;                         // and what they do shown rather than their words
     std::uint32_t m_offeredTopic = 0;                   // the teacher's topic whose offer was said
     std::unique_ptr<CharacterWindow> m_characterWindow; // none if its layout did not read
@@ -387,6 +408,16 @@ private:
     // nothing else is done meanwhile.
     // Runs a button's command (ui.quests, ui.rest, ...); false if not one.
     bool runCommand(std::string_view command);
+    // The rest window: opens it unless the party may not rest (a message
+    // says why); its events, its buttons (rest.heal, rest.dawn, rest.hour,
+    // rest.minutes, rest.exit), a frame of it, its drawing.
+    void openRest();
+    bool handleRest(const platform::Event& event);
+    void restCommand(std::string_view command);
+    void stepRest(float seconds);
+    void drawRest(IVec2 viewport);
+    // Everyone asleep (from now) or awake.
+    void sleepParty(bool asleep);
     bool handleBook(const platform::Event& event);
     // What the page of time shows now.
     [[nodiscard]] BookWindow::TimePage timePage() const;

@@ -34,6 +34,7 @@ constexpr float kTalkSeconds = 60.0f;
 
 // The font of the interface's texts (icons.lod).
 constexpr std::string_view kFont = "arrus.fnt";
+constexpr std::string_view kRestFont = "create.fnt"; // the rest window's (read from the exe)
 // GLOBAL.TXT: a proprietor and their title ("%s the %s").
 constexpr std::size_t kOwnerText = 429;
 constexpr std::size_t kHitPointsText = 108;
@@ -323,6 +324,24 @@ InGame::start(const assets::AssetCatalog& catalog, const game::MapSource& maps,
         game->m_partyPainter.emplace(catalog, *game->m_font, game->m_fontTexture);
     }
     {
+        // The rest window, in its own font.
+        const auto file = std::filesystem::path(MM6R_UI_DIR) / "layouts" / "rest.json";
+        std::ifstream in(file, std::ios::binary);
+        const std::string text{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+        auto layout = ui::parseLayout(text, file.generic_string());
+        if (!layout) {
+            return layout.error();
+        }
+        const auto restFont = catalog.font(kRestFont);
+        if (!restFont) {
+            return restFont.error();
+        }
+        game->m_restFont = assets::FontAtlas::build(restFont.value());
+        game->m_restFontTexture = render::Texture(game->m_restFont->image(), render::Texture::Filter::Point);
+        game->m_restLayout = std::move(layout).value();
+        game->m_restPainter.emplace(catalog, *game->m_restFont, game->m_restFontTexture);
+    }
+    {
         // The keys of the commands one may choose (08).
         const auto file = std::filesystem::path(MM6R_UI_DIR) / "controls.json";
         std::ifstream in(file, std::ios::binary);
@@ -417,7 +436,7 @@ void InGame::drawParty(IVec2 viewport) {
     }
     // Under any window over the world (the character's, a book, a chest) the
     // buttons and the hirelings' faces go, as in houses (the user's choice).
-    if (m_characterOpen || m_bookOpen || m_world.openedChest() != nullptr) {
+    if (m_characterOpen || m_bookOpen || m_rest != Rest::Closed || m_world.openedChest() != nullptr) {
         for (const auto* key : {"hud.outside", "hud.hireling.0", "hud.hireling.1"}) {
             (*hud)[key].clear();
         }
@@ -890,8 +909,7 @@ bool InGame::runCommand(std::string_view command) {
     } else if (command == "ui.calendar") {
         openBook(BookPage::Time);
     } else if (command == "ui.rest") {
-        m_world.wait(game::GameClock::kMinutesPerDay); // until the rest window
-        m_choice = 0;
+        openRest();
     } else if (command == "ui.reference" || command == "ui.options" || command == "ui.spellbook") {
         if (m_characterWindow) {
             m_message = m_characterWindow->strings().get("ui.notYet");
@@ -901,6 +919,221 @@ bool InGame::runCommand(std::string_view command) {
         return false;
     }
     return true;
+}
+
+void InGame::openRest() {
+    // GLOBAL.TXT (read from the exe): "You can't rest here!", "There are
+    // hostile enemies near!".
+    constexpr std::size_t kNotHereText = 479;
+    constexpr std::size_t kHostileText = 480;
+    if (m_world.house() != nullptr || m_rest != Rest::Closed) {
+        return;
+    }
+    const auto refuse = [this](std::size_t row) {
+        m_message = std::string(m_maps->text().at(row));
+        m_messageSeconds = kMessageSeconds;
+    };
+    if (m_world.airborne()) {
+        refuse(kNotHereText);
+    } else if (m_world.hostileNear()) {
+        refuse(kHostileText);
+    } else {
+        // The hourglass starts at its twelfth picture (the exe's).
+        constexpr int kFirstGlass = 11;
+        m_rest = Rest::Idle;
+        m_restMinutes = 0;
+        m_restFood = m_world.restFood();
+        m_restGlass = kFirstGlass;
+    }
+}
+
+void InGame::sleepParty(bool asleep) {
+    const auto now = static_cast<std::int64_t>(m_world.clock().ticks());
+    for (auto& character : m_world.roster().characters) {
+        character.conditions.at(m_restRules.sleep) = asleep ? now : 0;
+    }
+}
+
+void InGame::restCommand(std::string_view command) {
+    // GLOBAL.TXT (read from the exe): "You are already resting!", "You don't
+    // have enough food to rest".
+    constexpr std::size_t kAlreadyText = 477;
+    constexpr std::size_t kNoFoodText = 482;
+    constexpr float kPressedSeconds = 0.15f;
+    const auto say = [this](std::size_t row) {
+        m_message = std::string(m_maps->text().at(row));
+        m_messageSeconds = kMessageSeconds;
+    };
+    m_restPressed = std::string(command);
+    m_restPressedSeconds = kPressedSeconds;
+    auto& party = m_world.roster();
+    if (command == "rest.heal") {
+        if (m_rest != Rest::Idle) {
+            say(kAlreadyText);
+            return;
+        }
+        if (party.food < m_restFood) {
+            say(kNoFoodText);
+            return;
+        }
+        // Asleep, the food taken, the heal at once, asleep again; then the
+        // hours pass (the exe's order). The encounters wait for the monsters (M8).
+        sleepParty(true);
+        party.food = std::max(party.food - m_restFood, 0);
+        for (auto& character : party.characters) {
+            rules::restHeal(m_restRules, character, [this](const rules::Character& healed) {
+                const auto effects = rules::collectEffects(m_characterRules, m_maps->items(), healed,
+                                                           m_world.clock().date().year);
+                return std::pair{effects.fullHitPoints, effects.fullSpellPoints};
+            });
+        }
+        party.daysWithoutRest = 0;
+        sleepParty(true);
+        m_rest = Rest::Healing;
+        m_restMinutes = m_restRules.healMinutes;
+    } else if (command == "rest.dawn" || command == "rest.hour" || command == "rest.minutes") {
+        if (m_rest == Rest::Healing) {
+            say(kAlreadyText);
+            return;
+        }
+        const auto date = m_world.clock().date();
+        m_rest = Rest::Waiting;
+        if (command == "rest.dawn") {
+            m_restMinutes = rules::minutesToDawn(m_restRules, date.hour, date.minute);
+        } else {
+            m_restMinutes = command == "rest.hour" ? m_restRules.hourWait : m_restRules.minutesWait;
+        }
+    } else if (command == "rest.exit") {
+        // What is left passes at once (the exe's).
+        if (m_rest == Rest::Waiting || m_rest == Rest::Healing) {
+            m_world.wait(static_cast<std::uint64_t>(m_restMinutes));
+            sleepParty(false);
+        }
+        m_rest = Rest::Closed;
+        m_restMinutes = 0;
+    }
+}
+
+void InGame::stepRest(float seconds) {
+    if (m_rest == Rest::Closed) {
+        return;
+    }
+    // The hourglass turns a picture a frame, the time passes the rules'
+    // minutes a frame (the exe's).
+    constexpr int kGlasses = 120;
+    m_restGlass = (m_restGlass + 1) % kGlasses;
+    m_restPressedSeconds = std::max(m_restPressedSeconds - seconds, 0.0f);
+    if (m_rest != Rest::Waiting && m_rest != Rest::Healing) {
+        return;
+    }
+    if (m_restMinutes >= m_restRules.minutesPerFrame) {
+        m_world.wait(static_cast<std::uint64_t>(m_restRules.minutesPerFrame));
+        m_restMinutes -= m_restRules.minutesPerFrame;
+        return;
+    }
+    sleepParty(false);
+    m_world.wait(static_cast<std::uint64_t>(m_restMinutes));
+    m_restMinutes = 0;
+    // Rest & Heal closes the window; a wait leaves it open.
+    m_rest = m_rest == Rest::Healing ? Rest::Closed : Rest::Idle;
+}
+
+bool InGame::handleRest(const platform::Event& event) {
+    using Type = platform::Event::Type;
+    m_controls.release(event);
+    if (event.type == Type::KeyDown) {
+        // The buttons' keys (the exe's); Escape as Exit (open-questions.md).
+        switch (event.key) {
+        case platform::Key::R:
+            restCommand("rest.heal");
+            break;
+        case platform::Key::D:
+            restCommand("rest.dawn");
+            break;
+        case platform::Key::H:
+            restCommand("rest.hour");
+            break;
+        case platform::Key::M:
+            restCommand("rest.minutes");
+            break;
+        case platform::Key::Escape:
+            restCommand("rest.exit");
+            break;
+        default:
+            break;
+        }
+        return true;
+    }
+    if (event.type == Type::MouseDown && event.button == platform::MouseButton::Left) {
+        if (const auto* button = ui::buttonAt(m_restPlaced, m_pointer)) {
+            restCommand(button->node->command);
+        }
+    }
+    return true;
+}
+
+void InGame::drawRest(IVec2 viewport) {
+    if (!m_restLayout || !m_restPainter || !m_characterWindow) {
+        return;
+    }
+    // GLOBAL.TXT (read from the exe): Rest & Heal 8 Hours, Wait without
+    // healing, Wait until Dawn, Wait 1 Hour, Wait 5 Minutes, Exit Rest; am,
+    // pm; Day, Month, Year.
+    constexpr std::size_t kRestHealText = 183;
+    constexpr std::size_t kWaitText = 236;
+    constexpr std::size_t kDawnText = 237;
+    constexpr std::size_t kHourText = 239;
+    constexpr std::size_t kMinutesText = 238;
+    constexpr std::size_t kRestExitText = 81;
+    constexpr std::size_t kAm = 472;
+    constexpr std::size_t kPm = 473;
+    constexpr std::size_t kDayText = 56;
+    constexpr std::size_t kMonthText = 146;
+    constexpr std::size_t kYearText = 245;
+    constexpr int kNoon = 12;
+    // A sky picture each 6 minutes of the day (TERRA000-239).
+    constexpr int kSkiesPerHour = 10;
+    constexpr int kMinutesPerSky = 6;
+    const auto& text = m_maps->text();
+    const auto date = m_world.clock().date();
+    const int hour12 = date.hour % kNoon == 0 ? kNoon : date.hour % kNoon;
+    const auto pressed = [this](std::string_view command) {
+        return m_restPressedSeconds > 0.0f && m_restPressed == command ? std::string("1") : std::string();
+    };
+    const std::map<std::string, std::string, std::less<>> values{
+        {"rest.sky", std::format("TERRA{:03}", (date.hour * kSkiesPerHour) + (date.minute / kMinutesPerSky))},
+        {"rest.glass", std::format("HGLAS{:03}", m_restGlass)},
+        {"rest.heal", std::string(text.at(kRestHealText))},
+        {"rest.food", std::to_string(m_restFood)},
+        {"rest.wait", std::string(text.at(kWaitText))},
+        {"rest.dawn", std::string(text.at(kDawnText))},
+        {"rest.hour", std::string(text.at(kHourText))},
+        {"rest.minutes", std::string(text.at(kMinutesText))},
+        {"rest.exit", std::string(text.at(kRestExitText))},
+        {"rest.time",
+         std::format("{}:{:02} {}", hour12, date.minute, text.at(date.hour < kNoon ? kAm : kPm))},
+        {"rest.dayWord", std::string(text.at(kDayText))},
+        {"rest.day", std::to_string(date.day)},
+        {"rest.monthWord", std::string(text.at(kMonthText))},
+        {"rest.month", std::to_string(date.month + 1)},
+        {"rest.yearWord", std::string(text.at(kYearText))},
+        {"rest.year", std::to_string(date.year)},
+        {"rest.pressed.heal", pressed("rest.heal")},
+        {"rest.pressed.dawn", pressed("rest.dawn")},
+        {"rest.pressed.hour", pressed("rest.hour")},
+        {"rest.pressed.minutes", pressed("rest.minutes")},
+        {"rest.pressed.exit", pressed("rest.exit")},
+    };
+    const ui::Bindings bindings = [&values](std::string_view path) -> std::optional<std::string> {
+        if (const auto found = values.find(path); found != values.end()) {
+            return found->second;
+        }
+        return std::nullopt;
+    };
+    const Vec2 screen(static_cast<float>(viewport.x), static_cast<float>(viewport.y));
+    const float scale = screen.y / kFrameHeight;
+    m_restPlaced = ui::arrange(*m_restLayout, Vec2(0.0f), screen, scale, bindings);
+    m_restPainter->draw(*m_canvas, m_restPlaced, scale, m_characterWindow->strings(), bindings);
 }
 
 bool InGame::handleBook(const platform::Event& event) {
@@ -2388,7 +2621,7 @@ Vec3 InGame::pointed() const {
 
 bool InGame::relativeMouse() const {
     return m_controls.freeLook() && !m_creation && !m_characterOpen && !m_bookOpen &&
-           m_world.house() == nullptr && m_world.openedChest() == nullptr;
+           m_rest == Rest::Closed && m_world.house() == nullptr && m_world.openedChest() == nullptr;
 }
 
 void InGame::drawCrosshair(IVec2 viewport) {
@@ -2447,21 +2680,22 @@ bool InGame::handleEvent(const platform::Event& event) {
     if (relativeMouse()) {
         m_pointer = Vec2(static_cast<float>(m_viewport.x), static_cast<float>(m_viewport.y)) / 2.0f;
     }
-    // Rest waits a day, the hour kept, outside and in a house: temporary,
-    // until the rest window of M7 (08-gameplay-systems.md).
-    if (m_controls.keys().rest.pressedBy(event)) {
-        m_world.wait(game::GameClock::kMinutesPerDay);
-        m_choice = 0;
-        return true;
-    }
     if (m_creation) {
         return handleCreation(event);
     }
     if (m_characterOpen && m_characterWindow) {
         return handleCharacterWindow(event);
     }
+    if (m_rest != Rest::Closed) {
+        return handleRest(event);
+    }
     if (m_bookOpen && m_book) {
         return handleBook(event);
+    }
+    // Rest opens the rest window, on the main screen only (the exe's).
+    if (m_controls.keys().rest.pressedBy(event)) {
+        openRest();
+        return true;
     }
     // Tab selects the next character who can act, out in the world, in a
     // house (who buys) and at a chest (who takes).
@@ -2660,7 +2894,8 @@ core::Result<void> InGame::update(float seconds) {
     // Time stands still in houses but training halls and while a window is
     // open (08).
     m_world.setPaused(game::World::Pause::House, inside && m_world.house()->type != kTrainingHall);
-    m_world.setPaused(game::World::Pause::Window, m_characterOpen || m_bookOpen);
+    m_world.setPaused(game::World::Pause::Window, m_characterOpen || m_bookOpen || m_rest != Rest::Closed);
+    stepRest(seconds);
     // Action acts on what the pointer (in free look, the cross) is on; the
     // casts at it wait for the spells (M8): their presses are let go.
     // A monster's sprite within reach and nearer than what else is there is
@@ -2770,7 +3005,7 @@ core::Result<void> InGame::update(float seconds) {
     // The hint of what the cross in the middle (free look) or the pointer is
     // on, and the texts events showed, each for a few seconds.
     // Nothing of the world is pointed at through a window over it.
-    m_hint = m_characterOpen || m_bookOpen ? std::string() : pointedHint();
+    m_hint = m_characterOpen || m_bookOpen || m_rest != Rest::Closed ? std::string() : pointedHint();
     // The pointer on a button of the book of the map: what it does.
     if (m_bookOpen && m_book && m_bookPage == BookPage::Map) {
         if (const auto button = m_book->mapButtonAt(m_pointer)) {
@@ -2945,7 +3180,7 @@ void InGame::draw(IVec2 viewport, IVec2 origin) {
                             centre, kRadius * scale, arrowPixels(kArrowScale, scale));
         }
         // The clock at the top left, as large as the map; outdoors and in.
-        if (m_clockDial && !m_characterOpen && !m_bookOpen) {
+        if (m_clockDial && !m_characterOpen && !m_bookOpen && m_rest == Rest::Closed) {
             constexpr float kRadius = 56.0f;
             constexpr float kMargin = 6.0f;
             const float scale = static_cast<float>(viewport.y) / kFrameHeight;
@@ -2965,6 +3200,10 @@ void InGame::draw(IVec2 viewport, IVec2 origin) {
         if (relativeMouse()) {
             drawCrosshair(viewport);
         }
+    }
+    // The rest window over the world, under the party.
+    if (m_rest != Rest::Closed) {
+        drawRest(viewport);
     }
     // The book under the party: the line of hints over the faces shows on it.
     if (m_bookOpen && m_book) {
