@@ -16,7 +16,7 @@
       {"type": "button", "command": "rest.minutes", "offset": [44, 153], "size": [154, 27]},
       {"type": "button", "command": "rest.exit", "offset": [263, 154], "size": [154, 37]},
       {"type": "label", "text": "{rest.heal}", "offset": [7, 18], "size": [171, 14], "align": "center"},
-      {"type": "label", "text": "{rest.food}", "offset": [177, 16], "size": [50, 14], "align": "right"},
+      {"type": "label", "text": "{rest.food}", "offset": [200, 17], "size": [23, 14], "align": "center"},
       {"type": "label", "text": "{rest.wait}", "offset": [28, 60], "size": [185, 14], "align": "center"},
       {"type": "label", "text": "{rest.dawn}", "offset": [44, 96], "size": [154, 14], "align": "center"},
       {"type": "label", "text": "{rest.hour}", "offset": [44, 128], "size": [154, 14], "align": "center"},
