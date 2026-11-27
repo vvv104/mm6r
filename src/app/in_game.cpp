@@ -1315,6 +1315,19 @@ std::vector<InGame::Choice> InGame::choices() const {
     return list;
 }
 
+bool InGame::askedToJoin() const {
+    return m_streetJoining || m_joining != 0;
+}
+
+void InGame::backFromJoining() {
+    m_streetJoining = false;
+    m_joining = 0;
+    m_joinBenefit = false;
+    m_choice = 0;
+    m_message.clear();
+    m_messageSeconds = 0.0f;
+}
+
 bool InGame::backToPeople() const {
     return persons().size() > 1 && talkingTo() != Choice::kNobody;
 }
@@ -2464,6 +2477,8 @@ bool InGame::handleEvent(const platform::Event& event) {
         } else if (hit.kind == HouseHit::Kind::Portrait && persons().size() > 1) {
             m_person = hit.index;
             m_choice = 0;
+        } else if (hit.kind == HouseHit::Kind::Exit && askedToJoin()) {
+            backFromJoining(); // back from hiring to what they talk about
         } else if (hit.kind == HouseHit::Kind::Exit && m_shopMode != ShopMode::None) {
             m_shopMode = ShopMode::None; // back from the goods to the choices
         } else if (hit.kind == HouseHit::Kind::Exit) {
@@ -2481,9 +2496,12 @@ bool InGame::handleEvent(const platform::Event& event) {
     }
     switch (event.key) {
     case platform::Key::Escape:
-        // Back from a shop's goods to its choices; from one of several people
-        // to them all; else out of the house.
-        if (m_shopMode != ShopMode::None) {
+        // Back from hiring to what they talk about; from a shop's goods to
+        // its choices; from one of several people to them all; else out of
+        // the house.
+        if (askedToJoin()) {
+            backFromJoining();
+        } else if (m_shopMode != ShopMode::None) {
             m_shopMode = ShopMode::None;
         } else if (backToPeople()) {
             m_person = Choice::kNobody;
@@ -2752,7 +2770,7 @@ HouseContent InGame::houseContent(const std::vector<Choice>& list) {
     content.boxOpen = m_shopMode != ShopMode::None;
     content.exitLit = m_houseScreen && m_houseScreen->hit(m_pointer).kind == HouseHit::Kind::Exit;
     // The goods, or one of several people, are left for the choices.
-    content.exit = (m_shopMode != ShopMode::None || backToPeople()) && m_characterWindow
+    content.exit = (m_shopMode != ShopMode::None || backToPeople() || askedToJoin()) && m_characterWindow
                        ? m_characterWindow->strings().get("house.back")
                        : std::string(m_maps->text().at(kExitText));
     // A dungeon's entrance and way out: Cancel (the user's choice).
