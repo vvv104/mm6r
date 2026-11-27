@@ -349,59 +349,6 @@ core::Image ovalRing(u32 width, u32 height, float thickness, bool concave) {
     return image;
 }
 
-core::Image ovalBevel(u32 width, u32 height, float thickness, bool concave) {
-    core::Image image(width, height);
-    const float a = static_cast<float>(width) / 2.0f;
-    const float b = static_cast<float>(height) / 2.0f;
-    // The light and its strength of the Bevel node (ui/painter.cpp).
-    const float lightLength = std::hypot(-1.0f, -1.4f, 1.2f);
-    const float lx = -1.0f / lightLength;
-    const float ly = -1.4f / lightLength;
-    const float lz = 1.2f / lightLength;
-    constexpr float kStrength = 420.0f;
-    const float sense = concave ? -1.0f : 1.0f;
-    for (u32 y = 0; y < height; ++y) {
-        for (u32 x = 0; x < width; ++x) {
-            float more = 0.0f;
-            int hits = 0;
-            for (int sy = 0; sy < kSamples; ++sy) {
-                for (int sx = 0; sx < kSamples; ++sx) {
-                    const float dx = static_cast<float>(x) + ((static_cast<float>(sx) + 0.5f) / kSamples) - a;
-                    const float dy = static_cast<float>(y) + ((static_cast<float>(sy) + 0.5f) / kSamples) - b;
-                    const float ko = std::hypot(dx / a, dy / b);
-                    const float ki = std::hypot(dx / (a - thickness), dy / (b - thickness));
-                    if (ko > 1.0f || ki < 1.0f || ko <= 0.0f) {
-                        continue;
-                    }
-                    // Across the edge, 0 at its inner side to 1 at its outer.
-                    const float outer = 1.0f / ko;
-                    const float inner = 1.0f / ki;
-                    const float across = std::clamp((1.0f - inner) / (outer - inner), 0.0f, 1.0f);
-                    const float angle = across * (std::numbers::pi_v<float> / 2.0f);
-                    const float nx0 = dx / (a * a);
-                    const float ny0 = dy / (b * b);
-                    const float flat = std::hypot(nx0, ny0);
-                    const float out = sense * std::sin(angle);
-                    const float nx = flat > 0.0f ? nx0 / flat * out : 0.0f;
-                    const float ny = flat > 0.0f ? ny0 / flat * out : 0.0f;
-                    const float up = std::cos(angle);
-                    more += (nx * lx) + (ny * ly) + (up * lz) - lz;
-                    ++hits;
-                }
-            }
-            if (hits == 0) {
-                continue;
-            }
-            more /= static_cast<float>(hits);
-            const float cover = static_cast<float>(hits) / static_cast<float>(kSamples * kSamples);
-            const auto alpha = static_cast<u8>(std::clamp(std::abs(more) * kStrength * cover, 0.0f, 255.0f));
-            const u8 value = more >= 0.0f ? 255 : 0;
-            image.at(x, y) = {.r = value, .g = value, .b = value, .a = alpha};
-        }
-    }
-    return image;
-}
-
 std::pair<float, float> tubeRows(u32 height, float thickness, float span) noexcept {
     const auto h = static_cast<float>(height);
     if (h <= 0.0f) {

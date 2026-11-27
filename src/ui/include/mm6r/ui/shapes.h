@@ -37,14 +37,6 @@ enum class TubeLayer : std::uint8_t { Liquid, Glass };
 // `concave`: a groove instead, sunk where the rim rises.
 [[nodiscard]] core::Image ovalRing(u32 width, u32 height, float thickness, bool concave = false);
 
-// The rounded edge of the oval inscribed in a box of `width` x `height`
-// pixels, `thickness` pixels wide inwards, as a Bevel node draws a box's: a
-// quarter round turning from facing out at the edge to facing the viewer
-// inside, lit from the top left; white where it faces the light more than
-// the flat face, black where less, as transparent as the difference is
-// small; `concave`: sunk instead.
-[[nodiscard]] core::Image ovalBevel(u32 width, u32 height, float thickness, bool concave = false);
-
 // A mark drawn on a round button.
 enum class Mark : std::uint8_t { None, Plus, Minus };
 

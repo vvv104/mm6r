@@ -201,30 +201,6 @@ void Painter::draw(render::Canvas& canvas, const std::vector<Placed>& placed, fl
             drawArc(canvas, p, scale, bindings);
             break;
         case Node::Type::Bevel: {
-            // An oval's edge: made once into a picture (ui/shapes.h).
-            if (node.oval) {
-                const auto width = static_cast<u32>(std::max(1.0f, std::round(p.size.x)));
-                const auto height = static_cast<u32>(std::max(1.0f, std::round(p.size.y)));
-                const float thickness = node.thickness * scale;
-                const auto key =
-                    std::format("#ovalbevel:{}x{}:{}{}", width, height, thickness, node.concave ? ":c" : "");
-                auto found = m_icons.find(key);
-                if (found == m_icons.end()) {
-                    found = m_icons
-                                .emplace(key, render::Texture(m_catalog->made().get(key,
-                                                                                    [&] {
-                                                                                        return ovalBevel(
-                                                                                            width, height,
-                                                                                            thickness,
-                                                                                            node.concave);
-                                                                                    }),
-                                                              render::Texture::Filter::Linear))
-                                .first;
-                }
-                const std::array<render::Canvas::Quad, 1> quad{{{.position = p.position, .size = p.size}}};
-                canvas.draw(found->second, quad, 0xFFFFFFFFU);
-                break;
-            }
             // A rounded edge, the frames inside turned out: a quarter round
             // `thickness` wide, its surface turning from facing out at the
             // edge to facing the viewer inside, lit from the top left; each
