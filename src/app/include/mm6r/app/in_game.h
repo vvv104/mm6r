@@ -442,10 +442,15 @@ private:
     void drawQuickReference(IVec2 viewport);
     // Everyone asleep (from now) or awake.
     void sleepParty(bool asleep);
+    // Rest & Heal's heal of `character` (rules::restHeal, with its full
+    // points): resting, walking to the next map, a journey.
+    void healCharacter(rules::Character& character);
     // What hurts and heals the characters by itself each frame (rules/harm.h):
     // the water, the worn items, unconscious and dead by their hit points,
     // and the party's death when no one is left to act.
     core::Result<void> stepHarm();
+    // The face of hurt of the character `character` (rules::reactFace).
+    void hurtFace(std::size_t character);
     bool handleBook(const platform::Event& event);
     // What the page of time shows now.
     [[nodiscard]] BookWindow::TimePage timePage() const;

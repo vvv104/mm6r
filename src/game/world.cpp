@@ -1238,17 +1238,35 @@ Result<void> World::goThrough() {
     std::optional<Entrance> passage;
     if (m_leaving) {
         passage = std::exchange(m_leaving, std::nullopt);
-        // A walk: its days pass, a food a day; short of food, everyone weak.
+        // A walk (read from the exe): its days pass, not counted by the
+        // hour as days without rest, and the party is healed as by Rest &
+        // Heal; with food healed once more and a food a day eaten; without
+        // any, or short of it, everyone weak and a day without rest more.
         if (const auto days = std::exchange(m_walkDays, std::nullopt)) {
-            // Not counted as days without rest: the walk has its own rule
-            // (open-questions.md).
             passTime(static_cast<std::uint64_t>(*days) * GameClock::kMinutesPerDay, false);
-            if (m_party.food < *days) {
+            const auto heal = [this] {
+                if (m_healer) {
+                    for (auto& character : m_party.characters) {
+                        m_healer(character);
+                    }
+                }
+            };
+            const auto weaken = [this] {
                 for (auto& character : m_party.characters) {
                     character.conditions.at(kWeak) = static_cast<std::int64_t>(m_clock.ticks());
                 }
+                ++m_party.daysWithoutRest;
+            };
+            heal();
+            if (m_party.food == 0) {
+                weaken();
+            } else {
+                heal();
+                if (m_party.food < *days) {
+                    weaken();
+                }
+                m_party.food = std::max(m_party.food - *days, 0);
             }
-            m_party.food = std::max(m_party.food - *days, 0);
         }
     } else if (atEntrance()) {
         passage = std::exchange(m_entrance, std::nullopt);

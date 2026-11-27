@@ -371,6 +371,8 @@ InGame::start(const assets::AssetCatalog& catalog, const game::MapSource& maps,
         }
         game->m_creation = std::move(screen).value();
     }
+    game->m_world.setHealer(
+        [raw = game.get()](rules::Character& character) { raw->healCharacter(character); });
     game->m_world.clock().setTime(0, newGame.hour);
     if (auto entered = game->m_world.enterAtStart(newGame.map); !entered) {
         return entered.error();
@@ -1058,11 +1060,31 @@ void InGame::openRest() {
     }
 }
 
+void InGame::healCharacter(rules::Character& character) {
+    rules::restHeal(m_restRules, character, [this](const rules::Character& healed) {
+        const auto effects =
+            rules::collectEffects(m_characterRules, m_maps->items(), healed, m_world.clock().date().year);
+        return std::pair{effects.fullHitPoints, effects.fullSpellPoints};
+    });
+}
+
 void InGame::sleepParty(bool asleep) {
     const auto now = static_cast<std::int64_t>(m_world.clock().ticks());
     for (auto& character : m_world.roster().characters) {
         character.conditions.at(m_restRules.sleep) = asleep ? now : 0;
     }
+}
+
+void InGame::hurtFace(std::size_t character) {
+    // Hurt, a character makes one of the faces of hurt (read from the exe).
+    if (character >= m_faces.size() || m_portraits.hurt.empty()) {
+        return;
+    }
+    const auto& frames = m_maps->portraitFrames();
+    const auto pick =
+        std::uniform_int_distribution<std::size_t>(0, m_portraits.hurt.size() - 1)(m_faceRandom);
+    (void)rules::reactFace(m_portraits, m_faces.at(character), m_portraits.hurt[pick],
+                           [&frames](int expression) { return frames.length(expression); });
 }
 
 core::Result<void> InGame::stepHarm() {
@@ -1088,10 +1110,13 @@ core::Result<void> InGame::stepHarm() {
     if (m_world.inWater() && now > m_drownTicks) {
         m_drownTicks = now + (static_cast<std::uint64_t>(m_harm.drowningSeconds) *
                               game::GameClock::kTicksPerMinute / kSecondsPerMinute);
-        for (auto& character : party.characters) {
+        for (std::size_t n = 0; n < party.characters.size(); ++n) {
+            auto& character = party.characters.at(n);
             const auto effects = effectsOf(character);
-            (void)rules::harm(m_harm, character, effects.fullHitPoints * m_harm.drowningPercent / kPercent,
-                              endurance(effects), stamp);
+            if (rules::harm(m_harm, character, effects.fullHitPoints * m_harm.drowningPercent / kPercent,
+                            endurance(effects), stamp)) {
+                hurtFace(n);
+            }
         }
     }
     // The worn items, once each of their minutes passed, however many did.
@@ -1165,11 +1190,7 @@ void InGame::restCommand(std::string_view command) {
         sleepParty(true);
         party.food = std::max(party.food - m_restFood, 0);
         for (auto& character : party.characters) {
-            rules::restHeal(m_restRules, character, [this](const rules::Character& healed) {
-                const auto effects = rules::collectEffects(m_characterRules, m_maps->items(), healed,
-                                                           m_world.clock().date().year);
-                return std::pair{effects.fullHitPoints, effects.fullSpellPoints};
-            });
+            healCharacter(character);
         }
         party.daysWithoutRest = 0;
         sleepParty(true);
@@ -3071,6 +3092,10 @@ core::Result<void> InGame::update(float seconds) {
         if (auto travelled = m_world.travel(journey.map, journey.days, arrival); !travelled) {
             return travelled.error();
         }
+        // Healed on the way as by Rest & Heal, food or none (read from the exe).
+        for (auto& character : m_world.roster().characters) {
+            healCharacter(character);
+        }
         m_choice = 0;
     }
     // In a house the party stands where it entered: no acting, no walking.
@@ -3117,24 +3142,18 @@ core::Result<void> InGame::update(float seconds) {
         // A fall from high enough hurts everyone: a part of their full HP
         // for each 256 units, a harm no resistance takes (read from the exe).
         if (const float fell = stepped.value().fell; fell > m_movement.fallHeight) {
-            for (auto& character : m_world.roster().characters) {
+            auto& characters = m_world.roster().characters;
+            for (std::size_t n = 0; n < characters.size(); ++n) {
+                auto& character = characters.at(n);
                 const auto effects = rules::collectEffects(m_characterRules, m_maps->items(), character,
                                                            m_world.clock().date().year);
                 const auto share = static_cast<int>(static_cast<float>(effects.fullHitPoints) *
                                                     m_movement.fallDamagePercent / 100.0f);
-                (void)rules::harm(
-                    m_harm, character, share * static_cast<int>(fell) / 256,
-                    effects.baseStatistics.at(static_cast<std::size_t>(rules::Statistic::Endurance)),
-                    static_cast<std::int64_t>(m_world.clock().ticks()));
-            }
-            // Hurt, each makes a face (read from the exe).
-            const auto& frames = m_maps->portraitFrames();
-            for (auto& face : m_faces) {
-                if (!m_portraits.hurt.empty()) {
-                    const auto pick = std::uniform_int_distribution<std::size_t>(0, m_portraits.hurt.size() -
-                                                                                        1)(m_faceRandom);
-                    (void)rules::reactFace(m_portraits, face, m_portraits.hurt[pick],
-                                           [&frames](int expression) { return frames.length(expression); });
+                if (rules::harm(
+                        m_harm, character, share * static_cast<int>(fell) / 256,
+                        effects.baseStatistics.at(static_cast<std::size_t>(rules::Statistic::Endurance)),
+                        static_cast<std::int64_t>(m_world.clock().ticks()))) {
+                    hurtFace(n);
                 }
             }
         }

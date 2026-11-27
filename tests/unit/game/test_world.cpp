@@ -1087,9 +1087,14 @@ TEST_CASE("World::crossEdge moves the party to the neighbouring map") {
     REQUIRE(crossed.ok());
     CHECK_FALSE(crossed.value());
 
+    // Healed on the way as by Rest & Heal: counted here.
+    int heals = 0;
+    world.setHealer([&heals](mm6r::rules::Character&) { ++heals; });
+
     // West of New Sorpigal lies Castle Ironfist: asked first, 5 days (the exe's).
     world.placeParty({.position = {-22600.0f, 700.0f, 160.0f}, .yaw = 3.0f});
     world.roster().food = 7;
+    world.roster().daysWithoutRest = 1;
     const auto before = world.clock().ticks();
     crossed = world.crossEdge();
     REQUIRE(crossed.ok());
@@ -1106,14 +1111,33 @@ TEST_CASE("World::crossEdge moves the party to the neighbouring map") {
     CHECK(world.party().yaw == doctest::Approx(3.0f));
     CHECK(world.clock().ticks() - before == 5ULL * 24 * 60 * 256);
     CHECK(world.roster().food == 2);
+    // With food: healed twice (the exe's), the days without rest kept.
+    CHECK(heals == 8);
+    CHECK(world.roster().daysWithoutRest == 1);
+    CHECK(world.roster().characters[0].conditions[1] == 0);
 
-    // Back east, short of food: everyone weak, no food left.
+    // Back east, short of food: healed twice, everyone weak, a day without
+    // rest more, no food left.
     world.placeParty({.position = {22600.0f, 700.0f, 160.0f}});
     REQUIRE(world.crossEdge().ok());
     REQUIRE(world.goThrough().ok());
     CHECK(world.mapFile() == "oute3.odm");
     CHECK(world.roster().food == 0);
     CHECK(world.roster().characters[0].conditions[1] != 0);
+    CHECK(heals == 16);
+    CHECK(world.roster().daysWithoutRest == 2);
+
+    // Without any food: healed once, weak again.
+    world.roster().characters[0].conditions[1] = 0;
+    world.placeParty({.position = {-22600.0f, 700.0f, 160.0f}, .yaw = 3.0f});
+    REQUIRE(world.crossEdge().ok());
+    REQUIRE(world.goThrough().ok());
+    CHECK(heals == 20);
+    CHECK(world.roster().characters[0].conditions[1] != 0);
+    CHECK(world.roster().daysWithoutRest == 3);
+    world.placeParty({.position = {22600.0f, 700.0f, 160.0f}});
+    REQUIRE(world.crossEdge().ok());
+    REQUIRE(world.goThrough().ok());
 
     // Not going: back at the edge.
     world.placeParty({.position = {-22600.0f, 700.0f, 160.0f}});

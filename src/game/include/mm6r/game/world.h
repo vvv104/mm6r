@@ -108,6 +108,11 @@ public:
     // the hour of the rules of rest without a rest counts (rules::missRest).
     void wait(std::uint64_t minutes);
 
+    // What Rest & Heal does to a character (rules::restHeal with its full
+    // points), which a walk to the next map does on the way (read from the
+    // exe); none: nothing.
+    void setHealer(std::function<void(rules::Character&)> healer) { m_healer = std::move(healer); }
+
     // Resting (rules/rest.h, 08).
     void setRestRules(const rules::RestRules& rules) { m_rest = rules; }
     [[nodiscard]] const std::optional<rules::RestRules>& restRules() const noexcept { return m_rest; }
@@ -545,6 +550,7 @@ private:
     // Of the shops, by house and stock.
     std::map<std::pair<std::uint32_t, Stock>, std::vector<rules::CharacterItem>> m_goods;
     std::map<std::uint32_t, std::uint64_t> m_restockAt; // by house: when its goods are made anew
+    std::function<void(rules::Character&)> m_healer;    // setHealer
     std::uint8_t m_pauses = 0;                          // the reasons of the pause (Pause) that hold
     rules::Exploration m_exploration;
     // The box of each model of the current outdoor map (its lowest and
