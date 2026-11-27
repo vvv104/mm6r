@@ -3,7 +3,8 @@
     "notAvailable": "N/A"
   },
   "house": {
-    "back": "Back"
+    "back": "Back",
+    "healAll": "Heal All"
   },
   "spot": {
     "noted": "The place is noted"

@@ -1007,12 +1007,42 @@ void InGame::showGround() {
 }
 
 int InGame::healPrice() const {
+    return healPriceOf(m_world.selected());
+}
+
+int InGame::healPriceOf(std::size_t index) const {
     const auto* house = m_world.house();
     const auto& party = m_world.roster();
-    if (house == nullptr || m_world.selected() >= party.characters.size()) {
+    if (house == nullptr || index >= party.characters.size()) {
         return 0;
     }
-    return rules::healPrice(m_temples, party.characters[m_world.selected()], house->multiplier);
+    return rules::healPrice(m_temples, party.characters[index], house->multiplier);
+}
+
+bool InGame::healable(std::size_t index) const {
+    const auto* house = m_world.house();
+    const auto& party = m_world.roster();
+    if (house == nullptr || index >= party.characters.size() || party.characters[index].name.empty()) {
+        return false;
+    }
+    const auto& character = party.characters[index];
+    const auto effects =
+        rules::collectEffects(m_characterRules, m_maps->items(), character, m_world.clock().date().year);
+    return rules::offersHealing(m_temples, house->number, character, effects.fullHitPoints,
+                                effects.fullSpellPoints);
+}
+
+void InGame::healCharacter(std::size_t index) {
+    const auto* house = m_world.house();
+    auto& party = m_world.roster();
+    if (house == nullptr || index >= party.characters.size()) {
+        return;
+    }
+    rules::heal(m_temples, house->number, party.characters[index], [this](const rules::Character& healed) {
+        const auto effects =
+            rules::collectEffects(m_characterRules, m_maps->items(), healed, m_world.clock().date().year);
+        return std::pair{effects.fullHitPoints, effects.fullSpellPoints};
+    });
 }
 
 void InGame::templeService(Choice::Service service) {
@@ -1021,21 +1051,32 @@ void InGame::templeService(Choice::Service service) {
     if (house == nullptr || m_world.selected() >= party.characters.size()) {
         return;
     }
-    const int price =
-        service == Choice::Service::Heal ? healPrice() : rules::donationPrice(house->multiplier);
+    // Healing all: each the temple would heal, for the sum of their prices
+    // (the user's choice), or none.
+    std::vector<std::size_t> healed;
+    int price = rules::donationPrice(house->multiplier);
+    if (service == Choice::Service::Heal) {
+        healed = {m_world.selected()};
+        price = healPrice();
+    } else if (service == Choice::Service::HealAll) {
+        price = 0;
+        for (std::size_t i = 0; i < party.characters.size(); ++i) {
+            if (healable(i)) {
+                healed.push_back(i);
+                price += healPriceOf(i);
+            }
+        }
+    }
     if (party.gold < price) {
         m_message = std::string(m_maps->text().at(kNoGoldText));
         m_messageSeconds = kTalkSeconds;
         return;
     }
     party.gold -= price;
-    if (service == Choice::Service::Heal) {
-        auto& character = party.characters[m_world.selected()];
-        rules::heal(m_temples, house->number, character, [this](const rules::Character& healed) {
-            const auto effects =
-                rules::collectEffects(m_characterRules, m_maps->items(), healed, m_world.clock().date().year);
-            return std::pair{effects.fullHitPoints, effects.fullSpellPoints};
-        });
+    if (service == Choice::Service::Heal || service == Choice::Service::HealAll) {
+        for (const auto index : healed) {
+            healCharacter(index);
+        }
     } else {
         party.reputation = rules::donatedReputation(m_temples, house->number, party.reputation);
     }
@@ -1266,16 +1307,25 @@ std::vector<InGame::Choice> InGame::choices() const {
     // and "Donate" (read from the exe).
     if (people[person].npc == nullptr && house->type == kTemple) {
         const auto& party = m_world.roster();
-        if (m_world.selected() < party.characters.size()) {
-            const auto& character = party.characters[m_world.selected()];
-            const auto effects = rules::collectEffects(m_characterRules, m_maps->items(), character,
-                                                       m_world.clock().date().year);
-            if (rules::offersHealing(m_temples, house->number, character, effects.fullHitPoints,
-                                     effects.fullSpellPoints)) {
-                list.push_back({.label = std::format("{} {} {}", m_maps->text().at(kHealText), healPrice(),
-                                                     m_maps->text().at(kGoldWordText)),
-                                .service = Choice::Service::Heal});
+        if (healable(m_world.selected())) {
+            list.push_back({.label = std::format("{} {} {}", m_maps->text().at(kHealText), healPrice(),
+                                                 m_maps->text().at(kGoldWordText)),
+                            .service = Choice::Service::Heal});
+        }
+        // Healing all those it would heal at once, even one who is not the
+        // selected, for the sum of their prices (the user's choice).
+        int count = 0;
+        int total = 0;
+        for (std::size_t i = 0; i < party.characters.size(); ++i) {
+            if (healable(i)) {
+                ++count;
+                total += healPriceOf(i);
             }
+        }
+        if (count >= 1 && m_characterWindow) {
+            list.push_back({.label = std::format("{} {} {}", m_characterWindow->strings().get("house.healAll"),
+                                                 total, m_maps->text().at(kGoldWordText)),
+                            .service = Choice::Service::HealAll});
         }
         list.push_back(
             {.label = std::string(m_maps->text().at(kDonateText)), .service = Choice::Service::Donate});

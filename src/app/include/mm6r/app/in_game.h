@@ -147,7 +147,7 @@ private:
         bool enter = false;                      // else through an entrance
         // Else a service of a temple or a tavern (read from the exe,
         // rules/temple.h, rules/tavern.h).
-        enum class Service : std::uint8_t { None, Heal, Donate, Food, Drink };
+        enum class Service : std::uint8_t { None, Heal, HealAll, Donate, Food, Drink };
         Service service = Service::None;
         std::string lesson{}; // else a skill a guild teaches (its key)
         // Else hiring (read from the exe): asking one to join, more of what
@@ -169,6 +169,10 @@ private:
     // In a temple: what healing the selected character costs, and healing it
     // or donating, each paid first (rules/temple.h).
     [[nodiscard]] int healPrice() const;
+    // Whether the temple would heal character `index`; what it costs; healing them.
+    [[nodiscard]] bool healable(std::size_t index) const;
+    [[nodiscard]] int healPriceOf(std::size_t index) const;
+    void healCharacter(std::size_t index);
     void templeService(Choice::Service service);
     // In a tavern: filling the packs or a drink for the selected character, each paid first.
     void tavernService(Choice::Service service);
