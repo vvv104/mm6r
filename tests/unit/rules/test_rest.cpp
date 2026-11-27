@@ -43,6 +43,7 @@ TEST_CASE("rest: the rules read from the exe") {
     CHECK(rules.hostileIndoors == 2560);
     CHECK(rules.healMinutes == 480);
     CHECK(rules.dawnHour == 5);
+    CHECK(rules.roomAfterDawn == 60);
     CHECK(rules.hourWait == 60);
     CHECK(rules.minutesWait == 5);
     CHECK(rules.minutesPerFrame == 6);

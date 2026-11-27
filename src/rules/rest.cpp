@@ -121,6 +121,7 @@ Result<RestRules> parseRestRules(std::string_view json, std::string_view source)
     integer("/leastFood", out.leastFood);
     integer("/healMinutes", out.healMinutes);
     integer("/dawnHour", out.dawnHour);
+    integer("/roomAfterDawn", out.roomAfterDawn);
     integer("/waits/hour", out.hourWait);
     integer("/waits/minutes", out.minutesWait);
     integer("/minutesPerFrame", out.minutesPerFrame);

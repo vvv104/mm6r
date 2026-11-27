@@ -41,6 +41,9 @@ struct RestRules {
     // `minutesPerFrame` a drawn frame.
     int healMinutes = 0;
     int dawnHour = 0;
+    // A tavern's room: Rest & Heal without food until `roomAfterDawn`
+    // minutes after the dawn Wait until Dawn waits for.
+    int roomAfterDawn = 0;
     int hourWait = 0;
     int minutesWait = 0;
     int minutesPerFrame = 0;

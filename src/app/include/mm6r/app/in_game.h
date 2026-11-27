@@ -162,7 +162,7 @@ private:
         bool enter = false;                      // else through an entrance
         // Else a service of a temple or a tavern (read from the exe,
         // rules/temple.h, rules/tavern.h).
-        enum class Service : std::uint8_t { None, Heal, HealAll, Donate, Food, Drink };
+        enum class Service : std::uint8_t { None, Heal, HealAll, Donate, Room, Food, Drink };
         Service service = Service::None;
         std::string lesson{}; // else a skill a guild teaches (its key)
         // Else hiring (read from the exe): asking one to join, more of what
@@ -442,6 +442,9 @@ private:
     void drawQuickReference(IVec2 viewport);
     // Everyone asleep (from now) or awake.
     void sleepParty(bool asleep);
+    // Rest & Heal begun: everyone asleep, healed at once, the days without
+    // rest 0, and `minutes` to pass in the rest window.
+    void beginHealing(int minutes);
     // Rest & Heal's heal of `character` (rules::restHeal, with its full
     // points): resting, walking to the next map, a journey.
     void healCharacter(rules::Character& character);
