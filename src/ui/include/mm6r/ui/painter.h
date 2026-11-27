@@ -38,9 +38,6 @@ private:
     const render::Texture& arc(const Node& node, Vec2 size, float scale, TubeLayer layer);
     // A round button of `node` (`rim` set) `size` across.
     const render::Texture* round(const Node& node, const std::string& face, Vec2 size);
-    // A pavilion (ui::pavilion) of the textures "door wall roof", made once
-    // for its size in pixels.
-    const render::Texture* pavilionOf(const std::string& textures, Vec2 size);
     void drawArc(render::Canvas& canvas, const Placed& placed, float scale, const Bindings& bindings);
     void drawGrid(render::Canvas& canvas, const Placed& grid, float scale, const Bindings& bindings);
 

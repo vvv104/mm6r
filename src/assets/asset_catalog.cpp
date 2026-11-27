@@ -216,18 +216,16 @@ Result<AssetCatalog> AssetCatalog::open(const std::filesystem::path& gameDir) {
         }
         videos.push_back(std::move(vid).value());
     }
-    AssetCatalog catalog(std::move(bitmaps).value(), std::move(icons).value(), std::move(sprites).value(),
-                         std::move(games).value(), std::move(frames).value(),
-                         Tables{.textureFrames = std::move(textureFrames).value(),
-                                .decorations = std::move(decorations).value(),
-                                .monsters = std::move(monsters).value(),
-                                .objects = std::move(objects),
-                                .tiles = std::move(tiles).value(),
-                                .mapStats = std::move(mapStats)},
-                         std::move(videos),
-                         MadeImages(gameDir / "mm6r-ui" / std::format("v{}", kMadeVersion)));
-    catalog.m_playerImages = gameDir / "mm6r-ui" / "images";
-    return catalog;
+    return AssetCatalog(std::move(bitmaps).value(), std::move(icons).value(), std::move(sprites).value(),
+                        std::move(games).value(), std::move(frames).value(),
+                        Tables{.textureFrames = std::move(textureFrames).value(),
+                               .decorations = std::move(decorations).value(),
+                               .monsters = std::move(monsters).value(),
+                               .objects = std::move(objects),
+                               .tiles = std::move(tiles).value(),
+                               .mapStats = std::move(mapStats)},
+                        std::move(videos),
+                        MadeImages(gameDir / "mm6r-ui" / std::format("v{}", kMadeVersion)));
 }
 
 std::span<const std::string> AssetCatalog::names(Kind kind) const {
@@ -278,13 +276,9 @@ Result<core::Image> AssetCatalog::sprite(std::string_view name, int paletteId) c
 }
 
 Result<core::Image> AssetCatalog::icon(std::string_view name, bool keyIndex0) const {
-    // The player's pictures (<gameDir>/mm6r-ui/images/<name>.png), then ours
-    // (ui/images/<name>.png).
+    // Our own pictures (ui/images/<name>.png).
     constexpr std::string_view kPng = ".png";
     if (name.size() > kPng.size() && equalsIgnoringCase(name.substr(name.size() - kPng.size()), kPng)) {
-        if (auto players = readPngFile(m_playerImages / std::string(name))) {
-            return std::move(players).value();
-        }
         if (auto own = readPngFile(m_ownImages / std::string(name))) {
             return std::move(own).value();
         }
