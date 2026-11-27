@@ -1307,13 +1307,8 @@ std::vector<InGame::Choice> InGame::choices() const {
     // and "Donate" (read from the exe).
     if (people[person].npc == nullptr && house->type == kTemple) {
         const auto& party = m_world.roster();
-        if (healable(m_world.selected())) {
-            list.push_back({.label = std::format("{} {} {}", m_maps->text().at(kHealText), healPrice(),
-                                                 m_maps->text().at(kGoldWordText)),
-                            .service = Choice::Service::Heal});
-        }
-        // Healing all those it would heal at once, even one who is not the
-        // selected, for the sum of their prices (the user's choice).
+        // First: healing all those it would heal at once, even one who is not
+        // the selected, for the sum of their prices (the user's choice).
         int count = 0;
         int total = 0;
         for (std::size_t i = 0; i < party.characters.size(); ++i) {
@@ -1326,6 +1321,11 @@ std::vector<InGame::Choice> InGame::choices() const {
             list.push_back({.label = std::format("{} {} {}", m_characterWindow->strings().get("house.healAll"),
                                                  total, m_maps->text().at(kGoldWordText)),
                             .service = Choice::Service::HealAll});
+        }
+        if (healable(m_world.selected())) {
+            list.push_back({.label = std::format("{} {} {}", m_maps->text().at(kHealText), healPrice(),
+                                                 m_maps->text().at(kGoldWordText)),
+                            .service = Choice::Service::Heal});
         }
         list.push_back(
             {.label = std::string(m_maps->text().at(kDonateText)), .service = Choice::Service::Donate});
