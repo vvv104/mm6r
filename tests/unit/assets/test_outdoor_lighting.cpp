@@ -73,14 +73,3 @@ TEST_CASE("hazeShare is clear inside and full at the edge of the map") {
     // The nearer edge counts: a corner is no hazier than its sides.
     CHECK(hazeShare({kEdge - kHazeWidth, kEdge - kHazeWidth}) == doctest::Approx(0.0f));
 }
-
-TEST_CASE("hazeColour is the mean colour of the sky") {
-    mm6r::core::Image sky(2, 1);
-    sky.at(0, 0) = {.r = 255, .g = 0, .b = 51, .a = 255};
-    sky.at(1, 0) = {.r = 0, .g = 102, .b = 51, .a = 255};
-    const auto colour = mm6r::assets::hazeColour(sky);
-    CHECK(colour.r == doctest::Approx(0.5f));
-    CHECK(colour.g == doctest::Approx(0.2f));
-    CHECK(colour.b == doctest::Approx(0.2f));
-    CHECK(mm6r::assets::hazeColour(mm6r::core::Image()).r == doctest::Approx(0.0f));
-}

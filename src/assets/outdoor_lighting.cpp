@@ -86,15 +86,4 @@ float hazeShare(Vec2 position) {
     return t * t * (3.0f - (2.0f * t));
 }
 
-Vec3 hazeColour(const core::Image& sky) {
-    if (sky.empty()) {
-        return Vec3(0.0f);
-    }
-    Vec3 sum(0.0f);
-    for (const auto& pixel : sky.pixels()) {
-        sum += Vec3(pixel.r, pixel.g, pixel.b);
-    }
-    return sum / (255.0f * static_cast<float>(sky.pixels().size()));
-}
-
 } // namespace mm6r::assets

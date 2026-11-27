@@ -74,7 +74,6 @@ core::Result<std::unique_ptr<MapView>> MapView::createOutdoor(const assets::Asse
     const auto& named = cache.levels(map.geometry.sky);
     const auto& sky = named.empty() ? cache.levels(kDefaultSky) : named;
     const auto& water = cache.levels(assets::waterTexture(map.geometry, catalog.tiles()));
-    view->m_haze = sky.empty() ? Vec3(0.0f) : assets::hazeColour(sky[0]);
     view->m_cloudFlow = sky.empty() ? Vec2(0.0f) : assets::acrossStreaks(sky[0]) * assets::kCloudSpeed;
     view->m_waterFlow = water.empty() ? Vec2(0.0f) : assets::acrossStreaks(water[0]) * assets::kWaterSpeed;
     if (!sky.empty() && !water.empty()) {
@@ -163,7 +162,7 @@ IndoorLighting MapView::lighting(float hour, bool enabled) const {
         return {.enabled = enabled,
                 .lights = m_nearLights,
                 .uniformDarkness = assets::outdoorDarkness(hour),
-                .haze = Vec4(m_haze * sky, m_background ? 1.0f : 0.0f)};
+                .haze = Vec4(assets::kHazeColour * sky, m_background ? 1.0f : 0.0f)};
     }
     return {.enabled = enabled, .lights = m_nearLights};
 }
@@ -172,7 +171,7 @@ void MapView::draw(const Camera& camera, IVec2 viewport, double seconds, float h
                    const MapViewOptions& options) {
     if (m_background) {
         const float brightness = options.lighting ? assets::outdoorSkyBrightness(hour) : 1.0f;
-        m_background->draw(camera, viewport, seconds, m_cloudFlow, m_waterFlow, brightness, m_haze);
+        m_background->draw(camera, viewport, seconds, m_cloudFlow, m_waterFlow, brightness, assets::kHazeColour);
     }
     const IndoorLighting light = lighting(hour, options.lighting);
     m_scene->draw(camera, viewport,

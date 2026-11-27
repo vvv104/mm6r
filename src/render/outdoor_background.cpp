@@ -103,7 +103,7 @@ void OutdoorBackground::draw(const Camera& camera, IVec2 viewport, double second
     bgfx::setUniform(m_state->skyPlane, skyPlane.data());
     bgfx::setUniform(m_state->seaPlane, seaPlane.data());
     const std::array<float, 4> hazeColour{haze.r, haze.g, haze.b, 1.0f};
-    const std::array<float, 4> hazeEdge{assets::kMapEdge, assets::kHazeWidth, 0.0f, 0.0f};
+    const std::array<float, 4> hazeEdge{assets::kMapEdge, assets::kHazeWidth, assets::kHazeSky, 0.0f};
     bgfx::setUniform(m_state->haze, hazeColour.data());
     bgfx::setUniform(m_state->hazeEdge, hazeEdge.data());
     bgfx::setTexture(0, m_state->skySampler, bgfx::TextureHandle{m_state->sky.handle()});
