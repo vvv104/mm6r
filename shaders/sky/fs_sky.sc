@@ -2,7 +2,8 @@ $input v_ndc
 
 // Background of outdoor maps: the view ray of the pixel meets an endless
 // cloud plane above the camera or an endless sea plane below it
-// (render/outdoor_background.h).
+// (render/outdoor_background.h); the sea fades into the haze at the map's
+// edge (assets/outdoor_lighting.h).
 
 #include <bgfx_shader.sh>
 
@@ -12,6 +13,8 @@ uniform mat4 u_inverseViewProjection;
 uniform vec4 u_eye;         // xyz: camera position, w: brightness
 uniform vec4 u_skyPlane;    // x: height above the camera, y: units per texture, zw: drift in textures
 uniform vec4 u_seaPlane;    // x: sea level, y: units per texture, zw: flow in textures
+uniform vec4 u_haze;        // rgb: the haze at the map's edge, w: 1 to draw it
+uniform vec4 u_hazeEdge;    // x: the edge, y: the width of the haze (assets::hazeShare)
 
 void main()
 {
@@ -29,6 +32,8 @@ void main()
 		vec2 hit = u_eye.xy + ray.xy * (drop / max(-ray.z, 0.00001));
 		// Texture v grows to the south (-y), as on the terrain.
 		color = texture2D(s_water, vec2(hit.x, -hit.y) / u_seaPlane.y + u_seaPlane.zw);
+		float t = clamp((max(abs(hit.x), abs(hit.y)) - (u_hazeEdge.x - u_hazeEdge.y)) / u_hazeEdge.y, 0.0, 1.0);
+		color.rgb = mix(color.rgb, u_haze.rgb, t * t * (3.0 - 2.0 * t) * u_haze.w);
 	}
 	gl_FragColor = vec4(color.rgb * u_eye.w, 1.0);
 }

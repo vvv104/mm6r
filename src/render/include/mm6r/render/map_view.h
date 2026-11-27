@@ -111,6 +111,7 @@ private:
     std::unique_ptr<IndoorScene> m_scene;
     std::unique_ptr<OutdoorBackground> m_background; // outdoors, if its textures load
     std::unique_ptr<SpriteBillboards> m_billboards;
+    Vec3 m_haze{0.0f};      // outdoors: the haze at the map's edge (assets::hazeColour)
     Vec2 m_cloudFlow{0.0f}; // textures per second
     Vec2 m_waterFlow{0.0f};
     std::optional<data::BlvMap> m_indoor;

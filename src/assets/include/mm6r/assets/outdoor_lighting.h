@@ -1,6 +1,8 @@
 #pragma once
 
 #include "mm6r/assets/indoor_lighting.h"
+#include "mm6r/core/image.h"
+#include "mm6r/data/odm.h"
 #include "mm6r/core/types.h"
 
 #include <optional>
@@ -33,5 +35,22 @@ inline constexpr float kPartyLightRadius = 1000.0f;
 // Brightness 0..1 of a point under a uniform `darkness`, lit by `lights`
 // (as assets::shade, without the darkening by depth).
 [[nodiscard]] float shadeUniform(float darkness, Vec3 point, std::span<const PointLight> lights);
+
+// The haze at the edge of an outdoor map (ours, not the original's: it shows
+// an endless sea there, where the next map has land; 05-rendering.md). What
+// lies within kHazeWidth of the edge fades into the haze, smoothly, and the
+// sea beyond it is the haze, so that the edge is not seen until the maps are
+// joined (M10). The world and sky shaders hold the same formula.
+inline constexpr float kHazeWidth = 8192.0f;
+
+// The edge of an outdoor map: half its side, from its middle.
+inline constexpr float kMapEdge = static_cast<float>(data::kOdmCells) * static_cast<float>(data::kOdmCellSize) / 2.0f;
+
+// Share 0..1 of the haze at `position` (map units, the middle of the map at 0).
+[[nodiscard]] float hazeShare(Vec2 position);
+
+// The colour of the haze: the mean colour of the sky's picture (`rgba`
+// pixels), which the clouds become at the horizon, 0..1 each.
+[[nodiscard]] Vec3 hazeColour(const core::Image& sky);
 
 } // namespace mm6r::assets

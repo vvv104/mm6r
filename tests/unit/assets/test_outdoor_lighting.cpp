@@ -57,3 +57,30 @@ TEST_CASE("shadeUniform darkens evenly and brightens near lights") {
     CHECK(shadeUniform(28.0f, {500.0f, 0.0f, 0.0f}, lights) == doctest::Approx(15.5f / 31.0f));
     CHECK(shadeUniform(28.0f, {2000.0f, 0.0f, 0.0f}, lights) == doctest::Approx(3.0f / 31.0f));
 }
+
+TEST_CASE("hazeShare is clear inside and full at the edge of the map") {
+    using mm6r::Vec2;
+    using mm6r::assets::hazeShare;
+    using mm6r::assets::kHazeWidth;
+    constexpr float kEdge = mm6r::assets::kMapEdge;
+    CHECK(kEdge == doctest::Approx(32768.0f));
+    CHECK(hazeShare(Vec2(0.0f)) == doctest::Approx(0.0f));
+    CHECK(hazeShare({kEdge - kHazeWidth, 0.0f}) == doctest::Approx(0.0f));
+    CHECK(hazeShare({0.0f, -(kEdge - (kHazeWidth / 2.0f))}) == doctest::Approx(0.5f)); // smooth, halfway
+    CHECK(hazeShare({kEdge - (kHazeWidth / 4.0f), 0.0f}) == doctest::Approx(0.84375f));
+    CHECK(hazeShare({kEdge, 100.0f}) == doctest::Approx(1.0f));
+    CHECK(hazeShare({-kEdge * 2.0f, 0.0f}) == doctest::Approx(1.0f)); // the sea beyond
+    // The nearer edge counts: a corner is no hazier than its sides.
+    CHECK(hazeShare({kEdge - kHazeWidth, kEdge - kHazeWidth}) == doctest::Approx(0.0f));
+}
+
+TEST_CASE("hazeColour is the mean colour of the sky") {
+    mm6r::core::Image sky(2, 1);
+    sky.at(0, 0) = {.r = 255, .g = 0, .b = 51, .a = 255};
+    sky.at(1, 0) = {.r = 0, .g = 102, .b = 51, .a = 255};
+    const auto colour = mm6r::assets::hazeColour(sky);
+    CHECK(colour.r == doctest::Approx(0.5f));
+    CHECK(colour.g == doctest::Approx(0.2f));
+    CHECK(colour.b == doctest::Approx(0.2f));
+    CHECK(mm6r::assets::hazeColour(mm6r::core::Image()).r == doctest::Approx(0.0f));
+}

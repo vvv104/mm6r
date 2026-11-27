@@ -1,5 +1,6 @@
 #include "mm6r/render/outdoor_background.h"
 
+#include "mm6r/assets/outdoor_lighting.h"
 #include "mm6r/render/texture.h"
 #include "mm6r/shaders/sky.h"
 
@@ -32,6 +33,8 @@ struct OutdoorBackground::State {
     bgfx::UniformHandle eye = BGFX_INVALID_HANDLE;
     bgfx::UniformHandle skyPlane = BGFX_INVALID_HANDLE;
     bgfx::UniformHandle seaPlane = BGFX_INVALID_HANDLE;
+    bgfx::UniformHandle haze = BGFX_INVALID_HANDLE;
+    bgfx::UniformHandle hazeEdge = BGFX_INVALID_HANDLE;
     bgfx::VertexBufferHandle triangle = BGFX_INVALID_HANDLE;
     Texture sky;
     Texture water;
@@ -53,6 +56,8 @@ OutdoorBackground::create(std::span<const core::Image> sky, std::span<const core
     state->eye = bgfx::createUniform("u_eye", bgfx::UniformType::Vec4);
     state->skyPlane = bgfx::createUniform("u_skyPlane", bgfx::UniformType::Vec4);
     state->seaPlane = bgfx::createUniform("u_seaPlane", bgfx::UniformType::Vec4);
+    state->haze = bgfx::createUniform("u_haze", bgfx::UniformType::Vec4);
+    state->hazeEdge = bgfx::createUniform("u_hazeEdge", bgfx::UniformType::Vec4);
     state->sky = Texture(sky, Texture::Filter::Point, Texture::Wrap::Repeat);
     state->water = Texture(water, Texture::Filter::Point, Texture::Wrap::Repeat);
 
@@ -66,6 +71,8 @@ OutdoorBackground::create(std::span<const core::Image> sky, std::span<const core
 
 OutdoorBackground::~OutdoorBackground() {
     bgfx::destroy(m_state->triangle);
+    bgfx::destroy(m_state->hazeEdge);
+    bgfx::destroy(m_state->haze);
     bgfx::destroy(m_state->seaPlane);
     bgfx::destroy(m_state->skyPlane);
     bgfx::destroy(m_state->eye);
@@ -76,7 +83,7 @@ OutdoorBackground::~OutdoorBackground() {
 }
 
 void OutdoorBackground::draw(const Camera& camera, IVec2 viewport, double seconds, Vec2 cloudFlow,
-                             Vec2 waterFlow, float brightness) const {
+                             Vec2 waterFlow, float brightness, Vec3 haze) const {
     if (viewport.x <= 0 || viewport.y <= 0 || !m_state->sky.valid() || !m_state->water.valid()) {
         return;
     }
@@ -95,6 +102,10 @@ void OutdoorBackground::draw(const Camera& camera, IVec2 viewport, double second
     bgfx::setUniform(m_state->eye, eye.data());
     bgfx::setUniform(m_state->skyPlane, skyPlane.data());
     bgfx::setUniform(m_state->seaPlane, seaPlane.data());
+    const std::array<float, 4> hazeColour{haze.r, haze.g, haze.b, 1.0f};
+    const std::array<float, 4> hazeEdge{assets::kMapEdge, assets::kHazeWidth, 0.0f, 0.0f};
+    bgfx::setUniform(m_state->haze, hazeColour.data());
+    bgfx::setUniform(m_state->hazeEdge, hazeEdge.data());
     bgfx::setTexture(0, m_state->skySampler, bgfx::TextureHandle{m_state->sky.handle()});
     bgfx::setTexture(1, m_state->waterSampler, bgfx::TextureHandle{m_state->water.handle()});
     bgfx::setVertexBuffer(0, m_state->triangle);
