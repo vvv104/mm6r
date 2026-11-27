@@ -15,6 +15,7 @@
 #include "mm6r/rules/item_generation.h"
 #include "mm6r/rules/movement.h"
 #include "mm6r/rules/shop.h"
+#include "mm6r/rules/street.h"
 #include "mm6r/rules/travel.h"
 
 #include <array>
@@ -358,11 +359,24 @@ public:
     // with the world's random numbers) is one; the others are not. One
     // clicked (act) is talked to: house() is theirs (kStreetTalk) till
     // leaveHouse(). One hired joins the party and leaves the map.
-    using StreetMaker = std::function<std::optional<Hireling>(std::uint8_t kind, std::mt19937& random)>;
+    // Each is a hireling to be, of a sex and a reputation, in a mood, with
+    // the item of news they tell once asked (its index in NPCNews.txt).
+    struct StreetPerson {
+        Hireling person;
+        int sex = 0;
+        int reputation = 0;
+        rules::StreetMood mood = rules::StreetMood::New;
+        std::optional<std::size_t> news;
+    };
+    using StreetMaker = std::function<std::optional<StreetPerson>(std::uint8_t kind, std::mt19937& random)>;
     void setStreetMaker(StreetMaker make);
-    [[nodiscard]] const Hireling* streetPerson(std::size_t monster) const;
-    [[nodiscard]] const Hireling* streetTalked() const;
+    [[nodiscard]] const StreetPerson* streetPerson(std::size_t monster) const;
+    [[nodiscard]] const StreetPerson* streetTalked() const;
+    [[nodiscard]] StreetPerson* streetTalked();
     bool hireStreetTalked();
+    // Talks to the monster `monster` of the map's state if one of the street
+    // (its sprite clicked); false if not.
+    bool talkToStreet(std::size_t monster);
     // The map's monsters gone from it (hired), its index in the map's state;
     // how many times that changed.
     [[nodiscard]] const std::set<std::size_t>& goneMonsters() const noexcept { return m_goneMonsters; }
@@ -535,7 +549,7 @@ private:
     std::optional<std::size_t> m_hirelingTalk; // the place of the hireling talked to
     data::House m_hirelingHouse;               // what house() is meanwhile
     StreetMaker m_streetMaker;
-    std::map<std::size_t, Hireling> m_street;  // the people of the street, by monster
+    std::map<std::size_t, StreetPerson> m_street; // the people of the street, by monster
     std::optional<std::size_t> m_streetTalk;   // the monster of the one talked to
     data::House m_streetHouse;                 // what house() is meanwhile
     std::set<std::size_t> m_goneMonsters;

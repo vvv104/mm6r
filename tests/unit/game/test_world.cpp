@@ -1854,11 +1854,14 @@ TEST_CASE("World: the people of the street are talked to on a click, and one hir
     guard.position = {200, 300, 0};
     maps.indoorMap.state.monsters = {peasant, guard};
     World world(maps, kTravel);
-    world.setStreetMaker([](std::uint8_t kind, std::mt19937&) -> std::optional<mm6r::game::Hireling> {
+    world.setStreetMaker([](std::uint8_t kind, std::mt19937&) -> std::optional<World::StreetPerson> {
         if (kind != 121) {
             return std::nullopt;
         }
-        return mm6r::game::Hireling{.name = "Ann", .picture = 5, .profession = 14, .npc = 0};
+        World::StreetPerson ann;
+        ann.person = {.name = "Ann", .picture = 5, .profession = 14, .npc = 0};
+        ann.sex = 1;
+        return ann;
     });
     REQUIRE(world.enter("d01.blv", {}).ok());
     REQUIRE(world.streetPerson(0) != nullptr);

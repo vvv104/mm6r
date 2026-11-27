@@ -229,6 +229,7 @@ int run(int argc, char** argv) {
     game.value()->setTemples(rules.temples);
     game.value()->setTavern(rules.tavern);
     game.value()->setHirelings(rules.hirelings);
+    game.value()->setStreet(rules.street);
     if (!args.party.empty()) {
         const auto save = data::LodArchive::open(args.party);
         if (!save) {

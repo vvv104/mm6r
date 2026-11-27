@@ -76,6 +76,8 @@ public:
     // What taverns ask and give (rules/tavern.h).
     void setTavern(const rules::TavernRules& tavern) { m_tavern = tavern; }
     void setHirelings(const rules::HirelingRules& hirelings) { m_hirelings = hirelings; }
+    // The people of the street, made of the map's peasants (rules/street.h).
+    void setStreet(const rules::StreetRules& street);
     void setExplored(std::string file, game::ExploredMap map) {
         m_world.setExplored(std::move(file), std::move(map));
     }
@@ -150,6 +152,10 @@ private:
         // dismissing them.
         enum class Hire : std::uint8_t { None, Join, More, Take, Topic, Dismiss };
         Hire hire = Hire::None;
+        // Else, with one of the street (read from the exe): begging,
+        // threatening or bribing one who refuses; their news.
+        enum class Street : std::uint8_t { None, Beg, Threat, Bribe, News };
+        Street street = Street::None;
     };
     [[nodiscard]] std::vector<Choice> choices() const;
     // In a training hall: what it offers the selected character, its text,
@@ -305,6 +311,24 @@ private:
     rules::TempleRules m_temples;
     rules::TavernRules m_tavern;
     rules::HirelingRules m_hirelings;
+    rules::StreetRules m_street;
+    // Talking to one of the street: whether begging, bribing or threatening
+    // moved them this time; what they greeted with; the deed and the name
+    // like the character's they say (each picked once a talk, as the exe).
+    bool m_streetPersuaded = false;
+    std::string m_streetGreeting;
+    std::string m_streetDeed;
+    std::string m_streetLikeName;
+    void openStreetTalk();
+    [[nodiscard]] std::vector<std::uint32_t> hirelingProfessions() const;
+    [[nodiscard]] int streetPartyReputation() const;
+    [[nodiscard]] bool partyFamous() const;
+    [[nodiscard]] int streetDiplomacy() const;
+    [[nodiscard]] std::optional<std::size_t> streetColumn() const;
+    [[nodiscard]] bool streetTalks() const;
+    // Row `row` of npcBTB.txt in their column, its fields filled.
+    [[nodiscard]] std::string streetSays(int row) const;
+    void streetWay(Choice::Street way);
     std::uint32_t m_joining = 0;                        // the one asked to join (NPCdata.txt), 0 none
     bool m_streetJoining = false; // one of the street asked to join
     bool m_joinBenefit = false;                         // and what they do shown rather than their words

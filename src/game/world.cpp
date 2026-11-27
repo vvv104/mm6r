@@ -627,18 +627,39 @@ void World::setStreetMaker(StreetMaker make) {
     makeStreetPeople();
 }
 
-const Hireling* World::streetPerson(std::size_t monster) const {
+const World::StreetPerson* World::streetPerson(std::size_t monster) const {
     const auto found = m_street.find(monster);
     return found != m_street.end() && !m_goneMonsters.contains(monster) ? &found->second : nullptr;
 }
 
-const Hireling* World::streetTalked() const {
+const World::StreetPerson* World::streetTalked() const {
     return m_streetTalk ? streetPerson(*m_streetTalk) : nullptr;
+}
+
+World::StreetPerson* World::streetTalked() {
+    if (!m_streetTalk || m_goneMonsters.contains(*m_streetTalk)) {
+        return nullptr;
+    }
+    const auto found = m_street.find(*m_streetTalk);
+    return found != m_street.end() ? &found->second : nullptr;
+}
+
+bool World::talkToStreet(std::size_t monster) {
+    const auto* person = streetPerson(monster);
+    if (person == nullptr) {
+        return false;
+    }
+    leaveHouse();
+    m_streetTalk = monster;
+    m_streetHouse = {};
+    m_streetHouse.number = kStreetTalk;
+    m_streetHouse.name = person->person.name;
+    return true;
 }
 
 bool World::hireStreetTalked() {
     const auto* person = streetTalked();
-    if (person == nullptr || !hire(*person)) {
+    if (person == nullptr || !hire(person->person)) {
         return false;
     }
     m_goneMonsters.insert(*m_streetTalk);
@@ -649,12 +670,7 @@ bool World::hireStreetTalked() {
 
 bool World::act(Vec3 eye, Vec3 direction, float reach) {
     const auto target = targetAlong(eye, direction, reach, reach);
-    if (const auto* person = target.monster ? streetPerson(*target.monster) : nullptr) {
-        leaveHouse();
-        m_streetTalk = target.monster;
-        m_streetHouse = {};
-        m_streetHouse.number = kStreetTalk;
-        m_streetHouse.name = person->name;
+    if (target.monster && talkToStreet(*target.monster)) {
         return true;
     }
     if (target.item) {

@@ -139,6 +139,19 @@ constexpr std::size_t kMoreInformationText = 407;
 constexpr std::size_t kHireText = 406;
 constexpr std::size_t kPartyFullText = 533;
 constexpr std::size_t kDismissText = 408;
+// The people of the street (read from the exe): Beg, Threat, "Bribe <n> Gold".
+constexpr std::size_t kBegText = 27;
+constexpr std::size_t kThreatText = 226;
+constexpr std::size_t kBribeText = 31;
+// The rows of npcBTB.txt of begging, bribing and threatening: done again,
+// done, refused (read from the exe).
+constexpr int kBeggedAgainRow = 3;
+constexpr int kBeggedRow = 19;
+constexpr int kNoBeggingRow = 20;
+constexpr int kBribedRow = 21;
+constexpr int kNoBribeRow = 22;
+constexpr int kThreatenedRow = 23;
+constexpr int kNoThreatRow = 24;
 
 // `phrase` of Merchant.txt with its fields filled: %24 the item, %25 its usual
 // price, %27 the price, %28 the merchant's title, %06 the character.
@@ -1081,11 +1094,24 @@ std::vector<InGame::Choice> InGame::choices() const {
         return list;
     }
     // A hireling: their topic of the day (PROFTEXT.txt), dismissing them.
-    // One of the street: the same topic and Join; asked, more of what they
-    // do and Hire.
+    // One of the street (read from the exe): none to a party of no fame;
+    // refusing, Beg, Threat and Bribe; else the same topic, Join and their
+    // news; asked to join, more of what they do and Hire.
     if (const auto* hired = talkedPerson()) {
         const auto* profession = m_maps->professions().find(hired->profession);
         const bool street = hirelingTalked() == nullptr;
+        if (street && !partyFamous()) {
+            return list;
+        }
+        if (street && !streetTalks()) {
+            const auto& text = m_maps->text();
+            list.push_back({.label = std::string(text.at(kBegText)), .street = Choice::Street::Beg});
+            list.push_back({.label = std::string(text.at(kThreatText)), .street = Choice::Street::Threat});
+            const int price = rules::bribePrice(m_street, streetDiplomacy(), m_world.roster().bribes);
+            list.push_back({.label = std::format("{} {} {}", text.at(kBribeText), price, text.at(kGoldWordText)),
+                            .street = Choice::Street::Bribe});
+            return list;
+        }
         if (street && m_streetJoining) {
             if (profession != nullptr && !profession->benefit.empty()) {
                 list.push_back({.label = std::string(m_maps->text().at(kMoreInformationText)),
@@ -1100,6 +1126,10 @@ std::vector<InGame::Choice> InGame::choices() const {
         }
         if (street) {
             list.push_back({.label = std::string(m_maps->text().at(kJoinText)), .hire = Choice::Hire::Join});
+            const auto& news = m_maps->street().news.items();
+            if (const auto* person = m_world.streetTalked(); person->news && *person->news < news.size()) {
+                list.push_back({.label = news[*person->news].topic, .street = Choice::Street::News});
+            }
         } else {
             list.push_back({.label = filled(m_maps->text().at(kDismissText), {hired->name}),
                             .hire = Choice::Hire::Dismiss});
@@ -1498,7 +1528,218 @@ const game::Hireling* InGame::talkedPerson() const {
     if (const auto* hired = hirelingTalked()) {
         return hired;
     }
-    return m_world.streetTalked();
+    const auto* street = m_world.streetTalked();
+    return street != nullptr ? &street->person : nullptr;
+}
+
+void InGame::setStreet(const rules::StreetRules& street) {
+    m_street = street;
+    m_world.setStreetMaker(
+        [this](std::uint8_t kind, std::mt19937& random) -> std::optional<game::World::StreetPerson> {
+            if (!rules::isStreetKind(m_street, kind)) {
+                return std::nullopt;
+            }
+            std::vector<std::pair<std::uint32_t, int>> chances;
+            for (const auto& profession : m_maps->professions().professions()) {
+                chances.emplace_back(profession.number, profession.chance);
+            }
+            const auto& names = m_maps->street().names;
+            const auto made = rules::makeStreetPerson(m_street, kind, names.of(0), names.of(1), chances, random);
+            game::World::StreetPerson person;
+            person.person = {.name = made.name, .picture = made.picture, .profession = made.profession, .npc = 0};
+            person.sex = made.sex;
+            person.reputation = made.reputation;
+            return person;
+        });
+}
+
+std::vector<std::uint32_t> InGame::hirelingProfessions() const {
+    std::vector<std::uint32_t> professions;
+    for (const auto& hired : m_world.roster().hirelings) {
+        if (hired) {
+            professions.push_back(hired->profession);
+        }
+    }
+    return professions;
+}
+
+int InGame::streetPartyReputation() const {
+    return rules::partyReputation(m_street, m_world.roster().reputation, hirelingProfessions());
+}
+
+bool InGame::partyFamous() const {
+    std::int64_t experience = 0;
+    for (const auto& character : m_world.roster().characters) {
+        experience += character.experience;
+    }
+    return experience / m_street.fameDivisor > 0; // more than theirs, 0 (read from the exe)
+}
+
+int InGame::streetDiplomacy() const {
+    const auto& characters = m_world.roster().characters;
+    const auto& character = characters.at(std::min(m_world.selected(), characters.size() - 1));
+    const int index = m_characterRules.skillIndex("diplomacy");
+    rules::SkillLevel skill;
+    if (index >= 0 && static_cast<std::size_t>(index) < character.skills.size()) {
+        skill = character.skills[static_cast<std::size_t>(index)];
+    }
+    return rules::diplomacy(m_street, skill.level, static_cast<int>(skill.mastery), hirelingProfessions());
+}
+
+std::optional<std::size_t> InGame::streetColumn() const {
+    const auto* person = m_world.streetTalked();
+    const auto* profession = person != nullptr ? m_maps->professions().find(person->person.profession) : nullptr;
+    return profession != nullptr ? m_maps->street().greetings.column(profession->personality) : std::nullopt;
+}
+
+bool InGame::streetTalks() const {
+    const auto* person = m_world.streetTalked();
+    return person != nullptr &&
+           (m_streetPersuaded || rules::talks(person->mood, streetPartyReputation(), person->reputation));
+}
+
+std::string InGame::streetSays(int row) const {
+    const auto* person = m_world.streetTalked();
+    const auto column = streetColumn();
+    if (person == nullptr || !column) {
+        return {};
+    }
+    const auto& characters = m_world.roster().characters;
+    const auto& character = characters.at(std::min(m_world.selected(), characters.size() - 1));
+    const auto* profession = m_maps->professions().find(person->person.profession);
+    const auto text = [this](int line) {
+        return line > 0 ? std::string(m_maps->text().at(static_cast<std::size_t>(line))) : std::string();
+    };
+    rules::GreetingFields fields;
+    fields.name = person->person.name;
+    fields.sex = person->sex;
+    fields.character = character.name;
+    fields.characterSex = character.sex;
+    fields.bribe = rules::bribePrice(m_street, streetDiplomacy(), m_world.roster().bribes);
+    fields.hour = m_world.clock().date().hour;
+    fields.deed = m_streetDeed;
+    fields.partyReputation = text(rules::reputationWordRow(m_street, streetPartyReputation()));
+    fields.theirReputation = text(rules::reputationWordRow(m_street, person->reputation));
+    fields.likeName = m_streetLikeName;
+    fields.percent = profession != nullptr ? rules::goldPercent(m_hirelings, profession->joinCost) : 0;
+    fields.text = text;
+    return rules::greetingWords(m_street, m_maps->street().greetings.message(row, *column), fields);
+}
+
+void InGame::openStreetTalk() {
+    auto* person = m_world.streetTalked();
+    if (person == nullptr) {
+        return;
+    }
+    m_streetPersuaded = false;
+    m_streetJoining = false;
+    const auto& characters = m_world.roster().characters;
+    const auto& character = characters.at(std::min(m_world.selected(), characters.size() - 1));
+    // Their news, picked once a map (read from the exe): of this map's, else
+    // of map 1's.
+    const auto& news = m_maps->street().news;
+    if (!person->news) {
+        auto told = news.of(m_maps->mapNumber(m_world.mapFile()));
+        if (told.empty()) {
+            told = news.of(1);
+        }
+        if (!told.empty()) {
+            const auto* item = told[m_world.roll(told.size())];
+            person->news = static_cast<std::size_t>(item - news.items().data());
+        }
+    }
+    // A deed of the character's awards they heard of, else that they heard of none.
+    std::vector<int> deeds;
+    for (const int award : m_street.deeds) {
+        if (character.hasAward(static_cast<std::size_t>(award))) {
+            deeds.push_back(award);
+        }
+    }
+    const auto& talk = m_maps->talk().strings;
+    const auto noDeed = static_cast<std::size_t>(m_street.words.noDeed);
+    if (!deeds.empty()) {
+        m_streetDeed =
+            std::string(m_maps->awards().at(static_cast<std::size_t>(deeds[m_world.roll(deeds.size())])));
+    } else {
+        m_streetDeed = noDeed < talk.size() ? talk[noDeed] : std::string();
+    }
+    // A name like the character's, of their sex.
+    const auto names = m_maps->street().names.of(character.sex);
+    std::mt19937 random(static_cast<std::uint32_t>(m_world.roll(0xFFFFFFFFU)));
+    m_streetLikeName = names.empty() || character.name.empty()
+                           ? std::string()
+                           : names[rules::likeNameIndex(names, character.name.front(), random)];
+    m_streetGreeting = streetSays(rules::greetingRow(m_street, person->mood, streetPartyReputation(),
+                                                     person->reputation, partyFamous()));
+}
+
+void InGame::streetWay(Choice::Street way) {
+    auto* person = m_world.streetTalked();
+    if (person == nullptr) {
+        return;
+    }
+    const auto say = [this](std::string words) {
+        m_message = std::move(words);
+        m_messageSeconds = kTalkSeconds;
+    };
+    if (way == Choice::Street::News) {
+        if (person->mood == rules::StreetMood::New) {
+            person->mood = rules::StreetMood::Met;
+        }
+        const auto& news = m_maps->street().news.items();
+        if (person->news && *person->news < news.size()) {
+            say(news[*person->news].text);
+        }
+        return;
+    }
+    const auto column = streetColumn();
+    const auto allows = [&](data::NpcGreetings::Way kind) {
+        return column && m_maps->street().greetings.allows(kind, *column);
+    };
+    auto& party = m_world.roster();
+    const int diplomacy = streetDiplomacy();
+    m_choice = 0;
+    if (way == Choice::Street::Beg) {
+        if (person->mood == rules::StreetMood::Begged) {
+            say(streetSays(kBeggedAgainRow));
+            return;
+        }
+        if (!allows(data::NpcGreetings::Way::Beg)) {
+            say(streetSays(kNoBeggingRow));
+            return;
+        }
+        person->mood = rules::StreetMood::Begged;
+        party.reputation -= rules::reputationLoss(m_street, rules::StreetWay::Beg, diplomacy);
+        m_streetPersuaded = true;
+        say(streetSays(kBeggedRow));
+        return;
+    }
+    if (way == Choice::Street::Threat) {
+        if (!allows(data::NpcGreetings::Way::Threat)) {
+            say(streetSays(kNoThreatRow));
+            return;
+        }
+        person->mood = rules::StreetMood::Threatened;
+        party.reputation -= rules::reputationLoss(m_street, rules::StreetWay::Threat, diplomacy);
+        m_streetPersuaded = true;
+        say(streetSays(kThreatenedRow));
+        return;
+    }
+    if (!allows(data::NpcGreetings::Way::Bribe)) {
+        say(streetSays(kNoBribeRow));
+        return;
+    }
+    const int price = rules::bribePrice(m_street, diplomacy, party.bribes);
+    if (party.gold < price) {
+        say(std::string(m_maps->text().at(kNoGoldText)));
+        return;
+    }
+    party.gold -= price;
+    ++party.bribes;
+    person->mood = rules::StreetMood::Bribed;
+    party.reputation -= rules::reputationLoss(m_street, rules::StreetWay::Bribe, diplomacy);
+    m_streetPersuaded = true;
+    say(streetSays(kBribedRow));
 }
 
 bool InGame::payToHire(std::uint32_t number) {
@@ -1527,7 +1768,11 @@ void InGame::hire(Choice::Hire step) {
         m_message = std::move(words);
         m_messageSeconds = kTalkSeconds;
     };
-    if (const auto* person = m_world.streetTalked(); person != nullptr && step != Choice::Hire::Topic) {
+    if (auto* street = m_world.streetTalked(); street != nullptr && street->mood == rules::StreetMood::New) {
+        street->mood = rules::StreetMood::Met; // any topic (read from the exe)
+    }
+    if (const auto* street = m_world.streetTalked(); street != nullptr && step != Choice::Hire::Topic) {
+        const auto* person = &street->person;
         if (step == Choice::Hire::Join || step == Choice::Hire::More) {
             m_joinBenefit = step == Choice::Hire::More && !m_joinBenefit;
             m_streetJoining = true;
@@ -1894,6 +2139,8 @@ void InGame::pick(const Choice& choice) {
         templeService(choice.service);
     } else if (!choice.lesson.empty()) {
         learnLesson(choice.lesson);
+    } else if (choice.street != Choice::Street::None) {
+        streetWay(choice.street);
     } else if (choice.hire != Choice::Hire::None) {
         hire(choice.hire);
     } else if (choice.journey != nullptr) {
@@ -2187,8 +2434,18 @@ core::Result<void> InGame::update(float seconds) {
     m_world.setPaused(game::World::Pause::Window, m_characterOpen || m_bookOpen);
     // Action acts on what the pointer (in free look, the cross) is on; the
     // casts at it wait for the spells (M8): their presses are let go.
+    // A monster's sprite within reach and nearer than what else is there is
+    // clicked by its pixels, as the hint names it: one of the street talks.
     if (m_controls.takeAction() && !inside) {
-        m_world.act(m_camera.position, pointed(), m_movement.reach);
+        const Vec3 direction = pointed();
+        const auto world = m_world.pointed(m_camera.position, direction, m_movement.reach);
+        const auto sprite = m_view ? m_view->spriteAt(m_camera.position, direction) : std::nullopt;
+        const bool talked = sprite && sprite->sprite->kind == assets::SpritePlacement::Kind::Monster &&
+                            sprite->distance <= m_movement.reach && sprite->distance < world.distance &&
+                            m_world.talkToStreet(sprite->sprite->monster);
+        if (!talked) {
+            m_world.act(m_camera.position, direction, m_movement.reach);
+        }
     }
     (void)m_controls.takeCastCombat();
     (void)m_controls.takeCastNonCombat();
@@ -2260,6 +2517,9 @@ core::Result<void> InGame::update(float seconds) {
         m_choice = 0;
         m_screenHouse = house->number;
         m_screenHireling = m_world.hirelingTalked();
+        if (m_world.streetTalked() != nullptr) {
+            openStreetTalk();
+        }
     }
     if (m_houseScreen) {
         if (auto played = m_houseScreen->update(seconds); !played) {
@@ -2369,6 +2629,10 @@ HouseContent InGame::houseContent(const std::vector<Choice>& list) {
         } else if (m_shopMode == ShopMode::None) {
             content.notice = lessonNotice();
         }
+    }
+    // One of the street: what they greeted the party with.
+    if (m_world.streetTalked() != nullptr) {
+        content.notice = m_streetGreeting;
     }
     content.boxOpen = m_shopMode != ShopMode::None;
     content.exitLit = m_houseScreen && m_houseScreen->hit(m_pointer).kind == HouseHit::Kind::Exit;
