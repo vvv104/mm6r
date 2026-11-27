@@ -4,6 +4,7 @@
 
 #include <filesystem>
 #include <functional>
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -17,6 +18,9 @@ inline constexpr int kMadeVersion = 2;
 // buttons) kept as PNG files in a directory beside the game's data, so that
 // each is made once and only read after (07-asset-pipeline.md). They are a
 // working set, loose files, to be packed once the interface is settled.
+// The image of a PNG file; nullopt if there is none or it does not decode.
+[[nodiscard]] std::optional<core::Image> readPngFile(const std::filesystem::path& path);
+
 class MadeImages {
 public:
     // `directory` empty: nothing is kept, every image is made anew.

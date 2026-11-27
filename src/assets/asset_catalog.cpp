@@ -276,6 +276,14 @@ Result<core::Image> AssetCatalog::sprite(std::string_view name, int paletteId) c
 }
 
 Result<core::Image> AssetCatalog::icon(std::string_view name, bool keyIndex0) const {
+    // Our own pictures (ui/images/<name>.png).
+    constexpr std::string_view kPng = ".png";
+    if (name.size() > kPng.size() && equalsIgnoringCase(name.substr(name.size() - kPng.size()), kPng)) {
+        if (auto own = readPngFile(m_ownImages / std::string(name))) {
+            return std::move(own).value();
+        }
+        return makeError("no picture of ours", std::string(name));
+    }
     // The screens of the interface are PCX files (Makeme.pcx).
     constexpr std::string_view kPcx = ".pcx";
     if (name.size() > kPcx.size() && equalsIgnoringCase(name.substr(name.size() - kPcx.size()), kPcx)) {

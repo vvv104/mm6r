@@ -113,6 +113,10 @@ public:
     // The images the game makes itself, kept in <gameDir>/mm6r-ui/v<kMadeVersion> (07).
     [[nodiscard]] const MadeImages& made() const noexcept { return m_made; }
 
+    // Our own pictures of the interface (ui/images): an icon named <name>.png
+    // is read from there.
+    void setOwnImages(std::filesystem::path directory) { m_ownImages = std::move(directory); }
+
 private:
     // The descriptor tables of icons.lod besides dsft.bin.
     struct Tables {
@@ -137,6 +141,7 @@ private:
     data::SpriteFrameTable m_frames;
     Tables m_tables;
     MadeImages m_made;
+    std::filesystem::path m_ownImages;
     std::vector<data::VidArchive> m_videos;
     std::array<std::vector<std::string>, 3> m_names;
     std::vector<std::size_t> m_animations;

@@ -12,10 +12,7 @@
 
 namespace mm6r::assets {
 
-namespace {
-
-// The image of a PNG file; nullopt if there is none or it does not decode.
-std::optional<core::Image> readPng(const std::filesystem::path& path) {
+std::optional<core::Image> readPngFile(const std::filesystem::path& path) {
     std::ifstream in(path, std::ios::binary);
     if (!in) {
         return std::nullopt;
@@ -41,6 +38,8 @@ std::optional<core::Image> readPng(const std::filesystem::path& path) {
     stbi_image_free(pixels);
     return image;
 }
+
+namespace {
 
 void writePng(const std::filesystem::path& path, const core::Image& image) {
     std::error_code ignored;
@@ -68,7 +67,7 @@ core::Image MadeImages::get(std::string_view key, const std::function<core::Imag
         return make();
     }
     const auto path = m_directory / fileName(key);
-    if (auto read = readPng(path)) {
+    if (auto read = readPngFile(path)) {
         return std::move(*read);
     }
     auto image = make();

@@ -182,10 +182,11 @@ int run(int argc, char** argv) {
     if (!args.map.empty()) {
         rules.newGame.map = args.map;
     }
-    const auto catalog = assets::AssetCatalog::open(*gameDir);
+    auto catalog = assets::AssetCatalog::open(*gameDir);
     if (!catalog) {
         return fail(catalog.error());
     }
+    catalog.value().setOwnImages(std::filesystem::path(MM6R_UI_DIR) / "images");
     const auto maps = game::LodMapSource::open(*gameDir);
     if (!maps) {
         return fail(maps.error());
