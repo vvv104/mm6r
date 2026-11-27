@@ -80,9 +80,8 @@ float shadeUniform(float darkness, Vec3 point, std::span<const PointLight> light
     return shade(darkness, kFullDarknessDepth, point, lights);
 }
 
-float hazeShare(Vec2 position) {
-    const float outward = std::max(std::abs(position.x), std::abs(position.y));
-    const float t = std::clamp((outward - (kMapEdge - kHazeWidth)) / kHazeWidth, 0.0f, 1.0f);
+float fogShare(float distance) {
+    const float t = std::clamp((distance - kFogStart) / (kFogEnd - kFogStart), 0.0f, 1.0f);
     return t * t * (3.0f - (2.0f * t));
 }
 

@@ -58,18 +58,17 @@ TEST_CASE("shadeUniform darkens evenly and brightens near lights") {
     CHECK(shadeUniform(28.0f, {2000.0f, 0.0f, 0.0f}, lights) == doctest::Approx(3.0f / 31.0f));
 }
 
-TEST_CASE("hazeShare is clear inside and full at the edge of the map") {
-    using mm6r::Vec2;
-    using mm6r::assets::hazeShare;
-    using mm6r::assets::kHazeWidth;
-    constexpr float kEdge = mm6r::assets::kMapEdge;
-    CHECK(kEdge == doctest::Approx(32768.0f));
-    CHECK(hazeShare(Vec2(0.0f)) == doctest::Approx(0.0f));
-    CHECK(hazeShare({kEdge - kHazeWidth, 0.0f}) == doctest::Approx(0.0f));
-    CHECK(hazeShare({0.0f, -(kEdge - (kHazeWidth / 2.0f))}) == doctest::Approx(0.5f)); // smooth, halfway
-    CHECK(hazeShare({kEdge - (kHazeWidth / 4.0f), 0.0f}) == doctest::Approx(0.84375f));
-    CHECK(hazeShare({kEdge, 100.0f}) == doctest::Approx(1.0f));
-    CHECK(hazeShare({-kEdge * 2.0f, 0.0f}) == doctest::Approx(1.0f)); // the sea beyond
-    // The nearer edge counts: a corner is no hazier than its sides.
-    CHECK(hazeShare({kEdge - kHazeWidth, kEdge - kHazeWidth}) == doctest::Approx(0.0f));
+TEST_CASE("fogShare is clear near the eye and full far off") {
+    using mm6r::assets::fogShare;
+    using mm6r::assets::kFogEnd;
+    using mm6r::assets::kFogStart;
+    CHECK(fogShare(0.0f) == doctest::Approx(0.0f));
+    CHECK(fogShare(kFogStart) == doctest::Approx(0.0f));
+    CHECK(fogShare((kFogStart + kFogEnd) / 2.0f) == doctest::Approx(0.5f)); // smooth, halfway
+    CHECK(fogShare(kFogEnd - ((kFogEnd - kFogStart) / 4.0f)) == doctest::Approx(0.84375f));
+    CHECK(fogShare(kFogEnd) == doctest::Approx(1.0f));
+    CHECK(fogShare(kFogEnd * 10.0f) == doctest::Approx(1.0f));
+    // Full from where the party may walk (22528 from the middle) to the map's
+    // edge (32768).
+    CHECK(kFogEnd <= 32768.0f - 22528.0f);
 }

@@ -59,8 +59,8 @@ public:
     }
 
 private:
-    // x: the edge of an outdoor map, y: the width of the haze within it.
-    static constexpr std::array<float, 4> kHazeEdge{assets::kMapEdge, assets::kHazeWidth, 0.0f, 0.0f};
+    // x: where the fog starts, y: where it is full (assets::fogShare).
+    static constexpr std::array<float, 4> kHazeEdge{assets::kFogStart, assets::kFogEnd, 0.0f, 0.0f};
 
     bgfx::UniformHandle m_lighting;
     bgfx::UniformHandle m_lights;
