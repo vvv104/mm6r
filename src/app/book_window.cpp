@@ -39,10 +39,8 @@ constexpr float kValueX = 169.0f;
 constexpr float kFirstRow = 59.0f + kCover;
 constexpr float kRowStep = 44.0f;
 constexpr Vec2 kTitleMiddle{229.0f, 36.0f + kCover};
-// The pages in the book's picture, the stacks of their edges at the right and
-// the bottom with them; the cover round them is not.
-constexpr Vec2 kPagesAt{0.0f, 4.0f + kCover};
-constexpr Vec2 kPagesSize{421.0f, 327.0f};
+// The way out, the original's tab, where it has it (360, 332 of its screen).
+constexpr Vec2 kExit{352.0f, 324.0f + kCover};
 // Where the original lays its pages of texts out (measured on its screen, the
 // book at 8, 8: the picture as that of time; the first line's top at 48, 69,
 // its letters' ink 4 lower; a line every 15; lines up to 360 wide; after an
@@ -168,6 +166,9 @@ std::unique_ptr<BookWindow> BookWindow::open(const assets::AssetCatalog& catalog
     std::unique_ptr<BookWindow> window(new BookWindow());
     window->m_catalog = &catalog;
     window->m_book = render::Texture(whole, render::Texture::Filter::Linear);
+    if (auto exit = catalog.icon("TABEXIT")) {
+        window->m_exit = render::Texture(exit.value(), render::Texture::Filter::Linear);
+    }
     window->m_text = assets::FontAtlas::build(text.value());
     window->m_title = assets::FontAtlas::build(title.value());
     window->m_textTexture = render::Texture(window->m_text->image(), render::Texture::Filter::Point);
@@ -249,6 +250,7 @@ void BookWindow::drawTime(render::Canvas& canvas, IVec2 viewport, const TimePage
         canvas.draw(texture, quad);
     };
     draw(m_book, {0.0f, 0.0f});
+    drawExit(canvas);
     if (const auto* picture = icon("TIME_BG")) {
         draw(*picture, kPicture);
     }
@@ -291,9 +293,21 @@ std::optional<Vec2> BookWindow::mapPlaceAt(Vec2 point, const MapPage& page) cons
     return mapPlaceOf(fraction, m_view, rules);
 }
 
-bool BookWindow::onPages(Vec2 point) const noexcept {
-    const Vec2 at = m_position + (kPagesAt * m_scale);
-    const Vec2 size = kPagesSize * m_scale;
+void BookWindow::drawExit(render::Canvas& canvas) const {
+    if (!m_exit.valid()) {
+        return;
+    }
+    const std::array<render::Canvas::Quad, 1> quad{
+        {{.position = m_position + (kExit * m_scale), .size = Vec2(m_exit.size()) * m_scale}}};
+    canvas.draw(m_exit, quad);
+}
+
+bool BookWindow::exitAt(Vec2 point) const noexcept {
+    if (!m_exit.valid()) {
+        return false;
+    }
+    const Vec2 at = m_position + (kExit * m_scale);
+    const Vec2 size = Vec2(m_exit.size()) * m_scale;
     return point.x >= at.x && point.y >= at.y && point.x < at.x + size.x && point.y < at.y + size.y;
 }
 
@@ -371,6 +385,7 @@ void BookWindow::drawMap(render::Canvas& canvas, IVec2 viewport, const MapPage& 
         canvas.draw(texture, quad, ink);
     };
     draw(m_book, {0.0f, 0.0f});
+    drawExit(canvas);
 
     // The map: made anew when what it shows changes, at the original's pixels
     // times the whole part of the scale (what is seen in part every other
@@ -547,6 +562,7 @@ void BookWindow::drawText(render::Canvas& canvas, IVec2 viewport, const TextPage
         canvas.draw(texture, quad);
     };
     draw(m_book, {0.0f, 0.0f});
+    drawExit(canvas);
     if (const auto* picture = page.picture.empty() ? nullptr : icon(page.picture)) {
         draw(*picture, kPicture);
     }

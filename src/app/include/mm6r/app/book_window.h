@@ -133,10 +133,9 @@ public:
     // as far as the party has seen it (the rest black, what is seen in part
     // every other pixel), the party's arrow (MAPDIR, white as on the minimap), the buttons.
     void drawMap(render::Canvas& canvas, IVec2 viewport, const MapPage& page);
-    // Whether `point` (pixels) is on the book's pages (the stacks of their
-    // edges with them, not the cover round them) as last drawn: a click there
-    // keeps the book open, on any page.
-    [[nodiscard]] bool onPages(Vec2 point) const noexcept;
+    // Whether `point` (pixels) is on the way out (the original's tab,
+    // TABEXIT) as last drawn: a click there closes the book.
+    [[nodiscard]] bool exitAt(Vec2 point) const noexcept;
     // The button under `point` (pixels) as last drawn.
     [[nodiscard]] std::optional<MapButton> mapButtonAt(Vec2 point) const noexcept;
     // The place of the map (x, y in map units) under `point` (pixels) of its
@@ -148,9 +147,12 @@ public:
 private:
     BookWindow() = default;
     const render::Texture* icon(const std::string& name);
+    // The way out over the book as last placed.
+    void drawExit(render::Canvas& canvas) const;
 
     const assets::AssetCatalog* m_catalog = nullptr;
     render::Texture m_book;                   // its picture, the cover above the pages made whole
+    render::Texture m_exit;                   // TABEXIT, the way out
     std::optional<assets::FontAtlas> m_text;  // Book.FNT
     std::optional<assets::FontAtlas> m_title; // Book2.FNT
     std::optional<assets::FontAtlas> m_note;  // Autonote.FNT
