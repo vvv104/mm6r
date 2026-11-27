@@ -6,8 +6,10 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <map>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace mm6r::rules {
@@ -62,10 +64,12 @@ struct TempleRules {
 [[nodiscard]] bool offersHealing(const TempleRules& rules, std::uint32_t house, const Character& character,
                                  int fullHitPoints, int fullSpellPoints) noexcept;
 
-// Heals `character` at the temple `house`: every condition but those it
-// keeps, and HP and SP to full unless one it keeps is set.
-void heal(const TempleRules& rules, std::uint32_t house, Character& character, int fullHitPoints,
-          int fullSpellPoints) noexcept;
+// Heals `character` at the temple `house` at once (read from the exe):
+// every condition but those it keeps, then HP and SP to full, as full as
+// they are without those conditions (`fullPoints`: HP and SP), unless one
+// it keeps is set.
+void heal(const TempleRules& rules, std::uint32_t house, Character& character,
+          const std::function<std::pair<int, int>(const Character&)>& fullPoints);
 
 // What a donation costs at a temple of `multiplier`.
 [[nodiscard]] int donationPrice(double multiplier) noexcept;

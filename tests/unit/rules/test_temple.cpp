@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <ostream>
+#include <utility>
 
 using mm6r::rules::Character;
 using mm6r::rules::TempleRules;
@@ -51,6 +52,7 @@ TEST_CASE("temple: healing costs by the worst condition and the day it began, re
 
 TEST_CASE("temple: what each temple heals and offers, read from the exe") {
     const auto rules = mm6Temples();
+    const auto full = [](const mm6r::rules::Character&) { return std::pair{30, 10}; };
     // New Sorpigal's (69) heals the eradicated not: it offers nothing while so.
     auto eradicated = hurt();
     eradicated.conditions[kAfraid] = 1;
@@ -59,9 +61,18 @@ TEST_CASE("temple: what each temple heals and offers, read from the exe") {
     // Temple Stone (70) heals everything.
     CHECK(offersHealing(rules, 70, eradicated, 30, 10));
     auto healed = eradicated;
-    heal(rules, 70, healed, 30, 10);
+    heal(rules, 70, healed, full);
     CHECK(mm6r::rules::worstCondition(healed) == mm6r::rules::kConditions);
     CHECK(healed.hitPoints == 30);
+    // At once: HP and SP as full as they are once the conditions are gone
+    // (the afraid have fewer here).
+    auto afraid = hurt();
+    afraid.conditions[kAfraid] = 1;
+    heal(rules, 70, afraid, [](const mm6r::rules::Character& c) {
+        return c.conditions[kAfraid] != 0 ? std::pair{20, 5} : std::pair{30, 10};
+    });
+    CHECK(afraid.hitPoints == 30);
+    CHECK(afraid.spellPoints == 10);
     // Nothing to heal: nothing offered.
     auto well = hurt();
     well.hitPoints = 30;
@@ -74,7 +85,7 @@ TEST_CASE("temple: what each temple heals and offers, read from the exe") {
     dead.conditions[kAfraid] = 1;
     dead.conditions[kDead] = 1;
     CHECK(offersHealing(rules, 78, dead, 30, 10));
-    heal(rules, 78, dead, 30, 10);
+    heal(rules, 78, dead, full);
     CHECK(dead.conditions[kAfraid] == 0);
     CHECK(dead.conditions[kDead] == 1);
     CHECK(dead.hitPoints == 10);

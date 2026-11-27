@@ -1031,9 +1031,11 @@ void InGame::templeService(Choice::Service service) {
     party.gold -= price;
     if (service == Choice::Service::Heal) {
         auto& character = party.characters[m_world.selected()];
-        const auto effects =
-            rules::collectEffects(m_characterRules, m_maps->items(), character, m_world.clock().date().year);
-        rules::heal(m_temples, house->number, character, effects.fullHitPoints, effects.fullSpellPoints);
+        rules::heal(m_temples, house->number, character, [this](const rules::Character& healed) {
+            const auto effects =
+                rules::collectEffects(m_characterRules, m_maps->items(), healed, m_world.clock().date().year);
+            return std::pair{effects.fullHitPoints, effects.fullSpellPoints};
+        });
     } else {
         party.reputation = rules::donatedReputation(m_temples, house->number, party.reputation);
     }

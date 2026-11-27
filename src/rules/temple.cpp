@@ -103,8 +103,8 @@ bool offersHealing(const TempleRules& rules, std::uint32_t house, const Characte
     return listed(rules.healsEverything, house) || !set(character, rules.refusedWhile);
 }
 
-void heal(const TempleRules& rules, std::uint32_t house, Character& character, int fullHitPoints,
-          int fullSpellPoints) noexcept {
+void heal(const TempleRules& rules, std::uint32_t house, Character& character,
+          const std::function<std::pair<int, int>(const Character&)>& fullPoints) {
     const auto& keeps = kept(rules, house);
     bool stays = false;
     for (std::size_t c = 0; c < character.conditions.size(); ++c) {
@@ -115,8 +115,9 @@ void heal(const TempleRules& rules, std::uint32_t house, Character& character, i
         }
     }
     if (!stays) {
-        character.hitPoints = fullHitPoints;
-        character.spellPoints = fullSpellPoints;
+        const auto [hitPoints, spellPoints] = fullPoints(character);
+        character.hitPoints = hitPoints;
+        character.spellPoints = spellPoints;
     }
 }
 
