@@ -3,8 +3,11 @@
 #include "mm6r/assets/outdoor_lighting.h"
 #include "mm6r/assets/outdoor_mesh.h"
 #include "mm6r/assets/texture_flow.h"
+#include "mm6r/data/odm.h"
 #include "mm6r/render/portal_visibility.h"
 
+#include <algorithm>
+#include <cmath>
 #include <string_view>
 #include <utility>
 
@@ -59,16 +62,15 @@ core::Result<std::unique_ptr<SpriteBillboards>> createBillboards(const assets::A
 MapView::~MapView() = default;
 
 core::Result<std::unique_ptr<MapView>> MapView::createOutdoor(const assets::AssetCatalog& catalog,
-                                                              const data::OutdoorMapFiles& map,
-                                                              std::span<const assets::Neighbour> neighbours,
-                                                              float edge, float wrap) {
+                                                              const data::OutdoorMapFiles& map, float edge) {
     std::unique_ptr<MapView> view(new MapView(catalog));
     TextureCache cache(catalog);
-    const auto placed = assets::joinedMaps(map.geometry, neighbours, edge, wrap);
-    view->m_fog = !neighbours.empty();
-    view->m_fogEdge = Vec2(edge, assets::kJoinDepth);
+    constexpr float kTerrainHalf =
+        static_cast<float>(data::kOdmCells) * static_cast<float>(data::kOdmCellSize) / 2.0f;
+    view->m_fog = edge > 0.0f && edge < kTerrainHalf;
+    view->m_fogEdge = Vec2(edge, kTerrainHalf - edge);
     view->m_mesh = assets::buildOutdoorMesh(
-        placed, catalog.tiles(), [&cache](std::string_view texture) { return cache.size(texture); },
+        map.geometry, catalog.tiles(), [&cache](std::string_view texture) { return cache.size(texture); },
         &catalog.textureFrames());
     auto scene = createScene(view->m_mesh, cache);
     if (!scene) {
@@ -88,10 +90,13 @@ core::Result<std::unique_ptr<MapView>> MapView::createOutdoor(const assets::Asse
     }
     view->m_sprites = assets::buildOutdoorSprites(map.geometry, &map.state, catalog.decorations(),
                                                   catalog.monsters(), catalog.frames());
-    // Not those in its band where a neighbour lies.
-    std::erase_if(view->m_sprites, [&placed](const auto& sprite) {
-        return !assets::keeps(placed.front(), Vec2(sprite.position));
-    });
+    // None in the fog beyond the line the party crosses (they would show pale
+    // against the sky).
+    if (view->m_fog) {
+        std::erase_if(view->m_sprites, [edge](const auto& sprite) {
+            return std::max(std::abs(sprite.position.x), std::abs(sprite.position.y)) > edge;
+        });
+    }
     view->m_drawList = view->m_sprites;
     if (auto billboards = createBillboards(catalog)) {
         view->m_billboards = std::move(billboards).value();

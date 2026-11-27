@@ -4,7 +4,6 @@
 #include "mm6r/assets/indoor_lighting.h"
 #include "mm6r/assets/indoor_mesh.h"
 #include "mm6r/assets/indoor_sprites.h"
-#include "mm6r/assets/outdoor_mesh.h"
 #include "mm6r/core/result.h"
 #include "mm6r/core/types.h"
 #include "mm6r/data/map_files.h"
@@ -43,12 +42,11 @@ struct MapViewOptions {
 // whole life.
 class MapView {
 public:
-    // Outdoors with `neighbours` (assets::joinedMaps): their terrain round the
-    // map, joined at `edge`, each `wrap` from the next; the map is cut where
-    // they lie, its decorations too.
+    // Outdoors with a fog beyond `edge` (the line the party crosses to the
+    // next map, rules::Travel; 0: none), full at the end of the terrain, and
+    // no decorations there.
     static core::Result<std::unique_ptr<MapView>>
-    createOutdoor(const assets::AssetCatalog& catalog, const data::OutdoorMapFiles& map,
-                  std::span<const assets::Neighbour> neighbours = {}, float edge = 0.0f, float wrap = 0.0f);
+    createOutdoor(const assets::AssetCatalog& catalog, const data::OutdoorMapFiles& map, float edge = 0.0f);
     static core::Result<std::unique_ptr<MapView>> createIndoor(const assets::AssetCatalog& catalog,
                                                                const data::IndoorMapFiles& map);
     ~MapView();
@@ -116,7 +114,7 @@ private:
     std::unique_ptr<IndoorScene> m_scene;
     std::unique_ptr<OutdoorBackground> m_background; // outdoors, if its textures load
     std::unique_ptr<SpriteBillboards> m_billboards;
-    // Outdoors with neighbours: the fog over them, from the edge to the depth.
+    // Outdoors: the fog beyond the edge, as deep as the rest of the terrain.
     bool m_fog = false;
     Vec2 m_fogEdge{0.0f, 1.0f};
     Vec2 m_cloudFlow{0.0f}; // textures per second

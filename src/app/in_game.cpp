@@ -1,8 +1,6 @@
 #include "mm6r/app/in_game.h"
 
 #include "mm6r/assets/outdoor_mesh.h"
-#include "mm6r/core/log.h"
-#include "mm6r/game/outdoor_grid.h"
 #include "mm6r/render/renderer.h"
 #include "mm6r/ui/character_model.h"
 #include "mm6r/ui/coloured_text.h"
@@ -1025,41 +1023,10 @@ bool InGame::handleCharacterWindow(const platform::Event& event) {
 }
 
 core::Result<void> InGame::showMap() {
-    // Outdoors the neighbouring maps' terrain round the map (05-rendering.md).
-    std::vector<data::OutdoorMapFiles> neighbourFiles;
-    std::vector<assets::Neighbour> neighbours;
-    if (m_world.outdoor() != nullptr) {
-        constexpr std::size_t kAround = 8;
-        neighbourFiles.reserve(kAround); // the neighbours point into it
-        for (int north = -1; north <= 1; ++north) {
-            for (int east = -1; east <= 1; ++east) {
-                if (east == 0 && north == 0) {
-                    continue;
-                }
-                const auto name = game::neighbourMap(m_world.mapFile(), {.east = east, .north = north});
-                if (!name) {
-                    continue;
-                }
-                if (auto files = m_maps->outdoor(
-                        std::string_view(*name).substr(0, name->size() - std::string_view(".odm").size()))) {
-                    neighbourFiles.push_back(std::move(files).value());
-                    neighbours.push_back(
-                        {.step = IVec2(east, north), .map = &neighbourFiles.back().geometry});
-                } else {
-                    core::logger("app")->warn("neighbour {} not drawn: {} {}", *name, files.error().message,
-                                              files.error().context);
-                }
-            }
-        }
-    }
-    const auto& travel = m_world.travelRules();
-    if (m_world.outdoor() != nullptr) {
-        core::logger("app")->info("{} drawn with {} neighbours", m_world.mapFile(), neighbours.size());
-    }
-    auto view = m_world.outdoor() != nullptr
-                    ? render::MapView::createOutdoor(*m_catalog, *m_world.outdoor(), neighbours, travel.edge,
-                                                     travel.wrap)
-                    : render::MapView::createIndoor(*m_catalog, *m_world.indoor());
+    // Outdoors the fog beyond the line the party crosses (05-rendering.md).
+    auto view = m_world.outdoor() != nullptr ? render::MapView::createOutdoor(*m_catalog, *m_world.outdoor(),
+                                                                              m_world.travelRules().edge)
+                                             : render::MapView::createIndoor(*m_catalog, *m_world.indoor());
     if (!view) {
         return view.error();
     }

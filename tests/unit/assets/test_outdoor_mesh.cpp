@@ -2,7 +2,6 @@
 
 #include <doctest/doctest.h>
 
-#include <cmath>
 #include <numbers>
 #include <optional>
 #include <ostream>
@@ -23,9 +22,9 @@ namespace {
 OdmMap sampleMap() {
     OdmMap map;
     map.tileGroups = {{{0, 1}, {5, 2}, {3, 2}, {22, 2}}};
-    map.heights.assign(std::size_t{128} * 128, 0);
-    map.tiles.assign(std::size_t{128} * 128, 0); // tile 0 has no texture
-    map.attributes.assign(std::size_t{128} * 128, 0);
+    map.heights.assign(128 * 128, 0);
+    map.tiles.assign(128 * 128, 0); // tile 0 has no texture
+    map.attributes.assign(128 * 128, 0);
     map.heights[0] = 3;
     map.tiles[0] = 90; // first of group 0: tile 1
 
@@ -123,112 +122,6 @@ TEST_CASE("buildOutdoorMesh makes a textured quad per cell and the model faces")
 
     CHECK(mesh.boundsMax.z == doctest::Approx(400.0f));
     CHECK(mesh.invisibleTriangles.size() == 3); // the trigger, kept apart
-}
-
-TEST_CASE("buildOutdoorMesh places maps side by side and cuts each to what it keeps") {
-    auto west = sampleMap();
-    west.tiles[126] = 90; // a grass cell in the north-east corner too: x 31744..32256
-    auto east = sampleMap();
-    const std::vector<mm6r::assets::PlacedMap> maps{
-        // The west map without its band beyond x 22528, where the east map is.
-        {.map = &west, .keepMax = {22528.0f, 1.0e9f}},
-        {.map = &east, .offset = {45056.0f, 0.0f}, .keepMin = {-22528.0f, -1.0e9f}},
-    };
-    const auto mesh = buildOutdoorMesh(maps, tiles(), sizes);
-    REQUIRE(mesh.batches.size() == 2);
-    const auto& grass = mesh.batches[0];
-    CHECK(grass.texture == "grass");
-    // The west map's north-west cell; its north-east one is cut; the east
-    // map's north-west cell is beyond its kept part (x -32768 < -22528).
-    REQUIRE(grass.vertices.size() == 4);
-    CHECK(grass.vertices[0].x == doctest::Approx(-32768.0f));
-    // Both huts, the east one moved.
-    const auto& thatch = mesh.batches[1];
-    REQUIRE(thatch.vertices.size() == 6);
-    CHECK(thatch.vertices[3].x == doctest::Approx(45056.0f));
-    CHECK(thatch.vertices[4].x == doctest::Approx(45256.0f));
-    CHECK(thatch.vertices[4].y == doctest::Approx(0.0f));
-
-    // A neighbour of terrain only.
-    std::vector<mm6r::assets::PlacedMap> bare = maps;
-    bare[1].models = false;
-    const auto terrain = buildOutdoorMesh(bare, tiles(), sizes);
-    REQUIRE(terrain.batches.size() == 2);
-    CHECK(terrain.batches[1].vertices.size() == 3); // the west hut only
-}
-
-TEST_CASE("joinedMaps places the neighbours around, a band of each beyond the crossing lines") {
-    const OdmMap current;
-    const OdmMap east;
-    const OdmMap north;
-    const OdmMap northEast;
-    const std::vector<mm6r::assets::Neighbour> neighbours{
-        {.step = {1, 0}, .map = &east}, {.step = {0, 1}, .map = &north}, {.step = {1, 1}, .map = &northEast}};
-    const auto maps = mm6r::assets::joinedMaps(current, neighbours, 22528.0f, 45056.0f, 8192.0f);
-    REQUIRE(maps.size() == 4);
-    // The current map: with its buildings, cut on the east and the north, as
-    // it is on the west and the south (no neighbours there).
-    CHECK(maps[0].map == &current);
-    CHECK(maps[0].models);
-    CHECK(maps[0].offset == mm6r::Vec2(0.0f));
-    CHECK(maps[0].keepMax.x == doctest::Approx(22528.0f));
-    CHECK(maps[0].keepMax.y == doctest::Approx(22528.0f));
-    CHECK(maps[0].keepMin.x < -1.0e8f);
-    CHECK(maps[0].keepMin.y < -1.0e8f);
-    // The east one: terrain only, a band 8192 deep from its west crossing
-    // line, along the map and as high as the north band.
-    CHECK(maps[1].map == &east);
-    CHECK_FALSE(maps[1].models);
-    CHECK(maps[1].offset == mm6r::Vec2(45056.0f, 0.0f));
-    CHECK(maps[1].keepMin.x == doctest::Approx(-22528.0f));
-    CHECK(maps[1].keepMax.x == doctest::Approx(-22528.0f + 8192.0f));
-    CHECK(maps[1].keepMax.y == doctest::Approx(22528.0f));
-    CHECK(maps[1].keepMin.y < -1.0e8f);
-    // The north-east one: a corner 8192 square.
-    CHECK(maps[3].offset == mm6r::Vec2(45056.0f, 45056.0f));
-    CHECK(maps[3].keepMin.x == doctest::Approx(-22528.0f));
-    CHECK(maps[3].keepMax.x == doctest::Approx(-22528.0f + 8192.0f));
-    CHECK(maps[3].keepMin.y == doctest::Approx(-22528.0f));
-    CHECK(maps[3].keepMax.y == doctest::Approx(-22528.0f + 8192.0f));
-}
-
-TEST_CASE("buildOutdoorMesh bends a neighbour's terrain to meet the map beside it") {
-    // The map flat at 0, its east neighbour flat at 10 (320 units); grass
-    // everywhere.
-    OdmMap current = sampleMap();
-    current.models.clear();
-    current.heights.assign(std::size_t{128} * 128, 0);
-    current.tiles.assign(std::size_t{128} * 128, 90);
-    OdmMap east = current;
-    east.heights.assign(std::size_t{128} * 128, 10);
-    const std::vector<mm6r::assets::Neighbour> neighbours{{.step = {1, 0}, .map = &east}};
-    auto maps = mm6r::assets::joinedMaps(current, neighbours, 22528.0f, 45056.0f);
-    REQUIRE(maps.size() == 2);
-    CHECK(maps[1].fitTo == &current);
-    maps.erase(maps.begin()); // the neighbour alone
-    const auto mesh = buildOutdoorMesh(maps, tiles(), sizes);
-    REQUIRE(mesh.batches.size() == 1);
-    const auto heightAt = [&mesh](float x) {
-        for (const auto& v : mesh.batches[0].vertices) {
-            if (std::abs(v.x - x) < 1.0f) {
-                return v.z;
-            }
-        }
-        return -1.0f;
-    };
-    CHECK(heightAt(22528.0f) == doctest::Approx(0.0f));                   // on the edge: the map's
-    CHECK(heightAt(22528.0f + (4 * 512.0f)) == doctest::Approx(160.0f));  // halfway
-    CHECK(heightAt(22528.0f + (8 * 512.0f)) == doctest::Approx(320.0f));  // its own
-    CHECK(heightAt(22528.0f + (12 * 512.0f)) == doctest::Approx(320.0f)); // within the band
-}
-
-TEST_CASE("keeps tells what part of a placed map is kept") {
-    const mm6r::assets::PlacedMap placed{.keepMin = {-22528.0f, -1.0e9f}, .keepMax = {22528.0f, 22528.0f}};
-    CHECK(mm6r::assets::keeps(placed, {0.0f, 0.0f}));
-    CHECK(mm6r::assets::keeps(placed, {22528.0f, 22528.0f}));
-    CHECK_FALSE(mm6r::assets::keeps(placed, {22600.0f, 0.0f}));
-    CHECK_FALSE(mm6r::assets::keeps(placed, {0.0f, 30000.0f}));
-    CHECK(mm6r::assets::keeps(placed, {0.0f, -30000.0f}));
 }
 
 TEST_CASE("buildOutdoorMesh puts water under shores and draws it first") {
