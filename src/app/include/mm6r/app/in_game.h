@@ -397,6 +397,8 @@ private:
     // The name of the current map (MapStats.txt): the dungeon the way out leaves.
     [[nodiscard]] std::string dungeonName() const;
     // "Roderick the Paladin: Good": a character's name, class and main condition.
+    // "<name> the <profession>" of a hireling or one of the street.
+    [[nodiscard]] std::string personHint(const game::Hireling& person) const;
     [[nodiscard]] std::string characterHint(const rules::Character& character) const;
     // Opens the book at `page`; at it already, closes it.
     void openBook(BookPage page);

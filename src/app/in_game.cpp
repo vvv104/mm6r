@@ -467,6 +467,13 @@ std::string InGame::pointedHint() const {
             sprite && sprite->sprite->kind != assets::SpritePlacement::Kind::Object &&
             sprite->distance < world.distance) {
             hint = sprite->sprite->hint;
+            // One of the street: their name and profession, "%s the %s"
+            // (the user's choice; the original names the monster).
+            if (const auto* person = sprite->sprite->kind == assets::SpritePlacement::Kind::Monster
+                                         ? m_world.streetPerson(sprite->sprite->monster)
+                                         : nullptr) {
+                hint = personHint(person->person);
+            }
         }
     }
     if (relativeMouse()) {
@@ -494,6 +501,15 @@ std::string InGame::pointedHint() const {
             const auto& characters = m_world.roster().characters;
             if (index < characters.size()) {
                 return characterHint(characters[index]);
+            }
+        }
+        // A hireling's face: their name and profession (the user's choice).
+        constexpr std::string_view kTalk = "hireling.talk.";
+        if (command.starts_with(kTalk)) {
+            const auto place = static_cast<std::size_t>(command.back() - '0');
+            const auto& hirelings = m_world.roster().hirelings;
+            if (place < hirelings.size() && hirelings.at(place)) {
+                return personHint(*hirelings.at(place));
             }
         }
         for (const auto& named : kButtonTexts) {
@@ -590,6 +606,14 @@ std::string InGame::buildingHint(const game::World::Building& building) const {
 std::string InGame::dungeonName() const {
     const auto name = m_catalog->mapStats().nameOf(m_world.mapFile());
     return name ? std::string(*name) : m_world.mapFile();
+}
+
+std::string InGame::personHint(const game::Hireling& person) const {
+    const auto* profession = m_maps->professions().find(person.profession);
+    if (profession == nullptr || profession->name.empty()) {
+        return person.name;
+    }
+    return filled(m_maps->text().at(kOwnerText), {person.name, profession->name});
 }
 
 std::string InGame::characterHint(const rules::Character& character) const {
