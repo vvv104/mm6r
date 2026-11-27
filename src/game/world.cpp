@@ -989,7 +989,8 @@ World::Pointed World::pointed(Vec3 eye, Vec3 direction, float reach) const {
     // Any distance: across the largest map and more.
     constexpr float kAnyDistance = 1.0e6f;
     const auto target = targetAlong(eye, direction, kAnyDistance, reach);
-    Pointed out{.hint = std::nullopt, .distance = target.distance, .house = std::nullopt};
+    Pointed out{
+        .hint = std::nullopt, .distance = target.distance, .house = std::nullopt, .monster = target.monster.has_value()};
     if (target.item) {
         const auto* item = m_maps->items().find(m_ground[*target.item].item);
         if (item != nullptr && !item->name.empty()) {

@@ -1865,6 +1865,7 @@ TEST_CASE("World: the people of the street are talked to on a click, and one hir
     });
     REQUIRE(world.enter("d01.blv", {}).ok());
     REQUIRE(world.streetPerson(0) != nullptr);
+    CHECK(world.pointed({0.0f, 0.0f, 100.0f}, {1.0f, 0.0f, 0.0f}, 384.0f).monster); // its sprite says what
     CHECK(world.streetPerson(1) == nullptr); // a guard is no one of the street
     const Vec3 eye(0.0f, 0.0f, 100.0f);
     CHECK(world.act(eye, {1.0f, 0.0f, 0.0f}, 384.0f));

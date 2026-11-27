@@ -163,6 +163,7 @@ public:
         std::optional<std::string> hint;
         float distance = 0.0f;
         std::optional<std::uint32_t> house; // the house a door lets the party into
+        bool monster = false;               // a monster's column met first: its sprite says what
     };
     [[nodiscard]] Pointed pointed(Vec3 eye, Vec3 direction, float reach) const;
     // The buildings of the current outdoor map standing at `place` (map

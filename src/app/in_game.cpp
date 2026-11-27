@@ -467,7 +467,7 @@ std::string InGame::pointedHint() const {
     if (m_view && m_world.house() == nullptr) {
         if (const auto sprite = m_view->spriteAt(m_camera.position, direction);
             sprite && sprite->sprite->kind != assets::SpritePlacement::Kind::Object &&
-            sprite->distance < world.distance) {
+            (sprite->distance < world.distance || world.monster)) {
             hint = sprite->sprite->hint;
             // One of the street: their name and profession, "%s the %s"
             // (the user's choice; the original names the monster).
@@ -2545,7 +2545,8 @@ core::Result<void> InGame::update(float seconds) {
         const auto world = m_world.pointed(m_camera.position, direction, m_movement.reach);
         const auto sprite = m_view ? m_view->spriteAt(m_camera.position, direction) : std::nullopt;
         const bool talked = sprite && sprite->sprite->kind == assets::SpritePlacement::Kind::Monster &&
-                            sprite->distance <= m_movement.reach && sprite->distance < world.distance &&
+                            sprite->distance <= m_movement.reach &&
+                            (sprite->distance < world.distance || world.monster) &&
                             m_world.talkToStreet(sprite->sprite->monster);
         if (!talked) {
             m_world.act(m_camera.position, direction, m_movement.reach);
