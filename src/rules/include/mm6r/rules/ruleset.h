@@ -13,6 +13,7 @@
 #include "mm6r/rules/new_game.h"
 #include "mm6r/rules/party_creation.h"
 #include "mm6r/rules/portraits.h"
+#include "mm6r/rules/quick_reference.h"
 #include "mm6r/rules/rest.h"
 #include "mm6r/rules/shop.h"
 #include "mm6r/rules/street.h"
@@ -42,6 +43,7 @@ struct Ruleset {
     TempleRules temples;
     RestRules rest;
     TreasureGold treasureGold;
+    QuickReferenceRules quickReference;
     TavernRules tavern;
     HirelingRules hirelings;
     StreetRules street;

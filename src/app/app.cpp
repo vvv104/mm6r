@@ -230,6 +230,7 @@ int run(int argc, char** argv) {
     game.value()->setTemples(rules.temples);
     game.value()->setRest(rules.rest);
     game.value()->setTreasureGold(rules.treasureGold);
+    game.value()->setQuickReference(rules.quickReference);
     game.value()->setTavern(rules.tavern);
     game.value()->setHirelings(rules.hirelings);
     game.value()->setStreet(rules.street);

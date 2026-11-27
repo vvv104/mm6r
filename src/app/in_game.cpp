@@ -324,6 +324,16 @@ InGame::start(const assets::AssetCatalog& catalog, const game::MapSource& maps,
         game->m_partyPainter.emplace(catalog, *game->m_font, game->m_fontTexture);
     }
     {
+        const auto file = std::filesystem::path(MM6R_UI_DIR) / "layouts" / "quick_reference.json";
+        std::ifstream in(file, std::ios::binary);
+        const std::string text{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+        auto layout = ui::parseLayout(text, file.generic_string());
+        if (!layout) {
+            return layout.error();
+        }
+        game->m_quickReferenceLayout = std::move(layout).value();
+    }
+    {
         // The rest window, in its own font.
         const auto file = std::filesystem::path(MM6R_UI_DIR) / "layouts" / "rest.json";
         std::ifstream in(file, std::ios::binary);
@@ -415,7 +425,7 @@ void InGame::drawParty(IVec2 viewport) {
     // The gold's pile at the corner: the picture of the treasure the gold
     // would lie as (rules::goldPile), none without gold.
     if (const auto pile = rules::goldPile(m_treasureGold, m_world.roster().gold)) {
-        if (const auto* kind = m_maps->items().find(*pile)) {
+        if (const auto* kind = m_maps->items().find(static_cast<std::int32_t>(*pile))) {
             std::string picture = kind->picture;
             std::ranges::transform(picture, picture.begin(),
                                    [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
@@ -439,14 +449,15 @@ void InGame::drawParty(IVec2 viewport) {
     }
     // Under the character window only the map's name stays at the top: the
     // time, the map and the buttons would stick out from under it.
-    if (m_characterOpen) {
+    if (m_characterOpen || m_quickReferenceOpen) {
         for (const auto* key : {"hud.minimap", "hud.menu", "hud.hireling.0", "hud.hireling.1"}) {
             (*hud)[key].clear();
         }
     }
     // Under any window over the world (the character's, a book, a chest) the
     // buttons and the hirelings' faces go, as in houses (the user's choice).
-    if (m_characterOpen || m_bookOpen || m_rest != Rest::Closed || m_world.openedChest() != nullptr) {
+    if (m_characterOpen || m_bookOpen || m_rest != Rest::Closed || m_quickReferenceOpen ||
+        m_world.openedChest() != nullptr) {
         for (const auto* key : {"hud.outside", "hud.hireling.0", "hud.hireling.1"}) {
             (*hud)[key].clear();
         }
@@ -920,7 +931,9 @@ bool InGame::runCommand(std::string_view command) {
         openBook(BookPage::Time);
     } else if (command == "ui.rest") {
         openRest();
-    } else if (command == "ui.reference" || command == "ui.options" || command == "ui.spellbook") {
+    } else if (command == "ui.reference") {
+        m_quickReferenceOpen = true;
+    } else if (command == "ui.options" || command == "ui.spellbook") {
         if (m_characterWindow) {
             m_message = m_characterWindow->strings().get("ui.notYet");
             m_messageSeconds = kMessageSeconds;
@@ -929,6 +942,94 @@ bool InGame::runCommand(std::string_view command) {
         return false;
     }
     return true;
+}
+
+bool InGame::handleQuickReference(const platform::Event& event) {
+    using Type = platform::Event::Type;
+    m_controls.release(event);
+    // Exit and Escape close it; nothing else does anything (the exe's).
+    if (event.type == Type::KeyDown && event.key == platform::Key::Escape) {
+        m_quickReferenceOpen = false;
+    }
+    if (event.type == Type::MouseDown && event.button == platform::MouseButton::Left) {
+        if (const auto* button = ui::buttonAt(m_quickReferencePlaced, m_pointer);
+            button != nullptr && button->node->command == "qr.exit") {
+            m_quickReferenceOpen = false;
+        }
+    }
+    return true;
+}
+
+void InGame::drawQuickReference(IVec2 viewport) {
+    if (!m_quickReferenceLayout || !m_partyPainter || !m_characterWindow) {
+        return;
+    }
+    // GLOBAL.TXT (read from the exe): the rows' labels — Name, then Level,
+    // Class, HP, SP, AC, Attack, Dmg, Shoot, Dmg, Skills, Points, Cond, QSpell;
+    // Reputation and Fame.
+    constexpr std::size_t kNameLabel = 149;
+    constexpr std::array<std::size_t, 13> kRowLabels{131, 41, 107, 209, 0,  18, 66,
+                                                     203, 66, 205, 168, 45, 170};
+    constexpr std::size_t kReputationLabel = 180;
+    constexpr std::size_t kFameLabel = 84;
+    constexpr int kLowPercent = 25; // as the character window (open-questions.md)
+    const auto& text = m_maps->text();
+    const auto& party = m_world.roster();
+    const int year = m_world.clock().date().year;
+    const ui::CharacterTexts texts{.global = &text,
+                                   .classNames = m_maps->classNames(),
+                                   .strings = &m_characterWindow->strings(),
+                                   .bodies = m_creationRules.bodies,
+                                   .bareArms = m_creationRules.bareArms,
+                                   .awards = &m_maps->awards()};
+    std::map<std::string, std::string, std::less<>> values;
+    values["qr.label.name"] = std::string(text.at(kNameLabel));
+    for (std::size_t k = 0; k < kRowLabels.size(); ++k) {
+        values[std::format("qr.label.{}", k)] = std::string(text.at(kRowLabels.at(k)));
+    }
+    std::array<ui::Bindings, 4> characters;
+    std::int64_t experience = 0;
+    for (std::size_t n = 0; n < party.characters.size(); ++n) {
+        const auto& character = party.characters.at(n);
+        experience += character.experience;
+        characters.at(n) =
+            ui::characterBindings(m_characterRules, m_maps->items(), character, year, texts, kLowPercent);
+        const auto effects = rules::collectEffects(m_characterRules, m_maps->items(), character, year);
+        // The skills known (all of them: the exe stops a skill short, a bug).
+        const auto skills =
+            std::ranges::count_if(character.skills, [](const auto& s) { return s.level > 0; });
+        values[std::format("c{}.skills", n)] = std::to_string(skills);
+        // Green while an item raises the level or the character may train.
+        const auto level = static_cast<std::int64_t>(character.level);
+        const bool trains = character.experience >= m_trade.trainingExperience * level * (level + 1) / 2;
+        values[std::format("c{}.level.colour", n)] =
+            effects.level > effects.baseLevel || trains ? "higher" : "";
+        values[std::format("c{}.points.state", n)] = character.skillPoints != 0 ? "some" : "";
+        values[std::format("c{}.condition.severity", n)] =
+            effects.condition ? rules::conditionSeverity(m_quickReference, *effects.condition)
+                              : std::string();
+    }
+    const int reputation = streetPartyReputation();
+    values["qr.reputation"] = std::format("{}:", text.at(kReputationLabel));
+    values["qr.reputationWord"] =
+        std::string(text.at(static_cast<std::size_t>(rules::reputationWordRow(m_street, reputation))));
+    values["qr.reputation.state"] = rules::reputationState(m_quickReference, reputation);
+    values["qr.fame"] = std::format("{}: {}", text.at(kFameLabel), experience / m_street.fameDivisor);
+    const ui::Bindings bindings = [&values,
+                                   &characters](std::string_view path) -> std::optional<std::string> {
+        if (const auto found = values.find(path); found != values.end()) {
+            return found->second;
+        }
+        // c<n>.<key>: the character's own (ui::characterBindings).
+        if (path.size() > 3 && path[0] == 'c' && path[2] == '.' && path[1] >= '0' && path[1] <= '3') {
+            return characters.at(static_cast<std::size_t>(path[1] - '0'))(path.substr(3));
+        }
+        return std::nullopt;
+    };
+    const Vec2 screen(static_cast<float>(viewport.x), static_cast<float>(viewport.y));
+    const float scale = screen.y / kFrameHeight;
+    m_quickReferencePlaced = ui::arrange(*m_quickReferenceLayout, Vec2(0.0f), screen, scale, bindings);
+    m_partyPainter->draw(*m_canvas, m_quickReferencePlaced, scale, m_characterWindow->strings(), bindings);
 }
 
 void InGame::openRest() {
@@ -2627,7 +2728,8 @@ Vec3 InGame::pointed() const {
 
 bool InGame::relativeMouse() const {
     return m_controls.freeLook() && !m_creation && !m_characterOpen && !m_bookOpen &&
-           m_rest == Rest::Closed && m_world.house() == nullptr && m_world.openedChest() == nullptr;
+           m_rest == Rest::Closed && !m_quickReferenceOpen && m_world.house() == nullptr &&
+           m_world.openedChest() == nullptr;
 }
 
 void InGame::drawCrosshair(IVec2 viewport) {
@@ -2691,6 +2793,9 @@ bool InGame::handleEvent(const platform::Event& event) {
     }
     if (m_characterOpen && m_characterWindow) {
         return handleCharacterWindow(event);
+    }
+    if (m_quickReferenceOpen) {
+        return handleQuickReference(event);
     }
     if (m_rest != Rest::Closed) {
         return handleRest(event);
@@ -2900,7 +3005,8 @@ core::Result<void> InGame::update(float seconds) {
     // Time stands still in houses but training halls and while a window is
     // open (08).
     m_world.setPaused(game::World::Pause::House, inside && m_world.house()->type != kTrainingHall);
-    m_world.setPaused(game::World::Pause::Window, m_characterOpen || m_bookOpen || m_rest != Rest::Closed);
+    m_world.setPaused(game::World::Pause::Window,
+                      m_characterOpen || m_bookOpen || m_rest != Rest::Closed || m_quickReferenceOpen);
     stepRest(seconds);
     // Action acts on what the pointer (in free look, the cross) is on; the
     // casts at it wait for the spells (M8): their presses are let go.
@@ -3011,7 +3117,8 @@ core::Result<void> InGame::update(float seconds) {
     // The hint of what the cross in the middle (free look) or the pointer is
     // on, and the texts events showed, each for a few seconds.
     // Nothing of the world is pointed at through a window over it.
-    m_hint = m_characterOpen || m_bookOpen || m_rest != Rest::Closed ? std::string() : pointedHint();
+    m_hint = m_characterOpen || m_bookOpen || m_rest != Rest::Closed || m_quickReferenceOpen ? std::string()
+                                                                                             : pointedHint();
     // The pointer on a button of the book of the map: what it does.
     if (m_bookOpen && m_book && m_bookPage == BookPage::Map) {
         if (const auto button = m_book->mapButtonAt(m_pointer)) {
@@ -3176,7 +3283,7 @@ void InGame::draw(IVec2 viewport, IVec2 origin) {
             m_view->draw(m_camera, viewport, m_mapSeconds, m_world.clock().hour(), m_options);
         }
         // The map at the top right, under the gold; outdoors only for now.
-        if (m_minimap && m_world.outdoor() != nullptr && !m_characterOpen) {
+        if (m_minimap && m_world.outdoor() != nullptr && !m_characterOpen && !m_quickReferenceOpen) {
             constexpr float kRadius = 56.0f;
             constexpr float kMargin = 6.0f;
             const float scale = static_cast<float>(viewport.y) / kFrameHeight;
@@ -3187,7 +3294,7 @@ void InGame::draw(IVec2 viewport, IVec2 origin) {
         }
         // The clock at the top left, as large as the map; outdoors and in.
         // The clock stays over the rest window: its hands run as the time passes.
-        if (m_clockDial && !m_characterOpen && !m_bookOpen) {
+        if (m_clockDial && !m_characterOpen && !m_bookOpen && !m_quickReferenceOpen) {
             constexpr float kRadius = 56.0f;
             constexpr float kMargin = 6.0f;
             const float scale = static_cast<float>(viewport.y) / kFrameHeight;
@@ -3208,9 +3315,12 @@ void InGame::draw(IVec2 viewport, IVec2 origin) {
             drawCrosshair(viewport);
         }
     }
-    // The rest window over the world, under the party.
+    // The rest window and the Quick Reference over the world, under the party.
     if (m_rest != Rest::Closed) {
         drawRest(viewport);
+    }
+    if (m_quickReferenceOpen) {
+        drawQuickReference(viewport);
     }
     // The book under the party: the line of hints over the faces shows on it.
     if (m_bookOpen && m_book) {

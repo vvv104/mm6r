@@ -29,6 +29,8 @@
 #include "mm6r/rules/movement.h"
 #include "mm6r/rules/new_game.h"
 #include "mm6r/rules/portraits.h"
+#include "mm6r/rules/quick_reference.h"
+#include "mm6r/rules/rest.h"
 #include "mm6r/rules/shop.h"
 #include "mm6r/rules/spells.h"
 #include "mm6r/rules/tavern.h"
@@ -77,6 +79,8 @@ public:
     void setTemples(rules::TempleRules temples) { m_temples = std::move(temples); }
     // The gold's pile at the corner by how much there is (rules/treasure_gold.h).
     void setTreasureGold(rules::TreasureGold gold) { m_treasureGold = std::move(gold); }
+    // The Quick Reference window's colours (rules/quick_reference.h).
+    void setQuickReference(rules::QuickReferenceRules rules) { m_quickReference = std::move(rules); }
     // Resting (rules/rest.h): the rest window (06).
     void setRest(const rules::RestRules& rest) {
         m_restRules = rest;
@@ -334,7 +338,12 @@ private:
     float m_restPressedSeconds = 0.0f;
     rules::RestRules m_restRules;
     rules::TreasureGold m_treasureGold;
-    std::optional<assets::FontAtlas> m_restFont; // create.fnt
+    // The Quick Reference window (06): the four characters at a glance.
+    bool m_quickReferenceOpen = false;
+    rules::QuickReferenceRules m_quickReference;
+    std::optional<ui::Node> m_quickReferenceLayout; // ui/layouts/quick_reference.json
+    std::vector<ui::Placed> m_quickReferencePlaced; // as last drawn
+    std::optional<assets::FontAtlas> m_restFont;    // create.fnt
     render::Texture m_restFontTexture;
     std::optional<ui::Node> m_restLayout; // ui/layouts/rest.json
     std::optional<ui::Painter> m_restPainter;
@@ -420,6 +429,9 @@ private:
     void restCommand(std::string_view command);
     void stepRest(float seconds);
     void drawRest(IVec2 viewport);
+    // The Quick Reference window: its events (Exit and Escape close it) and its drawing.
+    bool handleQuickReference(const platform::Event& event);
+    void drawQuickReference(IVec2 viewport);
     // Everyone asleep (from now) or awake.
     void sleepParty(bool asleep);
     bool handleBook(const platform::Event& event);
