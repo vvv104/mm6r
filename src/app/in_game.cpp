@@ -1,6 +1,8 @@
 #include "mm6r/app/in_game.h"
 
 #include "mm6r/assets/outdoor_mesh.h"
+#include "mm6r/core/log.h"
+#include "mm6r/game/outdoor_grid.h"
 #include "mm6r/render/renderer.h"
 #include "mm6r/ui/character_model.h"
 #include "mm6r/ui/coloured_text.h"
@@ -1023,8 +1025,41 @@ bool InGame::handleCharacterWindow(const platform::Event& event) {
 }
 
 core::Result<void> InGame::showMap() {
-    auto view = m_world.outdoor() != nullptr ? render::MapView::createOutdoor(*m_catalog, *m_world.outdoor())
-                                             : render::MapView::createIndoor(*m_catalog, *m_world.indoor());
+    // Outdoors the neighbouring maps' terrain round the map (05-rendering.md).
+    std::vector<data::OutdoorMapFiles> neighbourFiles;
+    std::vector<assets::Neighbour> neighbours;
+    if (m_world.outdoor() != nullptr) {
+        constexpr std::size_t kAround = 8;
+        neighbourFiles.reserve(kAround); // the neighbours point into it
+        for (int north = -1; north <= 1; ++north) {
+            for (int east = -1; east <= 1; ++east) {
+                if (east == 0 && north == 0) {
+                    continue;
+                }
+                const auto name = game::neighbourMap(m_world.mapFile(), {.east = east, .north = north});
+                if (!name) {
+                    continue;
+                }
+                if (auto files = m_maps->outdoor(
+                        std::string_view(*name).substr(0, name->size() - std::string_view(".odm").size()))) {
+                    neighbourFiles.push_back(std::move(files).value());
+                    neighbours.push_back(
+                        {.step = IVec2(east, north), .map = &neighbourFiles.back().geometry});
+                } else {
+                    core::logger("app")->warn("neighbour {} not drawn: {} {}", *name, files.error().message,
+                                              files.error().context);
+                }
+            }
+        }
+    }
+    const auto& travel = m_world.travelRules();
+    if (m_world.outdoor() != nullptr) {
+        core::logger("app")->info("{} drawn with {} neighbours", m_world.mapFile(), neighbours.size());
+    }
+    auto view = m_world.outdoor() != nullptr
+                    ? render::MapView::createOutdoor(*m_catalog, *m_world.outdoor(), neighbours, travel.edge,
+                                                     travel.wrap)
+                    : render::MapView::createIndoor(*m_catalog, *m_world.indoor());
     if (!view) {
         return view.error();
     }
@@ -1248,8 +1283,9 @@ std::vector<InGame::Choice> InGame::choices() const {
             list.push_back({.label = std::string(text.at(kBegText)), .street = Choice::Street::Beg});
             list.push_back({.label = std::string(text.at(kThreatText)), .street = Choice::Street::Threat});
             const int price = rules::bribePrice(m_street, streetDiplomacy(), m_world.roster().bribes);
-            list.push_back({.label = std::format("{} {} {}", text.at(kBribeText), price, text.at(kGoldWordText)),
-                            .street = Choice::Street::Bribe});
+            list.push_back(
+                {.label = std::format("{} {} {}", text.at(kBribeText), price, text.at(kGoldWordText)),
+                 .street = Choice::Street::Bribe});
             return list;
         }
         if (street && m_streetJoining) {
@@ -1360,9 +1396,10 @@ std::vector<InGame::Choice> InGame::choices() const {
             }
         }
         if (count >= 1 && m_characterWindow) {
-            list.push_back({.label = std::format("{} {} {}", m_characterWindow->strings().get("house.healAll"),
-                                                 total, m_maps->text().at(kGoldWordText)),
-                            .service = Choice::Service::HealAll});
+            list.push_back(
+                {.label = std::format("{} {} {}", m_characterWindow->strings().get("house.healAll"), total,
+                                      m_maps->text().at(kGoldWordText)),
+                 .service = Choice::Service::HealAll});
         }
         if (healable(m_world.selected())) {
             list.push_back({.label = std::format("{} {} {}", m_maps->text().at(kHealText), healPrice(),
@@ -1696,23 +1733,23 @@ const game::Hireling* InGame::talkedPerson() const {
 
 void InGame::setStreet(const rules::StreetRules& street) {
     m_street = street;
-    m_world.setStreetMaker(
-        [this](std::uint8_t kind, std::mt19937& random) -> std::optional<game::World::StreetPerson> {
-            if (!rules::isStreetKind(m_street, kind)) {
-                return std::nullopt;
-            }
-            std::vector<std::pair<std::uint32_t, int>> chances;
-            for (const auto& profession : m_maps->professions().professions()) {
-                chances.emplace_back(profession.number, profession.chance);
-            }
-            const auto& names = m_maps->street().names;
-            const auto made = rules::makeStreetPerson(m_street, kind, names.of(0), names.of(1), chances, random);
-            game::World::StreetPerson person;
-            person.person = {.name = made.name, .picture = made.picture, .profession = made.profession, .npc = 0};
-            person.sex = made.sex;
-            person.reputation = made.reputation;
-            return person;
-        });
+    m_world.setStreetMaker([this](std::uint8_t kind,
+                                  std::mt19937& random) -> std::optional<game::World::StreetPerson> {
+        if (!rules::isStreetKind(m_street, kind)) {
+            return std::nullopt;
+        }
+        std::vector<std::pair<std::uint32_t, int>> chances;
+        for (const auto& profession : m_maps->professions().professions()) {
+            chances.emplace_back(profession.number, profession.chance);
+        }
+        const auto& names = m_maps->street().names;
+        const auto made = rules::makeStreetPerson(m_street, kind, names.of(0), names.of(1), chances, random);
+        game::World::StreetPerson person;
+        person.person = {.name = made.name, .picture = made.picture, .profession = made.profession, .npc = 0};
+        person.sex = made.sex;
+        person.reputation = made.reputation;
+        return person;
+    });
 }
 
 std::string InGame::faceCondition(const rules::Character& character) const {
@@ -1798,7 +1835,8 @@ int InGame::streetDiplomacy() const {
 
 std::optional<std::size_t> InGame::streetColumn() const {
     const auto* person = m_world.streetTalked();
-    const auto* profession = person != nullptr ? m_maps->professions().find(person->person.profession) : nullptr;
+    const auto* profession =
+        person != nullptr ? m_maps->professions().find(person->person.profession) : nullptr;
     return profession != nullptr ? m_maps->street().greetings.column(profession->personality) : std::nullopt;
 }
 
@@ -2513,10 +2551,9 @@ bool InGame::handleEvent(const platform::Event& event) {
         }
         // Their keys (the book of time; what is to come says so).
         const auto& keys = m_controls.keys();
-        for (const auto& [binding, command] : {std::pair{&keys.calendarBook, "ui.calendar"},
-                                               std::pair{&keys.reference, "ui.reference"},
-                                               std::pair{&keys.options, "ui.options"},
-                                               std::pair{&keys.spellbook, "ui.spellbook"}}) {
+        for (const auto& [binding, command] :
+             {std::pair{&keys.calendarBook, "ui.calendar"}, std::pair{&keys.reference, "ui.reference"},
+              std::pair{&keys.options, "ui.options"}, std::pair{&keys.spellbook, "ui.spellbook"}}) {
             if (binding->pressedBy(event) && runCommand(command)) {
                 m_controls.release(event);
                 return true;
@@ -2705,8 +2742,8 @@ core::Result<void> InGame::update(float seconds) {
             const auto& frames = m_maps->portraitFrames();
             for (auto& face : m_faces) {
                 if (!m_portraits.hurt.empty()) {
-                    const auto pick = std::uniform_int_distribution<std::size_t>(0, m_portraits.hurt.size() - 1)(
-                        m_faceRandom);
+                    const auto pick = std::uniform_int_distribution<std::size_t>(0, m_portraits.hurt.size() -
+                                                                                        1)(m_faceRandom);
                     (void)rules::reactFace(m_portraits, face, m_portraits.hurt[pick],
                                            [&frames](int expression) { return frames.length(expression); });
                 }

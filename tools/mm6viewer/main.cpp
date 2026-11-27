@@ -427,7 +427,9 @@ private:
             m_mapStatus = map.error().message + " " + map.error().context;
             return;
         }
-        if (!createView(map.value(), render::MapView::createOutdoor)) {
+        if (!createView(map.value(), [](const auto& catalog, const auto& files) {
+                return render::MapView::createOutdoor(catalog, files);
+            })) {
             return;
         }
         m_terrain = map.value().geometry;

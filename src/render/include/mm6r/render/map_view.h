@@ -4,6 +4,7 @@
 #include "mm6r/assets/indoor_lighting.h"
 #include "mm6r/assets/indoor_mesh.h"
 #include "mm6r/assets/indoor_sprites.h"
+#include "mm6r/assets/outdoor_mesh.h"
 #include "mm6r/core/result.h"
 #include "mm6r/core/types.h"
 #include "mm6r/data/map_files.h"
@@ -42,8 +43,12 @@ struct MapViewOptions {
 // whole life.
 class MapView {
 public:
-    static core::Result<std::unique_ptr<MapView>> createOutdoor(const assets::AssetCatalog& catalog,
-                                                                const data::OutdoorMapFiles& map);
+    // Outdoors with `neighbours` (assets::joinedMaps): their terrain round the
+    // map, joined at `edge`, each `wrap` from the next; the map is cut where
+    // they lie, its decorations too.
+    static core::Result<std::unique_ptr<MapView>>
+    createOutdoor(const assets::AssetCatalog& catalog, const data::OutdoorMapFiles& map,
+                  std::span<const assets::Neighbour> neighbours = {}, float edge = 0.0f, float wrap = 0.0f);
     static core::Result<std::unique_ptr<MapView>> createIndoor(const assets::AssetCatalog& catalog,
                                                                const data::IndoorMapFiles& map);
     ~MapView();

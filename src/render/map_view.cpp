@@ -59,11 +59,14 @@ core::Result<std::unique_ptr<SpriteBillboards>> createBillboards(const assets::A
 MapView::~MapView() = default;
 
 core::Result<std::unique_ptr<MapView>> MapView::createOutdoor(const assets::AssetCatalog& catalog,
-                                                              const data::OutdoorMapFiles& map) {
+                                                              const data::OutdoorMapFiles& map,
+                                                              std::span<const assets::Neighbour> neighbours,
+                                                              float edge, float wrap) {
     std::unique_ptr<MapView> view(new MapView(catalog));
     TextureCache cache(catalog);
+    const auto placed = assets::joinedMaps(map.geometry, neighbours, edge, wrap);
     view->m_mesh = assets::buildOutdoorMesh(
-        map.geometry, catalog.tiles(), [&cache](std::string_view texture) { return cache.size(texture); },
+        placed, catalog.tiles(), [&cache](std::string_view texture) { return cache.size(texture); },
         &catalog.textureFrames());
     auto scene = createScene(view->m_mesh, cache);
     if (!scene) {
@@ -83,6 +86,10 @@ core::Result<std::unique_ptr<MapView>> MapView::createOutdoor(const assets::Asse
     }
     view->m_sprites = assets::buildOutdoorSprites(map.geometry, &map.state, catalog.decorations(),
                                                   catalog.monsters(), catalog.frames());
+    // Not those in its band where a neighbour lies.
+    std::erase_if(view->m_sprites, [&placed](const auto& sprite) {
+        return !assets::keeps(placed.front(), Vec2(sprite.position));
+    });
     view->m_drawList = view->m_sprites;
     if (auto billboards = createBillboards(catalog)) {
         view->m_billboards = std::move(billboards).value();

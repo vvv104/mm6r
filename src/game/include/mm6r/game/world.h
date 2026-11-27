@@ -118,6 +118,8 @@ public:
 
     // Lower-case file name of the current map; empty before the first enter.
     [[nodiscard]] const std::string& mapFile() const noexcept { return m_file; }
+    // Where the party goes from one outdoor map to the next.
+    [[nodiscard]] const rules::Travel& travelRules() const noexcept { return m_travel; }
 
     // How many times a map was entered (enter, a journey, an edge, an event
     // that moves the party to another map): what draws the map redraws it
