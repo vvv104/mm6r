@@ -61,6 +61,10 @@ struct Node {
     // An Image of only this part of its icon: x, y, width, height in its pixels;
     // nullopt: all of it.
     std::optional<std::array<float, 4>> crop;
+    // An Image of only the pixels of its icon darker than this (0..255 of
+    // their brightness), the rest seen through: a mark lifted off the copper
+    // of a button (the tent of BUTTCAMP); 0: all of them.
+    int darkBelow = 0;
     // An Image or Button made a round button (ui::roundButton): the rim of
     // this oval icon round `image` (cut to `crop`); empty: not one.
     std::string rim;

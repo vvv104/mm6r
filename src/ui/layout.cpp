@@ -174,6 +174,12 @@ Result<Node> readNode(const nlohmann::json& json, const std::string& where) {
         node.crop = std::array<float, 4>{(*it)[0].get<float>(), (*it)[1].get<float>(), (*it)[2].get<float>(),
                                          (*it)[3].get<float>()};
     }
+    if (const auto it = field("darkBelow"); it != json.end()) {
+        if (!it->is_number_integer() || it->get<int>() < 0 || it->get<int>() > 255) {
+            return makeError("a whole number from 0 to 255 is required", at("darkBelow"));
+        }
+        node.darkBelow = it->get<int>();
+    }
     for (const auto& [name, out] : {std::pair{"thickness", &node.thickness}, std::pair{"span", &node.span}}) {
         if (const auto it = field(name); it != json.end()) {
             if (!it->is_number() || it->get<float>() < 0.0f) {

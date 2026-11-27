@@ -415,6 +415,13 @@ void InGame::drawParty(IVec2 viewport) {
             (*hud)[key].clear();
         }
     }
+    // Under any window over the world (the character's, a book, a chest) the
+    // buttons and the hirelings' faces go, as in houses (the user's choice).
+    if (m_characterOpen || m_bookOpen || m_world.openedChest() != nullptr) {
+        for (const auto* key : {"hud.outside", "hud.hireling.0", "hud.hireling.1"}) {
+            (*hud)[key].clear();
+        }
+    }
     const ui::Bindings bindings = [hud, party = ui::partyBindings(m_characterRules, m_maps->items(),
                                                                   m_world.roster(), m_creationRules,
                                                                   m_character, m_world.clock().date().year)](

@@ -32,7 +32,7 @@ public:
 private:
     // The picture `name`, cut to `crop` (x, y, width, height in its pixels) when
     // given and then to an oval when `oval`.
-    const render::Texture* icon(const std::string& name, bool colorKey, bool oval = false,
+    const render::Texture* icon(const std::string& name, bool colorKey, bool oval = false, int darkBelow = 0,
                                 const std::optional<std::array<float, 4>>& crop = std::nullopt);
     // A layer of the tube of an arc node of `size` pixels, made once for each size.
     const render::Texture& arc(const Node& node, Vec2 size, float scale, TubeLayer layer);

@@ -35,9 +35,12 @@ core::Image cut(const core::Image& image, const std::array<float, 4>& crop) {
 
 } // namespace
 
-const render::Texture* Painter::icon(const std::string& name, bool colorKey, bool oval,
+const render::Texture* Painter::icon(const std::string& name, bool colorKey, bool oval, int darkBelow,
                                      const std::optional<std::array<float, 4>>& crop) {
     auto key = name + (colorKey ? "#key" : "") + (oval ? "#oval" : "");
+    if (darkBelow > 0) {
+        key += std::format("#dark{}", darkBelow);
+    }
     if (crop) {
         key += std::format("#{},{},{},{}", (*crop)[0], (*crop)[1], (*crop)[2], (*crop)[3]);
     }
@@ -49,6 +52,15 @@ const render::Texture* Painter::icon(const std::string& name, bool colorKey, boo
         }
         if (image && oval) {
             maskOval(image.value());
+        }
+        if (image && darkBelow > 0) {
+            // Brightness as the eye weighs it, of 255 (0.3 red, 0.6 green, 0.1 blue).
+            for (auto& pixel : image.value().pixels()) {
+                const int bright = ((pixel.r * 3) + (pixel.g * 6) + pixel.b) / 10;
+                if (bright >= darkBelow) {
+                    pixel.a = 0;
+                }
+            }
         }
         found = m_icons
                     .emplace(key, image ? render::Texture(image.value(), render::Texture::Filter::Linear)
@@ -272,7 +284,7 @@ void Painter::draw(render::Canvas& canvas, const std::vector<Placed>& placed, fl
                     canvas.draw(*texture, quad, node.color);
                 }
             } else if (const auto* texture =
-                           name.empty() ? nullptr : icon(name, node.colorKey, node.oval, node.crop)) {
+                           name.empty() ? nullptr : icon(name, node.colorKey, node.oval, node.darkBelow, node.crop)) {
                 const Vec2 size = node.natural ? Vec2(texture->size()) * scale : p.size;
                 const std::array<render::Canvas::Quad, 1> quad{{{.position = p.position, .size = size}}};
                 canvas.draw(*texture, quad, node.color);
