@@ -398,8 +398,11 @@ private:
     bool m_joinBenefit = false;                         // and what they do shown rather than their words
     std::uint32_t m_offeredTopic = 0;                   // the teacher's topic whose offer was said
     std::unique_ptr<CharacterWindow> m_characterWindow; // none if its layout did not read
-    bool m_characterOpen = false;                       // C opens it, Escape closes it
-    std::size_t m_character = 0;                        // the character it shows
+    bool m_characterOpen = false;
+    bool m_characterInShop = false;        // opened in a shop: its page is not kept
+    std::string m_characterPage = "stats"; // the page it was left at, out of shops                       // C
+                                           // opens it, Escape closes it
+    std::size_t m_character = 0;           // the character it shows
 
     std::unique_ptr<CreationScreen> m_creation; // the creation screen, until the party is made
     rules::PartyCreationRules m_creationRules;  // its faces, for the portraits
@@ -422,6 +425,9 @@ private:
     std::optional<rules::CharacterItem> m_held; // the item in the hand on the inventory page
 
     // A click on the inventory page: on the bag, on the doll.
+    // Opens the character window: in a shop at the bag, elsewhere at the
+    // page it was left at.
+    void openCharacterWindow();
     bool clickInventory(rules::Character& character);
     // Handles `event` while the character window is open.
     bool handleCharacterWindow(const platform::Event& event);

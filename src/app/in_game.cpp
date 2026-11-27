@@ -723,11 +723,22 @@ bool InGame::clickParty() {
     const auto index = static_cast<std::size_t>(button->node->command.back() - '0');
     m_world.select(index);
     if (index == m_character && m_characterWindow) {
-        m_characterOpen = true;
-        m_characterWindow->reset();
+        openCharacterWindow();
     }
     m_character = index;
     return true;
+}
+
+void InGame::openCharacterWindow() {
+    // In a shop at the bag; elsewhere at the page it was left at, which a
+    // shop does not change (the user's choice).
+    const auto* house = m_world.house();
+    m_characterInShop = house != nullptr && (m_shops.kindOf(house->type) != nullptr ||
+                                             m_shops.guilds.kindOf(house->type) != nullptr);
+    m_characterOpen = true;
+    m_characterWindow->reset();
+    (void)m_characterWindow->command(
+        std::format("page.{}", m_characterInShop ? "inventory" : m_characterPage));
 }
 
 bool InGame::clickInventory(rules::Character& character) {
@@ -3040,8 +3051,7 @@ bool InGame::handleEvent(const platform::Event& event) {
             return true;
         }
         if (m_controls.keys().characterWindow.pressedBy(event) && m_characterWindow) {
-            m_characterOpen = true;
-            m_characterWindow->reset();
+            openCharacterWindow();
             m_controls.release(event);
             return true;
         }
@@ -3163,6 +3173,9 @@ core::Result<void> InGame::update(float seconds) {
     // Time stands still in houses but training halls and while a window is
     // open (08).
     m_world.setPaused(game::World::Pause::House, inside && m_world.house()->type != kTrainingHall);
+    if (m_characterOpen && !m_characterInShop && m_characterWindow) {
+        m_characterPage = std::string(m_characterWindow->page());
+    }
     m_world.setPaused(game::World::Pause::Window,
                       m_characterOpen || m_bookOpen || m_rest != Rest::Closed || m_quickReferenceOpen);
     stepRest(seconds);
