@@ -82,6 +82,7 @@ add_executable(mm6r_tests
     unit/rules/test_trade.cpp
     unit/rules/test_shop.cpp
     unit/rules/test_hirelings.cpp
+    unit/rules/test_street.cpp
     unit/rules/test_tavern.cpp
     unit/rules/test_temple.cpp
     unit/rules/test_spells.cpp

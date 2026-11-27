@@ -19,6 +19,7 @@ mm6r_add_module(rules
         trade.cpp
         shop.cpp
         hirelings.cpp
+        street.cpp
         tavern.cpp
         temple.cpp
         spells.cpp
