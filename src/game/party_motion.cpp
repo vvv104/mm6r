@@ -113,11 +113,24 @@ float stepParty(PartyBody& body, const MotionInput& input, const rules::Movement
             // the party goes (sliding, along the slope): a ledge.
             body.onGround = false;
             body.verticalSpeed = 0.0f;
-        } else if (!movement.followsSlopesDown &&
-                   from.z + (body.verticalSpeed * seconds) > floor->height + 1.0f) {
-            // The exe's: more than a unit above the ground where its vertical
-            // speed takes it, the party is in the air, keeping that speed.
-            body.onGround = false;
+        } else if (!movement.followsSlopesDown) {
+            // The exe's: sinking below where it stood, the party ends a unit
+            // above that, its vertical speed spent; more than a unit above
+            // the ground there, it is in the air (so each step down a slope
+            // is a fall from rest), else it stands on the ground.
+            float z = from.z + (body.verticalSpeed * seconds);
+            if (z < from.z) {
+                z = from.z + 1.0f;
+                body.verticalSpeed = 0.0f;
+            }
+            if (z > floor->height + 1.0f) {
+                body.onGround = false;
+                at.position.z = z;
+                return 0.0f;
+            }
+            body.verticalSpeed = 0.0f;
+            at.position.z = floor->height;
+            return 0.0f;
         } else {
             // No higher than a unit above the ground where its vertical speed
             // would have taken it, the party stands on it and stops rising or

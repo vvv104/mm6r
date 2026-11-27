@@ -303,6 +303,29 @@ TEST_CASE("stepParty on a steep slope: it slides standing, cannot jump, climbs o
     CHECK(fine.placement.position.x == doctest::Approx(gentle.placement.position.x).epsilon(0.02));
 }
 
+TEST_CASE("stepParty down a steep slope as the exe: each step down leaves it in the air, falls that hurt") {
+    // Steep, falling east at 1.2 per unit; the exe's speed and gravity.
+    constexpr float kRise = 1.2f;
+    const auto slope = ground([](Vec3 p) { return -p.x * kRise; }, [](Vec3) { return true; },
+                              glm::normalize(Vec3(kRise, 0.0f, 1.0f)));
+    auto rules = movement();
+    rules.speed = 384.0f;
+    rules.gravity = 640.0f;
+    rules.steepestClimb = 0.8726646f; // 50 degrees
+    rules.followsSlopesDown = false;
+    PartyBody body;
+    body.placement.position = {0.0f, 0.0f, 0.0f};
+    float most = 0.0f;
+    for (int i = 0; i < 400; ++i) {
+        most = std::max(most, stepParty(body, {.forward = 1.0f}, rules, 1.0f / 60.0f, slope));
+    }
+    // Sinking below where it stood, it stays a unit above that, its vertical
+    // speed spent: the ground drops away under it and it falls from rest,
+    // so far that it hurts (read from the exe).
+    CHECK(most > rules.fallHeight);
+    CHECK(body.placement.position.x > 1000.0f);
+}
+
 TEST_CASE("stepParty is stopped at the edge of water unless it jumps") {
     // Water east of x = 50, at the same height as the shore.
     const Surroundings shore{.ground = [](Vec3 p) -> std::optional<Ground> {
