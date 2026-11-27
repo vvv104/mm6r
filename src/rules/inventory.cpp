@@ -12,6 +12,8 @@ namespace mm6r::rules {
 namespace {
 
 constexpr int kCellPixels = 32;
+// A cell, and another for each 32 pixels past 14 (read from the exe).
+constexpr int kLeastPixels = 14;
 
 bool equalsIgnoringCase(std::string_view a, std::string_view b) {
     return std::ranges::equal(a, b, [](char x, char y) {
@@ -29,7 +31,9 @@ std::size_t cellAt(int column, int row) {
 } // namespace
 
 ItemShape shapeOfIcon(int width, int height) noexcept {
-    const auto cells = [](int pixels) { return std::max(1, (pixels + (kCellPixels / 2)) / kCellPixels); };
+    const auto cells = [](int pixels) {
+        return ((std::max(pixels, kLeastPixels) - kLeastPixels) / kCellPixels) + 1;
+    };
     return {.columns = cells(width), .rows = cells(height)};
 }
 

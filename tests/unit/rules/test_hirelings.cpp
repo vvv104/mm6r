@@ -44,3 +44,12 @@ TEST_CASE("parseHirelingRules names what is wrong") {
     REQUIRE_FALSE(bad.ok());
     CHECK(bad.error().context == "a.json: hirelings.sharePerCost");
 }
+
+TEST_CASE("hirelings: some professions find more gold, read from the exe") {
+    const auto rules = mm6r::rules::loadHirelingRules(std::filesystem::path(MM6R_RULES_DIR) / "mm6.json");
+    REQUIRE(rules.ok());
+    const std::array<std::uint32_t, 2> two{32, 45};
+    CHECK(mm6r::rules::foundGold(rules.value(), two, 100) == 130);
+    const std::array<std::uint32_t, 1> other{3};
+    CHECK(mm6r::rules::foundGold(rules.value(), other, 100) == 100);
+}

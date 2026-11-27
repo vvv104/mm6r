@@ -164,9 +164,7 @@ std::vector<std::int32_t> chestItems(const DlvChest& chest) {
     constexpr std::size_t kItemSize = 28;
     std::vector<std::int32_t> items;
     for (std::size_t at = 0; at + kItemSize <= chest.items.size(); at += kItemSize) {
-        if (const auto item = fieldAt<std::int32_t>(std::span<const std::byte>(chest.items), at); item != 0) {
-            items.push_back(item);
-        }
+        items.push_back(fieldAt<std::int32_t>(std::span<const std::byte>(chest.items), at));
     }
     return items;
 }

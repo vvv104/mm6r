@@ -79,7 +79,12 @@ public:
     // What temples heal and ask (rules/temple.h).
     void setTemples(rules::TempleRules temples) { m_temples = std::move(temples); }
     // The gold's pile at the corner by how much there is (rules/treasure_gold.h).
-    void setTreasureGold(rules::TreasureGold gold) { m_treasureGold = std::move(gold); }
+    void setTreasureGold(rules::TreasureGold gold) {
+        m_world.setTreasureGold(gold);
+        m_treasureGold = std::move(gold);
+    }
+    // What chests hold and how it lies (rules/chests.h).
+    void setChests(const rules::ChestRules& rules) { m_world.setChestRules(rules); }
     // The Quick Reference window's colours (rules/quick_reference.h).
     void setQuickReference(rules::QuickReferenceRules rules) { m_quickReference = std::move(rules); }
     // What hurts and heals the characters by itself (rules/harm.h, 08).
@@ -435,6 +440,9 @@ private:
     // The item in the hand into the bag of `character`, at its first free
     // place; with no room, "Pack is Full!" and it stays in the hand.
     void giveHeld(std::size_t character);
+    // Gold found: what the hirelings add, less their share, into the party's
+    // gold, said (read from the exe).
+    void findGold(std::int64_t gold);
     // The item in the hand at the pointer, over everything.
     void drawHeld(IVec2 viewport);
     bool clickInventory(rules::Character& character);

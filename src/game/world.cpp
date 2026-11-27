@@ -896,61 +896,156 @@ void World::openChest(std::size_t chest) {
         const rules::Random random = [this](std::size_t count) {
             return std::uniform_int_distribution<std::size_t>(0, count - 1)(m_random);
         };
-        // Every kind of chest of MM6 has a grid of 14 x 10 (dchest.bin).
-        constexpr int kColumns = 14;
-        constexpr int kRows = 10;
-        OpenedChest opened{.kind = m_chestKinds[chest], .columns = kColumns, .rows = kRows, .items = {}};
-        std::vector<bool> taken(static_cast<std::size_t>(kColumns * kRows), false);
-        const auto place = [&](const rules::CharacterItem& item) {
-            const auto shape = m_itemShapes ? m_itemShapes(item.number) : std::nullopt;
-            const int width = shape ? shape->columns : 1;
-            const int height = shape ? shape->rows : 1;
-            const auto fits = [&](int column, int row) {
-                if (column + width > kColumns || row + height > kRows) {
-                    return false;
-                }
-                for (int y = row; y < row + height; ++y) {
-                    for (int x = column; x < column + width; ++x) {
-                        if (taken[(static_cast<std::size_t>(y) * kColumns) + static_cast<std::size_t>(x)]) {
-                            return false;
-                        }
-                    }
-                }
-                return true;
-            };
-            // Column by column, top to bottom, as a bag fills.
-            for (int column = 0; column < kColumns; ++column) {
-                for (int row = 0; row < kRows; ++row) {
-                    if (!fits(column, row)) {
-                        continue;
-                    }
-                    for (int y = row; y < row + height; ++y) {
-                        for (int x = column; x < column + width; ++x) {
-                            taken[(static_cast<std::size_t>(y) * kColumns) + static_cast<std::size_t>(x)] =
-                                true;
-                        }
-                    }
-                    opened.items.push_back(
-                        {.item = item, .cell = static_cast<std::size_t>((row * kColumns) + column)});
-                    return;
-                }
-            }
-            // No room left: at the first cell, over the others, rather than lost.
-            opened.items.push_back({.item = item, .cell = 0});
+        constexpr int kGrid = 9; // without rules
+        const int columns = m_chestRules ? m_chestRules->columns : kGrid;
+        const int rows = m_chestRules ? m_chestRules->rows : kGrid;
+        // Its slots as the map keeps them, a random one (-level) made (read
+        // from the exe): a roll, and a roll of the rules' more, each nothing,
+        // the level's gold or a random item of the level; the first lies in
+        // the slot itself, the others in the first empty slots.
+        auto& slots = m_chests[chest];
+        std::vector<rules::CharacterItem> records(slots.size());
+        for (std::size_t i = 0; i < slots.size(); ++i) {
+            records[i].number = slots[i];
+        }
+        const auto item = [&](int level) -> std::optional<rules::CharacterItem> {
+            return rules::generateItem(tables, level, random, {},
+                                       {.rules = &m_artifacts, .found = m_party.artifactsFound});
         };
-        for (const auto item : m_chests[chest]) {
-            if (item > 0) {
-                place({.number = item});
-            } else if (const auto made =
-                           rules::generateItem(tables, -item, random, {},
-                                               {.rules = &m_artifacts, .found = m_party.artifactsFound})) {
-                place(*made);
+        const auto roll = [&](int level) -> std::optional<rules::CharacterItem> {
+            if (!m_chestRules) {
+                return item(level);
+            }
+            switch (rules::findOf(*m_chestRules, random(100))) {
+            case rules::Find::Nothing:
+                return std::nullopt;
+            case rules::Find::Gold:
+                return rules::goldOf(m_treasureGold, level, random);
+            case rules::Find::Item:
+                return item(level);
+            }
+            return std::nullopt;
+        };
+        for (std::size_t i = 0; i < records.size(); ++i) {
+            if (records[i].number >= 0) {
+                continue;
+            }
+            const int level = -records[i].number;
+            const auto more = m_chestRules ? random(static_cast<std::size_t>(m_chestRules->extraRolls)) : 0;
+            records[i] = roll(level).value_or(rules::CharacterItem{});
+            for (std::size_t k = 0; k < more; ++k) {
+                const auto made = roll(level);
+                const auto empty = std::ranges::find(records, 0, &rules::CharacterItem::number);
+                if (made && empty != records.end()) {
+                    *empty = *made;
+                }
             }
         }
-        m_chests[chest].clear();
+        // The first slots, as many as the grid has cells, each at the first
+        // cell of one random order where it fits; one that fits nowhere is
+        // not shown (read from the exe).
+        OpenedChest opened{
+            .kind = m_chestKinds[chest], .columns = columns, .rows = rows, .gridAt = {}, .items = {}};
+        if (m_chestRules && opened.kind < m_chestRules->gridAt.size()) {
+            const auto& at = m_chestRules->gridAt[opened.kind];
+            opened.gridAt = Vec2(static_cast<float>(at[0]), static_cast<float>(at[1]));
+        }
+        const auto cells = static_cast<std::size_t>(columns) * static_cast<std::size_t>(rows);
+        const auto order = rules::cellOrder(cells, random);
+        std::vector<bool> taken(cells, false);
+        const auto fits = [&](std::size_t cell, int width, int height) {
+            const int column = static_cast<int>(cell) % columns;
+            const int row = static_cast<int>(cell) / columns;
+            if (column + width > columns || row + height > rows) {
+                return false;
+            }
+            for (int y = row; y < row + height; ++y) {
+                for (int x = column; x < column + width; ++x) {
+                    if (taken[(static_cast<std::size_t>(y) * static_cast<std::size_t>(columns)) +
+                              static_cast<std::size_t>(x)]) {
+                        return false;
+                    }
+                }
+            }
+            return true;
+        };
+        for (std::size_t i = 0; i < std::min(cells, records.size()); ++i) {
+            auto& record = records[i];
+            if (record.number <= 0) {
+                continue;
+            }
+            if (m_chestRules) {
+                rules::chargeWand(*m_chestRules, record, random);
+            }
+            const auto shape = m_itemShapes ? m_itemShapes(record.number) : std::nullopt;
+            const int width = shape ? shape->columns : 1;
+            const int height = shape ? shape->rows : 1;
+            const auto at =
+                std::ranges::find_if(order, [&](std::size_t cell) { return fits(cell, width, height); });
+            if (at == order.end()) {
+                continue;
+            }
+            const int column = static_cast<int>(*at) % columns;
+            const int row = static_cast<int>(*at) / columns;
+            for (int y = row; y < row + height; ++y) {
+                for (int x = column; x < column + width; ++x) {
+                    taken[(static_cast<std::size_t>(y) * static_cast<std::size_t>(columns)) +
+                          static_cast<std::size_t>(x)] = true;
+                }
+            }
+            opened.items.push_back({.item = record, .cell = *at});
+        }
+        slots.clear();
         m_openedChests.emplace(chest, std::move(opened));
     }
     m_openChest = chest;
+}
+
+bool World::putIntoChest(const rules::CharacterItem& item) {
+    if (!m_openChest) {
+        return false;
+    }
+    auto& opened = m_openedChests.at(*m_openChest);
+    const auto cells = static_cast<std::size_t>(opened.columns) * static_cast<std::size_t>(opened.rows);
+    if (opened.items.size() >= cells) {
+        return false; // no slot free
+    }
+    std::vector<bool> taken(cells, false);
+    const auto shapeOf = [this](std::int32_t number) {
+        const auto shape = m_itemShapes ? m_itemShapes(number) : std::nullopt;
+        return shape.value_or(rules::ItemShape{});
+    };
+    for (const auto& entry : opened.items) {
+        const auto shape = shapeOf(entry.item.number);
+        const int left = static_cast<int>(entry.cell) % opened.columns;
+        const int top = static_cast<int>(entry.cell) / opened.columns;
+        for (int y = top; y < std::min(top + shape.rows, opened.rows); ++y) {
+            for (int x = left; x < std::min(left + shape.columns, opened.columns); ++x) {
+                taken[(static_cast<std::size_t>(y) * static_cast<std::size_t>(opened.columns)) +
+                      static_cast<std::size_t>(x)] = true;
+            }
+        }
+    }
+    const auto shape = shapeOf(item.number);
+    for (std::size_t cell = 0; cell < cells; ++cell) {
+        const int column = static_cast<int>(cell) % opened.columns;
+        const int row = static_cast<int>(cell) / opened.columns;
+        if (column + shape.columns > opened.columns || row + shape.rows > opened.rows) {
+            continue;
+        }
+        bool free = true;
+        for (int y = row; y < row + shape.rows && free; ++y) {
+            for (int x = column; x < column + shape.columns && free; ++x) {
+                free = !taken[(static_cast<std::size_t>(y) * static_cast<std::size_t>(opened.columns)) +
+                              static_cast<std::size_t>(x)];
+            }
+        }
+        if (free) {
+            opened.items.push_back({.item = item, .cell = cell});
+            return true;
+        }
+    }
+    return false;
 }
 
 const World::OpenedChest* World::openedChest() const {

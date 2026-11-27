@@ -21,9 +21,9 @@ struct ItemShape {
     int rows = 1;
 };
 
-// The shape of an item whose icon is `width` × `height` pixels: each side
-// rounded to the nearest 32-pixel cell, at least one (measured on every item
-// in the bags of the original's saves, 08).
+// The shape of an item whose icon is `width` × `height` pixels: a cell, and
+// another for each 32 pixels a side has past 14 (read from the exe; it fits
+// every item in the bags of the original's saves, 08).
 [[nodiscard]] ItemShape shapeOfIcon(int width, int height) noexcept;
 
 // The cell where an item of `shape` can lie with its top left corner, the

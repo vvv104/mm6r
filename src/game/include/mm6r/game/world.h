@@ -10,6 +10,7 @@
 #include "mm6r/game/game_clock.h"
 #include "mm6r/game/map_source.h"
 #include "mm6r/game/party.h"
+#include "mm6r/rules/chests.h"
 #include "mm6r/rules/exploration.h"
 #include "mm6r/rules/inventory.h"
 #include "mm6r/rules/item_generation.h"
@@ -234,6 +235,11 @@ public:
     void setItemShapes(ItemShapes shapes) { m_itemShapes = std::move(shapes); }
     // The artifacts random items of chests may be (rules/item_generation.h).
     void setArtifacts(const rules::ArtifactRules& rules) { m_artifacts = rules; }
+    // What chests hold and how it lies, and the gold of the treasure levels
+    // (rules/chests.h, rules/treasure_gold.h); without them a random slot
+    // is one random item and the grid 9 x 9.
+    void setChestRules(const rules::ChestRules& rules) { m_chestRules = rules; }
+    void setTreasureGold(const rules::TreasureGold& gold) { m_treasureGold = gold; }
     // The character the party acts through (0 to 3).
     void select(std::size_t character) noexcept { m_selected = character; }
     [[nodiscard]] std::size_t selected() const noexcept { return m_selected; }
@@ -349,12 +355,15 @@ public:
 
     // The chest an event opened (OpenChest), until it is closed: its kind
     // (DlvChest::type, a row of dchest.bin) and its items, each at the top
-    // left cell it covers in a grid of `columns` x `rows`, laid out column
-    // by column as a bag; what is not taken stays in it.
+    // left cell it covers in a grid of `columns` x `rows`; what is not taken
+    // stays in it. The first time it is opened its random slots are made (a
+    // treasure level's rolls: nothing, its gold, a random item) and its
+    // first slots laid at random cells (read from the exe).
     struct OpenedChest {
         std::uint16_t kind = 0;
         int columns = 0;
         int rows = 0;
+        std::optional<Vec2> gridAt; // on its picture (rules::ChestRules::gridAt)
         struct Entry {
             rules::CharacterItem item;
             std::size_t cell = 0;
@@ -365,6 +374,10 @@ public:
     // Takes the item that covers `cell` out of the open chest (into the
     // hand); nullopt if none.
     std::optional<rules::CharacterItem> takeFromChest(std::size_t cell);
+    // Puts `item` (from the hand) into the open chest at the first cell it
+    // fits, row by row (read from the exe: not where clicked); false if it
+    // fits nowhere or the chest has no slot free.
+    bool putIntoChest(const rules::CharacterItem& item);
     void closeChest() noexcept { m_openChest.reset(); }
 
     // Hirelings (read from the exe): `npc` (NPCdata.txt) or one of the street
@@ -537,6 +550,8 @@ private:
     std::optional<std::size_t> m_openChest;            // the one open now
     std::vector<rules::CharacterItem> m_bag;
     rules::ArtifactRules m_artifacts;
+    std::optional<rules::ChestRules> m_chestRules;
+    rules::TreasureGold m_treasureGold;
     ItemShapes m_itemShapes;
     std::size_t m_selected = 0;
     std::mt19937 m_random;

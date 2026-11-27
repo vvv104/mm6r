@@ -4,6 +4,7 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <map>
 #include <span>
 #include <string>
 #include <string_view>
@@ -19,6 +20,8 @@ namespace mm6r::rules {
 struct HirelingRules {
     std::vector<std::uint32_t> freeProfessions;
     int sharePerCost = 0;
+    // Hirelings of these professions add this percent to the gold found.
+    std::map<std::uint32_t, int> goldBonus;
 };
 
 [[nodiscard]] core::Result<HirelingRules> parseHirelingRules(std::string_view json, std::string_view source);
@@ -33,6 +36,11 @@ struct HirelingRules {
 // What of `gold` found the hirelings of `joinCosts` take: the sum of their
 // join costs / `sharePerCost` percent of it, at least 1 when any takes some.
 [[nodiscard]] std::int64_t goldShare(const HirelingRules& rules, std::span<const int> joinCosts,
+                                     std::int64_t gold) noexcept;
+
+// The gold found with what the hirelings of `professions` add to it (read
+// from the exe), before their share.
+[[nodiscard]] std::int64_t foundGold(const HirelingRules& rules, std::span<const std::uint32_t> professions,
                                      std::int64_t gold) noexcept;
 
 // A hireling's words with their fields filled: %01 the name, %17 the

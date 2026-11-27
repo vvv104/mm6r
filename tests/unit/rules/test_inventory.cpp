@@ -34,7 +34,9 @@ Character emptyCharacter() {
 
 } // namespace
 
-TEST_CASE("shapeOfIcon rounds each side to the nearest cell of 32 pixels") {
+TEST_CASE("shapeOfIcon: a cell more for each 32 pixels past 14 of a side, read from the exe") {
+    CHECK(shapeOfIcon(46, 45).columns == 2);
+    CHECK(shapeOfIcon(46, 45).rows == 1);
     CHECK(shapeOfIcon(45, 184).columns == 1);
     CHECK(shapeOfIcon(45, 184).rows == 6);
     CHECK(shapeOfIcon(70, 145).columns == 2);

@@ -3,6 +3,7 @@
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <charconv>
 #include <format>
 #include <numeric>
 
@@ -76,7 +77,30 @@ Result<HirelingRules> parseHirelingRules(std::string_view json, std::string_view
         return makeError("a whole number from 1 is required", at + ".sharePerCost");
     }
     out.sharePerCost = share->get<int>();
+    const auto bonus = entry->find("goldBonus");
+    if (bonus == entry->end() || !bonus->is_object()) {
+        return makeError("an object of professions is required", at + ".goldBonus");
+    }
+    for (const auto& [key, percent] : bonus->items()) {
+        std::uint32_t profession = 0;
+        const auto* end = key.data() + key.size();
+        if (std::from_chars(key.data(), end, profession).ptr != end || !percent.is_number_integer()) {
+            return makeError("an object of professions is required", at + ".goldBonus");
+        }
+        out.goldBonus.emplace(profession, percent.get<int>());
+    }
     return out;
+}
+
+std::int64_t foundGold(const HirelingRules& rules, std::span<const std::uint32_t> professions,
+                       std::int64_t gold) noexcept {
+    int percent = 0;
+    for (const auto profession : professions) {
+        if (const auto found = rules.goldBonus.find(profession); found != rules.goldBonus.end()) {
+            percent += found->second;
+        }
+    }
+    return gold + (gold * percent / 100);
 }
 
 Result<HirelingRules> loadHirelingRules(const std::filesystem::path& file) {

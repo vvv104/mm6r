@@ -90,8 +90,8 @@ struct DlvDoor {
     std::vector<std::int16_t> zOffsets;
 };
 
-// The items of `chest` slot by slot, empty slots left out: numbers in
-// ITEMS.TXT, or -1..-6 for a random item of that treasure level.
+// The items of `chest` slot by slot, all of them (140), an empty one 0:
+// numbers in ITEMS.TXT, or -1..-7 for a random item of that treasure level.
 [[nodiscard]] std::vector<std::int32_t> chestItems(const DlvChest& chest);
 
 struct DlvMap {

@@ -52,9 +52,10 @@ public:
     void drawBag(render::Canvas& canvas, Vec2 position, Vec2 size, std::span<const BagItem> items);
     // A grid of `columns` x `rows` cells of 32 pixels of `picture` (an icon
     // of icons.lod: a chest's inside), the picture fitted to the area and the
-    // grid in its middle at its scale; the items as in a bag.
+    // grid at `gridAt` of its pixels (nullopt: in its middle) at its scale;
+    // the items as in a bag.
     void drawGrid(render::Canvas& canvas, Vec2 position, Vec2 size, std::string_view picture, int columns,
-                  int rows, std::span<const BagItem> items);
+                  int rows, std::span<const BagItem> items, std::optional<Vec2> gridAt = std::nullopt);
 
     // What `point` (pixels) is on, as last drawn: one of the goods (its
     // index), a cell of the bag.

@@ -86,6 +86,7 @@ add_executable(mm6r_tests
     unit/rules/test_street.cpp
     unit/rules/test_portraits.cpp
     unit/rules/test_tavern.cpp
+    unit/rules/test_chests.cpp
     unit/rules/test_harm.cpp
     unit/rules/test_quick_reference.cpp
     unit/rules/test_rest.cpp

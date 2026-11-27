@@ -145,7 +145,7 @@ void ShopView::drawBag(render::Canvas& canvas, Vec2 position, Vec2 size, std::sp
 }
 
 void ShopView::drawGrid(render::Canvas& canvas, Vec2 position, Vec2 size, std::string_view picture,
-                        int columns, int rows, std::span<const BagItem> items) {
+                        int columns, int rows, std::span<const BagItem> items, std::optional<Vec2> gridAt) {
     m_goods.clear();
     m_bag.reset();
     m_columns = columns;
@@ -161,11 +161,11 @@ void ShopView::drawGrid(render::Canvas& canvas, Vec2 position, Vec2 size, std::s
     const std::array<render::Canvas::Quad, 1> quad{{{.position = place, .size = drawn}}};
     canvas.draw(*back, quad);
     m_box = {place, drawn};
-    // The grid in the middle of the picture (taken; open-questions.md).
+    // The grid where the picture has it, else in its middle.
     constexpr float kIconCell = 32.0f;
     const float cell = kIconCell * scale;
     const Vec2 whole(cell * static_cast<float>(columns), cell * static_cast<float>(rows));
-    const Vec2 corner = place + ((drawn - whole) / 2.0f);
+    const Vec2 corner = gridAt ? place + (*gridAt * scale) : place + ((drawn - whole) / 2.0f);
     m_bag = std::pair{corner, cell};
     drawItems(canvas, corner, cell, columns, items);
 }

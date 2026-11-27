@@ -1,6 +1,7 @@
 #pragma once
 
 #include "mm6r/core/result.h"
+#include "mm6r/rules/chests.h"
 #include "mm6r/rules/classes.h"
 #include "mm6r/rules/clock.h"
 #include "mm6r/rules/entrances.h"
@@ -44,6 +45,7 @@ struct Ruleset {
     TempleRules temples;
     RestRules rest;
     HarmRules harm;
+    ChestRules chests;
     TreasureGold treasureGold;
     QuickReferenceRules quickReference;
     TavernRules tavern;

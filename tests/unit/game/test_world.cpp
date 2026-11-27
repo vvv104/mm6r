@@ -1,7 +1,9 @@
 #include "mm6r/data/item_table.h"
 #include "mm6r/game/party_motion.h"
 #include "mm6r/game/world.h"
+#include "mm6r/rules/chests.h"
 #include "mm6r/rules/clock.h"
+#include "mm6r/rules/inventory.h"
 #include "mm6r/rules/journeys.h"
 #include "mm6r/rules/shop.h"
 
@@ -12,12 +14,14 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <initializer_list>
 #include <limits>
 #include <numbers>
 #include <ostream>
+#include <set>
 #include <span>
 #include <sstream>
 #include <string>
@@ -1491,33 +1495,85 @@ TEST_CASE("World puts what the party takes into the bags of its characters") {
     for (auto& character : world.roster().characters) {
         character.items.resize(mm6r::rules::kItemSlots);
     }
-    // A 14 x 9 item fills a whole bag: the second goes to the next character.
-    world.setItemShapes([](std::int32_t) { return mm6r::rules::ItemShape{.columns = 14, .rows = 9}; });
+    // Two small items; one as large as the chest's 9 x 9.
+    world.setItemShapes([](std::int32_t number) {
+        return number == 99 ? mm6r::rules::ItemShape{.columns = 9, .rows = 9} : mm6r::rules::ItemShape{};
+    });
     world.select(2);
     world.runEvent(9);
-    // The chest opens with its items laid out; each is taken by a click,
-    // into the hand, then put away.
+    // The chest opens with its items laid out at random; each is taken by a
+    // click, into the hand, then put away.
     const auto* opened = world.openedChest();
     REQUIRE(opened != nullptr);
     REQUIRE(opened->items.size() == 2);
-    CHECK(opened->items[0].cell == 0);
-    const auto first = world.takeFromChest(0);
+    const auto first = world.takeFromChest(opened->items[0].cell);
     REQUIRE(first.has_value());
-    CHECK(first.value_or(mm6r::rules::CharacterItem{}).number == 1);
     world.putAway(first.value_or(mm6r::rules::CharacterItem{}));
     const auto second = world.takeFromChest(world.openedChest()->items[0].cell);
     REQUIRE(second.has_value());
     world.putAway(second.value_or(mm6r::rules::CharacterItem{}));
-    CHECK_FALSE(world.takeFromChest(0));
     CHECK(world.openedChest()->items.empty());
+    // Put back from the hand: at the first cell it fits, row by row.
+    REQUIRE(world.putIntoChest({.number = 5}));
+    CHECK(world.openedChest()->items.at(0).cell == 0);
+    REQUIRE(world.putIntoChest({.number = 6}));
+    CHECK(world.openedChest()->items.at(1).cell == 1);
+    CHECK_FALSE(world.putIntoChest({.number = 99})); // no room for it
     world.closeChest();
     CHECK(world.openedChest() == nullptr);
     CHECK(world.bag().empty());
-    CHECK(world.roster().characters[2].items[0].number == 1);
-    CHECK(world.roster().characters[2].inventory[0] == 1);
-    CHECK(world.roster().characters[3].items[0].number == 2);
+    // Into the selected character's bag.
+    std::set<std::int32_t> carried;
+    for (const auto& item : world.roster().characters[2].items) {
+        carried.insert(item.number);
+    }
+    CHECK(carried.contains(1));
+    CHECK(carried.contains(2));
+    CHECK(world.carries(1));
     CHECK(world.carries(2));
     CHECK_FALSE(world.carries(3));
+}
+
+TEST_CASE("World: a chest's random slot as the exe makes it, laid at random in its 9 x 9") {
+    using mm6r::data::EvtOp;
+    FakeMaps maps;
+    maps.indoorMap = doorRoom(0);
+    mm6r::data::DlvChest chest;
+    // Slot 0: a random slot of level 1 (-1); slot 1: item 7.
+    const std::int32_t random = -1;
+    std::memcpy(chest.items.data(), &random, sizeof(random));
+    chest.items[28] = std::byte{7};
+    maps.indoorMap.state.chests = {chest};
+    std::vector<std::byte> bytes;
+    addRecord(bytes, 9, 0, EvtOp::OpenChest, {0});
+    maps.scripts.emplace_back(
+        "d01", mm6r::game::MapScript{.events = mm6r::data::EvtScript::parse(bytes, "d01.evt").value(),
+                                     .strings = {}});
+    World world(maps, kTravel);
+    REQUIRE(world.enter("d01.blv", {}).ok());
+    world.setChestRules(
+        mm6r::rules::loadChestRules(std::filesystem::path(MM6R_RULES_DIR) / "mm6.json").value());
+    world.setTreasureGold(
+        {.levels = {{.least = 50, .most = 100, .item = 197}, {.least = 100, .most = 200, .item = 197}}});
+    world.runEvent(9);
+    const auto* opened = world.openedChest();
+    REQUIRE(opened != nullptr);
+    CHECK(opened->columns == 9);
+    CHECK(opened->rows == 9);
+    // Item 7 is there; the random slot made from nothing to five things, any
+    // gold a pile of level 1 with its amount in `special`.
+    bool seven = false;
+    for (const auto& entry : opened->items) {
+        CHECK(entry.cell < 81);
+        if (entry.item.number == 7) {
+            seven = true;
+        } else if (entry.item.number == 197) {
+            CHECK(entry.item.special >= 50);
+            CHECK(entry.item.special <= 100);
+        }
+    }
+    CHECK(seven);
+    CHECK(opened->items.size() <= 6);
 }
 
 TEST_CASE("World: a shop's goods are made once; buying and selling move the item and the gold") {

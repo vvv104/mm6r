@@ -128,6 +128,8 @@ constexpr std::size_t kBuySpellsText = 400;
 // GLOBAL.TXT: a spellbook read by one who knows its spell, or lacks the skill.
 constexpr std::size_t kKnownSpellText = 380;
 constexpr std::size_t kPackFullText = 563;
+constexpr std::size_t kFoundGoldText = 467;
+constexpr std::size_t kFoundGoldSharedText = 466;
 constexpr std::size_t kNoSpellSkillText = 381;
 // The rows of the original's screen, against which boxes are scaled.
 constexpr float kFrameHeight = 480.0f;
@@ -775,6 +777,28 @@ void InGame::giveHeld(std::size_t character) {
         return;
     }
     m_message = std::string(m_maps->text().at(kPackFullText));
+    m_messageSeconds = kMessageSeconds;
+}
+
+void InGame::findGold(std::int64_t gold) {
+    auto& party = m_world.roster();
+    std::vector<std::uint32_t> professions;
+    std::vector<int> costs;
+    for (const auto& hired : party.hirelings) {
+        if (!hired) {
+            continue;
+        }
+        professions.push_back(hired->profession);
+        if (const auto* profession = m_maps->professions().find(hired->profession)) {
+            costs.push_back(profession->joinCost);
+        }
+    }
+    const auto found = rules::foundGold(m_hirelings, professions, gold);
+    const auto share = rules::goldShare(m_hirelings, costs, found);
+    party.gold += found - share;
+    m_message = share > 0 ? filled(m_maps->text().at(kFoundGoldSharedText),
+                                   {std::to_string(found), std::to_string(share)})
+                          : filled(m_maps->text().at(kFoundGoldText), {std::to_string(found)});
     m_messageSeconds = kMessageSeconds;
 }
 
@@ -2720,7 +2744,7 @@ void InGame::drawChest(IVec2 viewport) {
     }
     const auto [corner, area] = boxArea(viewport);
     m_shopView->drawGrid(*m_canvas, corner, area, std::format("chest{:02}", picture), chest->columns,
-                         chest->rows, items);
+                         chest->rows, items, chest->gridAt);
     m_shopView->drawClose(*m_canvas, static_cast<float>(viewport.y) / kFrameHeight);
 }
 
@@ -3103,8 +3127,21 @@ bool InGame::handleEvent(const platform::Event& event) {
         if (event.type == Type::MouseDown && event.button == platform::MouseButton::Left && m_shopView) {
             if (m_shopView->closeAt(m_pointer)) {
                 m_world.closeChest();
-            } else if (const auto cell = m_shopView->cellAt(m_pointer); cell && !m_held) {
-                m_held = m_world.takeFromChest(*cell); // into the hand
+            } else if (const auto cell = m_shopView->cellAt(m_pointer); cell && m_held) {
+                // The item in the hand back into the chest (read from the exe).
+                if (m_world.putIntoChest(*m_held)) {
+                    m_held.reset();
+                }
+            } else if (cell) {
+                // Gold is the party's at once, anything else comes to the hand.
+                if (auto taken = m_world.takeFromChest(*cell)) {
+                    const auto* kind = m_maps->items().find(taken->number);
+                    if (kind != nullptr && kind->equipStat == "Gold") {
+                        findGold(taken->special);
+                    } else {
+                        m_held = taken;
+                    }
+                }
             } else {
                 (void)clickParty(); // who takes
             }

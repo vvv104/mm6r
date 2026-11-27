@@ -22,6 +22,7 @@ mm6r_add_module(rules
         street.cpp
         portraits.cpp
         tavern.cpp
+        chests.cpp
         harm.cpp
         quick_reference.cpp
         rest.cpp

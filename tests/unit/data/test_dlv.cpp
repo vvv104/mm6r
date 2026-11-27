@@ -64,7 +64,7 @@ DlvMap sampleState() {
     map.chests[0].items[0] = std::byte{0x2A};
     // Slot 2: a random item of level 1 (-1).
     for (std::size_t i = 0; i < 4; ++i) {
-        map.chests[0].items[(2 * 28) + i] = std::byte{0xFF};
+        map.chests[0].items[(std::size_t{2} * 28) + i] = std::byte{0xFF};
     }
     map.chests[0].inventory[5] = -3;
 
@@ -121,7 +121,11 @@ TEST_CASE("parseDlv reads monsters, objects, chests and doors") {
     CHECK(map.chests[0].type == 7);
     CHECK(map.chests[0].flags == 1);
     CHECK(map.chests[0].items[0] == std::byte{0x2A});
-    CHECK(mm6r::data::chestItems(map.chests[0]) == std::vector<std::int32_t>{42, -1});
+    const auto slots = mm6r::data::chestItems(map.chests[0]);
+    REQUIRE(slots.size() >= 3);
+    CHECK(slots[0] == 42);
+    CHECK(slots[1] == 0); // empty
+    CHECK(slots[2] == -1);
     CHECK(map.chests[0].inventory[5] == -3);
 
     REQUIRE(map.doors.size() == 2);
