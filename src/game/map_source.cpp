@@ -219,6 +219,15 @@ Result<LodMapSource> LodMapSource::open(const std::filesystem::path& gameDir) {
         return chests.error();
     }
     things.chests = std::move(chests).value();
+    const auto portraitBytes = dataFile(icons.value(), "dpft.bin");
+    if (!portraitBytes) {
+        return portraitBytes.error();
+    }
+    auto portraits = data::PortraitFrames::parse(portraitBytes.value(), "dpft.bin");
+    if (!portraits) {
+        return portraits.error();
+    }
+    things.portraits = std::move(portraits).value();
     const auto objectBytes = dataFile(icons.value(), "dobjlist.bin");
     if (!objectBytes) {
         return objectBytes.error();
@@ -265,6 +274,11 @@ const data::NumberedText& MapSource::autonotes() const noexcept {
 
 const std::vector<std::string>& MapSource::autonoteCategories() const noexcept {
     static const std::vector<std::string> kNone;
+    return kNone;
+}
+
+const data::PortraitFrames& MapSource::portraitFrames() const noexcept {
+    static const data::PortraitFrames kNone;
     return kNone;
 }
 

@@ -8,6 +8,7 @@
 #include "mm6r/data/lod_archive.h"
 #include "mm6r/data/map_files.h"
 #include "mm6r/data/npc_table.h"
+#include "mm6r/data/portrait_frames.h"
 #include "mm6r/data/street_tables.h"
 #include "mm6r/data/numbered_text.h"
 #include "mm6r/data/object_lists.h"
@@ -75,6 +76,8 @@ public:
         data::NpcNews news;
     };
     [[nodiscard]] virtual const Street& street() const noexcept;
+    // The expressions of the characters' portraits (dpft.bin); none by default.
+    [[nodiscard]] virtual const data::PortraitFrames& portraitFrames() const noexcept;
     // The place of map `file` among the maps of games.lod, from 1 (the map
     // of NPCNews.txt, read from the exe); 0 if not there.
     [[nodiscard]] virtual int mapNumber(std::string_view file) const;
@@ -156,6 +159,7 @@ public:
     }
     [[nodiscard]] const data::ChestList& chests() const noexcept override { return m_things.chests; }
     [[nodiscard]] const Street& street() const noexcept override { return m_people.street; }
+    [[nodiscard]] const data::PortraitFrames& portraitFrames() const noexcept override { return m_things.portraits; }
     [[nodiscard]] int mapNumber(std::string_view file) const override;
 
     // What LodMapSource reads about people.
@@ -179,6 +183,7 @@ public:
         std::vector<std::string> autonoteCategories; // by number
         std::vector<std::vector<std::string>> merchant;
         data::ChestList chests;
+        data::PortraitFrames portraits;
     };
 
 private:

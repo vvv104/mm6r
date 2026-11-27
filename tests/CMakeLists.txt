@@ -48,6 +48,7 @@ add_executable(mm6r_tests
     unit/data/test_vid_archive.cpp
     unit/data/test_npc_table.cpp
     unit/data/test_street_tables.cpp
+    unit/data/test_portrait_frames.cpp
     unit/data/test_spell_table.cpp
     unit/data/test_party_save.cpp
     unit/data/test_party_save_corpus.cpp
@@ -83,6 +84,7 @@ add_executable(mm6r_tests
     unit/rules/test_shop.cpp
     unit/rules/test_hirelings.cpp
     unit/rules/test_street.cpp
+    unit/rules/test_portraits.cpp
     unit/rules/test_tavern.cpp
     unit/rules/test_temple.cpp
     unit/rules/test_spells.cpp

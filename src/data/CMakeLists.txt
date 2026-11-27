@@ -19,6 +19,7 @@ mm6r_add_module(data
         map_stats.cpp
         npc_table.cpp
         street_tables.cpp
+        portrait_frames.cpp
         spell_table.cpp
         party_save.cpp
         pcx.cpp

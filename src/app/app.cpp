@@ -230,6 +230,7 @@ int run(int argc, char** argv) {
     game.value()->setTavern(rules.tavern);
     game.value()->setHirelings(rules.hirelings);
     game.value()->setStreet(rules.street);
+    game.value()->setPortraits(rules.portraits);
     if (!args.party.empty()) {
         const auto save = data::LodArchive::open(args.party);
         if (!save) {

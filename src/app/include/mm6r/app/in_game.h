@@ -22,6 +22,7 @@
 #include "mm6r/rules/classes.h"
 #include "mm6r/rules/clock.h"
 #include "mm6r/rules/entrances.h"
+#include "mm6r/rules/portraits.h"
 #include "mm6r/rules/exploration.h"
 #include "mm6r/rules/hirelings.h"
 #include "mm6r/rules/house_pictures.h"
@@ -78,6 +79,8 @@ public:
     void setHirelings(const rules::HirelingRules& hirelings) { m_hirelings = hirelings; }
     // The people of the street, made of the map's peasants (rules/street.h).
     void setStreet(const rules::StreetRules& street);
+    // The expressions of the characters' faces (rules/portraits.h).
+    void setPortraits(const rules::PortraitRules& portraits) { m_portraits = portraits; }
     void setExplored(std::string file, game::ExploredMap map) {
         m_world.setExplored(std::move(file), std::move(map));
     }
@@ -312,6 +315,16 @@ private:
     rules::TavernRules m_tavern;
     rules::HirelingRules m_hirelings;
     rules::StreetRules m_street;
+    rules::PortraitRules m_portraits;
+    std::array<rules::FaceState, 4> m_faces{};
+    double m_faceTicks = 0.0;   // of 1/128 s not yet stepped
+    std::mt19937 m_faceRandom{std::random_device{}()};
+    // The key of the first condition of the priority `character` is in; empty if none.
+    [[nodiscard]] std::string faceCondition(const rules::Character& character) const;
+    // Steps the faces by `seconds` of real time (read from the exe).
+    void stepFaces(float seconds);
+    // The picture of the face of character `index` now.
+    [[nodiscard]] std::string facePicture(std::size_t index) const;
     // Talking to one of the street: whether begging, bribing or threatening
     // moved them this time; what they greeted with; the deed and the name
     // like the character's they say (each picked once a talk, as the exe).

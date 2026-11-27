@@ -130,7 +130,7 @@ Result<Ruleset> loadRuleset(const std::filesystem::path& dir, std::string_view p
           read(parseExploration, rules.exploration), read(parseEntrances, rules.entrances),
           read(parseArtifacts, rules.artifacts), read(parseTempleRules, rules.temples),
           read(parseTavernRules, rules.tavern), read(parseHirelingRules, rules.hirelings),
-          read(parseStreetRules, rules.street),
+          read(parseStreetRules, rules.street), read(parsePortraitRules, rules.portraits),
           read(parseNewGame, rules.newGame), read(parseHousePictures, rules.housePictures),
           read(parseJourneys, rules.journeys), read(parseCharacterRules, rules.characters),
           read(parsePartyCreation, rules.creation), read(parseTradeRules, rules.trade),

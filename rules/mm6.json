@@ -16,6 +16,20 @@
     "edge": 22528,
     "wrap": 45056, "days": 5, "dialog": 8
   },
+  "portraits": {
+    "neutral": 1,
+    "conditions": {"cursed": 2, "weak": 3, "asleep": 4, "afraid": 5, "drunk": 6, "insane": 7,
+                   "poison1": 8, "poison2": 8, "poison3": 8, "disease1": 9, "disease2": 9, "disease3": 9,
+                   "paralyzed": 10, "unconscious": 11, "dead": 98, "stoned": 12, "eradicated": 99},
+    "pictures": {"dead": "DEAD", "eradicated": "ERADCATE"},
+    "neutralLeast": 32, "neutralRandom": 256, "idleOneIn": 5,
+    "idle": [[25, 13], [31, 14], [37, 15], [43, 16], [46, 17], [52, 18], [58, 19], [64, 20], [70, 54], [76, 55],
+             [82, 56], [88, 57], [94, 29], [100, 30]],
+    "hurt": [34, 35, 36],
+    "holding": [2, 3, 4, 5, 6, 7, 9, 10, 11, 12, 98, 99],
+    "hurtReplaces": [2, 3, 4, 5, 6, 7, 9, 10, 11],
+    "ticksPerSixteenth": 8
+  },
   "street": {
     "families": [40, 41, 44], "kindsPerFamily": 3,
     "sexOfKind": {"121": 1, "122": 1, "123": 1, "124": 1, "125": 1, "126": 1, "133": 0, "134": 0, "135": 0},

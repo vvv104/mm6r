@@ -371,6 +371,12 @@ void InGame::drawParty(IVec2 viewport) {
             // with it) and the menu's buttons are shown.
             {"hud.outside", "1"},
             {"hud.menu", "1"}});
+    // The faces as their expressions show them (read from the exe).
+    for (std::size_t i = 0; i < m_world.roster().characters.size(); ++i) {
+        if (auto picture = facePicture(i); !picture.empty()) {
+            (*hud)[std::format("party.{}.face", i)] = std::move(picture);
+        }
+    }
     // The selected character's frame (read from the exe): the sprite group
     // aframe1 of dsft.bin looping in real time over their portrait.
     if (const auto group = m_catalog->frames().findGroup("aframe1")) {
@@ -1561,6 +1567,54 @@ void InGame::setStreet(const rules::StreetRules& street) {
         });
 }
 
+std::string InGame::faceCondition(const rules::Character& character) const {
+    for (const auto index : m_characterRules.conditionPriority) {
+        if (index < character.conditions.size() && index < m_characterRules.conditions.size() &&
+            character.conditions.at(index) != 0) {
+            return m_characterRules.conditions[index].key;
+        }
+    }
+    return {};
+}
+
+void InGame::stepFaces(float seconds) {
+    constexpr double kTicksPerSecond = 128.0; // the exe's clock
+    m_faceTicks += static_cast<double>(seconds) * kTicksPerSecond;
+    const auto ticks = static_cast<int>(m_faceTicks);
+    m_faceTicks -= ticks;
+    const auto& frames = m_maps->portraitFrames();
+    const auto lengthOf = [&frames](int expression) { return frames.length(expression); };
+    const auto& characters = m_world.roster().characters;
+    for (std::size_t i = 0; i < characters.size() && i < m_faces.size(); ++i) {
+        const auto key = faceCondition(characters[i]);
+        const auto found = m_portraits.conditions.find(key);
+        const auto condition =
+            found != m_portraits.conditions.end() ? std::optional<int>(found->second) : std::nullopt;
+        rules::stepFace(m_portraits, m_faces.at(i), condition, ticks, lengthOf, m_faceRandom);
+    }
+}
+
+std::string InGame::facePicture(std::size_t index) const {
+    const auto& characters = m_world.roster().characters;
+    if (index >= characters.size() || index >= m_faces.size()) {
+        return {};
+    }
+    const auto& character = characters[index];
+    // The dead and the eradicated have pictures of their own.
+    if (const auto picture = m_portraits.pictures.find(faceCondition(character));
+        picture != m_portraits.pictures.end()) {
+        return picture->second;
+    }
+    const auto face = static_cast<std::size_t>(character.face);
+    if (face >= m_creationRules.faces.size()) {
+        return {};
+    }
+    constexpr double kSixteenthsPerSecond = 16.0;
+    const auto sixteenths = static_cast<std::int64_t>(m_mapSeconds * kSixteenthsPerSecond);
+    const int image = m_maps->portraitFrames().image(m_faces.at(index).expression, sixteenths);
+    return image > 0 ? std::format("{}{:02}", m_creationRules.faces[face], image) : std::string();
+}
+
 std::vector<std::uint32_t> InGame::hirelingProfessions() const {
     std::vector<std::uint32_t> professions;
     for (const auto& hired : m_world.roster().hirelings) {
@@ -2417,6 +2471,7 @@ bool InGame::handleEvent(const platform::Event& event) {
 
 core::Result<void> InGame::update(float seconds) {
     m_mapSeconds += static_cast<double>(seconds);
+    stepFaces(seconds);
     // The mouse turns the party at once and tilts the view.
     const Vec2 look = m_controls.takeLook();
     game::Placement turned = m_world.party();
@@ -2482,6 +2537,16 @@ core::Result<void> InGame::update(float seconds) {
                 const auto share =
                     static_cast<int>(static_cast<float>(full) * m_movement.fallDamagePercent / 100.0f);
                 character.hitPoints -= share * static_cast<int>(fell) / 256;
+            }
+            // Hurt, each makes a face (read from the exe).
+            const auto& frames = m_maps->portraitFrames();
+            for (auto& face : m_faces) {
+                if (!m_portraits.hurt.empty()) {
+                    const auto pick = std::uniform_int_distribution<std::size_t>(0, m_portraits.hurt.size() - 1)(
+                        m_faceRandom);
+                    (void)rules::reactFace(m_portraits, face, m_portraits.hurt[pick],
+                                           [&frames](int expression) { return frames.length(expression); });
+                }
             }
         }
         if (stepped.value().mapChanged || m_world.mapLoads() != m_shownLoads) {
