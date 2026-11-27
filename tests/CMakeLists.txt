@@ -87,6 +87,7 @@ add_executable(mm6r_tests
     unit/rules/test_portraits.cpp
     unit/rules/test_tavern.cpp
     unit/rules/test_rest.cpp
+    unit/rules/test_treasure_gold.cpp
     unit/rules/test_temple.cpp
     unit/rules/test_spells.cpp
     unit/game/test_party_motion.cpp

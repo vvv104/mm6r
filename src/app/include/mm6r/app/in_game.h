@@ -34,6 +34,7 @@
 #include "mm6r/rules/tavern.h"
 #include "mm6r/rules/temple.h"
 #include "mm6r/rules/trade.h"
+#include "mm6r/rules/treasure_gold.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -74,6 +75,8 @@ public:
     void setArtifacts(const rules::ArtifactRules& rules) { m_world.setArtifacts(rules); }
     // What temples heal and ask (rules/temple.h).
     void setTemples(rules::TempleRules temples) { m_temples = std::move(temples); }
+    // The gold's pile at the corner by how much there is (rules/treasure_gold.h).
+    void setTreasureGold(rules::TreasureGold gold) { m_treasureGold = std::move(gold); }
     // Resting (rules/rest.h): the rest window (06).
     void setRest(const rules::RestRules& rest) {
         m_restRules = rest;
@@ -330,6 +333,7 @@ private:
     std::string m_restPressed;
     float m_restPressedSeconds = 0.0f;
     rules::RestRules m_restRules;
+    rules::TreasureGold m_treasureGold;
     std::optional<assets::FontAtlas> m_restFont; // create.fnt
     render::Texture m_restFontTexture;
     std::optional<ui::Node> m_restLayout; // ui/layouts/rest.json

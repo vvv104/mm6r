@@ -412,6 +412,16 @@ void InGame::drawParty(IVec2 viewport) {
             (*hud)[std::format("party.{}.frame", i)] = frame.sprite;
         }
     }
+    // The gold's pile at the corner: the picture of the treasure the gold
+    // would lie as (rules::goldPile), none without gold.
+    if (const auto pile = rules::goldPile(m_treasureGold, m_world.roster().gold)) {
+        if (const auto* kind = m_maps->items().find(*pile)) {
+            std::string picture = kind->picture;
+            std::ranges::transform(picture, picture.begin(),
+                                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+            (*hud)["hud.pile." + picture] = "1";
+        }
+    }
     // The hirelings' faces down the right edge, outdoors and in, as the map.
     for (std::size_t i = 0; i < m_world.roster().hirelings.size(); ++i) {
         const auto& hired = m_world.roster().hirelings.at(i);

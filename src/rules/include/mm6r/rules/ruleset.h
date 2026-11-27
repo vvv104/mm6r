@@ -20,6 +20,7 @@
 #include "mm6r/rules/temple.h"
 #include "mm6r/rules/trade.h"
 #include "mm6r/rules/travel.h"
+#include "mm6r/rules/treasure_gold.h"
 
 #include <cstdint>
 #include <filesystem>
@@ -40,6 +41,7 @@ struct Ruleset {
     ArtifactRules artifacts;
     TempleRules temples;
     RestRules rest;
+    TreasureGold treasureGold;
     TavernRules tavern;
     HirelingRules hirelings;
     StreetRules street;

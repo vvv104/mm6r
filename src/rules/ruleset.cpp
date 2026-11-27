@@ -125,16 +125,26 @@ Result<Ruleset> loadRuleset(const std::filesystem::path& dir, std::string_view p
         into = std::move(part).value();
         return {};
     };
-    for (const auto& result :
-         {read(parseMovement, rules.movement), read(parseTravel, rules.travel), read(parseClock, rules.clock),
-          read(parseExploration, rules.exploration), read(parseEntrances, rules.entrances),
-          read(parseArtifacts, rules.artifacts), read(parseTempleRules, rules.temples),
-          read(parseRestRules, rules.rest), read(parseTavernRules, rules.tavern),
-          read(parseHirelingRules, rules.hirelings), read(parseStreetRules, rules.street),
-          read(parsePortraitRules, rules.portraits), read(parseNewGame, rules.newGame),
-          read(parseHousePictures, rules.housePictures), read(parseJourneys, rules.journeys),
-          read(parseCharacterRules, rules.characters), read(parsePartyCreation, rules.creation),
-          read(parseTradeRules, rules.trade), read(parseShopRules, rules.shops)}) {
+    for (const auto& result : {read(parseMovement, rules.movement),
+                               read(parseTravel, rules.travel),
+                               read(parseClock, rules.clock),
+                               read(parseExploration, rules.exploration),
+                               read(parseEntrances, rules.entrances),
+                               read(parseArtifacts, rules.artifacts),
+                               read(parseTempleRules, rules.temples),
+                               read(parseRestRules, rules.rest),
+                               read(parseTreasureGold, rules.treasureGold),
+                               read(parseTavernRules, rules.tavern),
+                               read(parseHirelingRules, rules.hirelings),
+                               read(parseStreetRules, rules.street),
+                               read(parsePortraitRules, rules.portraits),
+                               read(parseNewGame, rules.newGame),
+                               read(parseHousePictures, rules.housePictures),
+                               read(parseJourneys, rules.journeys),
+                               read(parseCharacterRules, rules.characters),
+                               read(parsePartyCreation, rules.creation),
+                               read(parseTradeRules, rules.trade),
+                               read(parseShopRules, rules.shops)}) {
         if (!result) {
             return result.error();
         }

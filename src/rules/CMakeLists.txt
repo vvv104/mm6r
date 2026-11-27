@@ -23,6 +23,7 @@ mm6r_add_module(rules
         portraits.cpp
         tavern.cpp
         rest.cpp
+        treasure_gold.cpp
         temple.cpp
         spells.cpp
     DEPS
