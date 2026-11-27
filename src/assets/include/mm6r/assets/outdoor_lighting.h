@@ -34,27 +34,4 @@ inline constexpr float kPartyLightRadius = 1000.0f;
 // (as assets::shade, without the darkening by depth).
 [[nodiscard]] float shadeUniform(float darkness, Vec3 point, std::span<const PointLight> lights);
 
-// The fog outdoors (ours, not the original's: it shows an endless sea beyond
-// the map's edge, where the next map has land; 05-rendering.md). What is
-// further than kFogStart from the eye fades smoothly into the fog, fully at
-// kFogEnd; the sky fades into it at the horizon. kFogEnd is the least way from
-// where the party may walk (the travel edge of rules/mm6.json, 22528 from the
-// middle) to the map's edge (32768), so that what lies beyond the edge is
-// never seen until the maps are joined (M10). The world and sky shaders hold
-// the same formula.
-inline constexpr float kFogStart = 4096.0f;
-inline constexpr float kFogEnd = 10240.0f;
-
-// The sky's band of fog at the horizon: the sine of its height, about 3.4
-// degrees, fading in smoothly from its top.
-inline constexpr float kFogSky = 0.06f;
-
-// Share 0..1 of the fog at `distance` (map units) from the eye.
-[[nodiscard]] float fogShare(float distance);
-
-// The colour of the fog by day: a dull light grey a little blue, light
-// spread by the mist (the user's choice); it darkens by the hour as the sky
-// does.
-inline constexpr Vec3 kFogColour{0.70f, 0.72f, 0.76f};
-
 } // namespace mm6r::assets

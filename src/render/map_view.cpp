@@ -158,11 +158,7 @@ void MapView::update(const Camera& camera, float aspect, float hour, std::span<c
 
 IndoorLighting MapView::lighting(float hour, bool enabled) const {
     if (!m_indoor) {
-        const float sky = enabled ? assets::outdoorSkyBrightness(hour) : 1.0f;
-        return {.enabled = enabled,
-                .lights = m_nearLights,
-                .uniformDarkness = assets::outdoorDarkness(hour),
-                .haze = Vec4(assets::kFogColour * sky, m_background ? 1.0f : 0.0f)};
+        return {.enabled = enabled, .lights = m_nearLights, .uniformDarkness = assets::outdoorDarkness(hour)};
     }
     return {.enabled = enabled, .lights = m_nearLights};
 }
@@ -171,8 +167,7 @@ void MapView::draw(const Camera& camera, IVec2 viewport, double seconds, float h
                    const MapViewOptions& options) {
     if (m_background) {
         const float brightness = options.lighting ? assets::outdoorSkyBrightness(hour) : 1.0f;
-        m_background->draw(camera, viewport, seconds, m_cloudFlow, m_waterFlow, brightness,
-                           assets::kFogColour);
+        m_background->draw(camera, viewport, seconds, m_cloudFlow, m_waterFlow, brightness);
     }
     const IndoorLighting light = lighting(hour, options.lighting);
     m_scene->draw(camera, viewport,

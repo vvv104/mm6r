@@ -80,9 +80,4 @@ float shadeUniform(float darkness, Vec3 point, std::span<const PointLight> light
     return shade(darkness, kFullDarknessDepth, point, lights);
 }
 
-float fogShare(float distance) {
-    const float t = std::clamp((distance - kFogStart) / (kFogEnd - kFogStart), 0.0f, 1.0f);
-    return t * t * (3.0f - (2.0f * t));
-}
-
 } // namespace mm6r::assets

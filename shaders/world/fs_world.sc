@@ -3,8 +3,7 @@ $input v_texcoord0, v_world, v_shade
 // Original look: the texture as is; transparent texels are cut out. With
 // u_lighting.y set, the original's indoor lighting darkens it
 // (assets/indoor_lighting.h has the same formula). u_color tints the result
-// (white for faces; debug lines use a white texture). Outdoors what is far
-// off fades into the fog by its depth (assets/outdoor_lighting.h).
+// (white for faces; debug lines use a white texture).
 
 #include <bgfx_shader.sh>
 
@@ -16,8 +15,6 @@ uniform vec4 u_lighting;                    // x: light count, y: 1 to light, z:
                                             // w: uniform darkness (0 or more) instead of the depth term
 uniform vec4 u_lights[MAX_LIGHTS];          // xyz: position, w: radius
 uniform vec4 u_lightBrightness[MAX_LIGHTS]; // x: brightness 0..31
-uniform vec4 u_haze;                        // rgb: the haze at the edge of an outdoor map, w: 1 to draw it
-uniform vec4 u_hazeEdge;                    // x: where the fog starts, y: where it is full (assets::fogShare)
 
 void main()
 {
@@ -44,6 +41,4 @@ void main()
 		color.rgb *= clamp((31.0 - level) / 31.0, 0.0, 1.0);
 	}
 	gl_FragColor = color * u_color;
-	float t = clamp((v_shade.x - u_hazeEdge.x) / (u_hazeEdge.y - u_hazeEdge.x), 0.0, 1.0);
-	gl_FragColor.rgb = mix(gl_FragColor.rgb, u_haze.rgb, t * t * (3.0 - 2.0 * t) * u_haze.w);
 }

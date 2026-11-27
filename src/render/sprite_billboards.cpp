@@ -207,7 +207,7 @@ void SpriteBillboards::draw(const Camera& camera, std::span<const assets::Sprite
                                          : assets::shade(sprite.darkness, depth, middle, lighting.lights);
             tint = {brightness, brightness, brightness, 1.0f};
         }
-        m_state->lighting.set({.enabled = false, .lights = {}, .haze = lighting.haze});
+        m_state->lighting.set({.enabled = false, .lights = {}});
         bgfx::setUniform(m_state->color, tint.data());
         constexpr std::array<float, 4> kNoOffset{};
         bgfx::setUniform(m_state->uvOffset, kNoOffset.data());

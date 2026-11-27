@@ -57,18 +57,3 @@ TEST_CASE("shadeUniform darkens evenly and brightens near lights") {
     CHECK(shadeUniform(28.0f, {500.0f, 0.0f, 0.0f}, lights) == doctest::Approx(15.5f / 31.0f));
     CHECK(shadeUniform(28.0f, {2000.0f, 0.0f, 0.0f}, lights) == doctest::Approx(3.0f / 31.0f));
 }
-
-TEST_CASE("fogShare is clear near the eye and full far off") {
-    using mm6r::assets::fogShare;
-    using mm6r::assets::kFogEnd;
-    using mm6r::assets::kFogStart;
-    CHECK(fogShare(0.0f) == doctest::Approx(0.0f));
-    CHECK(fogShare(kFogStart) == doctest::Approx(0.0f));
-    CHECK(fogShare((kFogStart + kFogEnd) / 2.0f) == doctest::Approx(0.5f)); // smooth, halfway
-    CHECK(fogShare(kFogEnd - ((kFogEnd - kFogStart) / 4.0f)) == doctest::Approx(0.84375f));
-    CHECK(fogShare(kFogEnd) == doctest::Approx(1.0f));
-    CHECK(fogShare(kFogEnd * 10.0f) == doctest::Approx(1.0f));
-    // Full from where the party may walk (22528 from the middle) to the map's
-    // edge (32768).
-    CHECK(kFogEnd <= 32768.0f - 22528.0f);
-}
