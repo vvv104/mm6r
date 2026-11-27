@@ -171,7 +171,8 @@ void MapView::draw(const Camera& camera, IVec2 viewport, double seconds, float h
                    const MapViewOptions& options) {
     if (m_background) {
         const float brightness = options.lighting ? assets::outdoorSkyBrightness(hour) : 1.0f;
-        m_background->draw(camera, viewport, seconds, m_cloudFlow, m_waterFlow, brightness, assets::kHazeColour);
+        m_background->draw(camera, viewport, seconds, m_cloudFlow, m_waterFlow, brightness,
+                           assets::kHazeColour);
     }
     const IndoorLighting light = lighting(hour, options.lighting);
     m_scene->draw(camera, viewport,
