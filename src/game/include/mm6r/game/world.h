@@ -362,9 +362,9 @@ public:
         std::vector<Entry> items;
     };
     [[nodiscard]] const OpenedChest* openedChest() const;
-    // Takes the item that covers `cell` of the open chest into a bag (as an
-    // item found); false if none.
-    bool takeFromChest(std::size_t cell);
+    // Takes the item that covers `cell` out of the open chest (into the
+    // hand); nullopt if none.
+    std::optional<rules::CharacterItem> takeFromChest(std::size_t cell);
     void closeChest() noexcept { m_openChest.reset(); }
 
     // Hirelings (read from the exe): `npc` (NPCdata.txt) or one of the street

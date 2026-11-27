@@ -127,6 +127,7 @@ constexpr std::size_t kSpecialText = 210;
 constexpr std::size_t kBuySpellsText = 400;
 // GLOBAL.TXT: a spellbook read by one who knows its spell, or lacks the skill.
 constexpr std::size_t kKnownSpellText = 380;
+constexpr std::size_t kPackFullText = 563;
 constexpr std::size_t kNoSpellSkillText = 381;
 // The rows of the original's screen, against which boxes are scaled.
 constexpr float kFrameHeight = 480.0f;
@@ -724,6 +725,14 @@ bool InGame::clickParty() {
         return false;
     }
     const auto index = static_cast<std::size_t>(button->node->command.back() - '0');
+    // With an item in the hand: a book is read, anything else goes into the
+    // bag of the one clicked (the exe's).
+    if (m_held) {
+        if (!readHeldBook()) {
+            giveHeld(index);
+        }
+        return true;
+    }
     m_world.select(index);
     if (index == m_character && m_characterWindow) {
         openCharacterWindow();
@@ -744,13 +753,54 @@ void InGame::openCharacterWindow() {
         std::format("page.{}", m_characterInShop ? "inventory" : m_characterPage));
 }
 
+rules::ItemShape InGame::itemShape(const rules::CharacterItem& item) const {
+    const auto* kind = m_maps->items().find(item.number);
+    const auto image = kind != nullptr ? m_catalog->image(assets::AssetCatalog::Kind::Icon, kind->picture)
+                                       : core::Result<data::LodImage>(core::makeError("no item", ""));
+    return image ? rules::shapeOfIcon(image.value().width, image.value().height) : rules::ItemShape{};
+}
+
+void InGame::giveHeld(std::size_t character) {
+    auto& characters = m_world.roster().characters;
+    if (!m_held || character >= characters.size()) {
+        return;
+    }
+    auto& to = characters.at(character);
+    if (to.items.empty()) {
+        to.items.resize(rules::kItemSlots);
+    }
+    const auto shape = itemShape(*m_held);
+    if (const auto cell = rules::findRoom(to, shape); cell && rules::putInBag(to, *m_held, shape, *cell)) {
+        m_held.reset();
+        return;
+    }
+    m_message = std::string(m_maps->text().at(kPackFullText));
+    m_messageSeconds = kMessageSeconds;
+}
+
+void InGame::drawHeld(IVec2 viewport) {
+    const auto* kind = m_held ? m_maps->items().find(m_held->number) : nullptr;
+    if (kind == nullptr) {
+        return;
+    }
+    if (m_heldIcon != kind->picture) {
+        m_heldIcon = kind->picture;
+        auto picture = m_catalog->icon(kind->picture);
+        m_heldTexture =
+            picture ? render::Texture(picture.value(), render::Texture::Filter::Linear) : render::Texture();
+    }
+    if (!m_heldTexture.valid()) {
+        return;
+    }
+    // Its top left at the pointer, as on the character window.
+    const float scale = static_cast<float>(viewport.y) / kFrameHeight;
+    const std::array<render::Canvas::Quad, 1> quad{
+        {{.position = m_pointer, .size = Vec2(m_heldTexture.size()) * scale}}};
+    m_canvas->draw(m_heldTexture, quad);
+}
+
 bool InGame::clickInventory(rules::Character& character) {
-    const auto shapeOf = [this](const rules::CharacterItem& item) {
-        const auto* kind = m_maps->items().find(item.number);
-        const auto image = kind != nullptr ? m_catalog->image(assets::AssetCatalog::Kind::Icon, kind->picture)
-                                           : core::Result<data::LodImage>(core::makeError("no item", ""));
-        return image ? rules::shapeOfIcon(image.value().width, image.value().height) : rules::ItemShape{};
-    };
+    const auto shapeOf = [this](const rules::CharacterItem& item) { return itemShape(item); };
     if (character.items.empty()) {
         character.items.resize(rules::kItemSlots);
     }
@@ -1482,11 +1532,14 @@ bool InGame::handleCharacterWindow(const platform::Event& event) {
         if (readHeldBook()) {
             return true;
         }
-        // A click on any portrait, the dead too, shows that character, the page kept.
+        // A click on any portrait, the dead too, shows that character, the
+        // page kept; with an item in the hand, it goes into that one's bag.
         if (const auto* button = ui::buttonAt(m_partyPlaced, m_pointer);
             button != nullptr && button->node->command.starts_with("party.select.")) {
             const auto index = static_cast<std::size_t>(button->node->command.back() - '0');
-            if (index < m_world.roster().characters.size()) {
+            if (m_held) {
+                giveHeld(index);
+            } else if (index < m_world.roster().characters.size()) {
                 m_character = index;
                 m_world.select(index);
             }
@@ -3005,6 +3058,18 @@ bool InGame::handleEvent(const platform::Event& event) {
     if (m_creation) {
         return handleCreation(event);
     }
+    // 1 to 4: the item in the hand into that character's bag (the exe's).
+    if (m_held) {
+        const auto& keys = m_controls.keys();
+        for (const auto& [binding, index] :
+             {std::pair{&keys.character1, 0}, std::pair{&keys.character2, 1}, std::pair{&keys.character3, 2},
+              std::pair{&keys.character4, 3}}) {
+            if (binding->pressedBy(event)) {
+                giveHeld(static_cast<std::size_t>(index));
+                return true;
+            }
+        }
+    }
     if (m_characterOpen && m_characterWindow) {
         return handleCharacterWindow(event);
     }
@@ -3038,8 +3103,8 @@ bool InGame::handleEvent(const platform::Event& event) {
         if (event.type == Type::MouseDown && event.button == platform::MouseButton::Left && m_shopView) {
             if (m_shopView->closeAt(m_pointer)) {
                 m_world.closeChest();
-            } else if (const auto cell = m_shopView->cellAt(m_pointer)) {
-                (void)m_world.takeFromChest(*cell);
+            } else if (const auto cell = m_shopView->cellAt(m_pointer); cell && !m_held) {
+                m_held = m_world.takeFromChest(*cell); // into the hand
             } else {
                 (void)clickParty(); // who takes
             }
@@ -3573,6 +3638,8 @@ void InGame::draw(IVec2 viewport, IVec2 origin) {
             };
         }
         m_characterWindow->draw(*m_canvas, viewport, bindings);
+    } else if (m_held) {
+        drawHeld(viewport);
     }
 }
 

@@ -116,15 +116,14 @@ TEST_CASE("Controls: Q and E turn, in either mode") {
     CHECK(controls.motion().turn == doctest::Approx(0.0f));
 }
 
-TEST_CASE("Controls: the left button acts, the right casts, once a press") {
+TEST_CASE("Controls: the left button acts once a press; the right casts nothing") {
     Controls controls;
     controls.handle(button(MouseButton::Left, true));
     controls.handle(button(MouseButton::Left, false));
     CHECK(controls.takeAction());
     CHECK_FALSE(controls.takeAction());
-    CHECK_FALSE(controls.takeCastCombat());
     controls.handle(button(MouseButton::Right, true));
-    CHECK(controls.takeCastCombat());
+    CHECK_FALSE(controls.takeCastCombat());    // the right button shows what is under it
     CHECK_FALSE(controls.takeCastNonCombat()); // bound to nothing at first
     mm6r::app::ControlKeys keys;
     keys.castNonCombat = mm6r::app::Binding::ofButton(MouseButton::Middle);
@@ -158,7 +157,9 @@ TEST_CASE("Controls: the keys of the commands from JSON") {
     const auto& k = kept.value();
     CHECK(k.freeLook.pressedBy(key(Key::CapsLock, true)));
     CHECK(k.action.pressedBy(button(MouseButton::Left, true)));
-    CHECK(k.castCombat.pressedBy(button(MouseButton::Right, true)));
+    CHECK(k.castCombat.inputs.empty());
+    CHECK(k.character1.pressedBy(key(Key::Digit1, true)));
+    CHECK(k.character4.pressedBy(key(Key::Digit4, true)));
     CHECK(k.turnLeft.pressedBy(key(Key::Q, true)));
     CHECK(k.turnLeft.pressedBy(key(Key::Left, true)));
     CHECK(k.forward.pressedBy(key(Key::W, true)));

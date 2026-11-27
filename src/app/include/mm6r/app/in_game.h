@@ -422,12 +422,21 @@ private:
 
     // Handles `event` while the creation screen is shown.
     bool handleCreation(const platform::Event& event);
-    std::optional<rules::CharacterItem> m_held; // the item in the hand on the inventory page
+    std::optional<rules::CharacterItem> m_held; // the item in the hand, on the pointer
+    std::string m_heldIcon;                     // the picture m_heldTexture is of
+    render::Texture m_heldTexture;
 
     // A click on the inventory page: on the bag, on the doll.
     // Opens the character window: in a shop at the bag, elsewhere at the
     // page it was left at.
     void openCharacterWindow();
+    // The cells `item` covers in a bag (by its picture).
+    [[nodiscard]] rules::ItemShape itemShape(const rules::CharacterItem& item) const;
+    // The item in the hand into the bag of `character`, at its first free
+    // place; with no room, "Pack is Full!" and it stays in the hand.
+    void giveHeld(std::size_t character);
+    // The item in the hand at the pointer, over everything.
+    void drawHeld(IVec2 viewport);
     bool clickInventory(rules::Character& character);
     // Handles `event` while the character window is open.
     bool handleCharacterWindow(const platform::Event& event);

@@ -50,11 +50,11 @@ struct ControlKeys {
     Binding turnRight = Binding::ofKeys({platform::Key::E, platform::Key::Right});
     Binding jump = Binding::ofKey(platform::Key::Space);
     // Pressed.
-    Binding freeLook = Binding::ofKey(platform::Key::CapsLock);           // free look on and off
-    Binding action = Binding::ofButton(platform::MouseButton::Left);      // act on what is pointed at
-    Binding castCombat = Binding::ofButton(platform::MouseButton::Right); // cast a combat spell at it
-    Binding castNonCombat;                                                // cast a spell not of combat
-    Binding nextCharacter = Binding::ofKey(platform::Key::Tab);           // select the next who can act
+    Binding freeLook = Binding::ofKey(platform::Key::CapsLock);      // free look on and off
+    Binding action = Binding::ofButton(platform::MouseButton::Left); // act on what is pointed at
+    Binding castCombat;    // cast a combat spell at it (the right button shows what is under it)
+    Binding castNonCombat; // cast a spell not of combat
+    Binding nextCharacter = Binding::ofKey(platform::Key::Tab); // select the next who can act
     Binding characterWindow = Binding::ofKey(platform::Key::C); // the character window, open and shut
     Binding questBook = Binding::ofKey(platform::Key::J);       // the book of quests, open and shut
     Binding notesBook = Binding::ofKey(platform::Key::N);       // the book of notes, open and shut
@@ -66,6 +66,11 @@ struct ControlKeys {
     Binding rest = Binding::ofKey(platform::Key::R);            // wait a day (until the rest window)
     Binding fullscreen = Binding::ofKey(platform::Key::F11);    // full screen and back
     Binding spot = Binding::ofKey(platform::Key::F6);           // note where the party is (checks)
+    // The item in the hand into the bag of the first to fourth character.
+    Binding character1 = Binding::ofKey(platform::Key::Digit1);
+    Binding character2 = Binding::ofKey(platform::Key::Digit2);
+    Binding character3 = Binding::ofKey(platform::Key::Digit3);
+    Binding character4 = Binding::ofKey(platform::Key::Digit4);
 };
 
 // The bindings of a JSON object of command names (the fields of

@@ -961,9 +961,9 @@ const World::OpenedChest* World::openedChest() const {
     return found == m_openedChests.end() ? nullptr : &found->second;
 }
 
-bool World::takeFromChest(std::size_t cell) {
+std::optional<rules::CharacterItem> World::takeFromChest(std::size_t cell) {
     if (!m_openChest) {
-        return false;
+        return std::nullopt;
     }
     auto& opened = m_openedChests.at(*m_openChest);
     const auto column = static_cast<int>(cell) % opened.columns;
@@ -975,12 +975,12 @@ bool World::takeFromChest(std::size_t cell) {
         const int width = shape ? shape->columns : 1;
         const int height = shape ? shape->rows : 1;
         if (column >= left && column < left + width && row >= top && row < top + height) {
-            take(entry->item);
+            auto item = entry->item;
             opened.items.erase(entry);
-            return true;
+            return item;
         }
     }
-    return false;
+    return std::nullopt;
 }
 
 std::optional<std::string> World::hint(Vec3 eye, Vec3 direction, float reach) const {

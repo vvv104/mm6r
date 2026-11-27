@@ -141,9 +141,11 @@ public:
 // Takes everything out of the chest the party has open, and closes it.
 void takeAll(World& world) {
     while (world.openedChest() != nullptr && !world.openedChest()->items.empty()) {
-        if (!world.takeFromChest(world.openedChest()->items[0].cell)) {
+        const auto item = world.takeFromChest(world.openedChest()->items[0].cell);
+        if (!item) {
             break;
         }
+        world.putAway(*item);
     }
     world.closeChest();
 }
@@ -840,8 +842,7 @@ TEST_CASE("World picks up the items on the ground and takes the items of a chest
     world.runEvent(9);
     takeAll(world);
     CHECK(bagNumbers(world) == std::vector<std::int32_t>{42, 1, 42});
-    CHECK(world.takeMessages() ==
-          std::vector<std::string>{"You found an item (Longsword)!", "You found an item (Longbow)!"});
+    CHECK(world.takeMessages().empty()); // taken into the hand, nothing said
     world.runEvent(9);
     takeAll(world);
     CHECK(world.takeMessages().empty());
@@ -1494,13 +1495,20 @@ TEST_CASE("World puts what the party takes into the bags of its characters") {
     world.setItemShapes([](std::int32_t) { return mm6r::rules::ItemShape{.columns = 14, .rows = 9}; });
     world.select(2);
     world.runEvent(9);
-    // The chest opens with its items laid out; each is taken by a click.
+    // The chest opens with its items laid out; each is taken by a click,
+    // into the hand, then put away.
     const auto* opened = world.openedChest();
     REQUIRE(opened != nullptr);
     REQUIRE(opened->items.size() == 2);
     CHECK(opened->items[0].cell == 0);
-    CHECK(world.takeFromChest(0));
-    CHECK(world.takeFromChest(world.openedChest()->items[0].cell));
+    const auto first = world.takeFromChest(0);
+    REQUIRE(first.has_value());
+    CHECK(first.value_or(mm6r::rules::CharacterItem{}).number == 1);
+    world.putAway(first.value_or(mm6r::rules::CharacterItem{}));
+    const auto second = world.takeFromChest(world.openedChest()->items[0].cell);
+    REQUIRE(second.has_value());
+    world.putAway(second.value_or(mm6r::rules::CharacterItem{}));
+    CHECK_FALSE(world.takeFromChest(0));
     CHECK(world.openedChest()->items.empty());
     world.closeChest();
     CHECK(world.openedChest() == nullptr);
@@ -1923,12 +1931,12 @@ TEST_CASE("World counts the days without rest at 3:00 and weakens the party") {
     REQUIRE(world.enter("d01.blv", {}).ok());
     world.setRestRules(mm6Rest());
     world.roster().food = 5;
-    world.wait(2 * 60); // 2:00: not yet
+    world.wait(2ULL * 60); // 2:00: not yet
     CHECK(world.roster().daysWithoutRest == 0);
     world.wait(60); // 3:00: the first day
     CHECK(world.roster().daysWithoutRest == 1);
     CHECK(world.roster().characters[0].conditions[1] == 0);
-    world.wait(24 * 60); // the second: weak, a food eaten
+    world.wait(24ULL * 60); // the second: weak, a food eaten
     CHECK(world.roster().daysWithoutRest == 2);
     CHECK(world.roster().characters[0].conditions[1] != 0);
     CHECK(world.roster().food == 4);
