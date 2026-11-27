@@ -385,6 +385,8 @@ private:
     // The book open: Escape or a click off its pages (on its cover or off the
     // book) closes it; a button of the page of the map does what it does;
     // nothing else is done meanwhile.
+    // Runs a button's command (ui.quests, ui.rest, ...); false if not one.
+    bool runCommand(std::string_view command);
     bool handleBook(const platform::Event& event);
     // What the page of time shows now.
     [[nodiscard]] BookWindow::TimePage timePage() const;

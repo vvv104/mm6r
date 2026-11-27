@@ -8,5 +8,8 @@
   },
   "spot": {
     "noted": "The place is noted"
+  },
+  "ui": {
+    "notYet": "Not made yet"
   }
 }

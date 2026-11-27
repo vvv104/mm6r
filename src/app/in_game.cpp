@@ -71,11 +71,17 @@ struct ButtonText {
     std::size_t text = 0;
     Binding ControlKeys::* key = nullptr;
 };
-constexpr std::array<ButtonText, 4> kButtonTexts{
+// The buttons of the left column and the spellbook's: their names of
+// GLOBAL.TXT as the original's buttons (read from the exe), with their keys.
+constexpr std::array<ButtonText, 8> kButtonTexts{
     {{.command = "ui.quests", .text = 174, .key = &ControlKeys::questBook},
      {.command = "ui.notes", .text = 154, .key = &ControlKeys::notesBook},
-     {.command = "ui.reference", .text = 173},
-     {.command = "ui.spellbook", .text = 38}}};
+     {.command = "ui.map", .text = 139, .key = &ControlKeys::mapBook},
+     {.command = "ui.calendar", .text = 78, .key = &ControlKeys::calendarBook},
+     {.command = "ui.rest", .text = 182, .key = &ControlKeys::rest},
+     {.command = "ui.reference", .text = 173, .key = &ControlKeys::reference},
+     {.command = "ui.options", .text = 93, .key = &ControlKeys::options},
+     {.command = "ui.spellbook", .text = 38, .key = &ControlKeys::spellbook}}};
 constexpr std::size_t kFoodText = 501;
 constexpr std::size_t kGoldText = 489;
 // The party's arrow on the maps: three quarters of the original's pixels a
@@ -865,10 +871,39 @@ BookWindow::TextPage InGame::textPage() const {
     return page;
 }
 
+bool InGame::runCommand(std::string_view command) {
+    if (command == "ui.quests") {
+        openBook(BookPage::Quests);
+    } else if (command == "ui.notes") {
+        openBook(BookPage::Notes);
+    } else if (command == "ui.map") {
+        if (m_world.outdoor() != nullptr) { // outdoors for now
+            openBook(BookPage::Map);
+        }
+    } else if (command == "ui.calendar") {
+        openBook(BookPage::Time);
+    } else if (command == "ui.rest") {
+        m_world.wait(game::GameClock::kMinutesPerDay); // until the rest window
+        m_choice = 0;
+    } else if (command == "ui.reference" || command == "ui.options" || command == "ui.spellbook") {
+        if (m_characterWindow) {
+            m_message = m_characterWindow->strings().get("ui.notYet");
+            m_messageSeconds = kMessageSeconds;
+        }
+    } else {
+        return false;
+    }
+    return true;
+}
+
 bool InGame::handleBook(const platform::Event& event) {
     using Type = platform::Event::Type;
     m_controls.release(event);
     const auto& keys = m_controls.keys();
+    if (keys.calendarBook.pressedBy(event)) {
+        openBook(BookPage::Time);
+        return true;
+    }
     if (keys.questBook.pressedBy(event)) {
         openBook(BookPage::Quests);
         return true;
@@ -2462,11 +2497,20 @@ bool InGame::handleEvent(const platform::Event& event) {
             return true;
         }
         if (event.type == Type::MouseDown && event.button == platform::MouseButton::Left) {
-            // The books of quests and of notes at the bottom left, as J and N.
+            // The buttons of the left column and the spellbook's, as their keys.
             if (const auto* button = ui::buttonAt(m_partyPlaced, m_pointer);
-                button != nullptr &&
-                (button->node->command == "ui.quests" || button->node->command == "ui.notes")) {
-                openBook(button->node->command == "ui.quests" ? BookPage::Quests : BookPage::Notes);
+                button != nullptr && runCommand(button->node->command)) {
+                m_controls.release(event);
+                return true;
+            }
+        }
+        // Their keys (the book of time; what is to come says so).
+        const auto& keys = m_controls.keys();
+        for (const auto& [binding, command] : {std::pair{&keys.calendarBook, "ui.calendar"},
+                                               std::pair{&keys.reference, "ui.reference"},
+                                               std::pair{&keys.options, "ui.options"},
+                                               std::pair{&keys.spellbook, "ui.spellbook"}}) {
+            if (binding->pressedBy(event) && runCommand(command)) {
                 m_controls.release(event);
                 return true;
             }
