@@ -1091,9 +1091,6 @@ void InGame::drawRest(IVec2 viewport) {
     constexpr std::size_t kMonthText = 146;
     constexpr std::size_t kYearText = 245;
     constexpr int kNoon = 12;
-    // A sky picture each 6 minutes of the day (TERRA000-239).
-    constexpr int kSkiesPerHour = 10;
-    constexpr int kMinutesPerSky = 6;
     const auto& text = m_maps->text();
     const auto date = m_world.clock().date();
     const int hour12 = date.hour % kNoon == 0 ? kNoon : date.hour % kNoon;
@@ -1101,7 +1098,6 @@ void InGame::drawRest(IVec2 viewport) {
         return m_restPressedSeconds > 0.0f && m_restPressed == command ? std::string("1") : std::string();
     };
     const std::map<std::string, std::string, std::less<>> values{
-        {"rest.sky", std::format("TERRA{:03}", (date.hour * kSkiesPerHour) + (date.minute / kMinutesPerSky))},
         {"rest.glass", std::format("HGLAS{:03}", m_restGlass)},
         {"rest.heal", std::string(text.at(kRestHealText))},
         {"rest.food", std::to_string(m_restFood)},
@@ -3180,7 +3176,8 @@ void InGame::draw(IVec2 viewport, IVec2 origin) {
                             centre, kRadius * scale, arrowPixels(kArrowScale, scale));
         }
         // The clock at the top left, as large as the map; outdoors and in.
-        if (m_clockDial && !m_characterOpen && !m_bookOpen && m_rest == Rest::Closed) {
+        // The clock stays over the rest window: its hands run as the time passes.
+        if (m_clockDial && !m_characterOpen && !m_bookOpen) {
             constexpr float kRadius = 56.0f;
             constexpr float kMargin = 6.0f;
             const float scale = static_cast<float>(viewport.y) / kFrameHeight;
