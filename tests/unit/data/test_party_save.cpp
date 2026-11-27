@@ -35,6 +35,8 @@ std::size_t character(std::size_t i) {
 TEST_CASE("parsePartySave reads the party and its characters") {
     std::vector<std::byte> bytes(kPartySize);
     put<std::int32_t>(bytes, 0xBC, 7);
+    put<std::uint8_t>(bytes, 0x180, 0x80);    // drank in the first tavern
+    put<std::uint8_t>(bytes, 0x183 + 20, 31); // the last tavern's tip
     put<std::int32_t>(bytes, 0xE0, 200);
     put<std::int32_t>(bytes, 0xE4, 1000);
     put<std::int32_t>(bytes, 0xD8, -400);
@@ -82,6 +84,8 @@ TEST_CASE("parsePartySave reads the party and its characters") {
     CHECK(party.reputation == -400);
     CHECK(party.artifactsFound[2] == 1);
     CHECK(party.artifactsFound[0] == 0);
+    CHECK(party.tavernDrinks[0] == 0x80);
+    CHECK(party.tavernTips[20] == 31);
     const auto& serena = party.characters[2];
     CHECK(serena.face == 5);
     CHECK(serena.name == "Serena");

@@ -68,3 +68,31 @@ TEST_CASE("tavern: a drink, as the exe rolls it") {
     CHECK_FALSE(drink(rules, rolls({0, 2})).statistic.has_value());
     CHECK_FALSE(mm6r::rules::parseTavernRules(R"({"tavern": {"room": 1}})", "a.json").ok());
 }
+
+TEST_CASE("tavern: the barkeep's tip, as the exe picks and keeps it") {
+    const auto rules = mm6Tavern();
+    CHECK(rules.tipCost == 1);
+    CHECK(mm6r::rules::tavernOf(rules, 91) == std::nullopt);
+    CHECK(mm6r::rules::tavernOf(rules, 92) == 0U);
+    CHECK(mm6r::rules::tavernOf(rules, 112) == 20U);
+    CHECK(mm6r::rules::tavernOf(rules, 113) == std::nullopt);
+    std::array<std::uint8_t, 3> bits{};
+    mm6r::rules::setBit(bits, 0);
+    mm6r::rules::setBit(bits, 9);
+    CHECK(bits == std::array<std::uint8_t, 3>{0x80, 0x40, 0});
+    CHECK(mm6r::rules::bitSet(bits, 9));
+    CHECK_FALSE(mm6r::rules::bitSet(bits, 8));
+    // The first of the map's items plus a roll of how many; another map's
+    // none: map 1's.
+    const std::array<int, 6> maps{1, 1, 40, 40, 40, 39};
+    std::size_t asked = 0;
+    const auto roll = [&asked](std::size_t count) {
+        asked = count;
+        return count - 1;
+    };
+    CHECK(mm6r::rules::pickTip(maps, 40, roll) == 4U);
+    CHECK(asked == 3);
+    CHECK(mm6r::rules::pickTip(maps, 7, roll) == 1U);
+    CHECK(asked == 2);
+    CHECK(mm6r::rules::pickTip(std::array<int, 1>{5}, 7, roll) == std::nullopt);
+}

@@ -19,6 +19,8 @@ constexpr std::size_t kReputation = 0xD8;
 constexpr std::size_t kBribes = 0xDC;
 constexpr std::size_t kDaysWithoutRest = 0xFC;
 constexpr std::size_t kArtifactsFound = 0x15B;
+constexpr std::size_t kTavernDrinks = 0x180;
+constexpr std::size_t kTavernTips = 0x183;
 constexpr std::size_t kGold = 0xE0;
 constexpr std::size_t kBankGold = 0xE4;
 constexpr std::size_t kQuestBits = 0xFD;
@@ -184,6 +186,12 @@ Result<SavedParty> parsePartySave(std::span<const std::byte> bytes, const std::s
     party.daysWithoutRest = in.at<std::int32_t>(kDaysWithoutRest);
     for (std::size_t i = 0; i < party.artifactsFound.size(); ++i) {
         party.artifactsFound.at(i) = in.at<std::uint8_t>(kArtifactsFound + i);
+    }
+    for (std::size_t i = 0; i < party.tavernDrinks.size(); ++i) {
+        party.tavernDrinks.at(i) = in.at<std::uint8_t>(kTavernDrinks + i);
+    }
+    for (std::size_t i = 0; i < party.tavernTips.size(); ++i) {
+        party.tavernTips.at(i) = in.at<std::uint8_t>(kTavernTips + i);
     }
     // Bit i, the high bit of a byte first; quest i, note i + 1.
     const auto bitsAt = [&](std::size_t from, std::size_t count, std::int32_t first) {

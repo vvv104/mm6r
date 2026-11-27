@@ -110,6 +110,11 @@ struct SavedParty {
     std::int32_t daysWithoutRest = 0;
     // The artifacts found, one byte each (read from the exe: 30 at 0x15B).
     std::array<std::uint8_t, 30> artifactsFound{};
+    // Of each tavern, whether the party drank there (bits, the high bit of a
+    // byte first) and the tip it was told there (its news item; 0 none):
+    // read from the exe, 3 bytes at 0x180 and 21 at 0x183.
+    std::array<std::uint8_t, 3> tavernDrinks{};
+    std::array<std::uint8_t, 21> tavernTips{};
     // The quest bits (Quests.txt) and auto notes (Autonote.txt) set, by
     // number, ascending (measured in the original, M7: 64 bytes of quest bits
     // at 0xFD, bit n of quest n; 16 bytes of notes at 0x13D, bit n - 1 of

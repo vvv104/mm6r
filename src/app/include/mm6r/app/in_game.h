@@ -162,7 +162,7 @@ private:
         bool enter = false;                      // else through an entrance
         // Else a service of a temple or a tavern (read from the exe,
         // rules/temple.h, rules/tavern.h).
-        enum class Service : std::uint8_t { None, Heal, HealAll, Donate, Room, Food, Drink };
+        enum class Service : std::uint8_t { None, Heal, HealAll, Donate, Room, Food, Drink, Tip };
         Service service = Service::None;
         std::string lesson{}; // else a skill a guild teaches (its key)
         // Else hiring (read from the exe): asking one to join, more of what

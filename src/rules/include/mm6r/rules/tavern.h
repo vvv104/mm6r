@@ -6,8 +6,11 @@
 #include "mm6r/rules/trade.h"
 
 #include <cstddef>
+#include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <optional>
+#include <span>
 #include <string_view>
 
 namespace mm6r::rules {
@@ -26,6 +29,13 @@ struct TavernRules {
     int drinkCost = 0;
     std::size_t drunk = 0;
     std::array<int, 2> gain{};
+    // A tip to the barkeep costs `tipCost`, told only where the party had a
+    // drink; the taverns are the `taverns` houses from `firstTavern`
+    // (2DEvents.txt), each with a bit of whether the party drank there and
+    // the tip it was told there, kept with the party.
+    int tipCost = 0;
+    std::uint32_t firstTavern = 0;
+    std::size_t taverns = 0;
 };
 
 [[nodiscard]] core::Result<TavernRules> parseTavernRules(std::string_view json, std::string_view source);
@@ -38,6 +48,18 @@ struct TavernRules {
 // The days of food the packs are filled to, and whether they would be.
 [[nodiscard]] int foodDays(double multiplier) noexcept;
 [[nodiscard]] bool fillsPacks(int food, double multiplier) noexcept;
+
+// The tavern `house` is among the rules' taverns, from 0; nullopt if not one.
+[[nodiscard]] std::optional<std::size_t> tavernOf(const TavernRules& rules, std::uint32_t house) noexcept;
+// Whether bit `index` of `bits` is set, and setting it (the high bit of a
+// byte first, as the exe keeps them).
+[[nodiscard]] bool bitSet(std::span<const std::uint8_t> bits, std::size_t index) noexcept;
+void setBit(std::span<std::uint8_t> bits, std::size_t index) noexcept;
+// The barkeep's tip (read from the exe): of the news items whose maps are
+// `maps` (NPCNews.txt in order), those of `map`, else of map 1: the first of
+// them plus `random`(how many); nullopt if there are none.
+[[nodiscard]] std::optional<std::size_t> pickTip(std::span<const int> maps, int map,
+                                                 const std::function<std::size_t(std::size_t)>& random);
 
 // What a drink does, by `random`, as the exe rolls it.
 struct Drink {

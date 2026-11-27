@@ -2,6 +2,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include <algorithm>
 #include <array>
 #include <format>
 #include <string>
@@ -93,7 +94,47 @@ Result<TavernRules> parseTavernRules(std::string_view json, std::string_view sou
     out.drinkCost = (*drink)["cost"].get<int>();
     out.drunk = (*drink)["drunk"].get<std::size_t>();
     out.gain = {(*drink)["gain"][0].get<int>(), (*drink)["gain"][1].get<int>()};
+    const auto tip = entry->find("tip");
+    if (tip == entry->end() || !tip->is_object() || !tip->contains("cost") ||
+        !(*tip)["cost"].is_number_unsigned() || !tip->contains("firstHouse") ||
+        !(*tip)["firstHouse"].is_number_unsigned() || !tip->contains("houses") ||
+        !(*tip)["houses"].is_number_unsigned()) {
+        return makeError("cost, firstHouse and houses are required", at("tip"));
+    }
+    out.tipCost = (*tip)["cost"].get<int>();
+    out.firstTavern = (*tip)["firstHouse"].get<std::uint32_t>();
+    out.taverns = (*tip)["houses"].get<std::size_t>();
     return out;
+}
+
+std::optional<std::size_t> tavernOf(const TavernRules& rules, std::uint32_t house) noexcept {
+    if (house < rules.firstTavern || house - rules.firstTavern >= rules.taverns) {
+        return std::nullopt;
+    }
+    return house - rules.firstTavern;
+}
+
+bool bitSet(std::span<const std::uint8_t> bits, std::size_t index) noexcept {
+    return index / 8 < bits.size() && (bits[index / 8] & (0x80U >> (index % 8))) != 0;
+}
+
+void setBit(std::span<std::uint8_t> bits, std::size_t index) noexcept {
+    if (index / 8 < bits.size()) {
+        bits[index / 8] = static_cast<std::uint8_t>(bits[index / 8] | (0x80U >> (index % 8)));
+    }
+}
+
+std::optional<std::size_t> pickTip(std::span<const int> maps, int map,
+                                   const std::function<std::size_t(std::size_t)>& random) {
+    const auto count = [&](int m) { return static_cast<std::size_t>(std::ranges::count(maps, m)); };
+    if (count(map) == 0) {
+        map = 1;
+    }
+    const auto first = std::ranges::find(maps, map);
+    if (first == maps.end()) {
+        return std::nullopt;
+    }
+    return static_cast<std::size_t>(first - maps.begin()) + random(count(map));
 }
 
 Result<TavernRules> loadTavernRules(const std::filesystem::path& file) {
