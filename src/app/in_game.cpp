@@ -36,6 +36,8 @@ constexpr float kTalkSeconds = 60.0f;
 constexpr std::string_view kFont = "arrus.fnt";
 // GLOBAL.TXT: a proprietor and their title ("%s the %s").
 constexpr std::size_t kOwnerText = 429;
+constexpr std::size_t kHitPointsText = 108;
+constexpr std::size_t kSpellPointsText = 212;
 
 // GLOBAL.TXT: how the game names leaving a house; the weekdays from Sunday,
 // the months, the halves of the day.
@@ -501,6 +503,21 @@ std::string InGame::pointedHint() const {
             const auto& characters = m_world.roster().characters;
             if (index < characters.size()) {
                 return characterHint(characters[index]);
+            }
+        }
+        // The hit and spell points' tubes, as the original's bars: "45 / 60
+        // Hit Points    10 / 12 Spell Points" (read from the exe).
+        constexpr std::string_view kPoints = "party.points.";
+        if (command.starts_with(kPoints)) {
+            const auto index = static_cast<std::size_t>(command.back() - '0');
+            const auto& characters = m_world.roster().characters;
+            if (index < characters.size()) {
+                const auto& character = characters[index];
+                const auto effects = rules::collectEffects(m_characterRules, m_maps->items(), character,
+                                                           m_world.clock().date().year);
+                return std::format("{} / {} {}    {} / {} {}", character.hitPoints, effects.fullHitPoints,
+                                   text.at(kHitPointsText), character.spellPoints, effects.fullSpellPoints,
+                                   text.at(kSpellPointsText));
             }
         }
         // A hireling's face: their name and profession (the user's choice).
