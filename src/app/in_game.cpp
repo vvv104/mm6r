@@ -371,6 +371,14 @@ void InGame::drawParty(IVec2 viewport) {
             // with it) and the menu's buttons are shown.
             {"hud.outside", "1"},
             {"hud.menu", "1"}});
+    // The selected character's frame (read from the exe): the sprite group
+    // aframe1 of dsft.bin looping in real time over their portrait.
+    if (const auto group = m_catalog->frames().findGroup("aframe1")) {
+        const auto frame = assets::spriteImage(m_catalog->frames(), *group, m_mapSeconds, 0);
+        for (std::size_t i = 0; i < m_world.roster().characters.size(); ++i) {
+            (*hud)[std::format("party.{}.frame", i)] = frame.sprite;
+        }
+    }
     // The hirelings' faces down the right edge, outdoors and in, as the map.
     for (std::size_t i = 0; i < m_world.roster().hirelings.size(); ++i) {
         const auto& hired = m_world.roster().hirelings.at(i);

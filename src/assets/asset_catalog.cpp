@@ -285,6 +285,11 @@ Result<core::Image> AssetCatalog::icon(std::string_view name, bool keyIndex0) co
         }
         return data::decodePcx(bytes.value(), name);
     }
+    // The interface's sprites (the selection's frame, aframe1..6 of
+    // sprites.lod, read from the exe), where icons.lod has none of the name.
+    if (m_icons.find(name) == nullptr && hasSprite(name)) {
+        return sprite(name, 0);
+    }
     const auto lod = image(Kind::Icon, name);
     if (!lod) {
         return lod.error();
