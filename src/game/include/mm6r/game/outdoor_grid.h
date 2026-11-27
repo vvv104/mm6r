@@ -40,6 +40,11 @@ inline constexpr float kOutdoorHalfSize = 32768.0f;
 // land); false outside the map or for a map without terrain.
 [[nodiscard]] bool overWater(const data::OdmMap& map, const data::TileTable& tiles, Vec3 position);
 
+// The tile set (dtile.bin) of the terrain cell under `position`; nullopt
+// outside the map or for a map without terrain.
+[[nodiscard]] std::optional<std::uint16_t> tileSetUnder(const data::OdmMap& map, const data::TileTable& tiles,
+                                                        Vec3 position);
+
 // Where a party that left its map at `position` by `step` appears on the
 // neighbour: the arrival inset inside the opposite edge (both, across a
 // corner), the other coordinate and the height kept.

@@ -56,21 +56,38 @@ std::optional<GridStep> stepOut(Vec3 position, float edge) {
     return step;
 }
 
-bool overWater(const data::OdmMap& map, const data::TileTable& tiles, Vec3 position) {
+namespace {
+
+// The tile of the terrain cell under `position`; null outside the map or
+// for a map without terrain.
+const data::TileDesc* tileUnder(const data::OdmMap& map, const data::TileTable& tiles, Vec3 position) {
     constexpr auto kCells = static_cast<float>(data::kOdmCells);
     constexpr auto kCellSize = static_cast<float>(data::kOdmCellSize);
     const float column = std::floor((position.x + kOutdoorHalfSize) / kCellSize);
     const float row = std::floor((kOutdoorHalfSize - position.y) / kCellSize);
     if (column < 0.0f || column >= kCells || row < 0.0f || row >= kCells) {
-        return false;
+        return nullptr;
     }
     const auto cell = (static_cast<std::size_t>(row) * data::kOdmCells) + static_cast<std::size_t>(column);
     if (cell >= map.tiles.size()) {
-        return false;
+        return nullptr;
     }
     const std::size_t tile = data::terrainTileIndex(map, map.tiles[cell]);
     const auto entries = tiles.entries();
-    return tile < entries.size() && entries[tile].water();
+    return tile < entries.size() ? &entries[tile] : nullptr;
+}
+
+} // namespace
+
+bool overWater(const data::OdmMap& map, const data::TileTable& tiles, Vec3 position) {
+    const auto* tile = tileUnder(map, tiles, position);
+    return tile != nullptr && tile->water();
+}
+
+std::optional<std::uint16_t> tileSetUnder(const data::OdmMap& map, const data::TileTable& tiles,
+                                          Vec3 position) {
+    const auto* tile = tileUnder(map, tiles, position);
+    return tile != nullptr ? std::optional(tile->tileSet) : std::nullopt;
 }
 
 Vec3 arrivalPosition(Vec3 position, GridStep step, const rules::Travel& travel) {

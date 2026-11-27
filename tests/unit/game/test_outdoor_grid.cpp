@@ -80,3 +80,13 @@ TEST_CASE("overWater reads the tile of the cell under a position") {
     CHECK_FALSE(overWater(mm6r::data::OdmMap{}, tiles, Vec3(0.0f)));                // no terrain
     CHECK(overWater(mm6r::test::terrainOf(1), tiles, {32767.0f, -32767.0f, 0.0f})); // the last cell
 }
+
+TEST_CASE("tileSetUnder reads the tile set of the cell under a position") {
+    auto tiles = mm6r::test::landAndWaterTiles();
+    auto map = mm6r::test::terrainOf(0);
+    map.tiles[(5 * mm6r::data::kOdmCells) + 3] = 1; // the water tile, of set 0 as the land
+    CHECK(mm6r::game::tileSetUnder(map, tiles, {-32768.0f + 1700.0f, 32768.0f - 2700.0f, 0.0f}) ==
+          std::optional<std::uint16_t>(0));
+    CHECK_FALSE(mm6r::game::tileSetUnder(map, tiles, {40000.0f, 0.0f, 0.0f}).has_value());
+    CHECK_FALSE(mm6r::game::tileSetUnder(mm6r::data::OdmMap{}, tiles, mm6r::Vec3(0.0f)).has_value());
+}

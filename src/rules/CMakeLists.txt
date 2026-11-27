@@ -22,6 +22,7 @@ mm6r_add_module(rules
         street.cpp
         portraits.cpp
         tavern.cpp
+        rest.cpp
         temple.cpp
         spells.cpp
     DEPS

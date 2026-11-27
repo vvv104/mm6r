@@ -1882,3 +1882,50 @@ TEST_CASE("World: the people of the street are talked to on a click, and one hir
     CHECK(world.monsterChanges() != changes);
     CHECK_FALSE(world.act(eye, {1.0f, 0.0f, 0.0f}, 384.0f)); // gone: nothing there
 }
+
+namespace {
+
+mm6r::rules::RestRules mm6Rest() {
+    auto rules = mm6r::rules::loadRestRules(std::filesystem::path(MM6R_RULES_DIR) / "mm6.json");
+    REQUIRE(rules.ok());
+    return std::move(rules).value();
+}
+
+} // namespace
+
+TEST_CASE("World counts the days without rest at 3:00 and weakens the party") {
+    FakeMaps maps;
+    World world(maps, kTravel);
+    REQUIRE(world.enter("d01.blv", {}).ok());
+    world.setRestRules(mm6Rest());
+    world.roster().food = 5;
+    world.wait(2 * 60); // 2:00: not yet
+    CHECK(world.roster().daysWithoutRest == 0);
+    world.wait(60); // 3:00: the first day
+    CHECK(world.roster().daysWithoutRest == 1);
+    CHECK(world.roster().characters[0].conditions[1] == 0);
+    world.wait(24 * 60); // the second: weak, a food eaten
+    CHECK(world.roster().daysWithoutRest == 2);
+    CHECK(world.roster().characters[0].conditions[1] != 0);
+    CHECK(world.roster().food == 4);
+}
+
+TEST_CASE("World finds hostile monsters near the party, by the exe's length") {
+    FakeMaps maps;
+    mm6r::data::DlvMonster monster;
+    monster.position = {2000, 0, 0};
+    monster.raw[0x4E] = std::byte{1}; // hostile
+    maps.indoorMap.state.monsters = {monster};
+    World world(maps, kTravel);
+    REQUIRE(world.enter("d01.blv", {}).ok());
+    CHECK_FALSE(world.hostileNear()); // no rules: never
+    world.setRestRules(mm6Rest());
+    world.placeParty({.position = {0.0f, 0.0f, 0.0f}});
+    CHECK(world.hostileNear()); // 2000 < 2560 indoors
+    world.placeParty({.position = {-600.0f, 0.0f, 0.0f}});
+    CHECK_FALSE(world.hostileNear()); // 2600
+    world.placeParty({.position = {0.0f, 1600.0f, 0.0f}});
+    CHECK(world.hostileNear()); // 2000 + 1600 x 11 / 32 = 2550
+    world.placeParty({.position = {0.0f, 1700.0f, 0.0f}});
+    CHECK_FALSE(world.hostileNear()); // 2000 + 584 = 2584
+}

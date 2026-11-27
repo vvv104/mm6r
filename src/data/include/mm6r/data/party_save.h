@@ -106,6 +106,8 @@ struct SavedParty {
     std::int32_t reputation = 0;
     // The bribes paid to the people of the street (read from the exe: 0xDC).
     std::int32_t bribes = 0;
+    // The days since the party last rested and healed (read from the exe: 0xFC).
+    std::int32_t daysWithoutRest = 0;
     // The artifacts found, one byte each (read from the exe: 30 at 0x15B).
     std::array<std::uint8_t, 30> artifactsFound{};
     // The quest bits (Quests.txt) and auto notes (Autonote.txt) set, by

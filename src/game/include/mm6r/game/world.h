@@ -14,6 +14,7 @@
 #include "mm6r/rules/inventory.h"
 #include "mm6r/rules/item_generation.h"
 #include "mm6r/rules/movement.h"
+#include "mm6r/rules/rest.h"
 #include "mm6r/rules/shop.h"
 #include "mm6r/rules/street.h"
 #include "mm6r/rules/travel.h"
@@ -103,8 +104,21 @@ public:
                               std::optional<Placement> arrival = std::nullopt);
 
     // Waits `minutes` of game time where the party is: the clock moves on and
-    // the timers it reached run, each once (like a journey).
+    // the timers it reached run, each once (like a journey); each day at
+    // the hour of the rules of rest without a rest counts (rules::missRest).
     void wait(std::uint64_t minutes);
+
+    // Resting (rules/rest.h, 08).
+    void setRestRules(const rules::RestRules& rules) { m_rest = rules; }
+    [[nodiscard]] const std::optional<rules::RestRules>& restRules() const noexcept { return m_rest; }
+    // A hostile monster within the rules' radius (outdoors or indoors) of
+    // the party, by the exe's approximate length; no line of sight.
+    [[nodiscard]] bool hostileNear() const;
+    // The party more than a little above the ground under it (jumping,
+    // falling): the exe's "airborne".
+    [[nodiscard]] bool airborne() const noexcept { return !m_body.onGround; }
+    // The food Rest & Heal takes where the party is (rules::restFood).
+    [[nodiscard]] int restFood() const;
 
     // What the party sees of an outdoor map (rules/exploration.h); without
     // it (no cells) nothing is seen.
@@ -480,7 +494,14 @@ private:
     };
     [[nodiscard]] std::optional<SteppedOn> steppedOn() const;
 
+    // Moves the clock on by `minutes` and runs the timers it reached; a day
+    // without rest counts when `countsRest`.
+    void passTime(std::uint64_t minutes, bool countsRest);
+    // The days without rest the clock passed from `before` on (rules::missRest).
+    void countMissedRest(std::uint64_t before);
+
     const MapSource* m_maps;
+    std::optional<rules::RestRules> m_rest;
     rules::Travel m_travel;
     GameClock m_clock;
     std::string m_file;
@@ -553,8 +574,8 @@ private:
     data::House m_hirelingHouse;               // what house() is meanwhile
     StreetMaker m_streetMaker;
     std::map<std::size_t, StreetPerson> m_street; // the people of the street, by monster
-    std::optional<std::size_t> m_streetTalk;   // the monster of the one talked to
-    data::House m_streetHouse;                 // what house() is meanwhile
+    std::optional<std::size_t> m_streetTalk;      // the monster of the one talked to
+    data::House m_streetHouse;                    // what house() is meanwhile
     std::set<std::size_t> m_goneMonsters;
     std::uint32_t m_monsterChanges = 0;
     // The monsters of the map's state.

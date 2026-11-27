@@ -37,6 +37,7 @@ struct Party {
     std::int32_t food = 0;
     std::int32_t reputation = 0; // as a save keeps it (data::SavedParty)
     std::int32_t bribes = 0;     // paid to the people of the street (data::SavedParty)
+    std::int32_t daysWithoutRest = 0; // since the last Rest & Heal (rules::RestRules)
     std::array<std::uint8_t, 30> artifactsFound{};
     std::array<std::optional<Hireling>, 2> hirelings{};
 };

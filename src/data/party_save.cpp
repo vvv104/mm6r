@@ -17,6 +17,7 @@ namespace {
 constexpr std::size_t kFood = 0xBC;
 constexpr std::size_t kReputation = 0xD8;
 constexpr std::size_t kBribes = 0xDC;
+constexpr std::size_t kDaysWithoutRest = 0xFC;
 constexpr std::size_t kArtifactsFound = 0x15B;
 constexpr std::size_t kGold = 0xE0;
 constexpr std::size_t kBankGold = 0xE4;
@@ -180,6 +181,7 @@ Result<SavedParty> parsePartySave(std::span<const std::byte> bytes, const std::s
     party.bankGold = in.at<std::int32_t>(kBankGold);
     party.reputation = in.at<std::int32_t>(kReputation);
     party.bribes = in.at<std::int32_t>(kBribes);
+    party.daysWithoutRest = in.at<std::int32_t>(kDaysWithoutRest);
     for (std::size_t i = 0; i < party.artifactsFound.size(); ++i) {
         party.artifactsFound.at(i) = in.at<std::uint8_t>(kArtifactsFound + i);
     }

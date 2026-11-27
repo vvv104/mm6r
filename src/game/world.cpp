@@ -27,6 +27,7 @@ namespace {
 
 // The condition a walk without food gives (its index in saves, read from the exe).
 constexpr std::size_t kWeak = 1;
+constexpr std::int64_t kMinutesPerHour = 60;
 
 char lowerAscii(char c) {
     return (c >= 'A' && c <= 'Z') ? static_cast<char>(c - 'A' + 'a') : c;
@@ -447,7 +448,8 @@ struct Pick {
 };
 
 void consider(std::optional<Pick>& best, std::optional<float> distance, std::uint16_t event,
-              std::optional<std::size_t> item = std::nullopt, std::optional<std::size_t> monster = std::nullopt) {
+              std::optional<std::size_t> item = std::nullopt,
+              std::optional<std::size_t> monster = std::nullopt) {
     if (distance && (!best || *distance < best->distance)) {
         best = Pick{.distance = *distance, .event = event, .item = item, .monster = monster};
     }
@@ -989,8 +991,10 @@ World::Pointed World::pointed(Vec3 eye, Vec3 direction, float reach) const {
     // Any distance: across the largest map and more.
     constexpr float kAnyDistance = 1.0e6f;
     const auto target = targetAlong(eye, direction, kAnyDistance, reach);
-    Pointed out{
-        .hint = std::nullopt, .distance = target.distance, .house = std::nullopt, .monster = target.monster.has_value()};
+    Pointed out{.hint = std::nullopt,
+                .distance = target.distance,
+                .house = std::nullopt,
+                .monster = target.monster.has_value()};
     if (target.item) {
         const auto* item = m_maps->items().find(m_ground[*target.item].item);
         if (item != nullptr && !item->name.empty()) {
@@ -1236,7 +1240,9 @@ Result<void> World::goThrough() {
         passage = std::exchange(m_leaving, std::nullopt);
         // A walk: its days pass, a food a day; short of food, everyone weak.
         if (const auto days = std::exchange(m_walkDays, std::nullopt)) {
-            wait(static_cast<std::uint64_t>(*days) * GameClock::kMinutesPerDay);
+            // Not counted as days without rest: the walk has its own rule
+            // (open-questions.md).
+            passTime(static_cast<std::uint64_t>(*days) * GameClock::kMinutesPerDay, false);
             if (m_party.food < *days) {
                 for (auto& character : m_party.characters) {
                     character.conditions.at(kWeak) = static_cast<std::int64_t>(m_clock.ticks());
@@ -1282,8 +1288,93 @@ std::optional<std::uint32_t> World::passageEnters() const {
 }
 
 void World::wait(std::uint64_t minutes) {
-    m_clock.setTicks(m_clock.ticks() + (minutes * GameClock::kTicksPerMinute));
+    passTime(minutes, true);
+}
+
+void World::passTime(std::uint64_t minutes, bool countsRest) {
+    const auto before = m_clock.ticks();
+    m_clock.setTicks(before + (minutes * GameClock::kTicksPerMinute));
+    if (countsRest) {
+        countMissedRest(before);
+    }
     runTimers();
+}
+
+void World::countMissedRest(std::uint64_t before) {
+    if (!m_rest) {
+        return;
+    }
+    // The days whose hour of the rules the clock passed.
+    const auto hourIn = static_cast<std::int64_t>(m_rest->missedHour) * kMinutesPerHour;
+    const auto dayOf = [&](std::uint64_t ticks) {
+        return (static_cast<std::int64_t>(ticks / GameClock::kTicksPerMinute) - hourIn +
+                static_cast<std::int64_t>(GameClock::kMinutesPerDay)) /
+               static_cast<std::int64_t>(GameClock::kMinutesPerDay);
+    };
+    const auto now = m_clock.ticks();
+    for (auto days = dayOf(now) - dayOf(before); days > 0; --days) {
+        ++m_party.daysWithoutRest;
+        rules::missRest(*m_rest, m_party.characters, m_party.food, m_party.daysWithoutRest,
+                        static_cast<std::int64_t>(now), m_random);
+    }
+}
+
+bool World::hostileNear() const {
+    if (!m_rest) {
+        return false;
+    }
+    // Of a monster's record (read from the exe): its hostility and its AI state.
+    constexpr std::size_t kHostility = 0x4E;
+    constexpr std::size_t kAiState = 0xB0;
+    const int radius = indoor() != nullptr ? m_rest->hostileIndoors : m_rest->hostileOutdoors;
+    const auto& at = m_body.placement.position;
+    const auto all = monsters();
+    for (std::size_t i = 0; i < all.size(); ++i) {
+        const auto& monster = all[i];
+        if (m_goneMonsters.contains(i) || monster.raw[kHostility] == std::byte{0}) {
+            continue;
+        }
+        const int state = std::to_integer<int>(monster.raw[kAiState]) |
+                          (std::to_integer<int>(monster.raw[kAiState + 1]) << 8);
+        if (std::ranges::find(m_rest->notHostileStates, state) != m_rest->notHostileStates.end()) {
+            continue;
+        }
+        // The exe's length: the longest + the shortest / 4 + the middle × 11 / 32.
+        std::array<int, 3> d{std::abs(static_cast<int>(at.x) - monster.position[0]),
+                             std::abs(static_cast<int>(at.y) - monster.position[1]),
+                             std::abs(static_cast<int>(at.z) - monster.position[2])};
+        std::ranges::sort(d);
+        constexpr int kMiddleTimes = 11;
+        constexpr int kMiddleShift = 5;
+        constexpr int kShortShift = 2;
+        if (d[2] + (d[0] >> kShortShift) + ((d[1] * kMiddleTimes) >> kMiddleShift) < radius) {
+            return true;
+        }
+    }
+    return false;
+}
+
+int World::restFood() const {
+    if (!m_rest) {
+        return 0;
+    }
+    std::vector<std::uint32_t> professions;
+    for (const auto& hired : m_party.hirelings) {
+        if (hired) {
+            professions.push_back(hired->profession);
+        }
+    }
+    std::optional<std::uint16_t> tileSet;
+    const auto* land = outdoor();
+    if (land != nullptr && !airborne()) {
+        // On a building: as in the air (the exe's model floor under the party).
+        constexpr float kOnTerrain = 16.0f;
+        const auto& at = m_body.placement.position;
+        if (at.z <= terrainHeight(land->geometry, at) + kOnTerrain) {
+            tileSet = tileSetUnder(land->geometry, tiles(), at);
+        }
+    }
+    return rules::restFood(*m_rest, land == nullptr, tileSet, professions);
 }
 
 void World::runTimers() {
@@ -1472,7 +1563,9 @@ Result<StepResult> World::step(const MotionInput& input, const rules::Movement& 
     if (paused()) {
         return result;
     }
+    const auto before = m_clock.ticks();
     m_clock.advance(seconds);
+    countMissedRest(before);
     runTimers();
     result.doorsMoved = update(seconds);
     result.fell = stepParty(m_body, input, movement, seconds, surroundingsOf(*this, movement));

@@ -14,6 +14,7 @@ core::Result<Party> importParty(const data::SavedParty& saved, const rules::Char
     party.food = saved.food;
     party.reputation = saved.reputation;
     party.bribes = saved.bribes;
+    party.daysWithoutRest = saved.daysWithoutRest;
     party.artifactsFound = saved.artifactsFound;
     for (std::size_t i = 0; i < party.hirelings.size(); ++i) {
         if (const auto& hired = saved.hirelings.at(i)) {
