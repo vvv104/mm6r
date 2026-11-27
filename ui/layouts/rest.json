@@ -1,9 +1,10 @@
 {
   "id": "rest", "size": [0, 480],
   "children": [{"type": "panel", "anchor": "top", "pivot": "top", "size": [640, 480], "children": [
-    {"type": "image", "image": "restmain", "offset": [8, 8], "size": [460, 344]},
-    {"type": "image", "image": "BORDER5", "offset": [7, 8], "size": [8, 20]},
-    {"type": "image", "image": "BORDER6", "offset": [461, 8], "size": [7, 21]},
+    {"type": "panel", "offset": [8, 8], "size": [460, 344], "children": [
+      {"type": "image", "image": "restmain"},
+      {"type": "bevel", "thickness": 3}
+    ]},
     {"type": "image", "imageFrom": "rest.sky", "offset": [16, 26], "size": [444, 108]},
     {"type": "image", "imageFrom": "rest.glass", "offset": [271, 164], "size": [80, 116]},
     {"type": "image", "image": "restb4", "offset": [27, 161], "size": [225, 36], "visibleIf": "{rest.pressed.heal}"},
