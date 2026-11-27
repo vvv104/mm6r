@@ -65,6 +65,8 @@ core::Result<std::unique_ptr<MapView>> MapView::createOutdoor(const assets::Asse
     std::unique_ptr<MapView> view(new MapView(catalog));
     TextureCache cache(catalog);
     const auto placed = assets::joinedMaps(map.geometry, neighbours, edge, wrap);
+    view->m_fog = !neighbours.empty();
+    view->m_fogEdge = Vec2(edge, assets::kJoinDepth);
     view->m_mesh = assets::buildOutdoorMesh(
         placed, catalog.tiles(), [&cache](std::string_view texture) { return cache.size(texture); },
         &catalog.textureFrames());
@@ -165,7 +167,12 @@ void MapView::update(const Camera& camera, float aspect, float hour, std::span<c
 
 IndoorLighting MapView::lighting(float hour, bool enabled) const {
     if (!m_indoor) {
-        return {.enabled = enabled, .lights = m_nearLights, .uniformDarkness = assets::outdoorDarkness(hour)};
+        const float sky = enabled ? assets::outdoorSkyBrightness(hour) : 1.0f;
+        return {.enabled = enabled,
+                .lights = m_nearLights,
+                .uniformDarkness = assets::outdoorDarkness(hour),
+                .fog = Vec4(assets::kFogColour * sky, m_fog ? 1.0f : 0.0f),
+                .fogEdge = m_fogEdge};
     }
     return {.enabled = enabled, .lights = m_nearLights};
 }
@@ -174,7 +181,8 @@ void MapView::draw(const Camera& camera, IVec2 viewport, double seconds, float h
                    const MapViewOptions& options) {
     if (m_background) {
         const float brightness = options.lighting ? assets::outdoorSkyBrightness(hour) : 1.0f;
-        m_background->draw(camera, viewport, seconds, m_cloudFlow, m_waterFlow, brightness);
+        m_background->draw(camera, viewport, seconds, m_cloudFlow, m_waterFlow, brightness,
+                           Vec4(assets::kFogColour, m_fog ? 1.0f : 0.0f), m_fogEdge);
     }
     const IndoorLighting light = lighting(hour, options.lighting);
     m_scene->draw(camera, viewport,

@@ -19,8 +19,12 @@ public:
         : m_lighting(bgfx::createUniform("u_lighting", bgfx::UniformType::Vec4)),
           m_lights(bgfx::createUniform("u_lights", bgfx::UniformType::Vec4, static_cast<u16>(kMaxLights))),
           m_brightness(bgfx::createUniform("u_lightBrightness", bgfx::UniformType::Vec4,
-                                           static_cast<u16>(kMaxLights))) {}
+                                           static_cast<u16>(kMaxLights))),
+          m_fog(bgfx::createUniform("u_fog", bgfx::UniformType::Vec4)),
+          m_fogEdge(bgfx::createUniform("u_fogEdge", bgfx::UniformType::Vec4)) {}
     ~LightingUniforms() {
+        bgfx::destroy(m_fogEdge);
+        bgfx::destroy(m_fog);
         bgfx::destroy(m_brightness);
         bgfx::destroy(m_lights);
         bgfx::destroy(m_lighting);
@@ -44,6 +48,10 @@ public:
         const std::array<float, 4> parameters{static_cast<float>(count), lighting.enabled ? 1.0f : 0.0f,
                                               assets::kFullDarknessDepth, lighting.uniformDarkness};
         bgfx::setUniform(m_lighting, parameters.data());
+        const std::array<float, 4> fog{lighting.fog.r, lighting.fog.g, lighting.fog.b, lighting.fog.a};
+        const std::array<float, 4> fogEdge{lighting.fogEdge.x, lighting.fogEdge.y, 0.0f, 0.0f};
+        bgfx::setUniform(m_fog, fog.data());
+        bgfx::setUniform(m_fogEdge, fogEdge.data());
         if (count > 0) {
             bgfx::setUniform(m_lights, positions.data(), static_cast<u16>(count));
             bgfx::setUniform(m_brightness, brightness.data(), static_cast<u16>(count));
@@ -54,6 +62,8 @@ private:
     bgfx::UniformHandle m_lighting;
     bgfx::UniformHandle m_lights;
     bgfx::UniformHandle m_brightness;
+    bgfx::UniformHandle m_fog;
+    bgfx::UniformHandle m_fogEdge;
 };
 
 } // namespace mm6r::render

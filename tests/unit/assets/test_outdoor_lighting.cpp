@@ -57,3 +57,14 @@ TEST_CASE("shadeUniform darkens evenly and brightens near lights") {
     CHECK(shadeUniform(28.0f, {500.0f, 0.0f, 0.0f}, lights) == doctest::Approx(15.5f / 31.0f));
     CHECK(shadeUniform(28.0f, {2000.0f, 0.0f, 0.0f}, lights) == doctest::Approx(3.0f / 31.0f));
 }
+
+TEST_CASE("fogShare is clear where the party walks and full a band beyond") {
+    using mm6r::Vec2;
+    using mm6r::assets::fogShare;
+    CHECK(fogShare(Vec2(0.0f), 22528.0f, 8192.0f) == doctest::Approx(0.0f));
+    CHECK(fogShare({22528.0f, -22528.0f}, 22528.0f, 8192.0f) == doctest::Approx(0.0f)); // on the line
+    CHECK(fogShare({0.0f, 22528.0f + 4096.0f}, 22528.0f, 8192.0f) == doctest::Approx(0.5f));
+    CHECK(fogShare({-(22528.0f + 6144.0f), 0.0f}, 22528.0f, 8192.0f) == doctest::Approx(0.84375f));
+    CHECK(fogShare({22528.0f + 8192.0f, 0.0f}, 22528.0f, 8192.0f) == doctest::Approx(1.0f));
+    CHECK(fogShare({90000.0f, 90000.0f}, 22528.0f, 8192.0f) == doctest::Approx(1.0f));
+}

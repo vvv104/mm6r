@@ -80,4 +80,10 @@ float shadeUniform(float darkness, Vec3 point, std::span<const PointLight> light
     return shade(darkness, kFullDarknessDepth, point, lights);
 }
 
+float fogShare(Vec2 position, float edge, float depth) {
+    const float beyond = std::max(std::abs(position.x), std::abs(position.y)) - edge;
+    const float t = std::clamp(beyond / depth, 0.0f, 1.0f);
+    return t * t * (3.0f - (2.0f * t));
+}
+
 } // namespace mm6r::assets

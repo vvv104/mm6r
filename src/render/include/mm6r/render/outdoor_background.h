@@ -30,9 +30,12 @@ public:
     // Between Renderer::beginFrame and the world. `seconds` since the map was
     // opened moves the clouds by `cloudFlow` and the sea by `waterFlow`
     // (textures per second, as IndoorDrawOptions::waterFlow). `brightness`
-    // 0..1 darkens sky and sea (the hour; assets/outdoor_lighting.h).
+    // 0..1 darkens sky and sea (the hour; assets/outdoor_lighting.h). `fog`
+    // (its colour before the darkening, w 1 to draw it) covers the sea beyond
+    // `fogEdge` (the edge and the depth, assets::fogShare) and the sky at the
+    // horizon.
     void draw(const Camera& camera, IVec2 viewport, double seconds, Vec2 cloudFlow, Vec2 waterFlow,
-              float brightness = 1.0f) const;
+              float brightness = 1.0f, Vec4 fog = Vec4(0.0f), Vec2 fogEdge = Vec2(0.0f, 1.0f)) const;
 
 private:
     struct State;

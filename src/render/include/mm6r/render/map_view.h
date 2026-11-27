@@ -116,6 +116,9 @@ private:
     std::unique_ptr<IndoorScene> m_scene;
     std::unique_ptr<OutdoorBackground> m_background; // outdoors, if its textures load
     std::unique_ptr<SpriteBillboards> m_billboards;
+    // Outdoors with neighbours: the fog over them, from the edge to the depth.
+    bool m_fog = false;
+    Vec2 m_fogEdge{0.0f, 1.0f};
     Vec2 m_cloudFlow{0.0f}; // textures per second
     Vec2 m_waterFlow{0.0f};
     std::optional<data::BlvMap> m_indoor;

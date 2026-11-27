@@ -173,7 +173,8 @@ void addMap(MeshBuilder& builder, std::span<const data::TileDesc> entries, const
 } // namespace
 
 std::vector<PlacedMap> joinedMaps(const data::OdmMap& current, std::span<const Neighbour> neighbours,
-                                  float edge, float wrap) {
+                                  float edge, float wrap, float depth) {
+    constexpr float kFar = 1.0e9f;
     std::vector<std::pair<IVec2, PlacedMap>> placed{{IVec2(0), {.map = &current}}};
     for (const auto& neighbour : neighbours) {
         if (neighbour.map != nullptr) {
@@ -190,20 +191,34 @@ std::vector<PlacedMap> joinedMaps(const data::OdmMap& current, std::span<const N
     const auto lies = [&placed](IVec2 at) {
         return std::ranges::any_of(placed, [at](const auto& entry) { return entry.first == at; });
     };
+    // What is drawn of the world: the square the party walks and `depth`
+    // beyond it on each side where neighbours lie.
+    Vec2 low(-kFar);
+    Vec2 high(kFar);
+    for (const auto& [at, map] : placed) {
+        for (int axis = 0; axis < 2; ++axis) {
+            if (at[axis] < 0) {
+                low[axis] = -edge - depth;
+            } else if (at[axis] > 0) {
+                high[axis] = edge + depth;
+            }
+        }
+    }
     std::vector<PlacedMap> maps;
+    maps.reserve(placed.size());
     for (auto [at, map] : placed) {
-        if (lies(at + IVec2(-1, 0))) {
-            map.keepMin.x = -edge;
+        // Its part of the world, cut at the crossing lines towards the others.
+        Vec2 from(-kFar);
+        Vec2 to(kFar);
+        for (int axis = 0; axis < 2; ++axis) {
+            IVec2 step(0);
+            step[axis] = 1;
+            const float middle = static_cast<float>(at[axis]) * wrap;
+            from[axis] = std::max(lies(at - step) ? middle - edge : -kFar, low[axis]);
+            to[axis] = std::min(lies(at + step) ? middle + edge : kFar, high[axis]);
         }
-        if (lies(at + IVec2(1, 0))) {
-            map.keepMax.x = edge;
-        }
-        if (lies(at + IVec2(0, -1))) {
-            map.keepMin.y = -edge;
-        }
-        if (lies(at + IVec2(0, 1))) {
-            map.keepMax.y = edge;
-        }
+        map.keepMin = from - map.offset;
+        map.keepMax = to - map.offset;
         maps.push_back(map);
     }
     return maps;

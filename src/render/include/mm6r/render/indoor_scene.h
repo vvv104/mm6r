@@ -27,6 +27,10 @@ struct IndoorLighting {
     bool enabled = true;
     std::span<const assets::PointLight> lights; // at most kMaxLights are used
     float uniformDarkness = -1.0f;
+    // Outdoors: the fog over the neighbouring maps (assets::fogShare): its
+    // colour 0..1 in rgb and w 1 to draw it; the edge and the depth.
+    Vec4 fog{0.0f};
+    Vec2 fogEdge{0.0f, 1.0f};
 };
 
 // What IndoorScene::draw shows.

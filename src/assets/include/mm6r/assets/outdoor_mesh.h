@@ -65,13 +65,19 @@ struct Neighbour {
     const data::OdmMap* map = nullptr;
 };
 
-// The map the party is on (whole, with its buildings) and its neighbours
-// (terrain only) placed side by side, each `wrap` from the next (the way a
-// position moves into the next map, rules::Travel), each cut at `edge` (the
-// square the party walks) on the sides where another of them lies, so that
-// they meet there.
-[[nodiscard]] std::vector<PlacedMap>
-joinedMaps(const data::OdmMap& current, std::span<const Neighbour> neighbours, float edge, float wrap);
+// How far beyond the crossing line a neighbour is drawn (the user's choice:
+// a band of 16 cells, a corner of them across a diagonal), fading into the
+// fog (assets::fogShare).
+inline constexpr float kJoinDepth = 8192.0f;
+
+// The map the party is on (with its buildings) and its neighbours (terrain
+// only) placed side by side, each `wrap` from the next (the way a position
+// moves into the next map, rules::Travel). The map is cut at `edge` (the line
+// the party crosses) where a neighbour lies; of a neighbour only a band
+// `depth` deep beyond that line is kept (a corner across a diagonal).
+[[nodiscard]] std::vector<PlacedMap> joinedMaps(const data::OdmMap& current,
+                                                std::span<const Neighbour> neighbours, float edge, float wrap,
+                                                float depth = kJoinDepth);
 
 // Whether `point` (a map's own x, y) lies within what `placed` keeps.
 [[nodiscard]] bool keeps(const PlacedMap& placed, Vec2 point);

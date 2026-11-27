@@ -34,4 +34,20 @@ inline constexpr float kPartyLightRadius = 1000.0f;
 // (as assets::shade, without the darkening by depth).
 [[nodiscard]] float shadeUniform(float darkness, Vec3 point, std::span<const PointLight> lights);
 
+// The light fog over what is drawn of the neighbouring maps (ours, the
+// user's choice; 05-rendering.md): none within the square the party walks
+// (`edge` from the middle), thickening smoothly beyond it, full `depth`
+// beyond, where the band of a neighbour ends; the sea beyond is the fog, and
+// the sky fades into it at the horizon. The world and sky shaders hold the
+// same formula. Share 0..1 at `position` (the map's x, y).
+[[nodiscard]] float fogShare(Vec2 position, float edge, float depth);
+
+// The colour of the fog by day: a dull light grey a little blue, as a mist
+// dims the light; it darkens by the hour as the sky does.
+inline constexpr Vec3 kFogColour{0.70f, 0.72f, 0.76f};
+
+// The sky's band of fog at the horizon: the sine of its height, about 3.4
+// degrees, fading in smoothly from its top.
+inline constexpr float kFogSky = 0.06f;
+
 } // namespace mm6r::assets
