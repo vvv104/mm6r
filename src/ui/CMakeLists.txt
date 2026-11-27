@@ -11,6 +11,7 @@ mm6r_add_module(ui
         shapes.cpp
         clock_face.cpp
         coloured_text.cpp
+        pavilion.cpp
     DEPS
         mm6r::core
         mm6r::assets

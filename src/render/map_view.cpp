@@ -206,7 +206,8 @@ void MapView::hideMonsters(const std::set<std::size_t>& gone) {
 void MapView::makeDrawList() {
     m_drawList.clear();
     for (const auto& sprite : m_sprites) {
-        if (sprite.kind != assets::SpritePlacement::Kind::Monster || !m_goneMonsters.contains(sprite.monster)) {
+        if (sprite.kind != assets::SpritePlacement::Kind::Monster ||
+            !m_goneMonsters.contains(sprite.monster)) {
             m_drawList.push_back(sprite);
         }
     }

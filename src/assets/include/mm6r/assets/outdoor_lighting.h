@@ -2,8 +2,8 @@
 
 #include "mm6r/assets/indoor_lighting.h"
 #include "mm6r/core/image.h"
-#include "mm6r/data/odm.h"
 #include "mm6r/core/types.h"
+#include "mm6r/data/odm.h"
 
 #include <optional>
 #include <span>
@@ -44,7 +44,8 @@ inline constexpr float kPartyLightRadius = 1000.0f;
 inline constexpr float kHazeWidth = 8192.0f;
 
 // The edge of an outdoor map: half its side, from its middle.
-inline constexpr float kMapEdge = static_cast<float>(data::kOdmCells) * static_cast<float>(data::kOdmCellSize) / 2.0f;
+inline constexpr float kMapEdge =
+    static_cast<float>(data::kOdmCells) * static_cast<float>(data::kOdmCellSize) / 2.0f;
 
 // Share 0..1 of the haze at `position` (map units, the middle of the map at 0).
 [[nodiscard]] float hazeShare(Vec2 position);

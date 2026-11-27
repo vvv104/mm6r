@@ -2,6 +2,7 @@
 
 #include "mm6r/rules/inventory.h"
 #include "mm6r/ui/coloured_text.h"
+#include "mm6r/ui/pavilion.h"
 #include "mm6r/ui/shapes.h"
 
 #include <glm/geometric.hpp>
@@ -12,6 +13,7 @@
 #include <cstdlib>
 #include <format>
 #include <numbers>
+#include <sstream>
 #include <string>
 
 namespace mm6r::ui {
@@ -99,6 +101,32 @@ const render::Texture* Painter::round(const Node& node, const std::string& face,
                 mark = Mark::Minus;
             }
             return roundButton(rim.value(), picture, pixels, kInner, mark);
+        });
+        found = m_icons
+                    .emplace(key, image.empty() ? render::Texture()
+                                                : render::Texture(image, render::Texture::Filter::Linear))
+                    .first;
+    }
+    return found->second.valid() ? &found->second : nullptr;
+}
+
+const render::Texture* Painter::pavilionOf(const std::string& textures, Vec2 size) {
+    const auto pixels = static_cast<u32>(std::max(1.0f, std::round(std::max(size.x, size.y))));
+    const auto key = std::format("#pavilion:{}:{}", textures, pixels);
+    auto found = m_icons.find(key);
+    if (found == m_icons.end()) {
+        const auto image = m_catalog->made().get(key, [&] {
+            std::array<core::Image, 3> parts; // door, wall, roof
+            std::istringstream names(textures);
+            for (auto& part : parts) {
+                std::string name;
+                if (names >> name) {
+                    if (auto levels = m_catalog->textureLevels(name); !levels.empty()) {
+                        part = std::move(levels.front());
+                    }
+                }
+            }
+            return pavilion(parts[0], parts[1], parts[2], pixels);
         });
         found = m_icons
                     .emplace(key, image.empty() ? render::Texture()
@@ -277,14 +305,26 @@ void Painter::draw(render::Canvas& canvas, const std::vector<Placed>& placed, fl
             if (!node.imageFrom.empty() && bindings) {
                 name = bindings(node.imageFrom).value_or(std::string());
             }
-            if (!node.rim.empty()) {
+            const render::Texture* picture =
+                name.empty() || node.pavilion.empty() ? nullptr : icon(name, node.colorKey);
+            if (picture == nullptr && !node.pavilion.empty()) {
+                picture = pavilionOf(node.pavilion, p.size);
+            }
+            if (!node.pavilion.empty()) {
+                if (const auto* texture = picture) {
+                    const std::array<render::Canvas::Quad, 1> quad{
+                        {{.position = p.position, .size = p.size}}};
+                    canvas.draw(*texture, quad, node.color);
+                }
+            } else if (!node.rim.empty()) {
                 if (const auto* texture = round(node, name, p.size)) {
                     const std::array<render::Canvas::Quad, 1> quad{
                         {{.position = p.position, .size = p.size}}};
                     canvas.draw(*texture, quad, node.color);
                 }
             } else if (const auto* texture =
-                           name.empty() ? nullptr : icon(name, node.colorKey, node.oval, node.darkBelow, node.crop)) {
+                           name.empty() ? nullptr
+                                        : icon(name, node.colorKey, node.oval, node.darkBelow, node.crop)) {
                 const Vec2 size = node.natural ? Vec2(texture->size()) * scale : p.size;
                 const std::array<render::Canvas::Quad, 1> quad{{{.position = p.position, .size = size}}};
                 canvas.draw(*texture, quad, node.color);

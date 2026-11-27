@@ -114,7 +114,9 @@ public:
     [[nodiscard]] const MadeImages& made() const noexcept { return m_made; }
 
     // Our own pictures of the interface (ui/images): an icon named <name>.png
-    // is read from there.
+    // is read from there, unless the player has one of that name in
+    // <gameDir>/mm6r-ui/images (pictures made of the player's data, which
+    // stay out of the repository, as the made images do).
     void setOwnImages(std::filesystem::path directory) { m_ownImages = std::move(directory); }
 
 private:
@@ -142,6 +144,7 @@ private:
     Tables m_tables;
     MadeImages m_made;
     std::filesystem::path m_ownImages;
+    std::filesystem::path m_playerImages;
     std::vector<data::VidArchive> m_videos;
     std::array<std::vector<std::string>, 3> m_names;
     std::vector<std::size_t> m_animations;

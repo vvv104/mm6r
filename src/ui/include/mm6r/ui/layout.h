@@ -69,6 +69,10 @@ struct Node {
     // this oval icon round `image` (cut to `crop`); empty: not one.
     std::string rim;
     std::string mark; // a round button's mark: "plus", "minus"; empty: none
+    // An Image or Button made a pavilion (ui::pavilion) of three textures of
+    // bitmaps.lod, "door wall roof", where its `image` is not found; empty:
+    // not one.
+    std::string pavilion;
     // A Panel counts its children's offsets from `origin` (the paper doll
     // keeps the original's places of the body and of what is worn where its
     // panel moved).
@@ -92,9 +96,9 @@ struct Node {
 // or one of topLeft, top, topRight, left, center, right, bottomLeft, bottom, bottomRight), `offset` and
 // `size` (two numbers), `image`, `imageFrom`, `text`, `align` (left, center, right), `color` ("#RRGGBB" or
 // "#RRGGBBAA"), `command`, `colorFrom` and `colors` (names to colours), `after`, `colorKey`, `valueFrom`,
-// `offsetFrom`, `natural`, `oval`, `concave`, `crop` (four numbers), `rim`, `mark` (plus, minus), `origin`,
-// `thickness`, `span`, `visible`, `visibleIf`, `children`. `source` names it in errors, with the path of the
-// field.
+// `offsetFrom`, `natural`, `oval`, `concave`, `crop` (four numbers), `rim`, `mark` (plus, minus), `pavilion`
+// (three textures: door, wall, roof), `origin`, `thickness`, `span`, `visible`, `visibleIf`, `children`.
+// `source` names it in errors, with the path of the field.
 [[nodiscard]] core::Result<Node> parseLayout(std::string_view json, std::string_view source);
 
 // A colour "#RRGGBB" or "#RRGGBBAA" as 0xRRGGBBAA; nullopt for anything else.
