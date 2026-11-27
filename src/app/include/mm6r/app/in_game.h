@@ -339,6 +339,7 @@ private:
     int m_restGlass = 0;
     std::string m_restPressed;
     float m_restPressedSeconds = 0.0f;
+    bool m_restInRoom = false; // resting in a tavern's room: out of it at the end
     rules::RestRules m_restRules;
     // What hurts and heals by itself (rules/harm.h): when the worn items
     // last did, and when the water next hurts (clock ticks).
@@ -445,6 +446,10 @@ private:
     // Rest & Heal begun: everyone asleep, healed at once, the days without
     // rest 0, and `minutes` to pass in the rest window.
     void beginHealing(int minutes);
+    // Out of the tavern whose room the party rested in, if it did.
+    void leaveRoom();
+    // The clock at the top left (app/clock_dial.h).
+    void drawClock(IVec2 viewport);
     // Rest & Heal's heal of `character` (rules::restHeal, with its full
     // points): resting, walking to the next map, a journey.
     void healCharacter(rules::Character& character);

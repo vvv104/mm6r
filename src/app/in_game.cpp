@@ -1164,6 +1164,32 @@ core::Result<void> InGame::stepHarm() {
     return {};
 }
 
+void InGame::drawClock(IVec2 viewport) {
+    if (!m_clockDial) {
+        return;
+    }
+    constexpr float kRadius = 56.0f;
+    constexpr float kMargin = 6.0f;
+    const float scale = static_cast<float>(viewport.y) / kFrameHeight;
+    const auto date = m_world.clock().date();
+    const auto* moon = rules::moonOn(m_world.clock().pace(), date.day);
+    m_clockDial->draw(
+        *m_canvas,
+        {.hour = date.hour,
+         .minute = date.minute,
+         .day = date.day,
+         .month = std::string(m_maps->text().at(kFirstMonthText + static_cast<std::size_t>(date.month))),
+         .year = date.year,
+         .moon = moon != nullptr ? moon->picture : std::string()},
+        Vec2((kRadius + kMargin) * scale), kRadius * scale, scale);
+}
+
+void InGame::leaveRoom() {
+    if (std::exchange(m_restInRoom, false)) {
+        m_world.leaveHouse();
+    }
+}
+
 void InGame::beginHealing(int minutes) {
     for (auto& character : m_world.roster().characters) {
         healCharacter(character);
@@ -1220,6 +1246,7 @@ void InGame::restCommand(std::string_view command) {
             sleepParty(false);
         }
         m_rest = Rest::Closed;
+        leaveRoom();
         m_restMinutes = 0;
     }
 }
@@ -1246,6 +1273,9 @@ void InGame::stepRest(float seconds) {
     m_restMinutes = 0;
     // Rest & Heal closes the window; a wait leaves it open.
     m_rest = m_rest == Rest::Healing ? Rest::Closed : Rest::Idle;
+    if (m_rest == Rest::Closed) {
+        leaveRoom();
+    }
 }
 
 bool InGame::handleRest(const platform::Event& event) {
@@ -1586,9 +1616,11 @@ void InGame::tavernService(Choice::Service service) {
     }
     party.gold -= price;
     if (service == Choice::Service::Room) {
-        // Out of the house, Rest & Heal without food until an hour after
-        // dawn, in the rest window (read from the exe).
-        m_world.leaveHouse();
+        // Rest & Heal without food until an hour after dawn, in the rest
+        // window (read from the exe); over the tavern, which the party
+        // leaves when the window closes (the user's choice: the exe sends
+        // it out first).
+        m_restInRoom = true;
         constexpr int kFirstGlass = 11; // as the rest window opens
         const auto date = m_world.clock().date();
         m_restFood = m_world.restFood();
@@ -3416,22 +3448,8 @@ void InGame::draw(IVec2 viewport, IVec2 origin) {
                             centre, kRadius * scale, arrowPixels(kArrowScale, scale));
         }
         // The clock at the top left, as large as the map; outdoors and in.
-        // The clock stays over the rest window: its hands run as the time passes.
-        if (m_clockDial && !m_characterOpen && !m_bookOpen && !m_quickReferenceOpen) {
-            constexpr float kRadius = 56.0f;
-            constexpr float kMargin = 6.0f;
-            const float scale = static_cast<float>(viewport.y) / kFrameHeight;
-            const auto date = m_world.clock().date();
-            const auto* moon = rules::moonOn(m_world.clock().pace(), date.day);
-            m_clockDial->draw(*m_canvas,
-                              {.hour = date.hour,
-                               .minute = date.minute,
-                               .day = date.day,
-                               .month = std::string(
-                                   m_maps->text().at(kFirstMonthText + static_cast<std::size_t>(date.month))),
-                               .year = date.year,
-                               .moon = moon != nullptr ? moon->picture : std::string()},
-                              Vec2((kRadius + kMargin) * scale), kRadius * scale, scale);
+        if (!m_characterOpen && !m_bookOpen && !m_quickReferenceOpen) {
+            drawClock(viewport);
         }
         drawChest(viewport);
         if (relativeMouse()) {
@@ -3439,8 +3457,13 @@ void InGame::draw(IVec2 viewport, IVec2 origin) {
         }
     }
     // The rest window and the Quick Reference over the world, under the party.
+    // The clock stays over the rest window, a tavern's room too: its hands
+    // run as the time passes.
     if (m_rest != Rest::Closed) {
         drawRest(viewport);
+        if (m_world.house() != nullptr) {
+            drawClock(viewport);
+        }
     }
     if (m_quickReferenceOpen) {
         drawQuickReference(viewport);
