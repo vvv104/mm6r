@@ -14,6 +14,7 @@ add_executable(mm6r_tests
     unit/ui/test_shapes.cpp
     unit/ui/test_clock_face.cpp
     unit/ui/test_coloured_text.cpp
+    unit/ui/test_item_card.cpp
     unit/assets/test_asset_catalog.cpp
     unit/assets/test_font_atlas.cpp
     unit/assets/test_indoor_lighting.cpp
@@ -86,6 +87,7 @@ add_executable(mm6r_tests
     unit/rules/test_street.cpp
     unit/rules/test_portraits.cpp
     unit/rules/test_tavern.cpp
+    unit/rules/test_appraisal.cpp
     unit/rules/test_chests.cpp
     unit/rules/test_harm.cpp
     unit/rules/test_quick_reference.cpp

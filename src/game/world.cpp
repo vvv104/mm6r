@@ -1056,26 +1056,40 @@ const World::OpenedChest* World::openedChest() const {
     return found == m_openedChests.end() ? nullptr : &found->second;
 }
 
+std::vector<World::OpenedChest::Entry>::iterator World::chestEntryAt(std::size_t cell) {
+    auto& opened = m_openedChests.at(*m_openChest);
+    const auto column = static_cast<int>(cell) % opened.columns;
+    const auto row = static_cast<int>(cell) / opened.columns;
+    return std::ranges::find_if(opened.items, [&](const OpenedChest::Entry& entry) {
+        const auto shape = m_itemShapes ? m_itemShapes(entry.item.number) : std::nullopt;
+        const int left = static_cast<int>(entry.cell) % opened.columns;
+        const int top = static_cast<int>(entry.cell) / opened.columns;
+        const int width = shape ? shape->columns : 1;
+        const int height = shape ? shape->rows : 1;
+        return column >= left && column < left + width && row >= top && row < top + height;
+    });
+}
+
+rules::CharacterItem* World::chestItemAt(std::size_t cell) {
+    if (!m_openChest) {
+        return nullptr;
+    }
+    const auto entry = chestEntryAt(cell);
+    return entry != m_openedChests.at(*m_openChest).items.end() ? &entry->item : nullptr;
+}
+
 std::optional<rules::CharacterItem> World::takeFromChest(std::size_t cell) {
     if (!m_openChest) {
         return std::nullopt;
     }
-    auto& opened = m_openedChests.at(*m_openChest);
-    const auto column = static_cast<int>(cell) % opened.columns;
-    const auto row = static_cast<int>(cell) / opened.columns;
-    for (auto entry = opened.items.begin(); entry != opened.items.end(); ++entry) {
-        const auto shape = m_itemShapes ? m_itemShapes(entry->item.number) : std::nullopt;
-        const int left = static_cast<int>(entry->cell) % opened.columns;
-        const int top = static_cast<int>(entry->cell) / opened.columns;
-        const int width = shape ? shape->columns : 1;
-        const int height = shape ? shape->rows : 1;
-        if (column >= left && column < left + width && row >= top && row < top + height) {
-            auto item = entry->item;
-            opened.items.erase(entry);
-            return item;
-        }
+    auto& items = m_openedChests.at(*m_openChest).items;
+    const auto entry = chestEntryAt(cell);
+    if (entry == items.end()) {
+        return std::nullopt;
     }
-    return std::nullopt;
+    auto item = entry->item;
+    items.erase(entry);
+    return item;
 }
 
 std::optional<std::string> World::hint(Vec3 eye, Vec3 direction, float reach) const {

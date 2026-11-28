@@ -30,6 +30,14 @@ std::size_t findRow(const TabTable& table, std::size_t column, std::string_view 
     return table.rowCount();
 }
 
+// The number of a special bonus's value: "500", or "X 2" (times).
+int worthOf(std::string_view value) {
+    if (value.starts_with('X')) {
+        value = trimmed(value.substr(1));
+    }
+    return cellNumber(value).value_or(0);
+}
+
 template <std::size_t N>
 std::array<int, N> numbersFrom(const TabTable& table, std::size_t row, std::size_t firstColumn) {
     std::array<int, N> out{};
@@ -100,6 +108,7 @@ SpecialBonusTable SpecialBonusTable::parse(const TabTable& table) {
                                .suffix = std::string(trimmed(table.cell(r, 1))),
                                .chance = numbersFrom<kBonusGroups>(table, r, 2),
                                .value = std::string(trimmed(table.cell(r, kValueColumn))),
+                               .worth = worthOf(trimmed(table.cell(r, kValueColumn))),
                                .level = level[0]});
     }
     return out;

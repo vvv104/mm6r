@@ -6,6 +6,7 @@
 #include "mm6r/app/controls.h"
 #include "mm6r/app/creation_screen.h"
 #include "mm6r/app/house_screen.h"
+#include "mm6r/app/info_popup.h"
 #include "mm6r/app/minimap.h"
 #include "mm6r/app/shop_view.h"
 #include "mm6r/assets/asset_catalog.h"
@@ -19,6 +20,7 @@
 #include "mm6r/render/camera.h"
 #include "mm6r/render/canvas.h"
 #include "mm6r/render/map_view.h"
+#include "mm6r/rules/appraisal.h"
 #include "mm6r/rules/classes.h"
 #include "mm6r/rules/clock.h"
 #include "mm6r/rules/entrances.h"
@@ -85,6 +87,7 @@ public:
     }
     // What chests hold and how it lies (rules/chests.h).
     void setChests(const rules::ChestRules& rules) { m_world.setChestRules(rules); }
+    void setAppraisal(const rules::AppraisalRules& rules) { m_appraisal = rules; }
     // The Quick Reference window's colours (rules/quick_reference.h).
     void setQuickReference(rules::QuickReferenceRules rules) { m_quickReference = std::move(rules); }
     // What hurts and heals the characters by itself (rules/harm.h, 08).
@@ -250,6 +253,8 @@ private:
     // for the spells (M8). Whether it was used.
     bool useHeld(std::size_t character);
     [[nodiscard]] std::string itemName(const rules::CharacterItem& item) const;
+    // Its value (rules::itemValue with its bonuses).
+    [[nodiscard]] int itemValue(const rules::CharacterItem& item) const;
     // A teacher's topic (rules::teacherTopic): the first pick says the offer
     // or why not, the same pick again teaches.
     void teach(std::uint32_t event, rules::TeacherTopic topic);
@@ -333,6 +338,14 @@ private:
     rules::ShopRules m_shops;
     ShopMode m_shopMode = ShopMode::None;
     std::unique_ptr<ShopView> m_shopView;
+    // A right click held (06): what the window by the pointer shows, made
+    // each frame of what is under it; whether the selected character has
+    // said what they made of it this press.
+    std::unique_ptr<InfoPopup> m_infoPopup;
+    bool m_inspecting = false;
+    std::optional<ui::ItemCard> m_inspectedCard;
+    std::string m_inspectedNote; // a character who cannot act: that they cannot
+    rules::AppraisalRules m_appraisal;
     std::unique_ptr<Minimap> m_minimap;
     std::unique_ptr<ClockDial> m_clockDial;
     std::unique_ptr<BookWindow> m_book;
@@ -458,6 +471,23 @@ private:
     // The item in the hand at the pointer, over everything.
     void drawHeld(IVec2 viewport);
     bool clickInventory(rules::Character& character);
+    // The slot of what `character` wears under `units` of the paper doll, the
+    // last drawn first.
+    [[nodiscard]] std::optional<std::size_t> wornAt(const rules::Character& character, Vec2 units) const;
+    // The item under the pointer to be looked at, where it is (null: none);
+    // whether the selected character identifies or repairs it (not a shop's
+    // goods), and must be able to act to look at it (in a bag, on the doll,
+    // in a chest), as the exe's.
+    struct Inspected {
+        rules::CharacterItem* item = nullptr;
+        bool appraised = false;
+        bool mustAct = false;
+    };
+    Inspected inspectedItem();
+    std::optional<rules::CharacterItem> m_inspectedGoods; // a copy of the goods looked at
+    // What is under the pointer while a right click is held: an item's card,
+    // the item identified or repaired by the selected character if they can.
+    void stepInspect();
     // Handles `event` while the character window is open.
     bool handleCharacterWindow(const platform::Event& event);
     // The book open: Escape or a click off its pages (on its cover or off the

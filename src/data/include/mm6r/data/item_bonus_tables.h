@@ -58,6 +58,7 @@ struct SpecialBonus {
     std::string suffix;                     // of The Gods; Antique
     std::array<int, kBonusGroups> chance{}; // by group
     std::string value;                      // gold added, or "X 2" times
+    int worth = 0;                          // the number of `value`
     char level = 'A';                       // A ... D
 };
 

@@ -102,6 +102,11 @@ Result<void> readTrade(const nlohmann::json& root, std::string_view source, Trad
         return value.error();
     }
     out.bonusValuePerStrength = value.value();
+    const auto times = wholeAt(t, "specialTimesUpTo", 1, at + "trade");
+    if (!times) {
+        return times.error();
+    }
+    out.specialTimesUpTo = times.value();
     const auto sale = objectAt(t, "sale", at + "trade.");
     if (!sale) {
         return sale.error();
@@ -352,8 +357,11 @@ int merchantDiscount(const TradeRules& rules, SkillLevel merchant,
     return rules.merchantBase + (level * rules.merchantPerLevel.at(mastery - 1));
 }
 
-int itemValue(const TradeRules& rules, int baseValue, int bonusStrength) noexcept {
-    return baseValue + (bonusStrength * rules.bonusValuePerStrength);
+int itemValue(const TradeRules& rules, int baseValue, int bonusStrength, int specialWorth) noexcept {
+    if (bonusStrength > 0 || specialWorth <= 0) {
+        return baseValue + (bonusStrength * rules.bonusValuePerStrength);
+    }
+    return specialWorth > rules.specialTimesUpTo ? baseValue + specialWorth : baseValue * specialWorth;
 }
 
 int buyPrice(int value, double multiplier, int discount) noexcept {

@@ -374,6 +374,9 @@ public:
     // Takes the item that covers `cell` out of the open chest (into the
     // hand); nullopt if none.
     std::optional<rules::CharacterItem> takeFromChest(std::size_t cell);
+    // The item that covers `cell` of the open chest, where it lies (to be
+    // looked at, and identified or repaired there); null if none.
+    rules::CharacterItem* chestItemAt(std::size_t cell);
     // Puts `item` (from the hand) into the open chest at the first cell it
     // fits, row by row (read from the exe: not where clicked); false if it
     // fits nowhere or the chest has no slot free.
@@ -544,8 +547,10 @@ private:
     std::vector<Timer> m_timers;
     std::vector<GroundItem> m_ground;
     std::uint32_t m_groundChanges = 0;
-    std::vector<std::vector<std::int32_t>> m_chests;   // data::chestItems of each chest not yet opened
-    std::vector<std::uint16_t> m_chestKinds;           // DlvChest::type of each
+    std::vector<std::vector<std::int32_t>> m_chests; // data::chestItems of each chest not yet opened
+    std::vector<std::uint16_t> m_chestKinds;         // DlvChest::type of each
+    // The entry of the open chest covering `cell`, or the end of its items.
+    std::vector<OpenedChest::Entry>::iterator chestEntryAt(std::size_t cell);
     std::map<std::size_t, OpenedChest> m_openedChests; // those opened once, as they are now
     std::optional<std::size_t> m_openChest;            // the one open now
     std::vector<rules::CharacterItem> m_bag;

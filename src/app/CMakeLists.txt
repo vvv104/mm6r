@@ -13,6 +13,7 @@ mm6r_add_module(app
         book_window.cpp
         screen.cpp
         shop_view.cpp
+        info_popup.cpp
     DEPS
         mm6r::core
         mm6r::data

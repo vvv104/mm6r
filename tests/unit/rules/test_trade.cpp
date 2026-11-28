@@ -97,6 +97,16 @@ TEST_CASE("trade: a shop pays less than a general store's half") {
     CHECK(salePrice(rules, itemValue(rules, 700, 2), 2.0, 27, true) == 234);
 }
 
+TEST_CASE("trade: a special bonus adds its worth, or times the value up to 10 (read from the exe)") {
+    const auto rules = mm6Trade();
+    CHECK(rules.specialTimesUpTo == 10);
+    CHECK(itemValue(rules, 700, 0, 500) == 1200);
+    CHECK(itemValue(rules, 700, 0, 2) == 1400);
+    CHECK(itemValue(rules, 700, 0, 10) == 7000);
+    CHECK(itemValue(rules, 700, 0, 0) == 700);
+    CHECK(itemValue(rules, 700, 2, 500) == 900); // a standard bonus first
+}
+
 TEST_CASE("trade: training costs level × multiplier less the discount") {
     const auto rules = mm6Trade();
     CHECK(mm6r::rules::trainingCost(rules, 0, 1, 10.0, 0) == 10);
@@ -146,29 +156,32 @@ TEST_CASE("trade: teachers make a skill Expert from level 4 for its price") {
     // The topics: 224 Fire Magic Expertise, 225 Master of Fire, 214 Ancient
     // Weapon Expertise, 248 Expert Body Building, 258 Expert Learning.
     using mm6r::rules::TeacherOffer;
-    const auto fire = teacherTopic(rules, 224);
-    REQUIRE(fire.has_value());
-    CHECK(fire->skill == "fire");
-    CHECK(fire->mastery == Mastery::Expert);
-    CHECK(teacherTopic(rules, 225)->mastery == Mastery::Master);
-    CHECK(teacherTopic(rules, 214)->skill == "blaster");
-    CHECK(teacherTopic(rules, 248)->skill == "bodybuilding");
-    CHECK(teacherTopic(rules, 258)->skill == "learning");
+    const auto topic = [&](std::uint32_t event) {
+        return teacherTopic(rules, event)
+            .value_or(mm6r::rules::TeacherTopic{.skill = {}, .mastery = Mastery::None});
+    };
+    REQUIRE(teacherTopic(rules, 224).has_value());
+    const auto fire = topic(224);
+    CHECK(fire.skill == "fire");
+    CHECK(fire.mastery == Mastery::Expert);
+    CHECK(topic(225).mastery == Mastery::Master);
+    CHECK(topic(214).skill == "blaster");
+    CHECK(topic(248).skill == "bodybuilding");
+    CHECK(topic(258).skill == "learning");
     CHECK_FALSE(teacherTopic(rules, 199).has_value());
     CHECK_FALSE(teacherTopic(rules, 260).has_value());
     // Measured: no Fire, Fire 3, Fire 4.
-    CHECK(teacherOffer(rules, asking({.level = 0, .mastery = Mastery::None}), *fire).kind ==
+    CHECK(teacherOffer(rules, asking({.level = 0, .mastery = Mastery::None}), fire).kind ==
           TeacherOffer::Kind::NoSkill);
-    CHECK(teacherOffer(rules, asking({.level = 3, .mastery = Mastery::Basic}), *fire).kind ==
+    CHECK(teacherOffer(rules, asking({.level = 3, .mastery = Mastery::Basic}), fire).kind ==
           TeacherOffer::Kind::NotReady);
-    const auto offer = teacherOffer(rules, asking({.level = 4, .mastery = Mastery::Basic}), *fire);
+    const auto offer = teacherOffer(rules, asking({.level = 4, .mastery = Mastery::Basic}), fire);
     CHECK(offer.kind == TeacherOffer::Kind::Teach);
     CHECK(offer.cost == 1000);
-    CHECK(teacherOffer(rules, asking({.level = 4, .mastery = Mastery::Expert}), *fire).kind ==
+    CHECK(teacherOffer(rules, asking({.level = 4, .mastery = Mastery::Expert}), fire).kind ==
           TeacherOffer::Kind::Already);
     // Blaster at the usual price.
-    CHECK(teacherOffer(rules, asking({.level = 4, .mastery = Mastery::Basic}), *teacherTopic(rules, 214))
-              .cost == 2000);
+    CHECK(teacherOffer(rules, asking({.level = 4, .mastery = Mastery::Basic}), topic(214)).cost == 2000);
 }
 
 TEST_CASE("trade: what Master needs, read from the exe") {

@@ -56,6 +56,11 @@
   "chests": {"nothing": 20, "gold": 60, "extraRolls": 5, "grid": [9, 9],
              "gridAt": [[42, 34], [18, 30], [18, 30], [42, 34], [42, 34], [42, 34], [18, 30], [42, 34]],
              "wands": {"items": [135, 159], "charges": [10, 30]}},
+  "appraisal": {"byMastery": [1, 2, 3], "identifiers": [4],
+                "repairers": [{"profession": 1, "equip": ["Weapon", "Weapon2", "Weapon1or2", "Missile"]},
+                              {"profession": 2, "equip": ["Armor", "Shield", "Helm", "Belt", "Cloak", "Gauntlets", "Boots"]},
+                              {"profession": 3, "equip": ["Boots", "Ring", "Amulet", "WeaponW", "Herb", "Bottle", "Sscroll",
+                                                          "Book", "Mscroll", "Gold", "N / A"]}]},
   "treasureGold": [{"least": 50, "most": 100, "item": 197}, {"least": 100, "most": 200, "item": 197},
                    {"least": 200, "most": 500, "item": 198}, {"least": 500, "most": 1000, "item": 198},
                    {"least": 1000, "most": 2000, "item": 199}, {"least": 2000, "most": 5000, "item": 199}],
@@ -228,7 +233,7 @@
                                 "luck": [100, 100, 100, 100]}},
   "trade": {
     "merchant": {"base": 7, "perLevel": [3, 4, 5], "hirelings": {"20": 4, "21": 6, "48": 3, "49": 4, "50": 8}},
-    "bonusValuePerStrength": 100,
+    "bonusValuePerStrength": 100, "specialTimesUpTo": 10,
     "sale": {"multiplierAdd": 2, "generalStoreDivisor": 2, "minimum": 1},
     "repair": {"from": 6}, "identifyPerMultiplier": 50, "serviceFloorDivisor": 3,
     "journeys": {"Stables": 25, "Boats": 24, "free": [59]}

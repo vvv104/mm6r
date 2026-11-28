@@ -1,0 +1,279 @@
+#include "mm6r/app/info_popup.h"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <utility>
+#include <vector>
+
+namespace mm6r::app {
+
+namespace {
+
+constexpr float kFrameHeight = 480.0f;
+// The frame's pieces (icons.lod, read from the exe): the stone in tiles of
+// 256, corners 32 square, edges 10 thick, 512 long.
+constexpr float kTile = 256.0f;
+constexpr float kCorner = 32.0f;
+constexpr float kEdge = 10.0f;
+constexpr float kEdgeLength = 512.0f;
+// The inside of the frame, 12 in from its sides (read from the exe).
+constexpr float kInside = 12.0f;
+// A window by the pointer: 30 from it; one that would leave the screen at a
+// side below the pointer, one leaving it at the bottom above (read from the exe).
+constexpr float kFromPointer = 30.0f;
+// A line of a font is its height less 3 (read from the exe).
+constexpr int kLineLess = 3;
+// The item's card (read from the exe): 384 wide, at least 180 high, 40 from
+// the top, beside the pointer; its picture in the middle of a column of 100
+// at its left, at least 144 high; its title 12 from the top, the lines from
+// 35, 3 apart, after the title's room for three lines, the value at the bottom.
+constexpr float kItemWidth = 384.0f;
+constexpr float kItemHeight = 180.0f;
+constexpr float kItemTop = 40.0f;
+// A window of a text: its lines and 12 above and below them, at least 64 high
+// (read from the exe).
+constexpr float kLeastHeight = 64.0f;
+constexpr float kPictureColumn = 100.0f;
+constexpr float kPictureRoom = 144.0f;
+constexpr float kPictureBelow = 54.0f;
+constexpr float kTitleTop = 12.0f;
+constexpr float kLinesTop = 35.0f;
+constexpr float kLineGap = 3.0f;
+constexpr float kTitleRoom = 8.0f;
+constexpr int kTitleLines = 3;
+constexpr u32 kTitleInk = 0xFFFF9BFF;  // light yellow (read from the exe)
+constexpr u32 kStatusInk = 0xFF1919FF; // red (read from the exe)
+constexpr u32 kTextInk = 0xFFFFFFFF;
+constexpr u32 kBrokenTint = 0xFF0000FF; // only the red of its colours (the exe's)
+
+} // namespace
+
+std::unique_ptr<InfoPopup> InfoPopup::open(const assets::AssetCatalog& catalog) {
+    const auto load = [&](std::string_view name) -> std::optional<Font> {
+        auto font = catalog.font(name);
+        if (!font) {
+            return std::nullopt;
+        }
+        auto atlas = assets::FontAtlas::build(font.value());
+        render::Texture texture(atlas.image(), render::Texture::Filter::Point);
+        return Font{.atlas = std::move(atlas), .texture = std::move(texture)};
+    };
+    auto title = load("arrus.fnt");
+    auto lines = load("comic.fnt");
+    auto notes = load("smallnum.fnt");
+    auto text = load("lucida.fnt");
+    if (!title || !lines || !notes || !text) {
+        return nullptr;
+    }
+    return std::unique_ptr<InfoPopup>(
+        new InfoPopup(catalog, std::move(*title), std::move(*lines), std::move(*notes), std::move(*text)));
+}
+
+Vec2 InfoPopup::placed(Vec2 mouse, Vec2 screen, Vec2 size, float top) {
+    Vec2 at(mouse.x < screen.x / 2.0f ? mouse.x + kFromPointer : mouse.x - kFromPointer - size.x, top);
+    if (at.x < 0.0f || at.x + size.x > screen.x) {
+        at.x = std::clamp(at.x, 0.0f, std::max(0.0f, screen.x - size.x));
+        at.y = mouse.y + kFromPointer;
+    }
+    if (at.y + size.y > screen.y) {
+        at.y = mouse.y - size.y - kFromPointer;
+    }
+    at.y = std::max(at.y, 0.0f);
+    return at;
+}
+
+void InfoPopup::drawNote(render::Canvas& canvas, IVec2 viewport, Vec2 pointer, std::string_view text) {
+    const float scale = static_cast<float>(viewport.y) / kFrameHeight;
+    if (scale <= 0.0f) {
+        return;
+    }
+    const Vec2 screen(static_cast<float>(viewport.x) / scale, kFrameHeight);
+    const float inside = kItemWidth - (2.0f * kInside);
+    const float textHeight = height(m_text, text, inside);
+    const float boxHeight = std::max(textHeight + (2.0f * kInside), kLeastHeight);
+    const Vec2 at = placed(pointer / scale, screen, {kItemWidth, boxHeight}, kItemTop);
+    drawFrame(canvas, at, {kItemWidth, boxHeight}, scale);
+    // Each line in the middle of the inside, the lines in the middle of its height.
+    float y = at.y + std::floor((boxHeight - textHeight) / 2.0f);
+    const auto step = static_cast<float>(m_text.atlas.height() - kLineLess);
+    for (const auto line : m_text.atlas.wrap(text, inside, 1.0f)) {
+        const float width = m_text.atlas.width(line, 1.0f);
+        write(canvas, m_text, line, {at.x + kInside + std::floor((inside - width) / 2.0f), y}, inside, scale,
+              kTextInk);
+        y += step;
+    }
+}
+
+const render::Texture* InfoPopup::icon(const std::string& name) {
+    auto found = m_icons.find(name);
+    if (found == m_icons.end()) {
+        auto image = m_catalog->icon(name);
+        found = m_icons
+                    .emplace(name, image ? render::Texture(image.value(), render::Texture::Filter::Point)
+                                         : render::Texture())
+                    .first;
+    }
+    return found->second.valid() ? &found->second : nullptr;
+}
+
+void InfoPopup::drawFrame(render::Canvas& canvas, Vec2 at, Vec2 size, float scale) {
+    // A piece of `texture` from `from` (its pixels) of `extent`, at `to`.
+    const auto piece = [&](const render::Texture* texture, Vec2 to, Vec2 from, Vec2 extent) {
+        if (texture == nullptr || extent.x <= 0.0f || extent.y <= 0.0f) {
+            return;
+        }
+        const Vec2 whole(static_cast<float>(texture->size().x), static_cast<float>(texture->size().y));
+        const std::array quads{
+            render::Canvas::Quad{.position = {std::round(to.x * scale), std::round(to.y * scale)},
+                                 .size = {std::round(extent.x * scale), std::round(extent.y * scale)},
+                                 .uvMin = from / whole,
+                                 .uvMax = (from + extent) / whole}};
+        canvas.draw(*texture, quads);
+    };
+    // The stone in tiles from the top left, cut at the frame's sides.
+    const auto* stone = icon("parchment");
+    for (float y = 0.0f; y < size.y; y += kTile) {
+        for (float x = 0.0f; x < size.x; x += kTile) {
+            piece(stone, at + Vec2(x, y), Vec2(0.0f),
+                  {std::min(kTile, size.x - x), std::min(kTile, size.y - y)});
+        }
+    }
+    // The corners, then the edges between them.
+    const auto corner = [&](const char* name, bool right, bool bottom) {
+        const auto* texture = icon(name);
+        if (texture == nullptr) {
+            return;
+        }
+        const Vec2 extent(static_cast<float>(texture->size().x), static_cast<float>(texture->size().y));
+        piece(texture, at + Vec2(right ? size.x - extent.x : 0.0f, bottom ? size.y - extent.y : 0.0f),
+              Vec2(0.0f), extent);
+    };
+    corner("cornr_ul", false, false);
+    corner("cornr_ur", true, false);
+    corner("cornr_ll", false, true);
+    corner("cornr_lr", true, true);
+    const float across = size.x - (2.0f * kCorner);
+    const float down = size.y - (2.0f * kCorner);
+    for (float x = 0.0f; x < across; x += kEdgeLength) {
+        const float length = std::min(kEdgeLength, across - x);
+        piece(icon("edge_top"), at + Vec2(kCorner + x, 0.0f), Vec2(0.0f), {length, kEdge});
+        piece(icon("edge_btm"), at + Vec2(kCorner + x, size.y - kEdge), Vec2(0.0f), {length, kEdge});
+    }
+    for (float y = 0.0f; y < down; y += kEdgeLength) {
+        const float length = std::min(kEdgeLength, down - y);
+        piece(icon("edge_lf"), at + Vec2(0.0f, kCorner + y), Vec2(0.0f), {kEdge, length});
+        piece(icon("edge_rt"), at + Vec2(size.x - kEdge, kCorner + y), Vec2(0.0f), {kEdge, length});
+    }
+}
+
+float InfoPopup::height(const Font& font, std::string_view text, float width) {
+    if (text.empty()) {
+        return 0.0f;
+    }
+    const auto lines = font.atlas.wrap(text, width, 1.0f);
+    return static_cast<float>(std::max<std::size_t>(lines.size(), 1) *
+                              static_cast<std::size_t>(font.atlas.height() - kLineLess));
+}
+
+float InfoPopup::write(render::Canvas& canvas, const Font& font, std::string_view text, Vec2 at, float width,
+                       float scale, u32 ink) {
+    const auto step = static_cast<float>(font.atlas.height() - kLineLess);
+    float y = at.y;
+    for (const auto line : font.atlas.wrap(text, width, 1.0f)) {
+        const auto glyphs = font.atlas.layout(line, {std::round(at.x * scale), std::round(y * scale)}, scale);
+        std::vector<render::Canvas::Quad> quads;
+        quads.reserve(glyphs.size());
+        for (const auto& g : glyphs) {
+            quads.push_back({.position = g.position, .size = g.size, .uvMin = g.uvMin, .uvMax = g.uvMax});
+        }
+        canvas.draw(font.texture, quads, ink);
+        y += step;
+    }
+    return y - at.y;
+}
+
+void InfoPopup::drawItem(render::Canvas& canvas, IVec2 viewport, Vec2 pointer, const ui::ItemCard& card) {
+    const float scale = static_cast<float>(viewport.y) / kFrameHeight;
+    if (scale <= 0.0f) {
+        return;
+    }
+    const Vec2 screen(static_cast<float>(viewport.x) / scale, kFrameHeight);
+    const Vec2 mouse = pointer / scale;
+    const auto* picture = icon(card.picture);
+    const Vec2 pictureSize = picture != nullptr ? Vec2(static_cast<float>(picture->size().x),
+                                                       static_cast<float>(picture->size().y))
+                                                : Vec2(0.0f);
+    // Its picture in the middle of its column; one wider than it from the
+    // column's right, past the frame's left (the exe's).
+    const float pictureX = pictureSize.x < kPictureColumn
+                               ? std::floor((kPictureColumn - pictureSize.x) / 2.0f)
+                               : kPictureColumn - pictureSize.x;
+    const float pictureTop = std::max(0.0f, std::floor((kPictureRoom - pictureSize.y) / 2.0f));
+    const float textX = kPictureColumn;
+    const float textWidth = kItemWidth - kInside - kPictureColumn;
+    float boxHeight = kItemHeight;
+    if (card.state == ui::ItemCard::State::Identified) {
+        auto needed =
+            static_cast<float>((m_title.atlas.height() + static_cast<int>(kTitleRoom)) * kTitleLines);
+        for (const auto& line : card.lines) {
+            needed += height(m_lines, line, textWidth) + kLineGap;
+        }
+        needed += height(m_notes, card.notes, textWidth);
+        boxHeight = std::max(pictureSize.y + kPictureBelow + pictureTop, needed);
+    }
+    // Beside the pointer: right of it on the left half of the screen, else left.
+    const Vec2 at = placed(mouse, screen, {kItemWidth, boxHeight}, kItemTop);
+    drawFrame(canvas, at, {kItemWidth, boxHeight}, scale);
+    // The picture, the part of it inside the frame, in the middle of its height.
+    if (picture != nullptr) {
+        Vec2 to = at + Vec2(pictureX, std::floor((boxHeight - pictureSize.y) / 2.0f));
+        Vec2 from(0.0f);
+        Vec2 extent = pictureSize;
+        if (to.x < at.x) {
+            from.x = at.x - to.x;
+            extent.x -= from.x;
+            to.x = at.x;
+        }
+        if (to.y < at.y) {
+            from.y = at.y - to.y;
+            extent.y -= from.y;
+            to.y = at.y;
+        }
+        const Vec2 room = at + Vec2(kItemWidth, boxHeight) - to;
+        extent = Vec2(std::min(extent.x, room.x), std::min(extent.y, room.y));
+        if (extent.x > 0.0f && extent.y > 0.0f) {
+            const std::array quads{
+                render::Canvas::Quad{.position = {std::round(to.x * scale), std::round(to.y * scale)},
+                                     .size = {std::round(extent.x * scale), std::round(extent.y * scale)},
+                                     .uvMin = from / pictureSize,
+                                     .uvMax = (from + extent) / pictureSize}};
+            canvas.draw(*picture, quads,
+                        card.state == ui::ItemCard::State::Broken ? kBrokenTint : 0xFFFFFFFF);
+        }
+    }
+    // The title in the middle of the inside's width, at its top.
+    const float inside = kItemWidth - kInside;
+    const float titleWidth = m_title.atlas.width(card.title, 1.0f);
+    write(canvas, m_title, card.title, at + Vec2(std::floor((inside - titleWidth) / 2.0f), kTitleTop), inside,
+          scale, kTitleInk);
+    if (card.state != ui::ItemCard::State::Identified) {
+        // Broken or not identified: only that, red, in the middle right of the picture.
+        const float statusHeight = height(m_title, card.status, inside - textX);
+        const float statusWidth = m_title.atlas.width(card.status, 1.0f);
+        write(canvas, m_title, card.status,
+              at + Vec2(textX + std::floor((inside - textX - statusWidth) / 2.0f),
+                        std::floor(((boxHeight - kInside) / 2.0f) - (statusHeight / 2.0f))),
+              inside - textX, scale, kStatusInk);
+        return;
+    }
+    float y = kLinesTop;
+    for (const auto& line : card.lines) {
+        y += write(canvas, m_lines, line, at + Vec2(textX, y), textWidth, scale, kTextInk) + kLineGap;
+    }
+    write(canvas, m_notes, card.notes, at + Vec2(textX, y), textWidth, scale, kTextInk);
+    const float valueTop = boxHeight - kInside - static_cast<float>(m_lines.atlas.height());
+    write(canvas, m_lines, card.value, at + Vec2(textX, valueTop), textWidth, scale, kTextInk);
+}
+
+} // namespace mm6r::app

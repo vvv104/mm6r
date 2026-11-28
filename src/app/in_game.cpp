@@ -272,6 +272,7 @@ InGame::start(const assets::AssetCatalog& catalog, const game::MapSource& maps,
     game->m_trade = std::move(trade);
     game->m_shops = std::move(shops);
     game->m_shopView = std::make_unique<ShopView>(catalog);
+    game->m_infoPopup = InfoPopup::open(catalog);
     game->m_minimap = std::make_unique<Minimap>(catalog, travel.edge);
     game->m_clockDial = std::make_unique<ClockDial>(catalog);
     game->m_book = BookWindow::open(catalog);
@@ -946,14 +947,22 @@ bool InGame::clickInventory(rules::Character& character) {
         }
         return true;
     }
-    // The worn item drawn under the pointer, the last drawn first.
-    const auto units = *doll;
+    // The worn item drawn under the pointer.
+    if (const auto slot = wornAt(character, *doll)) {
+        const auto index = character.equipment[*slot];
+        m_held = std::exchange(character.items[static_cast<std::size_t>(index) - 1], rules::CharacterItem{});
+        character.equipment[*slot] = 0;
+    }
+    return true;
+}
+
+std::optional<std::size_t> InGame::wornAt(const rules::Character& character, Vec2 units) const {
     for (auto slot = rules::kEquipmentSlots; slot-- > 0;) {
         const auto index = character.equipment[slot];
-        if (index <= 0) {
+        if (index <= 0 || static_cast<std::size_t>(index) > character.items.size()) {
             continue;
         }
-        auto& item = character.items[static_cast<std::size_t>(index) - 1];
+        const auto& item = character.items[static_cast<std::size_t>(index) - 1];
         const auto* kind = m_maps->items().find(item.number);
         if (kind == nullptr || (kind->equipX == 0 && kind->equipY == 0)) {
             continue;
@@ -966,12 +975,138 @@ bool InGame::clickInventory(rules::Character& character) {
         const Vec2 end =
             corner + Vec2(static_cast<float>(image.value().width), static_cast<float>(image.value().height));
         if (units.x >= corner.x && units.y >= corner.y && units.x < end.x && units.y < end.y) {
-            m_held = std::exchange(item, rules::CharacterItem{});
-            character.equipment[slot] = 0;
-            return true;
+            return slot;
         }
     }
-    return true;
+    return std::nullopt;
+}
+
+InGame::Inspected InGame::inspectedItem() {
+    auto& characters = m_world.roster().characters;
+    // The item of `cell` of a bag, its first cell's for a cell it covers.
+    const auto inBag = [](rules::Character& character, std::size_t cell) -> rules::CharacterItem* {
+        if (cell >= character.inventory.size()) {
+            return nullptr;
+        }
+        if (character.inventory[cell] < 0) {
+            cell = static_cast<std::size_t>(-(character.inventory[cell] + 1));
+        }
+        const auto index = cell < character.inventory.size() ? character.inventory[cell] : 0;
+        if (index <= 0 || static_cast<std::size_t>(index) > character.items.size()) {
+            return nullptr;
+        }
+        return &character.items[static_cast<std::size_t>(index) - 1];
+    };
+    // The character window's bag and doll.
+    if (m_characterOpen && m_characterWindow) {
+        if (m_characterWindow->page() != "inventory" || m_character >= characters.size()) {
+            return {};
+        }
+        auto& character = characters[m_character];
+        if (const auto cell = m_characterWindow->bagCellAt(m_pointer)) {
+            return {.item = inBag(character, *cell), .appraised = true, .mustAct = true};
+        }
+        if (const auto doll = m_characterWindow->toDollUnits(m_pointer)) {
+            if (const auto slot = wornAt(character, *doll)) {
+                return {.item = &character.items[static_cast<std::size_t>(character.equipment[*slot]) - 1],
+                        .appraised = true,
+                        .mustAct = true};
+            }
+        }
+        return {};
+    }
+    // An open chest.
+    if (m_world.openedChest() != nullptr && m_world.house() == nullptr && m_shopView) {
+        const auto cell = m_shopView->cellAt(m_pointer);
+        return {.item = cell ? m_world.chestItemAt(*cell) : nullptr, .appraised = true, .mustAct = true};
+    }
+    // A shop: its goods (shown identified), or the bag of who sells.
+    if (m_world.house() != nullptr && m_shopView && shopKind() != nullptr) {
+        if (m_shopMode == ShopMode::Buy || m_shopMode == ShopMode::Special) {
+            const auto index = m_shopView->goodsAt(m_pointer);
+            const auto& goods = m_world.goods(m_shops, stockOf(m_shopMode));
+            if (!index || *index >= goods.size() || goods[*index].number == 0) {
+                return {};
+            }
+            m_inspectedGoods = goods[*index];
+            m_inspectedGoods->flags |= rules::kIdentified;
+            return {.item = &*m_inspectedGoods, .appraised = false, .mustAct = false};
+        }
+        if (m_shopMode != ShopMode::None && m_world.selected() < characters.size()) {
+            const auto cell = m_shopView->cellAt(m_pointer);
+            return {.item = cell ? inBag(characters[m_world.selected()], *cell) : nullptr,
+                    .appraised = true,
+                    .mustAct = false};
+        }
+    }
+    return {};
+}
+
+void InGame::stepInspect() {
+    m_inspectedCard.reset();
+    m_inspectedNote.clear();
+    if (!m_inspecting) {
+        return;
+    }
+    const auto inspected = inspectedItem();
+    if (inspected.item == nullptr || inspected.item->number == 0) {
+        return;
+    }
+    auto& item = *inspected.item;
+    const auto* kind = m_maps->items().find(item.number);
+    if (kind == nullptr) {
+        return;
+    }
+    auto& characters = m_world.roster().characters;
+    const auto selected = m_world.selected();
+    const auto& text = m_maps->text();
+    // GLOBAL.TXT (read from the exe): "Identify Items", "Identify Failed", "Repair Failed".
+    constexpr std::size_t kIdentifyItemsText = 541;
+    constexpr std::size_t kIdentifyFailedText = 446;
+    constexpr std::size_t kRepairFailedText = 448;
+    constexpr float kFailedSeconds = 2.0f; // how long the exe shows a failure
+    if (inspected.mustAct && selected < characters.size() &&
+        !rules::canAct(characters[selected], m_characterRules)) {
+        m_inspectedNote =
+            filled(text.at(kNoConditionText), {characters[selected].name, text.at(kIdentifyItemsText)});
+        return;
+    }
+    // Of no difficulty an item is known at once (the exe's).
+    if (kind->difficulty == 0) {
+        item.flags |= rules::kIdentified;
+    }
+    if (inspected.appraised && selected < characters.size()) {
+        const auto& character = characters[selected];
+        const auto skill = [&](std::string_view key) {
+            const auto index = m_characterRules.skillIndex(key);
+            return index >= 0 && static_cast<std::size_t>(index) < character.skills.size()
+                       ? character.skills[static_cast<std::size_t>(index)]
+                       : rules::SkillLevel{};
+        };
+        const auto hired = hirelingProfessions();
+        const auto flags = item.flags;
+        if ((flags & rules::kIdentified) == 0) {
+            if (rules::identifies(m_appraisal, kind->difficulty, skill("identify"), hired)) {
+                item.flags |= rules::kIdentified;
+            } else {
+                m_message = std::string(text.at(kIdentifyFailedText));
+                m_messageSeconds = kFailedSeconds;
+            }
+        }
+        if ((flags & rules::kBroken) != 0) {
+            if (rules::repairs(m_appraisal, kind->difficulty, kind->equipStat, skill("repair"), hired)) {
+                item.flags = rules::kIdentified; // repaired: known and whole (the exe's)
+            } else {
+                m_message = std::string(text.at(kRepairFailedText));
+                m_messageSeconds = kFailedSeconds;
+            }
+        }
+    }
+    const auto& bonuses = m_maps->itemBonuses();
+    const bool gold = (kind->equipStat == "Gold" || kind->equipStat == "gold") && item.special != 0;
+    m_inspectedCard =
+        ui::itemCard(item, *kind, itemName(item), gold ? item.special : itemValue(item),
+                     {.global = &text, .standard = &bonuses.standard, .special = &bonuses.special});
 }
 
 bool InGame::handleCreation(const platform::Event& event) {
@@ -2811,6 +2946,16 @@ std::string InGame::itemName(const rules::CharacterItem& item) const {
     return suffix.starts_with("of ") ? name + " " + std::string(suffix) : std::string(suffix) + " " + name;
 }
 
+int InGame::itemValue(const rules::CharacterItem& item) const {
+    const auto* known = m_maps->items().find(item.number);
+    const auto& specials = m_maps->itemBonuses().special.bonuses;
+    const int worth = item.special > 0 && std::cmp_less_equal(item.special, specials.size())
+                          ? specials[static_cast<std::size_t>(item.special) - 1].worth
+                          : 0;
+    return rules::itemValue(m_trade, known != nullptr ? static_cast<int>(known->value) : 0,
+                            item.bonus > 0 ? item.bonusStrength : 0, worth);
+}
+
 void InGame::drawChest(IVec2 viewport) {
     const auto* chest = m_world.openedChest();
     if (chest == nullptr || !m_shopView) {
@@ -2901,11 +3046,7 @@ std::string InGame::shopSays() {
     }
     const auto& character = characters[m_world.selected()];
     const int discount = merchantDiscountOf(character);
-    const auto valueOf = [&](const rules::CharacterItem& item) {
-        const auto* known = m_maps->items().find(item.number);
-        return rules::itemValue(m_trade, known != nullptr ? static_cast<int>(known->value) : 0,
-                                item.bonus > 0 ? item.bonusStrength : 0);
-    };
+    const auto valueOf = [this](const rules::CharacterItem& item) { return itemValue(item); };
     if (m_shopMode == ShopMode::Buy || m_shopMode == ShopMode::Special) {
         const auto index = m_shopView->goodsAt(m_pointer);
         const auto& goods = m_world.goods(m_shops, stockOf(m_shopMode));
@@ -2987,9 +3128,7 @@ void InGame::shopClick() {
         if (!index || *index >= goods.size()) {
             return;
         }
-        const auto* known = m_maps->items().find(goods[*index].number);
-        const auto value = rules::itemValue(m_trade, known != nullptr ? static_cast<int>(known->value) : 0,
-                                            goods[*index].bonus > 0 ? goods[*index].bonusStrength : 0);
+        const auto value = itemValue(goods[*index]);
         const auto price = rules::buyPrice(value, house->multiplier, discount);
         if (m_world.buy(m_shops, stock, *index, price) == game::World::Bought::NoGold) {
             say(Column::Buy);
@@ -3011,8 +3150,7 @@ void InGame::shopClick() {
         }
         return;
     }
-    const auto value =
-        rules::itemValue(m_trade, static_cast<int>(known->value), item->bonus > 0 ? item->bonusStrength : 0);
+    const auto value = itemValue(*item);
     if (m_shopMode == ShopMode::Repair) {
         if (m_world.repair(cell, rules::repairPrice(m_trade, value, house->multiplier, discount)) ==
             game::World::Repaired::NoGold) {
@@ -3172,6 +3310,22 @@ bool InGame::handleEvent(const platform::Event& event) {
             (void)useHeld(*portrait);
             return true;
         }
+    }
+    // A right click held shows what is under the pointer in a window by it,
+    // time standing still; a left click does nothing meanwhile, and letting
+    // either button go ends it (the exe's). It casts nothing.
+    if (event.type == Type::MouseDown && event.button == platform::MouseButton::Right) {
+        m_inspecting = true;
+        m_controls.release(event);
+        return true;
+    }
+    if (m_inspecting && event.type == Type::MouseUp &&
+        (event.button == platform::MouseButton::Right || event.button == platform::MouseButton::Left)) {
+        m_inspecting = false;
+        return true;
+    }
+    if (m_inspecting && event.type == Type::MouseDown) {
+        return true;
     }
     // 1 to 4: the item in the hand into that character's bag (the exe's).
     if (m_held) {
@@ -3426,9 +3580,11 @@ core::Result<void> InGame::update(float seconds) {
         m_characterPage = std::string(m_characterWindow->page());
     }
     // An open chest is such a window too (the user's choice).
+    // A right click held stops it too (the exe's).
     m_world.setPaused(game::World::Pause::Window, m_characterOpen || m_bookOpen || m_rest != Rest::Closed ||
                                                       m_quickReferenceOpen ||
-                                                      m_world.openedChest() != nullptr);
+                                                      m_world.openedChest() != nullptr || m_inspecting);
+    stepInspect();
     stepRest(seconds);
     // Action acts on what the pointer (in free look, the cross) is on; the
     // casts at it wait for the spells (M8): their presses are let go.
@@ -3540,7 +3696,7 @@ core::Result<void> InGame::update(float seconds) {
     // Nothing of the world is pointed at through a window over it, an open
     // chest's too.
     const bool windowOpen = m_characterOpen || m_bookOpen || m_rest != Rest::Closed || m_quickReferenceOpen ||
-                            m_world.openedChest() != nullptr;
+                            m_world.openedChest() != nullptr || m_inspecting;
     m_hint = windowOpen ? std::string() : pointedHint();
     // The pointer on a button of the book of the map: what it does.
     if (m_bookOpen && m_book && m_bookPage == BookPage::Map) {
@@ -3778,6 +3934,14 @@ void InGame::draw(IVec2 viewport, IVec2 origin) {
         m_characterWindow->draw(*m_canvas, viewport, bindings);
     } else if (m_held) {
         drawHeld(viewport);
+    }
+    // A right click held: the window of what is under the pointer over everything.
+    if (m_inspecting && m_infoPopup) {
+        if (m_inspectedCard) {
+            m_infoPopup->drawItem(*m_canvas, viewport, m_pointer, *m_inspectedCard);
+        } else if (!m_inspectedNote.empty()) {
+            m_infoPopup->drawNote(*m_canvas, viewport, m_pointer, m_inspectedNote);
+        }
     }
 }
 

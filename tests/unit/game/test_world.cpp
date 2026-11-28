@@ -1506,6 +1506,18 @@ TEST_CASE("World puts what the party takes into the bags of its characters") {
     const auto* opened = world.openedChest();
     REQUIRE(opened != nullptr);
     REQUIRE(opened->items.size() == 2);
+    // Looked at where it lies: the item covering a cell, none on an empty one.
+    auto* looked = world.chestItemAt(opened->items[1].cell);
+    REQUIRE(looked != nullptr);
+    CHECK(looked->number == opened->items[1].item.number);
+    looked->flags |= mm6r::rules::kIdentified; // identified there
+    CHECK((world.openedChest()->items[1].item.flags & mm6r::rules::kIdentified) != 0);
+    for (std::size_t cell = 0; cell < 81; ++cell) {
+        if (cell != opened->items[0].cell && cell != opened->items[1].cell) {
+            CHECK(world.chestItemAt(cell) == nullptr);
+            break;
+        }
+    }
     const auto first = world.takeFromChest(opened->items[0].cell);
     REQUIRE(first.has_value());
     world.putAway(first.value_or(mm6r::rules::CharacterItem{}));

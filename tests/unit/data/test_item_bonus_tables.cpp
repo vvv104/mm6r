@@ -58,7 +58,7 @@ TEST_CASE("SpecialBonusTable reads the rows that have a level") {
               "Add\tW1\tW2\tMiss\tArm\tShld\tHelm\tBelt\tCape\tGaunt\tBoot\tRing\tAmul\tValue\tLvl\r\n"
               "\r\n"
               " +10 to all.\tof The Gods\t5\t5\t5\t10\t10\t10\t10\t10\t10\t10\t10\t12\t3000\tD\tnote\r\n"
-              "Cold.\tof Cold\t20\t20\t20\t0\t0\t0\t0\t0\t0\t0\t0\t0\t500\tA\r\n"
+              "Cold.\tof Cold\t20\t20\t20\t0\t0\t0\t0\t0\t0\t0\t0\t0\tX 2\tA\r\n"
               "Treasure Level\tIf treasure Level = 3 add all A and B\r\n"
               "A= 3 to 4\tIf treasure Level = 4\r\n"
               "D= 5 to 6\r\n"));
@@ -67,6 +67,8 @@ TEST_CASE("SpecialBonusTable reads the rows that have a level") {
     CHECK(parsed.bonuses[0].description == "+10 to all.");
     CHECK(parsed.bonuses[0].chance[group(BonusGroup::Amulet)] == 12);
     CHECK(parsed.bonuses[0].value == "3000");
+    CHECK(parsed.bonuses[0].worth == 3000);
+    CHECK(parsed.bonuses[1].worth == 2); // "X 2"
     CHECK(parsed.bonuses[0].level == 'D');
     CHECK(parsed.bonuses[1].chance[group(BonusGroup::Missile)] == 20);
     CHECK(parsed.levels[0].minimum == 3);

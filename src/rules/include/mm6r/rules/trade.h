@@ -30,8 +30,11 @@ struct TradeRules {
     // to the Merchant skill of every character, each profession once; the
     // factor of Basic applies to one without the skill (read from the exe).
     std::vector<std::pair<std::uint32_t, int>> merchantHirelings;
-    // A standard bonus of an item adds its strength × this to its value.
+    // A standard bonus of an item adds its strength × this to its value; a
+    // special bonus's worth (SPCITEMS.TXT) up to `specialTimesUpTo` times the
+    // value, a greater worth is added (read from the exe).
     int bonusValuePerStrength = 0;
+    int specialTimesUpTo = 0;
     // A shop pays value / (its multiplier + `saleMultiplierAdd`) + value ×
     // the discount / 100; a general store that divided by
     // `generalStoreSaleDivisor`; never less than `minimumSale`.
@@ -102,8 +105,9 @@ struct TradeRules {
                                    std::span<const std::uint32_t> hired = {}) noexcept;
 
 // The value of an item of `baseValue` (ITEMS.TXT) with a standard bonus of
-// `bonusStrength` (0: none).
-[[nodiscard]] int itemValue(const TradeRules& rules, int baseValue, int bonusStrength) noexcept;
+// `bonusStrength` (0: none), else a special bonus of `specialWorth` (0: none).
+[[nodiscard]] int itemValue(const TradeRules& rules, int baseValue, int bonusStrength,
+                            int specialWorth = 0) noexcept;
 
 // What a shop (or guild) of `multiplier` asks for an item of `value` from a
 // character of `discount`: value × multiplier, rounded down, less the

@@ -123,7 +123,8 @@ Arguments parseArguments(int argc, char** argv) {
             result.ticks = ticks;
         } else if (text.starts_with(kFramesOption)) {
             const auto digits = text.substr(kFramesOption.size());
-            const auto [end, error] = std::from_chars(digits.data(), digits.data() + digits.size(), result.frames);
+            const auto [end, error] =
+                std::from_chars(digits.data(), digits.data() + digits.size(), result.frames);
             result.valid = result.valid && error == std::errc{} && end == digits.data() + digits.size() &&
                            result.frames > 0;
         } else if (!result.gameDir && !text.starts_with("-")) {
@@ -169,7 +170,8 @@ int run(int argc, char** argv) {
     const auto gameDir = args.gameDir ? args.gameDir : dataPathVariable();
     if (!args.valid || !gameDir) {
         log->critical("usage: mm6r [--map=<file.odm|file.blv>] [--party=<save.mm6>] [--press=<keys>] "
-                      "[--shot=<file.png>] [--frames=<n>] [--at=x,y,z,yaw] [--ticks=<n>] <game dir> (or set MM6R_DATA_PATH)");
+                      "[--shot=<file.png>] [--frames=<n>] [--at=x,y,z,yaw] [--ticks=<n>] <game dir> (or set "
+                      "MM6R_DATA_PATH)");
         return 2;
     }
     // The rules of the source tree until the game is packaged (M14).
@@ -232,6 +234,7 @@ int run(int argc, char** argv) {
     game.value()->setHarm(rules.harm);
     game.value()->setTreasureGold(rules.treasureGold);
     game.value()->setChests(rules.chests);
+    game.value()->setAppraisal(rules.appraisal);
     game.value()->setQuickReference(rules.quickReference);
     game.value()->setTavern(rules.tavern);
     game.value()->setHirelings(rules.hirelings);

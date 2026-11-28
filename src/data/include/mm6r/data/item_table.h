@@ -19,10 +19,12 @@ struct Item {
     std::string skillGroup;   // 5: the skill it uses (Sword ... Plate), or Club, Misc
     std::string mod1;         // 6: a weapon's dice (3d3), armor's armor class, S<n> a spell, P<n> a potion
     std::int32_t mod2 = 0;    // 7: a weapon's bonus to attack and damage, armor's to armor class
+    int difficulty = 0;       // 9 (ID/Rep/St): how hard it is to identify and repair
     std::string unidentifiedName; // 10: its name until identified
     std::uint16_t sprite = 0;     // 11: its object kind on the ground (dobjlist.bin)
     std::int32_t equipX = 0;      // 13, 14: where it is drawn on the paper doll (the screen's
     std::int32_t equipY = 0;      //   640x480, its top left); 0 and 0 for what is not drawn
+    std::string notes;            // 15: what it is, without the quotes about it
 };
 
 // ITEMS.TXT. Rows whose first cell is not a positive number (the headers
