@@ -762,22 +762,103 @@ rules::ItemShape InGame::itemShape(const rules::CharacterItem& item) const {
     return image ? rules::shapeOfIcon(image.value().width, image.value().height) : rules::ItemShape{};
 }
 
-void InGame::giveHeld(std::size_t character) {
+bool InGame::giveItem(std::size_t character, const rules::CharacterItem& item) {
     auto& characters = m_world.roster().characters;
-    if (!m_held || character >= characters.size()) {
-        return;
+    if (character >= characters.size()) {
+        return false;
     }
     auto& to = characters.at(character);
     if (to.items.empty()) {
         to.items.resize(rules::kItemSlots);
     }
-    const auto shape = itemShape(*m_held);
-    if (const auto cell = rules::findRoom(to, shape); cell && rules::putInBag(to, *m_held, shape, *cell)) {
+    const auto shape = itemShape(item);
+    const auto cell = rules::findRoom(to, shape);
+    return cell && rules::putInBag(to, item, shape, *cell);
+}
+
+void InGame::giveHeld(std::size_t character) {
+    if (!m_held) {
+        return;
+    }
+    if (giveItem(character, *m_held)) {
         m_held.reset();
         return;
     }
     m_message = std::string(m_maps->text().at(kPackFullText));
     m_messageSeconds = kMessageSeconds;
+}
+
+bool InGame::takeIntoBag(std::size_t cell) {
+    const auto* chest = m_world.openedChest();
+    if (chest == nullptr) {
+        return false;
+    }
+    // Look first, take only what goes in: what does not stays in the chest.
+    const auto entry = std::ranges::find_if(chest->items, [&](const auto& e) {
+        const auto shape = itemShape(e.item);
+        const int left = static_cast<int>(e.cell) % chest->columns;
+        const int top = static_cast<int>(e.cell) / chest->columns;
+        const int column = static_cast<int>(cell) % chest->columns;
+        const int row = static_cast<int>(cell) / chest->columns;
+        return column >= left && column < left + shape.columns && row >= top && row < top + shape.rows;
+    });
+    if (entry == chest->items.end()) {
+        return true;
+    }
+    const auto item = entry->item;
+    const auto* kind = m_maps->items().find(item.number);
+    if (kind != nullptr && kind->equipStat == "Gold") {
+        (void)m_world.takeFromChest(entry->cell);
+        findGold(item.special);
+        return true;
+    }
+    if (!giveItem(m_world.selected(), item)) {
+        m_message = std::string(m_maps->text().at(kPackFullText));
+        m_messageSeconds = kMessageSeconds;
+        return false;
+    }
+    (void)m_world.takeFromChest(entry->cell);
+    return true;
+}
+
+void InGame::takeAll() {
+    const auto* chest = m_world.openedChest();
+    if (chest == nullptr) {
+        return;
+    }
+    // The gold together, said once; then each item that goes in.
+    std::int64_t gold = 0;
+    std::vector<std::size_t> cells;
+    cells.reserve(chest->items.size());
+    for (const auto& entry : chest->items) {
+        cells.push_back(entry.cell);
+    }
+    bool left = false;
+    for (const auto cell : cells) {
+        const auto* open = m_world.openedChest();
+        const auto entry = std::ranges::find(open->items, cell, &game::World::OpenedChest::Entry::cell);
+        if (entry == open->items.end()) {
+            continue;
+        }
+        const auto* kind = m_maps->items().find(entry->item.number);
+        if (kind != nullptr && kind->equipStat == "Gold") {
+            gold += entry->item.special;
+            (void)m_world.takeFromChest(cell);
+        } else if (giveItem(m_world.selected(), entry->item)) {
+            (void)m_world.takeFromChest(cell);
+        } else {
+            left = true;
+        }
+    }
+    if (gold > 0) {
+        findGold(gold);
+    }
+    if (left) {
+        m_message = std::string(m_maps->text().at(kPackFullText));
+        m_messageSeconds = kMessageSeconds;
+        return;
+    }
+    m_world.closeChest();
 }
 
 void InGame::findGold(std::int64_t gold) {
@@ -1576,6 +1657,10 @@ bool InGame::handleCharacterWindow(const platform::Event& event) {
         if (const auto command = m_characterWindow->commandAt(m_pointer)) {
             if (*command == "close") {
                 m_characterOpen = false;
+            } else if (*command == "bag.pack") {
+                // The bag laid anew to its left (the user's design).
+                (void)rules::packBag(m_world.roster().characters.at(m_character),
+                                     [this](const rules::CharacterItem& item) { return itemShape(item); });
             } else {
                 m_characterWindow->command(*command);
             }
@@ -2746,6 +2831,7 @@ void InGame::drawChest(IVec2 viewport) {
     m_shopView->drawGrid(*m_canvas, corner, area, std::format("chest{:02}", picture), chest->columns,
                          chest->rows, items, chest->gridAt);
     m_shopView->drawClose(*m_canvas, static_cast<float>(viewport.y) / kFrameHeight);
+    m_shopView->drawTakeAll(*m_canvas, static_cast<float>(viewport.y) / kFrameHeight);
 }
 
 std::pair<Vec2, Vec2> InGame::boxArea(IVec2 viewport) {
@@ -3124,14 +3210,21 @@ bool InGame::handleEvent(const platform::Event& event) {
     // An open chest: a click takes what is under the pointer, Escape closes it.
     if (m_world.openedChest() != nullptr && m_world.house() == nullptr) {
         m_controls.release(event);
-        if (event.type == Type::MouseDown && event.button == platform::MouseButton::Left && m_shopView) {
+        if (m_controls.keys().takeAll.pressedBy(event) && !m_held) {
+            takeAll();
+        } else if (event.type == Type::MouseDown && event.button == platform::MouseButton::Left &&
+                   m_shopView) {
             if (m_shopView->closeAt(m_pointer)) {
                 m_world.closeChest();
+            } else if (m_shopView->takeAllAt(m_pointer) && !m_held) {
+                takeAll();
             } else if (const auto cell = m_shopView->cellAt(m_pointer); cell && m_held) {
                 // The item in the hand back into the chest (read from the exe).
                 if (m_world.putIntoChest(*m_held)) {
                     m_held.reset();
                 }
+            } else if (cell && (event.modifiers & platform::kModShift) != 0) {
+                (void)takeIntoBag(*cell); // straight into the selected character's bag
             } else if (cell) {
                 // Gold is the party's at once, anything else comes to the hand.
                 if (auto taken = m_world.takeFromChest(*cell)) {

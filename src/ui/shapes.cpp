@@ -214,6 +214,12 @@ bool onMark(float u, float v, Mark mark) {
         return across || down;
     case Mark::Minus:
         return across;
+    case Mark::Down: // an arrow: its stem, then its head widening up from the point
+        return (std::abs(u) <= kWidth * 0.75f && v >= -kLength && v <= 0.0f) ||
+               (v >= -0.05f && v <= kLength && std::abs(u) <= (kLength - v) * 0.9f);
+    case Mark::Left:
+        return (std::abs(v) <= kWidth * 0.75f && u <= kLength && u >= 0.0f) ||
+               (u <= 0.05f && u >= -kLength && std::abs(v) <= (u + kLength) * 0.9f);
     case Mark::None:
         break;
     }

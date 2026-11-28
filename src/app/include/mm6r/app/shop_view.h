@@ -66,6 +66,10 @@ public:
     // 460 x 344), at `scale` (screen pixels to the original's); whether
     // `point` is on it.
     void drawClose(render::Canvas& canvas, float scale);
+    // Beside it, a chest's Take All (the user's design): a round button of the
+    // original's copper oval, an arrow down on it; and whether `point` is on it.
+    void drawTakeAll(render::Canvas& canvas, float scale);
+    [[nodiscard]] bool takeAllAt(Vec2 point) const;
     [[nodiscard]] bool closeAt(Vec2 point) const;
 
 private:
@@ -79,6 +83,9 @@ private:
     std::optional<std::pair<Vec2, float>> m_bag;                    // the grid's top left and cell size
     std::pair<Vec2, Vec2> m_box{};                                  // the box drawn last: top left, size
     std::pair<Vec2, Vec2> m_close{};
+    std::pair<Vec2, Vec2> m_takeAll{}; // as last drawn: top left, size
+    render::Texture m_takeAllTexture;
+    u32 m_takeAllPixels = 0;
     int m_columns = 14; // of the grid drawn last
     int m_rows = 9;
 };

@@ -66,6 +66,7 @@ struct ControlKeys {
     Binding rest = Binding::ofKey(platform::Key::R);            // wait a day (until the rest window)
     Binding fullscreen = Binding::ofKey(platform::Key::F11);    // full screen and back
     Binding spot = Binding::ofKey(platform::Key::F6);           // note where the party is (checks)
+    Binding takeAll = Binding::ofKey(platform::Key::Space);     // an open chest: take all and close it
     // The item in the hand into the bag of the first to fourth character.
     Binding character1 = Binding::ofKey(platform::Key::Digit1);
     Binding character2 = Binding::ofKey(platform::Key::Digit2);

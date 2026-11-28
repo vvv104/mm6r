@@ -6,6 +6,7 @@
 #include <array>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 namespace mm6r::rules {
 
@@ -96,6 +97,55 @@ std::optional<int> putInBag(Character& character, const CharacterItem& item, Ite
     }
     character.inventory[cell] = index;
     return index;
+}
+
+bool packBag(Character& character, const std::function<ItemShape(const CharacterItem&)>& shapeOf) {
+    struct Laid {
+        int index = 0;
+        ItemShape shape;
+        std::size_t cell = 0;
+    };
+    std::vector<Laid> laid;
+    for (std::size_t cell = 0; cell < character.inventory.size(); ++cell) {
+        const int index = character.inventory[cell];
+        if (index > 0 && static_cast<std::size_t>(index) <= character.items.size()) {
+            laid.push_back({.index = index,
+                            .shape = shapeOf(character.items[static_cast<std::size_t>(index) - 1]),
+                            .cell = cell});
+        }
+    }
+    const auto before = character.inventory;
+    const auto layIn = [&](const std::vector<Laid>& order) {
+        character.inventory.fill(0);
+        for (const auto& item : order) {
+            const auto cell = findRoom(character, item.shape);
+            if (!cell) {
+                return false;
+            }
+            const auto column = static_cast<int>(*cell % kBagColumns);
+            const auto row = static_cast<int>(*cell / kBagColumns);
+            for (int r = row; r < row + item.shape.rows; ++r) {
+                for (int c = column; c < column + item.shape.columns; ++c) {
+                    character.inventory[cellAt(c, r)] = -(static_cast<int>(*cell) + 1);
+                }
+            }
+            character.inventory[*cell] = item.index;
+        }
+        return true;
+    };
+    // As they lay, column by column.
+    std::ranges::stable_sort(laid, [](const Laid& a, const Laid& b) {
+        return std::pair{a.cell % kBagColumns, a.cell / kBagColumns} <
+               std::pair{b.cell % kBagColumns, b.cell / kBagColumns};
+    });
+    auto largest = laid;
+    std::ranges::stable_sort(largest, [](const Laid& a, const Laid& b) {
+        return std::pair{a.shape.rows, a.shape.columns} > std::pair{b.shape.rows, b.shape.columns};
+    });
+    if (!layIn(largest) && !layIn(laid)) {
+        character.inventory = before;
+    }
+    return character.inventory != before;
 }
 
 std::optional<CharacterItem> takeFromBag(Character& character, std::size_t cell) {

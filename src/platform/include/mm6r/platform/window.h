@@ -88,7 +88,7 @@ struct Event {
 
     Type type = Type::Quit;
     Key key = Key::Unknown;                 // KeyDown, KeyUp
-    u8 modifiers = 0;                       // KeyDown, KeyUp: Modifier bits
+    u8 modifiers = 0;                       // KeyDown, KeyUp, MouseDown, MouseUp: Modifier bits
     IVec2 size{};                           // Resized: new size in pixels
     Vec2 position{};                        // MouseMoved: cursor position in pixels
     Vec2 motion{};                          // MouseMoved: how far it moved, in pixels (also

@@ -38,7 +38,7 @@ enum class TubeLayer : std::uint8_t { Liquid, Glass };
 [[nodiscard]] core::Image ovalRing(u32 width, u32 height, float thickness, bool concave = false);
 
 // A mark drawn on a round button.
-enum class Mark : std::uint8_t { None, Plus, Minus };
+enum class Mark : std::uint8_t { None, Plus, Minus, Down, Left };
 
 // A round button `size` pixels across (06): the rim of the original's oval
 // button `oval` (its part from `inner` of its half-axes out) bent round into a

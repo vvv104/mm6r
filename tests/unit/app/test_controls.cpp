@@ -159,6 +159,7 @@ TEST_CASE("Controls: the keys of the commands from JSON") {
     CHECK(k.action.pressedBy(button(MouseButton::Left, true)));
     CHECK(k.castCombat.inputs.empty());
     CHECK(k.character1.pressedBy(key(Key::Digit1, true)));
+    CHECK(k.takeAll.pressedBy(key(Key::Space, true)));
     CHECK(k.character4.pressedBy(key(Key::Digit4, true)));
     CHECK(k.turnLeft.pressedBy(key(Key::Q, true)));
     CHECK(k.turnLeft.pressedBy(key(Key::Left, true)));

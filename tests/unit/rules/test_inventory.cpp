@@ -150,3 +150,20 @@ TEST_CASE("saves: every item in the bags of the original's saves has the shape o
     }
     MESSAGE(checked, " items checked");
 }
+
+TEST_CASE("packBag lays the bag's items anew to its left, the largest first") {
+    auto c = emptyCharacter();
+    const auto shapeOf = [](const mm6r::rules::CharacterItem& item) {
+        return item.number == 1 ? ItemShape{.columns = 1, .rows = 6} : ItemShape{.columns = 2, .rows = 2};
+    };
+    // A shield at the far right, a sword in the middle.
+    REQUIRE(putInBag(c, {.number = 2}, shapeOf({.number = 2}), 12));
+    REQUIRE(putInBag(c, {.number = 1}, shapeOf({.number = 1}), 7));
+    CHECK(mm6r::rules::packBag(c, shapeOf));
+    // The sword (6 high) first at the top left, the shield under it in the
+    // same columns (row 6, column 0).
+    CHECK(c.items.at(static_cast<std::size_t>(c.inventory[0]) - 1).number == 1);
+    CHECK(c.items.at(static_cast<std::size_t>(c.inventory[84]) - 1).number == 2);
+    CHECK(c.inventory[12] == 0);
+    CHECK_FALSE(mm6r::rules::packBag(c, shapeOf)); // packed already
+}

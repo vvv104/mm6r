@@ -3,6 +3,7 @@
 #include "mm6r/rules/character.h"
 
 #include <cstddef>
+#include <functional>
 #include <optional>
 
 namespace mm6r::data {
@@ -38,6 +39,12 @@ struct ItemShape {
 // no entry is free.
 std::optional<int> putInBag(Character& character, const CharacterItem& item, ItemShape shape,
                             std::size_t cell);
+
+// Lays the bag's items anew to its left (the user's design): the largest
+// first, each at the first free place column by column (`findRoom`); if one
+// would not fit so, as they lay, left to right; if neither, as it was.
+// Whether it changed.
+bool packBag(Character& character, const std::function<ItemShape(const CharacterItem&)>& shapeOf);
 
 // Takes the item that covers `cell` out of the bag; it, or nullopt if the
 // cell is empty.

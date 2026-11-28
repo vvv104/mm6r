@@ -204,6 +204,7 @@ std::optional<Event> translate(const SDL_Event& event) {
         }
         return Event{.type = event.type == SDL_EVENT_MOUSE_BUTTON_DOWN ? Event::Type::MouseDown
                                                                        : Event::Type::MouseUp,
+                     .modifiers = translateModifiers(SDL_GetModState()),
                      .button = *button};
     }
     case SDL_EVENT_MOUSE_WHEEL: {

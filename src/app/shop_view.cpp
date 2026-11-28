@@ -1,10 +1,12 @@
 #include "mm6r/app/shop_view.h"
 
 #include "mm6r/rules/inventory.h"
+#include "mm6r/ui/shapes.h"
 
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <format>
 
 namespace mm6r::app {
 
@@ -183,6 +185,39 @@ void ShopView::drawClose(render::Canvas& canvas, float scale) {
     const std::array<render::Canvas::Quad, 1> quad{{{.position = at, .size = size}}};
     canvas.draw(*button, quad);
     m_close = {at, size};
+}
+
+void ShopView::drawTakeAll(render::Canvas& canvas, float scale) {
+    // Left of the way out, as tall as it (in the box's units).
+    constexpr Vec2 kTakeAllAt{351.0f, 311.0f};
+    constexpr float kSide = 28.0f;
+    constexpr float kInner = 0.78f; // the rim as the round buttons of layouts have it
+    const auto pixels = static_cast<u32>(std::max(1.0f, std::round(kSide * scale)));
+    if (pixels != m_takeAllPixels) {
+        m_takeAllPixels = pixels;
+        const auto image = m_catalog->made().get(std::format("#round:BUTTCAST:take-all:{}", pixels), [&] {
+            auto rim = m_catalog->icon("BUTTCAST");
+            return rim ? ui::roundButton(rim.value(), core::Image(), pixels, kInner, ui::Mark::Down)
+                       : core::Image();
+        });
+        m_takeAllTexture =
+            image.empty() ? render::Texture() : render::Texture(image, render::Texture::Filter::Linear);
+    }
+    if (!m_takeAllTexture.valid()) {
+        m_takeAll = {};
+        return;
+    }
+    const auto& [corner, box] = m_box;
+    const Vec2 at = corner + (kTakeAllAt * scale);
+    const Vec2 size(kSide * scale);
+    const std::array<render::Canvas::Quad, 1> quad{{{.position = at, .size = size}}};
+    canvas.draw(m_takeAllTexture, quad);
+    m_takeAll = {at, size};
+}
+
+bool ShopView::takeAllAt(Vec2 point) const {
+    const auto& [at, size] = m_takeAll;
+    return point.x >= at.x && point.y >= at.y && point.x < at.x + size.x && point.y < at.y + size.y;
 }
 
 bool ShopView::closeAt(Vec2 point) const {

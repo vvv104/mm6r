@@ -97,6 +97,10 @@ const render::Texture* Painter::round(const Node& node, const std::string& face,
                 mark = Mark::Plus;
             } else if (node.mark == "minus") {
                 mark = Mark::Minus;
+            } else if (node.mark == "down") {
+                mark = Mark::Down;
+            } else if (node.mark == "left") {
+                mark = Mark::Left;
             }
             return roundButton(rim.value(), picture, pixels, kInner, mark);
         });

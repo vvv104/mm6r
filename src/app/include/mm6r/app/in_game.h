@@ -440,6 +440,15 @@ private:
     // The item in the hand into the bag of `character`, at its first free
     // place; with no room, "Pack is Full!" and it stays in the hand.
     void giveHeld(std::size_t character);
+    // `item` into the bag of `character` at its first free place; whether it
+    // went in.
+    bool giveItem(std::size_t character, const rules::CharacterItem& item);
+    // Out of the open chest: the item at `cell` into the selected character's
+    // bag (gold to the party), as a Shift click does; everything, as Take All
+    // does, closing it when nothing is left (the user's design). Whether all
+    // of it went.
+    bool takeIntoBag(std::size_t cell);
+    void takeAll();
     // Gold found: what the hirelings add, less their share, into the party's
     // gold, said (read from the exe).
     void findGold(std::int64_t gold);
