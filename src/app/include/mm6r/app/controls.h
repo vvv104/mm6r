@@ -56,17 +56,24 @@ struct ControlKeys {
     Binding castNonCombat; // cast a spell not of combat
     Binding nextCharacter = Binding::ofKey(platform::Key::Tab); // select the next who can act
     Binding characterWindow = Binding::ofKey(platform::Key::C); // the character window, open and shut
-    Binding questBook = Binding::ofKey(platform::Key::J);       // the book of quests, open and shut
-    Binding notesBook = Binding::ofKey(platform::Key::N);       // the book of notes, open and shut
-    Binding mapBook = Binding::ofKey(platform::Key::M);         // the book of the map, open and shut
-    Binding calendarBook = Binding::ofKey(platform::Key::T);    // the book of time, open and shut
-    Binding reference = Binding::ofKey(platform::Key::Z);       // the quick reference (to come)
-    Binding options = Binding::ofKey(platform::Key::O);         // the game's options (to come)
-    Binding spellbook = Binding::ofKey(platform::Key::B);       // the spellbook (to come, M8)
-    Binding rest = Binding::ofKey(platform::Key::R);            // wait a day (until the rest window)
-    Binding fullscreen = Binding::ofKey(platform::Key::F11);    // full screen and back
-    Binding spot = Binding::ofKey(platform::Key::F6);           // note where the party is (checks)
-    Binding takeAll = Binding::ofKey(platform::Key::Space);     // an open chest: take all and close it
+    // The character window's pages (the exe's keys of its buttons): in the
+    // window each turns to its page; in the world one not bound to walking
+    // opens the window at its page.
+    Binding statsPage = Binding::ofKey(platform::Key::S);
+    Binding skillsPage = Binding::ofKey(platform::Key::K);
+    Binding inventoryPage = Binding::ofKey(platform::Key::I);
+    Binding awardsPage = Binding::ofKey(platform::Key::A);
+    Binding questBook = Binding::ofKey(platform::Key::J);    // the book of quests, open and shut
+    Binding notesBook = Binding::ofKey(platform::Key::N);    // the book of notes, open and shut
+    Binding mapBook = Binding::ofKey(platform::Key::M);      // the book of the map, open and shut
+    Binding calendarBook = Binding::ofKey(platform::Key::T); // the book of time, open and shut
+    Binding reference = Binding::ofKey(platform::Key::Z);    // the quick reference (to come)
+    Binding options = Binding::ofKey(platform::Key::O);      // the game's options (to come)
+    Binding spellbook = Binding::ofKey(platform::Key::B);    // the spellbook (to come, M8)
+    Binding rest = Binding::ofKey(platform::Key::R);         // wait a day (until the rest window)
+    Binding fullscreen = Binding::ofKey(platform::Key::F11); // full screen and back
+    Binding spot = Binding::ofKey(platform::Key::F6);        // note where the party is (checks)
+    Binding takeAll = Binding::ofKey(platform::Key::Space);  // an open chest: take all and close it
     // The item in the hand into the bag of the first to fourth character.
     Binding character1 = Binding::ofKey(platform::Key::Digit1);
     Binding character2 = Binding::ofKey(platform::Key::Digit2);

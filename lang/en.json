@@ -1,6 +1,10 @@
 {
   "character": {
-    "notAvailable": "N/A"
+    "notAvailable": "N/A",
+    "pack": "Arrange Items"
+  },
+  "chest": {
+    "takeAll": "Take All"
   },
   "house": {
     "back": "Back",

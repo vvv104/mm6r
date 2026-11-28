@@ -84,6 +84,25 @@ constexpr std::array<ButtonText, 8> kButtonTexts{
      {.command = "ui.reference", .text = 173, .key = &ControlKeys::reference},
      {.command = "ui.options", .text = 93, .key = &ControlKeys::options},
      {.command = "ui.spellbook", .text = 38, .key = &ControlKeys::spellbook}}};
+// The hints of the windows' buttons, GLOBAL.TXT: the character window's
+// pages, Stats, Skills, Inventory and Awards, and every way out, Exit, as the
+// exe's buttons have them (read from the exe), with the keys of the pages;
+// the awards' arrows, which have none in the exe, Scroll Up and Scroll Down;
+// the rest's buttons their own words.
+constexpr std::array<ButtonText, 13> kWindowButtonTexts{
+    {{.command = "page.stats", .text = 216, .key = &ControlKeys::statsPage},
+     {.command = "page.skills", .text = 205, .key = &ControlKeys::skillsPage},
+     {.command = "page.inventory", .text = 120, .key = &ControlKeys::inventoryPage},
+     {.command = "page.awards", .text = 22, .key = &ControlKeys::awardsPage},
+     {.command = "close", .text = 79, .key = nullptr},
+     {.command = "qr.exit", .text = 79, .key = nullptr},
+     {.command = "awards.up", .text = 192, .key = nullptr},
+     {.command = "awards.down", .text = 193, .key = nullptr},
+     {.command = "rest.heal", .text = 183, .key = nullptr},
+     {.command = "rest.dawn", .text = 237, .key = nullptr},
+     {.command = "rest.hour", .text = 239, .key = nullptr},
+     {.command = "rest.minutes", .text = 238, .key = nullptr},
+     {.command = "rest.exit", .text = 81, .key = nullptr}}};
 constexpr std::size_t kFoodText = 501;
 constexpr std::size_t kGoldText = 489;
 // The party's arrow on the maps: three quarters of the original's pixels a
@@ -474,6 +493,87 @@ std::optional<std::size_t> InGame::portraitAt() const {
     return static_cast<std::size_t>(button->node->command.back() - '0');
 }
 
+std::string InGame::windowTip() const {
+    if (!m_characterWindow) {
+        return {};
+    }
+    const auto& text = m_maps->text();
+    const auto& strings = m_characterWindow->strings();
+    // "Name (Key)" with the key bound to it, if any.
+    const auto named = [&](std::string_view name, const Binding* key) {
+        const auto bound = key != nullptr ? key->keyName() : std::string_view{};
+        return bound.empty() ? std::string(name) : std::format("{} ({})", name, bound);
+    };
+    std::optional<std::string> command;
+    if (m_characterOpen) {
+        command = m_characterWindow->commandAt(m_pointer);
+        if (command == "bag.pack") {
+            return strings.get("character.pack");
+        }
+    } else if (m_shopView && (m_world.openedChest() != nullptr || m_world.house() != nullptr)) {
+        // A chest's Take All and way out; a shop's box's way out.
+        if (m_world.house() == nullptr && m_shopView->takeAllAt(m_pointer)) {
+            return named(strings.get("chest.takeAll"), &m_controls.keys().takeAll);
+        }
+        if (m_shopView->closeAt(m_pointer)) {
+            return std::string(text.at(kExitText));
+        }
+    } else if (m_bookOpen && m_book && m_book->exitAt(m_pointer)) {
+        return std::string(text.at(kExitText));
+    } else if (m_quickReferenceOpen) {
+        if (const auto* button = ui::buttonAt(m_quickReferencePlaced, m_pointer)) {
+            command = button->node->command;
+        }
+    } else if (m_rest != Rest::Closed) {
+        if (const auto* button = ui::buttonAt(m_restPlaced, m_pointer)) {
+            command = button->node->command;
+        }
+    }
+    if (!command) {
+        return {};
+    }
+    for (const auto& button : kWindowButtonTexts) {
+        if (*command == button.command) {
+            return named(text.at(button.text),
+                         button.key != nullptr ? &(m_controls.keys().*button.key) : nullptr);
+        }
+    }
+    return {};
+}
+
+void InGame::drawTip(IVec2 viewport) {
+    if (m_tip.empty() || !m_partyPainter || !m_characterWindow || !m_font) {
+        return;
+    }
+    const float scale = static_cast<float>(viewport.y) / kFrameHeight;
+    if (scale <= 0.0f) {
+        return;
+    }
+    // A line of a label (as the hints'), below right of the pointer, kept on the screen.
+    constexpr float kLine = 14.0f;
+    constexpr Vec2 kFromPointer{12.0f, 18.0f};
+    const Vec2 screen = Vec2(static_cast<float>(viewport.x), static_cast<float>(viewport.y)) / scale;
+    const float width = m_font->width(m_tip, 1.0f) + 2.0f;
+    Vec2 at = (m_pointer / scale) + kFromPointer;
+    at.x = std::clamp(at.x, 0.0f, std::max(0.0f, screen.x - width));
+    if (at.y + kLine > screen.y) {
+        at.y = (m_pointer.y / scale) - kLine - kFromPointer.x;
+    }
+    ui::Node label;
+    label.type = ui::Node::Type::Label;
+    label.text = "{tip}";
+    label.offset = at;
+    label.size = Vec2(width, kLine);
+    ui::Node root;
+    root.size = screen;
+    root.children.push_back(std::move(label));
+    const ui::Bindings bindings = [this](std::string_view path) -> std::optional<std::string> {
+        return path == "tip" ? std::optional<std::string>(m_tip) : std::nullopt;
+    };
+    const auto placed = ui::arrange(root, Vec2(0.0f), screen * scale, scale, bindings);
+    m_partyPainter->draw(*m_canvas, placed, scale, m_characterWindow->strings(), bindings);
+}
+
 ui::CharacterTexts InGame::characterTexts() const {
     return {.global = &m_maps->text(),
             .classNames = m_maps->classNames(),
@@ -731,7 +831,26 @@ bool InGame::clickParty() {
     return true;
 }
 
-void InGame::openCharacterWindow() {
+std::optional<std::string_view> InGame::pageKey(const platform::Event& event) const {
+    const auto& keys = m_controls.keys();
+    for (const auto& [binding, page] :
+         {std::pair{&keys.statsPage, "stats"}, std::pair{&keys.skillsPage, "skills"},
+          std::pair{&keys.inventoryPage, "inventory"}, std::pair{&keys.awardsPage, "awards"}}) {
+        if (binding->pressedBy(event)) {
+            return page;
+        }
+    }
+    return std::nullopt;
+}
+
+bool InGame::walks(const platform::Event& event) const {
+    const auto& keys = m_controls.keys();
+    return std::ranges::any_of(std::array{&keys.forward, &keys.back, &keys.strafeLeft, &keys.strafeRight,
+                                          &keys.turnLeft, &keys.turnRight, &keys.jump},
+                               [&event](const Binding* binding) { return binding->pressedBy(event); });
+}
+
+void InGame::openCharacterWindow(std::string_view page) {
     // In a shop at the bag; elsewhere at the page it was left at, which a
     // shop does not change (the user's choice).
     const auto* house = m_world.house();
@@ -739,8 +858,11 @@ void InGame::openCharacterWindow() {
                                              m_shops.guilds.kindOf(house->type) != nullptr);
     m_characterOpen = true;
     m_characterWindow->reset();
-    (void)m_characterWindow->command(
-        std::format("page.{}", m_characterInShop ? "inventory" : m_characterPage));
+    std::string_view shown = page.empty() ? std::string_view(m_characterPage) : page;
+    if (m_characterInShop) {
+        shown = "inventory";
+    }
+    (void)m_characterWindow->command(std::format("page.{}", shown));
 }
 
 rules::ItemShape InGame::itemShape(const rules::CharacterItem& item) const {
@@ -1778,6 +1900,10 @@ bool InGame::handleCharacterWindow(const platform::Event& event) {
         m_characterOpen = false;
         return true;
     }
+    if (const auto page = pageKey(event)) {
+        (void)m_characterWindow->command(std::format("page.{}", *page));
+        return true;
+    }
     if (keys.nextCharacter.pressedBy(event)) {
         // In the window every character is shown in turn, whatever its
         // condition, and selected, the page kept.
@@ -1808,11 +1934,13 @@ bool InGame::handleCharacterWindow(const platform::Event& event) {
             }
             return true;
         }
-        if (m_characterWindow->page() == "inventory" &&
+        // A button first: Pack stands on the doll's panel.
+        const auto command = m_characterWindow->commandAt(m_pointer);
+        if (!command && m_characterWindow->page() == "inventory" &&
             clickInventory(m_world.roster().characters.at(m_character))) {
             return true;
         }
-        if (const auto command = m_characterWindow->commandAt(m_pointer)) {
+        if (command) {
             if (*command == "close") {
                 m_characterOpen = false;
             } else if (*command == "bag.pack") {
@@ -3490,6 +3618,12 @@ bool InGame::handleEvent(const platform::Event& event) {
             m_controls.release(event);
             return true;
         }
+        // A page's key opens the window at it, walking first (S and A walk).
+        if (const auto page = pageKey(event); page && !walks(event) && m_characterWindow) {
+            openCharacterWindow(*page);
+            m_controls.release(event);
+            return true;
+        }
         m_controls.handle(event);
         return false;
     }
@@ -3730,6 +3864,7 @@ core::Result<void> InGame::update(float seconds) {
     const bool windowOpen = m_characterOpen || m_bookOpen || m_rest != Rest::Closed || m_quickReferenceOpen ||
                             m_world.openedChest() != nullptr || m_inspecting;
     m_hint = windowOpen ? std::string() : pointedHint();
+    m_tip = m_inspecting ? std::string() : windowTip();
     // The pointer on a button of the book of the map: what it does.
     if (m_bookOpen && m_book && m_bookPage == BookPage::Map) {
         if (const auto button = m_book->mapButtonAt(m_pointer)) {
@@ -3964,6 +4099,7 @@ void InGame::draw(IVec2 viewport, IVec2 origin) {
     } else if (m_held) {
         drawHeld(viewport);
     }
+    drawTip(viewport);
     // A right click held: the window of what is under the pointer over everything.
     if (m_inspecting && m_infoPopup) {
         if (m_inspectedCharacter) {

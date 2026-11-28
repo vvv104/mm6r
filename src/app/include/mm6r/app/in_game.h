@@ -351,7 +351,13 @@ private:
     std::optional<ui::ItemCard> m_inspectedCard;
     std::optional<ui::CharacterCard> m_inspectedCharacter; // a portrait's
     std::optional<ui::LabelInfo> m_inspectedLabel;         // a label's of the character window
-    std::string m_inspectedNote;                           // a character who cannot act: that they cannot
+    std::string m_tip; // what the button of a window under the pointer does
+    // What the button of an open window under the pointer does, with the key
+    // bound to it: "Inventory (I)"; empty if none.
+    [[nodiscard]] std::string windowTip() const;
+    // `m_tip` below right of the pointer, over everything.
+    void drawTip(IVec2 viewport);
+    std::string m_inspectedNote; // a character who cannot act: that they cannot
     rules::AppraisalRules m_appraisal;
     std::unique_ptr<Minimap> m_minimap;
     std::unique_ptr<ClockDial> m_clockDial;
@@ -457,7 +463,12 @@ private:
     // A click on the inventory page: on the bag, on the doll.
     // Opens the character window: in a shop at the bag, elsewhere at the
     // page it was left at.
-    void openCharacterWindow();
+    // Opens the character window, at `page` if one is given.
+    void openCharacterWindow(std::string_view page = {});
+    // The page of the character window whose key `event` presses, if any.
+    [[nodiscard]] std::optional<std::string_view> pageKey(const platform::Event& event) const;
+    // Whether `event` is bound to walking or turning.
+    [[nodiscard]] bool walks(const platform::Event& event) const;
     // The cells `item` covers in a bag (by its picture).
     [[nodiscard]] rules::ItemShape itemShape(const rules::CharacterItem& item) const;
     // The item in the hand into the bag of `character`, at its first free
