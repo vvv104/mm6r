@@ -51,17 +51,6 @@ core::Result<std::unique_ptr<CharacterWindow>> CharacterWindow::open(const asset
         }
         pages.emplace_back(page, std::move(node).value());
     }
-    // The pages' left edge where the widest one's is, so that only what is
-    // right of it moves as the pages turn (the user's design).
-    std::vector<ui::Node*> panels;
-    for (auto& [name, root] : pages) {
-        for (auto& child : root.children) {
-            if (child.id == "page") {
-                panels.push_back(&child);
-            }
-        }
-    }
-    ui::keepLeftEdges(panels);
     return std::unique_ptr<CharacterWindow>(
         new CharacterWindow(std::move(pages), std::move(strings), ui::Painter(catalog, font, fontTexture)));
 }

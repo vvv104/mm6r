@@ -1,10 +1,10 @@
 {
   "id": "characterAwards", "size": [640, 480],
   "children": [
-    {"type": "panel", "id": "page", "anchor": "top", "pivot": "top", "offset": [0, 30], "size": [626, 356], "children": [
+    {"type": "panel", "id": "page", "anchor": "top", "pivot": "top", "offset": [0, 30], "size": [691, 356], "children": [
       {"type": "image", "id": "background", "image": "leather"},
       {"type": "bevel", "id": "edge", "thickness": 3},
-      {"type": "panel", "id": "group", "offset": [3, 6], "size": [610, 344], "children": [
+      {"type": "panel", "id": "group", "offset": [3, 6], "size": [675, 344], "children": [
         {"type": "panel", "id": "content", "size": [460, 344], "origin": [8, 8], "children": [
           {"type": "image", "id": "frame", "image": "fr_award", "offset": [17, 14], "size": [443, 299]},
           {"type": "label", "text": "{global.23} ", "offset": [24, 19], "size": [120, 14], "id": "awardsFor"},
@@ -30,7 +30,7 @@
           {"type": "button", "image": "buttawa1", "command": "page.awards", "offset": [300, 317], "size": [64, 32]},
           {"type": "button", "image": "buttexi1", "command": "close", "offset": [393, 317], "size": [64, 32]}
         ]},
-        {"type": "panel", "id": "dollPanel", "offset": [460, 0], "size": [150, 344], "origin": [482, 8], "children": [
+        {"type": "panel", "id": "dollPanel", "offset": [525, 0], "size": [150, 344], "origin": [482, 8], "children": [
           {"type": "image", "id": "doll", "image": "backdoll", "offset": [482, 8], "size": [150, 344], "crop": [15, 22, 150, 312]},
           {"type": "bevel", "id": "dollEdge", "offset": [482, 8], "size": [150, 344], "thickness": 3, "concave": true},
           {"type": "image", "imageFrom": "doll.body", "offset": [495, 51], "natural": true},
