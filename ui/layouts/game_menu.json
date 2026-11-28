@@ -1,0 +1,21 @@
+{
+  "id": "gameMenu", "size": [0, 480],
+  "children": [{"type": "panel", "anchor": "top", "pivot": "top", "size": [640, 480], "children": [
+    {"type": "panel", "anchor": "top", "pivot": "top", "offset": [0, 30], "size": [460, 344], "children": [
+      {"type": "image", "image": "options", "size": [460, 344]},
+      {"type": "bevel", "thickness": 3},
+      {"type": "image", "image": "resume1", "offset": [10, 152], "size": [219, 39], "visibleIf": "{menu.lit.resume}"},
+      {"type": "image", "image": "new1", "offset": [10, 205], "size": [219, 39], "visibleIf": "{menu.lit.new}"},
+      {"type": "image", "image": "load1", "offset": [234, 205], "size": [215, 39], "visibleIf": "{menu.lit.load}"},
+      {"type": "image", "image": "save1", "offset": [10, 258], "size": [219, 39], "visibleIf": "{menu.lit.save}"},
+      {"type": "image", "image": "control1", "offset": [234, 152], "size": [215, 39], "visibleIf": "{menu.lit.controls}"},
+      {"type": "image", "image": "quit1", "offset": [234, 258], "size": [215, 39], "visibleIf": "{menu.lit.quit}"},
+      {"type": "button", "command": "menu.resume", "offset": [10, 152], "size": [219, 39]},
+      {"type": "button", "command": "menu.new", "offset": [10, 205], "size": [219, 39]},
+      {"type": "button", "command": "menu.load", "offset": [234, 205], "size": [215, 39]},
+      {"type": "button", "command": "menu.save", "offset": [10, 258], "size": [219, 39]},
+      {"type": "button", "command": "menu.controls", "offset": [234, 152], "size": [215, 39]},
+      {"type": "button", "command": "menu.quit", "offset": [234, 258], "size": [215, 39]}
+    ]}
+  ]}]
+}

@@ -132,7 +132,6 @@ core::Result<ControlKeys> parseControlKeys(std::string_view json, std::string_vi
              std::pair{"mapBook", &keys.mapBook},
              std::pair{"calendarBook", &keys.calendarBook},
              std::pair{"reference", &keys.reference},
-             std::pair{"options", &keys.options},
              std::pair{"spellbook", &keys.spellbook},
              std::pair{"rest", &keys.rest},
              std::pair{"fullscreen", &keys.fullscreen},

@@ -220,26 +220,34 @@ int run(int argc, char** argv) {
     if (!renderer) {
         return fail(renderer.error());
     }
-    auto game = InGame::start(catalog.value(), maps.value(), rules.movement, rules.travel, rules.clock,
-                              rules.newGame, std::move(rules.journeys), std::move(rules.housePictures),
-                              rules.characters, rules.creation, args.party.empty(), rules.trade, rules.shops);
+    // The game with its rules: a party to make (a new game) or one to be given.
+    const auto start = [&](bool createParty) {
+        auto made = InGame::start(catalog.value(), maps.value(), rules.movement, rules.travel, rules.clock,
+                                  rules.newGame, rules.journeys, rules.housePictures, rules.characters,
+                                  rules.creation, createParty, rules.trade, rules.shops);
+        if (made) {
+            auto& game = *made.value();
+            game.setExploration(rules.exploration);
+            game.setEntrances(rules.entrances);
+            game.setArtifacts(rules.artifacts);
+            game.setTemples(rules.temples);
+            game.setRest(rules.rest);
+            game.setHarm(rules.harm);
+            game.setTreasureGold(rules.treasureGold);
+            game.setChests(rules.chests);
+            game.setAppraisal(rules.appraisal);
+            game.setQuickReference(rules.quickReference);
+            game.setTavern(rules.tavern);
+            game.setHirelings(rules.hirelings);
+            game.setStreet(rules.street);
+            game.setPortraits(rules.portraits);
+        }
+        return made;
+    };
+    auto game = start(args.party.empty());
     if (!game) {
         return fail(game.error());
     }
-    game.value()->setExploration(rules.exploration);
-    game.value()->setEntrances(rules.entrances);
-    game.value()->setArtifacts(rules.artifacts);
-    game.value()->setTemples(rules.temples);
-    game.value()->setRest(rules.rest);
-    game.value()->setHarm(rules.harm);
-    game.value()->setTreasureGold(rules.treasureGold);
-    game.value()->setChests(rules.chests);
-    game.value()->setAppraisal(rules.appraisal);
-    game.value()->setQuickReference(rules.quickReference);
-    game.value()->setTavern(rules.tavern);
-    game.value()->setHirelings(rules.hirelings);
-    game.value()->setStreet(rules.street);
-    game.value()->setPortraits(rules.portraits);
     if (!args.party.empty()) {
         const auto save = data::LodArchive::open(args.party);
         if (!save) {
@@ -345,7 +353,8 @@ int run(int argc, char** argv) {
             if (event->type == platform::Event::Type::MouseMoved) {
                 event->position -= Vec2(rect.origin);
             }
-            // Escape leaves a house first; outside one it quits.
+            // Escape on the creation screen leaves the game; elsewhere the
+            // game uses it (its menu, or closing what is open).
             const bool consumed = game.value()->handleEvent(*event);
             switch (event->type) {
             case platform::Event::Type::Quit:
@@ -366,6 +375,15 @@ int run(int argc, char** argv) {
         last = now;
         if (auto updated = game.value()->update(delta); !updated) {
             return fail(updated.error());
+        }
+        // The menu's Quit, and its New Game: the game anew, its party to make.
+        running = running && !game.value()->takeQuit();
+        if (game.value()->takeNewGame()) {
+            game = start(true);
+            if (!game) {
+                return fail(game.error());
+            }
+            continue;
         }
         if (auto spot = game.value()->takeSpot()) {
             if (!args.party.empty()) {

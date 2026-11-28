@@ -82,7 +82,7 @@ constexpr std::array<ButtonText, 8> kButtonTexts{
      {.command = "ui.calendar", .text = 78, .key = &ControlKeys::calendarBook},
      {.command = "ui.rest", .text = 182, .key = &ControlKeys::rest},
      {.command = "ui.reference", .text = 173, .key = &ControlKeys::reference},
-     {.command = "ui.options", .text = 93, .key = &ControlKeys::options},
+     {.command = "ui.options", .text = 93, .key = nullptr},
      {.command = "ui.spellbook", .text = 38, .key = &ControlKeys::spellbook}}};
 // The hints of the windows' buttons, GLOBAL.TXT: the character window's
 // pages, Stats, Skills, Inventory and Awards, and every way out, Exit, as the
@@ -349,6 +349,16 @@ InGame::start(const assets::AssetCatalog& catalog, const game::MapSource& maps,
         game->m_quickReferenceLayout = std::move(layout).value();
     }
     {
+        const auto file = std::filesystem::path(MM6R_UI_DIR) / "layouts" / "game_menu.json";
+        std::ifstream in(file, std::ios::binary);
+        const std::string text{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+        auto layout = ui::parseLayout(text, file.generic_string());
+        if (!layout) {
+            return layout.error();
+        }
+        game->m_menuLayout = std::move(layout).value();
+    }
+    {
         // The rest window, in its own font.
         const auto file = std::filesystem::path(MM6R_UI_DIR) / "layouts" / "rest.json";
         std::ifstream in(file, std::ios::binary);
@@ -466,14 +476,14 @@ void InGame::drawParty(IVec2 viewport) {
     }
     // Under the character window only the map's name stays at the top: the
     // time, the map and the buttons would stick out from under it.
-    if (m_characterOpen || m_quickReferenceOpen) {
+    if (m_characterOpen || m_quickReferenceOpen || m_menu) {
         for (const auto* key : {"hud.minimap", "hud.menu", "hud.hireling.0", "hud.hireling.1"}) {
             (*hud)[key].clear();
         }
     }
     // Under any window over the world (the character's, a book, a chest) the
     // buttons and the hirelings' faces go, as in houses (the user's choice).
-    if (m_characterOpen || m_bookOpen || m_rest != Rest::Closed || m_quickReferenceOpen ||
+    if (m_characterOpen || m_bookOpen || m_rest != Rest::Closed || m_quickReferenceOpen || m_menu ||
         m_world.openedChest() != nullptr) {
         for (const auto* key : {"hud.outside", "hud.hireling.0", "hud.hireling.1"}) {
             (*hud)[key].clear();
@@ -1322,7 +1332,7 @@ void InGame::stepInspect() {
     }
     // A portrait in the view of the world: the character's card (the exe's).
     const bool worldView = !m_characterOpen && !m_bookOpen && m_rest == Rest::Closed &&
-                           !m_quickReferenceOpen && m_world.openedChest() == nullptr &&
+                           !m_quickReferenceOpen && !m_menu && m_world.openedChest() == nullptr &&
                            m_world.house() == nullptr;
     if (const auto portrait = worldView ? portraitAt() : std::nullopt;
         portrait && *portrait < m_world.roster().characters.size()) {
@@ -1528,7 +1538,11 @@ bool InGame::runCommand(std::string_view command) {
         openRest();
     } else if (command == "ui.reference") {
         m_quickReferenceOpen = true;
-    } else if (command == "ui.options" || command == "ui.spellbook") {
+    } else if (command == "ui.options") {
+        if (m_world.house() == nullptr && m_world.openedChest() == nullptr) {
+            m_menu.emplace();
+        }
+    } else if (command == "ui.spellbook") {
         if (m_characterWindow) {
             m_message = m_characterWindow->strings().get("ui.notYet");
             m_messageSeconds = kMessageSeconds;
@@ -1553,6 +1567,76 @@ bool InGame::handleQuickReference(const platform::Event& event) {
         }
     }
     return true;
+}
+
+bool InGame::handleMenu(const platform::Event& event) {
+    using Type = platform::Event::Type;
+    m_controls.release(event);
+    const auto* button = ui::buttonAt(m_menuPlaced, m_pointer);
+    const auto pointed = button != nullptr ? menuButtonOf(button->node->command) : std::nullopt;
+    // The pointer lights the button it is on, which stays lit after it
+    // (the exe's); Escape closes the menu as Resume.
+    if (event.type == Type::MouseMoved && pointed && m_menu) {
+        m_menu->point(*pointed);
+    } else if (event.type == Type::KeyDown && event.key == platform::Key::Escape) {
+        m_menu.reset();
+    } else if (event.type == Type::MouseDown && event.button == platform::MouseButton::Left && pointed) {
+        pressMenu(*pointed);
+    }
+    return true;
+}
+
+void InGame::pressMenu(MenuButton button) {
+    // GLOBAL.TXT (read from the exe): "Are you sure?  Click again to start a
+    // New Game", "... to quit".
+    constexpr std::size_t kAskNewGameText = 201;
+    constexpr std::size_t kAskQuitText = 82;
+    if (!m_menu) {
+        return;
+    }
+    switch (m_menu->press(button)) {
+    case MenuOutcome::Close:
+        m_menu.reset();
+        break;
+    case MenuOutcome::AskAgain:
+        m_message =
+            std::string(m_maps->text().at(button == MenuButton::NewGame ? kAskNewGameText : kAskQuitText));
+        m_messageSeconds = kMessageSeconds;
+        break;
+    case MenuOutcome::NewGame:
+        m_newGameAsked = true;
+        break;
+    case MenuOutcome::Quit:
+        m_quitAsked = true;
+        break;
+    case MenuOutcome::NotYet:
+        if (m_characterWindow) {
+            m_message = m_characterWindow->strings().get("ui.notYet");
+            m_messageSeconds = kMessageSeconds;
+        }
+        break;
+    }
+}
+
+void InGame::drawMenu(IVec2 viewport) {
+    if (!m_menuLayout || !m_partyPainter || !m_characterWindow || !m_menu) {
+        return;
+    }
+    // menu.lit.<button>: the one lit shows its lit picture.
+    constexpr std::array<std::string_view, kMenuButtons> kLit{"menu.lit.resume",   "menu.lit.new",
+                                                              "menu.lit.load",     "menu.lit.save",
+                                                              "menu.lit.controls", "menu.lit.quit"};
+    const auto lit = kLit.at(static_cast<std::size_t>(m_menu->lit()));
+    const ui::Bindings bindings = [lit](std::string_view path) -> std::optional<std::string> {
+        if (path.starts_with("menu.lit.")) {
+            return path == lit ? "1" : "";
+        }
+        return std::nullopt;
+    };
+    const Vec2 screen(static_cast<float>(viewport.x), static_cast<float>(viewport.y));
+    const float scale = screen.y / kFrameHeight;
+    m_menuPlaced = ui::arrange(*m_menuLayout, Vec2(0.0f), screen, scale, bindings);
+    m_partyPainter->draw(*m_canvas, m_menuPlaced, scale, m_characterWindow->strings(), bindings);
 }
 
 void InGame::drawQuickReference(IVec2 viewport) {
@@ -3606,7 +3690,7 @@ Vec3 InGame::pointed() const {
 
 bool InGame::relativeMouse() const {
     return m_controls.freeLook() && !m_creation && !m_characterOpen && !m_bookOpen &&
-           m_rest == Rest::Closed && !m_quickReferenceOpen && m_world.house() == nullptr &&
+           m_rest == Rest::Closed && !m_quickReferenceOpen && !m_menu && m_world.house() == nullptr &&
            m_world.openedChest() == nullptr;
 }
 
@@ -3709,6 +3793,9 @@ bool InGame::handleEvent(const platform::Event& event) {
     if (m_characterOpen && m_characterWindow) {
         return handleCharacterWindow(event);
     }
+    if (m_menu) {
+        return handleMenu(event);
+    }
     if (m_quickReferenceOpen) {
         return handleQuickReference(event);
     }
@@ -3804,7 +3891,7 @@ bool InGame::handleEvent(const platform::Event& event) {
         const auto& keys = m_controls.keys();
         for (const auto& [binding, command] :
              {std::pair{&keys.calendarBook, "ui.calendar"}, std::pair{&keys.reference, "ui.reference"},
-              std::pair{&keys.options, "ui.options"}, std::pair{&keys.spellbook, "ui.spellbook"}}) {
+              std::pair{&keys.spellbook, "ui.spellbook"}}) {
             if (binding->pressedBy(event) && runCommand(command)) {
                 m_controls.release(event);
                 return true;
@@ -3832,6 +3919,12 @@ bool InGame::handleEvent(const platform::Event& event) {
         // A page's key opens the window at it.
         if (const auto page = pageKey(event); page && m_characterWindow) {
             openCharacterWindow(*page);
+            m_controls.release(event);
+            return true;
+        }
+        // Escape, not to be bound otherwise, opens the game's menu (the exe's).
+        if (event.type == Type::KeyDown && event.key == platform::Key::Escape) {
+            m_menu.emplace();
             m_controls.release(event);
             return true;
         }
@@ -3959,7 +4052,7 @@ core::Result<void> InGame::update(float seconds) {
     // An open chest is such a window too (the user's choice).
     // A right click held stops it too (the exe's).
     m_world.setPaused(game::World::Pause::Window, m_characterOpen || m_bookOpen || m_rest != Rest::Closed ||
-                                                      m_quickReferenceOpen ||
+                                                      m_quickReferenceOpen || m_menu ||
                                                       m_world.openedChest() != nullptr || m_inspecting);
     stepInspect();
     stepRest(seconds);
@@ -4074,7 +4167,7 @@ core::Result<void> InGame::update(float seconds) {
     // Nothing of the world is pointed at through a window over it, an open
     // chest's too.
     const bool windowOpen = m_characterOpen || m_bookOpen || m_rest != Rest::Closed || m_quickReferenceOpen ||
-                            m_world.openedChest() != nullptr || m_inspecting;
+                            m_menu || m_world.openedChest() != nullptr || m_inspecting;
     m_hint = windowOpen ? std::string() : pointedHint();
     // In a window over the world the hint stands by the pointer; in the
     // game's own interface (the world, the minimap, the party, the buttons
@@ -4245,7 +4338,8 @@ void InGame::draw(IVec2 viewport, IVec2 origin) {
             m_view->draw(m_camera, viewport, m_mapSeconds, m_world.clock().hour(), m_options);
         }
         // The map at the top right, under the gold; outdoors only for now.
-        if (m_minimap && m_world.outdoor() != nullptr && !m_characterOpen && !m_quickReferenceOpen) {
+        if (m_minimap && m_world.outdoor() != nullptr && !m_characterOpen && !m_quickReferenceOpen &&
+            !m_menu) {
             constexpr float kRadius = 56.0f;
             constexpr float kMargin = 6.0f;
             const float scale = static_cast<float>(viewport.y) / kFrameHeight;
@@ -4255,7 +4349,7 @@ void InGame::draw(IVec2 viewport, IVec2 origin) {
                             centre, kRadius * scale, arrowPixels(kArrowScale, scale));
         }
         // The clock at the top left, as large as the map; outdoors and in.
-        if (!m_characterOpen && !m_bookOpen && !m_quickReferenceOpen) {
+        if (!m_characterOpen && !m_bookOpen && !m_quickReferenceOpen && !m_menu) {
             drawClock(viewport);
         }
         drawChest(viewport);
@@ -4274,6 +4368,9 @@ void InGame::draw(IVec2 viewport, IVec2 origin) {
     }
     if (m_quickReferenceOpen) {
         drawQuickReference(viewport);
+    }
+    if (m_menu) {
+        drawMenu(viewport);
     }
     // The book under the party: the line of hints over the faces shows on it.
     if (m_bookOpen && m_book) {

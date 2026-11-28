@@ -5,6 +5,7 @@
 #include "mm6r/app/clock_dial.h"
 #include "mm6r/app/controls.h"
 #include "mm6r/app/creation_screen.h"
+#include "mm6r/app/game_menu.h"
 #include "mm6r/app/house_screen.h"
 #include "mm6r/app/info_popup.h"
 #include "mm6r/app/minimap.h"
@@ -141,6 +142,11 @@ public:
     // that start the game where the party is now, at this time
     // ("--map=<file> --at=x,y,z,yaw --ticks=<n>"), else nullopt.
     [[nodiscard]] std::optional<std::string> takeSpot() { return std::exchange(m_spot, std::nullopt); }
+
+    // Since the last call, whether the menu's Quit or its New Game was
+    // clicked the second time (the exe's).
+    [[nodiscard]] bool takeQuit() { return std::exchange(m_quitAsked, false); }
+    [[nodiscard]] bool takeNewGame() { return std::exchange(m_newGameAsked, false); }
     // Sets the game's clock (--ticks, checks).
     void setTicks(std::uint64_t ticks);
 
@@ -390,6 +396,12 @@ private:
     std::uint64_t m_drownTicks = 0;
     rules::TreasureGold m_treasureGold;
     // The Quick Reference window (06): the four characters at a glance.
+    // The game's menu (Escape on the main screen, read from the exe).
+    std::optional<GameMenu> m_menu;
+    std::optional<ui::Node> m_menuLayout; // ui/layouts/game_menu.json
+    std::vector<ui::Placed> m_menuPlaced; // as last drawn
+    bool m_quitAsked = false;
+    bool m_newGameAsked = false;
     bool m_quickReferenceOpen = false;
     rules::QuickReferenceRules m_quickReference;
     std::optional<ui::Node> m_quickReferenceLayout; // ui/layouts/quick_reference.json
@@ -541,6 +553,11 @@ private:
     void drawRest(IVec2 viewport);
     // The Quick Reference window: its events (Exit and Escape close it) and its drawing.
     bool handleQuickReference(const platform::Event& event);
+    // The game's menu: its events (the pointer lights a button, a click
+    // presses it, Escape closes it) and its drawing.
+    bool handleMenu(const platform::Event& event);
+    void pressMenu(MenuButton button);
+    void drawMenu(IVec2 viewport);
     void drawQuickReference(IVec2 viewport);
     // Everyone asleep (from now) or awake.
     void sleepParty(bool asleep);
