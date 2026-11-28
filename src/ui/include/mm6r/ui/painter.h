@@ -38,6 +38,8 @@ private:
     const render::Texture& arc(const Node& node, Vec2 size, float scale, TubeLayer layer);
     // A round button of `node` (`rim` set) `size` across.
     const render::Texture* round(const Node& node, const std::string& face, Vec2 size);
+    // The button of `node`'s icon with its engraving pressed in.
+    const render::Texture* pressed(const Node& node);
     void drawArc(render::Canvas& canvas, const Placed& placed, float scale, const Bindings& bindings);
     void drawGrid(render::Canvas& canvas, const Placed& grid, float scale, const Bindings& bindings);
 

@@ -5,7 +5,9 @@
 
 #include <array>
 #include <cstdint>
+#include <span>
 #include <utility>
+#include <vector>
 
 namespace mm6r::ui {
 
@@ -39,7 +41,7 @@ enum class TubeLayer : std::uint8_t { Liquid, Glass };
 [[nodiscard]] core::Image ovalRing(u32 width, u32 height, float thickness, bool concave = false);
 
 // A mark drawn on a round button.
-enum class Mark : std::uint8_t { None, Plus, Minus, Left };
+enum class Mark : std::uint8_t { None, Plus, Minus };
 
 // A round button `size` pixels across (06): the rim of the original's oval
 // button `oval` (its part from `inner` of its half-axes out) bent round into a
@@ -48,13 +50,35 @@ enum class Mark : std::uint8_t { None, Plus, Minus, Left };
 [[nodiscard]] core::Image roundButton(const core::Image& oval, const core::Image& face, u32 size, float inner,
                                       Mark mark);
 
-// One of the original's buttons with another mark (06): `button` with its
-// own mark (within `area`: left, top, right, bottom, the last two past it)
-// wiped, each row from the colour left of the area to the colour right of
-// it, and `mark` `height` pixels high in the middle of the area in its own
-// colours, its shadow at its lower right dark as the darkest of the old mark.
-[[nodiscard]] core::Image markedButton(const core::Image& button, std::array<u32, 4> area,
-                                       const core::Image& mark, u32 height);
+// A shape pressed into a button: its outline in the button's pixels, filled,
+// or, `cut`, taken out of what the shapes before it filled.
+struct PressedShape {
+    std::vector<Vec2> outline;
+    bool cut = false;
+};
+
+// The marks of our own pressed buttons (06), for a button `size` pixels big:
+// Take All a pointed sword, a shield and an arrow to the right; Pack a frame
+// in the middle, a sword, an axe and a sword one above another against its
+// left, a spear of its height beside them, the rest of it empty.
+enum class Engraving : std::uint8_t { TakeAll, Pack };
+[[nodiscard]] std::vector<PressedShape> engraving(Engraving which, Vec2 size);
+
+// The door and arrow of the original's exit oval BUTTESC2: left, top, right,
+// bottom, the last two past it.
+inline constexpr std::array<u32, 4> kExitOvalMark{18, 4, 40, 26};
+// How many times the original's pixels a pressed button is made.
+inline constexpr u32 kPressedScale = 4;
+
+// One of the original's oval buttons with marks of ours pressed into its
+// copper (06), `scale` times its pixels: where `button` is transparent its
+// row's nearest colour, its own mark (within `area`) wiped, each row from
+// the colour left of the area to the colour right of it, all of it kept to
+// the ellipse inscribed in it; `shapes` pressed in, their floor dark, their
+// edge darker, their wall at the upper left, in the shadow of the light from
+// there, darkest.
+[[nodiscard]] core::Image pressedButton(const core::Image& button, std::array<u32, 4> area,
+                                        std::span<const PressedShape> shapes, u32 scale);
 
 // The rows of the box that tube covers, ends included, as shares of its
 // height from the top: where it begins and ends.

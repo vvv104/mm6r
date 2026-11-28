@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstddef>
 #include <numbers>
 #include <tuple>
 #include <utility>
@@ -215,9 +216,6 @@ bool onMark(float u, float v, Mark mark) {
         return across || down;
     case Mark::Minus:
         return across;
-    case Mark::Left:
-        return (std::abs(v) <= kWidth * 0.75f && u <= kLength && u >= 0.0f) ||
-               (u <= 0.05f && u >= -kLength && std::abs(v) <= (u + kLength) * 0.9f);
     case Mark::None:
         break;
     }
@@ -364,99 +362,303 @@ std::pair<float, float> tubeRows(u32 height, float thickness, float span) noexce
     return {std::max(0.0f, (middle - reach) / h), std::min(1.0f, (middle + reach) / h)};
 }
 
-core::Image markedButton(const core::Image& button, std::array<u32, 4> area, const core::Image& mark,
-                         u32 height) {
-    core::Image out = button;
-    const auto [x0, y0, x1, y1] = area;
-    if (button.empty() || x0 == 0 || x1 >= button.width() || y1 > button.height() || x0 >= x1 || y0 >= y1) {
-        return out;
+namespace {
+
+// The marks of the pressed buttons (our design): in the button's pixels.
+using Outline = std::vector<Vec2>;
+
+Outline moved(Outline points, Vec2 by) {
+    for (auto& p : points) {
+        p += by;
     }
-    const auto lum = [](const core::Rgba8& p) { return (3 * p.r) + (6 * p.g) + p.b; };
-    core::Rgba8 dark = button.at(x0, y0);
-    core::Rgba8 light = dark;
-    for (u32 y = y0; y < y1; ++y) {
-        for (u32 x = x0; x < x1; ++x) {
-            const auto& p = button.at(x, y);
-            dark = lum(p) < lum(dark) ? p : dark;
-            light = lum(p) > lum(light) ? p : light;
-        }
-    }
-    // The old mark wiped, row by row.
-    const auto mix = [](const core::Rgba8& a, const core::Rgba8& b, float t) {
-        const auto one = [t](u8 p, u8 q) {
-            return static_cast<u8>(
-                std::lround((static_cast<float>(p) * (1.0f - t)) + (static_cast<float>(q) * t)));
+    return points;
+}
+
+Outline box(Vec2 from, Vec2 to) {
+    return {from, {to.x, from.y}, to, {from.x, to.y}};
+}
+
+// A sword point up: its length, the share of it its blade takes, the half
+// widths of its blade, guard and grip, how far down its point widens, how
+// thick its guard is.
+struct Sword {
+    float length = 0.0f;
+    float bladeShare = 0.0f;
+    float blade = 0.0f;
+    float guard = 0.0f;
+    float grip = 0.0f;
+    float point = 0.0f;
+    float guardThickness = 0.0f;
+};
+
+void sword(std::vector<PressedShape>& out, Vec2 at, const Sword& s) {
+    const float end = s.length * s.bladeShare;
+    out.push_back(
+        {.outline = moved(
+             {{0.0f, 0.0f}, {s.blade, s.point}, {s.blade, end}, {-s.blade, end}, {-s.blade, s.point}}, at)});
+    out.push_back({.outline = moved(box({-s.guard, end}, {s.guard, end + s.guardThickness}), at)});
+    out.push_back({.outline = moved(box({-s.grip, end + s.guardThickness}, {s.grip, s.length}), at)});
+}
+
+} // namespace
+
+std::vector<PressedShape> engraving(Engraving which, Vec2 size) {
+    const Vec2 middle = size / 2.0f;
+    std::vector<PressedShape> out;
+    if (which == Engraving::TakeAll) {
+        // A sword, a shield and an arrow to the right, across the middle.
+        constexpr float kSword = 14.0f;
+        sword(out, middle + Vec2(-11.0f, -7.0f),
+              {.length = kSword,
+               .bladeShare = 0.68f,
+               .blade = 0.9f,
+               .guard = 2.4f,
+               .grip = 0.6f,
+               .point = 1.4f,
+               .guardThickness = kSword * 0.11f});
+        // The shield: a flat top, straight sides, then rounding in to a point.
+        constexpr float kWidth = 7.6f;
+        constexpr float kHeight = 11.0f;
+        constexpr float kStraight = kHeight * 0.4f;
+        constexpr int kSteps = 12;
+        Outline shield{{0.0f, 0.0f}, {kWidth, 0.0f}};
+        const auto side = [&](int step, float sign) {
+            const float s = static_cast<float>(step) / kSteps;
+            const float half = kWidth / 2.0f;
+            const float reach = half * std::pow(std::max(0.0f, 1.0f - std::pow(s, 1.7f)), 0.65f);
+            return Vec2(half + (sign * reach), kStraight + ((kHeight - kStraight) * s));
         };
-        return core::Rgba8{.r = one(a.r, b.r), .g = one(a.g, b.g), .b = one(a.b, b.b), .a = one(a.a, b.a)};
-    };
-    for (u32 y = y0; y < y1; ++y) {
-        const auto left = button.at(x0 - 1, y);
-        const auto right = button.at(x1, y);
-        for (u32 x = x0; x < x1; ++x) {
-            const float t = static_cast<float>(x - x0 + 1) / static_cast<float>(x1 - x0 + 1);
-            out.at(x, y) = mix(left, right, t);
+        for (int step = 0; step <= kSteps; ++step) {
+            shield.push_back(side(step, 1.0f));
         }
-    }
-    if (mark.empty() || height == 0) {
+        for (int step = kSteps; step >= 0; --step) {
+            shield.push_back(side(step, -1.0f));
+        }
+        out.push_back({.outline = moved(std::move(shield), middle + Vec2(-7.2f, -5.5f))});
+        out.push_back({.outline = moved({{0.0f, -1.4f},
+                                         {5.0f, -1.4f},
+                                         {5.0f, -3.8f},
+                                         {9.0f, 0.0f},
+                                         {5.0f, 3.8f},
+                                         {5.0f, 1.4f},
+                                         {0.0f, 1.4f}},
+                                        middle + Vec2(3.0f, 0.0f))});
         return out;
     }
-    // The mark at its size: each pixel the average of the mark's pixels it
-    // covers, their colour weighed by their alpha.
-    const u32 width = std::max<u32>(
-        1, static_cast<u32>(std::lround(static_cast<float>(mark.width()) * static_cast<float>(height) /
-                                        static_cast<float>(mark.height()))));
-    struct Covered {
-        float alpha = 0.0f;
-        core::Rgba8 colour{};
-    };
-    const auto shape = [&](int x, int y) -> Covered {
+    // A frame in the middle, its line 0.9 thick.
+    constexpr Vec2 kHalf{13.0f, 10.4f};
+    constexpr float kLine = 0.9f;
+    const Vec2 from = middle - kHalf;
+    const Vec2 to = middle + kHalf;
+    out.push_back({.outline = box(from, to)});
+    out.push_back({.outline = box(from + Vec2(kLine), to - Vec2(kLine)), .cut = true});
+    // Against its left a sword, an axe and a sword, 5 high, 5.9 apart.
+    constexpr float kSmall = 5.0f;
+    constexpr float kApart = 5.9f;
+    const Vec2 column = from + Vec2(3.0f, 1.7f);
+    constexpr Sword kSmallSword{.length = kSmall,
+                                .bladeShare = 0.66f,
+                                .blade = 0.75f,
+                                .guard = 1.6f,
+                                .grip = 0.5f,
+                                .point = 1.0f,
+                                .guardThickness = 0.8f};
+    sword(out, column, kSmallSword);
+    {
+        const Vec2 at = column + Vec2(0.0f, kApart);
+        out.push_back({.outline = moved(box({-0.5f, 0.0f}, {0.5f, kSmall}), at)});
+        // The axe's blade from its haft to a curved edge.
+        constexpr int kEdge = 8;
+        Outline blade{{0.3f, 0.7f}};
+        for (int t = 0; t <= kEdge; ++t) {
+            const float share = static_cast<float>(t) / kEdge;
+            blade.emplace_back(2.3f + (0.6f * std::sin(std::numbers::pi_v<float> * share)),
+                               -0.3f + (3.3f * share));
+        }
+        blade.emplace_back(0.3f, 2.3f);
+        out.push_back({.outline = moved(std::move(blade), at)});
+    }
+    sword(out, column + Vec2(0.0f, 2.0f * kApart), kSmallSword);
+    // Beside them a spear of the frame's height.
+    const float spear = (to.y - from.y) - 3.6f;
+    out.push_back({.outline = moved({{0.0f, 0.0f},
+                                     {1.3f, 2.4f},
+                                     {0.45f, 3.8f},
+                                     {0.45f, spear},
+                                     {-0.45f, spear},
+                                     {-0.45f, 3.8f},
+                                     {-1.3f, 2.4f}},
+                                    from + Vec2(7.6f, 1.8f))});
+    return out;
+}
+
+namespace {
+
+// Whether `p` is inside `outline` (crossings of a ray to its right).
+bool inside(const Outline& outline, Vec2 p) {
+    bool in = false;
+    for (std::size_t i = 0, j = outline.size() - 1; i < outline.size(); j = i++) {
+        const Vec2 a = outline[i];
+        const Vec2 b = outline[j];
+        if ((a.y > p.y) != (b.y > p.y) && p.x < a.x + ((p.y - a.y) * (b.x - a.x) / (b.y - a.y))) {
+            in = !in;
+        }
+    }
+    return in;
+}
+
+// A field of shares, `width` wide.
+struct Field {
+    u32 width = 0;
+    u32 height = 0;
+    std::vector<float> values;
+    [[nodiscard]] float at(int x, int y) const {
         if (x < 0 || y < 0 || std::cmp_greater_equal(x, width) || std::cmp_greater_equal(y, height)) {
-            return {};
+            return 0.0f;
         }
-        const u32 sx0 = static_cast<u32>(x) * mark.width() / width;
-        const u32 sx1 = std::max(sx0 + 1, (static_cast<u32>(x) + 1) * mark.width() / width);
-        const u32 sy0 = static_cast<u32>(y) * mark.height() / height;
-        const u32 sy1 = std::max(sy0 + 1, (static_cast<u32>(y) + 1) * mark.height() / height);
-        float sum = 0.0f;
-        std::array<float, 3> colour{};
-        for (u32 sy = sy0; sy < sy1; ++sy) {
-            for (u32 sx = sx0; sx < sx1; ++sx) {
-                const auto& p = mark.at(sx, sy);
-                const auto a = static_cast<float>(p.a);
-                sum += a;
-                colour[0] += a * static_cast<float>(p.r);
-                colour[1] += a * static_cast<float>(p.g);
-                colour[2] += a * static_cast<float>(p.b);
+        return values[(static_cast<std::size_t>(y) * width) + static_cast<std::size_t>(x)];
+    }
+};
+
+// `field` softened by 1 2 1 across and down.
+Field softened(const Field& field) {
+    Field out = field;
+    for (int pass = 0; pass < 2; ++pass) {
+        const Field from = out;
+        for (u32 y = 0; y < field.height; ++y) {
+            for (u32 x = 0; x < field.width; ++x) {
+                const int ix = static_cast<int>(x);
+                const int iy = static_cast<int>(y);
+                const float sum = pass == 0
+                                      ? from.at(ix - 1, iy) + (2.0f * from.at(ix, iy)) + from.at(ix + 1, iy)
+                                      : from.at(ix, iy - 1) + (2.0f * from.at(ix, iy)) + from.at(ix, iy + 1);
+                out.values[(static_cast<std::size_t>(y) * field.width) + x] = sum / 4.0f;
             }
         }
-        if (sum <= 0.0f) {
-            return {};
-        }
-        const auto channel = [&](float c) {
-            return static_cast<u8>(std::lround(std::clamp(c / sum, 0.0f, 255.0f)));
-        };
-        return {
-            .alpha = sum / (255.0f * static_cast<float>((sx1 - sx0) * (sy1 - sy0))),
-            .colour = {.r = channel(colour[0]), .g = channel(colour[1]), .b = channel(colour[2]), .a = 255}};
-    };
-    const int left = static_cast<int>(x0 + x1 - width) / 2;
-    const int top = static_cast<int>(y0 + y1 - height) / 2;
-    // Its shadow dark below and right of it, then the mark in its own colours.
-    for (const int shift : {1, 0}) {
-        for (int y = 0; std::cmp_less(y, height + 1); ++y) {
-            for (int x = 0; std::cmp_less(x, width + 1); ++x) {
-                const auto covered = shape(x - shift, y - shift);
-                const float alpha = covered.alpha;
-                const auto ink = shift == 1 ? dark : covered.colour;
-                const int px = left + x;
-                const int py = top + y;
-                if (alpha <= 0.0f || px < 0 || py < 0 || std::cmp_greater_equal(px, out.width()) ||
-                    std::cmp_greater_equal(py, out.height())) {
-                    continue;
+    }
+    return out;
+}
+
+} // namespace
+
+core::Image pressedButton(const core::Image& button, std::array<u32, 4> area,
+                          std::span<const PressedShape> shapes, u32 scale) {
+    if (button.empty() || scale == 0) {
+        return {};
+    }
+    // The copper where the button is transparent: the nearest of its row.
+    core::Image copper = button;
+    for (u32 y = 0; y < button.height(); ++y) {
+        for (u32 x = 0; x < button.width(); ++x) {
+            if (button.at(x, y).a != 0) {
+                continue;
+            }
+            for (u32 d = 1; d < button.width(); ++d) {
+                if (x >= d && button.at(x - d, y).a != 0) {
+                    copper.at(x, y) = button.at(x - d, y);
+                    break;
                 }
-                auto& pixel = out.at(static_cast<u32>(px), static_cast<u32>(py));
-                pixel = mix(pixel, core::Rgba8{.r = ink.r, .g = ink.g, .b = ink.b, .a = pixel.a}, alpha);
+                if (x + d < button.width() && button.at(x + d, y).a != 0) {
+                    copper.at(x, y) = button.at(x + d, y);
+                    break;
+                }
             }
+            copper.at(x, y).a = 255;
+        }
+    }
+    // Its own mark wiped, row by row.
+    const auto [x0, y0, x1, y1] = area;
+    if (x0 > 0 && x1 < button.width() && y1 <= button.height() && x0 < x1 && y0 < y1) {
+        for (u32 y = y0; y < y1; ++y) {
+            const auto left = copper.at(x0 - 1, y);
+            const auto right = copper.at(x1, y);
+            for (u32 x = x0; x < x1; ++x) {
+                const float t = static_cast<float>(x - x0 + 1) / static_cast<float>(x1 - x0 + 1);
+                const auto mix = [t](u8 p, u8 q) {
+                    return static_cast<u8>(
+                        std::lround((static_cast<float>(p) * (1.0f - t)) + (static_cast<float>(q) * t)));
+                };
+                copper.at(x, y) = {.r = mix(left.r, right.r),
+                                   .g = mix(left.g, right.g),
+                                   .b = mix(left.b, right.b),
+                                   .a = 255};
+            }
+        }
+    }
+    const u32 width = button.width() * scale;
+    const u32 height = button.height() * scale;
+    const auto unit = static_cast<float>(scale);
+    // What of each pixel the shapes cover, and what the ellipse does.
+    Field pressed{
+        .width = width, .height = height, .values = std::vector<float>(std::size_t{width} * height)};
+    core::Image out(width, height);
+    const float rx = static_cast<float>(width) / 2.0f;
+    const float ry = static_cast<float>(height) / 2.0f;
+    for (u32 y = 0; y < height; ++y) {
+        for (u32 x = 0; x < width; ++x) {
+            int covered = 0;
+            int within = 0;
+            for (int sy = 0; sy < kSamples; ++sy) {
+                for (int sx = 0; sx < kSamples; ++sx) {
+                    const Vec2 at(static_cast<float>(x) + ((static_cast<float>(sx) + 0.5f) / kSamples),
+                                  static_cast<float>(y) + ((static_cast<float>(sy) + 0.5f) / kSamples));
+                    const Vec2 e = (at - Vec2(rx, ry)) / Vec2(rx, ry);
+                    within += (e.x * e.x) + (e.y * e.y) <= 1.0f ? 1 : 0;
+                    bool on = false;
+                    for (const auto& shape : shapes) {
+                        if (shape.outline.size() >= 3 && inside(shape.outline, at / unit)) {
+                            on = !shape.cut;
+                        }
+                    }
+                    covered += on ? 1 : 0;
+                }
+            }
+            pressed.values[(std::size_t{y} * width) + x] =
+                static_cast<float>(covered) / (kSamples * kSamples);
+            out.at(x, y).a =
+                static_cast<u8>(std::lround(255.0f * static_cast<float>(within) / (kSamples * kSamples)));
+        }
+    }
+    // The edge: inside, within `depth` of the outside; the wall at the upper
+    // left: inside, where the shapes moved down right by `depth` are not.
+    const int depth = static_cast<int>(std::max(1U, scale / 2));
+    Field edge = pressed;
+    Field wall = pressed;
+    for (u32 y = 0; y < height; ++y) {
+        for (u32 x = 0; x < width; ++x) {
+            const int ix = static_cast<int>(x);
+            const int iy = static_cast<int>(y);
+            float least = 1.0f;
+            for (int dy = -depth; dy <= depth; ++dy) {
+                for (int dx = -depth; dx <= depth; ++dx) {
+                    least = std::min(least, pressed.at(ix + dx, iy + dy));
+                }
+            }
+            const std::size_t i = (std::size_t{y} * width) + x;
+            edge.values[i] = std::max(0.0f, pressed.values[i] - least);
+            wall.values[i] = std::max(0.0f, pressed.values[i] - pressed.at(ix - depth, iy - depth));
+        }
+    }
+    edge = softened(edge);
+    wall = softened(wall);
+    // The floor a sixth of the copper, its edge darker, its wall darkest.
+    constexpr float kFloor = 0.16f;
+    constexpr float kEdge = 0.11f;
+    constexpr float kWall = 0.05f;
+    for (u32 y = 0; y < height; ++y) {
+        for (u32 x = 0; x < width; ++x) {
+            const auto c =
+                sample(copper, (static_cast<float>(x) + 0.5f) / unit, (static_cast<float>(y) + 0.5f) / unit);
+            const std::size_t i = (std::size_t{y} * width) + x;
+            float shade = 1.0f + ((kFloor - 1.0f) * pressed.values[i]);
+            shade += (kEdge - shade) * std::min(1.0f, edge.values[i]);
+            shade += (kWall - shade) * std::min(1.0f, wall.values[i]);
+            const auto channel = [shade](float v) {
+                return static_cast<u8>(std::clamp(std::lround(v * shade), 0L, 255L));
+            };
+            out.at(x, y).r = channel(c[0]);
+            out.at(x, y).g = channel(c[1]);
+            out.at(x, y).b = channel(c[2]);
         }
     }
     return out;

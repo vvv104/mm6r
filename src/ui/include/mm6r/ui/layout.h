@@ -68,7 +68,11 @@ struct Node {
     // An Image or Button made a round button (ui::roundButton): the rim of
     // this oval icon round `image` (cut to `crop`); empty: not one.
     std::string rim;
-    std::string mark; // a round button's mark: "plus", "minus", "left" (an arrow); empty: none
+    std::string mark; // a round button's mark: "plus", "minus"; empty: none
+    // An Image or Button of an oval icon of the original with our marks
+    // pressed in in place of its own (ui::pressedButton): "takeAll", "pack";
+    // empty: not one. Its own mark is that of BUTTESC2.
+    std::string engraving;
     // A Panel counts its children's offsets from `origin` (the paper doll
     // keeps the original's places of the body and of what is worn where its
     // panel moved).

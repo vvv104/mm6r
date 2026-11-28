@@ -192,18 +192,20 @@ void ShopView::drawClose(render::Canvas& canvas, float scale) {
 
 void ShopView::drawTakeAll(render::Canvas& canvas, float scale) {
     // Right above the way out, of its shape: the chest's exit oval (BUTTESC2)
-    // with an open hand of the original (newhand1) in place of its mark.
+    // with a sword, a shield and an arrow pressed in in place of its mark.
     constexpr Vec2 kTakeAllAt{384.0f, 280.0f};
-    constexpr std::array<u32, 4> kOldMark{18, 4, 40, 26}; // BUTTESC2's door and arrow
-    constexpr u32 kHandHeight = 22;
     if (!m_takeAllTexture.valid() && !m_takeAllTried) {
         m_takeAllTried = true;
         const auto image =
-            m_catalog->made().get(std::format("#marked:BUTTESC2:newhand1:{}", kHandHeight), [&] {
+            m_catalog->made().get(std::format("#pressed:BUTTESC2:takeAll:{}", ui::kPressedScale), [&] {
                 auto button = m_catalog->icon("BUTTESC2", true);
-                auto hand = m_catalog->icon("newhand1");
-                return button && hand ? ui::markedButton(button.value(), kOldMark, hand.value(), kHandHeight)
-                                      : core::Image();
+                if (!button) {
+                    return core::Image();
+                }
+                const Vec2 size(static_cast<float>(button.value().width()),
+                                static_cast<float>(button.value().height()));
+                return ui::pressedButton(button.value(), ui::kExitOvalMark,
+                                         ui::engraving(ui::Engraving::TakeAll, size), ui::kPressedScale);
             });
         if (!image.empty()) {
             m_takeAllTexture = render::Texture(image, render::Texture::Filter::Linear);
@@ -215,7 +217,7 @@ void ShopView::drawTakeAll(render::Canvas& canvas, float scale) {
     }
     const auto& [corner, box] = m_box;
     const Vec2 at = corner + (kTakeAllAt * scale);
-    const Vec2 size = Vec2(m_takeAllTexture.size()) * scale;
+    const Vec2 size = Vec2(m_takeAllTexture.size()) * scale / static_cast<float>(ui::kPressedScale);
     const std::array<render::Canvas::Quad, 1> quad{{{.position = at, .size = size}}};
     canvas.draw(m_takeAllTexture, quad);
     m_takeAll = {at, size};

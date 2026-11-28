@@ -70,6 +70,28 @@ const render::Texture* Painter::icon(const std::string& name, bool colorKey, boo
     return found->second.valid() ? &found->second : nullptr;
 }
 
+const render::Texture* Painter::pressed(const Node& node) {
+    const auto key = std::format("#pressed:{}:{}:{}", node.image, node.engraving, kPressedScale);
+    auto found = m_icons.find(key);
+    if (found == m_icons.end()) {
+        const auto image = m_catalog->made().get(key, [&] {
+            auto button = m_catalog->icon(node.image, true);
+            if (!button || (node.engraving != "takeAll" && node.engraving != "pack")) {
+                return core::Image();
+            }
+            const auto which = node.engraving == "pack" ? Engraving::Pack : Engraving::TakeAll;
+            const Vec2 size(static_cast<float>(button.value().width()),
+                            static_cast<float>(button.value().height()));
+            return pressedButton(button.value(), kExitOvalMark, engraving(which, size), kPressedScale);
+        });
+        found = m_icons
+                    .emplace(key, image.empty() ? render::Texture()
+                                                : render::Texture(image, render::Texture::Filter::Linear))
+                    .first;
+    }
+    return found->second.valid() ? &found->second : nullptr;
+}
+
 const render::Texture* Painter::round(const Node& node, const std::string& face, Vec2 size) {
     // The rim is the oval's outer fifth, its dark edge and its bevel.
     constexpr float kInner = 0.78f;
@@ -97,8 +119,6 @@ const render::Texture* Painter::round(const Node& node, const std::string& face,
                 mark = Mark::Plus;
             } else if (node.mark == "minus") {
                 mark = Mark::Minus;
-            } else if (node.mark == "left") {
-                mark = Mark::Left;
             }
             return roundButton(rim.value(), picture, pixels, kInner, mark);
         });
@@ -279,7 +299,13 @@ void Painter::draw(render::Canvas& canvas, const std::vector<Placed>& placed, fl
             if (!node.imageFrom.empty() && bindings) {
                 name = bindings(node.imageFrom).value_or(std::string());
             }
-            if (!node.rim.empty()) {
+            if (!node.engraving.empty()) {
+                if (const auto* texture = pressed(node)) {
+                    const std::array<render::Canvas::Quad, 1> quad{
+                        {{.position = p.position, .size = p.size}}};
+                    canvas.draw(*texture, quad, node.color);
+                }
+            } else if (!node.rim.empty()) {
                 if (const auto* texture = round(node, name, p.size)) {
                     const std::array<render::Canvas::Quad, 1> quad{
                         {{.position = p.position, .size = p.size}}};
