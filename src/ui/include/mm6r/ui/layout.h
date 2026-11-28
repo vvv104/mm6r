@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <functional>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -118,6 +119,12 @@ using Bindings = std::function<std::optional<std::string>(std::string_view path)
 // Places the visible nodes of `root` in a frame at `position` of `size`
 // pixels, `scale` pixels to a unit, parents before their children (the
 // order to draw them in). `bindings` decides `visibleIf`.
+// Lays `pages` (the panels of a window's pages, one shown at a time) so
+// that the left edge of each is where that of the widest is: its pivot at
+// its left, its offset moved by as much (a page wider than another grows to
+// the right only).
+void keepLeftEdges(std::span<Node* const> pages) noexcept;
+
 [[nodiscard]] std::vector<Placed> arrange(const Node& root, Vec2 position, Vec2 size, float scale,
                                           const Bindings& bindings);
 

@@ -3,6 +3,7 @@
 
 #include <doctest/doctest.h>
 
+#include <array>
 #include <map>
 #include <memory>
 #include <optional>
@@ -123,6 +124,27 @@ TEST_CASE("arrange places nodes by anchor, pivot and scale") {
           7);
     CHECK(arrange(root, Vec2(0.0f), Vec2(460.0f, 344.0f), 1.0f, model({{"character.weak", "0"}})).size() ==
           6);
+}
+
+TEST_CASE("keepLeftEdges keeps the left of every page where the widest one's is") {
+    Node narrow;
+    narrow.anchor = {0.5f, 0.0f};
+    narrow.pivot = {0.5f, 0.0f};
+    narrow.size = {626.0f, 356.0f};
+    Node wide = narrow;
+    wide.size = {691.0f, 356.0f};
+    const auto leftOf = [](const Node& page) {
+        Node root;
+        root.size = {640.0f, 480.0f};
+        root.children.push_back(page);
+        return arrange(root, Vec2(0.0f), {640.0f, 480.0f}, 1.0f, {}).at(1).position.x;
+    };
+    const float before = leftOf(wide);
+    std::array<Node*, 2> pages{&narrow, &wide};
+    mm6r::ui::keepLeftEdges(pages);
+    CHECK(leftOf(wide) == doctest::Approx(before));
+    CHECK(leftOf(narrow) == doctest::Approx(before));
+    CHECK(narrow.pivot.x == 0.0f);
 }
 
 TEST_CASE("a panel counts its children's offsets from its origin") {

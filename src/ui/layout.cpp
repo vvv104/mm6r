@@ -2,6 +2,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include <algorithm>
 #include <array>
 #include <charconv>
 #include <cstdlib>
@@ -297,6 +298,17 @@ Result<Node> parseLayout(std::string_view json, std::string_view source) {
         return makeError("not JSON", std::string(source));
     }
     return readNode(root, std::format("{}:", source));
+}
+
+void keepLeftEdges(std::span<Node* const> pages) noexcept {
+    float widest = 0.0f;
+    for (const auto* page : pages) {
+        widest = std::max(widest, page->size.x);
+    }
+    for (auto* page : pages) {
+        page->offset.x -= page->pivot.x * widest;
+        page->pivot.x = 0.0f;
+    }
 }
 
 std::vector<Placed> arrange(const Node& root, Vec2 position, Vec2 size, float scale,
