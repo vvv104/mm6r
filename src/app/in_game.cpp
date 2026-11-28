@@ -3425,8 +3425,10 @@ core::Result<void> InGame::update(float seconds) {
     if (m_characterOpen && !m_characterInShop && m_characterWindow) {
         m_characterPage = std::string(m_characterWindow->page());
     }
-    m_world.setPaused(game::World::Pause::Window,
-                      m_characterOpen || m_bookOpen || m_rest != Rest::Closed || m_quickReferenceOpen);
+    // An open chest is such a window too (the user's choice).
+    m_world.setPaused(game::World::Pause::Window, m_characterOpen || m_bookOpen || m_rest != Rest::Closed ||
+                                                      m_quickReferenceOpen ||
+                                                      m_world.openedChest() != nullptr);
     stepRest(seconds);
     // Action acts on what the pointer (in free look, the cross) is on; the
     // casts at it wait for the spells (M8): their presses are let go.
@@ -3535,9 +3537,11 @@ core::Result<void> InGame::update(float seconds) {
     placeCamera();
     // The hint of what the cross in the middle (free look) or the pointer is
     // on, and the texts events showed, each for a few seconds.
-    // Nothing of the world is pointed at through a window over it.
-    m_hint = m_characterOpen || m_bookOpen || m_rest != Rest::Closed || m_quickReferenceOpen ? std::string()
-                                                                                             : pointedHint();
+    // Nothing of the world is pointed at through a window over it, an open
+    // chest's too.
+    const bool windowOpen = m_characterOpen || m_bookOpen || m_rest != Rest::Closed || m_quickReferenceOpen ||
+                            m_world.openedChest() != nullptr;
+    m_hint = windowOpen ? std::string() : pointedHint();
     // The pointer on a button of the book of the map: what it does.
     if (m_bookOpen && m_book && m_bookPage == BookPage::Map) {
         if (const auto button = m_book->mapButtonAt(m_pointer)) {
@@ -3555,8 +3559,7 @@ core::Result<void> InGame::update(float seconds) {
         }
     }
     // The pointer on the clock: the time and the date, as the hint of anything.
-    if (!inside && !m_characterOpen && !m_bookOpen && !relativeMouse() && m_clockDial &&
-        m_clockDial->contains(m_pointer)) {
+    if (!inside && !windowOpen && !relativeMouse() && m_clockDial && m_clockDial->contains(m_pointer)) {
         m_hint = timeText(m_world.clock().date(), m_maps->text());
     }
     m_messageSeconds = std::max(0.0f, m_messageSeconds - seconds);
