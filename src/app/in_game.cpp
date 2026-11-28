@@ -408,6 +408,21 @@ InGame::start(const assets::AssetCatalog& catalog, const game::MapSource& maps,
     }
     game->m_world.setHealer(
         [raw = game.get()](rules::Character& character) { raw->healCharacter(character); });
+    // The events' variables of a character: its full points as the window
+    // shows them, a hurt as harm takes it (read from the exe).
+    game->m_world.setCharacterEvents([raw = game.get()](const rules::Character& character) {
+        const auto effects = rules::collectEffects(raw->m_characterRules, raw->m_maps->items(), character,
+                                                   raw->m_world.clock().date().year);
+        const auto now = static_cast<std::int64_t>(raw->m_world.clock().ticks());
+        const int endurance =
+            effects.baseStatistics.at(static_cast<std::size_t>(rules::Statistic::Endurance));
+        return game::CharacterEventContext{.fullHitPoints = effects.fullHitPoints,
+                                           .fullSpellPoints = effects.fullSpellPoints,
+                                           .now = now,
+                                           .hurt = [raw, endurance, now](rules::Character& hurt, int amount) {
+                                               (void)rules::harm(raw->m_harm, hurt, amount, endurance, now);
+                                           }};
+    });
     game->m_world.clock().setTime(0, newGame.hour);
     if (auto entered = game->m_world.enterAtStart(newGame.map); !entered) {
         return entered.error();
@@ -802,6 +817,11 @@ std::string InGame::pointedHint() const {
     std::string hint = world.hint ? buildingHint({.hint = *world.hint, .house = world.house}) : std::string{};
     if (world.content) {
         hint = decorationHint(*world.content);
+    }
+    // A fountain the party drank from: what it said it did (the user's design).
+    if (const auto effect = world.event ? m_world.knownEffect(*world.event) : std::string{};
+        !effect.empty() && !hint.empty()) {
+        hint += std::format(" ({})", effect);
     }
     if (m_view && m_world.house() == nullptr) {
         if (const auto sprite = m_view->spriteAt(m_camera.position, direction);

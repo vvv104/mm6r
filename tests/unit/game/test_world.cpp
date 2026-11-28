@@ -624,6 +624,85 @@ TEST_CASE("World takes away a decoration whose event becomes none") {
     CHECK_FALSE(world.act({0.0f, 0.0f, 20.0f}, {1.0f, 0.0f, 0.0f}, 384.0f));
 }
 
+TEST_CASE("World keeps each map's event variables, and changes the characters ForPlayer names") {
+    using mm6r::data::EvtOp;
+    using mm6r::data::EvtVariable;
+    FakeMaps maps;
+    mm6r::data::OdmModel house;
+    house.vertices = {{0, -100, 0}, {0, 100, 0}, {0, 100, 200}, {0, -100, 200}};
+    mm6r::data::OdmFace wall;
+    wall.vertices = {0, 1, 2, 3};
+    wall.normal = {65536, 0, 0};
+    wall.attributes = mm6r::data::OdmFace::kClickable;
+    wall.event = 6;
+    house.faces = {wall};
+    maps.models = {house};
+    // Event 6: the first of the map's variables up by one; everyone's
+    // temporary Might set to 10; the second character's severe poison begun.
+    const auto first = static_cast<int>(EvtVariable::FirstMapVariable);
+    std::vector<std::byte> bytes;
+    addRecord(bytes, 6, 0, EvtOp::Add, {first, 1, 0, 0, 0});
+    addRecord(bytes, 6, 1, EvtOp::ForPlayer, {5});
+    addRecord(bytes, 6, 2, EvtOp::Set, {static_cast<int>(EvtVariable::MightBonus), 10, 0, 0, 0});
+    addRecord(bytes, 6, 3, EvtOp::ForPlayer, {1});
+    addRecord(bytes, 6, 4, EvtOp::Set, {static_cast<int>(EvtVariable::FirstCondition) + 10, 0, 0, 0, 0});
+    maps.scripts.emplace_back(
+        "oute3", mm6r::game::MapScript{.events = mm6r::data::EvtScript::parse(bytes, "oute3.evt").value(),
+                                       .strings = {}});
+    World world(maps, kTravel);
+    REQUIRE(world.enter("oute3.odm", {}).ok());
+    world.clock().setTicks(1000); // a condition begins at a time, 0 being none
+    const Vec3 eye(200.0f, 0.0f, 50.0f);
+    REQUIRE(world.act(eye, {-1.0f, 0.0f, 0.0f}, 384.0f));
+    REQUIRE(world.act(eye, {-1.0f, 0.0f, 0.0f}, 384.0f));
+    CHECK(world.mapVariables()[0] == 2);
+    for (const auto& character : world.roster().characters) {
+        CHECK(character.statisticBonuses[0] == 10);
+    }
+    CHECK(world.roster().characters[1].conditions[10] != 0);
+    CHECK(world.roster().characters[0].conditions[10] == 0);
+    // Away and back: the map's variables as they were left.
+    REQUIRE(world.enter("outd3.odm", {}).ok());
+    CHECK(world.mapVariables()[0] == 0);
+    REQUIRE(world.enter("oute3.odm", {}).ok());
+    CHECK(world.mapVariables()[0] == 2);
+}
+
+TEST_CASE("World tells what a fountain did once its note is known") {
+    using mm6r::data::EvtOp;
+    using mm6r::data::EvtVariable;
+    FakeMaps maps;
+    mm6r::data::OdmModel house;
+    house.vertices = {{0, -100, 0}, {0, 100, 0}, {0, 100, 200}, {0, -100, 200}};
+    mm6r::data::OdmFace wall;
+    wall.vertices = {0, 1, 2, 3};
+    wall.normal = {65536, 0, 0};
+    wall.attributes = mm6r::data::OdmFace::kClickable;
+    wall.event = 6;
+    house.faces = {wall};
+    maps.models = {house};
+    // Event 6, as New Sorpigal's well of luck: its hint, "Refreshing!",
+    // what it did, its note.
+    const auto notes = static_cast<int>(EvtVariable::Autonotes);
+    std::vector<std::byte> bytes;
+    addRecord(bytes, 6, 0, EvtOp::Hint, {0});
+    addRecord(bytes, 6, 0, EvtOp::StatusText, {1, 0, 0, 0});
+    addRecord(bytes, 6, 1, EvtOp::StatusText, {2, 0, 0, 0});
+    addRecord(bytes, 6, 2, EvtOp::Set, {notes, 30, 0, 0, 0});
+    maps.scripts.emplace_back(
+        "oute3", mm6r::game::MapScript{.events = mm6r::data::EvtScript::parse(bytes, "oute3.evt").value(),
+                                       .strings = {"Well", "Refreshing!", "+2 Luck permanent"}});
+    World world(maps, kTravel);
+    REQUIRE(world.enter("oute3.odm", {}).ok());
+    const Vec3 eye(200.0f, 0.0f, 50.0f);
+    const auto pointed = world.pointed(eye, {-1.0f, 0.0f, 0.0f}, 384.0f);
+    CHECK(pointed.event == std::uint16_t{6});
+    CHECK(world.knownEffect(6).empty());
+    REQUIRE(world.act(eye, {-1.0f, 0.0f, 0.0f}, 384.0f));
+    CHECK(world.knownEffect(6) == "+2 Luck permanent");
+    CHECK(world.knownEffect(7).empty());
+}
+
 TEST_CASE("World knows who is in the house and talks about their topics") {
     using mm6r::data::EvtOp;
     FakeMaps maps;

@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <set>
 #include <span>
 #include <string>
 #include <vector>
@@ -91,8 +92,11 @@ struct Character {
     std::array<int, 5> resistances{}; // fire, cold, electricity, poison, magic (as in saves)
     std::array<int, 5> resistanceBonuses{};
     std::array<std::int64_t, kConditions> conditions{}; // when each began; 0 none
-    int hitPoints = 0;                                  // current
-    int spellPoints = 0;                                // current
+    // The bits events set on the character (data::EvtVariable::CharacterBits:
+    // a fountain drunk from).
+    std::set<std::int32_t> eventBits;
+    int hitPoints = 0;   // current
+    int spellPoints = 0; // current
 
     // The item worn in `slot`, or null.
     [[nodiscard]] const CharacterItem* equipped(EquipmentSlot slot) const noexcept;

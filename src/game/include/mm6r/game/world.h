@@ -6,6 +6,7 @@
 #include "mm6r/data/map_files.h"
 #include "mm6r/game/collision.h"
 #include "mm6r/game/doors.h"
+#include "mm6r/game/event_values.h"
 #include "mm6r/game/exploration.h"
 #include "mm6r/game/game_clock.h"
 #include "mm6r/game/map_source.h"
@@ -114,6 +115,16 @@ public:
     // points), which a walk to the next map does on the way (read from the
     // exe); none: nothing.
     void setHealer(std::function<void(rules::Character&)> healer) { m_healer = std::move(healer); }
+    // What the events' variables of a character need besides it (its full
+    // points, how it is hurt: CharacterEventContext); none: its points as
+    // they are, no hurt.
+    void setCharacterEvents(std::function<CharacterEventContext(const rules::Character&)> context) {
+        m_characterEvents = std::move(context);
+    }
+    // The event variables of the current map (200, the decorations' from
+    // rules::DecorationContents::firstVariable on): kept for each map the
+    // party has been on, made as it is first entered.
+    [[nodiscard]] std::span<const std::uint8_t> mapVariables() const;
 
     // Resting (rules/rest.h, 08).
     void setRestRules(const rules::RestRules& rules) { m_rest = rules; }
@@ -191,7 +202,13 @@ public:
         std::optional<std::uint32_t> house;   // the house a door lets the party into
         bool monster = false;                 // a monster's column met first: its sprite says what
         std::optional<std::uint32_t> content; // a decoration holding something: its event (decorationEvent)
+        std::optional<std::uint16_t> event;   // the map's event clicking it runs
     };
+    // What event `event` of the current map's script says it did, once the
+    // party knows (the user's design): the message it shows last before it
+    // leaves its note (Autonote.txt) when that note is set ("+2 Luck
+    // permanent"); empty otherwise.
+    [[nodiscard]] std::string knownEffect(std::uint16_t event) const;
     [[nodiscard]] Pointed pointed(Vec3 eye, Vec3 direction, float reach) const;
 
     // The decorations that hold something (rules::DecorationContents): a
@@ -628,15 +645,20 @@ private:
     std::set<std::size_t> m_goneMonsters;
     std::uint32_t m_monsterChanges = 0;
     rules::DecorationContents m_decorationContents;
-    std::vector<std::optional<std::size_t>> m_decorationSlots; // by decoration: its event variable, from 0
-    std::vector<std::uint8_t> m_decorationValues;              // by slot: what it holds
+    std::vector<std::optional<std::size_t>> m_decorationSlots; // by decoration: its event variable
+    // The event variables of each map the party has been on, by file.
+    static constexpr std::size_t kMapVariables = 200;
+    std::map<std::string, std::array<std::uint8_t, kMapVariables>, std::less<>> m_mapVariables;
+    std::array<std::uint8_t, kMapVariables>& variablesHere() { return m_mapVariables[m_file]; }
     std::set<std::size_t> m_goneDecorations;
+    std::function<CharacterEventContext(const rules::Character&)> m_characterEvents;
     std::uint32_t m_decorationChanges = 0;
     std::optional<std::size_t> m_actingDecoration; // the one whose event runs
     // The decorations of the current map.
     [[nodiscard]] std::span<const data::BlvDecoration> decorationsHere() const;
-    // Gives the current map's decorations that hold something their contents.
-    void fillDecorations();
+    // Gives the current map's decorations that hold something their event
+    // variables, and on a fresh map their contents.
+    void fillDecorations(bool fresh);
     // ChangeEvent: what the decoration whose event runs holds from now on.
     void changeDecorationEvent(std::uint32_t event);
     // The monsters of the map's state.

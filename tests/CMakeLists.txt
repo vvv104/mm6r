@@ -103,6 +103,7 @@ add_executable(mm6r_tests
     unit/rules/test_spells.cpp
     unit/game/test_party_motion.cpp
     unit/game/test_picking.cpp
+    unit/game/test_event_values.cpp
     unit/game/test_world.cpp
     unit/game/test_exploration.cpp
     unit/game/test_party.cpp

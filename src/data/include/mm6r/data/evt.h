@@ -79,14 +79,33 @@ struct EvtTimer {
 [[nodiscard]] std::optional<EvtTimer> timerOf(const EvtStep& step);
 
 // The variables of Compare, Add, Subtract and Set (their first argument)
-// that the game keeps for the whole party (03-data-formats.md). Their
-// meanings are taken from what the scripts do with them (open-questions.md).
+// (03-data-formats.md): of the whole party, of the map, and of the character
+// the event is for (ForPlayer), as the exe's handlers of the four records
+// read and change them (ADR-0013; the party's first taken from what the
+// scripts do with them, open-questions.md). Compare passes when the value
+// is at least the record's; a bit, a condition or "full" when set.
 enum class EvtVariable : std::uint8_t {
+    HitPoints = 3,     // Add up to full; Subtract hurts as harm does
+    FullHitPoints = 4, // Compare: at full; Add, Set: to full
+    SpellPoints = 5,   // Add up to full; Subtract down to 0
+    FullSpellPoints = 6,
+    ArmorClassBonus = 8,
+    LevelBase = 9,
+    LevelBonus = 10,
+    AgeBonus = 11,
+    Experience = 13,
     QuestBits = 16, // the bit of Quests.txt the value names
     Inventory = 17, // an item of ITEMS.TXT the party carries
     Gold = 21,
-    // The base values of the character the event is for, as global.evt's
-    // barrels and cauldrons say ("+1 Might permanent").
+    // The temporary bonuses of the statistics, in the order of the saves.
+    MightBonus = 25,
+    IntellectBonus = 26,
+    PersonalityBonus = 27,
+    EnduranceBonus = 28,
+    SpeedBonus = 29,
+    AccuracyBonus = 30,
+    LuckBonus = 31,
+    // The base values ("+1 Might permanent").
     MightBase = 32,
     IntellectBase = 33,
     PersonalityBase = 34,
@@ -99,7 +118,22 @@ enum class EvtVariable : std::uint8_t {
     ColdResistanceBase = 48,
     PoisonResistanceBase = 49,
     MagicResistanceBase = 50,
-    Autonotes = 205, // the note of Autonote.txt the value names
+    FireResistanceBonus = 51,
+    ElectricityResistanceBonus = 52,
+    ColdResistanceBonus = 53,
+    PoisonResistanceBonus = 54,
+    MagicResistanceBonus = 55,
+    // The conditions, in the order of the saves (Cursed ... Eradicated):
+    // Add and Set begin one now, Subtract ends it; the next ends them all.
+    FirstCondition = 87,
+    LastCondition = 103,
+    NoConditions = 104,
+    // The map's event variables, a byte each (Add stops at 255, Subtract
+    // wraps), the first of its 200.
+    FirstMapVariable = 105,
+    LastMapVariable = 204,
+    Autonotes = 205,     // the note of Autonote.txt the value names
+    CharacterBits = 213, // a bit of the character the value names (a fountain drunk from)
 };
 
 // The arguments of a SetNpcTopic step: u32 the person (NPCdata.txt), u8

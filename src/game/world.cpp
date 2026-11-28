@@ -83,10 +83,9 @@ constexpr std::uint8_t kDoorToggle = 2;
 } // namespace
 
 // What the world does for the events of its map. It keeps the variables of
-// the whole party (data::EvtVariable) and changes the base values of the
-// selected character; the other variables of the characters, their skills
-// and the choice of one are still to come: their tests fail and their
-// changes are dropped.
+// the whole party and of each map, and those of the characters ForPlayer
+// names (data::EvtVariable, game::changeCharacter); the skills of the
+// characters are still to come: their tests fail.
 class WorldEvents final : public EventHost {
 public:
     WorldEvents(World& world, const std::vector<std::string>& strings, std::uint16_t event)
@@ -159,6 +158,15 @@ public:
     }
     bool compare(std::uint8_t variable, std::int32_t value) override {
         World& world = *m_world;
+        if (const auto index = mapVariable(variable)) {
+            return std::cmp_greater_equal(world.variablesHere().at(*index), value);
+        }
+        if (characterVariable(variable)) {
+            // For all: whether any passes (read from the exe).
+            return std::ranges::any_of(targets(), [&](rules::Character* character) {
+                return compareCharacter(*character, variable, value, contextOf(*character));
+            });
+        }
         switch (static_cast<data::EvtVariable>(variable)) {
         case data::EvtVariable::QuestBits:
             return world.m_questBits.contains(value);
@@ -169,14 +177,30 @@ public:
         case data::EvtVariable::Gold:
             return world.m_party.gold >= value;
         default:
-            if (const auto* base = baseValue(variable)) {
-                return *base >= value;
-            }
             return false;
         }
     }
     void change(std::uint8_t variable, Change how, std::int32_t value) override {
         World& world = *m_world;
+        if (const auto index = mapVariable(variable)) {
+            // A byte: Add stops at 255, Subtract wraps (read from the exe).
+            constexpr int kMost = 255;
+            auto& kept = world.variablesHere().at(*index);
+            if (how == Change::Add) {
+                kept = static_cast<std::uint8_t>(std::min(kept + (value & kMost), kMost));
+            } else if (how == Change::Subtract) {
+                kept = static_cast<std::uint8_t>(kept - value);
+            } else {
+                kept = static_cast<std::uint8_t>(value);
+            }
+            return;
+        }
+        if (characterVariable(variable)) {
+            for (auto* character : targets()) {
+                changeCharacter(*character, variable, how, value, contextOf(*character));
+            }
+            return;
+        }
         switch (static_cast<data::EvtVariable>(variable)) {
         case data::EvtVariable::QuestBits:
             mark(world.m_questBits, how, value);
@@ -201,66 +225,61 @@ public:
             }
             break;
         default:
-            if (auto* base = baseValue(variable)) {
-                if (how == Change::Add) {
-                    *base += value;
-                } else if (how == Change::Subtract) {
-                    *base -= value;
-                } else {
-                    *base = value;
-                }
-            }
             break;
         }
     }
     bool hasSkill(std::uint8_t /*skill*/, std::uint8_t /*mastery*/, std::int32_t /*level*/) override {
         return false;
     }
-    void choosePlayer(std::uint8_t /*who*/) override {}
-    std::size_t random(std::size_t /*count*/) override { return 0; }
+    void choosePlayer(std::uint8_t who) override { m_who = who; }
+    std::size_t random(std::size_t count) override {
+        return count == 0 ? 0 : std::uniform_int_distribution<std::size_t>(0, count - 1)(m_world->m_random);
+    }
 
 private:
-    // The base value variable `variable` names of the selected character;
-    // null if it names none (data::EvtVariable).
-    int* baseValue(std::uint8_t variable) {
+    // Who ForPlayer names: 0 to 3 one, 4 the selected (the first unless set),
+    // 5 all, any other one at random (read from the exe).
+    static constexpr std::uint8_t kSelected = 4;
+    static constexpr std::uint8_t kEveryone = 5;
+    std::vector<rules::Character*> targets() {
         auto& characters = m_world->m_party.characters;
-        if (m_world->m_selected >= characters.size()) {
-            return nullptr;
+        std::vector<rules::Character*> out;
+        if (m_who == kEveryone) {
+            for (auto& character : characters) {
+                out.push_back(&character);
+            }
+        } else if (m_who < characters.size()) {
+            out.push_back(&characters.at(m_who));
+        } else if (m_who == kSelected) {
+            out.push_back(&characters.at(std::min(m_world->m_selected, characters.size() - 1)));
+        } else {
+            out.push_back(&characters.at(
+                std::uniform_int_distribution<std::size_t>(0, characters.size() - 1)(m_world->m_random)));
         }
-        auto& character = characters[m_world->m_selected];
-        using rules::Statistic;
-        const auto statistic = [&character](Statistic which) {
-            return &character.statistics.at(static_cast<std::size_t>(which));
-        };
-        // The resistances as saves keep them: fire, cold, electricity, poison, magic.
-        switch (static_cast<data::EvtVariable>(variable)) {
-        case data::EvtVariable::MightBase:
-            return statistic(Statistic::Might);
-        case data::EvtVariable::IntellectBase:
-            return statistic(Statistic::Intellect);
-        case data::EvtVariable::PersonalityBase:
-            return statistic(Statistic::Personality);
-        case data::EvtVariable::EnduranceBase:
-            return statistic(Statistic::Endurance);
-        case data::EvtVariable::SpeedBase:
-            return statistic(Statistic::Speed);
-        case data::EvtVariable::AccuracyBase:
-            return statistic(Statistic::Accuracy);
-        case data::EvtVariable::LuckBase:
-            return statistic(Statistic::Luck);
-        case data::EvtVariable::FireResistanceBase:
-            return character.resistances.data();
-        case data::EvtVariable::ColdResistanceBase:
-            return &character.resistances.at(1);
-        case data::EvtVariable::ElectricityResistanceBase:
-            return &character.resistances.at(2);
-        case data::EvtVariable::PoisonResistanceBase:
-            return &character.resistances.at(3);
-        case data::EvtVariable::MagicResistanceBase:
-            return &character.resistances.at(4);
-        default:
-            return nullptr;
+        return out;
+    }
+
+    // What a character's variables need: from setCharacterEvents, else its
+    // points as they are.
+    [[nodiscard]] CharacterEventContext contextOf(const rules::Character& character) const {
+        if (m_world->m_characterEvents) {
+            return m_world->m_characterEvents(character);
         }
+        return {.fullHitPoints = character.hitPoints,
+                .fullSpellPoints = character.spellPoints,
+                .now = static_cast<std::int64_t>(m_world->m_clock.ticks()),
+                .hurt = {}};
+    }
+
+    // The index among the map's event variables `variable` names; nullopt
+    // for another.
+    static std::optional<std::size_t> mapVariable(std::uint8_t variable) {
+        const auto first = static_cast<std::uint8_t>(data::EvtVariable::FirstMapVariable);
+        const auto last = static_cast<std::uint8_t>(data::EvtVariable::LastMapVariable);
+        if (variable < first || variable > last) {
+            return std::nullopt;
+        }
+        return static_cast<std::size_t>(variable - first);
     }
 
     // A set of bits: Add and Set set bit `value`, Subtract clears it.
@@ -317,6 +336,7 @@ private:
     World* m_world;
     const std::vector<std::string>* m_strings;
     std::uint16_t m_event = 0;
+    std::uint8_t m_who = kSelected;
     bool m_waits = false;
 };
 
@@ -438,7 +458,10 @@ Result<void> World::load(std::string_view file, std::optional<Placement> placeme
              .sector = object.sector > 0 ? static_cast<std::size_t>(object.sector) : 0});
     }
     ++m_groundChanges;
-    fillDecorations();
+    // Its event variables as the party left them, or new on a first visit.
+    const bool fresh = !m_mapVariables.contains(m_file);
+    variablesHere();
+    fillDecorations(fresh);
     makeStreetPeople();
     m_chests.clear();
     m_chestKinds.clear();
@@ -767,7 +790,13 @@ bool World::act(Vec3 eye, Vec3 direction, float reach) {
 
 void World::setDecorationContents(rules::DecorationContents contents) {
     m_decorationContents = std::move(contents);
-    fillDecorations();
+    fillDecorations(true);
+}
+
+std::span<const std::uint8_t> World::mapVariables() const {
+    const auto found = m_mapVariables.find(m_file);
+    return found != m_mapVariables.end() ? std::span<const std::uint8_t>(found->second)
+                                         : std::span<const std::uint8_t>{};
 }
 
 std::span<const data::BlvDecoration> World::decorationsHere() const {
@@ -780,19 +809,22 @@ std::span<const data::BlvDecoration> World::decorationsHere() const {
     return {};
 }
 
-void World::fillDecorations() {
+void World::fillDecorations(bool fresh) {
     // In the map's order, those of the kinds that hold something without an
-    // event of their own take the slots one by one, as many as there are;
-    // each its content by a roll of 0 to 99 (read from the exe).
+    // event of their own take the variables one by one, as many as there
+    // are; on a fresh map each its content by a roll of 0 to 99; one holding
+    // nothing is gone (read from the exe).
     constexpr int kRolls = 100;
     const auto decorations = decorationsHere();
     const auto kinds = m_maps->decorations().entries();
+    auto& variables = variablesHere();
     m_decorationSlots.assign(decorations.size(), std::nullopt);
-    m_decorationValues.assign(m_decorationContents.slots, 0);
     m_goneDecorations.clear();
     ++m_decorationChanges;
     std::size_t next = 0;
-    for (std::size_t index = 0; index < decorations.size() && next < m_decorationContents.slots; ++index) {
+    for (std::size_t index = 0; index < decorations.size() && next < m_decorationContents.slots &&
+                                m_decorationContents.firstVariable + next < variables.size();
+         ++index) {
         const auto& decoration = decorations[index];
         const auto* desc = decoration.event() == 0 ? m_maps->decorations().find(decoration.name) : nullptr;
         const auto* kind = desc != nullptr
@@ -801,10 +833,16 @@ void World::fillDecorations() {
         if (kind == nullptr) {
             continue;
         }
-        const int roll = std::uniform_int_distribution<int>(0, kRolls - 1)(m_random);
-        const int spread = std::uniform_int_distribution<int>(0, kRolls - 1)(m_random);
-        m_decorationSlots[index] = next;
-        m_decorationValues[next] = static_cast<std::uint8_t>(rules::startingContent(*kind, roll, spread));
+        const auto slot = m_decorationContents.firstVariable + next;
+        m_decorationSlots[index] = slot;
+        if (fresh) {
+            const int roll = std::uniform_int_distribution<int>(0, kRolls - 1)(m_random);
+            const int spread = std::uniform_int_distribution<int>(0, kRolls - 1)(m_random);
+            variables.at(slot) = static_cast<std::uint8_t>(rules::startingContent(*kind, roll, spread));
+        }
+        if (variables.at(slot) == 0) {
+            m_goneDecorations.insert(index);
+        }
         ++next;
     }
 }
@@ -814,7 +852,8 @@ std::optional<std::uint32_t> World::decorationEvent(std::size_t decoration) cons
         m_goneDecorations.contains(decoration)) {
         return std::nullopt;
     }
-    const auto value = m_decorationValues[*m_decorationSlots[decoration]];
+    const auto found = m_mapVariables.find(m_file);
+    const auto value = found != m_mapVariables.end() ? found->second.at(*m_decorationSlots[decoration]) : 0;
     if (value == 0) {
         return std::nullopt;
     }
@@ -832,7 +871,7 @@ void World::changeDecorationEvent(std::uint32_t event) {
         event == 0
             ? std::uint8_t{0}
             : static_cast<std::uint8_t>(event - static_cast<std::uint32_t>(m_decorationContents.firstEvent));
-    m_decorationValues[*m_decorationSlots[*m_actingDecoration]] = value;
+    variablesHere().at(*m_decorationSlots[*m_actingDecoration]) = value;
     if (value == 0) {
         m_goneDecorations.insert(*m_actingDecoration);
         ++m_decorationChanges;
@@ -1254,7 +1293,8 @@ World::Pointed World::pointed(Vec3 eye, Vec3 direction, float reach) const {
                 .distance = target.distance,
                 .house = std::nullopt,
                 .monster = target.monster.has_value(),
-                .content = std::nullopt};
+                .content = std::nullopt,
+                .event = std::nullopt};
     if (target.item) {
         const auto* item = m_maps->items().find(m_ground[*target.item].item);
         if (item != nullptr && !item->name.empty()) {
@@ -1265,11 +1305,33 @@ World::Pointed World::pointed(Vec3 eye, Vec3 direction, float reach) const {
     if (target.event != 0) {
         out.hint = eventHint(target.event);
         out.house = houseOfEvent(target.event);
+        out.event = target.event;
     } else if (const auto content = target.decoration ? decorationEvent(*target.decoration) : std::nullopt) {
         out.hint = std::string(topic(*content));
         out.content = content;
     }
     return out;
+}
+
+std::string World::knownEffect(std::uint16_t event) const {
+    const auto steps = m_script.events.event(event);
+    std::optional<std::uint32_t> said;
+    for (const auto& step : steps) {
+        const auto op = static_cast<data::EvtOp>(step.op);
+        if (op == data::EvtOp::StatusText && step.args.size() >= 4) {
+            said = uint32At(step, 0);
+        }
+        const bool note = (op == data::EvtOp::Set || op == data::EvtOp::Add) && step.args.size() >= 5 &&
+                          static_cast<data::EvtVariable>(step.args[0]) == data::EvtVariable::Autonotes;
+        if (note) {
+            const auto value = static_cast<std::int32_t>(uint32At(step, 1));
+            if (!m_autonotes.contains(value) || !said || *said >= m_script.strings.size()) {
+                return {};
+            }
+            return m_script.strings[*said];
+        }
+    }
+    return {};
 }
 
 std::vector<World::Building> World::buildingsAt(Vec2 place) const {

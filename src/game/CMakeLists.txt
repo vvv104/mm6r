@@ -3,6 +3,7 @@ mm6r_add_module(game
         collision.cpp
         doors.cpp
         event_timers.cpp
+        event_values.cpp
         event_vm.cpp
         exploration.cpp
         fixed_step.cpp
