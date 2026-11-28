@@ -3,6 +3,7 @@
 #include "mm6r/core/image.h"
 #include "mm6r/core/types.h"
 
+#include <array>
 #include <cstdint>
 #include <utility>
 
@@ -38,7 +39,7 @@ enum class TubeLayer : std::uint8_t { Liquid, Glass };
 [[nodiscard]] core::Image ovalRing(u32 width, u32 height, float thickness, bool concave = false);
 
 // A mark drawn on a round button.
-enum class Mark : std::uint8_t { None, Plus, Minus, Down, Left };
+enum class Mark : std::uint8_t { None, Plus, Minus, Left };
 
 // A round button `size` pixels across (06): the rim of the original's oval
 // button `oval` (its part from `inner` of its half-axes out) bent round into a
@@ -46,6 +47,14 @@ enum class Mark : std::uint8_t { None, Plus, Minus, Down, Left };
 // empty, the gold just inside the rim spread inwards; `mark` drawn dark on it.
 [[nodiscard]] core::Image roundButton(const core::Image& oval, const core::Image& face, u32 size, float inner,
                                       Mark mark);
+
+// One of the original's buttons with another mark (06): `button` with its
+// own mark (within `area`: left, top, right, bottom, the last two past it)
+// wiped, each row from the colour left of the area to the colour right of
+// it, and `mark` `height` pixels high in the middle of the area in its own
+// colours, its shadow at its lower right dark as the darkest of the old mark.
+[[nodiscard]] core::Image markedButton(const core::Image& button, std::array<u32, 4> area,
+                                       const core::Image& mark, u32 height);
 
 // The rows of the box that tube covers, ends included, as shares of its
 // height from the top: where it begins and ends.

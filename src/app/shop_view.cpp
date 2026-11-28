@@ -26,13 +26,14 @@ constexpr u32 kBrokenTint = 0xFF5050FF;   // of a broken one, over that
 
 } // namespace
 
-const render::Texture* ShopView::texture(const std::string& name) {
-    auto found = m_textures.find(name);
+const render::Texture* ShopView::texture(const std::string& name, bool keyIndex0) {
+    const auto key = keyIndex0 ? name + "#keyed" : name;
+    auto found = m_textures.find(key);
     if (found == m_textures.end()) {
-        const auto image = m_catalog->icon(name);
+        const auto image = m_catalog->icon(name, keyIndex0);
         found = m_textures
-                    .emplace(name, image ? render::Texture(image.value(), render::Texture::Filter::Linear)
-                                         : render::Texture())
+                    .emplace(key, image ? render::Texture(image.value(), render::Texture::Filter::Linear)
+                                        : render::Texture())
                     .first;
     }
     return found->second.valid() ? &found->second : nullptr;
@@ -173,14 +174,16 @@ void ShopView::drawGrid(render::Canvas& canvas, Vec2 position, Vec2 size, std::s
 }
 
 void ShopView::drawClose(render::Canvas& canvas, float scale) {
-    const auto* button = texture("buttexi1");
+    // The chest's own way out (read from the exe: BUTTESC2, its corners its
+    // palette's first colour, transparent).
+    const auto* button = texture("BUTTESC2", true);
     if (button == nullptr) {
         m_close = {};
         return;
     }
     const Vec2 size = Vec2(button->size()) * scale;
     const auto& [corner, box] = m_box;
-    constexpr Vec2 kExitAt{385.0f, 309.0f};
+    constexpr Vec2 kExitAt{384.0f, 310.0f}; // 392, 318 of the screen, the chest at 8, 8 (read from the exe)
     const Vec2 at = corner + (kExitAt * scale);
     const std::array<render::Canvas::Quad, 1> quad{{{.position = at, .size = size}}};
     canvas.draw(*button, quad);
@@ -188,20 +191,23 @@ void ShopView::drawClose(render::Canvas& canvas, float scale) {
 }
 
 void ShopView::drawTakeAll(render::Canvas& canvas, float scale) {
-    // Left of the way out, as tall as it (in the box's units).
-    constexpr Vec2 kTakeAllAt{351.0f, 311.0f};
-    constexpr float kSide = 28.0f;
-    constexpr float kInner = 0.78f; // the rim as the round buttons of layouts have it
-    const auto pixels = static_cast<u32>(std::max(1.0f, std::round(kSide * scale)));
-    if (pixels != m_takeAllPixels) {
-        m_takeAllPixels = pixels;
-        const auto image = m_catalog->made().get(std::format("#round:BUTTCAST:take-all:{}", pixels), [&] {
-            auto rim = m_catalog->icon("BUTTCAST");
-            return rim ? ui::roundButton(rim.value(), core::Image(), pixels, kInner, ui::Mark::Down)
-                       : core::Image();
-        });
-        m_takeAllTexture =
-            image.empty() ? render::Texture() : render::Texture(image, render::Texture::Filter::Linear);
+    // Right above the way out, of its shape: the chest's exit oval (BUTTESC2)
+    // with an open hand of the original (newhand1) in place of its mark.
+    constexpr Vec2 kTakeAllAt{384.0f, 280.0f};
+    constexpr std::array<u32, 4> kOldMark{18, 4, 40, 26}; // BUTTESC2's door and arrow
+    constexpr u32 kHandHeight = 22;
+    if (!m_takeAllTexture.valid() && !m_takeAllTried) {
+        m_takeAllTried = true;
+        const auto image =
+            m_catalog->made().get(std::format("#marked:BUTTESC2:newhand1:{}", kHandHeight), [&] {
+                auto button = m_catalog->icon("BUTTESC2", true);
+                auto hand = m_catalog->icon("newhand1");
+                return button && hand ? ui::markedButton(button.value(), kOldMark, hand.value(), kHandHeight)
+                                      : core::Image();
+            });
+        if (!image.empty()) {
+            m_takeAllTexture = render::Texture(image, render::Texture::Filter::Linear);
+        }
     }
     if (!m_takeAllTexture.valid()) {
         m_takeAll = {};
@@ -209,7 +215,7 @@ void ShopView::drawTakeAll(render::Canvas& canvas, float scale) {
     }
     const auto& [corner, box] = m_box;
     const Vec2 at = corner + (kTakeAllAt * scale);
-    const Vec2 size(kSide * scale);
+    const Vec2 size = Vec2(m_takeAllTexture.size()) * scale;
     const std::array<render::Canvas::Quad, 1> quad{{{.position = at, .size = size}}};
     canvas.draw(m_takeAllTexture, quad);
     m_takeAll = {at, size};

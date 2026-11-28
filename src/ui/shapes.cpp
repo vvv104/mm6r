@@ -5,6 +5,7 @@
 #include <cmath>
 #include <numbers>
 #include <tuple>
+#include <utility>
 
 namespace mm6r::ui {
 
@@ -214,9 +215,6 @@ bool onMark(float u, float v, Mark mark) {
         return across || down;
     case Mark::Minus:
         return across;
-    case Mark::Down: // an arrow: its stem, then its head widening up from the point
-        return (std::abs(u) <= kWidth * 0.75f && v >= -kLength && v <= 0.0f) ||
-               (v >= -0.05f && v <= kLength && std::abs(u) <= (kLength - v) * 0.9f);
     case Mark::Left:
         return (std::abs(v) <= kWidth * 0.75f && u <= kLength && u >= 0.0f) ||
                (u <= 0.05f && u >= -kLength && std::abs(v) <= (u + kLength) * 0.9f);
@@ -364,6 +362,104 @@ std::pair<float, float> tubeRows(u32 height, float thickness, float span) noexce
     const float mb = middle - (thickness / 2.0f);
     const float reach = (mb * std::sin(span * std::numbers::pi_v<float> / 180.0f)) + (thickness / 2.0f);
     return {std::max(0.0f, (middle - reach) / h), std::min(1.0f, (middle + reach) / h)};
+}
+
+core::Image markedButton(const core::Image& button, std::array<u32, 4> area, const core::Image& mark,
+                         u32 height) {
+    core::Image out = button;
+    const auto [x0, y0, x1, y1] = area;
+    if (button.empty() || x0 == 0 || x1 >= button.width() || y1 > button.height() || x0 >= x1 || y0 >= y1) {
+        return out;
+    }
+    const auto lum = [](const core::Rgba8& p) { return (3 * p.r) + (6 * p.g) + p.b; };
+    core::Rgba8 dark = button.at(x0, y0);
+    core::Rgba8 light = dark;
+    for (u32 y = y0; y < y1; ++y) {
+        for (u32 x = x0; x < x1; ++x) {
+            const auto& p = button.at(x, y);
+            dark = lum(p) < lum(dark) ? p : dark;
+            light = lum(p) > lum(light) ? p : light;
+        }
+    }
+    // The old mark wiped, row by row.
+    const auto mix = [](const core::Rgba8& a, const core::Rgba8& b, float t) {
+        const auto one = [t](u8 p, u8 q) {
+            return static_cast<u8>(
+                std::lround((static_cast<float>(p) * (1.0f - t)) + (static_cast<float>(q) * t)));
+        };
+        return core::Rgba8{.r = one(a.r, b.r), .g = one(a.g, b.g), .b = one(a.b, b.b), .a = one(a.a, b.a)};
+    };
+    for (u32 y = y0; y < y1; ++y) {
+        const auto left = button.at(x0 - 1, y);
+        const auto right = button.at(x1, y);
+        for (u32 x = x0; x < x1; ++x) {
+            const float t = static_cast<float>(x - x0 + 1) / static_cast<float>(x1 - x0 + 1);
+            out.at(x, y) = mix(left, right, t);
+        }
+    }
+    if (mark.empty() || height == 0) {
+        return out;
+    }
+    // The mark at its size: each pixel the average of the mark's pixels it
+    // covers, their colour weighed by their alpha.
+    const u32 width = std::max<u32>(
+        1, static_cast<u32>(std::lround(static_cast<float>(mark.width()) * static_cast<float>(height) /
+                                        static_cast<float>(mark.height()))));
+    struct Covered {
+        float alpha = 0.0f;
+        core::Rgba8 colour{};
+    };
+    const auto shape = [&](int x, int y) -> Covered {
+        if (x < 0 || y < 0 || std::cmp_greater_equal(x, width) || std::cmp_greater_equal(y, height)) {
+            return {};
+        }
+        const u32 sx0 = static_cast<u32>(x) * mark.width() / width;
+        const u32 sx1 = std::max(sx0 + 1, (static_cast<u32>(x) + 1) * mark.width() / width);
+        const u32 sy0 = static_cast<u32>(y) * mark.height() / height;
+        const u32 sy1 = std::max(sy0 + 1, (static_cast<u32>(y) + 1) * mark.height() / height);
+        float sum = 0.0f;
+        std::array<float, 3> colour{};
+        for (u32 sy = sy0; sy < sy1; ++sy) {
+            for (u32 sx = sx0; sx < sx1; ++sx) {
+                const auto& p = mark.at(sx, sy);
+                const auto a = static_cast<float>(p.a);
+                sum += a;
+                colour[0] += a * static_cast<float>(p.r);
+                colour[1] += a * static_cast<float>(p.g);
+                colour[2] += a * static_cast<float>(p.b);
+            }
+        }
+        if (sum <= 0.0f) {
+            return {};
+        }
+        const auto channel = [&](float c) {
+            return static_cast<u8>(std::lround(std::clamp(c / sum, 0.0f, 255.0f)));
+        };
+        return {
+            .alpha = sum / (255.0f * static_cast<float>((sx1 - sx0) * (sy1 - sy0))),
+            .colour = {.r = channel(colour[0]), .g = channel(colour[1]), .b = channel(colour[2]), .a = 255}};
+    };
+    const int left = static_cast<int>(x0 + x1 - width) / 2;
+    const int top = static_cast<int>(y0 + y1 - height) / 2;
+    // Its shadow dark below and right of it, then the mark in its own colours.
+    for (const int shift : {1, 0}) {
+        for (int y = 0; std::cmp_less(y, height + 1); ++y) {
+            for (int x = 0; std::cmp_less(x, width + 1); ++x) {
+                const auto covered = shape(x - shift, y - shift);
+                const float alpha = covered.alpha;
+                const auto ink = shift == 1 ? dark : covered.colour;
+                const int px = left + x;
+                const int py = top + y;
+                if (alpha <= 0.0f || px < 0 || py < 0 || std::cmp_greater_equal(px, out.width()) ||
+                    std::cmp_greater_equal(py, out.height())) {
+                    continue;
+                }
+                auto& pixel = out.at(static_cast<u32>(px), static_cast<u32>(py));
+                pixel = mix(pixel, core::Rgba8{.r = ink.r, .g = ink.g, .b = ink.b, .a = pixel.a}, alpha);
+            }
+        }
+    }
+    return out;
 }
 
 } // namespace mm6r::ui

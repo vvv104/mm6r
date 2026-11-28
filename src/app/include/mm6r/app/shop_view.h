@@ -61,19 +61,20 @@ public:
     // index), a cell of the bag.
     [[nodiscard]] std::optional<std::size_t> goodsAt(Vec2 point) const;
     [[nodiscard]] std::optional<std::size_t> cellAt(Vec2 point) const;
-    // The way out of the box drawn last: the original's exit button (buttexi1)
-    // at its bottom right, where the character window has it (385, 309 of its
-    // 460 x 344), at `scale` (screen pixels to the original's); whether
-    // `point` is on it.
+    // The way out of the chest drawn last: the chest's exit oval of the
+    // original (BUTTESC2, its corners transparent) where the exe puts it
+    // (384, 310 of its 460 x 344), at `scale` (screen pixels to the
+    // original's); whether `point` is on it.
     void drawClose(render::Canvas& canvas, float scale);
-    // Beside it, a chest's Take All (the user's design): a round button of the
-    // original's copper oval, an arrow down on it; and whether `point` is on it.
+    // Above it, a chest's Take All (the user's design): the exit's oval with
+    // the original's open hand on it; and whether `point` is on it.
     void drawTakeAll(render::Canvas& canvas, float scale);
     [[nodiscard]] bool takeAllAt(Vec2 point) const;
     [[nodiscard]] bool closeAt(Vec2 point) const;
 
 private:
-    const render::Texture* texture(const std::string& name);
+    // An icon, `keyIndex0`: its palette's first colour transparent.
+    const render::Texture* texture(const std::string& name, bool keyIndex0 = false);
     void drawItems(render::Canvas& canvas, Vec2 corner, float cell, int columns,
                    std::span<const BagItem> items);
 
@@ -85,7 +86,7 @@ private:
     std::pair<Vec2, Vec2> m_close{};
     std::pair<Vec2, Vec2> m_takeAll{}; // as last drawn: top left, size
     render::Texture m_takeAllTexture;
-    u32 m_takeAllPixels = 0;
+    bool m_takeAllTried = false;
     int m_columns = 14; // of the grid drawn last
     int m_rows = 9;
 };
