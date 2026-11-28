@@ -148,6 +148,29 @@ bool packBag(Character& character, const std::function<ItemShape(const Character
     return character.inventory != before;
 }
 
+std::size_t giveBag(Character& from, Character& to,
+                    const std::function<ItemShape(const CharacterItem&)>& shapeOf) {
+    std::size_t stayed = 0;
+    for (int column = 0; column < kBagColumns; ++column) {
+        for (int row = 0; row < kBagRows; ++row) {
+            const auto cell = cellAt(column, row);
+            const int index = from.inventory[cell];
+            if (index <= 0 || static_cast<std::size_t>(index) > from.items.size()) {
+                continue;
+            }
+            const auto item = from.items[static_cast<std::size_t>(index) - 1];
+            const auto shape = shapeOf(item);
+            const auto room = findRoom(to, shape);
+            if (!room || !putInBag(to, item, shape, *room)) {
+                ++stayed;
+                continue;
+            }
+            (void)takeFromBag(from, cell);
+        }
+    }
+    return stayed;
+}
+
 std::optional<CharacterItem> takeFromBag(Character& character, std::size_t cell) {
     if (cell >= character.inventory.size() || character.inventory[cell] == 0) {
         return std::nullopt;

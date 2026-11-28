@@ -196,8 +196,8 @@ void ShopView::drawTakeAll(render::Canvas& canvas, float scale) {
     constexpr Vec2 kTakeAllAt{384.0f, 280.0f};
     if (!m_takeAllTexture.valid() && !m_takeAllTried) {
         m_takeAllTried = true;
-        const auto image =
-            m_catalog->made().get(std::format("#pressed:BUTTESC2:takeAll:{}", ui::kPressedScale), [&] {
+        const auto image = m_catalog->made().get(
+            std::format("#pressed{}:BUTTESC2:takeAll:{}", ui::kPressedVersion, ui::kPressedScale), [&] {
                 auto button = m_catalog->icon("BUTTESC2", true);
                 if (!button) {
                     return core::Image();

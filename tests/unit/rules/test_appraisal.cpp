@@ -66,6 +66,17 @@ TEST_CASE("appraisal: a hireling identifies everything, repairs the items of the
     CHECK_FALSE(repairs(rules, 60, "Weapon", SkillLevel{}, alchemist));
 }
 
+TEST_CASE("appraisal: the best skill of the party, its level × its mastery's factor") {
+    const auto rules = mm6Appraisal();
+    const std::array skills{SkillLevel{.level = 5, .mastery = Mastery::Basic},
+                            SkillLevel{.level = 3, .mastery = Mastery::Expert},
+                            SkillLevel{.level = 2, .mastery = Mastery::Master}};
+    const auto best = mm6r::rules::bestSkill(rules, skills);
+    CHECK(best.level == 3); // 6 over 5 and 6: the first of the best
+    CHECK(best.mastery == Mastery::Expert);
+    CHECK(mm6r::rules::bestSkill(rules, {}).level == 0);
+}
+
 TEST_CASE("appraisal: a rules file without the object is an error") {
     CHECK_FALSE(mm6r::rules::parseAppraisalRules("{}", "test").ok());
     CHECK_FALSE(mm6r::rules::parseAppraisalRules(

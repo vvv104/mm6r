@@ -34,6 +34,10 @@ struct AppraisalRules {
                                                                std::string_view source);
 [[nodiscard]] core::Result<AppraisalRules> loadAppraisalRules(const std::filesystem::path& file);
 
+// The best of `skills` (a skill's level × its mastery's factor): who of the
+// party identifies or repairs for the rest; none if `skills` is empty.
+[[nodiscard]] SkillLevel bestSkill(const AppraisalRules& rules, std::span<const SkillLevel> skills) noexcept;
+
 // Whether one of Identify Item `skill`, with the hirelings of `hired`
 // professions, identifies an item of `difficulty`.
 [[nodiscard]] bool identifies(const AppraisalRules& rules, int difficulty, SkillLevel skill,

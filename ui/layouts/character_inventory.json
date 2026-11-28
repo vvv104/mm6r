@@ -1,10 +1,10 @@
 {
   "id": "characterInventory", "size": [640, 480],
   "children": [
-    {"type": "panel", "id": "page", "anchor": "top", "pivot": "top", "offset": [0, 30], "size": [626, 356], "children": [
+    {"type": "panel", "id": "page", "anchor": "top", "pivot": "top", "offset": [0, 30], "size": [691, 356], "children": [
       {"type": "image", "id": "background", "image": "leather"},
       {"type": "bevel", "id": "edge", "thickness": 3},
-      {"type": "panel", "id": "group", "offset": [3, 6], "size": [610, 344], "children": [
+      {"type": "panel", "id": "group", "offset": [3, 6], "size": [675, 344], "children": [
         {"type": "panel", "id": "content", "size": [460, 344], "origin": [8, 8], "children": [
           {"type": "image", "id": "frame", "image": "fr_inven", "offset": [14, 16], "size": [449, 289]},
           {"type": "grid", "id": "bag", "valueFrom": "inventory", "offset": [14, 16], "size": [448, 288], "colors": {"unidentified": "#60FF60", "broken": "#FF5050"}},
@@ -14,7 +14,18 @@
           {"type": "button", "image": "buttawa1", "command": "page.awards", "offset": [300, 317], "size": [64, 32]},
           {"type": "button", "image": "buttexi1", "command": "close", "offset": [393, 317], "size": [64, 32]}
         ]},
-        {"type": "panel", "id": "dollPanel", "offset": [460, 0], "size": [150, 344], "origin": [482, 8], "children": [
+        {"type": "panel", "id": "tools", "offset": [460, 0], "size": [65, 344], "children": [
+          {"type": "stack", "offset": [-0.5, 16], "size": [61, 288], "children": [
+            {"type": "button", "image": "BUTTESC2", "engraving": "pack", "command": "bag.pack", "size": [61, 28]},
+            {"type": "button", "image": "BUTTESC2", "engraving": "give.1", "command": "bag.give.1", "visibleIf": "{give.1}", "offset": [0, 24], "size": [61, 28]},
+            {"type": "button", "image": "BUTTESC2", "engraving": "give.2", "command": "bag.give.2", "visibleIf": "{give.2}", "offset": [0, 24], "size": [61, 28]},
+            {"type": "button", "image": "BUTTESC2", "engraving": "give.3", "command": "bag.give.3", "visibleIf": "{give.3}", "offset": [0, 24], "size": [61, 28]},
+            {"type": "button", "image": "BUTTESC2", "engraving": "give.4", "command": "bag.give.4", "visibleIf": "{give.4}", "offset": [0, 24], "size": [61, 28]},
+            {"type": "button", "image": "BUTTESC2", "engraving": "identify", "command": "bag.identify", "offset": [0, 24], "size": [61, 28]},
+            {"type": "button", "image": "BUTTESC2", "engraving": "repair", "command": "bag.repair", "offset": [0, 24], "size": [61, 28]}
+          ]}
+        ]},
+        {"type": "panel", "id": "dollPanel", "offset": [525, 0], "size": [150, 344], "origin": [482, 8], "children": [
           {"type": "image", "id": "doll", "image": "backdoll", "offset": [482, 8], "size": [150, 344], "crop": [15, 22, 150, 312]},
           {"type": "bevel", "id": "dollEdge", "offset": [482, 8], "size": [150, 344], "thickness": 3, "concave": true},
           {"type": "image", "imageFrom": "doll.body", "offset": [495, 51], "natural": true},
@@ -34,8 +45,7 @@
           {"type": "image", "imageFrom": "doll.15.icon", "offsetFrom": "doll.15.at", "natural": true},
           {"type": "image", "imageFrom": "doll.2.icon", "offsetFrom": "doll.2.at", "natural": true},
           {"type": "image", "imageFrom": "doll.0.icon", "offsetFrom": "doll.0.at", "natural": true},
-          {"type": "image", "imageFrom": "doll.1.icon", "offsetFrom": "doll.1.at", "natural": true},
-          {"type": "button", "image": "BUTTESC2", "engraving": "pack", "command": "bag.pack", "offset": [487, 327], "size": [43.6, 20]}
+          {"type": "image", "imageFrom": "doll.1.icon", "offsetFrom": "doll.1.at", "natural": true}
         ]}
       ]}
     ]},

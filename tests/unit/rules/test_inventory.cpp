@@ -80,6 +80,25 @@ TEST_CASE("the bag takes items where they fit and gives them back") {
     CHECK(c.inventory[0] == 1);
 }
 
+TEST_CASE("giveBag moves a bag into another's, as much as fits") {
+    const auto one = [](const mm6r::rules::CharacterItem&) { return ItemShape{}; };
+    auto from = emptyCharacter();
+    auto to = emptyCharacter();
+    REQUIRE(putInBag(from, {.number = 7}, ItemShape{}, 0).has_value());
+    REQUIRE(putInBag(from, {.number = 8}, ItemShape{}, 15).has_value());
+    CHECK(mm6r::rules::giveBag(from, to, one) == 0);
+    CHECK(from.inventory[0] == 0);
+    CHECK(from.inventory[15] == 0);
+    CHECK(to.inventory[0] > 0);
+    CHECK(to.inventory[14] > 0); // the next free place, column by column
+    // A full bag takes nothing: it stays.
+    auto full = emptyCharacter();
+    full.inventory.fill(-1);
+    REQUIRE(putInBag(from, {.number = 9}, ItemShape{}, 0).has_value());
+    CHECK(mm6r::rules::giveBag(from, full, one) == 1);
+    CHECK(from.inventory[0] > 0);
+}
+
 TEST_CASE("slotFor follows the equip stat; rings take the first free ring") {
     mm6r::data::Item item;
     auto c = emptyCharacter();

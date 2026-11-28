@@ -250,6 +250,13 @@ private:
     [[nodiscard]] std::pair<const rules::CharacterItem*, std::size_t> bagItemPointed() const;
     // The character whose portrait is under the pointer.
     [[nodiscard]] std::optional<std::size_t> portraitAt() const;
+    // The level of `character`'s skill `key`; none if it has it not.
+    [[nodiscard]] rules::SkillLevel skillOf(const rules::Character& character, std::string_view key) const;
+    // The bag of the character shown into that of character `to`, as much as fits.
+    void giveAll(std::size_t to);
+    // Every item of the character shown identified, or repaired, by the best
+    // skill of the party.
+    void appraiseAll(bool repair);
     // The texts of the character window from the player's data (needs it open once).
     [[nodiscard]] ui::CharacterTexts characterTexts() const;
     // The item in the hand used on `character` (read from the exe: a right

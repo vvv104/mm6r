@@ -70,7 +70,8 @@ struct Node {
     std::string rim;
     std::string mark; // a round button's mark: "plus", "minus"; empty: none
     // An Image or Button of an oval icon of the original with our marks
-    // pressed in in place of its own (ui::pressedButton): "takeAll", "pack";
+    // pressed in in place of its own (ui::pressedButton): "takeAll", "pack",
+    // "give.1" to "give.4", "identify", "repair";
     // empty: not one. Its own mark is that of BUTTESC2.
     std::string engraving;
     // A Panel counts its children's offsets from `origin` (the paper doll

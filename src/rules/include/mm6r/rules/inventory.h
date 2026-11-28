@@ -46,6 +46,12 @@ std::optional<int> putInBag(Character& character, const CharacterItem& item, Ite
 // Whether it changed.
 bool packBag(Character& character, const std::function<ItemShape(const CharacterItem&)>& shapeOf);
 
+// Moves the items of `from`'s bag into `to`'s, column by column, each to
+// the first free place there (`findRoom`); what does not fit stays. How many
+// stayed.
+std::size_t giveBag(Character& from, Character& to,
+                    const std::function<ItemShape(const CharacterItem&)>& shapeOf);
+
 // Takes the item that covers `cell` out of the bag; it, or nullopt if the
 // cell is empty.
 std::optional<CharacterItem> takeFromBag(Character& character, std::size_t cell);

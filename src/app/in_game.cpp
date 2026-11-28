@@ -510,6 +510,16 @@ std::string InGame::windowTip() const {
         if (command == "bag.pack") {
             return strings.get("character.pack");
         }
+        if (command == "bag.identify" || command == "bag.repair") {
+            return strings.get(command == "bag.identify" ? "character.identifyAll" : "character.repairAll");
+        }
+        if (command && command->starts_with("bag.give.") && command->size() == 10) {
+            const auto n = static_cast<std::size_t>(command->back() - '1');
+            const auto& characters = m_world.roster().characters;
+            return n < characters.size()
+                       ? ui::filledPattern(strings.get("character.giveAll"), {characters[n].name})
+                       : std::string();
+        }
     } else if (m_shopView && (m_world.openedChest() != nullptr || m_world.house() != nullptr)) {
         // A chest's Take All and way out; a shop's box's way out.
         if (m_world.house() == nullptr && m_shopView->takeAllAt(m_pointer)) {
@@ -572,6 +582,76 @@ void InGame::drawTip(IVec2 viewport) {
     };
     const auto placed = ui::arrange(root, Vec2(0.0f), screen * scale, scale, bindings);
     m_partyPainter->draw(*m_canvas, placed, scale, m_characterWindow->strings(), bindings);
+}
+
+rules::SkillLevel InGame::skillOf(const rules::Character& character, std::string_view key) const {
+    const auto index = m_characterRules.skillIndex(key);
+    return index >= 0 && static_cast<std::size_t>(index) < character.skills.size()
+               ? character.skills[static_cast<std::size_t>(index)]
+               : rules::SkillLevel{};
+}
+
+void InGame::giveAll(std::size_t to) {
+    auto& characters = m_world.roster().characters;
+    if (to >= characters.size() || m_character >= characters.size() || to == m_character) {
+        return;
+    }
+    // The whole bag, as much as fits; with something left, "Pack is Full!" (the user's design).
+    if (rules::giveBag(characters[m_character], characters[to],
+                       [this](const rules::CharacterItem& item) { return itemShape(item); }) > 0) {
+        m_message = std::string(m_maps->text().at(kPackFullText));
+        m_messageSeconds = kMessageSeconds;
+    }
+}
+
+void InGame::appraiseAll(bool repair) {
+    auto& characters = m_world.roster().characters;
+    if (m_character >= characters.size() || !m_characterWindow) {
+        return;
+    }
+    // The items of the character shown, by the best skill of those of the
+    // party who can act, the items staying where they are, and the
+    // hirelings (the user's design); how many went and how many did not.
+    const auto key = repair ? std::string_view("repair") : std::string_view("identify");
+    std::vector<rules::SkillLevel> skills;
+    for (const auto& member : characters) {
+        if (rules::canAct(member, m_characterRules)) {
+            skills.push_back(skillOf(member, key));
+        }
+    }
+    const auto best = rules::bestSkill(m_appraisal, skills);
+    const auto hired = hirelingProfessions();
+    int done = 0;
+    int failed = 0;
+    for (auto& item : characters[m_character].items) {
+        const auto* kind = item.number != 0 ? m_maps->items().find(item.number) : nullptr;
+        if (kind == nullptr) {
+            continue;
+        }
+        if (!repair) {
+            if ((item.flags & rules::kIdentified) != 0) {
+                continue;
+            }
+            // Of no difficulty an item is known at once (the exe's).
+            if (kind->difficulty == 0 || rules::identifies(m_appraisal, kind->difficulty, best, hired)) {
+                item.flags |= rules::kIdentified;
+                done += kind->difficulty == 0 ? 0 : 1;
+            } else {
+                ++failed;
+            }
+        } else if ((item.flags & rules::kBroken) != 0) {
+            if (rules::repairs(m_appraisal, kind->difficulty, kind->equipStat, best, hired)) {
+                item.flags = rules::kIdentified; // repaired: known and whole (the exe's)
+                ++done;
+            } else {
+                ++failed;
+            }
+        }
+    }
+    m_message = ui::filledPattern(
+        m_characterWindow->strings().get(repair ? "character.repairedAll" : "character.identifiedAll"),
+        {std::to_string(done), std::to_string(failed)});
+    m_messageSeconds = kMessageSeconds;
 }
 
 ui::CharacterTexts InGame::characterTexts() const {
@@ -1940,6 +2020,10 @@ bool InGame::handleCharacterWindow(const platform::Event& event) {
                 // The bag laid anew to its left (the user's design).
                 (void)rules::packBag(m_world.roster().characters.at(m_character),
                                      [this](const rules::CharacterItem& item) { return itemShape(item); });
+            } else if (command->starts_with("bag.give.") && command->size() == 10) {
+                giveAll(static_cast<std::size_t>(command->back() - '1'));
+            } else if (*command == "bag.identify" || *command == "bag.repair") {
+                appraiseAll(*command == "bag.repair");
             } else {
                 m_characterWindow->command(*command);
             }
@@ -4072,6 +4156,16 @@ void InGame::draw(IVec2 viewport, IVec2 origin) {
         const auto& character = m_world.roster().characters.at(m_character);
         auto bindings = ui::characterBindings(m_characterRules, m_maps->items(), character,
                                               m_world.clock().date().year, texts, kLowPercent);
+        // give.<n>: the bag may go to character n, not the one shown.
+        bindings = [inner = std::move(bindings), shown = m_character,
+                    count = m_world.roster().characters.size()](
+                       std::string_view path) -> std::optional<std::string> {
+            if (path.size() == 6 && path.starts_with("give.") && path.back() >= '1' && path.back() <= '9') {
+                const auto n = static_cast<std::size_t>(path.back() - '1');
+                return n < count && n != shown ? std::string("1") : std::string();
+            }
+            return inner(path);
+        };
         // The item in the hand follows the pointer.
         if (m_held) {
             const auto* kind = m_maps->items().find(m_held->number);

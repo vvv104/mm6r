@@ -95,6 +95,22 @@ Result<AppraisalRules> loadAppraisalRules(const std::filesystem::path& file) {
     return parseAppraisalRules(text.value(), file.generic_string());
 }
 
+SkillLevel bestSkill(const AppraisalRules& rules, std::span<const SkillLevel> skills) noexcept {
+    const auto worth = [&](SkillLevel skill) {
+        if (skill.mastery == Mastery::None || skill.level <= 0) {
+            return 0;
+        }
+        return skill.level * rules.byMastery.at(static_cast<std::size_t>(skill.mastery) - 1);
+    };
+    SkillLevel best{};
+    for (const auto skill : skills) {
+        if (worth(skill) > worth(best)) {
+            best = skill;
+        }
+    }
+    return best;
+}
+
 bool identifies(const AppraisalRules& rules, int difficulty, SkillLevel skill,
                 std::span<const std::uint32_t> hired) noexcept {
     const bool hiredOne = std::ranges::any_of(hired, [&](std::uint32_t profession) {

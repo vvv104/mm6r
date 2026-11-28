@@ -13,6 +13,8 @@
 #include <format>
 #include <numbers>
 #include <string>
+#include <string_view>
+#include <utility>
 
 namespace mm6r::ui {
 
@@ -71,15 +73,28 @@ const render::Texture* Painter::icon(const std::string& name, bool colorKey, boo
 }
 
 const render::Texture* Painter::pressed(const Node& node) {
-    const auto key = std::format("#pressed:{}:{}:{}", node.image, node.engraving, kPressedScale);
+    const auto key =
+        std::format("#pressed{}:{}:{}:{}", kPressedVersion, node.image, node.engraving, kPressedScale);
     auto found = m_icons.find(key);
     if (found == m_icons.end()) {
         const auto image = m_catalog->made().get(key, [&] {
             auto button = m_catalog->icon(node.image, true);
-            if (!button || (node.engraving != "takeAll" && node.engraving != "pack")) {
+            constexpr std::array<std::pair<std::string_view, Engraving>, 8> kNames{{
+                {"takeAll", Engraving::TakeAll},
+                {"pack", Engraving::Pack},
+                {"give.1", Engraving::Give1},
+                {"give.2", Engraving::Give2},
+                {"give.3", Engraving::Give3},
+                {"give.4", Engraving::Give4},
+                {"identify", Engraving::Identify},
+                {"repair", Engraving::Repair},
+            }};
+            const auto named = std::ranges::find(kNames, std::string_view(node.engraving),
+                                                 &std::pair<std::string_view, Engraving>::first);
+            if (!button || named == kNames.end()) {
                 return core::Image();
             }
-            const auto which = node.engraving == "pack" ? Engraving::Pack : Engraving::TakeAll;
+            const auto which = named->second;
             const Vec2 size(static_cast<float>(button.value().width()),
                             static_cast<float>(button.value().height()));
             return pressedButton(button.value(), kExitOvalMark, engraving(which, size), kPressedScale);

@@ -58,10 +58,12 @@ struct PressedShape {
 };
 
 // The marks of our own pressed buttons (06), for a button `size` pixels big:
-// Take All a pointed sword, a shield and an arrow to the right; Pack a frame
-// in the middle, a sword, an axe and a sword one above another against its
-// left, a spear of its height beside them, the rest of it empty.
-enum class Engraving : std::uint8_t { TakeAll, Pack };
+// Take All a pointed sword, a shield and a hollow arrow to the right; Pack a
+// frame, a sword over an axe against its left and an arrow up of its height
+// beside them, the rest of it empty; Give1 to Give4 a hollow arrow and the
+// number of whom the bag goes to; Identify a magnifying glass at 45 degrees;
+// Repair a hammer at 45 degrees over the top of an anvil.
+enum class Engraving : std::uint8_t { TakeAll, Pack, Give1, Give2, Give3, Give4, Identify, Repair };
 [[nodiscard]] std::vector<PressedShape> engraving(Engraving which, Vec2 size);
 
 // The door and arrow of the original's exit oval BUTTESC2: left, top, right,
@@ -69,14 +71,17 @@ enum class Engraving : std::uint8_t { TakeAll, Pack };
 inline constexpr std::array<u32, 4> kExitOvalMark{18, 4, 40, 26};
 // How many times the original's pixels a pressed button is made.
 inline constexpr u32 kPressedScale = 4;
+// The version of the pressed buttons' drawing, in the keys of the made
+// images: a new one makes them anew (raise it on any change of the marks).
+inline constexpr int kPressedVersion = 3;
 
 // One of the original's oval buttons with marks of ours pressed into its
-// copper (06), `scale` times its pixels: where `button` is transparent its
-// row's nearest colour, its own mark (within `area`) wiped, each row from
-// the colour left of the area to the colour right of it, all of it kept to
-// the ellipse inscribed in it; `shapes` pressed in, their floor dark, their
-// edge darker, their wall at the upper left, in the shadow of the light from
-// there, darkest.
+// copper (06), `scale` times its pixels, each of them `scale` square (its
+// stepped edge and its copper as the original's): its own mark (within
+// `area`) wiped, each row from the colour left of the area to the colour
+// right of it (where `button` is transparent its row's nearest colour);
+// `shapes` pressed in smooth, their floor dark, their edge darker, their
+// wall at the upper left, in the shadow of the light from there, darkest.
 [[nodiscard]] core::Image pressedButton(const core::Image& button, std::array<u32, 4> area,
                                         std::span<const PressedShape> shapes, u32 scale);
 

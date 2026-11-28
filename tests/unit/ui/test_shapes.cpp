@@ -122,7 +122,7 @@ TEST_CASE("tubeRows: the rows a tube covers, its ends included") {
     CHECK(bottom30 == doctest::Approx((50.0f + (45.0f * 0.5f) + 5.0f) / 100.0f));
 }
 
-TEST_CASE("pressedButton: the old mark wiped, the shapes pressed in dark, kept to the ellipse") {
+TEST_CASE("pressedButton: the old mark wiped, the shapes pressed in dark, the button's own pixels and edge") {
     // A grey button 12 x 8, transparent at its left column, the old mark dark in 3..8 x 2..6.
     mm6r::core::Image button(12, 8);
     for (auto& p : button.pixels()) {
@@ -143,10 +143,11 @@ TEST_CASE("pressedButton: the old mark wiped, the shapes pressed in dark, kept t
     const auto made = mm6r::ui::pressedButton(button, {3, 2, 8, 6}, shapes, 4);
     REQUIRE(made.width() == 48);
     REQUIRE(made.height() == 32);
-    CHECK(made.at(0, 0).a == 0);     // outside the ellipse
+    CHECK(made.at(3, 16).a == 0); // its transparent column, 4 wide
+    CHECK(made.at(4, 16).a == 255);
     CHECK(made.at(24, 16).a == 255); // its middle
     CHECK(made.at(22, 16).r == 100); // the old mark wiped
-    CHECK(made.at(4, 16).r == 100);  // the transparent column the copper of its row
+    CHECK(made.at(4, 16).r == 100);
     // The floor of the square dark, its upper left wall darkest; the hole the copper.
     CHECK(made.at(41, 20).r < 20);
     CHECK(made.at(33, 9).r <= made.at(41, 20).r);

@@ -1,7 +1,12 @@
 {
   "character": {
+    "giveAll": "Give All to %s",
+    "identifiedAll": "Identified: %d, failed: %d",
+    "identifyAll": "Identify All",
     "notAvailable": "N/A",
-    "pack": "Arrange Items"
+    "pack": "Arrange Items",
+    "repairAll": "Repair All",
+    "repairedAll": "Repaired: %d, failed: %d"
   },
   "chest": {
     "takeAll": "Take All"
