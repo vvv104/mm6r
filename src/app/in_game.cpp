@@ -155,6 +155,14 @@ constexpr std::size_t kNoSpellSkillText = 381;
 constexpr float kFrameHeight = 480.0f;
 // npctext.txt: a guild to one who is not of it.
 constexpr std::size_t kNotMemberTalk = 172;
+// Joining a guild, npctext.txt (read from the exe): a guild's offer from
+// 138, its choice "Join the ... Guild for N gold" from 155; already a member,
+// not enough gold, not in one's condition.
+constexpr std::size_t kMembershipOfferTalk = 138;
+constexpr std::size_t kMembershipJoinTalk = 155;
+constexpr std::size_t kAlreadyMemberTalk = 137;
+constexpr std::size_t kNoGoldTalk = 260;
+constexpr std::size_t kNoConditionTalk = 264;
 // GLOBAL.TXT: a guild's lessons (read from the exe): "Skill Cost: %lu", "Seek
 // knowledge elsewhere %s the %s", "I can offer you nothing further.", "%s is
 // in no condition to %s" with "do anything", and what the exe puts between.
@@ -852,6 +860,7 @@ std::string InGame::buildingHint(const game::World::Building& building) const {
     // A quest's topic light blue, a teacher's light yellow (the user's design).
     constexpr u32 kQuest = 0x9FD8FFFF;
     constexpr u32 kTeacher = 0xFFF29FFF;
+    constexpr u32 kJoin = 0xA8F0A0FF; // a guild's joining: as the guilds
     std::string hint = houseColoured(building.hint, building.house);
     if (!building.house || !m_world.visited(*building.house)) {
         return hint;
@@ -868,6 +877,8 @@ std::string InGame::buildingHint(const game::World::Building& building) const {
             }
             if (rules::teacherTopic(m_trade, topic)) {
                 topics += (topics.empty() ? "" : ", ") + ui::coloured(title, kTeacher);
+            } else if (rules::membershipTopic(m_trade, topic)) {
+                topics += (topics.empty() ? "" : ", ") + ui::coloured(title, kJoin);
             } else if (m_world.questTopic(topic)) {
                 topics += (topics.empty() ? "" : ", ") + ui::coloured(title, kQuest);
             }
@@ -2524,6 +2535,11 @@ std::vector<InGame::Choice> InGame::choices() const {
         return list;
     }
     const auto& npc = *people[person].npc;
+    // Asked about joining a guild: joining, or why not (read from the exe).
+    if (m_membership && m_membership->npc == npc.number) {
+        list.push_back({.label = membershipChoice().first, .joinGuild = true});
+        return list;
+    }
     // Asked to join: more of what they do, if they say, and Hire.
     if (m_joining == npc.number) {
         const auto* profession = m_maps->professions().find(npc.profession);
@@ -2546,10 +2562,60 @@ std::vector<InGame::Choice> InGame::choices() const {
 }
 
 bool InGame::askedToJoin() const {
-    return m_streetJoining || m_joining != 0;
+    return m_streetJoining || m_joining != 0 || m_membership.has_value();
+}
+
+std::pair<std::string, bool> InGame::membershipChoice() const {
+    const auto topic = m_membership ? rules::membershipTopic(m_trade, m_membership->event) : std::nullopt;
+    const auto& talk = m_maps->talk().strings;
+    const auto spoken = [&talk](std::size_t line) { return line < talk.size() ? talk[line] : std::string(); };
+    const auto& characters = m_world.roster().characters;
+    if (!topic || m_world.selected() >= characters.size()) {
+        return {std::string(), false};
+    }
+    // The selected character must be able to act and not yet a member; the
+    // party must have the price (read from the exe).
+    const auto& character = characters[m_world.selected()];
+    if (!rules::canAct(character, m_characterRules)) {
+        return {spoken(kNoConditionTalk), false};
+    }
+    if (character.hasAward(static_cast<std::size_t>(topic->award))) {
+        return {spoken(kAlreadyMemberTalk), false};
+    }
+    if (m_world.roster().gold < topic->price) {
+        return {spoken(kNoGoldTalk), false};
+    }
+    return {spoken(kMembershipJoinTalk + topic->guild), true};
+}
+
+void InGame::joinGuild() {
+    if (!m_membership || !membershipChoice().second) {
+        return;
+    }
+    const auto topic = rules::membershipTopic(m_trade, m_membership->event);
+    if (!topic) {
+        return;
+    }
+    // Paid once, every character a member, the offer gone from who made it
+    // (read from the exe).
+    auto& party = m_world.roster();
+    party.gold -= topic->price;
+    for (auto& character : party.characters) {
+        character.giveAward(static_cast<std::size_t>(topic->award));
+    }
+    if (const auto* npc = m_maps->npcs().find(m_membership->npc)) {
+        const auto topics = m_world.topicsOf(*npc);
+        for (std::size_t slot = 0; slot < topics.size(); ++slot) {
+            if (topics[slot] == m_membership->event) {
+                m_world.setTopic(npc->number, slot, 0);
+            }
+        }
+    }
+    backFromJoining();
 }
 
 void InGame::backFromJoining() {
+    m_membership.reset();
     m_streetJoining = false;
     m_joining = 0;
     m_joinBenefit = false;
@@ -3482,7 +3548,20 @@ void InGame::pick(const Choice& choice) {
         m_shopMode = choice.shop;
         return;
     }
-    if (const auto topic = rules::teacherTopic(m_trade, choice.event); topic && choice.journey == nullptr) {
+    if (choice.joinGuild) {
+        joinGuild();
+    } else if (const auto join = rules::membershipTopic(m_trade, choice.event);
+               join && choice.journey == nullptr && talkingTo() != Choice::kNobody &&
+               persons()[talkingTo()].npc != nullptr) {
+        // Asked about joining: their offer, then joining or why not (read from the exe).
+        const auto& talk = m_maps->talk().strings;
+        const auto line = kMembershipOfferTalk + join->guild;
+        m_membership = Membership{.npc = persons()[talkingTo()].npc->number, .event = choice.event};
+        m_choice = 0;
+        m_message = line < talk.size() ? talk[line] : std::string();
+        m_messageSeconds = kTalkSeconds;
+    } else if (const auto topic = rules::teacherTopic(m_trade, choice.event);
+               topic && choice.journey == nullptr) {
         teach(choice.event, *topic);
     } else if (choice.train) {
         trainSelected();
@@ -3960,6 +4039,7 @@ core::Result<void> InGame::update(float seconds) {
     }
     if (const auto* house = m_world.house(); house == nullptr) {
         m_joining = 0;
+        m_membership.reset();
         m_streetJoining = false;
         m_shopMode = ShopMode::None;
         m_houseScreen.reset();

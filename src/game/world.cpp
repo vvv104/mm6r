@@ -214,16 +214,7 @@ private:
     }
 
     void setNpcTopic(const data::EvtNpcTopic& topic) {
-        constexpr std::size_t kSlots = 3;
-        if (topic.slot >= kSlots) {
-            return;
-        }
-        const auto* npc = m_world->m_maps->npcs().find(topic.npc);
-        if (npc == nullptr) {
-            return;
-        }
-        auto [entry, added] = m_world->m_npcTopics.try_emplace(topic.npc, npc->events);
-        entry->second[topic.slot] = topic.event;
+        m_world->setTopic(topic.npc, topic.slot, topic.event);
     }
 
     void setDoorState(std::uint8_t id, std::uint8_t state) {
@@ -1596,6 +1587,16 @@ void World::talkToHireling(std::size_t place) {
     m_hirelingHouse = {};
     m_hirelingHouse.number = kHirelingTalk;
     m_hirelingHouse.name = hired->name;
+}
+
+void World::setTopic(std::uint32_t npc, std::size_t slot, std::uint32_t event) {
+    constexpr std::size_t kSlots = 3;
+    const auto* found = m_maps->npcs().find(npc);
+    if (slot >= kSlots || found == nullptr) {
+        return;
+    }
+    auto [entry, added] = m_npcTopics.try_emplace(npc, found->events);
+    entry->second[slot] = event;
 }
 
 std::array<std::uint32_t, 3> World::topicsOf(const data::Npc& npc) const {

@@ -643,6 +643,11 @@ TEST_CASE("World keeps the quest bits, items, gold and topics events change") {
     CHECK(world.hasAutonote(4));
     CHECK_FALSE(world.hasAutonote(5));
     CHECK(world.topicsOf(janice) == std::array<std::uint32_t, 3>{5, 0, 9});
+    // A topic taken off by the game itself (a guild joined), as SetNpcTopic does.
+    world.setTopic(janice.number, 2, 0);
+    CHECK(world.topicsOf(janice) == std::array<std::uint32_t, 3>{5, 0, 0});
+    world.setTopic(janice.number, 3, 7); // no fourth slot
+    CHECK(world.topicsOf(janice) == std::array<std::uint32_t, 3>{5, 0, 0});
     // Maria moved into the hall.
     const auto people = world.people();
     REQUIRE(people.size() == 2);

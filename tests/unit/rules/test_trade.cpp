@@ -184,6 +184,22 @@ TEST_CASE("trade: teachers make a skill Expert from level 4 for its price") {
     CHECK(teacherOffer(rules, asking({.level = 4, .mastery = Mastery::Basic}), topic(214)).cost == 2000);
 }
 
+TEST_CASE("trade: the topics of joining a guild, its price and award, read from the exe") {
+    const auto rules = mm6Trade();
+    // 381 Elemental Guild Membership, 383 Buccaneer's Lair, 397 Dark Guild.
+    const auto elemental = mm6r::rules::membershipTopic(rules, 381);
+    REQUIRE(elemental.has_value());
+    CHECK(elemental.value_or(mm6r::rules::MembershipTopic{}).guild == 0);
+    CHECK(elemental.value_or(mm6r::rules::MembershipTopic{}).price == 100);
+    CHECK(elemental.value_or(mm6r::rules::MembershipTopic{}).award == 64); // Joined the Elemental Guild
+    CHECK(mm6r::rules::membershipTopic(rules, 383).value_or(mm6r::rules::MembershipTopic{}).price == 25);
+    const auto dark = mm6r::rules::membershipTopic(rules, 397).value_or(mm6r::rules::MembershipTopic{});
+    CHECK(dark.price == 1000);
+    CHECK(dark.award == 80); // Joined the Dark Guild
+    CHECK_FALSE(mm6r::rules::membershipTopic(rules, 380).has_value());
+    CHECK_FALSE(mm6r::rules::membershipTopic(rules, 398).has_value());
+}
+
 TEST_CASE("trade: what Master needs, read from the exe") {
     const auto rules = mm6Trade();
     using mm6r::rules::TeacherOffer;

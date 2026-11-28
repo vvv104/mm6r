@@ -84,6 +84,13 @@ struct TradeRules {
     // `firstTeacherTopic` on, two a skill of `teacherSkills` (Expert, Master).
     std::uint32_t firstTeacherTopic = 0;
     std::vector<std::string> teacherSkills;
+    // Joining guilds (read from the exe): the topics from
+    // `firstMembershipTopic` on, a guild each, offer it for its price of
+    // `membershipPrices`; joining gives every character of the party the
+    // award `firstMembershipAward` + the guild's place.
+    std::uint32_t firstMembershipTopic = 0;
+    int firstMembershipAward = 0;
+    std::vector<int> membershipPrices;
     // What guilds teach (read from the exe): by house, its skills and, for a
     // guild whose kind has none (rules/shop.h), the award a character needs
     // to study there. A lesson costs `guildLessonCosts` by the type of the
@@ -174,6 +181,15 @@ struct TeacherTopic {
     Mastery mastery = Mastery::Expert;
 };
 [[nodiscard]] std::optional<TeacherTopic> teacherTopic(const TradeRules& rules, std::uint32_t event) noexcept;
+
+// The guild topic `event` offers to join: its place (from 0), price and award.
+struct MembershipTopic {
+    std::size_t guild = 0;
+    int price = 0;
+    int award = 0;
+};
+[[nodiscard]] std::optional<MembershipTopic> membershipTopic(const TradeRules& rules,
+                                                             std::uint32_t event) noexcept;
 
 // What a teacher weighs of the one who asks to be taught.
 struct TeacherAsker {

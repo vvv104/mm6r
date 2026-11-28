@@ -417,6 +417,8 @@
       "learning": {"cost": 5000, "level": 7, "statistic": {"intellect": 30}}
     },
     "firstTopic": 200,
+    "membership": {"firstTopic": 381, "firstAward": 64,
+                   "prices": [100, 100, 25, 50, 50, 25, 50, 50, 50, 50, 50, 50, 50, 50, 50, 1000, 1000]},
     "skills": ["staff", "sword", "dagger", "axe", "spear", "bow", "mace", "blaster", "shield", "leather", "chain",
                "plate", "fire", "air", "water", "earth", "spirit", "mind", "body", "light", "dark", "identify",
                "merchant", "repair", "bodybuilding", "meditation", "perception", "diplomacy", "disarmtraps", "learning"]

@@ -309,6 +309,27 @@ Result<void> readTeachers(const nlohmann::json& root, std::string_view source, T
         return first.error();
     }
     out.firstTeacherTopic = static_cast<std::uint32_t>(first.value());
+    const auto membership = objectAt(*teachers.value(), "membership", at + "teachers.");
+    if (!membership) {
+        return membership.error();
+    }
+    const auto firstJoin = wholeAt(*membership.value(), "firstTopic", 1, at + "teachers.membership");
+    if (!firstJoin) {
+        return firstJoin.error();
+    }
+    out.firstMembershipTopic = static_cast<std::uint32_t>(firstJoin.value());
+    const auto firstAward = wholeAt(*membership.value(), "firstAward", 0, at + "teachers.membership");
+    if (!firstAward) {
+        return firstAward.error();
+    }
+    out.firstMembershipAward = firstAward.value();
+    const auto prices = membership.value()->find("prices");
+    if (prices == membership.value()->end() || !prices->is_array() || prices->empty() ||
+        !std::ranges::all_of(
+            *prices, [](const nlohmann::json& p) { return p.is_number_integer() && p.get<int>() >= 0; })) {
+        return makeError("an array of whole numbers from 0 is required", at + "teachers.membership.prices");
+    }
+    out.membershipPrices = prices->get<std::vector<int>>();
     const auto skills = teachers.value()->find("skills");
     if (skills == teachers.value()->end() || !skills->is_array()) {
         return makeError("an array of skill keys is required", at + "teachers.skills");
@@ -472,6 +493,19 @@ std::optional<TeacherTopic> teacherTopic(const TradeRules& rules, std::uint32_t 
     }
     return TeacherTopic{.skill = rules.teacherSkills[index / 2],
                         .mastery = index % 2 == 0 ? Mastery::Expert : Mastery::Master};
+}
+
+std::optional<MembershipTopic> membershipTopic(const TradeRules& rules, std::uint32_t event) noexcept {
+    if (event < rules.firstMembershipTopic || rules.firstMembershipTopic == 0) {
+        return std::nullopt;
+    }
+    const std::size_t guild = event - rules.firstMembershipTopic;
+    if (guild >= rules.membershipPrices.size()) {
+        return std::nullopt;
+    }
+    return MembershipTopic{.guild = guild,
+                           .price = rules.membershipPrices[guild],
+                           .award = rules.firstMembershipAward + static_cast<int>(guild)};
 }
 
 TeacherOffer teacherOffer(const TradeRules& rules, const TeacherAsker& asker, TeacherTopic topic) {

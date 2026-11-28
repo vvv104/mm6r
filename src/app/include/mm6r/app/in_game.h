@@ -185,6 +185,7 @@ private:
         // threatening or bribing one who refuses; their news.
         enum class Street : std::uint8_t { None, Beg, Threat, Bribe, News };
         Street street = Street::None;
+        bool joinGuild = false; // else joining the guild offered (rules::MembershipTopic)
     };
     [[nodiscard]] std::vector<Choice> choices() const;
     // In a training hall: what it offers the selected character, its text,
@@ -434,7 +435,17 @@ private:
     // Row `row` of npcBTB.txt in their column, its fields filled.
     [[nodiscard]] std::string streetSays(int row) const;
     void streetWay(Choice::Street way);
-    std::uint32_t m_joining = 0;                        // the one asked to join (NPCdata.txt), 0 none
+    std::uint32_t m_joining = 0; // the one asked to join (NPCdata.txt), 0 none
+    // Asked about joining a guild: who offers it (NPCdata.txt) and the topic.
+    struct Membership {
+        std::uint32_t npc = 0;
+        std::uint32_t event = 0;
+    };
+    std::optional<Membership> m_membership;
+    // What may be said of joining the guild offered: the choice's words
+    // (read from the exe) and whether joining may be done.
+    [[nodiscard]] std::pair<std::string, bool> membershipChoice() const;
+    void joinGuild();
     bool m_streetJoining = false;                       // one of the street asked to join
     bool m_joinBenefit = false;                         // and what they do shown rather than their words
     std::uint32_t m_offeredTopic = 0;                   // the teacher's topic whose offer was said

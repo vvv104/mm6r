@@ -432,6 +432,9 @@ public:
     // The events `npc` talks about: theirs in NPCdata.txt as events changed
     // them (SetNpcTopic); 0 for none.
     [[nodiscard]] std::array<std::uint32_t, 3> topicsOf(const data::Npc& npc) const;
+    // Sets topic slot `slot` (0 to 2) of NPC `npc` to `event` (0 none), as
+    // SetNpcTopic does.
+    void setTopic(std::uint32_t npc, std::size_t slot, std::uint32_t event);
     // The title of topic `event` (npctopic.txt).
     [[nodiscard]] std::string_view topic(std::uint32_t event) const;
     // Talks about topic `event`: runs that event of global.evt, whose
