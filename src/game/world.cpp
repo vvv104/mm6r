@@ -83,9 +83,10 @@ constexpr std::uint8_t kDoorToggle = 2;
 } // namespace
 
 // What the world does for the events of its map. It keeps the variables of
-// the whole party (data::EvtVariable); those of the characters, their skills
-// and the choice of one come with the party (M7): until then their tests
-// fail and their changes are dropped.
+// the whole party (data::EvtVariable) and changes the base values of the
+// selected character; the other variables of the characters, their skills
+// and the choice of one are still to come: their tests fail and their
+// changes are dropped.
 class WorldEvents final : public EventHost {
 public:
     WorldEvents(World& world, const std::vector<std::string>& strings, std::uint16_t event)
@@ -112,6 +113,9 @@ public:
             if (const auto topic = data::npcTopicOf(step)) {
                 setNpcTopic(*topic);
             }
+            break;
+        case data::EvtOp::ChangeEvent:
+            m_world->changeDecorationEvent(uint32At(step, 0));
             break;
         case data::EvtOp::MoveNpc:
             if (const auto move = data::npcMoveOf(step)) {
@@ -165,6 +169,9 @@ public:
         case data::EvtVariable::Gold:
             return world.m_party.gold >= value;
         default:
+            if (const auto* base = baseValue(variable)) {
+                return *base >= value;
+            }
             return false;
         }
     }
@@ -194,6 +201,15 @@ public:
             }
             break;
         default:
+            if (auto* base = baseValue(variable)) {
+                if (how == Change::Add) {
+                    *base += value;
+                } else if (how == Change::Subtract) {
+                    *base -= value;
+                } else {
+                    *base = value;
+                }
+            }
             break;
         }
     }
@@ -204,6 +220,49 @@ public:
     std::size_t random(std::size_t /*count*/) override { return 0; }
 
 private:
+    // The base value variable `variable` names of the selected character;
+    // null if it names none (data::EvtVariable).
+    int* baseValue(std::uint8_t variable) {
+        auto& characters = m_world->m_party.characters;
+        if (m_world->m_selected >= characters.size()) {
+            return nullptr;
+        }
+        auto& character = characters[m_world->m_selected];
+        using rules::Statistic;
+        const auto statistic = [&character](Statistic which) {
+            return &character.statistics.at(static_cast<std::size_t>(which));
+        };
+        // The resistances as saves keep them: fire, cold, electricity, poison, magic.
+        switch (static_cast<data::EvtVariable>(variable)) {
+        case data::EvtVariable::MightBase:
+            return statistic(Statistic::Might);
+        case data::EvtVariable::IntellectBase:
+            return statistic(Statistic::Intellect);
+        case data::EvtVariable::PersonalityBase:
+            return statistic(Statistic::Personality);
+        case data::EvtVariable::EnduranceBase:
+            return statistic(Statistic::Endurance);
+        case data::EvtVariable::SpeedBase:
+            return statistic(Statistic::Speed);
+        case data::EvtVariable::AccuracyBase:
+            return statistic(Statistic::Accuracy);
+        case data::EvtVariable::LuckBase:
+            return statistic(Statistic::Luck);
+        case data::EvtVariable::FireResistanceBase:
+            return character.resistances.data();
+        case data::EvtVariable::ColdResistanceBase:
+            return &character.resistances.at(1);
+        case data::EvtVariable::ElectricityResistanceBase:
+            return &character.resistances.at(2);
+        case data::EvtVariable::PoisonResistanceBase:
+            return &character.resistances.at(3);
+        case data::EvtVariable::MagicResistanceBase:
+            return &character.resistances.at(4);
+        default:
+            return nullptr;
+        }
+    }
+
     // A set of bits: Add and Set set bit `value`, Subtract clears it.
     static void mark(std::set<std::int32_t>& bits, Change how, std::int32_t value) {
         if (how == Change::Subtract) {
@@ -379,6 +438,7 @@ Result<void> World::load(std::string_view file, std::optional<Placement> placeme
              .sector = object.sector > 0 ? static_cast<std::size_t>(object.sector) : 0});
     }
     ++m_groundChanges;
+    fillDecorations();
     makeStreetPeople();
     m_chests.clear();
     m_chestKinds.clear();
@@ -436,13 +496,19 @@ struct Pick {
     std::uint16_t event = 0;
     std::optional<std::size_t> item;
     std::optional<std::size_t> monster;
+    std::optional<std::size_t> decoration;
 };
 
 void consider(std::optional<Pick>& best, std::optional<float> distance, std::uint16_t event,
               std::optional<std::size_t> item = std::nullopt,
-              std::optional<std::size_t> monster = std::nullopt) {
+              std::optional<std::size_t> monster = std::nullopt,
+              std::optional<std::size_t> decoration = std::nullopt) {
     if (distance && (!best || *distance < best->distance)) {
-        best = Pick{.distance = *distance, .event = event, .item = item, .monster = monster};
+        best = Pick{.distance = *distance,
+                    .event = event,
+                    .item = item,
+                    .monster = monster,
+                    .decoration = decoration};
     }
 }
 
@@ -479,10 +545,13 @@ bool rayMeetsBox(Vec3 low, Vec3 high, Vec3 eye, Vec3 direction, float distance) 
 }
 
 void considerDecorations(std::optional<Pick>& best, std::span<const data::BlvDecoration> decorations,
-                         const data::DecorationList& kinds, Vec3 eye, Vec3 direction, float reach) {
-    for (const auto& decoration : decorations) {
+                         const data::DecorationList& kinds, const std::set<std::size_t>& gone, Vec3 eye,
+                         Vec3 direction, float reach) {
+    for (std::size_t index = 0; index < decorations.size(); ++index) {
+        const auto& decoration = decorations[index];
         const auto* kind = kinds.find(decoration.name);
-        if (kind == nullptr || kind->radius == 0 || (kind->flags & data::DecorationDesc::kMarker) != 0) {
+        if (kind == nullptr || kind->radius == 0 || (kind->flags & data::DecorationDesc::kMarker) != 0 ||
+            gone.contains(index)) {
             continue;
         }
         const Vec3 base(static_cast<float>(decoration.position[0]),
@@ -491,7 +560,7 @@ void considerDecorations(std::optional<Pick>& best, std::span<const data::BlvDec
         consider(best,
                  rayCylinder(base, static_cast<float>(kind->radius), static_cast<float>(kind->height), eye,
                              direction, reach),
-                 decoration.event());
+                 decoration.event(), std::nullopt, std::nullopt, index);
     }
 }
 
@@ -525,7 +594,8 @@ World::Target World::targetAlong(Vec3 eye, Vec3 direction, float distance, float
             }
             consider(best, rayPolygon(points, normalOf(face.normal), eye, direction, distance), event);
         }
-        considerDecorations(best, geometry.decorations, m_maps->decorations(), eye, direction, distance);
+        considerDecorations(best, geometry.decorations, m_maps->decorations(), m_goneDecorations, eye,
+                            direction, distance);
     } else if (const auto* outdoorMap = outdoor(); outdoorMap != nullptr) {
         const auto& geometry = outdoorMap->geometry;
         for (std::size_t m = 0; m < geometry.models.size(); ++m) {
@@ -548,7 +618,8 @@ World::Target World::targetAlong(Vec3 eye, Vec3 direction, float distance, float
                          clickable ? static_cast<std::uint16_t>(face.event) : std::uint16_t{0});
             }
         }
-        considerDecorations(best, geometry.decorations, m_maps->decorations(), eye, direction, distance);
+        considerDecorations(best, geometry.decorations, m_maps->decorations(), m_goneDecorations, eye,
+                            direction, distance);
         // The ground hides what is behind a hill.
         consider(best, rayTerrain(geometry, eye, direction, distance), 0);
     }
@@ -586,7 +657,11 @@ World::Target World::targetAlong(Vec3 eye, Vec3 direction, float distance, float
     if (!best) {
         return {};
     }
-    return {.event = best->event, .item = best->item, .monster = best->monster, .distance = best->distance};
+    return {.event = best->event,
+            .item = best->item,
+            .monster = best->monster,
+            .decoration = best->decoration,
+            .distance = best->distance};
 }
 
 std::span<const data::DlvMonster> World::monsters() const {
@@ -673,11 +748,95 @@ bool World::act(Vec3 eye, Vec3 direction, float reach) {
         take({.number = item});
         return true;
     }
+    // A decoration holding something runs the event of global.evt its
+    // content names, for it (read from the exe).
+    if (target.event == 0 && target.decoration) {
+        if (const auto event = decorationEvent(*target.decoration); event && *event <= 0xFFFFU) {
+            m_actingDecoration = target.decoration;
+            run(m_maps->talk(), static_cast<std::uint16_t>(*event));
+            m_actingDecoration.reset();
+            return true;
+        }
+    }
     if (target.event == 0) {
         return false;
     }
     runEvent(target.event);
     return true;
+}
+
+void World::setDecorationContents(rules::DecorationContents contents) {
+    m_decorationContents = std::move(contents);
+    fillDecorations();
+}
+
+std::span<const data::BlvDecoration> World::decorationsHere() const {
+    if (const auto* map = indoor()) {
+        return map->geometry.decorations;
+    }
+    if (const auto* land = outdoor()) {
+        return land->geometry.decorations;
+    }
+    return {};
+}
+
+void World::fillDecorations() {
+    // In the map's order, those of the kinds that hold something without an
+    // event of their own take the slots one by one, as many as there are;
+    // each its content by a roll of 0 to 99 (read from the exe).
+    constexpr int kRolls = 100;
+    const auto decorations = decorationsHere();
+    const auto kinds = m_maps->decorations().entries();
+    m_decorationSlots.assign(decorations.size(), std::nullopt);
+    m_decorationValues.assign(m_decorationContents.slots, 0);
+    m_goneDecorations.clear();
+    ++m_decorationChanges;
+    std::size_t next = 0;
+    for (std::size_t index = 0; index < decorations.size() && next < m_decorationContents.slots; ++index) {
+        const auto& decoration = decorations[index];
+        const auto* desc = decoration.event() == 0 ? m_maps->decorations().find(decoration.name) : nullptr;
+        const auto* kind = desc != nullptr
+                               ? m_decorationContents.kindOf(static_cast<std::uint16_t>(desc - kinds.data()))
+                               : nullptr;
+        if (kind == nullptr) {
+            continue;
+        }
+        const int roll = std::uniform_int_distribution<int>(0, kRolls - 1)(m_random);
+        const int spread = std::uniform_int_distribution<int>(0, kRolls - 1)(m_random);
+        m_decorationSlots[index] = next;
+        m_decorationValues[next] = static_cast<std::uint8_t>(rules::startingContent(*kind, roll, spread));
+        ++next;
+    }
+}
+
+std::optional<std::uint32_t> World::decorationEvent(std::size_t decoration) const {
+    if (decoration >= m_decorationSlots.size() || !m_decorationSlots[decoration] ||
+        m_goneDecorations.contains(decoration)) {
+        return std::nullopt;
+    }
+    const auto value = m_decorationValues[*m_decorationSlots[decoration]];
+    if (value == 0) {
+        return std::nullopt;
+    }
+    return static_cast<std::uint32_t>(m_decorationContents.firstEvent) + value;
+}
+
+void World::changeDecorationEvent(std::uint32_t event) {
+    if (!m_actingDecoration || *m_actingDecoration >= m_decorationSlots.size() ||
+        !m_decorationSlots[*m_actingDecoration]) {
+        return;
+    }
+    // Kept as a byte: the event less the first (read from the exe); none
+    // takes the decoration away.
+    const auto value =
+        event == 0
+            ? std::uint8_t{0}
+            : static_cast<std::uint8_t>(event - static_cast<std::uint32_t>(m_decorationContents.firstEvent));
+    m_decorationValues[*m_decorationSlots[*m_actingDecoration]] = value;
+    if (value == 0) {
+        m_goneDecorations.insert(*m_actingDecoration);
+        ++m_decorationChanges;
+    }
 }
 
 bool World::carries(std::int32_t number) const {
@@ -1094,7 +1253,8 @@ World::Pointed World::pointed(Vec3 eye, Vec3 direction, float reach) const {
     Pointed out{.hint = std::nullopt,
                 .distance = target.distance,
                 .house = std::nullopt,
-                .monster = target.monster.has_value()};
+                .monster = target.monster.has_value(),
+                .content = std::nullopt};
     if (target.item) {
         const auto* item = m_maps->items().find(m_ground[*target.item].item);
         if (item != nullptr && !item->name.empty()) {
@@ -1105,6 +1265,9 @@ World::Pointed World::pointed(Vec3 eye, Vec3 direction, float reach) const {
     if (target.event != 0) {
         out.hint = eventHint(target.event);
         out.house = houseOfEvent(target.event);
+    } else if (const auto content = target.decoration ? decorationEvent(*target.decoration) : std::nullopt) {
+        out.hint = std::string(topic(*content));
+        out.content = content;
     }
     return out;
 }

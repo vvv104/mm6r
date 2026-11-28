@@ -85,6 +85,20 @@ enum class EvtVariable : std::uint8_t {
     QuestBits = 16, // the bit of Quests.txt the value names
     Inventory = 17, // an item of ITEMS.TXT the party carries
     Gold = 21,
+    // The base values of the character the event is for, as global.evt's
+    // barrels and cauldrons say ("+1 Might permanent").
+    MightBase = 32,
+    IntellectBase = 33,
+    PersonalityBase = 34,
+    EnduranceBase = 35,
+    SpeedBase = 36,
+    AccuracyBase = 37,
+    LuckBase = 38,
+    FireResistanceBase = 46,
+    ElectricityResistanceBase = 47,
+    ColdResistanceBase = 48,
+    PoisonResistanceBase = 49,
+    MagicResistanceBase = 50,
     Autonotes = 205, // the note of Autonote.txt the value names
 };
 

@@ -3,6 +3,7 @@
 #include "mm6r/game/world.h"
 #include "mm6r/rules/chests.h"
 #include "mm6r/rules/clock.h"
+#include "mm6r/rules/decorations.h"
 #include "mm6r/rules/inventory.h"
 #include "mm6r/rules/journeys.h"
 #include "mm6r/rules/shop.h"
@@ -18,6 +19,7 @@
 #include <filesystem>
 #include <fstream>
 #include <initializer_list>
+#include <iterator>
 #include <limits>
 #include <numbers>
 #include <ostream>
@@ -296,6 +298,35 @@ TEST_CASE("game: nothing is clicked as New Sorpigal loads" * doctest::skip(!mm6r
     CHECK(world.takeMessages().empty());
 }
 
+TEST_CASE("game: the barrels of New Sorpigal hold what the exe gives them" *
+          doctest::skip(!mm6r::test::hasData())) {
+    const auto maps = mm6r::game::LodMapSource::open(*mm6r::test::dataPath());
+    REQUIRE(maps.ok());
+    std::ifstream in(std::filesystem::path(MM6R_RULES_DIR) / "mm6.json", std::ios::binary);
+    const std::string text{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+    auto contents = mm6r::rules::parseDecorationContents(text, "mm6.json");
+    REQUIRE(contents.ok());
+    World world(maps.value(), kTravel);
+    REQUIRE(world.enterAtStart("OutE3.Odm").ok());
+    world.setDecorationContents(contents.value());
+    // Its four barrels, each empty or of one of the seven liquids, named
+    // by npctopic.txt ("Empty Barrel", "Barrel of Red liquid" ...).
+    const auto& decorations = world.outdoor()->geometry.decorations;
+    int barrels = 0;
+    for (std::size_t index = 0; index < decorations.size(); ++index) {
+        if (decorations[index].name != "Barrel") {
+            continue;
+        }
+        ++barrels;
+        const auto event = world.decorationEvent(index);
+        REQUIRE(event.has_value());
+        CHECK(*event >= 410u);
+        CHECK(*event <= 417u);
+        CHECK(world.topic(*event).find("Barrel") != std::string_view::npos);
+    }
+    CHECK(barrels == 4);
+}
+
 TEST_CASE("game: merchants say what Merchant.txt has" * doctest::skip(!mm6r::test::hasData())) {
     using Row = mm6r::game::MapSource::MerchantRow;
     using Column = mm6r::game::MapSource::MerchantColumn;
@@ -502,6 +533,95 @@ TEST_CASE("World lets the party into an open house and names the hours of a clos
     CHECK(world.house()->name == "Supply");
     world.leaveHouse();
     CHECK(world.house() == nullptr);
+}
+
+TEST_CASE("World gives barrels their contents and runs global.evt for them") {
+    using mm6r::data::EvtOp;
+    using mm6r::data::EvtVariable;
+    FakeMaps maps;
+    // Three barrels to the east, north and west of the party; two slots, so
+    // the third, last in the map's order, holds nothing.
+    const auto barrelAt = [](std::int32_t x, std::int32_t y) {
+        mm6r::data::BlvDecoration barrel;
+        barrel.name = "barrel";
+        barrel.position = {x, y, 0};
+        return barrel;
+    };
+    maps.outdoorDecorations = {barrelAt(400, 0), barrelAt(0, 400), barrelAt(-400, 0)};
+    const auto kinds = mm6r::data::DecorationList::parse(mm6r::test::decorationList(
+        {{.name = "well", .height = 100, .radius = 60}, {.name = "barrel", .height = 40, .radius = 30}}));
+    REQUIRE(kinds.ok());
+    maps.decorationKinds = kinds.value();
+    maps.topicTable = mm6r::data::NumberedText::parse(
+        mm6r::data::TabTable::parse("410\tEmpty Barrel\r\n411\tBarrel of Red liquid\r\n", "npctopic.txt")
+            .value());
+    std::vector<std::byte> talk;
+    addRecord(talk, 410, 0, EvtOp::StatusText, {0, 0, 0, 0});
+    addRecord(talk, 411, 0, EvtOp::StatusText, {1, 0, 0, 0});
+    addRecord(talk, 411, 1, EvtOp::Add, {static_cast<int>(EvtVariable::MightBase), 1, 0, 0, 0});
+    addRecord(talk, 411, 2, EvtOp::Add, {static_cast<int>(EvtVariable::ColdResistanceBase), 2, 0, 0, 0});
+    addRecord(talk, 411, 3, EvtOp::ChangeEvent, {0x9a, 0x01, 0, 0});
+    maps.talkScript = {.events = mm6r::data::EvtScript::parse(talk, "global.evt").value(),
+                       .strings = {"The barrel is empty", "+1 Might permanent"}};
+    World world(maps, kTravel);
+    REQUIRE(world.enter("oute3.odm", {}).ok());
+    mm6r::rules::DecorationContents contents{.firstEvent = 400, .firstVariable = 75, .slots = 2, .kinds = {}};
+    contents.kinds.push_back({.decorations = {1}, .contents = {{.below = 100, .value = 11, .spread = 0}}});
+    world.setDecorationContents(contents);
+    world.select(1);
+
+    const Vec3 eye(0.0f, 0.0f, 20.0f);
+    CHECK(world.decorationEvent(0) == 411u);
+    CHECK(world.decorationEvent(1) == 411u);
+    CHECK_FALSE(world.decorationEvent(2).has_value());
+    const auto pointed = world.pointed(eye, {1.0f, 0.0f, 0.0f}, 384.0f);
+    CHECK(pointed.hint == "Barrel of Red liquid");
+    CHECK(pointed.content == 411u);
+    CHECK_FALSE(world.hint(eye, {-1.0f, 0.0f, 0.0f}, 384.0f).has_value());
+
+    // Drunk: the selected character's base Might and cold resistance up, the barrel empty.
+    const int might = world.roster().characters[1].statistics[0];
+    CHECK(world.act(eye, {1.0f, 0.0f, 0.0f}, 384.0f));
+    CHECK(world.takeMessages() == std::vector<std::string>{"+1 Might permanent"});
+    CHECK(world.roster().characters[1].statistics[0] == might + 1);
+    CHECK(world.roster().characters[1].resistances[1] == 2);
+    CHECK(world.roster().characters[0].statistics[0] == world.roster().characters[2].statistics[0]);
+    CHECK(world.decorationEvent(0) == 410u);
+    CHECK(world.hint(eye, {1.0f, 0.0f, 0.0f}, 384.0f) == "Empty Barrel");
+    CHECK(world.act(eye, {1.0f, 0.0f, 0.0f}, 384.0f));
+    CHECK(world.takeMessages() == std::vector<std::string>{"The barrel is empty"});
+    // The other barrel is still full.
+    CHECK(world.decorationEvent(1) == 411u);
+}
+
+TEST_CASE("World takes away a decoration whose event becomes none") {
+    using mm6r::data::EvtOp;
+    FakeMaps maps;
+    mm6r::data::BlvDecoration sack;
+    sack.name = "sack";
+    sack.position = {400, 0, 0};
+    maps.outdoorDecorations = {sack};
+    const auto kinds = mm6r::data::DecorationList::parse(
+        mm6r::test::decorationList({{.name = "sack", .height = 40, .radius = 30}}));
+    REQUIRE(kinds.ok());
+    maps.decorationKinds = kinds.value();
+    std::vector<std::byte> talk;
+    addRecord(talk, 429, 0, EvtOp::StatusText, {0, 0, 0, 0});
+    addRecord(talk, 429, 1, EvtOp::ChangeEvent, {0, 0, 0, 0});
+    maps.talkScript = {.events = mm6r::data::EvtScript::parse(talk, "global.evt").value(),
+                       .strings = {"Empty sack"}};
+    World world(maps, kTravel);
+    REQUIRE(world.enter("oute3.odm", {}).ok());
+    mm6r::rules::DecorationContents contents{
+        .firstEvent = 400, .firstVariable = 75, .slots = 124, .kinds = {}};
+    contents.kinds.push_back({.decorations = {0}, .contents = {{.below = 100, .value = 29, .spread = 0}}});
+    world.setDecorationContents(contents);
+    const auto changes = world.decorationChanges();
+    CHECK(world.act({0.0f, 0.0f, 20.0f}, {1.0f, 0.0f, 0.0f}, 384.0f));
+    CHECK(world.goneDecorations() == std::set<std::size_t>{0});
+    CHECK(world.decorationChanges() != changes);
+    CHECK_FALSE(world.decorationEvent(0).has_value());
+    CHECK_FALSE(world.act({0.0f, 0.0f, 20.0f}, {1.0f, 0.0f, 0.0f}, 384.0f));
 }
 
 TEST_CASE("World knows who is in the house and talks about their topics") {

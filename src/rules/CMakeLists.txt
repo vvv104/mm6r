@@ -28,6 +28,7 @@ mm6r_add_module(rules
         quick_reference.cpp
         rest.cpp
         treasure_gold.cpp
+        decorations.cpp
         temple.cpp
         spells.cpp
     DEPS

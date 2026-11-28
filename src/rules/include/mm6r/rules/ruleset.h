@@ -5,6 +5,7 @@
 #include "mm6r/rules/chests.h"
 #include "mm6r/rules/classes.h"
 #include "mm6r/rules/clock.h"
+#include "mm6r/rules/decorations.h"
 #include "mm6r/rules/entrances.h"
 #include "mm6r/rules/exploration.h"
 #include "mm6r/rules/harm.h"
@@ -49,6 +50,7 @@ struct Ruleset {
     ChestRules chests;
     AppraisalRules appraisal;
     TreasureGold treasureGold;
+    DecorationContents decorationContents;
     QuickReferenceRules quickReference;
     TavernRules tavern;
     HirelingRules hirelings;

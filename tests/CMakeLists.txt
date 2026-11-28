@@ -3,6 +3,7 @@ find_package(doctest REQUIRED CONFIG)
 add_executable(mm6r_tests
     unit/main.cpp
     unit/app/test_book_window.cpp
+    unit/app/test_content_hint.cpp
     unit/app/test_controls.cpp
     unit/app/test_game_menu.cpp
     unit/app/test_house_screen.cpp
@@ -97,6 +98,7 @@ add_executable(mm6r_tests
     unit/rules/test_quick_reference.cpp
     unit/rules/test_rest.cpp
     unit/rules/test_treasure_gold.cpp
+    unit/rules/test_decorations.cpp
     unit/rules/test_temple.cpp
     unit/rules/test_spells.cpp
     unit/game/test_party_motion.cpp

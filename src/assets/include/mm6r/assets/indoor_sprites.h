@@ -36,6 +36,7 @@ struct SpritePlacement {
     std::string name;           // decoration kind, monster or object name, for debugging
     std::string hint;           // what pointing at it shows: a decoration's description, a monster's name
     std::size_t monster = 0;    // a monster's index in the map's state
+    std::size_t decoration = 0; // a decoration's place among the map's decorations
 };
 
 // Sector holding a point; nullopt if none.

@@ -4,6 +4,7 @@ mm6r_add_module(app
     SOURCES
         app.cpp
         character_window.cpp
+        content_hint.cpp
         creation_screen.cpp
         game_menu.cpp
         controls.cpp

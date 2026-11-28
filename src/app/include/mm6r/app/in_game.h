@@ -3,6 +3,7 @@
 #include "mm6r/app/book_window.h"
 #include "mm6r/app/character_window.h"
 #include "mm6r/app/clock_dial.h"
+#include "mm6r/app/content_hint.h"
 #include "mm6r/app/controls.h"
 #include "mm6r/app/creation_screen.h"
 #include "mm6r/app/game_menu.h"
@@ -108,6 +109,10 @@ public:
     void setStreet(const rules::StreetRules& street);
     // The expressions of the characters' faces (rules/portraits.h).
     void setPortraits(const rules::PortraitRules& portraits) { m_portraits = portraits; }
+    // What decorations hold (barrels, cauldrons: rules::DecorationContents).
+    void setDecorationContents(rules::DecorationContents contents) {
+        m_world.setDecorationContents(std::move(contents));
+    }
     void setExplored(std::string file, game::ExploredMap map) {
         m_world.setExplored(std::move(file), std::move(map));
     }
@@ -339,6 +344,11 @@ private:
     std::uint32_t m_shownLoads = 0;       // World::mapLoads of the map shown
     std::uint32_t m_shownGround = 0;      // World::groundChanges of the items drawn
     std::uint32_t m_shownMonsters = 0;    // World::monsterChanges of the monsters drawn
+    std::uint32_t m_shownDecorations = 0; // World::decorationChanges of the decorations drawn
+    ContentColours m_contentColours;      // ui/content_colours.json
+    // The hint of a decoration holding the content of event `event`
+    // (app::contentHint).
+    [[nodiscard]] std::string decorationHint(std::uint32_t event) const;
     rules::HousePictures m_housePictures; // which video a house shows
     std::unique_ptr<render::Canvas> m_canvas;
     std::optional<assets::FontAtlas> m_font; // of the interface's texts

@@ -349,6 +349,16 @@ InGame::start(const assets::AssetCatalog& catalog, const game::MapSource& maps,
         game->m_quickReferenceLayout = std::move(layout).value();
     }
     {
+        const auto file = std::filesystem::path(MM6R_UI_DIR) / "content_colours.json";
+        std::ifstream in(file, std::ios::binary);
+        const std::string text{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+        auto colours = parseContentColours(text, file.generic_string());
+        if (!colours) {
+            return colours.error();
+        }
+        game->m_contentColours = std::move(colours).value();
+    }
+    {
         const auto file = std::filesystem::path(MM6R_UI_DIR) / "layouts" / "game_menu.json";
         std::ifstream in(file, std::ios::binary);
         const std::string text{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
@@ -731,6 +741,56 @@ bool InGame::useHeld(std::size_t character) {
     return true;
 }
 
+std::string InGame::decorationHint(std::uint32_t event) const {
+    // GLOBAL.TXT (read from the exe): the names of the base values global.evt
+    // changes, as the character window shows them (data::EvtVariable).
+    constexpr std::array<std::pair<data::EvtVariable, std::size_t>, 12> kNames{{
+        {data::EvtVariable::MightBase, 144},
+        {data::EvtVariable::IntellectBase, 116},
+        {data::EvtVariable::PersonalityBase, 163},
+        {data::EvtVariable::EnduranceBase, 75},
+        {data::EvtVariable::SpeedBase, 211},
+        {data::EvtVariable::AccuracyBase, 1},
+        {data::EvtVariable::LuckBase, 136},
+        {data::EvtVariable::FireResistanceBase, 87},
+        {data::EvtVariable::ElectricityResistanceBase, 71},
+        {data::EvtVariable::ColdResistanceBase, 43},
+        {data::EvtVariable::PoisonResistanceBase, 166},
+        {data::EvtVariable::MagicResistanceBase, 138},
+    }};
+    const auto topic = m_world.topic(event);
+    if (event > 0xFFFFU) {
+        return std::string(topic);
+    }
+    // What the event does: the note it leaves, the base value it adds to.
+    std::optional<std::int32_t> note;
+    std::optional<ContentGain> gain;
+    for (const auto& step : m_maps->talk().events.event(static_cast<std::uint16_t>(event))) {
+        const auto op = static_cast<data::EvtOp>(step.op);
+        if ((op != data::EvtOp::Set && op != data::EvtOp::Add) || step.args.size() < 5) {
+            continue;
+        }
+        const auto variable = static_cast<data::EvtVariable>(step.args[0]);
+        std::int32_t value = 0;
+        std::memcpy(&value, step.args.data() + 1, sizeof value);
+        if (variable == data::EvtVariable::Autonotes) {
+            note = value;
+        }
+        for (const auto& [named, row] : kNames) {
+            if (op == data::EvtOp::Add && variable == named) {
+                gain = ContentGain{.value = value, .name = std::string(m_maps->text().at(row))};
+            }
+        }
+    }
+    const std::string_view noteText =
+        note && *note >= 0 ? m_maps->autonotes().at(static_cast<std::size_t>(*note)) : std::string_view{};
+    const auto colour = m_contentColours.byEvent.find(event);
+    return contentHint(topic, noteText,
+                       colour != m_contentColours.byEvent.end() ? std::optional<u32>(colour->second)
+                                                                : std::nullopt,
+                       note && m_world.hasAutonote(*note) ? gain : std::nullopt);
+}
+
 std::string InGame::pointedHint() const {
     // The world: a face, a decoration or an item it meets first, unless a
     // sprite drawn nearer (a decoration or a monster, as the original: "tree",
@@ -740,11 +800,20 @@ std::string InGame::pointedHint() const {
     // A house's door or sign as the house on the minimap: in the colour of
     // what it is, and who teaches or gives a quest there once the party has been in.
     std::string hint = world.hint ? buildingHint({.hint = *world.hint, .house = world.house}) : std::string{};
+    if (world.content) {
+        hint = decorationHint(*world.content);
+    }
     if (m_view && m_world.house() == nullptr) {
         if (const auto sprite = m_view->spriteAt(m_camera.position, direction);
             sprite && sprite->sprite->kind != assets::SpritePlacement::Kind::Object &&
             (sprite->distance < world.distance || world.monster)) {
             hint = sprite->sprite->hint;
+            // A decoration holding something: what it holds (read from the exe).
+            if (const auto content = sprite->sprite->kind == assets::SpritePlacement::Kind::Decoration
+                                         ? m_world.decorationEvent(sprite->sprite->decoration)
+                                         : std::nullopt) {
+                hint = decorationHint(*content);
+            }
             // One of the street: their name and profession, "%s the %s"
             // (the user's choice; the original names the monster).
             if (const auto* person = sprite->sprite->kind == assets::SpritePlacement::Kind::Monster
@@ -4204,6 +4273,11 @@ core::Result<void> InGame::update(float seconds) {
     if (m_world.monsterChanges() != m_shownMonsters) {
         m_view->hideMonsters(m_world.goneMonsters());
         m_shownMonsters = m_world.monsterChanges();
+    }
+    // A decoration taken away (a sack) leaves the map.
+    if (m_world.decorationChanges() != m_shownDecorations) {
+        m_view->hideDecorations(m_world.goneDecorations());
+        m_shownDecorations = m_world.decorationChanges();
     }
     if (m_world.groundChanges() != m_shownGround) {
         showGround();

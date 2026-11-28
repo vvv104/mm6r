@@ -218,11 +218,19 @@ void MapView::hideMonsters(const std::set<std::size_t>& gone) {
     makeDrawList();
 }
 
+void MapView::hideDecorations(const std::set<std::size_t>& gone) {
+    m_goneDecorations = gone;
+    makeDrawList();
+}
+
 void MapView::makeDrawList() {
     m_drawList.clear();
     for (const auto& sprite : m_sprites) {
-        if (sprite.kind != assets::SpritePlacement::Kind::Monster ||
-            !m_goneMonsters.contains(sprite.monster)) {
+        const bool gone = (sprite.kind == assets::SpritePlacement::Kind::Monster &&
+                           m_goneMonsters.contains(sprite.monster)) ||
+                          (sprite.kind == assets::SpritePlacement::Kind::Decoration &&
+                           m_goneDecorations.contains(sprite.decoration));
+        if (!gone) {
             m_drawList.push_back(sprite);
         }
     }

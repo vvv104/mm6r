@@ -61,6 +61,21 @@
                               {"profession": 2, "equip": ["Armor", "Shield", "Helm", "Belt", "Cloak", "Gauntlets", "Boots"]},
                               {"profession": 3, "equip": ["Boots", "Ring", "Amulet", "WeaponW", "Herb", "Bottle", "Sscroll",
                                                           "Book", "Mscroll", "Gold", "N / A"]}]},
+  "decorationContents": {
+    "firstEvent": 400, "firstVariable": 75, "slots": 124,
+    "kinds": [
+      {"decorations": [118, 119, 120, 121], "contents": [{"below": 50, "value": 47}, {"below": 100, "value": 48, "spread": 10}]},
+      {"decorations": [146], "contents": [{"below": 20, "value": 37}, {"below": 100, "value": 36}]},
+      {"decorations": [154], "contents": [{"below": 40, "value": 31}, {"below": 70, "value": 32}, {"below": 90, "value": 33}, {"below": 100, "value": 34}]},
+      {"decorations": [155], "contents": [{"below": 25, "value": 43}, {"below": 50, "value": 44}, {"below": 75, "value": 45}, {"below": 100, "value": 46}]},
+      {"decorations": [158], "contents": [{"below": 50, "value": 29}, {"below": 100, "value": 30}]},
+      {"decorations": [162], "contents": [{"below": 100, "value": 35}]},
+      {"decorations": [163, 164], "contents": [{"below": 30, "value": 10}, {"below": 40, "value": 11}, {"below": 50, "value": 12}, {"below": 60, "value": 13}, {"below": 70, "value": 14}, {"below": 80, "value": 15}, {"below": 90, "value": 16}, {"below": 100, "value": 17}]},
+      {"decorations": [166], "contents": [{"below": 40, "value": 39}, {"below": 70, "value": 40}, {"below": 90, "value": 41}, {"below": 100, "value": 42}]},
+      {"decorations": [167], "contents": [{"below": 80, "value": 25}, {"below": 90, "value": 26}, {"below": 97, "value": 27}, {"below": 100, "value": 28}]},
+      {"decorations": [182], "contents": [{"below": 20, "value": 19}, {"below": 100, "value": 23}]}
+    ]
+  },
   "treasureGold": [{"least": 50, "most": 100, "item": 197}, {"least": 100, "most": 200, "item": 197},
                    {"least": 200, "most": 500, "item": 198}, {"least": 500, "most": 1000, "item": 198},
                    {"least": 1000, "most": 2000, "item": 199}, {"least": 2000, "most": 5000, "item": 199}],

@@ -65,6 +65,8 @@ public:
     void setObjects(std::span<const assets::ObjectSprite> objects);
     // The monsters gone from the map (their indices in its state) are not drawn.
     void hideMonsters(const std::set<std::size_t>& gone);
+    // The decorations taken away (their places among the map's) are not drawn.
+    void hideDecorations(const std::set<std::size_t>& gone);
 
     // Before each draw: the sectors seen from `camera` (with the indoor
     // vertices at `vertices`, the stored ones if empty) and the lights nearest
@@ -126,6 +128,7 @@ private:
     std::vector<assets::SpritePlacement> m_objects;  // items on the ground
     std::vector<assets::SpritePlacement> m_drawList; // both, for the billboards
     std::set<std::size_t> m_goneMonsters;
+    std::set<std::size_t> m_goneDecorations;
     void makeDrawList();
     std::vector<assets::PointLight> m_lights;
     std::vector<assets::PointLight> m_nearLights;

@@ -29,7 +29,8 @@ std::vector<SpritePlacement> placeSprites(std::span<const data::BlvDecoration> p
                                           const std::function<float(std::size_t)>& darkness) {
     std::vector<SpritePlacement> sprites;
     const std::size_t frameCount = frames.frames().size();
-    for (const auto& decoration : placed) {
+    for (std::size_t index = 0; index < placed.size(); ++index) {
+        const auto& decoration = placed[index];
         const auto* desc = decorations.find(decoration.name);
         if (desc == nullptr || desc->marker() || desc->spriteFrame >= frameCount) {
             continue;
@@ -46,6 +47,7 @@ std::vector<SpritePlacement> placeSprites(std::span<const data::BlvDecoration> p
         sprite.lightRadius = static_cast<float>(std::max<std::int16_t>(desc->lightRadius, 0));
         sprite.name = desc->name;
         sprite.hint = desc->description;
+        sprite.decoration = index;
         sprites.push_back(std::move(sprite));
     }
     for (std::size_t index = 0; index < monsters.size(); ++index) {

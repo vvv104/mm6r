@@ -241,6 +241,7 @@ int run(int argc, char** argv) {
             game.setHirelings(rules.hirelings);
             game.setStreet(rules.street);
             game.setPortraits(rules.portraits);
+            game.setDecorationContents(rules.decorationContents);
         }
         return made;
     };

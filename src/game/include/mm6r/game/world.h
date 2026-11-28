@@ -11,6 +11,7 @@
 #include "mm6r/game/map_source.h"
 #include "mm6r/game/party.h"
 #include "mm6r/rules/chests.h"
+#include "mm6r/rules/decorations.h"
 #include "mm6r/rules/exploration.h"
 #include "mm6r/rules/inventory.h"
 #include "mm6r/rules/item_generation.h"
@@ -187,10 +188,25 @@ public:
     struct Pointed {
         std::optional<std::string> hint;
         float distance = 0.0f;
-        std::optional<std::uint32_t> house; // the house a door lets the party into
-        bool monster = false;               // a monster's column met first: its sprite says what
+        std::optional<std::uint32_t> house;   // the house a door lets the party into
+        bool monster = false;                 // a monster's column met first: its sprite says what
+        std::optional<std::uint32_t> content; // a decoration holding something: its event (decorationEvent)
     };
     [[nodiscard]] Pointed pointed(Vec3 eye, Vec3 direction, float reach) const;
+
+    // The decorations that hold something (rules::DecorationContents): a
+    // map's are given their contents as it loads (fresh each time, as the
+    // exe does a fresh map); set again, the current map's are given anew.
+    void setDecorationContents(rules::DecorationContents contents);
+    // What decoration `decoration` of the current map (its place among the
+    // map's decorations) holds: the event of global.evt clicking it runs,
+    // whose topic (npctopic.txt) is its hint; nullopt for one holding
+    // nothing or taken away.
+    [[nodiscard]] std::optional<std::uint32_t> decorationEvent(std::size_t decoration) const;
+    // The decorations taken away (ChangeEvent 0), not drawn nor clicked, and
+    // a count of the changes to them.
+    [[nodiscard]] const std::set<std::size_t>& goneDecorations() const noexcept { return m_goneDecorations; }
+    [[nodiscard]] std::uint32_t decorationChanges() const noexcept { return m_decorationChanges; }
     // The buildings of the current outdoor map standing at `place` (map
     // units, x and y): every clickable face with a hint (each event once) of
     // the models whose footprints hold it, a model holding several houses (a
@@ -489,7 +505,8 @@ private:
     struct Target {
         std::uint16_t event = 0;
         std::optional<std::size_t> item;
-        std::optional<std::size_t> monster; // its index in the map's state
+        std::optional<std::size_t> monster;    // its index in the map's state
+        std::optional<std::size_t> decoration; // its place among the map's decorations
         float distance = std::numeric_limits<float>::infinity();
     };
     // The hint of event `event` of the map's script: the name of the house
@@ -610,6 +627,18 @@ private:
     data::House m_streetHouse;                    // what house() is meanwhile
     std::set<std::size_t> m_goneMonsters;
     std::uint32_t m_monsterChanges = 0;
+    rules::DecorationContents m_decorationContents;
+    std::vector<std::optional<std::size_t>> m_decorationSlots; // by decoration: its event variable, from 0
+    std::vector<std::uint8_t> m_decorationValues;              // by slot: what it holds
+    std::set<std::size_t> m_goneDecorations;
+    std::uint32_t m_decorationChanges = 0;
+    std::optional<std::size_t> m_actingDecoration; // the one whose event runs
+    // The decorations of the current map.
+    [[nodiscard]] std::span<const data::BlvDecoration> decorationsHere() const;
+    // Gives the current map's decorations that hold something their contents.
+    void fillDecorations();
+    // ChangeEvent: what the decoration whose event runs holds from now on.
+    void changeDecorationEvent(std::uint32_t event);
     // The monsters of the map's state.
     [[nodiscard]] std::span<const data::DlvMonster> monsters() const;
     void makeStreetPeople();
