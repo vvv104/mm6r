@@ -68,6 +68,17 @@ TEST_CASE("characterCard: the lines of a portrait's card, the current points and
     CHECK(card.spells.empty());
 }
 
+TEST_CASE("cardInk: the colours of the exe by their keys") {
+    using mm6r::ui::cardInk;
+    CHECK(cardInk("higher") == 0x00FF00FFU);
+    CHECK(cardInk("lower") == 0xFFFF64FFU);
+    CHECK(cardInk("low") == 0xFF0000FFU);
+    CHECK(cardInk("mild") == 0x00FF00FFU);
+    CHECK(cardInk("serious") == 0xE1CD23FFU);
+    CHECK(cardInk("grave") == 0xFF2300FFU);
+    CHECK(cardInk("") == 0xFFFFFFFFU);
+}
+
 TEST_CASE("characterCard: a good condition in the font's own colour") {
     auto values = roderick();
     values["condition"] = "Good";

@@ -309,6 +309,20 @@ TEST_CASE("game: merchants say what Merchant.txt has" * doctest::skip(!mm6r::tes
     CHECK(maps.value().merchantSays(Row::Skill, Column::Sell).starts_with("Usually I try to buy"));
 }
 
+TEST_CASE("game: the descriptions the labels of the character window tell" *
+          doctest::skip(!mm6r::test::hasData())) {
+    const auto maps = mm6r::game::LodMapSource::open(*mm6r::test::dataPath());
+    REQUIRE(maps.ok());
+    // Might to Skill Points; each class; Staff to Learning, with its masteries.
+    REQUIRE(maps.value().statDescriptions().size() == 25);
+    CHECK(maps.value().statDescriptions()[0].starts_with("Might"));
+    CHECK(maps.value().classDescriptions().size() == maps.value().classNames().size());
+    CHECK(maps.value().classDescriptions()[0].starts_with("The Knight"));
+    REQUIRE(maps.value().skillDescriptions().size() == 31);
+    CHECK(maps.value().skillDescriptions()[0][0].starts_with("A staff"));
+    CHECK(!maps.value().skillDescriptions()[0][3].empty());
+}
+
 TEST_CASE("World clicks the faces of buildings and decorations with events") {
     using mm6r::data::EvtOp;
     FakeMaps maps;

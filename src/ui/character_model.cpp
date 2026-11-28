@@ -83,7 +83,7 @@ std::optional<std::size_t> skillInHand(const rules::CharacterRules& rules, const
 
 // skills.<weapons|armor|magic|misc>: count, none, and for each skill known
 // .<i>.name, .mastery (Expert or Master, else empty), .level, .state (used
-// for the skill of the weapon in hand).
+// for the skill of the weapon in hand), .skill (its index of rules.skills).
 template <typename Global>
 void putSkills(std::map<std::string, std::string, std::less<>>& v, const rules::CharacterRules& rules,
                const data::ItemTable& items, const rules::Character& character, const Global& global) {
@@ -115,6 +115,7 @@ void putSkills(std::map<std::string, std::string, std::less<>>& v, const rules::
             v[at + ".mastery"] = mastery;
             v[at + ".level"] = std::format("{}", known.level);
             v[at + ".state"] = inHand == s ? "used" : "";
+            v[at + ".skill"] = std::format("{}", s);
             ++count;
         }
         v[std::format("skills.{}.count", name)] = std::format("{}", count);

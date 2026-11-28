@@ -5,6 +5,7 @@
 #include "mm6r/ui/character_model.h"
 #include "mm6r/ui/coloured_text.h"
 #include "mm6r/ui/party_model.h"
+#include "mm6r/ui/text_pattern.h"
 
 #include <algorithm>
 #include <array>
@@ -213,27 +214,6 @@ constexpr std::size_t kGoldWordText = 97;
 constexpr std::size_t kDonateText = 68;
 constexpr std::string_view kGuild_ = "Guild";
 constexpr std::size_t kPmText = 473;
-
-// `pattern` (a string of GLOBAL.TXT) with its %d and %s filled with `values`
-// in order.
-std::string filled(std::string_view pattern, std::initializer_list<std::string_view> values) {
-    std::string out;
-    const auto* value = values.begin();
-    for (std::size_t at = 0; at < pattern.size(); ++at) {
-        if (pattern[at] == '%' && at + 1 < pattern.size() &&
-            (pattern[at + 1] == 'd' || pattern[at + 1] == 's' || pattern[at + 1] == 'u') &&
-            value != values.end()) {
-            out += *value++;
-            ++at;
-        } else if (pattern.substr(at).starts_with("%lu") && value != values.end()) {
-            out += *value++;
-            at += 2;
-        } else {
-            out += pattern[at];
-        }
-    }
-    return out;
-}
 
 // "9:46pm Tuesday 2 January 1165", as the original shows the time.
 std::string timeText(const game::GameClock::Date& date, const data::NumberedText& text) {
@@ -516,10 +496,10 @@ bool InGame::useHeld(std::size_t character) {
         m_held.reset();
         return true;
     case rules::Reading::Known:
-        m_message = filled(m_maps->text().at(kKnownSpellText), {kind->name});
+        m_message = ui::filledPattern(m_maps->text().at(kKnownSpellText), {kind->name});
         break;
     case rules::Reading::NoSkill:
-        m_message = filled(m_maps->text().at(kNoSpellSkillText), {kind->name});
+        m_message = ui::filledPattern(m_maps->text().at(kNoSpellSkillText), {kind->name});
         break;
     }
     m_messageSeconds = kMessageSeconds;
@@ -619,12 +599,13 @@ std::string InGame::pointedHint() const {
         }
         const auto& party = m_world.roster();
         if (placed.node->id == "hud.apple") {
-            return filled(text.at(kFoodText), {std::format("{}", party.food)});
+            return ui::filledPattern(text.at(kFoodText), {std::format("{}", party.food)});
         }
         if (placed.node->id == "hud.coins") {
             std::string pattern(text.at(kGoldText));
             std::erase(pattern, '"');
-            return filled(pattern, {std::format("{}", party.gold), std::format("{}", party.bankGold)});
+            return ui::filledPattern(pattern,
+                                     {std::format("{}", party.gold), std::format("{}", party.bankGold)});
         }
     }
     return hint;
@@ -701,7 +682,7 @@ std::string InGame::personHint(const game::Hireling& person) const {
     if (profession == nullptr || profession->name.empty()) {
         return person.name;
     }
-    return filled(m_maps->text().at(kOwnerText), {person.name, profession->name});
+    return ui::filledPattern(m_maps->text().at(kOwnerText), {person.name, profession->name});
 }
 
 std::string InGame::characterHint(const rules::Character& character) const {
@@ -719,7 +700,7 @@ std::string InGame::characterHint(const rules::Character& character) const {
                                   ? m_characterRules.conditions[*condition].nameText
                                   : m_characterRules.goodConditionText;
     // "Roderick the Paladin: Good" (measured): "%s the %s", then the condition.
-    return std::format("{}: {}", filled(text.at(kOwnerText), {character.name, className}),
+    return std::format("{}: {}", ui::filledPattern(text.at(kOwnerText), {character.name, className}),
                        text.at(static_cast<std::size_t>(conditionText)));
 }
 
@@ -884,9 +865,9 @@ void InGame::findGold(std::int64_t gold) {
     const auto found = rules::foundGold(m_hirelings, professions, gold);
     const auto share = rules::goldShare(m_hirelings, costs, found);
     party.gold += found - share;
-    m_message = share > 0 ? filled(m_maps->text().at(kFoundGoldSharedText),
-                                   {std::to_string(found), std::to_string(share)})
-                          : filled(m_maps->text().at(kFoundGoldText), {std::to_string(found)});
+    m_message = share > 0 ? ui::filledPattern(m_maps->text().at(kFoundGoldSharedText),
+                                              {std::to_string(found), std::to_string(share)})
+                          : ui::filledPattern(m_maps->text().at(kFoundGoldText), {std::to_string(found)});
     m_messageSeconds = kMessageSeconds;
 }
 
@@ -1054,9 +1035,33 @@ InGame::Inspected InGame::inspectedItem() {
 void InGame::stepInspect() {
     m_inspectedCard.reset();
     m_inspectedCharacter.reset();
+    m_inspectedLabel.reset();
     m_inspectedNote.clear();
     if (!m_inspecting) {
         return;
+    }
+    // A label of the character window: what it tells (the exe's).
+    if (m_characterOpen && m_characterWindow && m_character < m_world.roster().characters.size()) {
+        if (const auto command = m_characterWindow->commandAt(m_pointer);
+            command && command->starts_with("info.")) {
+            const auto& character = m_world.roster().characters[m_character];
+            const int year = m_world.clock().date().year;
+            constexpr int kLowPercent = 25; // as the character window (open-questions.md)
+            m_inspectedLabel =
+                ui::labelInfo(*command, character,
+                              ui::characterBindings(m_characterRules, m_maps->items(), character, year,
+                                                    characterTexts(), kLowPercent),
+                              {.global = &m_maps->text(),
+                               .stats = &m_maps->statDescriptions(),
+                               .classNames = &m_maps->classNames(),
+                               .classes = &m_maps->classDescriptions(),
+                               .skills = &m_maps->skillDescriptions(),
+                               .rules = &m_characterRules,
+                               .colours = &m_quickReference,
+                               .trainingExperience = m_trade.trainingExperience,
+                               .now = m_world.clock().ticks()});
+            return;
+        }
     }
     // A portrait in the view of the world: the character's card (the exe's).
     const bool worldView = !m_characterOpen && !m_bookOpen && m_rest == Rest::Closed &&
@@ -1094,8 +1099,8 @@ void InGame::stepInspect() {
     constexpr float kFailedSeconds = 2.0f; // how long the exe shows a failure
     if (inspected.mustAct && selected < characters.size() &&
         !rules::canAct(characters[selected], m_characterRules)) {
-        m_inspectedNote =
-            filled(text.at(kNoConditionText), {characters[selected].name, text.at(kIdentifyItemsText)});
+        m_inspectedNote = ui::filledPattern(text.at(kNoConditionText),
+                                            {characters[selected].name, text.at(kIdentifyItemsText)});
         return;
     }
     // Of no difficulty an item is known at once (the exe's).
@@ -2061,9 +2066,10 @@ std::vector<InGame::Person> InGame::persons() const {
     const bool portrait = picture != nullptr && picture->portrait != 0;
     const bool offers = m_shops.kindOf(house->type) != nullptr || offersJourneys();
     if (!house->owner.empty() && (portrait || offers)) {
-        list.push_back({.name = filled(m_maps->text().at(kOwnerText), {house->owner, house->title}),
-                        .portrait = portrait ? std::format("NPC{:03}", picture->portrait) : std::string(),
-                        .npc = nullptr});
+        list.push_back(
+            {.name = ui::filledPattern(m_maps->text().at(kOwnerText), {house->owner, house->title}),
+             .portrait = portrait ? std::format("NPC{:03}", picture->portrait) : std::string(),
+             .npc = nullptr});
     }
     for (const auto* npc : m_world.people()) {
         list.push_back({.name = npc->name, .portrait = std::format("NPC{:03}", npc->picture), .npc = npc});
@@ -2084,15 +2090,16 @@ std::vector<InGame::Choice> InGame::choices() const {
         const auto target = m_world.passageTarget();
         const auto targetName = target.empty() ? std::nullopt : m_catalog->mapStats().nameOf(target);
         if (m_world.atEntrance() || m_world.passageEnters()) {
-            list.push_back({.label = targetName
-                                         ? filled(m_maps->text().at(kEnterText), {std::string(*targetName)})
-                                         : std::string(m_maps->text().at(kEnterWordText)),
+            list.push_back({.label = targetName ? ui::filledPattern(m_maps->text().at(kEnterText),
+                                                                    {std::string(*targetName)})
+                                                : std::string(m_maps->text().at(kEnterWordText)),
                             .enter = true});
         } else {
             const auto here = m_catalog->mapStats().nameOf(m_world.mapFile());
-            list.push_back({.label = here ? filled(m_maps->text().at(kLeaveText), {std::string(*here)})
-                                          : std::string(m_maps->text().at(kExitText)),
-                            .enter = true});
+            list.push_back(
+                {.label = here ? ui::filledPattern(m_maps->text().at(kLeaveText), {std::string(*here)})
+                               : std::string(m_maps->text().at(kExitText)),
+                 .enter = true});
         }
         return list;
     }
@@ -2135,7 +2142,7 @@ std::vector<InGame::Choice> InGame::choices() const {
                 list.push_back({.label = news[*person->news].topic, .street = Choice::Street::News});
             }
         } else {
-            list.push_back({.label = filled(m_maps->text().at(kDismissText), {hired->name}),
+            list.push_back({.label = ui::filledPattern(m_maps->text().at(kDismissText), {hired->name}),
                             .hire = Choice::Hire::Dismiss});
         }
         return list;
@@ -2200,16 +2207,16 @@ std::vector<InGame::Choice> InGame::choices() const {
         if (m_world.selected() < party.characters.size()) {
             const auto price = rules::roomPrice(m_tavern, m_trade, house->multiplier,
                                                 merchantDiscountOf(party.characters[m_world.selected()]));
-            list.push_back({.label = filled(m_maps->text().at(kRoomText), {std::to_string(price)}),
+            list.push_back({.label = ui::filledPattern(m_maps->text().at(kRoomText), {std::to_string(price)}),
                             .service = Choice::Service::Room});
         }
         if (m_world.selected() < party.characters.size()) {
             const auto price = rules::foodPrice(m_tavern, m_trade, house->multiplier,
                                                 merchantDiscountOf(party.characters[m_world.selected()]));
-            list.push_back(
-                {.label = filled(m_maps->text().at(kFillPacksText),
-                                 {std::to_string(rules::foodDays(house->multiplier)), std::to_string(price)}),
-                 .service = Choice::Service::Food});
+            list.push_back({.label = ui::filledPattern(
+                                m_maps->text().at(kFillPacksText),
+                                {std::to_string(rules::foodDays(house->multiplier)), std::to_string(price)}),
+                            .service = Choice::Service::Food});
         }
         list.push_back(
             {.label = std::string(m_maps->text().at(kDrinkText)), .service = Choice::Service::Drink});
@@ -2252,9 +2259,10 @@ std::vector<InGame::Choice> InGame::choices() const {
             const auto name = m_catalog->mapStats().nameOf(journey->map);
             if (name && journey->runsOn(today) &&
                 (journey->questBit == 0 || m_world.hasQuestBit(journey->questBit))) {
-                list.push_back({.label = filled(m_maps->text().at(kJourneyText),
+                list.push_back(
+                    {.label = ui::filledPattern(m_maps->text().at(kJourneyText),
                                                 {std::to_string(journey->days), std::string(*name)}),
-                                .journey = journey});
+                     .journey = journey});
             }
         }
         return list;
@@ -2330,10 +2338,11 @@ std::string InGame::trainingText() const {
     const auto& text = m_maps->text();
     switch (offer.kind) {
     case rules::TrainingOffer::Kind::Train:
-        return filled(text.at(kTrainText), {std::to_string(offer.level), std::to_string(offer.cost)});
+        return ui::filledPattern(text.at(kTrainText),
+                                 {std::to_string(offer.level), std::to_string(offer.cost)});
     case rules::TrainingOffer::Kind::NeedExperience:
-        return filled(text.at(kNeedExperienceText),
-                      {std::to_string(offer.missingExperience), std::to_string(offer.level)});
+        return ui::filledPattern(text.at(kNeedExperienceText),
+                                 {std::to_string(offer.missingExperience), std::to_string(offer.level)});
     case rules::TrainingOffer::Kind::AtMaximum:
         break;
     }
@@ -2407,9 +2416,10 @@ void InGame::teach(std::uint32_t event, rules::TeacherTopic topic) {
     case rules::TeacherOffer::Kind::Teach:
         if (m_offeredTopic != event) {
             const auto& def = m_characterRules.skills[at];
-            said = filled(text.at(kBecomeText),
-                          {text.at(topic.mastery == rules::Mastery::Master ? kMasterText : kExpertText),
-                           text.at(static_cast<std::size_t>(def.nameText)), std::to_string(offer.cost)});
+            said = ui::filledPattern(
+                text.at(kBecomeText),
+                {text.at(topic.mastery == rules::Mastery::Master ? kMasterText : kExpertText),
+                 text.at(static_cast<std::size_t>(def.nameText)), std::to_string(offer.cost)});
             m_offeredTopic = event;
         } else if (party.gold < offer.cost) {
             said = std::string(text.at(kNoGoldText));
@@ -2513,17 +2523,17 @@ std::string InGame::lessonNotice() const {
     const auto& text = m_maps->text();
     const auto& character = characters[m_world.selected()];
     if (!rules::canAct(character, m_characterRules)) {
-        return filled(text.at(kNoConditionText), {character.name, text.at(kDoAnythingText)});
+        return ui::filledPattern(text.at(kNoConditionText), {character.name, text.at(kDoAnythingText)});
     }
     if (!lessons().empty()) {
-        return filled(text.at(kSkillCostText), {std::to_string(lessonPrice())});
+        return ui::filledPattern(text.at(kSkillCostText), {std::to_string(lessonPrice())});
     }
     constexpr std::size_t kTiers = 3;
     const auto row = (character.classLine * kTiers) + static_cast<std::size_t>(character.tier);
     const auto& classes = m_maps->classNames();
     const std::string className = row < classes.size() ? classes[row] : std::string();
-    return filled(text.at(kSeekElsewhereText), {character.name, className}) + std::string(kLessonsGap) +
-           std::string(text.at(kNothingFurtherText));
+    return ui::filledPattern(text.at(kSeekElsewhereText), {character.name, className}) +
+           std::string(kLessonsGap) + std::string(text.at(kNothingFurtherText));
 }
 
 float InGame::facesTop() const {
@@ -3782,7 +3792,8 @@ HouseContent InGame::houseContent(const std::vector<Choice>& list) {
         std::ranges::none_of(list, [](const Choice& c) { return c.journey != nullptr; })) {
         content.notice = m_maps->text().at(kNoJourneyText);
     } else if (proprietor && offersJourneys() && journeyPrice() > 0) {
-        content.notice = filled(m_maps->text().at(kJourneyCostText), {std::to_string(journeyPrice())});
+        content.notice =
+            ui::filledPattern(m_maps->text().at(kJourneyCostText), {std::to_string(journeyPrice())});
     }
     for (const auto& choice : list) {
         content.choices.push_back(choice.label);
@@ -3796,10 +3807,11 @@ HouseContent InGame::houseContent(const std::vector<Choice>& list) {
     } else if (walk) {
         // A walk over an edge: "It will take 5 days to travel to Castle
         // Ironfist. Do you wish to leave New Sorpigal?" (read from the exe).
-        content.notice = filled(m_maps->text().at(kWalkDaysText), {std::to_string(*walk), content.name}) +
-                         " " + filled(m_maps->text().at(kWalkLeaveText), {dungeonName()});
+        content.notice =
+            ui::filledPattern(m_maps->text().at(kWalkDaysText), {std::to_string(*walk), content.name}) + " " +
+            ui::filledPattern(m_maps->text().at(kWalkLeaveText), {dungeonName()});
     } else if (m_world.leaving()) {
-        content.notice = filled(m_maps->text().at(kLeaveAskText), {dungeonName()});
+        content.notice = ui::filledPattern(m_maps->text().at(kLeaveAskText), {dungeonName()});
     }
     content.selected = m_choice;
     if (m_messageSeconds > 0.0f) {
@@ -3956,6 +3968,8 @@ void InGame::draw(IVec2 viewport, IVec2 origin) {
     if (m_inspecting && m_infoPopup) {
         if (m_inspectedCharacter) {
             m_infoPopup->drawCharacter(*m_canvas, viewport, *m_inspectedCharacter);
+        } else if (m_inspectedLabel) {
+            m_infoPopup->drawLabel(*m_canvas, viewport, m_pointer, *m_inspectedLabel);
         } else if (m_inspectedCard) {
             m_infoPopup->drawItem(*m_canvas, viewport, m_pointer, *m_inspectedCard);
         } else if (!m_inspectedNote.empty()) {

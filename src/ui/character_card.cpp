@@ -19,6 +19,25 @@ constexpr std::size_t kActiveSpellsText = 450;
 
 } // namespace
 
+u32 cardInk(std::string_view colour) noexcept {
+    if (colour == "higher" || colour == "mild") {
+        return 0x00FF00FF;
+    }
+    if (colour == "lower") {
+        return 0xFFFF64FF;
+    }
+    if (colour == "low") {
+        return 0xFF0000FF;
+    }
+    if (colour == "serious") {
+        return 0xE1CD23FF;
+    }
+    if (colour == "grave") {
+        return 0xFF2300FF;
+    }
+    return 0xFFFFFFFF;
+}
+
 CharacterCard characterCard(const Bindings& character, std::string_view severity, std::string face) {
     const auto value = [&](std::string_view path) { return character(path).value_or(std::string()); };
     const auto global = [&](std::size_t number) { return value(std::format("global.{}", number)); };

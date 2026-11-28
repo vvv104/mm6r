@@ -79,6 +79,7 @@ TEST_CASE("characterBindings gives the texts and numbers of the character window
     CHECK(get("damage") == "6 - 12"); // 3d3 and Might 20
     CHECK(get("shoot") == "+1");
     CHECK(get("shootDamage") == "N/A");
+    CHECK(get("skills.weapons.0.skill") == std::to_string(rules.skillIndex("sword")));
     CHECK_FALSE(bind("nothing").has_value());
     CHECK_FALSE(bind("doll.arm").has_value()); // no body given
 

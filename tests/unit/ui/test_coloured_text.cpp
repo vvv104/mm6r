@@ -3,6 +3,7 @@
 #include <doctest/doctest.h>
 
 #include <ostream>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -57,4 +58,19 @@ TEST_CASE("wrapRuns breaks coloured runs between words into lines") {
     CHECK(lines[1][2].text == "), Inn");
     CHECK(mm6r::ui::wrapRuns(runs, 100.0f, measure).size() == 1);
     CHECK(mm6r::ui::wrapRuns({}, 10.0f, measure).empty());
+}
+
+TEST_CASE("wrapParagraphs: each line break a new line, a blank paragraph an empty line") {
+    const auto measure = [](std::string_view text) { return static_cast<float>(text.size()); };
+    const std::vector<mm6r::ui::ColouredRun> runs{{.text = "one two\n \nred", .colour = 1},
+                                                  {.text = " three", .colour = 2}};
+    const auto lines = mm6r::ui::wrapParagraphs(runs, 100.0f, measure);
+    REQUIRE(lines.size() == 3);
+    REQUIRE(lines[0].size() == 1);
+    CHECK(lines[0][0].text == "one two");
+    CHECK(lines[1].empty());
+    REQUIRE(lines[2].size() == 2);
+    CHECK(lines[2][0].text == "red");
+    CHECK(lines[2][1].text == " three");
+    CHECK(lines[2][1].colour == 2);
 }

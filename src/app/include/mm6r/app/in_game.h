@@ -42,6 +42,7 @@
 #include "mm6r/rules/treasure_gold.h"
 #include "mm6r/ui/character_card.h"
 #include "mm6r/ui/character_model.h"
+#include "mm6r/ui/label_info.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -349,6 +350,7 @@ private:
     bool m_inspecting = false;
     std::optional<ui::ItemCard> m_inspectedCard;
     std::optional<ui::CharacterCard> m_inspectedCharacter; // a portrait's
+    std::optional<ui::LabelInfo> m_inspectedLabel;         // a label's of the character window
     std::string m_inspectedNote;                           // a character who cannot act: that they cannot
     rules::AppraisalRules m_appraisal;
     std::unique_ptr<Minimap> m_minimap;

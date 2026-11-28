@@ -34,4 +34,10 @@ struct ColouredRun {
 wrapRuns(const std::vector<ColouredRun>& runs, float width,
          const std::function<float(std::string_view)>& measure);
 
+// `runs` broken at each line break into paragraphs, each wrapped as by
+// wrapRuns; a paragraph of nothing but spaces an empty line.
+[[nodiscard]] std::vector<std::vector<ColouredRun>>
+wrapParagraphs(const std::vector<ColouredRun>& runs, float width,
+               const std::function<float(std::string_view)>& measure);
+
 } // namespace mm6r::ui

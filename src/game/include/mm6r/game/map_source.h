@@ -8,12 +8,13 @@
 #include "mm6r/data/lod_archive.h"
 #include "mm6r/data/map_files.h"
 #include "mm6r/data/npc_table.h"
-#include "mm6r/data/portrait_frames.h"
-#include "mm6r/data/street_tables.h"
 #include "mm6r/data/numbered_text.h"
 #include "mm6r/data/object_lists.h"
+#include "mm6r/data/portrait_frames.h"
+#include "mm6r/data/street_tables.h"
 #include "mm6r/data/tile_table.h"
 
+#include <array>
 #include <cstdint>
 #include <filesystem>
 #include <string>
@@ -90,6 +91,14 @@ public:
     [[nodiscard]] virtual const ItemBonusTables& itemBonuses() const noexcept;
     // The names of the classes (Class.txt), by their row from 0 (Knight); none by default.
     [[nodiscard]] virtual const std::vector<std::string>& classNames() const noexcept;
+    // What the labels of the character window tell (06): the descriptions of
+    // STATS.TXT and of Class.txt, by their row from 0 (Might, Knight); of
+    // SKILLDES.TXT, by its row from 0 (Staff), its description and its
+    // Normal, Expert and Master texts; none by default.
+    [[nodiscard]] virtual const std::vector<std::string>& statDescriptions() const noexcept;
+    [[nodiscard]] virtual const std::vector<std::string>& classDescriptions() const noexcept;
+    using SkillDescription = std::array<std::string, 4>;
+    [[nodiscard]] virtual const std::vector<SkillDescription>& skillDescriptions() const noexcept;
     // The awards (Awards.txt), by their bit; none by default.
     [[nodiscard]] virtual const data::NumberedText& awards() const noexcept;
     // The quests' texts (Quests.txt), by their bit; the auto notes' texts and
@@ -145,6 +154,15 @@ public:
     [[nodiscard]] const std::vector<std::string>& classNames() const noexcept override {
         return m_things.classNames;
     }
+    [[nodiscard]] const std::vector<std::string>& statDescriptions() const noexcept override {
+        return m_things.statDescriptions;
+    }
+    [[nodiscard]] const std::vector<std::string>& classDescriptions() const noexcept override {
+        return m_things.classDescriptions;
+    }
+    [[nodiscard]] const std::vector<SkillDescription>& skillDescriptions() const noexcept override {
+        return m_things.skillDescriptions;
+    }
     [[nodiscard]] const data::NumberedText& awards() const noexcept override { return m_things.awards; }
     [[nodiscard]] const data::NumberedText& quests() const noexcept override { return m_things.quests; }
     [[nodiscard]] const data::NumberedText& transitions() const noexcept override {
@@ -159,7 +177,9 @@ public:
     }
     [[nodiscard]] const data::ChestList& chests() const noexcept override { return m_things.chests; }
     [[nodiscard]] const Street& street() const noexcept override { return m_people.street; }
-    [[nodiscard]] const data::PortraitFrames& portraitFrames() const noexcept override { return m_things.portraits; }
+    [[nodiscard]] const data::PortraitFrames& portraitFrames() const noexcept override {
+        return m_things.portraits;
+    }
     [[nodiscard]] int mapNumber(std::string_view file) const override;
 
     // What LodMapSource reads about people.
@@ -176,6 +196,9 @@ public:
         data::ObjectList objects;
         ItemBonusTables bonuses;
         std::vector<std::string> classNames;
+        std::vector<std::string> statDescriptions;
+        std::vector<std::string> classDescriptions;
+        std::vector<SkillDescription> skillDescriptions;
         data::NumberedText awards;
         data::NumberedText quests;
         data::NumberedText transitions;

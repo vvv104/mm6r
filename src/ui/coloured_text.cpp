@@ -91,6 +91,37 @@ std::vector<std::vector<ColouredRun>> wrapRuns(const std::vector<ColouredRun>& r
     return lines;
 }
 
+std::vector<std::vector<ColouredRun>> wrapParagraphs(const std::vector<ColouredRun>& runs, float width,
+                                                     const std::function<float(std::string_view)>& measure) {
+    std::vector<std::vector<ColouredRun>> lines;
+    std::vector<ColouredRun> paragraph;
+    const auto wrapOne = [&] {
+        auto wrapped = wrapRuns(paragraph, width, measure);
+        if (wrapped.empty()) {
+            lines.emplace_back();
+        }
+        for (auto& line : wrapped) {
+            lines.push_back(std::move(line));
+        }
+        paragraph.clear();
+    };
+    for (const auto& run : runs) {
+        std::string_view text = run.text;
+        for (auto at = text.find('\n'); at != std::string_view::npos; at = text.find('\n')) {
+            if (at > 0) {
+                paragraph.push_back({.text = std::string(text.substr(0, at)), .colour = run.colour});
+            }
+            wrapOne();
+            text.remove_prefix(at + 1);
+        }
+        if (!text.empty()) {
+            paragraph.push_back({.text = std::string(text), .colour = run.colour});
+        }
+    }
+    wrapOne();
+    return lines;
+}
+
 std::string coloured(std::string_view text, u32 rgba) {
     return std::format("{}{:06X}{}{}", kColourMark, rgba >> 8U, text, kColourEnd);
 }

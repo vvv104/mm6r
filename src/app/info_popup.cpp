@@ -1,5 +1,7 @@
 #include "mm6r/app/info_popup.h"
 
+#include "mm6r/ui/coloured_text.h"
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -61,27 +63,14 @@ constexpr float kMaskIn = 22.0f;
 constexpr Vec2 kCharacterLines{120.0f, 22.0f};
 constexpr Vec2 kActiveSpellsAt{14.0f, 114.0f};
 constexpr Vec2 kSpellsAt{52.0f, 134.0f};
-// The colours of a character's card (read from the exe): the points above
-// the full green, below it light yellow, low red; the condition green when
-// mild, yellow when serious, red when grave.
-u32 inkOf(std::string_view colour) {
-    if (colour == "higher" || colour == "mild") {
-        return 0x00FF00FF;
-    }
-    if (colour == "lower") {
-        return 0xFFFF64FF;
-    }
-    if (colour == "low") {
-        return 0xFF0000FF;
-    }
-    if (colour == "serious") {
-        return 0xE1CD23FF;
-    }
-    if (colour == "grave") {
-        return 0xFF2300FF;
-    }
-    return 0xFFFFFFFF;
-}
+// A label's window (read from the exe): at 128 of the frame, 30 below the
+// pointer, 384 wide, as high as its text, 12 above and below it and two
+// lines of lucida; its title in create, its text in smallnum from 1 in and
+// a line of lucida down; a mastery's colon 3 past the widest mastery, its
+// text 10 past it.
+constexpr float kLabelX = 128.0f;
+constexpr float kColonPast = 3.0f;
+constexpr float kRowTextPast = 10.0f;
 
 } // namespace
 
@@ -99,11 +88,13 @@ std::unique_ptr<InfoPopup> InfoPopup::open(const assets::AssetCatalog& catalog) 
     auto lines = load("comic.fnt");
     auto notes = load("smallnum.fnt");
     auto text = load("lucida.fnt");
-    if (!title || !lines || !notes || !text) {
+    auto heading = load("create.fnt");
+    if (!title || !lines || !notes || !text || !heading) {
         return nullptr;
     }
-    return std::unique_ptr<InfoPopup>(
-        new InfoPopup(catalog, std::move(*title), std::move(*lines), std::move(*notes), std::move(*text)));
+    return std::unique_ptr<InfoPopup>(new InfoPopup(catalog, std::move(*title), std::move(*lines),
+                                                    std::move(*notes), std::move(*text),
+                                                    std::move(*heading)));
 }
 
 Vec2 InfoPopup::placed(Vec2 mouse, Vec2 screen, Vec2 size, float top) {
@@ -162,7 +153,7 @@ void InfoPopup::drawCharacter(render::Canvas& canvas, IVec2 viewport, const ui::
         to.y += step;
         float x = to.x;
         for (const auto& run : line) {
-            write(canvas, m_title, run.text, {x, to.y}, width, scale, inkOf(run.colour));
+            write(canvas, m_title, run.text, {x, to.y}, width, scale, ui::cardInk(run.colour));
             x += m_title.atlas.width(run.text, 1.0f);
         }
     }
@@ -171,6 +162,61 @@ void InfoPopup::drawCharacter(render::Canvas& canvas, IVec2 viewport, const ui::
     for (std::size_t i = 0; i < card.spells.size(); ++i) {
         write(canvas, m_title, card.spells[i], at + kSpellsAt + Vec2(0.0f, spellLine * static_cast<float>(i)),
               kCharacterWidth - kInside - kSpellsAt.x, scale, kTextInk);
+    }
+}
+
+void InfoPopup::drawLabel(render::Canvas& canvas, IVec2 viewport, Vec2 pointer, const ui::LabelInfo& info) {
+    const float scale = static_cast<float>(viewport.y) / kFrameHeight;
+    if (scale <= 0.0f) {
+        return;
+    }
+    const float frameLeft = std::floor(((static_cast<float>(viewport.x) / scale) - kFrameWidth) / 2.0f);
+    const Vec2 mouse = pointer / scale;
+    const float inside = kItemWidth - (2.0f * kInside);
+    const auto measure = [this](std::string_view text) { return m_notes.atlas.width(text, 1.0f); };
+    const auto step = static_cast<float>(m_notes.atlas.height() - kLineLess);
+    const auto lines = ui::wrapParagraphs(ui::colouredRuns(info.body, kTextInk), inside, measure);
+    float labelWidth = 0.0f;
+    for (const auto& row : info.rows) {
+        labelWidth = std::max(labelWidth, measure(row.label));
+    }
+    const float rowText = labelWidth + kRowTextPast;
+    float textHeight = static_cast<float>(lines.size()) * step;
+    if (!info.rows.empty()) {
+        textHeight += step; // the empty line before the masteries
+        for (const auto& row : info.rows) {
+            textHeight += height(m_notes, row.text, inside - rowText);
+        }
+    }
+    const auto lucida = static_cast<float>(m_text.atlas.height());
+    const Vec2 size(kItemWidth, textHeight + (2.0f * kInside) + (2.0f * lucida));
+    Vec2 at(frameLeft + kLabelX, mouse.y + kFromPointer);
+    if (at.y + size.y > kFrameHeight) {
+        at.y = mouse.y - size.y - kFromPointer;
+    }
+    at.y = std::max(at.y, 0.0f);
+    drawFrame(canvas, at, size, scale);
+    const Vec2 inner = at + Vec2(kInside);
+    const float titleWidth = m_heading.atlas.width(info.title, 1.0f);
+    write(canvas, m_heading, info.title, inner + Vec2(std::floor((inside - titleWidth) / 2.0f), 0.0f), inside,
+          scale, kTitleInk);
+    Vec2 to = inner + Vec2(1.0f, lucida);
+    for (const auto& line : lines) {
+        float x = to.x;
+        for (const auto& run : line) {
+            write(canvas, m_notes, run.text, {x, to.y}, inside, scale, run.colour);
+            x += measure(run.text);
+        }
+        to.y += step;
+    }
+    if (info.rows.empty()) {
+        return;
+    }
+    to.y += step;
+    for (const auto& row : info.rows) {
+        write(canvas, m_notes, row.label, to, inside, scale, kTextInk);
+        write(canvas, m_notes, ":", {to.x + labelWidth + kColonPast, to.y}, inside, scale, kTextInk);
+        to.y += write(canvas, m_notes, row.text, {to.x + rowText, to.y}, inside - rowText, scale, kTextInk);
     }
 }
 

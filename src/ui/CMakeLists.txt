@@ -13,6 +13,8 @@ mm6r_add_module(ui
         coloured_text.cpp
         item_card.cpp
         character_card.cpp
+        text_pattern.cpp
+        label_info.cpp
     DEPS
         mm6r::core
         mm6r::assets

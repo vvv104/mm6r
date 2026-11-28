@@ -16,6 +16,8 @@ add_executable(mm6r_tests
     unit/ui/test_coloured_text.cpp
     unit/ui/test_item_card.cpp
     unit/ui/test_character_card.cpp
+    unit/ui/test_text_pattern.cpp
+    unit/ui/test_label_info.cpp
     unit/assets/test_asset_catalog.cpp
     unit/assets/test_font_atlas.cpp
     unit/assets/test_indoor_lighting.cpp

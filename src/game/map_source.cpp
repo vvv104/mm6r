@@ -114,9 +114,8 @@ Result<LodMapSource> LodMapSource::open(const std::filesystem::path& gameDir) {
             people.talk.strings = data::NumberedText::parse(table.value()).strings();
         }
     }
-    for (const auto& [file, read] : {std::pair<std::string_view, int>{"npcnames.txt", 0},
-                                     {"npcbtb.txt", 1},
-                                     {"npcnews.txt", 2}}) {
+    for (const auto& [file, read] :
+         {std::pair<std::string_view, int>{"npcnames.txt", 0}, {"npcbtb.txt", 1}, {"npcnews.txt", 2}}) {
         const auto table = tableFile(icons.value(), file);
         if (!table) {
             return table.error();
@@ -148,10 +147,32 @@ Result<LodMapSource> LodMapSource::open(const std::filesystem::path& gameDir) {
     if (!classes) {
         return classes.error();
     }
-    // Below its header, a class a row.
+    // Below its header, a class a row: its name and its description.
     for (std::size_t r = 1; r < classes.value().rowCount(); ++r) {
         if (const auto name = classes.value().cell(r, 0); !name.empty()) {
             things.classNames.emplace_back(name);
+            things.classDescriptions.emplace_back(classes.value().cell(r, 1));
+        }
+    }
+    const auto stats = tableFile(icons.value(), "stats.txt");
+    if (!stats) {
+        return stats.error();
+    }
+    for (std::size_t r = 1; r < stats.value().rowCount(); ++r) {
+        if (!stats.value().cell(r, 0).empty()) {
+            things.statDescriptions.emplace_back(stats.value().cell(r, 1));
+        }
+    }
+    const auto skills = tableFile(icons.value(), "skilldes.txt");
+    if (!skills) {
+        return skills.error();
+    }
+    for (std::size_t r = 1; r < skills.value().rowCount(); ++r) {
+        if (!skills.value().cell(r, 0).empty()) {
+            const auto& table = skills.value();
+            things.skillDescriptions.push_back({std::string(table.cell(r, 1)), std::string(table.cell(r, 2)),
+                                                std::string(table.cell(r, 3)),
+                                                std::string(table.cell(r, 4))});
         }
     }
     const auto awards = tableFile(icons.value(), "awards.txt");
@@ -249,6 +270,21 @@ const ItemBonusTables& MapSource::itemBonuses() const noexcept {
 
 const std::vector<std::string>& MapSource::classNames() const noexcept {
     static const std::vector<std::string> kNone;
+    return kNone;
+}
+
+const std::vector<std::string>& MapSource::statDescriptions() const noexcept {
+    static const std::vector<std::string> kNone;
+    return kNone;
+}
+
+const std::vector<std::string>& MapSource::classDescriptions() const noexcept {
+    static const std::vector<std::string> kNone;
+    return kNone;
+}
+
+const std::vector<MapSource::SkillDescription>& MapSource::skillDescriptions() const noexcept {
+    static const std::vector<SkillDescription> kNone;
     return kNone;
 }
 

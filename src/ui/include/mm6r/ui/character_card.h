@@ -1,5 +1,6 @@
 #pragma once
 
+#include "mm6r/core/types.h"
 #include "mm6r/ui/layout.h"
 
 #include <string>
@@ -25,6 +26,11 @@ struct CharacterCard {
     std::string activeSpells;        // "Active Spells: None"
     std::vector<std::string> spells; // each with its time left (none until spells, M8)
 };
+
+// The colour (RGBA) of a run's `colour` (read from the exe): the points
+// above the full green, below it light yellow, low red; a condition green
+// when mild, yellow when serious, red when grave; white else.
+[[nodiscard]] u32 cardInk(std::string_view colour) noexcept;
 
 // The card of a character from `character`, the bindings of their window
 // (characterBindings, of the card's percent of red: rules::QuickReferenceRules),
