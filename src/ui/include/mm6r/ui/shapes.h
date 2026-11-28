@@ -62,8 +62,10 @@ struct PressedShape {
 // frame, a sword over an axe against its left and an arrow up of its height
 // beside them, the rest of it empty; Give1 to Give4 a hollow arrow and the
 // number of whom the bag goes to; Identify a magnifying glass at 45 degrees;
-// Repair a hammer at 45 degrees over the top of an anvil.
-enum class Engraving : std::uint8_t { TakeAll, Pack, Give1, Give2, Give3, Give4, Identify, Repair };
+// Repair a hammer at 45 degrees over the top of an anvil; TakeGold three
+// stacks of coins seen from above, the far one the highest, the left the
+// lowest, the right between, close together, and Take All's arrow.
+enum class Engraving : std::uint8_t { TakeAll, TakeGold, Pack, Give1, Give2, Give3, Give4, Identify, Repair };
 [[nodiscard]] std::vector<PressedShape> engraving(Engraving which, Vec2 size);
 
 // The door and arrow of the original's exit oval BUTTESC2: left, top, right,
@@ -74,7 +76,7 @@ inline constexpr std::array<u32, 4> kExitOvalMark{18, 4, 40, 26};
 inline constexpr u32 kPressedScale = 1;
 // The version of the pressed buttons' drawing, in the keys of the made
 // images: a new one makes them anew (raise it on any change of the marks).
-inline constexpr int kPressedVersion = 5;
+inline constexpr int kPressedVersion = 6;
 
 // One of the original's oval buttons with marks of ours pressed into its
 // copper (06), `scale` times its pixels, each of them `scale` square (its

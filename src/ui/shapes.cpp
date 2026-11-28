@@ -389,15 +389,42 @@ Outline band(Vec2 a, Vec2 b, float width) {
     return {a + across, b + across, b - across, a - across};
 }
 
-// A circle round `centre` of `radius`.
-Outline circle(Vec2 centre, float radius) {
+// An ellipse round `centre` of the half axes `radii`.
+Outline ellipse(Vec2 centre, Vec2 radii) {
     constexpr int kSteps = 32;
     Outline out;
     for (int i = 0; i < kSteps; ++i) {
         const float angle = 2.0f * std::numbers::pi_v<float> * static_cast<float>(i) / kSteps;
-        out.emplace_back(centre.x + (radius * std::cos(angle)), centre.y + (radius * std::sin(angle)));
+        out.emplace_back(centre.x + (radii.x * std::cos(angle)), centre.y + (radii.y * std::sin(angle)));
     }
     return out;
+}
+
+// A circle round `centre` of `radius`.
+Outline circle(Vec2 centre, float radius) {
+    return ellipse(centre, {radius, radius});
+}
+
+// A stack of `coins` 9 wide seen from above, its left at `x`, its last row
+// `bottom`: its side, its round bottom, a groove between each coin and the
+// next, the top coin's rim and its face (the copper); with `gap`, first a
+// pixel round it cut out of what is behind.
+void coinStack(std::vector<PressedShape>& out, float x, float bottom, int coins, bool gap) {
+    const float top = bottom - (2.0f * static_cast<float>(coins)) - 3.0f;
+    const float middle = x + 4.5f;
+    if (gap) {
+        out.push_back({.outline = box({x - 1.0f, top + 1.0f}, {x + 10.0f, bottom + 2.0f}), .cut = true});
+        out.push_back({.outline = ellipse({middle, top + 2.5f}, {5.5f, 3.5f}), .cut = true});
+        out.push_back({.outline = ellipse({middle, bottom}, {5.5f, 3.0f}), .cut = true});
+    }
+    out.push_back({.outline = box({x, top + 2.0f}, {x + 9.0f, bottom + 1.0f})});
+    out.push_back({.outline = ellipse({middle, bottom}, {4.5f, 2.0f})});
+    for (int i = 1; i < coins; ++i) {
+        const float y = top + 2.0f + (2.0f * static_cast<float>(i));
+        out.push_back({.outline = box({x + 1.0f, y}, {x + 8.0f, y + 1.0f}), .cut = true});
+    }
+    out.push_back({.outline = ellipse({middle, top + 2.5f}, {4.5f, 2.5f})});
+    out.push_back({.outline = ellipse({middle, top + 2.5f}, {3.5f, 1.5f}), .cut = true});
 }
 
 // Our digits 1 to 4, 5 pixels wide and 9 high, a stroke 2 wide.
@@ -440,6 +467,22 @@ std::vector<PressedShape> engraving(Engraving which, Vec2 size) {
         put({{41.0f, 7.5f}, {47.0f, 13.5f}, {47.0f, 14.5f}, {41.0f, 20.5f}});
         put(box({36.0f, 13.0f}, {42.0f, 15.0f}), true);
         put({{42.0f, 10.0f}, {45.5f, 13.5f}, {45.5f, 14.5f}, {42.0f, 18.0f}}, true);
+        return out;
+    }
+    if (which == Engraving::TakeGold) {
+        // The far stack, then the near ones before it, a pixel apart from it.
+        std::vector<PressedShape> stacks;
+        coinStack(stacks, 18.0f, 18.0f, 6, false);
+        coinStack(stacks, 13.0f, 22.0f, 2, true);
+        coinStack(stacks, 23.0f, 22.0f, 4, true);
+        for (auto& shape : stacks) {
+            add(std::move(shape.outline), shape.cut);
+        }
+        // Take All's hollow arrow.
+        add(box({37.0f, 12.0f}, {43.0f, 16.0f}));
+        add({{43.0f, 7.5f}, {49.0f, 13.5f}, {49.0f, 14.5f}, {43.0f, 20.5f}});
+        add(box({38.0f, 13.0f}, {44.0f, 15.0f}), true);
+        add({{44.0f, 10.0f}, {47.5f, 13.5f}, {47.5f, 14.5f}, {44.0f, 18.0f}}, true);
         return out;
     }
     if (which == Engraving::Give1 || which == Engraving::Give2 || which == Engraving::Give3 ||

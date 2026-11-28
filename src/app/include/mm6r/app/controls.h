@@ -57,12 +57,12 @@ struct ControlKeys {
     Binding nextCharacter = Binding::ofKey(platform::Key::Tab); // select the next who can act
     Binding characterWindow = Binding::ofKey(platform::Key::C); // the character window, open and shut
     // The character window's pages: each opens the window at its page, or
-    // turns the open window to it. P (profile) and G (glory) for Stats and
-    // Awards, since S and A, the exe's, walk.
+    // turns the open window to it. P (profile) and V (victories) for Stats
+    // and Awards, since S and A, the exe's, walk.
     Binding statsPage = Binding::ofKey(platform::Key::P);
     Binding skillsPage = Binding::ofKey(platform::Key::K);
     Binding inventoryPage = Binding::ofKey(platform::Key::I);
-    Binding awardsPage = Binding::ofKey(platform::Key::G);
+    Binding awardsPage = Binding::ofKey(platform::Key::V);
     Binding questBook = Binding::ofKey(platform::Key::J);    // the book of quests, open and shut
     Binding notesBook = Binding::ofKey(platform::Key::N);    // the book of notes, open and shut
     Binding mapBook = Binding::ofKey(platform::Key::M);      // the book of the map, open and shut
@@ -74,6 +74,7 @@ struct ControlKeys {
     Binding fullscreen = Binding::ofKey(platform::Key::F11); // full screen and back
     Binding spot = Binding::ofKey(platform::Key::F6);        // note where the party is (checks)
     Binding takeAll = Binding::ofKey(platform::Key::Space);  // an open chest: take all and close it
+    Binding takeGold = Binding::ofKey(platform::Key::G);     // an open chest: take its gold and close it
     // The item in the hand into the bag of the first to fourth character.
     Binding character1 = Binding::ofKey(platform::Key::Digit1);
     Binding character2 = Binding::ofKey(platform::Key::Digit2);

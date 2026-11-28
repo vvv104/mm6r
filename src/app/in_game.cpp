@@ -525,6 +525,9 @@ std::string InGame::windowTip() const {
         if (m_world.house() == nullptr && m_shopView->takeAllAt(m_pointer)) {
             return named(strings.get("chest.takeAll"), &m_controls.keys().takeAll);
         }
+        if (m_world.house() == nullptr && m_shopView->takeGoldAt(m_pointer)) {
+            return named(strings.get("chest.takeGold"), &m_controls.keys().takeGold);
+        }
         if (m_shopView->closeAt(m_pointer)) {
             return std::string(text.at(kExitText));
         }
@@ -1040,6 +1043,30 @@ void InGame::takeAll() {
         m_message = std::string(m_maps->text().at(kPackFullText));
         m_messageSeconds = kMessageSeconds;
         return;
+    }
+    m_world.closeChest();
+}
+
+void InGame::takeGold() {
+    const auto* chest = m_world.openedChest();
+    if (chest == nullptr) {
+        return;
+    }
+    std::vector<std::size_t> cells;
+    for (const auto& entry : chest->items) {
+        const auto* kind = m_maps->items().find(entry.item.number);
+        if (kind != nullptr && kind->equipStat == "Gold") {
+            cells.push_back(entry.cell);
+        }
+    }
+    std::int64_t gold = 0;
+    for (const auto cell : cells) {
+        if (const auto taken = m_world.takeFromChest(cell)) {
+            gold += taken->special;
+        }
+    }
+    if (gold > 0) {
+        findGold(gold);
     }
     m_world.closeChest();
 }
@@ -3608,12 +3635,16 @@ bool InGame::handleEvent(const platform::Event& event) {
         m_controls.release(event);
         if (m_controls.keys().takeAll.pressedBy(event) && !m_held) {
             takeAll();
+        } else if (m_controls.keys().takeGold.pressedBy(event)) {
+            takeGold();
         } else if (event.type == Type::MouseDown && event.button == platform::MouseButton::Left &&
                    m_shopView) {
             if (m_shopView->closeAt(m_pointer)) {
                 m_world.closeChest();
             } else if (m_shopView->takeAllAt(m_pointer) && !m_held) {
                 takeAll();
+            } else if (m_shopView->takeGoldAt(m_pointer)) {
+                takeGold();
             } else if (const auto cell = m_shopView->cellAt(m_pointer); cell && m_held) {
                 // The item in the hand back into the chest (read from the exe).
                 if (m_world.putIntoChest(*m_held)) {

@@ -9,7 +9,8 @@
     "repairedAll": "Repaired: %d, failed: %d"
   },
   "chest": {
-    "takeAll": "Take All"
+    "takeAll": "Take All",
+    "takeGold": "Take All Gold"
   },
   "house": {
     "back": "Back",

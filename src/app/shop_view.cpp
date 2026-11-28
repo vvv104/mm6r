@@ -191,40 +191,54 @@ void ShopView::drawClose(render::Canvas& canvas, float scale) {
 }
 
 void ShopView::drawTakeAll(render::Canvas& canvas, float scale) {
-    // Right above the way out, of its shape: the chest's exit oval (BUTTESC2)
-    // with a sword, a shield and an arrow pressed in in place of its mark.
+    // Right above the way out, of its shape, 30 apart as it and the way out:
+    // the chest's exit oval (BUTTESC2) with our marks pressed in in place of its own.
     constexpr Vec2 kTakeAllAt{384.0f, 280.0f};
-    if (!m_takeAllTexture.valid() && !m_takeAllTried) {
-        m_takeAllTried = true;
+    constexpr Vec2 kTakeGoldAt{384.0f, 250.0f};
+    drawPressed(canvas, scale, m_takeAll, static_cast<int>(ui::Engraving::TakeAll), "takeAll", kTakeAllAt);
+    drawPressed(canvas, scale, m_takeGold, static_cast<int>(ui::Engraving::TakeGold), "takeGold",
+                kTakeGoldAt);
+}
+
+void ShopView::drawPressed(render::Canvas& canvas, float scale, Pressed& button, int engraving,
+                           std::string_view name, Vec2 at) {
+    if (!button.texture.valid() && !button.tried) {
+        button.tried = true;
         const auto image = m_catalog->made().get(
-            std::format("#pressed{}:BUTTESC2:takeAll:{}", ui::kPressedVersion, ui::kPressedScale), [&] {
-                auto button = m_catalog->icon("BUTTESC2", true);
-                if (!button) {
+            std::format("#pressed{}:BUTTESC2:{}:{}", ui::kPressedVersion, name, ui::kPressedScale), [&] {
+                auto oval = m_catalog->icon("BUTTESC2", true);
+                if (!oval) {
                     return core::Image();
                 }
-                const Vec2 size(static_cast<float>(button.value().width()),
-                                static_cast<float>(button.value().height()));
-                return ui::pressedButton(button.value(), ui::kExitOvalMark,
-                                         ui::engraving(ui::Engraving::TakeAll, size), ui::kPressedScale);
+                const Vec2 size(static_cast<float>(oval.value().width()),
+                                static_cast<float>(oval.value().height()));
+                return ui::pressedButton(oval.value(), ui::kExitOvalMark,
+                                         ui::engraving(static_cast<ui::Engraving>(engraving), size),
+                                         ui::kPressedScale);
             });
         if (!image.empty()) {
-            m_takeAllTexture = render::Texture(image, render::Texture::Filter::Linear);
+            button.texture = render::Texture(image, render::Texture::Filter::Linear);
         }
     }
-    if (!m_takeAllTexture.valid()) {
-        m_takeAll = {};
+    if (!button.texture.valid()) {
+        button.drawn = {};
         return;
     }
     const auto& [corner, box] = m_box;
-    const Vec2 at = corner + (kTakeAllAt * scale);
-    const Vec2 size = Vec2(m_takeAllTexture.size()) * scale / static_cast<float>(ui::kPressedScale);
-    const std::array<render::Canvas::Quad, 1> quad{{{.position = at, .size = size}}};
-    canvas.draw(m_takeAllTexture, quad);
-    m_takeAll = {at, size};
+    const Vec2 to = corner + (at * scale);
+    const Vec2 size = Vec2(button.texture.size()) * scale / static_cast<float>(ui::kPressedScale);
+    const std::array<render::Canvas::Quad, 1> quad{{{.position = to, .size = size}}};
+    canvas.draw(button.texture, quad);
+    button.drawn = {to, size};
 }
 
 bool ShopView::takeAllAt(Vec2 point) const {
-    const auto& [at, size] = m_takeAll;
+    const auto& [at, size] = m_takeAll.drawn;
+    return point.x >= at.x && point.y >= at.y && point.x < at.x + size.x && point.y < at.y + size.y;
+}
+
+bool ShopView::takeGoldAt(Vec2 point) const {
+    const auto& [at, size] = m_takeGold.drawn;
     return point.x >= at.x && point.y >= at.y && point.x < at.x + size.x && point.y < at.y + size.y;
 }
 

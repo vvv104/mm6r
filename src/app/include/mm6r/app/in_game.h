@@ -488,6 +488,8 @@ private:
     // of it went.
     bool takeIntoBag(std::size_t cell);
     void takeAll();
+    // The open chest's gold to the party, then it closed (the user's design).
+    void takeGold();
     // Gold found: what the hirelings add, less their share, into the party's
     // gold, said (read from the exe).
     void findGold(std::int64_t gold);

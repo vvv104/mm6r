@@ -66,10 +66,12 @@ public:
     // (384, 310 of its 460 x 344), at `scale` (screen pixels to the
     // original's); whether `point` is on it.
     void drawClose(render::Canvas& canvas, float scale);
-    // Above it, a chest's Take All (the user's design): the exit's oval with
-    // the original's open hand on it; and whether `point` is on it.
+    // Above it, a chest's Take All and above that Take All Gold (the user's
+    // design): the exit's oval with our marks pressed in; and whether `point`
+    // is on either.
     void drawTakeAll(render::Canvas& canvas, float scale);
     [[nodiscard]] bool takeAllAt(Vec2 point) const;
+    [[nodiscard]] bool takeGoldAt(Vec2 point) const;
     [[nodiscard]] bool closeAt(Vec2 point) const;
 
 private:
@@ -84,9 +86,18 @@ private:
     std::optional<std::pair<Vec2, float>> m_bag;                    // the grid's top left and cell size
     std::pair<Vec2, Vec2> m_box{};                                  // the box drawn last: top left, size
     std::pair<Vec2, Vec2> m_close{};
-    std::pair<Vec2, Vec2> m_takeAll{}; // as last drawn: top left, size
-    render::Texture m_takeAllTexture;
-    bool m_takeAllTried = false;
+    // A pressed button of the chest: its texture, whether it was made, where
+    // it was drawn last (top left, size).
+    struct Pressed {
+        render::Texture texture;
+        bool tried = false;
+        std::pair<Vec2, Vec2> drawn{};
+    };
+    Pressed m_takeAll;
+    Pressed m_takeGold;
+    // Draws `button` with `engraving` at `at` of the box (the original's pixels).
+    void drawPressed(render::Canvas& canvas, float scale, Pressed& button, int engraving,
+                     std::string_view name, Vec2 at);
     int m_columns = 14; // of the grid drawn last
     int m_rows = 9;
 };
