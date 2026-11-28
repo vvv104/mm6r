@@ -493,16 +493,15 @@ std::optional<std::size_t> InGame::portraitAt() const {
     return static_cast<std::size_t>(button->node->command.back() - '0');
 }
 
-bool InGame::readHeldBook() {
-    const auto reader = m_held ? portraitAt() : std::nullopt;
+bool InGame::useHeld(std::size_t character) {
     auto& characters = m_world.roster().characters;
     const auto* kind = m_held ? m_maps->items().find(m_held->number) : nullptr;
     const auto spell = kind != nullptr ? rules::bookSpell(*kind) : std::nullopt;
-    if (!reader || *reader >= characters.size() || !spell) {
+    if (character >= characters.size() || !spell) {
         return false;
     }
     // The original's words: the skill missing, the spell known; read, the book is gone.
-    switch (rules::readBook(characters[*reader], m_characterRules, m_shops.guilds, *spell)) {
+    switch (rules::readBook(characters[character], m_characterRules, m_shops.guilds, *spell)) {
     case rules::Reading::Learned:
         m_held.reset();
         return true;
@@ -727,12 +726,10 @@ bool InGame::clickParty() {
         return false;
     }
     const auto index = static_cast<std::size_t>(button->node->command.back() - '0');
-    // With an item in the hand: a book is read, anything else goes into the
-    // bag of the one clicked (the exe's).
+    // With an item in the hand: it goes into the bag of the one clicked (the
+    // exe's; a right click uses it).
     if (m_held) {
-        if (!readHeldBook()) {
-            giveHeld(index);
-        }
+        giveHeld(index);
         return true;
     }
     m_world.select(index);
@@ -928,6 +925,8 @@ bool InGame::clickInventory(rules::Character& character) {
         const auto* kind = m_maps->items().find(m_held->number);
         const auto slot = kind != nullptr ? rules::slotFor(*kind, character) : std::nullopt;
         if (!slot) {
+            // Not worn: used on the character (the exe's).
+            (void)useHeld(m_character);
             return true;
         }
         const auto at = static_cast<std::size_t>(*slot);
@@ -1634,9 +1633,6 @@ bool InGame::handleCharacterWindow(const platform::Event& event) {
         return true;
     }
     if (event.type == Type::MouseDown && event.button == platform::MouseButton::Left) {
-        if (readHeldBook()) {
-            return true;
-        }
         // A click on any portrait, the dead too, shows that character, the
         // page kept; with an item in the hand, it goes into that one's bag.
         if (const auto* button = ui::buttonAt(m_partyPlaced, m_pointer);
@@ -3167,6 +3163,15 @@ bool InGame::handleEvent(const platform::Event& event) {
     }
     if (m_creation) {
         return handleCreation(event);
+    }
+    // A right click on a portrait uses the item in the hand on that character
+    // (the exe's).
+    if (m_held && event.type == platform::Event::Type::MouseDown &&
+        event.button == platform::MouseButton::Right) {
+        if (const auto portrait = portraitAt()) {
+            (void)useHeld(*portrait);
+            return true;
+        }
     }
     // 1 to 4: the item in the hand into that character's bag (the exe's).
     if (m_held) {

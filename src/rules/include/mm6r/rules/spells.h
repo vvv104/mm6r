@@ -12,8 +12,9 @@ struct Item;
 
 namespace mm6r::rules {
 
-// The spell a spellbook teaches (its Mod1 "S<n>", ITEMS.TXT): 1 to 99;
-// nullopt for another item.
+// The spell a spellbook (equip stat Book) teaches (its Mod1 "S<n>",
+// ITEMS.TXT): 1 to 99; nullopt for another item (a scroll names its spell so
+// too, but is not read).
 [[nodiscard]] std::optional<int> bookSpell(const data::Item& item);
 
 // What reading a spellbook of `spell` does to `character` (08): it learns

@@ -242,10 +242,13 @@ private:
     // The item of the selected character's bag under the pointer in Sell or
     // Identify, and the cell it starts at; null if none.
     [[nodiscard]] std::pair<const rules::CharacterItem*, std::size_t> bagItemPointed() const;
-    // The character whose portrait is under the pointer; a spellbook in the hand
-    // put on a portrait is read by that character (rules/spells.h).
+    // The character whose portrait is under the pointer.
     [[nodiscard]] std::optional<std::size_t> portraitAt() const;
-    bool readHeldBook();
+    // The item in the hand used on `character` (read from the exe: a right
+    // click on a portrait, or dropped on the doll where it is not worn): a
+    // spellbook read (rules/spells.h); a scroll, a potion and the like wait
+    // for the spells (M8). Whether it was used.
+    bool useHeld(std::size_t character);
     [[nodiscard]] std::string itemName(const rules::CharacterItem& item) const;
     // A teacher's topic (rules::teacherTopic): the first pick says the offer
     // or why not, the same pick again teaches.

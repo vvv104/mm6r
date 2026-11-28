@@ -8,6 +8,10 @@
 namespace mm6r::rules {
 
 std::optional<int> bookSpell(const data::Item& item) {
+    // A book (its equip stat Book); a scroll names its spell the same way.
+    if (item.equipStat != "Book") {
+        return std::nullopt;
+    }
     const std::string_view mod = item.mod1;
     if (mod.size() < 2 || (mod[0] != 'S' && mod[0] != 's')) {
         return std::nullopt;

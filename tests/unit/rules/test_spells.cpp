@@ -27,7 +27,12 @@ std::string mm6Text() {
 TEST_CASE("spells: a spellbook teaches the spell of its Mod1") {
     mm6r::data::Item book;
     book.mod1 = "S13";
+    book.equipStat = "Book";
     CHECK(mm6r::rules::bookSpell(book) == 13);
+    mm6r::data::Item scroll;
+    scroll.mod1 = "S13";
+    scroll.equipStat = "Sscroll";
+    CHECK_FALSE(mm6r::rules::bookSpell(scroll).has_value());
     mm6r::data::Item sword;
     sword.mod1 = "3d3";
     CHECK_FALSE(mm6r::rules::bookSpell(sword).has_value());
