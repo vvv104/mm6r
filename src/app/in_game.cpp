@@ -843,13 +843,6 @@ std::optional<std::string_view> InGame::pageKey(const platform::Event& event) co
     return std::nullopt;
 }
 
-bool InGame::walks(const platform::Event& event) const {
-    const auto& keys = m_controls.keys();
-    return std::ranges::any_of(std::array{&keys.forward, &keys.back, &keys.strafeLeft, &keys.strafeRight,
-                                          &keys.turnLeft, &keys.turnRight, &keys.jump},
-                               [&event](const Binding* binding) { return binding->pressedBy(event); });
-}
-
 void InGame::openCharacterWindow(std::string_view page) {
     // In a shop at the bag; elsewhere at the page it was left at, which a
     // shop does not change (the user's choice).
@@ -3618,8 +3611,8 @@ bool InGame::handleEvent(const platform::Event& event) {
             m_controls.release(event);
             return true;
         }
-        // A page's key opens the window at it, walking first (S and A walk).
-        if (const auto page = pageKey(event); page && !walks(event) && m_characterWindow) {
+        // A page's key opens the window at it.
+        if (const auto page = pageKey(event); page && m_characterWindow) {
             openCharacterWindow(*page);
             m_controls.release(event);
             return true;

@@ -56,13 +56,13 @@ struct ControlKeys {
     Binding castNonCombat; // cast a spell not of combat
     Binding nextCharacter = Binding::ofKey(platform::Key::Tab); // select the next who can act
     Binding characterWindow = Binding::ofKey(platform::Key::C); // the character window, open and shut
-    // The character window's pages (the exe's keys of its buttons): in the
-    // window each turns to its page; in the world one not bound to walking
-    // opens the window at its page.
-    Binding statsPage = Binding::ofKey(platform::Key::S);
+    // The character window's pages: each opens the window at its page, or
+    // turns the open window to it. P (profile) and G (glory) for Stats and
+    // Awards, since S and A, the exe's, walk.
+    Binding statsPage = Binding::ofKey(platform::Key::P);
     Binding skillsPage = Binding::ofKey(platform::Key::K);
     Binding inventoryPage = Binding::ofKey(platform::Key::I);
-    Binding awardsPage = Binding::ofKey(platform::Key::A);
+    Binding awardsPage = Binding::ofKey(platform::Key::G);
     Binding questBook = Binding::ofKey(platform::Key::J);    // the book of quests, open and shut
     Binding notesBook = Binding::ofKey(platform::Key::N);    // the book of notes, open and shut
     Binding mapBook = Binding::ofKey(platform::Key::M);      // the book of the map, open and shut

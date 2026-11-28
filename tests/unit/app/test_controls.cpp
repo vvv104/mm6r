@@ -173,10 +173,11 @@ TEST_CASE("Controls: the keys of the commands from JSON") {
     CHECK(k.spellbook.pressedBy(key(Key::B, true)));
     CHECK(k.nextCharacter.pressedBy(key(Key::Tab, true)));
     CHECK(k.characterWindow.pressedBy(key(Key::C, true)));
-    CHECK(k.statsPage.pressedBy(key(Key::S, true)));
+    CHECK(k.statsPage.pressedBy(key(Key::P, true)));
+    CHECK_FALSE(k.statsPage.pressedBy(key(Key::S, true)));
     CHECK(k.skillsPage.pressedBy(key(Key::K, true)));
     CHECK(k.inventoryPage.pressedBy(key(Key::I, true)));
-    CHECK(k.awardsPage.pressedBy(key(Key::A, true)));
+    CHECK(k.awardsPage.pressedBy(key(Key::G, true)));
     CHECK(k.rest.pressedBy(key(Key::R, true)));
     // A list of inputs; Escape is never bound.
     const auto list = mm6r::app::parseControlKeys(R"({"forward": ["Up", "MouseMiddle"]})", "controls.json");

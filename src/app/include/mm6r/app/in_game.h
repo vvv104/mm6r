@@ -467,8 +467,6 @@ private:
     void openCharacterWindow(std::string_view page = {});
     // The page of the character window whose key `event` presses, if any.
     [[nodiscard]] std::optional<std::string_view> pageKey(const platform::Event& event) const;
-    // Whether `event` is bound to walking or turning.
-    [[nodiscard]] bool walks(const platform::Event& event) const;
     // The cells `item` covers in a bag (by its picture).
     [[nodiscard]] rules::ItemShape itemShape(const rules::CharacterItem& item) const;
     // The item in the hand into the bag of `character`, at its first free
