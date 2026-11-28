@@ -34,6 +34,15 @@ TEST_CASE("quickReference: the conditions' colours read from the exe") {
     CHECK(conditionSeverity(rules, 99).empty());
 }
 
+TEST_CASE("quickReference: a portrait's card shows the points red below 26 percent (read from the exe)") {
+    CHECK(mm6QuickReference().cardLowPercent == 26);
+    CHECK_FALSE(mm6r::rules::parseQuickReference(
+                    R"({"quickReference": {"conditionColours": {"mild": [], "serious": [], "grave": []},
+                                           "reputationGood": 200}})",
+                    "test")
+                    .ok());
+}
+
 TEST_CASE("quickReference: the reputation red below 0, green from 200") {
     const auto rules = mm6QuickReference();
     using mm6r::rules::reputationState;

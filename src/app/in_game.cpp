@@ -494,6 +494,15 @@ std::optional<std::size_t> InGame::portraitAt() const {
     return static_cast<std::size_t>(button->node->command.back() - '0');
 }
 
+ui::CharacterTexts InGame::characterTexts() const {
+    return {.global = &m_maps->text(),
+            .classNames = m_maps->classNames(),
+            .strings = m_characterWindow ? &m_characterWindow->strings() : nullptr,
+            .bodies = m_creationRules.bodies,
+            .bareArms = m_creationRules.bareArms,
+            .awards = &m_maps->awards()};
+}
+
 bool InGame::useHeld(std::size_t character) {
     auto& characters = m_world.roster().characters;
     const auto* kind = m_held ? m_maps->items().find(m_held->number) : nullptr;
@@ -1044,8 +1053,26 @@ InGame::Inspected InGame::inspectedItem() {
 
 void InGame::stepInspect() {
     m_inspectedCard.reset();
+    m_inspectedCharacter.reset();
     m_inspectedNote.clear();
     if (!m_inspecting) {
+        return;
+    }
+    // A portrait in the view of the world: the character's card (the exe's).
+    const bool worldView = !m_characterOpen && !m_bookOpen && m_rest == Rest::Closed &&
+                           !m_quickReferenceOpen && m_world.openedChest() == nullptr &&
+                           m_world.house() == nullptr;
+    if (const auto portrait = worldView ? portraitAt() : std::nullopt;
+        portrait && *portrait < m_world.roster().characters.size()) {
+        const auto& character = m_world.roster().characters[*portrait];
+        const auto effects =
+            rules::collectEffects(m_characterRules, m_maps->items(), character, m_world.clock().date().year);
+        m_inspectedCharacter = ui::characterCard(
+            ui::characterBindings(m_characterRules, m_maps->items(), character, m_world.clock().date().year,
+                                  characterTexts(), m_quickReference.cardLowPercent),
+            effects.condition ? rules::conditionSeverity(m_quickReference, *effects.condition)
+                              : std::string(),
+            facePicture(*portrait));
         return;
     }
     const auto inspected = inspectedItem();
@@ -1282,12 +1309,7 @@ void InGame::drawQuickReference(IVec2 viewport) {
     const auto& text = m_maps->text();
     const auto& party = m_world.roster();
     const int year = m_world.clock().date().year;
-    const ui::CharacterTexts texts{.global = &text,
-                                   .classNames = m_maps->classNames(),
-                                   .strings = &m_characterWindow->strings(),
-                                   .bodies = m_creationRules.bodies,
-                                   .bareArms = m_creationRules.bareArms,
-                                   .awards = &m_maps->awards()};
+    const auto texts = characterTexts();
     std::map<std::string, std::string, std::less<>> values;
     values["qr.label.name"] = std::string(text.at(kNameLabel));
     for (std::size_t k = 0; k < kRowLabels.size(); ++k) {
@@ -3905,12 +3927,7 @@ void InGame::draw(IVec2 viewport, IVec2 origin) {
         drawParty(viewport);
     }
     if (m_characterOpen && m_characterWindow) {
-        const ui::CharacterTexts texts{.global = &m_maps->text(),
-                                       .classNames = m_maps->classNames(),
-                                       .strings = &m_characterWindow->strings(),
-                                       .bodies = m_creationRules.bodies,
-                                       .bareArms = m_creationRules.bareArms,
-                                       .awards = &m_maps->awards()};
+        const auto texts = characterTexts();
         constexpr int kLowPercent = 25; // below it a value shows red (open-questions.md)
         const auto& character = m_world.roster().characters.at(m_character);
         auto bindings = ui::characterBindings(m_characterRules, m_maps->items(), character,
@@ -3937,7 +3954,9 @@ void InGame::draw(IVec2 viewport, IVec2 origin) {
     }
     // A right click held: the window of what is under the pointer over everything.
     if (m_inspecting && m_infoPopup) {
-        if (m_inspectedCard) {
+        if (m_inspectedCharacter) {
+            m_infoPopup->drawCharacter(*m_canvas, viewport, *m_inspectedCharacter);
+        } else if (m_inspectedCard) {
             m_infoPopup->drawItem(*m_canvas, viewport, m_pointer, *m_inspectedCard);
         } else if (!m_inspectedNote.empty()) {
             m_infoPopup->drawNote(*m_canvas, viewport, m_pointer, m_inspectedNote);

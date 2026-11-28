@@ -22,6 +22,9 @@ struct QuickReferenceRules {
     // The party's reputation (with its hirelings) shows red below 0, green
     // from `reputationGood` on.
     int reputationGood = 0;
+    // A portrait's card (a right click held) shows the current hit and spell
+    // points red while they are below this percent of the full ones.
+    int cardLowPercent = 0;
 };
 
 [[nodiscard]] core::Result<QuickReferenceRules> parseQuickReference(std::string_view json,

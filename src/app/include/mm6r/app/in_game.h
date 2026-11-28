@@ -40,6 +40,8 @@
 #include "mm6r/rules/temple.h"
 #include "mm6r/rules/trade.h"
 #include "mm6r/rules/treasure_gold.h"
+#include "mm6r/ui/character_card.h"
+#include "mm6r/ui/character_model.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -247,6 +249,8 @@ private:
     [[nodiscard]] std::pair<const rules::CharacterItem*, std::size_t> bagItemPointed() const;
     // The character whose portrait is under the pointer.
     [[nodiscard]] std::optional<std::size_t> portraitAt() const;
+    // The texts of the character window from the player's data (needs it open once).
+    [[nodiscard]] ui::CharacterTexts characterTexts() const;
     // The item in the hand used on `character` (read from the exe: a right
     // click on a portrait, or dropped on the doll where it is not worn): a
     // spellbook read (rules/spells.h); a scroll, a potion and the like wait
@@ -344,7 +348,8 @@ private:
     std::unique_ptr<InfoPopup> m_infoPopup;
     bool m_inspecting = false;
     std::optional<ui::ItemCard> m_inspectedCard;
-    std::string m_inspectedNote; // a character who cannot act: that they cannot
+    std::optional<ui::CharacterCard> m_inspectedCharacter; // a portrait's
+    std::string m_inspectedNote;                           // a character who cannot act: that they cannot
     rules::AppraisalRules m_appraisal;
     std::unique_ptr<Minimap> m_minimap;
     std::unique_ptr<ClockDial> m_clockDial;

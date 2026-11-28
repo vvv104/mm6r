@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstddef>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -46,6 +48,40 @@ constexpr u32 kTitleInk = 0xFFFF9BFF;  // light yellow (read from the exe)
 constexpr u32 kStatusInk = 0xFF1919FF; // red (read from the exe)
 constexpr u32 kTextInk = 0xFFFFFFFF;
 constexpr u32 kBrokenTint = 0xFF0000FF; // only the red of its colours (the exe's)
+// A character's card (read from the exe): at 38, 60 of the frame, 400 wide,
+// 162 high and a line of the title's font for each spell in effect; the
+// face 24 in, its mask (FACEMASK) 22 in; the lines from 120, 22, "Active
+// Spells" at 14, 114, the spells from 52, 134.
+constexpr float kFrameWidth = 640.0f;
+constexpr Vec2 kCharacterAt{38.0f, 60.0f};
+constexpr float kCharacterWidth = 400.0f;
+constexpr float kCharacterHeight = 162.0f;
+constexpr float kFaceIn = 24.0f;
+constexpr float kMaskIn = 22.0f;
+constexpr Vec2 kCharacterLines{120.0f, 22.0f};
+constexpr Vec2 kActiveSpellsAt{14.0f, 114.0f};
+constexpr Vec2 kSpellsAt{52.0f, 134.0f};
+// The colours of a character's card (read from the exe): the points above
+// the full green, below it light yellow, low red; the condition green when
+// mild, yellow when serious, red when grave.
+u32 inkOf(std::string_view colour) {
+    if (colour == "higher" || colour == "mild") {
+        return 0x00FF00FF;
+    }
+    if (colour == "lower") {
+        return 0xFFFF64FF;
+    }
+    if (colour == "low") {
+        return 0xFF0000FF;
+    }
+    if (colour == "serious") {
+        return 0xE1CD23FF;
+    }
+    if (colour == "grave") {
+        return 0xFF2300FF;
+    }
+    return 0xFFFFFFFF;
+}
 
 } // namespace
 
@@ -103,6 +139,53 @@ void InfoPopup::drawNote(render::Canvas& canvas, IVec2 viewport, Vec2 pointer, s
               kTextInk);
         y += step;
     }
+}
+
+void InfoPopup::drawCharacter(render::Canvas& canvas, IVec2 viewport, const ui::CharacterCard& card) {
+    const float scale = static_cast<float>(viewport.y) / kFrameHeight;
+    if (scale <= 0.0f) {
+        return;
+    }
+    // The 640 x 480 of the exe in the middle of the screen's width.
+    const float frameLeft = std::floor(((static_cast<float>(viewport.x) / scale) - kFrameWidth) / 2.0f);
+    const auto spellLine = static_cast<float>(m_title.atlas.height());
+    const Vec2 size(kCharacterWidth, kCharacterHeight + (spellLine * static_cast<float>(card.spells.size())));
+    const Vec2 at = Vec2(frameLeft, 0.0f) + kCharacterAt;
+    drawFrame(canvas, at, size, scale);
+    drawIcon(canvas, card.face, at + Vec2(kFaceIn), scale);
+    drawIcon(canvas, "FACEMASK", at + Vec2(kMaskIn), scale);
+    const float width = kCharacterWidth - kInside - kCharacterLines.x;
+    const auto step = static_cast<float>(m_title.atlas.height() - kLineLess);
+    Vec2 to = at + kCharacterLines;
+    write(canvas, m_title, card.title, to, width, scale, kTitleInk);
+    for (const auto& line : card.lines) {
+        to.y += step;
+        float x = to.x;
+        for (const auto& run : line) {
+            write(canvas, m_title, run.text, {x, to.y}, width, scale, inkOf(run.colour));
+            x += m_title.atlas.width(run.text, 1.0f);
+        }
+    }
+    write(canvas, m_title, card.activeSpells, at + kActiveSpellsAt, kCharacterWidth - kInside, scale,
+          kTextInk);
+    for (std::size_t i = 0; i < card.spells.size(); ++i) {
+        write(canvas, m_title, card.spells[i], at + kSpellsAt + Vec2(0.0f, spellLine * static_cast<float>(i)),
+              kCharacterWidth - kInside - kSpellsAt.x, scale, kTextInk);
+    }
+}
+
+void InfoPopup::drawIcon(render::Canvas& canvas, const std::string& name, Vec2 at, float scale) {
+    const auto* texture = name.empty() ? nullptr : icon(name);
+    if (texture == nullptr) {
+        return;
+    }
+    const Vec2 extent(static_cast<float>(texture->size().x), static_cast<float>(texture->size().y));
+    const std::array quads{
+        render::Canvas::Quad{.position = {std::round(at.x * scale), std::round(at.y * scale)},
+                             .size = {std::round(extent.x * scale), std::round(extent.y * scale)},
+                             .uvMin = Vec2(0.0f),
+                             .uvMax = Vec2(1.0f)}};
+    canvas.draw(*texture, quads);
 }
 
 const render::Texture* InfoPopup::icon(const std::string& name) {

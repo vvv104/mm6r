@@ -12,6 +12,7 @@ mm6r_add_module(ui
         clock_face.cpp
         coloured_text.cpp
         item_card.cpp
+        character_card.cpp
     DEPS
         mm6r::core
         mm6r::assets

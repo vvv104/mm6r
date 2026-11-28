@@ -5,6 +5,7 @@
 #include "mm6r/core/types.h"
 #include "mm6r/render/canvas.h"
 #include "mm6r/render/texture.h"
+#include "mm6r/ui/character_card.h"
 #include "mm6r/ui/item_card.h"
 
 #include <map>
@@ -31,6 +32,8 @@ public:
     // A text in the middle of a window as wide as an item's card where it
     // would be, as high as its lines and its frame (at least 64).
     void drawNote(render::Canvas& canvas, IVec2 viewport, Vec2 pointer, std::string_view text);
+    // The card of a character of the party where the exe puts it.
+    void drawCharacter(render::Canvas& canvas, IVec2 viewport, const ui::CharacterCard& card);
 
 private:
     struct Font {
@@ -55,6 +58,8 @@ private:
     static float write(render::Canvas& canvas, const Font& font, std::string_view text, Vec2 at, float width,
                        float scale, u32 ink);
     [[nodiscard]] static float height(const Font& font, std::string_view text, float width);
+    // The icon `name` at `at` (the original's pixels), its own size.
+    void drawIcon(render::Canvas& canvas, const std::string& name, Vec2 at, float scale);
 
     const assets::AssetCatalog* m_catalog;
     Font m_title;                                                // arrus

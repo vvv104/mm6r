@@ -43,6 +43,11 @@ Result<QuickReferenceRules> parseQuickReference(std::string_view json, std::stri
         return makeError("reputationGood is required", where);
     }
     out.reputationGood = good->get<int>();
+    const auto low = entry->find("cardLowPercent");
+    if (low == entry->end() || !low->is_number_integer()) {
+        return makeError("cardLowPercent is required", where);
+    }
+    out.cardLowPercent = low->get<int>();
     return out;
 }
 
