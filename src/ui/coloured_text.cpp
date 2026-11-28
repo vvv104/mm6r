@@ -122,6 +122,83 @@ std::vector<std::vector<ColouredRun>> wrapParagraphs(const std::vector<ColouredR
     return lines;
 }
 
+std::vector<std::string> breakAtCommas(std::string_view text, u32 base, float width,
+                                       const std::function<float(std::string_view)>& measure) {
+    // The parts, each its runs; split after ", " outside brackets, the
+    // space after the comma dropped.
+    std::vector<std::vector<ColouredRun>> parts(1);
+    int depth = 0;
+    bool dropSpace = false;
+    const auto runs = colouredRuns(text, base);
+    for (std::size_t r = 0; r < runs.size(); ++r) {
+        const auto& run = runs[r];
+        std::string piece;
+        for (std::size_t i = 0; i < run.text.size(); ++i) {
+            const char c = run.text[i];
+            if (dropSpace) {
+                dropSpace = false;
+                if (c == ' ') {
+                    continue;
+                }
+            }
+            if (c == '(') {
+                ++depth;
+            } else if (c == ')') {
+                --depth;
+            }
+            piece += c;
+            const bool spaceNext =
+                (i + 1 < run.text.size() && run.text[i + 1] == ' ') ||
+                (i + 1 == run.text.size() && r + 1 < runs.size() && runs[r + 1].text.starts_with(' '));
+            if (c == ',' && depth <= 0 && spaceNext) {
+                parts.back().push_back({.text = std::move(piece), .colour = run.colour});
+                piece.clear();
+                parts.emplace_back();
+                dropSpace = true;
+            }
+        }
+        if (!piece.empty()) {
+            parts.back().push_back({.text = std::move(piece), .colour = run.colour});
+        }
+    }
+    const auto plain = [](const std::vector<ColouredRun>& line) {
+        std::string out;
+        for (const auto& run : line) {
+            out += run.text;
+        }
+        return out;
+    };
+    const auto marked = [base](const std::vector<ColouredRun>& line) {
+        std::string out;
+        for (const auto& run : line) {
+            out += run.colour == base ? run.text : coloured(run.text, run.colour);
+        }
+        return out;
+    };
+    std::vector<std::string> lines;
+    std::vector<ColouredRun> line;
+    for (auto& part : parts) {
+        if (part.empty()) {
+            continue;
+        }
+        auto longer = line;
+        if (!longer.empty()) {
+            longer.push_back({.text = " ", .colour = base});
+        }
+        longer.insert(longer.end(), part.begin(), part.end());
+        if (!line.empty() && measure(plain(longer)) > width) {
+            lines.push_back(marked(line));
+            line = std::move(part);
+        } else {
+            line = std::move(longer);
+        }
+    }
+    if (!line.empty()) {
+        lines.push_back(marked(line));
+    }
+    return lines;
+}
+
 std::string coloured(std::string_view text, u32 rgba) {
     return std::format("{}{:06X}{}{}", kColourMark, rgba >> 8U, text, kColourEnd);
 }

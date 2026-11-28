@@ -34,6 +34,15 @@ struct ColouredRun {
 wrapRuns(const std::vector<ColouredRun>& runs, float width,
          const std::function<float(std::string_view)>& measure);
 
+// `text` (with the marks of its colours) broken into lines at most `width`
+// wide as `measure` measures a text without marks: only after a comma that
+// stands outside brackets and is followed by a space, the comma kept at the
+// end of its line, so that one part ("Homo Sapiens (Expert Fireworks)")
+// stays whole; a part wider than a line on a line of its own. Each line with
+// the marks of its colours (those of `base` left unmarked).
+[[nodiscard]] std::vector<std::string> breakAtCommas(std::string_view text, u32 base, float width,
+                                                     const std::function<float(std::string_view)>& measure);
+
 // `runs` broken at each line break into paragraphs, each wrapped as by
 // wrapRuns; a paragraph of nothing but spaces an empty line.
 [[nodiscard]] std::vector<std::vector<ColouredRun>>

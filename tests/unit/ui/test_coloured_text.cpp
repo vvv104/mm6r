@@ -74,3 +74,24 @@ TEST_CASE("wrapParagraphs: each line break a new line, a blank paragraph an empt
     CHECK(lines[2][1].text == " three");
     CHECK(lines[2][1].colour == 2);
 }
+
+TEST_CASE("breakAtCommas: lines broken only after a comma outside brackets") {
+    const auto measure = [](std::string_view text) { return static_cast<float>(text.size()); };
+    const std::string hint =
+        "House: Homo Sapiens (Expert Fireworks, Quest), Aaron Strongmun (Expert Swordsmanship)";
+    const auto lines = mm6r::ui::breakAtCommas(hint, 0xFFFFFFFF, 50.0f, measure);
+    REQUIRE(lines.size() == 2);
+    CHECK(lines[0] == "House: Homo Sapiens (Expert Fireworks, Quest),");
+    CHECK(lines[1] == "Aaron Strongmun (Expert Swordsmanship)");
+    // Short enough: one line; a part wider than a line stays whole.
+    CHECK(mm6r::ui::breakAtCommas(hint, 0xFFFFFFFF, 200.0f, measure).size() == 1);
+    CHECK(
+        mm6r::ui::breakAtCommas("Aaron Strongmun (Expert Swordsmanship)", 0xFFFFFFFF, 5.0f, measure).size() ==
+        1);
+    // The colours kept on each line.
+    const auto coloured =
+        mm6r::ui::coloured("Bank", 0xFFD700FF) + ", " + mm6r::ui::coloured("Guild", 0x80FF80FF);
+    const auto split = mm6r::ui::breakAtCommas(coloured, 0xFFFFFFFF, 6.0f, measure);
+    REQUIRE(split.size() == 2);
+    CHECK(split[1] == mm6r::ui::coloured("Guild", 0x80FF80FF));
+}

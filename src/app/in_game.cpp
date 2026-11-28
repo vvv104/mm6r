@@ -562,26 +562,50 @@ void InGame::drawTip(IVec2 viewport) {
     if (scale <= 0.0f) {
         return;
     }
-    // A line of a label (as the hints'), below right of the pointer, kept on the screen.
+    // Lines of a label (as the hints'), below right of the pointer, kept on
+    // the screen; a long hint broken after its commas into lines of at most
+    // half the hints' line (the user's design: a part never broken).
     constexpr float kLine = 14.0f;
+    constexpr float kTipWidth = 300.0f;
     constexpr Vec2 kFromPointer{12.0f, 18.0f};
+    constexpr u32 kWhite = 0xFFFFFFFF;
     const Vec2 screen = Vec2(static_cast<float>(viewport.x), static_cast<float>(viewport.y)) / scale;
-    const float width = m_font->width(m_tip, 1.0f) + 2.0f;
+    // How wide a text is without the marks of its colours.
+    const auto measure = [this](std::string_view text) {
+        std::string plain;
+        for (const auto& run : ui::colouredRuns(text, kWhite)) {
+            plain += run.text;
+        }
+        return m_font->width(plain, 1.0f);
+    };
+    const auto lines = ui::breakAtCommas(m_tip, kWhite, kTipWidth, measure);
+    float width = 0.0f;
+    for (const auto& line : lines) {
+        width = std::max(width, measure(line) + 2.0f);
+    }
+    const float height = kLine * static_cast<float>(lines.size());
     Vec2 at = (m_pointer / scale) + kFromPointer;
     at.x = std::clamp(at.x, 0.0f, std::max(0.0f, screen.x - width));
-    if (at.y + kLine > screen.y) {
-        at.y = (m_pointer.y / scale) - kLine - kFromPointer.x;
+    if (at.y + height > screen.y) {
+        at.y = (m_pointer.y / scale) - height - kFromPointer.x;
     }
-    ui::Node label;
-    label.type = ui::Node::Type::Label;
-    label.text = "{tip}";
-    label.offset = at;
-    label.size = Vec2(width, kLine);
     ui::Node root;
     root.size = screen;
-    root.children.push_back(std::move(label));
-    const ui::Bindings bindings = [this](std::string_view path) -> std::optional<std::string> {
-        return path == "tip" ? std::optional<std::string>(m_tip) : std::nullopt;
+    for (std::size_t i = 0; i < lines.size(); ++i) {
+        ui::Node label;
+        label.type = ui::Node::Type::Label;
+        label.text = std::format("{{tip.{}}}", i);
+        label.offset = at + Vec2(0.0f, kLine * static_cast<float>(i));
+        label.size = Vec2(width, kLine);
+        root.children.push_back(std::move(label));
+    }
+    const ui::Bindings bindings = [&lines](std::string_view path) -> std::optional<std::string> {
+        constexpr std::string_view kTip = "tip.";
+        if (!path.starts_with(kTip)) {
+            return std::nullopt;
+        }
+        const auto line = static_cast<std::size_t>(std::atoi(std::string(path.substr(kTip.size())).c_str()));
+        return line < lines.size() ? std::optional<std::string>(lines[line]) : std::nullopt;
     };
     const auto placed = ui::arrange(root, Vec2(0.0f), screen * scale, scale, bindings);
     m_partyPainter->draw(*m_canvas, placed, scale, m_characterWindow->strings(), bindings);
@@ -3972,21 +3996,24 @@ core::Result<void> InGame::update(float seconds) {
     const bool windowOpen = m_characterOpen || m_bookOpen || m_rest != Rest::Closed || m_quickReferenceOpen ||
                             m_world.openedChest() != nullptr || m_inspecting;
     m_hint = windowOpen ? std::string() : pointedHint();
+    // In a window over the world the hint stands by the pointer; in the
+    // game's own interface (the world, the minimap, the party, the buttons
+    // round them) over the faces (the user's rule).
     m_tip = m_inspecting ? std::string() : windowTip();
     // The pointer on a button of the book of the map: what it does.
     if (m_bookOpen && m_book && m_bookPage == BookPage::Map) {
         if (const auto button = m_book->mapButtonAt(m_pointer)) {
-            m_hint = std::string(m_maps->text().at(kMapButtonText.at(static_cast<std::size_t>(*button))));
+            m_tip = std::string(m_maps->text().at(kMapButtonText.at(static_cast<std::size_t>(*button))));
         } else if (const auto place = m_book->mapPlaceAt(m_pointer, mapPage())) {
             // The houses there, as on the minimap, where the party has seen.
             for (const auto& building : m_world.buildingsAt(*place)) {
-                m_hint += (m_hint.empty() ? "" : ", ") + buildingHint(building);
+                m_tip += (m_tip.empty() ? "" : ", ") + buildingHint(building);
             }
         }
     }
     if (m_bookOpen && m_book && (m_bookPage == BookPage::Quests || m_bookPage == BookPage::Notes)) {
         if (const auto button = m_book->textButtonAt(m_pointer)) {
-            m_hint = std::string(m_maps->text().at(kTextButtonText.at(static_cast<std::size_t>(*button))));
+            m_tip = std::string(m_maps->text().at(kTextButtonText.at(static_cast<std::size_t>(*button))));
         }
     }
     // The pointer on the clock: the time and the date, as the hint of anything.
