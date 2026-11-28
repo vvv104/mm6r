@@ -596,10 +596,13 @@ core::Image pressedButton(const core::Image& button, std::array<u32, 4> area,
             const auto channel = [shade](u8 v) {
                 return static_cast<u8>(std::clamp(std::lround(static_cast<float>(v) * shade), 0L, 255L));
             };
-            const core::Rgba8 pixel{.r = channel(c.r),
-                                    .g = channel(c.g),
-                                    .b = channel(c.b),
-                                    .a = button.at(x, y).a != 0 ? u8{255} : u8{0}};
+            // A transparent pixel as the original's, colour and all, so
+            // that the engine blends its edge as it blends the original's.
+            const core::Rgba8 pixel =
+                button.at(x, y).a == 0
+                    ? button.at(x, y)
+                    : core::Rgba8{
+                          .r = channel(c.r), .g = channel(c.g), .b = channel(c.b), .a = button.at(x, y).a};
             // Each of its pixels `scale` square, as the original's.
             for (u32 sy = 0; sy < scale; ++sy) {
                 for (u32 sx = 0; sx < scale; ++sx) {

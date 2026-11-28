@@ -69,11 +69,12 @@ enum class Engraving : std::uint8_t { TakeAll, Pack, Give1, Give2, Give3, Give4,
 // The door and arrow of the original's exit oval BUTTESC2: left, top, right,
 // bottom, the last two past it.
 inline constexpr std::array<u32, 4> kExitOvalMark{18, 4, 40, 26};
-// How many times the original's pixels a pressed button is made.
-inline constexpr u32 kPressedScale = 4;
+// How many times the original's pixels a pressed button is made: once, an
+// image as the original's icons, which the engine stretches as it does them.
+inline constexpr u32 kPressedScale = 1;
 // The version of the pressed buttons' drawing, in the keys of the made
 // images: a new one makes them anew (raise it on any change of the marks).
-inline constexpr int kPressedVersion = 3;
+inline constexpr int kPressedVersion = 5;
 
 // One of the original's oval buttons with marks of ours pressed into its
 // copper (06), `scale` times its pixels, each of them `scale` square (its
