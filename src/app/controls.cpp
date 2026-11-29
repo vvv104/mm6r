@@ -170,7 +170,7 @@ core::Result<ControlKeys> parseControlKeys(std::string_view json, std::string_vi
 
 std::array<const Binding*, Controls::kHeld> Controls::heldBindings() const {
     return {&m_keys.forward,  &m_keys.back,      &m_keys.strafeLeft, &m_keys.strafeRight,
-            &m_keys.turnLeft, &m_keys.turnRight, &m_keys.jump,       &m_keys.walk};
+            &m_keys.turnLeft, &m_keys.turnRight, &m_keys.jump};
 }
 
 bool Controls::held(Held command) const {
@@ -183,6 +183,9 @@ void Controls::handle(const platform::Event& event) {
     }
     m_action = m_action || m_keys.action.pressedBy(event);
     // Once a press: a key held does not trigger again with its repeats.
+    if (m_keys.walk.pressedBy(event) && !event.repeat) {
+        m_walking = !m_walking;
+    }
     m_trigger = m_trigger || (m_keys.trigger.pressedBy(event) && !event.repeat);
     m_triggerRepeat = m_triggerRepeat || (m_keys.trigger.pressedBy(event) && event.repeat);
     m_yell = m_yell || (m_keys.yell.pressedBy(event) && !event.repeat);
@@ -221,7 +224,7 @@ game::MotionInput Controls::motion() const {
             .strafe = axis(held(StrafeRight), held(StrafeLeft)),
             .turn = axis(held(TurnLeft), held(TurnRight)),
             .jump = held(Jump),
-            .run = !held(Walk)};
+            .run = !m_walking};
 }
 
 bool Controls::takeAction() {

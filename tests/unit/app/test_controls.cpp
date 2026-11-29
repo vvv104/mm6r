@@ -64,7 +64,8 @@ TEST_CASE("Controls let go, without walking or looking, while the party is busy"
     CHECK(controls.takeLook().x == doctest::Approx(-10.0f * Controls::kLookSpeed));
 }
 
-TEST_CASE("Controls: Space triggers, the left Shift jumps, the left Ctrl walks; X does nothing") {
+TEST_CASE("Controls: Space triggers, the left Shift jumps, the left Ctrl turns walking on and off; X does "
+          "nothing") {
     Controls controls;
     controls.handle(key(Key::Space, true));
     CHECK_FALSE(controls.motion().jump);
@@ -81,9 +82,15 @@ TEST_CASE("Controls: Space triggers, the left Shift jumps, the left Ctrl walks; 
     CHECK(controls.motion().jump);
     controls.handle(key(Key::LeftShift, false));
     CHECK(controls.motion().run);
+    // The left Ctrl turns walking on and off.
     controls.handle(key(Key::LeftCtrl, true));
-    CHECK_FALSE(controls.motion().run);
     controls.handle(key(Key::LeftCtrl, false));
+    CHECK_FALSE(controls.motion().run);
+    Event repeated = key(Key::LeftCtrl, true);
+    repeated.repeat = true;
+    controls.handle(repeated); // a key held does not turn it back
+    CHECK_FALSE(controls.motion().run);
+    controls.handle(key(Key::LeftCtrl, true));
     CHECK(controls.motion().run);
     controls.handle(key(Key::X, true));
     CHECK_FALSE(controls.motion().jump);

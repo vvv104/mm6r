@@ -49,7 +49,9 @@ struct ControlKeys {
     Binding turnLeft = Binding::ofKeys({platform::Key::Q, platform::Key::Left});
     Binding turnRight = Binding::ofKeys({platform::Key::E, platform::Key::Right});
     Binding jump = Binding::ofKey(platform::Key::LeftShift);
-    Binding walk = Binding::ofKey(platform::Key::LeftCtrl); // walks rather than runs
+    // Pressed: walking rather than running, and back (the user's design; the
+    // exe walks or runs while Shift is held).
+    Binding walk = Binding::ofKey(platform::Key::LeftCtrl);
     // Pressed.
     Binding freeLook = Binding::ofKey(platform::Key::CapsLock);      // free look on and off
     Binding action = Binding::ofButton(platform::MouseButton::Left); // act on what is pointed at
@@ -157,21 +159,12 @@ public:
 
 private:
     // The held commands, in this order.
-    enum Held : std::size_t {
-        Forward,
-        Back,
-        StrafeLeft,
-        StrafeRight,
-        TurnLeft,
-        TurnRight,
-        Jump,
-        Walk,
-        kHeld
-    };
+    enum Held : std::size_t { Forward, Back, StrafeLeft, StrafeRight, TurnLeft, TurnRight, Jump, kHeld };
     [[nodiscard]] std::array<const Binding*, kHeld> heldBindings() const;
     [[nodiscard]] bool held(Held command) const;
 
     std::array<std::vector<bool>, kHeld> m_held; // by command, by input
+    bool m_walking = false;                      // the walk key pressed an odd number of times
     bool m_action = false;
     bool m_trigger = false;
     bool m_triggerRepeat = false;
