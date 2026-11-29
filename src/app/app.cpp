@@ -238,10 +238,10 @@ int run(int argc, char** argv) {
         return fail(renderer.error());
     }
     // The game with its rules: a party to make (a new game) or one to be given.
-    const auto start = [&](bool createParty) {
+    const auto start = [&](InGame::Opening opening) {
         auto made = InGame::start(catalog.value(), maps.value(), rules.movement, rules.travel, rules.clock,
                                   rules.newGame, rules.journeys, rules.housePictures, rules.characters,
-                                  rules.creation, createParty, rules.trade, rules.shops);
+                                  rules.creation, opening, rules.trade, rules.shops);
         if (made) {
             auto& game = *made.value();
             game.setExploration(rules.exploration);
@@ -266,9 +266,10 @@ int run(int argc, char** argv) {
     };
     // A new game without options shows the screens before it first (the
     // options are for checks: they start at once).
+    const bool options =
+        !args.map.empty() || !args.press.empty() || !args.shot.empty() || args.at || args.ticks;
     std::optional<TitleLayout> title;
-    if (args.party.empty() && args.map.empty() && args.press.empty() && args.shot.empty() && !args.at &&
-        !args.ticks) {
+    if (args.party.empty() && !options) {
         const auto file = std::filesystem::path(MM6R_UI_DIR) / "title.json";
         std::ifstream in(file, std::ios::binary);
         const std::string text{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
@@ -278,7 +279,11 @@ int run(int argc, char** argv) {
             log->warn("{}: {}", layout.error().context, layout.error().message);
         }
     }
-    auto game = start(args.party.empty() && !title);
+    auto opening = options ? InGame::Opening::Create : InGame::Opening::Fresh;
+    if (!args.party.empty()) {
+        opening = InGame::Opening::Given;
+    }
+    auto game = start(opening);
     if (!game) {
         return fail(game.error());
     }
@@ -418,7 +423,7 @@ int run(int argc, char** argv) {
         // The menu's Quit, and its New Game: the game anew, its party to make.
         running = running && !game.value()->takeQuit();
         if (game.value()->takeNewGame()) {
-            game = start(true);
+            game = start(InGame::Opening::Fresh);
             if (!game) {
                 return fail(game.error());
             }

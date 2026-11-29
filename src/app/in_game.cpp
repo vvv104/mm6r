@@ -273,7 +273,7 @@ core::Result<std::unique_ptr<InGame>>
 InGame::start(const assets::AssetCatalog& catalog, const game::MapSource& maps,
               const rules::Movement& movement, const rules::Travel& travel, const rules::Clock& clock,
               const rules::NewGame& newGame, rules::Journeys journeys, rules::HousePictures housePictures,
-              rules::CharacterRules characters, const rules::PartyCreationRules& creation, bool createParty,
+              rules::CharacterRules characters, const rules::PartyCreationRules& creation, Opening opening,
               rules::TradeRules trade, rules::ShopRules shops) {
     std::unique_ptr<InGame> game(new InGame(catalog, maps, movement, travel, clock));
     game->m_journeys = std::move(journeys);
@@ -412,7 +412,7 @@ InGame::start(const assets::AssetCatalog& catalog, const game::MapSource& maps,
         }
         game->m_controls = Controls(keys.value());
     }
-    if (createParty) {
+    if (opening != Opening::Given) {
         auto screen = CreationScreen::open(
             catalog, std::filesystem::path(MM6R_UI_DIR) / "layouts" / "party_creation.json",
             game->m_characterRules, creation, maps.text(), maps.classNames());
@@ -456,6 +456,18 @@ InGame::start(const assets::AssetCatalog& catalog, const game::MapSource& maps,
             .year = raw->m_world.clock().date().year};
     });
     game->m_world.clock().setTime(0, newGame.hour);
+    if (opening == Opening::Fresh) {
+        game->m_startMap = newGame.map;
+        const auto file = std::filesystem::path(MM6R_UI_DIR) / "loading.json";
+        std::ifstream in(file, std::ios::binary);
+        const std::string text{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+        if (auto layout = parseLoadingLayout(text, file.generic_string())) {
+            game->m_loadingLayout = std::move(layout).value();
+        } else {
+            core::logger("app")->warn("{}: {}", layout.error().context, layout.error().message);
+        }
+        return game;
+    }
     if (auto entered = game->m_world.enterAtStart(newGame.map); !entered) {
         return entered.error();
     }
@@ -463,6 +475,51 @@ InGame::start(const assets::AssetCatalog& catalog, const game::MapSource& maps,
         return shown.error();
     }
     return game;
+}
+
+core::Result<void> InGame::loadStart(float seconds) {
+    if (m_loading) {
+        m_loading->update(seconds);
+    }
+    switch (m_loadStage) {
+    case 0: {
+        if (m_loadingLayout && !m_loading) {
+            std::string lower = m_startMap;
+            std::ranges::transform(lower, lower.begin(), [](char c) {
+                return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c;
+            });
+            const bool indoor = lower.ends_with(".blv");
+            m_loading = std::make_unique<LoadingScreen>(*m_catalog, *m_loadingLayout, indoor);
+            // The screen is drawn before the first stage.
+            return {};
+        }
+        if (auto entered = m_world.enterAtStart(m_startMap); !entered) {
+            return entered.error();
+        }
+        ++m_loadStage;
+        if (m_loading) {
+            m_loading->reach(0.5f);
+        }
+        return {};
+    }
+    case 1:
+        if (auto shown = showMap(); !shown) {
+            return shown.error();
+        }
+        ++m_loadStage;
+        if (m_loading) {
+            m_loading->reach(1.0f);
+        }
+        return {};
+    default:
+        if (m_loading && !m_loading->finished()) {
+            return {};
+        }
+        m_loading.reset();
+        m_startMap.clear();
+        m_loadStage = 0;
+        return {};
+    }
 }
 
 void InGame::setParty(game::Party party) {
@@ -1716,7 +1773,7 @@ void InGame::leaveTitle() {
     }
     switch (m_title->flow().outcome()) {
     case TitleFlow::Outcome::Create:
-        if (!openCreation()) {
+        if (!m_creation && !openCreation()) {
             m_quitAsked = true;
         }
         break;
@@ -1727,6 +1784,7 @@ void InGame::leaveTitle() {
             names.emplace_back(m_maps->text().at(static_cast<std::size_t>(c.nameText)));
         }
         makeParty(rules::quickStartParty(m_characterRules, m_creationRules, std::move(names)));
+        m_creation.reset();
         break;
     }
     case TitleFlow::Outcome::Quit:
@@ -4070,9 +4128,9 @@ Vec3 InGame::pointed() const {
 }
 
 bool InGame::relativeMouse() const {
-    return m_controls.freeLook() && !m_title && !m_creation && !m_characterOpen && !m_bookOpen &&
-           m_rest == Rest::Closed && !m_quickReferenceOpen && !m_menu && m_world.house() == nullptr &&
-           m_world.openedChest() == nullptr;
+    return m_controls.freeLook() && !m_title && !m_creation && m_startMap.empty() && !m_characterOpen &&
+           !m_bookOpen && m_rest == Rest::Closed && !m_quickReferenceOpen && !m_menu &&
+           m_world.house() == nullptr && m_world.openedChest() == nullptr;
 }
 
 void InGame::drawCrosshair(IVec2 viewport) {
@@ -4136,6 +4194,10 @@ bool InGame::handleEvent(const platform::Event& event) {
     }
     if (m_creation) {
         return handleCreation(event);
+    }
+    if (!m_startMap.empty()) {
+        m_controls.release(event);
+        return true; // the loading screen takes nothing
     }
     // A right click on a portrait uses the item in the hand on that character
     // (the exe's).
@@ -4435,6 +4497,12 @@ core::Result<void> InGame::update(float seconds) {
         m_title->update(seconds);
         leaveTitle();
         return {};
+    }
+    if (m_creation) {
+        return {};
+    }
+    if (!m_startMap.empty()) {
+        return loadStart(seconds);
     }
     m_mapSeconds += static_cast<double>(seconds);
     stepFaces(seconds);
@@ -4808,6 +4876,14 @@ void InGame::draw(IVec2 viewport, IVec2 origin) {
     }
     if (m_title) {
         m_title->draw(*m_canvas, viewport);
+        return;
+    }
+    if (!m_creation && !m_startMap.empty()) {
+        if (m_loading) {
+            m_loading->draw(*m_canvas, viewport);
+        } else {
+            m_canvas->fill({0.0f, 0.0f}, Vec2(viewport), 0x000000FFU);
+        }
         return;
     }
     if (m_creation) {

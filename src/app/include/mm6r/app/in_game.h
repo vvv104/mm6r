@@ -9,6 +9,7 @@
 #include "mm6r/app/game_menu.h"
 #include "mm6r/app/house_screen.h"
 #include "mm6r/app/info_popup.h"
+#include "mm6r/app/loading_screen.h"
 #include "mm6r/app/minimap.h"
 #include "mm6r/app/monster_motion.h"
 #include "mm6r/app/panel_glow.h"
@@ -68,12 +69,19 @@ namespace mm6r::app {
 // Needs a live Renderer, `catalog` and `maps` for its whole life.
 class InGame {
 public:
+    // How a game begins. Given: the party is given (setParty) and the map
+    // entered at once. Create: the creation screen first, the map entered at
+    // once (the options of checks). Fresh: the creation screen (or the
+    // screens before the game first, openTitle), then the map loaded behind
+    // the loading screen (ui/loading.json).
+    enum class Opening : std::uint8_t { Given, Create, Fresh };
+
     static core::Result<std::unique_ptr<InGame>>
     start(const assets::AssetCatalog& catalog, const game::MapSource& maps, const rules::Movement& movement,
           const rules::Travel& travel, const rules::Clock& clock, const rules::NewGame& newGame,
           rules::Journeys journeys = {}, rules::HousePictures housePictures = {},
           rules::CharacterRules characters = {}, const rules::PartyCreationRules& creation = {},
-          bool createParty = false, rules::TradeRules trade = {}, rules::ShopRules shops = {});
+          Opening opening = Opening::Given, rules::TradeRules trade = {}, rules::ShopRules shops = {});
 
     // Gives the party its characters, gold and food (an original save's, 08).
     void setParty(game::Party party);
@@ -509,7 +517,15 @@ private:
                                            // opens it, Escape closes it
     std::size_t m_character = 0;           // the character it shows
 
-    std::unique_ptr<TitleScreens> m_title;      // the screens before the game, until one is left
+    std::unique_ptr<TitleScreens> m_title; // the screens before the game, until one is left
+    // A fresh game's map, loaded once the party is made: a stage of it a
+    // frame (entered, then shown) behind the loading screen.
+    std::string m_startMap;
+    int m_loadStage = 0;
+    std::optional<LoadingLayout> m_loadingLayout;
+    std::unique_ptr<LoadingScreen> m_loading;
+    // A stage of loading the fresh game's map; done when the loading screen has finished.
+    core::Result<void> loadStart(float seconds);
     std::unique_ptr<CreationScreen> m_creation; // the creation screen, until the party is made
     rules::PartyCreationRules m_creationRules;  // its faces, for the portraits
     std::optional<ui::Node> m_partyLayout;      // the party on the main screen (ui/layouts/party.json)

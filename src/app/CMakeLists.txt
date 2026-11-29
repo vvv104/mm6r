@@ -18,6 +18,7 @@ mm6r_add_module(app
         screen.cpp
         shop_view.cpp
         spell_book.cpp
+        loading_screen.cpp
         title_flow.cpp
         title_screens.cpp
         info_popup.cpp

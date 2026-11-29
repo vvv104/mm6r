@@ -337,6 +337,14 @@ TEST_CASE("assets: AssetCatalog gives what the screens before the game show" *
     CHECK(catalog.value().icon("segue_bg.pcx").ok());
     CHECK(catalog.value().icon("start06d").ok());
     CHECK(catalog.value().font("quick.fnt").ok());
+    // The loading screen's.
+    for (const char* picture :
+         {"loading.pcx", "womover.pcx", "womover2.pcx", "demover.pcx", "demover2.pcx"}) {
+        CHECK(catalog.value().icon(picture).ok());
+    }
+    const auto ball = catalog.value().icon("fireball", true);
+    REQUIRE(ball.ok());
+    CHECK(ball.value().width() < 64);
     for (const char* video : {"3dologo", "jvc", "MM6Intro", "credits"}) {
         const auto bytes = catalog.value().video(video);
         REQUIRE(bytes.ok());

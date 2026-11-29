@@ -1,0 +1,9 @@
+{
+  "_comment": "The screen a new game loads behind, as the exe draws it on its 640 x 480 screen (read from the exe): the picture; the caster's frames 0 and 1 at steps 0 and 1 at casterAt; the ball (palette index 0 clear) at steps 2 to steps - 2 from ballFrom, across ballSpan less twice its width (x) by step - 1 of steps - 3; the target's frames 0 and 1 at steps - 1 and the last at targetAt; indoorSteps for a .blv, outdoorSteps for an .odm. leastSeconds is ours: the whole flight takes no less, however fast the map loads.",
+  "picture": "loading.pcx",
+  "caster": ["womover.pcx", "womover2.pcx"], "casterAt": [122, 151],
+  "target": ["demover.pcx", "demover2.pcx"], "targetAt": [449, 56],
+  "ball": "fireball", "ballFrom": [205, 173], "ballSpan": [303, 10],
+  "indoorSteps": 32, "outdoorSteps": 21,
+  "leastSeconds": 1.5
+}
