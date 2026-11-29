@@ -93,6 +93,7 @@ public:
         : m_world(&world), m_strings(&strings), m_event(event) {}
 
     bool waits() override { return std::exchange(m_waits, false); }
+    bool stops() override { return std::exchange(m_stops, false); }
 
     void perform(const data::EvtStep& step) override {
         switch (static_cast<data::EvtOp>(step.op)) {
@@ -116,6 +117,19 @@ public:
             break;
         case data::EvtOp::ChangeEvent:
             m_world->changeDecorationEvent(uint32At(step, 0));
+            break;
+        case data::EvtOp::DamagePlayer:
+            // u8 who (as ForPlayer's), u8 the kind, u32 the amount (read from the exe).
+            if (step.args.size() >= 6 && !m_world->m_party.characters.empty()) {
+                const auto who = static_cast<std::uint8_t>(step.args[0]);
+                const auto kind = static_cast<int>(step.args[1]);
+                const auto amount = static_cast<int>(uint32At(step, 2));
+                for (auto* character : targets(who)) {
+                    if (const auto context = contextOf(*character); context.damage) {
+                        context.damage(*character, kind, amount);
+                    }
+                }
+            }
             break;
         case data::EvtOp::SetSprite:
             // u32 the decoration, u8 shown, the name of its kind (read from the exe).
@@ -230,7 +244,12 @@ public:
             if (how == Change::Add) {
                 world.m_party.gold += value;
             } else if (how == Change::Subtract) {
-                world.m_party.gold = std::max<std::int64_t>(0, world.m_party.gold - value);
+                // More than the party has: none taken, the event ends (read from the exe).
+                if (world.m_party.gold < value) {
+                    m_stops = true;
+                } else {
+                    world.m_party.gold -= value;
+                }
             } else {
                 world.m_party.gold = value;
             }
@@ -252,16 +271,20 @@ private:
     // 5 all, any other one at random (read from the exe).
     static constexpr std::uint8_t kSelected = 4;
     static constexpr std::uint8_t kEveryone = 5;
-    std::vector<rules::Character*> targets() {
+    std::vector<rules::Character*> targets() { return targets(m_who); }
+    std::vector<rules::Character*> targets(std::uint8_t who) {
         auto& characters = m_world->m_party.characters;
         std::vector<rules::Character*> out;
-        if (m_who == kEveryone) {
+        if (characters.empty()) {
+            return out;
+        }
+        if (who == kEveryone) {
             for (auto& character : characters) {
                 out.push_back(&character);
             }
-        } else if (m_who < characters.size()) {
-            out.push_back(&characters.at(m_who));
-        } else if (m_who == kSelected) {
+        } else if (who < characters.size()) {
+            out.push_back(&characters.at(who));
+        } else if (who == kSelected) {
             out.push_back(&characters.at(std::min(m_world->m_selected, characters.size() - 1)));
         } else {
             out.push_back(&characters.at(
@@ -279,7 +302,9 @@ private:
         return {.fullHitPoints = character.hitPoints,
                 .fullSpellPoints = character.spellPoints,
                 .now = static_cast<std::int64_t>(m_world->m_clock.ticks()),
-                .hurt = {}};
+                .hurt = {},
+                .damage = {},
+                .year = m_world->m_clock.date().year};
     }
 
     // The index among the map's event variables `variable` names; nullopt
@@ -348,6 +373,7 @@ private:
     const std::vector<std::string>* m_strings;
     std::uint16_t m_event = 0;
     std::uint8_t m_who = kSelected;
+    bool m_stops = false;
     bool m_waits = false;
 };
 
@@ -475,7 +501,17 @@ Result<void> World::load(std::string_view file, std::optional<Placement> placeme
              .moving = false});
     }
     ++m_groundChanges;
-    // Its event variables as the party left them, or new on a first visit.
+    // Its event variables as the party left them, new on a first visit, and
+    // new again once its refill days have passed since it was last made new
+    // (read from the exe: counted in whole days, the first day 1).
+    const auto today = m_clock.day() + 1;
+    const auto refilled = m_refilledOn.find(m_file);
+    const auto days = m_refillDays ? m_refillDays(m_file) : std::nullopt;
+    if (refilled == m_refilledOn.end() ||
+        (days && *days > 0 && today - refilled->second >= static_cast<std::uint64_t>(*days))) {
+        m_mapVariables.erase(m_file);
+        m_refilledOn[m_file] = today;
+    }
     const bool fresh = !m_mapVariables.contains(m_file);
     variablesHere();
     fillDecorations(fresh);

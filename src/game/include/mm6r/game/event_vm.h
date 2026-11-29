@@ -39,6 +39,9 @@ public:
     // player (a passage asked, the exe's way: it goes on from the next
     // record when the party goes through).
     virtual bool waits() { return false; }
+    // Whether the change just made stops the event there (the exe's:
+    // Subtract of more gold than the party has takes none and ends it).
+    virtual bool stops() { return false; }
 };
 
 // Runs the events of one map script (08-gameplay-systems.md).

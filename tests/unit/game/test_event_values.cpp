@@ -30,7 +30,8 @@ TEST_CASE("the events add to hit and spell points up to full and take spell poin
     mm6r::rules::Character character;
     character.hitPoints = 40;
     character.spellPoints = 5;
-    const CharacterEventContext context{.fullHitPoints = 50, .fullSpellPoints = 20, .now = 100, .hurt = {}};
+    const CharacterEventContext context{
+        .fullHitPoints = 50, .fullSpellPoints = 20, .now = 100, .hurt = {}, .damage = {}, .year = 0};
     changeCharacter(character, var(EvtVariable::HitPoints), Change::Add, 25, context);
     CHECK(character.hitPoints == 50);
     changeCharacter(character, var(EvtVariable::SpellPoints), Change::Add, 10, context);
@@ -50,7 +51,9 @@ TEST_CASE("taking hit points away hurts as harm does") {
         .fullHitPoints = 50,
         .fullSpellPoints = 0,
         .now = 0,
-        .hurt = [&hurt](mm6r::rules::Character&, int amount) { hurt += amount; }};
+        .hurt = [&hurt](mm6r::rules::Character&, int amount) { hurt += amount; },
+        .damage = {},
+        .year = 0};
     changeCharacter(character, var(EvtVariable::HitPoints), Change::Subtract, 25, context);
     CHECK(hurt == 25);
 }
@@ -59,7 +62,8 @@ TEST_CASE("the events set temporary bonuses, add to base values and compare them
     using mm6r::rules::Statistic;
     mm6r::rules::Character character;
     character.statistics.at(index(Statistic::Luck)) = 14;
-    const CharacterEventContext context{.fullHitPoints = 0, .fullSpellPoints = 0, .now = 0, .hurt = {}};
+    const CharacterEventContext context{
+        .fullHitPoints = 0, .fullSpellPoints = 0, .now = 0, .hurt = {}, .damage = {}, .year = 0};
     CHECK_FALSE(compareCharacter(character, var(EvtVariable::LuckBase), 15, context));
     changeCharacter(character, var(EvtVariable::LuckBase), Change::Add, 2, context);
     CHECK(character.statistics.at(index(Statistic::Luck)) == 16);
@@ -84,7 +88,8 @@ TEST_CASE("the events set temporary bonuses, add to base values and compare them
 
 TEST_CASE("the events begin and end conditions, and set the character's bits") {
     mm6r::rules::Character character;
-    const CharacterEventContext context{.fullHitPoints = 0, .fullSpellPoints = 0, .now = 777, .hurt = {}};
+    const CharacterEventContext context{
+        .fullHitPoints = 0, .fullSpellPoints = 0, .now = 777, .hurt = {}, .damage = {}, .year = 0};
     // Poison, severe: the eleventh condition.
     const auto poison = static_cast<std::uint8_t>(var(EvtVariable::FirstCondition) + 10);
     changeCharacter(character, poison, Change::Set, 0, context);
@@ -105,12 +110,23 @@ TEST_CASE("the events begin and end conditions, and set the character's bits") {
 TEST_CASE("the events add experience and set the age bonus") {
     mm6r::rules::Character character;
     character.ageBonus = 20;
-    const CharacterEventContext context{.fullHitPoints = 0, .fullSpellPoints = 0, .now = 0, .hurt = {}};
+    const CharacterEventContext context{
+        .fullHitPoints = 0, .fullSpellPoints = 0, .now = 0, .hurt = {}, .damage = {}, .year = 0};
     changeCharacter(character, var(EvtVariable::Experience), Change::Add, 5000, context);
     CHECK(character.experience == 5000);
     CHECK(compareCharacter(character, var(EvtVariable::Experience), 5000, context));
     changeCharacter(character, var(EvtVariable::AgeBonus), Change::Set, 0, context);
     CHECK(character.ageBonus == 0);
+}
+
+TEST_CASE("the events compare the age: the year less the year of birth, and the bonus") {
+    mm6r::rules::Character character;
+    character.birthYear = 1140;
+    character.ageBonus = 5;
+    const CharacterEventContext context{
+        .fullHitPoints = 0, .fullSpellPoints = 0, .now = 0, .hurt = {}, .damage = {}, .year = 1165};
+    CHECK(compareCharacter(character, var(EvtVariable::AgeBonus), 30, context));
+    CHECK_FALSE(compareCharacter(character, var(EvtVariable::AgeBonus), 31, context));
 }
 
 TEST_CASE("characterVariable tells the characters' variables from the party's and the map's") {

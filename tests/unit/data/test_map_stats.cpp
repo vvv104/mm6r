@@ -24,3 +24,13 @@ TEST_CASE("MapStats reads the name and file of every map row") {
     CHECK(stats.nameOf("OUTA1.ODM") == "Green Hills");
     CHECK_FALSE(stats.nameOf("outa2.odm").has_value());
 }
+
+TEST_CASE("MapStats reads the days after which a map is made anew") {
+    const auto table = TabTable::parse("#\tName\tFile name\tReset\tFirst\tRefil\r\n"
+                                       "1\tGreen Hills\tOutA1.Odm\t0\t0\t224\r\n",
+                                       "MapStats.txt");
+    REQUIRE(table.ok());
+    const auto stats = MapStats::parse(table.value());
+    CHECK(stats.refillDaysOf("outa1.odm") == 224);
+    CHECK_FALSE(stats.refillDaysOf("outa2.odm").has_value());
+}

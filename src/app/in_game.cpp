@@ -282,6 +282,8 @@ InGame::start(const assets::AssetCatalog& catalog, const game::MapSource& maps,
     game->m_shopView = std::make_unique<ShopView>(catalog);
     game->m_infoPopup = InfoPopup::open(catalog);
     game->m_panelGlow = PanelGlow::open(catalog);
+    game->m_world.setRefillDays(
+        [&catalog](std::string_view file) { return catalog.mapStats().refillDaysOf(file); });
     game->m_minimap = std::make_unique<Minimap>(catalog, travel.edge);
     game->m_clockDial = std::make_unique<ClockDial>(catalog);
     game->m_book = BookWindow::open(catalog);
@@ -428,12 +430,29 @@ InGame::start(const assets::AssetCatalog& catalog, const game::MapSource& maps,
         const auto now = static_cast<std::int64_t>(raw->m_world.clock().ticks());
         const int endurance =
             effects.baseStatistics.at(static_cast<std::size_t>(rules::Statistic::Endurance));
-        return game::CharacterEventContext{.fullHitPoints = effects.fullHitPoints,
-                                           .fullSpellPoints = effects.fullSpellPoints,
-                                           .now = now,
-                                           .hurt = [raw, endurance, now](rules::Character& hurt, int amount) {
-                                               (void)rules::harm(raw->m_harm, hurt, amount, endurance, now);
-                                           }};
+        const int luck = raw->m_characterRules.effectOf(
+            effects.statistics.at(static_cast<std::size_t>(rules::Statistic::Luck)));
+        return game::CharacterEventContext{
+            .fullHitPoints = effects.fullHitPoints,
+            .fullSpellPoints = effects.fullSpellPoints,
+            .now = now,
+            .hurt = [raw, endurance,
+                     now](rules::Character& hurt,
+                          int amount) { (void)rules::harm(raw->m_harm, hurt, amount, endurance, now); },
+            .damage =
+                [raw, endurance, now, luck, resistances = effects.resistances](rules::Character& hurt,
+                                                                               int kind, int amount) {
+                    const int left = rules::resistedDamage(raw->m_harm, kind, amount, resistances, luck,
+                                                           raw->m_damageRandom);
+                    // Hurt, it makes a face of hurt (read from the exe).
+                    const auto& characters = raw->m_world.roster().characters;
+                    const auto found = std::ranges::find_if(
+                        characters, [&hurt](const rules::Character& one) { return &one == &hurt; });
+                    if (rules::harm(raw->m_harm, hurt, left, endurance, now) && found != characters.end()) {
+                        raw->hurtFace(static_cast<std::size_t>(found - characters.begin()));
+                    }
+                },
+            .year = raw->m_world.clock().date().year};
     });
     game->m_world.clock().setTime(0, newGame.hour);
     if (auto entered = game->m_world.enterAtStart(newGame.map); !entered) {

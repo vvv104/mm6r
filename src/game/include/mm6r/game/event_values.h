@@ -10,12 +10,17 @@ namespace mm6r::game {
 
 // What a character's variables of the events (data::EvtVariable) need
 // besides the character: its full hit and spell points, the time and the
-// year now, and how a hurt is taken (rules::harm with its endurance).
+// year now, and how a hurt is taken (rules::harm with its endurance), and
+// a hurt of a kind.
 struct CharacterEventContext {
     int fullHitPoints = 0;
     int fullSpellPoints = 0;
     std::int64_t now = 0; // GameClock ticks
     std::function<void(rules::Character&, int)> hurt;
+    // A hurt of a kind (DamagePlayer): its kind and amount, the resistance
+    // and Luck taking from it (rules::resistedDamage) before it hurts.
+    std::function<void(rules::Character&, int, int)> damage;
+    int year = 0; // the game's year now, for the age
 };
 
 // Whether `variable` names a value of a character (not the party's or the
@@ -23,7 +28,8 @@ struct CharacterEventContext {
 [[nodiscard]] bool characterVariable(std::uint8_t variable) noexcept;
 
 // Compare on a character (read from the exe): the value at least `value`;
-// a condition, a bit, full hit or spell points when so.
+// a condition, a bit, full hit or spell points when so; the age bonus's
+// variable the age (the year less the year of birth, and the bonus).
 [[nodiscard]] bool compareCharacter(const rules::Character& character, std::uint8_t variable,
                                     std::int32_t value, const CharacterEventContext& context);
 

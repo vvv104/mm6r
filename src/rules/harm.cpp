@@ -108,6 +108,20 @@ Result<HarmRules> parseHarmRules(std::string_view json, std::string_view source)
     integer("/items/specialsBelow", out.specialsBelow);
     integer("/drowning/seconds", out.drowningSeconds);
     integer("/drowning/percent", out.drowningPercent);
+    integer("/resist/roll", out.resistRoll);
+    integer("/resist/halvings", out.resistHalvings);
+    integer("/resist/physical", out.physicalKind);
+    if (const auto* kinds = field("/resist/kinds");
+        kinds != nullptr && kinds->is_array() && std::ranges::all_of(*kinds, [](const nlohmann::json& pair) {
+            return pair.is_array() && pair.size() == 2 && pair[0].is_number_integer() &&
+                   pair[1].is_number_unsigned() && pair[1].get<std::size_t>() < 5;
+        })) {
+        for (const auto& pair : *kinds) {
+            out.resistedKinds.emplace_back(pair[0].get<int>(), pair[1].get<std::size_t>());
+        }
+    } else {
+        missing = missing.empty() ? "/resist/kinds" : missing;
+    }
     if (!missing.empty()) {
         return makeError("a field is missing or of the wrong kind",
                          std::format("{}: harm{}", source, missing));
@@ -119,6 +133,25 @@ Result<HarmRules> parseHarmRules(std::string_view json, std::string_view source)
         return makeError("conditions and positive times are required", std::format("{}: harm", source));
     }
     return out;
+}
+
+int resistedDamage(const HarmRules& rules, int kind, int amount, std::span<const int> resistances, int luck,
+                   std::mt19937& random) {
+    int resistance = 0;
+    if (const auto found = std::ranges::find(rules.resistedKinds, kind, &std::pair<int, std::size_t>::first);
+        found != rules.resistedKinds.end()) {
+        resistance = found->second < resistances.size() ? resistances[found->second] : 0;
+    } else if (kind != rules.physicalKind) {
+        return amount; // a kind nothing resists
+    }
+    const int over = rules.resistRoll + resistance + luck;
+    for (int i = 0; i < rules.resistHalvings && over > rules.resistRoll; ++i) {
+        if (std::uniform_int_distribution<int>(0, over - 1)(random) < rules.resistRoll) {
+            break;
+        }
+        amount /= 2;
+    }
+    return amount;
 }
 
 Result<HarmRules> loadHarmRules(const std::filesystem::path& file) {

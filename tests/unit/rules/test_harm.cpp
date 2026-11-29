@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <ostream>
+#include <random>
 #include <utility>
 #include <vector>
 
@@ -199,4 +200,32 @@ TEST_CASE("harm: a step of the worn items") {
     drained.hitPoints = -2;
     wornStep(rules, drained, 20, 10, 3, kNow + 1); // -3 + 3 < 1
     CHECK(drained.conditions.at(kDead) == kNow + 1);
+}
+
+TEST_CASE("harm: a hurt of a kind is halved by the resistance and Luck, at most four times") {
+    const auto rules = mm6Harm();
+    CHECK(rules.resistRoll == 30);
+    CHECK(rules.resistHalvings == 4);
+    std::mt19937 random(11);
+    const std::array<int, 5> none{};
+    // Without resistance or Luck the roll is below 30 always: all of it.
+    CHECK(mm6r::rules::resistedDamage(rules, 5, 64, none, 0, random) == 64);
+    // A kind nothing resists is taken whole whatever the resistance.
+    const std::array<int, 5> great{1000000, 1000000, 1000000, 1000000, 1000000};
+    CHECK(mm6r::rules::resistedDamage(rules, 9, 64, great, 1000, random) == 64);
+    // A huge poison resistance (the fourth, as in saves) halves it four times.
+    CHECK(mm6r::rules::resistedDamage(rules, 5, 64, great, 0, random) == 4);
+    // Physical: no resistance, but Luck still rolls.
+    CHECK(mm6r::rules::resistedDamage(rules, 6, 64, none, 1000000, random) == 4);
+    // Over many rolls a middling resistance halves some and not others.
+    const std::array<int, 5> some{0, 0, 0, 30, 0};
+    int whole = 0;
+    int halved = 0;
+    for (int i = 0; i < 1000; ++i) {
+        const int left = mm6r::rules::resistedDamage(rules, 5, 64, some, 0, random);
+        whole += left == 64 ? 1 : 0;
+        halved += left < 64 ? 1 : 0;
+    }
+    CHECK(whole > 300);
+    CHECK(halved > 300);
 }

@@ -129,6 +129,8 @@ bool compareCharacter(const rules::Character& character, std::uint8_t variable, 
         return character.spellPoints >= context.fullSpellPoints;
     case EvtVariable::Experience:
         return character.experience >= value;
+    case EvtVariable::AgeBonus:
+        return context.year - character.birthYear + character.ageBonus >= value;
     case EvtVariable::NoConditions:
         return std::ranges::all_of(character.conditions, [](std::int64_t since) { return since == 0; });
     case EvtVariable::CharacterBits:

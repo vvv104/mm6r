@@ -400,7 +400,8 @@ private:
     rules::MonsterCardRules m_monsterCard;
     MonsterMotion m_monsterMotion{rules::MonsterCardRules{}};
     std::mt19937 m_cardRandom{std::random_device{}()};
-    std::string m_tip; // what the button of a window under the pointer does
+    std::mt19937 m_damageRandom{std::random_device{}()}; // the rolls of resistances
+    std::string m_tip;                                   // what the button of a window under the pointer does
     // What the button of an open window under the pointer does, with the key
     // bound to it: "Inventory (I)"; empty if none.
     [[nodiscard]] std::string windowTip() const;

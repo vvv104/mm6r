@@ -153,14 +153,20 @@ EventVM::State EventVM::run() {
             m_question = index;
             return State::Question;
         case EvtOp::Add:
-            m_host->change(byteAt(step, 0), EventHost::Change::Add, int32At(step, 1));
-            break;
         case EvtOp::Subtract:
-            m_host->change(byteAt(step, 0), EventHost::Change::Subtract, int32At(step, 1));
+        case EvtOp::Set: {
+            auto how = EventHost::Change::Set;
+            if (op == EvtOp::Add) {
+                how = EventHost::Change::Add;
+            } else if (op == EvtOp::Subtract) {
+                how = EventHost::Change::Subtract;
+            }
+            m_host->change(byteAt(step, 0), how, int32At(step, 1));
+            if (m_host->stops()) {
+                return State::Finished;
+            }
             break;
-        case EvtOp::Set:
-            m_host->change(byteAt(step, 0), EventHost::Change::Set, int32At(step, 1));
-            break;
+        }
         case EvtOp::ForPlayer:
             m_host->choosePlayer(byteAt(step, 0));
             break;

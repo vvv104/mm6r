@@ -278,6 +278,12 @@ public:
         bool moving = false;
     };
     [[nodiscard]] std::span<const GroundItem> groundItems() const noexcept { return m_ground; }
+    // The days after which a map (by file) is made anew: its event variables
+    // fresh again, as they are on the first visit (MapStats.txt's Refil
+    // Days, read from the exe); without it a map is kept.
+    void setRefillDays(std::function<std::optional<int>(std::string_view)> days) {
+        m_refillDays = std::move(days);
+    }
     // How objects fly (rules/objects.h).
     void setObjectRules(const rules::ObjectRules& rules) { m_objectRules = rules; }
     // Throws `item` from `eye` towards `yaw` (radians, 0 east, counter-
@@ -682,6 +688,8 @@ private:
     static constexpr std::size_t kMapVariables = 200;
     std::map<std::string, std::array<std::uint8_t, kMapVariables>, std::less<>> m_mapVariables;
     std::array<std::uint8_t, kMapVariables>& variablesHere() { return m_mapVariables[m_file]; }
+    std::function<std::optional<int>(std::string_view)> m_refillDays;
+    std::map<std::string, std::uint64_t, std::less<>> m_refilledOn; // the day each map was made anew, by file
     // When the party last left each map it has been on (GameClock ticks), by file.
     std::map<std::string, std::uint64_t, std::less<>> m_lastVisits;
     std::set<std::size_t> m_goneDecorations;

@@ -663,6 +663,56 @@ TEST_CASE("World gives a decoration another kind, or hides it, as SetSprite says
     CHECK(world.decorationKinds().empty());
 }
 
+TEST_CASE("World ends an event that takes more gold than the party has, taking none") {
+    using mm6r::data::EvtOp;
+    using mm6r::data::EvtVariable;
+    FakeMaps maps;
+    std::vector<std::byte> bytes;
+    // Event 20: take 50 gold, then say "Paid".
+    addRecord(bytes, 20, 0, EvtOp::Subtract, {static_cast<int>(EvtVariable::Gold), 50, 0, 0, 0});
+    addRecord(bytes, 20, 1, EvtOp::StatusText, {0, 0, 0, 0});
+    maps.scripts.emplace_back(
+        "oute3", mm6r::game::MapScript{.events = mm6r::data::EvtScript::parse(bytes, "oute3.evt").value(),
+                                       .strings = {"Paid"}});
+    World world(maps, kTravel);
+    REQUIRE(world.enter("oute3.odm", {}).ok());
+    world.roster().gold = 10;
+    world.runEvent(20);
+    CHECK(world.roster().gold == 10);
+    CHECK(world.takeMessages().empty());
+    world.roster().gold = 100;
+    world.runEvent(20);
+    CHECK(world.roster().gold == 50);
+    CHECK(world.takeMessages() == std::vector<std::string>{"Paid"});
+}
+
+TEST_CASE("World hurts the characters DamagePlayer names through what the game makes of the kind") {
+    using mm6r::data::EvtOp;
+    FakeMaps maps;
+    std::vector<std::byte> bytes;
+    // Event 21: 30 of poison (kind 5) to all (5).
+    addRecord(bytes, 21, 0, EvtOp::DamagePlayer, {5, 5, 30, 0, 0, 0});
+    maps.scripts.emplace_back(
+        "oute3", mm6r::game::MapScript{.events = mm6r::data::EvtScript::parse(bytes, "oute3.evt").value(),
+                                       .strings = {}});
+    World world(maps, kTravel);
+    REQUIRE(world.enter("oute3.odm", {}).ok());
+    std::vector<std::pair<int, int>> hurts;
+    world.setCharacterEvents([&hurts](const mm6r::rules::Character&) {
+        return mm6r::game::CharacterEventContext{
+            .fullHitPoints = 0,
+            .fullSpellPoints = 0,
+            .now = 0,
+            .hurt = {},
+            .damage = [&hurts](mm6r::rules::Character&, int kind,
+                               int amount) { hurts.emplace_back(kind, amount); },
+            .year = 0};
+    });
+    world.runEvent(21);
+    CHECK(hurts.size() == world.roster().characters.size());
+    CHECK(hurts.front() == std::pair(5, 30));
+}
+
 TEST_CASE("World takes away a decoration whose event becomes none") {
     using mm6r::data::EvtOp;
     FakeMaps maps;
@@ -735,6 +785,18 @@ TEST_CASE("World keeps each map's event variables, and changes the characters Fo
     CHECK(world.mapVariables()[0] == 0);
     REQUIRE(world.enter("oute3.odm", {}).ok());
     CHECK(world.mapVariables()[0] == 2);
+
+    // Made anew once its refill days have passed since it last was.
+    world.setRefillDays(
+        [](std::string_view file) { return file == "oute3.odm" ? std::optional(7) : std::nullopt; });
+    REQUIRE(world.enter("outd3.odm", {}).ok());
+    world.wait(mm6r::game::GameClock::kMinutesPerDay * 6);
+    REQUIRE(world.enter("oute3.odm", {}).ok());
+    CHECK(world.mapVariables()[0] == 2); // six days: kept
+    REQUIRE(world.enter("outd3.odm", {}).ok());
+    world.wait(mm6r::game::GameClock::kMinutesPerDay);
+    REQUIRE(world.enter("oute3.odm", {}).ok());
+    CHECK(world.mapVariables()[0] == 0); // seven: new
 }
 
 TEST_CASE("World tells what a fountain did once its note is known") {

@@ -7,9 +7,11 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <random>
 #include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace mm6r::rules {
@@ -54,6 +56,16 @@ struct HarmRules {
     // `drowningPercent` % of its full hit points.
     int drowningSeconds = 0;
     int drowningPercent = 0;
+    // A hurt of a kind (an event's DamagePlayer, a spell's, a monster's):
+    // halved again and again, at most `resistHalvings` times, while a roll
+    // below `resistRoll` + the resistance + the effect of Luck comes to
+    // `resistRoll` or more; the resistance (as in saves) of each kind of
+    // `resistedKinds`, none for `physicalKind`; any other kind is not
+    // resisted.
+    int resistRoll = 0;
+    int resistHalvings = 0;
+    int physicalKind = 0;
+    std::vector<std::pair<int, std::size_t>> resistedKinds; // {kind, resistance}
 };
 
 [[nodiscard]] core::Result<HarmRules> parseHarmRules(std::string_view json, std::string_view source);
@@ -66,6 +78,12 @@ struct HarmRules {
 // `armorBreaksAt` or killed, the armour it wears breaks. Whether its hit
 // points changed.
 bool harm(const HarmRules& rules, Character& character, int amount, int endurance, std::int64_t now);
+
+// What is left of a hurt of `amount` of kind `kind` to a character of
+// `resistances` (as in saves) and Luck of effect `luck` (read from the
+// exe), each roll by `random`.
+[[nodiscard]] int resistedDamage(const HarmRules& rules, int kind, int amount,
+                                 std::span<const int> resistances, int luck, std::mt19937& random);
 
 // What the exe looks at every frame: at minus its `fullHitPoints` or below a
 // character dies, else below 1 it falls unconscious (and stays so until its
