@@ -14,6 +14,8 @@ namespace mm6r::rules {
 struct NewGame {
     std::string map;   // file of the map, as MapStats.txt names it (oute3.odm)
     float hour = 0.0f; // time of day, 0 to 24
+    int gold = 0;      // the party's (read from the exe; none if not given)
+    int food = 0;
 };
 
 // Reads `newGame` from the text of a rules file: `map` a *.odm or *.blv

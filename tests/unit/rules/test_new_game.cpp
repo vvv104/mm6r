@@ -8,6 +8,16 @@
 using mm6r::rules::loadNewGame;
 using mm6r::rules::parseNewGame;
 
+TEST_CASE("parseNewGame reads the party's gold and food, none if not given") {
+    const auto start =
+        parseNewGame(R"({"newGame": {"map": "outa1.odm", "hour": 7, "gold": 5, "food": 3}})", "t.json");
+    REQUIRE(start.ok());
+    CHECK(start.value().gold == 5);
+    CHECK(start.value().food == 3);
+    CHECK(parseNewGame(R"({"newGame": {"map": "outa1.odm", "hour": 7}})", "t.json").value().gold == 0);
+    CHECK_FALSE(parseNewGame(R"({"newGame": {"map": "outa1.odm", "hour": 7, "food": -1}})", "t.json").ok());
+}
+
 TEST_CASE("parseNewGame reads where and when a new game starts") {
     const auto start = parseNewGame(R"({"newGame": {"map": "outa1.odm", "hour": 7.5}})", "test.json");
     REQUIRE(start.ok());

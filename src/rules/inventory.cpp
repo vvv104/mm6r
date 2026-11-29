@@ -68,6 +68,15 @@ std::optional<std::size_t> findRoom(const Character& character, ItemShape shape)
     return std::nullopt;
 }
 
+std::optional<std::size_t> findRoomByRows(const Character& character, ItemShape shape) {
+    for (std::size_t cell = 0; cell < character.inventory.size(); ++cell) {
+        if (fits(character, shape, cell)) {
+            return cell;
+        }
+    }
+    return std::nullopt;
+}
+
 std::optional<int> putInBag(Character& character, const CharacterItem& item, ItemShape shape,
                             std::size_t cell) {
     if (item.number == 0 || !fits(character, shape, cell)) {

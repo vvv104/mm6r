@@ -3,9 +3,12 @@
 #include "mm6r/core/result.h"
 #include "mm6r/rules/character.h"
 #include "mm6r/rules/classes.h"
+#include "mm6r/rules/inventory.h"
+#include "mm6r/rules/item_generation.h"
 
 #include <array>
 #include <cstddef>
+#include <cstdint>
 #include <functional>
 #include <optional>
 #include <string>
@@ -45,6 +48,21 @@ struct PartyCreationRules {
         std::vector<std::string> picks;
     };
     std::vector<Quick> quickStart;
+    // What a new party starts with (read from the exe; `startItems`): each
+    // a random item of treasure level `ringLevel` of the equip stat
+    // `ringEquipStat` (a ring) in the first cell of its bag; a party made on
+    // the screen wears `createdWears`; for each skill it has, in the order of
+    // the skills, each gets the items of `bySkill`, one of the choices of
+    // each, which Quick Start wears where they are worn and a made party
+    // carries; the first also carries `leader`. All identified.
+    struct StartItems {
+        int ringLevel = 0;
+        std::string ringEquipStat;
+        std::vector<std::int32_t> createdWears;
+        std::vector<std::pair<std::string, std::vector<std::vector<std::int32_t>>>> bySkill;
+        std::vector<std::int32_t> leader;
+    };
+    StartItems startItems;
 };
 
 // Reads `partyCreation` from the text of a rules file. `source` names it in errors.
@@ -98,15 +116,24 @@ public:
 
     // The party's characters, at level 1 with their skills at 1, each of an
     // age and experience chosen by `random` (a number in [0, count)) within
-    // the bounds, in `year`; full HP and SP.
-    [[nodiscard]] std::array<Character, 4>
-    make(int year, const std::function<std::size_t(std::size_t)>& random, const data::ItemTable& items) const;
+    // the bounds, in `year`, with the start items (`startItems`; a bag
+    // filled row by row, each item covering `shapeOf` its number); full HP
+    // and SP.
+    [[nodiscard]] std::array<Character, 4> make(int year, const Random& random, const ItemTables& tables,
+                                                const std::function<ItemShape(std::int32_t)>& shapeOf) const;
+
+    // Whether Quick Start made the party (`quickStartParty`).
+    [[nodiscard]] bool quick() const noexcept { return m_quick; }
 
 private:
     const CharacterRules* m_rules;
     PartyCreationRules m_creation;
     std::array<CreationCharacter, 4> m_characters{};
     int m_pool = 0;
+    bool m_quick = false;
+
+    friend PartyCreation quickStartParty(const CharacterRules& rules, const PartyCreationRules& creation,
+                                         std::vector<std::string> names);
 };
 
 // The party Quick Start makes (read from the exe): the four the screen

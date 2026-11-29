@@ -31,6 +31,10 @@ struct ItemShape {
 // first free one column by column, top to bottom (as the original); nullopt if the bag has no room.
 [[nodiscard]] std::optional<std::size_t> findRoom(const Character& character, ItemShape shape);
 
+// The first cell row by row, left to right, where an item of `shape` fits
+// (as the exe lays a new party's items); nullopt if the bag has no room.
+[[nodiscard]] std::optional<std::size_t> findRoomByRows(const Character& character, ItemShape shape);
+
 // Whether an item of `shape` fits with its top left corner at `cell`.
 [[nodiscard]] bool fits(const Character& character, ItemShape shape, std::size_t cell);
 

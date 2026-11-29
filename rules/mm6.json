@@ -144,7 +144,9 @@
   },
   "newGame": {
     "map": "oute3.odm",
-    "hour": 9
+    "hour": 9,
+    "gold": 200,
+    "food": 7
   },
   "skills": [
     {"key": "staff", "originalIndex": 1, "category": "weapon", "nameText": 271, "attack": [1, 1, 1], "armorClass": [0, 1, 1]},
@@ -514,6 +516,17 @@
       {"statistics": {"might": 11, "intellect": 17, "personality": 7, "endurance": 15, "speed": 13, "accuracy": 13, "luck": 9},
        "picks": ["water", "meditation"]}
     ],
+    "startItems": {
+      "ringLevel": 2, "ringEquipStat": "Ring", "createdWears": [58], "leader": [505],
+      "bySkill": {
+        "staff": [61], "sword": [1], "dagger": [15], "axe": [23], "spear": [31], "bow": [47], "mace": [50],
+        "shield": [84], "leather": [66], "chain": [71], "plate": [76],
+        "fire": [301], "air": [312], "water": [323], "earth": [334], "spirit": [345], "mind": [356], "body": [367],
+        "identify": [163, [160, 161, 162]], "repair": [163, [160, 161, 162]], "meditation": [163, [160, 161, 162]],
+        "perception": [163, [160, 161, 162]], "diplomacy": [163, [160, 161, 162]],
+        "disarmtraps": [163, [160, 161, 162]], "learning": [163, [160, 161, 162]]
+      }
+    },
     "party": [
       {"class": "paladin", "face": 0, "nameText": 506},
       {"class": "archer", "face": 11, "nameText": 507},

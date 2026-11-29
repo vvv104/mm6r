@@ -1,4 +1,6 @@
+#include "mm6r/data/item_bonus_tables.h"
 #include "mm6r/data/item_table.h"
+#include "mm6r/data/tab_table.h"
 #include "mm6r/rules/classes.h"
 #include "mm6r/rules/party_creation.h"
 
@@ -6,7 +8,9 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <cstdint>
 #include <filesystem>
+#include <format>
 #include <fstream>
 #include <iterator>
 #include <ostream>
@@ -26,6 +30,50 @@ struct Fixture {
     mm6r::rules::CharacterRules rules = mm6r::rules::parseCharacterRules(mm6Text(), "mm6.json").value();
     mm6r::rules::PartyCreationRules creation = mm6r::rules::parsePartyCreation(mm6Text(), "mm6.json").value();
 };
+
+// The first item `key` gives by mm6.json.
+std::int32_t itemOf(const mm6r::rules::PartyCreationRules& creation, const std::string& key) {
+    const auto& by = creation.startItems.bySkill;
+    const auto found = std::ranges::find_if(by, [&key](const auto& entry) { return entry.first == key; });
+    REQUIRE(found != by.end());
+    return found->second.at(0).at(0);
+}
+
+// Items of our own kinds under the numbers mm6.json gives: the ring, the
+// worn of a made party, the leader's and those of the skills the default
+// party has.
+struct Items {
+    mm6r::data::ItemTable items;
+    mm6r::data::RandomItemTable random;
+    std::int32_t ring = 900;
+
+    explicit Items(const mm6r::rules::PartyCreationRules& creation) {
+        std::string text = "Item #\tPic\tName\tValue\tEquip Stat\tSkill Group\tMod1\tMod2\r\n";
+        const auto row = [&text](std::int32_t number, const char* stat) {
+            text += std::format("{}\tp\tn\t1\t{}\tMisc\t0\t0\r\n", number, stat);
+        };
+        row(ring, creation.startItems.ringEquipStat.c_str());
+        row(creation.startItems.createdWears.at(0), "Weapon");
+        row(creation.startItems.leader.at(0), "Mscroll");
+        row(itemOf(creation, "shield"), "Shield");
+        row(itemOf(creation, "chain"), "Armor");
+        row(itemOf(creation, "water"), "Book");
+        items = mm6r::data::ItemTable::parse(mm6r::data::TabTable::parse(text, "ITEMS.TXT").value());
+        random.items = {{.number = ring, .chance = {0, 10, 0, 0, 0, 0}}};
+    }
+};
+
+// What is in `character`'s bag, by number.
+bool carries(const mm6r::rules::Character& character, std::int32_t number) {
+    return std::ranges::any_of(character.inventory, [&](std::int32_t cell) {
+        return cell > 0 && character.items.at(static_cast<std::size_t>(cell) - 1).number == number;
+    });
+}
+
+std::int32_t worn(const mm6r::rules::Character& character, mm6r::rules::EquipmentSlot slot) {
+    const auto* item = character.equipped(slot);
+    return item != nullptr ? item->number : 0;
+}
 
 } // namespace
 
@@ -105,7 +153,8 @@ TEST_CASE("each picks two skills offered to its class before the party can start
 
     const mm6r::data::ItemTable items;
     std::size_t next = 0;
-    const auto made = party.make(1165, [&next](std::size_t count) { return next++ % count; }, items);
+    const auto made =
+        party.make(1165, [&next](std::size_t count) { return next++ % count; }, {.items = &items}, {});
     CHECK(made[0].name == "Ann");
     CHECK(made[0].level == 1);
     const auto skill = static_cast<std::size_t>(offered[2]);
@@ -142,4 +191,60 @@ TEST_CASE("Quick Start: the four with the exe's statistics and picks, ready to s
     const auto& archer = party.characters()[1];
     CHECK(archer.statistics[static_cast<std::size_t>(Statistic::Accuracy)] == 17);
     CHECK(archer.name == "B");
+}
+
+TEST_CASE("parsePartyCreation reads what a new party starts with") {
+    const Fixture f;
+    const auto& start = f.creation.startItems;
+    CHECK(start.ringLevel == 2);
+    CHECK(start.ringEquipStat == "Ring");
+    CHECK(start.createdWears.size() == 1);
+    CHECK(start.leader.size() == 1);
+    const auto meditation =
+        std::ranges::find_if(start.bySkill, [](const auto& entry) { return entry.first == "meditation"; });
+    REQUIRE(meditation != start.bySkill.end());
+    REQUIRE(meditation->second.size() == 2); // a bottle and one of three herbs
+    CHECK(meditation->second[1].size() == 3);
+    CHECK_FALSE(mm6r::rules::parsePartyCreation(
+                    R"({"partyCreation": {"bonusPoints": 1, "startItems": {"ringLevel": 2}}})", "a.json")
+                    .ok());
+}
+
+TEST_CASE("Quick Start's party wears its skills' items; a made one carries them and wears the club") {
+    const Fixture f;
+    const Items kinds(f.creation);
+    const mm6r::rules::ItemTables tables{.items = &kinds.items, .random = &kinds.random};
+    const auto shape = [](std::int32_t) { return mm6r::rules::ItemShape{}; };
+    const auto random = [](std::size_t) -> std::size_t { return 0; };
+    using mm6r::rules::EquipmentSlot;
+    const auto shield = itemOf(f.creation, "shield");
+    const auto chain = itemOf(f.creation, "chain");
+    const auto letter = f.creation.startItems.leader[0];
+
+    const auto quick = mm6r::rules::quickStartParty(f.rules, f.creation, {"A", "B", "C", "D"})
+                           .make(1165, random, tables, shape);
+    const auto& paladin = quick[0];
+    CHECK(worn(paladin, EquipmentSlot::OffHand) == shield);
+    CHECK(worn(paladin, EquipmentSlot::Armor) == chain);
+    CHECK(worn(paladin, EquipmentSlot::MainHand) != f.creation.startItems.createdWears[0]);
+    // The ring in the first cell; the letter the first's only.
+    REQUIRE(paladin.inventory[0] > 0);
+    CHECK(paladin.items.at(static_cast<std::size_t>(paladin.inventory[0]) - 1).number == kinds.ring);
+    CHECK(carries(paladin, letter));
+    CHECK_FALSE(carries(quick[1], letter));
+    // The sorcerer carries the water book; all identified.
+    CHECK(carries(quick[3], itemOf(f.creation, "water")));
+    for (const auto& character : quick) {
+        for (const auto& item : character.items) {
+            CHECK((item.number == 0 || (item.flags & mm6r::rules::kIdentified) != 0));
+        }
+    }
+
+    PartyCreation made(f.rules, f.creation, {"A", "B", "C", "D"});
+    REQUIRE(made.pick(0, static_cast<std::size_t>(f.rules.skillIndex("shield"))));
+    const auto party = made.make(1165, random, tables, shape);
+    CHECK(worn(party[0], EquipmentSlot::MainHand) == f.creation.startItems.createdWears[0]);
+    CHECK(worn(party[0], EquipmentSlot::OffHand) == 0);
+    CHECK(carries(party[0], shield));
+    CHECK(carries(party[0], letter));
 }

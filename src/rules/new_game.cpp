@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <format>
 #include <string>
+#include <utility>
 
 #include "rules_file.h"
 
@@ -49,6 +50,17 @@ Result<NewGame> parseNewGame(std::string_view json, std::string_view source) {
         return makeError("an hour from 0 up to 24 is required", std::format("{}: newGame.hour", source));
     }
     result.hour = hour->get<float>();
+    for (const auto& [key, value] : {std::pair{"gold", &result.gold}, std::pair{"food", &result.food}}) {
+        const auto given = start->find(key);
+        if (given == start->end()) {
+            continue;
+        }
+        if (!given->is_number_unsigned()) {
+            return makeError("a whole number of 0 or more is required",
+                             std::format("{}: newGame.{}", source, key));
+        }
+        *value = given->get<int>();
+    }
     return result;
 }
 

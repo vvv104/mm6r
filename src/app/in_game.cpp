@@ -456,6 +456,10 @@ InGame::start(const assets::AssetCatalog& catalog, const game::MapSource& maps,
             .year = raw->m_world.clock().date().year};
     });
     game->m_world.clock().setTime(0, newGame.hour);
+    if (opening != Opening::Given) {
+        game->m_world.roster().gold = newGame.gold;
+        game->m_world.roster().food = newGame.food;
+    }
     if (opening == Opening::Fresh) {
         game->m_startMap = newGame.map;
         const auto file = std::filesystem::path(MM6R_UI_DIR) / "loading.json";
@@ -1737,12 +1741,17 @@ bool InGame::handleCreation(const platform::Event& event) {
 
 void InGame::makeParty(const rules::PartyCreation& party) {
     std::mt19937 random(std::random_device{}());
+    const auto& bonuses = m_maps->itemBonuses();
+    const rules::ItemTables tables{.items = &m_maps->items(),
+                                   .standard = &bonuses.standard,
+                                   .special = &bonuses.special,
+                                   .random = &bonuses.random};
     const auto made = party.make(
         m_world.clock().date().year,
         [&random](std::size_t count) {
             return std::uniform_int_distribution<std::size_t>(0, count - 1)(random);
         },
-        m_maps->items());
+        tables, [this](std::int32_t number) { return itemShape(rules::CharacterItem{.number = number}); });
     for (std::size_t i = 0; i < made.size(); ++i) {
         m_world.roster().characters[i] = made[i];
     }

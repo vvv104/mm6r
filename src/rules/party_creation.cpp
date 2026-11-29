@@ -1,9 +1,12 @@
 #include "mm6r/rules/party_creation.h"
 
+#include "mm6r/data/item_table.h"
+
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
 #include <format>
+#include <optional>
 #include <utility>
 
 namespace mm6r::rules {
@@ -19,6 +22,74 @@ std::optional<std::array<int, 2>> range(const nlohmann::json& value) {
         return std::nullopt;
     }
     return std::array<int, 2>{value[0].get<int>(), value[1].get<int>()};
+}
+
+std::optional<std::vector<std::int32_t>> numbers(const nlohmann::json& value) {
+    if (!value.is_array() ||
+        !std::ranges::all_of(value, [](const nlohmann::json& n) { return n.is_number_unsigned(); })) {
+        return std::nullopt;
+    }
+    return value.get<std::vector<std::int32_t>>();
+}
+
+Result<PartyCreationRules::StartItems> parseStartItems(const nlohmann::json& start,
+                                                       const std::string& where) {
+    PartyCreationRules::StartItems out;
+    const auto level = start.is_object() ? start.find("ringLevel") : start.end();
+    const auto stat = start.is_object() ? start.find("ringEquipStat") : start.end();
+    const auto wears = start.is_object() ? start.find("createdWears") : start.end();
+    const auto leader = start.is_object() ? start.find("leader") : start.end();
+    const auto bySkill = start.is_object() ? start.find("bySkill") : start.end();
+    if (level == start.end() || !level->is_number_unsigned() || stat == start.end() || !stat->is_string() ||
+        wears == start.end() || !numbers(*wears) || leader == start.end() || !numbers(*leader) ||
+        bySkill == start.end() || !bySkill->is_object()) {
+        return makeError(
+            "a ring's level and equip stat, items worn, the leader's and items by skill are required", where);
+    }
+    out.ringLevel = level->get<int>();
+    out.ringEquipStat = stat->get<std::string>();
+    out.createdWears = *numbers(*wears);
+    out.leader = *numbers(*leader);
+    for (const auto& [key, list] : bySkill->items()) {
+        if (!list.is_array()) {
+            return makeError("an array of items is required", std::format("{}.bySkill.{}", where, key));
+        }
+        std::vector<std::vector<std::int32_t>> choices;
+        for (const auto& item : list) {
+            if (item.is_number_unsigned()) {
+                choices.push_back({item.get<std::int32_t>()});
+            } else if (const auto some = numbers(item); some && !some->empty()) {
+                choices.push_back(*some);
+            } else {
+                return makeError("an item or an array of items to choose from is required",
+                                 std::format("{}.bySkill.{}", where, key));
+            }
+        }
+        out.bySkill.emplace_back(key, std::move(choices));
+    }
+    return out;
+}
+
+// Puts `item` on in `slot` into the first free entry; whether it could.
+bool wear(Character& character, const CharacterItem& item, EquipmentSlot slot) {
+    for (std::size_t entry = 0; entry < character.items.size(); ++entry) {
+        const auto index = static_cast<std::int32_t>(entry) + 1;
+        if (character.items[entry].number == 0 &&
+            std::ranges::find(character.inventory, index) == character.inventory.end() &&
+            std::ranges::find(character.equipment, index) == character.equipment.end()) {
+            character.items[entry] = item;
+            character.equipment.at(static_cast<std::size_t>(slot)) = index;
+            return true;
+        }
+    }
+    return false;
+}
+
+// Puts `item` into the first room of the bag row by row.
+void carry(Character& character, const CharacterItem& item, ItemShape shape) {
+    if (const auto cell = findRoomByRows(character, shape)) {
+        (void)putInBag(character, item, shape, *cell);
+    }
 }
 
 } // namespace
@@ -148,12 +219,20 @@ Result<PartyCreationRules> parsePartyCreation(std::string_view json, std::string
             out.quickStart.push_back(std::move(one));
         }
     }
+    if (const auto start = entry->find("startItems"); start != entry->end()) {
+        auto items = parseStartItems(*start, at("startItems"));
+        if (!items) {
+            return items.error();
+        }
+        out.startItems = std::move(items).value();
+    }
     return out;
 }
 
 PartyCreation quickStartParty(const CharacterRules& rules, const PartyCreationRules& creation,
                               std::vector<std::string> names) {
     PartyCreation party(rules, creation, std::move(names));
+    party.m_quick = true;
     for (std::size_t i = 0; i < creation.quickStart.size() && i < party.characters().size(); ++i) {
         const auto& quick = creation.quickStart[i];
         party.setStatistics(i, quick.statistics);
@@ -290,8 +369,11 @@ bool PartyCreation::ready() const noexcept {
            });
 }
 
-std::array<Character, 4> PartyCreation::make(int year, const std::function<std::size_t(std::size_t)>& random,
-                                             const data::ItemTable& items) const {
+std::array<Character, 4> PartyCreation::make(int year, const Random& random, const ItemTables& tables,
+                                             const std::function<ItemShape(std::int32_t)>& shapeOf) const {
+    const data::ItemTable empty;
+    const auto& items = tables.items != nullptr ? *tables.items : empty;
+    const auto& start = m_creation.startItems;
     std::array<Character, 4> out;
     const auto between = [&](const std::array<int, 2>& bounds) {
         const auto span = static_cast<std::size_t>(bounds[1] - bounds[0]) + 1;
@@ -322,6 +404,51 @@ std::array<Character, 4> PartyCreation::make(int year, const std::function<std::
             }
         }
         c.items.resize(kItemSlots);
+        // The start items, as the exe gives them.
+        const auto shape = [&shapeOf](std::int32_t number) {
+            return shapeOf ? shapeOf(number) : ItemShape{};
+        };
+        const auto ring = generateItem(tables, start.ringLevel, random, [&start](const data::Item& kind) {
+            return kind.equipStat == start.ringEquipStat;
+        });
+        if (ring) {
+            (void)putInBag(c, *ring, shape(ring->number), 0);
+        }
+        if (!m_quick) {
+            for (const auto number : start.createdWears) {
+                const auto* kind = items.find(number);
+                const auto slot = kind != nullptr ? slotFor(*kind, c) : std::nullopt;
+                if (slot) {
+                    (void)wear(c, CharacterItem{.number = number}, *slot);
+                }
+            }
+        }
+        for (std::size_t skill = 0; skill < c.skills.size() && skill < m_rules->skills.size(); ++skill) {
+            const auto given =
+                std::ranges::find(start.bySkill, m_rules->skills[skill].key,
+                                  &std::pair<std::string, std::vector<std::vector<std::int32_t>>>::first);
+            if (c.skills[skill].level == 0 || given == start.bySkill.end()) {
+                continue;
+            }
+            for (const auto& choices : given->second) {
+                const auto number = choices.size() == 1 ? choices[0] : choices[random(choices.size())];
+                const auto* kind = items.find(number);
+                const auto slot = kind != nullptr && m_quick ? slotFor(*kind, c) : std::nullopt;
+                if (!slot || !wear(c, CharacterItem{.number = number}, *slot)) {
+                    carry(c, CharacterItem{.number = number}, shape(number));
+                }
+            }
+        }
+        if (i == 0) {
+            for (const auto number : start.leader) {
+                carry(c, CharacterItem{.number = number}, shape(number));
+            }
+        }
+        for (auto& item : c.items) {
+            if (item.number != 0) {
+                item.flags |= kIdentified;
+            }
+        }
         c.birthYear = year - between(m_creation.ages);
         c.experience = between(m_creation.experience);
         const auto effects = collectEffects(*m_rules, items, c, year);
