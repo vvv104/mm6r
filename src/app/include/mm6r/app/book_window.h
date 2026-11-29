@@ -1,5 +1,6 @@
 #pragma once
 
+#include "mm6r/app/spell_book.h"
 #include "mm6r/assets/asset_catalog.h"
 #include "mm6r/assets/font_atlas.h"
 #include "mm6r/core/image.h"
@@ -12,6 +13,7 @@
 #include <array>
 #include <cstdint>
 #include <functional>
+#include <map>
 #include <memory>
 #include <optional>
 #include <string>
@@ -143,12 +145,37 @@ public:
     [[nodiscard]] std::optional<Vec2> mapPlaceAt(Vec2 point, const MapPage& page) const noexcept;
     // Does what `button` does.
     void press(MapButton button, const MapPage& page);
+    // What the page of spells shows (06, read from the exe): the school open,
+    // the spells of it the character knows (by spell, 0 the first), and the
+    // schools it has (by school: their tabs).
+    struct SpellPage {
+        const SpellBookLayout* layout = nullptr;
+        std::size_t school = 0;
+        std::array<bool, SpellBookLayout::kSpells> known{};
+        std::vector<bool> schools;
+    };
+    // Draws the book with the page of spells as the exe draws it: its page
+    // mask (pagemask: the place of every spell an empty oval, the frame of
+    // the school's picture), the button of the quick spell (TABSPELL), the
+    // school's picture, the pictures of the spells known, the tabs of the
+    // schools the character has, the open one out to the left.
+    void drawSpells(render::Canvas& canvas, IVec2 viewport, const SpellPage& page);
+    // The spell known (0 the first) whose button is under `point` (pixels) as
+    // last drawn; nullopt elsewhere.
+    [[nodiscard]] std::optional<std::size_t> spellAt(Vec2 point, const SpellPage& page) const noexcept;
+    // The school whose tab is under `point` (pixels) as last drawn.
+    [[nodiscard]] std::optional<std::size_t> schoolAt(Vec2 point, const SpellPage& page) const noexcept;
 
 private:
     BookWindow() = default;
     const render::Texture* icon(const std::string& name);
     // The way out over the book as last placed.
     void drawExit(render::Canvas& canvas) const;
+    // A picture of the page of spells (icons.lod), kept once loaded.
+    const render::Texture* spellPicture(const std::string& name);
+    // Where a point of the exe's screen is on the screen, the book as placed.
+    [[nodiscard]] Vec2 fromExe(Vec2 point, const SpellBookLayout& layout) const noexcept;
+    std::map<std::string, render::Texture, std::less<>> m_spellPictures; // an empty one for a name not found
 
     const assets::AssetCatalog* m_catalog = nullptr;
     render::Texture m_book;                   // its picture, the cover above the pages made whole

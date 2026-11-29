@@ -360,6 +360,16 @@ InGame::start(const assets::AssetCatalog& catalog, const game::MapSource& maps,
         game->m_contentColours = std::move(colours).value();
     }
     {
+        const auto file = std::filesystem::path(MM6R_UI_DIR) / "spell_book.json";
+        std::ifstream in(file, std::ios::binary);
+        const std::string text{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+        auto layout = parseSpellBookLayout(text, file.generic_string());
+        if (!layout) {
+            return layout.error();
+        }
+        game->m_spellBook = std::move(layout).value();
+    }
+    {
         const auto file = std::filesystem::path(MM6R_UI_DIR) / "layouts" / "game_menu.json";
         std::ifstream in(file, std::ios::binary);
         const std::string text{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
@@ -577,6 +587,20 @@ std::string InGame::windowTip() const {
         }
     } else if (m_bookOpen && m_book && m_book->exitAt(m_pointer)) {
         return std::string(text.at(kExitText));
+    } else if (m_bookOpen && m_book && m_bookPage == BookPage::Spells) {
+        // A spell known: its name (the user's design, as the hints of the
+        // other windows' buttons); a tab: its school (GLOBAL.TXT, the exe's).
+        const auto page = spellPage();
+        if (const auto spell = m_book->spellAt(m_pointer, page)) {
+            const auto perSchool = static_cast<std::size_t>(std::max(0, m_shops.guilds.spellsPerSchool));
+            const auto number = static_cast<std::uint32_t>((page.school * perSchool) + *spell + 1);
+            const auto* known = m_maps->spells().find(number);
+            return known != nullptr ? known->name : std::string();
+        }
+        if (const auto school = m_book->schoolAt(m_pointer, page);
+            school && *school < m_spellBook.schoolTexts.size()) {
+            return std::string(text.at(m_spellBook.schoolTexts[*school]));
+        }
     } else if (m_quickReferenceOpen) {
         if (const auto* button = ui::buttonAt(m_quickReferencePlaced, m_pointer)) {
             command = button->node->command;
@@ -1697,10 +1721,7 @@ bool InGame::runCommand(std::string_view command) {
             m_menu.emplace();
         }
     } else if (command == "ui.spellbook") {
-        if (m_characterWindow) {
-            m_message = m_characterWindow->strings().get("ui.notYet");
-            m_messageSeconds = kMessageSeconds;
-        }
+        openBook(BookPage::Spells);
     } else {
         return false;
     }
@@ -2217,6 +2238,18 @@ bool InGame::handleBook(const platform::Event& event) {
         openBook(BookPage::Map);
         return true;
     }
+    if (keys.spellbook.pressedBy(event)) {
+        openBook(BookPage::Spells);
+        return true;
+    }
+    // A tab of a school the character has opens it; the spells are cast in M8.
+    if (m_bookPage == BookPage::Spells && event.type == Type::MouseDown &&
+        event.button == platform::MouseButton::Left) {
+        if (const auto school = m_book->schoolAt(m_pointer, spellPage())) {
+            m_spellSchools[m_world.selected()] = *school;
+            return true;
+        }
+    }
     if (m_bookPage == BookPage::Map && event.type == Type::MouseDown &&
         event.button == platform::MouseButton::Left) {
         if (const auto button = m_book->mapButtonAt(m_pointer)) {
@@ -2250,6 +2283,36 @@ bool InGame::handleBook(const platform::Event& event) {
 void InGame::setExploration(const rules::Exploration& rules) {
     m_exploration = rules;
     m_world.setExploration(rules);
+}
+
+BookWindow::SpellPage InGame::spellPage() const {
+    BookWindow::SpellPage page{.layout = &m_spellBook, .school = 0, .known = {}, .schools = {}};
+    const auto& characters = m_world.roster().characters;
+    const auto selected = m_world.selected();
+    if (selected >= characters.size()) {
+        return page;
+    }
+    const auto& character = characters[selected];
+    const auto& guilds = m_shops.guilds;
+    // The schools whose skill the character has, in the order of the spells.
+    std::optional<std::size_t> first;
+    for (std::size_t school = 0; school < guilds.schools.size(); ++school) {
+        const auto index = m_characterRules.skillIndex(guilds.schools[school]);
+        const bool has = index >= 0 && static_cast<std::size_t>(index) < character.skills.size() &&
+                         character.skills[static_cast<std::size_t>(index)].level > 0;
+        page.schools.push_back(has);
+        if (has && !first) {
+            first = school;
+        }
+    }
+    const auto open = m_spellSchools.find(selected);
+    page.school = open != m_spellSchools.end() ? open->second : first.value_or(0);
+    const auto perSchool = static_cast<std::size_t>(std::max(0, guilds.spellsPerSchool));
+    for (std::size_t spell = 0; spell < page.known.size() && spell < perSchool; ++spell) {
+        const auto at = (page.school * perSchool) + spell;
+        page.known.at(spell) = at < character.spells.size() && character.spells[at] != 0;
+    }
+    return page;
 }
 
 BookWindow::MapPage InGame::mapPage() const {
@@ -4551,6 +4614,8 @@ void InGame::draw(IVec2 viewport, IVec2 origin) {
     if (m_bookOpen && m_book) {
         if (m_bookPage == BookPage::Map) {
             m_book->drawMap(*m_canvas, viewport, mapPage());
+        } else if (m_bookPage == BookPage::Spells) {
+            m_book->drawSpells(*m_canvas, viewport, spellPage());
         } else if (m_bookPage == BookPage::Time) {
             m_book->drawTime(*m_canvas, viewport, timePage());
         } else {

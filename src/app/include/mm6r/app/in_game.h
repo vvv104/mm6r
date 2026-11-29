@@ -12,6 +12,7 @@
 #include "mm6r/app/minimap.h"
 #include "mm6r/app/monster_motion.h"
 #include "mm6r/app/shop_view.h"
+#include "mm6r/app/spell_book.h"
 #include "mm6r/assets/asset_catalog.h"
 #include "mm6r/core/result.h"
 #include "mm6r/core/types.h"
@@ -341,19 +342,23 @@ private:
     game::Placement m_previous; // of the party before its last step
     render::Camera m_camera;
     float m_aspect = 16.0f / 9.0f;
-    IVec2 m_viewport{0};                  // the size of the last frame drawn
-    double m_mapSeconds = 0.0;            // since the current map was entered
-    std::string m_hint;                   // of what the middle of the view is on
-    std::string m_message;                // the last text an event showed
-    float m_messageSeconds = 0.0f;        // how long it stays shown
-    std::size_t m_choice = 0;             // the topic picked in a house
-    std::optional<Choice> m_journey;      // picked, to take in the next update
-    rules::Journeys m_journeys;           // of stables and boats
-    std::uint32_t m_shownLoads = 0;       // World::mapLoads of the map shown
-    std::uint32_t m_shownGround = 0;      // World::groundChanges of the items drawn
-    std::uint32_t m_shownMonsters = 0;    // World::monsterChanges of the monsters drawn
-    std::uint32_t m_shownDecorations = 0; // World::decorationChanges of the decorations drawn
-    ContentColours m_contentColours;      // ui/content_colours.json
+    IVec2 m_viewport{0};                               // the size of the last frame drawn
+    double m_mapSeconds = 0.0;                         // since the current map was entered
+    std::string m_hint;                                // of what the middle of the view is on
+    std::string m_message;                             // the last text an event showed
+    float m_messageSeconds = 0.0f;                     // how long it stays shown
+    std::size_t m_choice = 0;                          // the topic picked in a house
+    std::optional<Choice> m_journey;                   // picked, to take in the next update
+    rules::Journeys m_journeys;                        // of stables and boats
+    std::uint32_t m_shownLoads = 0;                    // World::mapLoads of the map shown
+    std::uint32_t m_shownGround = 0;                   // World::groundChanges of the items drawn
+    std::uint32_t m_shownMonsters = 0;                 // World::monsterChanges of the monsters drawn
+    std::uint32_t m_shownDecorations = 0;              // World::decorationChanges of the decorations drawn
+    ContentColours m_contentColours;                   // ui/content_colours.json
+    SpellBookLayout m_spellBook;                       // ui/spell_book.json
+    std::map<std::size_t, std::size_t> m_spellSchools; // the school each character's spellbook is open at
+    // The page of spells of the selected character's spellbook.
+    [[nodiscard]] BookWindow::SpellPage spellPage() const;
     // The hint of a decoration holding the content of event `event`
     // (app::contentHint).
     [[nodiscard]] std::string decorationHint(std::uint32_t event) const;
@@ -433,7 +438,7 @@ private:
     std::optional<ui::Node> m_restLayout; // ui/layouts/rest.json
     std::optional<ui::Painter> m_restPainter;
     std::vector<ui::Placed> m_restPlaced; // as last drawn
-    enum class BookPage : std::uint8_t { Time, Map, Quests, Notes };
+    enum class BookPage : std::uint8_t { Time, Map, Quests, Notes, Spells };
     BookPage m_bookPage = BookPage::Time; // the clock opens time, the minimap the map, J quests, N notes
     std::size_t m_noteCategory = 0;       // the notes' category open (BookWindow::TextButton order)
     rules::Exploration m_exploration;

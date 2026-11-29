@@ -11,6 +11,7 @@
 #include "mm6r/data/numbered_text.h"
 #include "mm6r/data/object_lists.h"
 #include "mm6r/data/portrait_frames.h"
+#include "mm6r/data/spell_table.h"
 #include "mm6r/data/street_tables.h"
 #include "mm6r/data/tile_table.h"
 
@@ -118,6 +119,8 @@ public:
     [[nodiscard]] virtual const std::vector<std::vector<std::string>>& merchantPhrases() const noexcept;
     // The kinds of chests (dchest.bin); none by default.
     [[nodiscard]] virtual const data::ChestList& chests() const noexcept;
+    // The spells (Spells.txt); none by default.
+    [[nodiscard]] virtual const data::SpellTable& spells() const noexcept;
 };
 
 // The tables random items are made from.
@@ -176,6 +179,7 @@ public:
         return m_things.merchant;
     }
     [[nodiscard]] const data::ChestList& chests() const noexcept override { return m_things.chests; }
+    [[nodiscard]] const data::SpellTable& spells() const noexcept override { return m_things.spells; }
     [[nodiscard]] const Street& street() const noexcept override { return m_people.street; }
     [[nodiscard]] const data::PortraitFrames& portraitFrames() const noexcept override {
         return m_things.portraits;
@@ -207,6 +211,7 @@ public:
         std::vector<std::vector<std::string>> merchant;
         data::ChestList chests;
         data::PortraitFrames portraits;
+        data::SpellTable spells;
     };
 
 private:

@@ -68,7 +68,7 @@ struct ControlKeys {
     Binding mapBook = Binding::ofKey(platform::Key::M);      // the book of the map, open and shut
     Binding calendarBook = Binding::ofKey(platform::Key::T); // the book of time, open and shut
     Binding reference = Binding::ofKey(platform::Key::Z);    // the quick reference (to come)
-    Binding spellbook = Binding::ofKey(platform::Key::B);    // the spellbook (to come, M8)
+    Binding spellbook = Binding::ofKey(platform::Key::B);    // the spellbook
     Binding rest = Binding::ofKey(platform::Key::R);         // wait a day (until the rest window)
     Binding fullscreen = Binding::ofKey(platform::Key::F11); // full screen and back
     Binding spot = Binding::ofKey(platform::Key::F6);        // note where the party is (checks)

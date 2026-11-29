@@ -1026,6 +1026,20 @@ TEST_CASE("game: the monsters of New Sorpigal have their hit points in its state
     }
 }
 
+TEST_CASE("game: the spells of Spells.txt come with the maps, eleven to a school" *
+          doctest::skip(!mm6r::test::hasData())) {
+    const auto maps = mm6r::game::LodMapSource::open(*mm6r::test::dataPath());
+    REQUIRE(maps.ok());
+    const auto& spells = maps.value().spells();
+    CHECK(spells.spells().size() == 99);
+    const auto* first = spells.find(1);
+    REQUIRE(first != nullptr);
+    CHECK_FALSE(first->name.empty());
+    const auto* twelfth = spells.find(12);
+    REQUIRE(twelfth != nullptr);
+    CHECK(twelfth->inSchool == 1); // the first of the second school
+}
+
 TEST_CASE("game: the timers of New Sorpigal are set as it loads" * doctest::skip(!mm6r::test::hasData())) {
     const auto maps = mm6r::game::LodMapSource::open(*mm6r::test::dataPath());
     REQUIRE(maps.ok());

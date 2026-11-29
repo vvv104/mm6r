@@ -258,6 +258,11 @@ Result<LodMapSource> LodMapSource::open(const std::filesystem::path& gameDir) {
         return objects.error();
     }
     things.objects = std::move(objects).value();
+    const auto spells = tableFile(icons.value(), "spells.txt");
+    if (!spells) {
+        return spells.error();
+    }
+    things.spells = data::SpellTable::parse(spells.value());
     return LodMapSource(std::move(games).value(), std::move(icons).value(), std::move(tiles).value(),
                         std::move(decorations).value(), data::HouseTable::parse(houses.value()),
                         data::NumberedText::parse(text.value()), std::move(people), std::move(things));
@@ -347,6 +352,11 @@ int LodMapSource::mapNumber(std::string_view file) const {
         }
     }
     return 0;
+}
+
+const data::SpellTable& MapSource::spells() const noexcept {
+    static const data::SpellTable kNone;
+    return kNone;
 }
 
 const data::ChestList& MapSource::chests() const noexcept {

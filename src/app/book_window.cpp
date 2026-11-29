@@ -271,6 +271,96 @@ void BookWindow::drawTime(render::Canvas& canvas, IVec2 viewport, const TimePage
     }
 }
 
+const render::Texture* BookWindow::spellPicture(const std::string& name) {
+    auto found = m_spellPictures.find(name);
+    if (found == m_spellPictures.end()) {
+        auto image = m_catalog->icon(name);
+        found = m_spellPictures
+                    .emplace(name, image ? render::Texture(image.value(), render::Texture::Filter::Linear)
+                                         : render::Texture())
+                    .first;
+    }
+    return found->second.valid() ? &found->second : nullptr;
+}
+
+Vec2 BookWindow::fromExe(Vec2 point, const SpellBookLayout& layout) const noexcept {
+    // The exe's book stands at `layout.book`; ours has its cover added above.
+    return m_position + ((point - layout.book + Vec2(0.0f, kCover)) * m_scale);
+}
+
+void BookWindow::drawSpells(render::Canvas& canvas, IVec2 viewport, const SpellPage& page) {
+    if (page.layout == nullptr) {
+        return;
+    }
+    const auto& layout = *page.layout;
+    const float scale = static_cast<float>(viewport.y) / kFrameHeight;
+    m_position = {0.0f, kTop * scale};
+    m_scale = scale;
+    const auto draw = [&](const render::Texture* texture, Vec2 exeAt) {
+        if (texture == nullptr) {
+            return;
+        }
+        const std::array<render::Canvas::Quad, 1> quad{
+            {{.position = fromExe(exeAt, layout), .size = Vec2(texture->size()) * scale}}};
+        canvas.draw(*texture, quad);
+    };
+    const std::array<render::Canvas::Quad, 1> book{
+        {{.position = m_position, .size = Vec2(m_book.size()) * scale}}};
+    canvas.draw(m_book, book);
+    draw(spellPicture("pagemask"), layout.book);
+    draw(spellPicture("TABSPELL"), layout.spellTab);
+    drawExit(canvas);
+    if (page.school < layout.slots.size()) {
+        draw(spellPicture(layout.picture(page.school, 0)), layout.emblem);
+        for (std::size_t spell = 0; spell < SpellBookLayout::kSpells; ++spell) {
+            if (page.known.at(spell)) {
+                draw(spellPicture(layout.picture(page.school, spell + 1)),
+                     layout.slots[page.school].at(spell));
+            }
+        }
+    }
+    for (std::size_t school = 0; school < page.schools.size() && school < layout.slots.size(); ++school) {
+        if (page.schools[school]) {
+            const bool open = school == page.school;
+            draw(spellPicture(std::format("tab{}{}", school + 1, open ? 'b' : 'a')),
+                 layout.tab(school, open));
+        }
+    }
+}
+
+std::optional<std::size_t> BookWindow::spellAt(Vec2 point, const SpellPage& page) const noexcept {
+    if (page.layout == nullptr || page.school >= page.layout->slots.size()) {
+        return std::nullopt;
+    }
+    const auto& layout = *page.layout;
+    for (std::size_t spell = 0; spell < SpellBookLayout::kSpells; ++spell) {
+        const Vec2 at = fromExe(layout.slots[page.school].at(spell), layout);
+        const Vec2 size = layout.slotSize * m_scale;
+        if (page.known.at(spell) && point.x >= at.x && point.y >= at.y && point.x < at.x + size.x &&
+            point.y < at.y + size.y) {
+            return spell;
+        }
+    }
+    return std::nullopt;
+}
+
+std::optional<std::size_t> BookWindow::schoolAt(Vec2 point, const SpellPage& page) const noexcept {
+    if (page.layout == nullptr) {
+        return std::nullopt;
+    }
+    const auto& layout = *page.layout;
+    for (std::size_t school = 0; school < page.schools.size(); ++school) {
+        // The button of a tab where the exe has it.
+        const Vec2 at = fromExe(Vec2(layout.tabButtonX, layout.tab(school, true).y), layout);
+        const Vec2 size = layout.tabSize * m_scale;
+        if (page.schools[school] && point.x >= at.x && point.y >= at.y && point.x < at.x + size.x &&
+            point.y < at.y + size.y) {
+            return school;
+        }
+    }
+    return std::nullopt;
+}
+
 void BookWindow::openMap(const MapPage& page) {
     m_view.reset(page.rules != nullptr ? page.rules->cells : 0);
 }
