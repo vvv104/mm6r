@@ -4149,15 +4149,18 @@ core::Result<void> InGame::update(float seconds) {
     // casts at it wait for the spells (M8): their presses are let go.
     // A monster's sprite within reach and nearer than what else is there is
     // clicked by its pixels, as the hint names it: one of the street talks.
+    // So is a decoration's, by its depth less its radius (read from the exe).
     if (m_controls.takeAction() && !inside) {
         const Vec3 direction = pointed();
         const auto world = m_world.pointed(m_camera.position, direction, m_movement.reach);
         const auto sprite = m_view ? m_view->spriteAt(m_camera.position, direction) : std::nullopt;
-        const bool talked = sprite && sprite->sprite->kind == assets::SpritePlacement::Kind::Monster &&
+        const bool before = sprite && (sprite->distance < world.distance || world.monster);
+        const bool talked = before && sprite->sprite->kind == assets::SpritePlacement::Kind::Monster &&
                             sprite->distance <= m_movement.reach &&
-                            (sprite->distance < world.distance || world.monster) &&
                             m_world.talkToStreet(sprite->sprite->monster);
-        if (!talked) {
+        if (before && sprite->sprite->kind == assets::SpritePlacement::Kind::Decoration) {
+            m_world.actOnDecoration(sprite->sprite->decoration, sprite->distance, m_movement.reach);
+        } else if (!talked) {
             m_world.act(m_camera.position, direction, m_movement.reach);
         }
     }

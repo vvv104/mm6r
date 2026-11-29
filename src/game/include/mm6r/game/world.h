@@ -187,6 +187,10 @@ public:
     // ground into the bag ("You found an item (%s)!"). Returns whether it
     // did either.
     bool act(Vec3 eye, Vec3 direction, float reach);
+    // A click on the sprite of `decoration` of the map, `depth` before the
+    // eye: runs its event, or that of what it holds, when its depth less its
+    // radius is short of `reach` (read from the exe); false when nothing ran.
+    bool actOnDecoration(std::size_t decoration, float depth, float reach);
 
     // The hint of what the ray meets first at any distance: of the event
     // act would run on it (its Hint record), or the name of an item; `reach`
@@ -650,7 +654,11 @@ private:
     static constexpr std::size_t kMapVariables = 200;
     std::map<std::string, std::array<std::uint8_t, kMapVariables>, std::less<>> m_mapVariables;
     std::array<std::uint8_t, kMapVariables>& variablesHere() { return m_mapVariables[m_file]; }
+    // When the party last left each map it has been on (GameClock ticks), by file.
+    std::map<std::string, std::uint64_t, std::less<>> m_lastVisits;
     std::set<std::size_t> m_goneDecorations;
+    // Runs the event of what `decoration` holds; false when it holds nothing.
+    bool runContent(std::size_t decoration);
     std::function<CharacterEventContext(const rules::Character&)> m_characterEvents;
     std::uint32_t m_decorationChanges = 0;
     std::optional<std::size_t> m_actingDecoration; // the one whose event runs

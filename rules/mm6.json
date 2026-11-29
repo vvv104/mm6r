@@ -10,7 +10,7 @@
     "height": 192,
     "stepHeight": 32,
     "steepRise": 512,
-    "reach": 384, "fallHeight": 512, "fallDamagePercent": 10, "steepestClimbDegrees": 50, "runsAllWays": false, "followsSlopesDown": false
+    "reach": 512, "fallHeight": 512, "fallDamagePercent": 10, "steepestClimbDegrees": 50, "runsAllWays": false, "followsSlopesDown": false
   },
   "travel": {
     "edge": 22528,

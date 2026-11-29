@@ -427,6 +427,10 @@ Result<void> World::load(std::string_view file, std::optional<Placement> placeme
                                       indoor.state.monsters);
         m_map = std::move(map).value();
     }
+    // The time the party leaves a map is kept with it (read from the exe).
+    if (!m_file.empty()) {
+        m_lastVisits[m_file] = m_clock.ticks();
+    }
     m_file = std::move(lower);
     ++m_loads;
     m_body = PartyBody{.placement = *placement};
@@ -489,13 +493,24 @@ Result<void> World::load(std::string_view file, std::optional<Placement> placeme
     }
     m_loading = false;
     // The timers start with the map; one that never goes off is left out.
+    // An OnLongTimer without an interval goes off at once on the first visit
+    // or a day or more after the last (read from the exe): so the wells are
+    // full as the party first comes.
+    const auto now = m_clock.ticks();
+    const auto lastVisit = m_lastVisits.find(m_file);
+    constexpr auto kDay = GameClock::kTicksPerMinute * GameClock::kMinutesPerDay;
+    const bool afresh = lastVisit == m_lastVisits.end() || now - lastVisit->second >= kDay;
     for (const auto event : m_script.events.events()) {
         const auto steps = m_script.events.event(event);
         for (std::size_t i = 0; i < steps.size(); ++i) {
-            if (const auto timer = data::timerOf(steps[i])) {
-                if (const auto next = nextFiring(*timer, m_clock.ticks(), m_clock.pace())) {
-                    m_timers.push_back({.event = event, .first = i + 1, .timer = *timer, .next = *next});
-                }
+            const auto timer = data::timerOf(steps[i]);
+            if (!timer) {
+                continue;
+            }
+            if (timer->longTimer && timer->interval == 0 && afresh) {
+                m_timers.push_back({.event = event, .first = i + 1, .timer = *timer, .next = 0});
+            } else if (const auto next = nextFiring(*timer, now, m_clock.pace())) {
+                m_timers.push_back({.event = event, .first = i + 1, .timer = *timer, .next = *next});
             }
         }
     }
@@ -771,21 +786,45 @@ bool World::act(Vec3 eye, Vec3 direction, float reach) {
         take({.number = item});
         return true;
     }
-    // A decoration holding something runs the event of global.evt its
-    // content names, for it (read from the exe).
-    if (target.event == 0 && target.decoration) {
-        if (const auto event = decorationEvent(*target.decoration); event && *event <= 0xFFFFU) {
-            m_actingDecoration = target.decoration;
-            run(m_maps->talk(), static_cast<std::uint16_t>(*event));
-            m_actingDecoration.reset();
-            return true;
-        }
+    if (target.event == 0 && target.decoration && runContent(*target.decoration)) {
+        return true;
     }
     if (target.event == 0) {
         return false;
     }
     runEvent(target.event);
     return true;
+}
+
+bool World::runContent(std::size_t decoration) {
+    // A decoration holding something runs the event of global.evt its
+    // content names, for it (read from the exe).
+    const auto event = decorationEvent(decoration);
+    if (!event || *event > 0xFFFFU) {
+        return false;
+    }
+    m_actingDecoration = decoration;
+    run(m_maps->talk(), static_cast<std::uint16_t>(*event));
+    m_actingDecoration.reset();
+    return true;
+}
+
+bool World::actOnDecoration(std::size_t decoration, float depth, float reach) {
+    const auto decorations = decorationsHere();
+    if (decoration >= decorations.size() || m_goneDecorations.contains(decoration)) {
+        return false;
+    }
+    const auto& placed = decorations[decoration];
+    const auto* kind = m_maps->decorations().find(placed.name);
+    const float radius = kind != nullptr ? static_cast<float>(kind->radius) : 0.0f;
+    if (depth - radius >= reach) {
+        return false;
+    }
+    if (placed.event() != 0) {
+        runEvent(placed.event());
+        return true;
+    }
+    return runContent(decoration);
 }
 
 void World::setDecorationContents(rules::DecorationContents contents) {

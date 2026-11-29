@@ -592,6 +592,14 @@ TEST_CASE("World gives barrels their contents and runs global.evt for them") {
     CHECK(world.takeMessages() == std::vector<std::string>{"The barrel is empty"});
     // The other barrel is still full.
     CHECK(world.decorationEvent(1) == 411u);
+
+    // Clicked by its sprite: within reach while its depth less its radius
+    // is short of it (read from the exe); one holding nothing does nothing.
+    CHECK_FALSE(world.actOnDecoration(1, 542.0f, 512.0f));
+    CHECK(world.takeMessages().empty());
+    CHECK(world.actOnDecoration(1, 541.0f, 512.0f));
+    CHECK(world.takeMessages() == std::vector<std::string>{"+1 Might permanent"});
+    CHECK_FALSE(world.actOnDecoration(2, 10.0f, 512.0f));
 }
 
 TEST_CASE("World takes away a decoration whose event becomes none") {
@@ -952,7 +960,8 @@ TEST_CASE("World runs the events of timers as the clock goes") {
         }
         return said;
     };
-    CHECK(run(1.5f).empty());
+    // On the first visit the well's timer goes off at once (the exe's).
+    CHECK(run(1.5f) == std::vector<std::string>{"Full again"});
     CHECK(run(1.0f) == std::vector<std::string>{"Zap", "Full again"}); // 2 s, a game minute
     CHECK(run(2.0f) == std::vector<std::string>{"Zap"});
     // The well's timer runs only what follows it; a click runs the rest.
@@ -968,6 +977,40 @@ TEST_CASE("World runs the events of timers as the clock goes") {
     CHECK(world.takeMessages() == std::vector<std::string>{"Zap", "Full again"});
 }
 
+TEST_CASE("World sets off a long timer without an interval as the party arrives, first or a day after") {
+    using mm6r::data::EvtOp;
+    FakeMaps maps;
+    maps.indoorMap = doorRoom(0);
+    std::vector<std::byte> bytes;
+    // A well filled each month, and a trap every 2 half-minutes, which waits.
+    addRecord(bytes, 8, 0, EvtOp::OnLongTimer, {0, 1, 0, 0, 0, 0, 0, 0, 0, 0});
+    addRecord(bytes, 8, 1, EvtOp::StatusText, {0, 0, 0, 0});
+    addRecord(bytes, 9, 0, EvtOp::SetTimer, {0, 0, 0, 0, 0, 0, 2, 0, 0, 0});
+    addRecord(bytes, 9, 1, EvtOp::StatusText, {1, 0, 0, 0});
+    maps.scripts.emplace_back(
+        "d01", mm6r::game::MapScript{.events = mm6r::data::EvtScript::parse(bytes, "d01.evt").value(),
+                                     .strings = {"Full again", "Zap"}});
+    World world(maps, kTravel, runningClock());
+    world.clock().setTime(0, 9.0f);
+    const auto said = [&world] {
+        REQUIRE(world.step({}, mm6r::rules::Movement{}, 1.0f / 60.0f).ok());
+        return world.takeMessages();
+    };
+    REQUIRE(world.enter("d01.blv", {}).ok());
+    CHECK(said() == std::vector<std::string>{"Full again"});
+    CHECK(said().empty());
+    // Back within a day: the timer waits for its month.
+    REQUIRE(world.enter("oute3.odm", {}).ok());
+    world.wait(60);
+    REQUIRE(world.enter("d01.blv", {}).ok());
+    CHECK(said().empty());
+    // Back a day later: at once again.
+    REQUIRE(world.enter("oute3.odm", {}).ok());
+    world.wait(mm6r::game::GameClock::kMinutesPerDay);
+    REQUIRE(world.enter("d01.blv", {}).ok());
+    CHECK(said() == std::vector<std::string>{"Full again"});
+}
+
 TEST_CASE("game: the timers of New Sorpigal are set as it loads" * doctest::skip(!mm6r::test::hasData())) {
     const auto maps = mm6r::game::LodMapSource::open(*mm6r::test::dataPath());
     REQUIRE(maps.ok());
@@ -977,6 +1020,18 @@ TEST_CASE("game: the timers of New Sorpigal are set as it loads" * doctest::skip
     REQUIRE(world.enterAtStart("OutE3.Odm").ok());
     // Its two wells, the event of the day and the spell every 10 half-minutes.
     CHECK(world.timers() == 4);
+    // The first step fills the draughts of the fountains and the wells, as
+    // their timers go off on the first visit (map variables 154, 155 and 175).
+    REQUIRE(world.step({}, mm6r::rules::Movement{}, 1.0f / 60.0f).ok());
+    const auto variables = world.mapVariables();
+    REQUIRE(variables.size() == 200);
+    const auto variable = [&variables](std::size_t number) {
+        return static_cast<int>(
+            variables[number - static_cast<std::size_t>(mm6r::data::EvtVariable::FirstMapVariable)]);
+    };
+    CHECK(variable(154) > 0);
+    CHECK(variable(155) > 0);
+    CHECK(variable(175) > 0);
 }
 
 namespace {
