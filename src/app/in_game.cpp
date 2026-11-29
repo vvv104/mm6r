@@ -853,6 +853,12 @@ std::string InGame::pointedHint() const {
             sprite && sprite->sprite->kind != assets::SpritePlacement::Kind::Object &&
             (sprite->distance < world.distance || world.monster)) {
             hint = sprite->sprite->hint;
+            // A decoration with an event of its own: its event's hint (the exe's).
+            if (sprite->sprite->kind == assets::SpritePlacement::Kind::Decoration) {
+                if (const auto own = m_world.decorationHint(sprite->sprite->decoration)) {
+                    hint = *own;
+                }
+            }
             // A decoration holding something: what it holds (read from the exe).
             if (const auto content = sprite->sprite->kind == assets::SpritePlacement::Kind::Decoration
                                          ? m_world.decorationEvent(sprite->sprite->decoration)
@@ -2450,6 +2456,10 @@ core::Result<void> InGame::showMap() {
     }
     m_view = std::move(view).value();
     showGround();
+    // What the map's events did to its decorations as it loaded.
+    m_view->retypeDecorations(m_world.decorationKinds());
+    m_view->hideDecorations(m_world.goneDecorations());
+    m_shownDecorations = m_world.decorationChanges();
     m_mapSeconds = 0.0;
     m_shownLoads = m_world.mapLoads();
     m_message.clear();
@@ -4565,6 +4575,7 @@ core::Result<void> InGame::update(float seconds) {
     }
     // A decoration taken away (a sack) leaves the map.
     if (m_world.decorationChanges() != m_shownDecorations) {
+        m_view->retypeDecorations(m_world.decorationKinds());
         m_view->hideDecorations(m_world.goneDecorations());
         m_shownDecorations = m_world.decorationChanges();
     }

@@ -236,6 +236,14 @@ public:
     // a count of the changes to them.
     [[nodiscard]] const std::set<std::size_t>& goneDecorations() const noexcept { return m_goneDecorations; }
     [[nodiscard]] std::uint32_t decorationChanges() const noexcept { return m_decorationChanges; }
+    // The kinds (ddeclist.bin names) SetSprite gave the current map's
+    // decorations, by place; counted in decorationChanges.
+    [[nodiscard]] const std::map<std::size_t, std::string>& decorationKinds() const noexcept {
+        return m_decorationKinds;
+    }
+    // The hint of decoration `decoration` of the current map that has an
+    // event of its own: its event's (the exe's); nullopt for one without.
+    [[nodiscard]] std::optional<std::string> decorationHint(std::size_t decoration) const;
     // The buildings of the current outdoor map standing at `place` (map
     // units, x and y): every clickable face with a hint (each event once) of
     // the models whose footprints hold it, a model holding several houses (a
@@ -677,6 +685,10 @@ private:
     // When the party last left each map it has been on (GameClock ticks), by file.
     std::map<std::string, std::uint64_t, std::less<>> m_lastVisits;
     std::set<std::size_t> m_goneDecorations;
+    std::map<std::size_t, std::string> m_decorationKinds;
+    // SetSprite (read from the exe): decoration `decoration` of the map takes
+    // the kind `kind` unless it is "0", and is shown or hidden.
+    void setDecorationSprite(std::uint32_t decoration, bool shown, std::string_view kind);
     rules::ObjectRules m_objectRules;
     // Moves the items in flight on by `seconds`, the party's `movement` the
     // shape of their surroundings.

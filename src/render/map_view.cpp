@@ -223,6 +223,25 @@ void MapView::hideDecorations(const std::set<std::size_t>& gone) {
     makeDrawList();
 }
 
+void MapView::retypeDecorations(const std::map<std::size_t, std::string>& kinds) {
+    for (auto& sprite : m_sprites) {
+        const auto changed = sprite.kind == assets::SpritePlacement::Kind::Decoration
+                                 ? kinds.find(sprite.decoration)
+                                 : kinds.end();
+        if (changed == kinds.end()) {
+            continue;
+        }
+        if (const auto* desc = m_catalog->decorations().find(changed->second);
+            desc != nullptr && desc->spriteFrame < m_catalog->frames().frames().size()) {
+            sprite.firstFrame = desc->spriteFrame;
+            sprite.lightRadius = static_cast<float>(std::max<std::int16_t>(desc->lightRadius, 0));
+            sprite.name = desc->name;
+            sprite.hint = desc->description;
+        }
+    }
+    makeDrawList();
+}
+
 void MapView::makeDrawList() {
     m_drawList.clear();
     for (const auto& sprite : m_sprites) {

@@ -67,6 +67,9 @@ public:
     void hideMonsters(const std::set<std::size_t>& gone);
     // The decorations taken away (their places among the map's) are not drawn.
     void hideDecorations(const std::set<std::size_t>& gone);
+    // Decorations given another kind (ddeclist.bin names, by place) drawn
+    // as it, with its hint (an event's SetSprite).
+    void retypeDecorations(const std::map<std::size_t, std::string>& kinds);
 
     // Before each draw: the sectors seen from `camera` (with the indoor
     // vertices at `vertices`, the stored ones if empty) and the lights nearest

@@ -117,6 +117,16 @@ public:
         case data::EvtOp::ChangeEvent:
             m_world->changeDecorationEvent(uint32At(step, 0));
             break;
+        case data::EvtOp::SetSprite:
+            // u32 the decoration, u8 shown, the name of its kind (read from the exe).
+            if (step.args.size() >= 5) {
+                std::string kind;
+                for (std::size_t i = 5; i < step.args.size() && step.args[i] != std::byte{0}; ++i) {
+                    kind.push_back(static_cast<char>(step.args[i]));
+                }
+                m_world->setDecorationSprite(uint32At(step, 0), step.args[4] != std::byte{0}, kind);
+            }
+            break;
         case data::EvtOp::MoveNpc:
             if (const auto move = data::npcMoveOf(step)) {
                 m_world->m_npcHouses[move->npc] = move->house;
@@ -586,11 +596,14 @@ bool rayMeetsBox(Vec3 low, Vec3 high, Vec3 eye, Vec3 direction, float distance) 
 }
 
 void considerDecorations(std::optional<Pick>& best, std::span<const data::BlvDecoration> decorations,
-                         const data::DecorationList& kinds, const std::set<std::size_t>& gone, Vec3 eye,
-                         Vec3 direction, float reach) {
+                         const data::DecorationList& kinds, const std::set<std::size_t>& gone,
+                         const std::map<std::size_t, std::string>& given, Vec3 eye, Vec3 direction,
+                         float reach) {
     for (std::size_t index = 0; index < decorations.size(); ++index) {
         const auto& decoration = decorations[index];
-        const auto* kind = kinds.find(decoration.name);
+        const auto changed = given.find(index);
+        const auto* kind = kinds.find(changed != given.end() ? std::string_view(changed->second)
+                                                             : std::string_view(decoration.name));
         if (kind == nullptr || kind->radius == 0 || (kind->flags & data::DecorationDesc::kMarker) != 0 ||
             gone.contains(index)) {
             continue;
@@ -635,8 +648,8 @@ World::Target World::targetAlong(Vec3 eye, Vec3 direction, float distance, float
             }
             consider(best, rayPolygon(points, normalOf(face.normal), eye, direction, distance), event);
         }
-        considerDecorations(best, geometry.decorations, m_maps->decorations(), m_goneDecorations, eye,
-                            direction, distance);
+        considerDecorations(best, geometry.decorations, m_maps->decorations(), m_goneDecorations,
+                            m_decorationKinds, eye, direction, distance);
     } else if (const auto* outdoorMap = outdoor(); outdoorMap != nullptr) {
         const auto& geometry = outdoorMap->geometry;
         for (std::size_t m = 0; m < geometry.models.size(); ++m) {
@@ -659,8 +672,8 @@ World::Target World::targetAlong(Vec3 eye, Vec3 direction, float distance, float
                          clickable ? static_cast<std::uint16_t>(face.event) : std::uint16_t{0});
             }
         }
-        considerDecorations(best, geometry.decorations, m_maps->decorations(), m_goneDecorations, eye,
-                            direction, distance);
+        considerDecorations(best, geometry.decorations, m_maps->decorations(), m_goneDecorations,
+                            m_decorationKinds, eye, direction, distance);
         // The ground hides what is behind a hill.
         consider(best, rayTerrain(geometry, eye, direction, distance), 0);
     }
@@ -893,6 +906,7 @@ void World::fillDecorations(bool fresh) {
     auto& variables = variablesHere();
     m_decorationSlots.assign(decorations.size(), std::nullopt);
     m_goneDecorations.clear();
+    m_decorationKinds.clear();
     ++m_decorationChanges;
     std::size_t next = 0;
     for (std::size_t index = 0; index < decorations.size() && next < m_decorationContents.slots &&
@@ -931,6 +945,29 @@ std::optional<std::uint32_t> World::decorationEvent(std::size_t decoration) cons
         return std::nullopt;
     }
     return static_cast<std::uint32_t>(m_decorationContents.firstEvent) + value;
+}
+
+void World::setDecorationSprite(std::uint32_t decoration, bool shown, std::string_view kind) {
+    if (decoration >= decorationsHere().size()) {
+        return;
+    }
+    if (kind != "0") {
+        m_decorationKinds[decoration] = std::string(kind);
+    }
+    if (shown) {
+        m_goneDecorations.erase(decoration);
+    } else {
+        m_goneDecorations.insert(decoration);
+    }
+    ++m_decorationChanges;
+}
+
+std::optional<std::string> World::decorationHint(std::size_t decoration) const {
+    const auto decorations = decorationsHere();
+    if (decoration >= decorations.size() || decorations[decoration].event() == 0) {
+        return std::nullopt;
+    }
+    return eventHint(decorations[decoration].event());
 }
 
 void World::changeDecorationEvent(std::uint32_t event) {

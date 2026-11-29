@@ -604,6 +604,65 @@ TEST_CASE("World gives barrels their contents and runs global.evt for them") {
     CHECK(world.takeMessages().empty());
 }
 
+TEST_CASE("World gives a decoration another kind, or hides it, as SetSprite says; its hint is its event's") {
+    using mm6r::data::EvtOp;
+    FakeMaps maps;
+    // A food tree with event 5, as the apple trees of New Sorpigal.
+    mm6r::data::BlvDecoration tree;
+    tree.name = "tree06a";
+    tree.position = {400, 0, 0};
+    tree.unknown14[1] = 5;
+    maps.outdoorDecorations = {tree};
+    const auto kinds = mm6r::data::DecorationList::parse(mm6r::test::decorationList(
+        {{.name = "tree06", .height = 300, .radius = 60}, {.name = "tree06a", .height = 300, .radius = 60}}));
+    REQUIRE(kinds.ok());
+    maps.decorationKinds = kinds.value();
+    // Event 5: hint "Tree"; the first click picks the apple and the tree
+    // takes the kind tree06; event 6 hides it and keeps its kind.
+    const auto sprite = [](std::initializer_list<int> head, std::string_view name) {
+        std::vector<int> args(head);
+        for (const char c : name) {
+            args.push_back(static_cast<unsigned char>(c));
+        }
+        args.push_back(0);
+        return args;
+    };
+    std::vector<std::byte> bytes;
+    const auto add = [&bytes](std::uint16_t event, std::uint8_t step, EvtOp op,
+                              const std::vector<int>& args) {
+        bytes.push_back(static_cast<std::byte>(4 + args.size()));
+        bytes.push_back(static_cast<std::byte>(event & 0xFFU));
+        bytes.push_back(static_cast<std::byte>(event >> 8U));
+        bytes.push_back(static_cast<std::byte>(step));
+        bytes.push_back(static_cast<std::byte>(op));
+        for (const int value : args) {
+            bytes.push_back(static_cast<std::byte>(value));
+        }
+    };
+    add(5, 0, EvtOp::Hint, {0});
+    add(5, 0, EvtOp::SetSprite, sprite({0, 0, 0, 0, 1}, "Tree06"));
+    add(6, 0, EvtOp::SetSprite, sprite({0, 0, 0, 0, 0}, "0"));
+    maps.scripts.emplace_back(
+        "oute3", mm6r::game::MapScript{.events = mm6r::data::EvtScript::parse(bytes, "oute3.evt").value(),
+                                       .strings = {"Tree"}});
+    World world(maps, kTravel);
+    REQUIRE(world.enter("oute3.odm", {}).ok());
+    CHECK(world.decorationHint(0) == "Tree");
+    CHECK(world.decorationKinds().empty());
+    const auto changes = world.decorationChanges();
+    world.runEvent(5);
+    REQUIRE(world.decorationKinds().contains(0));
+    CHECK(world.decorationKinds().at(0) == "Tree06");
+    CHECK(world.decorationChanges() != changes);
+    CHECK_FALSE(world.goneDecorations().contains(0));
+    world.runEvent(6);
+    CHECK(world.goneDecorations().contains(0));
+    CHECK(world.decorationKinds().at(0) == "Tree06"); // "0" keeps the kind
+    // A map loaded anew starts as the map has it.
+    REQUIRE(world.enter("oute3.odm", {}).ok());
+    CHECK(world.decorationKinds().empty());
+}
+
 TEST_CASE("World takes away a decoration whose event becomes none") {
     using mm6r::data::EvtOp;
     FakeMaps maps;
