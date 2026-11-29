@@ -180,6 +180,11 @@ Result<LodMapSource> LodMapSource::open(const std::filesystem::path& gameDir) {
         return awards.error();
     }
     things.awards = data::NumberedText::parse(awards.value());
+    const auto scrolls = tableFile(icons.value(), "scroll.txt");
+    if (!scrolls) {
+        return scrolls.error();
+    }
+    things.scrolls = data::NumberedText::parse(scrolls.value());
     const auto quests = tableFile(icons.value(), "quests.txt");
     if (!quests) {
         return quests.error();
@@ -294,6 +299,11 @@ const std::vector<MapSource::SkillDescription>& MapSource::skillDescriptions() c
 }
 
 const data::NumberedText& MapSource::awards() const noexcept {
+    static const data::NumberedText kNone;
+    return kNone;
+}
+
+const data::NumberedText& MapSource::scrolls() const noexcept {
     static const data::NumberedText kNone;
     return kNone;
 }

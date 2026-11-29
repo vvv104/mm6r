@@ -97,6 +97,9 @@ enum class EvtVariable : std::uint8_t {
     QuestBits = 16, // the bit of Quests.txt the value names
     Inventory = 17, // an item of ITEMS.TXT the party carries
     Gold = 21,
+    RandomGold = 22, // Add: 1 to the value at random
+    Food = 23,
+    RandomFood = 24, // Add, Subtract, Set: 1 to the value at random
     // The temporary bonuses of the statistics, in the order of the saves.
     MightBonus = 25,
     IntellectBonus = 26,

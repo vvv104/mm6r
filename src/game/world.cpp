@@ -66,6 +66,24 @@ std::string openingHours(const data::NumberedText& text, int opens, int closes) 
 
 // GLOBAL.TXT: "You found an item (%s)!".
 constexpr std::size_t kFoundItemText = 471;
+// GLOBAL.TXT: "You have %lu food", "You find %lu food", "You lose %lu food",
+// and the most food the party keeps (read from the exe).
+constexpr std::size_t kHaveFoodText = 501;
+constexpr std::size_t kFindFoodText = 502;
+constexpr std::size_t kLoseFoodText = 504;
+constexpr std::int32_t kMostFood = 0xFFFF;
+
+// `text` with its first number of printf (%lu, %d) replaced by `value`.
+std::string withNumber(std::string_view text, std::int64_t value) {
+    std::string out(text);
+    for (const std::string_view spec : {"%lu", "%d", "%u"}) {
+        if (const auto at = out.find(spec); at != std::string::npos) {
+            out.replace(at, spec.size(), std::to_string(value));
+            break;
+        }
+    }
+    return out;
+}
 
 // `text` with its first %s replaced by `value`; empty without a text.
 std::string withValue(std::string_view text, std::string_view value) {
@@ -201,6 +219,8 @@ public:
             return world.carries(value);
         case data::EvtVariable::Gold:
             return world.m_party.gold >= value;
+        case data::EvtVariable::Food:
+            return world.m_party.food >= value;
         default:
             return false;
         }
@@ -254,7 +274,53 @@ public:
                 world.m_party.gold = value;
             }
             break;
+        case data::EvtVariable::RandomGold:
+            if (how == Change::Add && value > 0) {
+                world.m_party.gold += static_cast<std::int64_t>(random(static_cast<std::size_t>(value))) + 1;
+            }
+            break;
+        case data::EvtVariable::Food:
+        case data::EvtVariable::RandomFood:
+            changeFood(how, value, static_cast<data::EvtVariable>(variable) == data::EvtVariable::RandomFood);
+            break;
         default:
+            break;
+        }
+    }
+    // As the exe: Add adds (at most kMostFood kept) and says what was found,
+    // Subtract takes down to none, Set sets; of a random amount 1 to the
+    // value, Subtract no more than there is, and each says it.
+    void changeFood(Change how, std::int32_t value, bool atRandom) {
+        auto& food = m_world->m_party.food;
+        std::int32_t amount = value;
+        if (atRandom) {
+            amount = value > 0 ? static_cast<std::int32_t>(random(static_cast<std::size_t>(value))) + 1 : 0;
+        }
+        const auto say = [this](std::size_t text, std::int64_t number) {
+            if (const auto said = m_world->m_maps->text().at(text); !said.empty()) {
+                m_world->m_messages.push_back(withNumber(said, number));
+            }
+        };
+        switch (how) {
+        case Change::Add:
+            food += amount;
+            say(kFindFoodText, amount);
+            if (!atRandom && food > kMostFood) {
+                food = kMostFood;
+            }
+            break;
+        case Change::Subtract:
+            amount = std::min(amount, food);
+            food = std::max(food - amount, 0);
+            if (atRandom) {
+                say(kLoseFoodText, amount);
+            }
+            break;
+        case Change::Set:
+            food = amount;
+            if (atRandom) {
+                say(kHaveFoodText, amount);
+            }
             break;
         }
     }

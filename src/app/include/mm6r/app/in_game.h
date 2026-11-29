@@ -174,7 +174,13 @@ public:
     // Shows the screens before the game over it (a new game without
     // options): the intro, the title, the segue; then the creation screen,
     // or the party of Quick Start, or quits.
-    void openTitle(std::unique_ptr<TitleScreens> title) { m_title = std::move(title); }
+    void openTitle(std::unique_ptr<TitleScreens> title) {
+        m_titleLayout = title->layout();
+        m_title = std::move(title);
+    }
+    // The title Escape on the creation of the party goes back to (the exe's);
+    // without it Escape there leaves the game.
+    void setTitleLayout(TitleLayout layout) { m_titleLayout = std::move(layout); }
     // Sets the game's clock (--ticks, checks).
     void setTicks(std::uint64_t ticks);
 
@@ -398,6 +404,8 @@ private:
     // each frame of what is under it; whether the selected character has
     // said what they made of it this press.
     std::unique_ptr<InfoPopup> m_infoPopup;
+    // A message scroll read: its name and text, shown until Escape (the exe's).
+    std::optional<std::pair<std::string, std::string>> m_scroll;
     bool m_inspecting = false;
     std::optional<ui::ItemCard> m_inspectedCard;
     std::optional<ui::CharacterCard> m_inspectedCharacter; // a portrait's
@@ -518,6 +526,7 @@ private:
     std::size_t m_character = 0;           // the character it shows
 
     std::unique_ptr<TitleScreens> m_title; // the screens before the game, until one is left
+    std::optional<TitleLayout> m_titleLayout;
     // A fresh game's map, loaded once the party is made: a stage of it a
     // frame (entered, then shown) behind the loading screen.
     std::string m_startMap;
@@ -655,6 +664,8 @@ private:
     void reactSelected(int expression);
     // The face of hurt of the character `character` (rules::reactFace).
     void hurtFace(std::size_t character);
+    // `character` makes the face `expression` (0: none), as the faces allow.
+    void reactFace(std::size_t character, int expression);
     bool handleBook(const platform::Event& event);
     // What the page of time shows now.
     [[nodiscard]] BookWindow::TimePage timePage() const;

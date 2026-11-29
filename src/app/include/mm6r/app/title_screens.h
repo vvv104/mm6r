@@ -35,6 +35,7 @@ public:
     void draw(render::Canvas& canvas, IVec2 viewport);
 
     [[nodiscard]] const TitleFlow& flow() const noexcept { return m_flow; }
+    [[nodiscard]] const TitleLayout& layout() const noexcept { return m_layout; }
 
 private:
     TitleScreens(const assets::AssetCatalog& catalog, TitleLayout layout, bool intro);

@@ -102,6 +102,8 @@ public:
     [[nodiscard]] virtual const std::vector<SkillDescription>& skillDescriptions() const noexcept;
     // The awards (Awards.txt), by their bit; none by default.
     [[nodiscard]] virtual const data::NumberedText& awards() const noexcept;
+    // The texts of the message scrolls (Scroll.txt), by item number; none by default.
+    [[nodiscard]] virtual const data::NumberedText& scrolls() const noexcept;
     // The quests' texts (Quests.txt), by their bit; the auto notes' texts and
     // categories (Autonote.txt: "potion", "Stat" ...), by their number; none by default.
     [[nodiscard]] virtual const data::NumberedText& quests() const noexcept;
@@ -167,6 +169,7 @@ public:
         return m_things.skillDescriptions;
     }
     [[nodiscard]] const data::NumberedText& awards() const noexcept override { return m_things.awards; }
+    [[nodiscard]] const data::NumberedText& scrolls() const noexcept override { return m_things.scrolls; }
     [[nodiscard]] const data::NumberedText& quests() const noexcept override { return m_things.quests; }
     [[nodiscard]] const data::NumberedText& transitions() const noexcept override {
         return m_things.transitions;
@@ -204,6 +207,7 @@ public:
         std::vector<std::string> classDescriptions;
         std::vector<SkillDescription> skillDescriptions;
         data::NumberedText awards;
+        data::NumberedText scrolls;
         data::NumberedText quests;
         data::NumberedText transitions;
         data::NumberedText autonotes;

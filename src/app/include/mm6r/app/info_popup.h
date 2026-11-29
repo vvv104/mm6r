@@ -55,6 +55,9 @@ public:
     void drawLabel(render::Canvas& canvas, IVec2 viewport, Vec2 pointer, const ui::LabelInfo& info);
     // The card of a monster by the pointer, where the exe puts it.
     void drawMonster(render::Canvas& canvas, IVec2 viewport, Vec2 pointer, const MonsterCard& card);
+    // A message scroll read, as the exe shows it: at the top left of its
+    // 640 x 480, its name in the middle above its text, over leather.
+    void drawScroll(render::Canvas& canvas, IVec2 viewport, std::string_view title, std::string_view text);
 
 private:
     struct Font {
@@ -76,7 +79,8 @@ private:
     // A sprite of sprites.lod in a palette (0: its own), mirrored or not.
     const render::Texture* sprite(const std::string& name, int palette);
     // The frame at `at` of `size` (the original's pixels) at `scale`.
-    void drawFrame(render::Canvas& canvas, Vec2 at, Vec2 size, float scale);
+    void drawFrame(render::Canvas& canvas, Vec2 at, Vec2 size, float scale,
+                   const std::string& background = "parchment");
     // `text` from `at` (the original's pixels), each line no wider than
     // `width`; the height its lines take.
     static float write(render::Canvas& canvas, const Font& font, std::string_view text, Vec2 at, float width,

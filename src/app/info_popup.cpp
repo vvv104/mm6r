@@ -140,6 +140,60 @@ void InfoPopup::drawNote(render::Canvas& canvas, IVec2 viewport, Vec2 pointer, s
     }
 }
 
+void InfoPopup::drawScroll(render::Canvas& canvas, IVec2 viewport, std::string_view title,
+                           std::string_view text) {
+    const float scale = static_cast<float>(viewport.y) / kFrameHeight;
+    if (scale <= 0.0f) {
+        return;
+    }
+    // Read from the exe: at 1, 1 of its 640 x 480, 468 wide, as high as the
+    // text and two lines more and its frame (at least 64, its bottom at most
+    // at 479), over `leather`; the name in the middle of the first line,
+    // the text from the second.
+    constexpr Vec2 kAt{1.0f, 1.0f};
+    constexpr float kWidth = 468.0f;
+    constexpr float kLowest = 479.0f;
+    const float frameLeft = std::floor(((static_cast<float>(viewport.x) / scale) - kFrameWidth) / 2.0f);
+    const float inside = kWidth - (2.0f * kInside);
+    // The text's lines: each of its paragraphs wrapped, an empty one a line.
+    std::vector<std::string_view> lines;
+    std::string_view rest = text;
+    while (true) {
+        const auto end = rest.find('\n');
+        auto paragraph = rest.substr(0, end);
+        if (!paragraph.empty() && paragraph.back() == '\r') {
+            paragraph.remove_suffix(1);
+        }
+        const auto wrapped = m_text.atlas.wrap(paragraph, inside, 1.0f);
+        if (wrapped.empty()) {
+            lines.emplace_back();
+        }
+        lines.insert(lines.end(), wrapped.begin(), wrapped.end());
+        if (end == std::string_view::npos) {
+            break;
+        }
+        rest.remove_prefix(end + 1);
+    }
+    const auto step = static_cast<float>(m_text.atlas.height() - kLineLess);
+    const auto fontHeight = static_cast<float>(m_text.atlas.height());
+    const float textHeight = step * static_cast<float>(lines.size());
+    const float boxHeight = std::min(
+        std::max(textHeight + (2.0f * kInside) + (2.0f * fontHeight), kLeastHeight), kLowest - kAt.y);
+    const Vec2 at(frameLeft + kAt.x, kAt.y);
+    drawFrame(canvas, at, {kWidth, boxHeight}, scale, "leather");
+    const float titleWidth = m_text.atlas.width(title, 1.0f);
+    write(canvas, m_text, title, {at.x + kInside + std::floor((inside - titleWidth) / 2.0f), at.y + kInside},
+          inside, scale, kTitleInk);
+    float y = at.y + kInside + fontHeight - static_cast<float>(kLineLess);
+    for (const auto line : lines) {
+        if (y + step > at.y + boxHeight) {
+            break;
+        }
+        write(canvas, m_text, line, {at.x + kInside + 1.0f, y}, inside, scale, kTextInk);
+        y += step;
+    }
+}
+
 void InfoPopup::drawCharacter(render::Canvas& canvas, IVec2 viewport, const ui::CharacterCard& card) {
     const float scale = static_cast<float>(viewport.y) / kFrameHeight;
     if (scale <= 0.0f) {
@@ -321,7 +375,8 @@ const render::Texture* InfoPopup::icon(const std::string& name) {
     return found->second.valid() ? &found->second : nullptr;
 }
 
-void InfoPopup::drawFrame(render::Canvas& canvas, Vec2 at, Vec2 size, float scale) {
+void InfoPopup::drawFrame(render::Canvas& canvas, Vec2 at, Vec2 size, float scale,
+                          const std::string& background) {
     // A piece of `texture` from `from` (its pixels) of `extent`, at `to`.
     const auto piece = [&](const render::Texture* texture, Vec2 to, Vec2 from, Vec2 extent) {
         if (texture == nullptr || extent.x <= 0.0f || extent.y <= 0.0f) {
@@ -336,7 +391,7 @@ void InfoPopup::drawFrame(render::Canvas& canvas, Vec2 at, Vec2 size, float scal
         canvas.draw(*texture, quads);
     };
     // The stone in tiles from the top left, cut at the frame's sides.
-    const auto* stone = icon("parchment");
+    const auto* stone = icon(background);
     for (float y = 0.0f; y < size.y; y += kTile) {
         for (float x = 0.0f; x < size.x; x += kTile) {
             piece(stone, at + Vec2(x, y), Vec2(0.0f),

@@ -42,6 +42,9 @@ struct PortraitRules {
     int lookUpFace = 0;
     int lookDownFace = 0;
     int yellFace = 0;
+    // A spell learned from a book, a message scroll read (read from the exe).
+    int learnSpellFace = 0;
+    int readScrollFace = 0;
 };
 
 // A character's face: its expression, how long it has shown and is to.

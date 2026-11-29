@@ -112,7 +112,9 @@ Result<PortraitRules> parsePortraitRules(std::string_view json, std::string_view
               readInt(p, "ticksPerSixteenth", out.ticksPerSixteenth);
     if (const auto reactions = p.find("reactions"); ok && reactions != p.end()) {
         ok = reactions->is_object() && readInt(*reactions, "lookUp", out.lookUpFace) &&
-             readInt(*reactions, "lookDown", out.lookDownFace) && readInt(*reactions, "yell", out.yellFace);
+             readInt(*reactions, "lookDown", out.lookDownFace) && readInt(*reactions, "yell", out.yellFace) &&
+             readInt(*reactions, "learnSpell", out.learnSpellFace) &&
+             readInt(*reactions, "readScroll", out.readScrollFace);
     }
     const auto conditions = p.find("conditions");
     ok = ok && conditions != p.end() && conditions->is_object();

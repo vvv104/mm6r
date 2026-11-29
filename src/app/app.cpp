@@ -288,7 +288,7 @@ int run(int argc, char** argv) {
         return fail(game.error());
     }
     if (title) {
-        game.value()->openTitle(TitleScreens::open(catalog.value(), std::move(*title), true));
+        game.value()->openTitle(TitleScreens::open(catalog.value(), *title, true));
     }
     if (!args.party.empty()) {
         const auto save = data::LodArchive::open(args.party);
@@ -426,6 +426,9 @@ int run(int argc, char** argv) {
             game = start(InGame::Opening::Fresh);
             if (!game) {
                 return fail(game.error());
+            }
+            if (title) {
+                game.value()->setTitleLayout(*title);
             }
             continue;
         }

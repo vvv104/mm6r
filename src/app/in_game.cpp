@@ -885,14 +885,28 @@ ui::CharacterTexts InGame::characterTexts() const {
 bool InGame::useHeld(std::size_t character) {
     auto& characters = m_world.roster().characters;
     const auto* kind = m_held ? m_maps->items().find(m_held->number) : nullptr;
-    const auto spell = kind != nullptr ? rules::bookSpell(*kind) : std::nullopt;
-    if (character >= characters.size() || !spell) {
+    if (character >= characters.size() || kind == nullptr) {
+        return false;
+    }
+    // A message scroll: its text of Scroll.txt shown, the scroll kept in
+    // the hand, the character's face of reading (the exe's).
+    if (const auto text = m_maps->scrolls().at(kind->number);
+        !text.empty() && (kind->equipStat == "Mscroll" || kind->equipStat == "mscroll")) {
+        if (!m_scroll) {
+            m_scroll = std::pair(kind->name, std::string(text));
+        }
+        reactFace(character, m_portraits.readScrollFace);
+        return true;
+    }
+    const auto spell = rules::bookSpell(*kind);
+    if (!spell) {
         return false;
     }
     // The original's words: the skill missing, the spell known; read, the book is gone.
     switch (rules::readBook(characters[character], m_characterRules, m_shops.guilds, *spell)) {
     case rules::Reading::Learned:
         m_held.reset();
+        reactFace(character, m_portraits.learnSpellFace);
         return true;
     case rules::Reading::Known:
         m_message = ui::filledPattern(m_maps->text().at(kKnownSpellText), {kind->name});
@@ -1755,7 +1769,16 @@ bool InGame::handleCreation(const platform::Event& event) {
             m_creation->key(event.key);
             return true;
         }
-        return event.key != platform::Key::Escape; // Escape leaves the game
+        if (event.key != platform::Key::Escape) {
+            return true;
+        }
+        // Escape: back to the title, the party as it was left (the exe's), or
+        // out of the game without a title.
+        if (!m_titleLayout) {
+            return false;
+        }
+        m_title = TitleScreens::open(*m_catalog, *m_titleLayout, /*intro=*/false);
+        return true;
     }
     if (event.type == Type::MouseDown && event.button == platform::MouseButton::Left) {
         m_creation->click(m_pointer);
@@ -2153,12 +2176,15 @@ void InGame::sleepParty(bool asleep) {
 }
 
 void InGame::reactSelected(int expression) {
-    const auto selected = m_world.selected();
-    if (expression == 0 || selected >= m_faces.size()) {
+    reactFace(m_world.selected(), expression);
+}
+
+void InGame::reactFace(std::size_t character, int expression) {
+    if (expression == 0 || character >= m_faces.size()) {
         return;
     }
     const auto& frames = m_maps->portraitFrames();
-    (void)rules::reactFace(m_portraits, m_faces.at(selected), expression,
+    (void)rules::reactFace(m_portraits, m_faces.at(character), expression,
                            [&frames](int shown) { return frames.length(shown); });
 }
 
@@ -4236,6 +4262,11 @@ bool InGame::handleEvent(const platform::Event& event) {
         m_controls.release(event);
         return true; // the loading screen takes nothing
     }
+    // Escape closes a scroll read first (the exe's).
+    if (m_scroll && event.type == Type::KeyDown && event.key == platform::Key::Escape) {
+        m_scroll.reset();
+        return true;
+    }
     // A right click on a portrait uses the item in the hand on that character
     // (the exe's).
     if (m_held && event.type == platform::Event::Type::MouseDown &&
@@ -5038,6 +5069,9 @@ void InGame::draw(IVec2 viewport, IVec2 origin) {
         m_characterWindow->draw(*m_canvas, viewport, bindings);
     } else if (m_held) {
         drawHeld(viewport);
+    }
+    if (m_scroll && m_infoPopup) {
+        m_infoPopup->drawScroll(*m_canvas, viewport, m_scroll->first, m_scroll->second);
     }
     drawTip(viewport);
     // A right click held: the window of what is under the pointer over everything.

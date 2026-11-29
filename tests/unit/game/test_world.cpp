@@ -6,6 +6,7 @@
 #include "mm6r/rules/decorations.h"
 #include "mm6r/rules/inventory.h"
 #include "mm6r/rules/journeys.h"
+#include "mm6r/rules/party_creation.h"
 #include "mm6r/rules/shop.h"
 
 #include <doctest/doctest.h>
@@ -325,6 +326,22 @@ TEST_CASE("game: the barrels of New Sorpigal hold what the exe gives them" *
         CHECK(world.topic(*event).find("Barrel") != std::string_view::npos);
     }
     CHECK(barrels == 4);
+}
+
+TEST_CASE("game: the message scrolls have their texts of Scroll.txt" *
+          doctest::skip(!mm6r::test::hasData())) {
+    const auto maps = mm6r::game::LodMapSource::open(*mm6r::test::dataPath());
+    REQUIRE(maps.ok());
+    // The Letter the first character starts with (rules/mm6.json), a text of paragraphs.
+    std::ifstream in(std::filesystem::path(MM6R_RULES_DIR) / "mm6.json", std::ios::binary);
+    const std::string text{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+    const auto creation = mm6r::rules::parsePartyCreation(text, "mm6.json");
+    REQUIRE(creation.ok());
+    REQUIRE_FALSE(creation.value().startItems.leader.empty());
+    const auto letter =
+        maps.value().scrolls().at(static_cast<std::size_t>(creation.value().startItems.leader[0]));
+    CHECK(letter.size() > 100);
+    CHECK(letter.find('\n') != std::string_view::npos);
 }
 
 TEST_CASE("game: merchants say what Merchant.txt has" * doctest::skip(!mm6r::test::hasData())) {
@@ -684,6 +701,42 @@ TEST_CASE("World ends an event that takes more gold than the party has, taking n
     world.runEvent(20);
     CHECK(world.roster().gold == 50);
     CHECK(world.takeMessages() == std::vector<std::string>{"Paid"});
+}
+
+TEST_CASE("World adds and takes the food events name, saying what was found as the exe does") {
+    using mm6r::data::EvtOp;
+    using mm6r::data::EvtVariable;
+    FakeMaps maps;
+    maps.globalText = mm6r::data::NumberedText::parse(
+        mm6r::data::TabTable::parse("502\tYou find %lu food\r\n504\tYou lose %lu food\r\n", "GLOBAL.TXT")
+            .value());
+    std::vector<std::byte> bytes;
+    addRecord(bytes, 20, 0, EvtOp::Add, {static_cast<int>(EvtVariable::Food), 2, 0, 0, 0});
+    addRecord(bytes, 21, 0, EvtOp::Add, {static_cast<int>(EvtVariable::RandomFood), 3, 0, 0, 0});
+    addRecord(bytes, 22, 0, EvtOp::Subtract, {static_cast<int>(EvtVariable::Food), 50, 0, 0, 0});
+    addRecord(bytes, 23, 0, EvtOp::Compare, {static_cast<int>(EvtVariable::Food), 1, 0, 0, 0, 2});
+    addRecord(bytes, 23, 1, EvtOp::Exit, {0});
+    addRecord(bytes, 23, 2, EvtOp::Set, {static_cast<int>(EvtVariable::Food), 9, 0, 0, 0});
+    maps.scripts.emplace_back(
+        "oute3", mm6r::game::MapScript{.events = mm6r::data::EvtScript::parse(bytes, "oute3.evt").value(),
+                                       .strings = {}});
+    World world(maps, kTravel);
+    REQUIRE(world.enter("oute3.odm", {}).ok());
+    world.roster().food = 7;
+    world.runEvent(20);
+    CHECK(world.roster().food == 9);
+    CHECK(world.takeMessages() == std::vector<std::string>{"You find 2 food"});
+    world.runEvent(21);
+    CHECK(world.roster().food >= 10);
+    CHECK(world.roster().food <= 12);
+    CHECK(world.takeMessages().size() == 1);
+    world.runEvent(22);
+    CHECK(world.roster().food == 0);
+    world.runEvent(23); // none: not set
+    CHECK(world.roster().food == 0);
+    world.roster().food = 1;
+    world.runEvent(23);
+    CHECK(world.roster().food == 9);
 }
 
 TEST_CASE("World hurts the characters DamagePlayer names through what the game makes of the kind") {
