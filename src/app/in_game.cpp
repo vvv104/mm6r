@@ -456,6 +456,16 @@ InGame::start(const assets::AssetCatalog& catalog, const game::MapSource& maps,
             .year = raw->m_world.clock().date().year};
     });
     game->m_world.clock().setTime(0, newGame.hour);
+    {
+        const auto file = std::filesystem::path(MM6R_UI_DIR) / "paper_doll.json";
+        std::ifstream in(file, std::ios::binary);
+        const std::string text{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+        if (auto doll = ui::parsePaperDoll(text, file.generic_string())) {
+            game->m_paperDoll = std::move(doll).value();
+        } else {
+            core::logger("app")->warn("{}: {}", doll.error().context, doll.error().message);
+        }
+    }
     if (opening != Opening::Given) {
         game->m_world.roster().gold = newGame.gold;
         game->m_world.roster().food = newGame.food;
@@ -867,9 +877,9 @@ ui::CharacterTexts InGame::characterTexts() const {
     return {.global = &m_maps->text(),
             .classNames = m_maps->classNames(),
             .strings = m_characterWindow ? &m_characterWindow->strings() : nullptr,
-            .bodies = m_creationRules.bodies,
-            .bareArms = m_creationRules.bareArms,
-            .awards = &m_maps->awards()};
+            .awards = &m_maps->awards(),
+            .doll = m_paperDoll ? &*m_paperDoll : nullptr,
+            .ringView = m_ringView};
 }
 
 bool InGame::useHeld(std::size_t character) {
@@ -1422,6 +1432,25 @@ bool InGame::clickInventory(rules::Character& character) {
     if (!doll) {
         return false;
     }
+    // The magnifier opens the view of the rings, its picture closes it (the exe's buttons).
+    if (m_paperDoll && !m_held) {
+        const auto& d = *m_paperDoll;
+        bool toggle = false;
+        if (!m_ringView) {
+            const auto& b = d.magnifierButton;
+            toggle = doll->x >= static_cast<float>(b[0]) && doll->y >= static_cast<float>(b[1]) &&
+                     doll->x < static_cast<float>(b[0] + b[2]) && doll->y < static_cast<float>(b[1] + b[3]);
+        } else if (const auto image = m_catalog->image(assets::AssetCatalog::Kind::Icon, d.ringClose)) {
+            const Vec2 corner(d.ringCloseAt);
+            toggle = doll->x >= corner.x && doll->y >= corner.y &&
+                     doll->x < corner.x + static_cast<float>(image.value().width) &&
+                     doll->y < corner.y + static_cast<float>(image.value().height);
+        }
+        if (toggle) {
+            m_ringView = !m_ringView;
+            return true;
+        }
+    }
     if (m_held) {
         const auto* kind = m_maps->items().find(m_held->number);
         const auto slot = kind != nullptr ? rules::slotFor(*kind, character) : std::nullopt;
@@ -1457,25 +1486,24 @@ bool InGame::clickInventory(rules::Character& character) {
 }
 
 std::optional<std::size_t> InGame::wornAt(const rules::Character& character, Vec2 units) const {
-    for (auto slot = rules::kEquipmentSlots; slot-- > 0;) {
-        const auto index = character.equipment[slot];
-        if (index <= 0 || static_cast<std::size_t>(index) > character.items.size()) {
+    if (!m_paperDoll) {
+        return std::nullopt;
+    }
+    // The picture of a worn item on top under the pointer.
+    const auto layers = ui::dollLayers(*m_paperDoll, character, m_maps->items(), m_ringView);
+    for (auto layer = layers.rbegin(); layer != layers.rend(); ++layer) {
+        if (!layer->slot) {
             continue;
         }
-        const auto& item = character.items[static_cast<std::size_t>(index) - 1];
-        const auto* kind = m_maps->items().find(item.number);
-        if (kind == nullptr || (kind->equipX == 0 && kind->equipY == 0)) {
-            continue;
-        }
-        const auto image = m_catalog->image(assets::AssetCatalog::Kind::Icon, kind->picture);
+        const auto image = m_catalog->image(assets::AssetCatalog::Kind::Icon, layer->picture);
         if (!image) {
             continue;
         }
-        const Vec2 corner(static_cast<float>(kind->equipX), static_cast<float>(kind->equipY));
+        const Vec2 corner(layer->at);
         const Vec2 end =
             corner + Vec2(static_cast<float>(image.value().width), static_cast<float>(image.value().height));
         if (units.x >= corner.x && units.y >= corner.y && units.x < end.x && units.y < end.y) {
-            return slot;
+            return static_cast<std::size_t>(*layer->slot);
         }
     }
     return std::nullopt;

@@ -523,6 +523,8 @@ private:
     std::string m_startMap;
     int m_loadStage = 0;
     std::optional<LoadingLayout> m_loadingLayout;
+    std::optional<ui::PaperDoll> m_paperDoll; // ui/paper_doll.json
+    bool m_ringView = false;                  // the doll shows the rings (the magnifier)
     std::unique_ptr<LoadingScreen> m_loading;
     // A stage of loading the fresh game's map; done when the loading screen has finished.
     core::Result<void> loadStart(float seconds);

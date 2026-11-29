@@ -1,5 +1,6 @@
 #include "mm6r/assets/asset_catalog.h"
 #include "mm6r/assets/smacker_video.h"
+#include "mm6r/ui/paper_doll.h"
 
 #include <doctest/doctest.h>
 
@@ -7,6 +8,9 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <ostream>
 #include <string>
 #include <string_view>
@@ -322,6 +326,32 @@ TEST_CASE("assets: AssetCatalog gives the icons, fonts and videos a house shows"
     REQUIRE(video.ok());
     CHECK(video.value().size() > 1000);
     CHECK_FALSE(catalog.value().video("nothing").ok());
+}
+
+TEST_CASE("assets: AssetCatalog gives every picture of ui/paper_doll.json" *
+          doctest::skip(!mm6r::test::hasData())) {
+    const auto catalog = mm6r::assets::AssetCatalog::open(*mm6r::test::dataPath());
+    REQUIRE(catalog.ok());
+    std::ifstream in(std::filesystem::path(MM6R_UI_DIR) / "paper_doll.json", std::ios::binary);
+    const std::string text{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+    const auto doll = mm6r::ui::parsePaperDoll(text, "paper_doll.json");
+    REQUIRE(doll.ok());
+    const auto& d = doll.value();
+    std::vector<std::string> names = {d.cloakOther, d.offHand, d.hand, d.magnifier, d.ringBack, d.ringClose};
+    for (const auto* posed : {&d.bodies, &d.armor}) {
+        for (const auto& p : *posed) {
+            names.insert(names.end(), {p.body, p.arm1, p.arm2});
+        }
+    }
+    for (const auto* pictures : {&d.helms, &d.belts, &d.cloaks}) {
+        for (const auto& [number, name] : *pictures) {
+            names.push_back(name);
+        }
+    }
+    for (const auto& name : names) {
+        CAPTURE(name);
+        CHECK(catalog.value().icon(name).ok());
+    }
 }
 
 TEST_CASE("assets: AssetCatalog gives what the screens before the game show" *

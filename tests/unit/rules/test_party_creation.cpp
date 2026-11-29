@@ -90,11 +90,6 @@ TEST_CASE("parsePartyCreation reads the creation of rules/mm6.json") {
     CHECK(f.creation.experience[0] == 251);
     CHECK(f.creation.experience[1] == 350);
     CHECK(f.creation.firstSpells.size() == 9);
-    // Measured on the original's window: Zoltan's body (the 8th) has its free arm at 585, 104.
-    REQUIRE(f.creation.bareArms.size() == 12);
-    REQUIRE(f.creation.bareArms[7].has_value());
-    CHECK((*f.creation.bareArms[7])[0] == 585);
-    CHECK((*f.creation.bareArms[7])[1] == 104);
     CHECK_FALSE(mm6r::rules::parsePartyCreation(R"({"partyCreation": {}})", "a.json").ok());
 }
 

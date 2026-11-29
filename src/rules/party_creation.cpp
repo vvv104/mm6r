@@ -152,29 +152,6 @@ Result<PartyCreationRules> parsePartyCreation(std::string_view json, std::string
     for (const auto& icon : *icons) {
         out.classIcons.push_back(icon.get<std::string>());
     }
-    const auto bodies = entry->find("bodies");
-    if (bodies == entry->end() || !bodies->is_array() || bodies->size() != out.faces.size() ||
-        !std::ranges::all_of(*bodies, [](const nlohmann::json& b) { return b.is_string(); })) {
-        return makeError("a body for each face is required", at("bodies"));
-    }
-    for (const auto& body : *bodies) {
-        out.bodies.push_back(body.get<std::string>());
-    }
-    out.bareArms.resize(out.bodies.size());
-    if (const auto arms = entry->find("bareArms"); arms != entry->end()) {
-        const auto point = [](const nlohmann::json& p) {
-            return p.is_array() && p.size() == 2 && p[0].is_number_integer() && p[1].is_number_integer();
-        };
-        if (!arms->is_array() || arms->size() != out.bodies.size() ||
-            !std::ranges::all_of(*arms, [&](const nlohmann::json& a) { return a.is_null() || point(a); })) {
-            return makeError("a place [x, y] or null for each body is required", at("bareArms"));
-        }
-        for (std::size_t i = 0; i < arms->size(); ++i) {
-            if (const auto& a = (*arms)[i]; !a.is_null()) {
-                out.bareArms[i] = std::array<int, 2>{a[0].get<int>(), a[1].get<int>()};
-            }
-        }
-    }
     const auto party = entry->find("party");
     if (party == entry->end() || !party->is_array() || party->size() != 4) {
         return makeError("four characters are required", at("party"));

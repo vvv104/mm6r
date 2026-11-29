@@ -1,6 +1,7 @@
 #pragma once
 
 #include "mm6r/ui/layout.h"
+#include "mm6r/ui/paper_doll.h"
 #include "mm6r/ui/strings.h"
 
 #include <array>
@@ -22,12 +23,12 @@ namespace mm6r::ui {
 
 // The texts a character window reads from the player's data.
 struct CharacterTexts {
-    const data::NumberedText* global = nullptr;              // GLOBAL.TXT
-    std::vector<std::string> classNames;                     // Class.txt, by its row from 0 (Knight)
-    const Strings* strings = nullptr;                        // our own (N/A)
-    std::vector<std::string> bodies;                         // the paper doll's body of each face
-    std::vector<std::optional<std::array<int, 2>>> bareArms; // where each body's free arm goes
-    const data::NumberedText* awards = nullptr;              // Awards.txt
+    const data::NumberedText* global = nullptr; // GLOBAL.TXT
+    std::vector<std::string> classNames;        // Class.txt, by its row from 0 (Knight)
+    const Strings* strings = nullptr;           // our own (N/A)
+    const data::NumberedText* awards = nullptr; // Awards.txt
+    const PaperDoll* doll = nullptr;            // how the doll is drawn
+    bool ringView = false;                      // the doll shows the rings
 };
 
 // The bindings of the character window (06, 08) for `character` in `year`:
@@ -43,9 +44,8 @@ struct CharacterTexts {
 //   attack, damage, shoot, shootDamage  "+2", "5 - 11" (or "5"), N/A without a bow
 //   inventory.count, inventory.<n>.icon, .cell   the items of the bag and their top left cells
 //   inventory.<n>.state         broken, unidentified or empty
-//   doll.body                   the paper doll's body (its face's)
-//   doll.arm, doll.arm.at       its free arm (<body>arm1) and where ("x,y"; none if not known)
-//   doll.<slot>.icon, .at       a worn item drawn on the doll and where ("x,y", ITEMS.TXT)
+//   doll.count, doll.<n>.icon, .at  the pictures of the paper doll back to front
+//                               (ui::dollLayers) and where ("x,y")
 //   awards.count, awards.<n>    the awards the character has (Awards.txt), by their bit
 [[nodiscard]] Bindings characterBindings(const rules::CharacterRules& rules, const data::ItemTable& items,
                                          const rules::Character& character, int year,

@@ -32,12 +32,8 @@ struct PartyCreationRules {
     std::vector<Default> party;          // the four the screen starts with
     std::vector<std::string> faces;      // the sets of face pictures (icons.lod <set>01 ...), by face
     std::vector<std::string> classIcons; // the icon of each class line (icons.lod), in the order of classes
-    std::vector<std::string> bodies;     // the paper doll's body of each face (icons.lod)
-    // Where the original draws the free arm of each body (<body>arm1 for
-    // <body>bod, at x, y of its 640 x 480 window); nullopt: not measured yet.
-    std::vector<std::optional<std::array<int, 2>>> bareArms;
-    std::array<int, 2> ages{};       // a made character's age, least and most
-    std::array<int, 2> experience{}; // its experience, least and most
+    std::array<int, 2> ages{};           // a made character's age, least and most
+    std::array<int, 2> experience{};     // its experience, least and most
     // The spell (its number) a made character knows of each magic skill it
     // has, by the skill's key: the first of its school (read from the exe).
     std::vector<std::pair<std::string, std::size_t>> firstSpells;

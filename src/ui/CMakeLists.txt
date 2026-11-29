@@ -15,6 +15,7 @@ mm6r_add_module(ui
         character_card.cpp
         text_pattern.cpp
         label_info.cpp
+        paper_doll.cpp
     DEPS
         mm6r::core
         mm6r::assets

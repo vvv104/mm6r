@@ -218,25 +218,15 @@ Bindings characterBindings(const rules::CharacterRules& rules, const data::ItemT
         }
     }
     v["inventory.count"] = std::format("{}", listed);
-    const auto face = static_cast<std::size_t>(character.face);
-    v["doll.body"] = face < texts.bodies.size() ? texts.bodies[face] : std::string();
-    // The free arm: <body>arm1 for <body>bod, where the original puts it.
-    constexpr std::string_view kBody = "bod";
-    if (face < texts.bodies.size() && face < texts.bareArms.size() && texts.bodies[face].ends_with(kBody)) {
-        if (const auto& at = texts.bareArms[face]; at.has_value()) {
-            const auto& body = texts.bodies[face];
-            v["doll.arm"] = body.substr(0, body.size() - kBody.size()) + "arm1";
-            v["doll.arm.at"] = std::format("{},{}", at->at(0), at->at(1));
+    std::size_t layers = 0;
+    if (texts.doll != nullptr) {
+        for (const auto& layer : dollLayers(*texts.doll, character, items, texts.ringView)) {
+            v[std::format("doll.{}.icon", layers)] = layer.picture;
+            v[std::format("doll.{}.at", layers)] = std::format("{},{}", layer.at.x, layer.at.y);
+            ++layers;
         }
     }
-    for (std::size_t slot = 0; slot < rules::kEquipmentSlots; ++slot) {
-        const auto* worn = character.equipped(static_cast<rules::EquipmentSlot>(slot));
-        const auto* kind = worn != nullptr ? items.find(worn->number) : nullptr;
-        if (kind != nullptr && (kind->equipX != 0 || kind->equipY != 0)) {
-            v[std::format("doll.{}.icon", slot)] = kind->picture;
-            v[std::format("doll.{}.at", slot)] = std::format("{},{}", kind->equipX, kind->equipY);
-        }
-    }
+    v["doll.count"] = std::format("{}", layers);
     // The awards it has, in the order of their bits (measured: four guilds).
     std::size_t awarded = 0;
     if (texts.awards != nullptr) {
