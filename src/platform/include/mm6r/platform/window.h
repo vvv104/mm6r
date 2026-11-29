@@ -157,6 +157,13 @@ public:
     // window as it was.
     void setFullscreen(bool fullscreen) const;
 
+    // Whether it is full screen or maximized now, its size as `create` takes
+    // it with `inPixels` (unscaled), and maximizing it.
+    [[nodiscard]] bool fullscreen() const;
+    [[nodiscard]] bool maximized() const;
+    [[nodiscard]] IVec2 size() const;
+    void maximize() const;
+
     // Keeps the proportions of the window, width to height, within
     // [minimum, maximum] while the player resizes it.
     void setAspectLimits(float minimum, float maximum) const;

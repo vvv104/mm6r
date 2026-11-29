@@ -198,7 +198,9 @@ int run(int argc, char** argv) {
     if (!platform) {
         return fail(platform.error());
     }
-    // Full screen or a window of a size (ui/display.json; F11 switches while playing).
+    // Full screen or a window of a size (ui/display.json; F11 switches while
+    // playing), then as the player left it (mm6r-display.json beside the
+    // program, written as the game closes).
     DisplaySettings display;
     {
         const auto file = std::filesystem::path(MM6R_UI_DIR) / "display.json";
@@ -209,6 +211,15 @@ int run(int argc, char** argv) {
             return fail(read.error());
         }
         display = read.value();
+    }
+    const auto displayFile = std::filesystem::path(platform::programDirectory()) / "mm6r-display.json";
+    if (std::ifstream in(displayFile, std::ios::binary); in) {
+        const std::string text{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+        if (auto read = parseDisplaySettings(text, displayFile.generic_string(), display)) {
+            display = read.value();
+        } else {
+            log->warn("{}", read.error().message);
+        }
     }
     auto window = platform::Window::create({.title = "mm6r", .size = display.window, .inPixels = true});
     if (!window) {
@@ -318,7 +329,13 @@ int run(int argc, char** argv) {
     std::size_t pressed = 0;
     bool relativeMouse = false;
     bool fullscreen = display.fullscreen;
+    if (display.maximized) {
+        window.value()->maximize();
+    }
     window.value()->setFullscreen(fullscreen);
+    // The window as it is when neither full screen nor maximized, kept for
+    // the next start.
+    DisplaySettings left = display;
     while (running) {
         // --press: a key every half second from the start, so that what one
         // opens (a house) is there for the next; --shot: a frame once the
@@ -402,12 +419,24 @@ int run(int argc, char** argv) {
             window.value()->setRelativeMouse(relative);
             relativeMouse = relative;
         }
+        if (!window.value()->fullscreen()) {
+            left.maximized = window.value()->maximized();
+            if (!left.maximized) {
+                left.window = window.value()->size();
+            }
+        }
+        left.fullscreen = fullscreen;
         const GameRect drawn = fitAspect(window.value()->pixelSize());
         renderer.value()->setGameRect(drawn.origin, drawn.size);
         renderer.value()->beginFrame(kClearColor);
         game.value()->setDisplayScale(window.value()->displayScale());
         game.value()->draw(drawn.size, drawn.origin);
         render::Renderer::endFrame();
+    }
+    if (std::ofstream out(displayFile, std::ios::binary); out) {
+        out << displaySettingsJson(left);
+    } else {
+        log->warn("{}: cannot be written", displayFile.generic_string());
     }
     return 0;
 }

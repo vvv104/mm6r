@@ -3,6 +3,7 @@
 #include "mm6r/core/result.h"
 #include "mm6r/core/types.h"
 
+#include <string>
 #include <string_view>
 
 namespace mm6r::app {
@@ -22,16 +23,23 @@ struct GameRect {
 };
 [[nodiscard]] GameRect fitAspect(IVec2 window);
 
-// How the game is shown at the start (ui/display.json): full screen or in a
-// window, and the window's size in the screen's pixels.
+// How the game is shown at the start (ui/display.json, then the player's
+// mm6r-display.json beside the program, which the game writes as it
+// closes): full screen or in a window, the window maximized or not, and its
+// size in the screen's pixels when it is neither.
 struct DisplaySettings {
     bool fullscreen = false;
+    bool maximized = false;
     IVec2 window{1280, 720};
 };
 
-// The settings of a JSON object: "fullscreen" (true or false) and "window"
-// (two whole numbers from 1); one left out keeps its default.
-[[nodiscard]] core::Result<DisplaySettings> parseDisplaySettings(std::string_view json,
-                                                                 std::string_view source);
+// The settings of a JSON object: "fullscreen" and "maximized" (true or
+// false) and "window" (two whole numbers from 1); one left out keeps what
+// `base` has.
+[[nodiscard]] core::Result<DisplaySettings>
+parseDisplaySettings(std::string_view json, std::string_view source, const DisplaySettings& base = {});
+
+// `settings` as the JSON object parseDisplaySettings reads.
+[[nodiscard]] std::string displaySettingsJson(const DisplaySettings& settings);
 
 } // namespace mm6r::app

@@ -35,6 +35,25 @@ TEST_CASE("display settings: full screen or a window of a size") {
     CHECK_FALSE(mm6r::app::parseDisplaySettings(R"({"window": [0, 720]})", "display.json"));
     CHECK_FALSE(mm6r::app::parseDisplaySettings(R"({"window": [1280]})", "display.json"));
     CHECK_FALSE(mm6r::app::parseDisplaySettings("nope", "display.json"));
+    CHECK_FALSE(mm6r::app::parseDisplaySettings(R"({"maximized": "yes"})", "display.json"));
+}
+
+TEST_CASE("display settings: the player's, kept as the game closes, over the defaults") {
+    const mm6r::app::DisplaySettings left{.fullscreen = true, .maximized = true, .window = {1500, 900}};
+    const auto again =
+        mm6r::app::parseDisplaySettings(mm6r::app::displaySettingsJson(left), "mm6r-display.json");
+    REQUIRE(again);
+    CHECK(again.value().fullscreen);
+    CHECK(again.value().maximized);
+    CHECK(again.value().window == IVec2(1500, 900));
+    // What the player's file leaves out stays as the defaults have it.
+    const mm6r::app::DisplaySettings defaults{
+        .fullscreen = false, .maximized = false, .window = {1600, 1000}};
+    const auto over =
+        mm6r::app::parseDisplaySettings(R"({"fullscreen": true})", "mm6r-display.json", defaults);
+    REQUIRE(over);
+    CHECK(over.value().fullscreen);
+    CHECK(over.value().window == IVec2(1600, 1000));
 }
 
 TEST_CASE("fitAspect: too wide gets bars at the sides, too narrow above and below") {

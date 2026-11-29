@@ -310,6 +310,25 @@ void Window::setFullscreen(bool fullscreen) const {
     SDL_SetWindowFullscreen(m_window, fullscreen);
 }
 
+bool Window::fullscreen() const {
+    return (SDL_GetWindowFlags(m_window) & SDL_WINDOW_FULLSCREEN) != 0;
+}
+
+bool Window::maximized() const {
+    return (SDL_GetWindowFlags(m_window) & SDL_WINDOW_MAXIMIZED) != 0;
+}
+
+IVec2 Window::size() const {
+    int width = 0;
+    int height = 0;
+    SDL_GetWindowSize(m_window, &width, &height);
+    return {width, height};
+}
+
+void Window::maximize() const {
+    SDL_MaximizeWindow(m_window);
+}
+
 void Window::setRelativeMouse(bool relative) const {
     SDL_SetWindowRelativeMouseMode(m_window, relative);
     // Out of it the pointer shows in the middle, where the cross was.
