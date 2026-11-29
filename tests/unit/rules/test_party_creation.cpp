@@ -4,6 +4,7 @@
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <cstddef>
 #include <filesystem>
 #include <fstream>
@@ -124,4 +125,21 @@ TEST_CASE("each picks two skills offered to its class before the party can start
     }
     CHECK(made[0].hitPoints > 0);
     CHECK(made[0].items.size() == mm6r::rules::kItemSlots);
+}
+
+TEST_CASE("Quick Start: the four with the exe's statistics and picks, ready to start") {
+    const Fixture f;
+    REQUIRE(f.creation.quickStart.size() == 4);
+    const auto party = mm6r::rules::quickStartParty(f.rules, f.creation, {"A", "B", "C", "D"});
+    CHECK(party.ready());
+    const auto& paladin = party.characters()[0];
+    CHECK(paladin.statistics[static_cast<std::size_t>(Statistic::Might)] == 17);
+    CHECK(paladin.statistics[static_cast<std::size_t>(Statistic::Speed)] == 13);
+    CHECK(paladin.statistics[static_cast<std::size_t>(Statistic::Accuracy)] == 15);
+    const auto shield = f.rules.skillIndex("shield");
+    REQUIRE(shield >= 0);
+    CHECK(std::ranges::find(paladin.picks, shield) != paladin.picks.end());
+    const auto& archer = party.characters()[1];
+    CHECK(archer.statistics[static_cast<std::size_t>(Statistic::Accuracy)] == 17);
+    CHECK(archer.name == "B");
 }

@@ -38,6 +38,13 @@ struct PartyCreationRules {
     // The spell (its number) a made character knows of each magic skill it
     // has, by the skill's key: the first of its school (read from the exe).
     std::vector<std::pair<std::string, std::size_t>> firstSpells;
+    // Quick Start (read from the exe): the statistics each of the four has,
+    // its points spent, and the skills it picks, by key.
+    struct Quick {
+        Statistics statistics{};
+        std::vector<std::string> picks;
+    };
+    std::vector<Quick> quickStart;
 };
 
 // Reads `partyCreation` from the text of a rules file. `source` names it in errors.
@@ -78,6 +85,9 @@ public:
     bool pick(std::size_t character, std::size_t skill);
     // Lets the pick `slot` go.
     void unpick(std::size_t character, std::size_t slot);
+    // Gives `character` the statistics `statistics` as they are, the points
+    // they take or give back from the pool (Quick Start).
+    void setStatistics(std::size_t character, const Statistics& statistics);
 
     // The skills `character` starts with (its class's) and those offered.
     [[nodiscard]] std::vector<std::size_t> startSkills(std::size_t character) const;
@@ -98,5 +108,10 @@ private:
     std::array<CreationCharacter, 4> m_characters{};
     int m_pool = 0;
 };
+
+// The party Quick Start makes (read from the exe): the four the screen
+// starts with, given the statistics and picks of `creation.quickStart`.
+[[nodiscard]] PartyCreation quickStartParty(const CharacterRules& rules, const PartyCreationRules& creation,
+                                            std::vector<std::string> names);
 
 } // namespace mm6r::rules

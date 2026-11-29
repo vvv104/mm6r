@@ -319,6 +319,10 @@ Result<core::Image> AssetCatalog::icon(std::string_view name, bool keyIndex0) co
     return data::toImage(lod.value(), 0, keyIndex0 ? data::ColorKey::Index0 : data::ColorKey::AsFlagged);
 }
 
+Result<std::vector<std::byte>> AssetCatalog::iconFile(std::string_view name) const {
+    return dataFile(m_icons, std::string(name));
+}
+
 Result<data::Font> AssetCatalog::font(std::string_view name) const {
     const auto bytes = dataFile(m_icons, std::string(name));
     if (!bytes) {

@@ -2,6 +2,8 @@
 
 #include "mm6r/app/in_game.h"
 #include "mm6r/app/screen.h"
+#include "mm6r/app/title_flow.h"
+#include "mm6r/app/title_screens.h"
 #include "mm6r/assets/asset_catalog.h"
 #include "mm6r/core/log.h"
 #include "mm6r/data/ddm.h"
@@ -262,9 +264,26 @@ int run(int argc, char** argv) {
         }
         return made;
     };
-    auto game = start(args.party.empty());
+    // A new game without options shows the screens before it first (the
+    // options are for checks: they start at once).
+    std::optional<TitleLayout> title;
+    if (args.party.empty() && args.map.empty() && args.press.empty() && args.shot.empty() && !args.at &&
+        !args.ticks) {
+        const auto file = std::filesystem::path(MM6R_UI_DIR) / "title.json";
+        std::ifstream in(file, std::ios::binary);
+        const std::string text{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+        if (auto layout = parseTitleLayout(text, file.generic_string())) {
+            title = std::move(layout).value();
+        } else {
+            log->warn("{}: {}", layout.error().context, layout.error().message);
+        }
+    }
+    auto game = start(args.party.empty() && !title);
     if (!game) {
         return fail(game.error());
+    }
+    if (title) {
+        game.value()->openTitle(TitleScreens::open(catalog.value(), std::move(*title), true));
     }
     if (!args.party.empty()) {
         const auto save = data::LodArchive::open(args.party);

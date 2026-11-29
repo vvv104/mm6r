@@ -61,6 +61,9 @@ public:
     // does not say so (the class icons of the creation screen).
     [[nodiscard]] core::Result<core::Image> icon(std::string_view name, bool keyIndex0 = false) const;
 
+    // A file of icons.lod as it is unpacked ("intro.str"; any letter case).
+    [[nodiscard]] core::Result<std::vector<std::byte>> iconFile(std::string_view name) const;
+
     // A bitmap font of icons.lod ("arrus.fnt"; any letter case).
     [[nodiscard]] core::Result<data::Font> font(std::string_view name) const;
 

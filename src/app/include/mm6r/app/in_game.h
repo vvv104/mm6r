@@ -14,6 +14,7 @@
 #include "mm6r/app/panel_glow.h"
 #include "mm6r/app/shop_view.h"
 #include "mm6r/app/spell_book.h"
+#include "mm6r/app/title_screens.h"
 #include "mm6r/assets/asset_catalog.h"
 #include "mm6r/core/result.h"
 #include "mm6r/core/types.h"
@@ -162,6 +163,10 @@ public:
     // clicked the second time (the exe's).
     [[nodiscard]] bool takeQuit() { return std::exchange(m_quitAsked, false); }
     [[nodiscard]] bool takeNewGame() { return std::exchange(m_newGameAsked, false); }
+    // Shows the screens before the game over it (a new game without
+    // options): the intro, the title, the segue; then the creation screen,
+    // or the party of Quick Start, or quits.
+    void openTitle(std::unique_ptr<TitleScreens> title) { m_title = std::move(title); }
     // Sets the game's clock (--ticks, checks).
     void setTicks(std::uint64_t ticks);
 
@@ -504,6 +509,7 @@ private:
                                            // opens it, Escape closes it
     std::size_t m_character = 0;           // the character it shows
 
+    std::unique_ptr<TitleScreens> m_title;      // the screens before the game, until one is left
     std::unique_ptr<CreationScreen> m_creation; // the creation screen, until the party is made
     rules::PartyCreationRules m_creationRules;  // its faces, for the portraits
     std::optional<ui::Node> m_partyLayout;      // the party on the main screen (ui/layouts/party.json)
@@ -522,6 +528,15 @@ private:
 
     // Handles `event` while the creation screen is shown.
     bool handleCreation(const platform::Event& event);
+    // Handles `event` while the screens before the game are shown, and
+    // what comes of them.
+    bool handleTitle(const platform::Event& event);
+    void leaveTitle();
+    // Opens the creation screen; false (logged) if its layout does not read.
+    bool openCreation();
+    // The party made of `party` (its ages, experience and items) instead of
+    // the one there.
+    void makeParty(const rules::PartyCreation& party);
     std::optional<rules::CharacterItem> m_held; // the item in the hand, on the pointer
     std::string m_heldIcon;                     // the picture m_heldTexture is of
     render::Texture m_heldTexture;

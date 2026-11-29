@@ -1,0 +1,80 @@
+#pragma once
+
+#include "mm6r/app/title_flow.h"
+#include "mm6r/assets/asset_catalog.h"
+#include "mm6r/assets/font_atlas.h"
+#include "mm6r/assets/smacker_video.h"
+#include "mm6r/core/types.h"
+#include "mm6r/platform/window.h"
+#include "mm6r/render/canvas.h"
+#include "mm6r/render/texture.h"
+
+#include <array>
+#include <memory>
+#include <optional>
+#include <string>
+#include <vector>
+
+namespace mm6r::app {
+
+// The screens before the game (06): the intro's videos, the title and the
+// segue, laid out by a TitleLayout in the exe's 640 x 480 scaled to the
+// height and centred, black at the sides. What the player chose is its
+// flow's outcome once the flow is done.
+class TitleScreens {
+public:
+    // The pictures, the font and the story of `layout`; with `intro` its
+    // videos first. A picture missing is left out, not an error.
+    static std::unique_ptr<TitleScreens> open(const assets::AssetCatalog& catalog, TitleLayout layout,
+                                              bool intro);
+
+    void update(float seconds);
+    // An event, `pointer` where the pointer is in the viewport's pixels; true
+    // if used.
+    bool handle(const platform::Event& event, Vec2 pointer);
+    void draw(render::Canvas& canvas, IVec2 viewport);
+
+    [[nodiscard]] const TitleFlow& flow() const noexcept { return m_flow; }
+
+private:
+    TitleScreens(const assets::AssetCatalog& catalog, TitleLayout layout, bool intro);
+
+    // The video of the stage now, opened anew when the stage or the intro's
+    // video changes; none if it cannot be played.
+    void followStage();
+    void playVideo(const std::string& name);
+    // The point of the 640 x 480 screen at `pointer` (viewport pixels, as last drawn).
+    [[nodiscard]] Vec2 onScreen(Vec2 pointer) const noexcept;
+    void press(TitleFlow::Choice choice);
+    void drawStory(render::Canvas& canvas) const;
+    void drawPicture(render::Canvas& canvas, const render::Texture& texture, Vec2 at, Vec2 size) const;
+
+    const assets::AssetCatalog* m_catalog;
+    TitleLayout m_layout;
+    TitleFlow m_flow;
+
+    std::optional<assets::SmackerVideo> m_video;
+    render::Texture m_frame;
+    double m_frameTime = 0.0;
+    TitleFlow::Stage m_playing = TitleFlow::Stage::Done; // what m_video is of
+    std::size_t m_playingVideo = 0;
+
+    render::Texture m_title;
+    std::vector<std::array<render::Texture, 4>> m_hover; // by frame, by button
+    render::Texture m_segue;
+    render::Texture m_scroll;
+    Vec2 m_scrollSize{0.0f};
+    std::array<render::Texture, 2> m_pressed;
+    std::optional<std::size_t> m_held; // the segue's button pressed with the mouse
+    assets::FontAtlas m_font;
+    render::Texture m_fontTexture;
+    std::vector<std::string> m_story; // its lines
+
+    double m_seconds = 0.0; // since the stage opened
+    TitleFlow::Stage m_timed = TitleFlow::Stage::Done;
+    Vec2 m_origin{0.0f}; // of the 640 x 480 screen, as last drawn
+    float m_scale = 1.0f;
+    Vec2 m_pointer{-1.0f}; // on the 640 x 480 screen
+};
+
+} // namespace mm6r::app

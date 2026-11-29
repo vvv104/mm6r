@@ -1,6 +1,7 @@
 #include "mm6r/app/in_game.h"
 
 #include "mm6r/assets/outdoor_mesh.h"
+#include "mm6r/core/log.h"
 #include "mm6r/render/portal_visibility.h"
 #include "mm6r/render/renderer.h"
 #include "mm6r/ui/character_model.h"
@@ -1670,20 +1671,70 @@ bool InGame::handleCreation(const platform::Event& event) {
     if (event.type == Type::MouseDown && event.button == platform::MouseButton::Left) {
         m_creation->click(m_pointer);
         if (m_creation->done()) {
-            std::mt19937 random(std::random_device{}());
-            const auto made = m_creation->party().make(
-                m_world.clock().date().year,
-                [&random](std::size_t count) {
-                    return std::uniform_int_distribution<std::size_t>(0, count - 1)(random);
-                },
-                m_maps->items());
-            for (std::size_t i = 0; i < made.size(); ++i) {
-                m_world.roster().characters[i] = made[i];
-            }
+            makeParty(m_creation->party());
             m_creation.reset();
         }
     }
     return true;
+}
+
+void InGame::makeParty(const rules::PartyCreation& party) {
+    std::mt19937 random(std::random_device{}());
+    const auto made = party.make(
+        m_world.clock().date().year,
+        [&random](std::size_t count) {
+            return std::uniform_int_distribution<std::size_t>(0, count - 1)(random);
+        },
+        m_maps->items());
+    for (std::size_t i = 0; i < made.size(); ++i) {
+        m_world.roster().characters[i] = made[i];
+    }
+}
+
+bool InGame::openCreation() {
+    auto screen = CreationScreen::open(
+        *m_catalog, std::filesystem::path(MM6R_UI_DIR) / "layouts" / "party_creation.json", m_characterRules,
+        m_creationRules, m_maps->text(), m_maps->classNames());
+    if (!screen) {
+        core::logger("app")->error("{}: {}", screen.error().context, screen.error().message);
+        return false;
+    }
+    m_creation = std::move(screen).value();
+    return true;
+}
+
+bool InGame::handleTitle(const platform::Event& event) {
+    m_controls.release(event);
+    const bool used = m_title->handle(event, m_pointer);
+    leaveTitle();
+    return used;
+}
+
+void InGame::leaveTitle() {
+    if (!m_title || m_title->flow().stage() != TitleFlow::Stage::Done) {
+        return;
+    }
+    switch (m_title->flow().outcome()) {
+    case TitleFlow::Outcome::Create:
+        if (!openCreation()) {
+            m_quitAsked = true;
+        }
+        break;
+    case TitleFlow::Outcome::QuickStart: {
+        std::vector<std::string> names;
+        names.reserve(m_creationRules.party.size());
+        for (const auto& c : m_creationRules.party) {
+            names.emplace_back(m_maps->text().at(static_cast<std::size_t>(c.nameText)));
+        }
+        makeParty(rules::quickStartParty(m_characterRules, m_creationRules, std::move(names)));
+        break;
+    }
+    case TitleFlow::Outcome::Quit:
+    case TitleFlow::Outcome::None:
+        m_quitAsked = true;
+        break;
+    }
+    m_title.reset();
 }
 
 BookWindow::TimePage InGame::timePage() const {
@@ -4019,7 +4070,7 @@ Vec3 InGame::pointed() const {
 }
 
 bool InGame::relativeMouse() const {
-    return m_controls.freeLook() && !m_creation && !m_characterOpen && !m_bookOpen &&
+    return m_controls.freeLook() && !m_title && !m_creation && !m_characterOpen && !m_bookOpen &&
            m_rest == Rest::Closed && !m_quickReferenceOpen && !m_menu && m_world.house() == nullptr &&
            m_world.openedChest() == nullptr;
 }
@@ -4079,6 +4130,9 @@ bool InGame::handleEvent(const platform::Event& event) {
     }
     if (relativeMouse()) {
         m_pointer = Vec2(static_cast<float>(m_viewport.x), static_cast<float>(m_viewport.y)) / 2.0f;
+    }
+    if (m_title) {
+        return handleTitle(event);
     }
     if (m_creation) {
         return handleCreation(event);
@@ -4376,6 +4430,12 @@ bool InGame::handleEvent(const platform::Event& event) {
 }
 
 core::Result<void> InGame::update(float seconds) {
+    // The world waits behind the screens before the game.
+    if (m_title) {
+        m_title->update(seconds);
+        leaveTitle();
+        return {};
+    }
     m_mapSeconds += static_cast<double>(seconds);
     stepFaces(seconds);
     // The food and the gold glimmer as either changes (read from the exe).
@@ -4745,6 +4805,10 @@ void InGame::draw(IVec2 viewport, IVec2 origin) {
     m_viewport = viewport;
     if (!m_pointerMoved || relativeMouse()) {
         m_pointer = Vec2(static_cast<float>(viewport.x), static_cast<float>(viewport.y)) / 2.0f;
+    }
+    if (m_title) {
+        m_title->draw(*m_canvas, viewport);
+        return;
     }
     if (m_creation) {
         m_creation->draw(*m_canvas, viewport);

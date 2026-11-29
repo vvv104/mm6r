@@ -504,6 +504,16 @@
   "partyCreation": {
     "bonusPoints": 50, "belowStart": 2, "maximum": 25, "picks": 2, "ages": [21, 26], "experience": [251, 350],
     "firstSpells": {"fire": 1, "air": 12, "water": 23, "earth": 34, "spirit": 45, "mind": 56, "body": 67, "light": 78, "dark": 89},
+    "quickStart": [
+      {"statistics": {"might": 17, "intellect": 5, "personality": 15, "endurance": 15, "speed": 13, "accuracy": 15, "luck": 6},
+       "picks": ["shield", "chain"]},
+      {"statistics": {"might": 14, "intellect": 15, "personality": 5, "endurance": 15, "speed": 13, "accuracy": 17, "luck": 6},
+       "picks": ["axe", "perception"]},
+      {"statistics": {"might": 11, "intellect": 7, "personality": 17, "endurance": 15, "speed": 11, "accuracy": 13, "luck": 12},
+       "picks": ["mind", "meditation"]},
+      {"statistics": {"might": 11, "intellect": 17, "personality": 7, "endurance": 15, "speed": 13, "accuracy": 13, "luck": 9},
+       "picks": ["water", "meditation"]}
+    ],
     "party": [
       {"class": "paladin", "face": 0, "nameText": 506},
       {"class": "archer", "face": 11, "nameText": 507},

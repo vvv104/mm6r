@@ -122,7 +122,48 @@ Result<PartyCreationRules> parsePartyCreation(std::string_view json, std::string
                              .face = face->get<int>(),
                              .nameText = name->get<int>()});
     }
+    if (const auto quick = entry->find("quickStart"); quick != entry->end()) {
+        if (!quick->is_array() || quick->size() != 4) {
+            return makeError("four characters are required", at("quickStart"));
+        }
+        for (std::size_t i = 0; i < quick->size(); ++i) {
+            const auto& c = (*quick)[i];
+            const auto where = std::format("{}[{}]", at("quickStart"), i);
+            const auto statistics = c.is_object() ? c.find("statistics") : c.end();
+            const auto picks = c.is_object() ? c.find("picks") : c.end();
+            if (statistics == c.end() || !statistics->is_object() || picks == c.end() || !picks->is_array() ||
+                !std::ranges::all_of(*picks, [](const nlohmann::json& p) { return p.is_string(); })) {
+                return makeError("statistics by key and picks are required", where);
+            }
+            PartyCreationRules::Quick one;
+            for (const auto& [key, value] : statistics->items()) {
+                const auto statistic = statisticOf(key);
+                if (!statistic || !value.is_number_integer()) {
+                    return makeError("a statistic's key and a whole number are required",
+                                     std::format("{}.{}", where, key));
+                }
+                one.statistics.at(static_cast<std::size_t>(*statistic)) = value.get<int>();
+            }
+            one.picks = picks->get<std::vector<std::string>>();
+            out.quickStart.push_back(std::move(one));
+        }
+    }
     return out;
+}
+
+PartyCreation quickStartParty(const CharacterRules& rules, const PartyCreationRules& creation,
+                              std::vector<std::string> names) {
+    PartyCreation party(rules, creation, std::move(names));
+    for (std::size_t i = 0; i < creation.quickStart.size() && i < party.characters().size(); ++i) {
+        const auto& quick = creation.quickStart[i];
+        party.setStatistics(i, quick.statistics);
+        for (const auto& key : quick.picks) {
+            if (const int skill = rules.skillIndex(key); skill >= 0) {
+                (void)party.pick(i, static_cast<std::size_t>(skill));
+            }
+        }
+    }
+    return party;
 }
 
 PartyCreation::PartyCreation(const CharacterRules& rules, const PartyCreationRules& creation,
@@ -225,6 +266,15 @@ bool PartyCreation::pick(std::size_t character, std::size_t skill) {
     }
     *free = asIndex;
     return true;
+}
+
+void PartyCreation::setStatistics(std::size_t character, const Statistics& statistics) {
+    auto& now = m_characters.at(character).statistics;
+    // The points it takes or gives back come from the pool, as one by one.
+    for (std::size_t s = 0; s < kStatistics; ++s) {
+        m_pool -= statistics.at(s) - now.at(s);
+    }
+    now = statistics;
 }
 
 void PartyCreation::unpick(std::size_t character, std::size_t slot) {

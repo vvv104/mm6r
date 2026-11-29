@@ -1,7 +1,9 @@
 #include "mm6r/assets/asset_catalog.h"
+#include "mm6r/assets/smacker_video.h"
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -320,4 +322,27 @@ TEST_CASE("assets: AssetCatalog gives the icons, fonts and videos a house shows"
     REQUIRE(video.ok());
     CHECK(video.value().size() > 1000);
     CHECK_FALSE(catalog.value().video("nothing").ok());
+}
+
+TEST_CASE("assets: AssetCatalog gives what the screens before the game show" *
+          doctest::skip(!mm6r::test::hasData())) {
+    const auto catalog = mm6r::assets::AssetCatalog::open(*mm6r::test::dataPath());
+    REQUIRE(catalog.ok());
+    // The story of the segue: parts of text, each ended by a zero.
+    const auto story = catalog.value().iconFile("intro.str");
+    REQUIRE(story.ok());
+    CHECK(story.value().size() > 500);
+    CHECK(std::ranges::count(story.value(), std::byte{0}) > 3);
+    CHECK(catalog.value().icon("title.pcx").ok());
+    CHECK(catalog.value().icon("segue_bg.pcx").ok());
+    CHECK(catalog.value().icon("start06d").ok());
+    CHECK(catalog.value().font("quick.fnt").ok());
+    for (const char* video : {"3dologo", "jvc", "MM6Intro", "credits"}) {
+        const auto bytes = catalog.value().video(video);
+        REQUIRE(bytes.ok());
+        const auto played = mm6r::assets::SmackerVideo::open(bytes.value());
+        REQUIRE(played.ok());
+        CHECK(played.value().frameCount() > 10);
+        CHECK(played.value().frameSeconds() > 0.0);
+    }
 }
