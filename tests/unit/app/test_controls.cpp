@@ -75,6 +75,8 @@ TEST_CASE("Controls: Space triggers, the left Shift jumps, the left Ctrl walks; 
     held.repeat = true;
     controls.handle(held);
     CHECK_FALSE(controls.takeTrigger()); // a key held does not repeat it
+    CHECK(controls.takeTriggerRepeat()); // but tells it repeats
+    CHECK_FALSE(controls.takeTriggerRepeat());
     controls.handle(key(Key::LeftShift, true));
     CHECK(controls.motion().jump);
     controls.handle(key(Key::LeftShift, false));

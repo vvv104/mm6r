@@ -188,6 +188,11 @@ public:
     // ground into the bag ("You found an item (%s)!"). Returns whether it
     // did either.
     bool act(Vec3 eye, Vec3 direction, float reach);
+    // Picks up the nearest item on the ground within `reach` of `eye` that
+    // `inView` holds in view and nothing hides from the eye (the user's
+    // design after the exe's trigger, which takes the nearest thing in a
+    // strip down the middle of the view). False when there is none.
+    bool pickUpNearest(Vec3 eye, const std::function<bool(Vec3)>& inView, float reach);
     // A click on the sprite of `decoration` of the map, `depth` before the
     // eye: runs its event, or that of what it holds, when its depth less its
     // radius is short of `reach` (read from the exe); true when it was within

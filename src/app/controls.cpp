@@ -184,6 +184,7 @@ void Controls::handle(const platform::Event& event) {
     m_action = m_action || m_keys.action.pressedBy(event);
     // Once a press: a key held does not trigger again with its repeats.
     m_trigger = m_trigger || (m_keys.trigger.pressedBy(event) && !event.repeat);
+    m_triggerRepeat = m_triggerRepeat || (m_keys.trigger.pressedBy(event) && event.repeat);
     m_yell = m_yell || (m_keys.yell.pressedBy(event) && !event.repeat);
     if (m_keys.centerView.pressedBy(event)) {
         m_tilt = {.steps = 0, .level = true};
@@ -229,6 +230,10 @@ bool Controls::takeAction() {
 
 bool Controls::takeTrigger() {
     return std::exchange(m_trigger, false);
+}
+
+bool Controls::takeTriggerRepeat() {
+    return std::exchange(m_triggerRepeat, false);
 }
 
 bool Controls::takeYell() {

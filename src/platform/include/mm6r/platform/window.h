@@ -138,6 +138,10 @@ struct WindowDesc {
     std::string title;
     IVec2 size{1280, 720}; // at 100% display scale; scaled to the monitor's DPI
     bool inPixels = false; // `size` in the screen's pixels, not scaled
+    // Made full screen or maximized at once, so that nothing is laid out for
+    // a window it is not (`size` stays its size as a window).
+    bool fullscreen = false;
+    bool maximized = false;
 };
 
 class Window {
@@ -166,12 +170,11 @@ public:
     // window as it was.
     void setFullscreen(bool fullscreen) const;
 
-    // Whether it is full screen or maximized now, its size as `create` takes
-    // it with `inPixels` (unscaled), and maximizing it.
+    // Whether it is full screen or maximized now, and its size as `create`
+    // takes it with `inPixels` (unscaled).
     [[nodiscard]] bool fullscreen() const;
     [[nodiscard]] bool maximized() const;
     [[nodiscard]] IVec2 size() const;
-    void maximize() const;
 
     // Keeps the proportions of the window, width to height, within
     // [minimum, maximum] while the player resizes it.

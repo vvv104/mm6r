@@ -4383,6 +4383,8 @@ core::Result<void> InGame::update(float seconds) {
     // So is a decoration's, by its depth less its radius (read from the exe).
     const bool clicked = m_controls.takeAction();
     const bool triggered = m_controls.takeTrigger();
+    const bool repeated = m_controls.takeTriggerRepeat();
+    bool acted = false;
     if ((clicked || triggered) && !inside) {
         const Vec3 direction = pointed();
         const auto world = m_world.pointed(m_camera.position, direction, m_movement.reach);
@@ -4403,6 +4405,30 @@ core::Result<void> InGame::update(float seconds) {
             m_world.throwItem(*m_held, m_camera.position, std::atan2(direction.y, direction.x))) {
             m_held.reset();
         }
+        acted = taken;
+    }
+    // The trigger on nothing, and its key held, picks up what lies near
+    // ahead, one at a time (the user's design): in the strip down the middle
+    // of the view the exe's trigger looks in, 50 of the 230 pixels of half
+    // its 460 x 344 view across, all its height.
+    if (((triggered && !acted) || repeated) && !inside && !m_held) {
+        constexpr float kStrip = 50.0f / 230.0f;
+        constexpr float kExeAspect = 460.0f / 344.0f;
+        const float up = std::tan(m_camera.fieldOfView / 2.0f);
+        const float across = kStrip * up * kExeAspect;
+        const Vec3 eye = m_camera.position;
+        const Vec3 forward = m_camera.forward();
+        const Vec3 right = m_camera.right();
+        const Vec3 above = glm::cross(right, forward);
+        (void)m_world.pickUpNearest(
+            eye,
+            [&](Vec3 at) {
+                const Vec3 to = at - eye;
+                const float depth = glm::dot(to, forward);
+                return depth > 0.0f && std::abs(glm::dot(to, right)) <= across * depth &&
+                       std::abs(glm::dot(to, above)) <= up * depth;
+            },
+            m_movement.reach);
     }
     (void)m_controls.takeCastCombat();
     (void)m_controls.takeCastNonCombat();

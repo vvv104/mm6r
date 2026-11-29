@@ -221,7 +221,11 @@ int run(int argc, char** argv) {
             log->warn("{}", read.error().message);
         }
     }
-    auto window = platform::Window::create({.title = "mm6r", .size = display.window, .inPixels = true});
+    auto window = platform::Window::create({.title = "mm6r",
+                                            .size = display.window,
+                                            .inPixels = true,
+                                            .fullscreen = display.fullscreen,
+                                            .maximized = display.maximized});
     if (!window) {
         return fail(window.error());
     }
@@ -331,10 +335,6 @@ int run(int argc, char** argv) {
     std::size_t pressed = 0;
     bool relativeMouse = false;
     bool fullscreen = display.fullscreen;
-    if (display.maximized) {
-        window.value()->maximize();
-    }
-    window.value()->setFullscreen(fullscreen);
     // The window as it is when neither full screen nor maximized, kept for
     // the next start.
     DisplaySettings left = display;

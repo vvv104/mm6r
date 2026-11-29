@@ -799,6 +799,36 @@ bool World::act(Vec3 eye, Vec3 direction, float reach) {
     return true;
 }
 
+bool World::pickUpNearest(Vec3 eye, const std::function<bool(Vec3)>& inView, float reach) {
+    // The items near enough and in view, the nearest first; only these are
+    // looked at along a ray, so none is looked for when none lies there.
+    std::vector<std::pair<float, std::size_t>> near;
+    for (std::size_t i = 0; i < m_ground.size(); ++i) {
+        const auto& lying = m_ground[i];
+        const float distance = glm::length(lying.position - eye);
+        if (!lying.moving && distance <= reach && inView(lying.position)) {
+            near.emplace_back(distance, i);
+        }
+    }
+    std::ranges::sort(near);
+    // The nearest nothing hides from the eye.
+    const auto seen = std::ranges::find_if(near, [&](const std::pair<float, std::size_t>& candidate) {
+        const auto [distance, index] = candidate;
+        const auto* kind = m_maps->objects().byId(m_ground[index].kind);
+        const float height = kind != nullptr ? static_cast<float>(kind->height) : 0.0f;
+        const Vec3 middle = m_ground[index].position + Vec3(0.0f, 0.0f, height / 2.0f);
+        return targetAlong(eye, middle - eye, distance + height, reach).item == index;
+    });
+    if (seen == near.end()) {
+        return false;
+    }
+    const auto item = m_ground[seen->second].item;
+    m_ground.erase(m_ground.begin() + static_cast<std::ptrdiff_t>(seen->second));
+    ++m_groundChanges;
+    take(item);
+    return true;
+}
+
 bool World::runContent(std::size_t decoration) {
     // A decoration holding something runs the event of global.evt its
     // content names, for it (read from the exe).

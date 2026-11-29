@@ -166,7 +166,9 @@ std::unique_ptr<BookWindow> BookWindow::open(const assets::AssetCatalog& catalog
     std::unique_ptr<BookWindow> window(new BookWindow());
     window->m_catalog = &catalog;
     window->m_book = render::Texture(whole, render::Texture::Filter::Linear);
-    if (auto exit = catalog.icon("TABEXIT")) {
+    // The exe draws its buttons with palette index 0 left out, whatever their
+    // flags say: TABEXIT, TABSPELL and the tabs of the schools have none.
+    if (auto exit = catalog.icon("TABEXIT", /*keyIndex0=*/true)) {
         window->m_exit = render::Texture(exit.value(), render::Texture::Filter::Linear);
     }
     window->m_text = assets::FontAtlas::build(text.value());
@@ -274,7 +276,7 @@ void BookWindow::drawTime(render::Canvas& canvas, IVec2 viewport, const TimePage
 const render::Texture* BookWindow::spellPicture(const std::string& name) {
     auto found = m_spellPictures.find(name);
     if (found == m_spellPictures.end()) {
-        auto image = m_catalog->icon(name);
+        auto image = m_catalog->icon(name, /*keyIndex0=*/true);
         found = m_spellPictures
                     .emplace(name, image ? render::Texture(image.value(), render::Texture::Filter::Linear)
                                          : render::Texture())

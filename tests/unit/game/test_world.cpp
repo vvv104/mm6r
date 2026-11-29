@@ -1156,6 +1156,31 @@ TEST_CASE("World picks up the items on the ground and takes the items of a chest
     CHECK(world.bag().size() == 3);
 }
 
+TEST_CASE("World picks up the nearest item in view within reach, one at a time") {
+    FakeMaps maps;
+    maps.indoorMap = doorRoom(0);
+    // Two longbows ahead to the west, at 300 and 450, and one behind.
+    maps.indoorMap.state.objects = {groundItem(12, 42, {300, 0, 0}), groundItem(12, 42, {150, 0, 0}),
+                                    groundItem(12, 42, {800, 0, 0})};
+    maps.itemTable = mm6r::data::ItemTable::parse(
+        mm6r::data::TabTable::parse("42\tbow1\tLongbow\t100\t\t\t\t\t\t\tBow\t12\r\n", "ITEMS.TXT").value());
+    maps.objectKinds = objectKind(12);
+    World world(maps, kTravel);
+    REQUIRE(world.enter("d01.blv", {}).ok());
+    const Vec3 eye(600.0f, 0.0f, 170.0f);
+    const auto westward = [&eye](Vec3 at) { return at.x < eye.x; };
+    REQUIRE(world.groundItems().size() == 3);
+    CHECK(world.pickUpNearest(eye, westward, 512.0f));
+    REQUIRE(world.groundItems().size() == 2);
+    CHECK(world.groundItems()[0].position.x == doctest::Approx(150.0f)); // the one at 300 went first
+    // The one at 150 is 450 away: beyond a reach of 400, within 512.
+    CHECK_FALSE(world.pickUpNearest(eye, westward, 400.0f));
+    CHECK(world.pickUpNearest(eye, westward, 512.0f));
+    // The one behind is not in view.
+    CHECK_FALSE(world.pickUpNearest(eye, westward, 512.0f));
+    CHECK(world.groundItems().size() == 1);
+}
+
 TEST_CASE("World throws an item from the hand: it flies, comes to rest and lies as it was") {
     FakeMaps maps;
     maps.itemTable = mm6r::data::ItemTable::parse(

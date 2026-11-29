@@ -25,8 +25,14 @@ Platform::~Platform() {
 }
 
 Result<std::unique_ptr<Window>> Window::create(const WindowDesc& desc) {
-    SDL_Window* window = SDL_CreateWindow(desc.title.c_str(), desc.size.x, desc.size.y,
-                                          SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
+    SDL_WindowFlags flags = SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY;
+    if (desc.fullscreen) {
+        flags |= SDL_WINDOW_FULLSCREEN;
+    }
+    if (desc.maximized) {
+        flags |= SDL_WINDOW_MAXIMIZED;
+    }
+    SDL_Window* window = SDL_CreateWindow(desc.title.c_str(), desc.size.x, desc.size.y, flags);
     if (window == nullptr) {
         return makeError("SDL_CreateWindow failed", SDL_GetError());
     }
@@ -373,10 +379,6 @@ IVec2 Window::size() const {
     int height = 0;
     SDL_GetWindowSize(m_window, &width, &height);
     return {width, height};
-}
-
-void Window::maximize() const {
-    SDL_MaximizeWindow(m_window);
 }
 
 void Window::setRelativeMouse(bool relative) const {

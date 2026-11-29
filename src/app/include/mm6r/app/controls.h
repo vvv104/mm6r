@@ -126,8 +126,11 @@ public:
 
     // Whether Action was pressed since the last call (on what is pointed at).
     [[nodiscard]] bool takeAction();
-    // Whether the trigger was pressed since the last call (on what is pointed at).
+    // Whether the trigger was pressed since the last call (on what is pointed
+    // at), and whether a key held repeated it since (to pick up what lies
+    // near, one by one).
     [[nodiscard]] bool takeTrigger();
+    [[nodiscard]] bool takeTriggerRepeat();
     // The steps of the view up (positive) and down asked for since the last
     // call, and whether it was asked to level since; the steps after it count.
     struct Tilt {
@@ -171,6 +174,7 @@ private:
     std::array<std::vector<bool>, kHeld> m_held; // by command, by input
     bool m_action = false;
     bool m_trigger = false;
+    bool m_triggerRepeat = false;
     bool m_yell = false;
     Tilt m_tilt;
     bool m_castCombat = false;

@@ -171,7 +171,8 @@ private:
     const render::Texture* icon(const std::string& name);
     // The way out over the book as last placed.
     void drawExit(render::Canvas& canvas) const;
-    // A picture of the page of spells (icons.lod), kept once loaded.
+    // A picture of the page of spells (icons.lod), palette index 0 left out
+    // as the exe draws them, kept once loaded.
     const render::Texture* spellPicture(const std::string& name);
     // Where a point of the exe's screen is on the screen, the book as placed.
     [[nodiscard]] Vec2 fromExe(Vec2 point, const SpellBookLayout& layout) const noexcept;
