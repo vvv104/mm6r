@@ -1,5 +1,6 @@
 #include "mm6r/game/world.h"
 
+#include "mm6r/data/item_bonus_tables.h"
 #include "mm6r/game/event_timers.h"
 #include "mm6r/game/event_vm.h"
 #include "mm6r/game/object_motion.h"
@@ -1131,7 +1132,6 @@ const std::vector<rules::CharacterItem>& World::goods(const rules::ShopRules& sh
         return kNone;
     }
     const auto key = std::pair{shop->number, stock};
-    const auto& note = shop->notes[stock == Stock::Usual ? 0 : 1];
     // A shop renews its goods, both, and a guild its books when the days of
     // its row (the third note) have passed since they were made (read from
     // the exe).
@@ -1157,7 +1157,7 @@ const std::vector<rules::CharacterItem>& World::goods(const rules::ShopRules& sh
                 made = rules::shopStock(shops, *kind, *goods, tables, random);
             }
         } else {
-            made = rules::guildStock(shops.guilds, *guild, note, m_maps->items(), random);
+            made = rules::guildStock(shops.guilds, *guild, shop->number, m_maps->items(), random);
         }
         if (!m_restockAt.contains(shop->number)) {
             int days = 0;
@@ -1301,9 +1301,18 @@ void World::openChest(std::size_t chest) {
         const int columns = m_chestRules ? m_chestRules->columns : kGrid;
         const int rows = m_chestRules ? m_chestRules->rows : kGrid;
         // Its slots as the map keeps them, a random one (-level) made (read
-        // from the exe): a roll, and a roll of the rules' more, each nothing,
-        // the level's gold or a random item of the level; the first lies in
-        // the slot itself, the others in the first empty slots.
+        // from the exe): its level by the map's treasure level; past the
+        // levels of items an artifact none of the party carries, else a
+        // roll, and a roll of the rules' more, each nothing, the level's gold
+        // or a random item of the level; the first lies in the slot itself,
+        // the others in the first empty slots.
+        const int mapLevel = m_treasureLevels ? m_treasureLevels(m_file).value_or(0) : 0;
+        std::vector<std::int32_t> carried;
+        for (const auto& member : m_party.characters) {
+            for (const auto& held : member.items) {
+                carried.push_back(held.number);
+            }
+        }
         auto& slots = m_chests[chest];
         std::vector<rules::CharacterItem> records(slots.size());
         for (std::size_t i = 0; i < slots.size(); ++i) {
@@ -1331,8 +1340,15 @@ void World::openChest(std::size_t chest) {
             if (records[i].number >= 0) {
                 continue;
             }
-            const int level = -records[i].number;
             const auto more = m_chestRules ? random(static_cast<std::size_t>(m_chestRules->extraRolls)) : 0;
+            const int level = m_chestRules
+                                  ? rules::levelOf(*m_chestRules, -records[i].number, mapLevel, random)
+                                  : -records[i].number;
+            if (std::cmp_greater(level, data::kTreasureLevels)) {
+                records[i] =
+                    rules::unheldArtifact(m_artifacts, carried, random).value_or(rules::CharacterItem{});
+                continue;
+            }
             records[i] = roll(level).value_or(rules::CharacterItem{});
             for (std::size_t k = 0; k < more; ++k) {
                 const auto made = roll(level);

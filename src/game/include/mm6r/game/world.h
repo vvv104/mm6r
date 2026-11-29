@@ -284,6 +284,11 @@ public:
     void setRefillDays(std::function<std::optional<int>(std::string_view)> days) {
         m_refillDays = std::move(days);
     }
+    // The treasure level of a map (by file; MapStats.txt's Tres), which
+    // the random slots of its chests make their levels by; without it, 0.
+    void setTreasureLevels(std::function<std::optional<int>(std::string_view)> levels) {
+        m_treasureLevels = std::move(levels);
+    }
     // How objects fly (rules/objects.h).
     void setObjectRules(const rules::ObjectRules& rules) { m_objectRules = rules; }
     // Throws `item` from `eye` towards `yaw` (radians, 0 east, counter-
@@ -689,6 +694,7 @@ private:
     std::map<std::string, std::array<std::uint8_t, kMapVariables>, std::less<>> m_mapVariables;
     std::array<std::uint8_t, kMapVariables>& variablesHere() { return m_mapVariables[m_file]; }
     std::function<std::optional<int>(std::string_view)> m_refillDays;
+    std::function<std::optional<int>(std::string_view)> m_treasureLevels;
     std::map<std::string, std::uint64_t, std::less<>> m_refilledOn; // the day each map was made anew, by file
     // When the party last left each map it has been on (GameClock ticks), by file.
     std::map<std::string, std::uint64_t, std::less<>> m_lastVisits;

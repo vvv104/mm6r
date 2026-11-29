@@ -114,7 +114,8 @@ Result<PortraitRules> parsePortraitRules(std::string_view json, std::string_view
         ok = reactions->is_object() && readInt(*reactions, "lookUp", out.lookUpFace) &&
              readInt(*reactions, "lookDown", out.lookDownFace) && readInt(*reactions, "yell", out.yellFace) &&
              readInt(*reactions, "learnSpell", out.learnSpellFace) &&
-             readInt(*reactions, "readScroll", out.readScrollFace);
+             readInt(*reactions, "readScroll", out.readScrollFace) &&
+             readInt(*reactions, "lackSkill", out.lackSkillFace);
     }
     const auto conditions = p.find("conditions");
     ok = ok && conditions != p.end() && conditions->is_object();

@@ -119,9 +119,6 @@ constexpr std::array<std::size_t, 6> kMapButtonText{251, 252, 192, 193, 572, 573
 constexpr std::size_t kQuestsTitleText = 174;
 constexpr std::size_t kNotesTitleText = 154;
 constexpr std::array<std::size_t, 7> kTextButtonText{193, 192, 85, 137, 8, 141, 123};
-// The categories of Autonote.txt under each tab of notes, in their order
-// (measured: a note of "Stat" shows under Fountain Notes; "Award" under none).
-constexpr std::array<std::string_view, 5> kNoteCategoryNames{"potion", "stat", "obelisk", "seer", "misc"};
 constexpr std::array<std::size_t, 6> kTimeWordText{526, 56, 146, 245, 530, 531};
 constexpr std::size_t kAmText = 472;
 // GLOBAL.TXT: a training hall's offer ("Train to level %d for %d gold"),
@@ -153,6 +150,8 @@ constexpr std::size_t kPackFullText = 563;
 constexpr std::size_t kFoundGoldText = 467;
 constexpr std::size_t kFoundGoldSharedText = 466;
 constexpr std::size_t kNoSpellSkillText = 381;
+// GLOBAL.TXT: "%s does not have the skill" (read from the exe).
+constexpr std::size_t kNoWearSkillText = 67;
 // The rows of the original's screen, against which boxes are scaled.
 constexpr float kFrameHeight = 480.0f;
 // npctext.txt: a guild to one who is not of it.
@@ -285,6 +284,8 @@ InGame::start(const assets::AssetCatalog& catalog, const game::MapSource& maps,
     game->m_panelGlow = PanelGlow::open(catalog);
     game->m_world.setRefillDays(
         [&catalog](std::string_view file) { return catalog.mapStats().refillDaysOf(file); });
+    game->m_world.setTreasureLevels(
+        [&catalog](std::string_view file) { return catalog.mapStats().treasureLevelOf(file); });
     game->m_minimap = std::make_unique<Minimap>(catalog, travel.edge);
     game->m_clockDial = std::make_unique<ClockDial>(catalog);
     game->m_book = BookWindow::open(catalog);
@@ -464,6 +465,16 @@ InGame::start(const assets::AssetCatalog& catalog, const game::MapSource& maps,
             game->m_paperDoll = std::move(doll).value();
         } else {
             core::logger("app")->warn("{}: {}", doll.error().context, doll.error().message);
+        }
+    }
+    {
+        const auto file = std::filesystem::path(MM6R_UI_DIR) / "awards.json";
+        std::ifstream in(file, std::ios::binary);
+        const std::string text{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+        if (auto colours = ui::parseAwardColours(text, file.generic_string())) {
+            game->m_awardColours = std::move(colours).value();
+        } else {
+            core::logger("app")->warn("{}: {}", colours.error().context, colours.error().message);
         }
     }
     if (opening != Opening::Given) {
@@ -879,7 +890,8 @@ ui::CharacterTexts InGame::characterTexts() const {
             .strings = m_characterWindow ? &m_characterWindow->strings() : nullptr,
             .awards = &m_maps->awards(),
             .doll = m_paperDoll ? &*m_paperDoll : nullptr,
-            .ringView = m_ringView};
+            .ringView = m_ringView,
+            .awardColours = m_awardColours};
 }
 
 bool InGame::useHeld(std::size_t character) {
@@ -1473,6 +1485,13 @@ bool InGame::clickInventory(rules::Character& character) {
             (void)useHeld(m_character);
             return true;
         }
+        // Without the skill of its group, it stays in the hand (the exe's).
+        if (!rules::hasSkillFor(character, m_characterRules, *kind)) {
+            m_message = ui::filledPattern(m_maps->text().at(kNoWearSkillText), {character.name});
+            m_messageSeconds = kMessageSeconds;
+            reactFace(m_character, m_portraits.lackSkillFace);
+            return true;
+        }
         const auto at = static_cast<std::size_t>(*slot);
         std::optional<rules::CharacterItem> worn;
         if (const auto index = character.equipment[at]; index > 0) {
@@ -1918,20 +1937,10 @@ BookWindow::TextPage InGame::textPage() const {
     page.title = std::string(text.at(kNotesTitleText));
     page.picture = "NOTE_BG";
     page.category = m_noteCategory;
-    const auto& categories = m_maps->autonoteCategories();
-    for (const auto note : m_world.autonotes()) {
-        const auto at = static_cast<std::size_t>(note);
-        if (at >= categories.size()) {
-            continue;
-        }
-        std::string category = categories[at];
-        std::ranges::transform(category, category.begin(), [](char c) {
-            return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c;
-        });
-        if (category == kNoteCategoryNames.at(m_noteCategory)) {
-            if (const auto words = m_maps->autonotes().at(at); !words.empty()) {
-                page.entries.emplace_back(words);
-            }
+    // The notes the open tab lists, in its order (read from the exe).
+    for (const auto note : rules::notesOfTab(m_noteTabs, m_noteCategory, m_world.autonotes())) {
+        if (const auto words = m_maps->autonotes().at(static_cast<std::size_t>(note)); !words.empty()) {
+            page.entries.emplace_back(words);
         }
     }
     return page;
@@ -3230,7 +3239,8 @@ rules::TrainingOffer InGame::trainingOffer() const {
     }
     const auto& character = characters[m_world.selected()];
     return rules::trainingOffer(m_trade, character, house->multiplier,
-                                rules::hallMaximumLevel(house->notes[0]), merchantDiscountOf(character));
+                                rules::hallMaximumLevel(m_trade, house->number),
+                                merchantDiscountOf(character));
 }
 
 int InGame::merchantDiscountOf(const rules::Character& character) const {

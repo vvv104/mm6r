@@ -111,7 +111,9 @@ TEST_CASE("shops: a place is a kind of its part picked equally, an item of it by
     const mm6r::rules::ItemTables tables{
         .items = &items, .standard = &standard, .special = &special, .random = &random};
     const mm6r::rules::Random first = [](std::size_t) { return std::size_t{0}; };
-    const mm6r::rules::ShopKind armor{.type = "Armor Shop", .shelf = "", .goods = 4};
+    mm6r::rules::ShopKind armor;
+    armor.type = "Armor Shop";
+    armor.goods = 4;
     // Two parts: the first half of the places of the first, the rest of the second.
     const mm6r::rules::HouseGoods parts{.level = 1, .kinds = {{1, 1, 1, 1}, {2, 2, 2, 2}}, .picks = {}};
     const auto stock = shopStock(rules, armor, parts, tables, first);
@@ -125,7 +127,9 @@ TEST_CASE("shops: a place is a kind of its part picked equally, an item of it by
     const mm6r::rules::HouseGoods none{.level = 2, .kinds = {{1, 1, 1, 1}}, .picks = {}};
     CHECK(shopStock(rules, armor, none, tables, first)[0].number == 0);
     // A general store's picks: an item, or 0 for one of the random kinds.
-    const mm6r::rules::ShopKind general{.type = "General Store", .shelf = "", .goods = 2};
+    mm6r::rules::ShopKind general;
+    general.type = "General Store";
+    general.goods = 2;
     const mm6r::rules::HouseGoods picks{.level = 1, .kinds = {}, .picks = {0, 7}};
     std::size_t call = 0;
     const mm6r::rules::Random second = [&call](std::size_t count) { return (call++ == 0 ? 1 : 0) % count; };
@@ -154,7 +158,9 @@ TEST_CASE("shops: a guild sells books of its schools and levels to its members")
     const mm6r::rules::Random random = [&](std::size_t count) {
         return rolls[next++ % rolls.size()] % count;
     };
-    const auto stock = guildStock(rules.guilds, *element, "Type = F, A, W, E, Spells = 1-4", items, random);
+    // The Initiate Guild of the Elements sells the first four of each (read from the exe).
+    CHECK(rules.guilds.spellsSold.at(137) == 4);
+    const auto stock = guildStock(rules.guilds, *element, 137, items, random);
     REQUIRE(stock.size() == 12);
     CHECK(stock[0].number == 300);
     CHECK(stock[1].number == 311);
@@ -162,5 +168,5 @@ TEST_CASE("shops: a guild sells books of its schools and levels to its members")
     for (const auto& book : stock) {
         CHECK(book.number != 305); // Fireball is of level 6
     }
-    CHECK(guildStock(rules.guilds, *element, "Skill = Learning", items, random).empty());
+    CHECK(guildStock(rules.guilds, *element, 1, items, random).empty());
 }

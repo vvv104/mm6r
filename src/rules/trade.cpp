@@ -205,6 +205,20 @@ Result<void> readTraining(const nlohmann::json& root, std::string_view source, T
     }
     out.skillPointsBase = base.value();
     out.skillPointsPerLevels = per.value();
+    const auto maximum = objectAt(*training.value(), "maximumLevels", at + "training.");
+    if (!maximum) {
+        return maximum.error();
+    }
+    for (const auto& [key, value] : maximum.value()->items()) {
+        std::uint32_t house = 0;
+        const auto parsed = std::from_chars(key.data(), key.data() + key.size(), house);
+        if (parsed.ec != std::errc{} || parsed.ptr != key.data() + key.size() || !value.is_number_integer() ||
+            value.get<int>() < 1) {
+            return makeError("houses to levels from 1 are required",
+                             std::format("{}training.maximumLevels.{}", at, key));
+        }
+        out.hallMaximumLevels.emplace(house, value.get<int>());
+    }
     return {};
 }
 
@@ -451,14 +465,12 @@ std::optional<int> expertCost(const TradeRules& rules, std::string_view skill) n
     return found->second;
 }
 
-std::optional<int> hallMaximumLevel(std::string_view note) {
-    const auto digit = note.find_first_of("0123456789");
-    if (digit == std::string_view::npos) {
+std::optional<int> hallMaximumLevel(const TradeRules& rules, std::uint32_t house) {
+    const auto found = rules.hallMaximumLevels.find(house);
+    if (found == rules.hallMaximumLevels.end()) {
         return std::nullopt;
     }
-    int value = 0;
-    std::from_chars(note.data() + digit, note.data() + note.size(), value);
-    return value;
+    return found->second;
 }
 
 TrainingOffer trainingOffer(const TradeRules& rules, const Character& character, double multiplier,

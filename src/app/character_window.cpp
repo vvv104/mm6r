@@ -71,9 +71,12 @@ void CharacterWindow::draw(render::Canvas& canvas, IVec2 viewport, const ui::Bin
                                 top = m_awardsTop](std::string_view path) -> std::optional<std::string> {
         constexpr std::string_view kAward = "award.";
         if (path.starts_with(kAward)) {
-            const auto line =
-                static_cast<std::size_t>(std::atoi(std::string(path.substr(kAward.size())).c_str()));
-            return bindings(std::format("awards.{}", top + line));
+            // award.<n> and award.<n>.<field> stand for those of awards.<top + n>.
+            const auto rest = path.substr(kAward.size());
+            const auto dot = rest.find('.');
+            const auto line = static_cast<std::size_t>(std::atoi(std::string(rest.substr(0, dot)).c_str()));
+            const auto field = dot == std::string_view::npos ? std::string_view{} : rest.substr(dot);
+            return bindings(std::format("awards.{}{}", top + line, field));
         }
         return bindings(path);
     };

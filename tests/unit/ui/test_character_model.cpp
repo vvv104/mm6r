@@ -124,6 +124,37 @@ TEST_CASE("characterBindings lists the awards a character has, by their bits") {
     CHECK(bind("awards.0").value_or("") == "Joined the Elemental Guild");
     CHECK(bind("awards.1").value_or("") == "Joined the Self Guild");
     CHECK_FALSE(bind("awards.2").has_value());
+    CHECK_FALSE(bind("awards.0.color").has_value()); // no colours given
+}
+
+TEST_CASE("characterBindings colours each award's line by its number, as the exe") {
+    std::ifstream in(std::filesystem::path(MM6R_UI_DIR) / "awards.json", std::ios::binary);
+    const std::string json{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+    const auto colours = mm6r::ui::parseAwardColours(json, "awards.json");
+    REQUIRE(colours.ok());
+    const auto rules =
+        mm6r::rules::loadCharacterRules(std::filesystem::path(MM6R_RULES_DIR) / "mm6.json").value();
+    const auto items = mm6r::data::ItemTable::parse(mm6r::data::TabTable::parse("", "ITEMS.TXT").value());
+    const auto awards = mm6r::data::NumberedText::parse(
+        mm6r::data::TabTable::parse("A Bit\tAwards\r\n1\tA\r\n64\tB\r\n85\tC\r\n", "Awards.txt").value());
+    CharacterTexts texts{.global = nullptr, .classNames = {}, .strings = nullptr, .awards = &awards};
+    texts.awardColours = colours.value();
+    Character c;
+    for (const std::size_t bit : {1U, 64U, 85U}) {
+        c.awards[bit / 8] |= 0x80U >> (bit % 8);
+    }
+    const auto bind = characterBindings(rules, items, c, 1165, texts, 25);
+    // Below 8, from 64 to 80, past 80: three colours of the exe's six.
+    const auto first = bind("awards.0.color").value_or("");
+    const auto second = bind("awards.1.color").value_or("");
+    const auto third = bind("awards.2.color").value_or("");
+    CHECK(mm6r::ui::parseColor(first).has_value());
+    CHECK(first != second);
+    CHECK(second != third);
+    CHECK(second == colours.value()[4].colour);
+    CHECK(third == colours.value().back().colour);
+    CHECK_FALSE(
+        mm6r::ui::parseAwardColours(R"({"colours": [{"below": 8, "colour": "#FFFFFF"}]})", "a.json").ok());
 }
 
 TEST_CASE("colourOf picks the colour named by a binding") {

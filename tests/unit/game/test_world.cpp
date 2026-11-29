@@ -2122,6 +2122,34 @@ TEST_CASE("World: a chest's random slot as the exe makes it, laid at random in i
     CHECK(opened->items.size() <= 6);
 }
 
+TEST_CASE("World: a chest's slot of level 7 is an artifact none of the party carries") {
+    using mm6r::data::EvtOp;
+    FakeMaps maps;
+    maps.indoorMap = doorRoom(0);
+    mm6r::data::DlvChest chest;
+    const std::int32_t random = -7;
+    std::memcpy(chest.items.data(), &random, sizeof(random));
+    maps.indoorMap.state.chests = {chest};
+    std::vector<std::byte> bytes;
+    addRecord(bytes, 9, 0, EvtOp::OpenChest, {0});
+    maps.scripts.emplace_back(
+        "d01", mm6r::game::MapScript{.events = mm6r::data::EvtScript::parse(bytes, "d01.evt").value(),
+                                     .strings = {}});
+    World world(maps, kTravel);
+    REQUIRE(world.enter("d01.blv", {}).ok());
+    world.setChestRules(
+        mm6r::rules::loadChestRules(std::filesystem::path(MM6R_RULES_DIR) / "mm6.json").value());
+    world.setTreasureLevels([](std::string_view) { return 3; });
+    world.setArtifacts({.level = 6, .chance = 5, .first = 400, .count = 2, .most = 2});
+    // The party carries the first of the two artifacts.
+    world.roster().characters[0].items.push_back({.number = 400});
+    world.runEvent(9);
+    const auto* opened = world.openedChest();
+    REQUIRE(opened != nullptr);
+    REQUIRE(opened->items.size() == 1);
+    CHECK(opened->items[0].item.number == 401);
+}
+
 TEST_CASE("World: a shop's goods are made once; buying and selling move the item and the gold") {
     using mm6r::data::EvtOp;
     FakeMaps maps;

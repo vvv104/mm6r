@@ -84,10 +84,12 @@ struct GuildKind {
 
 // The guilds (`shops.guilds` of a rules file): the schools in the order of
 // the spells (`spellsPerSchool` each, from 1: a spellbook's Mod1 is S<n>),
-// how many books a guild has and the picture of its shelf.
+// how many books a guild has and the picture of its shelf; how many of the
+// first spells of a school each guild sells, by house (read from the exe).
 struct GuildRules {
     std::vector<std::string> schools;
     int spellsPerSchool = 0;
+    std::map<std::uint32_t, int> spellsSold;
     std::size_t goods = 0;
     std::string shelf;
     std::vector<GuildKind> kinds;
@@ -117,13 +119,13 @@ struct ShopRules {
                                                    const HouseGoods& goods, const ItemTables& tables,
                                                    const Random& random);
 
-// The spellbooks a guild of `kind` has with the spells its row notes
-// ("Type = Fire, Spells 1-7": the levels in each school from the first to
-// the last number): `guilds.goods` books, each a spell of a school of
-// `kind` and a level of that range at random (repeats allowed: two Wizard
-// Eyes seen), shown identified; none for a note without the levels.
+// The spellbooks the guild `house` of `kind` has (read from the exe; its
+// row in 2DEvents.txt notes the same, "Type = Fire, Spells 1-7"):
+// `guilds.goods` books, each a spell of a school of `kind` and of the first
+// `spellsSold` of the house at random (repeats allowed: two Wizard Eyes
+// seen), shown identified; none for a house not listed.
 [[nodiscard]] std::vector<CharacterItem> guildStock(const GuildRules& rules, const GuildKind& kind,
-                                                    std::string_view note, const data::ItemTable& items,
+                                                    std::uint32_t house, const data::ItemTable& items,
                                                     const Random& random);
 
 // Whether a shop of `kind` buys `item`.

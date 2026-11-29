@@ -111,31 +111,15 @@ std::vector<CharacterItem> shopStock(const ShopRules& rules, const ShopKind& kin
     return stock;
 }
 
-std::vector<CharacterItem> guildStock(const GuildRules& rules, const GuildKind& kind, std::string_view note,
+std::vector<CharacterItem> guildStock(const GuildRules& rules, const GuildKind& kind, std::uint32_t house,
                                       const data::ItemTable& items, const Random& random) {
     std::vector<CharacterItem> stock;
-    const auto spells = note.find("Spells");
-    if (spells == std::string_view::npos || kind.schools.empty()) {
+    const auto sold = rules.spellsSold.find(house);
+    if (sold == rules.spellsSold.end() || sold->second < 1 || kind.schools.empty()) {
         return stock;
     }
-    // The first and the last number after "Spells".
-    int first = 0;
-    int last = 0;
-    auto text = note.substr(spells);
-    for (int* out : {&first, &last}) {
-        const auto digit = text.find_first_of("0123456789");
-        if (digit == std::string_view::npos) {
-            return stock;
-        }
-        const auto [end, error] = std::from_chars(text.data() + digit, text.data() + text.size(), *out);
-        if (error != std::errc{}) {
-            return stock;
-        }
-        text = text.substr(static_cast<std::size_t>(end - text.data()));
-    }
-    if (first < 1 || last < first) {
-        return stock;
-    }
+    const int first = 1;
+    const int last = sold->second;
     for (std::size_t i = 0; i < rules.goods; ++i) {
         const auto& school = kind.schools[random(kind.schools.size())];
         const auto place = std::ranges::find(rules.schools, school);
@@ -344,6 +328,20 @@ Result<ShopRules> parseShopRules(std::string_view json, std::string_view source)
     rules.guilds.spellsPerSchool = guilds->value("spellsPerSchool", 0);
     rules.guilds.goods = guilds->value("goods", std::size_t{0});
     rules.guilds.shelf = guilds->value("shelf", std::string());
+    if (const auto sold = guilds->find("spellsSold"); sold != guilds->end() && sold->is_object()) {
+        for (const auto& [key, value] : sold->items()) {
+            std::uint32_t house = 0;
+            const auto parsed = std::from_chars(key.data(), key.data() + key.size(), house);
+            if (parsed.ec != std::errc{} || parsed.ptr != key.data() + key.size() ||
+                !value.is_number_integer()) {
+                return makeError("houses to numbers of spells are required",
+                                 std::format("{}.guilds.spellsSold.{}", at, key));
+            }
+            rules.guilds.spellsSold.emplace(house, value.get<int>());
+        }
+    } else {
+        return makeError("an object is required", at + ".guilds.spellsSold");
+    }
     const auto guildKinds = guilds->find("kinds");
     if (guildKinds == guilds->end() || !guildKinds->is_array() || rules.guilds.spellsPerSchool <= 0) {
         return makeError("kinds and spellsPerSchool are required", at + ".guilds");

@@ -182,7 +182,63 @@ Some mechanics the original keeps in `MM6.exe` itself, as static arrays of its i
 | `0xC27B4` | 7 × 18 × u8 | the percent of each statistic (rows Might … Luck) under each condition (columns in the order of saves, the last good): afraid 120, 50, 50, 100, 50, 120, 100, drunk 50, 25, 25, 50, 10, 20, 200 | the character window under afraid, drunk, insane, poison and disease: 35 values |
 | `0xC3F20` | 36 × 32 bytes, then 20 × 3 × u8 at `0xC43A0` | the journeys of stables and boats (08) | the coach of New Sorpigal; the walkthroughs |
 
-The skills, classes, steps of statistics and conditions are in `rules/mm6.json` (`skills`, `classes`, `statisticEffects`, `conditions`, `conditionPriority`, 04). The rest of the 44 KB is still to map (09).
+The skills, classes, steps of statistics and conditions are in `rules/mm6.json` (`skills`, `classes`, `statisticEffects`, `conditions`, `conditionPriority`, 04).
+
+The map of the whole 44 KB (M7, read from the exe: each region cut where the code names an address, what names it read in the decompiled code). The game's own regions are mapped below; the rest is the C runtime and zlib 1.0.4 (about 7 KB: the character classes of `ctype`, the floating point constants, the deflate tables, their messages) and the strings (about 13.6 KB: 156 file names, some 800 names of pictures, sounds and sections, 141 formats of lines, some 60 messages of errors and of the CD, the window's title — no text the player reads, those being in GLOBAL.TXT). Where: the key the facts are in; "M8" and on, the milestone that takes them (the system is not there yet); "engine", what the remake does not need (its own renderer, sound, files); "state", variables that only start with a value.
+
+| Offsets | What it is | Where |
+| --- | --- | --- |
+| `0xBC1DC` | the phase of the moon by day of the month (28 × u8) | `clock.moon` (MOON_3 where the exe repeats MOON_2, 08) |
+| `0xBC1F8` | the notes under each tab of the book of notes (5 × 48 × i16) | `notes.tabs` |
+| `0xBC3D8`–`0xBCABB` | the spellbook: the pictures of the schools, the places of the spells' icons, buttons and names | `ui/spell_book.json` (the names' places, ours) |
+| `0xBCABC`–`0xBCB13` | the slots of Lloyd's Beacon, the buttons of Town Portal | M8 |
+| `0xBCDD8`–`0xBCDF7` | the screen open; the marker of the options; the portraits' hit areas | state; M9; ours |
+| `0xBCDF8`–`0xBD019` | the paper doll: the places of armour, bodies, arms, off hand, rings | `ui/paper_doll.json` |
+| `0xBD01A` | the hot spots of the stats page | `character_stats.json` |
+| `0xBD0E8` | the colours of the awards by number (6 × RGB) | `ui/awards.json` |
+| `0xBD0FC` | the columns of the original's party panel | ours |
+| `0xBD10C` | the lift of a monster's picture on its card by family | `monsterCard.familyLift` |
+| `0xBD14C` | where the grid of each chest begins | `chests.gridAt` |
+| `0xBD20C`–`0xBD9CB` | the formats of the character window's, Quick Reference's and the cards' lines | the layouts (re-laid) |
+| `0xBDBD4`–`0xBE34B` | the object each spell launches; each spell's points and recovery by mastery (100 × 2 × 3 × i16); the spell of each wand | M8 |
+| `0xBE3B8`–`0xBE417` | six fixed places of arrival (x, y, z, yaw) for a house whose restriction is −n | with the houses that use them |
+| `0xBE5D8`–`0xBE75B` | the scale of the mark of a hit by damage; the heights of the marks over monsters | M8 |
+| `0xBE75C` | the rating notice, obfuscated, not used | — |
+| `0xBE7F8` | the places of 1–6 portraits in a house's panel | ours (`HouseScreen`) |
+| `0xBE888` | the pictures of houses (118 × 16 bytes; +0xC the kind of dialog, +0xD the proprietor's voice) | `housePictures`; the voices M9 |
+| `0xBEFF8` | the pictures of the entrance panels | `entrances.pictures` |
+| `0xBF8A0` | the slot of each equip type | `rules::slotFor` |
+| `0xBF8B4` | the sex of a street person by monster kind | `street.sexOfKind` |
+| `0xC0368` | the window of load and save | M9 |
+| `0xC0388` | the chances of a monster's variants A, B, C by difficulty | M8 |
+| `0xC03A8` | the level of a random item by its level and the map's treasure level (7 × 7 × 2 × u8) | `chests.levels` (08) |
+| `0xC083C`–`0xC0A2B` | the window's title, the requests for the second CD | engine |
+| `0xC0F34` | the skill of each skill group of items | `rules::hasSkillFor` (by the group's name) |
+| `0xC1034` | the columns of npcBTB.txt | engine (read by header) |
+| `0xC13F0`, `0xC15D0` | the portraits of street men and women | `street.menPortraits`, `street.womenPortraits` |
+| `0xC1874`–`0xC18BB` | the skies picked at random | M10 (open-questions.md) |
+| `0xC1F18` | the chances of fog of each outdoor map | M10 |
+| `0xC1F98`–`0xC201F` | the destinations of Town Portal | M8 |
+| `0xC2040`–`0xC20CF` | the pictures of the doll's bodies and arms by face | `ui/paper_doll.json` |
+| `0xC20D0`–`0xC2627` | the voices of the faces; each reaction's voices and faces (103 × 8 bytes) | `portraits` (the faces); the voices M9 |
+| `0xC2628` | the faces' places in the original's party bar | ours |
+| `0xC2630`–`0xC274F` | the classes (the table above) | `classes` |
+| `0xC2750` | the recovery of an attack by skill group | M8 |
+| `0xC276C`–`0xC28B8` | conditions, age, steps of statistics (the table above) | `conditionPriority`, `conditions`, `characterAge`, `statisticEffects` |
+| `0xC28D0`–`0xC28DF` | the hirelings' portraits on the original's screen; the spells on the party that end with their caster | ours; M8 |
+| `0xC28E0` | the sounds of the spells | M9 |
+| `0xC29A8` | the deeds the people of the streets tell | `street.deeds` |
+| `0xC2DA8`–`0xC3AAB` | the renderer's debug font; the counter of screenshots | engine |
+| `0xC3B74` | the doors' sounds by map | M9 |
+| `0xC3D60` | the shelves of the shops | `shops.kinds[].shelf` |
+| `0xC3DAE` | the items a topic of a person takes (event 45) | with the topics that use it |
+| `0xC3E10` | the guilds' prices of membership | `teachers.membership.prices` |
+| `0xC3E68` | the pictures over the video of house 165 | with that house |
+| `0xC3E80` | the level each training hall trains up to | `training.maximumLevels` |
+| `0xC3F20`–`0xC43DB` | the journeys (the table above) | `journeys` |
+| `0xC43DC`–`0xC480F` | the goods of shops, usual and Special | `shops.goods`, `shops.kinds[].goods` |
+| `0xC4810` | the places monsters appear in the arena | M8 |
+| `0xC48B0` | how many of a school's first spells each guild sells | `shops.guilds.spellsSold` |
 
 ## Original saves
 

@@ -2,9 +2,11 @@
 
 #include <nlohmann/json.hpp>
 
+#include <algorithm>
 #include <format>
 #include <string>
 #include <type_traits>
+#include <utility>
 
 #include "rules_file.h"
 
@@ -54,6 +56,25 @@ Result<ChestRules> parseChestRules(std::string_view json, std::string_view sourc
     } else {
         missing = missing.empty() ? "/gridAt" : missing;
     }
+    const auto pair = [](const nlohmann::json& v) {
+        return v.is_array() && v.size() == 2 && v[0].is_number_integer() && v[1].is_number_integer() &&
+               v[0].get<int>() <= v[1].get<int>();
+    };
+    if (const nlohmann::json::json_pointer at("/levels"); c.contains(at) && c.at(at).is_array()) {
+        for (const auto& row : c.at(at)) {
+            if (!row.is_array() || !std::ranges::all_of(row, pair)) {
+                missing = missing.empty() ? "/levels" : missing;
+                break;
+            }
+            auto& levels = out.levels.emplace_back();
+            levels.reserve(row.size());
+            for (const auto& range : row) {
+                levels.push_back({range[0].get<int>(), range[1].get<int>()});
+            }
+        }
+    } else {
+        missing = missing.empty() ? "/levels" : missing;
+    }
     if (!missing.empty()) {
         return makeError("a field is missing or of the wrong kind",
                          std::format("{}: chests{}", source, missing));
@@ -101,6 +122,34 @@ std::vector<std::size_t> cellOrder(std::size_t cells, const ChestRandom& random)
         order[at] = k;
     }
     return order;
+}
+
+int levelOf(const ChestRules& rules, int slotLevel, int mapLevel, const ChestRandom& random) {
+    if (slotLevel < 1 || std::cmp_greater(slotLevel, rules.levels.size())) {
+        return slotLevel;
+    }
+    const auto& row = rules.levels[static_cast<std::size_t>(slotLevel) - 1];
+    if (mapLevel < 0 || std::cmp_greater_equal(mapLevel, row.size())) {
+        return slotLevel;
+    }
+    const auto& range = row[static_cast<std::size_t>(mapLevel)];
+    return range[0] + static_cast<int>(random(static_cast<std::size_t>(range[1] - range[0]) + 1));
+}
+
+std::optional<CharacterItem> unheldArtifact(const ArtifactRules& artifacts,
+                                            std::span<const std::int32_t> carried,
+                                            const ChestRandom& random) {
+    std::vector<std::int32_t> left;
+    for (std::size_t i = 0; i < artifacts.count; ++i) {
+        const auto number = artifacts.first + static_cast<std::int32_t>(i);
+        if (std::ranges::find(carried, number) == carried.end()) {
+            left.push_back(number);
+        }
+    }
+    if (left.empty()) {
+        return std::nullopt;
+    }
+    return CharacterItem{.number = left[random(left.size())]};
 }
 
 void chargeWand(const ChestRules& rules, CharacterItem& item, const ChestRandom& random) {

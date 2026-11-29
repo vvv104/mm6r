@@ -5,6 +5,9 @@
 #include "mm6r/rules/character.h"
 #include "mm6r/rules/classes.h"
 
+#include <nlohmann/json.hpp>
+
+#include <algorithm>
 #include <array>
 #include <charconv>
 #include <format>
@@ -232,12 +235,43 @@ Bindings characterBindings(const rules::CharacterRules& rules, const data::ItemT
     if (texts.awards != nullptr) {
         for (std::size_t bit = 0; bit < texts.awards->size(); ++bit) {
             if (const auto text = texts.awards->at(bit); !text.empty() && character.hasAward(bit)) {
+                const auto colour = std::ranges::find_if(
+                    texts.awardColours, [bit](const AwardColour& c) { return !c.below || bit < *c.below; });
+                if (colour != texts.awardColours.end()) {
+                    v[std::format("awards.{}.color", awarded)] = colour->colour;
+                }
                 v[std::format("awards.{}", awarded++)] = std::string(text);
             }
         }
     }
     v["awards.count"] = std::format("{}", awarded);
     return [model = std::move(model)](std::string_view path) { return (*model)(path); };
+}
+
+core::Result<std::vector<AwardColour>> parseAwardColours(std::string_view json, std::string_view source) {
+    const auto root = nlohmann::json::parse(json, nullptr, /*allow_exceptions=*/false);
+    const auto colours = root.is_object() ? root.find("colours") : root.end();
+    if (root.is_discarded() || !root.is_object() || colours == root.end() || !colours->is_array() ||
+        colours->empty()) {
+        return core::makeError("a list of colours is required", std::format("{}: colours", source));
+    }
+    std::vector<AwardColour> out;
+    out.reserve(colours->size());
+    for (std::size_t i = 0; i < colours->size(); ++i) {
+        const auto& entry = (*colours)[i];
+        const auto colour = entry.is_object() ? entry.find("colour") : entry.end();
+        const auto below = entry.is_object() ? entry.find("below") : entry.end();
+        const bool last = i + 1 == colours->size();
+        if (!entry.is_object() || colour == entry.end() || !colour->is_string() ||
+            !parseColor(colour->get<std::string>()) || (below == entry.end()) != last ||
+            (below != entry.end() && !below->is_number_unsigned())) {
+            return core::makeError("a colour, and below what number but for the last, is required",
+                                   std::format("{}: colours[{}]", source, i));
+        }
+        out.push_back({.below = last ? std::nullopt : std::optional<std::size_t>(below->get<std::size_t>()),
+                       .colour = colour->get<std::string>()});
+    }
+    return out;
 }
 
 } // namespace mm6r::ui

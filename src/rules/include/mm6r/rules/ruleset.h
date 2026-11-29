@@ -16,6 +16,7 @@
 #include "mm6r/rules/monster_card.h"
 #include "mm6r/rules/movement.h"
 #include "mm6r/rules/new_game.h"
+#include "mm6r/rules/notes.h"
 #include "mm6r/rules/objects.h"
 #include "mm6r/rules/party_creation.h"
 #include "mm6r/rules/portraits.h"
@@ -60,6 +61,7 @@ struct Ruleset {
     HirelingRules hirelings;
     StreetRules street;
     PortraitRules portraits;
+    NoteTabs notes;
     NewGame newGame;
     HousePictures housePictures;
     Journeys journeys;

@@ -145,6 +145,7 @@ Result<Ruleset> loadRuleset(const std::filesystem::path& dir, std::string_view p
                                read(parseHirelingRules, rules.hirelings),
                                read(parseStreetRules, rules.street),
                                read(parsePortraitRules, rules.portraits),
+                               read(parseNoteTabs, rules.notes),
                                read(parseNewGame, rules.newGame),
                                read(parseHousePictures, rules.housePictures),
                                read(parseJourneys, rules.journeys),

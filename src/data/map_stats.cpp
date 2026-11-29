@@ -11,9 +11,23 @@ constexpr std::size_t kNumberColumn = 0;
 constexpr std::size_t kNameColumn = 1;
 constexpr std::size_t kFileColumn = 2;
 constexpr std::size_t kRefillColumn = 5;
+constexpr std::size_t kTreasureColumn = 8;
 
 char lowerAscii(char c) {
     return (c >= 'A' && c <= 'Z') ? static_cast<char>(c - 'A' + 'a') : c;
+}
+
+// The digits a cell begins with as a number; 0 if none.
+int leadingNumber(std::string_view cell) {
+    int value = 0;
+    for (const char c : cell) {
+        if (std::isdigit(static_cast<unsigned char>(c)) == 0) {
+            break;
+        }
+        constexpr int kTen = 10;
+        value = (value * kTen) + (c - '0');
+    }
+    return value;
 }
 
 } // namespace
@@ -26,17 +40,10 @@ MapStats MapStats::parse(const TabTable& table) {
             return std::isdigit(static_cast<unsigned char>(c)) != 0;
         });
         if (isMap) {
-            int days = 0;
-            for (const char c : table.cell(r, kRefillColumn)) {
-                if (std::isdigit(static_cast<unsigned char>(c)) == 0) {
-                    break;
-                }
-                constexpr int kTen = 10;
-                days = (days * kTen) + (c - '0');
-            }
             stats.m_maps.push_back({.name = std::string(table.cell(r, kNameColumn)),
                                     .file = std::string(table.cell(r, kFileColumn)),
-                                    .refillDays = days});
+                                    .refillDays = leadingNumber(table.cell(r, kRefillColumn)),
+                                    .treasureLevel = leadingNumber(table.cell(r, kTreasureColumn))});
         }
     }
     return stats;
@@ -55,6 +62,15 @@ std::optional<int> MapStats::refillDaysOf(std::string_view file) const {
     for (const Map& map : m_maps) {
         if (std::ranges::equal(map.file, file, {}, lowerAscii, lowerAscii)) {
             return map.refillDays;
+        }
+    }
+    return std::nullopt;
+}
+
+std::optional<int> MapStats::treasureLevelOf(std::string_view file) const {
+    for (const Map& map : m_maps) {
+        if (std::ranges::equal(map.file, file, {}, lowerAscii, lowerAscii)) {
+            return map.treasureLevel;
         }
     }
     return std::nullopt;

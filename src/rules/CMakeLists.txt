@@ -33,6 +33,7 @@ mm6r_add_module(rules
         decorations.cpp
         temple.cpp
         spells.cpp
+        notes.cpp
     DEPS
         mm6r::core
         mm6r::data

@@ -45,6 +45,8 @@ struct PortraitRules {
     // A spell learned from a book, a message scroll read (read from the exe).
     int learnSpellFace = 0;
     int readScrollFace = 0;
+    // An item the character has not the skill to wear (read from the exe).
+    int lackSkillFace = 0;
 };
 
 // A character's face: its expression, how long it has shown and is to.

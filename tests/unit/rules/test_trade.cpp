@@ -123,9 +123,11 @@ TEST_CASE("trade: training costs level × multiplier less the discount") {
 
 TEST_CASE("trade: a hall trains with the experience, up to its maximum") {
     const auto rules = mm6Trade();
-    CHECK(mm6r::rules::hallMaximumLevel("Max level = 15") == 15);
-    CHECK(mm6r::rules::hallMaximumLevel("Max Level =100") == 100);
-    CHECK_FALSE(mm6r::rules::hallMaximumLevel("No Max").has_value());
+    // Read from the exe: by house, as 2DEvents.txt notes them ("Max level = 15").
+    CHECK(mm6r::rules::hallMaximumLevel(rules, 79) == 15);
+    CHECK(mm6r::rules::hallMaximumLevel(rules, 84) == 100);
+    CHECK(mm6r::rules::hallMaximumLevel(rules, 82) == 65535); // "No Max"
+    CHECK_FALSE(mm6r::rules::hallMaximumLevel(rules, 1).has_value());
     mm6r::rules::Character c;
     c.level = 2;
     c.experience = 290; // measured: "You need 2710 more experience to train to level 3"

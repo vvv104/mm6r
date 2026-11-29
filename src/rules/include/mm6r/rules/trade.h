@@ -59,6 +59,8 @@ struct TradeRules {
     std::int64_t trainingExperience = 0;
     // Training costs this, by the tier of the class, × the multiplier × the level.
     std::array<int, 3> trainingCostByTier{};
+    // The level each hall trains up to, by house (read from the exe).
+    std::map<std::uint32_t, int> hallMaximumLevels;
     int skillPointsBase = 0;
     int skillPointsPerLevels = 1;
     // A teacher makes a skill Expert from this level on, for `expertCost` or
@@ -155,9 +157,8 @@ struct TradeRules {
 // What a teacher asks to make `skill` Expert; nullopt if not known.
 [[nodiscard]] std::optional<int> expertCost(const TradeRules& rules, std::string_view skill) noexcept;
 
-// The level a hall trains up to, from the note of its row in 2DEvents.txt
-// ("Max level = 15"); nullopt for none ("No Max") or a note without a number.
-[[nodiscard]] std::optional<int> hallMaximumLevel(std::string_view note);
+// The level the hall `house` trains up to; nullopt for a house not listed.
+[[nodiscard]] std::optional<int> hallMaximumLevel(const TradeRules& rules, std::uint32_t house);
 
 // What a hall offers a character: training to `level` for `cost`, or not
 // yet (`missingExperience` more needed), or no more (at the hall's maximum).

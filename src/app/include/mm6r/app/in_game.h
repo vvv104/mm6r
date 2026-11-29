@@ -38,6 +38,7 @@
 #include "mm6r/rules/journeys.h"
 #include "mm6r/rules/movement.h"
 #include "mm6r/rules/new_game.h"
+#include "mm6r/rules/notes.h"
 #include "mm6r/rules/portraits.h"
 #include "mm6r/rules/quick_reference.h"
 #include "mm6r/rules/rest.h"
@@ -128,6 +129,7 @@ public:
     void setStreet(const rules::StreetRules& street);
     // The expressions of the characters' faces (rules/portraits.h).
     void setPortraits(const rules::PortraitRules& portraits) { m_portraits = portraits; }
+    void setNoteTabs(const rules::NoteTabs& notes) { m_noteTabs = notes; }
     // What decorations hold (barrels, cauldrons: rules::DecorationContents).
     void setDecorationContents(rules::DecorationContents contents) {
         m_world.setDecorationContents(std::move(contents));
@@ -478,6 +480,7 @@ private:
     rules::HirelingRules m_hirelings;
     rules::StreetRules m_street;
     rules::PortraitRules m_portraits;
+    rules::NoteTabs m_noteTabs; // the notes under each tab of the book
     std::array<rules::FaceState, 4> m_faces{};
     double m_faceTicks = 0.0; // of 1/128 s not yet stepped
     std::mt19937 m_faceRandom{std::random_device{}()};
@@ -532,8 +535,9 @@ private:
     std::string m_startMap;
     int m_loadStage = 0;
     std::optional<LoadingLayout> m_loadingLayout;
-    std::optional<ui::PaperDoll> m_paperDoll; // ui/paper_doll.json
-    bool m_ringView = false;                  // the doll shows the rings (the magnifier)
+    std::optional<ui::PaperDoll> m_paperDoll;    // ui/paper_doll.json
+    std::vector<ui::AwardColour> m_awardColours; // ui/awards.json
+    bool m_ringView = false;                     // the doll shows the rings (the magnifier)
     std::unique_ptr<LoadingScreen> m_loading;
     // A stage of loading the fresh game's map; done when the loading screen has finished.
     core::Result<void> loadStart(float seconds);

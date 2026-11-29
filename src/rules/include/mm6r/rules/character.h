@@ -14,6 +14,7 @@
 
 namespace mm6r::data {
 class ItemTable;
+struct Item;
 struct SavedCharacter;
 } // namespace mm6r::data
 
@@ -142,6 +143,12 @@ struct EffectSummary {
 // Whether `character` may learn the skill `key` (read from the exe): its
 // class can have it and it has it not yet.
 [[nodiscard]] bool canLearn(const Character& character, const CharacterRules& rules, std::string_view key);
+
+// Whether `character` has the skill to wear `item` (read from the exe): an
+// item whose skill group names a skill of `rules` needs it; others (Club,
+// Misc) need none.
+[[nodiscard]] bool hasSkillFor(const Character& character, const CharacterRules& rules,
+                               const data::Item& item);
 
 // The next of `characters` after `from`, left to right and round again to
 // the leftmost, that can act; `from` itself if no other can and it can;

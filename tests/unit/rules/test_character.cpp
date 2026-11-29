@@ -270,6 +270,26 @@ TEST_CASE("canLearn: a skill the class can have and the character has not yet, r
     CHECK_FALSE(mm6r::rules::canLearn(c, rules, "nothing"));
 }
 
+TEST_CASE("hasSkillFor: an item of a skill's group needs the skill, read from the exe") {
+    const auto rules = mm6Rules();
+    auto c = paladin(rules, {});
+    const auto item = [](std::uint32_t number, const char* group) {
+        mm6r::data::Item made;
+        made.number = number;
+        made.skillGroup = group;
+        return made;
+    };
+    const auto sword = item(1, "Sword");
+    const auto club = item(58, "Club");
+    const auto ring = item(137, "Misc");
+    c.skills.at(static_cast<std::size_t>(rules.skillIndex("sword"))) = {};
+    CHECK_FALSE(mm6r::rules::hasSkillFor(c, rules, sword));
+    CHECK(mm6r::rules::hasSkillFor(c, rules, club));
+    CHECK(mm6r::rules::hasSkillFor(c, rules, ring));
+    learn(rules, c, "sword", 1, Mastery::Basic);
+    CHECK(mm6r::rules::hasSkillFor(c, rules, sword));
+}
+
 TEST_CASE("collectEffects: an artifact worn adds and takes away by its number, read from the exe") {
     const auto rules = mm6Rules();
     const auto items = testItems();

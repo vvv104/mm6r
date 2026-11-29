@@ -1,0 +1,6 @@
+{
+  "colours": [
+    {"below": 8, "colour": "#F86CA0"}, {"below": 32, "colour": "#70DCF8"}, {"below": 37, "colour": "#C0C0F0"},
+    {"below": 64, "colour": "#40F460"}, {"below": 81, "colour": "#E8F460"}, {"colour": "#F0FCC0"}
+  ]
+}

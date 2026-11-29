@@ -6,7 +6,9 @@
 
 #include <array>
 #include <optional>
+#include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace mm6r::data {
@@ -21,14 +23,25 @@ struct CharacterRules;
 
 namespace mm6r::ui {
 
+// The colour of an award's line by its number (read from the exe;
+// ui/awards.json): the first whose `below` is above the number, the last
+// (no `below`) for the rest.
+struct AwardColour {
+    std::optional<std::size_t> below;
+    std::string colour; // "#RRGGBB"
+};
+[[nodiscard]] core::Result<std::vector<AwardColour>> parseAwardColours(std::string_view json,
+                                                                       std::string_view source);
+
 // The texts a character window reads from the player's data.
 struct CharacterTexts {
-    const data::NumberedText* global = nullptr; // GLOBAL.TXT
-    std::vector<std::string> classNames;        // Class.txt, by its row from 0 (Knight)
-    const Strings* strings = nullptr;           // our own (N/A)
-    const data::NumberedText* awards = nullptr; // Awards.txt
-    const PaperDoll* doll = nullptr;            // how the doll is drawn
-    bool ringView = false;                      // the doll shows the rings
+    const data::NumberedText* global = nullptr;  // GLOBAL.TXT
+    std::vector<std::string> classNames;         // Class.txt, by its row from 0 (Knight)
+    const Strings* strings = nullptr;            // our own (N/A)
+    const data::NumberedText* awards = nullptr;  // Awards.txt
+    const PaperDoll* doll = nullptr;             // how the doll is drawn
+    bool ringView = false;                       // the doll shows the rings
+    std::span<const AwardColour> awardColours{}; // the colours of the awards' lines
 };
 
 // The bindings of the character window (06, 08) for `character` in `year`:

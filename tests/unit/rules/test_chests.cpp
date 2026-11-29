@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <array>
 #include <cstddef>
+#include <cstdint>
 #include <filesystem>
 #include <ostream>
 #include <utility>
@@ -74,6 +75,32 @@ TEST_CASE("chests: the order of the cells tried, as the exe makes it") {
     for (std::size_t i = 0; i < sorted.size(); ++i) {
         CHECK(sorted[i] == i);
     }
+}
+
+TEST_CASE("chests: a random slot's level by the map's treasure level, as the exe") {
+    const auto rules = mm6Chests();
+    REQUIRE(rules.levels.size() == 7);
+    // A level 1 slot is 1 anywhere; level 3 in a map of level 0 is 1 or 2,
+    // in one of level 6 a 3; level 7 is past the levels of items (an artifact).
+    CHECK(mm6r::rules::levelOf(rules, 1, 6, rolls({0})) == 1);
+    CHECK(mm6r::rules::levelOf(rules, 3, 0, rolls({0})) == 1);
+    CHECK(mm6r::rules::levelOf(rules, 3, 0, rolls({1})) == 2);
+    CHECK(mm6r::rules::levelOf(rules, 3, 6, rolls({0})) == 3);
+    CHECK(mm6r::rules::levelOf(rules, 6, 6, rolls({0})) == 6);
+    CHECK(mm6r::rules::levelOf(rules, 7, 0, rolls({0})) == 7);
+    // Past the table, the slot's own level.
+    CHECK(mm6r::rules::levelOf(rules, 3, 9, rolls({})) == 3);
+    CHECK(mm6r::rules::levelOf(ChestRules{}, 4, 2, rolls({})) == 4);
+}
+
+TEST_CASE("chests: an artifact none of the party carries") {
+    const mm6r::rules::ArtifactRules artifacts{.level = 6, .chance = 5, .first = 400, .count = 3, .most = 3};
+    const std::array<std::int32_t, 3> carried{401, 7, 0};
+    // Left are 400 and 402; the second picked.
+    const auto item = mm6r::rules::unheldArtifact(artifacts, carried, rolls({1}));
+    CHECK(item.value_or(mm6r::rules::CharacterItem{}).number == 402);
+    const std::array<std::int32_t, 3> all{400, 401, 402};
+    CHECK_FALSE(mm6r::rules::unheldArtifact(artifacts, all, rolls({})).has_value());
 }
 
 TEST_CASE("chests: a wand without charges gets them") {

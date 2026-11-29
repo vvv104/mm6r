@@ -318,6 +318,15 @@ bool canLearn(const Character& character, const CharacterRules& rules, std::stri
     return at >= character.skills.size() || character.skills[at].mastery == Mastery::None;
 }
 
+bool hasSkillFor(const Character& character, const CharacterRules& rules, const data::Item& item) {
+    const auto* skill = skillOf(rules, item);
+    if (skill == nullptr) {
+        return true;
+    }
+    const auto index = static_cast<std::size_t>(skill - rules.skills.data());
+    return index < character.skills.size() && character.skills[index].mastery != Mastery::None;
+}
+
 std::optional<std::size_t> nextAble(std::span<const Character> characters, const CharacterRules& rules,
                                     std::size_t from) {
     const std::size_t count = characters.size();
