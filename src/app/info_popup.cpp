@@ -1,5 +1,6 @@
 #include "mm6r/app/info_popup.h"
 
+#include "mm6r/assets/indoor_sprites.h"
 #include "mm6r/ui/coloured_text.h"
 
 #include <algorithm>
@@ -55,6 +56,13 @@ constexpr u32 kBrokenTint = 0xFF0000FF; // only the red of its colours (the exe'
 // face 24 in, its mask (FACEMASK) 22 in; the lines from 120, 22, "Active
 // Spells" at 14, 114, the spells from 52, 134.
 constexpr float kFrameWidth = 640.0f;
+// A monster's card (read from the exe): its size, its picture's room inside
+// the frame (12 from its left and top, 14 from its right and bottom), the
+// top of its picture before its family's lift, its ticks to a second.
+constexpr Vec2 kMonsterSize{256.0f, 256.0f};
+constexpr float kMonsterRoomRight = 14.0f;
+constexpr float kMonsterPictureTop = 50.0f;
+constexpr double kMonsterTicksPerSecond = 128.0;
 constexpr Vec2 kCharacterAt{38.0f, 60.0f};
 constexpr float kCharacterWidth = 400.0f;
 constexpr float kCharacterHeight = 162.0f;
@@ -232,6 +240,73 @@ void InfoPopup::drawIcon(render::Canvas& canvas, const std::string& name, Vec2 a
                              .uvMin = Vec2(0.0f),
                              .uvMax = Vec2(1.0f)}};
     canvas.draw(*texture, quads);
+}
+
+const render::Texture* InfoPopup::sprite(const std::string& name, int palette) {
+    const auto key = std::pair(name, palette);
+    auto found = m_sprites.find(key);
+    if (found == m_sprites.end()) {
+        auto image = m_catalog->sprite(name, palette);
+        found = m_sprites
+                    .emplace(key, image ? render::Texture(image.value(), render::Texture::Filter::Point)
+                                        : render::Texture())
+                    .first;
+    }
+    return found->second.valid() ? &found->second : nullptr;
+}
+
+void InfoPopup::drawMonster(render::Canvas& canvas, IVec2 viewport, Vec2 pointer, const MonsterCard& card) {
+    const float scale = static_cast<float>(viewport.y) / kFrameHeight;
+    if (scale <= 0.0f) {
+        return;
+    }
+    const Vec2 screen(static_cast<float>(viewport.x) / scale, kFrameHeight);
+    const Vec2 at = placed(pointer / scale, screen, kMonsterSize, kItemTop);
+    drawFrame(canvas, at, kMonsterSize, scale);
+    // The picture of its pose (the front of it), in the middle of the card's
+    // width, its top 50 down and its family's lift, cut to its room.
+    const auto& frames = m_catalog->frames();
+    const auto* kind = m_catalog->monsters().byId(card.kind);
+    const auto group = kind != nullptr ? frames.findGroup(kind->sprite(card.pose)) : std::nullopt;
+    if (group) {
+        const auto image =
+            assets::spriteImage(frames, *group, static_cast<double>(card.ticks) / kMonsterTicksPerSecond, 0);
+        if (const auto* texture = image.sprite.empty() ? nullptr : sprite(image.sprite, image.paletteId)) {
+            const Vec2 size(static_cast<float>(texture->size().x), static_cast<float>(texture->size().y));
+            const Vec2 low = at + Vec2(kInside);
+            const Vec2 high = at + kMonsterSize - Vec2(kMonsterRoomRight);
+            const Vec2 to(at.x + std::floor((kMonsterSize.x - size.x) / 2.0f),
+                          at.y + kMonsterPictureTop + static_cast<float>(card.lift));
+            const Vec2 from(std::max(low.x, to.x), std::max(low.y, to.y));
+            const Vec2 till(std::min(high.x, to.x + size.x), std::min(high.y, to.y + size.y));
+            if (till.x > from.x && till.y > from.y) {
+                Vec2 uvMin = (from - to) / size;
+                Vec2 uvMax = (till - to) / size;
+                if (image.mirrored) {
+                    uvMin.x = 1.0f - uvMin.x;
+                    uvMax.x = 1.0f - uvMax.x;
+                }
+                const std::array quads{render::Canvas::Quad{
+                    .position = {std::round(from.x * scale), std::round(from.y * scale)},
+                    .size = {std::round((till.x - from.x) * scale), std::round((till.y - from.y) * scale)},
+                    .uvMin = uvMin,
+                    .uvMax = uvMax}};
+                canvas.draw(*texture, quads);
+            }
+        }
+    }
+    // The name in the middle of the width at its top, the hit points so at
+    // its bottom (the exe's).
+    const float inside = kMonsterSize.x;
+    const float nameWidth = m_title.atlas.width(card.name, 1.0f);
+    write(canvas, m_title, card.name, at + Vec2(std::floor((inside - nameWidth) / 2.0f), kTitleTop), inside,
+          scale, kTitleInk);
+    if (card.hitPoints) {
+        const float width = m_notes.atlas.width(*card.hitPoints, 1.0f);
+        const float top = kMonsterSize.y - static_cast<float>(m_notes.atlas.height()) - kInside;
+        write(canvas, m_notes, *card.hitPoints, at + Vec2(std::floor((inside - width) / 2.0f), top), inside,
+              scale, kTextInk);
+    }
 }
 
 const render::Texture* InfoPopup::icon(const std::string& name) {

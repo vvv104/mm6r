@@ -3,12 +3,14 @@
 #include "mm6r/assets/asset_catalog.h"
 #include "mm6r/assets/font_atlas.h"
 #include "mm6r/core/types.h"
+#include "mm6r/data/object_lists.h"
 #include "mm6r/render/canvas.h"
 #include "mm6r/render/texture.h"
 #include "mm6r/ui/character_card.h"
 #include "mm6r/ui/item_card.h"
 #include "mm6r/ui/label_info.h"
 
+#include <cstdint>
 #include <map>
 #include <memory>
 #include <optional>
@@ -17,6 +19,19 @@
 #include <utility>
 
 namespace mm6r::app {
+
+// What the card of a monster shows (06, read from the exe): its name (or
+// that of one of the street), its picture in the pose it is in (`ticks`,
+// 1/128 s, into it; MonsterMotion), lifted by its family's lift, and its
+// hit points when the party may see them.
+struct MonsterCard {
+    std::string name;
+    std::uint32_t kind = 0; // 1-based id in dmonlist.bin
+    data::MonsterPose pose = data::MonsterPose::Standing;
+    int ticks = 0;
+    int lift = 0;
+    std::optional<std::string> hitPoints; // the line "Hit Points: n"
+};
 
 // The window a right click held shows (06-ui-overlay.md): the original's
 // frame (its stone `parchment` in tiles, its corners and edges) of a size
@@ -38,6 +53,8 @@ public:
     // What a label of the character window tells, below the pointer (above it
     // where it would leave the screen).
     void drawLabel(render::Canvas& canvas, IVec2 viewport, Vec2 pointer, const ui::LabelInfo& info);
+    // The card of a monster by the pointer, where the exe puts it.
+    void drawMonster(render::Canvas& canvas, IVec2 viewport, Vec2 pointer, const MonsterCard& card);
 
 private:
     struct Font {
@@ -56,6 +73,8 @@ private:
     [[nodiscard]] static Vec2 placed(Vec2 mouse, Vec2 screen, Vec2 size, float top);
 
     const render::Texture* icon(const std::string& name);
+    // A sprite of sprites.lod in a palette (0: its own), mirrored or not.
+    const render::Texture* sprite(const std::string& name, int palette);
     // The frame at `at` of `size` (the original's pixels) at `scale`.
     void drawFrame(render::Canvas& canvas, Vec2 at, Vec2 size, float scale);
     // `text` from `at` (the original's pixels), each line no wider than
@@ -67,12 +86,13 @@ private:
     void drawIcon(render::Canvas& canvas, const std::string& name, Vec2 at, float scale);
 
     const assets::AssetCatalog* m_catalog;
-    Font m_title;                                                // arrus
-    Font m_lines;                                                // comic
-    Font m_notes;                                                // smallnum
-    Font m_text;                                                 // lucida: a note's
-    Font m_heading;                                              // create: a label's title
-    std::map<std::string, render::Texture, std::less<>> m_icons; // an empty one for a name not found
+    Font m_title;                                                     // arrus
+    Font m_lines;                                                     // comic
+    Font m_notes;                                                     // smallnum
+    Font m_text;                                                      // lucida: a note's
+    Font m_heading;                                                   // create: a label's title
+    std::map<std::string, render::Texture, std::less<>> m_icons;      // an empty one for a name not found
+    std::map<std::pair<std::string, int>, render::Texture> m_sprites; // likewise, by name and palette
 };
 
 } // namespace mm6r::app

@@ -95,6 +95,8 @@ add_executable(mm6r_tests
     unit/rules/test_appraisal.cpp
     unit/rules/test_chests.cpp
     unit/rules/test_harm.cpp
+    unit/rules/test_monster_card.cpp
+    unit/app/test_monster_motion.cpp
     unit/rules/test_quick_reference.cpp
     unit/rules/test_rest.cpp
     unit/rules/test_treasure_gold.cpp

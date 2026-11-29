@@ -13,6 +13,7 @@
 #include "mm6r/rules/house_pictures.h"
 #include "mm6r/rules/item_generation.h"
 #include "mm6r/rules/journeys.h"
+#include "mm6r/rules/monster_card.h"
 #include "mm6r/rules/movement.h"
 #include "mm6r/rules/new_game.h"
 #include "mm6r/rules/party_creation.h"
@@ -52,6 +53,7 @@ struct Ruleset {
     TreasureGold treasureGold;
     DecorationContents decorationContents;
     QuickReferenceRules quickReference;
+    MonsterCardRules monsterCard;
     TavernRules tavern;
     HirelingRules hirelings;
     StreetRules street;

@@ -11,6 +11,7 @@ mm6r_add_module(app
         house_screen.cpp
         in_game.cpp
         minimap.cpp
+        monster_motion.cpp
         clock_dial.cpp
         book_window.cpp
         screen.cpp

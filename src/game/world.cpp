@@ -1333,7 +1333,8 @@ World::Pointed World::pointed(Vec3 eye, Vec3 direction, float reach) const {
                 .house = std::nullopt,
                 .monster = target.monster.has_value(),
                 .content = std::nullopt,
-                .event = std::nullopt};
+                .event = std::nullopt,
+                .item = target.item};
     if (target.item) {
         const auto* item = m_maps->items().find(m_ground[*target.item].item);
         if (item != nullptr && !item->name.empty()) {

@@ -18,7 +18,8 @@ namespace mm6r::data {
 // verified on the initial states of all 52 MM6 maps (03-data-formats.md):
 //
 //   header, 883 bytes (zero in every initial state)
-//   u32 count, monsters, 548 bytes each: +0 char[32] name, +0x34 u8 monster
+//   u32 count, monsters, 548 bytes each: +0 char[32] name, +0x28 i16 hit
+//     points (read from the exe), +0x34 u8 monster
 //     kind (1-based id in dmonlist.bin), +0x78 u16 radius, height, speed,
 //     +0x7E 3 x i16 position, +0x84 3 x i16 velocity, +0x8A u16 yaw,
 //     +0x8E i16 sector, +0x92 3 x i16 start position
@@ -44,6 +45,7 @@ namespace mm6r::data {
 
 struct DlvMonster {
     std::string name;
+    std::int16_t hitPoints = 0;
     std::uint8_t kind = 0; // 1-based id in dmonlist.bin
     std::uint16_t radius = 0;
     std::uint16_t height = 0;

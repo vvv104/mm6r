@@ -248,6 +248,7 @@ int run(int argc, char** argv) {
             game.setChests(rules.chests);
             game.setAppraisal(rules.appraisal);
             game.setQuickReference(rules.quickReference);
+            game.setMonsterCard(rules.monsterCard);
             game.setTavern(rules.tavern);
             game.setHirelings(rules.hirelings);
             game.setStreet(rules.street);

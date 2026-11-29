@@ -1011,6 +1011,19 @@ TEST_CASE("World sets off a long timer without an interval as the party arrives,
     CHECK(said() == std::vector<std::string>{"Full again"});
 }
 
+TEST_CASE("game: the monsters of New Sorpigal have their hit points in its state" *
+          doctest::skip(!mm6r::test::hasData())) {
+    const auto maps = mm6r::game::LodMapSource::open(*mm6r::test::dataPath());
+    REQUIRE(maps.ok());
+    World world(maps.value(), kTravel);
+    REQUIRE(world.enterAtStart("OutE3.Odm").ok());
+    const auto monsters = world.monsters();
+    REQUIRE_FALSE(monsters.empty());
+    for (const auto& monster : monsters) {
+        CHECK(monster.hitPoints > 0);
+    }
+}
+
 TEST_CASE("game: the timers of New Sorpigal are set as it loads" * doctest::skip(!mm6r::test::hasData())) {
     const auto maps = mm6r::game::LodMapSource::open(*mm6r::test::dataPath());
     REQUIRE(maps.ok());
@@ -1102,6 +1115,7 @@ TEST_CASE("World picks up the items on the ground and takes the items of a chest
     const Vec3 eye(600.0f, 0.0f, 170.0f); // at the height of the eyes, the bow at the feet
     const Vec3 west(-1.0f, 0.0f, 0.0f);
     CHECK(world.hint(eye, west, 1000.0f) == "Longbow");
+    CHECK(world.pointed(eye, west, 1000.0f).item == std::optional<std::size_t>(0));
     // Far off it is named only where the ray meets the bow itself, not the
     // column above it that the feet's reach gives.
     CHECK_FALSE(world.hint(eye, west, 100.0f).has_value());

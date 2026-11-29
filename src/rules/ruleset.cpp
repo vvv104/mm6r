@@ -139,6 +139,7 @@ Result<Ruleset> loadRuleset(const std::filesystem::path& dir, std::string_view p
                                read(parseTreasureGold, rules.treasureGold),
                                read(parseDecorationContents, rules.decorationContents),
                                read(parseQuickReference, rules.quickReference),
+                               read(parseMonsterCard, rules.monsterCard),
                                read(parseTavernRules, rules.tavern),
                                read(parseHirelingRules, rules.hirelings),
                                read(parseStreetRules, rules.street),

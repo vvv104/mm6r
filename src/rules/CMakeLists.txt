@@ -25,6 +25,7 @@ mm6r_add_module(rules
         appraisal.cpp
         chests.cpp
         harm.cpp
+        monster_card.cpp
         quick_reference.cpp
         rest.cpp
         treasure_gold.cpp

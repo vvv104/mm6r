@@ -61,6 +61,9 @@
                               {"profession": 2, "equip": ["Armor", "Shield", "Helm", "Belt", "Cloak", "Gauntlets", "Boots"]},
                               {"profession": 3, "equip": ["Boots", "Ring", "Amulet", "WeaponW", "Herb", "Bottle", "Sscroll",
                                                           "Book", "Mscroll", "Gold", "N / A"]}]},
+  "monsterCard": {"kindsPerFamily": 3, "hitPointsItem": 435, "attackPercent": 30,
+                  "firstFidget": 128, "firstFidgetSpread": 256, "stand": 128, "standSpread": 128,
+                  "familyLift": [-40, -30, -20, 0, -30, 0, -30, 0, -60, 0, 0, 0, -60, -100, -30, -30, 0, 0, 0, -20, 0, 0, -120, 0, 0, -20, 0, -50, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, -30, -50, 0, 0, 0, -30, 0, 0, 0, 0, 0, -20, 0, -20, 0, 30, 0, 0, 0, 0]},
   "decorationContents": {
     "firstEvent": 400, "firstVariable": 75, "slots": 124,
     "kinds": [

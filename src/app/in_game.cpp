@@ -1385,13 +1385,73 @@ InGame::Inspected InGame::inspectedItem() {
                     .mustAct = false};
         }
     }
+    // An item on the ground in the view of the world, however far (the exe's).
+    if (!m_characterOpen && !m_bookOpen && m_rest == Rest::Closed && !m_quickReferenceOpen && !m_menu &&
+        m_world.house() == nullptr) {
+        const auto world = m_world.pointed(m_camera.position, pointed(), m_movement.reach);
+        const auto ground = m_world.groundItems();
+        if (world.item && *world.item < ground.size()) {
+            m_inspectedGoods = rules::CharacterItem{.number = ground[*world.item].item};
+            return {.item = &*m_inspectedGoods, .appraised = false, .mustAct = false};
+        }
+    }
     return {};
 }
 
-void InGame::stepInspect() {
+bool InGame::inspectMonster(float seconds) {
+    // A monster's sprite before what else is under the pointer (the exe's).
+    if (!m_view) {
+        return false;
+    }
+    const Vec3 direction = pointed();
+    const auto world = m_world.pointed(m_camera.position, direction, m_movement.reach);
+    const auto sprite = m_view->spriteAt(m_camera.position, direction);
+    if (!sprite || sprite->sprite->kind != assets::SpritePlacement::Kind::Monster ||
+        (sprite->distance >= world.distance && !world.monster)) {
+        return false;
+    }
+    const auto monsters = m_world.monsters();
+    if (sprite->sprite->monster >= monsters.size()) {
+        return false;
+    }
+    const auto& monster = monsters[sprite->sprite->monster];
+    // Its name, or one of the street's as their hint says it.
+    const auto* person = m_world.streetPerson(sprite->sprite->monster);
+    MonsterCard card{.name = person != nullptr ? personHint(person->person) : monster.name,
+                     .kind = monster.kind,
+                     .pose = data::MonsterPose::Standing,
+                     .ticks = 0,
+                     .lift = m_monsterCard.liftOf(monster.kind),
+                     .hitPoints = std::nullopt};
+    // Each pose as long as its animation: its frame time, eight ticks to a unit.
+    constexpr int kTicksPerFrameUnit = 8;
+    const auto* kind = m_catalog->monsters().byId(monster.kind);
+    const MonsterMotion::Length length = [this, kind](data::MonsterPose pose) {
+        const auto& frames = m_catalog->frames();
+        const auto group = kind != nullptr ? frames.findGroup(kind->sprite(pose)) : std::nullopt;
+        const auto run = group ? frames.group(*group) : std::span<const data::SpriteFrame>{};
+        return run.empty() ? 0 : run.front().totalTime * kTicksPerFrameUnit;
+    };
+    constexpr double kTicksPerSecond = 128.0;
+    m_monsterMotion.show(monster.kind, m_cardRandom);
+    m_monsterMotion.advance(static_cast<int>(std::lround(static_cast<double>(seconds) * kTicksPerSecond)),
+                            length, m_cardRandom);
+    card.pose = m_monsterMotion.pose();
+    card.ticks = m_monsterMotion.ticks();
+    // Its hit points while the party carries the item that shows them:
+    // "Hit Points: n" (GLOBAL.TXT, as the exe writes it).
+    if (m_monsterCard.hitPointsItem != 0 && m_world.carries(m_monsterCard.hitPointsItem)) {
+        card.hitPoints = std::format("{}: {}", m_maps->text().at(kHitPointsText), monster.hitPoints);
+    }
+    m_inspectedMonster = std::move(card);
+    return true;
+}
+
+void InGame::stepInspect(float seconds) {
     m_inspectedCard.reset();
     m_inspectedCharacter.reset();
     m_inspectedLabel.reset();
+    m_inspectedMonster.reset();
     m_inspectedNote.clear();
     if (!m_inspecting) {
         return;
@@ -1434,6 +1494,10 @@ void InGame::stepInspect() {
             effects.condition ? rules::conditionSeverity(m_quickReference, *effects.condition)
                               : std::string(),
             facePicture(*portrait));
+        return;
+    }
+    // In the world: a monster, else an item on the ground (the exe's).
+    if (worldView && !m_menu && inspectMonster(seconds)) {
         return;
     }
     const auto inspected = inspectedItem();
@@ -4143,7 +4207,7 @@ core::Result<void> InGame::update(float seconds) {
     m_world.setPaused(game::World::Pause::Window, m_characterOpen || m_bookOpen || m_rest != Rest::Closed ||
                                                       m_quickReferenceOpen || m_menu ||
                                                       m_world.openedChest() != nullptr || m_inspecting);
-    stepInspect();
+    stepInspect(seconds);
     stepRest(seconds);
     // Action acts on what the pointer (in free look, the cross) is on; the
     // casts at it wait for the spells (M8): their presses are let go.
@@ -4525,6 +4589,8 @@ void InGame::draw(IVec2 viewport, IVec2 origin) {
             m_infoPopup->drawCharacter(*m_canvas, viewport, *m_inspectedCharacter);
         } else if (m_inspectedLabel) {
             m_infoPopup->drawLabel(*m_canvas, viewport, m_pointer, *m_inspectedLabel);
+        } else if (m_inspectedMonster) {
+            m_infoPopup->drawMonster(*m_canvas, viewport, m_pointer, *m_inspectedMonster);
         } else if (m_inspectedCard) {
             m_infoPopup->drawItem(*m_canvas, viewport, m_pointer, *m_inspectedCard);
         } else if (!m_inspectedNote.empty()) {

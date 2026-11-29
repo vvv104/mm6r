@@ -10,6 +10,7 @@
 #include "mm6r/app/house_screen.h"
 #include "mm6r/app/info_popup.h"
 #include "mm6r/app/minimap.h"
+#include "mm6r/app/monster_motion.h"
 #include "mm6r/app/shop_view.h"
 #include "mm6r/assets/asset_catalog.h"
 #include "mm6r/core/result.h"
@@ -95,6 +96,11 @@ public:
     void setAppraisal(const rules::AppraisalRules& rules) { m_appraisal = rules; }
     // The Quick Reference window's colours (rules/quick_reference.h).
     void setQuickReference(rules::QuickReferenceRules rules) { m_quickReference = std::move(rules); }
+    // What a monster's card shows and how it moves (rules/monster_card.h).
+    void setMonsterCard(const rules::MonsterCardRules& rules) {
+        m_monsterCard = rules;
+        m_monsterMotion = MonsterMotion(rules);
+    }
     // What hurts and heals the characters by itself (rules/harm.h, 08).
     void setHarm(rules::HarmRules harm) { m_harm = std::move(harm); }
     // Resting (rules/rest.h): the rest window (06).
@@ -375,6 +381,10 @@ private:
     std::optional<ui::ItemCard> m_inspectedCard;
     std::optional<ui::CharacterCard> m_inspectedCharacter; // a portrait's
     std::optional<ui::LabelInfo> m_inspectedLabel;         // a label's of the character window
+    std::optional<MonsterCard> m_inspectedMonster;         // a monster's in the world
+    rules::MonsterCardRules m_monsterCard;
+    MonsterMotion m_monsterMotion{rules::MonsterCardRules{}};
+    std::mt19937 m_cardRandom{std::random_device{}()};
     std::string m_tip; // what the button of a window under the pointer does
     // What the button of an open window under the pointer does, with the key
     // bound to it: "Inventory (I)"; empty if none.
@@ -544,8 +554,11 @@ private:
     Inspected inspectedItem();
     std::optional<rules::CharacterItem> m_inspectedGoods; // a copy of the goods looked at
     // What is under the pointer while a right click is held: an item's card,
-    // the item identified or repaired by the selected character if they can.
-    void stepInspect();
+    // the item identified or repaired by the selected character if they can;
+    // a monster's card, moving on by `seconds`.
+    void stepInspect(float seconds);
+    // The card of the monster under the pointer in the world; false if none.
+    bool inspectMonster(float seconds);
     // Handles `event` while the character window is open.
     bool handleCharacterWindow(const platform::Event& event);
     // The book open: Escape or a click off its pages (on its cover or off the

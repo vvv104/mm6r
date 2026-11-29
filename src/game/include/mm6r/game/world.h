@@ -207,6 +207,7 @@ public:
         bool monster = false;                 // a monster's column met first: its sprite says what
         std::optional<std::uint32_t> content; // a decoration holding something: its event (decorationEvent)
         std::optional<std::uint16_t> event;   // the map's event clicking it runs
+        std::optional<std::size_t> item;      // an item on the ground: its place in groundItems
     };
     // What event `event` of the current map's script says it did, once the
     // party knows (the user's design): the message it shows last before it
@@ -259,6 +260,8 @@ public:
         std::size_t sector = 0;
     };
     [[nodiscard]] std::span<const GroundItem> groundItems() const noexcept { return m_ground; }
+    // The monsters of the current map, as its state has them.
+    [[nodiscard]] std::span<const data::DlvMonster> monsters() const;
     // Counts every change of groundItems (a map loaded, an item picked up).
     [[nodiscard]] std::uint32_t groundChanges() const noexcept { return m_groundChanges; }
     // What the party has picked up and taken from chests that went into no
@@ -670,7 +673,6 @@ private:
     // ChangeEvent: what the decoration whose event runs holds from now on.
     void changeDecorationEvent(std::uint32_t event);
     // The monsters of the map's state.
-    [[nodiscard]] std::span<const data::DlvMonster> monsters() const;
     void makeStreetPeople();
     [[nodiscard]] static data::House wayOut() {
         data::House house;

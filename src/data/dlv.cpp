@@ -31,6 +31,7 @@ T fieldAt(std::span<const std::byte> record, std::size_t offset) {
 // The fields of a monster record that are understood (see dlv.h).
 void decodeMonster(DlvMonster& monster) {
     const std::span<const std::byte> r(monster.raw);
+    monster.hitPoints = fieldAt<std::int16_t>(r, 0x28);
     monster.kind = fieldAt<std::uint8_t>(r, 0x34);
     monster.radius = fieldAt<std::uint16_t>(r, 0x78);
     monster.height = fieldAt<std::uint16_t>(r, 0x7A);

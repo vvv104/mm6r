@@ -34,6 +34,7 @@ DlvMap sampleState() {
     map.monsters.resize(1);
     map.monsters[0].name = "Lord Tantalus";
     map.monsters[0].raw[100] = std::byte{7};
+    map.monsters[0].hitPoints = 120;
     map.monsters[0].kind = 96;
     map.monsters[0].radius = 40;
     map.monsters[0].height = 180;
@@ -103,6 +104,7 @@ TEST_CASE("parseDlv reads monsters, objects, chests and doors") {
     REQUIRE(map.monsters.size() == 1);
     CHECK(map.monsters[0].name == "Lord Tantalus");
     CHECK(map.monsters[0].raw[100] == std::byte{7});
+    CHECK(map.monsters[0].hitPoints == 120);
     CHECK(map.monsters[0].kind == 96);
     CHECK(map.monsters[0].radius == 40);
     CHECK(map.monsters[0].height == 180);
