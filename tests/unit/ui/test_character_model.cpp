@@ -14,6 +14,7 @@
 #include <iterator>
 #include <ostream>
 #include <string>
+#include <vector>
 
 using mm6r::rules::Character;
 using mm6r::rules::Statistic;
@@ -152,6 +153,39 @@ TEST_CASE("the layouts of ui/layouts read") {
     }
     CHECK(read > 0);
     CHECK(mm6r::ui::Strings::load(MM6R_LANG_DIR "/en.json").ok());
+}
+
+namespace {
+
+void dollNodes(const mm6r::ui::Node& node, std::vector<const mm6r::ui::Node*>& out) {
+    if (node.imageFrom.starts_with("doll.")) {
+        out.push_back(&node);
+    }
+    for (const auto& child : node.children) {
+        dollNodes(child, out);
+    }
+}
+
+} // namespace
+
+TEST_CASE("every page of the character draws the whole paper doll, its index 0 clear") {
+    for (const char* page : {"stats", "skills", "inventory", "awards"}) {
+        const auto name = std::string("character_") + page + ".json";
+        CAPTURE(name);
+        std::ifstream in(std::filesystem::path(MM6R_UI_DIR) / "layouts" / name, std::ios::binary);
+        const std::string text{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+        const auto layout = mm6r::ui::parseLayout(text, name);
+        REQUIRE(layout.ok());
+        std::vector<const mm6r::ui::Node*> nodes;
+        dollNodes(layout.value(), nodes);
+        REQUIRE(nodes.size() == 26);
+        for (std::size_t i = 0; i < nodes.size(); ++i) {
+            CAPTURE(i);
+            CHECK(nodes[i]->imageFrom == "doll." + std::to_string(i) + ".icon");
+            CHECK(nodes[i]->offsetFrom == "doll." + std::to_string(i) + ".at");
+            CHECK(nodes[i]->colorKey);
+        }
+    }
 }
 
 TEST_CASE("characterBindings tells what of the bag is broken or not identified") {
