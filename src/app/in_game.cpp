@@ -4206,6 +4206,13 @@ bool InGame::handleEvent(const platform::Event& event) {
     if (event.type != Type::KeyDown) {
         return true;
     }
+    // A passage asked passes on the trigger, as on a click (the user's
+    // choice); a key held from before does not.
+    if ((m_world.leaving() || m_world.atEntrance()) && !event.repeat &&
+        m_controls.keys().trigger.pressedBy(event) && !list.empty()) {
+        pick(list.front());
+        return true;
+    }
     switch (event.key) {
     case platform::Key::Escape:
         // Back from hiring to what they talk about; from a shop's goods to
@@ -4250,6 +4257,19 @@ core::Result<void> InGame::update(float seconds) {
     m_world.placeParty(turned);
     m_previous.yaw += look.x;
     m_camera.turn(0.0f, look.y);
+    // The keys tilt the view a step a press, no further than the most up or
+    // down, and level it (the exe's).
+    if (const auto tilt = m_controls.takeTilt(); tilt.level || tilt.steps != 0) {
+        float pitch = tilt.level ? 0.0f : m_camera.pitch;
+        for (int i = 0; i < std::abs(tilt.steps); ++i) {
+            const float step = tilt.steps > 0 ? m_movement.lookStep : -m_movement.lookStep;
+            if ((step > 0.0f && pitch < m_movement.lookMost) ||
+                (step < 0.0f && pitch > -m_movement.lookMost)) {
+                pitch = std::clamp(pitch + step, -m_movement.lookMost, m_movement.lookMost);
+            }
+        }
+        m_camera.turn(0.0f, pitch - m_camera.pitch);
+    }
     // A journey picked in a stable or boat: the days pass and the party
     // arrives on another map.
     if (const auto picked = std::exchange(m_journey, std::nullopt); picked && picked->journey != nullptr) {
@@ -4279,12 +4299,16 @@ core::Result<void> InGame::update(float seconds) {
                                                       m_world.openedChest() != nullptr || m_inspecting);
     stepInspect(seconds);
     stepRest(seconds);
-    // Action acts on what the pointer (in free look, the cross) is on; the
+    // Action and the trigger act on what the pointer (in free look, the
+    // cross) is on, what its hint names (the user's design; the exe's trigger
+    // takes the nearest thing in a strip down the middle of the view); the
     // casts at it wait for the spells (M8): their presses are let go.
     // A monster's sprite within reach and nearer than what else is there is
     // clicked by its pixels, as the hint names it: one of the street talks.
     // So is a decoration's, by its depth less its radius (read from the exe).
-    if (m_controls.takeAction() && !inside) {
+    const bool clicked = m_controls.takeAction();
+    const bool triggered = m_controls.takeTrigger();
+    if ((clicked || triggered) && !inside) {
         const Vec3 direction = pointed();
         const auto world = m_world.pointed(m_camera.position, direction, m_movement.reach);
         const auto sprite = m_view ? m_view->spriteAt(m_camera.position, direction) : std::nullopt;
@@ -4299,8 +4323,8 @@ core::Result<void> InGame::update(float seconds) {
             taken = m_world.act(m_camera.position, direction, m_movement.reach);
         }
         // With an item in the hand a click that does nothing else throws it
-        // towards the pointer (the exe's).
-        if (!taken && m_held &&
+        // towards the pointer (the exe's); the trigger does not throw.
+        if (!taken && clicked && m_held &&
             m_world.throwItem(*m_held, m_camera.position, std::atan2(direction.y, direction.x))) {
             m_held.reset();
         }

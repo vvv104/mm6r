@@ -31,6 +31,7 @@ TEST_CASE("parseMovement reads the movement of a rules file") {
     CHECK(movement.value().runsAllWays);
     CHECK_FALSE(movement.value().followsSlopesDown);
     CHECK(movement.value().reach == doctest::Approx(300.0f));
+    CHECK(movement.value().lookStep == doctest::Approx(0.0f)); // none in the file
 }
 
 TEST_CASE("parseMovement names what is wrong") {
@@ -61,4 +62,7 @@ TEST_CASE("rules/mm6.json has the movement of the party") {
     const auto movement = loadMovement(std::filesystem::path(MM6R_RULES_DIR) / "mm6.json");
     REQUIRE(movement.ok());
     CHECK(movement.value().eyeHeight == doctest::Approx(160.0f));
+    // The keys tilt the view a step of 25 and at most 128 of 2048 to a turn (the exe's).
+    CHECK(movement.value().lookStep == doctest::Approx(25.0f * 2.0f * 3.14159265f / 2048.0f));
+    CHECK(movement.value().lookMost == doctest::Approx(128.0f * 2.0f * 3.14159265f / 2048.0f));
 }

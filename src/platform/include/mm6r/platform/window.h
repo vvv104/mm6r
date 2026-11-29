@@ -76,6 +76,8 @@ enum class Key {
     Digit2,
     Digit3,
     Digit4,
+    LeftShift,
+    LeftCtrl,
 };
 
 // Modifier keys held during a key event (bit set).
@@ -94,6 +96,7 @@ struct Event {
     Type type = Type::Quit;
     Key key = Key::Unknown;                 // KeyDown, KeyUp
     u8 modifiers = 0;                       // KeyDown, KeyUp, MouseDown, MouseUp: Modifier bits
+    bool repeat = false;                    // KeyDown: a repeat of a key held
     IVec2 size{};                           // Resized: new size in pixels
     Vec2 position{};                        // MouseMoved: cursor position in pixels
     Vec2 motion{};                          // MouseMoved: how far it moved, in pixels (also

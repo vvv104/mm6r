@@ -62,6 +62,10 @@ Key translateKey(SDL_Keycode key) {
         return Key::Backspace;
     case SDLK_CAPSLOCK:
         return Key::CapsLock;
+    case SDLK_LSHIFT:
+        return Key::LeftShift;
+    case SDLK_LCTRL:
+        return Key::LeftCtrl;
     case SDLK_DELETE:
         return Key::Delete;
     case SDLK_SPACE:
@@ -197,7 +201,8 @@ std::optional<Event> translate(const SDL_Event& event) {
     case SDL_EVENT_KEY_UP:
         return Event{.type = event.type == SDL_EVENT_KEY_DOWN ? Event::Type::KeyDown : Event::Type::KeyUp,
                      .key = translateKey(event.key.key),
-                     .modifiers = translateModifiers(event.key.mod)};
+                     .modifiers = translateModifiers(event.key.mod),
+                     .repeat = event.key.repeat};
     case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
         return Event{.type = Event::Type::Resized, .size = {event.window.data1, event.window.data2}};
     case SDL_EVENT_MOUSE_MOTION: {
@@ -231,28 +236,55 @@ std::optional<Event> translate(const SDL_Event& event) {
 } // namespace
 
 // The names of the keys in ui/controls.json.
-constexpr std::array<std::pair<std::string_view, Key>, 41> kNames = {{
-    {"A", Key::A},         {"C", Key::C},
-    {"D", Key::D},         {"E", Key::E},
-    {"F", Key::F},         {"G", Key::G},
-    {"H", Key::H},         {"Q", Key::Q},
-    {"R", Key::R},         {"S", Key::S},
-    {"V", Key::V},         {"W", Key::W},
-    {"X", Key::X},         {"Y", Key::Y},
-    {"Z", Key::Z},         {"Tab", Key::Tab},
-    {"Enter", Key::Enter}, {"Escape", Key::Escape},
-    {"Space", Key::Space}, {"Left", Key::Left},
-    {"Right", Key::Right}, {"CapsLock", Key::CapsLock},
-    {"Up", Key::Up},       {"Down", Key::Down},
-    {"F6", Key::F6},       {"F11", Key::F11},
-    {"J", Key::J},         {"M", Key::M},
-    {"N", Key::N},         {"B", Key::B},
-    {"O", Key::O},         {"T", Key::T},
-    {"I", Key::I},         {"K", Key::K},
-    {"L", Key::L},         {"P", Key::P},
-    {"U", Key::U},         {"1", Key::Digit1},
-    {"2", Key::Digit2},    {"3", Key::Digit3},
+constexpr std::array<std::pair<std::string_view, Key>, 49> kNames = {{
+    {"A", Key::A},
+    {"C", Key::C},
+    {"D", Key::D},
+    {"E", Key::E},
+    {"F", Key::F},
+    {"G", Key::G},
+    {"H", Key::H},
+    {"Q", Key::Q},
+    {"R", Key::R},
+    {"S", Key::S},
+    {"V", Key::V},
+    {"W", Key::W},
+    {"X", Key::X},
+    {"Y", Key::Y},
+    {"Z", Key::Z},
+    {"Tab", Key::Tab},
+    {"Enter", Key::Enter},
+    {"Escape", Key::Escape},
+    {"Space", Key::Space},
+    {"Left", Key::Left},
+    {"Right", Key::Right},
+    {"CapsLock", Key::CapsLock},
+    {"Up", Key::Up},
+    {"Down", Key::Down},
+    {"F6", Key::F6},
+    {"F11", Key::F11},
+    {"J", Key::J},
+    {"M", Key::M},
+    {"N", Key::N},
+    {"B", Key::B},
+    {"O", Key::O},
+    {"T", Key::T},
+    {"I", Key::I},
+    {"K", Key::K},
+    {"L", Key::L},
+    {"P", Key::P},
+    {"U", Key::U},
+    {"1", Key::Digit1},
+    {"2", Key::Digit2},
+    {"3", Key::Digit3},
     {"4", Key::Digit4},
+    {"PageUp", Key::PageUp},
+    {"PageDown", Key::PageDown},
+    {"Home", Key::Home},
+    {"End", Key::End},
+    {"Delete", Key::Delete},
+    {"LeftShift", Key::LeftShift},
+    {"LeftCtrl", Key::LeftCtrl},
 }};
 
 std::string_view nameOf(Key key) {

@@ -48,10 +48,16 @@ struct ControlKeys {
     Binding strafeRight = Binding::ofKey(platform::Key::D);
     Binding turnLeft = Binding::ofKeys({platform::Key::Q, platform::Key::Left});
     Binding turnRight = Binding::ofKeys({platform::Key::E, platform::Key::Right});
-    Binding jump = Binding::ofKey(platform::Key::Space);
+    Binding jump = Binding::ofKey(platform::Key::LeftShift);
+    Binding walk = Binding::ofKey(platform::Key::LeftCtrl); // walks rather than runs
     // Pressed.
     Binding freeLook = Binding::ofKey(platform::Key::CapsLock);      // free look on and off
     Binding action = Binding::ofButton(platform::MouseButton::Left); // act on what is pointed at
+    Binding trigger = Binding::ofKey(platform::Key::Space);          // act as Action does, once a press
+    // The view up, down and level (the exe's), each press and each repeat of a key held.
+    Binding lookUp = Binding::ofKey(platform::Key::PageDown);
+    Binding lookDown = Binding::ofKey(platform::Key::Delete);
+    Binding centerView = Binding::ofKey(platform::Key::End);
     Binding castCombat;    // cast a combat spell at it (the right button shows what is under it)
     Binding castNonCombat; // cast a spell not of combat
     Binding nextCharacter = Binding::ofKey(platform::Key::Tab); // select the next who can act
@@ -111,6 +117,15 @@ public:
 
     // Whether Action was pressed since the last call (on what is pointed at).
     [[nodiscard]] bool takeAction();
+    // Whether the trigger was pressed since the last call (on what is pointed at).
+    [[nodiscard]] bool takeTrigger();
+    // The steps of the view up (positive) and down asked for since the last
+    // call, and whether it was asked to level since; the steps after it count.
+    struct Tilt {
+        int steps = 0;
+        bool level = false;
+    };
+    [[nodiscard]] Tilt takeTilt();
     // Whether a combat cast, or one not of combat, was asked for since the
     // last call (at what is pointed at).
     [[nodiscard]] bool takeCastCombat();
@@ -128,13 +143,24 @@ public:
 
 private:
     // The held commands, in this order.
-    enum Held : std::size_t { Forward, Back, StrafeLeft, StrafeRight, TurnLeft, TurnRight, Jump, kHeld };
+    enum Held : std::size_t {
+        Forward,
+        Back,
+        StrafeLeft,
+        StrafeRight,
+        TurnLeft,
+        TurnRight,
+        Jump,
+        Walk,
+        kHeld
+    };
     [[nodiscard]] std::array<const Binding*, kHeld> heldBindings() const;
     [[nodiscard]] bool held(Held command) const;
 
     std::array<std::vector<bool>, kHeld> m_held; // by command, by input
-    bool m_walking = false;                      // Shift held: walks rather than runs
     bool m_action = false;
+    bool m_trigger = false;
+    Tilt m_tilt;
     bool m_castCombat = false;
     bool m_castNonCombat = false;
     bool m_freeLook = false;

@@ -64,6 +64,18 @@ Result<Movement> parseMovement(std::string_view json, std::string_view source) {
         *target = field->get<bool>();
     }
     result.turnRate = turnRateDegrees * std::numbers::pi_v<float> / 180.0f;
+    if (const auto units = movement->find("angleUnits"); units != movement->end()) {
+        const auto step = movement->find("lookStep");
+        const auto most = movement->find("lookMost");
+        if (!units->is_number() || units->get<double>() <= 0.0 || step == movement->end() ||
+            !step->is_number() || most == movement->end() || !most->is_number()) {
+            return makeError("angleUnits above 0 with lookStep and lookMost are required",
+                             std::format("{}: movement", source));
+        }
+        const float radian = 2.0f * std::numbers::pi_v<float> / units->get<float>();
+        result.lookStep = step->get<float>() * radian;
+        result.lookMost = most->get<float>() * radian;
+    }
     if (steepestClimbDegrees >= 90.0f) {
         return makeError("below 90 degrees is required",
                          std::format("{}: movement.steepestClimbDegrees", source));

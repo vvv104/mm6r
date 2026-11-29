@@ -117,6 +117,11 @@ core::Result<ControlKeys> parseControlKeys(std::string_view json, std::string_vi
              std::pair{"turnLeft", &keys.turnLeft},
              std::pair{"turnRight", &keys.turnRight},
              std::pair{"jump", &keys.jump},
+             std::pair{"walk", &keys.walk},
+             std::pair{"trigger", &keys.trigger},
+             std::pair{"lookUp", &keys.lookUp},
+             std::pair{"lookDown", &keys.lookDown},
+             std::pair{"centerView", &keys.centerView},
              std::pair{"freeLook", &keys.freeLook},
              std::pair{"action", &keys.action},
              std::pair{"castCombat", &keys.castCombat},
@@ -160,7 +165,7 @@ core::Result<ControlKeys> parseControlKeys(std::string_view json, std::string_vi
 
 std::array<const Binding*, Controls::kHeld> Controls::heldBindings() const {
     return {&m_keys.forward,  &m_keys.back,      &m_keys.strafeLeft, &m_keys.strafeRight,
-            &m_keys.turnLeft, &m_keys.turnRight, &m_keys.jump};
+            &m_keys.turnLeft, &m_keys.turnRight, &m_keys.jump,       &m_keys.walk};
 }
 
 bool Controls::held(Held command) const {
@@ -168,11 +173,16 @@ bool Controls::held(Held command) const {
 }
 
 void Controls::handle(const platform::Event& event) {
-    m_walking = (event.modifiers & platform::kModShift) != 0;
     if (m_keys.freeLook.pressedBy(event)) {
         m_freeLook = !m_freeLook;
     }
     m_action = m_action || m_keys.action.pressedBy(event);
+    // Once a press: a key held does not trigger again with its repeats.
+    m_trigger = m_trigger || (m_keys.trigger.pressedBy(event) && !event.repeat);
+    if (m_keys.centerView.pressedBy(event)) {
+        m_tilt = {.steps = 0, .level = true};
+    }
+    m_tilt.steps += (m_keys.lookUp.pressedBy(event) ? 1 : 0) - (m_keys.lookDown.pressedBy(event) ? 1 : 0);
     m_castCombat = m_castCombat || m_keys.castCombat.pressedBy(event);
     m_castNonCombat = m_castNonCombat || m_keys.castNonCombat.pressedBy(event);
     // Each input of a held command is held on its own: letting go of one
@@ -204,11 +214,19 @@ game::MotionInput Controls::motion() const {
             .strafe = axis(held(StrafeRight), held(StrafeLeft)),
             .turn = axis(held(TurnLeft), held(TurnRight)),
             .jump = held(Jump),
-            .run = !m_walking};
+            .run = !held(Walk)};
 }
 
 bool Controls::takeAction() {
     return std::exchange(m_action, false);
+}
+
+bool Controls::takeTrigger() {
+    return std::exchange(m_trigger, false);
+}
+
+Controls::Tilt Controls::takeTilt() {
+    return std::exchange(m_tilt, Tilt{});
 }
 
 bool Controls::takeCastCombat() {

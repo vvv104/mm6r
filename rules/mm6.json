@@ -10,7 +10,7 @@
     "height": 192,
     "stepHeight": 32,
     "steepRise": 512,
-    "reach": 512, "fallHeight": 512, "fallDamagePercent": 10, "steepestClimbDegrees": 50, "runsAllWays": false, "followsSlopesDown": false
+    "reach": 512, "angleUnits": 2048, "lookStep": 25, "lookMost": 128, "fallHeight": 512, "fallDamagePercent": 10, "steepestClimbDegrees": 50, "runsAllWays": false, "followsSlopesDown": false
   },
   "travel": {
     "edge": 22528,

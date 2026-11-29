@@ -39,6 +39,11 @@ struct Movement {
     // down slopes up to 45 degrees rather than leaving it wherever it drops
     // more than a unit under its feet (the exe's hops down a slope, and its
     // throw on along a slope where a climb ends).
+    // The view tilted by the keys (the exe's look up and down): a step a
+    // press, at most so far up or down; radians (units of `angleUnits` to a
+    // turn in the file: lookStep, lookMost); 0 when the file has none.
+    float lookStep = 0.0f;
+    float lookMost = 0.0f;
     bool runsAllWays = false;
     bool followsSlopesDown = false;
 };

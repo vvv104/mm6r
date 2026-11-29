@@ -31,7 +31,7 @@ TEST_CASE("Controls turn held keys into the party's motion") {
     controls.handle(key(Key::W, true));
     controls.handle(key(Key::A, true));
     controls.handle(key(Key::Right, true));
-    controls.handle(key(Key::Space, true));
+    controls.handle(key(Key::LeftShift, true));
     auto motion = controls.motion();
     CHECK(motion.forward == doctest::Approx(1.0f));
     CHECK(motion.strafe == doctest::Approx(-1.0f));
@@ -39,7 +39,7 @@ TEST_CASE("Controls turn held keys into the party's motion") {
     CHECK(motion.jump);
     controls.handle(key(Key::Down, true)); // back cancels forward
     controls.handle(key(Key::W, false));
-    controls.handle(key(Key::Space, false));
+    controls.handle(key(Key::LeftShift, false));
     motion = controls.motion();
     CHECK(motion.forward == doctest::Approx(-1.0f));
     CHECK_FALSE(motion.jump);
@@ -64,14 +64,44 @@ TEST_CASE("Controls let go, without walking or looking, while the party is busy"
     CHECK(controls.takeLook().x == doctest::Approx(-10.0f * Controls::kLookSpeed));
 }
 
-TEST_CASE("Controls: Space jumps and acts on nothing; X does nothing") {
+TEST_CASE("Controls: Space triggers, the left Shift jumps, the left Ctrl walks; X does nothing") {
     Controls controls;
     controls.handle(key(Key::Space, true));
-    CHECK(controls.motion().jump);
+    CHECK_FALSE(controls.motion().jump);
     CHECK_FALSE(controls.takeAction());
-    controls.handle(key(Key::Space, false));
+    CHECK(controls.takeTrigger());
+    CHECK_FALSE(controls.takeTrigger()); // once a press
+    Event held = key(Key::Space, true);
+    held.repeat = true;
+    controls.handle(held);
+    CHECK_FALSE(controls.takeTrigger()); // a key held does not repeat it
+    controls.handle(key(Key::LeftShift, true));
+    CHECK(controls.motion().jump);
+    controls.handle(key(Key::LeftShift, false));
+    CHECK(controls.motion().run);
+    controls.handle(key(Key::LeftCtrl, true));
+    CHECK_FALSE(controls.motion().run);
+    controls.handle(key(Key::LeftCtrl, false));
+    CHECK(controls.motion().run);
     controls.handle(key(Key::X, true));
     CHECK_FALSE(controls.motion().jump);
+}
+
+TEST_CASE("Controls: Page Down, Delete and End tilt the view up, down and level, as the exe") {
+    Controls controls;
+    controls.handle(key(Key::PageDown, true));
+    controls.handle(key(Key::PageDown, true)); // a key held repeats
+    controls.handle(key(Key::Delete, true));
+    auto tilt = controls.takeTilt();
+    CHECK(tilt.steps == 1);
+    CHECK_FALSE(tilt.level);
+    controls.handle(key(Key::Delete, true));
+    controls.handle(key(Key::End, true));
+    controls.handle(key(Key::PageDown, true));
+    tilt = controls.takeTilt();
+    CHECK(tilt.level);
+    CHECK(tilt.steps == 1); // only what came after the level
+    CHECK(controls.takeTilt().steps == 0);
 }
 
 TEST_CASE("Controls look with the mouse only while free look is on") {
@@ -179,6 +209,12 @@ TEST_CASE("Controls: the keys of the commands from JSON") {
     CHECK(k.awardsPage.pressedBy(key(Key::V, true)));
     CHECK(k.takeGold.pressedBy(key(Key::G, true)));
     CHECK(k.rest.pressedBy(key(Key::R, true)));
+    CHECK(k.jump.pressedBy(key(Key::LeftShift, true)));
+    CHECK(k.walk.pressedBy(key(Key::LeftCtrl, true)));
+    CHECK(k.trigger.pressedBy(key(Key::Space, true)));
+    CHECK(k.lookUp.pressedBy(key(Key::PageDown, true)));
+    CHECK(k.lookDown.pressedBy(key(Key::Delete, true)));
+    CHECK(k.centerView.pressedBy(key(Key::End, true)));
     // A list of inputs; Escape is never bound.
     const auto list = mm6r::app::parseControlKeys(R"({"forward": ["Up", "MouseMiddle"]})", "controls.json");
     REQUIRE(list);
