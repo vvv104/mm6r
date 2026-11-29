@@ -147,6 +147,15 @@ struct Model {
     }
 };
 
+// Broken over not identified, as the exe tints them in the bag and on the
+// doll (its red or green alone): "broken", "unidentified" or empty.
+std::string itemState(const rules::CharacterItem& item) {
+    if ((item.flags & rules::kBroken) != 0) {
+        return "broken";
+    }
+    return (item.flags & rules::kIdentified) == 0 ? "unidentified" : "";
+}
+
 } // namespace
 
 Bindings characterBindings(const rules::CharacterRules& rules, const data::ItemTable& items,
@@ -209,14 +218,7 @@ Bindings characterBindings(const rules::CharacterRules& rules, const data::ItemT
             const auto& item = character.items[static_cast<std::size_t>(index) - 1];
             v[std::format("inventory.{}.icon", listed)] = kind->picture;
             v[std::format("inventory.{}.cell", listed)] = std::format("{}", cell);
-            // Broken red over not identified green, as the original shows them.
-            std::string state;
-            if ((item.flags & rules::kBroken) != 0) {
-                state = "broken";
-            } else if ((item.flags & rules::kIdentified) == 0) {
-                state = "unidentified";
-            }
-            v[std::format("inventory.{}.state", listed)] = state;
+            v[std::format("inventory.{}.state", listed)] = itemState(item);
             ++listed;
         }
     }
@@ -226,6 +228,9 @@ Bindings characterBindings(const rules::CharacterRules& rules, const data::ItemT
         for (const auto& layer : dollLayers(*texts.doll, character, items, texts.ringView)) {
             v[std::format("doll.{}.icon", layers)] = layer.picture;
             v[std::format("doll.{}.at", layers)] = std::format("{},{}", layer.at.x, layer.at.y);
+            if (const auto* worn = layer.slot ? character.equipped(*layer.slot) : nullptr) {
+                v[std::format("doll.{}.state", layers)] = itemState(*worn);
+            }
             ++layers;
         }
     }

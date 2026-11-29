@@ -331,7 +331,7 @@ void Painter::draw(render::Canvas& canvas, const std::vector<Placed>& placed, fl
                                         : icon(name, node.colorKey, node.oval, node.darkBelow, node.crop)) {
                 const Vec2 size = node.natural ? Vec2(texture->size()) * scale : p.size;
                 const std::array<render::Canvas::Quad, 1> quad{{{.position = p.position, .size = size}}};
-                canvas.draw(*texture, quad, node.color);
+                canvas.draw(*texture, quad, colourOf(node, bindings));
             }
             break;
         }

@@ -21,8 +21,10 @@ constexpr std::array<float, 2> kBoards{0.47f, 0.95f};
 constexpr int kColumns = rules::kBagColumns;
 constexpr int kRows = rules::kBagRows;
 constexpr u32 kBagShade = 0x000000D0;
-constexpr u32 kUnidentified = 0x60FF60FF; // the tint of an item not identified
-constexpr u32 kBrokenTint = 0xFF5050FF;   // of a broken one, over that
+// The tint of an item not identified, of a broken one over that: the exe
+// keeps the green or the red of its colours alone.
+constexpr u32 kUnidentified = 0x00FF00FF;
+constexpr u32 kBrokenTint = 0xFF0000FF;
 
 } // namespace
 

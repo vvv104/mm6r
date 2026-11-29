@@ -10,6 +10,7 @@
 #include <doctest/doctest.h>
 
 #include <filesystem>
+#include <format>
 #include <fstream>
 #include <iterator>
 #include <ostream>
@@ -35,7 +36,8 @@ TEST_CASE("characterBindings gives the texts and numbers of the character window
     const auto parsed = mm6r::ui::Strings::parse(R"({"character": {"notAvailable": "N/A"}})", "en.json");
     REQUIRE(parsed.ok());
     const auto& strings = parsed.value();
-    CharacterTexts texts{.global = &global, .classNames = {}, .strings = &strings, .awards = nullptr};
+    CharacterTexts texts{
+        .global = &global, .classNames = {}, .strings = &strings, .awards = nullptr, .awardColours = {}};
     texts.classNames.assign(18, "");
     texts.classNames[9] = "Paladin";
     texts.classNames[10] = "Crusader";
@@ -93,6 +95,15 @@ TEST_CASE("characterBindings gives the texts and numbers of the character window
     CHECK(doll("doll.0.icon").value_or("") == "mlabod");
     CHECK(doll("doll.0.at").value_or("") == "495,52");
     CHECK(doll("doll.1.icon").value_or("") == "mlaarm1");
+    // The worn sword, not identified, is tinted as in the bag; the body not.
+    CHECK_FALSE(doll("doll.0.state").has_value());
+    bool sword = false;
+    for (int n = 0; doll(std::format("doll.{}.icon", n)); ++n) {
+        if (doll(std::format("doll.{}.state", n)).value_or("") == "unidentified") {
+            sword = true;
+        }
+    }
+    CHECK(sword);
     texts.doll = nullptr;
 
     c.hitPoints = 7; // under a quarter of 31
@@ -114,7 +125,8 @@ TEST_CASE("characterBindings lists the awards a character has, by their bits") {
                                     "Guild\r\n65\tJoined the Self Guild\r\n",
                                     "Awards.txt")
             .value());
-    CharacterTexts texts{.global = nullptr, .classNames = {}, .strings = nullptr, .awards = nullptr};
+    CharacterTexts texts{
+        .global = nullptr, .classNames = {}, .strings = nullptr, .awards = nullptr, .awardColours = {}};
     texts.awards = &awards;
     Character c;
     c.awards[65 / 8] |= 0x80U >> (65 % 8);
@@ -137,7 +149,8 @@ TEST_CASE("characterBindings colours each award's line by its number, as the exe
     const auto items = mm6r::data::ItemTable::parse(mm6r::data::TabTable::parse("", "ITEMS.TXT").value());
     const auto awards = mm6r::data::NumberedText::parse(
         mm6r::data::TabTable::parse("A Bit\tAwards\r\n1\tA\r\n64\tB\r\n85\tC\r\n", "Awards.txt").value());
-    CharacterTexts texts{.global = nullptr, .classNames = {}, .strings = nullptr, .awards = &awards};
+    CharacterTexts texts{
+        .global = nullptr, .classNames = {}, .strings = nullptr, .awards = &awards, .awardColours = {}};
     texts.awardColours = colours.value();
     Character c;
     for (const std::size_t bit : {1U, 64U, 85U}) {
@@ -215,6 +228,8 @@ TEST_CASE("every page of the character draws the whole paper doll, its index 0 c
             CHECK(nodes[i]->imageFrom == "doll." + std::to_string(i) + ".icon");
             CHECK(nodes[i]->offsetFrom == "doll." + std::to_string(i) + ".at");
             CHECK(nodes[i]->colorKey);
+            CHECK(nodes[i]->colorFrom == "doll." + std::to_string(i) + ".state");
+            CHECK(nodes[i]->colors.size() == 2);
         }
     }
 }
@@ -224,7 +239,8 @@ TEST_CASE("characterBindings tells what of the bag is broken or not identified")
         mm6r::rules::loadCharacterRules(std::filesystem::path(MM6R_RULES_DIR) / "mm6.json").value();
     const auto items = mm6r::data::ItemTable::parse(
         mm6r::data::TabTable::parse("1\ta\tBlade\t1\tWeapon\tSword\t3d3\t0\r\n", "ITEMS.TXT").value());
-    const CharacterTexts texts{.global = nullptr, .classNames = {}, .strings = nullptr, .awards = nullptr};
+    const CharacterTexts texts{
+        .global = nullptr, .classNames = {}, .strings = nullptr, .awards = nullptr, .awardColours = {}};
     Character c;
     c.items = {{.number = 1, .flags = mm6r::rules::kIdentified | mm6r::rules::kBroken},
                {.number = 1, .flags = 0},
