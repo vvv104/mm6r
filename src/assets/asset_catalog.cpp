@@ -165,6 +165,19 @@ Result<AssetCatalog> AssetCatalog::open(const std::filesystem::path& gameDir) {
     if (!monsters) {
         return monsters.error();
     }
+    // The animated icons; a data directory without the table has none.
+    data::IconFrameTable iconFrames;
+    if (icons.value().find("dift.bin") != nullptr) {
+        const auto dift = dataFile(icons.value(), "dift.bin");
+        if (!dift) {
+            return dift.error();
+        }
+        auto parsed = data::IconFrameTable::parse(dift.value());
+        if (!parsed) {
+            return parsed.error();
+        }
+        iconFrames = std::move(parsed).value();
+    }
     // The object kinds; a data directory without the table has none.
     data::ObjectList objects;
     if (icons.value().find("dobjlist.bin") != nullptr) {
@@ -219,6 +232,7 @@ Result<AssetCatalog> AssetCatalog::open(const std::filesystem::path& gameDir) {
     return AssetCatalog(std::move(bitmaps).value(), std::move(icons).value(), std::move(sprites).value(),
                         std::move(games).value(), std::move(frames).value(),
                         Tables{.textureFrames = std::move(textureFrames).value(),
+                               .iconFrames = std::move(iconFrames),
                                .decorations = std::move(decorations).value(),
                                .monsters = std::move(monsters).value(),
                                .objects = std::move(objects),

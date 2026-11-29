@@ -68,6 +68,7 @@ add_executable(mm6r_tests
     unit/data/test_map_stats.cpp
     unit/data/test_sprite_frames.cpp
     unit/data/test_sprite_frames_corpus.cpp
+    unit/data/test_icon_frames.cpp
     unit/data/test_texture_frames.cpp
     unit/data/test_texture_frames_corpus.cpp
     unit/data/test_object_lists.cpp
@@ -98,6 +99,7 @@ add_executable(mm6r_tests
     unit/rules/test_monster_card.cpp
     unit/game/test_object_motion.cpp
     unit/app/test_monster_motion.cpp
+    unit/app/test_panel_glow.cpp
     unit/app/test_spell_book.cpp
     unit/rules/test_quick_reference.cpp
     unit/rules/test_rest.cpp

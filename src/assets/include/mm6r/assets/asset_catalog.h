@@ -7,6 +7,7 @@
 #include "mm6r/data/ddm.h"
 #include "mm6r/data/dlv.h"
 #include "mm6r/data/font.h"
+#include "mm6r/data/icon_frames.h"
 #include "mm6r/data/lod_archive.h"
 #include "mm6r/data/lod_image.h"
 #include "mm6r/data/map_files.h"
@@ -76,6 +77,8 @@ public:
     [[nodiscard]] const data::ObjectList& objects() const noexcept { return m_tables.objects; }
 
     // Animated textures (dtft.bin).
+    // The animated icons (dift.bin); none in a data directory without it.
+    [[nodiscard]] const data::IconFrameTable& iconFrames() const noexcept { return m_tables.iconFrames; }
     [[nodiscard]] const data::TextureFrameTable& textureFrames() const noexcept {
         return m_tables.textureFrames;
     }
@@ -121,6 +124,7 @@ private:
     // The descriptor tables of icons.lod besides dsft.bin.
     struct Tables {
         data::TextureFrameTable textureFrames;
+        data::IconFrameTable iconFrames;
         data::DecorationList decorations;
         data::MonsterList monsters;
         data::ObjectList objects;

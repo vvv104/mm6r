@@ -281,6 +281,7 @@ InGame::start(const assets::AssetCatalog& catalog, const game::MapSource& maps,
     game->m_shops = std::move(shops);
     game->m_shopView = std::make_unique<ShopView>(catalog);
     game->m_infoPopup = InfoPopup::open(catalog);
+    game->m_panelGlow = PanelGlow::open(catalog);
     game->m_minimap = std::make_unique<Minimap>(catalog, travel.edge);
     game->m_clockDial = std::make_unique<ClockDial>(catalog);
     game->m_book = BookWindow::open(catalog);
@@ -446,6 +447,38 @@ InGame::start(const assets::AssetCatalog& catalog, const game::MapSource& maps,
 
 void InGame::setParty(game::Party party) {
     m_world.roster() = std::move(party);
+}
+
+void InGame::drawGlimmers(IVec2 viewport) {
+    if (!m_panelGlow || !m_canvas) {
+        return;
+    }
+    const float scale = static_cast<float>(viewport.y) / kFrameHeight;
+    // Over the middle of our apple and of the coins shown, as of the exe's.
+    for (const auto& placed : m_partyPlaced) {
+        const auto& image = placed.node->image;
+        const bool apple = placed.node->id == "hud.apple";
+        const bool coins = image == "coinlg" || image == "coinmid" || image == "coinsm";
+        if (!apple && !coins) {
+            continue;
+        }
+        auto found = m_glimmerMiddles.find(image);
+        if (found == m_glimmerMiddles.end()) {
+            const auto picture = m_catalog->icon(image, /*keyIndex0=*/true);
+            std::optional<Vec2> middle;
+            if (picture && picture.value().width() > 0 && picture.value().height() > 0) {
+                if (const auto at = middleOf(picture.value(), apple ? appleRed : coinGold)) {
+                    middle = *at / Vec2(static_cast<float>(picture.value().width()),
+                                        static_cast<float>(picture.value().height()));
+                }
+            }
+            found = m_glimmerMiddles.emplace(image, middle).first;
+        }
+        if (found->second) {
+            m_panelGlow->draw(*m_canvas, apple ? PanelGlow::Which::Food : PanelGlow::Which::Gold,
+                              placed.position + (*found->second * placed.size), scale);
+        }
+    }
 }
 
 void InGame::drawParty(IVec2 viewport) {
@@ -4326,6 +4359,18 @@ bool InGame::handleEvent(const platform::Event& event) {
 core::Result<void> InGame::update(float seconds) {
     m_mapSeconds += static_cast<double>(seconds);
     stepFaces(seconds);
+    // The food and the gold glimmer as either changes (read from the exe).
+    if (m_panelGlow) {
+        const auto& party = m_world.roster();
+        if (m_glimmered && party.food != m_glimmered->first) {
+            m_panelGlow->restart(PanelGlow::Which::Food);
+        }
+        if (m_glimmered && party.gold != m_glimmered->second) {
+            m_panelGlow->restart(PanelGlow::Which::Gold);
+        }
+        m_glimmered = std::pair(party.food, party.gold);
+        m_panelGlow->step(seconds);
+    }
     // The mouse turns the party at once and tilts the view.
     const Vec2 look = m_controls.takeLook();
     game::Placement turned = m_world.party();
@@ -4760,6 +4805,7 @@ void InGame::draw(IVec2 viewport, IVec2 origin) {
     }
     if (m_partyLayout) {
         drawParty(viewport);
+        drawGlimmers(viewport);
     }
     if (m_characterOpen && m_characterWindow) {
         const auto texts = characterTexts();

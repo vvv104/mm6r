@@ -11,6 +11,7 @@
 #include "mm6r/app/info_popup.h"
 #include "mm6r/app/minimap.h"
 #include "mm6r/app/monster_motion.h"
+#include "mm6r/app/panel_glow.h"
 #include "mm6r/app/shop_view.h"
 #include "mm6r/app/spell_book.h"
 #include "mm6r/assets/asset_catalog.h"
@@ -389,6 +390,13 @@ private:
     std::optional<ui::CharacterCard> m_inspectedCharacter; // a portrait's
     std::optional<ui::LabelInfo> m_inspectedLabel;         // a label's of the character window
     std::optional<MonsterCard> m_inspectedMonster;         // a monster's in the world
+    // The glimmers of the food and the gold (read from the exe): the food and
+    // gold last seen, and where the apple's and the coins' middles are in
+    // their pictures (0..1 of their size), by picture.
+    std::unique_ptr<PanelGlow> m_panelGlow;
+    std::optional<std::pair<std::int32_t, std::int64_t>> m_glimmered;
+    std::map<std::string, std::optional<Vec2>, std::less<>> m_glimmerMiddles;
+    void drawGlimmers(IVec2 viewport);
     rules::MonsterCardRules m_monsterCard;
     MonsterMotion m_monsterMotion{rules::MonsterCardRules{}};
     std::mt19937 m_cardRandom{std::random_device{}()};
