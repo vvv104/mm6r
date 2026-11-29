@@ -111,9 +111,21 @@ LoadingShown loadingShown(const LoadingLayout& layout, int step, int steps, floa
 }
 
 int loadingStep(float done, double seconds, double leastSeconds, int steps) noexcept {
-    const double reached = std::floor(static_cast<double>(std::clamp(done, 0.0f, 1.0f)) * steps);
+    if (done < 1.0f) {
+        return 0;
+    }
     const double timed = leastSeconds > 0.0 ? std::floor(seconds * steps / leastSeconds) : steps;
-    return static_cast<int>(std::clamp(std::min(reached, timed), 0.0, static_cast<double>(steps)));
+    return static_cast<int>(std::clamp(timed, 0.0, static_cast<double>(steps)));
+}
+
+void LoadingScreen::update(float seconds) noexcept {
+    if (m_done < 1.0f) {
+        return;
+    }
+    if (m_counting) {
+        m_seconds += static_cast<double>(seconds);
+    }
+    m_counting = true;
 }
 
 LoadingScreen::LoadingScreen(const assets::AssetCatalog& catalog, LoadingLayout layout, bool indoor)

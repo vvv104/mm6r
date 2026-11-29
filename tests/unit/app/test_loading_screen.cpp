@@ -54,11 +54,9 @@ TEST_CASE("the caster lights the spell, the ball flies, the target is struck (th
     CHECK(mm6r::app::loadingShown(loading, 21, 21, kWidth).frame == 1);
 }
 
-TEST_CASE("the step shown follows the loading, no faster than the least time") {
-    // Loaded at once: a step each 1.5 / 21 seconds.
+TEST_CASE("the caster waits while the map loads, then the ball flies a step each least time / steps") {
     CHECK(mm6r::app::loadingStep(1.0f, 0.0, 1.5, 21) == 0);
     CHECK(mm6r::app::loadingStep(1.0f, 0.75, 1.5, 21) == 10);
     CHECK(mm6r::app::loadingStep(1.0f, 10.0, 1.5, 21) == 21);
-    // Loading slowly: as far as it has come.
-    CHECK(mm6r::app::loadingStep(0.5f, 10.0, 1.5, 21) == 10);
+    CHECK(mm6r::app::loadingStep(0.5f, 10.0, 1.5, 21) == 0);
 }

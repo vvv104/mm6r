@@ -19,8 +19,8 @@ namespace mm6r::app {
 // `ballFrom` across `ballSpan` less twice its width at steps 2 to steps - 2,
 // and the target is struck (`target` 0 at steps - 1, 1 at the last, at
 // `targetAt`); a map indoors takes `indoorSteps`, outdoors `outdoorSteps`.
-// `leastSeconds`, ours: the whole flight takes no less, however fast the
-// map loads.
+// `leastSeconds`, ours: how long the whole flight takes once the map has
+// loaded.
 struct LoadingLayout {
     std::string picture;
     std::array<std::string, 2> caster;
@@ -47,8 +47,9 @@ struct LoadingShown {
 [[nodiscard]] LoadingShown loadingShown(const LoadingLayout& layout, int step, int steps,
                                         float ballWidth) noexcept;
 
-// The step shown: as far as the loading has come (`done` of 1), and no
-// further than `seconds` allow at `leastSeconds` for all `steps`.
+// The step shown: the first while the map loads (`done` below 1), then a
+// step each `leastSeconds` / `steps` of the `seconds` since it loaded (ours:
+// the loading blocks, so the ball flies once it is over, smoothly).
 [[nodiscard]] int loadingStep(float done, double seconds, double leastSeconds, int steps) noexcept;
 
 // The loading screen of a map, drawn in the exe's 640 x 480 scaled to the
@@ -59,7 +60,9 @@ public:
 
     // How far the loading has come, 0 to 1.
     void reach(float done) noexcept { m_done = done; }
-    void update(float seconds) noexcept { m_seconds += static_cast<double>(seconds); }
+    // Counts the time once loaded, from the frame after (the frame of the
+    // loading itself took its time).
+    void update(float seconds) noexcept;
     // Whether the last step has been shown its time once the loading is done.
     [[nodiscard]] bool finished() const noexcept;
     void draw(render::Canvas& canvas, IVec2 viewport) const;
@@ -72,7 +75,8 @@ private:
     std::array<render::Texture, 2> m_target;
     render::Texture m_ball;
     float m_done = 0.0f;
-    double m_seconds = 0.0;
+    bool m_counting = false;
+    double m_seconds = 0.0; // since loaded
 };
 
 } // namespace mm6r::app
