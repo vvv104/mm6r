@@ -2645,10 +2645,10 @@ bool InGame::handleCharacterWindow(const platform::Event& event) {
             }
             return true;
         }
-        // A button first: Pack stands on the doll's panel.
+        // A button first: Pack stands on the doll's panel. The doll takes
+        // clicks on every page, the bag on its own (the exe's doll button).
         const auto command = m_characterWindow->commandAt(m_pointer);
-        if (!command && m_characterWindow->page() == "inventory" &&
-            clickInventory(m_world.roster().characters.at(m_character))) {
+        if (!command && clickInventory(m_world.roster().characters.at(m_character))) {
             return true;
         }
         if (command) {
