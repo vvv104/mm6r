@@ -119,6 +119,7 @@ core::Result<ControlKeys> parseControlKeys(std::string_view json, std::string_vi
              std::pair{"jump", &keys.jump},
              std::pair{"walk", &keys.walk},
              std::pair{"trigger", &keys.trigger},
+             std::pair{"yell", &keys.yell},
              std::pair{"lookUp", &keys.lookUp},
              std::pair{"lookDown", &keys.lookDown},
              std::pair{"centerView", &keys.centerView},
@@ -143,6 +144,10 @@ core::Result<ControlKeys> parseControlKeys(std::string_view json, std::string_vi
              std::pair{"spot", &keys.spot},
              std::pair{"takeAll", &keys.takeAll},
              std::pair{"takeGold", &keys.takeGold},
+             std::pair{"zoomIn", &keys.zoomIn},
+             std::pair{"zoomOut", &keys.zoomOut},
+             std::pair{"hireling1", &keys.hireling1},
+             std::pair{"hireling2", &keys.hireling2},
              std::pair{"character1", &keys.character1},
              std::pair{"character2", &keys.character2},
              std::pair{"character3", &keys.character3},
@@ -179,6 +184,7 @@ void Controls::handle(const platform::Event& event) {
     m_action = m_action || m_keys.action.pressedBy(event);
     // Once a press: a key held does not trigger again with its repeats.
     m_trigger = m_trigger || (m_keys.trigger.pressedBy(event) && !event.repeat);
+    m_yell = m_yell || (m_keys.yell.pressedBy(event) && !event.repeat);
     if (m_keys.centerView.pressedBy(event)) {
         m_tilt = {.steps = 0, .level = true};
     }
@@ -223,6 +229,10 @@ bool Controls::takeAction() {
 
 bool Controls::takeTrigger() {
     return std::exchange(m_trigger, false);
+}
+
+bool Controls::takeYell() {
+    return std::exchange(m_yell, false);
 }
 
 Controls::Tilt Controls::takeTilt() {

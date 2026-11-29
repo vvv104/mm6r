@@ -215,6 +215,12 @@ TEST_CASE("Controls: the keys of the commands from JSON") {
     CHECK(k.lookUp.pressedBy(key(Key::PageDown, true)));
     CHECK(k.lookDown.pressedBy(key(Key::Delete, true)));
     CHECK(k.centerView.pressedBy(key(Key::End, true)));
+    CHECK(k.yell.pressedBy(key(Key::Y, true)));
+    CHECK(k.zoomIn.pressedBy(key(Key::Equals, true)));
+    CHECK(k.zoomIn.pressedBy(key(Key::KeypadPlus, true)));
+    CHECK(k.zoomOut.pressedBy(key(Key::Minus, true)));
+    CHECK(k.hireling1.pressedBy(key(Key::Digit5, true)));
+    CHECK(k.hireling2.pressedBy(key(Key::Digit6, true)));
     // A list of inputs; Escape is never bound.
     const auto list = mm6r::app::parseControlKeys(R"({"forward": ["Up", "MouseMiddle"]})", "controls.json");
     REQUIRE(list);

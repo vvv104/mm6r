@@ -559,6 +559,10 @@ private:
         bool mustAct = false;
     };
     Inspected inspectedItem();
+    // A press of character `index`'s face or key (the exe's): the item in
+    // the hand into their bag, else they are selected; the one selected
+    // already opens their window.
+    void pressCharacter(std::size_t index);
     std::optional<rules::CharacterItem> m_inspectedGoods; // a copy of the goods looked at
     // What is under the pointer while a right click is held: an item's card,
     // the item identified or repaired by the selected character if they can;
@@ -605,6 +609,8 @@ private:
     // the water, the worn items, unconscious and dead by their hit points,
     // and the party's death when no one is left to act.
     core::Result<void> stepHarm();
+    // The selected character makes face `expression` (rules::reactFace; 0: none).
+    void reactSelected(int expression);
     // The face of hurt of the character `character` (rules::reactFace).
     void hurtFace(std::size_t character);
     bool handleBook(const platform::Event& event);

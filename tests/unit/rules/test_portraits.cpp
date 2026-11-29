@@ -54,3 +54,11 @@ TEST_CASE("reactFace: a hurt face over all but the held ones; it runs out before
     face = {.expression = 4, .elapsed = 0, .duration = 0};
     CHECK_FALSE(mm6r::rules::reactFace(rules, face, 25, lengthOf)); // only hurt over asleep
 }
+
+TEST_CASE("portraits: the faces of the look up and down and of the yell, read from the exe") {
+    const auto rules = portraitRules();
+    CHECK(rules.lookUpFace > 0);
+    CHECK(rules.lookDownFace > 0);
+    CHECK(rules.yellFace > 0);
+    CHECK(rules.lookUpFace != rules.lookDownFace);
+}

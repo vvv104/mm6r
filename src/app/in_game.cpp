@@ -1058,19 +1058,28 @@ bool InGame::clickParty() {
     if (button == nullptr || !button->node->command.starts_with(kSelect)) {
         return false;
     }
-    const auto index = static_cast<std::size_t>(button->node->command.back() - '0');
-    // With an item in the hand: it goes into the bag of the one clicked (the
+    pressCharacter(static_cast<std::size_t>(button->node->command.back() - '0'));
+    return true;
+}
+
+void InGame::pressCharacter(std::size_t index) {
+    if (index >= m_world.roster().characters.size()) {
+        return;
+    }
+    // With an item in the hand: it goes into the bag of the one pressed (the
     // exe's; a right click uses it).
     if (m_held) {
         giveHeld(index);
-        return true;
+        return;
     }
+    // In the character window the one pressed is shown; elsewhere the one
+    // selected already opens it (the exe's).
+    const bool again = index == m_world.selected();
     m_world.select(index);
-    if (index == m_character && m_characterWindow) {
+    if (again && !m_characterOpen && m_characterWindow) {
         openCharacterWindow();
     }
     m_character = index;
-    return true;
 }
 
 std::optional<std::string_view> InGame::pageKey(const platform::Event& event) const {
@@ -1757,6 +1766,23 @@ bool InGame::handleMenu(const platform::Event& event) {
         m_menu.reset();
     } else if (event.type == Type::MouseDown && event.button == platform::MouseButton::Left && pointed) {
         pressMenu(*pointed);
+    } else if (event.type == Type::KeyDown && !event.repeat) {
+        // The buttons' letters, as the exe's: Resume, New, Load, Save,
+        // Controls, Quit.
+        for (const auto& [key, letter] :
+             {std::pair{platform::Key::R, MenuButton::Resume},
+              std::pair{platform::Key::N, MenuButton::NewGame}, std::pair{platform::Key::L, MenuButton::Load},
+              std::pair{platform::Key::S, MenuButton::Save},
+              std::pair{platform::Key::C, MenuButton::Controls},
+              std::pair{platform::Key::Q, MenuButton::Quit}}) {
+            if (event.key == key) {
+                if (m_menu) {
+                    m_menu->point(letter);
+                }
+                pressMenu(letter);
+                break;
+            }
+        }
     }
     return true;
 }
@@ -1920,6 +1946,16 @@ void InGame::sleepParty(bool asleep) {
     for (auto& character : m_world.roster().characters) {
         character.conditions.at(m_restRules.sleep) = asleep ? now : 0;
     }
+}
+
+void InGame::reactSelected(int expression) {
+    const auto selected = m_world.selected();
+    if (expression == 0 || selected >= m_faces.size()) {
+        return;
+    }
+    const auto& frames = m_maps->portraitFrames();
+    (void)rules::reactFace(m_portraits, m_faces.at(selected), expression,
+                           [&frames](int shown) { return frames.length(shown); });
 }
 
 void InGame::hurtFace(std::size_t character) {
@@ -2240,6 +2276,15 @@ bool InGame::handleBook(const platform::Event& event) {
     }
     if (keys.spellbook.pressedBy(event)) {
         openBook(BookPage::Spells);
+        return true;
+    }
+    // Tab turns the spellbook to the next character who can act (the exe's).
+    if (m_bookPage == BookPage::Spells && keys.nextCharacter.pressedBy(event)) {
+        if (const auto next =
+                rules::nextAble(m_world.roster().characters, m_characterRules, m_world.selected())) {
+            m_world.select(*next);
+            m_character = *next;
+        }
         return true;
     }
     // A tab of a school the character has opens it; the spells are cast in M8.
@@ -4001,14 +4046,14 @@ bool InGame::handleEvent(const platform::Event& event) {
     if (m_inspecting && event.type == Type::MouseDown) {
         return true;
     }
-    // 1 to 4: the item in the hand into that character's bag (the exe's).
-    if (m_held) {
+    // 1 to 4: as a click on that character's face (the exe's).
+    {
         const auto& keys = m_controls.keys();
         for (const auto& [binding, index] :
              {std::pair{&keys.character1, 0}, std::pair{&keys.character2, 1}, std::pair{&keys.character3, 2},
               std::pair{&keys.character4, 3}}) {
             if (binding->pressedBy(event)) {
-                giveHeld(static_cast<std::size_t>(index));
+                pressCharacter(static_cast<std::size_t>(index));
                 return true;
             }
         }
@@ -4084,10 +4129,25 @@ bool InGame::handleEvent(const platform::Event& event) {
         return true;
     }
     if (m_world.house() == nullptr || !m_houseScreen) {
-        // The wheel over the map zooms it.
+        // The wheel over the map zooms it, and so do + and - (the exe's).
         if (event.type == Type::MouseWheel && m_minimap && m_minimap->contains(m_pointer)) {
             m_minimap->zoom(event.wheel.y > 0.0f ? 1 : -1);
             return true;
+        }
+        const auto& keys = m_controls.keys();
+        if (m_minimap && (keys.zoomIn.pressedBy(event) || keys.zoomOut.pressedBy(event))) {
+            m_minimap->zoom(keys.zoomIn.pressedBy(event) ? 1 : -1);
+            return true;
+        }
+        // 5 and 6 talk to the hirelings, as a click on their faces (the exe's).
+        for (const auto& [binding, place] : {std::pair{&keys.hireling1, 0}, std::pair{&keys.hireling2, 1}}) {
+            const auto& hirelings = m_world.roster().hirelings;
+            if (binding->pressedBy(event) && static_cast<std::size_t>(place) < hirelings.size() &&
+                hirelings.at(static_cast<std::size_t>(place))) {
+                m_world.talkToHireling(static_cast<std::size_t>(place));
+                m_choice = 0;
+                return true;
+            }
         }
         // A click on the clock opens the book of time, on the map the book of the map.
         if (event.type == Type::MouseDown && event.button == platform::MouseButton::Left && m_clockDial &&
@@ -4111,7 +4171,6 @@ bool InGame::handleEvent(const platform::Event& event) {
             }
         }
         // Their keys (the book of time; what is to come says so).
-        const auto& keys = m_controls.keys();
         for (const auto& [binding, command] :
              {std::pair{&keys.calendarBook, "ui.calendar"}, std::pair{&keys.reference, "ui.reference"},
               std::pair{&keys.spellbook, "ui.spellbook"}}) {
@@ -4206,12 +4265,19 @@ bool InGame::handleEvent(const platform::Event& event) {
     if (event.type != Type::KeyDown) {
         return true;
     }
-    // A passage asked passes on the trigger, as on a click (the user's
-    // choice); a key held from before does not.
-    if ((m_world.leaving() || m_world.atEntrance()) && !event.repeat &&
-        m_controls.keys().trigger.pressedBy(event) && !list.empty()) {
-        pick(list.front());
-        return true;
+    // A passage asked passes on Y or the trigger, as on a click, and N
+    // stays (the exe's Y, Space and N); a key held from before does not.
+    if ((m_world.leaving() || m_world.atEntrance()) && !event.repeat) {
+        if ((event.key == platform::Key::Y || m_controls.keys().trigger.pressedBy(event)) && !list.empty()) {
+            pick(list.front());
+            return true;
+        }
+        if (event.key == platform::Key::N) {
+            m_world.leaveHouse();
+            m_person = Choice::kNobody;
+            m_choice = 0;
+            return true;
+        }
     }
     switch (event.key) {
     case platform::Key::Escape:
@@ -4269,6 +4335,15 @@ core::Result<void> InGame::update(float seconds) {
             }
         }
         m_camera.turn(0.0f, pitch - m_camera.pitch);
+        // The selected character looks up or down (read from the exe).
+        if (tilt.steps != 0) {
+            reactSelected(tilt.steps > 0 ? m_portraits.lookUpFace : m_portraits.lookDownFace);
+        }
+    }
+    // The selected character yells: its face (read from the exe); its cry and
+    // the monsters that hear it come with sound (M9) and the monsters (M8).
+    if (m_controls.takeYell()) {
+        reactSelected(m_portraits.yellFace);
     }
     // A journey picked in a stable or boat: the days pass and the party
     // arrives on another map.

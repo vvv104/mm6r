@@ -78,6 +78,12 @@ enum class Key {
     Digit4,
     LeftShift,
     LeftCtrl,
+    Digit5,
+    Digit6,
+    Minus,
+    Equals,
+    KeypadPlus,
+    KeypadMinus,
 };
 
 // Modifier keys held during a key event (bit set).

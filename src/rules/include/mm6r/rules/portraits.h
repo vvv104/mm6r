@@ -37,6 +37,11 @@ struct PortraitRules {
     std::vector<int> holding;
     std::vector<int> hurtReplaces;
     int ticksPerSixteenth = 8;
+    // The faces of the selected character as the view is tilted up and down
+    // and as it yells (`reactions`; 0: none).
+    int lookUpFace = 0;
+    int lookDownFace = 0;
+    int yellFace = 0;
 };
 
 // A character's face: its expression, how long it has shown and is to.
@@ -53,7 +58,8 @@ struct FaceState {
 void stepFace(const PortraitRules& rules, FaceState& face, std::optional<int> condition, int ticks,
               const std::function<int(int)>& lengthOf, std::mt19937& random);
 // A reaction, `expression` for its length; false where the face holds.
-bool reactFace(const PortraitRules& rules, FaceState& face, int expression, const std::function<int(int)>& lengthOf);
+bool reactFace(const PortraitRules& rules, FaceState& face, int expression,
+               const std::function<int(int)>& lengthOf);
 
 [[nodiscard]] core::Result<PortraitRules> parsePortraitRules(std::string_view json, std::string_view source);
 [[nodiscard]] core::Result<PortraitRules> loadPortraitRules(const std::filesystem::path& file);

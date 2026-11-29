@@ -66,6 +66,18 @@ Key translateKey(SDL_Keycode key) {
         return Key::LeftShift;
     case SDLK_LCTRL:
         return Key::LeftCtrl;
+    case SDLK_5:
+        return Key::Digit5;
+    case SDLK_6:
+        return Key::Digit6;
+    case SDLK_MINUS:
+        return Key::Minus;
+    case SDLK_EQUALS:
+        return Key::Equals;
+    case SDLK_KP_PLUS:
+        return Key::KeypadPlus;
+    case SDLK_KP_MINUS:
+        return Key::KeypadMinus;
     case SDLK_DELETE:
         return Key::Delete;
     case SDLK_SPACE:
@@ -236,7 +248,7 @@ std::optional<Event> translate(const SDL_Event& event) {
 } // namespace
 
 // The names of the keys in ui/controls.json.
-constexpr std::array<std::pair<std::string_view, Key>, 49> kNames = {{
+constexpr std::array<std::pair<std::string_view, Key>, 55> kNames = {{
     {"A", Key::A},
     {"C", Key::C},
     {"D", Key::D},
@@ -285,6 +297,12 @@ constexpr std::array<std::pair<std::string_view, Key>, 49> kNames = {{
     {"Delete", Key::Delete},
     {"LeftShift", Key::LeftShift},
     {"LeftCtrl", Key::LeftCtrl},
+    {"5", Key::Digit5},
+    {"6", Key::Digit6},
+    {"Minus", Key::Minus},
+    {"Equals", Key::Equals},
+    {"KeypadPlus", Key::KeypadPlus},
+    {"KeypadMinus", Key::KeypadMinus},
 }};
 
 std::string_view nameOf(Key key) {

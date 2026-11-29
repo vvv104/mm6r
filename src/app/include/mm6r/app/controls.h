@@ -54,6 +54,7 @@ struct ControlKeys {
     Binding freeLook = Binding::ofKey(platform::Key::CapsLock);      // free look on and off
     Binding action = Binding::ofButton(platform::MouseButton::Left); // act on what is pointed at
     Binding trigger = Binding::ofKey(platform::Key::Space);          // act as Action does, once a press
+    Binding yell = Binding::ofKey(platform::Key::Y); // the selected character yells (the exe's)
     // The view up, down and level (the exe's), each press and each repeat of a key held.
     Binding lookUp = Binding::ofKey(platform::Key::PageDown);
     Binding lookDown = Binding::ofKey(platform::Key::Delete);
@@ -80,7 +81,15 @@ struct ControlKeys {
     Binding spot = Binding::ofKey(platform::Key::F6);        // note where the party is (checks)
     Binding takeAll = Binding::ofKey(platform::Key::Space);  // an open chest: take all and close it
     Binding takeGold = Binding::ofKey(platform::Key::G);     // an open chest: take its gold and close it
-    // The item in the hand into the bag of the first to fourth character.
+    // The minimap nearer and farther (the exe's + or = and -).
+    Binding zoomIn = Binding::ofKeys({platform::Key::Equals, platform::Key::KeypadPlus});
+    Binding zoomOut = Binding::ofKeys({platform::Key::Minus, platform::Key::KeypadMinus});
+    // Talk to the first and the second hireling (the exe's).
+    Binding hireling1 = Binding::ofKey(platform::Key::Digit5);
+    Binding hireling2 = Binding::ofKey(platform::Key::Digit6);
+    // The first to fourth character, as a click on their face (the exe's):
+    // the item in the hand into their bag, else they are selected, and the
+    // one selected opens their window.
     Binding character1 = Binding::ofKey(platform::Key::Digit1);
     Binding character2 = Binding::ofKey(platform::Key::Digit2);
     Binding character3 = Binding::ofKey(platform::Key::Digit3);
@@ -126,6 +135,8 @@ public:
         bool level = false;
     };
     [[nodiscard]] Tilt takeTilt();
+    // Whether the yell was pressed since the last call.
+    [[nodiscard]] bool takeYell();
     // Whether a combat cast, or one not of combat, was asked for since the
     // last call (at what is pointed at).
     [[nodiscard]] bool takeCastCombat();
@@ -160,6 +171,7 @@ private:
     std::array<std::vector<bool>, kHeld> m_held; // by command, by input
     bool m_action = false;
     bool m_trigger = false;
+    bool m_yell = false;
     Tilt m_tilt;
     bool m_castCombat = false;
     bool m_castNonCombat = false;

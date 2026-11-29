@@ -52,12 +52,14 @@ void stepFace(const PortraitRules& rules, FaceState& face, std::optional<int> co
     face.duration = rules.neutralLeast + roll(random, rules.neutralRandom);
 }
 
-bool reactFace(const PortraitRules& rules, FaceState& face, int expression, const std::function<int(int)>& lengthOf) {
+bool reactFace(const PortraitRules& rules, FaceState& face, int expression,
+               const std::function<int(int)>& lengthOf) {
     if (contains(rules.holding, face.expression) &&
         !(contains(rules.hurt, expression) && contains(rules.hurtReplaces, face.expression))) {
         return false;
     }
-    face = {.expression = expression, .elapsed = 0, .duration = lengthOf(expression) * rules.ticksPerSixteenth};
+    face = {
+        .expression = expression, .elapsed = 0, .duration = lengthOf(expression) * rules.ticksPerSixteenth};
     return true;
 }
 
@@ -108,6 +110,10 @@ Result<PortraitRules> parsePortraitRules(std::string_view json, std::string_view
               readInts(p, "hurt", out.hurt) && readInts(p, "holding", out.holding) &&
               readInts(p, "hurtReplaces", out.hurtReplaces) &&
               readInt(p, "ticksPerSixteenth", out.ticksPerSixteenth);
+    if (const auto reactions = p.find("reactions"); ok && reactions != p.end()) {
+        ok = reactions->is_object() && readInt(*reactions, "lookUp", out.lookUpFace) &&
+             readInt(*reactions, "lookDown", out.lookDownFace) && readInt(*reactions, "yell", out.yellFace);
+    }
     const auto conditions = p.find("conditions");
     ok = ok && conditions != p.end() && conditions->is_object();
     if (ok) {
