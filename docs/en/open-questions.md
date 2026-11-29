@@ -97,6 +97,7 @@ Format: question · what it affects · how to find out · status. A closed quest
 | The awards page: how far its arrows scroll (taken: a line) and how many lines it shows (taken 13, as many as fit; four awards measured) | 06 |
 | The paper doll's arms (hard-coded in the exe): where each body's free arm goes (measured: mlhbod 585,104, grlbbod 583,103, grldbod 584,101; the other nine to measure with parties of those faces); when the other arm, `<body>arm2` (reaching across), is drawn — likely for a weapon held in both hands; armour sleeves (`chn1arm1` drawn over Roderick's arm at 577,96: each armour's place to measure) | 06 |
 | Which conditions keep a character from acting (taken: eradicated, stoned, dead, unconscious, asleep, paralyzed, `conditionsUnable`); whether afraid or insane do too — in the original: Tab with such a character | 08 |
+| The friction of objects on the ground (`frictionFramesPerSecond` of `objects` in `rules/mm6.json`): the exe keeps 58500/65536 of the speed of an object on the ground once each frame, so a thrown item rolls farther the slower the machine; taken: as at 30 frames a second | 08 — throw an item on level ground in the original and see how far it rolls |
 
 ## Enhanced mode (resolved in M12, recorded as ADRs)
 

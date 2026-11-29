@@ -594,12 +594,14 @@ TEST_CASE("World gives barrels their contents and runs global.evt for them") {
     CHECK(world.decorationEvent(1) == 411u);
 
     // Clicked by its sprite: within reach while its depth less its radius
-    // is short of it (read from the exe); one holding nothing does nothing.
+    // is short of it (read from the exe); one holding nothing takes the click
+    // and does nothing.
     CHECK_FALSE(world.actOnDecoration(1, 542.0f, 512.0f));
     CHECK(world.takeMessages().empty());
     CHECK(world.actOnDecoration(1, 541.0f, 512.0f));
     CHECK(world.takeMessages() == std::vector<std::string>{"+1 Might permanent"});
-    CHECK_FALSE(world.actOnDecoration(2, 10.0f, 512.0f));
+    CHECK(world.actOnDecoration(2, 10.0f, 512.0f));
+    CHECK(world.takeMessages().empty());
 }
 
 TEST_CASE("World takes away a decoration whose event becomes none") {
@@ -1140,6 +1142,38 @@ TEST_CASE("World picks up the items on the ground and takes the items of a chest
     CHECK(world.bag().size() == 3);
 }
 
+TEST_CASE("World throws an item from the hand: it flies, comes to rest and lies as it was") {
+    FakeMaps maps;
+    maps.itemTable = mm6r::data::ItemTable::parse(
+        mm6r::data::TabTable::parse("42\tbow1\tLongbow\t100\t\t\t\t\t\t\tBow\t12\r\n", "ITEMS.TXT").value());
+    maps.objectKinds = objectKind(12);
+    World world(maps, kTravel);
+    REQUIRE(world.enter("oute3.odm", {}).ok());
+    std::ifstream in(std::filesystem::path(MM6R_RULES_DIR) / "mm6.json", std::ios::binary);
+    const std::string text{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+    const auto objects = mm6r::rules::parseObjectRules(text, "mm6.json");
+    REQUIRE(objects.ok());
+    world.setObjectRules(objects.value());
+
+    const mm6r::rules::CharacterItem bow{.number = 42, .flags = mm6r::rules::kIdentified};
+    REQUIRE(world.throwItem(bow, {0.0f, 0.0f, 160.0f}, 0.0f));
+    REQUIRE(world.groundItems().size() == 1);
+    CHECK(world.groundItems()[0].moving);
+    CHECK(world.groundItems()[0].kind == 12);
+    CHECK(world.groundItems()[0].velocity.z > 0.0f); // up and east
+    CHECK(world.groundItems()[0].velocity.x > 0.0f);
+    for (int i = 0; i < 1200 && world.groundItems()[0].moving; ++i) {
+        REQUIRE(world.step({}, mm6r::rules::Movement{}, 1.0f / 60.0f).ok());
+    }
+    const auto& lying = world.groundItems()[0];
+    CHECK_FALSE(lying.moving);
+    CHECK(lying.position.x > 100.0f);
+    CHECK(lying.position.z == doctest::Approx(1.0f)); // on the level ground of the map
+    CHECK(lying.item.flags == mm6r::rules::kIdentified);
+    // An item without an object kind is not thrown.
+    CHECK_FALSE(world.throwItem({.number = 7}, {0.0f, 0.0f, 160.0f}, 0.0f));
+}
+
 TEST_CASE("game: the items on the ground of New Sorpigal" * doctest::skip(!mm6r::test::hasData())) {
     const auto maps = mm6r::game::LodMapSource::open(*mm6r::test::dataPath());
     REQUIRE(maps.ok());
@@ -1147,7 +1181,7 @@ TEST_CASE("game: the items on the ground of New Sorpigal" * doctest::skip(!mm6r:
     REQUIRE(world.enterAtStart("OutE3.Odm").ok());
     REQUIRE_FALSE(world.groundItems().empty());
     for (const auto& item : world.groundItems()) {
-        CHECK(maps.value().items().find(item.item) != nullptr);
+        CHECK(maps.value().items().find(item.item.number) != nullptr);
         CHECK(maps.value().objects().byId(item.kind) != nullptr);
     }
 }

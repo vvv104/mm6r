@@ -249,6 +249,7 @@ int run(int argc, char** argv) {
             game.setAppraisal(rules.appraisal);
             game.setQuickReference(rules.quickReference);
             game.setMonsterCard(rules.monsterCard);
+            game.setObjectRules(rules.objects);
             game.setTavern(rules.tavern);
             game.setHirelings(rules.hirelings);
             game.setStreet(rules.street);

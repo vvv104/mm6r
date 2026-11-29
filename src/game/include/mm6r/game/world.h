@@ -17,6 +17,7 @@
 #include "mm6r/rules/inventory.h"
 #include "mm6r/rules/item_generation.h"
 #include "mm6r/rules/movement.h"
+#include "mm6r/rules/objects.h"
 #include "mm6r/rules/rest.h"
 #include "mm6r/rules/shop.h"
 #include "mm6r/rules/street.h"
@@ -189,7 +190,8 @@ public:
     bool act(Vec3 eye, Vec3 direction, float reach);
     // A click on the sprite of `decoration` of the map, `depth` before the
     // eye: runs its event, or that of what it holds, when its depth less its
-    // radius is short of `reach` (read from the exe); false when nothing ran.
+    // radius is short of `reach` (read from the exe); true when it was within
+    // reach, so that the click was its, whatever ran.
     bool actOnDecoration(std::size_t decoration, float depth, float reach);
 
     // The hint of what the ray meets first at any distance: of the event
@@ -250,16 +252,26 @@ public:
     // Whether the party has been in house `number` (2DEvents.txt).
     [[nodiscard]] bool visited(std::uint32_t number) const { return m_visited.contains(number); }
 
-    // An item lying on the map (its objects): its number in ITEMS.TXT, its
-    // object kind in dobjlist.bin (that of the item where the map gives
-    // none), where it lies and its sector (0 outdoors).
+    // An item lying on the map (its objects): the item, its object kind in
+    // dobjlist.bin (that of the item where the map gives none), where it
+    // lies and its sector (0 outdoors, or not known for one thrown); one
+    // thrown flies at `velocity` (units a second) until it comes to rest.
     struct GroundItem {
         Vec3 position{0.0f};
-        std::int32_t item = 0;
+        rules::CharacterItem item;
         std::uint16_t kind = 0;
         std::size_t sector = 0;
+        Vec3 velocity{0.0f};
+        bool moving = false;
     };
     [[nodiscard]] std::span<const GroundItem> groundItems() const noexcept { return m_ground; }
+    // How objects fly (rules/objects.h).
+    void setObjectRules(const rules::ObjectRules& rules) { m_objectRules = rules; }
+    // Throws `item` from `eye` towards `yaw` (radians, 0 east, counter-
+    // clockwise), as the exe throws the item in the hand: at the rules'
+    // speed and pitch; it flies with each step until it comes to rest, or
+    // sinks in water. False for an item without an object kind.
+    bool throwItem(const rules::CharacterItem& item, Vec3 eye, float yaw);
     // The monsters of the current map, as its state has them.
     [[nodiscard]] std::span<const data::DlvMonster> monsters() const;
     // Counts every change of groundItems (a map loaded, an item picked up).
@@ -660,6 +672,10 @@ private:
     // When the party last left each map it has been on (GameClock ticks), by file.
     std::map<std::string, std::uint64_t, std::less<>> m_lastVisits;
     std::set<std::size_t> m_goneDecorations;
+    rules::ObjectRules m_objectRules;
+    // Moves the items in flight on by `seconds`, the party's `movement` the
+    // shape of their surroundings.
+    void moveObjects(const rules::Movement& movement, float seconds);
     // Runs the event of what `decoration` holds; false when it holds nothing.
     bool runContent(std::size_t decoration);
     std::function<CharacterEventContext(const rules::Character&)> m_characterEvents;

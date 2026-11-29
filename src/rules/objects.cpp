@@ -1,0 +1,70 @@
+#include "mm6r/rules/objects.h"
+
+#include <nlohmann/json.hpp>
+
+#include <cmath>
+#include <format>
+#include <string>
+#include <tuple>
+
+namespace mm6r::rules {
+
+using core::makeError;
+using core::Result;
+
+namespace {
+
+constexpr float kOne = 65536.0f; // the exe's 16.16 fixed point
+
+} // namespace
+
+float ObjectRules::groundKeeps(float seconds) const {
+    return std::pow(strikeKeeps(), seconds * frictionFramesPerSecond);
+}
+
+float ObjectRules::strikeKeeps() const {
+    return static_cast<float>(friction) / kOne;
+}
+
+Result<ObjectRules> parseObjectRules(std::string_view json, std::string_view source) {
+    const auto root = nlohmann::json::parse(json, nullptr, /*allow_exceptions=*/false);
+    if (root.is_discarded() || !root.is_object()) {
+        return makeError("not a JSON object", std::string(source));
+    }
+    ObjectRules out;
+    const auto entry = root.find("objects");
+    if (entry == root.end()) {
+        return out;
+    }
+    const auto where = std::format("{}: objects", source);
+    if (!entry->is_object()) {
+        return makeError("an object is required", where);
+    }
+    for (const auto& [name, field] :
+         {std::tuple{"gravity", &out.gravity},
+          std::tuple{"frictionFramesPerSecond", &out.frictionFramesPerSecond},
+          std::tuple{"restSpeed", &out.restSpeed}, std::tuple{"leastTurn", &out.leastTurn},
+          std::tuple{"leastBounce", &out.leastBounce}, std::tuple{"throwSpeed", &out.throwSpeed}}) {
+        const auto value = entry->find(name);
+        if (value == entry->end() || !value->is_number() || value->get<float>() < 0.0f) {
+            return makeError("a number from 0 is required", std::format("{}.{}", where, name));
+        }
+        *field = value->get<float>();
+    }
+    for (const auto& [name, field, least] :
+         {std::tuple{"friction", &out.friction, 0}, std::tuple{"throwPitch", &out.throwPitch, 0},
+          std::tuple{"angleUnits", &out.angleUnits, 1}}) {
+        const auto value = entry->find(name);
+        if (value == entry->end() || !value->is_number_integer() || value->get<int>() < least) {
+            return makeError(std::format("a whole number from {} is required", least),
+                             std::format("{}.{}", where, name));
+        }
+        *field = value->get<int>();
+    }
+    if (out.leastTurn <= 0.0f || out.frictionFramesPerSecond <= 0.0f) {
+        return makeError("leastTurn and frictionFramesPerSecond must be above 0", where);
+    }
+    return out;
+}
+
+} // namespace mm6r::rules

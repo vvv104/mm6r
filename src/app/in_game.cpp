@@ -1,6 +1,7 @@
 #include "mm6r/app/in_game.h"
 
 #include "mm6r/assets/outdoor_mesh.h"
+#include "mm6r/render/portal_visibility.h"
 #include "mm6r/render/renderer.h"
 #include "mm6r/ui/character_model.h"
 #include "mm6r/ui/coloured_text.h"
@@ -1391,7 +1392,7 @@ InGame::Inspected InGame::inspectedItem() {
         const auto world = m_world.pointed(m_camera.position, pointed(), m_movement.reach);
         const auto ground = m_world.groundItems();
         if (world.item && *world.item < ground.size()) {
-            m_inspectedGoods = rules::CharacterItem{.number = ground[*world.item].item};
+            m_inspectedGoods = ground[*world.item].item;
             return {.item = &*m_inspectedGoods, .appraised = false, .mustAct = false};
         }
     }
@@ -2352,8 +2353,14 @@ core::Result<void> InGame::showMap() {
 
 void InGame::showGround() {
     std::vector<assets::ObjectSprite> objects;
+    const auto* indoor = m_world.indoor();
     for (const auto& item : m_world.groundItems()) {
-        objects.push_back({.position = item.position, .kind = item.kind, .sector = item.sector});
+        // One thrown indoors takes the sector it is in, for its darkness.
+        auto sector = item.sector;
+        if (indoor != nullptr && (item.moving || sector == 0)) {
+            sector = render::findSector(indoor->geometry, item.position).value_or(0);
+        }
+        objects.push_back({.position = item.position, .kind = item.kind, .sector = sector});
     }
     m_view->setObjects(objects);
     m_shownGround = m_world.groundChanges();
@@ -4222,10 +4229,17 @@ core::Result<void> InGame::update(float seconds) {
         const bool talked = before && sprite->sprite->kind == assets::SpritePlacement::Kind::Monster &&
                             sprite->distance <= m_movement.reach &&
                             m_world.talkToStreet(sprite->sprite->monster);
+        bool taken = talked;
         if (before && sprite->sprite->kind == assets::SpritePlacement::Kind::Decoration) {
-            m_world.actOnDecoration(sprite->sprite->decoration, sprite->distance, m_movement.reach);
+            taken = m_world.actOnDecoration(sprite->sprite->decoration, sprite->distance, m_movement.reach);
         } else if (!talked) {
-            m_world.act(m_camera.position, direction, m_movement.reach);
+            taken = m_world.act(m_camera.position, direction, m_movement.reach);
+        }
+        // With an item in the hand a click that does nothing else throws it
+        // towards the pointer (the exe's).
+        if (!taken && m_held &&
+            m_world.throwItem(*m_held, m_camera.position, std::atan2(direction.y, direction.x))) {
+            m_held.reset();
         }
     }
     (void)m_controls.takeCastCombat();

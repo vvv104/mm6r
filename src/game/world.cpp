@@ -2,6 +2,7 @@
 
 #include "mm6r/game/event_timers.h"
 #include "mm6r/game/event_vm.h"
+#include "mm6r/game/object_motion.h"
 #include "mm6r/game/outdoor_grid.h"
 #include "mm6r/game/party_motion.h"
 #include "mm6r/game/picking.h"
@@ -457,9 +458,11 @@ Result<void> World::load(std::string_view file, std::optional<Placement> placeme
         m_ground.push_back(
             {.position = {static_cast<float>(object.position[0]), static_cast<float>(object.position[1]),
                           static_cast<float>(object.position[2])},
-             .item = object.item,
+             .item = {.number = object.item},
              .kind = kind,
-             .sector = object.sector > 0 ? static_cast<std::size_t>(object.sector) : 0});
+             .sector = object.sector > 0 ? static_cast<std::size_t>(object.sector) : 0,
+             .velocity = Vec3(0.0f),
+             .moving = false});
     }
     ++m_groundChanges;
     // Its event variables as the party left them, or new on a first visit.
@@ -783,7 +786,7 @@ bool World::act(Vec3 eye, Vec3 direction, float reach) {
         const auto item = m_ground[*target.item].item;
         m_ground.erase(m_ground.begin() + static_cast<std::ptrdiff_t>(*target.item));
         ++m_groundChanges;
-        take({.number = item});
+        take(item);
         return true;
     }
     if (target.event == 0 && target.decoration && runContent(*target.decoration)) {
@@ -822,9 +825,10 @@ bool World::actOnDecoration(std::size_t decoration, float depth, float reach) {
     }
     if (placed.event() != 0) {
         runEvent(placed.event());
-        return true;
+    } else {
+        (void)runContent(decoration);
     }
-    return runContent(decoration);
+    return true;
 }
 
 void World::setDecorationContents(rules::DecorationContents contents) {
@@ -1336,7 +1340,7 @@ World::Pointed World::pointed(Vec3 eye, Vec3 direction, float reach) const {
                 .event = std::nullopt,
                 .item = target.item};
     if (target.item) {
-        const auto* item = m_maps->items().find(m_ground[*target.item].item);
+        const auto* item = m_maps->items().find(m_ground[*target.item].item.number);
         if (item != nullptr && !item->name.empty()) {
             out.hint = item->name;
         }
@@ -1957,6 +1961,65 @@ const ExploredMap* World::explored(std::string_view file) const {
     return found != m_explored.end() ? &found->second : nullptr;
 }
 
+bool World::throwItem(const rules::CharacterItem& item, Vec3 eye, float yaw) {
+    const auto* kind = m_maps->items().find(item.number);
+    if (kind == nullptr || m_maps->objects().byId(kind->sprite) == nullptr) {
+        return false;
+    }
+    const float pitch = 2.0f * std::numbers::pi_v<float> * static_cast<float>(m_objectRules.throwPitch) /
+                        static_cast<float>(m_objectRules.angleUnits);
+    const Vec3 velocity = m_objectRules.throwSpeed * Vec3(std::cos(yaw) * std::cos(pitch),
+                                                          std::sin(yaw) * std::cos(pitch), std::sin(pitch));
+    m_ground.push_back({.position = eye,
+                        .item = item,
+                        .kind = kind->sprite,
+                        .sector = 0,
+                        .velocity = velocity,
+                        .moving = true});
+    ++m_groundChanges;
+    return true;
+}
+
+void World::moveObjects(const rules::Movement& movement, float seconds) {
+    // Bounces: dobjlist.bin's flag of the kinds that do (read from the exe).
+    constexpr std::uint16_t kBounces = 0x80;
+    bool moved = false;
+    for (auto it = m_ground.begin(); it != m_ground.end();) {
+        if (!it->moving) {
+            ++it;
+            continue;
+        }
+        const auto* kind = m_maps->objects().byId(it->kind);
+        const float radius = kind != nullptr ? static_cast<float>(kind->radius) : 0.0f;
+        const float height = kind != nullptr ? static_cast<float>(kind->height) : 0.0f;
+        // Its surroundings as a party's of its size, finding floors up to its
+        // radius over its bottom.
+        auto shape = movement;
+        shape.radius = radius;
+        shape.height = height;
+        shape.stepHeight = radius;
+        const auto around = surroundingsOf(*this, shape);
+        FlyingObject object{.position = it->position,
+                            .velocity = it->velocity,
+                            .bounces = kind != nullptr && (kind->flags & kBounces) != 0};
+        const auto state = stepObject(
+            object, {.ground = around.ground, .pushOut = around.pushOut, .ceiling = around.ceiling}, height,
+            radius, seconds, m_objectRules);
+        moved = true;
+        if (state == ObjectState::Sunk) {
+            it = m_ground.erase(it);
+            continue;
+        }
+        it->position = object.position;
+        it->velocity = object.velocity;
+        it->moving = state == ObjectState::Moving;
+        ++it;
+    }
+    if (moved) {
+        ++m_groundChanges;
+    }
+}
+
 Result<StepResult> World::step(const MotionInput& input, const rules::Movement& movement, float seconds) {
     StepResult result;
     if (paused()) {
@@ -1968,6 +2031,7 @@ Result<StepResult> World::step(const MotionInput& input, const rules::Movement& 
     runTimers();
     result.doorsMoved = update(seconds);
     result.fell = stepParty(m_body, input, movement, seconds, surroundingsOf(*this, movement));
+    moveObjects(movement, seconds);
     auto crossed = crossEdge();
     if (!crossed) {
         return crossed.error();

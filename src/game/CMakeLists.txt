@@ -12,6 +12,7 @@ mm6r_add_module(game
         outdoor_grid.cpp
         picking.cpp
         party.cpp
+        object_motion.cpp
         party_motion.cpp
         world.cpp
     DEPS

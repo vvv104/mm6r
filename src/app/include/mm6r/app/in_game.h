@@ -96,6 +96,8 @@ public:
     void setAppraisal(const rules::AppraisalRules& rules) { m_appraisal = rules; }
     // The Quick Reference window's colours (rules/quick_reference.h).
     void setQuickReference(rules::QuickReferenceRules rules) { m_quickReference = std::move(rules); }
+    // How objects fly, an item thrown among them (rules/objects.h).
+    void setObjectRules(const rules::ObjectRules& rules) { m_world.setObjectRules(rules); }
     // What a monster's card shows and how it moves (rules/monster_card.h).
     void setMonsterCard(const rules::MonsterCardRules& rules) {
         m_monsterCard = rules;
