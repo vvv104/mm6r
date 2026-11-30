@@ -25,7 +25,21 @@ struct HirelingRules {
     std::map<std::uint32_t, int> goldBonus;
     // What hirelings of these professions add to every character.
     std::map<std::uint32_t, PartyBonuses> partyBonuses;
+    // The days of a journey with hirelings (read from the exe): a walk over
+    // a map's edge is set to the days of `walkSet` of one hired, then each
+    // of `walkLess`, of the stables' (`firstBoatHouse` and on are boats')
+    // `stableLess` and of the boats' `boatLess` takes its days off, to
+    // `leastDays` at least.
+    std::map<std::uint32_t, int> walkSet;
+    std::map<std::uint32_t, int> walkLess;
+    std::map<std::uint32_t, int> stableLess;
+    std::map<std::uint32_t, int> boatLess;
+    std::uint32_t firstBoatHouse = 0;
+    int leastDays = 1;
 };
+
+// A journey: over a map's edge on foot, by coach or by boat.
+enum class JourneyKind : std::uint8_t { Walk, Stable, Boat };
 
 [[nodiscard]] core::Result<HirelingRules> parseHirelingRules(std::string_view json, std::string_view source);
 [[nodiscard]] core::Result<HirelingRules> loadHirelingRules(const std::filesystem::path& file);
@@ -40,6 +54,12 @@ struct HirelingRules {
 // join costs / `sharePerCost` percent of it, at least 1 when any takes some.
 [[nodiscard]] std::int64_t goldShare(const HirelingRules& rules, std::span<const int> joinCosts,
                                      std::int64_t gold) noexcept;
+
+// The kind of the journeys of house `house` (2DEvents.txt): a stable's or a boat's.
+[[nodiscard]] JourneyKind journeyKindOf(const HirelingRules& rules, std::uint32_t house) noexcept;
+// The days a journey of `kind` of `days` takes with the hirelings of `professions`.
+[[nodiscard]] int journeyDays(const HirelingRules& rules, JourneyKind kind, int days,
+                              std::span<const std::uint32_t> professions) noexcept;
 
 // What the hirelings of `professions` add to every character, together.
 [[nodiscard]] PartyBonuses partyBonuses(const HirelingRules& rules,

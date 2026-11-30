@@ -2140,7 +2140,7 @@ Result<bool> World::crossEdge() {
                                                         .yaw = m_body.placement.yaw}},
                              .event = 0,
                              .next = 0};
-        m_walkDays = m_travel.days;
+        m_walkDays = m_walkDaysOf ? m_walkDaysOf(m_travel.days) : m_travel.days;
         m_passageDialog = m_travel.dialog;
     }
     return false;

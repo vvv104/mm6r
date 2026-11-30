@@ -116,6 +116,9 @@ public:
     // points), which a walk to the next map does on the way (read from the
     // exe); none: nothing.
     void setHealer(std::function<void(rules::Character&)> healer) { m_healer = std::move(healer); }
+    // The days a walk over a map's edge takes of `days` (the hirelings'; as
+    // they are without one).
+    void setWalkDays(std::function<int(int days)> days) { m_walkDaysOf = std::move(days); }
     // What the events' variables of a character need besides it (its full
     // points, how it is hurt: CharacterEventContext); none: its points as
     // they are, no hurt.
@@ -605,8 +608,8 @@ private:
     // Moves the clock on by `minutes` and runs the timers it reached; a day
     // without rest counts when `countsRest`.
     void passTime(std::uint64_t minutes, bool countsRest);
-    // Picks the news of the people of house `number` who tell one (newsOf).
-    void pickNews(std::uint32_t number);
+    // Picks the news of the people of house `house` who tell one (newsOf).
+    void pickNews(std::uint32_t house);
     // The days without rest the clock passed from `before` on (rules::missRest).
     void countMissedRest(std::uint64_t before);
 
@@ -658,6 +661,7 @@ private:
     std::map<std::pair<std::uint32_t, Stock>, std::vector<rules::CharacterItem>> m_goods;
     std::map<std::uint32_t, std::uint64_t> m_restockAt; // by house: when its goods are made anew
     std::function<void(rules::Character&)> m_healer;    // setHealer
+    std::function<int(int)> m_walkDaysOf;               // setWalkDays
     std::uint8_t m_pauses = 0;                          // the reasons of the pause (Pause) that hold
     rules::Exploration m_exploration;
     // The box of each model of the current outdoor map (its lowest and

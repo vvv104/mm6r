@@ -429,6 +429,10 @@ InGame::start(const assets::AssetCatalog& catalog, const game::MapSource& maps,
     }
     game->m_world.setHealer(
         [raw = game.get()](rules::Character& character) { raw->healCharacter(character); });
+    game->m_world.setWalkDays([raw = game.get()](int days) {
+        return rules::journeyDays(raw->m_hirelings, rules::JourneyKind::Walk, days,
+                                  raw->hirelingProfessions());
+    });
     // The events' variables of a character: its full points as the window
     // shows them, a hurt as harm takes it (read from the exe).
     game->m_world.setCharacterEvents([raw = game.get()](const rules::Character& character) {
@@ -1178,6 +1182,11 @@ std::string InGame::buildingHint(const game::World::Building& building) const {
 std::string InGame::dungeonName() const {
     const auto name = m_catalog->mapStats().nameOf(m_world.mapFile());
     return name ? std::string(*name) : m_world.mapFile();
+}
+
+int InGame::journeyDays(const rules::Journey& journey) const {
+    return rules::journeyDays(m_hirelings, rules::journeyKindOf(m_hirelings, journey.house), journey.days,
+                              hirelingProfessions());
 }
 
 rules::PartyBonuses InGame::partyBonuses() const {
@@ -3187,7 +3196,7 @@ std::vector<InGame::Choice> InGame::choices() const {
                 (journey->questBit == 0 || m_world.hasQuestBit(journey->questBit))) {
                 list.push_back(
                     {.label = ui::filledPattern(m_maps->text().at(kJourneyText),
-                                                {std::to_string(journey->days), std::string(*name)}),
+                                                {std::to_string(journeyDays(*journey)), std::string(*name)}),
                      .journey = journey});
             }
         }
@@ -4742,7 +4751,7 @@ core::Result<void> InGame::update(float seconds) {
     if (const auto picked = std::exchange(m_journey, std::nullopt); picked && picked->journey != nullptr) {
         const auto& journey = *picked->journey;
         const game::Placement arrival{.position = journey.position, .yaw = journey.yaw};
-        if (auto travelled = m_world.travel(journey.map, journey.days, arrival); !travelled) {
+        if (auto travelled = m_world.travel(journey.map, journeyDays(journey), arrival); !travelled) {
             return travelled.error();
         }
         // Healed on the way as by Rest & Heal, food or none (read from the exe).

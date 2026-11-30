@@ -55,6 +55,23 @@ TEST_CASE("hirelings: some professions find more gold, read from the exe") {
     CHECK(mm6r::rules::foundGold(rules.value(), other, 100) == 100);
 }
 
+TEST_CASE("hirelings: journeys take fewer days with some, read from the exe") {
+    const auto rules = mm6r::rules::loadHirelingRules(std::filesystem::path(MM6R_RULES_DIR) / "mm6.json");
+    REQUIRE(rules.ok());
+    using mm6r::rules::JourneyKind;
+    const std::array<std::uint32_t, 2> guideAndExplorer{5, 44};
+    CHECK(mm6r::rules::journeyDays(rules.value(), JourneyKind::Walk, 5, guideAndExplorer) == 3);
+    const std::array<std::uint32_t, 2> pathfinderAndTracker{7, 6};
+    CHECK(mm6r::rules::journeyDays(rules.value(), JourneyKind::Walk, 5, pathfinderAndTracker) == 1);
+    const std::array<std::uint32_t, 1> horseman{35};
+    CHECK(mm6r::rules::journeyDays(rules.value(), JourneyKind::Stable, 4, horseman) == 2);
+    CHECK(mm6r::rules::journeyDays(rules.value(), JourneyKind::Boat, 4, horseman) == 4);
+    const std::array<std::uint32_t, 2> sailors{8, 45};
+    CHECK(mm6r::rules::journeyDays(rules.value(), JourneyKind::Boat, 6, sailors) == 2);
+    CHECK(mm6r::rules::journeyKindOf(rules.value(), 56) == JourneyKind::Stable);
+    CHECK(mm6r::rules::journeyKindOf(rules.value(), 57) == JourneyKind::Boat);
+}
+
 TEST_CASE("hirelings: what some professions add to every character, read from the exe") {
     const auto rules = mm6r::rules::loadHirelingRules(std::filesystem::path(MM6R_RULES_DIR) / "mm6.json");
     REQUIRE(rules.ok());

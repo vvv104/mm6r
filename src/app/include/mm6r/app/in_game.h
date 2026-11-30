@@ -712,6 +712,8 @@ private:
     // "Roderick the Paladin: Good": a character's name, class and main condition.
     // "<name> the <profession>" of a hireling or one of the street.
     [[nodiscard]] std::string personHint(const game::Hireling& person) const;
+    // The days `journey` takes with the hirelings (rules::journeyDays).
+    [[nodiscard]] int journeyDays(const rules::Journey& journey) const;
     // What the hirelings add to every character (rules::partyBonuses).
     [[nodiscard]] rules::PartyBonuses partyBonuses() const;
     // "Name the Profession" (GLOBAL.TXT 429), the name alone without one.

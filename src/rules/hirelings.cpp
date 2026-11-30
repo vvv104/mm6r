@@ -91,6 +91,40 @@ Result<HirelingRules> parseHirelingRules(std::string_view json, std::string_view
         }
         out.goldBonus.emplace(profession, percent.get<int>());
     }
+    // The days of journeys: {"walkSet": {"5": 4}, "walkLess": {...}, ...}.
+    if (const auto journeys = entry->find("journeyDays"); journeys != entry->end()) {
+        const auto where = at + ".journeyDays";
+        if (!journeys->is_object()) {
+            return makeError("an object is required", where);
+        }
+        for (const auto& [name, map] :
+             {std::pair<const char*, std::map<std::uint32_t, int>*>{"walkSet", &out.walkSet},
+              {"walkLess", &out.walkLess},
+              {"stableLess", &out.stableLess},
+              {"boatLess", &out.boatLess}}) {
+            const auto found = journeys->find(name);
+            if (found == journeys->end() || !found->is_object()) {
+                return makeError("an object of professions is required", std::format("{}.{}", where, name));
+            }
+            for (const auto& [key, days] : found->items()) {
+                std::uint32_t profession = 0;
+                const auto* end = key.data() + key.size();
+                if (std::from_chars(key.data(), end, profession).ptr != end || !days.is_number_integer()) {
+                    return makeError("an object of professions is required",
+                                     std::format("{}.{}", where, name));
+                }
+                map->emplace(profession, days.get<int>());
+            }
+        }
+        const auto boats = journeys->find("firstBoatHouse");
+        const auto least = journeys->find("leastDays");
+        if (boats == journeys->end() || !boats->is_number_unsigned() || least == journeys->end() ||
+            !least->is_number_integer()) {
+            return makeError("firstBoatHouse and leastDays are required", where);
+        }
+        out.firstBoatHouse = boats->get<std::uint32_t>();
+        out.leastDays = least->get<int>();
+    }
     // What some add to every character: {"46": {"weaponSkills": 2, ...}}.
     if (const auto party = entry->find("partyBonuses"); party != entry->end()) {
         const auto where = at + ".partyBonuses";
@@ -135,6 +169,36 @@ std::int64_t foundGold(const HirelingRules& rules, std::span<const std::uint32_t
         }
     }
     return gold;
+}
+
+JourneyKind journeyKindOf(const HirelingRules& rules, std::uint32_t house) noexcept {
+    return house < rules.firstBoatHouse ? JourneyKind::Stable : JourneyKind::Boat;
+}
+
+int journeyDays(const HirelingRules& rules, JourneyKind kind, int days,
+                std::span<const std::uint32_t> professions) noexcept {
+    const auto hired = [&](std::uint32_t profession) {
+        return std::ranges::find(professions, profession) != professions.end();
+    };
+    if (kind == JourneyKind::Walk) {
+        for (const auto& [profession, set] : rules.walkSet) {
+            if (hired(profession)) {
+                days = set;
+            }
+        }
+    }
+    const auto* less = &rules.boatLess;
+    if (kind == JourneyKind::Walk) {
+        less = &rules.walkLess;
+    } else if (kind == JourneyKind::Stable) {
+        less = &rules.stableLess;
+    }
+    for (const auto& [profession, off] : *less) {
+        if (hired(profession)) {
+            days -= off;
+        }
+    }
+    return std::max(days, rules.leastDays);
 }
 
 PartyBonuses partyBonuses(const HirelingRules& rules, std::span<const std::uint32_t> professions) noexcept {
