@@ -386,6 +386,8 @@ private:
     std::string m_hint;                                // of what the middle of the view is on
     std::string m_message;                             // the last text an event showed
     float m_messageSeconds = 0.0f;                     // how long it stays shown
+    std::string m_happened;                            // in a house: what happened, over the faces
+    float m_happenedSeconds = 0.0f;                    // how long it stays shown
     std::size_t m_choice = 0;                          // the topic picked in a house
     std::optional<Choice> m_journey;                   // picked, to take in the next update
     rules::Journeys m_journeys;                        // of stables and boats

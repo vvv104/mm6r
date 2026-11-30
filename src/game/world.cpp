@@ -67,6 +67,8 @@ std::string openingHours(const data::NumberedText& text, int opens, int closes) 
 
 // GLOBAL.TXT: "You found an item (%s)!".
 constexpr std::size_t kFoundItemText = 471;
+// GLOBAL.TXT: "You found %lu gold!" (read from the exe).
+constexpr std::size_t kFoundGoldText = 467;
 // GLOBAL.TXT: "You have %lu food", "You find %lu food", "You lose %lu food",
 // and the most food the party keeps (read from the exe).
 constexpr std::size_t kHaveFoodText = 501;
@@ -263,7 +265,7 @@ public:
             break;
         case data::EvtVariable::Gold:
             if (how == Change::Add) {
-                world.m_party.gold += value;
+                giveGold(value);
             } else if (how == Change::Subtract) {
                 // More than the party has: none taken, the event ends (read from the exe).
                 if (world.m_party.gold < value) {
@@ -277,7 +279,7 @@ public:
             break;
         case data::EvtVariable::RandomGold:
             if (how == Change::Add && value > 0) {
-                world.m_party.gold += static_cast<std::int64_t>(random(static_cast<std::size_t>(value))) + 1;
+                giveGold(static_cast<std::int64_t>(random(static_cast<std::size_t>(value))) + 1);
             }
             break;
         case data::EvtVariable::Food:
@@ -288,6 +290,17 @@ public:
             break;
         }
     }
+    // What happened, told with a number.
+    void say(std::size_t text, std::int64_t number) {
+        if (const auto said = m_world->m_maps->text().at(text); !said.empty()) {
+            m_world->m_messages.push_back({.text = withNumber(said, number), .happened = true});
+        }
+    }
+    // Neither raised nor shared by the hirelings (read from the exe).
+    void giveGold(std::int64_t gold) {
+        m_world->m_party.gold += gold;
+        say(kFoundGoldText, gold);
+    }
     // As the exe: Add adds (at most kMostFood kept) and says what was found,
     // Subtract takes down to none, Set sets; of a random amount 1 to the
     // value, Subtract no more than there is, and each says it.
@@ -297,11 +310,6 @@ public:
         if (atRandom) {
             amount = value > 0 ? static_cast<std::int32_t>(random(static_cast<std::size_t>(value))) + 1 : 0;
         }
-        const auto say = [this](std::size_t text, std::int64_t number) {
-            if (const auto said = m_world->m_maps->text().at(text); !said.empty()) {
-                m_world->m_messages.push_back(withNumber(said, number));
-            }
-        };
         switch (how) {
         case Change::Add:
             food += amount;
@@ -427,13 +435,14 @@ private:
             m_world->pickNews(number);
         } else if (house->opens && house->closes) {
             m_world->m_messages.push_back(
-                openingHours(m_world->m_maps->text(), *house->opens, *house->closes));
+                {.text = openingHours(m_world->m_maps->text(), *house->opens, *house->closes),
+                 .happened = true});
         }
     }
 
     void show(std::uint32_t text) {
         if (text < m_strings->size() && !(*m_strings)[text].empty()) {
-            m_world->m_messages.push_back((*m_strings)[text]);
+            m_world->m_messages.push_back({.text = (*m_strings)[text], .happened = false});
         }
     }
 
@@ -1286,7 +1295,7 @@ void World::take(const rules::CharacterItem& item) {
     stow(item);
     const auto said = withValue(m_maps->text().at(kFoundItemText), known != nullptr ? known->name : "");
     if (!said.empty()) {
-        m_messages.push_back(said);
+        m_messages.push_back({.text = said, .happened = true});
     }
 }
 
@@ -2127,7 +2136,7 @@ void World::talk(std::uint32_t event) {
     run(m_maps->talk(), static_cast<std::uint16_t>(event));
 }
 
-std::vector<std::string> World::takeMessages() {
+std::vector<World::Message> World::takeMessages() {
     return std::exchange(m_messages, {});
 }
 

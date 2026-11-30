@@ -61,6 +61,15 @@ std::vector<std::int32_t> bagNumbers(const World& world) {
     return numbers;
 }
 
+// The texts of what the world said since the last call.
+std::vector<std::string> said(World& world) {
+    std::vector<std::string> texts;
+    for (auto& message : world.takeMessages()) {
+        texts.push_back(std::move(message.text));
+    }
+    return texts;
+}
+
 // Serves empty maps under the names it is given and records what was asked.
 class FakeMaps final : public mm6r::game::MapSource {
 public:
@@ -237,8 +246,8 @@ TEST_CASE("World runs the event of a clickable face and shows its hint") {
     CHECK_FALSE(world.act(eye, west, 50.0f));      // but out of reach
     CHECK(world.act(eye, west, 384.0f));
     CHECK(world.doors()->state(0) == mm6r::game::DoorState::Opening);
-    CHECK(world.takeMessages() == std::vector<std::string>{"It opens"});
-    CHECK(world.takeMessages().empty());
+    CHECK(said(world) == std::vector<std::string>{"It opens"});
+    CHECK(said(world).empty());
 }
 
 TEST_CASE("World ignores faces that are not clickable") {
@@ -285,10 +294,10 @@ TEST_CASE("World runs only what follows OnLoadMap as a map loads, the rest on a 
     World world(maps, kTravel);
     REQUIRE(world.enter("d01.blv", {}).ok());
     CHECK(world.doors()->state(0) == mm6r::game::DoorState::Closed);
-    CHECK(world.takeMessages().empty());
+    CHECK(said(world).empty());
     world.runEvent(9);
     CHECK(world.doors()->state(0) == mm6r::game::DoorState::Opening);
-    CHECK(world.takeMessages() == std::vector<std::string>{"It won't budge"});
+    CHECK(said(world) == std::vector<std::string>{"It won't budge"});
 }
 
 TEST_CASE("game: nothing is clicked as New Sorpigal loads" * doctest::skip(!mm6r::test::hasData())) {
@@ -298,7 +307,7 @@ TEST_CASE("game: nothing is clicked as New Sorpigal loads" * doctest::skip(!mm6r
     REQUIRE(world.enterAtStart("OutE3.Odm").ok());
     // Its apple trees and the sword in the stone have what loading runs after
     // what clicking them does.
-    CHECK(world.takeMessages().empty());
+    CHECK(said(world).empty());
 }
 
 TEST_CASE("game: the barrels of New Sorpigal hold what the exe gives them" *
@@ -421,7 +430,7 @@ TEST_CASE("World clicks the faces of buildings and decorations with events") {
     CHECK_FALSE(shop[0].house.has_value());
     CHECK(world.buildingsAt({0.0f, 150.0f}).empty());
     CHECK(world.act(eye, {1.0f, 0.0f, 0.0f}, 384.0f));
-    CHECK(world.takeMessages() == std::vector<std::string>{"Well"});
+    CHECK(said(world) == std::vector<std::string>{"Well"});
 }
 
 TEST_CASE("World runs the event of a face the party steps onto, once") {
@@ -463,22 +472,22 @@ TEST_CASE("World runs the event of a face the party steps onto, once") {
     REQUIRE(world.enter("d01.blv", {.position = {-100.0f, 0.0f, 0.0f}}).ok());
 
     REQUIRE(world.step({}, movement, 1.0f / 60.0f).ok());
-    CHECK(world.takeMessages().empty());
+    CHECK(said(world).empty());
     world.placeParty({.position = {100.0f, 0.0f, 0.0f}});
     REQUIRE(world.step({}, movement, 1.0f / 60.0f).ok());
-    CHECK(world.takeMessages() == std::vector<std::string>{"A trap!"});
+    CHECK(said(world) == std::vector<std::string>{"A trap!"});
     REQUIRE(world.step({}, movement, 1.0f / 60.0f).ok()); // still on it
-    CHECK(world.takeMessages().empty());
+    CHECK(said(world).empty());
     world.placeParty({.position = {-100.0f, 0.0f, 0.0f}});
     REQUIRE(world.step({}, movement, 1.0f / 60.0f).ok());
     world.placeParty({.position = {100.0f, 0.0f, 0.0f}});
     REQUIRE(world.step({}, movement, 1.0f / 60.0f).ok());
-    CHECK(world.takeMessages() == std::vector<std::string>{"A trap!"});
+    CHECK(said(world) == std::vector<std::string>{"A trap!"});
 
     // Arriving on it does not run the event.
     REQUIRE(world.enter("d01.blv", {.position = {100.0f, 0.0f, 0.0f}}).ok());
     REQUIRE(world.step({}, movement, 1.0f / 60.0f).ok());
-    CHECK(world.takeMessages().empty());
+    CHECK(said(world).empty());
 }
 
 TEST_CASE("World stands still while paused, for as long as any reason holds") {
@@ -544,7 +553,7 @@ TEST_CASE("World lets the party into an open house and names the hours of a clos
     world.clock().setTime(0, 22.0f);
     CHECK(world.act(eye, west, 384.0f));
     CHECK(world.house() == nullptr);
-    CHECK(world.takeMessages() == std::vector<std::string>{"This place is open from 6am to 6pm"});
+    CHECK(said(world) == std::vector<std::string>{"This place is open from 6am to 6pm"});
 
     world.clock().setTime(1, 9.0f);
     CHECK(world.act(eye, west, 384.0f));
@@ -601,14 +610,14 @@ TEST_CASE("World gives barrels their contents and runs global.evt for them") {
     // Drunk: the selected character's base Might and cold resistance up, the barrel empty.
     const int might = world.roster().characters[1].statistics[0];
     CHECK(world.act(eye, {1.0f, 0.0f, 0.0f}, 384.0f));
-    CHECK(world.takeMessages() == std::vector<std::string>{"+1 Might permanent"});
+    CHECK(said(world) == std::vector<std::string>{"+1 Might permanent"});
     CHECK(world.roster().characters[1].statistics[0] == might + 1);
     CHECK(world.roster().characters[1].resistances[1] == 2);
     CHECK(world.roster().characters[0].statistics[0] == world.roster().characters[2].statistics[0]);
     CHECK(world.decorationEvent(0) == 410u);
     CHECK(world.hint(eye, {1.0f, 0.0f, 0.0f}, 384.0f) == "Empty Barrel");
     CHECK(world.act(eye, {1.0f, 0.0f, 0.0f}, 384.0f));
-    CHECK(world.takeMessages() == std::vector<std::string>{"The barrel is empty"});
+    CHECK(said(world) == std::vector<std::string>{"The barrel is empty"});
     // The other barrel is still full.
     CHECK(world.decorationEvent(1) == 411u);
 
@@ -616,11 +625,11 @@ TEST_CASE("World gives barrels their contents and runs global.evt for them") {
     // is short of it (read from the exe); one holding nothing takes the click
     // and does nothing.
     CHECK_FALSE(world.actOnDecoration(1, 542.0f, 512.0f));
-    CHECK(world.takeMessages().empty());
+    CHECK(said(world).empty());
     CHECK(world.actOnDecoration(1, 541.0f, 512.0f));
-    CHECK(world.takeMessages() == std::vector<std::string>{"+1 Might permanent"});
+    CHECK(said(world) == std::vector<std::string>{"+1 Might permanent"});
     CHECK(world.actOnDecoration(2, 10.0f, 512.0f));
-    CHECK(world.takeMessages().empty());
+    CHECK(said(world).empty());
 }
 
 TEST_CASE("World gives a decoration another kind, or hides it, as SetSprite says; its hint is its event's") {
@@ -698,11 +707,11 @@ TEST_CASE("World ends an event that takes more gold than the party has, taking n
     world.roster().gold = 10;
     world.runEvent(20);
     CHECK(world.roster().gold == 10);
-    CHECK(world.takeMessages().empty());
+    CHECK(said(world).empty());
     world.roster().gold = 100;
     world.runEvent(20);
     CHECK(world.roster().gold == 50);
-    CHECK(world.takeMessages() == std::vector<std::string>{"Paid"});
+    CHECK(said(world) == std::vector<std::string>{"Paid"});
 }
 
 TEST_CASE("World adds and takes the food events name, saying what was found as the exe does") {
@@ -727,11 +736,11 @@ TEST_CASE("World adds and takes the food events name, saying what was found as t
     world.roster().food = 7;
     world.runEvent(20);
     CHECK(world.roster().food == 9);
-    CHECK(world.takeMessages() == std::vector<std::string>{"You find 2 food"});
+    CHECK(said(world) == std::vector<std::string>{"You find 2 food"});
     world.runEvent(21);
     CHECK(world.roster().food >= 10);
     CHECK(world.roster().food <= 12);
-    CHECK(world.takeMessages().size() == 1);
+    CHECK(said(world).size() == 1);
     world.runEvent(22);
     CHECK(world.roster().food == 0);
     world.runEvent(23); // none: not set
@@ -922,7 +931,7 @@ TEST_CASE("World knows who is in the house and talks about their topics") {
     CHECK(people[0]->name == "Andover");
     CHECK(world.topic(people[0]->events[0]) == "The Letter");
     world.talk(people[0]->events[0]);
-    CHECK(world.takeMessages() == std::vector<std::string>{"Oh! The Seal."});
+    CHECK(said(world) == std::vector<std::string>{"Oh! The Seal."});
 }
 
 TEST_CASE("World: a person of a house with news tells one, of map 1's where the map has none, kept") {
@@ -1034,11 +1043,11 @@ TEST_CASE("World keeps the quest bits, items, gold and topics events change") {
     world.talk(3);
     CHECK(world.hasQuestBit(83));
     CHECK(bag() == std::vector<std::int32_t>{42});
-    CHECK(world.takeMessages().empty()); // given, not found
+    CHECK(said(world).empty()); // given, not found
     CHECK(world.topicsOf(janice) == std::array<std::uint32_t, 3>{4, 0, 9});
     // Without the code she sends the party off.
     world.talk(4);
-    CHECK(world.takeMessages() == std::vector<std::string>{"Get going!"});
+    CHECK(said(world) == std::vector<std::string>{"Get going!"});
     world.leaveHouse();
 
     // The key opens the door, and is kept by it; the door stays open.
@@ -1055,7 +1064,7 @@ TEST_CASE("World keeps the quest bits, items, gold and topics events change") {
 
     world.runEvent(5);
     world.talk(4);
-    CHECK(world.takeMessages() == std::vector<std::string>{"Here's your gold!"});
+    CHECK(said(world) == std::vector<std::string>{"Here's your gold!"});
     CHECK(bag().empty());
     CHECK(world.gold() == 2000);
     CHECK_FALSE(world.hasQuestBit(83));
@@ -1075,7 +1084,7 @@ TEST_CASE("World keeps the quest bits, items, gold and topics events change") {
 
     // Gold is compared as at least the value.
     world.runEvent(8);
-    CHECK(world.takeMessages().empty());
+    CHECK(said(world).empty());
 }
 
 TEST_CASE("game: the Goblinwatch quest of New Sorpigal is taken and turned in" *
@@ -1103,7 +1112,7 @@ TEST_CASE("game: the Goblinwatch quest of New Sorpigal is taken and turned in" *
     // Without the code she sends the party off.
     world.talk(4);
     CHECK(world.gold() == 0);
-    CHECK(world.takeMessages().size() == 1);
+    CHECK(said(world).size() == 1);
 
     // Goblinwatch opens with the key, which stays in its door; its entrance shows first,
     // its picture a staircase down (dialog 5).
@@ -1129,7 +1138,12 @@ TEST_CASE("game: the Goblinwatch quest of New Sorpigal is taken and turned in" *
     CHECK(world.gold() == 2000);
     CHECK(bag() == code); // her event does not take the code
     CHECK(world.topicsOf(*janice)[0] == 5);
-    CHECK(world.takeMessages().size() == 1);
+    // Their reply, and the gold as what happened.
+    const auto messages = world.takeMessages();
+    REQUIRE(messages.size() == 2);
+    CHECK(std::ranges::count(messages, true, &World::Message::happened) == 1);
+    const auto happened = std::ranges::find(messages, true, &World::Message::happened);
+    CHECK(happened->text.find("2000") != std::string::npos);
 }
 
 TEST_CASE("World moves its clock on with every step") {
@@ -1163,14 +1177,14 @@ TEST_CASE("World runs the events of timers as the clock goes") {
     world.clock().setTime(0, 9.0f);
     REQUIRE(world.enter("d01.blv", {}).ok());
     const auto run = [&world](float seconds) {
-        std::vector<std::string> said;
+        std::vector<std::string> texts;
         for (int i = 0; i < static_cast<int>(seconds * 60.0f); ++i) {
             REQUIRE(world.step({}, mm6r::rules::Movement{}, 1.0f / 60.0f).ok());
-            for (auto& message : world.takeMessages()) {
-                said.push_back(std::move(message));
+            for (auto& text : said(world)) {
+                texts.push_back(std::move(text));
             }
         }
-        return said;
+        return texts;
     };
     // On the first visit the well's timer goes off at once (the exe's).
     CHECK(run(1.5f) == std::vector<std::string>{"Full again"});
@@ -1178,7 +1192,7 @@ TEST_CASE("World runs the events of timers as the clock goes") {
     CHECK(run(2.0f) == std::vector<std::string>{"Zap"});
     // The well's timer runs only what follows it; a click runs the rest.
     world.runEvent(8);
-    CHECK(world.takeMessages() == std::vector<std::string>{"Refreshing"});
+    CHECK(said(world) == std::vector<std::string>{"Refreshing"});
 
     // Waiting a day keeps the hour; each timer it passed runs once.
     const auto day = world.clock().day();
@@ -1186,7 +1200,7 @@ TEST_CASE("World runs the events of timers as the clock goes") {
     world.wait(mm6r::game::GameClock::kMinutesPerDay);
     CHECK(world.clock().day() == day + 1);
     CHECK(world.clock().hour() == doctest::Approx(hour));
-    CHECK(world.takeMessages() == std::vector<std::string>{"Zap", "Full again"});
+    CHECK(said(world) == std::vector<std::string>{"Zap", "Full again"});
 }
 
 TEST_CASE("World sets off a long timer without an interval as the party arrives, first or a day after") {
@@ -1204,23 +1218,23 @@ TEST_CASE("World sets off a long timer without an interval as the party arrives,
                                      .strings = {"Full again", "Zap"}});
     World world(maps, kTravel, runningClock());
     world.clock().setTime(0, 9.0f);
-    const auto said = [&world] {
+    const auto saidNext = [&world] {
         REQUIRE(world.step({}, mm6r::rules::Movement{}, 1.0f / 60.0f).ok());
-        return world.takeMessages();
+        return said(world);
     };
     REQUIRE(world.enter("d01.blv", {}).ok());
-    CHECK(said() == std::vector<std::string>{"Full again"});
-    CHECK(said().empty());
+    CHECK(saidNext() == std::vector<std::string>{"Full again"});
+    CHECK(saidNext().empty());
     // Back within a day: the timer waits for its month.
     REQUIRE(world.enter("oute3.odm", {}).ok());
     world.wait(60);
     REQUIRE(world.enter("d01.blv", {}).ok());
-    CHECK(said().empty());
+    CHECK(saidNext().empty());
     // Back a day later: at once again.
     REQUIRE(world.enter("oute3.odm", {}).ok());
     world.wait(mm6r::game::GameClock::kMinutesPerDay);
     REQUIRE(world.enter("d01.blv", {}).ok());
-    CHECK(said() == std::vector<std::string>{"Full again"});
+    CHECK(saidNext() == std::vector<std::string>{"Full again"});
 }
 
 TEST_CASE("game: the monsters of New Sorpigal have their hit points in its state" *
@@ -1349,7 +1363,7 @@ TEST_CASE("World picks up the items on the ground and takes the items of a chest
     CHECK(world.hint(eye, down, 100.0f) == "Longbow");
     CHECK(world.act(eye, west, 1000.0f));
     CHECK(bagNumbers(world) == std::vector<std::int32_t>{42});
-    CHECK(world.takeMessages() == std::vector<std::string>{"You found an item (Longbow)!"});
+    CHECK(said(world) == std::vector<std::string>{"You found an item (Longbow)!"});
     REQUIRE(world.groundItems().size() == 1);
     CHECK(world.groundChanges() != changes);
     // Behind it was the wall, without an event.
@@ -1359,10 +1373,10 @@ TEST_CASE("World picks up the items on the ground and takes the items of a chest
     world.runEvent(9);
     takeAll(world);
     CHECK(bagNumbers(world) == std::vector<std::int32_t>{42, 1, 42});
-    CHECK(world.takeMessages().empty()); // taken into the hand, nothing said
+    CHECK(said(world).empty()); // taken into the hand, nothing said
     world.runEvent(9);
     takeAll(world);
-    CHECK(world.takeMessages().empty());
+    CHECK(said(world).empty());
     CHECK(world.bag().size() == 3);
 }
 
@@ -1415,9 +1429,40 @@ TEST_CASE("World: gold picked up from the ground is gold found, not an item of t
     REQUIRE(world.pickUpNearest(at + Vec3(-200.0f, 0.0f, 160.0f), [](Vec3) { return true; }, 512.0f));
     CHECK(world.groundItems().empty());
     CHECK(bagNumbers(world).empty());
-    CHECK(world.takeMessages().empty()); // the game says it, with the hirelings' share
+    CHECK(said(world).empty()); // the game says it, with the hirelings' share
     CHECK(world.takeFoundGold() == 300);
     CHECK(world.takeFoundGold() == 0);
+}
+
+TEST_CASE("World: gold an event gives is said as what happened, apart from what is said") {
+    using mm6r::data::EvtOp;
+    using mm6r::data::EvtVariable;
+    FakeMaps maps;
+    maps.globalText = mm6r::data::NumberedText::parse(
+        mm6r::data::TabTable::parse("467\tYou found %lu gold!\r\n", "GLOBAL.TXT").value());
+    std::vector<std::byte> bytes;
+    addRecord(bytes, 20, 0, EvtOp::ShowMessage, {0, 0, 0, 0});
+    addRecord(bytes, 20, 1, EvtOp::Add, {static_cast<int>(EvtVariable::Gold), 200, 0, 0, 0});
+    addRecord(bytes, 21, 0, EvtOp::Add, {static_cast<int>(EvtVariable::RandomGold), 1, 0, 0, 0});
+    addRecord(bytes, 22, 0, EvtOp::Set, {static_cast<int>(EvtVariable::Gold), 5, 0, 0, 0});
+    maps.scripts.emplace_back(
+        "oute3", mm6r::game::MapScript{.events = mm6r::data::EvtScript::parse(bytes, "oute3.evt").value(),
+                                       .strings = {"Well done"}});
+    World world(maps, kTravel);
+    REQUIRE(world.enter("oute3.odm", {}).ok());
+    world.roster().gold = 0;
+    world.runEvent(20);
+    CHECK(world.roster().gold == 200);
+    const auto messages = world.takeMessages();
+    REQUIRE(messages.size() == 2);
+    CHECK(messages[0].text == "Well done");
+    CHECK_FALSE(messages[0].happened);
+    CHECK(messages[1].text == "You found 200 gold!");
+    CHECK(messages[1].happened);
+    world.runEvent(21);
+    CHECK(said(world) == std::vector<std::string>{"You found 1 gold!"});
+    world.runEvent(22);
+    CHECK(said(world).empty());
 }
 
 TEST_CASE("World throws an item from the hand: it flies, comes to rest and lies as it was") {

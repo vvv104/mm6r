@@ -358,8 +358,14 @@ public:
     // map there; the dialog of an entrance is not shown yet.
     void runEvent(std::uint16_t event);
 
-    // The texts events showed (StatusText, ShowMessage) since the last call.
-    std::vector<std::string> takeMessages();
+    // What was said since the last call: the texts events showed (StatusText,
+    // ShowMessage), or, `happened`, what happened to the party (gold, food or
+    // an item found, a closed door), which the exe's status line tells.
+    struct Message {
+        std::string text;
+        bool happened = false;
+    };
+    std::vector<Message> takeMessages();
     // The gold picked up from the ground since the last call; the caller adds
     // what hirelings make of it and take (read from the exe).
     std::int64_t takeFoundGold();
@@ -629,7 +635,7 @@ private:
     std::optional<Doors> m_doors;
     PartyBody m_body;
     MapScript m_script;
-    std::vector<std::string> m_messages;
+    std::vector<Message> m_messages;
     std::int64_t m_foundGold = 0;
     std::optional<std::size_t> m_standingOn; // SteppedOn::face of the last step
     // A timer of the map's script: its event, the record after the timer's,

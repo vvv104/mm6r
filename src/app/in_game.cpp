@@ -647,12 +647,14 @@ void InGame::drawParty(IVec2 viewport) {
         (*hud)[key + ".face"] = hired ? std::format("NPC{:03}", hired->picture) : std::string();
     }
     // In a house its own screen names it and says what is said; the map's
-    // name, the time, the hint, the messages and the map wait outside.
+    // name, the time, the hint and the map wait outside.
     if (m_world.house() != nullptr) {
-        for (const auto* key : {"hud.map", "hud.hint", "hud.message", "hud.minimap", "hud.outside",
-                                "hud.menu", "hud.hireling.0", "hud.hireling.1"}) {
+        for (const auto* key : {"hud.map", "hud.hint", "hud.minimap", "hud.outside", "hud.menu",
+                                "hud.hireling.0", "hud.hireling.1"}) {
             (*hud)[key].clear();
         }
+        // What happened stays over the faces, apart from what is said (the exe's status line).
+        (*hud)["hud.message"] = m_happenedSeconds > 0.0f ? m_happened : std::string();
     }
     // Under the character window only the map's name stays at the top: the
     // time, the map and the buttons would stick out from under it.
@@ -4927,8 +4929,8 @@ core::Result<void> InGame::update(float seconds) {
     // frame, not the world without it. What was said in a house stays in
     // it: it goes on leaving.
     if (m_world.house() == nullptr && m_houseScreen) {
-        m_message.clear();
-        m_messageSeconds = 0.0f;
+        m_message = std::exchange(m_happened, {});
+        m_messageSeconds = std::exchange(m_happenedSeconds, 0.0f);
     }
     if (const auto* house = m_world.house(); house == nullptr) {
         m_joining = 0;
@@ -4996,8 +4998,14 @@ core::Result<void> InGame::update(float seconds) {
         m_hint = timeText(m_world.clock().date(), m_maps->text());
     }
     m_messageSeconds = std::max(0.0f, m_messageSeconds - seconds);
-    for (auto& text : m_world.takeMessages()) {
-        m_message = std::move(text);
+    m_happenedSeconds = std::max(0.0f, m_happenedSeconds - seconds);
+    for (auto& message : m_world.takeMessages()) {
+        if (message.happened && m_world.house() != nullptr) {
+            m_happened = std::move(message.text);
+            m_happenedSeconds = kMessageSeconds;
+            continue;
+        }
+        m_message = std::move(message.text);
         m_messageSeconds = inside ? kTalkSeconds : kMessageSeconds;
     }
     if (const auto gold = m_world.takeFoundGold(); gold > 0) {
