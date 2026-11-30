@@ -475,6 +475,7 @@ Result<void> World::travel(std::string_view file, int days, std::optional<Placem
         m_clock.setTicks(ticks);
         return entered.error();
     }
+    freshenHirelings(ticks);
     return {};
 }
 
@@ -1871,7 +1872,34 @@ void World::passTime(std::uint64_t minutes, bool countsRest) {
     if (countsRest) {
         countMissedRest(before);
     }
+    freshenHirelings(before);
     runTimers();
+}
+
+namespace {
+
+// How many times the clock passed `hour` from `before` to `now`.
+std::int64_t timesPassed(int hour, std::uint64_t before, std::uint64_t now) {
+    const auto hourIn = static_cast<std::int64_t>(hour) * kMinutesPerHour;
+    const auto dayOf = [&](std::uint64_t ticks) {
+        return (static_cast<std::int64_t>(ticks / GameClock::kTicksPerMinute) - hourIn +
+                static_cast<std::int64_t>(GameClock::kMinutesPerDay)) /
+               static_cast<std::int64_t>(GameClock::kMinutesPerDay);
+    };
+    return dayOf(now) - dayOf(before);
+}
+
+} // namespace
+
+void World::freshenHirelings(std::uint64_t before) {
+    if (!m_rest || timesPassed(m_rest->missedHour, before, m_clock.ticks()) <= 0) {
+        return;
+    }
+    for (auto& hired : m_party.hirelings) {
+        if (hired) {
+            hired->acted = false;
+        }
+    }
 }
 
 void World::countMissedRest(std::uint64_t before) {
@@ -1879,14 +1907,8 @@ void World::countMissedRest(std::uint64_t before) {
         return;
     }
     // The days whose hour of the rules the clock passed.
-    const auto hourIn = static_cast<std::int64_t>(m_rest->missedHour) * kMinutesPerHour;
-    const auto dayOf = [&](std::uint64_t ticks) {
-        return (static_cast<std::int64_t>(ticks / GameClock::kTicksPerMinute) - hourIn +
-                static_cast<std::int64_t>(GameClock::kMinutesPerDay)) /
-               static_cast<std::int64_t>(GameClock::kMinutesPerDay);
-    };
     const auto now = m_clock.ticks();
-    for (auto days = dayOf(now) - dayOf(before); days > 0; --days) {
+    for (auto days = timesPassed(m_rest->missedHour, before, now); days > 0; --days) {
         ++m_party.daysWithoutRest;
         rules::missRest(*m_rest, m_party.characters, m_party.food, m_party.daysWithoutRest,
                         static_cast<std::int64_t>(now), m_random);
@@ -2237,6 +2259,7 @@ Result<StepResult> World::step(const MotionInput& input, const rules::Movement& 
     const auto before = m_clock.ticks();
     m_clock.advance(seconds);
     countMissedRest(before);
+    freshenHirelings(before);
     runTimers();
     result.doorsMoved = update(seconds);
     result.fell = stepParty(m_body, input, movement, seconds, surroundingsOf(*this, movement));

@@ -34,6 +34,7 @@ constexpr std::size_t kHirelingNameLength = 100;
 constexpr std::size_t kHirelingPicture = 0x04;
 constexpr std::size_t kHirelingFlags = 0x08;
 constexpr std::size_t kHirelingProfession = 0x18;
+constexpr std::size_t kHirelingActed = 0x34;
 
 constexpr std::size_t kName = 0x01;
 constexpr std::size_t kNameLength = 16;
@@ -222,6 +223,7 @@ Result<SavedParty> parsePartySave(std::span<const std::byte> bytes, const std::s
         hired.picture = in.at<std::uint32_t>(at + kHirelingPicture);
         hired.flags = in.at<std::uint32_t>(at + kHirelingFlags);
         hired.profession = in.at<std::uint32_t>(at + kHirelingProfession);
+        hired.acted = in.at<std::uint32_t>(at + kHirelingActed) != 0;
         party.hirelings.at(i) = std::move(hired);
     }
     return party;

@@ -3066,6 +3066,13 @@ std::vector<InGame::Choice> InGame::choices() const {
         } else {
             list.push_back({.label = ui::filledPattern(m_maps->text().at(kDismissText), {hired->name}),
                             .hire = Choice::Hire::Dismiss});
+            // What they do once a day, not done today (read from the exe).
+            if (const auto action = m_hirelings.actions.find(hired->profession);
+                action != m_hirelings.actions.end() && !hired->acted) {
+                list.push_back(
+                    {.label = std::string(m_world.topic(static_cast<std::uint32_t>(action->second.topic))),
+                     .hire = Choice::Hire::Act});
+            }
         }
         return list;
     }
@@ -3868,6 +3875,36 @@ bool InGame::payToHire(std::uint32_t number) {
     return true;
 }
 
+void InGame::hirelingActs() {
+    auto& party = m_world.roster();
+    const auto place = m_world.hirelingTalked();
+    if (!place || *place >= party.hirelings.size()) {
+        return;
+    }
+    auto& hired = party.hirelings.at(*place);
+    if (!hired || hired->acted) {
+        return;
+    }
+    const auto action = m_hirelings.actions.find(hired->profession);
+    if (action == m_hirelings.actions.end()) {
+        return;
+    }
+    const auto fullHitPoints = [this](const rules::Character& character) {
+        return rules::collectEffects(m_characterRules, m_maps->items(), character,
+                                     m_world.clock().date().year, partyBonuses())
+            .fullHitPoints;
+    };
+    if (!rules::act(m_hirelings, action->second, party.characters, party.food, fullHitPoints)) {
+        m_message = std::string(m_maps->text().at(kPacksFullText));
+        m_messageSeconds = kTalkSeconds;
+        return;
+    }
+    // Done for the day; the talk ends (read from the exe).
+    hired->acted = true;
+    m_world.leaveHouse();
+    m_choice = 0;
+}
+
 void InGame::hire(Choice::Hire step) {
     const auto say = [this](std::string words) {
         m_message = std::move(words);
@@ -3889,6 +3926,10 @@ void InGame::hire(Choice::Hire step) {
             m_message.clear();
             m_messageSeconds = 0.0f;
         }
+        return;
+    }
+    if (step == Choice::Hire::Act) {
+        hirelingActs();
         return;
     }
     if (const auto* hired = talkedPerson();

@@ -608,6 +608,9 @@ private:
     // Moves the clock on by `minutes` and runs the timers it reached; a day
     // without rest counts when `countsRest`.
     void passTime(std::uint64_t minutes, bool countsRest);
+    // The hirelings may act again once the hour of the missed rest passes
+    // since `before` (game ticks).
+    void freshenHirelings(std::uint64_t before);
     // Picks the news of the people of house `house` who tell one (newsOf).
     void pickNews(std::uint32_t house);
     // The days without rest the clock passed from `before` on (rules::missRest).

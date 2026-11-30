@@ -26,6 +26,7 @@ struct Hireling {
     std::uint32_t picture = 0;
     std::uint32_t profession = 0;
     std::uint32_t npc = 0;
+    bool acted = false; // did today what they do once a day (rules::HirelingAction)
 };
 
 // The party (08): its four characters and what they share; at most two

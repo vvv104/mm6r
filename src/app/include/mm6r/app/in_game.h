@@ -233,9 +233,9 @@ private:
         Service service = Service::None;
         std::string lesson{}; // else a skill a guild teaches (its key)
         // Else hiring (read from the exe): asking one to join, more of what
-        // they do, hiring them; with a hireling, their topic of the day or
-        // dismissing them.
-        enum class Hire : std::uint8_t { None, Join, More, Take, Topic, Dismiss };
+        // they do, hiring them; with a hireling, their topic of the day,
+        // dismissing them or what they do once a day.
+        enum class Hire : std::uint8_t { None, Join, More, Take, Topic, Dismiss, Act };
         Hire hire = Hire::None;
         // Else, with one of the street (read from the exe): begging,
         // threatening or bribing one who refuses; their news.
@@ -714,6 +714,8 @@ private:
     [[nodiscard]] std::string personHint(const game::Hireling& person) const;
     // The days `journey` takes with the hirelings (rules::journeyDays).
     [[nodiscard]] int journeyDays(const rules::Journey& journey) const;
+    // What the hireling talked to does, done once a day.
+    void hirelingActs();
     // What the hirelings add to every character (rules::partyBonuses).
     [[nodiscard]] rules::PartyBonuses partyBonuses() const;
     // "Name the Profession" (GLOBAL.TXT 429), the name alone without one.

@@ -2608,6 +2608,31 @@ TEST_CASE("World counts the days without rest at 3:00 and weakens the party") {
     CHECK(world.roster().food == 4);
 }
 
+TEST_CASE("World: a hireling who acted may act again from 3:00, after a journey too") {
+    FakeMaps maps;
+    World world(maps, kTravel);
+    REQUIRE(world.enter("d01.blv", {}).ok());
+    world.setRestRules(mm6Rest());
+    REQUIRE(world.hire({.name = "Erin", .picture = 117, .profession = 10, .npc = 0}));
+    const auto mark = [&world] {
+        if (auto& place = world.roster().hirelings[0]; place) {
+            place->acted = true;
+        }
+    };
+    const auto acted = [&world] {
+        const auto& place = world.roster().hirelings[0];
+        return place && place->acted;
+    };
+    mark();
+    world.wait(2ULL * 60); // 2:00: not yet
+    CHECK(acted());
+    world.wait(60); // 3:00
+    CHECK_FALSE(acted());
+    mark();
+    REQUIRE(world.travel("d01.blv", 2, mm6r::game::Placement{}).ok());
+    CHECK_FALSE(acted());
+}
+
 TEST_CASE("World finds hostile monsters near the party, by the exe's length") {
     FakeMaps maps;
     mm6r::data::DlvMonster monster;

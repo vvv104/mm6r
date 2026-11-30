@@ -94,6 +94,7 @@ struct SavedHireling {
     std::uint32_t picture = 0;    // +4
     std::uint32_t flags = 0;      // +8: 0x80 with the party
     std::uint32_t profession = 0; // +0x18
+    bool acted = false;           // +0x34: did today what it does once a day
 };
 
 // party.bin of a save (64 720 bytes in MM6).

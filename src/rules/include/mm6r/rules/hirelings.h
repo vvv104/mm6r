@@ -3,8 +3,10 @@
 #include "mm6r/core/result.h"
 #include "mm6r/rules/character.h"
 
+#include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <map>
 #include <span>
 #include <string>
@@ -12,6 +14,17 @@
 #include <vector>
 
 namespace mm6r::rules {
+
+// What a hireling does once a day (read from the exe): under topic `topic`
+// (npctopic.txt), `cures` every condition of everyone but those of `keeps`,
+// fills the hit points (`heals`) and adds `food`.
+struct HirelingAction {
+    std::size_t topic = 0;
+    bool heals = false;
+    bool cures = false;
+    std::vector<std::size_t> keeps;
+    std::int32_t food = 0;
+};
 
 // Hirelings (08): facts of the exe (ADR-0013), the `hirelings` object of a
 // rules file such as rules/mm6.json. One is hired for the join cost of their
@@ -36,6 +49,9 @@ struct HirelingRules {
     std::map<std::uint32_t, int> boatLess;
     std::uint32_t firstBoatHouse = 0;
     int leastDays = 1;
+    // What hirelings of these professions do once a day; food is made up to `mostFood`.
+    std::map<std::uint32_t, HirelingAction> actions;
+    std::int32_t mostFood = 0;
 };
 
 // A journey: over a map's edge on foot, by coach or by boat.
@@ -60,6 +76,12 @@ enum class JourneyKind : std::uint8_t { Walk, Stable, Boat };
 // The days a journey of `kind` of `days` takes with the hirelings of `professions`.
 [[nodiscard]] int journeyDays(const HirelingRules& rules, JourneyKind kind, int days,
                               std::span<const std::uint32_t> professions) noexcept;
+
+// Does `action` for the party; false, and nothing done, where it makes food
+// and there is `mostFood` already. `fullHitPoints` are a character's, cured.
+[[nodiscard]] bool act(const HirelingRules& rules, const HirelingAction& action,
+                       std::span<Character> characters, std::int32_t& food,
+                       const std::function<int(const Character&)>& fullHitPoints);
 
 // What the hirelings of `professions` add to every character, together.
 [[nodiscard]] PartyBonuses partyBonuses(const HirelingRules& rules,

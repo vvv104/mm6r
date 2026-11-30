@@ -55,6 +55,40 @@ TEST_CASE("hirelings: some professions find more gold, read from the exe") {
     CHECK(mm6r::rules::foundGold(rules.value(), other, 100) == 100);
 }
 
+TEST_CASE("hirelings: what healers and cooks do, read from the exe") {
+    const auto rules = mm6r::rules::loadHirelingRules(std::filesystem::path(MM6R_RULES_DIR) / "mm6.json");
+    REQUIRE(rules.ok());
+    const auto& actions = rules.value().actions;
+    const auto full = [](const mm6r::rules::Character&) { return 40; };
+    const auto hurt = [] {
+        std::array<mm6r::rules::Character, 1> party{};
+        party[0].hitPoints = 3;
+        party[0].conditions[6] = 5;  // poisoned
+        party[0].conditions[14] = 5; // dead
+        return party;
+    };
+    std::int32_t food = 5;
+    auto party = hurt();
+    REQUIRE(mm6r::rules::act(rules.value(), actions.at(10), party, food, full)); // a Healer
+    CHECK(party[0].hitPoints == 40);
+    CHECK(party[0].conditions[6] == 5);
+    party = hurt();
+    REQUIRE(mm6r::rules::act(rules.value(), actions.at(11), party, food, full)); // an Expert Healer
+    CHECK(party[0].conditions[6] == 0);
+    CHECK(party[0].conditions[14] == 5);
+    party = hurt();
+    REQUIRE(mm6r::rules::act(rules.value(), actions.at(12), party, food, full)); // a Master Healer
+    CHECK(party[0].conditions[14] == 0);
+    CHECK(food == 5);
+    REQUIRE(mm6r::rules::act(rules.value(), actions.at(33), party, food, full)); // a Cook
+    CHECK(food == 6);
+    food = 13;
+    REQUIRE(mm6r::rules::act(rules.value(), actions.at(34), party, food, full)); // a Chef
+    CHECK(food == 14);
+    CHECK_FALSE(mm6r::rules::act(rules.value(), actions.at(34), party, food, full));
+    CHECK(food == 14);
+}
+
 TEST_CASE("hirelings: journeys take fewer days with some, read from the exe") {
     const auto rules = mm6r::rules::loadHirelingRules(std::filesystem::path(MM6R_RULES_DIR) / "mm6.json");
     REQUIRE(rules.ok());

@@ -133,16 +133,19 @@ TEST_CASE("parsePartySave reads the two hirelings, the places of the exe") {
     put<std::uint32_t>(bytes, 0x5B70 + 4, 117);
     put<std::uint32_t>(bytes, 0x5B70 + 8, 0x80);
     put<std::uint32_t>(bytes, 0x5B70 + 0x18, 6);
+    put<std::uint32_t>(bytes, 0x5B70 + 0x34, 1);
     putText(bytes, 0xFC62, "Erin the Tracker");
     putText(bytes, 0xFBFE, "left behind"); // the first place is empty, its old name stays
     const auto party = mm6r::data::parsePartySave(bytes, "party.bin");
     REQUIRE(party.ok());
     CHECK_FALSE(party.value().hirelings[0].has_value());
     REQUIRE(party.value().hirelings[1].has_value());
-    CHECK(party.value().hirelings[1]->name == "Erin the Tracker");
-    CHECK(party.value().hirelings[1]->picture == 117);
-    CHECK(party.value().hirelings[1]->flags == 0x80);
-    CHECK(party.value().hirelings[1]->profession == 6);
+    const auto erin = party.value().hirelings[1].value_or(mm6r::data::SavedHireling{});
+    CHECK(erin.name == "Erin the Tracker");
+    CHECK(erin.picture == 117);
+    CHECK(erin.flags == 0x80);
+    CHECK(erin.profession == 6);
+    CHECK(erin.acted);
 }
 
 TEST_CASE("parsePartySave refuses a party.bin too short for four characters") {
