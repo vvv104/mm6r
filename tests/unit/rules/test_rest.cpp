@@ -47,6 +47,7 @@ TEST_CASE("rest: the rules read from the exe") {
     CHECK(rules.hourWait == 60);
     CHECK(rules.minutesWait == 5);
     CHECK(rules.minutesPerFrame == 6);
+    CHECK(rules.framesPerSecond == 30);
     CHECK(rules.sleep == kAsleep);
 }
 

@@ -473,6 +473,7 @@ private:
     enum class Rest : std::uint8_t { Closed, Idle, Waiting, Healing };
     Rest m_rest = Rest::Closed;
     int m_restMinutes = 0;
+    float m_restFrames = 0.0f; // of RestRules::framesPerSecond not yet stepped
     int m_restFood = 0;
     int m_restGlass = 0;
     std::string m_restPressed;
@@ -602,8 +603,7 @@ private:
     // The party made of `party` (its ages, experience and items) instead of
     // the one there.
     void makeParty(const rules::PartyCreation& party);
-    std::optional<rules::CharacterItem> m_held; // the item in the hand, on the pointer
-    std::string m_heldIcon;                     // the picture m_heldTexture is of
+    std::string m_heldIcon; // the picture m_heldTexture is of (World::held, on the pointer)
     render::Texture m_heldTexture;
 
     // A click on the inventory page: on the bag, on the doll.
@@ -673,6 +673,7 @@ private:
     bool handleRest(const platform::Event& event);
     void restCommand(std::string_view command);
     void stepRest(float seconds);
+    void stepRestFrame();
     void drawRest(IVec2 viewport);
     // The Quick Reference window: its events (Exit and Escape close it) and its drawing.
     bool handleQuickReference(const platform::Event& event);

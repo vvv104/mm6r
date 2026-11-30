@@ -930,8 +930,9 @@ ui::CharacterTexts InGame::characterTexts() const {
 }
 
 bool InGame::useHeld(std::size_t character) {
+    auto& held = m_world.held();
     auto& characters = m_world.roster().characters;
-    const auto* kind = m_held ? m_maps->items().find(m_held->number) : nullptr;
+    const auto* kind = held ? m_maps->items().find(held->number) : nullptr;
     if (character >= characters.size() || kind == nullptr) {
         return false;
     }
@@ -952,7 +953,7 @@ bool InGame::useHeld(std::size_t character) {
     // The original's words: the skill missing, the spell known; read, the book is gone.
     switch (rules::readBook(characters[character], m_characterRules, m_shops.guilds, *spell)) {
     case rules::Reading::Learned:
-        m_held.reset();
+        held.reset();
         reactFace(character, m_portraits.learnSpellFace);
         return true;
     case rules::Reading::Known:
@@ -1273,12 +1274,13 @@ bool InGame::clickParty() {
 }
 
 void InGame::pressCharacter(std::size_t index) {
+    auto& held = m_world.held();
     if (index >= m_world.roster().characters.size()) {
         return;
     }
     // With an item in the hand: it goes into the bag of the one pressed (the
     // exe's; a right click uses it).
-    if (m_held) {
+    if (held) {
         giveHeld(index);
         return;
     }
@@ -1341,11 +1343,12 @@ bool InGame::giveItem(std::size_t character, const rules::CharacterItem& item) {
 }
 
 void InGame::giveHeld(std::size_t character) {
-    if (!m_held) {
+    auto& held = m_world.held();
+    if (!held) {
         return;
     }
-    if (giveItem(character, *m_held)) {
-        m_held.reset();
+    if (giveItem(character, *held)) {
+        held.reset();
         return;
     }
     m_message = std::string(m_maps->text().at(kPackFullText));
@@ -1472,7 +1475,8 @@ void InGame::findGold(std::int64_t gold) {
 }
 
 void InGame::drawHeld(IVec2 viewport) {
-    const auto* kind = m_held ? m_maps->items().find(m_held->number) : nullptr;
+    auto& held = m_world.held();
+    const auto* kind = held ? m_maps->items().find(held->number) : nullptr;
     if (kind == nullptr) {
         return;
     }
@@ -1493,17 +1497,18 @@ void InGame::drawHeld(IVec2 viewport) {
 }
 
 bool InGame::clickInventory(rules::Character& character) {
+    auto& held = m_world.held();
     const auto shapeOf = [this](const rules::CharacterItem& item) { return itemShape(item); };
     if (character.items.empty()) {
         character.items.resize(rules::kItemSlots);
     }
     if (const auto cell = m_characterWindow->bagCellAt(m_pointer)) {
-        if (m_held) {
-            if (rules::putInBag(character, *m_held, shapeOf(*m_held), *cell)) {
-                m_held.reset();
+        if (held) {
+            if (rules::putInBag(character, *held, shapeOf(*held), *cell)) {
+                held.reset();
             }
         } else {
-            m_held = rules::takeFromBag(character, *cell);
+            held = rules::takeFromBag(character, *cell);
         }
         return true;
     }
@@ -1513,7 +1518,7 @@ bool InGame::clickInventory(rules::Character& character) {
         return false;
     }
     // The magnifier opens the view of the rings, its picture closes it (the exe's buttons).
-    if (m_paperDoll && !m_held) {
+    if (m_paperDoll && !held) {
         const auto& d = *m_paperDoll;
         bool toggle = false;
         if (!m_ringView) {
@@ -1531,8 +1536,8 @@ bool InGame::clickInventory(rules::Character& character) {
             return true;
         }
     }
-    if (m_held) {
-        const auto* kind = m_maps->items().find(m_held->number);
+    if (held) {
+        const auto* kind = m_maps->items().find(held->number);
         const auto slot = kind != nullptr ? rules::slotFor(*kind, character) : std::nullopt;
         if (!slot) {
             // Not worn: used on the character (the exe's).
@@ -1555,9 +1560,9 @@ bool InGame::clickInventory(rules::Character& character) {
         }
         for (std::size_t entry = 0; entry < character.items.size(); ++entry) {
             if (character.items[entry].number == 0) {
-                character.items[entry] = *m_held;
+                character.items[entry] = *held;
                 character.equipment[at] = static_cast<int>(entry) + 1;
-                m_held = worn;
+                held = worn;
                 break;
             }
         }
@@ -1566,7 +1571,7 @@ bool InGame::clickInventory(rules::Character& character) {
     // The worn item drawn under the pointer.
     if (const auto slot = wornAt(character, *doll)) {
         const auto index = character.equipment[*slot];
-        m_held = std::exchange(character.items[static_cast<std::size_t>(index) - 1], rules::CharacterItem{});
+        held = std::exchange(character.items[static_cast<std::size_t>(index) - 1], rules::CharacterItem{});
         character.equipment[*slot] = 0;
     }
     return true;
@@ -2491,11 +2496,21 @@ void InGame::stepRest(float seconds) {
     if (m_rest == Rest::Closed) {
         return;
     }
+    m_restPressedSeconds = std::max(m_restPressedSeconds - seconds, 0.0f);
+    // Not more than a few frames caught up after a long one.
+    constexpr float kMostFrames = 4.0f;
+    m_restFrames =
+        std::min(m_restFrames + (seconds * static_cast<float>(m_restRules.framesPerSecond)), kMostFrames);
+    for (; m_restFrames >= 1.0f && m_rest != Rest::Closed; m_restFrames -= 1.0f) {
+        stepRestFrame();
+    }
+}
+
+void InGame::stepRestFrame() {
     // The hourglass turns a picture a frame, the time passes the rules'
     // minutes a frame (the exe's).
     constexpr int kGlasses = 120;
     m_restGlass = (m_restGlass + 1) % kGlasses;
-    m_restPressedSeconds = std::max(m_restPressedSeconds - seconds, 0.0f);
     if (m_rest != Rest::Waiting && m_rest != Rest::Healing) {
         return;
     }
@@ -2728,6 +2743,7 @@ BookWindow::MapPage InGame::mapPage() const {
 }
 
 bool InGame::handleCharacterWindow(const platform::Event& event) {
+    auto& held = m_world.held();
     using Type = platform::Event::Type;
     m_controls.release(event);
     const auto& keys = m_controls.keys();
@@ -2761,7 +2777,7 @@ bool InGame::handleCharacterWindow(const platform::Event& event) {
         if (const auto* button = ui::buttonAt(m_partyPlaced, m_pointer);
             button != nullptr && button->node->command.starts_with("party.select.")) {
             const auto index = static_cast<std::size_t>(button->node->command.back() - '0');
-            if (m_held) {
+            if (held) {
                 giveHeld(index);
             } else if (index < m_world.roster().characters.size()) {
                 m_character = index;
@@ -4483,6 +4499,7 @@ void InGame::drawCrosshair(IVec2 viewport) {
 }
 
 bool InGame::handleEvent(const platform::Event& event) {
+    auto& held = m_world.held();
     using Type = platform::Event::Type;
     if (m_controls.keys().fullscreen.pressedBy(event)) {
         m_fullscreenAsked = true;
@@ -4531,7 +4548,7 @@ bool InGame::handleEvent(const platform::Event& event) {
     }
     // A right click on a portrait uses the item in the hand on that character
     // (the exe's).
-    if (m_held && event.type == platform::Event::Type::MouseDown &&
+    if (held && event.type == platform::Event::Type::MouseDown &&
         event.button == platform::MouseButton::Right) {
         if (const auto portrait = portraitAt()) {
             (void)useHeld(*portrait);
@@ -4600,7 +4617,7 @@ bool InGame::handleEvent(const platform::Event& event) {
     // An open chest: a click takes what is under the pointer, Escape closes it.
     if (m_world.openedChest() != nullptr && m_world.house() == nullptr) {
         m_controls.release(event);
-        if (m_controls.keys().takeAll.pressedBy(event) && !m_held) {
+        if (m_controls.keys().takeAll.pressedBy(event) && !held) {
             takeAll();
         } else if (m_controls.keys().takeGold.pressedBy(event)) {
             takeGold();
@@ -4608,14 +4625,14 @@ bool InGame::handleEvent(const platform::Event& event) {
                    m_shopView) {
             if (m_shopView->closeAt(m_pointer)) {
                 m_world.closeChest();
-            } else if (m_shopView->takeAllAt(m_pointer) && !m_held) {
+            } else if (m_shopView->takeAllAt(m_pointer) && !held) {
                 takeAll();
             } else if (m_shopView->takeGoldAt(m_pointer)) {
                 takeGold();
-            } else if (const auto cell = m_shopView->cellAt(m_pointer); cell && m_held) {
+            } else if (const auto cell = m_shopView->cellAt(m_pointer); cell && held) {
                 // The item in the hand back into the chest (read from the exe).
-                if (m_world.putIntoChest(*m_held)) {
-                    m_held.reset();
+                if (m_world.putIntoChest(*held)) {
+                    held.reset();
                 }
             } else if (cell && (event.modifiers & platform::kModShift) != 0) {
                 (void)takeIntoBag(*cell); // straight into the selected character's bag
@@ -4626,7 +4643,7 @@ bool InGame::handleEvent(const platform::Event& event) {
                     if (kind != nullptr && kind->equipStat == "Gold") {
                         findGold(taken->special);
                     } else {
-                        m_held = taken;
+                        held = taken;
                     }
                 }
             } else {
@@ -4843,6 +4860,7 @@ bool InGame::handleEvent(const platform::Event& event) {
 }
 
 core::Result<void> InGame::update(float seconds) {
+    auto& held = m_world.held();
     // The world waits behind the screens before the game.
     if (m_title) {
         m_title->update(seconds);
@@ -4956,9 +4974,9 @@ core::Result<void> InGame::update(float seconds) {
         }
         // With an item in the hand a click that does nothing else throws it
         // towards the pointer (the exe's); the trigger does not throw.
-        if (!taken && clicked && m_held &&
-            m_world.throwItem(*m_held, m_camera.position, std::atan2(direction.y, direction.x))) {
-            m_held.reset();
+        if (!taken && clicked && held &&
+            m_world.throwItem(*held, m_camera.position, std::atan2(direction.y, direction.x))) {
+            held.reset();
         }
         acted = taken;
     }
@@ -4966,7 +4984,7 @@ core::Result<void> InGame::update(float seconds) {
     // ahead, one at a time (the user's design): in the strip down the middle
     // of the view the exe's trigger looks in, 50 of the 230 pixels of half
     // its 460 x 344 view across, all its height.
-    if (((triggered && !acted) || repeated) && !inside && !m_held) {
+    if (((triggered && !acted) || repeated) && !inside && !held) {
         constexpr float kStrip = 50.0f / 230.0f;
         constexpr float kExeAspect = 460.0f / 344.0f;
         const float up = std::tan(m_camera.fieldOfView / 2.0f);
@@ -5260,6 +5278,7 @@ HouseContent InGame::houseContent(const std::vector<Choice>& list) {
 }
 
 void InGame::draw(IVec2 viewport, IVec2 origin) {
+    auto& held = m_world.held();
     if (viewport.x > 0 && viewport.y > 0) {
         m_aspect = static_cast<float>(viewport.x) / static_cast<float>(viewport.y);
     }
@@ -5387,8 +5406,8 @@ void InGame::draw(IVec2 viewport, IVec2 origin) {
             return inner(path);
         };
         // The item in the hand follows the pointer.
-        if (m_held) {
-            const auto* kind = m_maps->items().find(m_held->number);
+        if (held) {
+            const auto* kind = m_maps->items().find(held->number);
             const auto at = m_characterWindow->toUnits(m_pointer);
             bindings = [inner = std::move(bindings), icon = kind != nullptr ? kind->picture : std::string(),
                         place = std::format("{},{}", at.x, at.y)](
@@ -5403,7 +5422,7 @@ void InGame::draw(IVec2 viewport, IVec2 origin) {
             };
         }
         m_characterWindow->draw(*m_canvas, viewport, bindings);
-    } else if (m_held) {
+    } else if (held) {
         drawHeld(viewport);
     }
     if (m_scroll && m_infoPopup) {

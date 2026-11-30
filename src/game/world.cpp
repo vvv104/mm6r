@@ -418,7 +418,7 @@ public:
             break;
         }
     }
-    // An item given: no "You found an item"; an artifact is found from then
+    // An item given, into the hand: no "You found an item"; an artifact is found from then
     // on (read from the exe).
     void give(const rules::CharacterItem& item) {
         auto& found = m_world->m_party.artifactsFound;
@@ -427,7 +427,7 @@ public:
             std::cmp_less(place, found.size())) {
             found.at(static_cast<std::size_t>(place)) = 1;
         }
-        m_world->stow(item);
+        m_world->takeInHand(item);
     }
     // A random item of a treasure level and a kind the exe names by its
     // number (0 any), made the item `number` if one is named (read from the exe).
@@ -1311,28 +1311,63 @@ bool World::carries(std::int32_t number) const {
     if (std::ranges::find(m_bag, number, &rules::CharacterItem::number) != m_bag.end()) {
         return true;
     }
+    if (m_held && m_held->number == number) {
+        return true;
+    }
     return std::ranges::any_of(m_party.characters, [number](const rules::Character& c) {
         return std::ranges::find(c.items, number, &rules::CharacterItem::number) != c.items.end();
     });
 }
 
-void World::stow(const rules::CharacterItem& item) {
-    const auto shape = m_itemShapes ? m_itemShapes(item.number) : std::nullopt;
-    if (shape) {
-        const auto count = m_party.characters.size();
-        for (std::size_t k = 0; k < count; ++k) {
-            auto& character = m_party.characters[(m_selected + k) % count];
-            if (character.items.empty()) {
-                continue;
-            }
-            if (const auto cell = rules::findRoom(character, *shape)) {
-                if (rules::putInBag(character, item, *shape, *cell)) {
-                    return;
-                }
+bool World::putInFirstBag(const rules::CharacterItem& item, const rules::ItemShape& shape,
+                          std::size_t first) {
+    const auto count = m_party.characters.size();
+    for (std::size_t k = 0; k < count; ++k) {
+        auto& character = m_party.characters[(first + k) % count];
+        if (character.items.empty()) {
+            continue;
+        }
+        if (const auto cell = rules::findRoom(character, shape)) {
+            if (rules::putInBag(character, item, shape, *cell)) {
+                return true;
             }
         }
     }
-    m_bag.push_back(item);
+    return false;
+}
+
+void World::stow(const rules::CharacterItem& item) {
+    const auto shape = m_itemShapes ? m_itemShapes(item.number) : std::nullopt;
+    if (!shape) {
+        m_bag.push_back(item);
+    } else if (!putInFirstBag(item, *shape, m_selected)) {
+        takeInHand(item);
+    }
+}
+
+void World::takeInHand(const rules::CharacterItem& item) {
+    emptyHand();
+    m_held = item;
+}
+
+void World::emptyHand() {
+    if (!m_held) {
+        return;
+    }
+    const auto item = *m_held;
+    m_held.reset();
+    if (putIntoChest(item)) {
+        return;
+    }
+    const auto shape = m_itemShapes ? m_itemShapes(item.number) : std::nullopt;
+    if (shape && putInFirstBag(item, *shape, 0)) {
+        return;
+    }
+    // Nothing is lost where it cannot be thrown.
+    const auto& at = m_body.placement;
+    if (!shape || !throwItem(item, at.position, at.yaw)) {
+        m_bag.push_back(item);
+    }
 }
 
 const std::vector<rules::CharacterItem>& World::goods(const rules::ShopRules& shops, Stock stock) {
@@ -1488,6 +1523,9 @@ void World::giveUp(std::int32_t number) {
                 return;
             }
         }
+    }
+    if (m_held && m_held->number == number) {
+        m_held.reset();
     }
 }
 

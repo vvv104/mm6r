@@ -23,7 +23,7 @@ constexpr std::size_t kNotReadyText = 412;
 constexpr std::size_t kTooManyText = 413;
 constexpr double kMessageSeconds = 4.0; // read from the exe
 // The exe moves its pictures a step with each frame it draws, as fast as it
-// can; these are ours, whatever the frame rate.
+// can; these are a machine's of its time, whatever the frame rate.
 constexpr double kFramesASecond = 30.0;
 constexpr double kPressedSeconds = 0.1;
 constexpr std::size_t kCharacters = 4;

@@ -306,9 +306,16 @@ public:
     [[nodiscard]] std::span<const data::DlvMonster> monsters() const;
     // Counts every change of groundItems (a map loaded, an item picked up).
     [[nodiscard]] std::uint32_t groundChanges() const noexcept { return m_groundChanges; }
-    // What the party has picked up and taken from chests that went into no
-    // character's bag: without item shapes, or with every bag full.
+    // What the party has picked up and taken from chests without item
+    // shapes known (setItemShapes).
     [[nodiscard]] std::span<const rules::CharacterItem> bag() const noexcept { return m_bag; }
+    // The item in the hand, on the pointer.
+    [[nodiscard]] std::optional<rules::CharacterItem>& held() noexcept { return m_held; }
+    [[nodiscard]] const std::optional<rules::CharacterItem>& held() const noexcept { return m_held; }
+    // Puts `item` into the hand, what was there put away first (read from
+    // the exe): into the open chest, else the bag of the first character
+    // with room, else thrown on the ground where the party is.
+    void takeInHand(const rules::CharacterItem& item);
 
     // How many cells each item covers in a bag (rules::shapeOfIcon of its
     // icon), by its number; nullopt if not known. With it the items the
@@ -325,9 +332,9 @@ public:
     // The character the party acts through (0 to 3).
     void select(std::size_t character) noexcept { m_selected = character; }
     [[nodiscard]] std::size_t selected() const noexcept { return m_selected; }
-    // Puts `item` into a bag, the selected character's first (else the party's bag()).
+    // Puts `item` into a bag, the selected character's first, else into the hand.
     void putAway(const rules::CharacterItem& item) { stow(item); }
-    // Whether the party carries an item of `number`: in a bag, worn, or in `bag()`.
+    // Whether the party carries an item of `number`: in a bag, worn, in the hand or in `bag()`.
     [[nodiscard]] bool carries(std::int32_t number) const;
 
     // Seeds the chance of the world (random items of chests); the same seed
@@ -658,9 +665,15 @@ private:
     // Puts `item` into a bag and says so ("You found an item (%s)!").
     void take(const rules::CharacterItem& item);
     // Puts `item` into the bag of the selected character or the next with
-    // room, else into `m_bag`.
+    // room, else into the hand (read from the exe); without shapes, into `m_bag`.
     void stow(const rules::CharacterItem& item);
-    // Takes one item of `number` from the party: `m_bag` first, then the bags.
+    // Puts `item` into the first bag with room, the characters looked at from
+    // `first` on; false without room.
+    bool putInFirstBag(const rules::CharacterItem& item, const rules::ItemShape& shape, std::size_t first);
+    // Puts the item in the hand away (takeInHand).
+    void emptyHand();
+    // Takes one item of `number` from the party: `m_bag` first, then the
+    // bags, then the hand.
     void giveUp(std::int32_t number);
     // OpenChest: opens chest `chest`, the first time making its random items
     // (-1 ... -6, a treasure level) from the item tables (rules/item_generation.h)
@@ -728,6 +741,7 @@ private:
     std::map<std::size_t, OpenedChest> m_openedChests; // those opened once, as they are now
     std::optional<std::size_t> m_openChest;            // the one open now
     std::vector<rules::CharacterItem> m_bag;
+    std::optional<rules::CharacterItem> m_held;
     rules::ArtifactRules m_artifacts;
     std::optional<rules::ChestRules> m_chestRules;
     rules::TreasureGold m_treasureGold;

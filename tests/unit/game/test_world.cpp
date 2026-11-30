@@ -52,11 +52,14 @@ mm6r::rules::Clock runningClock() {
 
 constexpr mm6r::rules::Travel kTravel{.edge = 22528.0f, .wrap = 45056.0f, .days = 5, .dialog = 8};
 
-// The numbers of the items in the bag of `world`.
+// The numbers of the items in the bag and the hand of `world`.
 std::vector<std::int32_t> bagNumbers(const World& world) {
     std::vector<std::int32_t> numbers;
     for (const auto& item : world.bag()) {
         numbers.push_back(item.number);
+    }
+    if (world.held()) {
+        numbers.push_back(world.held()->number);
     }
     return numbers;
 }
@@ -1043,7 +1046,8 @@ TEST_CASE("World keeps the quest bits, items, gold and topics events change") {
     world.talk(3);
     CHECK(world.hasQuestBit(83));
     CHECK(bag() == std::vector<std::int32_t>{42});
-    CHECK(said(world).empty()); // given, not found
+    CHECK(world.held().has_value()); // into the hand
+    CHECK(said(world).empty());      // given, not found
     CHECK(world.topicsOf(janice) == std::array<std::uint32_t, 3>{4, 0, 9});
     // Without the code she sends the party off.
     world.talk(4);
@@ -1432,6 +1436,42 @@ TEST_CASE("World: gold picked up from the ground is gold found, not an item of t
     CHECK(said(world).empty()); // the game says it, with the hirelings' share
     CHECK(world.takeFoundGold() == 300);
     CHECK(world.takeFoundGold() == 0);
+}
+
+TEST_CASE("World: an item comes to the hand, what was there put away") {
+    FakeMaps maps;
+    maps.indoorMap = doorRoom(0);
+    maps.itemTable = mm6r::data::ItemTable::parse(
+        mm6r::data::TabTable::parse("42\tbow1\tLongbow\t100\t\t\t\t\t\t\tBow\t12\r\n", "ITEMS.TXT").value());
+    maps.objectKinds = objectKind(12);
+    World world(maps, kTravel);
+    REQUIRE(world.enter("d01.blv", {.position = {100.0f, 0.0f, 0.0f}}).ok());
+    world.setItemShapes([](std::int32_t) { return mm6r::rules::ItemShape{.columns = 14, .rows = 9}; });
+    for (auto& character : world.roster().characters) {
+        character.items.assign(mm6r::rules::kItemSlots, {});
+    }
+    world.select(1);
+    world.takeInHand({.number = 1});
+    REQUIRE(world.held().has_value());
+    CHECK(world.held().value_or(mm6r::rules::CharacterItem{}).number == 1);
+    // Four bags, each full with one item: the first character's first,
+    // whoever is selected; the next falls to the ground.
+    world.takeInHand({.number = 2});
+    CHECK(world.roster().characters[0].items[0].number == 1);
+    world.takeInHand({.number = 3});
+    world.takeInHand({.number = 4});
+    world.takeInHand({.number = 42});
+    CHECK(world.roster().characters[3].items[0].number == 4);
+    CHECK(world.groundItems().empty());
+    world.takeInHand({.number = 5});
+    REQUIRE(world.groundItems().size() == 1);
+    CHECK(world.groundItems()[0].item.number == 42);
+    CHECK(world.carries(5));
+    // Stowed with every bag full: into the hand.
+    world.held().reset();
+    world.putAway({.number = 6});
+    REQUIRE(world.held().has_value());
+    CHECK(world.held().value_or(mm6r::rules::CharacterItem{}).number == 6);
 }
 
 TEST_CASE("World: gold an event gives is said as what happened, apart from what is said") {

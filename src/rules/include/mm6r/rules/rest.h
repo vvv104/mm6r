@@ -38,7 +38,8 @@ struct RestRules {
     int leastFood = 1;
     // Rest & Heal lasts `healMinutes`; Wait until Dawn waits for `dawnHour`
     // o'clock; the others `hourWait` and `minutesWait` minutes. Time passes
-    // `minutesPerFrame` a drawn frame.
+    // `minutesPerFrame` a frame, `framesPerSecond` of them whatever is drawn
+    // (the exe's each drawn frame: as on a machine of its time).
     int healMinutes = 0;
     int dawnHour = 0;
     // A tavern's room: Rest & Heal without food until `roomAfterDawn`
@@ -47,6 +48,7 @@ struct RestRules {
     int hourWait = 0;
     int minutesWait = 0;
     int minutesPerFrame = 0;
+    int framesPerSecond = 0;
     // The heal: those in `noHeal` are not healed; the others lose `clears`
     // and get their full hit and spell points, divided by the first of
     // `divisors` whose condition is set; `noSpellPoints` leaves none.

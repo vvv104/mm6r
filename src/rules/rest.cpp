@@ -125,6 +125,7 @@ Result<RestRules> parseRestRules(std::string_view json, std::string_view source)
     integer("/waits/hour", out.hourWait);
     integer("/waits/minutes", out.minutesWait);
     integer("/minutesPerFrame", out.minutesPerFrame);
+    integer("/framesPerSecond", out.framesPerSecond);
     list("/clears", out.clears);
     list("/noHeal", out.noHeal);
     list("/noSpellPoints", out.noSpellPoints);
@@ -156,8 +157,9 @@ Result<RestRules> parseRestRules(std::string_view json, std::string_view source)
         return makeError("a field is missing or of the wrong kind",
                          std::format("{}: rest{}", source, missing));
     }
-    if (out.minutesPerFrame <= 0 || out.healMinutes <= 0 || out.leastFood < 0 || out.weak >= kConditions ||
-        out.dead >= kConditions || out.insane >= kConditions || out.sleep >= kConditions) {
+    if (out.minutesPerFrame <= 0 || out.framesPerSecond <= 0 || out.healMinutes <= 0 || out.leastFood < 0 ||
+        out.weak >= kConditions || out.dead >= kConditions || out.insane >= kConditions ||
+        out.sleep >= kConditions) {
         return makeError("positive minutes and conditions are required", std::format("{}: rest", source));
     }
     return out;
