@@ -288,6 +288,13 @@ private:
     // taken or without the gold.
     bool payToHire(std::uint32_t number);
     void hire(Choice::Hire step);
+    // Those with the party whose faces the bar shows: its hirelings (their
+    // place), then those events put with it.
+    struct Companion {
+        game::Hireling person;
+        std::optional<std::size_t> place;
+    };
+    [[nodiscard]] std::vector<Companion> companions() const;
     [[nodiscard]] const game::Hireling* hirelingTalked() const;
     // Whether the house's screen is over the view of the world: the way out
     // asked, a hireling talked to.
@@ -386,6 +393,7 @@ private:
     std::string m_hint;                                // of what the middle of the view is on
     std::string m_message;                             // the last text an event showed
     float m_messageSeconds = 0.0f;                     // how long it stays shown
+    std::string m_promptTyped;                         // the answer being typed to the world's prompt
     std::string m_happened;                            // in a house: what happened, over the faces
     float m_happenedSeconds = 0.0f;                    // how long it stays shown
     std::size_t m_choice = 0;                          // the topic picked in a house
@@ -586,6 +594,7 @@ private:
     bool handleTitle(const platform::Event& event);
     void leaveTitle();
     // Opens the creation screen; false (logged) if its layout does not read.
+    bool handlePrompt(const platform::Event& event); // what an event waits for
     bool openCreation();
     void nameCreated();    // gives the creation screen the names of the faces
     void finishCreation(); // makes the party once OK was pressed with it ready

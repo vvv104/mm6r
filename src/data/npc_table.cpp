@@ -32,6 +32,9 @@ NpcTable NpcTable::parse(const TabTable& table) {
         npc.name = std::string(table.cell(r, kNameColumn));
         npc.picture = unsignedCell(table, r, kPictureColumn);
         npc.house = unsignedCell(table, r, kHouseColumn);
+        if (const auto cell = cellNumber(table.cell(r, kHouseColumn)); cell && *cell < 0) {
+            npc.house = Npc::kNoHouse;
+        }
         npc.profession = unsignedCell(table, r, kProfessionColumn);
         npc.joins = unsignedCell(table, r, kJoinColumn) != 0;
         npc.news = unsignedCell(table, r, kNewsColumn) != 0;

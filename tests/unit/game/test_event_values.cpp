@@ -139,3 +139,52 @@ TEST_CASE("characterVariable tells the characters' variables from the party's an
     CHECK_FALSE(characterVariable(var(EvtVariable::Autonotes)));
     CHECK_FALSE(characterVariable(var(EvtVariable::FirstMapVariable)));
 }
+
+TEST_CASE("the class, awards, skills and statistics of a character as events see them") {
+    using mm6r::data::EvtVariable;
+    using mm6r::game::EventHost;
+    mm6r::rules::Character character;
+    mm6r::game::CharacterEventContext context;
+    context.statistics[static_cast<std::size_t>(mm6r::rules::Statistic::Speed)] = 20;
+    const auto compare = [&](EvtVariable variable, int value) {
+        return mm6r::game::compareCharacter(character, static_cast<std::uint8_t>(variable), value, context);
+    };
+    const auto change = [&](EvtVariable variable, EventHost::Change how, int value) {
+        mm6r::game::changeCharacter(character, static_cast<std::uint8_t>(variable), how, value, context);
+    };
+    CHECK(mm6r::game::characterVariable(static_cast<std::uint8_t>(EvtVariable::Class)));
+    character.classLine = 3;
+    CHECK(compare(EvtVariable::Class, 9));
+    CHECK_FALSE(compare(EvtVariable::Class, 8));
+    change(EvtVariable::Class, EventHost::Change::Set, 10); // promoted
+    CHECK(character.classLine == 3);
+    CHECK(character.tier == 1);
+
+    CHECK_FALSE(compare(EvtVariable::Awards, 12));
+    change(EvtVariable::Awards, EventHost::Change::Add, 12);
+    CHECK(compare(EvtVariable::Awards, 12));
+    change(EvtVariable::Awards, EventHost::Change::Subtract, 12);
+    CHECK_FALSE(character.hasAward(12));
+
+    CHECK(compare(EvtVariable::Speed, 20));
+    CHECK_FALSE(compare(EvtVariable::Speed, 21));
+    CHECK_FALSE(compare(EvtVariable::Accuracy, 1));
+
+    character.skills.resize(8);
+    const auto blaster = static_cast<EvtVariable>(63);
+    CHECK_FALSE(compare(blaster, 1));
+    change(blaster, EventHost::Change::Set, 1);
+    CHECK(character.skills[7].level == 1);
+    CHECK(character.skills[7].mastery == mm6r::rules::Mastery::Basic);
+    CHECK(compare(blaster, 1));
+    change(blaster, EventHost::Change::Set, 0x40);
+    CHECK(character.skills[7].level == 1);
+    CHECK(character.skills[7].mastery == mm6r::rules::Mastery::Expert);
+    CHECK(compare(blaster, 0x41));
+
+    change(EvtVariable::SkillPoints, EventHost::Change::Add, 20);
+    CHECK(character.skillPoints == 20);
+    CHECK(compare(EvtVariable::SkillPoints, 20));
+    change(EvtVariable::SkillPoints, EventHost::Change::Subtract, 30);
+    CHECK(character.skillPoints == 0);
+}

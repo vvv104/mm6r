@@ -21,6 +21,8 @@ struct CharacterEventContext {
     // and Luck taking from it (rules::resistedDamage) before it hurts.
     std::function<void(rules::Character&, int, int)> damage;
     int year = 0; // the game's year now, for the age
+    // The statistics with all that raises them, by rules::Statistic.
+    rules::Statistics statistics{};
 };
 
 // Whether `variable` names a value of a character (not the party's or the

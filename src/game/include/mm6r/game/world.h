@@ -391,6 +391,28 @@ public:
     // One of the street talked to: a house of number kStreetTalk named
     // after them, with no one but them in it.
     static constexpr std::uint32_t kStreetTalk = 0xFFFFFFFDU;
+    // One of NPCdata.txt an event speaks with (SpeakNpc) where the party is:
+    // a house of number kNpcTalk named after them, with no one but them in it.
+    static constexpr std::uint32_t kNpcTalk = 0xFFFFFFFCU;
+    [[nodiscard]] bool npcTalked() const noexcept { return m_npcTalk.has_value(); }
+
+    // What an event waits for (read from the exe): an answer typed to its
+    // Question, or a key (WaitForKey), with what it said just before
+    // (ShowMessage). The event goes on with what was typed ("" for a key or
+    // Escape): a Question takes either of its answers, in any letter case,
+    // and those after it in the event take the same answer without asking.
+    struct Prompt {
+        std::string text;     // what was said, or empty
+        std::string question; // of a Question; empty for a key
+        bool typed = false;   // whether an answer is typed
+    };
+    [[nodiscard]] const Prompt* prompt() const noexcept { return m_prompt ? &m_prompt->prompt : nullptr; }
+    void answerPrompt(std::string typed);
+    // The kinds of items GiveItem names by the exe's numbers (rules::ShopRules::itemKinds).
+    void setItemKinds(std::map<int, rules::ItemKind> kinds) { m_itemKinds = std::move(kinds); }
+    // The faces events had characters make (FaceExpression) since the last
+    // call: the character and the expression (dpft.bin).
+    std::vector<std::pair<std::size_t, int>> takeFaces();
     [[nodiscard]] bool leaving() const noexcept { return m_leaving.has_value(); }
     // The dialog the waiting move names: it picks the picture of the panel
     // (rules/entrances.h); 0 without one.
@@ -478,6 +500,13 @@ public:
     bool hire(Hireling hireling);
     void dismiss(std::size_t place);
     [[nodiscard]] bool isHired(const data::Npc& npc) const;
+    // The professions of all with the party: its hirelings and followers.
+    [[nodiscard]] std::vector<std::uint32_t> professions() const;
+    // Talks to one of the party's followers (Party::followers): house() is
+    // theirs (kNpcTalk) till leaveHouse().
+    void talkToFollower(std::uint32_t npc);
+    // The party's reputation with its hirelings, which Compare asks for.
+    void setReputation(std::function<int()> reputation) { m_reputation = std::move(reputation); }
     // Talking to the hireling in `place` from the bar: house() is theirs
     // (kHirelingTalk) till leaveHouse(); nullopt while not.
     void talkToHireling(std::size_t place);
@@ -571,7 +600,20 @@ private:
 
     // Runs event `event` of `script` from its record `first`, its messages
     // from `script.strings`.
-    void run(const MapScript& script, std::uint16_t event, std::size_t first = 0);
+    // `typed`: what was typed to a prompt the event waited with.
+    void run(const MapScript& script, std::uint16_t event, std::size_t first = 0,
+             std::optional<std::string> typed = std::nullopt);
+
+    // The event waits with `prompt`, to go on from its record `next`.
+    void waitFor(Prompt prompt, const MapScript& script, std::uint16_t event, std::size_t next);
+    // Speaks with `npc` (SpeakNpc), if they live somewhere; and whoever they are.
+    void speakNpc(std::uint32_t npc);
+    void speak(std::uint32_t npc);
+    // Puts `npc` with the party or takes them from it (Followers).
+    void follow(std::uint32_t npc, bool joins);
+    void dismissProfession(std::uint32_t profession);
+    [[nodiscard]] bool isFollower(std::uint32_t npc) const;
+    [[nodiscard]] int reputation() const;
 
     // Runs the events of the timers the clock has reached.
     void runTimers();
@@ -637,6 +679,16 @@ private:
     MapScript m_script;
     std::vector<Message> m_messages;
     std::int64_t m_foundGold = 0;
+    struct Waiting {
+        Prompt prompt;
+        const MapScript* script = nullptr;
+        std::uint16_t event = 0;
+        std::size_t next = 0;
+    };
+    std::optional<Waiting> m_prompt;
+    std::map<int, rules::ItemKind> m_itemKinds;
+    std::function<int()> m_reputation;
+    std::vector<std::pair<std::size_t, int>> m_madeFaces;
     std::optional<std::size_t> m_standingOn; // SteppedOn::face of the last step
     // A timer of the map's script: its event, the record after the timer's,
     // and when it goes off next (GameClock ticks).
@@ -709,6 +761,8 @@ private:
     std::map<std::size_t, StreetPerson> m_street; // the people of the street, by monster
     std::optional<std::size_t> m_streetTalk;      // the monster of the one talked to
     data::House m_streetHouse;                    // what house() is meanwhile
+    std::optional<std::uint32_t> m_npcTalk;       // the one of NPCdata.txt an event speaks with
+    data::House m_npcHouse;                       // what house() is meanwhile
     std::set<std::size_t> m_goneMonsters;
     std::uint32_t m_monsterChanges = 0;
     rules::DecorationContents m_decorationContents;

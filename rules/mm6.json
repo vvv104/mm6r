@@ -294,6 +294,7 @@
     ],
     "itemKinds": {
       "20": {"equip": ["Weapon", "Weapon1or2"]},
+      "21": {"equip": ["Armor"]},
       "22": {"skills": ["Misc"]},
       "23": {"skills": ["Sword"]},
       "24": {"skills": ["Dagger"]},
@@ -308,9 +309,14 @@
       "33": {"skills": ["Plate"]},
       "34": {"equip": ["Shield"]},
       "35": {"equip": ["Helm"]},
+      "36": {"equip": ["Belt"]},
       "37": {"equip": ["Cloak"]},
       "38": {"equip": ["Gauntlets"]},
-      "39": {"equip": ["Boots"]}
+      "39": {"equip": ["Boots"]},
+      "40": {"equip": ["Ring"]},
+      "41": {"equip": ["Amulet"]},
+      "42": {"equip": ["WeaponW"]},
+      "43": {"equip": ["Sscroll"]}
     },
     "randomKinds": [39, 37],
     "goods": {

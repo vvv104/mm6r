@@ -114,6 +114,13 @@ public:
         : m_world(&world), m_strings(&strings), m_event(event) {}
 
     bool waits() override { return std::exchange(m_waits, false); }
+    [[nodiscard]] bool waitsForKey() const noexcept { return m_waitsForKey; }
+    // What was said just before, which a prompt shows with its question.
+    [[nodiscard]] std::string shown() const { return m_shown; }
+    // The text `index` of the event's script.
+    [[nodiscard]] std::string string(std::uint32_t index) const {
+        return index < m_strings->size() ? (*m_strings)[index] : std::string();
+    }
     bool stops() override { return std::exchange(m_stops, false); }
 
     void perform(const data::EvtStep& step) override {
@@ -122,8 +129,36 @@ public:
             setDoorState(static_cast<std::uint8_t>(step.args[0]), static_cast<std::uint8_t>(step.args[1]));
             break;
         case data::EvtOp::StatusText:
-        case data::EvtOp::ShowMessage:
             show(uint32At(step, 0));
+            break;
+        case data::EvtOp::ShowMessage:
+            m_shown = string(uint32At(step, 0));
+            show(uint32At(step, 0));
+            break;
+        case data::EvtOp::WaitForKey:
+            m_waits = true;
+            m_waitsForKey = true;
+            break;
+        case data::EvtOp::GiveItem:
+            if (step.args.size() == 6) {
+                giveItem(static_cast<int>(step.args[0]), static_cast<int>(step.args[1]),
+                         static_cast<std::int32_t>(uint32At(step, 2)));
+            }
+            break;
+        case data::EvtOp::SpeakNpc:
+            if (step.args.size() == 4) {
+                m_world->speakNpc(uint32At(step, 0));
+            }
+            break;
+        case data::EvtOp::FaceExpression:
+            // u8 who (as ForPlayer's), u8 the expression (read from the exe).
+            if (step.args.size() == 2) {
+                auto& characters = m_world->m_party.characters;
+                for (const auto* character : targets(static_cast<std::uint8_t>(step.args[0]))) {
+                    m_world->m_madeFaces.emplace_back(static_cast<std::size_t>(character - characters.data()),
+                                                      static_cast<int>(step.args[1]));
+                }
+            }
             break;
         case data::EvtOp::SpeakInHouse:
             enter(uint32At(step, 0));
@@ -224,9 +259,37 @@ public:
             return world.m_party.gold >= value;
         case data::EvtVariable::Food:
             return world.m_party.food >= value;
-        default:
-            return false;
+        case data::EvtVariable::Hour:
+            return world.m_clock.date().hour == value;
+        case data::EvtVariable::DayOfYear: {
+            constexpr std::uint64_t kDaysInYear = 336;
+            return std::cmp_equal((world.m_clock.day() % kDaysInYear) + 1, value);
         }
+        case data::EvtVariable::Weekday: {
+            constexpr std::uint64_t kDaysInWeek = 7;
+            return std::cmp_equal(world.m_clock.day() % kDaysInWeek, value);
+        }
+        case data::EvtVariable::Month:
+            return world.m_clock.date().month == value;
+        case data::EvtVariable::Followers:
+            return world.isFollower(static_cast<std::uint32_t>(value)) ||
+                   std::ranges::any_of(world.m_party.hirelings, [&](const std::optional<Hireling>& hired) {
+                       return hired && hired->npc != 0 && std::cmp_equal(hired->npc, value);
+                   });
+        case data::EvtVariable::Reputation:
+            return world.reputation() == value;
+        case data::EvtVariable::Profession:
+            return std::ranges::count(world.professions(), static_cast<std::uint32_t>(value)) > 0;
+        case data::EvtVariable::CircusPrizes:
+            return circusPrizes() >= value;
+        default:
+            break;
+        }
+        if (const auto counter = dayCounter(variable)) {
+            const auto began = world.m_party.dayCounters.at(*counter) / kDayTicks;
+            return std::cmp_greater_equal((world.m_clock.ticks() / kDayTicks) - began, value);
+        }
+        return false;
     }
     void change(std::uint8_t variable, Change how, std::int32_t value) override {
         World& world = *m_world;
@@ -260,7 +323,7 @@ public:
             if (how == Change::Subtract) {
                 world.giveUp(value);
             } else if (value > 0) {
-                world.stow({.number = value}); // given: no "You found an item"
+                give({.number = value});
             }
             break;
         case data::EvtVariable::Gold:
@@ -286,8 +349,70 @@ public:
         case data::EvtVariable::RandomFood:
             changeFood(how, value, static_cast<data::EvtVariable>(variable) == data::EvtVariable::RandomFood);
             break;
-        default:
+        case data::EvtVariable::Followers:
+            world.follow(static_cast<std::uint32_t>(value), how != Change::Subtract);
             break;
+        case data::EvtVariable::Reputation: {
+            // Only the value's low byte (read from the exe).
+            constexpr std::int32_t kByte = 0xFF;
+            auto& reputation = world.m_party.reputation;
+            if (how == Change::Add) {
+                reputation += value & kByte;
+            } else if (how == Change::Subtract) {
+                reputation -= value & kByte;
+            } else {
+                reputation = value & kByte;
+            }
+            break;
+        }
+        case data::EvtVariable::Profession:
+            if (how == Change::Subtract) {
+                world.dismissProfession(static_cast<std::uint32_t>(value));
+            }
+            break;
+        default:
+            if (const auto counter = dayCounter(variable)) {
+                world.m_party.dayCounters.at(*counter) = how == Change::Subtract ? 0 : world.m_clock.ticks();
+            }
+            break;
+        }
+    }
+    // An item given: no "You found an item"; an artifact is found from then
+    // on (read from the exe).
+    void give(const rules::CharacterItem& item) {
+        auto& found = m_world->m_party.artifactsFound;
+        const auto place = item.number - m_world->m_artifacts.first;
+        if (place >= 0 && std::cmp_less(place, m_world->m_artifacts.count) &&
+            std::cmp_less(place, found.size())) {
+            found.at(static_cast<std::size_t>(place)) = 1;
+        }
+        m_world->stow(item);
+    }
+    // A random item of a treasure level and a kind the exe names by its
+    // number (0 any), made the item `number` if one is named (read from the exe).
+    void giveItem(int level, int kind, std::int32_t number) {
+        const auto kinds = m_world->m_itemKinds.find(kind);
+        if (kind != 0 && kinds == m_world->m_itemKinds.end()) {
+            return;
+        }
+        const auto& bonuses = m_world->m_maps->itemBonuses();
+        rules::ItemFilter accept;
+        if (kind != 0) {
+            accept = [&kinds](const data::Item& item) { return kinds->second.accepts(item); };
+        }
+        const rules::Random roll = [this](std::size_t count) { return random(count); };
+        auto item = rules::generateItem(
+            {.items = &m_world->m_maps->items(),
+             .standard = &bonuses.standard,
+             .special = &bonuses.special,
+             .random = &bonuses.random},
+            level, roll, accept, {.rules = &m_world->m_artifacts, .found = m_world->m_party.artifactsFound});
+        if (number != 0) {
+            item = item.value_or(rules::CharacterItem{});
+            item->number = number;
+        }
+        if (item) {
+            give(*item);
         }
     }
     // What happened, told with a number.
@@ -333,8 +458,17 @@ public:
             break;
         }
     }
-    bool hasSkill(std::uint8_t /*skill*/, std::uint8_t /*mastery*/, std::int32_t /*level*/) override {
-        return false;
+    // A skill by the exe's number (from 0), at the mastery (0 any, 1 Expert,
+    // 2 Master) or above and the level; of all, of any of them.
+    bool hasSkill(std::uint8_t skill, std::uint8_t mastery, std::int32_t level) override {
+        return std::ranges::any_of(targets(), [&](const rules::Character* character) {
+            if (skill >= character->skills.size()) {
+                return false;
+            }
+            const auto& known = character->skills[skill];
+            return known.level > 0 && known.level >= level &&
+                   static_cast<int>(known.mastery) >= static_cast<int>(rules::Mastery::Basic) + mastery;
+        });
     }
     void choosePlayer(std::uint8_t who) override { m_who = who; }
     std::size_t random(std::size_t count) override {
@@ -380,6 +514,30 @@ private:
                 .hurt = {},
                 .damage = {},
                 .year = m_world->m_clock.date().year};
+    }
+
+    static constexpr std::uint64_t kDayTicks = GameClock::kTicksPerMinute * GameClock::kMinutesPerDay;
+    // The counter of days `variable` names; nullopt for another.
+    static std::optional<std::size_t> dayCounter(std::uint8_t variable) {
+        const auto first = static_cast<std::uint8_t>(data::EvtVariable::FirstDayCounter);
+        const auto last = static_cast<std::uint8_t>(data::EvtVariable::LastDayCounter);
+        if (variable < first || variable > last) {
+            return std::nullopt;
+        }
+        return static_cast<std::size_t>(variable - first);
+    }
+    // What the circus's prizes in the bags are worth (read from the exe).
+    [[nodiscard]] int circusPrizes() const {
+        constexpr std::array<std::pair<std::int32_t, int>, 3> kPrizes{{{470, 1}, {471, 3}, {477, 5}}};
+        int worth = 0;
+        for (const auto& character : m_world->m_party.characters) {
+            for (const auto& item : character.items) {
+                for (const auto& [number, points] : kPrizes) {
+                    worth += item.number == number ? points : 0;
+                }
+            }
+        }
+        return worth;
     }
 
     // The index among the map's event variables `variable` names; nullopt
@@ -452,6 +610,8 @@ private:
     std::uint8_t m_who = kSelected;
     bool m_stops = false;
     bool m_waits = false;
+    bool m_waitsForKey = false;
+    std::string m_shown;
 };
 
 std::optional<Placement> partyStart(std::span<const data::BlvDecoration> decorations) {
@@ -563,6 +723,7 @@ Result<void> World::load(std::string_view file, std::optional<Placement> placeme
         objects = land->state.objects;
         chests = land->state.chests;
     }
+    m_prompt.reset();
     m_ground.clear();
     for (const auto& object : objects) {
         auto kind = object.kind;
@@ -1766,12 +1927,28 @@ void World::runEvent(std::uint16_t event) {
     run(m_script, event);
 }
 
-void World::run(const MapScript& script, std::uint16_t event, std::size_t first) {
+void World::run(const MapScript& script, std::uint16_t event, std::size_t first,
+                std::optional<std::string> typed) {
     WorldEvents host(*this, script.strings, event);
     EventVM vm(script.events, host);
     auto state = vm.start(event, first);
     while (state == EventVM::State::Question) {
-        state = vm.answer(false);
+        // u32 the question, u32 and u32 its answers, u8 where a right one goes.
+        const auto& step = *vm.question();
+        if (!typed) {
+            waitFor({.text = host.shown(), .question = host.string(uint32At(step, 0)), .typed = true}, script,
+                    event, vm.next() - 1);
+            return;
+        }
+        const auto same = [&typed](const std::string& answer) {
+            return std::ranges::equal(answer, *typed, {}, lowerAscii, lowerAscii);
+        };
+        const bool right = same(host.string(uint32At(step, 4))) || same(host.string(uint32At(step, 8)));
+        state = vm.answer(right);
+    }
+    if (state == EventVM::State::Waiting && host.waitsForKey()) {
+        waitFor({.text = host.shown(), .question = {}, .typed = false}, script, event, vm.next());
+        return;
     }
     // A passage asked: the event goes on from here when the party goes through.
     if (state == EventVM::State::Waiting) {
@@ -1792,6 +1969,59 @@ void World::run(const MapScript& script, std::uint16_t event, std::size_t first)
         return;
     }
     (void)moveParty(*std::exchange(m_move, std::nullopt));
+}
+
+void World::waitFor(Prompt prompt, const MapScript& script, std::uint16_t event, std::size_t next) {
+    // As a map loads nothing waits: there is no one to ask yet.
+    if (m_loading) {
+        return;
+    }
+    // What was said goes with the prompt.
+    if (!prompt.text.empty()) {
+        const auto said = std::ranges::find_if(
+            m_messages, [&](const Message& m) { return !m.happened && m.text == prompt.text; });
+        if (said != m_messages.end()) {
+            m_messages.erase(said);
+        }
+    }
+    m_prompt = Waiting{.prompt = std::move(prompt), .script = &script, .event = event, .next = next};
+}
+
+void World::answerPrompt(std::string typed) {
+    if (!m_prompt) {
+        return;
+    }
+    const auto waiting = *std::exchange(m_prompt, std::nullopt);
+    run(*waiting.script, waiting.event, waiting.next, std::move(typed));
+}
+
+std::vector<std::pair<std::size_t, int>> World::takeFaces() {
+    return std::exchange(m_madeFaces, {});
+}
+
+void World::speakNpc(std::uint32_t npc) {
+    // Only one who still lives somewhere (read from the exe).
+    const auto* person = m_maps->npcs().find(npc);
+    if (person == nullptr) {
+        return;
+    }
+    const auto moved = m_npcHouses.find(npc);
+    if ((moved != m_npcHouses.end() ? moved->second : person->house) == 0) {
+        return;
+    }
+    speak(npc);
+}
+
+void World::speak(std::uint32_t npc) {
+    const auto* person = m_maps->npcs().find(npc);
+    if (person == nullptr) {
+        return;
+    }
+    leaveHouse();
+    m_npcTalk = npc;
+    m_npcHouse = {};
+    m_npcHouse.number = kNpcTalk;
+    m_npcHouse.name = person->name;
 }
 
 Result<void> World::moveParty(const Move& move) {
@@ -2021,10 +2251,17 @@ const data::House* World::house() const noexcept {
     if (m_streetTalk) {
         return &m_streetHouse;
     }
+    if (m_npcTalk) {
+        return &m_npcHouse;
+    }
     return m_house ? m_maps->houses().find(*m_house) : nullptr;
 }
 
 std::vector<const data::Npc*> World::people() const {
+    if (m_npcTalk) {
+        const auto* npc = m_maps->npcs().find(*m_npcTalk);
+        return npc != nullptr ? std::vector{npc} : std::vector<const data::Npc*>{};
+    }
     return m_house ? peopleOf(*m_house) : std::vector<const data::Npc*>{};
 }
 
@@ -2059,7 +2296,60 @@ void World::dismiss(std::size_t place) {
     }
 }
 
+std::vector<std::uint32_t> World::professions() const {
+    std::vector<std::uint32_t> out;
+    for (const auto& hired : m_party.hirelings) {
+        if (hired) {
+            out.push_back(hired->profession);
+        }
+    }
+    for (const auto number : m_party.followers) {
+        if (const auto* npc = m_maps->npcs().find(number)) {
+            out.push_back(npc->profession);
+        }
+    }
+    return out;
+}
+
+int World::reputation() const {
+    return m_reputation ? m_reputation() : m_party.reputation;
+}
+
+void World::follow(std::uint32_t npc, bool joins) {
+    auto& followers = m_party.followers;
+    std::erase(followers, npc);
+    const auto* person = m_maps->npcs().find(npc);
+    if (joins && person != nullptr && !isHired(*person)) {
+        followers.push_back(npc);
+    }
+}
+
+void World::dismissProfession(std::uint32_t profession) {
+    for (auto& hired : m_party.hirelings) {
+        if (hired && hired->profession == profession) {
+            hired.reset();
+        }
+    }
+    std::erase_if(m_party.followers, [&](std::uint32_t number) {
+        const auto* npc = m_maps->npcs().find(number);
+        return npc != nullptr && npc->profession == profession;
+    });
+}
+
+void World::talkToFollower(std::uint32_t npc) {
+    if (isFollower(npc)) {
+        speak(npc);
+    }
+}
+
+bool World::isFollower(std::uint32_t npc) const {
+    return std::ranges::find(m_party.followers, npc) != m_party.followers.end();
+}
+
 bool World::isHired(const data::Npc& npc) const {
+    if (isFollower(npc.number)) {
+        return true;
+    }
     return std::ranges::any_of(m_party.hirelings, [&](const std::optional<Hireling>& hired) {
         return hired && ((hired->npc != 0 && hired->npc == npc.number) || hired->name == npc.name);
     });
@@ -2197,6 +2487,7 @@ void World::leaveHouse() noexcept {
     m_walkDays.reset();
     m_hirelingTalk.reset();
     m_streetTalk.reset();
+    m_npcTalk.reset();
 }
 
 void World::setPaused(Pause reason, bool on) noexcept {

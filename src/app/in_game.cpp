@@ -30,12 +30,14 @@ namespace mm6r::app {
 
 namespace {
 
-// How long a text an event showed stays on the screen, seconds.
 // The windows of the creation screen (read from the exe): the message, and
 // what a right click tells.
 constexpr Vec2 kCreationMessageAt{170.0f, 140.0f};
 constexpr float kCreationMessageWidth = 300.0f;
 constexpr float kCreationInfoTop = 40.0f;
+// The faces of those with the party down the right edge.
+constexpr std::size_t kBarPlaces = 4;
+// How long a text an event showed stays on the screen, seconds.
 constexpr float kMessageSeconds = 4.0f;
 // How long what people say in a house stays there.
 constexpr float kTalkSeconds = 60.0f;
@@ -433,6 +435,7 @@ InGame::start(const assets::AssetCatalog& catalog, const game::MapSource& maps,
         game->m_creation = std::move(screen).value();
         game->nameCreated();
     }
+    game->m_world.setItemKinds(game->m_shops.itemKinds);
     game->m_world.setHealer(
         [raw = game.get()](rules::Character& character) { raw->healCharacter(character); });
     game->m_world.setWalkDays([raw = game.get()](int days) {
@@ -469,8 +472,10 @@ InGame::start(const assets::AssetCatalog& catalog, const game::MapSource& maps,
                         raw->hurtFace(static_cast<std::size_t>(found - characters.begin()));
                     }
                 },
-            .year = raw->m_world.clock().date().year};
+            .year = raw->m_world.clock().date().year,
+            .statistics = effects.statistics};
     });
+    game->m_world.setReputation([raw = game.get()] { return raw->streetPartyReputation(); });
     game->m_world.clock().setTime(0, newGame.hour);
     {
         const auto file = std::filesystem::path(MM6R_UI_DIR) / "paper_doll.json";
@@ -646,26 +651,39 @@ void InGame::drawParty(IVec2 viewport) {
         }
     }
     // The hirelings' faces down the right edge, outdoors and in, as the map.
-    for (std::size_t i = 0; i < m_world.roster().hirelings.size(); ++i) {
-        const auto& hired = m_world.roster().hirelings.at(i);
+    const auto with = companions();
+    for (std::size_t i = 0; i < kBarPlaces; ++i) {
         const auto key = std::format("hud.hireling.{}", i);
-        (*hud)[key] = hired ? "1" : "";
-        (*hud)[key + ".face"] = hired ? std::format("NPC{:03}", hired->picture) : std::string();
+        (*hud)[key] = i < with.size() ? "1" : "";
+        (*hud)[key + ".face"] =
+            i < with.size() ? std::format("NPC{:03}", with[i].person.picture) : std::string();
     }
     // In a house its own screen names it and says what is said; the map's
     // name, the time, the hint and the map wait outside.
     if (m_world.house() != nullptr) {
         for (const auto* key : {"hud.map", "hud.hint", "hud.minimap", "hud.outside", "hud.menu",
-                                "hud.hireling.0", "hud.hireling.1"}) {
+                                "hud.hireling.0", "hud.hireling.1", "hud.hireling.2", "hud.hireling.3"}) {
             (*hud)[key].clear();
         }
         // What happened stays over the faces, apart from what is said (the exe's status line).
         (*hud)["hud.message"] = m_happenedSeconds > 0.0f ? m_happened : std::string();
     }
+    // What an event waits for: what it said where hints are, its question and
+    // what is typed over the faces.
+    if (const auto* prompt = m_world.prompt()) {
+        if (!prompt->text.empty() && m_world.house() == nullptr) {
+            (*hud)["hud.hint"] = prompt->text;
+        }
+        const bool caret = m_mapSeconds - std::floor(m_mapSeconds) > 0.5;
+        (*hud)["hud.message"] =
+            prompt->typed ? std::format("{} {}{}", prompt->question, m_promptTyped, caret ? "_" : " ")
+                          : std::string();
+    }
     // Under the character window only the map's name stays at the top: the
     // time, the map and the buttons would stick out from under it.
     if (m_characterOpen || m_quickReferenceOpen || m_menu) {
-        for (const auto* key : {"hud.minimap", "hud.menu", "hud.hireling.0", "hud.hireling.1"}) {
+        for (const auto* key : {"hud.minimap", "hud.menu", "hud.hireling.0", "hud.hireling.1",
+                                "hud.hireling.2", "hud.hireling.3"}) {
             (*hud)[key].clear();
         }
     }
@@ -673,7 +691,8 @@ void InGame::drawParty(IVec2 viewport) {
     // buttons and the hirelings' faces go, as in houses (the user's choice).
     if (m_characterOpen || m_bookOpen || m_rest != Rest::Closed || m_quickReferenceOpen || m_menu ||
         m_world.openedChest() != nullptr) {
-        for (const auto* key : {"hud.outside", "hud.hireling.0", "hud.hireling.1"}) {
+        for (const auto* key :
+             {"hud.outside", "hud.hireling.0", "hud.hireling.1", "hud.hireling.2", "hud.hireling.3"}) {
             (*hud)[key].clear();
         }
     }
@@ -1087,9 +1106,8 @@ std::string InGame::pointedHint() const {
         constexpr std::string_view kTalk = "hireling.talk.";
         if (command.starts_with(kTalk)) {
             const auto place = static_cast<std::size_t>(command.back() - '0');
-            const auto& hirelings = m_world.roster().hirelings;
-            if (place < hirelings.size() && hirelings.at(place)) {
-                return personHint(*hirelings.at(place));
+            if (const auto with = companions(); place < with.size()) {
+                return personHint(with[place].person);
             }
         }
         for (const auto& named : kButtonTexts) {
@@ -1236,7 +1254,14 @@ bool InGame::clickParty() {
     const auto* button = ui::buttonAt(m_partyPlaced, m_pointer);
     constexpr std::string_view kTalk = "hireling.talk.";
     if (button != nullptr && button->node->command.starts_with(kTalk)) {
-        m_world.talkToHireling(static_cast<std::size_t>(button->node->command.back() - '0'));
+        const auto place = static_cast<std::size_t>(button->node->command.back() - '0');
+        if (const auto with = companions(); place < with.size()) {
+            if (with[place].place) {
+                m_world.talkToHireling(*with[place].place);
+            } else {
+                m_world.talkToFollower(with[place].person.npc);
+            }
+        }
         m_choice = 0;
         return true;
     }
@@ -1857,6 +1882,37 @@ void InGame::finishCreation() {
         m_creation.reset();
         m_inspectedLabel.reset();
     }
+}
+
+bool InGame::handlePrompt(const platform::Event& event) {
+    using Type = platform::Event::Type;
+    using platform::Key;
+    constexpr std::size_t kLongest = 15; // read from the exe
+    m_controls.release(event);
+    const bool typed = m_world.prompt()->typed;
+    const auto answer = [this](std::string text) {
+        m_promptTyped.clear();
+        m_world.answerPrompt(std::move(text));
+    };
+    if (event.type == Type::KeyDown) {
+        if (typed && event.key == Key::Enter) {
+            answer(m_promptTyped);
+        } else if (typed ? event.key == Key::Escape : !event.repeat) {
+            answer({});
+        } else if (typed && event.key == Key::Backspace && !m_promptTyped.empty()) {
+            m_promptTyped.pop_back();
+        }
+    } else if (event.type == Type::MouseDown && !typed) {
+        answer({});
+    } else if (event.type == Type::TextInput && typed) {
+        for (const char c : event.text) {
+            if (static_cast<unsigned char>(c) >= 0x20 && static_cast<unsigned char>(c) < 0x7F &&
+                m_promptTyped.size() < kLongest) {
+                m_promptTyped += c;
+            }
+        }
+    }
+    return true;
 }
 
 void InGame::makeParty(const rules::PartyCreation& party) {
@@ -3594,7 +3650,8 @@ float InGame::facesTop() const {
 }
 
 bool InGame::overWorld() const {
-    return m_world.leaving() || m_world.hirelingTalked().has_value() || m_world.streetTalked() != nullptr;
+    return m_world.leaving() || m_world.hirelingTalked().has_value() || m_world.streetTalked() != nullptr ||
+           m_world.npcTalked();
 }
 
 const game::Hireling* InGame::hirelingTalked() const {
@@ -3693,13 +3750,27 @@ std::string InGame::facePicture(std::size_t index) const {
 }
 
 std::vector<std::uint32_t> InGame::hirelingProfessions() const {
-    std::vector<std::uint32_t> professions;
-    for (const auto& hired : m_world.roster().hirelings) {
-        if (hired) {
-            professions.push_back(hired->profession);
+    return m_world.professions();
+}
+
+std::vector<InGame::Companion> InGame::companions() const {
+    std::vector<Companion> out;
+    const auto& party = m_world.roster();
+    for (std::size_t i = 0; i < party.hirelings.size(); ++i) {
+        if (const auto& hired = party.hirelings.at(i)) {
+            out.push_back({.person = *hired, .place = i});
         }
     }
-    return professions;
+    for (const auto number : party.followers) {
+        if (const auto* npc = m_maps->npcs().find(number)) {
+            out.push_back({.person = {.name = npc->name,
+                                      .picture = npc->picture,
+                                      .profession = npc->profession,
+                                      .npc = npc->number},
+                           .place = std::nullopt});
+        }
+    }
+    return out;
 }
 
 int InGame::streetPartyReputation() const {
@@ -4450,6 +4521,9 @@ bool InGame::handleEvent(const platform::Event& event) {
         m_controls.release(event);
         return true; // the loading screen takes nothing
     }
+    if (m_world.prompt() != nullptr) {
+        return handlePrompt(event);
+    }
     // Escape closes a scroll read first (the exe's).
     if (m_scroll && event.type == Type::KeyDown && event.key == platform::Key::Escape) {
         m_scroll.reset();
@@ -4849,7 +4923,8 @@ core::Result<void> InGame::update(float seconds) {
     }
     // An open chest is such a window too (the user's choice).
     // A right click held stops it too (the exe's).
-    m_world.setPaused(game::World::Pause::Window, m_characterOpen || m_bookOpen || m_rest != Rest::Closed ||
+    m_world.setPaused(game::World::Pause::Window, m_world.prompt() != nullptr || m_characterOpen ||
+                                                      m_bookOpen || m_rest != Rest::Closed ||
                                                       m_quickReferenceOpen || m_menu ||
                                                       m_world.openedChest() != nullptr || m_inspecting);
     stepInspect(seconds);
@@ -5007,7 +5082,8 @@ core::Result<void> InGame::update(float seconds) {
     // Nothing of the world is pointed at through a window over it, an open
     // chest's too.
     const bool windowOpen = m_characterOpen || m_bookOpen || m_rest != Rest::Closed || m_quickReferenceOpen ||
-                            m_menu || m_world.openedChest() != nullptr || m_inspecting;
+                            m_menu || m_world.openedChest() != nullptr || m_inspecting ||
+                            m_world.prompt() != nullptr;
     m_hint = windowOpen ? std::string() : pointedHint();
     // In a window over the world the hint stands by the pointer; in the
     // game's own interface (the world, the minimap, the party, the buttons
@@ -5046,6 +5122,9 @@ core::Result<void> InGame::update(float seconds) {
     }
     if (const auto gold = m_world.takeFoundGold(); gold > 0) {
         findGold(gold);
+    }
+    for (const auto& [character, expression] : m_world.takeFaces()) {
+        reactFace(character, expression);
     }
     const std::span<const Vec3> vertices =
         m_world.doors() != nullptr ? m_world.doors()->vertices() : std::span<const Vec3>{};

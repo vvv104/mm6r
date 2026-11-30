@@ -98,16 +98,58 @@ std::optional<std::size_t> conditionOf(std::uint8_t variable) {
     return static_cast<std::size_t>(variable - first);
 }
 
+// The skill `variable` names, by the exe's number; nullopt for another variable.
+std::optional<std::size_t> skillOf(std::uint8_t variable) {
+    const auto first = static_cast<std::uint8_t>(EvtVariable::FirstSkill);
+    const auto last = static_cast<std::uint8_t>(EvtVariable::LastSkill);
+    if (variable < first || variable > last) {
+        return std::nullopt;
+    }
+    return static_cast<std::size_t>(variable - first);
+}
+
+// The byte of a save a skill is kept as, and the skill of a byte.
+constexpr int kSkillLevel = 0x3F;
+constexpr int kExpert = 0x40;
+constexpr int kMaster = 0x80;
+
+int skillByte(const rules::SkillLevel& skill) {
+    int byte = skill.level & kSkillLevel;
+    if (skill.mastery == rules::Mastery::Expert) {
+        byte |= kExpert;
+    } else if (skill.mastery == rules::Mastery::Master) {
+        byte |= kMaster;
+    }
+    return byte;
+}
+
+// The value of a statistic with all that raises it; nullopt for another variable.
+std::optional<int> fullStatistic(std::uint8_t variable, const CharacterEventContext& context) {
+    using rules::Statistic;
+    constexpr std::array kOrder = {Statistic::Might,     Statistic::Intellect, Statistic::Personality,
+                                   Statistic::Endurance, Statistic::Speed,     Statistic::Accuracy,
+                                   Statistic::Luck};
+    const auto first = static_cast<std::uint8_t>(EvtVariable::Might);
+    if (variable < first || variable > static_cast<std::uint8_t>(EvtVariable::Luck)) {
+        return std::nullopt;
+    }
+    const auto which = kOrder.at(static_cast<std::size_t>(variable - first));
+    return context.statistics.at(static_cast<std::size_t>(which));
+}
+
+constexpr int kTiers = 3;
+
 } // namespace
 
 bool characterVariable(std::uint8_t variable) noexcept {
     const auto within = [variable](EvtVariable first, EvtVariable last) {
         return variable >= static_cast<std::uint8_t>(first) && variable <= static_cast<std::uint8_t>(last);
     };
-    return within(EvtVariable::HitPoints, EvtVariable::FullSpellPoints) ||
-           within(EvtVariable::ArmorClassBonus, EvtVariable::AgeBonus) ||
-           variable == static_cast<std::uint8_t>(EvtVariable::Experience) ||
-           within(EvtVariable::MightBonus, EvtVariable::LuckBase) ||
+    return within(EvtVariable::Sex, EvtVariable::FullSpellPoints) ||
+           within(EvtVariable::ArmorClassBonus, EvtVariable::Experience) ||
+           within(EvtVariable::MightBonus, EvtVariable::Luck) ||
+           within(EvtVariable::FirstSkill, EvtVariable::LastSkill) ||
+           variable == static_cast<std::uint8_t>(EvtVariable::SkillPoints) ||
            within(EvtVariable::FireResistanceBase, EvtVariable::MagicResistanceBonus) ||
            within(EvtVariable::FirstCondition, EvtVariable::NoConditions) ||
            variable == static_cast<std::uint8_t>(EvtVariable::CharacterBits);
@@ -118,7 +160,21 @@ bool compareCharacter(const rules::Character& character, std::uint8_t variable, 
     if (const auto condition = conditionOf(variable)) {
         return character.conditions.at(*condition) != 0;
     }
+    if (const auto skill = skillOf(variable)) {
+        return *skill < character.skills.size() && skillByte(character.skills[*skill]) >= value;
+    }
+    if (const auto number = fullStatistic(variable, context)) {
+        return *number >= value;
+    }
     switch (static_cast<EvtVariable>(variable)) {
+    case EvtVariable::Sex:
+        return std::cmp_equal(character.sex, value);
+    case EvtVariable::Class:
+        return (static_cast<int>(character.classLine) * kTiers) + character.tier == value;
+    case EvtVariable::Awards:
+        return value >= 0 && character.hasAward(static_cast<std::size_t>(value));
+    case EvtVariable::SkillPoints:
+        return character.skillPoints >= value;
     case EvtVariable::HitPoints:
         return character.hitPoints >= value;
     case EvtVariable::FullHitPoints:
@@ -149,7 +205,50 @@ void changeCharacter(rules::Character& character, std::uint8_t variable, Change 
         character.conditions.at(*condition) = how == Change::Subtract ? 0 : context.now;
         return;
     }
+    if (const auto skill = skillOf(variable)) {
+        // Set gives a level, or from 0x40 on a mastery, and keeps the other
+        // (the exe's two masks stand the wrong way round there: its own
+        // level is kept and the mastery lost).
+        if (how != Change::Set || *skill >= character.skills.size()) {
+            return;
+        }
+        auto& known = character.skills[*skill];
+        if (value < kExpert) {
+            known.level = value;
+            known.mastery = std::max(known.mastery, rules::Mastery::Basic);
+        } else {
+            known.mastery = (value & kMaster) != 0 ? rules::Mastery::Master : rules::Mastery::Expert;
+        }
+        return;
+    }
+    if (fullStatistic(variable, context)) {
+        return;
+    }
     switch (static_cast<EvtVariable>(variable)) {
+    case EvtVariable::Sex:
+        return;
+    case EvtVariable::Class:
+        if (how != Change::Subtract && value >= 0) {
+            character.classLine = static_cast<std::size_t>(value / kTiers);
+            character.tier = value % kTiers;
+        }
+        return;
+    case EvtVariable::Awards:
+        if (value >= 0 && how != Change::Subtract) {
+            character.giveAward(static_cast<std::size_t>(value));
+        } else if (value >= 0) {
+            character.takeAward(static_cast<std::size_t>(value));
+        }
+        return;
+    case EvtVariable::SkillPoints:
+        if (how == Change::Add) {
+            character.skillPoints += value;
+        } else if (how == Change::Subtract) {
+            character.skillPoints = std::max(character.skillPoints - value, 0);
+        } else {
+            character.skillPoints = value;
+        }
+        return;
     case EvtVariable::HitPoints:
         if (how == Change::Add) {
             character.hitPoints = std::min(character.hitPoints + value, context.fullHitPoints);

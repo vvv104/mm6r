@@ -43,6 +43,10 @@ struct Party {
     std::array<std::uint8_t, 3> tavernDrinks{}; // data::SavedParty
     std::array<std::uint8_t, 21> tavernTips{};  // data::SavedParty
     std::array<std::optional<Hireling>, 2> hirelings{};
+    // Those of NPCdata.txt events put with the party (the prince, a child
+    // found), besides its hirelings.
+    std::vector<std::uint32_t> followers;
+    std::array<std::uint64_t, 6> dayCounters{}; // when each began (GameClock ticks); 0 not counting
 };
 
 // The party of a save of the original (party.bin, 03), under `rules`.

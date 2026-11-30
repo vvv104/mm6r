@@ -1465,6 +1465,195 @@ TEST_CASE("World: gold an event gives is said as what happened, apart from what 
     CHECK(said(world).empty());
 }
 
+TEST_CASE("World: an event waits for the answer to its question, or for a key") {
+    using mm6r::data::EvtOp;
+    using mm6r::data::EvtVariable;
+    FakeMaps maps;
+    std::vector<std::byte> bytes;
+    const int map0 = static_cast<int>(EvtVariable::FirstMapVariable);
+    // A riddle: right, the variable 1; wrong, 2.
+    addRecord(bytes, 20, 0, EvtOp::ShowMessage, {0, 0, 0, 0});
+    addRecord(bytes, 20, 1, EvtOp::Question, {1, 0, 0, 0, 2, 0, 0, 0, 3, 0, 0, 0, 5});
+    addRecord(bytes, 20, 2, EvtOp::Question, {1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5});
+    addRecord(bytes, 20, 3, EvtOp::Set, {map0, 2, 0, 0, 0});
+    addRecord(bytes, 20, 4, EvtOp::Exit, {0});
+    addRecord(bytes, 20, 5, EvtOp::Set, {map0, 1, 0, 0, 0});
+    // A sign.
+    addRecord(bytes, 21, 0, EvtOp::ShowMessage, {0, 0, 0, 0});
+    addRecord(bytes, 21, 1, EvtOp::WaitForKey, {0});
+    addRecord(bytes, 21, 2, EvtOp::Set, {map0, 7, 0, 0, 0});
+    maps.scripts.emplace_back(
+        "oute3", mm6r::game::MapScript{.events = mm6r::data::EvtScript::parse(bytes, "oute3.evt").value(),
+                                       .strings = {"What am I?", "Answer?", "Time", "T"}});
+    World world(maps, kTravel);
+    REQUIRE(world.enter("oute3.odm", {}).ok());
+    CHECK(world.prompt() == nullptr);
+    world.runEvent(20);
+    REQUIRE(world.prompt() != nullptr);
+    CHECK(world.prompt()->text == "What am I?");
+    CHECK(world.prompt()->question == "Answer?");
+    CHECK(world.prompt()->typed);
+    CHECK(said(world).empty()); // shown with the prompt
+    world.answerPrompt("time");
+    CHECK(world.prompt() == nullptr);
+    CHECK(world.mapVariables()[0] == 1);
+    world.runEvent(20);
+    world.answerPrompt("no");
+    CHECK(world.prompt() == nullptr); // the second question takes the same answer
+    CHECK(world.mapVariables()[0] == 2);
+    world.runEvent(21);
+    REQUIRE(world.prompt() != nullptr);
+    CHECK_FALSE(world.prompt()->typed);
+    CHECK(world.prompt()->text == "What am I?");
+    CHECK(world.mapVariables()[0] == 2);
+    world.answerPrompt("");
+    CHECK(world.mapVariables()[0] == 7);
+}
+
+TEST_CASE("World: events give random items, check skills, make faces and speak with people") {
+    using mm6r::data::EvtOp;
+    using mm6r::data::EvtVariable;
+    FakeMaps maps;
+    maps.itemTable = mm6r::data::ItemTable::parse(
+        mm6r::data::TabTable::parse("1\ta\tSword\t0\tWeapon\tSword\t0\t0\t1\t0\tSword\t12\r\n"
+                                    "2\tb\tRing\t0\tRing\tMisc\t0\t0\t1\t0\tRing\t12\r\n",
+                                    "ITEMS.TXT")
+            .value());
+    maps.npcTable =
+        mm6r::data::NpcTable::parse(mm6r::data::TabTable::parse("7\tAnn\t3\t0\t0\t0\t-1\t0\t0\t0\t0\t0\t0\r\n"
+                                                                "8\tBo\t3\t0\t0\t0\t0\t0\t0\t0\t0\t0\t0\r\n",
+                                                                "NPCdata.txt")
+                                        .value());
+    std::vector<std::byte> bytes;
+    const int map0 = static_cast<int>(EvtVariable::FirstMapVariable);
+    addRecord(bytes, 20, 0, EvtOp::GiveItem, {1, 40, 2, 0, 0, 0});
+    addRecord(bytes, 21, 0, EvtOp::ForPlayer, {1});
+    addRecord(bytes, 21, 1, EvtOp::CheckSkill, {2, 0, 8, 0, 0, 0, 3});
+    addRecord(bytes, 21, 2, EvtOp::Exit, {0});
+    addRecord(bytes, 21, 3, EvtOp::Set, {map0, 1, 0, 0, 0});
+    addRecord(bytes, 22, 0, EvtOp::FaceExpression, {5, 13});
+    addRecord(bytes, 23, 0, EvtOp::SpeakNpc, {8, 0, 0, 0});
+    addRecord(bytes, 24, 0, EvtOp::SpeakNpc, {7, 0, 0, 0});
+    maps.scripts.emplace_back(
+        "oute3", mm6r::game::MapScript{.events = mm6r::data::EvtScript::parse(bytes, "oute3.evt").value(),
+                                       .strings = {}});
+    World world(maps, kTravel);
+    REQUIRE(world.enter("oute3.odm", {}).ok());
+    world.setItemKinds({{40, {.equip = {"Ring"}, .skills = {}}}});
+    world.runEvent(20);
+    CHECK(bagNumbers(world) == std::vector<std::int32_t>{2});
+
+    world.roster().characters[1].skills.resize(3);
+    world.roster().characters[1].skills[2] = {.level = 7, .mastery = mm6r::rules::Mastery::Basic};
+    world.runEvent(21);
+    CHECK(world.mapVariables()[0] == 0);
+    world.roster().characters[1].skills[2].level = 8;
+    world.runEvent(21);
+    CHECK(world.mapVariables()[0] == 1);
+
+    world.runEvent(22);
+    CHECK(world.takeFaces() == std::vector<std::pair<std::size_t, int>>{{0, 13}, {1, 13}, {2, 13}, {3, 13}});
+    CHECK(world.takeFaces().empty());
+
+    // One who lives nowhere any more says nothing.
+    world.runEvent(23);
+    CHECK(world.house() == nullptr);
+    world.runEvent(24);
+    REQUIRE(world.house() != nullptr);
+    CHECK(world.house()->number == World::kNpcTalk);
+    CHECK(world.house()->name == "Ann");
+    REQUIRE(world.people().size() == 1);
+    CHECK(world.people()[0]->number == 7);
+    world.leaveHouse();
+    CHECK(world.house() == nullptr);
+}
+
+TEST_CASE("game: a prisoner of a dungeon speaks with the party" * doctest::skip(!mm6r::test::hasData())) {
+    const auto maps = mm6r::game::LodMapSource::open(*mm6r::test::dataPath());
+    REQUIRE(maps.ok());
+    World world(maps.value(), kTravel);
+    // Event 22 of d03: Sharry Carnegie, whom NPCdata.txt puts in house -1.
+    REQUIRE(world.enter("d03.blv", {}).ok());
+    world.runEvent(22);
+    REQUIRE(world.house() != nullptr);
+    CHECK(world.house()->number == World::kNpcTalk);
+    REQUIRE(world.people().size() == 1);
+    CHECK(world.people()[0]->number == 193);
+    CHECK(world.roster().followers == std::vector<std::uint32_t>{193}); // and goes with the party
+}
+
+TEST_CASE("World: events ask the date, count days, and put people with the party") {
+    using mm6r::data::EvtOp;
+    using mm6r::data::EvtVariable;
+    FakeMaps maps;
+    maps.npcTable = mm6r::data::NpcTable::parse(
+        mm6r::data::TabTable::parse("7\tAnn\t3\t0\t0\t0\t-1\t64\t0\t0\t0\t0\t0\r\n", "NPCdata.txt").value());
+    const auto run = [](World& world, std::uint16_t event) {
+        world.runEvent(event);
+        return world.mapVariables()[0];
+    };
+    std::vector<std::byte> bytes;
+    const int map0 = static_cast<int>(EvtVariable::FirstMapVariable);
+    // An event that sets the map's variable to 1 if the test passes, else to 2.
+    const auto test = [&](std::uint16_t event, EvtVariable variable, int value) {
+        addRecord(bytes, event, 0, EvtOp::Compare,
+                  {static_cast<int>(variable), value & 0xFF, value >> 8, 0, 0, 3});
+        addRecord(bytes, event, 1, EvtOp::Set, {map0, 2, 0, 0, 0});
+        addRecord(bytes, event, 2, EvtOp::Exit, {0});
+        addRecord(bytes, event, 3, EvtOp::Set, {map0, 1, 0, 0, 0});
+    };
+    test(20, EvtVariable::DayOfYear, 2);
+    test(21, EvtVariable::Hour, 9);
+    test(22, EvtVariable::Month, 0);
+    test(23, EvtVariable::FirstDayCounter, 2);
+    test(24, EvtVariable::Followers, 7);
+    test(25, EvtVariable::Profession, 64);
+    test(26, EvtVariable::CircusPrizes, 4);
+    addRecord(bytes, 30, 0, EvtOp::Set, {static_cast<int>(EvtVariable::FirstDayCounter), 0, 0, 0, 0});
+    addRecord(bytes, 31, 0, EvtOp::Set, {static_cast<int>(EvtVariable::Followers), 7, 0, 0, 0});
+    addRecord(bytes, 32, 0, EvtOp::Subtract, {static_cast<int>(EvtVariable::Profession), 64, 0, 0, 0});
+    addRecord(bytes, 33, 0, EvtOp::Add, {static_cast<int>(EvtVariable::Reputation), 50, 0, 0, 0});
+    addRecord(bytes, 34, 0, EvtOp::Subtract, {static_cast<int>(EvtVariable::Reputation), 0xF4, 1, 0, 0});
+    maps.scripts.emplace_back(
+        "oute3", mm6r::game::MapScript{.events = mm6r::data::EvtScript::parse(bytes, "oute3.evt").value(),
+                                       .strings = {}});
+    World world(maps, kTravel);
+    REQUIRE(world.enter("oute3.odm", {}).ok());
+    world.clock().setTime(0, 9);
+    CHECK(run(world, 20) == 2);
+    CHECK(run(world, 21) == 1);
+    CHECK(run(world, 22) == 1);
+    world.runEvent(30);
+    world.wait(mm6r::game::GameClock::kMinutesPerDay);
+    CHECK(run(world, 20) == 1);
+    CHECK(run(world, 23) == 2);
+    world.wait(mm6r::game::GameClock::kMinutesPerDay);
+    CHECK(run(world, 23) == 1);
+
+    CHECK(run(world, 24) == 2);
+    world.runEvent(31);
+    world.runEvent(31);
+    CHECK(world.roster().followers == std::vector<std::uint32_t>{7});
+    CHECK(run(world, 24) == 1);
+    CHECK(run(world, 25) == 1);
+    world.talkToFollower(7);
+    REQUIRE(world.house() != nullptr);
+    CHECK(world.people().size() == 1);
+    world.leaveHouse();
+    world.runEvent(32);
+    CHECK(run(world, 24) == 2);
+    CHECK(run(world, 25) == 2);
+
+    CHECK(run(world, 26) == 2);
+    world.roster().characters[0].items = {{.number = 470}, {.number = 471}};
+    CHECK(run(world, 26) == 1);
+
+    world.runEvent(33);
+    CHECK(world.roster().reputation == 50);
+    world.runEvent(34); // of 500 its low byte, 244
+    CHECK(world.roster().reputation == -194);
+}
+
 TEST_CASE("World throws an item from the hand: it flies, comes to rest and lies as it was") {
     FakeMaps maps;
     maps.itemTable = mm6r::data::ItemTable::parse(

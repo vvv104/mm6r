@@ -87,6 +87,11 @@ struct Character {
             awards[award / 8] = static_cast<std::uint8_t>(awards[award / 8] | (0x80U >> (award % 8)));
         }
     }
+    void takeAward(std::size_t award) noexcept {
+        if (award / 8 < awards.size()) {
+            awards[award / 8] = static_cast<std::uint8_t>(awards[award / 8] & ~(0x80U >> (award % 8)));
+        }
+    }
     std::vector<CharacterItem> items;          // what `inventory` and `equipment` name, by index + 1
     std::array<std::int32_t, 126> inventory{}; // the bag, 14 × 9 cells (03)
     std::array<std::int32_t, kEquipmentSlots> equipment{}; // index + 1 of `items`, 0 none

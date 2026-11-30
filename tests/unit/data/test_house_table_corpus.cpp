@@ -91,7 +91,7 @@ TEST_CASE("data: the houses of 2DEvents.txt are those the map scripts enter" *
     std::size_t housed = 0;
     std::size_t talks = 0;
     for (const auto& npc : npcs.npcs()) {
-        if (npc.house != 0) {
+        if (npc.house != 0 && npc.house != mm6r::data::Npc::kNoHouse) {
             ++housed;
             CHECK_MESSAGE(houses.find(npc.house) != nullptr, npc.name, " house ", npc.house);
         }

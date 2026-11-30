@@ -85,6 +85,8 @@ struct EvtTimer {
 // scripts do with them, open-questions.md). Compare passes when the value
 // is at least the record's; a bit, a condition or "full" when set.
 enum class EvtVariable : std::uint8_t {
+    Sex = 1,
+    Class = 2,         // its row of Class.txt (Knight 0): Set and Add make it one
     HitPoints = 3,     // Add up to full; Subtract hurts as harm does
     FullHitPoints = 4, // Compare: at full; Add, Set: to full
     SpellPoints = 5,   // Add up to full; Subtract down to 0
@@ -93,9 +95,13 @@ enum class EvtVariable : std::uint8_t {
     LevelBase = 9,
     LevelBonus = 10,
     AgeBonus = 11,
+    Awards = 12, // of Awards.txt
     Experience = 13,
     QuestBits = 16, // the bit of Quests.txt the value names
     Inventory = 17, // an item of ITEMS.TXT the party carries
+    Hour = 18,      // Compare: it is this one
+    DayOfYear = 19, // Compare: it is this one, from 1
+    Weekday = 20,   // Compare: it is this one
     Gold = 21,
     RandomGold = 22, // Add: 1 to the value at random
     Food = 23,
@@ -116,6 +122,14 @@ enum class EvtVariable : std::uint8_t {
     SpeedBase = 36,
     AccuracyBase = 37,
     LuckBase = 38,
+    // The values with all that raises them.
+    Might = 39,
+    Intellect = 40,
+    Personality = 41,
+    Endurance = 42,
+    Speed = 43,
+    Accuracy = 44,
+    Luck = 45,
     FireResistanceBase = 46,
     ElectricityResistanceBase = 47,
     ColdResistanceBase = 48,
@@ -126,6 +140,10 @@ enum class EvtVariable : std::uint8_t {
     ColdResistanceBonus = 53,
     PoisonResistanceBonus = 54,
     MagicResistanceBonus = 55,
+    // The skills, in the order of the exe: a byte of a save, the level and
+    // the mastery's bits (0x40 Expert, 0x80 Master).
+    FirstSkill = 56,
+    LastSkill = 86,
     // The conditions, in the order of the saves (Cursed ... Eradicated):
     // Add and Set begin one now, Subtract ends it; the next ends them all.
     FirstCondition = 87,
@@ -137,6 +155,16 @@ enum class EvtVariable : std::uint8_t {
     LastMapVariable = 204,
     Autonotes = 205,     // the note of Autonote.txt the value names
     CharacterBits = 213, // a bit of the character the value names (a fountain drunk from)
+    Followers = 214,     // the person of NPCdata.txt the value names goes with the party
+    Reputation = 215,    // Compare: it is this one, with the hirelings
+    // Set, Add: begins counting the days now, Subtract ends it; Compare: so many days passed.
+    FirstDayCounter = 216,
+    LastDayCounter = 221,
+    Flying = 222,       // Compare: the party flies
+    Profession = 223,   // Compare: one with the party is of it; Subtract: those go
+    CircusPrizes = 224, // Compare: the worth of the circus's prizes carried
+    SkillPoints = 225,
+    Month = 226, // Compare: it is this one, from 0
 };
 
 // The arguments of a SetNpcTopic step: u32 the person (NPCdata.txt), u8
