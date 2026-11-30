@@ -35,6 +35,8 @@ namespace {
 constexpr Vec2 kCreationMessageAt{170.0f, 140.0f};
 constexpr float kCreationMessageWidth = 300.0f;
 constexpr float kCreationInfoTop = 40.0f;
+// Where what an event says while it waits ends, over the line of what happened.
+constexpr float kPromptBottom = 382.0f;
 // The faces of those with the party down the right edge.
 constexpr std::size_t kBarPlaces = 4;
 // How long a text an event showed stays on the screen, seconds.
@@ -668,12 +670,9 @@ void InGame::drawParty(IVec2 viewport) {
         // What happened stays over the faces, apart from what is said (the exe's status line).
         (*hud)["hud.message"] = m_happenedSeconds > 0.0f ? m_happened : std::string();
     }
-    // What an event waits for: what it said where hints are, its question and
-    // what is typed over the faces.
+    // What an event waits for: its question and what is typed over the faces,
+    // under what it said (InfoPopup::drawPanel).
     if (const auto* prompt = m_world.prompt()) {
-        if (!prompt->text.empty() && m_world.house() == nullptr) {
-            (*hud)["hud.hint"] = prompt->text;
-        }
         const bool caret = m_mapSeconds - std::floor(m_mapSeconds) > 0.5;
         (*hud)["hud.message"] =
             prompt->typed ? std::format("{} {}{}", prompt->question, m_promptTyped, caret ? "_" : " ")
@@ -5395,6 +5394,10 @@ void InGame::draw(IVec2 viewport, IVec2 origin) {
     }
     if (m_scroll && m_infoPopup) {
         m_infoPopup->drawScroll(*m_canvas, viewport, m_scroll->first, m_scroll->second);
+    }
+    if (const auto* prompt = m_world.prompt();
+        prompt != nullptr && m_infoPopup && m_world.house() == nullptr && !prompt->text.empty()) {
+        m_infoPopup->drawPanel(*m_canvas, viewport, kPromptBottom, prompt->text);
     }
     drawTip(viewport);
     // A right click held: the window of what is under the pointer over everything.

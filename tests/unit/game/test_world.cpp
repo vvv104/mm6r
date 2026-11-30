@@ -1568,6 +1568,40 @@ TEST_CASE("World: events give random items, check skills, make faces and speak w
     CHECK(world.house() == nullptr);
 }
 
+TEST_CASE("game: the obelisk of New Sorpigal is read, its shrine answers prayers in its month" *
+          doctest::skip(!mm6r::test::hasData())) {
+    const auto maps = mm6r::game::LodMapSource::open(*mm6r::test::dataPath());
+    REQUIRE(maps.ok());
+    const auto clock = mm6r::rules::loadClock(std::filesystem::path(MM6R_RULES_DIR) / "mm6.json");
+    REQUIRE(clock.ok());
+    World world(maps.value(), kTravel, clock.value());
+    REQUIRE(world.enterAtStart("OutE3.Odm").ok());
+    // The obelisk: its message waits for a key, then is noted.
+    world.runEvent(240);
+    REQUIRE(world.prompt() != nullptr);
+    CHECK_FALSE(world.prompt()->text.empty());
+    CHECK_FALSE(world.hasAutonote(93));
+    world.answerPrompt({});
+    CHECK(world.prompt() == nullptr);
+    CHECK(world.hasAutonote(93));
+    CHECK(world.hasQuestBit(374));
+    // The shrine: luck in the seventh month, 10 the first time.
+    const auto luck = [&world] {
+        return world.roster()
+            .characters[0]
+            .statistics[static_cast<std::size_t>(mm6r::rules::Statistic::Luck)];
+    };
+    const int before = luck();
+    world.runEvent(261);
+    CHECK(luck() == before);
+    world.clock().setTime(std::uint64_t{6} * 28, 12.0f);
+    REQUIRE(world.clock().date().month == 6);
+    world.runEvent(261);
+    CHECK(luck() == before + 10);
+    world.runEvent(261);
+    CHECK(luck() == before + 10); // once a visit to it
+}
+
 TEST_CASE("game: a prisoner of a dungeon speaks with the party" * doctest::skip(!mm6r::test::hasData())) {
     const auto maps = mm6r::game::LodMapSource::open(*mm6r::test::dataPath());
     REQUIRE(maps.ok());

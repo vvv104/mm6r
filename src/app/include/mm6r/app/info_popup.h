@@ -53,6 +53,10 @@ public:
     // A text in the middle of a window at `at` of the exe's 640 x 480, `width`
     // wide, as high as its lines and its frame (at least 64).
     void drawMessage(render::Canvas& canvas, IVec2 viewport, Vec2 at, float width, std::string_view text);
+    // What an event says while it waits (read from the exe): the text in arrus
+    // on leather as wide as the exe's view under its end cap, as high as its
+    // lines, its bottom at `bottom` of the exe's 480, in the middle.
+    void drawPanel(render::Canvas& canvas, IVec2 viewport, float bottom, std::string_view text);
     // What a label of the character window tells, below the pointer (above it
     // where it would leave the screen), or at `top` of the exe's 480.
     void drawLabel(render::Canvas& canvas, IVec2 viewport, Vec2 pointer, const ui::LabelInfo& info,

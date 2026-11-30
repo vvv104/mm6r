@@ -157,6 +157,38 @@ void InfoPopup::drawMessage(render::Canvas& canvas, IVec2 viewport, Vec2 at, flo
     drawText(canvas, at + Vec2(frameLeft, 0.0f), textWindow(width, text), scale, text);
 }
 
+void InfoPopup::drawPanel(render::Canvas& canvas, IVec2 viewport, float bottom, std::string_view text) {
+    const float scale = static_cast<float>(viewport.y) / kFrameHeight;
+    const auto* leather = icon("leather");
+    const auto* cap = icon("endcap");
+    if (scale <= 0.0f || leather == nullptr || cap == nullptr || leather->size().y <= 0) {
+        return;
+    }
+    // Read from the exe: the text 4 in, its lines no further than the
+    // leather, 2 below the leather's top; 7 more than its lines high.
+    constexpr float kIn = 4.0f;
+    constexpr float kTop = 2.0f;
+    constexpr float kMore = 7.0f;
+    const Vec2 whole(leather->size());
+    const Vec2 capSize(cap->size());
+    const float inside = whole.x - (2.0f * kIn) - kIn;
+    const float tall = std::min(height(m_title, text, inside) + kMore, whole.y);
+    const float frameLeft = std::floor(((static_cast<float>(viewport.x) / scale) - kFrameWidth) / 2.0f);
+    const Vec2 at(frameLeft + std::floor((kFrameWidth - whole.x) / 2.0f), bottom - tall);
+    // The bottom rows of the leather.
+    const std::array back{render::Canvas::Quad{.position = at * scale,
+                                               .size = Vec2(whole.x, tall) * scale,
+                                               .uvMin = {0.0f, (whole.y - tall) / whole.y},
+                                               .uvMax = {1.0f, 1.0f}}};
+    canvas.draw(*leather, back);
+    const std::array edge{render::Canvas::Quad{.position = (at - Vec2(0.0f, capSize.y)) * scale,
+                                               .size = capSize * scale,
+                                               .uvMin = {0.0f, 0.0f},
+                                               .uvMax = {1.0f, 1.0f}}};
+    canvas.draw(*cap, edge);
+    write(canvas, m_title, text, at + Vec2(kIn, kTop), inside, scale, kTextInk);
+}
+
 void InfoPopup::drawScroll(render::Canvas& canvas, IVec2 viewport, std::string_view title,
                            std::string_view text) {
     const float scale = static_cast<float>(viewport.y) / kFrameHeight;
