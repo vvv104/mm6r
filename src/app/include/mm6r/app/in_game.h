@@ -52,6 +52,7 @@
 #include "mm6r/ui/character_card.h"
 #include "mm6r/ui/character_model.h"
 #include "mm6r/ui/label_info.h"
+#include "mm6r/ui/scroll_bar.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -295,6 +296,16 @@ private:
         std::optional<std::size_t> place;
     };
     [[nodiscard]] std::vector<Companion> companions() const;
+    // The scroll bar right of their faces, shown only when they do not fit
+    // (the user's design), in pixels.
+    [[nodiscard]] ui::ScrollBar companionBar() const;
+    // The wheel over the faces, the thumb dragged, a click on the track (a
+    // step of its faces that way); whether `event` was the bar's.
+    bool scrollCompanions(const platform::Event& event);
+    // The node of the party's layout of `id` as placed, or null if not shown.
+    [[nodiscard]] const ui::Placed* partyNode(std::string_view id) const;
+    std::size_t m_companionFirst = 0;        // the first face shown
+    std::optional<float> m_companionDragged; // where on the thumb it was taken
     [[nodiscard]] const game::Hireling* hirelingTalked() const;
     // Whether the house's screen is over the view of the world: the way out
     // asked, a hireling talked to.

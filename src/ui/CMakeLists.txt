@@ -8,6 +8,7 @@ mm6r_add_module(ui
         character_model.cpp
         creation_model.cpp
         party_model.cpp
+        scroll_bar.cpp
         shapes.cpp
         clock_face.cpp
         coloured_text.cpp

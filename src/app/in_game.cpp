@@ -39,6 +39,9 @@ constexpr float kCreationInfoTop = 40.0f;
 constexpr float kPromptBottom = 382.0f;
 // The faces of those with the party down the right edge.
 constexpr std::size_t kBarPlaces = 4;
+// Its scroll bar, in the units of ui/layouts/party.json.
+constexpr float kBarLength = 284.0f;
+constexpr float kBarThumb = 60.0f;
 // How long a text an event showed stays on the screen, seconds.
 constexpr float kMessageSeconds = 4.0f;
 // How long what people say in a house stays there.
@@ -654,17 +657,24 @@ void InGame::drawParty(IVec2 viewport) {
     }
     // The hirelings' faces down the right edge, outdoors and in, as the map.
     const auto with = companions();
+    const ui::ScrollBar bar{
+        .count = with.size(), .shown = kBarPlaces, .length = kBarLength, .thumb = kBarThumb};
+    m_companionFirst = bar.moved(m_companionFirst, 0);
     for (std::size_t i = 0; i < kBarPlaces; ++i) {
         const auto key = std::format("hud.hireling.{}", i);
-        (*hud)[key] = i < with.size() ? "1" : "";
+        const auto at = m_companionFirst + i;
+        (*hud)[key] = at < with.size() ? "1" : "";
         (*hud)[key + ".face"] =
-            i < with.size() ? std::format("NPC{:03}", with[i].person.picture) : std::string();
+            at < with.size() ? std::format("NPC{:03}", with[at].person.picture) : std::string();
     }
+    (*hud)["hud.hireling.scroll"] = bar.needed() ? "1" : "";
+    (*hud)["hud.hireling.thumb"] = std::format("0,{}", bar.thumbTop(m_companionFirst));
     // In a house its own screen names it and says what is said; the map's
     // name, the time, the hint and the map wait outside.
     if (m_world.house() != nullptr) {
-        for (const auto* key : {"hud.map", "hud.hint", "hud.minimap", "hud.outside", "hud.menu",
-                                "hud.hireling.0", "hud.hireling.1", "hud.hireling.2", "hud.hireling.3"}) {
+        for (const auto* key :
+             {"hud.map", "hud.hint", "hud.minimap", "hud.outside", "hud.menu", "hud.hireling.0",
+              "hud.hireling.1", "hud.hireling.2", "hud.hireling.3", "hud.hireling.scroll"}) {
             (*hud)[key].clear();
         }
         // What happened stays over the faces, apart from what is said (the exe's status line).
@@ -682,7 +692,7 @@ void InGame::drawParty(IVec2 viewport) {
     // time, the map and the buttons would stick out from under it.
     if (m_characterOpen || m_quickReferenceOpen || m_menu) {
         for (const auto* key : {"hud.minimap", "hud.menu", "hud.hireling.0", "hud.hireling.1",
-                                "hud.hireling.2", "hud.hireling.3"}) {
+                                "hud.hireling.2", "hud.hireling.3", "hud.hireling.scroll"}) {
             (*hud)[key].clear();
         }
     }
@@ -690,8 +700,8 @@ void InGame::drawParty(IVec2 viewport) {
     // buttons and the hirelings' faces go, as in houses (the user's choice).
     if (m_characterOpen || m_bookOpen || m_rest != Rest::Closed || m_quickReferenceOpen || m_menu ||
         m_world.openedChest() != nullptr) {
-        for (const auto* key :
-             {"hud.outside", "hud.hireling.0", "hud.hireling.1", "hud.hireling.2", "hud.hireling.3"}) {
+        for (const auto* key : {"hud.outside", "hud.hireling.0", "hud.hireling.1", "hud.hireling.2",
+                                "hud.hireling.3", "hud.hireling.scroll"}) {
             (*hud)[key].clear();
         }
     }
@@ -1105,7 +1115,7 @@ std::string InGame::pointedHint() const {
         // A hireling's face: their name and profession (the user's choice).
         constexpr std::string_view kTalk = "hireling.talk.";
         if (command.starts_with(kTalk)) {
-            const auto place = static_cast<std::size_t>(command.back() - '0');
+            const auto place = m_companionFirst + static_cast<std::size_t>(command.back() - '0');
             if (const auto with = companions(); place < with.size()) {
                 return personHint(with[place].person);
             }
@@ -1254,7 +1264,7 @@ bool InGame::clickParty() {
     const auto* button = ui::buttonAt(m_partyPlaced, m_pointer);
     constexpr std::string_view kTalk = "hireling.talk.";
     if (button != nullptr && button->node->command.starts_with(kTalk)) {
-        const auto place = static_cast<std::size_t>(button->node->command.back() - '0');
+        const auto place = m_companionFirst + static_cast<std::size_t>(button->node->command.back() - '0');
         if (const auto with = companions(); place < with.size()) {
             if (with[place].place) {
                 m_world.talkToHireling(*with[place].place);
@@ -3789,6 +3799,65 @@ std::vector<InGame::Companion> InGame::companions() const {
     return out;
 }
 
+const ui::Placed* InGame::partyNode(std::string_view id) const {
+    const auto found =
+        std::ranges::find_if(m_partyPlaced, [id](const ui::Placed& p) { return p.node->id == id; });
+    return found != m_partyPlaced.end() ? &*found : nullptr;
+}
+
+ui::ScrollBar InGame::companionBar() const {
+    const auto* track = partyNode("hud.hireling.track");
+    const auto* thumb = partyNode("hud.hireling.thumb");
+    return {.count = companions().size(),
+            .shown = kBarPlaces,
+            .length = track != nullptr ? track->size.y : 0.0f,
+            .thumb = thumb != nullptr ? thumb->size.y : 0.0f};
+}
+
+bool InGame::scrollCompanions(const platform::Event& event) {
+    using Type = platform::Event::Type;
+    const auto* track = partyNode("hud.hireling.track");
+    const auto* thumb = partyNode("hud.hireling.thumb");
+    if (track == nullptr || thumb == nullptr) {
+        m_companionDragged.reset();
+        return false;
+    }
+    const auto bar = companionBar();
+    if (event.type == Type::MouseMoved && m_companionDragged) {
+        m_companionFirst = bar.firstAt(m_pointer.y - *m_companionDragged - track->position.y);
+        return true;
+    }
+    if (event.type == Type::MouseUp && event.button == platform::MouseButton::Left && m_companionDragged) {
+        m_companionDragged.reset();
+        return true;
+    }
+    // The faces and the bar together, down the right edge.
+    const auto* face = partyNode("hud.hireling.0");
+    const float left = face != nullptr ? face->position.x : track->position.x;
+    const bool over = m_pointer.x >= left && m_pointer.x < track->position.x + track->size.x &&
+                      m_pointer.y >= track->position.y && m_pointer.y < track->position.y + track->size.y;
+    if (!over) {
+        return false;
+    }
+    if (event.type == Type::MouseWheel && event.wheel.y != 0.0f) {
+        m_companionFirst = bar.moved(m_companionFirst, event.wheel.y > 0.0f ? -1 : 1);
+        return true;
+    }
+    if (event.type != Type::MouseDown || event.button != platform::MouseButton::Left ||
+        m_pointer.x < track->position.x) {
+        return false;
+    }
+    const float onThumb = m_pointer.y - thumb->position.y;
+    if (onThumb >= 0.0f && onThumb < thumb->size.y) {
+        m_companionDragged = onThumb;
+    } else {
+        constexpr int kPage = static_cast<int>(kBarPlaces);
+        m_companionFirst = bar.moved(m_companionFirst, onThumb < 0.0f ? -kPage : kPage);
+    }
+    m_controls.release(event);
+    return true;
+}
+
 int InGame::streetPartyReputation() const {
     return rules::partyReputation(m_street, m_world.roster().reputation, hirelingProfessions());
 }
@@ -4655,6 +4724,9 @@ bool InGame::handleEvent(const platform::Event& event) {
         return true;
     }
     if (m_world.house() == nullptr || !m_houseScreen) {
+        if (scrollCompanions(event)) {
+            return true;
+        }
         // The wheel over the map zooms it, and so do + and - (the exe's).
         if (event.type == Type::MouseWheel && m_minimap && m_minimap->contains(m_pointer)) {
             m_minimap->zoom(event.wheel.y > 0.0f ? 1 : -1);
