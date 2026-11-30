@@ -10,6 +10,7 @@ constexpr std::size_t kPictureColumn = 2;
 constexpr std::size_t kHouseColumn = 6;
 constexpr std::size_t kProfessionColumn = 7;
 constexpr std::size_t kJoinColumn = 8;
+constexpr std::size_t kNewsColumn = 9;
 constexpr std::size_t kFirstEventColumn = 10;
 
 std::uint32_t unsignedCell(const TabTable& table, std::size_t row, std::size_t column) {
@@ -33,6 +34,7 @@ NpcTable NpcTable::parse(const TabTable& table) {
         npc.house = unsignedCell(table, r, kHouseColumn);
         npc.profession = unsignedCell(table, r, kProfessionColumn);
         npc.joins = unsignedCell(table, r, kJoinColumn) != 0;
+        npc.news = unsignedCell(table, r, kNewsColumn) != 0;
         for (std::size_t e = 0; e < npc.events.size(); ++e) {
             npc.events[e] = unsignedCell(table, r, kFirstEventColumn + e);
         }

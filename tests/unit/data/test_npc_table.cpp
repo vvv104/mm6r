@@ -25,6 +25,8 @@ TEST_CASE("NpcTable reads the people of NPCdata.txt and finds them by house") {
     CHECK(andover.events[1] == 296);
     CHECK(andover.events[2] == 0);
     CHECK_FALSE(andover.joins);
+    CHECK_FALSE(andover.news);
+    CHECK(npcs.npcs()[1].news);
 
     const auto inside = npcs.inHouse(92);
     REQUIRE(inside.size() == 2);

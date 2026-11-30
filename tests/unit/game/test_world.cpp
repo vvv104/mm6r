@@ -88,6 +88,8 @@ public:
     mm6r::data::NumberedText questTable;
     [[nodiscard]] const mm6r::data::NumberedText& quests() const noexcept override { return questTable; }
     [[nodiscard]] const mm6r::game::MapScript& talk() const noexcept override { return talkScript; }
+    Street streetTables;
+    [[nodiscard]] const Street& street() const noexcept override { return streetTables; }
 
     mm6r::data::ItemTable itemTable;
     mm6r::data::ObjectList objectKinds;
@@ -921,6 +923,40 @@ TEST_CASE("World knows who is in the house and talks about their topics") {
     CHECK(world.topic(people[0]->events[0]) == "The Letter");
     world.talk(people[0]->events[0]);
     CHECK(world.takeMessages() == std::vector<std::string>{"Oh! The Seal."});
+}
+
+TEST_CASE("World: a person of a house with news tells one, of map 1's where the map has none, kept") {
+    using mm6r::data::EvtOp;
+    FakeMaps maps;
+    maps.indoorMap = doorRoom(mm6r::data::BlvFace::kClickable);
+    maps.houseTable = mm6r::data::HouseTable::parse(
+        mm6r::data::TabTable::parse("92\t92\tHouse R1\tE3\t1\tHome\tAndover\tPeasant\r\n", "2DEvents.txt")
+            .value());
+    maps.npcTable = mm6r::data::NpcTable::parse(
+        mm6r::data::TabTable::parse("1\tAndover\t81\t0\t0\t0\t92\t74\t0\t0\t0\t0\t0\r\n"
+                                    "2\tDini\t392\t0\t0\t0\t92\t77\t0\t1\t0\t0\t0\r\n",
+                                    "NPCdata.txt")
+            .value());
+    maps.streetTables.news = mm6r::data::NpcNews::parse(
+        mm6r::data::TabTable::parse("Regional News\r\n#\tMap\tTopic\tNews Text\r\n"
+                                    "1\t2\tElsewhere\tFar away.\r\n"
+                                    "2\t1\tFountains\tThe fountains are magical.\r\n",
+                                    "NPCNews.txt")
+            .value());
+    std::vector<std::byte> door;
+    addRecord(door, 5, 0, EvtOp::SpeakInHouse, {92, 0, 0, 0});
+    maps.scripts.emplace_back(
+        "d01", mm6r::game::MapScript{.events = mm6r::data::EvtScript::parse(door, "d01.evt").value(),
+                                     .strings = {}});
+    World world(maps, kTravel);
+    REQUIRE(world.enter("d01.blv", {}).ok());
+    const auto& andover = maps.npcTable.npcs()[0];
+    const auto& dini = maps.npcTable.npcs()[1];
+    CHECK_FALSE(world.newsOf(dini).has_value()); // not met yet
+    REQUIRE(world.act({100.0f, 0.0f, 100.0f}, {-1.0f, 0.0f, 0.0f}, 384.0f));
+    CHECK_FALSE(world.newsOf(andover).has_value());
+    REQUIRE(world.newsOf(dini).has_value());
+    CHECK(maps.streetTables.news.items()[*world.newsOf(dini)].topic == "Fountains");
 }
 
 TEST_CASE("World keeps the quest bits, items, gold and topics events change") {

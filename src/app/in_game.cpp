@@ -1176,11 +1176,15 @@ std::string InGame::dungeonName() const {
 }
 
 std::string InGame::personHint(const game::Hireling& person) const {
-    const auto* profession = m_maps->professions().find(person.profession);
-    if (profession == nullptr || profession->name.empty()) {
-        return person.name;
+    return withProfession(person.name, person.profession);
+}
+
+std::string InGame::withProfession(const std::string& name, std::uint32_t profession) const {
+    const auto* kind = m_maps->professions().find(profession);
+    if (kind == nullptr || kind->name.empty()) {
+        return name;
     }
-    return ui::filledPattern(m_maps->text().at(kOwnerText), {person.name, profession->name});
+    return ui::filledPattern(m_maps->text().at(kOwnerText), {name, kind->name});
 }
 
 std::string InGame::characterHint(const rules::Character& character) const {
@@ -2907,8 +2911,10 @@ std::vector<InGame::Person> InGame::persons() const {
     }
     // A hireling talked to from the bar, or one of the street: they alone.
     if (const auto* hired = talkedPerson()) {
-        list.push_back(
-            {.name = hired->name, .portrait = std::format("NPC{:03}", hired->picture), .npc = nullptr});
+        // "Name the Profession" (read from the exe), as every person talked to.
+        list.push_back({.name = personHint(*hired),
+                        .portrait = std::format("NPC{:03}", hired->picture),
+                        .npc = nullptr});
         return list;
     }
     // An entrance or the way out of a dungeon: its picture (the original's
@@ -2934,7 +2940,9 @@ std::vector<InGame::Person> InGame::persons() const {
              .npc = nullptr});
     }
     for (const auto* npc : m_world.people()) {
-        list.push_back({.name = npc->name, .portrait = std::format("NPC{:03}", npc->picture), .npc = npc});
+        list.push_back({.name = withProfession(npc->name, npc->profession),
+                        .portrait = std::format("NPC{:03}", npc->picture),
+                        .npc = npc});
     }
     return list;
 }
@@ -3145,13 +3153,24 @@ std::vector<InGame::Choice> InGame::choices() const {
         list.push_back({.label = std::string(m_maps->text().at(kHireText)), .hire = Choice::Hire::Take});
         return list;
     }
-    for (const auto event : m_world.topicsOf(npc)) {
-        if (event != 0) {
-            list.push_back({.label = std::string(m_world.topic(event)), .event = event});
-        }
+    // In the exe's order: the topic of the day of their profession
+    // (PROFTEXT.txt), Join, their news, then their topics (read from the exe).
+    const auto* profession = m_maps->professions().find(npc.profession);
+    const auto day = static_cast<std::size_t>(m_world.clock().date().weekday);
+    if (profession != nullptr && !profession->talk.at(day).first.empty()) {
+        list.push_back({.label = profession->talk.at(day).first, .hire = Choice::Hire::Topic});
     }
     if (npc.joins && !m_world.isHired(npc)) {
         list.push_back({.label = std::string(m_maps->text().at(kJoinText)), .hire = Choice::Hire::Join});
+    }
+    const auto& news = m_maps->street().news.items();
+    if (const auto told = m_world.newsOf(npc); told && *told < news.size()) {
+        list.push_back({.label = news[*told].topic, .street = Choice::Street::News});
+    }
+    for (const auto event : m_world.topicsOf(npc)) {
+        if (event != 0 && !m_world.topic(event).empty()) {
+            list.push_back({.label = std::string(m_world.topic(event)), .event = event});
+        }
     }
     return list;
 }
@@ -3685,14 +3704,23 @@ void InGame::openStreetTalk() {
 }
 
 void InGame::streetWay(Choice::Street way) {
-    auto* person = m_world.streetTalked();
-    if (person == nullptr) {
-        return;
-    }
     const auto say = [this](std::string words) {
         m_message = std::move(words);
         m_messageSeconds = kTalkSeconds;
     };
+    auto* person = m_world.streetTalked();
+    if (person == nullptr) {
+        // The news of a person of the house.
+        const auto people = persons();
+        const auto at = talkingTo();
+        const auto& news = m_maps->street().news.items();
+        if (way == Choice::Street::News && at != Choice::kNobody && people[at].npc != nullptr) {
+            if (const auto told = m_world.newsOf(*people[at].npc); told && *told < news.size()) {
+                say(news[*told].text);
+            }
+        }
+        return;
+    }
     if (way == Choice::Street::News) {
         if (person->mood == rules::StreetMood::New) {
             person->mood = rules::StreetMood::Met;
@@ -3797,11 +3825,8 @@ void InGame::hire(Choice::Hire step) {
         }
         return;
     }
-    if (step == Choice::Hire::Topic || step == Choice::Hire::Dismiss) {
-        const auto* hired = talkedPerson();
-        if (hired == nullptr) {
-            return;
-        }
+    if (const auto* hired = talkedPerson();
+        hired != nullptr && (step == Choice::Hire::Topic || step == Choice::Hire::Dismiss)) {
         if (step == Choice::Hire::Dismiss) {
             m_world.dismiss(*m_world.hirelingTalked()); // no refund (read from the exe)
             return;
@@ -3818,6 +3843,12 @@ void InGame::hire(Choice::Hire step) {
         return;
     }
     const auto& npc = *people[person].npc;
+    if (step == Choice::Hire::Topic) {
+        if (const auto* profession = m_maps->professions().find(npc.profession)) {
+            say(profession->talk.at(static_cast<std::size_t>(m_world.clock().date().weekday)).second);
+        }
+        return;
+    }
     if (step == Choice::Hire::Join) {
         m_joining = npc.number;
         m_joinBenefit = false;

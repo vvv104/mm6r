@@ -424,6 +424,7 @@ private:
         if (house->openAt(m_world->m_clock.hour())) {
             m_world->m_house = number;
             m_world->m_visited.insert(number);
+            m_world->pickNews(number);
         } else if (house->opens && house->closes) {
             m_world->m_messages.push_back(
                 openingHours(m_world->m_maps->text(), *house->opens, *house->closes));
@@ -1767,6 +1768,7 @@ void World::run(const MapScript& script, std::uint16_t event, std::size_t first)
     }
     if (m_entrance) {
         m_house = m_entrance->house;
+        pickNews(m_entrance->house);
         return;
     }
     if (m_leaving) {
@@ -2051,6 +2053,28 @@ void World::setTopic(std::uint32_t npc, std::size_t slot, std::uint32_t event) {
     }
     auto [entry, added] = m_npcTopics.try_emplace(npc, found->events);
     entry->second[slot] = event;
+}
+
+std::optional<std::size_t> World::newsOf(const data::Npc& npc) const {
+    const auto found = m_npcNews.find(npc.number);
+    return found != m_npcNews.end() ? std::optional(found->second) : std::nullopt;
+}
+
+void World::pickNews(std::uint32_t house) {
+    const auto& news = m_maps->street().news;
+    for (const auto* npc : peopleOf(house)) {
+        if (!npc->news || m_npcNews.contains(npc->number)) {
+            continue;
+        }
+        auto told = news.of(m_maps->mapNumber(mapFile()));
+        if (told.empty()) {
+            told = news.of(1);
+        }
+        if (!told.empty()) {
+            const auto* item = told[roll(told.size())];
+            m_npcNews.emplace(npc->number, static_cast<std::size_t>(item - news.items().data()));
+        }
+    }
 }
 
 std::array<std::uint32_t, 3> World::topicsOf(const data::Npc& npc) const {

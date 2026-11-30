@@ -20,6 +20,7 @@ struct Npc {
     std::uint32_t house = 0;      // 6: the house of 2DEvents.txt they are in; 0 for none
     std::uint32_t profession = 0; // 7
     bool joins = false;           // 8: may be hired
+    bool news = false;            // 9: tells an item of NPCNews.txt
     // 10 to 12: the events of global.evt they talk about; each number is
     // also the topic of npctopic.txt. 0 for none.
     std::array<std::uint32_t, 3> events{};

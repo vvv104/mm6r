@@ -511,6 +511,10 @@ public:
     // Sets topic slot `slot` (0 to 2) of NPC `npc` to `event` (0 none), as
     // SetNpcTopic does.
     void setTopic(std::uint32_t npc, std::size_t slot, std::uint32_t event);
+    // The item of NPCNews.txt `npc` tells (its index), if they tell one (read
+    // from the exe): picked as the party comes into their house the first
+    // time, one of the map's news, else of map 1's, and kept after.
+    [[nodiscard]] std::optional<std::size_t> newsOf(const data::Npc& npc) const;
     // The title of topic `event` (npctopic.txt).
     [[nodiscard]] std::string_view topic(std::uint32_t event) const;
     // Talks about topic `event`: runs that event of global.evt, whose
@@ -601,6 +605,8 @@ private:
     // Moves the clock on by `minutes` and runs the timers it reached; a day
     // without rest counts when `countsRest`.
     void passTime(std::uint64_t minutes, bool countsRest);
+    // Picks the news of the people of house `number` who tell one (newsOf).
+    void pickNews(std::uint32_t number);
     // The days without rest the clock passed from `before` on (rules::missRest).
     void countMissedRest(std::uint64_t before);
 
@@ -644,6 +650,7 @@ private:
     std::set<std::int32_t> m_autonotes;
     Party m_party;
     std::map<std::uint32_t, std::array<std::uint32_t, 3>> m_npcTopics; // by person, as SetNpcTopic left them
+    std::map<std::uint32_t, std::size_t> m_npcNews;                    // by person, see newsOf
     std::map<std::uint32_t, std::uint32_t> m_npcHouses;                // by person, as MoveNpc left them
     std::set<std::uint32_t> m_visited;                                 // the houses the party has been in
     std::optional<std::uint32_t> m_house;                              // its number in 2DEvents.txt
