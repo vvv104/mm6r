@@ -2824,8 +2824,8 @@ void InGame::bankService(Choice::Service service) {
         return;
     }
     // No amount moves nothing; more than there is moves all of it (read from
-    // the exe; the banker's voice then is to come with the sounds, M9). A
-    // deposit makes the selected character glad.
+    // the exe; the banker's voice then is to come with the sounds, M9). The
+    // selected character reacts to a deposit.
     auto& party = m_world.roster();
     const auto amount = rules::bankAmount(m_bankTyped);
     if (amount != 0) {

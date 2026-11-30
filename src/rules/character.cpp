@@ -96,15 +96,6 @@ int skillBonus(const CharacterRules& rules, const Character& character, const Sk
     return (known.level + extraLevel) * (skill->*perMastery).at(static_cast<std::size_t>(known.mastery) - 1);
 }
 
-// Whether the character knows `skill`.
-bool knows(const CharacterRules& rules, const Character& character, const SkillDef* skill) {
-    if (skill == nullptr) {
-        return false;
-    }
-    const auto index = static_cast<std::size_t>(skill - rules.skills.data());
-    return index < character.skills.size() && character.skills[index].mastery != Mastery::None;
-}
-
 int atLeast(const std::optional<int>& minimum, int value) {
     return minimum ? std::max(*minimum, value) : value;
 }
@@ -276,11 +267,7 @@ EffectSummary collectEffects(const CharacterRules& rules, const data::ItemTable&
     // Shooting: a weapon in hand that shoots, else the bow.
     out.shoot = effect(Statistic::Accuracy);
     if (weaponSkill != nullptr && weaponSkill->shoots) {
-        // Its shot: the hirelings' levels added after the mastery (read from the exe).
-        out.shoot = out.attack -
-                    skillBonus(rules, character, weaponSkill, &SkillDef::attack, party.weaponSkills) +
-                    skillBonus(rules, character, weaponSkill, &SkillDef::attack) +
-                    (knows(rules, character, weaponSkill) ? party.weaponSkills : 0);
+        out.shoot = out.attack;
         out.shootDamage = out.damage;
     } else if (const auto bow = wornIn(items, character, EquipmentSlot::Bow);
                bow.kind != nullptr && useOf(*bow.kind) == ItemUse::Missile) {

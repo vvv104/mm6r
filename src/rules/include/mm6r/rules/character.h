@@ -132,8 +132,7 @@ struct EffectSummary {
 
 // What the party's hirelings add to every character (read from the exe,
 // rules/hirelings.h): to the level of a weapon's skill for its attack and
-// damage (to a blaster's shot unmultiplied by the mastery), to the level of
-// a skill for the armor class it gives, to Luck and to the resistances to
+// damage, to the level of a skill for the armor class it gives, to Luck and to the resistances to
 // the four elements as now.
 struct PartyBonuses {
     int weaponSkills = 0;

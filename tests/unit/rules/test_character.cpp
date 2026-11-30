@@ -106,12 +106,12 @@ TEST_CASE("collectEffects: what the hirelings add, to the skills' levels, Luck a
     }
     CHECK(e.resistances[4] == alone.resistances[4]);
 
-    // A blaster's shot: the levels added after the mastery (read from the exe).
+    // A blaster's shot is its attack, the levels multiplied too (read from the exe).
     auto gunner = paladin(rules, {{EquipmentSlot::MainHand, 6}});
     learn(rules, gunner, "blaster", 2, Mastery::Master);
     const auto shot = collectEffects(rules, items, gunner, kYear, party);
     CHECK(shot.attack == ((2 + 2) * 3) + 8);
-    CHECK(shot.shoot == (2 * 3) + 2 + 8);
+    CHECK(shot.shoot == shot.attack);
 }
 
 TEST_CASE("collectEffects: a weapon for one or two hands gets a die with the other hand free") {

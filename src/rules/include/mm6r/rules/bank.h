@@ -20,8 +20,7 @@ inline constexpr std::size_t kBankAmountDigits = 10;
 // none.
 [[nodiscard]] std::int64_t bankAmount(std::string_view typed) noexcept;
 // What typing `text` to `typed` makes: its digits added, up to
-// kBankAmountDigits (the exe's question takes any letters, to read them as no
-// number: only digits here).
+// kBankAmountDigits (the exe's question takes no others either).
 [[nodiscard]] std::string typedAmount(std::string typed, std::string_view text);
 
 // `amount` put in the bank; more than the gold carried puts all of it.
