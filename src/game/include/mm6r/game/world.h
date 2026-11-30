@@ -360,6 +360,9 @@ public:
 
     // The texts events showed (StatusText, ShowMessage) since the last call.
     std::vector<std::string> takeMessages();
+    // The gold picked up from the ground since the last call; the caller adds
+    // what hirelings make of it and take (read from the exe).
+    std::int64_t takeFoundGold();
 
     // The house the party is in (SpeakInHouse let it in), or null; leaving
     // puts it back in the world where it stood.
@@ -627,6 +630,7 @@ private:
     PartyBody m_body;
     MapScript m_script;
     std::vector<std::string> m_messages;
+    std::int64_t m_foundGold = 0;
     std::optional<std::size_t> m_standingOn; // SteppedOn::face of the last step
     // A timer of the map's script: its event, the record after the timer's,
     // and when it goes off next (GameClock ticks).

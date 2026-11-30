@@ -5000,6 +5000,9 @@ core::Result<void> InGame::update(float seconds) {
         m_message = std::move(text);
         m_messageSeconds = inside ? kTalkSeconds : kMessageSeconds;
     }
+    if (const auto gold = m_world.takeFoundGold(); gold > 0) {
+        findGold(gold);
+    }
     const std::span<const Vec3> vertices =
         m_world.doors() != nullptr ? m_world.doors()->vertices() : std::span<const Vec3>{};
     // An item picked up leaves the ground.

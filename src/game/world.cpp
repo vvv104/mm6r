@@ -1278,8 +1278,12 @@ void World::giveUp(std::int32_t number) {
 }
 
 void World::take(const rules::CharacterItem& item) {
-    stow(item);
     const auto* known = m_maps->items().find(item.number);
+    if (known != nullptr && known->equipStat == "Gold") {
+        m_foundGold += item.special;
+        return;
+    }
+    stow(item);
     const auto said = withValue(m_maps->text().at(kFoundItemText), known != nullptr ? known->name : "");
     if (!said.empty()) {
         m_messages.push_back(said);
@@ -2125,6 +2129,10 @@ void World::talk(std::uint32_t event) {
 
 std::vector<std::string> World::takeMessages() {
     return std::exchange(m_messages, {});
+}
+
+std::int64_t World::takeFoundGold() {
+    return std::exchange(m_foundGold, 0);
 }
 
 bool World::update(float seconds) {

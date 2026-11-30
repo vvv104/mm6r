@@ -1391,6 +1391,35 @@ TEST_CASE("World picks up the nearest item in view within reach, one at a time")
     CHECK(world.groundItems().size() == 1);
 }
 
+TEST_CASE("World: gold picked up from the ground is gold found, not an item of the bag") {
+    FakeMaps maps;
+    maps.itemTable = mm6r::data::ItemTable::parse(
+        mm6r::data::TabTable::parse("197\tcoinsm\tGold\t0\tGold\tMisc\t0\t0\t1\t0\tGold\t12\r\n", "ITEMS.TXT")
+            .value());
+    maps.objectKinds = objectKind(12);
+    maps.globalText = mm6r::data::NumberedText::parse(
+        mm6r::data::TabTable::parse("471\tYou found an item (%s)!\r\n", "GLOBAL.TXT").value());
+    World world(maps, kTravel);
+    REQUIRE(world.enter("oute3.odm", {}).ok());
+    std::ifstream in(std::filesystem::path(MM6R_RULES_DIR) / "mm6.json", std::ios::binary);
+    const std::string text{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+    const auto objects = mm6r::rules::parseObjectRules(text, "mm6.json");
+    REQUIRE(objects.ok());
+    world.setObjectRules(objects.value());
+    REQUIRE(world.throwItem({.number = 197, .special = 300}, {0.0f, 0.0f, 160.0f}, 0.0f));
+    for (int i = 0; i < 1200 && world.groundItems()[0].moving; ++i) {
+        REQUIRE(world.step({}, mm6r::rules::Movement{}, 1.0f / 60.0f).ok());
+    }
+    const auto at = world.groundItems()[0].position;
+    CHECK(world.takeFoundGold() == 0);
+    REQUIRE(world.pickUpNearest(at + Vec3(-200.0f, 0.0f, 160.0f), [](Vec3) { return true; }, 512.0f));
+    CHECK(world.groundItems().empty());
+    CHECK(bagNumbers(world).empty());
+    CHECK(world.takeMessages().empty()); // the game says it, with the hirelings' share
+    CHECK(world.takeFoundGold() == 300);
+    CHECK(world.takeFoundGold() == 0);
+}
+
 TEST_CASE("World throws an item from the hand: it flies, comes to rest and lies as it was") {
     FakeMaps maps;
     maps.itemTable = mm6r::data::ItemTable::parse(
