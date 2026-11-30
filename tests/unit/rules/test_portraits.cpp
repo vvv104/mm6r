@@ -63,5 +63,6 @@ TEST_CASE("portraits: the faces of the look up and down and of the yell, read fr
     CHECK(rules.learnSpellFace > 0);
     CHECK(rules.readScrollFace > 0);
     CHECK(rules.lackSkillFace > 0);
+    CHECK_FALSE(rules.depositFaces.empty());
     CHECK(rules.lookUpFace != rules.lookDownFace);
 }

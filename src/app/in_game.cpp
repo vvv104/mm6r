@@ -240,6 +240,11 @@ constexpr std::size_t kDrinkFirstText = 565;
 constexpr std::size_t kHealText = 104;
 constexpr std::size_t kGoldWordText = 97;
 constexpr std::size_t kDonateText = 68;
+// The bank's (GLOBAL.TXT): "Balance", "Deposit", "How Much?", "Withdraw".
+constexpr std::size_t kBalanceText = 25;
+constexpr std::size_t kDepositText = 60;
+constexpr std::size_t kHowMuchText = 112;
+constexpr std::size_t kWithdrawText = 244;
 constexpr std::string_view kGuild_ = "Guild";
 constexpr std::size_t kPmText = 473;
 
@@ -2797,6 +2802,39 @@ void InGame::templeService(Choice::Service service) {
     }
 }
 
+void InGame::bankService(Choice::Service service) {
+    if (service != Choice::Service::BankAmount) {
+        m_bankQuestion = service;
+        m_bankTyped.clear();
+        m_choice = 0;
+        return;
+    }
+    // No amount moves nothing; more than there is moves all of it (read from
+    // the exe; the banker's voice then is to come with the sounds, M9). A
+    // deposit makes the selected character glad.
+    auto& party = m_world.roster();
+    const auto amount = rules::bankAmount(m_bankTyped);
+    if (amount != 0) {
+        const rules::BankBalance balance{.gold = party.gold, .bank = party.bankGold};
+        const bool deposit = m_bankQuestion == Choice::Service::Deposit;
+        const auto after = deposit ? rules::deposit(balance, amount) : rules::withdraw(balance, amount);
+        party.gold = after.gold;
+        party.bankGold = after.bank;
+        if (deposit && !m_portraits.depositFaces.empty()) {
+            const auto face = std::uniform_int_distribution<std::size_t>(0, m_portraits.depositFaces.size() -
+                                                                                1)(m_faceRandom);
+            reactSelected(m_portraits.depositFaces[face]);
+        }
+    }
+    closeBankQuestion();
+}
+
+void InGame::closeBankQuestion() {
+    m_bankQuestion = Choice::Service::None;
+    m_bankTyped.clear();
+    m_choice = 0;
+}
+
 void InGame::tavernService(Choice::Service service) {
     const auto* house = m_world.house();
     auto& party = m_world.roster();
@@ -3023,6 +3061,19 @@ std::vector<InGame::Choice> InGame::choices() const {
     const auto people = persons();
     const auto person = talkingTo();
     if (person == Choice::kNobody) {
+        return list;
+    }
+    // The banker (read from the exe): Deposit and Withdraw; asked how much,
+    // the amount typed, a caret after it.
+    if (people[person].npc == nullptr && house->type == kBank) {
+        if (m_bankQuestion == Choice::Service::None) {
+            list.push_back(
+                {.label = std::string(m_maps->text().at(kDepositText)), .service = Choice::Service::Deposit});
+            list.push_back({.label = std::string(m_maps->text().at(kWithdrawText)),
+                            .service = Choice::Service::Withdraw});
+        } else {
+            list.push_back({.label = m_bankTyped + "_", .service = Choice::Service::BankAmount});
+        }
         return list;
     }
     if (people[person].npc == nullptr && m_shops.kindOf(house->type) != nullptr) {
@@ -4192,6 +4243,9 @@ void InGame::pick(const Choice& choice) {
         teach(choice.event, *topic);
     } else if (choice.train) {
         trainSelected();
+    } else if (choice.service == Choice::Service::Deposit || choice.service == Choice::Service::Withdraw ||
+               choice.service == Choice::Service::BankAmount) {
+        bankService(choice.service);
     } else if (choice.service == Choice::Service::Room || choice.service == Choice::Service::Food ||
                choice.service == Choice::Service::Drink || choice.service == Choice::Service::Tip) {
         tavernService(choice.service);
@@ -4333,8 +4387,9 @@ bool InGame::handleEvent(const platform::Event& event) {
     if (m_inspecting && event.type == Type::MouseDown) {
         return true;
     }
-    // 1 to 4: as a click on that character's face (the exe's).
-    {
+    // 1 to 4: as a click on that character's face (the exe's); not while
+    // the banker's question takes the keys.
+    if (m_bankQuestion == Choice::Service::None) {
         const auto& keys = m_controls.keys();
         for (const auto& [binding, index] :
              {std::pair{&keys.character1, 0}, std::pair{&keys.character2, 1}, std::pair{&keys.character3, 2},
@@ -4509,6 +4564,24 @@ bool InGame::handleEvent(const platform::Event& event) {
     if (event.type == Type::KeyUp || event.type == Type::MouseUp) {
         return true;
     }
+    // The banker's question takes the digits typed; Backspace takes the last
+    // back, Escape the question (Enter answers it, as a click on the amount).
+    if (m_bankQuestion != Choice::Service::None) {
+        if (event.type == Type::TextInput) {
+            m_bankTyped = rules::typedAmount(std::move(m_bankTyped), event.text);
+            return true;
+        }
+        if (event.type == Type::KeyDown && event.key == platform::Key::Backspace) {
+            if (!m_bankTyped.empty()) {
+                m_bankTyped.pop_back();
+            }
+            return true;
+        }
+        if (event.type == Type::KeyDown && event.key == platform::Key::Escape) {
+            closeBankQuestion();
+            return true;
+        }
+    }
     if (event.type == Type::MouseMoved) {
         if (const auto hit = m_houseScreen->hit(m_pointer); hit.kind == HouseHit::Kind::Choice) {
             m_choice = hit.index;
@@ -4539,6 +4612,8 @@ bool InGame::handleEvent(const platform::Event& event) {
             backFromJoining(); // back from hiring to what they talk about
         } else if (hit.kind == HouseHit::Kind::Exit && m_shopMode != ShopMode::None) {
             m_shopMode = ShopMode::None; // back from the goods to the choices
+        } else if (hit.kind == HouseHit::Kind::Exit && m_bankQuestion != Choice::Service::None) {
+            closeBankQuestion();
         } else if (hit.kind == HouseHit::Kind::Exit) {
             // Back from one of several people to them all, else out.
             if (!backToPeople()) {
@@ -4804,6 +4879,8 @@ core::Result<void> InGame::update(float seconds) {
         m_membership.reset();
         m_streetJoining = false;
         m_shopMode = ShopMode::None;
+        m_bankQuestion = Choice::Service::None;
+        m_bankTyped.clear();
         m_houseScreen.reset();
         m_screenHouse = 0;
         m_screenHireling.reset();
@@ -4913,6 +4990,17 @@ HouseContent InGame::houseContent(const std::vector<Choice>& list) {
         content.notice =
             ui::filledPattern(m_maps->text().at(kJourneyCostText), {std::to_string(journeyPrice())});
     }
+    // The banker: "Balance: N", or the question asked (read from the exe).
+    if (proprietor && house->type == kBank) {
+        const auto& text = m_maps->text();
+        content.notice =
+            m_bankQuestion == Choice::Service::None
+                ? std::format("{}: {}", text.at(kBalanceText), m_world.roster().bankGold)
+                : std::format(
+                      "{} {}",
+                      text.at(m_bankQuestion == Choice::Service::Deposit ? kDepositText : kWithdrawText),
+                      text.at(kHowMuchText));
+    }
     for (const auto& choice : list) {
         content.choices.push_back(choice.label);
     }
@@ -4955,7 +5043,9 @@ HouseContent InGame::houseContent(const std::vector<Choice>& list) {
     content.boxOpen = m_shopMode != ShopMode::None;
     content.exitLit = m_houseScreen && m_houseScreen->hit(m_pointer).kind == HouseHit::Kind::Exit;
     // The goods, or one of several people, are left for the choices.
-    content.exit = (m_shopMode != ShopMode::None || backToPeople() || askedToJoin()) && m_characterWindow
+    content.exit = (m_shopMode != ShopMode::None || m_bankQuestion != Choice::Service::None ||
+                    backToPeople() || askedToJoin()) &&
+                           m_characterWindow
                        ? m_characterWindow->strings().get("house.back")
                        : std::string(m_maps->text().at(kExitText));
     // A dungeon's entrance and way out: Cancel (the user's choice).

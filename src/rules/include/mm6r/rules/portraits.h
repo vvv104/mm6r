@@ -47,6 +47,8 @@ struct PortraitRules {
     int readScrollFace = 0;
     // An item the character has not the skill to wear (read from the exe).
     int lackSkillFace = 0;
+    // Gold put in the bank: one of these (read from the exe).
+    std::vector<int> depositFaces;
 };
 
 // A character's face: its expression, how long it has shown and is to.

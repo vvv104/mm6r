@@ -28,6 +28,7 @@
 #include "mm6r/render/canvas.h"
 #include "mm6r/render/map_view.h"
 #include "mm6r/rules/appraisal.h"
+#include "mm6r/rules/bank.h"
 #include "mm6r/rules/classes.h"
 #include "mm6r/rules/clock.h"
 #include "mm6r/rules/entrances.h"
@@ -213,9 +214,22 @@ private:
         ShopMode shop = ShopMode::None;          // else the goods or the bag of a shop
         std::size_t person = kNobody;            // else someone to turn to
         bool enter = false;                      // else through an entrance
-        // Else a service of a temple or a tavern (read from the exe,
-        // rules/temple.h, rules/tavern.h).
-        enum class Service : std::uint8_t { None, Heal, HealAll, Donate, Room, Food, Drink, Tip };
+        // Else a service of a temple, a tavern or a bank (read from the
+        // exe, rules/temple.h, rules/tavern.h, rules/bank.h): the bank's
+        // Deposit and Withdraw, and the amount typed for one of them.
+        enum class Service : std::uint8_t {
+            None,
+            Heal,
+            HealAll,
+            Donate,
+            Room,
+            Food,
+            Drink,
+            Tip,
+            Deposit,
+            Withdraw,
+            BankAmount
+        };
         Service service = Service::None;
         std::string lesson{}; // else a skill a guild teaches (its key)
         // Else hiring (read from the exe): asking one to join, more of what
@@ -245,6 +259,9 @@ private:
     void templeService(Choice::Service service);
     // In a tavern: filling the packs or a drink for the selected character, each paid first.
     void tavernService(Choice::Service service);
+    // Deposit or Withdraw asks how much; the amount typed moves the gold.
+    void bankService(Choice::Service service);
+    void closeBankQuestion();
     // In a shop (rules/shop.h): the kind of the house the party is in, null
     // if none; the goods and the bag drawn over the interior; what the
     // merchant says of what the pointer is on; buying or selling it.
@@ -401,6 +418,9 @@ private:
     rules::TradeRules m_trade;
     rules::ShopRules m_shops;
     ShopMode m_shopMode = ShopMode::None;
+    // The banker's question asked (Deposit or Withdraw), and what is typed.
+    Choice::Service m_bankQuestion = Choice::Service::None;
+    std::string m_bankTyped;
     std::unique_ptr<ShopView> m_shopView;
     // A right click held (06): what the window by the pointer shows, made
     // each frame of what is under it; whether the selected character has
