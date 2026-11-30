@@ -130,11 +130,25 @@ struct EffectSummary {
     std::array<int, 5> baseResistances{};
 };
 
+// What the party's hirelings add to every character (read from the exe,
+// rules/hirelings.h): to the level of a weapon's skill for its attack and
+// damage (to a blaster's shot unmultiplied by the mastery), to the level of
+// a skill for the armor class it gives, to Luck and to the resistances to
+// the four elements as now.
+struct PartyBonuses {
+    int weaponSkills = 0;
+    int armorSkills = 0;
+    int luck = 0;
+    int elementResistances = 0;
+};
+
 // Everything that follows from `character` under `rules`, with the items
 // of `items` (ITEMS.TXT), in the game's `year` (its age weighs on its
-// statistics; read from the exe). A broken item gives nothing.
+// statistics; read from the exe), with what the hirelings add (`party`). A
+// broken item gives nothing.
 [[nodiscard]] EffectSummary collectEffects(const CharacterRules& rules, const data::ItemTable& items,
-                                           const Character& character, int year);
+                                           const Character& character, int year,
+                                           const PartyBonuses& party = {});
 
 // Whether `character` can act under `rules` (no condition that keeps it
 // from acting; recovery after an action is to come with combat, M8).

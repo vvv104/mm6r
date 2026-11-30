@@ -25,7 +25,7 @@ float share(int current, int full) {
 
 Bindings partyBindings(const rules::CharacterRules& rules, const data::ItemTable& items,
                        const game::Party& party, const rules::PartyCreationRules& creation,
-                       std::size_t selected, int year) {
+                       std::size_t selected, int year, const rules::PartyBonuses& bonuses) {
     auto values = std::make_shared<std::map<std::string, std::string, std::less<>>>();
     auto& v = *values;
     v["party.food"] = std::format("{}", party.food);
@@ -39,7 +39,7 @@ Bindings partyBindings(const rules::CharacterRules& rules, const data::ItemTable
         v[at + ".present"] = "1";
         const auto face = static_cast<std::size_t>(c.face);
         v[at + ".face"] = face < creation.faces.size() ? creation.faces[face] + "01" : std::string();
-        const auto effects = rules::collectEffects(rules, items, c, year);
+        const auto effects = rules::collectEffects(rules, items, c, year, bonuses);
         const auto hp = share(c.hitPoints, effects.fullHitPoints);
         v[at + ".hp"] = std::format("{}", hp);
         constexpr float kHalf = 0.5f;

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "mm6r/core/result.h"
+#include "mm6r/rules/character.h"
 
 #include <cstdint>
 #include <filesystem>
@@ -22,6 +23,8 @@ struct HirelingRules {
     int sharePerCost = 0;
     // Hirelings of these professions add this percent to the gold found.
     std::map<std::uint32_t, int> goldBonus;
+    // What hirelings of these professions add to every character.
+    std::map<std::uint32_t, PartyBonuses> partyBonuses;
 };
 
 [[nodiscard]] core::Result<HirelingRules> parseHirelingRules(std::string_view json, std::string_view source);
@@ -37,6 +40,10 @@ struct HirelingRules {
 // join costs / `sharePerCost` percent of it, at least 1 when any takes some.
 [[nodiscard]] std::int64_t goldShare(const HirelingRules& rules, std::span<const int> joinCosts,
                                      std::int64_t gold) noexcept;
+
+// What the hirelings of `professions` add to every character, together.
+[[nodiscard]] PartyBonuses partyBonuses(const HirelingRules& rules,
+                                        std::span<const std::uint32_t> professions) noexcept;
 
 // The gold found with what the hirelings of `professions` add to it (read
 // from the exe), before their share.

@@ -81,7 +81,7 @@ const SkillDef* skillOf(const CharacterRules& rules, const data::Item& item) {
 
 // What `perMastery` of `skill` gives the character at its level and mastery.
 int skillBonus(const CharacterRules& rules, const Character& character, const SkillDef* skill,
-               std::array<int, 3> SkillDef::* perMastery) {
+               std::array<int, 3> SkillDef::* perMastery, int extraLevel = 0) {
     if (skill == nullptr) {
         return 0;
     }
@@ -93,7 +93,16 @@ int skillBonus(const CharacterRules& rules, const Character& character, const Sk
     if (known.mastery == Mastery::None) {
         return 0;
     }
-    return known.level * (skill->*perMastery).at(static_cast<std::size_t>(known.mastery) - 1);
+    return (known.level + extraLevel) * (skill->*perMastery).at(static_cast<std::size_t>(known.mastery) - 1);
+}
+
+// Whether the character knows `skill`.
+bool knows(const CharacterRules& rules, const Character& character, const SkillDef* skill) {
+    if (skill == nullptr) {
+        return false;
+    }
+    const auto index = static_cast<std::size_t>(skill - rules.skills.data());
+    return index < character.skills.size() && character.skills[index].mastery != Mastery::None;
 }
 
 int atLeast(const std::optional<int>& minimum, int value) {
@@ -178,6 +187,10 @@ ItemBonuses bonusesOf(const ItemBonusRules& rules, const Character& character) {
     return out;
 }
 
+// The resistances to the four elements come first (fire, cold,
+// electricity, poison), magic after them.
+constexpr std::size_t kElements = 4;
+
 } // namespace
 
 const CharacterItem* Character::equipped(EquipmentSlot slot) const noexcept {
@@ -190,7 +203,7 @@ const CharacterItem* Character::equipped(EquipmentSlot slot) const noexcept {
 }
 
 EffectSummary collectEffects(const CharacterRules& rules, const data::ItemTable& items,
-                             const Character& character, int year) {
+                             const Character& character, int year, const PartyBonuses& party) {
     EffectSummary out;
     std::array<bool, kConditions> active{};
     for (std::size_t i = 0; i < kConditions; ++i) {
@@ -212,6 +225,7 @@ EffectSummary collectEffects(const CharacterRules& rules, const data::ItemTable&
         out.baseStatistics[s] = base + bonuses.statistics[s];
         out.statistics[s] = (aged * percent / 100) + character.statisticBonuses[s] + bonuses.statistics[s];
     }
+    out.statistics[static_cast<std::size_t>(Statistic::Luck)] += party.luck;
     const auto effect = [&](Statistic s) {
         return rules.effectOf(out.statistics[static_cast<std::size_t>(s)]);
     };
@@ -241,14 +255,16 @@ EffectSummary collectEffects(const CharacterRules& rules, const data::ItemTable&
     const auto* weaponSkill = armed ? skillOf(rules, *weapon.kind) : nullptr;
     out.attack = effect(Statistic::Accuracy);
     if (armed) {
-        out.attack += skillBonus(rules, character, weaponSkill, &SkillDef::attack) + weapon.kind->mod2;
+        out.attack += skillBonus(rules, character, weaponSkill, &SkillDef::attack, party.weaponSkills) +
+                      weapon.kind->mod2;
         auto dice = diceOf(weapon.kind->mod1);
         if (weaponSkill != nullptr && weaponSkill->key == rules.limits.extraDiceSkill &&
             character.equipped(EquipmentSlot::OffHand) == nullptr) {
             dice.count += rules.limits.extraDice;
         }
         const auto add =
-            weapon.kind->mod2 + skillBonus(rules, character, weaponSkill, &SkillDef::damage) +
+            weapon.kind->mod2 +
+            skillBonus(rules, character, weaponSkill, &SkillDef::damage, party.weaponSkills) +
             ((weaponSkill != nullptr && weaponSkill->ignoresMight) ? 0 : effect(Statistic::Might));
         out.damage =
             bounded(rules, {.minimum = dice.count + add, .maximum = (dice.count * dice.sides) + add});
@@ -260,14 +276,20 @@ EffectSummary collectEffects(const CharacterRules& rules, const data::ItemTable&
     // Shooting: a weapon in hand that shoots, else the bow.
     out.shoot = effect(Statistic::Accuracy);
     if (weaponSkill != nullptr && weaponSkill->shoots) {
-        out.shoot = out.attack;
+        // Its shot: the hirelings' levels added after the mastery (read from the exe).
+        out.shoot = out.attack -
+                    skillBonus(rules, character, weaponSkill, &SkillDef::attack, party.weaponSkills) +
+                    skillBonus(rules, character, weaponSkill, &SkillDef::attack) +
+                    (knows(rules, character, weaponSkill) ? party.weaponSkills : 0);
         out.shootDamage = out.damage;
     } else if (const auto bow = wornIn(items, character, EquipmentSlot::Bow);
                bow.kind != nullptr && useOf(*bow.kind) == ItemUse::Missile) {
         const auto* bowSkill = skillOf(rules, *bow.kind);
-        out.shoot += skillBonus(rules, character, bowSkill, &SkillDef::attack) + bow.kind->mod2;
+        out.shoot +=
+            skillBonus(rules, character, bowSkill, &SkillDef::attack, party.weaponSkills) + bow.kind->mod2;
         const auto dice = diceOf(bow.kind->mod1);
-        const auto add = bow.kind->mod2 + skillBonus(rules, character, bowSkill, &SkillDef::damage) +
+        const auto add = bow.kind->mod2 +
+                         skillBonus(rules, character, bowSkill, &SkillDef::damage, party.weaponSkills) +
                          ((bowSkill != nullptr && bowSkill->ignoresMight) ? 0 : effect(Statistic::Might));
         out.shootDamage =
             bounded(rules, {.minimum = dice.count + add, .maximum = (dice.count * dice.sides) + add});
@@ -286,7 +308,8 @@ EffectSummary collectEffects(const CharacterRules& rules, const data::ItemTable&
         }
         const bool inHand = static_cast<EquipmentSlot>(slot) == EquipmentSlot::MainHand;
         if (use == ItemUse::Worn || (inHand && armed)) {
-            armorClass += skillBonus(rules, character, skillOf(rules, *worn.kind), &SkillDef::armorClass);
+            armorClass += skillBonus(rules, character, skillOf(rules, *worn.kind), &SkillDef::armorClass,
+                                     party.armorSkills);
         }
     }
     // Each column bounded with what is in it (read from the exe).
@@ -295,7 +318,8 @@ EffectSummary collectEffects(const CharacterRules& rules, const data::ItemTable&
 
     for (std::size_t i = 0; i < out.resistances.size(); ++i) {
         out.baseResistances[i] = character.resistances[i] + bonuses.resistances.at(i);
-        out.resistances[i] = out.baseResistances[i] + character.resistanceBonuses[i];
+        out.resistances[i] = out.baseResistances[i] + character.resistanceBonuses[i] +
+                             (i < kElements ? party.elementResistances : 0);
     }
     return out;
 }

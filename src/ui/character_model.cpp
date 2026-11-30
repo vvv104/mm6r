@@ -160,8 +160,8 @@ std::string itemState(const rules::CharacterItem& item) {
 
 Bindings characterBindings(const rules::CharacterRules& rules, const data::ItemTable& items,
                            const rules::Character& character, int year, const CharacterTexts& texts,
-                           int lowPercent) {
-    const auto effects = rules::collectEffects(rules, items, character, year);
+                           int lowPercent, const rules::PartyBonuses& party) {
+    const auto effects = rules::collectEffects(rules, items, character, year, party);
     auto model = std::make_shared<Model>();
     model->global = texts.global;
     auto& v = model->values;

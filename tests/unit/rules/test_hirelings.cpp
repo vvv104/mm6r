@@ -48,8 +48,25 @@ TEST_CASE("parseHirelingRules names what is wrong") {
 TEST_CASE("hirelings: some professions find more gold, read from the exe") {
     const auto rules = mm6r::rules::loadHirelingRules(std::filesystem::path(MM6R_RULES_DIR) / "mm6.json");
     REQUIRE(rules.ok());
-    const std::array<std::uint32_t, 2> two{32, 45};
-    CHECK(mm6r::rules::foundGold(rules.value(), two, 100) == 130);
+    // One after the other, each on what the last made (read from the exe).
+    const std::array<std::uint32_t, 2> two{45, 32};
+    CHECK(mm6r::rules::foundGold(rules.value(), two, 100) == 132);
     const std::array<std::uint32_t, 1> other{3};
     CHECK(mm6r::rules::foundGold(rules.value(), other, 100) == 100);
+}
+
+TEST_CASE("hirelings: what some professions add to every character, read from the exe") {
+    const auto rules = mm6r::rules::loadHirelingRules(std::filesystem::path(MM6R_RULES_DIR) / "mm6.json");
+    REQUIRE(rules.ok());
+    const std::array<std::uint32_t, 2> squireAndFool{46, 27};
+    const auto bonuses = mm6r::rules::partyBonuses(rules.value(), squireAndFool);
+    CHECK(bonuses.weaponSkills == 2);
+    CHECK(bonuses.armorSkills == 2);
+    CHECK(bonuses.luck == 5);
+    CHECK(bonuses.elementResistances == 0);
+    const std::array<std::uint32_t, 2> masters{16, 37};
+    const auto more = mm6r::rules::partyBonuses(rules.value(), masters);
+    CHECK(more.weaponSkills == 3);
+    CHECK(more.armorSkills == 0);
+    CHECK(more.elementResistances == 20);
 }

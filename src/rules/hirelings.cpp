@@ -3,9 +3,11 @@
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <array>
 #include <charconv>
 #include <format>
 #include <numeric>
+#include <utility>
 
 #include "rules_file.h"
 
@@ -89,18 +91,63 @@ Result<HirelingRules> parseHirelingRules(std::string_view json, std::string_view
         }
         out.goldBonus.emplace(profession, percent.get<int>());
     }
+    // What some add to every character: {"46": {"weaponSkills": 2, ...}}.
+    if (const auto party = entry->find("partyBonuses"); party != entry->end()) {
+        const auto where = at + ".partyBonuses";
+        if (!party->is_object()) {
+            return makeError("an object of professions is required", where);
+        }
+        for (const auto& [key, fields] : party->items()) {
+            std::uint32_t profession = 0;
+            const auto* end = key.data() + key.size();
+            if (std::from_chars(key.data(), end, profession).ptr != end || !fields.is_object()) {
+                return makeError("an object of professions is required", where);
+            }
+            PartyBonuses adds;
+            const std::array<std::pair<std::string_view, int*>, 4> named{{
+                {"weaponSkills", &adds.weaponSkills},
+                {"armorSkills", &adds.armorSkills},
+                {"luck", &adds.luck},
+                {"elementResistances", &adds.elementResistances},
+            }};
+            for (const auto& [name, value] : fields.items()) {
+                const auto found =
+                    std::ranges::find(named, std::string_view(name), [](const auto& n) { return n.first; });
+                int* target = found != named.end() ? found->second : nullptr;
+                if (target == nullptr || !value.is_number_integer()) {
+                    return makeError("a known bonus and a whole number are required",
+                                     std::format("{}.{}", where, key));
+                }
+                *target = value.get<int>();
+            }
+            out.partyBonuses.emplace(profession, adds);
+        }
+    }
     return out;
 }
 
 std::int64_t foundGold(const HirelingRules& rules, std::span<const std::uint32_t> professions,
                        std::int64_t gold) noexcept {
-    int percent = 0;
-    for (const auto profession : professions) {
-        if (const auto found = rules.goldBonus.find(profession); found != rules.goldBonus.end()) {
-            percent += found->second;
+    // Each in the order of the professions, on what the last made.
+    for (const auto& [profession, percent] : rules.goldBonus) {
+        if (std::ranges::find(professions, profession) != professions.end()) {
+            gold += gold * percent / 100;
         }
     }
-    return gold + (gold * percent / 100);
+    return gold;
+}
+
+PartyBonuses partyBonuses(const HirelingRules& rules, std::span<const std::uint32_t> professions) noexcept {
+    PartyBonuses out;
+    for (const auto& [profession, bonus] : rules.partyBonuses) {
+        if (std::ranges::find(professions, profession) != professions.end()) {
+            out.weaponSkills += bonus.weaponSkills;
+            out.armorSkills += bonus.armorSkills;
+            out.luck += bonus.luck;
+            out.elementResistances += bonus.elementResistances;
+        }
+    }
+    return out;
 }
 
 Result<HirelingRules> loadHirelingRules(const std::filesystem::path& file) {

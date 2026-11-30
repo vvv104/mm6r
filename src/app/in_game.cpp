@@ -433,7 +433,7 @@ InGame::start(const assets::AssetCatalog& catalog, const game::MapSource& maps,
     // shows them, a hurt as harm takes it (read from the exe).
     game->m_world.setCharacterEvents([raw = game.get()](const rules::Character& character) {
         const auto effects = rules::collectEffects(raw->m_characterRules, raw->m_maps->items(), character,
-                                                   raw->m_world.clock().date().year);
+                                                   raw->m_world.clock().date().year, raw->partyBonuses());
         const auto now = static_cast<std::int64_t>(raw->m_world.clock().ticks());
         const int endurance =
             effects.baseStatistics.at(static_cast<std::size_t>(rules::Statistic::Endurance));
@@ -665,10 +665,10 @@ void InGame::drawParty(IVec2 viewport) {
             (*hud)[key].clear();
         }
     }
-    const ui::Bindings bindings = [hud, party = ui::partyBindings(m_characterRules, m_maps->items(),
-                                                                  m_world.roster(), m_creationRules,
-                                                                  m_character, m_world.clock().date().year)](
-                                      std::string_view path) -> std::optional<std::string> {
+    const ui::Bindings bindings =
+        [hud, party = ui::partyBindings(m_characterRules, m_maps->items(), m_world.roster(), m_creationRules,
+                                        m_character, m_world.clock().date().year, partyBonuses())](
+            std::string_view path) -> std::optional<std::string> {
         if (const auto found = hud->find(path); found != hud->end()) {
             return found->second;
         }
@@ -1065,7 +1065,7 @@ std::string InGame::pointedHint() const {
             if (index < characters.size()) {
                 const auto& character = characters[index];
                 const auto effects = rules::collectEffects(m_characterRules, m_maps->items(), character,
-                                                           m_world.clock().date().year);
+                                                           m_world.clock().date().year, partyBonuses());
                 return std::format("{} / {} {}    {} / {} {}", character.hitPoints, effects.fullHitPoints,
                                    text.at(kHitPointsText), character.spellPoints, effects.fullSpellPoints,
                                    text.at(kSpellPointsText));
@@ -1178,6 +1178,10 @@ std::string InGame::buildingHint(const game::World::Building& building) const {
 std::string InGame::dungeonName() const {
     const auto name = m_catalog->mapStats().nameOf(m_world.mapFile());
     return name ? std::string(*name) : m_world.mapFile();
+}
+
+rules::PartyBonuses InGame::partyBonuses() const {
+    return rules::partyBonuses(m_hirelings, hirelingProfessions());
 }
 
 std::string InGame::personHint(const game::Hireling& person) const {
@@ -1690,7 +1694,7 @@ void InGame::stepInspect(float seconds) {
             m_inspectedLabel =
                 ui::labelInfo(*command, character,
                               ui::characterBindings(m_characterRules, m_maps->items(), character, year,
-                                                    characterTexts(), kLowPercent),
+                                                    characterTexts(), kLowPercent, partyBonuses()),
                               {.global = &m_maps->text(),
                                .stats = &m_maps->statDescriptions(),
                                .classNames = &m_maps->classNames(),
@@ -1710,11 +1714,11 @@ void InGame::stepInspect(float seconds) {
     if (const auto portrait = worldView ? portraitAt() : std::nullopt;
         portrait && *portrait < m_world.roster().characters.size()) {
         const auto& character = m_world.roster().characters[*portrait];
-        const auto effects =
-            rules::collectEffects(m_characterRules, m_maps->items(), character, m_world.clock().date().year);
+        const auto effects = rules::collectEffects(m_characterRules, m_maps->items(), character,
+                                                   m_world.clock().date().year, partyBonuses());
         m_inspectedCharacter = ui::characterCard(
             ui::characterBindings(m_characterRules, m_maps->items(), character, m_world.clock().date().year,
-                                  characterTexts(), m_quickReference.cardLowPercent),
+                                  characterTexts(), m_quickReference.cardLowPercent, partyBonuses()),
             effects.condition ? rules::conditionSeverity(m_quickReference, *effects.condition)
                               : std::string(),
             facePicture(*portrait));
@@ -2112,9 +2116,10 @@ void InGame::drawQuickReference(IVec2 viewport) {
     for (std::size_t n = 0; n < party.characters.size(); ++n) {
         const auto& character = party.characters.at(n);
         experience += character.experience;
-        characters.at(n) =
-            ui::characterBindings(m_characterRules, m_maps->items(), character, year, texts, kLowPercent);
-        const auto effects = rules::collectEffects(m_characterRules, m_maps->items(), character, year);
+        characters.at(n) = ui::characterBindings(m_characterRules, m_maps->items(), character, year, texts,
+                                                 kLowPercent, partyBonuses());
+        const auto effects =
+            rules::collectEffects(m_characterRules, m_maps->items(), character, year, partyBonuses());
         // The skills known (all of them: the exe stops a skill short, a bug).
         const auto skills =
             std::ranges::count_if(character.skills, [](const auto& s) { return s.level > 0; });
@@ -2180,8 +2185,8 @@ void InGame::openRest() {
 
 void InGame::healCharacter(rules::Character& character) {
     rules::restHeal(m_restRules, character, [this](const rules::Character& healed) {
-        const auto effects =
-            rules::collectEffects(m_characterRules, m_maps->items(), healed, m_world.clock().date().year);
+        const auto effects = rules::collectEffects(m_characterRules, m_maps->items(), healed,
+                                                   m_world.clock().date().year, partyBonuses());
         return std::pair{effects.fullHitPoints, effects.fullSpellPoints};
     });
 }
@@ -2229,7 +2234,7 @@ core::Result<void> InGame::stepHarm() {
     const auto stamp = static_cast<std::int64_t>(now);
     const int year = m_world.clock().date().year;
     const auto effectsOf = [&](const rules::Character& character) {
-        return rules::collectEffects(m_characterRules, m_maps->items(), character, year);
+        return rules::collectEffects(m_characterRules, m_maps->items(), character, year, partyBonuses());
     };
     const auto endurance = [](const rules::EffectSummary& effects) {
         return effects.baseStatistics.at(static_cast<std::size_t>(rules::Statistic::Endurance));
@@ -2746,8 +2751,8 @@ bool InGame::healable(std::size_t index) const {
         return false;
     }
     const auto& character = party.characters[index];
-    const auto effects =
-        rules::collectEffects(m_characterRules, m_maps->items(), character, m_world.clock().date().year);
+    const auto effects = rules::collectEffects(m_characterRules, m_maps->items(), character,
+                                               m_world.clock().date().year, partyBonuses());
     return rules::offersHealing(m_temples, house->number, character, effects.fullHitPoints,
                                 effects.fullSpellPoints);
 }
@@ -2759,8 +2764,8 @@ void InGame::healCharacter(std::size_t index) {
         return;
     }
     rules::heal(m_temples, house->number, party.characters[index], [this](const rules::Character& healed) {
-        const auto effects =
-            rules::collectEffects(m_characterRules, m_maps->items(), healed, m_world.clock().date().year);
+        const auto effects = rules::collectEffects(m_characterRules, m_maps->items(), healed,
+                                                   m_world.clock().date().year, partyBonuses());
         return std::pair{effects.fullHitPoints, effects.fullSpellPoints};
     });
 }
@@ -3352,8 +3357,8 @@ void InGame::trainSelected() {
     auto& character = party.characters[m_world.selected()];
     rules::train(m_trade, character);
     // Measured: a character trained has full hit and spell points.
-    const auto effects =
-        rules::collectEffects(m_characterRules, m_maps->items(), character, m_world.clock().date().year);
+    const auto effects = rules::collectEffects(m_characterRules, m_maps->items(), character,
+                                               m_world.clock().date().year, partyBonuses());
     character.hitPoints = effects.fullHitPoints;
     character.spellPoints = effects.fullSpellPoints;
 }
@@ -3362,9 +3367,10 @@ rules::TeacherAsker InGame::teacherAsker(const rules::Character& character, rule
     rules::TeacherAsker asker{.skill = skill,
                               .classKey = {},
                               .awards = character.awards,
-                              .statistics = rules::collectEffects(m_characterRules, m_maps->items(),
-                                                                  character, m_world.clock().date().year)
-                                                .statistics,
+                              .statistics =
+                                  rules::collectEffects(m_characterRules, m_maps->items(), character,
+                                                        m_world.clock().date().year, partyBonuses())
+                                      .statistics,
                               .carried = {},
                               .reputation = m_world.roster().reputation,
                               .partyExperience = 0};
@@ -4840,7 +4846,7 @@ core::Result<void> InGame::update(float seconds) {
             for (std::size_t n = 0; n < characters.size(); ++n) {
                 auto& character = characters.at(n);
                 const auto effects = rules::collectEffects(m_characterRules, m_maps->items(), character,
-                                                           m_world.clock().date().year);
+                                                           m_world.clock().date().year, partyBonuses());
                 const auto share = static_cast<int>(static_cast<float>(effects.fullHitPoints) *
                                                     m_movement.fallDamagePercent / 100.0f);
                 if (rules::harm(
@@ -5169,8 +5175,9 @@ void InGame::draw(IVec2 viewport, IVec2 origin) {
         const auto texts = characterTexts();
         constexpr int kLowPercent = 25; // below it a value shows red (open-questions.md)
         const auto& character = m_world.roster().characters.at(m_character);
-        auto bindings = ui::characterBindings(m_characterRules, m_maps->items(), character,
-                                              m_world.clock().date().year, texts, kLowPercent);
+        auto bindings =
+            ui::characterBindings(m_characterRules, m_maps->items(), character, m_world.clock().date().year,
+                                  texts, kLowPercent, partyBonuses());
         // give.<n>: the bag may go to character n, not the one shown.
         bindings = [inner = std::move(bindings), shown = m_character,
                     count = m_world.roster().characters.size()](

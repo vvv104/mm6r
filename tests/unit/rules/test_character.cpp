@@ -82,6 +82,38 @@ TEST_CASE("collectEffects: attack, damage and armor class of what is held and wo
     CHECK(e.baseArmorClass == e.armorClass);
 }
 
+TEST_CASE("collectEffects: what the hirelings add, to the skills' levels, Luck and four resistances") {
+    const auto rules = mm6Rules();
+    const auto items = testItems();
+    auto c = paladin(rules,
+                     {{EquipmentSlot::MainHand, 1}, {EquipmentSlot::Armor, 4}, {EquipmentSlot::OffHand, 5}});
+    learn(rules, c, "sword", 3, Mastery::Basic);
+    learn(rules, c, "chain", 2, Mastery::Expert);
+    learn(rules, c, "shield", 2, Mastery::Master);
+    const mm6r::rules::PartyBonuses party{
+        .weaponSkills = 2, .armorSkills = 2, .luck = 5, .elementResistances = 20};
+    const auto alone = collectEffects(rules, items, c, kYear);
+    const auto e = collectEffects(rules, items, c, kYear, party);
+    CHECK(e.attack == 3 + 2 + 2);
+    CHECK(e.damage.minimum == alone.damage.minimum); // no damage from the sword's skill at Basic
+    // Mail 8 + 2, chain (2 + 2) × 1, the board 4 and shield (2 + 2) × 3.
+    CHECK(e.armorClass == 10 + 4 + 4 + 12);
+    const auto luck = static_cast<std::size_t>(Statistic::Luck);
+    CHECK(e.statistics[luck] == alone.statistics[luck] + 5);
+    CHECK(e.baseStatistics[luck] == alone.baseStatistics[luck]);
+    for (std::size_t i = 0; i < 4; ++i) {
+        CHECK(e.resistances[i] == alone.resistances[i] + 20);
+    }
+    CHECK(e.resistances[4] == alone.resistances[4]);
+
+    // A blaster's shot: the levels added after the mastery (read from the exe).
+    auto gunner = paladin(rules, {{EquipmentSlot::MainHand, 6}});
+    learn(rules, gunner, "blaster", 2, Mastery::Master);
+    const auto shot = collectEffects(rules, items, gunner, kYear, party);
+    CHECK(shot.attack == ((2 + 2) * 3) + 8);
+    CHECK(shot.shoot == (2 * 3) + 2 + 8);
+}
+
 TEST_CASE("collectEffects: a weapon for one or two hands gets a die with the other hand free") {
     const auto rules = mm6Rules();
     const auto items = testItems();

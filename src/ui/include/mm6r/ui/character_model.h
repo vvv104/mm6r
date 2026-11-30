@@ -63,6 +63,7 @@ struct CharacterTexts {
 //   awards.count, awards.<n>    the awards the character has (Awards.txt), by their bit
 [[nodiscard]] Bindings characterBindings(const rules::CharacterRules& rules, const data::ItemTable& items,
                                          const rules::Character& character, int year,
-                                         const CharacterTexts& texts, int lowPercent);
+                                         const CharacterTexts& texts, int lowPercent,
+                                         const rules::PartyBonuses& party = {});
 
 } // namespace mm6r::ui

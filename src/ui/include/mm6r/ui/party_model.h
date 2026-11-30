@@ -1,5 +1,6 @@
 #pragma once
 
+#include "mm6r/rules/character.h"
 #include "mm6r/ui/layout.h"
 
 #include <cstddef>
@@ -28,6 +29,6 @@ namespace mm6r::ui {
 //   party.food, party.gold
 [[nodiscard]] Bindings partyBindings(const rules::CharacterRules& rules, const data::ItemTable& items,
                                      const game::Party& party, const rules::PartyCreationRules& creation,
-                                     std::size_t selected, int year);
+                                     std::size_t selected, int year, const rules::PartyBonuses& bonuses = {});
 
 } // namespace mm6r::ui
