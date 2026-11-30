@@ -252,7 +252,7 @@ Result<BlvMap> parseBlv(std::span<const std::byte> bytes, const std::string& sou
         for (auto& p : light.position) {
             p = in.get<std::int16_t>();
         }
-        light.unknown06 = in.get<std::int16_t>();
+        light.flags = in.get<std::int16_t>();
         light.brightness = in.get<std::int16_t>();
         light.radius = in.get<std::int16_t>();
     }

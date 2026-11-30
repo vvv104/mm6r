@@ -152,6 +152,50 @@ void MapView::moveFaces(std::span<const Vec3> vertices, std::span<const std::siz
     m_scene->updateVertices(m_mesh, changed);
 }
 
+std::optional<IVec2> MapView::sizeOf(std::string_view texture) {
+    if (const auto found = m_textureSizes.find(texture); found != m_textureSizes.end()) {
+        return found->second;
+    }
+    const auto levels = m_catalog->textureLevels(texture, false);
+    std::optional<IVec2> size;
+    if (!levels.empty()) {
+        size = IVec2(static_cast<int>(levels[0].width()), static_cast<int>(levels[0].height()));
+    }
+    m_textureSizes.emplace(std::string(texture), size);
+    return size;
+}
+
+void MapView::remakeScene() {
+    m_scene->remake(m_mesh, [this](std::string_view texture, bool colorKey) {
+        return m_catalog->textureLevels(texture, colorKey);
+    });
+}
+
+void MapView::refreshIndoor(const data::IndoorMapFiles& map, std::span<const Vec3> vertices,
+                            std::span<const assets::TextureShift> shifts) {
+    if (!m_indoor) {
+        return;
+    }
+    m_indoor = map.geometry;
+    m_mesh = assets::buildIndoorMesh(
+        *m_indoor, vertices, [this](std::string_view texture) { return sizeOf(texture); },
+        &m_catalog->textureFrames(), shifts);
+    remakeScene();
+    m_lights = assets::indoorLights(*m_indoor);
+    const auto decorationLights = assets::spriteLights(m_sprites);
+    m_lights.insert(m_lights.end(), decorationLights.begin(), decorationLights.end());
+}
+
+void MapView::refreshOutdoor(const data::OutdoorMapFiles& map) {
+    if (m_indoor) {
+        return;
+    }
+    m_mesh = assets::buildOutdoorMesh(
+        map.geometry, m_catalog->tiles(), [this](std::string_view texture) { return sizeOf(texture); },
+        &m_catalog->textureFrames());
+    remakeScene();
+}
+
 void MapView::update(const Camera& camera, float aspect, float hour, std::span<const Vec3> vertices,
                      const MapViewOptions& options) {
     m_visible.clear(); // every sector

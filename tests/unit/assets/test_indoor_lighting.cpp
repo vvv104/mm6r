@@ -11,8 +11,8 @@ using mm6r::assets::shade;
 
 TEST_CASE("indoorLights takes the lights from the sector light lists") {
     mm6r::data::BlvMap map;
-    map.lights = {{.position = {10, 20, 30}, .unknown06 = 0, .brightness = 31, .radius = 256},
-                  {.position = {-5, 0, 7}, .unknown06 = 0, .brightness = 31, .radius = 64}};
+    map.lights = {{.position = {10, 20, 30}, .flags = 0, .brightness = 31, .radius = 256},
+                  {.position = {-5, 0, 7}, .flags = 0, .brightness = 31, .radius = 64}};
     map.sectors.resize(3);
     map.sectors[2].lights = {1, 0};
     const auto lights = mm6r::assets::indoorLights(map);
@@ -21,6 +21,8 @@ TEST_CASE("indoorLights takes the lights from the sector light lists") {
     CHECK(lights[0].radius == doctest::Approx(64.0f));
     CHECK(lights[0].sector == 2);
     CHECK(lights[1].brightness == doctest::Approx(31.0f));
+    map.lights[1].flags = mm6r::data::BlvLight::kOff;
+    CHECK(mm6r::assets::indoorLights(map).size() == 1);
 }
 
 TEST_CASE("shade darkens with depth up to the sector darkness") {

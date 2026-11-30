@@ -52,6 +52,7 @@ inline constexpr std::int32_t kOdmHeightScale = 32;
 struct OdmFace {
     // Not drawn: event triggers stepped on and invisible walls (05-rendering.md).
     static constexpr std::uint32_t kInvisible = 0x00002000;
+    static constexpr std::uint32_t kUntouchable = 0x20000000; // as BlvFace's
     // Clicking the face runs its event; stepping on it does (03-data-formats.md).
     static constexpr std::uint32_t kClickable = 0x02000000;
     static constexpr std::uint32_t kSteppedOn = 0x04000000;
@@ -80,6 +81,7 @@ struct OdmFace {
     std::string texture; // bitmaps.lod
 
     [[nodiscard]] bool invisible() const noexcept { return (attributes & kInvisible) != 0; }
+    [[nodiscard]] bool untouchable() const noexcept { return (attributes & kUntouchable) != 0; }
 };
 
 struct OdmModel {

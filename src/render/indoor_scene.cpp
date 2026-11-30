@@ -10,7 +10,10 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <map>
+#include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "shader_program.h"
@@ -34,7 +37,9 @@ struct GpuBatch {
     std::size_t vertexCount = 0;
     bgfx::IndexBufferHandle indices = BGFX_INVALID_HANDLE;
     bgfx::IndexBufferHandle lines = BGFX_INVALID_HANDLE;
-    std::vector<Texture> textures; // one per animation frame, or the still texture
+    std::vector<Texture> textures;  // one per animation frame, or the still texture
+    std::vector<std::string> names; // of the textures
+    bool colorKey = false;
     std::vector<data::TextureFrame> animation;
     std::vector<assets::SectorRange> sectors;
     std::size_t triangles = 0;
@@ -91,6 +96,19 @@ core::Result<std::unique_ptr<IndoorScene>> IndoorScene::create(const assets::Wor
     white.at(0, 0) = core::Rgba8{.r = 255, .g = 255, .b = 255, .a = 255};
     state->white = Texture(white, Texture::Filter::Point);
 
+    makeBatches(*state, mesh, loadTexture);
+    return std::unique_ptr<IndoorScene>(new IndoorScene(std::move(state)));
+}
+
+void IndoorScene::makeBatches(State& state, const assets::WorldMesh& mesh, const TextureLoader& loadTexture) {
+    // The textures of the mesh before.
+    std::multimap<std::pair<std::string, bool>, Texture> kept;
+    for (auto& batch : state.batches) {
+        for (std::size_t i = 0; i < batch.textures.size() && i < batch.names.size(); ++i) {
+            kept.emplace(std::pair(batch.names[i], batch.colorKey), std::move(batch.textures[i]));
+        }
+    }
+    destroyBatches(state);
     bgfx::VertexLayout layout;
     layout.begin()
         .add(bgfx::Attrib::Position, 3, bgfx::AttribType::Float)
@@ -107,13 +125,23 @@ core::Result<std::unique_ptr<IndoorScene>> IndoorScene::create(const assets::Wor
         GpuBatch gpu;
         gpu.source = b;
         gpu.vertexCount = batch.vertices.size();
+        gpu.colorKey = batch.colorKey;
         if (batch.animation.empty()) {
-            gpu.textures.push_back(loadBatchTexture(loadTexture, batch.texture, batch.colorKey));
+            gpu.names.push_back(batch.texture);
         } else {
             for (const auto& frame : batch.animation) {
-                gpu.textures.push_back(loadBatchTexture(loadTexture, frame.texture, batch.colorKey));
+                gpu.names.push_back(frame.texture);
             }
             gpu.animation = batch.animation;
+        }
+        for (const auto& name : gpu.names) {
+            const auto had = kept.find(std::pair(name, batch.colorKey));
+            if (had != kept.end()) {
+                gpu.textures.push_back(std::move(had->second));
+                kept.erase(had);
+            } else {
+                gpu.textures.push_back(loadBatchTexture(loadTexture, name, batch.colorKey));
+            }
         }
         if (!std::ranges::all_of(gpu.textures, &Texture::valid)) {
             continue;
@@ -128,7 +156,7 @@ core::Result<std::unique_ptr<IndoorScene>> IndoorScene::create(const assets::Wor
         gpu.water = batch.water;
         gpu.terrain = batch.terrain;
         gpu.triangles = batch.indices.size() / 3;
-        state->batches.push_back(std::move(gpu));
+        state.batches.push_back(std::move(gpu));
     }
 
     // Untextured points, for the debug overlays.
@@ -142,14 +170,36 @@ core::Result<std::unique_ptr<IndoorScene>> IndoorScene::create(const assets::Wor
             bgfx::copy(points.data(), static_cast<u32>(points.size() * sizeof(assets::WorldVertex))), layout);
     };
     if (!mesh.portalLines.empty()) {
-        state->portals = pointBuffer(mesh.portalLines);
-        state->portalVertices = static_cast<u32>(mesh.portalLines.size());
+        state.portals = pointBuffer(mesh.portalLines);
+        state.portalVertices = static_cast<u32>(mesh.portalLines.size());
     }
     if (!mesh.invisibleTriangles.empty()) {
-        state->invisible = pointBuffer(mesh.invisibleTriangles);
-        state->invisibleVertices = static_cast<u32>(mesh.invisibleTriangles.size());
+        state.invisible = pointBuffer(mesh.invisibleTriangles);
+        state.invisibleVertices = static_cast<u32>(mesh.invisibleTriangles.size());
     }
-    return std::unique_ptr<IndoorScene>(new IndoorScene(std::move(state)));
+}
+
+void IndoorScene::destroyBatches(State& state) {
+    for (auto& batch : state.batches) {
+        bgfx::destroy(batch.vertices);
+        bgfx::destroy(batch.indices);
+        bgfx::destroy(batch.lines);
+    }
+    state.batches.clear();
+    if (bgfx::isValid(state.portals)) {
+        bgfx::destroy(state.portals);
+        state.portals = BGFX_INVALID_HANDLE;
+    }
+    state.portalVertices = 0;
+    if (bgfx::isValid(state.invisible)) {
+        bgfx::destroy(state.invisible);
+        state.invisible = BGFX_INVALID_HANDLE;
+    }
+    state.invisibleVertices = 0;
+}
+
+void IndoorScene::remake(const assets::WorldMesh& mesh, const TextureLoader& loadTexture) {
+    makeBatches(*m_state, mesh, loadTexture);
 }
 
 void IndoorScene::updateVertices(const assets::WorldMesh& mesh, std::span<const std::size_t> batches) {
@@ -168,17 +218,7 @@ void IndoorScene::updateVertices(const assets::WorldMesh& mesh, std::span<const 
 }
 
 IndoorScene::~IndoorScene() {
-    for (auto& batch : m_state->batches) {
-        bgfx::destroy(batch.vertices);
-        bgfx::destroy(batch.indices);
-        bgfx::destroy(batch.lines);
-    }
-    if (bgfx::isValid(m_state->portals)) {
-        bgfx::destroy(m_state->portals);
-    }
-    if (bgfx::isValid(m_state->invisible)) {
-        bgfx::destroy(m_state->invisible);
-    }
+    destroyBatches(*m_state);
     bgfx::destroy(m_state->uvOffset);
     bgfx::destroy(m_state->color);
     bgfx::destroy(m_state->sampler);

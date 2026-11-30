@@ -60,6 +60,9 @@ public:
 
     static core::Result<std::unique_ptr<IndoorScene>> create(const assets::WorldMesh& mesh,
                                                              const TextureLoader& loadTexture);
+    // The scene of another mesh of the same map (faces changed): its
+    // textures, where it has them, are those of this one, not loaded again.
+    void remake(const assets::WorldMesh& mesh, const TextureLoader& loadTexture);
     ~IndoorScene();
 
     IndoorScene(const IndoorScene&) = delete;
@@ -83,6 +86,9 @@ private:
     struct State;
 
     explicit IndoorScene(std::unique_ptr<State> state);
+    // The batches of `mesh`, their textures out of `state` or loaded.
+    static void makeBatches(State& state, const assets::WorldMesh& mesh, const TextureLoader& loadTexture);
+    static void destroyBatches(State& state);
 
     std::unique_ptr<State> m_state;
 };

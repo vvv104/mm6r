@@ -105,6 +105,9 @@ Collider Collider::outdoor(const data::OdmMap& map, const data::DecorationList& 
     std::vector<Vec3> points;
     for (const auto& model : map.models) {
         for (const auto& face : model.faces) {
+            if (face.untouchable()) {
+                continue;
+            }
             points.clear();
             for (const std::uint16_t id : face.vertices) {
                 if (id < model.vertices.size()) {
@@ -133,7 +136,7 @@ Collider Collider::indoor(const data::BlvMap& map, std::span<const Vec3> vertice
     std::vector<Vec3> points;
     for (std::size_t f = 0; f < map.faces.size(); ++f) {
         const auto& face = map.faces[f];
-        if (face.portal()) {
+        if (face.portal() || face.untouchable()) {
             continue;
         }
         points.clear();

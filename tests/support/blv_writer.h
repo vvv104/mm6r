@@ -208,7 +208,7 @@ inline std::vector<std::byte> writeBlv(const data::BlvMap& map) {
         for (const auto p : light.position) {
             out.put(p);
         }
-        out.put(light.unknown06);
+        out.put(light.flags);
         out.put(light.brightness);
         out.put(light.radius);
     }

@@ -78,6 +78,8 @@ struct BlvFace {
     static constexpr std::uint32_t kPortal = 0x00000001;
     // Not drawn: event triggers stepped on and invisible walls (05-rendering.md).
     static constexpr std::uint32_t kInvisible = 0x00002000;
+    // Walked through (read from the exe: the searches for floors, ceilings and walls skip it).
+    static constexpr std::uint32_t kUntouchable = 0x20000000;
     // The texture moves with the door that moves some of the face's vertices
     // (the leaf of a door, not its frame); observed on the doors of every
     // indoor map, the sliding leaves of Goblinwatch's coded gate among them
@@ -108,6 +110,7 @@ struct BlvFace {
 
     [[nodiscard]] bool portal() const noexcept { return (attributes & kPortal) != 0; }
     [[nodiscard]] bool invisible() const noexcept { return (attributes & kInvisible) != 0; }
+    [[nodiscard]] bool untouchable() const noexcept { return (attributes & kUntouchable) != 0; }
 };
 
 struct BlvFaceExtra {
@@ -155,9 +158,10 @@ struct BlvDecoration {
 
 struct BlvLight {
     std::array<std::int16_t, 3> position{};
-    std::int16_t unknown06 = 0;  // 0, or 8 in a few maps
-    std::int16_t brightness = 0; // 31; -31 once (open-questions.md)
-    std::int16_t radius = 0;     // map units
+    static constexpr std::int16_t kOff = 8; // gives no light (read from the exe)
+    std::int16_t flags = 0;                 // 0, or kOff in a few maps
+    std::int16_t brightness = 0;            // 31; -31 once (open-questions.md)
+    std::int16_t radius = 0;                // map units
 };
 
 struct BlvBspNode {

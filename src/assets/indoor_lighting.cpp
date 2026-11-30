@@ -14,6 +14,9 @@ std::vector<PointLight> indoorLights(const data::BlvMap& map) {
                 continue;
             }
             const auto& light = map.lights[id];
+            if ((light.flags & data::BlvLight::kOff) != 0) {
+                continue;
+            }
             lights.push_back({.position = Vec3(static_cast<float>(light.position[0]),
                                                static_cast<float>(light.position[1]),
                                                static_cast<float>(light.position[2])),

@@ -1688,6 +1688,48 @@ TEST_CASE("World: events ask the date, count days, and put people with the party
     CHECK(world.roster().reputation == -194);
 }
 
+TEST_CASE("World: events change the textures, bits and lights of a map; the bits are kept") {
+    using mm6r::data::BlvFace;
+    using mm6r::data::EvtOp;
+    FakeMaps maps;
+    maps.indoorMap = doorRoom(0);
+    maps.indoorMap.geometry.lights.resize(1);
+    std::vector<std::byte> bytes;
+    addRecord(bytes, 20, 0, EvtOp::SetTexture, {0, 0, 0, 0, 'l', 'a', 'v', 'a', 0});
+    addRecord(bytes, 21, 0, EvtOp::SetFaceBit, {0, 0, 0, 0, 0, 0x20, 0, 0x20, 1}); // invisible, untouchable
+    addRecord(bytes, 22, 0, EvtOp::SetLight, {0, 0, 0, 0, 0});
+    addRecord(bytes, 23, 0, EvtOp::SetLight, {0, 0, 0, 0, 1});
+    addRecord(bytes, 24, 0, EvtOp::SetTexture, {9, 0, 0, 0, 'x', 0}); // no such face
+    maps.scripts.emplace_back(
+        "d01", mm6r::game::MapScript{.events = mm6r::data::EvtScript::parse(bytes, "d01.evt").value(),
+                                     .strings = {}});
+    World world(maps, kTravel);
+    REQUIRE(world.enter("d01.blv", {}).ok());
+    const auto face = [&world]() -> const BlvFace& { return world.indoor()->geometry.faces[0]; };
+    auto changes = world.faceChanges();
+    world.runEvent(20);
+    CHECK(face().texture == "lava");
+    CHECK(world.faceChanges() == ++changes);
+    world.runEvent(20);
+    CHECK(world.faceChanges() == changes); // already so
+    world.runEvent(24);
+    CHECK(world.faceChanges() == changes);
+    CHECK_FALSE(face().invisible());
+    world.runEvent(21);
+    CHECK(face().invisible());
+    CHECK(face().untouchable());
+    CHECK(world.faceChanges() == ++changes);
+    world.runEvent(22);
+    CHECK((world.indoor()->geometry.lights[0].flags & mm6r::data::BlvLight::kOff) != 0);
+    world.runEvent(23);
+    CHECK((world.indoor()->geometry.lights[0].flags & mm6r::data::BlvLight::kOff) == 0);
+    // Away and back: the bits as they were left, the texture the map's.
+    REQUIRE(world.enter("oute3.odm", {}).ok());
+    REQUIRE(world.enter("d01.blv", {}).ok());
+    CHECK(face().untouchable());
+    CHECK(face().texture.empty());
+}
+
 TEST_CASE("World throws an item from the hand: it flies, comes to rest and lies as it was") {
     FakeMaps maps;
     maps.itemTable = mm6r::data::ItemTable::parse(

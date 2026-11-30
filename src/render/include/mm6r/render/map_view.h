@@ -60,6 +60,13 @@ public:
     void moveFaces(std::span<const Vec3> vertices, std::span<const std::size_t> faces,
                    std::span<const assets::TextureShift> shifts);
 
+    // The map's faces and lights changed by events: drawn as they are now,
+    // indoors with the vertices at `vertices` and the textures of `shifts` as
+    // for moveFaces. Between Renderer::beginFrame and endFrame.
+    void refreshIndoor(const data::IndoorMapFiles& map, std::span<const Vec3> vertices,
+                       std::span<const assets::TextureShift> shifts);
+    void refreshOutdoor(const data::OutdoorMapFiles& map);
+
     // The objects lying on the map (the items on the ground) from now on,
     // drawn with its decorations and monsters.
     void setObjects(std::span<const assets::ObjectSprite> objects);
@@ -114,6 +121,9 @@ private:
     explicit MapView(const assets::AssetCatalog& catalog) : m_catalog(&catalog) {}
 
     [[nodiscard]] IndoorLighting lighting(float hour, bool enabled) const;
+    // The size of a texture, looked up once.
+    std::optional<IVec2> sizeOf(std::string_view texture);
+    void remakeScene();
 
     const assets::AssetCatalog* m_catalog;
     std::unique_ptr<IndoorScene> m_scene;

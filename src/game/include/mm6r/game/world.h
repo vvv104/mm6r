@@ -172,6 +172,9 @@ public:
     // The current map, or nullptr when it is of the other kind (or none).
     [[nodiscard]] const data::OutdoorMapFiles* outdoor() const noexcept;
     [[nodiscard]] const data::IndoorMapFiles* indoor() const noexcept;
+    // How many times events changed the map's faces or lights (SetTexture,
+    // SetFaceBit, SetLight: the map as indoor() and outdoor() give it).
+    [[nodiscard]] std::uint32_t faceChanges() const noexcept { return m_faceChanges; }
 
     // What the party collides with on the current map, and the terrain tiles
     // of the map source.
@@ -604,6 +607,21 @@ private:
     void run(const MapScript& script, std::uint16_t event, std::size_t first = 0,
              std::optional<std::string> typed = std::nullopt);
 
+    // Events on the map's faces (read from the exe): `model` the model of an
+    // outdoor map, none indoors, `face` none for all its faces; off the map
+    // nothing happens. The bits are kept while the party is away, as a save
+    // keeps them, till the map is made anew; the textures are not.
+    using FacePlace = std::pair<std::int32_t, std::int32_t>; // the model (-1 indoors), the face
+    template <typename Change>
+    void changeFaces(std::optional<std::uint32_t> model, std::optional<std::uint32_t> face,
+                     const Change& change);
+    void setTexture(std::optional<std::uint32_t> model, std::uint32_t face, const std::string& texture);
+    void setFaceBits(std::optional<std::uint32_t> model, std::optional<std::uint32_t> face,
+                     std::uint32_t bits, bool on);
+    void setLight(std::uint32_t light, bool on);
+    void buildCollider();
+    // Whether the refill days of map `file` have passed since it was last made.
+    [[nodiscard]] bool refillDue(const std::string& file) const;
     // The event waits with `prompt`, to go on from its record `next`.
     void waitFor(Prompt prompt, const MapScript& script, std::uint16_t event, std::size_t next);
     // Speaks with `npc` (SpeakNpc), if they live somewhere; and whoever they are.
@@ -686,6 +704,8 @@ private:
         std::size_t next = 0;
     };
     std::optional<Waiting> m_prompt;
+    std::uint32_t m_faceChanges = 0;
+    std::map<std::string, std::map<FacePlace, std::uint32_t>, std::less<>> m_faceBits; // by map file
     std::map<int, rules::ItemKind> m_itemKinds;
     std::function<int()> m_reputation;
     std::vector<std::pair<std::size_t, int>> m_madeFaces;

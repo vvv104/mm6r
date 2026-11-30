@@ -403,6 +403,7 @@ private:
     std::uint32_t m_shownGround = 0;                   // World::groundChanges of the items drawn
     std::uint32_t m_shownMonsters = 0;                 // World::monsterChanges of the monsters drawn
     std::uint32_t m_shownDecorations = 0;              // World::decorationChanges of the decorations drawn
+    std::uint32_t m_shownFaces = 0;                    // World::faceChanges as shown
     ContentColours m_contentColours;                   // ui/content_colours.json
     SpellBookLayout m_spellBook;                       // ui/spell_book.json
     std::map<std::size_t, std::size_t> m_spellSchools; // the school each character's spellbook is open at

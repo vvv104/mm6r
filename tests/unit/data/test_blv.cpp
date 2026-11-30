@@ -22,7 +22,11 @@ namespace {
 BlvMap sampleMap() {
     BlvMap map;
     map.doorDataSize = 0;
-    map.vertices = {{0, 0, 0}, {512, 0, 0}, {512, 512, 0}, {0, 512, 0}, {0, 0, 256}};
+    map.vertices = {{.x = 0, .y = 0, .z = 0},
+                    {.x = 512, .y = 0, .z = 0},
+                    {.x = 512, .y = 512, .z = 0},
+                    {.x = 0, .y = 512, .z = 0},
+                    {.x = 0, .y = 0, .z = 256}};
 
     BlvFace floor;
     floor.normal = {0, 0, 0x10000};
@@ -86,7 +90,7 @@ BlvMap sampleMap() {
                                .rotation = 512,
                                .unknown14 = {256, 0, 0, 5},
                                .name = "Torch01"});
-    map.lights.push_back({.position = {10, 20, 30}, .unknown06 = 0, .brightness = 31, .radius = 256});
+    map.lights.push_back({.position = {10, 20, 30}, .flags = 0, .brightness = 31, .radius = 256});
     map.bspNodes.push_back({.front = -1, .back = -1, .coplanarOffset = 0, .coplanarCount = 2});
     map.spawns.push_back(
         {.position = {-2560, 5416, 224}, .radius = 32, .kind = 3, .index = 2, .attributes = 0});

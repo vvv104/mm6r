@@ -55,7 +55,7 @@ TEST_CASE("data: every BLV of games.lod parses" * doctest::skip(!mm6r::test::has
             CHECK(sector.darkness <= 31);
         }
         for (const auto& light : map.value().lights) {
-            CHECK((light.unknown06 == 0 || light.unknown06 == 8));
+            CHECK((light.flags == 0 || light.flags == 8));
             CHECK((light.brightness == 31 || light.brightness == -31)); // -31 once, in d10
             CHECK(light.radius > 0);
         }

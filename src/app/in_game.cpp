@@ -2810,6 +2810,7 @@ core::Result<void> InGame::showMap() {
     m_shownDecorations = m_world.decorationChanges();
     m_mapSeconds = 0.0;
     m_shownLoads = m_world.mapLoads();
+    m_shownFaces = m_world.faceChanges();
     m_message.clear();
     m_messageSeconds = 0.0f;
     m_previous = m_world.party();
@@ -5131,6 +5132,19 @@ core::Result<void> InGame::update(float seconds) {
     if (m_world.monsterChanges() != m_shownMonsters) {
         m_view->hideMonsters(m_world.goneMonsters());
         m_shownMonsters = m_world.monsterChanges();
+    }
+    // Faces and lights an event changed.
+    if (m_world.faceChanges() != m_shownFaces) {
+        if (const auto* land = m_world.outdoor()) {
+            m_view->refreshOutdoor(*land);
+        } else if (const auto* map = m_world.indoor(); map != nullptr && m_world.doors() != nullptr) {
+            std::vector<assets::TextureShift> shifts;
+            for (const auto& moved : m_world.doors()->textureShifts()) {
+                shifts.push_back({.face = moved.face, .shift = moved.shift});
+            }
+            m_view->refreshIndoor(*map, vertices, shifts);
+        }
+        m_shownFaces = m_world.faceChanges();
     }
     // A decoration taken away (a sack) leaves the map.
     if (m_world.decorationChanges() != m_shownDecorations) {

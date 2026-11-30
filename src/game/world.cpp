@@ -97,6 +97,15 @@ std::string withValue(std::string_view text, std::string_view value) {
     return out;
 }
 
+// The name a record ends with, from its argument byte `first`.
+std::string nameAt(const data::EvtStep& step, std::size_t first) {
+    std::string name;
+    for (std::size_t i = first; i < step.args.size() && step.args[i] != std::byte{0}; ++i) {
+        name.push_back(static_cast<char>(step.args[i]));
+    }
+    return name;
+}
+
 // The states of SetDoorState (assumed from the scripts, open-questions.md).
 constexpr std::uint8_t kDoorClose = 0;
 constexpr std::uint8_t kDoorOpen = 1;
@@ -134,6 +143,41 @@ public:
         case data::EvtOp::ShowMessage:
             m_shown = string(uint32At(step, 0));
             show(uint32At(step, 0));
+            break;
+        case data::EvtOp::SetTexture:
+            // u32 the face, its texture (read from the exe).
+            if (step.args.size() > 4) {
+                m_world->setTexture(std::nullopt, uint32At(step, 0), nameAt(step, 4));
+            }
+            break;
+        case data::EvtOp::SetTextureOutdoors:
+            // u32 the model, u32 the face, its texture.
+            if (step.args.size() > 8) {
+                m_world->setTexture(uint32At(step, 0), uint32At(step, 4), nameAt(step, 8));
+            }
+            break;
+        case data::EvtOp::SetFaceBit:
+            // u32 the face, u32 the bits, u8 whether set.
+            if (step.args.size() == 9) {
+                m_world->setFaceBits(std::nullopt, uint32At(step, 0), uint32At(step, 4),
+                                     step.args[8] != std::byte{0});
+            }
+            break;
+        case data::EvtOp::SetFaceBitOutdoors:
+            // u32 the model, u32 the face (all ones: every one), u32 the bits, u8 whether set.
+            if (step.args.size() == 13) {
+                constexpr std::uint32_t kEveryFace = 0xFFFFFFFFU;
+                const auto face = uint32At(step, 4);
+                m_world->setFaceBits(uint32At(step, 0),
+                                     face == kEveryFace ? std::nullopt : std::optional(face),
+                                     uint32At(step, 8), step.args[12] != std::byte{0});
+            }
+            break;
+        case data::EvtOp::SetLight:
+            // u32 the light, u8 whether it gives light.
+            if (step.args.size() == 5) {
+                m_world->setLight(uint32At(step, 0), step.args[4] != std::byte{0});
+            }
             break;
         case data::EvtOp::WaitForKey:
             m_waits = true;
@@ -190,11 +234,8 @@ public:
         case data::EvtOp::SetSprite:
             // u32 the decoration, u8 shown, the name of its kind (read from the exe).
             if (step.args.size() >= 5) {
-                std::string kind;
-                for (std::size_t i = 5; i < step.args.size() && step.args[i] != std::byte{0}; ++i) {
-                    kind.push_back(static_cast<char>(step.args[i]));
-                }
-                m_world->setDecorationSprite(uint32At(step, 0), step.args[4] != std::byte{0}, kind);
+                m_world->setDecorationSprite(uint32At(step, 0), step.args[4] != std::byte{0},
+                                             nameAt(step, 5));
             }
             break;
         case data::EvtOp::MoveNpc:
@@ -670,8 +711,6 @@ Result<void> World::load(std::string_view file, std::optional<Placement> placeme
                 return core::makeError("the map has no party start", std::string(file));
             }
         }
-        m_collider =
-            Collider::outdoor(map.value().geometry, m_maps->decorations(), map.value().state.monsters);
         m_modelBoxes.clear();
         for (const auto& model : map.value().geometry.models) {
             Vec3 low(std::numeric_limits<float>::max());
@@ -696,12 +735,21 @@ Result<void> World::load(std::string_view file, std::optional<Placement> placeme
                 return core::makeError("the map has no party start", std::string(file));
             }
         }
-        const auto& indoor = map.value();
-        m_doors.emplace(indoor.geometry, indoor.state);
-        m_collider = Collider::indoor(indoor.geometry, m_doors->vertices(), m_maps->decorations(),
-                                      indoor.state.monsters);
+        m_doors.emplace(map.value().geometry, map.value().state);
         m_map = std::move(map).value();
     }
+    // The faces as events left them, unless the map is to be made anew.
+    if (refillDue(lower)) {
+        m_faceBits.erase(lower);
+    } else if (const auto kept = m_faceBits.find(lower); kept != m_faceBits.end()) {
+        for (const auto& [place, bits] : kept->second) {
+            const auto& [model, face] = place;
+            changeFaces(model < 0 ? std::nullopt : std::optional(static_cast<std::uint32_t>(model)),
+                        static_cast<std::uint32_t>(face),
+                        [bits = bits](auto& changed, FacePlace /*at*/) { changed.attributes = bits; });
+        }
+    }
+    buildCollider();
     // The time the party leaves a map is kept with it (read from the exe).
     if (!m_file.empty()) {
         m_lastVisits[m_file] = m_clock.ticks();
@@ -743,13 +791,9 @@ Result<void> World::load(std::string_view file, std::optional<Placement> placeme
     // Its event variables as the party left them, new on a first visit, and
     // new again once its refill days have passed since it was last made new
     // (read from the exe: counted in whole days, the first day 1).
-    const auto today = m_clock.day() + 1;
-    const auto refilled = m_refilledOn.find(m_file);
-    const auto days = m_refillDays ? m_refillDays(m_file) : std::nullopt;
-    if (refilled == m_refilledOn.end() ||
-        (days && *days > 0 && today - refilled->second >= static_cast<std::uint64_t>(*days))) {
+    if (refillDue(m_file)) {
         m_mapVariables.erase(m_file);
-        m_refilledOn[m_file] = today;
+        m_refilledOn[m_file] = m_clock.day() + 1;
     }
     const bool fresh = !m_mapVariables.contains(m_file);
     variablesHere();
@@ -1885,7 +1929,7 @@ std::optional<World::SteppedOn> World::steppedOn() const {
         const auto vertices = m_doors->vertices();
         for (std::size_t f = 0; f < geometry.faces.size(); ++f) {
             const auto& face = geometry.faces[f];
-            if (face.portal()) {
+            if (face.portal() || face.untouchable()) {
                 continue;
             }
             points.clear();
@@ -1969,6 +2013,82 @@ void World::run(const MapScript& script, std::uint16_t event, std::size_t first,
         return;
     }
     (void)moveParty(*std::exchange(m_move, std::nullopt));
+}
+
+bool World::refillDue(const std::string& file) const {
+    const auto today = m_clock.day() + 1;
+    const auto refilled = m_refilledOn.find(file);
+    const auto days = m_refillDays ? m_refillDays(file) : std::nullopt;
+    return refilled == m_refilledOn.end() ||
+           (days && *days > 0 && today - refilled->second >= static_cast<std::uint64_t>(*days));
+}
+
+void World::buildCollider() {
+    if (const auto* land = outdoor()) {
+        m_collider = Collider::outdoor(land->geometry, m_maps->decorations(), land->state.monsters);
+    } else if (const auto* map = indoor(); map != nullptr && m_doors) {
+        m_collider =
+            Collider::indoor(map->geometry, m_doors->vertices(), m_maps->decorations(), map->state.monsters);
+    }
+}
+
+template <typename Change>
+void World::changeFaces(std::optional<std::uint32_t> model, std::optional<std::uint32_t> face,
+                        const Change& change) {
+    const auto each = [&](auto& faces, std::int32_t of) {
+        for (std::size_t f = 0; f < faces.size(); ++f) {
+            if (!face || *face == f) {
+                change(faces[f], FacePlace{of, static_cast<std::int32_t>(f)});
+            }
+        }
+    };
+    if (auto* map = std::get_if<data::IndoorMapFiles>(&m_map); map != nullptr && !model) {
+        each(map->geometry.faces, -1);
+    } else if (auto* land = std::get_if<data::OutdoorMapFiles>(&m_map);
+               land != nullptr && model && *model < land->geometry.models.size()) {
+        each(land->geometry.models[*model].faces, static_cast<std::int32_t>(*model));
+    }
+}
+
+void World::setTexture(std::optional<std::uint32_t> model, std::uint32_t face, const std::string& texture) {
+    changeFaces(model, face, [&](auto& changed, FacePlace /*at*/) {
+        if (changed.texture != texture) {
+            changed.texture = texture;
+            ++m_faceChanges;
+        }
+    });
+}
+
+void World::setFaceBits(std::optional<std::uint32_t> model, std::optional<std::uint32_t> face,
+                        std::uint32_t bits, bool on) {
+    bool solid = false;
+    changeFaces(model, face, [&](auto& changed, FacePlace at) {
+        const auto now = on ? changed.attributes | bits : changed.attributes & ~bits;
+        if (now == changed.attributes) {
+            return;
+        }
+        solid = solid || ((now ^ changed.attributes) & data::BlvFace::kUntouchable) != 0;
+        changed.attributes = now;
+        m_faceBits[m_file][at] = now;
+        ++m_faceChanges;
+    });
+    if (solid) {
+        buildCollider();
+    }
+}
+
+void World::setLight(std::uint32_t light, bool on) {
+    auto* map = std::get_if<data::IndoorMapFiles>(&m_map);
+    if (map == nullptr || light >= map->geometry.lights.size()) {
+        return;
+    }
+    auto& flags = map->geometry.lights[light].flags;
+    const auto now =
+        static_cast<std::int16_t>(on ? flags & ~data::BlvLight::kOff : flags | data::BlvLight::kOff);
+    if (now != flags) {
+        flags = now;
+        ++m_faceChanges;
+    }
 }
 
 void World::waitFor(Prompt prompt, const MapScript& script, std::uint16_t event, std::size_t next) {
