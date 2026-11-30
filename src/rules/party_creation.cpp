@@ -92,6 +92,11 @@ void carry(Character& character, const CharacterItem& item, ItemShape shape) {
     }
 }
 
+// The picks in the order of the skills, the free ones last.
+void orderPicks(std::vector<int>& picks) {
+    std::ranges::sort(picks, {}, [](int pick) { return std::pair(pick < 0, pick); });
+}
+
 } // namespace
 
 Result<PartyCreationRules> parsePartyCreation(std::string_view json, std::string_view source) {
@@ -144,6 +149,11 @@ Result<PartyCreationRules> parsePartyCreation(std::string_view json, std::string
     for (const auto& face : *faces) {
         out.faces.push_back(face.get<std::string>());
     }
+    const auto women = entry->find("womenFrom");
+    if (women == entry->end() || !women->is_number_unsigned()) {
+        return makeError("a whole number is required", at("womenFrom"));
+    }
+    out.womenFrom = women->get<int>();
     const auto icons = entry->find("classIcons");
     if (icons == entry->end() || !icons->is_array() ||
         !std::ranges::all_of(*icons, [](const nlohmann::json& i) { return i.is_string(); })) {
@@ -278,12 +288,25 @@ void PartyCreation::setClass(std::size_t character, std::size_t line) {
     c.picks.assign(static_cast<std::size_t>(std::max(0, m_creation.picks)), -1);
 }
 
-void PartyCreation::setFace(std::size_t character, int face) {
-    m_characters.at(character).face = face;
+int PartyCreation::sexOf(int face) const noexcept {
+    return face >= m_creation.womenFrom ? 1 : 0;
+}
+
+void PartyCreation::setFace(std::size_t character, int face,
+                            const std::function<std::string(int sex)>& name) {
+    auto& c = m_characters.at(character);
+    c.face = face;
+    if (!c.named && name) {
+        if (auto given = name(sexOf(face)); !given.empty()) {
+            c.name = std::move(given);
+        }
+    }
 }
 
 void PartyCreation::setName(std::size_t character, std::string name) {
-    m_characters.at(character).name = std::move(name);
+    auto& c = m_characters.at(character);
+    c.name = std::move(name);
+    c.named = true;
 }
 
 std::vector<std::size_t> PartyCreation::startSkills(std::size_t character) const {
@@ -321,6 +344,7 @@ bool PartyCreation::pick(std::size_t character, std::size_t skill) {
         return false;
     }
     *free = asIndex;
+    orderPicks(c.picks);
     return true;
 }
 
@@ -337,6 +361,7 @@ void PartyCreation::unpick(std::size_t character, std::size_t slot) {
     auto& picks = m_characters.at(character).picks;
     if (slot < picks.size()) {
         picks[slot] = -1;
+        orderPicks(picks);
     }
 }
 
@@ -361,6 +386,7 @@ std::array<Character, 4> PartyCreation::make(int year, const Random& random, con
         auto& c = out[i];
         c.name = made.name;
         c.face = static_cast<std::uint8_t>(made.face);
+        c.sex = static_cast<std::uint8_t>(sexOf(made.face));
         c.classLine = made.classLine;
         c.statistics = made.statistics;
         c.skills.resize(m_rules->skills.size());

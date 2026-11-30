@@ -50,9 +50,13 @@ public:
     void drawNote(render::Canvas& canvas, IVec2 viewport, Vec2 pointer, std::string_view text);
     // The card of a character of the party where the exe puts it.
     void drawCharacter(render::Canvas& canvas, IVec2 viewport, const ui::CharacterCard& card);
+    // A text in the middle of a window at `at` of the exe's 640 x 480, `width`
+    // wide, as high as its lines and its frame (at least 64).
+    void drawMessage(render::Canvas& canvas, IVec2 viewport, Vec2 at, float width, std::string_view text);
     // What a label of the character window tells, below the pointer (above it
-    // where it would leave the screen).
-    void drawLabel(render::Canvas& canvas, IVec2 viewport, Vec2 pointer, const ui::LabelInfo& info);
+    // where it would leave the screen), or at `top` of the exe's 480.
+    void drawLabel(render::Canvas& canvas, IVec2 viewport, Vec2 pointer, const ui::LabelInfo& info,
+                   std::optional<float> top = std::nullopt);
     // The card of a monster by the pointer, where the exe puts it.
     void drawMonster(render::Canvas& canvas, IVec2 viewport, Vec2 pointer, const MonsterCard& card);
     // A message scroll read, as the exe shows it: at the top left of its
@@ -74,6 +78,11 @@ private:
     // that would leave the screen at a side below the pointer, at the bottom
     // above it (the exe's).
     [[nodiscard]] static Vec2 placed(Vec2 mouse, Vec2 screen, Vec2 size, float top);
+
+    // A window of `text` with its top left at `at` (the original's pixels).
+    void drawText(render::Canvas& canvas, Vec2 at, Vec2 size, float scale, std::string_view text);
+    // The size of a window of `text`, `width` wide.
+    [[nodiscard]] Vec2 textWindow(float width, std::string_view text) const;
 
     const render::Texture* icon(const std::string& name);
     // A sprite of sprites.lod in a palette (0: its own), mirrored or not.

@@ -118,19 +118,16 @@ Vec2 InfoPopup::placed(Vec2 mouse, Vec2 screen, Vec2 size, float top) {
     return at;
 }
 
-void InfoPopup::drawNote(render::Canvas& canvas, IVec2 viewport, Vec2 pointer, std::string_view text) {
-    const float scale = static_cast<float>(viewport.y) / kFrameHeight;
-    if (scale <= 0.0f) {
-        return;
-    }
-    const Vec2 screen(static_cast<float>(viewport.x) / scale, kFrameHeight);
-    const float inside = kItemWidth - (2.0f * kInside);
-    const float textHeight = height(m_text, text, inside);
-    const float boxHeight = std::max(textHeight + (2.0f * kInside), kLeastHeight);
-    const Vec2 at = placed(pointer / scale, screen, {kItemWidth, boxHeight}, kItemTop);
-    drawFrame(canvas, at, {kItemWidth, boxHeight}, scale);
+Vec2 InfoPopup::textWindow(float width, std::string_view text) const {
+    const float textHeight = height(m_text, text, width - (2.0f * kInside));
+    return {width, std::max(textHeight + (2.0f * kInside), kLeastHeight)};
+}
+
+void InfoPopup::drawText(render::Canvas& canvas, Vec2 at, Vec2 size, float scale, std::string_view text) {
+    const float inside = size.x - (2.0f * kInside);
+    drawFrame(canvas, at, size, scale);
     // Each line in the middle of the inside, the lines in the middle of its height.
-    float y = at.y + std::floor((boxHeight - textHeight) / 2.0f);
+    float y = at.y + std::floor((size.y - height(m_text, text, inside)) / 2.0f);
     const auto step = static_cast<float>(m_text.atlas.height() - kLineLess);
     for (const auto line : m_text.atlas.wrap(text, inside, 1.0f)) {
         const float width = m_text.atlas.width(line, 1.0f);
@@ -138,6 +135,26 @@ void InfoPopup::drawNote(render::Canvas& canvas, IVec2 viewport, Vec2 pointer, s
               kTextInk);
         y += step;
     }
+}
+
+void InfoPopup::drawNote(render::Canvas& canvas, IVec2 viewport, Vec2 pointer, std::string_view text) {
+    const float scale = static_cast<float>(viewport.y) / kFrameHeight;
+    if (scale <= 0.0f) {
+        return;
+    }
+    const Vec2 screen(static_cast<float>(viewport.x) / scale, kFrameHeight);
+    const Vec2 size = textWindow(kItemWidth, text);
+    drawText(canvas, placed(pointer / scale, screen, size, kItemTop), size, scale, text);
+}
+
+void InfoPopup::drawMessage(render::Canvas& canvas, IVec2 viewport, Vec2 at, float width,
+                            std::string_view text) {
+    const float scale = static_cast<float>(viewport.y) / kFrameHeight;
+    if (scale <= 0.0f) {
+        return;
+    }
+    const float frameLeft = std::floor(((static_cast<float>(viewport.x) / scale) - kFrameWidth) / 2.0f);
+    drawText(canvas, at + Vec2(frameLeft, 0.0f), textWindow(width, text), scale, text);
 }
 
 void InfoPopup::drawScroll(render::Canvas& canvas, IVec2 viewport, std::string_view title,
@@ -227,7 +244,8 @@ void InfoPopup::drawCharacter(render::Canvas& canvas, IVec2 viewport, const ui::
     }
 }
 
-void InfoPopup::drawLabel(render::Canvas& canvas, IVec2 viewport, Vec2 pointer, const ui::LabelInfo& info) {
+void InfoPopup::drawLabel(render::Canvas& canvas, IVec2 viewport, Vec2 pointer, const ui::LabelInfo& info,
+                          std::optional<float> top) {
     const float scale = static_cast<float>(viewport.y) / kFrameHeight;
     if (scale <= 0.0f) {
         return;
@@ -252,7 +270,7 @@ void InfoPopup::drawLabel(render::Canvas& canvas, IVec2 viewport, Vec2 pointer, 
     }
     const auto lucida = static_cast<float>(m_text.atlas.height());
     const Vec2 size(kItemWidth, textHeight + (2.0f * kInside) + (2.0f * lucida));
-    Vec2 at(frameLeft + kLabelX, mouse.y + kFromPointer);
+    Vec2 at(frameLeft + kLabelX, top.value_or(mouse.y + kFromPointer));
     if (at.y + size.y > kFrameHeight) {
         at.y = mouse.y - size.y - kFromPointer;
     }

@@ -59,4 +59,10 @@ struct LabelInfoSource {
 [[nodiscard]] std::optional<LabelInfo> labelInfo(std::string_view command, const rules::Character& character,
                                                  const Bindings& bindings, const LabelInfoSource& source);
 
+// The info of what is pointed at on the creation screen (CreationScreen::inspected, read from the exe):
+//   stat.<n>                  a statistic: its name and the body of STATS.TXT
+//   class.<line>              the first tier of a class, as info.class
+//   skill.<n>                 a skill of the rules, its description; with ".masteries" those too
+[[nodiscard]] std::optional<LabelInfo> creationInfo(std::string_view what, const LabelInfoSource& source);
+
 } // namespace mm6r::ui

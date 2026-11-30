@@ -587,6 +587,8 @@ private:
     void leaveTitle();
     // Opens the creation screen; false (logged) if its layout does not read.
     bool openCreation();
+    void nameCreated();    // gives the creation screen the names of the faces
+    void finishCreation(); // makes the party once OK was pressed with it ready
     // The party made of `party` (its ages, experience and items) instead of
     // the one there.
     void makeParty(const rules::PartyCreation& party);

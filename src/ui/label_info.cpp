@@ -34,6 +34,8 @@ constexpr std::size_t kNeedText = 538;
 // STATS.TXT (read from the exe): the rows of Condition and Experience.
 constexpr std::size_t kConditionRow = 10;
 constexpr std::size_t kExperienceRow = 14;
+// GLOBAL.TXT: the statistics in their order.
+constexpr std::array<std::size_t, 7> kStatTexts{144, 116, 163, 75, 1, 211, 136};
 // The game's ticks in an hour (256 a minute) and the hours of a day.
 constexpr std::uint64_t kTicksPerHour = 256ULL * 60ULL;
 constexpr std::uint64_t kHoursPerDay = 24;
@@ -43,7 +45,70 @@ std::optional<std::size_t> number(std::string_view text) {
     return value && *value >= 0 ? std::optional<std::size_t>(static_cast<std::size_t>(*value)) : std::nullopt;
 }
 
+constexpr std::size_t kTiers = 3;
+
+std::optional<LabelInfo> classInfo(std::size_t row, const LabelInfoSource& source) {
+    if (source.classNames == nullptr || source.classes == nullptr || row >= source.classNames->size() ||
+        row >= source.classes->size()) {
+        return std::nullopt;
+    }
+    return LabelInfo{.title = (*source.classNames)[row], .body = (*source.classes)[row], .rows = {}};
+}
+
+std::optional<LabelInfo> skillInfo(std::size_t index, bool masteries, const LabelInfoSource& source) {
+    if (source.rules == nullptr || source.skills == nullptr || index >= source.rules->skills.size()) {
+        return std::nullopt;
+    }
+    const auto& skill = source.rules->skills[index];
+    if (skill.originalIndex == 0 || skill.originalIndex > source.skills->size()) {
+        return std::nullopt;
+    }
+    const auto global = [&](std::size_t row) { return std::string(source.global->at(row)); };
+    const auto& texts = (*source.skills)[skill.originalIndex - 1U];
+    LabelInfo info{.title = global(static_cast<std::size_t>(skill.nameText)), .body = texts[0], .rows = {}};
+    if (masteries) {
+        info.rows = {{.label = global(kNormalText), .text = texts[1]},
+                     {.label = global(kExpertText), .text = texts[2]},
+                     {.label = global(kMasterText), .text = texts[3]}};
+    }
+    return info;
+}
+
 } // namespace
+
+std::optional<LabelInfo> creationInfo(std::string_view what, const LabelInfoSource& source) {
+    if (source.global == nullptr) {
+        return std::nullopt;
+    }
+    const auto dot = what.find('.');
+    if (dot == std::string_view::npos) {
+        return std::nullopt;
+    }
+    const auto kind = what.substr(0, dot);
+    auto rest = what.substr(dot + 1);
+    constexpr std::string_view kMasteries = ".masteries";
+    const bool masteries = rest.ends_with(kMasteries);
+    if (masteries) {
+        rest.remove_suffix(kMasteries.size());
+    }
+    const auto index = number(rest);
+    if (!index) {
+        return std::nullopt;
+    }
+    if (kind == "class") {
+        return classInfo(*index * kTiers, source);
+    }
+    if (kind == "skill") {
+        return skillInfo(*index, masteries, source);
+    }
+    if (kind != "stat" || source.stats == nullptr || *index >= kStatTexts.size() ||
+        *index >= source.stats->size()) {
+        return std::nullopt;
+    }
+    return LabelInfo{.title = std::string(source.global->at(kStatTexts.at(*index))),
+                     .body = (*source.stats)[*index],
+                     .rows = {}};
+}
 
 std::optional<LabelInfo> labelInfo(std::string_view command, const rules::Character& character,
                                    const Bindings& bindings, const LabelInfoSource& source) {
@@ -107,37 +172,17 @@ std::optional<LabelInfo> labelInfo(std::string_view command, const rules::Charac
         return info;
     }
     if (command == "class") {
-        if (source.rules == nullptr || source.classNames == nullptr || source.classes == nullptr) {
-            return std::nullopt;
-        }
         // Class.txt has the tiers of a class in a row each (read from the exe).
-        const auto row = (character.classLine * 3) + static_cast<std::size_t>(character.tier);
-        if (row >= source.classNames->size() || row >= source.classes->size()) {
-            return std::nullopt;
-        }
-        info.title = (*source.classNames)[row];
-        info.body = (*source.classes)[row];
-        return info;
+        return classInfo((character.classLine * kTiers) + static_cast<std::size_t>(character.tier), source);
     }
     constexpr std::string_view kSkill = "skill.";
     if (command.starts_with(kSkill)) {
         const auto index = number(
             bindings(std::format("skills.{}.skill", command.substr(kSkill.size()))).value_or(std::string()));
-        if (!index || source.rules == nullptr || source.skills == nullptr ||
-            *index >= source.rules->skills.size()) {
+        if (!index) {
             return std::nullopt;
         }
-        const auto& skill = source.rules->skills[*index];
-        if (skill.originalIndex == 0 || skill.originalIndex > source.skills->size()) {
-            return std::nullopt;
-        }
-        const auto& texts = (*source.skills)[skill.originalIndex - 1U];
-        info.title = global(static_cast<std::size_t>(skill.nameText));
-        info.body = texts[0];
-        info.rows = {{.label = global(kNormalText), .text = texts[1]},
-                     {.label = global(kExpertText), .text = texts[2]},
-                     {.label = global(kMasterText), .text = texts[3]}};
-        return info;
+        return skillInfo(*index, /*masteries=*/true, source);
     }
     // info.<title>.<row>
     const auto dot = command.find('.');

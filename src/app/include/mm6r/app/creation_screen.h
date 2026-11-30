@@ -15,10 +15,12 @@
 #include "mm6r/ui/strings.h"
 
 #include <filesystem>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace mm6r::app {
@@ -38,6 +40,11 @@ public:
          const rules::CharacterRules& rules, const rules::PartyCreationRules& creation,
          const data::NumberedText& global, std::vector<std::string> classNames);
 
+    // Names those whose face is turned and name was not typed, by their sex.
+    void setNames(std::function<std::string(int sex)> names) { m_names = std::move(names); }
+
+    // Moves the sky, the fires, the arrows and the frame of the face.
+    void update(float seconds);
     void draw(render::Canvas& canvas, IVec2 viewport);
 
     // Does what the button at `point` (pixels, as last drawn) is for.
@@ -45,25 +52,45 @@ public:
     // Does a command of the screen (creation.raise ...); for a click and for checks.
     void command(std::string_view command);
 
-    // Typing a name: a click on a name box starts it; text goes into the
-    // name (UTF-8, kept as the font's Windows-1252, up to 15 letters as a
-    // save keeps them), Backspace takes the last letter, Enter or Escape
-    // ends it. Whether a name is being typed.
+    // Typing a name: a click on a name box starts it with none (the exe's);
+    // text goes into the name (UTF-8, kept as the font's Windows-1252, up to
+    // 15 letters as a save keeps them), Backspace takes the last letter,
+    // Enter gives it unless it is blank, Escape leaves the name as it was.
+    // Whether a name is being typed.
     void type(std::string_view text);
+    // A key: of the typing, or, as the exe's, the arrows go from statistic to
+    // statistic and character to character, 1 to 4 pick a character, + and -
+    // change the statistic, Enter is OK.
     void key(platform::Key key);
     [[nodiscard]] bool typing() const noexcept { return m_typing.has_value(); }
+
+    // The message while it is shown (OK pressed too early, GLOBAL.TXT 412 or
+    // 413), or empty.
+    [[nodiscard]] std::string_view message() const noexcept;
+    // What the thing at `point` is, for a right click: "stat.<n>",
+    // "class.<line>" or "skill.<n>" (a skill of CharacterRules::skills, its
+    // masteries with it: "skill.<n>.masteries"); empty for nothing.
+    [[nodiscard]] std::string inspected(Vec2 point) const;
 
     // Whether OK was pressed with the party ready.
     [[nodiscard]] bool done() const noexcept { return m_done; }
     [[nodiscard]] const rules::PartyCreation& party() const noexcept { return m_party; }
 
 private:
-    CreationScreen(const assets::AssetCatalog& catalog, const data::Font& font, ui::Node layout,
-                   const rules::CharacterRules& rules, const rules::PartyCreationRules& creation,
-                   const data::NumberedText& global, std::vector<std::string> classNames);
+    CreationScreen(const assets::AssetCatalog& catalog, const data::Font& font, const data::Font& title,
+                   ui::Node layout, const rules::CharacterRules& rules,
+                   const rules::PartyCreationRules& creation, const data::NumberedText& global,
+                   std::vector<std::string> classNames);
 
+    // Ends the typing: with the name typed, or as it was.
+    void endTyping(bool keep);
+    void press(std::string_view button);
+
+    const assets::AssetCatalog* m_catalog;
     assets::FontAtlas m_font;
     render::Texture m_fontTexture;
+    assets::FontAtlas m_titleFont; // cchar.fnt, for the title
+    render::Texture m_titleTexture;
     ui::Node m_layout;
     ui::Painter m_painter;
     ui::Strings m_strings;
@@ -76,6 +103,13 @@ private:
     std::vector<ui::Placed> m_placed;
     bool m_done = false;
     std::optional<std::size_t> m_typing; // the character whose name is typed
+    std::string m_typed;
+    std::function<std::string(int sex)> m_names;
+    double m_seconds = 0.0;
+    double m_messageUntil = 0.0;
+    bool m_tooMany = false; // the message: more than the pool spent
+    std::string m_pressed;  // the button shown pressed
+    double m_pressedUntil = 0.0;
 };
 
 } // namespace mm6r::app

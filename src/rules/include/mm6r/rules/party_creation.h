@@ -31,6 +31,7 @@ struct PartyCreationRules {
     };
     std::vector<Default> party;          // the four the screen starts with
     std::vector<std::string> faces;      // the sets of face pictures (icons.lod <set>01 ...), by face
+    int womenFrom = 0;                   // the first of them that is a woman's
     std::vector<std::string> classIcons; // the icon of each class line (icons.lod), in the order of classes
     std::array<int, 2> ages{};           // a made character's age, least and most
     std::array<int, 2> experience{};     // its experience, least and most
@@ -72,6 +73,7 @@ struct CreationCharacter {
     std::string name;
     Statistics statistics{};
     std::vector<int> picks; // skills picked (index of CharacterRules::skills), -1 not yet
+    bool named = false;     // its name was typed
 };
 
 // The party being created (08): each character starts with its class's
@@ -92,10 +94,15 @@ public:
     // Gives `character` the class of `line`: its statistics back to that
     // class's start (the points they took back to the pool) and no picks.
     void setClass(std::size_t character, std::size_t line);
-    void setFace(std::size_t character, int face);
+    // Gives `character` a face; one whose name was not typed is named anew by
+    // `name`, asked for the sex of the face (0 a man, 1 a woman; read from the exe).
+    void setFace(std::size_t character, int face, const std::function<std::string(int sex)>& name = {});
+    // Names `character` as typed; kept through other faces from then on.
     void setName(std::size_t character, std::string name);
+    [[nodiscard]] int sexOf(int face) const noexcept;
     // Picks a skill offered to the class into the first free pick; false if
-    // it is not offered, already the character's, or no pick is free.
+    // it is not offered, already the character's, or no pick is free. The
+    // picks stand in the order of the skills, the free ones last (the exe's).
     bool pick(std::size_t character, std::size_t skill);
     // Lets the pick `slot` go.
     void unpick(std::size_t character, std::size_t slot);

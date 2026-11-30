@@ -31,6 +31,11 @@ namespace mm6r::app {
 namespace {
 
 // How long a text an event showed stays on the screen, seconds.
+// The windows of the creation screen (read from the exe): the message, and
+// what a right click tells.
+constexpr Vec2 kCreationMessageAt{170.0f, 140.0f};
+constexpr float kCreationMessageWidth = 300.0f;
+constexpr float kCreationInfoTop = 40.0f;
 constexpr float kMessageSeconds = 4.0f;
 // How long what people say in a house stays there.
 constexpr float kTalkSeconds = 60.0f;
@@ -426,6 +431,7 @@ InGame::start(const assets::AssetCatalog& catalog, const game::MapSource& maps,
             return screen.error();
         }
         game->m_creation = std::move(screen).value();
+        game->nameCreated();
     }
     game->m_world.setHealer(
         [raw = game.get()](rules::Character& character) { raw->healCharacter(character); });
@@ -1813,6 +1819,8 @@ bool InGame::handleCreation(const platform::Event& event) {
             return true;
         }
         if (event.key != platform::Key::Escape) {
+            m_creation->key(event.key);
+            finishCreation();
             return true;
         }
         // Escape: back to the title, the party as it was left (the exe's), or
@@ -1825,12 +1833,30 @@ bool InGame::handleCreation(const platform::Event& event) {
     }
     if (event.type == Type::MouseDown && event.button == platform::MouseButton::Left) {
         m_creation->click(m_pointer);
-        if (m_creation->done()) {
-            makeParty(m_creation->party());
-            m_creation.reset();
+        finishCreation();
+    } else if (event.button == platform::MouseButton::Right &&
+               (event.type == Type::MouseDown || event.type == Type::MouseUp)) {
+        // A right click held: what a statistic, a class or a skill is (the exe's).
+        m_inspectedLabel.reset();
+        if (event.type == Type::MouseDown) {
+            m_inspectedLabel =
+                ui::creationInfo(m_creation->inspected(m_pointer), {.global = &m_maps->text(),
+                                                                    .stats = &m_maps->statDescriptions(),
+                                                                    .classNames = &m_maps->classNames(),
+                                                                    .classes = &m_maps->classDescriptions(),
+                                                                    .skills = &m_maps->skillDescriptions(),
+                                                                    .rules = &m_characterRules});
         }
     }
     return true;
+}
+
+void InGame::finishCreation() {
+    if (m_creation->done()) {
+        makeParty(m_creation->party());
+        m_creation.reset();
+        m_inspectedLabel.reset();
+    }
 }
 
 void InGame::makeParty(const rules::PartyCreation& party) {
@@ -1860,7 +1886,16 @@ bool InGame::openCreation() {
         return false;
     }
     m_creation = std::move(screen).value();
+    nameCreated();
     return true;
+}
+
+void InGame::nameCreated() {
+    // A name of npcnames.txt of the face's sex, any of them (read from the exe).
+    m_creation->setNames([this](int sex) {
+        const auto names = m_maps->street().names.of(sex);
+        return names.empty() ? std::string() : names[m_world.roll(names.size())];
+    });
 }
 
 bool InGame::handleTitle(const platform::Event& event) {
@@ -4741,6 +4776,7 @@ core::Result<void> InGame::update(float seconds) {
         return {};
     }
     if (m_creation) {
+        m_creation->update(seconds);
         return {};
     }
     if (!m_startMap.empty()) {
@@ -5154,6 +5190,15 @@ void InGame::draw(IVec2 viewport, IVec2 origin) {
     }
     if (m_creation) {
         m_creation->draw(*m_canvas, viewport);
+        if (m_infoPopup) {
+            if (const auto message = m_creation->message(); !message.empty()) {
+                m_infoPopup->drawMessage(*m_canvas, viewport, kCreationMessageAt, kCreationMessageWidth,
+                                         message);
+            }
+            if (m_inspectedLabel) {
+                m_infoPopup->drawLabel(*m_canvas, viewport, m_pointer, *m_inspectedLabel, kCreationInfoTop);
+            }
+        }
         return;
     }
     // A house's screen replaces the view of the world while the party is in it.

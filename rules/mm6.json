@@ -565,6 +565,7 @@
     ],
     "faces": ["malea", "maleb", "malec", "maled", "malee", "malef", "maleg", "maleh",
               "girla", "girlb", "girlc", "girld"],
+    "womenFrom": 8,
     "classIcons": ["ic_knig", "ic_cler", "ic_sorc", "ic_palad", "ic_arch", "ic_druid"]
   },
   "housePictures": [

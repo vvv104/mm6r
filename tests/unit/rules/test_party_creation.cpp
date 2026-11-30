@@ -171,6 +171,35 @@ TEST_CASE("each picks two skills offered to its class before the party can start
     CHECK(made[0].items.size() == mm6r::rules::kItemSlots);
 }
 
+TEST_CASE("a name not typed follows the face; the picks stand in the order of the skills") {
+    const Fixture f;
+    PartyCreation party(f.rules, f.creation, {"Ann", "Bo", "Cy", "Di"});
+    const auto name = [](int sex) { return std::string(sex == 0 ? "Man" : "Woman"); };
+    party.setFace(0, 7, name);
+    CHECK(party.characters()[0].name == "Man");
+    party.setFace(0, 8, name);
+    CHECK(party.characters()[0].name == "Woman");
+    party.setName(0, "Zed");
+    party.setFace(0, 1, name);
+    CHECK(party.characters()[0].name == "Zed");
+    CHECK(party.characters()[0].face == 1);
+
+    const auto offered = party.offeredSkills(0);
+    REQUIRE(offered.size() >= 2);
+    CHECK(party.pick(0, offered[1]));
+    CHECK(party.pick(0, offered[0]));
+    CHECK(party.characters()[0].picks ==
+          std::vector<int>{static_cast<int>(offered[0]), static_cast<int>(offered[1])});
+    party.unpick(0, 0);
+    CHECK(party.characters()[0].picks == std::vector<int>{static_cast<int>(offered[1]), -1});
+
+    party.setFace(1, 9);
+    const mm6r::data::ItemTable items;
+    const auto made = party.make(1165, [](std::size_t) { return std::size_t{0}; }, {.items = &items}, {});
+    CHECK(made[0].sex == 0);
+    CHECK(made[1].sex == 1);
+}
+
 TEST_CASE("Quick Start: the four with the exe's statistics and picks, ready to start") {
     const Fixture f;
     REQUIRE(f.creation.quickStart.size() == 4);
