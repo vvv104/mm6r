@@ -366,6 +366,10 @@ void Window::setFullscreen(bool fullscreen) const {
     SDL_SetWindowFullscreen(m_window, fullscreen);
 }
 
+void Window::hide() const {
+    SDL_HideWindow(m_window);
+}
+
 bool Window::fullscreen() const {
     return (SDL_GetWindowFlags(m_window) & SDL_WINDOW_FULLSCREEN) != 0;
 }

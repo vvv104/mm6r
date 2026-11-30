@@ -426,7 +426,9 @@ int run(int argc, char** argv) {
             return fail(updated.error());
         }
         // The menu's Quit, and its New Game: the game anew, its party to make.
-        running = running && !game.value()->takeQuit();
+        if (game.value()->takeQuit()) {
+            break; // nothing drawn any more: the title gone, what is under it would show
+        }
         if (game.value()->takeNewGame()) {
             game = start(InGame::Opening::Fresh);
             if (!game) {
@@ -467,6 +469,8 @@ int run(int argc, char** argv) {
         game.value()->draw(drawn.size, drawn.origin);
         render::Renderer::endFrame();
     }
+    // Before the window leaves full screen, showing a piece of the last frame.
+    window.value()->hide();
     if (std::ofstream out(displayFile, std::ios::binary); out) {
         out << displaySettingsJson(left);
     } else {

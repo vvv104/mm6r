@@ -170,6 +170,9 @@ public:
     // window as it was.
     void setFullscreen(bool fullscreen) const;
 
+    // Takes it off the screen (the game closing).
+    void hide() const;
+
     // Whether it is full screen or maximized now, and its size as `create`
     // takes it with `inPixels` (unscaled).
     [[nodiscard]] bool fullscreen() const;
