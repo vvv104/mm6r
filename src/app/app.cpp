@@ -308,7 +308,11 @@ int run(int argc, char** argv) {
         if (!party) {
             return fail(party.error());
         }
-        game.value()->setParty(std::move(party).value());
+        auto with = std::move(party).value();
+        if (const auto people = save.value().data("npcdata.bin")) {
+            with.followers = data::savedFollowers(people.value());
+        }
+        game.value()->setParty(std::move(with));
         game.value()->setNotes(
             std::set<std::int32_t>(saved.value().questBits.begin(), saved.value().questBits.end()),
             std::set<std::int32_t>(saved.value().autonotes.begin(), saved.value().autonotes.end()));

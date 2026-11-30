@@ -148,6 +148,18 @@ TEST_CASE("parsePartySave reads the two hirelings, the places of the exe") {
     CHECK(erin.acted);
 }
 
+TEST_CASE("savedFollowers reads who is with the party of npcdata.bin") {
+    std::vector<std::byte> bytes(24000);
+    CHECK(mm6r::data::savedFollowers(bytes).empty());
+    put<std::uint32_t>(bytes, (11 * 0x3C) + 8, 0x80);
+    put<std::uint32_t>(bytes, (12 * 0x3C) + 8, 0x01);
+    put<std::uint32_t>(bytes, (399 * 0x3C) + 8, 0x81);
+    CHECK(mm6r::data::savedFollowers(bytes) == std::vector<std::uint32_t>{11, 399});
+    bytes.resize((399 * 0x3C) + 20); // the last record cut short
+    CHECK(mm6r::data::savedFollowers(bytes) == std::vector<std::uint32_t>{11});
+    CHECK(mm6r::data::savedFollowers({}).empty());
+}
+
 TEST_CASE("parsePartySave refuses a party.bin too short for four characters") {
     const std::vector<std::byte> bytes(kFirst + (4 * SavedCharacter::kSize) - 1);
     const auto parsed = parsePartySave(bytes, "party.bin");

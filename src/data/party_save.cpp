@@ -229,4 +229,17 @@ Result<SavedParty> parsePartySave(std::span<const std::byte> bytes, const std::s
     return party;
 }
 
+std::vector<std::uint32_t> savedFollowers(std::span<const std::byte> bytes) {
+    constexpr std::size_t kRecord = 0x3C;
+    constexpr std::size_t kFlags = 8;
+    constexpr std::byte kWithParty{0x80};
+    std::vector<std::uint32_t> out;
+    for (std::size_t i = 0; (i + 1) * kRecord <= bytes.size(); ++i) {
+        if ((bytes[(i * kRecord) + kFlags] & kWithParty) != std::byte{0}) {
+            out.push_back(static_cast<std::uint32_t>(i));
+        }
+    }
+    return out;
+}
+
 } // namespace mm6r::data

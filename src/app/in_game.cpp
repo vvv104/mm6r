@@ -573,6 +573,13 @@ core::Result<void> InGame::loadStart(float seconds) {
 }
 
 void InGame::setParty(game::Party party) {
+    // One of NPCdata.txt hired stands in the hirelings' places alone (by the name, as the exe).
+    std::erase_if(party.followers, [&](std::uint32_t number) {
+        const auto* npc = m_maps->npcs().find(number);
+        return npc == nullptr || std::ranges::any_of(party.hirelings, [npc](const auto& hired) {
+                   return hired && hired->name == npc->name;
+               });
+    });
     m_world.roster() = std::move(party);
 }
 
