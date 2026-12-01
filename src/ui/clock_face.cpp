@@ -319,9 +319,20 @@ core::Image silverHand(u32 size, float angle, float length, float width) {
         }
         return false;
     };
+    // The box of the hand, the widest of it round its line, and past it: the
+    // rest of the picture is empty.
+    const float wide = w * 4.0f;
+    const auto box = [&](float from, float to, float direction) {
+        const float least = std::min(from * direction, to * direction);
+        const float most = std::max(from * direction, to * direction);
+        return std::pair{std::clamp(static_cast<int>(std::floor(c + least - wide)) - 1, 0, n),
+                         std::clamp(static_cast<int>(std::ceil(c + most + wide)) + 1, 0, n)};
+    };
+    const auto [left, right] = box(-tail, len, dirX);
+    const auto [top, bottom] = box(-tail, len, dirY);
     std::vector<u8> mask(static_cast<std::size_t>(n) * static_cast<std::size_t>(n), 0);
-    for (int y = 0; y < n; ++y) {
-        for (int x = 0; x < n; ++x) {
+    for (int y = top; y < bottom; ++y) {
+        for (int x = left; x < right; ++x) {
             const float dx = (static_cast<float>(x) + 0.5f) - c;
             const float dy = (static_cast<float>(y) + 0.5f) - c;
             const float u = (dx * dirX) + (dy * dirY);
@@ -335,14 +346,18 @@ core::Image silverHand(u32 size, float angle, float length, float width) {
         return (static_cast<std::size_t>(y) * static_cast<std::size_t>(n)) + static_cast<std::size_t>(x);
     };
     constexpr float kFar = 1e6f;
-    std::vector<float> dist(mask.size());
-    for (std::size_t i = 0; i < mask.size(); ++i) {
-        dist[i] = mask[i] != 0 ? kFar : 0.0f;
+    std::vector<float> dist(mask.size(), 0.0f);
+    for (int y = top; y < bottom; ++y) {
+        for (int x = left; x < right; ++x) {
+            if (mask[at(x, y)] != 0) {
+                dist[at(x, y)] = kFar;
+            }
+        }
     }
     constexpr float kStraight = 1.0f;
     constexpr float kDiagonal = std::numbers::sqrt2_v<float>;
-    for (int y = 0; y < n; ++y) {
-        for (int x = 0; x < n; ++x) {
+    for (int y = top; y < bottom; ++y) {
+        for (int x = left; x < right; ++x) {
             auto& d = dist[at(x, y)];
             if (d == 0.0f) {
                 continue;
@@ -357,8 +372,8 @@ core::Image silverHand(u32 size, float angle, float length, float width) {
             near(x + 1, y - 1, kDiagonal);
         }
     }
-    for (int y = n - 1; y >= 0; --y) {
-        for (int x = n - 1; x >= 0; --x) {
+    for (int y = bottom - 1; y >= top; --y) {
+        for (int x = right - 1; x >= left; --x) {
             auto& d = dist[at(x, y)];
             if (d == 0.0f) {
                 continue;
@@ -376,9 +391,11 @@ core::Image silverHand(u32 size, float angle, float length, float width) {
     // A rounded relief: a quarter round over `bevel` from the edge in.
     const float bevel = std::max(1.0f, w * 0.9f);
     std::vector<float> height(mask.size(), 0.0f);
-    for (std::size_t i = 0; i < mask.size(); ++i) {
-        const float t = std::min(dist[i] / bevel, 1.0f);
-        height[i] = std::sqrt(1.0f - ((1.0f - t) * (1.0f - t))) * bevel;
+    for (int y = top; y < bottom; ++y) {
+        for (int x = left; x < right; ++x) {
+            const float t = std::min(dist[at(x, y)] / bevel, 1.0f);
+            height[at(x, y)] = std::sqrt(1.0f - ((1.0f - t) * (1.0f - t))) * bevel;
+        }
     }
     // Light from the top left; the eye straight in front; what the polished
     // surface mirrors: a bright sky, a dark band at the horizon, a mid ground.
@@ -388,8 +405,8 @@ core::Image silverHand(u32 size, float angle, float length, float width) {
         return std::array<float, 3>{l[0] / len3, l[1] / len3, l[2] / len3};
     }();
     std::vector<core::Rgba8> fine(mask.size());
-    for (int y = 0; y < n; ++y) {
-        for (int x = 0; x < n; ++x) {
+    for (int y = top; y < bottom; ++y) {
+        for (int x = left; x < right; ++x) {
             if (mask[at(x, y)] == 0) {
                 continue;
             }
@@ -422,8 +439,10 @@ core::Image silverHand(u32 size, float angle, float length, float width) {
     }
     // Halved: the colours of the covered samples, the alpha by their share.
     core::Image out(size, size);
-    for (u32 y = 0; y < size; ++y) {
-        for (u32 x = 0; x < size; ++x) {
+    const auto endX = static_cast<u32>((right + 1) / kFine);
+    const auto endY = static_cast<u32>((bottom + 1) / kFine);
+    for (u32 y = static_cast<u32>(top / kFine); y < endY; ++y) {
+        for (u32 x = static_cast<u32>(left / kFine); x < endX; ++x) {
             std::array<float, 3> sum{};
             int hits = 0;
             for (int sy = 0; sy < kFine; ++sy) {
@@ -449,8 +468,11 @@ core::Image silverHand(u32 size, float angle, float length, float width) {
     const int shift = std::max(1, static_cast<int>(std::lround(width * 0.8f)));
     const int blur = std::max(1, static_cast<int>(std::lround(width * 0.7f)));
     core::Image shaded(size, size);
-    for (u32 y = 0; y < size; ++y) {
-        for (u32 x = 0; x < size; ++x) {
+    std::ranges::fill(shaded.pixels(), core::Rgba8{.r = 40, .g = 26, .b = 10, .a = 0});
+    const auto shadeX = std::min(size, endX + static_cast<u32>(shift + blur));
+    const auto shadeY = std::min(size, endY + static_cast<u32>(shift + blur));
+    for (u32 y = static_cast<u32>(std::max(0, (top / kFine) + shift - blur)); y < shadeY; ++y) {
+        for (u32 x = static_cast<u32>(std::max(0, (left / kFine) + shift - blur)); x < shadeX; ++x) {
             int total = 0;
             int count = 0;
             for (int by = -blur; by <= blur; ++by) {

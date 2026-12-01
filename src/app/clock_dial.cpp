@@ -3,13 +3,14 @@
 #include "mm6r/ui/clock_face.h"
 #include "mm6r/ui/shapes.h"
 
+#include <algorithm>
 #include <array>
-#include <chrono>
 #include <cmath>
+#include <cstddef>
 #include <format>
-#include <future>
 #include <numbers>
 #include <string_view>
+#include <utility>
 
 namespace mm6r::app {
 
@@ -19,7 +20,8 @@ constexpr float kPi = std::numbers::pi_v<float>;
 constexpr std::string_view kBezel = "clock_ring.png";
 constexpr float kRimWidth = 4.0f;
 constexpr core::Rgba8 kInk{.r = 78, .g = 46, .b = 20, .a = 255};
-constexpr std::size_t kMostTexts = 32; // of the date kept drawn
+constexpr std::ptrdiff_t kMostTexts = 32; // of the date kept drawn
+constexpr std::string_view kTextKey = "#text:";
 
 } // namespace
 
@@ -52,12 +54,13 @@ const render::Texture* ClockDial::text(const std::string& text, float height) {
     if (!m_script) {
         return nullptr;
     }
-    const auto key = std::format("#text:{}:{}:bold", text, std::lround(height));
+    const auto key = std::format("{}{}:{}:bold", kTextKey, text, std::lround(height));
     auto found = m_textures.find(key);
     if (found == m_textures.end()) {
         // The date changes once a day: what is no longer shown goes.
-        if (m_textures.size() > kMostTexts) {
-            std::erase_if(m_textures, [](const auto& entry) { return entry.first.starts_with("#text:"); });
+        const auto isText = [](const auto& entry) { return entry.first.starts_with(kTextKey); };
+        if (std::ranges::count_if(m_textures, isText) > kMostTexts) {
+            std::erase_if(m_textures, isText);
         }
         found = m_textures
                     .emplace(key, render::Texture(ui::scriptText(*m_script, text, height, kInk, true),
@@ -67,52 +70,37 @@ const render::Texture* ClockDial::text(const std::string& text, float height) {
     return &found->second;
 }
 
-const render::Texture* ClockDial::hand(char kind, int place, u32 pixels, float length, float width) {
-    constexpr int kPlaces = 60;
-    const auto handKey = std::format("clock-hand:{}:{}:{:.1f}:{:.2f}", kind, pixels, length, width);
-    const auto keyOf = [=](int at) {
-        return std::format("clock-hand:{}:{}:{}:{:.1f}:{:.2f}", kind, pixels, at, length, width);
-    };
-    const auto drawOf = [pixels, length, width](int at) {
-        return ui::silverHand(pixels, static_cast<float>(at) * kPi / 30.0f, length, width);
-    };
-    const auto makeOf = [catalog = m_catalog, drawOf](const std::string& key, int at) {
-        return catalog->made().get(key, [&] { return drawOf(at); });
-    };
-    const auto key = keyOf(place);
-    auto found = m_textures.find(key);
-    if (found != m_textures.end()) {
-        return found->second.valid() ? &found->second : nullptr;
+const render::Texture* ClockDial::picture(Hand& hand, char kind, int place, u32 pixels, float length,
+                                          float width) {
+    constexpr std::size_t kPlaces = 60;
+    const auto key = std::format("clock-hand:{}:{}:{:.1f}:{:.2f}", kind, pixels, length, width);
+    if (hand.key != key) {
+        hand = {.key = key,
+                .series = std::make_unique<assets::MadeSeries>(
+                    kPlaces, static_cast<std::size_t>(place),
+                    [catalog = m_catalog, kind, pixels, length, width](std::size_t at) {
+                        return catalog->made().get(
+                            std::format("clock-hand:{}:{}:{}:{:.1f}:{:.2f}", kind, pixels, at, length, width),
+                            [&] {
+                                return ui::silverHand(pixels, static_cast<float>(at) * kPi / 30.0f, length,
+                                                      width);
+                            });
+                    }),
+                .textures = {},
+                .shown = -1};
     }
-    auto pending = m_pending.find(handKey);
-    if (pending == m_pending.end()) {
-        // All the hand's places, on another thread.
-        pending = m_pending
-                      .emplace(handKey, std::async(std::launch::async,
-                                                   [keyOf, makeOf] {
-                                                       std::vector<core::Image> images;
-                                                       images.reserve(kPlaces);
-                                                       for (int at = 0; at < kPlaces; ++at) {
-                                                           images.push_back(makeOf(keyOf(at), at));
-                                                       }
-                                                       return images;
-                                                   }))
-                      .first;
-    }
-    if (pending->second.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
-        const auto images = pending->second.get();
-        m_pending.erase(pending);
-        for (int at = 0; at < kPlaces; ++at) {
-            m_textures.try_emplace(keyOf(at), images.at(static_cast<std::size_t>(at)),
-                                   render::Texture::Filter::Linear);
+    auto found = hand.textures.find(place);
+    if (found == hand.textures.end()) {
+        if (const auto image = hand.series->take(static_cast<std::size_t>(place))) {
+            found = hand.textures.try_emplace(place, *image, render::Texture::Filter::Linear).first;
+        } else {
+            found = hand.textures.find(hand.shown);
         }
-        found = m_textures.find(key);
-    } else {
-        // Not made yet: this place at once, drawn (its file is the other
-        // thread's to write).
-        found =
-            m_textures.emplace(key, render::Texture(drawOf(place), render::Texture::Filter::Linear)).first;
     }
+    if (found == hand.textures.end()) {
+        return nullptr;
+    }
+    hand.shown = found->first;
     return found->second.valid() ? &found->second : nullptr;
 }
 
@@ -157,9 +145,10 @@ void ClockDial::draw(render::Canvas& canvas, const Reading& reading, Vec2 centre
     }
     // The hands, each made for each of its 60 places: the hour's moves on a
     // place every 12 minutes.
-    for (const auto* texture : {hand('h', ((reading.hour % 12) * 5) + (reading.minute / 12), facePixels,
-                                     faceRadius * 0.55f, radius * 0.03f),
-                                hand('m', reading.minute, facePixels, faceRadius * 0.82f, radius * 0.024f)}) {
+    for (const auto* texture :
+         {picture(m_hourHand, 'h', ((reading.hour % 12) * 5) + (reading.minute / 12), facePixels,
+                  faceRadius * 0.55f, radius * 0.03f),
+          picture(m_minuteHand, 'm', reading.minute, facePixels, faceRadius * 0.82f, radius * 0.024f)}) {
         if (texture != nullptr) {
             quad(*texture, centre, Vec2(static_cast<float>(facePixels)));
         }
