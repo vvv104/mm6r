@@ -1131,34 +1131,228 @@ bool World::act(Vec3 eye, Vec3 direction, float reach) {
     return true;
 }
 
-bool World::pickUpNearest(Vec3 eye, const std::function<bool(Vec3)>& inView, float reach) {
-    // The items near enough and in view, the nearest first; only these are
-    // looked at along a ray, so none is looked for when none lies there.
-    std::vector<std::pair<float, std::size_t>> near;
+bool World::pickUpNearest(const TriggerView& view, float reach) {
+    return actNearest(view, reach, Nearest::Items);
+}
+
+bool World::actNearest(const TriggerView& view, float reach, Nearest what) {
+    enum class Kind : std::uint8_t { Item, Monster, Decoration, Face };
+    // A thing: its depth (a sprite's middle, as the exe's billboards; a
+    // face's point nearest the eye), the points of it a ray may see (seen
+    // when one of them is), and the column it takes, to be some of it in
+    // the box.
+    struct Candidate {
+        float depth = 0.0f;
+        std::vector<Vec3> targets;
+        Kind kind = Kind::Item;
+        std::size_t index = 0;
+        std::uint16_t event = 0;
+    };
+    const Vec3 eye = view.eye;
+    std::vector<Candidate> found;
+    const auto offer = [&](Vec3 point, Vec3 centre, float radius, float halfHeight, Kind kind,
+                           std::size_t index, std::uint16_t event, std::vector<Vec3> targets = {}) {
+        const float depth = glm::dot(point - eye, view.forward);
+        if (depth <= 0.0f || depth > reach) {
+            return;
+        }
+        const Vec3 to = centre - eye;
+        const float ahead = std::max(glm::dot(to, view.forward), 0.0f);
+        const float rise = glm::dot(to, view.above);
+        if (std::abs(glm::dot(to, view.right)) - radius > view.across * ahead ||
+            std::abs(rise) - halfHeight > (rise >= 0.0f ? view.up : view.down) * ahead) {
+            return;
+        }
+        // A sprite's middle and a little above and below it.
+        if (targets.empty()) {
+            constexpr float kAside = 0.6f;
+            targets = {centre, centre + Vec3(0.0f, 0.0f, halfHeight * kAside),
+                       centre - Vec3(0.0f, 0.0f, halfHeight * kAside)};
+        }
+        found.push_back(
+            {.depth = depth, .targets = std::move(targets), .kind = kind, .index = index, .event = event});
+    };
     for (std::size_t i = 0; i < m_ground.size(); ++i) {
         const auto& lying = m_ground[i];
-        const float distance = glm::length(lying.position - eye);
-        if (!lying.moving && distance <= reach && inView(lying.position)) {
-            near.emplace_back(distance, i);
+        if (lying.moving) {
+            continue;
+        }
+        const auto* kind = m_maps->objects().byId(lying.kind);
+        const float half = kind != nullptr ? static_cast<float>(kind->height) / 2.0f : 0.0f;
+        const float radius = kind != nullptr ? static_cast<float>(kind->radius) : 0.0f;
+        const Vec3 middle = lying.position + Vec3(0.0f, 0.0f, half);
+        offer(middle, middle, radius, half, Kind::Item, i, 0);
+    }
+    if (what == Nearest::Anything) {
+        // The people of the street, each a column of its radius and height.
+        const auto standingMonsters = monsters();
+        for (std::size_t m = 0; m < standingMonsters.size(); ++m) {
+            const auto& monster = standingMonsters[m];
+            if (streetPerson(m) == nullptr) {
+                continue;
+            }
+            const auto half = static_cast<float>(monster.height) / 2.0f;
+            const Vec3 middle =
+                Vec3(static_cast<float>(monster.position[0]), static_cast<float>(monster.position[1]),
+                     static_cast<float>(monster.position[2])) +
+                Vec3(0.0f, 0.0f, half);
+            const auto drawn = view.monsterPicture ? view.monsterPicture(m) : std::nullopt;
+            if (drawn) {
+                offer(drawn->centre, drawn->centre, drawn->radius, drawn->halfHeight, Kind::Monster, m, 0);
+            } else {
+                offer(middle, middle, static_cast<float>(monster.radius), half, Kind::Monster, m, 0);
+            }
+        }
+        // The decorations with an event or with something in them.
+        const auto decorations = decorationsHere();
+        for (std::size_t d = 0; d < decorations.size(); ++d) {
+            const auto& decoration = decorations[d];
+            const auto changed = m_decorationKinds.find(d);
+            const auto* kind = m_maps->decorations().find(changed != m_decorationKinds.end()
+                                                              ? std::string_view(changed->second)
+                                                              : std::string_view(decoration.name));
+            if (kind == nullptr || (kind->flags & data::DecorationDesc::kMarker) != 0 ||
+                m_goneDecorations.contains(d) || (decoration.event() == 0 && !decorationEvent(d))) {
+                continue;
+            }
+            const auto half = static_cast<float>(kind->height) / 2.0f;
+            const Vec3 middle =
+                Vec3(static_cast<float>(decoration.position[0]), static_cast<float>(decoration.position[1]),
+                     static_cast<float>(decoration.position[2])) +
+                Vec3(0.0f, 0.0f, half);
+            // As drawn: a tree's picture stands far above its column.
+            if (const auto drawn = view.decorationPicture ? view.decorationPicture(d) : std::nullopt) {
+                offer(drawn->centre, drawn->centre, drawn->radius, drawn->halfHeight, Kind::Decoration, d,
+                      decoration.event());
+            } else {
+                offer(middle, middle, static_cast<float>(kind->radius), half, Kind::Decoration, d,
+                      decoration.event());
+            }
+        }
+        // The clickable faces with an event: doors, chests, levers, the doors of houses.
+        std::vector<Vec3> points;
+        const auto offerFace = [&](Vec3 normal, std::uint16_t event) {
+            Vec3 low = points.front();
+            Vec3 high = points.front();
+            for (const auto& point : points) {
+                low = glm::min(low, point);
+                high = glm::max(high, point);
+            }
+            const Vec3 centre = (low + high) / 2.0f;
+            float radius = 0.0f;
+            for (const auto& point : points) {
+                radius = std::max(radius, glm::length(Vec2(point) - Vec2(centre)));
+            }
+            // Its middle, the point nearest the eye and its corners drawn a
+            // fifth in: a ray to the nearest point alone grazes what rims it
+            // (the stones round a well's water).
+            Vec3 middle(0.0f);
+            for (const auto& point : points) {
+                middle += point;
+            }
+            middle /= static_cast<float>(points.size());
+            const Vec3 nearest = closestOnPolygon(points, normal, eye);
+            constexpr float kIn = 0.2f;
+            std::vector<Vec3> targets{middle, nearest + ((middle - nearest) * kIn)};
+            for (const auto& point : points) {
+                targets.push_back(point + ((middle - point) * kIn));
+            }
+            offer(nearest, centre, radius, (high.z - low.z) / 2.0f, Kind::Face, 0, event, std::move(targets));
+        };
+        if (const auto* map = indoor(); map != nullptr && m_doors) {
+            const auto& geometry = map->geometry;
+            const auto vertices = m_doors->vertices();
+            for (const auto& face : geometry.faces) {
+                if (face.portal() || (face.attributes & data::BlvFace::kClickable) == 0 ||
+                    face.extra >= geometry.faceExtras.size() || geometry.faceExtras[face.extra].event == 0) {
+                    continue;
+                }
+                points.clear();
+                for (const auto id : face.vertices) {
+                    if (id < vertices.size()) {
+                        points.push_back(vertices[id]);
+                    }
+                }
+                if (!points.empty()) {
+                    offerFace(normalOf(face.normal), geometry.faceExtras[face.extra].event);
+                }
+            }
+        } else if (const auto* outdoorMap = outdoor(); outdoorMap != nullptr) {
+            const auto& geometry = outdoorMap->geometry;
+            for (std::size_t m = 0; m < geometry.models.size(); ++m) {
+                const auto& model = geometry.models[m];
+                if (m < m_modelBoxes.size()) {
+                    const auto& [low, high] = m_modelBoxes[m];
+                    if (glm::length(glm::clamp(eye, low, high) - eye) > reach) {
+                        continue;
+                    }
+                }
+                // Any face of a model with an event, clickable or not (the
+                // exe's trigger; indoors only the clickable ones).
+                for (const auto& face : model.faces) {
+                    if (face.event <= 0) {
+                        continue;
+                    }
+                    points.clear();
+                    for (const auto id : face.vertices) {
+                        if (id < model.vertices.size()) {
+                            const auto& v = model.vertices[id];
+                            points.emplace_back(static_cast<float>(v[0]), static_cast<float>(v[1]),
+                                                static_cast<float>(v[2]));
+                        }
+                    }
+                    if (!points.empty()) {
+                        offerFace(normalOf(face.normal), static_cast<std::uint16_t>(face.event));
+                    }
+                }
+            }
         }
     }
-    std::ranges::sort(near);
-    // The nearest nothing hides from the eye.
-    const auto seen = std::ranges::find_if(near, [&](const std::pair<float, std::size_t>& candidate) {
-        const auto [distance, index] = candidate;
-        const auto* kind = m_maps->objects().byId(m_ground[index].kind);
-        const float height = kind != nullptr ? static_cast<float>(kind->height) : 0.0f;
-        const Vec3 middle = m_ground[index].position + Vec3(0.0f, 0.0f, height / 2.0f);
-        return targetAlong(eye, middle - eye, distance + height, reach).item == index;
-    });
-    if (seen == near.end()) {
-        return false;
+    // The least deep first; the first seen and acted on is it: what the ray
+    // to it meets first is it, or nothing before it (a little short of it,
+    // for a face's point lying on the face).
+    std::ranges::sort(found, {}, &Candidate::depth);
+    constexpr float kSlack = 4.0f;
+    for (const auto& candidate : found) {
+        const bool seen = std::ranges::any_of(candidate.targets, [&](Vec3 target) {
+            const float distance = glm::length(target - eye);
+            const auto hit = targetAlong(eye, target - eye, distance, 0.0f);
+            const bool itself = (candidate.kind == Kind::Item && hit.item == candidate.index) ||
+                                (candidate.kind == Kind::Monster && hit.monster == candidate.index) ||
+                                (candidate.kind == Kind::Decoration && hit.decoration == candidate.index);
+            return itself || hit.distance >= distance - kSlack;
+        });
+        if (!seen) {
+            continue;
+        }
+        switch (candidate.kind) {
+        case Kind::Item: {
+            const auto item = m_ground[candidate.index].item;
+            m_ground.erase(m_ground.begin() + static_cast<std::ptrdiff_t>(candidate.index));
+            ++m_groundChanges;
+            take(item);
+            return true;
+        }
+        case Kind::Monster:
+            if (talkToStreet(candidate.index)) {
+                return true;
+            }
+            break;
+        case Kind::Decoration:
+            if (candidate.event != 0) {
+                runEvent(candidate.event);
+                return true;
+            }
+            if (runContent(candidate.index)) {
+                return true;
+            }
+            break;
+        case Kind::Face:
+            runEvent(candidate.event);
+            return true;
+        }
     }
-    const auto item = m_ground[seen->second].item;
-    m_ground.erase(m_ground.begin() + static_cast<std::ptrdiff_t>(seen->second));
-    ++m_groundChanges;
-    take(item);
-    return true;
+    return false;
 }
 
 bool World::runContent(std::size_t decoration) {
@@ -2318,7 +2512,8 @@ void World::countMissedRest(std::uint64_t before) {
 
 bool World::inWater() const {
     const auto* map = outdoor();
-    return map != nullptr && m_body.onGround &&
+    // Not on a bridge over it.
+    return map != nullptr && m_body.onGround && onTerrain(map->geometry, m_body.placement.position) &&
            overWater(map->geometry, m_maps->tiles(), m_body.placement.position);
 }
 
@@ -2371,9 +2566,8 @@ int World::restFood() const {
     const auto* land = outdoor();
     if (land != nullptr && !airborne()) {
         // On a building: as in the air (the exe's model floor under the party).
-        constexpr float kOnTerrain = 16.0f;
         const auto& at = m_body.placement.position;
-        if (at.z <= terrainHeight(land->geometry, at) + kOnTerrain) {
+        if (onTerrain(land->geometry, at)) {
             tileSet = tileSetUnder(land->geometry, tiles(), at);
         }
     }

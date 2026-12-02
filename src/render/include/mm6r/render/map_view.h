@@ -5,6 +5,7 @@
 #include "mm6r/assets/indoor_mesh.h"
 #include "mm6r/assets/indoor_sprites.h"
 #include "mm6r/core/result.h"
+#include "mm6r/core/staged_work.h"
 #include "mm6r/core/types.h"
 #include "mm6r/data/map_files.h"
 #include "mm6r/render/camera.h"
@@ -113,11 +114,21 @@ public:
         float distance = 0.0f;
     };
     [[nodiscard]] std::optional<SpriteHit> spriteAt(Vec3 eye, Vec3 direction) const;
+    // The sprites of the last draw as drawn: each with its bottom corners
+    // and its height.
+    struct SpriteBoard {
+        const assets::SpritePlacement* sprite = nullptr;
+        Vec3 left{0.0f};
+        Vec3 right{0.0f};
+        float height = 0.0f;
+    };
+    [[nodiscard]] std::vector<SpriteBoard> spriteBoards() const;
     [[nodiscard]] std::size_t spriteCount() const noexcept { return m_drawList.size(); }
     [[nodiscard]] std::size_t lightCount() const noexcept { return m_lights.size(); }
     [[nodiscard]] std::size_t usedLightCount() const noexcept { return m_nearLights.size(); }
 
 private:
+    friend class MapViewLoad;
     explicit MapView(const assets::AssetCatalog& catalog) : m_catalog(&catalog) {}
 
     [[nodiscard]] IndoorLighting lighting(float hour, bool enabled) const;
@@ -147,6 +158,39 @@ private:
     std::vector<assets::PointLight> m_nearLights;
     std::optional<std::size_t> m_cameraSector;
     std::vector<bool> m_visible;
+};
+
+// A MapView made a part at a time (a texture decoded, the textures sent to
+// the GPU, a sprite's picture), so that a loading screen is drawn between the
+// parts; each weighs the bytes of the original's files it reads (06). The
+// map must outlive it; run its work to the end, then take the view.
+class MapViewLoad {
+public:
+    static std::unique_ptr<MapViewLoad> outdoor(const assets::AssetCatalog& catalog,
+                                                const data::OutdoorMapFiles& map, float edge = 0.0f);
+    static std::unique_ptr<MapViewLoad> indoor(const assets::AssetCatalog& catalog,
+                                               const data::IndoorMapFiles& map);
+    ~MapViewLoad();
+    MapViewLoad(const MapViewLoad&) = delete;
+    MapViewLoad& operator=(const MapViewLoad&) = delete;
+
+    [[nodiscard]] core::StagedWork& work() noexcept { return m_work; }
+    // The view, once the work is finished; null before.
+    [[nodiscard]] std::unique_ptr<MapView> take();
+
+private:
+    explicit MapViewLoad(const assets::AssetCatalog& catalog);
+    // The parts decoding each texture of `names` (and its colour-keyed
+    // version where asked), weighed by its bytes; the sum of the weights.
+    std::uint64_t addTextures(const std::vector<std::pair<std::string, bool>>& names);
+    // The parts of the sprites: the billboards, then each picture.
+    void addSprites();
+
+    struct Textures;
+    const assets::AssetCatalog* m_catalog;
+    std::unique_ptr<MapView> m_view;
+    std::unique_ptr<Textures> m_textures;
+    core::StagedWork m_work;
 };
 
 } // namespace mm6r::render

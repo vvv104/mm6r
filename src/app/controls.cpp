@@ -186,8 +186,14 @@ void Controls::handle(const platform::Event& event) {
     if (m_keys.walk.pressedBy(event) && !event.repeat) {
         m_walking = !m_walking;
     }
-    m_trigger = m_trigger || (m_keys.trigger.pressedBy(event) && !event.repeat);
-    m_triggerRepeat = m_triggerRepeat || (m_keys.trigger.pressedBy(event) && event.repeat);
+    if (m_keys.trigger.pressedBy(event) && !event.repeat) {
+        m_trigger = true;
+        m_triggerWait = 0.0f;
+    }
+    if (bool down = false; const auto input = m_keys.trigger.changedBy(event, down)) {
+        m_triggerDown.resize(m_keys.trigger.inputs.size());
+        m_triggerDown.at(*input) = down;
+    }
     m_yell = m_yell || (m_keys.yell.pressedBy(event) && !event.repeat);
     if (m_keys.centerView.pressedBy(event)) {
         m_tilt = {.steps = 0, .level = true};
@@ -235,8 +241,18 @@ bool Controls::takeTrigger() {
     return std::exchange(m_trigger, false);
 }
 
-bool Controls::takeTriggerRepeat() {
-    return std::exchange(m_triggerRepeat, false);
+bool Controls::takeTriggerRepeat(float seconds) {
+    if (std::ranges::none_of(m_triggerDown, [](bool down) { return down; })) {
+        m_triggerWait = 0.0f;
+        return false;
+    }
+    m_triggerWait += seconds;
+    if (m_triggerWait < kTriggerRepeat) {
+        return false;
+    }
+    // One a call: a slow frame does not pile them up.
+    m_triggerWait = std::min(m_triggerWait - kTriggerRepeat, kTriggerRepeat);
+    return true;
 }
 
 bool Controls::takeYell() {

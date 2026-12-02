@@ -128,11 +128,12 @@ public:
 
     // Whether Action was pressed since the last call (on what is pointed at).
     [[nodiscard]] bool takeAction();
-    // Whether the trigger was pressed since the last call (on what is pointed
-    // at), and whether a key held repeated it since (to pick up what lies
-    // near, one by one).
+    // Whether the trigger was pressed since the last call; and, its key held
+    // `seconds` more, whether it repeats now: every kTriggerRepeat seconds
+    // from the press, to pick up what lies near one by one (the user's design).
     [[nodiscard]] bool takeTrigger();
-    [[nodiscard]] bool takeTriggerRepeat();
+    [[nodiscard]] bool takeTriggerRepeat(float seconds);
+    static constexpr float kTriggerRepeat = 0.1f;
     // The steps of the view up (positive) and down asked for since the last
     // call, and whether it was asked to level since; the steps after it count.
     struct Tilt {
@@ -167,7 +168,8 @@ private:
     bool m_walking = false;                      // the walk key pressed an odd number of times
     bool m_action = false;
     bool m_trigger = false;
-    bool m_triggerRepeat = false;
+    std::vector<bool> m_triggerDown; // by input of the trigger
+    float m_triggerWait = 0.0f;      // held since the press or the last repeat
     bool m_yell = false;
     Tilt m_tilt;
     bool m_castCombat = false;

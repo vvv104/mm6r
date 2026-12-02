@@ -28,6 +28,15 @@ TEST_CASE("the loading screen's layout: the exe's pictures, places and steps") {
     CHECK(loading.targetAt == Vec2(449.0f, 56.0f));
     CHECK(loading.indoorSteps == 32);
     CHECK(loading.outdoorSteps == 21);
+    // The bar between maps.
+    CHECK(loading.bar == "bardata");
+    CHECK(loading.barAt == Vec2(80.0f, 122.0f));
+    CHECK(loading.glass == "newglas1");
+    CHECK(loading.glassAt == Vec2(138.0f, 171.0f));
+    CHECK(loading.fillAt == Vec2(174.0f, 164.0f));
+    CHECK(loading.fillSize == Vec2(113.0f, 16.0f));
+    CHECK(loading.fillColour == 0xFF0000FFU);
+    CHECK(loading.viewMiddle == Vec2(230.0f, 172.0f));
     CHECK_FALSE(mm6r::app::parseLoadingLayout("{}", "a.json").ok());
 }
 
@@ -54,9 +63,23 @@ TEST_CASE("the caster lights the spell, the ball flies, the target is struck (th
     CHECK(mm6r::app::loadingShown(loading, 21, 21, kWidth).frame == 1);
 }
 
-TEST_CASE("the caster waits while the map loads, then the ball flies a step each least time / steps") {
+TEST_CASE("the bar between maps fills by the steps, cut to whole pixels (the exe's)") {
+    CHECK(mm6r::app::barFill(0, 21, 113.0f) == 0.0f);
+    CHECK(mm6r::app::barFill(1, 21, 113.0f) == 5.0f);
+    CHECK(mm6r::app::barFill(10, 32, 113.0f) == 35.0f);
+    CHECK(mm6r::app::barFill(21, 21, 113.0f) == 113.0f);
+    CHECK(mm6r::app::barFill(30, 21, 113.0f) == 113.0f);
+}
+
+TEST_CASE("the ball flies as the map loads, no faster than a step each least time / steps") {
+    // As far as the work done, in time.
+    CHECK(mm6r::app::loadingStep(0.0f, 10.0, 1.5, 21) == 0);
+    CHECK(mm6r::app::loadingStep(0.5f, 10.0, 1.5, 21) == 10);
+    // The target struck only when all is done.
+    CHECK(mm6r::app::loadingStep(0.999f, 10.0, 1.5, 21) == 20);
+    CHECK(mm6r::app::loadingStep(1.0f, 10.0, 1.5, 21) == 21);
+    // Done at once: the steps in their least time.
     CHECK(mm6r::app::loadingStep(1.0f, 0.0, 1.5, 21) == 0);
     CHECK(mm6r::app::loadingStep(1.0f, 0.75, 1.5, 21) == 10);
-    CHECK(mm6r::app::loadingStep(1.0f, 10.0, 1.5, 21) == 21);
-    CHECK(mm6r::app::loadingStep(0.5f, 10.0, 1.5, 21) == 0);
+    CHECK(mm6r::app::loadingStep(1.0f, 0.0, 0.0, 21) == 21);
 }

@@ -82,4 +82,71 @@ std::optional<float> rayCylinder(Vec3 base, float radius, float height, Vec3 ori
     return best;
 }
 
+namespace {
+
+Vec3 closestOnSegment(Vec3 a, Vec3 b, Vec3 point) {
+    const Vec3 along = b - a;
+    const float length = glm::dot(along, along);
+    if (length <= 0.0f) {
+        return a;
+    }
+    const float t = std::clamp(glm::dot(point - a, along) / length, 0.0f, 1.0f);
+    return a + (along * t);
+}
+
+} // namespace
+
+Vec3 closestOnPolygon(std::span<const Vec3> points, Vec3 normal, Vec3 point) {
+    if (points.empty()) {
+        return point;
+    }
+    if (points.size() < 3 || glm::dot(normal, normal) <= 0.0f) {
+        Vec3 best = points[0];
+        for (std::size_t i = 0; i + 1 < points.size(); ++i) {
+            const Vec3 on = closestOnSegment(points[i], points[i + 1], point);
+            if (glm::length(on - point) < glm::length(best - point)) {
+                best = on;
+            }
+        }
+        return best;
+    }
+    normal = glm::normalize(normal);
+    const Vec3 projected = point - (normal * glm::dot(point - points[0], normal));
+    // Over the polygon if on the same side of every edge (either winding).
+    int positive = 0;
+    int negative = 0;
+    for (std::size_t i = 0; i < points.size(); ++i) {
+        const Vec3 a = points[i];
+        const Vec3 b = points[(i + 1) % points.size()];
+        const float side = glm::dot(glm::cross(b - a, projected - a), normal);
+        positive += side > 0.0f ? 1 : 0;
+        negative += side < 0.0f ? 1 : 0;
+    }
+    if (positive == 0 || negative == 0) {
+        return projected;
+    }
+    Vec3 best = points[0];
+    float nearest = std::numeric_limits<float>::max();
+    for (std::size_t i = 0; i < points.size(); ++i) {
+        const Vec3 on = closestOnSegment(points[i], points[(i + 1) % points.size()], point);
+        if (const float distance = glm::length(on - point); distance < nearest) {
+            nearest = distance;
+            best = on;
+        }
+    }
+    return best;
+}
+
+Vec3 closestOnCylinder(Vec3 base, float radius, float height, Vec3 point) {
+    Vec3 out = point;
+    const Vec2 across = Vec2(point) - Vec2(base);
+    if (const float off = glm::length(across); off > radius) {
+        const Vec2 rim = Vec2(base) + (across * (radius / off));
+        out.x = rim.x;
+        out.y = rim.y;
+    }
+    out.z = std::clamp(point.z, base.z, base.z + std::max(height, 0.0f));
+    return out;
+}
+
 } // namespace mm6r::game

@@ -31,6 +31,11 @@ constexpr u32 kWhite = 0xFFFFFFFF;
 constexpr u32 kOwner = 0x40B0FFFF;
 constexpr u32 kSelected = 0xFFFF40FF;
 constexpr u32 kNoPortrait = 0x40404080;
+// Under the panel and what was said, so that they are read over any
+// picture or world, not under the name at the top (the user's look): a
+// dark see-through box, half a margin round it.
+constexpr u32 kShade = 0x00000090;
+constexpr float kShadeRoom = 0.5f; // of the margin
 
 // Text over the picture: a dark shadow a font pixel down and right, then the text.
 void drawText(render::Canvas& canvas, const assets::FontAtlas& font, const render::Texture& texture,
@@ -151,6 +156,21 @@ void HouseScreen::draw(render::Canvas& canvas, IVec2 viewport, const assets::Fon
             render::Canvas::Quad{.position = cover.position, .size = cover.size}};
         canvas.draw(m_frame, quad);
     }
+    const float shadeRoom = margin * kShadeRoom;
+    // A box under lines of text from `top`, `width` wide in the middle of `left` to `left + room`.
+    const auto shade = [&](float left, float room, float width, float top, float bottom) {
+        const float x = left + ((room - width) / 2.0f) - shadeRoom;
+        canvas.fill({std::floor(x), std::floor(top - shadeRoom)},
+                    {std::ceil(width + (2.0f * shadeRoom)), std::ceil(bottom - top + (2.0f * shadeRoom))},
+                    kShade);
+    };
+    const auto widestLine = [&](std::string_view text, float width) {
+        float most = 0.0f;
+        for (const auto line : font.wrap(text, width, textScale)) {
+            most = std::max(most, font.width(line, textScale));
+        }
+        return most;
+    };
     drawLines(canvas, font, fontTexture, content.name, 0.0f, frame.x, margin, textScale, kWhite,
               Side::Centre);
     if (content.nameOnly) {
@@ -230,6 +250,8 @@ void HouseScreen::draw(render::Canvas& canvas, IVec2 viewport, const assets::Fon
         shrink = std::max(kSmallest, room / faces);
         faces *= shrink;
     }
+    // The panel's box, from the first portrait to the way out.
+    shade(columnLeft, column, column, top, exitTop + lineHeight);
     float y = top;
     for (std::size_t n = 0; n < content.portraits.size(); ++n) {
         const auto index = content.portraits[n];
@@ -285,13 +307,21 @@ void HouseScreen::draw(render::Canvas& canvas, IVec2 viewport, const assets::Fon
               content.exitLit ? kSelected : kWhite, Side::Centre);
 
     // What was last said, over the bottom of the picture in its middle.
+    // In the middle of the screen, or left of the panel where they would meet.
     if (!content.boxOpen && !content.message.empty()) {
-        const float width = frame.x * 0.6f;
+        float room = frame.x;
+        float width = frame.x * 0.6f;
+        if (const float free = columnLeft - (2.0f * margin); ((frame.x + width) / 2.0f) > free) {
+            room = columnLeft - margin;
+            width = std::min(width, room - (2.0f * margin));
+        }
         const auto lines = font.wrap(content.message, width, textScale);
         float said = (frame.y * kPartyTop) - (static_cast<float>(lines.size()) * lineHeight) -
                      (2.0f * margin) - lineHeight;
+        shade(0.0f, room, widestLine(content.message, width), said,
+              said + (static_cast<float>(lines.size()) * lineHeight));
         for (const auto line : lines) {
-            drawText(canvas, font, fontTexture, line, {(frame.x - font.width(line, textScale)) / 2.0f, said},
+            drawText(canvas, font, fontTexture, line, {(room - font.width(line, textScale)) / 2.0f, said},
                      textScale, kWhite);
             said += lineHeight;
         }

@@ -194,11 +194,40 @@ public:
     // ground into the bag ("You found an item (%s)!"). Returns whether it
     // did either.
     bool act(Vec3 eye, Vec3 direction, float reach);
-    // Picks up the nearest item on the ground within `reach` of `eye` that
-    // `inView` holds in view and nothing hides from the eye (the user's
-    // design after the exe's trigger, which takes the nearest thing in a
-    // strip down the middle of the view). False when there is none.
-    bool pickUpNearest(Vec3 eye, const std::function<bool(Vec3)>& inView, float reach);
+    // What actNearest looks at: anything, or the items on the ground only.
+    enum class Nearest : std::uint8_t { Anything, Items };
+    // The room a thing takes on the screen: an upright column about
+    // `centre`, `radius` across and `halfHeight` up and down.
+    struct Extent {
+        Vec3 centre{0.0f};
+        float radius = 0.0f;
+        float halfHeight = 0.0f;
+    };
+    // Where the trigger looks: from `eye` along `forward` (unit), the box
+    // `across` times the depth to the sides (along `right`), `up` times it
+    // up (along `above`) and `down` times it down. A monster's or a decoration's picture
+    // as drawn, by its index, when the view knows it (else its column).
+    struct TriggerView {
+        Vec3 eye{0.0f};
+        Vec3 forward{1.0f, 0.0f, 0.0f};
+        Vec3 right{0.0f, -1.0f, 0.0f};
+        Vec3 above{0.0f, 0.0f, 1.0f};
+        float across = 1.0f;
+        float up = 1.0f;
+        float down = 1.0f;
+        std::function<std::optional<Extent>(std::size_t)> monsterPicture{};
+        std::function<std::optional<Extent>(std::size_t)> decorationPicture{};
+    };
+    // The trigger, as the exe's (FUN_0045c180): of what is seen in the box
+    // of `view` (some of it there, nothing hiding it from the eye, one ray
+    // each, the nearest first) no deeper than `reach` along the view, it
+    // acts on the least deep: an item on the ground picked up, a person of
+    // the street talked to, a decoration's event or content, a clickable
+    // face's event (a door, a chest, a house). The pointer does not matter.
+    // False when there is none.
+    bool actNearest(const TriggerView& view, float reach, Nearest what = Nearest::Anything);
+    // The least deep item on the ground, as actNearest.
+    bool pickUpNearest(const TriggerView& view, float reach);
     // A click on the sprite of `decoration` of the map, `depth` before the
     // eye: runs its event, or that of what it holds, when its depth less its
     // radius is short of `reach` (read from the exe); true when it was within

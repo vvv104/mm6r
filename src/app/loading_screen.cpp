@@ -1,6 +1,8 @@
 #include "mm6r/app/loading_screen.h"
 
+#include "mm6r/assets/indoor_sprites.h"
 #include "mm6r/core/log.h"
+#include "mm6r/ui/layout.h"
 
 #include <nlohmann/json.hpp>
 
@@ -80,6 +82,24 @@ core::Result<LoadingLayout> parseLoadingLayout(std::string_view json, std::strin
         return core::makeError("pictures, places, steps of 4 or more and least seconds are required",
                                std::string(source));
     }
+    out.bar = text("bar");
+    out.glass = text("glass");
+    const auto barAt = pointOf(root, "barAt");
+    const auto glassAt = pointOf(root, "glassAt");
+    const auto fillAt = pointOf(root, "fillAt");
+    const auto fillSize = pointOf(root, "fillSize");
+    const auto viewMiddle = pointOf(root, "viewMiddle");
+    const auto fillColour = ui::parseColor(text("fillColour"));
+    if (out.bar.empty() || out.glass.empty() || !barAt || !glassAt || !fillAt || !fillSize || !viewMiddle ||
+        !fillColour) {
+        return core::makeError("the bar's pictures, places and colour are required", std::string(source));
+    }
+    out.barAt = *barAt;
+    out.glassAt = *glassAt;
+    out.fillAt = *fillAt;
+    out.fillSize = *fillSize;
+    out.fillColour = *fillColour;
+    out.viewMiddle = *viewMiddle;
     out.caster = *caster;
     out.target = *target;
     out.casterAt = *casterAt;
@@ -111,21 +131,26 @@ LoadingShown loadingShown(const LoadingLayout& layout, int step, int steps, floa
 }
 
 int loadingStep(float done, double seconds, double leastSeconds, int steps) noexcept {
-    if (done < 1.0f) {
-        return 0;
-    }
+    const double worked = done >= 1.0f
+                              ? steps
+                              : std::min(static_cast<double>(steps - 1),
+                                         std::floor(static_cast<double>(std::max(done, 0.0f)) * steps));
     const double timed = leastSeconds > 0.0 ? std::floor(seconds * steps / leastSeconds) : steps;
-    return static_cast<int>(std::clamp(timed, 0.0, static_cast<double>(steps)));
+    return static_cast<int>(std::clamp(std::min(worked, timed), 0.0, static_cast<double>(steps)));
+}
+
+float barFill(int step, int steps, float span) noexcept {
+    if (steps <= 0) {
+        return 0.0f;
+    }
+    return std::trunc(static_cast<float>(std::clamp(step, 0, steps)) * span / static_cast<float>(steps));
 }
 
 void LoadingScreen::update(float seconds) noexcept {
-    if (m_done < 1.0f) {
-        return;
+    m_seconds += static_cast<double>(seconds);
+    if (loadingStep(m_done, m_seconds, m_layout.leastSeconds, m_steps) == m_steps) {
+        m_lastSeconds += static_cast<double>(seconds);
     }
-    if (m_counting) {
-        m_seconds += static_cast<double>(seconds);
-    }
-    m_counting = true;
 }
 
 LoadingScreen::LoadingScreen(const assets::AssetCatalog& catalog, LoadingLayout layout, bool indoor)
@@ -142,7 +167,8 @@ LoadingScreen::LoadingScreen(const assets::AssetCatalog& catalog, LoadingLayout 
 bool LoadingScreen::finished() const noexcept {
     // The last step stays a step's time.
     const double step = static_cast<double>(m_layout.leastSeconds) / m_steps;
-    return m_done >= 1.0f && m_seconds >= static_cast<double>(m_layout.leastSeconds) + step;
+    return m_done >= 1.0f && loadingStep(m_done, m_seconds, m_layout.leastSeconds, m_steps) == m_steps &&
+           m_lastSeconds >= step;
 }
 
 void LoadingScreen::draw(render::Canvas& canvas, IVec2 viewport) const {
@@ -171,6 +197,80 @@ void LoadingScreen::draw(render::Canvas& canvas, IVec2 viewport) const {
         break;
     case LoadingShown::What::Nothing:
         break;
+    }
+}
+
+MapChangeBar::MapChangeBar(const assets::AssetCatalog& catalog, LoadingLayout layout, bool indoor)
+    : m_catalog(&catalog), m_layout(std::move(layout)),
+      m_steps(indoor ? m_layout.indoorSteps : m_layout.outdoorSteps) {
+    m_bar = pictureOf(catalog, m_layout.bar);
+    m_glassGroup = catalog.frames().findGroup(m_layout.glass);
+    if (!m_glassGroup) {
+        core::logger("app")->warn("no sprite group {}", m_layout.glass);
+        return;
+    }
+    // Its pictures once, as they go round: the sprites of sprites.lod in
+    // their frames' palettes (icons.lod has pictures of the same names on a
+    // cyan ground, which the exe does not draw here).
+    const auto& frames = catalog.frames().frames();
+    for (std::size_t i = *m_glassGroup; i < frames.size(); ++i) {
+        const auto& name = frames[i].sprite;
+        if (std::ranges::find(m_glass, name, &decltype(m_glass)::value_type::first) == m_glass.end()) {
+            auto image = catalog.sprite(name, frames[i].paletteId);
+            if (!image) {
+                core::logger("app")->warn("{}", image.error().message);
+            }
+            m_glass.emplace_back(name, image ? render::Texture(image.value(), render::Texture::Filter::Linear)
+                                             : render::Texture());
+        }
+        if (!frames[i].hasMore()) {
+            break;
+        }
+    }
+}
+
+void MapChangeBar::update(float seconds) noexcept {
+    m_seconds += static_cast<double>(seconds);
+    if (loadingStep(m_done, m_seconds, m_layout.leastSeconds, m_steps) == m_steps) {
+        m_lastSeconds += static_cast<double>(seconds);
+    }
+}
+
+bool MapChangeBar::finished() const noexcept {
+    const double step = static_cast<double>(m_layout.leastSeconds) / m_steps;
+    return m_done >= 1.0f && loadingStep(m_done, m_seconds, m_layout.leastSeconds, m_steps) == m_steps &&
+           m_lastSeconds >= step;
+}
+
+void MapChangeBar::draw(render::Canvas& canvas, IVec2 viewport) const {
+    const Vec2 frame(static_cast<float>(viewport.x), static_cast<float>(viewport.y));
+    const float scale = frame.y / kScreen.y;
+    const Vec2 origin = (frame / 2.0f) - (m_layout.viewMiddle * scale);
+    const auto put = [&](const render::Texture& texture, Vec2 at) {
+        if (texture.valid()) {
+            const render::Canvas::Quad quad{.position = origin + (at * scale),
+                                            .size = Vec2(texture.size()) * scale};
+            canvas.draw(texture, std::span(&quad, 1));
+        }
+    };
+    put(m_bar, m_layout.barAt);
+    // The sand glass by the time it has been shown, its middle at glassAt
+    // (the exe's sprite drawing with its flag 0x800: x less half the width
+    // and y less half the height, each plus one).
+    if (m_glassGroup) {
+        const auto shown = assets::spriteImage(m_catalog->frames(), *m_glassGroup, m_seconds, 0);
+        const auto picture = std::ranges::find(m_glass, shown.sprite, &decltype(m_glass)::value_type::first);
+        if (picture != m_glass.end() && picture->second.valid()) {
+            const Vec2 size(picture->second.size());
+            const Vec2 half(std::trunc(size.x / 2.0f), std::trunc(size.y / 2.0f));
+            put(picture->second, m_layout.glassAt - Vec2(half.x, size.y - half.y) + Vec2(1.0f, 1.0f));
+        }
+    }
+    const int step = loadingStep(m_done, m_seconds, m_layout.leastSeconds, m_steps);
+    const float width = barFill(step, m_steps, m_layout.fillSize.x);
+    if (width > 0.0f) {
+        canvas.fill(origin + (m_layout.fillAt * scale), Vec2(width, m_layout.fillSize.y) * scale,
+                    m_layout.fillColour);
     }
 }
 

@@ -383,6 +383,22 @@ private:
 
     // The view of the world's current map.
     core::Result<void> showMap();
+    // Whether a window is open over the world: the character's, a book, rest,
+    // Quick Reference, the menu or a chest.
+    [[nodiscard]] bool windowOverWorld() const;
+    // A click on a button by the faces or on a face under their own windows;
+    // whether it did something.
+    bool switchWindow();
+    // One of the people of a house chosen to talk to; what another said is cleared.
+    void choosePerson(std::size_t person);
+    // What was said in a house goes: back a step, out, another person.
+    void forgetSaid();
+    // Whether the button of `command` by the faces is there to be pressed.
+    [[nodiscard]] bool pressable(std::string_view command) const;
+    // How the view of the map the party is on is made, a part at a time.
+    [[nodiscard]] std::unique_ptr<render::MapViewLoad> viewLoad() const;
+    // The view made shown: what follows making it (showMap after its load).
+    core::Result<void> adoptView(std::unique_ptr<render::MapView> view);
     // Hands the items on the ground to the view.
     void showGround();
     // The camera at the party's eyes, between its last two steps.
@@ -576,11 +592,20 @@ private:
     // frame (entered, then shown) behind the loading screen.
     std::string m_startMap;
     int m_loadStage = 0;
+    std::unique_ptr<render::MapViewLoad> m_viewLoad; // the start map's view being made
+    std::uint64_t m_mapWeight = 0;                   // the bytes of its files, read first
     std::optional<LoadingLayout> m_loadingLayout;
     std::optional<ui::PaperDoll> m_paperDoll;    // ui/paper_doll.json
     std::vector<ui::AwardColour> m_awardColours; // ui/awards.json
     bool m_ringView = false;                     // the doll shows the rings (the magnifier)
     std::unique_ptr<LoadingScreen> m_loading;
+    // Into another map: its view made a frame's share at a time (m_viewLoad),
+    // then kept till the bar over the map left has finished.
+    std::unique_ptr<render::MapView> m_nextView;
+    std::unique_ptr<MapChangeBar> m_bar;
+    void beginMapChange();
+    core::Result<void> changeMap(float seconds);
+    [[nodiscard]] bool changingMap() const noexcept;
     // A stage of loading the fresh game's map; done when the loading screen has finished.
     core::Result<void> loadStart(float seconds);
     std::unique_ptr<CreationScreen> m_creation; // the creation screen, until the party is made

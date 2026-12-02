@@ -196,9 +196,9 @@ void InfoPopup::drawScroll(render::Canvas& canvas, IVec2 viewport, std::string_v
         return;
     }
     // Read from the exe: at 1, 1 of its 640 x 480, 468 wide, as high as the
-    // text and two lines more and its frame (at least 64, its bottom at most
-    // at 479), over `leather`; the name in the middle of the first line,
-    // the text from the second.
+    // text and two lines of create and its frame (at least 64, its bottom at
+    // most at 479), over `leather`; the name in create in the middle of the
+    // first line, the text in smallnum a line of create less 3 down.
     constexpr Vec2 kAt{1.0f, 1.0f};
     constexpr float kWidth = 468.0f;
     constexpr float kLowest = 479.0f;
@@ -213,7 +213,7 @@ void InfoPopup::drawScroll(render::Canvas& canvas, IVec2 viewport, std::string_v
         if (!paragraph.empty() && paragraph.back() == '\r') {
             paragraph.remove_suffix(1);
         }
-        const auto wrapped = m_text.atlas.wrap(paragraph, inside, 1.0f);
+        const auto wrapped = m_notes.atlas.wrap(paragraph, inside, 1.0f);
         if (wrapped.empty()) {
             lines.emplace_back();
         }
@@ -223,22 +223,23 @@ void InfoPopup::drawScroll(render::Canvas& canvas, IVec2 viewport, std::string_v
         }
         rest.remove_prefix(end + 1);
     }
-    const auto step = static_cast<float>(m_text.atlas.height() - kLineLess);
-    const auto fontHeight = static_cast<float>(m_text.atlas.height());
+    const auto step = static_cast<float>(m_notes.atlas.height() - kLineLess);
+    const auto fontHeight = static_cast<float>(m_heading.atlas.height());
     const float textHeight = step * static_cast<float>(lines.size());
     const float boxHeight = std::min(
         std::max(textHeight + (2.0f * kInside) + (2.0f * fontHeight), kLeastHeight), kLowest - kAt.y);
     const Vec2 at(frameLeft + kAt.x, kAt.y);
     drawFrame(canvas, at, {kWidth, boxHeight}, scale, "leather");
-    const float titleWidth = m_text.atlas.width(title, 1.0f);
-    write(canvas, m_text, title, {at.x + kInside + std::floor((inside - titleWidth) / 2.0f), at.y + kInside},
-          inside, scale, kTitleInk);
+    const float titleWidth = m_heading.atlas.width(title, 1.0f);
+    write(canvas, m_heading, title,
+          {at.x + kInside + std::floor((inside - titleWidth) / 2.0f), at.y + kInside}, inside, scale,
+          kTitleInk);
     float y = at.y + kInside + fontHeight - static_cast<float>(kLineLess);
     for (const auto line : lines) {
         if (y + step > at.y + boxHeight) {
             break;
         }
-        write(canvas, m_text, line, {at.x + kInside + 1.0f, y}, inside, scale, kTextInk);
+        write(canvas, m_notes, line, {at.x + kInside + 1.0f, y}, inside, scale, kTextInk);
         y += step;
     }
 }

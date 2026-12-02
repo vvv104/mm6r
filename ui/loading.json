@@ -5,5 +5,10 @@
   "target": ["demover.pcx", "demover2.pcx"], "targetAt": [449, 56],
   "ball": "fireball", "ballFrom": [205, 173], "ballSpan": [303, 10],
   "indoorSteps": 32, "outdoorSteps": 21,
-  "leastSeconds": 1.5
+  "leastSeconds": 1.5,
+  "_bar": "The bar shown over the last frame as the party goes from map to map (read from the exe): the picture at barAt; the sand glass (a sprite group of sprites.lod looping in real time) with its middle at glassAt; the fill from fillAt, fillSize.y high and the step's share of fillSize.x wide, in fillColour; the exe's view's middle is viewMiddle, put at the middle of ours. Its steps are the loading screen's, leastSeconds too.",
+  "bar": "bardata", "barAt": [80, 122],
+  "glass": "newglas1", "glassAt": [138, 171],
+  "fillAt": [174, 164], "fillSize": [113, 16], "fillColour": "#FF0000",
+  "viewMiddle": [230, 172]
 }

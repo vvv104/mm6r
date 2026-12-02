@@ -46,6 +46,10 @@ float stepParty(PartyBody& body, const MotionInput& input, const rules::Movement
 // with (two per cell, split from the north-west corner); positions outside
 // the map take the nearest edge; 0 for a map without terrain.
 [[nodiscard]] float terrainHeight(const data::OdmMap& map, Vec3 position);
+// Whether `position` is on the terrain of `map` (within 16 units of it), not
+// on a model above it (a bridge, a building): what lies under the party then
+// is the model's floor, not the terrain's tile.
+[[nodiscard]] bool onTerrain(const data::OdmMap& map, Vec3 position);
 // How far along `direction` (unit) from `eye` a ray meets the terrain of
 // `map`, within `distance`; nullopt if it does not (or starts under it).
 [[nodiscard]] std::optional<float> rayTerrain(const data::OdmMap& map, Vec3 eye, Vec3 direction,

@@ -218,12 +218,37 @@ void SpriteBillboards::draw(const Camera& camera, std::span<const assets::Sprite
     }
 }
 
+std::vector<SpriteBillboards::Board> SpriteBillboards::boards() const {
+    std::vector<Board> out;
+    out.reserve(m_state->last.size());
+    for (const auto& drawn : m_state->last) {
+        // `right` of a drawn billboard is its direction; its right edge is a width along it.
+        out.push_back({.sprite = drawn.sprite,
+                       .left = drawn.left,
+                       .right = drawn.left + (drawn.right * drawn.width),
+                       .height = drawn.height});
+    }
+    return out;
+}
+
 std::size_t SpriteBillboards::drawnSprites() const {
     return m_state->drawn;
 }
 
 void SpriteBillboards::preload(std::span<const assets::SpritePlacement> sprites,
                                const data::SpriteFrameTable& frames) {
+    for (const auto& [sprite, palette] : pictures(sprites, frames)) {
+        load(sprite, palette);
+    }
+}
+
+void SpriteBillboards::load(const std::string& sprite, int paletteId) {
+    (void)m_state->picture(sprite, paletteId);
+}
+
+std::vector<std::pair<std::string, int>>
+SpriteBillboards::pictures(std::span<const assets::SpritePlacement> sprites,
+                           const data::SpriteFrameTable& frames) {
     // Each group once, each of its pictures once.
     std::set<std::size_t> groups;
     for (const auto& sprite : sprites) {
@@ -241,9 +266,7 @@ void SpriteBillboards::preload(std::span<const assets::SpritePlacement> sprites,
             }
         }
     }
-    for (const auto& [sprite, palette] : pictures) {
-        (void)m_state->picture(sprite, palette);
-    }
+    return {pictures.begin(), pictures.end()};
 }
 
 std::optional<SpriteBillboards::Picked> SpriteBillboards::pick(Vec3 eye, Vec3 direction) const {

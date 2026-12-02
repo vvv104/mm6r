@@ -61,33 +61,134 @@ core::Result<std::unique_ptr<SpriteBillboards>> createBillboards(const assets::A
 
 MapView::~MapView() = default;
 
-core::Result<std::unique_ptr<MapView>> MapView::createOutdoor(const assets::AssetCatalog& catalog,
-                                                              const data::OutdoorMapFiles& map, float edge) {
-    std::unique_ptr<MapView> view(new MapView(catalog));
-    TextureCache cache(catalog);
+namespace {
+
+// Every texture a mesh shows: each batch's and its animation's frames, with
+// its colour key, and without it (the sizes are read from that one).
+std::vector<std::pair<std::string, bool>> meshTextures(const assets::WorldMesh& mesh) {
+    std::set<std::pair<std::string, bool>> names;
+    for (const auto& batch : mesh.batches) {
+        names.emplace(batch.texture, false);
+        names.emplace(batch.texture, batch.colorKey);
+        for (const auto& frame : batch.animation) {
+            names.emplace(frame.texture, false);
+            names.emplace(frame.texture, batch.colorKey);
+        }
+    }
+    return {names.begin(), names.end()};
+}
+
+// The weight of building a mesh, as the bytes of its vertices.
+std::uint64_t meshWeight(const assets::WorldMesh& mesh) {
+    std::uint64_t vertices = 0;
+    for (const auto& batch : mesh.batches) {
+        vertices += batch.vertices.size();
+    }
+    return vertices * sizeof(assets::WorldVertex);
+}
+
+// Any size: the mesh built only to see what textures it names.
+constexpr IVec2 kAnySize{64, 64};
+
+} // namespace
+
+struct MapViewLoad::Textures {
+    explicit Textures(const assets::AssetCatalog& catalog) : cache(catalog) {}
+    TextureCache cache;
+};
+
+MapViewLoad::MapViewLoad(const assets::AssetCatalog& catalog)
+    : m_catalog(&catalog), m_view(new MapView(catalog)), m_textures(std::make_unique<Textures>(catalog)) {}
+
+MapViewLoad::~MapViewLoad() = default;
+
+std::unique_ptr<MapView> MapViewLoad::take() {
+    return m_work.finished() ? std::move(m_view) : nullptr;
+}
+
+std::uint64_t MapViewLoad::addTextures(const std::vector<std::pair<std::string, bool>>& names) {
+    std::uint64_t total = 0;
+    for (const auto& [name, colorKey] : names) {
+        const auto weight =
+            std::max<std::uint64_t>(1, m_catalog->bytes(assets::AssetCatalog::Kind::Texture, name));
+        total += weight;
+        m_work.add(weight, [this, name = std::string(name), colorKey] {
+            (void)m_textures->cache.levels(name, colorKey);
+            return core::Result<void>{};
+        });
+    }
+    return total;
+}
+
+void MapViewLoad::addSprites() {
+    m_work.add(1, [this] {
+        if (auto billboards = createBillboards(*m_catalog)) {
+            m_view->m_billboards = std::move(billboards).value();
+        }
+        return core::Result<void>{};
+    });
+    for (auto& [sprite, palette] : SpriteBillboards::pictures(m_view->m_sprites, m_catalog->frames())) {
+        const auto weight =
+            std::max<std::uint64_t>(1, m_catalog->bytes(assets::AssetCatalog::Kind::Sprite, sprite));
+        m_work.add(weight, [this, sprite, palette] {
+            if (m_view->m_billboards) {
+                m_view->m_billboards->load(sprite, palette);
+            }
+            return core::Result<void>{};
+        });
+    }
+}
+
+std::unique_ptr<MapViewLoad> MapViewLoad::outdoor(const assets::AssetCatalog& catalog,
+                                                  const data::OutdoorMapFiles& map, float edge) {
+    std::unique_ptr<MapViewLoad> load(new MapViewLoad(catalog));
+    auto* view = load->m_view.get();
     constexpr float kTerrainHalf =
         static_cast<float>(data::kOdmCells) * static_cast<float>(data::kOdmCellSize) / 2.0f;
     view->m_fog = edge > 0.0f && edge < kTerrainHalf;
     view->m_fogEdge = Vec2(edge, kTerrainHalf - edge);
-    view->m_mesh = assets::buildOutdoorMesh(
-        map.geometry, catalog.tiles(), [&cache](std::string_view texture) { return cache.size(texture); },
+    // What it names, from a mesh of any sizes; then each texture.
+    const auto named = assets::buildOutdoorMesh(
+        map.geometry, catalog.tiles(), [](std::string_view) { return std::optional<IVec2>(kAnySize); },
         &catalog.textureFrames());
-    auto scene = createScene(view->m_mesh, cache);
-    if (!scene) {
-        return scene.error();
-    }
-    view->m_scene = std::move(scene).value();
+    auto names = meshTextures(named);
     // Only the starting map names its sky; the others take that one.
-    const auto& named = cache.levels(map.geometry.sky);
-    const auto& sky = named.empty() ? cache.levels(kDefaultSky) : named;
-    const auto& water = cache.levels(assets::waterTexture(map.geometry, catalog.tiles()));
-    view->m_cloudFlow = sky.empty() ? Vec2(0.0f) : assets::acrossStreaks(sky[0]) * assets::kCloudSpeed;
-    view->m_waterFlow = water.empty() ? Vec2(0.0f) : assets::acrossStreaks(water[0]) * assets::kWaterSpeed;
-    if (!sky.empty() && !water.empty()) {
-        if (auto background = OutdoorBackground::create(sky, water)) {
-            view->m_background = std::move(background).value();
+    const std::string sky = map.geometry.sky;
+    const std::string water = assets::waterTexture(map.geometry, catalog.tiles());
+    for (const auto& name : {sky, std::string(kDefaultSky), water}) {
+        if (!name.empty()) {
+            names.emplace_back(name, false);
         }
     }
+    const auto textures = load->addTextures(names);
+    auto* cache = &load->m_textures->cache;
+    load->m_work.add(meshWeight(named), [view, cache, &map, &catalog] {
+        view->m_mesh = assets::buildOutdoorMesh(
+            map.geometry, catalog.tiles(), [cache](std::string_view texture) { return cache->size(texture); },
+            &catalog.textureFrames());
+        return core::Result<void>{};
+    });
+    // The textures sent to the GPU.
+    load->m_work.add(textures, [view, cache, sky = std::string(sky), water = std::string(water)] {
+        auto scene = createScene(view->m_mesh, *cache);
+        if (!scene) {
+            return core::Result<void>(scene.error());
+        }
+        view->m_scene = std::move(scene).value();
+        const auto& named = cache->levels(sky);
+        const auto& skyLevels = named.empty() ? cache->levels(kDefaultSky) : named;
+        const auto& waterLevels = cache->levels(water);
+        view->m_cloudFlow =
+            skyLevels.empty() ? Vec2(0.0f) : assets::acrossStreaks(skyLevels[0]) * assets::kCloudSpeed;
+        view->m_waterFlow =
+            waterLevels.empty() ? Vec2(0.0f) : assets::acrossStreaks(waterLevels[0]) * assets::kWaterSpeed;
+        if (!skyLevels.empty() && !waterLevels.empty()) {
+            if (auto background = OutdoorBackground::create(skyLevels, waterLevels)) {
+                view->m_background = std::move(background).value();
+            }
+        }
+        return core::Result<void>{};
+    });
     view->m_sprites = assets::buildOutdoorSprites(map.geometry, &map.state, catalog.decorations(),
                                                   catalog.monsters(), catalog.frames());
     // None in the fog beyond the line the party crosses (they would show pale
@@ -98,31 +199,39 @@ core::Result<std::unique_ptr<MapView>> MapView::createOutdoor(const assets::Asse
         });
     }
     view->m_drawList = view->m_sprites;
-    if (auto billboards = createBillboards(catalog)) {
-        view->m_billboards = std::move(billboards).value();
-        view->m_billboards->preload(view->m_sprites, catalog.frames());
-    }
-    return view;
+    load->addSprites();
+    return load;
 }
 
-core::Result<std::unique_ptr<MapView>> MapView::createIndoor(const assets::AssetCatalog& catalog,
-                                                             const data::IndoorMapFiles& map) {
-    std::unique_ptr<MapView> view(new MapView(catalog));
-    TextureCache cache(catalog);
-    auto* sizes = &view->m_textureSizes;
-    view->m_mesh = assets::buildIndoorMesh(
-        map.geometry, &map.state,
-        [sizes, &cache](std::string_view texture) {
-            const auto size = cache.size(texture);
-            sizes->insert_or_assign(std::string(texture), size);
-            return size;
-        },
+std::unique_ptr<MapViewLoad> MapViewLoad::indoor(const assets::AssetCatalog& catalog,
+                                                 const data::IndoorMapFiles& map) {
+    std::unique_ptr<MapViewLoad> load(new MapViewLoad(catalog));
+    auto* view = load->m_view.get();
+    const auto named = assets::buildIndoorMesh(
+        map.geometry, &map.state, [](std::string_view) { return std::optional<IVec2>(kAnySize); },
         &catalog.textureFrames());
-    auto scene = createScene(view->m_mesh, cache);
-    if (!scene) {
-        return scene.error();
-    }
-    view->m_scene = std::move(scene).value();
+    const auto textures = load->addTextures(meshTextures(named));
+    auto* cache = &load->m_textures->cache;
+    load->m_work.add(meshWeight(named), [view, cache, &map, &catalog] {
+        auto* sizes = &view->m_textureSizes;
+        view->m_mesh = assets::buildIndoorMesh(
+            map.geometry, &map.state,
+            [sizes, cache](std::string_view texture) {
+                const auto size = cache->size(texture);
+                sizes->insert_or_assign(std::string(texture), size);
+                return size;
+            },
+            &catalog.textureFrames());
+        return core::Result<void>{};
+    });
+    load->m_work.add(textures, [view, cache] {
+        auto scene = createScene(view->m_mesh, *cache);
+        if (!scene) {
+            return core::Result<void>(scene.error());
+        }
+        view->m_scene = std::move(scene).value();
+        return core::Result<void>{};
+    });
     view->m_indoor = map.geometry;
     const auto& geometry = *view->m_indoor;
     view->m_sprites = assets::buildIndoorSprites(
@@ -132,11 +241,29 @@ core::Result<std::unique_ptr<MapView>> MapView::createIndoor(const assets::Asset
     view->m_drawList = view->m_sprites;
     const auto decorationLights = assets::spriteLights(view->m_sprites);
     view->m_lights.insert(view->m_lights.end(), decorationLights.begin(), decorationLights.end());
-    if (auto billboards = createBillboards(catalog)) {
-        view->m_billboards = std::move(billboards).value();
-        view->m_billboards->preload(view->m_sprites, catalog.frames());
+    load->addSprites();
+    return load;
+}
+
+namespace {
+
+core::Result<std::unique_ptr<MapView>> loadAll(std::unique_ptr<MapViewLoad> load) {
+    if (auto done = load->work().run([] { return true; }); !done) {
+        return done.error();
     }
-    return view;
+    return load->take();
+}
+
+} // namespace
+
+core::Result<std::unique_ptr<MapView>> MapView::createOutdoor(const assets::AssetCatalog& catalog,
+                                                              const data::OutdoorMapFiles& map, float edge) {
+    return loadAll(MapViewLoad::outdoor(catalog, map, edge));
+}
+
+core::Result<std::unique_ptr<MapView>> MapView::createIndoor(const assets::AssetCatalog& catalog,
+                                                             const data::IndoorMapFiles& map) {
+    return loadAll(MapViewLoad::indoor(catalog, map));
 }
 
 void MapView::moveFaces(std::span<const Vec3> vertices, std::span<const std::size_t> faces,
@@ -302,6 +429,22 @@ void MapView::makeDrawList() {
 
 std::size_t MapView::drawnSprites() const {
     return m_billboards ? m_billboards->drawnSprites() : 0;
+}
+
+std::vector<MapView::SpriteBoard> MapView::spriteBoards() const {
+    std::vector<SpriteBoard> out;
+    if (!m_billboards) {
+        return out;
+    }
+    for (const auto& board : m_billboards->boards()) {
+        if (board.sprite < m_drawList.size()) {
+            out.push_back({.sprite = &m_drawList[board.sprite],
+                           .left = board.left,
+                           .right = board.right,
+                           .height = board.height});
+        }
+    }
+    return out;
 }
 
 std::optional<MapView::SpriteHit> MapView::spriteAt(Vec3 eye, Vec3 direction) const {

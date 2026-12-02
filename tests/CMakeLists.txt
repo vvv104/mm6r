@@ -39,6 +39,7 @@ add_executable(mm6r_tests
     unit/core/test_png.cpp
     unit/core/test_random.cpp
     unit/core/test_result.cpp
+    unit/core/test_staged_work.cpp
     unit/core/test_vfs.cpp
     unit/data/test_binary_reader.cpp
     unit/data/test_blv.cpp

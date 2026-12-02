@@ -75,9 +75,20 @@ TEST_CASE("Controls: Space triggers, the left Shift jumps, the left Ctrl turns w
     Event held = key(Key::Space, true);
     held.repeat = true;
     controls.handle(held);
-    CHECK_FALSE(controls.takeTrigger()); // a key held does not repeat it
-    CHECK(controls.takeTriggerRepeat()); // but tells it repeats
-    CHECK_FALSE(controls.takeTriggerRepeat());
+    CHECK_FALSE(controls.takeTrigger()); // a key held does not trigger again
+    // Held, it repeats ten times a second from the press, whatever the
+    // system's repeat (the user's design); let go, it stops.
+    CHECK_FALSE(controls.takeTriggerRepeat(0.05f));
+    CHECK(controls.takeTriggerRepeat(0.06f));
+    CHECK_FALSE(controls.takeTriggerRepeat(0.05f));
+    CHECK(controls.takeTriggerRepeat(0.05f));
+    CHECK_FALSE(controls.takeTriggerRepeat(1.0f / 30.0f));
+    controls.handle(key(Key::Space, false));
+    CHECK_FALSE(controls.takeTriggerRepeat(1.0f));
+    controls.handle(key(Key::Space, true));
+    CHECK(controls.takeTrigger());
+    CHECK_FALSE(controls.takeTriggerRepeat(0.09f)); // counted from the new press
+    controls.handle(key(Key::Space, false));
     controls.handle(key(Key::LeftShift, true));
     CHECK(controls.motion().jump);
     controls.handle(key(Key::LeftShift, false));

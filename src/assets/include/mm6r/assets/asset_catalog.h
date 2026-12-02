@@ -56,6 +56,13 @@ public:
 
     [[nodiscard]] bool hasSprite(std::string_view name) const;
 
+    // How many bytes a texture, an icon or a sprite takes in its LOD (0 if it
+    // is not there): the weight of loading it.
+    [[nodiscard]] std::uint64_t bytes(Kind kind, std::string_view name) const;
+    // The bytes of a map's files in games.lod (`file` with its extension or
+    // not: <name>.odm and .ddm, or .blv and .dlv).
+    [[nodiscard]] std::uint64_t mapBytes(std::string_view file) const;
+
     // An icon of icons.lod in RGBA, its largest level (portraits, panels).
     // `keyIndex0`: palette index 0 is transparent even where the image's flag
     // does not say so (the class icons of the creation screen).

@@ -11,6 +11,7 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cmath>
 #include <format>
 #include <fstream>
@@ -29,6 +30,9 @@
 namespace mm6r::app {
 
 namespace {
+
+// Of a frame, the time a map's view is made in while it loads; the rest to draw.
+constexpr auto kLoadShare = std::chrono::milliseconds(20);
 
 // The windows of the creation screen (read from the exe): the message, and
 // what a right click tells.
@@ -506,8 +510,8 @@ InGame::start(const assets::AssetCatalog& catalog, const game::MapSource& maps,
         game->m_world.roster().gold = newGame.gold;
         game->m_world.roster().food = newGame.food;
     }
-    if (opening == Opening::Fresh) {
-        game->m_startMap = newGame.map;
+    // The loading screen of a new game and the bar between maps.
+    {
         const auto file = std::filesystem::path(MM6R_UI_DIR) / "loading.json";
         std::ifstream in(file, std::ios::binary);
         const std::string text{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
@@ -516,6 +520,9 @@ InGame::start(const assets::AssetCatalog& catalog, const game::MapSource& maps,
         } else {
             core::logger("app")->warn("{}: {}", layout.error().context, layout.error().message);
         }
+    }
+    if (opening == Opening::Fresh) {
+        game->m_startMap = newGame.map;
         return game;
     }
     if (auto entered = game->m_world.enterAtStart(newGame.map); !entered) {
@@ -543,17 +550,36 @@ core::Result<void> InGame::loadStart(float seconds) {
             // The screen is drawn before the first stage.
             return {};
         }
+        // The map's files first, then the parts of its view, a frame's share
+        // of them each frame; the ball by the bytes of what is done.
         if (auto entered = m_world.enterAtStart(m_startMap); !entered) {
             return entered.error();
         }
+        m_mapWeight = std::max<std::uint64_t>(1, m_catalog->mapBytes(m_startMap));
         ++m_loadStage;
-        if (m_loading) {
-            m_loading->reach(0.5f);
-        }
         return {};
     }
     case 1:
-        if (auto shown = showMap(); !shown) {
+        m_viewLoad = viewLoad();
+        ++m_loadStage;
+        [[fallthrough]];
+    case 2: {
+        auto& work = m_viewLoad->work();
+        const auto began = std::chrono::steady_clock::now();
+        auto ran = work.run([began] { return std::chrono::steady_clock::now() - began < kLoadShare; });
+        if (!ran) {
+            return ran.error();
+        }
+        if (m_loading) {
+            const auto all = static_cast<double>(m_mapWeight + work.weight());
+            m_loading->reach(static_cast<float>(static_cast<double>(m_mapWeight + work.doneWeight()) / all));
+        }
+        if (!ran.value()) {
+            return {};
+        }
+        auto view = m_viewLoad->take();
+        m_viewLoad.reset();
+        if (auto shown = adoptView(std::move(view)); !shown) {
             return shown.error();
         }
         ++m_loadStage;
@@ -561,6 +587,7 @@ core::Result<void> InGame::loadStart(float seconds) {
             m_loading->reach(1.0f);
         }
         return {};
+    }
     default:
         if (m_loading && !m_loading->finished()) {
             return {};
@@ -570,6 +597,52 @@ core::Result<void> InGame::loadStart(float seconds) {
         m_loadStage = 0;
         return {};
     }
+}
+
+void InGame::beginMapChange() {
+    m_viewLoad = viewLoad();
+    m_mapWeight = std::max<std::uint64_t>(1, m_catalog->mapBytes(m_world.mapFile()));
+    if (m_loadingLayout) {
+        m_bar = std::make_unique<MapChangeBar>(*m_catalog, *m_loadingLayout, m_world.indoor() != nullptr);
+        // The map's files are read already.
+        const auto all = static_cast<double>(m_mapWeight + m_viewLoad->work().weight());
+        m_bar->reach(static_cast<float>(static_cast<double>(m_mapWeight) / all));
+    }
+}
+
+core::Result<void> InGame::changeMap(float seconds) {
+    if (m_bar) {
+        m_bar->update(seconds);
+    }
+    if (m_viewLoad) {
+        auto& work = m_viewLoad->work();
+        const auto began = std::chrono::steady_clock::now();
+        auto ran = work.run([began] { return std::chrono::steady_clock::now() - began < kLoadShare; });
+        if (!ran) {
+            return ran.error();
+        }
+        if (m_bar) {
+            const auto all = static_cast<double>(m_mapWeight + work.weight());
+            m_bar->reach(static_cast<float>(static_cast<double>(m_mapWeight + work.doneWeight()) / all));
+        }
+        if (!ran.value()) {
+            return {};
+        }
+        m_nextView = m_viewLoad->take();
+        m_viewLoad.reset();
+        if (m_bar) {
+            m_bar->reach(1.0f);
+        }
+    }
+    if (m_bar && !m_bar->finished()) {
+        return {};
+    }
+    m_bar.reset();
+    return adoptView(std::move(m_nextView));
+}
+
+bool InGame::changingMap() const noexcept {
+    return m_startMap.empty() && (m_viewLoad != nullptr || m_nextView != nullptr);
 }
 
 void InGame::setParty(game::Party party) {
@@ -613,6 +686,73 @@ void InGame::drawGlimmers(IVec2 viewport) {
                               placed.position + (*found->second * placed.size), scale);
         }
     }
+}
+
+bool InGame::pressable(std::string_view command) const {
+    // The spellbook's button is not there for one with no school.
+    if (command == "ui.spellbook") {
+        const auto page = spellPage();
+        return std::ranges::find(page.schools, true) != page.schools.end();
+    }
+    return true;
+}
+
+bool InGame::switchWindow() {
+    // Under their own windows (a book, Quick Reference, the character's) the
+    // buttons by the faces and the faces work: the window open closes and
+    // theirs opens, or closes if it is theirs (the user's design).
+    if (m_world.house() != nullptr || !(m_characterOpen || m_bookOpen || m_quickReferenceOpen)) {
+        return false;
+    }
+    const auto* button = ui::buttonAt(m_partyPlaced, m_pointer);
+    if (button == nullptr || !pressable(button->node->command)) {
+        return false;
+    }
+    const auto& command = button->node->command;
+    constexpr std::string_view kSelect = "party.select.";
+    if (command.starts_with(kSelect)) {
+        if (m_characterOpen) {
+            return false; // the window's own: the one pressed shown
+        }
+        const auto index = static_cast<std::size_t>(command.back() - '0');
+        auto& held = m_world.held();
+        if (held) {
+            giveHeld(index);
+            return true;
+        }
+        if (index >= m_world.roster().characters.size() || !m_characterWindow) {
+            return true;
+        }
+        m_bookOpen = false;
+        m_quickReferenceOpen = false;
+        m_world.select(index);
+        m_character = index;
+        openCharacterWindow();
+        return true;
+    }
+    std::optional<BookPage> page;
+    if (command == "ui.spellbook") {
+        page = BookPage::Spells;
+    } else if (command == "ui.quests") {
+        page = BookPage::Quests;
+    } else if (command == "ui.notes") {
+        page = BookPage::Notes;
+    } else if (command != "ui.reference") {
+        return false;
+    }
+    const bool own = page ? (m_bookOpen && m_bookPage == *page) : m_quickReferenceOpen;
+    m_characterOpen = false;
+    m_bookOpen = false;
+    m_quickReferenceOpen = false;
+    if (!own) {
+        (void)runCommand(command);
+    }
+    return true;
+}
+
+bool InGame::windowOverWorld() const {
+    return m_characterOpen || m_bookOpen || m_rest != Rest::Closed || m_quickReferenceOpen || m_menu ||
+           m_world.openedChest() != nullptr;
 }
 
 void InGame::drawParty(IVec2 viewport) {
@@ -695,20 +835,13 @@ void InGame::drawParty(IVec2 viewport) {
             prompt->typed ? std::format("{} {}{}", prompt->question, m_promptTyped, caret ? "_" : " ")
                           : std::string();
     }
-    // Under the character window only the map's name stays at the top: the
-    // time, the map and the buttons would stick out from under it.
-    if (m_characterOpen || m_quickReferenceOpen || m_menu) {
+    // Under any window over the world (the character's, a book, rest, Quick
+    // Reference, the menu, a chest) all above the faces goes: the map, the
+    // buttons of the corners, the hirelings' faces; the buttons by the faces
+    // stay, gone only where a house's side panel is (the user's look).
+    if (windowOverWorld()) {
         for (const auto* key : {"hud.minimap", "hud.menu", "hud.hireling.0", "hud.hireling.1",
                                 "hud.hireling.2", "hud.hireling.3", "hud.hireling.scroll"}) {
-            (*hud)[key].clear();
-        }
-    }
-    // Under any window over the world (the character's, a book, a chest) the
-    // buttons and the hirelings' faces go, as in houses (the user's choice).
-    if (m_characterOpen || m_bookOpen || m_rest != Rest::Closed || m_quickReferenceOpen || m_menu ||
-        m_world.openedChest() != nullptr) {
-        for (const auto* key : {"hud.outside", "hud.hireling.0", "hud.hireling.1", "hud.hireling.2",
-                                "hud.hireling.3", "hud.hireling.scroll"}) {
             (*hud)[key].clear();
         }
     }
@@ -979,8 +1112,9 @@ bool InGame::useHeld(std::size_t character) {
     if (character >= characters.size() || kind == nullptr) {
         return false;
     }
-    // A message scroll: its text of Scroll.txt shown, the scroll kept in
-    // the hand, the character's face of reading (the exe's).
+    // A message scroll: its text of Scroll.txt shown while the button is
+    // held, the scroll kept in the hand, the character's face of reading
+    // (the exe's).
     if (const auto text = m_maps->scrolls().at(kind->number);
         !text.empty() && (kind->equipStat == "Mscroll" || kind->equipStat == "mscroll")) {
         if (!m_scroll) {
@@ -2443,7 +2577,7 @@ core::Result<void> InGame::stepHarm() {
     }
     m_previous = m_world.party();
     if (m_world.mapLoads() != m_shownLoads) {
-        return showMap();
+        beginMapChange();
     }
     return {};
 }
@@ -2852,15 +2986,23 @@ bool InGame::handleCharacterWindow(const platform::Event& event) {
     return true;
 }
 
-core::Result<void> InGame::showMap() {
+std::unique_ptr<render::MapViewLoad> InGame::viewLoad() const {
     // Outdoors the fog beyond the line the party crosses (05-rendering.md).
-    auto view = m_world.outdoor() != nullptr ? render::MapView::createOutdoor(*m_catalog, *m_world.outdoor(),
-                                                                              m_world.travelRules().edge)
-                                             : render::MapView::createIndoor(*m_catalog, *m_world.indoor());
-    if (!view) {
-        return view.error();
+    return m_world.outdoor() != nullptr
+               ? render::MapViewLoad::outdoor(*m_catalog, *m_world.outdoor(), m_world.travelRules().edge)
+               : render::MapViewLoad::indoor(*m_catalog, *m_world.indoor());
+}
+
+core::Result<void> InGame::showMap() {
+    auto load = viewLoad();
+    if (auto done = load->work().run([] { return true; }); !done) {
+        return done.error();
     }
-    m_view = std::move(view).value();
+    return adoptView(load->take());
+}
+
+core::Result<void> InGame::adoptView(std::unique_ptr<render::MapView> view) {
+    m_view = std::move(view);
     showGround();
     // What the map's events did to its decorations as it loaded.
     m_view->retypeDecorations(m_world.decorationKinds());
@@ -4550,11 +4692,24 @@ void InGame::pick(const Choice& choice) {
             m_journey = choice;
         }
     } else if (choice.person != Choice::kNobody) {
-        m_person = choice.person;
-        m_choice = 0;
+        choosePerson(choice.person);
     } else {
         m_world.talk(choice.event);
     }
+}
+
+void InGame::choosePerson(std::size_t person) {
+    // What another said goes with them (the user's choice).
+    if (person != m_person) {
+        forgetSaid();
+    }
+    m_person = person;
+    m_choice = 0;
+}
+
+void InGame::forgetSaid() {
+    m_message.clear();
+    m_messageSeconds = 0.0f;
 }
 
 Vec3 InGame::pointed() const {
@@ -4567,8 +4722,8 @@ Vec3 InGame::pointed() const {
 }
 
 bool InGame::relativeMouse() const {
-    return m_controls.freeLook() && !m_title && !m_creation && m_startMap.empty() && !m_characterOpen &&
-           !m_bookOpen && m_rest == Rest::Closed && !m_quickReferenceOpen && !m_menu &&
+    return m_controls.freeLook() && !m_title && !m_creation && m_startMap.empty() && !changingMap() &&
+           !m_characterOpen && !m_bookOpen && m_rest == Rest::Closed && !m_quickReferenceOpen && !m_menu &&
            m_world.house() == nullptr && m_world.openedChest() == nullptr;
 }
 
@@ -4635,16 +4790,19 @@ bool InGame::handleEvent(const platform::Event& event) {
     if (m_creation) {
         return handleCreation(event);
     }
-    if (!m_startMap.empty()) {
+    if (!m_startMap.empty() || changingMap()) {
         m_controls.release(event);
-        return true; // the loading screen takes nothing
+        return true; // the loading screen and the bar take nothing
     }
     if (m_world.prompt() != nullptr) {
         return handlePrompt(event);
     }
-    // Escape closes a scroll read first (the exe's).
-    if (m_scroll && event.type == Type::KeyDown && event.key == platform::Key::Escape) {
+    // A scroll read shows while the button that put it on the character is
+    // held: letting it go closes it, as Escape does (the exe's).
+    if (m_scroll && ((event.type == Type::KeyDown && event.key == platform::Key::Escape) ||
+                     (event.type == Type::MouseUp && event.button == platform::MouseButton::Left))) {
         m_scroll.reset();
+        m_controls.release(event);
         return true;
     }
     // A right click on a portrait uses the item in the hand on that character
@@ -4684,6 +4842,10 @@ bool InGame::handleEvent(const platform::Event& event) {
                 return true;
             }
         }
+    }
+    if (event.type == Type::MouseDown && event.button == platform::MouseButton::Left && switchWindow()) {
+        m_controls.release(event);
+        return true;
     }
     if (m_characterOpen && m_characterWindow) {
         return handleCharacterWindow(event);
@@ -4795,7 +4957,7 @@ bool InGame::handleEvent(const platform::Event& event) {
         if (event.type == Type::MouseDown && event.button == platform::MouseButton::Left) {
             // The buttons of the left column and the spellbook's, as their keys.
             if (const auto* button = ui::buttonAt(m_partyPlaced, m_pointer);
-                button != nullptr && runCommand(button->node->command)) {
+                button != nullptr && pressable(button->node->command) && runCommand(button->node->command)) {
                 m_controls.release(event);
                 return true;
             }
@@ -4888,14 +5050,17 @@ bool InGame::handleEvent(const platform::Event& event) {
         }
         // A passage asked passes on a click anywhere above the faces but
         // Cancel (the user's choice).
+        // A step back or out: what was said goes (the user's choice).
+        if (hit.kind == HouseHit::Kind::Exit) {
+            forgetSaid();
+        }
         const bool passage = m_world.leaving() || m_world.atEntrance();
         if (passage && hit.kind != HouseHit::Kind::Exit && m_pointer.y < facesTop() && !list.empty()) {
             pick(list.front());
         } else if (hit.kind == HouseHit::Kind::Choice && hit.index < list.size()) {
             pick(list[hit.index]);
         } else if (hit.kind == HouseHit::Kind::Portrait && persons().size() > 1) {
-            m_person = hit.index;
-            m_choice = 0;
+            choosePerson(hit.index);
         } else if (hit.kind == HouseHit::Kind::Exit && askedToJoin()) {
             backFromJoining(); // back from hiring to what they talk about
         } else if (hit.kind == HouseHit::Kind::Exit && m_shopMode != ShopMode::None) {
@@ -4923,6 +5088,7 @@ bool InGame::handleEvent(const platform::Event& event) {
             return true;
         }
         if (event.key == platform::Key::N) {
+            forgetSaid();
             m_world.leaveHouse();
             m_person = Choice::kNobody;
             m_choice = 0;
@@ -4933,7 +5099,8 @@ bool InGame::handleEvent(const platform::Event& event) {
     case platform::Key::Escape:
         // Back from hiring to what they talk about; from a shop's goods to
         // its choices; from one of several people to them all; else out of
-        // the house.
+        // the house; what was said goes with each step back (the user's choice).
+        forgetSaid();
         if (askedToJoin()) {
             backFromJoining();
         } else if (m_shopMode != ShopMode::None) {
@@ -4977,6 +5144,14 @@ core::Result<void> InGame::update(float seconds) {
     }
     if (!m_startMap.empty()) {
         return loadStart(seconds);
+    }
+    if (changingMap()) {
+        return changeMap(seconds);
+    }
+    // A journey chosen in a house or a dialog took the party into another map.
+    if (m_world.mapLoads() != m_shownLoads) {
+        beginMapChange();
+        return {};
     }
     m_mapSeconds += static_cast<double>(seconds);
     stepFaces(seconds);
@@ -5060,9 +5235,8 @@ core::Result<void> InGame::update(float seconds) {
     // So is a decoration's, by its depth less its radius (read from the exe).
     const bool clicked = m_controls.takeAction();
     const bool triggered = m_controls.takeTrigger();
-    const bool repeated = m_controls.takeTriggerRepeat();
-    bool acted = false;
-    if ((clicked || triggered) && !inside) {
+    const bool repeated = m_controls.takeTriggerRepeat(seconds);
+    if (clicked && !inside) {
         const Vec3 direction = pointed();
         const auto world = m_world.pointed(m_camera.position, direction, m_movement.reach);
         const auto sprite = m_view ? m_view->spriteAt(m_camera.position, direction) : std::nullopt;
@@ -5077,43 +5251,69 @@ core::Result<void> InGame::update(float seconds) {
             taken = m_world.act(m_camera.position, direction, m_movement.reach);
         }
         // With an item in the hand a click that does nothing else throws it
-        // towards the pointer (the exe's); the trigger does not throw.
-        if (!taken && clicked && held &&
+        // towards the pointer (the exe's).
+        if (!taken && held &&
             m_world.throwItem(*held, m_camera.position, std::atan2(direction.y, direction.x))) {
             held.reset();
         }
-        acted = taken;
     }
-    // The trigger on nothing, and its key held, picks up what lies near
-    // ahead, one at a time (the user's design): in the strip down the middle
-    // of the view the exe's trigger looks in, 50 of the 230 pixels of half
-    // its 460 x 344 view across, all its height.
-    if (((triggered && !acted) || repeated) && !inside && !held) {
-        constexpr float kStrip = 50.0f / 230.0f;
-        constexpr float kExeAspect = 460.0f / 344.0f;
+    // The trigger does not look at the pointer: as the exe's (FUN_0045c180)
+    // it acts on the least deep of what is seen within reach in the box of
+    // 100 x 100 pixels in the middle of its 460 x 344 view: an item, a
+    // person, a chest, a door. Down the box reaches the bottom of the
+    // screen: the exe's view ends above its bar, ours goes on under the
+    // faces and between them, so the ground at the feet it showed is lower
+    // in ours (the user's design). Its key held picks up the items lying near,
+    // ten a second, one at a time (the user's design); the rest it does once
+    // a press.
+    if ((triggered || repeated) && !inside && !held) {
+        constexpr float kHalfBox = 50.0f;
+        constexpr float kHalfWidth = 230.0f;
+        constexpr float kHalfHeight = 172.0f;
         const float up = std::tan(m_camera.fieldOfView / 2.0f);
-        const float across = kStrip * up * kExeAspect;
-        const Vec3 eye = m_camera.position;
         const Vec3 forward = m_camera.forward();
         const Vec3 right = m_camera.right();
-        const Vec3 above = glm::cross(right, forward);
-        (void)m_world.pickUpNearest(
-            eye,
-            [&](Vec3 at) {
-                const Vec3 to = at - eye;
-                const float depth = glm::dot(to, forward);
-                return depth > 0.0f && std::abs(glm::dot(to, right)) <= across * depth &&
-                       std::abs(glm::dot(to, above)) <= up * depth;
-            },
-            m_movement.reach);
+        // The monsters and the decorations as drawn: the exe looks at their pictures.
+        std::map<std::size_t, game::World::Extent> monsters;
+        std::map<std::size_t, game::World::Extent> decorations;
+        if (m_view) {
+            for (const auto& board : m_view->spriteBoards()) {
+                const game::World::Extent extent{.centre = ((board.left + board.right) / 2.0f) +
+                                                           Vec3(0.0f, 0.0f, board.height / 2.0f),
+                                                 .radius = glm::length(board.right - board.left) / 2.0f,
+                                                 .halfHeight = board.height / 2.0f};
+                if (board.sprite->kind == assets::SpritePlacement::Kind::Monster) {
+                    monsters[board.sprite->monster] = extent;
+                } else if (board.sprite->kind == assets::SpritePlacement::Kind::Decoration) {
+                    decorations[board.sprite->decoration] = extent;
+                }
+            }
+        }
+        const auto lookUp = [](const std::map<std::size_t, game::World::Extent>& drawn) {
+            return [&drawn](std::size_t index) -> std::optional<game::World::Extent> {
+                const auto found = drawn.find(index);
+                return found != drawn.end() ? std::optional(found->second) : std::nullopt;
+            };
+        };
+        const game::World::TriggerView view{.eye = m_camera.position,
+                                            .forward = forward,
+                                            .right = right,
+                                            .above = glm::cross(right, forward),
+                                            .across = kHalfBox / kHalfWidth * up * (kHalfWidth / kHalfHeight),
+                                            .up = kHalfBox / kHalfHeight * up,
+                                            .down = up,
+                                            .monsterPicture = lookUp(monsters),
+                                            .decorationPicture = lookUp(decorations)};
+        (void)m_world.actNearest(view, m_movement.reach,
+                                 triggered ? game::World::Nearest::Anything : game::World::Nearest::Items);
     }
     (void)m_controls.takeCastCombat();
     (void)m_controls.takeCastNonCombat();
-    // A journey or an event took the party into another map.
+    // A journey or an event took the party into another map: the world
+    // waits for its view.
     if (m_world.mapLoads() != m_shownLoads) {
-        if (auto shown = showMap(); !shown) {
-            return shown.error();
-        }
+        beginMapChange();
+        return {};
     }
 
     const int steps = m_clock.advance(static_cast<double>(seconds));
@@ -5143,10 +5343,10 @@ core::Result<void> InGame::update(float seconds) {
             }
         }
         if (stepped.value().mapChanged || m_world.mapLoads() != m_shownLoads) {
-            if (auto shown = showMap(); !shown) {
-                return shown.error();
-            }
-        } else if (stepped.value().doorsMoved && m_world.doors() != nullptr) {
+            beginMapChange();
+            return {};
+        }
+        if (stepped.value().doorsMoved && m_world.doors() != nullptr) {
             std::vector<assets::TextureShift> shifts;
             for (const auto& moved : m_world.doors()->textureShifts()) {
                 shifts.push_back({.face = moved.face, .shift = moved.shift});
@@ -5156,6 +5356,9 @@ core::Result<void> InGame::update(float seconds) {
     }
     if (auto harmed = stepHarm(); !harmed) {
         return harmed.error();
+    }
+    if (changingMap()) {
+        return {};
     }
     // The house's screen after the steps: one they let the party into
     // (the way out asked at an edge, a door clicked) is drawn in this very
@@ -5403,6 +5606,18 @@ void InGame::draw(IVec2 viewport, IVec2 origin) {
         }
         return;
     }
+    // Between maps: the bar over the last frame of the map left, its view as
+    // it was seen, and the party (the exe's).
+    if (changingMap()) {
+        m_view->draw(m_camera, viewport, m_mapSeconds, m_world.clock().hour(), m_options);
+        if (m_partyLayout) {
+            drawParty(viewport);
+        }
+        if (m_bar) {
+            m_bar->draw(*m_canvas, viewport);
+        }
+        return;
+    }
     if (m_creation) {
         m_creation->draw(*m_canvas, viewport);
         if (m_infoPopup) {
@@ -5442,8 +5657,7 @@ void InGame::draw(IVec2 viewport, IVec2 origin) {
             m_view->draw(m_camera, viewport, m_mapSeconds, m_world.clock().hour(), m_options);
         }
         // The map at the top right, under the gold; outdoors only for now.
-        if (m_minimap && m_world.outdoor() != nullptr && !m_characterOpen && !m_quickReferenceOpen &&
-            !m_menu) {
+        if (m_minimap && m_world.outdoor() != nullptr && !windowOverWorld()) {
             constexpr float kRadius = 56.0f;
             constexpr float kMargin = 6.0f;
             const float scale = static_cast<float>(viewport.y) / kFrameHeight;
@@ -5452,8 +5666,10 @@ void InGame::draw(IVec2 viewport, IVec2 origin) {
             m_minimap->draw(*m_canvas, m_world.mapFile(), m_world.party().position, m_world.party().yaw,
                             centre, kRadius * scale, arrowPixels(kArrowScale, scale));
         }
-        // The clock at the top left, as large as the map; outdoors and in.
-        if (!m_characterOpen && !m_bookOpen && !m_quickReferenceOpen && !m_menu) {
+        // The clock at the top left, as large as the map; outdoors and in;
+        // over the rest window too, its hands running as the time passes.
+        if (!windowOverWorld() || (m_rest != Rest::Closed && !m_characterOpen && !m_bookOpen &&
+                                   !m_quickReferenceOpen && !m_menu && m_world.openedChest() == nullptr)) {
             drawClock(viewport);
         }
         drawChest(viewport);

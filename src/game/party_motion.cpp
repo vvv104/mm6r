@@ -213,6 +213,11 @@ float terrainHeight(const data::OdmMap& map, Vec3 position) {
     return terrainAt(map, position).height;
 }
 
+bool onTerrain(const data::OdmMap& map, Vec3 position) {
+    constexpr float kOnTerrain = 16.0f;
+    return position.z <= terrainHeight(map, position) + kOnTerrain;
+}
+
 std::optional<float> rayTerrain(const data::OdmMap& map, Vec3 eye, Vec3 direction, float distance) {
     if (map.heights.empty()) {
         return std::nullopt;

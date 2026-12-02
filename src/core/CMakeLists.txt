@@ -9,6 +9,7 @@ mm6r_add_module(core
         mapped_file.cpp
         png.cpp
         random.cpp
+        staged_work.cpp
         vfs.cpp
     DEPS
         glm::glm

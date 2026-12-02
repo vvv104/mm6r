@@ -269,6 +269,22 @@ Result<data::LodImage> AssetCatalog::image(Kind kind, std::string_view name) con
     return data::decodeLodImage(entry.value(), name);
 }
 
+std::uint64_t AssetCatalog::bytes(Kind kind, std::string_view name) const {
+    const auto* entry = archive(kind).find(name);
+    return entry != nullptr ? entry->size : 0;
+}
+
+std::uint64_t AssetCatalog::mapBytes(std::string_view file) const {
+    const auto stem = file.substr(0, file.find('.'));
+    std::uint64_t total = 0;
+    for (const auto* extension : {".odm", ".ddm", ".blv", ".dlv"}) {
+        if (const auto* entry = m_games.find(std::string(stem) + extension)) {
+            total += entry->size;
+        }
+    }
+    return total;
+}
+
 bool AssetCatalog::hasSprite(std::string_view name) const {
     return m_sprites.find(name) != nullptr;
 }

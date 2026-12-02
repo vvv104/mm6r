@@ -434,6 +434,49 @@ TEST_CASE("World clicks the faces of buildings and decorations with events") {
     CHECK(world.buildingsAt({0.0f, 150.0f}).empty());
     CHECK(world.act(eye, {1.0f, 0.0f, 0.0f}, 384.0f));
     CHECK(said(world) == std::vector<std::string>{"Well"});
+
+    // The trigger looking east from high above the well: its column, 100
+    // high, is below the box; its picture as drawn, 600 high, is in it.
+    World::TriggerView east{.eye = {200.0f, 0.0f, 400.0f},
+                            .forward = {1.0f, 0.0f, 0.0f},
+                            .across = 0.2f,
+                            .up = 0.2f,
+                            .down = 0.2f};
+    CHECK_FALSE(world.actNearest(east, 512.0f));
+    east.decorationPicture = [](std::size_t index) -> std::optional<World::Extent> {
+        return index == 0 ? std::optional(World::Extent{
+                                .centre = {400.0f, 0.0f, 300.0f}, .radius = 60.0f, .halfHeight = 300.0f})
+                          : std::nullopt;
+    };
+    CHECK(world.actNearest(east, 512.0f));
+    CHECK(said(world) == std::vector<std::string>{"Well"});
+    // Its column too, when the box reaches further down than up.
+    east.decorationPicture = nullptr;
+    east.down = 2.0f;
+    CHECK(world.actNearest(east, 512.0f));
+    CHECK(said(world) == std::vector<std::string>{"Well"});
+}
+
+TEST_CASE("World: the trigger runs the event of a building's face, clickable or not, as the exe") {
+    using mm6r::data::EvtOp;
+    FakeMaps maps;
+    mm6r::data::OdmModel house;
+    house.vertices = {{0, -100, 0}, {0, 100, 0}, {0, 100, 200}, {0, -100, 200}};
+    mm6r::data::OdmFace wall;
+    wall.vertices = {0, 1, 2, 3};
+    wall.normal = {65536, 0, 0};
+    wall.event = 6; // not clickable
+    house.faces = {wall};
+    maps.models = {house};
+    std::vector<std::byte> bytes;
+    addRecord(bytes, 6, 0, EvtOp::StatusText, {0, 0, 0, 0});
+    maps.scripts.emplace_back(
+        "oute3", mm6r::game::MapScript{.events = mm6r::data::EvtScript::parse(bytes, "oute3.evt").value(),
+                                       .strings = {"Water"}});
+    World world(maps, kTravel);
+    REQUIRE(world.enter("oute3.odm", {}).ok());
+    CHECK(world.actNearest({.eye = {200.0f, 0.0f, 100.0f}, .forward = {-1.0f, 0.0f, 0.0f}}, 512.0f));
+    CHECK(said(world) == std::vector<std::string>{"Water"});
 }
 
 TEST_CASE("World runs the event of a face the party steps onto, once") {
@@ -1395,17 +1438,56 @@ TEST_CASE("World picks up the nearest item in view within reach, one at a time")
     maps.objectKinds = objectKind(12);
     World world(maps, kTravel);
     REQUIRE(world.enter("d01.blv", {}).ok());
-    const Vec3 eye(600.0f, 0.0f, 170.0f);
-    const auto westward = [&eye](Vec3 at) { return at.x < eye.x; };
+    const World::TriggerView westward{.eye = {600.0f, 0.0f, 170.0f}, .forward = {-1.0f, 0.0f, 0.0f}};
     REQUIRE(world.groundItems().size() == 3);
-    CHECK(world.pickUpNearest(eye, westward, 512.0f));
+    CHECK(world.pickUpNearest(westward, 512.0f));
     REQUIRE(world.groundItems().size() == 2);
     CHECK(world.groundItems()[0].position.x == doctest::Approx(150.0f)); // the one at 300 went first
     // The one at 150 is 450 away: beyond a reach of 400, within 512.
-    CHECK_FALSE(world.pickUpNearest(eye, westward, 400.0f));
-    CHECK(world.pickUpNearest(eye, westward, 512.0f));
+    CHECK_FALSE(world.pickUpNearest(westward, 400.0f));
+    CHECK(world.pickUpNearest(westward, 512.0f));
     // The one behind is not in view.
-    CHECK_FALSE(world.pickUpNearest(eye, westward, 512.0f));
+    CHECK_FALSE(world.pickUpNearest(westward, 512.0f));
+    CHECK(world.groundItems().size() == 1);
+}
+
+TEST_CASE("World: the trigger acts on what is nearest where the party stands, the pointer aside") {
+    FakeMaps maps;
+    maps.indoorMap = doorRoom(mm6r::data::BlvFace::kClickable); // the door at x = 0, event 5
+    maps.scripts.emplace_back("d01", doorScript());
+    maps.indoorMap.state.objects = {groundItem(12, 42, {150, 0, 0})};
+    maps.itemTable = mm6r::data::ItemTable::parse(
+        mm6r::data::TabTable::parse("42\tbow1\tLongbow\t100\t\t\t\t\t\t\tBow\t12\r\n", "ITEMS.TXT").value());
+    maps.objectKinds = objectKind(12);
+    World world(maps, kTravel);
+    REQUIRE(world.enter("d01.blv", {}).ok());
+    // Looking west from 300, the bow at 150 is less deep than the door at 0: taken first.
+    const World::TriggerView westward{.eye = {300.0f, 0.0f, 160.0f}, .forward = {-1.0f, 0.0f, 0.0f}};
+    CHECK(world.actNearest(westward, 512.0f));
+    CHECK(world.groundItems().empty());
+    CHECK(world.doors()->state(0) != mm6r::game::DoorState::Opening);
+    // Then the door, the pointer nowhere.
+    CHECK(world.actNearest(westward, 512.0f));
+    CHECK(world.doors()->state(0) == mm6r::game::DoorState::Opening);
+    // Too deep, or out of view, nothing.
+    CHECK_FALSE(world.actNearest(westward, 200.0f));
+    const World::TriggerView eastward{.eye = {300.0f, 0.0f, 160.0f}, .forward = {1.0f, 0.0f, 0.0f}};
+    CHECK_FALSE(world.actNearest(eastward, 512.0f));
+    // Only the items: the door is left.
+    CHECK_FALSE(world.actNearest(westward, 512.0f, World::Nearest::Items));
+}
+
+TEST_CASE("World: the trigger takes nothing that a wall hides") {
+    FakeMaps maps;
+    maps.indoorMap = doorRoom(0); // a wall at x = 0, no event
+    maps.indoorMap.state.objects = {groundItem(12, 42, {-100, 0, 0})};
+    maps.itemTable = mm6r::data::ItemTable::parse(
+        mm6r::data::TabTable::parse("42\tbow1\tLongbow\t100\t\t\t\t\t\t\tBow\t12\r\n", "ITEMS.TXT").value());
+    maps.objectKinds = objectKind(12);
+    World world(maps, kTravel);
+    REQUIRE(world.enter("d01.blv", {}).ok());
+    const World::TriggerView westward{.eye = {300.0f, 0.0f, 160.0f}, .forward = {-1.0f, 0.0f, 0.0f}};
+    CHECK_FALSE(world.actNearest(westward, 512.0f));
     CHECK(world.groundItems().size() == 1);
 }
 
@@ -1430,7 +1512,7 @@ TEST_CASE("World: gold picked up from the ground is gold found, not an item of t
     }
     const auto at = world.groundItems()[0].position;
     CHECK(world.takeFoundGold() == 0);
-    REQUIRE(world.pickUpNearest(at + Vec3(-200.0f, 0.0f, 160.0f), [](Vec3) { return true; }, 512.0f));
+    REQUIRE(world.pickUpNearest({.eye = at + Vec3(-200.0f, 0.0f, 160.0f)}, 512.0f));
     CHECK(world.groundItems().empty());
     CHECK(bagNumbers(world).empty());
     CHECK(said(world).empty()); // the game says it, with the hirelings' share

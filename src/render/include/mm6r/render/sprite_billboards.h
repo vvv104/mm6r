@@ -62,6 +62,11 @@ public:
     // from every side), so that none is loaded while drawing (a hitch when
     // the camera turns to a side or a frame not seen yet).
     void preload(std::span<const assets::SpritePlacement> sprites, const data::SpriteFrameTable& frames);
+    // The pictures preload loads (a sprite and its palette), each once.
+    [[nodiscard]] static std::vector<std::pair<std::string, int>>
+    pictures(std::span<const assets::SpritePlacement> sprites, const data::SpriteFrameTable& frames);
+    // Loads one of them.
+    void load(const std::string& sprite, int paletteId);
 
     // Of the last draw.
     [[nodiscard]] std::size_t drawnSprites() const;
@@ -74,6 +79,15 @@ public:
         float distance = 0.0f;
     };
     [[nodiscard]] std::optional<Picked> pick(Vec3 eye, Vec3 direction) const;
+    // The billboards of the last draw: each sprite's index in the sprites
+    // drawn, its bottom corners and its height.
+    struct Board {
+        std::size_t sprite = 0;
+        Vec3 left{0.0f};
+        Vec3 right{0.0f};
+        float height = 0.0f;
+    };
+    [[nodiscard]] std::vector<Board> boards() const;
 
 private:
     struct State;

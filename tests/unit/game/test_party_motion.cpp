@@ -448,3 +448,10 @@ TEST_CASE("terrainSteep judges the very triangle a point is in, up to its edge")
     CHECK(terrainSteep(map, {256.0f, -256.5f, 0.0f}, 512.0f));
     CHECK_FALSE(terrainSteep(map, {256.5f, -256.0f, 0.0f}, 512.0f));
 }
+
+TEST_CASE("onTerrain: on the ground, not on a model above it") {
+    auto map = mm6r::test::terrainOf(0);
+    CHECK(mm6r::game::onTerrain(map, {0.0f, 0.0f, 0.0f}));
+    CHECK(mm6r::game::onTerrain(map, {0.0f, 0.0f, 16.0f}));
+    CHECK_FALSE(mm6r::game::onTerrain(map, {0.0f, 0.0f, 100.0f})); // on a bridge
+}
