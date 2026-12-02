@@ -44,11 +44,12 @@ TEST_CASE("The people of the street: the peasant families, made with a name, por
     CHECK(man.sex == 0);
 }
 
-TEST_CASE("The people of the street talk by reputation, else refuse; their greeting rows, read from the exe") {
+TEST_CASE(
+    "The people of the street talk by reputation, else refuse; their greeting rows, read from the exe") {
     const auto rules = streetRules();
     CHECK(mm6r::rules::willTalk(-50, 0));
     CHECK(mm6r::rules::willTalk(300, 200));
-    CHECK_FALSE(mm6r::rules::willTalk(100, 200)); // not further from 0
+    CHECK_FALSE(mm6r::rules::willTalk(100, 200));  // not further from 0
     CHECK_FALSE(mm6r::rules::willTalk(-300, 200)); // not the same sign
     CHECK_FALSE(mm6r::rules::talks(StreetMood::Begged, 300, 0));
     CHECK(mm6r::rules::talks(StreetMood::Threatened, -300, 200));
@@ -67,7 +68,8 @@ TEST_CASE("The people of the street talk by reputation, else refuse; their greet
     CHECK(mm6r::rules::greetingRow(rules, StreetMood::Bribed, 0, 200, true) == 4);
 }
 
-TEST_CASE("Begging, bribing, threatening: the diplomacy, the price and the reputation lost, read from the exe") {
+TEST_CASE(
+    "Begging, bribing, threatening: the diplomacy, the price and the reputation lost, read from the exe") {
     const auto rules = streetRules();
     const std::vector<std::uint32_t> counselor{23};
     CHECK(mm6r::rules::diplomacy(rules, 3, 1, counselor) == 14); // (3 + 4) x 2

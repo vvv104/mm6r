@@ -283,11 +283,13 @@ Result<TradeRules::MasterNeeds> readMasterNeeds(const nlohmann::json& needs, con
         }
     }
     if (const auto statistic = needs.find("statistic"); statistic != needs.end()) {
-        if (!statistic->is_object() || statistic->size() != 1 || !statistic->begin()->is_number_integer() ||
-            !statisticOf(statistic->begin().key())) {
+        const auto which = statistic->is_object() && statistic->size() == 1
+                               ? statisticOf(statistic->begin().key())
+                               : std::nullopt;
+        if (!which || !statistic->begin()->is_number_integer()) {
             return makeError("one statistic and a whole number are required", where + ".statistic");
         }
-        out.statistic = std::pair{*statisticOf(statistic->begin().key()), statistic->begin()->get<int>()};
+        out.statistic = std::pair{*which, statistic->begin()->get<int>()};
     }
     if (const auto carries = needs.find("carries"); carries != needs.end()) {
         if (!carries->is_string()) {

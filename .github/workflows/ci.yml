@@ -1,9 +1,12 @@
 name: CI
 
+# Changes to the documents alone build nothing (docs/en/10-testing.md).
 on:
   pull_request:
+    paths-ignore: ["docs/**", "*.md"]
   push:
     branches: [main]
+    paths-ignore: ["docs/**", "*.md"]
   workflow_call:
 
 permissions:
@@ -49,13 +52,16 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: python3 scripts/ci_main_verified.py
 
+  # The builds start only once the cheap checks have passed, and the first
+  # platform that fails stops the others: a failing run costs minutes, not
+  # the whole matrix.
   build:
     name: ${{ matrix.name }}
-    needs: verified
-    if: ${{ !cancelled() }}
+    needs: [checks, verified]
+    if: ${{ !cancelled() && needs.checks.result == 'success' }}
     runs-on: ${{ matrix.os }}
     strategy:
-      fail-fast: false
+      fail-fast: true
       matrix:
         include:
           - name: Windows MSVC
@@ -76,8 +82,16 @@ jobs:
       CXX: ${{ matrix.cxx }}
       # Build and test unless the pull request already did.
       FULL: ${{ needs.verified.outputs.verified != 'true' }}
+      # The compiler's cache (sccache, kept in the Actions cache): a run
+      # compiles only what changed since the last run of the branch or of main.
+      SCCACHE_GHA_ENABLED: "true"
+      CMAKE_C_COMPILER_LAUNCHER: sccache
+      CMAKE_CXX_COMPILER_LAUNCHER: sccache
     steps:
       - uses: actions/checkout@v4
+        with:
+          # The pull request's base, for the files clang-tidy looks at.
+          fetch-depth: ${{ (matrix.tidy && github.event_name == 'pull_request') && '0' || '1' }}
       # Restore before the dependencies and save right after them, so that a
       # failing build or test does not lose the built packages. A verified
       # push only checks that the cache exists and fills it when it does not.
@@ -103,6 +117,9 @@ jobs:
       - name: MSVC environment
         if: steps.plan.outputs.deps == 'true' && runner.os == 'Windows'
         uses: ilammy/msvc-dev-cmd@v1
+      - name: Compiler cache
+        if: env.FULL == 'true'
+        uses: mozilla-actions/sccache-action@v0.0.9
       - name: Tools
         if: steps.plan.outputs.deps == 'true'
         run: pip install conan ninja cmake
@@ -112,7 +129,9 @@ jobs:
       - name: Dependencies
         if: steps.plan.outputs.deps == 'true'
         shell: bash
+        # The packages are built without the compiler's cache.
         run: >
+          env -u CMAKE_C_COMPILER_LAUNCHER -u CMAKE_CXX_COMPILER_LAUNCHER
           conan install . -pr:a conan/profiles/release --output-folder=build/ci --build=missing
           -c tools.system.package_manager:mode=install
           -c tools.system.package_manager:sudo=True
@@ -131,8 +150,19 @@ jobs:
       - name: Test
         if: env.FULL == 'true'
         run: ctest --preset ci
+      # In a pull request the .cpp files it changes, elsewhere all of them;
+      # in parallel on the runner's cores.
       - name: clang-tidy
         if: env.FULL == 'true' && matrix.tidy
+        shell: bash
         run: |
           pip install "clang-tidy~=20.1"
-          git ls-files 'src/*.cpp' 'apps/*.cpp' 'tools/*.cpp' | xargs clang-tidy -p build/ci --quiet
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            files=$(git diff --name-only --diff-filter=d "${{ github.event.pull_request.base.sha }}"...HEAD -- 'src/*.cpp' 'apps/*.cpp' 'tools/*.cpp')
+          else
+            files=$(git ls-files 'src/*.cpp' 'apps/*.cpp' 'tools/*.cpp')
+          fi
+          echo "$(echo "$files" | grep -c . || true) files"
+          if [ -n "$files" ]; then
+            echo "$files" | xargs -P "$(nproc)" -n 4 clang-tidy -p build/ci --quiet
+          fi

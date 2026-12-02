@@ -27,7 +27,8 @@ namespace mm6r::app {
 
 // The middle of the box round the pixels of `image` that `is` holds;
 // nullopt when none does.
-[[nodiscard]] std::optional<Vec2> middleOf(const core::Image& image, const std::function<bool(core::Rgba8)>& is);
+[[nodiscard]] std::optional<Vec2> middleOf(const core::Image& image,
+                                           const std::function<bool(core::Rgba8)>& is);
 
 // Whether a colour is the apple's red, and the coins' gold.
 [[nodiscard]] bool appleRed(core::Rgba8 colour) noexcept;

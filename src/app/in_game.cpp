@@ -21,6 +21,7 @@
 #include <memory>
 #include <numbers>
 #include <random>
+#include <ranges>
 #include <span>
 #include <string>
 #include <string_view>
@@ -475,10 +476,12 @@ InGame::start(const assets::AssetCatalog& catalog, const game::MapSource& maps,
                                                            raw->m_damageRandom);
                     // Hurt, it makes a face of hurt (read from the exe).
                     const auto& characters = raw->m_world.roster().characters;
-                    const auto found = std::ranges::find_if(
-                        characters, [&hurt](const rules::Character& one) { return &one == &hurt; });
-                    if (rules::harm(raw->m_harm, hurt, left, endurance, now) && found != characters.end()) {
-                        raw->hurtFace(static_cast<std::size_t>(found - characters.begin()));
+                    const auto who = static_cast<std::size_t>(std::ranges::distance(
+                        characters.begin(),
+                        std::ranges::find_if(
+                            characters, [&hurt](const rules::Character& one) { return &one == &hurt; })));
+                    if (rules::harm(raw->m_harm, hurt, left, endurance, now) && who < characters.size()) {
+                        raw->hurtFace(who);
                     }
                 },
             .year = raw->m_world.clock().date().year,
@@ -1433,8 +1436,8 @@ bool InGame::clickParty() {
     if (button != nullptr && button->node->command.starts_with(kTalk)) {
         const auto place = m_companionFirst + static_cast<std::size_t>(button->node->command.back() - '0');
         if (const auto with = companions(); place < with.size()) {
-            if (with[place].place) {
-                m_world.talkToHireling(*with[place].place);
+            if (const auto hired = with[place].place) {
+                m_world.talkToHireling(*hired);
             } else {
                 m_world.talkToFollower(with[place].person.npc);
             }
@@ -1760,19 +1763,19 @@ std::optional<std::size_t> InGame::wornAt(const rules::Character& character, Vec
     }
     // The picture of a worn item on top under the pointer.
     const auto layers = ui::dollLayers(*m_paperDoll, character, m_maps->items(), m_ringView);
-    for (auto layer = layers.rbegin(); layer != layers.rend(); ++layer) {
-        if (!layer->slot) {
+    for (const auto& layer : std::views::reverse(layers)) {
+        if (!layer.slot) {
             continue;
         }
-        const auto image = m_catalog->image(assets::AssetCatalog::Kind::Icon, layer->picture);
+        const auto image = m_catalog->image(assets::AssetCatalog::Kind::Icon, layer.picture);
         if (!image) {
             continue;
         }
-        const Vec2 corner(layer->at);
+        const Vec2 corner(layer.at);
         const Vec2 end =
             corner + Vec2(static_cast<float>(image.value().width), static_cast<float>(image.value().height));
         if (units.x >= corner.x && units.y >= corner.y && units.x < end.x && units.y < end.y) {
-            return static_cast<std::size_t>(*layer->slot);
+            return static_cast<std::size_t>(*layer.slot);
         }
     }
     return std::nullopt;
@@ -2837,7 +2840,7 @@ bool InGame::handleBook(const platform::Event& event) {
     if (m_bookPage == BookPage::Spells && event.type == Type::MouseDown &&
         event.button == platform::MouseButton::Left) {
         if (const auto school = m_book->schoolAt(m_pointer, spellPage())) {
-            m_world.roster().characters.at(m_world.selected()).spellbookSchool = *school;
+            m_world.roster().characters.at(m_world.selected()).spellbookSchool = school;
             return true;
         }
     }

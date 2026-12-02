@@ -45,9 +45,9 @@ public:
     [[nodiscard]] bool allows(Way way, std::size_t column) const;
 
 private:
-    std::vector<std::string> m_headings;                  // by column
+    std::vector<std::string> m_headings;                              // by column
     std::vector<std::pair<int, std::vector<std::string>>> m_messages; // by number
-    std::vector<std::vector<bool>> m_ways;                // by Way, by column
+    std::vector<std::vector<bool>> m_ways;                            // by Way, by column
 };
 
 // NPCNews.txt (icons.lod): the news the people of the street tell, two header

@@ -40,16 +40,17 @@ Result<PartyCreationRules::StartItems> parseStartItems(const nlohmann::json& sta
     const auto wears = start.is_object() ? start.find("createdWears") : start.end();
     const auto leader = start.is_object() ? start.find("leader") : start.end();
     const auto bySkill = start.is_object() ? start.find("bySkill") : start.end();
+    const auto worn = wears != start.end() ? numbers(*wears) : std::nullopt;
+    const auto led = leader != start.end() ? numbers(*leader) : std::nullopt;
     if (level == start.end() || !level->is_number_unsigned() || stat == start.end() || !stat->is_string() ||
-        wears == start.end() || !numbers(*wears) || leader == start.end() || !numbers(*leader) ||
-        bySkill == start.end() || !bySkill->is_object()) {
+        !worn || !led || bySkill == start.end() || !bySkill->is_object()) {
         return makeError(
             "a ring's level and equip stat, items worn, the leader's and items by skill are required", where);
     }
     out.ringLevel = level->get<int>();
     out.ringEquipStat = stat->get<std::string>();
-    out.createdWears = *numbers(*wears);
-    out.leader = *numbers(*leader);
+    out.createdWears = *worn;
+    out.leader = *led;
     for (const auto& [key, list] : bySkill->items()) {
         if (!list.is_array()) {
             return makeError("an array of items is required", std::format("{}.bySkill.{}", where, key));

@@ -1100,10 +1100,11 @@ bool World::talkToStreet(std::size_t monster) {
 
 bool World::hireStreetTalked() {
     const auto* person = streetTalked();
-    if (person == nullptr || !hire(person->person)) {
+    const auto talked = m_streetTalk;
+    if (person == nullptr || !talked || !hire(person->person)) {
         return false;
     }
-    m_goneMonsters.insert(*m_streetTalk);
+    m_goneMonsters.insert(*talked);
     ++m_monsterChanges;
     leaveHouse();
     return true;
@@ -1448,12 +1449,12 @@ void World::fillDecorations(bool fresh) {
 }
 
 std::optional<std::uint32_t> World::decorationEvent(std::size_t decoration) const {
-    if (decoration >= m_decorationSlots.size() || !m_decorationSlots[decoration] ||
-        m_goneDecorations.contains(decoration)) {
+    const auto slot = decoration < m_decorationSlots.size() ? m_decorationSlots[decoration] : std::nullopt;
+    if (!slot || m_goneDecorations.contains(decoration)) {
         return std::nullopt;
     }
     const auto found = m_mapVariables.find(m_file);
-    const auto value = found != m_mapVariables.end() ? found->second.at(*m_decorationSlots[decoration]) : 0;
+    const auto value = found != m_mapVariables.end() ? found->second.at(*slot) : 0;
     if (value == 0) {
         return std::nullopt;
     }
@@ -1484,8 +1485,10 @@ std::optional<std::string> World::decorationHint(std::size_t decoration) const {
 }
 
 void World::changeDecorationEvent(std::uint32_t event) {
-    if (!m_actingDecoration || *m_actingDecoration >= m_decorationSlots.size() ||
-        !m_decorationSlots[*m_actingDecoration]) {
+    const auto acting = m_actingDecoration;
+    const auto slot = acting && *acting < m_decorationSlots.size() ? m_decorationSlots[*acting]
+                                                                   : std::optional<std::size_t>{};
+    if (!acting || !slot) {
         return;
     }
     // Kept as a byte: the event less the first (read from the exe); none
@@ -1494,9 +1497,9 @@ void World::changeDecorationEvent(std::uint32_t event) {
         event == 0
             ? std::uint8_t{0}
             : static_cast<std::uint8_t>(event - static_cast<std::uint32_t>(m_decorationContents.firstEvent));
-    variablesHere().at(*m_decorationSlots[*m_actingDecoration]) = value;
+    variablesHere().at(*slot) = value;
     if (value == 0) {
-        m_goneDecorations.insert(*m_actingDecoration);
+        m_goneDecorations.insert(*acting);
         ++m_decorationChanges;
     }
 }
@@ -1925,8 +1928,8 @@ const World::OpenedChest* World::openedChest() const {
     return found == m_openedChests.end() ? nullptr : &found->second;
 }
 
-std::vector<World::OpenedChest::Entry>::iterator World::chestEntryAt(std::size_t cell) {
-    auto& opened = m_openedChests.at(*m_openChest);
+std::vector<World::OpenedChest::Entry>::iterator World::chestEntryAt(std::size_t chest, std::size_t cell) {
+    auto& opened = m_openedChests.at(chest);
     const auto column = static_cast<int>(cell) % opened.columns;
     const auto row = static_cast<int>(cell) / opened.columns;
     return std::ranges::find_if(opened.items, [&](const OpenedChest::Entry& entry) {
@@ -1943,16 +1946,18 @@ rules::CharacterItem* World::chestItemAt(std::size_t cell) {
     if (!m_openChest) {
         return nullptr;
     }
-    const auto entry = chestEntryAt(cell);
-    return entry != m_openedChests.at(*m_openChest).items.end() ? &entry->item : nullptr;
+    const auto chest = *m_openChest;
+    const auto entry = chestEntryAt(chest, cell);
+    return entry != m_openedChests.at(chest).items.end() ? &entry->item : nullptr;
 }
 
 std::optional<rules::CharacterItem> World::takeFromChest(std::size_t cell) {
     if (!m_openChest) {
         return std::nullopt;
     }
-    auto& items = m_openedChests.at(*m_openChest).items;
-    const auto entry = chestEntryAt(cell);
+    const auto chest = *m_openChest;
+    auto& items = m_openedChests.at(chest).items;
+    const auto entry = chestEntryAt(chest, cell);
     if (entry == items.end()) {
         return std::nullopt;
     }
@@ -2343,7 +2348,8 @@ void World::answerPrompt(std::string typed) {
     if (!m_prompt) {
         return;
     }
-    const auto waiting = *std::exchange(m_prompt, std::nullopt);
+    const auto waiting = std::move(*m_prompt);
+    m_prompt.reset();
     run(*waiting.script, waiting.event, waiting.next, std::move(typed));
 }
 

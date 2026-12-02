@@ -68,8 +68,10 @@ NpcGreetings NpcGreetings::parse(const TabTable& table) {
             out.m_headings = std::move(cells);
             continue;
         }
-        if (const auto way = std::ranges::find(kWays, first); way != kWays.end()) {
-            auto& flags = out.m_ways[static_cast<std::size_t>(way - kWays.begin())];
+        if (const auto way = static_cast<std::size_t>(
+                std::ranges::distance(kWays.begin(), std::ranges::find(kWays, first)));
+            way < kWays.size()) {
+            auto& flags = out.m_ways[way];
             for (const auto& cell : cells) {
                 flags.push_back(cellNumber(cell).value_or(0) != 0);
             }

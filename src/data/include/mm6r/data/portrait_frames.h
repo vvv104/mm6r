@@ -26,7 +26,8 @@ class PortraitFrames {
 public:
     static constexpr std::uint16_t kGoesOn = 1;
 
-    [[nodiscard]] static core::Result<PortraitFrames> parse(std::span<const std::byte> bytes, std::string_view name);
+    [[nodiscard]] static core::Result<PortraitFrames> parse(std::span<const std::byte> bytes,
+                                                            std::string_view name);
 
     [[nodiscard]] std::span<const PortraitFrame> records() const noexcept { return m_records; }
     // The first record of `expression`; record 1 when none is, or the first

@@ -200,9 +200,10 @@ Result<HirelingRules> parseHirelingRules(std::string_view json, std::string_view
                 {"elementResistances", &adds.elementResistances},
             }};
             for (const auto& [name, value] : fields.items()) {
-                const auto found =
-                    std::ranges::find(named, std::string_view(name), [](const auto& n) { return n.first; });
-                int* target = found != named.end() ? found->second : nullptr;
+                const auto found = static_cast<std::size_t>(std::ranges::distance(
+                    named.begin(),
+                    std::ranges::find(named, std::string_view(name), [](const auto& n) { return n.first; })));
+                int* target = found < named.size() ? named[found].second : nullptr;
                 if (target == nullptr || !value.is_number_integer()) {
                     return makeError("a known bonus and a whole number are required",
                                      std::format("{}.{}", where, key));

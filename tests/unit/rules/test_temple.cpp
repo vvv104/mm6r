@@ -104,7 +104,7 @@ TEST_CASE("temple: a donation costs the multiplier and raises the reputation to 
     CHECK(donatedReputation(rules, 69, 300) == 300);
     CHECK(donatedReputation(rules, 69, -1000) == -800);
     // Temple Baa lowers it instead, while above -800.
-    CHECK(donatedReputation(rules, 78, 0) == 0); // 200, then 200 less
+    CHECK(donatedReputation(rules, 78, 0) == 0);        // 200, then 200 less
     CHECK(donatedReputation(rules, 78, -1000) == -800); // 200 more, then not above -800
     CHECK_FALSE(mm6r::rules::parseTempleRules(R"({"temples": {"severities": 1}})", "a.json").ok());
 }

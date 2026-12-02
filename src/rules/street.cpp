@@ -134,7 +134,8 @@ int greetingRow(const StreetRules& rules, StreetMood mood, int party, int theirs
     return met ? 2 : 1;
 }
 
-int diplomacy(const StreetRules& rules, int level, int mastery, std::span<const std::uint32_t> hirelings) noexcept {
+int diplomacy(const StreetRules& rules, int level, int mastery,
+              std::span<const std::uint32_t> hirelings) noexcept {
     int points = level;
     for (const auto profession : hirelings) {
         if (const auto found = rules.diplomacyOfProfession.find(profession);
@@ -146,7 +147,8 @@ int diplomacy(const StreetRules& rules, int level, int mastery, std::span<const 
     return points * rules.diplomacyFactor.at(factor);
 }
 
-int partyReputation(const StreetRules& rules, int reputation, std::span<const std::uint32_t> hirelings) noexcept {
+int partyReputation(const StreetRules& rules, int reputation,
+                    std::span<const std::uint32_t> hirelings) noexcept {
     for (const auto profession : hirelings) {
         if (const auto found = rules.reputationOfProfession.find(profession);
             found != rules.reputationOfProfession.end()) {
@@ -188,7 +190,8 @@ std::string greetingWords(const StreetRules& rules, std::string_view words, cons
     constexpr int kEvening = 20;
     std::string out;
     for (std::size_t at = 0; at < words.size(); ++at) {
-        if (words[at] != '%' || at + 2 >= words.size() || std::isdigit(static_cast<unsigned char>(words[at + 1])) == 0 ||
+        if (words[at] != '%' || at + 2 >= words.size() ||
+            std::isdigit(static_cast<unsigned char>(words[at + 1])) == 0 ||
             std::isdigit(static_cast<unsigned char>(words[at + 2])) == 0) {
             out += words[at];
             continue;
@@ -197,11 +200,19 @@ std::string greetingWords(const StreetRules& rules, std::string_view words, cons
         const bool man = fields.characterSex == 0;
         const bool he = fields.sex == 0;
         switch (field) {
-        case 1: out += fields.name; break;
-        case 2: out += fields.character; break;
+        case 1:
+            out += fields.name;
+            break;
+        case 2:
+            out += fields.character;
+            break;
         case 3:
-        case 9: out += text(he ? w.his : w.her); break;
-        case 4: out += std::to_string(fields.bribe); break;
+        case 9:
+            out += text(he ? w.his : w.her);
+            break;
+        case 4:
+            out += std::to_string(fields.bribe);
+            break;
         case 5: {
             int row = w.evening;
             if (fields.hour >= kMorning && fields.hour < kDay) {
@@ -212,18 +223,40 @@ std::string greetingWords(const StreetRules& rules, std::string_view words, cons
             out += text(row);
             break;
         }
-        case 6: out += text(man ? w.sir : w.lady); break;
-        case 7: out += text(man ? w.sirTitle : w.ladyTitle); break;
-        case 8: out += fields.deed; break;
-        case 10: out += text(man ? w.lord : w.ladyTitle); break;
-        case 11: out += fields.partyReputation; break;
-        case 12: out += fields.theirReputation; break;
-        case 13: out += fields.likeName; break;
+        case 6:
+            out += text(man ? w.sir : w.lady);
+            break;
+        case 7:
+            out += text(man ? w.sirTitle : w.ladyTitle);
+            break;
+        case 8:
+            out += fields.deed;
+            break;
+        case 10:
+            out += text(man ? w.lord : w.ladyTitle);
+            break;
+        case 11:
+            out += fields.partyReputation;
+            break;
+        case 12:
+            out += fields.theirReputation;
+            break;
+        case 13:
+            out += fields.likeName;
+            break;
         case 14:
-        case 16: out += text(he ? w.brother : w.sister); break;
-        case 15: out += text(w.daughter); break;
-        case 17: out += std::to_string(fields.percent); break;
-        default: out += words.substr(at, 3); break;
+        case 16:
+            out += text(he ? w.brother : w.sister);
+            break;
+        case 15:
+            out += text(w.daughter);
+            break;
+        case 17:
+            out += std::to_string(fields.percent);
+            break;
+        default:
+            out += words.substr(at, 3);
+            break;
         }
         at += 2;
     }
@@ -303,7 +336,8 @@ bool readPairs(const nlohmann::json& object, const char* key, std::vector<std::p
         return false;
     }
     for (const auto& pair : *found) {
-        if (!pair.is_array() || pair.size() != 2 || !pair[0].is_number_integer() || !pair[1].is_number_integer()) {
+        if (!pair.is_array() || pair.size() != 2 || !pair[0].is_number_integer() ||
+            !pair[1].is_number_integer()) {
             return false;
         }
         out.emplace_back(pair[0].get<int>(), pair[1].get<int>());
@@ -330,17 +364,17 @@ Result<StreetRules> parseStreetRules(std::string_view json, std::string_view sou
     const auto& s = *entry;
     std::array<int, 3> factor{};
     std::vector<int> factors;
-    const bool ok = readList(s, "families", out.families) && readInt(s, "kindsPerFamily", out.kindsPerFamily) &&
-                    readMap(s, "sexOfKind", out.sexOfKind) && readList(s, "menPortraits", out.menPortraits) &&
-                    readList(s, "womenPortraits", out.womenPortraits) &&
-                    readPairs(s, "reputations", out.reputations) && readInt(s, "fameDivisor", out.fameDivisor) &&
-                    readInt(s, "greatReputation", out.greatReputation) &&
-                    readMap(s, "diplomacyOfProfession", out.diplomacyOfProfession) &&
-                    readList(s, "diplomacyFactor", factors) && factors.size() == factor.size() &&
-                    readMap(s, "reputationOfProfession", out.reputationOfProfession) &&
-                    readInt(s, "begLoss", out.begLoss) && readInt(s, "bribeLoss", out.bribeLoss) &&
-                    readInt(s, "threatLoss", out.threatLoss) && readInt(s, "bribeGold", out.bribeGold) &&
-                    readInt(s, "bribeLeast", out.bribeLeast) && readList(s, "deeds", out.deeds);
+    const bool ok =
+        readList(s, "families", out.families) && readInt(s, "kindsPerFamily", out.kindsPerFamily) &&
+        readMap(s, "sexOfKind", out.sexOfKind) && readList(s, "menPortraits", out.menPortraits) &&
+        readList(s, "womenPortraits", out.womenPortraits) && readPairs(s, "reputations", out.reputations) &&
+        readInt(s, "fameDivisor", out.fameDivisor) && readInt(s, "greatReputation", out.greatReputation) &&
+        readMap(s, "diplomacyOfProfession", out.diplomacyOfProfession) &&
+        readList(s, "diplomacyFactor", factors) && factors.size() == factor.size() &&
+        readMap(s, "reputationOfProfession", out.reputationOfProfession) &&
+        readInt(s, "begLoss", out.begLoss) && readInt(s, "bribeLoss", out.bribeLoss) &&
+        readInt(s, "threatLoss", out.threatLoss) && readInt(s, "bribeGold", out.bribeGold) &&
+        readInt(s, "bribeLeast", out.bribeLeast) && readList(s, "deeds", out.deeds);
     if (!ok || out.kindsPerFamily < 1 || out.fameDivisor < 1) {
         return makeError("a field is missing or not whole numbers", at);
     }
@@ -350,14 +384,14 @@ Result<StreetRules> parseStreetRules(std::string_view json, std::string_view sou
         return makeError("an object of rows is required", at + ".words");
     }
     auto& w = out.words;
-    const bool wordsOk = readInt(*words, "his", w.his) && readInt(*words, "her", w.her) &&
-                         readInt(*words, "sir", w.sir) && readInt(*words, "Sir", w.sirTitle) &&
-                         readInt(*words, "lady", w.lady) && readInt(*words, "Lord", w.lord) &&
-                         readInt(*words, "Lady", w.ladyTitle) && readInt(*words, "brother", w.brother) &&
-                         readInt(*words, "sister", w.sister) && readInt(*words, "daughter", w.daughter) &&
-                         readInt(*words, "morning", w.morning) && readInt(*words, "day", w.day) &&
-                         readInt(*words, "evening", w.evening) &&
-                         readPairs(*words, "reputations", w.reputations) && readInt(*words, "noDeed", w.noDeed);
+    const bool wordsOk =
+        readInt(*words, "his", w.his) && readInt(*words, "her", w.her) && readInt(*words, "sir", w.sir) &&
+        readInt(*words, "Sir", w.sirTitle) && readInt(*words, "lady", w.lady) &&
+        readInt(*words, "Lord", w.lord) && readInt(*words, "Lady", w.ladyTitle) &&
+        readInt(*words, "brother", w.brother) && readInt(*words, "sister", w.sister) &&
+        readInt(*words, "daughter", w.daughter) && readInt(*words, "morning", w.morning) &&
+        readInt(*words, "day", w.day) && readInt(*words, "evening", w.evening) &&
+        readPairs(*words, "reputations", w.reputations) && readInt(*words, "noDeed", w.noDeed);
     if (!wordsOk) {
         return makeError("a row is missing or not a whole number", at + ".words");
     }

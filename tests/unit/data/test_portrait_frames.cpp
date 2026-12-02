@@ -17,11 +17,12 @@ void put(std::vector<std::byte>& out, std::uint32_t value, int bytes) {
 
 } // namespace
 
-TEST_CASE("PortraitFrames: the expressions of dpft.bin, a group looping on the wall clock, read from the exe") {
+TEST_CASE(
+    "PortraitFrames: the expressions of dpft.bin, a group looping on the wall clock, read from the exe") {
     // {expression, image, length, total, flags}
     const std::vector<std::array<std::uint16_t, 5>> records{
-        {0, 1, 8, 0, 4}, {1, 1, 8, 0, 4}, {13, 13, 2, 0, 4}, {25, 25, 4, 16, 5}, {25, 26, 4, 0, 1},
-        {25, 25, 4, 0, 1}, {25, 26, 4, 0, 0}};
+        {0, 1, 8, 0, 4},   {1, 1, 8, 0, 4},   {13, 13, 2, 0, 4}, {25, 25, 4, 16, 5},
+        {25, 26, 4, 0, 1}, {25, 25, 4, 0, 1}, {25, 26, 4, 0, 0}};
     std::vector<std::byte> bytes;
     put(bytes, static_cast<std::uint32_t>(records.size()), 4);
     for (const auto& record : records) {

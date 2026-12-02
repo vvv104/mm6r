@@ -46,8 +46,8 @@ constexpr float kSparkleLighter = 40.0f;
 
 bool sameSize(std::span<const core::Image> frames) {
     return !frames.empty() && std::ranges::all_of(frames, [&](const core::Image& frame) {
-               return frame.width() == frames.front().width() && frame.height() == frames.front().height();
-           });
+        return frame.width() == frames.front().width() && frame.height() == frames.front().height();
+    });
 }
 
 } // namespace
@@ -72,7 +72,8 @@ core::Image sparklesOf(std::span<const core::Image> frames, std::size_t index) {
     for (std::size_t i = 0; i < out.pixels().size(); ++i) {
         auto colour = frame.pixels()[i];
         const auto steady = darkestAt(frames, i);
-        const bool sparkle = colour.a != 0 && (steady.a == 0 || lightOf(colour) - lightOf(steady) > kSparkleLighter);
+        const bool sparkle =
+            colour.a != 0 && (steady.a == 0 || lightOf(colour) - lightOf(steady) > kSparkleLighter);
         if (!sparkle) {
             colour.a = 0; // left out, its colour kept for the edges
         }
@@ -185,8 +186,10 @@ void PanelGlow::draw(render::Canvas& canvas, Which which, Vec2 middle, float sca
         return;
     }
     const Vec2 size = Vec2(frame.size()) * scale;
-    const std::array<render::Canvas::Quad, 1> quad{
-        {{.position = middle - (glow.middle * scale), .size = size, .uvMin = Vec2(0.0f), .uvMax = Vec2(1.0f)}}};
+    const std::array<render::Canvas::Quad, 1> quad{{{.position = middle - (glow.middle * scale),
+                                                     .size = size,
+                                                     .uvMin = Vec2(0.0f),
+                                                     .uvMax = Vec2(1.0f)}}};
     canvas.draw(frame, quad);
 }
 

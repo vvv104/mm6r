@@ -80,6 +80,48 @@ ImGuiKey imguiKey(Key key) {
         return ImGuiKey_Y;
     case Key::Z:
         return ImGuiKey_Z;
+    case Key::B:
+        return ImGuiKey_B;
+    case Key::I:
+        return ImGuiKey_I;
+    case Key::K:
+        return ImGuiKey_K;
+    case Key::L:
+        return ImGuiKey_L;
+    case Key::O:
+        return ImGuiKey_O;
+    case Key::P:
+        return ImGuiKey_P;
+    case Key::T:
+        return ImGuiKey_T;
+    case Key::U:
+        return ImGuiKey_U;
+    case Key::F6:
+        return ImGuiKey_F6;
+    case Key::Digit1:
+        return ImGuiKey_1;
+    case Key::Digit2:
+        return ImGuiKey_2;
+    case Key::Digit3:
+        return ImGuiKey_3;
+    case Key::Digit4:
+        return ImGuiKey_4;
+    case Key::Digit5:
+        return ImGuiKey_5;
+    case Key::Digit6:
+        return ImGuiKey_6;
+    case Key::LeftShift:
+        return ImGuiKey_LeftShift;
+    case Key::LeftCtrl:
+        return ImGuiKey_LeftCtrl;
+    case Key::Minus:
+        return ImGuiKey_Minus;
+    case Key::Equals:
+        return ImGuiKey_Equal;
+    case Key::KeypadPlus:
+        return ImGuiKey_KeypadAdd;
+    case Key::KeypadMinus:
+        return ImGuiKey_KeypadSubtract;
     case Key::Unknown:
         break;
     }

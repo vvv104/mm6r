@@ -24,8 +24,8 @@ struct StreetRules {
     // of dmonlist.bin, is one of `families`.
     std::vector<int> families;
     int kindsPerFamily = 3;
-    std::map<int, int> sexOfKind;                // 0 a man, 1 a woman; kinds not named are men
-    std::vector<std::uint32_t> menPortraits;     // NPC<n> of icons.lod, one picked at random
+    std::map<int, int> sexOfKind;            // 0 a man, 1 a woman; kinds not named are men
+    std::vector<std::uint32_t> menPortraits; // NPC<n> of icons.lod, one picked at random
     std::vector<std::uint32_t> womenPortraits;
     // Their reputation: the first band whose roll (1 to 100) reaches it.
     std::vector<std::pair<int, int>> reputations; // {highest roll, reputation}
@@ -58,7 +58,7 @@ struct StreetRules {
         int morning = 0, day = 0, evening = 0;
         // The reputation's word: the first band it reaches, from the highest.
         std::vector<std::pair<int, int>> reputations; // {least reputation, row}
-        int noDeed = 0;                                // npctext.txt's row without a deed
+        int noDeed = 0;                               // npctext.txt's row without a deed
     } words;
 };
 
@@ -89,7 +89,8 @@ enum class StreetMood : std::uint8_t { New, Met, Begged, Bribed, Threatened };
 // Whether, met, they talk (not refuse, offering to be begged, bribed or threatened).
 [[nodiscard]] bool talks(StreetMood mood, int party, int theirs) noexcept;
 // The row of npcBTB.txt they greet with; `famous`: the party has more fame than they.
-[[nodiscard]] int greetingRow(const StreetRules& rules, StreetMood mood, int party, int theirs, bool famous) noexcept;
+[[nodiscard]] int greetingRow(const StreetRules& rules, StreetMood mood, int party, int theirs,
+                              bool famous) noexcept;
 
 [[nodiscard]] int diplomacy(const StreetRules& rules, int level, int mastery,
                             std::span<const std::uint32_t> hirelings) noexcept;

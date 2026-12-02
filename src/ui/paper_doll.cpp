@@ -143,7 +143,8 @@ core::Result<PaperDoll> parsePaperDoll(std::string_view json, std::string_view s
         for (std::size_t i = 0; i < list->size(); ++i) {
             auto posed = posedOf((*list)[i], std::format("{}{}[{}].", at, key, i), missing);
             if (!posed) {
-                return makeError("a body, an arm in either pose and their places are required", *missing);
+                return makeError("a body, an arm in either pose and their places are required",
+                                 missing.value_or(std::format("{}{}[{}]", at, key, i)));
             }
             into.push_back(std::move(*posed));
         }

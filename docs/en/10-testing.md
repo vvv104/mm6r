@@ -27,7 +27,9 @@ A simulation with a fixed seed and recorded input must produce a bit-identical s
 ## CI
 
 - Matrix: Windows MSVC, Linux GCC, Linux Clang, macOS AppleClang.
-- Steps: `conan install` → configure → build (zero warnings, `/WX`/`-Werror`) → tests (without data) → clang-tidy (changed files) → clang-format check → check for forbidden files and machine-specific paths.
+- Steps: check for forbidden files and machine-specific paths and the clang-format check first; only when they pass, the platforms: `conan install` → configure → build (zero warnings, `/WX`/`-Werror`) → tests (without data) → clang-tidy (Linux Clang: in a pull request the `.cpp` files it changes, elsewhere all; in parallel).
+- What it costs is kept down (the repository is private: Actions minutes are counted, Windows twice, macOS ten times): a change to the documents alone (`docs/**`, `*.md`) runs nothing; the first platform that fails cancels the others; the compiler's cache (sccache in the Actions cache) compiles only what changed since the branch's last run.
+- Before a push, `scripts/linux_check.sh` runs the Linux Clang job on the developer's machine (WSL or Linux: the working tree copied, built with clang and ccache, tested, clang-format, clang-tidy on the files changed since `origin/main`, `--all` for every file, `--setup` the first time): what only Linux's standard library and clang-tidy find is found without spending a run.
 - CI is the gate for merge and release: PR green on all platforms → merge → `main` green → only then a tag (`release.md`).
 - A push to `main` from a merged PR is not built twice: `scripts/ci_main_verified.py` compares the file tree of `main` with the PR's head and checks that CI passed on that head. Same files — `main` is green without rebuilding (the PR run tested exactly these files); different files (`main` moved on) or any doubt — full build. Tags are always built in full.
 - The Conan package cache is restored before `conan install` and saved right after it, so a failing build or test does not lose the built dependencies. A verified push to `main` only fills the cache when the key (`conanfile.py`, profiles) has none.

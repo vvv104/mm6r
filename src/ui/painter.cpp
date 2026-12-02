@@ -123,12 +123,13 @@ const render::Texture* Painter::pressed(const Node& node) {
                 {"identify", Engraving::Identify},
                 {"repair", Engraving::Repair},
             }};
-            const auto named = std::ranges::find(kNames, std::string_view(node.engraving),
-                                                 &std::pair<std::string_view, Engraving>::first);
-            if (!button || named == kNames.end()) {
+            const auto named = static_cast<std::size_t>(std::ranges::distance(
+                kNames.begin(), std::ranges::find(kNames, std::string_view(node.engraving),
+                                                  &std::pair<std::string_view, Engraving>::first)));
+            if (!button || named >= kNames.size()) {
                 return core::Image();
             }
-            const auto which = named->second;
+            const auto which = kNames[named].second;
             const Vec2 size(static_cast<float>(button.value().width()),
                             static_cast<float>(button.value().height()));
             return pressedButton(button.value(), kExitOvalMark, engraving(which, size), kPressedScale);

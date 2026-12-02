@@ -766,7 +766,7 @@ private:
     std::vector<std::vector<std::int32_t>> m_chests; // data::chestItems of each chest not yet opened
     std::vector<std::uint16_t> m_chestKinds;         // DlvChest::type of each
     // The entry of the open chest covering `cell`, or the end of its items.
-    std::vector<OpenedChest::Entry>::iterator chestEntryAt(std::size_t cell);
+    std::vector<OpenedChest::Entry>::iterator chestEntryAt(std::size_t chest, std::size_t cell);
     std::map<std::size_t, OpenedChest> m_openedChests; // those opened once, as they are now
     std::optional<std::size_t> m_openChest;            // the one open now
     std::vector<rules::CharacterItem> m_bag;
