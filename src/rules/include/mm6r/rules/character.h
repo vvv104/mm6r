@@ -76,8 +76,11 @@ struct Character {
     std::int64_t experience = 0;
     int birthYear = 0;
     int skillPoints = 0;
-    std::vector<SkillLevel> skills;        // by the index of CharacterRules::skills
-    std::vector<std::uint8_t> spells;      // 1 for each spell known, by its number - 1
+    std::vector<SkillLevel> skills;   // by the index of CharacterRules::skills
+    std::vector<std::uint8_t> spells; // 1 for each spell known, by its number - 1
+    // The school the spellbook is open at (a save's; read from the exe); none:
+    // the first the character has, where the exe opens it in a new game.
+    std::optional<std::size_t> spellbookSchool;
     std::array<std::uint8_t, 64> awards{}; // as saves keep them (data::SavedCharacter::hasAward)
     [[nodiscard]] bool hasAward(std::size_t award) const noexcept {
         return award / 8 < awards.size() && (awards[award / 8] & (0x80U >> (award % 8))) != 0;

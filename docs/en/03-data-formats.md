@@ -263,6 +263,7 @@ The party of `party.bin` (M7, `data/party_save.h`; 64 720 bytes): i32 food at +0
 | +0x1380 | i64 × 17 conditions: when each began, 0 none |
 | +0x1410 | i32 skill points, HP, SP, birth year; i64 experience at +0x1420 |
 | +0x1428 | i32 × 16 equipment: the item's index + 1, 0 none (off hand, main hand, bow, armor, …) |
+| +0x152E | u8 the school the spellbook is open at (from 0, read from the exe: a new game sets the character's first) |
 | +0x152F | u8 quick spell |
 
 The age is the year of the clock minus the birth year (26 for a character born in 1139, on 1 January 1165). The full HP and SP are not stored: the game computes them (08); the stored ones are the current.

@@ -4,34 +4,49 @@
 
 #include <ostream>
 
+using mm6r::core::clearEdge;
 using mm6r::core::downsample;
+using mm6r::core::drawOver;
 using mm6r::core::Image;
 using mm6r::core::Rgba8;
+using mm6r::core::rotated;
+using mm6r::core::shrunk;
+
+namespace {
+
+constexpr Rgba8 rgba(int r, int g, int b, int a) {
+    return {.r = static_cast<mm6r::u8>(r),
+            .g = static_cast<mm6r::u8>(g),
+            .b = static_cast<mm6r::u8>(b),
+            .a = static_cast<mm6r::u8>(a)};
+}
+
+} // namespace
 
 TEST_CASE("core: downsample averages 2x2 blocks") {
     Image image(4, 2);
-    image.at(0, 0) = {0, 0, 0, 255};
-    image.at(1, 0) = {100, 0, 0, 255};
-    image.at(0, 1) = {0, 100, 0, 255};
-    image.at(1, 1) = {100, 100, 200, 255};
-    image.at(2, 0) = {200, 200, 200, 255}; // right block: one opaque pixel
+    image.at(0, 0) = rgba(0, 0, 0, 255);
+    image.at(1, 0) = rgba(100, 0, 0, 255);
+    image.at(0, 1) = rgba(0, 100, 0, 255);
+    image.at(1, 1) = rgba(100, 100, 200, 255);
+    image.at(2, 0) = rgba(200, 200, 200, 255); // right block: one opaque pixel
     const Image half = downsample(image);
     REQUIRE(half.width() == 2);
     REQUIRE(half.height() == 1);
-    CHECK(half.at(0, 0) == Rgba8{50, 50, 50, 255});
+    CHECK(half.at(0, 0) == rgba(50, 50, 50, 255));
     // Transparent pixels do not darken the colour; alpha is averaged.
-    CHECK(half.at(1, 0) == Rgba8{200, 200, 200, 64});
+    CHECK(half.at(1, 0) == rgba(200, 200, 200, 64));
 }
 
 TEST_CASE("core: downsample keeps at least one pixel per dimension") {
     Image line(3, 1);
-    line.at(0, 0) = {10, 10, 10, 255};
-    line.at(1, 0) = {30, 30, 30, 255};
-    line.at(2, 0) = {90, 90, 90, 255};
+    line.at(0, 0) = rgba(10, 10, 10, 255);
+    line.at(1, 0) = rgba(30, 30, 30, 255);
+    line.at(2, 0) = rgba(90, 90, 90, 255);
     const Image half = downsample(line);
     REQUIRE(half.width() == 1);
     REQUIRE(half.height() == 1);
-    CHECK(half.at(0, 0) == Rgba8{20, 20, 20, 255});
+    CHECK(half.at(0, 0) == rgba(20, 20, 20, 255));
 
     CHECK(downsample(Image(1, 1)).width() == 1);
     CHECK(downsample(Image()).empty());
@@ -53,4 +68,92 @@ TEST_CASE("bleedIntoTransparent gives transparent pixels their neighbours' colou
     CHECK(twice.at(2, 0).r == 200);
     CHECK(twice.at(2, 0).a == 0);
     CHECK(image.at(0, 0).a == 255); // the picture itself kept
+}
+
+TEST_CASE("core: drawOver lays a picture over another by its alpha, cut at the edges") {
+    Image base(3, 2);
+    for (auto& p : base.pixels()) {
+        p = rgba(0, 0, 200, 255);
+    }
+    Image top(2, 2);
+    top.at(0, 0) = rgba(200, 0, 0, 255);
+    top.at(1, 0) = rgba(200, 0, 0, 0);
+    top.at(0, 1) = rgba(200, 0, 0, 128);
+    top.at(1, 1) = rgba(200, 0, 0, 255);
+    drawOver(base, top, 2, 0); // only its left column lands
+    CHECK(base.at(2, 0) == rgba(200, 0, 0, 255));
+    CHECK(base.at(2, 1) == rgba(100, 0, 100, 255));
+    CHECK(base.at(1, 0) == rgba(0, 0, 200, 255));
+    drawOver(base, top, -1, -1); // only its bottom right pixel lands
+    CHECK(base.at(0, 0) == rgba(200, 0, 0, 255));
+    CHECK(base.at(1, 1) == rgba(0, 0, 200, 255));
+    Image empty(1, 1);
+    drawOver(empty, top, 0, 0);
+    CHECK(empty.at(0, 0) == rgba(200, 0, 0, 255));
+}
+
+TEST_CASE("core: shrunk averages what each pixel covers, by alpha") {
+    Image image(4, 2);
+    image.at(0, 0) = rgba(100, 0, 0, 255);
+    image.at(1, 0) = rgba(0, 100, 0, 255);
+    image.at(0, 1) = rgba(100, 0, 0, 255);
+    image.at(1, 1) = rgba(0, 100, 0, 255);
+    image.at(2, 0) = rgba(90, 90, 90, 255); // the right half: one opaque pixel of four
+    const Image small = shrunk(image, 2, 1);
+    REQUIRE(small.width() == 2);
+    REQUIRE(small.height() == 1);
+    CHECK(small.at(0, 0) == rgba(50, 50, 0, 255));
+    CHECK(small.at(1, 0) == rgba(90, 90, 90, 64));
+    // Not a whole share: three pixels into two, the middle one split.
+    Image row(3, 1);
+    row.at(0, 0) = rgba(30, 30, 30, 255);
+    row.at(1, 0) = rgba(60, 60, 60, 255);
+    row.at(2, 0) = rgba(90, 90, 90, 255);
+    const Image two = shrunk(row, 2, 1);
+    CHECK(two.at(0, 0) == rgba(40, 40, 40, 255));
+    CHECK(two.at(1, 0) == rgba(80, 80, 80, 255));
+    CHECK(shrunk(Image(), 0, 0).width() == 1);
+}
+
+TEST_CASE("core: rotated turns a picture clockwise on the box round it") {
+    Image bar(3, 1); // a bar along x, its right end red
+    bar.at(0, 0) = rgba(0, 0, 255, 255);
+    bar.at(1, 0) = rgba(0, 255, 0, 255);
+    bar.at(2, 0) = rgba(255, 0, 0, 255);
+    const Image down = rotated(bar, 90.0f);
+    REQUIRE(down.width() == 1);
+    REQUIRE(down.height() == 3);
+    CHECK(down.at(0, 0) == rgba(0, 0, 255, 255));
+    CHECK(down.at(0, 2) == rgba(255, 0, 0, 255)); // the right end turned down
+    const Image same = rotated(bar, 0.0f);
+    CHECK(same.at(2, 0) == rgba(255, 0, 0, 255));
+    const Image slanted = rotated(Image(10, 2), 45.0f);
+    CHECK(slanted.width() == 8);
+    CHECK(slanted.height() == 8);
+    CHECK(slanted.at(0, 0).a == 0); // a corner off the picture
+    CHECK(rotated(Image(), 30.0f).empty());
+}
+
+TEST_CASE("core: clearEdge takes an outline off, the same colour inside kept") {
+    // A white ring round black with a white pixel in the middle, on nothing.
+    Image image(5, 5);
+    for (mm6r::u32 y = 1; y < 4; ++y) {
+        for (mm6r::u32 x = 1; x < 4; ++x) {
+            image.at(x, y) = rgba(255, 255, 255, 255);
+        }
+    }
+    image.at(2, 1) = rgba(0, 0, 0, 255);
+    image.at(1, 2) = rgba(0, 0, 0, 255);
+    image.at(3, 2) = rgba(0, 0, 0, 255);
+    image.at(2, 3) = rgba(0, 0, 0, 255);
+    clearEdge(image, rgba(255, 255, 255, 255));
+    CHECK(image.at(1, 1).a == 0);
+    CHECK(image.at(3, 3).a == 0);
+    CHECK(image.at(2, 1) == rgba(0, 0, 0, 255));
+    CHECK(image.at(2, 2) == rgba(255, 255, 255, 255)); // inside, walled off by black
+    Image whole(2, 1);
+    whole.at(0, 0) = rgba(255, 255, 255, 255);
+    whole.at(1, 0) = rgba(255, 255, 255, 255);
+    clearEdge(whole, rgba(255, 255, 255, 255)); // at the picture's edge too
+    CHECK(whole.at(1, 0).a == 0);
 }

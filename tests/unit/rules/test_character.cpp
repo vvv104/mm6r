@@ -210,8 +210,10 @@ TEST_CASE("importCharacter reorders the statistics of a save and reads the skill
     saved.skills[5] = 0x43; // Bow 3, Expert
     saved.levelBase = 4;
     saved.birthYear = 1140;
+    saved.spellbookSchool = 6;
     const auto c = mm6r::rules::importCharacter(saved, rules);
     REQUIRE(c.ok());
+    CHECK(c.value().spellbookSchool == 6);
     CHECK(rules.classes[c.value().classLine].key == "archer");
     CHECK(c.value().tier == 1);
     CHECK(c.value().statistics[static_cast<std::size_t>(Statistic::Accuracy)] == 20);

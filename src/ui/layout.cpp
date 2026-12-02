@@ -180,6 +180,18 @@ Result<Node> readNode(const nlohmann::json& json, const std::string& where) {
         }
         node.darkBelow = it->get<int>();
     }
+    if (const auto it = field("rotate"); it != json.end()) {
+        if (!it->is_number()) {
+            return makeError("a number of degrees is required", at("rotate"));
+        }
+        node.rotate = it->get<float>();
+    }
+    if (const auto it = field("clearEdge"); it != json.end()) {
+        node.clearEdge = it->is_string() ? parseColor(it->get<std::string>()) : std::nullopt;
+        if (!node.clearEdge) {
+            return makeError("#RRGGBB or #RRGGBBAA is required", at("clearEdge"));
+        }
+    }
     for (const auto& [name, out] : {std::pair{"thickness", &node.thickness}, std::pair{"span", &node.span}}) {
         if (const auto it = field(name); it != json.end()) {
             if (!it->is_number() || it->get<float>() < 0.0f) {

@@ -38,8 +38,15 @@ core::Image cut(const core::Image& image, const std::array<float, 4>& crop) {
 } // namespace
 
 const render::Texture* Painter::icon(const std::string& name, bool colorKey, bool oval, int darkBelow,
-                                     const std::optional<std::array<float, 4>>& crop) {
+                                     const std::optional<std::array<float, 4>>& crop, float rotate,
+                                     std::optional<std::uint32_t> clearEdge) {
     auto key = name + (colorKey ? "#key" : "") + (oval ? "#oval" : "");
+    if (rotate != 0.0f) {
+        key += std::format("#rotate{}", rotate);
+    }
+    if (clearEdge) {
+        key += std::format("#edge{:08X}", *clearEdge);
+    }
     if (darkBelow > 0) {
         key += std::format("#dark{}", darkBelow);
     }
@@ -54,6 +61,15 @@ const render::Texture* Painter::icon(const std::string& name, bool colorKey, boo
         }
         if (image && oval) {
             maskOval(image.value());
+        }
+        if (image && clearEdge) {
+            core::clearEdge(image.value(), {.r = static_cast<u8>(*clearEdge >> 24U),
+                                            .g = static_cast<u8>(*clearEdge >> 16U),
+                                            .b = static_cast<u8>(*clearEdge >> 8U),
+                                            .a = 255});
+        }
+        if (image && rotate != 0.0f) {
+            image = core::rotated(image.value(), rotate);
         }
         if (image && darkBelow > 0) {
             // Brightness as the eye weighs it, of 255 (0.3 red, 0.6 green, 0.1 blue).
@@ -70,6 +86,18 @@ const render::Texture* Painter::icon(const std::string& name, bool colorKey, boo
                     .first;
     }
     return found->second.valid() ? &found->second : nullptr;
+}
+
+void Painter::provide(const std::string& name, const std::function<core::Image()>& make) {
+    if (!m_icons.contains(name)) {
+        const auto image = make();
+        m_icons.emplace(name, image.empty() ? render::Texture()
+                                            : render::Texture(image, render::Texture::Filter::Linear));
+    }
+}
+
+void Painter::forget(const std::string& name) {
+    m_icons.erase(name);
 }
 
 const render::Texture* Painter::pressed(const Node& node) {
@@ -326,9 +354,10 @@ void Painter::draw(render::Canvas& canvas, const std::vector<Placed>& placed, fl
                         {{.position = p.position, .size = p.size}}};
                     canvas.draw(*texture, quad, node.color);
                 }
-            } else if (const auto* texture =
-                           name.empty() ? nullptr
-                                        : icon(name, node.colorKey, node.oval, node.darkBelow, node.crop)) {
+            } else if (const auto* texture = name.empty()
+                                                 ? nullptr
+                                                 : icon(name, node.colorKey, node.oval, node.darkBelow,
+                                                        node.crop, node.rotate, node.clearEdge)) {
                 const Vec2 size = node.natural ? Vec2(texture->size()) * scale : p.size;
                 const std::array<render::Canvas::Quad, 1> quad{{{.position = p.position, .size = size}}};
                 canvas.draw(*texture, quad, colourOf(node, bindings));

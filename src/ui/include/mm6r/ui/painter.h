@@ -9,6 +9,7 @@
 #include "mm6r/ui/strings.h"
 
 #include <array>
+#include <functional>
 #include <map>
 #include <optional>
 #include <string>
@@ -28,12 +29,19 @@ public:
     // Draws `placed` (from arrange at `scale` pixels to a unit) in its order.
     void draw(render::Canvas& canvas, const std::vector<Placed>& placed, float scale, const Strings& strings,
               const Bindings& bindings);
+    // A picture of the caller's, drawn where a node names it (`image` or
+    // what `imageFrom` gives); `make` is called only while it is not kept.
+    void provide(const std::string& name, const std::function<core::Image()>& make);
+    // The picture provided as `name` let go.
+    void forget(const std::string& name);
 
 private:
     // The picture `name`, cut to `crop` (x, y, width, height in its pixels) when
-    // given and then to an oval when `oval`.
+    // given, then to an oval when `oval`, its outline of `clearEdge` taken off,
+    // then turned `rotate` degrees clockwise.
     const render::Texture* icon(const std::string& name, bool colorKey, bool oval = false, int darkBelow = 0,
-                                const std::optional<std::array<float, 4>>& crop = std::nullopt);
+                                const std::optional<std::array<float, 4>>& crop = std::nullopt,
+                                float rotate = 0.0f, std::optional<std::uint32_t> clearEdge = std::nullopt);
     // A layer of the tube of an arc node of `size` pixels, made once for each size.
     const render::Texture& arc(const Node& node, Vec2 size, float scale, TubeLayer layer);
     // A round button of `node` (`rim` set) `size` across.

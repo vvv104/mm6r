@@ -1,6 +1,9 @@
 #include "mm6r/core/image.h"
 
 #include <algorithm>
+#include <cmath>
+#include <numbers>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -101,6 +104,184 @@ void bleedIntoTransparent(Image& image, int passes) {
         for (const auto& [at, colour] : given) {
             pixels[at] = colour;
             known[at] = 1;
+        }
+    }
+}
+
+void drawOver(Image& dst, const Image& src, i64 x, i64 y) {
+    constexpr float kOpaque = 255.0f;
+    for (u32 sy = 0; sy < src.height(); ++sy) {
+        const i64 dy = y + sy;
+        if (dy < 0 || std::cmp_greater_equal(dy, dst.height())) {
+            continue;
+        }
+        for (u32 sx = 0; sx < src.width(); ++sx) {
+            const i64 dx = x + sx;
+            const Rgba8& s = src.at(sx, sy);
+            if (dx < 0 || std::cmp_greater_equal(dx, dst.width()) || s.a == 0) {
+                continue;
+            }
+            Rgba8& d = dst.at(static_cast<u32>(dx), static_cast<u32>(dy));
+            const float a = static_cast<float>(s.a) / kOpaque;
+            const float under = static_cast<float>(d.a) / kOpaque * (1.0f - a);
+            const float out = a + under;
+            const auto mix = [&](u8 top, u8 bottom) {
+                return static_cast<u8>(std::lround(
+                    ((static_cast<float>(top) * a) + (static_cast<float>(bottom) * under)) / out));
+            };
+            d = {.r = mix(s.r, d.r),
+                 .g = mix(s.g, d.g),
+                 .b = mix(s.b, d.b),
+                 .a = static_cast<u8>(std::lround(out * kOpaque))};
+        }
+    }
+}
+
+Image shrunk(const Image& image, u32 width, u32 height) {
+    width = std::max<u32>(width, 1);
+    height = std::max<u32>(height, 1);
+    Image out(width, height);
+    if (image.empty()) {
+        return out;
+    }
+    const double kx = static_cast<double>(image.width()) / width;
+    const double ky = static_cast<double>(image.height()) / height;
+    // How much of source pixel `i` the span [from, to) covers.
+    const auto share = [](u32 i, double from, double to) {
+        return std::max(0.0, std::min<double>(i + 1, to) - std::max<double>(i, from));
+    };
+    for (u32 y = 0; y < height; ++y) {
+        const double top = y * ky;
+        const double bottom = (y + 1) * ky;
+        for (u32 x = 0; x < width; ++x) {
+            const double left = x * kx;
+            const double right = (x + 1) * kx;
+            double r = 0.0;
+            double g = 0.0;
+            double b = 0.0;
+            double alpha = 0.0;
+            double area = 0.0;
+            const auto lastY = std::min(image.height(), static_cast<u32>(std::ceil(bottom)));
+            const auto lastX = std::min(image.width(), static_cast<u32>(std::ceil(right)));
+            for (auto sy = static_cast<u32>(top); sy < lastY; ++sy) {
+                const double h = share(sy, top, bottom);
+                for (auto sx = static_cast<u32>(left); sx < lastX; ++sx) {
+                    const double w = share(sx, left, right) * h;
+                    const Rgba8& p = image.at(sx, sy);
+                    const double weight = w * p.a;
+                    r += p.r * weight;
+                    g += p.g * weight;
+                    b += p.b * weight;
+                    alpha += weight;
+                    area += w;
+                }
+            }
+            Rgba8& o = out.at(x, y);
+            if (alpha > 0.0) {
+                o.r = static_cast<u8>(std::lround(r / alpha));
+                o.g = static_cast<u8>(std::lround(g / alpha));
+                o.b = static_cast<u8>(std::lround(b / alpha));
+            }
+            o.a = area > 0.0 ? static_cast<u8>(std::lround(alpha / area)) : 0;
+        }
+    }
+    return out;
+}
+
+Image rotated(const Image& image, float degrees) {
+    if (image.empty()) {
+        return {};
+    }
+    constexpr double kDegree = std::numbers::pi / 180.0;
+    const double c = std::cos(degrees * kDegree);
+    const double s = std::sin(degrees * kDegree);
+    const double w = image.width();
+    const double h = image.height();
+    const auto width = static_cast<u32>(std::max(1L, std::lround((std::abs(c) * w) + (std::abs(s) * h))));
+    const auto height = static_cast<u32>(std::max(1L, std::lround((std::abs(s) * w) + (std::abs(c) * h))));
+    Image out(width, height);
+    const auto at = [&](i64 x, i64 y) {
+        return x < 0 || y < 0 || std::cmp_greater_equal(x, image.width()) ||
+                       std::cmp_greater_equal(y, image.height())
+                   ? Rgba8{}
+                   : image.at(static_cast<u32>(x), static_cast<u32>(y));
+    };
+    for (u32 y = 0; y < height; ++y) {
+        for (u32 x = 0; x < width; ++x) {
+            // Back from the turned picture's pixel to the source's.
+            const double dx = x + 0.5 - (width / 2.0);
+            const double dy = y + 0.5 - (height / 2.0);
+            const double sx = (c * dx) + (s * dy) + (w / 2.0) - 0.5;
+            const double sy = (-s * dx) + (c * dy) + (h / 2.0) - 0.5;
+            const auto x0 = static_cast<i64>(std::floor(sx));
+            const auto y0 = static_cast<i64>(std::floor(sy));
+            const double tx = sx - static_cast<double>(x0);
+            const double ty = sy - static_cast<double>(y0);
+            double r = 0.0;
+            double g = 0.0;
+            double b = 0.0;
+            double alpha = 0.0;
+            for (const auto& [px, py, weight] :
+                 {std::tuple{x0, y0, (1 - tx) * (1 - ty)}, std::tuple{x0 + 1, y0, tx * (1 - ty)},
+                  std::tuple{x0, y0 + 1, (1 - tx) * ty}, std::tuple{x0 + 1, y0 + 1, tx * ty}}) {
+                const Rgba8 p = at(px, py);
+                const double a = weight * p.a;
+                r += p.r * a;
+                g += p.g * a;
+                b += p.b * a;
+                alpha += a;
+            }
+            Rgba8& o = out.at(x, y);
+            if (alpha > 0.0) {
+                o = {.r = static_cast<u8>(std::lround(r / alpha)),
+                     .g = static_cast<u8>(std::lround(g / alpha)),
+                     .b = static_cast<u8>(std::lround(b / alpha)),
+                     .a = static_cast<u8>(std::lround(alpha))};
+            }
+        }
+    }
+    return out;
+}
+
+void clearEdge(Image& image, Rgba8 colour) {
+    const auto of = [&](const Rgba8& p) {
+        return p.a != 0 && p.r == colour.r && p.g == colour.g && p.b == colour.b;
+    };
+    const auto clear = [&](u32 x, u32 y) {
+        // Beside a transparent pixel or the picture's edge.
+        for (const auto& [dx, dy] : {std::pair{-1, 0}, std::pair{1, 0}, std::pair{0, -1}, std::pair{0, 1}}) {
+            const i64 nx = static_cast<i64>(x) + dx;
+            const i64 ny = static_cast<i64>(y) + dy;
+            if (nx < 0 || ny < 0 || std::cmp_greater_equal(nx, image.width()) ||
+                std::cmp_greater_equal(ny, image.height()) ||
+                image.at(static_cast<u32>(nx), static_cast<u32>(ny)).a == 0) {
+                return true;
+            }
+        }
+        return false;
+    };
+    std::vector<std::pair<u32, u32>> todo;
+    for (u32 y = 0; y < image.height(); ++y) {
+        for (u32 x = 0; x < image.width(); ++x) {
+            if (of(image.at(x, y)) && clear(x, y)) {
+                todo.emplace_back(x, y);
+            }
+        }
+    }
+    while (!todo.empty()) {
+        const auto [x, y] = todo.back();
+        todo.pop_back();
+        if (!of(image.at(x, y))) {
+            continue;
+        }
+        image.at(x, y).a = 0;
+        for (const auto& [dx, dy] : {std::pair{-1, 0}, std::pair{1, 0}, std::pair{0, -1}, std::pair{0, 1}}) {
+            const i64 nx = static_cast<i64>(x) + dx;
+            const i64 ny = static_cast<i64>(y) + dy;
+            if (nx >= 0 && ny >= 0 && std::cmp_less(nx, image.width()) && std::cmp_less(ny, image.height()) &&
+                of(image.at(static_cast<u32>(nx), static_cast<u32>(ny)))) {
+                todo.emplace_back(static_cast<u32>(nx), static_cast<u32>(ny));
+            }
         }
     }
 }

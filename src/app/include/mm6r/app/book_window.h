@@ -160,6 +160,12 @@ public:
     // school's picture, the pictures of the spells known, the tabs of the
     // schools the character has, the open one out to the left.
     void drawSpells(render::Canvas& canvas, IVec2 viewport, const SpellPage& page);
+    // The book as drawSpells shows `page`, the way out too, made `width` x
+    // `height` pixels: the picture of the button of the spellbook (06).
+    [[nodiscard]] core::Image spellCover(const SpellPage& page, u32 width, u32 height) const;
+    // A name for what spellCover makes of `page` at that size, different for
+    // every page that looks different.
+    [[nodiscard]] static std::string spellCoverName(const SpellPage& page, u32 width, u32 height);
     // The spell known (0 the first) whose button is under `point` (pixels) as
     // last drawn; nullopt elsewhere.
     [[nodiscard]] std::optional<std::size_t> spellAt(Vec2 point, const SpellPage& page) const noexcept;
@@ -180,6 +186,7 @@ private:
 
     const assets::AssetCatalog* m_catalog = nullptr;
     render::Texture m_book;                   // its picture, the cover above the pages made whole
+    core::Image m_bookImage;                  // the same picture
     render::Texture m_exit;                   // TABEXIT, the way out
     std::optional<assets::FontAtlas> m_text;  // Book.FNT
     std::optional<assets::FontAtlas> m_title; // Book2.FNT

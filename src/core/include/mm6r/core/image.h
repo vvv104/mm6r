@@ -57,4 +57,23 @@ private:
 // those of its transparent background (a pink halo round a keyed icon).
 void bleedIntoTransparent(Image& image, int passes = 2);
 
+// `src` laid over `dst` with its top left at (x, y) in `dst`'s pixels, by
+// its alpha; what falls outside `dst` is cut off.
+void drawOver(Image& dst, const Image& src, i64 x, i64 y);
+
+// `image` made `width` x `height` (each at least 1): every pixel the average
+// of the part of `image` it covers, each pixel there weighed by how much of it
+// is covered and by its alpha (colours of transparent pixels do not show).
+[[nodiscard]] Image shrunk(const Image& image, u32 width, u32 height);
+
+// `image` turned `degrees` clockwise about its middle, on a picture as large
+// as the box round it, what is not of it transparent; each pixel taken
+// between its four nearest, by alpha.
+[[nodiscard]] Image rotated(const Image& image, float degrees);
+
+// Makes transparent the pixels of `colour` (its red, green and blue) that
+// touch what is transparent, and those of it that touch them: an outline
+// round a picture taken off, the same colour inside it kept.
+void clearEdge(Image& image, Rgba8 colour);
+
 } // namespace mm6r::core

@@ -65,6 +65,12 @@ struct Node {
     // their brightness), the rest seen through: a mark lifted off the copper
     // of a button (the tent of BUTTCAMP); 0: all of them.
     int darkBelow = 0;
+    // An Image or Button of its icon turned this many degrees clockwise, its
+    // size that of the box round the turned icon; 0: as it is.
+    float rotate = 0.0f;
+    // An Image or Button of its icon with the outline of this colour round it
+    // taken off (core::clearEdge); none: kept.
+    std::optional<std::uint32_t> clearEdge;
     // An Image or Button made a round button (ui::roundButton): the rim of
     // this oval icon round `image` (cut to `crop`); empty: not one.
     std::string rim;

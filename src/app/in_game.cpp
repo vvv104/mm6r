@@ -722,6 +722,32 @@ void InGame::drawParty(IVec2 viewport) {
         return party(path);
     };
     m_partyPlaced = ui::arrange(*m_partyLayout, position, size, scale, bindings);
+    // The spellbook's button: the selected character's book as it opens, none
+    // for one with no school (the user's design); made only when it changes.
+    std::string cover;
+    if (const auto page = spellPage(); m_book && !(*hud)["hud.outside"].empty() &&
+                                       std::ranges::find(page.schools, true) != page.schools.end()) {
+        if (const auto button = std::ranges::find_if(
+                m_partyPlaced, [](const ui::Placed& p) { return p.node->command == "ui.spellbook"; });
+            button != m_partyPlaced.end()) {
+            const auto width = static_cast<u32>(std::max(1L, std::lround(button->size.x)));
+            const auto height = static_cast<u32>(std::max(1L, std::lround(button->size.y)));
+            cover = BookWindow::spellCoverName(page, width, height);
+            m_partyPainter->provide(cover, [&] { return m_book->spellCover(page, width, height); });
+        }
+    }
+    // Kept for each character: one picked again finds theirs made; one whose
+    // book changed (another school, a spell learnt) has it made anew.
+    if (!cover.empty()) {
+        auto& kept = m_spellCovers[m_world.selected()];
+        if (kept != cover) {
+            const auto old = std::exchange(kept, cover);
+            if (std::ranges::none_of(m_spellCovers, [&](const auto& entry) { return entry.second == old; })) {
+                m_partyPainter->forget(old);
+            }
+        }
+    }
+    (*hud)["hud.spellbook"] = cover;
     m_partyPainter->draw(*m_canvas, m_partyPlaced, scale, m_characterWindow->strings(), bindings);
 }
 
@@ -2677,7 +2703,7 @@ bool InGame::handleBook(const platform::Event& event) {
     if (m_bookPage == BookPage::Spells && event.type == Type::MouseDown &&
         event.button == platform::MouseButton::Left) {
         if (const auto school = m_book->schoolAt(m_pointer, spellPage())) {
-            m_spellSchools[m_world.selected()] = *school;
+            m_world.roster().characters.at(m_world.selected()).spellbookSchool = *school;
             return true;
         }
     }
@@ -2736,8 +2762,7 @@ BookWindow::SpellPage InGame::spellPage() const {
             first = school;
         }
     }
-    const auto open = m_spellSchools.find(selected);
-    page.school = open != m_spellSchools.end() ? open->second : first.value_or(0);
+    page.school = character.spellbookSchool.value_or(first.value_or(0));
     const auto perSchool = static_cast<std::size_t>(std::max(0, guilds.spellsPerSchool));
     for (std::size_t spell = 0; spell < page.known.size() && spell < perSchool; ++spell) {
         const auto at = (page.school * perSchool) + spell;

@@ -51,6 +51,7 @@ constexpr std::size_t kResistances = 0x1254;
 constexpr std::size_t kConditions = 0x1380;
 constexpr std::size_t kSkillPoints = 0x1410;
 constexpr std::size_t kEquipment = 0x1428;
+constexpr std::size_t kSpellbookSchool = 0x152E;
 constexpr std::size_t kQuickSpell = 0x152F;
 
 // Reads fields at offsets of a record that is known to be whole, so no read fails.
@@ -154,6 +155,7 @@ SavedCharacter readCharacter(std::span<const std::byte> record, const std::strin
     for (auto& slot : c.equipment) {
         slot = in.next<std::int32_t>();
     }
+    c.spellbookSchool = in.at<std::uint8_t>(kSpellbookSchool);
     c.quickSpell = in.at<std::uint8_t>(kQuickSpell);
     return c;
 }

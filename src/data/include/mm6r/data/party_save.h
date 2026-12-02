@@ -77,6 +77,7 @@ struct SavedCharacter {
     std::int32_t birthYear = 0;
     std::int64_t experience = 0;
     std::array<std::int32_t, kEquipmentSlots> equipment{}; // the item number in `items` + 1, 0 none
+    std::uint8_t spellbookSchool = 0; // the school the spellbook is open at (read from the exe)
     std::uint8_t quickSpell = 0;
     std::vector<std::byte> record; // all 5660 bytes, for what is not read
 

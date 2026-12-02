@@ -399,25 +399,24 @@ private:
     game::Placement m_previous; // of the party before its last step
     render::Camera m_camera;
     float m_aspect = 16.0f / 9.0f;
-    IVec2 m_viewport{0};                               // the size of the last frame drawn
-    double m_mapSeconds = 0.0;                         // since the current map was entered
-    std::string m_hint;                                // of what the middle of the view is on
-    std::string m_message;                             // the last text an event showed
-    float m_messageSeconds = 0.0f;                     // how long it stays shown
-    std::string m_promptTyped;                         // the answer being typed to the world's prompt
-    std::string m_happened;                            // in a house: what happened, over the faces
-    float m_happenedSeconds = 0.0f;                    // how long it stays shown
-    std::size_t m_choice = 0;                          // the topic picked in a house
-    std::optional<Choice> m_journey;                   // picked, to take in the next update
-    rules::Journeys m_journeys;                        // of stables and boats
-    std::uint32_t m_shownLoads = 0;                    // World::mapLoads of the map shown
-    std::uint32_t m_shownGround = 0;                   // World::groundChanges of the items drawn
-    std::uint32_t m_shownMonsters = 0;                 // World::monsterChanges of the monsters drawn
-    std::uint32_t m_shownDecorations = 0;              // World::decorationChanges of the decorations drawn
-    std::uint32_t m_shownFaces = 0;                    // World::faceChanges as shown
-    ContentColours m_contentColours;                   // ui/content_colours.json
-    SpellBookLayout m_spellBook;                       // ui/spell_book.json
-    std::map<std::size_t, std::size_t> m_spellSchools; // the school each character's spellbook is open at
+    IVec2 m_viewport{0};                  // the size of the last frame drawn
+    double m_mapSeconds = 0.0;            // since the current map was entered
+    std::string m_hint;                   // of what the middle of the view is on
+    std::string m_message;                // the last text an event showed
+    float m_messageSeconds = 0.0f;        // how long it stays shown
+    std::string m_promptTyped;            // the answer being typed to the world's prompt
+    std::string m_happened;               // in a house: what happened, over the faces
+    float m_happenedSeconds = 0.0f;       // how long it stays shown
+    std::size_t m_choice = 0;             // the topic picked in a house
+    std::optional<Choice> m_journey;      // picked, to take in the next update
+    rules::Journeys m_journeys;           // of stables and boats
+    std::uint32_t m_shownLoads = 0;       // World::mapLoads of the map shown
+    std::uint32_t m_shownGround = 0;      // World::groundChanges of the items drawn
+    std::uint32_t m_shownMonsters = 0;    // World::monsterChanges of the monsters drawn
+    std::uint32_t m_shownDecorations = 0; // World::decorationChanges of the decorations drawn
+    std::uint32_t m_shownFaces = 0;       // World::faceChanges as shown
+    ContentColours m_contentColours;      // ui/content_colours.json
+    SpellBookLayout m_spellBook;          // ui/spell_book.json
     // The page of spells of the selected character's spellbook.
     [[nodiscard]] BookWindow::SpellPage spellPage() const;
     // The hint of a decoration holding the content of event `event`
@@ -588,6 +587,8 @@ private:
     rules::PartyCreationRules m_creationRules;  // its faces, for the portraits
     std::optional<ui::Node> m_partyLayout;      // the party on the main screen (ui/layouts/party.json)
     std::optional<ui::Painter> m_partyPainter;
+    std::map<std::size_t, std::string>
+        m_spellCovers;                     // by character: the picture of the spellbook's button kept
     std::vector<ui::Placed> m_partyPlaced; // as last drawn
 
     // Draws the party over the world; a click on a portrait picks its

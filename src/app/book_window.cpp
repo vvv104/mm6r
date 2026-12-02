@@ -166,6 +166,7 @@ std::unique_ptr<BookWindow> BookWindow::open(const assets::AssetCatalog& catalog
     std::unique_ptr<BookWindow> window(new BookWindow());
     window->m_catalog = &catalog;
     window->m_book = render::Texture(whole, render::Texture::Filter::Linear);
+    window->m_bookImage = std::move(whole);
     // The exe draws its buttons with palette index 0 left out, whatever their
     // flags say: TABEXIT, TABSPELL and the tabs of the schools have none.
     if (auto exit = catalog.icon("TABEXIT", /*keyIndex0=*/true)) {
@@ -328,6 +329,51 @@ void BookWindow::drawSpells(render::Canvas& canvas, IVec2 viewport, const SpellP
                  layout.tab(school, open));
         }
     }
+}
+
+core::Image BookWindow::spellCover(const SpellPage& page, u32 width, u32 height) const {
+    if (page.layout == nullptr || m_bookImage.empty()) {
+        return {};
+    }
+    const auto& layout = *page.layout;
+    auto book = m_bookImage;
+    const auto put = [&](const std::string& name, Vec2 at) {
+        if (auto picture = m_catalog->icon(name, /*keyIndex0=*/true)) {
+            core::drawOver(book, picture.value(), std::lround(at.x), std::lround(at.y));
+        }
+    };
+    // Where drawSpells puts them, at the book's own size.
+    const auto ofExe = [&](Vec2 point) { return point - layout.book + Vec2(0.0f, kCover); };
+    put("pagemask", ofExe(layout.book));
+    put("TABSPELL", ofExe(layout.spellTab));
+    put("TABEXIT", kExit);
+    if (page.school < layout.slots.size()) {
+        put(layout.picture(page.school, 0), ofExe(layout.emblem));
+        for (std::size_t spell = 0; spell < SpellBookLayout::kSpells; ++spell) {
+            if (page.known.at(spell)) {
+                put(layout.picture(page.school, spell + 1), ofExe(layout.slots[page.school].at(spell)));
+            }
+        }
+    }
+    for (std::size_t school = 0; school < page.schools.size() && school < layout.slots.size(); ++school) {
+        if (page.schools[school]) {
+            const bool open = school == page.school;
+            put(std::format("tab{}{}", school + 1, open ? 'b' : 'a'), ofExe(layout.tab(school, open)));
+        }
+    }
+    return core::shrunk(book, width, height);
+}
+
+std::string BookWindow::spellCoverName(const SpellPage& page, u32 width, u32 height) {
+    std::string known;
+    for (const bool spell : page.known) {
+        known.push_back(spell ? '1' : '0');
+    }
+    std::string schools;
+    for (const bool school : page.schools) {
+        schools.push_back(school ? '1' : '0');
+    }
+    return std::format("#spellcover:{}:{}:{}:{}x{}", page.school, known, schools, width, height);
 }
 
 std::optional<std::size_t> BookWindow::spellAt(Vec2 point, const SpellPage& page) const noexcept {

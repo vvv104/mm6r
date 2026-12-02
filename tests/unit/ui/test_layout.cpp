@@ -92,6 +92,15 @@ TEST_CASE("parseLayout reads arcs and oval images") {
     CHECK((*cropped.value().crop)[0] == doctest::Approx(15.0f));
     CHECK((*cropped.value().crop)[3] == doctest::Approx(353.0f));
     CHECK(parseLayout(R"({"crop": [1, 2]})", "c.json").error().context == "c.json: crop");
+    const auto turned = parseLayout(R"({"type": "button", "image": "quill", "rotate": 45})", "r.json");
+    REQUIRE(turned.ok());
+    CHECK(turned.value().rotate == doctest::Approx(45.0f));
+    CHECK(parseLayout(R"({"rotate": "left"})", "r.json").error().context == "r.json: rotate");
+    const auto edged =
+        parseLayout(R"({"type": "button", "image": "glass", "clearEdge": "#FFFFFF"})", "e.json");
+    REQUIRE(edged.ok());
+    CHECK(edged.value().clearEdge == 0xFFFFFFFFU);
+    CHECK(parseLayout(R"({"clearEdge": 1})", "e.json").error().context == "e.json: clearEdge");
 }
 
 TEST_CASE("parseLayout names the field that is wrong") {

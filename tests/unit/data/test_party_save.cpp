@@ -71,6 +71,7 @@ TEST_CASE("parsePartySave reads the party and its characters") {
     put<std::int32_t>(bytes, c + 0x141C, 1140);
     put<std::int64_t>(bytes, c + 0x1420, 5000000000);
     put<std::int32_t>(bytes, c + 0x1428 + 4, 2); // main hand: item 2
+    put<std::uint8_t>(bytes, c + 0x152E, 6);
     put<std::uint8_t>(bytes, c + 0x152F, 9);
 
     const auto parsed = parsePartySave(bytes, "party.bin");
@@ -120,6 +121,7 @@ TEST_CASE("parsePartySave reads the party and its characters") {
     CHECK(serena.birthYear == 1140);
     CHECK(serena.experience == 5000000000);
     CHECK(serena.equipment[1] == 2);
+    CHECK(serena.spellbookSchool == 6);
     CHECK(serena.quickSpell == 9);
     REQUIRE(serena.record.size() == SavedCharacter::kSize);
     CHECK(serena.record[1] == std::byte{'S'});
