@@ -76,4 +76,9 @@ void drawOver(Image& dst, const Image& src, i64 x, i64 y);
 // round a picture taken off, the same colour inside it kept.
 void clearEdge(Image& image, Rgba8 colour);
 
+// Makes every pure black pixel of `image` transparent, wherever it is, and
+// bleeds the picture into them: the exe's drawing that leaves the colour 0
+// out (FUN_0040b0c0: the arrows of the party creation).
+void clearBlack(Image& image);
+
 } // namespace mm6r::core

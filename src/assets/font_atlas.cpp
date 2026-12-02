@@ -49,6 +49,15 @@ float FontAtlas::width(std::string_view text, float scale) const noexcept {
     return static_cast<float>(total) * scale;
 }
 
+float FontAtlas::edgeWidth(std::string_view text, float scale) const noexcept {
+    if (text.empty()) {
+        return 0.0f;
+    }
+    const auto& first = m_glyphs[static_cast<std::uint8_t>(text.front())];
+    const auto& last = m_glyphs[static_cast<std::uint8_t>(text.back())];
+    return width(text, scale) - (static_cast<float>(first.before + last.after) * scale);
+}
+
 std::vector<FontAtlas::Quad> FontAtlas::layout(std::string_view text, Vec2 origin, float scale) const {
     std::vector<Quad> quads;
     quads.reserve(text.size());

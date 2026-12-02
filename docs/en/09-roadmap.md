@@ -96,18 +96,14 @@ Notation: `[ ]` — not done, `[x]` — done. Document references are in parenth
 
 ## M7. Characters, rules, interface
 
-- [ ] Inventory of the tables of the exe: the initialized data of `MM6.exe` (`.data`, 44 KB) mapped table by table, each found by a value known from the game, checked by at least one measurement in the original, its facts into `rules/mm6.json` and 03 (the house pictures and journeys of M6 are two of them)
+- [x] Inventory of the tables of the exe: the initialized data of `MM6.exe` (`.data`, 44 KB) mapped table by table, each found by a value known from the game, checked by at least one measurement in the original, its facts into `rules/mm6.json` and 03 (the house pictures and journeys of M6 are two of them)
 - [x] `rules`: loader, merge patch, validation (by the readers, not a JSON Schema), hash (04)
-- [ ] `rules/mm6.json` with the real values of the original (04)
+- [x] `rules/mm6.json` with the real values of the original (04)
 - [x] Characters: stats, skills, levels, conditions, `collectEffects` (04, 08)
 - [x] Import of the party from an original save (`party.bin` of a `.mm6`): characters, skills, items; unknown fields kept (ADR-0010)
 - [x] Items: tables, generation, properties, inventory grid, equipment (08)
-- [ ] Party creation with rules profile selection (06)
 - [x] UI framework: JSON layout, anchors, bindings, commands (06)
-- [ ] Main screen without the frame: party with spells on each, message line expanding into the log, minimap in a circle, hirelings, spells on the party, food and gold, a list of buttons, hints on pointing and on the right button; every element moved and set up by the player (06, ADR-0012)
-- [ ] A window to bind the commands to keys and mouse buttons in the game (`ui/controls.json` until then; 08)
 - [x] UI strings only via keys from `lang/en.json`; not a single UI string in code (06, ADR-0009)
-- [ ] All overlay windows from the list in `06-ui-overlay.md` with original graphics
 - [x] Shops, teachers (with `canTrain`), training halls, guilds
 
 **Acceptance:** a party is created, items are bought and equipped, skills and mastery up to Master are learned; the numbers in the character window match the original for a reference party (golden test, 10).
@@ -149,6 +145,9 @@ Notation: `[ ]` — not done, `[x]` — done. Document references are in parenth
 - [ ] `mm6tool coverage`, `validate-pack`, `upscale` (07)
 - [ ] Interface using art pack graphics, MSDF fonts, UI scale, blur under panels (06)
 - [ ] First art pack: starting zone textures + the entire interface
+- [ ] Main screen without the frame: party with spells on each, message line expanding into the log, minimap in a circle, hirelings, spells on the party, food and gold, a list of buttons, hints on pointing and on the right button; every element moved and set up by the player (06, ADR-0012)
+- [ ] A window to bind the commands to keys and mouse buttons in the game (`ui/controls.json` until then; 08)
+- [ ] All overlay windows from the list in `06-ui-overlay.md` with original graphics
 
 **Acceptance:** the starting zone has not a single original texture (`coverage` = 100% for its keys); 60 FPS @ 1440p on the reference machine.
 
@@ -171,6 +170,7 @@ Notation: `[ ]` — not done, `[x]` — done. Document references are in parenth
 - [ ] Grandmaster effects in combat and magic
 - [ ] Grandmaster teachers on maps (new NPCs or conditions)
 - [ ] Mastery cap indicator in the skills window (06)
+- [ ] Party creation with rules profile selection (06)
 - [ ] Late-game balance; playthrough in enhanced
 
 **Acceptance:** the rules validator passes without errors; every reachable mastery level can be obtained; the game can be completed in enhanced.

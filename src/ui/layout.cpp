@@ -97,9 +97,10 @@ Result<Node> readNode(const nlohmann::json& json, const std::string& where) {
          {std::pair{"id", &node.id}, std::pair{"image", &node.image}, std::pair{"text", &node.text},
           std::pair{"command", &node.command}, std::pair{"visibleIf", &node.visibleIf},
           std::pair{"colorFrom", &node.colorFrom}, std::pair{"after", &node.after},
-          std::pair{"imageFrom", &node.imageFrom}, std::pair{"valueFrom", &node.valueFrom},
-          std::pair{"offsetFrom", &node.offsetFrom}, std::pair{"rim", &node.rim},
-          std::pair{"mark", &node.mark}, std::pair{"engraving", &node.engraving}}) {
+          std::pair{"lead", &node.lead}, std::pair{"imageFrom", &node.imageFrom},
+          std::pair{"valueFrom", &node.valueFrom}, std::pair{"offsetFrom", &node.offsetFrom},
+          std::pair{"rim", &node.rim}, std::pair{"mark", &node.mark},
+          std::pair{"engraving", &node.engraving}}) {
         if (const auto it = field(name); it != json.end()) {
             if (!it->is_string()) {
                 return makeError("a string is required", at(name));
@@ -156,8 +157,9 @@ Result<Node> readNode(const nlohmann::json& json, const std::string& where) {
     }
     for (const auto& [name, out] :
          {std::pair{"visible", &node.visible}, std::pair{"colorKey", &node.colorKey},
-          std::pair{"natural", &node.natural}, std::pair{"oval", &node.oval},
-          std::pair{"concave", &node.concave}, std::pair{"wrapUp", &node.wrapUp}}) {
+          std::pair{"clearBlack", &node.clearBlack}, std::pair{"natural", &node.natural},
+          std::pair{"oval", &node.oval}, std::pair{"concave", &node.concave},
+          std::pair{"wrapUp", &node.wrapUp}}) {
         if (const auto it = field(name); it != json.end()) {
             if (!it->is_boolean()) {
                 return makeError("true or false is required", at(name));

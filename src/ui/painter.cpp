@@ -39,13 +39,16 @@ core::Image cut(const core::Image& image, const std::array<float, 4>& crop) {
 
 const render::Texture* Painter::icon(const std::string& name, bool colorKey, bool oval, int darkBelow,
                                      const std::optional<std::array<float, 4>>& crop, float rotate,
-                                     std::optional<std::uint32_t> clearEdge) {
+                                     std::optional<std::uint32_t> clearEdge, bool clearBlack) {
     auto key = name + (colorKey ? "#key" : "") + (oval ? "#oval" : "");
     if (rotate != 0.0f) {
         key += std::format("#rotate{}", rotate);
     }
     if (clearEdge) {
         key += std::format("#edge{:08X}", *clearEdge);
+    }
+    if (clearBlack) {
+        key += "#black";
     }
     if (darkBelow > 0) {
         key += std::format("#dark{}", darkBelow);
@@ -61,6 +64,9 @@ const render::Texture* Painter::icon(const std::string& name, bool colorKey, boo
         }
         if (image && oval) {
             maskOval(image.value());
+        }
+        if (image && clearBlack) {
+            core::clearBlack(image.value());
         }
         if (image && clearEdge) {
             core::clearEdge(image.value(), {.r = static_cast<u8>(*clearEdge >> 24U),
@@ -354,10 +360,10 @@ void Painter::draw(render::Canvas& canvas, const std::vector<Placed>& placed, fl
                         {{.position = p.position, .size = p.size}}};
                     canvas.draw(*texture, quad, node.color);
                 }
-            } else if (const auto* texture = name.empty()
-                                                 ? nullptr
-                                                 : icon(name, node.colorKey, node.oval, node.darkBelow,
-                                                        node.crop, node.rotate, node.clearEdge)) {
+            } else if (const auto* texture =
+                           name.empty() ? nullptr
+                                        : icon(name, node.colorKey, node.oval, node.darkBelow, node.crop,
+                                               node.rotate, node.clearEdge, node.clearBlack)) {
                 const Vec2 size = node.natural ? Vec2(texture->size()) * scale : p.size;
                 const std::array<render::Canvas::Quad, 1> quad{{{.position = p.position, .size = size}}};
                 canvas.draw(*texture, quad, colourOf(node, bindings));
@@ -399,6 +405,12 @@ void Painter::draw(render::Canvas& canvas, const std::vector<Placed>& placed, fl
                 x = before->second + (node.offset.x * scale);
             } else if (node.align == Node::Align::Center) {
                 x += (p.size.x - width) / 2.0f;
+            } else if (node.align == Node::Align::Right && !node.lead.empty()) {
+                std::string plain = node.lead;
+                for (const auto& run : runs) {
+                    plain += run.text;
+                }
+                x += p.size.x - scale - m_font->edgeWidth(plain, textScale);
             } else if (node.align == Node::Align::Right) {
                 x += p.size.x - width;
             }

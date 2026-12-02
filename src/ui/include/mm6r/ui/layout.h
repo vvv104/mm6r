@@ -44,20 +44,21 @@ struct Node {
 
     Type type = Type::Panel;
     std::string id;
-    Vec2 anchor{0.0f};      // point of the parent, 0..1 each way (0, 0 top left)
-    Vec2 pivot{0.0f};       // point of the node put on it, 0..1 each way
-    Vec2 offset{0.0f};      // from there, in units
-    Vec2 size{0.0f};        // in units; 0 each way: the parent's, below 0: the parent's less that
-    std::string image;      // an icon of icons.lod (Image, Button)
-    std::string imageFrom;  // a binding that names the icon in place of `image`; empty: none
-    bool colorKey = false;  // the icon's palette index 0 is transparent though not flagged
-    std::string valueFrom;  // a Bar: the binding of its share, 0 to 1; a Grid: its list
-    std::string offsetFrom; // a binding giving "x,y" in place of `offset`; empty: none
-    bool natural = false;   // an Image drawn at its icon's size (times the scale), not `size`
-    bool oval = false;      // an Image or Button shown as the oval inscribed in it, without corners
-    bool concave = false;   // a Ring or a Bevel sunk instead of raised
-    bool wrapUp = false;    // a Label broken between words into lines as wide as it, the last in its place,
-                            // those before it above it
+    Vec2 anchor{0.0f};       // point of the parent, 0..1 each way (0, 0 top left)
+    Vec2 pivot{0.0f};        // point of the node put on it, 0..1 each way
+    Vec2 offset{0.0f};       // from there, in units
+    Vec2 size{0.0f};         // in units; 0 each way: the parent's, below 0: the parent's less that
+    std::string image;       // an icon of icons.lod (Image, Button)
+    std::string imageFrom;   // a binding that names the icon in place of `image`; empty: none
+    bool colorKey = false;   // the icon's palette index 0 is transparent though not flagged
+    bool clearBlack = false; // the icon's pure black is transparent, wherever it is (the exe's)
+    std::string valueFrom;   // a Bar: the binding of its share, 0 to 1; a Grid: its list
+    std::string offsetFrom;  // a binding giving "x,y" in place of `offset`; empty: none
+    bool natural = false;    // an Image drawn at its icon's size (times the scale), not `size`
+    bool oval = false;       // an Image or Button shown as the oval inscribed in it, without corners
+    bool concave = false;    // a Ring or a Bevel sunk instead of raised
+    bool wrapUp = false;     // a Label broken between words into lines as wide as it, the last in its place,
+                             // those before it above it
     // An Image of only this part of its icon: x, y, width, height in its pixels;
     // nullopt: all of it.
     std::optional<std::array<float, 4>> crop;
@@ -93,6 +94,11 @@ struct Node {
     std::vector<std::pair<std::string, std::uint32_t>> colors; // by the value of `colorFrom`
     std::string command;                                       // what a Button asks for
     std::string after; // a Label: the id of a label drawn before it whose text it follows, `offset.x` on
+    // A Label aligned right as the exe's \r does: measured as it measures
+    // (ui::FontAtlas::edgeWidth) together with `lead` before it (its \r
+    // reads the last digit of its tab stop as text: the party creation's
+    // numbers), its right edge a pixel short of the box's.
+    std::string lead;
     bool visible = true;
     std::string visibleIf; // a binding: shown while it is not empty, "0" or "false"
     std::vector<Node> children;
@@ -102,10 +108,10 @@ struct Node {
 // (panel, image, label, button, stack, bar, grid, arc, ring, bevel), `id`, `anchor` and `pivot` (two numbers
 // or one of topLeft, top, topRight, left, center, right, bottomLeft, bottom, bottomRight), `offset` and
 // `size` (two numbers), `image`, `imageFrom`, `text`, `align` (left, center, right), `color` ("#RRGGBB" or
-// "#RRGGBBAA"), `command`, `colorFrom` and `colors` (names to colours), `after`, `colorKey`, `valueFrom`,
-// `offsetFrom`, `natural`, `oval`, `concave`, `crop` (four numbers), `rim`, `mark` (plus, minus), `origin`,
-// `thickness`, `span`, `visible`, `visibleIf`, `children`. `source` names it in errors, with the path of the
-// field.
+// "#RRGGBBAA"), `command`, `colorFrom` and `colors` (names to colours), `after`, `lead`, `colorKey`,
+// `clearBlack`, `valueFrom`, `offsetFrom`, `natural`, `oval`, `concave`, `crop` (four numbers), `rim`, `mark`
+// (plus, minus), `origin`, `thickness`, `span`, `visible`, `visibleIf`, `children`. `source` names it in
+// errors, with the path of the field.
 [[nodiscard]] core::Result<Node> parseLayout(std::string_view json, std::string_view source);
 
 // A colour "#RRGGBB" or "#RRGGBBAA" as 0xRRGGBBAA; nullopt for anything else.

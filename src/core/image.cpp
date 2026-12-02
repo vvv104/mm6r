@@ -286,4 +286,17 @@ void clearEdge(Image& image, Rgba8 colour) {
     }
 }
 
+void clearBlack(Image& image) {
+    bool cleared = false;
+    for (auto& pixel : image.pixels()) {
+        if (pixel.r == 0 && pixel.g == 0 && pixel.b == 0) {
+            pixel.a = 0;
+            cleared = true;
+        }
+    }
+    if (cleared) {
+        bleedIntoTransparent(image);
+    }
+}
+
 } // namespace mm6r::core

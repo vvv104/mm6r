@@ -134,6 +134,18 @@ TEST_CASE("core: rotated turns a picture clockwise on the box round it") {
     CHECK(rotated(Image(), 30.0f).empty());
 }
 
+TEST_CASE("core: clearBlack makes every pure black pixel clear, inside too") {
+    Image image(3, 1);
+    image.at(0, 0) = rgba(0, 0, 0, 255);
+    image.at(1, 0) = rgba(200, 100, 0, 255);
+    image.at(2, 0) = rgba(1, 0, 0, 255);
+    clearBlack(image);
+    CHECK(image.at(0, 0).a == 0);
+    CHECK(image.at(0, 0).r == 200); // the picture bled into it
+    CHECK(image.at(1, 0) == rgba(200, 100, 0, 255));
+    CHECK(image.at(2, 0).a == 255); // not quite black
+}
+
 TEST_CASE("core: clearEdge takes an outline off, the same colour inside kept") {
     // A white ring round black with a white pixel in the middle, on nothing.
     Image image(5, 5);

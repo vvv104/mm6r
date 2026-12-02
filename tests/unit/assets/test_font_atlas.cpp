@@ -59,6 +59,10 @@ TEST_CASE("FontAtlas lays a line out at a scale") {
     const auto atlas = FontAtlas::build(tinyFont());
     CHECK(atlas.width("AB", 1.0f) == doctest::Approx(1 + 1 + 2 + 1));
     CHECK(atlas.width("AB", 2.0f) == doctest::Approx(10.0f));
+    // As the exe measures: without A's space before and B's after.
+    CHECK(atlas.edgeWidth("AB", 1.0f) == doctest::Approx(1 + 2));
+    CHECK(atlas.edgeWidth("AB", 2.0f) == doctest::Approx(6.0f));
+    CHECK(atlas.edgeWidth("", 2.0f) == doctest::Approx(0.0f));
     const auto quads = atlas.layout("A B", {10.0f, 20.0f}, 2.0f);
     REQUIRE(quads.size() == 2); // the space has no pixels
     CHECK(quads[0].position.x == doctest::Approx(12.0f));

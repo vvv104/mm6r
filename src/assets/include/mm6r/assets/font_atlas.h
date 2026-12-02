@@ -30,6 +30,9 @@ public:
 
     // How many pixels `text` takes at `scale`.
     [[nodiscard]] float width(std::string_view text, float scale) const noexcept;
+    // Its width as the exe measures it (FUN_00442dd0): less the space
+    // before the first letter and after the last.
+    [[nodiscard]] float edgeWidth(std::string_view text, float scale) const noexcept;
 
     // The quads of `text` (Windows-1252) from `origin`, its top left, at
     // `scale`; characters the font lacks take no room.

@@ -71,7 +71,7 @@ TEST_CASE("parseLayout reads a tree of widgets") {
 
 TEST_CASE("parseLayout reads arcs and oval images") {
     const auto layout = parseLayout(R"({"children": [
-        {"type": "image", "image": "face", "oval": true},
+        {"type": "image", "image": "face", "oval": true, "clearBlack": true, "lead": "3"},
         {"type": "arc", "align": "right", "thickness": 4, "span": 60, "valueFrom": "hp"},
         {"type": "ring", "thickness": 3}]})",
                                     "arc.json");
@@ -80,6 +80,9 @@ TEST_CASE("parseLayout reads arcs and oval images") {
     REQUIRE(children.size() == 3);
     CHECK(children[2].type == Node::Type::Ring);
     CHECK(children[0].oval);
+    CHECK(children[0].clearBlack);
+    CHECK(children[0].lead == "3");
+    CHECK_FALSE(children[1].clearBlack);
     CHECK(children[1].type == Node::Type::Arc);
     CHECK(children[1].align == Node::Align::Right);
     CHECK(children[1].thickness == doctest::Approx(4.0f));
