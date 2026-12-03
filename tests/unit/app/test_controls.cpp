@@ -218,7 +218,7 @@ TEST_CASE("Controls: the keys of the commands from JSON") {
     const auto& k = kept.value();
     CHECK(k.freeLook.pressedBy(key(Key::CapsLock, true)));
     CHECK(k.action.pressedBy(button(MouseButton::Left, true)));
-    CHECK(k.castCombat.inputs.empty());
+    CHECK(k.castCombat.pressedBy(key(Key::C, true)));
     CHECK(k.character1.pressedBy(key(Key::Digit1, true)));
     CHECK(k.takeAll.pressedBy(key(Key::Space, true)));
     CHECK(k.character4.pressedBy(key(Key::Digit4, true)));
@@ -232,7 +232,7 @@ TEST_CASE("Controls: the keys of the commands from JSON") {
     CHECK(k.reference.pressedBy(key(Key::Z, true)));
     CHECK(k.spellbook.pressedBy(key(Key::B, true)));
     CHECK(k.nextCharacter.pressedBy(key(Key::Tab, true)));
-    CHECK(k.characterWindow.pressedBy(key(Key::C, true)));
+    CHECK(k.characterWindow.pressedBy(key(Key::U, true)));
     CHECK(k.statsPage.pressedBy(key(Key::P, true)));
     CHECK_FALSE(k.statsPage.pressedBy(key(Key::S, true)));
     CHECK(k.skillsPage.pressedBy(key(Key::K, true)));

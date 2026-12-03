@@ -64,10 +64,12 @@ struct ControlKeys {
     // Strike at the monster pointed at, else at the nearest seen (the exe's
     // A, which strafes here).
     Binding attack = Binding::ofKey(platform::Key::F);
-    Binding castCombat;    // cast a combat spell at it (the right button shows what is under it)
-    Binding castNonCombat; // cast a spell not of combat
+    // Cast the selected combat spell at it, as the attack aims (the exe's S,
+    // which walks here; the right button shows what is under it).
+    Binding castCombat = Binding::ofKey(platform::Key::C);
+    Binding castNonCombat;                                      // cast a spell not of combat
     Binding nextCharacter = Binding::ofKey(platform::Key::Tab); // select the next who can act
-    Binding characterWindow = Binding::ofKey(platform::Key::C); // the character window, open and shut
+    Binding characterWindow = Binding::ofKey(platform::Key::U); // the character window, open and shut
     // The character window's pages: each opens the window at its page, or
     // turns the open window to it. P (profile) and V (victories) for Stats
     // and Awards, since S and A, the exe's, walk.
