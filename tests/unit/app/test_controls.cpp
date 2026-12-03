@@ -232,7 +232,6 @@ TEST_CASE("Controls: the keys of the commands from JSON") {
     CHECK(k.reference.pressedBy(key(Key::Z, true)));
     CHECK(k.spellbook.pressedBy(key(Key::B, true)));
     CHECK(k.nextCharacter.pressedBy(key(Key::Tab, true)));
-    CHECK(k.characterWindow.pressedBy(key(Key::U, true)));
     CHECK(k.statsPage.pressedBy(key(Key::P, true)));
     CHECK_FALSE(k.statsPage.pressedBy(key(Key::S, true)));
     CHECK(k.skillsPage.pressedBy(key(Key::K, true)));

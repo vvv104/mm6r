@@ -129,7 +129,6 @@ core::Result<ControlKeys> parseControlKeys(std::string_view json, std::string_vi
              std::pair{"castCombat", &keys.castCombat},
              std::pair{"castNonCombat", &keys.castNonCombat},
              std::pair{"nextCharacter", &keys.nextCharacter},
-             std::pair{"characterWindow", &keys.characterWindow},
              std::pair{"statsPage", &keys.statsPage},
              std::pair{"skillsPage", &keys.skillsPage},
              std::pair{"inventoryPage", &keys.inventoryPage},

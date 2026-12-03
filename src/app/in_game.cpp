@@ -2929,10 +2929,6 @@ bool InGame::handleCharacterWindow(const platform::Event& event) {
     using Type = platform::Event::Type;
     m_controls.release(event);
     const auto& keys = m_controls.keys();
-    if (keys.characterWindow.pressedBy(event)) {
-        m_characterOpen = false;
-        return true;
-    }
     if (const auto page = pageKey(event)) {
         (void)m_characterWindow->command(std::format("page.{}", *page));
         return true;
@@ -5168,11 +5164,6 @@ bool InGame::handleEvent(const platform::Event& event) {
         // The book of the map: outdoors for now.
         if (m_controls.keys().mapBook.pressedBy(event) && m_world.outdoor() != nullptr) {
             openBook(BookPage::Map);
-            m_controls.release(event);
-            return true;
-        }
-        if (m_controls.keys().characterWindow.pressedBy(event) && m_characterWindow) {
-            openCharacterWindow();
             m_controls.release(event);
             return true;
         }
