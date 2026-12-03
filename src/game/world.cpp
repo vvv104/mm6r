@@ -1346,13 +1346,16 @@ void World::moveMonsters(const rules::Movement& movement, float seconds) {
         }
         to = m_collider.pushOut(to, radius, height, movement.stepHeight, /*withMovers=*/false);
         // Into the party or other monsters.
+        // Walking into another: overlapping it and nearer it than before (those
+        // that stand in each other, as a group can come, walk apart).
         const auto overlaps = [&](Vec3 base, float otherRadius, float otherHeight) {
             const Vec2 apart{to.x - base.x, to.y - base.y};
+            const Vec2 was{from.x - base.x, from.y - base.y};
             const float reach = radius + otherRadius;
-            return glm::dot(apart, apart) < reach * reach && base.z < to.z + height &&
-                   to.z < base.z + otherHeight;
+            return glm::dot(apart, apart) < reach * reach && glm::dot(apart, apart) < glm::dot(was, was) &&
+                   base.z < to.z + height && to.z < base.z + otherHeight;
         };
-        const bool peaceful = kind->hostility == 0;
+        const bool peaceful = monster.hostility == 0;
         if (overlaps(party, movement.radius, movement.height)) {
             if (peaceful) {
                 bump(act, m_actRules);
@@ -1370,7 +1373,6 @@ void World::moveMonsters(const rules::Movement& movement, float seconds) {
             }
         }
         if (!hit.empty()) {
-            const auto* otherKind = kindOf((*here)[hit.front()]);
             if (hit.size() > 1) {
                 // Into several: fidgets or stands a while, facing one.
                 constexpr std::size_t kHalf = 2;
@@ -1387,7 +1389,7 @@ void World::moveMonsters(const rules::Movement& movement, float seconds) {
                            .woken = act.woken};
                 }
                 monster.yaw = wayTo(from, placeOf((*here)[hit.front()]));
-            } else if (peaceful && otherKind != nullptr && otherKind->hostility == 0) {
+            } else if (peaceful && (*here)[hit.front()].hostility == 0) {
                 bump(act, m_actRules);
                 monster.yaw = wayTo(from, placeOf((*here)[hit.front()]));
             }

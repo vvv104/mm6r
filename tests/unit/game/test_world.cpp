@@ -3248,11 +3248,11 @@ struct WanderingWorld {
 
     WanderingWorld(std::array<std::int16_t, 3> at, int hostility,
                    const std::function<void(mm6r::rules::MonsterActRules&)>& change = {},
-                   std::function<void(mm6r::data::OdmMap&)> shape = {})
+                   std::function<void(mm6r::data::OdmMap&)> shape = {}, std::size_t points = 1)
         : world(maps, kTravel) {
         maps.shapeLand = std::move(shape);
-        maps.outdoorSpawns = {
-            {.position = {at[0], at[1], at[2]}, .radius = 0, .kind = 1, .index = 4, .attributes = 0}};
+        maps.outdoorSpawns.assign(
+            points, {.position = {at[0], at[1], at[2]}, .radius = 0, .kind = 1, .index = 4, .attributes = 0});
         list = mm6r::data::MonsterList::parse(
                    mm6r::test::monsterList({{.name = "PeasA", .standing = "", .height = 150, .radius = 30}}))
                    .value();
@@ -3285,7 +3285,7 @@ struct WanderingWorld {
         world.setMonsterActs(rules.value(), [](std::uint16_t, mm6r::data::MonsterPose) { return 64; });
         world.seed(7);
         REQUIRE(world.enter("oute3.odm", {}).ok());
-        REQUIRE(world.monsters().size() == 1);
+        REQUIRE(world.monsters().size() == points);
     }
 
     // Steps until the monster walks; false if it never does in a minute.
@@ -3425,4 +3425,15 @@ TEST_CASE("World turns a monster of hostility 1 hostile when the party comes clo
     w.world.placeParty({.position = {800.0f, 0.0f, 0.0f}});
     REQUIRE(w.world.step({}, kMovement, 1.0f / 128.0f).ok());
     CHECK(w.world.monsters()[0].hostility == 4);
+}
+
+TEST_CASE("World lets monsters that stand in each other walk apart, so both come at the party") {
+    WanderingWorld w({3000, 0, 0}, 4, {}, {}, 2);
+    REQUIRE(placeOf(w.world.monsters()[0]) == placeOf(w.world.monsters()[1]));
+    for (int i = 0; i < 30 * 128; ++i) {
+        REQUIRE(w.world.step({}, kMovement, 1.0f / 128.0f).ok());
+    }
+    for (const auto& monster : w.world.monsters()) {
+        CHECK(glm::length(placeOf(monster)) < 1000.0f);
+    }
 }
