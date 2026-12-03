@@ -17,6 +17,7 @@ mm6r_add_module(data
         lod_sprite.cpp
         map_files.cpp
         map_stats.cpp
+        monster_table.cpp
         npc_table.cpp
         street_tables.cpp
         portrait_frames.cpp

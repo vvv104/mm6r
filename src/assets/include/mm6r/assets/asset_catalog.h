@@ -12,6 +12,7 @@
 #include "mm6r/data/lod_image.h"
 #include "mm6r/data/map_files.h"
 #include "mm6r/data/map_stats.h"
+#include "mm6r/data/monster_table.h"
 #include "mm6r/data/object_lists.h"
 #include "mm6r/data/odm.h"
 #include "mm6r/data/sprite_frames.h"
@@ -122,6 +123,8 @@ public:
 
     // The maps of MapStats.txt (icons.lod), empty if it is missing.
     [[nodiscard]] const data::MapStats& mapStats() const noexcept { return m_tables.mapStats; }
+    // The kinds of monsters of MONSTERS.TXT (icons.lod), empty if it is missing.
+    [[nodiscard]] const data::MonsterTable& monsterKinds() const noexcept { return m_tables.monsterKinds; }
 
     // The images the game makes itself, kept in <gameDir>/mm6r-ui/v<kMadeVersion> (07).
     [[nodiscard]] const MadeImages& made() const noexcept { return m_made; }
@@ -140,6 +143,7 @@ private:
         data::ObjectList objects;
         data::TileTable tiles;
         data::MapStats mapStats;
+        data::MonsterTable monsterKinds;
     };
 
     AssetCatalog(data::LodArchive bitmaps, data::LodArchive icons, data::LodArchive sprites,
