@@ -53,6 +53,9 @@ Bindings partyBindings(const rules::CharacterRules& rules, const data::ItemTable
         v[at + ".hp.state"] = state;
         v[at + ".sp"] = std::format("{}", share(c.spellPoints, effects.fullSpellPoints));
         v[at + ".selected"] = i == selected ? "1" : "";
+        // The gem of the party's alarm at the face: empty while the character
+        // recovers after an action (the original's).
+        v[at + ".alarm"] = c.recovery > 0 ? "0" : "1";
         // Recovering after an action: set with combat (M8); none until then.
         v[at + ".recovering"] = "";
     }

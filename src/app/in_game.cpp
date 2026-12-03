@@ -790,8 +790,8 @@ void InGame::drawParty(IVec2 viewport) {
             {"hud.outside", "1"},
             {"hud.menu", "1"}});
     // The party's alarm in the gem along the bottom of each face (read from
-    // the exe; the user's look): green, yellow or red.
-    (*hud)["party.alarm"] = "1";
+    // the exe; the user's look): green, yellow or red, empty for a character
+    // recovering (ui::partyBindings).
     switch (m_world.alarm(m_combat)) {
     case game::World::Alarm::Safe:
         (*hud)["party.alarm.state"] = "safe";
