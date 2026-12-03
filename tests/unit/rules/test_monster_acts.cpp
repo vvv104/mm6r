@@ -17,7 +17,10 @@ std::string actsWith(const std::string& extra) {
         "hostile": 4, "anger": [0, 307.2, 1024, 2560], "meleeReach": 307.2, "closeReach": 1024,
         "attackReach": 5120, "chaseNear": 32, "chaseFar": 128, "chaseLong": 256, "chaseTurn": 256,
         "circleTurn": 16, "circleTicks": 128, "blindTicks": 64, "recoveryScale": 2.1333333,
-        "faceSpread": 256)" +
+        "faceSpread": 256, "missiles": {"first": {"ARROW": 500, "POIS": 550},
+        "second": {"FIREAR": 510, "POISON": 550}, "swaps": [{"kinds": [148, 149], "from": 560, "to": 590}],
+        "spellWords": {"FIRE": 4}, "spellObjects": {"4": 1030}, "attackHeight": 0.75, "spellHeight": 0.5,
+        "bursts": {"590": 561}})" +
            extra + "}}";
 }
 
@@ -51,6 +54,16 @@ TEST_CASE("parseMonsterActs reads how monsters act and move") {
     CHECK(r.attackReach == doctest::Approx(5120.0f));
     CHECK(r.chaseLong == 256);
     CHECK(r.recoveryScale == doctest::Approx(2.1333333f));
+    CHECK(r.missiles.first.at("POIS") == 550);
+    CHECK_FALSE(r.missiles.second.contains("POIS"));
+    CHECK(r.missiles.second.at("FIREAR") == 510);
+    REQUIRE(r.missiles.swaps.size() == 1);
+    CHECK(r.missiles.swaps[0].kinds == std::vector<int>{148, 149});
+    CHECK(r.missiles.swaps[0].to == 590);
+    CHECK(r.missiles.spellWords.at("FIRE") == 4);
+    CHECK(r.missiles.spellObjects.at(4) == 1030);
+    CHECK(r.missiles.attackHeight == doctest::Approx(0.75f));
+    CHECK(r.missiles.bursts.at(590) == 561);
 
     const auto none = parseMonsterActs("{}", "test");
     REQUIRE(none.ok());

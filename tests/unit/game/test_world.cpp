@@ -3236,6 +3236,32 @@ TEST_CASE("World moves the monsters' actions on, turning them to the party as th
 
 namespace {
 
+// dobjlist.bin with an arrow (500), a fire missile (520) and its burst
+// (521), as the original has them.
+mm6r::data::ObjectList missileKinds() {
+    struct Kind {
+        std::uint16_t id;
+        std::uint16_t lifetime;
+        std::uint16_t speed;
+    };
+    constexpr std::array kKinds{Kind{500, 768, 6000}, Kind{520, 768, 6000}, Kind{521, 96, 0}};
+    std::vector<std::byte> bytes(4 + (kKinds.size() * 52));
+    bytes[0] = static_cast<std::byte>(kKinds.size());
+    const auto put16 = [&bytes](std::size_t at, std::uint16_t value) {
+        bytes[at] = static_cast<std::byte>(value & 0xFFU);
+        bytes[at + 1] = static_cast<std::byte>(value >> 8U);
+    };
+    for (std::size_t i = 0; i < kKinds.size(); ++i) {
+        const std::size_t at = 4 + (i * 52);
+        put16(at + 32, kKinds[i].id);
+        put16(at + 34, 16);
+        put16(at + 36, 16);
+        put16(at + 42, kKinds[i].lifetime);
+        put16(at + 46, kKinds[i].speed);
+    }
+    return mm6r::data::ObjectList::parse(bytes).value();
+}
+
 // A world on oute3 with one monster of index 4 at `at`, a kind of
 // `hostility` going 200 units a second with a Short Move (1024), and the
 // actions of rules/mm6.json.
@@ -3248,9 +3274,11 @@ struct WanderingWorld {
 
     WanderingWorld(std::array<std::int16_t, 3> at, int hostility,
                    const std::function<void(mm6r::rules::MonsterActRules&)>& change = {},
-                   std::function<void(mm6r::data::OdmMap&)> shape = {}, std::size_t points = 1)
+                   std::function<void(mm6r::data::OdmMap&)> shape = {}, std::size_t points = 1,
+                   const std::string& missile = "0")
         : world(maps, kTravel) {
         maps.shapeLand = std::move(shape);
+        maps.objectKinds = missileKinds();
         maps.outdoorSpawns.assign(
             points, {.position = {at[0], at[1], at[2]}, .radius = 0, .kind = 1, .index = 4, .attributes = 0});
         list = mm6r::data::MonsterList::parse(
@@ -3258,7 +3286,7 @@ struct WanderingWorld {
                    .value();
         const auto table = mm6r::data::TabTable::parse(
             "1\tPeasA\tPeasant\t1\t10\t0\t5\t0\t0\tN\tShort\tNormal\t" + std::to_string(hostility) +
-                "\t200\t100\t0\t0\tPhys\t1D3\t0\t0\t0\t0\t0\t0\t0\t0\t0\t0\t0\t0\t0\t0\r\n",
+                "\t200\t100\t0\t0\tPhys\t1D3\t" + missile + "\t0\t0\t0\t0\t0\t0\t0\t0\t0\t0\t0\t0\r\n",
             "MONSTERS.TXT");
         REQUIRE(table.ok());
         kinds = mm6r::data::MonsterTable::parse(table.value());
@@ -3416,6 +3444,40 @@ TEST_CASE("World brings a hostile monster near the party at it, as the exe") {
         CHECK(calm.world.monsterActs()[0].state != mm6r::game::MonsterState::MeleeAttack);
     }
     CHECK(glm::length(placeOf(calm.world.monsters()[0])) > 3000.0f - (3.0f * 1024.0f));
+}
+
+TEST_CASE(
+    "World lets a hostile monster that shoots fly its missiles at the party, bursting where they strike") {
+    WanderingWorld w({3000, 0, 0}, 4, {}, {}, 1, "Fire");
+    bool flew = false;
+    bool burst = false;
+    for (int i = 0; i < 10 * 128 && !burst; ++i) {
+        REQUIRE(w.world.step({}, kMovement, 1.0f / 128.0f).ok());
+        for (const auto& missile : w.world.missiles()) {
+            flew = flew || (missile.kind == 520 && !missile.burst);
+            burst = burst || (missile.kind == 521 && missile.burst);
+        }
+    }
+    CHECK(flew);
+    CHECK(burst);
+    CHECK(w.world.missilesTaken() > 0);
+    // It shoots from afar: it has not come up to the party.
+    CHECK(glm::length(placeOf(w.world.monsters()[0])) > 1000.0f);
+    // The burst stands out its time, then is gone.
+    for (int i = 0; i < 128; ++i) {
+        REQUIRE(w.world.step({}, kMovement, 1.0f / 128.0f).ok());
+    }
+    CHECK(std::ranges::none_of(w.world.missiles(),
+                               [](const auto& m) { return m.kind == 521 && m.ticks > 96; }));
+}
+
+TEST_CASE("World lets an arrow that strikes the party go, with nothing left") {
+    WanderingWorld w({3000, 0, 0}, 4, {}, {}, 1, "Arrow");
+    for (int i = 0; i < 10 * 128 && w.world.missilesTaken() == 0; ++i) {
+        REQUIRE(w.world.step({}, kMovement, 1.0f / 128.0f).ok());
+    }
+    CHECK(w.world.missilesTaken() > 0);
+    CHECK(std::ranges::none_of(w.world.missiles(), [](const auto& m) { return m.burst; }));
 }
 
 TEST_CASE("World turns a monster of hostility 1 hostile when the party comes close") {

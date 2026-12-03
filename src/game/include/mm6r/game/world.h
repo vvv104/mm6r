@@ -351,6 +351,23 @@ public:
     // The ticks the monsters of the map have acted since it was entered (the
     // time a walking monster's animation runs on).
     [[nodiscard]] std::int64_t monsterTicks() const noexcept { return m_monsterTicks; }
+    // What monsters shoot and cast (08): an object of dobjlist.bin flying
+    // from where it left straight at where the party was, or the burst
+    // (the next object) where it struck, standing for its lifetime. A
+    // monster launches it as its shot or spell ends (read from the exe).
+    struct Missile {
+        std::uint16_t kind = 0;
+        Vec3 position{0.0f};
+        Vec3 velocity{0.0f};
+        std::int32_t ticks = 0; // left to last
+        bool burst = false;
+    };
+    [[nodiscard]] std::span<const Missile> missiles() const noexcept { return m_missiles; }
+    // Counts every change of missiles (one moved, launched, gone).
+    [[nodiscard]] std::uint32_t missileChanges() const noexcept { return m_missileChanges; }
+    // How many missiles have struck the party (what they do to it comes
+    // with the fights).
+    [[nodiscard]] std::uint32_t missilesTaken() const noexcept { return m_missilesTaken; }
     // The treasure level of a map (by file; MapStats.txt's Tres), which
     // the random slots of its chests make their levels by; without it, 0.
     void setTreasureLevels(std::function<std::optional<int>(std::string_view)> levels) {
@@ -875,6 +892,9 @@ private:
     std::vector<std::optional<Vec3>> m_monsterPlaces;
     double m_actSeconds = 0.0; // a tick's part not acted yet
     std::int64_t m_monsterTicks = 0;
+    std::vector<Missile> m_missiles;
+    std::uint32_t m_missileChanges = 0;
+    std::uint32_t m_missilesTaken = 0;
     // The monsters of each map visited, by file, as they were left.
     std::map<std::string, std::vector<data::DlvMonster>, std::less<>> m_mapMonsters;
     std::function<std::optional<int>(std::string_view)> m_treasureLevels;
@@ -913,6 +933,10 @@ private:
     // Moves the walking monsters on by `seconds`, along the ground, out of
     // the walls, stopping at the party and at each other (read from the exe).
     void moveMonsters(const rules::Movement& movement, float seconds);
+    // The missile of the monster at `index` of the map, as its shot (state)
+    // ends, at the party's eye.
+    void launch(std::size_t index, MonsterState state, const rules::Movement& movement);
+    void flyMissiles(const rules::Movement& movement, float seconds);
     // The monsters near the party, as the exe picks them (monster_acts.h).
     [[nodiscard]] std::vector<std::size_t> monstersNear() const;
     // The kind of `monster` in MONSTERS.TXT; null without one.

@@ -17,7 +17,8 @@ namespace {
 constexpr std::size_t kDecorationSize = 80;
 constexpr std::size_t kMonsterSize = 148;
 constexpr std::size_t kObjectSize = 52;
-constexpr std::size_t kObjectUndecoded = 10;
+constexpr std::size_t kObjectBeforeSpeed = 2;
+constexpr std::size_t kObjectUndecoded = 4;
 
 // Reads the u32 count and checks that `recordSize` records fill the rest.
 Result<std::uint32_t> recordCount(BinaryReader& reader, std::span<const std::byte> bytes,
@@ -85,6 +86,9 @@ Result<ObjectList> ObjectList::parse(std::span<const std::byte> bytes) {
         desc.height = reader.read<std::uint16_t>().value();
         desc.flags = reader.read<std::uint16_t>().value();
         desc.spriteFrame = reader.read<std::uint16_t>().value();
+        desc.lifetime = reader.read<std::uint16_t>().value();
+        (void)reader.skip(kObjectBeforeSpeed);
+        desc.speed = reader.read<std::uint16_t>().value();
         (void)reader.skip(kObjectUndecoded);
         list.m_entries.push_back(std::move(desc));
     }

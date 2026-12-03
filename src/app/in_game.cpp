@@ -3027,8 +3027,15 @@ void InGame::showGround() {
         }
         objects.push_back({.position = item.position, .kind = item.kind, .sector = sector});
     }
+    // What monsters shoot and cast, flying or bursting.
+    for (const auto& missile : m_world.missiles()) {
+        const auto sector =
+            indoor != nullptr ? render::findSector(indoor->geometry, missile.position).value_or(0) : 0;
+        objects.push_back({.position = missile.position, .kind = missile.kind, .sector = sector});
+    }
     m_view->setObjects(objects);
     m_shownGround = m_world.groundChanges();
+    m_shownMissiles = m_world.missileChanges();
 }
 
 int InGame::healPrice() const {
@@ -5524,7 +5531,7 @@ core::Result<void> InGame::update(float seconds) {
         m_view->hideDecorations(m_world.goneDecorations());
         m_shownDecorations = m_world.decorationChanges();
     }
-    if (m_world.groundChanges() != m_shownGround) {
+    if (m_world.groundChanges() != m_shownGround || m_world.missileChanges() != m_shownMissiles) {
         showGround();
     }
     m_view->update(m_camera, m_aspect, m_world.clock().hour(), vertices, m_options);

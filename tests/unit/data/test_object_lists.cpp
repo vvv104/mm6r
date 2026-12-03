@@ -71,6 +71,8 @@ std::vector<std::byte> objects() {
     LodBuilder::write16(out, at + 36, 16);
     LodBuilder::write16(out, at + 38, 1);
     LodBuilder::write16(out, at + 40, 780);
+    LodBuilder::write16(out, at + 42, 768);
+    LodBuilder::write16(out, at + 46, 6000);
     return out;
 }
 
@@ -87,6 +89,8 @@ TEST_CASE("ObjectList reads object kinds and finds them by id") {
     CHECK(book->height == 16);
     CHECK(book->flags == 1);
     CHECK(book->spriteFrame == 780);
+    CHECK(book->lifetime == 768);
+    CHECK(book->speed == 6000);
     CHECK(list.value().byId(0)->name == "null");
     CHECK(list.value().byId(71) == nullptr);
     auto truncated = objects();

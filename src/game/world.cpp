@@ -1073,6 +1073,8 @@ std::vector<data::DlvMonster>* World::monstersHere() {
 
 void World::placeMonsters(bool fresh) {
     m_acts.clear();
+    m_missiles.clear();
+    ++m_missileChanges;
     m_monsterPlaces.clear();
     m_actSeconds = 0.0;
     m_monsterTicks = 0;
@@ -1243,12 +1245,16 @@ void World::actMonsters(const rules::Movement& movement, float seconds) {
         if (!ready && act.ticks < act.length) {
             continue;
         }
+        if (act.state == MonsterState::RangedAttack || act.state == MonsterState::SecondShot ||
+            act.state == MonsterState::Casting) {
+            launch(i, act.state, movement);
+        }
         if (monster.hostility == m_actRules.hostile && distance < m_actRules.attackReach) {
             const auto attack = chooseAttack(kind->spellPercent, kind->secondAttackPercent, random);
-            const auto shoots = [](const std::string& missile) { return !missile.empty() && missile != "0"; };
-            const bool ranged = attack == Attack::First    ? shoots(kind->attack.missile)
-                                : attack == Attack::Second ? shoots(kind->secondAttack.missile)
-                                                           : !kind->spell.empty();
+            // A spell is cast from afar, even one that flies nothing.
+            const bool ranged = attack == Attack::Spell
+                                    ? !kind->spell.empty()
+                                    : missileOf(attack, *kind, monster.kind, m_actRules.missiles).has_value();
             const Foe foe{.offset = Vec2(party.x - at.x, party.y - at.y),
                           .distance = distance,
                           .seen = m_collider.clear(at + Vec3(0.0f, 0.0f, kEyeLift),
@@ -1274,6 +1280,101 @@ void World::actMonsters(const rules::Movement& movement, float seconds) {
         }
     }
     moveMonsters(movement, seconds);
+}
+
+void World::launch(std::size_t index, MonsterState state, const rules::Movement& movement) {
+    const auto* here = monstersHere();
+    if (here == nullptr || index >= here->size()) {
+        return;
+    }
+    const auto& monster = (*here)[index];
+    const auto* kind = kindOf(monster);
+    if (kind == nullptr) {
+        return;
+    }
+    const auto attack = state == MonsterState::Casting      ? Attack::Spell
+                        : state == MonsterState::SecondShot ? Attack::Second
+                                                            : Attack::First;
+    const auto object = missileOf(attack, *kind, monster.kind, m_actRules.missiles);
+    const auto* desc = object ? m_maps->objects().byId(*object) : nullptr;
+    if (desc == nullptr) {
+        return;
+    }
+    const float lift =
+        attack == Attack::Spell ? m_actRules.missiles.spellHeight : m_actRules.missiles.attackHeight;
+    const Vec3 from = placeOf(monster) + Vec3(0.0f, 0.0f, lift * static_cast<float>(monster.height));
+    const Vec3 to = m_body.placement.position + Vec3(0.0f, 0.0f, movement.eyeHeight);
+    const Vec3 way = to - from;
+    if (glm::length(way) <= 0.0f) {
+        return;
+    }
+    m_missiles.push_back({.kind = *object,
+                          .position = from,
+                          .velocity = glm::normalize(way) * static_cast<float>(desc->speed),
+                          .ticks = desc->lifetime,
+                          .burst = false});
+    ++m_missileChanges;
+}
+
+void World::flyMissiles(const rules::Movement& movement, float seconds) {
+    if (m_missiles.empty()) {
+        return;
+    }
+    constexpr float kTicksPerSecond = 128.0f;
+    const auto ticks = static_cast<std::int32_t>(std::lround(seconds * kTicksPerSecond));
+    const game::Target party{
+        .base = m_body.placement.position, .radius = movement.radius, .height = movement.height};
+    for (auto it = m_missiles.begin(); it != m_missiles.end();) {
+        it->ticks -= std::max(1, ticks);
+        const auto* desc = m_maps->objects().byId(it->kind);
+        if (it->ticks <= 0 || desc == nullptr) {
+            it = m_missiles.erase(it);
+            continue;
+        }
+        if (it->burst) {
+            ++it;
+            continue;
+        }
+        const float radius = static_cast<float>(desc->radius);
+        const float height = static_cast<float>(desc->height);
+        auto shape = movement;
+        shape.radius = radius;
+        shape.height = height;
+        shape.stepHeight = radius;
+        const auto around = surroundingsOf(*this, shape);
+        FlyingObject object{.position = it->position, .velocity = it->velocity, .bounces = false};
+        // Through monsters (the exe's missiles pass them): walls alone.
+        const auto walls = [this, radius, height](Vec3 at) {
+            return m_collider.pushOut(at, radius, height, radius, false);
+        };
+        const auto state =
+            flyMissile(object, {.ground = around.ground, .pushOut = walls, .ceiling = around.ceiling}, height,
+                       radius, seconds, party);
+        it->position = object.position;
+        if (state == MissileState::Flying) {
+            ++it;
+            continue;
+        }
+        if (state == MissileState::StruckTarget) {
+            ++m_missilesTaken;
+        }
+        // Struck: the next object is its burst, if there is one.
+        const auto named = m_actRules.missiles.bursts.find(it->kind);
+        const std::uint16_t next = named != m_actRules.missiles.bursts.end()
+                                       ? named->second
+                                       : static_cast<std::uint16_t>(it->kind + 1);
+        const auto* burst = m_maps->objects().byId(next);
+        if (burst == nullptr || burst->lifetime == 0) {
+            it = m_missiles.erase(it);
+            continue;
+        }
+        it->kind = next;
+        it->velocity = Vec3(0.0f);
+        it->ticks = burst->lifetime;
+        it->burst = true;
+        ++it;
+    }
+    ++m_missileChanges;
 }
 
 void World::moveMonsters(const rules::Movement& movement, float seconds) {
@@ -3393,6 +3494,7 @@ Result<StepResult> World::step(const MotionInput& input, const rules::Movement& 
     result.doorsMoved = update(seconds);
     result.fell = stepParty(m_body, input, movement, seconds, surroundingsOf(*this, movement));
     moveObjects(movement, seconds);
+    flyMissiles(movement, seconds);
     actMonsters(movement, seconds);
     auto crossed = crossEdge();
     if (!crossed) {

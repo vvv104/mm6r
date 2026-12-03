@@ -214,6 +214,35 @@ TEST_CASE("chooseAttack takes the spell, then the second attack, by their percen
     CHECK(chooseAttack(0, 0, rollingEach({0})) == Attack::First);
 }
 
+TEST_CASE("missileOf finds what an attack flies in its own list, and a spell by its first word") {
+    using mm6r::game::Attack;
+    using mm6r::game::missileOf;
+    mm6r::rules::MissileRules rules;
+    rules.first = {{"ARROW", 500}, {"POIS", 550}, {"ENER", 560}};
+    rules.second = {{"FIREAR", 510}, {"POISON", 550}, {"ENER", 560}};
+    rules.swaps = {{.kinds = {148}, .from = 560, .to = 590}};
+    rules.spellWords = {{"FIRE", 4}, {"BLESS", 46}};
+    rules.spellObjects = {{4, 1030}};
+    mm6r::data::MonsterKind kind;
+    kind.attack.missile = "Arrow";
+    kind.secondAttack.missile = "Pois";
+    kind.spell = "Fire Bolt";
+    CHECK(missileOf(Attack::First, kind, 10, rules) == 500);
+    // The second attack's list has no "POIS": the monster bites.
+    CHECK_FALSE(missileOf(Attack::Second, kind, 10, rules).has_value());
+    CHECK(missileOf(Attack::Spell, kind, 10, rules) == 1030);
+    kind.secondAttack.missile = "FireAr";
+    CHECK(missileOf(Attack::Second, kind, 10, rules) == 510);
+    kind.attack.missile = "0";
+    CHECK_FALSE(missileOf(Attack::First, kind, 10, rules).has_value());
+    kind.attack.missile = "Ener";
+    CHECK(missileOf(Attack::First, kind, 10, rules) == 560);
+    CHECK(missileOf(Attack::First, kind, 148, rules) == 590);
+    // A spell that flies nothing.
+    kind.spell = "Bless";
+    CHECK_FALSE(missileOf(Attack::Spell, kind, 10, rules).has_value());
+}
+
 TEST_CASE("fight brings a monster that fights hand to hand at the party, then strikes and waits") {
     using mm6r::game::Attack;
     using mm6r::game::fight;

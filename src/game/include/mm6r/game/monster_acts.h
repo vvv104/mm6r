@@ -1,6 +1,7 @@
 #pragma once
 
 #include "mm6r/core/types.h"
+#include "mm6r/data/monster_table.h"
 #include "mm6r/data/object_lists.h"
 #include "mm6r/rules/item_generation.h"
 #include "mm6r/rules/monster_acts.h"
@@ -105,6 +106,15 @@ enum class Attack : std::uint8_t { First, Second, Spell };
 // Picks a monster's attack as the exe: the spell `spellPercent` times in a
 // hundred, else the second `secondPercent` times, else the first.
 [[nodiscard]] Attack chooseAttack(int spellPercent, int secondPercent, const rules::Random& random);
+
+// The object (dobjlist.bin id) a monster of `kind` (dmonlist.bin's number)
+// flies at the party making `attack` (rules::MissileRules, read from the
+// exe): its missile's word in the attack's own list, or the first word of
+// its spell (the letter case aside); nullopt when the word is not there,
+// and then the monster strikes hand to hand ("Pois" of a second attack) or
+// casts nothing that flies.
+[[nodiscard]] std::optional<std::uint16_t> missileOf(Attack attack, const data::MonsterKind& kind, int number,
+                                                     const rules::MissileRules& rules);
 
 // The party as a hostile monster sees it: the way from the monster to it
 // (x, y), how far it is less the monster's radius, whether nothing stands

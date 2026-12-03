@@ -3,8 +3,11 @@
 #include <glm/geometric.hpp>
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <numbers>
+#include <string>
+#include <string_view>
 #include <utility>
 
 namespace mm6r::game {
@@ -156,6 +159,41 @@ Attack chooseAttack(int spellPercent, int secondPercent, const rules::Random& ra
         return Attack::Second;
     }
     return Attack::First;
+}
+
+std::optional<std::uint16_t> missileOf(Attack attack, const data::MonsterKind& kind, int number,
+                                       const rules::MissileRules& rules) {
+    const auto upper = [](std::string_view word) {
+        std::string out(word);
+        std::ranges::transform(out, out.begin(),
+                               [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
+        return out;
+    };
+    std::optional<std::uint16_t> object;
+    if (attack == Attack::Spell) {
+        const std::string_view spell = kind.spell;
+        const auto word = upper(spell.substr(0, spell.find_first_of(" ,")));
+        if (const auto found = rules.spellWords.find(word); found != rules.spellWords.end()) {
+            if (const auto flies = rules.spellObjects.find(found->second);
+                flies != rules.spellObjects.end()) {
+                object = flies->second;
+            }
+        }
+        return object;
+    }
+    const auto& words = attack == Attack::First ? rules.first : rules.second;
+    const auto& missile = attack == Attack::First ? kind.attack.missile : kind.secondAttack.missile;
+    const auto found = words.find(upper(missile));
+    if (found == words.end()) {
+        return std::nullopt;
+    }
+    object = found->second;
+    for (const auto& swap : rules.swaps) {
+        if (*object == swap.from && std::ranges::find(swap.kinds, number) != swap.kinds.end()) {
+            object = swap.to;
+        }
+    }
+    return object;
 }
 
 namespace {

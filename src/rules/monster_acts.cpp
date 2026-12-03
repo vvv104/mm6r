@@ -2,7 +2,9 @@
 
 #include <nlohmann/json.hpp>
 
+#include <charconv>
 #include <format>
+#include <map>
 #include <string>
 #include <type_traits>
 
@@ -10,6 +12,79 @@ namespace mm6r::rules {
 
 using core::makeError;
 using core::Result;
+
+namespace {
+
+// An object of words (or numbers) to whole numbers into `into`.
+template <typename Key, typename Value>
+bool wordsOf(const nlohmann::json& json, const char* key, std::map<Key, Value, std::less<>>& into) {
+    const auto found = json.find(key);
+    if (found == json.end() || !found->is_object()) {
+        return false;
+    }
+    for (const auto& [word, value] : found->items()) {
+        if (!value.is_number_integer() || value.get<long long>() < 0) {
+            return false;
+        }
+        if constexpr (std::is_same_v<Key, std::string>) {
+            into.emplace(word, static_cast<Value>(value.get<long long>()));
+        } else {
+            Key number{};
+            const auto* end = word.data() + word.size();
+            if (std::from_chars(word.data(), end, number).ptr != end) {
+                return false;
+            }
+            into.emplace(number, static_cast<Value>(value.get<long long>()));
+        }
+    }
+    return true;
+}
+
+Result<MissileRules> parseMissiles(const nlohmann::json& json) {
+    MissileRules out;
+    std::map<int, std::uint16_t, std::less<>> spellObjects;
+    std::map<std::uint16_t, std::uint16_t, std::less<>> bursts;
+    const auto heights = [&](const char* key, float& into) {
+        const auto found = json.find(key);
+        if (found == json.end() || !found->is_number()) {
+            return false;
+        }
+        into = found->get<float>();
+        return true;
+    };
+    const auto swaps = json.find("swaps");
+    if (!json.is_object() || !wordsOf(json, "first", out.first) || !wordsOf(json, "second", out.second) ||
+        !wordsOf(json, "spellWords", out.spellWords) || !wordsOf(json, "spellObjects", spellObjects) ||
+        !wordsOf(json, "bursts", bursts) || !heights("attackHeight", out.attackHeight) ||
+        !heights("spellHeight", out.spellHeight) || swaps == json.end() || !swaps->is_array()) {
+        return makeError("first, second, spellWords, spellObjects and bursts of whole numbers, attackHeight, "
+                         "spellHeight and swaps are required",
+                         "missiles");
+    }
+    out.spellObjects.insert(spellObjects.begin(), spellObjects.end());
+    out.bursts.insert(bursts.begin(), bursts.end());
+    for (const auto& swap : *swaps) {
+        const auto kinds = swap.find("kinds");
+        const auto from = swap.find("from");
+        const auto to = swap.find("to");
+        if (!swap.is_object() || kinds == swap.end() || !kinds->is_array() || from == swap.end() ||
+            !from->is_number_integer() || to == swap.end() || !to->is_number_integer()) {
+            return makeError("each swap has kinds, from and to", "missiles");
+        }
+        MissileRules::Swap made{
+            .kinds = {}, .from = from->get<std::uint16_t>(), .to = to->get<std::uint16_t>()};
+        for (const auto& kind : *kinds) {
+            if (!kind.is_number_integer()) {
+                return makeError("each swap's kinds are whole numbers", "missiles");
+            }
+            made.kinds.push_back(kind.get<int>());
+        }
+        out.swaps.push_back(std::move(made));
+    }
+    return out;
+}
+
+} // namespace
 
 Result<MonsterActRules> parseMonsterActs(std::string_view json, std::string_view source) {
     const auto root = nlohmann::json::parse(json, nullptr, /*allow_exceptions=*/false);
@@ -64,6 +139,13 @@ Result<MonsterActRules> parseMonsterActs(std::string_view json, std::string_view
             return makeError("each wanderRadius is a number", where);
         }
         out.wanderRadius[i] = (*radii)[i].get<float>();
+    }
+    if (const auto missiles = entry->find("missiles"); missiles != entry->end()) {
+        auto read = parseMissiles(*missiles);
+        if (!read) {
+            return makeError(read.error().message, where + ": missiles");
+        }
+        out.missiles = std::move(read.value());
     }
     for (std::size_t i = 0; i < out.anger.size(); ++i) {
         if (!(*anger)[i].is_number()) {

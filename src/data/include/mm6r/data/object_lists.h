@@ -94,6 +94,8 @@ struct ObjectDesc {
     std::uint16_t height = 0;
     std::uint16_t flags = 0;
     std::uint16_t spriteFrame = 0;
+    std::uint16_t lifetime = 0; // ticks (128 a second) one that does not last lasts
+    std::uint16_t speed = 0;    // units a second one launched flies at
 };
 
 // ddeclist.bin: u32 count, records.

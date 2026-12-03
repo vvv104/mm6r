@@ -94,7 +94,21 @@
                     "hostile": 4, "anger": [0, 307.2, 1024, 2560], "meleeReach": 307.2, "closeReach": 1024,
                     "attackReach": 5120, "chaseNear": 32, "chaseFar": 128, "chaseLong": 256, "chaseTurn": 256,
                     "circleTurn": 16, "circleTicks": 128, "blindTicks": 64, "recoveryScale": 2.1333333,
-                    "faceSpread": 256},
+                    "faceSpread": 256,
+                    "missiles": {
+                        "first": {"ARROW": 500, "ARROWF": 510, "FIRE": 520, "ELEC": 530, "COLD": 540, "POIS": 550,
+                                  "ENER": 560, "MAGIC": 570, "ROCK": 580},
+                        "second": {"ARROW": 500, "FIREAR": 510, "FIRE": 520, "ELEC": 530, "COLD": 540,
+                                   "POISON": 550, "ENER": 560, "MAGIC": 570, "ROCK": 580},
+                        "swaps": [{"kinds": [148, 149, 150], "from": 560, "to": 590}],
+                        "spellWords": {"FLAME": 2, "FIRE": 4, "FIREBALL": 6, "METEOR": 9, "INCINERATE": 11,
+                                       "LIGHTNING": 18, "COLD": 24, "POISON": 26, "ICE": 28, "DEADLY": 37,
+                                       "MIND": 58, "PSYCHIC": 65, "HARM": 70, "FLYING": 76, "DISPELL": 80,
+                                       "PARALYZE": 86, "TOXIC": 90, "MASS": 91, "FINGER": 95},
+                        "spellObjects": {"2": 1010, "4": 1030, "6": 1050, "11": 1100, "18": 2060, "24": 3010,
+                                         "26": 3030, "28": 3050, "37": 4030, "58": 6020, "65": 6090, "70": 7030,
+                                         "76": 7090, "86": 8080, "90": 9010, "95": 9060},
+                        "attackHeight": 0.75, "spellHeight": 0.5, "bursts": {"590": 561}}},
   "decorationContents": {
     "firstEvent": 400, "firstVariable": 75, "slots": 124,
     "kinds": [

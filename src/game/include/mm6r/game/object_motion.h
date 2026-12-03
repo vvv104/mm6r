@@ -4,6 +4,7 @@
 #include "mm6r/game/party_motion.h"
 #include "mm6r/rules/objects.h"
 
+#include <cstdint>
 #include <functional>
 #include <optional>
 
@@ -38,5 +39,25 @@ enum class ObjectState : std::uint8_t {
 // on floors, bouncing if it does. `height` is the object's own, for ceilings.
 ObjectState stepObject(FlyingObject& object, const ObjectSurroundings& around, float height, float radius,
                        float seconds, const rules::ObjectRules& rules);
+
+// An upright cylinder a missile can strike: its bottom's middle and size.
+struct Target {
+    Vec3 base{0.0f};
+    float radius = 0.0f;
+    float height = 0.0f;
+};
+
+enum class MissileState : std::uint8_t {
+    Flying,
+    Struck,       // met a wall, a floor, a ceiling or the end of the map
+    StruckTarget, // met the target
+};
+
+// Moves a missile straight on by `seconds`, as the exe moves objects that do
+// not fall (dobjlist.bin's flag 0x20), in steps no longer than half its
+// radius; it stops where it strikes something (`object.position` is then
+// the place). It passes through monsters: those that launch them do.
+MissileState flyMissile(FlyingObject& object, const ObjectSurroundings& around, float height, float radius,
+                        float seconds, const Target& target);
 
 } // namespace mm6r::game

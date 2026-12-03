@@ -432,6 +432,7 @@ private:
     rules::Journeys m_journeys;           // of stables and boats
     std::uint32_t m_shownLoads = 0;       // World::mapLoads of the map shown
     std::uint32_t m_shownGround = 0;      // World::groundChanges of the items drawn
+    std::uint32_t m_shownMissiles = 0;    // World::missileChanges of the missiles drawn
     std::uint32_t m_shownMonsters = 0;    // World::monsterChanges of the monsters drawn
     std::uint32_t m_shownDecorations = 0; // World::decorationChanges of the decorations drawn
     std::uint32_t m_shownFaces = 0;       // World::faceChanges as shown

@@ -5,6 +5,9 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
+#include <map>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -56,6 +59,31 @@ namespace mm6r::rules {
 // units a second. A walking monster's animation runs on the map's time,
 // `walkOffset` ticks further for each next monster; the others' from the
 // start of their action.
+// What monsters shoot and cast (read from the exe): the dobjlist.bin object
+// a word of MONSTERS.TXT's first attack's missile makes (`first`, upper
+// case) and of its second's (`second`: the exe reads the two from different
+// lists); for monsters of `kinds` the object `from` is `to` instead. A spell
+// (MONSTERS.TXT's first word of it, upper case) is a number by
+// `spellWords`, and those that fly the object of `spellObjects`. A missile
+// leaves its monster at `attackHeight` of its height, a spell at
+// `spellHeight`. Struck, an object becomes the next one (its id + 1) if
+// there is one, or that of `bursts`; else it is gone.
+struct MissileRules {
+    struct Swap {
+        std::vector<int> kinds;
+        std::uint16_t from = 0;
+        std::uint16_t to = 0;
+    };
+    std::map<std::string, std::uint16_t, std::less<>> first;
+    std::map<std::string, std::uint16_t, std::less<>> second;
+    std::vector<Swap> swaps;
+    std::map<std::string, int, std::less<>> spellWords;
+    std::map<int, std::uint16_t> spellObjects;
+    float attackHeight = 0.0f;
+    float spellHeight = 0.0f;
+    std::map<std::uint16_t, std::uint16_t> bursts;
+};
+
 struct MonsterActRules {
     std::int32_t stand = 0;
     int fidgetPercent = 0;
@@ -88,6 +116,7 @@ struct MonsterActRules {
     std::int32_t blindTicks = 0;
     float recoveryScale = 0.0f;
     std::int32_t faceSpread = 1;
+    MissileRules missiles; // the `missiles` object; none without it
 };
 
 // The `monsterActs` object of `json`; the defaults when there is none.
