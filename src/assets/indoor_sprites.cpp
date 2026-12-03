@@ -162,7 +162,8 @@ SpriteImage spriteImage(const data::SpriteFrameTable& frames, std::size_t firstF
             .mirrored = picture.mirrored,
             .paletteId = frame.paletteId,
             .scale = static_cast<float>(frame.scale) / 65536.0f,
-            .luminous = frame.luminous()};
+            .luminous = frame.luminous(),
+            .centred = frame.centred()};
 }
 
 } // namespace mm6r::assets

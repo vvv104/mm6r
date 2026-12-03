@@ -101,6 +101,7 @@ struct SpriteImage {
     int paletteId = 0;
     float scale = 1.0f;
     bool luminous = false; // shown at full brightness whatever the lighting
+    bool centred = false;  // an object's middle at its point, not its bottom
 };
 
 // The image of the group starting at `firstFrame`, `seconds` into its loop,

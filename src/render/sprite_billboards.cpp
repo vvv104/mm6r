@@ -169,8 +169,13 @@ void SpriteBillboards::draw(const Camera& camera, std::span<const assets::Sprite
         }
         const float width = static_cast<float>(texture.size().x) * image.scale;
         const float height = static_cast<float>(texture.size().y) * image.scale;
-        const Vec3 left = sprite.position - (right * (width * 0.5f));
-        const Vec3 rightEdge = sprite.position + (right * (width * 0.5f));
+        // An object whose frame says so has its middle at its point (a
+        // missile in flight: read from the exe, FUN_00433e40).
+        const Vec3 base = image.centred && sprite.kind == assets::SpritePlacement::Kind::Object
+                              ? sprite.position - (up * (height * 0.5f))
+                              : sprite.position;
+        const Vec3 left = base - (right * (width * 0.5f));
+        const Vec3 rightEdge = base + (right * (width * 0.5f));
         m_state->last.push_back({.sprite = index,
                                  .left = left,
                                  .right = right,
@@ -200,7 +205,7 @@ void SpriteBillboards::draw(const Camera& camera, std::span<const assets::Sprite
         // One brightness for the whole sprite, from the middle of its picture.
         std::array<float, 4> tint = kWhite;
         if (lighting.enabled && !image.luminous) {
-            const Vec3 middle = sprite.position + (up * (height * 0.5f));
+            const Vec3 middle = base + (up * (height * 0.5f));
             const float depth = glm::dot(middle - camera.position, camera.forward());
             const float brightness = lighting.uniformDarkness >= 0.0f
                                          ? assets::shade(lighting.uniformDarkness, assets::kFullDarknessDepth,

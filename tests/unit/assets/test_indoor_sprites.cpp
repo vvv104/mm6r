@@ -36,7 +36,7 @@ Tables tables() {
          .time = 2},
         {.group = "",
          .sprite = "lamp1",
-         .flags = SpriteFrame::kSingleImage | SpriteFrame::kLuminous,
+         .flags = SpriteFrame::kSingleImage | SpriteFrame::kLuminous | SpriteFrame::kCentred,
          .palette = 12,
          .time = 2},
         {.group = "rat1st",
@@ -181,7 +181,9 @@ TEST_CASE("spriteImage picks the frame by time and the image by view") {
     CHECK(image.paletteId == 12);
     CHECK(image.scale == doctest::Approx(1.0f));
     CHECK(image.luminous);
+    CHECK_FALSE(image.centred);
     CHECK(mm6r::assets::spriteImage(t.frames, 0, 0.125, 3).sprite == "lamp1"); // 2 units at 16 per second
+    CHECK(mm6r::assets::spriteImage(t.frames, 0, 0.125, 3).centred);
     CHECK(mm6r::assets::spriteImage(t.frames, 0, 0.25, 3).sprite == "lamp0");
 
     image = mm6r::assets::spriteImage(t.frames, 2, 1.0, 5);
