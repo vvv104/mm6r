@@ -3093,6 +3093,10 @@ bool InGame::fallen(std::size_t index) const {
 }
 
 void InGame::sayBlow(const rules::Character& striker, std::string_view name, const game::World::Blow& blow) {
+    // A blow that did no harm says nothing (the exe's, FUN_00430e50).
+    if (!blow.killed && blow.damage <= 0) {
+        return;
+    }
     const auto& text = m_maps->text();
     m_message = blow.killed
                     ? ui::filledPattern(text.at(kKillText), {striker.name, std::to_string(blow.damage), name})

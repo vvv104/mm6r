@@ -805,7 +805,8 @@ private:
     [[nodiscard]] std::map<std::size_t, game::World::Extent> drawn(assets::SpritePlacement::Kind kind) const;
     // Selects who acts next (rules::nextToAct), none when none is ready.
     void selectNext();
-    // Says what a blow of `striker`'s did to the monster `name`.
+    // Says what a blow of `striker`'s did to the monster `name`; nothing for
+    // a blow of no damage (the exe's).
     void sayBlow(const rules::Character& striker, std::string_view name, const game::World::Blow& blow);
     // Searches the dead monster at `index` of the map if it is near and says
     // what was found (read from the exe); false if it was not searched.
