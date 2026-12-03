@@ -749,12 +749,14 @@ Result<void> World::load(std::string_view file, std::optional<Placement> placeme
                         [bits = bits](auto& changed, FacePlace /*at*/) { changed.attributes = bits; });
         }
     }
-    buildCollider();
     // The time the party leaves a map is kept with it (read from the exe).
     if (!m_file.empty()) {
         m_lastVisits[m_file] = m_clock.ticks();
     }
+    const bool remade = refillDue(lower) || !m_mapVariables.contains(lower);
     m_file = std::move(lower);
+    buildCollider();
+    placeMonsters(remade);
     ++m_loads;
     m_body = PartyBody{.placement = *placement};
     m_script = std::move(script).value();
@@ -1045,6 +1047,108 @@ std::span<const data::DlvMonster> World::monsters() const {
         return land->state.monsters;
     }
     return {};
+}
+
+std::vector<data::DlvMonster>* World::monstersHere() {
+    if (auto* map = std::get_if<data::IndoorMapFiles>(&m_map)) {
+        return &map->state.monsters;
+    }
+    if (auto* land = std::get_if<data::OutdoorMapFiles>(&m_map)) {
+        return &land->state.monsters;
+    }
+    return nullptr;
+}
+
+void World::placeMonsters(bool fresh) {
+    auto* here = monstersHere();
+    if (here == nullptr) {
+        return;
+    }
+    if (const auto kept = m_mapMonsters.find(m_file); !fresh && kept != m_mapMonsters.end()) {
+        *here = kept->second;
+        buildCollider();
+    } else if (const auto* row = m_spawn && m_spawn->mapOf ? m_spawn->mapOf(m_file) : nullptr; fresh && row) {
+        spawnMonsters(*row);
+        buildCollider();
+    }
+    m_mapMonsters.insert_or_assign(m_file, *here);
+}
+
+void World::spawnMonsters(const data::MapStats::Map& row) {
+    auto* here = monstersHere();
+    if (here == nullptr || m_spawn->kinds == nullptr || m_spawn->list == nullptr) {
+        return;
+    }
+    const auto* map = indoor();
+    const auto* land = outdoor();
+    const auto& points = map != nullptr ? map->geometry.spawns : land->geometry.spawns;
+    const rules::SpawnRules& rules = m_spawn->rules;
+    const auto random = [this](std::size_t count) { return roll(count); };
+    const auto entries = m_spawn->list->entries();
+    for (const auto& point : points) {
+        // Monster points: kind 3 indoors, any but 0 outdoors (read from the exe).
+        constexpr std::uint16_t kIndoorMonsters = 3;
+        if (map != nullptr ? point.kind != kIndoorMonsters : point.kind == 0) {
+            continue;
+        }
+        const auto names = rules::spawnNames(rules, row, point.index, random);
+        if (here->size() + names.size() >= rules.most) {
+            continue;
+        }
+        const Vec3 center(static_cast<float>(point.position[0]), static_cast<float>(point.position[1]),
+                          static_cast<float>(point.position[2]));
+        const auto sector = map != nullptr && m_spawn->sectorOf ? m_spawn->sectorOf(center) : std::nullopt;
+        const float ring = static_cast<float>(map != nullptr ? rules.ringIndoors : rules.ringOutdoors);
+        Vec3 at = center;
+        for (const auto& name : names) {
+            // The kind of that name (any letter case); the first if none (read from the exe).
+            const auto found = std::ranges::find_if(entries, [&name](const data::MonsterDesc& desc) {
+                return std::ranges::equal(desc.name, name, [](char a, char b) {
+                    return std::tolower(static_cast<unsigned char>(a)) ==
+                           std::tolower(static_cast<unsigned char>(b));
+                });
+            });
+            const auto index = found == entries.end() ? 0 : static_cast<std::size_t>(found - entries.begin());
+            const auto* kind = m_spawn->kinds->byNumber(static_cast<int>(index) + 1);
+            if (index >= entries.size() || kind == nullptr) {
+                continue;
+            }
+            // Outdoors most points lie under the ground (open-questions.md):
+            // a monster of one stands on the highest surface over it, the
+            // ground or the top of a building; one above the ground stays.
+            if (land != nullptr) {
+                const float ground = terrainHeight(land->geometry, at);
+                if (at.z < ground) {
+                    at.z = std::max(
+                        ground,
+                        m_collider.floorUnder(at, std::numeric_limits<float>::max()).value_or(ground));
+                }
+            }
+            data::DlvMonster monster;
+            monster.name = kind->name;
+            monster.hitPoints = static_cast<std::int16_t>(kind->hitPoints);
+            monster.kind = static_cast<std::uint8_t>(index + 1);
+            monster.radius = entries[index].radius;
+            monster.height = entries[index].height;
+            monster.position = {static_cast<std::int16_t>(at.x), static_cast<std::int16_t>(at.y),
+                                static_cast<std::int16_t>(at.z)};
+            monster.startPosition = monster.position;
+            monster.sector = static_cast<std::int16_t>(sector.value_or(0));
+            here->push_back(std::move(monster));
+            // The next on the ring around the point, in a direction rolled.
+            const float angle = static_cast<float>(roll(static_cast<std::size_t>(rules.angleUnits))) * 2.0f *
+                                std::numbers::pi_v<float> / static_cast<float>(rules.angleUnits);
+            at = center + Vec3(ring * std::cos(angle), ring * std::sin(angle), 0.0f);
+            if (map != nullptr) {
+                // Indoors on the floor of the point's sector, near its height; else on the point.
+                const auto floor = m_collider.floorUnder(Vec3(at.x, at.y, center.z),
+                                                         center.z + static_cast<float>(rules.floorReach));
+                const bool placed = sector && m_spawn->sectorOf(at) == sector && floor &&
+                                    std::abs(*floor - center.z) <= static_cast<float>(rules.floorReach);
+                at = placed ? Vec3(at.x, at.y, *floor) : center;
+            }
+        }
+    }
 }
 
 void World::makeStreetPeople() {

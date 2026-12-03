@@ -82,6 +82,7 @@ public:
     mm6r::data::IndoorMapFiles indoorMap;                      // served for every indoor name
     std::vector<mm6r::data::OdmModel> models;                  // added to every land map
     std::vector<mm6r::data::BlvDecoration> outdoorDecorations; // likewise
+    std::vector<mm6r::data::BlvSpawn> outdoorSpawns;           // likewise
     mutable std::vector<std::string> requests;
     mm6r::data::TileTable tileTable = mm6r::test::landAndWaterTiles();
 
@@ -139,6 +140,7 @@ public:
                 mm6r::data::OutdoorMapFiles land{.geometry = mm6r::test::terrainOf(0), .state = {}};
                 land.geometry.models = models;
                 land.geometry.decorations = outdoorDecorations;
+                land.geometry.spawns = outdoorSpawns;
                 return land;
             }
         }
@@ -907,6 +909,66 @@ TEST_CASE("World keeps each map's event variables, and changes the characters Fo
     world.wait(mm6r::game::GameClock::kMinutesPerDay);
     REQUIRE(world.enter("oute3.odm", {}).ok());
     CHECK(world.mapVariables()[0] == 0); // seven: new
+}
+
+TEST_CASE("World makes the monsters of the spawn points when a map is made anew, and keeps them") {
+    FakeMaps maps;
+    // Index 1: the first monster of the map, two to two; index 7: one of the
+    // first monster's second variant; kind 2 of an item and index 13 none.
+    maps.outdoorSpawns = {{.position = {1000, 2000, 0}, .radius = 0, .kind = 1, .index = 1, .attributes = 0},
+                          {.position = {-3000, 0, 0}, .radius = 0, .kind = 2, .index = 7, .attributes = 0},
+                          {.position = {0, 0, 0}, .radius = 0, .kind = 0, .index = 1, .attributes = 0},
+                          {.position = {0, 0, 0}, .radius = 0, .kind = 3, .index = 13, .attributes = 0}};
+    const auto list = mm6r::data::MonsterList::parse(
+        mm6r::test::monsterList({{.name = "impa", .standing = ""}, {.name = "ImpB", .standing = ""}}));
+    REQUIRE(list.ok());
+    const auto table = mm6r::data::TabTable::parse("1\tImpA\tLittle Imp\t1\t11\r\n"
+                                                   "2\tImpB\tBig Imp\t2\t22\r\n",
+                                                   "MONSTERS.TXT");
+    REQUIRE(table.ok());
+    const auto kinds = mm6r::data::MonsterTable::parse(table.value());
+    mm6r::data::MapStats::Map row;
+    row.monsters[0] = {.percent = 100, .picture = "Imp", .difficulty = 1, .least = 2, .most = 2};
+    const auto rules = mm6r::rules::parseSpawnRules(R"({"spawn": {"fixedFrom": 4, "letters": "ABC",
+        "variants": [[100, 0]], "ringIndoors": 64, "ringOutdoors": 128, "angleUnits": 2048,
+        "floorReach": 1024, "most": 500}})",
+                                                    "test");
+    REQUIRE(rules.ok());
+    World world(maps, kTravel);
+    world.setMonsterSpawn(
+        {.rules = rules.value(),
+         .mapOf = [&row](std::string_view file) { return file == "oute3.odm" ? &row : nullptr; },
+         .kinds = &kinds,
+         .list = &list.value(),
+         .sectorOf = {}});
+    REQUIRE(world.enter("oute3.odm", {}).ok());
+    const auto monsters = world.monsters();
+    REQUIRE(monsters.size() == 3);
+    CHECK(monsters[0].name == "Little Imp");
+    CHECK(monsters[0].kind == 1);
+    CHECK(monsters[0].hitPoints == 11);
+    CHECK(monsters[0].position == std::array<std::int16_t, 3>{1000, 2000, 0});
+    CHECK(monsters[0].startPosition == monsters[0].position);
+    // The second on the ring around the point.
+    const float away = std::hypot(static_cast<float>(monsters[1].position[0] - 1000),
+                                  static_cast<float>(monsters[1].position[1] - 2000));
+    CHECK(away == doctest::Approx(128.0f).epsilon(0.02));
+    CHECK(monsters[2].name == "Big Imp");
+    CHECK(monsters[2].kind == 2);
+    CHECK(monsters[2].position == std::array<std::int16_t, 3>{-3000, 0, 0});
+
+    // Away and back: the same monsters; made anew, new ones.
+    const auto first = std::vector(monsters.begin(), monsters.end());
+    REQUIRE(world.enter("outd3.odm", {}).ok());
+    CHECK(world.monsters().empty());
+    REQUIRE(world.enter("oute3.odm", {}).ok());
+    REQUIRE(world.monsters().size() == 3);
+    CHECK(world.monsters()[1].position == first[1].position);
+    world.setRefillDays([](std::string_view) { return std::optional(1); });
+    REQUIRE(world.enter("outd3.odm", {}).ok());
+    world.wait(mm6r::game::GameClock::kMinutesPerDay);
+    REQUIRE(world.enter("oute3.odm", {}).ok());
+    CHECK(world.monsters().size() == 3);
 }
 
 TEST_CASE("World tells what a fountain did once its note is known") {

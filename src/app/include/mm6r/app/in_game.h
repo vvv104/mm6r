@@ -129,6 +129,8 @@ public:
     void setHirelings(const rules::HirelingRules& hirelings) { m_hirelings = hirelings; }
     // The people of the street, made of the map's peasants (rules/street.h).
     void setStreet(const rules::StreetRules& street);
+    // How the monsters of a map made anew come at its spawn points.
+    void setSpawn(const rules::SpawnRules& spawn);
     // The expressions of the characters' faces (rules/portraits.h).
     void setPortraits(const rules::PortraitRules& portraits) { m_portraits = portraits; }
     void setNoteTabs(const rules::NoteTabs& notes) { m_noteTabs = notes; }

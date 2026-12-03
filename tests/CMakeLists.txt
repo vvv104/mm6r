@@ -80,6 +80,7 @@ add_executable(mm6r_tests
     unit/data/test_object_lists.cpp
     unit/data/test_object_lists_corpus.cpp
     unit/data/test_odm.cpp
+    unit/data/test_spawn_corpus.cpp
     unit/data/test_odm_corpus.cpp
     unit/data/test_lod_inventory.cpp
     unit/data/test_tab_table.cpp
@@ -113,6 +114,7 @@ add_executable(mm6r_tests
     unit/rules/test_notes.cpp
     unit/rules/test_bank.cpp
     unit/rules/test_rest.cpp
+    unit/rules/test_spawn.cpp
     unit/rules/test_treasure_gold.cpp
     unit/rules/test_decorations.cpp
     unit/rules/test_temple.cpp

@@ -141,7 +141,7 @@ std::vector<PointLight> spriteLights(std::span<const SpritePlacement> sprites) {
 int spriteView(Vec3 position, float yaw, Vec3 eye) {
     constexpr float kEighth = std::numbers::pi_v<float> / 4.0f;
     const float toEye = std::atan2(eye.y - position.y, eye.x - position.x);
-    const auto step = static_cast<int>(std::lround((toEye - yaw) / kEighth));
+    const auto step = static_cast<int>(std::lround((yaw - toEye) / kEighth));
     return ((step % 8) + 8) % 8;
 }
 

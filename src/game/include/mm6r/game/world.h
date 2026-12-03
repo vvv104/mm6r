@@ -4,6 +4,9 @@
 #include "mm6r/core/types.h"
 #include "mm6r/data/evt.h"
 #include "mm6r/data/map_files.h"
+#include "mm6r/data/map_stats.h"
+#include "mm6r/data/monster_table.h"
+#include "mm6r/data/object_lists.h"
 #include "mm6r/game/collision.h"
 #include "mm6r/game/doors.h"
 #include "mm6r/game/event_values.h"
@@ -20,6 +23,7 @@
 #include "mm6r/rules/objects.h"
 #include "mm6r/rules/rest.h"
 #include "mm6r/rules/shop.h"
+#include "mm6r/rules/spawn.h"
 #include "mm6r/rules/street.h"
 #include "mm6r/rules/travel.h"
 
@@ -319,6 +323,19 @@ public:
     void setRefillDays(std::function<std::optional<int>(std::string_view)> days) {
         m_refillDays = std::move(days);
     }
+    // How monsters come at a map's spawn points each time it is made anew
+    // (rules/spawn.h): the rules, the row of MapStats.txt of a map (by file),
+    // MONSTERS.TXT and dmonlist.bin for the monster a name makes, and
+    // indoors the sector of a place; without it no monster comes. The
+    // monsters of a map stay as they are until it is made anew.
+    struct MonsterSpawn {
+        rules::SpawnRules rules;
+        std::function<const data::MapStats::Map*(std::string_view)> mapOf;
+        const data::MonsterTable* kinds = nullptr;
+        const data::MonsterList* list = nullptr;
+        std::function<std::optional<std::size_t>(Vec3)> sectorOf;
+    };
+    void setMonsterSpawn(MonsterSpawn spawn) { m_spawn = std::move(spawn); }
     // The treasure level of a map (by file; MapStats.txt's Tres), which
     // the random slots of its chests make their levels by; without it, 0.
     void setTreasureLevels(std::function<std::optional<int>(std::string_view)> levels) {
@@ -835,6 +852,9 @@ private:
     std::map<std::string, std::array<std::uint8_t, kMapVariables>, std::less<>> m_mapVariables;
     std::array<std::uint8_t, kMapVariables>& variablesHere() { return m_mapVariables[m_file]; }
     std::function<std::optional<int>(std::string_view)> m_refillDays;
+    std::optional<MonsterSpawn> m_spawn;
+    // The monsters of each map visited, by file, as they were left.
+    std::map<std::string, std::vector<data::DlvMonster>, std::less<>> m_mapMonsters;
     std::function<std::optional<int>(std::string_view)> m_treasureLevels;
     std::map<std::string, std::uint64_t, std::less<>> m_refilledOn; // the day each map was made anew, by file
     // When the party last left each map it has been on (GameClock ticks), by file.
@@ -862,6 +882,12 @@ private:
     void changeDecorationEvent(std::uint32_t event);
     // The monsters of the map's state.
     void makeStreetPeople();
+    // The monsters of the map just loaded: those it was left with, or on a
+    // map made anew its own and those of its spawn points.
+    void placeMonsters(bool fresh);
+    // The monsters the spawn points of the current map make.
+    void spawnMonsters(const data::MapStats::Map& row);
+    [[nodiscard]] std::vector<data::DlvMonster>* monstersHere();
     [[nodiscard]] static data::House wayOut() {
         data::House house;
         house.number = kWayOut;

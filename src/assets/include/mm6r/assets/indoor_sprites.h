@@ -82,8 +82,8 @@ std::vector<SpritePlacement> buildObjectSprites(std::span<const ObjectSprite> ob
                                                 const data::BlvMap* indoor);
 
 // View 0..7 of an object at `position` facing `yaw` seen from `eye`: 0 when
-// the eye is in front of it, growing as the eye goes round it
-// counter-clockwise seen from above (open-questions.md).
+// the eye is in front of it, growing as the eye goes round it clockwise seen
+// from above (views 1-3 show its left side, 5-7 its right).
 [[nodiscard]] int spriteView(Vec3 position, float yaw, Vec3 eye);
 
 // The picture to show for a sprite group: sprites.lod name, mirrored or not,

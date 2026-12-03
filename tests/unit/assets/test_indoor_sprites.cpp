@@ -156,14 +156,14 @@ TEST_CASE("buildObjectSprites places the items on the ground with the sprites of
     CHECK(outdoor[0].darkness == doctest::Approx(0.0f));
 }
 
-TEST_CASE("spriteView counts views counter-clockwise from the front") {
+TEST_CASE("spriteView counts views clockwise from the front") {
     const Vec3 origin(0.0f);
     CHECK(spriteView(origin, 0.0f, {100.0f, 0.0f, 50.0f}) == 0);
     CHECK(spriteView(origin, 0.0f, {100.0f, 30.0f, 0.0f}) == 0);
-    CHECK(spriteView(origin, 0.0f, {100.0f, 100.0f, 0.0f}) == 1);
-    CHECK(spriteView(origin, 0.0f, {0.0f, 100.0f, 0.0f}) == 2);
+    CHECK(spriteView(origin, 0.0f, {100.0f, -100.0f, 0.0f}) == 1);
+    CHECK(spriteView(origin, 0.0f, {0.0f, -100.0f, 0.0f}) == 2);
     CHECK(spriteView(origin, 0.0f, {-100.0f, 0.0f, 0.0f}) == 4);
-    CHECK(spriteView(origin, 0.0f, {100.0f, -100.0f, 0.0f}) == 7);
+    CHECK(spriteView(origin, 0.0f, {100.0f, 100.0f, 0.0f}) == 7);
     CHECK(spriteView(origin, kPi / 2.0f, {0.0f, 100.0f, 0.0f}) == 0);
     CHECK(spriteView({10.0f, 10.0f, 0.0f}, kPi, {0.0f, 10.0f, 0.0f}) == 0);
 }

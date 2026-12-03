@@ -212,7 +212,7 @@ The map of the whole 44 KB (M7, read from the exe: each region cut where the cod
 | `0xBF8A0` | the slot of each equip type | `rules::slotFor` |
 | `0xBF8B4` | the sex of a street person by monster kind | `street.sexOfKind` |
 | `0xC0368` | the window of load and save | M9 |
-| `0xC0388` | the chances of a monster's variants A, B, C by difficulty | M8 |
+| `0xC0388` | the chances of a monster's variants A, B, C by difficulty (5 rows × 3 × u16; the first unused, C never read) | `spawn.variants` |
 | `0xC03A8` | the level of a random item by its level and the map's treasure level (7 × 7 × 2 × u8) | `chests.levels` (08) |
 | `0xC083C`–`0xC0A2B` | the window's title, the requests for the second CD | engine |
 | `0xC0F34` | the skill of each skill group of items | `rules::hasSkillFor` (by the group's name) |

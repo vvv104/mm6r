@@ -3883,6 +3883,18 @@ const game::Hireling* InGame::talkedPerson() const {
     return street != nullptr ? &street->person : nullptr;
 }
 
+void InGame::setSpawn(const rules::SpawnRules& spawn) {
+    m_world.setMonsterSpawn(
+        {.rules = spawn,
+         .mapOf = [catalog = m_catalog](std::string_view file) { return catalog->mapStats().find(file); },
+         .kinds = &m_catalog->monsterKinds(),
+         .list = &m_catalog->monsters(),
+         .sectorOf = [this](Vec3 point) -> std::optional<std::size_t> {
+             const auto* map = m_world.indoor();
+             return map != nullptr ? render::findSector(map->geometry, point) : std::nullopt;
+         }});
+}
+
 void InGame::setStreet(const rules::StreetRules& street) {
     m_street = street;
     m_world.setStreetMaker([this](std::uint8_t kind,

@@ -259,6 +259,7 @@ int run(int argc, char** argv) {
             game.setTavern(rules.tavern);
             game.setHirelings(rules.hirelings);
             game.setStreet(rules.street);
+            game.setSpawn(rules.spawn);
             game.setPortraits(rules.portraits);
             game.setNoteTabs(rules.notes);
             game.setDecorationContents(rules.decorationContents);
