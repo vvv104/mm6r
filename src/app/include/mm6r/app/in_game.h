@@ -131,6 +131,8 @@ public:
     void setStreet(const rules::StreetRules& street);
     // How the monsters of a map made anew come at its spawn points.
     void setSpawn(const rules::SpawnRules& spawn);
+    // How the monsters act (game/monster_acts.h).
+    void setMonsterActs(const rules::MonsterActRules& acts);
     // The expressions of the characters' faces (rules/portraits.h).
     void setPortraits(const rules::PortraitRules& portraits) { m_portraits = portraits; }
     void setNoteTabs(const rules::NoteTabs& notes) { m_noteTabs = notes; }
@@ -481,6 +483,13 @@ private:
     void drawGlimmers(IVec2 viewport);
     rules::MonsterCardRules m_monsterCard;
     MonsterMotion m_monsterMotion{rules::MonsterCardRules{}};
+    rules::MonsterActRules m_monsterActs;
+    std::vector<render::MapView::MonsterLook> m_monsterLooks;
+    // How long the animation of pose `pose` of monster kind `kind` lasts, in
+    // ticks: its frame time, eight ticks to a unit (read from the exe).
+    [[nodiscard]] std::int32_t poseLength(std::uint32_t kind, data::MonsterPose pose) const;
+    // Shows each monster in the pose of its action, turned as it is.
+    void poseMonsters();
     std::mt19937 m_cardRandom{std::random_device{}()};
     std::mt19937 m_damageRandom{std::random_device{}()}; // the rolls of resistances
     std::string m_tip;                                   // what the button of a window under the pointer does

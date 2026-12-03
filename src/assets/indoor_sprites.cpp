@@ -72,6 +72,9 @@ std::vector<SpritePlacement> placeSprites(std::span<const data::BlvDecoration> p
         sprite.name = monster.name;
         sprite.hint = monster.name;
         sprite.monster = index;
+        for (std::size_t pose = 0; pose < sprite.poses.size(); ++pose) {
+            sprite.poses[pose] = frames.findGroup(desc->sprite(static_cast<data::MonsterPose>(pose)));
+        }
         sprites.push_back(std::move(sprite));
     }
     return sprites;

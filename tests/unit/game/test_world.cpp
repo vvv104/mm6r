@@ -3175,3 +3175,55 @@ TEST_CASE("World finds hostile monsters near the party, by the exe's length") {
     world.placeParty({.position = {0.0f, 1700.0f, 0.0f}});
     CHECK_FALSE(world.hostileNear()); // 2000 + 584 = 2584
 }
+
+TEST_CASE("World moves the monsters' actions on, turning them to the party as they stand or fidget") {
+    FakeMaps maps;
+    // Index 4: one monster, the first's variant A.
+    maps.outdoorSpawns = {{.position = {1000, 0, 0}, .radius = 0, .kind = 1, .index = 4, .attributes = 0}};
+    const auto list =
+        mm6r::data::MonsterList::parse(mm6r::test::monsterList({{.name = "ImpA", .standing = ""}}));
+    REQUIRE(list.ok());
+    const auto table = mm6r::data::TabTable::parse("1\tImpA\tImp\t1\t11\r\n", "MONSTERS.TXT");
+    REQUIRE(table.ok());
+    const auto kinds = mm6r::data::MonsterTable::parse(table.value());
+    mm6r::data::MapStats::Map row;
+    row.monsters[0] = {.percent = 100, .picture = "Imp", .difficulty = 1, .least = 1, .most = 1};
+    mm6r::rules::SpawnRules spawn;
+    spawn.fixedFrom = 4;
+    spawn.letters = "ABC";
+    spawn.variants = {{100, 0}};
+    spawn.angleUnits = 2048;
+    spawn.most = 500;
+    World world(maps, kTravel);
+    world.setMonsterSpawn({.rules = spawn,
+                           .mapOf = [&row](std::string_view) { return &row; },
+                           .kinds = &kinds,
+                           .list = &list.value(),
+                           .sectorOf = {}});
+    std::vector<std::uint16_t> asked;
+    world.setMonsterActs({.stand = 256, .fidgetPercent = 50, .walkOffset = 32},
+                         [&asked](std::uint16_t kind, mm6r::data::MonsterPose pose) {
+                             asked.push_back(kind);
+                             return pose == mm6r::data::MonsterPose::Fidget ? 64 : 0;
+                         });
+    REQUIRE(world.enter("oute3.odm", {}).ok());
+    REQUIRE(world.monsters().size() == 1);
+    REQUIRE(world.monsterActs().size() == 1);
+    CHECK(world.monsters()[0].yaw == 0);
+
+    // The first step begins an action, turned to the party to the west.
+    REQUIRE(world.step({}, kMovement, 1.0f / 128.0f).ok());
+    CHECK(world.monsters()[0].yaw == 1024);
+    CHECK(world.monsterTicks() == 1);
+    const auto first = world.monsterActs()[0].state;
+    CHECK((first == mm6r::game::MonsterState::Standing || first == mm6r::game::MonsterState::Fidgeting));
+    // Twenty seconds: stands of two seconds and fidgets of half a second, each
+    // fidget's length asked for the monster's kind.
+    for (int i = 0; i < 20 * 128; ++i) {
+        REQUIRE(world.step({}, kMovement, 1.0f / 128.0f).ok());
+    }
+    CHECK(world.monsterTicks() == 20 * 128 + 1);
+    CHECK_FALSE(asked.empty());
+    CHECK(std::ranges::all_of(asked, [](std::uint16_t kind) { return kind == 1; }));
+    CHECK(world.monsterActs()[0].ticks < 256);
+}

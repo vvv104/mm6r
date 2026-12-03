@@ -1877,14 +1877,9 @@ bool InGame::inspectMonster(float seconds) {
                      .ticks = 0,
                      .lift = m_monsterCard.liftOf(monster.kind),
                      .hitPoints = std::nullopt};
-    // Each pose as long as its animation: its frame time, eight ticks to a unit.
-    constexpr int kTicksPerFrameUnit = 8;
-    const auto* kind = m_catalog->monsters().byId(monster.kind);
-    const MonsterMotion::Length length = [this, kind](data::MonsterPose pose) {
-        const auto& frames = m_catalog->frames();
-        const auto group = kind != nullptr ? frames.findGroup(kind->sprite(pose)) : std::nullopt;
-        const auto run = group ? frames.group(*group) : std::span<const data::SpriteFrame>{};
-        return run.empty() ? 0 : run.front().totalTime * kTicksPerFrameUnit;
+    // Each pose as long as its animation.
+    const MonsterMotion::Length length = [this, kind = monster.kind](data::MonsterPose pose) {
+        return poseLength(kind, pose);
     };
     constexpr double kTicksPerSecond = 128.0;
     m_monsterMotion.show(monster.kind, m_cardRandom);
@@ -3883,6 +3878,37 @@ const game::Hireling* InGame::talkedPerson() const {
     return street != nullptr ? &street->person : nullptr;
 }
 
+std::int32_t InGame::poseLength(std::uint32_t kind, data::MonsterPose pose) const {
+    constexpr std::int32_t kTicksPerFrameUnit = 8;
+    const auto* desc = m_catalog->monsters().byId(kind);
+    const auto& frames = m_catalog->frames();
+    const auto group = desc != nullptr ? frames.findGroup(desc->sprite(pose)) : std::nullopt;
+    const auto run = group ? frames.group(*group) : std::span<const data::SpriteFrame>{};
+    return run.empty() ? 0 : run.front().totalTime * kTicksPerFrameUnit;
+}
+
+void InGame::setMonsterActs(const rules::MonsterActRules& acts) {
+    m_monsterActs = acts;
+    m_world.setMonsterActs(
+        acts, [this](std::uint16_t kind, data::MonsterPose pose) { return poseLength(kind, pose); });
+}
+
+void InGame::poseMonsters() {
+    constexpr double kTicksPerSecond = 128.0;
+    constexpr float kRadiansPerUnit = std::numbers::pi_v<float> / 1024.0f; // 2048 to a turn
+    const auto monsters = m_world.monsters();
+    const auto acts = m_world.monsterActs();
+    m_monsterLooks.clear();
+    for (std::size_t i = 0; i < monsters.size() && i < acts.size(); ++i) {
+        m_monsterLooks.push_back({.pose = game::poseOf(acts[i].state).value_or(data::MonsterPose::Standing),
+                                  .yaw = static_cast<float>(monsters[i].yaw) * kRadiansPerUnit,
+                                  .seconds = static_cast<double>(game::poseTicks(
+                                                 acts[i], m_world.monsterTicks(), i, m_monsterActs)) /
+                                             kTicksPerSecond});
+    }
+    m_view->poseMonsters(m_monsterLooks);
+}
+
 void InGame::setSpawn(const rules::SpawnRules& spawn) {
     m_world.setMonsterSpawn(
         {.rules = spawn,
@@ -5473,6 +5499,7 @@ core::Result<void> InGame::update(float seconds) {
         m_view->hideMonsters(m_world.goneMonsters());
         m_shownMonsters = m_world.monsterChanges();
     }
+    poseMonsters();
     // Faces and lights an event changed.
     if (m_world.faceChanges() != m_shownFaces) {
         if (const auto* land = m_world.outdoor()) {

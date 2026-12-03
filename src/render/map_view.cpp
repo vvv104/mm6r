@@ -389,6 +389,22 @@ void MapView::hideMonsters(const std::set<std::size_t>& gone) {
     makeDrawList();
 }
 
+void MapView::poseMonsters(std::span<const MonsterLook> looks) {
+    const auto pose = [looks](assets::SpritePlacement& sprite) {
+        if (sprite.kind != assets::SpritePlacement::Kind::Monster || sprite.monster >= looks.size()) {
+            return;
+        }
+        const auto& look = looks[sprite.monster];
+        if (const auto& group = sprite.poses[static_cast<std::size_t>(look.pose)]) {
+            sprite.firstFrame = *group;
+        }
+        sprite.yaw = look.yaw;
+        sprite.seconds = look.seconds;
+    };
+    std::ranges::for_each(m_sprites, pose);
+    std::ranges::for_each(m_drawList, pose);
+}
+
 void MapView::hideDecorations(const std::set<std::size_t>& gone) {
     m_goneDecorations = gone;
     makeDrawList();

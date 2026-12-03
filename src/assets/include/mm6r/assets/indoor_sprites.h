@@ -9,6 +9,7 @@
 #include "mm6r/data/odm.h"
 #include "mm6r/data/sprite_frames.h"
 
+#include <array>
 #include <cstddef>
 #include <functional>
 #include <optional>
@@ -36,6 +37,11 @@ struct SpritePlacement {
     std::string name;           // decoration kind, monster or object name, for debugging
     std::string hint;           // what pointing at it shows: a decoration's description, a monster's name
     std::size_t monster = 0;    // a monster's index in the map's state
+    // A monster's groups by data::MonsterPose (dsft.bin first frames), each
+    // loaded with the map as the exe loads them; none where a pose has none.
+    std::array<std::optional<std::size_t>, 8> poses{};
+    // The time its animation is at, in seconds; none: the map's time.
+    std::optional<double> seconds;
     std::size_t decoration = 0; // a decoration's place among the map's decorations
 };
 

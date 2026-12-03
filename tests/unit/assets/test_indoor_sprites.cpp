@@ -112,6 +112,10 @@ TEST_CASE("buildIndoorSprites places decorations and monsters with their sprite 
     CHECK(rat.sector == 4);
     CHECK(rat.darkness == doctest::Approx(9.0f));
     CHECK(rat.lightRadius == doctest::Approx(0.0f));
+    // Its standing pose's group found, the poses of no group none.
+    CHECK(rat.poses[0] == std::optional<std::size_t>(2));
+    CHECK_FALSE(rat.poses[1].has_value());
+    CHECK_FALSE(rat.seconds.has_value());
 
     // Only the lamp gives light.
     const auto lights = mm6r::assets::spriteLights(sprites);

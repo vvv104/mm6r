@@ -157,7 +157,8 @@ void SpriteBillboards::draw(const Camera& camera, std::span<const assets::Sprite
             continue;
         }
         const int view = assets::spriteView(sprite.position, sprite.yaw, camera.position);
-        const auto image = assets::spriteImage(frames, sprite.firstFrame, seconds, view);
+        const auto image =
+            assets::spriteImage(frames, sprite.firstFrame, sprite.seconds.value_or(seconds), view);
         if (image.sprite.empty()) {
             continue;
         }
@@ -253,6 +254,11 @@ SpriteBillboards::pictures(std::span<const assets::SpritePlacement> sprites,
     std::set<std::size_t> groups;
     for (const auto& sprite : sprites) {
         groups.insert(sprite.firstFrame);
+        for (const auto& pose : sprite.poses) {
+            if (pose) {
+                groups.insert(*pose);
+            }
+        }
     }
     std::set<std::pair<std::string, int>> pictures;
     constexpr int kSides = 8;

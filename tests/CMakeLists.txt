@@ -104,6 +104,7 @@ add_executable(mm6r_tests
     unit/rules/test_chests.cpp
     unit/rules/test_harm.cpp
     unit/rules/test_monster_card.cpp
+    unit/game/test_monster_acts.cpp
     unit/game/test_object_motion.cpp
     unit/app/test_monster_motion.cpp
     unit/app/test_panel_glow.cpp
@@ -114,6 +115,7 @@ add_executable(mm6r_tests
     unit/rules/test_notes.cpp
     unit/rules/test_bank.cpp
     unit/rules/test_rest.cpp
+    unit/rules/test_monster_acts.cpp
     unit/rules/test_spawn.cpp
     unit/rules/test_treasure_gold.cpp
     unit/rules/test_decorations.cpp

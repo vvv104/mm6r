@@ -8,6 +8,7 @@
 #include "mm6r/core/staged_work.h"
 #include "mm6r/core/types.h"
 #include "mm6r/data/map_files.h"
+#include "mm6r/data/object_lists.h"
 #include "mm6r/render/camera.h"
 #include "mm6r/render/indoor_scene.h"
 #include "mm6r/render/outdoor_background.h"
@@ -73,6 +74,15 @@ public:
     void setObjects(std::span<const assets::ObjectSprite> objects);
     // The monsters gone from the map (their indices in its state) are not drawn.
     void hideMonsters(const std::set<std::size_t>& gone);
+    // How each monster of the map looks now, by its index in the map's state:
+    // its pose, the way it faces (radians, 0: +x, counter-clockwise) and the
+    // time its pose's animation is at (seconds).
+    struct MonsterLook {
+        data::MonsterPose pose = data::MonsterPose::Standing;
+        float yaw = 0.0f;
+        double seconds = 0.0;
+    };
+    void poseMonsters(std::span<const MonsterLook> looks);
     // The decorations taken away (their places among the map's) are not drawn.
     void hideDecorations(const std::set<std::size_t>& gone);
     // Decorations given another kind (ddeclist.bin names, by place) drawn

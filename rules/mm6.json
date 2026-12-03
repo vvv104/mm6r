@@ -87,6 +87,7 @@
                   "familyLift": [-40, -30, -20, 0, -30, 0, -30, 0, -60, 0, 0, 0, -60, -100, -30, -30, 0, 0, 0, -20, 0, 0, -120, 0, 0, -20, 0, -50, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, -30, -50, 0, 0, 0, -30, 0, 0, 0, 0, 0, -20, 0, -20, 0, 30, 0, 0, 0, 0]},
   "spawn": {"fixedFrom": 4, "letters": "ABC", "variants": [[90, 8], [70, 20], [50, 30], [30, 40]],
             "ringIndoors": 64, "ringOutdoors": 128, "angleUnits": 2048, "floorReach": 1024, "most": 500},
+  "monsterActs": {"stand": 256, "fidgetPercent": 50, "walkOffset": 32},
   "decorationContents": {
     "firstEvent": 400, "firstVariable": 75, "slots": 124,
     "kinds": [

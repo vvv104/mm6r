@@ -13,6 +13,7 @@
 #include "mm6r/game/exploration.h"
 #include "mm6r/game/game_clock.h"
 #include "mm6r/game/map_source.h"
+#include "mm6r/game/monster_acts.h"
 #include "mm6r/game/party.h"
 #include "mm6r/rules/chests.h"
 #include "mm6r/rules/decorations.h"
@@ -336,6 +337,20 @@ public:
         std::function<std::optional<std::size_t>(Vec3)> sectorOf;
     };
     void setMonsterSpawn(MonsterSpawn spawn) { m_spawn = std::move(spawn); }
+    // How the monsters act (game/monster_acts.h): each step moves their
+    // actions on as the exe moves those of monsters away from the party,
+    // a new stand or fidget turning them to it; `length` is how long a
+    // pose's animation of a monster kind lasts, in ticks.
+    using KindPoseLength = std::function<std::int32_t(std::uint16_t kind, data::MonsterPose pose)>;
+    void setMonsterActs(const rules::MonsterActRules& rules, KindPoseLength length) {
+        m_actRules = rules;
+        m_poseLength = std::move(length);
+    }
+    // The actions of the monsters of the map, one for each of monsters().
+    [[nodiscard]] std::span<const MonsterAct> monsterActs() const noexcept { return m_acts; }
+    // The ticks the monsters of the map have acted since it was entered (the
+    // time a walking monster's animation runs on).
+    [[nodiscard]] std::int64_t monsterTicks() const noexcept { return m_monsterTicks; }
     // The treasure level of a map (by file; MapStats.txt's Tres), which
     // the random slots of its chests make their levels by; without it, 0.
     void setTreasureLevels(std::function<std::optional<int>(std::string_view)> levels) {
@@ -853,6 +868,11 @@ private:
     std::array<std::uint8_t, kMapVariables>& variablesHere() { return m_mapVariables[m_file]; }
     std::function<std::optional<int>(std::string_view)> m_refillDays;
     std::optional<MonsterSpawn> m_spawn;
+    rules::MonsterActRules m_actRules;
+    KindPoseLength m_poseLength;
+    std::vector<MonsterAct> m_acts;
+    double m_actSeconds = 0.0; // a tick's part not acted yet
+    std::int64_t m_monsterTicks = 0;
     // The monsters of each map visited, by file, as they were left.
     std::map<std::string, std::vector<data::DlvMonster>, std::less<>> m_mapMonsters;
     std::function<std::optional<int>(std::string_view)> m_treasureLevels;
@@ -885,6 +905,8 @@ private:
     // The monsters of the map just loaded: those it was left with, or on a
     // map made anew its own and those of its spawn points.
     void placeMonsters(bool fresh);
+    // Moves the monsters' actions on by `seconds` (setMonsterActs).
+    void actMonsters(float seconds);
     // The monsters the spawn points of the current map make.
     void spawnMonsters(const data::MapStats::Map& row);
     [[nodiscard]] std::vector<data::DlvMonster>* monstersHere();

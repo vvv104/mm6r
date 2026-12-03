@@ -13,6 +13,7 @@
 #include "mm6r/rules/house_pictures.h"
 #include "mm6r/rules/item_generation.h"
 #include "mm6r/rules/journeys.h"
+#include "mm6r/rules/monster_acts.h"
 #include "mm6r/rules/monster_card.h"
 #include "mm6r/rules/movement.h"
 #include "mm6r/rules/new_game.h"
@@ -58,6 +59,7 @@ struct Ruleset {
     QuickReferenceRules quickReference;
     MonsterCardRules monsterCard;
     SpawnRules spawn;
+    MonsterActRules monsterActs;
     ObjectRules objects;
     TavernRules tavern;
     HirelingRules hirelings;

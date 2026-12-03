@@ -15,6 +15,7 @@
 #include <algorithm>
 #include <array>
 #include <charconv>
+#include <cmath>
 #include <limits>
 #include <numbers>
 #include <optional>
@@ -1060,6 +1061,9 @@ std::vector<data::DlvMonster>* World::monstersHere() {
 }
 
 void World::placeMonsters(bool fresh) {
+    m_acts.clear();
+    m_actSeconds = 0.0;
+    m_monsterTicks = 0;
     auto* here = monstersHere();
     if (here == nullptr) {
         return;
@@ -1072,6 +1076,40 @@ void World::placeMonsters(bool fresh) {
         buildCollider();
     }
     m_mapMonsters.insert_or_assign(m_file, *here);
+    m_acts.resize(here->size());
+}
+
+void World::actMonsters(float seconds) {
+    auto* here = monstersHere();
+    if (here == nullptr || !m_poseLength) {
+        return;
+    }
+    constexpr double kTicksPerSecond = 128.0;
+    m_actSeconds += static_cast<double>(seconds) * kTicksPerSecond;
+    const auto ticks = static_cast<std::int32_t>(m_actSeconds);
+    if (ticks <= 0) {
+        return;
+    }
+    m_actSeconds -= ticks;
+    m_monsterTicks += ticks;
+    m_acts.resize(here->size());
+    const auto random = [this](std::size_t count) { return roll(count); };
+    const Vec3 party = m_body.placement.position;
+    for (std::size_t i = 0; i < here->size(); ++i) {
+        auto& monster = (*here)[i];
+        const auto length = [this, kind = monster.kind](data::MonsterPose pose) {
+            return m_poseLength(kind, pose);
+        };
+        if (actAway(m_acts[i], ticks, m_actRules, length, random)) {
+            // Turned to the party (the exe's 2048 to a turn).
+            constexpr float kUnitsPerRadian = 1024.0f / std::numbers::pi_v<float>;
+            constexpr int kTurn = 2048;
+            const float angle = std::atan2(party.y - static_cast<float>(monster.position[1]),
+                                           party.x - static_cast<float>(monster.position[0]));
+            monster.yaw = static_cast<std::uint16_t>(static_cast<int>(std::lround(angle * kUnitsPerRadian)) &
+                                                     (kTurn - 1));
+        }
+    }
 }
 
 void World::spawnMonsters(const data::MapStats::Map& row) {
@@ -3034,6 +3072,7 @@ Result<StepResult> World::step(const MotionInput& input, const rules::Movement& 
     result.doorsMoved = update(seconds);
     result.fell = stepParty(m_body, input, movement, seconds, surroundingsOf(*this, movement));
     moveObjects(movement, seconds);
+    actMonsters(seconds);
     auto crossed = crossEdge();
     if (!crossed) {
         return crossed.error();

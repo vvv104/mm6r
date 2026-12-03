@@ -29,6 +29,7 @@ mm6r_add_module(rules
         objects.cpp
         quick_reference.cpp
         rest.cpp
+        monster_acts.cpp
         spawn.cpp
         treasure_gold.cpp
         decorations.cpp
