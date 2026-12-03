@@ -3696,8 +3696,13 @@ TEST_CASE("World finds the nearest monster standing in the view for the attack k
     const World::TriggerView east{.eye = {0.0f, 0.0f, 100.0f}, .forward = {1.0f, 0.0f, 0.0f}};
     const World::TriggerView west{.eye = {0.0f, 0.0f, 100.0f}, .forward = {-1.0f, 0.0f, 0.0f}};
     CHECK(w.world.nearestFoe(east, rules.combat.aimReach) == std::optional<std::size_t>(0)); // peaceful too
-    CHECK_FALSE(w.world.nearestFoe(west, rules.combat.aimReach).has_value());                // behind
-    CHECK_FALSE(w.world.nearestFoe(east, 200.0f).has_value());                               // too deep
+    CHECK_FALSE(
+        w.world.nearestFoe(east, rules.combat.aimReach, true).has_value()); // a shot: the hostile alone
+    WanderingWorld angry({300, 0, 0}, 4);
+    angry.world.placeParty({.position = {0.0f, 0.0f, 0.0f}});
+    CHECK(angry.world.nearestFoe(east, rules.combat.aimReach, true) == std::optional<std::size_t>(0));
+    CHECK_FALSE(w.world.nearestFoe(west, rules.combat.aimReach).has_value()); // behind
+    CHECK_FALSE(w.world.nearestFoe(east, 200.0f).has_value());                // too deep
     // The near one dead: the far one, its body hiding nothing.
     killMonster(w);
     CHECK(w.world.nearestFoe(east, rules.combat.aimReach) == std::optional<std::size_t>(1));

@@ -788,9 +788,10 @@ private:
     [[nodiscard]] rules::PartyBonuses partyBonuses() const;
     // The selected character attacks the monster at `index` of the map, if
     // it is ready (read from the exe): hand to hand within reach, else a bow
-    // shoots at it (straight ahead without one), else the blow falls on the
-    // air; it recovers after, and the next who is ready is selected.
-    void attackMonster(std::optional<std::size_t> index, std::string_view name);
+    // shoots at `shotAt` (straight ahead without one), else the blow falls
+    // on the air; it recovers after, and the next who is ready is selected.
+    void attackMonster(std::optional<std::size_t> index, std::string_view name,
+                       std::optional<std::size_t> shotAt);
     // The attack key (read from the exe, FUN_00429ec0): at the monster the
     // pointer is on, else at the nearest seen in the view within reach, else
     // at none.

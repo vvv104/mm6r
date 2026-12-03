@@ -239,8 +239,10 @@ public:
     // The monster the attack key strikes at when the pointer is on none, as
     // the exe's (FUN_0042a430): the least deep of those standing (not dying,
     // dead or gone) seen in `view` (its box the whole view) no deeper than
-    // `reach`, peaceful or not; none without one.
-    [[nodiscard]] std::optional<std::size_t> nearestFoe(const TriggerView& view, float reach) const;
+    // `reach`, peaceful or not; with `hostileOnly` the hostile alone (what a
+    // shot of the attack key flies at, FUN_00422580); none without one.
+    [[nodiscard]] std::optional<std::size_t> nearestFoe(const TriggerView& view, float reach,
+                                                        bool hostileOnly = false) const;
     // The least deep item on the ground or dead monster, as actNearest.
     bool pickUpNearest(const TriggerView& view, float reach);
     // A click on the sprite of `decoration` of the map, `depth` before the

@@ -3106,10 +3106,13 @@ void InGame::attackKey() {
     const auto sprite = m_view ? m_view->spriteAt(m_camera.position, direction) : std::nullopt;
     if (sprite && sprite->sprite->kind == assets::SpritePlacement::Kind::Monster &&
         sprite->sprite->monster < m_world.monsters().size() && !fallen(sprite->sprite->monster)) {
-        attackMonster(sprite->sprite->monster, sprite->sprite->hint);
+        attackMonster(sprite->sprite->monster, sprite->sprite->hint, sprite->sprite->monster);
         return;
     }
-    // Else the nearest seen in the whole view.
+    // Else the nearest seen in the whole view for a blow, peaceful or not;
+    // a shot goes without it and flies at the nearest hostile (the exe
+    // queues it with no target, FUN_00422580 then takes one with
+    // FUN_0042a430(0x1400, 1)): with the peaceful alone, straight ahead.
     const auto monsters = drawn(assets::SpritePlacement::Kind::Monster);
     const float up = std::tan(m_camera.fieldOfView / 2.0f);
     const Vec3 forward = m_camera.forward();
@@ -3127,11 +3130,12 @@ void InGame::attackKey() {
             return found != monsters.end() ? std::optional(found->second) : std::nullopt;
         }};
     const auto nearest = m_world.nearestFoe(view, m_combat.aimReach);
-    attackMonster(nearest,
-                  nearest ? std::string_view(m_world.monsters()[*nearest].name) : std::string_view());
+    attackMonster(nearest, nearest ? std::string_view(m_world.monsters()[*nearest].name) : std::string_view(),
+                  m_world.nearestFoe(view, m_combat.aimReach, true));
 }
 
-void InGame::attackMonster(std::optional<std::size_t> index, std::string_view name) {
+void InGame::attackMonster(std::optional<std::size_t> index, std::string_view name,
+                           std::optional<std::size_t> shotAt) {
     auto& characters = m_world.roster().characters;
     const auto selected = m_world.selected();
     if (selected >= characters.size() || !rules::ready(characters[selected], m_characterRules)) {
@@ -3158,7 +3162,7 @@ void InGame::attackMonster(std::optional<std::size_t> index, std::string_view na
     // one the blow falls on the air.
     if (!blow.reached && rules::hasBow(m_maps->items(), striker)) {
         m_world.shoot(
-            index, m_camera.forward(), rules::arrowsOf(m_characterRules, m_combat, striker), effects.shoot,
+            shotAt, m_camera.forward(), rules::arrowsOf(m_characterRules, m_combat, striker), effects.shoot,
             [this, selected](const rules::Random& random) {
                 const auto& shooter = m_world.roster().characters.at(selected);
                 return rules::arrowDamage(m_combat, m_maps->items(), shooter, random);
@@ -5444,7 +5448,7 @@ core::Result<void> InGame::update(float seconds) {
                               m_world.monsters()[sprite->sprite->monster].hostility != 0 &&
                               !fallen(sprite->sprite->monster);
         if (attacked) {
-            attackMonster(sprite->sprite->monster, sprite->sprite->hint);
+            attackMonster(sprite->sprite->monster, sprite->sprite->hint, sprite->sprite->monster);
         }
         // A dead one near is searched (read from the exe).
         const bool searched =

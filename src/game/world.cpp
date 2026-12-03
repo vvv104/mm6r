@@ -2042,14 +2042,15 @@ bool World::seesMonster(Vec3 eye, std::span<const Vec3> targets, std::size_t ind
     });
 }
 
-std::optional<std::size_t> World::nearestFoe(const TriggerView& view, float reach) const {
+std::optional<std::size_t> World::nearestFoe(const TriggerView& view, float reach, bool hostileOnly) const {
     std::optional<std::size_t> best;
     float bestDepth = 0.0f;
     const auto here = monsters();
     for (std::size_t m = 0; m < here.size(); ++m) {
         const auto& monster = here[m];
         const auto state = m < m_acts.size() ? m_acts[m].state : MonsterState::Standing;
-        if (monsterGone(m) || state == MonsterState::Dying || state == MonsterState::Dead) {
+        if (monsterGone(m) || state == MonsterState::Dying || state == MonsterState::Dead ||
+            (hostileOnly && monster.hostility == 0)) {
             continue;
         }
         const auto drawn = view.monsterPicture ? view.monsterPicture(m) : std::nullopt;
