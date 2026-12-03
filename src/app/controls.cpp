@@ -201,6 +201,13 @@ void Controls::handle(const platform::Event& event) {
     m_tilt.steps += (m_keys.lookUp.pressedBy(event) ? 1 : 0) - (m_keys.lookDown.pressedBy(event) ? 1 : 0);
     m_attack = m_attack || m_keys.attack.pressedBy(event);
     m_castCombat = m_castCombat || m_keys.castCombat.pressedBy(event);
+    for (const auto& [binding, downs] :
+         {std::pair{&m_keys.attack, &m_attackDown}, std::pair{&m_keys.castCombat, &m_castCombatDown}}) {
+        if (bool down = false; const auto input = binding->changedBy(event, down)) {
+            downs->resize(binding->inputs.size());
+            downs->at(*input) = down;
+        }
+    }
     m_castNonCombat = m_castNonCombat || m_keys.castNonCombat.pressedBy(event);
     // Each input of a held command is held on its own: letting go of one
     // keeps the command while another is down.
@@ -265,11 +272,13 @@ Controls::Tilt Controls::takeTilt() {
 }
 
 bool Controls::takeAttack() {
-    return std::exchange(m_attack, false);
+    const bool pressed = std::exchange(m_attack, false);
+    return pressed || std::ranges::any_of(m_attackDown, [](bool down) { return down; });
 }
 
 bool Controls::takeCastCombat() {
-    return std::exchange(m_castCombat, false);
+    const bool pressed = std::exchange(m_castCombat, false);
+    return pressed || std::ranges::any_of(m_castCombatDown, [](bool down) { return down; });
 }
 
 bool Controls::takeCastNonCombat() {

@@ -147,11 +147,13 @@ public:
     [[nodiscard]] Tilt takeTilt();
     // Whether the yell was pressed since the last call.
     [[nodiscard]] bool takeYell();
-    // Whether the attack was pressed since the last call (each repeat of the
-    // key held too).
+    // Whether the attack was pressed since the last call, or its key is held
+    // (held, it goes on whatever other key is pressed, a key of motion too:
+    // the user's design; the system's repeats stop at another key).
     [[nodiscard]] bool takeAttack();
     // Whether a combat cast, or one not of combat, was asked for since the
-    // last call (at what is pointed at).
+    // last call (at what is pointed at); the combat cast's key held asks on,
+    // as the attack's.
     [[nodiscard]] bool takeCastCombat();
     [[nodiscard]] bool takeCastNonCombat();
 
@@ -181,6 +183,8 @@ private:
     Tilt m_tilt;
     bool m_attack = false;
     bool m_castCombat = false;
+    std::vector<bool> m_attackDown;     // by input of the attack
+    std::vector<bool> m_castCombatDown; // by input of the combat cast
     bool m_castNonCombat = false;
     bool m_freeLook = false;
     ControlKeys m_keys;

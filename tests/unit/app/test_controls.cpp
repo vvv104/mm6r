@@ -182,15 +182,26 @@ TEST_CASE("Controls: the left button acts once a press; the right casts nothing"
     CHECK(bound.takeCastNonCombat());
 }
 
-TEST_CASE("Controls: the attack key, each press and each repeat of it held") {
+TEST_CASE("Controls: the attack and combat cast keys go on while held, another key pressed too") {
     Controls controls;
     controls.handle(key(Key::F, true));
     CHECK(controls.takeAttack());
-    CHECK_FALSE(controls.takeAttack());
-    auto repeat = key(Key::F, true);
-    repeat.repeat = true;
-    controls.handle(repeat);
+    CHECK(controls.takeAttack());       // held
+    controls.handle(key(Key::W, true)); // walking on: the system's repeats of F stop, the attack does not
     CHECK(controls.takeAttack());
+    controls.handle(key(Key::F, false));
+    CHECK_FALSE(controls.takeAttack());
+    // A press let go before it was taken still counts once.
+    controls.handle(key(Key::F, true));
+    controls.handle(key(Key::F, false));
+    CHECK(controls.takeAttack());
+    CHECK_FALSE(controls.takeAttack());
+    controls.handle(key(Key::C, true));
+    CHECK(controls.takeCastCombat());
+    controls.handle(key(Key::D, true));
+    CHECK(controls.takeCastCombat());
+    controls.handle(key(Key::C, false));
+    CHECK_FALSE(controls.takeCastCombat());
 }
 
 TEST_CASE("Controls: a held command lasts while any of its keys is down") {
