@@ -18,6 +18,21 @@ namespace {
 // ceilings; the rest are walls.
 constexpr float kFloorNormalZ = 0.7071f;
 
+// The side of a cell of the faces' grid, in map units.
+constexpr float kCell = 512.0f;
+constexpr std::size_t kFloors = 0;
+constexpr std::size_t kCeilings = 1;
+constexpr std::size_t kWalls = 2;
+
+std::int32_t cellOf(float at) {
+    return static_cast<std::int32_t>(std::floor(at / kCell));
+}
+
+std::int64_t cellKey(std::int32_t x, std::int32_t y) {
+    constexpr int kHalf = 32;
+    return (static_cast<std::int64_t>(x) << kHalf) | static_cast<std::uint32_t>(y);
+}
+
 // The closest point of a convex face to `point`.
 Vec3 closestPoint(std::span<const Vec3> points, Vec3 normal, Vec3 point) {
     const Vec3 onPlane = point - (normal * glm::dot(point - points[0], normal));
@@ -178,22 +193,60 @@ void Collider::addFace(std::span<const Vec3> points, Vec3 normal, std::size_t so
         face.min = glm::min(face.min, point);
         face.max = glm::max(face.max, point);
     }
-    std::uint8_t list = 2;
-    std::vector<Face>* into = &m_walls;
+    std::uint8_t which = kWalls;
     if (face.normal.z >= kFloorNormalZ) {
-        list = 0;
-        into = &m_floors;
+        which = kFloors;
     } else if (face.normal.z <= -kFloorNormalZ) {
-        list = 1;
-        into = &m_ceilings;
+        which = kCeilings;
     }
+    auto& into = list(which);
     if (source != kNoSource) {
         if (m_sources.size() <= source) {
             m_sources.resize(source + 1, {std::uint8_t{3}, 0});
         }
-        m_sources[source] = {list, into->size()};
+        m_sources[source] = {which, into.size()};
     }
-    into->push_back(std::move(face));
+    into.push_back(std::move(face));
+    file(which, static_cast<std::uint32_t>(into.size() - 1), true);
+}
+
+std::vector<Collider::Face>& Collider::list(std::size_t which) {
+    return which == kFloors ? m_floors : (which == kCeilings ? m_ceilings : m_walls);
+}
+
+const std::vector<Collider::Face>& Collider::list(std::size_t which) const {
+    return which == kFloors ? m_floors : (which == kCeilings ? m_ceilings : m_walls);
+}
+
+void Collider::file(std::size_t which, std::uint32_t index, bool add) {
+    const Face& face = list(which)[index];
+    auto& cells = m_cells.at(which);
+    for (std::int32_t x = cellOf(face.min.x); x <= cellOf(face.max.x); ++x) {
+        for (std::int32_t y = cellOf(face.min.y); y <= cellOf(face.max.y); ++y) {
+            auto& here = cells[cellKey(x, y)];
+            if (add) {
+                here.push_back(index);
+            } else {
+                std::erase(here, index);
+            }
+        }
+    }
+}
+
+const std::vector<std::uint32_t>& Collider::near(std::size_t which, Vec3 low, Vec3 high) const {
+    m_near.clear();
+    const auto& cells = m_cells.at(which);
+    for (std::int32_t x = cellOf(low.x); x <= cellOf(high.x); ++x) {
+        for (std::int32_t y = cellOf(low.y); y <= cellOf(high.y); ++y) {
+            if (const auto found = cells.find(cellKey(x, y)); found != cells.end()) {
+                m_near.insert(m_near.end(), found->second.begin(), found->second.end());
+            }
+        }
+    }
+    std::ranges::sort(m_near);
+    const auto [first, last] = std::ranges::unique(m_near);
+    m_near.erase(first, last);
+    return m_near;
 }
 
 void Collider::moveFaces(const data::BlvMap& map, std::span<const Vec3> vertices,
@@ -202,9 +255,9 @@ void Collider::moveFaces(const data::BlvMap& map, std::span<const Vec3> vertices
         if (f >= m_sources.size() || f >= map.faces.size() || m_sources[f].first > 2) {
             continue;
         }
-        const auto [list, place] = m_sources[f];
-        std::array<std::vector<Face>*, 3> lists{&m_floors, &m_ceilings, &m_walls};
-        Face& face = (*lists.at(list))[place];
+        const auto [which, place] = m_sources[f];
+        Face& face = list(which)[place];
+        file(which, static_cast<std::uint32_t>(place), false);
         face.points.clear();
         for (const auto id : map.faces[f].vertices) {
             if (id < vertices.size()) {
@@ -220,6 +273,7 @@ void Collider::moveFaces(const data::BlvMap& map, std::span<const Vec3> vertices
             face.min = glm::min(face.min, point);
             face.max = glm::max(face.max, point);
         }
+        file(which, static_cast<std::uint32_t>(place), true);
     }
 }
 
@@ -244,7 +298,8 @@ std::optional<float> heightOver(std::span<const Vec3> points, Vec3 normal, Vec3 
 
 std::optional<float> Collider::floorUnder(Vec3 point, float top) const {
     std::optional<float> best;
-    for (const Face& face : m_floors) {
+    for (const auto index : near(kFloors, point, point)) {
+        const Face& face = m_floors[index];
         if (face.min.z > top) {
             continue;
         }
@@ -258,7 +313,8 @@ std::optional<float> Collider::floorUnder(Vec3 point, float top) const {
 
 std::optional<float> Collider::ceilingAbove(Vec3 point, float bottom) const {
     std::optional<float> best;
-    for (const Face& face : m_ceilings) {
+    for (const auto index : near(kCeilings, point, point)) {
+        const Face& face = m_ceilings[index];
         if (face.max.z < bottom) {
             continue;
         }
@@ -279,8 +335,10 @@ bool Collider::clear(Vec3 from, Vec3 to) const {
     const Vec3 direction = along / length;
     const Vec3 low = glm::min(from, to);
     const Vec3 high = glm::max(from, to);
-    for (const auto* faces : {&m_walls, &m_floors, &m_ceilings}) {
-        for (const Face& face : *faces) {
+    for (const std::size_t which : {kWalls, kFloors, kCeilings}) {
+        const auto& faces = list(which);
+        for (const auto index : near(which, low, high)) {
+            const Face& face = faces[index];
             if (face.max.x < low.x || face.min.x > high.x || face.max.y < low.y || face.min.y > high.y ||
                 face.max.z < low.z || face.min.z > high.z) {
                 continue;
@@ -302,7 +360,9 @@ Vec3 Collider::pushOut(Vec3 feet, float radius, float height, float stepHeight, 
     constexpr float kSameHeight = 1.0f;
     for (int pass = 0; pass < kPasses; ++pass) {
         bool moved = false;
-        for (const Face& face : m_walls) {
+        for (const auto index :
+             near(kWalls, feet - Vec3(radius, radius, 0.0f), feet + Vec3(radius, radius, 0.0f))) {
+            const Face& face = m_walls[index];
             const float bottom = feet.z + stepHeight;
             const float top = feet.z + height;
             if (face.max.z <= bottom || face.min.z >= top || feet.x + radius < face.min.x ||

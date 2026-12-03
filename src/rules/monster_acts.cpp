@@ -56,9 +56,10 @@ Result<MissileRules> parseMissiles(const nlohmann::json& json) {
     if (!json.is_object() || !wordsOf(json, "first", out.first) || !wordsOf(json, "second", out.second) ||
         !wordsOf(json, "spellWords", out.spellWords) || !wordsOf(json, "spellObjects", spellObjects) ||
         !wordsOf(json, "bursts", bursts) || !heights("attackHeight", out.attackHeight) ||
-        !heights("spellHeight", out.spellHeight) || swaps == json.end() || !swaps->is_array()) {
+        !heights("spellHeight", out.spellHeight) || !heights("reach", out.reach) || swaps == json.end() ||
+        !swaps->is_array()) {
         return makeError("first, second, spellWords, spellObjects and bursts of whole numbers, attackHeight, "
-                         "spellHeight and swaps are required",
+                         "spellHeight, reach and swaps are required",
                          "missiles");
     }
     out.spellObjects.insert(spellObjects.begin(), spellObjects.end());

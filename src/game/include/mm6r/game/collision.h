@@ -6,9 +6,11 @@
 #include "mm6r/data/object_lists.h"
 #include "mm6r/data/odm.h"
 
+#include <array>
 #include <cstdint>
 #include <optional>
 #include <span>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -91,6 +93,19 @@ private:
     std::vector<Face> m_floors;
     std::vector<Face> m_ceilings;
     std::vector<Face> m_walls;
+
+    // Where the faces lie seen from above: per list (0 floors, 1 ceilings,
+    // 2 walls) the indexes of the faces whose box reaches each square cell,
+    // so that a question looks at the faces near it alone.
+    using Cells = std::unordered_map<std::int64_t, std::vector<std::uint32_t>>;
+    std::array<Cells, 3> m_cells;
+    mutable std::vector<std::uint32_t> m_near; // the faces of a question, kept to spare allocations
+    [[nodiscard]] std::vector<Face>& list(std::size_t which);
+    [[nodiscard]] const std::vector<Face>& list(std::size_t which) const;
+    void file(std::size_t which, std::uint32_t index, bool add);
+    // The faces of a list whose cells the box from `low` to `high` (x and y)
+    // reaches, each once, in the order of the list.
+    [[nodiscard]] const std::vector<std::uint32_t>& near(std::size_t which, Vec3 low, Vec3 high) const;
     std::vector<Cylinder> m_cylinders;
     std::vector<Mover> m_movers;
 

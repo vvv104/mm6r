@@ -1585,7 +1585,10 @@ void World::flyMissiles(const rules::Movement& movement, float seconds) {
     for (auto it = m_missiles.begin(); it != m_missiles.end();) {
         it->ticks -= std::max(1, ticks);
         const auto* desc = m_maps->objects().byId(it->kind);
-        if (it->ticks <= 0 || desc == nullptr) {
+        // Out of its life, or too far from the party (the user's choice; the
+        // exe's turn-based mode).
+        if (it->ticks <= 0 || desc == nullptr ||
+            glm::length(it->position - m_body.placement.position) > m_actRules.missiles.reach) {
             it = m_missiles.erase(it);
             continue;
         }

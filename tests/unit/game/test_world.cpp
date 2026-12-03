@@ -3716,6 +3716,24 @@ TEST_CASE("World lets monsters walk through the dead, as the exe") {
     CHECK(w.world.monsters()[1].position[0] <= 150); // past the body at 300
 }
 
+TEST_CASE("World lets a missile go no farther than 5120 from the party (the user's choice)") {
+    const auto& rules = mm6Ruleset();
+    WanderingWorld w({300, 0, 0}, 0);
+    w.world.placeParty({.position = {0.0f, 0.0f, 0.0f}});
+    // An arrow straight north over the level land, 6000 a second: past 5120 in 0.86 s.
+    w.world.shoot(
+        std::nullopt, Vec3(0.0f, 1.0f, 0.0f), 1, 1000, [](const mm6r::rules::Random&) { return 1; },
+        rules.combat, rules.characters, kMovement);
+    for (int i = 0; i < 96; ++i) {
+        REQUIRE(w.world.step({}, kMovement, 1.0f / 128.0f).ok());
+    }
+    REQUIRE(w.world.missiles().size() == 1); // at 4500
+    for (int i = 0; i < 32; ++i) {
+        REQUIRE(w.world.step({}, kMovement, 1.0f / 128.0f).ok());
+    }
+    CHECK(w.world.missiles().empty());
+}
+
 TEST_CASE("World gives the item a dead monster carries when searched") {
     const auto& rules = mm6Ruleset();
     WanderingWorld w({300, 0, 0}, 4, {}, {}, 1, "0", "0", 77);
