@@ -65,4 +65,10 @@ TEST_CASE("portraits: the faces of the look up and down and of the yell, read fr
     CHECK(rules.lackSkillFace > 0);
     CHECK_FALSE(rules.depositFaces.empty());
     CHECK(rules.lookUpFace != rules.lookDownFace);
+    CHECK(rules.hitFaces == std::vector<int>{37, 38});
+    CHECK(rules.missFaces == std::vector<int>{48, 49, 50});
+    CHECK(rules.killWeakFaces == std::vector<int>{37, 38, 45});
+    CHECK(rules.killStrongFaces == std::vector<int>{47, 53});
+    CHECK(rules.killPercent == 20);
+    CHECK(rules.strongHitPoints == 100);
 }

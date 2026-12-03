@@ -3510,12 +3510,15 @@ TEST_CASE("World lets the party strike a monster within reach, which turns hosti
     const auto missed = far.world.strikeMonster(
         0, 1000, [](const mm6r::rules::Random&) { return 4; }, rules.combat, rules.characters);
     CHECK_FALSE(missed.reached);
+    CHECK_FALSE(missed.rolled);
     CHECK(far.world.monsters()[0].hitPoints == 10);
 
     WanderingWorld w({300, 0, 0}, 0);
     const auto blow = strikeUntilHit(w, 4);
     CHECK(blow.reached);
     REQUIRE(blow.hit);
+    CHECK(blow.rolled);
+    CHECK(blow.fullHitPoints == 10);
     CHECK(blow.damage == 4);
     CHECK_FALSE(blow.killed);
     CHECK(w.world.monsters()[0].hitPoints == 6);

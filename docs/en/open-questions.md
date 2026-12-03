@@ -92,6 +92,7 @@ Format: question · what it affects · how to find out · status. A closed quest
 | The awards page: how far its arrows scroll (taken: a line) and how many lines it shows (taken 13, as many as fit; four awards measured) | 06 |
 | Which conditions keep a character from acting (taken: eradicated, stoned, dead, unconscious, asleep, paralyzed, `conditionsUnable`); whether afraid or insane do too — in the original: Tab with such a character | 08 |
 | The friction of objects on the ground (`frictionFramesPerSecond` of `objects` in `rules/mm6.json`): the exe keeps 58500/65536 of the speed of an object on the ground once each frame, so a thrown item rolls farther the slower the machine; taken: as at 30 frames a second | 08 — throw an item on level ground in the original and see how far it rolls |
+| The distance band of a shot's hit roll: the exe fills the object's band (+0x54, read by FUN_00421cb0 as 2 or 3 for a harder roll) with the low byte of the distance at the launch (FUN_004046f0), so a harder roll comes at random in about 2 of 256 shots; taken: the plain roll always, as a bug of the exe. What the bands were meant to be (MM7 counts them by distance) is open | 08 |
 
 ## Enhanced mode (resolved in M12, recorded as ADRs)
 

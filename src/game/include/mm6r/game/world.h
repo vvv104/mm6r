@@ -398,7 +398,9 @@ public:
         bool hit = false;
         int damage = 0; // what got through its resistance
         bool killed = false;
-        int experience = 0; // the monster's, shared by the characters
+        int experience = 0;    // the monster's, shared by the characters
+        bool rolled = false;   // the hit was rolled (not missed for the striker's condition)
+        int fullHitPoints = 0; // the monster's kind's (MONSTERS.TXT), for the face of a kill
     };
     // The selected character strikes the monster at `index` hand to hand
     // (read from the exe): if it is within the reach of `combat` (less its

@@ -49,6 +49,19 @@ struct PortraitRules {
     int lackSkillFace = 0;
     // Gold put in the bank: one of these (read from the exe).
     std::vector<int> depositFaces;
+    // The striker's face after a blow (read from the exe, reactions 0x33,
+    // 0x34, 1 and 2 of FUN_00488ca0; one of each list): hand to hand a hit
+    // makes one of `hitFaces`, a miss or a blow that does nothing one of
+    // `missFaces`; a kill, hand to hand or shot, in `killPercent` of a
+    // hundred one of `killWeakFaces` (the monster's full hit points below
+    // `strongHitPoints`) or `killStrongFaces`, else hand to hand a hit's.
+    // A shot that misses, or a miss for the striker's condition, makes none.
+    std::vector<int> hitFaces;
+    std::vector<int> missFaces;
+    std::vector<int> killWeakFaces;
+    std::vector<int> killStrongFaces;
+    int killPercent = 0;
+    int strongHitPoints = 0;
 };
 
 // A character's face: its expression, how long it has shown and is to.

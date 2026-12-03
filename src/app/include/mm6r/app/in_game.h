@@ -758,6 +758,11 @@ private:
     void hurtFace(std::size_t character);
     // `character` makes the face `expression` (0: none), as the faces allow.
     void reactFace(std::size_t character, int expression);
+    // `character`'s face after its blow, hand to hand (`melee`) or shot
+    // (rules::PortraitRules::hitFaces and on).
+    void reactToBlow(std::size_t character, const game::World::Blow& blow, bool melee);
+    // `character` makes one of `faces`, if there are any.
+    void reactOneOf(std::size_t character, const std::vector<int>& faces);
     bool handleBook(const platform::Event& event);
     // What the page of time shows now.
     [[nodiscard]] BookWindow::TimePage timePage() const;

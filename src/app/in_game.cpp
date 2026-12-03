@@ -2490,6 +2490,28 @@ void InGame::sleepParty(bool asleep) {
     }
 }
 
+void InGame::reactOneOf(std::size_t character, const std::vector<int>& faces) {
+    if (!faces.empty()) {
+        reactFace(character,
+                  faces[std::uniform_int_distribution<std::size_t>(0, faces.size() - 1)(m_faceRandom)]);
+    }
+}
+
+void InGame::reactToBlow(std::size_t character, const game::World::Blow& blow, bool melee) {
+    if (!blow.rolled) {
+        return;
+    }
+    constexpr int kHundred = 100;
+    if (blow.killed &&
+        std::uniform_int_distribution<int>(0, kHundred - 1)(m_faceRandom) < m_portraits.killPercent) {
+        reactOneOf(character, blow.fullHitPoints < m_portraits.strongHitPoints ? m_portraits.killWeakFaces
+                                                                               : m_portraits.killStrongFaces);
+    } else if (melee) {
+        reactOneOf(character, blow.killed || (blow.hit && blow.damage > 0) ? m_portraits.hitFaces
+                                                                           : m_portraits.missFaces);
+    }
+}
+
 void InGame::reactSelected(int expression) {
     reactFace(m_world.selected(), expression);
 }
@@ -3157,6 +3179,9 @@ void InGame::attackMonster(std::optional<std::size_t> index, std::string_view na
     auto& striker = characters[selected];
     if (blow.hit) {
         sayBlow(striker, name, blow);
+    }
+    if (blow.reached) {
+        reactToBlow(selected, blow, true);
     }
     // Too far for a blow: a bow shoots at it (read from the exe); without
     // one the blow falls on the air.
@@ -5568,6 +5593,9 @@ core::Result<void> InGame::update(float seconds) {
         const auto monsters = m_world.monsters();
         if (shot.blow.hit && shot.shooter < characters.size() && shot.monster < monsters.size()) {
             sayBlow(characters[shot.shooter], monsters[shot.monster].name, shot.blow);
+        }
+        if (shot.shooter < characters.size()) {
+            reactToBlow(shot.shooter, shot.blow, false);
         }
     }
     if (auto harmed = stepHarm(); !harmed) {

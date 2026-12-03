@@ -1353,6 +1353,8 @@ World::Blow World::blowAt(std::size_t index, std::size_t striker, int attack,
         return blow;
     }
     act.woken = true;
+    blow.rolled = true;
+    blow.fullHitPoints = kind->hitPoints;
     if (!hits(kind->armorClass, attack, combat, random)) {
         return blow;
     }
