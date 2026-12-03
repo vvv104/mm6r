@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <string_view>
 #include <utility>
 
@@ -376,8 +377,18 @@ void MapView::draw(const Camera& camera, IVec2 viewport, double seconds, float h
 }
 
 void MapView::setObjects(std::span<const assets::ObjectSprite> objects) {
-    m_objects = assets::buildObjectSprites(objects, m_catalog->objects(), m_catalog->frames(),
-                                           m_indoor ? &*m_indoor : nullptr);
+    auto built = assets::buildObjectSprites(objects, m_catalog->objects(), m_catalog->frames(),
+                                            m_indoor ? &*m_indoor : nullptr);
+    // The same objects moved (missiles in flight, each step): they alone
+    // change, at the end of the draw list, its pictures already loaded.
+    const auto frame = &assets::SpritePlacement::firstFrame;
+    if (built.size() == m_objects.size() && m_drawList.size() >= built.size() &&
+        std::ranges::equal(built, m_objects, {}, frame, frame)) {
+        m_objects = std::move(built);
+        std::ranges::copy(m_objects, m_drawList.end() - static_cast<std::ptrdiff_t>(m_objects.size()));
+        return;
+    }
+    m_objects = std::move(built);
     makeDrawList();
     if (m_billboards) {
         m_billboards->preload(m_objects, m_catalog->frames());

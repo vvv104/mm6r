@@ -119,6 +119,7 @@ std::vector<SpritePlacement> buildObjectSprites(std::span<const ObjectSprite> ob
         SpritePlacement sprite;
         sprite.kind = SpritePlacement::Kind::Object;
         sprite.position = object.position;
+        sprite.yaw = object.yaw;
         sprite.firstFrame = desc->spriteFrame;
         sprite.sector = object.sector;
         sprite.darkness = indoor != nullptr ? darknessOf(*indoor, object.sector) : 0.0f;

@@ -144,7 +144,7 @@ TEST_CASE("buildObjectSprites places the items on the ground with the sprites of
     map.sectors.resize(3);
     map.sectors[2].darkness = 9;
     const std::vector<mm6r::assets::ObjectSprite> objects{
-        {.position = Vec3(1.0f, 2.0f, 3.0f), .kind = 70, .sector = 2},
+        {.position = Vec3(1.0f, 2.0f, 3.0f), .kind = 70, .sector = 2, .yaw = 1.5f},
         {.position = Vec3(0.0f), .kind = 71, .sector = 0}, // its frame is past the table
         {.position = Vec3(0.0f), .kind = 5, .sector = 0},  // no such kind
     };
@@ -153,6 +153,7 @@ TEST_CASE("buildObjectSprites places the items on the ground with the sprites of
     CHECK(indoor[0].kind == SpritePlacement::Kind::Object);
     CHECK(indoor[0].position == Vec3(1.0f, 2.0f, 3.0f));
     CHECK(indoor[0].firstFrame == 2);
+    CHECK(indoor[0].yaw == doctest::Approx(1.5f));
     CHECK(indoor[0].sector == 2);
     CHECK(indoor[0].darkness == doctest::Approx(9.0f));
     const auto outdoor = mm6r::assets::buildObjectSprites(objects, kinds.value(), t.frames, nullptr);

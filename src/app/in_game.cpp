@@ -3034,11 +3034,16 @@ void InGame::showGround() {
         }
         objects.push_back({.position = item.position, .kind = item.kind, .sector = sector});
     }
-    // What monsters shoot and cast, flying or bursting.
+    // What monsters and the party shoot and cast, flying or bursting: a
+    // flying one faces where it flies, its picture of eight chosen by that
+    // against the eye as the exe does (FUN_00433e40).
     for (const auto& missile : m_world.missiles()) {
         const auto sector =
             indoor != nullptr ? render::findSector(indoor->geometry, missile.position).value_or(0) : 0;
-        objects.push_back({.position = missile.position, .kind = missile.kind, .sector = sector});
+        const float yaw = missile.velocity.x != 0.0f || missile.velocity.y != 0.0f
+                              ? std::atan2(missile.velocity.y, missile.velocity.x)
+                              : 0.0f;
+        objects.push_back({.position = missile.position, .kind = missile.kind, .sector = sector, .yaw = yaw});
     }
     m_view->setObjects(objects);
     m_shownGround = m_world.groundChanges();

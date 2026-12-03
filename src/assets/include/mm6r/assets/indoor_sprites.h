@@ -77,6 +77,7 @@ struct ObjectSprite {
     Vec3 position{0.0f};
     std::uint16_t kind = 0;
     std::size_t sector = 0;
+    float yaw = 0.0f; // the way it faces (a missile: where it flies), radians as SpritePlacement's
 };
 
 // The objects with the sprite groups of their kinds; those whose kind is not
