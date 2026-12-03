@@ -28,7 +28,7 @@ Full description: `docs/en/00-vision.md`. Work order: `docs/en/09-roadmap.md`.
 - The game UI is multilingual. The reference is the English version of the original game. Game texts come from the player's data; our own UI strings come only from keys in `lang/<language>.json` (base: `lang/en.json`) — never hard-coded. Localization itself is deferred to milestone M13.
 - **Never commit to `main` or push without the user's permission.** Commits
   to a feature branch are allowed. CI gates every merge and release:
-  PR green (all platform jobs) → merge → `main` green → only then a tag;
+  PR green (all platform jobs) → merge (always "Rebase and merge": `main` stays one line, no merge commits) → `main` green → only then a tag;
   the rest of the release is `docs/en/release.md`, and it is finished, not started.
 - **TDD**: interface, then tests, then code; run tests at each stage.
 - **Revert failed attempts**: no dead code from approaches that did not work.
