@@ -69,6 +69,7 @@ Result<CombatRules> parseCombat(std::string_view json, std::string_view source,
     std::string weak;
     std::string tripleMastery;
     std::string moreArrowsMastery;
+    std::string nextTie;
     const auto recovery = entry->find("recovery");
     const auto ease = entry->find("armorEase");
     const auto quicker = entry->find("quickerSkills");
@@ -91,14 +92,15 @@ Result<CombatRules> parseCombat(std::string_view json, std::string_view source,
         !number("arrow", out.arrow) || !number("arrowHeight", out.arrowHeight) ||
         !number("aimHeight", out.aimHeight) || !number("arrowRise", out.arrowRise) ||
         !text("moreArrowsSkill", out.moreArrowsSkill) || !text("moreArrowsMastery", moreArrowsMastery) ||
-        !number("moreArrows", out.moreArrows) || !number("aimReach", out.aimReach)) {
+        !number("moreArrows", out.moreArrows) || !number("aimReach", out.aimReach) ||
+        !text("nextTieBonus", nextTie)) {
         return makeError(
             "meleeReach, hitBase, hitSpread, attackTimes, resistBase, immune, halvings, recovery, "
             "unarmed, armorEase (3), quickerSkills, leastRecovery, recoveryScale, missCondition, "
             "missPercent, weakCondition, tripleSkill, tripleMastery, triplePercent, tripleTimes, "
             "sharerBlockers, learningSkill, learningBase, searchReach, treasureKinds, bodyStays, arrow, "
-            "arrowHeight, aimHeight, arrowRise, moreArrowsSkill, moreArrowsMastery, moreArrows and aimReach "
-            "are required",
+            "arrowHeight, aimHeight, arrowRise, moreArrowsSkill, moreArrowsMastery, moreArrows, aimReach and "
+            "nextTieBonus are required",
             where);
     }
     for (const auto& [skill, ticks] : recovery->items()) {
@@ -143,6 +145,11 @@ Result<CombatRules> parseCombat(std::string_view json, std::string_view source,
     }
     out.tripleMastery = *mastery;
     out.moreArrowsMastery = *arrowsMastery;
+    const auto tie = statisticOf(nextTie);
+    if (!tie) {
+        return makeError("nextTieBonus is a statistic key", where);
+    }
+    out.nextTieBonus = *tie;
     return out;
 }
 

@@ -87,6 +87,9 @@ struct CombatRules {
     // The attack key strikes at the monster the pointer is on, else at the
     // nearest seen in the view no deeper than `aimReach`.
     float aimReach = 0.0f;
+    // Who acts next when all those ready have acted this round: the one with
+    // the highest bonus to this statistic (rules::nextToAct).
+    Statistic nextTieBonus = Statistic::Might;
 };
 
 // The `combat` object of `json`, condition and skill keys by `characters`;

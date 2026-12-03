@@ -600,6 +600,7 @@ private:
     std::string m_characterPage = "stats"; // the page it was left at, out of shops                       // C
                                            // opens it, Escape closes it
     std::size_t m_character = 0;           // the character it shows
+    std::vector<bool> m_acted;             // who acted this round (rules::nextToAct)
 
     std::unique_ptr<TitleScreens> m_title; // the screens before the game, until one is left
     std::optional<TitleLayout> m_titleLayout;
@@ -796,6 +797,8 @@ private:
     void attackKey();
     // The monsters or the decorations as drawn now, by index.
     [[nodiscard]] std::map<std::size_t, game::World::Extent> drawn(assets::SpritePlacement::Kind kind) const;
+    // Selects who acts next (rules::nextToAct), none when none is ready.
+    void selectNext();
     // Says what a blow of `striker`'s did to the monster `name`.
     void sayBlow(const rules::Character& striker, std::string_view name, const game::World::Blow& blow);
     // Searches the dead monster at `index` of the map if it is near and says

@@ -336,6 +336,35 @@ std::optional<std::size_t> nextReady(std::span<const Character> characters, cons
     return std::nullopt;
 }
 
+std::optional<std::size_t> nextToAct(std::span<const Character> characters, const CharacterRules& rules,
+                                     Statistic tie, std::vector<bool>& acted) {
+    acted.resize(characters.size());
+    std::optional<std::size_t> picked;
+    for (std::size_t i = 0; i < characters.size(); ++i) {
+        if (!canAct(characters[i], rules)) {
+            acted[i] = true;
+        } else if (characters[i].recovery <= 0 && !acted[i]) {
+            acted[i] = true;
+            picked = i;
+            break;
+        }
+    }
+    if (std::ranges::all_of(acted, [](bool one) { return one; })) {
+        acted.assign(characters.size(), false);
+    }
+    if (picked) {
+        return picked;
+    }
+    const auto at = static_cast<std::size_t>(tie);
+    for (std::size_t i = 0; i < characters.size(); ++i) {
+        if (ready(characters[i], rules) && (!picked || characters[i].statisticBonuses.at(at) >
+                                                           characters[*picked].statisticBonuses.at(at))) {
+            picked = i;
+        }
+    }
+    return picked;
+}
+
 namespace {
 
 // The skill word of an item in lower case (ITEMS.TXT's skill group).

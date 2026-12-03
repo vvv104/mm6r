@@ -857,9 +857,12 @@ void InGame::drawParty(IVec2 viewport) {
         }
     }
     const ui::Bindings bindings =
-        [hud, party = ui::partyBindings(m_characterRules, m_maps->items(), m_world.roster(), m_creationRules,
-                                        m_character, m_world.clock().date().year, partyBonuses())](
-            std::string_view path) -> std::optional<std::string> {
+        [hud,
+         party = ui::partyBindings(
+             m_characterRules, m_maps->items(), m_world.roster(), m_creationRules,
+             m_world.noneSelected() && !m_characterOpen ? m_world.roster().characters.size() : m_character,
+             m_world.clock().date().year,
+             partyBonuses())](std::string_view path) -> std::optional<std::string> {
         if (const auto found = hud->find(path); found != hud->end()) {
             return found->second;
         }
@@ -3161,9 +3164,18 @@ void InGame::attackMonster(std::optional<std::size_t> index, std::string_view na
         striker.recovery =
             rules::meleeRecovery(m_characterRules, m_combat, m_maps->items(), striker, effects);
     }
-    if (const auto next = rules::nextReady(characters, m_characterRules, selected)) {
+    // The one who acted is followed by the next (read from the exe, FUN_00482c80).
+    selectNext();
+}
+
+void InGame::selectNext() {
+    const auto next =
+        rules::nextToAct(m_world.roster().characters, m_characterRules, m_combat.nextTieBonus, m_acted);
+    if (next) {
         m_world.select(*next);
         m_character = *next;
+    } else {
+        m_world.selectNone();
     }
 }
 
@@ -5049,11 +5061,13 @@ bool InGame::handleEvent(const platform::Event& event) {
         openRest();
         return true;
     }
-    // Tab selects the next character who can act, out in the world, in a
-    // house (who buys) and at a chest (who takes).
+    // Tab selects the next character who is ready to act (can act and is
+    // not recovering; from the first with none selected), out in the world,
+    // in a house (who buys) and at a chest (who takes).
     if (m_controls.keys().nextCharacter.pressedBy(event)) {
-        if (const auto next =
-                rules::nextAble(m_world.roster().characters, m_characterRules, m_world.selected())) {
+        const auto& characters = m_world.roster().characters;
+        const auto from = m_world.noneSelected() ? characters.size() - 1 : m_world.selected();
+        if (const auto next = rules::nextReady(characters, m_characterRules, from)) {
             m_world.select(*next);
             m_character = *next; // the ring and the window follow, as a click on the face
         }
@@ -5502,6 +5516,12 @@ core::Result<void> InGame::update(float seconds) {
             m_world.step(inside ? game::MotionInput{} : m_controls.motion(), m_movement, m_clock.seconds());
         if (!stepped) {
             return stepped.error();
+        }
+        // None selected: the first ready again is (read from the exe).
+        if (m_world.noneSelected() &&
+            std::ranges::any_of(m_world.roster().characters,
+                                [this](const auto& one) { return rules::ready(one, m_characterRules); })) {
+            selectNext();
         }
         // A fall from high enough hurts everyone: a part of their full HP
         // for each 256 units, a harm no resistance takes (read from the exe).

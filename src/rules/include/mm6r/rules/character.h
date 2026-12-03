@@ -166,6 +166,16 @@ struct PartyBonuses {
 // Whether `character` can act and is not recovering from an attack.
 [[nodiscard]] bool ready(const Character& character, const CharacterRules& rules);
 
+// Who acts next, as the exe (FUN_00487780): the first, left to right, who
+// is ready and has not acted this round (`acted`, by character, kept between
+// calls: those who cannot act count as having acted, and when all have, a
+// round begins anew); the one picked so is marked. With none such, of those
+// ready the one with the highest bonus to `tie` (the first of equals); none
+// when none is ready.
+[[nodiscard]] std::optional<std::size_t> nextToAct(std::span<const Character> characters,
+                                                   const CharacterRules& rules, Statistic tie,
+                                                   std::vector<bool>& acted);
+
 // The next of `characters` after `from` that is ready, as nextAble; nullopt if none is.
 [[nodiscard]] std::optional<std::size_t> nextReady(std::span<const Character> characters,
                                                    const CharacterRules& rules, std::size_t from);

@@ -350,6 +350,37 @@ TEST_CASE("Tab's order: the next who can act, left to right and round again") {
     CHECK_FALSE(mm6r::rules::nextAble(party, rules, 3).has_value());
 }
 
+TEST_CASE("Who acts next: the first ready who has not acted this round, as the exe") {
+    const auto loaded = mm6r::rules::loadCharacterRules(std::filesystem::path(MM6R_RULES_DIR) / "mm6.json");
+    REQUIRE(loaded.ok());
+    const auto& rules = loaded.value();
+    const auto accuracy = Statistic::Accuracy;
+    std::vector<mm6r::rules::Character> party(4);
+    std::vector<bool> acted;
+    using mm6r::rules::nextToAct;
+    // A round: each once, left to right.
+    CHECK(nextToAct(party, rules, accuracy, acted) == 0);
+    CHECK(nextToAct(party, rules, accuracy, acted) == 1);
+    // The third recovering: the fourth, then the third when it is ready.
+    party[2].recovery = 50;
+    CHECK(nextToAct(party, rules, accuracy, acted) == 3);
+    party[2].recovery = 0;
+    CHECK(nextToAct(party, rules, accuracy, acted) == 2);
+    // All four have acted: a new round from the first.
+    CHECK(nextToAct(party, rules, accuracy, acted) == 0);
+    // The rest recovering, the first ready again although it acted this
+    // round: of those ready the highest bonus to accuracy.
+    party[1].recovery = party[2].recovery = party[3].recovery = 50;
+    CHECK(nextToAct(party, rules, accuracy, acted) == 0);
+    party[3].recovery = 0;
+    party[3].statisticBonuses[static_cast<std::size_t>(accuracy)] = 2;
+    CHECK(nextToAct(party, rules, accuracy, acted) == 3); // it has not acted this round
+    CHECK(nextToAct(party, rules, accuracy, acted) == 3); // the higher bonus of the two ready
+    // None ready: none.
+    party[0].recovery = party[3].recovery = 50;
+    CHECK_FALSE(nextToAct(party, rules, accuracy, acted).has_value());
+}
+
 TEST_CASE("collectEffects: what the exe does, read from it (ADR-0013)") {
     const auto rules = mm6Rules();
     const auto items = testItems();

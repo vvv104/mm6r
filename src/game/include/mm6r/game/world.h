@@ -473,8 +473,15 @@ public:
     void setChestRules(const rules::ChestRules& rules) { m_chestRules = rules; }
     void setTreasureGold(const rules::TreasureGold& gold) { m_treasureGold = gold; }
     // The character the party acts through (0 to 3).
-    void select(std::size_t character) noexcept { m_selected = character; }
+    void select(std::size_t character) noexcept {
+        m_selected = character;
+        m_noneSelected = false;
+    }
     [[nodiscard]] std::size_t selected() const noexcept { return m_selected; }
+    // None selected, as the exe while none is ready to act (selected() keeps
+    // the last one, for the houses and the windows).
+    void selectNone() noexcept { m_noneSelected = true; }
+    [[nodiscard]] bool noneSelected() const noexcept { return m_noneSelected; }
     // Puts `item` into a bag, the selected character's first, else into the hand.
     void putAway(const rules::CharacterItem& item) { stow(item); }
     // Whether the party carries an item of `number`: in a bag, worn, in the hand or in `bag()`.
@@ -895,6 +902,7 @@ private:
     rules::TreasureGold m_treasureGold;
     ItemShapes m_itemShapes;
     std::size_t m_selected = 0;
+    bool m_noneSelected = false;
     std::mt19937 m_random;
     std::set<std::int32_t> m_questBits;
     std::set<std::int32_t> m_autonotes;

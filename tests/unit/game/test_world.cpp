@@ -3687,6 +3687,7 @@ TEST_CASE("World lets the trigger held search the dead one after another, a body
 TEST_CASE("World finds the nearest monster standing in the view for the attack key, as the exe") {
     const auto& rules = mm6Ruleset();
     CHECK(rules.combat.aimReach == doctest::Approx(5120.0f));
+    CHECK(rules.combat.nextTieBonus == mm6r::rules::Statistic::Accuracy);
     // A peaceful one at 300 and another at 1000, east of the party.
     WanderingWorld w(
         {300, 0, 0}, 0, {}, [](mm6r::data::OdmMap& land) { land.spawns[1].position = {1000, 0, 0}; }, 2);
