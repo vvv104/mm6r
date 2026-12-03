@@ -224,12 +224,14 @@ public:
         float down = 1.0f;
         std::function<std::optional<Extent>(std::size_t)> monsterPicture{};
         std::function<std::optional<Extent>(std::size_t)> decorationPicture{};
+        // Searches the dead monster of that index; true when it did.
+        std::function<bool(std::size_t)> searchDead{};
     };
     // The trigger, as the exe's (FUN_0045c180): of what is seen in the box
     // of `view` (some of it there, nothing hiding it from the eye, one ray
     // each, the nearest first) no deeper than `reach` along the view, it
     // acts on the least deep: an item on the ground picked up, a person of
-    // the street talked to, a decoration's event or content, a clickable
+    // the street talked to, a dead monster searched, a decoration's event or content, a clickable
     // face's event (a door, a chest, a house). The pointer does not matter.
     // False when there is none.
     bool actNearest(const TriggerView& view, float reach, Nearest what = Nearest::Anything);
@@ -1012,6 +1014,8 @@ private:
     [[nodiscard]] const data::MonsterKind* kindOf(const data::DlvMonster& monster) const;
     // Whether monster `index` is gone from the map (taken by an event, removed).
     [[nodiscard]] bool monsterGone(std::size_t index) const;
+    // Whether monster `index` lies dead here, not yet searched away.
+    [[nodiscard]] bool deadHere(std::size_t index) const;
     // The monsters as the collider's movers, as they stand now.
     void setMovers();
     // How high over their feet the party and a monster see from (read from the exe).

@@ -3623,6 +3623,31 @@ TEST_CASE("World lets the party search a dead monster near it: its gold, and the
     CHECK_FALSE(w.world.searchMonster(0, rules.combat).searched);
 }
 
+TEST_CASE("World lets the party walk through the dead and search them with the trigger, as the exe") {
+    const auto& rules = mm6Ruleset();
+    WanderingWorld w({300, 0, 0}, 4, {}, {}, 1, "0", "3D1");
+    // Alive it stands in the way.
+    REQUIRE(w.world.collider().movers().size() == 1);
+    // The trigger leaves a monster alive be.
+    std::vector<std::size_t> searched;
+    const World::TriggerView east{
+        .eye = {0.0f, 0.0f, 100.0f}, .forward = {1.0f, 0.0f, 0.0f}, .searchDead = [&](std::size_t m) {
+            searched.push_back(m);
+            return w.world.searchMonster(m, rules.combat).searched;
+        }};
+    w.world.placeParty({.position = {0.0f, 0.0f, 0.0f}});
+    CHECK_FALSE(w.world.actNearest(east, 512.0f));
+    CHECK(searched.empty());
+    killMonster(w);
+    CHECK(w.world.collider().movers().empty());
+    // Dead, the trigger searches it.
+    w.world.placeParty({.position = {0.0f, 0.0f, 0.0f}});
+    CHECK(w.world.actNearest(east, 512.0f));
+    CHECK(searched == std::vector<std::size_t>{0});
+    CHECK(w.world.monsterActs()[0].state == mm6r::game::MonsterState::Removed);
+    CHECK_FALSE(w.world.actNearest(east, 512.0f));
+}
+
 TEST_CASE("World gives the item a dead monster carries when searched") {
     const auto& rules = mm6Ruleset();
     WanderingWorld w({300, 0, 0}, 4, {}, {}, 1, "0", "0", 77);

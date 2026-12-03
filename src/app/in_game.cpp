@@ -5392,7 +5392,7 @@ core::Result<void> InGame::update(float seconds) {
         bool taken = talked || attacked || searched;
         if (before && sprite->sprite->kind == assets::SpritePlacement::Kind::Decoration) {
             taken = m_world.actOnDecoration(sprite->sprite->decoration, sprite->distance, m_movement.reach);
-        } else if (!talked) {
+        } else if (!taken) {
             taken = m_world.act(m_camera.position, direction, m_movement.reach);
         }
         // With an item in the hand a click that does nothing else throws it
@@ -5448,7 +5448,8 @@ core::Result<void> InGame::update(float seconds) {
                                             .up = kHalfBox / kHalfHeight * up,
                                             .down = up,
                                             .monsterPicture = lookUp(monsters),
-                                            .decorationPicture = lookUp(decorations)};
+                                            .decorationPicture = lookUp(decorations),
+                                            .searchDead = [this](std::size_t m) { return searchMonster(m); }};
         (void)m_world.actNearest(view, m_movement.reach,
                                  triggered ? game::World::Nearest::Anything : game::World::Nearest::Items);
     }

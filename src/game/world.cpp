@@ -1117,6 +1117,7 @@ void World::placeMonsters(bool fresh) {
             m_acts[i].state = MonsterState::Dead;
         }
     }
+    setMovers();
 }
 
 namespace {
@@ -1161,6 +1162,10 @@ std::size_t moveOf(std::string_view move) {
 
 const data::MonsterKind* World::kindOf(const data::DlvMonster& monster) const {
     return m_spawn && m_spawn->kinds != nullptr ? m_spawn->kinds->byNumber(monster.kind) : nullptr;
+}
+
+bool World::deadHere(std::size_t index) const {
+    return !monsterGone(index) && index < m_acts.size() && m_acts[index].state == MonsterState::Dead;
 }
 
 bool World::monsterGone(std::size_t index) const {
@@ -1363,6 +1368,7 @@ World::Blow World::blowAt(std::size_t index, std::size_t striker, int attack,
                .length = m_poseLength ? m_poseLength(monster.kind, data::MonsterPose::Dying) : 0,
                .woken = true,
                .recovery = 0};
+        setMovers(); // the dying no longer stand in the way
         shareExperience(kind->experience, combat, characters);
         return blow;
     }
@@ -1778,7 +1784,11 @@ void World::setMovers() {
         const auto* land = outdoor();
         for (std::size_t i = 0; i < here->size(); ++i) {
             const auto& monster = (*here)[i];
-            if (monster.radius == 0 || monsterGone(i)) {
+            // The dying and the dead are walked through (read from the exe,
+            // FUN_0045ee00).
+            const auto state = i < m_acts.size() ? m_acts[i].state : MonsterState::Standing;
+            if (monster.radius == 0 || monsterGone(i) || state == MonsterState::Dying ||
+                state == MonsterState::Dead) {
                 continue;
             }
             Vec3 base = placeOf(monster);
@@ -2015,11 +2025,12 @@ bool World::actNearest(const TriggerView& view, float reach, Nearest what) {
         offer(middle, middle, radius, half, Kind::Item, i, 0);
     }
     if (what == Nearest::Anything) {
-        // The people of the street, each a column of its radius and height.
+        // The people of the street and the dead (searched, read from the exe:
+        // FUN_0045b8a0), each a column of its radius and height.
         const auto standingMonsters = monsters();
         for (std::size_t m = 0; m < standingMonsters.size(); ++m) {
             const auto& monster = standingMonsters[m];
-            if (streetPerson(m) == nullptr) {
+            if (streetPerson(m) == nullptr && !deadHere(m)) {
                 continue;
             }
             const auto half = static_cast<float>(monster.height) / 2.0f;
@@ -2165,6 +2176,12 @@ bool World::actNearest(const TriggerView& view, float reach, Nearest what) {
             return true;
         }
         case Kind::Monster:
+            if (deadHere(candidate.index)) {
+                if (view.searchDead && view.searchDead(candidate.index)) {
+                    return true;
+                }
+                break;
+            }
             if (talkToStreet(candidate.index)) {
                 return true;
             }
