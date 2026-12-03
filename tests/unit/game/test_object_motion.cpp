@@ -3,6 +3,7 @@
 
 #include <doctest/doctest.h>
 
+#include <array>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -41,7 +42,7 @@ TEST_CASE("a missile flies straight on without falling") {
     FlyingObject arrow{
         .position = Vec3(0.0f, 0.0f, 100.0f), .velocity = Vec3(0.0f, 600.0f, 0.0f), .bounces = false};
     const mm6r::game::Target far{.base = Vec3(0.0f, 5000.0f, 0.0f), .radius = 37.0f, .height = 192.0f};
-    CHECK(flyMissile(arrow, room(), 16.0f, 16.0f, 0.5f, far) == MissileState::Flying);
+    CHECK(flyMissile(arrow, room(), 16.0f, 16.0f, 0.5f, std::array{far}).state == MissileState::Flying);
     CHECK(arrow.position.y == doctest::Approx(300.0f));
     CHECK(arrow.position.z == doctest::Approx(100.0f));
     CHECK(arrow.velocity.z == doctest::Approx(0.0f));
@@ -52,12 +53,12 @@ TEST_CASE("a missile strikes a wall, the floor, a ceiling and its target") {
     // The wall at x = 500.
     FlyingObject east{
         .position = Vec3(400.0f, 0.0f, 100.0f), .velocity = Vec3(600.0f, 0.0f, 0.0f), .bounces = false};
-    CHECK(flyMissile(east, room(), 16.0f, 16.0f, 1.0f, far) == MissileState::Struck);
+    CHECK(flyMissile(east, room(), 16.0f, 16.0f, 1.0f, std::array{far}).state == MissileState::Struck);
     CHECK(east.position.x == doctest::Approx(500.0f).epsilon(0.02));
     // The floor.
     FlyingObject down{
         .position = Vec3(0.0f, 0.0f, 50.0f), .velocity = Vec3(0.0f, 0.0f, -600.0f), .bounces = false};
-    CHECK(flyMissile(down, room(), 16.0f, 16.0f, 1.0f, far) == MissileState::Struck);
+    CHECK(flyMissile(down, room(), 16.0f, 16.0f, 1.0f, std::array{far}).state == MissileState::Struck);
     CHECK(down.position.z <= 0.0f);
     CHECK(down.position.z > -8.0f); // within a step (half its radius)
     // A ceiling at 300.
@@ -65,17 +66,27 @@ TEST_CASE("a missile strikes a wall, the floor, a ceiling and its target") {
     low.ceiling = [](Vec3) { return std::optional<float>(300.0f); };
     FlyingObject up{
         .position = Vec3(0.0f, 0.0f, 200.0f), .velocity = Vec3(0.0f, 0.0f, 600.0f), .bounces = false};
-    CHECK(flyMissile(up, low, 16.0f, 16.0f, 1.0f, far) == MissileState::Struck);
+    CHECK(flyMissile(up, low, 16.0f, 16.0f, 1.0f, std::array{far}).state == MissileState::Struck);
     // The target, met on the way however fast the missile goes.
     const mm6r::game::Target party{.base = Vec3(0.0f, 1000.0f, 0.0f), .radius = 37.0f, .height = 192.0f};
     FlyingObject shot{
         .position = Vec3(0.0f, 0.0f, 100.0f), .velocity = Vec3(0.0f, 6000.0f, 0.0f), .bounces = false};
-    CHECK(flyMissile(shot, room(), 16.0f, 16.0f, 1.0f, party) == MissileState::StruckTarget);
+    CHECK(flyMissile(shot, room(), 16.0f, 16.0f, 1.0f, std::array{party}).state ==
+          MissileState::StruckTarget);
     CHECK(shot.position.y == doctest::Approx(1000.0f - 37.0f - 16.0f).epsilon(0.02));
     // Over its head it flies on.
     FlyingObject high{
         .position = Vec3(0.0f, 0.0f, 300.0f), .velocity = Vec3(0.0f, 600.0f, 0.0f), .bounces = false};
-    CHECK(flyMissile(high, room(), 16.0f, 16.0f, 2.0f, party) == MissileState::Flying);
+    CHECK(flyMissile(high, room(), 16.0f, 16.0f, 2.0f, std::array{party}).state == MissileState::Flying);
+    // Of many, the first met; none at all.
+    FlyingObject through{
+        .position = Vec3(0.0f, 0.0f, 100.0f), .velocity = Vec3(0.0f, 6000.0f, 0.0f), .bounces = false};
+    const auto met = flyMissile(through, room(), 16.0f, 16.0f, 1.0f, std::array{far, party});
+    CHECK(met.state == MissileState::StruckTarget);
+    CHECK(met.target == 1);
+    FlyingObject alone{
+        .position = Vec3(0.0f, 0.0f, 100.0f), .velocity = Vec3(0.0f, 600.0f, 0.0f), .bounces = false};
+    CHECK(flyMissile(alone, room(), 16.0f, 16.0f, 0.5f, {}).state == MissileState::Flying);
 }
 
 TEST_CASE("objects: the exe's gravity, friction and throw") {

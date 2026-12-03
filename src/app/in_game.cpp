@@ -3052,6 +3052,14 @@ bool InGame::fallen(std::size_t index) const {
            (acts[index].state == game::MonsterState::Dying || acts[index].state == game::MonsterState::Dead);
 }
 
+void InGame::sayBlow(const rules::Character& striker, std::string_view name, const game::World::Blow& blow) {
+    const auto& text = m_maps->text();
+    m_message = blow.killed
+                    ? ui::filledPattern(text.at(kKillText), {striker.name, std::to_string(blow.damage), name})
+                    : ui::filledPattern(text.at(kHitText), {striker.name, name, std::to_string(blow.damage)});
+    m_messageSeconds = kMessageSeconds;
+}
+
 bool InGame::searchMonster(std::size_t index) {
     const auto loot = m_world.searchMonster(index, m_combat);
     if (!loot.searched) {
@@ -3088,15 +3096,23 @@ void InGame::attackMonster(std::size_t index, std::string_view name) {
         m_combat, m_characterRules);
     auto& striker = characters[selected];
     if (blow.hit) {
-        const auto& text = m_maps->text();
-        m_message =
-            blow.killed
-                ? ui::filledPattern(text.at(kKillText), {striker.name, std::to_string(blow.damage), name})
-                : ui::filledPattern(text.at(kHitText), {striker.name, name, std::to_string(blow.damage)});
-        m_messageSeconds = kMessageSeconds;
+        sayBlow(striker, name, blow);
     }
-    // Hand to hand or on the air, it recovers (a bow's shot comes with the bows).
-    striker.recovery = rules::meleeRecovery(m_characterRules, m_combat, m_maps->items(), striker, effects);
+    // Too far for a blow: a bow shoots at it (read from the exe); without
+    // one the blow falls on the air.
+    if (!blow.reached && rules::hasBow(m_maps->items(), striker)) {
+        m_world.shoot(
+            index, m_camera.forward(), rules::arrowsOf(m_characterRules, m_combat, striker), effects.shoot,
+            [this, selected](const rules::Random& random) {
+                const auto& shooter = m_world.roster().characters.at(selected);
+                return rules::arrowDamage(m_combat, m_maps->items(), shooter, random);
+            },
+            m_combat, m_characterRules, m_movement);
+        striker.recovery = rules::shotRecovery(m_characterRules, m_combat, m_maps->items(), striker, effects);
+    } else {
+        striker.recovery =
+            rules::meleeRecovery(m_characterRules, m_combat, m_maps->items(), striker, effects);
+    }
     if (const auto next = rules::nextReady(characters, m_characterRules, selected)) {
         m_world.select(*next);
         m_character = *next;
@@ -5481,6 +5497,14 @@ core::Result<void> InGame::update(float seconds) {
                 shifts.push_back({.face = moved.face, .shift = moved.shift});
             }
             m_view->moveFaces(m_world.doors()->vertices(), m_world.doors()->movedFaces(), shifts);
+        }
+    }
+    // What the party's arrows did where they struck.
+    for (const auto& shot : m_world.takeShotBlows()) {
+        const auto& characters = m_world.roster().characters;
+        const auto monsters = m_world.monsters();
+        if (shot.blow.hit && shot.shooter < characters.size() && shot.monster < monsters.size()) {
+            sayBlow(characters[shot.shooter], monsters[shot.monster].name, shot.blow);
         }
     }
     if (auto harmed = stepHarm(); !harmed) {

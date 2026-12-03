@@ -187,6 +187,25 @@ struct PartyBonuses {
                                 const data::ItemTable& items, const Character& character,
                                 const EffectSummary& effects);
 
+// Whether `character` has a bow to shoot with (one not broken in its bow's place).
+[[nodiscard]] bool hasBow(const data::ItemTable& items, const Character& character);
+
+// The damage of an arrow of `character`'s bow, rolled (read from the exe):
+// the bow's dice and bonus alone, halved with the weak condition of
+// `combat`; 0 without a bow. A monster's resistance is not taken off.
+[[nodiscard]] int arrowDamage(const CombatRules& combat, const data::ItemTable& items,
+                              const Character& character, const Random& random);
+
+// How many arrows a shot of `character` lets fly (CombatRules::moreArrows).
+[[nodiscard]] int arrowsOf(const CharacterRules& rules, const CombatRules& combat,
+                           const Character& character);
+
+// The recovery of `character` after a shot of its bow, in ticks (read from
+// the exe): as meleeRecovery with the bow for the weapons in hand.
+[[nodiscard]] int shotRecovery(const CharacterRules& rules, const CombatRules& combat,
+                               const data::ItemTable& items, const Character& character,
+                               const EffectSummary& effects);
+
 // Whether `character` may learn the skill `key` (read from the exe): its
 // class can have it and it has it not yet.
 [[nodiscard]] bool canLearn(const Character& character, const CharacterRules& rules, std::string_view key);

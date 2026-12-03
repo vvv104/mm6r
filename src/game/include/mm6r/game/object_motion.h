@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <functional>
 #include <optional>
+#include <span>
 
 namespace mm6r::game {
 
@@ -50,14 +51,22 @@ struct Target {
 enum class MissileState : std::uint8_t {
     Flying,
     Struck,       // met a wall, a floor, a ceiling or the end of the map
-    StruckTarget, // met the target
+    StruckTarget, // met one of the targets
+};
+
+// Where a missile's flight ended: its state, and with StruckTarget the index
+// of the target met.
+struct MissileStep {
+    MissileState state = MissileState::Flying;
+    std::size_t target = 0;
 };
 
 // Moves a missile straight on by `seconds`, as the exe moves objects that do
 // not fall (dobjlist.bin's flag 0x20), in steps no longer than half its
 // radius; it stops where it strikes something (`object.position` is then
-// the place). It passes through monsters: those that launch them do.
-MissileState flyMissile(FlyingObject& object, const ObjectSurroundings& around, float height, float radius,
-                        float seconds, const Target& target);
+// the place): a wall, or the first of `targets` it meets. Nothing else
+// stops it (monsters' missiles pass through monsters).
+MissileStep flyMissile(FlyingObject& object, const ObjectSurroundings& around, float height, float radius,
+                       float seconds, std::span<const Target> targets);
 
 } // namespace mm6r::game

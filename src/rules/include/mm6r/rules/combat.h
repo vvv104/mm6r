@@ -5,6 +5,7 @@
 #include "mm6r/rules/random.h"
 
 #include <array>
+#include <cstdint>
 #include <functional>
 #include <map>
 #include <optional>
@@ -71,6 +72,18 @@ struct CombatRules {
     float searchReach = 0.0f;
     std::map<std::string, int, std::less<>> treasureKinds;
     int bodyStays = 0;
+    // A bow shoots `arrow` (a dobjlist.bin object) from `arrowHeight` of the
+    // party's height above its feet at the point `aimHeight` of the
+    // monster's height up from its feet (or straight ahead without one);
+    // with `moreArrowsSkill` at `moreArrowsMastery` it shoots `moreArrows`,
+    // each `arrowRise` above the one before.
+    std::uint16_t arrow = 0;
+    float arrowHeight = 0.0f;
+    float aimHeight = 0.0f;
+    float arrowRise = 0.0f;
+    std::string moreArrowsSkill;
+    Mastery moreArrowsMastery = Mastery::None;
+    int moreArrows = 1;
 };
 
 // The `combat` object of `json`, condition and skill keys by `characters`;

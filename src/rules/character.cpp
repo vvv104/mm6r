@@ -409,8 +409,13 @@ int meleeDamage(const CharacterRules& rules, const CombatRules& combat, const da
     return atLeast(rules.limits.minimumDamage, damage);
 }
 
-int meleeRecovery(const CharacterRules& rules, const CombatRules& combat, const data::ItemTable& items,
-                  const Character& character, const EffectSummary& effects) {
+namespace {
+
+// The recovery after an attack with the weapons of `slots` (the slowest of
+// them, else `combat.unarmed`), as meleeRecovery tells.
+int recoveryWith(const CharacterRules& rules, const CombatRules& combat, const data::ItemTable& items,
+                 const Character& character, const EffectSummary& effects,
+                 std::initializer_list<EquipmentSlot> slots) {
     const auto recoveryOf = [&](const data::Item& item) {
         const auto found = combat.recovery.find(skillWordOf(item));
         return found == combat.recovery.end() ? 0 : found->second;
@@ -422,17 +427,17 @@ int meleeRecovery(const CharacterRules& rules, const CombatRules& combat, const 
             mastery == Mastery::None ? 100 : combat.armorEase.at(static_cast<std::size_t>(mastery) - 1);
         return recoveryOf(item) * percent / 100;
     };
-    // The slowest of the hands.
+    // The slowest weapon: the first slot's sets it, the others only if slower.
     int weapon = combat.unarmed;
     const data::Item* slowest = nullptr;
-    if (const auto held = wornIn(items, character, EquipmentSlot::MainHand); held.kind != nullptr) {
-        weapon = recoveryOf(*held.kind);
-        slowest = held.kind;
-    }
-    if (const auto held = wornIn(items, character, EquipmentSlot::OffHand);
-        held.kind != nullptr && recoveryOf(*held.kind) > weapon) {
-        weapon = recoveryOf(*held.kind);
-        slowest = held.kind;
+    bool first = true;
+    for (const auto slot : slots) {
+        if (const auto held = wornIn(items, character, slot);
+            held.kind != nullptr && (first || recoveryOf(*held.kind) > weapon)) {
+            weapon = recoveryOf(*held.kind);
+            slowest = held.kind;
+        }
+        first = false;
     }
     int armor = 0;
     if (const auto worn = wornIn(items, character, EquipmentSlot::Armor); worn.kind != nullptr) {
@@ -455,6 +460,44 @@ int meleeRecovery(const CharacterRules& rules, const CombatRules& combat, const 
     const int speed = rules.effectOf(effects.statistics[static_cast<std::size_t>(Statistic::Speed)]);
     const int total = std::max(0, weapon + armor + shield - quicker - speed);
     return static_cast<int>(static_cast<float>(std::max(combat.leastRecovery, total)) * combat.recoveryScale);
+}
+
+} // namespace
+
+int meleeRecovery(const CharacterRules& rules, const CombatRules& combat, const data::ItemTable& items,
+                  const Character& character, const EffectSummary& effects) {
+    return recoveryWith(rules, combat, items, character, effects,
+                        {EquipmentSlot::MainHand, EquipmentSlot::OffHand});
+}
+
+int shotRecovery(const CharacterRules& rules, const CombatRules& combat, const data::ItemTable& items,
+                 const Character& character, const EffectSummary& effects) {
+    return recoveryWith(rules, combat, items, character, effects, {EquipmentSlot::Bow});
+}
+
+bool hasBow(const data::ItemTable& items, const Character& character) {
+    const auto bow = wornIn(items, character, EquipmentSlot::Bow);
+    return bow.kind != nullptr && useOf(*bow.kind) == ItemUse::Missile;
+}
+
+int arrowDamage(const CombatRules& combat, const data::ItemTable& items, const Character& character,
+                const Random& random) {
+    if (!hasBow(items, character)) {
+        return 0;
+    }
+    const auto* bow = wornIn(items, character, EquipmentSlot::Bow).kind;
+    int damage = roll(diceOf(bow->mod1), random) + bow->mod2;
+    if (combat.weakCondition >= 0 &&
+        character.conditions.at(static_cast<std::size_t>(combat.weakCondition)) != 0) {
+        damage /= 2;
+    }
+    return damage;
+}
+
+int arrowsOf(const CharacterRules& rules, const CombatRules& combat, const Character& character) {
+    return knownSkill(rules, character, combat.moreArrowsSkill).mastery >= combat.moreArrowsMastery
+               ? combat.moreArrows
+               : 1;
 }
 
 bool canLearn(const Character& character, const CharacterRules& rules, std::string_view key) {

@@ -68,6 +68,7 @@ Result<CombatRules> parseCombat(std::string_view json, std::string_view source,
     std::string miss;
     std::string weak;
     std::string tripleMastery;
+    std::string moreArrowsMastery;
     const auto recovery = entry->find("recovery");
     const auto ease = entry->find("armorEase");
     const auto quicker = entry->find("quickerSkills");
@@ -86,12 +87,17 @@ Result<CombatRules> parseCombat(std::string_view json, std::string_view source,
         ease == entry->end() || !ease->is_array() || ease->size() != out.armorEase.size() ||
         quicker == entry->end() || !quicker->is_array() || blockers == entry->end() ||
         !blockers->is_array() || !number("searchReach", out.searchReach) ||
-        !number("bodyStays", out.bodyStays) || treasureKinds == entry->end() || !treasureKinds->is_object()) {
+        !number("bodyStays", out.bodyStays) || treasureKinds == entry->end() || !treasureKinds->is_object() ||
+        !number("arrow", out.arrow) || !number("arrowHeight", out.arrowHeight) ||
+        !number("aimHeight", out.aimHeight) || !number("arrowRise", out.arrowRise) ||
+        !text("moreArrowsSkill", out.moreArrowsSkill) || !text("moreArrowsMastery", moreArrowsMastery) ||
+        !number("moreArrows", out.moreArrows)) {
         return makeError(
             "meleeReach, hitBase, hitSpread, attackTimes, resistBase, immune, halvings, recovery, "
             "unarmed, armorEase (3), quickerSkills, leastRecovery, recoveryScale, missCondition, "
             "missPercent, weakCondition, tripleSkill, tripleMastery, triplePercent, tripleTimes, "
-            "sharerBlockers, learningSkill, learningBase, searchReach, treasureKinds and bodyStays are "
+            "sharerBlockers, learningSkill, learningBase, searchReach, treasureKinds, bodyStays, arrow, "
+            "arrowHeight, aimHeight, arrowRise, moreArrowsSkill, moreArrowsMastery and moreArrows are "
             "required",
             where);
     }
@@ -129,12 +135,14 @@ Result<CombatRules> parseCombat(std::string_view json, std::string_view source,
     out.missCondition = conditionIndex(characters, miss);
     out.weakCondition = conditionIndex(characters, weak);
     const auto mastery = masteryNamed(tripleMastery);
-    if (out.missCondition < 0 || out.weakCondition < 0 || !mastery) {
-        return makeError(
-            "missCondition and weakCondition are condition keys, tripleMastery basic, expert or master",
-            where);
+    const auto arrowsMastery = masteryNamed(moreArrowsMastery);
+    if (out.missCondition < 0 || out.weakCondition < 0 || !mastery || !arrowsMastery) {
+        return makeError("missCondition and weakCondition are condition keys, tripleMastery and "
+                         "moreArrowsMastery basic, expert or master",
+                         where);
     }
     out.tripleMastery = *mastery;
+    out.moreArrowsMastery = *arrowsMastery;
     return out;
 }
 

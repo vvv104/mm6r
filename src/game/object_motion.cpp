@@ -43,32 +43,35 @@ void slide(Vec3& velocity, Vec3 normal) {
 
 } // namespace
 
-MissileState flyMissile(FlyingObject& object, const ObjectSurroundings& around, float height, float radius,
-                        float seconds, const Target& target) {
+MissileStep flyMissile(FlyingObject& object, const ObjectSurroundings& around, float height, float radius,
+                       float seconds, std::span<const Target> targets) {
     const float step = std::max(1.0f, radius / 2.0f);
     const int steps = std::max(1, static_cast<int>(std::ceil(glm::length(object.velocity) * seconds / step)));
     const float part = seconds / static_cast<float>(steps);
     for (int i = 0; i < steps; ++i) {
         object.position += object.velocity * part;
         const Vec3 at = object.position;
-        const Vec2 off(at.x - target.base.x, at.y - target.base.y);
-        if (glm::length(off) <= target.radius + radius && at.z + height >= target.base.z &&
-            at.z <= target.base.z + target.height) {
-            return MissileState::StruckTarget;
+        for (std::size_t t = 0; t < targets.size(); ++t) {
+            const auto& target = targets[t];
+            const Vec2 off(at.x - target.base.x, at.y - target.base.y);
+            if (glm::length(off) <= target.radius + radius && at.z + height >= target.base.z &&
+                at.z <= target.base.z + target.height) {
+                return {.state = MissileState::StruckTarget, .target = t};
+            }
         }
         if (around.pushOut && glm::length(Vec2(around.pushOut(at)) - Vec2(at)) > 0.0f) {
-            return MissileState::Struck;
+            return {.state = MissileState::Struck};
         }
         const auto floor = around.ground ? around.ground(at) : std::nullopt;
         if (!floor || at.z < floor->height) {
-            return MissileState::Struck;
+            return {.state = MissileState::Struck};
         }
         if (const auto ceiling = around.ceiling ? around.ceiling(at) : std::nullopt;
             ceiling && at.z + height > *ceiling) {
-            return MissileState::Struck;
+            return {.state = MissileState::Struck};
         }
     }
-    return MissileState::Flying;
+    return {};
 }
 
 ObjectState stepObject(FlyingObject& object, const ObjectSurroundings& around, float height, float radius,

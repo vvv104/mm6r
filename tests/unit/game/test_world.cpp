@@ -3556,6 +3556,55 @@ void killMonster(WanderingWorld& w) {
 
 } // namespace
 
+TEST_CASE("World lets the party shoot arrows that fly at a monster far off and strike it, as the exe") {
+    const auto& rules = mm6Ruleset();
+    WanderingWorld w({2000, 0, 0}, 0);
+    w.world.placeParty({.position = {0.0f, 0.0f, 0.0f}});
+    int rolled = 0;
+    w.world.shoot(
+        0, Vec3(0.0f, 1.0f, 0.0f), 2, 1000,
+        [&rolled](const mm6r::rules::Random&) {
+            ++rolled;
+            return 3;
+        },
+        rules.combat, rules.characters, kMovement);
+    const auto missiles = w.world.missiles();
+    REQUIRE(missiles.size() == 2);
+    CHECK(missiles[0].kind == rules.combat.arrow);
+    CHECK(missiles[0].shot != nullptr);
+    CHECK(missiles[0].position.z == doctest::Approx(kMovement.height / 3.0f).epsilon(0.01));
+    CHECK(missiles[1].position.z - missiles[0].position.z == doctest::Approx(rules.combat.arrowRise));
+    CHECK(missiles[0].velocity.x > 0.0f);
+    CHECK(rolled == 0); // rolled where they strike
+    std::vector<World::ShotBlow> blows;
+    for (int i = 0; i < 128 && blows.size() < 2; ++i) {
+        REQUIRE(w.world.step({}, kMovement, 1.0f / 128.0f).ok());
+        for (const auto& blow : w.world.takeShotBlows()) {
+            blows.push_back(blow);
+        }
+    }
+    REQUIRE(blows.size() == 2);
+    for (const auto& blow : blows) {
+        CHECK(blow.shooter == 0);
+        CHECK(blow.monster == 0);
+        CHECK(blow.blow.hit);
+        CHECK_FALSE(blow.blow.reached);
+    }
+    CHECK(w.world.monsters()[0].hitPoints == 10 - (2 * 3));
+    CHECK(w.world.monsters()[0].hostility == 4);
+    CHECK(w.world.takeShotBlows().empty());
+    // Without a monster it flies ahead and strikes nothing.
+    w.world.shoot(
+        std::nullopt, Vec3(0.0f, -1.0f, 0.0f), 1, 1000, [](const mm6r::rules::Random&) { return 3; },
+        rules.combat, rules.characters, kMovement);
+    REQUIRE_FALSE(w.world.missiles().empty());
+    CHECK(w.world.missiles().back().velocity.y < 0.0f);
+    for (int i = 0; i < 64; ++i) {
+        REQUIRE(w.world.step({}, kMovement, 1.0f / 128.0f).ok());
+    }
+    CHECK(w.world.takeShotBlows().empty());
+}
+
 TEST_CASE("World lets the party search a dead monster near it: its gold, and the body is gone") {
     const auto& rules = mm6Ruleset();
     WanderingWorld w({300, 0, 0}, 4, {}, {}, 1, "0", "3D1");

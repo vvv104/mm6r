@@ -1299,30 +1299,48 @@ void World::actMonsters(const rules::Movement& movement, float seconds) {
 World::Blow World::strikeMonster(std::size_t index, int attack,
                                  const std::function<int(const rules::Random&)>& damage,
                                  const rules::CombatRules& combat, const rules::CharacterRules& characters) {
-    Blow blow;
     auto* here = monstersHere();
     if (here == nullptr || index >= here->size() || monsterGone(index)) {
-        return blow;
+        return {};
     }
     m_acts.resize(here->size());
+    const auto& monster = (*here)[index];
+    const auto& act = m_acts[index];
+    if (kindOf(monster) == nullptr || act.state == MonsterState::Dying || act.state == MonsterState::Dead) {
+        return {};
+    }
+    const float distance = std::max(0.0f, glm::length(m_body.placement.position - placeOf(monster)) -
+                                              static_cast<float>(monster.radius));
+    if (distance > combat.meleeReach) {
+        return {};
+    }
+    auto blow = blowAt(index, m_selected, attack, damage, combat, characters);
+    blow.reached = true;
+    return blow;
+}
+
+World::Blow World::blowAt(std::size_t index, std::size_t striker, int attack,
+                          const std::function<int(const rules::Random&)>& damage,
+                          const rules::CombatRules& combat, const rules::CharacterRules& characters) {
+    Blow blow;
+    auto* here = monstersHere();
+    if (here == nullptr || index >= here->size() || index >= m_acts.size() ||
+        striker >= m_party.characters.size()) {
+        return blow;
+    }
     auto& monster = (*here)[index];
     auto& act = m_acts[index];
     const auto* kind = kindOf(monster);
-    if (kind == nullptr || act.state == MonsterState::Dying || act.state == MonsterState::Dead) {
+    // The fallen are struck no more (a second arrow at one just killed).
+    if (kind == nullptr || monsterGone(index) || act.state == MonsterState::Dying ||
+        act.state == MonsterState::Dead) {
         return blow;
     }
     const Vec3 at = placeOf(monster);
-    const float distance =
-        std::max(0.0f, glm::length(m_body.placement.position - at) - static_cast<float>(monster.radius));
-    if (distance > combat.meleeReach) {
-        return blow;
-    }
-    blow.reached = true;
     const auto random = [this](std::size_t count) { return roll(count); };
     constexpr std::size_t kHundred = 100;
-    auto& striker = m_party.characters.at(m_selected);
-    if (combat.missCondition >= 0 &&
-        striker.conditions.at(static_cast<std::size_t>(combat.missCondition)) != 0 &&
+    const auto& who = m_party.characters[striker];
+    if (combat.missCondition >= 0 && who.conditions.at(static_cast<std::size_t>(combat.missCondition)) != 0 &&
         std::cmp_less(roll(kHundred), combat.missPercent)) {
         return blow;
     }
@@ -1480,6 +1498,44 @@ void World::launch(std::size_t index, MonsterState state, const rules::Movement&
     ++m_missileChanges;
 }
 
+void World::shoot(std::optional<std::size_t> target, Vec3 ahead, int arrows, int attack,
+                  std::function<int(const rules::Random&)> damage, const rules::CombatRules& combat,
+                  const rules::CharacterRules& characters, const rules::Movement& movement) {
+    const auto* desc = m_maps->objects().byId(combat.arrow);
+    const auto* here = monstersHere();
+    if (desc == nullptr || m_selected >= m_party.characters.size()) {
+        return;
+    }
+    const Vec3 from = m_body.placement.position + Vec3(0.0f, 0.0f, combat.arrowHeight * movement.height);
+    Vec3 way = ahead;
+    if (target && here != nullptr && *target < here->size() && !monsterGone(*target)) {
+        const auto& monster = (*here)[*target];
+        way =
+            placeOf(monster) + Vec3(0.0f, 0.0f, combat.aimHeight * static_cast<float>(monster.height)) - from;
+    }
+    if (glm::length(way) <= 0.0f) {
+        return;
+    }
+    const auto shot = std::make_shared<const Shot>(Shot{.shooter = m_selected,
+                                                        .attack = attack,
+                                                        .damage = std::move(damage),
+                                                        .combat = combat,
+                                                        .characters = &characters});
+    for (int i = 0; i < arrows; ++i) {
+        m_missiles.push_back({.kind = combat.arrow,
+                              .position = from + Vec3(0.0f, 0.0f, combat.arrowRise * static_cast<float>(i)),
+                              .velocity = glm::normalize(way) * static_cast<float>(desc->speed),
+                              .ticks = desc->lifetime,
+                              .burst = false,
+                              .shot = shot});
+    }
+    ++m_missileChanges;
+}
+
+std::vector<World::ShotBlow> World::takeShotBlows() {
+    return std::exchange(m_shotBlows, {});
+}
+
 void World::recover(float seconds) {
     constexpr double kTicksPerSecond = 128.0;
     m_recoverySeconds += static_cast<double>(seconds) * kTicksPerSecond;
@@ -1501,6 +1557,22 @@ void World::flyMissiles(const rules::Movement& movement, float seconds) {
     const auto ticks = static_cast<std::int32_t>(std::lround(seconds * kTicksPerSecond));
     const game::Target party{
         .base = m_body.placement.position, .radius = movement.radius, .height = movement.height};
+    // What the party's missiles strike: the monsters standing.
+    std::vector<game::Target> monsters;
+    std::vector<std::size_t> standing;
+    if (const auto* here = monstersHere(); here != nullptr) {
+        for (std::size_t i = 0; i < here->size() && i < m_acts.size(); ++i) {
+            const auto state = m_acts[i].state;
+            if (monsterGone(i) || state == MonsterState::Dying || state == MonsterState::Dead) {
+                continue;
+            }
+            const auto& monster = (*here)[i];
+            monsters.push_back({.base = placeOf(monster),
+                                .radius = static_cast<float>(monster.radius),
+                                .height = static_cast<float>(monster.height)});
+            standing.push_back(i);
+        }
+    }
     for (auto it = m_missiles.begin(); it != m_missiles.end();) {
         it->ticks -= std::max(1, ticks);
         const auto* desc = m_maps->objects().byId(it->kind);
@@ -1524,15 +1596,22 @@ void World::flyMissiles(const rules::Movement& movement, float seconds) {
         const auto walls = [this, radius, height](Vec3 at) {
             return m_collider.pushOut(at, radius, height, radius, false);
         };
-        const auto state =
-            flyMissile(object, {.ground = around.ground, .pushOut = walls, .ceiling = around.ceiling}, height,
-                       radius, seconds, party);
+        const auto step = flyMissile(
+            object, {.ground = around.ground, .pushOut = walls, .ceiling = around.ceiling}, height, radius,
+            seconds, it->shot ? std::span<const game::Target>(monsters) : std::span(&party, 1));
         it->position = object.position;
-        if (state == MissileState::Flying) {
+        if (step.state == MissileState::Flying) {
             ++it;
             continue;
         }
-        if (state == MissileState::StruckTarget) {
+        if (step.state == MissileState::StruckTarget && it->shot) {
+            const auto& shot = *it->shot;
+            const auto index = standing.at(step.target);
+            m_shotBlows.push_back({.shooter = shot.shooter,
+                                   .monster = index,
+                                   .blow = blowAt(index, shot.shooter, shot.attack, shot.damage, shot.combat,
+                                                  *shot.characters)});
+        } else if (step.state == MissileState::StruckTarget) {
             ++m_missilesTaken;
         }
         // Struck: the next object is its burst, if there is one.

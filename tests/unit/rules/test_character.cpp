@@ -426,3 +426,42 @@ TEST_CASE("collectEffects: an artifact worn adds and takes away by its number, r
     CHECK(broken.baseStatistics[intellect] == 13);
     CHECK(rules.itemBonuses.artifacts.size() == 28); // 401-429 but 405
 }
+
+TEST_CASE("arrowDamage: the bow's dice and bonus alone, halved when weak, as the exe") {
+    const auto rules = mm6Rules();
+    const auto items = testItems();
+    const auto combat = mm6Combat();
+    auto c = paladin(rules, {{EquipmentSlot::Bow, 3}});
+    learn(rules, c, "bow", 5, Mastery::Expert);
+    CHECK(mm6r::rules::hasBow(items, c));
+    // 4d2 + 1: the dice 1 each with rolls of 0, 2 each with rolls of 1.
+    CHECK(mm6r::rules::arrowDamage(combat, items, c, rollingEach({0, 0, 0, 0})) == 4 + 1);
+    CHECK(mm6r::rules::arrowDamage(combat, items, c, rollingEach({1, 1, 1, 1})) == 8 + 1);
+    c.conditions.at(static_cast<std::size_t>(combat.weakCondition)) = 1;
+    CHECK(mm6r::rules::arrowDamage(combat, items, c, rollingEach({1, 1, 1, 1})) == 9 / 2);
+    const auto bare = paladin(rules, {{EquipmentSlot::MainHand, 1}});
+    CHECK_FALSE(mm6r::rules::hasBow(items, bare));
+    CHECK(mm6r::rules::arrowDamage(combat, items, bare, rollingEach({1, 1})) == 0);
+}
+
+TEST_CASE("arrowsOf and shotRecovery: two arrows at Master, the bow's recovery, as the exe") {
+    const auto rules = mm6Rules();
+    const auto items = testItems();
+    const auto combat = mm6Combat();
+    const auto ticks = [](int recovery) {
+        return static_cast<int>(static_cast<float>(recovery) * 2.1333333f);
+    };
+    auto c =
+        paladin(rules, {{EquipmentSlot::Bow, 3}, {EquipmentSlot::MainHand, 9}, {EquipmentSlot::Armor, 4}});
+    learn(rules, c, "bow", 4, Mastery::Basic);
+    CHECK(mm6r::rules::arrowsOf(rules, combat, c) == 1);
+    // The bow 100 (not the knife in hand), the mail 20 at no mastery.
+    CHECK(mm6r::rules::shotRecovery(rules, combat, items, c, collectEffects(rules, items, c, kYear)) ==
+          ticks(100 + 20));
+    // At Expert less the bow's level; at Master two arrows.
+    learn(rules, c, "bow", 4, Mastery::Expert);
+    CHECK(mm6r::rules::shotRecovery(rules, combat, items, c, collectEffects(rules, items, c, kYear)) ==
+          ticks(100 + 20 - 4));
+    learn(rules, c, "bow", 4, Mastery::Master);
+    CHECK(mm6r::rules::arrowsOf(rules, combat, c) == 2);
+}
