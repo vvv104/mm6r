@@ -40,6 +40,7 @@ inline void writeThings(ByteWriter& out, const std::vector<data::DlvMonster>& mo
         };
         field(0x28, monster.hitPoints);
         field(0x34, monster.kind);
+        field(0x3E, monster.hostility);
         field(0x78, monster.radius);
         field(0x7A, monster.height);
         for (std::size_t i = 0; i < 3; ++i) {

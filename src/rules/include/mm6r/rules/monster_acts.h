@@ -40,6 +40,18 @@ namespace mm6r::rules {
 // from water onto land: it stays, turns by -`shoreTurn` (of 2048) and runs
 // for `shoreFlee` ticks.
 //
+// A monster's hostility (MONSTERS.TXT Hst) of n (1 to 3) becomes `hostile`
+// when the party comes nearer than `anger`[n]. A hostile monster nearer
+// than `attackReach` fights: hand to hand it walks straight at the party
+// for at most `chaseNear` ticks within `closeReach`, else zigzags at it
+// turned by `chaseTurn` either way for at most `chaseFar` ticks (its
+// second attack: `chaseLong` and a roll below it); within `meleeReach` it
+// strikes and cannot again for its recovery (MONSTERS.TXT Rec) times
+// `recoveryScale` ticks, standing facing the party meanwhile (that long
+// again, or `stand` and a roll below `faceSpread`). One that shoots or
+// casts circles the party meanwhile, aiming `circleTurn` aside of it, for
+// `circleTicks`. One that cannot see the party circles it `blindTicks`.
+//
 // A walking monster goes at its speed (MONSTERS.TXT), at most `fastest`
 // units a second. A walking monster's animation runs on the map's time,
 // `walkOffset` ticks further for each next monster; the others' from the
@@ -62,6 +74,20 @@ struct MonsterActRules {
     std::vector<int> waterKinds;
     int shoreTurn = 0;
     std::int32_t shoreFlee = 0;
+    std::uint8_t hostile = 0;
+    std::array<float, 4> anger{};
+    float meleeReach = 0.0f;
+    float closeReach = 0.0f;
+    float attackReach = 0.0f;
+    std::int32_t chaseNear = 0;
+    std::int32_t chaseFar = 0;
+    std::int32_t chaseLong = 1;
+    int chaseTurn = 0;
+    int circleTurn = 0;
+    std::int32_t circleTicks = 0;
+    std::int32_t blindTicks = 0;
+    float recoveryScale = 0.0f;
+    std::int32_t faceSpread = 1;
 };
 
 // The `monsterActs` object of `json`; the defaults when there is none.

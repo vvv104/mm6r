@@ -90,7 +90,11 @@
   "monsterActs": {"stand": 256, "fidgetPercent": 50, "walkOffset": 32, "nearMost": 30,
                   "nearOutdoors": 5632, "nearIndoors": 10240, "wanderRadius": [1024, 2560, 5120, 0, 10240],
                   "pausePercent": 25, "pause": 128, "pauseSpread": 128, "turnSpread": 256, "walkTicks": 32,
-                  "bump": 256, "fastest": 1000, "waterKinds": [58, 59, 60, 151, 152, 153], "shoreTurn": 32, "shoreFlee": 128},
+                  "bump": 256, "fastest": 1000, "waterKinds": [58, 59, 60, 151, 152, 153], "shoreTurn": 32, "shoreFlee": 128,
+                    "hostile": 4, "anger": [0, 307.2, 1024, 2560], "meleeReach": 307.2, "closeReach": 1024,
+                    "attackReach": 5120, "chaseNear": 32, "chaseFar": 128, "chaseLong": 256, "chaseTurn": 256,
+                    "circleTurn": 16, "circleTicks": 128, "blindTicks": 64, "recoveryScale": 2.1333333,
+                    "faceSpread": 256},
   "decorationContents": {
     "firstEvent": 400, "firstVariable": 75, "slots": 124,
     "kinds": [

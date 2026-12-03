@@ -1229,13 +1229,42 @@ void World::actMonsters(const rules::Movement& movement, float seconds) {
             }
             continue;
         }
-        // Near the party: wanders about its place (read from the exe; the
-        // hostile ones' pursuit and attacks are not made yet).
+        // Near the party (read from the exe): a hostile one at hand acts at
+        // once when it can strike, the others at the end of their action;
+        // a hostile one within reach fights, the rest wander about their
+        // place. What an attack does as it ends comes with the fights.
         act.ticks += ticks;
-        if (act.ticks < act.length) {
+        act.recovery = std::max(0, act.recovery - ticks);
+        const Vec3 at = placeOf(monster);
+        const float distance = std::max(0.0f, glm::length(party - at) - static_cast<float>(monster.radius));
+        const bool ready =
+            monster.hostility == m_actRules.hostile && readyToStrike(act, distance, m_actRules);
+        monster.hostility = angered(monster.hostility, distance, m_actRules);
+        if (!ready && act.ticks < act.length) {
             continue;
         }
-        const Vec3 at = placeOf(monster);
+        if (monster.hostility == m_actRules.hostile && distance < m_actRules.attackReach) {
+            const auto attack = chooseAttack(kind->spellPercent, kind->secondAttackPercent, random);
+            const auto shoots = [](const std::string& missile) { return !missile.empty() && missile != "0"; };
+            const bool ranged = attack == Attack::First    ? shoots(kind->attack.missile)
+                                : attack == Attack::Second ? shoots(kind->secondAttack.missile)
+                                                           : !kind->spell.empty();
+            const Foe foe{.offset = Vec2(party.x - at.x, party.y - at.y),
+                          .distance = distance,
+                          .seen = m_collider.clear(at + Vec3(0.0f, 0.0f, kEyeLift),
+                                                   party + Vec3(0.0f, 0.0f, kEyeLift))};
+            const Fighter fighter{.speed = static_cast<float>(kind->speed),
+                                  .recovery = kind->recovery,
+                                  .ranged = ranged,
+                                  .strike =
+                                      m_poseLength(monster.kind, ranged ? data::MonsterPose::RangedAttack
+                                                                        : data::MonsterPose::MeleeAttack),
+                                  .leftward = (i % 2) != 0};
+            if (const auto way = fight(act, foe, attack, fighter, m_actRules, random)) {
+                monster.yaw = static_cast<std::uint16_t>(*way);
+            }
+            continue;
+        }
         const Vec2 toStart{static_cast<float>(monster.startPosition[0]) - at.x,
                            static_cast<float>(monster.startPosition[1]) - at.y};
         const float radius = m_actRules.wanderRadius[moveOf(kind->move)];
@@ -1458,6 +1487,7 @@ void World::spawnMonsters(const data::MapStats::Map& row) {
             data::DlvMonster monster;
             monster.name = kind->name;
             monster.hitPoints = static_cast<std::int16_t>(kind->hitPoints);
+            monster.hostility = static_cast<std::uint8_t>(kind->hostility);
             monster.kind = static_cast<std::uint8_t>(index + 1);
             monster.radius = entries[index].radius;
             monster.height = entries[index].height;
@@ -2962,19 +2992,15 @@ bool World::hostileNear() const {
     if (!m_rest) {
         return false;
     }
-    // Of a monster's record (read from the exe): its hostility and its AI state.
-    constexpr std::size_t kHostility = 0x4E;
-    constexpr std::size_t kAiState = 0xB0;
     const int radius = indoor() != nullptr ? m_rest->hostileIndoors : m_rest->hostileOutdoors;
     const auto& at = m_body.placement.position;
     const auto all = monsters();
     for (std::size_t i = 0; i < all.size(); ++i) {
         const auto& monster = all[i];
-        if (m_goneMonsters.contains(i) || monster.raw[kHostility] == std::byte{0}) {
+        if (m_goneMonsters.contains(i) || monster.hostility == 0) {
             continue;
         }
-        const int state = std::to_integer<int>(monster.raw[kAiState]) |
-                          (std::to_integer<int>(monster.raw[kAiState + 1]) << 8);
+        const int state = static_cast<int>(i < m_acts.size() ? m_acts[i].state : MonsterState::Standing);
         if (std::ranges::find(m_rest->notHostileStates, state) != m_rest->notHostileStates.end()) {
             continue;
         }

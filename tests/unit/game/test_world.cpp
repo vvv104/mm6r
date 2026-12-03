@@ -3166,7 +3166,7 @@ TEST_CASE("World finds hostile monsters near the party, by the exe's length") {
     FakeMaps maps;
     mm6r::data::DlvMonster monster;
     monster.position = {2000, 0, 0};
-    monster.raw[0x4E] = std::byte{1}; // hostile
+    monster.hostility = 1;
     maps.indoorMap.state.monsters = {monster};
     World world(maps, kTravel);
     REQUIRE(world.enter("d01.blv", {}).ok());
@@ -3292,7 +3292,8 @@ struct WanderingWorld {
     bool untilWalking() {
         for (int i = 0; i < 60 * 128; ++i) {
             REQUIRE(world.step({}, kMovement, 1.0f / 128.0f).ok());
-            if (world.monsterActs()[0].state == mm6r::game::MonsterState::Tethered) {
+            const auto state = world.monsterActs()[0].state;
+            if (state == mm6r::game::MonsterState::Tethered || state == mm6r::game::MonsterState::Pursuing) {
                 return true;
             }
         }
@@ -3336,7 +3337,7 @@ TEST_CASE("World leaves a monster far from the party standing and fidgeting wher
     CHECK(w.world.monsters()[0].yaw == 1024); // turned to the party, to the west
 }
 
-TEST_CASE("World stops a peaceful monster that walks into the party to face it; a hostile one only stops") {
+TEST_CASE("World stops a peaceful monster that walks into the party to face it; a hostile one strikes") {
     for (const int hostility : {0, 4}) {
         WanderingWorld w({1000, 0, 0}, hostility);
         REQUIRE(w.untilWalking());
@@ -3351,7 +3352,8 @@ TEST_CASE("World stops a peaceful monster that walks into the party to face it; 
             CHECK(w.world.monsterActs()[0].state == mm6r::game::MonsterState::Interacting);
             CHECK(w.world.monsterActs()[0].length == 256);
         } else {
-            CHECK(w.world.monsterActs()[0].state == mm6r::game::MonsterState::Tethered);
+            CHECK(w.world.monsterActs()[0].state == mm6r::game::MonsterState::MeleeAttack);
+            CHECK(w.world.monsterActs()[0].recovery > 0);
         }
     }
 }
@@ -3394,4 +3396,33 @@ TEST_CASE("World moves monsters by steps finer than the map's whole units") {
         REQUIRE(w.world.step({}, kMovement, 1.0f / 1000.0f).ok());
     }
     CHECK(glm::length(placeOf(w.world.monsters()[0]) - before) > 10.0f);
+}
+
+TEST_CASE("World brings a hostile monster near the party at it, as the exe") {
+    WanderingWorld w({3000, 0, 0}, 4);
+    float nearest = 3000.0f;
+    bool struck = false;
+    for (int i = 0; i < 30 * 128; ++i) {
+        REQUIRE(w.world.step({}, kMovement, 1.0f / 128.0f).ok());
+        nearest = std::min(nearest, glm::length(placeOf(w.world.monsters()[0])));
+        struck = struck || w.world.monsterActs()[0].state == mm6r::game::MonsterState::MeleeAttack;
+    }
+    CHECK(nearest < 307.2f + 30.0f); // within its reach, less its radius
+    CHECK(struck);
+    // A peaceful one stays about its place.
+    WanderingWorld calm({3000, 0, 0}, 0);
+    for (int i = 0; i < 30 * 128; ++i) {
+        REQUIRE(calm.world.step({}, kMovement, 1.0f / 128.0f).ok());
+        CHECK(calm.world.monsterActs()[0].state != mm6r::game::MonsterState::MeleeAttack);
+    }
+    CHECK(glm::length(placeOf(calm.world.monsters()[0])) > 3000.0f - (3.0f * 1024.0f));
+}
+
+TEST_CASE("World turns a monster of hostility 1 hostile when the party comes close") {
+    WanderingWorld w({1000, 0, 0}, 1);
+    REQUIRE(w.world.step({}, kMovement, 1.0f / 128.0f).ok());
+    CHECK(w.world.monsters()[0].hostility == 1);
+    w.world.placeParty({.position = {800.0f, 0.0f, 0.0f}});
+    REQUIRE(w.world.step({}, kMovement, 1.0f / 128.0f).ok());
+    CHECK(w.world.monsters()[0].hostility == 4);
 }

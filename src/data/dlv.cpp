@@ -33,6 +33,7 @@ void decodeMonster(DlvMonster& monster) {
     const std::span<const std::byte> r(monster.raw);
     monster.hitPoints = fieldAt<std::int16_t>(r, 0x28);
     monster.kind = fieldAt<std::uint8_t>(r, 0x34);
+    monster.hostility = fieldAt<std::uint8_t>(r, 0x3E);
     monster.radius = fieldAt<std::uint16_t>(r, 0x78);
     monster.height = fieldAt<std::uint16_t>(r, 0x7A);
     for (std::size_t i = 0; i < 3; ++i) {

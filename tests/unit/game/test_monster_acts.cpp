@@ -39,8 +39,8 @@ TEST_CASE("poseOf draws a monster in the pose of its state as the exe does") {
     CHECK(poseOf(MonsterState::Fleeing) == MonsterPose::Walking);
     CHECK(poseOf(MonsterState::MeleeAttack) == MonsterPose::MeleeAttack);
     CHECK(poseOf(MonsterState::RangedAttack) == MonsterPose::RangedAttack);
-    CHECK(poseOf(MonsterState::FirstSpell) == MonsterPose::RangedAttack);
-    CHECK(poseOf(MonsterState::SecondSpell) == MonsterPose::RangedAttack);
+    CHECK(poseOf(MonsterState::SecondShot) == MonsterPose::RangedAttack);
+    CHECK(poseOf(MonsterState::Casting) == MonsterPose::RangedAttack);
     CHECK(poseOf(MonsterState::Stunned) == MonsterPose::Hit);
     CHECK(poseOf(MonsterState::Dying) == MonsterPose::Dying);
     CHECK(poseOf(MonsterState::Summoned) == MonsterPose::Dying);
@@ -104,6 +104,20 @@ mm6r::rules::MonsterActRules movingRules() {
     rules.walkTicks = 32;
     rules.bump = 256;
     rules.fastest = 1000.0f;
+    rules.hostile = 4;
+    rules.anger = {0.0f, 307.2f, 1024.0f, 2560.0f};
+    rules.meleeReach = 307.2f;
+    rules.closeReach = 1024.0f;
+    rules.attackReach = 5120.0f;
+    rules.chaseNear = 32;
+    rules.chaseFar = 128;
+    rules.chaseLong = 256;
+    rules.chaseTurn = 256;
+    rules.circleTurn = 16;
+    rules.circleTicks = 128;
+    rules.blindTicks = 64;
+    rules.recoveryScale = 2.0f;
+    rules.faceSpread = 256;
     return rules;
 }
 
@@ -164,4 +178,118 @@ TEST_CASE("bump stops a monster to face what it walked into; pace is its speed w
     CHECK(act.ticks == 0);
     CHECK(act.length == 256);
     CHECK(mm6r::game::pace(act, 200.0f, rules) == doctest::Approx(0.0f));
+}
+
+TEST_CASE("angered makes a monster hostile when the party comes within the reach of its hostility") {
+    using mm6r::game::angered;
+    const auto rules = movingRules();
+    CHECK(angered(1, 300.0f, rules) == 4);
+    CHECK(angered(1, 400.0f, rules) == 1);
+    CHECK(angered(2, 1000.0f, rules) == 4);
+    CHECK(angered(3, 2000.0f, rules) == 4);
+    CHECK(angered(3, 3000.0f, rules) == 3);
+    CHECK(angered(0, 10.0f, rules) == 0); // peaceful stays so
+    CHECK(angered(4, 9000.0f, rules) == 4);
+}
+
+TEST_CASE(
+    "readyToStrike: a recovered hostile monster at hand acts at once if standing, walking or fidgeting") {
+    using mm6r::game::readyToStrike;
+    const auto rules = movingRules();
+    MonsterAct act{.state = MonsterState::Pursuing, .ticks = 0, .length = 100, .woken = true, .recovery = 0};
+    CHECK(readyToStrike(act, 200.0f, rules));
+    CHECK_FALSE(readyToStrike(act, 400.0f, rules));
+    act.recovery = 5;
+    CHECK_FALSE(readyToStrike(act, 200.0f, rules));
+    act = {.state = MonsterState::MeleeAttack, .ticks = 0, .length = 100, .woken = true, .recovery = 0};
+    CHECK_FALSE(readyToStrike(act, 200.0f, rules));
+}
+
+TEST_CASE("chooseAttack takes the spell, then the second attack, by their percents") {
+    using mm6r::game::Attack;
+    using mm6r::game::chooseAttack;
+    CHECK(chooseAttack(30, 50, rollingEach({10})) == Attack::Spell);
+    CHECK(chooseAttack(30, 50, rollingEach({40, 40})) == Attack::Second);
+    CHECK(chooseAttack(30, 50, rollingEach({40, 60})) == Attack::First);
+    CHECK(chooseAttack(0, 0, rollingEach({0})) == Attack::First);
+}
+
+TEST_CASE("fight brings a monster that fights hand to hand at the party, then strikes and waits") {
+    using mm6r::game::Attack;
+    using mm6r::game::fight;
+    const auto rules = movingRules();
+    const mm6r::game::Fighter fighter{
+        .speed = 200.0f, .recovery = 100, .ranged = false, .strike = 40, .leftward = false};
+    MonsterAct act;
+
+    // Near: straight at it (north), for its time to get there, at most 32 ticks.
+    const mm6r::game::Foe near{.offset = {0.0f, 600.0f}, .distance = 500.0f, .seen = true};
+    CHECK(fight(act, near, Attack::First, fighter, rules, rollingEach({0})) == 512);
+    CHECK(act.state == MonsterState::Pursuing);
+    CHECK(act.length == 32);
+
+    // Far: zigzags, a quarter turn of 256 one way or the other, at most 128 ticks.
+    const mm6r::game::Foe far{.offset = {0.0f, 3100.0f}, .distance = 3000.0f, .seen = true};
+    CHECK(fight(act, far, Attack::First, fighter, rules, rollingEach({1})) == 768);
+    CHECK(act.length == 128);
+    CHECK(fight(act, far, Attack::First, fighter, rules, rollingEach({0})) == 256);
+    // With its second attack the time is 256 and a roll below it.
+    CHECK(fight(act, far, Attack::Second, fighter, rules, rollingEach({10, 0})) == 256);
+    CHECK(act.length == 266);
+
+    // At hand: strikes for its pose, then cannot for 100 x 2 ticks.
+    const mm6r::game::Foe close{.offset = {-100.0f, 0.0f}, .distance = 60.0f, .seen = true};
+    CHECK(fight(act, close, Attack::First, fighter, rules, rollingEach({0})) == 1024);
+    CHECK(act.state == MonsterState::MeleeAttack);
+    CHECK(act.length == 40);
+    CHECK(act.recovery == 200);
+    // Still recovering: stands facing it as long again.
+    act.recovery = 50;
+    CHECK(fight(act, close, Attack::First, fighter, rules, rollingEach({0})) == 1024);
+    CHECK(act.state == MonsterState::Standing);
+    CHECK(act.length == 100);
+
+    // Unseen at hand: circles a while instead.
+    act.recovery = 0;
+    const mm6r::game::Foe hidden{.offset = {-100.0f, 0.0f}, .distance = 60.0f, .seen = false};
+    CHECK(fight(act, hidden, Attack::First, fighter, rules, rollingEach({0})).has_value());
+    CHECK(act.state == MonsterState::Standing);
+    CHECK(act.length == 64);
+    CHECK(act.recovery == 0);
+}
+
+TEST_CASE("fight has a monster that shoots shoot, then circle the party while it recovers") {
+    using mm6r::game::Attack;
+    using mm6r::game::fight;
+    const auto rules = movingRules();
+    const mm6r::game::Fighter archer{
+        .speed = 200.0f, .recovery = 100, .ranged = true, .strike = 48, .leftward = false};
+    MonsterAct act;
+    const mm6r::game::Foe far{.offset = {1000.0f, 0.0f}, .distance = 960.0f, .seen = true};
+    CHECK(fight(act, far, Attack::First, archer, rules, rollingEach({0})) == 0);
+    CHECK(act.state == MonsterState::RangedAttack);
+    CHECK(act.length == 48);
+    CHECK(act.recovery == 200);
+    CHECK(fight(act, far, Attack::Second, archer, rules, rollingEach({0})).has_value());
+    CHECK(act.state == MonsterState::Pursuing); // recovering: circles
+    act.recovery = 0;
+    CHECK(fight(act, far, Attack::Second, archer, rules, rollingEach({0})) == 0);
+    CHECK(act.state == MonsterState::SecondShot);
+    act.recovery = 0;
+    CHECK(fight(act, far, Attack::Spell, archer, rules, rollingEach({0})) == 0);
+    CHECK(act.state == MonsterState::Casting);
+
+    // Recovering, it walks round the party: towards a point beyond it, 16 aside.
+    act.recovery = 30;
+    const auto way = fight(act, far, Attack::First, archer, rules, rollingEach({0}));
+    REQUIRE(way.has_value());
+    CHECK(*way > 0);
+    CHECK(*way < 16);
+    CHECK(act.state == MonsterState::Pursuing);
+    CHECK(act.length == 60);
+    const mm6r::game::Fighter other{
+        .speed = 200.0f, .recovery = 100, .ranged = true, .strike = 48, .leftward = true};
+    const auto back = fight(act, far, Attack::First, other, rules, rollingEach({0}));
+    REQUIRE(back.has_value());
+    CHECK(*back > 2048 - 16);
 }

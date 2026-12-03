@@ -1,5 +1,7 @@
 #include "mm6r/game/monster_acts.h"
 
+#include <glm/geometric.hpp>
+
 #include <algorithm>
 #include <cmath>
 #include <numbers>
@@ -20,8 +22,8 @@ std::optional<data::MonsterPose> poseOf(MonsterState state) noexcept {
     case MonsterState::MeleeAttack:
         return MonsterPose::MeleeAttack;
     case MonsterState::RangedAttack:
-    case MonsterState::FirstSpell:
-    case MonsterState::SecondSpell:
+    case MonsterState::SecondShot:
+    case MonsterState::Casting:
         return MonsterPose::RangedAttack;
     case MonsterState::Stunned:
         return MonsterPose::Hit;
@@ -128,6 +130,128 @@ float pace(const MonsterAct& act, float speed, const rules::MonsterActRules& rul
     }
     const bool fast = act.state == MonsterState::Pursuing || act.state == MonsterState::Fleeing;
     return std::min(fast ? speed * 2.0f : speed, rules.fastest);
+}
+
+std::uint8_t angered(std::uint8_t hostility, float distance, const rules::MonsterActRules& rules) noexcept {
+    // The exe writes hostility 2 and 3 back unchanged (an obvious slip: it
+    // means to make them hostile, as it does 1).
+    if (hostility > 0 && hostility < rules.anger.size() && distance < rules.anger[hostility]) {
+        return rules.hostile;
+    }
+    return hostility;
+}
+
+bool readyToStrike(const MonsterAct& act, float distance, const rules::MonsterActRules& rules) noexcept {
+    const bool idle = act.state == MonsterState::Pursuing || act.state == MonsterState::Standing ||
+                      act.state == MonsterState::Tethered || act.state == MonsterState::Fidgeting;
+    return act.recovery <= 0 && distance <= rules.meleeReach && idle;
+}
+
+Attack chooseAttack(int spellPercent, int secondPercent, const rules::Random& random) {
+    constexpr std::size_t kHundred = 100;
+    if (spellPercent > 0 && std::cmp_less(random(kHundred), spellPercent)) {
+        return Attack::Spell;
+    }
+    if (secondPercent > 0 && std::cmp_less(random(kHundred), secondPercent)) {
+        return Attack::Second;
+    }
+    return Attack::First;
+}
+
+namespace {
+
+constexpr int kTurn = 2048;
+constexpr float kUnitsPerRadian = 1024.0f / std::numbers::pi_v<float>;
+
+int wayOf(Vec2 along) {
+    return static_cast<int>(std::lround(std::atan2(along.y, along.x) * kUnitsPerRadian)) & (kTurn - 1);
+}
+
+std::int32_t roll(const rules::Random& random, std::int32_t below) {
+    return static_cast<std::int32_t>(random(static_cast<std::size_t>(std::max(below, 1))));
+}
+
+// The ticks to walk `distance` at `speed`, at most `most`.
+std::int32_t walkTime(float distance, float speed, std::int32_t most) {
+    if (speed <= 0.0f) {
+        return 0;
+    }
+    constexpr float kTicksPerSecond = 128.0f;
+    return std::min(static_cast<std::int32_t>(distance * kTicksPerSecond / speed), most);
+}
+
+} // namespace
+
+std::optional<int> fight(MonsterAct& act, const Foe& foe, Attack attack, const Fighter& fighter,
+                         const rules::MonsterActRules& rules, const rules::Random& random) {
+    const int toward = wayOf(foe.offset);
+    const auto begin = [&act](MonsterState state, std::int32_t length) {
+        act.state = state;
+        act.ticks = 0;
+        act.length = length;
+    };
+    const auto recoveryTicks = [&rules](std::int32_t recovery) {
+        return static_cast<std::int32_t>(static_cast<float>(recovery) * rules.recoveryScale);
+    };
+    // Stands facing the party: `length`, or `stand` and a roll more.
+    const auto face = [&](std::int32_t length) {
+        begin(MonsterState::Standing, length != 0 ? length : rules.stand + roll(random, rules.faceSpread));
+        return std::optional(toward);
+    };
+    // Walks round the party for `length` (else circleTicks), aiming at a
+    // point beyond it a little aside; at hand or unable to walk, faces it.
+    const auto circle = [&](bool leftward, std::int32_t length) {
+        if (foe.distance >= rules.meleeReach && fighter.speed > 0.0f) {
+            const float aside =
+                static_cast<float>(toward + (leftward ? -rules.circleTurn : rules.circleTurn)) /
+                kUnitsPerRadian;
+            const Vec2 beyond =
+                foe.offset + (Vec2(std::cos(aside), std::sin(aside)) * glm::length(foe.offset));
+            begin(MonsterState::Pursuing, length != 0 ? length : rules.circleTicks);
+            return std::optional(wayOf(beyond));
+        }
+        if (length == 0 && foe.distance < rules.meleeReach) {
+            length = rules.stand;
+        }
+        return face(length);
+    };
+    const auto strike = [&](MonsterState state, bool blindLeftward) {
+        if (!foe.seen) {
+            return circle(blindLeftward, rules.blindTicks);
+        }
+        begin(state, fighter.strike);
+        act.recovery = recoveryTicks(fighter.recovery);
+        return std::optional(toward);
+    };
+    const bool busy = act.recovery > 0;
+    if (!fighter.ranged) {
+        if (foe.distance >= rules.meleeReach) {
+            if (foe.distance < rules.closeReach) {
+                begin(MonsterState::Pursuing, walkTime(foe.distance, fighter.speed, rules.chaseNear));
+                return toward;
+            }
+            // Zigzags at it: the time first, then the side.
+            const std::int32_t length = attack == Attack::First
+                                            ? walkTime(foe.distance, fighter.speed, rules.chaseFar)
+                                            : roll(random, rules.chaseLong) + rules.chaseLong;
+            const bool right = roll(random, 2) == 0;
+            begin(MonsterState::Pursuing, length);
+            return (toward + (right ? -rules.chaseTurn : rules.chaseTurn)) & (kTurn - 1);
+        }
+        if (busy) {
+            return face(recoveryTicks(act.recovery));
+        }
+        const bool leftward = roll(random, 2) != 0;
+        return strike(MonsterState::MeleeAttack, leftward);
+    }
+    if (busy) {
+        return foe.distance < rules.meleeReach ? face(recoveryTicks(act.recovery))
+                                               : circle(fighter.leftward, recoveryTicks(act.recovery));
+    }
+    const MonsterState shot = attack == Attack::First    ? MonsterState::RangedAttack
+                              : attack == Attack::Second ? MonsterState::SecondShot
+                                                         : MonsterState::Casting;
+    return strike(shot, false);
 }
 
 std::int64_t poseTicks(const MonsterAct& act, std::int64_t mapTicks, std::size_t index,

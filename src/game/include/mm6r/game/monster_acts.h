@@ -28,8 +28,8 @@ enum class MonsterState : std::uint8_t {
     Fidgeting = 9,
     Interacting = 10,
     Removed = 11,
-    FirstSpell = 12,
-    SecondSpell = 13,
+    SecondShot = 12, // shooting its second attack's missile
+    Casting = 13,    // casting its spell
     Summoned = 16,
 };
 
@@ -39,12 +39,14 @@ enum class MonsterState : std::uint8_t {
 
 // A monster's action: its state, the ticks it has been in it and how long
 // it lasts (128 ticks to a second); whether it has been near the party
-// (the exe's flag: indoors such a one is near again without being seen).
+// (the exe's flag: indoors such a one is near again without being seen);
+// the ticks before it can attack again.
 struct MonsterAct {
     MonsterState state = MonsterState::Standing;
     std::int32_t ticks = 0;
     std::int32_t length = 0;
     bool woken = false;
+    std::int32_t recovery = 0;
 };
 
 // How long the animation of a pose lasts, in ticks.
@@ -82,6 +84,56 @@ void bump(MonsterAct& act, const rules::MonsterActRules& rules) noexcept;
 // that: walking that, twice pursuing or fleeing, at most rules.fastest; 0
 // in a pose that does not walk.
 [[nodiscard]] float pace(const MonsterAct& act, float speed, const rules::MonsterActRules& rules) noexcept;
+
+// A monster's hostility after the party has come `distance` near it (less
+// its radius), as the exe (rules.anger): a lower hostility becomes
+// rules.hostile within its reach.
+[[nodiscard]] std::uint8_t angered(std::uint8_t hostility, float distance,
+                                   const rules::MonsterActRules& rules) noexcept;
+
+// Whether a hostile monster in `act`, `distance` from the party less its
+// radius, acts at once rather than at the end of its action: as the exe,
+// one that can attack again, within rules.meleeReach, standing, walking or
+// fidgeting.
+[[nodiscard]] bool readyToStrike(const MonsterAct& act, float distance,
+                                 const rules::MonsterActRules& rules) noexcept;
+
+// Which attack a monster makes (MONSTERS.TXT): its first, its second or
+// its spell.
+enum class Attack : std::uint8_t { First, Second, Spell };
+
+// Picks a monster's attack as the exe: the spell `spellPercent` times in a
+// hundred, else the second `secondPercent` times, else the first.
+[[nodiscard]] Attack chooseAttack(int spellPercent, int secondPercent, const rules::Random& random);
+
+// The party as a hostile monster sees it: the way from the monster to it
+// (x, y), how far it is less the monster's radius, whether nothing stands
+// between them.
+struct Foe {
+    Vec2 offset{0.0f};
+    float distance = 0.0f;
+    bool seen = true;
+};
+
+// A hostile monster's means: its speed and recovery (MONSTERS.TXT), whether
+// the chosen attack is shot or cast, the length of its attack pose in
+// ticks, and which way it circles the party (the exe: by its number).
+struct Fighter {
+    float speed = 0.0f;
+    std::int32_t recovery = 0;
+    bool ranged = false;
+    std::int32_t strike = 0;
+    bool leftward = false;
+};
+
+// Begins the next action of a hostile monster within rules.attackReach of
+// the party, as the exe: one attacking hand to hand closes in (straight
+// within rules.closeReach, else zigzagging), then strikes, waiting out its
+// recovery facing the party; one that shoots or casts does so, circling
+// the party while it recovers. Returns the way it turns, of 2048 to a
+// turn; nullopt to keep its way.
+std::optional<int> fight(MonsterAct& act, const Foe& foe, Attack attack, const Fighter& fighter,
+                         const rules::MonsterActRules& rules, const rules::Random& random);
 
 // The time into its pose's animation monster number `index` in `act` is
 // drawn at, in ticks: a walking one's the map's `mapTicks` plus

@@ -35,18 +35,28 @@ Result<MonsterActRules> parseMonsterActs(std::string_view json, std::string_view
     };
     const auto radii = entry->find("wanderRadius");
     const auto water = entry->find("waterKinds");
+    const auto anger = entry->find("anger");
     if (!number("stand", out.stand) || !number("fidgetPercent", out.fidgetPercent) ||
         !number("walkOffset", out.walkOffset) || !number("nearMost", out.nearMost) ||
         !number("nearOutdoors", out.nearOutdoors) || !number("nearIndoors", out.nearIndoors) ||
         !number("pausePercent", out.pausePercent) || !number("pause", out.pause) ||
         !number("pauseSpread", out.pauseSpread) || !number("turnSpread", out.turnSpread) ||
         !number("walkTicks", out.walkTicks) || !number("bump", out.bump) || !number("fastest", out.fastest) ||
-        !number("shoreTurn", out.shoreTurn) || !number("shoreFlee", out.shoreFlee) || water == entry->end() ||
-        !water->is_array() || radii == entry->end() || !radii->is_array() ||
-        radii->size() != out.wanderRadius.size()) {
+        !number("shoreTurn", out.shoreTurn) || !number("shoreFlee", out.shoreFlee) ||
+        !number("hostile", out.hostile) || !number("meleeReach", out.meleeReach) ||
+        !number("closeReach", out.closeReach) || !number("attackReach", out.attackReach) ||
+        !number("chaseNear", out.chaseNear) || !number("chaseFar", out.chaseFar) ||
+        !number("chaseLong", out.chaseLong) || !number("chaseTurn", out.chaseTurn) ||
+        !number("circleTurn", out.circleTurn) || !number("circleTicks", out.circleTicks) ||
+        !number("blindTicks", out.blindTicks) || !number("recoveryScale", out.recoveryScale) ||
+        !number("faceSpread", out.faceSpread) || anger == entry->end() || !anger->is_array() ||
+        anger->size() != out.anger.size() || water == entry->end() || !water->is_array() ||
+        radii == entry->end() || !radii->is_array() || radii->size() != out.wanderRadius.size()) {
         return makeError("stand, fidgetPercent, walkOffset, nearMost, nearOutdoors, nearIndoors, five "
                          "wanderRadius, pausePercent, pause, pauseSpread, turnSpread, walkTicks, bump, "
-                         "fastest, waterKinds, shoreTurn and shoreFlee are required",
+                         "fastest, waterKinds, shoreTurn, shoreFlee, hostile, four anger, "
+                         "meleeReach, closeReach, attackReach, chaseNear, chaseFar, chaseLong, chaseTurn, "
+                         "circleTurn, circleTicks, blindTicks, recoveryScale and faceSpread are required",
                          where);
     }
     for (std::size_t i = 0; i < out.wanderRadius.size(); ++i) {
@@ -55,14 +65,22 @@ Result<MonsterActRules> parseMonsterActs(std::string_view json, std::string_view
         }
         out.wanderRadius[i] = (*radii)[i].get<float>();
     }
+    for (std::size_t i = 0; i < out.anger.size(); ++i) {
+        if (!(*anger)[i].is_number()) {
+            return makeError("each anger is a number", where);
+        }
+        out.anger[i] = (*anger)[i].get<float>();
+    }
     for (const auto& kind : *water) {
         if (!kind.is_number_integer()) {
             return makeError("each waterKinds is a whole number", where);
         }
         out.waterKinds.push_back(kind.get<int>());
     }
-    if (out.fidgetPercent > 100 || out.pausePercent > 100 || out.pauseSpread < 1 || out.turnSpread < 1) {
-        return makeError("the percents at most 100, pauseSpread and turnSpread at least 1", where);
+    if (out.fidgetPercent > 100 || out.pausePercent > 100 || out.pauseSpread < 1 || out.turnSpread < 1 ||
+        out.chaseLong < 1 || out.faceSpread < 1) {
+        return makeError(
+            "the percents at most 100, pauseSpread, turnSpread, chaseLong and faceSpread at least 1", where);
     }
     return out;
 }
