@@ -41,10 +41,11 @@ constexpr std::array<std::pair<std::string_view, Vec2>, 9> kPoints = {{
     {"bottomRight", Vec2(1.0f, 1.0f)},
 }};
 
-constexpr std::array<std::pair<std::string_view, Node::Align>, 3> kAligns = {{
+constexpr std::array<std::pair<std::string_view, Node::Align>, 4> kAligns = {{
     {"left", Node::Align::Left},
     {"center", Node::Align::Center},
     {"right", Node::Align::Right},
+    {"bottom", Node::Align::Bottom},
 }};
 
 template <typename T, std::size_t N>

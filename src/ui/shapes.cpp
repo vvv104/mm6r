@@ -57,14 +57,17 @@ struct Tube {
     [[nodiscard]] TubePoint at(float px, float py) const {
         const float dx = px - a;
         const float dy = py - b;
-        if ((side == ArcSide::Left) != (dx < 0.0f)) {
+        const bool bottom = side == ArcSide::Bottom;
+        if (bottom ? dy < 0.0f : (side == ArcSide::Left) != (dx < 0.0f)) {
             return {};
         }
         // The middle line of the tube; the point's parameter on it, across
-        // the tube (an end is cut across, not along it).
+        // the tube (an end is cut across, not along it): from the middle row
+        // on a side, from the lowest point at the bottom.
         const float ma = a - (thickness / 2.0f);
         const float mb = b - (thickness / 2.0f);
-        const float parameter = std::atan2(std::abs(dy) / mb, std::abs(dx) / ma);
+        const float parameter = bottom ? std::atan2(std::abs(dx) / ma, std::abs(dy) / mb)
+                                       : std::atan2(std::abs(dy) / mb, std::abs(dx) / ma);
         if (parameter <= span) {
             // Along the ray from the centre the walls are at 1/ko and 1/ki of the point.
             const float ko = std::hypot(dx / a, dy / b);
@@ -81,8 +84,9 @@ struct Tube {
         }
         // A rounded end: a half disc around the end of the middle line, lit
         // as the tube is where it ends.
-        const float ex = ma * std::cos(span) * (side == ArcSide::Left ? -1.0f : 1.0f);
-        const float ey = mb * std::sin(span) * (dy < 0.0f ? -1.0f : 1.0f);
+        const float ex = bottom ? ma * std::sin(span) * (dx < 0.0f ? -1.0f : 1.0f)
+                                : ma * std::cos(span) * (side == ArcSide::Left ? -1.0f : 1.0f);
+        const float ey = bottom ? mb * std::cos(span) : mb * std::sin(span) * (dy < 0.0f ? -1.0f : 1.0f);
         const float distance = std::hypot(dx - ex, dy - ey);
         const float radius = thickness / 2.0f;
         if (distance > radius) {

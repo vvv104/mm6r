@@ -58,6 +58,26 @@ TEST_CASE("ovalTube: liquid lit like a cylinder along one side of the oval") {
     CHECK(right.at(4, 40).a == 0);
 }
 
+TEST_CASE("ovalTube: along the bottom of the oval, to each side of its lowest point") {
+    const auto bottom = mm6r::ui::ovalTube(60, 80, 8.0f, ArcSide::Bottom, 30.0f, TubeLayer::Liquid);
+    CHECK(bottom.at(30, 76).a == 255); // the lowest point
+    CHECK(bottom.at(30, 3).a == 0);    // the top
+    CHECK(bottom.at(3, 40).a == 0);    // the sides
+    CHECK(bottom.at(56, 40).a == 0);
+    CHECK(bottom.at(30, 40).a == 0); // inside
+    // As far to the left as to the right.
+    int left = 0;
+    int right = 0;
+    for (mm6r::u32 y = 0; y < 80; ++y) {
+        for (mm6r::u32 x = 0; x < 30; ++x) {
+            left += bottom.at(x, y).a > 0 ? 1 : 0;
+            right += bottom.at(59 - x, y).a > 0 ? 1 : 0;
+        }
+    }
+    CHECK(left > 0);
+    CHECK(left == right);
+}
+
 TEST_CASE("ovalTube: the glass shows its walls more than its middle") {
     const auto glass = mm6r::ui::ovalTube(60, 80, 8.0f, ArcSide::Left, 80.0f, TubeLayer::Glass);
     CHECK(glass.at(0, 40).a > glass.at(3, 40).a); // the outer wall over the inside

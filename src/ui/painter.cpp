@@ -183,11 +183,18 @@ const render::Texture* Painter::round(const Node& node, const std::string& face,
 const render::Texture& Painter::arc(const Node& node, Vec2 size, float scale, TubeLayer layer) {
     const auto width = static_cast<u32>(std::max(1.0f, std::round(size.x)));
     const auto height = static_cast<u32>(std::max(1.0f, std::round(size.y)));
-    const auto side = node.align == Node::Align::Right ? ArcSide::Right : ArcSide::Left;
+    auto side = ArcSide::Left;
+    char sideKey = 'l';
+    if (node.align == Node::Align::Right) {
+        side = ArcSide::Right;
+        sideKey = 'r';
+    } else if (node.align == Node::Align::Bottom) {
+        side = ArcSide::Bottom;
+        sideKey = 'b';
+    }
     const float thickness = node.thickness * scale;
-    const auto key =
-        std::format("#arc:{}x{}:{}:{}:{}:{}", width, height, thickness, side == ArcSide::Right ? 'r' : 'l',
-                    node.span, layer == TubeLayer::Glass ? 'g' : 'l');
+    const auto key = std::format("#arc:{}x{}:{}:{}:{}:{}", width, height, thickness, sideKey, node.span,
+                                 layer == TubeLayer::Glass ? 'g' : 'l');
     auto found = m_icons.find(key);
     if (found == m_icons.end()) {
         found = m_icons
@@ -219,7 +226,8 @@ void Painter::drawArc(render::Canvas& canvas, const Placed& placed, float scale,
     if (share > 0.0f) {
         const auto [top, bottom] = tubeRows(static_cast<u32>(std::max(1.0f, std::round(placed.size.y))),
                                             node.thickness * scale, node.span);
-        const float from = bottom - ((bottom - top) * share);
+        // Along the bottom it is filled whole.
+        const float from = node.align == Node::Align::Bottom ? 0.0f : bottom - ((bottom - top) * share);
         const std::array<render::Canvas::Quad, 1> filled{
             {{.position = {placed.position.x, placed.position.y + (placed.size.y * from)},
               .size = {placed.size.x, placed.size.y * (1.0f - from)},

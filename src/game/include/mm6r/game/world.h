@@ -143,6 +143,12 @@ public:
     // A hostile monster within the rules' radius (outdoors or indoors) of
     // the party, by the exe's approximate length; no line of sight.
     [[nodiscard]] bool hostileNear() const;
+    // The party's alarm, as the exe's gems show it (FUN_00401000): Close
+    // when a hostile monster that stands (not dying, dead or gone) is nearer
+    // than `combat.alarmClose`, its distance by the exe's length less its
+    // radius, Near when one is nearer than `combat.alarmNear`, else Safe.
+    enum class Alarm : std::uint8_t { Safe, Near, Close };
+    [[nodiscard]] Alarm alarm(const rules::CombatRules& combat) const;
     // The party more than a little above the ground under it (jumping,
     // falling): the exe's "airborne".
     [[nodiscard]] bool airborne() const noexcept { return !m_body.onGround; }

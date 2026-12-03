@@ -3463,6 +3463,37 @@ bool World::inWater() const {
            overWater(map->geometry, m_maps->tiles(), m_body.placement.position);
 }
 
+World::Alarm World::alarm(const rules::CombatRules& combat) const {
+    Alarm out = Alarm::Safe;
+    const auto& at = m_body.placement.position;
+    const auto all = monsters();
+    for (std::size_t i = 0; i < all.size(); ++i) {
+        const auto& monster = all[i];
+        const auto state = i < m_acts.size() ? m_acts[i].state : MonsterState::Standing;
+        if (monsterGone(i) || monster.hostility == 0 || state == MonsterState::Dying ||
+            state == MonsterState::Dead) {
+            continue;
+        }
+        // The exe's length: the longest + the shortest / 4 + the middle × 11 / 32.
+        std::array<int, 3> d{std::abs(static_cast<int>(at.x) - monster.position[0]),
+                             std::abs(static_cast<int>(at.y) - monster.position[1]),
+                             std::abs(static_cast<int>(at.z) - monster.position[2])};
+        std::ranges::sort(d);
+        constexpr int kMiddleTimes = 11;
+        constexpr int kMiddleShift = 5;
+        constexpr int kShortShift = 2;
+        const auto distance = static_cast<float>(std::max(
+            0, d[2] + (d[0] >> kShortShift) + ((d[1] * kMiddleTimes) >> kMiddleShift) - monster.radius));
+        if (distance < combat.alarmClose) {
+            return Alarm::Close;
+        }
+        if (distance < combat.alarmNear) {
+            out = Alarm::Near;
+        }
+    }
+    return out;
+}
+
 bool World::hostileNear() const {
     if (!m_rest) {
         return false;

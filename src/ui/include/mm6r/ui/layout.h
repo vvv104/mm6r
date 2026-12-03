@@ -32,7 +32,9 @@ struct Node {
     // An Arc is a Bar along the edge of the oval inscribed in its size: on
     // the side `align` names (left or right), `thickness` units wide inwards,
     // `span` degrees above and below the oval's middle, filled from the
-    // bottom over a dark track (ui/shapes.h).
+    // bottom over a dark track (ui/shapes.h); `align` bottom: along the
+    // bottom, `span` degrees to each side of its lowest point, filled whole
+    // by any value above 0.
     // A Ring is a raised rim all round that oval, `thickness` units wide
     // inwards, tinted by its colour.
     // A Bevel rounds the edge of its box off towards the viewer, `thickness`
@@ -40,7 +42,7 @@ struct Node {
     // frames of the original turned out), the sides meeting on the
     // diagonals of the corners; `concave`: sunk like those frames instead.
     enum class Type : std::uint8_t { Panel, Image, Label, Button, Stack, Bar, Grid, Arc, Ring, Bevel };
-    enum class Align : std::uint8_t { Left, Center, Right };
+    enum class Align : std::uint8_t { Left, Center, Right, Bottom };
 
     Type type = Type::Panel;
     std::string id;

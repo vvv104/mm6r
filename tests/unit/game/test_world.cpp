@@ -3772,6 +3772,24 @@ TEST_CASE("World makes a splash of an arrow fallen into the sea, as the exe") {
     CHECK(w.world.missiles().empty());
 }
 
+TEST_CASE("World's alarm: red by a hostile one within its blow, yellow within 5120, as the exe") {
+    const auto& rules = mm6Ruleset();
+    CHECK(rules.combat.alarmNear == doctest::Approx(5120.0f));
+    CHECK(rules.combat.alarmClose == doctest::Approx(307.2f));
+    WanderingWorld peaceful({300, 0, 0}, 0);
+    peaceful.world.placeParty({.position = {0.0f, 0.0f, 0.0f}});
+    CHECK(peaceful.world.alarm(rules.combat) == World::Alarm::Safe);
+    WanderingWorld close({300, 0, 0}, 4); // 300 less its radius 30
+    close.world.placeParty({.position = {0.0f, 0.0f, 0.0f}});
+    CHECK(close.world.alarm(rules.combat) == World::Alarm::Close);
+    WanderingWorld near({3000, 0, 0}, 4);
+    near.world.placeParty({.position = {0.0f, 0.0f, 0.0f}});
+    CHECK(near.world.alarm(rules.combat) == World::Alarm::Near);
+    WanderingWorld far({8000, 0, 0}, 4);
+    far.world.placeParty({.position = {0.0f, 0.0f, 0.0f}});
+    CHECK(far.world.alarm(rules.combat) == World::Alarm::Safe);
+}
+
 TEST_CASE("World gives the item a dead monster carries when searched") {
     const auto& rules = mm6Ruleset();
     WanderingWorld w({300, 0, 0}, 4, {}, {}, 1, "0", "0", 77);

@@ -789,6 +789,20 @@ void InGame::drawParty(IVec2 viewport) {
             // with it) and the menu's buttons are shown.
             {"hud.outside", "1"},
             {"hud.menu", "1"}});
+    // The party's alarm in the gem along the bottom of each face (read from
+    // the exe; the user's look): green, yellow or red.
+    (*hud)["party.alarm"] = "1";
+    switch (m_world.alarm(m_combat)) {
+    case game::World::Alarm::Safe:
+        (*hud)["party.alarm.state"] = "safe";
+        break;
+    case game::World::Alarm::Near:
+        (*hud)["party.alarm.state"] = "near";
+        break;
+    case game::World::Alarm::Close:
+        (*hud)["party.alarm.state"] = "close";
+        break;
+    }
     // The faces as their expressions show them (read from the exe).
     for (std::size_t i = 0; i < m_world.roster().characters.size(); ++i) {
         if (auto picture = facePicture(i); !picture.empty()) {

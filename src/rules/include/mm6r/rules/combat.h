@@ -87,6 +87,12 @@ struct CombatRules {
     // The attack key strikes at the monster the pointer is on, else at the
     // nearest seen in the view no deeper than `aimReach`.
     float aimReach = 0.0f;
+    // The party's alarm (the gems at the faces, read from the exe,
+    // FUN_00401000): a hostile monster standing nearer than `alarmClose`
+    // (its distance less its radius) makes it red, nearer than `alarmNear`
+    // yellow, none green.
+    float alarmNear = 0.0f;
+    float alarmClose = 0.0f;
     // Who acts next when all those ready have acted this round: the one with
     // the highest bonus to this statistic (rules::nextToAct).
     Statistic nextTieBonus = Statistic::Might;
