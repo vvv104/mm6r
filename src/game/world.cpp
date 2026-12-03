@@ -1282,6 +1282,97 @@ void World::actMonsters(const rules::Movement& movement, float seconds) {
     moveMonsters(movement, seconds);
 }
 
+World::Blow World::strikeMonster(std::size_t index, int attack,
+                                 const std::function<int(const rules::Random&)>& damage,
+                                 const rules::CombatRules& combat, const rules::CharacterRules& characters) {
+    Blow blow;
+    auto* here = monstersHere();
+    if (here == nullptr || index >= here->size() || monsterGone(index)) {
+        return blow;
+    }
+    m_acts.resize(here->size());
+    auto& monster = (*here)[index];
+    auto& act = m_acts[index];
+    const auto* kind = kindOf(monster);
+    if (kind == nullptr || act.state == MonsterState::Dying || act.state == MonsterState::Dead) {
+        return blow;
+    }
+    const Vec3 at = placeOf(monster);
+    const float distance =
+        std::max(0.0f, glm::length(m_body.placement.position - at) - static_cast<float>(monster.radius));
+    if (distance > combat.meleeReach) {
+        return blow;
+    }
+    blow.reached = true;
+    const auto random = [this](std::size_t count) { return roll(count); };
+    constexpr std::size_t kHundred = 100;
+    auto& striker = m_party.characters.at(m_selected);
+    if (combat.missCondition >= 0 &&
+        striker.conditions.at(static_cast<std::size_t>(combat.missCondition)) != 0 &&
+        std::cmp_less(roll(kHundred), combat.missPercent)) {
+        return blow;
+    }
+    act.woken = true;
+    if (!hits(kind->armorClass, attack, combat, random)) {
+        return blow;
+    }
+    blow.hit = true;
+    constexpr std::size_t kPhysical =
+        4; // MONSTERS.TXT's resistances: fire, electricity, cold, poison, physical
+    blow.damage = resisted(damage(random), kind->resistances.at(kPhysical), combat, random);
+    monster.hitPoints = static_cast<std::int16_t>(monster.hitPoints - blow.damage);
+    ++m_monsterChanges;
+    if (monster.hitPoints < 1) {
+        monster.hitPoints = 0;
+        blow.killed = true;
+        blow.experience = kind->experience;
+        act = {.state = MonsterState::Dying,
+               .ticks = 0,
+               .length = m_poseLength ? m_poseLength(monster.kind, data::MonsterPose::Dying) : 0,
+               .woken = true,
+               .recovery = 0};
+        shareExperience(kind->experience, combat, characters);
+        return blow;
+    }
+    if (blow.damage == 0) {
+        return blow;
+    }
+    // Hurt: hostile, and it flinches facing the party unless it is attacking.
+    monster.hostility = m_actRules.hostile;
+    if (act.state != MonsterState::Stunned && act.state != MonsterState::MeleeAttack &&
+        act.state != MonsterState::RangedAttack && act.state != MonsterState::SecondShot &&
+        act.state != MonsterState::Casting) {
+        monster.yaw = wayTo(at, m_body.placement.position);
+        act.state = MonsterState::Stunned;
+        act.ticks = 0;
+        act.length = m_poseLength ? m_poseLength(monster.kind, data::MonsterPose::Hit) : 0;
+    }
+    return blow;
+}
+
+void World::shareExperience(int experience, const rules::CombatRules& combat,
+                            const rules::CharacterRules& characters) {
+    const auto shares = [&combat](const rules::Character& character) {
+        return std::ranges::none_of(combat.sharerBlockers, [&character](int condition) {
+            return character.conditions.at(static_cast<std::size_t>(condition)) != 0;
+        });
+    };
+    const auto sharers = static_cast<int>(std::ranges::count_if(m_party.characters, shares));
+    const int learning = characters.skillIndex(combat.learningSkill);
+    for (auto& character : m_party.characters) {
+        if (!shares(character)) {
+            continue;
+        }
+        const auto skill = learning >= 0 && std::cmp_less(learning, character.skills.size())
+                               ? character.skills[static_cast<std::size_t>(learning)]
+                               : rules::SkillLevel{};
+        constexpr std::int64_t kMostExperience = 4'000'000'000;
+        character.experience =
+            std::min(kMostExperience,
+                     character.experience + rules::experienceShare(experience, sharers, skill, combat));
+    }
+}
+
 void World::launch(std::size_t index, MonsterState state, const rules::Movement& movement) {
     const auto* here = monstersHere();
     if (here == nullptr || index >= here->size()) {
@@ -1314,6 +1405,19 @@ void World::launch(std::size_t index, MonsterState state, const rules::Movement&
                           .ticks = desc->lifetime,
                           .burst = false});
     ++m_missileChanges;
+}
+
+void World::recover(float seconds) {
+    constexpr double kTicksPerSecond = 128.0;
+    m_recoverySeconds += static_cast<double>(seconds) * kTicksPerSecond;
+    const auto ticks = static_cast<int>(m_recoverySeconds);
+    if (ticks <= 0) {
+        return;
+    }
+    m_recoverySeconds -= ticks;
+    for (auto& character : m_party.characters) {
+        character.recovery = std::max(0, character.recovery - ticks);
+    }
 }
 
 void World::flyMissiles(const rules::Movement& movement, float seconds) {
@@ -3494,6 +3598,7 @@ Result<StepResult> World::step(const MotionInput& input, const rules::Movement& 
     result.doorsMoved = update(seconds);
     result.fell = stepParty(m_body, input, movement, seconds, surroundingsOf(*this, movement));
     moveObjects(movement, seconds);
+    recover(seconds);
     flyMissiles(movement, seconds);
     actMonsters(movement, seconds);
     auto crossed = crossEdge();

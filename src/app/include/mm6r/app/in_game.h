@@ -133,6 +133,8 @@ public:
     void setSpawn(const rules::SpawnRules& spawn);
     // How the monsters act (game/monster_acts.h).
     void setMonsterActs(const rules::MonsterActRules& acts);
+    // How the party fights (rules/combat.h).
+    void setCombat(const rules::CombatRules& combat) { m_combat = combat; }
     // The expressions of the characters' faces (rules/portraits.h).
     void setPortraits(const rules::PortraitRules& portraits) { m_portraits = portraits; }
     void setNoteTabs(const rules::NoteTabs& notes) { m_noteTabs = notes; }
@@ -485,6 +487,7 @@ private:
     rules::MonsterCardRules m_monsterCard;
     MonsterMotion m_monsterMotion{rules::MonsterCardRules{}};
     rules::MonsterActRules m_monsterActs;
+    rules::CombatRules m_combat;
     std::vector<render::MapView::MonsterLook> m_monsterLooks;
     // How long the animation of pose `pose` of monster kind `kind` lasts, in
     // ticks: its frame time, eight ticks to a unit (read from the exe).
@@ -782,6 +785,13 @@ private:
     void hirelingActs();
     // What the hirelings add to every character (rules::partyBonuses).
     [[nodiscard]] rules::PartyBonuses partyBonuses() const;
+    // The selected character attacks the monster at `index` of the map, if
+    // it is ready (read from the exe): hand to hand within reach, else the
+    // blow falls on the air; it recovers after, and the next who is ready
+    // is selected.
+    void attackMonster(std::size_t index, std::string_view name);
+    // Whether the monster at `index` of the map is dying or dead.
+    [[nodiscard]] bool fallen(std::size_t index) const;
     // "Name the Profession" (GLOBAL.TXT 429), the name alone without one.
     [[nodiscard]] std::string withProfession(const std::string& name, std::uint32_t profession) const;
     [[nodiscard]] std::string characterHint(const rules::Character& character) const;

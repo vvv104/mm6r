@@ -5,6 +5,7 @@
 #include "mm6r/rules/chests.h"
 #include "mm6r/rules/classes.h"
 #include "mm6r/rules/clock.h"
+#include "mm6r/rules/combat.h"
 #include "mm6r/rules/decorations.h"
 #include "mm6r/rules/entrances.h"
 #include "mm6r/rules/exploration.h"
@@ -60,6 +61,7 @@ struct Ruleset {
     MonsterCardRules monsterCard;
     SpawnRules spawn;
     MonsterActRules monsterActs;
+    CombatRules combat;
     ObjectRules objects;
     TavernRules tavern;
     HirelingRules hirelings;

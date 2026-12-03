@@ -1,0 +1,83 @@
+#pragma once
+
+#include "mm6r/core/result.h"
+#include "mm6r/rules/classes.h"
+#include "mm6r/rules/random.h"
+
+#include <array>
+#include <functional>
+#include <map>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace mm6r::rules {
+
+// How the party fights (08), read from the exe: the `combat` object of a
+// rules file such as rules/mm6.json. Times are in ticks, 128 a second.
+struct CombatRules {
+    // A monster nearer than `meleeReach` (less its radius) is struck hand to
+    // hand; farther, shot at with a bow, or the blow falls on the air.
+    float meleeReach = 0.0f;
+    // A blow hits when random(armor class + `hitSpread` + attack ×
+    // `attackTimes`) is at least armor class + `hitBase`.
+    int hitBase = 0;
+    int hitSpread = 0;
+    int attackTimes = 0;
+    // A resistance: up to `halvings` times the damage is halved, each while
+    // random(resistance + `resistBase`) is at least `resistBase`; at
+    // `immune` and over (and "Imm") nothing gets through.
+    int resistBase = 0;
+    int immune = 0;
+    int halvings = 0;
+    // Recovery after a blow: the slowest weapon in hand by its ITEMS.TXT
+    // skill (lower case; `unarmed` with none), plus the armor and the shield
+    // worn by theirs, eased by the mastery of their skill (percent at Basic,
+    // Expert, Master), less its skill's level for a weapon of
+    // `quickerSkills` at Expert and over, less the Speed effect; at least
+    // `leastRecovery`, × `recoveryScale` to ticks.
+    std::map<std::string, int, std::less<>> recovery;
+    int unarmed = 0;
+    std::array<int, 3> armorEase{};
+    std::vector<std::string> quickerSkills;
+    int leastRecovery = 0;
+    float recoveryScale = 0.0f;
+    // A character with condition `missCondition` misses `missPercent` times
+    // in a hundred, before anything else; with `weakCondition` its damage
+    // is halved (indexes in CharacterRules::conditions; -1 none).
+    int missCondition = -1;
+    int missPercent = 0;
+    int weakCondition = -1;
+    // A weapon of skill `tripleSkill` held at `tripleMastery` does `tripleTimes`
+    // its damage `triplePercent` times in a hundred.
+    std::string tripleSkill;
+    Mastery tripleMastery = Mastery::None;
+    int triplePercent = 0;
+    int tripleTimes = 1;
+    // A monster's experience is shared by the characters with none of
+    // `sharerBlockers` (condition indexes), each getting `learningBase` +
+    // level × (mastery's number: 1 Basic, 2 Expert, 3 Master) percent more
+    // with the skill `learningSkill`.
+    std::vector<int> sharerBlockers;
+    std::string learningSkill;
+    int learningBase = 0;
+};
+
+// The `combat` object of `json`, condition and skill keys by `characters`;
+// the defaults when there is none.
+[[nodiscard]] core::Result<CombatRules> parseCombat(std::string_view json, std::string_view source,
+                                                    const CharacterRules& characters);
+
+// Whether a blow of `attack` hits a monster of `armorClass` (read from the exe).
+[[nodiscard]] bool hits(int armorClass, int attack, const CombatRules& rules, const Random& random);
+
+// What gets through `resistance` of `damage` (read from the exe); nullopt
+// is immune.
+[[nodiscard]] int resisted(int damage, std::optional<int> resistance, const CombatRules& rules,
+                           const Random& random);
+
+// A sharer's part of `experience` shared by `sharers`, with `learning` (read from the exe).
+[[nodiscard]] int experienceShare(int experience, int sharers, SkillLevel learning, const CombatRules& rules);
+
+} // namespace mm6r::rules

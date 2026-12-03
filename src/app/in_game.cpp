@@ -57,6 +57,10 @@ constexpr std::string_view kFont = "arrus.fnt";
 constexpr std::string_view kRestFont = "create.fnt"; // the rest window's (read from the exe)
 // GLOBAL.TXT: a proprietor and their title ("%s the %s").
 constexpr std::size_t kOwnerText = 429;
+// GLOBAL.TXT: a blow at a monster, "%s hits %s for %lu damage" and "%s
+// inflicts %lu points killing %s" (read from the exe).
+constexpr std::size_t kHitText = 164;
+constexpr std::size_t kKillText = 175;
 constexpr std::size_t kHitPointsText = 108;
 constexpr std::size_t kSpellPointsText = 212;
 
@@ -3038,6 +3042,46 @@ void InGame::showGround() {
     m_shownMissiles = m_world.missileChanges();
 }
 
+bool InGame::fallen(std::size_t index) const {
+    const auto acts = m_world.monsterActs();
+    return index < acts.size() &&
+           (acts[index].state == game::MonsterState::Dying || acts[index].state == game::MonsterState::Dead);
+}
+
+void InGame::attackMonster(std::size_t index, std::string_view name) {
+    auto& characters = m_world.roster().characters;
+    const auto selected = m_world.selected();
+    if (selected >= characters.size() || !rules::ready(characters[selected], m_characterRules)) {
+        return;
+    }
+    const int year = m_world.clock().date().year;
+    const auto bonuses = partyBonuses();
+    const auto effects =
+        rules::collectEffects(m_characterRules, m_maps->items(), characters[selected], year, bonuses);
+    const auto blow = m_world.strikeMonster(
+        index, effects.attack,
+        [&](const rules::Random& random) {
+            return rules::meleeDamage(m_characterRules, m_combat, m_maps->items(), characters[selected],
+                                      effects, bonuses, random);
+        },
+        m_combat, m_characterRules);
+    auto& striker = characters[selected];
+    if (blow.hit) {
+        const auto& text = m_maps->text();
+        m_message =
+            blow.killed
+                ? ui::filledPattern(text.at(kKillText), {striker.name, std::to_string(blow.damage), name})
+                : ui::filledPattern(text.at(kHitText), {striker.name, name, std::to_string(blow.damage)});
+        m_messageSeconds = kMessageSeconds;
+    }
+    // Hand to hand or on the air, it recovers (a bow's shot comes with the bows).
+    striker.recovery = rules::meleeRecovery(m_characterRules, m_combat, m_maps->items(), striker, effects);
+    if (const auto next = rules::nextReady(characters, m_characterRules, selected)) {
+        m_world.select(*next);
+        m_character = *next;
+    }
+}
+
 int InGame::healPrice() const {
     return healPriceOf(m_world.selected());
 }
@@ -5294,10 +5338,18 @@ core::Result<void> InGame::update(float seconds) {
         const auto world = m_world.pointed(m_camera.position, direction, m_movement.reach);
         const auto sprite = m_view ? m_view->spriteAt(m_camera.position, direction) : std::nullopt;
         const bool before = sprite && (sprite->distance < world.distance || world.monster);
-        const bool talked = before && sprite->sprite->kind == assets::SpritePlacement::Kind::Monster &&
-                            sprite->distance <= m_movement.reach &&
+        // A monster not peaceful is attacked, wherever it is (read from the exe).
+        const bool monster = before && sprite->sprite->kind == assets::SpritePlacement::Kind::Monster;
+        const bool attacked = monster && m_world.streetPerson(sprite->sprite->monster) == nullptr &&
+                              sprite->sprite->monster < m_world.monsters().size() &&
+                              m_world.monsters()[sprite->sprite->monster].hostility != 0 &&
+                              !fallen(sprite->sprite->monster);
+        if (attacked) {
+            attackMonster(sprite->sprite->monster, sprite->sprite->hint);
+        }
+        const bool talked = !attacked && monster && sprite->distance <= m_movement.reach &&
                             m_world.talkToStreet(sprite->sprite->monster);
-        bool taken = talked;
+        bool taken = talked || attacked;
         if (before && sprite->sprite->kind == assets::SpritePlacement::Kind::Decoration) {
             taken = m_world.actOnDecoration(sprite->sprite->decoration, sprite->distance, m_movement.reach);
         } else if (!talked) {

@@ -368,6 +368,25 @@ public:
     // How many missiles have struck the party (what they do to it comes
     // with the fights).
     [[nodiscard]] std::uint32_t missilesTaken() const noexcept { return m_missilesTaken; }
+
+    // What became of a blow at a monster (strikeMonster).
+    struct Blow {
+        bool reached = false; // near enough to strike hand to hand
+        bool hit = false;
+        int damage = 0; // what got through its resistance
+        bool killed = false;
+        int experience = 0; // the monster's, shared by the characters
+    };
+    // The selected character strikes the monster at `index` hand to hand
+    // (read from the exe): if it is within the reach of `combat` (less its
+    // radius), the character misses now and then with its condition, hits
+    // by `attack` against the monster's armor class and does `damage`
+    // (rolled) less its physical resistance. Struck, the monster turns
+    // hostile and flinches facing the party (unless attacking); killed, it
+    // falls, and its experience is shared among the characters who can
+    // (Learning by `characters`).
+    Blow strikeMonster(std::size_t index, int attack, const std::function<int(const rules::Random&)>& damage,
+                       const rules::CombatRules& combat, const rules::CharacterRules& characters);
     // The treasure level of a map (by file; MapStats.txt's Tres), which
     // the random slots of its chests make their levels by; without it, 0.
     void setTreasureLevels(std::function<std::optional<int>(std::string_view)> levels) {
@@ -895,6 +914,7 @@ private:
     std::vector<Missile> m_missiles;
     std::uint32_t m_missileChanges = 0;
     std::uint32_t m_missilesTaken = 0;
+    double m_recoverySeconds = 0.0; // a part of a tick not yet taken off the characters' recovery
     // The monsters of each map visited, by file, as they were left.
     std::map<std::string, std::vector<data::DlvMonster>, std::less<>> m_mapMonsters;
     std::function<std::optional<int>(std::string_view)> m_treasureLevels;
@@ -937,6 +957,11 @@ private:
     // ends, at the party's eye.
     void launch(std::size_t index, MonsterState state, const rules::Movement& movement);
     void flyMissiles(const rules::Movement& movement, float seconds);
+    // Shares `experience` among the characters who can take it (strikeMonster).
+    void shareExperience(int experience, const rules::CombatRules& combat,
+                         const rules::CharacterRules& characters);
+    // Takes `seconds` off the characters' recovery after their attacks.
+    void recover(float seconds);
     // The monsters near the party, as the exe picks them (monster_acts.h).
     [[nodiscard]] std::vector<std::size_t> monstersNear() const;
     // The kind of `monster` in MONSTERS.TXT; null without one.

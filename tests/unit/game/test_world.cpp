@@ -9,6 +9,7 @@
 #include "mm6r/rules/journeys.h"
 #include "mm6r/rules/monster_acts.h"
 #include "mm6r/rules/party_creation.h"
+#include "mm6r/rules/ruleset.h"
 #include "mm6r/rules/shop.h"
 
 #include <doctest/doctest.h>
@@ -3478,6 +3479,77 @@ TEST_CASE("World lets an arrow that strikes the party go, with nothing left") {
     }
     CHECK(w.world.missilesTaken() > 0);
     CHECK(std::ranges::none_of(w.world.missiles(), [](const auto& m) { return m.burst; }));
+}
+
+namespace {
+
+const mm6r::rules::Ruleset& mm6Ruleset() {
+    static const auto rules = mm6r::rules::loadRuleset(MM6R_RULES_DIR, "mm6").value();
+    return rules;
+}
+
+// Strikes the monster of `w` until a blow hits (a big attack misses seldom).
+World::Blow strikeUntilHit(WanderingWorld& w, int damage) {
+    const auto& rules = mm6Ruleset();
+    World::Blow blow;
+    for (int i = 0; i < 20 && !blow.hit; ++i) {
+        blow = w.world.strikeMonster(
+            0, 1000, [damage](const mm6r::rules::Random&) { return damage; }, rules.combat, rules.characters);
+    }
+    return blow;
+}
+
+} // namespace
+
+TEST_CASE("World lets the party strike a monster within reach, which turns hostile and flinches") {
+    const auto& rules = mm6Ruleset();
+    WanderingWorld far({1000, 0, 0}, 0);
+    const auto missed = far.world.strikeMonster(
+        0, 1000, [](const mm6r::rules::Random&) { return 4; }, rules.combat, rules.characters);
+    CHECK_FALSE(missed.reached);
+    CHECK(far.world.monsters()[0].hitPoints == 10);
+
+    WanderingWorld w({300, 0, 0}, 0);
+    const auto blow = strikeUntilHit(w, 4);
+    CHECK(blow.reached);
+    REQUIRE(blow.hit);
+    CHECK(blow.damage == 4);
+    CHECK_FALSE(blow.killed);
+    CHECK(w.world.monsters()[0].hitPoints == 6);
+    CHECK(w.world.monsters()[0].hostility == 4);
+    CHECK(w.world.monsterActs()[0].state == mm6r::game::MonsterState::Stunned);
+    CHECK(w.world.monsters()[0].yaw == 1024); // facing the party, to the west
+}
+
+TEST_CASE("World lets a monster struck dead fall and shares its experience") {
+    WanderingWorld w({300, 0, 0}, 4);
+    const auto blow = strikeUntilHit(w, 100);
+    REQUIRE(blow.hit);
+    CHECK(blow.killed);
+    CHECK(blow.experience == 5);
+    CHECK(w.world.monsters()[0].hitPoints == 0);
+    CHECK(w.world.monsterActs()[0].state == mm6r::game::MonsterState::Dying);
+    // Four characters: 5 / 4 each.
+    for (const auto& character : w.world.roster().characters) {
+        CHECK(character.experience == 1);
+    }
+    // It falls for its pose's time, and lies dead; a dead one is not struck.
+    for (int i = 0; i < 128; ++i) {
+        REQUIRE(w.world.step({}, kMovement, 1.0f / 128.0f).ok());
+    }
+    CHECK(w.world.monsterActs()[0].state == mm6r::game::MonsterState::Dead);
+    CHECK_FALSE(strikeUntilHit(w, 100).reached);
+}
+
+TEST_CASE("World takes the time off the characters' recovery") {
+    WanderingWorld w({10000, 0, 0}, 0);
+    w.world.roster().characters[0].recovery = 128;
+    w.world.roster().characters[1].recovery = 10;
+    for (int i = 0; i < 64; ++i) {
+        REQUIRE(w.world.step({}, kMovement, 1.0f / 128.0f).ok());
+    }
+    CHECK(w.world.roster().characters[0].recovery == 64);
+    CHECK(w.world.roster().characters[1].recovery == 0);
 }
 
 TEST_CASE("World turns a monster of hostility 1 hostile when the party comes close") {

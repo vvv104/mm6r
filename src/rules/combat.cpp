@@ -1,0 +1,165 @@
+#include "mm6r/rules/combat.h"
+
+#include <nlohmann/json.hpp>
+
+#include <algorithm>
+#include <format>
+#include <utility>
+
+namespace mm6r::rules {
+
+using core::makeError;
+using core::Result;
+
+namespace {
+
+std::optional<Mastery> masteryNamed(std::string_view name) {
+    if (name == "basic") {
+        return Mastery::Basic;
+    }
+    if (name == "expert") {
+        return Mastery::Expert;
+    }
+    if (name == "master") {
+        return Mastery::Master;
+    }
+    return std::nullopt;
+}
+
+int conditionIndex(const CharacterRules& characters, std::string_view key) {
+    const auto found = std::ranges::find(characters.conditions, key, &ConditionDef::key);
+    return found == characters.conditions.end() ? -1
+                                                : static_cast<int>(found - characters.conditions.begin());
+}
+
+} // namespace
+
+Result<CombatRules> parseCombat(std::string_view json, std::string_view source,
+                                const CharacterRules& characters) {
+    const auto root = nlohmann::json::parse(json, nullptr, /*allow_exceptions=*/false);
+    if (root.is_discarded() || !root.is_object()) {
+        return makeError("not a JSON object", std::string(source));
+    }
+    CombatRules out;
+    const auto entry = root.find("combat");
+    if (entry == root.end()) {
+        return out;
+    }
+    const auto where = std::format("{}: combat", source);
+    if (!entry->is_object()) {
+        return makeError("an object is required", where);
+    }
+    const auto number = [&](const char* key, auto& into) {
+        const auto found = entry->find(key);
+        if (found == entry->end() || !found->is_number() || found->get<double>() < 0.0) {
+            return false;
+        }
+        into = found->get<std::remove_reference_t<decltype(into)>>();
+        return true;
+    };
+    const auto text = [&](const char* key, std::string& into) {
+        const auto found = entry->find(key);
+        if (found == entry->end() || !found->is_string()) {
+            return false;
+        }
+        into = found->get<std::string>();
+        return true;
+    };
+    std::string miss;
+    std::string weak;
+    std::string tripleMastery;
+    const auto recovery = entry->find("recovery");
+    const auto ease = entry->find("armorEase");
+    const auto quicker = entry->find("quickerSkills");
+    const auto blockers = entry->find("sharerBlockers");
+    if (!number("meleeReach", out.meleeReach) || !number("hitBase", out.hitBase) ||
+        !number("hitSpread", out.hitSpread) || !number("attackTimes", out.attackTimes) ||
+        !number("resistBase", out.resistBase) || !number("immune", out.immune) ||
+        !number("halvings", out.halvings) || !number("unarmed", out.unarmed) ||
+        !number("leastRecovery", out.leastRecovery) || !number("recoveryScale", out.recoveryScale) ||
+        !number("missPercent", out.missPercent) || !number("triplePercent", out.triplePercent) ||
+        !number("tripleTimes", out.tripleTimes) || !number("learningBase", out.learningBase) ||
+        !text("missCondition", miss) || !text("weakCondition", weak) ||
+        !text("tripleSkill", out.tripleSkill) || !text("tripleMastery", tripleMastery) ||
+        !text("learningSkill", out.learningSkill) || recovery == entry->end() || !recovery->is_object() ||
+        ease == entry->end() || !ease->is_array() || ease->size() != out.armorEase.size() ||
+        quicker == entry->end() || !quicker->is_array() || blockers == entry->end() ||
+        !blockers->is_array()) {
+        return makeError(
+            "meleeReach, hitBase, hitSpread, attackTimes, resistBase, immune, halvings, recovery, "
+            "unarmed, armorEase (3), quickerSkills, leastRecovery, recoveryScale, missCondition, "
+            "missPercent, weakCondition, tripleSkill, tripleMastery, triplePercent, tripleTimes, "
+            "sharerBlockers, learningSkill and learningBase are required",
+            where);
+    }
+    for (const auto& [skill, ticks] : recovery->items()) {
+        if (!ticks.is_number_integer()) {
+            return makeError("recovery values are whole numbers", where);
+        }
+        out.recovery.emplace(skill, ticks.get<int>());
+    }
+    for (std::size_t i = 0; i < out.armorEase.size(); ++i) {
+        if (!(*ease)[i].is_number_integer()) {
+            return makeError("armorEase is of whole numbers", where);
+        }
+        out.armorEase.at(i) = (*ease)[i].get<int>();
+    }
+    for (const auto& skill : *quicker) {
+        if (!skill.is_string()) {
+            return makeError("quickerSkills are skill keys", where);
+        }
+        out.quickerSkills.push_back(skill.get<std::string>());
+    }
+    for (const auto& blocker : *blockers) {
+        const int index = blocker.is_string() ? conditionIndex(characters, blocker.get<std::string>()) : -1;
+        if (index < 0) {
+            return makeError("sharerBlockers are condition keys", where);
+        }
+        out.sharerBlockers.push_back(index);
+    }
+    out.missCondition = conditionIndex(characters, miss);
+    out.weakCondition = conditionIndex(characters, weak);
+    const auto mastery = masteryNamed(tripleMastery);
+    if (out.missCondition < 0 || out.weakCondition < 0 || !mastery) {
+        return makeError(
+            "missCondition and weakCondition are condition keys, tripleMastery basic, expert or master",
+            where);
+    }
+    out.tripleMastery = *mastery;
+    return out;
+}
+
+bool hits(int armorClass, int attack, const CombatRules& rules, const Random& random) {
+    const int spread = std::max(1, armorClass + rules.hitSpread + (attack * rules.attackTimes));
+    const auto roll = static_cast<int>(random(static_cast<std::size_t>(spread)));
+    return armorClass + rules.hitBase <= roll;
+}
+
+int resisted(int damage, std::optional<int> resistance, const CombatRules& rules, const Random& random) {
+    if (!resistance || *resistance >= rules.immune) {
+        return 0;
+    }
+    const auto spread = static_cast<std::size_t>(std::max(1, *resistance + rules.resistBase));
+    int left = damage;
+    for (int i = 0; i < rules.halvings; ++i) {
+        if (std::cmp_less(random(spread), rules.resistBase)) {
+            break;
+        }
+        left = damage >> (i + 1);
+    }
+    return left;
+}
+
+int experienceShare(int experience, int sharers, SkillLevel learning, const CombatRules& rules) {
+    if (sharers <= 0) {
+        return 0;
+    }
+    const int share = experience / sharers;
+    int percent = 0;
+    if (learning.level > 0 && learning.mastery != Mastery::None) {
+        percent = rules.learningBase + (learning.level * static_cast<int>(learning.mastery));
+    }
+    return share + (percent * share / 100);
+}
+
+} // namespace mm6r::rules

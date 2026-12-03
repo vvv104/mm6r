@@ -2,6 +2,7 @@
 
 #include "mm6r/core/result.h"
 #include "mm6r/rules/classes.h"
+#include "mm6r/rules/combat.h"
 
 #include <array>
 #include <cstddef>
@@ -106,6 +107,7 @@ struct Character {
     std::set<std::int32_t> eventBits;
     int hitPoints = 0;   // current
     int spellPoints = 0; // current
+    int recovery = 0;    // ticks before it can act again after an attack (08)
 
     // The item worn in `slot`, or null.
     [[nodiscard]] const CharacterItem* equipped(EquipmentSlot slot) const noexcept;
@@ -158,8 +160,32 @@ struct PartyBonuses {
                                            const PartyBonuses& party = {});
 
 // Whether `character` can act under `rules` (no condition that keeps it
-// from acting; recovery after an action is to come with combat, M8).
+// from acting; recovery after an attack is `ready`).
 [[nodiscard]] bool canAct(const Character& character, const CharacterRules& rules);
+
+// Whether `character` can act and is not recovering from an attack.
+[[nodiscard]] bool ready(const Character& character, const CharacterRules& rules);
+
+// The next of `characters` after `from` that is ready, as nextAble; nullopt if none is.
+[[nodiscard]] std::optional<std::size_t> nextReady(std::span<const Character> characters,
+                                                   const CharacterRules& rules, std::size_t from);
+
+// The damage of a blow of `character` hand to hand, rolled (read from the
+// exe): the dice of the weapon in the main hand and of one in the other,
+// each with its bonus and the extra dice and the chance of many times the
+// damage of `combat`, and what its weapon's skill and Might add as the
+// character window shows them (`effects`, of collectEffects); halved
+// with the weak condition; at least the rules' least damage. A monster's
+// resistance is not taken off.
+[[nodiscard]] int meleeDamage(const CharacterRules& rules, const CombatRules& combat,
+                              const data::ItemTable& items, const Character& character,
+                              const EffectSummary& effects, const PartyBonuses& party, const Random& random);
+
+// The recovery of `character` after a blow hand to hand, in ticks (read from
+// the exe; CombatRules).
+[[nodiscard]] int meleeRecovery(const CharacterRules& rules, const CombatRules& combat,
+                                const data::ItemTable& items, const Character& character,
+                                const EffectSummary& effects);
 
 // Whether `character` may learn the skill `key` (read from the exe): its
 // class can have it and it has it not yet.

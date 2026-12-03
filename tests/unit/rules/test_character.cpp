@@ -3,10 +3,13 @@
 #include "mm6r/data/tab_table.h"
 #include "mm6r/rules/character.h"
 #include "mm6r/rules/classes.h"
+#include "mm6r/rules/ruleset.h"
 
 #include <doctest/doctest.h>
 
+#include <cstddef>
 #include <filesystem>
+#include <memory>
 #include <ostream>
 #include <string_view>
 #include <vector>
@@ -34,7 +37,8 @@ mm6r::data::ItemTable testItems() {
                                     "5\te\tBoard\t1\tShield\tShield\t4\t0\r\n"
                                     "6\tf\tRay\t1\tWeapon\tBlaster\t3d5\t8\r\n"
                                     "7\tg\tBand\t1\tRing\tMisc\t0\t0\r\n"
-                                    "8\th\tCharm\t1\tAmulet\tMisc\t3\t1\r\n",
+                                    "8\th\tCharm\t1\tAmulet\tMisc\t3\t1\r\n"
+                                    "9\ti\tKnife\t1\tWeapon\tDagger\t2d4\t0\r\n",
                                     "ITEMS.TXT")
             .value();
     return mm6r::data::ItemTable::parse(table);
@@ -61,6 +65,32 @@ void learn(const CharacterRules& rules, Character& c, const char* skill, int lev
     c.skills[static_cast<std::size_t>(rules.skillIndex(skill))] = {.level = level, .mastery = mastery};
 }
 
+mm6r::rules::CombatRules mm6Combat() {
+    return mm6r::rules::loadRuleset(MM6R_RULES_DIR, "mm6").value().combat;
+}
+
+// A Random giving each of `values` in turn (modulo what is asked), then 0.
+mm6r::rules::Random rollingEach(std::vector<std::size_t> values) {
+    auto next = std::make_shared<std::size_t>(0);
+    return [values = std::move(values), next](std::size_t count) {
+        const std::size_t value = *next < values.size() ? values[*next] : 0;
+        ++*next;
+        return value % count;
+    };
+}
+
+// The damage of a blow of `c` with `rolls`.
+int blow(const CharacterRules& rules, const Character& c, std::vector<std::size_t> rolls) {
+    const auto items = testItems();
+    const auto effects = collectEffects(rules, items, c, kYear);
+    return mm6r::rules::meleeDamage(rules, mm6Combat(), items, c, effects, {}, rollingEach(std::move(rolls)));
+}
+
+int recovery(const CharacterRules& rules, const Character& c) {
+    const auto items = testItems();
+    return mm6r::rules::meleeRecovery(rules, mm6Combat(), items, c, collectEffects(rules, items, c, kYear));
+}
+
 } // namespace
 
 TEST_CASE("collectEffects: attack, damage and armor class of what is held and worn") {
@@ -80,6 +110,64 @@ TEST_CASE("collectEffects: attack, damage and armor class of what is held and wo
     // Mail 8 + 2, its skill 2 (×1 at Expert), the board 4 and its skill 2 × 3.
     CHECK(e.armorClass == 10 + 2 + 4 + 6);
     CHECK(e.baseArmorClass == e.armorClass);
+}
+
+TEST_CASE("meleeDamage rolls the dice of both hands with their bonuses, as the exe") {
+    const auto rules = mm6Rules();
+    auto c = paladin(rules, {{EquipmentSlot::MainHand, 1}});
+    learn(rules, c, "sword", 3, Mastery::Basic);
+    // The blade's 3d3 (1 + 2 + 3) and its 2.
+    CHECK(blow(rules, c, {0, 1, 2}) == 8);
+    // A blade in each hand: both.
+    auto both = paladin(rules, {{EquipmentSlot::MainHand, 1}, {EquipmentSlot::OffHand, 1}});
+    CHECK(blow(rules, both, {0, 0, 0, 0, 0, 0}) == (3 + 2) * 2);
+    // A shield in the other hand adds nothing.
+    auto shielded = paladin(rules, {{EquipmentSlot::MainHand, 1}, {EquipmentSlot::OffHand, 5}});
+    CHECK(blow(rules, shielded, {0, 0, 0}) == 3 + 2);
+    // A pike with the other hand free: a third die.
+    auto pike = paladin(rules, {{EquipmentSlot::MainHand, 2}});
+    CHECK(blow(rules, pike, {5, 5, 5}) == 18);
+    // Weak: half.
+    auto weak = c;
+    weak.conditions[1] = 1;
+    CHECK(blow(rules, weak, {0, 1, 2}) == 4);
+    // Bare hands: Might's effect, at least 1.
+    CHECK(blow(rules, paladin(rules, {}), {}) == 1);
+}
+
+TEST_CASE("meleeDamage: a dagger at Master does three times its damage ten times in a hundred") {
+    const auto rules = mm6Rules();
+    auto c = paladin(rules, {{EquipmentSlot::MainHand, 9}});
+    learn(rules, c, "dagger", 1, Mastery::Master);
+    CHECK(blow(rules, c, {0, 0, 9}) == 2 * 3);
+    CHECK(blow(rules, c, {0, 0, 10}) == 2);
+    learn(rules, c, "dagger", 1, Mastery::Expert);
+    CHECK(blow(rules, c, {0, 0}) == 2);
+}
+
+TEST_CASE("meleeRecovery: the slowest weapon, the armor and the shield eased by their mastery, as the exe") {
+    const auto rules = mm6Rules();
+    const auto ticks = [](int recovery) {
+        return static_cast<int>(static_cast<float>(recovery) * 2.1333333f);
+    };
+    // Bare hands: 100.
+    CHECK(recovery(rules, paladin(rules, {})) == ticks(100));
+    // A blade 90, mail 20 halved at Expert, a board 10 at none.
+    auto c = paladin(rules,
+                     {{EquipmentSlot::MainHand, 1}, {EquipmentSlot::Armor, 4}, {EquipmentSlot::OffHand, 5}});
+    learn(rules, c, "sword", 3, Mastery::Basic);
+    learn(rules, c, "chain", 2, Mastery::Expert);
+    CHECK(recovery(rules, c) == ticks(90 + 10 + 10));
+    // The board at Master: nothing; the sword at Expert: less its level.
+    learn(rules, c, "shield", 1, Mastery::Master);
+    learn(rules, c, "sword", 4, Mastery::Expert);
+    CHECK(recovery(rules, c) == ticks(90 + 10 - 4));
+    // A knife: 60, at least 30.
+    CHECK(recovery(rules, paladin(rules, {{EquipmentSlot::MainHand, 9}})) == ticks(60));
+    // Speed takes its effect off.
+    auto quick = paladin(rules, {{EquipmentSlot::MainHand, 1}});
+    quick.statistics[static_cast<std::size_t>(Statistic::Speed)] = 30;
+    CHECK(recovery(rules, quick) == ticks(90 - rules.effectOf(30)));
 }
 
 TEST_CASE("collectEffects: what the hirelings add, to the skills' levels, Luck and four resistances") {

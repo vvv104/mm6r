@@ -159,6 +159,12 @@ Result<Ruleset> loadRuleset(const std::filesystem::path& dir, std::string_view p
             return result.error();
         }
     }
+    // The fights name conditions and skills of the characters.
+    auto combat = parseCombat(text.value(), source, rules.characters);
+    if (!combat) {
+        return combat.error();
+    }
+    rules.combat = std::move(combat).value();
     return rules;
 }
 

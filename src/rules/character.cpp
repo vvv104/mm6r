@@ -7,7 +7,9 @@
 #include <array>
 #include <charconv>
 #include <format>
+#include <string>
 #include <string_view>
+#include <utility>
 
 namespace mm6r::rules {
 
@@ -317,6 +319,142 @@ bool canAct(const Character& character, const CharacterRules& rules) {
         active.at(i) = character.conditions.at(i) != 0;
     }
     return rules.canAct(active);
+}
+
+bool ready(const Character& character, const CharacterRules& rules) {
+    return character.recovery <= 0 && canAct(character, rules);
+}
+
+std::optional<std::size_t> nextReady(std::span<const Character> characters, const CharacterRules& rules,
+                                     std::size_t from) {
+    for (std::size_t step = 1; step <= characters.size(); ++step) {
+        const auto at = (from + step) % characters.size();
+        if (ready(characters[at], rules)) {
+            return at;
+        }
+    }
+    return std::nullopt;
+}
+
+namespace {
+
+// The skill word of an item in lower case (ITEMS.TXT's skill group).
+std::string skillWordOf(const data::Item& item) {
+    std::string word;
+    for (const char c : item.skillGroup) {
+        word += (c >= 'A' && c <= 'Z') ? static_cast<char>(c - 'A' + 'a') : c;
+    }
+    return word;
+}
+
+SkillLevel knownSkill(const CharacterRules& rules, const Character& character, std::string_view key) {
+    const int index = rules.skillIndex(key);
+    return index < 0 || std::cmp_greater_equal(index, character.skills.size())
+               ? SkillLevel{}
+               : character.skills[static_cast<std::size_t>(index)];
+}
+
+int roll(Dice dice, const Random& random) {
+    int sum = 0;
+    for (int i = 0; i < dice.count && dice.sides > 0; ++i) {
+        sum += 1 + static_cast<int>(random(static_cast<std::size_t>(dice.sides)));
+    }
+    return sum;
+}
+
+} // namespace
+
+int meleeDamage(const CharacterRules& rules, const CombatRules& combat, const data::ItemTable& items,
+                const Character& character, const EffectSummary& effects, const PartyBonuses& party,
+                const Random& random) {
+    constexpr std::size_t kHundred = 100;
+    // One hand's weapon: its dice and bonus, many times now and then.
+    const auto hand = [&](EquipmentSlot slot, bool main) {
+        const auto weapon = wornIn(items, character, slot);
+        if (weapon.kind == nullptr) {
+            return 0;
+        }
+        const auto use = useOf(*weapon.kind);
+        if (use != ItemUse::Melee && use != ItemUse::MeleeOneOrTwoHands) {
+            return 0;
+        }
+        auto dice = diceOf(weapon.kind->mod1);
+        const auto word = skillWordOf(*weapon.kind);
+        if (main && word == rules.limits.extraDiceSkill &&
+            character.equipped(EquipmentSlot::OffHand) == nullptr) {
+            dice.count += rules.limits.extraDice;
+        }
+        int damage = roll(dice, random) + weapon.kind->mod2;
+        if (word == combat.tripleSkill &&
+            knownSkill(rules, character, word).mastery >= combat.tripleMastery &&
+            std::cmp_less(random(kHundred), combat.triplePercent)) {
+            damage *= combat.tripleTimes;
+        }
+        return damage;
+    };
+    int damage = hand(EquipmentSlot::MainHand, true) + hand(EquipmentSlot::OffHand, false);
+    // What the skill of the weapon in the main hand and Might add.
+    const auto weapon = wornIn(items, character, EquipmentSlot::MainHand);
+    const auto use = weapon.kind != nullptr ? useOf(*weapon.kind) : ItemUse::Other;
+    const auto* skill =
+        use == ItemUse::Melee || use == ItemUse::MeleeOneOrTwoHands ? skillOf(rules, *weapon.kind) : nullptr;
+    damage += skillBonus(rules, character, skill, &SkillDef::damage, party.weaponSkills);
+    if (skill == nullptr || !skill->ignoresMight) {
+        damage += rules.effectOf(effects.statistics[static_cast<std::size_t>(Statistic::Might)]);
+    }
+    if (combat.weakCondition >= 0 &&
+        character.conditions.at(static_cast<std::size_t>(combat.weakCondition)) != 0) {
+        damage /= 2;
+    }
+    return atLeast(rules.limits.minimumDamage, damage);
+}
+
+int meleeRecovery(const CharacterRules& rules, const CombatRules& combat, const data::ItemTable& items,
+                  const Character& character, const EffectSummary& effects) {
+    const auto recoveryOf = [&](const data::Item& item) {
+        const auto found = combat.recovery.find(skillWordOf(item));
+        return found == combat.recovery.end() ? 0 : found->second;
+    };
+    // Eased by the mastery of the item's skill.
+    const auto eased = [&](const data::Item& item) {
+        const auto mastery = knownSkill(rules, character, skillWordOf(item)).mastery;
+        const int percent =
+            mastery == Mastery::None ? 100 : combat.armorEase.at(static_cast<std::size_t>(mastery) - 1);
+        return recoveryOf(item) * percent / 100;
+    };
+    // The slowest of the hands.
+    int weapon = combat.unarmed;
+    const data::Item* slowest = nullptr;
+    if (const auto held = wornIn(items, character, EquipmentSlot::MainHand); held.kind != nullptr) {
+        weapon = recoveryOf(*held.kind);
+        slowest = held.kind;
+    }
+    if (const auto held = wornIn(items, character, EquipmentSlot::OffHand);
+        held.kind != nullptr && recoveryOf(*held.kind) > weapon) {
+        weapon = recoveryOf(*held.kind);
+        slowest = held.kind;
+    }
+    int armor = 0;
+    if (const auto worn = wornIn(items, character, EquipmentSlot::Armor); worn.kind != nullptr) {
+        armor = eased(*worn.kind);
+    }
+    int shield = 0;
+    if (const auto worn = wornIn(items, character, EquipmentSlot::OffHand);
+        worn.kind != nullptr && equalsIgnoringCase(worn.kind->equipStat, "Shield")) {
+        shield = eased(*worn.kind);
+    }
+    int quicker = 0;
+    if (slowest != nullptr) {
+        const auto word = skillWordOf(*slowest);
+        const auto known = knownSkill(rules, character, word);
+        if (std::ranges::find(combat.quickerSkills, word) != combat.quickerSkills.end() &&
+            known.mastery >= Mastery::Expert) {
+            quicker = known.level;
+        }
+    }
+    const int speed = rules.effectOf(effects.statistics[static_cast<std::size_t>(Statistic::Speed)]);
+    const int total = std::max(0, weapon + armor + shield - quicker - speed);
+    return static_cast<int>(static_cast<float>(std::max(combat.leastRecovery, total)) * combat.recoveryScale);
 }
 
 bool canLearn(const Character& character, const CharacterRules& rules, std::string_view key) {

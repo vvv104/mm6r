@@ -3,6 +3,7 @@
 #include "mm6r/core/result.h"
 #include "mm6r/data/item_bonus_tables.h"
 #include "mm6r/rules/character.h"
+#include "mm6r/rules/random.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -26,9 +27,6 @@ struct ItemTables {
     const data::SpecialBonusTable* special = nullptr;
     const data::RandomItemTable* random = nullptr;
 };
-
-// A number in [0, count) for count > 0.
-using Random = std::function<std::size_t(std::size_t count)>;
 
 // The bonus group of an item for the bonus tables, by its equip stat;
 // nullopt for items that take no bonus.

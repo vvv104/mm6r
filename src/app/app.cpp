@@ -261,6 +261,7 @@ int run(int argc, char** argv) {
             game.setStreet(rules.street);
             game.setSpawn(rules.spawn);
             game.setMonsterActs(rules.monsterActs);
+            game.setCombat(rules.combat);
             game.setPortraits(rules.portraits);
             game.setNoteTabs(rules.notes);
             game.setDecorationContents(rules.decorationContents);
