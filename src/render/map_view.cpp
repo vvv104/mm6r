@@ -398,6 +398,10 @@ void MapView::poseMonsters(std::span<const MonsterLook> looks) {
         if (const auto& group = sprite.poses[static_cast<std::size_t>(look.pose)]) {
             sprite.firstFrame = *group;
         }
+        sprite.position = look.position;
+        if (look.sector != 0) {
+            sprite.sector = look.sector;
+        }
         sprite.yaw = look.yaw;
         sprite.seconds = look.seconds;
     };

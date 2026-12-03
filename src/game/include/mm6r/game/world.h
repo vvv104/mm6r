@@ -905,11 +905,26 @@ private:
     // The monsters of the map just loaded: those it was left with, or on a
     // map made anew its own and those of its spawn points.
     void placeMonsters(bool fresh);
-    // Moves the monsters' actions on by `seconds` (setMonsterActs).
-    void actMonsters(float seconds);
+    // Moves the monsters' actions on by `seconds` (setMonsterActs): those
+    // near the party wander, the others stand and fidget; then they move.
+    void actMonsters(const rules::Movement& movement, float seconds);
+    // Moves the walking monsters on by `seconds`, along the ground, out of
+    // the walls, stopping at the party and at each other (read from the exe).
+    void moveMonsters(const rules::Movement& movement, float seconds);
+    // The monsters near the party, as the exe picks them (monster_acts.h).
+    [[nodiscard]] std::vector<std::size_t> monstersNear() const;
+    // The kind of `monster` in MONSTERS.TXT; null without one.
+    [[nodiscard]] const data::MonsterKind* kindOf(const data::DlvMonster& monster) const;
+    // Whether monster `index` is gone from the map (taken by an event, removed).
+    [[nodiscard]] bool monsterGone(std::size_t index) const;
+    // The monsters as the collider's movers, as they stand now.
+    void setMovers();
+    // How high over their feet the party and a monster see from (read from the exe).
+    static constexpr float kEyeLift = 50.0f;
     // The monsters the spawn points of the current map make.
     void spawnMonsters(const data::MapStats::Map& row);
     [[nodiscard]] std::vector<data::DlvMonster>* monstersHere();
+    [[nodiscard]] const std::vector<data::DlvMonster>* monstersHere() const;
     [[nodiscard]] static data::House wayOut() {
         data::House house;
         house.number = kWayOut;

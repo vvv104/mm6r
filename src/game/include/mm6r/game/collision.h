@@ -44,6 +44,16 @@ public:
     // An upright cylinder standing on `base`.
     void addCylinder(Vec3 base, float radius, float height);
 
+    // What moves on a map (monsters): upright cylinders the party is pushed
+    // out of as out of the others, set anew as they move.
+    struct Mover {
+        Vec3 base{0.0f};
+        float radius = 0.0f;
+        float height = 0.0f;
+    };
+    void setMovers(std::vector<Mover> movers) { m_movers = std::move(movers); }
+    [[nodiscard]] std::span<const Mover> movers() const noexcept { return m_movers; }
+
     [[nodiscard]] std::size_t floorCount() const noexcept { return m_floors.size(); }
     [[nodiscard]] std::size_t wallCount() const noexcept { return m_walls.size(); }
     [[nodiscard]] std::size_t ceilingCount() const noexcept { return m_ceilings.size(); }
@@ -52,13 +62,17 @@ public:
     // The highest floor under (x, y) no higher than `top`; nullopt if none.
     [[nodiscard]] std::optional<float> floorUnder(Vec3 point, float top) const;
 
+    // Whether nothing of the faces stands between `from` and `to`.
+    [[nodiscard]] bool clear(Vec3 from, Vec3 to) const;
     // The lowest ceiling over (x, y) no lower than `bottom`; nullopt if none.
     [[nodiscard]] std::optional<float> ceilingAbove(Vec3 point, float bottom) const;
 
     // The feet of a party (an upright cylinder of `radius` and `height`)
     // moved sideways out of the walls and cylinders it overlaps above its
-    // step; feet that overlap nothing come back unchanged.
-    [[nodiscard]] Vec3 pushOut(Vec3 feet, float radius, float height, float stepHeight) const;
+    // step, the movers too unless `withMovers` is false; feet that overlap
+    // nothing come back unchanged.
+    [[nodiscard]] Vec3 pushOut(Vec3 feet, float radius, float height, float stepHeight,
+                               bool withMovers = true) const;
 
 private:
     struct Face {
@@ -78,6 +92,7 @@ private:
     std::vector<Face> m_ceilings;
     std::vector<Face> m_walls;
     std::vector<Cylinder> m_cylinders;
+    std::vector<Mover> m_movers;
 
     static constexpr std::size_t kNoSource = static_cast<std::size_t>(-1);
     // Per face of an indoor map: the list it is in (0 floors, 1 ceilings,

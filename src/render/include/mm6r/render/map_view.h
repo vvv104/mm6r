@@ -75,9 +75,11 @@ public:
     // The monsters gone from the map (their indices in its state) are not drawn.
     void hideMonsters(const std::set<std::size_t>& gone);
     // How each monster of the map looks now, by its index in the map's state:
-    // its pose, the way it faces (radians, 0: +x, counter-clockwise) and the
-    // time its pose's animation is at (seconds).
+    // where it stands and in which sector (indoors; 0 outdoors), its pose, the way it faces (radians, 0: +x,
+    // counter-clockwise) and the time its pose's animation is at (seconds).
     struct MonsterLook {
+        Vec3 position{0.0f};
+        std::size_t sector = 0;
         data::MonsterPose pose = data::MonsterPose::Standing;
         float yaw = 0.0f;
         double seconds = 0.0;

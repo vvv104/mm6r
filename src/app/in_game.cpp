@@ -3900,11 +3900,16 @@ void InGame::poseMonsters() {
     const auto acts = m_world.monsterActs();
     m_monsterLooks.clear();
     for (std::size_t i = 0; i < monsters.size() && i < acts.size(); ++i) {
-        m_monsterLooks.push_back({.pose = game::poseOf(acts[i].state).value_or(data::MonsterPose::Standing),
-                                  .yaw = static_cast<float>(monsters[i].yaw) * kRadiansPerUnit,
-                                  .seconds = static_cast<double>(game::poseTicks(
-                                                 acts[i], m_world.monsterTicks(), i, m_monsterActs)) /
-                                             kTicksPerSecond});
+        const auto& at = monsters[i].position;
+        m_monsterLooks.push_back(
+            {.position =
+                 Vec3(static_cast<float>(at[0]), static_cast<float>(at[1]), static_cast<float>(at[2])),
+             .sector = monsters[i].sector > 0 ? static_cast<std::size_t>(monsters[i].sector) : 0,
+             .pose = game::poseOf(acts[i].state).value_or(data::MonsterPose::Standing),
+             .yaw = static_cast<float>(monsters[i].yaw) * kRadiansPerUnit,
+             .seconds =
+                 static_cast<double>(game::poseTicks(acts[i], m_world.monsterTicks(), i, m_monsterActs)) /
+                 kTicksPerSecond});
     }
     m_view->poseMonsters(m_monsterLooks);
 }

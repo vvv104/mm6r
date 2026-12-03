@@ -90,6 +90,8 @@ inline std::vector<std::byte> decorationList(const std::vector<DecorationSpec>& 
 struct MonsterSpec {
     std::string name;
     std::string standing; // sprite group of the standing pose
+    std::uint16_t height = 0;
+    std::uint16_t radius = 0;
 };
 
 inline std::vector<std::byte> monsterList(const std::vector<MonsterSpec>& entries) {
@@ -97,6 +99,8 @@ inline std::vector<std::byte> monsterList(const std::vector<MonsterSpec>& entrie
     LodBuilder::write32(out, 0, static_cast<std::uint32_t>(entries.size()));
     for (std::size_t i = 0; i < entries.size(); ++i) {
         const std::size_t at = 4 + (148 * i);
+        LodBuilder::write16(out, at, entries[i].height);
+        LodBuilder::write16(out, at + 2, entries[i].radius);
         putText(out, at + 16, entries[i].name);
         putText(out, at + 48, entries[i].standing);
     }

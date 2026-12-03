@@ -6,6 +6,7 @@
 #include "mm6r/rules/decorations.h"
 #include "mm6r/rules/inventory.h"
 #include "mm6r/rules/journeys.h"
+#include "mm6r/rules/monster_acts.h"
 #include "mm6r/rules/party_creation.h"
 #include "mm6r/rules/shop.h"
 
@@ -3226,4 +3227,119 @@ TEST_CASE("World moves the monsters' actions on, turning them to the party as th
     CHECK_FALSE(asked.empty());
     CHECK(std::ranges::all_of(asked, [](std::uint16_t kind) { return kind == 1; }));
     CHECK(world.monsterActs()[0].ticks < 256);
+}
+
+namespace {
+
+// A world on oute3 with one monster of index 4 at `at`, a kind of
+// `hostility` going 200 units a second with a Short Move (1024), and the
+// actions of rules/mm6.json.
+struct WanderingWorld {
+    FakeMaps maps;
+    mm6r::data::MonsterList list;
+    mm6r::data::MonsterTable kinds;
+    mm6r::data::MapStats::Map row;
+    World world;
+
+    WanderingWorld(std::array<std::int16_t, 3> at, int hostility) : world(maps, kTravel) {
+        maps.outdoorSpawns = {
+            {.position = {at[0], at[1], at[2]}, .radius = 0, .kind = 1, .index = 4, .attributes = 0}};
+        list = mm6r::data::MonsterList::parse(
+                   mm6r::test::monsterList({{.name = "PeasA", .standing = "", .height = 150, .radius = 30}}))
+                   .value();
+        const auto table = mm6r::data::TabTable::parse(
+            "1\tPeasA\tPeasant\t1\t10\t0\t5\t0\t0\tN\tShort\tNormal\t" + std::to_string(hostility) +
+                "\t200\t100\t0\t0\tPhys\t1D3\t0\t0\t0\t0\t0\t0\t0\t0\t0\t0\t0\t0\t0\t0\r\n",
+            "MONSTERS.TXT");
+        REQUIRE(table.ok());
+        kinds = mm6r::data::MonsterTable::parse(table.value());
+        REQUIRE(kinds.byNumber(1) != nullptr);
+        row.monsters[0] = {.percent = 100, .picture = "Peas", .difficulty = 1, .least = 1, .most = 1};
+        mm6r::rules::SpawnRules spawn;
+        spawn.fixedFrom = 4;
+        spawn.letters = "ABC";
+        spawn.variants = {{100, 0}};
+        spawn.angleUnits = 2048;
+        spawn.most = 500;
+        world.setMonsterSpawn({.rules = spawn,
+                               .mapOf = [this](std::string_view) { return &row; },
+                               .kinds = &kinds,
+                               .list = &list,
+                               .sectorOf = {}});
+        std::ifstream file(std::filesystem::path(MM6R_RULES_DIR) / "mm6.json", std::ios::binary);
+        const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+        const auto rules = mm6r::rules::parseMonsterActs(json, "mm6.json");
+        REQUIRE(rules.ok());
+        world.setMonsterActs(rules.value(), [](std::uint16_t, mm6r::data::MonsterPose) { return 64; });
+        world.seed(7);
+        REQUIRE(world.enter("oute3.odm", {}).ok());
+        REQUIRE(world.monsters().size() == 1);
+    }
+
+    // Steps until the monster walks; false if it never does in a minute.
+    bool untilWalking() {
+        for (int i = 0; i < 60 * 128; ++i) {
+            REQUIRE(world.step({}, kMovement, 1.0f / 128.0f).ok());
+            if (world.monsterActs()[0].state == mm6r::game::MonsterState::Tethered) {
+                return true;
+            }
+        }
+        return false;
+    }
+};
+
+Vec3 placeOf(const mm6r::data::DlvMonster& monster) {
+    return {static_cast<float>(monster.position[0]), static_cast<float>(monster.position[1]),
+            static_cast<float>(monster.position[2])};
+}
+
+} // namespace
+
+TEST_CASE("World lets a monster near the party wander about its place") {
+    WanderingWorld w({1000, 0, 0}, 0);
+    const Vec3 start = placeOf(w.world.monsters()[0]);
+    float farthest = 0.0f;
+    bool moved = false;
+    for (int i = 0; i < 30 * 128; ++i) {
+        REQUIRE(w.world.step({}, kMovement, 1.0f / 128.0f).ok());
+        const Vec3 at = placeOf(w.world.monsters()[0]);
+        moved = moved || at != start;
+        farthest = std::max(farthest, glm::length(mm6r::Vec2(at - start)));
+        const auto state = w.world.monsterActs()[0].state;
+        CHECK((state == mm6r::game::MonsterState::Tethered || state == mm6r::game::MonsterState::Standing));
+    }
+    CHECK(moved);
+    CHECK(farthest < 3.0f * 1024.0f);
+}
+
+TEST_CASE("World leaves a monster far from the party standing and fidgeting where it is") {
+    WanderingWorld w({10000, 0, 0}, 0);
+    const Vec3 start = placeOf(w.world.monsters()[0]);
+    for (int i = 0; i < 10 * 128; ++i) {
+        REQUIRE(w.world.step({}, kMovement, 1.0f / 128.0f).ok());
+        const auto state = w.world.monsterActs()[0].state;
+        CHECK((state == mm6r::game::MonsterState::Standing || state == mm6r::game::MonsterState::Fidgeting));
+    }
+    CHECK(placeOf(w.world.monsters()[0]) == start);
+    CHECK(w.world.monsters()[0].yaw == 1024); // turned to the party, to the west
+}
+
+TEST_CASE("World stops a peaceful monster that walks into the party to face it; a hostile one only stops") {
+    for (const int hostility : {0, 4}) {
+        WanderingWorld w({1000, 0, 0}, hostility);
+        REQUIRE(w.untilWalking());
+        const auto& monster = w.world.monsters()[0];
+        const float yaw = static_cast<float>(monster.yaw) * std::numbers::pi_v<float> / 1024.0f;
+        const Vec3 ahead = placeOf(monster) + (Vec3(std::cos(yaw), std::sin(yaw), 0.0f) * 41.0f);
+        w.world.placeParty({.position = ahead});
+        const Vec3 before = placeOf(monster);
+        REQUIRE(w.world.step({}, kMovement, 1.0f / 128.0f).ok());
+        CHECK(placeOf(w.world.monsters()[0]) == before);
+        if (hostility == 0) {
+            CHECK(w.world.monsterActs()[0].state == mm6r::game::MonsterState::Interacting);
+            CHECK(w.world.monsterActs()[0].length == 256);
+        } else {
+            CHECK(w.world.monsterActs()[0].state == mm6r::game::MonsterState::Tethered);
+        }
+    }
 }

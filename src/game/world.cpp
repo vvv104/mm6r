@@ -14,6 +14,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cctype>
 #include <charconv>
 #include <cmath>
 #include <limits>
@@ -1050,6 +1051,16 @@ std::span<const data::DlvMonster> World::monsters() const {
     return {};
 }
 
+const std::vector<data::DlvMonster>* World::monstersHere() const {
+    if (const auto* map = std::get_if<data::IndoorMapFiles>(&m_map)) {
+        return &map->state.monsters;
+    }
+    if (const auto* land = std::get_if<data::OutdoorMapFiles>(&m_map)) {
+        return &land->state.monsters;
+    }
+    return nullptr;
+}
+
 std::vector<data::DlvMonster>* World::monstersHere() {
     if (auto* map = std::get_if<data::IndoorMapFiles>(&m_map)) {
         return &map->state.monsters;
@@ -1075,11 +1086,111 @@ void World::placeMonsters(bool fresh) {
         spawnMonsters(*row);
         buildCollider();
     }
+    // Outdoors those stored under the ground stand on it (as they would at
+    // their first step in the exe).
+    if (const auto* land = outdoor()) {
+        for (auto& monster : *here) {
+            const float ground =
+                terrainHeight(land->geometry, Vec3(static_cast<float>(monster.position[0]),
+                                                   static_cast<float>(monster.position[1]), 0.0f));
+            if (static_cast<float>(monster.position[2]) < ground) {
+                monster.position[2] = static_cast<std::int16_t>(std::lround(ground));
+            }
+        }
+    }
     m_mapMonsters.insert_or_assign(m_file, *here);
     m_acts.resize(here->size());
 }
 
-void World::actMonsters(float seconds) {
+namespace {
+
+constexpr float kUnitsPerRadian = 1024.0f / std::numbers::pi_v<float>; // the exe's 2048 to a turn
+constexpr int kTurn = 2048;
+
+// The way from `from` to `to`, of 2048 to a turn.
+std::uint16_t wayTo(Vec3 from, Vec3 to) {
+    const float angle = std::atan2(to.y - from.y, to.x - from.x);
+    return static_cast<std::uint16_t>(static_cast<int>(std::lround(angle * kUnitsPerRadian)) & (kTurn - 1));
+}
+
+Vec3 placeOf(const data::DlvMonster& monster) {
+    return {static_cast<float>(monster.position[0]), static_cast<float>(monster.position[1]),
+            static_cast<float>(monster.position[2])};
+}
+
+void placeAt(data::DlvMonster& monster, Vec3 at) {
+    monster.position = {static_cast<std::int16_t>(std::lround(at.x)),
+                        static_cast<std::int16_t>(std::lround(at.y)),
+                        static_cast<std::int16_t>(std::lround(at.z))};
+}
+
+// MONSTERS.TXT's Move as the exe reads it: its first letter.
+std::size_t moveOf(std::string_view move) {
+    switch (move.empty() ? '\0' : static_cast<char>(std::tolower(static_cast<unsigned char>(move.front())))) {
+    case 's':
+        return 0;
+    case 'm':
+        return 1;
+    case 'l':
+        return 2;
+    case 'g':
+        return 3;
+    default:
+        return 4;
+    }
+}
+
+} // namespace
+
+const data::MonsterKind* World::kindOf(const data::DlvMonster& monster) const {
+    return m_spawn && m_spawn->kinds != nullptr ? m_spawn->kinds->byNumber(monster.kind) : nullptr;
+}
+
+bool World::monsterGone(std::size_t index) const {
+    return m_goneMonsters.contains(index) ||
+           (index < m_acts.size() && m_acts[index].state == MonsterState::Removed);
+}
+
+std::vector<std::size_t> World::monstersNear() const {
+    const auto* here = monstersHere();
+    if (here == nullptr) {
+        return {};
+    }
+    const Vec3 party = m_body.placement.position;
+    const auto* map = indoor();
+    std::vector<std::optional<float>> distances(here->size());
+    std::vector<std::size_t> sector;
+    const auto partySector =
+        map != nullptr && m_spawn && m_spawn->sectorOf ? m_spawn->sectorOf(party) : std::nullopt;
+    for (std::size_t i = 0; i < here->size(); ++i) {
+        const auto& monster = (*here)[i];
+        const auto state = i < m_acts.size() ? m_acts[i].state : MonsterState::Standing;
+        if (monsterGone(i) || state == MonsterState::Dead || state == MonsterState::Dying) {
+            continue;
+        }
+        const Vec3 at = placeOf(monster);
+        const float distance = std::max(0.0f, glm::length(at - party) - static_cast<float>(monster.radius));
+        if (map == nullptr) {
+            distances[i] = distance;
+            continue;
+        }
+        // Indoors those seen from the party or seen before; those in its sector.
+        const bool seen =
+            (i < m_acts.size() && m_acts[i].woken) ||
+            (distance < m_actRules.nearIndoors &&
+             m_collider.clear(at + Vec3(0.0f, 0.0f, kEyeLift), party + Vec3(0.0f, 0.0f, kEyeLift)));
+        if (seen) {
+            distances[i] = distance;
+        }
+        if (partySector && monster.sector > 0 && static_cast<std::size_t>(monster.sector) == *partySector) {
+            sector.push_back(i);
+        }
+    }
+    return nearMonsters(distances, map != nullptr ? m_actRules.nearIndoors : m_actRules.nearOutdoors, sector,
+                        m_actRules.nearMost);
+}
+
+void World::actMonsters(const rules::Movement& movement, float seconds) {
     auto* here = monstersHere();
     if (here == nullptr || !m_poseLength) {
         return;
@@ -1087,29 +1198,185 @@ void World::actMonsters(float seconds) {
     constexpr double kTicksPerSecond = 128.0;
     m_actSeconds += static_cast<double>(seconds) * kTicksPerSecond;
     const auto ticks = static_cast<std::int32_t>(m_actSeconds);
-    if (ticks <= 0) {
-        return;
+    if (ticks > 0) {
+        m_actSeconds -= ticks;
+        m_monsterTicks += ticks;
     }
-    m_actSeconds -= ticks;
-    m_monsterTicks += ticks;
     m_acts.resize(here->size());
     const auto random = [this](std::size_t count) { return roll(count); };
     const Vec3 party = m_body.placement.position;
-    for (std::size_t i = 0; i < here->size(); ++i) {
+    const auto near = monstersNear();
+    std::vector<bool> isNear(here->size());
+    for (const auto i : near) {
+        isNear[i] = true;
+        m_acts[i].woken = true;
+    }
+    for (std::size_t i = 0; ticks > 0 && i < here->size(); ++i) {
         auto& monster = (*here)[i];
+        auto& act = m_acts[i];
+        if (monsterGone(i)) {
+            continue;
+        }
         const auto length = [this, kind = monster.kind](data::MonsterPose pose) {
             return m_poseLength(kind, pose);
         };
-        if (actAway(m_acts[i], ticks, m_actRules, length, random)) {
-            // Turned to the party (the exe's 2048 to a turn).
-            constexpr float kUnitsPerRadian = 1024.0f / std::numbers::pi_v<float>;
-            constexpr int kTurn = 2048;
-            const float angle = std::atan2(party.y - static_cast<float>(monster.position[1]),
-                                           party.x - static_cast<float>(monster.position[0]));
-            monster.yaw = static_cast<std::uint16_t>(static_cast<int>(std::lround(angle * kUnitsPerRadian)) &
-                                                     (kTurn - 1));
+        const auto* kind = kindOf(monster);
+        if (!isNear[i] || kind == nullptr || act.state == MonsterState::Dying ||
+            act.state == MonsterState::Dead) {
+            if (actAway(act, ticks, m_actRules, length, random)) {
+                monster.yaw = wayTo(placeOf(monster), party);
+            }
+            continue;
+        }
+        // Near the party: wanders about its place (read from the exe; the
+        // hostile ones' pursuit and attacks are not made yet).
+        act.ticks += ticks;
+        if (act.ticks < act.length) {
+            continue;
+        }
+        const Vec3 at = placeOf(monster);
+        const Vec2 toStart{static_cast<float>(monster.startPosition[0]) - at.x,
+                           static_cast<float>(monster.startPosition[1]) - at.y};
+        const float radius = m_actRules.wanderRadius[moveOf(kind->move)];
+        if (const auto way =
+                wander(act, toStart, radius, static_cast<float>(kind->speed), m_actRules, random)) {
+            monster.yaw = static_cast<std::uint16_t>(*way);
         }
     }
+    moveMonsters(movement, seconds);
+}
+
+void World::moveMonsters(const rules::Movement& movement, float seconds) {
+    auto* here = monstersHere();
+    if (here == nullptr) {
+        return;
+    }
+    const auto* land = outdoor();
+    const auto* map = indoor();
+    const Vec3 party = m_body.placement.position;
+    const auto random = [this](std::size_t count) { return roll(count); };
+    bool moved = false;
+    for (std::size_t i = 0; i < here->size(); ++i) {
+        auto& monster = (*here)[i];
+        auto& act = m_acts[i];
+        const auto* kind = kindOf(monster);
+        if (monsterGone(i) || kind == nullptr) {
+            continue;
+        }
+        const float speed = pace(act, static_cast<float>(kind->speed), m_actRules);
+        if (speed <= 0.0f) {
+            continue;
+        }
+        const Vec3 from = placeOf(monster);
+        const float yaw = static_cast<float>(monster.yaw) / kUnitsPerRadian;
+        Vec3 to = from + (Vec3(std::cos(yaw), std::sin(yaw), 0.0f) * (speed * seconds));
+        const float radius = static_cast<float>(monster.radius);
+        const float height = static_cast<float>(monster.height);
+        // The ground under its next place: the terrain or what stands on it.
+        const auto floor = m_collider.floorUnder(to, from.z + movement.stepHeight);
+        std::optional<float> ground = floor;
+        if (land != nullptr) {
+            ground = std::max(terrainHeight(land->geometry, to), floor.value_or(-1.0e9f));
+        }
+        // Indoors one about to walk off a drop of more than kDrop turns aside
+        // instead (read from the exe).
+        constexpr float kDrop = 100.0f;
+        constexpr int kAside = 100;
+        if (map != nullptr && !kind->flies && (!ground || *ground < from.z - kDrop)) {
+            monster.yaw = static_cast<std::uint16_t>(
+                (monster.yaw + ((monster.position[0] & 1) == 0 ? -kAside : kAside)) & (kTurn - 1));
+            continue;
+        }
+        if (!kind->flies && ground) {
+            to.z = *ground;
+        }
+        to = m_collider.pushOut(to, radius, height, movement.stepHeight, /*withMovers=*/false);
+        // Into the party or other monsters.
+        const auto overlaps = [&](Vec3 base, float otherRadius, float otherHeight) {
+            const Vec2 apart{to.x - base.x, to.y - base.y};
+            const float reach = radius + otherRadius;
+            return glm::dot(apart, apart) < reach * reach && base.z < to.z + height &&
+                   to.z < base.z + otherHeight;
+        };
+        const bool peaceful = kind->hostility == 0;
+        if (overlaps(party, movement.radius, movement.height)) {
+            if (peaceful) {
+                bump(act, m_actRules);
+                monster.yaw = wayTo(from, party);
+            }
+            continue;
+        }
+        std::vector<std::size_t> hit;
+        for (std::size_t j = 0; j < here->size(); ++j) {
+            const auto& other = (*here)[j];
+            if (j != i && !monsterGone(j) && other.radius > 0 &&
+                overlaps(placeOf(other), static_cast<float>(other.radius),
+                         static_cast<float>(other.height))) {
+                hit.push_back(j);
+            }
+        }
+        if (!hit.empty()) {
+            const auto* otherKind = kindOf((*here)[hit.front()]);
+            if (peaceful && hit.size() > 1) {
+                // Into several: fidgets or stands a while, facing one.
+                constexpr std::size_t kHalf = 2;
+                if (random(kHalf) != 0) {
+                    act = {.state = MonsterState::Fidgeting,
+                           .ticks = 0,
+                           .length = m_poseLength(monster.kind, data::MonsterPose::Fidget),
+                           .woken = act.woken};
+                } else {
+                    constexpr std::size_t kSpread = 256;
+                    act = {.state = MonsterState::Standing,
+                           .ticks = 0,
+                           .length = m_actRules.bump + static_cast<std::int32_t>(random(kSpread)),
+                           .woken = act.woken};
+                }
+                monster.yaw = wayTo(from, placeOf((*here)[hit.front()]));
+            } else if (peaceful && otherKind != nullptr && otherKind->hostility == 0) {
+                bump(act, m_actRules);
+                monster.yaw = wayTo(from, placeOf((*here)[hit.front()]));
+            }
+            continue;
+        }
+        // Along a wall it was pushed off: it goes on the way it went.
+        const Vec2 went{to.x - from.x, to.y - from.y};
+        const Vec2 meant{std::cos(yaw), std::sin(yaw)};
+        if (glm::dot(went, went) > 0.0f && glm::dot(glm::normalize(went), meant) < 0.999f) {
+            monster.yaw = wayTo(from, to);
+        }
+        placeAt(monster, to);
+        if (map != nullptr && m_spawn && m_spawn->sectorOf) {
+            if (const auto sector = m_spawn->sectorOf(to)) {
+                monster.sector = static_cast<std::int16_t>(*sector);
+            }
+        }
+        moved = true;
+    }
+    if (moved) {
+        setMovers();
+    }
+}
+
+void World::setMovers() {
+    std::vector<Collider::Mover> movers;
+    if (const auto* here = monstersHere()) {
+        const auto* land = outdoor();
+        for (std::size_t i = 0; i < here->size(); ++i) {
+            const auto& monster = (*here)[i];
+            if (monster.radius == 0 || monsterGone(i)) {
+                continue;
+            }
+            Vec3 base = placeOf(monster);
+            if (land != nullptr) {
+                base.z = std::max(base.z, terrainHeight(land->geometry, base));
+            }
+            movers.push_back({.base = base,
+                              .radius = static_cast<float>(monster.radius),
+                              .height = static_cast<float>(monster.height)});
+        }
+    }
+    m_collider.setMovers(std::move(movers));
 }
 
 void World::spawnMonsters(const data::MapStats::Map& row) {
@@ -2404,11 +2671,11 @@ bool World::refillDue(const std::string& file) const {
 
 void World::buildCollider() {
     if (const auto* land = outdoor()) {
-        m_collider = Collider::outdoor(land->geometry, m_maps->decorations(), land->state.monsters);
+        m_collider = Collider::outdoor(land->geometry, m_maps->decorations(), {});
     } else if (const auto* map = indoor(); map != nullptr && m_doors) {
-        m_collider =
-            Collider::indoor(map->geometry, m_doors->vertices(), m_maps->decorations(), map->state.monsters);
+        m_collider = Collider::indoor(map->geometry, m_doors->vertices(), m_maps->decorations(), {});
     }
+    setMovers();
 }
 
 template <typename Change>
@@ -3072,7 +3339,7 @@ Result<StepResult> World::step(const MotionInput& input, const rules::Movement& 
     result.doorsMoved = update(seconds);
     result.fell = stepParty(m_body, input, movement, seconds, surroundingsOf(*this, movement));
     moveObjects(movement, seconds);
-    actMonsters(seconds);
+    actMonsters(movement, seconds);
     auto crossed = crossEdge();
     if (!crossed) {
         return crossed.error();

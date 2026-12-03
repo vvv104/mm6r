@@ -190,3 +190,22 @@ TEST_CASE("Collider::outdoor makes the monsters and people of the map cylinders 
     const Vec3 pushed = collider.pushOut({1060.0f, 0.0f, 160.0f}, 40.0f, 192.0f, 32.0f);
     CHECK(pushed.x == doctest::Approx(1090.0f));
 }
+
+TEST_CASE("Collider::pushOut keeps the party out of the movers as they are set, unless asked not to") {
+    Collider collider;
+    collider.setMovers({{.base = {0.0f, 0.0f, 0.0f}, .radius = 30.0f, .height = 150.0f}});
+    CHECK(collider.pushOut({50.0f, 0.0f, 0.0f}, 40.0f, 192.0f, 32.0f).x == doctest::Approx(70.0f));
+    CHECK(collider.pushOut({50.0f, 0.0f, 0.0f}, 40.0f, 192.0f, 32.0f, false).x == doctest::Approx(50.0f));
+    // Moved away, it no longer blocks there.
+    collider.setMovers({{.base = {500.0f, 0.0f, 0.0f}, .radius = 30.0f, .height = 150.0f}});
+    CHECK(collider.pushOut({50.0f, 0.0f, 0.0f}, 40.0f, 192.0f, 32.0f).x == doctest::Approx(50.0f));
+    CHECK(collider.movers().size() == 1);
+}
+
+TEST_CASE("Collider::clear tells whether a wall stands between two points") {
+    const Collider collider = wallAtX100();
+    CHECK_FALSE(collider.clear({0.0f, 0.0f, 50.0f}, {200.0f, 0.0f, 50.0f}));
+    CHECK(collider.clear({0.0f, 0.0f, 50.0f}, {90.0f, 0.0f, 50.0f}));
+    CHECK(collider.clear({0.0f, 0.0f, 400.0f}, {200.0f, 0.0f, 400.0f})); // over it
+    CHECK(collider.clear({0.0f, 0.0f, 50.0f}, {0.0f, 0.0f, 50.0f}));
+}

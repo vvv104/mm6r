@@ -21,18 +21,39 @@ Result<MonsterActRules> parseMonsterActs(std::string_view json, std::string_view
     if (entry == root.end()) {
         return out;
     }
+    const auto where = std::format("{}: monsterActs", source);
+    if (!entry->is_object()) {
+        return makeError("an object is required", where);
+    }
     const auto number = [&](const char* key, auto& into) {
         const auto found = entry->find(key);
-        if (found == entry->end() || !found->is_number_unsigned()) {
+        if (found == entry->end() || !found->is_number() || found->get<double>() < 0.0) {
             return false;
         }
         into = found->get<std::remove_reference_t<decltype(into)>>();
         return true;
     };
-    if (!entry->is_object() || !number("stand", out.stand) || !number("fidgetPercent", out.fidgetPercent) ||
-        !number("walkOffset", out.walkOffset) || out.fidgetPercent > 100) {
-        return makeError("stand, fidgetPercent (at most 100) and walkOffset are required",
-                         std::format("{}: monsterActs", source));
+    const auto radii = entry->find("wanderRadius");
+    if (!number("stand", out.stand) || !number("fidgetPercent", out.fidgetPercent) ||
+        !number("walkOffset", out.walkOffset) || !number("nearMost", out.nearMost) ||
+        !number("nearOutdoors", out.nearOutdoors) || !number("nearIndoors", out.nearIndoors) ||
+        !number("pausePercent", out.pausePercent) || !number("pause", out.pause) ||
+        !number("pauseSpread", out.pauseSpread) || !number("turnSpread", out.turnSpread) ||
+        !number("walkTicks", out.walkTicks) || !number("bump", out.bump) || !number("fastest", out.fastest) ||
+        radii == entry->end() || !radii->is_array() || radii->size() != out.wanderRadius.size()) {
+        return makeError("stand, fidgetPercent, walkOffset, nearMost, nearOutdoors, nearIndoors, five "
+                         "wanderRadius, pausePercent, pause, pauseSpread, turnSpread, walkTicks, bump and "
+                         "fastest are required",
+                         where);
+    }
+    for (std::size_t i = 0; i < out.wanderRadius.size(); ++i) {
+        if (!(*radii)[i].is_number()) {
+            return makeError("each wanderRadius is a number", where);
+        }
+        out.wanderRadius[i] = (*radii)[i].get<float>();
+    }
+    if (out.fidgetPercent > 100 || out.pausePercent > 100 || out.pauseSpread < 1 || out.turnSpread < 1) {
+        return makeError("the percents at most 100, pauseSpread and turnSpread at least 1", where);
     }
     return out;
 }

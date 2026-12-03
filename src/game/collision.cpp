@@ -1,6 +1,7 @@
 #include "mm6r/game/collision.h"
 
 #include "mm6r/game/party_motion.h"
+#include "mm6r/game/picking.h"
 
 #include <glm/geometric.hpp>
 
@@ -269,7 +270,31 @@ std::optional<float> Collider::ceilingAbove(Vec3 point, float bottom) const {
     return best;
 }
 
-Vec3 Collider::pushOut(Vec3 feet, float radius, float height, float stepHeight) const {
+bool Collider::clear(Vec3 from, Vec3 to) const {
+    const Vec3 along = to - from;
+    const float length = glm::length(along);
+    if (length <= 0.0f) {
+        return true;
+    }
+    const Vec3 direction = along / length;
+    const Vec3 low = glm::min(from, to);
+    const Vec3 high = glm::max(from, to);
+    for (const auto* faces : {&m_walls, &m_floors, &m_ceilings}) {
+        for (const Face& face : *faces) {
+            if (face.max.x < low.x || face.min.x > high.x || face.max.y < low.y || face.min.y > high.y ||
+                face.max.z < low.z || face.min.z > high.z) {
+                continue;
+            }
+            const auto hit = rayPolygon(face.points, face.normal, from, direction, length);
+            if (hit && *hit < length) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+Vec3 Collider::pushOut(Vec3 feet, float radius, float height, float stepHeight, bool withMovers) const {
     // A few passes settle the party in corners where walls push it into each other.
     constexpr int kPasses = 3;
     // The party's side is sampled at a few heights between its step and its top.
@@ -314,21 +339,28 @@ Vec3 Collider::pushOut(Vec3 feet, float radius, float height, float stepHeight) 
                 moved = true;
             }
         }
-        for (const Cylinder& cylinder : m_cylinders) {
-            if (cylinder.base.z + cylinder.height <= feet.z + stepHeight ||
-                cylinder.base.z >= feet.z + height) {
-                continue;
+        const auto outOf = [&](Vec3 base, float otherRadius, float otherHeight) {
+            if (base.z + otherHeight <= feet.z + stepHeight || base.z >= feet.z + height) {
+                return;
             }
-            Vec2 away{feet.x - cylinder.base.x, feet.y - cylinder.base.y};
+            Vec2 away{feet.x - base.x, feet.y - base.y};
             const float distance = glm::length(away);
-            const float reach = radius + cylinder.radius;
+            const float reach = radius + otherRadius;
             if (distance >= reach) {
-                continue;
+                return;
             }
             away = distance > 0.0f ? away / distance : Vec2(1.0f, 0.0f);
-            feet.x = cylinder.base.x + (away.x * reach);
-            feet.y = cylinder.base.y + (away.y * reach);
+            feet.x = base.x + (away.x * reach);
+            feet.y = base.y + (away.y * reach);
             moved = true;
+        };
+        for (const Cylinder& cylinder : m_cylinders) {
+            outOf(cylinder.base, cylinder.radius, cylinder.height);
+        }
+        if (withMovers) {
+            for (const Mover& mover : m_movers) {
+                outOf(mover.base, mover.radius, mover.height);
+            }
         }
         if (!moved) {
             break;
