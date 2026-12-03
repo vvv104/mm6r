@@ -3168,6 +3168,7 @@ TEST_CASE("World finds hostile monsters near the party, by the exe's length") {
     mm6r::data::DlvMonster monster;
     monster.position = {2000, 0, 0};
     monster.hostility = 1;
+    monster.hitPoints = 10; // alive
     maps.indoorMap.state.monsters = {monster};
     World world(maps, kTravel);
     REQUIRE(world.enter("d01.blv", {}).ok());
@@ -3276,7 +3277,7 @@ struct WanderingWorld {
     WanderingWorld(std::array<std::int16_t, 3> at, int hostility,
                    const std::function<void(mm6r::rules::MonsterActRules&)>& change = {},
                    std::function<void(mm6r::data::OdmMap&)> shape = {}, std::size_t points = 1,
-                   const std::string& missile = "0")
+                   const std::string& missile = "0", const std::string& treasure = "0", int quest = 0)
         : world(maps, kTravel) {
         maps.shapeLand = std::move(shape);
         maps.objectKinds = missileKinds();
@@ -3286,8 +3287,9 @@ struct WanderingWorld {
                    mm6r::test::monsterList({{.name = "PeasA", .standing = "", .height = 150, .radius = 30}}))
                    .value();
         const auto table = mm6r::data::TabTable::parse(
-            "1\tPeasA\tPeasant\t1\t10\t0\t5\t0\t0\tN\tShort\tNormal\t" + std::to_string(hostility) +
-                "\t200\t100\t0\t0\tPhys\t1D3\t" + missile + "\t0\t0\t0\t0\t0\t0\t0\t0\t0\t0\t0\t0\r\n",
+            "1\tPeasA\tPeasant\t1\t10\t0\t5\t" + treasure + "\t" + std::to_string(quest) +
+                "\tN\tShort\tNormal\t" + std::to_string(hostility) + "\t200\t100\t0\t0\tPhys\t1D3\t" +
+                missile + "\t0\t0\t0\t0\t0\t0\t0\t0\t0\t0\t0\t0\r\n",
             "MONSTERS.TXT");
         REQUIRE(table.ok());
         kinds = mm6r::data::MonsterTable::parse(table.value());
@@ -3539,6 +3541,64 @@ TEST_CASE("World lets a monster struck dead fall and shares its experience") {
     }
     CHECK(w.world.monsterActs()[0].state == mm6r::game::MonsterState::Dead);
     CHECK_FALSE(strikeUntilHit(w, 100).reached);
+}
+
+namespace {
+
+// Kills the monster of `w` and lets it fall dead.
+void killMonster(WanderingWorld& w) {
+    REQUIRE(strikeUntilHit(w, 100).killed);
+    for (int i = 0; i < 128; ++i) {
+        REQUIRE(w.world.step({}, kMovement, 1.0f / 128.0f).ok());
+    }
+    REQUIRE(w.world.monsterActs()[0].state == mm6r::game::MonsterState::Dead);
+}
+
+} // namespace
+
+TEST_CASE("World lets the party search a dead monster near it: its gold, and the body is gone") {
+    const auto& rules = mm6Ruleset();
+    WanderingWorld w({300, 0, 0}, 4, {}, {}, 1, "0", "3D1");
+    // Alive: nothing.
+    CHECK_FALSE(w.world.searchMonster(0, rules.combat).searched);
+    killMonster(w);
+    // Far: nothing.
+    w.world.placeParty({.position = {2000.0f, 0.0f, 0.0f}});
+    CHECK_FALSE(w.world.searchMonster(0, rules.combat).searched);
+    w.world.placeParty({.position = {0.0f, 0.0f, 0.0f}});
+    const auto loot = w.world.searchMonster(0, rules.combat);
+    CHECK(loot.searched);
+    CHECK(loot.gold == 3);
+    CHECK_FALSE(loot.item.has_value());
+    CHECK(w.world.monsterActs()[0].state == mm6r::game::MonsterState::Removed);
+    CHECK_FALSE(w.world.searchMonster(0, rules.combat).searched);
+}
+
+TEST_CASE("World gives the item a dead monster carries when searched") {
+    const auto& rules = mm6Ruleset();
+    WanderingWorld w({300, 0, 0}, 4, {}, {}, 1, "0", "0", 77);
+    killMonster(w);
+    const auto loot = w.world.searchMonster(0, rules.combat);
+    CHECK(loot.searched);
+    CHECK(loot.gold == 0);
+    CHECK(loot.item.has_value());
+    CHECK(std::ranges::any_of(w.world.bag(), [](const auto& item) { return item.number == 77; }));
+    CHECK(w.world.monsterActs()[0].state == mm6r::game::MonsterState::Removed);
+}
+
+TEST_CASE("World keeps the monsters killed dead and the bodies searched gone when the party comes back") {
+    const auto& rules = mm6Ruleset();
+    WanderingWorld w({300, 0, 0}, 4, {}, {}, 2, "0", "3D1");
+    killMonster(w);
+    REQUIRE(w.world.searchMonster(0, rules.combat).searched);
+    REQUIRE(strikeUntilHit(w, 100).killed == false); // the first is gone: the blow is at nothing
+    REQUIRE(w.world.enter("oute3.odm", {}).ok());
+    REQUIRE(w.world.monsters().size() == 2);
+    CHECK(w.world.monsterActs()[0].state == mm6r::game::MonsterState::Removed);
+    CHECK(w.world.goneMonsters().contains(0));
+    CHECK(w.world.monsters()[0].hitPoints == 0);
+    CHECK(w.world.monsterActs()[1].state != mm6r::game::MonsterState::Dead);
+    CHECK(w.world.monsters()[1].hitPoints == 10);
 }
 
 TEST_CASE("World takes the time off the characters' recovery") {

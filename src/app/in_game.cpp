@@ -61,6 +61,10 @@ constexpr std::size_t kOwnerText = 429;
 // inflicts %lu points killing %s" (read from the exe).
 constexpr std::size_t kHitText = 164;
 constexpr std::size_t kKillText = 175;
+// GLOBAL.TXT: a body searched, "You found an item (%s)!" and "You found %d
+// gold and an item (%s)!" (read from the exe).
+constexpr std::size_t kBodyItemText = 471;
+constexpr std::size_t kBodyGoldItemText = 490;
 constexpr std::size_t kHitPointsText = 108;
 constexpr std::size_t kSpellPointsText = 212;
 
@@ -3048,6 +3052,23 @@ bool InGame::fallen(std::size_t index) const {
            (acts[index].state == game::MonsterState::Dying || acts[index].state == game::MonsterState::Dead);
 }
 
+bool InGame::searchMonster(std::size_t index) {
+    const auto loot = m_world.searchMonster(index, m_combat);
+    if (!loot.searched) {
+        return false;
+    }
+    if (loot.gold > 0) {
+        findGold(loot.gold);
+    }
+    if (loot.item) {
+        m_message = loot.gold > 0 ? ui::filledPattern(m_maps->text().at(kBodyGoldItemText),
+                                                      {std::to_string(loot.gold), *loot.item})
+                                  : ui::filledPattern(m_maps->text().at(kBodyItemText), {*loot.item});
+        m_messageSeconds = kMessageSeconds;
+    }
+    return true;
+}
+
 void InGame::attackMonster(std::size_t index, std::string_view name) {
     auto& characters = m_world.roster().characters;
     const auto selected = m_world.selected();
@@ -5347,9 +5368,12 @@ core::Result<void> InGame::update(float seconds) {
         if (attacked) {
             attackMonster(sprite->sprite->monster, sprite->sprite->hint);
         }
+        // A dead one near is searched (read from the exe).
+        const bool searched =
+            monster && fallen(sprite->sprite->monster) && searchMonster(sprite->sprite->monster);
         const bool talked = !attacked && monster && sprite->distance <= m_movement.reach &&
                             m_world.talkToStreet(sprite->sprite->monster);
-        bool taken = talked || attacked;
+        bool taken = talked || attacked || searched;
         if (before && sprite->sprite->kind == assets::SpritePlacement::Kind::Decoration) {
             taken = m_world.actOnDecoration(sprite->sprite->decoration, sprite->distance, m_movement.reach);
         } else if (!talked) {

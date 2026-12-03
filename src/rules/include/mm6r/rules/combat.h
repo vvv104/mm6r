@@ -62,6 +62,15 @@ struct CombatRules {
     std::vector<int> sharerBlockers;
     std::string learningSkill;
     int learningBase = 0;
+    // A dead monster nearer than `searchReach` is searched: the gold of its
+    // treasure, then the item it carries (MONSTERS.TXT's quest item), else
+    // `chance` percent of the time a random item of its treasure's level and
+    // kind (`treasureKinds`, its upper-case word to an item kind of the
+    // events; any for another); after such an item the body stays
+    // `bodyStays` times in a hundred, else it is gone.
+    float searchReach = 0.0f;
+    std::map<std::string, int, std::less<>> treasureKinds;
+    int bodyStays = 0;
 };
 
 // The `combat` object of `json`, condition and skill keys by `characters`;

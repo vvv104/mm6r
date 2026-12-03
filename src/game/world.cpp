@@ -702,6 +702,10 @@ Result<void> World::load(std::string_view file, std::optional<Placement> placeme
     if (!script) {
         return script.error();
     }
+    // The monsters of the map left, as they are.
+    if (const auto* left = monstersHere(); left != nullptr && !m_file.empty()) {
+        m_mapMonsters.insert_or_assign(m_file, *left);
+    }
     if (lower.ends_with(".odm")) {
         auto map = m_maps->outdoor(name);
         if (!map) {
@@ -1103,6 +1107,16 @@ void World::placeMonsters(bool fresh) {
     }
     m_mapMonsters.insert_or_assign(m_file, *here);
     m_acts.resize(here->size());
+    // Those killed lie dead; those searched are gone (read from the exe: the
+    // state kept in the record).
+    for (std::size_t i = 0; i < here->size(); ++i) {
+        const auto& monster = (*here)[i];
+        if (monster.aiState == static_cast<std::uint16_t>(MonsterState::Removed)) {
+            m_acts[i].state = MonsterState::Removed;
+        } else if (monster.hitPoints <= 0) {
+            m_acts[i].state = MonsterState::Dead;
+        }
+    }
 }
 
 namespace {
@@ -1348,6 +1362,65 @@ World::Blow World::strikeMonster(std::size_t index, int attack,
         act.length = m_poseLength ? m_poseLength(monster.kind, data::MonsterPose::Hit) : 0;
     }
     return blow;
+}
+
+World::Loot World::searchMonster(std::size_t index, const rules::CombatRules& combat) {
+    Loot loot;
+    auto* here = monstersHere();
+    if (here == nullptr || index >= here->size() || index >= m_acts.size() ||
+        m_acts[index].state != MonsterState::Dead) {
+        return loot;
+    }
+    const auto& monster = (*here)[index];
+    const auto* kind = kindOf(monster);
+    if (kind == nullptr || glm::length(m_body.placement.position - placeOf(monster)) > combat.searchReach) {
+        return loot;
+    }
+    loot.searched = true;
+    const auto& treasure = kind->treasure;
+    for (int i = 0; i < treasure.gold.count && treasure.gold.sides > 0; ++i) {
+        loot.gold += 1 + static_cast<std::int64_t>(roll(static_cast<std::size_t>(treasure.gold.sides)));
+    }
+    const auto found = [this, &loot](const rules::CharacterItem& item) {
+        const auto* known = m_maps->items().find(item.number);
+        loot.item = known != nullptr ? known->name : std::string{};
+        stow(item);
+    };
+    bool stays = false;
+    constexpr std::size_t kHundred = 100;
+    if (kind->quest != 0) {
+        found({.number = kind->quest});
+    } else if (std::cmp_less(roll(kHundred), treasure.chance) && treasure.itemLevel != 0) {
+        std::string word;
+        for (const char c : treasure.itemKind) {
+            word += (c >= 'a' && c <= 'z') ? static_cast<char>(c - 'a' + 'A') : c;
+        }
+        rules::ItemFilter accept;
+        const auto named = combat.treasureKinds.find(word);
+        const auto kinds =
+            named != combat.treasureKinds.end() ? m_itemKinds.find(named->second) : m_itemKinds.end();
+        if (kinds != m_itemKinds.end()) {
+            accept = [&kinds](const data::Item& item) { return kinds->second.accepts(item); };
+        }
+        const auto& bonuses = m_maps->itemBonuses();
+        const rules::Random random = [this](std::size_t count) { return roll(count); };
+        if (const auto item = rules::generateItem({.items = &m_maps->items(),
+                                                   .standard = &bonuses.standard,
+                                                   .special = &bonuses.special,
+                                                   .random = &bonuses.random},
+                                                  treasure.itemLevel, random, accept,
+                                                  {.rules = &m_artifacts, .found = m_party.artifactsFound})) {
+            found(*item);
+        }
+        stays = !std::cmp_less(roll(kHundred), kHundred - static_cast<std::size_t>(combat.bodyStays));
+    }
+    if (!stays) {
+        m_acts[index].state = MonsterState::Removed;
+        (*here)[index].aiState = static_cast<std::uint16_t>(MonsterState::Removed);
+        m_goneMonsters.insert(index); // no longer drawn nor pointed at
+        ++m_monsterChanges;
+    }
+    return loot;
 }
 
 void World::shareExperience(int experience, const rules::CombatRules& combat,
@@ -1722,7 +1795,13 @@ void World::spawnMonsters(const data::MapStats::Map& row) {
 void World::makeStreetPeople() {
     m_street.clear();
     m_streetTalk.reset();
+    // The people taken away come back; the bodies searched stay gone.
     m_goneMonsters.clear();
+    for (std::size_t i = 0; i < m_acts.size(); ++i) {
+        if (m_acts[i].state == MonsterState::Removed) {
+            m_goneMonsters.insert(i);
+        }
+    }
     ++m_monsterChanges;
     if (!m_streetMaker) {
         return;

@@ -790,6 +790,9 @@ private:
     // blow falls on the air; it recovers after, and the next who is ready
     // is selected.
     void attackMonster(std::size_t index, std::string_view name);
+    // Searches the dead monster at `index` of the map if it is near and says
+    // what was found (read from the exe); false if it was not searched.
+    bool searchMonster(std::size_t index);
     // Whether the monster at `index` of the map is dying or dead.
     [[nodiscard]] bool fallen(std::size_t index) const;
     // "Name the Profession" (GLOBAL.TXT 429), the name alone without one.

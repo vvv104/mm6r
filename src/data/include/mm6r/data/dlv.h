@@ -54,6 +54,8 @@ struct DlvMonster {
     std::uint16_t height = 0;
     std::array<std::int16_t, 3> position{};
     std::uint16_t yaw = 0; // 0 in every initial state
+    // What it is doing (the exe's states: 5 dead, 11 gone); 0 in every initial state.
+    std::uint16_t aiState = 0;
     std::int16_t sector = 0;
     std::array<std::int16_t, 3> startPosition{};
     std::array<std::byte, 548> raw{}; // the whole record as stored

@@ -72,6 +72,7 @@ Result<CombatRules> parseCombat(std::string_view json, std::string_view source,
     const auto ease = entry->find("armorEase");
     const auto quicker = entry->find("quickerSkills");
     const auto blockers = entry->find("sharerBlockers");
+    const auto treasureKinds = entry->find("treasureKinds");
     if (!number("meleeReach", out.meleeReach) || !number("hitBase", out.hitBase) ||
         !number("hitSpread", out.hitSpread) || !number("attackTimes", out.attackTimes) ||
         !number("resistBase", out.resistBase) || !number("immune", out.immune) ||
@@ -84,12 +85,14 @@ Result<CombatRules> parseCombat(std::string_view json, std::string_view source,
         !text("learningSkill", out.learningSkill) || recovery == entry->end() || !recovery->is_object() ||
         ease == entry->end() || !ease->is_array() || ease->size() != out.armorEase.size() ||
         quicker == entry->end() || !quicker->is_array() || blockers == entry->end() ||
-        !blockers->is_array()) {
+        !blockers->is_array() || !number("searchReach", out.searchReach) ||
+        !number("bodyStays", out.bodyStays) || treasureKinds == entry->end() || !treasureKinds->is_object()) {
         return makeError(
             "meleeReach, hitBase, hitSpread, attackTimes, resistBase, immune, halvings, recovery, "
             "unarmed, armorEase (3), quickerSkills, leastRecovery, recoveryScale, missCondition, "
             "missPercent, weakCondition, tripleSkill, tripleMastery, triplePercent, tripleTimes, "
-            "sharerBlockers, learningSkill and learningBase are required",
+            "sharerBlockers, learningSkill, learningBase, searchReach, treasureKinds and bodyStays are "
+            "required",
             where);
     }
     for (const auto& [skill, ticks] : recovery->items()) {
@@ -103,6 +106,12 @@ Result<CombatRules> parseCombat(std::string_view json, std::string_view source,
             return makeError("armorEase is of whole numbers", where);
         }
         out.armorEase.at(i) = (*ease)[i].get<int>();
+    }
+    for (const auto& [word, kind] : treasureKinds->items()) {
+        if (!kind.is_number_integer()) {
+            return makeError("treasureKinds are item kinds", where);
+        }
+        out.treasureKinds.emplace(word, kind.get<int>());
     }
     for (const auto& skill : *quicker) {
         if (!skill.is_string()) {

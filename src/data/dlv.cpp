@@ -42,6 +42,7 @@ void decodeMonster(DlvMonster& monster) {
     }
     monster.yaw = fieldAt<std::uint16_t>(r, 0x8A);
     monster.sector = fieldAt<std::int16_t>(r, 0x8E);
+    monster.aiState = fieldAt<std::uint16_t>(r, 0xA0);
 }
 void decodeObject(DlvObject& object) {
     const std::span<const std::byte> r(object.raw);

@@ -387,6 +387,15 @@ public:
     // (Learning by `characters`).
     Blow strikeMonster(std::size_t index, int attack, const std::function<int(const rules::Random&)>& damage,
                        const rules::CombatRules& combat, const rules::CharacterRules& characters);
+    // What a dead monster gave (searchMonster).
+    struct Loot {
+        bool searched = false;
+        std::int64_t gold = 0;           // the caller adds it (takeFoundGold's way: the hirelings' part)
+        std::optional<std::string> item; // the name of the item found, now in a bag or the hand
+    };
+    // Searches the dead monster at `index` if it is within the search reach
+    // of `combat` (read from the exe).
+    Loot searchMonster(std::size_t index, const rules::CombatRules& combat);
     // The treasure level of a map (by file; MapStats.txt's Tres), which
     // the random slots of its chests make their levels by; without it, 0.
     void setTreasureLevels(std::function<std::optional<int>(std::string_view)> levels) {
