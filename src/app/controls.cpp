@@ -125,6 +125,7 @@ core::Result<ControlKeys> parseControlKeys(std::string_view json, std::string_vi
              std::pair{"centerView", &keys.centerView},
              std::pair{"freeLook", &keys.freeLook},
              std::pair{"action", &keys.action},
+             std::pair{"attack", &keys.attack},
              std::pair{"castCombat", &keys.castCombat},
              std::pair{"castNonCombat", &keys.castNonCombat},
              std::pair{"nextCharacter", &keys.nextCharacter},
@@ -199,6 +200,7 @@ void Controls::handle(const platform::Event& event) {
         m_tilt = {.steps = 0, .level = true};
     }
     m_tilt.steps += (m_keys.lookUp.pressedBy(event) ? 1 : 0) - (m_keys.lookDown.pressedBy(event) ? 1 : 0);
+    m_attack = m_attack || m_keys.attack.pressedBy(event);
     m_castCombat = m_castCombat || m_keys.castCombat.pressedBy(event);
     m_castNonCombat = m_castNonCombat || m_keys.castNonCombat.pressedBy(event);
     // Each input of a held command is held on its own: letting go of one
@@ -261,6 +263,10 @@ bool Controls::takeYell() {
 
 Controls::Tilt Controls::takeTilt() {
     return std::exchange(m_tilt, Tilt{});
+}
+
+bool Controls::takeAttack() {
+    return std::exchange(m_attack, false);
 }
 
 bool Controls::takeCastCombat() {

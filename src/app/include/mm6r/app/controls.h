@@ -61,6 +61,9 @@ struct ControlKeys {
     Binding lookUp = Binding::ofKey(platform::Key::PageDown);
     Binding lookDown = Binding::ofKey(platform::Key::Delete);
     Binding centerView = Binding::ofKey(platform::Key::End);
+    // Strike at the monster pointed at, else at the nearest seen (the exe's
+    // A, which strafes here).
+    Binding attack = Binding::ofKey(platform::Key::F);
     Binding castCombat;    // cast a combat spell at it (the right button shows what is under it)
     Binding castNonCombat; // cast a spell not of combat
     Binding nextCharacter = Binding::ofKey(platform::Key::Tab); // select the next who can act
@@ -143,6 +146,9 @@ public:
     [[nodiscard]] Tilt takeTilt();
     // Whether the yell was pressed since the last call.
     [[nodiscard]] bool takeYell();
+    // Whether the attack was pressed since the last call (each repeat of the
+    // key held too).
+    [[nodiscard]] bool takeAttack();
     // Whether a combat cast, or one not of combat, was asked for since the
     // last call (at what is pointed at).
     [[nodiscard]] bool takeCastCombat();
@@ -172,6 +178,7 @@ private:
     float m_triggerWait = 0.0f;      // held since the press or the last repeat
     bool m_yell = false;
     Tilt m_tilt;
+    bool m_attack = false;
     bool m_castCombat = false;
     bool m_castNonCombat = false;
     bool m_freeLook = false;

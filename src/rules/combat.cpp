@@ -91,14 +91,14 @@ Result<CombatRules> parseCombat(std::string_view json, std::string_view source,
         !number("arrow", out.arrow) || !number("arrowHeight", out.arrowHeight) ||
         !number("aimHeight", out.aimHeight) || !number("arrowRise", out.arrowRise) ||
         !text("moreArrowsSkill", out.moreArrowsSkill) || !text("moreArrowsMastery", moreArrowsMastery) ||
-        !number("moreArrows", out.moreArrows)) {
+        !number("moreArrows", out.moreArrows) || !number("aimReach", out.aimReach)) {
         return makeError(
             "meleeReach, hitBase, hitSpread, attackTimes, resistBase, immune, halvings, recovery, "
             "unarmed, armorEase (3), quickerSkills, leastRecovery, recoveryScale, missCondition, "
             "missPercent, weakCondition, tripleSkill, tripleMastery, triplePercent, tripleTimes, "
             "sharerBlockers, learningSkill, learningBase, searchReach, treasureKinds, bodyStays, arrow, "
-            "arrowHeight, aimHeight, arrowRise, moreArrowsSkill, moreArrowsMastery and moreArrows are "
-            "required",
+            "arrowHeight, aimHeight, arrowRise, moreArrowsSkill, moreArrowsMastery, moreArrows and aimReach "
+            "are required",
             where);
     }
     for (const auto& [skill, ticks] : recovery->items()) {

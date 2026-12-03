@@ -3077,7 +3077,57 @@ bool InGame::searchMonster(std::size_t index) {
     return true;
 }
 
-void InGame::attackMonster(std::size_t index, std::string_view name) {
+std::map<std::size_t, game::World::Extent> InGame::drawn(assets::SpritePlacement::Kind kind) const {
+    std::map<std::size_t, game::World::Extent> out;
+    if (!m_view) {
+        return out;
+    }
+    for (const auto& board : m_view->spriteBoards()) {
+        if (board.sprite->kind != kind) {
+            continue;
+        }
+        const game::World::Extent extent{.centre = ((board.left + board.right) / 2.0f) +
+                                                   Vec3(0.0f, 0.0f, board.height / 2.0f),
+                                         .radius = glm::length(board.right - board.left) / 2.0f,
+                                         .halfHeight = board.height / 2.0f};
+        out[kind == assets::SpritePlacement::Kind::Monster ? board.sprite->monster
+                                                           : board.sprite->decoration] = extent;
+    }
+    return out;
+}
+
+void InGame::attackKey() {
+    // The monster the pointer (in free look, the cross) is on, if it stands.
+    const Vec3 direction = pointed();
+    const auto sprite = m_view ? m_view->spriteAt(m_camera.position, direction) : std::nullopt;
+    if (sprite && sprite->sprite->kind == assets::SpritePlacement::Kind::Monster &&
+        sprite->sprite->monster < m_world.monsters().size() && !fallen(sprite->sprite->monster)) {
+        attackMonster(sprite->sprite->monster, sprite->sprite->hint);
+        return;
+    }
+    // Else the nearest seen in the whole view.
+    const auto monsters = drawn(assets::SpritePlacement::Kind::Monster);
+    const float up = std::tan(m_camera.fieldOfView / 2.0f);
+    const Vec3 forward = m_camera.forward();
+    const Vec3 right = m_camera.right();
+    const game::World::TriggerView view{
+        .eye = m_camera.position,
+        .forward = forward,
+        .right = right,
+        .above = glm::cross(right, forward),
+        .across = up * m_aspect,
+        .up = up,
+        .down = up,
+        .monsterPicture = [&monsters](std::size_t index) -> std::optional<game::World::Extent> {
+            const auto found = monsters.find(index);
+            return found != monsters.end() ? std::optional(found->second) : std::nullopt;
+        }};
+    const auto nearest = m_world.nearestFoe(view, m_combat.aimReach);
+    attackMonster(nearest,
+                  nearest ? std::string_view(m_world.monsters()[*nearest].name) : std::string_view());
+}
+
+void InGame::attackMonster(std::optional<std::size_t> index, std::string_view name) {
     auto& characters = m_world.roster().characters;
     const auto selected = m_world.selected();
     if (selected >= characters.size() || !rules::ready(characters[selected], m_characterRules)) {
@@ -3087,13 +3137,15 @@ void InGame::attackMonster(std::size_t index, std::string_view name) {
     const auto bonuses = partyBonuses();
     const auto effects =
         rules::collectEffects(m_characterRules, m_maps->items(), characters[selected], year, bonuses);
-    const auto blow = m_world.strikeMonster(
-        index, effects.attack,
-        [&](const rules::Random& random) {
-            return rules::meleeDamage(m_characterRules, m_combat, m_maps->items(), characters[selected],
-                                      effects, bonuses, random);
-        },
-        m_combat, m_characterRules);
+    const auto blow = index
+                          ? m_world.strikeMonster(
+                                *index, effects.attack,
+                                [&](const rules::Random& random) {
+                                    return rules::meleeDamage(m_characterRules, m_combat, m_maps->items(),
+                                                              characters[selected], effects, bonuses, random);
+                                },
+                                m_combat, m_characterRules)
+                          : game::World::Blow{};
     auto& striker = characters[selected];
     if (blow.hit) {
         sayBlow(striker, name, blow);
@@ -5419,21 +5471,8 @@ core::Result<void> InGame::update(float seconds) {
         const Vec3 forward = m_camera.forward();
         const Vec3 right = m_camera.right();
         // The monsters and the decorations as drawn: the exe looks at their pictures.
-        std::map<std::size_t, game::World::Extent> monsters;
-        std::map<std::size_t, game::World::Extent> decorations;
-        if (m_view) {
-            for (const auto& board : m_view->spriteBoards()) {
-                const game::World::Extent extent{.centre = ((board.left + board.right) / 2.0f) +
-                                                           Vec3(0.0f, 0.0f, board.height / 2.0f),
-                                                 .radius = glm::length(board.right - board.left) / 2.0f,
-                                                 .halfHeight = board.height / 2.0f};
-                if (board.sprite->kind == assets::SpritePlacement::Kind::Monster) {
-                    monsters[board.sprite->monster] = extent;
-                } else if (board.sprite->kind == assets::SpritePlacement::Kind::Decoration) {
-                    decorations[board.sprite->decoration] = extent;
-                }
-            }
-        }
+        const auto monsters = drawn(assets::SpritePlacement::Kind::Monster);
+        const auto decorations = drawn(assets::SpritePlacement::Kind::Decoration);
         const auto lookUp = [](const std::map<std::size_t, game::World::Extent>& drawn) {
             return [&drawn](std::size_t index) -> std::optional<game::World::Extent> {
                 const auto found = drawn.find(index);
@@ -5452,6 +5491,9 @@ core::Result<void> InGame::update(float seconds) {
                                             .searchDead = [this](std::size_t m) { return searchMonster(m); }};
         (void)m_world.actNearest(view, m_movement.reach,
                                  triggered ? game::World::Nearest::Anything : game::World::Nearest::Lying);
+    }
+    if (m_controls.takeAttack() && !inside && !m_world.paused()) {
+        attackKey();
     }
     (void)m_controls.takeCastCombat();
     (void)m_controls.takeCastNonCombat();

@@ -14,6 +14,7 @@
   "lookUp": "PageDown",
   "lookDown": "Delete",
   "centerView": "End",
+  "attack": "F",
   "castCombat": null,
   "castNonCombat": null,
   "nextCharacter": "Tab",

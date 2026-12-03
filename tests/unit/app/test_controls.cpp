@@ -182,6 +182,17 @@ TEST_CASE("Controls: the left button acts once a press; the right casts nothing"
     CHECK(bound.takeCastNonCombat());
 }
 
+TEST_CASE("Controls: the attack key, each press and each repeat of it held") {
+    Controls controls;
+    controls.handle(key(Key::F, true));
+    CHECK(controls.takeAttack());
+    CHECK_FALSE(controls.takeAttack());
+    auto repeat = key(Key::F, true);
+    repeat.repeat = true;
+    controls.handle(repeat);
+    CHECK(controls.takeAttack());
+}
+
 TEST_CASE("Controls: a held command lasts while any of its keys is down") {
     Controls controls;
     controls.handle(key(Key::W, true));
@@ -236,6 +247,7 @@ TEST_CASE("Controls: the keys of the commands from JSON") {
     CHECK(k.lookDown.pressedBy(key(Key::Delete, true)));
     CHECK(k.centerView.pressedBy(key(Key::End, true)));
     CHECK(k.yell.pressedBy(key(Key::Y, true)));
+    CHECK(k.attack.pressedBy(key(Key::F, true)));
     CHECK(k.zoomIn.pressedBy(key(Key::Equals, true)));
     CHECK(k.zoomIn.pressedBy(key(Key::KeypadPlus, true)));
     CHECK(k.zoomOut.pressedBy(key(Key::Minus, true)));

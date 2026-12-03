@@ -1975,6 +1975,66 @@ bool World::act(Vec3 eye, Vec3 direction, float reach) {
     return true;
 }
 
+namespace {
+
+// Whether some of what stands at `centre` (its radius aside and half its
+// height up and down) is in the box of `view`.
+bool inView(const World::TriggerView& view, Vec3 centre, float radius, float halfHeight) {
+    const Vec3 to = centre - view.eye;
+    const float ahead = std::max(glm::dot(to, view.forward), 0.0f);
+    const float rise = glm::dot(to, view.above);
+    return std::abs(glm::dot(to, view.right)) - radius <= view.across * ahead &&
+           std::abs(rise) - halfHeight <= (rise >= 0.0f ? view.up : view.down) * ahead;
+}
+
+// A sprite's middle and a little above and below it: the points a ray may see.
+std::vector<Vec3> spriteTargets(Vec3 centre, float halfHeight) {
+    constexpr float kAside = 0.6f;
+    return {centre, centre + Vec3(0.0f, 0.0f, halfHeight * kAside),
+            centre - Vec3(0.0f, 0.0f, halfHeight * kAside)};
+}
+
+// What hides a thing seen along a ray a little short of it, for a face's
+// point lying on the face.
+constexpr float kSeenSlack = 4.0f;
+
+} // namespace
+
+bool World::seesMonster(Vec3 eye, std::span<const Vec3> targets, std::size_t index) const {
+    return std::ranges::any_of(targets, [&](Vec3 target) {
+        const float distance = glm::length(target - eye);
+        const auto hit = targetAlong(eye, target - eye, distance, 0.0f, /*overTheDead=*/true);
+        return hit.monster == index || hit.distance >= distance - kSeenSlack;
+    });
+}
+
+std::optional<std::size_t> World::nearestFoe(const TriggerView& view, float reach) const {
+    std::optional<std::size_t> best;
+    float bestDepth = 0.0f;
+    const auto here = monsters();
+    for (std::size_t m = 0; m < here.size(); ++m) {
+        const auto& monster = here[m];
+        const auto state = m < m_acts.size() ? m_acts[m].state : MonsterState::Standing;
+        if (monsterGone(m) || state == MonsterState::Dying || state == MonsterState::Dead) {
+            continue;
+        }
+        const auto drawn = view.monsterPicture ? view.monsterPicture(m) : std::nullopt;
+        const float half = drawn ? drawn->halfHeight : static_cast<float>(monster.height) / 2.0f;
+        const float radius = drawn ? drawn->radius : static_cast<float>(monster.radius);
+        const Vec3 centre = drawn ? drawn->centre : placeOf(monster) + Vec3(0.0f, 0.0f, half);
+        const float depth = glm::dot(centre - view.eye, view.forward);
+        if (depth <= 0.0f || depth > reach || (best && depth >= bestDepth) ||
+            !inView(view, centre, radius, half)) {
+            continue;
+        }
+        if (seesMonster(view.eye, spriteTargets(centre, half), m)) {
+            best = m;
+            bestDepth = depth;
+        }
+    }
+    return best;
+}
+
 bool World::pickUpNearest(const TriggerView& view, float reach) {
     return actNearest(view, reach, Nearest::Lying);
 }
@@ -2000,18 +2060,11 @@ bool World::actNearest(const TriggerView& view, float reach, Nearest what) {
         if (depth <= 0.0f || depth > reach) {
             return;
         }
-        const Vec3 to = centre - eye;
-        const float ahead = std::max(glm::dot(to, view.forward), 0.0f);
-        const float rise = glm::dot(to, view.above);
-        if (std::abs(glm::dot(to, view.right)) - radius > view.across * ahead ||
-            std::abs(rise) - halfHeight > (rise >= 0.0f ? view.up : view.down) * ahead) {
+        if (!inView(view, centre, radius, halfHeight)) {
             return;
         }
-        // A sprite's middle and a little above and below it.
         if (targets.empty()) {
-            constexpr float kAside = 0.6f;
-            targets = {centre, centre + Vec3(0.0f, 0.0f, halfHeight * kAside),
-                       centre - Vec3(0.0f, 0.0f, halfHeight * kAside)};
+            targets = spriteTargets(centre, halfHeight);
         }
         found.push_back(
             {.depth = depth, .targets = std::move(targets), .kind = kind, .index = index, .event = event});
@@ -2158,7 +2211,6 @@ bool World::actNearest(const TriggerView& view, float reach, Nearest what) {
     // to it meets first is it, or nothing before it (a little short of it,
     // for a face's point lying on the face).
     std::ranges::sort(found, {}, &Candidate::depth);
-    constexpr float kSlack = 4.0f;
     for (const auto& candidate : found) {
         const bool seen = std::ranges::any_of(candidate.targets, [&](Vec3 target) {
             const float distance = glm::length(target - eye);
@@ -2166,7 +2218,7 @@ bool World::actNearest(const TriggerView& view, float reach, Nearest what) {
             const bool itself = (candidate.kind == Kind::Item && hit.item == candidate.index) ||
                                 (candidate.kind == Kind::Monster && hit.monster == candidate.index) ||
                                 (candidate.kind == Kind::Decoration && hit.decoration == candidate.index);
-            return itself || hit.distance >= distance - kSlack;
+            return itself || hit.distance >= distance - kSeenSlack;
         });
         if (!seen) {
             continue;

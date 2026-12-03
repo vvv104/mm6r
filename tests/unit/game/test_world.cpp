@@ -3684,6 +3684,23 @@ TEST_CASE("World lets the trigger held search the dead one after another, a body
     CHECK_FALSE(w.world.actNearest(east, 512.0f, World::Nearest::Lying));
 }
 
+TEST_CASE("World finds the nearest monster standing in the view for the attack key, as the exe") {
+    const auto& rules = mm6Ruleset();
+    CHECK(rules.combat.aimReach == doctest::Approx(5120.0f));
+    // A peaceful one at 300 and another at 1000, east of the party.
+    WanderingWorld w(
+        {300, 0, 0}, 0, {}, [](mm6r::data::OdmMap& land) { land.spawns[1].position = {1000, 0, 0}; }, 2);
+    w.world.placeParty({.position = {0.0f, 0.0f, 0.0f}});
+    const World::TriggerView east{.eye = {0.0f, 0.0f, 100.0f}, .forward = {1.0f, 0.0f, 0.0f}};
+    const World::TriggerView west{.eye = {0.0f, 0.0f, 100.0f}, .forward = {-1.0f, 0.0f, 0.0f}};
+    CHECK(w.world.nearestFoe(east, rules.combat.aimReach) == std::optional<std::size_t>(0)); // peaceful too
+    CHECK_FALSE(w.world.nearestFoe(west, rules.combat.aimReach).has_value());                // behind
+    CHECK_FALSE(w.world.nearestFoe(east, 200.0f).has_value());                               // too deep
+    // The near one dead: the far one, its body hiding nothing.
+    killMonster(w);
+    CHECK(w.world.nearestFoe(east, rules.combat.aimReach) == std::optional<std::size_t>(1));
+}
+
 TEST_CASE("World gives the item a dead monster carries when searched") {
     const auto& rules = mm6Ruleset();
     WanderingWorld w({300, 0, 0}, 4, {}, {}, 1, "0", "0", 77);

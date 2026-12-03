@@ -786,10 +786,16 @@ private:
     // What the hirelings add to every character (rules::partyBonuses).
     [[nodiscard]] rules::PartyBonuses partyBonuses() const;
     // The selected character attacks the monster at `index` of the map, if
-    // it is ready (read from the exe): hand to hand within reach, else the
-    // blow falls on the air; it recovers after, and the next who is ready
-    // is selected.
-    void attackMonster(std::size_t index, std::string_view name);
+    // it is ready (read from the exe): hand to hand within reach, else a bow
+    // shoots at it (straight ahead without one), else the blow falls on the
+    // air; it recovers after, and the next who is ready is selected.
+    void attackMonster(std::optional<std::size_t> index, std::string_view name);
+    // The attack key (read from the exe, FUN_00429ec0): at the monster the
+    // pointer is on, else at the nearest seen in the view within reach, else
+    // at none.
+    void attackKey();
+    // The monsters or the decorations as drawn now, by index.
+    [[nodiscard]] std::map<std::size_t, game::World::Extent> drawn(assets::SpritePlacement::Kind kind) const;
     // Says what a blow of `striker`'s did to the monster `name`.
     void sayBlow(const rules::Character& striker, std::string_view name, const game::World::Blow& blow);
     // Searches the dead monster at `index` of the map if it is near and says

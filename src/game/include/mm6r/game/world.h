@@ -236,6 +236,11 @@ public:
     // face's event (a door, a chest, a house). The pointer does not matter.
     // False when there is none.
     bool actNearest(const TriggerView& view, float reach, Nearest what = Nearest::Anything);
+    // The monster the attack key strikes at when the pointer is on none, as
+    // the exe's (FUN_0042a430): the least deep of those standing (not dying,
+    // dead or gone) seen in `view` (its box the whole view) no deeper than
+    // `reach`, peaceful or not; none without one.
+    [[nodiscard]] std::optional<std::size_t> nearestFoe(const TriggerView& view, float reach) const;
     // The least deep item on the ground or dead monster, as actNearest.
     bool pickUpNearest(const TriggerView& view, float reach);
     // A click on the sprite of `decoration` of the map, `depth` before the
@@ -801,6 +806,9 @@ private:
     // nothing.
     [[nodiscard]] Target targetAlong(Vec3 eye, Vec3 direction, float distance, float feet,
                                      bool overTheDead = false) const;
+    // Whether the eye sees monster `index` at one of `targets`: the ray meets
+    // it, or nothing short of it (the dead hide nothing).
+    [[nodiscard]] bool seesMonster(Vec3 eye, std::span<const Vec3> targets, std::size_t index) const;
 
     // Puts `item` into a bag and says so ("You found an item (%s)!").
     void take(const rules::CharacterItem& item);

@@ -84,6 +84,9 @@ struct CombatRules {
     std::string moreArrowsSkill;
     Mastery moreArrowsMastery = Mastery::None;
     int moreArrows = 1;
+    // The attack key strikes at the monster the pointer is on, else at the
+    // nearest seen in the view no deeper than `aimReach`.
+    float aimReach = 0.0f;
 };
 
 // The `combat` object of `json`, condition and skill keys by `characters`;
