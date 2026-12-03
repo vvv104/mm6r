@@ -3701,6 +3701,20 @@ TEST_CASE("World finds the nearest monster standing in the view for the attack k
     CHECK(w.world.nearestFoe(east, rules.combat.aimReach) == std::optional<std::size_t>(1));
 }
 
+TEST_CASE("World lets monsters walk through the dead, as the exe") {
+    // A hostile one at 300 killed, another behind it at 600 coming at the party.
+    WanderingWorld w(
+        {300, 0, 0}, 4, {}, [](mm6r::data::OdmMap& land) { land.spawns[1].position = {600, 0, 0}; }, 2);
+    w.world.placeParty({.position = {0.0f, 0.0f, 0.0f}});
+    killMonster(w);
+    // The party beyond the body: the other must cross it to strike.
+    w.world.placeParty({.position = {-400.0f, 0.0f, 0.0f}});
+    for (int i = 0; i < 10 * 128 && w.world.monsters()[1].position[0] > 150; ++i) {
+        REQUIRE(w.world.step({}, kMovement, 1.0f / 128.0f).ok());
+    }
+    CHECK(w.world.monsters()[1].position[0] <= 150); // past the body at 300
+}
+
 TEST_CASE("World gives the item a dead monster carries when searched") {
     const auto& rules = mm6Ruleset();
     WanderingWorld w({300, 0, 0}, 4, {}, {}, 1, "0", "0", 77);

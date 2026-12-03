@@ -1729,10 +1729,14 @@ void World::moveMonsters(const rules::Movement& movement, float seconds) {
             }
             continue;
         }
+        // The dying and the dead are walked through (read from the exe,
+        // FUN_0045ee00).
         std::vector<std::size_t> hit;
         for (std::size_t j = 0; j < here->size(); ++j) {
             const auto& other = (*here)[j];
-            if (j != i && !monsterGone(j) && other.radius > 0 &&
+            const auto otherState = j < m_acts.size() ? m_acts[j].state : MonsterState::Standing;
+            if (j != i && !monsterGone(j) && otherState != MonsterState::Dying &&
+                otherState != MonsterState::Dead && other.radius > 0 &&
                 overlaps(placeOf(other), static_cast<float>(other.radius),
                          static_cast<float>(other.height))) {
                 hit.push_back(j);
