@@ -87,6 +87,10 @@ TEST_CASE("a missile strikes a wall, the floor, a ceiling and its target") {
     FlyingObject alone{
         .position = Vec3(0.0f, 0.0f, 100.0f), .velocity = Vec3(0.0f, 600.0f, 0.0f), .bounces = false};
     CHECK(flyMissile(alone, room(), 16.0f, 16.0f, 0.5f, {}).state == MissileState::Flying);
+    // Into water it sinks.
+    FlyingObject wet{
+        .position = Vec3(0.0f, 0.0f, 50.0f), .velocity = Vec3(0.0f, 0.0f, -600.0f), .bounces = false};
+    CHECK(flyMissile(wet, room(true), 16.0f, 16.0f, 1.0f, {}).state == MissileState::Sunk);
 }
 
 TEST_CASE("objects: the exe's gravity, friction and throw") {
@@ -97,6 +101,8 @@ TEST_CASE("objects: the exe's gravity, friction and throw") {
     CHECK(rules.throwSpeed == doctest::Approx(200.0f));
     CHECK(rules.throwPitch == 184);
     CHECK(rules.angleUnits == 2048);
+    CHECK(rules.splash == 800);
+    CHECK(rules.splashAbove == doctest::Approx(60.0f));
     // The friction of a frame, over a second.
     CHECK(rules.groundKeeps(1.0f) ==
           doctest::Approx(std::pow(rules.strikeKeeps(), rules.frictionFramesPerSecond)));

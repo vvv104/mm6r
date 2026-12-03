@@ -64,7 +64,7 @@ MissileStep flyMissile(FlyingObject& object, const ObjectSurroundings& around, f
         }
         const auto floor = around.ground ? around.ground(at) : std::nullopt;
         if (!floor || at.z < floor->height) {
-            return {.state = MissileState::Struck};
+            return {.state = floor && floor->water ? MissileState::Sunk : MissileState::Struck};
         }
         if (const auto ceiling = around.ceiling ? around.ceiling(at) : std::nullopt;
             ceiling && at.z + height > *ceiling) {

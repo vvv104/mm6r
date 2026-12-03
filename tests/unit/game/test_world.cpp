@@ -3246,7 +3246,8 @@ mm6r::data::ObjectList missileKinds() {
         std::uint16_t lifetime;
         std::uint16_t speed;
     };
-    constexpr std::array kKinds{Kind{500, 768, 6000}, Kind{520, 768, 6000}, Kind{521, 96, 0}};
+    constexpr std::array kKinds{Kind{500, 768, 6000}, Kind{520, 768, 6000}, Kind{521, 96, 0},
+                                Kind{800, 48, 0}};
     std::vector<std::byte> bytes(4 + (kKinds.size() * 52));
     bytes[0] = static_cast<std::byte>(kKinds.size());
     const auto put16 = [&bytes](std::size_t at, std::uint16_t value) {
@@ -3729,6 +3730,35 @@ TEST_CASE("World lets a missile go no farther than 5120 from the party (the user
     }
     REQUIRE(w.world.missiles().size() == 1); // at 4500
     for (int i = 0; i < 32; ++i) {
+        REQUIRE(w.world.step({}, kMovement, 1.0f / 128.0f).ok());
+    }
+    CHECK(w.world.missiles().empty());
+}
+
+TEST_CASE("World makes a splash of an arrow fallen into the sea, as the exe") {
+    const auto& rules = mm6Ruleset();
+    WanderingWorld w({300, 0, 0}, 0);
+    w.maps.waterMaps = {"oute3"};
+    REQUIRE(w.world.enter("oute3.odm", {}).ok());
+    mm6r::rules::ObjectRules objects;
+    objects.splash = 800;
+    objects.splashAbove = 60.0f;
+    w.world.setObjectRules(objects);
+    w.world.placeParty({.position = {0.0f, 0.0f, 0.0f}});
+    // Shot steeply down ahead, it is in the water at once.
+    w.world.shoot(
+        std::nullopt, glm::normalize(Vec3(0.0f, 1.0f, -1.0f)), 1, 1000,
+        [](const mm6r::rules::Random&) { return 1; }, rules.combat, rules.characters, kMovement);
+    for (int i = 0; i < 16; ++i) {
+        REQUIRE(w.world.step({}, kMovement, 1.0f / 128.0f).ok());
+    }
+    REQUIRE(w.world.missiles().size() == 1);
+    const auto& splash = w.world.missiles()[0];
+    CHECK(splash.kind == 800);
+    CHECK(splash.burst);
+    CHECK(splash.position.z == doctest::Approx(60.0f));
+    // It stands its lifetime, 48 ticks, and is gone.
+    for (int i = 0; i < 48; ++i) {
         REQUIRE(w.world.step({}, kMovement, 1.0f / 128.0f).ok());
     }
     CHECK(w.world.missiles().empty());

@@ -1616,6 +1616,15 @@ void World::flyMissiles(const rules::Movement& movement, float seconds) {
             ++it;
             continue;
         }
+        if (step.state == MissileState::Sunk) {
+            const Vec3 at = it->position;
+            it = m_missiles.erase(it);
+            const auto offset = it - m_missiles.begin();
+            if (splashAt(at)) {
+                it = m_missiles.begin() + offset;
+            }
+            continue;
+        }
         if (step.state == MissileState::StruckTarget && it->shot) {
             const auto& shot = *it->shot;
             const auto index = standing.at(step.target);
@@ -1643,6 +1652,24 @@ void World::flyMissiles(const rules::Movement& movement, float seconds) {
         ++it;
     }
     ++m_missileChanges;
+}
+
+bool World::splashAt(Vec3 at) {
+    const auto* splash = m_maps->objects().byId(static_cast<std::uint16_t>(m_objectRules.splash));
+    if (m_objectRules.splash == 0 || splash == nullptr || splash->lifetime == 0) {
+        return false;
+    }
+    // Over the water: the ground under it outdoors, else where it fell.
+    float water = at.z;
+    if (const auto* land = outdoor(); land != nullptr) {
+        water = terrainHeight(land->geometry, at);
+    }
+    m_missiles.push_back({.kind = splash->id,
+                          .position = Vec3(at.x, at.y, water + m_objectRules.splashAbove),
+                          .ticks = splash->lifetime,
+                          .burst = true});
+    ++m_missileChanges;
+    return true;
 }
 
 void World::moveMonsters(const rules::Movement& movement, float seconds) {
@@ -3810,6 +3837,7 @@ void World::moveObjects(const rules::Movement& movement, float seconds) {
             radius, seconds, m_objectRules);
         moved = true;
         if (state == ObjectState::Sunk) {
+            (void)splashAt(object.position);
             it = m_ground.erase(it);
             continue;
         }

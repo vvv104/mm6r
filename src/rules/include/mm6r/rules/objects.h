@@ -18,7 +18,9 @@ namespace mm6r::rules {
 // 1 / `leastTurn` of its speed. One that bounces goes up at half the speed
 // it came down at, none below `leastBounce`. An item thrown from the hand
 // leaves the eyes at `throwSpeed`, `throwPitch` (of `angleUnits` to a turn)
-// above the level, towards where the pointer is.
+// above the level, towards where the pointer is. Any object, a missile too,
+// that falls into water becomes the object `splash` (dobjlist.bin) standing
+// `splashAbove` over the water for its lifetime (0: none).
 struct ObjectRules {
     float gravity = 0.0f;
     int friction = 0;
@@ -29,6 +31,8 @@ struct ObjectRules {
     float throwSpeed = 0.0f;
     int throwPitch = 0;
     int angleUnits = 1;
+    int splash = 0;
+    float splashAbove = 0.0f;
 
     // What the speed keeps of itself over `seconds` on the ground.
     [[nodiscard]] float groundKeeps(float seconds) const;

@@ -52,6 +52,7 @@ enum class MissileState : std::uint8_t {
     Flying,
     Struck,       // met a wall, a floor, a ceiling or the end of the map
     StruckTarget, // met one of the targets
+    Sunk,         // fell into water
 };
 
 // Where a missile's flight ended: its state, and with StruckTarget the index

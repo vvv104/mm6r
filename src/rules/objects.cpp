@@ -44,7 +44,8 @@ Result<ObjectRules> parseObjectRules(std::string_view json, std::string_view sou
          {std::tuple{"gravity", &out.gravity},
           std::tuple{"frictionFramesPerSecond", &out.frictionFramesPerSecond},
           std::tuple{"restSpeed", &out.restSpeed}, std::tuple{"leastTurn", &out.leastTurn},
-          std::tuple{"leastBounce", &out.leastBounce}, std::tuple{"throwSpeed", &out.throwSpeed}}) {
+          std::tuple{"leastBounce", &out.leastBounce}, std::tuple{"throwSpeed", &out.throwSpeed},
+          std::tuple{"splashAbove", &out.splashAbove}}) {
         const auto value = entry->find(name);
         if (value == entry->end() || !value->is_number() || value->get<float>() < 0.0f) {
             return makeError("a number from 0 is required", std::format("{}.{}", where, name));
@@ -53,7 +54,7 @@ Result<ObjectRules> parseObjectRules(std::string_view json, std::string_view sou
     }
     for (const auto& [name, field, least] :
          {std::tuple{"friction", &out.friction, 0}, std::tuple{"throwPitch", &out.throwPitch, 0},
-          std::tuple{"angleUnits", &out.angleUnits, 1}}) {
+          std::tuple{"angleUnits", &out.angleUnits, 1}, std::tuple{"splash", &out.splash, 0}}) {
         const auto value = entry->find(name);
         if (value == entry->end() || !value->is_number_integer() || value->get<int>() < least) {
             return makeError(std::format("a whole number from {} is required", least),

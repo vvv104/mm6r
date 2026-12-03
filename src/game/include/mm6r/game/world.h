@@ -1017,6 +1017,9 @@ private:
     // ends, at the party's eye.
     void launch(std::size_t index, MonsterState state, const rules::Movement& movement);
     void flyMissiles(const rules::Movement& movement, float seconds);
+    // The splash of an object fallen into water at `at` (its top), as the
+    // exe makes it (FUN_0042ac10); false if there is none.
+    bool splashAt(Vec3 at);
     // A blow of character `striker` at the monster at `index` (strikeMonster
     // past its reach).
     Blow blowAt(std::size_t index, std::size_t striker, int attack,
