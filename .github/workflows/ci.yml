@@ -74,7 +74,6 @@ jobs:
             os: ubuntu-latest
             cc: clang
             cxx: clang++
-            tidy: true
           - name: macOS AppleClang
             os: macos-latest
     env:
@@ -89,9 +88,6 @@ jobs:
       CMAKE_CXX_COMPILER_LAUNCHER: sccache
     steps:
       - uses: actions/checkout@v4
-        with:
-          # The pull request's base, for the files clang-tidy looks at.
-          fetch-depth: ${{ (matrix.tidy && github.event_name == 'pull_request') && '0' || '1' }}
       # Restore before the dependencies and save right after them, so that a
       # failing build or test does not lose the built packages. A verified
       # push only checks that the cache exists and fills it when it does not.
@@ -150,19 +146,5 @@ jobs:
       - name: Test
         if: env.FULL == 'true'
         run: ctest --preset ci
-      # In a pull request the .cpp files it changes, elsewhere all of them;
-      # in parallel on the runner's cores.
-      - name: clang-tidy
-        if: env.FULL == 'true' && matrix.tidy
-        shell: bash
-        run: |
-          pip install "clang-tidy~=20.1"
-          if [ "${{ github.event_name }}" = "pull_request" ]; then
-            files=$(git diff --name-only --diff-filter=d "${{ github.event.pull_request.base.sha }}"...HEAD -- 'src/*.cpp' 'apps/*.cpp' 'tools/*.cpp')
-          else
-            files=$(git ls-files 'src/*.cpp' 'apps/*.cpp' 'tools/*.cpp')
-          fi
-          echo "$(echo "$files" | grep -c . || true) files"
-          if [ -n "$files" ]; then
-            echo "$files" | xargs -P "$(nproc)" -n 4 clang-tidy -p build/ci --quiet
-          fi
+      # clang-tidy is not run here: it is run by hand before a pull request
+      # is merged (scripts/linux_check.sh --tidy, docs/en/10-testing.md).

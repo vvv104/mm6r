@@ -68,7 +68,9 @@ python scripts/check_repository.py   # no original data, no machine-specific pat
 
 The presets use Ninja. On Windows, run CMake from a Visual Studio developer
 shell (or after `build/<preset>/conanvcvars.bat`) so that MSVC is on `PATH`.
-`clang-format` 20.1.8 and `clang-tidy` 20 match CI.
+`clang-format` 20.1.8 and `clang-tidy` 20 match CI. CI does not run clang-tidy:
+`scripts/linux_check.sh --tidy` runs it by hand before a pull request is merged
+(`scripts/linux_check.sh` alone, before a push, is the Linux Clang job without it).
 
 ## Stack
 

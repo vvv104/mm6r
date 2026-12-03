@@ -1,15 +1,17 @@
 #!/usr/bin/env bash
-# The Linux Clang job of CI (.github/workflows/ci.yml) run on this machine:
-# under WSL or on Linux, before a push, so that what only Linux's clang-tidy
-# and standard library find costs no GitHub minutes (docs/en/10-testing.md).
+# The Linux Clang job of CI (.github/workflows/ci.yml) run on this machine,
+# under WSL or on Linux, so that what only Linux's standard library finds
+# costs no GitHub minutes; with --tidy, also clang-tidy, which CI does not
+# run: by hand before a pull request is merged (docs/en/10-testing.md).
 #
-#   scripts/linux_check.sh [--all] [--setup]
+#   scripts/linux_check.sh [--tidy | --tidy-all] [--setup]
 #
 # The working tree (tracked files and new ones not ignored, changes not yet
 # committed too) is copied into $MM6R_LINUX_CHECK_DIR (default
 # ~/mm6r-linux-check) and built there with clang, ccache and the release
-# profile; then the tests, then clang-tidy on the .cpp files changed since
-# origin/main (all of them with --all). --setup installs the tools first
+# profile; then the tests and clang-format; with --tidy clang-tidy on the
+# .cpp files changed since origin/main, with --tidy-all on all of them,
+# in parallel. --setup installs the tools first
 # (apt: clang, ccache, rsync; a virtual environment with Conan, CMake,
 # Ninja, clang-tidy and clang-format of CI's versions).
 set -euo pipefail
@@ -19,11 +21,12 @@ source_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 src_git() { git -c safe.directory="$source_dir" -C "$source_dir" "$@"; }
 work="${MM6R_LINUX_CHECK_DIR:-$HOME/mm6r-linux-check}"
 venv="${MM6R_LINUX_CHECK_VENV:-$HOME/.mm6r-linux-check-venv}"
-all=false
+tidy=none
 setup=false
 for arg in "$@"; do
     case "$arg" in
-    --all) all=true ;;
+    --tidy) tidy=changed ;;
+    --tidy-all) tidy=all ;;
     --setup) setup=true ;;
     *)
         echo "unknown option: $arg" >&2
@@ -68,15 +71,17 @@ ctest --preset ci
 echo "== clang-format"
 src_git ls-files '*.h' '*.cpp' | xargs clang-format --dry-run --Werror
 
-echo "== clang-tidy"
-if $all; then
-    files=$(src_git ls-files 'src/*.cpp' 'apps/*.cpp' 'tools/*.cpp')
-else
-    files=$( (src_git diff --name-only origin/main -- 'src/*.cpp' 'apps/*.cpp' 'tools/*.cpp'
-        src_git ls-files --others --exclude-standard 'src/*.cpp' 'apps/*.cpp' 'tools/*.cpp') |
-        sort -u | while read -r f; do [ -f "$f" ] && echo "$f"; done)
-fi
-if [ -n "$files" ]; then
-    echo "$files" | xargs -P "$(nproc)" -n 4 clang-tidy -p build/ci --quiet
+if [ "$tidy" != none ]; then
+    echo "== clang-tidy"
+    if [ "$tidy" = all ]; then
+        files=$(src_git ls-files 'src/*.cpp' 'apps/*.cpp' 'tools/*.cpp')
+    else
+        files=$( (src_git diff --name-only origin/main -- 'src/*.cpp' 'apps/*.cpp' 'tools/*.cpp'
+            src_git ls-files --others --exclude-standard 'src/*.cpp' 'apps/*.cpp' 'tools/*.cpp') |
+            sort -u | while read -r f; do [ -f "$f" ] && echo "$f"; done)
+    fi
+    if [ -n "$files" ]; then
+        echo "$files" | xargs -P "$(nproc)" -n 4 clang-tidy -p build/ci --quiet
+    fi
 fi
 echo "== all passed"
