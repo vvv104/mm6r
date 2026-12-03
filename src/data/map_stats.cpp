@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <utility>
 
 namespace mm6r::data {
 
@@ -12,6 +13,10 @@ constexpr std::size_t kNameColumn = 1;
 constexpr std::size_t kFileColumn = 2;
 constexpr std::size_t kRefillColumn = 5;
 constexpr std::size_t kTreasureColumn = 8;
+constexpr std::size_t kEncounterColumn = 9;
+constexpr std::size_t kSharesColumn = 10;
+constexpr std::size_t kMonstersColumn = 13;
+constexpr std::size_t kMonsterColumns = 4;
 
 char lowerAscii(char c) {
     return (c >= 'A' && c <= 'Z') ? static_cast<char>(c - 'A' + 'a') : c;
@@ -30,6 +35,16 @@ int leadingNumber(std::string_view cell) {
     return value;
 }
 
+// "2-4" as the exe reads it: the numbers before and after the dash.
+std::pair<int, int> rangeOf(std::string_view cell) {
+    while (!cell.empty() && cell.front() == ' ') {
+        cell.remove_prefix(1);
+    }
+    const auto dash = cell.find('-');
+    const int least = leadingNumber(cell.substr(0, dash));
+    return {least, dash == std::string_view::npos ? least : leadingNumber(cell.substr(dash + 1))};
+}
+
 } // namespace
 
 MapStats MapStats::parse(const TabTable& table) {
@@ -39,14 +54,33 @@ MapStats MapStats::parse(const TabTable& table) {
         const bool isMap = !number.empty() && std::ranges::all_of(number, [](char c) {
             return std::isdigit(static_cast<unsigned char>(c)) != 0;
         });
-        if (isMap) {
-            stats.m_maps.push_back({.name = std::string(table.cell(r, kNameColumn)),
-                                    .file = std::string(table.cell(r, kFileColumn)),
-                                    .refillDays = leadingNumber(table.cell(r, kRefillColumn)),
-                                    .treasureLevel = leadingNumber(table.cell(r, kTreasureColumn))});
+        if (!isMap) {
+            continue;
         }
+        Map map{.name = std::string(table.cell(r, kNameColumn)),
+                .file = std::string(table.cell(r, kFileColumn)),
+                .refillDays = leadingNumber(table.cell(r, kRefillColumn)),
+                .treasureLevel = leadingNumber(table.cell(r, kTreasureColumn)),
+                .encounterPercent = leadingNumber(table.cell(r, kEncounterColumn))};
+        for (std::size_t i = 0; i < map.monsters.size(); ++i) {
+            const std::size_t first = kMonstersColumn + (i * kMonsterColumns);
+            const auto [least, most] = rangeOf(table.cell(r, first + 3));
+            map.monsters.at(i) = {.percent = leadingNumber(table.cell(r, kSharesColumn + i)),
+                                  .picture = std::string(table.cell(r, first)),
+                                  .difficulty = leadingNumber(table.cell(r, first + 2)),
+                                  .least = least,
+                                  .most = most};
+        }
+        stats.m_maps.push_back(std::move(map));
     }
     return stats;
+}
+
+const MapStats::Map* MapStats::find(std::string_view file) const {
+    const auto found = std::ranges::find_if(m_maps, [file](const Map& map) {
+        return std::ranges::equal(map.file, file, {}, lowerAscii, lowerAscii);
+    });
+    return found == m_maps.end() ? nullptr : &*found;
 }
 
 std::optional<std::string_view> MapStats::nameOf(std::string_view file) const {
