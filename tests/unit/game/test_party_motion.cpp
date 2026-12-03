@@ -52,7 +52,8 @@ Surroundings ground(const std::function<float(Vec3)>& height, const std::functio
                     .height = height(p), .steep = steep && steep(p), .water = false, .normal = steepNormal};
             },
             .pushOut = {},
-            .ceiling = {}};
+            .ceiling = {},
+            .blocked = {}};
 }
 
 Surroundings flat(float height) {
@@ -175,7 +176,7 @@ TEST_CASE("stepParty keeps its height where no ground is known") {
     PartyBody body;
     body.placement.position = {0.0f, 0.0f, 300.0f};
     const Surroundings none{
-        .ground = [](Vec3) { return std::optional<Ground>(); }, .pushOut = {}, .ceiling = {}};
+        .ground = [](Vec3) { return std::optional<Ground>(); }, .pushOut = {}, .ceiling = {}, .blocked = {}};
     stepParty(body, {.forward = 1.0f}, movement(), 0.1f, none);
     CHECK(body.onGround);
     CHECK(body.placement.position.z == doctest::Approx(300.0f));
@@ -335,7 +336,8 @@ TEST_CASE("stepParty is stopped at the edge of water unless it jumps") {
                                                .normal = Vec3(0.0f, 0.0f, 1.0f)};
                              },
                              .pushOut = {},
-                             .ceiling = {}};
+                             .ceiling = {},
+                             .blocked = {}};
     PartyBody body;
     for (int i = 0; i < 20; ++i) {
         stepParty(body, {.forward = 1.0f}, movement(), 0.02f, shore);
@@ -398,6 +400,24 @@ TEST_CASE("stepParty is pushed out of walls") {
     stepParty(body, {.forward = 1.0f, .strafe = -1.0f}, movement(), 0.5f, walled); // north-east, into x = 60
     CHECK(body.placement.position.x == doctest::Approx(60.0f));
     CHECK(body.placement.position.y > 200.0f); // slid along the wall
+}
+
+TEST_CASE("stepParty stops at a monster instead of sliding round it, as the exe") {
+    // A monster's cylinder of 30 at the origin; the party touches it from the east.
+    Surroundings field = flat(0.0f);
+    field.blocked = [](Vec3 from, Vec3 to) {
+        const float there = std::hypot(to.x, to.y);
+        return there < 70.0f && there < std::hypot(from.x, from.y);
+    };
+    PartyBody body;
+    body.placement.position = {70.0f, 0.0f, 0.0f};
+    body.placement.yaw = kPi * 0.75f; // north-west: past it, but a little into it
+    stepParty(body, {.forward = 1.0f}, movement(), 0.05f, field);
+    CHECK(body.placement.position.x == doctest::Approx(70.0f));
+    CHECK(body.placement.position.y == doctest::Approx(0.0f));
+    body.placement.yaw = 0.0f; // east: away
+    stepParty(body, {.forward = 1.0f}, movement(), 0.05f, field);
+    CHECK(body.placement.position.x == doctest::Approx(110.0f));
 }
 
 TEST_CASE("terrainHeight follows the drawn triangles") {

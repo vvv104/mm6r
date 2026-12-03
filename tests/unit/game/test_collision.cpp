@@ -202,6 +202,20 @@ TEST_CASE("Collider::pushOut keeps the party out of the movers as they are set, 
     CHECK(collider.movers().size() == 1);
 }
 
+TEST_CASE("Collider::walksInto: towards a mover it touches the party is stopped, away it goes, as the exe") {
+    Collider collider;
+    collider.setMovers({{.base = {0.0f, 0.0f, 0.0f}, .radius = 30.0f, .height = 150.0f}});
+    // Touching at x = 70: straight at it, and along it but a little in.
+    CHECK(collider.walksInto({70.0f, 0.0f, 0.0f}, {60.0f, 0.0f, 0.0f}, 40.0f, 192.0f, 32.0f));
+    CHECK(collider.walksInto({70.0f, 0.0f, 0.0f}, {69.0f, 10.0f, 0.0f}, 40.0f, 192.0f, 32.0f));
+    // Away, and along it a little out.
+    CHECK_FALSE(collider.walksInto({70.0f, 0.0f, 0.0f}, {80.0f, 0.0f, 0.0f}, 40.0f, 192.0f, 32.0f));
+    CHECK_FALSE(collider.walksInto({70.0f, 0.0f, 0.0f}, {70.0f, 10.0f, 0.0f}, 40.0f, 192.0f, 32.0f));
+    // Far from it; above it.
+    CHECK_FALSE(collider.walksInto({300.0f, 0.0f, 0.0f}, {290.0f, 0.0f, 0.0f}, 40.0f, 192.0f, 32.0f));
+    CHECK_FALSE(collider.walksInto({70.0f, 0.0f, 200.0f}, {60.0f, 0.0f, 200.0f}, 40.0f, 192.0f, 32.0f));
+}
+
 TEST_CASE("Collider::clear tells whether a wall stands between two points") {
     const Collider collider = wallAtX100();
     CHECK_FALSE(collider.clear({0.0f, 0.0f, 50.0f}, {200.0f, 0.0f, 50.0f}));

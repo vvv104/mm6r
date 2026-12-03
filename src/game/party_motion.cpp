@@ -70,6 +70,12 @@ float stepParty(PartyBody& body, const MotionInput& input, const rules::Movement
     }();
     at.position.x += alongX || whole ? step.x : 0.0f;
     at.position.y += alongY || whole ? step.y : 0.0f;
+    // Into a monster it touches the party does not go, nor slides round it
+    // (the exe's): only away from it.
+    if (around.blocked && around.blocked(from, at.position)) {
+        at.position.x = from.x;
+        at.position.y = from.y;
+    }
     if (around.pushOut) {
         at.position = around.pushOut(at.position);
     }
@@ -261,23 +267,27 @@ Vec3 terrainNormal(const data::OdmMap& map, Vec3 position) {
 
 Surroundings outdoorSurroundings(const data::OdmMap& map, const data::TileTable& tiles,
                                  const Collider& collider, const rules::Movement& movement) {
-    return {.ground = [&map, &tiles, &collider, &movement](Vec3 feet) -> std::optional<Ground> {
-                Ground ground{.height = terrainHeight(map, feet),
-                              .steep = terrainSteep(map, feet, movement.steepRise),
-                              .water = overWater(map, tiles, feet),
-                              .normal = terrainNormal(map, feet)};
-                if (const auto floor = collider.floorUnder(feet, feet.z + movement.stepHeight);
-                    floor && *floor >= ground.height) {
-                    ground = {
-                        .height = *floor, .steep = false, .water = false, .normal = Vec3(0.0f, 0.0f, 1.0f)};
-                }
-                return ground;
+    return {
+        .ground = [&map, &tiles, &collider, &movement](Vec3 feet) -> std::optional<Ground> {
+            Ground ground{.height = terrainHeight(map, feet),
+                          .steep = terrainSteep(map, feet, movement.steepRise),
+                          .water = overWater(map, tiles, feet),
+                          .normal = terrainNormal(map, feet)};
+            if (const auto floor = collider.floorUnder(feet, feet.z + movement.stepHeight);
+                floor && *floor >= ground.height) {
+                ground = {.height = *floor, .steep = false, .water = false, .normal = Vec3(0.0f, 0.0f, 1.0f)};
+            }
+            return ground;
+        },
+        .pushOut =
+            [&collider, &movement](Vec3 feet) {
+                return collider.pushOut(feet, movement.radius, movement.height, movement.stepHeight);
             },
-            .pushOut =
-                [&collider, &movement](Vec3 feet) {
-                    return collider.pushOut(feet, movement.radius, movement.height, movement.stepHeight);
-                },
-            .ceiling = [&collider](Vec3 feet) { return collider.ceilingAbove(feet, feet.z); }};
+        .ceiling = [&collider](Vec3 feet) { return collider.ceilingAbove(feet, feet.z); },
+        .blocked =
+            [&collider, &movement](Vec3 from, Vec3 to) {
+                return collider.walksInto(from, to, movement.radius, movement.height, movement.stepHeight);
+            }};
 }
 
 Surroundings indoorSurroundings(const Collider& collider, const rules::Movement& movement) {
@@ -292,7 +302,12 @@ Surroundings indoorSurroundings(const Collider& collider, const rules::Movement&
                 [&collider, &movement](Vec3 feet) {
                     return collider.pushOut(feet, movement.radius, movement.height, movement.stepHeight);
                 },
-            .ceiling = [&collider](Vec3 feet) { return collider.ceilingAbove(feet, feet.z); }};
+            .ceiling = [&collider](Vec3 feet) { return collider.ceilingAbove(feet, feet.z); },
+            .blocked =
+                [&collider, &movement](Vec3 from, Vec3 to) {
+                    return collider.walksInto(from, to, movement.radius, movement.height,
+                                              movement.stepHeight);
+                }};
 }
 
 Surroundings surroundingsOf(const World& world, const rules::Movement& movement) {
@@ -302,7 +317,8 @@ Surroundings surroundingsOf(const World& world, const rules::Movement& movement)
     if (world.indoor() != nullptr) {
         return indoorSurroundings(world.collider(), movement);
     }
-    return {.ground = [](Vec3) { return std::optional<Ground>(); }, .pushOut = {}, .ceiling = {}};
+    return {
+        .ground = [](Vec3) { return std::optional<Ground>(); }, .pushOut = {}, .ceiling = {}, .blocked = {}};
 }
 
 } // namespace mm6r::game

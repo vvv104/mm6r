@@ -352,6 +352,17 @@ bool Collider::clear(Vec3 from, Vec3 to) const {
     return true;
 }
 
+bool Collider::walksInto(Vec3 from, Vec3 to, float radius, float height, float stepHeight) const {
+    return std::ranges::any_of(m_movers, [&](const Mover& mover) {
+        if (mover.base.z + mover.height <= to.z + stepHeight || mover.base.z >= to.z + height) {
+            return false;
+        }
+        const float there = glm::length(Vec2(to.x - mover.base.x, to.y - mover.base.y));
+        const float here = glm::length(Vec2(from.x - mover.base.x, from.y - mover.base.y));
+        return there < radius + mover.radius && there < here;
+    });
+}
+
 Vec3 Collider::pushOut(Vec3 feet, float radius, float height, float stepHeight, bool withMovers) const {
     // A few passes settle the party in corners where walls push it into each other.
     constexpr int kPasses = 3;

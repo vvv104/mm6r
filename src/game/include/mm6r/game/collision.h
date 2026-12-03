@@ -76,6 +76,13 @@ public:
     [[nodiscard]] Vec3 pushOut(Vec3 feet, float radius, float height, float stepHeight,
                                bool withMovers = true) const;
 
+    // Whether a party (as pushOut's) going from `from` to `to` walks into a
+    // mover: overlaps one there and is nearer it than it was. The exe's
+    // party stops at a monster instead of sliding round it, as it does round
+    // a wall or a decoration (FUN_00463a20, FUN_00464e40): it can only go
+    // away from one it touches.
+    [[nodiscard]] bool walksInto(Vec3 from, Vec3 to, float radius, float height, float stepHeight) const;
+
 private:
     struct Face {
         std::size_t source = kNoSource; // the face of the map it was made from
