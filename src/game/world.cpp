@@ -3484,7 +3484,9 @@ World::Alarm World::alarm(const rules::CombatRules& combat) const {
         constexpr int kShortShift = 2;
         const auto distance = static_cast<float>(std::max(
             0, d[2] + (d[0] >> kShortShift) + ((d[1] * kMiddleTimes) >> kMiddleShift) - monster.radius));
-        if (distance < combat.alarmClose) {
+        const float reach =
+            std::max(0.0f, glm::length(at - placeOf(monster)) - static_cast<float>(monster.radius));
+        if (distance < combat.alarmClose || (combat.alarmAtReach && reach <= combat.meleeReach)) {
             return Alarm::Close;
         }
         if (distance < combat.alarmNear) {

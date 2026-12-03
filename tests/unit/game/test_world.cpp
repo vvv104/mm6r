@@ -3785,6 +3785,15 @@ TEST_CASE("World's alarm: red by a hostile one within its blow, yellow within 51
     WanderingWorld near({3000, 0, 0}, 4);
     near.world.placeParty({.position = {0.0f, 0.0f, 0.0f}});
     CHECK(near.world.alarm(rules.combat) == World::Alarm::Near);
+    // Within the party's blow (407.2) but past the monster's (307.2): red
+    // by the user's choice, yellow as the exe.
+    WanderingWorld struck({400, 0, 0}, 4);
+    struck.world.placeParty({.position = {0.0f, 0.0f, 0.0f}});
+    CHECK(rules.combat.alarmAtReach);
+    CHECK(struck.world.alarm(rules.combat) == World::Alarm::Close);
+    auto exe = rules.combat;
+    exe.alarmAtReach = false;
+    CHECK(struck.world.alarm(exe) == World::Alarm::Near);
     WanderingWorld far({8000, 0, 0}, 4);
     far.world.placeParty({.position = {0.0f, 0.0f, 0.0f}});
     CHECK(far.world.alarm(rules.combat) == World::Alarm::Safe);

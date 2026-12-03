@@ -90,9 +90,12 @@ struct CombatRules {
     // The party's alarm (the gems at the faces, read from the exe,
     // FUN_00401000): a hostile monster standing nearer than `alarmClose`
     // (its distance less its radius) makes it red, nearer than `alarmNear`
-    // yellow, none green.
+    // yellow, none green. `alarmAtReach`: red too when the party can strike
+    // one hand to hand (within `meleeReach`, as World::strikeMonster
+    // measures it; the user's choice, not the exe's).
     float alarmNear = 0.0f;
     float alarmClose = 0.0f;
+    bool alarmAtReach = false;
     // Who acts next when all those ready have acted this round: the one with
     // the highest bonus to this statistic (rules::nextToAct).
     Statistic nextTieBonus = Statistic::Might;

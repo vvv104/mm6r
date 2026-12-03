@@ -57,6 +57,14 @@ Result<CombatRules> parseCombat(std::string_view json, std::string_view source,
         into = found->get<std::remove_reference_t<decltype(into)>>();
         return true;
     };
+    const auto flag = [&](const char* key, bool& into) {
+        const auto found = entry->find(key);
+        if (found == entry->end() || !found->is_boolean()) {
+            return false;
+        }
+        into = found->get<bool>();
+        return true;
+    };
     const auto text = [&](const char* key, std::string& into) {
         const auto found = entry->find(key);
         if (found == entry->end() || !found->is_string()) {
@@ -94,14 +102,14 @@ Result<CombatRules> parseCombat(std::string_view json, std::string_view source,
         !text("moreArrowsSkill", out.moreArrowsSkill) || !text("moreArrowsMastery", moreArrowsMastery) ||
         !number("moreArrows", out.moreArrows) || !number("aimReach", out.aimReach) ||
         !number("alarmNear", out.alarmNear) || !number("alarmClose", out.alarmClose) ||
-        !text("nextTieBonus", nextTie)) {
+        !flag("alarmAtReach", out.alarmAtReach) || !text("nextTieBonus", nextTie)) {
         return makeError(
             "meleeReach, hitBase, hitSpread, attackTimes, resistBase, immune, halvings, recovery, "
             "unarmed, armorEase (3), quickerSkills, leastRecovery, recoveryScale, missCondition, "
             "missPercent, weakCondition, tripleSkill, tripleMastery, triplePercent, tripleTimes, "
             "sharerBlockers, learningSkill, learningBase, searchReach, treasureKinds, bodyStays, arrow, "
             "arrowHeight, aimHeight, arrowRise, moreArrowsSkill, moreArrowsMastery, moreArrows, aimReach, "
-            "alarmNear, alarmClose and nextTieBonus are required",
+            "alarmNear, alarmClose, alarmAtReach and nextTieBonus are required",
             where);
     }
     for (const auto& [skill, ticks] : recovery->items()) {
