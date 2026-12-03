@@ -1543,7 +1543,7 @@ TEST_CASE("World: the trigger acts on what is nearest where the party stands, th
     const World::TriggerView eastward{.eye = {300.0f, 0.0f, 160.0f}, .forward = {1.0f, 0.0f, 0.0f}};
     CHECK_FALSE(world.actNearest(eastward, 512.0f));
     // Only the items: the door is left.
-    CHECK_FALSE(world.actNearest(westward, 512.0f, World::Nearest::Items));
+    CHECK_FALSE(world.actNearest(westward, 512.0f, World::Nearest::Lying));
 }
 
 TEST_CASE("World: the trigger takes nothing that a wall hides") {
@@ -3646,6 +3646,42 @@ TEST_CASE("World lets the party walk through the dead and search them with the t
     CHECK(searched == std::vector<std::size_t>{0});
     CHECK(w.world.monsterActs()[0].state == mm6r::game::MonsterState::Removed);
     CHECK_FALSE(w.world.actNearest(east, 512.0f));
+}
+
+TEST_CASE("World lets the trigger held search the dead one after another, a body hiding nothing") {
+    const auto& rules = mm6Ruleset();
+    // Two east of the party, at 300 and 500: the far one lies behind the near.
+    WanderingWorld w(
+        {300, 0, 0}, 4, {}, [](mm6r::data::OdmMap& land) { land.spawns[1].position = {500, 0, 0}; }, 2, "0",
+        "3D1");
+    w.world.placeParty({.position = {400.0f, 0.0f, 0.0f}});
+    for (std::size_t m = 0; m < 2; ++m) {
+        World::Blow blow;
+        for (int i = 0; i < 20 && !blow.hit; ++i) {
+            blow = w.world.strikeMonster(
+                m, 1000, [](const mm6r::rules::Random&) { return 100; }, rules.combat, rules.characters);
+        }
+        REQUIRE(blow.killed);
+    }
+    for (int i = 0; i < 128; ++i) {
+        REQUIRE(w.world.step({}, kMovement, 1.0f / 128.0f).ok());
+    }
+    REQUIRE(w.world.monsterActs()[0].state == mm6r::game::MonsterState::Dead);
+    REQUIRE(w.world.monsterActs()[1].state == mm6r::game::MonsterState::Dead);
+    std::vector<std::size_t> searched;
+    bool nearSearched = false; // till then a search of the near one finds nothing
+    const World::TriggerView east{
+        .eye = {0.0f, 0.0f, 100.0f}, .forward = {1.0f, 0.0f, 0.0f}, .searchDead = [&](std::size_t m) {
+            searched.push_back(m);
+            return (m != 0 || nearSearched) && w.world.searchMonster(m, rules.combat).searched;
+        }};
+    w.world.placeParty({.position = {0.0f, 0.0f, 0.0f}});
+    // The far one is seen over the near body.
+    CHECK(w.world.actNearest(east, 512.0f, World::Nearest::Lying));
+    CHECK(searched == std::vector<std::size_t>{0, 1}); // the near one tried first
+    nearSearched = true;
+    CHECK(w.world.actNearest(east, 512.0f, World::Nearest::Lying));
+    CHECK_FALSE(w.world.actNearest(east, 512.0f, World::Nearest::Lying));
 }
 
 TEST_CASE("World gives the item a dead monster carries when searched") {

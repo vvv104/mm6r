@@ -947,7 +947,8 @@ void considerDecorations(std::optional<Pick>& best, std::span<const data::BlvDec
 
 } // namespace
 
-World::Target World::targetAlong(Vec3 eye, Vec3 direction, float distance, float feet) const {
+World::Target World::targetAlong(Vec3 eye, Vec3 direction, float distance, float feet,
+                                 bool overTheDead) const {
     const float length = glm::length(direction);
     if (length <= 0.0f) {
         return {};
@@ -1025,7 +1026,9 @@ World::Target World::targetAlong(Vec3 eye, Vec3 direction, float distance, float
     const auto standing = monsters();
     for (std::size_t m = 0; m < standing.size(); ++m) {
         const auto& monster = standing[m];
-        if (m_goneMonsters.contains(m) || monster.radius == 0) {
+        const auto state = m < m_acts.size() ? m_acts[m].state : MonsterState::Standing;
+        if (m_goneMonsters.contains(m) || monster.radius == 0 ||
+            (overTheDead && (state == MonsterState::Dying || state == MonsterState::Dead))) {
             continue;
         }
         const Vec3 position(static_cast<float>(monster.position[0]), static_cast<float>(monster.position[1]),
@@ -1973,7 +1976,7 @@ bool World::act(Vec3 eye, Vec3 direction, float reach) {
 }
 
 bool World::pickUpNearest(const TriggerView& view, float reach) {
-    return actNearest(view, reach, Nearest::Items);
+    return actNearest(view, reach, Nearest::Lying);
 }
 
 bool World::actNearest(const TriggerView& view, float reach, Nearest what) {
@@ -2024,27 +2027,28 @@ bool World::actNearest(const TriggerView& view, float reach, Nearest what) {
         const Vec3 middle = lying.position + Vec3(0.0f, 0.0f, half);
         offer(middle, middle, radius, half, Kind::Item, i, 0);
     }
-    if (what == Nearest::Anything) {
-        // The people of the street and the dead (searched, read from the exe:
-        // FUN_0045b8a0), each a column of its radius and height.
-        const auto standingMonsters = monsters();
-        for (std::size_t m = 0; m < standingMonsters.size(); ++m) {
-            const auto& monster = standingMonsters[m];
-            if (streetPerson(m) == nullptr && !deadHere(m)) {
-                continue;
-            }
-            const auto half = static_cast<float>(monster.height) / 2.0f;
-            const Vec3 middle =
-                Vec3(static_cast<float>(monster.position[0]), static_cast<float>(monster.position[1]),
-                     static_cast<float>(monster.position[2])) +
-                Vec3(0.0f, 0.0f, half);
-            const auto drawn = view.monsterPicture ? view.monsterPicture(m) : std::nullopt;
-            if (drawn) {
-                offer(drawn->centre, drawn->centre, drawn->radius, drawn->halfHeight, Kind::Monster, m, 0);
-            } else {
-                offer(middle, middle, static_cast<float>(monster.radius), half, Kind::Monster, m, 0);
-            }
+    // The dead (searched, read from the exe: FUN_0045b8a0) and, but for the
+    // key held, the people of the street, each as drawn or a column of its
+    // radius and height.
+    const auto standingMonsters = monsters();
+    for (std::size_t m = 0; m < standingMonsters.size(); ++m) {
+        const auto& monster = standingMonsters[m];
+        if (!deadHere(m) && (what != Nearest::Anything || streetPerson(m) == nullptr)) {
+            continue;
         }
+        const auto half = static_cast<float>(monster.height) / 2.0f;
+        const Vec3 middle =
+            Vec3(static_cast<float>(monster.position[0]), static_cast<float>(monster.position[1]),
+                 static_cast<float>(monster.position[2])) +
+            Vec3(0.0f, 0.0f, half);
+        const auto drawn = view.monsterPicture ? view.monsterPicture(m) : std::nullopt;
+        if (drawn) {
+            offer(drawn->centre, drawn->centre, drawn->radius, drawn->halfHeight, Kind::Monster, m, 0);
+        } else {
+            offer(middle, middle, static_cast<float>(monster.radius), half, Kind::Monster, m, 0);
+        }
+    }
+    if (what == Nearest::Anything) {
         // The decorations with an event or with something in them.
         const auto decorations = decorationsHere();
         for (std::size_t d = 0; d < decorations.size(); ++d) {
@@ -2158,7 +2162,7 @@ bool World::actNearest(const TriggerView& view, float reach, Nearest what) {
     for (const auto& candidate : found) {
         const bool seen = std::ranges::any_of(candidate.targets, [&](Vec3 target) {
             const float distance = glm::length(target - eye);
-            const auto hit = targetAlong(eye, target - eye, distance, 0.0f);
+            const auto hit = targetAlong(eye, target - eye, distance, 0.0f, /*overTheDead=*/true);
             const bool itself = (candidate.kind == Kind::Item && hit.item == candidate.index) ||
                                 (candidate.kind == Kind::Monster && hit.monster == candidate.index) ||
                                 (candidate.kind == Kind::Decoration && hit.decoration == candidate.index);

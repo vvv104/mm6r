@@ -5408,9 +5408,9 @@ core::Result<void> InGame::update(float seconds) {
     // person, a chest, a door. Down the box reaches the bottom of the
     // screen: the exe's view ends above its bar, ours goes on under the
     // faces and between them, so the ground at the feet it showed is lower
-    // in ours (the user's design). Its key held picks up the items lying near,
-    // ten a second, one at a time (the user's design); the rest it does once
-    // a press.
+    // in ours (the user's design). Its key held picks up the items lying near
+    // and searches the dead, ten a second, one at a time (the user's design);
+    // the rest it does once a press.
     if ((triggered || repeated) && !inside && !held) {
         constexpr float kHalfBox = 50.0f;
         constexpr float kHalfWidth = 230.0f;
@@ -5451,7 +5451,7 @@ core::Result<void> InGame::update(float seconds) {
                                             .decorationPicture = lookUp(decorations),
                                             .searchDead = [this](std::size_t m) { return searchMonster(m); }};
         (void)m_world.actNearest(view, m_movement.reach,
-                                 triggered ? game::World::Nearest::Anything : game::World::Nearest::Items);
+                                 triggered ? game::World::Nearest::Anything : game::World::Nearest::Lying);
     }
     (void)m_controls.takeCastCombat();
     (void)m_controls.takeCastNonCombat();

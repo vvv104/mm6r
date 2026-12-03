@@ -201,8 +201,9 @@ public:
     // ground into the bag ("You found an item (%s)!"). Returns whether it
     // did either.
     bool act(Vec3 eye, Vec3 direction, float reach);
-    // What actNearest looks at: anything, or the items on the ground only.
-    enum class Nearest : std::uint8_t { Anything, Items };
+    // What actNearest looks at: anything, or what lies on the ground only:
+    // the items and the dead (the key held, the user's design).
+    enum class Nearest : std::uint8_t { Anything, Lying };
     // The room a thing takes on the screen: an upright column about
     // `centre`, `radius` across and `halfHeight` up and down.
     struct Extent {
@@ -235,7 +236,7 @@ public:
     // face's event (a door, a chest, a house). The pointer does not matter.
     // False when there is none.
     bool actNearest(const TriggerView& view, float reach, Nearest what = Nearest::Anything);
-    // The least deep item on the ground, as actNearest.
+    // The least deep item on the ground or dead monster, as actNearest.
     bool pickUpNearest(const TriggerView& view, float reach);
     // A click on the sprite of `decoration` of the map, `depth` before the
     // eye: runs its event, or that of what it holds, when its depth less its
@@ -796,8 +797,10 @@ private:
     [[nodiscard]] std::optional<std::uint32_t> houseOfEvent(std::uint16_t event) const;
     // What the ray meets first within `distance`; an item within `feet` of
     // the eye is met by the column from it up past the eyes, any other by
-    // its own height.
-    [[nodiscard]] Target targetAlong(Vec3 eye, Vec3 direction, float distance, float feet) const;
+    // its own height. With `overTheDead` the dying and the dead, lying, hide
+    // nothing.
+    [[nodiscard]] Target targetAlong(Vec3 eye, Vec3 direction, float distance, float feet,
+                                     bool overTheDead = false) const;
 
     // Puts `item` into a bag and says so ("You found an item (%s)!").
     void take(const rules::CharacterItem& item);
