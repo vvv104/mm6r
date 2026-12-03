@@ -871,6 +871,8 @@ private:
     rules::MonsterActRules m_actRules;
     KindPoseLength m_poseLength;
     std::vector<MonsterAct> m_acts;
+    // Where the monsters that moved are, finer than the map's whole units.
+    std::vector<std::optional<Vec3>> m_monsterPlaces;
     double m_actSeconds = 0.0; // a tick's part not acted yet
     std::int64_t m_monsterTicks = 0;
     // The monsters of each map visited, by file, as they were left.

@@ -1,4 +1,5 @@
 #include "mm6r/data/item_table.h"
+#include "mm6r/game/outdoor_grid.h"
 #include "mm6r/game/party_motion.h"
 #include "mm6r/game/world.h"
 #include "mm6r/rules/chests.h"
@@ -80,6 +81,7 @@ public:
     std::vector<std::string> outdoorNames{"oute3", "outd3", "oute2", "outd2"};
     std::vector<std::string> indoorNames{"d01"};
     std::vector<std::string> waterMaps;                        // served as all water
+    std::function<void(mm6r::data::OdmMap&)> shapeLand;        // changes the outdoor maps, if set
     mm6r::data::IndoorMapFiles indoorMap;                      // served for every indoor name
     std::vector<mm6r::data::OdmModel> models;                  // added to every land map
     std::vector<mm6r::data::BlvDecoration> outdoorDecorations; // likewise
@@ -142,6 +144,9 @@ public:
                 land.geometry.models = models;
                 land.geometry.decorations = outdoorDecorations;
                 land.geometry.spawns = outdoorSpawns;
+                if (shapeLand) {
+                    shapeLand(land.geometry);
+                }
                 return land;
             }
         }
@@ -3241,7 +3246,11 @@ struct WanderingWorld {
     mm6r::data::MapStats::Map row;
     World world;
 
-    WanderingWorld(std::array<std::int16_t, 3> at, int hostility) : world(maps, kTravel) {
+    WanderingWorld(std::array<std::int16_t, 3> at, int hostility,
+                   const std::function<void(mm6r::rules::MonsterActRules&)>& change = {},
+                   std::function<void(mm6r::data::OdmMap&)> shape = {})
+        : world(maps, kTravel) {
+        maps.shapeLand = std::move(shape);
         maps.outdoorSpawns = {
             {.position = {at[0], at[1], at[2]}, .radius = 0, .kind = 1, .index = 4, .attributes = 0}};
         list = mm6r::data::MonsterList::parse(
@@ -3268,8 +3277,11 @@ struct WanderingWorld {
                                .sectorOf = {}});
         std::ifstream file(std::filesystem::path(MM6R_RULES_DIR) / "mm6.json", std::ios::binary);
         const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-        const auto rules = mm6r::rules::parseMonsterActs(json, "mm6.json");
+        auto rules = mm6r::rules::parseMonsterActs(json, "mm6.json");
         REQUIRE(rules.ok());
+        if (change) {
+            change(rules.value());
+        }
         world.setMonsterActs(rules.value(), [](std::uint16_t, mm6r::data::MonsterPose) { return 64; });
         world.seed(7);
         REQUIRE(world.enter("oute3.odm", {}).ok());
@@ -3342,4 +3354,44 @@ TEST_CASE("World stops a peaceful monster that walks into the party to face it; 
             CHECK(w.world.monsterActs()[0].state == mm6r::game::MonsterState::Tethered);
         }
     }
+}
+
+TEST_CASE("World keeps a land monster out of the water and a water monster in it, as the exe") {
+    // Land west of x 1536, water east of it.
+    const auto shore = [](mm6r::data::OdmMap& map) {
+        for (std::size_t cell = 0; cell < map.tiles.size(); ++cell) {
+            if (cell % mm6r::data::kOdmCells >= 67) {
+                map.tiles[cell] = 1;
+            }
+        }
+    };
+    for (const bool waterKind : {false, true}) {
+        CAPTURE(waterKind);
+        const auto kinds = [waterKind](mm6r::rules::MonsterActRules& rules) {
+            rules.waterKinds = waterKind ? std::vector<int>{1} : std::vector<int>{};
+        };
+        const std::int16_t x = waterKind ? 1650 : 1500;
+        WanderingWorld w({x, 0, 0}, 0, kinds, shore);
+        const auto& tiles = w.maps.tileTable;
+        const auto& map = *w.world.outdoor();
+        REQUIRE(mm6r::game::overWater(map.geometry, tiles, placeOf(w.world.monsters()[0])) == waterKind);
+        bool fled = false;
+        for (int i = 0; i < 60 * 128; ++i) {
+            REQUIRE(w.world.step({}, kMovement, 1.0f / 128.0f).ok());
+            CHECK(mm6r::game::overWater(map.geometry, tiles, placeOf(w.world.monsters()[0])) == waterKind);
+            fled = fled || w.world.monsterActs()[0].state == mm6r::game::MonsterState::Fleeing;
+        }
+        CHECK(fled);
+    }
+}
+
+TEST_CASE("World moves monsters by steps finer than the map's whole units") {
+    WanderingWorld w({1000, 0, 0}, 0);
+    REQUIRE(w.untilWalking());
+    const Vec3 before = placeOf(w.world.monsters()[0]);
+    // A thousand steps a second: 0.2 units each at 200 a second.
+    for (int i = 0; i < 100; ++i) {
+        REQUIRE(w.world.step({}, kMovement, 1.0f / 1000.0f).ok());
+    }
+    CHECK(glm::length(placeOf(w.world.monsters()[0]) - before) > 10.0f);
 }

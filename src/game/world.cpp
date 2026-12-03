@@ -1073,6 +1073,7 @@ std::vector<data::DlvMonster>* World::monstersHere() {
 
 void World::placeMonsters(bool fresh) {
     m_acts.clear();
+    m_monsterPlaces.clear();
     m_actSeconds = 0.0;
     m_monsterTicks = 0;
     auto* here = monstersHere();
@@ -1267,7 +1268,14 @@ void World::moveMonsters(const rules::Movement& movement, float seconds) {
         if (speed <= 0.0f) {
             continue;
         }
-        const Vec3 from = placeOf(monster);
+        // Where it is between the whole units the map keeps (unless something
+        // else has put it elsewhere since).
+        m_monsterPlaces.resize(here->size());
+        auto& place = m_monsterPlaces[i];
+        if (!place || placeOf(monster) != glm::round(*place)) {
+            place = placeOf(monster);
+        }
+        const Vec3 from = *place;
         const float yaw = static_cast<float>(monster.yaw) / kUnitsPerRadian;
         Vec3 to = from + (Vec3(std::cos(yaw), std::sin(yaw), 0.0f) * (speed * seconds));
         const float radius = static_cast<float>(monster.radius);
@@ -1286,6 +1294,23 @@ void World::moveMonsters(const rules::Movement& movement, float seconds) {
             monster.yaw = static_cast<std::uint16_t>(
                 (monster.yaw + ((monster.position[0] & 1) == 0 ? -kAside : kAside)) & (kTurn - 1));
             continue;
+        }
+        // Outdoors on the terrain one does not cross the shore: land kinds
+        // stay out of the water, the water kinds in it (read from the exe).
+        if (land != nullptr && !kind->flies && !floor) {
+            const bool waterKind =
+                std::ranges::find(m_actRules.waterKinds, monster.kind) != m_actRules.waterKinds.end();
+            // Where it stands on the map: its whole units.
+            const bool wasWet = overWater(land->geometry, m_maps->tiles(), placeOf(monster));
+            const bool wet = overWater(land->geometry, m_maps->tiles(), glm::round(to));
+            if (wasWet == waterKind && wet != waterKind) {
+                monster.yaw = static_cast<std::uint16_t>((monster.yaw - m_actRules.shoreTurn) & (kTurn - 1));
+                act = {.state = MonsterState::Fleeing,
+                       .ticks = 0,
+                       .length = m_actRules.shoreFlee,
+                       .woken = act.woken};
+                continue;
+            }
         }
         if (!kind->flies && ground) {
             to.z = *ground;
@@ -1317,7 +1342,7 @@ void World::moveMonsters(const rules::Movement& movement, float seconds) {
         }
         if (!hit.empty()) {
             const auto* otherKind = kindOf((*here)[hit.front()]);
-            if (peaceful && hit.size() > 1) {
+            if (hit.size() > 1) {
                 // Into several: fidgets or stands a while, facing one.
                 constexpr std::size_t kHalf = 2;
                 if (random(kHalf) != 0) {
@@ -1346,6 +1371,7 @@ void World::moveMonsters(const rules::Movement& movement, float seconds) {
             monster.yaw = wayTo(from, to);
         }
         placeAt(monster, to);
+        place = to;
         if (map != nullptr && m_spawn && m_spawn->sectorOf) {
             if (const auto sector = m_spawn->sectorOf(to)) {
                 monster.sector = static_cast<std::int16_t>(*sector);

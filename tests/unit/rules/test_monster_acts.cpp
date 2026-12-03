@@ -3,6 +3,7 @@
 #include <doctest/doctest.h>
 
 #include <string>
+#include <vector>
 
 using mm6r::rules::parseMonsterActs;
 
@@ -12,7 +13,7 @@ std::string actsWith(const std::string& extra) {
     return R"({"monsterActs": {"stand": 256, "fidgetPercent": 50, "walkOffset": 32, "nearMost": 30,
         "nearOutdoors": 5632, "nearIndoors": 10240, "wanderRadius": [1024, 2560, 5120, 0, 10240],
         "pausePercent": 25, "pause": 128, "pauseSpread": 128, "turnSpread": 256, "walkTicks": 32,
-        "bump": 256)" +
+        "bump": 256, "waterKinds": [58, 151], "shoreTurn": 32, "shoreFlee": 128)" +
            extra + "}}";
 }
 
@@ -37,6 +38,9 @@ TEST_CASE("parseMonsterActs reads how monsters act and move") {
     CHECK(r.walkTicks == 32);
     CHECK(r.bump == 256);
     CHECK(r.fastest == doctest::Approx(1000.0f));
+    CHECK(r.waterKinds == std::vector<int>{58, 151});
+    CHECK(r.shoreTurn == 32);
+    CHECK(r.shoreFlee == 128);
 
     const auto none = parseMonsterActs("{}", "test");
     REQUIRE(none.ok());

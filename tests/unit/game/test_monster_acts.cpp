@@ -17,7 +17,7 @@ using mm6r::game::poseTicks;
 
 namespace {
 
-constexpr mm6r::rules::MonsterActRules kRules{.stand = 256, .fidgetPercent = 50, .walkOffset = 32};
+const mm6r::rules::MonsterActRules kRules{.stand = 256, .fidgetPercent = 50, .walkOffset = 32};
 
 // A fidget of 96 ticks, every other pose 40.
 std::int32_t lengthOf(MonsterPose pose) {

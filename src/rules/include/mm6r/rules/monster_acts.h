@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <string_view>
+#include <vector>
 
 namespace mm6r::rules {
 
@@ -34,6 +35,11 @@ namespace mm6r::rules {
 // each unit over its speed. A monster that walks into the party stands
 // facing it for `bump` ticks; one that walks into another, facing that one.
 //
+// Outdoors a monster that does not fly, on the terrain, does not walk from
+// a land tile onto water, nor one of `waterKinds` (MONSTERS.TXT numbers)
+// from water onto land: it stays, turns by -`shoreTurn` (of 2048) and runs
+// for `shoreFlee` ticks.
+//
 // A walking monster goes at its speed (MONSTERS.TXT), at most `fastest`
 // units a second. A walking monster's animation runs on the map's time,
 // `walkOffset` ticks further for each next monster; the others' from the
@@ -53,6 +59,9 @@ struct MonsterActRules {
     std::int32_t walkTicks = 0;
     std::int32_t bump = 0;
     float fastest = 0.0f;
+    std::vector<int> waterKinds;
+    int shoreTurn = 0;
+    std::int32_t shoreFlee = 0;
 };
 
 // The `monsterActs` object of `json`; the defaults when there is none.
