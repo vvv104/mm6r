@@ -4224,3 +4224,54 @@ TEST_CASE(
     }
     CHECK(woken < monsters.size() / 4);
 }
+
+TEST_CASE("World: in Goblinwatch the monsters going at the party pass through none of its faces" *
+          doctest::skip(!mm6r::test::hasData())) {
+    const auto maps = mm6r::game::LodMapSource::open(*mm6r::test::dataPath());
+    REQUIRE(maps.ok());
+    const auto catalog = mm6r::assets::AssetCatalog::open(*mm6r::test::dataPath());
+    REQUIRE(catalog.ok());
+    const auto& rules = mm6Ruleset();
+    World world(maps.value(), rules.travel);
+    world.setMonsterSpawn(
+        {.rules = rules.spawn,
+         .mapOf = [&](std::string_view file) { return catalog.value().mapStats().find(file); },
+         .kinds = &catalog.value().monsterKinds(),
+         .list = &catalog.value().monsters(),
+         .sectorOf = [&world](Vec3 point) -> std::optional<std::size_t> {
+             const auto* map = world.indoor();
+             return map != nullptr ? mm6r::render::findSector(map->geometry, point) : std::nullopt;
+         }});
+    world.setMonsterActs(rules.monsterActs, [](std::uint16_t, mm6r::data::MonsterPose) { return 64; });
+    REQUIRE(world.enterAtStart("d01.blv").ok());
+    std::vector<Vec3> was;
+    for (const auto& monster : world.monsters()) {
+        was.push_back(placeOf(monster));
+    }
+    // The party stands among one group after another (the sloping walls of
+    // the caves, their stairs and low ceilings), and every step of every
+    // monster is a clear line at its middle.
+    constexpr int kSteps = 60 * 60;
+    constexpr int kStay = 60 * 6;
+    std::size_t through = 0;
+    for (int step = 0; step < kSteps; ++step) {
+        if (step % kStay == 0) {
+            const auto monsters = world.monsters();
+            auto placement = world.party();
+            placement.position =
+                placeOf(monsters[(static_cast<std::size_t>(step / kStay) * 17) % monsters.size()]);
+            world.placeParty(placement);
+        }
+        REQUIRE(world.step({}, rules.movement, 1.0f / 60.0f).ok());
+        const auto monsters = world.monsters();
+        for (std::size_t i = 0; i < monsters.size(); ++i) {
+            const Vec3 now = placeOf(monsters[i]);
+            const Vec3 middle(0.0f, 0.0f, static_cast<float>(monsters[i].height) / 2.0f);
+            if (now != was[i] && !world.collider().clear(was[i] + middle, now + middle)) {
+                ++through;
+            }
+            was[i] = now;
+        }
+    }
+    CHECK(through == 0);
+}

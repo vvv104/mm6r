@@ -1744,6 +1744,31 @@ std::int32_t World::monsterTicksOf(float seconds) {
     return ticks;
 }
 
+bool World::wayShut(Vec3 from, Vec3 to, float height, float stepHeight) const {
+    // Whatever moved it (its step, a wall or a decoration pushing it off,
+    // another shoving it), not through a face.
+    const Vec3 middle(0.0f, 0.0f, height / 2.0f);
+    if (!m_collider.clear(from + middle, to + middle)) {
+        return true;
+    }
+    const auto room = [this](Vec3 at) {
+        const auto ceiling = m_collider.ceilingAbove(at, at.z);
+        return ceiling ? *ceiling - at.z : std::numeric_limits<float>::max();
+    };
+    const auto rise = [this, height](Vec3 at) {
+        const auto floor = m_collider.floorUnder(at, at.z + height);
+        return floor ? *floor - at.z : std::numeric_limits<float>::lowest();
+    };
+    // Nor off the floor of a dungeon.
+    if (indoor() != nullptr && !m_collider.floorUnder(to, to.z + stepHeight) &&
+        m_collider.floorUnder(from, from.z + stepHeight)) {
+        return true;
+    }
+    const float headroom = room(to);
+    const float risen = rise(to);
+    return (headroom < height && headroom < room(from)) || (risen > stepHeight && risen > rise(from));
+}
+
 void World::moveMonsters(const rules::Movement& movement, float seconds, float paceFactor) {
     auto* here = monstersHere();
     if (here == nullptr) {
@@ -1878,6 +1903,12 @@ void World::moveMonsters(const rules::Movement& movement, float seconds, float p
             }
             continue;
         }
+        // Not in under a ceiling lower than it, nor into a floor higher than
+        // its step (the sloping faces of a cave reach over and under it), nor
+        // through a face.
+        if (wayShut(from, to, height, movement.stepHeight)) {
+            continue;
+        }
         // Along a wall it was pushed off: it goes on the way it went.
         const Vec2 went{to.x - from.x, to.y - from.y};
         const Vec2 meant{std::cos(yaw), std::sin(yaw)};
@@ -1939,6 +1970,9 @@ std::optional<Vec3> World::shoveOn(std::size_t index, std::span<const std::size_
             next.z = *ground;
         }
         next = m_collider.pushOut(next, radius, height, movement.stepHeight, /*withMovers=*/false);
+        if (wayShut(was, next, height, movement.stepHeight)) {
+            return std::nullopt;
+        }
         // Not into the party, nor into a third.
         const auto into = [&](Vec3 base, float otherRadius) {
             const Vec2 gap{next.x - base.x, next.y - base.y};

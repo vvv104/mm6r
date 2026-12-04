@@ -33,49 +33,40 @@ std::int64_t cellKey(std::int32_t x, std::int32_t y) {
     return (static_cast<std::int64_t>(x) << kHalf) | static_cast<std::uint32_t>(y);
 }
 
-// The closest point of a convex face to `point`.
-Vec3 closestPoint(std::span<const Vec3> points, Vec3 normal, Vec3 point) {
-    const Vec3 onPlane = point - (normal * glm::dot(point - points[0], normal));
-    bool inside = true;
+// The point nearest `point` (seen from above) of where a convex face is cut
+// by the level `z`, if it reaches that level.
+std::optional<Vec2> nearestAtLevel(std::span<const Vec3> points, float z, Vec2 point) {
+    std::optional<Vec2> first;
+    std::optional<Vec2> last;
+    const auto add = [&](Vec2 cut) {
+        if (!first) {
+            first = cut;
+        } else {
+            last = cut;
+        }
+    };
     for (std::size_t i = 0; i < points.size(); ++i) {
         const Vec3 a = points[i];
         const Vec3 b = points[(i + 1) % points.size()];
-        if (glm::dot(glm::cross(b - a, onPlane - a), normal) < 0.0f) {
-            inside = false;
-            break;
+        if (a.z == z) {
+            add({a.x, a.y});
+        }
+        if ((a.z < z && b.z > z) || (a.z > z && b.z < z)) {
+            const float t = (z - a.z) / (b.z - a.z);
+            add({a.x + ((b.x - a.x) * t), a.y + ((b.y - a.y) * t)});
         }
     }
-    // Either winding: inside if on the same side of every edge.
-    if (!inside) {
-        inside = true;
-        for (std::size_t i = 0; i < points.size(); ++i) {
-            const Vec3 a = points[i];
-            const Vec3 b = points[(i + 1) % points.size()];
-            if (glm::dot(glm::cross(b - a, onPlane - a), normal) > 0.0f) {
-                inside = false;
-                break;
-            }
-        }
+    if (!first) {
+        return std::nullopt;
     }
-    if (inside) {
-        return onPlane;
+    if (!last) {
+        return first;
     }
-    Vec3 best = points[0];
-    float bestDistance = std::numeric_limits<float>::max();
-    for (std::size_t i = 0; i < points.size(); ++i) {
-        const Vec3 a = points[i];
-        const Vec3 b = points[(i + 1) % points.size()];
-        const Vec3 edge = b - a;
-        const float length = glm::dot(edge, edge);
-        const float t = length > 0.0f ? std::clamp(glm::dot(point - a, edge) / length, 0.0f, 1.0f) : 0.0f;
-        const Vec3 candidate = a + (edge * t);
-        const float distance = glm::dot(candidate - point, candidate - point);
-        if (distance < bestDistance) {
-            bestDistance = distance;
-            best = candidate;
-        }
-    }
-    return best;
+    // Of a convex face the cut is one segment (more cuts lie along it).
+    const Vec2 edge = *last - *first;
+    const float length = glm::dot(edge, edge);
+    const float t = length > 0.0f ? std::clamp(glm::dot(point - *first, edge) / length, 0.0f, 1.0f) : 0.0f;
+    return *first + (edge * t);
 }
 
 // Whether (x, y) lies inside the outline of a face seen from above.
@@ -440,7 +431,6 @@ Vec3 Collider::pushOut(Vec3 feet, float radius, float height, float stepHeight, 
     constexpr int kPasses = 3;
     // The party's side is sampled at a few heights between its step and its top.
     constexpr std::array<float, 3> kLevels{0.0f, 0.5f, 1.0f};
-    constexpr float kSameHeight = 1.0f;
     for (int pass = 0; pass < kPasses; ++pass) {
         bool moved = false;
         for (const auto index :
@@ -455,13 +445,15 @@ Vec3 Collider::pushOut(Vec3 feet, float radius, float height, float stepHeight, 
             }
             Vec2 push{0.0f};
             for (const float level : kLevels) {
+                // The side at this level against the face cut there (so that
+                // a sloping face holds off as an upright one).
                 const float z = std::clamp(bottom + ((top - bottom) * level), face.min.z, face.max.z);
-                const Vec3 centre{feet.x, feet.y, z};
-                const Vec3 nearest = closestPoint(face.points, face.normal, centre);
-                if (std::abs(nearest.z - z) > kSameHeight) {
+                const Vec2 centre{feet.x, feet.y};
+                const auto nearest = nearestAtLevel(face.points, z, centre);
+                if (!nearest) {
                     continue;
                 }
-                Vec2 away{centre.x - nearest.x, centre.y - nearest.y};
+                Vec2 away = centre - *nearest;
                 const float distance = glm::length(away);
                 if (distance >= radius) {
                     continue;

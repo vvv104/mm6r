@@ -1131,6 +1131,11 @@ private:
     // the walls, stopping at the party and at each other (read from the exe).
     // `paceFactor` times their pace (rules::TurnRules::movePace between rounds).
     void moveMonsters(const rules::Movement& movement, float seconds, float paceFactor = 1.0f);
+    // Whether a monster `height` tall may not go from `from` to `to`: the
+    // line at its middle meets a face, or it would leave a dungeon's floor,
+    // come in under a ceiling lower than it or into a floor higher than its
+    // step, more so than where it was (one already caught so may get out).
+    [[nodiscard]] bool wayShut(Vec3 from, Vec3 to, float height, float stepHeight) const;
     // Monster `index` walking from `from` to `to` into `others` nearer the
     // party shoves them on (rules::MonsterActRules::shove): where it goes,
     // slowed; nullopt if one cannot be shoved (not nearer the party, into
