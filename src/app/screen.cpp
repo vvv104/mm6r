@@ -30,7 +30,8 @@ core::Result<DisplaySettings> parseDisplaySettings(std::string_view json, std::s
     }
     DisplaySettings settings = base;
     for (const auto& [key, flag] :
-         {std::pair{"fullscreen", &settings.fullscreen}, std::pair{"maximized", &settings.maximized}}) {
+         {std::pair{"fullscreen", &settings.fullscreen}, std::pair{"maximized", &settings.maximized},
+          std::pair{"fps", &settings.fps}}) {
         if (const auto it = parsed.find(key); it != parsed.end()) {
             if (!it->is_boolean()) {
                 return core::makeError("true or false is required", std::string(source) + ": " + key);
@@ -52,7 +53,8 @@ core::Result<DisplaySettings> parseDisplaySettings(std::string_view json, std::s
 std::string displaySettingsJson(const DisplaySettings& settings) {
     const nlohmann::json out{{"fullscreen", settings.fullscreen},
                              {"maximized", settings.maximized},
-                             {"window", {settings.window.x, settings.window.y}}};
+                             {"window", {settings.window.x, settings.window.y}},
+                             {"fps", settings.fps}};
     constexpr int kIndent = 2;
     return out.dump(kIndent) + "\n";
 }

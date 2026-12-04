@@ -31,9 +31,12 @@ struct DisplaySettings {
     bool fullscreen = false;
     bool maximized = false;
     IVec2 window{1280, 720};
+    // The frame rate and what of a frame takes how long, in the corner (for
+    // debugging).
+    bool fps = false;
 };
 
-// The settings of a JSON object: "fullscreen" and "maximized" (true or
+// The settings of a JSON object: "fullscreen", "maximized" and "fps" (true or
 // false) and "window" (two whole numbers from 1); one left out keeps what
 // `base` has.
 [[nodiscard]] core::Result<DisplaySettings>

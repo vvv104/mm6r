@@ -27,6 +27,9 @@ TEST_CASE("display settings: full screen or a window of a size") {
     REQUIRE(set);
     CHECK(set.value().fullscreen);
     CHECK(set.value().window == IVec2(1600, 1000));
+    CHECK_FALSE(set.value().fps);
+    CHECK(mm6r::app::parseDisplaySettings(R"({"fps": true})", "display.json").value().fps);
+    CHECK_FALSE(mm6r::app::parseDisplaySettings(R"({"fps": "on"})", "display.json"));
     const auto kept = mm6r::app::parseDisplaySettings("{}", "display.json");
     REQUIRE(kept);
     CHECK_FALSE(kept.value().fullscreen);
@@ -39,13 +42,15 @@ TEST_CASE("display settings: full screen or a window of a size") {
 }
 
 TEST_CASE("display settings: the player's, kept as the game closes, over the defaults") {
-    const mm6r::app::DisplaySettings left{.fullscreen = true, .maximized = true, .window = {1500, 900}};
+    const mm6r::app::DisplaySettings left{
+        .fullscreen = true, .maximized = true, .window = {1500, 900}, .fps = true};
     const auto again =
         mm6r::app::parseDisplaySettings(mm6r::app::displaySettingsJson(left), "mm6r-display.json");
     REQUIRE(again);
     CHECK(again.value().fullscreen);
     CHECK(again.value().maximized);
     CHECK(again.value().window == IVec2(1500, 900));
+    CHECK(again.value().fps);
     // What the player's file leaves out stays as the defaults have it.
     const mm6r::app::DisplaySettings defaults{
         .fullscreen = false, .maximized = false, .window = {1600, 1000}};

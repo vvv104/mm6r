@@ -1,5 +1,6 @@
 #include "mm6r/app/app.h"
 
+#include "mm6r/app/frame_meter.h"
 #include "mm6r/app/in_game.h"
 #include "mm6r/app/screen.h"
 #include "mm6r/app/title_flow.h"
@@ -387,6 +388,12 @@ int run(int argc, char** argv) {
     // The window as it is when neither full screen nor maximized, kept for
     // the next start.
     DisplaySettings left = display;
+    // The frame rate in the corner (`fps` of the display settings).
+    FrameMeter meter;
+    using Clock = std::chrono::steady_clock;
+    const auto seconds = [](Clock::time_point from, Clock::time_point to) {
+        return std::chrono::duration<double>(to - from).count();
+    };
     while (running) {
         // --press: a key every half second from the start, so that what one
         // opens (a house) is there for the next; --shot: a frame once the
@@ -445,6 +452,7 @@ int run(int argc, char** argv) {
         if (auto updated = game.value()->update(delta); !updated) {
             return fail(updated.error());
         }
+        const auto afterUpdate = Clock::now();
         // The menu's Quit, and its New Game: the game anew, its party to make.
         if (game.value()->takeQuit()) {
             break; // nothing drawn any more: the title gone, what is under it would show
@@ -486,8 +494,17 @@ int run(int argc, char** argv) {
         renderer.value()->setGameRect(drawn.origin, drawn.size);
         renderer.value()->beginFrame(kClearColor);
         game.value()->setDisplayScale(window.value()->displayScale());
+        const auto drawing = Clock::now();
         game.value()->draw(drawn.size, drawn.origin);
+        const auto drew = Clock::now();
+        if (display.fps) {
+            render::Renderer::text({0, 0}, meter.line());
+        }
         render::Renderer::endFrame();
+        (void)meter.add({.total = delta,
+                         .update = seconds(now, afterUpdate),
+                         .draw = seconds(drawing, drew),
+                         .present = seconds(drew, Clock::now())});
     }
     // Before the window leaves full screen, showing a piece of the last frame.
     window.value()->hide();
