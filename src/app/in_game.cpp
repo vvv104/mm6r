@@ -5673,6 +5673,14 @@ core::Result<void> InGame::update(float seconds) {
         beginMapChange();
         return {};
     }
+    // How long each part takes, for the frame rate shown for debugging.
+    m_updateParts.clear();
+    auto lap = std::chrono::steady_clock::now();
+    const auto mark = [this, &lap](std::string_view part) {
+        const auto now = std::chrono::steady_clock::now();
+        m_updateParts.emplace_back(part, std::chrono::duration<double>(now - lap).count());
+        lap = now;
+    };
     m_mapSeconds += static_cast<double>(seconds);
     stepFaces(seconds);
     // The food and the gold glimmer as either changes (read from the exe).
@@ -5751,6 +5759,7 @@ core::Result<void> InGame::update(float seconds) {
                                                       m_world.openedChest() != nullptr || m_inspecting);
     stepInspect(seconds);
     stepRest(seconds);
+    mark("before");
     constexpr double kTicksPerSecond = 128.0;
     m_turnTicks = m_world.turnBased() ? m_turnTicks + (static_cast<double>(seconds) * kTicksPerSecond) : 0.0;
     // Action and the trigger act on what the pointer (in free look, the
@@ -5795,6 +5804,7 @@ core::Result<void> InGame::update(float seconds) {
             held.reset();
         }
     }
+    mark("click");
     // The trigger does not look at the pointer: as the exe's (FUN_0045c180)
     // it acts on the least deep of what is seen within reach in the box of
     // 100 x 100 pixels in the middle of its 460 x 344 view: an item, a
@@ -5833,9 +5843,11 @@ core::Result<void> InGame::update(float seconds) {
         (void)m_world.actNearest(view, m_movement.reach,
                                  triggered ? game::World::Nearest::Anything : game::World::Nearest::Lying);
     }
+    mark("trigger");
     if (m_controls.takeAttack() && !inside && !m_world.paused()) {
         attackKey();
     }
+    mark("attack");
     (void)m_controls.takeCastCombat();
     (void)m_controls.takeCastNonCombat();
     // A journey or an event took the party into another map: the world
@@ -5904,6 +5916,7 @@ core::Result<void> InGame::update(float seconds) {
         }
     }
     timed.reset();
+    mark("steps");
     // What the party's arrows did where they struck.
     for (const auto& shot : m_world.takeShotBlows()) {
         const auto& characters = m_world.roster().characters;
@@ -5962,6 +5975,7 @@ core::Result<void> InGame::update(float seconds) {
             return played.error();
         }
     }
+    mark("house");
     placeCamera();
     // The hint of what the cross in the middle (free look) or the pointer is
     // on, and the texts events showed, each for a few seconds.
@@ -5971,6 +5985,7 @@ core::Result<void> InGame::update(float seconds) {
                             m_menu || m_world.openedChest() != nullptr || m_inspecting ||
                             m_world.prompt() != nullptr;
     m_hint = windowOpen ? std::string() : pointedHint();
+    mark("hint");
     // In a window over the world the hint stands by the pointer; in the
     // game's own interface (the world, the minimap, the party, the buttons
     // round them) over the faces (the user's rule).
@@ -6015,7 +6030,9 @@ core::Result<void> InGame::update(float seconds) {
     for (const auto& [character, name] : m_world.takeReactions()) {
         react(character, rules::reactionNamed(m_portraits, name));
     }
+    mark("messages");
     playWorldSounds();
+    mark("sounds");
     const std::span<const Vec3> vertices =
         m_world.doors() != nullptr ? m_world.doors()->vertices() : std::span<const Vec3>{};
     // An item picked up leaves the ground.
@@ -6024,6 +6041,7 @@ core::Result<void> InGame::update(float seconds) {
         m_shownMonsters = m_world.monsterChanges();
     }
     poseMonsters();
+    mark("pose");
     // Faces and lights an event changed.
     if (m_world.faceChanges() != m_shownFaces) {
         if (const auto* land = m_world.outdoor()) {
@@ -6043,10 +6061,13 @@ core::Result<void> InGame::update(float seconds) {
         m_view->hideDecorations(m_world.goneDecorations());
         m_shownDecorations = m_world.decorationChanges();
     }
+    mark("changes");
     if (m_world.groundChanges() != m_shownGround || m_world.missileChanges() != m_shownMissiles) {
         showGround();
     }
+    mark("ground");
     m_view->update(m_camera, m_aspect, m_world.clock().hour(), vertices, m_options);
+    mark("view");
     return {};
 }
 

@@ -63,7 +63,9 @@
 #include <memory>
 #include <optional>
 #include <set>
+#include <span>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -180,6 +182,11 @@ public:
     // took in seconds (for the frame rate shown for debugging).
     [[nodiscard]] int lastSteps() const noexcept { return m_lastSteps; }
     [[nodiscard]] double lastStepsSeconds() const noexcept { return m_lastStepsSeconds; }
+    // The parts of the last update in the world and how long each took in
+    // seconds, in order (for finding what slows a frame).
+    [[nodiscard]] std::span<const std::pair<std::string_view, double>> updateParts() const noexcept {
+        return m_updateParts;
+    }
 
     // The world and the HUD, between Renderer::beginFrame and endFrame, in
     // the part of the window at `origin` of `viewport` pixels.
@@ -440,6 +447,7 @@ private:
     game::FixedStep m_clock;
     int m_lastSteps = 0;
     double m_lastStepsSeconds = 0.0;
+    std::vector<std::pair<std::string_view, double>> m_updateParts;
     game::Placement m_previous; // of the party before its last step
     render::Camera m_camera;
     audio::SoundBank* m_soundBank = nullptr;

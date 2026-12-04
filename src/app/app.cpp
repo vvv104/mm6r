@@ -517,6 +517,18 @@ int run(int argc, char** argv) {
                 out << std::format("{:.1f} s  {}\n", seconds(started, now), meter.line());
             }
         }
+        // An update of more than a tenth of a second, by its parts.
+        constexpr double kSlowUpdate = 0.1;
+        if (display.fps && seconds(now, afterUpdate) > kSlowUpdate) {
+            if (std::ofstream out(fpsFile, std::ios::app); out) {
+                out << std::format("{:.1f} s  update {:.1f} ms:", seconds(started, now),
+                                   seconds(now, afterUpdate) * 1000.0);
+                for (const auto& [part, took] : game.value()->updateParts()) {
+                    out << std::format(" {} {:.1f}", part, took * 1000.0);
+                }
+                out << '\n';
+            }
+        }
     }
     // Before the window leaves full screen, showing a piece of the last frame.
     window.value()->hide();
