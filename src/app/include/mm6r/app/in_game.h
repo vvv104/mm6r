@@ -442,6 +442,7 @@ private:
     std::set<std::size_t> m_doorLoops;         // the doors whose sound is playing
     std::set<std::size_t> m_decorationLoops;   // the decorations whose sound is playing
     std::optional<std::int64_t> m_soundedGold; // the party's gold as its sound last heard it
+    bool m_soundedBook = false;                // whether the book was open as its sound last heard it
     float m_aspect = 16.0f / 9.0f;
     IVec2 m_viewport{0};                  // the size of the last frame drawn
     double m_mapSeconds = 0.0;            // since the current map was entered
@@ -785,6 +786,9 @@ private:
     void playSound(std::uint32_t id, std::optional<Vec3> at = std::nullopt);
     // The sounds the world made, heard from where the party stands.
     void playWorldSounds();
+    // Stops the sounds played over and over (the footsteps, the doors, the
+    // decorations): the world is not shown.
+    void silenceLoops();
     // `character`'s face after its blow, hand to hand (`melee`) or shot
     // (rules::PortraitRules::hitFaces and on).
     void reactToBlow(std::size_t character, const game::World::Blow& blow, bool melee);

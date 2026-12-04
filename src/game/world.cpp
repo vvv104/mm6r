@@ -650,6 +650,10 @@ private:
         }
         if (house->openAt(m_world->m_clock.hour())) {
             m_world->sound("enterHouse");
+            if (m_world->m_soundRules) {
+                m_world->sound(rules::keeperLine(*m_world->m_soundRules, house->picture,
+                                                 m_world->m_soundRules->greeting));
+            }
             m_world->m_house = number;
             m_world->m_visited.insert(number);
             m_world->pickNews(number);

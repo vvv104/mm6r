@@ -38,6 +38,10 @@ constexpr auto kLoadShare = std::chrono::milliseconds(20);
 // The windows of the creation screen (read from the exe): the message, and
 // what a right click tells.
 constexpr Vec2 kCreationMessageAt{170.0f, 140.0f};
+// The keys of the sounds the mixer plays over and over.
+constexpr int kFootstepsLoop = 0;
+constexpr int kFirstDoorLoop = 1000;
+constexpr int kFirstDecorationLoop = 100000;
 constexpr float kCreationMessageWidth = 300.0f;
 constexpr float kCreationInfoTop = 40.0f;
 // Where what an event says while it waits ends, over the line of what happened.
@@ -2492,6 +2496,7 @@ void InGame::openRest() {
     const auto refuse = [this](std::size_t row) {
         m_message = std::string(m_maps->text().at(row));
         m_messageSeconds = kMessageSeconds;
+        playSound(rules::namedSound(m_soundRules, "error"));
     };
     if (m_world.turnBased()) {
         refuse(kTurnsText);
@@ -2565,7 +2570,27 @@ void InGame::playSound(std::uint32_t id, std::optional<Vec3> at) {
     }
 }
 
+void InGame::silenceLoops() {
+    if (m_mixer == nullptr) {
+        return;
+    }
+    m_mixer->stop(kFootstepsLoop);
+    for (const auto door : m_doorLoops) {
+        m_mixer->stop(kFirstDoorLoop + static_cast<int>(door));
+    }
+    for (const auto decoration : m_decorationLoops) {
+        m_mixer->stop(kFirstDecorationLoop + static_cast<int>(decoration));
+    }
+    m_doorLoops.clear();
+    m_decorationLoops.clear();
+}
+
 void InGame::playWorldSounds() {
+    // The book opens and closes with its sounds (read from the exe).
+    if (m_bookOpen != m_soundedBook) {
+        playSound(rules::namedSound(m_soundRules, m_bookOpen ? "openBook" : "closeBook"));
+        m_soundedBook = m_bookOpen;
+    }
     // Any change of the party's gold sounds (read from the exe: each adding,
     // setting and spending of it).
     if (const auto gold = m_world.roster().gold; gold != m_soundedGold) {
@@ -2578,7 +2603,7 @@ void InGame::playWorldSounds() {
         m_mixer->listen(m_camera.position, m_camera.forward());
         m_mixer->update();
         // The party's footsteps, one sound over and over (read from the exe).
-        constexpr int kFootsteps = 0;
+        constexpr int kFootsteps = kFootstepsLoop;
         const auto steps = m_world.paused() ? std::nullopt : m_world.footsteps();
         const auto wave = steps && m_soundBank != nullptr ? m_soundBank->wave(*steps) : nullptr;
         if (wave) {
@@ -2588,7 +2613,7 @@ void InGame::playWorldSounds() {
         }
         // The doors moving, each over and over from where it is (read from
         // the exe); the ones that stopped fall silent.
-        constexpr int kFirstDoor = 1000;
+        constexpr int kFirstDoor = kFirstDoorLoop;
         std::set<std::size_t> moving;
         const auto doorWave = m_soundBank != nullptr ? m_soundBank->wave(m_world.doorSound()) : nullptr;
         for (const auto& door : doorWave ? m_world.movingDoors() : std::vector<game::World::DoorSound>{}) {
@@ -2604,7 +2629,7 @@ void InGame::playWorldSounds() {
         m_doorLoops = std::move(moving);
         // The decorations within hearing, each over and over; none while a
         // window is open (read from the exe).
-        constexpr int kFirstDecoration = 100000;
+        constexpr int kFirstDecoration = kFirstDecorationLoop;
         std::set<std::size_t> sounding;
         if (!m_world.paused() && m_world.house() == nullptr) {
             for (const auto& decoration : m_world.soundingDecorations()) {
@@ -5524,18 +5549,22 @@ core::Result<void> InGame::update(float seconds) {
     auto& held = m_world.held();
     // The world waits behind the screens before the game.
     if (m_title) {
+        silenceLoops();
         m_title->update(seconds);
         leaveTitle();
         return {};
     }
     if (m_creation) {
+        silenceLoops();
         m_creation->update(seconds);
         return {};
     }
     if (!m_startMap.empty()) {
+        silenceLoops();
         return loadStart(seconds);
     }
     if (changingMap()) {
+        silenceLoops();
         return changeMap(seconds);
     }
     // A journey chosen in a house or a dialog took the party into another map.

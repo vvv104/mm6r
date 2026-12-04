@@ -131,6 +131,25 @@ Result<SoundRules> parseSoundRules(std::string_view json, std::string_view sourc
     }
     out.behindGain = gain->get<float>();
     out.behindCutoff = cutoff->get<float>();
+    const auto keepers = entry->find("keepers");
+    if (keepers == entry->end() || !keepers->is_object()) {
+        return makeError("an object is required", where + ".keepers");
+    }
+    const auto voices = keepers->find("voices");
+    const auto lines = keepers->find("lines");
+    const auto greeting = keepers->find("greeting");
+    if (voices == keepers->end() || !voices->is_array() || lines == keepers->end() ||
+        !lines->is_number_unsigned() || greeting == keepers->end() || !greeting->is_number_unsigned()) {
+        return makeError("voices, lines and greeting are required", where + ".keepers");
+    }
+    for (const auto& voice : *voices) {
+        if (!voice.is_number_unsigned()) {
+            return makeError("a list of voices is required", where + ".keepers.voices");
+        }
+        out.keeperVoices.push_back(voice.get<int>());
+    }
+    out.voiceLines = lines->get<std::uint32_t>();
+    out.greeting = greeting->get<int>();
     const auto sets = steps->find("tileSets");
     if (sets == steps->end() || !sets->is_array()) {
         return makeError("a list of [tile set, sound] is required", where + ".steps.tileSets");
@@ -143,6 +162,16 @@ Result<SoundRules> parseSoundRules(std::string_view json, std::string_view sourc
         out.steps.tileSets[pair[0].get<std::uint16_t>()] = pair[1].get<std::uint32_t>();
     }
     return out;
+}
+
+std::uint32_t keeperLine(const SoundRules& rules, int picture, int line) {
+    if (picture < 0 || static_cast<std::size_t>(picture) >= rules.keeperVoices.size()) {
+        return 0;
+    }
+    const int voice = rules.keeperVoices[static_cast<std::size_t>(picture)];
+    return voice == 0 ? 0
+                      : rules.voiceLines + (100U * static_cast<std::uint32_t>(voice)) +
+                            static_cast<std::uint32_t>(line);
 }
 
 std::uint32_t namedSound(const SoundRules& rules, std::string_view name) {

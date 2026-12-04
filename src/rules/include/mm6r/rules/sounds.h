@@ -59,14 +59,25 @@ struct SoundRules {
     // The sounds of single happenings by our names for them (`named`):
     // chest (a chest opens), teleport (an event moves the party on its map),
     // gold (the party's gold changes), turnsBegin and turnsEnd (the
-    // turn-based mode), enterHouse and leaveHouse.
+    // turn-based mode), enterHouse and leaveHouse, error (an action
+    // refused), openBook and closeBook.
     std::map<std::string, std::uint32_t, std::less<>> named;
     // A sound behind the party is quieter (`behindGain` of its loudness)
     // and duller (cut above `behindCutoff` Hz), the more the more behind it
     // is (the user's design: the exe only turns a sound to its side).
     float behindGain = 1.0f;
     float behindCutoff = 0.0f;
+    // The voice of the keeper of a house by its picture (2DEvents.txt's,
+    // numbered from 1; 0 none): its lines are `voiceLines` + 100 × the
+    // voice + the line, the greeting `greeting` as the party comes in.
+    std::vector<int> keeperVoices;
+    std::uint32_t voiceLines = 0;
+    int greeting = 0;
 };
+
+// The line `line` of the keeper of a house of picture `picture`; 0 for one
+// without a voice.
+[[nodiscard]] std::uint32_t keeperLine(const SoundRules& rules, int picture, int line);
 
 // The sound named `name` (SoundRules::named); 0, none, without it.
 [[nodiscard]] std::uint32_t namedSound(const SoundRules& rules, std::string_view name);
