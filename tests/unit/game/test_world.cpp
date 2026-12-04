@@ -4298,9 +4298,10 @@ TEST_CASE("World: in Goblinwatch monsters walk up an edge lower than their radiu
          }});
     world.setMonsterActs(rules.monsterActs, [](std::uint16_t, mm6r::data::MonsterPose) { return 64; });
     REQUIRE(world.enterAtStart("d01.blv").ok());
-    // A room's floor at 128 meets a ramp whose low edge is 33.5 higher, more
-    // than the party's step: the party stands up the ramp, the goblins of
-    // the room below come at it.
+    // A room's floor at 128 meets a stepped mound whose lowest edges are 43
+    // and 50 higher, more than the party's step: the party stands up on it,
+    // the goblins of the room below come at it, up an edge or within their
+    // blow at its foot; none stays up in the air.
     Vec3 up(6830.0f, 4980.0f, 0.0f);
     const auto ramp = world.collider().floorUnder(up, 1.0e9f);
     REQUIRE(ramp.has_value());
@@ -4321,15 +4322,33 @@ TEST_CASE("World: in Goblinwatch monsters walk up an edge lower than their radiu
     };
     const auto before = below();
     REQUIRE(before > 0);
-    bool climbed = false;
-    for (int step = 0; step < 60 * 20 && !climbed; ++step) {
+    bool came = false;
+    for (int step = 0; step < 60 * 20 && !came; ++step) {
         world.placeParty(placement);
         REQUIRE(world.step({}, rules.movement, 1.0f / 60.0f).ok());
         for (const auto& monster : world.monsters()) {
             const Vec3 at = placeOf(monster);
-            climbed = climbed || (glm::length(mm6r::Vec2(at) - mm6r::Vec2(up)) < 600.0f &&
-                                  at.z > 128.0f + rules.movement.stepHeight);
+            const float apart = glm::length(mm6r::Vec2(at) - mm6r::Vec2(up));
+            came = came || (apart < 600.0f && at.z > 128.0f + rules.movement.stepHeight) ||
+                   apart - static_cast<float>(monster.radius) <= rules.combat.meleeReach;
         }
     }
-    CHECK(climbed);
+    CHECK(came);
+    // Then, a while on, every monster near that stands, but those that fly,
+    // stands on a floor.
+    for (int step = 0; step < 60 * 10; ++step) {
+        world.placeParty(placement);
+        REQUIRE(world.step({}, rules.movement, 1.0f / 60.0f).ok());
+    }
+    const auto acts = world.monsterActs();
+    for (std::size_t i = 0; i < world.monsters().size(); ++i) {
+        const Vec3 at = placeOf(world.monsters()[i]);
+        const auto* kind = catalog.value().monsterKinds().byNumber(world.monsters()[i].kind);
+        if (glm::length(mm6r::Vec2(at) - mm6r::Vec2(up)) < 600.0f &&
+            acts[i].state == mm6r::game::MonsterState::Standing && kind != nullptr && !kind->flies) {
+            const auto floor = world.collider().floorUnder(at, at.z);
+            CHECK(floor.has_value());
+            CHECK(*floor == doctest::Approx(at.z));
+        }
+    }
 }

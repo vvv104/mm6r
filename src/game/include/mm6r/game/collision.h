@@ -83,6 +83,16 @@ public:
     // away from one it touches.
     [[nodiscard]] bool walksInto(Vec3 from, Vec3 to, float radius, float height, float stepHeight) const;
 
+    // A monster's body going `move` from `feet`, as the exe moves one
+    // indoors (FUN_00460780): two balls of `radius`, the lower with its
+    // bottom just over the feet, the upper with its top just under the head
+    // (one ball when it is shorter than two), that meet the front of the
+    // faces and the decorations' columns, and go on along what they touch:
+    // so it slides along a wall, rides up an edge lower than its radius and
+    // passes through nothing. Where its feet end; the floor under it is the
+    // caller's.
+    [[nodiscard]] Vec3 slide(Vec3 feet, Vec3 move, float radius, float height) const;
+
 private:
     struct Face {
         std::size_t source = kNoSource; // the face of the map it was made from
@@ -119,6 +129,9 @@ private:
     [[nodiscard]] const std::vector<std::uint32_t>& near(std::size_t which, Vec3 low, Vec3 high) const;
     std::vector<Cylinder> m_cylinders;
     std::vector<Mover> m_movers;
+    // What a sliding body may meet within a step: the way out of each and
+    // how far it is, kept to spare allocations.
+    mutable std::vector<std::pair<Vec3, float>> m_touches;
 
     static constexpr std::size_t kNoSource = static_cast<std::size_t>(-1);
     // Per face of an indoor map: the list it is in (0 floors, 1 ceilings,

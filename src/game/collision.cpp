@@ -426,6 +426,122 @@ bool Collider::walksInto(Vec3 from, Vec3 to, float radius, float height, float s
     });
 }
 
+Vec3 Collider::slide(Vec3 feet, Vec3 move, float radius, float height) const {
+    if (radius <= 0.0f) {
+        return feet + move;
+    }
+    // The lower ball's bottom this over the feet, the upper's top this under
+    // the head (the exe's); nearer a face than the radius and kTouch, a ball
+    // touches it.
+    constexpr float kLift = 1.0f;
+    constexpr float kTouch = 0.5f;
+    // Each look goes no farther than this, the faces it may meet on it near.
+    constexpr float kLongestStep = 8.0f;
+    const float longest = std::min(kLongestStep, radius / 2.0f);
+    const float upper = std::max(0.0f, height - (2.0f * (radius + kLift)));
+    // A few looks more than the steps for where it stops at a face and goes on along it.
+    constexpr int kMoreLooks = 8;
+    const int looks = static_cast<int>(std::ceil(glm::length(move) / longest)) + kMoreLooks;
+    Vec3 left = move;
+    for (int look = 0; look < looks && glm::dot(left, left) > 0.0f; ++look) {
+        // What lies within a step: each way out of it and how far it is.
+        m_touches.clear();
+        const Vec3 low = feet + Vec3(0.0f, 0.0f, radius + kLift);
+        const Vec3 reach(radius + kTouch + longest);
+        const Vec3 boxLow = low - reach;
+        const Vec3 boxHigh = low + Vec3(0.0f, 0.0f, upper) + reach;
+        for (const std::size_t which : {kFloors, kCeilings, kWalls}) {
+            const auto& faces = list(which);
+            for (const auto index : near(which, boxLow, boxHigh)) {
+                const Face& face = faces[index];
+                if (face.max.x < boxLow.x || face.min.x > boxHigh.x || face.max.y < boxLow.y ||
+                    face.min.y > boxHigh.y || face.max.z < boxLow.z || face.min.z > boxHigh.z) {
+                    continue;
+                }
+                for (const float up : {0.0f, upper}) {
+                    const Vec3 ball = low + Vec3(0.0f, 0.0f, up);
+                    // From behind a face is not met (the exe's faces are one-sided).
+                    if (glm::dot(ball - face.points[0], face.normal) > 0.0f) {
+                        const Vec3 away = ball - closestOnPolygon(face.points, face.normal, ball);
+                        const float distance = glm::length(away);
+                        m_touches.emplace_back(distance > 0.0f ? away / distance : face.normal,
+                                               distance - radius);
+                    }
+                    if (upper == 0.0f) {
+                        break;
+                    }
+                }
+            }
+        }
+        for (const Cylinder& column : m_cylinders) {
+            const Vec2 away{feet.x - column.base.x, feet.y - column.base.y};
+            const float distance = glm::length(away);
+            if (column.base.z < feet.z + height && feet.z < column.base.z + column.height &&
+                distance > 0.0f) {
+                m_touches.emplace_back(Vec3(away / distance, 0.0f), distance - radius - column.radius);
+            }
+        }
+        // What is left to go, along what it touches: into none of it (a few
+        // passes for a corner; caught between two, it stops).
+        constexpr int kPasses = 3;
+        for (int pass = 0; pass < kPasses; ++pass) {
+            for (const auto& [out, gap] : m_touches) {
+                const float into = glm::dot(left, out);
+                if (gap < kTouch && into < 0.0f) {
+                    left -= out * into;
+                }
+            }
+        }
+        constexpr float kStill = -1e-3f;
+        const auto blocked = [&](Vec3 way) {
+            return std::ranges::any_of(m_touches, [&](const auto& t) {
+                return t.second < kTouch && glm::dot(way, t.first) < kStill;
+            });
+        };
+        if (blocked(left)) {
+            // Between two it goes along the crease they make, if that is
+            // into none of what it touches.
+            Vec3 along(0.0f);
+            for (std::size_t a = 0; a < m_touches.size() && along == Vec3(0.0f); ++a) {
+                for (std::size_t b = a + 1; b < m_touches.size(); ++b) {
+                    if (m_touches[a].second >= kTouch || m_touches[b].second >= kTouch) {
+                        continue;
+                    }
+                    const Vec3 crease = glm::cross(m_touches[a].first, m_touches[b].first);
+                    const float span = glm::length(crease);
+                    if (span <= 0.0f) {
+                        continue;
+                    }
+                    const Vec3 way = crease / span;
+                    const Vec3 candidate = way * glm::dot(left, way);
+                    if (!blocked(candidate)) {
+                        along = candidate;
+                        break;
+                    }
+                }
+            }
+            if (along == Vec3(0.0f)) {
+                break;
+            }
+            left = along;
+        }
+        // A step, as far as the first thing it would go into.
+        const float length = glm::length(left);
+        Vec3 now = length > longest ? left * (longest / length) : left;
+        float part = 1.0f;
+        for (const auto& [out, gap] : m_touches) {
+            const float closing = -glm::dot(now, out);
+            if (gap >= kTouch && closing > 0.0f) {
+                part = std::min(part, gap / closing);
+            }
+        }
+        now *= part;
+        feet += now;
+        left -= now;
+    }
+    return feet;
+}
+
 Vec3 Collider::pushOut(Vec3 feet, float radius, float height, float stepHeight, bool withMovers) const {
     // A few passes settle the party in corners where walls push it into each other.
     constexpr int kPasses = 3;

@@ -1134,10 +1134,11 @@ private:
     // the walls, stopping at the party and at each other (read from the exe).
     // `paceFactor` times their pace (rules::TurnRules::movePace between rounds).
     void moveMonsters(const rules::Movement& movement, float seconds, float paceFactor = 1.0f);
-    // Whether a monster `height` tall may not go from `from` to `to`: the
-    // line at its middle meets a face, or it would leave a dungeon's floor,
-    // come in under a ceiling lower than it or into a floor higher than its
-    // step, more so than where it was (one already caught so may get out).
+    // Whether a monster `height` tall may not go from `from` to `to`
+    // outdoors (indoors its body slides, Collider::slide): the line at its
+    // middle meets a face, or it would come in under a ceiling lower than it
+    // or into a floor higher than its step, more so than where it was (one
+    // already caught so may get out).
     [[nodiscard]] bool wayShut(Vec3 from, Vec3 to, float height, float stepHeight) const;
     // Whether a face of the map stands between `eye` and `target` (short of
     // what hides a thing seen, for a point on a face): what a ray would meet

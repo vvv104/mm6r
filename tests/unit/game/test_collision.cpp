@@ -123,6 +123,77 @@ TEST_CASE(
     CHECK(pushed.x == doctest::Approx(100.0f + (60.0f / 300.0f) - 59.0f).epsilon(0.001));
 }
 
+TEST_CASE("Collider::slide moves a body freely where nothing is") {
+    const Collider collider;
+    const Vec3 to = collider.slide({0.0f, 0.0f, 0.0f}, {120.0f, -40.0f, 0.0f}, 30.0f, 100.0f);
+    CHECK(to.x == doctest::Approx(120.0f));
+    CHECK(to.y == doctest::Approx(-40.0f));
+}
+
+TEST_CASE("Collider::slide stops a body at a wall and slides it along one met aslant") {
+    const Collider collider = wallAtX100();
+    const Vec3 straight = collider.slide({0.0f, 0.0f, 0.0f}, {300.0f, 0.0f, 0.0f}, 30.0f, 100.0f);
+    CHECK(straight.x <= 70.0f);
+    CHECK(straight.x >= 60.0f);
+    const Vec3 aslant = collider.slide({0.0f, 0.0f, 0.0f}, {200.0f, 200.0f, 0.0f}, 30.0f, 100.0f);
+    CHECK(aslant.x <= 70.0f);
+    CHECK(aslant.y == doctest::Approx(200.0f).epsilon(0.05));
+    // A face is met from its front alone.
+    const Vec3 behind = collider.slide({200.0f, 0.0f, 0.0f}, {-200.0f, 0.0f, 0.0f}, 30.0f, 100.0f);
+    CHECK(behind.x == doctest::Approx(0.0f));
+}
+
+TEST_CASE("Collider::slide passes through no wall however far a step goes") {
+    const Collider collider = wallAtX100();
+    CHECK(collider.slide({0.0f, 0.0f, 0.0f}, {5000.0f, 0.0f, 0.0f}, 20.0f, 100.0f).x < 100.0f);
+}
+
+TEST_CASE("Collider::slide rides a body up an edge lower than its radius, not a higher one") {
+    // A step at x = 100 of `rise`, its top a floor on to x = 600.
+    const auto stepUp = [](float rise) {
+        Collider collider;
+        const std::array<Vec3, 4> riser{Vec3{100.0f, -500.0f, 0.0f},
+                                        {100.0f, 500.0f, 0.0f},
+                                        {100.0f, 500.0f, rise},
+                                        {100.0f, -500.0f, rise}};
+        collider.addFace(riser, {-1.0f, 0.0f, 0.0f});
+        const std::array<Vec3, 4> top{Vec3{100.0f, -500.0f, rise},
+                                      {600.0f, -500.0f, rise},
+                                      {600.0f, 500.0f, rise},
+                                      {100.0f, 500.0f, rise}};
+        collider.addFace(top, {0.0f, 0.0f, 1.0f});
+        return collider;
+    };
+    CHECK(stepUp(20.0f).slide({0.0f, 0.0f, 0.0f}, {300.0f, 0.0f, 0.0f}, 30.0f, 100.0f).x > 100.0f);
+    CHECK(stepUp(45.0f).slide({0.0f, 0.0f, 0.0f}, {300.0f, 0.0f, 0.0f}, 30.0f, 100.0f).x < 100.0f);
+}
+
+TEST_CASE("Collider::slide holds a body off the foot of a wall leaning away and under one leaning over it") {
+    Collider away;
+    const std::array<Vec3, 4> leaningAway{Vec3{100.0f, -500.0f, 0.0f},
+                                          {100.0f, 500.0f, 0.0f},
+                                          {160.0f, 500.0f, 300.0f},
+                                          {160.0f, -500.0f, 300.0f}};
+    away.addFace(leaningAway, glm::normalize(Vec3{-300.0f, 0.0f, 60.0f}));
+    CHECK(away.slide({0.0f, 0.0f, 0.0f}, {300.0f, 0.0f, 0.0f}, 59.0f, 109.0f).x < 100.0f);
+    Collider over;
+    const std::array<Vec3, 4> leaningOver{Vec3{160.0f, -500.0f, 0.0f},
+                                          {160.0f, 500.0f, 0.0f},
+                                          {100.0f, 500.0f, 300.0f},
+                                          {100.0f, -500.0f, 300.0f}};
+    over.addFace(leaningOver, glm::normalize(Vec3{-300.0f, 0.0f, -60.0f}));
+    // Its head meets it at 100 over the feet, where the wall is in x 140.
+    CHECK(over.slide({0.0f, 0.0f, 0.0f}, {300.0f, 0.0f, 0.0f}, 30.0f, 100.0f).x < 140.0f);
+}
+
+TEST_CASE("Collider::slide stops a body at a decoration's column") {
+    Collider collider;
+    collider.addCylinder({200.0f, 0.0f, 0.0f}, 20.0f, 100.0f);
+    const Vec3 to = collider.slide({0.0f, 0.0f, 0.0f}, {400.0f, 0.0f, 0.0f}, 30.0f, 100.0f);
+    CHECK(to.x <= 150.0f);
+    CHECK(to.x >= 140.0f);
+}
+
 TEST_CASE("Collider::pushOut rounds the end of a wall") {
     const Collider collider = wallAtX100();
     // Near the end at (100, 500): pushed away from the edge, not the plane.

@@ -1775,11 +1775,6 @@ bool World::wayShut(Vec3 from, Vec3 to, float height, float stepHeight) const {
         const auto floor = m_collider.floorUnder(at, at.z + height);
         return floor ? *floor - at.z : std::numeric_limits<float>::lowest();
     };
-    // Nor off the floor of a dungeon.
-    if (indoor() != nullptr && !m_collider.floorUnder(to, to.z + stepHeight) &&
-        m_collider.floorUnder(from, from.z + stepHeight)) {
-        return true;
-    }
     const float headroom = room(to);
     const float risen = rise(to);
     return (headroom < height && headroom < room(from)) || (risen > stepHeight && risen > rise(from));
@@ -1804,6 +1799,20 @@ void World::moveMonsters(const rules::Movement& movement, float seconds, float p
         }
         const float speed = game::pace(act, static_cast<float>(kind->speed) * paceFactor, m_actRules);
         if (speed <= 0.0f) {
+            // Indoors one left up on an edge it rode comes down off it when
+            // it stops (the exe's falls by its weight).
+            if (map != nullptr && !kind->flies) {
+                m_monsterPlaces.resize(here->size());
+                auto& place = m_monsterPlaces[i];
+                if (!place || placeOf(monster) != glm::round(*place)) {
+                    place = placeOf(monster);
+                }
+                if (const auto floor = m_collider.floorUnder(*place, place->z); floor && *floor < place->z) {
+                    place->z = *floor;
+                    placeAt(monster, *place);
+                    moved = true;
+                }
+            }
             continue;
         }
         // Where it is between the whole units the map keeps (unless something
@@ -1819,8 +1828,13 @@ void World::moveMonsters(const rules::Movement& movement, float seconds, float p
         const float radius = static_cast<float>(monster.radius);
         const float height = static_cast<float>(monster.height);
         const float climb = climbOf(radius, movement);
+        // Indoors its body slides along what it meets (the exe's), before
+        // the floor under it is looked at.
+        if (map != nullptr) {
+            to = m_collider.slide(from, to - from, radius, height);
+        }
         // The ground under its next place: the terrain or what stands on it.
-        const auto floor = m_collider.floorUnder(to, from.z + climb);
+        const auto floor = m_collider.floorUnder(to, std::max(from.z, to.z) + climb);
         std::optional<float> ground = floor;
         if (land != nullptr) {
             ground = std::max(terrainHeight(land->geometry, to), floor.value_or(-1.0e9f));
@@ -1851,10 +1865,17 @@ void World::moveMonsters(const rules::Movement& movement, float seconds, float p
                 continue;
             }
         }
-        if (!kind->flies && ground) {
+        // Indoors one its body lifts (riding up an edge) stays up till over
+        // what it rides up (the exe's falls by its weight; ours stands at
+        // once on what is under it otherwise).
+        constexpr float kLifted = 0.01f;
+        const bool lifted = map != nullptr && to.z > from.z + kLifted;
+        if (!kind->flies && ground && (!lifted || *ground > to.z)) {
             to.z = *ground;
         }
-        to = m_collider.pushOut(to, radius, height, climb, /*withMovers=*/false);
+        if (map == nullptr) {
+            to = m_collider.pushOut(to, radius, height, climb, /*withMovers=*/false);
+        }
         // Into the party or other monsters.
         // Walking into another: overlapping it and nearer it than before (those
         // that stand in each other, as a group can come, walk apart).
@@ -1920,10 +1941,9 @@ void World::moveMonsters(const rules::Movement& movement, float seconds, float p
             }
             continue;
         }
-        // Not in under a ceiling lower than it, nor into a floor higher than
-        // its step (the sloping faces of a cave reach over and under it), nor
-        // through a face.
-        if (wayShut(from, to, height, climb)) {
+        // Outdoors: not in under a ceiling lower than it, nor into a floor
+        // higher than its step, nor through a face.
+        if (map == nullptr && wayShut(from, to, height, climb)) {
             continue;
         }
         // Along a wall it was pushed off: it goes on the way it went.
@@ -1976,19 +1996,32 @@ std::optional<Vec3> World::shoveOn(std::size_t index, std::span<const std::size_
             continue;
         }
         const auto* kind = kindOf(other);
+        if (indoor() != nullptr) {
+            // Its body slides as its own step's (up an edge, along a wall);
+            // held to less than half the way, it is not shoved.
+            const Vec3 slid = m_collider.slide(was, next - was, radius, height);
+            constexpr float kHalf = 0.5f;
+            if (glm::length(Vec2(slid - was)) < glm::length(Vec2(next - was)) * kHalf) {
+                return std::nullopt;
+            }
+            next = slid;
+        }
         if (kind != nullptr && !kind->flies) {
-            auto ground = m_collider.floorUnder(next, was.z + climbOf(radius, movement));
+            auto ground = m_collider.floorUnder(next, std::max(was.z, next.z) + climbOf(radius, movement));
             if (land != nullptr) {
                 ground = std::max(terrainHeight(land->geometry, next), ground.value_or(-1.0e9f));
             }
-            if (!ground) {
+            constexpr float kDrop = 100.0f; // as its own step's
+            if (!ground || *ground < was.z - kDrop) {
                 return std::nullopt; // not off a drop
             }
             next.z = *ground;
         }
-        next = m_collider.pushOut(next, radius, height, climbOf(radius, movement), /*withMovers=*/false);
-        if (wayShut(was, next, height, climbOf(radius, movement))) {
-            return std::nullopt;
+        if (indoor() == nullptr) {
+            next = m_collider.pushOut(next, radius, height, climbOf(radius, movement), /*withMovers=*/false);
+            if (wayShut(was, next, height, climbOf(radius, movement))) {
+                return std::nullopt;
+            }
         }
         // Not into the party, nor into a third.
         const auto into = [&](Vec3 base, float otherRadius) {
