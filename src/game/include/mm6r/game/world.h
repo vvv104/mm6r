@@ -15,6 +15,7 @@
 #include "mm6r/game/map_source.h"
 #include "mm6r/game/monster_acts.h"
 #include "mm6r/game/party.h"
+#include "mm6r/game/turn_order.h"
 #include "mm6r/rules/chests.h"
 #include "mm6r/rules/combat.h"
 #include "mm6r/rules/decorations.h"
@@ -28,6 +29,7 @@
 #include "mm6r/rules/spawn.h"
 #include "mm6r/rules/street.h"
 #include "mm6r/rules/travel.h"
+#include "mm6r/rules/turns.h"
 
 #include <array>
 #include <cstddef>
@@ -364,6 +366,33 @@ public:
         m_actRules = rules;
         m_poseLength = std::move(length);
     }
+    // The turn-based mode (08, read from the exe): its rules, and how a
+    // character joins the queue: its recovery after a blow if it can act,
+    // nullopt if it cannot (and is out of it).
+    using TurnJoin = std::function<std::optional<int>(const rules::Character&)>;
+    void setTurnRules(const rules::TurnRules& rules, TurnJoin join) {
+        m_turnRules = rules;
+        m_turnJoin = std::move(join);
+    }
+    // Turns the mode on: the characters able to act and the monsters near
+    // the party take turns (game::TurnOrder), the monsters moving first.
+    // In it the clock stands but for each round over, the party does not
+    // walk, and the monsters move between rounds and act in turn. False if
+    // it is on already or without the rules.
+    bool beginTurns();
+    // Turns it off, only while the first in the queue is a character (false
+    // otherwise): what each still waits becomes its recovery.
+    bool endTurns();
+    [[nodiscard]] bool turnBased() const noexcept { return m_turns.has_value(); }
+    [[nodiscard]] const TurnOrder* turnOrder() const noexcept { return m_turns ? &m_turns->order : nullptr; }
+    // Whether the monsters are moving between rounds.
+    [[nodiscard]] bool monstersMoving() const noexcept { return m_turns && m_turns->moving; }
+    // The character whose turn it is (selected), while the monsters do not move.
+    [[nodiscard]] std::optional<std::size_t> turnOf() const;
+    // The character whose turn it is has acted at `cost` (TurnOrder::acted).
+    void tookTurn(int cost);
+    // Whether any of the party's missiles is in flight.
+    [[nodiscard]] bool partyMissilesFlying() const;
     // The actions of the monsters of the map, one for each of monsters().
     [[nodiscard]] std::span<const MonsterAct> monsterActs() const noexcept { return m_acts; }
     // The ticks the monsters of the map have acted since it was entered (the
@@ -1022,7 +1051,31 @@ private:
     void actMonsters(const rules::Movement& movement, float seconds);
     // Moves the walking monsters on by `seconds`, along the ground, out of
     // the walls, stopping at the party and at each other (read from the exe).
-    void moveMonsters(const rules::Movement& movement, float seconds);
+    // `paceFactor` times their pace (rules::TurnRules::movePace between rounds).
+    void moveMonsters(const rules::Movement& movement, float seconds, float paceFactor = 1.0f);
+    // The ticks of the monsters' time `seconds` make (a part of one kept).
+    std::int32_t monsterTicksOf(float seconds);
+    // The turn-based mode's step of the monsters (beginTurns), and its parts.
+    void stepTurns(const rules::Movement& movement, float seconds);
+    // How monster `index` sees the party.
+    [[nodiscard]] Foe foeOf(std::size_t index) const;
+    void moveInTurn(std::size_t index);
+    void actInTurn(std::size_t index);
+    void endRound(std::int32_t ticks);
+    // The characters' recovery and the selection as the queue has them.
+    void syncTurns();
+    // The characters able to act, the monsters in the queue.
+    [[nodiscard]] std::vector<std::size_t> ableCharacters() const;
+    [[nodiscard]] std::vector<std::size_t> queuedMonsters() const;
+    std::optional<rules::TurnRules> m_turnRules;
+    TurnJoin m_turnJoin;
+    struct Turns {
+        TurnOrder order;
+        bool moving = true;   // the monsters move between rounds
+        bool decided = false; // their first steps of it chosen
+        std::int32_t moveLeft = 0;
+    };
+    std::optional<Turns> m_turns;
     // The missile of the monster at `index` of the map, as its shot (state)
     // ends, at the party's eye.
     void launch(std::size_t index, MonsterState state, const rules::Movement& movement);

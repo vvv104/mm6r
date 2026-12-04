@@ -21,6 +21,13 @@ namespace mm6r::rules {
 // `lateCharacter`, a monster after `lateMonster`, and whoever waits no more
 // waits `restart`. Leaving, what one still waits becomes its recovery in
 // real time, `ticksPerUnit` ticks a unit.
+//
+// Between rounds the monsters move for `moveTicks` ticks of real time, at
+// `movePace` times their pace, each step of theirs `moveStep` ticks long
+// (a pursuit, a stand). A monster acting that does not attack stands
+// `idle` ticks; one whose attack or flinch is over stands `rest` ticks and
+// a roll below `restSpread` more. Each round over, the game's clock moves
+// on by `roundClock` of its ticks.
 struct TurnRules {
     int round = 0;
     int monsterRoll = 1;
@@ -32,6 +39,13 @@ struct TurnRules {
     int lateMonster = 0;
     int restart = 0;
     float ticksPerUnit = 0.0f;
+    int moveTicks = 0;
+    float movePace = 1.0f;
+    int moveStep = 0;
+    int idle = 0;
+    int rest = 0;
+    int restSpread = 1;
+    float roundClock = 0.0f;
 };
 
 // The `turns` object of `json`.

@@ -25,7 +25,14 @@ mm6r::rules::TurnRules rules() {
             .lateCharacter = 100,
             .lateMonster = 1,
             .restart = 100,
-            .ticksPerUnit = 2.1333333f};
+            .ticksPerUnit = 2.1333333f,
+            .moveTicks = 64,
+            .movePace = 1.6666666f,
+            .moveStep = 32,
+            .idle = 64,
+            .rest = 256,
+            .restSpread = 256,
+            .roundClock = 426.66666f};
 }
 
 constexpr Actor character(std::size_t index) {
@@ -59,6 +66,13 @@ TEST_CASE("parseTurnRules reads the turn-based mode of mm6.json") {
     CHECK(r.lateMonster == 1);
     CHECK(r.restart == 100);
     CHECK(r.ticksPerUnit == doctest::Approx(128.0f / 60.0f));
+    CHECK(r.moveTicks == 64);
+    CHECK(r.movePace == doctest::Approx(5.0f / 3.0f));
+    CHECK(r.moveStep == 32);
+    CHECK(r.idle == 64);
+    CHECK(r.rest == 256);
+    CHECK(r.restSpread == 256);
+    CHECK(r.roundClock == doctest::Approx(1280.0f / 3.0f));
     CHECK_FALSE(mm6r::rules::parseTurnRules(R"({"turns": {}})", "test").ok());
 }
 

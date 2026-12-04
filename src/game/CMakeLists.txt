@@ -12,6 +12,7 @@ mm6r_add_module(game
         outdoor_grid.cpp
         picking.cpp
         party.cpp
+        turn_acts.cpp
         turn_order.cpp
         monster_acts.cpp
         object_motion.cpp
