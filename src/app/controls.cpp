@@ -175,6 +175,14 @@ std::array<const Binding*, Controls::kHeld> Controls::heldBindings() const {
             &m_keys.turnLeft, &m_keys.turnRight, &m_keys.jump};
 }
 
+bool Controls::repeats(const platform::Event& event) const {
+    if (event.type != platform::Event::Type::KeyDown || !event.repeat) {
+        return true;
+    }
+    return std::ranges::any_of(std::array{&m_keys.lookUp, &m_keys.lookDown, &m_keys.zoomIn, &m_keys.zoomOut},
+                               [&event](const Binding* binding) { return binding->pressedBy(event); });
+}
+
 bool Controls::held(Held command) const {
     return std::ranges::any_of(m_held.at(command), [](bool down) { return down; });
 }

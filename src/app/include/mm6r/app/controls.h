@@ -120,6 +120,14 @@ class Controls {
 public:
     explicit Controls(ControlKeys keys = {}) : m_keys(std::move(keys)) {}
 
+    // Whether `event` is to be acted on as a key held repeats it: a press,
+    // a key let go or anything not a key is; of the system's repeats only
+    // those of the tilt and the zoom, which step on while held (the user's
+    // rule: every other command acts once a press, however long it is held;
+    // the motion, the attack and the casts go on by the keys held, not by
+    // their repeats).
+    [[nodiscard]] bool repeats(const platform::Event& event) const;
+
     // Radians of turn per pixel the mouse moves.
     static constexpr float kLookSpeed = 0.004f;
 

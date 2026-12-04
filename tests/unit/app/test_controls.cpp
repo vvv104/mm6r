@@ -124,6 +124,29 @@ TEST_CASE("Controls: Page Down, Delete and End tilt the view up, down and level,
     CHECK(controls.takeTilt().steps == 0);
 }
 
+TEST_CASE("Controls: a key held acts once, but the tilt's and the zoom's, whose repeats step on") {
+    const Controls controls;
+    const auto repeat = [](Key k) {
+        Event event = key(k, true);
+        event.repeat = true;
+        return event;
+    };
+    for (const Key k :
+         {Key::PageDown, Key::Delete, Key::Equals, Key::KeypadPlus, Key::Minus, Key::KeypadMinus}) {
+        CHECK(controls.repeats(repeat(k)));
+    }
+    // The toggles, the windows, the books, the characters, the turns, the
+    // rest, Escape: once a press.
+    for (const Key k : {Key::Enter, Key::CapsLock, Key::F11, Key::J, Key::M, Key::P, Key::Digit1, Key::Tab,
+                        Key::X, Key::R, Key::End, Key::Escape, Key::F6, Key::G}) {
+        CHECK_FALSE(controls.repeats(repeat(k)));
+    }
+    // A press itself, a key let go, a click: not repeats at all.
+    CHECK(controls.repeats(key(Key::Enter, true)));
+    CHECK(controls.repeats(key(Key::Enter, false)));
+    CHECK(controls.repeats(button(MouseButton::Left, true)));
+}
+
 TEST_CASE("Controls look with the mouse only while free look is on") {
     Controls controls;
     CHECK_FALSE(controls.freeLook());
