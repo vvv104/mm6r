@@ -1169,7 +1169,7 @@ bool InGame::useHeld(std::size_t character) {
         if (!m_scroll) {
             m_scroll = std::pair(kind->name, std::string(text));
         }
-        reactFace(character, m_portraits.readScrollFace);
+        react(character, rules::reactionNamed(m_portraits, "readScroll"));
         return true;
     }
     const auto spell = rules::bookSpell(*kind);
@@ -1180,7 +1180,7 @@ bool InGame::useHeld(std::size_t character) {
     switch (rules::readBook(characters[character], m_characterRules, m_shops.guilds, *spell)) {
     case rules::Reading::Learned:
         held.reset();
-        reactFace(character, m_portraits.learnSpellFace);
+        react(character, rules::reactionNamed(m_portraits, "learnSpell"));
         return true;
     case rules::Reading::Known:
         m_message = ui::filledPattern(m_maps->text().at(kKnownSpellText), {kind->name});
@@ -1774,7 +1774,7 @@ bool InGame::clickInventory(rules::Character& character) {
         if (!rules::hasSkillFor(character, m_characterRules, *kind)) {
             m_message = ui::filledPattern(m_maps->text().at(kNoWearSkillText), {character.name});
             m_messageSeconds = kMessageSeconds;
-            reactFace(m_character, m_portraits.lackSkillFace);
+            react(m_character, rules::reactionNamed(m_portraits, "lackSkill"));
             return true;
         }
         const auto at = static_cast<std::size_t>(*slot);
@@ -2529,10 +2529,27 @@ void InGame::sleepParty(bool asleep) {
     }
 }
 
-void InGame::reactOneOf(std::size_t character, const std::vector<int>& faces) {
-    if (!faces.empty()) {
-        reactFace(character,
-                  faces[std::uniform_int_distribution<std::size_t>(0, faces.size() - 1)(m_faceRandom)]);
+void InGame::react(std::size_t character, int number) {
+    const auto* reaction = rules::reactionOf(m_portraits, number);
+    const auto& characters = m_world.roster().characters;
+    if (reaction == nullptr || character >= characters.size()) {
+        return;
+    }
+    const auto pick = [this](std::size_t count) {
+        return std::uniform_int_distribution<std::size_t>(0, count - 1)(m_faceRandom);
+    };
+    // One of its speech kinds in the character's voice, its portrait's
+    // (read from the exe); a take the original's sounds lack stays silent.
+    if (!reaction->speech.empty()) {
+        const int kind = reaction->speech[pick(reaction->speech.size())];
+        const int voice = characters[character].face;
+        if (const int takes = rules::speechTakeCount(m_soundRules, kind, voice); takes > 0) {
+            playSound(rules::speechSound(m_soundRules, kind, voice,
+                                         static_cast<int>(pick(static_cast<std::size_t>(takes)))));
+        }
+    }
+    if (!reaction->faces.empty()) {
+        reactFace(character, reaction->faces[pick(reaction->faces.size())]);
     }
 }
 
@@ -2543,16 +2560,18 @@ void InGame::reactToBlow(std::size_t character, const game::World::Blow& blow, b
     constexpr int kHundred = 100;
     if (blow.killed &&
         std::uniform_int_distribution<int>(0, kHundred - 1)(m_faceRandom) < m_portraits.killPercent) {
-        reactOneOf(character, blow.fullHitPoints < m_portraits.strongHitPoints ? m_portraits.killWeakFaces
-                                                                               : m_portraits.killStrongFaces);
+        react(character, blow.fullHitPoints < m_portraits.strongHitPoints
+                             ? rules::reactionNamed(m_portraits, "killWeak")
+                             : rules::reactionNamed(m_portraits, "killStrong"));
     } else if (melee) {
-        reactOneOf(character, blow.killed || (blow.hit && blow.damage > 0) ? m_portraits.hitFaces
-                                                                           : m_portraits.missFaces);
+        react(character, blow.killed || (blow.hit && blow.damage > 0)
+                             ? rules::reactionNamed(m_portraits, "hit")
+                             : rules::reactionNamed(m_portraits, "miss"));
     }
 }
 
-void InGame::reactSelected(int expression) {
-    reactFace(m_world.selected(), expression);
+void InGame::reactSelected(int number) {
+    react(m_world.selected(), number);
 }
 
 void InGame::playSound(std::uint32_t id, std::optional<Vec3> at) {
@@ -2664,15 +2683,8 @@ void InGame::reactFace(std::size_t character, int expression) {
 }
 
 void InGame::hurtFace(std::size_t character) {
-    // Hurt, a character makes one of the faces of hurt (read from the exe).
-    if (character >= m_faces.size() || m_portraits.hurt.empty()) {
-        return;
-    }
-    const auto& frames = m_maps->portraitFrames();
-    const auto pick =
-        std::uniform_int_distribution<std::size_t>(0, m_portraits.hurt.size() - 1)(m_faceRandom);
-    (void)rules::reactFace(m_portraits, m_faces.at(character), m_portraits.hurt[pick],
-                           [&frames](int expression) { return frames.length(expression); });
+    // Hurt, a character reacts (read from the exe).
+    react(character, rules::reactionNamed(m_portraits, "hurt"));
 }
 
 core::Result<void> InGame::stepHarm() {
@@ -3435,12 +3447,16 @@ void InGame::templeService(Choice::Service service) {
         return;
     }
     party.gold -= price;
+    // The selected character's reaction to the healing or the gift (read
+    // from the exe).
     if (service == Choice::Service::Heal || service == Choice::Service::HealAll) {
         for (const auto index : healed) {
             healCharacter(index);
         }
+        reactSelected(rules::reactionNamed(m_portraits, "heal"));
     } else {
         party.reputation = rules::donatedReputation(m_temples, house->number, party.reputation);
+        reactSelected(rules::reactionNamed(m_portraits, "donate"));
     }
 }
 
@@ -3462,10 +3478,8 @@ void InGame::bankService(Choice::Service service) {
         const auto after = deposit ? rules::deposit(balance, amount) : rules::withdraw(balance, amount);
         party.gold = after.gold;
         party.bankGold = after.bank;
-        if (deposit && !m_portraits.depositFaces.empty()) {
-            const auto face = std::uniform_int_distribution<std::size_t>(0, m_portraits.depositFaces.size() -
-                                                                                1)(m_faceRandom);
-            reactSelected(m_portraits.depositFaces[face]);
+        if (deposit) {
+            reactSelected(rules::reactionNamed(m_portraits, "deposit"));
         }
     }
     closeBankQuestion();
@@ -4000,6 +4014,7 @@ void InGame::trainSelected() {
     party.gold -= offer.cost;
     auto& character = party.characters[m_world.selected()];
     rules::train(m_trade, character);
+    reactSelected(rules::reactionNamed(m_portraits, "train"));
     // Measured: a character trained has full hit and spell points.
     const auto effects = rules::collectEffects(m_characterRules, m_maps->items(), character,
                                                m_world.clock().date().year, partyBonuses());
@@ -4065,6 +4080,7 @@ void InGame::teach(std::uint32_t event, rules::TeacherTopic topic) {
             party.gold -= offer.cost;
             skill.mastery = topic.mastery;
             m_offeredTopic = 0;
+            reactSelected(rules::reactionNamed(m_portraits, "teach"));
         }
         break;
     case rules::TeacherOffer::Kind::NoSkill:
@@ -4615,6 +4631,7 @@ void InGame::streetWay(Choice::Street way) {
     const int price = rules::bribePrice(m_street, diplomacy, party.bribes);
     if (party.gold < price) {
         say(std::string(m_maps->text().at(kNoGoldText)));
+        reactSelected(rules::reactionNamed(m_portraits, "noGold"));
         return;
     }
     party.gold -= price;
@@ -4623,6 +4640,7 @@ void InGame::streetWay(Choice::Street way) {
     party.reputation -= rules::reputationLoss(m_street, rules::StreetWay::Bribe, diplomacy);
     m_streetPersuaded = true;
     say(streetSays(kBribedRow));
+    reactSelected(rules::reactionNamed(m_portraits, "bribed"));
 }
 
 bool InGame::payToHire(std::uint32_t number) {
@@ -4638,11 +4656,15 @@ bool InGame::payToHire(std::uint32_t number) {
     }
     const auto* profession = m_maps->professions().find(number);
     const int price = profession != nullptr ? rules::hirePrice(m_hirelings, number, profession->joinCost) : 0;
+    // The selected character's reaction to the price, paid or not (read
+    // from the exe).
     if (party.gold < price) {
         say(std::string(m_maps->text().at(kNoGoldText)));
+        reactSelected(rules::reactionNamed(m_portraits, "noGold"));
         return false;
     }
     party.gold -= price;
+    reactSelected(rules::reactionNamed(m_portraits, "hired"));
     return true;
 }
 
@@ -5607,13 +5629,14 @@ core::Result<void> InGame::update(float seconds) {
         m_camera.turn(0.0f, pitch - m_camera.pitch);
         // The selected character looks up or down (read from the exe).
         if (tilt.steps != 0) {
-            reactSelected(tilt.steps > 0 ? m_portraits.lookUpFace : m_portraits.lookDownFace);
+            reactSelected(tilt.steps > 0 ? rules::reactionNamed(m_portraits, "lookUp")
+                                         : rules::reactionNamed(m_portraits, "lookDown"));
         }
     }
     // The selected character yells: its face (read from the exe); its cry and
     // the monsters that hear it come with sound (M9) and the monsters (M8).
     if (m_controls.takeYell()) {
-        reactSelected(m_portraits.yellFace);
+        reactSelected(rules::reactionNamed(m_portraits, "yell"));
     }
     // A journey picked in a stable or boat: the days pass and the party
     // arrives on another map.

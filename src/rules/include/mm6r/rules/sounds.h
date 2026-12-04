@@ -77,10 +77,21 @@ struct SoundRules {
     std::vector<std::uint16_t> explodes;
     std::uint16_t quietBurst = 0;
     std::vector<std::uint16_t> arrows;
+    // A character's speech: the kind `kind` in the voice `voice` (its
+    // portrait) is `speechFirst` + `speechPerVoice` × the voice + 2 × the
+    // kind + one of its takes (`speechTakes`, by kind and voice).
+    std::uint32_t speechFirst = 0;
+    std::uint32_t speechPerVoice = 0;
+    std::vector<std::vector<int>> speechTakes;
     std::vector<int> keeperVoices;
     std::uint32_t voiceLines = 0;
     int greeting = 0;
 };
+
+// The take `take` (below rules::speechTakeCount) of the speech kind `kind`
+// in the voice `voice`; 0 for none.
+[[nodiscard]] int speechTakeCount(const SoundRules& rules, int kind, int voice);
+[[nodiscard]] std::uint32_t speechSound(const SoundRules& rules, int kind, int voice, int take);
 
 // The line `line` of the keeper of a house of picture `picture`; 0 for one
 // without a voice.

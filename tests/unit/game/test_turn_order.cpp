@@ -65,6 +65,12 @@ TEST_CASE("parseSoundRules reads how far the sounds of mm6.json are heard") {
     CHECK(parsed.value().explodes.size() == 5);
     CHECK(parsed.value().quietBurst == 590);
     CHECK(parsed.value().arrows.size() == 3);
+    // Speech: the kind 8 has two takes in the voice 3, one in the voice 0
+    // (read from the exe).
+    CHECK(mm6r::rules::speechTakeCount(parsed.value(), 8, 3) == 2);
+    CHECK(mm6r::rules::speechSound(parsed.value(), 8, 3, 1) == 5317);
+    CHECK(mm6r::rules::speechSound(parsed.value(), 8, 0, 1) == 0);
+    CHECK(mm6r::rules::speechSound(parsed.value(), 45, 0, 0) == 0);
     CHECK(mm6r::rules::keeperLine(parsed.value(), 1, 1) == 33401);
     CHECK(mm6r::rules::keeperLine(parsed.value(), 16, 1) == 0);
     CHECK(mm6r::rules::keeperLine(parsed.value(), 500, 1) == 0);

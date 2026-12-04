@@ -153,6 +153,31 @@ Result<SoundRules> parseSoundRules(std::string_view json, std::string_view sourc
         return makeError("an object is required", where + ".missiles.quietBurst");
     }
     out.quietBurst = quiet->get<std::uint16_t>();
+    const auto speech = entry->find("speech");
+    if (speech == entry->end() || !speech->is_object()) {
+        return makeError("an object is required", where + ".speech");
+    }
+    const auto first = speech->find("first");
+    const auto perVoice = speech->find("perVoice");
+    const auto takes = speech->find("takes");
+    if (first == speech->end() || !first->is_number_unsigned() || perVoice == speech->end() ||
+        !perVoice->is_number_unsigned() || takes == speech->end() || !takes->is_array()) {
+        return makeError("first, perVoice and takes are required", where + ".speech");
+    }
+    out.speechFirst = first->get<std::uint32_t>();
+    out.speechPerVoice = perVoice->get<std::uint32_t>();
+    for (const auto& row : *takes) {
+        if (!row.is_array()) {
+            return makeError("a list of lists of takes is required", where + ".speech.takes");
+        }
+        auto& counts = out.speechTakes.emplace_back();
+        for (const auto& count : row) {
+            if (!count.is_number_unsigned()) {
+                return makeError("a list of lists of takes is required", where + ".speech.takes");
+            }
+            counts.push_back(count.get<int>());
+        }
+    }
     const auto keepers = entry->find("keepers");
     if (keepers == entry->end() || !keepers->is_object()) {
         return makeError("an object is required", where + ".keepers");
@@ -184,6 +209,22 @@ Result<SoundRules> parseSoundRules(std::string_view json, std::string_view sourc
         out.steps.tileSets[pair[0].get<std::uint16_t>()] = pair[1].get<std::uint32_t>();
     }
     return out;
+}
+
+int speechTakeCount(const SoundRules& rules, int kind, int voice) {
+    if (kind < 0 || voice < 0 || static_cast<std::size_t>(kind) >= rules.speechTakes.size()) {
+        return 0;
+    }
+    const auto& counts = rules.speechTakes[static_cast<std::size_t>(kind)];
+    return static_cast<std::size_t>(voice) < counts.size() ? counts[static_cast<std::size_t>(voice)] : 0;
+}
+
+std::uint32_t speechSound(const SoundRules& rules, int kind, int voice, int take) {
+    if (take < 0 || take >= speechTakeCount(rules, kind, voice)) {
+        return 0;
+    }
+    return rules.speechFirst + (rules.speechPerVoice * static_cast<std::uint32_t>(voice)) +
+           (2U * static_cast<std::uint32_t>(kind)) + static_cast<std::uint32_t>(take);
 }
 
 std::uint32_t keeperLine(const SoundRules& rules, int picture, int line) {

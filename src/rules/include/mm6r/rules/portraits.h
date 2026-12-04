@@ -37,32 +37,35 @@ struct PortraitRules {
     std::vector<int> holding;
     std::vector<int> hurtReplaces;
     int ticksPerSixteenth = 8;
-    // The faces of the selected character as the view is tilted up and down
-    // and as it yells (`reactions`; 0: none).
-    int lookUpFace = 0;
-    int lookDownFace = 0;
-    int yellFace = 0;
-    // A spell learned from a book, a message scroll read (read from the exe).
-    int learnSpellFace = 0;
-    int readScrollFace = 0;
-    // An item the character has not the skill to wear (read from the exe).
-    int lackSkillFace = 0;
-    // Gold put in the bank: one of these (read from the exe).
-    std::vector<int> depositFaces;
-    // The striker's face after a blow (read from the exe, reactions 0x33,
-    // 0x34, 1 and 2 of FUN_00488ca0; one of each list): hand to hand a hit
-    // makes one of `hitFaces`, a miss or a blow that does nothing one of
-    // `missFaces`; a kill, hand to hand or shot, in `killPercent` of a
-    // hundred one of `killWeakFaces` (the monster's full hit points below
-    // `strongHitPoints`) or `killStrongFaces`, else hand to hand a hit's.
-    // A shot that misses, or a miss for the striker's condition, makes none.
-    std::vector<int> hitFaces;
-    std::vector<int> missFaces;
-    std::vector<int> killWeakFaces;
-    std::vector<int> killStrongFaces;
+    // A character's reactions, by number (`table`, read from the exe): it
+    // says one of the speech kinds (rules::speechSound) and makes one of the
+    // faces; either list may be empty.
+    struct Reaction {
+        std::vector<int> speech;
+        std::vector<int> faces;
+    };
+    std::vector<Reaction> table;
+    // The numbers of the reactions by what they answer (`reactions`, read
+    // from the exe): lookUp, lookDown and yell (the selected character's as
+    // the view is tilted and as it yells); learnSpell, readScroll, lackSkill
+    // (an item it has not the skill to wear), deposit (gold put in the
+    // bank), hurt; heal and donate (a temple's), train, teach (a mastery
+    // bought), noGold (a hire or a bribe without the gold), hired, bribed.
+    // The striker's after a blow: hand to hand a hit `hit`, a miss or a blow
+    // that does nothing `miss`; a kill, hand to hand or shot, in
+    // `killPercent` of a hundred `killWeak` (the monster's full hit points
+    // below `strongHitPoints`) or `killStrong`, else hand to hand a hit's. A
+    // shot that misses, or a miss for the striker's condition, makes none.
+    std::map<std::string, int, std::less<>> reactions;
     int killPercent = 0;
     int strongHitPoints = 0;
 };
+
+// The reaction `number`; nullptr for none.
+[[nodiscard]] const PortraitRules::Reaction* reactionOf(const PortraitRules& rules, int number);
+// The number of the reaction named `name` (PortraitRules::reactions); 0 for
+// none.
+[[nodiscard]] int reactionNamed(const PortraitRules& rules, std::string_view name);
 
 // A character's face: its expression, how long it has shown and is to.
 struct FaceState {

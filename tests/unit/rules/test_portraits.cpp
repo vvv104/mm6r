@@ -57,18 +57,31 @@ TEST_CASE("reactFace: a hurt face over all but the held ones; it runs out before
 
 TEST_CASE("portraits: the faces of the look up and down and of the yell, read from the exe") {
     const auto rules = portraitRules();
-    CHECK(rules.lookUpFace > 0);
-    CHECK(rules.lookDownFace > 0);
-    CHECK(rules.yellFace > 0);
-    CHECK(rules.learnSpellFace > 0);
-    CHECK(rules.readScrollFace > 0);
-    CHECK(rules.lackSkillFace > 0);
-    CHECK_FALSE(rules.depositFaces.empty());
-    CHECK(rules.lookUpFace != rules.lookDownFace);
-    CHECK(rules.hitFaces == std::vector<int>{37, 38});
-    CHECK(rules.missFaces == std::vector<int>{48, 49, 50});
-    CHECK(rules.killWeakFaces == std::vector<int>{37, 38, 45});
-    CHECK(rules.killStrongFaces == std::vector<int>{47, 53});
+    const auto faces = [&rules](int number) {
+        const auto* reaction = mm6r::rules::reactionOf(rules, number);
+        REQUIRE(reaction != nullptr);
+        return reaction->faces;
+    };
+    const auto r = [&rules](std::string_view name) { return mm6r::rules::reactionNamed(rules, name); };
+    CHECK(rules.table.size() == 103);
+    CHECK(r("none of these") == 0);
+    CHECK(faces(r("lookUp")) == std::vector<int>{31});
+    CHECK(faces(r("lookDown")) == std::vector<int>{32});
+    CHECK(faces(r("yell")) == std::vector<int>{46});
+    CHECK(faces(r("learnSpell")) == std::vector<int>{27});
+    CHECK(faces(r("readScroll")) == std::vector<int>{49});
+    CHECK(faces(r("lackSkill")) == std::vector<int>{25});
+    CHECK(faces(r("deposit")) == std::vector<int>{48, 49});
+    CHECK(faces(r("hurt")) == rules.hurt);
+    CHECK(faces(r("hit")) == std::vector<int>{37, 38});
+    CHECK(faces(r("miss")) == std::vector<int>{48, 49, 50});
+    CHECK(faces(r("killWeak")) == std::vector<int>{37, 38, 45});
+    CHECK(faces(r("killStrong")) == std::vector<int>{47, 53});
+    // Hurt, a character says one of two kinds; a miss says nothing.
+    CHECK(mm6r::rules::reactionOf(rules, r("hurt"))->speech == std::vector<int>{34, 35});
+    CHECK(mm6r::rules::reactionOf(rules, r("miss"))->speech.empty());
+    CHECK(mm6r::rules::reactionOf(rules, 0) == nullptr);
+    CHECK(mm6r::rules::reactionOf(rules, 103) == nullptr);
     CHECK(rules.killPercent == 20);
     CHECK(rules.strongHitPoints == 100);
 }

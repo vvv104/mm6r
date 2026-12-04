@@ -63,6 +63,18 @@ bool reactFace(const PortraitRules& rules, FaceState& face, int expression,
     return true;
 }
 
+const PortraitRules::Reaction* reactionOf(const PortraitRules& rules, int number) {
+    if (number <= 0 || static_cast<std::size_t>(number) >= rules.table.size()) {
+        return nullptr;
+    }
+    return &rules.table[static_cast<std::size_t>(number)];
+}
+
+int reactionNamed(const PortraitRules& rules, std::string_view name) {
+    const auto found = rules.reactions.find(name);
+    return found != rules.reactions.end() ? found->second : 0;
+}
+
 namespace {
 
 bool readInt(const nlohmann::json& object, const char* key, int& out) {
@@ -111,17 +123,36 @@ Result<PortraitRules> parsePortraitRules(std::string_view json, std::string_view
               readInts(p, "hurtReplaces", out.hurtReplaces) &&
               readInt(p, "ticksPerSixteenth", out.ticksPerSixteenth);
     if (const auto reactions = p.find("reactions"); ok && reactions != p.end()) {
-        ok = reactions->is_object() && readInt(*reactions, "lookUp", out.lookUpFace) &&
-             readInt(*reactions, "lookDown", out.lookDownFace) && readInt(*reactions, "yell", out.yellFace) &&
-             readInt(*reactions, "learnSpell", out.learnSpellFace) &&
-             readInt(*reactions, "readScroll", out.readScrollFace) &&
-             readInt(*reactions, "lackSkill", out.lackSkillFace) &&
-             readInts(*reactions, "deposit", out.depositFaces) && readInts(*reactions, "hit", out.hitFaces) &&
-             readInts(*reactions, "miss", out.missFaces) &&
-             readInts(*reactions, "killWeak", out.killWeakFaces) &&
-             readInts(*reactions, "killStrong", out.killStrongFaces) &&
-             readInt(*reactions, "killPercent", out.killPercent) &&
+        ok = reactions->is_object() && readInt(*reactions, "killPercent", out.killPercent) &&
              readInt(*reactions, "strongHitPoints", out.strongHitPoints);
+        if (ok) {
+            for (const auto& [key, value] : reactions->items()) {
+                ok = ok && value.is_number_integer();
+                if (ok && key != "killPercent" && key != "strongHitPoints") {
+                    out.reactions[key] = value.get<int>();
+                }
+            }
+        }
+    }
+    // Each reaction: two speech kinds, then five faces; 0 none.
+    constexpr std::size_t kSpeechKinds = 2;
+    constexpr std::size_t kReactionSize = kSpeechKinds + 5;
+    if (const auto table = p.find("table"); ok && table != p.end() && table->is_array()) {
+        for (const auto& row : *table) {
+            ok = row.is_array() && row.size() == kReactionSize;
+            if (!ok) {
+                break;
+            }
+            PortraitRules::Reaction reaction;
+            for (std::size_t i = 0; i < kReactionSize && ok; ++i) {
+                ok = row[i].is_number_unsigned();
+                const int value = ok ? row[i].get<int>() : 0;
+                if (value != 0) {
+                    (i < kSpeechKinds ? reaction.speech : reaction.faces).push_back(value);
+                }
+            }
+            out.table.push_back(std::move(reaction));
+        }
     }
     const auto conditions = p.find("conditions");
     ok = ok && conditions != p.end() && conditions->is_object();

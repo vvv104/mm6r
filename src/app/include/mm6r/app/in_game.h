@@ -776,10 +776,13 @@ private:
     // the water, the worn items, unconscious and dead by their hit points,
     // and the party's death when no one is left to act.
     core::Result<void> stepHarm();
-    // The selected character makes face `expression` (rules::reactFace; 0: none).
-    void reactSelected(int expression);
-    // The face of hurt of the character `character` (rules::reactFace).
+    // The selected character reacts (react).
+    void reactSelected(int number);
+    // The reaction of hurt of the character `character` (react).
     void hurtFace(std::size_t character);
+    // `character` reacts with the reaction `number` (rules::reactionOf; 0
+    // none): says one of its speech kinds and makes one of its faces.
+    void react(std::size_t character, int number);
     // `character` makes the face `expression` (0: none), as the faces allow.
     void reactFace(std::size_t character, int expression);
     // Plays sound `id` (dsounds.bin): flat, or heard from `at` in the world.
@@ -790,10 +793,8 @@ private:
     // decorations): the world is not shown.
     void silenceLoops();
     // `character`'s face after its blow, hand to hand (`melee`) or shot
-    // (rules::PortraitRules::hitFaces and on).
+    // (rules::PortraitRules::reactions).
     void reactToBlow(std::size_t character, const game::World::Blow& blow, bool melee);
-    // `character` makes one of `faces`, if there are any.
-    void reactOneOf(std::size_t character, const std::vector<int>& faces);
     bool handleBook(const platform::Event& event);
     // What the page of time shows now.
     [[nodiscard]] BookWindow::TimePage timePage() const;
