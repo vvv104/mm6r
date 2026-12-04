@@ -2464,8 +2464,9 @@ void InGame::drawQuickReference(IVec2 viewport) {
 }
 
 void InGame::openRest() {
-    // GLOBAL.TXT (read from the exe): "You can't rest here!", "There are
-    // hostile enemies near!".
+    // GLOBAL.TXT (read from the exe): in the turn-based mode, "You can't
+    // rest here!", "There are hostile enemies near!".
+    constexpr std::size_t kTurnsText = 478;
     constexpr std::size_t kNotHereText = 479;
     constexpr std::size_t kHostileText = 480;
     if (m_world.house() != nullptr || m_rest != Rest::Closed) {
@@ -2475,7 +2476,9 @@ void InGame::openRest() {
         m_message = std::string(m_maps->text().at(row));
         m_messageSeconds = kMessageSeconds;
     };
-    if (m_world.airborne()) {
+    if (m_world.turnBased()) {
+        refuse(kTurnsText);
+    } else if (m_world.airborne()) {
         refuse(kNotHereText);
     } else if (m_world.hostileNear()) {
         refuse(kHostileText);
@@ -3181,6 +3184,11 @@ void InGame::attackMonster(std::optional<std::size_t> index, std::string_view na
     if (selected >= characters.size() || !rules::ready(characters[selected], m_characterRules)) {
         return;
     }
+    // In the turn-based mode only on its turn, not while the monsters move
+    // nor while the party's missiles fly (read from the exe).
+    if (m_world.turnBased() && (m_world.turnOf() != selected || m_world.partyMissilesFlying())) {
+        return;
+    }
     const int year = m_world.clock().date().year;
     const auto bonuses = partyBonuses();
     const auto effects =
@@ -3216,7 +3224,12 @@ void InGame::attackMonster(std::optional<std::size_t> index, std::string_view na
         striker.recovery =
             rules::meleeRecovery(m_characterRules, m_combat, m_maps->items(), striker, effects);
     }
-    // The one who acted is followed by the next (read from the exe, FUN_00482c80).
+    // The one who acted is followed by the next (read from the exe,
+    // FUN_00482c80); in the turn-based mode it has taken its turn.
+    if (m_world.turnBased()) {
+        m_world.tookTurn(striker.recovery);
+        return;
+    }
     selectNext();
 }
 
@@ -4085,6 +4098,27 @@ std::int32_t InGame::poseLength(std::uint32_t kind, data::MonsterPose pose) cons
     const auto group = desc != nullptr ? frames.findGroup(desc->sprite(pose)) : std::nullopt;
     const auto run = group ? frames.group(*group) : std::span<const data::SpriteFrame>{};
     return run.empty() ? 0 : run.front().totalTime * kTicksPerFrameUnit;
+}
+
+void InGame::setTurns(const rules::TurnRules& turns) {
+    m_world.setTurnRules(turns, [this](const rules::Character& character) -> std::optional<int> {
+        if (!rules::canAct(character, m_characterRules)) {
+            return std::nullopt;
+        }
+        return meleeRecoveryOf(character);
+    });
+}
+
+int InGame::meleeRecoveryOf(const rules::Character& character) const {
+    const auto effects = rules::collectEffects(m_characterRules, m_maps->items(), character,
+                                               m_world.clock().date().year, partyBonuses());
+    return rules::meleeRecovery(m_characterRules, m_combat, m_maps->items(), character, effects);
+}
+
+void InGame::passTurn() {
+    if (const auto who = m_world.turnOf()) {
+        m_world.tookTurn(meleeRecoveryOf(m_world.roster().characters.at(*who)));
+    }
 }
 
 void InGame::setMonsterActs(const rules::MonsterActRules& acts) {
@@ -5113,6 +5147,20 @@ bool InGame::handleEvent(const platform::Event& event) {
         openRest();
         return true;
     }
+    // The turn-based mode: on, and off on the party's turn; the turn let go
+    // (read from the exe; the user's X for its B, the spellbook's here).
+    if (m_world.house() == nullptr && m_world.openedChest() == nullptr) {
+        if (m_controls.keys().turnBased.pressedBy(event)) {
+            if (!m_world.beginTurns()) {
+                (void)m_world.endTurns();
+            }
+            return true;
+        }
+        if (m_controls.keys().passTurn.pressedBy(event)) {
+            passTurn();
+            return true;
+        }
+    }
     // Tab selects the next character who is ready to act (can act and is
     // not recovering; from the first with none selected), out in the world,
     // in a house (who buys) and at a chest (who takes).
@@ -5569,8 +5617,9 @@ core::Result<void> InGame::update(float seconds) {
         if (!stepped) {
             return stepped.error();
         }
-        // None selected: the first ready again is (read from the exe).
-        if (m_world.noneSelected() &&
+        // None selected: the first ready again is (read from the exe); in
+        // the turn-based mode the queue selects.
+        if (m_world.noneSelected() && !m_world.turnBased() &&
             std::ranges::any_of(m_world.roster().characters,
                                 [this](const auto& one) { return rules::ready(one, m_characterRules); })) {
             selectNext();

@@ -32,6 +32,7 @@
 #include "mm6r/rules/trade.h"
 #include "mm6r/rules/travel.h"
 #include "mm6r/rules/treasure_gold.h"
+#include "mm6r/rules/turns.h"
 
 #include <cstdint>
 #include <filesystem>
@@ -61,6 +62,7 @@ struct Ruleset {
     MonsterCardRules monsterCard;
     SpawnRules spawn;
     MonsterActRules monsterActs;
+    TurnRules turns;
     CombatRules combat;
     ObjectRules objects;
     TavernRules tavern;

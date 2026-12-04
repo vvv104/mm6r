@@ -49,6 +49,7 @@
 #include "mm6r/rules/temple.h"
 #include "mm6r/rules/trade.h"
 #include "mm6r/rules/treasure_gold.h"
+#include "mm6r/rules/turns.h"
 #include "mm6r/ui/character_card.h"
 #include "mm6r/ui/character_model.h"
 #include "mm6r/ui/label_info.h"
@@ -135,6 +136,9 @@ public:
     void setMonsterActs(const rules::MonsterActRules& acts);
     // How the party fights (rules/combat.h).
     void setCombat(const rules::CombatRules& combat) { m_combat = combat; }
+    // The turn-based mode (game::World::beginTurns): a character joins it
+    // with its recovery after a blow, if it can act.
+    void setTurns(const rules::TurnRules& turns);
     // The expressions of the characters' faces (rules/portraits.h).
     void setPortraits(const rules::PortraitRules& portraits) { m_portraits = portraits; }
     void setNoteTabs(const rules::NoteTabs& notes) { m_noteTabs = notes; }
@@ -805,6 +809,11 @@ private:
     [[nodiscard]] std::map<std::size_t, game::World::Extent> drawn(assets::SpritePlacement::Kind kind) const;
     // Selects who acts next (rules::nextToAct), none when none is ready.
     void selectNext();
+    // The character whose turn it is lets it go, at its recovery after a
+    // blow (read from the exe, FUN_00406840).
+    void passTurn();
+    // A character's recovery after a blow.
+    [[nodiscard]] int meleeRecoveryOf(const rules::Character& character) const;
     // Says what a blow of `striker`'s did to the monster `name`; nothing for
     // a blow of no damage (the exe's).
     void sayBlow(const rules::Character& striker, std::string_view name, const game::World::Blow& blow);

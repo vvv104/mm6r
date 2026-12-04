@@ -68,6 +68,8 @@ struct ControlKeys {
     // which walks here; the right button shows what is under it).
     Binding castCombat = Binding::ofKey(platform::Key::C);
     Binding castNonCombat;                                      // cast a spell not of combat
+    Binding turnBased = Binding::ofKey(platform::Key::Enter);   // the turn-based mode on and off (the exe's)
+    Binding passTurn = Binding::ofKey(platform::Key::X);        // let the turn go (the exe's B)
     Binding nextCharacter = Binding::ofKey(platform::Key::Tab); // select the next who can act
     // The character window's pages: each opens the window at its page, or
     // turns the open window to it. P (profile) and V (victories) for Stats

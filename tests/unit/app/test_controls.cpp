@@ -250,6 +250,8 @@ TEST_CASE("Controls: the keys of the commands from JSON") {
     CHECK(k.awardsPage.pressedBy(key(Key::V, true)));
     CHECK(k.takeGold.pressedBy(key(Key::G, true)));
     CHECK(k.rest.pressedBy(key(Key::R, true)));
+    CHECK(k.turnBased.pressedBy(key(Key::Enter, true)));
+    CHECK(k.passTurn.pressedBy(key(Key::X, true)));
     CHECK(k.jump.pressedBy(key(Key::LeftShift, true)));
     CHECK(k.walk.pressedBy(key(Key::LeftCtrl, true)));
     CHECK(k.trigger.pressedBy(key(Key::Space, true)));
