@@ -54,6 +54,7 @@ TEST_CASE("parseMonsterActs reads how monsters act and move") {
     CHECK(r.attackReach == doctest::Approx(5120.0f));
     CHECK(r.chaseLong == 256);
     CHECK(r.recoveryScale == doctest::Approx(2.1333333f));
+    CHECK(r.shove == 0.0f);
     CHECK(r.missiles.first.at("POIS") == 550);
     CHECK_FALSE(r.missiles.second.contains("POIS"));
     CHECK(r.missiles.second.at("FIREAR") == 510);

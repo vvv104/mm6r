@@ -1,6 +1,7 @@
 #include "mm6r/game/monster_acts.h"
 
 #include <doctest/doctest.h>
+#include <glm/geometric.hpp>
 
 #include <algorithm>
 #include <cstddef>
@@ -321,4 +322,30 @@ TEST_CASE("fight has a monster that shoots shoot, then circle the party while it
     const auto back = fight(act, far, Attack::First, other, rules, rollingEach({0}));
     REQUIRE(back.has_value());
     CHECK(*back > 2048 - 16);
+}
+
+TEST_CASE(
+    "shoveOn: one coming at the party shoves one nearer it on, going a part of its way (the user's design)") {
+    using mm6r::Vec2;
+    using mm6r::Vec3;
+    // The party at the origin; the other stands at 100, the walker from 170 to 150.
+    const std::vector<mm6r::game::Body> nearer{{.at = Vec3(100.0f, 0.0f, 0.0f), .radius = 30.0f}};
+    const auto shove = mm6r::game::shoveOn(Vec3(170.0f, 0.0f, 0.0f), Vec3(150.0f, 0.0f, 0.0f), 40.0f, nearer,
+                                           Vec2(0.0f), 0.25f);
+    REQUIRE(shove);
+    CHECK(shove->to.x == doctest::Approx(165.0f));
+    REQUIRE(shove->others.size() == 1);
+    CHECK(shove->others[0].x == doctest::Approx(95.0f)); // touching: 165 - 70
+    CHECK(shove->others[0].y == doctest::Approx(0.0f));
+    // Aside of the way, it is shoved aside too.
+    const std::vector<mm6r::game::Body> aside{{.at = Vec3(130.0f, 30.0f, 0.0f), .radius = 30.0f}};
+    const auto side = mm6r::game::shoveOn(Vec3(170.0f, 0.0f, 0.0f), Vec3(150.0f, 0.0f, 0.0f), 40.0f, aside,
+                                          Vec2(0.0f), 0.25f);
+    REQUIRE(side);
+    CHECK(side->others[0].y > 30.0f);
+    CHECK(glm::length(Vec2(side->others[0]) - Vec2(side->to)) == doctest::Approx(70.0f));
+    // One no nearer the party is not shoved.
+    const std::vector<mm6r::game::Body> farther{{.at = Vec3(200.0f, 0.0f, 0.0f), .radius = 30.0f}};
+    CHECK_FALSE(mm6r::game::shoveOn(Vec3(170.0f, 0.0f, 0.0f), Vec3(150.0f, 0.0f, 0.0f), 40.0f, farther,
+                                    Vec2(0.0f), 0.25f));
 }

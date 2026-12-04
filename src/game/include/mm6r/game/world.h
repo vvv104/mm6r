@@ -1053,6 +1053,12 @@ private:
     // the walls, stopping at the party and at each other (read from the exe).
     // `paceFactor` times their pace (rules::TurnRules::movePace between rounds).
     void moveMonsters(const rules::Movement& movement, float seconds, float paceFactor = 1.0f);
+    // Monster `index` walking from `from` to `to` into `others` nearer the
+    // party shoves them on (rules::MonsterActRules::shove): where it goes,
+    // slowed; nullopt if one cannot be shoved (not nearer the party, into
+    // the party or a third, off a drop).
+    std::optional<Vec3> shoveOn(std::size_t index, std::span<const std::size_t> others, Vec3 from, Vec3 to,
+                                const rules::Movement& movement);
     // The ticks of the monsters' time `seconds` make (a part of one kept).
     std::int32_t monsterTicksOf(float seconds);
     // The turn-based mode's step of the monsters (beginTurns), and its parts.

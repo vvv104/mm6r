@@ -1780,6 +1780,17 @@ void World::moveMonsters(const rules::Movement& movement, float seconds, float p
                 hit.push_back(j);
             }
         }
+        // A hostile one going at the party, not yet within its blow, shoves
+        // those nearer it on before it, slowed (the user's design); else it
+        // stops.
+        const bool atHand = glm::length(party - from) - radius <= m_actRules.meleeReach;
+        if (!hit.empty() && !peaceful && act.state == MonsterState::Pursuing && !atHand &&
+            m_actRules.shove > 0.0f) {
+            if (const auto slowed = shoveOn(i, hit, from, to, movement)) {
+                to = *slowed;
+                hit.clear();
+            }
+        }
         if (!hit.empty()) {
             if (hit.size() > 1) {
                 // Into several: fidgets or stands a while, facing one.
@@ -1821,6 +1832,73 @@ void World::moveMonsters(const rules::Movement& movement, float seconds, float p
     if (moved) {
         setMovers();
     }
+}
+
+std::optional<Vec3> World::shoveOn(std::size_t index, std::span<const std::size_t> others, Vec3 from, Vec3 to,
+                                   const rules::Movement& movement) {
+    auto* here = monstersHere();
+    const auto at = [this, here](std::size_t j) {
+        const auto& place = j < m_monsterPlaces.size() ? m_monsterPlaces[j] : std::nullopt;
+        const auto& other = (*here)[j];
+        return place && placeOf(other) == glm::round(*place) ? *place : placeOf(other);
+    };
+    std::vector<Body> bodies;
+    for (const auto j : others) {
+        bodies.push_back({.at = at(j), .radius = static_cast<float>((*here)[j].radius)});
+    }
+    const auto shove = game::shoveOn(from, to, static_cast<float>((*here)[index].radius), bodies,
+                                     Vec2(m_body.placement.position), m_actRules.shove);
+    if (!shove) {
+        return std::nullopt;
+    }
+    const auto* land = outdoor();
+    std::vector<std::pair<std::size_t, Vec3>> shoved;
+    for (std::size_t n = 0; n < others.size(); ++n) {
+        const auto j = others[n];
+        const auto& other = (*here)[j];
+        const float radius = static_cast<float>(other.radius);
+        const float height = static_cast<float>(other.height);
+        const Vec3 was = bodies[n].at;
+        Vec3 next = shove->others[n];
+        if (next == was) {
+            continue;
+        }
+        const auto* kind = kindOf(other);
+        if (kind != nullptr && !kind->flies) {
+            auto ground = m_collider.floorUnder(next, was.z + movement.stepHeight);
+            if (land != nullptr) {
+                ground = std::max(terrainHeight(land->geometry, next), ground.value_or(-1.0e9f));
+            }
+            if (!ground) {
+                return std::nullopt; // not off a drop
+            }
+            next.z = *ground;
+        }
+        next = m_collider.pushOut(next, radius, height, movement.stepHeight, /*withMovers=*/false);
+        // Not into the party, nor into a third.
+        const auto into = [&](Vec3 base, float otherRadius) {
+            const Vec2 gap{next.x - base.x, next.y - base.y};
+            return glm::length(gap) < radius + otherRadius;
+        };
+        if (into(m_body.placement.position, movement.radius)) {
+            return std::nullopt;
+        }
+        for (std::size_t k = 0; k < here->size(); ++k) {
+            const auto state = k < m_acts.size() ? m_acts[k].state : MonsterState::Standing;
+            if (k != index && k != j && !monsterGone(k) && state != MonsterState::Dying &&
+                state != MonsterState::Dead && (*here)[k].radius > 0 &&
+                into(at(k), static_cast<float>((*here)[k].radius))) {
+                return std::nullopt;
+            }
+        }
+        shoved.emplace_back(j, next);
+    }
+    m_monsterPlaces.resize(here->size());
+    for (const auto& [j, next] : shoved) {
+        placeAt((*here)[j], next);
+        m_monsterPlaces[j] = next;
+    }
+    return shove->to;
 }
 
 void World::setMovers() {

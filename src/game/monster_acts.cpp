@@ -127,6 +127,28 @@ void bump(MonsterAct& act, const rules::MonsterActRules& rules) noexcept {
     act.length = rules.bump;
 }
 
+std::optional<Shove> shoveOn(Vec3 from, Vec3 to, float radius, std::span<const Body> others, Vec2 party,
+                             float shove) {
+    const float own = glm::length(Vec2(from) - party);
+    if (std::ranges::any_of(others,
+                            [&](const Body& other) { return glm::length(Vec2(other.at) - party) >= own; })) {
+        return std::nullopt;
+    }
+    Shove out{.to = from + ((to - from) * shove), .others = {}};
+    for (const auto& other : others) {
+        const Vec2 apart = Vec2(other.at) - Vec2(out.to);
+        const float reach = radius + other.radius;
+        const float distance = glm::length(apart);
+        if (distance >= reach) {
+            out.others.push_back(other.at);
+            continue;
+        }
+        const Vec2 way = distance > 0.0f ? apart / distance : glm::normalize(Vec2(to - from));
+        out.others.push_back(other.at + Vec3(way * (reach - distance), 0.0f));
+    }
+    return out;
+}
+
 float pace(const MonsterAct& act, float speed, const rules::MonsterActRules& rules) noexcept {
     if (poseOf(act.state) != data::MonsterPose::Walking) {
         return 0.0f;

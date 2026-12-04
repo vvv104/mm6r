@@ -81,6 +81,23 @@ std::optional<int> wander(MonsterAct& act, Vec2 toStart, float radius, float spe
 // stands facing it (Interacting) for rules.bump ticks.
 void bump(MonsterAct& act, const rules::MonsterActRules& rules) noexcept;
 
+// A monster walking from `from` to `to` (its `radius`) into `others`
+// (where each stands, its radius) nearer `party` (x, y) than it, as the
+// user's design has it (rules::MonsterActRules::shove): it goes `shove` of
+// the way, and each it overlaps there is shoved on, straight away from it,
+// till they touch. Where it goes, and where each other then is (as it was
+// if not overlapped); nullopt if one is not nearer the party.
+struct Body {
+    Vec3 at{0.0f};
+    float radius = 0.0f;
+};
+struct Shove {
+    Vec3 to{0.0f};
+    std::vector<Vec3> others;
+};
+[[nodiscard]] std::optional<Shove> shoveOn(Vec3 from, Vec3 to, float radius, std::span<const Body> others,
+                                           Vec2 party, float shove);
+
 // How fast a monster in `act` goes, units a second, its kind's `speed`
 // that: walking that, twice pursuing or fleeing, at most rules.fastest; 0
 // in a pose that does not walk.

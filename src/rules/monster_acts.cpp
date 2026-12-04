@@ -135,6 +135,9 @@ Result<MonsterActRules> parseMonsterActs(std::string_view json, std::string_view
                          "circleTurn, circleTicks, blindTicks, recoveryScale and faceSpread are required",
                          where);
     }
+    if (entry->contains("shove") && (!number("shove", out.shove) || out.shove > 1.0f)) {
+        return makeError("shove is a number from 0 to 1", where);
+    }
     for (std::size_t i = 0; i < out.wanderRadius.size(); ++i) {
         if (!(*radii)[i].is_number()) {
             return makeError("each wanderRadius is a number", where);

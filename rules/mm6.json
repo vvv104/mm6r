@@ -101,7 +101,7 @@
                     "hostile": 4, "anger": [0, 307.2, 1024, 2560], "meleeReach": 307.2, "closeReach": 1024,
                     "attackReach": 5120, "chaseNear": 32, "chaseFar": 128, "chaseLong": 256, "chaseTurn": 256,
                     "circleTurn": 16, "circleTicks": 128, "blindTicks": 64, "recoveryScale": 2.1333333,
-                    "faceSpread": 256,
+                    "faceSpread": 256, "shove": 0.25,
                     "missiles": {
                         "first": {"ARROW": 500, "ARROWF": 510, "FIRE": 520, "ELEC": 530, "COLD": 540, "POIS": 550,
                                   "ENER": 560, "MAGIC": 570, "ROCK": 580},

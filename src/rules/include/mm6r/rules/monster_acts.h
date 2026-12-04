@@ -55,6 +55,11 @@ namespace mm6r::rules {
 // casts circles the party meanwhile, aiming `circleTurn` aside of it, for
 // `circleTicks`. One that cannot see the party circles it `blindTicks`.
 //
+// A hostile monster going at the party that walks into others nearer the
+// party shoves them on before it, going `shove` of its pace meanwhile (the
+// user's design: the exe lets them stand in each other, which ours do not;
+// 0, or without it, they stop it).
+//
 // A walking monster goes at its speed (MONSTERS.TXT), at most `fastest`
 // units a second. A walking monster's animation runs on the map's time,
 // `walkOffset` ticks further for each next monster; the others' from the
@@ -119,6 +124,7 @@ struct MonsterActRules {
     std::int32_t blindTicks = 0;
     float recoveryScale = 0.0f;
     std::int32_t faceSpread = 1;
+    float shove = 0.0f;
     MissileRules missiles; // the `missiles` object; none without it
 };
 
