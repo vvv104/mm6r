@@ -27,12 +27,15 @@ public:
     bool add(const FrameTimes& frame);
     // The last line made: empty until the first span is over.
     [[nodiscard]] const std::string& line() const noexcept { return m_line; }
+    // The frame rate of the last line (0 until the first span is over).
+    [[nodiscard]] double rate() const noexcept { return m_rate; }
 
 private:
     double m_span;
     int m_frames = 0;
     FrameTimes m_sum;
     double m_longest = 0.0;
+    double m_rate = 0.0;
     std::string m_line;
 };
 

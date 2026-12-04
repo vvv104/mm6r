@@ -8,6 +8,7 @@ using mm6r::app::FrameTimes;
 TEST_CASE("FrameMeter: a line of the rate and the parts' means once a span is over") {
     FrameMeter meter(0.5);
     CHECK(meter.line().empty());
+    CHECK(meter.rate() == 0.0);
     // 20 frames of 20 ms: 0.4 s, the span not over.
     for (int i = 0; i < 20; ++i) {
         CHECK_FALSE(meter.add({.total = 0.020,
@@ -31,6 +32,7 @@ TEST_CASE("FrameMeter: a line of the rate and the parts' means once a span is ov
     CHECK(
         meter.line() ==
         "46 fps  frame 21.6 ms (longest 60.0)  update 5.6 (steps 4.6: 1.2 a frame)  draw 6.0  present 10.0");
+    CHECK(meter.rate() == doctest::Approx(25.0 / 0.54));
     // The next span starts anew (lengths a binary fraction holds exactly).
     constexpr FrameTimes kSlow{.total = 0.0625,
                                .update = 0.0078125,

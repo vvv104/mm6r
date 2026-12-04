@@ -26,6 +26,7 @@
 #include <chrono>
 #include <cstdlib>
 #include <filesystem>
+#include <format>
 #include <fstream>
 #include <iterator>
 #include <numbers>
@@ -388,8 +389,12 @@ int run(int argc, char** argv) {
     // The window as it is when neither full screen nor maximized, kept for
     // the next start.
     DisplaySettings left = display;
-    // The frame rate in the corner (`fps` of the display settings).
+    // The frame rate in the corner (`fps` of the display settings), and its
+    // slow half seconds added to mm6r-fps.txt beside the program, with the
+    // seconds since the start, for finding what slows the game.
     FrameMeter meter;
+    const auto fpsFile = std::filesystem::path(platform::programDirectory()) / "mm6r-fps.txt";
+    constexpr double kSlowRate = 30.0;
     using Clock = std::chrono::steady_clock;
     const auto seconds = [](Clock::time_point from, Clock::time_point to) {
         return std::chrono::duration<double>(to - from).count();
@@ -501,12 +506,17 @@ int run(int argc, char** argv) {
             render::Renderer::text({0, 0}, meter.line());
         }
         render::Renderer::endFrame();
-        (void)meter.add({.total = delta,
-                         .update = seconds(now, afterUpdate),
-                         .steps = game.value()->lastStepsSeconds(),
-                         .stepCount = game.value()->lastSteps(),
-                         .draw = seconds(drawing, drew),
-                         .present = seconds(drew, Clock::now())});
+        if (meter.add({.total = delta,
+                       .update = seconds(now, afterUpdate),
+                       .steps = game.value()->lastStepsSeconds(),
+                       .stepCount = game.value()->lastSteps(),
+                       .draw = seconds(drawing, drew),
+                       .present = seconds(drew, Clock::now())}) &&
+            display.fps && meter.rate() < kSlowRate) {
+            if (std::ofstream out(fpsFile, std::ios::app); out) {
+                out << std::format("{:.1f} s  {}\n", seconds(started, now), meter.line());
+            }
+        }
     }
     // Before the window leaves full screen, showing a piece of the last frame.
     window.value()->hide();

@@ -21,12 +21,13 @@ bool FrameMeter::add(const FrameTimes& frame) {
     constexpr double kMilliseconds = 1000.0;
     const double frames = m_frames;
     const auto mean = [frames](double sum) { return sum * kMilliseconds / frames; };
+    m_rate = frames / m_sum.total;
     m_line =
         std::format("{} fps  frame {:.1f} ms (longest {:.1f})  update {:.1f} (steps {:.1f}: {:.1f} a frame)  "
                     "draw {:.1f}  present {:.1f}",
-                    std::lround(frames / m_sum.total), mean(m_sum.total), m_longest * kMilliseconds,
-                    mean(m_sum.update), mean(m_sum.steps), static_cast<double>(m_sum.stepCount) / frames,
-                    mean(m_sum.draw), mean(m_sum.present));
+                    std::lround(m_rate), mean(m_sum.total), m_longest * kMilliseconds, mean(m_sum.update),
+                    mean(m_sum.steps), static_cast<double>(m_sum.stepCount) / frames, mean(m_sum.draw),
+                    mean(m_sum.present));
     m_frames = 0;
     m_sum = {};
     m_longest = 0.0;
