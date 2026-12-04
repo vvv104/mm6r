@@ -31,7 +31,20 @@ struct MonsterCard {
     int ticks = 0;
     int lift = 0;
     std::optional<std::string> hitPoints; // the line "Hit Points: n"
+    int health = 0;                       // its hit points now
+    int fullHealth = 0;                   // and its full hit points (MONSTERS.TXT)
 };
+
+// The bar of a monster's health under its name on its card (read from the
+// exe, FUN_00417ab0): as long as its full hit points, 25 to 200 pixels,
+// filled as far as its hit points go, green above 0.67 of the full, yellow
+// above 0.34, red below.
+struct HealthBar {
+    int length = 0;
+    int filled = 0;
+    std::string fill; // the icon of the fill: mhp_grn, mhp_yel or mhp_red
+};
+[[nodiscard]] HealthBar healthBar(int health, int fullHealth);
 
 // The window a right click held shows (06-ui-overlay.md): the original's
 // frame (its stone `parchment` in tiles, its corners and edges) of a size
@@ -99,8 +112,10 @@ private:
     static float write(render::Canvas& canvas, const Font& font, std::string_view text, Vec2 at, float width,
                        float scale, u32 ink);
     [[nodiscard]] static float height(const Font& font, std::string_view text, float width);
-    // The icon `name` at `at` (the original's pixels), its own size.
-    void drawIcon(render::Canvas& canvas, const std::string& name, Vec2 at, float scale);
+    // The icon `name` at `at` (the original's pixels), its own size, cut to
+    // `width` from its left if given.
+    void drawIcon(render::Canvas& canvas, const std::string& name, Vec2 at, float scale,
+                  std::optional<float> width = std::nullopt);
 
     const assets::AssetCatalog* m_catalog;
     Font m_title;                                                     // arrus

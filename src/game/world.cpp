@@ -1132,6 +1132,7 @@ void World::placeMonsters(bool fresh) {
     m_missiles.clear();
     ++m_missileChanges;
     m_monsterPlaces.clear();
+    m_monsterFalls.clear();
     m_actSeconds = 0.0;
     m_monsterTicks = 0;
     auto* here = monstersHere();
@@ -1799,19 +1800,33 @@ void World::moveMonsters(const rules::Movement& movement, float seconds, float p
         }
         const float speed = game::pace(act, static_cast<float>(kind->speed) * paceFactor, m_actRules);
         if (speed <= 0.0f) {
-            // Indoors one left up on an edge it rode comes down off it when
-            // it stops (the exe's falls by its weight).
-            if (map != nullptr && !kind->flies) {
-                m_monsterPlaces.resize(here->size());
-                auto& place = m_monsterPlaces[i];
-                if (!place || placeOf(monster) != glm::round(*place)) {
-                    place = placeOf(monster);
-                }
-                if (const auto floor = m_collider.floorUnder(*place, place->z); floor && *floor < place->z) {
-                    place->z = *floor;
-                    placeAt(monster, *place);
-                    moved = true;
-                }
+            // Standing in the air, it falls by its weight onto what is
+            // under it: one that does not fly (left up on an edge it rode),
+            // and the dying and the dead of those that do (the exe's fly no
+            // more once they cannot act, FUN_00409170 in FUN_00460780).
+            const bool aloft =
+                kind->flies && act.state != MonsterState::Dying && act.state != MonsterState::Dead;
+            m_monsterFalls.resize(here->size(), 0.0f);
+            if (aloft) {
+                m_monsterFalls[i] = 0.0f;
+                continue;
+            }
+            m_monsterPlaces.resize(here->size());
+            auto& place = m_monsterPlaces[i];
+            if (!place || placeOf(monster) != glm::round(*place)) {
+                place = placeOf(monster);
+            }
+            auto ground = m_collider.floorUnder(*place, place->z);
+            if (land != nullptr) {
+                ground = std::max(terrainHeight(land->geometry, *place), ground.value_or(-1.0e9f));
+            }
+            if (ground && *ground < place->z) {
+                m_monsterFalls[i] += m_actRules.fallGravity * seconds;
+                place->z = std::max(*ground, place->z - (m_monsterFalls[i] * seconds));
+                placeAt(monster, *place);
+                moved = true;
+            } else {
+                m_monsterFalls[i] = 0.0f;
             }
             continue;
         }
@@ -1824,7 +1839,16 @@ void World::moveMonsters(const rules::Movement& movement, float seconds, float p
         }
         const Vec3 from = *place;
         const float yaw = static_cast<float>(monster.yaw) / kUnitsPerRadian;
-        Vec3 to = from + (Vec3(std::cos(yaw), std::sin(yaw), 0.0f) * (speed * seconds));
+        // One that flies going at the party goes at its top (the exe's aim,
+        // FUN_004046f0, at the party's height over its feet), the rest level.
+        float pitch = 0.0f;
+        if (kind->flies && act.state == MonsterState::Pursuing) {
+            const Vec3 aim = party + Vec3(0.0f, 0.0f, movement.height);
+            pitch = std::atan2(aim.z - from.z, glm::length(Vec2(aim) - Vec2(from)));
+        }
+        Vec3 to =
+            from + (Vec3(std::cos(yaw) * std::cos(pitch), std::sin(yaw) * std::cos(pitch), std::sin(pitch)) *
+                    (speed * seconds));
         const float radius = static_cast<float>(monster.radius);
         const float height = static_cast<float>(monster.height);
         const float climb = climbOf(radius, movement);
@@ -1871,6 +1895,10 @@ void World::moveMonsters(const rules::Movement& movement, float seconds, float p
         constexpr float kLifted = 0.01f;
         const bool lifted = map != nullptr && to.z > from.z + kLifted;
         if (!kind->flies && ground && (!lifted || *ground > to.z)) {
+            to.z = *ground;
+        }
+        // Nor does one that flies go under the ground.
+        if (kind->flies && ground && *ground > to.z) {
             to.z = *ground;
         }
         if (map == nullptr) {

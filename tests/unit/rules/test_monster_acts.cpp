@@ -13,7 +13,7 @@ std::string actsWith(const std::string& extra) {
     return R"({"monsterActs": {"stand": 256, "fidgetPercent": 50, "walkOffset": 32, "nearMost": 30,
         "nearOutdoors": 5632, "nearIndoors": 10240, "sightIndoors": 5120, "wanderRadius": [1024, 2560, 5120, 0, 10240],
         "pausePercent": 25, "pause": 128, "pauseSpread": 128, "turnSpread": 256, "walkTicks": 32,
-        "bump": 256, "waterKinds": [58, 151], "shoreTurn": 32, "shoreFlee": 128,
+        "bump": 256, "fallGravity": 5120, "waterKinds": [58, 151], "shoreTurn": 32, "shoreFlee": 128,
         "hostile": 4, "anger": [0, 307.2, 1024, 2560], "meleeReach": 307.2, "closeReach": 1024,
         "attackReach": 5120, "chaseNear": 32, "chaseFar": 128, "chaseLong": 256, "chaseTurn": 256,
         "circleTurn": 16, "circleTicks": 128, "blindTicks": 64, "recoveryScale": 2.1333333,
@@ -46,6 +46,7 @@ TEST_CASE("parseMonsterActs reads how monsters act and move") {
     CHECK(r.walkTicks == 32);
     CHECK(r.bump == 256);
     CHECK(r.fastest == doctest::Approx(1000.0f));
+    CHECK(r.fallGravity == doctest::Approx(5120.0f));
     CHECK(r.waterKinds == std::vector<int>{58, 151});
     CHECK(r.shoreTurn == 32);
     CHECK(r.shoreFlee == 128);

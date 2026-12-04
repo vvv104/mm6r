@@ -1922,7 +1922,12 @@ bool InGame::inspectMonster(float seconds) {
                      .pose = data::MonsterPose::Standing,
                      .ticks = 0,
                      .lift = m_monsterCard.liftOf(monster.kind),
-                     .hitPoints = std::nullopt};
+                     .hitPoints = std::nullopt,
+                     .health = monster.hitPoints,
+                     .fullHealth = 0};
+    if (const auto* kind = m_catalog->monsterKinds().byNumber(monster.kind)) {
+        card.fullHealth = kind->hitPoints;
+    }
     // Each pose as long as its animation.
     const MonsterMotion::Length length = [this, kind = monster.kind](data::MonsterPose pose) {
         return poseLength(kind, pose);

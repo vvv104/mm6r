@@ -118,7 +118,8 @@ Result<MonsterActRules> parseMonsterActs(std::string_view json, std::string_view
         !number("sightIndoors", out.sightIndoors) || !number("pausePercent", out.pausePercent) ||
         !number("pause", out.pause) || !number("pauseSpread", out.pauseSpread) ||
         !number("turnSpread", out.turnSpread) || !number("walkTicks", out.walkTicks) ||
-        !number("bump", out.bump) || !number("fastest", out.fastest) || !number("shoreTurn", out.shoreTurn) ||
+        !number("bump", out.bump) || !number("fastest", out.fastest) ||
+        !number("fallGravity", out.fallGravity) || !number("shoreTurn", out.shoreTurn) ||
         !number("shoreFlee", out.shoreFlee) || !number("hostile", out.hostile) ||
         !number("meleeReach", out.meleeReach) || !number("closeReach", out.closeReach) ||
         !number("attackReach", out.attackReach) || !number("chaseNear", out.chaseNear) ||

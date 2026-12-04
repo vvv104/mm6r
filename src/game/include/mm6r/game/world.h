@@ -1088,6 +1088,8 @@ private:
     std::vector<MonsterAct> m_acts;
     // Where the monsters that moved are, finer than the map's whole units.
     std::vector<std::optional<Vec3>> m_monsterPlaces;
+    // How fast each monster in the air falls, units a second.
+    std::vector<float> m_monsterFalls;
     double m_actSeconds = 0.0; // a tick's part not acted yet
     std::int64_t m_monsterTicks = 0;
     std::vector<Missile> m_missiles;

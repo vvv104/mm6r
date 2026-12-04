@@ -333,18 +333,45 @@ void InfoPopup::drawLabel(render::Canvas& canvas, IVec2 viewport, Vec2 pointer, 
     }
 }
 
-void InfoPopup::drawIcon(render::Canvas& canvas, const std::string& name, Vec2 at, float scale) {
+void InfoPopup::drawIcon(render::Canvas& canvas, const std::string& name, Vec2 at, float scale,
+                         std::optional<float> width) {
     const auto* texture = name.empty() ? nullptr : icon(name);
     if (texture == nullptr) {
         return;
     }
-    const Vec2 extent(static_cast<float>(texture->size().x), static_cast<float>(texture->size().y));
+    Vec2 extent(static_cast<float>(texture->size().x), static_cast<float>(texture->size().y));
+    Vec2 uvMax(1.0f);
+    if (width && *width < extent.x) {
+        uvMax.x = std::max(0.0f, *width) / extent.x;
+        extent.x = std::max(0.0f, *width);
+    }
+    if (extent.x <= 0.0f) {
+        return;
+    }
     const std::array quads{
         render::Canvas::Quad{.position = {std::round(at.x * scale), std::round(at.y * scale)},
                              .size = {std::round(extent.x * scale), std::round(extent.y * scale)},
                              .uvMin = Vec2(0.0f),
-                             .uvMax = Vec2(1.0f)}};
+                             .uvMax = uvMax}};
     canvas.draw(*texture, quads);
+}
+
+HealthBar healthBar(int health, int fullHealth) {
+    constexpr int kShortest = 25;
+    constexpr int kLongest = 200;
+    constexpr double kYellow = 0.67;
+    constexpr double kRed = 0.34;
+    HealthBar bar{.length = std::clamp(fullHealth, kShortest, kLongest), .filled = 0, .fill = "mhp_grn"};
+    bar.filled = bar.length;
+    if (health < fullHealth) {
+        bar.filled = std::max(0, bar.length * health / fullHealth);
+        if (health <= static_cast<int>(fullHealth * kRed)) {
+            bar.fill = "mhp_red";
+        } else if (health <= static_cast<int>(fullHealth * kYellow)) {
+            bar.fill = "mhp_yel";
+        }
+    }
+    return bar;
 }
 
 const render::Texture* InfoPopup::sprite(const std::string& name, int palette) {
@@ -406,6 +433,22 @@ void InfoPopup::drawMonster(render::Canvas& canvas, IVec2 viewport, Vec2 pointer
     const float nameWidth = m_title.atlas.width(card.name, 1.0f);
     write(canvas, m_title, card.name, at + Vec2(std::floor((inside - nameWidth) / 2.0f), kTitleTop), inside,
           scale, kTitleInk);
+    // The bar of its health under the name (the exe's): its ground at 32
+    // down, the fill 2 lower, in the middle of the width, its caps at its
+    // ends.
+    if (card.fullHealth > 0) {
+        constexpr float kBarTop = 32.0f;
+        constexpr float kFillDown = 2.0f;
+        const auto bar = healthBar(card.health, card.fullHealth);
+        const float length = static_cast<float>(bar.length);
+        const Vec2 left = at + Vec2(std::floor((inside - length) / 2.0f), kBarTop);
+        drawIcon(canvas, "mhp_bg", left, scale, length);
+        drawIcon(canvas, bar.fill, left + Vec2(0.0f, kFillDown), scale, static_cast<float>(bar.filled));
+        if (const auto* cap = icon("mhp_capl"); cap != nullptr) {
+            drawIcon(canvas, "mhp_capl", left - Vec2(static_cast<float>(cap->size().x), 0.0f), scale);
+        }
+        drawIcon(canvas, "mhp_capr", left + Vec2(length, 0.0f), scale);
+    }
     if (card.hitPoints) {
         const float width = m_notes.atlas.width(*card.hitPoints, 1.0f);
         const float top = kMonsterSize.y - static_cast<float>(m_notes.atlas.height()) - kInside;

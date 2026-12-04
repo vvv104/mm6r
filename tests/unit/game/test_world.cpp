@@ -3337,7 +3337,8 @@ struct WanderingWorld {
     WanderingWorld(std::array<std::int16_t, 3> at, int hostility,
                    const std::function<void(mm6r::rules::MonsterActRules&)>& change = {},
                    std::function<void(mm6r::data::OdmMap&)> shape = {}, std::size_t points = 1,
-                   const std::string& missile = "0", const std::string& treasure = "0", int quest = 0)
+                   const std::string& missile = "0", const std::string& treasure = "0", int quest = 0,
+                   const std::string& flies = "N")
         : world(maps, kTravel) {
         maps.shapeLand = std::move(shape);
         maps.objectKinds = missileKinds();
@@ -3350,9 +3351,9 @@ struct WanderingWorld {
                                                                         .sounds = {1000, 1001, 1002, 1003}}}))
                    .value();
         const auto table = mm6r::data::TabTable::parse(
-            "1\tPeasA\tPeasant\t1\t10\t0\t5\t" + treasure + "\t" + std::to_string(quest) +
-                "\tN\tShort\tNormal\t" + std::to_string(hostility) + "\t200\t100\t0\t0\tPhys\t1D3\t" +
-                missile + "\t0\t0\t0\t0\t0\t0\t0\t0\t0\t0\t0\t0\r\n",
+            "1\tPeasA\tPeasant\t1\t10\t0\t5\t" + treasure + "\t" + std::to_string(quest) + "\t" + flies +
+                "\tShort\tNormal\t" + std::to_string(hostility) + "\t200\t100\t0\t0\tPhys\t1D3\t" + missile +
+                "\t0\t0\t0\t0\t0\t0\t0\t0\t0\t0\t0\t0\r\n",
             "MONSTERS.TXT");
         REQUIRE(table.ok());
         kinds = mm6r::data::MonsterTable::parse(table.value());
@@ -3572,6 +3573,28 @@ World::Blow strikeUntilHit(WanderingWorld& w, int damage) {
 }
 
 } // namespace
+
+TEST_CASE("World: a monster that flies, killed in the air, falls onto the ground (as the exe's)") {
+    WanderingWorld w({200, 0, 300}, 0, {}, {}, 1, "0", "0", 0, "Y");
+    const float aloft = placeOf(w.world.monsters()[0]).z;
+    REQUIRE(aloft > 200.0f);
+    REQUIRE(strikeUntilHit(w, 1000).killed);
+    for (int i = 0; i < 3 * 128; ++i) {
+        REQUIRE(w.world.step({}, kMovement, 1.0f / 128.0f).ok());
+    }
+    CHECK(placeOf(w.world.monsters()[0]).z < 10.0f);
+}
+
+TEST_CASE("World: a monster that flies at the party goes at its top, up or down") {
+    WanderingWorld w({1500, 0, 900}, 4, {}, {}, 1, "0", "0", 0, "Y");
+    float lowest = placeOf(w.world.monsters()[0]).z;
+    for (int i = 0; i < 20 * 128; ++i) {
+        REQUIRE(w.world.step({}, kMovement, 1.0f / 128.0f).ok());
+        lowest = std::min(lowest, placeOf(w.world.monsters()[0]).z);
+    }
+    CHECK(lowest < 400.0f);
+    CHECK(lowest > 100.0f); // the party's top, 192 over its feet, not its feet
+}
 
 TEST_CASE("World lets the party strike a monster within reach, which turns hostile and flinches") {
     const auto& rules = mm6Ruleset();

@@ -109,6 +109,10 @@ struct MonsterActRules {
     std::int32_t walkTicks = 0;
     std::int32_t bump = 0;
     float fastest = 0.0f;
+    // A monster in the air that does not fly (or no longer can: dying or
+    // dead) falls at this, units a second each second (the exe's 40 each
+    // tick, eight times what an object falls at).
+    float fallGravity = 0.0f;
     std::vector<int> waterKinds;
     int shoreTurn = 0;
     std::int32_t shoreFlee = 0;
