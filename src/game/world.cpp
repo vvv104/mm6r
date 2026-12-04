@@ -367,13 +367,20 @@ public:
             }
             return;
         }
-        // Each character changed reacts (read from the exe).
+        // Each character changed reacts, with the quest's sound; experience
+        // set sounds it too (read from the exe).
         const auto reaction = eventReaction(variable, how);
         if (!reaction.empty()) {
             for (const auto* character : targets()) {
                 world.m_reactions.emplace_back(
                     static_cast<std::size_t>(character - world.m_party.characters.data()),
                     std::string(reaction));
+                world.sound("quest");
+            }
+        } else if (how == Change::Set &&
+                   static_cast<data::EvtVariable>(variable) == data::EvtVariable::Experience) {
+            for ([[maybe_unused]] const auto* character : targets()) {
+                world.sound("quest");
             }
         }
         if (characterVariable(variable)) {

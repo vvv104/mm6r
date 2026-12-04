@@ -3618,6 +3618,32 @@ TEST_CASE("World makes the sound an event plays, from its place or the party's")
     CHECK(sounds[1].at->y == 500.0f);
 }
 
+TEST_CASE("World: a character an event changes reacts with the quest's sound") {
+    using mm6r::data::EvtOp;
+    using mm6r::data::EvtVariable;
+    FakeMaps maps;
+    std::vector<std::byte> bytes;
+    addRecord(bytes, 5, 0, EvtOp::Add, {static_cast<int>(EvtVariable::MightBase), 2, 0, 0, 0});
+    addRecord(bytes, 6, 0, EvtOp::Add, {static_cast<int>(EvtVariable::HitPoints), 2, 0, 0, 0});
+    maps.scripts.emplace_back(
+        "oute3", mm6r::game::MapScript{.events = mm6r::data::EvtScript::parse(bytes, "oute3.evt").value(),
+                                       .strings = {}});
+    World world(maps, kTravel);
+    world.setSounds(mm6Ruleset().sounds);
+    REQUIRE(world.enter("oute3.odm", {}).ok());
+    (void)world.takeSounds();
+    world.runEvent(5);
+    const auto reactions = world.takeReactions();
+    REQUIRE_FALSE(reactions.empty());
+    CHECK(std::ranges::all_of(reactions, [](const auto& r) { return r.second == "baseValue"; }));
+    const auto sounds = world.takeSounds();
+    CHECK(sounds.size() == reactions.size());
+    CHECK(std::ranges::all_of(sounds, [](const auto& s) { return s.id == 20001 && !s.at; }));
+    world.runEvent(6); // hit points: neither
+    CHECK(world.takeReactions().empty());
+    CHECK(world.takeSounds().empty());
+}
+
 TEST_CASE("World sounds the decorations with a sound within hearing of the party") {
     FakeMaps maps;
     mm6r::data::BlvDecoration fire;
