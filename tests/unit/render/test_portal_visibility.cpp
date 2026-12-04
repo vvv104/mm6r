@@ -166,6 +166,44 @@ TEST_CASE("visibleSectors sees through a portal the camera stands in") {
     CHECK(seen[3]);
 }
 
+TEST_CASE("facesOnScreen flags the faces turned to the camera within what their sector is seen through") {
+    auto map = rooms();
+    // The east wall of room 3, facing west, and the same wall turned east.
+    const auto wall = [&](std::int32_t nx) {
+        BlvFace face;
+        face.normal = {nx, 0, 0};
+        face.distance = -nx * 3000;
+        face.polygonType = static_cast<std::uint8_t>(mm6r::data::BlvPolygonType::Wall);
+        face.sector = 3;
+        face.vertices = {addVertex(map, 3000, 0, 0), addVertex(map, 3000, 1000, 0),
+                         addVertex(map, 3000, 1000, 500), addVertex(map, 3000, 0, 500)};
+        return addFace(map, face);
+    };
+    const auto facing = wall(-kOne);
+    const auto away = wall(kOne);
+    const std::uint16_t floor2 = 1; // rooms(): the floors of rooms 1 to 4 are faces 0 to 3
+    const std::uint16_t floor4 = 3;
+    const std::uint16_t window = 4; // the portal from room 1 to room 2
+
+    // From room 1 looking east through the window (z 200 to 300): the wall
+    // of room 3 shows in it; the floor of room 2 is below what the window
+    // shows; room 4 is not seen; a portal is no face to show.
+    const auto shown =
+        mm6r::render::facesOnScreen(map, cameraAt({500.0f, 500.0f, 250.0f}, 0.0f), 16.0f / 9.0f, 1);
+    REQUIRE(shown.size() == map.faces.size());
+    CHECK(shown[facing]);
+    CHECK_FALSE(shown[away]);
+    CHECK_FALSE(shown[floor2]);
+    CHECK_FALSE(shown[floor4]);
+    CHECK_FALSE(shown[window]);
+
+    // In room 2 looking north-east, low: its floor shows, and room 4's through its opening.
+    const auto inside =
+        mm6r::render::facesOnScreen(map, cameraAt({1500.0f, 300.0f, 250.0f}, kPi / 4.0f), 16.0f / 9.0f, 2);
+    CHECK(inside[floor2]);
+    CHECK(inside[floor4]);
+}
+
 TEST_CASE("visibleRuns joins the index ranges of flagged sectors") {
     using mm6r::assets::SectorRange;
     using mm6r::render::IndexRun;

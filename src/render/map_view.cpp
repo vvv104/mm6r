@@ -327,9 +327,13 @@ void MapView::refreshOutdoor(const data::OutdoorMapFiles& map) {
 void MapView::update(const Camera& camera, float aspect, float hour, std::span<const Vec3> vertices,
                      const MapViewOptions& options) {
     m_visible.clear(); // every sector
+    m_onScreen.clear();
     m_cameraSector.reset();
     if (m_indoor) {
         m_cameraSector = findSector(*m_indoor, camera.position, vertices);
+        if (m_cameraSector) {
+            m_onScreen = render::facesOnScreen(*m_indoor, camera, aspect, *m_cameraSector, vertices);
+        }
         if (options.culling && m_cameraSector) {
             m_visible = render::visibleSectors(*m_indoor, camera, aspect, *m_cameraSector, vertices);
         }

@@ -82,6 +82,8 @@ constexpr std::array<Vec2, 6> kMapButtons{{{410.0f, 5.0f + kCover},
                                            {410.0f, 180.0f + kCover},
                                            {410.0f, 215.0f + kCover}}};
 constexpr core::Rgba8 kUnseen{.r = 0, .g = 0, .b = 0, .a = 255};
+// The outlines of an indoor map on the page (the exe's black).
+constexpr core::Rgba8 kOutline{.r = 0, .g = 0, .b = 0, .a = 255};
 
 void write(render::Canvas& canvas, const assets::FontAtlas& font, const render::Texture& texture,
            std::string_view text, Vec2 origin, float scale, u32 ink) {
@@ -203,16 +205,27 @@ float MapView::across(int cells) const noexcept {
 
 void MapView::reset(int cells) noexcept {
     zoom = 0;
+    free = false;
     middle = Vec2(static_cast<float>(cells) / 2.0f);
+}
+
+void MapView::centre(Vec2 party) noexcept {
+    zoom = 0;
+    free = true;
+    middle = party;
 }
 
 void MapView::zoomBy(int steps, Vec2 party, int cells) noexcept {
     zoom = std::clamp(zoom + steps, 0, kZooms - 1);
-    middle = zoom == 0 ? Vec2(static_cast<float>(cells) / 2.0f) : party;
+    middle = zoom == 0 && !free ? Vec2(static_cast<float>(cells) / 2.0f) : party;
     scroll({0, 0}, cells);
 }
 
 void MapView::scroll(IVec2 by, int cells) noexcept {
+    if (free) {
+        middle += Vec2(by);
+        return;
+    }
     if (zoom == 0) {
         return;
     }
@@ -410,7 +423,11 @@ std::optional<std::size_t> BookWindow::schoolAt(Vec2 point, const SpellPage& pag
 }
 
 void BookWindow::openMap(const MapPage& page) {
-    m_view.reset(page.rules != nullptr ? page.rules->cells : 0);
+    if (page.indoor != nullptr && page.rules != nullptr) {
+        m_view.centre(gridPoint(page.party, *page.rules));
+    } else {
+        m_view.reset(page.rules != nullptr ? page.rules->cells : 0);
+    }
 }
 
 std::optional<Vec2> BookWindow::mapPlaceAt(Vec2 point, const MapPage& page) const noexcept {
@@ -536,12 +553,51 @@ void BookWindow::drawMap(render::Canvas& canvas, IVec2 viewport, const MapPage& 
     }
     const int fine = static_cast<int>(textScale);
     const int cells = page.rules != nullptr ? page.rules->cells : 0;
+    int outlinesSeen = 0;
+    if (page.seenOutlines != nullptr) {
+        for (const bool seen : *page.seenOutlines) {
+            outlinesSeen += seen ? 1 : 0;
+        }
+    }
     const MapKey key{.picture = page.picture,
                      .explored = page.explored,
                      .changes = page.explored != nullptr ? page.explored->changes() : 0,
                      .zoom = m_view.zoom,
                      .middle = m_view.middle,
-                     .fine = fine};
+                     .fine = fine,
+                     .indoor = page.indoor,
+                     .outlinesSeen = outlinesSeen};
+    if (m_mapKey != key && page.indoor != nullptr) {
+        // Indoors the page shows through; the outlines seen on it in black,
+        // a pixel of the original's wide.
+        const auto side = static_cast<u32>(kMapSide) * static_cast<u32>(fine);
+        core::Image image(side, side);
+        if (page.rules != nullptr && cells > 0 && page.seenOutlines != nullptr) {
+            const auto& map = *page.indoor;
+            const float across = m_view.across(cells);
+            const float perPixel = across / static_cast<float>(side);
+            const Vec2 corner = m_view.middle - Vec2(across / 2.0f);
+            const auto point = [&](std::uint16_t vertex) {
+                if (vertex < page.vertices.size()) {
+                    return page.vertices[vertex];
+                }
+                const auto& v = map.vertices.at(vertex);
+                return Vec3(static_cast<float>(v.x), static_cast<float>(v.y), static_cast<float>(v.z));
+            };
+            const auto onPage = [&](std::uint16_t vertex) {
+                return (gridPoint(point(vertex), *page.rules) - corner) / perPixel;
+            };
+            for (std::size_t i = 0; i < map.outlines.size() && i < page.seenOutlines->size(); ++i) {
+                const auto& outline = map.outlines[i];
+                if ((*page.seenOutlines)[i] && outline.vertex1 < map.vertices.size() &&
+                    outline.vertex2 < map.vertices.size()) {
+                    drawImageLine(image, onPage(outline.vertex1), onPage(outline.vertex2), fine, kOutline);
+                }
+            }
+        }
+        m_map = render::Texture(image, render::Texture::Filter::Linear);
+        m_mapKey = key;
+    }
     if (m_mapKey != key) {
         const auto side = static_cast<u32>(kMapSide) * static_cast<u32>(fine);
         core::Image image(side, side);

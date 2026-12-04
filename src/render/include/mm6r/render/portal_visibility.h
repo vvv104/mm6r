@@ -31,6 +31,15 @@ inline constexpr float kFloorTolerance = 64.0f;
 [[nodiscard]] std::vector<bool> visibleSectors(const data::BlvMap& map, const Camera& camera, float aspect,
                                                std::size_t start, std::span<const Vec3> vertices = {});
 
+// Faces of the map on screen from `camera` (in sector `start`): flags
+// indexed by face. A face is on screen when it is no portal, faces the
+// camera, and of a sector seen (visibleSectors) some of it is within the
+// screen rectangle that sector is seen through: what the exe draws and marks
+// seen for the map (FUN_00437220 reads the mark). `aspect` and `vertices` as
+// for visibleSectors.
+[[nodiscard]] std::vector<bool> facesOnScreen(const data::BlvMap& map, const Camera& camera, float aspect,
+                                              std::size_t start, std::span<const Vec3> vertices = {});
+
 // A run of consecutive indices to draw.
 struct IndexRun {
     u32 first = 0;

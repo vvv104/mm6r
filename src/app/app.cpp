@@ -10,6 +10,7 @@
 #include "mm6r/audio/sound_bank.h"
 #include "mm6r/core/log.h"
 #include "mm6r/data/ddm.h"
+#include "mm6r/data/dlv.h"
 #include "mm6r/data/lod_archive.h"
 #include "mm6r/data/lod_entry.h"
 #include "mm6r/data/party_save.h"
@@ -338,12 +339,27 @@ int run(int argc, char** argv) {
         game.value()->setNotes(
             std::set<std::int32_t>(saved.value().questBits.begin(), saved.value().questBits.end()),
             std::set<std::int32_t>(saved.value().autonotes.begin(), saved.value().autonotes.end()));
-        // What the party has seen of each outdoor map: the header of its *.ddm in the save.
+        // What the party has seen of each map: the header of its *.ddm or *.dlv in the save.
         for (const auto& entry : save.value().entries()) {
             std::string name = entry.name;
             std::ranges::transform(name, name.begin(), [](char c) {
                 return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c;
             });
+            if (name.ends_with(".dlv")) {
+                // What the party has seen of an indoor map: the header of its *.dlv.
+                const auto unpacked = data::unpackMapEntry(save.value().data(entry), name);
+                std::array<std::byte, 883> header{};
+                if (!unpacked || unpacked.value().size() < header.size()) {
+                    core::logger("app")->warn("{}: {} has no outlines seen", args.party.generic_string(),
+                                              name);
+                    continue;
+                }
+                std::ranges::copy_n(unpacked.value().begin(), static_cast<std::ptrdiff_t>(header.size()),
+                                    header.begin());
+                game.value()->setSeenOutlines(name.substr(0, name.size() - 4) + ".blv",
+                                              data::dlvSeenOutlines(header));
+                continue;
+            }
             if (!name.ends_with(".ddm")) {
                 continue;
             }

@@ -17,7 +17,8 @@ namespace mm6r::data {
 // map's BLV, which gives the door count and the door data size. Layout,
 // verified on the initial states of all 52 MM6 maps (03-data-formats.md):
 //
-//   header, 883 bytes (zero in every initial state)
+//   header, 883 bytes (zero in every initial state; in a save 8 bytes,
+//     then which outlines of the BLV the party has seen: dlvSeenOutlines)
 //   u32 count, monsters, 548 bytes each: +0 char[32] name, +0x28 i16 hit
 //     points (read from the exe), +0x34 u8 monster
 //     kind (1-based id in dmonlist.bin), +0x78 u16 radius, height, speed,
@@ -110,6 +111,12 @@ struct DlvMap {
     std::array<std::byte, 200> eventVariables{};
     std::array<std::byte, 56> time{};
 };
+
+// Which outlines of the map's BLV (BlvMap::outlines, by index) the party
+// has seen, as a save keeps it in the header of the map's *.dlv (read from
+// the exe): bits from byte 8 on, the high bit first, kDlvOutlineBits of them.
+inline constexpr std::size_t kDlvOutlineBits = 875 * 8;
+[[nodiscard]] std::vector<bool> dlvSeenOutlines(const std::array<std::byte, 883>& header);
 
 // The vertices of `geometry` as the map starts: the doors that start open
 // (state 2 in `state`) moved by direction x move length from their offsets

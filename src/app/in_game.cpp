@@ -787,8 +787,8 @@ void InGame::drawParty(IVec2 viewport) {
             {"hud.map", name ? std::string(*name) : m_world.mapFile()},
             {"hud.hint", m_hint},
             {"hud.message", m_messageSeconds > 0.0f ? m_message : std::string()},
-            // Whether the map is shown, and its buttons with it: outdoors for now.
-            {"hud.minimap", m_minimap && m_world.outdoor() != nullptr ? "1" : ""},
+            // Whether the map is shown, and its buttons with it.
+            {"hud.minimap", m_minimap ? "1" : ""},
             // Whether the party is out in the world (the spellbook's button
             // with it) and the menu's buttons are shown.
             {"hud.outside", "1"},
@@ -2297,9 +2297,7 @@ bool InGame::runCommand(std::string_view command) {
     } else if (command == "ui.notes") {
         openBook(BookPage::Notes);
     } else if (command == "ui.map") {
-        if (m_world.outdoor() != nullptr) { // outdoors for now
-            openBook(BookPage::Map);
-        }
+        openBook(BookPage::Map);
     } else if (command == "ui.calendar") {
         openBook(BookPage::Time);
     } else if (command == "ui.rest") {
@@ -3011,7 +3009,7 @@ bool InGame::handleBook(const platform::Event& event) {
         openBook(BookPage::Notes);
         return true;
     }
-    if (keys.mapBook.pressedBy(event) && m_world.outdoor() != nullptr) {
+    if (keys.mapBook.pressedBy(event)) {
         openBook(BookPage::Map);
         return true;
     }
@@ -3121,7 +3119,10 @@ BookWindow::MapPage InGame::mapPage() const {
             .rules = &m_exploration,
             .party = m_world.party().position,
             .yaw = m_world.party().yaw,
-            .arrowScale = kArrowScale};
+            .arrowScale = kArrowScale,
+            .indoor = m_world.indoor() != nullptr ? &m_world.indoor()->geometry : nullptr,
+            .vertices = m_world.doors() != nullptr ? m_world.doors()->vertices() : std::span<const Vec3>{},
+            .seenOutlines = m_world.indoor() != nullptr ? m_world.seenOutlines(file) : nullptr};
 }
 
 bool InGame::handleCharacterWindow(const platform::Event& event) {
@@ -5479,7 +5480,7 @@ bool InGame::handleEvent(const platform::Event& event) {
             return true;
         }
         if (event.type == Type::MouseDown && event.button == platform::MouseButton::Left && m_minimap &&
-            m_minimap->contains(m_pointer) && m_world.outdoor() != nullptr && m_book) {
+            m_minimap->contains(m_pointer) && m_book) {
             openBook(BookPage::Map);
             m_controls.release(event);
             return true;
@@ -5509,8 +5510,8 @@ bool InGame::handleEvent(const platform::Event& event) {
             m_controls.release(event);
             return true;
         }
-        // The book of the map: outdoors for now.
-        if (m_controls.keys().mapBook.pressedBy(event) && m_world.outdoor() != nullptr) {
+        // The book of the map.
+        if (m_controls.keys().mapBook.pressedBy(event)) {
             openBook(BookPage::Map);
             m_controls.release(event);
             return true;
@@ -6083,6 +6084,10 @@ core::Result<void> InGame::update(float seconds) {
     }
     mark("ground");
     m_view->update(m_camera, m_aspect, m_world.clock().hour(), vertices, m_options);
+    // What is on screen of an indoor map is seen for its map (the exe's).
+    if (!m_view->facesOnScreen().empty()) {
+        m_world.seeFaces(m_view->facesOnScreen());
+    }
     mark("view");
     return {};
 }
@@ -6259,15 +6264,25 @@ void InGame::draw(IVec2 viewport, IVec2 origin) {
         if (!worldDrawn) {
             m_view->draw(m_camera, viewport, m_mapSeconds, m_world.clock().hour(), m_options);
         }
-        // The map at the top right, under the gold; outdoors only for now.
-        if (m_minimap && m_world.outdoor() != nullptr && !windowOverWorld()) {
+        // The map at the top right, under the gold; outdoors and in.
+        if (m_minimap && !windowOverWorld() &&
+            (m_world.outdoor() != nullptr || m_world.indoor() != nullptr)) {
             constexpr float kRadius = 56.0f;
             constexpr float kMargin = 6.0f;
             const float scale = static_cast<float>(viewport.y) / kFrameHeight;
             const Vec2 centre(static_cast<float>(viewport.x) - ((kRadius + kMargin) * scale),
                               (kRadius + kMargin) * scale);
-            m_minimap->draw(*m_canvas, m_world.mapFile(), m_world.party().position, m_world.party().yaw,
-                            centre, kRadius * scale, arrowPixels(kArrowScale, scale));
+            const auto& party = m_world.party();
+            if (const auto* map = m_world.indoor()) {
+                const std::span<const Vec3> vertices =
+                    m_world.doors() != nullptr ? m_world.doors()->vertices() : std::span<const Vec3>{};
+                m_minimap->drawIndoor(*m_canvas, map->geometry, vertices,
+                                      m_world.seenOutlines(m_world.mapFile()), party.position, party.yaw,
+                                      centre, kRadius * scale, arrowPixels(kArrowScale, scale));
+            } else {
+                m_minimap->draw(*m_canvas, m_world.mapFile(), party.position, party.yaw, centre,
+                                kRadius * scale, arrowPixels(kArrowScale, scale));
+            }
         }
         // The clock at the top left, as large as the map; outdoors and in;
         // over the rest window too, its hands running as the time passes.

@@ -2875,6 +2875,44 @@ TEST_CASE("World sees the outdoor map about the party with every step") {
     CHECK(world.explored("outd3.odm") != nullptr);
 }
 
+TEST_CASE("World: indoors an outline is seen once one of its faces is on screen, of faces not invisible" *
+          doctest::skip(!mm6r::test::hasData())) {
+    const auto maps = mm6r::game::LodMapSource::open(*mm6r::test::dataPath());
+    REQUIRE(maps.ok());
+    World world(maps.value(), kTravel);
+    REQUIRE(world.enterAtStart("d02.blv").ok());
+    CHECK(world.seenOutlines("d02.blv") == nullptr);
+    const auto& geometry = world.indoor()->geometry;
+    REQUIRE_FALSE(geometry.outlines.empty());
+    std::optional<std::size_t> plain;
+    std::optional<std::size_t> veiled;
+    for (std::size_t i = 0; i < geometry.outlines.size(); ++i) {
+        const auto& outline = geometry.outlines[i];
+        const bool invisible =
+            geometry.faces[outline.face1].invisible() || geometry.faces[outline.face2].invisible();
+        (invisible ? veiled : plain) = (invisible ? veiled : plain).value_or(i);
+    }
+    REQUIRE(plain);
+    REQUIRE(veiled);
+    std::vector<bool> onScreen(geometry.faces.size(), false);
+    world.seeFaces(onScreen);
+    CHECK(world.seenOutlines("d02.blv") == nullptr); // nothing on screen, nothing seen
+    onScreen[geometry.outlines[*plain].face2] = true;
+    onScreen[geometry.outlines[*veiled].face1] = true;
+    onScreen[geometry.outlines[*veiled].face2] = true;
+    world.seeFaces(onScreen);
+    const auto* seen = world.seenOutlines("d02.blv");
+    REQUIRE(seen != nullptr);
+    REQUIRE(seen->size() == geometry.outlines.size());
+    CHECK((*seen)[*plain]);
+    CHECK_FALSE((*seen)[*veiled]);
+    // Seen it stays.
+    world.seeFaces(std::vector<bool>(geometry.faces.size(), false));
+    CHECK((*world.seenOutlines("d02.blv"))[*plain]);
+    world.setSeenOutlines("d03.blv", {true});
+    CHECK(world.seenOutlines("d03.blv") != nullptr);
+}
+
 TEST_CASE("World names every building under a place of the map, and the houses the party has been in") {
     using mm6r::data::EvtOp;
     using mm6r::data::EvtVariable;

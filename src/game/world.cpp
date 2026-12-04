@@ -4379,6 +4379,38 @@ const ExploredMap* World::explored(std::string_view file) const {
     return found != m_explored.end() ? &found->second : nullptr;
 }
 
+const std::vector<bool>* World::seenOutlines(std::string_view file) const {
+    const auto found = m_seenOutlines.find(file);
+    return found != m_seenOutlines.end() ? &found->second : nullptr;
+}
+
+void World::seeFaces(const std::vector<bool>& onScreen) {
+    const auto* map = indoor();
+    if (map == nullptr) {
+        return;
+    }
+    const auto& geometry = map->geometry;
+    const auto shown = [&](std::uint16_t face) { return face < onScreen.size() && onScreen[face]; };
+    const auto hidden = [&](std::uint16_t face) {
+        return face >= geometry.faces.size() || geometry.faces[face].invisible();
+    };
+    std::vector<bool>* seen = nullptr;
+    for (std::size_t i = 0; i < geometry.outlines.size(); ++i) {
+        const auto& outline = geometry.outlines[i];
+        if (hidden(outline.face1) || hidden(outline.face2) ||
+            (!shown(outline.face1) && !shown(outline.face2))) {
+            continue;
+        }
+        if (seen == nullptr) {
+            seen = &m_seenOutlines[m_file];
+            if (seen->size() < geometry.outlines.size()) {
+                seen->resize(geometry.outlines.size(), false);
+            }
+        }
+        (*seen)[i] = true;
+    }
+}
+
 bool World::throwItem(const rules::CharacterItem& item, Vec3 eye, float yaw) {
     const auto* kind = m_maps->items().find(item.number);
     if (kind == nullptr || m_maps->objects().byId(kind->sprite) == nullptr) {

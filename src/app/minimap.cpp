@@ -26,7 +26,55 @@ constexpr std::string_view kRim = "map_ring.png";
 // Off the map: dark, until the maps around are shown (the edges of maps joined).
 constexpr core::Rgba8 kBeyond{.r = 12, .g = 14, .b = 22, .a = 255};
 
+// The indoor map's background.
+constexpr std::string_view kIndoorBack = "MAPBACK";
+// The exe's indoor scales: 2^8 to 2^12 sixty-fourth-thousandths of a pixel a
+// unit, over the 128 pixels across of the original's widest view.
+constexpr float kOriginalAcross = 128.0f;
+constexpr float kFixed = 65536.0f;
+constexpr int kNearestScale = 12;
+
 } // namespace
+
+void drawImageLine(core::Image& image, Vec2 a, Vec2 b, int width, core::Rgba8 colour) {
+    const float length = std::max(std::abs(b.x - a.x), std::abs(b.y - a.y));
+    const int steps = std::max(1, static_cast<int>(std::ceil(length)));
+    const auto w = static_cast<int>(image.width());
+    const auto h = static_cast<int>(image.height());
+    // Off the image altogether: nothing.
+    if ((a.x < 0.0f && b.x < 0.0f) || (a.y < 0.0f && b.y < 0.0f) ||
+        (a.x >= static_cast<float>(w) && b.x >= static_cast<float>(w)) ||
+        (a.y >= static_cast<float>(h) && b.y >= static_cast<float>(h))) {
+        return;
+    }
+    const int low = -(width - 1) / 2;
+    for (int i = 0; i <= steps; ++i) {
+        const Vec2 p = a + ((b - a) * (static_cast<float>(i) / static_cast<float>(steps)));
+        const int x0 = static_cast<int>(std::floor(p.x)) + low;
+        const int y0 = static_cast<int>(std::floor(p.y)) + low;
+        for (int y = y0; y < y0 + width; ++y) {
+            for (int x = x0; x < x0 + width; ++x) {
+                if (x >= 0 && y >= 0 && x < w && y < h) {
+                    image.at(static_cast<u32>(x), static_cast<u32>(y)) = colour;
+                }
+            }
+        }
+    }
+}
+
+u8 outlineGrey(float height) noexcept {
+    // The exe's table: 101 greys of 5 bits a channel, from 12 at 800 units
+    // off to 25 at the party's height, a step every 8 of its entries.
+    constexpr int kSteps = 100;
+    const int off = std::min(kSteps, static_cast<int>(std::abs(height)) / 8);
+    const int level = 12 + ((kSteps - off + 4) / 8);
+    return static_cast<u8>(level * 255 / 31);
+}
+
+float indoorUnitsAcross(int zoom) noexcept {
+    const int scale = kNearestScale - std::clamp(zoom, 0, kIndoorZooms - 1);
+    return kOriginalAcross * kFixed / static_cast<float>(1 << scale);
+}
 
 Vec2 overviewPixel(Vec3 position) noexcept {
     return {(position.x + kHalfWorld) / kUnitsPerPixel, (kHalfWorld - position.y) / kUnitsPerPixel};
@@ -73,6 +121,10 @@ int Minimap::window() const noexcept {
 }
 
 void Minimap::zoom(int steps) noexcept {
+    if (m_indoor) {
+        m_indoorZoom = std::clamp(m_indoorZoom - steps, 0, kIndoorZooms - 1);
+        return;
+    }
     const auto last = static_cast<int>(m_windows.size()) - 1;
     // In: fewer pixels of the picture across.
     m_zoom = static_cast<std::size_t>(std::clamp(static_cast<int>(m_zoom) - steps, 0, last));
@@ -96,6 +148,8 @@ void Minimap::draw(render::Canvas& canvas, std::string_view mapFile, Vec3 positi
                    float radius, float arrowPixel) {
     m_centre = centre;
     m_radius = radius;
+    m_indoor = false;
+    m_indoorCutAt.reset();
     // The picture is named as the map without its extension.
     const auto name = std::string(mapFile.substr(0, mapFile.find('.')));
     if (name != m_map) {
@@ -133,6 +187,82 @@ void Minimap::draw(render::Canvas& canvas, std::string_view mapFile, Vec3 positi
         m_view = render::Texture(cut, render::Texture::Filter::Linear);
         m_cutAt = at;
     }
+    present(canvas, yaw, centre, radius, arrowPixel);
+}
+
+void Minimap::drawIndoor(render::Canvas& canvas, const data::BlvMap& map, std::span<const Vec3> vertices,
+                         const std::vector<bool>* seen, Vec3 position, float yaw, Vec2 centre, float radius,
+                         float arrowPixel) {
+    m_centre = centre;
+    m_radius = radius;
+    if (!m_indoor) {
+        m_indoor = true;
+        m_cutAt.reset();
+        m_map.clear();
+        m_indoorCutAt.reset();
+    }
+    if (!m_backLoaded) {
+        if (auto image = m_catalog->icon(kIndoorBack)) {
+            const auto& back = image.value();
+            m_back = core::Image(kCut, kCut);
+            for (u32 y = 0; y < kCut; ++y) {
+                for (u32 x = 0; x < kCut; ++x) {
+                    m_back.at(x, y) = back.at(x * back.width() / kCut, y * back.height() / kCut);
+                }
+            }
+        }
+        m_backLoaded = true;
+    }
+    const float across = indoorUnitsAcross(m_indoorZoom);
+    const float unitsPerPixel = across / kCut;
+    int seenCount = 0;
+    if (seen != nullptr) {
+        for (const bool outline : *seen) {
+            seenCount += outline ? 1 : 0;
+        }
+    }
+    const std::array<int, 5> at{static_cast<int>(std::floor(position.x / unitsPerPixel)),
+                                static_cast<int>(std::floor(position.y / unitsPerPixel)), m_indoorZoom,
+                                static_cast<int>(std::floor(position.z / 8.0f)), seenCount};
+    if (m_indoorCutAt != at || m_indoorMap != &map) {
+        core::Image cut = m_back.empty() ? core::Image(kCut, kCut) : m_back;
+        const auto point = [&](std::uint16_t vertex) {
+            if (vertex < vertices.size()) {
+                return vertices[vertex];
+            }
+            const auto& v = map.vertices.at(vertex);
+            return Vec3(static_cast<float>(v.x), static_cast<float>(v.y), static_cast<float>(v.z));
+        };
+        // A line a pixel of the original's wide.
+        const int width = std::max(1, static_cast<int>(std::lround(kCut / kOriginalAcross)));
+        const Vec2 middle(static_cast<float>(kCut) / 2.0f);
+        const auto onCut = [&](Vec3 p) {
+            return middle + (Vec2(p.x - position.x, position.y - p.y) / unitsPerPixel);
+        };
+        for (std::size_t i = 0; seen != nullptr && i < map.outlines.size() && i < seen->size(); ++i) {
+            const auto& outline = map.outlines[i];
+            if (!(*seen)[i] || outline.vertex1 >= map.vertices.size() ||
+                outline.vertex2 >= map.vertices.size()) {
+                continue;
+            }
+            const Vec3 a = point(outline.vertex1);
+            const Vec3 b = point(outline.vertex2);
+            const u8 grey = outlineGrey(((a.z + b.z) / 2.0f) - position.z);
+            drawImageLine(cut, onCut(a), onCut(b), width, {.r = grey, .g = grey, .b = grey, .a = 255});
+        }
+        for (u32 y = 0; y < kCut; ++y) {
+            for (u32 x = 0; x < kCut; ++x) {
+                cut.at(x, y).a = m_mask[(static_cast<std::size_t>(y) * kCut) + x];
+            }
+        }
+        m_view = render::Texture(cut, render::Texture::Filter::Linear);
+        m_indoorCutAt = at;
+        m_indoorMap = &map;
+    }
+    present(canvas, yaw, centre, radius, arrowPixel);
+}
+
+void Minimap::present(render::Canvas& canvas, float yaw, Vec2 centre, float radius, float arrowPixel) {
     const Vec2 corner = centre - Vec2(radius);
     const std::array<render::Canvas::Quad, 1> view{{{.position = corner, .size = Vec2(2.0f * radius)}}};
     canvas.draw(m_view, view);

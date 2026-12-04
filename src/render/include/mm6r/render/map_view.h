@@ -112,6 +112,9 @@ public:
     // draw (empty: every sector).
     [[nodiscard]] std::optional<std::size_t> cameraSector() const noexcept { return m_cameraSector; }
     [[nodiscard]] const std::vector<bool>& visibleSectors() const noexcept { return m_visible; }
+    // Of the last update indoors, the faces on screen (facesOnScreen); empty
+    // outdoors or with the camera in no sector.
+    [[nodiscard]] const std::vector<bool>& facesOnScreen() const noexcept { return m_onScreen; }
 
     [[nodiscard]] std::size_t batchCount() const { return m_scene->batchCount(); }
     [[nodiscard]] std::size_t triangleCount() const { return m_scene->triangleCount(); }
@@ -170,6 +173,7 @@ private:
     std::vector<assets::PointLight> m_nearLights;
     std::optional<std::size_t> m_cameraSector;
     std::vector<bool> m_visible;
+    std::vector<bool> m_onScreen;
 };
 
 // A MapView made a part at a time (a texture decoded, the textures sent to

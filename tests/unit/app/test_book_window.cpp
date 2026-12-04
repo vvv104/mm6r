@@ -26,6 +26,25 @@ TEST_CASE("gridPoint puts the party where the original's book of the map draws i
     CHECK(mm6r::app::gridPoint(Vec3(0.0f), kRules) == Vec2(44.0f, 44.0f));
 }
 
+TEST_CASE("MapView indoors opens at the widest about the party, zooms about it and scrolls freely") {
+    MapView view;
+    view.centre({70.0f, 20.0f});
+    CHECK(view.free);
+    CHECK(view.zoom == 0);
+    CHECK(view.middle == Vec2(70.0f, 20.0f));
+    view.scroll({1, -1}, 88); // at the widest too
+    CHECK(view.middle == Vec2(71.0f, 19.0f));
+    view.zoomBy(1, {80.0f, 85.0f}, 88);
+    CHECK(view.zoom == 1);
+    CHECK(view.middle == Vec2(80.0f, 85.0f)); // off the grid's edge as it is
+    view.zoomBy(-1, {60.0f, 30.0f}, 88);
+    CHECK(view.zoom == 0);
+    CHECK(view.middle == Vec2(60.0f, 30.0f)); // the widest about the party too
+    view.reset(88);
+    CHECK_FALSE(view.free);
+    CHECK(view.middle == Vec2(44.0f));
+}
+
 TEST_CASE("MapView zooms to the party and scrolls by a cell, on the grid") {
     MapView view;
     view.reset(88);

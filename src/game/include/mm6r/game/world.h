@@ -176,6 +176,17 @@ public:
     [[nodiscard]] const ExploredMap* explored(std::string_view file) const;
     // What a save says the party has seen of `file`.
     void setExplored(std::string file, ExploredMap map) { m_explored[std::move(file)] = std::move(map); }
+    // Which outlines of the indoor map `file` (BlvMap::outlines, by index)
+    // the party has seen; null if none yet.
+    [[nodiscard]] const std::vector<bool>* seenOutlines(std::string_view file) const;
+    // What a save says the party has seen of the indoor map `file`.
+    void setSeenOutlines(std::string file, std::vector<bool> seen) {
+        m_seenOutlines[std::move(file)] = std::move(seen);
+    }
+    // Marks seen the outlines of the current indoor map one of whose two
+    // faces is on screen (`onScreen`, by face: render::facesOnScreen), of
+    // those whose faces are both not invisible (the exe's, FUN_00437220).
+    void seeFaces(const std::vector<bool>& onScreen);
 
     // Lower-case file name of the current map; empty before the first enter.
     [[nodiscard]] const std::string& mapFile() const noexcept { return m_file; }
@@ -1043,9 +1054,10 @@ private:
     // highest corners), made as the map loads: a ray that misses it meets
     // none of its faces.
     std::vector<std::pair<Vec3, Vec3>> m_modelBoxes;
-    std::map<std::string, ExploredMap, std::less<>> m_explored; // by map file
-    std::uint32_t m_loads = 0;                                  // mapLoads
-    bool m_loading = false;                                     // in load: events do not move the party
+    std::map<std::string, ExploredMap, std::less<>> m_explored;           // by map file
+    std::map<std::string, std::vector<bool>, std::less<>> m_seenOutlines; // by indoor map file
+    std::uint32_t m_loads = 0;                                            // mapLoads
+    bool m_loading = false; // in load: events do not move the party
     // Where an event moves the party once it is over (MoveToMap): a map's
     // file, empty for the current one.
     struct Move {

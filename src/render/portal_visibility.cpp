@@ -124,6 +124,60 @@ bool standsIn(const data::BlvMap& map, std::span<const Vec3> vertices, const dat
            glm::all(glm::lessThanEqual(eye, high + margin));
 }
 
+// The screen rectangle each sector is seen through from `camera` in sector
+// `start` (empty: not seen); the whole screen for `start`.
+std::vector<Rect> reachedRects(const data::BlvMap& map, const Camera& camera, float aspect, std::size_t start,
+                               std::span<const Vec3> vertices) {
+    std::vector<Rect> reached(map.sectors.size(), Rect{.min = glm::vec2(1.0f), .max = glm::vec2(-1.0f)});
+    if (start >= map.sectors.size()) {
+        return reached;
+    }
+    const glm::mat4 viewProjection = camera.projection(aspect, true) * camera.view();
+    // A sector is looked through again only when it is reached with a wider
+    // rectangle than before.
+    std::deque<std::pair<std::size_t, Rect>> queue{{start, Rect{}}};
+    reached[start] = Rect{};
+
+    // Bounded in case rectangles keep widening by tiny steps.
+    std::size_t budget = 64 * map.sectors.size();
+    std::vector<glm::vec4> clip;
+    while (!queue.empty() && budget-- > 0) {
+        const auto [sector, rect] = queue.front();
+        queue.pop_front();
+        for (const auto id : map.sectors[sector].portals) {
+            if (id >= map.faces.size()) {
+                continue;
+            }
+            const auto& portal = map.faces[id];
+            if (portal.vertices.size() < 3) {
+                continue;
+            }
+            const auto other =
+                static_cast<std::size_t>(portal.sector == sector ? portal.backSector : portal.sector);
+            if (other == sector || other >= map.sectors.size()) {
+                continue;
+            }
+            Rect through = rect;
+            if (!standsIn(map, vertices, portal, camera.position, 2.0f * camera.nearPlane)) {
+                clip.clear();
+                for (const auto vertex : portal.vertices) {
+                    clip.push_back(viewProjection * glm::vec4(position(map, vertices, vertex), 1.0f));
+                }
+                through = intersect(rect, screenRect(clip, camera.nearPlane));
+            }
+            if (through.empty()) {
+                continue;
+            }
+            if (!reached[other].empty() && reached[other].contains(through)) {
+                continue;
+            }
+            reached[other] = reached[other].empty() ? through : unite(reached[other], through);
+            queue.emplace_back(other, reached[other]);
+        }
+    }
+    return reached;
+}
+
 } // namespace
 
 std::optional<std::size_t> findSector(const data::BlvMap& map, Vec3 point, std::span<const Vec3> vertices) {
@@ -160,57 +214,49 @@ std::optional<std::size_t> findSector(const data::BlvMap& map, Vec3 point, std::
 
 std::vector<bool> visibleSectors(const data::BlvMap& map, const Camera& camera, float aspect,
                                  std::size_t start, std::span<const Vec3> vertices) {
+    const auto reached = reachedRects(map, camera, aspect, start, vertices);
     std::vector<bool> seen(map.sectors.size(), false);
-    if (start >= map.sectors.size()) {
-        return seen;
-    }
-    const glm::mat4 viewProjection = camera.projection(aspect, true) * camera.view();
-    // The screen rectangle each sector has been reached with so far; a sector
-    // is looked through again only when it is reached with a wider one.
-    std::vector<Rect> reached(map.sectors.size(), Rect{.min = glm::vec2(1.0f), .max = glm::vec2(-1.0f)});
-    std::deque<std::pair<std::size_t, Rect>> queue{{start, Rect{}}};
-    reached[start] = Rect{};
-    seen[start] = true;
-
-    // Bounded in case rectangles keep widening by tiny steps.
-    std::size_t budget = 64 * map.sectors.size();
-    std::vector<glm::vec4> clip;
-    while (!queue.empty() && budget-- > 0) {
-        const auto [sector, rect] = queue.front();
-        queue.pop_front();
-        for (const auto id : map.sectors[sector].portals) {
-            if (id >= map.faces.size()) {
-                continue;
-            }
-            const auto& portal = map.faces[id];
-            if (portal.vertices.size() < 3) {
-                continue;
-            }
-            const auto other =
-                static_cast<std::size_t>(portal.sector == sector ? portal.backSector : portal.sector);
-            if (other == sector || other >= map.sectors.size()) {
-                continue;
-            }
-            Rect through = rect;
-            if (!standsIn(map, vertices, portal, camera.position, 2.0f * camera.nearPlane)) {
-                clip.clear();
-                for (const auto vertex : portal.vertices) {
-                    clip.push_back(viewProjection * glm::vec4(position(map, vertices, vertex), 1.0f));
-                }
-                through = intersect(rect, screenRect(clip, camera.nearPlane));
-            }
-            if (through.empty()) {
-                continue;
-            }
-            seen[other] = true;
-            if (!reached[other].empty() && reached[other].contains(through)) {
-                continue;
-            }
-            reached[other] = reached[other].empty() ? through : unite(reached[other], through);
-            queue.emplace_back(other, reached[other]);
-        }
+    for (std::size_t s = 0; s < reached.size(); ++s) {
+        seen[s] = !reached[s].empty();
     }
     return seen;
+}
+
+std::vector<bool> facesOnScreen(const data::BlvMap& map, const Camera& camera, float aspect,
+                                std::size_t start, std::span<const Vec3> vertices) {
+    const auto reached = reachedRects(map, camera, aspect, start, vertices);
+    const glm::mat4 viewProjection = camera.projection(aspect, true) * camera.view();
+    const Vec3 eye = camera.position;
+    std::vector<bool> shown(map.faces.size(), false);
+    std::vector<glm::vec4> clip;
+    for (std::size_t f = 0; f < map.faces.size(); ++f) {
+        const auto& face = map.faces[f];
+        if (face.portal() || face.vertices.size() < 3) {
+            continue;
+        }
+        const float side = (static_cast<float>(face.normal[0]) * eye.x) +
+                           (static_cast<float>(face.normal[1]) * eye.y) +
+                           (static_cast<float>(face.normal[2]) * eye.z) + static_cast<float>(face.distance);
+        if (side <= 0.0f) {
+            continue;
+        }
+        Rect through{.min = glm::vec2(1.0f), .max = glm::vec2(-1.0f)};
+        for (const auto sector :
+             {static_cast<std::size_t>(face.sector), static_cast<std::size_t>(face.backSector)}) {
+            if (sector < reached.size() && !reached[sector].empty()) {
+                through = through.empty() ? reached[sector] : unite(through, reached[sector]);
+            }
+        }
+        if (through.empty()) {
+            continue;
+        }
+        clip.clear();
+        for (const auto vertex : face.vertices) {
+            clip.push_back(viewProjection * glm::vec4(position(map, vertices, vertex), 1.0f));
+        }
+        shown[f] = !intersect(through, screenRect(clip, camera.nearPlane)).empty();
+    }
+    return shown;
 }
 
 std::vector<IndexRun> visibleRuns(std::span<const assets::SectorRange> ranges,

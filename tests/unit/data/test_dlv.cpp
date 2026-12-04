@@ -16,6 +16,25 @@ using mm6r::data::DlvDoor;
 using mm6r::data::DlvMap;
 using mm6r::data::parseDlv;
 
+TEST_CASE("dlvSeenOutlines reads the outlines seen from byte 8 of the header, high bit first") {
+    std::array<std::byte, 883> header{};
+    header[0] = std::byte{0xFF};   // not outlines
+    header[8] = std::byte{0x80};   // outline 0
+    header[9] = std::byte{0x01};   // outline 15
+    header[882] = std::byte{0x01}; // the last
+    const auto seen = mm6r::data::dlvSeenOutlines(header);
+    REQUIRE(seen.size() == 7000);
+    CHECK(seen[0]);
+    CHECK_FALSE(seen[1]);
+    CHECK(seen[15]);
+    CHECK(seen[6999]);
+    std::size_t set = 0;
+    for (const bool outline : seen) {
+        set += outline ? 1 : 0;
+    }
+    CHECK(set == 3);
+}
+
 namespace {
 
 // Geometry the state refers to: 4 vertices, 2 faces, 2 sectors, 2 doors.

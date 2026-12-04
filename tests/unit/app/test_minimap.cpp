@@ -34,3 +34,23 @@ TEST_CASE("widestWindow keeps the minimap on the map's picture at the edge the p
     CHECK(mm6r::app::widestWindow(22528.0f) == 160);
     CHECK(mm6r::app::widestWindow(0.0f) == 512);
 }
+
+TEST_CASE("outlineGrey is the exe's grey of an indoor outline by how far it is above or below the party") {
+    using mm6r::app::outlineGrey;
+    CHECK(outlineGrey(0.0f) == 205);    // 25 of 31
+    CHECK(outlineGrey(-7.0f) == 205);   // the same step
+    CHECK(outlineGrey(800.0f) == 98);   // 12 of 31
+    CHECK(outlineGrey(-5000.0f) == 98); // no darker
+    CHECK(outlineGrey(32.0f) == 197);   // 4 steps off: 24 of 31
+    for (int height = 0; height < 900; height += 8) {
+        CHECK(outlineGrey(static_cast<float>(height + 8)) <= outlineGrey(static_cast<float>(height)));
+    }
+}
+
+TEST_CASE("indoorUnitsAcross is twice as far each zoom out, the exe's 1/64 a unit at the first") {
+    using mm6r::app::indoorUnitsAcross;
+    CHECK(indoorUnitsAcross(0) == doctest::Approx(2048.0f));
+    CHECK(indoorUnitsAcross(mm6r::app::kFirstIndoorZoom) == doctest::Approx(8192.0f));
+    CHECK(indoorUnitsAcross(mm6r::app::kIndoorZooms - 1) == doctest::Approx(32768.0f));
+    CHECK(indoorUnitsAcross(99) == doctest::Approx(32768.0f));
+}

@@ -5,6 +5,7 @@
 #include "mm6r/assets/font_atlas.h"
 #include "mm6r/core/image.h"
 #include "mm6r/core/types.h"
+#include "mm6r/data/blv.h"
 #include "mm6r/game/exploration.h"
 #include "mm6r/render/canvas.h"
 #include "mm6r/render/texture.h"
@@ -16,6 +17,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -41,14 +43,20 @@ namespace mm6r::app {
 // The view of the book of the map (06), as measured in the original: at its
 // widest (zoom 0) the whole grid; each zoom in twice as near, to the third,
 // the party in the middle; the scroll moves it by a cell, but not at the
-// widest; it stays on the grid.
+// widest; it stays on the grid. Indoors (`free`; measured: the exe's scales
+// the same, the middle where the party is) it opens at the widest with the
+// party in the middle, zooms about the party and scrolls at any zoom, off
+// the grid too.
 struct MapView {
     static constexpr int kZooms = 3;
     int zoom = 0;
     Vec2 middle{0.0f}; // the grid's point in the middle of the view, in cells
+    bool free = false;
 
     // The widest, the middle of a grid of `cells`.
     void reset(int cells) noexcept;
+    // The widest, free, the party (a point of the grid) in the middle.
+    void centre(Vec2 party) noexcept;
     // Zooms in (positive) or out within the zooms, the middle at `party`.
     void zoomBy(int steps, Vec2 party, int cells) noexcept;
     // Moves the middle by `by` cells (x east, y south).
@@ -98,6 +106,12 @@ public:
         float yaw = 0.0f;
         // The original's pixels a pixel of the party's arrow (arrowPixels).
         float arrowScale = 1.0f;
+        // Indoors: the map whose outlines the party has seen (`seenOutlines`,
+        // by outline), their ends where `vertices` has them; drawn black on
+        // the page, no picture (read from the exe, FUN_00437e50).
+        const data::BlvMap* indoor = nullptr;
+        std::span<const Vec3> vertices;
+        const std::vector<bool>* seenOutlines = nullptr;
     };
     // The page's buttons, as the original's: the zooms (ZOOM+, ZOOM-) and the
     // scroll (tabN, tabS, tabW, tabE).
@@ -217,6 +231,8 @@ private:
         int zoom = 0;
         Vec2 middle{0.0f};
         int fine = 0;
+        const data::BlvMap* indoor = nullptr;
+        int outlinesSeen = 0;
         bool operator==(const MapKey&) const = default;
     };
     std::optional<MapKey> m_mapKey;

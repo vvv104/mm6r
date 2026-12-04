@@ -110,7 +110,7 @@ BLV layout, verified on all 52 `*.blv` of `games.lod` (M3; every file is consume
 | Lights | u32 count, 12 bytes each: 3 × i16 position, i16 (0; 8 in four maps), i16 brightness (31; -31 once, in `d10`), i16 radius (8–768) |
 | BSP | u32 count, 8 bytes each: i16 front, back, first coplanar face, coplanar face count |
 | Spawns | u32 count, 20 bytes each: 3 × i32 position, u16 radius, kind, index, attributes |
-| Outlines (map) | u32 count, 12 bytes each: u16 vertex 1, 2, face 1, 2, i16 z, u16 flags |
+| Outlines (map) | u32 count, 12 bytes each: u16 vertex 1, 2, face 1, 2, i16 z, u16 flags (bit 0: seen, set by the exe at run time) |
 
 Polygon types: 1 wall, 3 floor, 4 sloped floor, 5 ceiling, 6 sloped ceiling. Attribute 0x1 marks a portal (every face listed as a sector portal has it); other attribute bits are decoded as their effects are implemented. Of the faces with an event (in a sample of 8 indoor and 4 outdoor maps, M6), 1 273 of 1 338 have 0x02000000, which only 18 faces without one have: clicking the face runs its event (`BlvFace::kClickable`, `OdmFace::kClickable`); 58 have 0x04000000, taken as running the event when the party steps on the face (`kSteppedOn`).
 
@@ -118,7 +118,7 @@ DLV layout of the initial state, verified on all 52 `*.dlv` of `games.lod` (M3; 
 
 | Part | Contents |
 | --- | --- |
-| Header, 883 bytes | all zero in the initial states; its meaning (map exploration and face state in saves) is checked with saves in M9 |
+| Header, 883 bytes | all zero in the initial states; in a save 8 bytes, then 875 bytes of bits, the high bit first: which outlines of the BLV the party has seen (read from the exe, M8: `dlvSeenOutlines`); the first 8 bytes are checked with saves in M9 |
 | Monsters | u32 count, 548 bytes each: name (32 bytes), u8 monster kind at 0x34 (1-based id in `dmonlist.bin`), u16 radius, height, speed at 0x78, 3 × i16 position at 0x7E, velocity at 0x84, u16 yaw at 0x8A (0 in every initial state), i16 sector at 0x8E, 3 × i16 start position at 0x92 (equal to the position); the rest is decoded with monsters (M8). The kind is confirmed by the names on all 20 distinct monsters (a lich boss is a lich, a spider queen a spider). 76 monsters in all maps, most maps start with 0 or 1; the others come from spawn points |
 | Objects | u32 count, 100 bytes each: the items on the ground (348 in all maps; M6): u16 kind (its id in `dobjlist.bin`, the "Sprite Index" of the item; 0 in a few), u16 its record in `dobjlist.bin` (one off in a few), 3 × i32 position, i16 sector at +28 (0 outdoors), the item at +36 (i32 its number in `ITEMS.TXT`, then 24 bytes); the rest is decoded with items (M7) |
 | Chests | u32 count, 4204 bytes each: u16 type, u16 flags, 140 items of 28 bytes (i32 the number in `ITEMS.TXT`, or −1…−6 a random item of that treasure level, 0 an empty slot; `data::chestItems`), 140 × i16 inventory grid |

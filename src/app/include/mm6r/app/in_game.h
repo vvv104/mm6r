@@ -163,6 +163,9 @@ public:
     void setExplored(std::string file, game::ExploredMap map) {
         m_world.setExplored(std::move(file), std::move(map));
     }
+    void setSeenOutlines(std::string file, std::vector<bool> seen) {
+        m_world.setSeenOutlines(std::move(file), std::move(seen));
+    }
     // The quest bits and auto notes a save says are set.
     void setNotes(std::set<std::int32_t> questBits, std::set<std::int32_t> autonotes) {
         m_world.setQuestBits(std::move(questBits));

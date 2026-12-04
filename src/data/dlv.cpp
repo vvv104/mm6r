@@ -211,6 +211,17 @@ Result<DlvMap> parseDlv(std::span<const std::byte> bytes, const BlvMap& geometry
     return map;
 }
 
+std::vector<bool> dlvSeenOutlines(const std::array<std::byte, 883>& header) {
+    constexpr std::size_t kFirst = 8;
+    static_assert(kFirst + (kDlvOutlineBits / 8) == 883);
+    std::vector<bool> seen(kDlvOutlineBits);
+    for (std::size_t i = 0; i < kDlvOutlineBits; ++i) {
+        const auto byte = std::to_integer<unsigned>(header.at(kFirst + (i / 8)));
+        seen[i] = ((byte >> (7U - (i % 8))) & 1U) != 0;
+    }
+    return seen;
+}
+
 DdmExploration ddmExploration(const std::array<std::byte, 1944>& header) {
     constexpr std::size_t kFirst = 8;
     constexpr std::size_t kCells = kDdmExplorationCells * kDdmExplorationCells;
