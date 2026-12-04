@@ -1239,10 +1239,12 @@ std::vector<std::size_t> World::monstersNear() const {
             distances[i] = distance;
             continue;
         }
-        // Indoors those seen from the party or seen before; those in its sector.
+        // Indoors those seen from the party, no farther than sight (the
+        // length between them, read from the exe), or seen before; those in
+        // its sector.
         const bool seen =
             (i < m_acts.size() && m_acts[i].woken) ||
-            (distance < m_actRules.nearIndoors &&
+            (distance < m_actRules.nearIndoors && glm::length(at - party) <= m_actRules.sightIndoors &&
              m_collider.clear(at + Vec3(0.0f, 0.0f, kEyeLift), party + Vec3(0.0f, 0.0f, kEyeLift)));
         if (seen) {
             distances[i] = distance;

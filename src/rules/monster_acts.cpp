@@ -115,25 +115,27 @@ Result<MonsterActRules> parseMonsterActs(std::string_view json, std::string_view
     if (!number("stand", out.stand) || !number("fidgetPercent", out.fidgetPercent) ||
         !number("walkOffset", out.walkOffset) || !number("nearMost", out.nearMost) ||
         !number("nearOutdoors", out.nearOutdoors) || !number("nearIndoors", out.nearIndoors) ||
-        !number("pausePercent", out.pausePercent) || !number("pause", out.pause) ||
-        !number("pauseSpread", out.pauseSpread) || !number("turnSpread", out.turnSpread) ||
-        !number("walkTicks", out.walkTicks) || !number("bump", out.bump) || !number("fastest", out.fastest) ||
-        !number("shoreTurn", out.shoreTurn) || !number("shoreFlee", out.shoreFlee) ||
-        !number("hostile", out.hostile) || !number("meleeReach", out.meleeReach) ||
-        !number("closeReach", out.closeReach) || !number("attackReach", out.attackReach) ||
-        !number("chaseNear", out.chaseNear) || !number("chaseFar", out.chaseFar) ||
-        !number("chaseLong", out.chaseLong) || !number("chaseTurn", out.chaseTurn) ||
-        !number("circleTurn", out.circleTurn) || !number("circleTicks", out.circleTicks) ||
-        !number("blindTicks", out.blindTicks) || !number("recoveryScale", out.recoveryScale) ||
-        !number("faceSpread", out.faceSpread) || anger == entry->end() || !anger->is_array() ||
-        anger->size() != out.anger.size() || water == entry->end() || !water->is_array() ||
-        radii == entry->end() || !radii->is_array() || radii->size() != out.wanderRadius.size()) {
-        return makeError("stand, fidgetPercent, walkOffset, nearMost, nearOutdoors, nearIndoors, five "
-                         "wanderRadius, pausePercent, pause, pauseSpread, turnSpread, walkTicks, bump, "
-                         "fastest, waterKinds, shoreTurn, shoreFlee, hostile, four anger, "
-                         "meleeReach, closeReach, attackReach, chaseNear, chaseFar, chaseLong, chaseTurn, "
-                         "circleTurn, circleTicks, blindTicks, recoveryScale and faceSpread are required",
-                         where);
+        !number("sightIndoors", out.sightIndoors) || !number("pausePercent", out.pausePercent) ||
+        !number("pause", out.pause) || !number("pauseSpread", out.pauseSpread) ||
+        !number("turnSpread", out.turnSpread) || !number("walkTicks", out.walkTicks) ||
+        !number("bump", out.bump) || !number("fastest", out.fastest) || !number("shoreTurn", out.shoreTurn) ||
+        !number("shoreFlee", out.shoreFlee) || !number("hostile", out.hostile) ||
+        !number("meleeReach", out.meleeReach) || !number("closeReach", out.closeReach) ||
+        !number("attackReach", out.attackReach) || !number("chaseNear", out.chaseNear) ||
+        !number("chaseFar", out.chaseFar) || !number("chaseLong", out.chaseLong) ||
+        !number("chaseTurn", out.chaseTurn) || !number("circleTurn", out.circleTurn) ||
+        !number("circleTicks", out.circleTicks) || !number("blindTicks", out.blindTicks) ||
+        !number("recoveryScale", out.recoveryScale) || !number("faceSpread", out.faceSpread) ||
+        anger == entry->end() || !anger->is_array() || anger->size() != out.anger.size() ||
+        water == entry->end() || !water->is_array() || radii == entry->end() || !radii->is_array() ||
+        radii->size() != out.wanderRadius.size()) {
+        return makeError(
+            "stand, fidgetPercent, walkOffset, nearMost, nearOutdoors, nearIndoors, sightIndoors, five "
+            "wanderRadius, pausePercent, pause, pauseSpread, turnSpread, walkTicks, bump, "
+            "fastest, waterKinds, shoreTurn, shoreFlee, hostile, four anger, "
+            "meleeReach, closeReach, attackReach, chaseNear, chaseFar, chaseLong, chaseTurn, "
+            "circleTurn, circleTicks, blindTicks, recoveryScale and faceSpread are required",
+            where);
     }
     if (entry->contains("shove") && (!number("shove", out.shove) || out.shove > 1.0f)) {
         return makeError("shove is a number from 0 to 1", where);

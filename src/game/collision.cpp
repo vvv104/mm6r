@@ -335,21 +335,93 @@ bool Collider::clear(Vec3 from, Vec3 to) const {
     const Vec3 direction = along / length;
     const Vec3 low = glm::min(from, to);
     const Vec3 high = glm::max(from, to);
-    for (const std::size_t which : {kWalls, kFloors, kCeilings}) {
-        const auto& faces = list(which);
-        for (const auto index : near(which, low, high)) {
-            const Face& face = faces[index];
-            if (face.max.x < low.x || face.min.x > high.x || face.max.y < low.y || face.min.y > high.y ||
-                face.max.z < low.z || face.min.z > high.z) {
+    if (++m_question == 0) { // wrapped: forget every mark
+        for (auto& looked : m_looked) {
+            std::ranges::fill(looked, 0);
+        }
+        m_question = 1;
+    }
+    // Whether a face of the cell (x, y) stands in the way. A face the line
+    // meets reaches the cell of the meeting point, so the cells the line
+    // crosses seen from above hold all it can meet.
+    const auto blockedIn = [&](std::int32_t x, std::int32_t y) {
+        for (const std::size_t which : {kWalls, kFloors, kCeilings}) {
+            const auto& cells = m_cells.at(which);
+            const auto found = cells.find(cellKey(x, y));
+            if (found == cells.end()) {
                 continue;
             }
-            const auto hit = rayPolygon(face.points, face.normal, from, direction, length);
-            if (hit && *hit < length) {
-                return false;
+            const auto& faces = list(which);
+            auto& looked = m_looked.at(which);
+            looked.resize(faces.size(), 0);
+            for (const auto index : found->second) {
+                if (looked[index] == m_question) {
+                    continue;
+                }
+                looked[index] = m_question;
+                const Face& face = faces[index];
+                if (face.max.x < low.x || face.min.x > high.x || face.max.y < low.y || face.min.y > high.y ||
+                    face.max.z < low.z || face.min.z > high.z) {
+                    continue;
+                }
+                const auto hit = rayPolygon(face.points, face.normal, from, direction, length);
+                if (hit && *hit < length) {
+                    return true;
+                }
             }
         }
+        return false;
+    };
+    // The cells along the line from `from`, one step to the next at a time
+    // (both neighbours where it passes a corner).
+    const Vec2 flat{along.x, along.y};
+    std::int32_t x = cellOf(from.x);
+    std::int32_t y = cellOf(from.y);
+    const std::int32_t lastX = cellOf(to.x);
+    const std::int32_t lastY = cellOf(to.y);
+    const std::int32_t stepX = flat.x > 0.0f ? 1 : -1;
+    const std::int32_t stepY = flat.y > 0.0f ? 1 : -1;
+    constexpr float kNever = std::numeric_limits<float>::infinity();
+    const auto firstEdge = [](std::int32_t cell, std::int32_t step, float start, float span) {
+        if (span == 0.0f) {
+            return kNever;
+        }
+        const float edge = static_cast<float>(step > 0 ? cell + 1 : cell) * kCell;
+        return (edge - start) / span;
+    };
+    float nextX = firstEdge(x, stepX, from.x, flat.x);
+    float nextY = firstEdge(y, stepY, from.y, flat.y);
+    const float acrossX = flat.x != 0.0f ? kCell / std::abs(flat.x) : kNever;
+    const float acrossY = flat.y != 0.0f ? kCell / std::abs(flat.y) : kNever;
+    constexpr float kCorner = 1e-5f;
+    if (blockedIn(x, y)) {
+        return false;
     }
-    return true;
+    for (auto steps = std::abs(lastX - x) + std::abs(lastY - y); steps > 0 && (x != lastX || y != lastY);) {
+        if (std::abs(nextX - nextY) <= kCorner) {
+            if (blockedIn(x + stepX, y) || blockedIn(x, y + stepY)) {
+                return false;
+            }
+            x += stepX;
+            y += stepY;
+            nextX += acrossX;
+            nextY += acrossY;
+            steps -= 2;
+        } else if (nextX < nextY) {
+            x += stepX;
+            nextX += acrossX;
+            --steps;
+        } else {
+            y += stepY;
+            nextY += acrossY;
+            --steps;
+        }
+        if (blockedIn(x, y)) {
+            return false;
+        }
+    }
+    // Rounding may stop the walk short of the last cell.
+    return !blockedIn(lastX, lastY);
 }
 
 bool Collider::walksInto(Vec3 from, Vec3 to, float radius, float height, float stepHeight) const {

@@ -107,6 +107,10 @@ private:
     using Cells = std::unordered_map<std::int64_t, std::vector<std::uint32_t>>;
     std::array<Cells, 3> m_cells;
     mutable std::vector<std::uint32_t> m_near; // the faces of a question, kept to spare allocations
+    // Per list the last question (`m_question`) that looked at each face, so
+    // that a line through many cells looks at a face once.
+    mutable std::array<std::vector<std::uint32_t>, 3> m_looked;
+    mutable std::uint32_t m_question = 0;
     [[nodiscard]] std::vector<Face>& list(std::size_t which);
     [[nodiscard]] const std::vector<Face>& list(std::size_t which) const;
     void file(std::size_t which, std::uint32_t index, bool add);

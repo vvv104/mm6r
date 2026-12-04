@@ -1,7 +1,9 @@
+#include "mm6r/assets/asset_catalog.h"
 #include "mm6r/data/item_table.h"
 #include "mm6r/game/outdoor_grid.h"
 #include "mm6r/game/party_motion.h"
 #include "mm6r/game/world.h"
+#include "mm6r/render/portal_visibility.h"
 #include "mm6r/rules/chests.h"
 #include "mm6r/rules/clock.h"
 #include "mm6r/rules/decorations.h"
@@ -4181,4 +4183,44 @@ TEST_CASE("World's turn-based mode: a monster that shoots shoots in its turn fro
         return std::ranges::any_of(w.world.missiles(), [](const auto& m) { return m.kind == 520; });
     }));
     CHECK(glm::length(placeOf(w.world.monsters()[0])) > 2000.0f);
+}
+
+TEST_CASE(
+    "World: in Goblinwatch a monster knows of the party only within sight or in its sector, as the exe" *
+    doctest::skip(!mm6r::test::hasData())) {
+    const auto maps = mm6r::game::LodMapSource::open(*mm6r::test::dataPath());
+    REQUIRE(maps.ok());
+    const auto catalog = mm6r::assets::AssetCatalog::open(*mm6r::test::dataPath());
+    REQUIRE(catalog.ok());
+    const auto& rules = mm6Ruleset();
+    World world(maps.value(), rules.travel);
+    const auto sectorOf = [&world](Vec3 point) -> std::optional<std::size_t> {
+        const auto* map = world.indoor();
+        return map != nullptr ? mm6r::render::findSector(map->geometry, point) : std::nullopt;
+    };
+    world.setMonsterSpawn(
+        {.rules = rules.spawn,
+         .mapOf = [&](std::string_view file) { return catalog.value().mapStats().find(file); },
+         .kinds = &catalog.value().monsterKinds(),
+         .list = &catalog.value().monsters(),
+         .sectorOf = sectorOf});
+    world.setMonsterActs(rules.monsterActs, [](std::uint16_t, mm6r::data::MonsterPose) { return 64; });
+    REQUIRE(world.enterAtStart("d01.blv").ok());
+    REQUIRE(world.step({}, rules.movement, 1.0f / 64.0f).ok());
+    const Vec3 party = world.party().position;
+    const auto partySector = sectorOf(party);
+    const auto monsters = world.monsters();
+    const auto acts = world.monsterActs();
+    REQUIRE(monsters.size() > 100);
+    std::size_t woken = 0;
+    for (std::size_t i = 0; i < monsters.size(); ++i) {
+        if (!acts[i].woken) {
+            continue;
+        }
+        ++woken;
+        const bool inSector = partySector && monsters[i].sector > 0 &&
+                              static_cast<std::size_t>(monsters[i].sector) == *partySector;
+        CHECK((inSector || glm::length(placeOf(monsters[i]) - party) <= rules.monsterActs.sightIndoors));
+    }
+    CHECK(woken < monsters.size() / 4);
 }

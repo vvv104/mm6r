@@ -223,3 +223,24 @@ TEST_CASE("Collider::clear tells whether a wall stands between two points") {
     CHECK(collider.clear({0.0f, 0.0f, 400.0f}, {200.0f, 0.0f, 400.0f})); // over it
     CHECK(collider.clear({0.0f, 0.0f, 50.0f}, {0.0f, 0.0f, 50.0f}));
 }
+
+TEST_CASE("Collider::clear finds a small wall far along a long line, at any slant, in either direction") {
+    // A post 20 units wide about (3072, 3072), and one beside the line.
+    Collider collider;
+    const auto post = [&collider](float x, float y) {
+        const std::array<Vec3, 4> wall{Vec3{x, y - 10.0f, 0.0f}, Vec3{x, y + 10.0f, 0.0f},
+                                       Vec3{x, y + 10.0f, 300.0f}, Vec3{x, y - 10.0f, 300.0f}};
+        collider.addFace(wall, {-1.0f, 0.0f, 0.0f});
+    };
+    post(3072.0f, 3072.0f);
+    post(1000.0f, 6000.0f);
+    // Through a corner of the grid's cells, straight at the post.
+    CHECK_FALSE(collider.clear({0.0f, 0.0f, 50.0f}, {6144.0f, 6144.0f, 50.0f}));
+    CHECK_FALSE(collider.clear({6144.0f, 6144.0f, 50.0f}, {0.0f, 0.0f, 50.0f}));
+    CHECK_FALSE(collider.clear({-5000.0f, 3072.0f, 50.0f}, {9000.0f, 3072.0f, 50.0f}));
+    CHECK_FALSE(collider.clear({0.0f, 1024.0f, 50.0f}, {6144.0f, 5120.0f, 50.0f}));
+    // Past it.
+    CHECK(collider.clear({0.0f, 0.0f, 50.0f}, {6144.0f, 6200.0f, 50.0f}));
+    CHECK(collider.clear({0.0f, 0.0f, 50.0f}, {3000.0f, 3000.0f, 50.0f}));
+    CHECK(collider.clear({3100.0f, -9000.0f, 50.0f}, {3100.0f, 9000.0f, 50.0f}));
+}

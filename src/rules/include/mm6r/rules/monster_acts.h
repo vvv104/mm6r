@@ -19,8 +19,9 @@ namespace mm6r::rules {
 //
 // Each step the exe moves at most `nearMost` monsters as near the party:
 // the nearest whose distance less their radius is below `nearOutdoors`
-// (outdoors) or `nearIndoors` (indoors, those seen from the party or seen
-// before, and those in the party's sector). The dead, the dying and the
+// (outdoors) or `nearIndoors` (indoors, those seen from the party, no
+// farther than `sightIndoors` from it, or seen before, and those in the
+// party's sector). The dead, the dying and the
 // removed are never near.
 //
 // A monster away from the party, its action over, is dead if it was dying;
@@ -99,6 +100,7 @@ struct MonsterActRules {
     std::size_t nearMost = 0;
     float nearOutdoors = 0.0f;
     float nearIndoors = 0.0f;
+    float sightIndoors = 0.0f;
     std::array<float, 5> wanderRadius{};
     int pausePercent = 0;
     std::int32_t pause = 0;
