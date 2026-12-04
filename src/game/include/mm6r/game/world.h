@@ -444,6 +444,9 @@ public:
         bool rolled = false;   // the hit was rolled (not missed for the striker's condition)
         int fullHitPoints = 0; // the monster's kind's (MONSTERS.TXT), for the face of a kill
     };
+    // Whether the monster at `index` stands within a blow of the party: the
+    // reach of `combat` less its radius (read from the exe).
+    [[nodiscard]] bool withinBlow(std::size_t index, const rules::CombatRules& combat) const;
     // The selected character strikes the monster at `index` hand to hand
     // (read from the exe): if it is within the reach of `combat` (less its
     // radius), the character misses now and then with its condition, hits

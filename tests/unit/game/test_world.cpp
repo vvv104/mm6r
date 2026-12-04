@@ -3576,6 +3576,7 @@ World::Blow strikeUntilHit(WanderingWorld& w, int damage) {
 TEST_CASE("World lets the party strike a monster within reach, which turns hostile and flinches") {
     const auto& rules = mm6Ruleset();
     WanderingWorld far({1000, 0, 0}, 0);
+    CHECK_FALSE(far.world.withinBlow(0, rules.combat));
     const auto missed = far.world.strikeMonster(
         0, 1000, [](const mm6r::rules::Random&) { return 4; }, rules.combat, rules.characters);
     CHECK_FALSE(missed.reached);
@@ -3583,6 +3584,8 @@ TEST_CASE("World lets the party strike a monster within reach, which turns hosti
     CHECK(far.world.monsters()[0].hitPoints == 10);
 
     WanderingWorld w({300, 0, 0}, 0);
+    CHECK(w.world.withinBlow(0, rules.combat));
+    CHECK_FALSE(w.world.withinBlow(1, rules.combat)); // none such
     const auto blow = strikeUntilHit(w, 4);
     CHECK(blow.reached);
     REQUIRE(blow.hit);

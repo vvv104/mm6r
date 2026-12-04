@@ -1362,14 +1362,23 @@ World::Blow World::strikeMonster(std::size_t index, int attack,
     if (kindOf(monster) == nullptr || act.state == MonsterState::Dying || act.state == MonsterState::Dead) {
         return {};
     }
-    const float distance = std::max(0.0f, glm::length(m_body.placement.position - placeOf(monster)) -
-                                              static_cast<float>(monster.radius));
-    if (distance > combat.meleeReach) {
+    if (!withinBlow(index, combat)) {
         return {};
     }
     auto blow = blowAt(index, m_selected, attack, damage, combat, characters);
     blow.reached = true;
     return blow;
+}
+
+bool World::withinBlow(std::size_t index, const rules::CombatRules& combat) const {
+    const auto here = monsters();
+    if (index >= here.size()) {
+        return false;
+    }
+    const auto& monster = here[index];
+    const float distance = std::max(0.0f, glm::length(m_body.placement.position - placeOf(monster)) -
+                                              static_cast<float>(monster.radius));
+    return distance <= combat.meleeReach;
 }
 
 World::Blow World::blowAt(std::size_t index, std::size_t striker, int attack,
@@ -2221,6 +2230,13 @@ constexpr float kSeenSlack = 4.0f;
 bool World::seesMonster(Vec3 eye, std::span<const Vec3> targets, std::size_t index) const {
     return std::ranges::any_of(targets, [&](Vec3 target) {
         const float distance = glm::length(target - eye);
+        // A face of the map in the way short of the slack, as the collider's
+        // grid finds it at once (its faces are the map's, the doors where
+        // they are now): not seen there, without a ray over every face.
+        if (distance > kSeenSlack &&
+            !m_collider.clear(eye, eye + ((target - eye) * ((distance - kSeenSlack) / distance)))) {
+            return false;
+        }
         const auto hit = targetAlong(eye, target - eye, distance, 0.0f, /*overTheDead=*/true);
         return hit.monster == index || hit.distance >= distance - kSeenSlack;
     });
