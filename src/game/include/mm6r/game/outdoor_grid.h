@@ -45,6 +45,12 @@ inline constexpr float kOutdoorHalfSize = 32768.0f;
 [[nodiscard]] std::optional<std::uint16_t> tileSetUnder(const data::OdmMap& map, const data::TileTable& tiles,
                                                         Vec3 position);
 
+// The tile set the footsteps on the cell under `position` sound of (read
+// from the exe): its tile group's, by the first tile of the group; nullopt
+// for the tiles below the groups (90), outside the map or without terrain.
+[[nodiscard]] std::optional<std::uint16_t> stepTileSet(const data::OdmMap& map, const data::TileTable& tiles,
+                                                       Vec3 position);
+
 // Where a party that left its map at `position` by `step` appears on the
 // neighbour: the arrival inset inside the opposite edge (both, across a
 // corner), the other coordinate and the height kept.

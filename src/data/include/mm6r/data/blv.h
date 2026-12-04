@@ -88,6 +88,8 @@ struct BlvFace {
     // Clicking the face runs its event; stepping on it does (03-data-formats.md).
     static constexpr std::uint32_t kClickable = 0x02000000;
     static constexpr std::uint32_t kSteppedOn = 0x04000000;
+    // Water underfoot: the footsteps on it sound of water (read from the exe).
+    static constexpr std::uint32_t kFluid = 0x00000010;
 
     std::array<std::int32_t, 3> normal{}; // 16.16
     std::int32_t distance = 0;            // 16.16

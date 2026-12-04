@@ -49,6 +49,10 @@ public:
     void close(std::size_t door);
 
     [[nodiscard]] bool moving() const noexcept;
+    // Where door `door` sounds from: its first vertex where it is now;
+    // nullopt for a silent one (attribute 2, or without vertices; read from
+    // the exe).
+    [[nodiscard]] std::optional<Vec3> soundAt(std::size_t door) const;
 
     // Every face a door moves, once, with how far its texture moved: with the
     // door for the faces whose vertices all move and those marked
@@ -66,6 +70,7 @@ public:
 private:
     struct Door {
         std::uint32_t id = 0;
+        std::uint32_t attributes = 0;
         Vec3 direction{0.0f};
         float length = 0.0f;
         float openSpeed = 0.0f;

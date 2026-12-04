@@ -200,6 +200,10 @@ struct PartyBonuses {
 // Whether `character` has a bow to shoot with (one not broken in its bow's place).
 [[nodiscard]] bool hasBow(const data::ItemTable& items, const Character& character);
 
+// The skill (ITEMS.TXT's, "Sword" ... "Club") of the item, not broken, in
+// `character`'s main hand; empty without one.
+[[nodiscard]] std::string_view mainHandSkill(const data::ItemTable& items, const Character& character);
+
 // The damage of an arrow of `character`'s bow, rolled (read from the exe):
 // the bow's dice and bonus alone, halved with the weak condition of
 // `combat`; 0 without a bow. A monster's resistance is not taken off.

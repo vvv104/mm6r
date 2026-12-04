@@ -11,6 +11,20 @@ namespace mm6r::rules {
 using core::makeError;
 using core::Result;
 
+namespace {
+
+std::string lower(std::string_view text) {
+    std::string out(text);
+    for (auto& c : out) {
+        if (c >= 'A' && c <= 'Z') {
+            c = static_cast<char>(c - 'A' + 'a');
+        }
+    }
+    return out;
+}
+
+} // namespace
+
 Result<SoundRules> parseSoundRules(std::string_view json, std::string_view source) {
     const auto root = nlohmann::json::parse(json, nullptr, /*allow_exceptions=*/false);
     if (root.is_discarded() || !root.is_object()) {
@@ -42,7 +56,75 @@ Result<SoundRules> parseSoundRules(std::string_view json, std::string_view sourc
         }
         *field = value->get<int>();
     }
+    const auto swings = entry->find("swings");
+    if (swings == entry->end() || !swings->is_object()) {
+        return makeError("an object is required", where + ".swings");
+    }
+    for (const auto& [skill, id] : swings->items()) {
+        if (!id.is_number_unsigned()) {
+            return makeError("a sound number is required", std::format("{}.swings.{}", where, skill));
+        }
+        out.swings[lower(skill)] = id.get<std::uint32_t>();
+    }
+    const auto unarmed = entry->find("unarmed");
+    if (unarmed == entry->end() || !unarmed->is_number_unsigned()) {
+        return makeError("a sound number is required", where + ".unarmed");
+    }
+    out.unarmed = unarmed->get<std::uint32_t>();
+    const auto steps = entry->find("steps");
+    if (steps == entry->end() || !steps->is_object()) {
+        return makeError("an object is required", where + ".steps");
+    }
+    const auto number = [&](const char* name) -> const nlohmann::json* {
+        const auto value = steps->find(name);
+        return value != steps->end() && value->is_number_integer() ? &*value : nullptr;
+    };
+    for (const auto& [name, field] :
+         {std::pair{"wood", &out.steps.wood}, std::pair{"water", &out.steps.water},
+          std::pair{"dirt", &out.steps.dirt}, std::pair{"tiles", &out.steps.tiles}}) {
+        const auto* value = number(name);
+        if (value == nullptr || value->get<std::int64_t>() <= 0) {
+            return makeError("a sound number is required", std::format("{}.steps.{}", where, name));
+        }
+        *field = value->get<std::uint32_t>();
+    }
+    const auto* run = number("run");
+    const auto* restart = number("restart");
+    const auto least = steps->find("least");
+    if (run == nullptr || restart == nullptr || restart->get<int>() < 0 || least == steps->end() ||
+        !least->is_number() || least->get<float>() < 0.0f) {
+        return makeError("run, restart and least are required", where + ".steps");
+    }
+    out.steps.run = run->get<std::int32_t>();
+    out.steps.restart = restart->get<std::int32_t>();
+    out.steps.least = least->get<float>();
+    const auto doors = entry->find("doors");
+    if (doors == entry->end() || !doors->is_array()) {
+        return makeError("a list of sound numbers is required", where + ".doors");
+    }
+    for (const auto& id : *doors) {
+        if (!id.is_number_unsigned()) {
+            return makeError("a list of sound numbers is required", where + ".doors");
+        }
+        out.doors.push_back(id.get<std::uint32_t>());
+    }
+    const auto sets = steps->find("tileSets");
+    if (sets == steps->end() || !sets->is_array()) {
+        return makeError("a list of [tile set, sound] is required", where + ".steps.tileSets");
+    }
+    for (const auto& pair : *sets) {
+        if (!pair.is_array() || pair.size() != 2 || !pair[0].is_number_unsigned() ||
+            !pair[1].is_number_unsigned()) {
+            return makeError("a list of [tile set, sound] is required", where + ".steps.tileSets");
+        }
+        out.steps.tileSets[pair[0].get<std::uint16_t>()] = pair[1].get<std::uint32_t>();
+    }
     return out;
+}
+
+std::uint32_t swingSound(const SoundRules& rules, std::string_view skill) {
+    const auto found = rules.swings.find(lower(skill));
+    return found != rules.swings.end() ? found->second : rules.unarmed;
 }
 
 } // namespace mm6r::rules

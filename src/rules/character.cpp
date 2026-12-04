@@ -504,6 +504,11 @@ int shotRecovery(const CharacterRules& rules, const CombatRules& combat, const d
     return recoveryWith(rules, combat, items, character, effects, {EquipmentSlot::Bow});
 }
 
+std::string_view mainHandSkill(const data::ItemTable& items, const Character& character) {
+    const auto weapon = wornIn(items, character, EquipmentSlot::MainHand);
+    return weapon.kind != nullptr ? std::string_view(weapon.kind->skillGroup) : std::string_view{};
+}
+
 bool hasBow(const data::ItemTable& items, const Character& character) {
     const auto bow = wornIn(items, character, EquipmentSlot::Bow);
     return bow.kind != nullptr && useOf(*bow.kind) == ItemUse::Missile;

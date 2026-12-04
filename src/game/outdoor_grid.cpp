@@ -90,6 +90,28 @@ std::optional<std::uint16_t> tileSetUnder(const data::OdmMap& map, const data::T
     return tile != nullptr ? std::optional(tile->tileSet) : std::nullopt;
 }
 
+std::optional<std::uint16_t> stepTileSet(const data::OdmMap& map, const data::TileTable& tiles,
+                                         Vec3 position) {
+    constexpr std::uint8_t kFirstGrouped = 90;
+    constexpr std::size_t kGroupSize = 36;
+    constexpr auto kCells = static_cast<float>(data::kOdmCells);
+    constexpr auto kCellSize = static_cast<float>(data::kOdmCellSize);
+    const float column = std::floor((position.x + kOutdoorHalfSize) / kCellSize);
+    const float row = std::floor((kOutdoorHalfSize - position.y) / kCellSize);
+    if (column < 0.0f || column >= kCells || row < 0.0f || row >= kCells) {
+        return std::nullopt;
+    }
+    const auto cell = (static_cast<std::size_t>(row) * data::kOdmCells) + static_cast<std::size_t>(column);
+    if (cell >= map.tiles.size() || map.tiles[cell] < kFirstGrouped) {
+        return std::nullopt;
+    }
+    const std::size_t group =
+        std::min((map.tiles[cell] - std::size_t{kFirstGrouped}) / kGroupSize, map.tileGroups.size() - 1);
+    const std::size_t first = map.tileGroups[group][1];
+    const auto entries = tiles.entries();
+    return first < entries.size() ? std::optional(entries[first].tileSet) : std::nullopt;
+}
+
 Vec3 arrivalPosition(Vec3 position, GridStep step, const rules::Travel& travel) {
     return {axisArrival(position.x, step.east, travel), axisArrival(position.y, step.north, travel),
             position.z};

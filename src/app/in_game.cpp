@@ -2569,6 +2569,31 @@ void InGame::playWorldSounds() {
     if (m_mixer != nullptr) {
         m_mixer->listen(m_camera.position, m_camera.forward());
         m_mixer->update();
+        // The party's footsteps, one sound over and over (read from the exe).
+        constexpr int kFootsteps = 0;
+        const auto steps = m_world.paused() ? std::nullopt : m_world.footsteps();
+        const auto wave = steps && m_soundBank != nullptr ? m_soundBank->wave(*steps) : nullptr;
+        if (wave) {
+            m_mixer->loop(kFootsteps, wave);
+        } else {
+            m_mixer->stop(kFootsteps);
+        }
+        // The doors moving, each over and over from where it is (read from
+        // the exe); the ones that stopped fall silent.
+        constexpr int kFirstDoor = 1000;
+        std::set<std::size_t> moving;
+        const auto doorWave = m_soundBank != nullptr ? m_soundBank->wave(m_world.doorSound()) : nullptr;
+        for (const auto& door : doorWave ? m_world.movingDoors() : std::vector<game::World::DoorSound>{}) {
+            m_mixer->loop(kFirstDoor + static_cast<int>(door.door), doorWave, 1.0f,
+                          audio::Place{.at = door.at, .near = 0.0f, .far = m_soundRules.hearing});
+            moving.insert(door.door);
+        }
+        for (const auto door : m_doorLoops) {
+            if (!moving.contains(door)) {
+                m_mixer->stop(kFirstDoor + static_cast<int>(door));
+            }
+        }
+        m_doorLoops = std::move(moving);
     }
     for (const auto& sound : m_world.takeSounds()) {
         playSound(sound.id, sound.at);
@@ -3252,8 +3277,11 @@ void InGame::attackMonster(std::optional<std::size_t> index, std::string_view na
         reactToBlow(selected, blow, true);
     }
     // Too far for a blow: a bow shoots at it (read from the exe); without
-    // one the blow falls on the air.
-    if (!blow.reached && rules::hasBow(m_maps->items(), striker)) {
+    // one the blow falls on the air. Either sounds by the weapon.
+    const bool shoots = !blow.reached && rules::hasBow(m_maps->items(), striker);
+    playSound(rules::swingSound(m_soundRules, shoots ? std::string_view("Bow")
+                                                     : rules::mainHandSkill(m_maps->items(), striker)));
+    if (shoots) {
         m_world.shoot(
             shotAt, m_camera.forward(), rules::arrowsOf(m_characterRules, m_combat, striker), effects.shoot,
             [this, selected](const rules::Random& random) {

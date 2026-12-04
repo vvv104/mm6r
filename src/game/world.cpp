@@ -3173,16 +3173,58 @@ constexpr float kStandingSlack = 32.0f;
 } // namespace
 
 std::optional<World::SteppedOn> World::steppedOn() const {
+    const auto under = underfoot();
+    return under && under->event != 0 ? std::optional(SteppedOn{.face = under->face, .event = under->event})
+                                      : std::nullopt;
+}
+
+void World::stepFootsteps(const MotionInput& input, Vec3 from, float seconds) {
+    if (!m_soundRules) {
+        m_footsteps.reset();
+        return;
+    }
+    const auto& steps = m_soundRules->steps;
+    const Vec3 moved = m_body.placement.position - from;
+    const bool going =
+        m_body.onGround && seconds > 0.0f && glm::length(Vec2(moved.x, moved.y)) / seconds >= steps.least;
+    m_stepsWait = std::max(0, m_stepsWait - static_cast<std::int32_t>(std::lround(seconds * 128.0f)));
+    if (!going || m_stepsWait > 0) {
+        if (m_footsteps) {
+            m_stepsWait = steps.restart;
+        }
+        m_footsteps.reset();
+        return;
+    }
+    std::uint32_t walk = steps.wood;
+    if (const auto* map = indoor(); map != nullptr) {
+        const auto under = underfoot();
+        walk = under && (under->attributes & data::BlvFace::kFluid) != 0 ? steps.water : steps.wood;
+    } else if (const auto* land = outdoor();
+               land != nullptr && onTerrain(land->geometry, m_body.placement.position)) {
+        const auto set = stepTileSet(land->geometry, tiles(), m_body.placement.position);
+        if (!set) {
+            walk = steps.dirt;
+        } else if (const auto found = steps.tileSets.find(*set); found != steps.tileSets.end()) {
+            walk = found->second;
+        } else {
+            walk = steps.tiles;
+        }
+    }
+    const bool running = input.run && input.forward > 0.0f;
+    m_footsteps = running ? static_cast<std::uint32_t>(static_cast<std::int64_t>(walk) + steps.run) : walk;
+}
+
+std::optional<World::Underfoot> World::underfoot() const {
     const Vec3 above = m_body.placement.position + Vec3(0.0f, 0.0f, kStandingSlack);
     const Vec3 down(0.0f, 0.0f, -1.0f);
     std::optional<float> nearest;
-    std::optional<SteppedOn> found;
+    std::optional<Underfoot> found;
     std::vector<Vec3> points;
-    const auto consider = [&](std::optional<float> distance, std::size_t face, std::uint16_t event) {
+    const auto consider = [&](std::optional<float> distance, std::size_t face, std::uint16_t event,
+                              std::uint32_t attributes) {
         if (distance && (!nearest || *distance < *nearest)) {
             nearest = distance;
-            found =
-                event != 0 ? std::optional<SteppedOn>(SteppedOn{.face = face, .event = event}) : std::nullopt;
+            found = Underfoot{.face = face, .event = event, .attributes = attributes};
         }
     };
     if (const auto* map = indoor(); map != nullptr && m_doors) {
@@ -3204,7 +3246,8 @@ std::optional<World::SteppedOn> World::steppedOn() const {
                 face.extra < geometry.faceExtras.size()) {
                 event = geometry.faceExtras[face.extra].event;
             }
-            consider(rayPolygon(points, normalOf(face.normal), above, down, 2.0f * kStandingSlack), f, event);
+            consider(rayPolygon(points, normalOf(face.normal), above, down, 2.0f * kStandingSlack), f, event,
+                     face.attributes);
         }
     } else if (const auto* outdoorMap = outdoor(); outdoorMap != nullptr) {
         const auto& models = outdoorMap->geometry.models;
@@ -3221,7 +3264,8 @@ std::optional<World::SteppedOn> World::steppedOn() const {
                 }
                 const bool stepped = (face.attributes & data::OdmFace::kSteppedOn) != 0 && face.event > 0;
                 consider(rayPolygon(points, normalOf(face.normal), above, down, 2.0f * kStandingSlack),
-                         (m << 16U) | f, stepped ? static_cast<std::uint16_t>(face.event) : std::uint16_t{0});
+                         (m << 16U) | f, stepped ? static_cast<std::uint16_t>(face.event) : std::uint16_t{0},
+                         face.attributes);
             }
         }
     }
@@ -3910,9 +3954,53 @@ std::int64_t World::takeFoundGold() {
     return std::exchange(m_foundGold, 0);
 }
 
+std::uint32_t World::doorSound() const {
+    if (!m_soundRules || !m_mapNumber) {
+        return 0;
+    }
+    const auto number = m_mapNumber(m_file);
+    return number && *number < m_soundRules->doors.size() ? m_soundRules->doors[*number] : 0;
+}
+
+std::vector<World::DoorSound> World::movingDoors() const {
+    std::vector<DoorSound> out;
+    if (indoor() == nullptr || !m_doors || doorSound() == 0) {
+        return out;
+    }
+    for (std::size_t d = 0; d < m_doors->count(); ++d) {
+        const auto state = m_doors->state(d);
+        if (state == DoorState::Opening || state == DoorState::Closing) {
+            if (const auto at = m_doors->soundAt(d)) {
+                out.push_back({.door = d, .at = *at});
+            }
+        }
+    }
+    return out;
+}
+
 bool World::update(float seconds) {
     const data::IndoorMapFiles* map = indoor();
-    if (map == nullptr || !m_doors || !m_doors->update(seconds)) {
+    if (map == nullptr || !m_doors) {
+        return false;
+    }
+    std::vector<DoorState> before(m_doors->count());
+    for (std::size_t d = 0; d < before.size(); ++d) {
+        before[d] = m_doors->state(d);
+    }
+    const bool moved = m_doors->update(seconds);
+    // A door that stops makes the sound after its moving one.
+    if (const auto id = doorSound(); id != 0) {
+        for (std::size_t d = 0; d < before.size(); ++d) {
+            const auto now = m_doors->state(d);
+            const bool was = before[d] == DoorState::Opening || before[d] == DoorState::Closing;
+            if (was && (now == DoorState::Open || now == DoorState::Closed)) {
+                if (const auto at = m_doors->soundAt(d)) {
+                    sound(id + 1, *at);
+                }
+            }
+        }
+    }
+    if (!moved) {
         return false;
     }
     m_collider.moveFaces(map->geometry, m_doors->vertices(), m_doors->movedFaces());
@@ -4057,7 +4145,9 @@ Result<StepResult> World::step(const MotionInput& input, const rules::Movement& 
         motion.strafe = 0.0f;
         motion.jump = false;
     }
+    const Vec3 from = m_body.placement.position;
     result.fell = stepParty(m_body, motion, movement, seconds, surroundingsOf(*this, movement));
+    stepFootsteps(motion, from, seconds);
     moveObjects(movement, seconds);
     if (!m_turns) {
         recover(seconds);

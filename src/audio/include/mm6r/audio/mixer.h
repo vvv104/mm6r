@@ -37,6 +37,12 @@ public:
     // Plays `wave` once at `volume` (0 to 1): from the listener, or from
     // `place`. False if it cannot be read.
     bool play(const Wave& wave, float volume = 1.0f, std::optional<Place> place = std::nullopt);
+    // Plays `wave` over and over as the sound of `key`, flat or from
+    // `place`: the same one goes on (there, if it moved), another takes its
+    // place.
+    void loop(int key, const Wave& wave, float volume = 1.0f, std::optional<Place> place = std::nullopt);
+    // Stops the sound of `key`, if any.
+    void stop(int key);
     // Where the listener is and which way it looks (z up).
     void listen(Vec3 at, Vec3 forward);
     // The volume of everything (0 to 1).

@@ -2,7 +2,12 @@
 
 #include "mm6r/core/result.h"
 
+#include <cstdint>
+#include <functional>
+#include <map>
+#include <string>
 #include <string_view>
+#include <vector>
 
 namespace mm6r::rules {
 
@@ -16,12 +21,45 @@ namespace mm6r::rules {
 // hit as it is stunned; and, by chance (in a hundred), its hit as it begins
 // to go at the party (`pursuing`), its fidget as it begins to fidget
 // (`fidgeting`) or to stand (`standing`).
+//
+// The party's footsteps (`steps`) sound while it goes on the ground at
+// `least` units a second or more, of what it walks on: indoors of `wood`,
+// or `water` on a face of water; outdoors of `wood` on a building, on the
+// terrain by the tile set of the cell's tile group (`tileSets`, `tiles`
+// for the others, `dirt` for the tiles below the groups). Running forward
+// sounds `run` from the walking sound's number. Once they stop they wait
+// `restart` ticks before they sound again.
+struct Steps {
+    float least = 0.0f;
+    std::int32_t restart = 0;
+    std::int32_t run = 0;
+    std::uint32_t wood = 0;
+    std::uint32_t water = 0;
+    std::uint32_t dirt = 0;
+    std::uint32_t tiles = 0;
+    std::map<std::uint16_t, std::uint32_t> tileSets;
+};
+
+//
+// A character's blow sounds by the skill of the weapon in its main hand
+// (`swings`, the skills of ITEMS.TXT, any letter case), `unarmed` without
+// one or with another; a shot by its bow's ("Bow").
 struct SoundRules {
     float hearing = 0.0f;
     int pursuing = 0;
     int fidgeting = 0;
     int standing = 0;
+    std::map<std::string, std::uint32_t, std::less<>> swings; // by the skill in lower case
+    std::uint32_t unarmed = 0;
+    Steps steps;
+    // The doors' sound of each map by its number (MapStats.txt's, the first
+    // 1): the one a door makes over and over as it moves, the next as it
+    // stops; 0 or past the list, none.
+    std::vector<std::uint32_t> doors;
 };
+
+// The sound of a blow with a weapon of `skill` (empty: none).
+[[nodiscard]] std::uint32_t swingSound(const SoundRules& rules, std::string_view skill);
 
 [[nodiscard]] core::Result<SoundRules> parseSoundRules(std::string_view json, std::string_view source);
 

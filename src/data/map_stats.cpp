@@ -92,6 +92,15 @@ std::optional<std::string_view> MapStats::nameOf(std::string_view file) const {
     return std::nullopt;
 }
 
+std::optional<std::size_t> MapStats::numberOf(std::string_view file) const {
+    for (std::size_t i = 0; i < m_maps.size(); ++i) {
+        if (std::ranges::equal(m_maps[i].file, file, {}, lowerAscii, lowerAscii)) {
+            return i + 1;
+        }
+    }
+    return std::nullopt;
+}
+
 std::optional<int> MapStats::refillDaysOf(std::string_view file) const {
     for (const Map& map : m_maps) {
         if (std::ranges::equal(map.file, file, {}, lowerAscii, lowerAscii)) {

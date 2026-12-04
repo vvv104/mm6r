@@ -64,6 +64,23 @@ TEST_CASE("Mixer plays a sound once, from the listener or a place, and lets it g
     CHECK(mixer->playing() == 0);
 }
 
+TEST_CASE("Mixer loops a sound by its key till it is stopped or another takes its place") {
+    const auto mixer = Mixer::open(true);
+    REQUIRE(mixer != nullptr);
+    const auto grass = silence(2205);
+    const auto road = silence(1000);
+    mixer->loop(1, grass);
+    mixer->loop(1, grass); // goes on
+    CHECK(mixer->playing() == 1);
+    mixer->update(0.5f);
+    CHECK(mixer->playing() == 1);
+    mixer->loop(1, road);
+    CHECK(mixer->playing() == 1);
+    mixer->stop(1);
+    mixer->stop(1);
+    CHECK(mixer->playing() == 0);
+}
+
 TEST_CASE("Mixer refuses what is not a sound") {
     const auto mixer = Mixer::open(true);
     REQUIRE(mixer != nullptr);

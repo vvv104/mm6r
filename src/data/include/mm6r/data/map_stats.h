@@ -45,6 +45,9 @@ public:
     // The name of the map stored in `file`, any letter case; nullopt if the
     // table has no such map.
     [[nodiscard]] std::optional<std::string_view> nameOf(std::string_view file) const;
+    // The number of the map stored in `file` as the exe counts the maps:
+    // the first row 1; nullopt if the table has no such map.
+    [[nodiscard]] std::optional<std::size_t> numberOf(std::string_view file) const;
     // The refill days of the map stored in `file`; nullopt if none.
     [[nodiscard]] std::optional<int> refillDaysOf(std::string_view file) const;
     // The treasure level of the map stored in `file`; nullopt if none.

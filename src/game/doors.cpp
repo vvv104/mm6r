@@ -25,6 +25,7 @@ Doors::Doors(const data::BlvMap& map, const data::DlvMap& state) {
     for (const auto& stored : state.doors) {
         Door door;
         door.id = stored.id;
+        door.attributes = stored.attributes;
         door.direction =
             Vec3(static_cast<float>(stored.direction[0]), static_cast<float>(stored.direction[1]),
                  static_cast<float>(stored.direction[2])) /
@@ -101,6 +102,15 @@ void Doors::close(std::size_t door) {
     if (state == DoorState::Open || state == DoorState::Opening) {
         state = DoorState::Closing;
     }
+}
+
+std::optional<Vec3> Doors::soundAt(std::size_t door) const {
+    constexpr std::uint32_t kSilent = 2;
+    const auto& one = m_doors.at(door);
+    if ((one.attributes & kSilent) != 0 || one.vertices.empty()) {
+        return std::nullopt;
+    }
+    return m_vertices.at(one.vertices.front());
 }
 
 bool Doors::moving() const noexcept {

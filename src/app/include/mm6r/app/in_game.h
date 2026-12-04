@@ -148,7 +148,8 @@ public:
         m_soundBank = bank;
         m_mixer = mixer;
         m_soundRules = rules;
-        m_world.setSounds(rules);
+        m_world.setSounds(rules,
+                          [this](std::string_view file) { return m_catalog->mapStats().numberOf(file); });
     }
     // The expressions of the characters' faces (rules/portraits.h).
     void setPortraits(const rules::PortraitRules& portraits) { m_portraits = portraits; }
@@ -438,6 +439,7 @@ private:
     audio::SoundBank* m_soundBank = nullptr;
     audio::Mixer* m_mixer = nullptr;
     rules::SoundRules m_soundRules;
+    std::set<std::size_t> m_doorLoops; // the doors whose sound is playing
     float m_aspect = 16.0f / 9.0f;
     IVec2 m_viewport{0};                  // the size of the last frame drawn
     double m_mapSeconds = 0.0;            // since the current map was entered

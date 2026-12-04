@@ -60,6 +60,17 @@ TEST_CASE("parseSoundRules reads how far the sounds of mm6.json are heard") {
     CHECK(parsed.value().pursuing == 2);
     CHECK(parsed.value().fidgeting == 5);
     CHECK(parsed.value().standing == 2);
+    REQUIRE(parsed.value().doors.size() == 68);
+    CHECK(parsed.value().doors[16] == 404);
+    CHECK(parsed.value().steps.run == -39);
+    CHECK(parsed.value().steps.restart == 64);
+    CHECK(parsed.value().steps.tileSets.at(0) == 93);
+    CHECK(parsed.value().steps.tileSets.at(27) == 96);
+    CHECK(mm6r::rules::swingSound(parsed.value(), "SWORD") == 84);
+    CHECK(mm6r::rules::swingSound(parsed.value(), "Mace") == 83);
+    CHECK(mm6r::rules::swingSound(parsed.value(), "Bow") == 71);
+    CHECK(mm6r::rules::swingSound(parsed.value(), "") == 83);
+    CHECK(mm6r::rules::swingSound(parsed.value(), "Plate") == 83);
     CHECK_FALSE(mm6r::rules::parseSoundRules(R"({"sounds": {"hearing": 0}})", "test").ok());
     CHECK_FALSE(
         mm6r::rules::parseSoundRules(

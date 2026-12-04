@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <list>
+#include <map>
 #include <utility>
 
 #include "miniaudio_api.h"
@@ -40,11 +41,13 @@ struct Mixer::Engine {
     ma_engine engine{};
     bool withoutDevice = false;
     std::list<Voice> voices; // they do not move: miniaudio holds their addresses
+    std::map<int, std::list<Voice>::iterator> loops;
 
     Engine() = default;
     Engine(const Engine&) = delete;
     Engine& operator=(const Engine&) = delete;
     ~Engine() {
+        loops.clear();
         voices.clear();
         ma_engine_uninit(&engine);
     }
@@ -73,22 +76,25 @@ Mixer::Mixer(std::unique_ptr<Engine> engine) : m_engine(std::move(engine)) {}
 
 Mixer::~Mixer() = default;
 
-bool Mixer::play(const Wave& wave, float volume, std::optional<Place> place) {
+namespace {
+
+// Starts a voice of `wave` at the end of `voices`; false (and none) if it
+// cannot be read.
+bool start(ma_engine& engine, std::list<Voice>& voices, const Wave& wave, float volume,
+           const std::optional<Place>& place, bool looping) {
     if (!wave || wave->empty()) {
         return false;
     }
-    m_engine->reap();
-    auto& voice = m_engine->voices.emplace_back();
+    auto& voice = voices.emplace_back();
     voice.wave = wave;
     const ma_decoder_config decoding = ma_decoder_config_init(ma_format_f32, 0, 0);
     if (ma_decoder_init_memory(wave->data(), wave->size(), &decoding, &voice.decoder) != MA_SUCCESS) {
-        m_engine->voices.pop_back();
+        voices.pop_back();
         return false;
     }
     voice.decoderReady = true;
-    if (ma_sound_init_from_data_source(&m_engine->engine, &voice.decoder, 0, nullptr, &voice.sound) !=
-        MA_SUCCESS) {
-        m_engine->voices.pop_back();
+    if (ma_sound_init_from_data_source(&engine, &voice.decoder, 0, nullptr, &voice.sound) != MA_SUCCESS) {
+        voices.pop_back();
         return false;
     }
     voice.soundReady = true;
@@ -101,11 +107,41 @@ bool Mixer::play(const Wave& wave, float volume, std::optional<Place> place) {
     } else {
         ma_sound_set_spatialization_enabled(&voice.sound, MA_FALSE);
     }
+    ma_sound_set_looping(&voice.sound, looping ? MA_TRUE : MA_FALSE);
     if (ma_sound_start(&voice.sound) != MA_SUCCESS) {
-        m_engine->voices.pop_back();
+        voices.pop_back();
         return false;
     }
     return true;
+}
+
+} // namespace
+
+bool Mixer::play(const Wave& wave, float volume, std::optional<Place> place) {
+    m_engine->reap();
+    return start(m_engine->engine, m_engine->voices, wave, volume, place, false);
+}
+
+void Mixer::loop(int key, const Wave& wave, float volume, std::optional<Place> place) {
+    if (const auto found = m_engine->loops.find(key); found != m_engine->loops.end()) {
+        if (found->second->wave == wave) {
+            if (place) {
+                ma_sound_set_position(&found->second->sound, place->at.x, place->at.y, place->at.z);
+            }
+            return;
+        }
+        stop(key);
+    }
+    if (start(m_engine->engine, m_engine->voices, wave, volume, place, true)) {
+        m_engine->loops[key] = std::prev(m_engine->voices.end());
+    }
+}
+
+void Mixer::stop(int key) {
+    if (const auto found = m_engine->loops.find(key); found != m_engine->loops.end()) {
+        m_engine->voices.erase(found->second);
+        m_engine->loops.erase(found);
+    }
 }
 
 void Mixer::listen(Vec3 at, Vec3 forward) {

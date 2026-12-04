@@ -623,7 +623,23 @@ public:
     std::vector<Sound> takeSounds();
     // How the sounds are made (rules/sounds.h): the monsters' by their
     // kinds of dmonlist.bin (setMonsterSpawn's list); without it none.
-    void setSounds(const rules::SoundRules& rules) { m_soundRules = rules; }
+    // `mapNumber`: the number of a map (by file) the doors' sounds go by.
+    using MapNumber = std::function<std::optional<std::size_t>(std::string_view)>;
+    void setSounds(const rules::SoundRules& rules, MapNumber mapNumber = {}) {
+        m_soundRules = rules;
+        m_mapNumber = std::move(mapNumber);
+    }
+    // The doors moving with a sound, and where each sounds from; the sound
+    // they make as they move (doorSound), the next as they stop (made then).
+    struct DoorSound {
+        std::size_t door = 0;
+        Vec3 at{0.0f};
+    };
+    [[nodiscard]] std::vector<DoorSound> movingDoors() const;
+    [[nodiscard]] std::uint32_t doorSound() const;
+    // The footsteps the party's going sounds of (rules::Steps), as the last
+    // step left it; none while it stands, is in the air, or without the rules.
+    [[nodiscard]] std::optional<std::uint32_t> footsteps() const noexcept { return m_footsteps; }
     [[nodiscard]] bool leaving() const noexcept { return m_leaving.has_value(); }
     // The dialog the waiting move names: it picks the picture of the panel
     // (rules/entrances.h); 0 without one.
@@ -930,8 +946,21 @@ private:
     std::vector<std::pair<std::size_t, int>> m_madeFaces;
     std::vector<Sound> m_sounds;
     std::optional<rules::SoundRules> m_soundRules;
+    MapNumber m_mapNumber;
     // The monsters' actions as their sounds last saw them, and on which map.
     std::vector<MonsterAct> m_heardActs;
+    std::optional<std::uint32_t> m_footsteps;
+    std::int32_t m_stepsWait = 0; // ticks before the footsteps may sound again
+    // The footsteps of a step of `seconds` that took the party from `from`.
+    void stepFootsteps(const MotionInput& input, Vec3 from, float seconds);
+    // What the party stands on: the face (indoors its index, outdoors
+    // model << 16 | face) with its event and attributes; none on the terrain.
+    struct Underfoot {
+        std::size_t face = 0;
+        std::uint16_t event = 0;
+        std::uint32_t attributes = 0;
+    };
+    [[nodiscard]] std::optional<Underfoot> underfoot() const;
     std::uint32_t m_heardLoads = 0;
     // The sounds of the monsters that began an action since the last call.
     void soundMonsters();

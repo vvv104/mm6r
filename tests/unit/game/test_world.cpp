@@ -2354,6 +2354,34 @@ const mm6r::rules::Movement kMovement{.speed = 600.0f,
 
 } // namespace
 
+TEST_CASE("World sounds a door of its map's sound as it moves and the next as it stops") {
+    FakeMaps maps;
+    maps.indoorMap = doorRoom(mm6r::data::BlvFace::kClickable);
+    maps.scripts.emplace_back("d01", doorScript());
+    World world(maps, kTravel);
+    mm6r::rules::SoundRules sounds;
+    sounds.doors = {0, 0, 404};
+    world.setSounds(sounds, [](std::string_view file) {
+        return file == "d01.blv" ? std::optional<std::size_t>(2) : std::nullopt;
+    });
+    REQUIRE(world.enter("d01.blv", {}).ok());
+    CHECK(world.doorSound() == 404);
+    CHECK(world.movingDoors().empty());
+    REQUIRE(world.act({100.0f, 0.0f, 100.0f}, {-1.0f, 0.0f, 0.0f}, 384.0f));
+    REQUIRE(world.movingDoors().size() == 1);
+    CHECK(world.movingDoors()[0].door == 0);
+    (void)world.takeSounds();
+    bool stopped = false;
+    for (int i = 0; i < 60 * 128 && !stopped; ++i) {
+        REQUIRE(world.step({}, kMovement, 1.0f / 128.0f).ok());
+        for (const auto& sound : world.takeSounds()) {
+            stopped = stopped || (sound.id == 405 && sound.at.has_value());
+        }
+    }
+    CHECK(stopped);
+    CHECK(world.movingDoors().empty());
+}
+
 TEST_CASE("World::step moves the party by its input on the ground") {
     const FakeMaps maps;
     World world(maps, kTravel);
@@ -3531,6 +3559,28 @@ TEST_CASE("World lets the party strike a monster within reach, which turns hosti
     CHECK(w.world.monsters()[0].hostility == 4);
     CHECK(w.world.monsterActs()[0].state == mm6r::game::MonsterState::Stunned);
     CHECK(w.world.monsters()[0].yaw == 1024); // facing the party, to the west
+}
+
+TEST_CASE("World sounds the party's footsteps of what it walks on, running or walking, and rests them") {
+    const FakeMaps maps;
+    World world(maps, kTravel);
+    world.setSounds(mm6Ruleset().sounds);
+    REQUIRE(world.enter("oute3.odm", {.position = {0.0f, 0.0f, 0.0f}, .yaw = 0.0f}).ok());
+    REQUIRE(world.step({}, kMovement, 1.0f / 128.0f).ok());
+    CHECK_FALSE(world.footsteps().has_value()); // standing
+    REQUIRE(world.step({.forward = 1.0f}, kMovement, 1.0f / 128.0f).ok());
+    CHECK(world.footsteps() == 92u); // the tiles below the groups: dirt
+    REQUIRE(world.step({.forward = 1.0f, .run = true}, kMovement, 1.0f / 128.0f).ok());
+    CHECK(world.footsteps() == 53u); // running
+    REQUIRE(world.step({.strafe = 1.0f, .run = true}, kMovement, 1.0f / 128.0f).ok());
+    CHECK(world.footsteps() == 92u); // aside it walks
+    REQUIRE(world.step({}, kMovement, 1.0f / 128.0f).ok());
+    CHECK_FALSE(world.footsteps().has_value());
+    // They wait 64 ticks before they sound again.
+    REQUIRE(world.step({.forward = 1.0f}, kMovement, 32.0f / 128.0f).ok());
+    CHECK_FALSE(world.footsteps().has_value());
+    REQUIRE(world.step({.forward = 1.0f}, kMovement, 33.0f / 128.0f).ok());
+    CHECK(world.footsteps() == 92u);
 }
 
 TEST_CASE("World has a monster make its sounds of dmonlist.bin as it is struck and dies") {
