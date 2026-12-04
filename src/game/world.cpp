@@ -182,6 +182,18 @@ public:
                 m_world->setLight(uint32At(step, 0), step.args[4] != std::byte{0});
             }
             break;
+        case data::EvtOp::PlaySound:
+            // u32 the sound, u32 x and u32 y it sounds from, 0, 0 the party's place (read from the exe).
+            if (step.args.size() >= 12) {
+                const auto x = static_cast<std::int32_t>(uint32At(step, 4));
+                const auto y = static_cast<std::int32_t>(uint32At(step, 8));
+                const auto& party = m_world->m_body.placement.position;
+                m_world->sound(uint32At(step, 0), x == 0 && y == 0
+                                                      ? std::nullopt
+                                                      : std::optional(Vec3(static_cast<float>(x),
+                                                                           static_cast<float>(y), party.z)));
+            }
+            break;
         case data::EvtOp::WaitForKey:
             m_waits = true;
             m_waitsForKey = true;
@@ -262,6 +274,11 @@ public:
                 // waits (World::atEntrance, World::leaving; read from the exe).
                 if (move->entrance == 0 && move->dialog == 0) {
                     if (to) {
+                        // On the same map it is a teleport (read from the exe).
+                        if (to->map.empty() ||
+                            std::ranges::equal(to->map, m_world->m_file, {}, lowerAscii, lowerAscii)) {
+                            m_world->sound("teleport");
+                        }
                         m_world->m_move = std::move(to);
                     }
                     break;
@@ -632,6 +649,7 @@ private:
             return;
         }
         if (house->openAt(m_world->m_clock.hour())) {
+            m_world->sound("enterHouse");
             m_world->m_house = number;
             m_world->m_visited.insert(number);
             m_world->pickNews(number);
@@ -2895,6 +2913,7 @@ void World::openChest(std::size_t chest) {
         m_openedChests.emplace(chest, std::move(opened));
     }
     m_openChest = chest;
+    sound("chest");
 }
 
 bool World::putIntoChest(const rules::CharacterItem& item) {
@@ -3484,6 +3503,12 @@ void World::soundMonsters() {
     }
 }
 
+void World::sound(std::string_view name) {
+    if (m_soundRules) {
+        sound(rules::namedSound(*m_soundRules, name));
+    }
+}
+
 void World::sound(std::uint32_t id, std::optional<Vec3> at) {
     if (id != 0) {
         m_sounds.push_back({.id = id, .at = at});
@@ -3962,6 +3987,30 @@ std::uint32_t World::doorSound() const {
     return number && *number < m_soundRules->doors.size() ? m_soundRules->doors[*number] : 0;
 }
 
+std::vector<World::DecorationSound> World::soundingDecorations() const {
+    std::vector<DecorationSound> out;
+    if (!m_soundRules) {
+        return out;
+    }
+    const auto decorations = decorationsHere();
+    for (std::size_t d = 0; d < decorations.size(); ++d) {
+        const auto& decoration = decorations[d];
+        const auto changed = m_decorationKinds.find(d);
+        const auto* kind = m_maps->decorations().find(changed != m_decorationKinds.end()
+                                                          ? std::string_view(changed->second)
+                                                          : std::string_view(decoration.name));
+        if (kind == nullptr || kind->sound <= 0 || m_goneDecorations.contains(d)) {
+            continue;
+        }
+        const Vec3 at(static_cast<float>(decoration.position[0]), static_cast<float>(decoration.position[1]),
+                      static_cast<float>(decoration.position[2]));
+        if (glm::length(at - m_body.placement.position) <= m_soundRules->hearing) {
+            out.push_back({.decoration = d, .id = static_cast<std::uint32_t>(kind->sound), .at = at});
+        }
+    }
+    return out;
+}
+
 std::vector<World::DoorSound> World::movingDoors() const {
     std::vector<DoorSound> out;
     if (indoor() == nullptr || !m_doors || doorSound() == 0) {
@@ -4040,6 +4089,9 @@ Result<bool> World::crossEdge() {
 }
 
 void World::leaveHouse() noexcept {
+    if (m_house) {
+        sound("leaveHouse");
+    }
     // Not going on: back at the edge.
     if (m_leaving && m_walkDays) {
         m_body.placement.position.x = std::clamp(m_body.placement.position.x, -m_travel.edge, m_travel.edge);
@@ -4228,6 +4280,7 @@ bool World::beginTurns() {
                     .decided = false,
                     .moveLeft = m_turnRules->moveTicks};
     syncTurns();
+    sound("turnsBegin");
     return true;
 }
 
@@ -4251,6 +4304,7 @@ bool World::endTurns() {
         }
     }
     m_turns.reset();
+    sound("turnsEnd");
     return true;
 }
 

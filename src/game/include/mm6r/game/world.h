@@ -636,6 +636,14 @@ public:
         Vec3 at{0.0f};
     };
     [[nodiscard]] std::vector<DoorSound> movingDoors() const;
+    // The decorations of the map with a sound (ddeclist.bin) within hearing
+    // of the party, each sounding over and over (read from the exe).
+    struct DecorationSound {
+        std::size_t decoration = 0;
+        std::uint32_t id = 0;
+        Vec3 at{0.0f};
+    };
+    [[nodiscard]] std::vector<DecorationSound> soundingDecorations() const;
     [[nodiscard]] std::uint32_t doorSound() const;
     // The footsteps the party's going sounds of (rules::Steps), as the last
     // step left it; none while it stands, is in the air, or without the rules.
@@ -966,6 +974,8 @@ private:
     void soundMonsters();
     // Makes sound `id` (none for 0) from `at`, or the party's own.
     void sound(std::uint32_t id, std::optional<Vec3> at = std::nullopt);
+    // Makes the sound named `name` (rules::namedSound), the party's own.
+    void sound(std::string_view name);
     std::optional<std::size_t> m_standingOn; // SteppedOn::face of the last step
     // A timer of the map's script: its event, the record after the timer's,
     // and when it goes off next (GameClock ticks).

@@ -3561,6 +3561,57 @@ TEST_CASE("World lets the party strike a monster within reach, which turns hosti
     CHECK(w.world.monsters()[0].yaw == 1024); // facing the party, to the west
 }
 
+TEST_CASE("World makes the sound an event plays, from its place or the party's") {
+    FakeMaps maps;
+    std::vector<std::byte> bytes;
+    addRecord(bytes, 5, 0, mm6r::data::EvtOp::PlaySound, {208, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0});
+    addRecord(bytes, 5, 1, mm6r::data::EvtOp::PlaySound,
+              {4, 0, 0, 0, 0xE8, 0x03, 0, 0, 0xF4, 0x01, 0, 0}); // 1000, 500
+    maps.scripts.emplace_back(
+        "oute3", mm6r::game::MapScript{.events = mm6r::data::EvtScript::parse(bytes, "oute3.evt").value(),
+                                       .strings = {}});
+    World world(maps, kTravel);
+    world.setSounds(mm6Ruleset().sounds);
+    REQUIRE(world.enter("oute3.odm", {}).ok());
+    (void)world.takeSounds();
+    world.runEvent(5);
+    const auto sounds = world.takeSounds();
+    REQUIRE(sounds.size() == 2);
+    CHECK(sounds[0].id == 208);
+    CHECK_FALSE(sounds[0].at.has_value());
+    CHECK(sounds[1].id == 4);
+    REQUIRE(sounds[1].at.has_value());
+    CHECK(sounds[1].at->x == 1000.0f);
+    CHECK(sounds[1].at->y == 500.0f);
+}
+
+TEST_CASE("World sounds the decorations with a sound within hearing of the party") {
+    FakeMaps maps;
+    mm6r::data::BlvDecoration fire;
+    fire.name = "campfire";
+    fire.position = {1000, 0, 0};
+    mm6r::data::BlvDecoration far = fire;
+    far.position = {9000, 0, 0};
+    mm6r::data::BlvDecoration well;
+    well.name = "well";
+    well.position = {500, 0, 0};
+    maps.outdoorDecorations = {fire, far, well};
+    const auto kinds = mm6r::data::DecorationList::parse(
+        mm6r::test::decorationList({{.name = "campfire", .height = 50, .radius = 30, .sound = 4},
+                                    {.name = "well", .height = 100, .radius = 60}}));
+    REQUIRE(kinds.ok());
+    maps.decorationKinds = kinds.value();
+    World world(maps, kTravel);
+    REQUIRE(world.enter("oute3.odm", {}).ok());
+    CHECK(world.soundingDecorations().empty()); // without the rules
+    world.setSounds(mm6Ruleset().sounds);
+    const auto sounding = world.soundingDecorations();
+    REQUIRE(sounding.size() == 1);
+    CHECK(sounding[0].decoration == 0);
+    CHECK(sounding[0].id == 4);
+    CHECK(sounding[0].at.x == 1000.0f);
+}
+
 TEST_CASE("World sounds the party's footsteps of what it walks on, running or walking, and rests them") {
     const FakeMaps maps;
     World world(maps, kTravel);

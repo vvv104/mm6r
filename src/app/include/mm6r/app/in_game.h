@@ -439,7 +439,9 @@ private:
     audio::SoundBank* m_soundBank = nullptr;
     audio::Mixer* m_mixer = nullptr;
     rules::SoundRules m_soundRules;
-    std::set<std::size_t> m_doorLoops; // the doors whose sound is playing
+    std::set<std::size_t> m_doorLoops;         // the doors whose sound is playing
+    std::set<std::size_t> m_decorationLoops;   // the decorations whose sound is playing
+    std::optional<std::int64_t> m_soundedGold; // the party's gold as its sound last heard it
     float m_aspect = 16.0f / 9.0f;
     IVec2 m_viewport{0};                  // the size of the last frame drawn
     double m_mapSeconds = 0.0;            // since the current map was entered

@@ -56,7 +56,15 @@ struct SoundRules {
     // 1): the one a door makes over and over as it moves, the next as it
     // stops; 0 or past the list, none.
     std::vector<std::uint32_t> doors;
+    // The sounds of single happenings by our names for them (`named`):
+    // chest (a chest opens), teleport (an event moves the party on its map),
+    // gold (the party's gold changes), turnsBegin and turnsEnd (the
+    // turn-based mode), enterHouse and leaveHouse.
+    std::map<std::string, std::uint32_t, std::less<>> named;
 };
+
+// The sound named `name` (SoundRules::named); 0, none, without it.
+[[nodiscard]] std::uint32_t namedSound(const SoundRules& rules, std::string_view name);
 
 // The sound of a blow with a weapon of `skill` (empty: none).
 [[nodiscard]] std::uint32_t swingSound(const SoundRules& rules, std::string_view skill);

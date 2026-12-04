@@ -108,6 +108,16 @@ Result<SoundRules> parseSoundRules(std::string_view json, std::string_view sourc
         }
         out.doors.push_back(id.get<std::uint32_t>());
     }
+    const auto named = entry->find("named");
+    if (named == entry->end() || !named->is_object()) {
+        return makeError("an object is required", where + ".named");
+    }
+    for (const auto& [name, id] : named->items()) {
+        if (!id.is_number_unsigned()) {
+            return makeError("a sound number is required", std::format("{}.named.{}", where, name));
+        }
+        out.named[name] = id.get<std::uint32_t>();
+    }
     const auto sets = steps->find("tileSets");
     if (sets == steps->end() || !sets->is_array()) {
         return makeError("a list of [tile set, sound] is required", where + ".steps.tileSets");
@@ -120,6 +130,11 @@ Result<SoundRules> parseSoundRules(std::string_view json, std::string_view sourc
         out.steps.tileSets[pair[0].get<std::uint16_t>()] = pair[1].get<std::uint32_t>();
     }
     return out;
+}
+
+std::uint32_t namedSound(const SoundRules& rules, std::string_view name) {
+    const auto found = rules.named.find(name);
+    return found != rules.named.end() ? found->second : 0;
 }
 
 std::uint32_t swingSound(const SoundRules& rules, std::string_view skill) {

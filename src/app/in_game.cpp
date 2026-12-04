@@ -2566,6 +2566,14 @@ void InGame::playSound(std::uint32_t id, std::optional<Vec3> at) {
 }
 
 void InGame::playWorldSounds() {
+    // Any change of the party's gold sounds (read from the exe: each adding,
+    // setting and spending of it).
+    if (const auto gold = m_world.roster().gold; gold != m_soundedGold) {
+        if (m_soundedGold) {
+            playSound(rules::namedSound(m_soundRules, "gold"));
+        }
+        m_soundedGold = gold;
+    }
     if (m_mixer != nullptr) {
         m_mixer->listen(m_camera.position, m_camera.forward());
         m_mixer->update();
@@ -2594,6 +2602,27 @@ void InGame::playWorldSounds() {
             }
         }
         m_doorLoops = std::move(moving);
+        // The decorations within hearing, each over and over; none while a
+        // window is open (read from the exe).
+        constexpr int kFirstDecoration = 100000;
+        std::set<std::size_t> sounding;
+        if (!m_world.paused() && m_world.house() == nullptr) {
+            for (const auto& decoration : m_world.soundingDecorations()) {
+                if (const auto ambient =
+                        m_soundBank != nullptr ? m_soundBank->wave(decoration.id) : nullptr) {
+                    m_mixer->loop(
+                        kFirstDecoration + static_cast<int>(decoration.decoration), ambient, 1.0f,
+                        audio::Place{.at = decoration.at, .near = 0.0f, .far = m_soundRules.hearing});
+                    sounding.insert(decoration.decoration);
+                }
+            }
+        }
+        for (const auto decoration : m_decorationLoops) {
+            if (!sounding.contains(decoration)) {
+                m_mixer->stop(kFirstDecoration + static_cast<int>(decoration));
+            }
+        }
+        m_decorationLoops = std::move(sounding);
     }
     for (const auto& sound : m_world.takeSounds()) {
         playSound(sound.id, sound.at);
