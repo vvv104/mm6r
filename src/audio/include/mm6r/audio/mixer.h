@@ -21,9 +21,18 @@ struct Place {
     float far = 0.0f;
 };
 
-// Plays sounds through the system's sound device (02: miniaudio): each
-// once, at a volume, from the listener or from a place in the world. Sounds
-// that have ended are let go as others begin and at each update.
+// How a sound from a place behind the listener is heard: quieter (`gain`
+// of its loudness) and duller (cut above `cutoff` Hz), more so the more it
+// is behind; ahead as it is, aside half way.
+struct Behind {
+    float gain = 1.0f;
+    float cutoff = 0.0f; // 0: not dulled
+};
+
+// Plays sounds through the system's sound device (02: miniaudio), on as many
+// speakers as it has: each once, at a volume, from the listener or from a
+// place in the world, turned to the side it is on. Sounds that have ended
+// are let go as others begin and at each update.
 class Mixer {
 public:
     // Opens the system's default device; null if there is none (the game
@@ -45,6 +54,8 @@ public:
     void stop(int key);
     // Where the listener is and which way it looks (z up).
     void listen(Vec3 at, Vec3 forward);
+    // How the sounds behind the listener are heard (none dulled at first).
+    void setBehind(const Behind& behind);
     // The volume of everything (0 to 1).
     void setVolume(float volume);
     // Lets go of the sounds that have ended; without a device it first

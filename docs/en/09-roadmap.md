@@ -129,6 +129,7 @@ Notation: `[ ]` — not done, `[x]` — done. Document references are in parenth
 - [ ] Save/load, autosave, version migrations (08)
 - [ ] Full import of original saves: time, map states, NPCs; corpus test on saves from the reference run; decision on export (ADR-0010)
 - [ ] Sound, music, video clips (08)
+- [ ] Binaural sound for headphones (HRTF): a sound heard behind, above and below as it is (the user's request; a dependency or our own over an open HRTF set, its license checked first; 08)
 - [ ] Main menu, settings, key bindings
 - [ ] Playthrough of the whole game (console cheats allowed to speed it up) — the list of found discrepancies with the original is closed or entered in open-questions
 

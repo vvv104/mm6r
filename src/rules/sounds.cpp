@@ -118,6 +118,19 @@ Result<SoundRules> parseSoundRules(std::string_view json, std::string_view sourc
         }
         out.named[name] = id.get<std::uint32_t>();
     }
+    const auto behind = entry->find("behind");
+    if (behind == entry->end() || !behind->is_object()) {
+        return makeError("an object is required", where + ".behind");
+    }
+    const auto gain = behind->find("gain");
+    const auto cutoff = behind->find("cutoff");
+    if (gain == behind->end() || !gain->is_number() || gain->get<float>() < 0.0f ||
+        gain->get<float>() > 1.0f || cutoff == behind->end() || !cutoff->is_number() ||
+        cutoff->get<float>() < 0.0f) {
+        return makeError("gain from 0 to 1 and cutoff from 0 are required", where + ".behind");
+    }
+    out.behindGain = gain->get<float>();
+    out.behindCutoff = cutoff->get<float>();
     const auto sets = steps->find("tileSets");
     if (sets == steps->end() || !sets->is_array()) {
         return makeError("a list of [tile set, sound] is required", where + ".steps.tileSets");

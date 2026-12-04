@@ -1,6 +1,7 @@
 #include "mm6r/audio/mixer.h"
 
 #include <algorithm>
+#include <cmath>
 #include <list>
 #include <map>
 #include <utility>
@@ -11,8 +12,11 @@ namespace mm6r::audio {
 
 namespace {
 
-constexpr ma_uint32 kChannels = 2;
+constexpr ma_uint32 kChannels = 2; // without a device
 constexpr ma_uint32 kSampleRate = 44100;
+constexpr double kOpenCutoff = 0.45; // of the sample rate: not dulled
+constexpr double kHeardChange = 0.05;
+constexpr ma_uint32 kOrder = 2;
 
 } // namespace
 
@@ -21,8 +25,13 @@ struct Voice {
     Wave wave;
     ma_decoder decoder{};
     ma_sound sound{};
+    ma_lpf_node dull{}; // between a sound from a place and the speakers
     bool decoderReady = false;
     bool soundReady = false;
+    bool dullReady = false;
+    std::optional<Vec3> at;
+    float volume = 1.0f;
+    double cutoff = 0.0; // the dulling it was last given
 
     Voice() = default;
     Voice(const Voice&) = delete;
@@ -30,6 +39,9 @@ struct Voice {
     ~Voice() {
         if (soundReady) {
             ma_sound_uninit(&sound);
+        }
+        if (dullReady) {
+            ma_lpf_node_uninit(&dull, nullptr);
         }
         if (decoderReady) {
             ma_decoder_uninit(&decoder);
@@ -42,6 +54,46 @@ struct Mixer::Engine {
     bool withoutDevice = false;
     std::list<Voice> voices; // they do not move: miniaudio holds their addresses
     std::map<int, std::list<Voice>::iterator> loops;
+    Vec3 listener{0.0f};
+    Vec3 forward{1.0f, 0.0f, 0.0f};
+    Behind behind;
+
+    // How much a sound at `at` is behind the listener: 0 ahead or aside, 1
+    // right behind.
+    [[nodiscard]] float behindness(Vec3 at) const {
+        const Vec3 to = at - listener;
+        const float length = std::sqrt((to.x * to.x) + (to.y * to.y) + (to.z * to.z));
+        if (length <= 0.0f) {
+            return 0.0f;
+        }
+        const float ahead = ((to.x * forward.x) + (to.y * forward.y) + (to.z * forward.z)) / length;
+        return std::clamp(-ahead, 0.0f, 1.0f);
+    }
+
+    // Turns a sound from a place quieter and duller as it is behind.
+    void hear(Voice& voice) {
+        if (!voice.at) {
+            return;
+        }
+        const float back = behindness(*voice.at);
+        ma_sound_set_volume(&voice.sound, voice.volume * (1.0f - (back * (1.0f - behind.gain))));
+        if (!voice.dullReady) {
+            return;
+        }
+        const double rate = ma_engine_get_sample_rate(&engine);
+        const double open = rate * kOpenCutoff;
+        const double cutoff =
+            behind.cutoff > 0.0f
+                ? open + (static_cast<double>(back) * (std::min<double>(behind.cutoff, open) - open))
+                : open;
+        // Only a change that is heard: the filter is set while it plays.
+        if (std::abs(cutoff - voice.cutoff) > voice.cutoff * kHeardChange) {
+            const ma_lpf_config config = ma_lpf_config_init(ma_format_f32, ma_engine_get_channels(&engine),
+                                                            static_cast<ma_uint32>(rate), cutoff, kOrder);
+            ma_lpf_node_reinit(&config, &voice.dull);
+            voice.cutoff = cutoff;
+        }
+    }
 
     Engine() = default;
     Engine(const Engine&) = delete;
@@ -61,7 +113,8 @@ std::unique_ptr<Mixer> Mixer::open(bool withoutDevice) {
     auto engine = std::make_unique<Engine>();
     ma_engine_config config = ma_engine_config_init();
     config.noDevice = withoutDevice ? MA_TRUE : MA_FALSE;
-    config.channels = kChannels;
+    // The device's own speakers (stereo, 5.1, 7.1); without one, two.
+    config.channels = withoutDevice ? kChannels : 0;
     config.sampleRate = withoutDevice ? kSampleRate : 0;
     if (ma_engine_init(&config, &engine->engine) != MA_SUCCESS) {
         return nullptr;
@@ -98,8 +151,21 @@ bool start(ma_engine& engine, std::list<Voice>& voices, const Wave& wave, float 
         return false;
     }
     voice.soundReady = true;
-    ma_sound_set_volume(&voice.sound, std::clamp(volume, 0.0f, 1.0f));
+    voice.volume = std::clamp(volume, 0.0f, 1.0f);
+    ma_sound_set_volume(&voice.sound, voice.volume);
     if (place) {
+        voice.at = place->at;
+        // Through a filter of its own to the speakers, to dull it behind.
+        const auto rate = ma_engine_get_sample_rate(&engine);
+        voice.cutoff = rate * kOpenCutoff;
+        const ma_lpf_node_config dulling =
+            ma_lpf_node_config_init(ma_engine_get_channels(&engine), rate, voice.cutoff, kOrder);
+        if (ma_lpf_node_init(ma_engine_get_node_graph(&engine), &dulling, nullptr, &voice.dull) ==
+            MA_SUCCESS) {
+            voice.dullReady = true;
+            ma_node_attach_output_bus(&voice.dull, 0, ma_engine_get_endpoint(&engine), 0);
+            ma_node_attach_output_bus(&voice.sound, 0, &voice.dull, 0);
+        }
         ma_sound_set_position(&voice.sound, place->at.x, place->at.y, place->at.z);
         ma_sound_set_attenuation_model(&voice.sound, ma_attenuation_model_linear);
         ma_sound_set_min_distance(&voice.sound, place->near);
@@ -119,20 +185,27 @@ bool start(ma_engine& engine, std::list<Voice>& voices, const Wave& wave, float 
 
 bool Mixer::play(const Wave& wave, float volume, std::optional<Place> place) {
     m_engine->reap();
-    return start(m_engine->engine, m_engine->voices, wave, volume, place, false);
+    if (!start(m_engine->engine, m_engine->voices, wave, volume, place, false)) {
+        return false;
+    }
+    m_engine->hear(m_engine->voices.back());
+    return true;
 }
 
 void Mixer::loop(int key, const Wave& wave, float volume, std::optional<Place> place) {
     if (const auto found = m_engine->loops.find(key); found != m_engine->loops.end()) {
         if (found->second->wave == wave) {
             if (place) {
+                found->second->at = place->at;
                 ma_sound_set_position(&found->second->sound, place->at.x, place->at.y, place->at.z);
+                m_engine->hear(*found->second);
             }
             return;
         }
         stop(key);
     }
     if (start(m_engine->engine, m_engine->voices, wave, volume, place, true)) {
+        m_engine->hear(m_engine->voices.back());
         m_engine->loops[key] = std::prev(m_engine->voices.end());
     }
 }
@@ -147,6 +220,19 @@ void Mixer::stop(int key) {
 void Mixer::listen(Vec3 at, Vec3 forward) {
     ma_engine_listener_set_position(&m_engine->engine, 0, at.x, at.y, at.z);
     ma_engine_listener_set_direction(&m_engine->engine, 0, forward.x, forward.y, forward.z);
+    m_engine->listener = at;
+    m_engine->forward = forward;
+    for (auto& voice : m_engine->voices) {
+        m_engine->hear(voice);
+    }
+}
+
+void Mixer::setBehind(const Behind& behind) {
+    m_engine->behind = behind;
+    for (auto& voice : m_engine->voices) {
+        voice.cutoff = 0.0; // set anew
+        m_engine->hear(voice);
+    }
 }
 
 void Mixer::setVolume(float volume) {

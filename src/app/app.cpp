@@ -208,6 +208,8 @@ int run(int argc, char** argv) {
     const auto mixer = audio::Mixer::open();
     if (mixer == nullptr) {
         log->warn("no sound device: the game is silent");
+    } else {
+        mixer->setBehind({.gain = rules.sounds.behindGain, .cutoff = rules.sounds.behindCutoff});
     }
     auto platform = platform::Platform::create();
     if (!platform) {

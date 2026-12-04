@@ -61,6 +61,11 @@ struct SoundRules {
     // gold (the party's gold changes), turnsBegin and turnsEnd (the
     // turn-based mode), enterHouse and leaveHouse.
     std::map<std::string, std::uint32_t, std::less<>> named;
+    // A sound behind the party is quieter (`behindGain` of its loudness)
+    // and duller (cut above `behindCutoff` Hz), the more the more behind it
+    // is (the user's design: the exe only turns a sound to its side).
+    float behindGain = 1.0f;
+    float behindCutoff = 0.0f;
 };
 
 // The sound named `name` (SoundRules::named); 0, none, without it.

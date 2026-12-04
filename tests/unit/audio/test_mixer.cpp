@@ -81,6 +81,21 @@ TEST_CASE("Mixer loops a sound by its key till it is stopped or another takes it
     CHECK(mixer->playing() == 0);
 }
 
+TEST_CASE("Mixer plays a sound from behind the listener quieter and duller, and goes on") {
+    const auto mixer = Mixer::open(true);
+    REQUIRE(mixer != nullptr);
+    mixer->setBehind({.gain = 0.5f, .cutoff = 2000.0f});
+    mixer->listen({0.0f, 0.0f, 0.0f}, {1.0f, 0.0f, 0.0f});
+    const auto tenth = silence(2205);
+    CHECK(mixer->play(tenth, 1.0f, Place{.at = {-500.0f, 0.0f, 0.0f}, .near = 0.0f, .far = 4096.0f}));
+    mixer->loop(7, tenth, 1.0f, Place{.at = {0.0f, -500.0f, 0.0f}, .near = 0.0f, .far = 4096.0f});
+    mixer->listen({0.0f, 0.0f, 0.0f}, {-1.0f, 0.0f, 0.0f}); // turned to it
+    mixer->update(0.05f);
+    CHECK(mixer->playing() == 2);
+    mixer->update(0.1f);
+    CHECK(mixer->playing() == 1); // the loop goes on
+}
+
 TEST_CASE("Mixer refuses what is not a sound") {
     const auto mixer = Mixer::open(true);
     REQUIRE(mixer != nullptr);
