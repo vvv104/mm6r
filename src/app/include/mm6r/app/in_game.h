@@ -491,6 +491,7 @@ private:
     rules::MonsterCardRules m_monsterCard;
     MonsterMotion m_monsterMotion{rules::MonsterCardRules{}};
     rules::MonsterActRules m_monsterActs;
+    double m_turnTicks = 0.0; // real time in the turn-based mode, 128 a second, for its sign
     rules::CombatRules m_combat;
     std::vector<render::MapView::MonsterLook> m_monsterLooks;
     // How long the animation of pose `pose` of monster kind `kind` lasts, in

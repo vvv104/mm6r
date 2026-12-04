@@ -789,6 +789,23 @@ void InGame::drawParty(IVec2 viewport) {
             // with it) and the menu's buttons are shown.
             {"hud.outside", "1"},
             {"hud.menu", "1"}});
+    // The sign of the turn-based mode over the view (read from the exe,
+    // FUN_00435ed0): the hand while the first in the queue is a character,
+    // else the hourglass, each a group of dsft.bin turning in real time,
+    // its pictures those of icons.lod, its middle (a centred sprite's) at
+    // 444, 326 of the original's screen.
+    if (const auto* order = m_world.turnOrder()) {
+        const bool party =
+            !order->entries().empty() && order->entries().front().actor.kind == game::Actor::Kind::Character;
+        const auto& frames = m_catalog->frames();
+        const auto found = frames.findGroup(party ? "newhand1" : "newglas1");
+        const auto group = found ? frames.group(*found) : std::span<const data::SpriteFrame>{};
+        constexpr double kTicksPerUnit = 8.0; // of the table's times
+        if (!group.empty()) {
+            (*hud)[party ? "hud.turn.party" : "hud.turn.monsters"] =
+                group[data::frameAt(group, static_cast<std::int64_t>(m_turnTicks / kTicksPerUnit))].sprite;
+        }
+    }
     // The party's alarm in the gem along the bottom of each face (read from
     // the exe; the user's look): green, yellow or red, empty for a character
     // recovering (ui::partyBindings).
@@ -5517,6 +5534,8 @@ core::Result<void> InGame::update(float seconds) {
                                                       m_world.openedChest() != nullptr || m_inspecting);
     stepInspect(seconds);
     stepRest(seconds);
+    constexpr double kTicksPerSecond = 128.0;
+    m_turnTicks = m_world.turnBased() ? m_turnTicks + (static_cast<double>(seconds) * kTicksPerSecond) : 0.0;
     // Action and the trigger act on what the pointer (in free look, the
     // cross) is on, what its hint names (the user's design; the exe's trigger
     // takes the nearest thing in a strip down the middle of the view); the
