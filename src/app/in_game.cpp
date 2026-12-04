@@ -3297,6 +3297,11 @@ std::map<std::size_t, game::World::Extent> InGame::drawn(assets::SpritePlacement
 }
 
 void InGame::attackKey() {
+    // Held, the key asks every frame: the monsters are looked over only when
+    // a blow or a shot is to come of it.
+    if (!mayAttack()) {
+        return;
+    }
     // The monster the pointer (in free look, the cross) is on, if it stands.
     const Vec3 direction = pointed();
     const auto sprite = m_view ? m_view->spriteAt(m_camera.position, direction) : std::nullopt;
@@ -3330,18 +3335,24 @@ void InGame::attackKey() {
                   m_world.nearestFoe(view, m_combat.aimReach, true));
 }
 
-void InGame::attackMonster(std::optional<std::size_t> index, std::string_view name,
-                           std::optional<std::size_t> shotAt) {
-    auto& characters = m_world.roster().characters;
+bool InGame::mayAttack() const {
+    const auto& characters = m_world.roster().characters;
     const auto selected = m_world.selected();
     if (selected >= characters.size() || !rules::ready(characters[selected], m_characterRules)) {
-        return;
+        return false;
     }
     // In the turn-based mode only on its turn, not while the monsters move
     // nor while the party's missiles fly (read from the exe).
-    if (m_world.turnBased() && (m_world.turnOf() != selected || m_world.partyMissilesFlying())) {
+    return !m_world.turnBased() || (m_world.turnOf() == selected && !m_world.partyMissilesFlying());
+}
+
+void InGame::attackMonster(std::optional<std::size_t> index, std::string_view name,
+                           std::optional<std::size_t> shotAt) {
+    if (!mayAttack()) {
         return;
     }
+    auto& characters = m_world.roster().characters;
+    const auto selected = m_world.selected();
     const int year = m_world.clock().date().year;
     const auto bonuses = partyBonuses();
     const auto effects =

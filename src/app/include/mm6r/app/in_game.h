@@ -842,6 +842,9 @@ private:
     // pointer is on, else at the nearest seen in the view within reach, else
     // at none.
     void attackKey();
+    // Whether the selected character may attack now: ready, and in the
+    // turn-based mode on its turn with none of the party's missiles flying.
+    [[nodiscard]] bool mayAttack() const;
     // The monsters or the decorations as drawn now, by index.
     [[nodiscard]] std::map<std::size_t, game::World::Extent> drawn(assets::SpritePlacement::Kind kind) const;
     // Selects who acts next (rules::nextToAct), none when none is ready.
