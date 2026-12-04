@@ -3027,7 +3027,13 @@ bool InGame::handleBook(const platform::Event& event) {
     if (m_bookPage == BookPage::Spells && event.type == Type::MouseDown &&
         event.button == platform::MouseButton::Left) {
         if (const auto school = m_book->schoolAt(m_pointer, spellPage())) {
-            m_world.roster().characters.at(m_world.selected()).spellbookSchool = school;
+            // Another school's pages turn, one way or the other (read from the exe).
+            auto& open = m_world.roster().characters.at(m_world.selected()).spellbookSchool;
+            if (open != school) {
+                playSound(rules::namedSound(
+                    m_soundRules, std::bernoulli_distribution()(m_faceRandom) ? "pageUp" : "pageDown"));
+            }
+            open = school;
             return true;
         }
     }
@@ -3035,6 +3041,7 @@ bool InGame::handleBook(const platform::Event& event) {
         event.button == platform::MouseButton::Left) {
         if (const auto button = m_book->mapButtonAt(m_pointer)) {
             m_book->press(*button, mapPage());
+            playSound(rules::namedSound(m_soundRules, "button"));
             return true;
         }
     }
@@ -3042,11 +3049,15 @@ bool InGame::handleBook(const platform::Event& event) {
         event.button == platform::MouseButton::Left) {
         if (const auto button = m_book->textButtonAt(m_pointer)) {
             using Button = BookWindow::TextButton;
+            // A page turned sounds as the book opening, a tab as a button
+            // (read from the exe).
             if (*button == Button::Down || *button == Button::Up) {
                 m_book->turn(*button);
+                playSound(rules::namedSound(m_soundRules, "openBook"));
             } else {
                 m_noteCategory = static_cast<std::size_t>(*button) - static_cast<std::size_t>(Button::Potion);
                 m_book->openText();
+                playSound(rules::namedSound(m_soundRules, "button"));
             }
             return true;
         }
@@ -5629,6 +5640,9 @@ core::Result<void> InGame::update(float seconds) {
     if (m_creation) {
         silenceLoops();
         m_creation->update(seconds);
+        for (const auto& name : m_creation->takeSounds()) {
+            playSound(rules::namedSound(m_soundRules, name));
+        }
         for (const auto& [character, face] : m_creation->takeTurnedFaces()) {
             (void)character;
             speak(face, rules::reactionNamed(m_portraits, "newFace"));

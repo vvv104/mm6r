@@ -277,12 +277,21 @@ std::string CreationScreen::inspected(Vec2 point) const {
 
 void CreationScreen::command(std::string_view command) {
     const auto statistic = static_cast<rules::Statistic>(m_selection.statistic);
+    // The clicks' sounds (read from the exe), named in rules::SoundRules.
+    const auto selectCharacter = [this](std::size_t character) {
+        if (character != m_selection.character) {
+            m_sounds.emplace_back("selectCharacter");
+        }
+        m_selection.character = character;
+    };
     if (command == "creation.raise") {
         m_party.raise(m_selection.character, statistic);
         press("raise");
+        m_sounds.emplace_back("plus");
     } else if (command == "creation.lower") {
         m_party.lower(m_selection.character, statistic);
         press("lower");
+        m_sounds.emplace_back("minus");
     } else if (command == "creation.ok") {
         endTyping(true);
         press("ok");
@@ -297,15 +306,18 @@ void CreationScreen::command(std::string_view command) {
             m_typed.clear();
         }
     } else if (const auto who = numbersAfter(command, "creation.character."); who && who->size() == 1) {
-        m_selection.character = std::min((*who)[0], kCharacters - 1);
+        selectCharacter(std::min((*who)[0], kCharacters - 1));
     } else if (const auto select = numbersAfter(command, "creation.select."); select && select->size() == 2) {
-        m_selection = {.character = (*select)[0], .statistic = (*select)[1]};
+        selectCharacter((*select)[0]);
+        m_selection.statistic = (*select)[1];
     } else if (const auto line = numbersAfter(command, "creation.class."); line && line->size() == 1) {
         m_party.setClass(m_selection.character, (*line)[0]);
+        m_sounds.emplace_back("selectCharacter");
     } else if (const auto offer = numbersAfter(command, "creation.pick."); offer && offer->size() == 1) {
         const auto offered = m_party.offeredSkills(m_selection.character);
         if ((*offer)[0] < offered.size()) {
             m_party.pick(m_selection.character, offered[(*offer)[0]]);
+            m_sounds.emplace_back("skill");
         }
     } else if (const auto slot = numbersAfter(command, "creation.skill."); slot && slot->size() == 2) {
         // A pick is let go, its character selected; the class's own are kept.
@@ -313,6 +325,7 @@ void CreationScreen::command(std::string_view command) {
         if ((*slot)[0] < kCharacters && (*slot)[1] >= own) {
             m_selection.character = (*slot)[0];
             m_party.unpick((*slot)[0], (*slot)[1] - own);
+            m_sounds.emplace_back("skill");
         }
     } else if (const auto faces = static_cast<int>(m_creation.faces.size()); faces > 0) {
         for (const auto& [prefix, step] :

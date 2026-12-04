@@ -54,6 +54,9 @@ public:
     // The faces turned since the last call: the character and its new face
     // (the new voice speaks, read from the exe).
     std::vector<std::pair<std::size_t, int>> takeTurnedFaces() { return std::exchange(m_turned, {}); }
+    // The sounds the clicks made since the last call, by their names
+    // (rules::namedSound).
+    std::vector<std::string> takeSounds() { return std::exchange(m_sounds, {}); }
 
     // Typing a name: a click on a name box starts it with none (the exe's);
     // text goes into the name (UTF-8, kept as the font's Windows-1252, up to
@@ -109,6 +112,7 @@ private:
     std::string m_typed;
     std::function<std::string(int sex)> m_names;
     std::vector<std::pair<std::size_t, int>> m_turned;
+    std::vector<std::string> m_sounds;
     double m_seconds = 0.0;
     double m_messageUntil = 0.0;
     bool m_tooMany = false; // the message: more than the pool spent
