@@ -3302,8 +3302,22 @@ void InGame::attackKey() {
     if (!mayAttack()) {
         return;
     }
-    // The nearest standing monster seen anywhere in the view no deeper than
-    // the aim's reach, peaceful or not (read from the exe: FUN_0042a430).
+    // The monster the pointer (in free look, the cross) is on, if it stands,
+    // the one drawn in front there: struck if a blow reaches it, else shot
+    // at with a bow, else the blow falls on the air, though another stand
+    // at hand (read from the exe: FUN_00429ec0 takes the pointer's object,
+    // DAT_006a6110, before the nearest).
+    const Vec3 direction = pointed();
+    const auto sprite = m_view ? m_view->spriteAt(m_camera.position, direction) : std::nullopt;
+    if (sprite && sprite->sprite->kind == assets::SpritePlacement::Kind::Monster &&
+        sprite->sprite->monster < m_world.monsters().size() && !fallen(sprite->sprite->monster)) {
+        attackMonster(sprite->sprite->monster, sprite->sprite->hint, sprite->sprite->monster);
+        return;
+    }
+    // Else the nearest seen in the whole view for a blow, peaceful or not;
+    // a shot goes without it and flies at the nearest hostile (the exe
+    // queues it with no target, FUN_00422580 then takes one with
+    // FUN_0042a430(0x1400, 1)): with the peaceful alone, straight ahead.
     const auto monsters = drawn(assets::SpritePlacement::Kind::Monster);
     const float up = std::tan(m_camera.fieldOfView / 2.0f);
     const Vec3 forward = m_camera.forward();
@@ -3321,28 +3335,7 @@ void InGame::attackKey() {
             return found != monsters.end() ? std::optional(found->second) : std::nullopt;
         }};
     const auto nearest = m_world.nearestFoe(view, m_combat.aimReach);
-    const auto nameOf = [this](std::size_t index) {
-        return std::string_view(m_world.monsters()[index].name);
-    };
-    // One within a blow is struck, wherever the pointer is (as the exe).
-    if (nearest && m_world.withinBlow(*nearest, m_combat)) {
-        attackMonster(nearest, nameOf(*nearest), nearest);
-        return;
-    }
-    // Else the monster the pointer (in free look, the cross) is on, if it
-    // stands: a bow shoots at it (ours: the exe looks only for the nearest).
-    const Vec3 direction = pointed();
-    const auto sprite = m_view ? m_view->spriteAt(m_camera.position, direction) : std::nullopt;
-    if (sprite && sprite->sprite->kind == assets::SpritePlacement::Kind::Monster &&
-        sprite->sprite->monster < m_world.monsters().size() && !fallen(sprite->sprite->monster)) {
-        attackMonster(sprite->sprite->monster, sprite->sprite->hint, sprite->sprite->monster);
-        return;
-    }
-    // Else the nearest for a blow (out of reach: it falls on the air); a shot
-    // flies at the nearest hostile (the exe queues it with no target,
-    // FUN_00422580 then takes one with FUN_0042a430(0x1400, 1)): with the
-    // peaceful alone, straight ahead.
-    attackMonster(nearest, nearest ? nameOf(*nearest) : std::string_view(),
+    attackMonster(nearest, nearest ? std::string_view(m_world.monsters()[*nearest].name) : std::string_view(),
                   m_world.nearestFoe(view, m_combat.aimReach, true));
 }
 
