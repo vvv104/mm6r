@@ -1753,6 +1753,13 @@ std::int32_t World::monsterTicksOf(float seconds) {
     return ticks;
 }
 
+float World::climbOf(float radius, const rules::Movement& movement) const {
+    // Indoors the exe moves a monster as a body rounded below by a ball of
+    // its radius over its feet (FUN_00460780), which rides up an edge lower
+    // than that; outdoors as the party for now.
+    return indoor() != nullptr ? radius : movement.stepHeight;
+}
+
 bool World::wayShut(Vec3 from, Vec3 to, float height, float stepHeight) const {
     // Whatever moved it (its step, a wall or a decoration pushing it off,
     // another shoving it), not through a face.
@@ -1811,8 +1818,9 @@ void World::moveMonsters(const rules::Movement& movement, float seconds, float p
         Vec3 to = from + (Vec3(std::cos(yaw), std::sin(yaw), 0.0f) * (speed * seconds));
         const float radius = static_cast<float>(monster.radius);
         const float height = static_cast<float>(monster.height);
+        const float climb = climbOf(radius, movement);
         // The ground under its next place: the terrain or what stands on it.
-        const auto floor = m_collider.floorUnder(to, from.z + movement.stepHeight);
+        const auto floor = m_collider.floorUnder(to, from.z + climb);
         std::optional<float> ground = floor;
         if (land != nullptr) {
             ground = std::max(terrainHeight(land->geometry, to), floor.value_or(-1.0e9f));
@@ -1846,7 +1854,7 @@ void World::moveMonsters(const rules::Movement& movement, float seconds, float p
         if (!kind->flies && ground) {
             to.z = *ground;
         }
-        to = m_collider.pushOut(to, radius, height, movement.stepHeight, /*withMovers=*/false);
+        to = m_collider.pushOut(to, radius, height, climb, /*withMovers=*/false);
         // Into the party or other monsters.
         // Walking into another: overlapping it and nearer it than before (those
         // that stand in each other, as a group can come, walk apart).
@@ -1915,7 +1923,7 @@ void World::moveMonsters(const rules::Movement& movement, float seconds, float p
         // Not in under a ceiling lower than it, nor into a floor higher than
         // its step (the sloping faces of a cave reach over and under it), nor
         // through a face.
-        if (wayShut(from, to, height, movement.stepHeight)) {
+        if (wayShut(from, to, height, climb)) {
             continue;
         }
         // Along a wall it was pushed off: it goes on the way it went.
@@ -1969,7 +1977,7 @@ std::optional<Vec3> World::shoveOn(std::size_t index, std::span<const std::size_
         }
         const auto* kind = kindOf(other);
         if (kind != nullptr && !kind->flies) {
-            auto ground = m_collider.floorUnder(next, was.z + movement.stepHeight);
+            auto ground = m_collider.floorUnder(next, was.z + climbOf(radius, movement));
             if (land != nullptr) {
                 ground = std::max(terrainHeight(land->geometry, next), ground.value_or(-1.0e9f));
             }
@@ -1978,8 +1986,8 @@ std::optional<Vec3> World::shoveOn(std::size_t index, std::span<const std::size_
             }
             next.z = *ground;
         }
-        next = m_collider.pushOut(next, radius, height, movement.stepHeight, /*withMovers=*/false);
-        if (wayShut(was, next, height, movement.stepHeight)) {
+        next = m_collider.pushOut(next, radius, height, climbOf(radius, movement), /*withMovers=*/false);
+        if (wayShut(was, next, height, climbOf(radius, movement))) {
             return std::nullopt;
         }
         // Not into the party, nor into a third.
