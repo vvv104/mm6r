@@ -1139,6 +1139,10 @@ private:
     // come in under a ceiling lower than it or into a floor higher than its
     // step, more so than where it was (one already caught so may get out).
     [[nodiscard]] bool wayShut(Vec3 from, Vec3 to, float height, float stepHeight) const;
+    // Whether a face of the map stands between `eye` and `target` (short of
+    // what hides a thing seen, for a point on a face): what a ray would meet
+    // there, found at once by the collider's grid.
+    [[nodiscard]] bool faceInWay(Vec3 eye, Vec3 target) const;
     // How high an edge a monster of `radius` walks up (read from the exe
     // indoors).
     [[nodiscard]] float climbOf(float radius, const rules::Movement& movement) const;

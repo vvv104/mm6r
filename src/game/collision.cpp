@@ -429,8 +429,12 @@ bool Collider::walksInto(Vec3 from, Vec3 to, float radius, float height, float s
 Vec3 Collider::pushOut(Vec3 feet, float radius, float height, float stepHeight, bool withMovers) const {
     // A few passes settle the party in corners where walls push it into each other.
     constexpr int kPasses = 3;
-    // The party's side is sampled at a few heights between its step and its top.
-    constexpr std::array<float, 3> kLevels{0.0f, 0.5f, 1.0f};
+    // A wall higher than the step holds off the whole side, sampled at a few
+    // heights from just over the feet to the top (the exe's body is rounded
+    // below, its lower ball meeting a sloping wall's foot); a lower one is
+    // walked up, not pushed against.
+    constexpr std::array<float, 4> kLevels{0.0f, 1.0f / 3.0f, 2.0f / 3.0f, 1.0f};
+    constexpr float kOverFeet = 1.0f;
     for (int pass = 0; pass < kPasses; ++pass) {
         bool moved = false;
         for (const auto index :
@@ -447,7 +451,8 @@ Vec3 Collider::pushOut(Vec3 feet, float radius, float height, float stepHeight, 
             for (const float level : kLevels) {
                 // The side at this level against the face cut there (so that
                 // a sloping face holds off as an upright one).
-                const float z = std::clamp(bottom + ((top - bottom) * level), face.min.z, face.max.z);
+                const float low = feet.z + kOverFeet;
+                const float z = std::clamp(low + ((top - low) * level), face.min.z, face.max.z);
                 const Vec2 centre{feet.x, feet.y};
                 const auto nearest = nearestAtLevel(face.points, z, centre);
                 if (!nearest) {

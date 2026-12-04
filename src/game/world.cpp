@@ -2237,17 +2237,21 @@ constexpr float kSeenSlack = 4.0f;
 
 bool World::seesMonster(Vec3 eye, std::span<const Vec3> targets, std::size_t index) const {
     return std::ranges::any_of(targets, [&](Vec3 target) {
-        const float distance = glm::length(target - eye);
-        // A face of the map in the way short of the slack, as the collider's
-        // grid finds it at once (its faces are the map's, the doors where
-        // they are now): not seen there, without a ray over every face.
-        if (distance > kSeenSlack &&
-            !m_collider.clear(eye, eye + ((target - eye) * ((distance - kSeenSlack) / distance)))) {
+        if (faceInWay(eye, target)) {
             return false;
         }
+        const float distance = glm::length(target - eye);
         const auto hit = targetAlong(eye, target - eye, distance, 0.0f, /*overTheDead=*/true);
         return hit.monster == index || hit.distance >= distance - kSeenSlack;
     });
+}
+
+bool World::faceInWay(Vec3 eye, Vec3 target) const {
+    // As the collider's grid finds it at once (its faces are the map's, the
+    // doors where they are now), short of the slack.
+    const float distance = glm::length(target - eye);
+    return distance > kSeenSlack &&
+           !m_collider.clear(eye, eye + ((target - eye) * ((distance - kSeenSlack) / distance)));
 }
 
 std::optional<std::size_t> World::nearestFoe(const TriggerView& view, float reach, bool hostileOnly) const {
@@ -2464,6 +2468,9 @@ bool World::actNearest(const TriggerView& view, float reach, Nearest what) {
     std::ranges::sort(found, {}, &Candidate::depth);
     for (const auto& candidate : found) {
         const bool seen = std::ranges::any_of(candidate.targets, [&](Vec3 target) {
+            if (faceInWay(eye, target)) {
+                return false; // without a ray over every face
+            }
             const float distance = glm::length(target - eye);
             const auto hit = targetAlong(eye, target - eye, distance, 0.0f, /*overTheDead=*/true);
             const bool itself = (candidate.kind == Kind::Item && hit.item == candidate.index) ||

@@ -107,6 +107,22 @@ TEST_CASE("Collider::pushOut holds the party off a wall leaning over it, as off 
     CHECK(collider.pushOut({0.0f, 0.0f, 0.0f}, 40.0f, 192.0f, 32.0f).x == doctest::Approx(0.0f));
 }
 
+TEST_CASE(
+    "Collider::pushOut holds the feet off the foot of a wall leaning away, which is higher than the step") {
+    // A cave wall whose foot, in x = 100, is the nearest of it: at z 300 it
+    // is in x 160.
+    Collider collider;
+    const std::array<Vec3, 4> wall{Vec3{100.0f, -500.0f, 0.0f},
+                                   {160.0f, -500.0f, 300.0f},
+                                   {160.0f, 500.0f, 300.0f},
+                                   {100.0f, 500.0f, 0.0f}};
+    collider.addFace(wall, glm::normalize(Vec3{-300.0f, 0.0f, 60.0f}));
+    // With a step of 59 (a goblin's radius) the side over it alone would not
+    // reach the wall; the feet would stand in its foot.
+    const Vec3 pushed = collider.pushOut({70.0f, 0.0f, 0.0f}, 59.0f, 109.0f, 59.0f);
+    CHECK(pushed.x == doctest::Approx(100.0f + (60.0f / 300.0f) - 59.0f).epsilon(0.001));
+}
+
 TEST_CASE("Collider::pushOut rounds the end of a wall") {
     const Collider collider = wallAtX100();
     // Near the end at (100, 500): pushed away from the edge, not the plane.
