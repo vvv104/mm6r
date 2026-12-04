@@ -2899,8 +2899,12 @@ void InGame::stepRestFrame() {
 bool InGame::handleRest(const platform::Event& event) {
     using Type = platform::Event::Type;
     m_controls.release(event);
+    // The buttons' keys (the exe's), once a press: a key held does not
+    // rest again with its repeats; Escape as Exit (open-questions.md).
+    if (event.type == Type::KeyDown && event.repeat) {
+        return true;
+    }
     if (event.type == Type::KeyDown) {
-        // The buttons' keys (the exe's); Escape as Exit (open-questions.md).
         switch (event.key) {
         case platform::Key::R:
             restCommand("rest.heal");
@@ -5364,9 +5368,13 @@ bool InGame::handleEvent(const platform::Event& event) {
     if (m_bookOpen && m_book) {
         return handleBook(event);
     }
-    // Rest opens the rest window, on the main screen only (the exe's).
+    // Rest opens the rest window, on the main screen only (the exe's), once
+    // a press: held, its repeats would press Rest & Heal in it, or say again
+    // and again that the party cannot rest.
     if (m_controls.keys().rest.pressedBy(event)) {
-        openRest();
+        if (!event.repeat) {
+            openRest();
+        }
         return true;
     }
     // The turn-based mode: on, and off on the party's turn; the turn let go
