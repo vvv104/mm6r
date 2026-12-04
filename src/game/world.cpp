@@ -1000,8 +1000,16 @@ World::Target World::targetAlong(Vec3 eye, Vec3 direction, float distance, float
     if (const auto* map = indoor(); map != nullptr && m_doors) {
         const auto& geometry = map->geometry;
         const auto vertices = m_doors->vertices();
-        for (const auto& face : geometry.faces) {
+        for (std::size_t f = 0; f < geometry.faces.size(); ++f) {
+            const auto& face = geometry.faces[f];
             if (face.portal()) {
+                continue;
+            }
+            // A face the ray does not come near (a hair round its box, which
+            // is flat for a flat face).
+            constexpr float kHair = 1.0f;
+            if (f < m_faceBoxes.size() && !rayMeetsBox(m_faceBoxes[f].min - kHair, m_faceBoxes[f].max + kHair,
+                                                       eye, direction, distance)) {
                 continue;
             }
             points.clear();
@@ -2185,8 +2193,14 @@ bool World::seesMonster(Vec3 eye, std::span<const Vec3> targets, std::size_t ind
 }
 
 std::optional<std::size_t> World::nearestFoe(const TriggerView& view, float reach, bool hostileOnly) const {
-    std::optional<std::size_t> best;
-    float bestDepth = 0.0f;
+    // Those in the view by depth, the least deep first; the first seen is it.
+    struct Candidate {
+        float depth = 0.0f;
+        std::size_t index = 0;
+        Vec3 centre{0.0f};
+        float half = 0.0f;
+    };
+    std::vector<Candidate> candidates;
     const auto here = monsters();
     for (std::size_t m = 0; m < here.size(); ++m) {
         const auto& monster = here[m];
@@ -2200,16 +2214,18 @@ std::optional<std::size_t> World::nearestFoe(const TriggerView& view, float reac
         const float radius = drawn ? drawn->radius : static_cast<float>(monster.radius);
         const Vec3 centre = drawn ? drawn->centre : placeOf(monster) + Vec3(0.0f, 0.0f, half);
         const float depth = glm::dot(centre - view.eye, view.forward);
-        if (depth <= 0.0f || depth > reach || (best && depth >= bestDepth) ||
-            !inView(view, centre, radius, half)) {
+        if (depth <= 0.0f || depth > reach || !inView(view, centre, radius, half)) {
             continue;
         }
-        if (seesMonster(view.eye, spriteTargets(centre, half), m)) {
-            best = m;
-            bestDepth = depth;
+        candidates.push_back({.depth = depth, .index = m, .centre = centre, .half = half});
+    }
+    std::ranges::stable_sort(candidates, {}, &Candidate::depth);
+    for (const auto& candidate : candidates) {
+        if (seesMonster(view.eye, spriteTargets(candidate.centre, candidate.half), candidate.index)) {
+            return candidate.index;
         }
     }
-    return best;
+    return std::nullopt;
 }
 
 bool World::pickUpNearest(const TriggerView& view, float reach) {
@@ -3279,24 +3295,20 @@ void World::stepFootsteps(const MotionInput& input, Vec3 from, float seconds) {
 namespace {
 
 template <typename Points>
-FlatBox flatBoxOf(const Points& points) {
-    FlatBox box{.minX = std::numeric_limits<float>::max(),
-                .maxX = std::numeric_limits<float>::lowest(),
-                .minY = std::numeric_limits<float>::max(),
-                .maxY = std::numeric_limits<float>::lowest()};
+FaceBox faceBoxOf(const Points& points) {
+    FaceBox box{.min = Vec3(std::numeric_limits<float>::max()),
+                .max = Vec3(std::numeric_limits<float>::lowest())};
     for (const Vec3 point : points) {
-        box.minX = std::min(box.minX, point.x);
-        box.maxX = std::max(box.maxX, point.x);
-        box.minY = std::min(box.minY, point.y);
-        box.maxY = std::max(box.maxY, point.y);
+        box.min = glm::min(box.min, point);
+        box.max = glm::max(box.max, point);
     }
     return box;
 }
 
-// Whether (x, y) is within `box`, give or take `slack`.
-bool over(const FlatBox& box, Vec3 point, float slack) {
-    return point.x >= box.minX - slack && point.x <= box.maxX + slack && point.y >= box.minY - slack &&
-           point.y <= box.maxY + slack;
+// Whether (x, y) is within `box` seen from above, give or take `slack`.
+bool over(const FaceBox& box, Vec3 point, float slack) {
+    return point.x >= box.min.x - slack && point.x <= box.max.x + slack && point.y >= box.min.y - slack &&
+           point.y <= box.max.y + slack;
 }
 
 } // namespace
@@ -3444,7 +3456,7 @@ void World::boxFaces() {
                                             static_cast<float>(v[2]));
                     }
                 }
-                m_faceBoxes.push_back(flatBoxOf(points));
+                m_faceBoxes.push_back(faceBoxOf(points));
             }
         }
     } else if (const auto* map = indoor(); map != nullptr && m_doors) {
@@ -3472,7 +3484,7 @@ void World::boxIndoorFaces(std::span<const std::size_t> faces) {
                 points.push_back(vertices[id]);
             }
         }
-        m_faceBoxes[f] = flatBoxOf(points);
+        m_faceBoxes[f] = faceBoxOf(points);
     }
 }
 
