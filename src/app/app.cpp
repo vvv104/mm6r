@@ -503,6 +503,8 @@ int run(int argc, char** argv) {
         render::Renderer::endFrame();
         (void)meter.add({.total = delta,
                          .update = seconds(now, afterUpdate),
+                         .steps = game.value()->lastStepsSeconds(),
+                         .stepCount = game.value()->lastSteps(),
                          .draw = seconds(drawing, drew),
                          .present = seconds(drew, Clock::now())});
     }

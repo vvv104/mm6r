@@ -176,6 +176,10 @@ public:
     // Runs the steps of the simulation due after `seconds` of real time;
     // fails when a map the party goes to cannot be loaded or drawn.
     core::Result<void> update(float seconds);
+    // The steps of the simulation the last update ran, and how long they
+    // took in seconds (for the frame rate shown for debugging).
+    [[nodiscard]] int lastSteps() const noexcept { return m_lastSteps; }
+    [[nodiscard]] double lastStepsSeconds() const noexcept { return m_lastStepsSeconds; }
 
     // The world and the HUD, between Renderer::beginFrame and endFrame, in
     // the part of the window at `origin` of `viewport` pixels.
@@ -434,6 +438,8 @@ private:
     render::MapViewOptions m_options;
     Controls m_controls;
     game::FixedStep m_clock;
+    int m_lastSteps = 0;
+    double m_lastStepsSeconds = 0.0;
     game::Placement m_previous; // of the party before its last step
     render::Camera m_camera;
     audio::SoundBank* m_soundBank = nullptr;

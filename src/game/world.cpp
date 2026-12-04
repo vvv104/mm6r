@@ -20,6 +20,7 @@
 #include <cmath>
 #include <limits>
 #include <numbers>
+#include <numeric>
 #include <optional>
 #include <span>
 #include <utility>
@@ -3275,6 +3276,31 @@ void World::stepFootsteps(const MotionInput& input, Vec3 from, float seconds) {
     m_footsteps = running ? static_cast<std::uint32_t>(static_cast<std::int64_t>(walk) + steps.run) : walk;
 }
 
+namespace {
+
+template <typename Points>
+FlatBox flatBoxOf(const Points& points) {
+    FlatBox box{.minX = std::numeric_limits<float>::max(),
+                .maxX = std::numeric_limits<float>::lowest(),
+                .minY = std::numeric_limits<float>::max(),
+                .maxY = std::numeric_limits<float>::lowest()};
+    for (const Vec3 point : points) {
+        box.minX = std::min(box.minX, point.x);
+        box.maxX = std::max(box.maxX, point.x);
+        box.minY = std::min(box.minY, point.y);
+        box.maxY = std::max(box.maxY, point.y);
+    }
+    return box;
+}
+
+// Whether (x, y) is within `box`, give or take `slack`.
+bool over(const FlatBox& box, Vec3 point, float slack) {
+    return point.x >= box.minX - slack && point.x <= box.maxX + slack && point.y >= box.minY - slack &&
+           point.y <= box.maxY + slack;
+}
+
+} // namespace
+
 std::optional<World::Underfoot> World::underfoot() const {
     const Vec3 above = m_body.placement.position + Vec3(0.0f, 0.0f, kStandingSlack);
     const Vec3 down(0.0f, 0.0f, -1.0f);
@@ -3293,7 +3319,8 @@ std::optional<World::Underfoot> World::underfoot() const {
         const auto vertices = m_doors->vertices();
         for (std::size_t f = 0; f < geometry.faces.size(); ++f) {
             const auto& face = geometry.faces[f];
-            if (face.portal() || face.untouchable()) {
+            if (face.portal() || face.untouchable() ||
+                (f < m_faceBoxes.size() && !over(m_faceBoxes[f], above, 1.0f))) {
                 continue;
             }
             points.clear();
@@ -3312,9 +3339,13 @@ std::optional<World::Underfoot> World::underfoot() const {
         }
     } else if (const auto* outdoorMap = outdoor(); outdoorMap != nullptr) {
         const auto& models = outdoorMap->geometry.models;
+        std::size_t box = 0;
         for (std::size_t m = 0; m < models.size(); ++m) {
-            for (std::size_t f = 0; f < models[m].faces.size(); ++f) {
+            for (std::size_t f = 0; f < models[m].faces.size(); ++f, ++box) {
                 const auto& face = models[m].faces[f];
+                if (box < m_faceBoxes.size() && !over(m_faceBoxes[box], above, 1.0f)) {
+                    continue;
+                }
                 points.clear();
                 for (const auto id : face.vertices) {
                     if (id < models[m].vertices.size()) {
@@ -3396,6 +3427,53 @@ void World::buildCollider() {
         m_collider = Collider::indoor(map->geometry, m_doors->vertices(), m_maps->decorations(), {});
     }
     setMovers();
+    boxFaces();
+}
+
+void World::boxFaces() {
+    m_faceBoxes.clear();
+    if (const auto* land = outdoor()) {
+        std::vector<Vec3> points;
+        for (const auto& model : land->geometry.models) {
+            for (const auto& face : model.faces) {
+                points.clear();
+                for (const auto id : face.vertices) {
+                    if (id < model.vertices.size()) {
+                        const auto& v = model.vertices[id];
+                        points.emplace_back(static_cast<float>(v[0]), static_cast<float>(v[1]),
+                                            static_cast<float>(v[2]));
+                    }
+                }
+                m_faceBoxes.push_back(flatBoxOf(points));
+            }
+        }
+    } else if (const auto* map = indoor(); map != nullptr && m_doors) {
+        m_faceBoxes.resize(map->geometry.faces.size());
+        std::vector<std::size_t> all(map->geometry.faces.size());
+        std::iota(all.begin(), all.end(), std::size_t{0});
+        boxIndoorFaces(all);
+    }
+}
+
+void World::boxIndoorFaces(std::span<const std::size_t> faces) {
+    const auto* map = indoor();
+    if (map == nullptr || !m_doors) {
+        return;
+    }
+    const auto vertices = m_doors->vertices();
+    std::vector<Vec3> points;
+    for (const auto f : faces) {
+        if (f >= map->geometry.faces.size() || f >= m_faceBoxes.size()) {
+            continue;
+        }
+        points.clear();
+        for (const auto id : map->geometry.faces[f].vertices) {
+            if (id < vertices.size()) {
+                points.push_back(vertices[id]);
+            }
+        }
+        m_faceBoxes[f] = flatBoxOf(points);
+    }
 }
 
 template <typename Change>
@@ -4099,6 +4177,7 @@ bool World::update(float seconds) {
         return false;
     }
     m_collider.moveFaces(map->geometry, m_doors->vertices(), m_doors->movedFaces());
+    boxIndoorFaces(m_doors->movedFaces());
     return true;
 }
 

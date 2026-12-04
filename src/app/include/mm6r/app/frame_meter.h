@@ -5,11 +5,13 @@
 namespace mm6r::app {
 
 // What one frame took, in seconds: the whole of it, and of it the game's
-// update (the world's steps), its drawing and the frame's presenting (which
-// waits for the graphics card).
+// update (of it the world's steps, `stepCount` of them), its drawing and
+// the frame's presenting (which waits for the graphics card).
 struct FrameTimes {
     double total = 0.0;
     double update = 0.0;
+    double steps = 0.0;
+    int stepCount = 0;
     double draw = 0.0;
     double present = 0.0;
 };

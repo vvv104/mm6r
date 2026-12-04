@@ -10,6 +10,8 @@ bool FrameMeter::add(const FrameTimes& frame) {
     ++m_frames;
     m_sum.total += frame.total;
     m_sum.update += frame.update;
+    m_sum.steps += frame.steps;
+    m_sum.stepCount += frame.stepCount;
     m_sum.draw += frame.draw;
     m_sum.present += frame.present;
     m_longest = std::max(m_longest, frame.total);
@@ -20,9 +22,11 @@ bool FrameMeter::add(const FrameTimes& frame) {
     const double frames = m_frames;
     const auto mean = [frames](double sum) { return sum * kMilliseconds / frames; };
     m_line =
-        std::format("{} fps  frame {:.1f} ms (longest {:.1f})  update {:.1f}  draw {:.1f}  present {:.1f}",
+        std::format("{} fps  frame {:.1f} ms (longest {:.1f})  update {:.1f} (steps {:.1f}: {:.1f} a frame)  "
+                    "draw {:.1f}  present {:.1f}",
                     std::lround(frames / m_sum.total), mean(m_sum.total), m_longest * kMilliseconds,
-                    mean(m_sum.update), mean(m_sum.draw), mean(m_sum.present));
+                    mean(m_sum.update), mean(m_sum.steps), static_cast<double>(m_sum.stepCount) / frames,
+                    mean(m_sum.draw), mean(m_sum.present));
     m_frames = 0;
     m_sum = {};
     m_longest = 0.0;

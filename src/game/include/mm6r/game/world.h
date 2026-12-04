@@ -88,6 +88,14 @@ struct StepResult {
 // decorations; nullopt if there is none.
 [[nodiscard]] std::optional<Placement> partyStart(std::span<const data::BlvDecoration> decorations);
 
+// A face's extent seen from above.
+struct FlatBox {
+    float minX = 0.0f;
+    float maxX = 0.0f;
+    float minY = 0.0f;
+    float maxY = 0.0f;
+};
+
 // The state of the game world (08-gameplay-systems.md): the current map, as
 // its static part and initial state, and the party in it.
 class World {
@@ -855,6 +863,11 @@ private:
                      std::uint32_t bits, bool on);
     void setLight(std::uint32_t light, bool on);
     void buildCollider();
+    // The faces' extent seen from above where they are now (indoors each
+    // face of the map, outdoors each of the models' in order), so that what
+    // is underfoot is looked for among the faces over the party alone.
+    void boxFaces();
+    void boxIndoorFaces(std::span<const std::size_t> faces);
     // Whether the refill days of map `file` have passed since it was last made.
     [[nodiscard]] bool refillDue(const std::string& file) const;
     // The event waits with `prompt`, to go on from its record `next`.
@@ -939,6 +952,7 @@ private:
     std::string m_file;
     std::variant<std::monostate, data::OutdoorMapFiles, data::IndoorMapFiles> m_map;
     Collider m_collider;
+    std::vector<FlatBox> m_faceBoxes;
     std::optional<Doors> m_doors;
     PartyBody m_body;
     MapScript m_script;

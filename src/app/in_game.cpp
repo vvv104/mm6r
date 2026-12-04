@@ -5835,6 +5835,19 @@ core::Result<void> InGame::update(float seconds) {
     }
 
     const int steps = m_clock.advance(static_cast<double>(seconds));
+    m_lastSteps = steps;
+    // How long the steps take, however the loop is left.
+    struct Timed {
+        double& into;
+        std::chrono::steady_clock::time_point began = std::chrono::steady_clock::now();
+        explicit Timed(double& to) : into(to) {}
+        Timed(const Timed&) = delete;
+        Timed& operator=(const Timed&) = delete;
+        Timed(Timed&&) = delete;
+        Timed& operator=(Timed&&) = delete;
+        ~Timed() { into = std::chrono::duration<double>(std::chrono::steady_clock::now() - began).count(); }
+    };
+    std::optional<Timed> timed(std::in_place, m_lastStepsSeconds);
     for (int i = 0; i < steps; ++i) {
         m_previous = m_world.party();
         const auto stepped =
@@ -5879,6 +5892,7 @@ core::Result<void> InGame::update(float seconds) {
             m_view->moveFaces(m_world.doors()->vertices(), m_world.doors()->movedFaces(), shifts);
         }
     }
+    timed.reset();
     // What the party's arrows did where they struck.
     for (const auto& shot : m_world.takeShotBlows()) {
         const auto& characters = m_world.roster().characters;
