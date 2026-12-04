@@ -1,1 +1,14 @@
-mm6r_add_module(audio DEPS mm6r::core mm6r::data mm6r::platform)
+find_package(miniaudio REQUIRED CONFIG)
+
+mm6r_add_module(audio
+    SOURCES
+        miniaudio.cpp
+        mixer.cpp
+    DEPS
+        mm6r::core
+        mm6r::data
+        mm6r::platform
+)
+
+# miniaudio stays an implementation detail of the mixer.
+target_link_libraries(mm6r_audio PRIVATE miniaudio::miniaudio)

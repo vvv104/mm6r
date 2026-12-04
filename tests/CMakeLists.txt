@@ -56,6 +56,8 @@ add_executable(mm6r_tests
     unit/data/test_item_bonus_tables.cpp
     unit/data/test_house_table_corpus.cpp
     unit/data/test_vid_archive.cpp
+    unit/data/test_sounds.cpp
+    unit/audio/test_mixer.cpp
     unit/data/test_npc_table.cpp
     unit/data/test_street_tables.cpp
     unit/data/test_portrait_frames.cpp
@@ -157,7 +159,7 @@ add_executable(mm6r_tests
 find_package(SDL3 REQUIRED CONFIG)
 
 target_link_libraries(mm6r_tests PRIVATE
-    mm6r::options mm6r::core mm6r::data mm6r::assets mm6r::app mm6r::game mm6r::rules mm6r::platform mm6r::render mm6r::ui SDL3::SDL3 doctest::doctest)
+    mm6r::options mm6r::core mm6r::data mm6r::assets mm6r::audio mm6r::app mm6r::game mm6r::rules mm6r::platform mm6r::render mm6r::ui SDL3::SDL3 doctest::doctest)
 
 target_include_directories(mm6r_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_definitions(mm6r_tests PRIVATE MM6R_RULES_DIR="${PROJECT_SOURCE_DIR}/rules"

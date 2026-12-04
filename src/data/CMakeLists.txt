@@ -31,6 +31,8 @@ mm6r_add_module(data
         tab_table.cpp
         tile_table.cpp
         vid_archive.cpp
+        snd_archive.cpp
+        sound_table.cpp
         icon_frames.cpp
         texture_frames.cpp
     DEPS

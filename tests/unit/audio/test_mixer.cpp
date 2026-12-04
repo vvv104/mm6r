@@ -1,0 +1,70 @@
+#include "mm6r/audio/mixer.h"
+
+#include <doctest/doctest.h>
+
+#include <cstddef>
+#include <cstdint>
+#include <memory>
+#include <vector>
+
+using mm6r::audio::Mixer;
+using mm6r::audio::Place;
+using mm6r::audio::Wave;
+
+namespace {
+
+void put(std::vector<std::byte>& out, std::uint32_t value, unsigned bytes) {
+    for (unsigned i = 0; i < bytes; ++i) {
+        out.push_back(static_cast<std::byte>((value >> (8U * i)) & 0xFFU));
+    }
+}
+
+void putTag(std::vector<std::byte>& out, const char* tag) {
+    for (int i = 0; i < 4; ++i) {
+        out.push_back(static_cast<std::byte>(tag[i]));
+    }
+}
+
+// A WAV file of `samples` silent 16-bit mono samples at 22050 Hz.
+Wave silence(std::uint32_t samples) {
+    std::vector<std::byte> out;
+    putTag(out, "RIFF");
+    put(out, 36 + (samples * 2), 4);
+    putTag(out, "WAVE");
+    putTag(out, "fmt ");
+    put(out, 16, 4);
+    put(out, 1, 2); // PCM
+    put(out, 1, 2); // mono
+    put(out, 22050, 4);
+    put(out, 22050 * 2, 4);
+    put(out, 2, 2);
+    put(out, 16, 2);
+    putTag(out, "data");
+    put(out, samples * 2, 4);
+    out.insert(out.end(), std::size_t{samples} * 2, std::byte{0});
+    return std::make_shared<const std::vector<std::byte>>(std::move(out));
+}
+
+} // namespace
+
+TEST_CASE("Mixer plays a sound once, from the listener or a place, and lets it go when it ends") {
+    const auto mixer = Mixer::open(true);
+    REQUIRE(mixer != nullptr);
+    const auto tenth = silence(2205); // 0.1 s
+    CHECK(mixer->play(tenth));
+    CHECK(mixer->play(tenth, 0.5f, Place{.at = {100.0f, 0.0f, 0.0f}, .near = 64.0f, .far = 2048.0f}));
+    CHECK(mixer->playing() == 2);
+    mixer->listen({0.0f, 0.0f, 0.0f}, {1.0f, 0.0f, 0.0f});
+    mixer->update(0.05f);
+    CHECK(mixer->playing() == 2);
+    mixer->update(0.1f);
+    CHECK(mixer->playing() == 0);
+}
+
+TEST_CASE("Mixer refuses what is not a sound") {
+    const auto mixer = Mixer::open(true);
+    REQUIRE(mixer != nullptr);
+    CHECK_FALSE(mixer->play(nullptr));
+    CHECK_FALSE(mixer->play(std::make_shared<const std::vector<std::byte>>(16, std::byte{7})));
+    CHECK(mixer->playing() == 0);
+}

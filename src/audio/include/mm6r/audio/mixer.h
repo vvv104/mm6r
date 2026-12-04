@@ -1,0 +1,56 @@
+#pragma once
+
+#include "mm6r/core/types.h"
+
+#include <cstddef>
+#include <cstdint>
+#include <memory>
+#include <optional>
+#include <vector>
+
+namespace mm6r::audio {
+
+// A sound's WAV file, shared by those playing it.
+using Wave = std::shared_ptr<const std::vector<std::byte>>;
+
+// Where a sound is heard from in the world (map units), and how it fades:
+// full within `near`, silent past `far`.
+struct Place {
+    Vec3 at{0.0f};
+    float near = 0.0f;
+    float far = 0.0f;
+};
+
+// Plays sounds through the system's sound device (02: miniaudio): each
+// once, at a volume, from the listener or from a place in the world. Sounds
+// that have ended are let go as others begin and at each update.
+class Mixer {
+public:
+    // Opens the system's default device; null if there is none (the game
+    // goes on without sound). `withoutDevice` mixes into nothing, the time
+    // passing by update (for tests).
+    static std::unique_ptr<Mixer> open(bool withoutDevice = false);
+    ~Mixer();
+    Mixer(const Mixer&) = delete;
+    Mixer& operator=(const Mixer&) = delete;
+
+    // Plays `wave` once at `volume` (0 to 1): from the listener, or from
+    // `place`. False if it cannot be read.
+    bool play(const Wave& wave, float volume = 1.0f, std::optional<Place> place = std::nullopt);
+    // Where the listener is and which way it looks (z up).
+    void listen(Vec3 at, Vec3 forward);
+    // The volume of everything (0 to 1).
+    void setVolume(float volume);
+    // Lets go of the sounds that have ended; without a device it first
+    // mixes `seconds` of them.
+    void update(float seconds = 0.0f);
+    // How many sounds are playing.
+    [[nodiscard]] std::size_t playing() const noexcept;
+
+private:
+    struct Engine;
+    explicit Mixer(std::unique_ptr<Engine> engine);
+    std::unique_ptr<Engine> m_engine;
+};
+
+} // namespace mm6r::audio
