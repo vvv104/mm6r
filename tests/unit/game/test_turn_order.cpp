@@ -62,6 +62,9 @@ TEST_CASE("parseSoundRules reads how far the sounds of mm6.json are heard") {
     CHECK(parsed.value().standing == 2);
     CHECK(parsed.value().behindGain == doctest::Approx(0.6f));
     CHECK(parsed.value().behindCutoff == 2000.0f);
+    CHECK(parsed.value().explodes.size() == 5);
+    CHECK(parsed.value().quietBurst == 590);
+    CHECK(parsed.value().arrows.size() == 3);
     CHECK(mm6r::rules::keeperLine(parsed.value(), 1, 1) == 33401);
     CHECK(mm6r::rules::keeperLine(parsed.value(), 16, 1) == 0);
     CHECK(mm6r::rules::keeperLine(parsed.value(), 500, 1) == 0);

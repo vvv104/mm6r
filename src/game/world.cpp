@@ -1653,12 +1653,23 @@ void World::flyMissiles(const rules::Movement& movement, float seconds) {
                                                   *shot.characters)});
         } else if (step.state == MissileState::StruckTarget) {
             ++m_missilesTaken;
+            // An arrow's hit on the party (read from the exe).
+            if (m_soundRules &&
+                std::ranges::find(m_soundRules->arrows, it->kind) != m_soundRules->arrows.end()) {
+                sound("arrowHit");
+            }
         }
         // Struck: the next object is its burst, if there is one.
         const auto named = m_actRules.missiles.bursts.find(it->kind);
         const std::uint16_t next = named != m_actRules.missiles.bursts.end()
                                        ? named->second
                                        : static_cast<std::uint16_t>(it->kind + 1);
+        // One that explodes sounds where it strikes (read from the exe).
+        if (m_soundRules &&
+            std::ranges::find(m_soundRules->explodes, it->kind) != m_soundRules->explodes.end() &&
+            next != m_soundRules->quietBurst) {
+            sound(rules::namedSound(*m_soundRules, "explosion"), it->position);
+        }
         const auto* burst = m_maps->objects().byId(next);
         if (burst == nullptr || burst->lifetime == 0) {
             it = m_missiles.erase(it);
@@ -1687,6 +1698,9 @@ bool World::splashAt(Vec3 at) {
                           .position = Vec3(at.x, at.y, water + m_objectRules.splashAbove),
                           .ticks = splash->lifetime,
                           .burst = true});
+    if (m_soundRules) {
+        sound(rules::namedSound(*m_soundRules, "splash"), m_missiles.back().position);
+    }
     ++m_missileChanges;
     return true;
 }

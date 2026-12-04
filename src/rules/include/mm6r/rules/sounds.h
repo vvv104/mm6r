@@ -60,7 +60,7 @@ struct SoundRules {
     // chest (a chest opens), teleport (an event moves the party on its map),
     // gold (the party's gold changes), turnsBegin and turnsEnd (the
     // turn-based mode), enterHouse and leaveHouse, error (an action
-    // refused), openBook and closeBook.
+    // refused), openBook and closeBook, explosion, arrowHit, splash.
     std::map<std::string, std::uint32_t, std::less<>> named;
     // A sound behind the party is quieter (`behindGain` of its loudness)
     // and duller (cut above `behindCutoff` Hz), the more the more behind it
@@ -70,6 +70,13 @@ struct SoundRules {
     // The voice of the keeper of a house by its picture (2DEvents.txt's,
     // numbered from 1; 0 none): its lines are `voiceLines` + 100 × the
     // voice + the line, the greeting `greeting` as the party comes in.
+    // Missiles (objects of dobjlist.bin): those of `explodes`
+    // sound the explosion (named) where they strike, but one whose burst is
+    // `quietBurst`; those of `arrows` the arrow's hit (named) as they strike
+    // the party.
+    std::vector<std::uint16_t> explodes;
+    std::uint16_t quietBurst = 0;
+    std::vector<std::uint16_t> arrows;
     std::vector<int> keeperVoices;
     std::uint32_t voiceLines = 0;
     int greeting = 0;

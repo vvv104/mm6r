@@ -131,6 +131,28 @@ Result<SoundRules> parseSoundRules(std::string_view json, std::string_view sourc
     }
     out.behindGain = gain->get<float>();
     out.behindCutoff = cutoff->get<float>();
+    const auto missiles = entry->find("missiles");
+    if (missiles == entry->end() || !missiles->is_object()) {
+        return makeError("an object is required", where + ".missiles");
+    }
+    for (const auto& [name, field] :
+         {std::pair{"explodes", &out.explodes}, std::pair{"arrows", &out.arrows}}) {
+        const auto list = missiles->find(name);
+        if (list == missiles->end() || !list->is_array()) {
+            return makeError("a list of objects is required", std::format("{}.missiles.{}", where, name));
+        }
+        for (const auto& kind : *list) {
+            if (!kind.is_number_unsigned()) {
+                return makeError("a list of objects is required", std::format("{}.missiles.{}", where, name));
+            }
+            field->push_back(kind.get<std::uint16_t>());
+        }
+    }
+    const auto quiet = missiles->find("quietBurst");
+    if (quiet == missiles->end() || !quiet->is_number_unsigned()) {
+        return makeError("an object is required", where + ".missiles.quietBurst");
+    }
+    out.quietBurst = quiet->get<std::uint16_t>();
     const auto keepers = entry->find("keepers");
     if (keepers == entry->end() || !keepers->is_object()) {
         return makeError("an object is required", where + ".keepers");

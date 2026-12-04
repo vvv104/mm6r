@@ -3269,6 +3269,11 @@ TEST_CASE("World moves the monsters' actions on, turning them to the party as th
 
 namespace {
 
+const mm6r::rules::Ruleset& mm6Ruleset() {
+    static const auto rules = mm6r::rules::loadRuleset(MM6R_RULES_DIR, "mm6").value();
+    return rules;
+}
+
 // dobjlist.bin with an arrow (500), a fire missile (520) and its burst
 // (521), as the original has them.
 mm6r::data::ObjectList missileKinds() {
@@ -3487,10 +3492,15 @@ TEST_CASE("World brings a hostile monster near the party at it, as the exe") {
 TEST_CASE(
     "World lets a hostile monster that shoots fly its missiles at the party, bursting where they strike") {
     WanderingWorld w({3000, 0, 0}, 4, {}, {}, 1, "Fire");
+    w.world.setSounds(mm6Ruleset().sounds);
     bool flew = false;
     bool burst = false;
+    bool exploded = false;
     for (int i = 0; i < 10 * 128 && !burst; ++i) {
         REQUIRE(w.world.step({}, kMovement, 1.0f / 128.0f).ok());
+        for (const auto& sound : w.world.takeSounds()) {
+            exploded = exploded || (sound.id == 8 && sound.at.has_value());
+        }
         for (const auto& missile : w.world.missiles()) {
             flew = flew || (missile.kind == 520 && !missile.burst);
             burst = burst || (missile.kind == 521 && missile.burst);
@@ -3498,6 +3508,7 @@ TEST_CASE(
     }
     CHECK(flew);
     CHECK(burst);
+    CHECK(exploded); // where it struck (read from the exe)
     CHECK(w.world.missilesTaken() > 0);
     // It shoots from afar: it has not come up to the party.
     CHECK(glm::length(placeOf(w.world.monsters()[0])) > 1000.0f);
@@ -3511,19 +3522,20 @@ TEST_CASE(
 
 TEST_CASE("World lets an arrow that strikes the party go, with nothing left") {
     WanderingWorld w({3000, 0, 0}, 4, {}, {}, 1, "Arrow");
+    w.world.setSounds(mm6Ruleset().sounds);
+    bool hit = false;
     for (int i = 0; i < 10 * 128 && w.world.missilesTaken() == 0; ++i) {
         REQUIRE(w.world.step({}, kMovement, 1.0f / 128.0f).ok());
+        for (const auto& sound : w.world.takeSounds()) {
+            hit = hit || (sound.id == 28 && !sound.at.has_value());
+        }
     }
     CHECK(w.world.missilesTaken() > 0);
+    CHECK(hit); // the arrow's hit (read from the exe)
     CHECK(std::ranges::none_of(w.world.missiles(), [](const auto& m) { return m.burst; }));
 }
 
 namespace {
-
-const mm6r::rules::Ruleset& mm6Ruleset() {
-    static const auto rules = mm6r::rules::loadRuleset(MM6R_RULES_DIR, "mm6").value();
-    return rules;
-}
 
 // Strikes the monster of `w` until a blow hits (a big attack misses seldom).
 World::Blow strikeUntilHit(WanderingWorld& w, int damage) {
