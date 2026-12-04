@@ -2,6 +2,7 @@
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <numbers>
 #include <ostream>
 
@@ -33,6 +34,20 @@ TEST_CASE("widestWindow keeps the minimap on the map's picture at the edge the p
     // New Sorpigal's edge, 22528: 10240 units, 80 pixels, of picture beyond it on each side.
     CHECK(mm6r::app::widestWindow(22528.0f) == 160);
     CHECK(mm6r::app::widestWindow(0.0f) == 512);
+}
+
+TEST_CASE("indoorBackground takes MAPBACK's darkening at its edge to the circle's, flat inside") {
+    // A MAPBACK whose row 80 holds the edge at x 1 (blue 0) lightening by 10 a pixel to x 22.
+    mm6r::core::Image mapBack(151, 116);
+    for (mm6r::u32 x = 1; x < 151; ++x) {
+        mapBack.at(x, mm6r::app::kMapBackRimRow).b = static_cast<mm6r::u8>(std::min(210U, (x - 1) * 10));
+    }
+    const auto back = mm6r::app::indoorBackground(mapBack, 128, 2.0f);
+    REQUIRE(back.width() == 128);
+    CHECK(back.at(64, 64).b == 210); // the middle: flat
+    CHECK(back.at(0, 64).b == 0);    // at the edge: the shape's edge
+    CHECK(back.at(5, 64).b == 20);   // 5.5 pixels in: 2 of the original's
+    CHECK(back.at(0, 0).b == 0);     // outside the circle: the edge's
 }
 
 TEST_CASE("outlineGrey is the exe's grey of an indoor outline by how far it is above or below the party") {

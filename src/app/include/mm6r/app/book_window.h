@@ -57,6 +57,10 @@ struct MapView {
     void reset(int cells) noexcept;
     // The widest, free, the party (a point of the grid) in the middle.
     void centre(Vec2 party) noexcept;
+    // Opens the view anew as near as it was left (the exe keeps its scale):
+    // outdoors as reset then zoomed about the party, indoors (`free`) as
+    // centre on the party then zoomed.
+    void open(Vec2 party, int cells, bool indoor) noexcept;
     // Zooms in (positive) or out within the zooms, the middle at `party`.
     void zoomBy(int steps, Vec2 party, int cells) noexcept;
     // Moves the middle by `by` cells (x east, y south).
@@ -143,7 +147,8 @@ public:
     // Turns to the next or the previous page, as far as there are pages.
     void turn(TextButton button) noexcept;
 
-    // The page of the map opens at its widest.
+    // The page of the map opens as near as it was left (the exe's), about
+    // the party; at the widest outdoors the whole grid.
     void openMap(const MapPage& page);
     // Draws the book with the page of the map: its frame (MapBordr), the map
     // as far as the party has seen it (the rest black, what is seen in part

@@ -35,6 +35,17 @@ namespace mm6r::app {
 // `colour`, what of it is on the image (the indoor maps' outlines).
 void drawImageLine(core::Image& image, Vec2 a, Vec2 b, int width, core::Rgba8 colour);
 
+// The background of the indoor minimap, `side` pixels square, made of the
+// original's MAPBACK (`mapBack`) without its sky and buttons: its blue
+// shape is flat inside and darker towards its edge, as row kMapBackRimRow
+// shows from pixel kMapBackRimFrom (the edge) for kMapBackRim pixels in; the
+// circle takes that darkening at its edge, `pixelsPerOriginal` of its
+// pixels a pixel of the original's, flat beyond.
+inline constexpr u32 kMapBackRimRow = 80;
+inline constexpr u32 kMapBackRimFrom = 1;
+inline constexpr u32 kMapBackRim = 21;
+[[nodiscard]] core::Image indoorBackground(const core::Image& mapBack, u32 side, float pixelsPerOriginal);
+
 // The grey (0 to 255) of an outline on the indoor maps whose middle is
 // `height` above or below the party, as the exe's (FUN_00437220): lighter
 // the nearer, a step every 8 units, no darker from 800 on.
@@ -74,7 +85,8 @@ public:
     // picture.
     void draw(render::Canvas& canvas, std::string_view mapFile, Vec3 position, float yaw, Vec2 centre,
               float radius, float arrowPixel);
-    // The same indoors (read from the exe, FUN_00437220): over MAPBACK the
+    // The same indoors (read from the exe, FUN_00437220): over
+    // indoorBackground the
     // outlines of `map` the party has seen (`seen`, by outline; none: none),
     // their ends where `vertices` has them (doors moved; the stored ones
     // past its end), each outlineGrey of how far its middle is from the

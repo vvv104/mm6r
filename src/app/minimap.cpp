@@ -27,6 +27,8 @@ constexpr std::string_view kRim = "map_ring.png";
 constexpr core::Rgba8 kBeyond{.r = 12, .g = 14, .b = 22, .a = 255};
 
 // The indoor map's background.
+// The indoor map's background, the original's MAPBACK: a blue shape on its
+// sky, flat inside, darker towards its edge (indoorBackground).
 constexpr std::string_view kIndoorBack = "MAPBACK";
 // The exe's indoor scales: 2^8 to 2^12 sixty-fourth-thousandths of a pixel a
 // unit, over the 128 pixels across of the original's widest view.
@@ -60,6 +62,24 @@ void drawImageLine(core::Image& image, Vec2 a, Vec2 b, int width, core::Rgba8 co
             }
         }
     }
+}
+
+core::Image indoorBackground(const core::Image& mapBack, u32 side, float pixelsPerOriginal) {
+    core::Image back(side, side);
+    if (mapBack.width() <= kMapBackRimFrom + kMapBackRim || mapBack.height() <= kMapBackRimRow) {
+        return back;
+    }
+    const float half = static_cast<float>(side) / 2.0f;
+    for (u32 y = 0; y < side; ++y) {
+        for (u32 x = 0; x < side; ++x) {
+            const float dx = static_cast<float>(x) + 0.5f - half;
+            const float dy = static_cast<float>(y) + 0.5f - half;
+            const float in = std::max(0.0f, half - std::sqrt((dx * dx) + (dy * dy))) / pixelsPerOriginal;
+            const u32 step = std::min(kMapBackRim, static_cast<u32>(in));
+            back.at(x, y) = mapBack.at(kMapBackRimFrom + step, kMapBackRimRow);
+        }
+    }
+    return back;
 }
 
 u8 outlineGrey(float height) noexcept {
@@ -203,13 +223,7 @@ void Minimap::drawIndoor(render::Canvas& canvas, const data::BlvMap& map, std::s
     }
     if (!m_backLoaded) {
         if (auto image = m_catalog->icon(kIndoorBack)) {
-            const auto& back = image.value();
-            m_back = core::Image(kCut, kCut);
-            for (u32 y = 0; y < kCut; ++y) {
-                for (u32 x = 0; x < kCut; ++x) {
-                    m_back.at(x, y) = back.at(x * back.width() / kCut, y * back.height() / kCut);
-                }
-            }
+            m_back = indoorBackground(image.value(), kCut, static_cast<float>(kCut) / kOriginalAcross);
         }
         m_backLoaded = true;
     }

@@ -215,6 +215,18 @@ void MapView::centre(Vec2 party) noexcept {
     middle = party;
 }
 
+void MapView::open(Vec2 party, int cells, bool indoor) noexcept {
+    const int was = zoom;
+    if (indoor) {
+        centre(party);
+    } else {
+        reset(cells);
+    }
+    if (was > 0) {
+        zoomBy(was, party, cells);
+    }
+}
+
 void MapView::zoomBy(int steps, Vec2 party, int cells) noexcept {
     zoom = std::clamp(zoom + steps, 0, kZooms - 1);
     middle = zoom == 0 && !free ? Vec2(static_cast<float>(cells) / 2.0f) : party;
@@ -423,11 +435,11 @@ std::optional<std::size_t> BookWindow::schoolAt(Vec2 point, const SpellPage& pag
 }
 
 void BookWindow::openMap(const MapPage& page) {
-    if (page.indoor != nullptr && page.rules != nullptr) {
-        m_view.centre(gridPoint(page.party, *page.rules));
-    } else {
-        m_view.reset(page.rules != nullptr ? page.rules->cells : 0);
+    if (page.rules == nullptr) {
+        m_view.reset(0);
+        return;
     }
+    m_view.open(gridPoint(page.party, *page.rules), page.rules->cells, page.indoor != nullptr);
 }
 
 std::optional<Vec2> BookWindow::mapPlaceAt(Vec2 point, const MapPage& page) const noexcept {
