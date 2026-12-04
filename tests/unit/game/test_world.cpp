@@ -3287,8 +3287,11 @@ struct WanderingWorld {
         maps.objectKinds = missileKinds();
         maps.outdoorSpawns.assign(
             points, {.position = {at[0], at[1], at[2]}, .radius = 0, .kind = 1, .index = 4, .attributes = 0});
-        list = mm6r::data::MonsterList::parse(
-                   mm6r::test::monsterList({{.name = "PeasA", .standing = "", .height = 150, .radius = 30}}))
+        list = mm6r::data::MonsterList::parse(mm6r::test::monsterList({{.name = "PeasA",
+                                                                        .standing = "",
+                                                                        .height = 150,
+                                                                        .radius = 30,
+                                                                        .sounds = {1000, 1001, 1002, 1003}}}))
                    .value();
         const auto table = mm6r::data::TabTable::parse(
             "1\tPeasA\tPeasant\t1\t10\t0\t5\t" + treasure + "\t" + std::to_string(quest) +
@@ -3528,6 +3531,26 @@ TEST_CASE("World lets the party strike a monster within reach, which turns hosti
     CHECK(w.world.monsters()[0].hostility == 4);
     CHECK(w.world.monsterActs()[0].state == mm6r::game::MonsterState::Stunned);
     CHECK(w.world.monsters()[0].yaw == 1024); // facing the party, to the west
+}
+
+TEST_CASE("World has a monster make its sounds of dmonlist.bin as it is struck and dies") {
+    WanderingWorld w({300, 0, 0}, 4);
+    w.world.setSounds(mm6Ruleset().sounds);
+    const auto heard = [&w](std::uint32_t id) {
+        REQUIRE(w.world.step({}, kMovement, 1.0f / 128.0f).ok());
+        const auto sounds = w.world.takeSounds();
+        const auto found = std::ranges::find(sounds, id, &World::Sound::id);
+        if (found == sounds.end()) {
+            return false;
+        }
+        CHECK(found->at.has_value());
+        CHECK(found->at->x == doctest::Approx(placeOf(w.world.monsters()[0]).x));
+        return true;
+    };
+    REQUIRE(strikeUntilHit(w, 4).hit);
+    CHECK(heard(1002)); // stunned: its hit
+    REQUIRE(strikeUntilHit(w, 100).killed);
+    CHECK(heard(1001)); // dying: its death
 }
 
 TEST_CASE("World lets a monster struck dead fall and shares its experience") {

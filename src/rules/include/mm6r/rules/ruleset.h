@@ -25,6 +25,7 @@
 #include "mm6r/rules/quick_reference.h"
 #include "mm6r/rules/rest.h"
 #include "mm6r/rules/shop.h"
+#include "mm6r/rules/sounds.h"
 #include "mm6r/rules/spawn.h"
 #include "mm6r/rules/street.h"
 #include "mm6r/rules/tavern.h"
@@ -63,6 +64,7 @@ struct Ruleset {
     SpawnRules spawn;
     MonsterActRules monsterActs;
     TurnRules turns;
+    SoundRules sounds;
     CombatRules combat;
     ObjectRules objects;
     TavernRules tavern;

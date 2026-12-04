@@ -3381,6 +3381,71 @@ std::vector<std::pair<std::size_t, int>> World::takeFaces() {
     return std::exchange(m_madeFaces, {});
 }
 
+std::vector<World::Sound> World::takeSounds() {
+    return std::exchange(m_sounds, {});
+}
+
+void World::soundMonsters() {
+    const auto* here = monstersHere();
+    if (here == nullptr || !m_soundRules || !m_spawn || m_spawn->list == nullptr) {
+        m_heardActs.clear();
+        return;
+    }
+    // On a new map each has only stood so far.
+    if (m_heardLoads != m_loads) {
+        m_heardActs.clear();
+        m_heardLoads = m_loads;
+    }
+    m_heardActs.resize(m_acts.size());
+    const auto chance = [this](int percent) { return static_cast<int>(roll(100)) < percent; };
+    for (std::size_t i = 0; i < m_acts.size() && i < here->size(); ++i) {
+        const auto& act = m_acts[i];
+        const auto heard = std::exchange(m_heardActs[i], act);
+        // An action begins: another state, or the same begun anew.
+        if (act.state == heard.state && act.ticks >= heard.ticks) {
+            continue;
+        }
+        const auto* kind = m_spawn->list->byId((*here)[i].kind);
+        if (kind == nullptr || monsterGone(i)) {
+            continue;
+        }
+        const auto& [attack, death, hit, fidget] = kind->sounds;
+        std::uint16_t id = 0;
+        switch (act.state) {
+        case MonsterState::MeleeAttack:
+        case MonsterState::RangedAttack:
+        case MonsterState::SecondShot:
+        case MonsterState::Casting:
+            id = attack;
+            break;
+        case MonsterState::Dying:
+            id = death;
+            break;
+        case MonsterState::Stunned:
+            id = hit;
+            break;
+        case MonsterState::Pursuing:
+            id = chance(m_soundRules->pursuing) ? hit : 0;
+            break;
+        case MonsterState::Fidgeting:
+            id = chance(m_soundRules->fidgeting) ? fidget : 0;
+            break;
+        case MonsterState::Standing:
+            id = chance(m_soundRules->standing) ? fidget : 0;
+            break;
+        default:
+            break;
+        }
+        sound(id, placeOf((*here)[i]));
+    }
+}
+
+void World::sound(std::uint32_t id, std::optional<Vec3> at) {
+    if (id != 0) {
+        m_sounds.push_back({.id = id, .at = at});
+    }
+}
+
 void World::speakNpc(std::uint32_t npc) {
     // Only one who still lives somewhere (read from the exe).
     const auto* person = m_maps->npcs().find(npc);
@@ -4003,6 +4068,7 @@ Result<StepResult> World::step(const MotionInput& input, const rules::Movement& 
     } else {
         actMonsters(movement, seconds);
     }
+    soundMonsters();
     auto crossed = crossEdge();
     if (!crossed) {
         return crossed.error();

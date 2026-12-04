@@ -5,6 +5,7 @@
 // synthetic tables.
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -92,6 +93,7 @@ struct MonsterSpec {
     std::string standing; // sprite group of the standing pose
     std::uint16_t height = 0;
     std::uint16_t radius = 0;
+    std::array<std::uint16_t, 4> sounds{}; // attack, death, hit, fidget
 };
 
 inline std::vector<std::byte> monsterList(const std::vector<MonsterSpec>& entries) {
@@ -101,6 +103,9 @@ inline std::vector<std::byte> monsterList(const std::vector<MonsterSpec>& entrie
         const std::size_t at = 4 + (148 * i);
         LodBuilder::write16(out, at, entries[i].height);
         LodBuilder::write16(out, at + 2, entries[i].radius);
+        for (std::size_t s = 0; s < 4; ++s) {
+            LodBuilder::write16(out, at + 8 + (2 * s), entries[i].sounds[s]);
+        }
         putText(out, at + 16, entries[i].name);
         putText(out, at + 48, entries[i].standing);
     }

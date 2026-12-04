@@ -26,6 +26,7 @@
 #include "mm6r/rules/objects.h"
 #include "mm6r/rules/rest.h"
 #include "mm6r/rules/shop.h"
+#include "mm6r/rules/sounds.h"
 #include "mm6r/rules/spawn.h"
 #include "mm6r/rules/street.h"
 #include "mm6r/rules/travel.h"
@@ -612,6 +613,17 @@ public:
     // The faces events had characters make (FaceExpression) since the last
     // call: the character and the expression (dpft.bin).
     std::vector<std::pair<std::size_t, int>> takeFaces();
+    // A sound of the world (dsounds.bin's number): heard from a place, or
+    // flat where `at` is empty (the party's own).
+    struct Sound {
+        std::uint32_t id = 0;
+        std::optional<Vec3> at;
+    };
+    // The sounds made since the last call.
+    std::vector<Sound> takeSounds();
+    // How the sounds are made (rules/sounds.h): the monsters' by their
+    // kinds of dmonlist.bin (setMonsterSpawn's list); without it none.
+    void setSounds(const rules::SoundRules& rules) { m_soundRules = rules; }
     [[nodiscard]] bool leaving() const noexcept { return m_leaving.has_value(); }
     // The dialog the waiting move names: it picks the picture of the panel
     // (rules/entrances.h); 0 without one.
@@ -916,6 +928,15 @@ private:
     std::map<int, rules::ItemKind> m_itemKinds;
     std::function<int()> m_reputation;
     std::vector<std::pair<std::size_t, int>> m_madeFaces;
+    std::vector<Sound> m_sounds;
+    std::optional<rules::SoundRules> m_soundRules;
+    // The monsters' actions as their sounds last saw them, and on which map.
+    std::vector<MonsterAct> m_heardActs;
+    std::uint32_t m_heardLoads = 0;
+    // The sounds of the monsters that began an action since the last call.
+    void soundMonsters();
+    // Makes sound `id` (none for 0) from `at`, or the party's own.
+    void sound(std::uint32_t id, std::optional<Vec3> at = std::nullopt);
     std::optional<std::size_t> m_standingOn; // SteppedOn::face of the last step
     // A timer of the map's script: its event, the record after the timer's,
     // and when it goes off next (GameClock ticks).

@@ -5,6 +5,8 @@
 #include "mm6r/app/title_flow.h"
 #include "mm6r/app/title_screens.h"
 #include "mm6r/assets/asset_catalog.h"
+#include "mm6r/audio/mixer.h"
+#include "mm6r/audio/sound_bank.h"
 #include "mm6r/core/log.h"
 #include "mm6r/data/ddm.h"
 #include "mm6r/data/lod_archive.h"
@@ -196,6 +198,17 @@ int run(int argc, char** argv) {
         return fail(maps.error());
     }
 
+    // The original's sounds; the game goes on silent without them or a device.
+    std::optional<audio::SoundBank> sounds;
+    if (auto bank = audio::SoundBank::open(*gameDir)) {
+        sounds.emplace(std::move(bank).value());
+    } else {
+        log->warn("no sounds: {}: {}", bank.error().context, bank.error().message);
+    }
+    const auto mixer = audio::Mixer::open();
+    if (mixer == nullptr) {
+        log->warn("no sound device: the game is silent");
+    }
     auto platform = platform::Platform::create();
     if (!platform) {
         return fail(platform.error());
@@ -262,6 +275,7 @@ int run(int argc, char** argv) {
             game.setSpawn(rules.spawn);
             game.setMonsterActs(rules.monsterActs);
             game.setTurns(rules.turns);
+            game.setSounds(sounds ? &*sounds : nullptr, mixer.get(), rules.sounds);
             game.setCombat(rules.combat);
             game.setPortraits(rules.portraits);
             game.setNoteTabs(rules.notes);

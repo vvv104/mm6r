@@ -4,6 +4,7 @@ mm6r_add_module(audio
     SOURCES
         miniaudio.cpp
         mixer.cpp
+        sound_bank.cpp
     DEPS
         mm6r::core
         mm6r::data

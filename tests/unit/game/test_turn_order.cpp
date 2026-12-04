@@ -1,4 +1,5 @@
 #include "mm6r/game/turn_order.h"
+#include "mm6r/rules/sounds.h"
 #include "mm6r/rules/turns.h"
 
 #include <doctest/doctest.h>
@@ -49,6 +50,24 @@ mm6r::rules::Random rolls(std::vector<std::size_t> values) {
 }
 
 } // namespace
+
+TEST_CASE("parseSoundRules reads how far the sounds of mm6.json are heard") {
+    std::ifstream in(std::filesystem::path(MM6R_RULES_DIR) / "mm6.json", std::ios::binary);
+    const std::string text{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+    const auto parsed = mm6r::rules::parseSoundRules(text, "mm6.json");
+    REQUIRE(parsed.ok());
+    CHECK(parsed.value().hearing == 4096.0f);
+    CHECK(parsed.value().pursuing == 2);
+    CHECK(parsed.value().fidgeting == 5);
+    CHECK(parsed.value().standing == 2);
+    CHECK_FALSE(mm6r::rules::parseSoundRules(R"({"sounds": {"hearing": 0}})", "test").ok());
+    CHECK_FALSE(
+        mm6r::rules::parseSoundRules(
+            R"({"sounds": {"hearing": 1, "monsters": {"pursuing": 101, "fidgeting": 0, "standing": 0}}})",
+            "test")
+            .ok());
+    CHECK_FALSE(mm6r::rules::parseSoundRules(R"({})", "test").ok());
+}
 
 TEST_CASE("parseTurnRules reads the turn-based mode of mm6.json") {
     std::ifstream in(std::filesystem::path(MM6R_RULES_DIR) / "mm6.json", std::ios::binary);

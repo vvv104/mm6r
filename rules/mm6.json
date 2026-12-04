@@ -94,6 +94,7 @@
     "characterStarts": [2, 3, 4, 5], "leastTurn": 30, "lateCharacter": 100, "lateMonster": 1, "restart": 100,
     "ticksPerUnit": 2.1333333, "moveTicks": 64, "movePace": 1.6666666, "moveStep": 32, "idle": 64, "rest": 256,
     "restSpread": 256, "roundClock": 426.66666},
+  "sounds": {"hearing": 4096, "monsters": {"pursuing": 2, "fidgeting": 5, "standing": 2}},
   "monsterActs": {"stand": 256, "fidgetPercent": 50, "walkOffset": 32, "nearMost": 30,
                   "nearOutdoors": 5632, "nearIndoors": 10240, "wanderRadius": [1024, 2560, 5120, 0, 10240],
                   "pausePercent": 25, "pause": 128, "pauseSpread": 128, "turnSpread": 256, "walkTicks": 32,

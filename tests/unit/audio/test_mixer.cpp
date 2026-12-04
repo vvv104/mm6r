@@ -1,4 +1,5 @@
 #include "mm6r/audio/mixer.h"
+#include "mm6r/audio/sound_bank.h"
 
 #include <doctest/doctest.h>
 
@@ -6,6 +7,8 @@
 #include <cstdint>
 #include <memory>
 #include <vector>
+
+#include "support/data_path.h"
 
 using mm6r::audio::Mixer;
 using mm6r::audio::Place;
@@ -67,4 +70,17 @@ TEST_CASE("Mixer refuses what is not a sound") {
     CHECK_FALSE(mixer->play(nullptr));
     CHECK_FALSE(mixer->play(std::make_shared<const std::vector<std::byte>>(16, std::byte{7})));
     CHECK(mixer->playing() == 0);
+}
+
+TEST_CASE("data: SoundBank gives the original's sounds by their numbers" *
+          doctest::skip(!mm6r::test::hasData())) {
+    auto bank = mm6r::audio::SoundBank::open(*mm6r::test::dataPath());
+    REQUIRE(bank.ok());
+    const auto fire = bank.value().wave(4); // campfire
+    REQUIRE(fire != nullptr);
+    CHECK(bank.value().wave(4) == fire); // kept
+    CHECK(bank.value().wave(3) == nullptr);
+    const auto mixer = Mixer::open(true);
+    REQUIRE(mixer != nullptr);
+    CHECK(mixer->play(fire));
 }

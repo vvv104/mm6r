@@ -2550,6 +2550,31 @@ void InGame::reactSelected(int expression) {
     reactFace(m_world.selected(), expression);
 }
 
+void InGame::playSound(std::uint32_t id, std::optional<Vec3> at) {
+    if (m_soundBank == nullptr || m_mixer == nullptr) {
+        return;
+    }
+    const auto wave = m_soundBank->wave(id);
+    if (!wave) {
+        return;
+    }
+    if (at) {
+        (void)m_mixer->play(wave, 1.0f, audio::Place{.at = *at, .near = 0.0f, .far = m_soundRules.hearing});
+    } else {
+        (void)m_mixer->play(wave);
+    }
+}
+
+void InGame::playWorldSounds() {
+    if (m_mixer != nullptr) {
+        m_mixer->listen(m_camera.position, m_camera.forward());
+        m_mixer->update();
+    }
+    for (const auto& sound : m_world.takeSounds()) {
+        playSound(sound.id, sound.at);
+    }
+}
+
 void InGame::reactFace(std::size_t character, int expression) {
     if (expression == 0 || character >= m_faces.size()) {
         return;
@@ -5781,6 +5806,7 @@ core::Result<void> InGame::update(float seconds) {
     for (const auto& [character, expression] : m_world.takeFaces()) {
         reactFace(character, expression);
     }
+    playWorldSounds();
     const std::span<const Vec3> vertices =
         m_world.doors() != nullptr ? m_world.doors()->vertices() : std::span<const Vec3>{};
     // An item picked up leaves the ground.

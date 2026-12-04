@@ -17,6 +17,8 @@
 #include "mm6r/app/spell_book.h"
 #include "mm6r/app/title_screens.h"
 #include "mm6r/assets/asset_catalog.h"
+#include "mm6r/audio/mixer.h"
+#include "mm6r/audio/sound_bank.h"
 #include "mm6r/core/result.h"
 #include "mm6r/core/types.h"
 #include "mm6r/data/map_stats.h"
@@ -44,6 +46,7 @@
 #include "mm6r/rules/quick_reference.h"
 #include "mm6r/rules/rest.h"
 #include "mm6r/rules/shop.h"
+#include "mm6r/rules/sounds.h"
 #include "mm6r/rules/spells.h"
 #include "mm6r/rules/tavern.h"
 #include "mm6r/rules/temple.h"
@@ -139,6 +142,14 @@ public:
     // The turn-based mode (game::World::beginTurns): a character joins it
     // with its recovery after a blow, if it can act.
     void setTurns(const rules::TurnRules& turns);
+    // The original's sounds and where they are played; without them the
+    // game is silent.
+    void setSounds(audio::SoundBank* bank, audio::Mixer* mixer, const rules::SoundRules& rules) noexcept {
+        m_soundBank = bank;
+        m_mixer = mixer;
+        m_soundRules = rules;
+        m_world.setSounds(rules);
+    }
     // The expressions of the characters' faces (rules/portraits.h).
     void setPortraits(const rules::PortraitRules& portraits) { m_portraits = portraits; }
     void setNoteTabs(const rules::NoteTabs& notes) { m_noteTabs = notes; }
@@ -424,6 +435,9 @@ private:
     game::FixedStep m_clock;
     game::Placement m_previous; // of the party before its last step
     render::Camera m_camera;
+    audio::SoundBank* m_soundBank = nullptr;
+    audio::Mixer* m_mixer = nullptr;
+    rules::SoundRules m_soundRules;
     float m_aspect = 16.0f / 9.0f;
     IVec2 m_viewport{0};                  // the size of the last frame drawn
     double m_mapSeconds = 0.0;            // since the current map was entered
@@ -763,6 +777,10 @@ private:
     void hurtFace(std::size_t character);
     // `character` makes the face `expression` (0: none), as the faces allow.
     void reactFace(std::size_t character, int expression);
+    // Plays sound `id` (dsounds.bin): flat, or heard from `at` in the world.
+    void playSound(std::uint32_t id, std::optional<Vec3> at = std::nullopt);
+    // The sounds the world made, heard from where the party stands.
+    void playWorldSounds();
     // `character`'s face after its blow, hand to hand (`melee`) or shot
     // (rules::PortraitRules::hitFaces and on).
     void reactToBlow(std::size_t character, const game::World::Blow& blow, bool melee);

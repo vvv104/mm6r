@@ -138,7 +138,7 @@
 
 ## Sound and video
 
-- Sounds from `audio.snd` by id (`dsounds.bin`), 3D positioning, per-map music.
+- Sounds from `audio.snd` by id (`dsounds.bin`; M9, `audio::SoundBank`, played by `audio::Mixer` through miniaudio; read from the exe, `sounds` of `rules/mm6.json`). The world makes them (`World::takeSounds`) and the game plays them each frame: one of the world as loud as the party is near it, full where it is and falling evenly to nothing 4096 units away, and to the side it is on; the party's own flat. A monster makes its four sounds of `dmonlist.bin` as it begins an action: its attack as it strikes, shoots or casts, its death as it begins to die, its hit as it is stunned; its hit, 2 times in 100, as it begins to go at the party, and its fidget, 5 in 100, as it begins to fidget, 2 in 100 as it begins to stand. Without the sounds or a sound device the game goes on silent.
 - Music. The disc version plays CD-audio tracks 2–16 of disc 2 (track 1 is data) through the Miles Sound System (`AIL_redbook_track_info` / `AIL_redbook_play`, 1-based CD track numbers). The engine plays them from files named by track number (`Music/<N>.wav|mp3`, the layout the GrayFace patch also uses). Track selection, observed in `mm6.exe` 1.0:
   - a map plays its "Redbook Track" from `MapStats.txt`;
   - track 2 → random 2–4, track 7 → random 7–9, track 14 → random 14–15 (hard-coded in the exe; goes to `rules/mm6.json` as a mechanics fact);
