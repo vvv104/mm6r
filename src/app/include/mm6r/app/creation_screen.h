@@ -51,6 +51,9 @@ public:
     void click(Vec2 point);
     // Does a command of the screen (creation.raise ...); for a click and for checks.
     void command(std::string_view command);
+    // The faces turned since the last call: the character and its new face
+    // (the new voice speaks, read from the exe).
+    std::vector<std::pair<std::size_t, int>> takeTurnedFaces() { return std::exchange(m_turned, {}); }
 
     // Typing a name: a click on a name box starts it with none (the exe's);
     // text goes into the name (UTF-8, kept as the font's Windows-1252, up to
@@ -105,6 +108,7 @@ private:
     std::optional<std::size_t> m_typing; // the character whose name is typed
     std::string m_typed;
     std::function<std::string(int sex)> m_names;
+    std::vector<std::pair<std::size_t, int>> m_turned;
     double m_seconds = 0.0;
     double m_messageUntil = 0.0;
     bool m_tooMany = false; // the message: more than the pool spent

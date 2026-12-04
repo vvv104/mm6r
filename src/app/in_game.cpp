@@ -2497,6 +2497,7 @@ void InGame::openRest() {
         m_message = std::string(m_maps->text().at(row));
         m_messageSeconds = kMessageSeconds;
         playSound(rules::namedSound(m_soundRules, "error"));
+        reactSelected(rules::reactionNamed(m_portraits, "restRefused"));
     };
     if (m_world.turnBased()) {
         refuse(kTurnsText);
@@ -2529,6 +2530,23 @@ void InGame::sleepParty(bool asleep) {
     }
 }
 
+void InGame::speak(int voice, int number) {
+    // One of the reaction's speech kinds in the voice, a portrait's (read
+    // from the exe); a take the original's sounds lack stays silent.
+    const auto* reaction = rules::reactionOf(m_portraits, number);
+    if (reaction == nullptr || reaction->speech.empty()) {
+        return;
+    }
+    const auto pick = [this](std::size_t count) {
+        return std::uniform_int_distribution<std::size_t>(0, count - 1)(m_faceRandom);
+    };
+    const int kind = reaction->speech[pick(reaction->speech.size())];
+    if (const int takes = rules::speechTakeCount(m_soundRules, kind, voice); takes > 0) {
+        playSound(rules::speechSound(m_soundRules, kind, voice,
+                                     static_cast<int>(pick(static_cast<std::size_t>(takes)))));
+    }
+}
+
 void InGame::react(std::size_t character, int number) {
     const auto* reaction = rules::reactionOf(m_portraits, number);
     const auto& characters = m_world.roster().characters;
@@ -2538,16 +2556,7 @@ void InGame::react(std::size_t character, int number) {
     const auto pick = [this](std::size_t count) {
         return std::uniform_int_distribution<std::size_t>(0, count - 1)(m_faceRandom);
     };
-    // One of its speech kinds in the character's voice, its portrait's
-    // (read from the exe); a take the original's sounds lack stays silent.
-    if (!reaction->speech.empty()) {
-        const int kind = reaction->speech[pick(reaction->speech.size())];
-        const int voice = characters[character].face;
-        if (const int takes = rules::speechTakeCount(m_soundRules, kind, voice); takes > 0) {
-            playSound(rules::speechSound(m_soundRules, kind, voice,
-                                         static_cast<int>(pick(static_cast<std::size_t>(takes)))));
-        }
-    }
+    speak(characters[character].face, number);
     if (!reaction->faces.empty()) {
         reactFace(character, reaction->faces[pick(reaction->faces.size())]);
     }
@@ -5620,6 +5629,10 @@ core::Result<void> InGame::update(float seconds) {
     if (m_creation) {
         silenceLoops();
         m_creation->update(seconds);
+        for (const auto& [character, face] : m_creation->takeTurnedFaces()) {
+            (void)character;
+            speak(face, rules::reactionNamed(m_portraits, "newFace"));
+        }
         return {};
     }
     if (!m_startMap.empty()) {
@@ -5678,6 +5691,10 @@ core::Result<void> InGame::update(float seconds) {
     // the monsters that hear it come with sound (M9) and the monsters (M8).
     if (m_controls.takeYell()) {
         reactSelected(rules::reactionNamed(m_portraits, "yell"));
+        if (const auto& characters = m_world.roster().characters; m_world.selected() < characters.size()) {
+            playSound(rules::namedSound(m_soundRules,
+                                        characters[m_world.selected()].sex == 0 ? "maleYell" : "femaleYell"));
+        }
     }
     // A journey picked in a stable or boat: the days pass and the party
     // arrives on another map.

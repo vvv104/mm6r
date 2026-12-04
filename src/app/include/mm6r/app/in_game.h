@@ -783,6 +783,9 @@ private:
     // `character` reacts with the reaction `number` (rules::reactionOf; 0
     // none): says one of its speech kinds and makes one of its faces.
     void react(std::size_t character, int number);
+    // Says one of the speech kinds of the reaction `number` in the voice
+    // `voice` (a portrait).
+    void speak(int voice, int number);
     // `character` makes the face `expression` (0: none), as the faces allow.
     void reactFace(std::size_t character, int expression);
     // Plays sound `id` (dsounds.bin): flat, or heard from `at` in the world.

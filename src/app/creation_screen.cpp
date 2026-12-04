@@ -322,6 +322,7 @@ void CreationScreen::command(std::string_view command) {
                 if (c < m_party.characters().size()) {
                     m_party.setFace(c, (m_party.characters()[c].face + step) % faces, m_names);
                     m_selection.character = c;
+                    m_turned.emplace_back(c, m_party.characters()[c].face);
                 }
             }
         }

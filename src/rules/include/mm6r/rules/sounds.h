@@ -60,7 +60,7 @@ struct SoundRules {
     // chest (a chest opens), teleport (an event moves the party on its map),
     // gold (the party's gold changes), turnsBegin and turnsEnd (the
     // turn-based mode), enterHouse and leaveHouse, error (an action
-    // refused), openBook and closeBook, explosion, arrowHit, splash.
+    // refused), openBook and closeBook, explosion, arrowHit, splash, maleYell and femaleYell.
     std::map<std::string, std::uint32_t, std::less<>> named;
     // A sound behind the party is quieter (`behindGain` of its loudness)
     // and duller (cut above `behindCutoff` Hz), the more the more behind it

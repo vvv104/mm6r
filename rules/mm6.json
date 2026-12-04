@@ -32,6 +32,7 @@
                   "sold": 77, "notDealt": 79, "shopIdentified": 73, "shopRepaired": 74, "nothingToDo": 76,
                   "skillBought": 78, "packsFull": 67, "strongDrink": 69, "drink": 68, "closed": 3, "award": 96,
                   "questBit": 93, "baseValue": 92, "bonus": 91, "joined": 86, "received": 60,
+                  "restRefused": 13, "newFace": 102,
                   "killPercent": 20, "strongHitPoints": 100},
     "table": [
       [0, 0, 0, 0, 0, 0, 0], [8, 0, 37, 38, 45, 0, 0], [33, 0, 47, 53, 0, 0, 0], [9, 0, 25, 0, 0, 0, 0], [10, 0, 47, 0, 0, 0, 0], [12, 43, 41, 42, 0, 0, 0],
@@ -130,7 +131,7 @@
       400, 300, 300],
     "named": {"chest": 208, "teleport": 232, "gold": 200, "turnsBegin": 207, "turnsEnd": 206, "enterHouse": 6,
       "leaveHouse": 7, "error": 27, "openBook": 230, "closeBook": 231, "explosion": 8, "arrowHit": 28,
-      "splash": 220},
+      "splash": 220, "maleYell": 2011, "femaleYell": 2010},
     "missiles": {"explodes": [520, 530, 540, 550, 560], "quietBurst": 590, "arrows": [500, 1010, 4010]},
     "behind": {"gain": 0.6, "cutoff": 2000},
     "speech": {"first": 5000, "perVoice": 100,
