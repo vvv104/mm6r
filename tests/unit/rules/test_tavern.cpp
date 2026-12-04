@@ -59,6 +59,8 @@ TEST_CASE("tavern: a drink, as the exe rolls it") {
     CHECK(rules.drinkCost == 1);
     // Half the time, drunk one time in three.
     CHECK(drink(rules, rolls({1, 1})).drunk);
+    CHECK(drink(rules, rolls({1, 2})).strong);
+    CHECK_FALSE(drink(rules, rolls({0, 1, 4, 3})).strong);
     CHECK_FALSE(drink(rules, rolls({1, 2})).drunk);
     // Else one time in four a statistic: the fifth of seven is Speed (the order of saves), by 5 to 10.
     const auto raised = drink(rules, rolls({0, 1, 4, 3}));

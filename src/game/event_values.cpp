@@ -199,6 +199,33 @@ bool compareCharacter(const rules::Character& character, std::uint8_t variable, 
     return number != nullptr && *number >= value;
 }
 
+std::string_view eventReaction(std::uint8_t variable, Change how) noexcept {
+    using enum EvtVariable;
+    const auto within = [variable](EvtVariable first, EvtVariable last) {
+        return variable >= static_cast<std::uint8_t>(first) && variable <= static_cast<std::uint8_t>(last);
+    };
+    const bool subtract = how == Change::Subtract;
+    switch (static_cast<EvtVariable>(variable)) {
+    case Awards:
+        return subtract ? std::string_view() : "award";
+    case QuestBits:
+        return subtract ? "award" : "questBit";
+    default:
+        break;
+    }
+    // Subtract takes the first two resistances' bonuses for base values
+    // (the exe's).
+    if (within(MightBase, LuckBase) || within(FireResistanceBase, MagicResistanceBase) ||
+        (subtract && within(FireResistanceBonus, ElectricityResistanceBonus))) {
+        return "baseValue";
+    }
+    if (within(MightBonus, LuckBonus) || within(Might, Luck) ||
+        within(subtract ? ColdResistanceBonus : FireResistanceBonus, MagicResistanceBonus)) {
+        return "bonus";
+    }
+    return {};
+}
+
 void changeCharacter(rules::Character& character, std::uint8_t variable, Change how, std::int32_t value,
                      const CharacterEventContext& context) {
     if (const auto condition = conditionOf(variable)) {

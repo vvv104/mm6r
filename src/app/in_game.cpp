@@ -3507,6 +3507,7 @@ void InGame::tavernService(Choice::Service service) {
     // nothing paid (read from the exe).
     if (service == Choice::Service::Food && !rules::fillsPacks(party.food, house->multiplier)) {
         say(std::string(m_maps->text().at(kPacksFullText)));
+        reactSelected(rules::reactionNamed(m_portraits, "packsFull"));
         return;
     }
     if (service == Choice::Service::Tip && (!tavern || !rules::bitSet(party.tavernDrinks, *tavern))) {
@@ -3580,6 +3581,8 @@ void InGame::tavernService(Choice::Service service) {
     if (drunk.statistic) {
         character.statisticBonuses.at(static_cast<std::size_t>(*drunk.statistic)) += drunk.gain;
     }
+    // The drinker's reaction, by the half of the drinks (read from the exe).
+    reactSelected(rules::reactionNamed(m_portraits, drunk.strong ? "strongDrink" : "drink"));
 }
 
 int InGame::journeyPrice() const {
@@ -3928,9 +3931,11 @@ void InGame::joinGuild() {
     // (read from the exe).
     auto& party = m_world.roster();
     party.gold -= topic->price;
-    for (auto& character : party.characters) {
-        character.giveAward(static_cast<std::size_t>(topic->award));
+    for (std::size_t i = 0; i < party.characters.size(); ++i) {
+        party.characters[i].giveAward(static_cast<std::size_t>(topic->award));
+        react(i, rules::reactionNamed(m_portraits, "award"));
     }
+    reactSelected(rules::reactionNamed(m_portraits, "joined"));
     if (const auto* npc = m_maps->npcs().find(m_membership->npc)) {
         const auto topics = m_world.topicsOf(*npc);
         for (std::size_t slot = 0; slot < topics.size(); ++slot) {
@@ -4805,6 +4810,7 @@ void InGame::learnLesson(const std::string& key) {
         character.skills.resize(at + 1);
     }
     character.skills[at] = {.level = 1, .mastery = rules::Mastery::Basic};
+    reactSelected(rules::reactionNamed(m_portraits, "skillBought"));
 }
 
 std::string InGame::itemName(const rules::CharacterItem& item) const {
@@ -5011,8 +5017,19 @@ void InGame::shopClick() {
         }
         const auto value = itemValue(goods[*index]);
         const auto price = rules::buyPrice(value, house->multiplier, discount);
-        if (m_world.buy(m_shops, stock, *index, price) == game::World::Bought::NoGold) {
+        // The buyer's reaction (read from the exe).
+        switch (m_world.buy(m_shops, stock, *index, price)) {
+        case game::World::Bought::NoGold:
             say(Column::Buy);
+            break;
+        case game::World::Bought::Done:
+            reactSelected(rules::reactionNamed(m_portraits, "bought"));
+            break;
+        case game::World::Bought::NoRoom:
+            reactSelected(rules::reactionNamed(m_portraits, "noRoom"));
+            break;
+        case game::World::Bought::NoItem:
+            break;
         }
         return;
     }
@@ -5020,29 +5037,53 @@ void InGame::shopClick() {
     // identifies it (measured), if the shop deals in its kind.
     const auto [item, cell] = bagItemPointed();
     const auto* known = item != nullptr ? m_maps->items().find(item->number) : nullptr;
-    if (kind == nullptr || known == nullptr || !rules::shopBuys(*kind, *known)) {
+    if (kind == nullptr || known == nullptr) {
+        return;
+    }
+    if (!rules::shopBuys(*kind, *known)) {
+        reactSelected(rules::reactionNamed(m_portraits, "notDealt"));
         return;
     }
     if (m_shopMode == ShopMode::Identify) {
-        if (m_world.identify(
-                cell, rules::identifyPrice(m_trade, house->multiplier, merchantDiscountOf(character))) ==
-            game::World::Identified::NoGold) {
+        switch (m_world.identify(
+            cell, rules::identifyPrice(m_trade, house->multiplier, merchantDiscountOf(character)))) {
+        case game::World::Identified::NoGold:
             say(Column::Identify);
+            break;
+        case game::World::Identified::Done:
+            reactSelected(rules::reactionNamed(m_portraits, "shopIdentified"));
+            break;
+        case game::World::Identified::Known:
+            reactSelected(rules::reactionNamed(m_portraits, "nothingToDo"));
+            break;
+        case game::World::Identified::NoItem:
+            break;
         }
         return;
     }
     const auto value = itemValue(*item);
     if (m_shopMode == ShopMode::Repair) {
-        if (m_world.repair(cell, rules::repairPrice(m_trade, value, house->multiplier, discount)) ==
-            game::World::Repaired::NoGold) {
+        switch (m_world.repair(cell, rules::repairPrice(m_trade, value, house->multiplier, discount))) {
+        case game::World::Repaired::NoGold:
             say(Column::Repair);
+            break;
+        case game::World::Repaired::Done:
+            reactSelected(rules::reactionNamed(m_portraits, "shopRepaired"));
+            break;
+        case game::World::Repaired::Whole:
+            reactSelected(rules::reactionNamed(m_portraits, "nothingToDo"));
+            break;
+        case game::World::Repaired::NoItem:
+            break;
         }
         return;
     }
     const bool broken = (item->flags & rules::kBroken) != 0;
-    (void)m_world.sell(cell,
-                       broken ? m_trade.minimumSale
-                              : rules::salePrice(m_trade, value, house->multiplier, discount, kind->general));
+    if (m_world.sell(cell,
+                     broken ? m_trade.minimumSale
+                            : rules::salePrice(m_trade, value, house->multiplier, discount, kind->general))) {
+        reactSelected(rules::reactionNamed(m_portraits, "sold"));
+    }
 }
 
 std::pair<const rules::CharacterItem*, std::size_t> InGame::bagItemPointed() const {
@@ -5914,6 +5955,9 @@ core::Result<void> InGame::update(float seconds) {
     }
     for (const auto& [character, expression] : m_world.takeFaces()) {
         reactFace(character, expression);
+    }
+    for (const auto& [character, name] : m_world.takeReactions()) {
+        react(character, rules::reactionNamed(m_portraits, name));
     }
     playWorldSounds();
     const std::span<const Vec3> vertices =

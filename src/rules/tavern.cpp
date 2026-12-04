@@ -50,6 +50,7 @@ bool fillsPacks(int food, double multiplier) noexcept {
 Drink drink(const TavernRules& rules, const Random& random) {
     Drink out;
     if (random(2) == 1) {
+        out.strong = true;
         out.drunk = random(3) == 1;
         return out;
     }

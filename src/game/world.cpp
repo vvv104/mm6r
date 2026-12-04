@@ -367,6 +367,15 @@ public:
             }
             return;
         }
+        // Each character changed reacts (read from the exe).
+        const auto reaction = eventReaction(variable, how);
+        if (!reaction.empty()) {
+            for (const auto* character : targets()) {
+                world.m_reactions.emplace_back(
+                    static_cast<std::size_t>(character - world.m_party.characters.data()),
+                    std::string(reaction));
+            }
+        }
         if (characterVariable(variable)) {
             for (auto* character : targets()) {
                 changeCharacter(*character, variable, how, value, contextOf(*character));
@@ -658,6 +667,7 @@ private:
             m_world->m_visited.insert(number);
             m_world->pickNews(number);
         } else if (house->opens && house->closes) {
+            m_world->m_reactions.emplace_back(m_world->m_selected, "closed");
             m_world->m_messages.push_back(
                 {.text = openingHours(m_world->m_maps->text(), *house->opens, *house->closes),
                  .happened = true});
@@ -2576,8 +2586,8 @@ bool World::carries(std::int32_t number) const {
     });
 }
 
-bool World::putInFirstBag(const rules::CharacterItem& item, const rules::ItemShape& shape,
-                          std::size_t first) {
+std::optional<std::size_t> World::putInFirstBag(const rules::CharacterItem& item,
+                                                const rules::ItemShape& shape, std::size_t first) {
     const auto count = m_party.characters.size();
     for (std::size_t k = 0; k < count; ++k) {
         auto& character = m_party.characters[(first + k) % count];
@@ -2586,18 +2596,23 @@ bool World::putInFirstBag(const rules::CharacterItem& item, const rules::ItemSha
         }
         if (const auto cell = rules::findRoom(character, shape)) {
             if (rules::putInBag(character, item, shape, *cell)) {
-                return true;
+                return (first + k) % count;
             }
         }
     }
-    return false;
+    return std::nullopt;
 }
 
 void World::stow(const rules::CharacterItem& item) {
     const auto shape = m_itemShapes ? m_itemShapes(item.number) : std::nullopt;
+    // The one it went to reacts, or the selected one to no room (read from
+    // the exe).
     if (!shape) {
         m_bag.push_back(item);
-    } else if (!putInFirstBag(item, *shape, m_selected)) {
+    } else if (const auto to = putInFirstBag(item, *shape, m_selected)) {
+        m_reactions.emplace_back(*to, "received");
+    } else {
+        m_reactions.emplace_back(m_selected, "noRoom");
         takeInHand(item);
     }
 }
@@ -2617,7 +2632,7 @@ void World::emptyHand() {
         return;
     }
     const auto shape = m_itemShapes ? m_itemShapes(item.number) : std::nullopt;
-    if (shape && putInFirstBag(item, *shape, 0)) {
+    if (shape && putInFirstBag(item, *shape, 0).has_value()) {
         return;
     }
     // Nothing is lost where it cannot be thrown.
@@ -3460,6 +3475,10 @@ void World::answerPrompt(std::string typed) {
 
 std::vector<std::pair<std::size_t, int>> World::takeFaces() {
     return std::exchange(m_madeFaces, {});
+}
+
+std::vector<std::pair<std::size_t, std::string>> World::takeReactions() {
+    return std::exchange(m_reactions, {});
 }
 
 std::vector<World::Sound> World::takeSounds() {

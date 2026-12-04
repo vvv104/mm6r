@@ -44,6 +44,26 @@ TEST_CASE("the events add to hit and spell points up to full and take spell poin
     CHECK(character.spellPoints == 20);
 }
 
+TEST_CASE("the events' changes make the characters react, as the exe's") {
+    using mm6r::data::EvtVariable;
+    using Change = mm6r::game::EventHost::Change;
+    const auto of = [](EvtVariable variable, Change how) {
+        return mm6r::game::eventReaction(static_cast<std::uint8_t>(variable), how);
+    };
+    CHECK(of(EvtVariable::Awards, Change::Add) == "award");
+    CHECK(of(EvtVariable::Awards, Change::Subtract).empty());
+    CHECK(of(EvtVariable::QuestBits, Change::Set) == "questBit");
+    CHECK(of(EvtVariable::QuestBits, Change::Subtract) == "award");
+    CHECK(of(EvtVariable::MightBase, Change::Add) == "baseValue");
+    CHECK(of(EvtVariable::MagicResistanceBase, Change::Set) == "baseValue");
+    CHECK(of(EvtVariable::LuckBonus, Change::Add) == "bonus");
+    CHECK(of(EvtVariable::Speed, Change::Add) == "bonus");
+    CHECK(of(EvtVariable::FireResistanceBonus, Change::Add) == "bonus");
+    CHECK(of(EvtVariable::FireResistanceBonus, Change::Subtract) == "baseValue");
+    CHECK(of(EvtVariable::MagicResistanceBonus, Change::Subtract) == "bonus");
+    CHECK(of(EvtVariable::HitPoints, Change::Add).empty());
+}
+
 TEST_CASE("taking hit points away hurts as harm does") {
     mm6r::rules::Character character;
     int hurt = 0;

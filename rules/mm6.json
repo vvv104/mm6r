@@ -28,7 +28,10 @@
     "hurt": [34, 35, 36],
     "reactions": {"lookUp": 63, "lookDown": 64, "yell": 65, "learnSpell": 21, "readScroll": 37, "lackSkill": 39, "deposit": 81,
                   "hurt": 24, "hit": 51, "miss": 52, "killWeak": 1, "killStrong": 2, "heal": 82, "donate": 83,
-                  "train": 87, "teach": 85, "noGold": 38, "hired": 61, "bribed": 57,
+                  "train": 87, "teach": 85, "noGold": 38, "hired": 61, "bribed": 57, "bought": 75, "noRoom": 15,
+                  "sold": 77, "notDealt": 79, "shopIdentified": 73, "shopRepaired": 74, "nothingToDo": 76,
+                  "skillBought": 78, "packsFull": 67, "strongDrink": 69, "drink": 68, "closed": 3, "award": 96,
+                  "questBit": 93, "baseValue": 92, "bonus": 91, "joined": 86, "received": 60,
                   "killPercent": 20, "strongHitPoints": 100},
     "table": [
       [0, 0, 0, 0, 0, 0, 0], [8, 0, 37, 38, 45, 0, 0], [33, 0, 47, 53, 0, 0, 0], [9, 0, 25, 0, 0, 0, 0], [10, 0, 47, 0, 0, 0, 0], [12, 43, 41, 42, 0, 0, 0],

@@ -63,6 +63,7 @@ void setBit(std::span<std::uint8_t> bits, std::size_t index) noexcept;
 
 // What a drink does, by `random`, as the exe rolls it.
 struct Drink {
+    bool strong = false; // the half of the drinks that may make drunk (the drinker reacts so)
     bool drunk = false;
     std::optional<Statistic> statistic; // raised
     int gain = 0;

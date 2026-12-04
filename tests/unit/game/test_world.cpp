@@ -1628,6 +1628,27 @@ TEST_CASE("World: an item comes to the hand, what was there put away") {
     CHECK(world.held().value_or(mm6r::rules::CharacterItem{}).number == 6);
 }
 
+TEST_CASE("World: the character an item is put away to reacts, the selected one to no room") {
+    FakeMaps maps;
+    maps.indoorMap = doorRoom(0);
+    World world(maps, kTravel);
+    REQUIRE(world.enter("d01.blv", {.position = {100.0f, 0.0f, 0.0f}}).ok());
+    world.setItemShapes([](std::int32_t) { return mm6r::rules::ItemShape{.columns = 14, .rows = 9}; });
+    for (auto& character : world.roster().characters) {
+        character.items.assign(mm6r::rules::kItemSlots, {});
+    }
+    world.select(2);
+    world.putAway({.number = 1});
+    using Reactions = std::vector<std::pair<std::size_t, std::string>>;
+    CHECK(world.takeReactions() == Reactions{{2, "received"}});
+    world.putAway({.number = 2});
+    world.putAway({.number = 3});
+    world.putAway({.number = 4});
+    CHECK(world.takeReactions() == Reactions{{3, "received"}, {0, "received"}, {1, "received"}});
+    world.putAway({.number = 5});
+    CHECK(world.takeReactions() == Reactions{{2, "noRoom"}});
+}
+
 TEST_CASE("World: gold an event gives is said as what happened, apart from what is said") {
     using mm6r::data::EvtOp;
     using mm6r::data::EvtVariable;

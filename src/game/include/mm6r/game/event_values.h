@@ -42,4 +42,10 @@ struct CharacterEventContext {
 void changeCharacter(rules::Character& character, std::uint8_t variable, EventHost::Change how,
                      std::int32_t value, const CharacterEventContext& context);
 
+// The name of the reaction (rules::reactionNamed) of a character an event
+// changes `variable` of by `how` (read from the exe): "award" an award given
+// or a quest bit taken, "questBit" a quest bit given, "baseValue" a base
+// statistic or resistance, "bonus" a bonus of them; empty for none.
+[[nodiscard]] std::string_view eventReaction(std::uint8_t variable, EventHost::Change how) noexcept;
+
 } // namespace mm6r::game

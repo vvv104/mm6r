@@ -613,6 +613,9 @@ public:
     // The faces events had characters make (FaceExpression) since the last
     // call: the character and the expression (dpft.bin).
     std::vector<std::pair<std::size_t, int>> takeFaces();
+    // The reactions the world had characters make since the last call: the
+    // character and the reaction's name (rules::reactionNamed).
+    std::vector<std::pair<std::size_t, std::string>> takeReactions();
     // A sound of the world (dsounds.bin's number): heard from a place, or
     // flat where `at` is empty (the party's own).
     struct Sound {
@@ -898,8 +901,9 @@ private:
     // room, else into the hand (read from the exe); without shapes, into `m_bag`.
     void stow(const rules::CharacterItem& item);
     // Puts `item` into the first bag with room, the characters looked at from
-    // `first` on; false without room.
-    bool putInFirstBag(const rules::CharacterItem& item, const rules::ItemShape& shape, std::size_t first);
+    // `first` on: the character it went to; none without room.
+    std::optional<std::size_t> putInFirstBag(const rules::CharacterItem& item, const rules::ItemShape& shape,
+                                             std::size_t first);
     // Puts the item in the hand away (takeInHand).
     void emptyHand();
     // Takes one item of `number` from the party: `m_bag` first, then the
@@ -952,6 +956,7 @@ private:
     std::map<int, rules::ItemKind> m_itemKinds;
     std::function<int()> m_reputation;
     std::vector<std::pair<std::size_t, int>> m_madeFaces;
+    std::vector<std::pair<std::size_t, std::string>> m_reactions;
     std::vector<Sound> m_sounds;
     std::optional<rules::SoundRules> m_soundRules;
     MapNumber m_mapNumber;
