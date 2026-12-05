@@ -64,12 +64,12 @@ Bindings partyBindings(const rules::CharacterRules& rules, const data::ItemTable
 
 std::string alarmGem(bool recovering, std::string_view alarmState) {
     if (recovering) {
-        return "gem_clear.png";
+        return "clear";
     }
     if (alarmState == "close") {
-        return "gem_ruby.png";
+        return "ruby";
     }
-    return alarmState == "near" ? "gem_topaz.png" : "gem_emerald.png";
+    return alarmState == "near" ? "topaz" : "emerald";
 }
 
 } // namespace mm6r::ui

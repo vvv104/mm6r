@@ -33,10 +33,10 @@ namespace mm6r::ui {
                                      const game::Party& party, const rules::PartyCreationRules& creation,
                                      std::size_t selected, int year, const rules::PartyBonuses& bonuses = {});
 
-// The picture (ui/images) of the gem at a character's face, the original's
-// readiness gem (the user's stones): the party's alarm `alarmState` (safe,
-// near or close: emerald, topaz, ruby), clear while the character recovers
-// after an action.
+// The stone of the glass gem at a character's face, the original's readiness
+// gem (the user's stones; a colour of the gem's `colors` in the layout): the
+// party's alarm `alarmState` (safe, near or close: emerald, topaz, ruby),
+// clear while the character recovers after an action.
 [[nodiscard]] std::string alarmGem(bool recovering, std::string_view alarmState);
 
 } // namespace mm6r::ui

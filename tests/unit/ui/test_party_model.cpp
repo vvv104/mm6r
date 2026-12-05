@@ -40,8 +40,8 @@ TEST_CASE("partyBindings gives the portraits and bars of the party") {
 
 TEST_CASE("alarmGem is the gem of the party's alarm at a face, clear while the character recovers") {
     using mm6r::ui::alarmGem;
-    CHECK(alarmGem(false, "safe") == "gem_emerald.png");
-    CHECK(alarmGem(false, "near") == "gem_topaz.png");
-    CHECK(alarmGem(false, "close") == "gem_ruby.png");
-    CHECK(alarmGem(true, "close") == "gem_clear.png");
+    CHECK(alarmGem(false, "safe") == "emerald");
+    CHECK(alarmGem(false, "near") == "topaz");
+    CHECK(alarmGem(false, "close") == "ruby");
+    CHECK(alarmGem(true, "close") == "clear");
 }

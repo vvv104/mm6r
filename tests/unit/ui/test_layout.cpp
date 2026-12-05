@@ -150,6 +150,22 @@ TEST_CASE("a panel counts its children's offsets from its origin") {
     CHECK(placed[2].position == Vec2(936.0f + 26.0f, 16.0f + 86.0f));
 }
 
+TEST_CASE("parseLayout reads glass: its facets and the colours it is tinted by") {
+    const auto root =
+        parseLayout(
+            R"({"children": [{"type": "glass", "image": "gem_facets.png", "colorFrom": "party.0.gem",
+                                            "colors": {"ruby": "#C02030"}}]})",
+            "glass.json")
+            .value();
+    REQUIRE(root.children.size() == 1);
+    const auto& glass = root.children[0];
+    CHECK(glass.type == mm6r::ui::Node::Type::Glass);
+    CHECK(glass.image == "gem_facets.png");
+    CHECK(glass.colorFrom == "party.0.gem");
+    REQUIRE(glass.colors.size() == 1);
+    CHECK(glass.colors[0].second == 0xC02030FFU);
+}
+
 TEST_CASE("parseLayout reads a bevel") {
     const auto root =
         parseLayout(R"({"children": [{"type": "bevel", "thickness": 4}]})", "bevel.json").value();

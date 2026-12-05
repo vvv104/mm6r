@@ -210,6 +210,20 @@ const render::Texture& Painter::arc(const Node& node, Vec2 size, float scale, Tu
     return found->second;
 }
 
+const render::Texture* Painter::facets(const std::string& name) {
+    const auto key = name + "#facets";
+    auto found = m_icons.find(key);
+    if (found == m_icons.end()) {
+        render::Texture texture;
+        if (const auto image = m_catalog->icon(name, false)) {
+            texture = render::Texture(std::span<const core::Image>(&image.value(), 1),
+                                      render::Texture::Filter::Linear, render::Texture::Wrap::Clamp);
+        }
+        found = m_icons.emplace(key, std::move(texture)).first;
+    }
+    return found->second.valid() ? &found->second : nullptr;
+}
+
 void Painter::drawArc(render::Canvas& canvas, const Placed& placed, float scale, const Bindings& bindings) {
     const auto& node = *placed.node;
     float share = 0.0f;
@@ -291,6 +305,11 @@ void Painter::draw(render::Canvas& canvas, const std::vector<Placed>& placed, fl
             break;
         case Node::Type::Arc:
             drawArc(canvas, p, scale, bindings);
+            break;
+        case Node::Type::Glass:
+            if (const auto* map = node.image.empty() ? nullptr : facets(node.image)) {
+                canvas.glass(*map, {.position = p.position, .size = p.size}, colourOf(node, bindings));
+            }
             break;
         case Node::Type::Bevel: {
             // A rounded edge, the frames inside turned out: a quarter round

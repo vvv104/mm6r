@@ -49,6 +49,9 @@ private:
     const render::Texture* round(const Node& node, const std::string& face, Vec2 size);
     // The button of `node`'s icon with its engraving pressed in.
     const render::Texture* pressed(const Node& node);
+    // The facet map `name` of a glass node, with its smaller levels (a map
+    // of slopes, not of colours: never colour-keyed or cut).
+    const render::Texture* facets(const std::string& name);
     void drawArc(render::Canvas& canvas, const Placed& placed, float scale, const Bindings& bindings);
     void drawGrid(render::Canvas& canvas, const Placed& grid, float scale, const Bindings& bindings);
 

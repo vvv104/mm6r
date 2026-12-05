@@ -37,6 +37,13 @@ public:
     void draw(const Texture& texture, std::span<const Quad> quads, u32 rgba = 0xFFFFFFFF);
     // Fills a rectangle with `rgba`.
     void fill(Vec2 position, Vec2 size, u32 rgba);
+    // A stone of coloured glass `rgba` (its alpha unused) in `quad`, its flat
+    // facets from the map `facets` (rg: the x and y of each pixel's facet
+    // normal, y down, 0.5 for flat; b: the dark lines of the facets' edges;
+    // a: the stone's cover): what lies under it is multiplied by its colour,
+    // deeper on the facets turned from the light (from the top left), then
+    // the facets turned to it catch the light and the edges are drawn.
+    void glass(const Texture& facets, const Quad& quad, u32 rgba);
 
 private:
     struct State;

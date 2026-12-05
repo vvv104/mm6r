@@ -41,7 +41,10 @@ struct Node {
     // units wide inwards (a quarter round lit from the top left, the sunken
     // frames of the original turned out), the sides meeting on the
     // diagonals of the corners; `concave`: sunk like those frames instead.
-    enum class Type : std::uint8_t { Panel, Image, Label, Button, Stack, Bar, Grid, Arc, Ring, Bevel };
+    // Glass is a coloured glass stone of flat facets: `image` is the map of
+    // its facets (render::Canvas::glass), tinted by its colour (`colorFrom`
+    // and `colors`); what lies under it shows through in that colour.
+    enum class Type : std::uint8_t { Panel, Image, Label, Button, Stack, Bar, Grid, Arc, Ring, Bevel, Glass };
     enum class Align : std::uint8_t { Left, Center, Right, Bottom };
 
     Type type = Type::Panel;

@@ -1,5 +1,6 @@
 #include "mm6r/render/canvas.h"
 
+#include "mm6r/shaders/glass.h"
 #include "mm6r/shaders/imgui.h"
 
 #include <bgfx/bgfx.h>
@@ -41,7 +42,9 @@ u32 abgrOf(u32 rgba) {
 
 struct Canvas::State {
     bgfx::ProgramHandle program = BGFX_INVALID_HANDLE;
+    bgfx::ProgramHandle glassProgram = BGFX_INVALID_HANDLE;
     bgfx::UniformHandle sampler = BGFX_INVALID_HANDLE;
+    bgfx::UniformHandle glassPass = BGFX_INVALID_HANDLE;
     bgfx::VertexLayout layout;
     Texture white; // 1x1, for fills
     IVec2 size{};  // of the frame this layer covers
@@ -55,9 +58,16 @@ Result<std::unique_ptr<Canvas>> Canvas::create() {
     if (!program) {
         return program.error();
     }
+    auto glass = loadProgram(shaders::kShader_vs_glass, shaders::kShader_fs_glass);
+    if (!glass) {
+        bgfx::destroy(program.value());
+        return glass.error();
+    }
     auto state = std::make_unique<State>();
     state->program = program.value();
+    state->glassProgram = glass.value();
     state->sampler = bgfx::createUniform("s_texture", bgfx::UniformType::Sampler);
+    state->glassPass = bgfx::createUniform("u_glass", bgfx::UniformType::Vec4);
     state->layout.begin()
         .add(bgfx::Attrib::Position, 2, bgfx::AttribType::Float)
         .add(bgfx::Attrib::TexCoord0, 2, bgfx::AttribType::Float)
@@ -70,7 +80,9 @@ Result<std::unique_ptr<Canvas>> Canvas::create() {
 }
 
 Canvas::~Canvas() {
+    bgfx::destroy(m_state->glassPass);
     bgfx::destroy(m_state->sampler);
+    bgfx::destroy(m_state->glassProgram);
     bgfx::destroy(m_state->program);
 }
 
@@ -86,19 +98,19 @@ void Canvas::begin(IVec2 size, IVec2 origin) {
     bgfx::touch(kView);
 }
 
-void Canvas::draw(const Texture& texture, std::span<const Quad> quads, u32 rgba) {
-    if (!texture.valid() || quads.empty()) {
-        return;
-    }
+namespace {
+
+// Transient buffers of `quads` tinted by `rgba`; false when this frame's
+// transient memory is out.
+bool fillQuads(const bgfx::VertexLayout& layout, std::span<const Canvas::Quad> quads, u32 rgba,
+               bgfx::TransientVertexBuffer& vertices, bgfx::TransientIndexBuffer& indices) {
     const auto vertexCount = static_cast<u32>(quads.size() * 4);
     const auto indexCount = static_cast<u32>(quads.size() * 6);
-    if (bgfx::getAvailTransientVertexBuffer(vertexCount, m_state->layout) < vertexCount ||
+    if (bgfx::getAvailTransientVertexBuffer(vertexCount, layout) < vertexCount ||
         bgfx::getAvailTransientIndexBuffer(indexCount) < indexCount) {
-        return; // out of transient memory this frame
+        return false;
     }
-    bgfx::TransientVertexBuffer vertices;
-    bgfx::TransientIndexBuffer indices;
-    bgfx::allocTransientVertexBuffer(&vertices, vertexCount, m_state->layout);
+    bgfx::allocTransientVertexBuffer(&vertices, vertexCount, layout);
     bgfx::allocTransientIndexBuffer(&indices, indexCount);
     auto* vertex = reinterpret_cast<Vertex*>(vertices.data);
     auto* index = reinterpret_cast<u16*>(indices.data);
@@ -119,6 +131,20 @@ void Canvas::draw(const Texture& texture, std::span<const Quad> quads, u32 rgba)
             index[(i * 6) + k] = static_cast<u16>(base + corners[k]);
         }
     }
+    return true;
+}
+
+} // namespace
+
+void Canvas::draw(const Texture& texture, std::span<const Quad> quads, u32 rgba) {
+    if (!texture.valid() || quads.empty()) {
+        return;
+    }
+    bgfx::TransientVertexBuffer vertices;
+    bgfx::TransientIndexBuffer indices;
+    if (!fillQuads(m_state->layout, quads, rgba, vertices, indices)) {
+        return; // out of transient memory this frame
+    }
     constexpr u64 kState = BGFX_STATE_WRITE_RGB | BGFX_STATE_WRITE_A | BGFX_STATE_MSAA |
                            BGFX_STATE_BLEND_FUNC(BGFX_STATE_BLEND_SRC_ALPHA, BGFX_STATE_BLEND_INV_SRC_ALPHA);
     bgfx::setState(kState);
@@ -131,6 +157,34 @@ void Canvas::draw(const Texture& texture, std::span<const Quad> quads, u32 rgba)
 void Canvas::fill(Vec2 position, Vec2 size, u32 rgba) {
     const std::array<Quad, 1> quad{Quad{.position = position, .size = size}};
     draw(m_state->white, quad, rgba);
+}
+
+void Canvas::glass(const Texture& facets, const Quad& quad, u32 rgba) {
+    if (!facets.valid()) {
+        return;
+    }
+    // The colour multiplied into what lies under it, then the light and the
+    // edges blended over.
+    constexpr std::array<u64, 2> kPasses{
+        BGFX_STATE_WRITE_RGB | BGFX_STATE_MSAA |
+            BGFX_STATE_BLEND_FUNC(BGFX_STATE_BLEND_DST_COLOR, BGFX_STATE_BLEND_ZERO),
+        BGFX_STATE_WRITE_RGB | BGFX_STATE_MSAA |
+            BGFX_STATE_BLEND_FUNC(BGFX_STATE_BLEND_SRC_ALPHA, BGFX_STATE_BLEND_INV_SRC_ALPHA),
+    };
+    for (std::size_t pass = 0; pass < kPasses.size(); ++pass) {
+        bgfx::TransientVertexBuffer vertices;
+        bgfx::TransientIndexBuffer indices;
+        if (!fillQuads(m_state->layout, std::span<const Quad>(&quad, 1), rgba, vertices, indices)) {
+            return; // out of transient memory this frame
+        }
+        const std::array<float, 4> which{static_cast<float>(pass), 0.0f, 0.0f, 0.0f};
+        bgfx::setUniform(m_state->glassPass, which.data());
+        bgfx::setState(kPasses.at(pass));
+        bgfx::setTexture(0, m_state->sampler, bgfx::TextureHandle{facets.handle()});
+        bgfx::setVertexBuffer(0, &vertices);
+        bgfx::setIndexBuffer(&indices);
+        bgfx::submit(kView, m_state->glassProgram);
+    }
 }
 
 } // namespace mm6r::render
