@@ -98,8 +98,12 @@ struct Node {
     std::uint32_t color = 0xFFFFFFFF; // 0xRRGGBBAA
     std::string colorFrom; // a binding whose value names a colour of `colors`, or is "#RRGGBB"; empty: none
     std::vector<std::pair<std::string, std::uint32_t>> colors; // by the value of `colorFrom`
-    std::string command;                                       // what a Button asks for
-    std::string after; // a Label: the id of a label drawn before it whose text it follows, `offset.x` on
+    // An Arc's colour by the share it shows, in place of its colour: between
+    // the stops (a share, a colour; the shares rising) blended smoothly, the
+    // first below them, the last above.
+    std::vector<std::pair<float, std::uint32_t>> gradient;
+    std::string command; // what a Button asks for
+    std::string after;   // a Label: the id of a label drawn before it whose text it follows, `offset.x` on
     // A Label aligned right as the exe's \r does: measured as it measures
     // (ui::FontAtlas::edgeWidth) together with `lead` before it (its \r
     // reads the last digit of its tab stop as text: the party creation's
@@ -111,14 +115,16 @@ struct Node {
 };
 
 // Reads a layout: a JSON object for the root node. Fields of a node: `type`
-// (panel, image, label, button, stack, bar, grid, arc, ring, bevel, gem), `id`, `anchor` and `pivot` (two
-// numbers or one of topLeft, top, topRight, left, center, right, bottomLeft, bottom, bottomRight), `offset`
-// and `size` (two numbers), `image`, `imageFrom`, `text`, `align` (left, center, right), `color` ("#RRGGBB"
-// or
-// "#RRGGBBAA"), `command`, `colorFrom` and `colors` (names to colours), `after`, `lead`, `colorKey`,
-// `clearBlack`, `valueFrom`, `model`, `offsetFrom`, `natural`, `oval`, `concave`, `crop` (four numbers),
-// `rim`, `mark` (plus, minus), `origin`, `thickness`, `span`, `visible`, `visibleIf`, `children`. `source`
-// names it in errors, with the path of the field.
+// (panel, image, label, button, stack, bar, grid, arc, ring, bevel, gem), `id`,
+// `anchor` and `pivot` (two numbers or one of topLeft, top, topRight, left,
+// center, right, bottomLeft, bottom, bottomRight), `offset` and `size` (two
+// numbers), `image`, `imageFrom`, `text`, `align` (left, center, right),
+// `color` ("#RRGGBB" or "#RRGGBBAA"), `command`, `colorFrom` and `colors`
+// (names to colours), `gradient` (pairs of a share and a colour, the shares
+// rising), `after`, `lead`, `colorKey`, `clearBlack`, `valueFrom`, `model`,
+// `offsetFrom`, `natural`, `oval`, `concave`, `crop` (four numbers), `rim`,
+// `mark` (plus, minus), `origin`, `thickness`, `span`, `visible`, `visibleIf`,
+// `children`. `source` names it in errors, with the path of the field.
 [[nodiscard]] core::Result<Node> parseLayout(std::string_view json, std::string_view source);
 
 // A colour "#RRGGBB" or "#RRGGBBAA" as 0xRRGGBBAA; nullopt for anything else.
@@ -143,6 +149,10 @@ using Bindings = std::function<std::optional<std::string>(std::string_view path)
 // The colour `node` is drawn in: by the value of its `colorFrom` binding
 // among its `colors`, or as "#RRGGBB"; otherwise its `color`.
 [[nodiscard]] std::uint32_t colourOf(const Node& node, const Bindings& bindings);
+
+// The colour of `node`'s gradient at `share` (0xRRGGBBAA, each channel blended
+// between the stops around it); its colour when it has no gradient.
+[[nodiscard]] std::uint32_t gradientColour(const Node& node, float share);
 
 // The cell of a grid among `placed` that `point` is on: the grid and the
 // cell (row by row from its top left), the last drawn winning.

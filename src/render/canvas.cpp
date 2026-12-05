@@ -2,6 +2,7 @@
 
 #include "mm6r/shaders/gem.h"
 #include "mm6r/shaders/imgui.h"
+#include "mm6r/shaders/tube.h"
 
 #include <bgfx/bgfx.h>
 #include <glm/ext/matrix_clip_space.hpp>
@@ -41,6 +42,7 @@ u32 abgrOf(u32 rgba) {
 struct Canvas::State {
     bgfx::ProgramHandle program = BGFX_INVALID_HANDLE;
     bgfx::ProgramHandle gemProgram = BGFX_INVALID_HANDLE;
+    bgfx::ProgramHandle tubeProgram = BGFX_INVALID_HANDLE;
     bgfx::UniformHandle sampler = BGFX_INVALID_HANDLE;
     bgfx::UniformHandle sceneSampler = BGFX_INVALID_HANDLE;
     bgfx::UniformHandle gemPlace = BGFX_INVALID_HANDLE;
@@ -49,6 +51,11 @@ struct Canvas::State {
     bgfx::UniformHandle gemMaterial = BGFX_INVALID_HANDLE;
     bgfx::UniformHandle gemGlow = BGFX_INVALID_HANDLE;
     bgfx::UniformHandle gemFaces = BGFX_INVALID_HANDLE;
+    bgfx::UniformHandle tubePlace = BGFX_INVALID_HANDLE;
+    bgfx::UniformHandle tubeScene = BGFX_INVALID_HANDLE;
+    bgfx::UniformHandle tubeLiquid = BGFX_INVALID_HANDLE;
+    bgfx::UniformHandle tubeShape = BGFX_INVALID_HANDLE;
+    bgfx::UniformHandle tubeGlow = BGFX_INVALID_HANDLE;
     bgfx::VertexLayout layout;
     Texture white; // 1x1, for fills
     IVec2 size{};  // of the frame this layer covers
@@ -67,8 +74,15 @@ Result<std::unique_ptr<Canvas>> Canvas::create() {
         bgfx::destroy(program.value());
         return gem.error();
     }
+    auto tube = loadProgram(shaders::kShader_vs_tube, shaders::kShader_fs_tube);
+    if (!tube) {
+        bgfx::destroy(gem.value());
+        bgfx::destroy(program.value());
+        return tube.error();
+    }
     auto state = std::make_unique<State>();
     state->program = program.value();
+    state->tubeProgram = tube.value();
     state->gemProgram = gem.value();
     state->sampler = bgfx::createUniform("s_texture", bgfx::UniformType::Sampler);
     state->sceneSampler = bgfx::createUniform("s_scene", bgfx::UniformType::Sampler);
@@ -78,6 +92,11 @@ Result<std::unique_ptr<Canvas>> Canvas::create() {
     state->gemMaterial = bgfx::createUniform("u_gemMaterial", bgfx::UniformType::Vec4);
     state->gemGlow = bgfx::createUniform("u_gemGlow", bgfx::UniformType::Vec4);
     state->gemFaces = bgfx::createUniform("u_gemFaces", bgfx::UniformType::Vec4, kMaxGemFaces);
+    state->tubePlace = bgfx::createUniform("u_tubePlace", bgfx::UniformType::Vec4);
+    state->tubeScene = bgfx::createUniform("u_tubeScene", bgfx::UniformType::Vec4);
+    state->tubeLiquid = bgfx::createUniform("u_tubeLiquid", bgfx::UniformType::Vec4);
+    state->tubeShape = bgfx::createUniform("u_tubeShape", bgfx::UniformType::Vec4);
+    state->tubeGlow = bgfx::createUniform("u_tubeGlow", bgfx::UniformType::Vec4);
     state->layout.begin()
         .add(bgfx::Attrib::Position, 2, bgfx::AttribType::Float)
         .add(bgfx::Attrib::TexCoord0, 2, bgfx::AttribType::Float)
@@ -90,6 +109,11 @@ Result<std::unique_ptr<Canvas>> Canvas::create() {
 }
 
 Canvas::~Canvas() {
+    bgfx::destroy(m_state->tubeGlow);
+    bgfx::destroy(m_state->tubeShape);
+    bgfx::destroy(m_state->tubeLiquid);
+    bgfx::destroy(m_state->tubeScene);
+    bgfx::destroy(m_state->tubePlace);
     bgfx::destroy(m_state->gemFaces);
     bgfx::destroy(m_state->gemGlow);
     bgfx::destroy(m_state->gemMaterial);
@@ -98,6 +122,7 @@ Canvas::~Canvas() {
     bgfx::destroy(m_state->gemPlace);
     bgfx::destroy(m_state->sceneSampler);
     bgfx::destroy(m_state->sampler);
+    bgfx::destroy(m_state->tubeProgram);
     bgfx::destroy(m_state->gemProgram);
     bgfx::destroy(m_state->program);
 }
@@ -208,6 +233,36 @@ void Canvas::gem(const Gem& gem, const Quad& quad) {
     bgfx::setVertexBuffer(0, &vertices);
     bgfx::setIndexBuffer(&indices);
     bgfx::submit(kCanvasView, m_state->gemProgram);
+}
+
+void Canvas::tube(const Texture& surface, const Quad& quad, float thickness, const Liquid& liquid) {
+    const bgfx::TextureHandle world = sceneTexture();
+    if (!surface.valid() || !bgfx::isValid(world) || quad.size.y <= 0.0f) {
+        return;
+    }
+    bgfx::TransientVertexBuffer vertices;
+    bgfx::TransientIndexBuffer indices;
+    if (!fillQuads(m_state->layout, std::span<const Quad>(&quad, 1), 0xFFFFFFFFU, vertices, indices)) {
+        return; // out of transient memory this frame
+    }
+    const Vec2 frame(std::max(1, m_state->size.x), std::max(1, m_state->size.y));
+    const std::array<float, 4> place{1.0f / frame.x, 1.0f / frame.y, 0.0f, 0.0f};
+    const std::array<float, 4> rows{sceneFromBottom() ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f};
+    const std::array<float, 4> water{liquid.colour.x, liquid.colour.y, liquid.colour.z, liquid.level};
+    const std::array<float, 4> shape{1.0f / quad.size.y, 0.0f, thickness / frame.x, thickness / frame.y};
+    bgfx::setUniform(m_state->tubePlace, place.data());
+    bgfx::setUniform(m_state->tubeScene, rows.data());
+    bgfx::setUniform(m_state->tubeLiquid, water.data());
+    const std::array<float, 4> glow{liquid.glow.x, liquid.glow.y, liquid.glow.z, 0.0f};
+    bgfx::setUniform(m_state->tubeShape, shape.data());
+    bgfx::setUniform(m_state->tubeGlow, glow.data());
+    bgfx::setState(BGFX_STATE_WRITE_RGB | BGFX_STATE_MSAA |
+                   BGFX_STATE_BLEND_FUNC(BGFX_STATE_BLEND_SRC_ALPHA, BGFX_STATE_BLEND_INV_SRC_ALPHA));
+    bgfx::setTexture(0, m_state->sampler, bgfx::TextureHandle{surface.handle()});
+    bgfx::setTexture(1, m_state->sceneSampler, world);
+    bgfx::setVertexBuffer(0, &vertices);
+    bgfx::setIndexBuffer(&indices);
+    bgfx::submit(kCanvasView, m_state->tubeProgram);
 }
 
 } // namespace mm6r::render

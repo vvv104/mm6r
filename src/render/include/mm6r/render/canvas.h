@@ -64,6 +64,25 @@ public:
     // world under the stone (not the interface drawn before it).
     void gem(const Gem& gem, const Quad& quad);
 
+    // Water in a glass tube: the light it lets through across the tube's
+    // middle, a channel, and its level, a share of the rectangle's height
+    // from its top (0: full; above 1: none), and the light it gives itself
+    // across the tube's middle.
+    struct Liquid {
+        Vec3 colour{1.0f};
+        float level = 2.0f;
+        Vec3 glow{0.0f};
+    };
+
+    // Draws a round glass tube in `quad` from its surface map `surface` (rg:
+    // the x and y of the tube's normal, y down, 0.5 facing the viewer; a: the
+    // share of a pixel the tube covers; ui::ovalTube), `thickness` pixels
+    // across, holding `liquid`: the glass reflects a soft light from the top
+    // left (Fresnel), the world behind shows through bent as by a lens, and
+    // below the level through the water too, tinted and glowing the more the
+    // longer the way through it, a light line at its surface.
+    void tube(const Texture& surface, const Quad& quad, float thickness, const Liquid& liquid);
+
 private:
     struct State;
     explicit Canvas(std::unique_ptr<State> state);

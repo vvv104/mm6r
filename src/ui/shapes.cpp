@@ -31,20 +31,14 @@ bool inOval(float px, float py, float cx, float cy, float a, float b) {
 constexpr float kLightX = -0.6f;
 constexpr float kLightY = -0.8f;
 
-// A point of a tube: whether it is in it, how far across it lies (0 at the
-// inner wall, 1 at the outer one), and how much its outward side faces the
-// light (-1 to 1).
+// A point of a round tube: whether it is in it, and the x and y of its
+// surface's normal there (y down; 0, 0 facing the viewer, length 1 at the
+// tube's edge seen from the front).
 struct TubePoint {
     bool inside = false;
-    float across = 0.0f;
-    float facing = 0.0f;
+    float nx = 0.0f;
+    float ny = 0.0f;
 };
-
-// How much the direction (x, y) faces the light.
-float facingLight(float x, float y) {
-    const float length = std::hypot(x, y);
-    return length > 0.0f ? ((x * kLightX) + (y * kLightY)) / length : 0.0f;
-}
 
 // The tube of a box `width` x `height` at (px, py).
 struct Tube {
@@ -77,13 +71,18 @@ struct Tube {
             }
             const float outer = 1.0f / ko;
             const float inner = 1.0f / ki;
-            // The oval's outward normal there.
-            return {.inside = true,
-                    .across = std::clamp((1.0f - inner) / (outer - inner), 0.0f, 1.0f),
-                    .facing = facingLight(dx / (a * a), dy / (b * b))};
+            // Across the tube from -1 at the inner wall to 1 at the outer one,
+            // along the oval's outward normal there.
+            const float across = std::clamp((2.0f * (1.0f - inner) / (outer - inner)) - 1.0f, -1.0f, 1.0f);
+            const float ox = dx / (a * a);
+            const float oy = dy / (b * b);
+            const float length = std::hypot(ox, oy);
+            if (length <= 0.0f) {
+                return {.inside = true};
+            }
+            return {.inside = true, .nx = across * ox / length, .ny = across * oy / length};
         }
-        // A rounded end: a half disc around the end of the middle line, lit
-        // as the tube is where it ends.
+        // A rounded end: a half disc around the end of the middle line.
         const float ex = bottom ? ma * std::sin(span) * (dx < 0.0f ? -1.0f : 1.0f)
                                 : ma * std::cos(span) * (side == ArcSide::Left ? -1.0f : 1.0f);
         const float ey = bottom ? mb * std::cos(span) : mb * std::sin(span) * (dy < 0.0f ? -1.0f : 1.0f);
@@ -92,39 +91,10 @@ struct Tube {
         if (distance > radius) {
             return {};
         }
-        const float nx = ex / (ma * ma);
-        const float ny = ey / (mb * mb);
-        // Across the end by the distance from its centre, on the side of the
-        // light: the walls and the highlight go round the whole end, over its
-        // tip, as on a capsule.
-        const float facing = facingLight(nx, ny);
-        const float half = facing >= 0.0f ? 1.0f : -1.0f;
-        return {.inside = true, .across = 0.5f + (0.5f * half * distance / radius), .facing = facing};
+        // A capsule's end: a half ball round the end of the middle line.
+        return {.inside = true, .nx = (dx - ex) / radius, .ny = (dy - ey) / radius};
     }
 };
-
-// The colour of a tube's layer at a point: the liquid lit like a cylinder,
-// brightest on the side towards the light, the glass its two walls and a
-// highlight on that side.
-core::Rgba8 tubeColour(TubeLayer layer, const TubePoint& point) {
-    const float across = point.across;
-    const float centred = (2.0f * across) - 1.0f;
-    // Where across the tube the light strikes: towards the outer wall where
-    // the oval faces the light, the inner one where it faces away.
-    const float lightAt = 0.5f + (0.3f * point.facing);
-    if (layer == TubeLayer::Liquid) {
-        const float off = (across - lightAt) / (0.5f + std::abs(lightAt - 0.5f));
-        const float lit = 0.15f + (0.85f * std::pow(std::max(0.0f, 1.0f - (off * off)), 0.75f));
-        const auto value = static_cast<u8>(std::lround(kOpaque * lit));
-        return {.r = value, .g = value, .b = value, .a = 255};
-    }
-    // The walls: the last eighth on each side.
-    const float wall = std::max(0.0f, (std::abs(centred) - 0.75f) / 0.25f);
-    const float highlight = std::max(0.0f, 1.0f - (std::abs(across - lightAt) / 0.08f));
-    const float alpha = std::clamp(0.12f + (0.7f * wall) + (0.6f * highlight), 0.0f, 1.0f);
-    const auto grey = static_cast<u8>(std::lround(kOpaque * (0.75f + (0.25f * highlight))));
-    return {.r = grey, .g = grey, .b = grey, .a = static_cast<u8>(std::lround(kOpaque * alpha))};
-}
 
 } // namespace
 
@@ -147,7 +117,7 @@ void maskOval(core::Image& image) {
     }
 }
 
-core::Image ovalTube(u32 width, u32 height, float thickness, ArcSide side, float span, TubeLayer layer) {
+core::Image ovalTube(u32 width, u32 height, float thickness, ArcSide side, float span) {
     core::Image image(width, height);
     const Tube tube{.a = static_cast<float>(width) / 2.0f,
                     .b = static_cast<float>(height) / 2.0f,
@@ -156,7 +126,7 @@ core::Image ovalTube(u32 width, u32 height, float thickness, ArcSide side, float
                     .span = span * std::numbers::pi_v<float> / 180.0f};
     for (u32 y = 0; y < height; ++y) {
         for (u32 x = 0; x < width; ++x) {
-            // The colour of the samples covered on average, the alpha by the share covered.
+            // The normal of the samples covered on average, the alpha by the share covered.
             int hits = 0;
             TubePoint mean{.inside = true};
             for (int sy = 0; sy < kSamples; ++sy) {
@@ -166,19 +136,23 @@ core::Image ovalTube(u32 width, u32 height, float thickness, ArcSide side, float
                                 static_cast<float>(y) + ((static_cast<float>(sy) + 0.5f) / kSamples));
                     if (point.inside) {
                         ++hits;
-                        mean.across += point.across;
-                        mean.facing += point.facing;
+                        mean.nx += point.nx;
+                        mean.ny += point.ny;
                     }
                 }
             }
             if (hits == 0) {
                 continue;
             }
-            mean.across /= static_cast<float>(hits);
-            mean.facing /= static_cast<float>(hits);
-            auto colour = tubeColour(layer, mean);
-            colour.a = static_cast<u8>(colour.a * hits / (kSamples * kSamples));
-            image.at(x, y) = colour;
+            mean.nx /= static_cast<float>(hits);
+            mean.ny /= static_cast<float>(hits);
+            const auto stored = [](float v) {
+                return static_cast<u8>(std::lround(std::clamp((v * 127.0f) + 128.0f, 0.0f, kOpaque)));
+            };
+            image.at(x, y) = {.r = stored(mean.nx),
+                              .g = stored(mean.ny),
+                              .b = 0,
+                              .a = static_cast<u8>(255 * hits / (kSamples * kSamples))};
         }
     }
     return image;

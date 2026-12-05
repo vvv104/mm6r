@@ -46,8 +46,8 @@ private:
                                 const std::optional<std::array<float, 4>>& crop = std::nullopt,
                                 float rotate = 0.0f, std::optional<std::uint32_t> clearEdge = std::nullopt,
                                 bool clearBlack = false);
-    // A layer of the tube of an arc node of `size` pixels, made once for each size.
-    const render::Texture& arc(const Node& node, Vec2 size, float scale, TubeLayer layer);
+    // The surface map of the tube of an arc node of `size` pixels, made once for each size.
+    const render::Texture& arc(const Node& node, Vec2 size, float scale);
     // A round button of `node` (`rim` set) `size` across.
     const render::Texture* round(const Node& node, const std::string& face, Vec2 size);
     // The button of `node`'s icon with its engraving pressed in.

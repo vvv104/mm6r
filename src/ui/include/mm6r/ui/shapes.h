@@ -22,18 +22,14 @@ void maskOval(core::Image& image);
 // The side of an oval a tube runs along.
 enum class ArcSide : std::uint8_t { Left, Right, Bottom };
 
-// What of a glass tube an image holds: the liquid (white, darker towards the
-// walls, for tinting) or the glass over it (its walls and a highlight, to
-// draw as it is).
-enum class TubeLayer : std::uint8_t { Liquid, Glass };
-
-// A tube along the edge of the oval inscribed in a box of `width` x `height`
-// pixels, `thickness` pixels wide inwards, on `side` of the oval, from `span`
-// degrees below its middle to `span` above (on the oval's parameter, 90 the
-// whole half; at the bottom `span` degrees to each side of its lowest
-// point), its ends rounded.
-[[nodiscard]] core::Image ovalTube(u32 width, u32 height, float thickness, ArcSide side, float span,
-                                   TubeLayer layer);
+// A round tube along the edge of the oval inscribed in a box of `width` x
+// `height` pixels, `thickness` pixels wide inwards, on `side` of the oval,
+// from `span` degrees below its middle to `span` above (on the oval's
+// parameter, 90 the whole half; at the bottom `span` degrees to each side of
+// its lowest point), its ends rounded like a capsule's: the map of its surface
+// for render::Canvas::tube (r, g: the x and y of the surface's normal, y down,
+// 128 facing the viewer; a: the share of the pixel the tube covers).
+[[nodiscard]] core::Image ovalTube(u32 width, u32 height, float thickness, ArcSide side, float span);
 
 // A whole ring along the edge of the oval inscribed in a box of `width` x
 // `height` pixels, `thickness` pixels wide inwards, raised like a rounded

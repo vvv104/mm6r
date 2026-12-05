@@ -162,6 +162,27 @@ TEST_CASE("parseLayout reads a gem: its model and the binding of its material") 
     CHECK(gem.valueFrom == "party.0.gem");
 }
 
+TEST_CASE("gradientColour blends the stops of a gradient smoothly by the share") {
+    const auto root =
+        parseLayout(R"({"children": [{"type": "arc", "gradient": [[0.25, "#E00000"], [0.5, "#E0E000"],
+                                                                               [0.75, "#00C000"]]}]})",
+                    "gradient.json")
+            .value();
+    const auto& arc = root.children.at(0);
+    REQUIRE(arc.gradient.size() == 3);
+    using mm6r::ui::gradientColour;
+    CHECK(gradientColour(arc, 0.0f) == 0xE00000FFU); // below the first stop
+    CHECK(gradientColour(arc, 0.25f) == 0xE00000FFU);
+    CHECK(gradientColour(arc, 0.375f) == 0xE07000FFU); // halfway from red to yellow
+    CHECK(gradientColour(arc, 0.5f) == 0xE0E000FFU);
+    CHECK(gradientColour(arc, 0.625f) == 0x70D000FFU); // halfway from yellow to green
+    CHECK(gradientColour(arc, 1.0f) == 0x00C000FFU);   // above the last
+    // The shares must rise.
+    CHECK_FALSE(
+        parseLayout(R"({"children": [{"type": "arc", "gradient": [[0.5, "#E00000"], [0.25, "#00C000"]]}]})",
+                    "falling.json"));
+}
+
 TEST_CASE("parseLayout reads a bevel") {
     const auto root =
         parseLayout(R"({"children": [{"type": "bevel", "thickness": 4}]})", "bevel.json").value();

@@ -4,12 +4,12 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <cstdlib>
 #include <ostream>
 #include <vector>
 
 using mm6r::core::Image;
 using mm6r::ui::ArcSide;
-using mm6r::ui::TubeLayer;
 
 namespace {
 
@@ -37,14 +37,19 @@ TEST_CASE("maskOval clears the corners and keeps the middle") {
     CHECK(image.at(30, 40).r == 10); // colours kept
 }
 
-TEST_CASE("ovalTube: liquid lit like a cylinder along one side of the oval") {
-    const auto left = mm6r::ui::ovalTube(60, 80, 8.0f, ArcSide::Left, 80.0f, TubeLayer::Liquid);
+TEST_CASE("ovalTube: the surface of a round tube along one side of the oval") {
+    const auto left = mm6r::ui::ovalTube(60, 80, 8.0f, ArcSide::Left, 80.0f);
     REQUIRE(left.width() == 60);
-    // Across the tube at the middle row: brightest in its middle, darker at the walls.
+    // Across the tube at the middle row: facing the viewer in its middle
+    // (x and y of the normal 0, stored as 128), turned out at the outer wall
+    // (to the left) and in at the inner one (to the right).
     const auto middle = left.at(4, 40);
-    const auto wall = left.at(7, 40);
     CHECK(middle.a == 255);
-    CHECK(middle.r > wall.r);
+    // (The middle falls between pixels: half a pixel of a 4-pixel half off.)
+    CHECK(std::abs(static_cast<int>(middle.r) - 128) <= 20);
+    CHECK(std::abs(static_cast<int>(middle.g) - 128) <= 4);
+    CHECK(left.at(0, 40).r < 64);
+    CHECK(left.at(7, 40).r > 192);
     CHECK(left.at(30, 40).a == 0); // inside the oval
     CHECK(left.at(56, 40).a == 0); // the other side
     // It reaches near the top, rounded: something above the row of 80 degrees.
@@ -53,14 +58,16 @@ TEST_CASE("ovalTube: liquid lit like a cylinder along one side of the oval") {
         nearTop = nearTop || left.at(x, 2).a > 0;
     }
     CHECK(nearTop);
-    const auto right = mm6r::ui::ovalTube(60, 80, 8.0f, ArcSide::Right, 80.0f, TubeLayer::Liquid);
+    const auto right = mm6r::ui::ovalTube(60, 80, 8.0f, ArcSide::Right, 80.0f);
     CHECK(right.at(55, 40).a == 255);
     CHECK(right.at(4, 40).a == 0);
+    CHECK(right.at(59, 40).r > 192); // its outer wall turned out, to the right
 }
 
 TEST_CASE("ovalTube: along the bottom of the oval, to each side of its lowest point") {
-    const auto bottom = mm6r::ui::ovalTube(60, 80, 8.0f, ArcSide::Bottom, 30.0f, TubeLayer::Liquid);
+    const auto bottom = mm6r::ui::ovalTube(60, 80, 8.0f, ArcSide::Bottom, 30.0f);
     CHECK(bottom.at(30, 76).a == 255); // the lowest point
+    CHECK(bottom.at(30, 79).g > 192);  // its outer wall turned down
     CHECK(bottom.at(30, 3).a == 0);    // the top
     CHECK(bottom.at(3, 40).a == 0);    // the sides
     CHECK(bottom.at(56, 40).a == 0);
@@ -76,12 +83,6 @@ TEST_CASE("ovalTube: along the bottom of the oval, to each side of its lowest po
     }
     CHECK(left > 0);
     CHECK(left == right);
-}
-
-TEST_CASE("ovalTube: the glass shows its walls more than its middle") {
-    const auto glass = mm6r::ui::ovalTube(60, 80, 8.0f, ArcSide::Left, 80.0f, TubeLayer::Glass);
-    CHECK(glass.at(0, 40).a > glass.at(3, 40).a); // the outer wall over the inside
-    CHECK(glass.at(3, 40).a > 0);                 // the glass is there all across
 }
 
 TEST_CASE("ovalRing: a raised rim all round, lit from the top left") {

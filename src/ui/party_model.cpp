@@ -40,17 +40,7 @@ Bindings partyBindings(const rules::CharacterRules& rules, const data::ItemTable
         const auto face = static_cast<std::size_t>(c.face);
         v[at + ".face"] = face < creation.faces.size() ? creation.faces[face] + "01" : std::string();
         const auto effects = rules::collectEffects(rules, items, c, year, bonuses);
-        const auto hp = share(c.hitPoints, effects.fullHitPoints);
-        v[at + ".hp"] = std::format("{}", hp);
-        constexpr float kHalf = 0.5f;
-        constexpr float kQuarter = 0.25f;
-        std::string state = "low";
-        if (hp > kHalf) {
-            state = "high";
-        } else if (hp > kQuarter) {
-            state = "half";
-        }
-        v[at + ".hp.state"] = state;
+        v[at + ".hp"] = std::format("{}", share(c.hitPoints, effects.fullHitPoints));
         v[at + ".sp"] = std::format("{}", share(c.spellPoints, effects.fullSpellPoints));
         v[at + ".selected"] = i == selected ? "1" : "";
         // Recovering after an action: set with combat (M8); none until then.

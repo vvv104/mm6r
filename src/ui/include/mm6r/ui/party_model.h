@@ -25,7 +25,6 @@ namespace mm6r::ui {
 // The bindings of the party on the main screen (06):
 //   party.<i>.face              the icon of character i's face (its set's first picture)
 //   party.<i>.hp, party.<i>.sp  current over full, 0 to 1
-//   party.<i>.hp.state          high (over half), half (over a quarter) or low
 //   party.<i>.selected          "1" for the selected character
 //   party.<i>.present           "1" when the character exists (has a name)
 //   party.food, party.gold

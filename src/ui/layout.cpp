@@ -4,6 +4,7 @@
 
 #include <array>
 #include <charconv>
+#include <cmath>
 #include <cstdlib>
 #include <format>
 #include <ranges>
@@ -155,6 +156,23 @@ Result<Node> readNode(const nlohmann::json& json, const std::string& where) {
                                  std::format("{}.{}", at("colors"), name));
             }
             node.colors.emplace_back(name, *parsed);
+        }
+    }
+    if (const auto it = field("gradient"); it != json.end()) {
+        if (!it->is_array()) {
+            return makeError("pairs of a share and a colour are required", at("gradient"));
+        }
+        for (std::size_t i = 0; i < it->size(); ++i) {
+            const auto& stop = (*it)[i];
+            const auto parsed =
+                stop.is_array() && stop.size() == 2 && stop[0].is_number() ? colour(stop[1]) : std::nullopt;
+            const bool rising =
+                node.gradient.empty() || (parsed && stop[0].get<float>() > node.gradient.back().first);
+            if (!parsed || !rising) {
+                return makeError("a share above the one before and #RRGGBB or #RRGGBBAA are required",
+                                 std::format("{}.{}", at("gradient"), i));
+            }
+            node.gradient.emplace_back(stop[0].get<float>(), *parsed);
         }
     }
     for (const auto& [name, out] :
@@ -347,6 +365,31 @@ std::uint32_t colourOf(const Node& node, const Bindings& bindings) {
         }
     }
     return parseColor(*value).value_or(node.color);
+}
+
+std::uint32_t gradientColour(const Node& node, float share) {
+    const auto& stops = node.gradient;
+    if (stops.empty()) {
+        return node.color;
+    }
+    if (share <= stops.front().first) {
+        return stops.front().second;
+    }
+    for (std::size_t i = 1; i < stops.size(); ++i) {
+        if (share <= stops[i].first) {
+            const auto& [from, low] = stops[i - 1];
+            const auto& [to, high] = stops[i];
+            const float t = (share - from) / (to - from);
+            std::uint32_t result = 0;
+            for (const unsigned shift : {24U, 16U, 8U, 0U}) {
+                const auto a = static_cast<float>((low >> shift) & 0xFFU);
+                const auto b = static_cast<float>((high >> shift) & 0xFFU);
+                result |= static_cast<std::uint32_t>(std::lround(a + ((b - a) * t))) << shift;
+            }
+            return result;
+        }
+    }
+    return stops.back().second;
 }
 
 std::optional<GridCell> gridCellAt(const std::vector<Placed>& placed, Vec2 point) {
