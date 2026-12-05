@@ -59,6 +59,10 @@ Result<GemModel> parseGemModel(std::string_view text, std::string_view name) {
         return makeError(std::format("{}: thickness: a number above 0 is required", name));
     }
     model.thickness = root["thickness"].get<float>();
+    if (!root.contains("glow") || !root["glow"].is_number() || root["glow"].get<float>() < 0.0f) {
+        return makeError(std::format("{}: glow: a number of 0 or more is required", name));
+    }
+    model.glow = root["glow"].get<float>();
     const auto& materials = root.contains("materials") ? root["materials"] : nlohmann::json();
     if (!materials.is_object()) {
         return makeError(std::format("{}: materials: an object is required", name));
@@ -86,6 +90,10 @@ Result<GemModel> parseGemModel(std::string_view text, std::string_view name) {
 Vec3 absorption(const GemModel& model, const GemMaterial& material) {
     return Vec3(-std::log(material.colour.x), -std::log(material.colour.y), -std::log(material.colour.z)) /
            model.thickness;
+}
+
+Vec3 glow(const GemModel& model, const GemMaterial& material) {
+    return material.colour * model.glow;
 }
 
 } // namespace mm6r::ui

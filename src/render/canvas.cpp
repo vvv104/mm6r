@@ -47,6 +47,7 @@ struct Canvas::State {
     bgfx::UniformHandle gemScene = BGFX_INVALID_HANDLE;
     bgfx::UniformHandle gemShape = BGFX_INVALID_HANDLE;
     bgfx::UniformHandle gemMaterial = BGFX_INVALID_HANDLE;
+    bgfx::UniformHandle gemGlow = BGFX_INVALID_HANDLE;
     bgfx::UniformHandle gemFaces = BGFX_INVALID_HANDLE;
     bgfx::VertexLayout layout;
     Texture white; // 1x1, for fills
@@ -75,6 +76,7 @@ Result<std::unique_ptr<Canvas>> Canvas::create() {
     state->gemScene = bgfx::createUniform("u_gemScene", bgfx::UniformType::Vec4);
     state->gemShape = bgfx::createUniform("u_gemShape", bgfx::UniformType::Vec4);
     state->gemMaterial = bgfx::createUniform("u_gemMaterial", bgfx::UniformType::Vec4);
+    state->gemGlow = bgfx::createUniform("u_gemGlow", bgfx::UniformType::Vec4);
     state->gemFaces = bgfx::createUniform("u_gemFaces", bgfx::UniformType::Vec4, kMaxGemFaces);
     state->layout.begin()
         .add(bgfx::Attrib::Position, 2, bgfx::AttribType::Float)
@@ -89,6 +91,7 @@ Result<std::unique_ptr<Canvas>> Canvas::create() {
 
 Canvas::~Canvas() {
     bgfx::destroy(m_state->gemFaces);
+    bgfx::destroy(m_state->gemGlow);
     bgfx::destroy(m_state->gemMaterial);
     bgfx::destroy(m_state->gemShape);
     bgfx::destroy(m_state->gemScene);
@@ -196,6 +199,8 @@ void Canvas::gem(const Gem& gem, const Quad& quad) {
     bgfx::setUniform(m_state->gemScene, rows.data());
     bgfx::setUniform(m_state->gemShape, shape.data());
     bgfx::setUniform(m_state->gemMaterial, material.data());
+    const std::array<float, 4> glow{gem.glow.x, gem.glow.y, gem.glow.z, std::max(gem.thickness, 1e-3f)};
+    bgfx::setUniform(m_state->gemGlow, glow.data());
     bgfx::setUniform(m_state->gemFaces, gem.faces.data(), static_cast<u16>(gem.faces.size()));
     bgfx::setState(BGFX_STATE_WRITE_RGB | BGFX_STATE_MSAA |
                    BGFX_STATE_BLEND_FUNC(BGFX_STATE_BLEND_SRC_ALPHA, BGFX_STATE_BLEND_INV_SRC_ALPHA));

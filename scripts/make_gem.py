@@ -4,9 +4,9 @@ at 0, 0; x right, y down) cut as a step-cut gem: a flat table the outline's
 shape at TABLE_SHARE of its size, CROWN units above the girdle; the crown's six
 facets from the table's edges down to the girdle; a girdle BAND units thick;
 the pavilion's six facets from the girdle down to a keel KEEL_SHARE of the
-outline, PAVILION units below. And its materials: the light a stone of
-THICKNESS units lets through (photos of the stones) and their refractive
-indices.
+outline, PAVILION units below; the light it gives of itself (GLOW, a share of
+its colour). And its materials: the light a stone of THICKNESS units lets
+through (photos of the stones) and their refractive indices.
 
 Usage: python scripts/make_gem.py [out.json]
 """
@@ -19,6 +19,7 @@ OUTLINE = [(0.0, -50.0), (30.0, -27.5), (30.0, 27.5), (0.0, 50.0), (-30.0, 27.5)
 EXTENT = (64.0, 104.0)
 TABLE_SHARE, CROWN, BAND, PAVILION, KEEL_SHARE = 0.55, 8.0, 1.2, 26.0, 0.12
 THICKNESS = 30.0
+GLOW = 0.25  # the user's wish: a small glow from inside
 MATERIALS = {
     "emerald": {"colour": [0.10, 0.80, 0.42], "refraction": 1.58},
     "topaz": {"colour": [0.95, 0.70, 0.08], "refraction": 1.62},
@@ -71,12 +72,13 @@ def faces():
 def main():
     out = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else "ui/models/gem.json")
     out.parent.mkdir(parents=True, exist_ok=True)
-    model = {"extent": list(EXTENT), "faces": faces(), "thickness": THICKNESS, "materials": MATERIALS}
+    model = {"extent": list(EXTENT), "faces": faces(), "thickness": THICKNESS, "glow": GLOW,
+             "materials": MATERIALS}
     # A face to a line.
     faces_text = ",\n".join("    " + json.dumps(f) for f in model["faces"])
     materials_text = ",\n".join(f"    {json.dumps(k)}: {json.dumps(v)}" for k, v in MATERIALS.items())
     text = (f'{{\n  "extent": {json.dumps(model["extent"])},\n  "faces": [\n{faces_text}\n  ],\n'
-            f'  "thickness": {THICKNESS},\n  "materials": {{\n{materials_text}\n  }}\n}}\n')
+            f'  "thickness": {THICKNESS},\n  "glow": {GLOW},\n  "materials": {{\n{materials_text}\n  }}\n}}\n')
     json.loads(text)
     out.write_text(text, encoding="utf-8")
     print(f"wrote {out}")

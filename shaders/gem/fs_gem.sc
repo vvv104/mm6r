@@ -5,7 +5,8 @@ $input v_texcoord0, v_texcoord1
 // by the way (Beer-Lambert) and partly leaving at each face (Fresnel, Schlick;
 // held in past the critical angle). What leaves upwards sees a soft light from
 // the top left; what leaves downwards, the world under the stone. Four rays a
-// pixel; the stone covers as much of it as of them meet it.
+// pixel; the stone covers as much of it as of them meet it. The stone glows a
+// little of itself, more where it is thicker.
 
 #include <bgfx_shader.sh>
 
@@ -16,6 +17,7 @@ SAMPLER2D(s_scene, 0);           // the world under the interface
 uniform vec4 u_gemPlace;         // xy: 1 / the frame's size; zw: the stone's size / the frame's
 uniform vec4 u_gemShape;         // xy: the units across the stone's rectangle; z: the face count; w: units a pixel
 uniform vec4 u_gemMaterial;      // rgb: the light a unit takes; a: the refractive index
+uniform vec4 u_gemGlow;          // rgb: the light the stone gives of itself where it is w thick
 uniform vec4 u_gemFaces[MAX_FACES]; // xyz: outward normal (x right, y down, z to the viewer); w: offset
 
 // The light coming along -d from above: a soft studio, a key light at the
@@ -114,6 +116,12 @@ vec4 trace(vec2 spot, vec2 at)
 			break;
 		}
 		nearest = max(nearest, 0.0);
+		if (bounce == 0)
+		{
+			// Its own glow, more the thicker it is where the ray goes through.
+			float depth = 1.0 - exp(-nearest / u_gemGlow.w);
+			light += (1.0 - r) * u_gemGlow.rgb * min(depth / (1.0 - exp(-1.0)), 1.5);
+		}
 		left *= exp(-u_gemMaterial.rgb * nearest);
 		p += d * nearest;
 		// Out through the face, or back in past the critical angle.

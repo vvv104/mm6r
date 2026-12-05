@@ -43,12 +43,16 @@ public:
     // normal, w the offset along it; x right, y down, z towards the viewer),
     // `extent` units across the rectangle it is drawn in, centred on it; of
     // a material that takes `absorption` of the light a unit of the way
-    // through it, a channel, and bends it by `refraction`.
+    // through it, a channel, and bends it by `refraction`; it gives `glow`
+    // of light of itself where it is `thickness` thick (less where thinner,
+    // up to half as much again where thicker).
     struct Gem {
         std::span<const Vec4> faces; // at most kMaxGemFaces
         Vec2 extent{1.0f};
         Vec3 absorption{0.0f};
         float refraction = 1.5f;
+        Vec3 glow{0.0f};
+        float thickness = 1.0f;
     };
     static constexpr std::size_t kMaxGemFaces = 32;
 

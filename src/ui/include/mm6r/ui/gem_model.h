@@ -27,6 +27,8 @@ struct GemModel {
     Vec2 extent{1.0f};
     std::vector<Vec4> faces;
     float thickness = 1.0f; // of the stone that a material's colour is given for
+    float glow = 0.0f;      // the light the stone gives of itself where it is `thickness` thick, a share
+                            // of its material's colour
     std::map<std::string, GemMaterial, std::less<>> materials;
 };
 
@@ -34,13 +36,18 @@ struct GemModel {
 inline constexpr std::size_t kMaxGemFaces = 32;
 
 // Reads a model: {"extent": [w, h], "faces": [[nx, ny, nz, offset], ...],
-// "thickness": t, "materials": {"<name>": {"colour": [r, g, b], "refraction":
-// n}, ...}}; normals of length 1, 4 to kMaxGemFaces faces, colours in (0, 1],
-// refraction at least 1. `name` is for the messages.
+// "thickness": t, "glow": g, "materials": {"<name>": {"colour": [r, g, b],
+// "refraction": n}, ...}}; normals of length 1, 4 to kMaxGemFaces faces, glow
+// 0 or more, colours in (0, 1], refraction at least 1. `name` is for the
+// messages.
 [[nodiscard]] core::Result<GemModel> parseGemModel(std::string_view text, std::string_view name);
 
 // How much light a unit of `material` takes, a channel (for a stone of
 // `model`'s thickness letting its colour through).
 [[nodiscard]] Vec3 absorption(const GemModel& model, const GemMaterial& material);
+
+// The light a stone of `model` and `material` gives of itself where it is the
+// model's thickness thick: its glow share of the material's colour.
+[[nodiscard]] Vec3 glow(const GemModel& model, const GemMaterial& material);
 
 } // namespace mm6r::ui

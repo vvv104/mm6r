@@ -307,7 +307,9 @@ void Painter::draw(render::Canvas& canvas, const std::vector<Placed>& placed, fl
                 canvas.gem({.faces = model->second.faces,
                             .extent = model->second.extent,
                             .absorption = absorption(model->second, material->second),
-                            .refraction = material->second.refraction},
+                            .refraction = material->second.refraction,
+                            .glow = glow(model->second, material->second),
+                            .thickness = model->second.thickness},
                            {.position = p.position, .size = p.size});
             }
             break;
