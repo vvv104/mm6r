@@ -11,7 +11,8 @@ namespace mm6r::render {
 
 // The 2D layer of the interface (06-ui-overlay.md): textured and filled
 // rectangles in pixels from the top left, drawn over the world and under the
-// debug UI, blended by their alpha, in the order they are given. Needs a live
+// debug UI, blended by their alpha, in the order they are given; glass that
+// sees the world through it. Needs a live
 // Renderer for its whole life; draws between Renderer::beginFrame and endFrame.
 class Canvas {
 public:
@@ -39,10 +40,12 @@ public:
     void fill(Vec2 position, Vec2 size, u32 rgba);
     // A stone of coloured glass `rgba` (its alpha unused) in `quad`, its flat
     // facets from the map `facets` (rg: the x and y of each pixel's facet
-    // normal, y down, 0.5 for flat; b: the dark lines of the facets' edges;
-    // a: the stone's cover): what lies under it is multiplied by its colour,
-    // deeper on the facets turned from the light (from the top left), then
-    // the facets turned to it catch the light and the edges are drawn.
+    // normal, y down, 0.5 for flat; b: the lines of the facets' edges; a:
+    // the stone's cover): each facet shows the world under the stone bent by
+    // its slope (refraction) and tinted by its colour; the facets turned to
+    // the light (from the top left) catch it, the slanted ones reflect more
+    // (Fresnel), the edges on the light's side are bright, on the other
+    // dark. Sees the world only, not the interface drawn before it.
     void glass(const Texture& facets, const Quad& quad, u32 rgba);
 
 private:

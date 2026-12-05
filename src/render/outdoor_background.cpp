@@ -12,12 +12,12 @@
 #include <cmath>
 
 #include "shader_program.h"
+#include "views.h"
 
 namespace mm6r::render {
 
 namespace {
 
-constexpr bgfx::ViewId kWorldView = 0;
 constexpr float kCloudHeight = 2500.0f;      // above the camera
 constexpr float kCloudTextureSize = 8000.0f; // map units one sky texture covers
 constexpr float kSeaLevel = 0.0f;            // the height of water cells

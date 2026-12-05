@@ -11,15 +11,13 @@
 #include <cstddef>
 
 #include "shader_program.h"
+#include "views.h"
 
 namespace mm6r::render {
 
 using core::Result;
 
 namespace {
-
-// Drawn after the world (view 0) and before the debug UI (view 2).
-constexpr bgfx::ViewId kView = 1;
 
 struct Vertex {
     float x = 0.0f;
@@ -44,7 +42,9 @@ struct Canvas::State {
     bgfx::ProgramHandle program = BGFX_INVALID_HANDLE;
     bgfx::ProgramHandle glassProgram = BGFX_INVALID_HANDLE;
     bgfx::UniformHandle sampler = BGFX_INVALID_HANDLE;
-    bgfx::UniformHandle glassPass = BGFX_INVALID_HANDLE;
+    bgfx::UniformHandle sceneSampler = BGFX_INVALID_HANDLE;
+    bgfx::UniformHandle glassPlace = BGFX_INVALID_HANDLE;
+    bgfx::UniformHandle glassScene = BGFX_INVALID_HANDLE;
     bgfx::VertexLayout layout;
     Texture white; // 1x1, for fills
     IVec2 size{};  // of the frame this layer covers
@@ -67,7 +67,9 @@ Result<std::unique_ptr<Canvas>> Canvas::create() {
     state->program = program.value();
     state->glassProgram = glass.value();
     state->sampler = bgfx::createUniform("s_texture", bgfx::UniformType::Sampler);
-    state->glassPass = bgfx::createUniform("u_glass", bgfx::UniformType::Vec4);
+    state->sceneSampler = bgfx::createUniform("s_scene", bgfx::UniformType::Sampler);
+    state->glassPlace = bgfx::createUniform("u_glass", bgfx::UniformType::Vec4);
+    state->glassScene = bgfx::createUniform("u_glassScene", bgfx::UniformType::Vec4);
     state->layout.begin()
         .add(bgfx::Attrib::Position, 2, bgfx::AttribType::Float)
         .add(bgfx::Attrib::TexCoord0, 2, bgfx::AttribType::Float)
@@ -80,7 +82,9 @@ Result<std::unique_ptr<Canvas>> Canvas::create() {
 }
 
 Canvas::~Canvas() {
-    bgfx::destroy(m_state->glassPass);
+    bgfx::destroy(m_state->glassScene);
+    bgfx::destroy(m_state->glassPlace);
+    bgfx::destroy(m_state->sceneSampler);
     bgfx::destroy(m_state->sampler);
     bgfx::destroy(m_state->glassProgram);
     bgfx::destroy(m_state->program);
@@ -90,12 +94,12 @@ void Canvas::begin(IVec2 size, IVec2 origin) {
     m_state->size = size;
     const glm::mat4 projection =
         glm::ortho(0.0f, static_cast<float>(size.x), static_cast<float>(size.y), 0.0f);
-    bgfx::setViewName(kView, "ui");
-    bgfx::setViewMode(kView, bgfx::ViewMode::Sequential);
-    bgfx::setViewRect(kView, static_cast<u16>(origin.x), static_cast<u16>(origin.y), static_cast<u16>(size.x),
-                      static_cast<u16>(size.y));
-    bgfx::setViewTransform(kView, nullptr, glm::value_ptr(projection));
-    bgfx::touch(kView);
+    bgfx::setViewName(kCanvasView, "ui");
+    bgfx::setViewMode(kCanvasView, bgfx::ViewMode::Sequential);
+    bgfx::setViewRect(kCanvasView, static_cast<u16>(origin.x), static_cast<u16>(origin.y),
+                      static_cast<u16>(size.x), static_cast<u16>(size.y));
+    bgfx::setViewTransform(kCanvasView, nullptr, glm::value_ptr(projection));
+    bgfx::touch(kCanvasView);
 }
 
 namespace {
@@ -151,7 +155,7 @@ void Canvas::draw(const Texture& texture, std::span<const Quad> quads, u32 rgba)
     bgfx::setTexture(0, m_state->sampler, bgfx::TextureHandle{texture.handle()});
     bgfx::setVertexBuffer(0, &vertices);
     bgfx::setIndexBuffer(&indices);
-    bgfx::submit(kView, m_state->program);
+    bgfx::submit(kCanvasView, m_state->program);
 }
 
 void Canvas::fill(Vec2 position, Vec2 size, u32 rgba) {
@@ -160,31 +164,30 @@ void Canvas::fill(Vec2 position, Vec2 size, u32 rgba) {
 }
 
 void Canvas::glass(const Texture& facets, const Quad& quad, u32 rgba) {
-    if (!facets.valid()) {
+    const bgfx::TextureHandle world = sceneTexture();
+    if (!facets.valid() || !bgfx::isValid(world)) {
         return;
     }
-    // The colour multiplied into what lies under it, then the light and the
-    // edges blended over.
-    constexpr std::array<u64, 2> kPasses{
-        BGFX_STATE_WRITE_RGB | BGFX_STATE_MSAA |
-            BGFX_STATE_BLEND_FUNC(BGFX_STATE_BLEND_DST_COLOR, BGFX_STATE_BLEND_ZERO),
-        BGFX_STATE_WRITE_RGB | BGFX_STATE_MSAA |
-            BGFX_STATE_BLEND_FUNC(BGFX_STATE_BLEND_SRC_ALPHA, BGFX_STATE_BLEND_INV_SRC_ALPHA),
-    };
-    for (std::size_t pass = 0; pass < kPasses.size(); ++pass) {
-        bgfx::TransientVertexBuffer vertices;
-        bgfx::TransientIndexBuffer indices;
-        if (!fillQuads(m_state->layout, std::span<const Quad>(&quad, 1), rgba, vertices, indices)) {
-            return; // out of transient memory this frame
-        }
-        const std::array<float, 4> which{static_cast<float>(pass), 0.0f, 0.0f, 0.0f};
-        bgfx::setUniform(m_state->glassPass, which.data());
-        bgfx::setState(kPasses.at(pass));
-        bgfx::setTexture(0, m_state->sampler, bgfx::TextureHandle{facets.handle()});
-        bgfx::setVertexBuffer(0, &vertices);
-        bgfx::setIndexBuffer(&indices);
-        bgfx::submit(kView, m_state->glassProgram);
+    bgfx::TransientVertexBuffer vertices;
+    bgfx::TransientIndexBuffer indices;
+    if (!fillQuads(m_state->layout, std::span<const Quad>(&quad, 1), rgba, vertices, indices)) {
+        return; // out of transient memory this frame
     }
+    // Where the stone is in the world's picture (a share of the frame), and
+    // which way that picture's rows run.
+    const Vec2 frame(std::max(1, m_state->size.x), std::max(1, m_state->size.y));
+    const std::array<float, 4> place{1.0f / frame.x, 1.0f / frame.y, quad.size.x / frame.x,
+                                     quad.size.y / frame.y};
+    const std::array<float, 4> rows{sceneFromBottom() ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f};
+    bgfx::setUniform(m_state->glassPlace, place.data());
+    bgfx::setUniform(m_state->glassScene, rows.data());
+    bgfx::setState(BGFX_STATE_WRITE_RGB | BGFX_STATE_MSAA |
+                   BGFX_STATE_BLEND_FUNC(BGFX_STATE_BLEND_SRC_ALPHA, BGFX_STATE_BLEND_INV_SRC_ALPHA));
+    bgfx::setTexture(0, m_state->sampler, bgfx::TextureHandle{facets.handle()});
+    bgfx::setTexture(1, m_state->sceneSampler, world);
+    bgfx::setVertexBuffer(0, &vertices);
+    bgfx::setIndexBuffer(&indices);
+    bgfx::submit(kCanvasView, m_state->glassProgram);
 }
 
 } // namespace mm6r::render

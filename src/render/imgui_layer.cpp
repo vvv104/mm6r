@@ -12,15 +12,13 @@
 #include <cstring>
 
 #include "shader_program.h"
+#include "views.h"
 
 namespace mm6r::render {
 
 using core::Result;
 
 namespace {
-
-// Drawn after the world (view 0) and the interface (view 1).
-constexpr bgfx::ViewId kView = 2;
 
 bgfx::TextureHandle textureHandle(ImTextureID id) {
     return bgfx::TextureHandle{static_cast<u16>(id)};
@@ -166,10 +164,10 @@ void ImGuiLayer::render() {
 
     const glm::mat4 projection = glm::ortho(data->DisplayPos.x, data->DisplayPos.x + data->DisplaySize.x,
                                             data->DisplayPos.y + data->DisplaySize.y, data->DisplayPos.y);
-    bgfx::setViewName(kView, "imgui");
-    bgfx::setViewMode(kView, bgfx::ViewMode::Sequential);
-    bgfx::setViewRect(kView, 0, 0, static_cast<u16>(width), static_cast<u16>(height));
-    bgfx::setViewTransform(kView, nullptr, glm::value_ptr(projection));
+    bgfx::setViewName(kImGuiView, "imgui");
+    bgfx::setViewMode(kImGuiView, bgfx::ViewMode::Sequential);
+    bgfx::setViewRect(kImGuiView, 0, 0, static_cast<u16>(width), static_cast<u16>(height));
+    bgfx::setViewTransform(kImGuiView, nullptr, glm::value_ptr(projection));
 
     constexpr u64 kState = BGFX_STATE_WRITE_RGB | BGFX_STATE_WRITE_A | BGFX_STATE_MSAA |
                            BGFX_STATE_BLEND_FUNC(BGFX_STATE_BLEND_SRC_ALPHA, BGFX_STATE_BLEND_INV_SRC_ALPHA);
@@ -208,7 +206,7 @@ void ImGuiLayer::render() {
             bgfx::setTexture(0, m_state->sampler, textureHandle(cmd.GetTexID()));
             bgfx::setVertexBuffer(0, &vertices, cmd.VtxOffset, vertexCount - cmd.VtxOffset);
             bgfx::setIndexBuffer(&indices, cmd.IdxOffset, cmd.ElemCount);
-            bgfx::submit(kView, m_state->program);
+            bgfx::submit(kImGuiView, m_state->program);
         }
     }
 }

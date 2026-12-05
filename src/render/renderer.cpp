@@ -2,8 +2,11 @@
 
 #include "mm6r/core/log.h"
 #include "mm6r/core/png.h"
+#include "mm6r/shaders/imgui.h"
 
 #include <bgfx/bgfx.h>
+#include <glm/ext/matrix_clip_space.hpp>
+#include <glm/gtc/type_ptr.hpp>
 
 #include <algorithm>
 #include <array>
@@ -14,6 +17,9 @@
 #include <fstream>
 #include <string>
 
+#include "shader_program.h"
+#include "views.h"
+
 namespace mm6r::render {
 
 using core::makeError;
@@ -21,10 +27,77 @@ using core::Result;
 
 namespace {
 
-constexpr bgfx::ViewId kMainView = 0;
-// The two views that clear the black bars round the game (after the UI's).
-constexpr bgfx::ViewId kFirstBarView = 3;
 constexpr u32 kResetFlags = BGFX_RESET_VSYNC;
+
+// The picture the world is drawn into (with its depth), the game rect's
+// size, and what copies it to the window.
+struct Scene {
+    bgfx::FrameBufferHandle frame = BGFX_INVALID_HANDLE;
+    bgfx::TextureHandle colour = BGFX_INVALID_HANDLE;
+    IVec2 size{0};
+    bgfx::ProgramHandle copy = BGFX_INVALID_HANDLE;
+    bgfx::UniformHandle sampler = BGFX_INVALID_HANDLE;
+    bgfx::VertexLayout layout;
+};
+
+Scene& scene() {
+    static Scene instance;
+    return instance;
+}
+
+// The scene's picture made anew at `size` when it is of another size.
+void sizeScene(IVec2 size) {
+    auto& s = scene();
+    if (s.size == size && bgfx::isValid(s.frame)) {
+        return;
+    }
+    if (bgfx::isValid(s.frame)) {
+        bgfx::destroy(s.frame);
+    }
+    const auto width = static_cast<u16>(std::max(1, size.x));
+    const auto height = static_cast<u16>(std::max(1, size.y));
+    constexpr u64 kClamp = BGFX_SAMPLER_U_CLAMP | BGFX_SAMPLER_V_CLAMP;
+    s.colour =
+        bgfx::createTexture2D(width, height, false, 1, bgfx::TextureFormat::BGRA8, BGFX_TEXTURE_RT | kClamp);
+    const std::array<bgfx::TextureHandle, 2> attachments{
+        s.colour, bgfx::createTexture2D(width, height, false, 1, bgfx::TextureFormat::D24S8,
+                                        BGFX_TEXTURE_RT_WRITE_ONLY | kClamp)};
+    s.frame = bgfx::createFrameBuffer(static_cast<u8>(attachments.size()), attachments.data(), true);
+    s.size = size;
+}
+
+// Draws the scene's picture over the game rect `size` at `origin`.
+void copyScene(IVec2 origin, IVec2 size) {
+    const auto& s = scene();
+    struct Vertex {
+        float x, y, u, v;
+        u32 abgr;
+    };
+    if (bgfx::getAvailTransientVertexBuffer(6, s.layout) < 6) {
+        return;
+    }
+    const glm::mat4 projection = glm::ortho(0.0f, 1.0f, 1.0f, 0.0f);
+    bgfx::setViewName(kSceneCopyView, "scene");
+    bgfx::setViewRect(kSceneCopyView, static_cast<u16>(origin.x), static_cast<u16>(origin.y),
+                      static_cast<u16>(size.x), static_cast<u16>(size.y));
+    bgfx::setViewTransform(kSceneCopyView, nullptr, glm::value_ptr(projection));
+    bgfx::TransientVertexBuffer vertices;
+    bgfx::allocTransientVertexBuffer(&vertices, 6, s.layout);
+    // Read upside down where its rows run from the bottom up.
+    const float top = sceneFromBottom() ? 1.0f : 0.0f;
+    const float bottom = 1.0f - top;
+    const std::array<Vertex, 6> corners{{{0, 0, 0, top, ~0U},
+                                         {1, 0, 1, top, ~0U},
+                                         {1, 1, 1, bottom, ~0U},
+                                         {0, 0, 0, top, ~0U},
+                                         {1, 1, 1, bottom, ~0U},
+                                         {0, 1, 0, bottom, ~0U}}};
+    std::copy(corners.begin(), corners.end(), reinterpret_cast<Vertex*>(vertices.data));
+    bgfx::setState(BGFX_STATE_WRITE_RGB | BGFX_STATE_WRITE_A);
+    bgfx::setTexture(0, s.sampler, s.colour, BGFX_SAMPLER_POINT);
+    bgfx::setVertexBuffer(0, &vertices);
+    bgfx::submit(kSceneCopyView, s.copy);
+}
 
 // What bgfx calls back: fatal errors to the log, and frames asked for to PNG
 // files; no shader cache, profiling or video capture.
@@ -104,6 +177,14 @@ bool initBgfx(bgfx::RendererType::Enum backend, const platform::NativeWindow& na
 
 } // namespace
 
+bgfx::TextureHandle sceneTexture() {
+    return bgfx::isValid(scene().frame) ? scene().colour : bgfx::TextureHandle{bgfx::kInvalidHandle};
+}
+
+bool sceneFromBottom() {
+    return bgfx::getCaps()->originBottomLeft;
+}
+
 Result<std::unique_ptr<Renderer>> Renderer::create(const platform::Window& window) {
     auto native = window.nativeWindow();
     if (!native) {
@@ -117,12 +198,32 @@ Result<std::unique_ptr<Renderer>> Renderer::create(const platform::Window& windo
         }
     }
     bgfx::setDebug(BGFX_DEBUG_TEXT);
+    auto copy = loadProgram(shaders::kShader_vs_imgui, shaders::kShader_fs_imgui);
+    if (!copy) {
+        bgfx::shutdown();
+        return copy.error();
+    }
+    auto& s = scene();
+    s.copy = copy.value();
+    s.sampler = bgfx::createUniform("s_texture", bgfx::UniformType::Sampler);
+    s.layout.begin()
+        .add(bgfx::Attrib::Position, 2, bgfx::AttribType::Float)
+        .add(bgfx::Attrib::TexCoord0, 2, bgfx::AttribType::Float)
+        .add(bgfx::Attrib::Color0, 4, bgfx::AttribType::Uint8, true)
+        .end();
     auto renderer = std::unique_ptr<Renderer>(new Renderer(size));
     core::logger("render")->info("graphics API: {}", Renderer::backendName());
     return renderer;
 }
 
 Renderer::~Renderer() {
+    auto& s = scene();
+    if (bgfx::isValid(s.frame)) {
+        bgfx::destroy(s.frame);
+    }
+    bgfx::destroy(s.sampler);
+    bgfx::destroy(s.copy);
+    s = Scene{};
     bgfx::shutdown();
 }
 
@@ -139,9 +240,13 @@ void Renderer::resize(IVec2 pixelSize) {
 }
 
 void Renderer::beginFrame(u32 rgba) const {
-    bgfx::setViewClear(kMainView, BGFX_CLEAR_COLOR | BGFX_CLEAR_DEPTH, rgba, 1.0f, 0);
-    bgfx::setViewRect(kMainView, static_cast<u16>(m_gameOrigin.x), static_cast<u16>(m_gameOrigin.y),
-                      static_cast<u16>(m_gameSize.x), static_cast<u16>(m_gameSize.y));
+    // The world into the scene's picture, then that to the game rect, the
+    // interface over it.
+    sizeScene(m_gameSize);
+    bgfx::setViewFrameBuffer(kWorldView, scene().frame);
+    bgfx::setViewClear(kWorldView, BGFX_CLEAR_COLOR | BGFX_CLEAR_DEPTH, rgba, 1.0f, 0);
+    bgfx::setViewRect(kWorldView, 0, 0, static_cast<u16>(m_gameSize.x), static_cast<u16>(m_gameSize.y));
+    copyScene(m_gameOrigin, m_gameSize);
     // The bars round the game's rect, black: before it and after it, across
     // or down the window (empty when the game has all of it).
     const IVec2 after = m_gameOrigin + m_gameSize;
@@ -161,8 +266,8 @@ void Renderer::beginFrame(u32 rgba) const {
         bgfx::touch(view);
     }
     // In submission order: backgrounds such as the sky are drawn first.
-    bgfx::setViewMode(kMainView, bgfx::ViewMode::Sequential);
-    bgfx::touch(kMainView);
+    bgfx::setViewMode(kWorldView, bgfx::ViewMode::Sequential);
+    bgfx::touch(kWorldView);
     bgfx::dbgTextClear();
 }
 

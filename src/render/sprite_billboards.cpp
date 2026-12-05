@@ -18,13 +18,13 @@
 #include <vector>
 
 #include "shader_program.h"
+#include "views.h"
 #include "world_lighting.h"
 
 namespace mm6r::render {
 
 namespace {
 
-constexpr bgfx::ViewId kWorldView = 0;
 constexpr std::array<float, 4> kWhite{1.0f, 1.0f, 1.0f, 1.0f};
 
 struct Vertex {
