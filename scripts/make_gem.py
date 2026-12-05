@@ -19,7 +19,7 @@ OUTLINE = [(0.0, -50.0), (30.0, -27.5), (30.0, 27.5), (0.0, 50.0), (-30.0, 27.5)
 EXTENT = (64.0, 104.0)
 TABLE_SHARE, CROWN, BAND, PAVILION, KEEL_SHARE = 0.55, 8.0, 1.2, 26.0, 0.12
 THICKNESS = 30.0
-GLOW = 0.25  # the user's wish: a small glow from inside
+GLOW = 0.4  # the user's wish: a glow from inside
 MATERIALS = {
     "emerald": {"colour": [0.10, 0.80, 0.42], "refraction": 1.58},
     "topaz": {"colour": [0.95, 0.70, 0.08], "refraction": 1.62},

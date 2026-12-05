@@ -54,7 +54,7 @@ vec4 trace(vec2 spot, vec2 at)
 {
 	float n = u_gemMaterial.a;
 	vec3 o = vec3(spot, 100.0);
-	vec3 d = normalize(vec3(0.0, 0.1, -1.0));
+	vec3 d = vec3(0.0, 0.0, -1.0); // straight at the stone: its halves alike
 	float tIn = -1.0e9;
 	float tOut = 1.0e9;
 	vec3 normal = vec3(0.0, 0.0, 1.0);
@@ -66,7 +66,17 @@ vec4 trace(vec2 spot, vec2 at)
 		}
 		vec4 face = u_gemFaces[i];
 		float across = dot(face.xyz, d);
-		float t = (face.w - dot(face.xyz, o)) / across;
+		float ahead = face.w - dot(face.xyz, o);
+		if (abs(across) < 1.0e-6)
+		{
+			// Along the face (the girdle): outside it, the ray misses the stone.
+			if (ahead < 0.0)
+			{
+				tIn = 1.0e9;
+			}
+			continue;
+		}
+		float t = ahead / across;
 		if (across < 0.0 && t > tIn)
 		{
 			tIn = t;
