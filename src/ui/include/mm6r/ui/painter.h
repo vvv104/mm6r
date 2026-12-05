@@ -4,6 +4,7 @@
 #include "mm6r/assets/font_atlas.h"
 #include "mm6r/render/canvas.h"
 #include "mm6r/render/texture.h"
+#include "mm6r/ui/gem_model.h"
 #include "mm6r/ui/layout.h"
 #include "mm6r/ui/shapes.h"
 #include "mm6r/ui/strings.h"
@@ -34,6 +35,8 @@ public:
     void provide(const std::string& name, const std::function<core::Image()>& make);
     // The picture provided as `name` let go.
     void forget(const std::string& name);
+    // The model of the cut stones whose `model` is `name`.
+    void provideModel(const std::string& name, GemModel model);
 
 private:
     // The picture `name`, cut to `crop` (x, y, width, height in its pixels) when
@@ -49,9 +52,6 @@ private:
     const render::Texture* round(const Node& node, const std::string& face, Vec2 size);
     // The button of `node`'s icon with its engraving pressed in.
     const render::Texture* pressed(const Node& node);
-    // The facet map `name` of a glass node, with its smaller levels (a map
-    // of slopes, not of colours: never colour-keyed or cut).
-    const render::Texture* facets(const std::string& name);
     void drawArc(render::Canvas& canvas, const Placed& placed, float scale, const Bindings& bindings);
     void drawGrid(render::Canvas& canvas, const Placed& grid, float scale, const Bindings& bindings);
 
@@ -59,6 +59,7 @@ private:
     const assets::FontAtlas* m_font;
     const render::Texture* m_fontTexture;
     std::map<std::string, render::Texture, std::less<>> m_icons; // an empty texture for an icon not found
+    std::map<std::string, GemModel, std::less<>> m_models;
 };
 
 } // namespace mm6r::ui

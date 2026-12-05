@@ -26,7 +26,7 @@ mm6r_add_module(render
         imgui::imgui
 )
 
-foreach(group glass imgui sky world)
+foreach(group gem imgui sky world)
     set(shader_dir ${PROJECT_SOURCE_DIR}/shaders/${group})
     mm6r_add_shaders(mm6r_render
         GROUP ${group}

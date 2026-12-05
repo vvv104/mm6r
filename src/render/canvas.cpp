@@ -1,6 +1,6 @@
 #include "mm6r/render/canvas.h"
 
-#include "mm6r/shaders/glass.h"
+#include "mm6r/shaders/gem.h"
 #include "mm6r/shaders/imgui.h"
 
 #include <bgfx/bgfx.h>
@@ -40,11 +40,14 @@ u32 abgrOf(u32 rgba) {
 
 struct Canvas::State {
     bgfx::ProgramHandle program = BGFX_INVALID_HANDLE;
-    bgfx::ProgramHandle glassProgram = BGFX_INVALID_HANDLE;
+    bgfx::ProgramHandle gemProgram = BGFX_INVALID_HANDLE;
     bgfx::UniformHandle sampler = BGFX_INVALID_HANDLE;
     bgfx::UniformHandle sceneSampler = BGFX_INVALID_HANDLE;
-    bgfx::UniformHandle glassPlace = BGFX_INVALID_HANDLE;
-    bgfx::UniformHandle glassScene = BGFX_INVALID_HANDLE;
+    bgfx::UniformHandle gemPlace = BGFX_INVALID_HANDLE;
+    bgfx::UniformHandle gemScene = BGFX_INVALID_HANDLE;
+    bgfx::UniformHandle gemShape = BGFX_INVALID_HANDLE;
+    bgfx::UniformHandle gemMaterial = BGFX_INVALID_HANDLE;
+    bgfx::UniformHandle gemFaces = BGFX_INVALID_HANDLE;
     bgfx::VertexLayout layout;
     Texture white; // 1x1, for fills
     IVec2 size{};  // of the frame this layer covers
@@ -58,18 +61,21 @@ Result<std::unique_ptr<Canvas>> Canvas::create() {
     if (!program) {
         return program.error();
     }
-    auto glass = loadProgram(shaders::kShader_vs_glass, shaders::kShader_fs_glass);
-    if (!glass) {
+    auto gem = loadProgram(shaders::kShader_vs_gem, shaders::kShader_fs_gem);
+    if (!gem) {
         bgfx::destroy(program.value());
-        return glass.error();
+        return gem.error();
     }
     auto state = std::make_unique<State>();
     state->program = program.value();
-    state->glassProgram = glass.value();
+    state->gemProgram = gem.value();
     state->sampler = bgfx::createUniform("s_texture", bgfx::UniformType::Sampler);
     state->sceneSampler = bgfx::createUniform("s_scene", bgfx::UniformType::Sampler);
-    state->glassPlace = bgfx::createUniform("u_glass", bgfx::UniformType::Vec4);
-    state->glassScene = bgfx::createUniform("u_glassScene", bgfx::UniformType::Vec4);
+    state->gemPlace = bgfx::createUniform("u_gemPlace", bgfx::UniformType::Vec4);
+    state->gemScene = bgfx::createUniform("u_gemScene", bgfx::UniformType::Vec4);
+    state->gemShape = bgfx::createUniform("u_gemShape", bgfx::UniformType::Vec4);
+    state->gemMaterial = bgfx::createUniform("u_gemMaterial", bgfx::UniformType::Vec4);
+    state->gemFaces = bgfx::createUniform("u_gemFaces", bgfx::UniformType::Vec4, kMaxGemFaces);
     state->layout.begin()
         .add(bgfx::Attrib::Position, 2, bgfx::AttribType::Float)
         .add(bgfx::Attrib::TexCoord0, 2, bgfx::AttribType::Float)
@@ -82,11 +88,14 @@ Result<std::unique_ptr<Canvas>> Canvas::create() {
 }
 
 Canvas::~Canvas() {
-    bgfx::destroy(m_state->glassScene);
-    bgfx::destroy(m_state->glassPlace);
+    bgfx::destroy(m_state->gemFaces);
+    bgfx::destroy(m_state->gemMaterial);
+    bgfx::destroy(m_state->gemShape);
+    bgfx::destroy(m_state->gemScene);
+    bgfx::destroy(m_state->gemPlace);
     bgfx::destroy(m_state->sceneSampler);
     bgfx::destroy(m_state->sampler);
-    bgfx::destroy(m_state->glassProgram);
+    bgfx::destroy(m_state->gemProgram);
     bgfx::destroy(m_state->program);
 }
 
@@ -163,31 +172,37 @@ void Canvas::fill(Vec2 position, Vec2 size, u32 rgba) {
     draw(m_state->white, quad, rgba);
 }
 
-void Canvas::glass(const Texture& facets, const Quad& quad, u32 rgba) {
+void Canvas::gem(const Gem& gem, const Quad& quad) {
     const bgfx::TextureHandle world = sceneTexture();
-    if (!facets.valid() || !bgfx::isValid(world)) {
+    if (gem.faces.empty() || gem.faces.size() > kMaxGemFaces || !bgfx::isValid(world) ||
+        quad.size.x <= 0.0f) {
         return;
     }
     bgfx::TransientVertexBuffer vertices;
     bgfx::TransientIndexBuffer indices;
-    if (!fillQuads(m_state->layout, std::span<const Quad>(&quad, 1), rgba, vertices, indices)) {
+    if (!fillQuads(m_state->layout, std::span<const Quad>(&quad, 1), 0xFFFFFFFFU, vertices, indices)) {
         return; // out of transient memory this frame
     }
-    // Where the stone is in the world's picture (a share of the frame), and
-    // which way that picture's rows run.
+    // Where the stone is in the world's picture (a share of the frame), which
+    // way that picture's rows run, the stone's units across and to a pixel.
     const Vec2 frame(std::max(1, m_state->size.x), std::max(1, m_state->size.y));
     const std::array<float, 4> place{1.0f / frame.x, 1.0f / frame.y, quad.size.x / frame.x,
                                      quad.size.y / frame.y};
     const std::array<float, 4> rows{sceneFromBottom() ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f};
-    bgfx::setUniform(m_state->glassPlace, place.data());
-    bgfx::setUniform(m_state->glassScene, rows.data());
+    const std::array<float, 4> shape{gem.extent.x, gem.extent.y, static_cast<float>(gem.faces.size()),
+                                     gem.extent.x / quad.size.x};
+    const std::array<float, 4> material{gem.absorption.x, gem.absorption.y, gem.absorption.z, gem.refraction};
+    bgfx::setUniform(m_state->gemPlace, place.data());
+    bgfx::setUniform(m_state->gemScene, rows.data());
+    bgfx::setUniform(m_state->gemShape, shape.data());
+    bgfx::setUniform(m_state->gemMaterial, material.data());
+    bgfx::setUniform(m_state->gemFaces, gem.faces.data(), static_cast<u16>(gem.faces.size()));
     bgfx::setState(BGFX_STATE_WRITE_RGB | BGFX_STATE_MSAA |
                    BGFX_STATE_BLEND_FUNC(BGFX_STATE_BLEND_SRC_ALPHA, BGFX_STATE_BLEND_INV_SRC_ALPHA));
-    bgfx::setTexture(0, m_state->sampler, bgfx::TextureHandle{facets.handle()});
-    bgfx::setTexture(1, m_state->sceneSampler, world);
+    bgfx::setTexture(0, m_state->sceneSampler, world);
     bgfx::setVertexBuffer(0, &vertices);
     bgfx::setIndexBuffer(&indices);
-    bgfx::submit(kCanvasView, m_state->glassProgram);
+    bgfx::submit(kCanvasView, m_state->gemProgram);
 }
 
 } // namespace mm6r::render

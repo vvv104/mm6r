@@ -41,10 +41,10 @@ struct Node {
     // units wide inwards (a quarter round lit from the top left, the sunken
     // frames of the original turned out), the sides meeting on the
     // diagonals of the corners; `concave`: sunk like those frames instead.
-    // Glass is a coloured glass stone of flat facets: `image` is the map of
-    // its facets (render::Canvas::glass), tinted by its colour (`colorFrom`
-    // and `colors`); what lies under it shows through in that colour.
-    enum class Type : std::uint8_t { Panel, Image, Label, Button, Stack, Bar, Grid, Arc, Ring, Bevel, Glass };
+    // A Gem is a cut stone drawn as light makes it look (render::Canvas::gem):
+    // `model` names its model (ui::GemModel, given to the Painter), and the
+    // binding `valueFrom` the material of the model it is of.
+    enum class Type : std::uint8_t { Panel, Image, Label, Button, Stack, Bar, Grid, Arc, Ring, Bevel, Gem };
     enum class Align : std::uint8_t { Left, Center, Right, Bottom };
 
     Type type = Type::Panel;
@@ -57,7 +57,8 @@ struct Node {
     std::string imageFrom;   // a binding that names the icon in place of `image`; empty: none
     bool colorKey = false;   // the icon's palette index 0 is transparent though not flagged
     bool clearBlack = false; // the icon's pure black is transparent, wherever it is (the exe's)
-    std::string valueFrom;   // a Bar: the binding of its share, 0 to 1; a Grid: its list
+    std::string valueFrom;   // a Bar: the binding of its share, 0 to 1; a Grid: its list; a Gem: its material
+    std::string model;       // a Gem: the name of its model
     std::string offsetFrom;  // a binding giving "x,y" in place of `offset`; empty: none
     bool natural = false;    // an Image drawn at its icon's size (times the scale), not `size`
     bool oval = false;       // an Image or Button shown as the oval inscribed in it, without corners
@@ -110,13 +111,14 @@ struct Node {
 };
 
 // Reads a layout: a JSON object for the root node. Fields of a node: `type`
-// (panel, image, label, button, stack, bar, grid, arc, ring, bevel), `id`, `anchor` and `pivot` (two numbers
-// or one of topLeft, top, topRight, left, center, right, bottomLeft, bottom, bottomRight), `offset` and
-// `size` (two numbers), `image`, `imageFrom`, `text`, `align` (left, center, right), `color` ("#RRGGBB" or
+// (panel, image, label, button, stack, bar, grid, arc, ring, bevel, gem), `id`, `anchor` and `pivot` (two
+// numbers or one of topLeft, top, topRight, left, center, right, bottomLeft, bottom, bottomRight), `offset`
+// and `size` (two numbers), `image`, `imageFrom`, `text`, `align` (left, center, right), `color` ("#RRGGBB"
+// or
 // "#RRGGBBAA"), `command`, `colorFrom` and `colors` (names to colours), `after`, `lead`, `colorKey`,
-// `clearBlack`, `valueFrom`, `offsetFrom`, `natural`, `oval`, `concave`, `crop` (four numbers), `rim`, `mark`
-// (plus, minus), `origin`, `thickness`, `span`, `visible`, `visibleIf`, `children`. `source` names it in
-// errors, with the path of the field.
+// `clearBlack`, `valueFrom`, `model`, `offsetFrom`, `natural`, `oval`, `concave`, `crop` (four numbers),
+// `rim`, `mark` (plus, minus), `origin`, `thickness`, `span`, `visible`, `visibleIf`, `children`. `source`
+// names it in errors, with the path of the field.
 [[nodiscard]] core::Result<Node> parseLayout(std::string_view json, std::string_view source);
 
 // A colour "#RRGGBB" or "#RRGGBBAA" as 0xRRGGBBAA; nullopt for anything else.

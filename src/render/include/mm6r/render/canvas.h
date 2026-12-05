@@ -4,6 +4,7 @@
 #include "mm6r/core/types.h"
 #include "mm6r/render/texture.h"
 
+#include <cstddef>
 #include <memory>
 #include <span>
 
@@ -11,8 +12,8 @@ namespace mm6r::render {
 
 // The 2D layer of the interface (06-ui-overlay.md): textured and filled
 // rectangles in pixels from the top left, drawn over the world and under the
-// debug UI, blended by their alpha, in the order they are given; glass that
-// sees the world through it. Needs a live
+// debug UI, blended by their alpha, in the order they are given; cut stones that
+// see the world through them. Needs a live
 // Renderer for its whole life; draws between Renderer::beginFrame and endFrame.
 class Canvas {
 public:
@@ -38,15 +39,26 @@ public:
     void draw(const Texture& texture, std::span<const Quad> quads, u32 rgba = 0xFFFFFFFF);
     // Fills a rectangle with `rgba`.
     void fill(Vec2 position, Vec2 size, u32 rgba);
-    // A stone of coloured glass `rgba` (its alpha unused) in `quad`, its flat
-    // facets from the map `facets` (rg: the x and y of each pixel's facet
-    // normal, y down, 0.5 for flat; b: the lines of the facets' edges; a:
-    // the stone's cover): each facet shows the world under the stone bent by
-    // its slope (refraction) and tinted by its colour; the facets turned to
-    // the light (from the top left) catch it, the slanted ones reflect more
-    // (Fresnel), the edges on the light's side are bright, on the other
-    // dark. Sees the world only, not the interface drawn before it.
-    void glass(const Texture& facets, const Quad& quad, u32 rgba);
+    // A cut stone: a convex solid, the faces it is cut to (xyz an outward
+    // normal, w the offset along it; x right, y down, z towards the viewer),
+    // `extent` units across the rectangle it is drawn in, centred on it; of
+    // a material that takes `absorption` of the light a unit of the way
+    // through it, a channel, and bends it by `refraction`.
+    struct Gem {
+        std::span<const Vec4> faces; // at most kMaxGemFaces
+        Vec2 extent{1.0f};
+        Vec3 absorption{0.0f};
+        float refraction = 1.5f;
+    };
+    static constexpr std::size_t kMaxGemFaces = 32;
+
+    // Draws `gem` in `quad` as light makes it look: each ray from the viewer
+    // is reflected off the stone and bent into it, goes from face to face
+    // inside, losing light by the way, and partly leaves at each face
+    // (Fresnel; held in at the faces past the critical angle); what leaves
+    // upwards sees a soft light from the top left, what leaves downwards the
+    // world under the stone (not the interface drawn before it).
+    void gem(const Gem& gem, const Quad& quad);
 
 private:
     struct State;

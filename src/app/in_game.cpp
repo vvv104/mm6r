@@ -6,6 +6,7 @@
 #include "mm6r/render/renderer.h"
 #include "mm6r/ui/character_model.h"
 #include "mm6r/ui/coloured_text.h"
+#include "mm6r/ui/gem_model.h"
 #include "mm6r/ui/party_model.h"
 #include "mm6r/ui/text_pattern.h"
 
@@ -377,6 +378,17 @@ InGame::start(const assets::AssetCatalog& catalog, const game::MapSource& maps,
         }
         game->m_partyLayout = std::move(layout).value();
         game->m_partyPainter.emplace(catalog, *game->m_font, game->m_fontTexture);
+    }
+    {
+        // The cut stone at each face.
+        const auto file = std::filesystem::path(MM6R_UI_DIR) / "models" / "gem.json";
+        std::ifstream in(file, std::ios::binary);
+        const std::string text{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+        auto model = ui::parseGemModel(text, file.generic_string());
+        if (!model) {
+            return model.error();
+        }
+        game->m_partyPainter->provideModel("gem", std::move(model).value());
     }
     {
         const auto file = std::filesystem::path(MM6R_UI_DIR) / "layouts" / "quick_reference.json";
