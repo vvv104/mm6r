@@ -810,19 +810,23 @@ void InGame::drawParty(IVec2 viewport) {
                 group[data::frameAt(group, static_cast<std::int64_t>(m_turnTicks / kTicksPerUnit))].sprite;
         }
     }
-    // The party's alarm in the gem along the bottom of each face (read from
-    // the exe; the user's look): green, yellow or red, empty for a character
-    // recovering (ui::partyBindings).
+    // The party's alarm in the gem at the top right of each face (read from
+    // the exe; the user's stones): green, yellow or red, clear for a
+    // character recovering (ui::alarmGem).
+    std::string_view alarm = "safe";
     switch (m_world.alarm(m_combat)) {
     case game::World::Alarm::Safe:
-        (*hud)["party.alarm.state"] = "safe";
         break;
     case game::World::Alarm::Near:
-        (*hud)["party.alarm.state"] = "near";
+        alarm = "near";
         break;
     case game::World::Alarm::Close:
-        (*hud)["party.alarm.state"] = "close";
+        alarm = "close";
         break;
+    }
+    for (std::size_t i = 0; i < m_world.roster().characters.size(); ++i) {
+        (*hud)[std::format("party.{}.gem", i)] =
+            ui::alarmGem(m_world.roster().characters[i].recovery > 0, alarm);
     }
     // The faces as their expressions show them (read from the exe).
     for (std::size_t i = 0; i < m_world.roster().characters.size(); ++i) {

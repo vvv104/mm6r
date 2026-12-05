@@ -4,6 +4,8 @@
 #include "mm6r/ui/layout.h"
 
 #include <cstddef>
+#include <string>
+#include <string_view>
 
 namespace mm6r::data {
 class ItemTable;
@@ -30,5 +32,11 @@ namespace mm6r::ui {
 [[nodiscard]] Bindings partyBindings(const rules::CharacterRules& rules, const data::ItemTable& items,
                                      const game::Party& party, const rules::PartyCreationRules& creation,
                                      std::size_t selected, int year, const rules::PartyBonuses& bonuses = {});
+
+// The picture (ui/images) of the gem at a character's face, the original's
+// readiness gem (the user's stones): the party's alarm `alarmState` (safe,
+// near or close: emerald, topaz, ruby), clear while the character recovers
+// after an action.
+[[nodiscard]] std::string alarmGem(bool recovering, std::string_view alarmState);
 
 } // namespace mm6r::ui

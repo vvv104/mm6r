@@ -35,9 +35,13 @@ TEST_CASE("partyBindings gives the portraits and bars of the party") {
     CHECK(get("party.1.hp.state") == "half");
     CHECK(std::stof(get("party.1.sp")) == doctest::Approx(1.0f)); // 13 of 13
     CHECK(get("party.1.selected") == "1");
-    CHECK(get("party.1.alarm") == "1"); // ready: the gem full
     CHECK(get("party.0.present") == "<none>");
-    c.recovery = 30;
-    const auto recovering = mm6r::ui::partyBindings(rules, items, party, creation, 1, 20);
-    CHECK(recovering("party.1.alarm").value_or("") == "0"); // recovering: empty
+}
+
+TEST_CASE("alarmGem is the gem of the party's alarm at a face, clear while the character recovers") {
+    using mm6r::ui::alarmGem;
+    CHECK(alarmGem(false, "safe") == "gem_emerald.png");
+    CHECK(alarmGem(false, "near") == "gem_topaz.png");
+    CHECK(alarmGem(false, "close") == "gem_ruby.png");
+    CHECK(alarmGem(true, "close") == "gem_clear.png");
 }
