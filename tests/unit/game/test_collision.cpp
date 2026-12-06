@@ -89,6 +89,34 @@ TEST_CASE("Collider::pushOut slides the party along a wall") {
     CHECK(kerb.pushOut({70.0f, 0.0f, 0.0f}, 40.0f, 192.0f, 32.0f).x == doctest::Approx(70.0f));
 }
 
+TEST_CASE(
+    "Collider::pushOut steps onto a sill at the top of a steep ramp, measured from the floor at its foot") {
+    // As at the door of the Abandoned Temple: a ramp rising north (at 40
+    // degrees, a floor however listed) to z 0 at y 0, there a riser 16 high,
+    // then the sill.
+    Collider collider;
+    const std::array<Vec3, 4> ramp{Vec3{-500.0f, -750.0f, -630.0f},
+                                   {500.0f, -750.0f, -630.0f},
+                                   {500.0f, 0.0f, 0.0f},
+                                   {-500.0f, 0.0f, 0.0f}};
+    collider.addFace(ramp, glm::normalize(Vec3(0.0f, -84.0f, 100.0f)));
+    const std::array<Vec3, 4> riser{
+        Vec3{-500.0f, 0.0f, 0.0f}, {500.0f, 0.0f, 0.0f}, {500.0f, 0.0f, 16.0f}, {-500.0f, 0.0f, 16.0f}};
+    collider.addFace(riser, {0.0f, -1.0f, 0.0f});
+    const std::array<Vec3, 4> sill{
+        Vec3{-500.0f, 0.0f, 16.0f}, {500.0f, 0.0f, 16.0f}, {500.0f, 50.0f, 16.0f}, {-500.0f, 50.0f, 16.0f}};
+    collider.addFace(sill, {0.0f, 0.0f, 1.0f});
+    // On the ramp 20 short of the riser, its top 32.8 over the feet: not held off.
+    const float feet = -20.0f * 0.84f;
+    CHECK(collider.pushOut({0.0f, -20.0f, feet}, 37.0f, 192.0f, 32.0f).y == doctest::Approx(-20.0f));
+    // A strip as low hanging in the air with no floor at its foot holds off.
+    Collider strip;
+    const std::array<Vec3, 4> high{
+        Vec3{-500.0f, 0.0f, 100.0f}, {500.0f, 0.0f, 100.0f}, {500.0f, 0.0f, 116.0f}, {-500.0f, 0.0f, 116.0f}};
+    strip.addFace(high, {0.0f, -1.0f, 0.0f});
+    CHECK(strip.pushOut({0.0f, -20.0f, 0.0f}, 37.0f, 192.0f, 32.0f).y == doctest::Approx(-37.0f));
+}
+
 TEST_CASE("Collider::pushOut holds the party off a wall leaning over it, as off an upright one") {
     // A cave wall: at the floor in x = 100, at z 300 in x = 40, leaning over
     // the party coming from the west.
@@ -279,6 +307,40 @@ TEST_CASE("Collider::indoor takes the faces but not the portals, and the decorat
     CHECK(collider.wallCount() == 1); // the portal is open
     CHECK(collider.cylinderCount() == 2);
     CHECK(collider.floorUnder({300.0f, 50.0f, 0.0f}, 32.0f) == doctest::Approx(0.0f));
+}
+
+TEST_CASE("Collider::indoor walks a floor of a sector's list up to 60 degrees, a steeper one is a wall") {
+    // Two ramps rising north, each a floor of the sector: one at 53 degrees
+    // (the entrance of the Abandoned Temple's door), one at 70.
+    mm6r::data::BlvMap map;
+    map.vertices = {{0, 0, 0},   {100, 0, 0}, {100, 75, 100}, {0, 75, 100},
+                    {200, 0, 0}, {300, 0, 0}, {300, 36, 100}, {200, 36, 100}};
+    const std::vector<mm6r::Vec3> vertices{
+        {0.0f, 0.0f, 0.0f},   {100.0f, 0.0f, 0.0f}, {100.0f, 75.0f, 100.0f}, {0.0f, 75.0f, 100.0f},
+        {200.0f, 0.0f, 0.0f}, {300.0f, 0.0f, 0.0f}, {300.0f, 36.0f, 100.0f}, {200.0f, 36.0f, 100.0f}};
+    const auto ramp = [](std::uint16_t first, glm::vec3 normal) {
+        mm6r::data::BlvFace face;
+        face.vertices = {first, static_cast<std::uint16_t>(first + 1), static_cast<std::uint16_t>(first + 2),
+                         static_cast<std::uint16_t>(first + 3)};
+        normal = glm::normalize(normal);
+        face.normal = {static_cast<std::int32_t>(normal.x * 65536.0f),
+                       static_cast<std::int32_t>(normal.y * 65536.0f),
+                       static_cast<std::int32_t>(normal.z * 65536.0f)};
+        face.polygonType = static_cast<std::uint8_t>(mm6r::data::BlvPolygonType::SlopedFloor);
+        return face;
+    };
+    map.faces = {ramp(0, {0.0f, -100.0f, 75.0f}), ramp(4, {0.0f, -100.0f, 36.0f})};
+    map.sectors.resize(2);
+    map.sectors[1].floors = {0, 1};
+
+    const Collider collider = Collider::indoor(map, vertices, {}, {});
+    CHECK(collider.floorCount() == 1);
+    CHECK(collider.wallCount() == 1);
+    CHECK(collider.floorUnder({50.0f, 30.0f, 0.0f}, 100.0f) == doctest::Approx(40.0f).epsilon(0.01));
+    CHECK_FALSE(collider.floorUnder({250.0f, 18.0f, 0.0f}, 100.0f).has_value());
+    // Not in a floor list, a face as steep as the first is a wall.
+    map.sectors[1].floors.clear();
+    CHECK(Collider::indoor(map, vertices, {}, {}).floorCount() == 0);
 }
 
 TEST_CASE("Collider::outdoor makes the monsters and people of the map cylinders on the ground") {

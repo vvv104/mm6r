@@ -9,6 +9,7 @@
     "radius": 37,
     "height": 192,
     "stepHeight": 32,
+    "ceilingGive": 31,
     "steepRise": 512,
     "reach": 512, "angleUnits": 2048, "lookStep": 25, "lookMost": 128, "fallHeight": 512, "fallDamagePercent": 10, "steepestClimbDegrees": 50, "runsAllWays": false, "followsSlopesDown": false
   },

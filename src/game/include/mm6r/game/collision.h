@@ -29,7 +29,8 @@ public:
                             std::span<const data::DlvMonster> monsters);
 
     // The faces of an indoor map, with its vertices at `vertices` (as the map
-    // starts: data::startingVertexPositions), portals left out; its
+    // starts: data::startingVertexPositions), portals left out (a face of a
+    // sector's floor list a floor up to 60 degrees, as the exe's); its
     // decorations with a radius in `kinds`, and its monsters (*.dlv).
     static Collider indoor(const data::BlvMap& map, std::span<const Vec3> vertices,
                            const data::DecorationList& kinds, std::span<const data::DlvMonster> monsters);
@@ -137,7 +138,13 @@ private:
     // Per face of an indoor map: the list it is in (0 floors, 1 ceilings,
     // 2 walls) and its place there; list 3 if it is not kept.
     std::vector<std::pair<std::uint8_t, std::size_t>> m_sources;
-    void addFace(std::span<const Vec3> points, Vec3 normal, std::size_t source);
+    // Whether `wall` is a step walked up rather than pushed against: no
+    // higher than `stepHeight` over the floor at its foot, on its front (the
+    // sill at the top of a steep ramp, which the party nearing it on the ramp
+    // has more than a step under its top).
+    [[nodiscard]] bool isStep(const Face& wall, float stepHeight) const;
+    // A floor if its normal's z is at least `floorNormalZ`.
+    void addFace(std::span<const Vec3> points, Vec3 normal, std::size_t source, float floorNormalZ);
 };
 
 } // namespace mm6r::game

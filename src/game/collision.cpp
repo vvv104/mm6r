@@ -17,6 +17,10 @@ namespace {
 // Faces whose normal is within 45 degrees of up are floors, of down
 // ceilings; the rest are walls.
 constexpr float kFloorNormalZ = 0.7071f;
+// Indoors a face of a sector's floor list is a floor up to 60 degrees (read
+// from the exe: it takes the height of every face of the list, FUN_0045dd10,
+// and pulls the party down only on one steeper, FUN_00463a20).
+constexpr float kListedFloorNormalZ = 0.5f;
 
 // The side of a cell of the faces' grid, in map units.
 constexpr float kCell = 512.0f;
@@ -140,6 +144,14 @@ Collider Collider::outdoor(const data::OdmMap& map, const data::DecorationList& 
 Collider Collider::indoor(const data::BlvMap& map, std::span<const Vec3> vertices,
                           const data::DecorationList& kinds, std::span<const data::DlvMonster> monsters) {
     Collider collider;
+    std::vector<bool> listedFloor(map.faces.size(), false);
+    for (const auto& sector : map.sectors) {
+        for (const auto f : sector.floors) {
+            if (f < listedFloor.size()) {
+                listedFloor[f] = true;
+            }
+        }
+    }
     std::vector<Vec3> points;
     for (std::size_t f = 0; f < map.faces.size(); ++f) {
         const auto& face = map.faces[f];
@@ -152,7 +164,8 @@ Collider Collider::indoor(const data::BlvMap& map, std::span<const Vec3> vertice
                 points.push_back(vertices[id]);
             }
         }
-        collider.addFace(points, toVec3(face.normal), f);
+        collider.addFace(points, toVec3(face.normal), f,
+                         listedFloor[f] ? kListedFloorNormalZ : kFloorNormalZ);
     }
     addDecorations(collider, map.decorations, kinds);
     for (const auto& monster : monsters) {
@@ -167,10 +180,10 @@ Collider Collider::indoor(const data::BlvMap& map, std::span<const Vec3> vertice
 }
 
 void Collider::addFace(std::span<const Vec3> points, Vec3 normal) {
-    addFace(points, normal, kNoSource);
+    addFace(points, normal, kNoSource, kFloorNormalZ);
 }
 
-void Collider::addFace(std::span<const Vec3> points, Vec3 normal, std::size_t source) {
+void Collider::addFace(std::span<const Vec3> points, Vec3 normal, std::size_t source, float floorNormalZ) {
     const float length = glm::length(normal);
     if (points.size() < 3 || length <= 0.0f) {
         return;
@@ -185,7 +198,7 @@ void Collider::addFace(std::span<const Vec3> points, Vec3 normal, std::size_t so
         face.max = glm::max(face.max, point);
     }
     std::uint8_t which = kWalls;
-    if (face.normal.z >= kFloorNormalZ) {
+    if (face.normal.z >= floorNormalZ) {
         which = kFloors;
     } else if (face.normal.z <= -kFloorNormalZ) {
         which = kCeilings;
@@ -542,6 +555,31 @@ Vec3 Collider::slide(Vec3 feet, Vec3 move, float radius, float height) const {
     return feet;
 }
 
+bool Collider::isStep(const Face& wall, float stepHeight) const {
+    if (wall.max.z - wall.min.z > stepHeight) {
+        return false;
+    }
+    const Vec2 out{wall.normal.x, wall.normal.y};
+    if (glm::length(out) <= 0.0f) {
+        return false;
+    }
+    // The middle of its foot, and a little out in front of it.
+    constexpr float kFootGive = 0.5f;
+    constexpr float kInFront = 2.0f;
+    Vec3 foot{0.0f};
+    int count = 0;
+    for (const Vec3& point : wall.points) {
+        if (point.z <= wall.min.z + kFootGive) {
+            foot += point;
+            ++count;
+        }
+    }
+    foot /= static_cast<float>(count);
+    const Vec2 ahead = Vec2(foot.x, foot.y) + (glm::normalize(out) * kInFront);
+    const auto floor = floorUnder({ahead.x, ahead.y, wall.min.z}, wall.min.z + kFootGive);
+    return floor && *floor >= wall.max.z - stepHeight;
+}
+
 Vec3 Collider::pushOut(Vec3 feet, float radius, float height, float stepHeight, bool withMovers) const {
     // A few passes settle the party in corners where walls push it into each other.
     constexpr int kPasses = 3;
@@ -560,7 +598,7 @@ Vec3 Collider::pushOut(Vec3 feet, float radius, float height, float stepHeight, 
             const float top = feet.z + height;
             if (face.max.z <= bottom || face.min.z >= top || feet.x + radius < face.min.x ||
                 feet.x - radius > face.max.x || feet.y + radius < face.min.y ||
-                feet.y - radius > face.max.y) {
+                feet.y - radius > face.max.y || isStep(face, stepHeight)) {
                 continue;
             }
             Vec2 push{0.0f};

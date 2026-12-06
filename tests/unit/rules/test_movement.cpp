@@ -12,7 +12,7 @@ using mm6r::rules::parseMovement;
 TEST_CASE("parseMovement reads the movement of a rules file") {
     const auto movement = parseMovement(R"({"profile": "test", "movement": {
         "speed": 700, "runFactor": 2, "backFactor": 1, "strafeFactor": 0.5, "turnRateDegrees": 90, "eyeHeight": 150,
-        "gravity": 1000, "jumpSpeed": 400, "radius": 30, "height": 180, "stepHeight": 20,
+        "gravity": 1000, "jumpSpeed": 400, "radius": 30, "height": 180, "stepHeight": 20, "ceilingGive": 31,
         "steepRise": 512, "reach": 300, "fallHeight": 512, "fallDamagePercent": 10, "steepestClimbDegrees": 60,
         "runsAllWays": true, "followsSlopesDown": false}})",
                                         "test.json");
@@ -25,6 +25,7 @@ TEST_CASE("parseMovement reads the movement of a rules file") {
     CHECK(movement.value().radius == doctest::Approx(30.0f));
     CHECK(movement.value().height == doctest::Approx(180.0f));
     CHECK(movement.value().stepHeight == doctest::Approx(20.0f));
+    CHECK(movement.value().ceilingGive == doctest::Approx(31.0f));
     CHECK(movement.value().steepRise == doctest::Approx(512.0f));
     CHECK(movement.value().runFactor == doctest::Approx(2.0f));
     CHECK(movement.value().steepestClimb == doctest::Approx(std::numbers::pi_v<float> / 3.0f));

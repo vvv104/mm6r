@@ -91,14 +91,15 @@ float stepParty(PartyBody& body, const MotionInput& input, const rules::Movement
         const auto under = around.ground(from);
         return !under || !under->water;
     };
-    // Where the ceiling would not leave room for the party standing there.
+    // Where the ceiling would not leave room for the party standing there
+    // (but for the give of its rounded top, the exe's).
     const auto tooLow = [&] {
         if (!around.ceiling) {
             return false;
         }
         const auto ceiling = around.ceiling(at.position);
         const float feet = floor && body.onGround ? floor->height : at.position.z;
-        return ceiling && *ceiling < feet + movement.height;
+        return ceiling && *ceiling < feet + movement.height - movement.ceilingGive;
     };
     if (tooHigh || intoWater() || tooLow()) {
         at.position.x = from.x;
@@ -300,7 +301,9 @@ Surroundings indoorSurroundings(const Collider& collider, const rules::Movement&
             },
             .pushOut =
                 [&collider, &movement](Vec3 feet) {
-                    return collider.pushOut(feet, movement.radius, movement.height, movement.stepHeight);
+                    // A wall meets the exe's upper ball only as high as its middle.
+                    return collider.pushOut(feet, movement.radius, movement.height - movement.ceilingGive,
+                                            movement.stepHeight);
                 },
             .ceiling = [&collider](Vec3 feet) { return collider.ceilingAbove(feet, feet.z); },
             .blocked =

@@ -27,7 +27,7 @@ Result<Movement> parseMovement(std::string_view json, std::string_view source) {
     Movement result;
     float turnRateDegrees = 0.0f;
     float steepestClimbDegrees = 0.0f;
-    const std::array<std::pair<const char*, float*>, 16> fields{{
+    const std::array<std::pair<const char*, float*>, 17> fields{{
         {"speed", &result.speed},
         {"runFactor", &result.runFactor},
         {"backFactor", &result.backFactor},
@@ -39,6 +39,7 @@ Result<Movement> parseMovement(std::string_view json, std::string_view source) {
         {"radius", &result.radius},
         {"height", &result.height},
         {"stepHeight", &result.stepHeight},
+        {"ceilingGive", &result.ceilingGive},
         {"steepRise", &result.steepRise},
         {"reach", &result.reach},
         {"fallHeight", &result.fallHeight},

@@ -2875,6 +2875,38 @@ TEST_CASE("World sees the outdoor map about the party with every step") {
     CHECK(world.explored("outd3.odm") != nullptr);
 }
 
+TEST_CASE("World: the party walks up the 53-degree ramp of the Abandoned Temple through its door, and back" *
+          doctest::skip(!mm6r::test::hasData())) {
+    // Door 0 of d02: a sliding leaf in a frame from y 7462 to 7511, its sill
+    // 16 over the top of the ramp, 189 under the lintel.
+    const auto maps = mm6r::game::LodMapSource::open(*mm6r::test::dataPath());
+    REQUIRE(maps.ok());
+    const auto movement = mm6r::rules::loadRuleset(MM6R_RULES_DIR, "mm6").value().movement;
+    for (const float way : {1.0f, -1.0f}) {
+        World world(maps.value(), kTravel);
+        const Vec3 start(3328.0f, way > 0.0f ? 7162.0f : 7811.0f, way > 0.0f ? -940.0f : -890.0f);
+        REQUIRE(
+            world.enter("d02.blv", {.position = start, .yaw = way * std::numbers::pi_v<float> / 2.0f}).ok());
+        for (int i = 0; i < 30; ++i) {
+            REQUIRE(world.step({}, movement, 1.0f / 60.0f).ok());
+        }
+        const bool opened =
+            world.actNearest({.eye = world.party().position + Vec3(0.0f, 0.0f, movement.eyeHeight),
+                              .forward = {0.0f, way, 0.0f}},
+                             movement.reach);
+        CHECK(opened);
+        for (int i = 0; i < 300; ++i) { // the door opens
+            REQUIRE(world.step({}, movement, 1.0f / 60.0f).ok());
+        }
+        for (int i = 0; i < 150; ++i) {
+            REQUIRE(world.step({.forward = 1.0f}, movement, 1.0f / 60.0f).ok());
+        }
+        const Vec3 end = world.party().position;
+        CHECK(end.x == doctest::Approx(3328.0f).epsilon(0.01)); // not thrown aside
+        CHECK((way > 0.0f ? end.y > 7600.0f : end.y < 7300.0f));
+    }
+}
+
 TEST_CASE("World: indoors an outline is seen once one of its faces is on screen, of faces not invisible" *
           doctest::skip(!mm6r::test::hasData())) {
     const auto maps = mm6r::game::LodMapSource::open(*mm6r::test::dataPath());

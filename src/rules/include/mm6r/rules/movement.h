@@ -22,6 +22,10 @@ struct Movement {
     float radius = 0.0f;       // of the party's upright cylinder
     float height = 0.0f;       // of the cylinder
     float stepHeight = 0.0f;   // the highest rise walked up without a jump
+    // A ceiling stops the party walking under it only when lower than its
+    // top by more than this (the exe's: its body is two balls, a ceiling met
+    // by the upper above its centre, height - 32 + 1, rides over it).
+    float ceilingGive = 0.0f;
     // A triangle of terrain is steep when its corners differ by more than
     // this: the party slides along it, gravity pulling harder.
     float steepRise = 0.0f;

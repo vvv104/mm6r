@@ -1,9 +1,11 @@
+#include "mm6r/game/collision.h"
 #include "mm6r/game/party_motion.h"
 
 #include <doctest/doctest.h>
 #include <glm/geometric.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <numbers>
 #include <optional>
@@ -391,6 +393,43 @@ TEST_CASE("stepParty cannot walk into a passage lower than the party") {
         stepParty(walker, {.forward = 1.0f}, movement(), 0.02f, hall);
     }
     CHECK(walker.placement.position.x > 50.0f);
+}
+
+TEST_CASE("stepParty walks under a ceiling lower than its top by less than the give (the exe's upper ball)") {
+    // The doorway of the Abandoned Temple: 189 from the sill to the lintel, the party 192 tall.
+    auto rules = movement();
+    rules.ceilingGive = 31.0f;
+    Surroundings door = flat(0.0f);
+    door.ceiling = [](Vec3 p) { return std::optional<float>(p.x > 50.0f ? 189.0f : 1000.0f); };
+    PartyBody body;
+    for (int i = 0; i < 20; ++i) {
+        stepParty(body, {.forward = 1.0f}, rules, 0.02f, door);
+    }
+    CHECK(body.placement.position.x > 50.0f);
+    // Lower than its top less the give, it does not.
+    Surroundings tunnel = flat(0.0f);
+    tunnel.ceiling = [](Vec3 p) { return std::optional<float>(p.x > 50.0f ? 160.0f : 1000.0f); };
+    PartyBody stopped;
+    for (int i = 0; i < 20; ++i) {
+        stepParty(stopped, {.forward = 1.0f}, rules, 0.02f, tunnel);
+    }
+    CHECK(stopped.placement.position.x <= 50.0f);
+}
+
+TEST_CASE("indoorSurroundings: a wall over a doorway lower than the party by less than the give does not "
+          "hold it off") {
+    // The front of a lintel 189 over the floor, the party 192 tall: the exe's
+    // upper ball meets it only once its middle (192 - 31) is as high.
+    mm6r::game::Collider collider;
+    const std::array<Vec3, 4> lintel{
+        Vec3{-500.0f, 0.0f, 189.0f}, {500.0f, 0.0f, 189.0f}, {500.0f, 0.0f, 400.0f}, {-500.0f, 0.0f, 400.0f}};
+    collider.addFace(lintel, {0.0f, -1.0f, 0.0f});
+    auto rules = movement();
+    rules.ceilingGive = 31.0f;
+    const auto around = mm6r::game::indoorSurroundings(collider, rules);
+    CHECK(around.pushOut(Vec3(0.0f, -20.0f, 0.0f)).y == doctest::Approx(-20.0f));
+    // Lower than that, it does.
+    CHECK(around.pushOut(Vec3(0.0f, -20.0f, 40.0f)).y == doctest::Approx(-40.0f));
 }
 
 TEST_CASE("stepParty is pushed out of walls") {
