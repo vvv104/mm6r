@@ -3076,6 +3076,13 @@ bool InGame::handleBook(const platform::Event& event) {
             return true;
         }
     }
+    // The wheel zooms the map, as its buttons do: towards the user farther
+    // out (the user's rule).
+    if (m_bookPage == BookPage::Map && event.type == Type::MouseWheel && event.wheel.y != 0.0f) {
+        m_book->press(event.wheel.y > 0.0f ? BookWindow::MapButton::ZoomIn : BookWindow::MapButton::ZoomOut,
+                      mapPage());
+        return true;
+    }
     if (m_bookPage == BookPage::Map && event.type == Type::MouseDown &&
         event.button == platform::MouseButton::Left) {
         if (const auto button = m_book->mapButtonAt(m_pointer)) {
@@ -5655,8 +5662,9 @@ bool InGame::handleEvent(const platform::Event& event) {
         if (scrollCompanions(event)) {
             return true;
         }
-        // The wheel over the map zooms it, and so do + and - (the exe's).
-        if (event.type == Type::MouseWheel && m_minimap && m_minimap->contains(m_pointer)) {
+        // The wheel zooms the minimap wherever the pointer is (the user's
+        // rule; the exe's over the map only), and so do + and - (the exe's).
+        if (event.type == Type::MouseWheel && event.wheel.y != 0.0f && m_minimap) {
             m_minimap->zoom(event.wheel.y > 0.0f ? 1 : -1);
             return true;
         }

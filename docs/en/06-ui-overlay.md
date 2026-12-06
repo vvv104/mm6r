@@ -24,7 +24,7 @@ The world fills the screen; the original's marble frame is not drawn. Every elem
 | Spells on the party | Icons under the hirelings' windows on the right | A row of icons at the top centre; spells the view itself shows (Fly, Feather Fall) are also seen in the world, as now |
 | Message line | One line between the view and the portraits | Above the portraits: one line by default, expands into the log of events |
 | Hirelings | Two windows on the right, arrows when there are more | On the right edge, one under another, only those hired or travelling with the party by an event; four at a time, and only when there are more a scroll bar right of the faces (the thumb dragged, the wheel over the faces, a click on the track) |
-| Minimap | An arch at the top right, with − and + for the scale | A circle at the top right; the wheel over it changes the scale (buttons to come) |
+| Minimap | An arch at the top right, with − and + for the scale | A circle at the top right; the wheel anywhere changes the scale, towards the user farther out; with the book of the map open, the wheel zooms that map instead (the user's rule) |
 | Compass | A plate with the direction above the minimap | On the minimap's circle; clicking it switches the minimap between north up and turning with the party |
 | Time of day | The sky behind the minimap's arch | Not shown: the world shows it |
 | Food and gold | Under the buttons on the right | The top row: food at the left, gold at the right |
@@ -61,7 +61,7 @@ What the left button does on the main screen of the original (checked on the sam
 | Portrait, its bars and gem | Selects the character; on the selected one, opens the character's screen (stats, with buttons for skills, inventory, awards and exit) | Kept |
 | Message line | Nothing | Expands the log |
 | Compass and sky | Nothing | The compass switches how the minimap turns |
-| − and + | Change the minimap's scale | The wheel over the minimap for now |
+| − and + | Change the minimap's scale | The wheel, and the keys + and − |
 | Minimap | Nothing | Opens the book of the map |
 | Hirelings (empty), spells on the party, food and gold | Nothing | Kept |
 | Books | Quests; notes (with tabs by kind); the map of the area (with its own scale); the calendar (time, day, month, year, moon, location) | Kept, in the list of buttons |
