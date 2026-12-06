@@ -288,6 +288,9 @@ void teachForChecks(const CharacterRules& characters, const GuildRules& guilds, 
                     std::span<const int> spells) {
     constexpr int kLevel = 10;
     constexpr int kPoints = 100;
+    if (spells.empty()) {
+        return;
+    }
     character.skills.resize(std::max(character.skills.size(), characters.skills.size()));
     for (const int spell : spells) {
         const auto school = schoolOf(guilds, spell);

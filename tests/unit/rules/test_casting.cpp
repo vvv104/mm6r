@@ -272,3 +272,11 @@ TEST_CASE("casting: the fans of missiles, as many as the mastery gives") {
     CHECK_FALSE(mm6.casting.fans.at(8).targetPitch); // as the party looks
     CHECK(mm6.casting.fans.at(15).targetPitch);
 }
+
+TEST_CASE("casting: no spells taught for checks change nothing") {
+    const Mm6 mm6;
+    Character c;
+    mm6r::rules::teachForChecks(mm6.characters, mm6.guilds, c, {});
+    CHECK(c.spellPoints == 0);
+    CHECK(c.skills.empty());
+}

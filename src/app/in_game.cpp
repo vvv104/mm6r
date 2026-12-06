@@ -306,6 +306,7 @@ void InGame::setTicks(std::uint64_t ticks) {
 }
 
 void InGame::teachForChecks(std::span<const int> spells) {
+    m_learnForChecks.assign(spells.begin(), spells.end());
     for (auto& character : m_world.roster().characters) {
         rules::teachForChecks(m_characterRules, m_shops.guilds, character, spells);
     }
@@ -2249,6 +2250,8 @@ void InGame::makeParty(const rules::PartyCreation& party) {
         tables, [this](std::int32_t number) { return itemShape(rules::CharacterItem{.number = number}); });
     for (std::size_t i = 0; i < made.size(); ++i) {
         m_world.roster().characters[i] = made[i];
+        rules::teachForChecks(m_characterRules, m_shops.guilds, m_world.roster().characters[i],
+                              m_learnForChecks);
     }
 }
 

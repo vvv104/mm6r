@@ -127,7 +127,8 @@ struct SpellPower {
 
 // For checks (--learn): `character` knows `spells`, its skill in each one's
 // school at least 10 at Master, and has at least 100 spell points; whatever
-// its class allows. Spells of no school are passed over.
+// its class allows. Spells of no school are passed over; with none, nothing
+// changes.
 void teachForChecks(const CharacterRules& characters, const GuildRules& guilds, Character& character,
                     std::span<const int> spells);
 

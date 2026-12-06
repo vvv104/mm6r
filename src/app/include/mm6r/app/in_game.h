@@ -226,7 +226,8 @@ public:
     void setTitleLayout(TitleLayout layout) { m_titleLayout = std::move(layout); }
     // Sets the game's clock (--ticks, checks).
     void setTicks(std::uint64_t ticks);
-    // For checks (--learn): every character knows `spells` at Master.
+    // For checks (--learn): every character knows `spells` at Master, the
+    // party there now and one made later on the creation screen.
     void teachForChecks(std::span<const int> spells);
 
     // The content scale of the monitor (platform::Window::displayScale): the
@@ -676,6 +677,7 @@ private:
     // A stage of loading the fresh game's map; done when the loading screen has finished.
     core::Result<void> loadStart(float seconds);
     std::unique_ptr<CreationScreen> m_creation; // the creation screen, until the party is made
+    std::vector<int> m_learnForChecks;          // --learn: taught to every party made
     rules::PartyCreationRules m_creationRules;  // its faces, for the portraits
     std::optional<ui::Node> m_partyLayout;      // the party on the main screen (ui/layouts/party.json)
     std::optional<ui::Painter> m_partyPainter;
