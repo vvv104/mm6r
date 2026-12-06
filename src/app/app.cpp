@@ -56,6 +56,7 @@ struct Arguments {
     std::optional<std::array<int, 4>> at;         // x, y, z and yaw (2048 a turn) to stand at (checks)
     std::optional<std::uint64_t> ticks;           // the time to start at, as the saves count it (checks)
     int frames = 0;                               // with --shot: every frame from the start, so many (checks)
+    std::vector<int> learn;                       // spells every character knows at Master (checks)
     bool valid = true;
 };
 
@@ -106,6 +107,7 @@ Arguments parseArguments(int argc, char** argv) {
     constexpr std::string_view kAtOption = "--at=";
     constexpr std::string_view kTicksOption = "--ticks=";
     constexpr std::string_view kFramesOption = "--frames=";
+    constexpr std::string_view kLearnOption = "--learn=";
     Arguments result;
     for (const char* arg : std::span<char*>(argv, static_cast<std::size_t>(argc)).subspan(1)) {
         const std::string_view text(arg);
@@ -134,6 +136,18 @@ Arguments parseArguments(int argc, char** argv) {
                 std::from_chars(digits.data(), digits.data() + digits.size(), result.frames);
             result.valid = result.valid && error == std::errc{} && end == digits.data() + digits.size() &&
                            result.frames > 0;
+        } else if (text.starts_with(kLearnOption)) {
+            auto list = text.substr(kLearnOption.size());
+            result.valid = result.valid && !list.empty();
+            while (!list.empty()) {
+                const auto comma = list.find(',');
+                const auto part = list.substr(0, comma);
+                int spell = 0;
+                const auto [end, error] = std::from_chars(part.data(), part.data() + part.size(), spell);
+                result.valid = result.valid && error == std::errc{} && end == part.data() + part.size();
+                result.learn.push_back(spell);
+                list = comma == std::string_view::npos ? std::string_view() : list.substr(comma + 1);
+            }
         } else if (!result.gameDir && !text.starts_with("-")) {
             result.gameDir = std::filesystem::path(text);
         } else {
@@ -291,8 +305,8 @@ int run(int argc, char** argv) {
     };
     // A new game without options shows the screens before it first (the
     // options are for checks: they start at once).
-    const bool options =
-        !args.map.empty() || !args.press.empty() || !args.shot.empty() || args.at || args.ticks;
+    const bool options = !args.map.empty() || !args.press.empty() || !args.shot.empty() || args.at ||
+                         args.ticks || !args.learn.empty();
     std::optional<TitleLayout> title;
     if (args.party.empty() && !options) {
         const auto file = std::filesystem::path(MM6R_UI_DIR) / "title.json";
@@ -390,6 +404,9 @@ int run(int argc, char** argv) {
 
     if (args.ticks) {
         game.value()->setTicks(*args.ticks);
+    }
+    if (!args.learn.empty()) {
+        game.value()->teachForChecks(args.learn);
     }
     // F6 notes where the party is: a line of options to start there again,
     // added to mm6r-spot.txt beside the program (checks).

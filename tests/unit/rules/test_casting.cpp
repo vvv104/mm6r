@@ -92,6 +92,22 @@ TEST_CASE("casting: the rules read from the exe") {
     CHECK(r.recoveryLess.at(88) == 5);
 }
 
+TEST_CASE("casting: spells taught for checks, with their schools at Master") {
+    const Mm6 mm6;
+    Character c;
+    c.skills.resize(mm6.characters.skills.size());
+    const std::array spells{15, 92};
+    mm6r::rules::teachForChecks(mm6.characters, mm6.guilds, c, spells);
+    CHECK(c.spells.at(14) == 1);
+    CHECK(c.spells.at(91) == 1);
+    CHECK(c.spellPoints >= 100);
+    const auto sparks = mm6r::rules::spellPower(mm6.casting, mm6.characters, mm6.guilds, c, 15, {});
+    CHECK(sparks.mastery == Mastery::Master);
+    CHECK(sparks.level >= 10);
+    CHECK(mm6r::rules::spellPower(mm6.casting, mm6.characters, mm6.guilds, c, 92, {}).mastery ==
+          Mastery::Master);
+}
+
 TEST_CASE("casting: the level is the skill's, raised by items, artifacts and hirelings") {
     const Mm6 mm6;
     auto c = caster(mm6, "fire", 7, Mastery::Expert);

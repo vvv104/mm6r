@@ -284,6 +284,30 @@ Result<CastingRules> loadCasting(const std::filesystem::path& file, const Charac
     return parseCasting(text.value(), file.generic_string(), characters);
 }
 
+void teachForChecks(const CharacterRules& characters, const GuildRules& guilds, Character& character,
+                    std::span<const int> spells) {
+    constexpr int kLevel = 10;
+    constexpr int kPoints = 100;
+    character.skills.resize(std::max(character.skills.size(), characters.skills.size()));
+    for (const int spell : spells) {
+        const auto school = schoolOf(guilds, spell);
+        if (!school || spell < 1) {
+            continue;
+        }
+        const int skill = characters.skillIndex(guilds.schools.at(*school));
+        if (skill < 0) {
+            continue;
+        }
+        auto& level = character.skills.at(static_cast<std::size_t>(skill));
+        level.level = std::max(level.level, kLevel);
+        level.mastery = std::max(level.mastery, Mastery::Master);
+        const auto known = static_cast<std::size_t>(spell - 1);
+        character.spells.resize(std::max(character.spells.size(), known + 1));
+        character.spells.at(known) = 1;
+    }
+    character.spellPoints = std::max(character.spellPoints, kPoints);
+}
+
 SpellPower spellPower(const CastingRules& rules, const CharacterRules& characters, const GuildRules& guilds,
                       const Character& character, int spell, std::span<const std::uint32_t> professions) {
     const auto school = schoolOf(guilds, spell);

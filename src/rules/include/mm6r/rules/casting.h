@@ -125,6 +125,12 @@ struct SpellPower {
     Mastery mastery = Mastery::None;
 };
 
+// For checks (--learn): `character` knows `spells`, its skill in each one's
+// school at least 10 at Master, and has at least 100 spell points; whatever
+// its class allows. Spells of no school are passed over.
+void teachForChecks(const CharacterRules& characters, const GuildRules& guilds, Character& character,
+                    std::span<const int> spells);
+
 // The power `character` casts `spell` at, with the hirelings of
 // `professions`; mastery None if it has no skill in the spell's school.
 [[nodiscard]] SpellPower spellPower(const CastingRules& rules, const CharacterRules& characters,

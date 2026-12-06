@@ -305,6 +305,12 @@ void InGame::setTicks(std::uint64_t ticks) {
     m_world.clock().setTicks(ticks);
 }
 
+void InGame::teachForChecks(std::span<const int> spells) {
+    for (auto& character : m_world.roster().characters) {
+        rules::teachForChecks(m_characterRules, m_shops.guilds, character, spells);
+    }
+}
+
 void InGame::placeParty(Vec3 position, float yaw) {
     m_world.placeParty({.position = position, .yaw = yaw});
     m_previous = m_world.party();

@@ -226,6 +226,8 @@ public:
     void setTitleLayout(TitleLayout layout) { m_titleLayout = std::move(layout); }
     // Sets the game's clock (--ticks, checks).
     void setTicks(std::uint64_t ticks);
+    // For checks (--learn): every character knows `spells` at Master.
+    void teachForChecks(std::span<const int> spells);
 
     // The content scale of the monitor (platform::Window::displayScale): the
     // cross of free look is as big as the mouse pointer, whatever the window.
