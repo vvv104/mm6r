@@ -877,8 +877,9 @@ private:
     // A click on the page of spells (read from the exe): a spell known is
     // selected, the one selected cast (the book closed); the button of the
     // quick spell makes the one selected the quick spell, that of the attack
-    // spell (ours) the attack spell if it hurts monsters, each closing the
-    // book; either with none selected clears it (the user's rule).
+    // spell (ours) the attack spell if it hurts monsters, the book left open
+    // (seen in the original); either with none selected clears it (the
+    // user's rule).
     bool clickSpellPage();
     // After the selected character acted: the next is selected, or in the
     // turn-based mode its turn is taken.

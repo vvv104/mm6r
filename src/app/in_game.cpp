@@ -3548,10 +3548,9 @@ bool InGame::clickSpellPage() {
         playSound(rules::namedSound(m_soundRules, "error"));
         return true;
     }
+    // The book stays open, the spell still selected (seen in the original).
     assigned = *m_bookSpell;
-    m_bookOpen = false;
-    m_bookSpell.reset();
-    playSound(rules::namedSound(m_soundRules, "closeBook"));
+    playSound(rules::namedSound(m_soundRules, "button"));
     return true;
 }
 
