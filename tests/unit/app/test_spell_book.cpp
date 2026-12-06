@@ -18,6 +18,7 @@ TEST_CASE("the spellbook's layout: the exe's places of the spells of each school
     const auto& book = layout.value();
     REQUIRE(book.slots.size() == 9);
     REQUIRE(book.prefixes.size() == 9);
+    CHECK(book.schoolNames.size() == 9);
     // The first spell of fire at the top in the middle, right of the school's picture.
     CHECK(book.slots[0][0] == Vec2(198.0f, 32.0f));
     CHECK(book.emblem == Vec2(48.0f, 18.0f));

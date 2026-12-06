@@ -10,6 +10,7 @@
 #include "mm6r/ui/item_card.h"
 #include "mm6r/ui/label_info.h"
 
+#include <array>
 #include <cstdint>
 #include <map>
 #include <memory>
@@ -46,6 +47,29 @@ struct HealthBar {
 };
 [[nodiscard]] HealthBar healthBar(int health, int fullHealth);
 
+// What the card of a spell of the spellbook shows (06, read from the exe,
+// FUN_0040c580): its picture of the book, its name, its description, what it
+// does at each mastery (each by the word of the mastery), the name of its
+// school and the spell points it costs the character at the character's
+// mastery.
+struct SpellCard {
+    std::string picture; // <school>NNN, as in the book
+    std::string name;
+    std::string description;
+    std::array<std::string, 3> masteries; // the words: Normal, Expert, Master (GLOBAL.TXT)
+    std::array<std::string, 3> byMastery; // what it does at each
+    std::string school;
+    std::string costLabel; // "SP Cost" (GLOBAL.TXT)
+    int cost = 0;
+};
+
+// Where the card of a spell `height` high stands (the exe's pixels; read from
+// the exe, FUN_0040c580 and FUN_0040fae0): its left at 90, its top 30 below
+// the pointer at `mouseY` in the upper part of the screen (to 250), else at
+// 30; one that would leave the screen's 480 at the bottom 30 above the
+// pointer, not above the screen.
+[[nodiscard]] Vec2 spellCardPlace(float mouseY, float height) noexcept;
+
 // The window a right click held shows (06-ui-overlay.md): the original's
 // frame (its stone `parchment` in tiles, its corners and edges) of a size
 // placed by the pointer, kept on the screen, and what it says, laid out as
@@ -76,6 +100,9 @@ public:
                    std::optional<float> top = std::nullopt);
     // The card of a monster by the pointer, where the exe puts it.
     void drawMonster(render::Canvas& canvas, IVec2 viewport, Vec2 pointer, const MonsterCard& card);
+    // The card of a spell of the spellbook, where the exe puts it in its
+    // 640 x 480 in the middle of the screen's width.
+    void drawSpell(render::Canvas& canvas, IVec2 viewport, Vec2 pointer, const SpellCard& card);
     // A message scroll read, as the exe shows it: at the top left of its
     // 640 x 480, its name in the middle above its text, over leather.
     void drawScroll(render::Canvas& canvas, IVec2 viewport, std::string_view title, std::string_view text);
@@ -101,7 +128,9 @@ private:
     // The size of a window of `text`, `width` wide.
     [[nodiscard]] Vec2 textWindow(float width, std::string_view text) const;
 
-    const render::Texture* icon(const std::string& name);
+    // `keyIndex0`: palette index 0 left out whatever its flags say (the
+    // spellbook's pictures, as the exe draws them).
+    const render::Texture* icon(const std::string& name, bool keyIndex0 = false);
     // A sprite of sprites.lod in a palette (0: its own), mirrored or not.
     const render::Texture* sprite(const std::string& name, int palette);
     // The frame at `at` of `size` (the original's pixels) at `scale`.

@@ -520,6 +520,7 @@ private:
     std::optional<ui::CharacterCard> m_inspectedCharacter; // a portrait's
     std::optional<ui::LabelInfo> m_inspectedLabel;         // a label's of the character window
     std::optional<MonsterCard> m_inspectedMonster;         // a monster's in the world
+    std::optional<SpellCard> m_inspectedSpell;             // a spell's of the spellbook
     // The glimmers of the food and the gold (read from the exe): the food and
     // gold last seen, and where the apple's and the coins' middles are in
     // their pictures (0..1 of their size), by picture.

@@ -75,13 +75,24 @@ core::Result<SpellBookLayout> parseSpellBookLayout(std::string_view json, std::s
         out.nameLineLess.at(spell) = (*lineLess)[spell].get<float>();
     }
     const auto names = root.find("names");
+    const auto schoolNames = root.find("schoolNames");
+    if (schoolNames == root.end() || !schoolNames->is_array()) {
+        return core::makeError("schoolNames are required", std::string(source));
+    }
+    for (const auto& line : *schoolNames) {
+        if (!line.is_number_unsigned()) {
+            return core::makeError("a line of GLOBAL.TXT is required",
+                                   std::format("{}: schoolNames", source));
+        }
+        out.schoolNames.push_back(line.get<std::size_t>());
+    }
     const auto prefixes = root.find("prefixes");
     const auto texts = root.find("schoolTexts");
     const auto slots = root.find("slots");
     if (prefixes == root.end() || !prefixes->is_array() || texts == root.end() || !texts->is_array() ||
         slots == root.end() || !slots->is_array() || names == root.end() || !names->is_array() ||
         prefixes->size() != texts->size() || prefixes->size() != slots->size() ||
-        prefixes->size() != names->size()) {
+        prefixes->size() != names->size() || prefixes->size() != schoolNames->size()) {
         return core::makeError("prefixes, schoolTexts, slots and names, one for each school, are required",
                                std::string(source));
     }

@@ -2,7 +2,20 @@
 
 #include <doctest/doctest.h>
 
+using mm6r::Vec2;
 using mm6r::app::healthBar;
+using mm6r::app::spellCardPlace;
+
+TEST_CASE(
+    "the card of a spell stands under the pointer in the upper screen, else at the top, on the screen") {
+    CHECK(spellCardPlace(100.0f, 150.0f) == Vec2(90.0f, 130.0f));
+    CHECK(spellCardPlace(250.0f, 150.0f) == Vec2(90.0f, 280.0f));
+    CHECK(spellCardPlace(251.0f, 150.0f) == Vec2(90.0f, 30.0f));
+    // Too high to fit under the pointer: above it, not above the screen.
+    CHECK(spellCardPlace(240.0f, 300.0f) == Vec2(90.0f, 0.0f));
+    CHECK(spellCardPlace(200.0f, 260.0f) == Vec2(90.0f, 0.0f));
+    CHECK(spellCardPlace(100.0f, 400.0f) == Vec2(90.0f, 0.0f));
+}
 
 TEST_CASE("healthBar is as long as the full hit points, 25 to 200, filled as far as the hit points go") {
     const auto full = healthBar(80, 80);

@@ -2001,8 +2001,42 @@ void InGame::stepInspect(float seconds) {
     m_inspectedCharacter.reset();
     m_inspectedLabel.reset();
     m_inspectedMonster.reset();
+    m_inspectedSpell.reset();
     m_inspectedNote.clear();
     if (!m_inspecting) {
+        return;
+    }
+    // A spell known in the spellbook: its card (read from the exe).
+    if (m_bookOpen && m_book && m_bookPage == BookPage::Spells) {
+        const auto page = spellPage();
+        const auto slot = m_book->spellAt(m_pointer, page);
+        const auto perSchool = std::max(0, m_shops.guilds.spellsPerSchool);
+        const int number =
+            slot ? (static_cast<int>(page.school) * perSchool) + static_cast<int>(*slot) + 1 : 0;
+        const auto* spell = m_maps->spells().find(static_cast<std::uint32_t>(number));
+        if (spell != nullptr && page.school < m_spellBook.schoolNames.size()) {
+            // GLOBAL.TXT (read from the exe): Normal, Expert, Master; SP Cost.
+            constexpr std::array<std::size_t, 3> kMasteryTexts{431, 433, 432};
+            constexpr std::size_t kCostText = 522;
+            const auto& text = m_maps->text();
+            const auto& character = m_world.roster().characters.at(m_world.selected());
+            // The cost at the mastery of the character's skill, as Spells.txt has it.
+            const auto power = rules::spellPower(m_casting, m_characterRules, m_shops.guilds, character,
+                                                 number, hirelingProfessions());
+            const auto mastery = static_cast<std::size_t>(std::max(1, static_cast<int>(power.mastery))) - 1;
+            SpellCard card{.picture = m_spellBook.picture(page.school, *slot + 1),
+                           .name = spell->name,
+                           .description = spell->description,
+                           .masteries = {},
+                           .byMastery = spell->byMastery,
+                           .school = std::string(text.at(m_spellBook.schoolNames[page.school])),
+                           .costLabel = std::string(text.at(kCostText)),
+                           .cost = spell->cost.at(std::min<std::size_t>(mastery, 2))};
+            for (std::size_t i = 0; i < kMasteryTexts.size(); ++i) {
+                card.masteries.at(i) = std::string(text.at(kMasteryTexts.at(i)));
+            }
+            m_inspectedSpell = std::move(card);
+        }
         return;
     }
     // A label of the character window: what it tells (the exe's).
@@ -6624,6 +6658,8 @@ void InGame::draw(IVec2 viewport, IVec2 origin) {
             m_infoPopup->drawLabel(*m_canvas, viewport, m_pointer, *m_inspectedLabel);
         } else if (m_inspectedMonster) {
             m_infoPopup->drawMonster(*m_canvas, viewport, m_pointer, *m_inspectedMonster);
+        } else if (m_inspectedSpell) {
+            m_infoPopup->drawSpell(*m_canvas, viewport, m_pointer, *m_inspectedSpell);
         } else if (m_inspectedCard) {
             m_infoPopup->drawItem(*m_canvas, viewport, m_pointer, *m_inspectedCard);
         } else if (!m_inspectedNote.empty()) {

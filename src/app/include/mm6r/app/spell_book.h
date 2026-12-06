@@ -43,6 +43,7 @@ struct SpellBookLayout {
     std::array<float, kSpells> nameLineLess{};
     std::vector<std::string> prefixes;    // by school
     std::vector<std::size_t> schoolTexts; // by school
+    std::vector<std::size_t> schoolNames; // by school: GLOBAL.TXT's line of its name
 
     // The picture of spell `spell` (1 to 11; 0 the school's) of `school`.
     [[nodiscard]] std::string picture(std::size_t school, std::size_t spell) const;

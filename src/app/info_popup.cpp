@@ -457,13 +457,14 @@ void InfoPopup::drawMonster(render::Canvas& canvas, IVec2 viewport, Vec2 pointer
     }
 }
 
-const render::Texture* InfoPopup::icon(const std::string& name) {
-    auto found = m_icons.find(name);
+const render::Texture* InfoPopup::icon(const std::string& name, bool keyIndex0) {
+    const std::string key = keyIndex0 ? name + "#0" : name;
+    auto found = m_icons.find(key);
     if (found == m_icons.end()) {
-        auto image = m_catalog->icon(name);
+        auto image = m_catalog->icon(name, keyIndex0);
         found = m_icons
-                    .emplace(name, image ? render::Texture(image.value(), render::Texture::Filter::Point)
-                                         : render::Texture())
+                    .emplace(key, image ? render::Texture(image.value(), render::Texture::Filter::Point)
+                                        : render::Texture())
                     .first;
     }
     return found->second.valid() ? &found->second : nullptr;
@@ -544,6 +545,91 @@ float InfoPopup::write(render::Canvas& canvas, const Font& font, std::string_vie
         y += step;
     }
     return y - at.y;
+}
+
+Vec2 spellCardPlace(float mouseY, float height) noexcept {
+    constexpr float kLeft = 90.0f;
+    constexpr float kBelow = 30.0f;   // under the pointer, or above it
+    constexpr float kLowest = 250.0f; // the pointer below it: at the top
+    float y = mouseY <= kLowest ? mouseY + kBelow : kBelow;
+    if (y + height > kFrameHeight) {
+        y = std::max(0.0f, mouseY - height - kBelow);
+    }
+    return {kLeft, y};
+}
+
+void InfoPopup::drawSpell(render::Canvas& canvas, IVec2 viewport, Vec2 pointer, const SpellCard& card) {
+    // Read from the exe (FUN_0040c580): the text measured 328 wide, the card
+    // 460 wide and at least 150 high, 68 more than the text; the picture at
+    // 17, 17; the name (arrus) in the middle from 120 to 448, at 12; the text
+    // (smallnum) from 120, 44: the description, a line left empty, then each
+    // mastery's word, a colon 3 past the widest word, and what it does from
+    // 10 past it, its lines under that; the school (comic) in the middle from
+    // 12 to 108, at 75; "SP Cost" and the cost under it (comic) likewise, 28
+    // above the bottom.
+    constexpr float kMeasured = 328.0f;
+    constexpr float kWidth = 460.0f;
+    constexpr float kLeast = 150.0f;
+    constexpr float kAround = 68.0f;
+    constexpr float kPicture = 17.0f;
+    constexpr float kTextX = 120.0f;
+    constexpr float kNameRight = 448.0f;
+    constexpr float kNameTop = 12.0f;
+    constexpr float kBodyTop = 44.0f;
+    constexpr float kColon = 3.0f;
+    constexpr float kWhat = 10.0f;
+    constexpr float kSideX = 12.0f;
+    constexpr float kSideRight = 108.0f;
+    constexpr float kSchoolTop = 75.0f;
+    constexpr float kCostAbove = 28.0f;
+    const float scale = static_cast<float>(viewport.y) / kFrameHeight;
+    if (scale <= 0.0f) {
+        return;
+    }
+    const float step = static_cast<float>(m_notes.atlas.height() - kLineLess);
+    float widest = 0.0f;
+    for (const auto& word : card.masteries) {
+        widest = std::max(widest, m_notes.atlas.width(word, 1.0f));
+    }
+    const float whatX = widest + kWhat;
+    const float whatWidth = kMeasured - whatX;
+    float body = height(m_notes, card.description, kMeasured) + step;
+    for (const auto& what : card.byMastery) {
+        body += std::max(step, height(m_notes, what, whatWidth));
+    }
+    const float boxHeight = std::max(kLeast, kAround + body);
+    const float frameLeft = std::floor(((static_cast<float>(viewport.x) / scale) - kFrameWidth) / 2.0f);
+    const Vec2 at = Vec2(frameLeft, 0.0f) + spellCardPlace(pointer.y / scale, boxHeight);
+    drawFrame(canvas, at, {kWidth, boxHeight}, scale);
+    if (const auto* picture = icon(card.picture, /*keyIndex0=*/true)) {
+        const std::array quads{render::Canvas::Quad{
+            .position = {std::round((at.x + kPicture) * scale), std::round((at.y + kPicture) * scale)},
+            .size = Vec2(picture->size()) * scale}};
+        canvas.draw(*picture, quads);
+    }
+    const auto centred = [&](const Font& font, std::string_view text, float left, float right, float top,
+                             u32 ink) {
+        const float width = font.atlas.width(text, 1.0f);
+        write(canvas, font, text,
+              at + Vec2(left + std::max(0.0f, std::floor((right - left - width) / 2.0f)), top), right - left,
+              scale, ink);
+    };
+    centred(m_title, card.name, kTextX, kNameRight, kNameTop, kTitleInk);
+    float y =
+        kBodyTop +
+        write(canvas, m_notes, card.description, at + Vec2(kTextX, kBodyTop), kMeasured, scale, kTextInk) +
+        step;
+    for (std::size_t i = 0; i < card.masteries.size(); ++i) {
+        write(canvas, m_notes, card.masteries.at(i), at + Vec2(kTextX, y), kMeasured, scale, kTextInk);
+        write(canvas, m_notes, ":", at + Vec2(kTextX + widest + kColon, y), kMeasured, scale, kTextInk);
+        y += std::max(step, write(canvas, m_notes, card.byMastery.at(i), at + Vec2(kTextX + whatX, y),
+                                  whatWidth, scale, kTextInk));
+    }
+    centred(m_lines, card.school, kSideX, kSideRight, kSchoolTop, kTextInk);
+    const float costTop = boxHeight - static_cast<float>(m_lines.atlas.height()) - kCostAbove;
+    centred(m_lines, card.costLabel, kSideX, kSideRight, costTop, kTextInk);
+    centred(m_lines, std::to_string(card.cost), kSideX, kSideRight,
+            costTop + static_cast<float>(m_lines.atlas.height() - kLineLess), kTextInk);
 }
 
 void InfoPopup::drawItem(render::Canvas& canvas, IVec2 viewport, Vec2 pointer, const ui::ItemCard& card) {
