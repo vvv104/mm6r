@@ -273,6 +273,15 @@ TEST_CASE("casting: the fans of missiles, as many as the mastery gives") {
     CHECK(mm6.casting.fans.at(15).targetPitch);
 }
 
+TEST_CASE("casting: all the spells are those of the schools") {
+    const Mm6 mm6;
+    const auto spells = mm6r::rules::allSpells(mm6.guilds);
+    REQUIRE_FALSE(spells.empty());
+    CHECK(spells.front() == 1);
+    CHECK(spells.size() == mm6.guilds.schools.size() * static_cast<std::size_t>(mm6.guilds.spellsPerSchool));
+    CHECK(spells.back() == static_cast<int>(spells.size()));
+}
+
 TEST_CASE("casting: no spells taught for checks change nothing") {
     const Mm6 mm6;
     Character c;

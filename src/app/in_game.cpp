@@ -305,6 +305,10 @@ void InGame::setTicks(std::uint64_t ticks) {
     m_world.clock().setTicks(ticks);
 }
 
+std::vector<int> InGame::allSpells() const {
+    return rules::allSpells(m_shops.guilds);
+}
+
 void InGame::teachForChecks(std::span<const int> spells) {
     m_learnForChecks.assign(spells.begin(), spells.end());
     for (auto& character : m_world.roster().characters) {

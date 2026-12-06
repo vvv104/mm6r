@@ -284,6 +284,14 @@ Result<CastingRules> loadCasting(const std::filesystem::path& file, const Charac
     return parseCasting(text.value(), file.generic_string(), characters);
 }
 
+std::vector<int> allSpells(const GuildRules& guilds) {
+    std::vector<int> spells;
+    for (int spell = 1; schoolOf(guilds, spell); ++spell) {
+        spells.push_back(spell);
+    }
+    return spells;
+}
+
 void teachForChecks(const CharacterRules& characters, const GuildRules& guilds, Character& character,
                     std::span<const int> spells) {
     constexpr int kLevel = 10;

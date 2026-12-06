@@ -125,6 +125,9 @@ struct SpellPower {
     Mastery mastery = Mastery::None;
 };
 
+// Every spell of a school, by number (--learn=all).
+[[nodiscard]] std::vector<int> allSpells(const GuildRules& guilds);
+
 // For checks (--learn): `character` knows `spells`, its skill in each one's
 // school at least 10 at Master, and has at least 100 spell points; whatever
 // its class allows. Spells of no school are passed over; with none, nothing

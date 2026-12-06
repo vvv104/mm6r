@@ -229,6 +229,8 @@ public:
     // For checks (--learn): every character knows `spells` at Master, the
     // party there now and one made later on the creation screen.
     void teachForChecks(std::span<const int> spells);
+    // Every spell of a school (--learn=all).
+    [[nodiscard]] std::vector<int> allSpells() const;
 
     // The content scale of the monitor (platform::Window::displayScale): the
     // cross of free look is as big as the mouse pointer, whatever the window.

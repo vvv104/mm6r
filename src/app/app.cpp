@@ -57,6 +57,7 @@ struct Arguments {
     std::optional<std::uint64_t> ticks;           // the time to start at, as the saves count it (checks)
     int frames = 0;                               // with --shot: every frame from the start, so many (checks)
     std::vector<int> learn;                       // spells every character knows at Master (checks)
+    bool learnAll = false;                        // --learn=all: every spell of a school
     bool valid = true;
 };
 
@@ -139,6 +140,10 @@ Arguments parseArguments(int argc, char** argv) {
         } else if (text.starts_with(kLearnOption)) {
             auto list = text.substr(kLearnOption.size());
             result.valid = result.valid && !list.empty();
+            if (list == "all") {
+                result.learnAll = true;
+                list = {};
+            }
             while (!list.empty()) {
                 const auto comma = list.find(',');
                 const auto part = list.substr(0, comma);
@@ -406,8 +411,8 @@ int run(int argc, char** argv) {
     if (args.ticks) {
         game.value()->setTicks(*args.ticks);
     }
-    if (!args.learn.empty()) {
-        game.value()->teachForChecks(args.learn);
+    if (!args.learn.empty() || args.learnAll) {
+        game.value()->teachForChecks(args.learnAll ? game.value()->allSpells() : args.learn);
     }
     // F6 notes where the party is: a line of options to start there again,
     // added to mm6r-spot.txt beside the program (checks).
@@ -505,8 +510,8 @@ int run(int argc, char** argv) {
             if (title) {
                 game.value()->setTitleLayout(*title);
             }
-            if (!args.learn.empty()) {
-                game.value()->teachForChecks(args.learn);
+            if (!args.learn.empty() || args.learnAll) {
+                game.value()->teachForChecks(args.learnAll ? game.value()->allSpells() : args.learn);
             }
             continue;
         }
