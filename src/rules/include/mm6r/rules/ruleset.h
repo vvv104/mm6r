@@ -2,6 +2,7 @@
 
 #include "mm6r/core/result.h"
 #include "mm6r/rules/appraisal.h"
+#include "mm6r/rules/casting.h"
 #include "mm6r/rules/chests.h"
 #include "mm6r/rules/classes.h"
 #include "mm6r/rules/clock.h"
@@ -66,6 +67,7 @@ struct Ruleset {
     TurnRules turns;
     SoundRules sounds;
     CombatRules combat;
+    CastingRules casting;
     ObjectRules objects;
     TavernRules tavern;
     HirelingRules hirelings;

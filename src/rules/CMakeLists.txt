@@ -25,6 +25,7 @@ mm6r_add_module(rules
         appraisal.cpp
         chests.cpp
         harm.cpp
+        casting.cpp
         monster_card.cpp
         objects.cpp
         quick_reference.cpp

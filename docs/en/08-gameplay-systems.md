@@ -89,6 +89,12 @@
 - 9 schools, spells from `spells.txt`: SP cost, recovery time, effect by mastery (Basic/Expert/Master, in enhanced — Grandmaster).
 - Effects: projectiles (objects from `dobjlist.bin`), party buffs, character buffs, healing, conditions, teleport (Town Portal, Lloyd's Beacon), utility (Wizard Eye, Torch Light).
 - Each spell is an entry in the effects table + a small function in `src/game/spells/`.
+- Casting (M8, `rules/casting.h`, the `casting` object of the rules; read from the exe):
+  - the level of a school's spells is its skill's level, half as much again (rounded down) for a worn item, not broken, of the school's special ("of Fire Magic" and so on), half as much again of that for a worn artifact of the school (the amulet of the four elements; one ring for Spirit, Mind, Body; one for Light, Dark), then + 2, 3, 4 for each hireling of three professions; the mastery is the skill's alone;
+  - the spell points by mastery are those of Spells.txt (the exe has a table of its own, the same but for Static Charge at Expert, 2 for 1: a slip, Spells.txt kept, as GrayFace's patch does); the Dark spells cost nothing in the first minute of midnight, the Light ones in the first minute of noon;
+  - too few spell points: GLOBAL.TXT "Not enough spell points", nothing spent, no recovery; a cursed caster fails half the time: "Spell failed", the points spent, a recovery of 100;
+  - the recovery after a spell is the exe's table by spell and mastery (in the units of a blow's, × `combat.recoveryScale` to ticks; a longer recovery stays), less the level for Healing Touch, Create Food, Dispel Magic, less 5 × the level for Divine Intervention;
+  - the attack spell (the user's choice, after GrayFace's patch): beside the quick spell, the spellbook has a button that makes the spell the character casts instead of a blow; only spells that hurt monsters (`damaging`: the missiles and the strikes on an area) may be one, Stun, Slow, Charm and the like are cast from the book or as the quick spell; its button is GrayFace's picture GF-ASpell read from the player's `data/00 add.icons.lod` where the patch is installed, else the original's TABSPELL.
 
 ## Events and scripts
 

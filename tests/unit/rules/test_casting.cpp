@@ -1,0 +1,184 @@
+#include "mm6r/data/spell_table.h"
+#include "mm6r/data/tab_table.h"
+#include "mm6r/rules/casting.h"
+
+#include <doctest/doctest.h>
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <filesystem>
+#include <fstream>
+#include <ostream>
+#include <sstream>
+#include <string>
+#include <vector>
+
+using mm6r::rules::CastingRules;
+using mm6r::rules::CastStart;
+using mm6r::rules::Character;
+using mm6r::rules::CharacterItem;
+using mm6r::rules::CharacterRules;
+using mm6r::rules::EquipmentSlot;
+using mm6r::rules::GuildRules;
+using mm6r::rules::Mastery;
+using mm6r::rules::SpellPower;
+
+namespace {
+
+constexpr std::size_t kCursed = 0;
+constexpr float kScale = 2.1333333F;
+
+std::string mm6Text() {
+    std::ifstream file(std::filesystem::path(MM6R_RULES_DIR) / "mm6.json");
+    std::stringstream text;
+    text << file.rdbuf();
+    return text.str();
+}
+
+struct Mm6 {
+    std::string text = mm6Text();
+    CharacterRules characters = mm6r::rules::parseCharacterRules(text, "mm6.json").value();
+    GuildRules guilds = mm6r::rules::parseShopRules(text, "mm6.json").value().guilds;
+    CastingRules casting = mm6r::rules::parseCasting(text, "mm6.json", characters).value();
+};
+
+// A character with `level` of the skill `school` at `mastery`.
+Character caster(const Mm6& mm6, const char* school, int level, Mastery mastery) {
+    Character c;
+    c.skills.resize(mm6.characters.skills.size());
+    c.skills.at(static_cast<std::size_t>(mm6.characters.skillIndex(school))) = {.level = level,
+                                                                                .mastery = mastery};
+    return c;
+}
+
+void wear(Character& c, EquipmentSlot slot, CharacterItem item) {
+    c.items.push_back(item);
+    c.equipment.at(static_cast<std::size_t>(slot)) = static_cast<std::int32_t>(c.items.size());
+}
+
+mm6r::data::SpellTable spellTable() {
+    const auto table =
+        mm6r::data::TabTable::parse("\tFire Spells\r\n"
+                                    "6\t6\tFireball\tFire\tFireball\t8\t8\t8\tBoom.\ta\tb\tc\r\n"
+                                    "\tAir Spells\r\n"
+                                    "13\t2\tStatic Charge\tElec\tStatic\t2\t1\t0\tZap.\ta\tb\tc\r\n"
+                                    "\tLight Spells\r\n"
+                                    "80\t3\tDispel Magic\tnone\tDispel\t30\t30\t30\tGone.\ta\tb\tc\r\n"
+                                    "\tDark Spells\r\n"
+                                    "90\t2\tToxic Cloud\tPoison\tToxic\t30\t30\t30\tIck.\ta\tb\tc\r\n",
+                                    "Spells.txt");
+    REQUIRE(table.ok());
+    return mm6r::data::SpellTable::parse(table.value());
+}
+
+} // namespace
+
+TEST_CASE("casting: the rules read from the exe") {
+    const Mm6 mm6;
+    const auto& r = mm6.casting;
+    CHECK(r.schoolSpecials == std::vector<std::int32_t>{30, 26, 34, 29, 33, 32, 27, 31, 28});
+    REQUIRE(r.artifacts.size() == 3);
+    CHECK(r.artifacts[0].item == 414);
+    CHECK(r.artifacts[0].slots == std::vector<std::size_t>{9});
+    CHECK(r.artifacts[2].schools == std::vector<std::size_t>{7, 8});
+    CHECK(r.hirelings.at(19) == 4);
+    CHECK(r.failCondition == static_cast<int>(kCursed));
+    CHECK(r.failPercent == 50);
+    CHECK(r.failRecovery == 100);
+    REQUIRE(r.recovery.size() == 99);
+    CHECK(r.recovery[5] == std::array<int, 3>{110, 100, 90});      // Fireball
+    CHECK(r.recovery[54] == std::array<int, 3>{1000, 1000, 1000}); // Resurrection
+    CHECK(r.recoveryLess.at(88) == 5);
+}
+
+TEST_CASE("casting: the level is the skill's, raised by items, artifacts and hirelings") {
+    const Mm6 mm6;
+    auto c = caster(mm6, "fire", 7, Mastery::Expert);
+    const auto power = [&](std::vector<std::uint32_t> professions = {}) {
+        return mm6r::rules::spellPower(mm6.casting, mm6.characters, mm6.guilds, c, 6, professions);
+    };
+    CHECK(power().level == 7);
+    CHECK(power().mastery == Mastery::Expert);
+    // Another school's spell: no skill.
+    CHECK(mm6r::rules::spellPower(mm6.casting, mm6.characters, mm6.guilds, c, 13, {}).mastery ==
+          Mastery::None);
+    // A staff "of Fire Magic": 7 + 3; broken it gives nothing.
+    wear(c, EquipmentSlot::MainHand, {.number = 61, .special = 30});
+    CHECK(power().level == 10);
+    c.items.back().flags = mm6r::rules::kBroken;
+    CHECK(power().level == 7);
+    c.items.back().flags = 0;
+    // The amulet of the elements on 10: 15; a ring slot does not count.
+    wear(c, EquipmentSlot::Amulet, {.number = 414});
+    CHECK(power().level == 15);
+    // Hirelings add after: an apprentice and a spell master.
+    CHECK(power({17, 19}).level == 21);
+    CHECK(power({17, 19}).mastery == Mastery::Expert);
+    // The ring of the Light and Dark schools is no help to Fire.
+    auto d = caster(mm6, "fire", 4, Mastery::Basic);
+    wear(d, EquipmentSlot::Ring1, {.number = 412});
+    CHECK(mm6r::rules::spellPower(mm6.casting, mm6.characters, mm6.guilds, d, 6, {}).level == 4);
+}
+
+TEST_CASE("casting: the cost is Spells.txt's by mastery, nothing at the school's free hour") {
+    const Mm6 mm6;
+    const auto spells = spellTable();
+    const auto cost = [&](int spell, Mastery mastery, int hour, int minute) {
+        return mm6r::rules::spellCost(mm6.casting, mm6.guilds, spells, spell, mastery, hour, minute);
+    };
+    CHECK(cost(6, Mastery::Basic, 9, 30) == 8);
+    CHECK(cost(13, Mastery::Expert, 9, 30) == 1);
+    CHECK(cost(13, Mastery::Master, 9, 30) == 0);
+    // Dark at midnight, Light at noon, the whole first minute.
+    CHECK(cost(90, Mastery::Basic, 0, 0) == 0);
+    CHECK(cost(90, Mastery::Basic, 0, 1) == 30);
+    CHECK(cost(90, Mastery::Basic, 12, 0) == 30);
+    CHECK(cost(80, Mastery::Basic, 12, 0) == 0);
+    CHECK(cost(80, Mastery::Basic, 0, 0) == 30);
+    CHECK(cost(42, Mastery::Basic, 9, 30) == 0); // not in the table
+}
+
+TEST_CASE("casting: the recovery by mastery, less by level for some spells") {
+    const Mm6 mm6;
+    using mm6r::rules::spellRecovery;
+    CHECK(spellRecovery(mm6.casting, 6, {.level = 10, .mastery = Mastery::Basic}) == 110);
+    CHECK(spellRecovery(mm6.casting, 6, {.level = 10, .mastery = Mastery::Master}) == 90);
+    // Dispel Magic: 120 at Basic, less the level.
+    CHECK(spellRecovery(mm6.casting, 80, {.level = 10, .mastery = Mastery::Basic}) == 110);
+    // Divine Intervention: 300 less 5 × the level, to 0 at least.
+    CHECK(spellRecovery(mm6.casting, 88, {.level = 20, .mastery = Mastery::Master}) == 200);
+    CHECK(spellRecovery(mm6.casting, 88, {.level = 70, .mastery = Mastery::Master}) == 0);
+}
+
+TEST_CASE("casting: too few points, or a curse, stop a cast") {
+    const Mm6 mm6;
+    Character c;
+    c.spellPoints = 5;
+    const mm6r::rules::Random never = [](std::size_t) -> std::size_t { return 99; };
+    const mm6r::rules::Random always = [](std::size_t) -> std::size_t { return 0; };
+    CHECK(mm6r::rules::startCast(mm6.casting, c, 8, kScale, always) == CastStart::NoPoints);
+    CHECK(c.spellPoints == 5);
+    CHECK(mm6r::rules::startCast(mm6.casting, c, 4, kScale, always) == CastStart::Ready);
+    CHECK(c.spellPoints == 5); // spent by the spell, not here
+    c.conditions.at(kCursed) = 100;
+    CHECK(mm6r::rules::startCast(mm6.casting, c, 4, kScale, never) == CastStart::Ready);
+    CHECK(mm6r::rules::startCast(mm6.casting, c, 4, kScale, always) == CastStart::Failed);
+    CHECK(c.spellPoints == 1);
+    CHECK(c.recovery == 213);
+    // A longer recovery stays.
+    c.spellPoints = 5;
+    c.recovery = 500;
+    CHECK(mm6r::rules::startCast(mm6.casting, c, 4, kScale, always) == CastStart::Failed);
+    CHECK(c.recovery == 500);
+}
+
+TEST_CASE("casting: only the spells that hurt monsters may be the attack spell") {
+    const Mm6 mm6;
+    CHECK(mm6r::rules::damaging(mm6.casting, 6));        // Fireball
+    CHECK(mm6r::rules::damaging(mm6.casting, 7));        // Ring of Fire
+    CHECK_FALSE(mm6r::rules::damaging(mm6.casting, 34)); // Stun
+    CHECK_FALSE(mm6r::rules::damaging(mm6.casting, 81)); // Slow
+    CHECK_FALSE(mm6r::rules::damaging(mm6.casting, 47)); // Healing Touch
+    CHECK_FALSE(mm6r::rules::damaging(mm6.casting, 21)); // Fly
+}
