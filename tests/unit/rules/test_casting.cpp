@@ -348,12 +348,17 @@ TEST_CASE("casting: the cures, within their windows as the descriptions give the
     CHECK(mm6r::rules::mend(mm6.casting, 72, {.level = 2, .mastery = Mastery::Basic}, c, 50,
                             1000 + (6 * kPerMinute) - 1, kPerMinute, any));
     CHECK(c.conditions.at(6) == 0);
-    // Raise Dead at Expert, level 1: an hour; weak from then on.
+    // Raise Dead at Expert, level 1: an hour; weak from then on, alive with a
+    // hit point and awake.
     c.conditions.at(14) = 500;
+    c.conditions.at(13) = 400;
+    c.hitPoints = -80;
     const std::int64_t now = 500 + (59 * kPerMinute);
     CHECK(mm6r::rules::mend(mm6.casting, 53, {.level = 1, .mastery = Mastery::Expert}, c, 50, now, kPerMinute,
                             any));
     CHECK(c.conditions.at(14) == 0);
+    CHECK(c.conditions.at(13) == 0);
+    CHECK(c.hitPoints == 1);
     CHECK(c.conditions.at(1) == now);
     // Shared Life at Master, level 2: 6 more shared among those who can act.
     std::array party{Character{}, Character{}, Character{}};

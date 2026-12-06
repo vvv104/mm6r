@@ -164,6 +164,10 @@ struct CastingRules {
         std::array<int, 3> window{};
         bool party = false;
         bool weakens = false;
+        // Cured, its hit points come up to at least this and it comes to
+        // (seen in the original: the raised live on with few hit points;
+        // the exe's code leaves them, to die again); 0 leaves them.
+        int raisesTo = 0;
     };
     std::map<int, Cure> cures;
     std::size_t weak = 0;

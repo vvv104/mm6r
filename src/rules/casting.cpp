@@ -314,6 +314,7 @@ Result<CastingRules> parseCasting(std::string_view json, std::string_view source
         }
         cureEntry.party = cure.value("party", false);
         cureEntry.weakens = cure.value("weakens", false);
+        cureEntry.raisesTo = cure.value("raisesTo", 0);
         out.cures[spell] = cureEntry;
     }
     const auto weak = c.find("weakCondition");
@@ -677,6 +678,10 @@ bool mend(const CastingRules& rules, int spell, SpellPower power, Character& tar
         if (began != 0 && now - began < window) {
             began = 0;
             changed = true;
+            if (c.raisesTo > 0) {
+                target.hitPoints = std::max(target.hitPoints, c.raisesTo);
+                target.conditions.at(rules.comesTo) = 0;
+            }
         }
     }
     if (c.weakens) {
