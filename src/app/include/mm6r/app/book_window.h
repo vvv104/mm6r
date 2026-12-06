@@ -139,6 +139,11 @@ public:
 
     // A page of texts opens at its first page.
     void openText() noexcept { m_textPage = 0; }
+    // A tab of the book clicked shows its pressed picture, 3 pixels further
+    // out, for a moment (read from the exe: for one of its frames), so it
+    // jumps; `tick` counts the moment down.
+    void flash(TextButton button) noexcept;
+    void tick(float seconds) noexcept;
     // Draws the book with a page of texts: the entries in Autonote.FNT, each
     // followed by a bar (DIVBAR), as many as fit, the rest on the next pages.
     void drawText(render::Canvas& canvas, IVec2 viewport, const TextPage& page);
@@ -240,10 +245,11 @@ private:
 
     // The page of the map.
     struct Parts {
-        render::Texture frame;                 // MapBordr
-        std::array<render::Texture, 4> zoom;   // ZOOM+off, ZOOM+on, ZOOM-OFF, ZOOM-ON
-        std::array<render::Texture, 4> scroll; // tabNOff, tabSOff, tabWOff, tabEOff
-        std::array<render::Texture, 8> arrows; // MAPDIR1 ... MAPDIR8
+        render::Texture frame;                   // MapBordr
+        std::array<render::Texture, 4> zoom;     // ZOOM+off, ZOOM+on, ZOOM-OFF, ZOOM-ON
+        std::array<render::Texture, 4> scroll;   // tabNOff, tabSOff, tabWOff, tabEOff
+        std::array<render::Texture, 4> scrollOn; // tabNon, tabSon, tabWon, tabEon
+        std::array<render::Texture, 8> arrows;   // MAPDIR1 ... MAPDIR8
     };
     std::optional<Parts> m_parts;
     MapView m_view;
@@ -271,7 +277,11 @@ private:
         render::Texture bar;                   // DIVBAR
     };
     std::optional<TextParts> m_textParts;
-    std::size_t m_textPage = 0;                           // the page shown
+    std::size_t m_textPage = 0; // the page shown
+    // The tab flashing (a MapButton or a TextButton, by the page open) and
+    // for how long yet.
+    std::optional<std::size_t> m_flashing;
+    float m_flashSeconds = 0.0f;
     std::size_t m_textPages = 1;                          // how many there are, as last drawn
     std::array<std::pair<Vec2, Vec2>, 7> m_textButtons{}; // by TextButton; zero size: not drawn
 };

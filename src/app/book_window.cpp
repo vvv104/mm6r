@@ -60,6 +60,9 @@ constexpr float kEntryBelow = 24.0f;
 constexpr float kPageEnd = 314.0f + kCover;
 constexpr float kTabX = 410.0f;
 constexpr float kTabOut = 3.0f;
+// How long a tab clicked shows pressed (ours: the exe shows it for one of its
+// frames, which is too short to see at ours).
+constexpr float kFlashSeconds = 0.08f;
 constexpr std::array<float, 2> kTurnY{5.0f + kCover, 40.0f + kCover};
 constexpr float kCategoryY = 110.0f + kCover;
 constexpr float kCategoryStep = 35.0f;
@@ -570,6 +573,8 @@ void BookWindow::press(MapButton button, const MapPage& page) {
     }
     const int cells = page.rules->cells;
     const Vec2 party = gridPoint(page.party, *page.rules);
+    m_flashing = static_cast<std::size_t>(button);
+    m_flashSeconds = kFlashSeconds;
     switch (button) {
     case MapButton::ZoomIn:
         m_view.zoomBy(1, party, cells);
@@ -607,6 +612,7 @@ void BookWindow::drawMap(render::Canvas& canvas, IVec2 viewport, const MapPage& 
         parts.frame = load("MapBordr");
         parts.zoom = {load("ZOOM+off"), load("ZOOM+on"), load("ZOOM-OFF"), load("ZOOM-ON")};
         parts.scroll = {load("tabNOff"), load("tabSOff"), load("tabWOff"), load("tabEOff")};
+        parts.scrollOn = {load("tabNon"), load("tabSon"), load("tabWon"), load("tabEon")};
         for (std::size_t i = 0; i < parts.arrows.size(); ++i) {
             if (auto image = m_catalog->icon(std::format("MAPDIR{}", i + 1), true)) {
                 parts.arrows.at(i) = render::Texture(image.value(), render::Texture::Filter::Point);
@@ -743,17 +749,18 @@ void BookWindow::drawMap(render::Canvas& canvas, IVec2 viewport, const MapPage& 
         }
     }
     draw(parts.frame, kMapFrame);
+    // Each pressed picture 3 pixels further out than the other (read from the
+    // exe): the zooms' at their ends and flashing, the others' flashing.
     const bool nearest = m_view.zoom == MapView::kZooms - 1;
     const bool widest = m_view.zoom == 0;
-    const std::array<const render::Texture*, 6> buttons{&parts.zoom.at(nearest ? 1 : 0),
-                                                        &parts.zoom.at(widest ? 3 : 2),
-                                                        parts.scroll.data(),
-                                                        &parts.scroll[1],
-                                                        &parts.scroll[2],
-                                                        &parts.scroll[3]};
-    for (std::size_t i = 0; i < buttons.size(); ++i) {
-        draw(*buttons.at(i), kMapButtons.at(i));
-        m_buttons.at(i) = {m_position + (kMapButtons.at(i) * scale), Vec2(buttons.at(i)->size()) * scale};
+    for (std::size_t i = 0; i < m_buttons.size(); ++i) {
+        const bool flashing = m_flashing == i;
+        const bool on = flashing || (i == 0 && nearest) || (i == 1 && widest);
+        const render::Texture& off = i < 2 ? parts.zoom.at(2 * i) : parts.scroll.at(i - 2);
+        const render::Texture& pressed = i < 2 ? parts.zoom.at((2 * i) + 1) : parts.scrollOn.at(i - 2);
+        const render::Texture& shown = on && pressed.valid() ? pressed : off;
+        draw(shown, kMapButtons.at(i) - Vec2(on ? kTabOut : 0.0f, 0.0f));
+        m_buttons.at(i) = {m_position + (kMapButtons.at(i) * scale), Vec2(off.size()) * scale};
     }
     const float titleWidth = titleFont.width(page.title, textScale);
     const float titleHeight = static_cast<float>(titleFont.height()) * textScale;
@@ -798,6 +805,18 @@ std::optional<BookWindow::TextButton> BookWindow::textButtonAt(Vec2 point) const
         }
     }
     return std::nullopt;
+}
+
+void BookWindow::flash(TextButton button) noexcept {
+    m_flashing = static_cast<std::size_t>(button);
+    m_flashSeconds = kFlashSeconds;
+}
+
+void BookWindow::tick(float seconds) noexcept {
+    m_flashSeconds -= seconds;
+    if (m_flashSeconds <= 0.0f) {
+        m_flashing.reset();
+    }
 }
 
 bool BookWindow::turn(TextButton button) noexcept {
@@ -897,13 +916,16 @@ void BookWindow::drawText(render::Canvas& canvas, IVec2 viewport, const TextPage
         m_textButtons.at(static_cast<std::size_t>(button)) = {m_position + (at * scale),
                                                               Vec2(texture.size()) * scale};
     };
-    const bool last = m_textPage + 1 >= m_textPages;
-    const bool first = m_textPage == 0;
+    const auto flashing = [this](TextButton button) {
+        return m_flashing == static_cast<std::size_t>(button);
+    };
+    const bool last = m_textPage + 1 >= m_textPages || flashing(TextButton::Down);
+    const bool first = m_textPage == 0 || flashing(TextButton::Up);
     tab(parts.turn.at(last ? 1 : 0), TextButton::Down, {kTabX - (last ? kTabOut : 0.0f), kTurnY[0]});
     tab(parts.turn.at(first ? 3 : 2), TextButton::Up, {kTabX - (first ? kTabOut : 0.0f), kTurnY[1]});
     if (page.category) {
         for (std::size_t c = 0; c < kNoteCategories; ++c) {
-            const bool open = *page.category == c;
+            const bool open = *page.category == c || flashing(static_cast<TextButton>(c + 2));
             tab(parts.notes.at((2 * c) + (open ? 1 : 0)), static_cast<TextButton>(c + 2),
                 {kTabX - (open ? kTabOut : 0.0f), kCategoryY + (kCategoryStep * static_cast<float>(c))});
         }

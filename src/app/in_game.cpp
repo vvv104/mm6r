@@ -3098,12 +3098,17 @@ bool InGame::handleBook(const platform::Event& event) {
             // A page turned sounds as the book opening, a tab as a button
             // (read from the exe); no page to turn to, nothing (seen in the
             // original).
+            // The category open again, nothing but the tab's flash (read from
+            // the exe).
+            m_book->flash(*button);
             if (*button == Button::Down || *button == Button::Up) {
                 if (m_book->turn(*button)) {
                     playSound(rules::namedSound(m_soundRules, "openBook"));
                 }
-            } else {
-                m_noteCategory = static_cast<std::size_t>(*button) - static_cast<std::size_t>(Button::Potion);
+            } else if (const auto category =
+                           static_cast<std::size_t>(*button) - static_cast<std::size_t>(Button::Potion);
+                       category != m_noteCategory) {
+                m_noteCategory = category;
                 m_book->openText();
                 playSound(rules::namedSound(m_soundRules, "button"));
             }
@@ -6243,6 +6248,9 @@ core::Result<void> InGame::update(float seconds) {
     // The pointer on the clock: the time and the date, as the hint of anything.
     if (!inside && !windowOpen && !relativeMouse() && m_clockDial && m_clockDial->contains(m_pointer)) {
         m_hint = timeText(m_world.clock().date(), m_maps->text());
+    }
+    if (m_book) {
+        m_book->tick(seconds);
     }
     m_messageSeconds = std::max(0.0f, m_messageSeconds - seconds);
     m_happenedSeconds = std::max(0.0f, m_happenedSeconds - seconds);
