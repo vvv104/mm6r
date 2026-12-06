@@ -196,8 +196,8 @@ TEST_CASE("Controls: the left button acts once a press; the right casts nothing"
     CHECK(controls.takeAction());
     CHECK_FALSE(controls.takeAction());
     controls.handle(button(MouseButton::Right, true));
-    CHECK_FALSE(controls.takeCastCombat());    // the right button shows what is under it
-    CHECK_FALSE(controls.takeCastNonCombat()); // bound to nothing at first
+    CHECK_FALSE(controls.takeCastCombat(0.0f)); // the right button shows what is under it
+    CHECK_FALSE(controls.takeCastNonCombat());  // bound to nothing at first
     mm6r::app::ControlKeys keys;
     keys.castNonCombat = mm6r::app::Binding::ofButton(MouseButton::Middle);
     Controls bound(keys);
@@ -205,26 +205,38 @@ TEST_CASE("Controls: the left button acts once a press; the right casts nothing"
     CHECK(bound.takeCastNonCombat());
 }
 
-TEST_CASE("Controls: the attack and combat cast keys go on while held, another key pressed too") {
+TEST_CASE(
+    "Controls: the attack and combat cast keys go on while held, after a wait, another key pressed too") {
+    constexpr float kFrame = 1.0f / 60.0f;
     Controls controls;
     controls.handle(key(Key::F, true));
-    CHECK(controls.takeAttack());
-    CHECK(controls.takeAttack());       // held
+    CHECK(controls.takeAttack(kFrame));
+    // A press is one attack: held, it waits before it goes on.
+    for (float held = kFrame; held + kFrame < Controls::kHoldRepeat; held += kFrame) {
+        CHECK_FALSE(controls.takeAttack(kFrame));
+    }
+    CHECK(controls.takeAttack(Controls::kHoldRepeat));
+    CHECK(controls.takeAttack(kFrame)); // held on
     controls.handle(key(Key::W, true)); // walking on: the system's repeats of F stop, the attack does not
-    CHECK(controls.takeAttack());
+    CHECK(controls.takeAttack(kFrame));
     controls.handle(key(Key::F, false));
-    CHECK_FALSE(controls.takeAttack());
+    CHECK_FALSE(controls.takeAttack(Controls::kHoldRepeat));
     // A press let go before it was taken still counts once.
     controls.handle(key(Key::F, true));
     controls.handle(key(Key::F, false));
-    CHECK(controls.takeAttack());
-    CHECK_FALSE(controls.takeAttack());
+    CHECK(controls.takeAttack(kFrame));
+    CHECK_FALSE(controls.takeAttack(Controls::kHoldRepeat));
+    // Pressed again, it waits anew.
+    controls.handle(key(Key::F, true));
+    CHECK(controls.takeAttack(kFrame));
+    CHECK_FALSE(controls.takeAttack(kFrame));
     controls.handle(key(Key::C, true));
-    CHECK(controls.takeCastCombat());
+    CHECK(controls.takeCastCombat(kFrame));
+    CHECK_FALSE(controls.takeCastCombat(kFrame));
     controls.handle(key(Key::D, true));
-    CHECK(controls.takeCastCombat());
+    CHECK(controls.takeCastCombat(Controls::kHoldRepeat));
     controls.handle(key(Key::C, false));
-    CHECK_FALSE(controls.takeCastCombat());
+    CHECK_FALSE(controls.takeCastCombat(Controls::kHoldRepeat));
 }
 
 TEST_CASE("Controls: a held command lasts while any of its keys is down") {

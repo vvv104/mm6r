@@ -6,6 +6,7 @@
 #include <array>
 #include <format>
 #include <string>
+#include <tuple>
 #include <utility>
 
 namespace mm6r::app {
@@ -211,10 +212,14 @@ void Controls::handle(const platform::Event& event) {
     m_tilt.steps += (m_keys.lookUp.pressedBy(event) ? 1 : 0) - (m_keys.lookDown.pressedBy(event) ? 1 : 0);
     m_attack = m_attack || m_keys.attack.pressedBy(event);
     m_castCombat = m_castCombat || m_keys.castCombat.pressedBy(event);
-    for (const auto& [binding, downs] :
-         {std::pair{&m_keys.attack, &m_attackDown}, std::pair{&m_keys.castCombat, &m_castCombatDown}}) {
+    for (const auto& [binding, downs, held] :
+         {std::tuple{&m_keys.attack, &m_attackDown, &m_attackHeld},
+          std::tuple{&m_keys.castCombat, &m_castCombatDown, &m_castCombatHeld}}) {
         if (bool down = false; const auto input = binding->changedBy(event, down)) {
             downs->resize(binding->inputs.size());
+            if (down && !downs->at(*input)) {
+                *held = 0.0f;
+            }
             downs->at(*input) = down;
         }
     }
@@ -281,14 +286,27 @@ Controls::Tilt Controls::takeTilt() {
     return std::exchange(m_tilt, Tilt{});
 }
 
-bool Controls::takeAttack() {
-    const bool pressed = std::exchange(m_attack, false);
-    return pressed || std::ranges::any_of(m_attackDown, [](bool down) { return down; });
+namespace {
+
+// Whether a key pressed (`pressed`) or held (`downs`) for `held` seconds,
+// `seconds` more now, acts: at the press, then held kHoldRepeat on.
+bool pressedOrHeld(bool pressed, const std::vector<bool>& downs, float& held, float seconds) {
+    if (!std::ranges::any_of(downs, [](bool down) { return down; })) {
+        held = 0.0f;
+        return pressed;
+    }
+    held += seconds;
+    return pressed || held >= Controls::kHoldRepeat;
 }
 
-bool Controls::takeCastCombat() {
-    const bool pressed = std::exchange(m_castCombat, false);
-    return pressed || std::ranges::any_of(m_castCombatDown, [](bool down) { return down; });
+} // namespace
+
+bool Controls::takeAttack(float seconds) {
+    return pressedOrHeld(std::exchange(m_attack, false), m_attackDown, m_attackHeld, seconds);
+}
+
+bool Controls::takeCastCombat(float seconds) {
+    return pressedOrHeld(std::exchange(m_castCombat, false), m_castCombatDown, m_castCombatHeld, seconds);
 }
 
 bool Controls::takeCastNonCombat() {
