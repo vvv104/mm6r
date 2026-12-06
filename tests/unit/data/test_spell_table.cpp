@@ -50,6 +50,11 @@ TEST_CASE("data: Spells.txt has 99 spells, 11 a school" * doctest::skip(!mm6r::t
         CAPTURE(spell.number);
         CHECK(spell.inSchool == ((spell.number - 1) % 11) + 1);
         CHECK_FALSE(spell.name.empty());
+        // Its texts' quotes as the game shows them: none doubled.
+        CHECK(spell.description.find(R"("")") == std::string::npos);
+        for (const auto& what : spell.byMastery) {
+            CHECK(what.find(R"("")") == std::string::npos);
+        }
     }
     CHECK(spells.find(1)->name == "Torch Light");
     CHECK(spells.find(99)->name == "Dark Containment");

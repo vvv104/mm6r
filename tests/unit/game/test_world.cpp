@@ -317,6 +317,19 @@ TEST_CASE("World runs only what follows OnLoadMap as a map loads, the rest on a 
     CHECK(said(world) == std::vector<std::string>{"It won't budge"});
 }
 
+TEST_CASE("game: the spells' texts come with their quotes as the game shows them" *
+          doctest::skip(!mm6r::test::hasData())) {
+    const auto maps = mm6r::game::LodMapSource::open(*mm6r::test::dataPath());
+    REQUIRE(maps.ok());
+    for (const auto& spell : maps.value().spells().spells()) {
+        CAPTURE(spell.name);
+        for (const auto& what : spell.byMastery) {
+            CAPTURE(what);
+            CHECK(what.find(R"("")") == std::string::npos);
+        }
+    }
+}
+
 TEST_CASE("game: nothing is clicked as New Sorpigal loads" * doctest::skip(!mm6r::test::hasData())) {
     const auto maps = mm6r::game::LodMapSource::open(*mm6r::test::dataPath());
     REQUIRE(maps.ok());

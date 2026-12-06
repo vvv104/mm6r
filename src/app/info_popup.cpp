@@ -589,7 +589,7 @@ void InfoPopup::drawSpell(render::Canvas& canvas, IVec2 viewport, Vec2 pointer, 
     const float step = static_cast<float>(m_notes.atlas.height() - kLineLess);
     float widest = 0.0f;
     for (const auto& word : card.masteries) {
-        widest = std::max(widest, m_notes.atlas.width(word, 1.0f));
+        widest = std::max(widest, m_notes.atlas.edgeWidth(word, 1.0f)); // as the exe measures
     }
     const float whatX = widest + kWhat;
     const float whatWidth = kMeasured - whatX;
