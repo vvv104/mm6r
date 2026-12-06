@@ -322,7 +322,17 @@ InGame::start(const assets::AssetCatalog& catalog, const game::MapSource& maps,
     game->m_world.setTreasureLevels(
         [&catalog](std::string_view file) { return catalog.mapStats().treasureLevelOf(file); });
     game->m_minimap = std::make_unique<Minimap>(catalog, travel.edge);
-    game->m_clockDial = std::make_unique<ClockDial>(catalog);
+    {
+        // The engraving of the clock's face.
+        const auto file = std::filesystem::path(MM6R_UI_DIR) / "models" / "clock_strokes.json";
+        std::ifstream in(file, std::ios::binary);
+        const std::string text{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+        auto strokes = ui::parseClockStrokes(text, file.generic_string());
+        if (!strokes) {
+            return strokes.error();
+        }
+        game->m_clockDial = std::make_unique<ClockDial>(catalog, std::move(strokes).value());
+    }
     game->m_book = BookWindow::open(catalog);
     game->m_housePictures = std::move(housePictures);
     auto canvas = render::Canvas::create();
@@ -2808,7 +2818,7 @@ void InGame::drawClock(IVec2 viewport) {
          .month = std::string(m_maps->text().at(kFirstMonthText + static_cast<std::size_t>(date.month))),
          .year = date.year,
          .moon = moon != nullptr ? moon->picture : std::string()},
-        Vec2((kRadius + kMargin) * scale), kRadius * scale, scale);
+        Vec2((kRadius + kMargin) * scale), kRadius * scale);
 }
 
 void InGame::leaveRoom() {

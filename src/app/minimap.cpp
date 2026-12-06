@@ -22,7 +22,6 @@ constexpr std::size_t kFirstZoom = 1;
 constexpr int kPicture = 512;
 // The circle is cut at this many pixels whatever the zoom.
 constexpr int kCut = 256;
-constexpr std::string_view kRim = "map_ring.png";
 // Off the map: dark, until the maps around are shown (the edges of maps joined).
 constexpr core::Rgba8 kBeyond{.r = 12, .g = 14, .b = 22, .a = 255};
 
@@ -281,17 +280,6 @@ void Minimap::present(render::Canvas& canvas, float yaw, Vec2 centre, float radi
     const std::array<render::Canvas::Quad, 1> view{{{.position = corner, .size = Vec2(2.0f * radius)}}};
     canvas.draw(m_view, view);
 
-    // The rim, a picture of ours (ui/images), its outer edge the circle's.
-    if (!m_rimLoaded) {
-        if (auto picture = m_catalog->icon(kRim)) {
-            m_rim = render::Texture(picture.value(), render::Texture::Filter::Linear);
-        }
-        m_rimLoaded = true;
-    }
-    if (m_rim.valid()) {
-        canvas.draw(m_rim, view);
-    }
-
     // The party's arrow in the middle, `arrowPixel` screen pixels a pixel of it.
     if (!m_arrowsLoaded) {
         for (std::size_t i = 0; i < m_arrows.size(); ++i) {
@@ -309,6 +297,8 @@ void Minimap::present(render::Canvas& canvas, float yaw, Vec2 centre, float radi
             {{.position = {std::round(arrowAt.x), std::round(arrowAt.y)}, .size = arrowSize}}};
         canvas.draw(arrow, quad);
     }
+    // The glass over it all.
+    canvas.dome(view[0]);
 }
 
 } // namespace mm6r::app

@@ -1,7 +1,9 @@
 #include "mm6r/render/canvas.h"
 
+#include "mm6r/shaders/dome.h"
 #include "mm6r/shaders/gem.h"
 #include "mm6r/shaders/imgui.h"
+#include "mm6r/shaders/lacquer.h"
 #include "mm6r/shaders/tube.h"
 
 #include <bgfx/bgfx.h>
@@ -43,6 +45,8 @@ struct Canvas::State {
     bgfx::ProgramHandle program = BGFX_INVALID_HANDLE;
     bgfx::ProgramHandle gemProgram = BGFX_INVALID_HANDLE;
     bgfx::ProgramHandle tubeProgram = BGFX_INVALID_HANDLE;
+    bgfx::ProgramHandle domeProgram = BGFX_INVALID_HANDLE;
+    bgfx::ProgramHandle lacquerProgram = BGFX_INVALID_HANDLE;
     bgfx::UniformHandle sampler = BGFX_INVALID_HANDLE;
     bgfx::UniformHandle sceneSampler = BGFX_INVALID_HANDLE;
     bgfx::UniformHandle gemPlace = BGFX_INVALID_HANDLE;
@@ -56,6 +60,9 @@ struct Canvas::State {
     bgfx::UniformHandle tubeLiquid = BGFX_INVALID_HANDLE;
     bgfx::UniformHandle tubeShape = BGFX_INVALID_HANDLE;
     bgfx::UniformHandle tubeGlow = BGFX_INVALID_HANDLE;
+    bgfx::UniformHandle domeShape = BGFX_INVALID_HANDLE;
+    bgfx::UniformHandle lacquerPose = BGFX_INVALID_HANDLE;
+    bgfx::UniformHandle lacquerShape = BGFX_INVALID_HANDLE;
     bgfx::VertexLayout layout;
     Texture white; // 1x1, for fills
     IVec2 size{};  // of the frame this layer covers
@@ -80,7 +87,24 @@ Result<std::unique_ptr<Canvas>> Canvas::create() {
         bgfx::destroy(program.value());
         return tube.error();
     }
+    auto dome = loadProgram(shaders::kShader_vs_dome, shaders::kShader_fs_dome);
+    if (!dome) {
+        bgfx::destroy(tube.value());
+        bgfx::destroy(gem.value());
+        bgfx::destroy(program.value());
+        return dome.error();
+    }
+    auto lacquer = loadProgram(shaders::kShader_vs_lacquer, shaders::kShader_fs_lacquer);
+    if (!lacquer) {
+        bgfx::destroy(dome.value());
+        bgfx::destroy(tube.value());
+        bgfx::destroy(gem.value());
+        bgfx::destroy(program.value());
+        return lacquer.error();
+    }
     auto state = std::make_unique<State>();
+    state->lacquerProgram = lacquer.value();
+    state->domeProgram = dome.value();
     state->program = program.value();
     state->tubeProgram = tube.value();
     state->gemProgram = gem.value();
@@ -97,6 +121,9 @@ Result<std::unique_ptr<Canvas>> Canvas::create() {
     state->tubeLiquid = bgfx::createUniform("u_tubeLiquid", bgfx::UniformType::Vec4);
     state->tubeShape = bgfx::createUniform("u_tubeShape", bgfx::UniformType::Vec4);
     state->tubeGlow = bgfx::createUniform("u_tubeGlow", bgfx::UniformType::Vec4);
+    state->domeShape = bgfx::createUniform("u_domeShape", bgfx::UniformType::Vec4);
+    state->lacquerPose = bgfx::createUniform("u_lacquerPose", bgfx::UniformType::Vec4);
+    state->lacquerShape = bgfx::createUniform("u_lacquerShape", bgfx::UniformType::Vec4);
     state->layout.begin()
         .add(bgfx::Attrib::Position, 2, bgfx::AttribType::Float)
         .add(bgfx::Attrib::TexCoord0, 2, bgfx::AttribType::Float)
@@ -109,6 +136,9 @@ Result<std::unique_ptr<Canvas>> Canvas::create() {
 }
 
 Canvas::~Canvas() {
+    bgfx::destroy(m_state->lacquerShape);
+    bgfx::destroy(m_state->lacquerPose);
+    bgfx::destroy(m_state->domeShape);
     bgfx::destroy(m_state->tubeGlow);
     bgfx::destroy(m_state->tubeShape);
     bgfx::destroy(m_state->tubeLiquid);
@@ -122,6 +152,8 @@ Canvas::~Canvas() {
     bgfx::destroy(m_state->gemPlace);
     bgfx::destroy(m_state->sceneSampler);
     bgfx::destroy(m_state->sampler);
+    bgfx::destroy(m_state->lacquerProgram);
+    bgfx::destroy(m_state->domeProgram);
     bgfx::destroy(m_state->tubeProgram);
     bgfx::destroy(m_state->gemProgram);
     bgfx::destroy(m_state->program);
@@ -263,6 +295,48 @@ void Canvas::tube(const Texture& surface, const Quad& quad, float thickness, con
     bgfx::setVertexBuffer(0, &vertices);
     bgfx::setIndexBuffer(&indices);
     bgfx::submit(kCanvasView, m_state->tubeProgram);
+}
+
+void Canvas::dome(const Quad& quad, float height, float roundness) {
+    if (quad.size.x <= 0.0f) {
+        return;
+    }
+    bgfx::TransientVertexBuffer vertices;
+    bgfx::TransientIndexBuffer indices;
+    if (!fillQuads(m_state->layout, std::span<const Quad>(&quad, 1), 0xFFFFFFFFU, vertices, indices)) {
+        return; // out of transient memory this frame
+    }
+    const std::array<float, 4> shape{2.0f / quad.size.x, height, std::max(2.0f, roundness), 0.0f};
+    bgfx::setUniform(m_state->domeShape, shape.data());
+    bgfx::setState(BGFX_STATE_WRITE_RGB | BGFX_STATE_MSAA |
+                   BGFX_STATE_BLEND_FUNC(BGFX_STATE_BLEND_ONE, BGFX_STATE_BLEND_INV_SRC_ALPHA));
+    bgfx::setVertexBuffer(0, &vertices);
+    bgfx::setIndexBuffer(&indices);
+    bgfx::submit(kCanvasView, m_state->domeProgram);
+}
+
+void Canvas::lacquer(const Texture& cover, const Quad& quad, float angle, float shadow) {
+    if (!cover.valid() || quad.size.x <= 0.0f || quad.size.y <= 0.0f) {
+        return;
+    }
+    bgfx::TransientVertexBuffer vertices;
+    bgfx::TransientIndexBuffer indices;
+    if (!fillQuads(m_state->layout, std::span<const Quad>(&quad, 1), 0xFFFFFFFFU, vertices, indices)) {
+        return; // out of transient memory this frame
+    }
+    const std::array<float, 4> pose{std::cos(angle), std::sin(angle), shadow / quad.size.x,
+                                    shadow / quad.size.y};
+    constexpr float kSoftness = 0.9f; // of the offset
+    constexpr float kDarkness = 0.55f;
+    const std::array<float, 4> shape{kSoftness * shadow / quad.size.x, kDarkness, 0.0f, 0.0f};
+    bgfx::setUniform(m_state->lacquerPose, pose.data());
+    bgfx::setUniform(m_state->lacquerShape, shape.data());
+    bgfx::setState(BGFX_STATE_WRITE_RGB | BGFX_STATE_MSAA |
+                   BGFX_STATE_BLEND_FUNC(BGFX_STATE_BLEND_ONE, BGFX_STATE_BLEND_INV_SRC_ALPHA));
+    bgfx::setTexture(0, m_state->sampler, bgfx::TextureHandle{cover.handle()});
+    bgfx::setVertexBuffer(0, &vertices);
+    bgfx::setIndexBuffer(&indices);
+    bgfx::submit(kCanvasView, m_state->lacquerProgram);
 }
 
 } // namespace mm6r::render

@@ -83,6 +83,22 @@ public:
     // longer the way through it, a light line at its surface.
     void tube(const Texture& surface, const Quad& quad, float thickness, const Liquid& liquid);
 
+    // Draws a watch glass over the round face inscribed in `quad`: a dome
+    // whose side stands upright at its edge and rounds over smoothly into a
+    // flat top, `height` of its radius high, the larger `roundness` (2 and
+    // more) the nearer the edge it rounds; clear, reflecting a soft light
+    // from the top left (Fresnel) over what is drawn under it.
+    void dome(const Quad& quad, float height = 0.35f, float roundness = 4.0f);
+
+    // Draws a flat piece of sheet metal painted glossy black from its cover
+    // `cover` (a: the share of a pixel it covers) over the square `quad`,
+    // turned `angle` radians clockwise round its middle: the paint mirrors by
+    // Fresnel a bright sky, a dark horizon, a mid ground and a soft light
+    // from the top left as an eye above the square's middle sees them, the
+    // lights staying as it turns; it casts a soft shadow `shadow` pixels down
+    // and to the right.
+    void lacquer(const Texture& cover, const Quad& quad, float angle, float shadow);
+
 private:
     struct State;
     explicit Canvas(std::unique_ptr<State> state);

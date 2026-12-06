@@ -1,12 +1,12 @@
 #pragma once
 
 #include "mm6r/assets/asset_catalog.h"
-#include "mm6r/assets/made_series.h"
 #include "mm6r/core/image.h"
 #include "mm6r/core/types.h"
 #include "mm6r/data/font.h"
 #include "mm6r/render/canvas.h"
 #include "mm6r/render/texture.h"
+#include "mm6r/ui/clock_face.h"
 
 #include <map>
 #include <memory>
@@ -24,7 +24,8 @@ namespace mm6r::app {
 // for each of their 60 places) and kept. Needs `catalog` for its whole life.
 class ClockDial {
 public:
-    explicit ClockDial(const assets::AssetCatalog& catalog);
+    // `strokes`: the engraving of its face (ui/models/clock_strokes.json).
+    ClockDial(const assets::AssetCatalog& catalog, std::vector<ui::ClockStroke> strokes);
 
     // What it shows.
     struct Reading {
@@ -36,35 +37,23 @@ public:
         std::string moon; // the picture of the moon's phase (icons.lod); none: no moon
     };
 
-    // Draws it in a circle of `radius` pixels at `centre`; `scale` is screen
-    // pixels to the original's (for the rim).
-    void draw(render::Canvas& canvas, const Reading& reading, Vec2 centre, float radius, float scale);
+    // Draws it in a circle of `radius` pixels at `centre` under a watch glass
+    // (render::Canvas::dome).
+    void draw(render::Canvas& canvas, const Reading& reading, Vec2 centre, float radius);
     // Whether `point` (pixels) is in the circle as last drawn.
     [[nodiscard]] bool contains(Vec2 point) const noexcept;
 
 private:
     const render::Texture* made(const std::string& key, const auto& make);
     const render::Texture* text(const std::string& text, float height);
-    // A hand of the size shown: its pictures at the 60 places, made on another
-    // thread (then read from their files) and shown as they come.
-    struct Hand {
-        std::string key;
-        std::unique_ptr<assets::MadeSeries> series;
-        std::map<int, render::Texture> textures; // by the place
-        int shown = -1;                          // the place last shown
-    };
-    // The picture of a hand at `place` (of 60); until it is made, where the
-    // hand was last (none before its first): no frame waits for it.
-    const render::Texture* picture(Hand& hand, char kind, int place, u32 pixels, float length, float width);
 
     const assets::AssetCatalog* m_catalog;
-    std::optional<data::Font> m_script;                             // Book2.FNT
-    core::Image m_engraving;                                        // TIME_BG
+    std::vector<ui::ClockStroke> m_strokes;
+    core::Image m_hourHand;             // its silhouette (ui/images/clock_hand_hour.png)
+    core::Image m_minuteHand;           // its silhouette (ui/images/clock_hand_minute.png)
+    std::optional<data::Font> m_script; // Book2.FNT
+    core::Image m_engraving;            // TIME_BG
     std::map<std::string, render::Texture, std::less<>> m_textures; // by what they are and their size
-    Hand m_hourHand;
-    Hand m_minuteHand;
-    render::Texture m_bezel; // ui/images/clock_ring.png
-    bool m_bezelLoaded = false;
     Vec2 m_centre{0.0f};
     float m_radius = 0.0f;
 };

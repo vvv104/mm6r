@@ -2,10 +2,13 @@
 
 #include "mm6r/ui/shapes.h"
 
+#include <nlohmann/json.hpp>
+
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <format>
 #include <numbers>
 #include <string>
 #include <utility>
@@ -13,21 +16,55 @@
 
 namespace mm6r::ui {
 
+using core::makeError;
+using core::Result;
+
 namespace {
 
 constexpr float kPi = std::numbers::pi_v<float>;
 constexpr float kOpaque = 255.0f;
 
-// The medallion of the engraving the face is cut from (a design choice of
-// ours on the original's TIME_BG: its round ornament at the bottom right).
-constexpr float kMedallionX = 260.0f;
-constexpr float kMedallionY = 200.0f;
-constexpr float kMedallionR = 98.0f;
+// The medallion of the engraving (the original's TIME_BG, its ornament at
+// the bottom right), measured in it: the round disc in its middle, which lies
+// under the moon, this much wider than the moon; and the oval it is cut out
+// along, its edge fading over this share of it.
+constexpr float kDiscX = 257.0f;
+constexpr float kDiscY = 215.0f;
+constexpr float kDiscR = 40.0f;
+constexpr float kDiscOverMoon = 1.1f;
+constexpr float kMedallionX = 258.0f;
+constexpr float kMedallionY = 212.0f;
+constexpr float kMedallionRX = 96.0f;
+constexpr float kMedallionRY = 80.0f;
+constexpr float kMedallionFade = 0.12f;
+
+// The paper's grain (how far a grain of the engraving's pixel size strays
+// from the paper's colour, either way) and the strokes on it: how much darker
+// they are at their darkest, half their width (a share of the face's
+// radius), and the share of their length over which they taper at each end.
+constexpr float kGrain = 8.0f;
+constexpr float kStrokeDark = 35.0f;
+constexpr float kStrokeHalfWidth = 0.004f;
+constexpr float kStrokeTaper = 0.25f;
+
+// A number in [0, 1) made of `a` and `b`, the same each time.
+float hashed(std::uint32_t a, std::uint32_t b) {
+    std::uint32_t h = (a * 0x8DA6B343U) ^ (b * 0xD8163841U);
+    h ^= h >> 15U;
+    h *= 0x2C1B3C6DU;
+    h ^= h >> 12U;
+    return static_cast<float>(h & 0xFFFFFFU) / static_cast<float>(0x1000000U);
+}
 
 // The parchment's tint and the ink of the face.
 constexpr std::array<float, 3> kParchment{1.0f, 232.0f / 255.0f, 178.0f / 255.0f};
 constexpr core::Rgba8 kInk{.r = 78, .g = 46, .b = 20, .a = 255};
 constexpr core::Rgba8 kLines{.r = 90, .g = 62, .b = 34, .a = 255};
+
+// The hour numerals: how tall, and how far out their middles are (shares of
+// the face's radius).
+constexpr float kNumeralHeight = 0.15f;
+constexpr float kNumeralRadius = 0.77f;
 
 // The colour of `image` at (x, y) in its pixels, between its four nearest.
 std::array<float, 4> sampleAt(const core::Image& image, float x, float y) {
@@ -52,36 +89,6 @@ std::array<float, 4> sampleAt(const core::Image& image, float x, float y) {
     return out;
 }
 
-// `src` over `dst` with its top left at (x, y).
-void over(core::Image& dst, const core::Image& src, int x, int y) {
-    for (u32 sy = 0; sy < src.height(); ++sy) {
-        for (u32 sx = 0; sx < src.width(); ++sx) {
-            const int dx = x + static_cast<int>(sx);
-            const int dy = y + static_cast<int>(sy);
-            if (dx < 0 || dy < 0 || std::cmp_greater_equal(dx, dst.width()) ||
-                std::cmp_greater_equal(dy, dst.height())) {
-                continue;
-            }
-            const auto& s = src.at(sx, sy);
-            auto& d = dst.at(static_cast<u32>(dx), static_cast<u32>(dy));
-            const float a = static_cast<float>(s.a) / kOpaque;
-            const float da = static_cast<float>(d.a) / kOpaque;
-            const float out = a + (da * (1.0f - a));
-            if (out <= 0.0f) {
-                continue;
-            }
-            const auto mix = [&](u8 sc, u8 dc) {
-                return static_cast<u8>(std::lround(
-                    ((static_cast<float>(sc) * a) + (static_cast<float>(dc) * da * (1.0f - a))) / out));
-            };
-            d = {.r = mix(s.r, d.r),
-                 .g = mix(s.g, d.g),
-                 .b = mix(s.b, d.b),
-                 .a = static_cast<u8>(std::lround(out * kOpaque))};
-        }
-    }
-}
-
 // The share of the pixel (x, y) within `width` of the ring of radius `radius`
 // round (cx, cy), or of a mark along the radius at a multiple of `step`
 // radians from `from` to `to` of the radius: by 3 x 3 samples.
@@ -96,6 +103,77 @@ float coverage(float x, float y, float cx, float cy, const auto& inside) {
         }
     }
     return static_cast<float>(hits) / (kSub * kSub);
+}
+
+// The Roman numerals of the face, drawn as a clock's: in units of their
+// height (x to the right, y down from the top), each letter convex pieces
+// (corners in order) and its width; a thick stroke, a thin one and serifs.
+constexpr float kThick = 0.17f;
+constexpr float kThin = 0.07f;
+constexpr float kSerif = 0.07f; // how far a serif reaches past its stroke, and how tall it is
+constexpr float kGap = 0.06f;   // between letters
+
+struct Letter {
+    std::vector<std::vector<Vec2>> pieces;
+    float width = 0.0f;
+};
+
+// A stroke from (x0 at the top, x1 at the bottom), `width` across, with a
+// serif at its top and one at its bottom.
+void stroke(Letter& letter, float x0, float x1, float width) {
+    letter.pieces.push_back({Vec2(x0, 0.0f), Vec2(x0 + width, 0.0f), Vec2(x1 + width, 1.0f), Vec2(x1, 1.0f)});
+}
+
+void serifs(Letter& letter, float x0, float x1, bool top, bool bottom) {
+    if (top) {
+        letter.pieces.push_back({Vec2(x0 - kSerif, 0.0f), Vec2(x1 + kSerif, 0.0f), Vec2(x1 + kSerif, kSerif),
+                                 Vec2(x0 - kSerif, kSerif)});
+    }
+    if (bottom) {
+        letter.pieces.push_back({Vec2(x0 - kSerif, 1.0f - kSerif), Vec2(x1 + kSerif, 1.0f - kSerif),
+                                 Vec2(x1 + kSerif, 1.0f), Vec2(x0 - kSerif, 1.0f)});
+    }
+}
+
+Letter romanLetter(char c) {
+    Letter letter;
+    constexpr float kV = 0.62f; // the width of a V and an X
+    if (c == 'I') {
+        stroke(letter, kSerif, kSerif, kThick);
+        serifs(letter, kSerif, kSerif + kThick, true, true);
+        letter.width = kThick + (2.0f * kSerif);
+    } else if (c == 'V') {
+        const float mid = kV / 2.0f;
+        stroke(letter, kSerif, mid - (kThick / 2.0f), kThick);
+        stroke(letter, kV - kThin - kSerif, mid - (kThin / 2.0f), kThin);
+        serifs(letter, kSerif, kSerif + kThick, true, false);
+        serifs(letter, kV - kThin - kSerif, kV - kSerif, true, false);
+        letter.width = kV;
+    } else if (c == 'X') {
+        stroke(letter, kSerif, kV - kThick - kSerif, kThick);
+        stroke(letter, kV - kThin - kSerif, kSerif, kThin);
+        serifs(letter, kSerif, kSerif + kThick, true, false);
+        serifs(letter, kV - kThin - kSerif, kV - kSerif, true, false);
+        serifs(letter, kV - kThick - kSerif, kV - kSerif, false, true);
+        serifs(letter, kSerif, kSerif + kThin, false, true);
+        letter.width = kV;
+    }
+    return letter;
+}
+
+// Whether `point` is in the convex `piece`.
+bool inPiece(const std::vector<Vec2>& piece, Vec2 point) {
+    float sign = 0.0f;
+    for (std::size_t i = 0; i < piece.size(); ++i) {
+        const Vec2 a = piece[i];
+        const Vec2 b = piece[(i + 1) % piece.size()];
+        const float cross = ((b.x - a.x) * (point.y - a.y)) - ((b.y - a.y) * (point.x - a.x));
+        if (cross * sign < 0.0f) {
+            return false;
+        }
+        sign = cross != 0.0f ? cross : sign;
+    }
+    return true;
 }
 
 void tint(core::Rgba8& pixel, core::Rgba8 ink, float share) {
@@ -148,7 +226,110 @@ core::Image scriptText(const data::Font& font, std::string_view text, float heig
         }
         line = std::move(thick);
     }
-    // Scaled, each pixel the share of its 4 x 4 samples that fall on ink.
+    // The steps of its pixels smoothed: twice doubled by Scale2x (a pixel's
+    // quarter takes its neighbours' ink where two of them that meet agree and
+    // the other two do not), which turns a staircase into a slope and keeps
+    // the strokes as thick.
+    std::vector<u8> fine = line;
+    int fineWidth = lineWidth;
+    int fineHeight = lineHeight;
+    for (int pass = 0; pass < 2; ++pass) {
+        std::vector<u8> doubled(fine.size() * 4, 0);
+        const auto at = [&](int px, int py) -> u8 {
+            if (px < 0 || py < 0 || px >= fineWidth || py >= fineHeight) {
+                return 0; // past the line, no ink
+            }
+            return fine[(static_cast<std::size_t>(py) * static_cast<std::size_t>(fineWidth)) +
+                        static_cast<std::size_t>(px)];
+        };
+        const auto set = [&](int px, int py, u8 v) {
+            doubled[(static_cast<std::size_t>(py) * static_cast<std::size_t>(fineWidth) * 2) +
+                    static_cast<std::size_t>(px)] = v;
+        };
+        for (int py = 0; py < fineHeight; ++py) {
+            for (int px = 0; px < fineWidth; ++px) {
+                const u8 p = at(px, py);
+                const u8 a = at(px, py - 1);
+                const u8 b = at(px + 1, py);
+                const u8 c = at(px - 1, py);
+                const u8 d = at(px, py + 1);
+                set(2 * px, 2 * py, (c == a && c != d && a != b) ? a : p);
+                set((2 * px) + 1, 2 * py, (a == b && a != c && b != d) ? b : p);
+                set(2 * px, (2 * py) + 1, (d == c && d != b && c != a) ? c : p);
+                set((2 * px) + 1, (2 * py) + 1, (b == d && b != a && d != c) ? d : p);
+            }
+        }
+        fine = std::move(doubled);
+        fineWidth *= 2;
+        fineHeight *= 2;
+    }
+    const float fineScale = static_cast<float>(fineWidth) / static_cast<float>(lineWidth);
+    // Then blurred (a Gaussian about a pixel of the font wide): the level of
+    // half its ink is a smooth outline, without the waves the slopes of
+    // Scale2x leave where a stroke climbs slowly.
+    constexpr float kBlur = 0.9f; // of the font's pixels
+    const float sigma = kBlur * fineScale;
+    const int reach = static_cast<int>(std::ceil(3.0f * sigma));
+    std::vector<float> kernel(static_cast<std::size_t>((2 * reach) + 1));
+    float total = 0.0f;
+    for (int i = -reach; i <= reach; ++i) {
+        const float v = std::exp(-0.5f * static_cast<float>(i * i) / (sigma * sigma));
+        kernel[static_cast<std::size_t>(i + reach)] = v;
+        total += v;
+    }
+    for (auto& v : kernel) {
+        v /= total;
+    }
+    const int blurWidth = fineWidth + (2 * reach);
+    const int blurHeight = fineHeight + (2 * reach);
+    const auto index = [](int px, int py, int w) {
+        return (static_cast<std::size_t>(py) * static_cast<std::size_t>(w)) + static_cast<std::size_t>(px);
+    };
+    std::vector<float> across(static_cast<std::size_t>(blurWidth) * static_cast<std::size_t>(fineHeight),
+                              0.0f);
+    for (int py = 0; py < fineHeight; ++py) {
+        for (int px = 0; px < fineWidth; ++px) {
+            if (fine[index(px, py, fineWidth)] == 0) {
+                continue;
+            }
+            for (int i = 0; i <= 2 * reach; ++i) {
+                across[index(px + i, py, blurWidth)] += kernel[static_cast<std::size_t>(i)];
+            }
+        }
+    }
+    std::vector<float> blurred(static_cast<std::size_t>(blurWidth) * static_cast<std::size_t>(blurHeight),
+                               0.0f);
+    for (int py = 0; py < fineHeight; ++py) {
+        for (int px = 0; px < blurWidth; ++px) {
+            const float v = across[index(px, py, blurWidth)];
+            if (v == 0.0f) {
+                continue;
+            }
+            for (int i = 0; i <= 2 * reach; ++i) {
+                blurred[index(px, py + i, blurWidth)] += v * kernel[static_cast<std::size_t>(i)];
+            }
+        }
+    }
+    // Scaled, each pixel the share of its 4 x 4 samples that fall on ink:
+    // where the blurred ink, taken linearly between its pixels' centres, is
+    // at least half.
+    const auto inkAt = [&](float fx, float fy) {
+        const float cx = (fx * fineScale) - 0.5f + static_cast<float>(reach);
+        const float cy = (fy * fineScale) - 0.5f + static_cast<float>(reach);
+        const int x0 = static_cast<int>(std::floor(cx));
+        const int y0 = static_cast<int>(std::floor(cy));
+        const float tx = cx - static_cast<float>(x0);
+        const float ty = cy - static_cast<float>(y0);
+        const auto at = [&](int px, int py) {
+            if (px < 0 || py < 0 || px >= blurWidth || py >= blurHeight) {
+                return 0.0f;
+            }
+            return blurred[index(px, py, blurWidth)];
+        };
+        const float top = (at(x0, y0) * (1.0f - tx)) + (at(x0 + 1, y0) * tx);
+        const float bottom = (at(x0, y0 + 1) * (1.0f - tx)) + (at(x0 + 1, y0 + 1) * tx);
+        return (top * (1.0f - ty)) + (bottom * ty);
+    };
     const float k = height / static_cast<float>(lineHeight);
     const auto width = static_cast<u32>(std::max(1L, std::lround(static_cast<float>(lineWidth) * k)));
     const auto tall = static_cast<u32>(std::max(1L, std::lround(height)));
@@ -159,13 +340,9 @@ core::Image scriptText(const data::Font& font, std::string_view text, float heig
             int hits = 0;
             for (int sy = 0; sy < kSub; ++sy) {
                 for (int sx = 0; sx < kSub; ++sx) {
-                    const auto lx = static_cast<int>(
-                        (static_cast<float>(x2) + ((static_cast<float>(sx) + 0.5f) / kSub)) / k);
-                    const auto ly = static_cast<int>(
-                        (static_cast<float>(y) + ((static_cast<float>(sy) + 0.5f) / kSub)) / k);
-                    if (lx < lineWidth && ly < lineHeight &&
-                        line[(static_cast<std::size_t>(ly) * static_cast<std::size_t>(lineWidth)) +
-                             static_cast<std::size_t>(lx)] != 0) {
+                    const float lx = (static_cast<float>(x2) + ((static_cast<float>(sx) + 0.5f) / kSub)) / k;
+                    const float ly = (static_cast<float>(y) + ((static_cast<float>(sy) + 0.5f) / kSub)) / k;
+                    if (inkAt(lx, ly) >= 0.5f) {
                         ++hits;
                     }
                 }
@@ -195,15 +372,126 @@ core::Image circleCut(const core::Image& picture, u32 size) {
     return out;
 }
 
-core::Image clockFace(const core::Image& engraving, const data::Font& script, u32 size) {
-    // The medallion stretched over the face, softened and tinted as paper.
+Result<std::vector<ClockStroke>> parseClockStrokes(std::string_view text, std::string_view name) {
+    const auto root = nlohmann::json::parse(text, nullptr, /*allow_exceptions=*/false);
+    if (!root.is_object() || !root.contains("strokes") || !root["strokes"].is_array()) {
+        return makeError(std::format("{}: an object with an array of strokes is required", name));
+    }
+    std::vector<ClockStroke> strokes;
+    const auto& list = root["strokes"];
+    for (std::size_t i = 0; i < list.size(); ++i) {
+        const auto& item = list[i];
+        std::array<float, 4> v{};
+        bool good = item.is_array() && item.size() == v.size();
+        for (std::size_t j = 0; good && j < v.size(); ++j) {
+            good = item[j].is_number() && std::abs(item[j].get<float>()) <= 1.0f;
+            v[j] = good ? item[j].get<float>() : 0.0f;
+        }
+        constexpr float kShortest = 0.01f;
+        if (!good || std::hypot(v[2] - v[0], v[3] - v[1]) < kShortest) {
+            return makeError(std::format("{}: strokes.{}: [x0, y0, x1, y1] within the face, of some length, "
+                                         "is required",
+                                         name, i));
+        }
+        strokes.push_back({.from = Vec2(v[0], v[1]), .to = Vec2(v[2], v[3])});
+    }
+    return strokes;
+}
+
+std::string romanNumeral(int value) {
+    static constexpr std::array<std::pair<int, std::string_view>, 13> kDigits{{{1000, "M"},
+                                                                               {900, "CM"},
+                                                                               {500, "D"},
+                                                                               {400, "CD"},
+                                                                               {100, "C"},
+                                                                               {90, "XC"},
+                                                                               {50, "L"},
+                                                                               {40, "XL"},
+                                                                               {10, "X"},
+                                                                               {9, "IX"},
+                                                                               {5, "V"},
+                                                                               {4, "IV"},
+                                                                               {1, "I"}}};
+    std::string out;
+    for (const auto& [amount, digits] : kDigits) {
+        while (value >= amount) {
+            out += digits;
+            value -= amount;
+        }
+    }
+    return out;
+}
+
+core::Image clockFace(const core::Image& engraving, const std::vector<ClockStroke>& strokes, u32 size) {
+    // Paper of the engraving's mean colour with a grain of its pixel size,
+    // the strokes engraved on it, the medallion cut out over it with its disc
+    // under the moon; softened and tinted as paper.
     core::Image face(size, size);
-    const float k = (2.0f * kMedallionR) / static_cast<float>(size);
+    const float half = static_cast<float>(size) / 2.0f;
+    const float k = kDiscR / (kClockMoonRadius * kDiscOverMoon * half); // its pixels to the face's
+    const float moonY = half - (kClockMoonAbove * half);
+    std::array<float, 3> mean{};
+    for (const auto& pixel : engraving.pixels()) {
+        mean[0] += pixel.r;
+        mean[1] += pixel.g;
+        mean[2] += pixel.b;
+    }
+    const auto count = static_cast<float>(std::max<std::size_t>(1, engraving.pixels().size()));
+    for (auto& channel : mean) {
+        channel /= count;
+    }
+    // How dark the strokes make each pixel (0 to 1).
+    std::vector<float> ink(static_cast<std::size_t>(size) * size, 0.0f);
+    const float halfWidth = kStrokeHalfWidth * half;
+    for (std::size_t i = 0; i < strokes.size(); ++i) {
+        const Vec2 from = (strokes[i].from + 1.0f) * half;
+        const Vec2 to = (strokes[i].to + 1.0f) * half;
+        const float length = std::hypot(to.x - from.x, to.y - from.y);
+        const Vec2 along = (to - from) / length;
+        const float strength = 0.6f + (0.4f * hashed(static_cast<std::uint32_t>(i), 7U));
+        const auto first = [&](float a, float b) {
+            return std::clamp(static_cast<int>(std::floor(std::min(a, b) - halfWidth)) - 1, 0,
+                              static_cast<int>(size));
+        };
+        const auto last = [&](float a, float b) {
+            return std::clamp(static_cast<int>(std::ceil(std::max(a, b) + halfWidth)) + 1, 0,
+                              static_cast<int>(size));
+        };
+        for (int y = first(from.y, to.y); y < last(from.y, to.y); ++y) {
+            for (int x = first(from.x, to.x); x < last(from.x, to.x); ++x) {
+                const float px = static_cast<float>(x) + 0.5f - from.x;
+                const float py = static_cast<float>(y) + 0.5f - from.y;
+                const float t = (px * along.x) + (py * along.y);
+                if (t < 0.0f || t > length) {
+                    continue;
+                }
+                const float off = std::abs((-px * along.y) + (py * along.x));
+                const float end = std::min(t, length - t) / (kStrokeTaper * length);
+                const float width = halfWidth * std::min(1.0f, end);
+                const float cover = std::clamp(1.0f - (off - width), 0.0f, 1.0f);
+                auto& dark = ink[(static_cast<std::size_t>(y) * size) + static_cast<std::size_t>(x)];
+                dark = std::max(dark, cover * strength);
+            }
+        }
+    }
     for (u32 y = 0; y < size; ++y) {
         for (u32 x = 0; x < size; ++x) {
-            const auto c =
-                sampleAt(engraving, kMedallionX - kMedallionR + ((static_cast<float>(x) + 0.5f) * k),
-                         kMedallionY - kMedallionR + ((static_cast<float>(y) + 0.5f) * k));
+            const float ex = kDiscX + ((static_cast<float>(x) + 0.5f - half) * k);
+            const float ey = kDiscY + ((static_cast<float>(y) + 0.5f - moonY) * k);
+            const float grain =
+                kGrain * ((2.0f * hashed(static_cast<std::uint32_t>(std::floor(ex) + 4096.0f),
+                                         static_cast<std::uint32_t>(std::floor(ey) + 4096.0f))) -
+                          1.0f);
+            const float dark = kStrokeDark * ink[(static_cast<std::size_t>(y) * size) + x];
+            const float oval =
+                std::hypot((ex - kMedallionX) / kMedallionRX, (ey - kMedallionY) / kMedallionRY);
+            const float medallion = std::clamp((1.0f - oval) / kMedallionFade, 0.0f, 1.0f);
+            const auto picture = sampleAt(engraving, ex, ey);
+            std::array<float, 3> c{};
+            for (std::size_t i = 0; i < 3; ++i) {
+                const float paper = mean[i] + grain - dark;
+                c[i] = paper + ((picture[i] - paper) * medallion);
+            }
             const auto paper = [&](float v, float t) {
                 constexpr float kContrast = 0.75f;
                 constexpr float kBright = 1.12f;
@@ -240,261 +528,113 @@ core::Image clockFace(const core::Image& engraving, const data::Font& script, u3
             }
         }
     }
-    // The hours in the script, upright.
+    // The hours in Roman numerals as a clock's, their feet towards the middle.
+    const float tall = r * kNumeralHeight;
     for (int h = 1; h <= 12; ++h) {
-        const auto text = scriptText(script, std::to_string(h), r * 0.2f, kInk);
+        std::vector<std::pair<Letter, float>> letters; // each and where it starts
+        float width = 0.0f;
+        for (const char c : romanNumeral(h)) {
+            auto letter = romanLetter(c);
+            const float w = letter.width;
+            letters.emplace_back(std::move(letter), width);
+            width += w + kGap;
+        }
+        width -= kGap;
         const float angle = static_cast<float>(h) * kPi / 6.0f;
-        const float cx = r + (std::sin(angle) * r * 0.79f);
-        const float cy = r - (std::cos(angle) * r * 0.79f);
-        over(face, text, static_cast<int>(std::lround(cx - (static_cast<float>(text.width()) / 2.0f))),
-             static_cast<int>(std::lround(cy - (static_cast<float>(text.height()) / 2.0f))));
+        const float along = std::sin(angle);
+        const float up = -std::cos(angle);
+        const float cx = r + (along * r * kNumeralRadius);
+        const float cy = r + (up * r * kNumeralRadius);
+        const float reach = (std::hypot(width, 1.0f) * tall / 2.0f) + 2.0f;
+        const auto box = [&](float c) {
+            return std::pair{std::clamp(static_cast<int>(std::floor(c - reach)), 0, static_cast<int>(size)),
+                             std::clamp(static_cast<int>(std::ceil(c + reach)), 0, static_cast<int>(size))};
+        };
+        const auto [left, right] = box(cx);
+        const auto [top, bottom] = box(cy);
+        for (int y = top; y < bottom; ++y) {
+            for (int x = left; x < right; ++x) {
+                const float share =
+                    coverage(static_cast<float>(x), static_cast<float>(y), cx, cy, [&](float px, float py) {
+                        // Into the numeral's own units: its x along the
+                        // rim, its y from its top (outwards) down.
+                        const float lx = ((px * -up) + (py * along)) / tall;
+                        const float ly = ((px * along) + (py * up)) / -tall;
+                        const Vec2 at(lx + (width / 2.0f), ly + 0.5f);
+                        for (const auto& [letter, from] : letters) {
+                            for (const auto& piece : letter.pieces) {
+                                if (inPiece(piece, at - Vec2(from, 0.0f))) {
+                                    return true;
+                                }
+                            }
+                        }
+                        return false;
+                    });
+                if (share > 0.0f) {
+                    tint(face.at(static_cast<u32>(x), static_cast<u32>(y)), kInk, share);
+                }
+            }
+        }
     }
     return face;
 }
 
-core::Image silverHand(u32 size, float angle, float length, float width) {
-    // Worked out at twice the size, then halved.
-    constexpr int kFine = 2;
-    const int n = static_cast<int>(size) * kFine;
-    const float c = static_cast<float>(n) / 2.0f;
-    const float len = length * kFine;
-    const float w = width * kFine;
-    const float dirX = std::sin(angle);
-    const float dirY = -std::cos(angle);
-    // Whether the point (along u, across v) of the hand is in it.
-    const float pomme = len * 0.66f;
-    const float pommeR = w * 2.4f;
-    const float tail = len * 0.2f;
-    const auto inside = [&](float u, float v) {
-        const float av = std::abs(v);
-        const auto ring = [&](float cu, float cv, float radius, float half) {
-            return std::abs(std::hypot(u - cu, v - cv) - radius) <= half;
-        };
-        const auto between = [](float t, float t0, float t1, float a, float b) {
-            return a + ((b - a) * (t - t0) / (t1 - t0));
-        };
-        if (std::hypot(u, v) <= w * 1.6f) {
-            return true; // the hub
-        }
-        if (ring(-tail, 0.0f, w * 2.1f, w * 0.45f)) {
-            return true; // the counterweight
-        }
-        if (u >= -tail && u <= 0.0f && av <= between(u, -tail, 0.0f, w * 0.45f, w * 0.9f)) {
-            return true;
-        }
-        if (u >= 0.0f && u <= pomme - pommeR &&
-            av <= between(u, 0.0f, pomme - pommeR, w * 0.95f, w * 0.55f)) {
-            return true; // the shaft
-        }
-        if (ring(pomme, 0.0f, pommeR, w * 0.42f)) {
-            return true; // the pomme
-        }
-        const float tipFrom = pomme + (pommeR * 0.8f);
-        if (u >= tipFrom && u <= len && av <= between(u, tipFrom, len, w * 0.55f, 0.0f)) {
-            return true; // the spear
-        }
-        const float lozA = pomme + (pommeR * 0.7f);
-        const float lozB = pomme + (pommeR * 1.25f);
-        const float lozNotch = pomme + (pommeR * 0.95f);
-        // The arrowhead at the spear's foot: a triangle with a notch at its back.
-        const bool inArrow = u >= lozA && u <= lozB && av <= between(u, lozA, lozB, w * 1.2f, 0.0f);
-        const bool inNotch = u >= lozA && u <= lozNotch && av <= between(u, lozA, lozNotch, w * 1.2f, 0.0f);
-        if (inArrow && !inNotch) {
-            return true;
-        }
-        // The curls: open rings beside the shaft, their gaps towards it.
-        for (const auto& [at, radius] :
-             std::array<std::array<float, 2>, 2>{{{len * 0.3f, w * 1.5f}, {len * 0.48f, w * 1.15f}}}) {
-            for (const float side : {1.0f, -1.0f}) {
-                const float cv = side * ((w * 0.6f) + (radius * 0.75f));
-                if (ring(at, cv, radius, w * 0.28f)) {
-                    const float du = u - at;
-                    const float dv = (v - cv) * side; // outwards positive
-                    const float off = std::atan2(du, dv);
-                    if (std::abs(off) <= 140.0f * kPi / 180.0f) {
-                        return true;
-                    }
-                }
-            }
-        }
-        return false;
-    };
-    // The box of the hand, the widest of it round its line, and past it: the
-    // rest of the picture is empty.
-    const float wide = w * 4.0f;
-    const auto box = [&](float from, float to, float direction) {
-        const float least = std::min(from * direction, to * direction);
-        const float most = std::max(from * direction, to * direction);
-        return std::pair{std::clamp(static_cast<int>(std::floor(c + least - wide)) - 1, 0, n),
-                         std::clamp(static_cast<int>(std::ceil(c + most + wide)) + 1, 0, n)};
-    };
-    const auto [left, right] = box(-tail, len, dirX);
-    const auto [top, bottom] = box(-tail, len, dirY);
-    std::vector<u8> mask(static_cast<std::size_t>(n) * static_cast<std::size_t>(n), 0);
-    for (int y = top; y < bottom; ++y) {
-        for (int x = left; x < right; ++x) {
-            const float dx = (static_cast<float>(x) + 0.5f) - c;
-            const float dy = (static_cast<float>(y) + 0.5f) - c;
-            const float u = (dx * dirX) + (dy * dirY);
-            const float v = (dx * -dirY) + (dy * dirX);
-            mask[(static_cast<std::size_t>(y) * static_cast<std::size_t>(n)) + static_cast<std::size_t>(x)] =
-                inside(u, v) ? 1 : 0;
-        }
-    }
-    // How far in from the edge each pixel is (a chamfer distance, two passes).
-    const auto at = [n](int x, int y) {
-        return (static_cast<std::size_t>(y) * static_cast<std::size_t>(n)) + static_cast<std::size_t>(x);
-    };
-    constexpr float kFar = 1e6f;
-    std::vector<float> dist(mask.size(), 0.0f);
-    for (int y = top; y < bottom; ++y) {
-        for (int x = left; x < right; ++x) {
-            if (mask[at(x, y)] != 0) {
-                dist[at(x, y)] = kFar;
-            }
-        }
-    }
-    constexpr float kStraight = 1.0f;
-    constexpr float kDiagonal = std::numbers::sqrt2_v<float>;
-    for (int y = top; y < bottom; ++y) {
-        for (int x = left; x < right; ++x) {
-            auto& d = dist[at(x, y)];
-            if (d == 0.0f) {
-                continue;
-            }
-            const auto near = [&](int nx, int ny, float step) {
-                const float edge = (nx < 0 || ny < 0 || nx >= n || ny >= n) ? 0.0f : dist[at(nx, ny)];
-                d = std::min(d, edge + step);
-            };
-            near(x - 1, y, kStraight);
-            near(x, y - 1, kStraight);
-            near(x - 1, y - 1, kDiagonal);
-            near(x + 1, y - 1, kDiagonal);
-        }
-    }
-    for (int y = bottom - 1; y >= top; --y) {
-        for (int x = right - 1; x >= left; --x) {
-            auto& d = dist[at(x, y)];
-            if (d == 0.0f) {
-                continue;
-            }
-            const auto near = [&](int nx, int ny, float step) {
-                const float edge = (nx < 0 || ny < 0 || nx >= n || ny >= n) ? 0.0f : dist[at(nx, ny)];
-                d = std::min(d, edge + step);
-            };
-            near(x + 1, y, kStraight);
-            near(x, y + 1, kStraight);
-            near(x + 1, y + 1, kDiagonal);
-            near(x - 1, y + 1, kDiagonal);
-        }
-    }
-    // A rounded relief: a quarter round over `bevel` from the edge in.
-    const float bevel = std::max(1.0f, w * 0.9f);
-    std::vector<float> height(mask.size(), 0.0f);
-    for (int y = top; y < bottom; ++y) {
-        for (int x = left; x < right; ++x) {
-            const float t = std::min(dist[at(x, y)] / bevel, 1.0f);
-            height[at(x, y)] = std::sqrt(1.0f - ((1.0f - t) * (1.0f - t))) * bevel;
-        }
-    }
-    // Light from the top left; the eye straight in front; what the polished
-    // surface mirrors: a bright sky, a dark band at the horizon, a mid ground.
-    const std::array<float, 3> light = [] {
-        std::array<float, 3> l{-0.55f, -0.7f, 0.55f};
-        const float len3 = std::hypot(l[0], l[1], l[2]);
-        return std::array<float, 3>{l[0] / len3, l[1] / len3, l[2] / len3};
-    }();
-    std::vector<core::Rgba8> fine(mask.size());
-    for (int y = top; y < bottom; ++y) {
-        for (int x = left; x < right; ++x) {
-            if (mask[at(x, y)] == 0) {
-                continue;
-            }
-            const auto h = [&](int px, int py) {
-                return height[at(std::clamp(px, 0, n - 1), std::clamp(py, 0, n - 1))];
-            };
-            float nx = -(h(x + 1, y) - h(x - 1, y)) / 2.0f;
-            float ny = -(h(x, y + 1) - h(x, y - 1)) / 2.0f;
-            float nz = 1.0f;
-            const float nl = std::hypot(nx, ny, nz);
-            nx /= nl;
-            ny /= nl;
-            nz /= nl;
-            const float rx = 2.0f * nz * nx;
-            const float ry = 2.0f * nz * ny;
-            const float rz = (2.0f * nz * nz) - 1.0f;
-            const float up = -ry - (0.25f * rx);
-            const float sky = 0.5f + (0.5f * std::tanh((up - 0.15f) * 9.0f));
-            const float band = std::exp(-((up - 0.05f) / 0.12f) * ((up - 0.05f) / 0.12f));
-            const float env = 0.32f + (0.68f * sky) - (0.28f * band);
-            const float spec = std::max(0.0f, (rx * light[0]) + (ry * light[1]) + (rz * light[2]));
-            const float v = std::clamp(0.04f + (0.92f * env) + (0.9f * std::pow(spec, 30.0f)) +
-                                           (1.2f * std::pow(spec, 300.0f)),
-                                       0.0f, 1.0f);
-            fine[at(x, y)] = {.r = static_cast<u8>(std::lround(v * 0.93f * kOpaque)),
-                              .g = static_cast<u8>(std::lround(v * 0.95f * kOpaque)),
-                              .b = static_cast<u8>(std::lround(v * kOpaque)),
-                              .a = 255};
-        }
-    }
-    // Halved: the colours of the covered samples, the alpha by their share.
+core::Image handCover(u32 size, const core::Image& silhouette, float length) {
     core::Image out(size, size);
-    const auto endX = static_cast<u32>((right + 1) / kFine);
-    const auto endY = static_cast<u32>((bottom + 1) / kFine);
-    for (u32 y = static_cast<u32>(top / kFine); y < endY; ++y) {
-        for (u32 x = static_cast<u32>(left / kFine); x < endX; ++x) {
-            std::array<float, 3> sum{};
-            int hits = 0;
-            for (int sy = 0; sy < kFine; ++sy) {
-                for (int sx = 0; sx < kFine; ++sx) {
-                    const auto i = at((static_cast<int>(x) * kFine) + sx, (static_cast<int>(y) * kFine) + sy);
-                    if (mask[i] != 0) {
-                        sum[0] += static_cast<float>(fine[i].r);
-                        sum[1] += static_cast<float>(fine[i].g);
-                        sum[2] += static_cast<float>(fine[i].b);
-                        ++hits;
-                    }
+    std::ranges::fill(out.pixels(), core::Rgba8{.r = 255, .g = 255, .b = 255, .a = 0});
+    // The silhouette's hub and its length in its own pixels, and its pixels
+    // to ours.
+    const auto sw = static_cast<int>(silhouette.width());
+    const auto sh = static_cast<int>(silhouette.height());
+    const float hubX = static_cast<float>(sw) / 2.0f;
+    const float hubY = static_cast<float>(sh) - hubX;
+    if (sw == 0 || hubY <= 0.0f || length <= 0.0f) {
+        return out;
+    }
+    const float scale = length / hubY;
+    // The cover of the silhouette at (sx, sy) of its pixels, bilinear.
+    const auto coverAt = [&](float sx, float sy) {
+        const float fx = sx - 0.5f;
+        const float fy = sy - 0.5f;
+        const int x0 = static_cast<int>(std::floor(fx));
+        const int y0 = static_cast<int>(std::floor(fy));
+        const float tx = fx - static_cast<float>(x0);
+        const float ty = fy - static_cast<float>(y0);
+        const auto a = [&](int px, int py) {
+            if (px < 0 || py < 0 || px >= sw || py >= sh) {
+                return 0.0f;
+            }
+            return static_cast<float>(silhouette.at(static_cast<u32>(px), static_cast<u32>(py)).a);
+        };
+        const float top = (a(x0, y0) * (1.0f - tx)) + (a(x0 + 1, y0) * tx);
+        const float bottom = (a(x0, y0 + 1) * (1.0f - tx)) + (a(x0 + 1, y0 + 1) * tx);
+        return (top * (1.0f - ty)) + (bottom * ty);
+    };
+    // The hand pointing up from the middle, each pixel the mean of 4 x 4
+    // samples. Only the silhouette's box is worked out, a pixel round it.
+    constexpr int kSamples = 4;
+    const float c = static_cast<float>(size) / 2.0f;
+    const auto n = static_cast<int>(size);
+    const auto pixel = [&](float value) { return static_cast<int>(std::floor(c + (value * scale))); };
+    const int left = std::clamp(pixel(-hubX) - 1, 0, n);
+    const int right = std::clamp(pixel(static_cast<float>(sw) - hubX) + 2, 0, n);
+    const int top = std::clamp(pixel(-hubY) - 1, 0, n);
+    const int bottom = std::clamp(pixel(static_cast<float>(sh) - hubY) + 2, 0, n);
+    for (int y = top; y < bottom; ++y) {
+        for (int x = left; x < right; ++x) {
+            float sum = 0.0f;
+            for (int sy = 0; sy < kSamples; ++sy) {
+                for (int sx = 0; sx < kSamples; ++sx) {
+                    const float dx = static_cast<float>(x) + ((static_cast<float>(sx) + 0.5f) / kSamples) - c;
+                    const float dy = static_cast<float>(y) + ((static_cast<float>(sy) + 0.5f) / kSamples) - c;
+                    sum += coverAt(hubX + (dx / scale), hubY + (dy / scale));
                 }
             }
-            if (hits > 0) {
-                out.at(x, y) = {.r = static_cast<u8>(std::lround(sum[0] / static_cast<float>(hits))),
-                                .g = static_cast<u8>(std::lround(sum[1] / static_cast<float>(hits))),
-                                .b = static_cast<u8>(std::lround(sum[2] / static_cast<float>(hits))),
-                                .a = static_cast<u8>(255 * hits / (kFine * kFine))};
-            }
+            out.at(static_cast<u32>(x), static_cast<u32>(y)).a =
+                static_cast<u8>(std::lround(std::clamp(sum / (kSamples * kSamples), 0.0f, kOpaque)));
         }
     }
-    // Its shadow on the face: below it, to the bottom right, soft.
-    const int shift = std::max(1, static_cast<int>(std::lround(width * 0.8f)));
-    const int blur = std::max(1, static_cast<int>(std::lround(width * 0.7f)));
-    core::Image shaded(size, size);
-    std::ranges::fill(shaded.pixels(), core::Rgba8{.r = 40, .g = 26, .b = 10, .a = 0});
-    const auto shadeX = std::min(size, endX + static_cast<u32>(shift + blur));
-    const auto shadeY = std::min(size, endY + static_cast<u32>(shift + blur));
-    for (u32 y = static_cast<u32>(std::max(0, (top / kFine) + shift - blur)); y < shadeY; ++y) {
-        for (u32 x = static_cast<u32>(std::max(0, (left / kFine) + shift - blur)); x < shadeX; ++x) {
-            int total = 0;
-            int count = 0;
-            for (int by = -blur; by <= blur; ++by) {
-                for (int bx = -blur; bx <= blur; ++bx) {
-                    const int sx = static_cast<int>(x) - shift + bx;
-                    const int sy = static_cast<int>(y) - shift + by;
-                    if (sx >= 0 && sy >= 0 && std::cmp_less(sx, size) && std::cmp_less(sy, size)) {
-                        total += out.at(static_cast<u32>(sx), static_cast<u32>(sy)).a;
-                    }
-                    ++count;
-                }
-            }
-            constexpr float kShadow = 0.55f;
-            shaded.at(x, y) = {.r = 40,
-                               .g = 26,
-                               .b = 10,
-                               .a = static_cast<u8>(std::lround(static_cast<float>(total) /
-                                                                static_cast<float>(count) * kShadow))};
-        }
-    }
-    over(shaded, out, 0, 0);
-    return shaded;
+    return out;
 }
 
 } // namespace mm6r::ui

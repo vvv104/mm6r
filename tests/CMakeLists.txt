@@ -32,7 +32,6 @@ add_executable(mm6r_tests
     unit/assets/test_outdoor_lighting.cpp
     unit/assets/test_outdoor_mesh.cpp
     unit/assets/test_made_images.cpp
-    unit/assets/test_made_series.cpp
     unit/assets/test_smacker_video.cpp
     unit/assets/test_texture_flow.cpp
     unit/core/test_image.cpp
