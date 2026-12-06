@@ -8,6 +8,12 @@
     "repairAll": "Repair All",
     "repairedAll": "Repaired: %d, failed: %d"
   },
+  "spellbook": {
+    "selectAttack": "Select a spell that harms then click here to set the Attack Spell",
+    "setAttack": "Set %s as the Attack Spell",
+    "removeAttack": "Click here to remove your Attack Spell",
+    "notAttack": "Only a spell that harms can be the Attack Spell"
+  },
   "chest": {
     "takeAll": "Take All",
     "takeGold": "Take All Gold"

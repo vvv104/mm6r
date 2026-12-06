@@ -85,6 +85,11 @@ constexpr std::size_t kWalkDaysText = 128;
 constexpr std::size_t kWalkLeaveText = 126;
 constexpr std::size_t kEnterWordText = 73; // "Enter"
 constexpr std::size_t kExitText = 79;
+// The hints of the spellbook's button of the quick spell (GLOBAL.TXT, read
+// from the exe): set the one selected, select one first, remove it.
+constexpr std::size_t kSetQuickText = 483;
+constexpr std::size_t kSelectQuickText = 484;
+constexpr std::size_t kRemoveQuickText = 584;
 constexpr std::size_t kCancelText = 34; // "Exit" (the user's choice over 80, "Exit Building")
 // GLOBAL.TXT: a journey ("%d days to %s"), and a stable or boat with none today.
 constexpr std::size_t kJourneyText = 404;
@@ -1012,14 +1017,29 @@ std::string InGame::windowTip() const {
     } else if (m_bookOpen && m_book && m_book->exitAt(m_pointer)) {
         return std::string(text.at(kExitText));
     } else if (m_bookOpen && m_book && m_bookPage == BookPage::Spells) {
-        // A spell known: its name (the user's design, as the hints of the
-        // other windows' buttons); a tab: its school (GLOBAL.TXT, the exe's).
+        // The buttons of the quick and the attack spell: what a click does
+        // (the quick one's GLOBAL.TXT's, the exe's; the attack one's ours);
+        // the spells need none, their names written under them (the user's
+        // rule); a tab: its school (GLOBAL.TXT, the exe's).
         const auto page = spellPage();
-        if (const auto spell = m_book->spellAt(m_pointer, page)) {
-            const auto perSchool = static_cast<std::size_t>(std::max(0, m_shops.guilds.spellsPerSchool));
-            const auto number = static_cast<std::uint32_t>((page.school * perSchool) + *spell + 1);
-            const auto* known = m_maps->spells().find(number);
-            return known != nullptr ? known->name : std::string();
+        const bool quick = m_book->quickTabAt(m_pointer, page);
+        if (quick || m_book->attackTabAt(m_pointer, page)) {
+            const auto& character = m_world.roster().characters.at(m_world.selected());
+            const int assigned = quick ? character.quickSpell : character.attackSpell;
+            const auto* selected =
+                m_bookSpell ? m_maps->spells().find(static_cast<std::uint32_t>(*m_bookSpell)) : nullptr;
+            if (selected == nullptr || assigned == *m_bookSpell) {
+                return assigned != 0 ? (quick ? std::string(text.at(kRemoveQuickText))
+                                              : strings.get("spellbook.removeAttack"))
+                                     : (quick ? std::string(text.at(kSelectQuickText))
+                                              : strings.get("spellbook.selectAttack"));
+            }
+            if (quick) {
+                return ui::filledPattern(text.at(kSetQuickText), {selected->name});
+            }
+            return rules::damaging(m_casting, *m_bookSpell)
+                       ? ui::filledPattern(strings.get("spellbook.setAttack"), {selected->name})
+                       : strings.get("spellbook.notAttack");
         }
         if (const auto school = m_book->schoolAt(m_pointer, page);
             school && *school < m_spellBook.schoolTexts.size()) {
