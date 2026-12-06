@@ -304,9 +304,10 @@ int run(int argc, char** argv) {
         return made;
     };
     // A new game without options shows the screens before it first (the
-    // options are for checks: they start at once).
-    const bool options = !args.map.empty() || !args.press.empty() || !args.shot.empty() || args.at ||
-                         args.ticks || !args.learn.empty();
+    // options are for checks: they start at once); --learn keeps them, its
+    // spells taught to the party made there.
+    const bool options =
+        !args.map.empty() || !args.press.empty() || !args.shot.empty() || args.at || args.ticks;
     std::optional<TitleLayout> title;
     if (args.party.empty() && !options) {
         const auto file = std::filesystem::path(MM6R_UI_DIR) / "title.json";
@@ -503,6 +504,9 @@ int run(int argc, char** argv) {
             }
             if (title) {
                 game.value()->setTitleLayout(*title);
+            }
+            if (!args.learn.empty()) {
+                game.value()->teachForChecks(args.learn);
             }
             continue;
         }
