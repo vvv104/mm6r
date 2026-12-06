@@ -269,6 +269,12 @@ public:
     // shot of the attack key flies at, FUN_00422580); none without one.
     [[nodiscard]] std::optional<std::size_t> nearestFoe(const TriggerView& view, float reach,
                                                         bool hostileOnly = false) const;
+    // Every monster standing seen in `view` no deeper than `reach`, the
+    // least deep first (read from the exe, FUN_0045be00: Inferno's and
+    // Prismatic Light's); `hostileOnly`, `firstOnly` as nearestFoe's.
+    [[nodiscard]] std::vector<std::size_t> monstersSeen(const TriggerView& view, float reach,
+                                                        bool hostileOnly = false,
+                                                        bool firstOnly = false) const;
     // The least deep item on the ground or dead monster, as actNearest.
     bool pickUpNearest(const TriggerView& view, float reach);
     // A click on the sprite of `decoration` of the map, `depth` before the
@@ -513,6 +519,15 @@ public:
     bool castFan(std::uint16_t object, std::optional<std::size_t> target, Vec3 ahead, float height, int count,
                  float arc, bool targetPitch, Strike strike, const rules::CombatRules& combat,
                  const rules::CharacterRules& characters, const rules::Movement& movement);
+    // The monsters standing (not dying nor dead) within `radius` of the
+    // party (read from the exe, FUN_0045c0d0: Ring of Fire's).
+    [[nodiscard]] std::vector<std::size_t> monstersWithin(float radius) const;
+    // The selected character's spell strikes each of `monsters` at once
+    // (read from the exe: Ring of Fire, Inferno, Prismatic Light): the burst
+    // `object` (dobjlist.bin) stands on each for its lifetime, and each is
+    // `strike` (takeShotBlows). How many were struck.
+    std::size_t strikeArea(std::span<const std::size_t> monsters, std::uint16_t object, const Strike& strike,
+                           const rules::CombatRules& combat, const rules::CharacterRules& characters);
     // What a dead monster gave (searchMonster).
     struct Loot {
         bool searched = false;

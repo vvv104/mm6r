@@ -232,6 +232,51 @@ Result<CastingRules> parseCasting(std::string_view json, std::string_view source
         out.fans[spell] = fanEntry;
     }
 
+    const auto areas = c.find("areas");
+    if (areas == c.end() || !areas->is_object()) {
+        return bad("areas");
+    }
+    for (const auto& [key, area] : areas->items()) {
+        int spell = 0;
+        const auto parsed = std::from_chars(key.data(), key.data() + key.size(), spell);
+        if (parsed.ec != std::errc{} || parsed.ptr != key.data() + key.size() || !area.is_object()) {
+            return bad("areas");
+        }
+        CastingRules::Area areaEntry;
+        if (const auto radius = area.find("radius"); radius != area.end()) {
+            if (!radius->is_array() || radius->size() != 3) {
+                return bad("areas");
+            }
+            for (std::size_t m = 0; m < 3; ++m) {
+                if (!(*radius)[m].is_number_integer()) {
+                    return bad("areas");
+                }
+                areaEntry.radius.at(m) = (*radius)[m].get<int>();
+            }
+        } else if (const auto seen = area.find("seen"); seen != area.end() && seen->is_number_integer()) {
+            areaEntry.seen = seen->get<int>();
+        } else {
+            return bad("areas");
+        }
+        out.areas[spell] = areaEntry;
+    }
+    for (const auto& [name, into] :
+         {std::pair{"outdoorsOnly", &out.outdoorsOnly}, std::pair{"indoorsOnly", &out.indoorsOnly}}) {
+        const auto only = c.find(name);
+        if (only == c.end() || !only->is_object()) {
+            return bad(name);
+        }
+        for (const auto& [key, text] : only->items()) {
+            int spell = 0;
+            const auto parsed = std::from_chars(key.data(), key.data() + key.size(), spell);
+            if (parsed.ec != std::errc{} || parsed.ptr != key.data() + key.size() ||
+                !text.is_number_integer()) {
+                return bad(name);
+            }
+            (*into)[spell] = text.get<int>();
+        }
+    }
+
     const auto damage = c.find("damage");
     if (damage == c.end() || !damage->is_object()) {
         return bad("damage");
@@ -428,6 +473,14 @@ std::uint32_t spellSound(const CastingRules& rules, const GuildRules& guilds, in
     const int place = (spell - 1) % guilds.spellsPerSchool;
     return static_cast<std::uint32_t>(rules.soundBase + (static_cast<int>(*school) * rules.soundSchool) +
                                       (place * rules.soundStep));
+}
+
+int areaRadius(const CastingRules& rules, int spell, Mastery mastery) noexcept {
+    const auto area = rules.areas.find(spell);
+    if (area == rules.areas.end() || mastery == Mastery::None) {
+        return 0;
+    }
+    return area->second.radius.at(static_cast<std::size_t>(mastery) - 1);
 }
 
 int fanCount(const CastingRules& rules, int spell, Mastery mastery) noexcept {

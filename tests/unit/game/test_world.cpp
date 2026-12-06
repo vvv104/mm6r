@@ -3980,6 +3980,31 @@ TEST_CASE("World lets the party cast a fan of missiles across the way it faces, 
     }
 }
 
+TEST_CASE("World lets the party strike the monsters near it at once, a burst on each, as the exe") {
+    const auto& rules = mm6Ruleset();
+    WanderingWorld w({300, 0, 0}, 0);
+    w.world.placeParty({.position = {0.0f, 0.0f, 0.0f}});
+    CHECK(w.world.monstersWithin(200.0f).empty());
+    const auto near = w.world.monstersWithin(512.0f);
+    REQUIRE(near.size() == 1);
+    CHECK(near[0] == 0);
+    const World::Strike strike{.attack = 0,
+                               .damage = [](const mm6r::rules::Random&, int) { return 4; },
+                               .missesWithCondition = false,
+                               .rollsHit = false,
+                               .resistance = std::nullopt};
+    CHECK(w.world.strikeArea(near, 521, strike, rules.combat, rules.characters) == 1);
+    REQUIRE(w.world.missiles().size() == 1);
+    CHECK(w.world.missiles()[0].kind == 521);
+    CHECK(w.world.missiles()[0].burst);
+    CHECK(w.world.missiles()[0].position.x == doctest::Approx(300.0f));
+    const auto blows = w.world.takeShotBlows();
+    REQUIRE(blows.size() == 1);
+    CHECK(blows[0].blow.hit);
+    CHECK(blows[0].blow.damage == 4);
+    CHECK(w.world.monsters()[0].hitPoints == 6);
+}
+
 TEST_CASE("World lets the party search a dead monster near it: its gold, and the body is gone") {
     const auto& rules = mm6Ruleset();
     WanderingWorld w({300, 0, 0}, 4, {}, {}, 1, "0", "3D1");

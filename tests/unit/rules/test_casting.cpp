@@ -273,6 +273,20 @@ TEST_CASE("casting: the fans of missiles, as many as the mastery gives") {
     CHECK(mm6.casting.fans.at(15).targetPitch);
 }
 
+TEST_CASE("casting: the strikes on an area, and where spells may be cast") {
+    const Mm6 mm6;
+    using mm6r::rules::Mastery;
+    CHECK(mm6r::rules::areaRadius(mm6.casting, 7, Mastery::Basic) == 512); // Ring of Fire
+    CHECK(mm6r::rules::areaRadius(mm6.casting, 7, Mastery::Expert) == 1024);
+    CHECK(mm6r::rules::areaRadius(mm6.casting, 7, Mastery::None) == 0);
+    CHECK(mm6r::rules::areaRadius(mm6.casting, 10, Mastery::Master) == 0); // Inferno: those seen
+    CHECK(mm6.casting.areas.at(10).seen == 4096);
+    CHECK(mm6.casting.areas.at(84).seen == 4096); // Prismatic Light
+    CHECK(mm6.casting.indoorsOnly.at(10) == 492);
+    CHECK(mm6.casting.outdoorsOnly.at(9) == 491); // Meteor Shower
+    CHECK_FALSE(mm6.casting.indoorsOnly.contains(7));
+}
+
 TEST_CASE("casting: all the spells are those of the schools") {
     const Mm6 mm6;
     const auto spells = mm6r::rules::allSpells(mm6.guilds);

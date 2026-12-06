@@ -107,6 +107,19 @@ struct CastingRules {
     };
     std::map<int, Fan> fans;
     float fanArc = 0.0f;
+    // The spells that strike at once (read from the exe): the monsters
+    // within `radius` of the party at Normal, Expert and Master, or (`seen`
+    // more than 0) every monster seen no deeper than it; the burst (the
+    // spell's object + 1) stands on each.
+    struct Area {
+        std::array<int, 3> radius{};
+        int seen = 0;
+    };
+    std::map<int, Area> areas;
+    // The spells cast only outdoors, or only indoors: the text (GLOBAL.txt)
+    // shown elsewhere, nothing spent (read from the exe).
+    std::map<int, int> outdoorsOnly;
+    std::map<int, int> indoorsOnly;
     // The sound of a spell cast: `soundBase` + the school × `soundSchool` +
     // (its place in the school - 1) × `soundStep`.
     int soundBase = 0;
@@ -167,6 +180,10 @@ enum class CastStart : std::uint8_t { Ready, NoPoints, Failed };
                                         int spell) noexcept;
 [[nodiscard]] std::uint32_t spellSound(const CastingRules& rules, const GuildRules& guilds,
                                        int spell) noexcept;
+
+// How far around the party `spell` strikes at `mastery` (CastingRules::Area);
+// 0 for one that does not, or that strikes the monsters seen.
+[[nodiscard]] int areaRadius(const CastingRules& rules, int spell, Mastery mastery) noexcept;
 
 // How many missiles `spell` launches in its fan at `mastery`; 0 for one
 // that is not a fan.

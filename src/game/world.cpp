@@ -1683,6 +1683,55 @@ bool World::castFan(std::uint16_t object, std::optional<std::size_t> target, Vec
     return true;
 }
 
+std::vector<std::size_t> World::monstersWithin(float radius) const {
+    std::vector<std::size_t> near;
+    const auto* here = monstersHere();
+    if (here == nullptr) {
+        return near;
+    }
+    for (std::size_t i = 0; i < here->size() && i < m_acts.size(); ++i) {
+        const auto state = m_acts[i].state;
+        if (monsterGone(i) || state == MonsterState::Dying || state == MonsterState::Dead) {
+            continue;
+        }
+        if (glm::length(placeOf((*here)[i]) - m_body.placement.position) <= radius) {
+            near.push_back(i);
+        }
+    }
+    return near;
+}
+
+std::size_t World::strikeArea(std::span<const std::size_t> monsters, std::uint16_t object,
+                              const Strike& strike, const rules::CombatRules& combat,
+                              const rules::CharacterRules& characters) {
+    const auto* here = monstersHere();
+    if (here == nullptr) {
+        return 0;
+    }
+    const auto* burst = m_maps->objects().byId(object);
+    std::size_t struck = 0;
+    for (const auto index : monsters) {
+        if (index >= here->size()) {
+            continue;
+        }
+        const auto& monster = (*here)[index];
+        if (burst != nullptr) {
+            // On it, up its height (read from the exe).
+            m_missiles.push_back(
+                {.kind = object,
+                 .position = placeOf(monster) + Vec3(0.0f, 0.0f, static_cast<float>(monster.height) / 2.0f),
+                 .ticks = burst->lifetime,
+                 .burst = true});
+            ++m_missileChanges;
+        }
+        m_shotBlows.push_back({.shooter = m_selected,
+                               .monster = index,
+                               .blow = blowAt(index, m_selected, strike, combat, characters)});
+        ++struck;
+    }
+    return struck;
+}
+
 std::vector<World::ShotBlow> World::takeShotBlows() {
     return std::exchange(m_shotBlows, {});
 }
@@ -2429,8 +2478,9 @@ bool World::faceInWay(Vec3 eye, Vec3 target) const {
            !m_collider.clear(eye, eye + ((target - eye) * ((distance - kSeenSlack) / distance)));
 }
 
-std::optional<std::size_t> World::nearestFoe(const TriggerView& view, float reach, bool hostileOnly) const {
-    // Those in the view by depth, the least deep first; the first seen is it.
+std::vector<std::size_t> World::monstersSeen(const TriggerView& view, float reach, bool hostileOnly,
+                                             bool firstOnly) const {
+    // Those in the view by depth, the least deep first, that are seen.
     struct Candidate {
         float depth = 0.0f;
         std::size_t index = 0;
@@ -2457,12 +2507,21 @@ std::optional<std::size_t> World::nearestFoe(const TriggerView& view, float reac
         candidates.push_back({.depth = depth, .index = m, .centre = centre, .half = half});
     }
     std::ranges::stable_sort(candidates, {}, &Candidate::depth);
+    std::vector<std::size_t> seen;
     for (const auto& candidate : candidates) {
         if (seesMonster(view.eye, spriteTargets(candidate.centre, candidate.half), candidate.index)) {
-            return candidate.index;
+            seen.push_back(candidate.index);
+            if (firstOnly) {
+                break;
+            }
         }
     }
-    return std::nullopt;
+    return seen;
+}
+
+std::optional<std::size_t> World::nearestFoe(const TriggerView& view, float reach, bool hostileOnly) const {
+    const auto seen = monstersSeen(view, reach, hostileOnly, true);
+    return seen.empty() ? std::nullopt : std::optional(seen.front());
 }
 
 bool World::pickUpNearest(const TriggerView& view, float reach) {

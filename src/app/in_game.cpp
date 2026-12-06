@@ -3560,6 +3560,11 @@ void InGame::afterAction() {
 }
 
 std::optional<std::size_t> InGame::spellTarget() {
+    const auto seen = seenMonsters(m_combat.aimReach, true, true);
+    return seen.empty() ? std::nullopt : std::optional(seen.front());
+}
+
+std::vector<std::size_t> InGame::seenMonsters(float reach, bool hostileOnly, bool firstOnly) const {
     const auto monsters = drawn(assets::SpritePlacement::Kind::Monster);
     const float up = std::tan(m_camera.fieldOfView / 2.0f);
     const Vec3 forward = m_camera.forward();
@@ -3576,7 +3581,7 @@ std::optional<std::size_t> InGame::spellTarget() {
             const auto found = monsters.find(index);
             return found != monsters.end() ? std::optional(found->second) : std::nullopt;
         }};
-    return m_world.nearestFoe(view, m_combat.aimReach, true);
+    return m_world.monstersSeen(view, reach, hostileOnly, firstOnly);
 }
 
 bool InGame::clickSpellPage() {
@@ -3629,7 +3634,8 @@ bool InGame::castSpell(int spell, std::optional<std::size_t> target) {
     // With no target it goes straight ahead, as an arrow (the user's choice):
     // the pointer takes no part.
     const Vec3 ahead = m_camera.forward();
-    if (!mayAttack() || (!m_casting.missiles.contains(spell) && !m_casting.fans.contains(spell))) {
+    if (!mayAttack() || (!m_casting.missiles.contains(spell) && !m_casting.fans.contains(spell) &&
+                         !m_casting.areas.contains(spell))) {
         return false;
     }
     auto& characters = m_world.roster().characters;
@@ -3640,6 +3646,14 @@ bool InGame::castSpell(int spell, std::optional<std::size_t> target) {
     const auto* known = m_maps->spells().find(static_cast<std::uint32_t>(spell));
     if (power.mastery == rules::Mastery::None || known == nullptr) {
         return false;
+    }
+    // Cast where it may not be: its text, nothing spent (read from the exe).
+    const auto& elsewhere = m_world.indoor() != nullptr ? m_casting.outdoorsOnly : m_casting.indoorsOnly;
+    if (const auto text = elsewhere.find(spell); text != elsewhere.end()) {
+        m_message = std::string(m_maps->text().at(static_cast<std::size_t>(text->second)));
+        m_messageSeconds = kMessageSeconds;
+        playSound(rules::namedSound(m_soundRules, "spellFailed"));
+        return true;
     }
     const auto time = m_world.clock().date();
     const int cost = rules::spellCost(m_casting, m_shops.guilds, m_maps->spells(), spell, power.mastery,
@@ -3680,10 +3694,17 @@ bool InGame::castSpell(int spell, std::optional<std::size_t> target) {
         .rollsHit = m_casting.hitRolled.contains(spell),
         .hitBonus = level * m_casting.hitLevelBonus,
         .resistance = rules::spellResistance(m_casting, spell, known->resistance)};
-    // One missile at the target, or a fan of them across the way faced.
+    // At once on the monsters about, one missile at the target, or a fan of
+    // them across the way faced.
     const auto object = rules::spellObject(m_casting, m_shops.guilds, spell);
     const float height = rules::missileHeight(m_casting, spell);
-    if (const int count = rules::fanCount(m_casting, spell, power.mastery); count > 1) {
+    if (const auto area = m_casting.areas.find(spell); area != m_casting.areas.end()) {
+        const int radius = rules::areaRadius(m_casting, spell, power.mastery);
+        const auto monsters = area->second.seen > 0 ? seenMonsters(static_cast<float>(area->second.seen))
+                                                    : m_world.monstersWithin(static_cast<float>(radius));
+        (void)m_world.strikeArea(monsters, static_cast<std::uint16_t>(object + 1), strike, m_combat,
+                                 m_characterRules);
+    } else if (const int count = rules::fanCount(m_casting, spell, power.mastery); count > 1) {
         (void)m_world.castFan(
             object, target, ahead, height, count, m_casting.fanArc * std::numbers::pi_v<float> / 180.0f,
             m_casting.fans.at(spell).targetPitch, std::move(strike), m_combat, m_characterRules, m_movement);
