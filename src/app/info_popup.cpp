@@ -478,11 +478,11 @@ void InfoPopup::drawFrame(render::Canvas& canvas, Vec2 at, Vec2 size, float scal
             return;
         }
         const Vec2 whole(static_cast<float>(texture->size().x), static_cast<float>(texture->size().y));
-        const std::array quads{
-            render::Canvas::Quad{.position = {std::round(to.x * scale), std::round(to.y * scale)},
-                                 .size = {std::round(extent.x * scale), std::round(extent.y * scale)},
-                                 .uvMin = from / whole,
-                                 .uvMax = (from + extent) / whole}};
+        // Both ends rounded, so that pieces side by side meet without a gap.
+        const Vec2 start(std::round(to.x * scale), std::round(to.y * scale));
+        const Vec2 end(std::round((to.x + extent.x) * scale), std::round((to.y + extent.y) * scale));
+        const std::array quads{render::Canvas::Quad{
+            .position = start, .size = end - start, .uvMin = from / whole, .uvMax = (from + extent) / whole}};
         canvas.draw(*texture, quads);
     };
     // The stone in tiles from the top left, cut at the frame's sides.
