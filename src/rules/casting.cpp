@@ -243,6 +243,124 @@ Result<CastingRules> parseCasting(std::string_view json, std::string_view source
         out.fans[spell] = fanEntry;
     }
 
+    const auto masteries = [](const nlohmann::json& value, std::array<int, 3>& into) {
+        if (!value.is_array() || value.size() != 3) {
+            return false;
+        }
+        for (std::size_t m = 0; m < 3; ++m) {
+            if (!value[m].is_number_integer()) {
+                return false;
+            }
+            into.at(m) = value[m].get<int>();
+        }
+        return true;
+    };
+    const auto spellKey = [](const std::string& key, int& spell) {
+        const auto parsed = std::from_chars(key.data(), key.data() + key.size(), spell);
+        return parsed.ec == std::errc{} && parsed.ptr == key.data() + key.size();
+    };
+    const auto conditionNamed = [&characters](const nlohmann::json& name) -> std::optional<std::size_t> {
+        if (!name.is_string()) {
+            return std::nullopt;
+        }
+        const auto found =
+            std::ranges::find(characters.conditions, name.get<std::string>(), &ConditionDef::key);
+        if (found == characters.conditions.end()) {
+            return std::nullopt;
+        }
+        return static_cast<std::size_t>(found - characters.conditions.begin());
+    };
+    const auto heals = c.find("heals");
+    if (heals == c.end() || !heals->is_object()) {
+        return bad("heals");
+    }
+    for (const auto& [key, heal] : heals->items()) {
+        int spell = 0;
+        CastingRules::Heal healEntry;
+        if (!spellKey(key, spell) || !heal.is_object() || !heal.contains("bonus") ||
+            !masteries(heal.at("bonus"), healEntry.bonus)) {
+            return bad("heals");
+        }
+        healEntry.perLevel = heal.value("perLevel", 0);
+        if (const auto dice = heal.find("dice"); dice != heal.end()) {
+            if (!dice->is_array() || dice->size() != 2 || !(*dice)[0].is_number_integer() ||
+                !(*dice)[1].is_number_integer()) {
+                return bad("heals");
+            }
+            healEntry.dice = (*dice)[0].get<int>();
+            healEntry.sides = (*dice)[1].get<int>();
+        }
+        healEntry.party = heal.value("party", false);
+        out.heals[spell] = healEntry;
+    }
+    const auto cures = c.find("cures");
+    if (cures == c.end() || !cures->is_object()) {
+        return bad("cures");
+    }
+    for (const auto& [key, cure] : cures->items()) {
+        int spell = 0;
+        CastingRules::Cure cureEntry;
+        if (!spellKey(key, spell) || !cure.is_object() || !cure.contains("window") ||
+            !masteries(cure.at("window"), cureEntry.window) || !cure.contains("conditions") ||
+            !cure.at("conditions").is_array()) {
+            return bad("cures");
+        }
+        for (const auto& name : cure.at("conditions")) {
+            const auto index = conditionNamed(name);
+            if (!index) {
+                return bad("cures");
+            }
+            cureEntry.conditions.push_back(*index);
+        }
+        cureEntry.party = cure.value("party", false);
+        cureEntry.weakens = cure.value("weakens", false);
+        out.cures[spell] = cureEntry;
+    }
+    const auto weak = c.find("weakCondition");
+    const auto weakIndex = weak != c.end() ? conditionNamed(*weak) : std::nullopt;
+    if (!weakIndex) {
+        return bad("weakCondition");
+    }
+    out.weak = *weakIndex;
+    const auto unhealed = c.find("unhealed");
+    if (unhealed == c.end() || !unhealed->is_array()) {
+        return bad("unhealed");
+    }
+    for (const auto& name : *unhealed) {
+        const auto index = conditionNamed(name);
+        if (!index) {
+            return bad("unhealed");
+        }
+        out.unhealed.push_back(*index);
+    }
+    const auto comesTo = c.find("comesTo");
+    const auto comesToIndex = comesTo != c.end() ? conditionNamed(*comesTo) : std::nullopt;
+    if (!comesToIndex) {
+        return bad("comesTo");
+    }
+    out.comesTo = *comesToIndex;
+    const auto shared = c.find("shared");
+    if (shared == c.end() || !shared->is_object()) {
+        return bad("shared");
+    }
+    for (const auto& [key, perLevel] : shared->items()) {
+        int spell = 0;
+        std::array<int, 3> many{};
+        if (!spellKey(key, spell) || !masteries(perLevel, many)) {
+            return bad("shared");
+        }
+        out.shared[spell] = many;
+    }
+    if (!spells("picked", out.picked)) {
+        return bad("picked");
+    }
+    for (const auto& [key, into] :
+         {std::pair{"pickText", &out.pickText}, std::pair{"pickRecovery", &out.pickRecovery}}) {
+        if (!integer(key, *into)) {
+            return bad(key);
+        }
+    }
+
     const auto showers = c.find("showers");
     if (showers == c.end() || !showers->is_object()) {
         return bad("showers");
@@ -517,6 +635,79 @@ std::uint32_t spellSound(const CastingRules& rules, const GuildRules& guilds, in
     const int place = (spell - 1) % guilds.spellsPerSchool;
     return static_cast<std::uint32_t>(rules.soundBase + (static_cast<int>(*school) * rules.soundSchool) +
                                       (place * rules.soundStep));
+}
+
+bool castOnPick(const CastingRules& rules, int spell) noexcept {
+    return rules.picked.contains(spell);
+}
+
+bool mend(const CastingRules& rules, int spell, SpellPower power, Character& target, int fullHitPoints,
+          std::int64_t now, std::int64_t ticksPerMinute, const Random& random) {
+    if (power.mastery == Mastery::None) {
+        return false;
+    }
+    const auto m = static_cast<std::size_t>(power.mastery) - 1;
+    if (const auto heal = rules.heals.find(spell); heal != rules.heals.end()) {
+        const auto& h = heal->second;
+        if (std::ranges::any_of(rules.unhealed,
+                                [&](std::size_t c) { return target.conditions.at(c) != 0; })) {
+            return false;
+        }
+        int amount = h.bonus.at(m) + (h.perLevel * power.level);
+        for (int i = 0; i < h.dice && h.sides > 0; ++i) {
+            amount += static_cast<int>(random(static_cast<std::size_t>(h.sides))) + 1;
+        }
+        target.hitPoints = std::min(target.hitPoints + amount, std::max(target.hitPoints, fullHitPoints));
+        if (target.hitPoints > 0) {
+            target.conditions.at(rules.comesTo) = 0;
+        }
+        return true;
+    }
+    const auto cure = rules.cures.find(spell);
+    if (cure == rules.cures.end()) {
+        return false;
+    }
+    const auto& c = cure->second;
+    constexpr std::int64_t kSecondsPerMinute = 60;
+    const std::int64_t window =
+        static_cast<std::int64_t>(c.window.at(m)) * power.level * ticksPerMinute / kSecondsPerMinute;
+    bool changed = false;
+    for (const auto condition : c.conditions) {
+        auto& began = target.conditions.at(condition);
+        if (began != 0 && now - began < window) {
+            began = 0;
+            changed = true;
+        }
+    }
+    if (c.weakens) {
+        target.conditions.at(rules.weak) = std::max<std::int64_t>(now, 1);
+        changed = true;
+    }
+    return changed;
+}
+
+void shareLife(const CastingRules& rules, int spell, SpellPower power, std::span<Character> party,
+               std::span<const int> full, std::span<const std::uint8_t> able) {
+    const auto shared = rules.shared.find(spell);
+    if (shared == rules.shared.end() || power.mastery == Mastery::None) {
+        return;
+    }
+    int pool = shared->second.at(static_cast<std::size_t>(power.mastery) - 1) * power.level;
+    int count = 0;
+    for (std::size_t i = 0; i < party.size() && i < able.size(); ++i) {
+        if (able[i] != 0) {
+            pool += party[i].hitPoints;
+            ++count;
+        }
+    }
+    if (count == 0) {
+        return;
+    }
+    for (std::size_t i = 0; i < party.size() && i < able.size() && i < full.size(); ++i) {
+        if (able[i] != 0) {
+            party[i].hitPoints = std::min(pool / count, full[i]);
+        }
+    }
 }
 
 int showerCount(const CastingRules& rules, int spell, Mastery mastery) noexcept {

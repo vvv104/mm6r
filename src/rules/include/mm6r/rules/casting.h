@@ -139,6 +139,44 @@ struct CastingRules {
     std::set<int> areaBursts;
     float burstRadius = 0.0f;
     float burstSight = 0.0f;
+    // The spells that heal (read from the exe): `bonus` at Normal, Expert
+    // and Master, `perLevel` × the level and `dice` rolls of `sides`; one
+    // character picked, or (`party`) all. Neither the dead nor the
+    // eradicated are healed; no more than the full hit points; above 0 the
+    // unconscious come to.
+    struct Heal {
+        std::array<int, 3> bonus{};
+        int perLevel = 0;
+        int dice = 0;
+        int sides = 0;
+        bool party = false;
+    };
+    std::map<int, Heal> heals;
+    std::vector<std::size_t> unhealed; // conditions none is healed in
+    std::size_t comesTo = 0;           // the condition gone above 0 hit points
+    // The spells that cure `conditions` (by their index in saves) begun less
+    // long ago than `window` game seconds × the level at Normal, Expert
+    // and Master (the spells' descriptions, where the exe gives longer:
+    // the user's rule); one character picked, or (`party`) all; `weakens`:
+    // the one cured is weak from then on (read from the exe).
+    struct Cure {
+        std::vector<std::size_t> conditions;
+        std::array<int, 3> window{};
+        bool party = false;
+        bool weakens = false;
+    };
+    std::map<int, Cure> cures;
+    std::size_t weak = 0;
+    // Shared Life (read from the exe): the hit points of those who can act
+    // and `perLevel` × the level at Normal, Expert and Master, shared out
+    // evenly, no more than each one's full hit points.
+    std::map<int, std::array<int, 3>> shared;
+    // The spells cast on a character picked (Select Target, GLOBAL.txt
+    // `pickText`; read from the exe): the caster recovers at least
+    // `pickRecovery` ticks from the pick on.
+    std::set<int> picked;
+    int pickText = 0;
+    int pickRecovery = 0;
     // The sound of a spell cast: `soundBase` + the school × `soundSchool` +
     // (its place in the school - 1) × `soundStep`.
     int soundBase = 0;
@@ -199,6 +237,20 @@ enum class CastStart : std::uint8_t { Ready, NoPoints, Failed };
                                         int spell) noexcept;
 [[nodiscard]] std::uint32_t spellSound(const CastingRules& rules, const GuildRules& guilds,
                                        int spell) noexcept;
+
+// Whether `spell` is cast on a character picked.
+[[nodiscard]] bool castOnPick(const CastingRules& rules, int spell) noexcept;
+
+// What a heal or a cure, `spell` at `power`, does to `target` of
+// `fullHitPoints` at `now` (game ticks, `ticksPerMinute` of them a minute),
+// rolling by `random` (CastingRules::Heal, Cure). Whether it changed.
+bool mend(const CastingRules& rules, int spell, SpellPower power, Character& target, int fullHitPoints,
+          std::int64_t now, std::int64_t ticksPerMinute, const Random& random);
+
+// Shared Life at `power` among `party` (CastingRules::shared): `full` their
+// full hit points, `able` whether each can act.
+void shareLife(const CastingRules& rules, int spell, SpellPower power, std::span<Character> party,
+               std::span<const int> full, std::span<const std::uint8_t> able);
 
 // How many objects `spell` rains at `mastery`; 0 for one that does not.
 [[nodiscard]] int showerCount(const CastingRules& rules, int spell, Mastery mastery) noexcept;

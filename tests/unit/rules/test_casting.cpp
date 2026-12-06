@@ -306,6 +306,68 @@ TEST_CASE("casting: the showers, the lobbed spell and the bursts on an area") {
     CHECK(mm6.casting.burstSight == doctest::Approx(50.0F));
 }
 
+TEST_CASE("casting: the heals, on a character picked or the party") {
+    const Mm6 mm6;
+    using mm6r::rules::Mastery;
+    const mm6r::rules::Random high = [](std::size_t sides) { return sides - 1; };
+    Character c;
+    c.hitPoints = 1;
+    CHECK(mm6r::rules::castOnPick(mm6.casting, 47));       // Healing Touch
+    CHECK_FALSE(mm6r::rules::castOnPick(mm6.casting, 77)); // Power Cure: all
+    // Healing Touch at Expert: 2d3 + 3, at most the full hit points.
+    CHECK(mm6r::rules::mend(mm6.casting, 47, {.level = 4, .mastery = Mastery::Expert}, c, 100, 0, 256, high));
+    CHECK(c.hitPoints == 1 + 9);
+    CHECK(mm6r::rules::mend(mm6.casting, 71, {.level = 50, .mastery = Mastery::Basic}, c, 100, 0, 256, high));
+    CHECK(c.hitPoints == 100); // Cure Wounds 2L + 5, capped
+    // The unconscious come to above 0; the dead are not healed.
+    c.hitPoints = -5;
+    c.conditions.at(13) = 7;
+    CHECK(mm6r::rules::mend(mm6.casting, 68, {.level = 1, .mastery = Mastery::Master}, c, 100, 0, 256, high));
+    CHECK(c.hitPoints == 5); // First Aid at Master: 10
+    CHECK(c.conditions.at(13) == 0);
+    c.conditions.at(14) = 7;
+    CHECK_FALSE(
+        mm6r::rules::mend(mm6.casting, 68, {.level = 1, .mastery = Mastery::Master}, c, 100, 0, 256, high));
+    CHECK(c.hitPoints == 5);
+    CHECK(mm6.casting.heals.at(77).party);
+    CHECK(mm6.casting.pickText == 39);
+    CHECK(mm6.casting.pickRecovery == 300);
+}
+
+TEST_CASE("casting: the cures, within their windows as the descriptions give them") {
+    const Mm6 mm6;
+    using mm6r::rules::Mastery;
+    const mm6r::rules::Random any = [](std::size_t) { return 0; };
+    constexpr std::int64_t kPerMinute = 256;
+    Character c;
+    // Cure Poison at Normal, level 2: 6 minutes.
+    c.conditions.at(6) = 1000;
+    CHECK_FALSE(mm6r::rules::mend(mm6.casting, 72, {.level = 2, .mastery = Mastery::Basic}, c, 50,
+                                  1000 + (6 * kPerMinute), kPerMinute, any)); // not at the window itself
+    CHECK(c.conditions.at(6) == 1000);
+    CHECK(mm6r::rules::mend(mm6.casting, 72, {.level = 2, .mastery = Mastery::Basic}, c, 50,
+                            1000 + (6 * kPerMinute) - 1, kPerMinute, any));
+    CHECK(c.conditions.at(6) == 0);
+    // Raise Dead at Expert, level 1: an hour; weak from then on.
+    c.conditions.at(14) = 500;
+    const std::int64_t now = 500 + (59 * kPerMinute);
+    CHECK(mm6r::rules::mend(mm6.casting, 53, {.level = 1, .mastery = Mastery::Expert}, c, 50, now, kPerMinute,
+                            any));
+    CHECK(c.conditions.at(14) == 0);
+    CHECK(c.conditions.at(1) == now);
+    // Shared Life at Master, level 2: 6 more shared among those who can act.
+    std::array party{Character{}, Character{}, Character{}};
+    party[0].hitPoints = 10;
+    party[1].hitPoints = 2;
+    party[2].hitPoints = -20;
+    const std::array full{100, 100, 100};
+    const std::array<std::uint8_t, 3> able{1, 1, 0};
+    mm6r::rules::shareLife(mm6.casting, 54, {.level = 2, .mastery = Mastery::Master}, party, full, able);
+    CHECK(party[0].hitPoints == 9);
+    CHECK(party[1].hitPoints == 9);
+    CHECK(party[2].hitPoints == -20);
+}
+
 TEST_CASE("casting: all the spells are those of the schools") {
     const Mm6 mm6;
     const auto spells = mm6r::rules::allSpells(mm6.guilds);

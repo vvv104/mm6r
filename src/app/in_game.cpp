@@ -187,6 +187,8 @@ constexpr std::size_t kFoundGoldSharedText = 466;
 constexpr std::size_t kNoSpellSkillText = 381;
 // GLOBAL.TXT: a cast with too few spell points, a cast failed (read from the exe).
 constexpr std::size_t kNoSpellPointsText = 586;
+// How long Select Target shows (read from the exe).
+constexpr float kPickSeconds = 2.0f;
 constexpr std::size_t kSpellFailedText = 428;
 // GLOBAL.TXT: "%s does not have the skill" (read from the exe).
 constexpr std::size_t kNoWearSkillText = 67;
@@ -3640,7 +3642,8 @@ bool InGame::castSpell(int spell, std::optional<std::size_t> target) {
     const Vec3 ahead = m_camera.forward();
     if (!mayAttack() || (!m_casting.missiles.contains(spell) && !m_casting.fans.contains(spell) &&
                          !m_casting.areas.contains(spell) && !m_casting.showers.contains(spell) &&
-                         !m_casting.lobs.contains(spell))) {
+                         !m_casting.lobs.contains(spell) && !m_casting.heals.contains(spell) &&
+                         !m_casting.cures.contains(spell) && !m_casting.shared.contains(spell))) {
         return false;
     }
     auto& characters = m_world.roster().characters;
@@ -3659,6 +3662,19 @@ bool InGame::castSpell(int spell, std::optional<std::size_t> target) {
         m_messageSeconds = kMessageSeconds;
         playSound(rules::namedSound(m_soundRules, "spellFailed"));
         return true;
+    }
+    // One cast on a character waits for its pick (read from the exe): time
+    // stands still meanwhile; picked, the caster recovers at least so long
+    // whatever comes of it.
+    const auto castOn = std::exchange(m_castOn, std::nullopt);
+    if (rules::castOnPick(m_casting, spell)) {
+        if (!castOn) {
+            m_pick = Pick{.spell = spell, .caster = selected};
+            m_message = std::string(m_maps->text().at(static_cast<std::size_t>(m_casting.pickText)));
+            m_messageSeconds = kPickSeconds;
+            return true;
+        }
+        caster.recovery = std::max(caster.recovery, m_casting.pickRecovery);
     }
     const auto time = m_world.clock().date();
     const int cost = rules::spellCost(m_casting, m_shops.guilds, m_maps->spells(), spell, power.mastery,
@@ -3705,7 +3721,19 @@ bool InGame::castSpell(int spell, std::optional<std::size_t> target) {
     // them across the way faced.
     const auto object = rules::spellObject(m_casting, m_shops.guilds, spell);
     const float height = rules::missileHeight(m_casting, spell);
-    if (const auto area = m_casting.areas.find(spell); area != m_casting.areas.end()) {
+    const bool mends = m_casting.heals.contains(spell) || m_casting.cures.contains(spell) ||
+                       m_casting.shared.contains(spell);
+    if (mends) {
+        std::vector<std::size_t> targets;
+        if (castOn) {
+            targets.push_back(*castOn);
+        } else {
+            for (std::size_t i = 0; i < characters.size(); ++i) {
+                targets.push_back(i);
+            }
+        }
+        mendWith(spell, power, targets);
+    } else if (const auto area = m_casting.areas.find(spell); area != m_casting.areas.end()) {
         const int radius = rules::areaRadius(m_casting, spell, power.mastery);
         const auto monsters = area->second.seen > 0 ? seenMonsters(static_cast<float>(area->second.seen))
                                                     : m_world.monstersWithin(static_cast<float>(radius));
@@ -3742,6 +3770,83 @@ bool InGame::castSpell(int spell, std::optional<std::size_t> target) {
     playSound(rules::spellSound(m_casting, m_shops.guilds, spell));
     afterAction();
     return true;
+}
+
+bool InGame::handlePick(const platform::Event& event) {
+    using Type = platform::Event::Type;
+    if (event.type == Type::KeyDown && event.key == platform::Key::Escape) {
+        m_pick.reset();
+        m_messageSeconds = 0.0f;
+        m_controls.release(event);
+        return true;
+    }
+    const auto& keys = m_controls.keys();
+    for (const auto& [binding, index] : {std::pair{&keys.character1, 0}, std::pair{&keys.character2, 1},
+                                         std::pair{&keys.character3, 2}, std::pair{&keys.character4, 3}}) {
+        if (binding->pressedBy(event)) {
+            castOnPicked(static_cast<std::size_t>(index));
+            return true;
+        }
+    }
+    if (event.type == Type::MouseDown && event.button == platform::MouseButton::Left) {
+        if (const auto face = portraitAt()) {
+            castOnPicked(*face);
+        }
+    }
+    m_controls.release(event);
+    return true;
+}
+
+void InGame::castOnPicked(std::size_t character) {
+    const auto pick = std::exchange(m_pick, std::nullopt);
+    m_messageSeconds = 0.0f;
+    if (!pick || character >= m_world.roster().characters.size()) {
+        return;
+    }
+    m_world.select(pick->caster);
+    m_castOn = character;
+    (void)castSpell(pick->spell, std::nullopt);
+    m_castOn.reset();
+}
+
+void InGame::mendWith(int spell, rules::SpellPower power, std::span<const std::size_t> targets) {
+    auto& characters = m_world.roster().characters;
+    const auto now = static_cast<std::int64_t>(m_world.clock().ticks());
+    const rules::Random random = [this](std::size_t count) {
+        return std::uniform_int_distribution<std::size_t>(0, count - 1)(m_faceRandom);
+    };
+    const auto fullOf = [this](const rules::Character& character) {
+        return rules::collectEffects(m_characterRules, m_maps->items(), character,
+                                     m_world.clock().date().year, partyBonuses())
+            .fullHitPoints;
+    };
+    if (m_casting.shared.contains(spell)) {
+        std::vector<int> full;
+        std::vector<std::uint8_t> able;
+        for (const auto& character : characters) {
+            full.push_back(fullOf(character));
+            able.push_back(rules::canAct(character, m_characterRules) ? 1 : 0);
+        }
+        rules::shareLife(m_casting, spell, power, characters, full, able);
+        return;
+    }
+    for (const auto index : targets) {
+        if (index >= characters.size()) {
+            continue;
+        }
+        auto& target = characters[index];
+        // Raised, or come to their senses, and not weak yet: they say so
+        // (read from the exe).
+        if (const auto cure = m_casting.cures.find(spell);
+            cure != m_casting.cures.end() && cure->second.weakens &&
+            target.conditions.at(m_casting.weak) == 0 &&
+            std::ranges::any_of(cure->second.conditions,
+                                [&target](std::size_t c) { return target.conditions.at(c) != 0; })) {
+            react(index, rules::reactionNamed(m_portraits, "raised"));
+        }
+        (void)rules::mend(m_casting, spell, power, target, fullOf(target), now,
+                          static_cast<std::int64_t>(game::GameClock::kTicksPerMinute), random);
+    }
 }
 
 void InGame::selectNext() {
@@ -5646,6 +5751,9 @@ bool InGame::handleEvent(const platform::Event& event) {
     if (m_world.prompt() != nullptr) {
         return handlePrompt(event);
     }
+    if (m_pick) {
+        return handlePick(event);
+    }
     // A scroll read shows while the button that put it on the character is
     // held: letting it go closes it, as Escape does (the exe's).
     if (m_scroll && ((event.type == Type::KeyDown && event.key == platform::Key::Escape) ||
@@ -6110,10 +6218,15 @@ core::Result<void> InGame::update(float seconds) {
     }
     // An open chest is such a window too (the user's choice).
     // A right click held stops it too (the exe's).
-    m_world.setPaused(game::World::Pause::Window, m_world.prompt() != nullptr || m_characterOpen ||
-                                                      m_bookOpen || m_rest != Rest::Closed ||
-                                                      m_quickReferenceOpen || m_menu ||
-                                                      m_world.openedChest() != nullptr || m_inspecting);
+    m_world.setPaused(game::World::Pause::Window,
+                      m_world.prompt() != nullptr || m_characterOpen || m_bookOpen ||
+                          m_rest != Rest::Closed || m_quickReferenceOpen || m_menu ||
+                          m_world.openedChest() != nullptr || m_inspecting || m_pick.has_value());
+    // A caster who can no longer act lets its pick go (read from the exe).
+    if (m_pick && (m_pick->caster >= m_world.roster().characters.size() ||
+                   !rules::canAct(m_world.roster().characters[m_pick->caster], m_characterRules))) {
+        m_pick.reset();
+    }
     stepInspect(seconds);
     stepRest(seconds);
     mark("before");

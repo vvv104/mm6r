@@ -679,9 +679,17 @@ private:
     // A stage of loading the fresh game's map; done when the loading screen has finished.
     core::Result<void> loadStart(float seconds);
     std::unique_ptr<CreationScreen> m_creation; // the creation screen, until the party is made
-    std::vector<int> m_learnForChecks;          // --learn: taught to every party made
-    rules::PartyCreationRules m_creationRules;  // its faces, for the portraits
-    std::optional<ui::Node> m_partyLayout;      // the party on the main screen (ui/layouts/party.json)
+    // A spell cast on a character waiting for its pick (Select Target): the
+    // spell and its caster; and the character picked as it is cast.
+    struct Pick {
+        int spell = 0;
+        std::size_t caster = 0;
+    };
+    std::optional<Pick> m_pick;
+    std::optional<std::size_t> m_castOn;
+    std::vector<int> m_learnForChecks;         // --learn: taught to every party made
+    rules::PartyCreationRules m_creationRules; // its faces, for the portraits
+    std::optional<ui::Node> m_partyLayout;     // the party on the main screen (ui/layouts/party.json)
     std::optional<ui::Painter> m_partyPainter;
     std::map<std::size_t, std::string>
         m_spellCovers;                     // by character: the picture of the spellbook's button kept
@@ -878,6 +886,14 @@ private:
     // spell sounds. Only the spells that launch one missile so far; false
     // for another, nothing done.
     bool castSpell(int spell, std::optional<std::size_t> target);
+    // The pick of the character a spell waits for (Select Target, read from
+    // the exe): a click on a face or its key casts it on that one, Escape
+    // lets it go at no cost; everything else waits.
+    bool handlePick(const platform::Event& event);
+    void castOnPicked(std::size_t character);
+    // A heal or a cure of `spell` at `power` on `targets` (rules::mend,
+    // rules::shareLife).
+    void mendWith(int spell, rules::SpellPower power, std::span<const std::size_t> targets);
     // What a spell cast from the book flies at: the nearest hostile seen,
     // else none, the spell then straight ahead; the pointer, left where it
     // was on the book, takes no part (seen in the original).
