@@ -3539,11 +3539,11 @@ bool InGame::clickSpellPage() {
         return false;
     }
     int& assigned = quick ? character.quickSpell : character.attackSpell;
-    // None selected, or the one selected already the button's: cleared, with
-    // the sound of a spell failed (seen in the original).
+    // None selected, or the one selected already the button's: cleared (seen
+    // in the original), with the exe's sound of a button with none selected.
     if (!m_bookSpell || assigned == *m_bookSpell) {
         assigned = 0;
-        playSound(rules::namedSound(m_soundRules, "spellFailed"));
+        playSound(rules::namedSound(m_soundRules, "fizzle"));
         return true;
     }
     if (attack && !rules::damaging(m_casting, *m_bookSpell)) {
