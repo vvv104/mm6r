@@ -69,7 +69,8 @@ constexpr u32 kRowInk = 0x201810FF;
 // The names of the spells (the user's rule; the exe has red selected, blue
 // quick, magenta both, and no attack spell): black, the one selected yellow,
 // the quick spell blue, the attack spell red; selected and quick green,
-// selected and attack orange; quick and attack (selected or not) purple.
+// selected and attack orange; quick and attack purple, and selected too
+// brown (yellow, red and blue mixed).
 constexpr u32 kNameInk = 0x000008FF;
 constexpr u32 kSelectedInk = 0xE8C800FF;
 constexpr u32 kQuickInk = 0x0F0FFFFF;
@@ -77,6 +78,7 @@ constexpr u32 kAttackInk = 0xFF0F0FFF;
 constexpr u32 kSelectedQuickInk = 0x10B010FF;
 constexpr u32 kSelectedAttackInk = 0xFF8000FF;
 constexpr u32 kQuickAttackInk = 0xA020E0FF;
+constexpr u32 kAllInk = 0x8B4513FF;
 // Where the original lays the page of the map out on its book (measured on
 // its screen, the book at 8, 8: its frame MapBordr at 75, 22, the map in it
 // at 97, 49, three pixels a cell at the widest; the zooms at 418, 13 and
@@ -398,13 +400,14 @@ void BookWindow::drawSpells(render::Canvas& canvas, IVec2 viewport, const SpellP
                 const bool selected = page.selected == spell;
                 const bool quick = page.quick == spell;
                 const bool attack = page.attack == spell;
-                const u32 ink = quick && attack      ? kQuickAttackInk
-                                : selected && quick  ? kSelectedQuickInk
-                                : selected && attack ? kSelectedAttackInk
-                                : selected           ? kSelectedInk
-                                : quick              ? kQuickInk
-                                : attack             ? kAttackInk
-                                                     : kNameInk;
+                const u32 ink = selected && quick && attack ? kAllInk
+                                : quick && attack           ? kQuickAttackInk
+                                : selected && quick         ? kSelectedQuickInk
+                                : selected && attack        ? kSelectedAttackInk
+                                : selected                  ? kSelectedInk
+                                : quick                     ? kQuickInk
+                                : attack                    ? kAttackInk
+                                                            : kNameInk;
                 Vec2 at = fromExe(layout.names[page.school].at(spell), layout);
                 const float step =
                     (static_cast<float>(font.height()) - layout.nameLineLess.at(spell)) * scale;
