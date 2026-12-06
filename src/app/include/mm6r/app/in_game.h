@@ -871,9 +871,10 @@ private:
     // its points are spent, it recovers, makes the face of casting and the
     // spell sounds. Only the spells that launch one missile so far; false
     // for another, nothing done.
-    bool castSpell(int spell, std::optional<std::size_t> target);
-    // What a spell cast from the book flies at (read from the exe, FUN_0042a430):
-    // the monster the pointer is on, else the nearest hostile seen.
+    bool castSpell(int spell, std::optional<std::size_t> target, Vec3 ahead);
+    // What a spell cast from the book flies at: the nearest hostile seen,
+    // else none, the spell then straight ahead; the pointer, left where it
+    // was on the book, takes no part (seen in the original).
     [[nodiscard]] std::optional<std::size_t> spellTarget();
     // A click on the page of spells (read from the exe): a spell known is
     // selected, the one selected cast (the book closed); the button of the

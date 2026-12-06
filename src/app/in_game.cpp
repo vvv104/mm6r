@@ -3491,7 +3491,7 @@ void InGame::attackMonster(std::optional<std::size_t> index, std::string_view na
             spell != 0 && power.mastery != rules::Mastery::None &&
             who.spellPoints >= rules::spellCost(m_casting, m_shops.guilds, m_maps->spells(), spell,
                                                 power.mastery, time.hour, time.minute);
-        if (affordable && castSpell(spell, shotAt)) {
+        if (affordable && castSpell(spell, shotAt, pointed())) {
             return;
         }
     }
@@ -3547,12 +3547,6 @@ void InGame::afterAction() {
 }
 
 std::optional<std::size_t> InGame::spellTarget() {
-    const Vec3 direction = pointed();
-    const auto sprite = m_view ? m_view->spriteAt(m_camera.position, direction) : std::nullopt;
-    if (sprite && sprite->sprite->kind == assets::SpritePlacement::Kind::Monster &&
-        sprite->sprite->monster < m_world.monsters().size() && !fallen(sprite->sprite->monster)) {
-        return sprite->sprite->monster;
-    }
     const auto monsters = drawn(assets::SpritePlacement::Kind::Monster);
     const float up = std::tan(m_camera.fieldOfView / 2.0f);
     const Vec3 forward = m_camera.forward();
@@ -3591,7 +3585,7 @@ bool InGame::clickSpellPage() {
         m_bookOpen = false;
         m_bookSpell.reset();
         playSound(rules::namedSound(m_soundRules, "closeBook"));
-        (void)castSpell(number, spellTarget());
+        (void)castSpell(number, spellTarget(), m_camera.forward());
         return true;
     }
     const bool quick = m_book->quickTabAt(m_pointer, page);
@@ -3618,7 +3612,7 @@ bool InGame::clickSpellPage() {
     return true;
 }
 
-bool InGame::castSpell(int spell, std::optional<std::size_t> target) {
+bool InGame::castSpell(int spell, std::optional<std::size_t> target, Vec3 ahead) {
     if (!mayAttack() || (!m_casting.missiles.contains(spell) && !m_casting.fans.contains(spell))) {
         return false;
     }
@@ -3675,10 +3669,10 @@ bool InGame::castSpell(int spell, std::optional<std::size_t> target) {
     const float height = rules::missileHeight(m_casting, spell);
     if (const int count = rules::fanCount(m_casting, spell, power.mastery); count > 1) {
         (void)m_world.castFan(
-            object, target, pointed(), height, count, m_casting.fanArc * std::numbers::pi_v<float> / 180.0f,
+            object, target, ahead, height, count, m_casting.fanArc * std::numbers::pi_v<float> / 180.0f,
             m_casting.fans.at(spell).targetPitch, std::move(strike), m_combat, m_characterRules, m_movement);
     } else {
-        (void)m_world.castMissile(object, target, pointed(), height, std::move(strike), m_combat,
+        (void)m_world.castMissile(object, target, ahead, height, std::move(strike), m_combat,
                                   m_characterRules, m_movement);
     }
     caster.spellPoints -= cost;
