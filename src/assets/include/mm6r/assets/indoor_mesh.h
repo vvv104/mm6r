@@ -76,11 +76,20 @@ struct FaceVertices {
     u32 count = 0;
 };
 
+// A vertex of another face lying on an edge of a face (a T-junction of the
+// map): drawn as one more corner of the face, so that no crack opens there.
+struct EdgePoint {
+    u32 after = 0;      // on the edge from the face's corner `after` to the next
+    u16 vertex = 0;     // the map's vertex
+    float along = 0.0f; // how far along that edge, 0 to 1
+};
+
 struct WorldMesh {
     std::vector<MeshBatch> batches;       // sorted by layer, then texture name
     std::vector<Vec3> portalLines;        // outlines of the portals: pairs of points
     std::vector<Vec3> invisibleTriangles; // the invisible faces, three points per triangle (debugging)
     std::vector<FaceVertices> faces;      // per face of an indoor map (buildIndoorMesh)
+    std::vector<std::vector<EdgePoint>> edgePoints; // per face of an indoor map, drawn as its corners
     Vec3 boundsMin{0.0f};
     Vec3 boundsMax{0.0f};
 };
@@ -88,8 +97,18 @@ struct WorldMesh {
 // Size in pixels of a texture of bitmaps.lod; nullopt if it does not exist.
 using TextureSizeLookup = std::function<std::optional<IVec2>(std::string_view)>;
 
+// Per face of `map` with its vertices at `positions`: the vertices of the
+// other drawn faces lying on its edges (within 1.5 units, the map's
+// coordinates being whole), each where a face of its own runs on along that
+// edge, in the order of the face's outline; the faces and vertices of the
+// doors of `doors` (may be null) left out, since they move.
+[[nodiscard]] std::vector<std::vector<EdgePoint>>
+edgePoints(const data::BlvMap& map, std::span<const Vec3> positions, const data::DlvMap* doors);
+
 // Builds the static mesh of an indoor map. Faces are convex polygons and are
-// split into triangle fans and outlined. Skipped: portals (only outlined in
+// split into triangle fans and outlined; a face with edge points (edgePoints)
+// takes them as corners and is split into a fan about its middle, so that
+// every piece of its outline is an edge of a triangle. Skipped: portals (only outlined in
 // `portalLines`), invisible faces (BlvFace::kInvisible; kept in `invisibleTriangles`), faces with fewer than
 // 3 vertices and faces whose texture does not exist. Texture coordinates are (face u, v + face extra delta u,
 // v) / texture size; the darkness is that of the face's sector. Doors that start open (state 2 in `state`)
@@ -111,11 +130,11 @@ struct TextureShift {
 
 // The same mesh with the map's vertices at `positions` (one per vertex of
 // `map`; doors where game::Doors has them), the faces in `planar` mapped by
-// their plane.
+// their plane; the doors of `doors` (may be null) left out of the edge points.
 WorldMesh buildIndoorMesh(const data::BlvMap& map, std::span<const Vec3> positions,
                           const TextureSizeLookup& textureSize,
                           const data::TextureFrameTable* animations = nullptr,
-                          std::span<const TextureShift> planar = {});
+                          std::span<const TextureShift> planar = {}, const data::DlvMap* doors = nullptr);
 
 // Moves the corners of `faces` of `mesh`, built by buildIndoorMesh from
 // `map`, to `positions`, mapping their textures as buildIndoorMesh does with

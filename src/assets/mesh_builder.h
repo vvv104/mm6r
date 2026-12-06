@@ -38,12 +38,13 @@ public:
     // Adds a convex polygon as a triangle fan, outlined. Polygons must come in
     // ascending sector order, so that every batch groups them by sector.
     void addPolygon(const std::string& texture, std::span<const Corner> corners, float darkness, u16 sector,
-                    PolygonStyle style = {});
+                    PolygonStyle style = {}, bool centred = false);
 
     // The same, remembering where the corners of face `face` of the map go
-    // (WorldMesh::faces, for `faceCount` faces).
+    // (WorldMesh::faces, for `faceCount` faces); `centred`: the last corner is
+    // the polygon's middle and the fan is about it, the rest its outline.
     void addFacePolygon(std::size_t face, std::size_t faceCount, const std::string& texture,
-                        std::span<const Corner> corners, float darkness, u16 sector);
+                        std::span<const Corner> corners, float darkness, u16 sector, bool centred = false);
 
     // Adds the outline of a portal.
     void addPortal(std::span<const Vec3> corners);

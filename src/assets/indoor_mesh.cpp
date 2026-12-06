@@ -5,8 +5,11 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <map>
 #include <numeric>
 #include <optional>
+#include <utility>
+#include <vector>
 
 #include "mesh_builder.h"
 
@@ -62,6 +65,42 @@ PlanarMap fitPlane(const data::BlvMap& map, const data::BlvFace& face, std::span
     return result;
 }
 
+// Inserts `points` into the outline `corners` (in its order), each at its
+// vertex, its texture taken along its edge, and adds the middle of the
+// corners as the last; nothing if there are none.
+void insertEdgePoints(std::span<const EdgePoint> points, std::span<const Vec3> positions,
+                      std::vector<MeshBuilder::Corner>& corners) {
+    if (points.empty()) {
+        return;
+    }
+    MeshBuilder::Corner middle;
+    for (const auto& corner : corners) {
+        middle.position += corner.position;
+        middle.u += corner.u;
+        middle.v += corner.v;
+    }
+    const auto n = static_cast<float>(corners.size());
+    middle.position /= n;
+    middle.u /= n;
+    middle.v /= n;
+    std::vector<MeshBuilder::Corner> outline;
+    outline.reserve(corners.size() + points.size() + 1);
+    std::size_t next = 0;
+    for (std::size_t i = 0; i < corners.size(); ++i) {
+        outline.push_back(corners[i]);
+        const auto& from = corners[i];
+        const auto& to = corners[(i + 1) % corners.size()];
+        for (; next < points.size() && points[next].after == i; ++next) {
+            const float t = points[next].along;
+            outline.push_back({.position = positions[points[next].vertex],
+                               .u = from.u + ((to.u - from.u) * t),
+                               .v = from.v + ((to.v - from.v) * t)});
+        }
+    }
+    outline.push_back(middle);
+    corners = std::move(outline);
+}
+
 // The corners of a drawn face: its vertices at `positions`, its texture by
 // its stored coordinates, or by its plane at the vertices minus `shift`.
 void faceCorners(const data::BlvMap& map, const data::BlvFace& face, std::span<const Vec3> positions,
@@ -92,17 +131,138 @@ void faceCorners(const data::BlvMap& map, const data::BlvFace& face, std::span<c
     }
 }
 
+// Whether a face is drawn (and so may crack against its neighbours).
+bool drawn(const data::BlvFace& face) {
+    return face.vertices.size() >= 3 && !face.portal() && !face.invisible();
+}
+
 } // namespace
+
+std::vector<std::vector<EdgePoint>> edgePoints(const data::BlvMap& map, std::span<const Vec3> positions,
+                                               const data::DlvMap* doors) {
+    // Nearer than this to an edge a vertex is on it (the map's coordinates
+    // are whole); nearer than this to its ends it is one of them.
+    constexpr float kOnEdge = 1.5f;
+    constexpr float kAtEnd = 1.0f;
+    constexpr float kCell = 256.0f;
+    std::vector<std::vector<EdgePoint>> result(map.faces.size());
+    std::vector<bool> moves(map.vertices.size(), false);
+    std::vector<bool> moved(map.faces.size(), false);
+    if (doors != nullptr) {
+        for (const auto& door : doors->doors) {
+            for (const auto v : door.vertices) {
+                if (v < moves.size()) {
+                    moves[v] = true;
+                }
+            }
+            for (const auto f : door.faces) {
+                if (f < moved.size()) {
+                    moved[f] = true;
+                }
+            }
+        }
+    }
+    // Per vertex, its neighbours along the outlines of the drawn faces it is in.
+    std::vector<std::vector<std::pair<std::size_t, u16>>> neighbours(map.vertices.size());
+    for (std::size_t f = 0; f < map.faces.size(); ++f) {
+        const auto& face = map.faces[f];
+        if (!drawn(face)) {
+            continue;
+        }
+        const std::size_t n = face.vertices.size();
+        for (std::size_t i = 0; i < n; ++i) {
+            const auto v = face.vertices[i];
+            if (v >= neighbours.size() || face.vertices[(i + 1) % n] >= positions.size() ||
+                face.vertices[(i + n - 1) % n] >= positions.size()) {
+                continue;
+            }
+            neighbours[v].emplace_back(f, face.vertices[(i + 1) % n]);
+            neighbours[v].emplace_back(f, face.vertices[(i + n - 1) % n]);
+        }
+    }
+    const auto cellOf = [](float c) { return static_cast<int>(std::floor(c / kCell)); };
+    std::map<std::pair<int, int>, std::vector<u16>> grid;
+    for (std::size_t v = 0; v < neighbours.size() && v < positions.size(); ++v) {
+        if (!neighbours[v].empty() && !moves[v]) {
+            grid[{cellOf(positions[v].x), cellOf(positions[v].y)}].push_back(static_cast<u16>(v));
+        }
+    }
+    const auto lineDistance = [](Vec3 point, Vec3 from, Vec3 direction) {
+        return glm::length((point - from) - (direction * glm::dot(point - from, direction)));
+    };
+    for (std::size_t f = 0; f < map.faces.size(); ++f) {
+        const auto& face = map.faces[f];
+        if (!drawn(face) || moved[f]) {
+            continue;
+        }
+        const std::size_t n = face.vertices.size();
+        for (std::size_t i = 0; i < n; ++i) {
+            const auto a = face.vertices[i];
+            const auto b = face.vertices[(i + 1) % n];
+            if (a >= positions.size() || b >= positions.size()) {
+                continue;
+            }
+            const Vec3 from = positions[a];
+            const Vec3 to = positions[b];
+            const float length = glm::length(to - from);
+            if (length <= 2.0f * kAtEnd) {
+                continue;
+            }
+            const Vec3 direction = (to - from) / length;
+            std::vector<EdgePoint> found;
+            for (int cx = cellOf(std::min(from.x, to.x) - kOnEdge);
+                 cx <= cellOf(std::max(from.x, to.x) + kOnEdge); ++cx) {
+                for (int cy = cellOf(std::min(from.y, to.y) - kOnEdge);
+                     cy <= cellOf(std::max(from.y, to.y) + kOnEdge); ++cy) {
+                    const auto cell = grid.find({cx, cy});
+                    if (cell == grid.end()) {
+                        continue;
+                    }
+                    for (const auto v : cell->second) {
+                        if (std::ranges::find(face.vertices, v) != face.vertices.end()) {
+                            continue;
+                        }
+                        const Vec3 point = positions[v];
+                        const float along = glm::dot(point - from, direction);
+                        if (along < kAtEnd || along > length - kAtEnd ||
+                            lineDistance(point, from, direction) > kOnEdge) {
+                            continue;
+                        }
+                        // A face of its own runs on along the edge from it.
+                        const bool runsAlong = std::ranges::any_of(neighbours[v], [&](const auto& next) {
+                            const Vec3 other = positions[next.second];
+                            return next.first != f && glm::length(other - point) > kAtEnd &&
+                                   lineDistance(other, from, direction) <= kOnEdge;
+                        });
+                        // The same place once (vertices stored twice).
+                        const bool again = std::ranges::any_of(found, [&](const EdgePoint& p) {
+                            return glm::length(positions[p.vertex] - point) < kAtEnd;
+                        });
+                        if (runsAlong && !again) {
+                            found.push_back(
+                                {.after = static_cast<u32>(i), .vertex = v, .along = along / length});
+                        }
+                    }
+                }
+            }
+            std::ranges::sort(found, {}, &EdgePoint::along);
+            result[f].insert(result[f].end(), found.begin(), found.end());
+        }
+    }
+    return result;
+}
 
 WorldMesh buildIndoorMesh(const data::BlvMap& map, const data::DlvMap* state,
                           const TextureSizeLookup& textureSize, const data::TextureFrameTable* animations) {
-    return buildIndoorMesh(map, data::startingVertexPositions(map, state), textureSize, animations);
+    return buildIndoorMesh(map, data::startingVertexPositions(map, state), textureSize, animations, {},
+                           state);
 }
 
 WorldMesh buildIndoorMesh(const data::BlvMap& map, std::span<const Vec3> positions,
                           const TextureSizeLookup& textureSize, const data::TextureFrameTable* animations,
-                          std::span<const TextureShift> planar) {
+                          std::span<const TextureShift> planar, const data::DlvMap* doors) {
     MeshBuilder builder(textureSize);
+    auto points = edgePoints(map, positions, doors);
     std::vector<std::optional<Vec3>> shiftOf(map.faces.size());
     for (const auto& entry : planar) {
         if (entry.face < shiftOf.size()) {
@@ -145,11 +305,15 @@ WorldMesh buildIndoorMesh(const data::BlvMap& map, std::span<const Vec3> positio
         }
         const auto& shift = shiftOf[faceIndex];
         faceCorners(map, face, positions, shift ? &*shift : nullptr, *size, corners);
+        insertEdgePoints(points[faceIndex], positions, corners);
         const float darkness =
             face.sector < map.sectors.size() ? static_cast<float>(map.sectors[face.sector].darkness) : 0.0f;
-        builder.addFacePolygon(faceIndex, map.faces.size(), face.texture, corners, darkness, face.sector);
+        builder.addFacePolygon(faceIndex, map.faces.size(), face.texture, corners, darkness, face.sector,
+                               !points[faceIndex].empty());
     }
-    return builder.finish(animations);
+    auto mesh = builder.finish(animations);
+    mesh.edgePoints = std::move(points);
+    return mesh;
 }
 
 std::vector<std::size_t> moveIndoorFaces(WorldMesh& mesh, const data::BlvMap& map,
@@ -166,7 +330,11 @@ std::vector<std::size_t> moveIndoorFaces(WorldMesh& mesh, const data::BlvMap& ma
         const FaceVertices& placed = mesh.faces[f];
         const auto& face = map.faces[f];
         const auto size = textureSize(face.texture);
-        if (!size || placed.batch >= mesh.batches.size() || placed.count != face.vertices.size()) {
+        const std::span<const EdgePoint> points = f < mesh.edgePoints.size()
+                                                      ? std::span<const EdgePoint>(mesh.edgePoints[f])
+                                                      : std::span<const EdgePoint>{};
+        const std::size_t count = face.vertices.size() + (points.empty() ? 0 : points.size() + 1);
+        if (!size || placed.batch >= mesh.batches.size() || placed.count != count) {
             continue;
         }
         const Vec3* shift = nullptr;
@@ -177,6 +345,7 @@ std::vector<std::size_t> moveIndoorFaces(WorldMesh& mesh, const data::BlvMap& ma
             }
         }
         faceCorners(map, face, positions, shift, *size, corners);
+        insertEdgePoints(points, positions, corners);
         auto& vertices = mesh.batches[placed.batch].vertices;
         for (std::size_t i = 0; i < corners.size() && placed.first + i < vertices.size(); ++i) {
             auto& vertex = vertices[placed.first + i];

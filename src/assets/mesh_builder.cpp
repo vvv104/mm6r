@@ -51,7 +51,7 @@ void MeshBuilder::grow(Vec3 point) {
 }
 
 void MeshBuilder::addPolygon(const std::string& texture, std::span<const Corner> corners, float darkness,
-                             u16 sector, PolygonStyle style) {
+                             u16 sector, PolygonStyle style, bool centred) {
     if (corners.size() < 3) {
         return;
     }
@@ -79,11 +79,23 @@ void MeshBuilder::addPolygon(const std::string& texture, std::span<const Corner>
                                   .darkness = darkness});
         grow(corner.position);
     }
-    for (u32 i = 1; i + 1 < count; ++i) {
-        batch.indices.insert(batch.indices.end(), {first, first + i, first + i + 1});
-    }
-    for (u32 i = 0; i < count; ++i) {
-        batch.lines.insert(batch.lines.end(), {first + i, first + ((i + 1) % count)});
+    if (centred) {
+        // A fan about the middle (the last corner) over every piece of the outline.
+        const u32 outline = count - 1;
+        const u32 middle = first + outline;
+        for (u32 i = 0; i < outline; ++i) {
+            batch.indices.insert(batch.indices.end(), {middle, first + i, first + ((i + 1) % outline)});
+        }
+        for (u32 i = 0; i < outline; ++i) {
+            batch.lines.insert(batch.lines.end(), {first + i, first + ((i + 1) % outline)});
+        }
+    } else {
+        for (u32 i = 1; i + 1 < count; ++i) {
+            batch.indices.insert(batch.indices.end(), {first, first + i, first + i + 1});
+        }
+        for (u32 i = 0; i < count; ++i) {
+            batch.lines.insert(batch.lines.end(), {first + i, first + ((i + 1) % count)});
+        }
     }
     SectorRange& range = batch.sectors.back();
     range.indexCount = static_cast<u32>(batch.indices.size()) - range.firstIndex;
@@ -91,14 +103,14 @@ void MeshBuilder::addPolygon(const std::string& texture, std::span<const Corner>
 }
 
 void MeshBuilder::addFacePolygon(std::size_t face, std::size_t faceCount, const std::string& texture,
-                                 std::span<const Corner> corners, float darkness, u16 sector) {
+                                 std::span<const Corner> corners, float darkness, u16 sector, bool centred) {
     if (corners.size() < 3) {
         return;
     }
     const PolygonStyle style{};
     const BatchKey key{style.layer, texture, style.colorKey, style.water, style.terrain};
     const auto first = static_cast<u32>(m_batches[key].vertices.size());
-    addPolygon(texture, corners, darkness, sector, style);
+    addPolygon(texture, corners, darkness, sector, style, centred);
     m_placed.push_back({.face = face, .key = key, .first = first, .count = static_cast<u32>(corners.size())});
     m_faceCount = faceCount;
 }

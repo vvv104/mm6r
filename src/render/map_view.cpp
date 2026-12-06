@@ -307,7 +307,7 @@ void MapView::refreshIndoor(const data::IndoorMapFiles& map, std::span<const Vec
     m_indoor = map.geometry;
     m_mesh = assets::buildIndoorMesh(
         *m_indoor, vertices, [this](std::string_view texture) { return sizeOf(texture); },
-        &m_catalog->textureFrames(), shifts);
+        &m_catalog->textureFrames(), shifts, &map.state);
     remakeScene();
     m_lights = assets::indoorLights(map.geometry);
     const auto decorationLights = assets::spriteLights(m_sprites);

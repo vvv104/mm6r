@@ -297,3 +297,72 @@ TEST_CASE("buildIndoorMesh gives animated textures their frames") {
 
     CHECK(buildIndoorMesh(sampleMap(), nullptr, sizes, nullptr).batches[1].animation.empty());
 }
+
+namespace {
+
+// A floor 200 x 100 and, along its north edge, two floors 100 x 100 side by
+// side: their shared corner (100, 100) lies in the middle of the first's
+// edge, a T-junction. A wall far off has a vertex just as near that edge's
+// line but runs across it, not along it.
+BlvMap junctionMap() {
+    BlvMap map;
+    map.vertices = {{0, 0, 0},   {200, 0, 0},   {200, 100, 0}, {0, 100, 0},     {100, 100, 0},  {100, 200, 0},
+                    {0, 200, 0}, {200, 200, 0}, {150, 101, 0}, {150, 101, 300}, {160, 300, 300}};
+    map.faces = {face({0, 1, 2, 3}, "floor"), face({3, 4, 5, 6}, "floor"), face({4, 2, 7, 5}, "floor"),
+                 face({8, 9, 10}, "wall")};
+    map.sectors.resize(2);
+    return map;
+}
+
+std::vector<mm6r::Vec3> positionsOf(const BlvMap& map) {
+    std::vector<mm6r::Vec3> positions;
+    for (const auto& v : map.vertices) {
+        positions.emplace_back(static_cast<float>(v.x), static_cast<float>(v.y), static_cast<float>(v.z));
+    }
+    return positions;
+}
+
+} // namespace
+
+TEST_CASE("edgePoints finds the corner of other faces lying on an edge, where they run along it") {
+    const auto map = junctionMap();
+    const auto points = mm6r::assets::edgePoints(map, positionsOf(map), nullptr);
+    REQUIRE(points.size() == map.faces.size());
+    REQUIRE(points[0].size() == 1);
+    CHECK(points[0][0].after == 2); // the edge from (200, 100) to (0, 100)
+    CHECK(points[0][0].vertex == 4);
+    CHECK(points[0][0].along == doctest::Approx(0.5f));
+    CHECK(points[1].empty());
+    CHECK(points[2].empty());
+    // A door's vertex is left out: it moves.
+    DlvMap doors;
+    doors.doors.resize(1);
+    doors.doors[0].vertices = {4};
+    CHECK(mm6r::assets::edgePoints(map, positionsOf(map), &doors)[0].empty());
+}
+
+TEST_CASE("buildIndoorMesh draws an edge point as a corner, the face a fan about its middle") {
+    const auto map = junctionMap();
+    const auto mesh = buildIndoorMesh(map, nullptr, sizes);
+    const auto& placed = mesh.faces[0];
+    REQUIRE(placed.count == 6); // four corners, the edge point, the middle
+    const auto* floor = batch(mesh, "floor");
+    REQUIRE(floor != nullptr);
+    const auto at = [&](std::uint32_t i) {
+        const auto& v = floor->vertices[i];
+        return mm6r::Vec3(v.x, v.y, v.z);
+    };
+    CHECK(at(placed.first + 3) == mm6r::Vec3(100.0f, 100.0f, 0.0f));
+    CHECK(at(placed.first + 5) == mm6r::Vec3(100.0f, 50.0f, 0.0f));
+    // The piece from (200, 100) to (100, 100) is an edge of a triangle.
+    bool edge = false;
+    for (std::size_t t = 0; t + 2 < floor->indices.size(); t += 3) {
+        int ends = 0;
+        for (std::size_t k = 0; k < 3; ++k) {
+            const auto p = at(floor->indices[t + k]);
+            ends += (p == mm6r::Vec3(200.0f, 100.0f, 0.0f) || p == mm6r::Vec3(100.0f, 100.0f, 0.0f)) ? 1 : 0;
+        }
+        edge = edge || ends == 2;
+    }
+    CHECK(edge);
+}
