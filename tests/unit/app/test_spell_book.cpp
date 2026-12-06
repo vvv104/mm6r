@@ -24,6 +24,11 @@ TEST_CASE("the spellbook's layout: the exe's places of the spells of each school
     // The attack spell's button (ours) beside the quick spell's, left of it.
     CHECK(book.attackTab.y == book.spellTab.y);
     CHECK(book.attackTab.x < book.spellTab.x);
+    // Each name in a box under its spell, the lines of the bottom row nearer.
+    REQUIRE(book.names.size() == 9);
+    CHECK(book.names[0][0].y > book.slots[0][0].y);
+    CHECK(book.nameWidth > 0.0f);
+    CHECK(book.nameLineLess[8] > book.nameLineLess[0]);
     CHECK(book.picture(0, 0) == "fire000");
     CHECK(book.picture(0, 1) == "fire001");
     CHECK(book.picture(8, 11) == "dark011");

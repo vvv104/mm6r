@@ -61,21 +61,38 @@ core::Result<SpellBookLayout> parseSpellBookLayout(std::string_view json, std::s
         return core::makeError("two numbers are required", std::format("{}: tabs.size", source));
     }
     out.tabSize = *size;
+    const auto nameWidth = root.find("nameWidth");
+    const auto lineLess = root.find("nameLineLess");
+    if (nameWidth == root.end() || !nameWidth->is_number() || lineLess == root.end() ||
+        !lineLess->is_array() || lineLess->size() != SpellBookLayout::kSpells) {
+        return core::makeError("nameWidth and nameLineLess for each spell are required", std::string(source));
+    }
+    out.nameWidth = nameWidth->get<float>();
+    for (std::size_t spell = 0; spell < SpellBookLayout::kSpells; ++spell) {
+        if (!(*lineLess)[spell].is_number()) {
+            return core::makeError("a number is required", std::format("{}: nameLineLess {}", source, spell));
+        }
+        out.nameLineLess.at(spell) = (*lineLess)[spell].get<float>();
+    }
+    const auto names = root.find("names");
     const auto prefixes = root.find("prefixes");
     const auto texts = root.find("schoolTexts");
     const auto slots = root.find("slots");
     if (prefixes == root.end() || !prefixes->is_array() || texts == root.end() || !texts->is_array() ||
-        slots == root.end() || !slots->is_array() || prefixes->size() != texts->size() ||
-        prefixes->size() != slots->size()) {
-        return core::makeError("prefixes, schoolTexts and slots, one for each school, are required",
+        slots == root.end() || !slots->is_array() || names == root.end() || !names->is_array() ||
+        prefixes->size() != texts->size() || prefixes->size() != slots->size() ||
+        prefixes->size() != names->size()) {
+        return core::makeError("prefixes, schoolTexts, slots and names, one for each school, are required",
                                std::string(source));
     }
     for (std::size_t school = 0; school < slots->size(); ++school) {
         const auto& prefix = (*prefixes)[school];
         const auto& text = (*texts)[school];
         const auto& row = (*slots)[school];
+        const auto& nameRow = (*names)[school];
         if (!prefix.is_string() || !text.is_number_unsigned() || !row.is_array() ||
-            row.size() != SpellBookLayout::kSpells) {
+            row.size() != SpellBookLayout::kSpells || !nameRow.is_array() ||
+            nameRow.size() != SpellBookLayout::kSpells) {
             return core::makeError("a prefix, a text and a slot for each spell are required",
                                    std::format("{}: school {}", source, school));
         }
@@ -88,6 +105,16 @@ core::Result<SpellBookLayout> parseSpellBookLayout(std::string_view json, std::s
             }
             places.at(spell) = *point;
         }
+        std::array<Vec2, SpellBookLayout::kSpells> nameAt{};
+        for (std::size_t spell = 0; spell < nameAt.size(); ++spell) {
+            const auto point = pointOf(nameRow[spell]);
+            if (!point) {
+                return core::makeError("two numbers are required",
+                                       std::format("{}: names {} {}", source, school, spell));
+            }
+            nameAt.at(spell) = *point;
+        }
+        out.names.push_back(nameAt);
         out.prefixes.push_back(prefix.get<std::string>());
         out.schoolTexts.push_back(text.get<std::size_t>());
         out.slots.push_back(places);

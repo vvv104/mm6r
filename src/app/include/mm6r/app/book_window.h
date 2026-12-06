@@ -172,10 +172,12 @@ public:
         std::size_t school = 0;
         std::array<bool, SpellBookLayout::kSpells> known{};
         std::vector<bool> schools;
-        // The names of the spells (Spells.txt), written under them as the
-        // exe writes them: black, the one selected red, the quick spell
-        // blue, both magenta (read from the exe, FUN_0040ddc0); the attack
-        // spell (ours) in `attackInk`. Each on this page, by its place.
+        // The names of the spells (Spells.txt), written under them where
+        // the exe writes them (FUN_0040ddc0), coloured by the user's rule:
+        // the one selected yellow, the quick spell blue, the attack spell
+        // red, the selected one that is also the quick spell green, also the
+        // attack spell orange (the exe has only the quick spell). Each on
+        // this page, by its place.
         std::array<std::string, SpellBookLayout::kSpells> names{};
         std::optional<std::size_t> selected;
         std::optional<std::size_t> quick;
@@ -226,6 +228,8 @@ private:
     std::optional<assets::FontAtlas> m_text;  // Book.FNT
     std::optional<assets::FontAtlas> m_title; // Book2.FNT
     std::optional<assets::FontAtlas> m_note;  // Autonote.FNT
+    std::optional<assets::FontAtlas> m_spell; // Spell.FNT, the names of the spells
+    render::Texture m_spellTexture;
     render::Texture m_noteTexture;
     render::Texture m_textTexture;
     render::Texture m_titleTexture;

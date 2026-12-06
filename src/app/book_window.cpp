@@ -66,14 +66,17 @@ constexpr float kCategoryStep = 35.0f;
 constexpr u32 kNoteInk = 0x000000FF;
 constexpr u32 kTitleInk = 0xFFFFFFFF;
 constexpr u32 kRowInk = 0x201810FF;
-// The names of the spells (read from the exe, FUN_0040ddc0, its 16-bit colours
-// widened): black, the one selected red, the quick spell blue, both magenta;
-// the attack spell gold (ours, until GrayFace's colour is seen).
+// The names of the spells (the user's rule; the exe has red selected, blue
+// quick, magenta both, and no attack spell): black, the one selected yellow,
+// the quick spell blue, the attack spell red; selected and quick green,
+// selected and attack orange; quick and attack (selected or not) purple.
 constexpr u32 kNameInk = 0x000008FF;
-constexpr u32 kSelectedInk = 0xFF0F0FFF;
+constexpr u32 kSelectedInk = 0xE8C800FF;
 constexpr u32 kQuickInk = 0x0F0FFFFF;
-constexpr u32 kBothInk = 0xEB0FFFFF;
-constexpr u32 kAttackInk = 0xFFC828FF;
+constexpr u32 kAttackInk = 0xFF0F0FFF;
+constexpr u32 kSelectedQuickInk = 0x10B010FF;
+constexpr u32 kSelectedAttackInk = 0xFF8000FF;
+constexpr u32 kQuickAttackInk = 0xA020E0FF;
 // Where the original lays the page of the map out on its book (measured on
 // its screen, the book at 8, 8: its frame MapBordr at 75, 22, the map in it
 // at 97, 49, three pixels a cell at the widest; the zooms at 418, 13 and
@@ -111,8 +114,9 @@ std::unique_ptr<BookWindow> BookWindow::open(const assets::AssetCatalog& catalog
     auto text = catalog.font("book.fnt");
     auto title = catalog.font("book2.fnt");
     auto note = catalog.font("autonote.fnt");
+    auto spell = catalog.font("spell.fnt");
     const auto added = static_cast<u32>(kCover);
-    if (!book || !text || !title || !note || book.value().height() < kCoverFrom + added ||
+    if (!book || !text || !title || !note || !spell || book.value().height() < kCoverFrom + added ||
         book.value().width() <= kCornerX) {
         return nullptr;
     }
@@ -188,6 +192,8 @@ std::unique_ptr<BookWindow> BookWindow::open(const assets::AssetCatalog& catalog
     window->m_titleTexture = render::Texture(window->m_title->image(), render::Texture::Filter::Point);
     window->m_note = assets::FontAtlas::build(note.value());
     window->m_noteTexture = render::Texture(window->m_note->image(), render::Texture::Filter::Point);
+    window->m_spell = assets::FontAtlas::build(spell.value());
+    window->m_spellTexture = render::Texture(window->m_spell->image(), render::Texture::Filter::Point);
     return window;
 }
 
@@ -381,11 +387,9 @@ void BookWindow::drawSpells(render::Canvas& canvas, IVec2 viewport, const SpellP
                      layout.slots[page.school].at(spell));
             }
         }
-        // The names, each in the middle of its spell's button at its bottom
-        // (the place to measure on the original's screen).
-        if (m_text) {
-            const float textScale = scale;
-            const float height = static_cast<float>(m_text->height()) * textScale;
+        // The names where the exe writes them: each line centred in its box.
+        if (m_spell && page.school < layout.names.size()) {
+            const auto& font = *m_spell;
             for (std::size_t spell = 0; spell < SpellBookLayout::kSpells; ++spell) {
                 const auto& name = page.names.at(spell);
                 if (!page.known.at(spell) || name.empty()) {
@@ -393,16 +397,26 @@ void BookWindow::drawSpells(render::Canvas& canvas, IVec2 viewport, const SpellP
                 }
                 const bool selected = page.selected == spell;
                 const bool quick = page.quick == spell;
-                const u32 ink = selected && quick      ? kBothInk
-                                : selected             ? kSelectedInk
-                                : quick                ? kQuickInk
-                                : page.attack == spell ? kAttackInk
-                                                       : kNameInk;
-                const Vec2 at = fromExe(layout.slots[page.school].at(spell), layout);
-                const Vec2 size = layout.slotSize * scale;
-                const float width = m_text->width(name, textScale);
-                write(canvas, *m_text, m_textTexture, name,
-                      Vec2(at.x + ((size.x - width) / 2.0f), at.y + size.y - height), textScale, ink);
+                const bool attack = page.attack == spell;
+                const u32 ink = quick && attack      ? kQuickAttackInk
+                                : selected && quick  ? kSelectedQuickInk
+                                : selected && attack ? kSelectedAttackInk
+                                : selected           ? kSelectedInk
+                                : quick              ? kQuickInk
+                                : attack             ? kAttackInk
+                                                     : kNameInk;
+                Vec2 at = fromExe(layout.names[page.school].at(spell), layout);
+                const float step =
+                    (static_cast<float>(font.height()) - layout.nameLineLess.at(spell)) * scale;
+                for (const auto& line : wrapWords(name, layout.nameWidth, [&font](std::string_view text) {
+                         return font.width(text, 1.0f);
+                     })) {
+                    const float width = font.width(line, scale);
+                    write(canvas, font, m_spellTexture, line,
+                          Vec2(at.x + std::max(0.0f, ((layout.nameWidth * scale) - width) / 2.0f), at.y),
+                          scale, ink);
+                    at.y += step;
+                }
             }
         }
     }

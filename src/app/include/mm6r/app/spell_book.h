@@ -16,7 +16,7 @@ namespace mm6r::app {
 // read from the exe; 06): the book and its page mask (pagemask), the
 // school's picture (<prefix>000), each spell of each school (<prefix>%03d)
 // with its button, the tabs of the schools, the button of the quick spell
-// (TABSPELL), and the lines of GLOBAL.TXT the tabs' hints are.
+// (TABSPELL), the boxes of the spells' names, and the lines of GLOBAL.TXT the tabs' hints are.
 struct SpellBookLayout {
     static constexpr std::size_t kSpells = 11; // a school's
 
@@ -35,6 +35,12 @@ struct SpellBookLayout {
     // patch: its picture GF-ASpell where the patch is installed, else
     // TABSPELL), its place ours until GrayFace's is measured.
     Vec2 attackTab{0.0f};
+    // The names of the spells: each centred in a box `nameWidth` wide from
+    // its place (by school, by spell), its lines `nameLineLess[spell]`
+    // pixels nearer than the font's height.
+    std::vector<std::array<Vec2, kSpells>> names;
+    float nameWidth = 0.0f;
+    std::array<float, kSpells> nameLineLess{};
     std::vector<std::string> prefixes;    // by school
     std::vector<std::size_t> schoolTexts; // by school
 
