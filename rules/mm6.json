@@ -33,7 +33,7 @@
                   "sold": 77, "notDealt": 79, "shopIdentified": 73, "shopRepaired": 74, "nothingToDo": 76,
                   "skillBought": 78, "packsFull": 67, "strongDrink": 69, "drink": 68, "closed": 3, "award": 96,
                   "questBit": 93, "baseValue": 92, "bonus": 91, "joined": 86, "received": 60,
-                  "restRefused": 13, "newFace": 102,
+                  "restRefused": 13, "newFace": 102, "spellSet": 12,
                   "killPercent": 20, "strongHitPoints": 100},
     "table": [
       [0, 0, 0, 0, 0, 0, 0], [8, 0, 37, 38, 45, 0, 0], [33, 0, 47, 53, 0, 0, 0], [9, 0, 25, 0, 0, 0, 0], [10, 0, 47, 0, 0, 0, 0], [12, 43, 41, 42, 0, 0, 0],

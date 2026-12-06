@@ -878,8 +878,8 @@ private:
     // selected, the one selected cast (the book closed); the button of the
     // quick spell makes the one selected the quick spell, that of the attack
     // spell (ours) the attack spell if it hurts monsters, the book left open
-    // (seen in the original); either with none selected clears it (the
-    // user's rule).
+    // (seen in the original); either with none selected, or with its own
+    // spell selected, clears it (seen in the original).
     bool clickSpellPage();
     // After the selected character acted: the next is selected, or in the
     // turn-based mode its turn is taken.

@@ -3539,18 +3539,21 @@ bool InGame::clickSpellPage() {
         return false;
     }
     int& assigned = quick ? character.quickSpell : character.attackSpell;
-    if (!m_bookSpell) {
+    // None selected, or the one selected already the button's: cleared, with
+    // the sound of a spell failed (seen in the original).
+    if (!m_bookSpell || assigned == *m_bookSpell) {
         assigned = 0;
-        playSound(rules::namedSound(m_soundRules, "button"));
+        playSound(rules::namedSound(m_soundRules, "spellFailed"));
         return true;
     }
     if (attack && !rules::damaging(m_casting, *m_bookSpell)) {
         playSound(rules::namedSound(m_soundRules, "error"));
         return true;
     }
-    // The book stays open, the spell still selected (seen in the original).
+    // Set, the character saying so (read from the exe, reaction 12); the
+    // book stays open, the spell still selected (seen in the original).
     assigned = *m_bookSpell;
-    playSound(rules::namedSound(m_soundRules, "button"));
+    react(selected, rules::reactionNamed(m_portraits, "spellSet"));
     return true;
 }
 
