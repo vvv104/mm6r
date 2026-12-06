@@ -195,7 +195,18 @@ Result<CastingRules> parseCasting(std::string_view json, std::string_view source
         }
     }
     for (const auto& [key, into] :
-         {std::pair{"missileHeight", &out.missileHeight}, std::pair{"highHeight", &out.highHeight}}) {
+         {std::pair{"showerRiseRoll", &out.showerRiseRoll}, std::pair{"showerSpread", &out.showerSpread}}) {
+        if (!integer(key, *into)) {
+            return bad(key);
+        }
+    }
+    if (!spells("areaBursts", out.areaBursts)) {
+        return bad("areaBursts");
+    }
+    for (const auto& [key, into] :
+         {std::pair{"missileHeight", &out.missileHeight}, std::pair{"highHeight", &out.highHeight},
+          std::pair{"showerAhead", &out.showerAhead}, std::pair{"showerRise", &out.showerRise},
+          std::pair{"burstRadius", &out.burstRadius}, std::pair{"burstSight", &out.burstSight}}) {
         const auto value = c.find(key);
         if (value == c.end() || !value->is_number()) {
             return bad(key);
@@ -230,6 +241,39 @@ Result<CastingRules> parseCasting(std::string_view json, std::string_view source
             fanEntry.counts.at(m) = (*counts)[m].get<int>();
         }
         out.fans[spell] = fanEntry;
+    }
+
+    const auto showers = c.find("showers");
+    if (showers == c.end() || !showers->is_object()) {
+        return bad("showers");
+    }
+    for (const auto& [key, counts] : showers->items()) {
+        int spell = 0;
+        const auto parsed = std::from_chars(key.data(), key.data() + key.size(), spell);
+        if (parsed.ec != std::errc{} || parsed.ptr != key.data() + key.size() || !counts.is_array() ||
+            counts.size() != 3) {
+            return bad("showers");
+        }
+        std::array<int, 3> many{};
+        for (std::size_t m = 0; m < 3; ++m) {
+            if (!counts[m].is_number_integer()) {
+                return bad("showers");
+            }
+            many.at(m) = counts[m].get<int>();
+        }
+        out.showers[spell] = many;
+    }
+    const auto lobs = c.find("lobs");
+    if (lobs == c.end() || !lobs->is_object()) {
+        return bad("lobs");
+    }
+    for (const auto& [key, pitch] : lobs->items()) {
+        int spell = 0;
+        const auto parsed = std::from_chars(key.data(), key.data() + key.size(), spell);
+        if (parsed.ec != std::errc{} || parsed.ptr != key.data() + key.size() || !pitch.is_number()) {
+            return bad("lobs");
+        }
+        out.lobs[spell] = pitch.get<float>();
     }
 
     const auto areas = c.find("areas");
@@ -473,6 +517,14 @@ std::uint32_t spellSound(const CastingRules& rules, const GuildRules& guilds, in
     const int place = (spell - 1) % guilds.spellsPerSchool;
     return static_cast<std::uint32_t>(rules.soundBase + (static_cast<int>(*school) * rules.soundSchool) +
                                       (place * rules.soundStep));
+}
+
+int showerCount(const CastingRules& rules, int spell, Mastery mastery) noexcept {
+    const auto shower = rules.showers.find(spell);
+    if (shower == rules.showers.end() || mastery == Mastery::None) {
+        return 0;
+    }
+    return shower->second.at(static_cast<std::size_t>(mastery) - 1);
 }
 
 int areaRadius(const CastingRules& rules, int spell, Mastery mastery) noexcept {

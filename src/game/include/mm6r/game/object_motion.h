@@ -72,7 +72,9 @@ struct MissileStep {
 // radius; it stops where it strikes something (`object.position` is then
 // the place): a wall, or the first of `targets` it meets. Nothing else
 // stops it (monsters' missiles pass through monsters).
+// One that falls (dobjlist.bin without the flag 0x20) is pulled down at
+// `gravity` as it goes.
 MissileStep flyMissile(FlyingObject& object, const ObjectSurroundings& around, float height, float radius,
-                       float seconds, std::span<const Target> targets);
+                       float seconds, std::span<const Target> targets, float gravity = 0.0f);
 
 } // namespace mm6r::game

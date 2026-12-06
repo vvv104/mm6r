@@ -3381,15 +3381,17 @@ const mm6r::rules::Ruleset& mm6Ruleset() {
 }
 
 // dobjlist.bin with an arrow (500), a fire missile (520) and its burst
-// (521), as the original has them.
+// (521), and a meteor (1080, that falls) and its burst (1081), as the
+// original has them.
 mm6r::data::ObjectList missileKinds() {
     struct Kind {
         std::uint16_t id;
         std::uint16_t lifetime;
         std::uint16_t speed;
+        std::uint16_t flags = 0x20; // does not fall
     };
-    constexpr std::array kKinds{Kind{500, 768, 6000}, Kind{520, 768, 6000}, Kind{521, 96, 0},
-                                Kind{800, 48, 0}};
+    constexpr std::array kKinds{Kind{500, 768, 6000}, Kind{520, 768, 6000},        Kind{521, 96, 0},
+                                Kind{800, 48, 0},     Kind{1080, 768, 1000, 0x50}, Kind{1081, 48, 0}};
     std::vector<std::byte> bytes(4 + (kKinds.size() * 52));
     bytes[0] = static_cast<std::byte>(kKinds.size());
     const auto put16 = [&bytes](std::size_t at, std::uint16_t value) {
@@ -3401,6 +3403,7 @@ mm6r::data::ObjectList missileKinds() {
         put16(at + 32, kKinds[i].id);
         put16(at + 34, 16);
         put16(at + 36, 16);
+        put16(at + 38, kKinds[i].flags);
         put16(at + 42, kKinds[i].lifetime);
         put16(at + 46, kKinds[i].speed);
     }
@@ -4003,6 +4006,51 @@ TEST_CASE("World lets the party strike the monsters near it at once, a burst on 
     CHECK(blows[0].blow.hit);
     CHECK(blows[0].blow.damage == 4);
     CHECK(w.world.monsters()[0].hitPoints == 6);
+}
+
+TEST_CASE("World lets the party rain meteors that burst about where they fall, as the exe") {
+    const auto& rules = mm6Ruleset();
+    WanderingWorld w({1000, 0, 0}, 0);
+    w.world.placeParty({.position = {0.0f, 0.0f, 0.0f}});
+    const World::Strike strike{.attack = 0,
+                               .damage = [](const mm6r::rules::Random&, int) { return 3; },
+                               .missesWithCondition = false,
+                               .rollsHit = false,
+                               .resistance = std::nullopt,
+                               .area = 512.0f,
+                               .sight = 50.0f};
+    const World::Shower shower{
+        .count = 4, .ahead = 2048.0f, .rise = 2500.0f, .riseRoll = 1000, .spread = 512};
+    CHECK_FALSE(w.world.castShower(1234, 0, Vec3(1.0f, 0.0f, 0.0f), shower, strike, rules.combat,
+                                   rules.characters)); // no such object
+    // Onto the monster's feet: the first straight down, high over it.
+    REQUIRE(
+        w.world.castShower(1080, 0, Vec3(0.0f, 1.0f, 0.0f), shower, strike, rules.combat, rules.characters));
+    REQUIRE(w.world.missiles().size() == 4);
+    const auto& first = w.world.missiles()[0];
+    CHECK(first.position.x == doctest::Approx(1000.0f));
+    CHECK(first.position.z >= 2500.0f);
+    CHECK(first.position.z < 3500.0f);
+    CHECK(first.velocity.x == doctest::Approx(0.0f));
+    CHECK(first.velocity.z == doctest::Approx(-1000.0f));
+    for (const auto& meteor : w.world.missiles()) {
+        CHECK(meteor.velocity.z < 0.0f);
+    }
+    // They pass the monster and burst on the ground about it, each striking it.
+    std::size_t struck = 0;
+    for (int i = 0; i < 128 * 6 && w.world.monsters()[0].hitPoints > 0; ++i) {
+        REQUIRE(w.world.step({}, kMovement, 1.0f / 128.0f).ok());
+        struck += w.world.takeShotBlows().size();
+    }
+    CHECK(struck >= 1);
+    CHECK(w.world.monsters()[0].hitPoints < 10);
+    // Without a target, ahead of the party at its height.
+    WanderingWorld far({9000, 0, 0}, 0);
+    far.world.placeParty({.position = {0.0f, 0.0f, 0.0f}});
+    REQUIRE(far.world.castShower(1080, std::nullopt, Vec3(0.0f, 1.0f, 0.5f), shower, strike, rules.combat,
+                                 rules.characters));
+    CHECK(far.world.missiles()[0].position.x == doctest::Approx(0.0f));
+    CHECK(far.world.missiles()[0].position.y == doctest::Approx(2048.0f));
 }
 
 TEST_CASE("World lets the party search a dead monster near it: its gold, and the body is gone") {

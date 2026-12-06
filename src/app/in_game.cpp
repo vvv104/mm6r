@@ -3635,7 +3635,8 @@ bool InGame::castSpell(int spell, std::optional<std::size_t> target) {
     // the pointer takes no part.
     const Vec3 ahead = m_camera.forward();
     if (!mayAttack() || (!m_casting.missiles.contains(spell) && !m_casting.fans.contains(spell) &&
-                         !m_casting.areas.contains(spell))) {
+                         !m_casting.areas.contains(spell) && !m_casting.showers.contains(spell) &&
+                         !m_casting.lobs.contains(spell))) {
         return false;
     }
     auto& characters = m_world.roster().characters;
@@ -3693,7 +3694,9 @@ bool InGame::castSpell(int spell, std::optional<std::size_t> target) {
         .missesWithCondition = false,
         .rollsHit = m_casting.hitRolled.contains(spell),
         .hitBonus = level * m_casting.hitLevelBonus,
-        .resistance = rules::spellResistance(m_casting, spell, known->resistance)};
+        .resistance = rules::spellResistance(m_casting, spell, known->resistance),
+        .area = m_casting.areaBursts.contains(spell) ? m_casting.burstRadius : 0.0f,
+        .sight = m_casting.burstSight};
     // At once on the monsters about, one missile at the target, or a fan of
     // them across the way faced.
     const auto object = rules::spellObject(m_casting, m_shops.guilds, spell);
@@ -3704,6 +3707,21 @@ bool InGame::castSpell(int spell, std::optional<std::size_t> target) {
                                                     : m_world.monstersWithin(static_cast<float>(radius));
         (void)m_world.strikeArea(monsters, static_cast<std::uint16_t>(object + 1), strike, m_combat,
                                  m_characterRules);
+    } else if (const int many = rules::showerCount(m_casting, spell, power.mastery); many > 0) {
+        (void)m_world.castShower(object, target, ahead,
+                                 {.count = many,
+                                  .ahead = m_casting.showerAhead,
+                                  .rise = m_casting.showerRise,
+                                  .riseRoll = m_casting.showerRiseRoll,
+                                  .spread = m_casting.showerSpread},
+                                 std::move(strike), m_combat, m_characterRules);
+    } else if (const auto lob = m_casting.lobs.find(spell); lob != m_casting.lobs.end()) {
+        // Up the way the party faces, whatever it looks at (read from the exe).
+        const float pitch = lob->second * std::numbers::pi_v<float> / 180.0f;
+        const float yaw = std::atan2(ahead.y, ahead.x);
+        const Vec3 up(std::cos(pitch) * std::cos(yaw), std::cos(pitch) * std::sin(yaw), std::sin(pitch));
+        (void)m_world.castMissile(object, std::nullopt, up, height, std::move(strike), m_combat,
+                                  m_characterRules, m_movement);
     } else if (const int count = rules::fanCount(m_casting, spell, power.mastery); count > 1) {
         (void)m_world.castFan(
             object, target, ahead, height, count, m_casting.fanArc * std::numbers::pi_v<float> / 180.0f,

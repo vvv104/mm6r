@@ -33,10 +33,17 @@ namespace {
 
 // A missile that falls and bounces off what it meets (dobjlist.bin's flags,
 // read from the exe: 0x80 bounces, 0x20 does not fall), as Sparks'.
+constexpr std::uint16_t kNoFall = 0x20;
+
 bool fallsAndBounces(const data::ObjectDesc& kind) noexcept {
     constexpr std::uint16_t kBounces = 0x80;
-    constexpr std::uint16_t kNoFall = 0x20;
     return (kind.flags & kBounces) != 0 && (kind.flags & kNoFall) == 0;
+}
+
+// A missile that falls as it flies (dobjlist.bin without the flag 0x20,
+// read from the exe), as Meteor Shower's.
+bool falls(const data::ObjectDesc& kind) noexcept {
+    return (kind.flags & kNoFall) == 0;
 }
 
 // The condition a walk without food gives (its index in saves, read from the exe).
@@ -1683,6 +1690,69 @@ bool World::castFan(std::uint16_t object, std::optional<std::size_t> target, Vec
     return true;
 }
 
+bool World::castShower(std::uint16_t object, std::optional<std::size_t> target, Vec3 way,
+                       const Shower& shower, Strike strike, const rules::CombatRules& combat,
+                       const rules::CharacterRules& characters) {
+    const auto* desc = m_maps->objects().byId(object);
+    const auto* here = monstersHere();
+    if (desc == nullptr || m_selected >= m_party.characters.size() || shower.count <= 0) {
+        return false;
+    }
+    Vec3 onto = m_body.placement.position;
+    if (target && here != nullptr && *target < here->size() && !monsterGone(*target)) {
+        onto = placeOf((*here)[*target]);
+    } else if (const Vec2 level(way.x, way.y); glm::length(level) > 0.0f) {
+        onto += Vec3(glm::normalize(level) * shower.ahead, 0.0f);
+    }
+    const auto roll = [this](int count) {
+        return count > 0 ? std::uniform_int_distribution<int>(0, count - 1)(m_random) : 0;
+    };
+    const auto shot = std::make_shared<const Shot>(Shot{
+        .shooter = m_selected, .strike = std::move(strike), .combat = combat, .characters = &characters});
+    float a = 0.0f;
+    float b = 0.0f;
+    for (int i = 0; i < shower.count; ++i) {
+        const auto rise = static_cast<float>(roll(shower.riseRoll));
+        const Vec3 fall(a, b, rise - shower.rise);
+        m_missiles.push_back({.kind = object,
+                              .position = onto + Vec3(0.0f, 0.0f, shower.rise + rise),
+                              .velocity = glm::normalize(fall) * static_cast<float>(desc->speed),
+                              .ticks = desc->lifetime,
+                              .burst = false,
+                              .shot = shot});
+        a = static_cast<float>(roll(2 * shower.spread) - shower.spread);
+        b = static_cast<float>(roll(2 * shower.spread) - shower.spread);
+    }
+    ++m_missileChanges;
+    return true;
+}
+
+void World::burstArea(Vec3 at, const Shot& shot) {
+    const auto* here = monstersHere();
+    if (here == nullptr) {
+        return;
+    }
+    for (std::size_t i = 0; i < here->size() && i < m_acts.size(); ++i) {
+        const auto state = m_acts[i].state;
+        if (monsterGone(i) || state == MonsterState::Dying || state == MonsterState::Dead) {
+            continue;
+        }
+        const auto& monster = (*here)[i];
+        const Vec3 feet = placeOf(monster);
+        const Vec3 middle = feet + Vec3(0.0f, 0.0f, static_cast<float>(monster.height) / 2.0f);
+        if (glm::length(middle - at) >= shot.strike.area + static_cast<float>(monster.radius)) {
+            continue;
+        }
+        const std::array seen{feet + Vec3(0.0f, 0.0f, shot.strike.sight)};
+        if (!seesMonster(at, seen, i)) {
+            continue;
+        }
+        m_shotBlows.push_back({.shooter = shot.shooter,
+                               .monster = i,
+                               .blow = blowAt(i, shot.shooter, shot.strike, shot.combat, *shot.characters)});
+    }
+}
+
 std::vector<std::size_t> World::monstersWithin(float radius) const {
     std::vector<std::size_t> near;
     const auto* here = monstersHere();
@@ -1776,9 +1846,13 @@ void World::flyMissiles(const rules::Movement& movement, float seconds) {
     for (auto it = m_missiles.begin(); it != m_missiles.end();) {
         it->ticks -= std::max(1, ticks);
         const auto* desc = m_maps->objects().byId(it->kind);
-        // One that bounces bursts as its life runs out, striking nothing
-        // (read from the exe).
-        if (it->ticks <= 0 && !it->burst && desc != nullptr && fallsAndBounces(*desc)) {
+        // One that bounces bursts as its life runs out, striking nothing,
+        // one that bursts on an area striking about (read from the exe).
+        const bool areaShot = it->shot && it->shot->strike.area > 0.0f;
+        if (it->ticks <= 0 && !it->burst && desc != nullptr && (fallsAndBounces(*desc) || areaShot)) {
+            if (areaShot) {
+                burstArea(it->position, *it->shot);
+            }
             if (const auto* burst = m_maps->objects().byId(static_cast<std::uint16_t>(it->kind + 1));
                 burst != nullptr && burst->lifetime > 0) {
                 it->kind = burst->id;
@@ -1814,7 +1888,10 @@ void World::flyMissiles(const rules::Movement& movement, float seconds) {
         };
         const ObjectSurroundings surroundings{
             .ground = around.ground, .pushOut = walls, .ceiling = around.ceiling};
-        const auto targets = it->shot ? std::span<const game::Target>(monsters) : std::span(&party, 1);
+        // A burst on an area passes through monsters (read from the exe).
+        const auto targets = areaShot   ? std::span<const game::Target>()
+                             : it->shot ? std::span<const game::Target>(monsters)
+                                        : std::span(&party, 1);
         MissileStep step;
         if (fallsAndBounces(*desc)) {
             // One that falls bounces off what it meets as an object thrown,
@@ -1829,7 +1906,9 @@ void World::flyMissiles(const rules::Movement& movement, float seconds) {
                                                                 : MissileState::Flying,
                     .target = met};
         } else {
-            step = flyMissile(object, surroundings, height, radius, seconds, targets);
+            step = flyMissile(object, surroundings, height, radius, seconds, targets,
+                              falls(*desc) ? m_objectRules.gravity : 0.0f);
+            it->velocity = object.velocity;
         }
         it->position = object.position;
         if (step.state == MissileState::Flying) {
@@ -1859,6 +1938,9 @@ void World::flyMissiles(const rules::Movement& movement, float seconds) {
                 std::ranges::find(m_soundRules->arrows, it->kind) != m_soundRules->arrows.end()) {
                 sound("arrowHit");
             }
+        }
+        if (areaShot && step.state == MissileState::Struck) {
+            burstArea(it->position, *it->shot);
         }
         // Struck: the next object is its burst, if there is one.
         const auto named = m_actRules.missiles.bursts.find(it->kind);

@@ -120,6 +120,25 @@ struct CastingRules {
     // shown elsewhere, nothing spent (read from the exe).
     std::map<int, int> outdoorsOnly;
     std::map<int, int> indoorsOnly;
+    // The spells that rain objects (read from the exe: Meteor Shower,
+    // Starburst): how many at Normal, Expert and Master onto the target's
+    // feet, or `showerAhead` ahead of the party at its height; each starts
+    // `showerRise` and a roll under `showerRiseRoll` over it and falls
+    // across (each after the first) a roll within `showerSpread` either way.
+    std::map<int, std::array<int, 3>> showers;
+    float showerAhead = 0.0f;
+    float showerRise = 0.0f;
+    int showerRiseRoll = 0;
+    int showerSpread = 0;
+    // The spells lobbed up so many degrees the way the party faces, whatever
+    // it looks at (read from the exe: Death Blossom).
+    std::map<int, float> lobs;
+    // The spells whose object bursts where it falls, striking every monster
+    // seen from `burstSight` up it within `burstRadius` of the burst and its
+    // own radius (read from the exe); it passes through monsters.
+    std::set<int> areaBursts;
+    float burstRadius = 0.0f;
+    float burstSight = 0.0f;
     // The sound of a spell cast: `soundBase` + the school × `soundSchool` +
     // (its place in the school - 1) × `soundStep`.
     int soundBase = 0;
@@ -180,6 +199,9 @@ enum class CastStart : std::uint8_t { Ready, NoPoints, Failed };
                                         int spell) noexcept;
 [[nodiscard]] std::uint32_t spellSound(const CastingRules& rules, const GuildRules& guilds,
                                        int spell) noexcept;
+
+// How many objects `spell` rains at `mastery`; 0 for one that does not.
+[[nodiscard]] int showerCount(const CastingRules& rules, int spell, Mastery mastery) noexcept;
 
 // How far around the party `spell` strikes at `mastery` (CastingRules::Area);
 // 0 for one that does not, or that strikes the monsters seen.

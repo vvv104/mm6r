@@ -61,11 +61,12 @@ std::optional<std::size_t> metTarget(Vec3 at, float height, float radius, std::s
 } // namespace
 
 MissileStep flyMissile(FlyingObject& object, const ObjectSurroundings& around, float height, float radius,
-                       float seconds, std::span<const Target> targets) {
+                       float seconds, std::span<const Target> targets, float gravity) {
     const float step = std::max(1.0f, radius / 2.0f);
     const int steps = std::max(1, static_cast<int>(std::ceil(glm::length(object.velocity) * seconds / step)));
     const float part = seconds / static_cast<float>(steps);
     for (int i = 0; i < steps; ++i) {
+        object.velocity.z -= gravity * part;
         object.position += object.velocity * part;
         const Vec3 at = object.position;
         if (const auto met = metTarget(at, height, radius, targets)) {

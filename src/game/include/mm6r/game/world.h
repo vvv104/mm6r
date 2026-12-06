@@ -436,6 +436,12 @@ public:
         bool rollsHit = true;
         int hitBonus = 0;
         std::optional<std::size_t> resistance = kPhysical;
+        // More than 0: its missile passes through monsters and bursts where
+        // it falls or its life runs out, striking every monster within this
+        // of the burst and its own radius seen from `sight` up it (read from
+        // the exe: Meteor Shower, Starburst, Death Blossom).
+        float area = 0.0f;
+        float sight = 0.0f;
     };
     // A shot of a character's (shoot, castMissile): whose, how it strikes
     // (rolled where it does) and the rules of its blow.
@@ -519,6 +525,22 @@ public:
     bool castFan(std::uint16_t object, std::optional<std::size_t> target, Vec3 ahead, float height, int count,
                  float arc, bool targetPitch, Strike strike, const rules::CombatRules& combat,
                  const rules::CharacterRules& characters, const rules::Movement& movement);
+    // How the selected character's spell rains `count` of `object` (read
+    // from the exe: Meteor Shower, Starburst): onto the feet of the monster
+    // at `target`, or `ahead` (along the way `way` faces, level) of the
+    // party at its height; each starts `rise` and a roll under `riseRoll`
+    // over there and falls the way of (a, b, its roll - `rise`), a and b 0
+    // for the first, then rolls within `spread` either way; at its object's
+    // speed. Each strikes as `strike`.
+    struct Shower {
+        int count = 0;
+        float ahead = 0.0f;
+        float rise = 0.0f;
+        int riseRoll = 0;
+        int spread = 0;
+    };
+    bool castShower(std::uint16_t object, std::optional<std::size_t> target, Vec3 way, const Shower& shower,
+                    Strike strike, const rules::CombatRules& combat, const rules::CharacterRules& characters);
     // The monsters standing (not dying nor dead) within `radius` of the
     // party (read from the exe, FUN_0045c0d0: Ring of Fire's).
     [[nodiscard]] std::vector<std::size_t> monstersWithin(float radius) const;
@@ -1237,6 +1259,8 @@ private:
     // The missile of the monster at `index` of the map, as its shot (state)
     // ends, at the party's eye.
     void launch(std::size_t index, MonsterState state, const rules::Movement& movement);
+    // A burst of the party's `shot` at `at` (Strike::area).
+    void burstArea(Vec3 at, const Shot& shot);
     void flyMissiles(const rules::Movement& movement, float seconds);
     // The splash of an object fallen into water at `at` (its top), as the
     // exe makes it (FUN_0042ac10); false if there is none.

@@ -285,6 +285,25 @@ TEST_CASE("casting: the strikes on an area, and where spells may be cast") {
     CHECK(mm6.casting.indoorsOnly.at(10) == 492);
     CHECK(mm6.casting.outdoorsOnly.at(9) == 491); // Meteor Shower
     CHECK_FALSE(mm6.casting.indoorsOnly.contains(7));
+    CHECK(mm6.casting.outdoorsOnly.at(43) == 428); // Death Blossom: "Spell failed"
+}
+
+TEST_CASE("casting: the showers, the lobbed spell and the bursts on an area") {
+    const Mm6 mm6;
+    using mm6r::rules::Mastery;
+    CHECK(mm6r::rules::showerCount(mm6.casting, 9, Mastery::Basic) == 8);    // Meteor Shower
+    CHECK(mm6r::rules::showerCount(mm6.casting, 22, Mastery::Master) == 16); // Starburst
+    CHECK(mm6r::rules::showerCount(mm6.casting, 6, Mastery::Master) == 0);
+    CHECK(mm6.casting.showerAhead == doctest::Approx(2048.0F));
+    CHECK(mm6.casting.showerRise == doctest::Approx(2500.0F));
+    CHECK(mm6.casting.showerRiseRoll == 1000);
+    CHECK(mm6.casting.showerSpread == 512);
+    CHECK(mm6.casting.lobs.at(43) == doctest::Approx(45.0F));
+    CHECK(mm6.casting.areaBursts.contains(9));
+    CHECK(mm6.casting.areaBursts.contains(43));
+    CHECK_FALSE(mm6.casting.areaBursts.contains(6));
+    CHECK(mm6.casting.burstRadius == doctest::Approx(512.0F));
+    CHECK(mm6.casting.burstSight == doctest::Approx(50.0F));
 }
 
 TEST_CASE("casting: all the spells are those of the schools") {

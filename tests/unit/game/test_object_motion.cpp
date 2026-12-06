@@ -148,6 +148,18 @@ TEST_CASE("an object turns back off a wall and sinks in water") {
     CHECK(state == ObjectState::Sunk);
 }
 
+TEST_CASE("a missile that falls is pulled down as it flies, and strikes the floor") {
+    FlyingObject meteor{.position = {0.0f, 0.0f, 500.0f}, .velocity = {300.0f, 0.0f, 0.0f}, .bounces = false};
+    CHECK(flyMissile(meteor, room(), 16.0f, 16.0f, 0.25f, {}, 640.0f).state == MissileState::Flying);
+    CHECK(meteor.velocity.z == doctest::Approx(-160.0f));
+    CHECK(meteor.position.z < 500.0f);
+    MissileState state = MissileState::Flying;
+    for (int i = 0; i < 100 && state == MissileState::Flying; ++i) {
+        state = flyMissile(meteor, room(), 16.0f, 16.0f, 0.05f, {}, 640.0f).state;
+    }
+    CHECK(state == MissileState::Struck);
+}
+
 TEST_CASE("an object that bounces goes up at half the speed it came down at") {
     const auto rules = mm6Objects();
     FlyingObject ball{.position = {0.0f, 0.0f, 5.0f}, .velocity = {0.0f, 0.0f, -200.0f}, .bounces = true};
