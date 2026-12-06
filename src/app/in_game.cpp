@@ -936,13 +936,17 @@ void InGame::drawParty(IVec2 viewport) {
             (*hud)[key].clear();
         }
     }
+    // The frame is on the selected character's face; in the turn-based mode
+    // on whose turn it is, whoever was clicked (the one who acts).
+    const auto turn = m_world.turnOf();
+    const std::size_t framed = turn ? *turn
+                               : m_world.noneSelected() && !m_characterOpen
+                                   ? m_world.roster().characters.size()
+                                   : m_character;
     const ui::Bindings bindings =
-        [hud,
-         party = ui::partyBindings(
-             m_characterRules, m_maps->items(), m_world.roster(), m_creationRules,
-             m_world.noneSelected() && !m_characterOpen ? m_world.roster().characters.size() : m_character,
-             m_world.clock().date().year,
-             partyBonuses())](std::string_view path) -> std::optional<std::string> {
+        [hud, party = ui::partyBindings(m_characterRules, m_maps->items(), m_world.roster(), m_creationRules,
+                                        framed, m_world.clock().date().year, partyBonuses())](
+            std::string_view path) -> std::optional<std::string> {
         if (const auto found = hud->find(path); found != hud->end()) {
             return found->second;
         }
@@ -5988,6 +5992,11 @@ bool InGame::handleEvent(const platform::Event& event) {
 }
 
 core::Result<void> InGame::update(float seconds) {
+    // In the turn-based mode the one whose turn it is acts, whoever was
+    // clicked or chosen with Tab since (the window may show another).
+    if (const auto turn = m_world.turnOf(); turn && m_world.selected() != *turn) {
+        m_world.select(*turn);
+    }
     auto& held = m_world.held();
     // The world waits behind the screens before the game.
     if (m_title) {
@@ -6162,7 +6171,9 @@ core::Result<void> InGame::update(float seconds) {
     // in ours (the user's design). Its key held picks up the items lying near
     // and searches the dead, ten a second, one at a time (the user's design);
     // the rest it does once a press.
-    if ((triggered || repeated) && !inside && !held) {
+    // With an item in the hand too: what an event gives pushes it into a
+    // bag, or onto the ground (World::takeInHand, as the exe).
+    if ((triggered || repeated) && !inside) {
         constexpr float kHalfBox = 50.0f;
         constexpr float kHalfWidth = 230.0f;
         constexpr float kHalfHeight = 172.0f;

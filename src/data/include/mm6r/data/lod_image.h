@@ -57,7 +57,10 @@ inline constexpr std::uint32_t kLodImageColorKey = 0x200;
 
 // Which pixels toImage makes transparent: index 0 when the image has
 // kLodImageColorKey, or index 0 always (terrain tiles drawn over water,
-// whose flag is not set; 03-data-formats.md).
+// whose flag is not set; 03-data-formats.md). Keyed, a pixel of the key's
+// colour (pure cyan, 0x07FF in the exe's 16 bits) is transparent too,
+// whatever its index: the turn-based mode's hourglass has its cyan at
+// another index than 0 (seen in the data).
 enum class ColorKey : std::uint8_t { AsFlagged, Index0 };
 
 // Mip level `level` of the image as RGBA. Pixels with index 0 are fully

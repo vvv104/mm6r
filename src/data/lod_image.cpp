@@ -120,11 +120,15 @@ core::Image toImage(const LodImage& image, std::size_t level, ColorKey key) {
     core::Image out(width, height);
     const auto& indices = image.levels[level];
     const bool colorKey = key == ColorKey::Index0 || (image.flags & kLodImageColorKey) != 0;
+    // The key's colour in the exe's 16 bits (5, 6, 5): no red, full green and blue.
+    const auto keyColour = [](core::Rgba8 c) {
+        return (c.r >> 3) == 0 && (c.g >> 2) == 63 && (c.b >> 3) == 31;
+    };
     auto& pixels = out.pixels();
     for (std::size_t i = 0; i < pixels.size(); ++i) {
         const std::uint8_t index = indices[i];
         core::Rgba8 color = image.palette[index];
-        if (colorKey && index == 0) {
+        if (colorKey && (index == 0 || keyColour(color))) {
             color.a = 0;
         }
         pixels[i] = color;

@@ -127,6 +127,22 @@ TEST_CASE("toImage makes index 0 transparent for colour-keyed images only") {
     CHECK(toImage(opaque.value(), 0, mm6r::data::ColorKey::Index0).at(1, 0).a == 255);
 }
 
+TEST_CASE("toImage makes the key's cyan transparent at any index of a keyed image") {
+    auto keyed = decodeLodImage(imageEntry(4, 2, 1, false, 0, mm6r::data::kLodImageColorKey), "newglas1");
+    REQUIRE(keyed.ok());
+    keyed.value().palette[1] = Rgba8{0, 255, 255, 255};
+    keyed.value().palette[2] = Rgba8{0, 252, 252, 255};
+    keyed.value().palette[3] = Rgba8{8, 255, 255, 255};
+    const auto rgba = toImage(keyed.value());
+    CHECK(rgba.at(1, 0).a == 0);
+    CHECK(rgba.at(2, 0).a == 0);
+    CHECK(rgba.at(3, 0).a == 255); // some red: not the key
+    auto plain = decodeLodImage(imageEntry(4, 2, 1, false, 0, 0x10), "button");
+    REQUIRE(plain.ok());
+    plain.value().palette[1] = Rgba8{0, 255, 255, 255};
+    CHECK(toImage(plain.value()).at(1, 0).a == 255); // not keyed
+}
+
 TEST_CASE("toImage maps indices through the palette") {
     const auto image = decodeLodImage(imageEntry(16, 8, 4, true), "tex");
     REQUIRE(image.ok());
