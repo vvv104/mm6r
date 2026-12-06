@@ -157,6 +157,91 @@ Result<CastingRules> parseCasting(std::string_view json, std::string_view source
     for (const auto& spell : *damaging) {
         out.damaging.insert(spell.get<int>());
     }
+
+    const auto integer = [&](const char* key, int& into) {
+        const auto value = c.find(key);
+        if (value == c.end() || !value->is_number_integer()) {
+            return false;
+        }
+        into = value->get<int>();
+        return true;
+    };
+    const auto spells = [&](const char* key, std::set<int>& into) {
+        const auto value = c.find(key);
+        if (value == c.end() || !isIntegers(*value)) {
+            return false;
+        }
+        for (const auto& spell : *value) {
+            into.insert(spell.get<int>());
+        }
+        return true;
+    };
+    for (const auto& [key, into] :
+         {std::pair{"objectBase", &out.objectBase}, std::pair{"objectSchool", &out.objectSchool},
+          std::pair{"objectStep", &out.objectStep}, std::pair{"hitLevelBonus", &out.hitLevelBonus},
+          std::pair{"soundBase", &out.soundBase}, std::pair{"soundSchool", &out.soundSchool},
+          std::pair{"soundStep", &out.soundStep}}) {
+        if (!integer(key, *into)) {
+            return bad(key);
+        }
+    }
+    for (const auto& [key, into] :
+         {std::pair{"unresisted", &out.unresisted}, std::pair{"hitRolled", &out.hitRolled},
+          std::pair{"missiles", &out.missiles}, std::pair{"halfHeight", &out.halfHeight}}) {
+        if (!spells(key, *into)) {
+            return bad(key);
+        }
+    }
+    for (const auto& [key, into] :
+         {std::pair{"missileHeight", &out.missileHeight}, std::pair{"highHeight", &out.highHeight}}) {
+        const auto value = c.find(key);
+        if (value == c.end() || !value->is_number()) {
+            return bad(key);
+        }
+        *into = value->get<float>();
+    }
+
+    const auto damage = c.find("damage");
+    if (damage == c.end() || !damage->is_object()) {
+        return bad("damage");
+    }
+    for (const auto& [key, value] : damage->items()) {
+        if (!value.is_object() || key.empty() ||
+            !std::ranges::all_of(key, [](char ch) { return ch >= '0' && ch <= '9'; })) {
+            return bad("damage");
+        }
+        CastingRules::Damage formula;
+        for (const auto& [field, into] :
+             {std::pair{"dice", &formula.dice}, std::pair{"levelDice", &formula.levelDice},
+              std::pair{"sides", &formula.sides}, std::pair{"bonus", &formula.bonus},
+              std::pair{"levelBonus", &formula.levelBonus}, std::pair{"percent", &formula.percent},
+              std::pair{"levelPercent", &formula.levelPercent}}) {
+            const auto part = value.find(field);
+            if (part == value.end()) {
+                continue;
+            }
+            if (!part->is_number_integer()) {
+                return bad("damage");
+            }
+            *into = part->get<int>();
+        }
+        out.damage[std::stoi(key)] = formula;
+    }
+
+    const auto resistances = c.find("resistances");
+    const auto other = c.find("otherResistance");
+    if (resistances == c.end() || !resistances->is_object() ||
+        !std::ranges::all_of(resistances->items(),
+                             [](const auto& kind) { return kind.value().is_number_unsigned(); })) {
+        return bad("resistances");
+    }
+    for (const auto& [key, value] : resistances->items()) {
+        out.resistances[key] = value.get<std::size_t>();
+    }
+    if (other == c.end() || !other->is_number_unsigned()) {
+        return bad("otherResistance");
+    }
+    out.otherResistance = other->get<std::size_t>();
     return out;
 }
 
@@ -257,6 +342,59 @@ CastStart startCast(const CastingRules& rules, Character& character, int cost, f
 
 bool damaging(const CastingRules& rules, int spell) noexcept {
     return rules.damaging.contains(spell);
+}
+
+std::uint16_t spellObject(const CastingRules& rules, const GuildRules& guilds, int spell) noexcept {
+    const auto school = schoolOf(guilds, spell);
+    if (!school) {
+        return 0;
+    }
+    const int place = (spell - 1) % guilds.spellsPerSchool;
+    return static_cast<std::uint16_t>(rules.objectBase + (static_cast<int>(*school) * rules.objectSchool) +
+                                      (place * rules.objectStep));
+}
+
+std::uint32_t spellSound(const CastingRules& rules, const GuildRules& guilds, int spell) noexcept {
+    const auto school = schoolOf(guilds, spell);
+    if (!school) {
+        return 0;
+    }
+    const int place = (spell - 1) % guilds.spellsPerSchool;
+    return static_cast<std::uint32_t>(rules.soundBase + (static_cast<int>(*school) * rules.soundSchool) +
+                                      (place * rules.soundStep));
+}
+
+float missileHeight(const CastingRules& rules, int spell) noexcept {
+    return rules.halfHeight.contains(spell) ? rules.highHeight : rules.missileHeight;
+}
+
+int spellDamage(const CastingRules& rules, int spell, int level, int hitPoints, const Random& random) {
+    const auto found = rules.damage.find(spell);
+    if (found == rules.damage.end()) {
+        return 0;
+    }
+    const auto& formula = found->second;
+    if (formula.percent != 0 || formula.levelPercent != 0) {
+        return (formula.percent + (formula.levelPercent * level)) * hitPoints / 100;
+    }
+    int damage = formula.bonus + (formula.levelBonus * level);
+    const int dice = formula.dice + (formula.levelDice * std::max(level, 0));
+    for (int i = 0; i < dice && formula.sides > 0; ++i) {
+        damage += static_cast<int>(random(static_cast<std::size_t>(formula.sides))) + 1;
+    }
+    return damage;
+}
+
+std::optional<std::size_t> spellResistance(const CastingRules& rules, int spell, std::string_view kind) {
+    if (rules.unresisted.contains(spell)) {
+        return std::nullopt;
+    }
+    std::string lower(kind);
+    std::ranges::transform(lower, lower.begin(), [](char ch) {
+        return ch >= 'A' && ch <= 'Z' ? static_cast<char>(ch - 'A' + 'a') : ch;
+    });
+    const auto found = rules.resistances.find(lower);
+    return found != rules.resistances.end() ? found->second : rules.otherResistance;
 }
 
 } // namespace mm6r::rules

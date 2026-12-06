@@ -82,6 +82,11 @@ struct Character {
     // The school the spellbook is open at (a save's; read from the exe); none:
     // the first the character has, where the exe opens it in a new game.
     std::optional<std::size_t> spellbookSchool;
+    // The spells cast with a key, by number, 0 none: the quick spell (a
+    // save's) and the attack spell, cast instead of a blow (the user's
+    // choice after GrayFace's patch; not in saves).
+    int quickSpell = 0;
+    int attackSpell = 0;
     std::array<std::uint8_t, 64> awards{}; // as saves keep them (data::SavedCharacter::hasAward)
     [[nodiscard]] bool hasAward(std::size_t award) const noexcept {
         return award / 8 < awards.size() && (awards[award / 8] & (0x80U >> (award % 8))) != 0;

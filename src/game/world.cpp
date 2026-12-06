@@ -1366,7 +1366,9 @@ World::Blow World::strikeMonster(std::size_t index, int attack,
     if (!withinBlow(index, combat)) {
         return {};
     }
-    auto blow = blowAt(index, m_selected, attack, damage, combat, characters);
+    const Strike strike{.attack = attack,
+                        .damage = [&damage](const rules::Random& random, int) { return damage(random); }};
+    auto blow = blowAt(index, m_selected, strike, combat, characters);
     blow.reached = true;
     return blow;
 }
@@ -1382,8 +1384,7 @@ bool World::withinBlow(std::size_t index, const rules::CombatRules& combat) cons
     return distance <= combat.meleeReach;
 }
 
-World::Blow World::blowAt(std::size_t index, std::size_t striker, int attack,
-                          const std::function<int(const rules::Random&)>& damage,
+World::Blow World::blowAt(std::size_t index, std::size_t striker, const Strike& strike,
                           const rules::CombatRules& combat, const rules::CharacterRules& characters) {
     Blow blow;
     auto* here = monstersHere();
@@ -1403,20 +1404,22 @@ World::Blow World::blowAt(std::size_t index, std::size_t striker, int attack,
     const auto random = [this](std::size_t count) { return roll(count); };
     constexpr std::size_t kHundred = 100;
     const auto& who = m_party.characters[striker];
-    if (combat.missCondition >= 0 && who.conditions.at(static_cast<std::size_t>(combat.missCondition)) != 0 &&
+    if (strike.missesWithCondition && combat.missCondition >= 0 &&
+        who.conditions.at(static_cast<std::size_t>(combat.missCondition)) != 0 &&
         std::cmp_less(roll(kHundred), combat.missPercent)) {
         return blow;
     }
     act.woken = true;
     blow.rolled = true;
     blow.fullHitPoints = kind->hitPoints;
-    if (!hits(kind->armorClass, attack, combat, random)) {
+    if (strike.rollsHit && !hits(kind->armorClass, strike.attack, combat, random, strike.hitBonus)) {
         return blow;
     }
     blow.hit = true;
-    constexpr std::size_t kPhysical =
-        4; // MONSTERS.TXT's resistances: fire, electricity, cold, poison, physical
-    blow.damage = resisted(damage(random), kind->resistances.at(kPhysical), combat, random);
+    const int rolled = strike.damage ? strike.damage(random, monster.hitPoints) : 0;
+    blow.damage = !strike.resistance || *strike.resistance >= kind->resistances.size()
+                      ? rolled
+                      : resisted(rolled, kind->resistances.at(*strike.resistance), combat, random);
     monster.hitPoints = static_cast<std::int16_t>(monster.hitPoints - blow.damage);
     ++m_monsterChanges;
     if (monster.hitPoints < 1) {
@@ -1582,11 +1585,13 @@ void World::shoot(std::optional<std::size_t> target, Vec3 ahead, int arrows, int
     if (glm::length(way) <= 0.0f) {
         return;
     }
-    const auto shot = std::make_shared<const Shot>(Shot{.shooter = m_selected,
-                                                        .attack = attack,
-                                                        .damage = std::move(damage),
-                                                        .combat = combat,
-                                                        .characters = &characters});
+    const auto shot = std::make_shared<const Shot>(
+        Shot{.shooter = m_selected,
+             .strike = {.attack = attack,
+                        .damage = [damage = std::move(damage)](const rules::Random& random,
+                                                               int) { return damage(random); }},
+             .combat = combat,
+             .characters = &characters});
     for (int i = 0; i < arrows; ++i) {
         m_missiles.push_back({.kind = combat.arrow,
                               .position = from + Vec3(0.0f, 0.0f, combat.arrowRise * static_cast<float>(i)),
@@ -1596,6 +1601,37 @@ void World::shoot(std::optional<std::size_t> target, Vec3 ahead, int arrows, int
                               .shot = shot});
     }
     ++m_missileChanges;
+}
+
+bool World::castMissile(std::uint16_t object, std::optional<std::size_t> target, Vec3 ahead, float height,
+                        Strike strike, const rules::CombatRules& combat,
+                        const rules::CharacterRules& characters, const rules::Movement& movement) {
+    const auto* desc = m_maps->objects().byId(object);
+    const auto* here = monstersHere();
+    if (desc == nullptr || m_selected >= m_party.characters.size()) {
+        return false;
+    }
+    const Vec3 from = m_body.placement.position + Vec3(0.0f, 0.0f, height * movement.height);
+    Vec3 way = ahead;
+    if (target && here != nullptr && *target < here->size() && !monsterGone(*target)) {
+        const auto& monster = (*here)[*target];
+        way =
+            placeOf(monster) + Vec3(0.0f, 0.0f, combat.aimHeight * static_cast<float>(monster.height)) - from;
+    }
+    if (glm::length(way) <= 0.0f) {
+        return false;
+    }
+    m_missiles.push_back({.kind = object,
+                          .position = from,
+                          .velocity = glm::normalize(way) * static_cast<float>(desc->speed),
+                          .ticks = desc->lifetime,
+                          .burst = false,
+                          .shot = std::make_shared<const Shot>(Shot{.shooter = m_selected,
+                                                                    .strike = std::move(strike),
+                                                                    .combat = combat,
+                                                                    .characters = &characters})});
+    ++m_missileChanges;
+    return true;
 }
 
 std::vector<World::ShotBlow> World::takeShotBlows() {
@@ -1685,10 +1721,10 @@ void World::flyMissiles(const rules::Movement& movement, float seconds) {
         if (step.state == MissileState::StruckTarget && it->shot) {
             const auto& shot = *it->shot;
             const auto index = standing.at(step.target);
-            m_shotBlows.push_back({.shooter = shot.shooter,
-                                   .monster = index,
-                                   .blow = blowAt(index, shot.shooter, shot.attack, shot.damage, shot.combat,
-                                                  *shot.characters)});
+            m_shotBlows.push_back(
+                {.shooter = shot.shooter,
+                 .monster = index,
+                 .blow = blowAt(index, shot.shooter, shot.strike, shot.combat, *shot.characters)});
         } else if (step.state == MissileState::StruckTarget) {
             ++m_missilesTaken;
             // An arrow's hit on the party (read from the exe).

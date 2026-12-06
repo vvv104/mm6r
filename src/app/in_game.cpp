@@ -180,6 +180,9 @@ constexpr std::size_t kPackFullText = 563;
 constexpr std::size_t kFoundGoldText = 467;
 constexpr std::size_t kFoundGoldSharedText = 466;
 constexpr std::size_t kNoSpellSkillText = 381;
+// GLOBAL.TXT: a cast with too few spell points, a cast failed (read from the exe).
+constexpr std::size_t kNoSpellPointsText = 586;
+constexpr std::size_t kSpellFailedText = 428;
 // GLOBAL.TXT: "%s does not have the skill" (read from the exe).
 constexpr std::size_t kNoWearSkillText = 67;
 // The rows of the original's screen, against which boxes are scaled.
@@ -3328,7 +3331,7 @@ std::map<std::size_t, game::World::Extent> InGame::drawn(assets::SpritePlacement
     return out;
 }
 
-void InGame::attackKey() {
+void InGame::attackKey(bool quick) {
     // Held, the key asks every frame: the monsters are looked over only when
     // a blow or a shot is to come of it.
     if (!mayAttack()) {
@@ -3343,7 +3346,7 @@ void InGame::attackKey() {
     const auto sprite = m_view ? m_view->spriteAt(m_camera.position, direction) : std::nullopt;
     if (sprite && sprite->sprite->kind == assets::SpritePlacement::Kind::Monster &&
         sprite->sprite->monster < m_world.monsters().size() && !fallen(sprite->sprite->monster)) {
-        attackMonster(sprite->sprite->monster, sprite->sprite->hint, sprite->sprite->monster);
+        attackMonster(sprite->sprite->monster, sprite->sprite->hint, sprite->sprite->monster, quick);
         return;
     }
     // Else the nearest seen in the whole view for a blow, peaceful or not;
@@ -3368,7 +3371,7 @@ void InGame::attackKey() {
         }};
     const auto nearest = m_world.nearestFoe(view, m_combat.aimReach);
     attackMonster(nearest, nearest ? std::string_view(m_world.monsters()[*nearest].name) : std::string_view(),
-                  m_world.nearestFoe(view, m_combat.aimReach, true));
+                  m_world.nearestFoe(view, m_combat.aimReach, true), quick);
 }
 
 bool InGame::mayAttack() const {
@@ -3383,12 +3386,27 @@ bool InGame::mayAttack() const {
 }
 
 void InGame::attackMonster(std::optional<std::size_t> index, std::string_view name,
-                           std::optional<std::size_t> shotAt) {
+                           std::optional<std::size_t> shotAt, bool quick) {
     if (!mayAttack()) {
         return;
     }
     auto& characters = m_world.roster().characters;
     const auto selected = m_world.selected();
+    {
+        const auto& who = characters[selected];
+        const int spell =
+            quick ? who.quickSpell : (rules::damaging(m_casting, who.attackSpell) ? who.attackSpell : 0);
+        const auto power =
+            rules::spellPower(m_casting, m_characterRules, m_shops.guilds, who, spell, hirelingProfessions());
+        const auto time = m_world.clock().date();
+        const bool affordable =
+            spell != 0 && power.mastery != rules::Mastery::None &&
+            who.spellPoints >= rules::spellCost(m_casting, m_shops.guilds, m_maps->spells(), spell,
+                                                power.mastery, time.hour, time.minute);
+        if (affordable && castSpell(spell, shotAt)) {
+            return;
+        }
+    }
     const int year = m_world.clock().date().year;
     const auto bonuses = partyBonuses();
     const auto effects =
@@ -3427,13 +3445,82 @@ void InGame::attackMonster(std::optional<std::size_t> index, std::string_view na
         striker.recovery =
             rules::meleeRecovery(m_characterRules, m_combat, m_maps->items(), striker, effects);
     }
+    afterAction();
+}
+
+void InGame::afterAction() {
     // The one who acted is followed by the next (read from the exe,
     // FUN_00482c80); in the turn-based mode it has taken its turn.
     if (m_world.turnBased()) {
-        m_world.tookTurn(striker.recovery);
+        m_world.tookTurn(m_world.roster().characters.at(m_world.selected()).recovery);
         return;
     }
     selectNext();
+}
+
+bool InGame::castSpell(int spell, std::optional<std::size_t> target) {
+    if (!mayAttack() || !m_casting.missiles.contains(spell)) {
+        return false;
+    }
+    auto& characters = m_world.roster().characters;
+    const auto selected = m_world.selected();
+    auto& caster = characters[selected];
+    const auto power =
+        rules::spellPower(m_casting, m_characterRules, m_shops.guilds, caster, spell, hirelingProfessions());
+    const auto* known = m_maps->spells().find(static_cast<std::uint32_t>(spell));
+    if (power.mastery == rules::Mastery::None || known == nullptr) {
+        return false;
+    }
+    const auto time = m_world.clock().date();
+    const int cost = rules::spellCost(m_casting, m_shops.guilds, m_maps->spells(), spell, power.mastery,
+                                      time.hour, time.minute);
+    const rules::Random random = [this](std::size_t count) {
+        return std::uniform_int_distribution<std::size_t>(0, count - 1)(m_faceRandom);
+    };
+    switch (rules::startCast(m_casting, caster, cost, m_combat.recoveryScale, random)) {
+    case rules::CastStart::NoPoints:
+        m_message = std::string(m_maps->text().at(kNoSpellPointsText));
+        m_messageSeconds = kMessageSeconds;
+        return true;
+    case rules::CastStart::Failed:
+        m_message = std::string(m_maps->text().at(kSpellFailedText));
+        m_messageSeconds = kMessageSeconds;
+        playSound(rules::namedSound(m_soundRules, "spellFailed"));
+        afterAction();
+        return true;
+    case rules::CastStart::Ready:
+        break;
+    }
+    const auto effects = rules::collectEffects(m_characterRules, m_maps->items(), caster,
+                                               m_world.clock().date().year, partyBonuses());
+    // The damage is rolled where it strikes, halved for a caster weak by then
+    // (read from the exe, FUN_00430e50).
+    const int level = power.level;
+    const int weak = m_combat.weakCondition;
+    game::World::Strike strike{
+        .attack = effects.shoot,
+        .damage =
+            [this, spell, level, weak, selected](const rules::Random& roll, int hitPoints) {
+                const int damage = rules::spellDamage(m_casting, spell, level, hitPoints, roll);
+                const auto& now = m_world.roster().characters.at(selected);
+                const bool weakNow = weak >= 0 && now.conditions.at(static_cast<std::size_t>(weak)) != 0;
+                return weakNow ? damage / 2 : damage;
+            },
+        .missesWithCondition = false,
+        .rollsHit = m_casting.hitRolled.contains(spell),
+        .hitBonus = level * m_casting.hitLevelBonus,
+        .resistance = rules::spellResistance(m_casting, spell, known->resistance)};
+    (void)m_world.castMissile(rules::spellObject(m_casting, m_shops.guilds, spell), target, pointed(),
+                              rules::missileHeight(m_casting, spell), std::move(strike), m_combat,
+                              m_characterRules, m_movement);
+    caster.spellPoints -= cost;
+    caster.recovery = std::max(
+        caster.recovery, static_cast<int>(static_cast<float>(rules::spellRecovery(m_casting, spell, power)) *
+                                          m_combat.recoveryScale));
+    react(selected, rules::reactionNamed(m_portraits, "castSpell"));
+    playSound(rules::spellSound(m_casting, m_shops.guilds, spell));
+    afterAction();
+    return true;
 }
 
 void InGame::selectNext() {
@@ -5891,7 +5978,9 @@ core::Result<void> InGame::update(float seconds) {
         attackKey();
     }
     mark("attack");
-    (void)m_controls.takeCastCombat();
+    if (m_controls.takeCastCombat() && !inside && !m_world.paused()) {
+        attackKey(true);
+    }
     (void)m_controls.takeCastNonCombat();
     // A journey or an event took the party into another map: the world
     // waits for its view.

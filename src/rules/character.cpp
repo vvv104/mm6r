@@ -614,6 +614,7 @@ Result<Character> importCharacter(const data::SavedCharacter& saved, const Chara
     }
     c.spells.assign(saved.spells.begin(), saved.spells.end());
     c.spellbookSchool = saved.spellbookSchool;
+    c.quickSpell = saved.quickSpell;
     c.awards = saved.awards;
     c.items.reserve(saved.items.size());
     for (const auto& item : saved.items) {

@@ -182,3 +182,63 @@ TEST_CASE("casting: only the spells that hurt monsters may be the attack spell")
     CHECK_FALSE(mm6r::rules::damaging(mm6.casting, 47)); // Healing Touch
     CHECK_FALSE(mm6r::rules::damaging(mm6.casting, 21)); // Fly
 }
+
+TEST_CASE("casting: a spell's object is its school's and place's") {
+    const Mm6 mm6;
+    CHECK(mm6r::rules::spellObject(mm6.casting, mm6.guilds, 1) == 1000);  // Torch Light
+    CHECK(mm6r::rules::spellObject(mm6.casting, mm6.guilds, 6) == 1050);  // Fireball
+    CHECK(mm6r::rules::spellObject(mm6.casting, mm6.guilds, 18) == 2060); // Lightning Bolt
+    CHECK(mm6r::rules::spellObject(mm6.casting, mm6.guilds, 99) == 9100); // Dark Containment
+    CHECK(mm6r::rules::spellObject(mm6.casting, mm6.guilds, 0) == 0);
+    CHECK(mm6r::rules::spellObject(mm6.casting, mm6.guilds, 100) == 0);
+}
+
+TEST_CASE("casting: the damage of a spell by its level, rolled as the exe") {
+    const Mm6 mm6;
+    // Every die rolls its least, or its most.
+    const mm6r::rules::Random least = [](std::size_t) -> std::size_t { return 0; };
+    const mm6r::rules::Random most = [](std::size_t count) -> std::size_t { return count - 1; };
+    const auto damage = [&](int spell, int level, const mm6r::rules::Random& random, int hitPoints = 0) {
+        return mm6r::rules::spellDamage(mm6.casting, spell, level, hitPoints, random);
+    };
+    CHECK(damage(4, 10, least) == 10); // Fire Bolt: 10d4
+    CHECK(damage(4, 10, most) == 40);
+    CHECK(damage(2, 10, most) == 8);   // Flame Arrow: 1d8, whatever the level
+    CHECK(damage(7, 10, least) == 16); // Ring of Fire: the level + 6
+    CHECK(damage(8, 5, most) == 19);   // Fire Blast: 5d3 + 4
+    CHECK(damage(13, 10, least) == 2); // Static Charge: 2 to 6
+    CHECK(damage(13, 10, most) == 6);
+    CHECK(damage(24, 10, most) == 6); // Cold Beam: 2d3
+    // Acid Burst: 9 + 0 to 8 a level.
+    CHECK(damage(30, 4, least) == 9);
+    CHECK(damage(30, 4, most) == 41);
+    // Mass Distortion: (2 × the level + 25) % of the monster's hit points.
+    CHECK(damage(44, 10, least, 200) == 90);
+    CHECK(damage(34, 10, most) == 0); // Stun hurts nothing
+    CHECK(damage(4, 0, most) == 0);
+}
+
+TEST_CASE("casting: a monster resists a spell by its kind") {
+    const Mm6 mm6;
+    using mm6r::rules::spellResistance;
+    CHECK(spellResistance(mm6.casting, 6, "Fire") == 0);
+    CHECK(spellResistance(mm6.casting, 18, "Elec") == 1);
+    CHECK(spellResistance(mm6.casting, 28, "COLD") == 2);
+    CHECK(spellResistance(mm6.casting, 90, "Pois") == 3);
+    CHECK(spellResistance(mm6.casting, 35, "Magic") == 5);
+    CHECK(spellResistance(mm6.casting, 41, "Phys") == 4);
+    CHECK(spellResistance(mm6.casting, 1, "none") == 4);
+    CHECK_FALSE(spellResistance(mm6.casting, 82, "Magic").has_value()); // Destroy Undead
+}
+
+TEST_CASE("casting: a spell's sound, and the height its missile leaves at") {
+    const Mm6 mm6;
+    CHECK(mm6r::rules::spellSound(mm6.casting, mm6.guilds, 1) == 10000);
+    CHECK(mm6r::rules::spellSound(mm6.casting, mm6.guilds, 6) == 10050);
+    CHECK(mm6r::rules::spellSound(mm6.casting, mm6.guilds, 99) == 18100);
+    CHECK(mm6r::rules::spellSound(mm6.casting, mm6.guilds, 0) == 0);
+    CHECK(mm6r::rules::missileHeight(mm6.casting, 6) == doctest::Approx(1.0F / 3.0F));
+    CHECK(mm6r::rules::missileHeight(mm6.casting, 30) == doctest::Approx(0.5F)); // Acid Burst
+    CHECK(mm6.casting.missiles.contains(6));
+    CHECK_FALSE(mm6.casting.missiles.contains(7)); // Ring of Fire strikes around
+}

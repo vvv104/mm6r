@@ -106,8 +106,10 @@ struct CombatRules {
 [[nodiscard]] core::Result<CombatRules> parseCombat(std::string_view json, std::string_view source,
                                                     const CharacterRules& characters);
 
-// Whether a blow of `attack` hits a monster of `armorClass` (read from the exe).
-[[nodiscard]] bool hits(int armorClass, int attack, const CombatRules& rules, const Random& random);
+// Whether a blow of `attack` hits a monster of `armorClass` (read from the
+// exe), with `bonus` added to the roll (a spell's missile's).
+[[nodiscard]] bool hits(int armorClass, int attack, const CombatRules& rules, const Random& random,
+                        int bonus = 0);
 
 // What gets through `resistance` of `damage` (read from the exe); nullopt
 // is immune.

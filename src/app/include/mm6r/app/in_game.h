@@ -31,6 +31,7 @@
 #include "mm6r/render/map_view.h"
 #include "mm6r/rules/appraisal.h"
 #include "mm6r/rules/bank.h"
+#include "mm6r/rules/casting.h"
 #include "mm6r/rules/classes.h"
 #include "mm6r/rules/clock.h"
 #include "mm6r/rules/entrances.h"
@@ -141,6 +142,8 @@ public:
     void setMonsterActs(const rules::MonsterActRules& acts);
     // How the party fights (rules/combat.h).
     void setCombat(const rules::CombatRules& combat) { m_combat = combat; }
+    // How the characters cast spells (rules/casting.h).
+    void setCasting(const rules::CastingRules& casting) { m_casting = casting; }
     // The turn-based mode (game::World::beginTurns): a character joins it
     // with its recovery after a blow, if it can act.
     void setTurns(const rules::TurnRules& turns);
@@ -529,6 +532,7 @@ private:
     rules::MonsterActRules m_monsterActs;
     double m_turnTicks = 0.0; // real time in the turn-based mode, 128 a second, for its sign
     rules::CombatRules m_combat;
+    rules::CastingRules m_casting;
     std::vector<render::MapView::MonsterLook> m_monsterLooks;
     // How long the animation of pose `pose` of monster kind `kind` lasts, in
     // ticks: its frame time, eight ticks to a unit (read from the exe).
@@ -847,12 +851,26 @@ private:
     // it is ready (read from the exe): hand to hand within reach, else a bow
     // shoots at `shotAt` (straight ahead without one), else the blow falls
     // on the air; it recovers after, and the next who is ready is selected.
+    // A character with an attack spell (rules::damaging; the user's choice
+    // after GrayFace's patch) casts it at `shotAt` instead, and with `quick`
+    // its quick spell (read from the exe: the quick spell key); either, not
+    // set or costing more spell points than it has, it attacks.
     void attackMonster(std::optional<std::size_t> index, std::string_view name,
-                       std::optional<std::size_t> shotAt);
+                       std::optional<std::size_t> shotAt, bool quick = false);
     // The attack key (read from the exe, FUN_00429ec0): at the monster the
     // pointer is on, else at the nearest seen in the view within reach, else
-    // at none.
-    void attackKey();
+    // at none; with `quick`, the quick spell key, aimed so.
+    void attackKey(bool quick = false);
+    // The selected character casts `spell` (rules/casting.h, read from the
+    // exe) at the monster at `target`, or along the view without one: too
+    // few spell points or a curse stop it, with the original's words; cast,
+    // its points are spent, it recovers, makes the face of casting and the
+    // spell sounds. Only the spells that launch one missile so far; false
+    // for another, nothing done.
+    bool castSpell(int spell, std::optional<std::size_t> target);
+    // After the selected character acted: the next is selected, or in the
+    // turn-based mode its turn is taken.
+    void afterAction();
     // Whether the selected character may attack now: ready, and in the
     // turn-based mode on its turn with none of the party's missiles flying.
     [[nodiscard]] bool mayAttack() const;

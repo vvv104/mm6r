@@ -282,6 +282,7 @@ int run(int argc, char** argv) {
             game.setTurns(rules.turns);
             game.setSounds(sounds ? &*sounds : nullptr, mixer.get(), rules.sounds);
             game.setCombat(rules.combat);
+            game.setCasting(rules.casting);
             game.setPortraits(rules.portraits);
             game.setNoteTabs(rules.notes);
             game.setDecorationContents(rules.decorationContents);

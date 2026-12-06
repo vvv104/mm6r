@@ -162,10 +162,10 @@ Result<CombatRules> parseCombat(std::string_view json, std::string_view source,
     return out;
 }
 
-bool hits(int armorClass, int attack, const CombatRules& rules, const Random& random) {
+bool hits(int armorClass, int attack, const CombatRules& rules, const Random& random, int bonus) {
     const int spread = std::max(1, armorClass + rules.hitSpread + (attack * rules.attackTimes));
     const auto roll = static_cast<int>(random(static_cast<std::size_t>(spread)));
-    return armorClass + rules.hitBase <= roll;
+    return armorClass + rules.hitBase <= roll + bonus;
 }
 
 int resisted(int damage, std::optional<int> resistance, const CombatRules& rules, const Random& random) {

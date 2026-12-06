@@ -416,12 +416,26 @@ public:
     // The ticks the monsters of the map have acted since it was entered (the
     // time a walking monster's animation runs on).
     [[nodiscard]] std::int64_t monsterTicks() const noexcept { return m_monsterTicks; }
-    // A shot of a character's (shoot): whose, its attack, its damage
-    // (rolled where it strikes) and the rules of its blow.
+    // How a character's blow, arrow or spell strikes a monster (read from
+    // the exe): it misses now and then with the striker's condition
+    // (`missesWithCondition`, not a spell's), must hit by `attack` against
+    // the monster's armor class (`rollsHit`, with `hitBonus` added to the
+    // roll), and does `damage` (rolled, given the monster's hit points) less
+    // its resistance of `resistance` (MONSTERS.TXT's; nullopt: none).
+    static constexpr std::size_t kPhysical = 4;
+    struct Strike {
+        int attack = 0;
+        std::function<int(const rules::Random&, int hitPoints)> damage;
+        bool missesWithCondition = true;
+        bool rollsHit = true;
+        int hitBonus = 0;
+        std::optional<std::size_t> resistance = kPhysical;
+    };
+    // A shot of a character's (shoot, castMissile): whose, how it strikes
+    // (rolled where it does) and the rules of its blow.
     struct Shot {
         std::size_t shooter = 0;
-        int attack = 0;
-        std::function<int(const rules::Random&)> damage;
+        Strike strike;
         rules::CombatRules combat;
         const rules::CharacterRules* characters = nullptr;
     };
@@ -476,7 +490,7 @@ public:
     void shoot(std::optional<std::size_t> target, Vec3 ahead, int arrows, int attack,
                std::function<int(const rules::Random&)> damage, const rules::CombatRules& combat,
                const rules::CharacterRules& characters, const rules::Movement& movement);
-    // The blows of the party's arrows since the last call: whose, at which
+    // The blows of the party's arrows and spells since the last call: whose, at which
     // monster, and what became of it.
     struct ShotBlow {
         std::size_t shooter = 0;
@@ -484,6 +498,14 @@ public:
         Blow blow;
     };
     [[nodiscard]] std::vector<ShotBlow> takeShotBlows();
+    // The selected character's spell launches `object` (dobjlist.bin; read
+    // from the exe): from `height` × the party's height up, at the monster
+    // at `target` (the point `combat.aimHeight` up it) or along `ahead`
+    // without one. Where it strikes a monster it is `strike`
+    // (takeShotBlows); false if there is no such object.
+    bool castMissile(std::uint16_t object, std::optional<std::size_t> target, Vec3 ahead, float height,
+                     Strike strike, const rules::CombatRules& combat, const rules::CharacterRules& characters,
+                     const rules::Movement& movement);
     // What a dead monster gave (searchMonster).
     struct Loot {
         bool searched = false;
@@ -1199,9 +1221,8 @@ private:
     bool splashAt(Vec3 at);
     // A blow of character `striker` at the monster at `index` (strikeMonster
     // past its reach).
-    Blow blowAt(std::size_t index, std::size_t striker, int attack,
-                const std::function<int(const rules::Random&)>& damage, const rules::CombatRules& combat,
-                const rules::CharacterRules& characters);
+    Blow blowAt(std::size_t index, std::size_t striker, const Strike& strike,
+                const rules::CombatRules& combat, const rules::CharacterRules& characters);
     // Shares `experience` among the characters who can take it (strikeMonster).
     void shareExperience(int experience, const rules::CombatRules& combat,
                          const rules::CharacterRules& characters);

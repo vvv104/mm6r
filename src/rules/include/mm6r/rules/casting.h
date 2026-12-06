@@ -11,8 +11,10 @@
 #include <cstdint>
 #include <filesystem>
 #include <map>
+#include <optional>
 #include <set>
 #include <span>
+#include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
@@ -58,6 +60,48 @@ struct CastingRules {
     // The spells that hurt monsters: those that may be cast instead of a
     // blow (the attack spell, the user's choice after GrayFace's patch).
     std::set<int> damaging;
+    // The object a spell launches (dobjlist.bin): `objectBase` + the school ×
+    // `objectSchool` + (its place in the school - 1) × `objectStep`.
+    int objectBase = 0;
+    int objectSchool = 0;
+    int objectStep = 0;
+    // What a spell does to a monster it strikes: `dice` dice and the level ×
+    // `levelDice` more, of `sides`, + `bonus` + the level × `levelBonus`;
+    // or, with `percent`, `percent` + the level × `levelPercent` percent of
+    // the monster's hit points.
+    struct Damage {
+        int dice = 0;
+        int levelDice = 0;
+        int sides = 0;
+        int bonus = 0;
+        int levelBonus = 0;
+        int percent = 0;
+        int levelPercent = 0;
+    };
+    std::map<int, Damage> damage;
+    // The monster's resistance (MONSTERS.TXT's, by its index) to a spell of
+    // each Spells.txt kind (in lower case; the kind's case does not count),
+    // `otherResistance` to any other ("Phys", "none"); the spells of
+    // `unresisted` are not resisted.
+    std::map<std::string, std::size_t, std::less<>> resistances;
+    std::size_t otherResistance = 0;
+    std::set<int> unresisted;
+    // The spells whose missile must hit as an arrow, with the level ×
+    // `hitLevelBonus` added to the roll; the others always strike.
+    std::set<int> hitRolled;
+    int hitLevelBonus = 0;
+    // The spells that launch one missile at the target (or ahead), from
+    // `missileHeight` × the party's height up, `highHeight` × for those of
+    // `halfHeight`.
+    std::set<int> missiles;
+    float missileHeight = 0.0f;
+    std::set<int> halfHeight;
+    float highHeight = 0.0f;
+    // The sound of a spell cast: `soundBase` + the school × `soundSchool` +
+    // (its place in the school - 1) × `soundStep`.
+    int soundBase = 0;
+    int soundSchool = 0;
+    int soundStep = 0;
 };
 
 [[nodiscard]] core::Result<CastingRules> parseCasting(std::string_view json, std::string_view source,
@@ -96,5 +140,25 @@ enum class CastStart : std::uint8_t { Ready, NoPoints, Failed };
 
 // Whether `spell` may be the attack spell.
 [[nodiscard]] bool damaging(const CastingRules& rules, int spell) noexcept;
+
+// The object `spell` launches and the sound of its casting; 0 for no spell
+// of a school.
+[[nodiscard]] std::uint16_t spellObject(const CastingRules& rules, const GuildRules& guilds,
+                                        int spell) noexcept;
+[[nodiscard]] std::uint32_t spellSound(const CastingRules& rules, const GuildRules& guilds,
+                                       int spell) noexcept;
+
+// The height a missile of `spell` leaves at, a part of the party's.
+[[nodiscard]] float missileHeight(const CastingRules& rules, int spell) noexcept;
+
+// What `spell` cast at `level` does to a monster of `hitPoints` (rolled
+// with `random`), before its resistance; 0 for a spell without damage.
+[[nodiscard]] int spellDamage(const CastingRules& rules, int spell, int level, int hitPoints,
+                              const Random& random);
+
+// The monster's resistance (by its index in MONSTERS.TXT) to `spell` of
+// the Spells.txt kind `kind`; nullopt: not resisted (`unresisted`).
+[[nodiscard]] std::optional<std::size_t> spellResistance(const CastingRules& rules, int spell,
+                                                         std::string_view kind);
 
 } // namespace mm6r::rules

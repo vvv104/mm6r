@@ -3893,6 +3893,43 @@ TEST_CASE("World lets the party shoot arrows that fly at a monster far off and s
     CHECK(w.world.takeShotBlows().empty());
 }
 
+TEST_CASE("World lets the party cast a missile that strikes a monster as a spell's does, as the exe") {
+    const auto& rules = mm6Ruleset();
+    WanderingWorld w({2000, 0, 0}, 0);
+    w.world.placeParty({.position = {0.0f, 0.0f, 0.0f}});
+    // Cursed, the caster's missile is not missed for it, and a spell that
+    // need not hit strikes whatever the monster's armor.
+    w.world.roster().characters.at(0).conditions.at(0) = 1;
+    int seen = -1;
+    CHECK_FALSE(w.world.castMissile(1234, 0, Vec3(1.0f, 0.0f, 0.0f), 0.5f, {}, rules.combat, rules.characters,
+                                    kMovement)); // no such object
+    REQUIRE(w.world.castMissile(520, 0, Vec3(0.0f, 1.0f, 0.0f), 0.5f,
+                                {.attack = 0,
+                                 .damage =
+                                     [&seen](const mm6r::rules::Random&, int hitPoints) {
+                                         seen = hitPoints;
+                                         return 4;
+                                     },
+                                 .missesWithCondition = false,
+                                 .rollsHit = false,
+                                 .resistance = std::nullopt},
+                                rules.combat, rules.characters, kMovement));
+    REQUIRE(w.world.missiles().size() == 1);
+    CHECK(w.world.missiles()[0].kind == 520);
+    CHECK(w.world.missiles()[0].position.z == doctest::Approx(kMovement.height / 2.0f).epsilon(0.01));
+    CHECK(w.world.missiles()[0].velocity.x > 0.0f); // at the monster, not ahead
+    std::vector<World::ShotBlow> blows;
+    for (int i = 0; i < 128 && blows.empty(); ++i) {
+        REQUIRE(w.world.step({}, kMovement, 1.0f / 128.0f).ok());
+        blows = w.world.takeShotBlows();
+    }
+    REQUIRE(blows.size() == 1);
+    CHECK(blows[0].blow.hit);
+    CHECK(blows[0].blow.damage == 4);
+    CHECK(seen == 10); // the monster's hit points as it was struck
+    CHECK(w.world.monsters()[0].hitPoints == 6);
+}
+
 TEST_CASE("World lets the party search a dead monster near it: its gold, and the body is gone") {
     const auto& rules = mm6Ruleset();
     WanderingWorld w({300, 0, 0}, 4, {}, {}, 1, "0", "3D1");

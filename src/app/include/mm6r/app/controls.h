@@ -64,7 +64,7 @@ struct ControlKeys {
     // Strike at the monster pointed at, else at the nearest seen (the exe's
     // A, which strafes here).
     Binding attack = Binding::ofKey(platform::Key::F);
-    // Cast the selected combat spell at it, as the attack aims (the exe's S,
+    // Cast the quick spell, aimed as the attack (the exe's S, the quick spell key,
     // which walks here; the right button shows what is under it).
     Binding castCombat = Binding::ofKey(platform::Key::C);
     Binding castNonCombat;                                      // cast a spell not of combat
