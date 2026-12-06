@@ -43,6 +43,23 @@ void slide(Vec3& velocity, Vec3 normal) {
 
 } // namespace
 
+namespace {
+
+// The first of `targets` an object of `height` and `radius` at `at` meets.
+std::optional<std::size_t> metTarget(Vec3 at, float height, float radius, std::span<const Target> targets) {
+    for (std::size_t t = 0; t < targets.size(); ++t) {
+        const auto& target = targets[t];
+        const Vec2 off(at.x - target.base.x, at.y - target.base.y);
+        if (glm::length(off) <= target.radius + radius && at.z + height >= target.base.z &&
+            at.z <= target.base.z + target.height) {
+            return t;
+        }
+    }
+    return std::nullopt;
+}
+
+} // namespace
+
 MissileStep flyMissile(FlyingObject& object, const ObjectSurroundings& around, float height, float radius,
                        float seconds, std::span<const Target> targets) {
     const float step = std::max(1.0f, radius / 2.0f);
@@ -51,13 +68,8 @@ MissileStep flyMissile(FlyingObject& object, const ObjectSurroundings& around, f
     for (int i = 0; i < steps; ++i) {
         object.position += object.velocity * part;
         const Vec3 at = object.position;
-        for (std::size_t t = 0; t < targets.size(); ++t) {
-            const auto& target = targets[t];
-            const Vec2 off(at.x - target.base.x, at.y - target.base.y);
-            if (glm::length(off) <= target.radius + radius && at.z + height >= target.base.z &&
-                at.z <= target.base.z + target.height) {
-                return {.state = MissileState::StruckTarget, .target = t};
-            }
+        if (const auto met = metTarget(at, height, radius, targets)) {
+            return {.state = MissileState::StruckTarget, .target = *met};
         }
         if (around.pushOut && glm::length(Vec2(around.pushOut(at)) - Vec2(at)) > 0.0f) {
             return {.state = MissileState::Struck};
@@ -75,7 +87,8 @@ MissileStep flyMissile(FlyingObject& object, const ObjectSurroundings& around, f
 }
 
 ObjectState stepObject(FlyingObject& object, const ObjectSurroundings& around, float height, float radius,
-                       float seconds, const rules::ObjectRules& rules) {
+                       float seconds, const rules::ObjectRules& rules, std::span<const Target> targets,
+                       std::size_t* struck) {
     auto& velocity = object.velocity;
     auto& position = object.position;
     // On the ground it slows, or slides down a steep one; in the air it falls.
@@ -106,6 +119,12 @@ ObjectState stepObject(FlyingObject& object, const ObjectSurroundings& around, f
     const float part = seconds / static_cast<float>(steps);
     for (int i = 0; i < steps; ++i) {
         position += velocity * part;
+        if (const auto met = metTarget(position, height, radius, targets)) {
+            if (struck != nullptr) {
+                *struck = *met;
+            }
+            return ObjectState::StruckTarget;
+        }
         if (around.pushOut) {
             const Vec3 out = around.pushOut(position);
             const Vec2 push(out.x - position.x, out.y - position.y);

@@ -31,6 +31,14 @@ using core::Result;
 
 namespace {
 
+// A missile that falls and bounces off what it meets (dobjlist.bin's flags,
+// read from the exe: 0x80 bounces, 0x20 does not fall), as Sparks'.
+bool fallsAndBounces(const data::ObjectDesc& kind) noexcept {
+    constexpr std::uint16_t kBounces = 0x80;
+    constexpr std::uint16_t kNoFall = 0x20;
+    return (kind.flags & kBounces) != 0 && (kind.flags & kNoFall) == 0;
+}
+
 // The condition a walk without food gives (its index in saves, read from the exe).
 constexpr std::size_t kWeak = 1;
 constexpr std::int64_t kMinutesPerHour = 60;
@@ -1719,6 +1727,19 @@ void World::flyMissiles(const rules::Movement& movement, float seconds) {
     for (auto it = m_missiles.begin(); it != m_missiles.end();) {
         it->ticks -= std::max(1, ticks);
         const auto* desc = m_maps->objects().byId(it->kind);
+        // One that bounces bursts as its life runs out, striking nothing
+        // (read from the exe).
+        if (it->ticks <= 0 && !it->burst && desc != nullptr && fallsAndBounces(*desc)) {
+            if (const auto* burst = m_maps->objects().byId(static_cast<std::uint16_t>(it->kind + 1));
+                burst != nullptr && burst->lifetime > 0) {
+                it->kind = burst->id;
+                it->velocity = Vec3(0.0f);
+                it->ticks = burst->lifetime;
+                it->burst = true;
+                ++it;
+                continue;
+            }
+        }
         // Out of its life, or too far from the party (the user's choice; the
         // exe's turn-based mode).
         if (it->ticks <= 0 || desc == nullptr ||
@@ -1742,9 +1763,25 @@ void World::flyMissiles(const rules::Movement& movement, float seconds) {
         const auto walls = [this, radius, height](Vec3 at) {
             return m_collider.pushOut(at, radius, height, radius, false);
         };
-        const auto step = flyMissile(
-            object, {.ground = around.ground, .pushOut = walls, .ceiling = around.ceiling}, height, radius,
-            seconds, it->shot ? std::span<const game::Target>(monsters) : std::span(&party, 1));
+        const ObjectSurroundings surroundings{
+            .ground = around.ground, .pushOut = walls, .ceiling = around.ceiling};
+        const auto targets = it->shot ? std::span<const game::Target>(monsters) : std::span(&party, 1);
+        MissileStep step;
+        if (fallsAndBounces(*desc)) {
+            // One that falls bounces off what it meets as an object thrown,
+            // until it strikes a target (read from the exe).
+            object.bounces = true;
+            std::size_t met = 0;
+            const auto state =
+                stepObject(object, surroundings, height, radius, seconds, m_objectRules, targets, &met);
+            it->velocity = object.velocity;
+            step = {.state = state == ObjectState::StruckTarget ? MissileState::StruckTarget
+                             : state == ObjectState::Sunk       ? MissileState::Sunk
+                                                                : MissileState::Flying,
+                    .target = met};
+        } else {
+            step = flyMissile(object, surroundings, height, radius, seconds, targets);
+        }
         it->position = object.position;
         if (step.state == MissileState::Flying) {
             ++it;

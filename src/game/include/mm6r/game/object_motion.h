@@ -30,16 +30,10 @@ struct ObjectSurroundings {
 
 enum class ObjectState : std::uint8_t {
     Moving,
-    Resting, // come to rest on the ground
-    Sunk,    // fell into water: gone
+    Resting,      // come to rest on the ground
+    Sunk,         // fell into water: gone
+    StruckTarget, // met one of the targets (a missile that bounces)
 };
-
-// Moves `object` on by `seconds` as the exe moves objects (rules::ObjectRules,
-// read from the exe): on the ground it slows and stops, sliding down a steep
-// one; in the air it falls; it turns back off walls and ceilings and lands
-// on floors, bouncing if it does. `height` is the object's own, for ceilings.
-ObjectState stepObject(FlyingObject& object, const ObjectSurroundings& around, float height, float radius,
-                       float seconds, const rules::ObjectRules& rules);
 
 // An upright cylinder a missile can strike: its bottom's middle and size.
 struct Target {
@@ -47,6 +41,17 @@ struct Target {
     float radius = 0.0f;
     float height = 0.0f;
 };
+
+// Moves `object` on by `seconds` as the exe moves objects (rules::ObjectRules,
+// read from the exe): on the ground it slows and stops, sliding down a steep
+// one; in the air it falls; it turns back off walls and ceilings and lands
+// on floors, bouncing if it does. `height` is the object's own, for ceilings.
+// A missile that falls and bounces (Sparks: dobjlist.bin's flags 0x80
+// without 0x20, read from the exe) moves so too and stops at the first of
+// `targets` it meets (StruckTarget, its index in `struck`).
+ObjectState stepObject(FlyingObject& object, const ObjectSurroundings& around, float height, float radius,
+                       float seconds, const rules::ObjectRules& rules, std::span<const Target> targets = {},
+                       std::size_t* struck = nullptr);
 
 enum class MissileState : std::uint8_t {
     Flying,

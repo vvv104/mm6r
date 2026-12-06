@@ -156,3 +156,22 @@ TEST_CASE("an object that bounces goes up at half the speed it came down at") {
     CHECK(ball.velocity.z > 0.0f);
     CHECK(ball.velocity.z < 200.0f);
 }
+
+TEST_CASE("a missile that bounces turns back off a wall and strikes a target behind it") {
+    const auto rules = mm6Objects();
+    // Thrown east at the wall; a monster stands back west of where it starts.
+    FlyingObject spark{.position = {400.0f, 0.0f, 200.0f}, .velocity = {800.0f, 0.0f, 0.0f}, .bounces = true};
+    const std::array targets{
+        mm6r::game::Target{.base = {300.0f, 0.0f, 0.0f}, .radius = 30.0f, .height = 300.0f}};
+    const auto around = room();
+    std::size_t struck = 99;
+    ObjectState state = ObjectState::Moving;
+    bool turned = false;
+    for (int i = 0; i < 300 && state != ObjectState::StruckTarget; ++i) {
+        state = stepObject(spark, around, 8.0f, 8.0f, 1.0f / 60.0f, rules, targets, &struck);
+        turned = turned || spark.velocity.x < 0.0f;
+    }
+    CHECK(turned);
+    CHECK(state == ObjectState::StruckTarget);
+    CHECK(struck == 0);
+}
