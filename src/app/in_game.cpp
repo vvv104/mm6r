@@ -3491,7 +3491,7 @@ void InGame::attackMonster(std::optional<std::size_t> index, std::string_view na
             spell != 0 && power.mastery != rules::Mastery::None &&
             who.spellPoints >= rules::spellCost(m_casting, m_shops.guilds, m_maps->spells(), spell,
                                                 power.mastery, time.hour, time.minute);
-        if (affordable && castSpell(spell, shotAt, pointed())) {
+        if (affordable && castSpell(spell, shotAt)) {
             return;
         }
     }
@@ -3585,7 +3585,7 @@ bool InGame::clickSpellPage() {
         m_bookOpen = false;
         m_bookSpell.reset();
         playSound(rules::namedSound(m_soundRules, "closeBook"));
-        (void)castSpell(number, spellTarget(), m_camera.forward());
+        (void)castSpell(number, spellTarget());
         return true;
     }
     const bool quick = m_book->quickTabAt(m_pointer, page);
@@ -3612,7 +3612,10 @@ bool InGame::clickSpellPage() {
     return true;
 }
 
-bool InGame::castSpell(int spell, std::optional<std::size_t> target, Vec3 ahead) {
+bool InGame::castSpell(int spell, std::optional<std::size_t> target) {
+    // With no target it goes straight ahead, as an arrow (the user's choice):
+    // the pointer takes no part.
+    const Vec3 ahead = m_camera.forward();
     if (!mayAttack() || (!m_casting.missiles.contains(spell) && !m_casting.fans.contains(spell))) {
         return false;
     }
