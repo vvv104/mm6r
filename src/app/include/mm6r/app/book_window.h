@@ -144,8 +144,9 @@ public:
     void drawText(render::Canvas& canvas, IVec2 viewport, const TextPage& page);
     // The button under `point` (pixels) as last drawn.
     [[nodiscard]] std::optional<TextButton> textButtonAt(Vec2 point) const noexcept;
-    // Turns to the next or the previous page, as far as there are pages.
-    void turn(TextButton button) noexcept;
+    // Turns to the next or the previous page, as far as there are pages;
+    // whether it turned.
+    bool turn(TextButton button) noexcept;
 
     // The page of the map opens as near as it was left (the exe's), about
     // the party; at the widest outdoors the whole grid.

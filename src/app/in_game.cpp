@@ -3096,10 +3096,12 @@ bool InGame::handleBook(const platform::Event& event) {
         if (const auto button = m_book->textButtonAt(m_pointer)) {
             using Button = BookWindow::TextButton;
             // A page turned sounds as the book opening, a tab as a button
-            // (read from the exe).
+            // (read from the exe); no page to turn to, nothing (seen in the
+            // original).
             if (*button == Button::Down || *button == Button::Up) {
-                m_book->turn(*button);
-                playSound(rules::namedSound(m_soundRules, "openBook"));
+                if (m_book->turn(*button)) {
+                    playSound(rules::namedSound(m_soundRules, "openBook"));
+                }
             } else {
                 m_noteCategory = static_cast<std::size_t>(*button) - static_cast<std::size_t>(Button::Potion);
                 m_book->openText();

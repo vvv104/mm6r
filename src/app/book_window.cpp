@@ -800,12 +800,16 @@ std::optional<BookWindow::TextButton> BookWindow::textButtonAt(Vec2 point) const
     return std::nullopt;
 }
 
-void BookWindow::turn(TextButton button) noexcept {
+bool BookWindow::turn(TextButton button) noexcept {
     if (button == TextButton::Down && m_textPage + 1 < m_textPages) {
         ++m_textPage;
-    } else if (button == TextButton::Up && m_textPage > 0) {
-        --m_textPage;
+        return true;
     }
+    if (button == TextButton::Up && m_textPage > 0) {
+        --m_textPage;
+        return true;
+    }
+    return false;
 }
 
 void BookWindow::drawText(render::Canvas& canvas, IVec2 viewport, const TextPage& page) {
