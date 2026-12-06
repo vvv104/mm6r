@@ -1634,6 +1634,47 @@ bool World::castMissile(std::uint16_t object, std::optional<std::size_t> target,
     return true;
 }
 
+bool World::castFan(std::uint16_t object, std::optional<std::size_t> target, Vec3 ahead, float height,
+                    int count, float arc, bool targetPitch, Strike strike, const rules::CombatRules& combat,
+                    const rules::CharacterRules& characters, const rules::Movement& movement) {
+    const auto* desc = m_maps->objects().byId(object);
+    const auto* here = monstersHere();
+    if (desc == nullptr || m_selected >= m_party.characters.size() || count <= 0) {
+        return false;
+    }
+    const Vec3 from = m_body.placement.position + Vec3(0.0f, 0.0f, height * movement.height);
+    // Across the way the party faces, rising as it looks or as the way to
+    // the monster does.
+    Vec3 rising = ahead;
+    if (targetPitch && target && here != nullptr && *target < here->size() && !monsterGone(*target)) {
+        const auto& monster = (*here)[*target];
+        rising =
+            placeOf(monster) + Vec3(0.0f, 0.0f, combat.aimHeight * static_cast<float>(monster.height)) - from;
+    }
+    const float across = glm::length(Vec2(ahead.x, ahead.y));
+    if (across <= 0.0f) {
+        return false;
+    }
+    const float yaw = std::atan2(ahead.y, ahead.x);
+    const float pitch = std::atan2(rising.z, std::max(glm::length(Vec2(rising.x, rising.y)), 1e-6f));
+    const auto shot = std::make_shared<const Shot>(Shot{
+        .shooter = m_selected, .strike = std::move(strike), .combat = combat, .characters = &characters});
+    for (int i = 0; i < count; ++i) {
+        const float turn =
+            count > 1 ? yaw - (arc / 2.0f) + (arc * static_cast<float>(i) / static_cast<float>(count - 1))
+                      : yaw;
+        const Vec3 way(std::cos(pitch) * std::cos(turn), std::cos(pitch) * std::sin(turn), std::sin(pitch));
+        m_missiles.push_back({.kind = object,
+                              .position = from,
+                              .velocity = way * static_cast<float>(desc->speed),
+                              .ticks = desc->lifetime,
+                              .burst = false,
+                              .shot = shot});
+    }
+    ++m_missileChanges;
+    return true;
+}
+
 std::vector<World::ShotBlow> World::takeShotBlows() {
     return std::exchange(m_shotBlows, {});
 }

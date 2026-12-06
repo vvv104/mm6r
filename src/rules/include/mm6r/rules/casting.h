@@ -97,6 +97,16 @@ struct CastingRules {
     float missileHeight = 0.0f;
     std::set<int> halfHeight;
     float highHeight = 0.0f;
+    // The spells that launch a fan of missiles (read from the exe): how
+    // many at Normal, Expert and Master (one aims at the target as a
+    // missile's), across `fanArc` degrees of the way the party faces, rising
+    // as the party looks or (`targetPitch`) to the target.
+    struct Fan {
+        std::array<int, 3> counts{};
+        bool targetPitch = false;
+    };
+    std::map<int, Fan> fans;
+    float fanArc = 0.0f;
     // The sound of a spell cast: `soundBase` + the school × `soundSchool` +
     // (its place in the school - 1) × `soundStep`.
     int soundBase = 0;
@@ -147,6 +157,10 @@ enum class CastStart : std::uint8_t { Ready, NoPoints, Failed };
                                         int spell) noexcept;
 [[nodiscard]] std::uint32_t spellSound(const CastingRules& rules, const GuildRules& guilds,
                                        int spell) noexcept;
+
+// How many missiles `spell` launches in its fan at `mastery`; 0 for one
+// that is not a fan.
+[[nodiscard]] int fanCount(const CastingRules& rules, int spell, Mastery mastery) noexcept;
 
 // The height a missile of `spell` leaves at, a part of the party's.
 [[nodiscard]] float missileHeight(const CastingRules& rules, int spell) noexcept;

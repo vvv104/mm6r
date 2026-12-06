@@ -506,6 +506,13 @@ public:
     bool castMissile(std::uint16_t object, std::optional<std::size_t> target, Vec3 ahead, float height,
                      Strike strike, const rules::CombatRules& combat, const rules::CharacterRules& characters,
                      const rules::Movement& movement);
+    // `count` of them in a fan across `arc` (radians; read from the exe):
+    // evenly from one side of the way `ahead` faces to the other, rising as
+    // `ahead` does, or as the way to the monster at `target` does where
+    // `targetPitch` and there is one; each strikes as `strike`.
+    bool castFan(std::uint16_t object, std::optional<std::size_t> target, Vec3 ahead, float height, int count,
+                 float arc, bool targetPitch, Strike strike, const rules::CombatRules& combat,
+                 const rules::CharacterRules& characters, const rules::Movement& movement);
     // What a dead monster gave (searchMonster).
     struct Loot {
         bool searched = false;

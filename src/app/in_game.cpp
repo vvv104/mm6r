@@ -3619,7 +3619,7 @@ bool InGame::clickSpellPage() {
 }
 
 bool InGame::castSpell(int spell, std::optional<std::size_t> target) {
-    if (!mayAttack() || !m_casting.missiles.contains(spell)) {
+    if (!mayAttack() || (!m_casting.missiles.contains(spell) && !m_casting.fans.contains(spell))) {
         return false;
     }
     auto& characters = m_world.roster().characters;
@@ -3670,9 +3670,17 @@ bool InGame::castSpell(int spell, std::optional<std::size_t> target) {
         .rollsHit = m_casting.hitRolled.contains(spell),
         .hitBonus = level * m_casting.hitLevelBonus,
         .resistance = rules::spellResistance(m_casting, spell, known->resistance)};
-    (void)m_world.castMissile(rules::spellObject(m_casting, m_shops.guilds, spell), target, pointed(),
-                              rules::missileHeight(m_casting, spell), std::move(strike), m_combat,
-                              m_characterRules, m_movement);
+    // One missile at the target, or a fan of them across the way faced.
+    const auto object = rules::spellObject(m_casting, m_shops.guilds, spell);
+    const float height = rules::missileHeight(m_casting, spell);
+    if (const int count = rules::fanCount(m_casting, spell, power.mastery); count > 1) {
+        (void)m_world.castFan(
+            object, target, pointed(), height, count, m_casting.fanArc * std::numbers::pi_v<float> / 180.0f,
+            m_casting.fans.at(spell).targetPitch, std::move(strike), m_combat, m_characterRules, m_movement);
+    } else {
+        (void)m_world.castMissile(object, target, pointed(), height, std::move(strike), m_combat,
+                                  m_characterRules, m_movement);
+    }
     caster.spellPoints -= cost;
     caster.recovery = std::max(
         caster.recovery, static_cast<int>(static_cast<float>(rules::spellRecovery(m_casting, spell, power)) *

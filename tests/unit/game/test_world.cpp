@@ -3943,6 +3943,43 @@ TEST_CASE("World lets the party cast a missile that strikes a monster as a spell
     CHECK(w.world.monsters()[0].hitPoints == 6);
 }
 
+TEST_CASE("World lets the party cast a fan of missiles across the way it faces, as the exe") {
+    const auto& rules = mm6Ruleset();
+    WanderingWorld w({2000, 0, 400}, 0);
+    w.world.placeParty({.position = {0.0f, 0.0f, 0.0f}});
+    constexpr float kArc = 1.0f;
+    const World::Strike strike{.attack = 0,
+                               .damage = [](const mm6r::rules::Random&, int) { return 1; },
+                               .missesWithCondition = false,
+                               .rollsHit = false,
+                               .resistance = std::nullopt};
+    CHECK_FALSE(w.world.castFan(1234, 0, Vec3(1.0f, 0.0f, 0.0f), 0.5f, 3, kArc, false, strike, rules.combat,
+                                rules.characters, kMovement)); // no such object
+    // Level, as the party faces: across the arc evenly, the middle ahead.
+    REQUIRE(w.world.castFan(520, 0, Vec3(1.0f, 0.0f, 0.0f), 0.5f, 3, kArc, false, strike, rules.combat,
+                            rules.characters, kMovement));
+    REQUIRE(w.world.missiles().size() == 3);
+    const auto turn = [&w](std::size_t i) {
+        const Vec3 v = w.world.missiles()[i].velocity;
+        return std::atan2(v.y, v.x);
+    };
+    CHECK(turn(0) == doctest::Approx(-kArc / 2.0f));
+    CHECK(turn(1) == doctest::Approx(0.0f));
+    CHECK(turn(2) == doctest::Approx(kArc / 2.0f));
+    for (std::size_t i = 0; i < 3; ++i) {
+        CHECK(w.world.missiles()[i].velocity.z == doctest::Approx(0.0f));
+        CHECK(w.world.missiles()[i].position.z == doctest::Approx(kMovement.height / 2.0f).epsilon(0.01));
+    }
+    // Rising to the monster above where asked, still across the way faced.
+    REQUIRE(w.world.castFan(520, 0, Vec3(0.0f, 1.0f, 0.0f), 0.5f, 5, kArc, true, strike, rules.combat,
+                            rules.characters, kMovement));
+    REQUIRE(w.world.missiles().size() == 8);
+    CHECK(turn(5) == doctest::Approx(std::numbers::pi_v<float> / 2.0f));
+    for (std::size_t i = 3; i < 8; ++i) {
+        CHECK(w.world.missiles()[i].velocity.z > 0.0f);
+    }
+}
+
 TEST_CASE("World lets the party search a dead monster near it: its gold, and the body is gone") {
     const auto& rules = mm6Ruleset();
     WanderingWorld w({300, 0, 0}, 4, {}, {}, 1, "0", "3D1");

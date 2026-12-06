@@ -242,3 +242,17 @@ TEST_CASE("casting: a spell's sound, and the height its missile leaves at") {
     CHECK(mm6.casting.missiles.contains(6));
     CHECK_FALSE(mm6.casting.missiles.contains(7)); // Ring of Fire strikes around
 }
+
+TEST_CASE("casting: the fans of missiles, as many as the mastery gives") {
+    const Mm6 mm6;
+    using mm6r::rules::Mastery;
+    CHECK(mm6r::rules::fanCount(mm6.casting, 8, Mastery::Basic) == 3); // Fire Blast
+    CHECK(mm6r::rules::fanCount(mm6.casting, 8, Mastery::Master) == 7);
+    CHECK(mm6r::rules::fanCount(mm6.casting, 26, Mastery::Basic) == 1); // Poison Spray
+    CHECK(mm6r::rules::fanCount(mm6.casting, 26, Mastery::Expert) == 3);
+    CHECK(mm6r::rules::fanCount(mm6.casting, 6, Mastery::Master) == 0); // Fireball: one
+    CHECK(mm6r::rules::fanCount(mm6.casting, 8, Mastery::None) == 0);
+    CHECK(mm6.casting.fanArc == doctest::Approx(60.0F));
+    CHECK_FALSE(mm6.casting.fans.at(8).targetPitch); // as the party looks
+    CHECK(mm6.casting.fans.at(15).targetPitch);
+}

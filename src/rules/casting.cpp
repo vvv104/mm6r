@@ -5,9 +5,11 @@
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <charconv>
 #include <format>
 #include <optional>
 #include <string>
+#include <system_error>
 #include <utility>
 
 #include "rules_file.h"
@@ -201,6 +203,35 @@ Result<CastingRules> parseCasting(std::string_view json, std::string_view source
         *into = value->get<float>();
     }
 
+    const auto arc = c.find("fanArc");
+    const auto fans = c.find("fans");
+    if (arc == c.end() || !arc->is_number()) {
+        return bad("fanArc");
+    }
+    out.fanArc = arc->get<float>();
+    if (fans == c.end() || !fans->is_object()) {
+        return bad("fans");
+    }
+    for (const auto& [key, fan] : fans->items()) {
+        const auto counts = fan.find("counts");
+        const auto pitch = fan.find("targetPitch");
+        int spell = 0;
+        const auto parsed = std::from_chars(key.data(), key.data() + key.size(), spell);
+        if (parsed.ec != std::errc{} || parsed.ptr != key.data() + key.size() || !fan.is_object() ||
+            counts == fan.end() || !counts->is_array() || counts->size() != 3 || pitch == fan.end() ||
+            !pitch->is_boolean()) {
+            return bad("fans");
+        }
+        CastingRules::Fan fanEntry{.counts = {}, .targetPitch = pitch->get<bool>()};
+        for (std::size_t m = 0; m < 3; ++m) {
+            if (!(*counts)[m].is_number_integer()) {
+                return bad("fans");
+            }
+            fanEntry.counts.at(m) = (*counts)[m].get<int>();
+        }
+        out.fans[spell] = fanEntry;
+    }
+
     const auto damage = c.find("damage");
     if (damage == c.end() || !damage->is_object()) {
         return bad("damage");
@@ -362,6 +393,14 @@ std::uint32_t spellSound(const CastingRules& rules, const GuildRules& guilds, in
     const int place = (spell - 1) % guilds.spellsPerSchool;
     return static_cast<std::uint32_t>(rules.soundBase + (static_cast<int>(*school) * rules.soundSchool) +
                                       (place * rules.soundStep));
+}
+
+int fanCount(const CastingRules& rules, int spell, Mastery mastery) noexcept {
+    const auto fan = rules.fans.find(spell);
+    if (fan == rules.fans.end() || mastery == Mastery::None) {
+        return 0;
+    }
+    return fan->second.counts.at(static_cast<std::size_t>(mastery) - 1);
 }
 
 float missileHeight(const CastingRules& rules, int spell) noexcept {
