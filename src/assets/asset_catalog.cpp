@@ -237,18 +237,26 @@ Result<AssetCatalog> AssetCatalog::open(const std::filesystem::path& gameDir) {
         }
         videos.push_back(std::move(vid).value());
     }
-    return AssetCatalog(std::move(bitmaps).value(), std::move(icons).value(), std::move(sprites).value(),
-                        std::move(games).value(), std::move(frames).value(),
-                        Tables{.textureFrames = std::move(textureFrames).value(),
-                               .iconFrames = std::move(iconFrames),
-                               .decorations = std::move(decorations).value(),
-                               .monsters = std::move(monsters).value(),
-                               .objects = std::move(objects),
-                               .tiles = std::move(tiles).value(),
-                               .mapStats = data::MapStats::parse(mapStats.value()),
-                               .monsterKinds = data::MonsterTable::parse(monsterTable.value())},
-                        std::move(videos),
-                        MadeImages(gameDir / "mm6r-ui" / std::format("v{}", kMadeVersion)));
+    std::optional<data::LodArchive> addedIcons;
+    if (vfs.exists("data/00 add.icons.lod")) {
+        if (auto added = openArchive(vfs, "00 add.icons.lod")) {
+            addedIcons = std::move(added).value();
+        }
+    }
+    auto catalog =
+        AssetCatalog(std::move(bitmaps).value(), std::move(icons).value(), std::move(sprites).value(),
+                     std::move(games).value(), std::move(frames).value(),
+                     Tables{.textureFrames = std::move(textureFrames).value(),
+                            .iconFrames = std::move(iconFrames),
+                            .decorations = std::move(decorations).value(),
+                            .monsters = std::move(monsters).value(),
+                            .objects = std::move(objects),
+                            .tiles = std::move(tiles).value(),
+                            .mapStats = data::MapStats::parse(mapStats.value()),
+                            .monsterKinds = data::MonsterTable::parse(monsterTable.value())},
+                     std::move(videos), MadeImages(gameDir / "mm6r-ui" / std::format("v{}", kMadeVersion)));
+    catalog.m_addedIcons = std::move(addedIcons);
+    return catalog;
 }
 
 std::span<const std::string> AssetCatalog::names(Kind kind) const {
@@ -336,6 +344,18 @@ Result<core::Image> AssetCatalog::icon(std::string_view name, bool keyIndex0) co
     // sprites.lod, read from the exe), where icons.lod has none of the name.
     if (m_icons.find(name) == nullptr && hasSprite(name)) {
         return sprite(name, 0);
+    }
+    if (m_icons.find(name) == nullptr && m_addedIcons && m_addedIcons->find(name) != nullptr) {
+        const auto entry = m_addedIcons->data(name);
+        if (!entry) {
+            return entry.error();
+        }
+        auto added = data::decodeLodImage(entry.value(), name);
+        if (!added) {
+            return added.error();
+        }
+        return data::toImage(added.value(), 0,
+                             keyIndex0 ? data::ColorKey::Index0 : data::ColorKey::AsFlagged);
     }
     const auto lod = image(Kind::Icon, name);
     if (!lod) {

@@ -172,6 +172,14 @@ public:
         std::size_t school = 0;
         std::array<bool, SpellBookLayout::kSpells> known{};
         std::vector<bool> schools;
+        // The names of the spells (Spells.txt), written under them as the
+        // exe writes them: black, the one selected red, the quick spell
+        // blue, both magenta (read from the exe, FUN_0040ddc0); the attack
+        // spell (ours) in `attackInk`. Each on this page, by its place.
+        std::array<std::string, SpellBookLayout::kSpells> names{};
+        std::optional<std::size_t> selected;
+        std::optional<std::size_t> quick;
+        std::optional<std::size_t> attack;
     };
     // Draws the book with the page of spells as the exe draws it: its page
     // mask (pagemask: the place of every spell an empty oval, the frame of
@@ -190,6 +198,10 @@ public:
     [[nodiscard]] std::optional<std::size_t> spellAt(Vec2 point, const SpellPage& page) const noexcept;
     // The school whose tab is under `point` (pixels) as last drawn.
     [[nodiscard]] std::optional<std::size_t> schoolAt(Vec2 point, const SpellPage& page) const noexcept;
+    // Whether `point` (pixels) is on the button of the quick spell, or of
+    // the attack spell, as last drawn.
+    [[nodiscard]] bool quickTabAt(Vec2 point, const SpellPage& page) const noexcept;
+    [[nodiscard]] bool attackTabAt(Vec2 point, const SpellPage& page) const noexcept;
 
 private:
     BookWindow() = default;
@@ -199,6 +211,10 @@ private:
     // A picture of the page of spells (icons.lod), palette index 0 left out
     // as the exe draws them, kept once loaded.
     const render::Texture* spellPicture(const std::string& name);
+    // The attack spell's button: GrayFace's picture, else TABSPELL.
+    const render::Texture* attackPicture();
+    // Whether `point` is on a picture of `size` (the exe's pixels) at `at`.
+    [[nodiscard]] bool onButton(Vec2 point, Vec2 at, Vec2 size, const SpellBookLayout& layout) const noexcept;
     // Where a point of the exe's screen is on the screen, the book as placed.
     [[nodiscard]] Vec2 fromExe(Vec2 point, const SpellBookLayout& layout) const noexcept;
     std::map<std::string, render::Texture, std::less<>> m_spellPictures; // an empty one for a name not found

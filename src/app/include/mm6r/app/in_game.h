@@ -533,6 +533,9 @@ private:
     double m_turnTicks = 0.0; // real time in the turn-based mode, 128 a second, for its sign
     rules::CombatRules m_combat;
     rules::CastingRules m_casting;
+    // The spell selected in the open book (its number), until it closes or
+    // turns to another school.
+    std::optional<int> m_bookSpell;
     std::vector<render::MapView::MonsterLook> m_monsterLooks;
     // How long the animation of pose `pose` of monster kind `kind` lasts, in
     // ticks: its frame time, eight ticks to a unit (read from the exe).
@@ -868,6 +871,15 @@ private:
     // spell sounds. Only the spells that launch one missile so far; false
     // for another, nothing done.
     bool castSpell(int spell, std::optional<std::size_t> target);
+    // What a spell cast from the book flies at (read from the exe, FUN_0042a430):
+    // the monster the pointer is on, else the nearest hostile seen.
+    [[nodiscard]] std::optional<std::size_t> spellTarget();
+    // A click on the page of spells (read from the exe): a spell known is
+    // selected, the one selected cast (the book closed); the button of the
+    // quick spell makes the one selected the quick spell, that of the attack
+    // spell (ours) the attack spell if it hurts monsters, each closing the
+    // book; either with none selected clears it (the user's rule).
+    bool clickSpellPage();
     // After the selected character acted: the next is selected, or in the
     // turn-based mode its turn is taken.
     void afterAction();

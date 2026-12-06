@@ -33,7 +33,8 @@ core::Result<SpellBookLayout> parseSpellBookLayout(std::string_view json, std::s
     SpellBookLayout out;
     for (const auto& [name, field] :
          {std::pair{"book", &out.book}, std::pair{"emblem", &out.emblem},
-          std::pair{"slotSize", &out.slotSize}, std::pair{"spellTab", &out.spellTab}}) {
+          std::pair{"slotSize", &out.slotSize}, std::pair{"spellTab", &out.spellTab},
+          std::pair{"attackTab", &out.attackTab}}) {
         const auto value = root.find(name);
         const auto point = value != root.end() ? pointOf(*value) : std::nullopt;
         if (!point) {

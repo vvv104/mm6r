@@ -66,6 +66,14 @@ constexpr float kCategoryStep = 35.0f;
 constexpr u32 kNoteInk = 0x000000FF;
 constexpr u32 kTitleInk = 0xFFFFFFFF;
 constexpr u32 kRowInk = 0x201810FF;
+// The names of the spells (read from the exe, FUN_0040ddc0, its 16-bit colours
+// widened): black, the one selected red, the quick spell blue, both magenta;
+// the attack spell gold (ours, until GrayFace's colour is seen).
+constexpr u32 kNameInk = 0x000008FF;
+constexpr u32 kSelectedInk = 0xFF0F0FFF;
+constexpr u32 kQuickInk = 0x0F0FFFFF;
+constexpr u32 kBothInk = 0xEB0FFFFF;
+constexpr u32 kAttackInk = 0xFFC828FF;
 // Where the original lays the page of the map out on its book (measured on
 // its screen, the book at 8, 8: its frame MapBordr at 75, 22, the map in it
 // at 97, 49, three pixels a cell at the widest; the zooms at 418, 13 and
@@ -299,6 +307,32 @@ void BookWindow::drawTime(render::Canvas& canvas, IVec2 viewport, const TimePage
     }
 }
 
+const render::Texture* BookWindow::attackPicture() {
+    const auto* own = spellPicture("GF-ASpell");
+    return own != nullptr ? own : spellPicture("TABSPELL");
+}
+
+bool BookWindow::onButton(Vec2 point, Vec2 at, Vec2 size, const SpellBookLayout& layout) const noexcept {
+    const Vec2 from = fromExe(at, layout);
+    const Vec2 to = from + (size * m_scale);
+    return point.x >= from.x && point.y >= from.y && point.x < to.x && point.y < to.y;
+}
+
+bool BookWindow::quickTabAt(Vec2 point, const SpellPage& page) const noexcept {
+    const auto found = m_spellPictures.find("TABSPELL");
+    return page.layout != nullptr && found != m_spellPictures.end() && found->second.valid() &&
+           onButton(point, page.layout->spellTab, Vec2(found->second.size()), *page.layout);
+}
+
+bool BookWindow::attackTabAt(Vec2 point, const SpellPage& page) const noexcept {
+    auto found = m_spellPictures.find("GF-ASpell");
+    if (found == m_spellPictures.end() || !found->second.valid()) {
+        found = m_spellPictures.find("TABSPELL");
+    }
+    return page.layout != nullptr && found != m_spellPictures.end() && found->second.valid() &&
+           onButton(point, page.layout->attackTab, Vec2(found->second.size()), *page.layout);
+}
+
 const render::Texture* BookWindow::spellPicture(const std::string& name) {
     auto found = m_spellPictures.find(name);
     if (found == m_spellPictures.end()) {
@@ -337,6 +371,7 @@ void BookWindow::drawSpells(render::Canvas& canvas, IVec2 viewport, const SpellP
     canvas.draw(m_book, book);
     draw(spellPicture("pagemask"), layout.book);
     draw(spellPicture("TABSPELL"), layout.spellTab);
+    draw(attackPicture(), layout.attackTab);
     drawExit(canvas);
     if (page.school < layout.slots.size()) {
         draw(spellPicture(layout.picture(page.school, 0)), layout.emblem);
@@ -344,6 +379,30 @@ void BookWindow::drawSpells(render::Canvas& canvas, IVec2 viewport, const SpellP
             if (page.known.at(spell)) {
                 draw(spellPicture(layout.picture(page.school, spell + 1)),
                      layout.slots[page.school].at(spell));
+            }
+        }
+        // The names, each in the middle of its spell's button at its bottom
+        // (the place to measure on the original's screen).
+        if (m_text) {
+            const float textScale = scale;
+            const float height = static_cast<float>(m_text->height()) * textScale;
+            for (std::size_t spell = 0; spell < SpellBookLayout::kSpells; ++spell) {
+                const auto& name = page.names.at(spell);
+                if (!page.known.at(spell) || name.empty()) {
+                    continue;
+                }
+                const bool selected = page.selected == spell;
+                const bool quick = page.quick == spell;
+                const u32 ink = selected && quick      ? kBothInk
+                                : selected             ? kSelectedInk
+                                : quick                ? kQuickInk
+                                : page.attack == spell ? kAttackInk
+                                                       : kNameInk;
+                const Vec2 at = fromExe(layout.slots[page.school].at(spell), layout);
+                const Vec2 size = layout.slotSize * scale;
+                const float width = m_text->width(name, textScale);
+                write(canvas, *m_text, m_textTexture, name,
+                      Vec2(at.x + ((size.x - width) / 2.0f), at.y + size.y - height), textScale, ink);
             }
         }
     }

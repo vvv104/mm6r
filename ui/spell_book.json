@@ -1,6 +1,6 @@
 {
-  "_comment": "The spellbook as the exe lays it out on its 640 x 480 screen (read from the exe): the book and its page mask at book, the school's picture <prefix>000 at emblem, spell n of a school (1 to 11) <prefix>%03d at its slot with a button of slotSize, the tabs of the schools tab<n>b (the open one) at x and tab<n>a at xOther, y + step for each school, each with a button at buttonX of size, the button of the quick spell TABSPELL at spellTab; the tabs' hints the lines of GLOBAL.TXT schoolTexts.",
-  "book": [8, 8], "emblem": [48, 18], "slotSize": [100, 60], "spellTab": [301, 332],
+  "_comment": "The spellbook as the exe lays it out on its 640 x 480 screen (read from the exe): the book and its page mask at book, the school's picture <prefix>000 at emblem, spell n of a school (1 to 11) <prefix>%03d at its slot with a button of slotSize, the tabs of the schools tab<n>b (the open one) at x and tab<n>a at xOther, y + step for each school, each with a button at buttonX of size, the button of the quick spell TABSPELL at spellTab; the button of the attack spell (ours, after GrayFace's patch: GF-ASpell, else TABSPELL) at attackTab, its place to measure; the tabs' hints the lines of GLOBAL.TXT schoolTexts.",
+  "book": [8, 8], "emblem": [48, 18], "slotSize": [100, 60], "spellTab": [301, 332], "attackTab": [244, 332],
   "tabs": {"x": 414, "xOther": 421, "y": 13, "step": 35, "buttonX": 410, "size": [50, 34]},
   "prefixes": ["fire", "air", "wtr", "earth", "sprt", "mind", "body", "lite", "dark"],
   "schoolTexts": [87, 6, 240, 70, 214, 142, 29, 133, 54],

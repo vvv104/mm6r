@@ -31,6 +31,10 @@ struct SpellBookLayout {
     float tabButtonX = 0.0f; // the tabs' buttons
     Vec2 tabSize{0.0f};
     Vec2 spellTab{0.0f};
+    // The button of the attack spell (the user's choice after GrayFace's
+    // patch: its picture GF-ASpell where the patch is installed, else
+    // TABSPELL), its place ours until GrayFace's is measured.
+    Vec2 attackTab{0.0f};
     std::vector<std::string> prefixes;    // by school
     std::vector<std::size_t> schoolTexts; // by school
 

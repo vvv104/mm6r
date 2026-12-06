@@ -21,6 +21,9 @@ TEST_CASE("the spellbook's layout: the exe's places of the spells of each school
     // The first spell of fire at the top in the middle, right of the school's picture.
     CHECK(book.slots[0][0] == Vec2(198.0f, 32.0f));
     CHECK(book.emblem == Vec2(48.0f, 18.0f));
+    // The attack spell's button (ours) beside the quick spell's, left of it.
+    CHECK(book.attackTab.y == book.spellTab.y);
+    CHECK(book.attackTab.x < book.spellTab.x);
     CHECK(book.picture(0, 0) == "fire000");
     CHECK(book.picture(0, 1) == "fire001");
     CHECK(book.picture(8, 11) == "dark011");
@@ -32,10 +35,11 @@ TEST_CASE("the spellbook's layout: the exe's places of the spells of each school
 
 TEST_CASE("the spellbook's layout needs every school whole") {
     CHECK_FALSE(mm6r::app::parseSpellBookLayout("{}", "x.json").ok());
-    CHECK_FALSE(mm6r::app::parseSpellBookLayout(
-                    R"({"book": [8, 8], "emblem": [1, 1], "slotSize": [1, 1], "spellTab": [1, 1],
+    CHECK_FALSE(
+        mm6r::app::parseSpellBookLayout(
+            R"({"book": [8, 8], "emblem": [1, 1], "slotSize": [1, 1], "spellTab": [1, 1], "attackTab": [1, 1],
                         "tabs": {"x": 1, "xOther": 1, "y": 1, "step": 1, "buttonX": 1, "size": [1, 1]},
                         "prefixes": ["fire"], "schoolTexts": [87], "slots": [[[1, 1]]]})",
-                    "x.json")
-                    .ok());
+            "x.json")
+            .ok());
 }

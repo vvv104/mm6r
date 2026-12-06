@@ -2288,6 +2288,7 @@ void InGame::openBook(BookPage page) {
     }
     m_bookOpen = true;
     m_bookPage = page;
+    m_bookSpell.reset();
     if (page == BookPage::Map) {
         m_book->openMap(mapPage());
     } else if (page == BookPage::Quests || page == BookPage::Notes) {
@@ -3065,7 +3066,13 @@ bool InGame::handleBook(const platform::Event& event) {
                 playSound(rules::namedSound(
                     m_soundRules, std::bernoulli_distribution()(m_faceRandom) ? "pageUp" : "pageDown"));
             }
+            if (open != school) {
+                m_bookSpell.reset();
+            }
             open = school;
+            return true;
+        }
+        if (clickSpellPage()) {
             return true;
         }
     }
@@ -3134,6 +3141,19 @@ BookWindow::SpellPage InGame::spellPage() const {
     for (std::size_t spell = 0; spell < page.known.size() && spell < perSchool; ++spell) {
         const auto at = (page.school * perSchool) + spell;
         page.known.at(spell) = at < character.spells.size() && character.spells[at] != 0;
+        const auto number = static_cast<int>(at) + 1;
+        if (const auto* known = m_maps->spells().find(static_cast<std::uint32_t>(number))) {
+            page.names.at(spell) = known->name;
+        }
+        if (m_bookSpell == number) {
+            page.selected = spell;
+        }
+        if (character.quickSpell == number) {
+            page.quick = spell;
+        }
+        if (character.attackSpell == number) {
+            page.attack = spell;
+        }
     }
     return page;
 }
@@ -3456,6 +3476,76 @@ void InGame::afterAction() {
         return;
     }
     selectNext();
+}
+
+std::optional<std::size_t> InGame::spellTarget() {
+    const Vec3 direction = pointed();
+    const auto sprite = m_view ? m_view->spriteAt(m_camera.position, direction) : std::nullopt;
+    if (sprite && sprite->sprite->kind == assets::SpritePlacement::Kind::Monster &&
+        sprite->sprite->monster < m_world.monsters().size() && !fallen(sprite->sprite->monster)) {
+        return sprite->sprite->monster;
+    }
+    const auto monsters = drawn(assets::SpritePlacement::Kind::Monster);
+    const float up = std::tan(m_camera.fieldOfView / 2.0f);
+    const Vec3 forward = m_camera.forward();
+    const Vec3 right = m_camera.right();
+    const game::World::TriggerView view{
+        .eye = m_camera.position,
+        .forward = forward,
+        .right = right,
+        .above = glm::cross(right, forward),
+        .across = up * m_aspect,
+        .up = up,
+        .down = up,
+        .monsterPicture = [&monsters](std::size_t index) -> std::optional<game::World::Extent> {
+            const auto found = monsters.find(index);
+            return found != monsters.end() ? std::optional(found->second) : std::nullopt;
+        }};
+    return m_world.nearestFoe(view, m_combat.aimReach, true);
+}
+
+bool InGame::clickSpellPage() {
+    const auto page = spellPage();
+    auto& characters = m_world.roster().characters;
+    const auto selected = m_world.selected();
+    if (selected >= characters.size()) {
+        return false;
+    }
+    auto& character = characters[selected];
+    const auto perSchool = std::max(0, m_shops.guilds.spellsPerSchool);
+    if (const auto spell = m_book->spellAt(m_pointer, page)) {
+        const int number = (static_cast<int>(page.school) * perSchool) + static_cast<int>(*spell) + 1;
+        if (m_bookSpell != number) {
+            m_bookSpell = number;
+            return true;
+        }
+        // The second click casts it, the book closed (read from the exe).
+        m_bookOpen = false;
+        m_bookSpell.reset();
+        playSound(rules::namedSound(m_soundRules, "closeBook"));
+        (void)castSpell(number, spellTarget());
+        return true;
+    }
+    const bool quick = m_book->quickTabAt(m_pointer, page);
+    const bool attack = !quick && m_book->attackTabAt(m_pointer, page);
+    if (!quick && !attack) {
+        return false;
+    }
+    int& assigned = quick ? character.quickSpell : character.attackSpell;
+    if (!m_bookSpell) {
+        assigned = 0;
+        playSound(rules::namedSound(m_soundRules, "button"));
+        return true;
+    }
+    if (attack && !rules::damaging(m_casting, *m_bookSpell)) {
+        playSound(rules::namedSound(m_soundRules, "error"));
+        return true;
+    }
+    assigned = *m_bookSpell;
+    m_bookOpen = false;
+    m_bookSpell.reset();
+    playSound(rules::namedSound(m_soundRules, "closeBook"));
+    return true;
 }
 
 bool InGame::castSpell(int spell, std::optional<std::size_t> target) {

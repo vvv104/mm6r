@@ -246,6 +246,28 @@ TEST_CASE("AssetCatalog decodes images and colours sprites by palette") {
     CHECK_FALSE(catalog.value().sprite("nosuch").ok());
 }
 
+TEST_CASE("AssetCatalog finds a picture GrayFace's patch adds where icons.lod has none") {
+    const TempDir dir;
+    writeGame(dir);
+    {
+        const auto catalog = AssetCatalog::open(dir.path());
+        REQUIRE(catalog.ok());
+        CHECK_FALSE(catalog.value().icon("GF-ASpell").ok());
+    }
+    dir.write("Data/00 add.icons.lod", LodBuilder("MMVI", "Icons for MMVI.")
+                                           .directory("icons")
+                                           .entry("GF-ASpell", image("GF-ASpell", 6, 2, 4))
+                                           .entry("BtnNew", image("BtnNew", 7, 1, 1))
+                                           .build());
+    const auto catalog = AssetCatalog::open(dir.path());
+    REQUIRE(catalog.ok());
+    const auto added = catalog.value().icon("GF-ASpell");
+    REQUIRE(added.ok());
+    CHECK(added.value().width() == 6);
+    // icons.lod's own picture comes first.
+    CHECK(catalog.value().icon("BtnNew").value().width() == 5);
+}
+
 TEST_CASE("AssetCatalog lists indoor maps and loads geometry with state") {
     const TempDir dir;
     writeGame(dir);

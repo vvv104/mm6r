@@ -24,6 +24,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -154,6 +155,9 @@ private:
 
     data::LodArchive m_bitmaps;
     data::LodArchive m_icons;
+    // The pictures GrayFace's patch adds (data/00 add.icons.lod), where the
+    // player has it installed: icon() finds there what icons.lod lacks.
+    std::optional<data::LodArchive> m_addedIcons;
     data::LodArchive m_sprites;
     data::LodArchive m_games;
     data::SpriteFrameTable m_frames;
