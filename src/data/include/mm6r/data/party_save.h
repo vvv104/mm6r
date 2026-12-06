@@ -35,6 +35,18 @@ struct SavedItem {
 // Accuracy, unlike the tables of the exe.
 enum class SavedStatistic : std::uint8_t { Might, Intellect, Personality, Endurance, Speed, Accuracy, Luck };
 
+// A spell on a character or on the party (read from the exe: 16 bytes, an
+// i64 game time it ends at, u16 power, u16 mastery, u16 its picture on the
+// screen, u8 the caster + 1, u8 flags).
+struct SavedBuff {
+    std::int64_t expires = 0; // GameClock ticks; 0 none
+    std::uint16_t power = 0;
+    std::uint16_t mastery = 0;
+    std::uint8_t caster = 0; // + 1; 0 none
+    std::uint8_t flags = 0;  // 1: given by a hireling, nothing spent on it
+};
+inline constexpr std::size_t kSavedBuffs = 16;
+
 // One character of party.bin (5660 bytes, 03-data-formats.md).
 struct SavedCharacter {
     static constexpr std::size_t kSize = 0x161C;
@@ -70,6 +82,7 @@ struct SavedCharacter {
     // starts, -(1 + that cell) for the other cells it covers, 0 empty.
     std::array<std::int32_t, kInventoryCells> inventory{};
     std::array<BaseBonus, 5> resistances{};             // fire, cold, electricity, poison, magic
+    std::array<SavedBuff, kSavedBuffs> buffs{};         // the spells on it (read from the exe: +0x1268)
     std::array<std::int64_t, kConditions> conditions{}; // when each began; 0 none
     std::int32_t skillPoints = 0;
     std::int32_t hitPoints = 0;
@@ -123,6 +136,7 @@ struct SavedParty {
     // note n; the high bit of a byte first).
     std::vector<std::int32_t> questBits;
     std::vector<std::int32_t> autonotes;
+    std::array<SavedBuff, kSavedBuffs> buffs{}; // the spells on the party (read from the exe: 0x1C4)
     std::array<SavedCharacter, 4> characters;
     std::array<std::optional<SavedHireling>, 2> hirelings{};
 };

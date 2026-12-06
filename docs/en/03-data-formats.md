@@ -261,7 +261,7 @@ The party of `party.bin` (M7, `data/party_save.h`; 64 720 bytes): i32 food at +0
 | +0x144 | 138 items, 28 bytes each: i32 number (ITEMS.TXT), standard bonus and its strength, special bonus, charges, u32 flags (1: identified), u8 body location (the slot + 1), u8 maximum charges, 2 bytes |
 | +0x105C | i32 × 126 the bag, 14 cells by 9 rows: the item's index + 1 in the cell where it starts, −(1 + that cell) in the others it covers |
 | +0x1254 | 5 × (i16 base, i16 bonus) resistances: fire, cold, electricity, poison, magic |
-| +0x1268 | 16 spells on the character |
+| +0x1268 | 16 spells on the character, 16 bytes each (read from the exe): i64 the game time it ends at (0 none), u16 power, u16 mastery, u16 its picture on the screen, u8 the caster + 1, u8 flags (1: given by a hireling); the party's 16 at +0x1C4 of party.bin |
 | +0x1380 | i64 × 17 conditions: when each began, 0 none |
 | +0x1410 | i32 skill points, HP, SP, birth year; i64 experience at +0x1420 |
 | +0x1428 | i32 × 16 equipment: the item's index + 1, 0 none (off hand, main hand, bow, armor, …) |

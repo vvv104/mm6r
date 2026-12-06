@@ -28,6 +28,7 @@ constexpr std::size_t kQuestBytes = 64;
 constexpr std::size_t kAutonotes = 0x13D;
 constexpr std::size_t kAutonoteBytes = 16;
 constexpr std::size_t kCharacters = 0x2C4;
+constexpr std::size_t kPartyBuffs = 0x1C4;
 constexpr std::array<std::size_t, 2> kHirelings{0x5B34, 0x5B70};
 constexpr std::array<std::size_t, 2> kHirelingNames{0xFBFE, 0xFC62};
 constexpr std::size_t kHirelingNameLength = 100;
@@ -49,6 +50,7 @@ constexpr std::size_t kItems = 0x144;
 constexpr std::size_t kInventory = 0x105C;
 constexpr std::size_t kResistances = 0x1254;
 constexpr std::size_t kConditions = 0x1380;
+constexpr std::size_t kBuffs = 0x1268;
 constexpr std::size_t kSkillPoints = 0x1410;
 constexpr std::size_t kEquipment = 0x1428;
 constexpr std::size_t kSpellbookSchool = 0x152E;
@@ -85,6 +87,18 @@ public:
 private:
     BinaryReader m_in;
 };
+
+// The record of a spell at where `in` is.
+SavedBuff readBuff(Fields& in) {
+    SavedBuff buff;
+    buff.expires = in.next<std::int64_t>();
+    buff.power = in.next<std::uint16_t>();
+    buff.mastery = in.next<std::uint16_t>();
+    (void)in.next<std::uint16_t>(); // its picture on the screen, ours not the exe's
+    buff.caster = in.next<std::uint8_t>();
+    buff.flags = in.next<std::uint8_t>();
+    return buff;
+}
 
 SavedItem readItem(Fields& in) {
     SavedItem item;
@@ -142,6 +156,10 @@ SavedCharacter readCharacter(std::span<const std::byte> record, const std::strin
     for (auto& resistance : c.resistances) {
         resistance = in.baseBonus();
     }
+    in.seek(kBuffs);
+    for (auto& buff : c.buffs) {
+        buff = readBuff(in);
+    }
     in.seek(kConditions);
     for (auto& condition : c.conditions) {
         condition = in.next<std::int64_t>();
@@ -195,6 +213,10 @@ Result<SavedParty> parsePartySave(std::span<const std::byte> bytes, const std::s
     }
     for (std::size_t i = 0; i < party.tavernTips.size(); ++i) {
         party.tavernTips.at(i) = in.at<std::uint8_t>(kTavernTips + i);
+    }
+    in.seek(kPartyBuffs);
+    for (auto& buff : party.buffs) {
+        buff = readBuff(in);
     }
     // Bit i, the high bit of a byte first; quest i, note i + 1.
     const auto bitsAt = [&](std::size_t from, std::size_t count, std::int32_t first) {

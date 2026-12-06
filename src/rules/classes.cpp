@@ -383,6 +383,50 @@ Result<void> readLimits(const nlohmann::json& root, std::string_view source, Cha
     return {};
 }
 
+// `buffs`; may be absent.
+Result<void> readBuffs(const nlohmann::json& root, std::string_view source, CharacterRules& rules) {
+    const auto entry = root.find("buffs");
+    if (entry == root.end()) {
+        return {};
+    }
+    const auto at = std::format("{}: buffs", source);
+    const auto names = [&](std::string_view key, std::vector<std::string>& out) -> Result<void> {
+        const auto list = entry->find(key);
+        if (list == entry->end() || !list->is_array() ||
+            !std::ranges::all_of(*list, [](const nlohmann::json& n) { return n.is_string(); })) {
+            return makeError("a list of names is required", std::format("{}.{}", at, key));
+        }
+        out = list->get<std::vector<std::string>>();
+        return {};
+    };
+    if (auto read = names("character", rules.buffs.character); !read) {
+        return read.error();
+    }
+    if (auto read = names("party", rules.buffs.party); !read) {
+        return read.error();
+    }
+    rules.buffs.hasteRecovery = entry->value("hasteRecovery", 0);
+    if (const auto ends = entry->find("hasteEnds"); ends != entry->end()) {
+        const auto found = ends->is_string() ? std::ranges::find(rules.conditions, ends->get<std::string>(),
+                                                                 &ConditionDef::key)
+                                             : rules.conditions.end();
+        if (found == rules.conditions.end()) {
+            return makeError("a condition is required", at + ".hasteEnds");
+        }
+        rules.buffs.hasteEnds = static_cast<std::size_t>(found - rules.conditions.begin());
+    }
+    if (const auto percent = entry->find("guardianPercent"); percent != entry->end()) {
+        if (!percent->is_array() || percent->size() != 3 ||
+            !std::ranges::all_of(*percent, [](const nlohmann::json& p) { return p.is_number_integer(); })) {
+            return makeError("three percents are required", at + ".guardianPercent");
+        }
+        for (std::size_t m = 0; m < 3; ++m) {
+            rules.buffs.guardianPercent.at(m) = (*percent)[m].get<int>();
+        }
+    }
+    return {};
+}
+
 // `characterAge`; may be absent.
 Result<void> readAge(const nlohmann::json& root, std::string_view source, AgeEffects& age) {
     const auto entry = root.find("characterAge");
@@ -644,6 +688,9 @@ Result<CharacterRules> parseCharacterRules(std::string_view json, std::string_vi
     if (auto read = readItemBonuses(root, source, rules.itemBonuses); !read) {
         return read.error();
     }
+    if (auto read = readBuffs(root, source, rules); !read) {
+        return read.error();
+    }
     return rules;
 }
 
@@ -655,12 +702,26 @@ Result<CharacterRules> loadCharacterRules(const std::filesystem::path& file) {
     return parseCharacterRules(text.value(), file.generic_string());
 }
 
+std::optional<std::size_t> BuffRules::slot(std::string_view name, bool ofParty) const {
+    const auto& names = ofParty ? party : character;
+    const auto found = std::ranges::find(names, name);
+    if (found == names.end()) {
+        return std::nullopt;
+    }
+    return static_cast<std::size_t>(found - names.begin());
+}
+
 std::optional<Statistic> statisticOf(std::string_view key) {
     const auto index = indexOf(kStatisticKeys, key);
     if (!index) {
         return std::nullopt;
     }
     return static_cast<Statistic>(*index);
+}
+
+std::string_view statisticKey(Statistic statistic) noexcept {
+    const auto index = static_cast<std::size_t>(statistic);
+    return index < kStatisticKeys.size() ? kStatisticKeys[index] : std::string_view{};
 }
 
 } // namespace mm6r::rules

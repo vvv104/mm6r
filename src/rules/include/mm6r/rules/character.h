@@ -55,6 +55,23 @@ struct CharacterItem {
 inline constexpr std::uint32_t kIdentified = 1U;
 inline constexpr std::uint32_t kBroken = 2U;
 
+// A spell on a character or on the party while it lasts (08, the exe's
+// record): it ends once the clock is past `expires`.
+struct Buff {
+    std::int64_t expires = 0; // GameClock ticks; 0 none
+    int power = 0;
+    int mastery = 0;   // 1 Basic, 2 Expert, 3 Master
+    int caster = 0;    // the caster's place + 1; 0 none
+    bool free = false; // given by a hireling: nothing spent on it
+    [[nodiscard]] bool active() const noexcept { return expires != 0; }
+};
+inline constexpr std::size_t kBuffs = 16;
+using Buffs = std::array<Buff, kBuffs>;
+
+// Puts `buff` in `slot`, unless the one there lasts longer (read from the
+// exe: only when each ends is weighed).
+void putBuff(Buff& slot, const Buff& buff) noexcept;
+
 // The conditions of a character, in the order of the saves and the exe.
 inline constexpr std::size_t kConditions = 17;
 // The items a character can carry (the entries of a save, 03).
@@ -107,6 +124,7 @@ struct Character {
     std::array<int, 5> resistances{}; // fire, cold, electricity, poison, magic (as in saves)
     std::array<int, 5> resistanceBonuses{};
     std::array<std::int64_t, kConditions> conditions{}; // when each began; 0 none
+    Buffs buffs{}; // the spells on it, by the slots of BuffRules::character
     // The bits events set on the character (data::EvtVariable::CharacterBits:
     // a fountain drunk from).
     std::set<std::int32_t> eventBits;
@@ -154,7 +172,25 @@ struct PartyBonuses {
     int armorSkills = 0;
     int luck = 0;
     int elementResistances = 0;
+    // What the spells on the party add to each resistance as now (fire,
+    // cold, electricity, poison, magic): partyBuffBonuses.
+    std::array<int, 5> spellResistances{};
 };
+
+// Adds to `bonuses` what the spells on the party (`buffs`, by the slots of
+// BuffRules::party) give every character.
+void partyBuffBonuses(const CharacterRules& rules, const Buffs& buffs, PartyBonuses& bonuses);
+
+// Ends the spells on `party` and on its characters that are past `now`
+// (read from the exe, FUN_004880A0): haste ended sets BuffRules::hasteEnds.
+void expireBuffs(const CharacterRules& rules, std::span<Character> party, Buffs& partyBuffs,
+                 std::int64_t now);
+
+// Whether haste is on `character`.
+[[nodiscard]] bool hasted(const CharacterRules& rules, const Character& character);
+
+// The power of the spell in the slot `name` of `character`; 0 if none is on.
+[[nodiscard]] int buffPower(const CharacterRules& rules, const Character& character, std::string_view name);
 
 // Everything that follows from `character` under `rules`, with the items
 // of `items` (ITEMS.TXT), in the game's `year` (its age weighs on its

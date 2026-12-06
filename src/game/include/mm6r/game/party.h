@@ -47,6 +47,7 @@ struct Party {
     // found), besides its hirelings.
     std::vector<std::uint32_t> followers;
     std::array<std::uint64_t, 6> dayCounters{}; // when each began (GameClock ticks); 0 not counting
+    rules::Buffs buffs{}; // the spells on the party, by the slots of rules::BuffRules::party
 };
 
 // The party of a save of the original (party.bin, 03), under `rules`.

@@ -312,8 +312,8 @@ TEST_CASE("casting: the heals, on a character picked or the party") {
     const mm6r::rules::Random high = [](std::size_t sides) { return sides - 1; };
     Character c;
     c.hitPoints = 1;
-    CHECK(mm6r::rules::castOnPick(mm6.casting, 47));       // Healing Touch
-    CHECK_FALSE(mm6r::rules::castOnPick(mm6.casting, 77)); // Power Cure: all
+    CHECK(mm6r::rules::castOnPick(mm6.casting, 47, Mastery::Master));      // Healing Touch
+    CHECK_FALSE(mm6r::rules::castOnPick(mm6.casting, 77, Mastery::Basic)); // Power Cure: all
     // Healing Touch at Expert: 2d3 + 3, at most the full hit points.
     CHECK(mm6r::rules::mend(mm6.casting, 47, {.level = 4, .mastery = Mastery::Expert}, c, 100, 0, 256, high));
     CHECK(c.hitPoints == 1 + 9);
@@ -388,4 +388,63 @@ TEST_CASE("casting: no spells taught for checks change nothing") {
     mm6r::rules::teachForChecks(mm6.characters, mm6.guilds, c, {});
     CHECK(c.spellPoints == 0);
     CHECK(c.skills.empty());
+}
+
+TEST_CASE("enchant: the spells on a character picked or all, and on the party, for their time") {
+    const Mm6 mm6;
+    const auto& buffs = mm6.characters.buffs;
+    constexpr std::int64_t kPerMinute = 256;
+    const std::int64_t now = 100000;
+    std::array<Character, 4> party{};
+    mm6r::rules::Buffs partyBuffs{};
+    // Bless at Normal waits for a pick, at Expert falls on all.
+    CHECK(mm6r::rules::castOnPick(mm6.casting, 46, Mastery::Basic));
+    CHECK_FALSE(mm6r::rules::castOnPick(mm6.casting, 46, Mastery::Expert));
+    // Lucky Day below Master, the party's spells never.
+    CHECK(mm6r::rules::castOnPick(mm6.casting, 48, Mastery::Expert));
+    CHECK_FALSE(mm6r::rules::castOnPick(mm6.casting, 48, Mastery::Master));
+    CHECK_FALSE(mm6r::rules::castOnPick(mm6.casting, 3, Mastery::Basic));
+
+    const auto bless = buffs.slot("attack").value();
+    REQUIRE(mm6r::rules::enchant(mm6.casting, 46, {.level = 4, .mastery = Mastery::Basic}, 2, party, 1,
+                                 partyBuffs, now, kPerMinute));
+    CHECK_FALSE(party[0].buffs.at(bless).active());
+    const auto& on = party[1].buffs.at(bless);
+    CHECK(on.power == 5 + 4);
+    CHECK(on.mastery == 1);
+    CHECK(on.caster == 3);
+    // An hour and five minutes a level (its description).
+    CHECK(on.expires == now + ((60 + (5 * 4)) * kPerMinute));
+    REQUIRE(mm6r::rules::enchant(mm6.casting, 46, {.level = 4, .mastery = Mastery::Master}, 0, party,
+                                 std::nullopt, partyBuffs, now, kPerMinute));
+    for (const auto& one : party) {
+        CHECK(one.buffs.at(bless).expires == now + ((60 + (15 * 4)) * kPerMinute));
+    }
+
+    // Haste passes the weak by.
+    party[2].conditions.at(mm6.casting.weak) = 50;
+    REQUIRE(mm6r::rules::enchant(mm6.casting, 5, {.level = 2, .mastery = Mastery::Expert}, 0, party,
+                                 std::nullopt, partyBuffs, now, kPerMinute));
+    const auto haste = buffs.slot("haste").value();
+    CHECK(party[0].buffs.at(haste).active());
+    CHECK_FALSE(party[2].buffs.at(haste).active());
+
+    // Protection from Fire on the party: 2 a level at Expert, an hour a level.
+    REQUIRE(mm6r::rules::enchant(mm6.casting, 3, {.level = 5, .mastery = Mastery::Expert}, 0, party,
+                                 std::nullopt, partyBuffs, now, kPerMinute));
+    const auto& fire = partyBuffs.at(buffs.slot("fire", true).value());
+    CHECK(fire.power == 10);
+    CHECK(fire.expires == now + (5 * 60 * kPerMinute));
+
+    // Day of the Gods: Power and the rest on all at twice the level at Normal.
+    REQUIRE(mm6r::rules::enchant(mm6.casting, 83, {.level = 3, .mastery = Mastery::Basic}, 0, party,
+                                 std::nullopt, partyBuffs, now, kPerMinute));
+    for (const auto& one : party) {
+        CHECK(one.buffs.at(buffs.slot("might").value()).power == 10 + (2 * 6));
+        CHECK(one.buffs.at(buffs.slot("luck").value()).power == 10 + (2 * 6));
+    }
+    CHECK(partyBuffs.at(buffs.slot("guardianAngel", true).value()).active());
+
+    CHECK_FALSE(mm6r::rules::enchant(mm6.casting, 2, {.level = 3, .mastery = Mastery::Basic}, 0, party,
+                                     std::nullopt, partyBuffs, now, kPerMinute));
 }

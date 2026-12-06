@@ -219,6 +219,10 @@ EffectSummary collectEffects(const CharacterRules& rules, const data::ItemTable&
         out.statistics[s] = (aged * percent / 100) + character.statisticBonuses[s] + bonuses.statistics[s];
     }
     out.statistics[static_cast<std::size_t>(Statistic::Luck)] += party.luck;
+    // The spells on it, as now (read from the exe).
+    for (std::size_t s = 0; s < kStatistics; ++s) {
+        out.statistics[s] += buffPower(rules, character, statisticKey(static_cast<Statistic>(s)));
+    }
     const auto effect = [&](Statistic s) {
         return rules.effectOf(out.statistics[static_cast<std::size_t>(s)]);
     };
@@ -265,6 +269,13 @@ EffectSummary collectEffects(const CharacterRules& rules, const data::ItemTable&
         const auto might = effect(Statistic::Might);
         out.damage = bounded(rules, {.minimum = might, .maximum = might});
     }
+    // Bless to the attack (hand to hand and with missiles), Heroism to the
+    // damage hand to hand (read from the exe).
+    const int blessed = buffPower(rules, character, "attack");
+    out.attack += blessed;
+    const int heroic = buffPower(rules, character, "damage");
+    out.damage =
+        bounded(rules, {.minimum = out.damage.minimum + heroic, .maximum = out.damage.maximum + heroic});
 
     // Shooting: a weapon in hand that shoots, else the bow.
     out.shoot = effect(Statistic::Accuracy);
@@ -283,6 +294,8 @@ EffectSummary collectEffects(const CharacterRules& rules, const data::ItemTable&
         out.shootDamage =
             bounded(rules, {.minimum = dice.count + add, .maximum = (dice.count * dice.sides) + add});
     }
+
+    out.shoot += blessed;
 
     // Armor class: what is worn, the skills of what is worn and of the weapon in hand, and Speed.
     int armorClass = effect(Statistic::Speed) + bonuses.armorClass;
@@ -303,12 +316,13 @@ EffectSummary collectEffects(const CharacterRules& rules, const data::ItemTable&
     }
     // Each column bounded with what is in it (read from the exe).
     out.baseArmorClass = atLeast(rules.limits.minimumArmorClass, armorClass);
-    out.armorClass = atLeast(rules.limits.minimumArmorClass, armorClass + character.armorClassBonus);
+    out.armorClass = atLeast(rules.limits.minimumArmorClass, armorClass + character.armorClassBonus +
+                                                                 buffPower(rules, character, "armorClass"));
 
     for (std::size_t i = 0; i < out.resistances.size(); ++i) {
         out.baseResistances[i] = character.resistances[i] + bonuses.resistances.at(i);
         out.resistances[i] = out.baseResistances[i] + character.resistanceBonuses[i] +
-                             (i < kElements ? party.elementResistances : 0);
+                             (i < kElements ? party.elementResistances : 0) + party.spellResistances.at(i);
     }
     return out;
 }
@@ -431,6 +445,7 @@ int meleeDamage(const CharacterRules& rules, const CombatRules& combat, const da
     if (skill == nullptr || !skill->ignoresMight) {
         damage += rules.effectOf(effects.statistics[static_cast<std::size_t>(Statistic::Might)]);
     }
+    damage += buffPower(rules, character, "damage");
     if (combat.weakCondition >= 0 &&
         character.conditions.at(static_cast<std::size_t>(combat.weakCondition)) != 0) {
         damage /= 2;
@@ -487,7 +502,8 @@ int recoveryWith(const CharacterRules& rules, const CombatRules& combat, const d
         }
     }
     const int speed = rules.effectOf(effects.statistics[static_cast<std::size_t>(Statistic::Speed)]);
-    const int total = std::max(0, weapon + armor + shield - quicker - speed);
+    const int haste = hasted(rules, character) ? rules.buffs.hasteRecovery : 0;
+    const int total = std::max(0, weapon + armor + shield - quicker - speed - haste);
     return static_cast<int>(static_cast<float>(std::max(combat.leastRecovery, total)) * combat.recoveryScale);
 }
 
@@ -632,9 +648,70 @@ Result<Character> importCharacter(const data::SavedCharacter& saved, const Chara
         c.resistanceBonuses[i] = saved.resistances[i].bonus;
     }
     c.conditions = saved.conditions;
+    for (std::size_t i = 0; i < c.buffs.size(); ++i) {
+        const auto& buff = saved.buffs.at(i);
+        c.buffs.at(i) = {.expires = buff.expires,
+                         .power = buff.power,
+                         .mastery = buff.mastery,
+                         .caster = buff.caster,
+                         .free = (buff.flags & 1U) != 0};
+    }
     c.hitPoints = saved.hitPoints;
     c.spellPoints = saved.spellPoints;
     return c;
+}
+
+void putBuff(Buff& slot, const Buff& buff) noexcept {
+    if (slot.active() && buff.expires < slot.expires) {
+        return;
+    }
+    slot = buff;
+}
+
+int buffPower(const CharacterRules& rules, const Character& character, std::string_view name) {
+    const auto slot = rules.buffs.slot(name);
+    if (!slot || *slot >= character.buffs.size() || !character.buffs.at(*slot).active()) {
+        return 0;
+    }
+    return character.buffs.at(*slot).power;
+}
+
+bool hasted(const CharacterRules& rules, const Character& character) {
+    const auto slot = rules.buffs.slot("haste");
+    return slot && *slot < character.buffs.size() && character.buffs.at(*slot).active();
+}
+
+void partyBuffBonuses(const CharacterRules& rules, const Buffs& buffs, PartyBonuses& bonuses) {
+    constexpr std::array<std::string_view, 5> kResistances = {"fire", "cold", "electricity", "poison",
+                                                              "magic"};
+    for (std::size_t i = 0; i < kResistances.size(); ++i) {
+        const auto slot = rules.buffs.slot(kResistances.at(i), true);
+        if (slot && *slot < buffs.size() && buffs.at(*slot).active()) {
+            bonuses.spellResistances.at(i) += buffs.at(*slot).power;
+        }
+    }
+}
+
+void expireBuffs(const CharacterRules& rules, std::span<Character> party, Buffs& partyBuffs,
+                 std::int64_t now) {
+    const auto haste = rules.buffs.slot("haste");
+    for (auto& character : party) {
+        for (std::size_t i = 0; i < character.buffs.size(); ++i) {
+            auto& buff = character.buffs.at(i);
+            if (!buff.active() || now <= buff.expires) {
+                continue;
+            }
+            buff = {};
+            if (haste && i == *haste && rules.buffs.hasteEnds) {
+                character.conditions.at(*rules.buffs.hasteEnds) = std::max<std::int64_t>(now, 1);
+            }
+        }
+    }
+    for (auto& buff : partyBuffs) {
+        if (buff.active() && now > buff.expires) {
+            buff = {};
+        }
+    }
 }
 
 } // namespace mm6r::rules

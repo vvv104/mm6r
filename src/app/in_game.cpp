@@ -1508,7 +1508,9 @@ int InGame::journeyDays(const rules::Journey& journey) const {
 }
 
 rules::PartyBonuses InGame::partyBonuses() const {
-    return rules::partyBonuses(m_hirelings, hirelingProfessions());
+    auto bonuses = rules::partyBonuses(m_hirelings, hirelingProfessions());
+    rules::partyBuffBonuses(m_characterRules, m_world.roster().buffs, bonuses);
+    return bonuses;
 }
 
 std::string InGame::personHint(const game::Hireling& person) const {
@@ -2853,7 +2855,21 @@ core::Result<void> InGame::stepHarm() {
     if (m_rest != Rest::Closed || rules::wakeOrDie(m_harm, party.characters) != rules::PartyState::Died) {
         return {};
     }
+    // Guardian Angel brings them back with a part of their hit points by its
+    // mastery; every spell on them ends (read from the exe).
+    const auto angel = m_characterRules.buffs.slot("guardianAngel", true);
+    const int angelMastery = angel && party.buffs.at(*angel).active() ? party.buffs.at(*angel).mastery : 0;
     rules::raiseParty(m_harm, party.characters);
+    party.buffs = {};
+    for (auto& character : party.characters) {
+        character.buffs = {};
+        if (angelMastery >= 1 && angelMastery <= 3) {
+            const int percent =
+                m_characterRules.buffs.guardianPercent.at(static_cast<std::size_t>(angelMastery) - 1);
+            character.hitPoints =
+                std::max(character.hitPoints, effectsOf(character).fullHitPoints * percent / 100);
+        }
+    }
     party.daysWithoutRest = 0;
     if (m_harm.deathLosesGold) {
         party.gold = 0;
@@ -3643,7 +3659,8 @@ bool InGame::castSpell(int spell, std::optional<std::size_t> target) {
     if (!mayAttack() || (!m_casting.missiles.contains(spell) && !m_casting.fans.contains(spell) &&
                          !m_casting.areas.contains(spell) && !m_casting.showers.contains(spell) &&
                          !m_casting.lobs.contains(spell) && !m_casting.heals.contains(spell) &&
-                         !m_casting.cures.contains(spell) && !m_casting.shared.contains(spell))) {
+                         !m_casting.cures.contains(spell) && !m_casting.shared.contains(spell) &&
+                         !m_casting.enchantments.contains(spell) && !m_casting.together.contains(spell))) {
         return false;
     }
     auto& characters = m_world.roster().characters;
@@ -3667,7 +3684,7 @@ bool InGame::castSpell(int spell, std::optional<std::size_t> target) {
     // stands still meanwhile; picked, the caster recovers at least so long
     // whatever comes of it.
     const auto castOn = std::exchange(m_castOn, std::nullopt);
-    if (rules::castOnPick(m_casting, spell)) {
+    if (rules::castOnPick(m_casting, spell, power.mastery)) {
         if (!castOn) {
             m_pick = Pick{.spell = spell, .caster = selected};
             m_message = std::string(m_maps->text().at(static_cast<std::size_t>(m_casting.pickText)));
@@ -3723,7 +3740,11 @@ bool InGame::castSpell(int spell, std::optional<std::size_t> target) {
     const float height = rules::missileHeight(m_casting, spell);
     const bool mends = m_casting.heals.contains(spell) || m_casting.cures.contains(spell) ||
                        m_casting.shared.contains(spell);
-    if (mends) {
+    if (m_casting.enchantments.contains(spell) || m_casting.together.contains(spell)) {
+        (void)rules::enchant(m_casting, spell, power, selected, characters, castOn, m_world.roster().buffs,
+                             static_cast<std::int64_t>(m_world.clock().ticks()),
+                             static_cast<std::int64_t>(game::GameClock::kTicksPerMinute));
+    } else if (mends) {
         std::vector<std::size_t> targets;
         if (castOn) {
             targets.push_back(*castOn);
@@ -3763,9 +3784,14 @@ bool InGame::castSpell(int spell, std::optional<std::size_t> target) {
                                   m_characterRules, m_movement);
     }
     caster.spellPoints -= cost;
-    caster.recovery = std::max(
-        caster.recovery, static_cast<int>(static_cast<float>(rules::spellRecovery(m_casting, spell, power)) *
-                                          m_combat.recoveryScale));
+    // Haste eases a spell's recovery as a blow's (the spell's description,
+    // the user's rule).
+    const int hasted = rules::hasted(m_characterRules, caster) ? m_characterRules.buffs.hasteRecovery : 0;
+    caster.recovery =
+        std::max(caster.recovery,
+                 static_cast<int>(
+                     static_cast<float>(std::max(0, rules::spellRecovery(m_casting, spell, power) - hasted)) *
+                     m_combat.recoveryScale));
     react(selected, rules::reactionNamed(m_portraits, "castSpell"));
     playSound(rules::spellSound(m_casting, m_shops.guilds, spell));
     afterAction();
@@ -6352,6 +6378,9 @@ core::Result<void> InGame::update(float seconds) {
         if (!stepped) {
             return stepped.error();
         }
+        // The spells past their time end (read from the exe: as the clock goes).
+        rules::expireBuffs(m_characterRules, m_world.roster().characters, m_world.roster().buffs,
+                           static_cast<std::int64_t>(m_world.clock().ticks()));
         // None selected: the first ready again is (read from the exe); in
         // the turn-based mode the queue selects.
         if (m_world.noneSelected() && !m_world.turnBased() &&

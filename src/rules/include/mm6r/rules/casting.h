@@ -181,6 +181,33 @@ struct CastingRules {
     std::set<int> picked;
     int pickText = 0;
     int pickRecovery = 0;
+    // The spells put on a character or on the party (read from the exe; the
+    // lengths are the spells' descriptions, the user's rule): in `slots` of
+    // a character's spells (BuffRules::character) or, with `party`, of the
+    // party's, of the power `power` + the level × `powerPerLevel`, for
+    // `duration` + the level × `durationPerLevel` game seconds, by mastery
+    // (Basic, Expert, Master); on a character picked below the mastery
+    // `allFrom` (1 Basic, 2 Expert, 3 Master, 4 none), on all from it;
+    // `notWeak`: not on one weak.
+    struct Enchantment {
+        std::vector<std::size_t> slots;
+        bool party = false;
+        std::array<int, 3> power{};
+        std::array<int, 3> powerPerLevel{};
+        std::array<int, 3> duration{};
+        std::array<int, 3> durationPerLevel{};
+        int allFrom = 1;
+        bool notWeak = false;
+    };
+    std::map<int, Enchantment> enchantments;
+    // The spells that cast `spells` at once on all, each at the level ×
+    // `times` (by mastery) and the caster's mastery (the spells'
+    // descriptions, the user's rule).
+    struct Together {
+        std::vector<int> spells;
+        std::array<int, 3> times{};
+    };
+    std::map<int, Together> together;
     // The sound of a spell cast: `soundBase` + the school × `soundSchool` +
     // (its place in the school - 1) × `soundStep`.
     int soundBase = 0;
@@ -242,8 +269,16 @@ enum class CastStart : std::uint8_t { Ready, NoPoints, Failed };
 [[nodiscard]] std::uint32_t spellSound(const CastingRules& rules, const GuildRules& guilds,
                                        int spell) noexcept;
 
-// Whether `spell` is cast on a character picked.
-[[nodiscard]] bool castOnPick(const CastingRules& rules, int spell) noexcept;
+// Whether `spell` at `mastery` is cast on a character picked.
+[[nodiscard]] bool castOnPick(const CastingRules& rules, int spell, Mastery mastery) noexcept;
+
+// Puts `spell` (CastingRules::Enchantment, Together), cast by the character
+// at `caster` at `power`, on `target` of `party`, on all of them, or on the
+// party's spells `partyBuffs`, from `now` (game ticks, `ticksPerMinute` of
+// them a minute), as putBuff. False if `spell` is none such.
+bool enchant(const CastingRules& rules, int spell, SpellPower power, std::size_t caster,
+             std::span<Character> party, std::optional<std::size_t> target, Buffs& partyBuffs,
+             std::int64_t now, std::int64_t ticksPerMinute);
 
 // What a heal or a cure, `spell` at `power`, does to `target` of
 // `fullHitPoints` at `now` (game ticks, `ticksPerMinute` of them a minute),

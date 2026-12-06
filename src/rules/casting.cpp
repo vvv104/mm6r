@@ -355,6 +355,60 @@ Result<CastingRules> parseCasting(std::string_view json, std::string_view source
     if (!spells("picked", out.picked)) {
         return bad("picked");
     }
+    const auto enchantments = c.find("enchantments");
+    if (enchantments == c.end() || !enchantments->is_object()) {
+        return bad("enchantments");
+    }
+    for (const auto& [key, item] : enchantments->items()) {
+        int spell = 0;
+        CastingRules::Enchantment e;
+        if (!spellKey(key, spell) || !item.is_object()) {
+            return bad("enchantments");
+        }
+        e.party = item.value("party", false);
+        const auto slots = item.find("slots");
+        if (slots == item.end() || !slots->is_array() || slots->empty()) {
+            return bad("enchantments");
+        }
+        for (const auto& name : *slots) {
+            const auto slot =
+                name.is_string() ? characters.buffs.slot(name.get<std::string>(), e.party) : std::nullopt;
+            if (!slot || *slot >= kBuffs) {
+                return bad("enchantments");
+            }
+            e.slots.push_back(*slot);
+        }
+        for (const auto& [field, into] :
+             {std::pair{"power", &e.power}, std::pair{"powerPerLevel", &e.powerPerLevel},
+              std::pair{"duration", &e.duration}, std::pair{"durationPerLevel", &e.durationPerLevel}}) {
+            if (const auto value = item.find(field); value != item.end() && !masteries(*value, *into)) {
+                return bad("enchantments");
+            }
+        }
+        e.allFrom = item.value("allFrom", 1);
+        e.notWeak = item.value("notWeak", false);
+        out.enchantments[spell] = e;
+    }
+    const auto together = c.find("together");
+    if (together == c.end() || !together->is_object()) {
+        return bad("together");
+    }
+    for (const auto& [key, item] : together->items()) {
+        int spell = 0;
+        CastingRules::Together t;
+        if (!spellKey(key, spell) || !item.is_object() || !item.contains("times") ||
+            !masteries(item.at("times"), t.times) || !item.contains("spells") ||
+            !item.at("spells").is_array()) {
+            return bad("together");
+        }
+        for (const auto& each : item.at("spells")) {
+            if (!each.is_number_integer() || !out.enchantments.contains(each.get<int>())) {
+                return bad("together");
+            }
+            t.spells.push_back(each.get<int>());
+        }
+        out.together[spell] = t;
+    }
     for (const auto& [key, into] :
          {std::pair{"pickText", &out.pickText}, std::pair{"pickRecovery", &out.pickRecovery}}) {
         if (!integer(key, *into)) {
@@ -638,8 +692,60 @@ std::uint32_t spellSound(const CastingRules& rules, const GuildRules& guilds, in
                                       (place * rules.soundStep));
 }
 
-bool castOnPick(const CastingRules& rules, int spell) noexcept {
-    return rules.picked.contains(spell);
+bool castOnPick(const CastingRules& rules, int spell, Mastery mastery) noexcept {
+    if (rules.picked.contains(spell)) {
+        return true;
+    }
+    const auto found = rules.enchantments.find(spell);
+    return found != rules.enchantments.end() && !found->second.party &&
+           static_cast<int>(mastery) < found->second.allFrom;
+}
+
+bool enchant(const CastingRules& rules, int spell, SpellPower power, std::size_t caster,
+             std::span<Character> party, std::optional<std::size_t> target, Buffs& partyBuffs,
+             std::int64_t now, std::int64_t ticksPerMinute) {
+    constexpr std::int64_t kSecondsPerMinute = 60;
+    if (power.mastery == Mastery::None) {
+        return false;
+    }
+    const auto m = static_cast<std::size_t>(power.mastery) - 1;
+    const auto put = [&](const CastingRules::Enchantment& e, int level, bool onAll) {
+        const std::int64_t seconds =
+            e.duration.at(m) + (static_cast<std::int64_t>(level) * e.durationPerLevel.at(m));
+        const Buff buff{.expires = now + (seconds * ticksPerMinute / kSecondsPerMinute),
+                        .power = e.power.at(m) + (level * e.powerPerLevel.at(m)),
+                        .mastery = static_cast<int>(power.mastery),
+                        .caster = static_cast<int>(caster) + 1};
+        if (e.party) {
+            for (const auto slot : e.slots) {
+                putBuff(partyBuffs.at(slot), buff);
+            }
+            return;
+        }
+        for (std::size_t i = 0; i < party.size(); ++i) {
+            auto& one = party[i];
+            if ((!onAll && target != i) || (e.notWeak && one.conditions.at(rules.weak) != 0)) {
+                continue;
+            }
+            for (const auto slot : e.slots) {
+                putBuff(one.buffs.at(slot), buff);
+            }
+        }
+    };
+    if (const auto all = rules.together.find(spell); all != rules.together.end()) {
+        for (const int each : all->second.spells) {
+            if (const auto e = rules.enchantments.find(each); e != rules.enchantments.end()) {
+                put(e->second, power.level * all->second.times.at(m), true);
+            }
+        }
+        return true;
+    }
+    const auto e = rules.enchantments.find(spell);
+    if (e == rules.enchantments.end()) {
+        return false;
+    }
+    put(e->second, power.level, static_cast<int>(power.mastery) >= e->second.allFrom);
+    return true;
 }
 
 bool mend(const CastingRules& rules, int spell, SpellPower power, Character& target, int fullHitPoints,

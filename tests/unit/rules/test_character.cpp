@@ -7,6 +7,7 @@
 
 #include <doctest/doctest.h>
 
+#include <array>
 #include <cstddef>
 #include <filesystem>
 #include <memory>
@@ -200,6 +201,88 @@ TEST_CASE("collectEffects: what the hirelings add, to the skills' levels, Luck a
     const auto shot = collectEffects(rules, items, gunner, kYear, party);
     CHECK(shot.attack == ((2 + 2) * 3) + 8);
     CHECK(shot.shoot == shot.attack);
+}
+
+TEST_CASE("collectEffects: the spells on a character and on the party, as now") {
+    const auto rules = mm6Rules();
+    const auto items = testItems();
+    auto c = paladin(rules, {{EquipmentSlot::MainHand, 1}, {EquipmentSlot::Armor, 4}});
+    learn(rules, c, "sword", 3, Mastery::Basic);
+    const auto alone = collectEffects(rules, items, c, kYear);
+    const auto on = [&](std::string_view name, int power) {
+        c.buffs.at(rules.buffs.slot(name).value()) = {.expires = 1000, .power = power, .mastery = 1};
+    };
+    on("attack", 7);     // Bless
+    on("damage", 6);     // Heroism
+    on("armorClass", 9); // Stone Skin
+    on("might", 20);     // Power
+    on("luck", 12);      // Lucky Day
+    const auto e = collectEffects(rules, items, c, kYear);
+    const auto might = static_cast<std::size_t>(Statistic::Might);
+    const auto luck = static_cast<std::size_t>(Statistic::Luck);
+    CHECK(e.statistics[might] == alone.statistics[might] + 20);
+    CHECK(e.baseStatistics[might] == alone.baseStatistics[might]);
+    CHECK(e.statistics[luck] == alone.statistics[luck] + 12);
+    const int mightGain = rules.effectOf(13 + 20) - rules.effectOf(13);
+    CHECK(e.attack == alone.attack + 7);
+    CHECK(e.shoot == alone.shoot + 7);
+    CHECK(e.damage.minimum == alone.damage.minimum + 6 + mightGain);
+    CHECK(e.damage.maximum == alone.damage.maximum + 6 + mightGain);
+    CHECK(e.armorClass == alone.armorClass + 9);
+    CHECK(e.baseArmorClass == alone.baseArmorClass);
+    // Heroism in a blow too.
+    c.buffs.at(rules.buffs.slot("might").value()) = {};
+    CHECK(blow(rules, c, {0}) == blow(rules, paladin(rules, {{EquipmentSlot::MainHand, 1}}), {0}) + 6);
+
+    // The party's Protection from Magic, its fifth resistance.
+    mm6r::rules::Buffs party{};
+    party.at(rules.buffs.slot("magic", true).value()) = {.expires = 1000, .power = 15, .mastery = 2};
+    mm6r::rules::PartyBonuses bonuses;
+    mm6r::rules::partyBuffBonuses(rules, party, bonuses);
+    const auto shielded = collectEffects(rules, items, c, kYear, bonuses);
+    CHECK(shielded.resistances[4] == alone.resistances[4] + 15);
+    CHECK(shielded.resistances[0] == alone.resistances[0]);
+    CHECK(shielded.baseResistances[4] == alone.baseResistances[4]);
+}
+
+TEST_CASE("meleeRecovery: haste takes 25 off, to 0 at least") {
+    const auto rules = mm6Rules();
+    auto c = paladin(rules, {{EquipmentSlot::MainHand, 1}});
+    const int before = recovery(rules, c);
+    c.buffs.at(rules.buffs.slot("haste").value()) = {.expires = 1000, .mastery = 1};
+    CHECK(recovery(rules, c) == static_cast<int>(static_cast<float>(90 - 25) * 2.1333333f));
+    CHECK(recovery(rules, c) < before);
+}
+
+TEST_CASE("putBuff keeps the one that lasts longer; expireBuffs ends them past their time") {
+    const auto rules = mm6Rules();
+    mm6r::rules::Buff slot;
+    mm6r::rules::putBuff(slot, {.expires = 500, .power = 3, .mastery = 1});
+    mm6r::rules::putBuff(slot, {.expires = 400, .power = 20, .mastery = 3}); // stronger, sooner over
+    CHECK(slot.power == 3);
+    mm6r::rules::putBuff(slot, {.expires = 600, .power = 1, .mastery = 1}); // weaker, longer
+    CHECK(slot.power == 1);
+    CHECK(slot.expires == 600);
+
+    std::array<Character, 2> party{};
+    const auto haste = rules.buffs.slot("haste").value();
+    const auto bless = rules.buffs.slot("attack").value();
+    party[0].buffs.at(haste) = {.expires = 1000, .mastery = 1};
+    party[0].buffs.at(bless) = {.expires = 2000, .power = 5, .mastery = 1};
+    mm6r::rules::Buffs partyBuffs{};
+    partyBuffs.at(0) = {.expires = 1500, .power = 4, .mastery = 1};
+    const auto weak = rules.buffs.hasteEnds.value();
+    mm6r::rules::expireBuffs(rules, party, partyBuffs, 1000); // at its end, not yet past
+    CHECK(party[0].buffs.at(haste).active());
+    mm6r::rules::expireBuffs(rules, party, partyBuffs, 1001);
+    CHECK_FALSE(party[0].buffs.at(haste).active());
+    CHECK(party[0].conditions.at(weak) == 1001); // weak once haste ends
+    CHECK(party[0].buffs.at(bless).active());
+    CHECK(partyBuffs.at(0).active());
+    mm6r::rules::expireBuffs(rules, party, partyBuffs, 2500);
+    CHECK_FALSE(party[0].buffs.at(bless).active());
+    CHECK_FALSE(partyBuffs.at(0).active());
+    CHECK(party[1].conditions.at(weak) == 0);
 }
 
 TEST_CASE("collectEffects: a weapon for one or two hands gets a die with the other hand free") {

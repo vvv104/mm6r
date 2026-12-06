@@ -22,6 +22,8 @@ using Statistics = std::array<int, kStatistics>;
 
 // The statistic of a rules file's key ("might"); nullopt if none.
 [[nodiscard]] std::optional<Statistic> statisticOf(std::string_view key);
+// The key of `statistic` in a rules file (`might`, ...).
+[[nodiscard]] std::string_view statisticKey(Statistic statistic) noexcept;
 
 // What a class can do with a skill (04): a mechanics fact of the exe.
 enum class SkillAccess : std::uint8_t {
@@ -144,6 +146,28 @@ struct StatisticStep {
     int effect = 0;
 };
 
+// What the spells on a character and on the party do while they last (08,
+// read from the exe): the name of each slot of a character's spells
+// (Character::buffs) and of the party's, in the exe's order. A name of a
+// statistic or a resistance adds the spell's power to it as now; `attack`
+// to the attack hand to hand and with missiles, `damage` to the damage hand
+// to hand, `armorClass` to the armor class as now; `haste` takes
+// `hasteRecovery` off the recovery after a blow or a spell, and ending sets
+// the condition `hasteEnds`; any other name is a slot the game looks up.
+struct BuffRules {
+    std::vector<std::string> character;
+    std::vector<std::string> party;
+    int hasteRecovery = 0;
+    std::optional<std::size_t> hasteEnds; // index of CharacterRules::conditions
+    // Guardian Angel on the party as it dies: it comes back with this percent
+    // of its full hit points, by the spell's mastery (Basic, Expert, Master).
+    std::array<int, 3> guardianPercent{};
+
+    // The index of the slot `name` of a character's spells, or with `party`
+    // of the party's; nullopt if none.
+    [[nodiscard]] std::optional<std::size_t> slot(std::string_view name, bool party = false) const;
+};
+
 struct CharacterRules {
     std::vector<SkillDef> skills;       // by originalIndex
     std::vector<ClassLineDef> classes;  // in the order of the exe
@@ -155,6 +179,7 @@ struct CharacterRules {
     CharacterLimits limits;
     AgeEffects age;
     ItemBonusRules itemBonuses;
+    BuffRules buffs;
 
     // The main condition among those `active` (by index of `conditions`):
     // the first of `conditionPriority` that is; nullopt if none.
@@ -186,7 +211,7 @@ private:
 
 // Reads `skills` (each may have `classPoints`, `attack`, `damage` and
 // `armorClass`), `classes`, `statisticEffects`, `conditions`,
-// `conditionPriority`, `characterLimits` and `itemBonuses` from the text of a rules file
+// `conditionPriority`, `characterLimits`, `itemBonuses` and `buffs` from the text of a rules file
 // (04). `source` names the file in errors.
 [[nodiscard]] core::Result<CharacterRules> parseCharacterRules(std::string_view json,
                                                                std::string_view source);

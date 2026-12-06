@@ -128,6 +128,36 @@ TEST_CASE("parsePartySave reads the party and its characters") {
     CHECK(party.characters[0].name.empty());
 }
 
+TEST_CASE("parsePartySave reads the spells on the party and on each character") {
+    std::vector<std::byte> bytes(kPartySize);
+    // Protection from Cold (the party's second), Stone Skin (a character's fifth).
+    put<std::int64_t>(bytes, 0x1C4 + 16, 123456789);
+    put<std::uint16_t>(bytes, 0x1C4 + 16 + 8, 14);
+    put<std::uint16_t>(bytes, 0x1C4 + 16 + 10, 2);
+    put<std::uint8_t>(bytes, 0x1C4 + 16 + 14, 3);
+    const auto c = character(1) + 0x1268 + (4 * 16);
+    put<std::int64_t>(bytes, c, 987654321);
+    put<std::uint16_t>(bytes, c + 8, 12);
+    put<std::uint16_t>(bytes, c + 10, 3);
+    put<std::uint8_t>(bytes, c + 14, 2);
+    put<std::uint8_t>(bytes, c + 15, 1);
+    const auto party = parsePartySave(bytes, "party.bin");
+    REQUIRE(party);
+    const auto& cold = party.value().buffs.at(1);
+    CHECK(cold.expires == 123456789);
+    CHECK(cold.power == 14);
+    CHECK(cold.mastery == 2);
+    CHECK(cold.caster == 3);
+    CHECK(party.value().buffs.at(0).expires == 0);
+    const auto& skin = party.value().characters.at(1).buffs.at(4);
+    CHECK(skin.expires == 987654321);
+    CHECK(skin.power == 12);
+    CHECK(skin.mastery == 3);
+    CHECK(skin.caster == 2);
+    CHECK(skin.flags == 1);
+    CHECK(party.value().characters.at(0).buffs.at(4).expires == 0);
+}
+
 TEST_CASE("parsePartySave reads the two hirelings, the places of the exe") {
     std::vector<std::byte> bytes(kPartySize);
     // The second place taken: its name pointer set, the name kept apart.
