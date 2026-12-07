@@ -33,8 +33,8 @@ TEST_CASE("parseMovement reads the movement of a rules file") {
     CHECK(movement.value().runsAllWays);
     CHECK_FALSE(movement.value().followsSlopesDown);
     CHECK(movement.value().reach == doctest::Approx(300.0f));
-    CHECK(movement.value().lookStep == doctest::Approx(0.0f)); // none in the file
-    CHECK(movement.value().flySpeed == doctest::Approx(0.0f)); // no flight
+    CHECK(movement.value().lookStep == doctest::Approx(0.0f));     // none in the file
+    CHECK(movement.value().flyRunFactor == doctest::Approx(0.0f)); // no flight
 }
 
 TEST_CASE("parseMovement reads the speed and the ceiling of flight, together") {
@@ -42,15 +42,13 @@ TEST_CASE("parseMovement reads the speed and the ceiling of flight, together") {
         "turnRateDegrees": 90, "eyeHeight": 150, "gravity": 1000, "jumpSpeed": 400, "radius": 30, "height": 180,
         "stepHeight": 20, "ceilingGive": 31, "steepRise": 512, "reach": 300, "fallHeight": 512,
         "fallDamagePercent": 10, "steepestClimbDegrees": 60, "runsAllWays": true, "followsSlopesDown": false)";
-    const auto both = parseMovement(std::string(R"({"movement": {)") + common +
-                                        R"(, "flySpeed": 768, "flyCeiling": 3000, "flyRunFactor": 4}})",
-                                    "a.json");
+    const auto both = parseMovement(
+        std::string(R"({"movement": {)") + common + R"(, "flyCeiling": 3000, "flyRunFactor": 4}})", "a.json");
     REQUIRE(both.ok());
-    CHECK(both.value().flySpeed == doctest::Approx(768.0f));
     CHECK(both.value().flyCeiling == doctest::Approx(3000.0f));
     CHECK(both.value().flyRunFactor == doctest::Approx(4.0f));
     const auto one =
-        parseMovement(std::string(R"({"movement": {)") + common + R"(, "flySpeed": 768}})", "b.json");
+        parseMovement(std::string(R"({"movement": {)") + common + R"(, "flyRunFactor": 4}})", "b.json");
     REQUIRE_FALSE(one.ok());
     CHECK(one.error().context == "b.json: movement");
 }

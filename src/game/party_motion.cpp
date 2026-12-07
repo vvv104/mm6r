@@ -23,7 +23,7 @@ float stepParty(PartyBody& body, const MotionInput& input, const rules::Movement
     // down unhurt (the exe's). Up from anywhere or down in the air by the
     // keys, or by the jump pressed again in the air, it flies (the user's
     // design over the exe's keys).
-    const bool canFly = input.fly && movement.flySpeed > 0.0f;
+    const bool canFly = input.fly && movement.flyRunFactor > 0.0f;
     if (!canFly || input.land) {
         body.softLanding = body.softLanding || (body.flying && input.land);
         body.flying = false;
@@ -57,18 +57,26 @@ float stepParty(PartyBody& body, const MotionInput& input, const rules::Movement
     // to the side it runs only with the knob.
     const float gait = sliding ? 1.0f : running;
     const float sideGait = movement.runsAllWays ? gait : 1.0f;
-    // In flight running is faster still (the exe's, forward and back), and
-    // the party goes as fast every way (the user's rule).
-    const float flyGait = input.run ? movement.flyRunFactor : 1.0f;
-    const float aheadSpeed = body.flying      ? forward * movement.speed * flyGait
-                             : forward > 0.0f ? forward * movement.speed * gait
-                                              : forward * movement.speed * movement.backFactor * sideGait;
-    const float sideSpeed = body.flying ? strafe * movement.speed * flyGait
-                                        : strafe * movement.speed * movement.strafeFactor * sideGait;
-    // In flight in free look forward goes the way the view looks (the user's
-    // design).
-    const float pitch = body.flying && input.pitch ? *input.pitch : 0.0f;
-    Vec2 velocity = (ahead * (aheadSpeed * std::cos(pitch))) + (right * sideSpeed);
+    const float aheadSpeed = forward > 0.0f ? forward * movement.speed * gait
+                                            : forward * movement.speed * movement.backFactor * sideGait;
+    Vec2 velocity =
+        (ahead * aheadSpeed) + (right * (strafe * movement.speed * movement.strafeFactor * sideGait));
+    // In flight the party goes as fast every way, up and down too, the ways
+    // asked for adding up to no faster than one (the user's rule), running
+    // 4 times the walk (the exe's, forward and back); in free look forward is
+    // the way the view looks (the user's design).
+    float flightRise = 0.0f;
+    if (body.flying) {
+        const float pitch = input.pitch ? *input.pitch : 0.0f;
+        Vec3 way = (Vec3(ahead * std::cos(pitch), std::sin(pitch)) * forward) + (Vec3(right, 0.0f) * strafe) +
+                   (Vec3(0.0f, 0.0f, 1.0f) * rise);
+        if (const float length = glm::length(way); length > 1.0f) {
+            way /= length;
+        }
+        way *= movement.speed * (input.run ? movement.flyRunFactor : 1.0f);
+        velocity = Vec2(way.x, way.y);
+        flightRise = way.z;
+    }
     if (body.onGround) {
         body.highest = from.z;
     }
@@ -147,7 +155,7 @@ float stepParty(PartyBody& body, const MotionInput& input, const rules::Movement
     // lands on the ground it meets, unhurt.
     if (body.flying) {
         body.verticalSpeed = 0.0f;
-        float z = from.z + (((rise * movement.flySpeed) + (aheadSpeed * std::sin(pitch))) * seconds);
+        float z = from.z + (flightRise * seconds);
         if (z > from.z) {
             z = std::min(z, std::max(from.z, movement.flyCeiling));
             if (around.ceiling) {

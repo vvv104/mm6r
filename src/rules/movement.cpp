@@ -78,21 +78,16 @@ Result<Movement> parseMovement(std::string_view json, std::string_view source) {
         result.lookMost = most->get<float>() * radian;
     }
     {
-        const auto speed = movement->find("flySpeed");
         const auto ceiling = movement->find("flyCeiling");
         const auto run = movement->find("flyRunFactor");
-        if ((speed == movement->end()) != (ceiling == movement->end()) ||
-            (speed == movement->end()) != (run == movement->end())) {
-            return makeError("flySpeed, flyCeiling and flyRunFactor go together",
-                             std::format("{}: movement", source));
+        if ((ceiling == movement->end()) != (run == movement->end())) {
+            return makeError("flyCeiling and flyRunFactor go together", std::format("{}: movement", source));
         }
-        if (speed != movement->end()) {
-            if (!speed->is_number() || speed->get<double>() <= 0.0 || !ceiling->is_number() ||
-                !run->is_number() || run->get<double>() <= 0.0) {
-                return makeError("a positive flySpeed and flyRunFactor and a flyCeiling are required",
+        if (run != movement->end()) {
+            if (!ceiling->is_number() || !run->is_number() || run->get<double>() <= 0.0) {
+                return makeError("a flyCeiling and a positive flyRunFactor are required",
                                  std::format("{}: movement", source));
             }
-            result.flySpeed = speed->get<float>();
             result.flyCeiling = ceiling->get<float>();
             result.flyRunFactor = run->get<float>();
         }

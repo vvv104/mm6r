@@ -43,7 +43,6 @@ mm6r::rules::Movement movement() {
             .fallHeight = 512.0f,
             .fallDamagePercent = 10.0f,
             .steepestClimb = 0.7853982f,
-            .flySpeed = 768.0f,
             .flyCeiling = 3000.0f,
             .flyRunFactor = 4.0f,
             .runsAllWays = false,
@@ -531,7 +530,7 @@ TEST_CASE("stepParty flies: a jump, the jump again in the air, and it keeps its 
     const float before = body.placement.position.z;
     stepParty(body, {.jump = true, .fly = true}, movement(), 0.1f, flat(0.0f));
     CHECK(body.flying);
-    CHECK(body.placement.position.z == doctest::Approx(before + 76.8f));
+    CHECK(body.placement.position.z == doctest::Approx(before + 80.0f));
     // Let go of, it hangs where it is.
     const float high = body.placement.position.z;
     for (int i = 0; i < 50; ++i) {
@@ -551,7 +550,7 @@ TEST_CASE("stepParty flies up from the ground, no higher than the ceiling of fli
     stepParty(body, {.fly = true, .rise = 1.0f}, movement(), 1.0f, flat(0.0f));
     CHECK(body.flying);
     CHECK_FALSE(body.onGround);
-    CHECK(body.placement.position.z == doctest::Approx(768.0f));
+    CHECK(body.placement.position.z == doctest::Approx(800.0f));
     for (int i = 0; i < 10; ++i) {
         stepParty(body, {.fly = true, .rise = 1.0f}, movement(), 1.0f, flat(0.0f));
     }
@@ -591,7 +590,7 @@ TEST_CASE("stepParty: the land key and Fly gone end the flight, and it falls") {
         fell = stepParty(body, {}, movement(), 0.01f, flat(0.0f));
     }
     CHECK(body.onGround);
-    CHECK(fell == doctest::Approx(768.0f).epsilon(0.02));
+    CHECK(fell == doctest::Approx(800.0f).epsilon(0.02));
 }
 
 TEST_CASE("stepParty in free look flies forward the way the view looks") {
@@ -631,4 +630,29 @@ TEST_CASE("stepParty in flight runs four times the walk, as fast every way") {
     CHECK(moved({.strafe = 1.0f, .run = true}) == doctest::Approx(800.0f));
     CHECK(moved({.strafe = -1.0f}) == doctest::Approx(200.0f)); // walking: the walk every way
     CHECK(moved({.forward = 1.0f}) == doctest::Approx(200.0f));
+}
+
+TEST_CASE("stepParty in flight: the ways asked for add up to no faster than one, a sphere") {
+    PartyBody body;
+    stepParty(body, {.fly = true, .rise = 1.0f}, movement(), 1.0f, flat(0.0f));
+    const auto moved = [&body](mm6r::game::MotionInput input) {
+        const Vec3 from = body.placement.position;
+        input.fly = true;
+        stepParty(body, input, movement(), 0.25f, flat(0.0f));
+        return body.placement.position - from;
+    };
+    // Up running: as fast as forward running.
+    CHECK(moved({.run = true, .rise = 1.0f}).z == doctest::Approx(800.0f));
+    // Forward and to the side, forward and up, all three: each as long as one.
+    const Vec3 two = moved({.forward = 1.0f, .strafe = 1.0f, .run = true});
+    CHECK(glm::length(two) == doctest::Approx(800.0f));
+    CHECK(two.z == doctest::Approx(0.0f));
+    const Vec3 up = moved({.forward = 1.0f, .run = true, .rise = 1.0f});
+    CHECK(glm::length(up) == doctest::Approx(800.0f));
+    CHECK(up.z == doctest::Approx(800.0f / std::sqrt(2.0f)));
+    CHECK(glm::length(moved({.forward = 1.0f, .strafe = -1.0f, .run = true, .rise = 1.0f})) ==
+          doctest::Approx(800.0f));
+    // Looking up and rising: still no faster.
+    CHECK(glm::length(moved({.forward = 1.0f, .rise = 1.0f, .pitch = kPi / 4.0f})) ==
+          doctest::Approx(200.0f));
 }
