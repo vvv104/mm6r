@@ -285,7 +285,9 @@ TEST_CASE("casting: the strikes on an area, and where spells may be cast") {
     CHECK(mm6.casting.indoorsOnly.at(10) == 492);
     CHECK(mm6.casting.outdoorsOnly.at(9) == 491); // Meteor Shower
     CHECK_FALSE(mm6.casting.indoorsOnly.contains(7));
-    CHECK(mm6.casting.outdoorsOnly.at(43) == 428); // Death Blossom: "Spell failed"
+    CHECK(mm6.casting.outdoorsOnly.at(43) == 428);      // Death Blossom: "Spell failed"
+    CHECK(mm6.casting.outdoorsOnly.at(21) == 494);      // Fly
+    CHECK_FALSE(mm6.casting.outdoorsOnly.contains(27)); // Water Walk: only useful outdoors
 }
 
 TEST_CASE("casting: the showers, the lobbed spell and the bursts on an area") {
@@ -444,6 +446,18 @@ TEST_CASE("enchant: the spells on a character picked or all, and on the party, f
         CHECK(one.buffs.at(buffs.slot("luck").value()).power == 10 + (2 * 6));
     }
     CHECK(partyBuffs.at(buffs.slot("guardianAngel", true).value()).active());
+
+    // Fly and Water Walk on the party: 5 minutes, 10 minutes, an hour a level (their descriptions).
+    for (const auto& [spell, slot] : {std::pair{21, "fly"}, std::pair{27, "waterWalk"}}) {
+        REQUIRE(mm6r::rules::enchant(mm6.casting, spell, {.level = 3, .mastery = Mastery::Expert}, 1, party,
+                                     std::nullopt, partyBuffs, now, kPerMinute));
+        const auto& put = partyBuffs.at(buffs.slot(slot, true).value());
+        CHECK(put.expires == now + (3 * 10 * kPerMinute));
+        CHECK(put.caster == 2);
+    }
+    REQUIRE(mm6r::rules::enchant(mm6.casting, 21, {.level = 2, .mastery = Mastery::Master}, 0, party,
+                                 std::nullopt, partyBuffs, now, kPerMinute));
+    CHECK(partyBuffs.at(buffs.slot("fly", true).value()).expires == now + (2 * 60 * kPerMinute));
 
     CHECK_FALSE(mm6r::rules::enchant(mm6.casting, 2, {.level = 3, .mastery = Mastery::Basic}, 0, party,
                                      std::nullopt, partyBuffs, now, kPerMinute));
