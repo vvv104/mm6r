@@ -3782,6 +3782,8 @@ bool InGame::castSpell(int spell, std::optional<std::size_t> target) {
     } else if (const auto air = m_casting.groundOnly.find(spell);
                air != m_casting.groundOnly.end() && m_world.airborne()) {
         refused = air->second;
+    } else if (!rules::castAtHour(m_casting, spell, m_world.clock().date().hour)) {
+        refused = m_casting.hours.at(spell).text;
     }
     if (refused) {
         m_message = std::string(m_maps->text().at(static_cast<std::size_t>(*refused)));

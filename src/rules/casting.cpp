@@ -477,6 +477,25 @@ Result<CastingRules> parseCasting(std::string_view json, std::string_view source
         }
         out.areas[spell] = areaEntry;
     }
+    if (const auto hours = c.find("hours"); hours != c.end()) {
+        if (!hours->is_object()) {
+            return bad("hours");
+        }
+        for (const auto& [key, span] : hours->items()) {
+            int spell = 0;
+            const auto parsed = std::from_chars(key.data(), key.data() + key.size(), spell);
+            const auto whole = [&](const char* name) {
+                const auto value = span.find(name);
+                return value != span.end() && value->is_number_integer() ? value->get<int>() : -1;
+            };
+            const CastingRules::Hours read{.from = whole("from"), .to = whole("to"), .text = whole("text")};
+            if (parsed.ec != std::errc{} || parsed.ptr != key.data() + key.size() || !span.is_object() ||
+                read.from < 0 || read.from > 23 || read.to < 0 || read.to > 23 || read.text < 0) {
+                return bad("hours");
+            }
+            out.hours[spell] = read;
+        }
+    }
     if (const auto jumps = c.find("jumps"); jumps != c.end()) {
         if (!jumps->is_object()) {
             return bad("jumps");
@@ -853,6 +872,15 @@ int areaRadius(const CastingRules& rules, int spell, Mastery mastery) noexcept {
         return 0;
     }
     return area->second.radius.at(static_cast<std::size_t>(mastery) - 1);
+}
+
+bool castAtHour(const CastingRules& rules, int spell, int hour) noexcept {
+    const auto found = rules.hours.find(spell);
+    if (found == rules.hours.end()) {
+        return true;
+    }
+    const auto& [from, to, text] = found->second;
+    return from <= to ? hour >= from && hour < to : hour >= from || hour < to;
 }
 
 int fanCount(const CastingRules& rules, int spell, Mastery mastery) noexcept {

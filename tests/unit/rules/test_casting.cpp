@@ -476,3 +476,19 @@ TEST_CASE("casting: Jump throws the party up from the ground only (read from the
     CHECK(mm6.casting.jumps.at(19) == doctest::Approx(1000.0f));
     CHECK(mm6.casting.groundOnly.at(19) == 493);
 }
+
+TEST_CASE("casting: Sun Ray only outdoors by day, from 5:00 to 21:00 (read from the exe)") {
+    const Mm6 mm6;
+    CHECK(mm6.casting.missiles.contains(87));
+    CHECK(mm6.casting.outdoorsOnly.at(87) == 428);
+    CHECK_FALSE(mm6r::rules::castAtHour(mm6.casting, 87, 4));
+    CHECK(mm6r::rules::castAtHour(mm6.casting, 87, 5));
+    CHECK(mm6r::rules::castAtHour(mm6.casting, 87, 20));
+    CHECK_FALSE(mm6r::rules::castAtHour(mm6.casting, 87, 21));
+    CHECK(mm6r::rules::castAtHour(mm6.casting, 2, 0)); // no hours
+    mm6r::rules::CastingRules night;
+    night.hours[96] = {.from = 21, .to = 5, .text = 428};
+    CHECK(mm6r::rules::castAtHour(night, 96, 23));
+    CHECK(mm6r::rules::castAtHour(night, 96, 4));
+    CHECK_FALSE(mm6r::rules::castAtHour(night, 96, 12));
+}

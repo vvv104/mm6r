@@ -120,6 +120,16 @@ struct CastingRules {
     // shown elsewhere, nothing spent (read from the exe).
     std::map<int, int> outdoorsOnly;
     std::map<int, int> indoorsOnly;
+    // The spells cast only between two hours (from `from` up to, not with,
+    // `to`, through midnight when `to` is the smaller), the text shown at
+    // other hours, nothing spent (read from the exe: Sun Ray by day, Moon Ray
+    // by night).
+    struct Hours {
+        int from = 0;
+        int to = 0;
+        int text = 0;
+    };
+    std::map<int, Hours> hours;
     // The spells cast only from the ground, the text shown in the air,
     // nothing spent (read from the exe: Jump).
     std::map<int, int> groundOnly;
@@ -304,6 +314,10 @@ void shareLife(const CastingRules& rules, int spell, SpellPower power, std::span
 // How far around the party `spell` strikes at `mastery` (CastingRules::Area);
 // 0 for one that does not, or that strikes the monsters seen.
 [[nodiscard]] int areaRadius(const CastingRules& rules, int spell, Mastery mastery) noexcept;
+
+// Whether `spell` may be cast at `hour` (0..23) by `hours`; any spell
+// without hours may.
+[[nodiscard]] bool castAtHour(const CastingRules& rules, int spell, int hour) noexcept;
 
 // How many missiles `spell` launches in its fan at `mastery`; 0 for one
 // that is not a fan.
