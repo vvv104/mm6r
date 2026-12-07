@@ -8,7 +8,6 @@
 #include <filesystem>
 #include <map>
 #include <optional>
-#include <set>
 #include <span>
 #include <string>
 #include <string_view>
@@ -176,8 +175,10 @@ struct BuffRules {
     // the exe), by the slot's name: on a character's face, of the party.
     std::map<std::string, std::string, std::less<>> characterPictures;
     std::map<std::string, std::string, std::less<>> partyPictures;
-    // The party's pictures drawn on the exe's marble, shown with it cut off.
-    std::set<std::string, std::less<>> onMarble;
+    // The party's pictures drawn on the exe's marble, shown with it cut off:
+    // the spread of the colours of the marble there (core::clearGround; the
+    // glow of the fire tints it).
+    std::map<std::string, int, std::less<>> onMarble;
 
     // The index of the slot `name` of a character's spells, or with `party`
     // of the party's; nullopt if none.

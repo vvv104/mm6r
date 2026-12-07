@@ -463,14 +463,14 @@ Result<void> readBuffs(const nlohmann::json& root, std::string_view source, Char
         }
     }
     if (const auto marble = entry->find("onMarble"); marble != entry->end()) {
-        if (!marble->is_array()) {
-            return makeError("a list of names is required", at + ".onMarble");
+        if (!marble->is_object()) {
+            return makeError("an object is required", at + ".onMarble");
         }
-        for (const auto& name : *marble) {
-            if (!name.is_string() || !rules.buffs.slot(name.get<std::string>(), true)) {
-                return makeError("a slot of the party is required", at + ".onMarble");
+        for (const auto& [name, spread] : marble->items()) {
+            if (!spread.is_number_integer() || !rules.buffs.slot(name, true)) {
+                return makeError("a slot of the party and a spread are required", at + ".onMarble");
             }
-            rules.buffs.onMarble.insert(name.get<std::string>());
+            rules.buffs.onMarble.emplace(name, spread.get<int>());
         }
     }
     if (const auto percent = entry->find("guardianPercent"); percent != entry->end()) {

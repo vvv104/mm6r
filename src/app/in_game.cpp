@@ -888,7 +888,7 @@ void InGame::drawParty(IVec2 viewport) {
     }
     // The pictures of the spells on each face and on the party (read from the
     // exe): groups of dsft.bin, those of the party turning in real time.
-    const auto spellPicture = [this](std::string_view group, bool onMarble = false) -> std::string {
+    const auto spellPicture = [this](std::string_view group, int marbleSpread = 0) -> std::string {
         const auto& frames = m_catalog->frames();
         const auto found = frames.findGroup(group);
         if (!found) {
@@ -896,17 +896,16 @@ void InGame::drawParty(IVec2 viewport) {
         }
         const auto frame = assets::spriteImage(frames, *found, m_mapSeconds, 0);
         auto name = std::format("spell:{}:{}", frame.sprite, frame.paletteId);
-        m_partyPainter->provide(name, [this, frame, onMarble] {
+        m_partyPainter->provide(name, [this, frame, marbleSpread] {
             auto image = m_catalog->sprite(frame.sprite, frame.paletteId);
             if (!image) {
                 return core::Image{};
             }
             // Cut from the exe's marble (the user's rule): its greys from the edge.
-            constexpr int kSpread = 34;
             constexpr int kDarkest = 25;
             constexpr int kLightest = 190;
-            if (onMarble) {
-                core::clearGround(image.value(), kSpread, kDarkest, kLightest);
+            if (marbleSpread > 0) {
+                core::clearGround(image.value(), marbleSpread, kDarkest, kLightest);
             }
             return std::move(image).value();
         });
@@ -925,7 +924,9 @@ void InGame::drawParty(IVec2 viewport) {
         const auto slot = buffRules.slot(slotName, true);
         (*hud)[std::format("hud.buff.{}", slotName)] =
             slot && m_world.roster().buffs.at(*slot).active()
-                ? spellPicture(group, buffRules.onMarble.contains(slotName))
+                ? spellPicture(group, buffRules.onMarble.contains(slotName)
+                                          ? buffRules.onMarble.find(slotName)->second
+                                          : 0)
                 : std::string();
     }
     // The gold's pile at the corner: the picture of the treasure the gold
