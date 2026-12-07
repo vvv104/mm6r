@@ -3763,7 +3763,8 @@ bool InGame::castSpell(int spell, std::optional<std::size_t> target) {
                          !m_casting.cures.contains(spell) && !m_casting.shared.contains(spell) &&
                          !m_casting.enchantments.contains(spell) && !m_casting.together.contains(spell) &&
                          !m_casting.jumps.contains(spell) && !m_casting.hexes.contains(spell) &&
-                         !m_casting.dispels.contains(spell) && !m_casting.reanimates.contains(spell))) {
+                         !m_casting.dispels.contains(spell) && !m_casting.reanimates.contains(spell) &&
+                         !m_casting.quakes.contains(spell))) {
         return false;
     }
     auto& characters = m_world.roster().characters;
@@ -3786,6 +3787,9 @@ bool InGame::castSpell(int spell, std::optional<std::size_t> target) {
         refused = air->second;
     } else if (!rules::castAtHour(m_casting, spell, m_world.clock().date().hour)) {
         refused = m_casting.hours.at(spell).text;
+    } else if (!rules::castsLeftToday(m_casting, caster, spell, power.mastery) ||
+               (m_quake && m_casting.quakes.contains(spell))) {
+        refused = m_casting.perDayText;
     }
     if (refused) {
         m_message = std::string(m_maps->text().at(static_cast<std::size_t>(*refused)));
@@ -3850,6 +3854,17 @@ bool InGame::castSpell(int spell, std::optional<std::size_t> target) {
     // A spell laid on the monster struck or on those seen, for its seconds
     // of game time a level (read from the exe).
     const auto mastery = static_cast<std::size_t>(power.mastery) - 1;
+    if (m_casting.perDay.contains(spell)) {
+        ++caster.castsToday[spell];
+    }
+    // Rolled once for all it strikes, no experience for those it slays, and
+    // as much healed to each character (read from the exe: Moon Ray).
+    int drained = 0;
+    if (m_casting.drains.contains(spell)) {
+        drained = rules::spellDamage(m_casting, spell, level, 0, random);
+        strike.damage = [drained](const rules::Random&, int) { return drained; };
+        strike.experience = false;
+    }
     std::optional<game::World::Strike::Hold> hold;
     const auto hex = m_casting.hexes.find(spell);
     if (hex != m_casting.hexes.end()) {
@@ -3899,6 +3914,12 @@ bool InGame::castSpell(int spell, std::optional<std::size_t> target) {
             m_world.dispel(seen, *strike.resistance, m_combat);
         }
         m_world.burstOn(seen, static_cast<std::uint16_t>(object + 1));
+    } else if (const auto quake = m_casting.quakes.find(spell); quake != m_casting.quakes.end()) {
+        // The view shakes, then every monster of the map is struck (read
+        // from the exe).
+        m_quake = Quake{.ticks = static_cast<double>(quake->second.ticks),
+                        .shake = quake->second.shake,
+                        .strike = std::move(strike)};
     } else if (const auto jump = m_casting.jumps.find(spell); jump != m_casting.jumps.end()) {
         m_world.leap(jump->second);
     } else if (hex != m_casting.hexes.end() && hex->second.mass) {
@@ -3934,8 +3955,19 @@ bool InGame::castSpell(int spell, std::optional<std::size_t> target) {
         const int radius = rules::areaRadius(m_casting, spell, power.mastery);
         const auto monsters = area->second.seen > 0 ? seenMonsters(static_cast<float>(area->second.seen))
                                                     : m_world.monstersWithin(static_cast<float>(radius));
-        (void)m_world.strikeArea(monsters, static_cast<std::uint16_t>(object + 1), strike, m_combat,
-                                 m_characterRules);
+        // Moon Ray's burst stands at 0.8 of their height (read from the exe).
+        const bool drains = m_casting.drains.contains(spell);
+        (void)m_world.strikeArea(monsters, drains ? std::uint16_t{0} : static_cast<std::uint16_t>(object + 1),
+                                 strike, m_combat, m_characterRules);
+        if (drains) {
+            m_world.burstOn(monsters, static_cast<std::uint16_t>(object + 1));
+            for (auto& character : characters) {
+                const int full = rules::collectEffects(m_characterRules, m_maps->items(), character,
+                                                       m_world.clock().date().year, partyBonuses())
+                                     .fullHitPoints;
+                (void)rules::healBy(m_casting, character, drained, full);
+            }
+        }
     } else if (const int many = rules::showerCount(m_casting, spell, power.mastery); many > 0) {
         (void)m_world.castShower(object, target, ahead,
                                  {.count = many,
@@ -6595,6 +6627,7 @@ core::Result<void> InGame::update(float seconds) {
                                    static_cast<std::int64_t>(m_world.clock().ticks()), every->second,
                                    static_cast<std::int64_t>(game::GameClock::kTicksPerMinute));
         }
+        shakeOn(m_clock.seconds());
         // The spells past their time end (read from the exe: as the clock goes).
         rules::expireBuffs(m_characterRules, m_world.roster().characters, m_world.roster().buffs,
                            static_cast<std::int64_t>(m_world.clock().ticks()));
@@ -6808,7 +6841,37 @@ core::Result<void> InGame::update(float seconds) {
 void InGame::placeCamera() {
     const auto shown = game::interpolate(m_previous, m_world.party(), m_clock.alpha());
     m_camera.position = shown.position + Vec3(0.0f, 0.0f, m_movement.eyeHeight);
+    // A quake shakes the view each way by up to its shake (read from the
+    // exe), the party's way kept.
+    constexpr float kRadiansPerUnit = 2.0f * std::numbers::pi_v<float> / 2048.0f;
     m_camera.yaw = shown.yaw;
+    if (m_quake) {
+        m_camera.turn(m_quake->now.x * kRadiansPerUnit, m_quake->now.y * kRadiansPerUnit);
+    }
+}
+
+void InGame::shakeOn(float seconds) {
+    if (!m_quake) {
+        return;
+    }
+    constexpr double kTicksPerSecond = 128.0;
+    constexpr float kRadiansPerUnit = 2.0f * std::numbers::pi_v<float> / 2048.0f;
+    // The last shake off the pitch (the yaw is the party's each frame).
+    m_camera.turn(0.0f, -m_quake->now.y * kRadiansPerUnit);
+    m_quake->ticks -= static_cast<double>(seconds) * kTicksPerSecond;
+    if (m_quake->ticks > 0.0) {
+        const auto span = static_cast<std::size_t>((2 * m_quake->shake) + 1);
+        const auto shake = [this, span] {
+            return static_cast<float>(std::uniform_int_distribution<std::size_t>(0, span - 1)(m_faceRandom)) -
+                   static_cast<float>(m_quake->shake);
+        };
+        m_quake->now = Vec2(shake(), shake());
+        m_camera.turn(0.0f, m_quake->now.y * kRadiansPerUnit);
+        return;
+    }
+    const auto strike = std::move(m_quake->strike);
+    m_quake.reset();
+    (void)m_world.strikeAll(strike, m_combat, m_characterRules);
 }
 
 HouseContent InGame::houseContent(const std::vector<Choice>& list) {

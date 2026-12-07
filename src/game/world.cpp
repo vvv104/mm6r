@@ -743,7 +743,7 @@ Result<void> World::travel(std::string_view file, int days, std::optional<Placem
         m_clock.setTicks(ticks);
         return entered.error();
     }
-    freshenHirelings(ticks);
+    freshenDay(ticks);
     return {};
 }
 
@@ -1357,6 +1357,26 @@ bool World::reanimate(std::size_t index, int hitPoints) {
     return true;
 }
 
+std::size_t World::strikeAll(const Strike& strike, const rules::CombatRules& combat,
+                             const rules::CharacterRules& characters) {
+    const auto* here = monstersHere();
+    if (here == nullptr) {
+        return 0;
+    }
+    m_acts.resize(here->size());
+    std::size_t struck = 0;
+    for (std::size_t i = 0; i < here->size(); ++i) {
+        const auto state = m_acts[i].state;
+        if (monsterGone(i) || state == MonsterState::Dying || state == MonsterState::Dead) {
+            continue;
+        }
+        m_shotBlows.push_back(
+            {.shooter = m_selected, .monster = i, .blow = blowAt(i, m_selected, strike, combat, characters)});
+        ++struck;
+    }
+    return struck;
+}
+
 void World::burstOn(std::span<const std::size_t> monsters, std::uint16_t burst) {
     const auto* here = monstersHere();
     const auto* desc = m_maps->objects().byId(burst);
@@ -1689,6 +1709,10 @@ World::Blow World::blowAt(std::size_t index, std::size_t striker, const Strike& 
                .woken = true,
                .recovery = 0};
         setMovers(); // the dying no longer stand in the way
+        if (!strike.experience) {
+            blow.experience = 0;
+            return blow;
+        }
         shareExperience(kind->experience, combat, characters);
         return blow;
     }
@@ -2037,7 +2061,7 @@ std::size_t World::strikeArea(std::span<const std::size_t> monsters, std::uint16
             continue;
         }
         const auto& monster = (*here)[index];
-        if (burst != nullptr) {
+        if (burst != nullptr && object != 0) {
             // On it, up its height (read from the exe).
             m_missiles.push_back(
                 {.kind = object,
@@ -2140,12 +2164,14 @@ void World::flyMissiles(const rules::Movement& movement, float seconds) {
         };
         const ObjectSurroundings surroundings{
             .ground = around.ground, .pushOut = walls, .ceiling = around.ceiling};
-        // A burst on an area passes through monsters (read from the exe).
-        const auto targets = areaShot   ? std::span<const game::Target>()
-                             : it->shot ? std::span<const game::Target>(monsters)
-                                        : std::span(&party, 1);
+        // A burst on an area passes through monsters, but one that bounces
+        // bursts on the one it meets (read from the exe: Rock Blast).
+        const bool bounces = fallsAndBounces(*desc);
+        const auto targets = areaShot && !bounces ? std::span<const game::Target>()
+                             : it->shot           ? std::span<const game::Target>(monsters)
+                                                  : std::span(&party, 1);
         MissileStep step;
-        if (fallsAndBounces(*desc)) {
+        if (bounces) {
             // One that falls bounces off what it meets as an object thrown,
             // until it strikes a target (read from the exe).
             object.bounces = true;
@@ -2176,7 +2202,9 @@ void World::flyMissiles(const rules::Movement& movement, float seconds) {
             }
             continue;
         }
-        if (step.state == MissileState::StruckTarget && it->shot) {
+        if (step.state == MissileState::StruckTarget && areaShot) {
+            burstArea(it->position, *it->shot);
+        } else if (step.state == MissileState::StruckTarget && it->shot) {
             const auto& shot = *it->shot;
             const auto index = standing.at(step.target);
             m_shotBlows.push_back(
@@ -4404,7 +4432,7 @@ void World::passTime(std::uint64_t minutes, bool countsRest) {
     if (countsRest) {
         countMissedRest(before);
     }
-    freshenHirelings(before);
+    freshenDay(before);
     runTimers();
 }
 
@@ -4423,9 +4451,14 @@ std::int64_t timesPassed(int hour, std::uint64_t before, std::uint64_t now) {
 
 } // namespace
 
-void World::freshenHirelings(std::uint64_t before) {
+void World::freshenDay(std::uint64_t before) {
     if (!m_rest || timesPassed(m_rest->missedHour, before, m_clock.ticks()) <= 0) {
         return;
+    }
+    // The hirelings act again, and the spells cast so many times a day are
+    // counted afresh (read from the exe).
+    for (auto& character : m_party.characters) {
+        character.castsToday.clear();
     }
     for (auto& hired : m_party.hirelings) {
         if (hired) {
@@ -4995,7 +5028,7 @@ Result<StepResult> World::step(const MotionInput& input, const rules::Movement& 
         const auto before = m_clock.ticks();
         m_clock.advance(seconds);
         countMissedRest(before);
-        freshenHirelings(before);
+        freshenDay(before);
         runTimers();
     }
     result.doorsMoved = update(seconds);
@@ -5255,7 +5288,7 @@ void World::endRound(std::int32_t ticks) {
     const auto before = m_clock.ticks();
     m_clock.setTicks(before + static_cast<std::uint64_t>(m_turnRules->roundClock));
     countMissedRest(before);
-    freshenHirelings(before);
+    freshenDay(before);
     runTimers();
 }
 

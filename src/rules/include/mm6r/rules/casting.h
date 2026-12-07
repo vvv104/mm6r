@@ -130,6 +130,24 @@ struct CastingRules {
         int text = 0;
     };
     std::map<int, Hours> hours;
+    // The spells a caster casts only so many times a day by mastery, else
+    // `perDayText` (GLOBAL.TXT), nothing spent (read from the exe:
+    // Armageddon, Divine Intervention).
+    std::map<int, std::array<int, 3>> perDay;
+    int perDayText = 0;
+    // The spells whose damage is rolled once for every monster struck, no
+    // experience given for those slain, healing each character by as much
+    // (read from the exe: Moon Ray).
+    std::set<int> drains;
+    // The spells that shake the view for `ticks` (128 a second) by up to
+    // `shake` (2048ths of a turn) each way, then strike every monster on the
+    // map (read from the exe: Armageddon); not cast while one shakes, with
+    // perDayText.
+    struct Quake {
+        int ticks = 0;
+        int shake = 0;
+    };
+    std::map<int, Quake> quakes;
     // The spells cast only from the ground, the text shown in the air,
     // nothing spent (read from the exe: Jump).
     std::map<int, int> groundOnly;
@@ -373,6 +391,15 @@ void shareLife(const CastingRules& rules, int spell, SpellPower power, std::span
 
 // What `spell` cast at `level` does to a monster of `hitPoints` (rolled
 // with `random`), before its resistance; 0 for a spell without damage.
+// Heals `target` of `fullHitPoints` by `amount` unless it is past
+// healing (CastingRules::unhealed), bringing it to its senses above 0.
+// Whether it did.
+bool healBy(const CastingRules& rules, Character& target, int amount, int fullHitPoints);
+
+// Whether `caster` may cast `spell` at `mastery` today (CastingRules::perDay).
+[[nodiscard]] bool castsLeftToday(const CastingRules& rules, const Character& caster, int spell,
+                                  Mastery mastery);
+
 [[nodiscard]] int spellDamage(const CastingRules& rules, int spell, int level, int hitPoints,
                               const Random& random);
 

@@ -3946,6 +3946,23 @@ void killMonster(WanderingWorld& w) {
 
 } // namespace
 
+TEST_CASE("World::strikeAll strikes every monster; a strike without experience shares none") {
+    WanderingWorld w({300, 0, 0}, 4);
+    mm6r::game::World::Strike strike{.attack = 0,
+                                     .damage = [](const mm6r::rules::Random&, int) { return 1000; },
+                                     .missesWithCondition = false,
+                                     .rollsHit = false,
+                                     .resistance = std::nullopt};
+    strike.experience = false;
+    const mm6r::rules::CombatRules combat;
+    CHECK(w.world.strikeAll(strike, combat, {}) == 1);
+    CHECK(w.world.monsterActs()[0].state == mm6r::game::MonsterState::Dying);
+    for (const auto& character : w.world.roster().characters) {
+        CHECK(character.experience == 0);
+    }
+    CHECK(w.world.strikeAll(strike, combat, {}) == 0);
+}
+
 TEST_CASE("World::reanimate raises a dead monster, hostile as its kind, without treasure") {
     WanderingWorld w({300, 0, 0}, 4);
     CHECK_FALSE(w.world.reanimate(0, 3)); // alive

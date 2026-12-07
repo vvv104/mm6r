@@ -487,6 +487,9 @@ public:
         // Its recovery longer by `stunRecovery` (MONSTERS.TXT's units),
         // taking hold (Stun; its throw back is not yet).
         int stunRecovery = 0;
+        // Experience shared for the one it slays (none for Moon Ray's; read
+        // from the exe).
+        bool experience = true;
     };
     // A shot of a character's (shoot, castMissile): whose, how it strikes
     // (rolled where it does) and the rules of its blow.
@@ -543,6 +546,10 @@ public:
     // kind's), as hostile as its kind, without treasure, rising as it fell
     // (read from the exe: Reanimate); false if it is not dead.
     bool reanimate(std::size_t index, int hitPoints);
+    // `strike` on every monster of the map standing (read from the exe:
+    // Armageddon); how many were struck.
+    std::size_t strikeAll(const Strike& strike, const rules::CombatRules& combat,
+                          const rules::CharacterRules& characters);
     // A spell's burst (object `burst` of dobjlist.bin) standing on each of
     // `monsters`, at 0.8 of its height (read from the exe), for its life.
     void burstOn(std::span<const std::size_t> monsters, std::uint16_t burst);
@@ -628,7 +635,7 @@ public:
     // The selected character's spell strikes each of `monsters` at once
     // (read from the exe: Ring of Fire, Inferno, Prismatic Light): the burst
     // `object` (dobjlist.bin) stands on each for its lifetime, and each is
-    // `strike` (takeShotBlows). How many were struck.
+    // `strike` (takeShotBlows), 0 no burst. How many were struck.
     std::size_t strikeArea(std::span<const std::size_t> monsters, std::uint16_t object, const Strike& strike,
                            const rules::CombatRules& combat, const rules::CharacterRules& characters);
     // What a dead monster gave (searchMonster).
@@ -1099,7 +1106,7 @@ private:
     void passTime(std::uint64_t minutes, bool countsRest);
     // The hirelings may act again once the hour of the missed rest passes
     // since `before` (game ticks).
-    void freshenHirelings(std::uint64_t before);
+    void freshenDay(std::uint64_t before);
     // Picks the news of the people of house `house` who tell one (newsOf).
     void pickNews(std::uint32_t house);
     // The days without rest the clock passed from `before` on (rules::missRest).

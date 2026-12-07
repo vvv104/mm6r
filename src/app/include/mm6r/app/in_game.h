@@ -687,6 +687,18 @@ private:
     };
     std::optional<Pick> m_pick;
     std::optional<std::size_t> m_castOn;
+    // A spell shaking the view before it strikes every monster of the map
+    // (CastingRules::quakes): its ticks left, how far it shakes, its
+    // strike, and the shake on the view now (2048ths of a turn).
+    struct Quake {
+        double ticks = 0.0;
+        int shake = 0;
+        game::World::Strike strike;
+        Vec2 now{0.0f};
+    };
+    std::optional<Quake> m_quake;
+    // Moves a quake on by `seconds`: it strikes as its time is out.
+    void shakeOn(float seconds);
     std::vector<int> m_learnForChecks;         // --learn: taught to every party made
     rules::PartyCreationRules m_creationRules; // its faces, for the portraits
     std::optional<ui::Node> m_partyLayout;     // the party on the main screen (ui/layouts/party.json)

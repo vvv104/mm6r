@@ -539,6 +539,40 @@ Result<CastingRules> parseCasting(std::string_view json, std::string_view source
         }
     }
     out.massSight = c.value("massSight", 0.0f);
+    out.perDayText = c.value("perDayText", 0);
+    if (const auto perDay = c.find("perDay"); perDay != c.end()) {
+        if (!perDay->is_object()) {
+            return bad("perDay");
+        }
+        for (const auto& [key, value] : perDay->items()) {
+            const auto spell = numberOf(key);
+            if (!spell || !three(value, out.perDay[*spell])) {
+                return bad("perDay");
+            }
+        }
+    }
+    if (const auto drains = c.find("drains"); drains != c.end()) {
+        if (!drains->is_array() || !std::ranges::all_of(*drains, [](const nlohmann::json& one) {
+                return one.is_number_integer();
+            })) {
+            return bad("drains");
+        }
+        for (const auto& one : *drains) {
+            out.drains.insert(one.get<int>());
+        }
+    }
+    if (const auto quakes = c.find("quakes"); quakes != c.end()) {
+        if (!quakes->is_object()) {
+            return bad("quakes");
+        }
+        for (const auto& [key, value] : quakes->items()) {
+            const auto spell = numberOf(key);
+            if (!spell || !value.is_object() || !value.contains("ticks") || !value.contains("shake")) {
+                return bad("quakes");
+            }
+            out.quakes[*spell] = {.ticks = value["ticks"].get<int>(), .shake = value["shake"].get<int>()};
+        }
+    }
     if (const auto dispels = c.find("dispels"); dispels != c.end()) {
         if (!dispels->is_array() || !std::ranges::all_of(*dispels, [](const nlohmann::json& one) {
                 return one.is_number_integer();
@@ -882,6 +916,27 @@ bool enchant(const CastingRules& rules, int spell, SpellPower power, std::size_t
     return true;
 }
 
+bool healBy(const CastingRules& rules, Character& target, int amount, int fullHitPoints) {
+    if (std::ranges::any_of(rules.unhealed, [&](std::size_t c) { return target.conditions.at(c) != 0; })) {
+        return false;
+    }
+    target.hitPoints = std::min(target.hitPoints + amount, std::max(target.hitPoints, fullHitPoints));
+    if (target.hitPoints > 0) {
+        target.conditions.at(rules.comesTo) = 0;
+    }
+    return true;
+}
+
+bool castsLeftToday(const CastingRules& rules, const Character& caster, int spell, Mastery mastery) {
+    const auto most = rules.perDay.find(spell);
+    if (most == rules.perDay.end() || mastery == Mastery::None) {
+        return true;
+    }
+    const auto cast = caster.castsToday.find(spell);
+    return cast == caster.castsToday.end() ||
+           cast->second < most->second.at(static_cast<std::size_t>(mastery) - 1);
+}
+
 bool mend(const CastingRules& rules, int spell, SpellPower power, Character& target, int fullHitPoints,
           std::int64_t now, std::int64_t ticksPerMinute, const Random& random) {
     if (power.mastery == Mastery::None) {
@@ -898,11 +953,7 @@ bool mend(const CastingRules& rules, int spell, SpellPower power, Character& tar
         for (int i = 0; i < h.dice && h.sides > 0; ++i) {
             amount += static_cast<int>(random(static_cast<std::size_t>(h.sides))) + 1;
         }
-        target.hitPoints = std::min(target.hitPoints + amount, std::max(target.hitPoints, fullHitPoints));
-        if (target.hitPoints > 0) {
-            target.conditions.at(rules.comesTo) = 0;
-        }
-        return true;
+        return healBy(rules, target, amount, fullHitPoints);
     }
     const auto cure = rules.cures.find(spell);
     if (cure == rules.cures.end()) {

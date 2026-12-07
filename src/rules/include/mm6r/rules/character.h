@@ -7,6 +7,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <map>
 #include <optional>
 #include <set>
 #include <span>
@@ -104,6 +105,10 @@ struct Character {
     // choice after GrayFace's patch; not in saves).
     int quickSpell = 0;
     int attackSpell = 0;
+    // How many times today it cast each spell that may be cast only so many
+    // times a day (CastingRules::perDay; read from the exe: they are counted
+    // again each day at the hour without rest is, 3:00).
+    std::map<int, int> castsToday;
     std::array<std::uint8_t, 64> awards{}; // as saves keep them (data::SavedCharacter::hasAward)
     [[nodiscard]] bool hasAward(std::size_t award) const noexcept {
         return award / 8 < awards.size() && (awards[award / 8] & (0x80U >> (award % 8))) != 0;

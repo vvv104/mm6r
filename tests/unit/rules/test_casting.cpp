@@ -523,3 +523,39 @@ TEST_CASE(
     CHECK(mm6.casting.reanimates.at(89).perLevel == std::array{10, 20, 30});
     CHECK(mm6.casting.reanimates.at(89).noneText == 496);
 }
+
+TEST_CASE("casting: Moon Ray and Armageddon, cast so many times a day (read from the exe)") {
+    const Mm6 mm6;
+    CHECK(mm6.casting.drains.contains(96));
+    CHECK(mm6.casting.unresisted.contains(96));
+    CHECK(mm6.casting.outdoorsOnly.at(96) == 498);
+    CHECK(mm6.casting.outdoorsOnly.at(98) == 499);
+    CHECK_FALSE(mm6r::rules::castAtHour(mm6.casting, 96, 12));
+    CHECK(mm6r::rules::castAtHour(mm6.casting, 96, 23));
+    CHECK(mm6r::rules::castAtHour(mm6.casting, 96, 4));
+    CHECK(mm6.casting.quakes.at(98).ticks == 256);
+    CHECK(mm6.casting.quakes.at(98).shake == 8);
+    CHECK(mm6.casting.perDayText == 428);
+    CHECK(mm6.casting.areaBursts.contains(41));
+    CHECK(mm6.casting.missiles.contains(41));
+    // Once a day at Normal, three times at Master.
+    Character one;
+    CHECK(mm6r::rules::castsLeftToday(mm6.casting, one, 98, Mastery::Basic));
+    one.castsToday[98] = 1;
+    CHECK_FALSE(mm6r::rules::castsLeftToday(mm6.casting, one, 98, Mastery::Basic));
+    CHECK(mm6r::rules::castsLeftToday(mm6.casting, one, 98, Mastery::Master));
+    one.castsToday[98] = 3;
+    CHECK_FALSE(mm6r::rules::castsLeftToday(mm6.casting, one, 98, Mastery::Master));
+    CHECK(mm6r::rules::castsLeftToday(mm6.casting, one, 96, Mastery::Basic));
+}
+
+TEST_CASE("healBy heals up to the full, never the dead") {
+    const Mm6 mm6;
+    Character one;
+    one.hitPoints = 5;
+    CHECK(mm6r::rules::healBy(mm6.casting, one, 10, 12));
+    CHECK(one.hitPoints == 12);
+    one.conditions.at(mm6.casting.unhealed.front()) = 1;
+    CHECK_FALSE(mm6r::rules::healBy(mm6.casting, one, 10, 100));
+    CHECK(one.hitPoints == 12);
+}
