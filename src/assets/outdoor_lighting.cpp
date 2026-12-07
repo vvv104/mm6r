@@ -67,12 +67,12 @@ float outdoorSkyBrightness(float hour) {
     return kSky.back().value;
 }
 
-std::optional<PointLight> partyLight(Vec3 eye, float hour) {
+std::optional<PointLight> partyLight(Vec3 eye, float hour, float reach) {
     if (!isNight(wrapHour(hour))) {
         return std::nullopt;
     }
     return PointLight{
-        .position = eye, .radius = kPartyLightRadius, .brightness = kDarknessLevels, .sector = 0};
+        .position = eye, .radius = kPartyLightRadius * reach, .brightness = kDarknessLevels, .sector = 0};
 }
 
 float shadeUniform(float darkness, Vec3 point, std::span<const PointLight> lights) {

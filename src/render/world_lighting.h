@@ -46,7 +46,8 @@ public:
             brightness[4 * i] = std::max(light.brightness, 0.0f);
         }
         const std::array<float, 4> parameters{static_cast<float>(count), lighting.enabled ? 1.0f : 0.0f,
-                                              assets::kFullDarknessDepth, lighting.uniformDarkness};
+                                              assets::kFullDarknessDepth * lighting.reach,
+                                              lighting.uniformDarkness};
         bgfx::setUniform(m_lighting, parameters.data());
         const std::array<float, 4> fog{lighting.fog.r, lighting.fog.g, lighting.fog.b, lighting.fog.a};
         const std::array<float, 4> fogEdge{lighting.fogEdge.x, lighting.fogEdge.y, 0.0f, 0.0f};

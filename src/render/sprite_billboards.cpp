@@ -207,10 +207,11 @@ void SpriteBillboards::draw(const Camera& camera, std::span<const assets::Sprite
         if (lighting.enabled && !image.luminous) {
             const Vec3 middle = base + (up * (height * 0.5f));
             const float depth = glm::dot(middle - camera.position, camera.forward());
-            const float brightness = lighting.uniformDarkness >= 0.0f
-                                         ? assets::shade(lighting.uniformDarkness, assets::kFullDarknessDepth,
-                                                         middle, lighting.lights)
-                                         : assets::shade(sprite.darkness, depth, middle, lighting.lights);
+            const float brightness =
+                lighting.uniformDarkness >= 0.0f
+                    ? assets::shade(lighting.uniformDarkness, assets::kFullDarknessDepth, middle,
+                                    lighting.lights)
+                    : assets::shade(sprite.darkness, depth / lighting.reach, middle, lighting.lights);
             tint = {brightness, brightness, brightness, 1.0f};
         }
         m_state->lighting.set(

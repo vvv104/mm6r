@@ -45,6 +45,10 @@ TEST_CASE("partyLight shines only at night, 21:00 to 5:00") {
     CHECK(light->position.y == doctest::Approx(20.0f));
     CHECK(light->radius == doctest::Approx(mm6r::assets::kPartyLightRadius));
     CHECK(light->brightness == doctest::Approx(31.0f));
+    // Torch Light: so many times as far (read from the exe).
+    const auto torch = partyLight(Vec3(0.0f), 23.0f, 3.0f);
+    REQUIRE(torch.has_value());
+    CHECK(torch->radius == doctest::Approx(3.0f * mm6r::assets::kPartyLightRadius));
 }
 
 TEST_CASE("shadeUniform darkens evenly and brightens near lights") {

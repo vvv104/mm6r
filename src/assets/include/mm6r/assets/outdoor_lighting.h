@@ -28,7 +28,9 @@ inline constexpr float kPartyLightRadius = 1000.0f;
 
 // The light the party carries at `eye` at night, from 21:00 to 5:00; nullopt
 // otherwise (at 5:00 the map is still dark, but the party's light is gone).
-[[nodiscard]] std::optional<PointLight> partyLight(Vec3 eye, float hour);
+// Torch Light makes it reach `reach` times as far (its power; read from the
+// exe).
+[[nodiscard]] std::optional<PointLight> partyLight(Vec3 eye, float hour, float reach = 1.0f);
 
 // Brightness 0..1 of a point under a uniform `darkness`, lit by `lights`
 // (as assets::shade, without the darkening by depth).

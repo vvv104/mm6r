@@ -340,22 +340,24 @@ void MapView::update(const Camera& camera, float aspect, float hour, std::span<c
     }
     m_nearLights = assets::nearestLights(m_lights, m_visible, camera.position, kMaxLights);
     if (!m_indoor) {
-        if (const auto light = assets::partyLight(camera.position, hour)) {
+        if (const auto light = assets::partyLight(camera.position, hour, options.lightReach)) {
             m_nearLights.insert(m_nearLights.begin(), *light);
         }
     }
 }
 
-IndoorLighting MapView::lighting(float hour, bool enabled) const {
+IndoorLighting MapView::lighting(float hour, const MapViewOptions& options) const {
+    const bool enabled = options.lighting;
     if (!m_indoor) {
         const float sky = enabled ? assets::outdoorSkyBrightness(hour) : 1.0f;
         return {.enabled = enabled,
                 .lights = m_nearLights,
                 .uniformDarkness = assets::outdoorDarkness(hour),
                 .fog = Vec4(assets::kFogColour * sky, m_fog ? 1.0f : 0.0f),
-                .fogEdge = m_fogEdge};
+                .fogEdge = m_fogEdge,
+                .reach = options.lightReach};
     }
-    return {.enabled = enabled, .lights = m_nearLights};
+    return {.enabled = enabled, .lights = m_nearLights, .reach = options.lightReach};
 }
 
 void MapView::draw(const Camera& camera, IVec2 viewport, double seconds, float hour,
@@ -365,7 +367,7 @@ void MapView::draw(const Camera& camera, IVec2 viewport, double seconds, float h
         m_background->draw(camera, viewport, seconds, m_cloudFlow, m_waterFlow, brightness,
                            Vec4(assets::kFogColour, m_fog ? 1.0f : 0.0f), m_fogEdge);
     }
-    const IndoorLighting light = lighting(hour, options.lighting);
+    const IndoorLighting light = lighting(hour, options);
     m_scene->draw(camera, viewport,
                   {.seconds = seconds,
                    .sectors = &m_visible,

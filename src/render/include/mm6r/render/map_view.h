@@ -34,6 +34,9 @@ struct MapViewOptions {
     bool invisible = false; // invisible faces in see-through red
     bool sprites = true;    // decorations, monsters and objects
     bool lighting = true;   // the original's lighting; flat otherwise
+    // Torch Light's power (1 without): the party's light and the darkness by
+    // depth reach so many times as far (read from the exe).
+    float lightReach = 1.0f;
 };
 
 // A map as drawn (05-rendering.md): the faces of its models or rooms with
@@ -146,7 +149,7 @@ private:
     friend class MapViewLoad;
     explicit MapView(const assets::AssetCatalog& catalog) : m_catalog(&catalog) {}
 
-    [[nodiscard]] IndoorLighting lighting(float hour, bool enabled) const;
+    [[nodiscard]] IndoorLighting lighting(float hour, const MapViewOptions& options) const;
     // The size of a texture, looked up once.
     std::optional<IVec2> sizeOf(std::string_view texture);
     void remakeScene();

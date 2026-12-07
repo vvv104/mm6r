@@ -6715,6 +6715,11 @@ core::Result<void> InGame::update(float seconds) {
         showGround();
     }
     mark("ground");
+    // Torch Light: the party's light reaches by its power (read from the exe).
+    const auto torch = m_characterRules.buffs.slot("torchLight", true);
+    m_options.lightReach = torch && m_world.roster().buffs.at(*torch).active()
+                               ? std::max(1.0f, static_cast<float>(m_world.roster().buffs.at(*torch).power))
+                               : 1.0f;
     m_view->update(m_camera, m_aspect, m_world.clock().hour(), vertices, m_options);
     // What is on screen of an indoor map is seen for its map (the exe's).
     if (!m_view->facesOnScreen().empty()) {
