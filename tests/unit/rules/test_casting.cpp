@@ -487,7 +487,7 @@ TEST_CASE("casting: Sun Ray only outdoors by day, from 5:00 to 21:00 (read from 
     CHECK_FALSE(mm6r::rules::castAtHour(mm6.casting, 87, 21));
     CHECK(mm6r::rules::castAtHour(mm6.casting, 2, 0)); // no hours
     mm6r::rules::CastingRules night;
-    night.hours[96] = {.from = 21, .to = 5, .text = 428};
+    night.hours[96] = {{.from = 21, .to = 5, .text = 428}};
     CHECK(mm6r::rules::castAtHour(night, 96, 23));
     CHECK(mm6r::rules::castAtHour(night, 96, 4));
     CHECK_FALSE(mm6r::rules::castAtHour(night, 96, 12));
@@ -558,4 +558,34 @@ TEST_CASE("healBy heals up to the full, never the dead") {
     one.conditions.at(mm6.casting.unhealed.front()) = 1;
     CHECK_FALSE(mm6r::rules::healBy(mm6.casting, one, 10, 100));
     CHECK(one.hitPoints == 12);
+}
+
+TEST_CASE("casting: Create Food and Divine Intervention (read from the exe)") {
+    const Mm6 mm6;
+    // 1 + a day by mastery for each 10 levels.
+    CHECK(mm6r::rules::foodMade(mm6.casting, 78, {.level = 9, .mastery = Mastery::Basic}) == 1);
+    CHECK(mm6r::rules::foodMade(mm6.casting, 78, {.level = 10, .mastery = Mastery::Basic}) == 2);
+    CHECK(mm6r::rules::foodMade(mm6.casting, 78, {.level = 10, .mastery = Mastery::Master}) == 4);
+    CHECK(mm6r::rules::foodMade(mm6.casting, 2, {.level = 10, .mastery = Mastery::Master}) == 0);
+    CHECK(mm6.casting.foods.at(78).text == 428);
+    // At sunrise and sunset only, once to three times a day.
+    CHECK(mm6r::rules::castAtHour(mm6.casting, 88, 5));
+    CHECK(mm6r::rules::castAtHour(mm6.casting, 88, 20));
+    CHECK_FALSE(mm6r::rules::castAtHour(mm6.casting, 88, 6));
+    CHECK_FALSE(mm6r::rules::castAtHour(mm6.casting, 88, 12));
+    CHECK(mm6.casting.perDay.at(88) == std::array{1, 2, 3});
+    std::array<Character, 2> party{};
+    party[0].hitPoints = 1;
+    party[1].conditions.at(0) = 5;
+    party[1].spellPoints = 2;
+    party[0].ageBonus = 115;
+    const std::array full{30, 40};
+    const std::array spell{10, 20};
+    mm6r::rules::intervene(mm6.casting, 88, 0, party, full, spell);
+    CHECK(party[0].hitPoints == 30);
+    CHECK(party[1].hitPoints == 40);
+    CHECK(party[1].spellPoints == 20);
+    CHECK(party[1].conditions.at(0) == 0);
+    CHECK(party[0].ageBonus == 120); // ten years, no more than 120
+    CHECK(party[1].ageBonus == 0);
 }

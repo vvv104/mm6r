@@ -3764,7 +3764,8 @@ bool InGame::castSpell(int spell, std::optional<std::size_t> target) {
                          !m_casting.enchantments.contains(spell) && !m_casting.together.contains(spell) &&
                          !m_casting.jumps.contains(spell) && !m_casting.hexes.contains(spell) &&
                          !m_casting.dispels.contains(spell) && !m_casting.reanimates.contains(spell) &&
-                         !m_casting.quakes.contains(spell))) {
+                         !m_casting.quakes.contains(spell) && !m_casting.foods.contains(spell) &&
+                         !m_casting.interventions.contains(spell))) {
         return false;
     }
     auto& characters = m_world.roster().characters;
@@ -3786,7 +3787,7 @@ bool InGame::castSpell(int spell, std::optional<std::size_t> target) {
                air != m_casting.groundOnly.end() && m_world.airborne()) {
         refused = air->second;
     } else if (!rules::castAtHour(m_casting, spell, m_world.clock().date().hour)) {
-        refused = m_casting.hours.at(spell).text;
+        refused = m_casting.hours.at(spell).front().text;
     } else if (!rules::castsLeftToday(m_casting, caster, spell, power.mastery) ||
                (m_quake && m_casting.quakes.contains(spell))) {
         refused = m_casting.perDayText;
@@ -3914,6 +3915,28 @@ bool InGame::castSpell(int spell, std::optional<std::size_t> target) {
             m_world.dispel(seen, *strike.resistance, m_combat);
         }
         m_world.burstOn(seen, static_cast<std::uint16_t>(object + 1));
+    } else if (const auto food = m_casting.foods.find(spell); food != m_casting.foods.end()) {
+        // The party's food made so much, if it has less (read from the exe);
+        // else its text, the points spent.
+        const int made = rules::foodMade(m_casting, spell, power);
+        auto& party = m_world.roster();
+        if (made < party.food) {
+            m_message = std::string(m_maps->text().at(static_cast<std::size_t>(food->second.text)));
+            m_messageSeconds = kMessageSeconds;
+            playSound(rules::namedSound(m_soundRules, "spellFailed"));
+            return true;
+        }
+        party.food = made;
+    } else if (m_casting.interventions.contains(spell)) {
+        std::vector<int> fullHit;
+        std::vector<int> fullSpell;
+        for (const auto& character : characters) {
+            const auto full = rules::collectEffects(m_characterRules, m_maps->items(), character,
+                                                    m_world.clock().date().year, partyBonuses());
+            fullHit.push_back(full.fullHitPoints);
+            fullSpell.push_back(full.fullSpellPoints);
+        }
+        rules::intervene(m_casting, spell, selected, characters, fullHit, fullSpell);
     } else if (const auto quake = m_casting.quakes.find(spell); quake != m_casting.quakes.end()) {
         // The view shakes, then every monster of the map is struck (read
         // from the exe).

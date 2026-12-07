@@ -129,7 +129,9 @@ struct CastingRules {
         int to = 0;
         int text = 0;
     };
-    std::map<int, Hours> hours;
+    // Several spans for one spell: any lets it (Divine Intervention's
+    // sunrise and sunset).
+    std::map<int, std::vector<Hours>> hours;
     // The spells a caster casts only so many times a day by mastery, else
     // `perDayText` (GLOBAL.TXT), nothing spent (read from the exe:
     // Armageddon, Divine Intervention).
@@ -148,6 +150,22 @@ struct CastingRules {
         int shake = 0;
     };
     std::map<int, Quake> quakes;
+    // The spells that make the party's food 1 + `perTen` by mastery for
+    // each 10 levels (rounded down), if it has less, else `text`
+    // (GLOBAL.TXT), the points spent (read from the exe: Create Food).
+    struct Food {
+        std::array<int, 3> perTen{};
+        int text = 0;
+    };
+    std::map<int, Food> foods;
+    // The spells that clear every condition of every character and fill
+    // their hit and spell points, ageing the caster `years`, its age bonus
+    // no more than `most` (read from the exe: Divine Intervention).
+    struct Intervention {
+        int years = 0;
+        int most = 0;
+    };
+    std::map<int, Intervention> interventions;
     // The spells cast only from the ground, the text shown in the air,
     // nothing spent (read from the exe: Jump).
     std::map<int, int> groundOnly;
@@ -395,6 +413,14 @@ void shareLife(const CastingRules& rules, int spell, SpellPower power, std::span
 // healing (CastingRules::unhealed), bringing it to its senses above 0.
 // Whether it did.
 bool healBy(const CastingRules& rules, Character& target, int amount, int fullHitPoints);
+
+// The food `spell` at `power` makes (CastingRules::foods), 0 none.
+[[nodiscard]] int foodMade(const CastingRules& rules, int spell, SpellPower power) noexcept;
+
+// Divine Intervention, `spell` (CastingRules::interventions), by `caster`
+// on `party` of `fullHitPoints` and `fullSpellPoints`.
+void intervene(const CastingRules& rules, int spell, std::size_t caster, std::span<Character> party,
+               std::span<const int> fullHitPoints, std::span<const int> fullSpellPoints);
 
 // Whether `caster` may cast `spell` at `mastery` today (CastingRules::perDay).
 [[nodiscard]] bool castsLeftToday(const CastingRules& rules, const Character& caster, int spell,

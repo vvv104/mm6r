@@ -481,19 +481,32 @@ Result<CastingRules> parseCasting(std::string_view json, std::string_view source
         if (!hours->is_object()) {
             return bad("hours");
         }
-        for (const auto& [key, span] : hours->items()) {
+        for (const auto& [key, given] : hours->items()) {
             int spell = 0;
             const auto parsed = std::from_chars(key.data(), key.data() + key.size(), spell);
-            const auto whole = [&](const char* name) {
-                const auto value = span.find(name);
-                return value != span.end() && value->is_number_integer() ? value->get<int>() : -1;
-            };
-            const CastingRules::Hours read{.from = whole("from"), .to = whole("to"), .text = whole("text")};
-            if (parsed.ec != std::errc{} || parsed.ptr != key.data() + key.size() || !span.is_object() ||
-                read.from < 0 || read.from > 23 || read.to < 0 || read.to > 23 || read.text < 0) {
+            if (parsed.ec != std::errc{} || parsed.ptr != key.data() + key.size()) {
                 return bad("hours");
             }
-            out.hours[spell] = read;
+            // One span, or a list of them.
+            const auto spans = given.is_array() ? given : nlohmann::json::array({given});
+            for (const auto& span : spans) {
+                const auto whole = [&](const char* name) {
+                    const auto value = span.find(name);
+                    return value != span.end() && value->is_number_integer() ? value->get<int>() : -1;
+                };
+                if (!span.is_object()) {
+                    return bad("hours");
+                }
+                const CastingRules::Hours read{
+                    .from = whole("from"), .to = whole("to"), .text = whole("text")};
+                if (read.from < 0 || read.from > 23 || read.to < 0 || read.to > 23 || read.text < 0) {
+                    return bad("hours");
+                }
+                out.hours[spell].push_back(read);
+            }
+            if (out.hours[spell].empty()) {
+                return bad("hours");
+            }
         }
     }
     const auto numberOf = [](const std::string& key) -> std::optional<int> {
@@ -549,6 +562,35 @@ Result<CastingRules> parseCasting(std::string_view json, std::string_view source
             if (!spell || !three(value, out.perDay[*spell])) {
                 return bad("perDay");
             }
+        }
+    }
+    if (const auto foods = c.find("foods"); foods != c.end()) {
+        if (!foods->is_object()) {
+            return bad("foods");
+        }
+        for (const auto& [key, value] : foods->items()) {
+            const auto spell = numberOf(key);
+            CastingRules::Food food;
+            const auto perTen = value.find("perTen");
+            if (!spell || !value.is_object() || perTen == value.end() || !three(*perTen, food.perTen) ||
+                !value.contains("text")) {
+                return bad("foods");
+            }
+            food.text = value["text"].get<int>();
+            out.foods[*spell] = food;
+        }
+    }
+    if (const auto interventions = c.find("interventions"); interventions != c.end()) {
+        if (!interventions->is_object()) {
+            return bad("interventions");
+        }
+        for (const auto& [key, value] : interventions->items()) {
+            const auto spell = numberOf(key);
+            if (!spell || !value.is_object() || !value.contains("years") || !value.contains("most")) {
+                return bad("interventions");
+            }
+            out.interventions[*spell] = {.years = value["years"].get<int>(),
+                                         .most = value["most"].get<int>()};
         }
     }
     if (const auto drains = c.find("drains"); drains != c.end()) {
@@ -927,6 +969,34 @@ bool healBy(const CastingRules& rules, Character& target, int amount, int fullHi
     return true;
 }
 
+int foodMade(const CastingRules& rules, int spell, SpellPower power) noexcept {
+    const auto food = rules.foods.find(spell);
+    if (food == rules.foods.end() || power.mastery == Mastery::None) {
+        return 0;
+    }
+    constexpr int kTen = 10;
+    return 1 + (power.level * food->second.perTen.at(static_cast<std::size_t>(power.mastery) - 1) / kTen);
+}
+
+void intervene(const CastingRules& rules, int spell, std::size_t caster, std::span<Character> party,
+               std::span<const int> fullHitPoints, std::span<const int> fullSpellPoints) {
+    const auto found = rules.interventions.find(spell);
+    if (found == rules.interventions.end()) {
+        return;
+    }
+    for (std::size_t i = 0; i < party.size(); ++i) {
+        auto& one = party[i];
+        one.conditions = {};
+        one.hitPoints = std::max(one.hitPoints, i < fullHitPoints.size() ? fullHitPoints[i] : 0);
+        one.spellPoints = std::max(one.spellPoints, i < fullSpellPoints.size() ? fullSpellPoints[i] : 0);
+    }
+    if (caster < party.size()) {
+        auto& one = party[caster];
+        one.ageBonus =
+            std::min(one.ageBonus + found->second.years, std::max(one.ageBonus, found->second.most));
+    }
+}
+
 bool castsLeftToday(const CastingRules& rules, const Character& caster, int spell, Mastery mastery) {
     const auto most = rules.perDay.find(spell);
     if (most == rules.perDay.end() || mastery == Mastery::None) {
@@ -1027,8 +1097,10 @@ bool castAtHour(const CastingRules& rules, int spell, int hour) noexcept {
     if (found == rules.hours.end()) {
         return true;
     }
-    const auto& [from, to, text] = found->second;
-    return from <= to ? hour >= from && hour < to : hour >= from || hour < to;
+    return std::ranges::any_of(found->second, [hour](const CastingRules::Hours& span) {
+        return span.from <= span.to ? hour >= span.from && hour < span.to
+                                    : hour >= span.from || hour < span.to;
+    });
 }
 
 int fanCount(const CastingRules& rules, int spell, Mastery mastery) noexcept {
