@@ -445,6 +445,23 @@ Result<void> readBuffs(const nlohmann::json& root, std::string_view source, Char
             into->push_back(std::move(listed));
         }
     }
+    for (const auto& [key, ofParty, into] :
+         {std::tuple{"characterPictures", false, &rules.buffs.characterPictures},
+          std::tuple{"partyPictures", true, &rules.buffs.partyPictures}}) {
+        const auto pictures = entry->find(key);
+        if (pictures == entry->end()) {
+            continue;
+        }
+        if (!pictures->is_object()) {
+            return makeError("an object is required", std::format("{}.{}", at, key));
+        }
+        for (const auto& [name, group] : pictures->items()) {
+            if (!group.is_string() || !rules.buffs.slot(name, ofParty)) {
+                return makeError("a slot and a group are required", std::format("{}.{}.{}", at, key, name));
+            }
+            into->emplace(name, group.get<std::string>());
+        }
+    }
     if (const auto percent = entry->find("guardianPercent"); percent != entry->end()) {
         if (!percent->is_array() || percent->size() != 3 ||
             !std::ranges::all_of(*percent, [](const nlohmann::json& p) { return p.is_number_integer(); })) {

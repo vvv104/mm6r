@@ -886,6 +886,36 @@ void InGame::drawParty(IVec2 viewport) {
             (*hud)[std::format("party.{}.frame", i)] = frame.sprite;
         }
     }
+    // The pictures of the spells on each face and on the party (read from the
+    // exe): groups of dsft.bin, those of the party turning in real time.
+    const auto spellPicture = [this](std::string_view group) -> std::string {
+        const auto& frames = m_catalog->frames();
+        const auto found = frames.findGroup(group);
+        if (!found) {
+            return {};
+        }
+        const auto frame = assets::spriteImage(frames, *found, m_mapSeconds, 0);
+        auto name = std::format("spell:{}:{}", frame.sprite, frame.paletteId);
+        m_partyPainter->provide(name, [this, frame] {
+            auto image = m_catalog->sprite(frame.sprite, frame.paletteId);
+            return image ? std::move(image).value() : core::Image{};
+        });
+        return name;
+    };
+    const auto& buffRules = m_characterRules.buffs;
+    for (std::size_t i = 0; i < m_world.roster().characters.size(); ++i) {
+        const auto& buffs = m_world.roster().characters[i].buffs;
+        for (const auto& [slotName, group] : buffRules.characterPictures) {
+            const auto slot = buffRules.slot(slotName);
+            (*hud)[std::format("party.{}.buff.{}", i, slotName)] =
+                slot && buffs.at(*slot).active() ? spellPicture(group) : std::string();
+        }
+    }
+    for (const auto& [slotName, group] : buffRules.partyPictures) {
+        const auto slot = buffRules.slot(slotName, true);
+        (*hud)[std::format("hud.buff.{}", slotName)] =
+            slot && m_world.roster().buffs.at(*slot).active() ? spellPicture(group) : std::string();
+    }
     // The gold's pile at the corner: the picture of the treasure the gold
     // would lie as (rules::goldPile), none without gold.
     if (const auto pile = rules::goldPile(m_treasureGold, m_world.roster().gold)) {
@@ -2109,6 +2139,23 @@ void InGame::stepInspect(float seconds) {
                                .now = m_world.clock().ticks()});
             return;
         }
+    }
+    // The row of the spells on the party: their list, the time left of each
+    // (the exe's, Active Party Spells; None with none).
+    if (const auto* row = ui::buttonAt(m_partyPlaced, m_pointer);
+        row != nullptr && row->node->command == "hud.partySpells" && !m_characterOpen && !m_bookOpen &&
+        m_rest == Rest::Closed && !m_quickReferenceOpen && !m_menu && m_world.house() == nullptr) {
+        constexpr std::size_t kPartySpellsText = 451;
+        constexpr std::size_t kNoneText = 153;
+        ui::LabelInfo info{.title = std::string(m_maps->text().at(kPartySpellsText)), .body = {}, .rows = {}};
+        for (auto& spell : spellsListed(m_characterRules.buffs.partyList, m_world.roster().buffs)) {
+            info.rows.push_back({.label = std::move(spell.name), .text = std::move(spell.time)});
+        }
+        if (info.rows.empty()) {
+            info.body = std::string(m_maps->text().at(kNoneText));
+        }
+        m_inspectedLabel = std::move(info);
+        return;
     }
     // A portrait in the view of the world: the character's card (the exe's).
     const bool worldView = !m_characterOpen && !m_bookOpen && m_rest == Rest::Closed &&

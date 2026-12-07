@@ -171,6 +171,10 @@ struct BuffRules {
     };
     std::vector<Listed> characterList;
     std::vector<Listed> partyList;
+    // The picture shown while a spell is on (a group of dsft.bin, read from
+    // the exe), by the slot's name: on a character's face, of the party.
+    std::map<std::string, std::string, std::less<>> characterPictures;
+    std::map<std::string, std::string, std::less<>> partyPictures;
 
     // The index of the slot `name` of a character's spells, or with `party`
     // of the party's; nullopt if none.
