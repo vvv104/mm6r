@@ -492,3 +492,26 @@ TEST_CASE("casting: Sun Ray only outdoors by day, from 5:00 to 21:00 (read from 
     CHECK(mm6r::rules::castAtHour(night, 96, 4));
     CHECK_FALSE(mm6r::rules::castAtHour(night, 96, 12));
 }
+
+TEST_CASE("casting: the spells laid on monsters, Finger of Death and Stun (read from the exe)") {
+    const Mm6 mm6;
+    const auto& stone = mm6.casting.hexes.at(42);
+    CHECK(stone.spell == "stone");
+    CHECK(stone.seconds == std::array{300, 600, 1200});
+    CHECK_FALSE(stone.mass);
+    CHECK(mm6.casting.hexes.at(93).power == std::array{2, 3, 4});
+    const auto& turn = mm6.casting.hexes.at(52);
+    CHECK(turn.mass);
+    CHECK_FALSE(turn.resisted);
+    CHECK(turn.undead == 1);
+    CHECK(turn.plus == 3);
+    CHECK(mm6.casting.hexes.at(62).undead == -1);
+    CHECK(mm6.casting.hexes.at(91).seconds == std::array{120, 180, 240});
+    CHECK(mm6.casting.slays.at(95) == std::array{3, 4, 5});
+    CHECK(mm6.casting.stuns.at(34).perLevel == std::array{2, 4, 4});
+    CHECK(mm6.casting.stuns.at(34).plus == 10);
+    CHECK(mm6.casting.massSight == doctest::Approx(4096.0f));
+    for (const int missile : {34, 42, 61, 63, 81, 86, 93, 95}) {
+        CHECK(mm6.casting.missiles.contains(missile));
+    }
+}

@@ -76,6 +76,19 @@ TEST_CASE("resisted halves the damage while the rolls get past the resistance, a
     CHECK(mm6r::rules::resisted(100, 200, rules, rollingEach({})) == 0);
 }
 
+TEST_CASE("spellHolds: a roll below level + resistance + 30 under 30 (read from the exe)") {
+    const auto rules = mm6Combat();
+    std::size_t asked = 0;
+    CHECK(mm6r::rules::spellHolds(5, 10, rules, [&asked](std::size_t count) {
+        asked = count;
+        return std::size_t{29};
+    }));
+    CHECK(asked == 45);
+    CHECK_FALSE(mm6r::rules::spellHolds(5, 10, rules, rollingEach({30})));
+    CHECK_FALSE(mm6r::rules::spellHolds(5, std::nullopt, rules, rollingEach({0}))); // immune
+    CHECK_FALSE(mm6r::rules::spellHolds(5, 200, rules, rollingEach({0})));
+}
+
 TEST_CASE("experienceShare parts the experience and adds Learning's percent") {
     const auto rules = mm6Combat();
     CHECK(mm6r::rules::experienceShare(100, 4, {}, rules) == 25);

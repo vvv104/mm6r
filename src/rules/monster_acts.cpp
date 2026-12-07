@@ -147,6 +147,29 @@ Result<MonsterActRules> parseMonsterActs(std::string_view json, std::string_view
         }
         out.wanderRadius[i] = (*radii)[i].get<float>();
     }
+    if (const auto spells = entry->find("spells"); spells != entry->end()) {
+        const auto slots = spells->find("slots");
+        const auto undead = spells->find("undead");
+        if (!spells->is_object() || slots == spells->end() || !slots->is_object() ||
+            undead == spells->end() || !undead->is_array() || !spells->contains("fearReach") ||
+            !spells->contains("fearFlee")) {
+            return makeError("spells with slots, fearReach, fearFlee and undead are required", where);
+        }
+        for (const auto& [name, slot] : slots->items()) {
+            if (!slot.is_number_unsigned() || slot.get<std::size_t>() >= 9) {
+                return makeError("a slot 0 to 8 is required", where + ".spells.slots");
+            }
+            out.spellSlots.emplace(name, slot.get<std::size_t>());
+        }
+        for (const auto& kind : *undead) {
+            if (!kind.is_number_integer()) {
+                return makeError("kinds are numbers", where + ".spells.undead");
+            }
+            out.undead.push_back(kind.get<int>());
+        }
+        out.fearReach = (*spells)["fearReach"].get<float>();
+        out.fearFlee = (*spells)["fearFlee"].get<std::int32_t>();
+    }
     if (const auto missiles = entry->find("missiles"); missiles != entry->end()) {
         auto read = parseMissiles(*missiles);
         if (!read) {

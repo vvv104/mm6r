@@ -137,6 +137,38 @@ struct CastingRules {
     // hurting no one (read from the exe: Jump, 1000; its description: no
     // falling damage).
     std::map<int, float> jumps;
+    // The spells that lay a spell on monsters (read from the exe): its
+    // name of rules::MonsterSpells, for `seconds` of game time a level at
+    // Normal, Expert and Master and `plus` more, its power by mastery
+    // (Shrinking Ray's 2, 3, 4); one missile's on the monster it strikes,
+    // or (`mass`) on every monster seen (Turn Undead only on the undead,
+    // `undead` 1; Mass Fear not on them, -1); taking hold by
+    // rules::spellHolds unless not `resisted`.
+    struct Hex {
+        std::string spell;
+        std::array<int, 3> seconds{};
+        int plus = 0;
+        std::array<int, 3> power{};
+        bool mass = false;
+        bool resisted = true;
+        int undead = 0;
+    };
+    std::map<int, Hex> hexes;
+    // How deep the monsters seen are that a spell on them all reaches (read
+    // from the exe: the area spells', 4096).
+    float massSight = 0.0f;
+    // The spells whose missile slays the monster it strikes `percent` of
+    // the level a hundred by mastery, then if it takes hold, no experience
+    // given (read from the exe: Finger of Death).
+    std::map<int, std::array<int, 3>> slays;
+    // The spells whose missile stuns the monster it strikes, taking hold:
+    // its recovery longer by `perLevel` by mastery × the level + `plus`
+    // (read from the exe: Stun).
+    struct Stun {
+        std::array<int, 3> perLevel{};
+        int plus = 0;
+    };
+    std::map<int, Stun> stuns;
     // The spells that rain objects (read from the exe: Meteor Shower,
     // Starburst): how many at Normal, Expert and Master onto the target's
     // feet, or `showerAhead` ahead of the party at its height; each starts

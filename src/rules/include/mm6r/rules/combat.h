@@ -111,6 +111,13 @@ struct CombatRules {
 [[nodiscard]] bool hits(int armorClass, int attack, const CombatRules& rules, const Random& random,
                         int bonus = 0);
 
+// Whether a spell takes hold of a monster of `level` with `resistance`
+// (read from the exe, FUN_00421e90): never from `immune` on (nullopt is
+// immune), else when a roll below level + resistance + resistBase falls
+// below resistBase.
+[[nodiscard]] bool spellHolds(int level, std::optional<int> resistance, const CombatRules& rules,
+                              const Random& random);
+
 // What gets through `resistance` of `damage` (read from the exe); nullopt
 // is immune.
 [[nodiscard]] int resisted(int damage, std::optional<int> resistance, const CombatRules& rules,

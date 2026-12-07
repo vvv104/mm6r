@@ -168,6 +168,14 @@ bool hits(int armorClass, int attack, const CombatRules& rules, const Random& ra
     return armorClass + rules.hitBase <= roll + bonus;
 }
 
+bool spellHolds(int level, std::optional<int> resistance, const CombatRules& rules, const Random& random) {
+    if (!resistance || *resistance >= rules.immune) {
+        return false;
+    }
+    const auto spread = static_cast<std::size_t>(std::max(1, level + *resistance + rules.resistBase));
+    return std::cmp_less(random(spread), rules.resistBase);
+}
+
 int resisted(int damage, std::optional<int> resistance, const CombatRules& rules, const Random& random) {
     if (!resistance || *resistance >= rules.immune) {
         return 0;

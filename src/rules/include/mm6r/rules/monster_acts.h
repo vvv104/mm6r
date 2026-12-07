@@ -129,6 +129,14 @@ struct MonsterActRules {
     std::int32_t circleTicks = 0;
     std::int32_t blindTicks = 0;
     float recoveryScale = 0.0f;
+    // The spells a monster may have on it, each in its slot of the nine the
+    // exe keeps (read from the exe): what each does is the engine's. One in
+    // fear runs from the party within `fearReach` for `fearFlee` ticks; the
+    // undead are the kinds of dmonlist.bin listed.
+    std::map<std::string, std::size_t, std::less<>> spellSlots;
+    float fearReach = 0.0f;
+    std::int32_t fearFlee = 0;
+    std::vector<int> undead;
     std::int32_t faceSpread = 1;
     float shove = 0.0f;
     MissileRules missiles; // the `missiles` object; none without it

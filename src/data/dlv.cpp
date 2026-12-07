@@ -43,6 +43,14 @@ void decodeMonster(DlvMonster& monster) {
     monster.yaw = fieldAt<std::uint16_t>(r, 0x8A);
     monster.sector = fieldAt<std::int16_t>(r, 0x8E);
     monster.aiState = fieldAt<std::uint16_t>(r, 0xA0);
+    constexpr std::size_t kSpells = 0xC4;
+    constexpr std::size_t kSpellSize = 16;
+    for (std::size_t i = 0; i < monster.spells.size(); ++i) {
+        const std::size_t at = kSpells + (i * kSpellSize);
+        monster.spells.at(i) = {.expires = fieldAt<std::int64_t>(r, at),
+                                .power = fieldAt<std::int16_t>(r, at + 8),
+                                .mastery = fieldAt<std::int16_t>(r, at + 10)};
+    }
 }
 void decodeObject(DlvObject& object) {
     const std::span<const std::byte> r(object.raw);

@@ -417,6 +417,7 @@ public:
         m_actRules = rules;
         m_poseLength = std::move(length);
     }
+    [[nodiscard]] const rules::MonsterActRules& monsterActRules() const noexcept { return m_actRules; }
     // The turn-based mode (08, read from the exe): its rules, and how a
     // character joins the queue: its recovery after a blow if it can act,
     // nullopt if it cannot (and is out of it).
@@ -469,6 +470,22 @@ public:
         // the exe: Meteor Shower, Starburst, Death Blossom).
         float area = 0.0f;
         float sight = 0.0f;
+        // A spell laid on the monster struck, taking hold by
+        // rules::spellHolds against the strike's resistance (read from the
+        // exe): in `slot` of its nine for `ticks`, at `power` and `mastery`.
+        struct Hold {
+            std::size_t slot = 0;
+            std::int64_t ticks = 0;
+            int power = 0;
+            int mastery = 0;
+        };
+        std::optional<Hold> hold;
+        // Slain `slayPercent` times in a hundred, then if it takes hold, no
+        // experience given (Finger of Death).
+        int slayPercent = 0;
+        // Its recovery longer by `stunRecovery` (MONSTERS.TXT's units),
+        // taking hold (Stun; its throw back is not yet).
+        int stunRecovery = 0;
     };
     // A shot of a character's (shoot, castMissile): whose, how it strikes
     // (rolled where it does) and the rules of its blow.
@@ -507,6 +524,19 @@ public:
         Kind kind = Kind::Monster;
     };
     [[nodiscard]] std::vector<MapMark> mapMarks(bool objects) const;
+    // Whether the spell named `spell` (rules::MonsterActRules::spellSlots) is
+    // on monster `index` now.
+    [[nodiscard]] bool spellOn(std::size_t index, std::string_view spell) const;
+    // Whether monster `index` is of the undead (MonsterActRules::undead).
+    [[nodiscard]] bool undead(std::size_t index) const;
+    // Lays `hold` on each of `monsters` that is alive, by `resistance`
+    // (rules::spellHolds) unless nullopt (Turn Undead takes hold always);
+    // the indexes of those it took hold of.
+    std::vector<std::size_t> layOn(std::span<const std::size_t> monsters, const Strike::Hold& hold,
+                                   std::optional<std::size_t> resistance, const rules::CombatRules& combat);
+    // A spell's burst (object `burst` of dobjlist.bin) standing on each of
+    // `monsters`, at 0.8 of its height (read from the exe), for its life.
+    void burstOn(std::span<const std::size_t> monsters, std::uint16_t burst);
     // Counts every change of missiles (one moved, launched, gone).
     [[nodiscard]] std::uint32_t missileChanges() const noexcept { return m_missileChanges; }
     // How many missiles have struck the party (what they do to it comes
@@ -1322,6 +1352,9 @@ private:
     [[nodiscard]] const data::MonsterKind* kindOf(const data::DlvMonster& monster) const;
     // Whether monster `index` is gone from the map (taken by an event, removed).
     [[nodiscard]] bool monsterGone(std::size_t index) const;
+    // Puts `hold` on monster `index` (in its slot, if it lasts as long as
+    // the one there or longer; read from the exe).
+    void laySpell(std::size_t index, const Strike::Hold& hold);
     // Whether monster `index` lies dead here, not yet searched away.
     [[nodiscard]] bool deadHere(std::size_t index) const;
     // The monsters as the collider's movers, as they stand now.

@@ -496,6 +496,77 @@ Result<CastingRules> parseCasting(std::string_view json, std::string_view source
             out.hours[spell] = read;
         }
     }
+    const auto numberOf = [](const std::string& key) -> std::optional<int> {
+        int spell = 0;
+        const auto parsed = std::from_chars(key.data(), key.data() + key.size(), spell);
+        if (parsed.ec != std::errc{} || parsed.ptr != key.data() + key.size()) {
+            return std::nullopt;
+        }
+        return spell;
+    };
+    const auto three = [](const nlohmann::json& value, std::array<int, 3>& into) {
+        if (!value.is_array() || value.size() != 3 ||
+            !std::ranges::all_of(value, [](const nlohmann::json& one) { return one.is_number_integer(); })) {
+            return false;
+        }
+        for (std::size_t m = 0; m < 3; ++m) {
+            into.at(m) = value[m].get<int>();
+        }
+        return true;
+    };
+    if (const auto hexes = c.find("hexes"); hexes != c.end()) {
+        if (!hexes->is_object()) {
+            return bad("hexes");
+        }
+        for (const auto& [key, value] : hexes->items()) {
+            const auto spell = numberOf(key);
+            CastingRules::Hex hex;
+            const auto name = value.find("spell");
+            const auto seconds = value.find("seconds");
+            if (!spell || !value.is_object() || name == value.end() || !name->is_string() ||
+                seconds == value.end() || !three(*seconds, hex.seconds)) {
+                return bad("hexes");
+            }
+            hex.spell = name->get<std::string>();
+            hex.plus = value.value("plus", 0);
+            if (const auto power = value.find("power"); power != value.end() && !three(*power, hex.power)) {
+                return bad("hexes");
+            }
+            hex.mass = value.value("mass", false);
+            hex.resisted = value.value("resisted", true);
+            hex.undead = value.value("undead", 0);
+            out.hexes[*spell] = hex;
+        }
+    }
+    out.massSight = c.value("massSight", 0.0f);
+    if (const auto slays = c.find("slays"); slays != c.end()) {
+        if (!slays->is_object()) {
+            return bad("slays");
+        }
+        for (const auto& [key, value] : slays->items()) {
+            const auto spell = numberOf(key);
+            std::array<int, 3> percent{};
+            if (!spell || !three(value, percent)) {
+                return bad("slays");
+            }
+            out.slays[*spell] = percent;
+        }
+    }
+    if (const auto stuns = c.find("stuns"); stuns != c.end()) {
+        if (!stuns->is_object()) {
+            return bad("stuns");
+        }
+        for (const auto& [key, value] : stuns->items()) {
+            const auto spell = numberOf(key);
+            CastingRules::Stun stun;
+            const auto perLevel = value.find("perLevel");
+            if (!spell || !value.is_object() || perLevel == value.end() || !three(*perLevel, stun.perLevel)) {
+                return bad("stuns");
+            }
+            stun.plus = value.value("plus", 0);
+            out.stuns[*spell] = stun;
+        }
+    }
     if (const auto jumps = c.find("jumps"); jumps != c.end()) {
         if (!jumps->is_object()) {
             return bad("jumps");

@@ -59,6 +59,14 @@ struct DlvMonster {
     std::uint16_t aiState = 0;
     std::int16_t sector = 0;
     std::array<std::int16_t, 3> startPosition{};
+    // The spells on it (+0xC4, nine of 16 bytes: i64 when it ends in game
+    // ticks, 0 none; i16 power; i16 mastery; read from the exe).
+    struct Spell {
+        std::int64_t expires = 0;
+        std::int16_t power = 0;
+        std::int16_t mastery = 0;
+    };
+    std::array<Spell, 9> spells{};
     std::array<std::byte, 548> raw{}; // the whole record as stored
 };
 

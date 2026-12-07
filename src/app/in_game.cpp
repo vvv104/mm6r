@@ -3761,7 +3761,7 @@ bool InGame::castSpell(int spell, std::optional<std::size_t> target) {
                          !m_casting.lobs.contains(spell) && !m_casting.heals.contains(spell) &&
                          !m_casting.cures.contains(spell) && !m_casting.shared.contains(spell) &&
                          !m_casting.enchantments.contains(spell) && !m_casting.together.contains(spell) &&
-                         !m_casting.jumps.contains(spell))) {
+                         !m_casting.jumps.contains(spell) && !m_casting.hexes.contains(spell))) {
         return false;
     }
     auto& characters = m_world.roster().characters;
@@ -3845,6 +3845,32 @@ bool InGame::castSpell(int spell, std::optional<std::size_t> target) {
         .resistance = rules::spellResistance(m_casting, spell, known->resistance),
         .area = m_casting.areaBursts.contains(spell) ? m_casting.burstRadius : 0.0f,
         .sight = m_casting.burstSight};
+    // A spell laid on the monster struck or on those seen, for its seconds
+    // of game time a level (read from the exe).
+    const auto mastery = static_cast<std::size_t>(power.mastery) - 1;
+    std::optional<game::World::Strike::Hold> hold;
+    const auto hex = m_casting.hexes.find(spell);
+    if (hex != m_casting.hexes.end()) {
+        if (const auto slot = m_monsterActs.spellSlots.find(hex->second.spell);
+            slot != m_monsterActs.spellSlots.end()) {
+            const auto seconds =
+                static_cast<std::int64_t>((hex->second.seconds.at(mastery) * level) + hex->second.plus);
+            hold = game::World::Strike::Hold{
+                .slot = slot->second,
+                .ticks = seconds * static_cast<std::int64_t>(game::GameClock::kTicksPerMinute) / 60,
+                .power = hex->second.power.at(mastery),
+                .mastery = static_cast<int>(power.mastery)};
+        }
+    }
+    if (hex != m_casting.hexes.end() && !hex->second.mass) {
+        strike.hold = hold;
+    }
+    if (const auto slay = m_casting.slays.find(spell); slay != m_casting.slays.end()) {
+        strike.slayPercent = slay->second.at(mastery) * level;
+    }
+    if (const auto stun = m_casting.stuns.find(spell); stun != m_casting.stuns.end()) {
+        strike.stunRecovery = (stun->second.perLevel.at(mastery) * level) + stun->second.plus;
+    }
     // At once on the monsters about, one missile at the target, or a fan of
     // them across the way faced.
     const auto object = rules::spellObject(m_casting, m_shops.guilds, spell);
@@ -3853,6 +3879,21 @@ bool InGame::castSpell(int spell, std::optional<std::size_t> target) {
                        m_casting.shared.contains(spell);
     if (const auto jump = m_casting.jumps.find(spell); jump != m_casting.jumps.end()) {
         m_world.leap(jump->second);
+    } else if (hex != m_casting.hexes.end() && hex->second.mass) {
+        // On every monster seen no deeper than the area spells' (read from
+        // the exe): Turn Undead only on the undead and always, Mass Fear not
+        // on them, each with the spell's burst on it.
+        std::vector<std::size_t> monsters;
+        for (const auto one : seenMonsters(static_cast<float>(m_casting.massSight))) {
+            if (hex->second.undead == 0 || (hex->second.undead > 0) == m_world.undead(one)) {
+                monsters.push_back(one);
+            }
+        }
+        if (hold) {
+            const auto held = m_world.layOn(
+                monsters, *hold, hex->second.resisted ? strike.resistance : std::nullopt, m_combat);
+            m_world.burstOn(hex->second.resisted ? held : monsters, static_cast<std::uint16_t>(object + 1));
+        }
     } else if (m_casting.enchantments.contains(spell) || m_casting.together.contains(spell)) {
         (void)rules::enchant(m_casting, spell, power, selected, characters, castOn, m_world.roster().buffs,
                              static_cast<std::int64_t>(m_world.clock().ticks()),

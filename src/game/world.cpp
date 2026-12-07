@@ -1236,6 +1236,98 @@ bool World::deadHere(std::size_t index) const {
     return !monsterGone(index) && index < m_acts.size() && m_acts[index].state == MonsterState::Dead;
 }
 
+bool World::spellOn(std::size_t index, std::string_view spell) const {
+    const auto* here = monstersHere();
+    const auto slot = m_actRules.spellSlots.find(spell);
+    return here != nullptr && index < here->size() && slot != m_actRules.spellSlots.end() &&
+           (*here)[index].spells.at(slot->second).expires > static_cast<std::int64_t>(m_clock.ticks());
+}
+
+bool World::undead(std::size_t index) const {
+    const auto* here = monstersHere();
+    return here != nullptr && index < here->size() &&
+           std::ranges::find(m_actRules.undead, static_cast<int>((*here)[index].kind)) !=
+               m_actRules.undead.end();
+}
+
+void World::laySpell(std::size_t index, const Strike::Hold& hold) {
+    auto* here = monstersHere();
+    if (here == nullptr || index >= here->size() || hold.slot >= (*here)[index].spells.size()) {
+        return;
+    }
+    auto& monster = (*here)[index];
+    auto& slot = monster.spells.at(hold.slot);
+    const auto expires = static_cast<std::int64_t>(m_clock.ticks()) + hold.ticks;
+    // Only one that lasts as long or longer replaces it (read from the exe).
+    if (expires < slot.expires) {
+        return;
+    }
+    slot = {.expires = expires,
+            .power = static_cast<std::int16_t>(hold.power),
+            .mastery = static_cast<std::int16_t>(hold.mastery)};
+    m_acts.resize(here->size());
+    // Turned to stone or paralyzed, it stops at once (read from the exe).
+    if (spellOn(index, "stone") || spellOn(index, "paralyze")) {
+        m_acts[index] = {.state = MonsterState::Standing,
+                         .ticks = 0,
+                         .length = 0,
+                         .woken = m_acts[index].woken,
+                         .recovery = m_acts[index].recovery};
+    }
+    ++m_monsterChanges;
+}
+
+std::vector<std::size_t> World::layOn(std::span<const std::size_t> monsters, const Strike::Hold& hold,
+                                      std::optional<std::size_t> resistance,
+                                      const rules::CombatRules& combat) {
+    std::vector<std::size_t> held;
+    const auto* here = monstersHere();
+    if (here == nullptr) {
+        return held;
+    }
+    m_acts.resize(here->size());
+    const auto random = [this](std::size_t count) { return roll(count); };
+    for (const auto index : monsters) {
+        if (index >= here->size() || monsterGone(index) || m_acts[index].state == MonsterState::Dying ||
+            m_acts[index].state == MonsterState::Dead) {
+            continue;
+        }
+        const auto* kind = kindOf((*here)[index]);
+        if (kind == nullptr) {
+            continue;
+        }
+        if (resistance &&
+            (*resistance >= kind->resistances.size() ||
+             !rules::spellHolds(kind->level, kind->resistances.at(*resistance), combat, random))) {
+            continue;
+        }
+        laySpell(index, hold);
+        held.push_back(index);
+    }
+    return held;
+}
+
+void World::burstOn(std::span<const std::size_t> monsters, std::uint16_t burst) {
+    const auto* here = monstersHere();
+    const auto* desc = m_maps->objects().byId(burst);
+    if (here == nullptr || desc == nullptr) {
+        return;
+    }
+    constexpr float kUp = 0.8f;
+    for (const auto index : monsters) {
+        if (index >= here->size()) {
+            continue;
+        }
+        const auto& monster = (*here)[index];
+        m_missiles.push_back(
+            {.kind = desc->id,
+             .position = placeOf(monster) + Vec3(0.0f, 0.0f, kUp * static_cast<float>(monster.height)),
+             .ticks = desc->lifetime,
+             .burst = true});
+    }
+    ++m_missileChanges;
+}
+
 std::vector<World::MapMark> World::mapMarks(bool objects) const {
     std::vector<MapMark> marks;
     if (const auto* here = monstersHere()) {
@@ -1327,6 +1419,12 @@ void World::actMonsters(const rules::Movement& movement, float seconds) {
         isNear[i] = true;
         m_acts[i].woken = true;
     }
+    const auto now = static_cast<std::int64_t>(m_clock.ticks());
+    const auto slotOf = [this](std::string_view name) -> std::optional<std::size_t> {
+        const auto found = m_actRules.spellSlots.find(name);
+        return found != m_actRules.spellSlots.end() ? std::optional(found->second) : std::nullopt;
+    };
+    const auto charm = slotOf("charm");
     for (std::size_t i = 0; ticks > 0 && i < here->size(); ++i) {
         auto& monster = (*here)[i];
         auto& act = m_acts[i];
@@ -1337,6 +1435,27 @@ void World::actMonsters(const rules::Movement& movement, float seconds) {
             return m_poseLength(kind, pose);
         };
         const auto* kind = kindOf(monster);
+        // The spells on it end as the clock goes; charmed no more, it is as
+        // its kind is again (read from the exe).
+        for (std::size_t s = 0; s < monster.spells.size(); ++s) {
+            auto& spell = monster.spells.at(s);
+            if (spell.expires != 0 && spell.expires < now) {
+                spell = {};
+                if (charm == s && kind != nullptr) {
+                    monster.hostility = static_cast<std::uint8_t>(kind->hostility);
+                }
+                ++m_monsterChanges;
+            }
+        }
+        // Turned to stone or paralyzed, it does nothing at all (read from
+        // the exe: its time stands still).
+        if (spellOn(i, "stone") || spellOn(i, "paralyze")) {
+            continue;
+        }
+        // Charmed, it is peaceful (read from the exe).
+        if (charm && spellOn(i, "charm")) {
+            monster.hostility = 0;
+        }
         if (!isNear[i] || kind == nullptr || act.state == MonsterState::Dying ||
             act.state == MonsterState::Dead) {
             if (actAway(act, ticks, m_actRules, length, random)) {
@@ -1352,6 +1471,22 @@ void World::actMonsters(const rules::Movement& movement, float seconds) {
         act.recovery = std::max(0, act.recovery - ticks);
         const Vec3 at = placeOf(monster);
         const float distance = std::max(0.0f, glm::length(party - at) - static_cast<float>(monster.radius));
+        // Afraid, it runs from the party near it (read from the exe).
+        if (spellOn(i, "fear") && glm::length(party - at) < m_actRules.fearReach) {
+            if (act.state != MonsterState::Fleeing || act.ticks >= act.length) {
+                monster.yaw = wayTo(party, at);
+                act = {.state = MonsterState::Fleeing,
+                       .ticks = 0,
+                       .length = m_actRules.fearFlee,
+                       .woken = true,
+                       .recovery = act.recovery};
+            }
+            continue;
+        }
+        // Slowed, it recovers twice as long (read from the exe) and walks at
+        // half its speed (its description); feebleminded, it casts nothing.
+        const bool slow = spellOn(i, "slow");
+        const float speed = static_cast<float>(kind->speed) * (slow ? 0.5f : 1.0f);
         const bool ready =
             monster.hostility == m_actRules.hostile && readyToStrike(act, distance, m_actRules);
         monster.hostility = angered(monster.hostility, distance, m_actRules);
@@ -1363,7 +1498,8 @@ void World::actMonsters(const rules::Movement& movement, float seconds) {
             launch(i, act.state, movement);
         }
         if (monster.hostility == m_actRules.hostile && distance < m_actRules.attackReach) {
-            const auto attack = chooseAttack(kind->spellPercent, kind->secondAttackPercent, random);
+            const auto attack = chooseAttack(spellOn(i, "feeblemind") ? 0 : kind->spellPercent,
+                                             kind->secondAttackPercent, random);
             // A spell is cast from afar, even one that flies nothing.
             const bool ranged = attack == Attack::Spell
                                     ? !kind->spell.empty()
@@ -1372,8 +1508,8 @@ void World::actMonsters(const rules::Movement& movement, float seconds) {
                           .distance = distance,
                           .seen = m_collider.clear(at + Vec3(0.0f, 0.0f, kEyeLift),
                                                    party + Vec3(0.0f, 0.0f, kEyeLift))};
-            const Fighter fighter{.speed = static_cast<float>(kind->speed),
-                                  .recovery = kind->recovery,
+            const Fighter fighter{.speed = speed,
+                                  .recovery = kind->recovery * (slow ? 2 : 1),
                                   .ranged = ranged,
                                   .strike =
                                       m_poseLength(monster.kind, ranged ? data::MonsterPose::RangedAttack
@@ -1387,8 +1523,7 @@ void World::actMonsters(const rules::Movement& movement, float seconds) {
         const Vec2 toStart{static_cast<float>(monster.startPosition[0]) - at.x,
                            static_cast<float>(monster.startPosition[1]) - at.y};
         const float radius = m_actRules.wanderRadius[moveOf(kind->move)];
-        if (const auto way =
-                wander(act, toStart, radius, static_cast<float>(kind->speed), m_actRules, random)) {
+        if (const auto way = wander(act, toStart, radius, speed, m_actRules, random)) {
             monster.yaw = static_cast<std::uint16_t>(*way);
         }
     }
@@ -1461,8 +1596,35 @@ World::Blow World::blowAt(std::size_t index, std::size_t striker, const Strike& 
         return blow;
     }
     blow.hit = true;
+    // A spell's hold on it, by its resistance (read from the exe).
+    const auto holds = [&] {
+        return strike.resistance && *strike.resistance < kind->resistances.size() &&
+               rules::spellHolds(kind->level, kind->resistances.at(*strike.resistance), combat, random);
+    };
+    if (strike.hold && holds()) {
+        laySpell(index, *strike.hold);
+    }
+    if (strike.slayPercent > 0 && std::cmp_less(roll(kHundred), strike.slayPercent) && holds()) {
+        // Slain, no experience given (read from the exe).
+        monster.hitPoints = 0;
+        blow.killed = true;
+        act = {.state = MonsterState::Dying,
+               .ticks = 0,
+               .length = m_poseLength ? m_poseLength(monster.kind, data::MonsterPose::Dying) : 0,
+               .woken = true,
+               .recovery = 0};
+        ++m_monsterChanges;
+        setMovers();
+        return blow;
+    }
+    if (strike.stunRecovery > 0 && holds()) {
+        act.recovery +=
+            static_cast<std::int32_t>(static_cast<float>(strike.stunRecovery) * m_actRules.recoveryScale);
+    }
     const int rolled = strike.damage ? strike.damage(random, monster.hitPoints) : 0;
-    blow.damage = !strike.resistance || *strike.resistance >= kind->resistances.size()
+    // Turned to stone, it takes no harm (read from the exe).
+    blow.damage = spellOn(index, "stone") ? 0
+                  : !strike.resistance || *strike.resistance >= kind->resistances.size()
                       ? rolled
                       : resisted(rolled, kind->resistances.at(*strike.resistance), combat, random);
     monster.hitPoints = static_cast<std::int16_t>(monster.hitPoints - blow.damage);
@@ -1483,8 +1645,14 @@ World::Blow World::blowAt(std::size_t index, std::size_t striker, const Strike& 
     if (blow.damage == 0) {
         return blow;
     }
-    // Hurt: hostile, and it flinches facing the party unless it is attacking.
+    // Hurt: hostile, charmed and afraid no more (read from the exe), and it
+    // flinches facing the party unless it is attacking.
     monster.hostility = m_actRules.hostile;
+    for (const auto* broken : {"charm", "fear"}) {
+        if (const auto slot = m_actRules.spellSlots.find(broken); slot != m_actRules.spellSlots.end()) {
+            monster.spells.at(slot->second) = {};
+        }
+    }
     if (act.state != MonsterState::Stunned && act.state != MonsterState::MeleeAttack &&
         act.state != MonsterState::RangedAttack && act.state != MonsterState::SecondShot &&
         act.state != MonsterState::Casting) {
@@ -2073,7 +2241,11 @@ void World::moveMonsters(const rules::Movement& movement, float seconds, float p
         if (monsterGone(i) || kind == nullptr) {
             continue;
         }
-        const float speed = game::pace(act, static_cast<float>(kind->speed) * paceFactor, m_actRules);
+        const float halved = spellOn(i, "slow") ? 0.5f : 1.0f; // its description
+        const float speed =
+            spellOn(i, "stone") || spellOn(i, "paralyze")
+                ? 0.0f
+                : game::pace(act, static_cast<float>(kind->speed) * paceFactor * halved, m_actRules);
         if (speed <= 0.0f) {
             // Standing in the air, it falls by its weight onto what is
             // under it: one that does not fly (left up on an edge it rode),
@@ -4943,6 +5115,10 @@ void World::moveInTurn(std::size_t index) {
     const auto* kind = kindOf(monster);
     const auto random = [this](std::size_t count) { return roll(count); };
     const auto foe = foeOf(index);
+    // Turned to stone or paralyzed, it does nothing (read from the exe).
+    if (spellOn(index, "stone") || spellOn(index, "paralyze")) {
+        return;
+    }
     monster.hostility = angered(monster.hostility, foe.distance, m_actRules);
     std::optional<int> way;
     if (kind == nullptr) {

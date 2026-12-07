@@ -3563,6 +3563,35 @@ TEST_CASE("World::mapMarks marks the monsters the party has been near, as Wizard
     CHECK(far.world.mapMarks(true).empty());
 }
 
+TEST_CASE("World: a monster paralyzed stands still, charmed is peaceful till the spell ends") {
+    WanderingWorld w({1000, 0, 0}, 4);
+    REQUIRE(w.world.step({}, kMovement, 1.0f / 128.0f).ok());
+    const std::array<std::size_t, 1> one{0};
+    const mm6r::rules::CombatRules combat;
+    // Paralyzed for 10 seconds of game time (no resistance roll).
+    const auto paralyze = w.world.monsterActRules().spellSlots.at("paralyze");
+    const auto ticks = static_cast<std::int64_t>(10 * mm6r::game::GameClock::kTicksPerMinute / 60);
+    REQUIRE(w.world.layOn(one, {.slot = paralyze, .ticks = ticks}, std::nullopt, combat).size() == 1);
+    CHECK(w.world.spellOn(0, "paralyze"));
+    const Vec3 held = placeOf(w.world.monsters()[0]);
+    for (int i = 0; i < 128; ++i) {
+        REQUIRE(w.world.step({}, kMovement, 1.0f / 128.0f).ok());
+    }
+    CHECK(placeOf(w.world.monsters()[0]) == held);
+    w.world.clock().setTicks(w.world.clock().ticks() + static_cast<std::uint64_t>(2 * ticks));
+    REQUIRE(w.world.step({}, kMovement, 1.0f / 128.0f).ok());
+    CHECK_FALSE(w.world.spellOn(0, "paralyze"));
+    // Charmed: peaceful while it lasts, its kind's hostility again after.
+    const auto charm = w.world.monsterActRules().spellSlots.at("charm");
+    REQUIRE(w.world.layOn(one, {.slot = charm, .ticks = ticks}, std::nullopt, combat).size() == 1);
+    REQUIRE(w.world.step({}, kMovement, 1.0f / 128.0f).ok());
+    CHECK(w.world.monsters()[0].hostility == 0);
+    w.world.clock().setTicks(w.world.clock().ticks() + static_cast<std::uint64_t>(2 * ticks));
+    REQUIRE(w.world.step({}, kMovement, 1.0f / 128.0f).ok());
+    CHECK_FALSE(w.world.spellOn(0, "charm"));
+    CHECK(w.world.monsters()[0].hostility == 4);
+}
+
 TEST_CASE("World leaves a monster far from the party standing and fidgeting where it is") {
     WanderingWorld w({10000, 0, 0}, 0);
     const Vec3 start = placeOf(w.world.monsters()[0]);
