@@ -4587,7 +4587,9 @@ Result<bool> World::crossEdge() {
     held.x = std::clamp(held.x, -m_travel.edge, m_travel.edge);
     held.y = std::clamp(held.y, -m_travel.edge, m_travel.edge);
     const auto neighbour = neighbourMap(m_file, *step);
-    if (!neighbour || overWater(map->geometry, m_maps->tiles(), held)) {
+    // Over water and in flight there is no way on (read from the exe: in the
+    // air its Yes keeps the party at the edge; the user's rule: not asked).
+    if (!neighbour || m_body.flying || overWater(map->geometry, m_maps->tiles(), held)) {
         m_body.placement.position = held;
         return false;
     }

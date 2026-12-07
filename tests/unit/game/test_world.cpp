@@ -2221,6 +2221,27 @@ TEST_CASE("World keeps its state when a map fails to load") {
     CHECK(world.party().position.x == doctest::Approx(5.0f));
 }
 
+TEST_CASE("World::crossEdge holds a flying party at the edge, as over water") {
+    const FakeMaps maps;
+    World world(maps, kTravel);
+    REQUIRE(world.enter("oute3.odm", {.position = {0.0f, 0.0f, 160.0f}, .yaw = 3.0f}).ok());
+    mm6r::rules::Movement movement;
+    movement.speed = 384.0f;
+    movement.flyCeiling = 3000.0f;
+    movement.flyRunFactor = 4.0f;
+    REQUIRE(world.step({.fly = true, .rise = 1.0f}, movement, 0.1f).ok());
+    REQUIRE(world.body().flying);
+    // West of New Sorpigal: in the air the way is not offered (read from the exe:
+    // it does not go), and the party stays at the edge.
+    world.placeParty({.position = {-22600.0f, 700.0f, 500.0f}, .yaw = 3.0f});
+    const auto crossed = world.crossEdge();
+    REQUIRE(crossed.ok());
+    CHECK_FALSE(crossed.value());
+    CHECK_FALSE(world.leaving());
+    CHECK(world.mapFile() == "oute3.odm");
+    CHECK(world.party().position.x == doctest::Approx(-22528.0f));
+}
+
 TEST_CASE("World::crossEdge moves the party to the neighbouring map") {
     const FakeMaps maps;
     World world(maps, kTravel);
