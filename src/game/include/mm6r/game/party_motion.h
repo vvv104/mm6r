@@ -40,8 +40,13 @@ struct Surroundings {
 // itself or, walking, the edge of water (a jump gets it onto water, and once
 // there it walks on), jumps from the ground and bumps its head on ceilings,
 // falls when the ground drops away faster than a 45-degree slope, lands.
-// Returns how far it fell from its highest, landing this step; 0 if it did
-// not land.
+// With `input.fly` it flies (08-gameplay-systems.md): rising or sinking at
+// the movement's fly speed, by `rise` or by the jump pressed again in the
+// air, it is in flight and keeps its height, no higher than the ceiling of
+// flight; with `pitch` it goes forward the way the view looks; `land` or Fly
+// gone ends the flight, and it falls; meeting the ground it lands. Returns
+// how far it fell from its highest, landing this step; 0 if it did not land
+// or `softLanding` was set.
 float stepParty(PartyBody& body, const MotionInput& input, const rules::Movement& movement, float seconds,
                 const Surroundings& around);
 

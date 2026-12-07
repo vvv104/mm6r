@@ -66,6 +66,15 @@ struct MotionInput {
     float turn = 0.0f;
     bool jump = false;
     bool run = false; // forward and turning faster (rules::Movement::runFactor)
+    // Flight (08-gameplay-systems.md): whether the party may fly (Fly on it,
+    // its caster with spell points or none needed, outdoors); up (+1) or
+    // down (the exe's PageUp and Insert); down to the ground at once (the
+    // exe's Home); and, in free look, how far up the view looks (radians),
+    // flying forward that way (the user's design).
+    bool fly = false;
+    float rise = 0.0f;
+    bool land = false;
+    std::optional<float> pitch;
 };
 
 // The party as a moving body: where it stands and how it is falling.
@@ -74,6 +83,13 @@ struct PartyBody {
     float verticalSpeed = 0.0f; // units per second, up positive
     bool onGround = true;
     float highest = 0.0f; // the highest it has been since it left the ground
+    // In flight: no gravity, it keeps its height (the exe's flag).
+    bool flying = false;
+    // The jump let go of since the party left the ground: pressed again in
+    // the air with Fly on, it rises (the user's design).
+    bool jumpFreed = false;
+    // Landing hurts no one (let down by the land key: the exe's).
+    bool softLanding = false;
 };
 
 // What one step of the world changed.

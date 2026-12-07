@@ -43,6 +43,8 @@ mm6r::rules::Movement movement() {
             .fallHeight = 512.0f,
             .fallDamagePercent = 10.0f,
             .steepestClimb = 0.7853982f,
+            .flySpeed = 768.0f,
+            .flyCeiling = 3000.0f,
             .runsAllWays = false,
             .followsSlopesDown = true};
 }
@@ -513,4 +515,103 @@ TEST_CASE("onTerrain: on the ground, not on a model above it") {
     CHECK(mm6r::game::onTerrain(map, {0.0f, 0.0f, 0.0f}));
     CHECK(mm6r::game::onTerrain(map, {0.0f, 0.0f, 16.0f}));
     CHECK_FALSE(mm6r::game::onTerrain(map, {0.0f, 0.0f, 100.0f})); // on a bridge
+}
+
+TEST_CASE("stepParty flies: a jump, the jump again in the air, and it keeps its height") {
+    PartyBody body;
+    // On the ground the jump is a jump, Fly or not.
+    stepParty(body, {.jump = true, .fly = true}, movement(), 0.01f, flat(0.0f));
+    CHECK_FALSE(body.onGround);
+    CHECK_FALSE(body.flying);
+    // Held on, it does not lift the party: only pressed again.
+    stepParty(body, {.jump = true, .fly = true}, movement(), 0.01f, flat(0.0f));
+    CHECK_FALSE(body.flying);
+    stepParty(body, {.fly = true}, movement(), 0.01f, flat(0.0f));
+    const float before = body.placement.position.z;
+    stepParty(body, {.jump = true, .fly = true}, movement(), 0.1f, flat(0.0f));
+    CHECK(body.flying);
+    CHECK(body.placement.position.z == doctest::Approx(before + 76.8f));
+    // Let go of, it hangs where it is.
+    const float high = body.placement.position.z;
+    for (int i = 0; i < 50; ++i) {
+        stepParty(body, {.fly = true}, movement(), 0.02f, flat(0.0f));
+    }
+    CHECK(body.placement.position.z == doctest::Approx(high));
+    // Without Fly the jump in the air does nothing.
+    PartyBody plain;
+    stepParty(plain, {.jump = true}, movement(), 0.01f, flat(0.0f));
+    stepParty(plain, {}, movement(), 0.01f, flat(0.0f));
+    stepParty(plain, {.jump = true}, movement(), 0.01f, flat(0.0f));
+    CHECK_FALSE(plain.flying);
+}
+
+TEST_CASE("stepParty flies up from the ground, no higher than the ceiling of flight, and down to land") {
+    PartyBody body;
+    stepParty(body, {.fly = true, .rise = 1.0f}, movement(), 1.0f, flat(0.0f));
+    CHECK(body.flying);
+    CHECK_FALSE(body.onGround);
+    CHECK(body.placement.position.z == doctest::Approx(768.0f));
+    for (int i = 0; i < 10; ++i) {
+        stepParty(body, {.fly = true, .rise = 1.0f}, movement(), 1.0f, flat(0.0f));
+    }
+    CHECK(body.placement.position.z == doctest::Approx(3000.0f));
+    // Down onto the ground: it lands, hurting no one.
+    float fell = 0.0f;
+    for (int i = 0; i < 10 && !body.onGround; ++i) {
+        fell = stepParty(body, {.fly = true, .rise = -1.0f}, movement(), 0.5f, flat(100.0f));
+    }
+    CHECK(body.onGround);
+    CHECK_FALSE(body.flying);
+    CHECK(body.placement.position.z == doctest::Approx(100.0f));
+    CHECK(fell == 0.0f);
+    // Down on the ground it stays.
+    stepParty(body, {.fly = true, .rise = -1.0f}, movement(), 0.5f, flat(100.0f));
+    CHECK(body.placement.position.z == doctest::Approx(100.0f));
+    CHECK(body.onGround);
+}
+
+TEST_CASE("stepParty: the land key and Fly gone end the flight, and it falls") {
+    PartyBody body;
+    stepParty(body, {.fly = true, .rise = 1.0f}, movement(), 1.0f, flat(0.0f));
+    // Let down by the land key it falls and lands unhurt.
+    stepParty(body, {.fly = true, .land = true}, movement(), 0.01f, flat(0.0f));
+    CHECK_FALSE(body.flying);
+    float fell = 0.0f;
+    for (int i = 0; i < 500 && !body.onGround; ++i) {
+        fell = stepParty(body, {.fly = true}, movement(), 0.01f, flat(0.0f));
+    }
+    CHECK(body.onGround);
+    CHECK(fell == 0.0f);
+    // Fly gone (its time, its caster's spell points) it falls, and the fall counts.
+    stepParty(body, {.fly = true, .rise = 1.0f}, movement(), 1.0f, flat(0.0f));
+    stepParty(body, {}, movement(), 0.01f, flat(0.0f));
+    CHECK_FALSE(body.flying);
+    for (int i = 0; i < 500 && !body.onGround; ++i) {
+        fell = stepParty(body, {}, movement(), 0.01f, flat(0.0f));
+    }
+    CHECK(body.onGround);
+    CHECK(fell == doctest::Approx(768.0f).epsilon(0.02));
+}
+
+TEST_CASE("stepParty in free look flies forward the way the view looks") {
+    PartyBody body;
+    stepParty(body, {.fly = true, .rise = 1.0f}, movement(), 1.0f, flat(0.0f));
+    const Vec3 from = body.placement.position;
+    // Looking 30 degrees up, ahead: along the view at the walking speed.
+    stepParty(body, {.forward = 1.0f, .fly = true, .pitch = kPi / 6.0f}, movement(), 0.5f, flat(0.0f));
+    CHECK(body.placement.position.x - from.x == doctest::Approx(400.0f * std::cos(kPi / 6.0f)));
+    CHECK(body.placement.position.z - from.z == doctest::Approx(400.0f * std::sin(kPi / 6.0f)));
+    // Back, the other way; down into the ground it lands.
+    const Vec3 at = body.placement.position;
+    stepParty(body, {.forward = -1.0f, .fly = true, .pitch = kPi / 6.0f}, movement(), 0.5f, flat(0.0f));
+    CHECK(body.placement.position.z - at.z == doctest::Approx(-400.0f * std::sin(kPi / 6.0f)));
+    for (int i = 0; i < 50 && !body.onGround; ++i) {
+        stepParty(body, {.forward = 1.0f, .fly = true, .pitch = -kPi / 3.0f}, movement(), 0.1f, flat(0.0f));
+    }
+    CHECK(body.onGround);
+    CHECK_FALSE(body.flying);
+    // On the ground the view does not lift it.
+    stepParty(body, {.forward = 1.0f, .fly = true, .pitch = kPi / 3.0f}, movement(), 0.1f, flat(0.0f));
+    CHECK(body.onGround);
+    CHECK(body.placement.position.z == doctest::Approx(0.0f));
 }

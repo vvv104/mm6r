@@ -77,6 +77,21 @@ Result<Movement> parseMovement(std::string_view json, std::string_view source) {
         result.lookStep = step->get<float>() * radian;
         result.lookMost = most->get<float>() * radian;
     }
+    {
+        const auto speed = movement->find("flySpeed");
+        const auto ceiling = movement->find("flyCeiling");
+        if ((speed == movement->end()) != (ceiling == movement->end())) {
+            return makeError("flySpeed and flyCeiling go together", std::format("{}: movement", source));
+        }
+        if (speed != movement->end()) {
+            if (!speed->is_number() || speed->get<double>() <= 0.0 || !ceiling->is_number()) {
+                return makeError("a positive flySpeed and a flyCeiling are required",
+                                 std::format("{}: movement", source));
+            }
+            result.flySpeed = speed->get<float>();
+            result.flyCeiling = ceiling->get<float>();
+        }
+    }
     if (steepestClimbDegrees >= 90.0f) {
         return makeError("below 90 degrees is required",
                          std::format("{}: movement.steepestClimbDegrees", source));

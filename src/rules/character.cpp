@@ -692,6 +692,37 @@ void partyBuffBonuses(const CharacterRules& rules, const Buffs& buffs, PartyBonu
     }
 }
 
+bool casterKeepsUp(const Buff& buff, std::span<const Character> party) {
+    if (!buff.active()) {
+        return false;
+    }
+    if (buff.free) {
+        return true;
+    }
+    const auto caster = static_cast<std::size_t>(buff.caster - 1);
+    return buff.caster > 0 && caster < party.size() && party[caster].spellPoints > 0;
+}
+
+bool drainBuff(const Buff& buff, std::span<Character> party, std::int64_t from, std::int64_t to,
+               int everyMinutes, std::int64_t ticksPerMinute) {
+    if (!buff.active() || buff.free || everyMinutes <= 0 || ticksPerMinute <= 0 || to <= from) {
+        return true;
+    }
+    const std::int64_t every = everyMinutes * ticksPerMinute;
+    const auto taken = static_cast<int>((to / every) - (from / every));
+    const auto caster = static_cast<std::size_t>(buff.caster - 1);
+    if (taken == 0 || buff.caster <= 0 || caster >= party.size()) {
+        return true;
+    }
+    auto& points = party[caster].spellPoints;
+    points -= taken;
+    if (points < 0) {
+        points = 0;
+        return false;
+    }
+    return true;
+}
+
 void expireBuffs(const CharacterRules& rules, std::span<Character> party, Buffs& partyBuffs,
                  std::int64_t now) {
     const auto haste = rules.buffs.slot("haste");

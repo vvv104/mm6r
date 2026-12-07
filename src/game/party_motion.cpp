@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <utility>
 
 namespace mm6r::game {
 
@@ -17,6 +18,31 @@ float stepParty(PartyBody& body, const MotionInput& input, const rules::Movement
     // (read from the exe; turning by the time, not by the frame as there).
     const float running = input.run ? movement.runFactor : 1.0f;
     at.yaw += std::clamp(input.turn, -1.0f, 1.0f) * movement.turnRate * running * seconds;
+
+    // Flight: Fly gone or the land key ends it; the land key lets the party
+    // down unhurt (the exe's). Up from anywhere or down in the air by the
+    // keys, or by the jump pressed again in the air, it flies (the user's
+    // design over the exe's keys).
+    const bool canFly = input.fly && movement.flySpeed > 0.0f;
+    if (!canFly || input.land) {
+        body.softLanding = body.softLanding || (body.flying && input.land);
+        body.flying = false;
+    }
+    if (body.onGround) {
+        body.jumpFreed = false;
+        body.softLanding = false;
+    } else if (!input.jump) {
+        body.jumpFreed = true;
+    }
+    float rise = canFly && !input.land ? std::clamp(input.rise, -1.0f, 1.0f) : 0.0f;
+    if (canFly && !input.land && !body.onGround && input.jump && body.jumpFreed) {
+        rise = 1.0f;
+    }
+    if (rise > 0.0f || (rise < 0.0f && !body.onGround)) {
+        body.flying = true;
+        body.onGround = false;
+        body.verticalSpeed = 0.0f;
+    }
 
     // Forward along the yaw, right a quarter turn clockwise of it; each key
     // adds its own (the exe's: no less fast diagonally).
@@ -33,8 +59,11 @@ float stepParty(PartyBody& body, const MotionInput& input, const rules::Movement
     const float sideGait = movement.runsAllWays ? gait : 1.0f;
     const float aheadSpeed = forward > 0.0f ? forward * movement.speed * gait
                                             : forward * movement.speed * movement.backFactor * sideGait;
-    Vec2 velocity =
-        (ahead * aheadSpeed) + (right * (strafe * movement.speed * movement.strafeFactor * sideGait));
+    // In flight in free look forward goes the way the view looks (the user's
+    // design).
+    const float pitch = body.flying && input.pitch ? *input.pitch : 0.0f;
+    Vec2 velocity = (ahead * (aheadSpeed * std::cos(pitch))) +
+                    (right * (strafe * movement.speed * movement.strafeFactor * sideGait));
     if (body.onGround) {
         body.highest = from.z;
     }
@@ -108,6 +137,31 @@ float stepParty(PartyBody& body, const MotionInput& input, const rules::Movement
     }
     const float moved = std::hypot(at.position.x - from.x, at.position.y - from.y);
 
+    // In flight there is no gravity: the party keeps its height but as it is
+    // flown up or down, no higher than the ceiling of flight (the exe's), and
+    // lands on the ground it meets, unhurt.
+    if (body.flying) {
+        body.verticalSpeed = 0.0f;
+        float z = from.z + (((rise * movement.flySpeed) + (aheadSpeed * std::sin(pitch))) * seconds);
+        if (z > from.z) {
+            z = std::min(z, std::max(from.z, movement.flyCeiling));
+            if (around.ceiling) {
+                if (const auto ceiling = around.ceiling(from); ceiling && z + movement.height > *ceiling) {
+                    z = std::max(from.z, *ceiling - movement.height); // the head meets it
+                }
+            }
+        }
+        at.position.z = z;
+        if (floor && at.position.z <= floor->height) {
+            at.position.z = floor->height;
+            body.flying = false;
+            body.onGround = true;
+            body.softLanding = false;
+        }
+        body.highest = at.position.z;
+        return 0.0f;
+    }
+
     if (body.onGround) {
         if (input.jump && !sliding) { // no jump from a steep slope (the exe's)
             body.onGround = false;
@@ -166,7 +220,7 @@ float stepParty(PartyBody& body, const MotionInput& input, const rules::Movement
         body.onGround = true;
         const float fell = body.highest - floor->height;
         body.highest = floor->height;
-        return std::max(fell, 0.0f);
+        return std::exchange(body.softLanding, false) ? 0.0f : std::max(fell, 0.0f);
     }
     return 0.0f;
 }

@@ -11,7 +11,8 @@
     "stepHeight": 32,
     "ceilingGive": 31,
     "steepRise": 512,
-    "reach": 512, "angleUnits": 2048, "lookStep": 25, "lookMost": 128, "fallHeight": 512, "fallDamagePercent": 10, "steepestClimbDegrees": 50, "runsAllWays": false, "followsSlopesDown": false
+    "reach": 512, "angleUnits": 2048, "lookStep": 25, "lookMost": 128, "fallHeight": 512, "fallDamagePercent": 10, "steepestClimbDegrees": 50,
+    "flySpeed": 768, "flyCeiling": 3000, "runsAllWays": false, "followsSlopesDown": false
   },
   "travel": {
     "edge": 22528,
@@ -371,6 +372,7 @@
             "partyPictures": {"featherFall": "i1_fall", "fire": "i2_fire", "electricity": "i3_ltng", "cold": "i4_cold",
                               "poison": "i5_poisn", "magic": "i6_magic", "wizardEye": "wizeye", "fly": "fly1",
                               "waterWalk": "WATWALK1", "guardianAngel": "guardang"},
+            "drains": {"fly": 5, "waterWalk": 20},
             "onMarble": {"featherFall": 34, "fire": 80, "electricity": 34, "cold": 34, "poison": 34, "magic": 34,
                          "wizardEye": 34},
             "characterList": [[440, ["damage"]], [441, ["haste"]], [442, ["armorClass"]], [443, ["attack"]],

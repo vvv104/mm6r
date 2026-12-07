@@ -5,6 +5,7 @@
 #include <filesystem>
 #include <numbers>
 #include <ostream>
+#include <string>
 
 using mm6r::rules::loadMovement;
 using mm6r::rules::parseMovement;
@@ -33,6 +34,23 @@ TEST_CASE("parseMovement reads the movement of a rules file") {
     CHECK_FALSE(movement.value().followsSlopesDown);
     CHECK(movement.value().reach == doctest::Approx(300.0f));
     CHECK(movement.value().lookStep == doctest::Approx(0.0f)); // none in the file
+    CHECK(movement.value().flySpeed == doctest::Approx(0.0f)); // no flight
+}
+
+TEST_CASE("parseMovement reads the speed and the ceiling of flight, together") {
+    const char* common = R"("speed": 700, "runFactor": 2, "backFactor": 1, "strafeFactor": 0.5,
+        "turnRateDegrees": 90, "eyeHeight": 150, "gravity": 1000, "jumpSpeed": 400, "radius": 30, "height": 180,
+        "stepHeight": 20, "ceilingGive": 31, "steepRise": 512, "reach": 300, "fallHeight": 512,
+        "fallDamagePercent": 10, "steepestClimbDegrees": 60, "runsAllWays": true, "followsSlopesDown": false)";
+    const auto both = parseMovement(
+        std::string(R"({"movement": {)") + common + R"(, "flySpeed": 768, "flyCeiling": 3000}})", "a.json");
+    REQUIRE(both.ok());
+    CHECK(both.value().flySpeed == doctest::Approx(768.0f));
+    CHECK(both.value().flyCeiling == doctest::Approx(3000.0f));
+    const auto one =
+        parseMovement(std::string(R"({"movement": {)") + common + R"(, "flySpeed": 768}})", "b.json");
+    REQUIRE_FALSE(one.ok());
+    CHECK(one.error().context == "b.json: movement");
 }
 
 TEST_CASE("parseMovement names what is wrong") {

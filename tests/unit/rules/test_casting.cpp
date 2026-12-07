@@ -458,6 +458,10 @@ TEST_CASE("enchant: the spells on a character picked or all, and on the party, f
     REQUIRE(mm6r::rules::enchant(mm6.casting, 21, {.level = 2, .mastery = Mastery::Master}, 0, party,
                                  std::nullopt, partyBuffs, now, kPerMinute));
     CHECK(partyBuffs.at(buffs.slot("fly", true).value()).expires == now + (2 * 60 * kPerMinute));
+    // Each takes a spell point of its caster while used: Fly every 5 minutes,
+    // Water Walk 20 (their descriptions).
+    CHECK(buffs.drainMinutes.at("fly") == 5);
+    CHECK(buffs.drainMinutes.at("waterWalk") == 20);
 
     CHECK_FALSE(mm6r::rules::enchant(mm6.casting, 2, {.level = 3, .mastery = Mastery::Basic}, 0, party,
                                      std::nullopt, partyBuffs, now, kPerMinute));

@@ -311,3 +311,22 @@ TEST_CASE("Controls: the keys of the commands from JSON") {
     CHECK_FALSE(mm6r::app::parseControlKeys(R"({"freeLook": 5})", "controls.json"));
     CHECK_FALSE(mm6r::app::parseControlKeys("[", "controls.json"));
 }
+
+TEST_CASE("Controls: Page Up, Insert or the left Alt, and Home fly up, down and land") {
+    Controls controls;
+    controls.handle(key(Key::PageUp, true));
+    CHECK(controls.motion().rise == doctest::Approx(1.0f));
+    controls.handle(key(Key::PageUp, false));
+    controls.handle(key(Key::LeftAlt, true));
+    CHECK(controls.motion().rise == doctest::Approx(-1.0f));
+    controls.handle(key(Key::LeftAlt, false));
+    controls.handle(key(Key::Insert, true));
+    CHECK(controls.motion().rise == doctest::Approx(-1.0f));
+    controls.handle(key(Key::Insert, false));
+    CHECK(controls.motion().rise == doctest::Approx(0.0f));
+    CHECK_FALSE(controls.motion().land);
+    controls.handle(key(Key::Home, true));
+    CHECK(controls.motion().land);
+    CHECK(mm6r::platform::keyNamed("LeftAlt") == Key::LeftAlt);
+    CHECK(mm6r::platform::nameOf(Key::Insert) == "Insert");
+}

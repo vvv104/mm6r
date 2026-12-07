@@ -84,6 +84,8 @@ enum class Key {
     Equals,
     KeypadPlus,
     KeypadMinus,
+    Insert,
+    LeftAlt,
 };
 
 // Modifier keys held during a key event (bit set).

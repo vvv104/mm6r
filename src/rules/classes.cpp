@@ -473,6 +473,17 @@ Result<void> readBuffs(const nlohmann::json& root, std::string_view source, Char
             rules.buffs.onMarble.emplace(name, spread.get<int>());
         }
     }
+    if (const auto drains = entry->find("drains"); drains != entry->end()) {
+        if (!drains->is_object()) {
+            return makeError("an object is required", at + ".drains");
+        }
+        for (const auto& [name, minutes] : drains->items()) {
+            if (!minutes.is_number_integer() || minutes.get<int>() <= 0 || !rules.buffs.slot(name, true)) {
+                return makeError("a slot of the party and minutes above 0 are required", at + ".drains");
+            }
+            rules.buffs.drainMinutes.emplace(name, minutes.get<int>());
+        }
+    }
     if (const auto percent = entry->find("guardianPercent"); percent != entry->end()) {
         if (!percent->is_array() || percent->size() != 3 ||
             !std::ranges::all_of(*percent, [](const nlohmann::json& p) { return p.is_number_integer(); })) {

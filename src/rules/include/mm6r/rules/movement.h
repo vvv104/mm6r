@@ -48,6 +48,11 @@ struct Movement {
     // turn in the file: lookStep, lookMost); 0 when the file has none.
     float lookStep = 0.0f;
     float lookMost = 0.0f;
+    // Flight: up and down, units per second (the exe's 30 a frame, so by the
+    // machine; the user's speed), and the highest the party flies to (the
+    // exe's); 0 when the file has none: no flight.
+    float flySpeed = 0.0f;
+    float flyCeiling = 0.0f;
     bool runsAllWays = false;
     bool followsSlopesDown = false;
 };

@@ -179,6 +179,10 @@ struct BuffRules {
     // the spread of the colours of the marble there (core::clearGround; the
     // glow of the fire tints it).
     std::map<std::string, int, std::less<>> onMarble;
+    // The party's spells that take a spell point of their caster every so
+    // many minutes while used (the spells' descriptions; the exe takes one
+    // every 5 minutes of both): Fly in the air, Water Walk on water.
+    std::map<std::string, int, std::less<>> drainMinutes;
 
     // The index of the slot `name` of a character's spells, or with `party`
     // of the party's; nullopt if none.

@@ -888,13 +888,14 @@ void InGame::drawParty(IVec2 viewport) {
     }
     // The pictures of the spells on each face and on the party (read from the
     // exe): groups of dsft.bin, those of the party turning in real time.
-    const auto spellPicture = [this](std::string_view group, int marbleSpread = 0) -> std::string {
+    const auto spellPicture = [this](std::string_view group, int marbleSpread = 0,
+                                     bool still = false) -> std::string {
         const auto& frames = m_catalog->frames();
         const auto found = frames.findGroup(group);
         if (!found) {
             return {};
         }
-        const auto frame = assets::spriteImage(frames, *found, m_mapSeconds, 0);
+        const auto frame = assets::spriteImage(frames, *found, still ? 0.0f : m_mapSeconds, 0);
         auto name = std::format("spell:{}:{}", frame.sprite, frame.paletteId);
         m_partyPainter->provide(name, [this, frame, marbleSpread] {
             auto image = m_catalog->sprite(frame.sprite, frame.paletteId);
@@ -924,9 +925,10 @@ void InGame::drawParty(IVec2 viewport) {
         const auto slot = buffRules.slot(slotName, true);
         (*hud)[std::format("hud.buff.{}", slotName)] =
             slot && m_world.roster().buffs.at(*slot).active()
-                ? spellPicture(group, buffRules.onMarble.contains(slotName)
-                                          ? buffRules.onMarble.find(slotName)->second
-                                          : 0)
+                ? spellPicture(
+                      group,
+                      buffRules.onMarble.contains(slotName) ? buffRules.onMarble.find(slotName)->second : 0,
+                      slotName == "fly" && !m_world.body().flying)
                 : std::string();
     }
     // The gold's pile at the corner: the picture of the treasure the gold
@@ -6464,12 +6466,32 @@ core::Result<void> InGame::update(float seconds) {
         ~Timed() { into = std::chrono::duration<double>(std::chrono::steady_clock::now() - began).count(); }
     };
     std::optional<Timed> timed(std::in_place, m_lastStepsSeconds);
+    const auto& buffRules = m_characterRules.buffs;
+    const auto flySlot = buffRules.slot("fly", true);
     for (int i = 0; i < steps; ++i) {
         m_previous = m_world.party();
-        const auto stepped =
-            m_world.step(inside ? game::MotionInput{} : m_controls.motion(), m_movement, m_clock.seconds());
+        auto motion = inside ? game::MotionInput{} : m_controls.motion();
+        // Fly holds the party up outdoors while its caster has spell points
+        // (read from the exe); in free look it flies the way the view looks
+        // (the user's design).
+        auto& characters = m_world.roster().characters;
+        motion.fly = flySlot && m_world.outdoor() != nullptr &&
+                     rules::casterKeepsUp(m_world.roster().buffs.at(*flySlot), characters);
+        if (m_controls.freeLook()) {
+            motion.pitch = m_camera.pitch;
+        }
+        const auto before = static_cast<std::int64_t>(m_world.clock().ticks());
+        const auto stepped = m_world.step(motion, m_movement, m_clock.seconds());
         if (!stepped) {
             return stepped.error();
+        }
+        // Flying takes a spell point of Fly's caster every so many minutes
+        // (its description; the exe's 5); out of them, the party falls.
+        if (const auto every = buffRules.drainMinutes.find("fly");
+            flySlot && every != buffRules.drainMinutes.end() && m_world.body().flying) {
+            (void)rules::drainBuff(m_world.roster().buffs.at(*flySlot), characters, before,
+                                   static_cast<std::int64_t>(m_world.clock().ticks()), every->second,
+                                   static_cast<std::int64_t>(game::GameClock::kTicksPerMinute));
         }
         // The spells past their time end (read from the exe: as the clock goes).
         rules::expireBuffs(m_characterRules, m_world.roster().characters, m_world.roster().buffs,
@@ -6483,8 +6505,10 @@ core::Result<void> InGame::update(float seconds) {
         }
         // A fall from high enough hurts everyone: a part of their full HP
         // for each 256 units, a harm no resistance takes (read from the exe).
-        if (const float fell = stepped.value().fell; fell > m_movement.fallHeight) {
-            auto& characters = m_world.roster().characters;
+        // Feather Fall on the party: no fall hurts (read from the exe).
+        const auto featherFall = buffRules.slot("featherFall", true);
+        const bool feathered = featherFall && m_world.roster().buffs.at(*featherFall).active();
+        if (const float fell = stepped.value().fell; fell > m_movement.fallHeight && !feathered) {
             for (std::size_t n = 0; n < characters.size(); ++n) {
                 auto& character = characters.at(n);
                 const auto effects = rules::collectEffects(m_characterRules, m_maps->items(), character,

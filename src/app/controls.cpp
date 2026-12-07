@@ -118,6 +118,9 @@ core::Result<ControlKeys> parseControlKeys(std::string_view json, std::string_vi
              std::pair{"turnLeft", &keys.turnLeft},
              std::pair{"turnRight", &keys.turnRight},
              std::pair{"jump", &keys.jump},
+             std::pair{"flyUp", &keys.flyUp},
+             std::pair{"flyDown", &keys.flyDown},
+             std::pair{"land", &keys.land},
              std::pair{"walk", &keys.walk},
              std::pair{"trigger", &keys.trigger},
              std::pair{"yell", &keys.yell},
@@ -172,8 +175,8 @@ core::Result<ControlKeys> parseControlKeys(std::string_view json, std::string_vi
 }
 
 std::array<const Binding*, Controls::kHeld> Controls::heldBindings() const {
-    return {&m_keys.forward,  &m_keys.back,      &m_keys.strafeLeft, &m_keys.strafeRight,
-            &m_keys.turnLeft, &m_keys.turnRight, &m_keys.jump};
+    return {&m_keys.forward,   &m_keys.back, &m_keys.strafeLeft, &m_keys.strafeRight, &m_keys.turnLeft,
+            &m_keys.turnRight, &m_keys.jump, &m_keys.flyUp,      &m_keys.flyDown,     &m_keys.land};
 }
 
 bool Controls::repeats(const platform::Event& event) const {
@@ -253,7 +256,9 @@ game::MotionInput Controls::motion() const {
             .strafe = axis(held(StrafeRight), held(StrafeLeft)),
             .turn = axis(held(TurnLeft), held(TurnRight)),
             .jump = held(Jump),
-            .run = !m_walking};
+            .run = !m_walking,
+            .rise = axis(held(FlyUp), held(FlyDown)),
+            .land = held(Land)};
 }
 
 bool Controls::takeAction() {

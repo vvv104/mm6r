@@ -49,6 +49,13 @@ struct ControlKeys {
     Binding turnLeft = Binding::ofKeys({platform::Key::Q, platform::Key::Left});
     Binding turnRight = Binding::ofKeys({platform::Key::E, platform::Key::Right});
     Binding jump = Binding::ofKey(platform::Key::LeftShift);
+    // Flight (Fly on): up, down, and down to the ground at once (the exe's
+    // PageUp, Insert and Home); the left Alt down too, beside the walking
+    // keys as the jump (the user's design). The jump pressed again in the
+    // air rises too.
+    Binding flyUp = Binding::ofKey(platform::Key::PageUp);
+    Binding flyDown = Binding::ofKeys({platform::Key::Insert, platform::Key::LeftAlt});
+    Binding land = Binding::ofKey(platform::Key::Home);
     // Pressed: walking rather than running, and back (the user's design; the
     // exe walks or runs while Shift is held).
     Binding walk = Binding::ofKey(platform::Key::LeftCtrl);
@@ -111,8 +118,8 @@ struct ControlKeys {
 [[nodiscard]] core::Result<ControlKeys> parseControlKeys(std::string_view json, std::string_view source);
 
 // What the keys and the mouse ask of the party in the game (08-gameplay-
-// systems.md; the user's design): the held commands walk, strafe, turn and
-// jump. The free look key turns free look on and off (off at the start):
+// systems.md; the user's design): the held commands walk, strafe, turn,
+// jump and fly. The free look key turns free look on and off (off at the start):
 // while it is on the mouse turns the party and tilts the view; while it is
 // off the mouse moves the pointer and the view stays. Action (the only way
 // to act) and the casts are asked for on what is pointed at, in either mode.
@@ -185,7 +192,19 @@ public:
 
 private:
     // The held commands, in this order.
-    enum Held : std::size_t { Forward, Back, StrafeLeft, StrafeRight, TurnLeft, TurnRight, Jump, kHeld };
+    enum Held : std::size_t {
+        Forward,
+        Back,
+        StrafeLeft,
+        StrafeRight,
+        TurnLeft,
+        TurnRight,
+        Jump,
+        FlyUp,
+        FlyDown,
+        Land,
+        kHeld
+    };
     [[nodiscard]] std::array<const Binding*, kHeld> heldBindings() const;
     [[nodiscard]] bool held(Held command) const;
 

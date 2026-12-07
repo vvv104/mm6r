@@ -4746,6 +4746,7 @@ Result<StepResult> World::step(const MotionInput& input, const rules::Movement& 
         motion.forward = 0.0f;
         motion.strafe = 0.0f;
         motion.jump = false;
+        motion.rise = 0.0f;
     }
     const Vec3 from = m_body.placement.position;
     result.fell = stepParty(m_body, motion, movement, seconds, surroundingsOf(*this, movement));

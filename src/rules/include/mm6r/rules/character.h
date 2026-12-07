@@ -186,6 +186,17 @@ void partyBuffBonuses(const CharacterRules& rules, const Buffs& buffs, PartyBonu
 void expireBuffs(const CharacterRules& rules, std::span<Character> party, Buffs& partyBuffs,
                  std::int64_t now);
 
+// Whether the caster of `buff` (a spell on the party) can keep it up: one
+// given free, or a caster with spell points (read from the exe).
+[[nodiscard]] bool casterKeepsUp(const Buff& buff, std::span<const Character> party);
+
+// Takes a spell point from the caster of `buff` for each `everyMinutes` the
+// clock went past from `from` to `to` (ticks, `ticksPerMinute`), nothing of
+// one given free (read from the exe). Returns false when the caster ran out:
+// their points are then 0 (the exe's), and the spell is let go of.
+[[nodiscard]] bool drainBuff(const Buff& buff, std::span<Character> party, std::int64_t from, std::int64_t to,
+                             int everyMinutes, std::int64_t ticksPerMinute);
+
 // Whether haste is on `character`.
 [[nodiscard]] bool hasted(const CharacterRules& rules, const Character& character);
 

@@ -582,3 +582,27 @@ TEST_CASE("arrowsOf and shotRecovery: two arrows at Master, the bow's recovery, 
     learn(rules, c, "bow", 4, Mastery::Master);
     CHECK(mm6r::rules::arrowsOf(rules, combat, c) == 2);
 }
+
+TEST_CASE("drainBuff takes a spell point of the caster every so many minutes, none of a free one") {
+    std::array<Character, 4> party{};
+    party[1].spellPoints = 2;
+    constexpr std::int64_t kPerMinute = 256;
+    const mm6r::rules::Buff fly{.expires = 1'000'000, .power = 0, .mastery = 2, .caster = 2, .free = false};
+    CHECK(mm6r::rules::casterKeepsUp(fly, party));
+    // Within the same 5 minutes nothing; past the mark one.
+    CHECK(mm6r::rules::drainBuff(fly, party, 10, 4 * kPerMinute, 5, kPerMinute));
+    CHECK(party[1].spellPoints == 2);
+    CHECK(mm6r::rules::drainBuff(fly, party, 4 * kPerMinute, 6 * kPerMinute, 5, kPerMinute));
+    CHECK(party[1].spellPoints == 1);
+    CHECK(mm6r::rules::drainBuff(fly, party, 6 * kPerMinute, 11 * kPerMinute, 5, kPerMinute));
+    CHECK(party[1].spellPoints == 0);
+    CHECK_FALSE(mm6r::rules::casterKeepsUp(fly, party));
+    // Run out: 0, let go of.
+    CHECK_FALSE(mm6r::rules::drainBuff(fly, party, 11 * kPerMinute, 16 * kPerMinute, 5, kPerMinute));
+    CHECK(party[1].spellPoints == 0);
+    mm6r::rules::Buff free = fly;
+    free.free = true;
+    CHECK(mm6r::rules::casterKeepsUp(free, party));
+    CHECK(mm6r::rules::drainBuff(free, party, 0, 100 * kPerMinute, 5, kPerMinute));
+    CHECK_FALSE(mm6r::rules::casterKeepsUp(mm6r::rules::Buff{}, party));
+}
