@@ -470,3 +470,9 @@ TEST_CASE("enchant: the spells on a character picked or all, and on the party, f
     CHECK_FALSE(mm6r::rules::enchant(mm6.casting, 2, {.level = 3, .mastery = Mastery::Basic}, 0, party,
                                      std::nullopt, partyBuffs, now, kPerMinute));
 }
+
+TEST_CASE("casting: Jump throws the party up from the ground only (read from the exe)") {
+    const Mm6 mm6;
+    CHECK(mm6.casting.jumps.at(19) == doctest::Approx(1000.0f));
+    CHECK(mm6.casting.groundOnly.at(19) == 493);
+}

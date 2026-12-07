@@ -120,6 +120,13 @@ struct CastingRules {
     // shown elsewhere, nothing spent (read from the exe).
     std::map<int, int> outdoorsOnly;
     std::map<int, int> indoorsOnly;
+    // The spells cast only from the ground, the text shown in the air,
+    // nothing spent (read from the exe: Jump).
+    std::map<int, int> groundOnly;
+    // The spells that throw the party up at so many units a second, the fall
+    // hurting no one (read from the exe: Jump, 1000; its description: no
+    // falling damage).
+    std::map<int, float> jumps;
     // The spells that rain objects (read from the exe: Meteor Shower,
     // Starburst): how many at Normal, Expert and Master onto the target's
     // feet, or `showerAhead` ahead of the party at its height; each starts

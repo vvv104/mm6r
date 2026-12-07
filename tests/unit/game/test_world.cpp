@@ -2221,6 +2221,29 @@ TEST_CASE("World keeps its state when a map fails to load") {
     CHECK(world.party().position.x == doctest::Approx(5.0f));
 }
 
+TEST_CASE("World::leap throws the party up, its landing hurting no one (Jump)") {
+    const FakeMaps maps;
+    World world(maps, kTravel);
+    REQUIRE(world.enter("oute3.odm", {.position = {0.0f, 0.0f, 160.0f}, .yaw = 3.0f}).ok());
+    mm6r::rules::Movement movement;
+    movement.gravity = 640.0f;
+    REQUIRE(world.step({}, movement, 0.1f).ok());
+    const float ground = world.party().position.z;
+    world.leap(1000.0f);
+    CHECK(world.airborne());
+    float highest = ground;
+    float fell = -1.0f;
+    for (int i = 0; i < 400 && world.airborne(); ++i) {
+        const auto stepped = world.step({}, movement, 0.01f);
+        REQUIRE(stepped.ok());
+        highest = std::max(highest, world.party().position.z);
+        fell = stepped.value().fell;
+    }
+    CHECK_FALSE(world.airborne());
+    CHECK(highest - ground == doctest::Approx(1000.0f * 1000.0f / (2.0f * 640.0f)).epsilon(0.02));
+    CHECK(fell == doctest::Approx(0.0f)); // no fall
+}
+
 TEST_CASE("World::crossEdge holds a flying party at the edge, as over water") {
     const FakeMaps maps;
     World world(maps, kTravel);

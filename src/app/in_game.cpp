@@ -3760,7 +3760,8 @@ bool InGame::castSpell(int spell, std::optional<std::size_t> target) {
                          !m_casting.areas.contains(spell) && !m_casting.showers.contains(spell) &&
                          !m_casting.lobs.contains(spell) && !m_casting.heals.contains(spell) &&
                          !m_casting.cures.contains(spell) && !m_casting.shared.contains(spell) &&
-                         !m_casting.enchantments.contains(spell) && !m_casting.together.contains(spell))) {
+                         !m_casting.enchantments.contains(spell) && !m_casting.together.contains(spell) &&
+                         !m_casting.jumps.contains(spell))) {
         return false;
     }
     auto& characters = m_world.roster().characters;
@@ -3774,8 +3775,16 @@ bool InGame::castSpell(int spell, std::optional<std::size_t> target) {
     }
     // Cast where it may not be: its text, nothing spent (read from the exe).
     const auto& elsewhere = m_world.indoor() != nullptr ? m_casting.outdoorsOnly : m_casting.indoorsOnly;
+    // So is one cast only from the ground in the air (read from the exe).
+    std::optional<int> refused;
     if (const auto text = elsewhere.find(spell); text != elsewhere.end()) {
-        m_message = std::string(m_maps->text().at(static_cast<std::size_t>(text->second)));
+        refused = text->second;
+    } else if (const auto air = m_casting.groundOnly.find(spell);
+               air != m_casting.groundOnly.end() && m_world.airborne()) {
+        refused = air->second;
+    }
+    if (refused) {
+        m_message = std::string(m_maps->text().at(static_cast<std::size_t>(*refused)));
         m_messageSeconds = kMessageSeconds;
         playSound(rules::namedSound(m_soundRules, "spellFailed"));
         return true;
@@ -3840,7 +3849,9 @@ bool InGame::castSpell(int spell, std::optional<std::size_t> target) {
     const float height = rules::missileHeight(m_casting, spell);
     const bool mends = m_casting.heals.contains(spell) || m_casting.cures.contains(spell) ||
                        m_casting.shared.contains(spell);
-    if (m_casting.enchantments.contains(spell) || m_casting.together.contains(spell)) {
+    if (const auto jump = m_casting.jumps.find(spell); jump != m_casting.jumps.end()) {
+        m_world.leap(jump->second);
+    } else if (m_casting.enchantments.contains(spell) || m_casting.together.contains(spell)) {
         (void)rules::enchant(m_casting, spell, power, selected, characters, castOn, m_world.roster().buffs,
                              static_cast<std::int64_t>(m_world.clock().ticks()),
                              static_cast<std::int64_t>(game::GameClock::kTicksPerMinute));

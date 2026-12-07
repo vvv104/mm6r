@@ -236,6 +236,14 @@ public:
     [[nodiscard]] const Placement& party() const noexcept { return m_body.placement; }
     [[nodiscard]] const PartyBody& body() const noexcept { return m_body; }
     void placeParty(Placement placement) noexcept { m_body.placement = placement; }
+    // Throws the party up at `speed` units a second, its landing hurting no
+    // one (Jump; read from the exe).
+    void leap(float speed) noexcept {
+        m_body.verticalSpeed = speed;
+        m_body.onGround = false;
+        m_body.highest = m_body.placement.position.z;
+        m_body.softLanding = true;
+    }
 
     // The doors of the current indoor map; null outdoors and before a map.
     [[nodiscard]] const Doors* doors() const noexcept { return m_doors ? &*m_doors : nullptr; }

@@ -477,9 +477,27 @@ Result<CastingRules> parseCasting(std::string_view json, std::string_view source
         }
         out.areas[spell] = areaEntry;
     }
+    if (const auto jumps = c.find("jumps"); jumps != c.end()) {
+        if (!jumps->is_object()) {
+            return bad("jumps");
+        }
+        for (const auto& [key, speed] : jumps->items()) {
+            int spell = 0;
+            const auto parsed = std::from_chars(key.data(), key.data() + key.size(), spell);
+            if (parsed.ec != std::errc{} || parsed.ptr != key.data() + key.size() || !speed.is_number() ||
+                speed.get<double>() <= 0.0) {
+                return bad("jumps");
+            }
+            out.jumps[spell] = speed.get<float>();
+        }
+    }
     for (const auto& [name, into] :
-         {std::pair{"outdoorsOnly", &out.outdoorsOnly}, std::pair{"indoorsOnly", &out.indoorsOnly}}) {
+         {std::pair{"outdoorsOnly", &out.outdoorsOnly}, std::pair{"indoorsOnly", &out.indoorsOnly},
+          std::pair{"groundOnly", &out.groundOnly}}) {
         const auto only = c.find(name);
+        if (only == c.end() && std::string_view(name) == "groundOnly") {
+            continue; // may be absent
+        }
         if (only == c.end() || !only->is_object()) {
             return bad(name);
         }
