@@ -3765,7 +3765,8 @@ bool InGame::castSpell(int spell, std::optional<std::size_t> target) {
                          !m_casting.jumps.contains(spell) && !m_casting.hexes.contains(spell) &&
                          !m_casting.dispels.contains(spell) && !m_casting.reanimates.contains(spell) &&
                          !m_casting.quakes.contains(spell) && !m_casting.foods.contains(spell) &&
-                         !m_casting.interventions.contains(spell) && !m_casting.farClicks.contains(spell))) {
+                         !m_casting.interventions.contains(spell) && !m_casting.farClicks.contains(spell) &&
+                         !m_casting.gildings.contains(spell))) {
         return false;
     }
     auto& characters = m_world.roster().characters;
@@ -3810,6 +3811,17 @@ bool InGame::castSpell(int spell, std::optional<std::size_t> target) {
             return true;
         }
         caster.recovery = std::max(caster.recovery, m_casting.pickRecovery);
+    }
+    // One cast on an item waits for it to be picked in a bag of the
+    // character window, opened at the caster's (read from the exe).
+    const auto itemOn = std::exchange(m_itemOn, std::nullopt);
+    if (m_casting.itemPicks.contains(spell) && !itemOn) {
+        m_pick = Pick{.spell = spell, .caster = selected, .item = true};
+        m_character = selected;
+        if (m_characterWindow) {
+            openCharacterWindow("inventory");
+        }
+        return true;
     }
     const auto time = m_world.clock().date();
     const int cost = rules::spellCost(m_casting, m_shops.guilds, m_maps->spells(), spell, power.mastery,
@@ -3945,6 +3957,27 @@ bool InGame::castSpell(int spell, std::optional<std::size_t> target) {
         } else {
             (void)m_world.act(m_camera.position, direction, kAnywhere);
         }
+    } else if (m_casting.gildings.contains(spell) && itemOn && itemOn->character < characters.size()) {
+        // Into gold, or broken (read from the exe).
+        auto& owner = characters[itemOn->character];
+        auto cell = itemOn->cell;
+        if (cell < owner.inventory.size() && owner.inventory[cell] < 0) {
+            cell = static_cast<std::size_t>(-(owner.inventory[cell] + 1));
+        }
+        const auto index = cell < owner.inventory.size() ? owner.inventory[cell] : 0;
+        if (index > 0 && std::cmp_less_equal(index, owner.items.size())) {
+            auto& item = owner.items[static_cast<std::size_t>(index) - 1];
+            const auto done = rules::gild(m_casting, spell, power, item, itemValue(item), random);
+            if (done.kind == rules::Gilded::Kind::Gold) {
+                (void)rules::takeFromBag(owner, cell);
+                findGold(done.gold);
+            } else if (done.kind == rules::Gilded::Kind::Broken) {
+                m_message = std::string(
+                    m_maps->text().at(static_cast<std::size_t>(m_casting.gildings.at(spell).text)));
+                m_messageSeconds = kMessageSeconds;
+                playSound(rules::namedSound(m_soundRules, "spellFailed"));
+            }
+        }
     } else if (m_casting.interventions.contains(spell)) {
         std::vector<int> fullHit;
         std::vector<int> fullSpell;
@@ -4055,6 +4088,21 @@ bool InGame::handlePick(const platform::Event& event) {
         m_controls.release(event);
         return true;
     }
+    // An item: a click on one in the bag shown, a portrait shows that
+    // character's bag (read from the exe).
+    if (m_pick->item) {
+        if (event.type == Type::MouseDown && event.button == platform::MouseButton::Left) {
+            if (const auto face = portraitAt()) {
+                m_character = *face;
+            } else if (const auto cell = m_characterOpen && m_characterWindow
+                                             ? m_characterWindow->bagCellAt(m_pointer)
+                                             : std::nullopt) {
+                castOnItem(m_character, *cell);
+            }
+        }
+        m_controls.release(event);
+        return true;
+    }
     const auto& keys = m_controls.keys();
     for (const auto& [binding, index] : {std::pair{&keys.character1, 0}, std::pair{&keys.character2, 1},
                                          std::pair{&keys.character3, 2}, std::pair{&keys.character4, 3}}) {
@@ -4070,6 +4118,19 @@ bool InGame::handlePick(const platform::Event& event) {
     }
     m_controls.release(event);
     return true;
+}
+
+void InGame::castOnItem(std::size_t character, std::size_t cell) {
+    auto& characters = m_world.roster().characters;
+    if (!m_pick || character >= characters.size() || cell >= characters[character].inventory.size() ||
+        characters[character].inventory[cell] == 0) {
+        return;
+    }
+    const auto pick = std::exchange(m_pick, std::nullopt);
+    m_world.select(pick->caster);
+    m_itemOn = ItemOn{.character = character, .cell = cell};
+    (void)castSpell(pick->spell, std::nullopt);
+    m_itemOn.reset();
 }
 
 void InGame::castOnPicked(std::size_t character) {

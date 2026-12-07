@@ -593,6 +593,33 @@ Result<CastingRules> parseCasting(std::string_view json, std::string_view source
                                          .most = value["most"].get<int>()};
         }
     }
+    if (const auto picks = c.find("itemPicks"); picks != c.end()) {
+        if (!picks->is_array() ||
+            !std::ranges::all_of(*picks, [](const nlohmann::json& one) { return one.is_number_integer(); })) {
+            return bad("itemPicks");
+        }
+        for (const auto& one : *picks) {
+            out.itemPicks.insert(one.get<int>());
+        }
+    }
+    if (const auto gildings = c.find("gildings"); gildings != c.end()) {
+        if (!gildings->is_object()) {
+            return bad("gildings");
+        }
+        for (const auto& [key, value] : gildings->items()) {
+            const auto spell = numberOf(key);
+            CastingRules::Gilding one;
+            const auto percent = value.find("percent");
+            if (!spell || !value.is_object() || percent == value.end() || !three(*percent, one.percent) ||
+                !value.contains("chance") || !value.contains("below") || !value.contains("text")) {
+                return bad("gildings");
+            }
+            one.chance = value["chance"].get<int>();
+            one.below = value["below"].get<int>();
+            one.text = value["text"].get<int>();
+            out.gildings[*spell] = one;
+        }
+    }
     if (const auto far = c.find("farClicks"); far != c.end()) {
         if (!far->is_array() ||
             !std::ranges::all_of(*far, [](const nlohmann::json& one) { return one.is_number_integer(); })) {
@@ -976,6 +1003,22 @@ bool healBy(const CastingRules& rules, Character& target, int amount, int fullHi
         target.conditions.at(rules.comesTo) = 0;
     }
     return true;
+}
+
+Gilded gild(const CastingRules& rules, int spell, SpellPower power, CharacterItem& item, int value,
+            const Random& random) {
+    const auto found = rules.gildings.find(spell);
+    if (found == rules.gildings.end() || power.mastery == Mastery::None ||
+        item.number >= found->second.below || (item.flags & kBroken) != 0) {
+        return {};
+    }
+    constexpr std::size_t kHundred = 100;
+    if (std::cmp_less(random(kHundred), found->second.chance * power.level)) {
+        const auto percent = found->second.percent.at(static_cast<std::size_t>(power.mastery) - 1);
+        return {.kind = Gilded::Kind::Gold, .gold = value * percent / static_cast<int>(kHundred)};
+    }
+    item.flags |= kBroken;
+    return {.kind = Gilded::Kind::Broken};
 }
 
 int foodMade(const CastingRules& rules, int spell, SpellPower power) noexcept {

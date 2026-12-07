@@ -595,3 +595,26 @@ TEST_CASE("casting: Telekinesis clicks at any distance (read from the exe)") {
     CHECK(mm6.casting.farClicks.contains(66));
     CHECK_FALSE(mm6.casting.missiles.contains(66));
 }
+
+TEST_CASE("gild: Golden Touch turns an item into gold or breaks it (read from the exe)") {
+    const Mm6 mm6;
+    CHECK(mm6.casting.itemPicks.contains(79));
+    mm6r::rules::CharacterItem item{.number = 100};
+    // 10 a level in a hundred: level 3 at Expert, 60%.
+    auto done = mm6r::rules::gild(mm6.casting, 79, {.level = 3, .mastery = Mastery::Expert}, item, 250,
+                                  [](std::size_t) { return std::size_t{29}; });
+    CHECK(done.kind == mm6r::rules::Gilded::Kind::Gold);
+    CHECK(done.gold == 150);
+    done = mm6r::rules::gild(mm6.casting, 79, {.level = 3, .mastery = Mastery::Expert}, item, 250,
+                             [](std::size_t) { return std::size_t{30}; });
+    CHECK(done.kind == mm6r::rules::Gilded::Kind::Broken);
+    CHECK((item.flags & mm6r::rules::kBroken) != 0);
+    // Broken, or numbered 400 on: left.
+    done = mm6r::rules::gild(mm6.casting, 79, {.level = 10, .mastery = Mastery::Master}, item, 250,
+                             [](std::size_t) { return std::size_t{0}; });
+    CHECK(done.kind == mm6r::rules::Gilded::Kind::Left);
+    mm6r::rules::CharacterItem artifact{.number = 400};
+    done = mm6r::rules::gild(mm6.casting, 79, {.level = 10, .mastery = Mastery::Master}, artifact, 250,
+                             [](std::size_t) { return std::size_t{0}; });
+    CHECK(done.kind == mm6r::rules::Gilded::Kind::Left);
+}

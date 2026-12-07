@@ -145,6 +145,21 @@ struct CastingRules {
     // distance: an item picked up, a dead monster searched, a decoration's
     // or a face's event run (read from the exe: Telekinesis).
     std::set<int> farClicks;
+    // The spells cast on an item picked in a bag of the character window
+    // (read from the exe: Golden Touch).
+    std::set<int> itemPicks;
+    // The spells that turn an item into `percent` by mastery of its value
+    // in gold `chance` times in a hundred a level, else break it and show
+    // `text` (GLOBAL.TXT); an item numbered `below` or more (ITEMS.TXT) or
+    // broken is left as it is, the points spent (read from the exe: Golden
+    // Touch).
+    struct Gilding {
+        std::array<int, 3> percent{};
+        int chance = 0;
+        int below = 0;
+        int text = 0;
+    };
+    std::map<int, Gilding> gildings;
     // The spells that shake the view for `ticks` (128 a second) by up to
     // `shake` (2048ths of a turn) each way, then strike every monster on the
     // map (read from the exe: Armageddon); not cast while one shakes, with
@@ -417,6 +432,17 @@ void shareLife(const CastingRules& rules, int spell, SpellPower power, std::span
 // healing (CastingRules::unhealed), bringing it to its senses above 0.
 // Whether it did.
 bool healBy(const CastingRules& rules, Character& target, int amount, int fullHitPoints);
+
+// What Golden Touch, `spell` at `power`, did to `item` of `value`
+// (CastingRules::gildings): left it, turned it into `gold` (the caller
+// takes it away), or broke it.
+struct Gilded {
+    enum class Kind : std::uint8_t { Left, Gold, Broken };
+    Kind kind = Kind::Left;
+    int gold = 0;
+};
+[[nodiscard]] Gilded gild(const CastingRules& rules, int spell, SpellPower power, CharacterItem& item,
+                          int value, const Random& random);
 
 // The food `spell` at `power` makes (CastingRules::foods), 0 none.
 [[nodiscard]] int foodMade(const CastingRules& rules, int spell, SpellPower power) noexcept;

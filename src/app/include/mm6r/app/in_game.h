@@ -684,9 +684,19 @@ private:
     struct Pick {
         int spell = 0;
         std::size_t caster = 0;
+        bool item = false; // an item in a bag of the character window (CastingRules::itemPicks)
     };
     std::optional<Pick> m_pick;
     std::optional<std::size_t> m_castOn;
+    // The item picked as it is cast: whose bag, and its cell.
+    struct ItemOn {
+        std::size_t character = 0;
+        std::size_t cell = 0;
+    };
+    std::optional<ItemOn> m_itemOn;
+    // A click on the bag of the character window while an item is to be
+    // picked: the spell cast on the item clicked.
+    void castOnItem(std::size_t character, std::size_t cell);
     // A spell shaking the view before it strikes every monster of the map
     // (CastingRules::quakes): its ticks left, how far it shakes, its
     // strike, and the shake on the view now (2048ths of a turn).
