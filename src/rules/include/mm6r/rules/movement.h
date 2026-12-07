@@ -53,6 +53,9 @@ struct Movement {
     // exe's); 0 when the file has none: no flight.
     float flySpeed = 0.0f;
     float flyCeiling = 0.0f;
+    // Running in flight, × the walking speed (the exe's 4, forward and back),
+    // the same every way (the user's rule: no slower to the side).
+    float flyRunFactor = 0.0f;
     bool runsAllWays = false;
     bool followsSlopesDown = false;
 };

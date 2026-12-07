@@ -45,6 +45,7 @@ mm6r::rules::Movement movement() {
             .steepestClimb = 0.7853982f,
             .flySpeed = 768.0f,
             .flyCeiling = 3000.0f,
+            .flyRunFactor = 4.0f,
             .runsAllWays = false,
             .followsSlopesDown = true};
 }
@@ -614,4 +615,20 @@ TEST_CASE("stepParty in free look flies forward the way the view looks") {
     stepParty(body, {.forward = 1.0f, .fly = true, .pitch = kPi / 3.0f}, movement(), 0.1f, flat(0.0f));
     CHECK(body.onGround);
     CHECK(body.placement.position.z == doctest::Approx(0.0f));
+}
+
+TEST_CASE("stepParty in flight runs four times the walk, as fast every way") {
+    PartyBody body;
+    stepParty(body, {.fly = true, .rise = 1.0f}, movement(), 1.0f, flat(0.0f));
+    auto moved = [&body](mm6r::game::MotionInput input) {
+        const Vec3 from = body.placement.position;
+        input.fly = true;
+        stepParty(body, input, movement(), 0.25f, flat(0.0f));
+        return glm::length(body.placement.position - from);
+    };
+    CHECK(moved({.forward = 1.0f, .run = true}) == doctest::Approx(800.0f));
+    CHECK(moved({.forward = -1.0f, .run = true}) == doctest::Approx(800.0f));
+    CHECK(moved({.strafe = 1.0f, .run = true}) == doctest::Approx(800.0f));
+    CHECK(moved({.strafe = -1.0f}) == doctest::Approx(200.0f)); // walking: the walk every way
+    CHECK(moved({.forward = 1.0f}) == doctest::Approx(200.0f));
 }

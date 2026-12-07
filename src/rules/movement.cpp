@@ -80,16 +80,21 @@ Result<Movement> parseMovement(std::string_view json, std::string_view source) {
     {
         const auto speed = movement->find("flySpeed");
         const auto ceiling = movement->find("flyCeiling");
-        if ((speed == movement->end()) != (ceiling == movement->end())) {
-            return makeError("flySpeed and flyCeiling go together", std::format("{}: movement", source));
+        const auto run = movement->find("flyRunFactor");
+        if ((speed == movement->end()) != (ceiling == movement->end()) ||
+            (speed == movement->end()) != (run == movement->end())) {
+            return makeError("flySpeed, flyCeiling and flyRunFactor go together",
+                             std::format("{}: movement", source));
         }
         if (speed != movement->end()) {
-            if (!speed->is_number() || speed->get<double>() <= 0.0 || !ceiling->is_number()) {
-                return makeError("a positive flySpeed and a flyCeiling are required",
+            if (!speed->is_number() || speed->get<double>() <= 0.0 || !ceiling->is_number() ||
+                !run->is_number() || run->get<double>() <= 0.0) {
+                return makeError("a positive flySpeed and flyRunFactor and a flyCeiling are required",
                                  std::format("{}: movement", source));
             }
             result.flySpeed = speed->get<float>();
             result.flyCeiling = ceiling->get<float>();
+            result.flyRunFactor = run->get<float>();
         }
     }
     if (steepestClimbDegrees >= 90.0f) {

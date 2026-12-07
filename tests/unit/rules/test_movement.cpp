@@ -42,11 +42,13 @@ TEST_CASE("parseMovement reads the speed and the ceiling of flight, together") {
         "turnRateDegrees": 90, "eyeHeight": 150, "gravity": 1000, "jumpSpeed": 400, "radius": 30, "height": 180,
         "stepHeight": 20, "ceilingGive": 31, "steepRise": 512, "reach": 300, "fallHeight": 512,
         "fallDamagePercent": 10, "steepestClimbDegrees": 60, "runsAllWays": true, "followsSlopesDown": false)";
-    const auto both = parseMovement(
-        std::string(R"({"movement": {)") + common + R"(, "flySpeed": 768, "flyCeiling": 3000}})", "a.json");
+    const auto both = parseMovement(std::string(R"({"movement": {)") + common +
+                                        R"(, "flySpeed": 768, "flyCeiling": 3000, "flyRunFactor": 4}})",
+                                    "a.json");
     REQUIRE(both.ok());
     CHECK(both.value().flySpeed == doctest::Approx(768.0f));
     CHECK(both.value().flyCeiling == doctest::Approx(3000.0f));
+    CHECK(both.value().flyRunFactor == doctest::Approx(4.0f));
     const auto one =
         parseMovement(std::string(R"({"movement": {)") + common + R"(, "flySpeed": 768}})", "b.json");
     REQUIRE_FALSE(one.ok());
