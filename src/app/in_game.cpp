@@ -2153,11 +2153,15 @@ void InGame::stepInspect(float seconds) {
             return;
         }
     }
-    // The row of the spells on the party: their list, the time left of each
-    // (the exe's, Active Party Spells; None with none).
-    if (const auto* row = ui::buttonAt(m_partyPlaced, m_pointer);
-        row != nullptr && row->node->command == "hud.partySpells" && !m_characterOpen && !m_bookOpen &&
-        m_rest == Rest::Closed && !m_quickReferenceOpen && !m_menu && m_world.house() == nullptr) {
+    // A picture of a spell on the party: their list, the time left of each
+    // (the exe's, Active Party Spells).
+    const bool onPartySpell = std::ranges::any_of(m_partyPlaced, [this](const ui::Placed& placed) {
+        return placed.node->id.starts_with("hud.buff.") && m_pointer.x >= placed.position.x &&
+               m_pointer.y >= placed.position.y && m_pointer.x < placed.position.x + placed.size.x &&
+               m_pointer.y < placed.position.y + placed.size.y;
+    });
+    if (onPartySpell && !m_characterOpen && !m_bookOpen && m_rest == Rest::Closed && !m_quickReferenceOpen &&
+        !m_menu && m_world.house() == nullptr) {
         constexpr std::size_t kPartySpellsText = 451;
         constexpr std::size_t kNoneText = 153;
         ui::LabelInfo info{.title = std::string(m_maps->text().at(kPartySpellsText)), .body = {}, .rows = {}};

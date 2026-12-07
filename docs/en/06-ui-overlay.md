@@ -21,7 +21,7 @@ The world fills the screen; the original's marble frame is not drawn. Every elem
 | --- | --- | --- |
 | Party | 4 portraits in a marble panel at the bottom, with HP and SP bars and the readiness gem | Bottom centre: the portraits with their animation, the bars and the gem, without the panel |
 | Spells on a character | Around the portraits, on the marble | Icons next to that character's portrait |
-| Spells on the party | Icons under the hirelings' windows on the right | A column of icons at the left under the clock, cut from the marble; spells the view itself shows (Fly, Feather Fall) are also seen in the world, as now |
+| Spells on the party | Icons under the hirelings' windows on the right | The protections in a row at the left of the faces, Wizard Eye on the map, Guardian Angel and Water Walk beside the clock, Feather Fall and Fly beside the map, cut from the marble; spells the view itself shows (Fly, Feather Fall) are also seen in the world, as now |
 | Message line | One line between the view and the portraits | Above the portraits: one line by default, expands into the log of events |
 | Hirelings | Two windows on the right, arrows when there are more | On the right edge, one under another, only those hired or travelling with the party by an event; four at a time, and only when there are more a scroll bar right of the faces (the thumb dragged, the wheel over the faces, a click on the track) |
 | Minimap | An arch at the top right, with − and + for the scale | A circle at the top right; the wheel anywhere changes the scale, towards the user farther out; with the book of the map open, the wheel zooms that map instead (the user's rule) |
