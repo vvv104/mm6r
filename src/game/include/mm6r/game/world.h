@@ -75,6 +75,9 @@ struct MotionInput {
     float rise = 0.0f;
     bool land = false;
     std::optional<float> pitch;
+    // Water Walk on the party, its caster with spell points or none needed:
+    // the edge of water does not stop it (read from the exe).
+    bool waterWalk = false;
 };
 
 // The party as a moving body: where it stands and how it is falling.
@@ -178,7 +181,7 @@ public:
     // falling): the exe's "airborne".
     [[nodiscard]] bool airborne() const noexcept { return !m_body.onGround; }
     // The party standing on a water tile of an outdoor map (read from the
-    // exe: it drowns there; Water Walk and Fly are to come with the spells).
+    // exe: it drowns there but with Water Walk, which then walks on it).
     [[nodiscard]] bool inWater() const;
     // The food Rest & Heal takes where the party is (rules::restFood).
     [[nodiscard]] int restFood() const;

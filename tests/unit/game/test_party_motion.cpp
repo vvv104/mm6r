@@ -331,6 +331,24 @@ TEST_CASE("stepParty down a steep slope as the exe: each step down leaves it in 
     CHECK(body.placement.position.x > 1000.0f);
 }
 
+TEST_CASE("stepParty with Water Walk walks onto water") {
+    const Surroundings shore{.ground = [](Vec3 p) -> std::optional<Ground> {
+                                 return Ground{.height = 0.0f,
+                                               .steep = false,
+                                               .water = p.x > 50.0f,
+                                               .normal = Vec3(0.0f, 0.0f, 1.0f)};
+                             },
+                             .pushOut = {},
+                             .ceiling = {},
+                             .blocked = {}};
+    PartyBody body;
+    for (int i = 0; i < 20; ++i) {
+        stepParty(body, {.forward = 1.0f, .waterWalk = true}, movement(), 0.02f, shore);
+    }
+    CHECK(body.placement.position.x > 50.0f);
+    CHECK(body.onGround);
+}
+
 TEST_CASE("stepParty is stopped at the edge of water unless it jumps") {
     // Water east of x = 50, at the same height as the shore.
     const Surroundings shore{.ground = [](Vec3 p) -> std::optional<Ground> {

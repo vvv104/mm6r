@@ -928,7 +928,8 @@ void InGame::drawParty(IVec2 viewport) {
                 ? spellPicture(
                       group,
                       buffRules.onMarble.contains(slotName) ? buffRules.onMarble.find(slotName)->second : 0,
-                      slotName == "fly" && !m_world.body().flying)
+                      (slotName == "fly" && !m_world.body().flying) ||
+                          (slotName == "waterWalk" && !m_world.inWater()))
                 : std::string();
     }
     // The gold's pile at the corner: the picture of the treasure the gold
@@ -2918,8 +2919,12 @@ core::Result<void> InGame::stepHarm() {
     constexpr std::uint64_t kSecondsPerMinute = 60;
     constexpr int kPercent = 100;
     constexpr float kAngleUnitsPerTurn = 2048.0f;
-    // Standing in water: at once, then every so often (read from the exe).
-    if (m_world.inWater() && now > m_drownTicks) {
+    // Standing in water: at once, then every so often, but with Water Walk
+    // kept up (read from the exe).
+    const auto waterWalkSlot = m_characterRules.buffs.slot("waterWalk", true);
+    const bool waterWalking =
+        waterWalkSlot && rules::casterKeepsUp(party.buffs.at(*waterWalkSlot), party.characters);
+    if (m_world.inWater() && !waterWalking && now > m_drownTicks) {
         m_drownTicks = now + (static_cast<std::uint64_t>(m_harm.drowningSeconds) *
                               game::GameClock::kTicksPerMinute / kSecondsPerMinute);
         for (std::size_t n = 0; n < party.characters.size(); ++n) {
@@ -6476,6 +6481,7 @@ core::Result<void> InGame::update(float seconds) {
     std::optional<Timed> timed(std::in_place, m_lastStepsSeconds);
     const auto& buffRules = m_characterRules.buffs;
     const auto flySlot = buffRules.slot("fly", true);
+    const auto waterWalkSlot = buffRules.slot("waterWalk", true);
     for (int i = 0; i < steps; ++i) {
         m_previous = m_world.party();
         auto motion = inside ? game::MotionInput{} : m_controls.motion();
@@ -6488,6 +6494,10 @@ core::Result<void> InGame::update(float seconds) {
         if (m_controls.freeLook()) {
             motion.pitch = m_camera.pitch;
         }
+        // Water Walk lets the party onto water while its caster has spell
+        // points (read from the exe).
+        motion.waterWalk =
+            waterWalkSlot && rules::casterKeepsUp(m_world.roster().buffs.at(*waterWalkSlot), characters);
         const auto before = static_cast<std::int64_t>(m_world.clock().ticks());
         const auto stepped = m_world.step(motion, m_movement, m_clock.seconds());
         if (!stepped) {
@@ -6498,6 +6508,14 @@ core::Result<void> InGame::update(float seconds) {
         if (const auto every = buffRules.drainMinutes.find("fly");
             flySlot && every != buffRules.drainMinutes.end() && m_world.body().flying) {
             (void)rules::drainBuff(m_world.roster().buffs.at(*flySlot), characters, before,
+                                   static_cast<std::int64_t>(m_world.clock().ticks()), every->second,
+                                   static_cast<std::int64_t>(game::GameClock::kTicksPerMinute));
+        }
+        // So does walking on water with Water Walk (its description; the
+        // exe's 5, on water only too); out of them, the party drowns.
+        if (const auto every = buffRules.drainMinutes.find("waterWalk");
+            waterWalkSlot && every != buffRules.drainMinutes.end() && motion.waterWalk && m_world.inWater()) {
+            (void)rules::drainBuff(m_world.roster().buffs.at(*waterWalkSlot), characters, before,
                                    static_cast<std::int64_t>(m_world.clock().ticks()), every->second,
                                    static_cast<std::int64_t>(game::GameClock::kTicksPerMinute));
         }

@@ -125,9 +125,10 @@ float stepParty(PartyBody& body, const MotionInput& input, const rules::Movement
     std::optional<Ground> floor = around.ground(at.position);
     // A rise higher than a step stops the party.
     const bool tooHigh = floor && floor->height > from.z + movement.stepHeight;
-    // Walking, the edge of water stops the party as an invisible wall.
+    // Walking, the edge of water stops the party as an invisible wall, but
+    // with Water Walk (read from the exe).
     const auto intoWater = [&] {
-        if (!body.onGround || !floor || !floor->water) {
+        if (input.waterWalk || !body.onGround || !floor || !floor->water) {
             return false;
         }
         const auto under = around.ground(from);
