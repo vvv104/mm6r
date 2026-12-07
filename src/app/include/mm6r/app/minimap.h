@@ -4,6 +4,7 @@
 #include "mm6r/core/image.h"
 #include "mm6r/core/types.h"
 #include "mm6r/data/blv.h"
+#include "mm6r/game/world.h"
 #include "mm6r/render/canvas.h"
 #include "mm6r/render/texture.h"
 
@@ -58,6 +59,17 @@ inline constexpr int kIndoorZooms = 5;
 inline constexpr int kFirstIndoorZoom = 2; // the exe's 1/64
 [[nodiscard]] float indoorUnitsAcross(int zoom) noexcept;
 
+// Where the point `at` (x, y of the map) falls on a circle of `radius`
+// pixels at `centre` that shows `unitsAcross` of the map around `party`,
+// north up; nullopt outside the circle.
+[[nodiscard]] std::optional<Vec2> markPixel(Vec2 at, Vec3 party, float unitsAcross, Vec2 centre,
+                                            float radius) noexcept;
+
+// Whether an outline of an indoor map is of a face clicked for an event,
+// shown by Wizard Eye at Master (read from the exe, FUN_00437220: one of its
+// two faces clickable, one with an event).
+[[nodiscard]] bool eventOutline(const data::BlvMap& map, const data::BlvOutline& outline) noexcept;
+
 // The map of the main screen (06): a circle of an outdoor map's picture
 // around the party, north up, the party's arrow in its middle, a raised
 // rim round it; zoomed from 64 pixels of the picture across to 128 (as the
@@ -83,21 +95,26 @@ public:
     // glass (render::Canvas::dome); `arrowPixel` screen
     // pixels a pixel of the party's arrow (arrowPixels: as large as the map). Nothing for a map without a
     // picture.
+    // `marks`: Wizard Eye's (game::World::mapMarks), each a dot of the exe's
+    // colour over the map.
     void draw(render::Canvas& canvas, std::string_view mapFile, Vec3 position, float yaw, Vec2 centre,
-              float radius, float arrowPixel);
+              float radius, float arrowPixel, std::span<const game::World::MapMark> marks = {});
     // The same indoors (read from the exe, FUN_00437220): over
     // indoorBackground the
     // outlines of `map` the party has seen (`seen`, by outline; none: none),
     // their ends where `vertices` has them (doors moved; the stored ones
     // past its end), each outlineGrey of how far its middle is from the
     // party's feet; north up, indoorUnitsAcross of the zoom across.
+    // With `events`, the outlines seen of faces clicked for an event in the
+    // exe's cyan (Wizard Eye at Master).
     void drawIndoor(render::Canvas& canvas, const data::BlvMap& map, std::span<const Vec3> vertices,
                     const std::vector<bool>* seen, Vec3 position, float yaw, Vec2 centre, float radius,
-                    float arrowPixel);
+                    float arrowPixel, std::span<const game::World::MapMark> marks = {}, bool events = false);
 
 private:
     // The cut `m_view` in the circle, the party's arrow, the glass over them.
-    void present(render::Canvas& canvas, float yaw, Vec2 centre, float radius, float arrowPixel);
+    void present(render::Canvas& canvas, float yaw, Vec2 centre, float radius, float arrowPixel,
+                 std::span<const game::World::MapMark> marks, Vec3 position, float unitsAcross);
 
     const assets::AssetCatalog* m_catalog;
     std::string m_map;            // whose picture `m_overview` is
@@ -111,8 +128,8 @@ private:
     core::Image m_back;    // MAPBACK, cut to the circle
     bool m_backLoaded = false;
     // What the indoor cut was made for: the party's cut pixel, the zoom,
-    // its height by 8, the outlines seen, the map.
-    std::optional<std::array<int, 5>> m_indoorCutAt;
+    // its height by 8, the outlines seen, the events shown, the map.
+    std::optional<std::array<int, 6>> m_indoorCutAt;
     const data::BlvMap* m_indoorMap = nullptr;
     std::vector<int> m_windows; // pixels of the picture across, by zoom, nearest first
     Vec2 m_centre{0.0f};

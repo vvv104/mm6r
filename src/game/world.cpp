@@ -1236,6 +1236,36 @@ bool World::deadHere(std::size_t index) const {
     return !monsterGone(index) && index < m_acts.size() && m_acts[index].state == MonsterState::Dead;
 }
 
+std::vector<World::MapMark> World::mapMarks(bool objects) const {
+    std::vector<MapMark> marks;
+    if (const auto* here = monstersHere()) {
+        for (std::size_t i = 0; i < here->size(); ++i) {
+            const auto& monster = (*here)[i];
+            const auto state = i < m_acts.size() ? m_acts[i].state : MonsterState::Standing;
+            const bool woken = i < m_acts.size() && m_acts[i].woken;
+            if (monsterGone(i) || (state != MonsterState::Dead && !woken)) {
+                continue;
+            }
+            const Vec3 at = placeOf(monster);
+            marks.push_back({.at = Vec2(at.x, at.y),
+                             .kind = state == MonsterState::Dead ? MapMark::Kind::Dead
+                                     : monster.hostility == m_actRules.hostile && m_actRules.hostile != 0
+                                         ? MapMark::Kind::Hostile
+                                         : MapMark::Kind::Monster});
+        }
+    }
+    if (objects) {
+        for (const auto& item : m_ground) {
+            marks.push_back({.at = Vec2(item.position.x, item.position.y), .kind = MapMark::Kind::Item});
+        }
+        for (const auto& missile : m_missiles) {
+            marks.push_back(
+                {.at = Vec2(missile.position.x, missile.position.y), .kind = MapMark::Kind::Missile});
+        }
+    }
+    return marks;
+}
+
 bool World::monsterGone(std::size_t index) const {
     return m_goneMonsters.contains(index) ||
            (index < m_acts.size() && m_acts[index].state == MonsterState::Removed);

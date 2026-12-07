@@ -2,6 +2,8 @@
 
 #include "mm6r/ui/shapes.h"
 
+#include <glm/geometric.hpp>
+
 #include <algorithm>
 #include <cmath>
 #include <format>
@@ -163,8 +165,31 @@ std::optional<Vec2> Minimap::placeAt(Vec2 point, Vec3 party) const noexcept {
     return Vec2(party.x + (pixels.x * kUnitsPerPixel), party.y - (pixels.y * kUnitsPerPixel));
 }
 
+std::optional<Vec2> markPixel(Vec2 at, Vec3 party, float unitsAcross, Vec2 centre, float radius) noexcept {
+    const Vec2 offset = Vec2(at.x - party.x, party.y - at.y) * (2.0f * radius / unitsAcross);
+    if (unitsAcross <= 0.0f || glm::length(offset) > radius) {
+        return std::nullopt;
+    }
+    return centre + offset;
+}
+
+bool eventOutline(const data::BlvMap& map, const data::BlvOutline& outline) noexcept {
+    const auto clickable = [&](std::uint16_t face) {
+        return face < map.faces.size() && (map.faces[face].attributes & data::BlvFace::kClickable) != 0;
+    };
+    const auto event = [&](std::uint16_t face) {
+        if (face >= map.faces.size()) {
+            return false;
+        }
+        const auto extra = map.faces[face].extra;
+        return extra < map.faceExtras.size() && map.faceExtras[extra].event != 0;
+    };
+    return (clickable(outline.face1) || clickable(outline.face2)) &&
+           (event(outline.face1) || event(outline.face2));
+}
+
 void Minimap::draw(render::Canvas& canvas, std::string_view mapFile, Vec3 position, float yaw, Vec2 centre,
-                   float radius, float arrowPixel) {
+                   float radius, float arrowPixel, std::span<const game::World::MapMark> marks) {
     m_centre = centre;
     m_radius = radius;
     m_indoor = false;
@@ -206,12 +231,13 @@ void Minimap::draw(render::Canvas& canvas, std::string_view mapFile, Vec3 positi
         m_view = render::Texture(cut, render::Texture::Filter::Linear);
         m_cutAt = at;
     }
-    present(canvas, yaw, centre, radius, arrowPixel);
+    present(canvas, yaw, centre, radius, arrowPixel, marks, position,
+            static_cast<float>(across) * kUnitsPerPixel);
 }
 
 void Minimap::drawIndoor(render::Canvas& canvas, const data::BlvMap& map, std::span<const Vec3> vertices,
                          const std::vector<bool>* seen, Vec3 position, float yaw, Vec2 centre, float radius,
-                         float arrowPixel) {
+                         float arrowPixel, std::span<const game::World::MapMark> marks, bool events) {
     m_centre = centre;
     m_radius = radius;
     if (!m_indoor) {
@@ -234,9 +260,12 @@ void Minimap::drawIndoor(render::Canvas& canvas, const data::BlvMap& map, std::s
             seenCount += outline ? 1 : 0;
         }
     }
-    const std::array<int, 5> at{static_cast<int>(std::floor(position.x / unitsPerPixel)),
-                                static_cast<int>(std::floor(position.y / unitsPerPixel)), m_indoorZoom,
-                                static_cast<int>(std::floor(position.z / 8.0f)), seenCount};
+    const std::array<int, 6> at{static_cast<int>(std::floor(position.x / unitsPerPixel)),
+                                static_cast<int>(std::floor(position.y / unitsPerPixel)),
+                                m_indoorZoom,
+                                static_cast<int>(std::floor(position.z / 8.0f)),
+                                seenCount,
+                                events ? 1 : 0};
     if (m_indoorCutAt != at || m_indoorMap != &map) {
         core::Image cut = m_back.empty() ? core::Image(kCut, kCut) : m_back;
         const auto point = [&](std::uint16_t vertex) {
@@ -263,6 +292,17 @@ void Minimap::drawIndoor(render::Canvas& canvas, const data::BlvMap& map, std::s
             const u8 grey = outlineGrey(((a.z + b.z) / 2.0f) - position.z);
             drawImageLine(cut, onCut(a), onCut(b), width, {.r = grey, .g = grey, .b = grey, .a = 255});
         }
+        // Over them those of the faces clicked for an event (the exe's cyan).
+        for (std::size_t i = 0; events && seen != nullptr && i < map.outlines.size() && i < seen->size();
+             ++i) {
+            const auto& outline = map.outlines[i];
+            if (!(*seen)[i] || outline.vertex1 >= map.vertices.size() ||
+                outline.vertex2 >= map.vertices.size() || !eventOutline(map, outline)) {
+                continue;
+            }
+            drawImageLine(cut, onCut(point(outline.vertex1)), onCut(point(outline.vertex2)), width,
+                          {.r = 0, .g = 255, .b = 255, .a = 255});
+        }
         for (u32 y = 0; y < kCut; ++y) {
             for (u32 x = 0; x < kCut; ++x) {
                 cut.at(x, y).a = m_mask[(static_cast<std::size_t>(y) * kCut) + x];
@@ -272,13 +312,31 @@ void Minimap::drawIndoor(render::Canvas& canvas, const data::BlvMap& map, std::s
         m_indoorCutAt = at;
         m_indoorMap = &map;
     }
-    present(canvas, yaw, centre, radius, arrowPixel);
+    present(canvas, yaw, centre, radius, arrowPixel, marks, position, across);
 }
 
-void Minimap::present(render::Canvas& canvas, float yaw, Vec2 centre, float radius, float arrowPixel) {
+void Minimap::present(render::Canvas& canvas, float yaw, Vec2 centre, float radius, float arrowPixel,
+                      std::span<const game::World::MapMark> marks, Vec3 position, float unitsAcross) {
     const Vec2 corner = centre - Vec2(radius);
     const std::array<render::Canvas::Quad, 1> view{{{.position = corner, .size = Vec2(2.0f * radius)}}};
     canvas.draw(m_view, view);
+
+    // Wizard Eye's dots in the exe's colours (FUN_00437220), two of the
+    // original's pixels across, a missile's one.
+    using Kind = game::World::MapMark::Kind;
+    const float pixel = 2.0f * radius / kOriginalAcross;
+    for (const auto& mark : marks) {
+        const auto at = markPixel(mark.at, position, unitsAcross, centre, radius);
+        if (!at) {
+            continue;
+        }
+        const u32 colour = mark.kind == Kind::Monster ? 0x00FF00FFU
+                           : mark.kind == Kind::Dead  ? 0xFFFF00FFU
+                           : mark.kind == Kind::Item  ? 0x0000FFFFU
+                                                      : 0xFF0000FFU;
+        const float side = mark.kind == Kind::Missile ? pixel : 2.0f * pixel;
+        canvas.fill(*at - Vec2(side / 2.0f), Vec2(side), colour);
+    }
 
     // The party's arrow in the middle, `arrowPixel` screen pixels a pixel of it.
     if (!m_arrowsLoaded) {

@@ -69,3 +69,32 @@ TEST_CASE("indoorUnitsAcross is twice as far each zoom out, the exe's 1/64 a uni
     CHECK(indoorUnitsAcross(mm6r::app::kIndoorZooms - 1) == doctest::Approx(32768.0f));
     CHECK(indoorUnitsAcross(99) == doctest::Approx(32768.0f));
 }
+
+TEST_CASE("markPixel puts a point of the map on the minimap's circle, north up") {
+    const mm6r::Vec2 centre(100.0f, 100.0f);
+    // 1000 units across a circle of radius 50: 10 units a pixel.
+    const auto east = mm6r::app::markPixel({300.0f, 0.0f}, Vec3(100.0f, 0.0f, 0.0f), 1000.0f, centre, 50.0f);
+    REQUIRE(east.has_value());
+    CHECK(east->x == doctest::Approx(120.0f));
+    CHECK(east->y == doctest::Approx(100.0f));
+    const auto north = mm6r::app::markPixel({0.0f, 200.0f}, Vec3(0.0f), 1000.0f, centre, 50.0f);
+    REQUIRE(north.has_value());
+    CHECK(north->y == doctest::Approx(80.0f)); // up
+    CHECK_FALSE(mm6r::app::markPixel({600.0f, 0.0f}, Vec3(0.0f), 1000.0f, centre, 50.0f).has_value());
+}
+
+TEST_CASE("eventOutline: an outline of a face clicked for an event") {
+    mm6r::data::BlvMap map;
+    map.faces.resize(2);
+    map.faces[0].attributes = mm6r::data::BlvFace::kClickable;
+    map.faces[0].extra = 0;
+    map.faces[1].extra = 1;
+    map.faceExtras.resize(2);
+    map.faceExtras[0].event = 7;
+    CHECK(mm6r::app::eventOutline(map, {.face1 = 1, .face2 = 0}));
+    map.faceExtras[0].event = 0;
+    CHECK_FALSE(mm6r::app::eventOutline(map, {.face1 = 1, .face2 = 0}));
+    map.faces[0].attributes = 0;
+    map.faceExtras[1].event = 3;
+    CHECK_FALSE(mm6r::app::eventOutline(map, {.face1 = 1, .face2 = 0})); // nothing clickable
+}

@@ -6910,15 +6910,26 @@ void InGame::draw(IVec2 viewport, IVec2 origin) {
             const Vec2 centre(static_cast<float>(viewport.x) - ((kRadius + kMargin) * scale),
                               (kRadius + kMargin) * scale);
             const auto& party = m_world.party();
+            // Wizard Eye on the party: its marks by its mastery (read from
+            // the exe), outdoors and in.
+            const auto& buffRules = m_characterRules.buffs;
+            const auto eye = buffRules.slot("wizardEye", true);
+            const int sight = eye && m_world.roster().buffs.at(*eye).active()
+                                  ? std::max(1, m_world.roster().buffs.at(*eye).mastery)
+                                  : 0;
+            const auto marks = sight > 0 ? m_world.mapMarks(buffRules.wizardEyeObjects > 0 &&
+                                                            sight >= buffRules.wizardEyeObjects)
+                                         : std::vector<game::World::MapMark>{};
             if (const auto* map = m_world.indoor()) {
                 const std::span<const Vec3> vertices =
                     m_world.doors() != nullptr ? m_world.doors()->vertices() : std::span<const Vec3>{};
                 m_minimap->drawIndoor(*m_canvas, map->geometry, vertices,
                                       m_world.seenOutlines(m_world.mapFile()), party.position, party.yaw,
-                                      centre, kRadius * scale, arrowPixels(kArrowScale, scale));
+                                      centre, kRadius * scale, arrowPixels(kArrowScale, scale), marks,
+                                      buffRules.wizardEyeEvents > 0 && sight >= buffRules.wizardEyeEvents);
             } else {
                 m_minimap->draw(*m_canvas, m_world.mapFile(), party.position, party.yaw, centre,
-                                kRadius * scale, arrowPixels(kArrowScale, scale));
+                                kRadius * scale, arrowPixels(kArrowScale, scale), marks);
             }
         }
         // The clock at the top left, as large as the map; outdoors and in;

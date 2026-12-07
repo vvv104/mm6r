@@ -484,6 +484,26 @@ Result<void> readBuffs(const nlohmann::json& root, std::string_view source, Char
             rules.buffs.drainMinutes.emplace(name, minutes.get<int>());
         }
     }
+    if (const auto eye = entry->find("wizardEye"); eye != entry->end()) {
+        const auto mastery = [&](std::string_view key, int& into) -> Result<void> {
+            const auto value = eye->find(key);
+            if (value == eye->end() || !value->is_number_integer() || value->get<int>() < 1 ||
+                value->get<int>() > 3) {
+                return makeError("a mastery 1 to 3 is required", std::format("{}.wizardEye.{}", at, key));
+            }
+            into = value->get<int>();
+            return {};
+        };
+        if (!eye->is_object()) {
+            return makeError("an object is required", at + ".wizardEye");
+        }
+        if (auto read = mastery("objects", rules.buffs.wizardEyeObjects); !read) {
+            return read;
+        }
+        if (auto read = mastery("events", rules.buffs.wizardEyeEvents); !read) {
+            return read;
+        }
+    }
     if (const auto percent = entry->find("guardianPercent"); percent != entry->end()) {
         if (!percent->is_array() || percent->size() != 3 ||
             !std::ranges::all_of(*percent, [](const nlohmann::json& p) { return p.is_number_integer(); })) {

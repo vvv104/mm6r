@@ -3527,6 +3527,19 @@ TEST_CASE("World lets a monster near the party wander about its place") {
     CHECK(farthest < 3.0f * 1024.0f);
 }
 
+TEST_CASE("World::mapMarks marks the monsters the party has been near, as Wizard Eye") {
+    WanderingWorld near({1000, 0, 0}, 0);
+    CHECK(near.world.mapMarks(false).empty()); // not yet near
+    REQUIRE(near.world.step({}, kMovement, 1.0f / 128.0f).ok());
+    const auto marks = near.world.mapMarks(true);
+    REQUIRE(marks.size() == 1);
+    CHECK(marks[0].kind == World::MapMark::Kind::Monster); // peaceful: green
+    CHECK(marks[0].at.x == doctest::Approx(placeOf(near.world.monsters()[0]).x));
+    WanderingWorld far({10000, 0, 0}, 0);
+    REQUIRE(far.world.step({}, kMovement, 1.0f / 128.0f).ok());
+    CHECK(far.world.mapMarks(true).empty());
+}
+
 TEST_CASE("World leaves a monster far from the party standing and fidgeting where it is") {
     WanderingWorld w({10000, 0, 0}, 0);
     const Vec3 start = placeOf(w.world.monsters()[0]);

@@ -484,6 +484,21 @@ public:
         std::shared_ptr<const Shot> shot; // the party's; null for a monster's
     };
     [[nodiscard]] std::span<const Missile> missiles() const noexcept { return m_missiles; }
+    // What Wizard Eye marks on the map (read from the exe, FUN_00437220):
+    // the monsters the party has been near (the exe's flag; MonsterAct::woken)
+    // and the dead; with `objects`, the items lying and the missiles flying.
+    struct MapMark {
+        enum class Kind : std::uint8_t {
+            Monster, // green
+            Hostile, // red: rules::MonsterActRules::hostile
+            Dead,    // yellow
+            Item,    // blue
+            Missile, // a red point
+        };
+        Vec2 at{0.0f}; // x, y of the map
+        Kind kind = Kind::Monster;
+    };
+    [[nodiscard]] std::vector<MapMark> mapMarks(bool objects) const;
     // Counts every change of missiles (one moved, launched, gone).
     [[nodiscard]] std::uint32_t missileChanges() const noexcept { return m_missileChanges; }
     // How many missiles have struck the party (what they do to it comes

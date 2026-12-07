@@ -462,6 +462,10 @@ TEST_CASE("enchant: the spells on a character picked or all, and on the party, f
     // Water Walk 20 (their descriptions).
     CHECK(buffs.drainMinutes.at("fly") == 5);
     CHECK(buffs.drainMinutes.at("waterWalk") == 20);
+    // Wizard Eye shows what lies and flies from Expert, the events from
+    // Master (its description, read from the exe).
+    CHECK(buffs.wizardEyeObjects == 2);
+    CHECK(buffs.wizardEyeEvents == 3);
 
     CHECK_FALSE(mm6r::rules::enchant(mm6.casting, 2, {.level = 3, .mastery = Mastery::Basic}, 0, party,
                                      std::nullopt, partyBuffs, now, kPerMinute));

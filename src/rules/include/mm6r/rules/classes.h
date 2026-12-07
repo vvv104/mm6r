@@ -183,6 +183,12 @@ struct BuffRules {
     // many minutes while used (the spells' descriptions; the exe takes one
     // every 5 minutes of both): Fly in the air, Water Walk on water.
     std::map<std::string, int, std::less<>> drainMinutes;
+    // Wizard Eye's map (read from the exe, FUN_00437220): the monsters the
+    // party has been near and the dead from Basic, what lies and flies from
+    // `wizardEyeObjects` on, indoors the outlines of faces clicked for an
+    // event from `wizardEyeEvents` on (masteries; 0 never).
+    int wizardEyeObjects = 0;
+    int wizardEyeEvents = 0;
 
     // The index of the slot `name` of a character's spells, or with `party`
     // of the party's; nullopt if none.
