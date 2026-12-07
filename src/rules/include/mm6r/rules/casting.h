@@ -154,6 +154,19 @@ struct CastingRules {
         int undead = 0;
     };
     std::map<int, Hex> hexes;
+    // The spells that take every spell off the monsters seen it takes hold
+    // of (read from the exe: Dispel Magic).
+    std::set<int> dispels;
+    // The spells that raise the nearest dead monster seen (read from the
+    // exe: Reanimate) with `perLevel` hit points a level by mastery, no more
+    // than its kind's (its description; the exe raises only one with no
+    // more than that, whole), as hostile as its kind, without treasure;
+    // with none seen, `noneText` (GLOBAL.TXT), the points spent.
+    struct Reanimate {
+        std::array<int, 3> perLevel{};
+        int noneText = 0;
+    };
+    std::map<int, Reanimate> reanimates;
     // How deep the monsters seen are that a spell on them all reaches (read
     // from the exe: the area spells', 4096).
     float massSight = 0.0f;

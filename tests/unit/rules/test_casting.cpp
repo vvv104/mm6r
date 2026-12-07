@@ -515,3 +515,11 @@ TEST_CASE("casting: the spells laid on monsters, Finger of Death and Stun (read 
         CHECK(mm6.casting.missiles.contains(missile));
     }
 }
+
+TEST_CASE(
+    "casting: Dispel Magic and Reanimate (read from the exe; Reanimate's hit points its description's)") {
+    const Mm6 mm6;
+    CHECK(mm6.casting.dispels.contains(80));
+    CHECK(mm6.casting.reanimates.at(89).perLevel == std::array{10, 20, 30});
+    CHECK(mm6.casting.reanimates.at(89).noneText == 496);
+}

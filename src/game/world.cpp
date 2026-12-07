@@ -1307,6 +1307,56 @@ std::vector<std::size_t> World::layOn(std::span<const std::size_t> monsters, con
     return held;
 }
 
+void World::dispel(std::span<const std::size_t> monsters, std::size_t resistance,
+                   const rules::CombatRules& combat) {
+    auto* here = monstersHere();
+    if (here == nullptr) {
+        return;
+    }
+    const auto random = [this](std::size_t count) { return roll(count); };
+    const auto charm = m_actRules.spellSlots.find("charm");
+    for (const auto index : monsters) {
+        if (index >= here->size() || monsterGone(index)) {
+            continue;
+        }
+        auto& monster = (*here)[index];
+        const auto* kind = kindOf(monster);
+        if (kind == nullptr || resistance >= kind->resistances.size() ||
+            !rules::spellHolds(kind->level, kind->resistances.at(resistance), combat, random)) {
+            continue;
+        }
+        if (charm != m_actRules.spellSlots.end() && monster.spells.at(charm->second).expires != 0) {
+            monster.hostility = static_cast<std::uint8_t>(kind->hostility);
+        }
+        monster.spells = {};
+        ++m_monsterChanges;
+    }
+}
+
+bool World::reanimate(std::size_t index, int hitPoints) {
+    auto* here = monstersHere();
+    if (here == nullptr || index >= here->size() || !deadHere(index)) {
+        return false;
+    }
+    auto& monster = (*here)[index];
+    const auto* kind = kindOf(monster);
+    if (kind == nullptr) {
+        return false;
+    }
+    monster.hitPoints = static_cast<std::int16_t>(std::clamp(hitPoints, 1, std::max(1, kind->hitPoints)));
+    monster.hostility = static_cast<std::uint8_t>(kind->hostility);
+    monster.bare = true;
+    monster.spells = {};
+    m_acts[index] = {.state = MonsterState::Summoned,
+                     .ticks = 0,
+                     .length = m_poseLength ? m_poseLength(monster.kind, data::MonsterPose::Dying) : 0,
+                     .woken = true,
+                     .recovery = 0};
+    setMovers();
+    ++m_monsterChanges;
+    return true;
+}
+
 void World::burstOn(std::span<const std::size_t> monsters, std::uint16_t burst) {
     const auto* here = monstersHere();
     const auto* desc = m_maps->objects().byId(burst);
@@ -1678,6 +1728,10 @@ World::Loot World::searchMonster(std::size_t index, const rules::CombatRules& co
     }
     loot.searched = true;
     const auto& treasure = kind->treasure;
+    // Raised by Reanimate, it carries nothing (read from the exe).
+    if (monster.bare) {
+        return loot;
+    }
     for (int i = 0; i < treasure.gold.count && treasure.gold.sides > 0; ++i) {
         loot.gold += 1 + static_cast<std::int64_t>(roll(static_cast<std::size_t>(treasure.gold.sides)));
     }
@@ -2763,7 +2817,7 @@ bool World::faceInWay(Vec3 eye, Vec3 target) const {
 }
 
 std::vector<std::size_t> World::monstersSeen(const TriggerView& view, float reach, bool hostileOnly,
-                                             bool firstOnly) const {
+                                             bool firstOnly, bool dead) const {
     // Those in the view by depth, the least deep first, that are seen.
     struct Candidate {
         float depth = 0.0f;
@@ -2776,7 +2830,7 @@ std::vector<std::size_t> World::monstersSeen(const TriggerView& view, float reac
     for (std::size_t m = 0; m < here.size(); ++m) {
         const auto& monster = here[m];
         const auto state = m < m_acts.size() ? m_acts[m].state : MonsterState::Standing;
-        if (monsterGone(m) || state == MonsterState::Dying || state == MonsterState::Dead ||
+        if (monsterGone(m) || state == MonsterState::Dying || (state == MonsterState::Dead) != dead ||
             (hostileOnly && monster.hostility == 0)) {
             continue;
         }

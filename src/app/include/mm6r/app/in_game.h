@@ -904,7 +904,7 @@ private:
     // The monsters standing seen in the view no deeper than `reach`, the
     // least deep first (World::monstersSeen).
     [[nodiscard]] std::vector<std::size_t> seenMonsters(float reach, bool hostileOnly = false,
-                                                        bool firstOnly = false) const;
+                                                        bool firstOnly = false, bool dead = false) const;
     // A click on the page of spells (read from the exe): a spell known is
     // selected, the one selected cast (the book closed); the button of the
     // quick spell makes the one selected the quick spell, that of the attack

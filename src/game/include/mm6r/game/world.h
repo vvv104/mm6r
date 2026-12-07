@@ -298,10 +298,11 @@ public:
                                                         bool hostileOnly = false) const;
     // Every monster standing seen in `view` no deeper than `reach`, the
     // least deep first (read from the exe, FUN_0045be00: Inferno's and
-    // Prismatic Light's); `hostileOnly`, `firstOnly` as nearestFoe's.
+    // Prismatic Light's); `hostileOnly`, `firstOnly` as nearestFoe's; with
+    // `dead`, the dead ones instead (Reanimate's).
     [[nodiscard]] std::vector<std::size_t> monstersSeen(const TriggerView& view, float reach,
-                                                        bool hostileOnly = false,
-                                                        bool firstOnly = false) const;
+                                                        bool hostileOnly = false, bool firstOnly = false,
+                                                        bool dead = false) const;
     // The least deep item on the ground or dead monster, as actNearest.
     bool pickUpNearest(const TriggerView& view, float reach);
     // A click on the sprite of `decoration` of the map, `depth` before the
@@ -534,6 +535,14 @@ public:
     // the indexes of those it took hold of.
     std::vector<std::size_t> layOn(std::span<const std::size_t> monsters, const Strike::Hold& hold,
                                    std::optional<std::size_t> resistance, const rules::CombatRules& combat);
+    // Takes every spell off each of `monsters` alive that `resistance`
+    // lets it (rules::spellHolds; read from the exe: Dispel Magic).
+    void dispel(std::span<const std::size_t> monsters, std::size_t resistance,
+                const rules::CombatRules& combat);
+    // Raises dead monster `index` with `hitPoints` (no more than its
+    // kind's), as hostile as its kind, without treasure, rising as it fell
+    // (read from the exe: Reanimate); false if it is not dead.
+    bool reanimate(std::size_t index, int hitPoints);
     // A spell's burst (object `burst` of dobjlist.bin) standing on each of
     // `monsters`, at 0.8 of its height (read from the exe), for its life.
     void burstOn(std::span<const std::size_t> monsters, std::uint16_t burst);

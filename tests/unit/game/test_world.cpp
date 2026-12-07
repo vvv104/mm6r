@@ -3946,6 +3946,19 @@ void killMonster(WanderingWorld& w) {
 
 } // namespace
 
+TEST_CASE("World::reanimate raises a dead monster, hostile as its kind, without treasure") {
+    WanderingWorld w({300, 0, 0}, 4);
+    CHECK_FALSE(w.world.reanimate(0, 3)); // alive
+    killMonster(w);
+    CHECK(w.world.reanimate(0, 3));
+    CHECK(w.world.monsters()[0].hitPoints == 3);
+    CHECK(w.world.monsters()[0].hostility == 4);
+    CHECK(w.world.monsters()[0].bare);
+    CHECK(w.world.monsterActs()[0].state == mm6r::game::MonsterState::Summoned);
+    // Rising, it is not dead to be raised again.
+    CHECK_FALSE(w.world.reanimate(0, 3));
+}
+
 TEST_CASE("World lets the party shoot arrows that fly at a monster far off and strike it, as the exe") {
     const auto& rules = mm6Ruleset();
     WanderingWorld w({2000, 0, 0}, 0);

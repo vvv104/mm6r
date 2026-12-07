@@ -67,6 +67,8 @@ struct DlvMonster {
         std::int16_t mastery = 0;
     };
     std::array<Spell, 9> spells{};
+    // Raised by Reanimate: no treasure on it (the exe clears its treasure).
+    bool bare = false;
     std::array<std::byte, 548> raw{}; // the whole record as stored
 };
 

@@ -539,6 +539,32 @@ Result<CastingRules> parseCasting(std::string_view json, std::string_view source
         }
     }
     out.massSight = c.value("massSight", 0.0f);
+    if (const auto dispels = c.find("dispels"); dispels != c.end()) {
+        if (!dispels->is_array() || !std::ranges::all_of(*dispels, [](const nlohmann::json& one) {
+                return one.is_number_integer();
+            })) {
+            return bad("dispels");
+        }
+        for (const auto& one : *dispels) {
+            out.dispels.insert(one.get<int>());
+        }
+    }
+    if (const auto raise = c.find("reanimates"); raise != c.end()) {
+        if (!raise->is_object()) {
+            return bad("reanimates");
+        }
+        for (const auto& [key, value] : raise->items()) {
+            const auto spell = numberOf(key);
+            CastingRules::Reanimate one;
+            const auto perLevel = value.find("perLevel");
+            if (!spell || !value.is_object() || perLevel == value.end() || !three(*perLevel, one.perLevel) ||
+                !value.contains("noneText")) {
+                return bad("reanimates");
+            }
+            one.noneText = value["noneText"].get<int>();
+            out.reanimates[*spell] = one;
+        }
+    }
     if (const auto slays = c.find("slays"); slays != c.end()) {
         if (!slays->is_object()) {
             return bad("slays");

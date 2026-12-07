@@ -3686,7 +3686,8 @@ std::optional<std::size_t> InGame::spellTarget() {
     return seen.empty() ? std::nullopt : std::optional(seen.front());
 }
 
-std::vector<std::size_t> InGame::seenMonsters(float reach, bool hostileOnly, bool firstOnly) const {
+std::vector<std::size_t> InGame::seenMonsters(float reach, bool hostileOnly, bool firstOnly,
+                                              bool dead) const {
     const auto monsters = drawn(assets::SpritePlacement::Kind::Monster);
     const float up = std::tan(m_camera.fieldOfView / 2.0f);
     const Vec3 forward = m_camera.forward();
@@ -3703,7 +3704,7 @@ std::vector<std::size_t> InGame::seenMonsters(float reach, bool hostileOnly, boo
             const auto found = monsters.find(index);
             return found != monsters.end() ? std::optional(found->second) : std::nullopt;
         }};
-    return m_world.monstersSeen(view, reach, hostileOnly, firstOnly);
+    return m_world.monstersSeen(view, reach, hostileOnly, firstOnly, dead);
 }
 
 bool InGame::clickSpellPage() {
@@ -3761,7 +3762,8 @@ bool InGame::castSpell(int spell, std::optional<std::size_t> target) {
                          !m_casting.lobs.contains(spell) && !m_casting.heals.contains(spell) &&
                          !m_casting.cures.contains(spell) && !m_casting.shared.contains(spell) &&
                          !m_casting.enchantments.contains(spell) && !m_casting.together.contains(spell) &&
-                         !m_casting.jumps.contains(spell) && !m_casting.hexes.contains(spell))) {
+                         !m_casting.jumps.contains(spell) && !m_casting.hexes.contains(spell) &&
+                         !m_casting.dispels.contains(spell) && !m_casting.reanimates.contains(spell))) {
         return false;
     }
     auto& characters = m_world.roster().characters;
@@ -3877,7 +3879,27 @@ bool InGame::castSpell(int spell, std::optional<std::size_t> target) {
     const float height = rules::missileHeight(m_casting, spell);
     const bool mends = m_casting.heals.contains(spell) || m_casting.cures.contains(spell) ||
                        m_casting.shared.contains(spell);
-    if (const auto jump = m_casting.jumps.find(spell); jump != m_casting.jumps.end()) {
+    if (const auto raise = m_casting.reanimates.find(spell); raise != m_casting.reanimates.end()) {
+        // The nearest dead monster seen rises (read from the exe); with
+        // none, its text, the points spent, no recovery.
+        const auto dead = seenMonsters(m_casting.massSight, false, true, true);
+        if (dead.empty() || !m_world.reanimate(dead.front(), raise->second.perLevel.at(mastery) * level)) {
+            m_message = std::string(m_maps->text().at(static_cast<std::size_t>(raise->second.noneText)));
+            m_messageSeconds = kMessageSeconds;
+            playSound(rules::namedSound(m_soundRules, "spellFailed"));
+            caster.spellPoints -= cost;
+            return true;
+        }
+        m_world.burstOn(dead, static_cast<std::uint16_t>(object + 1));
+    } else if (m_casting.dispels.contains(spell)) {
+        // Every spell off the monsters seen it takes hold of (read from the
+        // exe), the spell's burst on each seen.
+        const auto seen = seenMonsters(m_casting.massSight);
+        if (strike.resistance) {
+            m_world.dispel(seen, *strike.resistance, m_combat);
+        }
+        m_world.burstOn(seen, static_cast<std::uint16_t>(object + 1));
+    } else if (const auto jump = m_casting.jumps.find(spell); jump != m_casting.jumps.end()) {
         m_world.leap(jump->second);
     } else if (hex != m_casting.hexes.end() && hex->second.mass) {
         // On every monster seen no deeper than the area spells' (read from
