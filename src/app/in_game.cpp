@@ -3518,8 +3518,8 @@ void InGame::sayBlow(const rules::Character& striker, std::string_view name, con
     m_messageSeconds = kMessageSeconds;
 }
 
-bool InGame::searchMonster(std::size_t index) {
-    const auto loot = m_world.searchMonster(index, m_combat);
+bool InGame::searchMonster(std::size_t index, bool anyReach) {
+    const auto loot = m_world.searchMonster(index, m_combat, anyReach);
     if (!loot.searched) {
         return false;
     }
@@ -3765,7 +3765,7 @@ bool InGame::castSpell(int spell, std::optional<std::size_t> target) {
                          !m_casting.jumps.contains(spell) && !m_casting.hexes.contains(spell) &&
                          !m_casting.dispels.contains(spell) && !m_casting.reanimates.contains(spell) &&
                          !m_casting.quakes.contains(spell) && !m_casting.foods.contains(spell) &&
-                         !m_casting.interventions.contains(spell))) {
+                         !m_casting.interventions.contains(spell) && !m_casting.farClicks.contains(spell))) {
         return false;
     }
     auto& characters = m_world.roster().characters;
@@ -3927,6 +3927,24 @@ bool InGame::castSpell(int spell, std::optional<std::size_t> target) {
             return true;
         }
         party.food = made;
+    } else if (m_casting.farClicks.contains(spell)) {
+        // A click on what the pointer is on, at any distance (read from the
+        // exe): an item picked up, a dead monster searched, a decoration's or
+        // a face's event run; a live monster is left alone.
+        constexpr float kAnywhere = 1.0e9f;
+        const Vec3 direction = pointed();
+        const auto world = m_world.pointed(m_camera.position, direction, kAnywhere);
+        const auto sprite = m_view ? m_view->spriteAt(m_camera.position, direction) : std::nullopt;
+        const bool before = sprite && (sprite->distance < world.distance || world.monster);
+        if (before && sprite->sprite->kind == assets::SpritePlacement::Kind::Monster) {
+            if (fallen(sprite->sprite->monster)) {
+                (void)searchMonster(sprite->sprite->monster, true);
+            }
+        } else if (before && sprite->sprite->kind == assets::SpritePlacement::Kind::Decoration) {
+            (void)m_world.actOnDecoration(sprite->sprite->decoration, sprite->distance, kAnywhere);
+        } else {
+            (void)m_world.act(m_camera.position, direction, kAnywhere);
+        }
     } else if (m_casting.interventions.contains(spell)) {
         std::vector<int> fullHit;
         std::vector<int> fullSpell;

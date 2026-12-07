@@ -589,3 +589,9 @@ TEST_CASE("casting: Create Food and Divine Intervention (read from the exe)") {
     CHECK(party[0].ageBonus == 120); // ten years, no more than 120
     CHECK(party[1].ageBonus == 0);
 }
+
+TEST_CASE("casting: Telekinesis clicks at any distance (read from the exe)") {
+    const Mm6 mm6;
+    CHECK(mm6.casting.farClicks.contains(66));
+    CHECK_FALSE(mm6.casting.missiles.contains(66));
+}

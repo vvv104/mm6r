@@ -645,8 +645,8 @@ public:
         std::optional<std::string> item; // the name of the item found, now in a bag or the hand
     };
     // Searches the dead monster at `index` if it is within the search reach
-    // of `combat` (read from the exe).
-    Loot searchMonster(std::size_t index, const rules::CombatRules& combat);
+    // of `combat` (read from the exe), or anywhere with `anyReach` (Telekinesis).
+    Loot searchMonster(std::size_t index, const rules::CombatRules& combat, bool anyReach = false);
     // The treasure level of a map (by file; MapStats.txt's Tres), which
     // the random slots of its chests make their levels by; without it, 0.
     void setTreasureLevels(std::function<std::optional<int>(std::string_view)> levels) {

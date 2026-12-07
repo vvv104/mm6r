@@ -3963,6 +3963,14 @@ TEST_CASE("World::strikeAll strikes every monster; a strike without experience s
     CHECK(w.world.strikeAll(strike, combat, {}) == 0);
 }
 
+TEST_CASE("World::searchMonster searches a dead monster far away only with anyReach (Telekinesis)") {
+    WanderingWorld w({300, 0, 0}, 4);
+    killMonster(w);
+    const mm6r::rules::CombatRules combat{.searchReach = 10.0f};
+    CHECK_FALSE(w.world.searchMonster(0, combat).searched);
+    CHECK(w.world.searchMonster(0, combat, true).searched);
+}
+
 TEST_CASE("World::reanimate raises a dead monster, hostile as its kind, without treasure") {
     WanderingWorld w({300, 0, 0}, 4);
     CHECK_FALSE(w.world.reanimate(0, 3)); // alive

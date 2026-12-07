@@ -944,7 +944,7 @@ private:
     void sayBlow(const rules::Character& striker, std::string_view name, const game::World::Blow& blow);
     // Searches the dead monster at `index` of the map if it is near and says
     // what was found (read from the exe); false if it was not searched.
-    bool searchMonster(std::size_t index);
+    bool searchMonster(std::size_t index, bool anyReach = false);
     // Whether the monster at `index` of the map is dying or dead.
     [[nodiscard]] bool fallen(std::size_t index) const;
     // "Name the Profession" (GLOBAL.TXT 429), the name alone without one.

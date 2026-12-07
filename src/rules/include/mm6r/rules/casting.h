@@ -141,6 +141,10 @@ struct CastingRules {
     // experience given for those slain, healing each character by as much
     // (read from the exe: Moon Ray).
     std::set<int> drains;
+    // The spells that act on what the pointer is on as a click does, at any
+    // distance: an item picked up, a dead monster searched, a decoration's
+    // or a face's event run (read from the exe: Telekinesis).
+    std::set<int> farClicks;
     // The spells that shake the view for `ticks` (128 a second) by up to
     // `shake` (2048ths of a turn) each way, then strike every monster on the
     // map (read from the exe: Armageddon); not cast while one shakes, with

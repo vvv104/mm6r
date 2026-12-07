@@ -593,6 +593,15 @@ Result<CastingRules> parseCasting(std::string_view json, std::string_view source
                                          .most = value["most"].get<int>()};
         }
     }
+    if (const auto far = c.find("farClicks"); far != c.end()) {
+        if (!far->is_array() ||
+            !std::ranges::all_of(*far, [](const nlohmann::json& one) { return one.is_number_integer(); })) {
+            return bad("farClicks");
+        }
+        for (const auto& one : *far) {
+            out.farClicks.insert(one.get<int>());
+        }
+    }
     if (const auto drains = c.find("drains"); drains != c.end()) {
         if (!drains->is_array() || !std::ranges::all_of(*drains, [](const nlohmann::json& one) {
                 return one.is_number_integer();

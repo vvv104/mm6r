@@ -1738,7 +1738,7 @@ World::Blow World::blowAt(std::size_t index, std::size_t striker, const Strike& 
     return blow;
 }
 
-World::Loot World::searchMonster(std::size_t index, const rules::CombatRules& combat) {
+World::Loot World::searchMonster(std::size_t index, const rules::CombatRules& combat, bool anyReach) {
     Loot loot;
     auto* here = monstersHere();
     if (here == nullptr || index >= here->size() || index >= m_acts.size() ||
@@ -1747,7 +1747,8 @@ World::Loot World::searchMonster(std::size_t index, const rules::CombatRules& co
     }
     const auto& monster = (*here)[index];
     const auto* kind = kindOf(monster);
-    if (kind == nullptr || glm::length(m_body.placement.position - placeOf(monster)) > combat.searchReach) {
+    if (kind == nullptr ||
+        (!anyReach && glm::length(m_body.placement.position - placeOf(monster)) > combat.searchReach)) {
         return loot;
     }
     loot.searched = true;
