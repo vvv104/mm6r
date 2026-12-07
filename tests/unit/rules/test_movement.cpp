@@ -47,6 +47,14 @@ TEST_CASE("parseMovement reads the speed and the ceiling of flight, together") {
     REQUIRE(both.ok());
     CHECK(both.value().flyCeiling == doctest::Approx(3000.0f));
     CHECK(both.value().flyRunFactor == doctest::Approx(4.0f));
+    CHECK(both.value().freeLookMost == doctest::Approx(0.0f)); // none: the camera's own
+    const auto look = parseMovement(
+        std::string(R"({"movement": {)") + common + R"(, "freeLookMostDegrees": 60}})", "c.json");
+    REQUIRE(look.ok());
+    CHECK(look.value().freeLookMost == doctest::Approx(std::numbers::pi_v<float> / 3.0f));
+    CHECK_FALSE(parseMovement(std::string(R"({"movement": {)") + common + R"(, "freeLookMostDegrees": 90}})",
+                              "d.json")
+                    .ok());
     const auto one =
         parseMovement(std::string(R"({"movement": {)") + common + R"(, "flyRunFactor": 4}})", "b.json");
     REQUIRE_FALSE(one.ok());

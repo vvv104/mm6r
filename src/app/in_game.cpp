@@ -6287,7 +6287,15 @@ core::Result<void> InGame::update(float seconds) {
     turned.yaw += look.x;
     m_world.placeParty(turned);
     m_previous.yaw += look.x;
-    m_camera.turn(0.0f, look.y);
+    // No further up or down than the limit of free look (the user's: sprites
+    // seen from high above go flat).
+    if (m_movement.freeLookMost > 0.0f) {
+        const float pitch =
+            std::clamp(m_camera.pitch + look.y, -m_movement.freeLookMost, m_movement.freeLookMost);
+        m_camera.turn(0.0f, pitch - m_camera.pitch);
+    } else {
+        m_camera.turn(0.0f, look.y);
+    }
     // The keys tilt the view a step a press, no further than the most up or
     // down, and level it (the exe's).
     if (const auto tilt = m_controls.takeTilt(); tilt.level || tilt.steps != 0) {

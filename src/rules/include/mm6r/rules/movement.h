@@ -48,6 +48,10 @@ struct Movement {
     // turn in the file: lookStep, lookMost); 0 when the file has none.
     float lookStep = 0.0f;
     float lookMost = 0.0f;
+    // The view tilted by the mouse in free look, at most so far up or down
+    // (radians; degrees in the file: freeLookMostDegrees): sprites seen from
+    // high above go flat (the user's limit); 0 when the file has none.
+    float freeLookMost = 0.0f;
     // Flight: the highest the party flies to (the exe's), and running in
     // flight, × the walking speed (the exe's 4, forward and back), the same
     // every way, up and down too (the user's rule); 0 when the file has

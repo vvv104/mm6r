@@ -92,6 +92,13 @@ Result<Movement> parseMovement(std::string_view json, std::string_view source) {
             result.flyRunFactor = run->get<float>();
         }
     }
+    if (const auto most = movement->find("freeLookMostDegrees"); most != movement->end()) {
+        if (!most->is_number() || most->get<double>() <= 0.0 || most->get<double>() >= 90.0) {
+            return makeError("between 0 and 90 degrees is required",
+                             std::format("{}: movement.freeLookMostDegrees", source));
+        }
+        result.freeLookMost = most->get<float>() * std::numbers::pi_v<float> / 180.0f;
+    }
     if (steepestClimbDegrees >= 90.0f) {
         return makeError("below 90 degrees is required",
                          std::format("{}: movement.steepestClimbDegrees", source));
