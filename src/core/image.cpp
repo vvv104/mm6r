@@ -286,6 +286,45 @@ void clearEdge(Image& image, Rgba8 colour) {
     }
 }
 
+void clearGround(Image& image, int spread, int darkest, int lightest) {
+    const auto grey = [&](const Rgba8& p) {
+        const int high = std::max({p.r, p.g, p.b});
+        const int low = std::min({p.r, p.g, p.b});
+        const int mean = (p.r + p.g + p.b) / 3;
+        return p.a != 0 && high - low <= spread && mean >= darkest && mean <= lightest;
+    };
+    std::vector<std::pair<u32, u32>> todo;
+    for (u32 y = 0; y < image.height(); ++y) {
+        for (u32 x = 0; x < image.width(); ++x) {
+            if ((x == 0 || y == 0 || x + 1 == image.width() || y + 1 == image.height()) &&
+                grey(image.at(x, y))) {
+                todo.emplace_back(x, y);
+            }
+        }
+    }
+    bool cleared = false;
+    while (!todo.empty()) {
+        const auto [x, y] = todo.back();
+        todo.pop_back();
+        if (!grey(image.at(x, y))) {
+            continue;
+        }
+        image.at(x, y).a = 0;
+        cleared = true;
+        for (const auto& [dx, dy] : {std::pair{-1, 0}, std::pair{1, 0}, std::pair{0, -1}, std::pair{0, 1}}) {
+            const i64 nx = static_cast<i64>(x) + dx;
+            const i64 ny = static_cast<i64>(y) + dy;
+            if (nx >= 0 && ny >= 0 && std::cmp_less(nx, image.width()) && std::cmp_less(ny, image.height()) &&
+                grey(image.at(static_cast<u32>(nx), static_cast<u32>(ny)))) {
+                todo.emplace_back(static_cast<u32>(nx), static_cast<u32>(ny));
+            }
+        }
+    }
+    if (cleared) {
+        bleedIntoTransparent(image);
+    }
+}
+
 void clearBlack(Image& image) {
     bool cleared = false;
     for (auto& pixel : image.pixels()) {

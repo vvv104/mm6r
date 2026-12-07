@@ -81,4 +81,11 @@ void clearEdge(Image& image, Rgba8 colour);
 // out (FUN_0040b0c0: the arrows of the party creation).
 void clearBlack(Image& image);
 
+// Makes transparent a grey ground a picture is drawn on (the marble of the
+// exe's panel): from the picture's edge, every pixel greyish (its channels
+// at most `spread` apart) of a brightness (their mean) from `darkest` to
+// `lightest` that touches the edge or one so made; the picture is bled into
+// them.
+void clearGround(Image& image, int spread, int darkest, int lightest);
+
 } // namespace mm6r::core

@@ -371,6 +371,7 @@
             "partyPictures": {"featherFall": "i1_fall", "fire": "i2_fire", "electricity": "i3_ltng", "cold": "i4_cold",
                               "poison": "i5_poisn", "magic": "i6_magic", "wizardEye": "wizeye", "fly": "fly1",
                               "waterWalk": "WATWALK1", "guardianAngel": "guardang"},
+            "onMarble": ["featherFall", "fire", "electricity", "cold", "poison", "magic", "wizardEye"],
             "characterList": [[440, ["damage"]], [441, ["haste"]], [442, ["armorClass"]], [443, ["attack"]],
                               [279, ["shield"]], [445, ["luck"]], [296, ["intellect", "personality"]],
                               [447, ["accuracy"]], [211, ["speed"]], [449, ["might", "endurance"]]],

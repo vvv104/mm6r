@@ -169,3 +169,24 @@ TEST_CASE("core: clearEdge takes an outline off, the same colour inside kept") {
     clearEdge(whole, rgba(255, 255, 255, 255)); // at the picture's edge too
     CHECK(whole.at(1, 0).a == 0);
 }
+
+TEST_CASE("core: clearGround takes the grey ground off from the edge, the colour and grey inside kept") {
+    // Grey round a red cross, a grey pixel walled in by red in its middle.
+    Image image(5, 5);
+    for (auto& pixel : image.pixels()) {
+        pixel = rgba(110, 104, 96, 255);
+    }
+    for (mm6r::u32 i = 1; i < 4; ++i) {
+        image.at(i, 1) = rgba(200, 30, 20, 255);
+        image.at(i, 3) = rgba(200, 30, 20, 255);
+        image.at(1, i) = rgba(200, 30, 20, 255);
+        image.at(3, i) = rgba(200, 30, 20, 255);
+    }
+    image.at(4, 4) = rgba(250, 250, 250, 255); // too light: kept
+    mm6r::core::clearGround(image, 30, 25, 190);
+    CHECK(image.at(0, 0).a == 0);
+    CHECK(image.at(4, 0).a == 0);
+    CHECK(image.at(2, 2).a == 255); // walled in
+    CHECK(image.at(1, 1).a == 255);
+    CHECK(image.at(4, 4).a == 255);
+}
