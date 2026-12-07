@@ -271,9 +271,14 @@ void InfoPopup::drawCharacter(render::Canvas& canvas, IVec2 viewport, const ui::
     }
     write(canvas, m_title, card.activeSpells, at + kActiveSpellsAt, kCharacterWidth - kInside, scale,
           kTextInk);
+    const float spellsWidth = kCharacterWidth - kInside - kSpellsAt.x;
     for (std::size_t i = 0; i < card.spells.size(); ++i) {
-        write(canvas, m_title, card.spells[i], at + kSpellsAt + Vec2(0.0f, spellLine * static_cast<float>(i)),
-              kCharacterWidth - kInside - kSpellsAt.x, scale, kTextInk);
+        const Vec2 line = at + kSpellsAt + Vec2(0.0f, spellLine * static_cast<float>(i));
+        write(canvas, m_title, card.spells[i].name, line, spellsWidth, scale, kTextInk);
+        // The time left to the right (the exe's).
+        const float timeWidth = m_title.atlas.width(card.spells[i].time, 1.0f);
+        write(canvas, m_title, card.spells[i].time, line + Vec2(spellsWidth - timeWidth, 0.0f),
+              timeWidth + 1.0f, scale, kTextInk);
     }
 }
 

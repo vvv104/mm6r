@@ -86,3 +86,25 @@ TEST_CASE("characterCard: a good condition in the font's own colour") {
     CHECK(card.lines[2][1].text == "Good");
     CHECK(card.lines[2][1].colour.empty());
 }
+
+TEST_CASE("characterCard: the spells on the character under Active Spells") {
+    const auto values = roderick();
+    const auto card = mm6r::ui::characterCard(bindings(values), "", "face01",
+                                              {{.name = "Bless", .time = "1 Hour 5 Minutes"}});
+    CHECK(card.activeSpells == "Active Spells: ");
+    REQUIRE(card.spells.size() == 1);
+    CHECK(card.spells[0].name == "Bless");
+    CHECK(card.spells[0].time == "1 Hour 5 Minutes");
+}
+
+TEST_CASE("timeLeft: days and hours there are, minutes without days, seconds without hours") {
+    const Values units{{"global.56", "Day"},     {"global.57", "Days"},    {"global.109", "Hour"},
+                       {"global.110", "Hours"},  {"global.437", "Minute"}, {"global.436", "Minutes"},
+                       {"global.439", "Second"}, {"global.438", "Seconds"}};
+    const auto texts = bindings(units);
+    CHECK(mm6r::ui::timeLeft((3600 + (5 * 60) + 7), texts) == "1 Hour 5 Minutes");
+    CHECK(mm6r::ui::timeLeft((2 * 60) + 1, texts) == "2 Minutes 1 Second");
+    CHECK(mm6r::ui::timeLeft((2 * 86400) + (3 * 3600) + 600, texts) == "2 Days 3 Hours");
+    CHECK(mm6r::ui::timeLeft(86400 + 30, texts) == "1 Day 30 Seconds");
+    CHECK(mm6r::ui::timeLeft(0, texts) == "0 Minutes 0 Seconds");
+}

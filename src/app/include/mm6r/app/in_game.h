@@ -865,6 +865,9 @@ private:
     void hirelingActs();
     // What the hirelings add to every character (rules::partyBonuses).
     [[nodiscard]] rules::PartyBonuses partyBonuses() const;
+    // The spells of `listed` on in `buffs`, with their time left, for a card.
+    [[nodiscard]] std::vector<ui::CharacterCard::Spell>
+    spellsListed(std::span<const rules::BuffRules::Listed> listed, const rules::Buffs& buffs) const;
     // The selected character attacks the monster at `index` of the map, if
     // it is ready (read from the exe): hand to hand within reach, else a bow
     // shoots at `shotAt` (straight ahead without one), else the blow falls

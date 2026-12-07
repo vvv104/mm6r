@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <array>
+#include <charconv>
 #include <chrono>
 #include <cmath>
 #include <format>
@@ -1507,6 +1508,34 @@ int InGame::journeyDays(const rules::Journey& journey) const {
                               hirelingProfessions());
 }
 
+std::vector<ui::CharacterCard::Spell> InGame::spellsListed(std::span<const rules::BuffRules::Listed> listed,
+                                                           const rules::Buffs& buffs) const {
+    const auto now = static_cast<std::int64_t>(m_world.clock().ticks());
+    const ui::Bindings texts = [this](std::string_view path) -> std::optional<std::string> {
+        constexpr std::string_view kGlobal = "global.";
+        std::size_t number = 0;
+        if (!path.starts_with(kGlobal) ||
+            std::from_chars(path.data() + kGlobal.size(), path.data() + path.size(), number).ec !=
+                std::errc{}) {
+            return std::nullopt;
+        }
+        return std::string(m_maps->text().at(number));
+    };
+    std::vector<ui::CharacterCard::Spell> out;
+    for (const auto& entry : listed) {
+        const auto on = std::ranges::find_if(
+            entry.slots, [&](std::size_t slot) { return slot < buffs.size() && buffs.at(slot).active(); });
+        if (on == entry.slots.end()) {
+            continue;
+        }
+        const auto ticks = buffs.at(*on).expires - now;
+        out.push_back({.name = std::string(m_maps->text().at(static_cast<std::size_t>(entry.text))),
+                       .time = ui::timeLeft(
+                           ticks * 60 / static_cast<std::int64_t>(game::GameClock::kTicksPerMinute), texts)});
+    }
+    return out;
+}
+
 rules::PartyBonuses InGame::partyBonuses() const {
     auto bonuses = rules::partyBonuses(m_hirelings, hirelingProfessions());
     rules::partyBuffBonuses(m_characterRules, m_world.roster().buffs, bonuses);
@@ -2095,7 +2124,7 @@ void InGame::stepInspect(float seconds) {
                                   characterTexts(), m_quickReference.cardLowPercent, partyBonuses()),
             effects.condition ? rules::conditionSeverity(m_quickReference, *effects.condition)
                               : std::string(),
-            facePicture(*portrait));
+            facePicture(*portrait), spellsListed(m_characterRules.buffs.characterList, character.buffs));
         return;
     }
     // In the world: a monster, else an item on the ground (the exe's).

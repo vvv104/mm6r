@@ -162,6 +162,15 @@ struct BuffRules {
     // Guardian Angel on the party as it dies: it comes back with this percent
     // of its full hit points, by the spell's mastery (Basic, Expert, Master).
     std::array<int, 3> guardianPercent{};
+    // The spells a card lists, in the exe's order: the name (GLOBAL.TXT
+    // `text`) of the first of `slots` on, with its time left; of a
+    // character (its portrait's card) and of the party.
+    struct Listed {
+        int text = 0;
+        std::vector<std::size_t> slots;
+    };
+    std::vector<Listed> characterList;
+    std::vector<Listed> partyList;
 
     // The index of the slot `name` of a character's spells, or with `party`
     // of the party's; nullopt if none.

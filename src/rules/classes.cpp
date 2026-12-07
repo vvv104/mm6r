@@ -415,6 +415,36 @@ Result<void> readBuffs(const nlohmann::json& root, std::string_view source, Char
         }
         rules.buffs.hasteEnds = static_cast<std::size_t>(found - rules.conditions.begin());
     }
+    for (const auto& [key, ofParty, into] : {std::tuple{"characterList", false, &rules.buffs.characterList},
+                                             std::tuple{"partyList", true, &rules.buffs.partyList}}) {
+        const auto list = entry->find(key);
+        if (list == entry->end()) {
+            continue;
+        }
+        if (!list->is_array()) {
+            return makeError("a list is required", std::format("{}.{}", at, key));
+        }
+        for (const auto& item : *list) {
+            BuffRules::Listed listed;
+            const bool shaped =
+                item.is_array() && item.size() == 2 && item[0].is_number_integer() && item[1].is_array();
+            if (shaped) {
+                listed.text = item[0].get<int>();
+                for (const auto& name : item[1]) {
+                    const auto slot =
+                        name.is_string() ? rules.buffs.slot(name.get<std::string>(), ofParty) : std::nullopt;
+                    if (!slot) {
+                        return makeError("a slot is required", std::format("{}.{}", at, key));
+                    }
+                    listed.slots.push_back(*slot);
+                }
+            }
+            if (!shaped || listed.slots.empty()) {
+                return makeError("[text, [slots]] is required", std::format("{}.{}", at, key));
+            }
+            into->push_back(std::move(listed));
+        }
+    }
     if (const auto percent = entry->find("guardianPercent"); percent != entry->end()) {
         if (!percent->is_array() || percent->size() != 3 ||
             !std::ranges::all_of(*percent, [](const nlohmann::json& p) { return p.is_number_integer(); })) {
