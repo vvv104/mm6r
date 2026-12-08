@@ -34,6 +34,10 @@ struct Cover {
 // the top.
 [[nodiscard]] Cover boxLeftOf(Vec2 box, float frameHeight, Vec2 frame, float right, float bottom);
 
+// The width of a house's panel on a frame of `frame` pixels: always the
+// original's, its 172 of 640, scaled with the frame's height as the rest.
+[[nodiscard]] float panelWidth(Vec2 frame) noexcept;
+
 // What the house screen shows (06-ui-overlay.md): texts from the data.
 struct HouseContent {
     std::string name;                 // the house's

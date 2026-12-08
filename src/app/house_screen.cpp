@@ -14,8 +14,8 @@ namespace {
 constexpr float kReferenceHeight = 480.0f;
 constexpr float kMargin = 6.0f;
 constexpr float kLineGap = 3.0f;
-// The widest the column of what the people offer may be, in the original's units.
-constexpr float kColumnWidth = 200.0f;
+// The width of the panel, in the original's units.
+constexpr float kColumnWidth = 172.0f;
 // Where the party at the bottom of the screen begins, as a share of its height
 // (ui/layouts/party.json): what the house shows at the bottom stays above it.
 constexpr float kPartyTop = 0.75f;
@@ -144,6 +144,10 @@ HouseHit HouseScreen::hit(Vec2 point) const {
     return {};
 }
 
+float panelWidth(Vec2 frame) noexcept {
+    return kColumnWidth * frame.y / kReferenceHeight;
+}
+
 void HouseScreen::draw(render::Canvas& canvas, IVec2 viewport, const assets::FontAtlas& font,
                        const render::Texture& fontTexture, const HouseContent& content) {
     m_areas.clear();
@@ -196,27 +200,10 @@ void HouseScreen::draw(render::Canvas& canvas, IVec2 viewport, const assets::Fon
     // its top under the house's name (a window without a frame). Where the
     // texts would not fit, without the gaps
     // between them; where the people would not fit, their portraits smaller.
-    // The panel as wide as what it holds (the widest portrait or line), at
-    // most its usual width, against the right edge: it follows the text's
-    // size, which goes in whole pixels of the font.
+    // The panel always as wide as the original's, against the right edge,
+    // whatever it holds (the user's look: the original's never changes).
     const float right = frame.x - margin;
-    float widest = font.width(content.exit, textScale);
-    for (const auto index : content.portraits) {
-        if (index < m_portraits.size()) {
-            const IVec2 pixels = m_portraits[index].valid() ? m_portraits[index].size() : kPortraitSize;
-            widest = std::max(widest, static_cast<float>(pixels.x) * scale);
-        }
-    }
-    for (const auto& text : content.names) {
-        widest = std::max(widest, font.width(text, textScale));
-    }
-    for (const auto& text : content.choices) {
-        widest = std::max(widest, font.width(text, textScale));
-    }
-    if (!content.notice.empty() || (content.boxOpen && !content.message.empty())) {
-        widest = kColumnWidth * scale; // long texts wrap in all of it
-    }
-    const float column = std::min({frame.x * 0.4f, kColumnWidth * scale, widest});
+    const float column = panelWidth(frame);
     const float columnLeft = right - column;
     m_panelLeft = columnLeft;
     const float top = kTopRow * scale;

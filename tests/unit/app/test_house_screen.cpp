@@ -6,6 +6,13 @@
 
 using mm6r::app::boxLeftOf;
 using mm6r::app::coverRect;
+using mm6r::app::panelWidth;
+
+TEST_CASE("A house's panel is always the original's width, scaled with the frame's height") {
+    CHECK(panelWidth({640.0f, 480.0f}) == doctest::Approx(172.0f));
+    CHECK(panelWidth({2352.0f, 1568.0f}) == doctest::Approx(172.0f * 1568.0f / 480.0f));
+    CHECK(panelWidth({3000.0f, 1568.0f}) == doctest::Approx(172.0f * 1568.0f / 480.0f));
+}
 
 TEST_CASE("boxLeftOf puts a shop's box in the middle left of the panel, smaller where it does not fit") {
     // 460 x 344 of 480 rows on 2352 x 1568, the panel from 1930: 1503 wide,
