@@ -1101,18 +1101,23 @@ void InGame::drawParty(IVec2 viewport) {
     }
     (*hud)["hud.hireling.scroll"] = bar.needed() ? "1" : "";
     (*hud)["hud.hireling.thumb"] = std::format("0,{}", bar.thumbTop(m_companionFirst));
+    // The party's buffs at the top go with the map wherever it goes, those
+    // at the bottom left staying (the user's choice).
+    const auto clearTopBuffs = [&hud] {
+        for (const auto* key : {"hud.buff.guardianAngel", "hud.buff.waterWalk", "hud.buff.featherFall",
+                                "hud.buff.fly", "hud.buff.wizardEye"}) {
+            (*hud)[key].clear();
+        }
+    };
     // In a house its own screen names it and says what is said; the map's
     // name, the time, the hint and the map wait outside.
     if (m_world.house() != nullptr) {
         for (const auto* key :
              {"hud.map", "hud.hint", "hud.minimap", "hud.outside", "hud.menu", "hud.hireling.0",
-              "hud.hireling.1", "hud.hireling.2", "hud.hireling.3", "hud.hireling.scroll",
-              // The party's buffs at the top too, those at the bottom left
-              // staying (the user's choice).
-              "hud.buff.guardianAngel", "hud.buff.waterWalk", "hud.buff.featherFall", "hud.buff.fly",
-              "hud.buff.wizardEye"}) {
+              "hud.hireling.1", "hud.hireling.2", "hud.hireling.3", "hud.hireling.scroll"}) {
             (*hud)[key].clear();
         }
+        clearTopBuffs();
         // What happened stays over the faces, apart from what is said (the exe's status line).
         (*hud)["hud.message"] = m_happenedSeconds > 0.0f ? m_happened : std::string();
     }
@@ -1133,6 +1138,7 @@ void InGame::drawParty(IVec2 viewport) {
                                 "hud.hireling.2", "hud.hireling.3", "hud.hireling.scroll"}) {
             (*hud)[key].clear();
         }
+        clearTopBuffs();
     }
     // The frame is on the selected character's face; in the turn-based mode
     // on whose turn it is, whoever was clicked (the one who acts).
