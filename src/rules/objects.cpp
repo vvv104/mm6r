@@ -65,6 +65,19 @@ Result<ObjectRules> parseObjectRules(std::string_view json, std::string_view sou
     if (out.leastTurn <= 0.0f || out.frictionFramesPerSecond <= 0.0f) {
         return makeError("leastTurn and frictionFramesPerSecond must be above 0", where);
     }
+    if (const auto bits = entry->find("foundQuestBits"); bits != entry->end()) {
+        if (!bits->is_array()) {
+            return makeError("a list of [item, bit] is required", std::format("{}.foundQuestBits", where));
+        }
+        for (const auto& pair : *bits) {
+            if (!pair.is_array() || pair.size() != 2 || !pair[0].is_number_integer() ||
+                !pair[1].is_number_integer()) {
+                return makeError("a list of [item, bit] is required",
+                                 std::format("{}.foundQuestBits", where));
+            }
+            out.foundQuestBits.insert_or_assign(pair[0].get<std::int32_t>(), pair[1].get<std::int32_t>());
+        }
+    }
     return out;
 }
 

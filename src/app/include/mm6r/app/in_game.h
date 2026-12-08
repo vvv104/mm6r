@@ -376,7 +376,7 @@ private:
     // The chest the party has open: its box over the view of the world.
     void drawChest(IVec2 viewport);
     // Where a box goes on a screen of `viewport`: in the middle above the party; top left and size.
-    [[nodiscard]] static std::pair<Vec2, Vec2> boxArea(IVec2 viewport);
+    [[nodiscard]] std::pair<Vec2, Vec2> boxArea(IVec2 viewport) const;
     [[nodiscard]] std::string shopSays();
     void shopClick();
     // Selling in a shop: what would be sold (the item in the hand, else the one
@@ -481,6 +481,8 @@ private:
     std::set<std::size_t> m_doorLoops;         // the doors whose sound is playing
     std::set<std::size_t> m_decorationLoops;   // the decorations whose sound is playing
     std::optional<std::int64_t> m_soundedGold; // the party's gold as its sound last heard it
+    std::uint32_t m_itemsPlaced = 0;           // items Take All put into a bag
+    std::uint32_t m_soundedStowed = 0;         // the items stowed as the sound last heard them
     bool m_soundedBook = false;                // whether the book was open as its sound last heard it
     float m_aspect = 16.0f / 9.0f;
     IVec2 m_viewport{0};                  // the size of the last frame drawn

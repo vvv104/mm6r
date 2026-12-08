@@ -394,6 +394,9 @@ public:
         bool moving = false;
     };
     [[nodiscard]] std::span<const GroundItem> groundItems() const noexcept { return m_ground; }
+    // Changes each time an item found goes into the party's bags (not into
+    // the hand), which the exe sounds as gold.
+    [[nodiscard]] std::uint32_t stowedChanges() const noexcept { return m_stowedChanges; }
     // The days after which a map (by file) is made anew: its event variables
     // fresh again, as they are on the first visit (MapStats.txt's Refil
     // Days, read from the exe); without it a map is kept.
@@ -1206,7 +1209,16 @@ private:
     // The entry of the open chest covering `cell`, or the end of its items.
     std::vector<OpenedChest::Entry>::iterator chestEntryAt(std::size_t chest, std::size_t cell);
     std::map<std::size_t, OpenedChest> m_openedChests; // those opened once, as they are now
-    std::optional<std::size_t> m_openChest;            // the one open now
+    // What the party left on each map visited, by file, kept till the map is
+    // made anew: its items on the ground and its chests.
+    struct KeptMap {
+        std::vector<GroundItem> ground;
+        std::vector<std::vector<std::int32_t>> chests;
+        std::vector<std::uint16_t> chestKinds;
+        std::map<std::size_t, OpenedChest> openedChests;
+    };
+    std::map<std::string, KeptMap, std::less<>> m_keptMaps;
+    std::optional<std::size_t> m_openChest; // the one open now
     std::vector<rules::CharacterItem> m_bag;
     std::optional<rules::CharacterItem> m_held;
     rules::ArtifactRules m_artifacts;
@@ -1307,6 +1319,10 @@ private:
     // the kind `kind` unless it is "0", and is shown or hidden.
     void setDecorationSprite(std::uint32_t decoration, bool shown, std::string_view kind);
     rules::ObjectRules m_objectRules;
+    std::uint32_t m_stowedChanges = 0;
+    // Sets the quest bit the party's finding item `number` sets, if any
+    // (ObjectRules::foundQuestBits).
+    void noteFound(std::int32_t number);
     // Moves the items in flight on by `seconds`, the party's `movement` the
     // shape of their surroundings.
     void moveObjects(const rules::Movement& movement, float seconds);

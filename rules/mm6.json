@@ -112,7 +112,7 @@
                                                           "Book", "Mscroll", "Gold", "N / A"]}]},
   "objects": {"gravity": 640, "friction": 58500, "frictionFramesPerSecond": 30, "restSpeed": 20,
               "leastTurn": 8, "leastBounce": 10, "throwSpeed": 200, "throwPitch": 184, "angleUnits": 2048,
-              "splash": 800, "splashAbove": 60},
+              "splash": 800, "splashAbove": 60, "foundQuestBits": [[506, 184], [455, 185]]},
   "monsterCard": {"kindsPerFamily": 3, "hitPointsItem": 435, "attackPercent": 30,
                   "firstFidget": 128, "firstFidgetSpread": 256, "stand": 128, "standSpread": 128,
                   "familyLift": [-40, -30, -20, 0, -30, 0, -30, 0, -60, 0, 0, 0, -60, -100, -30, -30, 0, 0, 0, -20, 0, 0, -120, 0, 0, -20, 0, -50, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, -30, -50, 0, 0, 0, -30, 0, 0, 0, 0, 0, -20, 0, -20, 0, 30, 0, 0, 0, 0]},

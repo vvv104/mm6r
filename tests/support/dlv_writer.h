@@ -50,6 +50,7 @@ inline void writeThings(ByteWriter& out, const std::vector<data::DlvMonster>& mo
         field(0x8A, monster.yaw);
         field(0x8E, monster.sector);
         field(0xA0, monster.aiState);
+        field(0xA4, monster.carried);
         out.bytes({raw.begin(), raw.end()});
     }
     out.put(static_cast<std::uint32_t>(objects.size()));

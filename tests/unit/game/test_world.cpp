@@ -1525,7 +1525,9 @@ TEST_CASE("World picks up the items on the ground and takes the items of a chest
     CHECK_FALSE(world.hint(eye, west, 100.0f).has_value());
     const auto down = glm::normalize(Vec3(200.0f, 0.0f, 0.0f) - eye);
     CHECK(world.hint(eye, down, 100.0f) == "Longbow");
+    const auto stowed = world.stowedChanges();
     CHECK(world.act(eye, west, 1000.0f));
+    CHECK(world.stowedChanges() != stowed);
     CHECK(bagNumbers(world) == std::vector<std::int32_t>{42});
     CHECK(said(world) == std::vector<std::string>{"You found an item (Longbow)!"});
     REQUIRE(world.groundItems().size() == 1);
@@ -1542,6 +1544,23 @@ TEST_CASE("World picks up the items on the ground and takes the items of a chest
     takeAll(world);
     CHECK(said(world).empty());
     CHECK(world.bag().size() == 3);
+
+    // Away and back: what was picked up and taken stays gone till the map is
+    // made anew.
+    REQUIRE(world.enter("oute3.odm", {}).ok());
+    REQUIRE(world.enter("d01.blv", {}).ok());
+    CHECK(world.groundItems().size() == 1);
+    world.runEvent(9);
+    takeAll(world);
+    CHECK(world.bag().size() == 3);
+    world.setRefillDays([](std::string_view) { return std::optional(1); });
+    REQUIRE(world.enter("oute3.odm", {}).ok());
+    world.wait(mm6r::game::GameClock::kMinutesPerDay);
+    REQUIRE(world.enter("d01.blv", {}).ok());
+    CHECK(world.groundItems().size() == 2);
+    world.runEvent(9);
+    takeAll(world);
+    CHECK(world.bag().size() == 5);
 }
 
 TEST_CASE("World picks up the nearest item in view within reach, one at a time") {
@@ -4462,6 +4481,47 @@ TEST_CASE("World gives the item a dead monster carries when searched") {
     CHECK(loot.item.has_value());
     CHECK(std::ranges::any_of(w.world.bag(), [](const auto& item) { return item.number == 77; }));
     CHECK(w.world.monsterActs()[0].state == mm6r::game::MonsterState::Removed);
+}
+
+TEST_CASE("World gives what a monster of the map carries when searched, after its kind's quest item") {
+    FakeMaps maps;
+    maps.itemTable = mm6r::data::ItemTable::parse(
+        mm6r::data::TabTable::parse("481\theart\tSpider Queen's Heart\t0\t\t\t\t\t\t\tHeart\t12\r\n"
+                                    "506\tscroll5\tDevil Plans\t0\t\t\t\t\t\t\tScroll\t12\r\n",
+                                    "ITEMS.TXT")
+            .value());
+    mm6r::data::DlvMonster queen;
+    queen.kind = 1;
+    queen.position = {100, 0, 0};
+    queen.hitPoints = 0; // dead
+    queen.carried = 481;
+    maps.indoorMap.state.monsters = {queen, queen};
+    maps.indoorMap.state.monsters[1].carried = 506;
+    const auto table =
+        mm6r::data::TabTable::parse("1\tSpiderA\tQueen Spider\t1\t10\t0\t5\t0\t0\tN\r\n", "MONSTERS.TXT");
+    REQUIRE(table.ok());
+    const auto kinds = mm6r::data::MonsterTable::parse(table.value());
+    const auto list =
+        mm6r::data::MonsterList::parse(mm6r::test::monsterList({{.name = "SpiderA", .standing = ""}}));
+    REQUIRE(list.ok());
+    World world(maps, kTravel);
+    world.setMonsterSpawn({.rules = {}, .mapOf = {}, .kinds = &kinds, .list = &list.value(), .sectorOf = {}});
+    auto objects = mm6r::rules::ObjectRules{};
+    objects.foundQuestBits = {{506, 184}};
+    world.setObjectRules(objects);
+    REQUIRE(world.enter("d01.blv", {}).ok());
+    world.placeParty({.position = {0.0f, 0.0f, 0.0f}});
+    const auto& rules = mm6Ruleset();
+    const auto loot = world.searchMonster(0, rules.combat);
+    CHECK(loot.searched);
+    CHECK(loot.item == std::optional<std::string>("Spider Queen's Heart"));
+    CHECK(std::ranges::any_of(world.bag(), [](const auto& item) { return item.number == 481; }));
+    CHECK(world.monsters()[0].carried == 0);
+    CHECK(world.monsterActs()[0].state == mm6r::game::MonsterState::Removed);
+    // Devil Plans found: its quest bit for the seer.
+    CHECK_FALSE(world.questBits().contains(184));
+    REQUIRE(world.searchMonster(1, rules.combat).searched);
+    CHECK(world.questBits().contains(184));
 }
 
 TEST_CASE("World keeps the monsters killed dead and the bodies searched gone when the party comes back") {

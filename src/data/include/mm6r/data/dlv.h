@@ -59,6 +59,9 @@ struct DlvMonster {
     std::uint16_t aiState = 0;
     std::int16_t sector = 0;
     std::array<std::int16_t, 3> startPosition{};
+    // The item it carries (+0xA4, 0 none; the Spider Queen her heart), given
+    // when it is searched dead and then cleared (read from the exe).
+    std::int16_t carried = 0;
     // The spells on it (+0xC4, nine of 16 bytes: i64 when it ends in game
     // ticks, 0 none; i16 power; i16 mastery; read from the exe).
     struct Spell {

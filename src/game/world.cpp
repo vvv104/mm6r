@@ -770,6 +770,13 @@ Result<void> World::load(std::string_view file, std::optional<Placement> placeme
     if (const auto* left = monstersHere(); left != nullptr && !m_file.empty()) {
         m_mapMonsters.insert_or_assign(m_file, *left);
     }
+    // And what lies on it and in its chests.
+    if (!m_file.empty()) {
+        m_keptMaps.insert_or_assign(m_file, KeptMap{.ground = m_ground,
+                                                    .chests = m_chests,
+                                                    .chestKinds = m_chestKinds,
+                                                    .openedChests = m_openedChests});
+    }
     if (lower.ends_with(".odm")) {
         auto map = m_maps->outdoor(name);
         if (!map) {
@@ -824,6 +831,9 @@ Result<void> World::load(std::string_view file, std::optional<Placement> placeme
         m_lastVisits[m_file] = m_clock.ticks();
     }
     const bool remade = refillDue(lower) || !m_mapVariables.contains(lower);
+    if (remade) {
+        m_keptMaps.erase(lower);
+    }
     m_file = std::move(lower);
     buildCollider();
     placeMonsters(remade);
@@ -845,6 +855,11 @@ Result<void> World::load(std::string_view file, std::optional<Placement> placeme
     }
     m_prompt.reset();
     m_ground.clear();
+    const auto kept = m_keptMaps.find(m_file);
+    if (kept != m_keptMaps.end()) {
+        m_ground = kept->second.ground;
+        objects = {};
+    }
     for (const auto& object : objects) {
         auto kind = object.kind;
         if (const auto* item = m_maps->items().find(object.item); kind == 0 && item != nullptr) {
@@ -875,6 +890,12 @@ Result<void> World::load(std::string_view file, std::optional<Placement> placeme
     m_chestKinds.clear();
     m_openedChests.clear();
     m_openChest.reset();
+    if (kept != m_keptMaps.end()) {
+        m_chests = kept->second.chests;
+        m_chestKinds = kept->second.chestKinds;
+        m_openedChests = kept->second.openedChests;
+        chests = {};
+    }
     for (const auto& chest : chests) {
         m_chests.push_back(data::chestItems(chest));
         m_chestKinds.push_back(chest.type);
@@ -1772,11 +1793,18 @@ World::Loot World::searchMonster(std::size_t index, const rules::CombatRules& co
         const auto* known = m_maps->items().find(item.number);
         loot.item = known != nullptr ? known->name : std::string{};
         stow(item);
+        noteFound(item.number);
     };
     bool stays = false;
     constexpr std::size_t kHundred = 100;
+    // Its kind's quest item, else the item it carries (each then cleared),
+    // else a roll of its treasure (read from the exe).
     if (kind->quest != 0) {
         found({.number = kind->quest});
+    } else if (monster.carried != 0) {
+        const auto carried = monster.carried;
+        (*here)[index].carried = 0;
+        found({.number = carried});
     } else if (std::cmp_less(roll(kHundred), treasure.chance) && treasure.itemLevel != 0) {
         std::string word;
         for (const char c : treasure.itemKind) {
@@ -3321,11 +3349,20 @@ void World::stow(const rules::CharacterItem& item) {
     // the exe).
     if (!shape) {
         m_bag.push_back(item);
+        ++m_stowedChanges;
     } else if (const auto to = putInFirstBag(item, *shape, m_selected)) {
         m_reactions.emplace_back(*to, "received");
+        ++m_stowedChanges;
     } else {
         m_reactions.emplace_back(m_selected, "noRoom");
         takeInHand(item);
+    }
+}
+
+void World::noteFound(std::int32_t number) {
+    if (const auto bit = m_objectRules.foundQuestBits.find(number);
+        bit != m_objectRules.foundQuestBits.end()) {
+        m_questBits.insert(bit->second);
     }
 }
 
@@ -3520,6 +3557,7 @@ void World::take(const rules::CharacterItem& item) {
         return;
     }
     stow(item);
+    noteFound(item.number);
     const auto said = withValue(m_maps->text().at(kFoundItemText), known != nullptr ? known->name : "");
     if (!said.empty()) {
         m_messages.push_back({.text = said, .happened = true});

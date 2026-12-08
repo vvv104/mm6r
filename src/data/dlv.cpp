@@ -43,6 +43,7 @@ void decodeMonster(DlvMonster& monster) {
     monster.yaw = fieldAt<std::uint16_t>(r, 0x8A);
     monster.sector = fieldAt<std::int16_t>(r, 0x8E);
     monster.aiState = fieldAt<std::uint16_t>(r, 0xA0);
+    monster.carried = fieldAt<std::int16_t>(r, 0xA4);
     constexpr std::size_t kSpells = 0xC4;
     constexpr std::size_t kSpellSize = 16;
     for (std::size_t i = 0; i < monster.spells.size(); ++i) {

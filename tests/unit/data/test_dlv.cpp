@@ -57,6 +57,7 @@ DlvMap sampleState() {
     map.monsters[0].kind = 96;
     map.monsters[0].hostility = 4;
     map.monsters[0].aiState = 5;
+    map.monsters[0].carried = 481;
     map.monsters[0].radius = 40;
     map.monsters[0].height = 180;
     map.monsters[0].position = {-1400, 1488, -24};
@@ -129,6 +130,7 @@ TEST_CASE("parseDlv reads monsters, objects, chests and doors") {
     CHECK(map.monsters[0].kind == 96);
     CHECK(map.monsters[0].hostility == 4);
     CHECK(map.monsters[0].aiState == 5);
+    CHECK(map.monsters[0].carried == 481);
     CHECK(map.monsters[0].radius == 40);
     CHECK(map.monsters[0].height == 180);
     CHECK(map.monsters[0].position == std::array<std::int16_t, 3>{-1400, 1488, -24});

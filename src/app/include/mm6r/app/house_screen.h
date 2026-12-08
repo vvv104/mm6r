@@ -26,6 +26,14 @@ struct Cover {
 };
 [[nodiscard]] Cover coverRect(IVec2 image, IVec2 frame);
 
+// Where a box of a house or chest (a shelf, a bag, a chest: `box` at a
+// frame `frameHeight` tall, scaled with the frame of `frame` pixels) goes:
+// in the middle of the frame left of `right` (the panel's left edge, the
+// frame's width without a panel), smaller where it would not fit, its
+// bottom at `bottom` of the frame's height (above the party), not above
+// the top.
+[[nodiscard]] Cover boxLeftOf(Vec2 box, float frameHeight, Vec2 frame, float right, float bottom);
+
 // What the house screen shows (06-ui-overlay.md): texts from the data.
 struct HouseContent {
     std::string name;                 // the house's
@@ -84,6 +92,9 @@ public:
 
     // What `point` (pixels) is on, as last drawn.
     [[nodiscard]] HouseHit hit(Vec2 point) const;
+    // The left edge of the panel as last drawn (pixels; the frame's width
+    // while it shows the name alone).
+    [[nodiscard]] float panelLeft() const noexcept { return m_panelLeft; }
 
 private:
     HouseScreen() = default;
@@ -100,6 +111,7 @@ private:
         HouseHit what;
     };
     std::vector<Area> m_areas;
+    float m_panelLeft = 0.0f;
 };
 
 } // namespace mm6r::app

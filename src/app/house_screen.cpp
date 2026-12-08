@@ -83,6 +83,17 @@ Cover coverRect(IVec2 image, IVec2 frame) {
             .size = size};
 }
 
+Cover boxLeftOf(Vec2 box, float frameHeight, Vec2 frame, float right, float bottom) {
+    if (box.x <= 0.0f || box.y <= 0.0f || frameHeight <= 0.0f) {
+        return {};
+    }
+    Vec2 size = box * (frame.y / frameHeight);
+    if (const float room = std::max(0.0f, right); size.x > room) {
+        size *= room / size.x;
+    }
+    return {.position = {(right - size.x) / 2.0f, std::max(0.0f, (frame.y * bottom) - size.y)}, .size = size};
+}
+
 std::unique_ptr<HouseScreen> HouseScreen::open(const assets::AssetCatalog& catalog, std::string_view video,
                                                std::span<const std::string> portraits) {
     std::unique_ptr<HouseScreen> screen(new HouseScreen());
@@ -136,6 +147,7 @@ HouseHit HouseScreen::hit(Vec2 point) const {
 void HouseScreen::draw(render::Canvas& canvas, IVec2 viewport, const assets::FontAtlas& font,
                        const render::Texture& fontTexture, const HouseContent& content) {
     m_areas.clear();
+    m_panelLeft = static_cast<float>(viewport.x);
     const float scale = static_cast<float>(viewport.y) / kReferenceHeight;
     // Text in whole multiples of the font's pixels, which keeps its one-pixel
     // strokes whole, rounded down as everywhere else (ui::Painter): the same
@@ -206,6 +218,7 @@ void HouseScreen::draw(render::Canvas& canvas, IVec2 viewport, const assets::Fon
     }
     const float column = std::min({frame.x * 0.4f, kColumnWidth * scale, widest});
     const float columnLeft = right - column;
+    m_panelLeft = columnLeft;
     const float top = kTopRow * scale;
     const float exitTop = (frame.y * kPartyTop) - lineHeight - margin;
     const float bottom = exitTop - margin;

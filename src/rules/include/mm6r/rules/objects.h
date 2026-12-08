@@ -2,6 +2,8 @@
 
 #include "mm6r/core/result.h"
 
+#include <cstdint>
+#include <map>
 #include <string_view>
 
 namespace mm6r::rules {
@@ -33,6 +35,10 @@ struct ObjectRules {
     int angleUnits = 1;
     int splash = 0;
     float splashAbove = 0.0f;
+    // The quest bits set when the party finds an item (picked up or found on
+    // a body; read from the exe), by the item's number: `foundQuestBits`, a
+    // list of [item, bit] (none if absent).
+    std::map<std::int32_t, std::int32_t> foundQuestBits;
 
     // What the speed keeps of itself over `seconds` on the ground.
     [[nodiscard]] float groundKeeps(float seconds) const;

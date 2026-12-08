@@ -1106,7 +1106,11 @@ void InGame::drawParty(IVec2 viewport) {
     if (m_world.house() != nullptr) {
         for (const auto* key :
              {"hud.map", "hud.hint", "hud.minimap", "hud.outside", "hud.menu", "hud.hireling.0",
-              "hud.hireling.1", "hud.hireling.2", "hud.hireling.3", "hud.hireling.scroll"}) {
+              "hud.hireling.1", "hud.hireling.2", "hud.hireling.3", "hud.hireling.scroll",
+              // The party's buffs at the top too, those at the bottom left
+              // staying (the user's choice).
+              "hud.buff.guardianAngel", "hud.buff.waterWalk", "hud.buff.featherFall", "hud.buff.fly",
+              "hud.buff.wizardEye"}) {
             (*hud)[key].clear();
         }
         // What happened stays over the faces, apart from what is said (the exe's status line).
@@ -1927,6 +1931,7 @@ void InGame::takeAll() {
             (void)m_world.takeFromChest(cell);
         } else if (giveItem(m_world.selected(), entry->item)) {
             (void)m_world.takeFromChest(cell);
+            ++m_itemsPlaced;
         } else {
             left = true;
         }
@@ -2976,12 +2981,16 @@ void InGame::playWorldSounds() {
         m_soundedBook = m_bookOpen;
     }
     // Any change of the party's gold sounds (read from the exe: each adding,
-    // setting and spending of it).
-    if (const auto gold = m_world.roster().gold; gold != m_soundedGold) {
+    // setting and spending of it), and an item found going into a bag (the
+    // exe's placing of it there); once a frame.
+    const auto gold = m_world.roster().gold;
+    const auto stowed = m_world.stowedChanges() + m_itemsPlaced;
+    if (gold != m_soundedGold || stowed != m_soundedStowed) {
         if (m_soundedGold) {
             playSound(rules::namedSound(m_soundRules, "gold"));
         }
         m_soundedGold = gold;
+        m_soundedStowed = stowed;
     }
     if (m_mixer != nullptr) {
         m_mixer->listen(m_camera.position, m_camera.forward());
@@ -6042,14 +6051,16 @@ void InGame::drawChest(IVec2 viewport) {
     m_shopView->drawTakeAll(*m_canvas, static_cast<float>(viewport.y) / kFrameHeight);
 }
 
-std::pair<Vec2, Vec2> InGame::boxArea(IVec2 viewport) {
+std::pair<Vec2, Vec2> InGame::boxArea(IVec2 viewport) const {
     // As big as the original's view (460 x 344 of its 480 rows, the size of its
-    // shelves and chests), in the middle, ending above the party at the bottom.
+    // shelves and chests), in the middle left of a house's panel (the user's
+    // choice), ending above the party at the bottom.
     constexpr Vec2 kOriginalBox{460.0f, 344.0f};
     constexpr float kPartyTop = 0.755f;
     const Vec2 screen(static_cast<float>(viewport.x), static_cast<float>(viewport.y));
-    const Vec2 area = kOriginalBox * (screen.y / kFrameHeight);
-    return {Vec2((screen.x - area.x) / 2.0f, std::max(0.0f, (screen.y * kPartyTop) - area.y)), area};
+    const float right = m_houseScreen && m_world.house() != nullptr ? m_houseScreen->panelLeft() : screen.x;
+    const auto box = boxLeftOf(kOriginalBox, kFrameHeight, screen, right, kPartyTop);
+    return {box.position, box.size};
 }
 
 void InGame::drawShop(IVec2 viewport) {
