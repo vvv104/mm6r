@@ -474,6 +474,11 @@ public:
         // With `area`: the missile bursts on the monster it meets as well
         // (by the descriptions: Fireball, Dragon Breath).
         bool meets = false;
+        // With `area`: more than 0, a burst seen from the party's middle
+        // within `area` and this of it hurts the party too, by `harmKind`
+        // (takePartyBursts; read from the exe).
+        float partyRadius = 0.0f;
+        int harmKind = 0;
         // A spell laid on the monster struck, taking hold by
         // rules::spellHolds against the strike's resistance (read from the
         // exe): in `slot` of its nine for `ticks`, at `power` and `mastery`.
@@ -601,6 +606,13 @@ public:
         Blow blow;
     };
     [[nodiscard]] std::vector<ShotBlow> takeShotBlows();
+    // The bursts of the party's spells that reached it since the last call
+    // (Strike::partyRadius): whose, and the strike.
+    struct PartyBurst {
+        std::size_t shooter = 0;
+        Strike strike;
+    };
+    [[nodiscard]] std::vector<PartyBurst> takePartyBursts();
     // The selected character's spell launches `object` (dobjlist.bin; read
     // from the exe): from `height` × the party's height up, at the monster
     // at `target` (the point `combat.aimHeight` up it) or along `ahead`
@@ -1265,6 +1277,7 @@ private:
     std::uint32_t m_missileChanges = 0;
     std::uint32_t m_missilesTaken = 0;
     std::vector<ShotBlow> m_shotBlows;
+    std::vector<PartyBurst> m_partyBursts;
     double m_recoverySeconds = 0.0; // a part of a tick not yet taken off the characters' recovery
     // The monsters of each map visited, by file, as they were left.
     std::map<std::string, std::vector<data::DlvMonster>, std::less<>> m_mapMonsters;
@@ -1350,8 +1363,9 @@ private:
     // The missile of the monster at `index` of the map, as its shot (state)
     // ends, at the party's eye.
     void launch(std::size_t index, MonsterState state, const rules::Movement& movement);
-    // A burst of the party's `shot` at `at` (Strike::area).
-    void burstArea(Vec3 at, const Shot& shot);
+    // A burst of the party's `shot` at `at` (Strike::area), the party
+    // standing at `partyBase`, `partyHeight` tall.
+    void burstArea(Vec3 at, const Shot& shot, Vec3 partyBase, float partyHeight);
     void flyMissiles(const rules::Movement& movement, float seconds);
     // The splash of an object fallen into water at `at` (its top), as the
     // exe makes it (FUN_0042ac10); false if there is none.

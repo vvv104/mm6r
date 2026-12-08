@@ -24,6 +24,7 @@ struct HarmRules {
     std::size_t asleep = 0;
     std::size_t unconscious = 0;
     std::size_t dead = 0;
+    std::size_t stoned = 0;
     std::size_t eradicated = 0;
     // Hurt to this many hit points or below, or killed, the armour worn
     // breaks.
@@ -93,6 +94,10 @@ bool harm(const HarmRules& rules, Character& character, int amount, int enduranc
 // character dies, else below 1 it falls unconscious (and stays so until its
 // hit points are above 0 again).
 void checkHitPoints(const HarmRules& rules, Character& character, int fullHitPoints, std::int64_t now);
+
+// Whether a burst hurts `character`: not dead, stoned nor eradicated (read
+// from the exe).
+[[nodiscard]] bool burstHurts(const HarmRules& rules, const Character& character) noexcept;
 
 // Whether `character` is out of action.
 [[nodiscard]] bool outOfAction(const HarmRules& rules, const Character& character) noexcept;

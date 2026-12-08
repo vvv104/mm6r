@@ -2004,7 +2004,15 @@ bool World::castShower(std::uint16_t object, std::optional<std::size_t> target, 
     return true;
 }
 
-void World::burstArea(Vec3 at, const Shot& shot) {
+void World::burstArea(Vec3 at, const Shot& shot, Vec3 partyBase, float partyHeight) {
+    // The party, measured to its middle, if the burst sees it (read from
+    // the exe).
+    if (shot.strike.partyRadius > 0.0f) {
+        const Vec3 middle = partyBase + Vec3(0.0f, 0.0f, partyHeight / 2.0f);
+        if (glm::length(middle - at) < shot.strike.area + shot.strike.partyRadius && !faceInWay(at, middle)) {
+            m_partyBursts.push_back({.shooter = shot.shooter, .strike = shot.strike});
+        }
+    }
     const auto* here = monstersHere();
     if (here == nullptr) {
         return;
@@ -2083,6 +2091,10 @@ std::vector<World::ShotBlow> World::takeShotBlows() {
     return std::exchange(m_shotBlows, {});
 }
 
+std::vector<World::PartyBurst> World::takePartyBursts() {
+    return std::exchange(m_partyBursts, {});
+}
+
 void World::recover(float seconds) {
     constexpr double kTicksPerSecond = 128.0;
     m_recoverySeconds += static_cast<double>(seconds) * kTicksPerSecond;
@@ -2128,7 +2140,7 @@ void World::flyMissiles(const rules::Movement& movement, float seconds) {
         const bool areaShot = it->shot && it->shot->strike.area > 0.0f;
         if (it->ticks <= 0 && !it->burst && desc != nullptr && (fallsAndBounces(*desc) || areaShot)) {
             if (areaShot) {
-                burstArea(it->position, *it->shot);
+                burstArea(it->position, *it->shot, party.base, party.height);
             }
             if (const auto* burst = m_maps->objects().byId(static_cast<std::uint16_t>(it->kind + 1));
                 burst != nullptr && burst->lifetime > 0) {
@@ -2204,7 +2216,7 @@ void World::flyMissiles(const rules::Movement& movement, float seconds) {
             continue;
         }
         if (step.state == MissileState::StruckTarget && areaShot) {
-            burstArea(it->position, *it->shot);
+            burstArea(it->position, *it->shot, party.base, party.height);
         } else if (step.state == MissileState::StruckTarget && it->shot) {
             const auto& shot = *it->shot;
             const auto index = standing.at(step.target);
@@ -2221,7 +2233,7 @@ void World::flyMissiles(const rules::Movement& movement, float seconds) {
             }
         }
         if (areaShot && step.state == MissileState::Struck) {
-            burstArea(it->position, *it->shot);
+            burstArea(it->position, *it->shot, party.base, party.height);
         }
         // Struck: the next object is its burst, if there is one.
         const auto named = m_actRules.missiles.bursts.find(it->kind);

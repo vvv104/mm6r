@@ -65,6 +65,17 @@ TEST_CASE("harm: a missing field is an error") {
     CHECK_FALSE(mm6r::rules::parseHarmRules("[]", "test").ok());
 }
 
+TEST_CASE("harm: a burst hurts none dead, stoned or eradicated") {
+    const auto rules = mm6Harm();
+    Character character;
+    CHECK(mm6r::rules::burstHurts(rules, character));
+    character.conditions.at(15) = kNow;
+    CHECK_FALSE(mm6r::rules::burstHurts(rules, character));
+    character.conditions.at(15) = 0;
+    character.conditions.at(kEradicated) = kNow;
+    CHECK_FALSE(mm6r::rules::burstHurts(rules, character));
+}
+
 TEST_CASE("harm: an invulnerable party (--god) takes no harm") {
     auto rules = mm6Harm();
     rules.invulnerable = true;

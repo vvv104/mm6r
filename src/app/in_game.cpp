@@ -3876,7 +3876,9 @@ bool InGame::castSpell(int spell, std::optional<std::size_t> target) {
         .resistance = rules::spellResistance(m_casting, spell, known->resistance),
         .area = m_casting.areaBursts.contains(spell) ? m_casting.burstRadius : 0.0f,
         .sight = m_casting.burstSight,
-        .meets = m_casting.missiles.contains(spell)};
+        .meets = m_casting.missiles.contains(spell),
+        .partyRadius = m_casting.areaBursts.contains(spell) ? m_casting.burstPartyRadius : 0.0f,
+        .harmKind = rules::spellHarmKind(m_casting, known->resistance)};
     // A spell laid on the monster struck or on those seen, for its seconds
     // of game time a level (read from the exe).
     const auto mastery = static_cast<std::size_t>(power.mastery) - 1;
@@ -4176,6 +4178,20 @@ bool InGame::farClickable() const {
         return m_world.decorationEvent(sprite->sprite->decoration).has_value();
     }
     return world.item.has_value() || world.event.has_value();
+}
+
+void InGame::hurtBy(std::size_t character, int kind, int amount) {
+    auto& hurt = m_world.roster().characters.at(character);
+    const auto effects = rules::collectEffects(m_characterRules, m_maps->items(), hurt,
+                                               m_world.clock().date().year, partyBonuses());
+    const int luck =
+        m_characterRules.effectOf(effects.statistics.at(static_cast<std::size_t>(rules::Statistic::Luck)));
+    const int left = rules::resistedDamage(m_harm, kind, amount, effects.resistances, luck, m_damageRandom);
+    if (rules::harm(m_harm, hurt, left,
+                    effects.baseStatistics.at(static_cast<std::size_t>(rules::Statistic::Endurance)),
+                    static_cast<std::int64_t>(m_world.clock().ticks()))) {
+        hurtFace(character);
+    }
 }
 
 std::optional<std::size_t> InGame::monsterPointed() const {
@@ -6854,6 +6870,20 @@ core::Result<void> InGame::update(float seconds) {
         }
         if (shot.shooter < characters.size()) {
             reactToBlow(shot.shooter, shot.blow, false);
+        }
+    }
+    // The party's own bursts that reached it: each character's damage rolled
+    // and resisted (read from the exe).
+    for (const auto& burst : m_world.takePartyBursts()) {
+        auto& characters = m_world.roster().characters;
+        for (std::size_t n = 0; n < characters.size() && burst.strike.damage; ++n) {
+            if (!rules::burstHurts(m_harm, characters[n])) {
+                continue;
+            }
+            const rules::Random roll = [this](std::size_t count) {
+                return std::uniform_int_distribution<std::size_t>(0, count - 1)(m_damageRandom);
+            };
+            hurtBy(n, burst.strike.harmKind, burst.strike.damage(roll, characters[n].hitPoints));
         }
     }
     if (auto harmed = stepHarm(); !harmed) {

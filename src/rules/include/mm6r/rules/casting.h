@@ -260,6 +260,13 @@ struct CastingRules {
     // sent at a target (`missiles`) bursts on the monster it meets (by the
     // descriptions: Fireball, Dragon Breath).
     std::set<int> areaBursts;
+    // Such a burst seen from the party's middle and nearer it than its radius
+    // and this hurts each character not dead, stoned nor eradicated, its
+    // damage rolled for each (read from the exe).
+    float burstPartyRadius = 0.0f;
+    // The kind of harm (HarmRules::resistedKinds) of a spell's kind in
+    // Spells.txt, lower case; any other none (read from the exe).
+    std::map<std::string, int, std::less<>> harmKinds;
     float burstRadius = 0.0f;
     float burstSight = 0.0f;
     // The spells that heal (read from the exe): `bonus` at Normal, Expert
@@ -464,6 +471,10 @@ void intervene(const CastingRules& rules, int spell, std::size_t caster, std::sp
 
 [[nodiscard]] int spellDamage(const CastingRules& rules, int spell, int level, int hitPoints,
                               const Random& random);
+
+// The kind of harm a character takes from a spell of `kind` (Spells.txt;
+// CastingRules::harmKinds), 0 none.
+[[nodiscard]] int spellHarmKind(const CastingRules& rules, std::string_view kind);
 
 // The monster's resistance (by its index in MONSTERS.TXT) to `spell` of
 // the Spells.txt kind `kind`; nullopt: not resisted (`unresisted`).

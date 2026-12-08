@@ -4087,6 +4087,7 @@ TEST_CASE("World lets the party cast a missile that bursts on the monster it mee
                                    rules.combat, rules.characters, kMovement);
     };
     REQUIRE(cast(true));
+    CHECK(w.world.takePartyBursts().empty());
     std::vector<World::ShotBlow> blows;
     for (int i = 0; i < 128 && blows.empty(); ++i) {
         REQUIRE(w.world.step({}, kMovement, 1.0f / 128.0f).ok());
@@ -4096,6 +4097,32 @@ TEST_CASE("World lets the party cast a missile that bursts on the monster it mee
     CHECK(blows[0].blow.damage == 4);
     CHECK(w.world.missiles()[0].burst);
     CHECK(w.world.missiles()[0].position.x < 2000.0f);
+    CHECK(w.world.takePartyBursts().empty()); // far from the party
+}
+
+TEST_CASE("World tells of a burst of the party's spell that reached it (read from the exe)") {
+    const auto& rules = mm6Ruleset();
+    WanderingWorld w({300, 0, 0}, 0);
+    w.world.placeParty({.position = {0.0f, 0.0f, 0.0f}});
+    REQUIRE(w.world.castMissile(520, 0, Vec3(0.0f, 1.0f, 0.0f), 0.5f,
+                                {.attack = 0,
+                                 .damage = [](const mm6r::rules::Random&, int) { return 4; },
+                                 .missesWithCondition = false,
+                                 .rollsHit = false,
+                                 .resistance = std::nullopt,
+                                 .area = 512.0f,
+                                 .sight = 50.0f,
+                                 .meets = true,
+                                 .partyRadius = 32.0f,
+                                 .harmKind = 2},
+                                rules.combat, rules.characters, kMovement));
+    std::vector<World::PartyBurst> bursts;
+    for (int i = 0; i < 128 && bursts.empty(); ++i) {
+        REQUIRE(w.world.step({}, kMovement, 1.0f / 128.0f).ok());
+        bursts = w.world.takePartyBursts();
+    }
+    REQUIRE(bursts.size() == 1);
+    CHECK(bursts[0].strike.harmKind == 2);
 }
 
 TEST_CASE("World lets the party cast a fan of missiles across the way it faces, as the exe") {

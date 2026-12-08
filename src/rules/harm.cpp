@@ -31,6 +31,14 @@ bool living(const HarmRules& rules, const Character& character) noexcept {
     return !set(character, rules.dead) && !set(character, rules.eradicated);
 }
 
+} // namespace
+
+bool burstHurts(const HarmRules& rules, const Character& character) noexcept {
+    return living(rules, character) && !set(character, rules.stoned);
+}
+
+namespace {
+
 bool contains(const std::vector<std::int32_t>& list, std::int32_t value) {
     return std::ranges::find(list, value) != list.end();
 }
@@ -77,6 +85,7 @@ Result<HarmRules> parseHarmRules(std::string_view json, std::string_view source)
     integer("/asleep", out.asleep);
     integer("/unconscious", out.unconscious);
     integer("/dead", out.dead);
+    integer("/stoned", out.stoned);
     integer("/eradicated", out.eradicated);
     integer("/armorBreaksAt", out.armorBreaksAt);
     list("/out", out.out);
@@ -128,8 +137,8 @@ Result<HarmRules> parseHarmRules(std::string_view json, std::string_view source)
     }
     const auto condition = [](std::size_t c) { return c < kConditions; };
     if (!condition(out.asleep) || !condition(out.unconscious) || !condition(out.dead) ||
-        !condition(out.eradicated) || !std::ranges::all_of(out.out, condition) || out.itemMinutes <= 0 ||
-        out.drowningSeconds <= 0 || out.deathDays < 0) {
+        !condition(out.eradicated) || !condition(out.stoned) || !std::ranges::all_of(out.out, condition) ||
+        out.itemMinutes <= 0 || out.drowningSeconds <= 0 || out.deathDays < 0) {
         return makeError("conditions and positive times are required", std::format("{}: harm", source));
     }
     return out;

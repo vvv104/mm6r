@@ -620,6 +620,22 @@ Result<CastingRules> parseCasting(std::string_view json, std::string_view source
             out.gildings[*spell] = one;
         }
     }
+    if (const auto party = c.find("burstPartyRadius"); party != c.end()) {
+        if (!party->is_number()) {
+            return bad("burstPartyRadius");
+        }
+        out.burstPartyRadius = party->get<float>();
+    }
+    if (const auto kinds = c.find("harmKinds"); kinds != c.end()) {
+        if (!kinds->is_object() || !std::ranges::all_of(kinds->items(), [](const auto& one) {
+                return one.value().is_number_integer();
+            })) {
+            return bad("harmKinds");
+        }
+        for (const auto& [key, value] : kinds->items()) {
+            out.harmKinds[key] = value.get<int>();
+        }
+    }
     if (const auto picks = c.find("targetPicks"); picks != c.end()) {
         if (!picks->is_array() ||
             !std::ranges::all_of(*picks, [](const nlohmann::json& one) { return one.is_number_integer(); })) {
@@ -1191,6 +1207,15 @@ int spellDamage(const CastingRules& rules, int spell, int level, int hitPoints, 
         damage += static_cast<int>(random(static_cast<std::size_t>(formula.sides))) + 1;
     }
     return damage;
+}
+
+int spellHarmKind(const CastingRules& rules, std::string_view kind) {
+    std::string lower(kind);
+    std::ranges::transform(lower, lower.begin(), [](char ch) {
+        return ch >= 'A' && ch <= 'Z' ? static_cast<char>(ch - 'A' + 'a') : ch;
+    });
+    const auto found = rules.harmKinds.find(lower);
+    return found != rules.harmKinds.end() ? found->second : 0;
 }
 
 std::optional<std::size_t> spellResistance(const CastingRules& rules, int spell, std::string_view kind) {

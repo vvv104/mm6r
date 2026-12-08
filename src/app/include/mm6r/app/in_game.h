@@ -706,6 +706,9 @@ private:
     // A click on the bag of the character window while an item is to be
     // picked: the spell cast on the item clicked.
     void castOnItem(std::size_t character, std::size_t cell);
+    // `character` hurt by `amount` of `kind` (HarmRules::resistedKinds),
+    // resisted by its resistance and Luck, its face made if it was.
+    void hurtBy(std::size_t character, int kind, int amount);
     // The monster drawn under the pointer, before any wall, if any.
     [[nodiscard]] std::optional<std::size_t> monsterPointed() const;
     // A spell shaking the view before it strikes every monster of the map

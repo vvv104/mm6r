@@ -307,6 +307,10 @@ TEST_CASE("casting: the showers, the lobbed spell and the bursts on an area") {
     CHECK(mm6.casting.areaBursts.contains(97)); // Dragon Breath
     CHECK(mm6.casting.burstRadius == doctest::Approx(512.0F));
     CHECK(mm6.casting.burstSight == doctest::Approx(50.0F));
+    CHECK(mm6.casting.burstPartyRadius == doctest::Approx(32.0F));
+    CHECK(mm6r::rules::spellHarmKind(mm6.casting, "Fire") == 2);
+    CHECK(mm6r::rules::spellHarmKind(mm6.casting, "Pois") == 5);
+    CHECK(mm6r::rules::spellHarmKind(mm6.casting, "Phys") == 0);
 }
 
 TEST_CASE("casting: the heals, on a character picked or the party") {
