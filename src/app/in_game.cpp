@@ -841,8 +841,9 @@ void InGame::drawParty(IVec2 viewport) {
     // FUN_00435ed0): the hand while the first in the queue is a character,
     // else the hourglass, each a group of dsft.bin turning in real time,
     // its pictures those of icons.lod, its middle (a centred sprite's) at
-    // 444, 326 of the original's screen.
-    if (const auto* order = m_world.turnOrder()) {
+    // 444, 326 of the original's screen. Not while a window or a dialog
+    // stands time still, a spell's pick aside (the user's rule).
+    if (const auto* order = m_world.turnOrder(); order != nullptr && (!m_world.paused() || m_pick)) {
         const bool party =
             !order->entries().empty() && order->entries().front().actor.kind == game::Actor::Kind::Character;
         const auto& frames = m_catalog->frames();
