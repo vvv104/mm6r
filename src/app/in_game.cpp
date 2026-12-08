@@ -6262,7 +6262,11 @@ bool InGame::handleEvent(const platform::Event& event) {
     // (read from the exe; the user's X for its B, the spellbook's here).
     if (m_world.house() == nullptr && m_world.openedChest() == nullptr) {
         if (m_controls.keys().turnBased.pressedBy(event)) {
-            if (!m_world.beginTurns()) {
+            if (m_world.beginTurns()) {
+                // The pointer back, to pick the monster a spell is cast at
+                // (the user's rule).
+                m_controls.setFreeLook(false);
+            } else {
                 (void)m_world.endTurns();
             }
             return true;

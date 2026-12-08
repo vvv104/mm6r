@@ -166,6 +166,10 @@ TEST_CASE("Controls look with the mouse only while free look is on") {
     CHECK_FALSE(controls.freeLook());
     controls.handle(mouse(30.0f, 0.0f));
     CHECK(controls.takeLook().x == doctest::Approx(0.0f));
+    controls.setFreeLook(true); // as the game asks
+    CHECK(controls.freeLook());
+    controls.setFreeLook(false);
+    CHECK_FALSE(controls.freeLook());
 }
 
 TEST_CASE("Controls: the free look key is the one chosen") {
