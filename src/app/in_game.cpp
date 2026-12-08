@@ -4198,8 +4198,10 @@ std::optional<std::size_t> InGame::monsterPointed() const {
     if (!m_view) {
         return std::nullopt;
     }
+    // As far as a ray can go without overflowing (Telekinesis's reach).
+    constexpr float kAnywhere = 1.0e9f;
     const Vec3 direction = pointed();
-    const auto world = m_world.pointed(m_camera.position, direction, std::numeric_limits<float>::max());
+    const auto world = m_world.pointed(m_camera.position, direction, kAnywhere);
     const auto sprite = m_view->spriteAt(m_camera.position, direction);
     if (!sprite || sprite->sprite->kind != assets::SpritePlacement::Kind::Monster ||
         (sprite->distance >= world.distance && !world.monster)) {
