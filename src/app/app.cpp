@@ -58,6 +58,7 @@ struct Arguments {
     int frames = 0;                               // with --shot: every frame from the start, so many (checks)
     std::vector<int> learn;                       // spells every character knows at Master (checks)
     bool learnAll = false;                        // --learn=all: every spell of a school
+    bool god = false;                             // --god: the party takes no harm (checks)
     bool valid = true;
 };
 
@@ -137,6 +138,8 @@ Arguments parseArguments(int argc, char** argv) {
                 std::from_chars(digits.data(), digits.data() + digits.size(), result.frames);
             result.valid = result.valid && error == std::errc{} && end == digits.data() + digits.size() &&
                            result.frames > 0;
+        } else if (text == "--god") {
+            result.god = true;
         } else if (text.starts_with(kLearnOption)) {
             auto list = text.substr(kLearnOption.size());
             result.valid = result.valid && !list.empty();
@@ -196,7 +199,8 @@ int run(int argc, char** argv) {
     const auto gameDir = args.gameDir ? args.gameDir : dataPathVariable();
     if (!args.valid || !gameDir) {
         log->critical("usage: mm6r [--map=<file.odm|file.blv>] [--party=<save.mm6>] [--press=<keys>] "
-                      "[--shot=<file.png>] [--frames=<n>] [--at=x,y,z,yaw] [--ticks=<n>] <game dir> (or set "
+                      "[--shot=<file.png>] [--frames=<n>] [--at=x,y,z,yaw] [--ticks=<n>] [--learn=<spells>] "
+                      "[--god] <game dir> (or set "
                       "MM6R_DATA_PATH)");
         return 2;
     }
@@ -414,6 +418,7 @@ int run(int argc, char** argv) {
     if (!args.learn.empty() || args.learnAll) {
         game.value()->teachForChecks(args.learnAll ? game.value()->allSpells() : args.learn);
     }
+    game.value()->setInvulnerable(args.god);
     // F6 notes where the party is: a line of options to start there again,
     // added to mm6r-spot.txt beside the program (checks).
     const auto spotFile = std::filesystem::path(platform::programDirectory()) / "mm6r-spot.txt";
@@ -513,6 +518,7 @@ int run(int argc, char** argv) {
             if (!args.learn.empty() || args.learnAll) {
                 game.value()->teachForChecks(args.learnAll ? game.value()->allSpells() : args.learn);
             }
+            game.value()->setInvulnerable(args.god);
             continue;
         }
         if (auto spot = game.value()->takeSpot()) {

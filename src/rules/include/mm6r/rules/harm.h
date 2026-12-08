@@ -66,6 +66,9 @@ struct HarmRules {
     int resistHalvings = 0;
     int physicalKind = 0;
     std::vector<std::pair<int, std::size_t>> resistedKinds; // {kind, resistance}
+    // Not of the rules file: the party takes no harm at all (--god, for
+    // checks).
+    bool invulnerable = false;
 };
 
 [[nodiscard]] core::Result<HarmRules> parseHarmRules(std::string_view json, std::string_view source);
@@ -76,7 +79,8 @@ struct HarmRules {
 // point it dies when its hit points and `endurance` (its base Endurance
 // with the items') come below 1, else it falls unconscious; hurt to
 // `armorBreaksAt` or killed, the armour it wears breaks. Whether its hit
-// points changed.
+// points changed; with `invulnerable` nothing changes, but it says so as if
+// they had, for the faces and voices of the hurt (the user's wish).
 bool harm(const HarmRules& rules, Character& character, int amount, int endurance, std::int64_t now);
 
 // What is left of a hurt of `amount` of kind `kind` to a character of

@@ -163,6 +163,9 @@ Result<HarmRules> loadHarmRules(const std::filesystem::path& file) {
 }
 
 bool harm(const HarmRules& rules, Character& character, int amount, int endurance, std::int64_t now) {
+    if (rules.invulnerable) {
+        return amount != 0;
+    }
     const int before = character.hitPoints;
     if (rules.asleep < character.conditions.size()) {
         character.conditions.at(rules.asleep) = 0;
@@ -249,7 +252,7 @@ void wornStep(const HarmRules& rules, Character& character, int fullHitPoints, i
     if (worn.mana) {
         character.spellPoints = std::min(character.spellPoints + 1, fullSpellPoints);
     }
-    if (worn.drain && living(rules, character)) {
+    if (worn.drain && living(rules, character) && !rules.invulnerable) {
         character.hitPoints -= 1;
         if (character.hitPoints < 0) {
             begin(character, rules.unconscious, now);

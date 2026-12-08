@@ -3829,6 +3829,12 @@ bool InGame::castSpell(int spell, std::optional<std::size_t> target) {
         }
         return true;
     }
+    // One that acts at any distance waits for what it acts on, clicked in
+    // the view, in either mode (read from the exe).
+    if (m_casting.farClicks.contains(spell) && !std::exchange(m_farOn, false)) {
+        m_pick = Pick{.spell = spell, .caster = selected, .far = true};
+        return true;
+    }
     const auto time = m_world.clock().date();
     const int cost = rules::spellCost(m_casting, m_shops.guilds, m_maps->spells(), spell, power.mastery,
                                       time.hour, time.minute);
@@ -4110,6 +4116,21 @@ bool InGame::handlePick(const platform::Event& event) {
         m_controls.release(event);
         return true;
     }
+    // At any distance: a click on what it acts on casts it; elsewhere
+    // nothing (read from the exe).
+    if (m_pick->far) {
+        if (event.type == Type::MouseDown && event.button == platform::MouseButton::Left && farClickable()) {
+            const auto pick = std::exchange(m_pick, std::nullopt);
+            auto& caster = m_world.roster().characters.at(pick->caster);
+            caster.recovery = std::max(caster.recovery, m_casting.pickRecovery);
+            m_world.select(pick->caster);
+            m_farOn = true;
+            (void)castSpell(pick->spell, std::nullopt);
+            m_farOn = false;
+        }
+        m_controls.release(event);
+        return true;
+    }
     // A monster: a click on one in the view casts at it, dead or alive; a
     // click elsewhere does nothing (read from the exe).
     if (m_pick->monster) {
@@ -4140,6 +4161,21 @@ bool InGame::handlePick(const platform::Event& event) {
     }
     m_controls.release(event);
     return true;
+}
+
+bool InGame::farClickable() const {
+    constexpr float kAnywhere = 1.0e9f;
+    const Vec3 direction = pointed();
+    const auto world = m_world.pointed(m_camera.position, direction, kAnywhere);
+    const auto sprite = m_view ? m_view->spriteAt(m_camera.position, direction) : std::nullopt;
+    const bool before = sprite && (sprite->distance < world.distance || world.monster);
+    if (before && sprite->sprite->kind == assets::SpritePlacement::Kind::Monster) {
+        return fallen(sprite->sprite->monster);
+    }
+    if (before && sprite->sprite->kind == assets::SpritePlacement::Kind::Decoration) {
+        return m_world.decorationEvent(sprite->sprite->decoration).has_value();
+    }
+    return world.item.has_value() || world.event.has_value();
 }
 
 std::optional<std::size_t> InGame::monsterPointed() const {
@@ -7217,7 +7253,7 @@ void InGame::draw(IVec2 viewport, IVec2 origin) {
         drawChest(viewport);
         if (relativeMouse()) {
             drawCrosshair(Vec2(viewport) / 2.0f);
-        } else if (m_pick && m_pick->monster) {
+        } else if (m_pick && (m_pick->monster || m_pick->far)) {
             // A monster to be picked: the cross on the pointer (read from
             // the exe, which turns its pointer into one).
             drawCrosshair(m_pointer);

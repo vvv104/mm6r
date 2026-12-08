@@ -126,6 +126,8 @@ public:
     }
     // What hurts and heals the characters by itself (rules/harm.h, 08).
     void setHarm(rules::HarmRules harm) { m_harm = std::move(harm); }
+    // The party takes no harm at all (--god, for checks).
+    void setInvulnerable(bool invulnerable) { m_harm.invulnerable = invulnerable; }
     // Resting (rules/rest.h): the rest window (06).
     void setRest(const rules::RestRules& rest) {
         m_restRules = rest;
@@ -686,6 +688,7 @@ private:
         std::size_t caster = 0;
         bool item = false;    // an item in a bag of the character window (CastingRules::itemPicks)
         bool monster = false; // a monster clicked in the view (CastingRules::targetPicks)
+        bool far = false;     // what a click acts on, at any distance (CastingRules::farClicks)
     };
     std::optional<Pick> m_pick;
     std::optional<std::size_t> m_castOn;
@@ -695,6 +698,11 @@ private:
         std::size_t cell = 0;
     };
     std::optional<ItemOn> m_itemOn;
+    // The far click picked as it is cast (Telekinesis).
+    bool m_farOn = false;
+    // Whether the pointer is on what Telekinesis acts on: a dead monster, an
+    // item, a decoration or a face with an event (read from the exe).
+    [[nodiscard]] bool farClickable() const;
     // A click on the bag of the character window while an item is to be
     // picked: the spell cast on the item clicked.
     void castOnItem(std::size_t character, std::size_t cell);

@@ -65,6 +65,17 @@ TEST_CASE("harm: a missing field is an error") {
     CHECK_FALSE(mm6r::rules::parseHarmRules("[]", "test").ok());
 }
 
+TEST_CASE("harm: an invulnerable party (--god) takes no harm") {
+    auto rules = mm6Harm();
+    rules.invulnerable = true;
+    Character character;
+    character.hitPoints = 5;
+    // Hurt as far as its face and voice go, its hit points untouched.
+    CHECK(mm6r::rules::harm(rules, character, 100, 10, kNow));
+    CHECK(character.hitPoints == 5);
+    CHECK(character.conditions.at(kDead) == 0);
+}
+
 TEST_CASE("harm: hurt below 1 a character falls unconscious, or dies past its endurance") {
     const auto rules = mm6Harm();
     Character character;
