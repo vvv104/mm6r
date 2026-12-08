@@ -4,6 +4,7 @@
 #include "mm6r/assets/asset_catalog.h"
 #include "mm6r/assets/font_atlas.h"
 #include "mm6r/assets/smacker_video.h"
+#include "mm6r/audio/mixer.h"
 #include "mm6r/core/types.h"
 #include "mm6r/platform/window.h"
 #include "mm6r/render/canvas.h"
@@ -24,9 +25,13 @@ namespace mm6r::app {
 class TitleScreens {
 public:
     // The pictures, the font and the story of `layout`; with `intro` its
-    // videos first. A picture missing is left out, not an error.
+    // videos first, their sound through `mixer` if any. A picture missing
+    // is left out, not an error.
     static std::unique_ptr<TitleScreens> open(const assets::AssetCatalog& catalog, TitleLayout layout,
-                                              bool intro);
+                                              bool intro, audio::Mixer* mixer = nullptr);
+    ~TitleScreens();
+    TitleScreens(const TitleScreens&) = delete;
+    TitleScreens& operator=(const TitleScreens&) = delete;
 
     void update(float seconds);
     // An event, `pointer` where the pointer is in the viewport's pixels; true
@@ -38,7 +43,7 @@ public:
     [[nodiscard]] const TitleLayout& layout() const noexcept { return m_layout; }
 
 private:
-    TitleScreens(const assets::AssetCatalog& catalog, TitleLayout layout, bool intro);
+    TitleScreens(const assets::AssetCatalog& catalog, TitleLayout layout, bool intro, audio::Mixer* mixer);
 
     // The video of the stage now, opened anew when the stage or the intro's
     // video changes; none if it cannot be played.
@@ -51,6 +56,7 @@ private:
     void drawPicture(render::Canvas& canvas, const render::Texture& texture, Vec2 at, Vec2 size) const;
 
     const assets::AssetCatalog* m_catalog;
+    audio::Mixer* m_mixer;
     TitleLayout m_layout;
     TitleFlow m_flow;
 

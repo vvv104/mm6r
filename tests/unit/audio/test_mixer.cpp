@@ -81,6 +81,22 @@ TEST_CASE("Mixer loops a sound by its key till it is stopped or another takes it
     CHECK(mixer->playing() == 0);
 }
 
+TEST_CASE("Mixer plays a sound once by its key till it ends, is stopped or another takes its place") {
+    const auto mixer = Mixer::open(true);
+    REQUIRE(mixer != nullptr);
+    const auto tenth = silence(2205);
+    CHECK(mixer->once(3, tenth));
+    CHECK(mixer->once(3, tenth)); // the first stops
+    CHECK(mixer->playing() == 1);
+    mixer->update(0.2f);
+    CHECK(mixer->playing() == 0); // ended, let go
+    mixer->stop(3);
+    CHECK(mixer->once(3, tenth));
+    mixer->stop(3);
+    CHECK(mixer->playing() == 0);
+    CHECK_FALSE(mixer->once(3, nullptr));
+}
+
 TEST_CASE("Mixer plays a sound from behind the listener quieter and duller, and goes on") {
     const auto mixer = Mixer::open(true);
     REQUIRE(mixer != nullptr);

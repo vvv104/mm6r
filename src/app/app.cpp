@@ -366,7 +366,7 @@ int run(int argc, char** argv) {
         return fail(game.error());
     }
     if (title) {
-        game.value()->openTitle(TitleScreens::open(catalog.value(), *title, true));
+        game.value()->openTitle(TitleScreens::open(catalog.value(), *title, true, mixer.get()));
     }
     if (!args.party.empty()) {
         const auto save = data::LodArchive::open(args.party);
@@ -534,16 +534,21 @@ int run(int argc, char** argv) {
             return fail(updated.error());
         }
         const auto afterUpdate = Clock::now();
-        // The menu's Quit, and its New Game: the game anew, its party to make.
+        // The menu's Quit, and its New Game: the game anew, its party to make,
+        // after the title for Quit (without its videos).
         if (game.value()->takeQuit()) {
             break; // nothing drawn any more: the title gone, what is under it would show
         }
-        if (game.value()->takeNewGame()) {
+        const bool toTitle = game.value()->takeToTitle();
+        if (toTitle || game.value()->takeNewGame()) {
             game = start(InGame::Opening::Fresh);
             if (!game) {
                 return fail(game.error());
             }
-            if (title) {
+            if (title && toTitle) {
+                game.value()->openTitle(
+                    TitleScreens::open(catalog.value(), *title, /*intro=*/false, mixer.get()));
+            } else if (title) {
                 game.value()->setTitleLayout(*title);
             }
             if (!args.learn.empty() || args.learnAll) {

@@ -50,6 +50,9 @@ public:
     // `place`: the same one goes on (there, if it moved), another takes its
     // place.
     void loop(int key, const Wave& wave, float volume = 1.0f, std::optional<Place> place = std::nullopt);
+    // Plays `wave` once as the sound of `key`, flat (a video's): another
+    // of the key stops, stop stops it. False if it cannot be read.
+    bool once(int key, const Wave& wave, float volume = 1.0f);
     // Stops the sound of `key`, if any.
     void stop(int key);
     // Where the listener is and which way it looks (z up).

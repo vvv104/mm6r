@@ -3,9 +3,12 @@
 #include "mm6r/core/log.h"
 
 #include <algorithm>
+#include <cstddef>
 #include <format>
+#include <memory>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 namespace mm6r::app {
 
@@ -41,13 +44,24 @@ std::vector<std::string_view> partsOf(std::string_view text) {
 
 } // namespace
 
+// The key of a video's sound in the mixer.
+constexpr int kVideoSound = -1;
+
 std::unique_ptr<TitleScreens> TitleScreens::open(const assets::AssetCatalog& catalog, TitleLayout layout,
-                                                 bool intro) {
-    return std::unique_ptr<TitleScreens>(new TitleScreens(catalog, std::move(layout), intro));
+                                                 bool intro, audio::Mixer* mixer) {
+    return std::unique_ptr<TitleScreens>(new TitleScreens(catalog, std::move(layout), intro, mixer));
 }
 
-TitleScreens::TitleScreens(const assets::AssetCatalog& catalog, TitleLayout layout, bool intro)
-    : m_catalog(&catalog), m_layout(std::move(layout)), m_flow(intro ? m_layout.intro.size() : 0) {
+TitleScreens::~TitleScreens() {
+    if (m_mixer != nullptr) {
+        m_mixer->stop(kVideoSound);
+    }
+}
+
+TitleScreens::TitleScreens(const assets::AssetCatalog& catalog, TitleLayout layout, bool intro,
+                           audio::Mixer* mixer)
+    : m_catalog(&catalog), m_mixer(mixer), m_layout(std::move(layout)),
+      m_flow(intro ? m_layout.intro.size() : 0) {
     m_title = pictureOf(catalog, m_layout.title);
     for (int f = 0; f < m_layout.hoverFrames; ++f) {
         auto& frame = m_hover.emplace_back();
@@ -89,10 +103,21 @@ TitleScreens::TitleScreens(const assets::AssetCatalog& catalog, TitleLayout layo
 void TitleScreens::playVideo(const std::string& name) {
     m_video.reset();
     m_frameTime = 0.0;
+    if (m_mixer != nullptr) {
+        m_mixer->stop(kVideoSound);
+    }
     if (const auto bytes = m_catalog->video(name)) {
         if (auto decoded = assets::SmackerVideo::open(bytes.value())) {
             m_video.emplace(std::move(decoded).value());
             m_frame = render::Texture(m_video->frame(), render::Texture::Filter::Linear);
+            // Its sound with it, from its start.
+            if (m_mixer != nullptr) {
+                if (auto sound = assets::SmackerVideo::sound(bytes.value());
+                    sound && !sound.value().empty()) {
+                    (void)m_mixer->once(kVideoSound, std::make_shared<const std::vector<std::byte>>(
+                                                         std::move(sound).value()));
+                }
+            }
             return;
         }
     }
@@ -110,6 +135,9 @@ void TitleScreens::followStage() {
         }
         if (stage != TitleFlow::Stage::Intro && stage != TitleFlow::Stage::Credits) {
             m_video.reset();
+            if (m_mixer != nullptr) {
+                m_mixer->stop(kVideoSound);
+            }
             m_playing = stage;
             return;
         }

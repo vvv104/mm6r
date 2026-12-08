@@ -6,16 +6,20 @@
 #include <cstddef>
 #include <memory>
 #include <span>
+#include <vector>
 
 namespace mm6r::assets {
 
 // A Smacker video (03-data-formats.md: the videos of anims/*.vid) decoded
-// frame by frame with libsmacker, its video only. The bytes passed to open
-// must outlive the video.
+// frame by frame with libsmacker; its sound decoded whole apart (sound).
+// The bytes passed to open must outlive the video.
 class SmackerVideo {
 public:
     // Fails on bytes that are not a Smacker file.
     static core::Result<SmackerVideo> open(std::span<const std::byte> bytes);
+    // The sound of the video, its first audio track, as a WAV file (PCM as
+    // the track has it); empty if it has none. Fails as open does.
+    static core::Result<std::vector<std::byte>> sound(std::span<const std::byte> bytes);
 
     SmackerVideo(SmackerVideo&&) noexcept;
     SmackerVideo& operator=(SmackerVideo&&) noexcept;

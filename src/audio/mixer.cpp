@@ -105,6 +105,8 @@ struct Mixer::Engine {
     }
 
     void reap() {
+        std::erase_if(loops,
+                      [](const auto& keyed) { return ma_sound_at_end(&keyed.second->sound) == MA_TRUE; });
         voices.remove_if([](Voice& voice) { return ma_sound_at_end(&voice.sound) == MA_TRUE; });
     }
 };
@@ -208,6 +210,16 @@ void Mixer::loop(int key, const Wave& wave, float volume, std::optional<Place> p
         m_engine->hear(m_engine->voices.back());
         m_engine->loops[key] = std::prev(m_engine->voices.end());
     }
+}
+
+bool Mixer::once(int key, const Wave& wave, float volume) {
+    stop(key);
+    m_engine->reap();
+    if (!start(m_engine->engine, m_engine->voices, wave, volume, std::nullopt, false)) {
+        return false;
+    }
+    m_engine->loops[key] = std::prev(m_engine->voices.end());
+    return true;
 }
 
 void Mixer::stop(int key) {

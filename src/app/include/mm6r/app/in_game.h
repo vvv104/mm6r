@@ -222,6 +222,9 @@ public:
     // clicked the second time (the exe's).
     [[nodiscard]] bool takeQuit() { return std::exchange(m_quitAsked, false); }
     [[nodiscard]] bool takeNewGame() { return std::exchange(m_newGameAsked, false); }
+    // Since the last call, whether the menu's Quit asked for the title, the
+    // game anew under it (the user's rule; without a title Quit quits).
+    [[nodiscard]] bool takeToTitle() { return std::exchange(m_toTitleAsked, false); }
     // Shows the screens before the game over it (a new game without
     // options): the intro, the title, the segue; then the creation screen,
     // or the party of Quick Start, or quits.
@@ -598,6 +601,7 @@ private:
     std::vector<ui::Placed> m_menuPlaced; // as last drawn
     bool m_quitAsked = false;
     bool m_newGameAsked = false;
+    bool m_toTitleAsked = false;
     bool m_quickReferenceOpen = false;
     rules::QuickReferenceRules m_quickReference;
     std::optional<ui::Node> m_quickReferenceLayout; // ui/layouts/quick_reference.json

@@ -2282,7 +2282,7 @@ bool InGame::handleCreation(const platform::Event& event) {
         if (!m_titleLayout) {
             return false;
         }
-        m_title = TitleScreens::open(*m_catalog, *m_titleLayout, /*intro=*/false);
+        m_title = TitleScreens::open(*m_catalog, *m_titleLayout, /*intro=*/false, m_mixer);
         return true;
     }
     if (event.type == Type::MouseDown && event.button == platform::MouseButton::Left) {
@@ -2589,7 +2589,8 @@ void InGame::pressMenu(MenuButton button) {
         m_newGameAsked = true;
         break;
     case MenuOutcome::Quit:
-        m_quitAsked = true;
+        // Back to the title (the user's rule); without one, out of the game.
+        (m_titleLayout ? m_toTitleAsked : m_quitAsked) = true;
         break;
     case MenuOutcome::NotYet:
         if (m_characterWindow) {
