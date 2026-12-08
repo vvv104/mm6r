@@ -6262,11 +6262,7 @@ bool InGame::handleEvent(const platform::Event& event) {
     // (read from the exe; the user's X for its B, the spellbook's here).
     if (m_world.house() == nullptr && m_world.openedChest() == nullptr) {
         if (m_controls.keys().turnBased.pressedBy(event)) {
-            if (m_world.beginTurns()) {
-                // The pointer back, to pick the monster a spell is cast at
-                // (the user's rule).
-                m_controls.setFreeLook(false);
-            } else {
+            if (!m_world.beginTurns()) {
                 (void)m_world.endTurns();
             }
             return true;
@@ -6408,6 +6404,11 @@ bool InGame::handleEvent(const platform::Event& event) {
             m_menu.emplace();
             m_controls.release(event);
             return true;
+        }
+        // Free look switched in the turn-based mode: it stays as it is left
+        // when the mode ends (the user's rule).
+        if (m_world.turnBased() && m_controls.keys().freeLook.pressedBy(event)) {
+            m_freeLookAfterTurns = false;
         }
         m_controls.handle(event);
         return false;
@@ -6678,6 +6679,18 @@ core::Result<void> InGame::update(float seconds) {
     mark("before");
     constexpr double kTicksPerSecond = 128.0;
     m_turnTicks = m_world.turnBased() ? m_turnTicks + (static_cast<double>(seconds) * kTicksPerSecond) : 0.0;
+    // Into the turn-based mode free look goes off, the pointer back to pick
+    // a spell's monster; out of it, it is as it was, unless switched in it
+    // (the user's rule).
+    if (const bool turns = m_world.turnBased(); turns != m_inTurns) {
+        if (turns) {
+            m_freeLookAfterTurns = m_controls.freeLook();
+            m_controls.setFreeLook(false);
+        } else if (m_freeLookAfterTurns) {
+            m_controls.setFreeLook(true);
+        }
+        m_inTurns = turns;
+    }
     // Action and the trigger act on what the pointer (in free look, the
     // cross) is on, what its hint names (the user's design; the exe's trigger
     // takes the nearest thing in a strip down the middle of the view); the

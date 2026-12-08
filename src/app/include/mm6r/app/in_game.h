@@ -544,7 +544,9 @@ private:
     rules::MonsterCardRules m_monsterCard;
     MonsterMotion m_monsterMotion{rules::MonsterCardRules{}};
     rules::MonsterActRules m_monsterActs;
-    double m_turnTicks = 0.0; // real time in the turn-based mode, 128 a second, for its sign
+    double m_turnTicks = 0.0;          // real time in the turn-based mode, 128 a second, for its sign
+    bool m_inTurns = false;            // the turn-based mode as last seen
+    bool m_freeLookAfterTurns = false; // free look to come back as the mode ends
     rules::CombatRules m_combat;
     rules::CastingRules m_casting;
     // The spell selected in the open book (its number), until it closes or

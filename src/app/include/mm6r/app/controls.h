@@ -186,8 +186,8 @@ public:
 
     // Whether free look is on.
     [[nodiscard]] bool freeLook() const noexcept { return m_freeLook; }
-    // Turns free look on or off (off as the turn-based mode begins: the
-    // pointer picks what is clicked; the user's rule).
+    // Turns free look on or off (off in the turn-based mode, back after it:
+    // the pointer picks what is clicked; the user's rule).
     void setFreeLook(bool on) noexcept { m_freeLook = on; }
 
     // What the commands are bound to.
