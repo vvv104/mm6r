@@ -18,6 +18,9 @@ constexpr std::size_t kPerRow = 6;
 // pictures, open-questions.md).
 constexpr float kHangTop = 0.06f;
 constexpr std::array<float, 2> kBoards{0.47f, 0.95f};
+constexpr int kColumns = rules::kBagColumns;
+constexpr int kRows = rules::kBagRows;
+constexpr u32 kBagShade = 0x000000D0;
 // The tint of an item not identified, of a broken one over that: the exe
 // keeps the green or the red of its colours alone.
 constexpr u32 kUnidentified = 0x00FF00FF;
@@ -108,6 +111,42 @@ void ShopView::drawItems(render::Canvas& canvas, Vec2 corner, float cell, int co
         }
         canvas.draw(*item, quad, tint);
     }
+}
+
+void ShopView::drawBag(render::Canvas& canvas, Vec2 position, Vec2 size, std::span<const BagItem> items) {
+    m_goods.clear();
+    m_columns = kColumns;
+    m_rows = kRows;
+    // As the character window shows it: the leather and on it the cells of
+    // the bag (fr_inven, 32 pixels a cell), 6 and 8 pixels in.
+    const auto* leather = texture("leather");
+    const auto* cells = texture("fr_inven");
+    if (leather == nullptr || cells == nullptr) {
+        const float cell = std::min(size.x / kColumns, size.y / kRows) * 0.9f;
+        const Vec2 whole(cell * kColumns, cell * kRows);
+        const Vec2 corner = position + ((size - whole) / 2.0f);
+        canvas.fill(corner, whole, kBagShade);
+        m_box = {corner, whole};
+        m_bag = std::pair{corner, cell};
+        drawItems(canvas, corner, cell, kColumns, items);
+        return;
+    }
+    const Vec2 native(leather->size());
+    const float scale = std::min(size.x / native.x, size.y / native.y);
+    const Vec2 drawn = native * scale;
+    const Vec2 place = position + ((size - drawn) / 2.0f);
+    const std::array<render::Canvas::Quad, 1> back{{{.position = place, .size = drawn}}};
+    canvas.draw(*leather, back);
+    constexpr Vec2 kCellsAt{6.0f, 8.0f};
+    const Vec2 corner = place + (kCellsAt * scale);
+    const std::array<render::Canvas::Quad, 1> grid{
+        {{.position = corner, .size = Vec2(cells->size()) * scale}}};
+    canvas.draw(*cells, grid);
+    constexpr float kIconCell = 32.0f;
+    const float cell = kIconCell * scale;
+    m_box = {place, drawn};
+    m_bag = std::pair{corner, cell};
+    drawItems(canvas, corner, cell, kColumns, items);
 }
 
 void ShopView::drawGrid(render::Canvas& canvas, Vec2 position, Vec2 size, std::string_view picture,

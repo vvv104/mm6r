@@ -3478,16 +3478,27 @@ bool World::sell(std::size_t cell, std::int64_t price) {
     return true;
 }
 
-rules::CharacterItem* World::selectedItem(std::size_t item) {
+rules::CharacterItem* World::bagItem(std::size_t cell) {
     if (m_selected >= m_party.characters.size()) {
         return nullptr;
     }
-    auto& items = m_party.characters[m_selected].items;
-    return item < items.size() && items[item].number != 0 ? &items[item] : nullptr;
+    auto& character = m_party.characters[m_selected];
+    if (cell >= character.inventory.size()) {
+        return nullptr;
+    }
+    auto index = character.inventory[cell];
+    if (index < 0) { // a cell an item covers: the item of its first cell
+        const auto first = static_cast<std::size_t>(-(index + 1));
+        index = first < character.inventory.size() ? character.inventory[first] : 0;
+    }
+    if (index <= 0 || static_cast<std::size_t>(index) > character.items.size()) {
+        return nullptr;
+    }
+    return &character.items[static_cast<std::size_t>(index) - 1];
 }
 
-World::Identified World::identify(std::size_t index, std::int64_t price) {
-    auto* item = selectedItem(index);
+World::Identified World::identify(std::size_t cell, std::int64_t price) {
+    auto* item = bagItem(cell);
     if (item == nullptr) {
         return Identified::NoItem;
     }
@@ -3502,8 +3513,8 @@ World::Identified World::identify(std::size_t index, std::int64_t price) {
     return Identified::Done;
 }
 
-World::Repaired World::repair(std::size_t index, std::int64_t price) {
-    auto* item = selectedItem(index);
+World::Repaired World::repair(std::size_t cell, std::int64_t price) {
+    auto* item = bagItem(cell);
     if (item == nullptr) {
         return Repaired::NoItem;
     }

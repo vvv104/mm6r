@@ -56,9 +56,11 @@ public:
         m_page = 0;
         m_awardsTop = 0;
     }
-    // Shows the next page, after the last the first; a shop's Services
-    // stays (it is not one of the pages turned).
-    void nextPage() noexcept;
+    // Shows the next page, after the last the first.
+    void nextPage() noexcept {
+        m_page = (m_page + 1) % m_pages.size();
+        m_placed.clear();
+    }
     [[nodiscard]] std::string_view page() const noexcept { return m_pages[m_page].first; }
 
     [[nodiscard]] const ui::Strings& strings() const noexcept { return m_strings; }

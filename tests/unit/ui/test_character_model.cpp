@@ -213,7 +213,7 @@ void dollNodes(const mm6r::ui::Node& node, std::vector<const mm6r::ui::Node*>& o
 } // namespace
 
 TEST_CASE("every page of the character draws the whole paper doll, its index 0 clear") {
-    for (const char* page : {"stats", "skills", "inventory", "awards", "services"}) {
+    for (const char* page : {"stats", "skills", "inventory", "awards"}) {
         const auto name = std::string("character_") + page + ".json";
         CAPTURE(name);
         std::ifstream in(std::filesystem::path(MM6R_UI_DIR) / "layouts" / name, std::ios::binary);
@@ -232,30 +232,6 @@ TEST_CASE("every page of the character draws the whole paper doll, its index 0 c
             CHECK(nodes[i]->colors.size() == 2);
         }
     }
-}
-
-namespace {
-
-void commands(const mm6r::ui::Node& node, std::vector<std::string>& out) {
-    if (!node.command.empty()) {
-        out.push_back(node.command);
-    }
-    for (const auto& child : node.children) {
-        commands(child, out);
-    }
-}
-
-} // namespace
-
-TEST_CASE("a shop's Services page has the shop's buttons and the way out, not the pages'") {
-    std::ifstream in(std::filesystem::path(MM6R_UI_DIR) / "layouts" / "character_services.json",
-                     std::ios::binary);
-    const std::string text{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
-    const auto layout = mm6r::ui::parseLayout(text, "character_services.json");
-    REQUIRE(layout.ok());
-    std::vector<std::string> found;
-    commands(layout.value(), found);
-    CHECK(found == std::vector<std::string>{"shop.identifyAll", "shop.repairAll", "close", "bag.pack"});
 }
 
 TEST_CASE("characterBindings tells what of the bag is broken or not identified") {
