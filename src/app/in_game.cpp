@@ -3953,7 +3953,8 @@ bool InGame::castSpell(int spell, std::optional<std::size_t> target) {
                          !m_casting.interventions.contains(spell) && !m_casting.farClicks.contains(spell) &&
                          !m_casting.gildings.contains(spell) &&
                          !(m_casting.townPortal && spell == m_casting.townPortal->spell) &&
-                         !(m_casting.lloydsBeacon && spell == m_casting.lloydsBeacon->spell))) {
+                         !(m_casting.lloydsBeacon && spell == m_casting.lloydsBeacon->spell) &&
+                         !(m_casting.enchanting && spell == m_casting.enchanting->spell))) {
         return false;
     }
     auto& characters = m_world.roster().characters;
@@ -4229,6 +4230,33 @@ bool InGame::castSpell(int spell, std::optional<std::size_t> target) {
             } else if (done.kind == rules::Gilded::Kind::Broken) {
                 m_message = std::string(
                     m_maps->text().at(static_cast<std::size_t>(m_casting.gildings.at(spell).text)));
+                m_messageSeconds = kMessageSeconds;
+                playSound(rules::namedSound(m_soundRules, "spellFailed"));
+            }
+        }
+    } else if (m_casting.enchanting && spell == m_casting.enchanting->spell && itemOn &&
+               itemOn->character < characters.size()) {
+        // A bonus, or broken, or refused: Spell failed but for one too
+        // cheap (read from the exe).
+        auto& owner = characters[itemOn->character];
+        auto cell = itemOn->cell;
+        if (cell < owner.inventory.size() && owner.inventory[cell] < 0) {
+            cell = static_cast<std::size_t>(-(owner.inventory[cell] + 1));
+        }
+        const auto index = cell < owner.inventory.size() ? owner.inventory[cell] : 0;
+        if (index > 0 && std::cmp_less_equal(index, owner.items.size())) {
+            auto& item = owner.items[static_cast<std::size_t>(index) - 1];
+            const auto* kind = m_maps->items().find(item.number);
+            const auto done =
+                kind != nullptr
+                    ? rules::enchant(*m_casting.enchanting, power, item, *kind, itemValue(item),
+                                     m_maps->itemBonuses().standard, m_maps->itemBonuses().special, random)
+                    : rules::Enchanted{};
+            if (done.kind != rules::Enchanted::Kind::Enchanted) {
+                const auto text = done.kind == rules::Enchanted::Kind::TooCheap
+                                      ? static_cast<std::size_t>(m_casting.enchanting->cheapText)
+                                      : kSpellFailedText;
+                m_message = std::string(m_maps->text().at(text));
                 m_messageSeconds = kMessageSeconds;
                 playSound(rules::namedSound(m_soundRules, "spellFailed"));
             }

@@ -1,6 +1,8 @@
 #pragma once
 
 #include "mm6r/core/result.h"
+#include "mm6r/data/item_bonus_tables.h"
+#include "mm6r/data/item_table.h"
 #include "mm6r/rules/character.h"
 #include "mm6r/rules/classes.h"
 #include "mm6r/rules/random.h"
@@ -212,6 +214,28 @@ struct CastingRules {
         std::array<int, 2> dayTexts{};
     };
     std::optional<LloydsBeacon> lloydsBeacon;
+    // Enchant Item (read from the exe), on an item picked: refused (Spell
+    // failed, the item left) for one above item `most`, one with a bonus,
+    // a broken one, or a weapon below `weaponMastery`; it works `chance`
+    // times in a hundred a level, else breaks the item (Spell failed); an
+    // item worth less than `least` (a weapon `leastWeapon`) breaks too, with
+    // `cheapText`. Enchanted: a weapon a special bonus; anything else in
+    // `specialPercent` of a hundred by mastery (Novice, Expert, Master) a
+    // special bonus of `specialLevels` (SPCITEMS.TXT's A ... D), else a
+    // standard one of the strength of treasure level `levels` by mastery.
+    struct Enchanting {
+        int spell = 0;
+        int chance = 0;
+        std::int32_t most = 0;
+        int least = 0;
+        int leastWeapon = 0;
+        int cheapText = 0;
+        int weaponMastery = 0;
+        std::array<int, 3> levels{};
+        std::array<int, 3> specialPercent{};
+        std::string specialLevels;
+    };
+    std::optional<Enchanting> enchanting;
     // The spells that shake the view for `ticks` (128 a second) by up to
     // `shake` (2048ths of a turn) each way, then strike every monster on the
     // map (read from the exe: Armageddon); not cast while one shakes, with
@@ -520,6 +544,18 @@ struct BeaconTimeLeft {
     bool days = false;
 };
 [[nodiscard]] BeaconTimeLeft beaconTimeLeft(std::int64_t ticks, std::int64_t ticksPerMinute) noexcept;
+
+// What Enchant Item at `power` did to `item` (of the kind `kind`, worth
+// `value`), as CastingRules::Enchanting says: refused it, enchanted it,
+// broke it (Spell failed), or broke it as too cheap (cheapText); the
+// bonuses picked as the exe picks them from `standard` and `special`.
+struct Enchanted {
+    enum class Kind : std::uint8_t { Refused, Enchanted, Broken, TooCheap };
+    Kind kind = Kind::Refused;
+};
+[[nodiscard]] Enchanted enchant(const CastingRules::Enchanting& rules, SpellPower power, CharacterItem& item,
+                                const data::Item& kind, int value, const data::StandardBonusTable& standard,
+                                const data::SpecialBonusTable& special, const Random& random);
 
 // (CastingRules::gildings): left it, turned it into `gold` (the caller
 // takes it away), or broke it.

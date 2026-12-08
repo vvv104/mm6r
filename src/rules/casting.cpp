@@ -1,6 +1,7 @@
 #include "mm6r/rules/casting.h"
 
 #include "mm6r/data/spell_table.h"
+#include "mm6r/rules/item_generation.h"
 
 #include <nlohmann/json.hpp>
 
@@ -654,6 +655,33 @@ Result<CastingRules> parseCasting(std::string_view json, std::string_view source
         }
         out.townPortal = std::move(one);
     }
+    if (const auto enchanting = c.find("enchanting"); enchanting != c.end()) {
+        const auto& e = *enchanting;
+        const auto ofThree = [&](const char* key) {
+            const auto found = e.find(key);
+            return found != e.end() && found->is_array() && found->size() == 3 &&
+                   std::ranges::all_of(*found, [](const nlohmann::json& v) { return v.is_number_integer(); });
+        };
+        if (!e.is_object() || !ofThree("levels") || !ofThree("specialPercent") ||
+            !e.contains("specialLevels") || !e["specialLevels"].is_string() ||
+            !std::ranges::all_of(
+                std::array{"spell", "chance", "most", "least", "leastWeapon", "cheapText", "weaponMastery"},
+                [&](const char* key) { return e.contains(key) && e[key].is_number_integer(); })) {
+            return bad("enchanting");
+        }
+        out.enchanting = CastingRules::Enchanting{
+            .spell = e["spell"].get<int>(),
+            .chance = e["chance"].get<int>(),
+            .most = e["most"].get<std::int32_t>(),
+            .least = e["least"].get<int>(),
+            .leastWeapon = e["leastWeapon"].get<int>(),
+            .cheapText = e["cheapText"].get<int>(),
+            .weaponMastery = e["weaponMastery"].get<int>(),
+            .levels = {e["levels"][0].get<int>(), e["levels"][1].get<int>(), e["levels"][2].get<int>()},
+            .specialPercent = {e["specialPercent"][0].get<int>(), e["specialPercent"][1].get<int>(),
+                               e["specialPercent"][2].get<int>()},
+            .specialLevels = e["specialLevels"].get<std::string>()};
+    }
     if (const auto beacon = c.find("lloydsBeacon"); beacon != c.end()) {
         const auto ints = [&](const char* key, std::size_t size) {
             const auto found = beacon->find(key);
@@ -1147,6 +1175,84 @@ bool healBy(const CastingRules& rules, Character& target, int amount, int fullHi
         target.conditions.at(rules.comesTo) = 0;
     }
     return true;
+}
+
+Enchanted enchant(const CastingRules::Enchanting& rules, SpellPower power, CharacterItem& item,
+                  const data::Item& kind, int value, const data::StandardBonusTable& standard,
+                  const data::SpecialBonusTable& special, const Random& random) {
+    const auto group = bonusGroupOf(kind);
+    const bool weapon = group && (*group == data::BonusGroup::Weapon1 ||
+                                  *group == data::BonusGroup::Weapon2 || *group == data::BonusGroup::Missile);
+    const int mastery = static_cast<int>(power.mastery);
+    if (power.mastery == Mastery::None || !group || item.number > rules.most || item.bonus != 0 ||
+        item.bonusStrength != 0 || item.special != 0 || (item.flags & kBroken) != 0 ||
+        (weapon && mastery < rules.weaponMastery)) {
+        return {};
+    }
+    constexpr std::size_t kHundred = 100;
+    const bool cheap = value < (weapon ? rules.leastWeapon : rules.least);
+    if (std::cmp_greater_equal(random(kHundred), rules.chance * power.level) || cheap) {
+        item.flags |= kBroken;
+        return {.kind = cheap ? Enchanted::Kind::TooCheap : Enchanted::Kind::Broken};
+    }
+    const auto column = static_cast<std::size_t>(*group);
+    const auto at = static_cast<std::size_t>(mastery) - 1;
+    // A special bonus: a weapon's always, else a roll; among those of the
+    // levels allowed with a chance for the kind, a roll below their sum,
+    // the first whose running sum passes it.
+    const int percent = rules.specialPercent.at(at);
+    if (weapon ||
+        (percent > 0 && std::cmp_greater_equal(random(kHundred), static_cast<int>(kHundred) - percent))) {
+        std::vector<std::size_t> rows;
+        int total = 0;
+        for (std::size_t row = 0; row < special.bonuses.size(); ++row) {
+            const auto& bonus = special.bonuses[row];
+            const int chance = bonus.chance.at(column);
+            if (rules.specialLevels.find(bonus.level) != std::string::npos && chance > 0) {
+                rows.push_back(row);
+                total += chance;
+            }
+        }
+        if (rows.empty()) {
+            return {};
+        }
+        const auto roll = static_cast<int>(random(static_cast<std::size_t>(total))) + 1;
+        int sum = 0;
+        for (const auto row : rows) {
+            sum += special.bonuses[row].chance.at(column);
+            if (sum >= roll) {
+                item.special = static_cast<std::int32_t>(row) + 1;
+                break;
+            }
+        }
+        return {.kind = Enchanted::Kind::Enchanted};
+    }
+    // A standard bonus: a roll below the sum of the kind's chances, the
+    // first whose running sum is not below it; its strength in the range
+    // of the treasure level.
+    int total = 0;
+    for (const auto& bonus : standard.bonuses) {
+        total += bonus.chance.at(column);
+    }
+    if (total <= 0 || standard.bonuses.empty()) {
+        return {};
+    }
+    const auto roll = static_cast<int>(random(static_cast<std::size_t>(total)));
+    std::size_t row = 0;
+    int sum = standard.bonuses[0].chance.at(column);
+    while (sum < roll && row + 1 < standard.bonuses.size()) {
+        ++row;
+        sum += standard.bonuses[row].chance.at(column);
+    }
+    const auto& range =
+        standard.ranges.at(static_cast<std::size_t>(
+                               std::clamp(rules.levels.at(at), 1, static_cast<int>(data::kTreasureLevels))) -
+                           1);
+    item.bonus = static_cast<std::int32_t>(row) + 1;
+    item.bonusStrength =
+        range.minimum +
+        static_cast<int>(random(static_cast<std::size_t>(std::max(1, range.maximum - range.minimum + 1))));
+    return {.kind = Enchanted::Kind::Enchanted};
 }
 
 Gilded gild(const CastingRules& rules, int spell, SpellPower power, CharacterItem& item, int value,

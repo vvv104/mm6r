@@ -92,6 +92,82 @@ TEST_CASE("casting: the rules read from the exe") {
     CHECK(r.recoveryLess.at(88) == 5);
 }
 
+TEST_CASE("casting: Enchant Item refuses, breaks or gives a bonus as the exe") {
+    const Mm6 mm6;
+    REQUIRE(mm6.casting.enchanting.has_value());
+    const auto& rules = *mm6.casting.enchanting;
+    CHECK(rules.spell == 29);
+    CHECK(mm6.casting.itemPicks.contains(29));
+    mm6r::data::Item ring;
+    ring.equipStat = "Ring";
+    mm6r::data::Item sword;
+    sword.equipStat = "Weapon";
+    mm6r::data::StandardBonusTable standard;
+    standard.bonuses.resize(3);
+    standard.bonuses[0].chance.at(10) = 5; // rings: 5, 0, 15 of 20
+    standard.bonuses[2].chance.at(10) = 15;
+    standard.ranges.at(2) = {.minimum = 6, .maximum = 8};  // treasure level 3
+    standard.ranges.at(3) = {.minimum = 9, .maximum = 12}; // 4
+    mm6r::data::SpecialBonusTable special;
+    special.bonuses.resize(3);
+    special.bonuses[0].chance.at(0) = 10;
+    special.bonuses[0].level = 'C'; // not for the spell
+    special.bonuses[1].chance.at(0) = 4;
+    special.bonuses[1].level = 'A';
+    special.bonuses[2].chance.at(0) = 6;
+    special.bonuses[2].level = 'B';
+    // The rolls given in turn.
+    std::vector<std::size_t> rolls;
+    const mm6r::rules::Random random = [&rolls](std::size_t count) {
+        const auto roll = rolls.empty() ? 0 : rolls.front();
+        if (!rolls.empty()) {
+            rolls.erase(rolls.begin());
+        }
+        return roll % count;
+    };
+    using Kind = mm6r::rules::Enchanted::Kind;
+    const auto cast = [&](Mastery mastery, int level, mm6r::rules::CharacterItem& item,
+                          const mm6r::data::Item& kind, int value, std::vector<std::size_t> given) {
+        rolls = std::move(given);
+        return mm6r::rules::enchant(rules, {.level = level, .mastery = mastery}, item, kind, value, standard,
+                                    special, random)
+            .kind;
+    };
+    // Novice, level 5: 50 in a hundred; a standard bonus, rolled 6 of 20:
+    // the third; its strength 6 + 2.
+    mm6r::rules::CharacterItem item{.number = 100};
+    CHECK(cast(Mastery::Basic, 5, item, ring, 500, {49, 6, 2}) == Kind::Enchanted);
+    CHECK(item.bonus == 3);
+    CHECK(item.bonusStrength == 8);
+    // A bonus already: refused, left.
+    CHECK(cast(Mastery::Basic, 5, item, ring, 500, {0}) == Kind::Refused);
+    // A miss breaks it.
+    mm6r::rules::CharacterItem plain{.number = 100};
+    CHECK(cast(Mastery::Basic, 5, plain, ring, 500, {50}) == Kind::Broken);
+    CHECK((plain.flags & mm6r::rules::kBroken) != 0);
+    CHECK(cast(Mastery::Basic, 5, plain, ring, 500, {0}) == Kind::Refused); // broken
+    // Too cheap: broken whatever the roll.
+    mm6r::rules::CharacterItem cheap{.number = 100};
+    CHECK(cast(Mastery::Expert, 10, cheap, ring, 449, {0}) == Kind::TooCheap);
+    CHECK((cheap.flags & mm6r::rules::kBroken) != 0);
+    // Past the items it may enchant.
+    mm6r::rules::CharacterItem late{.number = 135};
+    CHECK(cast(Mastery::Master, 10, late, ring, 5000, {0}) == Kind::Refused);
+    // A weapon: refused below Master; at Master a special bonus of A or B,
+    // rolled 4 of 10 (+1: the fifth): the B one; worth 250 is enough.
+    mm6r::rules::CharacterItem blade{.number = 10};
+    CHECK(cast(Mastery::Expert, 10, blade, sword, 5000, {0}) == Kind::Refused);
+    CHECK(cast(Mastery::Master, 10, blade, sword, 250, {0, 4}) == Kind::Enchanted);
+    CHECK(blade.special == 3);
+    CHECK(blade.bonus == 0);
+    // Expert, not a weapon: a special one at 80 or more, else standard of
+    // level 4.
+    mm6r::rules::CharacterItem other{.number = 100};
+    CHECK(cast(Mastery::Expert, 10, other, ring, 500, {0, 79, 0, 3}) == Kind::Enchanted);
+    CHECK(other.bonus == 1);
+    CHECK(other.bonusStrength == 12);
+}
+
 TEST_CASE("casting: Lloyd's Beacon's slots, how long a beacon lasts and where it is cast") {
     const Mm6 mm6;
     REQUIRE(mm6.casting.lloydsBeacon.has_value());
