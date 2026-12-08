@@ -330,6 +330,99 @@ void InGame::setCasting(const rules::CastingRules& casting) {
     m_world.setPortalTowns(std::move(towns));
 }
 
+core::Result<void> InGame::goTo(const Destination& destination) {
+    const bool here = std::ranges::equal(destination.map, m_world.mapFile(), [](char a, char b) {
+        return std::tolower(static_cast<unsigned char>(a)) == std::tolower(static_cast<unsigned char>(b));
+    });
+    if (here) {
+        placeParty(destination.at, destination.yaw);
+        return {};
+    }
+    return m_world.travel(destination.map, 0,
+                          game::Placement{.position = destination.at, .yaw = destination.yaw});
+}
+
+BookWindow::BeaconPage InGame::beaconPage() {
+    BookWindow::BeaconPage page;
+    if (!m_casting.lloydsBeacon || !m_beaconCast) {
+        return page;
+    }
+    const auto& rules = *m_casting.lloydsBeacon;
+    const auto text = [this](int number) {
+        return std::string(m_maps->text().at(static_cast<std::size_t>(number)));
+    };
+    page.recall = m_beaconRecall;
+    page.title = text(m_beaconRecall ? rules.recallText : rules.setText);
+    page.available = text(rules.availableText);
+    const auto caster = m_beaconCast->caster;
+    const auto& beacons = m_world.roster().characters.at(caster).beacons;
+    const auto now = static_cast<std::int64_t>(m_world.clock().ticks());
+    const auto perMinute = static_cast<std::int64_t>(game::GameClock::kTicksPerMinute);
+    const auto slots = rules::beaconSlots(rules, m_beaconCast->mastery);
+    for (std::size_t i = 0; i < slots; ++i) {
+        BookWindow::BeaconSlot slot;
+        if (const auto& set = beacons.at(i)) {
+            slot.set = true;
+            slot.map = std::string(m_catalog->mapStats().nameOf(set->map).value_or(set->map));
+            // "%lu %s": one hour or day, else hours or days (the exe's says
+            // "2 Hour", a slip set right).
+            const auto left = rules::beaconTimeLeft(set->expires - now, perMinute);
+            const auto& words = left.days ? rules.dayTexts : rules.hourTexts;
+            slot.time = std::format("{} {}", left.count, text(words.at(left.count == 1 ? 0 : 1)));
+            auto& picture = m_beaconPictures[{caster, i}];
+            if (picture.first != set->expires && !set->picture.empty()) {
+                picture = {set->expires, render::Texture(set->picture, render::Texture::Filter::Linear)};
+            }
+            slot.picture = picture.first == set->expires ? &picture.second : nullptr;
+        }
+        page.slots.push_back(std::move(slot));
+    }
+    return page;
+}
+
+void InGame::clickBeacon(std::size_t slot) {
+    if (!m_casting.lloydsBeacon || !m_beaconCast) {
+        return;
+    }
+    auto& characters = m_world.roster().characters;
+    if (m_beaconCast->caster >= characters.size() ||
+        slot >= rules::beaconSlots(*m_casting.lloydsBeacon, m_beaconCast->mastery)) {
+        return;
+    }
+    auto& caster = characters[m_beaconCast->caster];
+    auto& set = caster.beacons.at(slot);
+    // Recall from an empty slot: nothing (read from the exe).
+    if (m_beaconRecall && !set) {
+        return;
+    }
+    const auto cast = *m_beaconCast;
+    caster.spellPoints -= cast.cost;
+    caster.recovery = std::max(caster.recovery, cast.recovery);
+    if (m_beaconRecall) {
+        m_recallTo =
+            Destination{.map = set->map, .at = Vec3(set->at[0], set->at[1], set->at[2]), .yaw = set->yaw};
+    } else {
+        // Set, over what was there: where the party stands and faces, for
+        // the seconds a level of the mastery, and the picture of the view.
+        const auto& party = m_world.party();
+        const auto expires = static_cast<std::int64_t>(m_world.clock().ticks()) +
+                             rules::beaconTicks(*m_casting.lloydsBeacon, cast.mastery, cast.level,
+                                                static_cast<std::int64_t>(game::GameClock::kTicksPerMinute));
+        set = rules::Character::Beacon{.expires = expires,
+                                       .map = m_world.mapFile(),
+                                       .at = {party.position.x, party.position.y, party.position.z},
+                                       .yaw = party.yaw,
+                                       .picture = {}};
+        m_beaconShot = BeaconShot{.character = cast.caster, .slot = slot, .expires = expires};
+        render::Renderer::captureScene();
+    }
+    react(cast.caster, rules::reactionNamed(m_portraits, "castSpell"));
+    playSound(rules::spellSound(m_casting, m_shops.guilds, m_casting.lloydsBeacon->spell));
+    m_beaconCast.reset();
+    m_bookOpen = false;
+    afterAction();
+}
+
 void InGame::placeParty(Vec3 position, float yaw) {
     m_world.placeParty({.position = position, .yaw = yaw});
     m_previous = m_world.party();
@@ -2515,6 +2608,9 @@ void InGame::openBook(BookPage page) {
     if (page != BookPage::Portal) {
         m_portal.reset();
     }
+    if (page != BookPage::Beacon) {
+        m_beaconCast.reset();
+    }
     if (page == BookPage::Map) {
         m_book->openMap(mapPage());
     } else if (page == BookPage::Quests || page == BookPage::Notes) {
@@ -3337,6 +3433,17 @@ bool InGame::handleBook(const platform::Event& event) {
         }
         return true;
     }
+    // Lloyd's Beacon: a tab turns to its page, a slot sets or recalls (read
+    // from the exe).
+    if (m_bookPage == BookPage::Beacon && event.type == Type::MouseDown &&
+        event.button == platform::MouseButton::Left) {
+        if (const auto recall = m_book->beaconTabAt(m_pointer)) {
+            m_beaconRecall = *recall;
+        } else if (const auto slot = m_book->beaconSlotAt(m_pointer)) {
+            clickBeacon(*slot);
+        }
+        return true;
+    }
     // The wheel zooms the map, as its buttons do: towards the user farther
     // out (the user's rule).
     if (m_bookPage == BookPage::Map && event.type == Type::MouseWheel && event.wheel.y != 0.0f) {
@@ -3845,7 +3952,8 @@ bool InGame::castSpell(int spell, std::optional<std::size_t> target) {
                          !m_casting.quakes.contains(spell) && !m_casting.foods.contains(spell) &&
                          !m_casting.interventions.contains(spell) && !m_casting.farClicks.contains(spell) &&
                          !m_casting.gildings.contains(spell) &&
-                         !(m_casting.townPortal && spell == m_casting.townPortal->spell))) {
+                         !(m_casting.townPortal && spell == m_casting.townPortal->spell) &&
+                         !(m_casting.lloydsBeacon && spell == m_casting.lloydsBeacon->spell))) {
         return false;
     }
     auto& characters = m_world.roster().characters;
@@ -3916,7 +4024,10 @@ bool InGame::castSpell(int spell, std::optional<std::size_t> target) {
     // Town Portal at Novice indoors: Spell failed, nothing spent (read from
     // the exe).
     const bool portal = m_casting.townPortal && spell == m_casting.townPortal->spell;
-    if (portal && !rules::portalAllowed(power.mastery, m_world.indoor() != nullptr)) {
+    // Lloyd's Beacon where it may not be: the same (read from the exe).
+    const bool beacon = m_casting.lloydsBeacon && spell == m_casting.lloydsBeacon->spell;
+    if ((portal && !rules::portalAllowed(power.mastery, m_world.indoor() != nullptr)) ||
+        (beacon && !rules::beaconAllowed(*m_casting.lloydsBeacon, m_world.mapFile()))) {
         m_message = std::string(m_maps->text().at(kSpellFailedText));
         m_messageSeconds = kMessageSeconds;
         playSound(rules::namedSound(m_soundRules, "spellFailed"));
@@ -3960,6 +4071,27 @@ bool InGame::castSpell(int spell, std::optional<std::size_t> target) {
         } else {
             m_portalTo = rules::portalTown(*m_casting.townPortal, m_world.roster().lastTown);
         }
+    }
+    // Lloyd's Beacon: its page opens, nothing spent until a slot is
+    // clicked (read from the exe); the caster's beacons faded are gone.
+    if (beacon) {
+        const int hasted = rules::hasted(m_characterRules, caster) ? m_characterRules.buffs.hasteRecovery : 0;
+        m_beaconCast = BeaconCast{
+            .caster = selected,
+            .cost = cost,
+            .mastery = power.mastery,
+            .level = power.level,
+            .recovery = static_cast<int>(
+                static_cast<float>(std::max(0, rules::spellRecovery(m_casting, spell, power) - hasted)) *
+                m_combat.recoveryScale)};
+        const auto now = static_cast<std::int64_t>(m_world.clock().ticks());
+        for (auto& set : caster.beacons) {
+            if (set && set->expires <= now) {
+                set.reset();
+            }
+        }
+        openBook(BookPage::Beacon);
+        return true;
     }
     const auto effects = rules::collectEffects(m_characterRules, m_maps->items(), caster,
                                                m_world.clock().date().year, partyBonuses());
@@ -6750,18 +6882,33 @@ core::Result<void> InGame::update(float seconds) {
     // else the town's map loaded, no time passing (read from the exe).
     if (const auto* town = std::exchange(m_portalTo, nullptr)) {
         constexpr float kAngleUnitsPerTurn = 2048.0f;
-        const Vec3 at(static_cast<float>(town->at[0]), static_cast<float>(town->at[1]),
-                      static_cast<float>(town->at[2]));
-        const float yaw =
-            static_cast<float>(town->yaw) * 2.0f * std::numbers::pi_v<float> / kAngleUnitsPerTurn;
-        const bool here = std::ranges::equal(town->map, m_world.mapFile(), [](char a, char b) {
-            return std::tolower(static_cast<unsigned char>(a)) == std::tolower(static_cast<unsigned char>(b));
-        });
-        if (here) {
-            placeParty(at, yaw);
-        } else if (auto travelled = m_world.travel(town->map, 0, game::Placement{.position = at, .yaw = yaw});
-                   !travelled) {
-            return travelled.error();
+        const Destination to{.map = town->map,
+                             .at = Vec3(static_cast<float>(town->at[0]), static_cast<float>(town->at[1]),
+                                        static_cast<float>(town->at[2])),
+                             .yaw = static_cast<float>(town->yaw) * 2.0f * std::numbers::pi_v<float> /
+                                    kAngleUnitsPerTurn};
+        if (auto went = goTo(to); !went) {
+            return went.error();
+        }
+    }
+    // Lloyd's Beacon recalled: the same, to the beacon (read from the exe).
+    if (const auto to = std::exchange(m_recallTo, std::nullopt)) {
+        if (auto went = goTo(*to); !went) {
+            return went.error();
+        }
+    }
+    // A beacon set gets the picture of the view, the middle of it as the
+    // exe's (every fifth pixel of its view) at its size.
+    if (auto scene = render::Renderer::takeScene(); scene && m_beaconShot) {
+        constexpr u32 kShotWidth = 92;
+        constexpr u32 kShotHeight = 68;
+        const auto shot = *std::exchange(m_beaconShot, std::nullopt);
+        auto& characters = m_world.roster().characters;
+        if (shot.character < characters.size()) {
+            auto& set = characters[shot.character].beacons.at(shot.slot);
+            if (set && set->expires == shot.expires) {
+                set->picture = core::middleShrunk(*scene, kShotWidth, kShotHeight);
+            }
         }
     }
     // A journey picked in a stable or boat: the days pass and the party
@@ -7117,6 +7264,31 @@ core::Result<void> InGame::update(float seconds) {
             m_tip = ui::filledPattern(
                 m_maps->text().at(static_cast<std::size_t>(portal.hintText)),
                 {std::string(m_maps->text().at(static_cast<std::size_t>(portal.towns[*town].nameText)))});
+        }
+    }
+    // Lloyd's Beacon: its tabs name their pages; a slot "Recall to %s",
+    // "Set %s over %s" or "Set to %s" (read from the exe).
+    if (m_bookOpen && m_book && m_bookPage == BookPage::Beacon && m_casting.lloydsBeacon && m_beaconCast) {
+        const auto& rules = *m_casting.lloydsBeacon;
+        const auto text = [this](int number) { return m_maps->text().at(static_cast<std::size_t>(number)); };
+        const auto mapName = [this](std::string_view file) {
+            return std::string(m_catalog->mapStats().nameOf(file).value_or(file));
+        };
+        const auto& beacons = m_world.roster().characters.at(m_beaconCast->caster).beacons;
+        if (const auto recall = m_book->beaconTabAt(m_pointer)) {
+            m_tip = std::string(text(*recall ? rules.recallText : rules.setText));
+        } else if (const auto slot = m_book->beaconSlotAt(m_pointer); slot && *slot < beacons.size()) {
+            const auto& set = beacons.at(*slot);
+            if (m_beaconRecall) {
+                if (set) {
+                    m_tip = ui::filledPattern(text(rules.recallHint), {mapName(set->map)});
+                }
+            } else if (set) {
+                m_tip = ui::filledPattern(text(rules.setOverHint),
+                                          {mapName(set->map), mapName(m_world.mapFile())});
+            } else {
+                m_tip = ui::filledPattern(text(rules.setToHint), {mapName(m_world.mapFile())});
+            }
         }
     }
     if (m_bookOpen && m_book && (m_bookPage == BookPage::Quests || m_bookPage == BookPage::Notes)) {
@@ -7490,6 +7662,8 @@ void InGame::draw(IVec2 viewport, IVec2 origin) {
             const auto title =
                 m_casting.townPortal ? static_cast<std::size_t>(m_casting.townPortal->titleText) : 0;
             m_book->drawPortal(*m_canvas, viewport, m_maps->text().at(title));
+        } else if (m_bookPage == BookPage::Beacon) {
+            m_book->drawBeacon(*m_canvas, viewport, beaconPage());
         } else {
             m_book->drawText(*m_canvas, viewport, textPage());
         }

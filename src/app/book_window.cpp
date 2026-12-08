@@ -54,6 +54,22 @@ constexpr std::array<std::array<float, 4>, BookWindow::kPortalTowns> kPortalSpot
      {223.0f, 156.0f, 51.0f, 30.0f},
      {113.0f, 150.0f, 51.0f, 33.0f},
      {192.0f, 81.0f, 54.0f, 30.0f}}};
+// Lloyd's Beacon's page where the book is (47, 16 of the exe's screen),
+// the tabs to its pages of setting and of recalling (415, 13 and 415, 48,
+// 50 x 34), its title's top (22 below the book's) in the middle of the
+// book, and its slots' pictures (92 x 68), each framed 2 pixels round, the
+// map's name 6 pixels above, the time 4 below (read from the exe).
+constexpr Vec2 kBeaconPicture{39.0f, 8.0f + kCover};
+constexpr std::array<Vec2, 2> kBeaconTabs{{{415.0f, 13.0f}, {415.0f, 48.0f}}};
+constexpr Vec2 kBeaconTab{50.0f, 34.0f};
+constexpr Vec2 kBeaconTitle{230.0f, 22.0f + kCover};
+constexpr std::array<Vec2, BookWindow::kBeaconSlots> kBeaconSpots{
+    {{77.0f, 84.0f}, {297.0f, 84.0f}, {77.0f, 228.0f}, {297.0f, 228.0f}, {187.0f, 155.0f}}};
+constexpr Vec2 kBeaconSnapshot{92.0f, 68.0f};
+constexpr float kBeaconFrame = 2.0f;
+constexpr float kBeaconAbove = 6.0f;
+constexpr float kBeaconBelow = 4.0f;
+constexpr u32 kBeaconInk = 0x000000FF;
 // Where the original lays its pages of texts out (measured on its screen, the
 // book at 8, 8: the picture as that of time; the first line's top at 48, 69,
 // its letters' ink 4 lower; a line every 15; lines up to 360 wide; after an
@@ -364,6 +380,81 @@ std::optional<std::size_t> BookWindow::portalTownAt(Vec2 point) const noexcept {
         const Vec2 size = Vec2(spot[2], spot[3]) * m_scale;
         if (point.x >= at.x && point.y >= at.y && point.x < at.x + size.x && point.y < at.y + size.y) {
             return i;
+        }
+    }
+    return std::nullopt;
+}
+
+void BookWindow::drawBeacon(render::Canvas& canvas, IVec2 viewport, const BeaconPage& page) {
+    if (!m_title || !m_spell) {
+        return;
+    }
+    const assets::FontAtlas& titleFont = *m_title;
+    const assets::FontAtlas& slotFont = *m_spell;
+    const float scale = static_cast<float>(viewport.y) / kFrameHeight;
+    const float textScale = std::max(1.0f, std::floor(scale));
+    m_position = {0.0f, kTop * scale};
+    m_scale = scale;
+    m_beaconSlots = std::min(page.slots.size(), kBeaconSlots);
+    const auto draw = [&](const render::Texture& texture, Vec2 at, Vec2 size) {
+        const std::array<render::Canvas::Quad, 1> quad{
+            {{.position = m_position + (at * scale), .size = size * scale}}};
+        canvas.draw(texture, quad);
+    };
+    draw(m_book, {0.0f, 0.0f}, Vec2(m_book.size()));
+    if (const auto* picture = icon(page.recall ? "LB_GO_BG" : "LB_PL_BG")) {
+        draw(*picture, kBeaconPicture, Vec2(picture->size()));
+    }
+    drawExit(canvas);
+    const auto centred = [&](const assets::FontAtlas& font, const render::Texture& texture,
+                             std::string_view text, Vec2 top, u32 ink) {
+        const float width = font.width(text, textScale);
+        write(canvas, font, texture, text, m_position + (top * scale) - Vec2(width / 2.0f, 0.0f), textScale,
+              ink);
+    };
+    centred(titleFont, m_titleTexture, page.title, kBeaconTitle, kTitleInk);
+    const float lineHeight = static_cast<float>(slotFont.height()) * textScale / scale;
+    for (std::size_t i = 0; i < m_beaconSlots; ++i) {
+        const auto& slot = page.slots[i];
+        if (!slot.set && page.recall) {
+            continue;
+        }
+        const Vec2 at = kBeaconSpots.at(i) - kExeBook;
+        const float middle = at.x + (kBeaconSnapshot.x / 2.0f);
+        if (const auto* frame = icon("LB_BORDR")) {
+            draw(*frame, at - Vec2(kBeaconFrame), Vec2(frame->size()));
+        }
+        if (!slot.set) {
+            centred(slotFont, m_spellTexture, page.available,
+                    {middle, at.y + ((kBeaconSnapshot.y - lineHeight) / 2.0f)}, kBeaconInk);
+            continue;
+        }
+        if (slot.picture != nullptr && slot.picture->valid()) {
+            draw(*slot.picture, at, kBeaconSnapshot);
+        }
+        centred(slotFont, m_spellTexture, slot.map, {middle, at.y - kBeaconAbove - lineHeight}, kBeaconInk);
+        centred(slotFont, m_spellTexture, slot.time, {middle, at.y + kBeaconSnapshot.y + kBeaconBelow},
+                kBeaconInk);
+    }
+}
+
+std::optional<std::size_t> BookWindow::beaconSlotAt(Vec2 point) const noexcept {
+    for (std::size_t i = 0; i < m_beaconSlots; ++i) {
+        const Vec2 at = m_position + ((kBeaconSpots.at(i) - kExeBook) * m_scale);
+        const Vec2 size = kBeaconSnapshot * m_scale;
+        if (point.x >= at.x && point.y >= at.y && point.x < at.x + size.x && point.y < at.y + size.y) {
+            return i;
+        }
+    }
+    return std::nullopt;
+}
+
+std::optional<bool> BookWindow::beaconTabAt(Vec2 point) const noexcept {
+    for (std::size_t i = 0; i < kBeaconTabs.size(); ++i) {
+        const Vec2 at = m_position + ((kBeaconTabs.at(i) - kExeBook) * m_scale);
+        const Vec2 size = kBeaconTab * m_scale;
+        if (point.x >= at.x && point.y >= at.y && point.x < at.x + size.x && point.y < at.y + size.y) {
+            return i == 1;
         }
     }
     return std::nullopt;

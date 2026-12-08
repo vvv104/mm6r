@@ -66,6 +66,10 @@ void drawOver(Image& dst, const Image& src, i64 x, i64 y);
 // is covered and by its alpha (colours of transparent pixels do not show).
 [[nodiscard]] Image shrunk(const Image& image, u32 width, u32 height);
 
+// The middle of `image` of the shape of `width` x `height`, as large as
+// fits (all its height or all its width), made that size as `shrunk`.
+[[nodiscard]] Image middleShrunk(const Image& image, u32 width, u32 height);
+
 // `image` turned `degrees` clockwise about its middle, on a picture as large
 // as the box round it, what is not of it transparent; each pixel taken
 // between its four nearest, by alpha.

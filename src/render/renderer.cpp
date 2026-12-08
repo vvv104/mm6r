@@ -15,7 +15,10 @@
 #include <cstddef>
 #include <cstdlib>
 #include <fstream>
+#include <optional>
 #include <string>
+#include <utility>
+#include <vector>
 
 #include "shader_program.h"
 #include "views.h"
@@ -42,6 +45,23 @@ struct Scene {
 
 Scene& scene() {
     static Scene instance;
+    return instance;
+}
+
+// The world's picture asked for (Renderer::captureScene): copied at the
+// end of the frame asked in, read back when bgfx says, then given once.
+struct SceneCapture {
+    bool asked = false;
+    bool reading = false;
+    bgfx::TextureHandle copy = BGFX_INVALID_HANDLE;
+    IVec2 size{0};
+    u32 readyFrame = 0;
+    std::vector<u8> bytes;
+    std::optional<core::Image> image;
+};
+
+SceneCapture& sceneCapture() {
+    static SceneCapture instance;
     return instance;
 }
 
@@ -224,6 +244,10 @@ Renderer::~Renderer() {
     bgfx::destroy(s.sampler);
     bgfx::destroy(s.copy);
     s = Scene{};
+    if (auto& capture = sceneCapture(); bgfx::isValid(capture.copy)) {
+        bgfx::destroy(capture.copy);
+    }
+    sceneCapture() = SceneCapture{};
     bgfx::shutdown();
 }
 
@@ -280,8 +304,50 @@ bool Renderer::frameCaptured() {
     return callback().captured;
 }
 
+void Renderer::captureScene() {
+    sceneCapture().asked = true;
+}
+
+std::optional<core::Image> Renderer::takeScene() {
+    return std::exchange(sceneCapture().image, std::nullopt);
+}
+
 void Renderer::endFrame() {
-    bgfx::frame();
+    auto& capture = sceneCapture();
+    const auto& s = scene();
+    constexpr u64 kReadable = BGFX_CAPS_TEXTURE_BLIT | BGFX_CAPS_TEXTURE_READ_BACK;
+    if (std::exchange(capture.asked, false) && !capture.reading && bgfx::isValid(s.colour) &&
+        (bgfx::getCaps()->supported & kReadable) == kReadable) {
+        const auto width = static_cast<u16>(std::max(1, s.size.x));
+        const auto height = static_cast<u16>(std::max(1, s.size.y));
+        capture.copy = bgfx::createTexture2D(width, height, false, 1, bgfx::TextureFormat::BGRA8,
+                                             BGFX_TEXTURE_BLIT_DST | BGFX_TEXTURE_READ_BACK);
+        capture.size = {width, height};
+        // After the world is drawn and copied to the window.
+        bgfx::blit(kCanvasView, capture.copy, 0, 0, s.colour);
+        capture.bytes.assign(std::size_t{width} * height * 4, 0);
+        capture.readyFrame = bgfx::readTexture(capture.copy, capture.bytes.data());
+        capture.reading = true;
+    }
+    const u32 frame = bgfx::frame();
+    if (capture.reading && frame >= capture.readyFrame) {
+        const auto width = static_cast<u32>(capture.size.x);
+        const auto height = static_cast<u32>(capture.size.y);
+        core::Image image(width, height);
+        const bool fromBottom = sceneFromBottom();
+        for (u32 y = 0; y < height; ++y) {
+            const auto* row =
+                capture.bytes.data() + (std::size_t{fromBottom ? height - 1 - y : y} * width * 4);
+            for (u32 x = 0; x < width; ++x) {
+                const auto* bgra = row + (std::size_t{x} * 4);
+                image.at(x, y) = {.r = bgra[2], .g = bgra[1], .b = bgra[0], .a = 255};
+            }
+        }
+        capture.image = std::move(image);
+        capture.reading = false;
+        bgfx::destroy(capture.copy);
+        capture.copy = BGFX_INVALID_HANDLE;
+    }
 }
 
 void Renderer::text(IVec2 cell, std::string_view line) {

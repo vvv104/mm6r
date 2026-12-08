@@ -137,6 +137,31 @@ void drawOver(Image& dst, const Image& src, i64 x, i64 y) {
     }
 }
 
+Image middleShrunk(const Image& image, u32 width, u32 height) {
+    width = std::max<u32>(width, 1);
+    height = std::max<u32>(height, 1);
+    if (image.empty()) {
+        return Image(width, height);
+    }
+    // As wide as the shape lets all its height be, else all its width.
+    const u64 wideAll = u64{image.height()} * width / height;
+    const u32 cutWidth =
+        wideAll <= image.width() ? static_cast<u32>(std::max<u64>(wideAll, 1)) : image.width();
+    const u32 cutHeight =
+        wideAll <= image.width()
+            ? image.height()
+            : static_cast<u32>(std::clamp<u64>(u64{image.width()} * height / width, 1, image.height()));
+    const u32 left = (image.width() - cutWidth) / 2;
+    const u32 top = (image.height() - cutHeight) / 2;
+    Image cut(cutWidth, cutHeight);
+    for (u32 y = 0; y < cutHeight; ++y) {
+        for (u32 x = 0; x < cutWidth; ++x) {
+            cut.at(x, y) = image.at(left + x, top + y);
+        }
+    }
+    return shrunk(cut, width, height);
+}
+
 Image shrunk(const Image& image, u32 width, u32 height) {
     width = std::max<u32>(width, 1);
     height = std::max<u32>(height, 1);

@@ -614,7 +614,7 @@ private:
     std::optional<ui::Node> m_restLayout; // ui/layouts/rest.json
     std::optional<ui::Painter> m_restPainter;
     std::vector<ui::Placed> m_restPlaced; // as last drawn
-    enum class BookPage : std::uint8_t { Time, Map, Quests, Notes, Spells, Portal };
+    enum class BookPage : std::uint8_t { Time, Map, Quests, Notes, Spells, Portal, Beacon };
     BookPage m_bookPage = BookPage::Time; // the clock opens time, the minimap the map, J quests, N notes
     std::size_t m_noteCategory = 0;       // the notes' category open (BookWindow::TextButton order)
     rules::Exploration m_exploration;
@@ -716,6 +716,45 @@ private:
     std::optional<Portal> m_portal;
     // The town Town Portal takes the party to, at the next update.
     const rules::CastingRules::PortalTown* m_portalTo = nullptr;
+    // Lloyd's Beacon cast: by whom, what a slot clicked costs, at what
+    // mastery and level (read from the exe: the points and the recovery
+    // spent on the click). The page shown, kept from one cast to the next
+    // (the exe's; setting at first).
+    struct BeaconCast {
+        std::size_t caster = 0;
+        int cost = 0;
+        rules::Mastery mastery = rules::Mastery::None;
+        int level = 0;
+        int recovery = 0;
+    };
+    std::optional<BeaconCast> m_beaconCast;
+    bool m_beaconRecall = false;
+    // A beacon set waits for the picture of the view (render::Renderer::
+    // captureScene): whose, which slot, and when it fades (to know it is
+    // still that beacon).
+    struct BeaconShot {
+        std::size_t character = 0;
+        std::size_t slot = 0;
+        std::int64_t expires = 0;
+    };
+    std::optional<BeaconShot> m_beaconShot;
+    // The pictures of the beacons as textures, by character and slot, and
+    // when the beacon each was made of fades.
+    std::map<std::pair<std::size_t, std::size_t>, std::pair<std::int64_t, render::Texture>> m_beaconPictures;
+    // Where Lloyd's Beacon takes the party, at the next update.
+    struct Destination {
+        std::string map;
+        Vec3 at{0.0f};
+        float yaw = 0.0f;
+    };
+    std::optional<Destination> m_recallTo;
+    // The party moved on its own map, else the map `map` loaded, no time
+    // passing (Town Portal, Lloyd's Beacon).
+    core::Result<void> goTo(const Destination& destination);
+    // What Lloyd's Beacon's page shows now.
+    [[nodiscard]] BookWindow::BeaconPage beaconPage();
+    // A slot of Lloyd's Beacon's page clicked.
+    void clickBeacon(std::size_t slot);
     // The item picked as it is cast: whose bag, and its cell.
     struct ItemOn {
         std::size_t character = 0;

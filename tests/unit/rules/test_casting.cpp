@@ -92,6 +92,38 @@ TEST_CASE("casting: the rules read from the exe") {
     CHECK(r.recoveryLess.at(88) == 5);
 }
 
+TEST_CASE("casting: Lloyd's Beacon's slots, how long a beacon lasts and where it is cast") {
+    const Mm6 mm6;
+    REQUIRE(mm6.casting.lloydsBeacon.has_value());
+    const auto& beacon = *mm6.casting.lloydsBeacon;
+    CHECK(beacon.spell == 33);
+    using mm6r::rules::beaconSlots;
+    using mm6r::rules::beaconTicks;
+    CHECK(beaconSlots(beacon, Mastery::None) == 0);
+    CHECK(beaconSlots(beacon, Mastery::Basic) == 1);
+    CHECK(beaconSlots(beacon, Mastery::Expert) == 3);
+    CHECK(beaconSlots(beacon, Mastery::Master) == 5);
+    constexpr std::int64_t kPerMinute = 256;
+    constexpr std::int64_t kHour = 60 * kPerMinute;
+    CHECK(beaconTicks(beacon, Mastery::Basic, 1, kPerMinute) == kHour);
+    CHECK(beaconTicks(beacon, Mastery::Expert, 2, kPerMinute) == 2 * 24 * kHour);
+    CHECK(beaconTicks(beacon, Mastery::Master, 3, kPerMinute) == 3 * 7 * 24 * kHour);
+    CHECK_FALSE(mm6r::rules::beaconAllowed(beacon, "hive.blv"));
+    CHECK_FALSE(mm6r::rules::beaconAllowed(beacon, "ZARENA.BLV"));
+    CHECK(mm6r::rules::beaconAllowed(beacon, "oute3.odm"));
+    // The slot's time: the hours begun under a day, else the days begun.
+    using mm6r::rules::beaconTimeLeft;
+    CHECK(beaconTimeLeft(kHour - 1, kPerMinute).count == 1);
+    CHECK_FALSE(beaconTimeLeft(kHour - 1, kPerMinute).days);
+    CHECK(beaconTimeLeft(kHour, kPerMinute).count == 2);
+    CHECK(beaconTimeLeft(23 * kHour - 1, kPerMinute).count == 23);
+    CHECK(beaconTimeLeft(23 * kHour, kPerMinute).days);
+    CHECK(beaconTimeLeft(24 * kHour - 1, kPerMinute).count == 1);
+    CHECK(beaconTimeLeft(24 * kHour, kPerMinute).days);
+    CHECK(beaconTimeLeft(24 * kHour, kPerMinute).count == 2);
+    CHECK(beaconTimeLeft(3 * 24 * kHour + 5, kPerMinute).count == 4);
+}
+
 TEST_CASE("casting: Town Portal's towns, where it takes the party below Master and where it is cast") {
     const Mm6 mm6;
     REQUIRE(mm6.casting.townPortal.has_value());

@@ -5,6 +5,7 @@
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <cctype>
 #include <charconv>
 #include <format>
 #include <optional>
@@ -653,6 +654,40 @@ Result<CastingRules> parseCasting(std::string_view json, std::string_view source
         }
         out.townPortal = std::move(one);
     }
+    if (const auto beacon = c.find("lloydsBeacon"); beacon != c.end()) {
+        const auto ints = [&](const char* key, std::size_t size) {
+            const auto found = beacon->find(key);
+            return found != beacon->end() && found->is_array() && found->size() == size &&
+                   std::ranges::all_of(*found, [](const nlohmann::json& v) { return v.is_number_integer(); });
+        };
+        const auto maps = beacon->is_object() ? beacon->find("refusedMaps") : beacon->end();
+        if (!beacon->is_object() || !ints("slots", 3) || !ints("seconds", 3) || !ints("hourTexts", 2) ||
+            !ints("dayTexts", 2) || maps == beacon->end() || !maps->is_array() ||
+            !std::ranges::all_of(*maps, [](const nlohmann::json& v) { return v.is_string(); }) ||
+            !std::ranges::all_of(std::array{"spell", "setText", "recallText", "availableText", "recallHint",
+                                            "setOverHint", "setToHint"},
+                                 [&](const char* key) {
+                                     return beacon->contains(key) && (*beacon)[key].is_number_integer();
+                                 })) {
+            return bad("lloydsBeacon");
+        }
+        const auto& b = *beacon;
+        CastingRules::LloydsBeacon one{
+            .spell = b["spell"].get<int>(),
+            .slots = {b["slots"][0].get<int>(), b["slots"][1].get<int>(), b["slots"][2].get<int>()},
+            .seconds = {b["seconds"][0].get<std::int64_t>(), b["seconds"][1].get<std::int64_t>(),
+                        b["seconds"][2].get<std::int64_t>()},
+            .refusedMaps = maps->get<std::vector<std::string>>(),
+            .setText = b["setText"].get<int>(),
+            .recallText = b["recallText"].get<int>(),
+            .availableText = b["availableText"].get<int>(),
+            .recallHint = b["recallHint"].get<int>(),
+            .setOverHint = b["setOverHint"].get<int>(),
+            .setToHint = b["setToHint"].get<int>(),
+            .hourTexts = {b["hourTexts"][0].get<int>(), b["hourTexts"][1].get<int>()},
+            .dayTexts = {b["dayTexts"][0].get<int>(), b["dayTexts"][1].get<int>()}};
+        out.lloydsBeacon = std::move(one);
+    }
     if (const auto party = c.find("burstPartyRadius"); party != c.end()) {
         if (!party->is_number()) {
             return bad("burstPartyRadius");
@@ -984,6 +1019,43 @@ const CastingRules::PortalTown* portalTown(const CastingRules::TownPortal& porta
 
 bool portalAllowed(Mastery mastery, bool indoor) noexcept {
     return mastery != Mastery::None && (mastery != Mastery::Basic || !indoor);
+}
+
+std::size_t beaconSlots(const CastingRules::LloydsBeacon& beacon, Mastery mastery) noexcept {
+    if (mastery == Mastery::None) {
+        return 0;
+    }
+    const int slots = beacon.slots.at(static_cast<std::size_t>(mastery) - 1);
+    return std::min(static_cast<std::size_t>(std::max(0, slots)), Character::kBeacons);
+}
+
+std::int64_t beaconTicks(const CastingRules::LloydsBeacon& beacon, Mastery mastery, int level,
+                         std::int64_t ticksPerMinute) noexcept {
+    if (mastery == Mastery::None) {
+        return 0;
+    }
+    constexpr std::int64_t kSecondsPerMinute = 60;
+    return beacon.seconds.at(static_cast<std::size_t>(mastery) - 1) * level * ticksPerMinute /
+           kSecondsPerMinute;
+}
+
+bool beaconAllowed(const CastingRules::LloydsBeacon& beacon, std::string_view file) noexcept {
+    return std::ranges::none_of(beacon.refusedMaps, [file](const std::string& map) {
+        return std::ranges::equal(map, file, [](char a, char b) {
+            return std::tolower(static_cast<unsigned char>(a)) == std::tolower(static_cast<unsigned char>(b));
+        });
+    });
+}
+
+BeaconTimeLeft beaconTimeLeft(std::int64_t ticks, std::int64_t ticksPerMinute) noexcept {
+    constexpr std::int64_t kMinutesPerHour = 60;
+    constexpr std::int64_t kHoursPerDay = 24;
+    const std::int64_t hours = std::max<std::int64_t>(0, ticks) / (ticksPerMinute * kMinutesPerHour);
+    // At the day's last hour already a day (read from the exe).
+    if (hours + 1 < kHoursPerDay) {
+        return {.count = hours + 1, .days = false};
+    }
+    return {.count = (hours / kHoursPerDay) + 1, .days = true};
 }
 
 bool damaging(const CastingRules& rules, int spell) noexcept {

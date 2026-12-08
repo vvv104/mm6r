@@ -1,5 +1,6 @@
 #pragma once
 
+#include "mm6r/core/image.h"
 #include "mm6r/core/result.h"
 #include "mm6r/rules/classes.h"
 #include "mm6r/rules/combat.h"
@@ -136,6 +137,19 @@ struct Character {
     int hitPoints = 0;   // current
     int spellPoints = 0; // current
     int recovery = 0;    // ticks before it can act again after an attack (08)
+    // The beacons Lloyd's Beacon set (CastingRules::LloydsBeacon), as many
+    // as saves keep: when it fades (game ticks), the map (its file), where
+    // the party stood (map units) and faced (radians), and the picture of
+    // the view then.
+    struct Beacon {
+        std::int64_t expires = 0;
+        std::string map;
+        std::array<float, 3> at{};
+        float yaw = 0.0f;
+        core::Image picture;
+    };
+    static constexpr std::size_t kBeacons = 5;
+    std::array<std::optional<Beacon>, kBeacons> beacons;
 
     // The item worn in `slot`, or null.
     [[nodiscard]] const CharacterItem* equipped(EquipmentSlot slot) const noexcept;

@@ -92,6 +92,35 @@ TEST_CASE("core: drawOver lays a picture over another by its alpha, cut at the e
     CHECK(empty.at(0, 0) == rgba(200, 0, 0, 255));
 }
 
+TEST_CASE("core: middleShrunk takes the middle of the shape asked, as large as fits") {
+    using mm6r::core::Image;
+    using mm6r::core::Rgba8;
+    constexpr Rgba8 kRed{.r = 255, .g = 0, .b = 0, .a = 255};
+    constexpr Rgba8 kBlue{.r = 0, .g = 0, .b = 255, .a = 255};
+    // 8 x 2: blue sides of 2 round a red middle of 4; a 2 x 1 of it is
+    // the middle 4 x 2, all red.
+    Image wide(8, 2);
+    for (mm6r::u32 y = 0; y < 2; ++y) {
+        for (mm6r::u32 x = 0; x < 8; ++x) {
+            wide.at(x, y) = x >= 2 && x < 6 ? kRed : kBlue;
+        }
+    }
+    const auto middle = mm6r::core::middleShrunk(wide, 2, 1);
+    REQUIRE(middle.width() == 2);
+    REQUIRE(middle.height() == 1);
+    CHECK(middle.at(0, 0) == kRed);
+    CHECK(middle.at(1, 0) == kRed);
+    // 2 x 8 tall: the middle 2 x 2 of rows 3 and 4.
+    Image tall(2, 8);
+    for (mm6r::u32 y = 0; y < 8; ++y) {
+        for (mm6r::u32 x = 0; x < 2; ++x) {
+            tall.at(x, y) = y >= 3 && y < 5 ? kRed : kBlue;
+        }
+    }
+    const auto square = mm6r::core::middleShrunk(tall, 1, 1);
+    CHECK(square.at(0, 0) == kRed);
+}
+
 TEST_CASE("core: shrunk averages what each pixel covers, by alpha") {
     Image image(4, 2);
     image.at(0, 0) = rgba(100, 0, 0, 255);

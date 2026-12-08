@@ -189,6 +189,29 @@ struct CastingRules {
         std::vector<PortalTown> towns; // in the order of the buttons of its screen
     };
     std::optional<TownPortal> townPortal;
+    // Lloyd's Beacon (read from the exe): not cast on `refusedMaps` (Spell
+    // failed, nothing spent), no roll of a chance; its page opens over the
+    // book, the points and the recovery spent on a slot clicked. The slots
+    // a character has and the seconds a beacon lasts a level, by mastery
+    // (Novice, Expert, Master). The page's texts (GLOBAL.TXT): the titles
+    // of its pages, Set and Recall; "Available" on an empty slot of Set;
+    // the hints "Recall to %s", "Set %s over %s", "Set to %s"; the time
+    // left, one and more hours, one and more days.
+    struct LloydsBeacon {
+        int spell = 0;
+        std::array<int, 3> slots{};
+        std::array<std::int64_t, 3> seconds{};
+        std::vector<std::string> refusedMaps;
+        int setText = 0;
+        int recallText = 0;
+        int availableText = 0;
+        int recallHint = 0;
+        int setOverHint = 0;
+        int setToHint = 0;
+        std::array<int, 2> hourTexts{};
+        std::array<int, 2> dayTexts{};
+    };
+    std::optional<LloydsBeacon> lloydsBeacon;
     // The spells that shake the view for `ticks` (128 a second) by up to
     // `shake` (2048ths of a turn) each way, then strike every monster on the
     // map (read from the exe: Armageddon); not cast while one shakes, with
@@ -481,6 +504,22 @@ bool healBy(const CastingRules& rules, Character& target, int amount, int fullHi
 // Whether Town Portal may be cast at `mastery` where the party is (read
 // from the exe: at Novice not indoors).
 [[nodiscard]] bool portalAllowed(Mastery mastery, bool indoor) noexcept;
+
+// Lloyd's Beacon: the slots a character has at `mastery` (0 at none, at
+// most Character::kBeacons); how many game ticks (`ticksPerMinute` a
+// minute) a beacon set at `mastery` and `level` lasts; whether it may be
+// cast on the map `file` (any letter case).
+[[nodiscard]] std::size_t beaconSlots(const CastingRules::LloydsBeacon& beacon, Mastery mastery) noexcept;
+[[nodiscard]] std::int64_t beaconTicks(const CastingRules::LloydsBeacon& beacon, Mastery mastery, int level,
+                                       std::int64_t ticksPerMinute) noexcept;
+[[nodiscard]] bool beaconAllowed(const CastingRules::LloydsBeacon& beacon, std::string_view file) noexcept;
+// The time a beacon has left, `ticks`, as its slot says it (read from the
+// exe): the hours begun up to 23, else the days begun.
+struct BeaconTimeLeft {
+    std::int64_t count = 0;
+    bool days = false;
+};
+[[nodiscard]] BeaconTimeLeft beaconTimeLeft(std::int64_t ticks, std::int64_t ticksPerMinute) noexcept;
 
 // (CastingRules::gildings): left it, turned it into `gold` (the caller
 // takes it away), or broke it.

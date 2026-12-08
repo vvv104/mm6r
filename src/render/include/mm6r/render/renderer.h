@@ -1,11 +1,13 @@
 #pragma once
 
+#include "mm6r/core/image.h"
 #include "mm6r/core/result.h"
 #include "mm6r/core/types.h"
 #include "mm6r/platform/window.h"
 
 #include <filesystem>
 #include <memory>
+#include <optional>
 #include <string_view>
 
 namespace mm6r::render {
@@ -44,6 +46,13 @@ public:
     // since the last request: `frameCaptured`.
     static void captureFrame(const std::filesystem::path& file);
     [[nodiscard]] static bool frameCaptured();
+
+    // Copies the picture of the world (without the interface over it) of
+    // the frame being made; it is read back a frame or two later, and
+    // `takeScene` gives it once (nothing before, nor where the graphics API
+    // cannot read a texture back).
+    static void captureScene();
+    [[nodiscard]] static std::optional<core::Image> takeScene();
 
     // Name of the graphics API in use ("Direct3D 12", "Vulkan", "Metal"...).
     [[nodiscard]] static std::string_view backendName();

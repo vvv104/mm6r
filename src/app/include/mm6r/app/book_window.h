@@ -107,6 +107,34 @@ public:
     // The town (its index) whose spot is under `point` (pixels) as last drawn.
     [[nodiscard]] std::optional<std::size_t> portalTownAt(Vec2 point) const noexcept;
 
+    // Lloyd's Beacon (read from the exe): the page of setting or of
+    // recalling, its picture where the book is (LB_PL_BG, LB_GO_BG: the two
+    // tabs to the pages are in them), the title in the script (Book2.FNT),
+    // the way out, and the character's slots. A slot with a beacon: its
+    // frame (LB_BORDR), its picture, the name of its map above it and the
+    // time left below it (Spell.FNT); an empty one on the page of setting
+    // the frame and `available` in it, on the page of recalling nothing.
+    static constexpr std::size_t kBeaconSlots = 5;
+    struct BeaconSlot {
+        bool set = false;
+        const render::Texture* picture = nullptr;
+        std::string map;
+        std::string time;
+    };
+    struct BeaconPage {
+        std::string title;
+        bool recall = false;
+        std::vector<BeaconSlot> slots; // at most kBeaconSlots
+        std::string available;
+    };
+    void drawBeacon(render::Canvas& canvas, IVec2 viewport, const BeaconPage& page);
+    // The slot (its index) under `point` (pixels) as last drawn, of those
+    // the page had.
+    [[nodiscard]] std::optional<std::size_t> beaconSlotAt(Vec2 point) const noexcept;
+    // The tab under `point`: to the page of setting (false) or of
+    // recalling (true).
+    [[nodiscard]] std::optional<bool> beaconTabAt(Vec2 point) const noexcept;
+
     // What the page of the map shows: the map's name, its picture
     // (icons.lod, as the minimap's; none indoors), what the party has seen
     // of it (none: nothing) and where the party is and faces.
@@ -264,7 +292,8 @@ private:
     MapView m_view;
     std::string m_pictureName; // whose picture m_picture is
     core::Image m_picture;
-    render::Texture m_map; // the map as drawn last
+    render::Texture m_map;         // the map as drawn last
+    std::size_t m_beaconSlots = 0; // the slots of the page of Lloyd's Beacon as drawn last
     struct MapKey {
         std::string picture;
         const game::ExploredMap* explored = nullptr;
