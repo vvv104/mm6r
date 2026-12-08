@@ -59,6 +59,15 @@ struct PortraitRules {
     std::map<std::string, int, std::less<>> reactions;
     int killPercent = 0;
     int strongHitPoints = 0;
+    // The sparks an event shows over the face of each character whose
+    // variable it sets or adds to (`sparks`, read from the exe: doverlay.bin
+    // names a group of dsft.bin for each), by the event's variable: the
+    // group, and whether only Add shows it.
+    struct Spark {
+        std::string group;
+        bool addOnly = false;
+    };
+    std::map<int, Spark> eventSparks;
 };
 
 // The reaction `number`; nullptr for none.

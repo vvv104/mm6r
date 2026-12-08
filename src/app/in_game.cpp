@@ -726,6 +726,46 @@ void InGame::setParty(game::Party party) {
     m_world.roster() = std::move(party);
 }
 
+void InGame::drawSparks(IVec2 viewport) {
+    if (!m_canvas || m_sparks.empty()) {
+        return;
+    }
+    const float scale = static_cast<float>(viewport.y) / kFrameHeight;
+    constexpr auto kSparkUnit = static_cast<float>(1.0 / assets::kFrameTimeUnitsPerSecond);
+    constexpr float kWhole = 65536.0f; // a frame's scale, 16.16
+    for (const auto& spark : m_sparks) {
+        // Centred on the character's face (read from the exe: over its portrait).
+        const auto face = std::ranges::find_if(m_partyPlaced, [&spark](const ui::Placed& placed) {
+            return placed.node->imageFrom == std::format("party.{}.face", spark.character);
+        });
+        const auto found = m_catalog->frames().findGroup(spark.group);
+        if (face == m_partyPlaced.end() || !found) {
+            continue;
+        }
+        const auto group = m_catalog->frames().group(*found);
+        const auto& frame =
+            group[data::frameAt(group, static_cast<std::int64_t>(spark.seconds / kSparkUnit))];
+        const auto key = std::format("{}/{}", frame.sprite, frame.paletteId);
+        auto picture = m_sparkPictures.find(key);
+        if (picture == m_sparkPictures.end()) {
+            auto image = m_catalog->sprite(frame.sprite, frame.paletteId);
+            picture =
+                m_sparkPictures
+                    .emplace(key, image ? render::Texture(image.value(), render::Texture::Filter::Linear)
+                                        : render::Texture())
+                    .first;
+        }
+        if (!picture->second.valid()) {
+            continue;
+        }
+        const float frameScale = frame.scale > 0 ? static_cast<float>(frame.scale) / kWhole : 1.0f;
+        const Vec2 size = Vec2(picture->second.size()) * scale * frameScale;
+        const Vec2 middle = face->position + (face->size / 2.0f);
+        const std::array<render::Canvas::Quad, 1> quad{{{.position = middle - (size / 2.0f), .size = size}}};
+        m_canvas->draw(picture->second, quad);
+    }
+}
+
 void InGame::drawGlimmers(IVec2 viewport) {
     if (!m_panelGlow || !m_canvas) {
         return;
@@ -7111,6 +7151,20 @@ core::Result<void> InGame::update(float seconds) {
     for (const auto& [character, name] : m_world.takeReactions()) {
         react(character, rules::reactionNamed(m_portraits, name));
     }
+    for (auto& [character, group] : m_world.takeSparks()) {
+        m_sparks.push_back({.character = character, .group = std::move(group), .seconds = 0.0f});
+    }
+    // Each spark once through its frames (a sixteenth of a second a unit of
+    // their time, read from the exe).
+    constexpr auto kSparkUnit = static_cast<float>(1.0 / assets::kFrameTimeUnitsPerSecond);
+    for (auto& spark : m_sparks) {
+        spark.seconds += seconds;
+    }
+    std::erase_if(m_sparks, [this](const Spark& spark) {
+        const auto found = m_catalog->frames().findGroup(spark.group);
+        const auto group = found ? m_catalog->frames().group(*found) : std::span<const data::SpriteFrame>{};
+        return group.empty() || spark.seconds >= static_cast<float>(group.front().totalTime) * kSparkUnit;
+    });
     mark("messages");
     playWorldSounds();
     mark("sounds");
@@ -7443,6 +7497,7 @@ void InGame::draw(IVec2 viewport, IVec2 origin) {
     if (m_partyLayout) {
         drawParty(viewport);
         drawGlimmers(viewport);
+        drawSparks(viewport);
     }
     if (m_characterOpen && m_characterWindow) {
         const auto texts = characterTexts();

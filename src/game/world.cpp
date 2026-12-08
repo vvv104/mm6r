@@ -399,6 +399,16 @@ public:
                 world.sound("quest");
             }
         }
+        // Sparks over the face of each character changed (read from the exe).
+        if (const auto spark = world.m_eventSparks.find(variable);
+            spark != world.m_eventSparks.end() &&
+            (how == Change::Add || (how == Change::Set && !spark->second.addOnly))) {
+            for (const auto* character : targets()) {
+                world.m_sparks.emplace_back(
+                    static_cast<std::size_t>(character - world.m_party.characters.data()),
+                    spark->second.group);
+            }
+        }
         if (characterVariable(variable)) {
             for (auto* character : targets()) {
                 changeCharacter(*character, variable, how, value, contextOf(*character));
@@ -4253,6 +4263,10 @@ std::vector<std::pair<std::size_t, int>> World::takeFaces() {
 
 std::vector<std::pair<std::size_t, std::string>> World::takeReactions() {
     return std::exchange(m_reactions, {});
+}
+
+std::vector<std::pair<std::size_t, std::string>> World::takeSparks() {
+    return std::exchange(m_sparks, {});
 }
 
 std::vector<World::Sound> World::takeSounds() {

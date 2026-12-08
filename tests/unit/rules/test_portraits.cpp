@@ -55,6 +55,17 @@ TEST_CASE("reactFace: a hurt face over all but the held ones; it runs out before
     CHECK_FALSE(mm6r::rules::reactFace(rules, face, 25, lengthOf)); // only hurt over asleep
 }
 
+TEST_CASE("portraits: the sparks events show over faces, read from the exe") {
+    const auto rules = portraitRules();
+    REQUIRE(rules.eventSparks.contains(16)); // a quest bit
+    CHECK(rules.eventSparks.at(16).group == "over01");
+    CHECK_FALSE(rules.eventSparks.at(16).addOnly);
+    CHECK(rules.eventSparks.at(213).addOnly);
+    CHECK(rules.eventSparks.at(55).group == "over02");
+    CHECK(rules.eventSparks.at(32).group == "over03");
+    CHECK_FALSE(rules.eventSparks.contains(205)); // an auto note: none
+}
+
 TEST_CASE("portraits: the faces of the look up and down and of the yell, read from the exe") {
     const auto rules = portraitRules();
     const auto faces = [&rules](int number) {

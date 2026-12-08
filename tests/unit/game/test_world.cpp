@@ -1104,6 +1104,33 @@ TEST_CASE("World: a person of a house with news tells one, of map 1's where the 
     CHECK(maps.streetTables.news.items()[*world.newsOf(dini)].topic == "Fountains");
 }
 
+TEST_CASE("World: an event's quest bit set or added shows its sparks over the face, taken off none") {
+    using mm6r::data::EvtOp;
+    using mm6r::data::EvtVariable;
+    constexpr auto kBits = static_cast<int>(EvtVariable::QuestBits);
+    FakeMaps maps;
+    maps.indoorMap = doorRoom(0);
+    std::vector<std::byte> map;
+    addRecord(map, 5, 0, EvtOp::Set, {kBits, 30, 0, 0, 0});
+    addRecord(map, 6, 0, EvtOp::Subtract, {kBits, 30, 0, 0, 0});
+    addRecord(map, 7, 0, EvtOp::ForPlayer, {5});
+    addRecord(map, 7, 1, EvtOp::Add, {kBits, 31, 0, 0, 0});
+    maps.scripts.emplace_back(
+        "d01",
+        mm6r::game::MapScript{.events = mm6r::data::EvtScript::parse(map, "d01.evt").value(), .strings = {}});
+    World world(maps, kTravel);
+    REQUIRE(world.enter("d01.blv", {}).ok());
+    world.setEventSparks({{kBits, {.group = "over01", .addOnly = false}}});
+    using Sparks = std::vector<std::pair<std::size_t, std::string>>;
+    world.select(2);
+    world.runEvent(5);
+    CHECK(world.takeSparks() == Sparks{{2, "over01"}}); // the selected character
+    world.runEvent(6);
+    CHECK(world.takeSparks().empty());
+    world.runEvent(7);
+    CHECK(world.takeSparks().size() == 4); // all four
+}
+
 TEST_CASE("World keeps the quest bits, items, gold and topics events change") {
     using mm6r::data::EvtOp;
     using mm6r::data::EvtVariable;

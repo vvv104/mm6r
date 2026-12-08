@@ -100,6 +100,30 @@ bool readInts(const nlohmann::json& object, const char* key, std::vector<int>& o
     return true;
 }
 
+// "sparks": {group: {"setOrAdd": [variables], "add": [variables]}}.
+bool readSparks(const nlohmann::json& sparks, std::map<int, PortraitRules::Spark>& out) {
+    if (!sparks.is_object()) {
+        return false;
+    }
+    for (const auto& [group, kinds] : sparks.items()) {
+        if (!kinds.is_object()) {
+            return false;
+        }
+        for (const auto& [kind, variables] : kinds.items()) {
+            if ((kind != "setOrAdd" && kind != "add") || !variables.is_array()) {
+                return false;
+            }
+            for (const auto& variable : variables) {
+                if (!variable.is_number_integer()) {
+                    return false;
+                }
+                out[variable.get<int>()] = {.group = group, .addOnly = kind == "add"};
+            }
+        }
+    }
+    return true;
+}
+
 } // namespace
 
 Result<PortraitRules> parsePortraitRules(std::string_view json, std::string_view source) {
@@ -133,6 +157,10 @@ Result<PortraitRules> parsePortraitRules(std::string_view json, std::string_view
                 }
             }
         }
+    }
+    // "sparks": {group: {"setOrAdd": [variables], "add": [variables]}}.
+    if (const auto sparks = p.find("sparks"); ok && sparks != p.end()) {
+        ok = readSparks(*sparks, out.eventSparks);
     }
     // Each reaction: two speech kinds, then five faces; 0 none.
     constexpr std::size_t kSpeechKinds = 2;

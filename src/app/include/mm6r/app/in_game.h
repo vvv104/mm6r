@@ -165,7 +165,10 @@ public:
                           [this](std::string_view file) { return m_catalog->mapStats().numberOf(file); });
     }
     // The expressions of the characters' faces (rules/portraits.h).
-    void setPortraits(const rules::PortraitRules& portraits) { m_portraits = portraits; }
+    void setPortraits(const rules::PortraitRules& portraits) {
+        m_portraits = portraits;
+        m_world.setEventSparks(portraits.eventSparks);
+    }
     void setNoteTabs(const rules::NoteTabs& notes) { m_noteTabs = notes; }
     // What decorations hold (barrels, cauldrons: rules::DecorationContents).
     void setDecorationContents(rules::DecorationContents contents) {
@@ -722,6 +725,17 @@ private:
     // The far click picked as it is cast (Telekinesis).
     bool m_farOn = false;
     bool m_aimCursor = false; // setAimCursor
+    // Sparks over faces (rules::PortraitRules::eventSparks): whose, the
+    // group of dsft.bin, and how long it has shown (in its sixteenths of a
+    // second, read from the exe); each once through.
+    struct Spark {
+        std::size_t character = 0;
+        std::string group;
+        float seconds = 0.0f;
+    };
+    std::vector<Spark> m_sparks;
+    std::map<std::string, render::Texture, std::less<>> m_sparkPictures; // by sprite and palette
+    void drawSparks(IVec2 viewport);
     // A monster or a far click picked as it is cast: the pick's recovery.
     bool m_picked = false;
     // Whether the pointer is on what Telekinesis acts on: a dead monster, an

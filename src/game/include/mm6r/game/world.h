@@ -24,6 +24,7 @@
 #include "mm6r/rules/item_generation.h"
 #include "mm6r/rules/movement.h"
 #include "mm6r/rules/objects.h"
+#include "mm6r/rules/portraits.h"
 #include "mm6r/rules/rest.h"
 #include "mm6r/rules/shop.h"
 #include "mm6r/rules/sounds.h"
@@ -808,6 +809,12 @@ public:
     // The reactions the world had characters make since the last call: the
     // character and the reaction's name (rules::reactionNamed).
     std::vector<std::pair<std::size_t, std::string>> takeReactions();
+    // The sparks events show over faces (rules::PortraitRules::eventSparks).
+    void setEventSparks(std::map<int, rules::PortraitRules::Spark> sparks) {
+        m_eventSparks = std::move(sparks);
+    }
+    // Since the last call, the sparks to show: the character and the group.
+    std::vector<std::pair<std::size_t, std::string>> takeSparks();
     // A sound of the world (dsounds.bin's number): heard from a place, or
     // flat where `at` is empty (the party's own).
     struct Sound {
@@ -1156,6 +1163,8 @@ private:
     std::function<int()> m_reputation;
     std::vector<std::pair<std::size_t, int>> m_madeFaces;
     std::vector<std::pair<std::size_t, std::string>> m_reactions;
+    std::map<int, rules::PortraitRules::Spark> m_eventSparks;
+    std::vector<std::pair<std::size_t, std::string>> m_sparks;
     std::vector<Sound> m_sounds;
     std::optional<rules::SoundRules> m_soundRules;
     MapNumber m_mapNumber;
