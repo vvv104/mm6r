@@ -620,6 +620,39 @@ Result<CastingRules> parseCasting(std::string_view json, std::string_view source
             out.gildings[*spell] = one;
         }
     }
+    if (const auto portal = c.find("townPortal"); portal != c.end()) {
+        const auto towns = portal->is_object() ? portal->find("towns") : portal->end();
+        if (!portal->is_object() || towns == portal->end() || !towns->is_array() ||
+            !std::ranges::all_of(std::array{"spell", "chance", "defaultTown", "titleText", "hintText"},
+                                 [&](const char* key) {
+                                     return portal->contains(key) && (*portal)[key].is_number_integer();
+                                 })) {
+            return bad("townPortal");
+        }
+        CastingRules::TownPortal one{.spell = (*portal)["spell"].get<int>(),
+                                     .chance = (*portal)["chance"].get<int>(),
+                                     .defaultTown = (*portal)["defaultTown"].get<int>(),
+                                     .titleText = (*portal)["titleText"].get<int>(),
+                                     .hintText = (*portal)["hintText"].get<int>(),
+                                     .towns = {}};
+        for (const auto& town : *towns) {
+            const auto at = town.is_object() ? town.find("at") : town.end();
+            if (!town.is_object() || at == town.end() || !at->is_array() || at->size() != 3 ||
+                !std::ranges::all_of(*at, [](const nlohmann::json& v) { return v.is_number_integer(); }) ||
+                !town.contains("map") || !town["map"].is_string() ||
+                !std::ranges::all_of(std::array{"mapStats", "yaw", "nameText"}, [&](const char* key) {
+                    return town.contains(key) && town[key].is_number_integer();
+                })) {
+                return bad("townPortal.towns");
+            }
+            one.towns.push_back({.mapStats = town["mapStats"].get<int>(),
+                                 .map = town["map"].get<std::string>(),
+                                 .at = {(*at)[0].get<int>(), (*at)[1].get<int>(), (*at)[2].get<int>()},
+                                 .yaw = town["yaw"].get<int>(),
+                                 .nameText = town["nameText"].get<int>()});
+        }
+        out.townPortal = std::move(one);
+    }
     if (const auto party = c.find("burstPartyRadius"); party != c.end()) {
         if (!party->is_number()) {
             return bad("burstPartyRadius");
@@ -937,6 +970,20 @@ CastStart startCast(const CastingRules& rules, Character& character, int cost, f
         return CastStart::Failed;
     }
     return CastStart::Ready;
+}
+
+const CastingRules::PortalTown* portalTown(const CastingRules::TownPortal& portal, int lastTown) noexcept {
+    const auto of = [&](int row) -> const CastingRules::PortalTown* {
+        const auto found =
+            std::ranges::find_if(portal.towns, [row](const auto& town) { return town.mapStats == row; });
+        return found != portal.towns.end() ? &*found : nullptr;
+    };
+    const auto* town = of(lastTown);
+    return town != nullptr ? town : of(portal.defaultTown);
+}
+
+bool portalAllowed(Mastery mastery, bool indoor) noexcept {
+    return mastery != Mastery::None && (mastery != Mastery::Basic || !indoor);
 }
 
 bool damaging(const CastingRules& rules, int spell) noexcept {

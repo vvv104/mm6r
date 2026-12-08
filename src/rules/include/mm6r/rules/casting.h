@@ -164,6 +164,31 @@ struct CastingRules {
         int text = 0;
     };
     std::map<int, Gilding> gildings;
+    // Town Portal (read from the exe): it works `chance` times in a hundred
+    // a level of its school, else Spell failed (kSpellFailedText) with
+    // nothing spent; at Novice not indoors. Below Master it takes the party
+    // to the town of `lastTown` (Party::lastTown: a MapStats row, set as the
+    // party enters a house in one of the towns; `defaultTown` for any other),
+    // at Master the player picks one of `towns` on its screen (titleText,
+    // hintText "Town Portal to %s" with the town's nameText), the points
+    // spent on the pick. Each town: its MapStats row, its map, where the
+    // party stands (map units) and faces (yaw, 2048 a turn, 0 east).
+    struct PortalTown {
+        int mapStats = 0;
+        std::string map;
+        std::array<int, 3> at{};
+        int yaw = 0;
+        int nameText = 0;
+    };
+    struct TownPortal {
+        int spell = 0;
+        int chance = 0;
+        int defaultTown = 0;
+        int titleText = 0;
+        int hintText = 0;
+        std::vector<PortalTown> towns; // in the order of the buttons of its screen
+    };
+    std::optional<TownPortal> townPortal;
     // The spells that shake the view for `ticks` (128 a second) by up to
     // `shake` (2048ths of a turn) each way, then strike every monster on the
     // map (read from the exe: Armageddon); not cast while one shakes, with
@@ -447,6 +472,16 @@ void shareLife(const CastingRules& rules, int spell, SpellPower power, std::span
 bool healBy(const CastingRules& rules, Character& target, int amount, int fullHitPoints);
 
 // What Golden Touch, `spell` at `power`, did to `item` of `value`
+// The town Town Portal takes the party to below Master: that of
+// `lastTown` (a MapStats row), else the default one; null if the rules
+// have neither.
+[[nodiscard]] const CastingRules::PortalTown* portalTown(const CastingRules::TownPortal& portal,
+                                                         int lastTown) noexcept;
+
+// Whether Town Portal may be cast at `mastery` where the party is (read
+// from the exe: at Novice not indoors).
+[[nodiscard]] bool portalAllowed(Mastery mastery, bool indoor) noexcept;
+
 // (CastingRules::gildings): left it, turned it into `gold` (the caller
 // takes it away), or broke it.
 struct Gilded {

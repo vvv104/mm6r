@@ -98,6 +98,15 @@ public:
     // Draws the book with the page of time over a frame of `viewport` pixels.
     void drawTime(render::Canvas& canvas, IVec2 viewport, const TimePage& page);
 
+    // Town Portal at Master (read from the exe): its picture (townport, the
+    // map of the towns) where the book is, the title in the script
+    // (Book2.FNT), the way out; the towns are spots of the picture, in the
+    // order of CastingRules::TownPortal::towns.
+    static constexpr std::size_t kPortalTowns = 6;
+    void drawPortal(render::Canvas& canvas, IVec2 viewport, std::string_view title);
+    // The town (its index) whose spot is under `point` (pixels) as last drawn.
+    [[nodiscard]] std::optional<std::size_t> portalTownAt(Vec2 point) const noexcept;
+
     // What the page of the map shows: the map's name, its picture
     // (icons.lod, as the minimap's; none indoors), what the party has seen
     // of it (none: nothing) and where the party is and faces.

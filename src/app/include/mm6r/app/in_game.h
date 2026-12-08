@@ -151,7 +151,7 @@ public:
     // How the party fights (rules/combat.h).
     void setCombat(const rules::CombatRules& combat) { m_combat = combat; }
     // How the characters cast spells (rules/casting.h).
-    void setCasting(const rules::CastingRules& casting) { m_casting = casting; }
+    void setCasting(const rules::CastingRules& casting);
     // The turn-based mode (game::World::beginTurns): a character joins it
     // with its recovery after a blow, if it can act.
     void setTurns(const rules::TurnRules& turns);
@@ -611,7 +611,7 @@ private:
     std::optional<ui::Node> m_restLayout; // ui/layouts/rest.json
     std::optional<ui::Painter> m_restPainter;
     std::vector<ui::Placed> m_restPlaced; // as last drawn
-    enum class BookPage : std::uint8_t { Time, Map, Quests, Notes, Spells };
+    enum class BookPage : std::uint8_t { Time, Map, Quests, Notes, Spells, Portal };
     BookPage m_bookPage = BookPage::Time; // the clock opens time, the minimap the map, J quests, N notes
     std::size_t m_noteCategory = 0;       // the notes' category open (BookWindow::TextButton order)
     rules::Exploration m_exploration;
@@ -704,6 +704,15 @@ private:
     };
     std::optional<Pick> m_pick;
     std::optional<std::size_t> m_castOn;
+    // Town Portal at Master, its page open: who cast it and what a town
+    // picked costs (read from the exe: spent on the pick).
+    struct Portal {
+        std::size_t caster = 0;
+        int cost = 0;
+    };
+    std::optional<Portal> m_portal;
+    // The town Town Portal takes the party to, at the next update.
+    const rules::CastingRules::PortalTown* m_portalTo = nullptr;
     // The item picked as it is cast: whose bag, and its cell.
     struct ItemOn {
         std::size_t character = 0;

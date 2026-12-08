@@ -92,6 +92,33 @@ TEST_CASE("casting: the rules read from the exe") {
     CHECK(r.recoveryLess.at(88) == 5);
 }
 
+TEST_CASE("casting: Town Portal's towns, where it takes the party below Master and where it is cast") {
+    const Mm6 mm6;
+    REQUIRE(mm6.casting.townPortal.has_value());
+    const auto& portal = *mm6.casting.townPortal;
+    CHECK(portal.spell == 31);
+    CHECK(portal.chance == 10);
+    CHECK(portal.defaultTown == 15);
+    CHECK(portal.titleText == 10);
+    CHECK(portal.hintText == 35);
+    REQUIRE(portal.towns.size() == 6);
+    // The buttons' order: New Sorpigal, Mist, Silver Cove, Free Haven,
+    // Blackshire, White Cap.
+    CHECK(portal.towns[0].map == "oute3.odm");
+    CHECK(portal.towns[0].at == std::array<int, 3>{-9705, -6858, 161});
+    CHECK(portal.towns[0].yaw == 1536);
+    CHECK(portal.towns[0].nameText == 546);
+    CHECK(portal.towns[5].mapStats == 7);
+    // Below Master: the last town, else New Sorpigal.
+    CHECK(mm6r::rules::portalTown(portal, 10)->map == "outd1.odm");
+    CHECK(mm6r::rules::portalTown(portal, 0)->map == "oute3.odm");
+    CHECK(mm6r::rules::portalTown(portal, 3)->map == "oute3.odm");
+    CHECK_FALSE(mm6r::rules::portalAllowed(Mastery::Basic, true));
+    CHECK(mm6r::rules::portalAllowed(Mastery::Basic, false));
+    CHECK(mm6r::rules::portalAllowed(Mastery::Expert, true));
+    CHECK_FALSE(mm6r::rules::portalAllowed(Mastery::None, false));
+}
+
 TEST_CASE("casting: spells taught for checks, with their schools at Master") {
     const Mm6 mm6;
     Character c;

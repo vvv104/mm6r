@@ -41,6 +41,19 @@ constexpr float kRowStep = 44.0f;
 constexpr Vec2 kTitleMiddle{229.0f, 36.0f + kCover};
 // The way out, the original's tab, where it has it (360, 332 of its screen).
 constexpr Vec2 kExit{352.0f, 324.0f + kCover};
+// Town Portal's picture where the book is (8, 8 of the exe's screen), and
+// the spots of its towns, x, y, width, height on that screen (read from the
+// exe), in the order of the rules' towns: New Sorpigal, Mist, Silver Cove,
+// Free Haven, Blackshire, White Cap.
+constexpr Vec2 kPortalPicture{0.0f, kCover};
+constexpr Vec2 kExeBook{8.0f, 8.0f - kCover};
+constexpr std::array<std::array<float, 4>, BookWindow::kPortalTowns> kPortalSpots{
+    {{346.0f, 280.0f, 62.0f, 31.0f},
+     {360.0f, 186.0f, 46.0f, 42.0f},
+     {318.0f, 121.0f, 52.0f, 26.0f},
+     {223.0f, 156.0f, 51.0f, 30.0f},
+     {113.0f, 150.0f, 51.0f, 33.0f},
+     {192.0f, 81.0f, 54.0f, 30.0f}}};
 // Where the original lays its pages of texts out (measured on its screen, the
 // book at 8, 8: the picture as that of time; the first line's top at 48, 69,
 // its letters' ink 4 lower; a line every 15; lines up to 360 wide; after an
@@ -316,6 +329,44 @@ void BookWindow::drawTime(render::Canvas& canvas, IVec2 viewport, const TimePage
         write(canvas, textFont, m_textTexture, page.rows[i].second, m_position + (Vec2(kValueX, y) * scale),
               textScale, kRowInk);
     }
+}
+
+void BookWindow::drawPortal(render::Canvas& canvas, IVec2 viewport, std::string_view title) {
+    if (!m_title) {
+        return;
+    }
+    const assets::FontAtlas& titleFont = *m_title;
+    const float scale = static_cast<float>(viewport.y) / kFrameHeight;
+    const float textScale = std::max(1.0f, std::floor(scale));
+    m_position = {0.0f, kTop * scale};
+    m_scale = scale;
+    const auto draw = [&](const render::Texture& texture, Vec2 at) {
+        const std::array<render::Canvas::Quad, 1> quad{
+            {{.position = m_position + (at * scale), .size = Vec2(texture.size()) * scale}}};
+        canvas.draw(texture, quad);
+    };
+    draw(m_book, {0.0f, 0.0f});
+    if (const auto* picture = icon("townport")) {
+        draw(*picture, kPortalPicture);
+    }
+    drawExit(canvas);
+    const float titleWidth = titleFont.width(title, textScale);
+    const float titleHeight = static_cast<float>(titleFont.height()) * textScale;
+    write(canvas, titleFont, m_titleTexture, title,
+          m_position + (kTitleMiddle * scale) - Vec2(titleWidth / 2.0f, titleHeight / 2.0f), textScale,
+          kTitleInk);
+}
+
+std::optional<std::size_t> BookWindow::portalTownAt(Vec2 point) const noexcept {
+    for (std::size_t i = 0; i < kPortalSpots.size(); ++i) {
+        const auto& spot = kPortalSpots.at(i);
+        const Vec2 at = m_position + ((Vec2(spot[0], spot[1]) - kExeBook) * m_scale);
+        const Vec2 size = Vec2(spot[2], spot[3]) * m_scale;
+        if (point.x >= at.x && point.y >= at.y && point.x < at.x + size.x && point.y < at.y + size.y) {
+            return i;
+        }
+    }
+    return std::nullopt;
 }
 
 const render::Texture* BookWindow::attackPicture() {

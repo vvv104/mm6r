@@ -629,9 +629,12 @@ TEST_CASE("World lets the party into an open house and names the hours of a clos
     CHECK(said(world) == std::vector<std::string>{"This place is open from 6am to 6pm"});
 
     world.clock().setTime(1, 9.0f);
+    world.setPortalTowns({{"oute3.odm", 15}, {"D01.blv", 3}});
+    CHECK(world.roster().lastTown == 0);
     CHECK(world.act(eye, west, 384.0f));
     REQUIRE(world.house() != nullptr);
     CHECK(world.house()->name == "Supply");
+    CHECK(world.roster().lastTown == 3); // a house entered in a town of Town Portal
     world.leaveHouse();
     CHECK(world.house() == nullptr);
 }

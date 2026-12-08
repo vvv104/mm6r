@@ -376,6 +376,9 @@ public:
     [[nodiscard]] bool questTopic(std::uint32_t event) const;
     // Whether the party has been in house `number` (2DEvents.txt).
     [[nodiscard]] bool visited(std::uint32_t number) const { return m_visited.contains(number); }
+    // The maps of the towns of Town Portal and their MapStats rows: a house
+    // entered on one makes it the party's last town (read from the exe).
+    void setPortalTowns(std::vector<std::pair<std::string, int>> towns) { m_portalTowns = std::move(towns); }
 
     // An item lying on the map (its objects): the item, its object kind in
     // dobjlist.bin (that of the item where the map gives none), where it
@@ -1211,7 +1214,11 @@ private:
     std::map<std::uint32_t, std::size_t> m_npcNews;                    // by person, see newsOf
     std::map<std::uint32_t, std::uint32_t> m_npcHouses;                // by person, as MoveNpc left them
     std::set<std::uint32_t> m_visited;                                 // the houses the party has been in
-    std::optional<std::uint32_t> m_house;                              // its number in 2DEvents.txt
+    std::vector<std::pair<std::string, int>> m_portalTowns;            // setPortalTowns
+    // The party in house `number`: visited, its news picked, the town's
+    // map its last town (setPortalTowns).
+    void enterHouse(std::uint32_t number);
+    std::optional<std::uint32_t> m_house; // its number in 2DEvents.txt
     // Of the shops, by house and stock.
     std::map<std::pair<std::uint32_t, Stock>, std::vector<rules::CharacterItem>> m_goods;
     std::map<std::uint32_t, std::uint64_t> m_restockAt; // by house: when its goods are made anew

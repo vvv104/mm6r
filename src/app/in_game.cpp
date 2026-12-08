@@ -319,6 +319,17 @@ void InGame::teachForChecks(std::span<const int> spells) {
     }
 }
 
+void InGame::setCasting(const rules::CastingRules& casting) {
+    m_casting = casting;
+    std::vector<std::pair<std::string, int>> towns;
+    if (m_casting.townPortal) {
+        for (const auto& town : m_casting.townPortal->towns) {
+            towns.emplace_back(town.map, town.mapStats);
+        }
+    }
+    m_world.setPortalTowns(std::move(towns));
+}
+
 void InGame::placeParty(Vec3 position, float yaw) {
     m_world.placeParty({.position = position, .yaw = yaw});
     m_previous = m_world.party();
@@ -2461,6 +2472,9 @@ void InGame::openBook(BookPage page) {
     m_bookOpen = true;
     m_bookPage = page;
     m_bookSpell.reset();
+    if (page != BookPage::Portal) {
+        m_portal.reset();
+    }
     if (page == BookPage::Map) {
         m_book->openMap(mapPage());
     } else if (page == BookPage::Quests || page == BookPage::Notes) {
@@ -3267,6 +3281,22 @@ bool InGame::handleBook(const platform::Event& event) {
             return true;
         }
     }
+    // Town Portal: a town picked takes the party there, the caster's points
+    // spent (read from the exe).
+    if (m_bookPage == BookPage::Portal && event.type == Type::MouseDown &&
+        event.button == platform::MouseButton::Left && m_portal && m_casting.townPortal) {
+        if (const auto town = m_book->portalTownAt(m_pointer);
+            town && *town < m_casting.townPortal->towns.size()) {
+            auto& characters = m_world.roster().characters;
+            if (m_portal->caster < characters.size()) {
+                characters[m_portal->caster].spellPoints -= m_portal->cost;
+            }
+            m_portalTo = &m_casting.townPortal->towns[*town];
+            m_portal.reset();
+            m_bookOpen = false;
+        }
+        return true;
+    }
     // The wheel zooms the map, as its buttons do: towards the user farther
     // out (the user's rule).
     if (m_bookPage == BookPage::Map && event.type == Type::MouseWheel && event.wheel.y != 0.0f) {
@@ -3774,7 +3804,8 @@ bool InGame::castSpell(int spell, std::optional<std::size_t> target) {
                          !m_casting.dispels.contains(spell) && !m_casting.reanimates.contains(spell) &&
                          !m_casting.quakes.contains(spell) && !m_casting.foods.contains(spell) &&
                          !m_casting.interventions.contains(spell) && !m_casting.farClicks.contains(spell) &&
-                         !m_casting.gildings.contains(spell))) {
+                         !m_casting.gildings.contains(spell) &&
+                         !(m_casting.townPortal && spell == m_casting.townPortal->spell))) {
         return false;
     }
     auto& characters = m_world.roster().characters;
@@ -3842,6 +3873,15 @@ bool InGame::castSpell(int spell, std::optional<std::size_t> target) {
         m_pick = Pick{.spell = spell, .caster = selected, .far = true};
         return true;
     }
+    // Town Portal at Novice indoors: Spell failed, nothing spent (read from
+    // the exe).
+    const bool portal = m_casting.townPortal && spell == m_casting.townPortal->spell;
+    if (portal && !rules::portalAllowed(power.mastery, m_world.indoor() != nullptr)) {
+        m_message = std::string(m_maps->text().at(kSpellFailedText));
+        m_messageSeconds = kMessageSeconds;
+        playSound(rules::namedSound(m_soundRules, "spellFailed"));
+        return true;
+    }
     const auto time = m_world.clock().date();
     const int cost = rules::spellCost(m_casting, m_shops.guilds, m_maps->spells(), spell, power.mastery,
                                       time.hour, time.minute);
@@ -3861,6 +3901,25 @@ bool InGame::castSpell(int spell, std::optional<std::size_t> target) {
         return true;
     case rules::CastStart::Ready:
         break;
+    }
+    // Town Portal works a chance a level, else Spell failed, nothing spent;
+    // at Master its page opens, the points spent on the town picked; below
+    // it takes the party to its last town (read from the exe).
+    bool spends = true;
+    if (portal) {
+        if (static_cast<int>(random(100)) >= m_casting.townPortal->chance * power.level) {
+            m_message = std::string(m_maps->text().at(kSpellFailedText));
+            m_messageSeconds = kMessageSeconds;
+            playSound(rules::namedSound(m_soundRules, "spellFailed"));
+            return true;
+        }
+        if (power.mastery == rules::Mastery::Master) {
+            m_portal = Portal{.caster = selected, .cost = cost};
+            openBook(BookPage::Portal);
+            spends = false;
+        } else {
+            m_portalTo = rules::portalTown(*m_casting.townPortal, m_world.roster().lastTown);
+        }
     }
     const auto effects = rules::collectEffects(m_characterRules, m_maps->items(), caster,
                                                m_world.clock().date().year, partyBonuses());
@@ -3929,7 +3988,9 @@ bool InGame::castSpell(int spell, std::optional<std::size_t> target) {
     const float height = rules::missileHeight(m_casting, spell);
     const bool mends = m_casting.heals.contains(spell) || m_casting.cures.contains(spell) ||
                        m_casting.shared.contains(spell);
-    if (const auto raise = m_casting.reanimates.find(spell); raise != m_casting.reanimates.end()) {
+    if (portal) {
+        // The party goes at the next update, or as a town is picked.
+    } else if (const auto raise = m_casting.reanimates.find(spell); raise != m_casting.reanimates.end()) {
         // The nearest dead monster seen rises (read from the exe); with
         // none, its text, the points spent, no recovery.
         const auto dead = seenMonsters(m_casting.massSight, false, true, true);
@@ -4087,7 +4148,9 @@ bool InGame::castSpell(int spell, std::optional<std::size_t> target) {
         (void)m_world.castMissile(object, target, ahead, height, std::move(strike), m_combat,
                                   m_characterRules, m_movement);
     }
-    caster.spellPoints -= cost;
+    if (spends) {
+        caster.spellPoints -= cost;
+    }
     // Haste eases a spell's recovery as a blow's (the spell's description,
     // the user's rule).
     const int hasted = rules::hasted(m_characterRules, caster) ? m_characterRules.buffs.hasteRecovery : 0;
@@ -6643,6 +6706,24 @@ core::Result<void> InGame::update(float seconds) {
                                         characters[m_world.selected()].sex == 0 ? "maleYell" : "femaleYell"));
         }
     }
+    // Town Portal: the party at the town's fountain, moved on its own map,
+    // else the town's map loaded, no time passing (read from the exe).
+    if (const auto* town = std::exchange(m_portalTo, nullptr)) {
+        constexpr float kAngleUnitsPerTurn = 2048.0f;
+        const Vec3 at(static_cast<float>(town->at[0]), static_cast<float>(town->at[1]),
+                      static_cast<float>(town->at[2]));
+        const float yaw =
+            static_cast<float>(town->yaw) * 2.0f * std::numbers::pi_v<float> / kAngleUnitsPerTurn;
+        const bool here = std::ranges::equal(town->map, m_world.mapFile(), [](char a, char b) {
+            return std::tolower(static_cast<unsigned char>(a)) == std::tolower(static_cast<unsigned char>(b));
+        });
+        if (here) {
+            placeParty(at, yaw);
+        } else if (auto travelled = m_world.travel(town->map, 0, game::Placement{.position = at, .yaw = yaw});
+                   !travelled) {
+            return travelled.error();
+        }
+    }
     // A journey picked in a stable or boat: the days pass and the party
     // arrives on another map.
     if (const auto picked = std::exchange(m_journey, std::nullopt); picked && picked->journey != nullptr) {
@@ -6987,6 +7068,15 @@ core::Result<void> InGame::update(float seconds) {
             for (const auto& building : m_world.buildingsAt(*place)) {
                 m_tip += (m_tip.empty() ? "" : ", ") + buildingHint(building);
             }
+        }
+    }
+    // A town of Town Portal: "Town Portal to %s" (read from the exe).
+    if (m_bookOpen && m_book && m_bookPage == BookPage::Portal && m_casting.townPortal) {
+        const auto& portal = *m_casting.townPortal;
+        if (const auto town = m_book->portalTownAt(m_pointer); town && *town < portal.towns.size()) {
+            m_tip = ui::filledPattern(
+                m_maps->text().at(static_cast<std::size_t>(portal.hintText)),
+                {std::string(m_maps->text().at(static_cast<std::size_t>(portal.towns[*town].nameText)))});
         }
     }
     if (m_bookOpen && m_book && (m_bookPage == BookPage::Quests || m_bookPage == BookPage::Notes)) {
@@ -7342,6 +7432,10 @@ void InGame::draw(IVec2 viewport, IVec2 origin) {
             m_book->drawSpells(*m_canvas, viewport, spellPage());
         } else if (m_bookPage == BookPage::Time) {
             m_book->drawTime(*m_canvas, viewport, timePage());
+        } else if (m_bookPage == BookPage::Portal) {
+            const auto title =
+                m_casting.townPortal ? static_cast<std::size_t>(m_casting.townPortal->titleText) : 0;
+            m_book->drawPortal(*m_canvas, viewport, m_maps->text().at(title));
         } else {
             m_book->drawText(*m_canvas, viewport, textPage());
         }

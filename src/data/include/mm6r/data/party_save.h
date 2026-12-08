@@ -121,6 +121,9 @@ struct SavedParty {
     std::int32_t reputation = 0;
     // The bribes paid to the people of the street (read from the exe: 0xDC).
     std::int32_t bribes = 0;
+    // The town Town Portal takes the party to below Master, a MapStats row
+    // (read from the exe: a byte at 0x8B).
+    std::int32_t lastTown = 0;
     // The days since the party last rested and healed (read from the exe: 0xFC).
     std::int32_t daysWithoutRest = 0;
     // The artifacts found, one byte each (read from the exe: 30 at 0x15B).

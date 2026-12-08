@@ -686,9 +686,7 @@ private:
                 m_world->sound(rules::keeperLine(*m_world->m_soundRules, house->picture,
                                                  m_world->m_soundRules->greeting));
             }
-            m_world->m_house = number;
-            m_world->m_visited.insert(number);
-            m_world->pickNews(number);
+            m_world->enterHouse(number);
         } else if (house->opens && house->closes) {
             m_world->m_reactions.emplace_back(m_world->m_selected, "closed");
             m_world->m_messages.push_back(
@@ -4089,8 +4087,7 @@ void World::run(const MapScript& script, std::uint16_t event, std::size_t first,
         }
     }
     if (m_entrance) {
-        m_house = m_entrance->house;
-        pickNews(m_entrance->house);
+        enterHouse(m_entrance->house);
         return;
     }
     if (m_leaving) {
@@ -4769,6 +4766,21 @@ void World::pickNews(std::uint32_t house) {
 std::array<std::uint32_t, 3> World::topicsOf(const data::Npc& npc) const {
     const auto changed = m_npcTopics.find(npc.number);
     return changed != m_npcTopics.end() ? changed->second : npc.events;
+}
+
+void World::enterHouse(std::uint32_t number) {
+    m_house = number;
+    m_visited.insert(number);
+    pickNews(number);
+    const auto same = [this](const std::string& map) {
+        return std::ranges::equal(map, m_file, [](char a, char b) {
+            return std::tolower(static_cast<unsigned char>(a)) == std::tolower(static_cast<unsigned char>(b));
+        });
+    };
+    if (const auto town = std::ranges::find_if(m_portalTowns, [&](const auto& t) { return same(t.first); });
+        town != m_portalTowns.end()) {
+        m_party.lastTown = town->second;
+    }
 }
 
 bool World::hasQuestBit(std::int32_t bit) const {
