@@ -620,6 +620,15 @@ Result<CastingRules> parseCasting(std::string_view json, std::string_view source
             out.gildings[*spell] = one;
         }
     }
+    if (const auto picks = c.find("targetPicks"); picks != c.end()) {
+        if (!picks->is_array() ||
+            !std::ranges::all_of(*picks, [](const nlohmann::json& one) { return one.is_number_integer(); })) {
+            return bad("targetPicks");
+        }
+        for (const auto& one : *picks) {
+            out.targetPicks.insert(one.get<int>());
+        }
+    }
     if (const auto far = c.find("farClicks"); far != c.end()) {
         if (!far->is_array() ||
             !std::ranges::all_of(*far, [](const nlohmann::json& one) { return one.is_number_integer(); })) {

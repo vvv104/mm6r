@@ -303,7 +303,8 @@ TEST_CASE("casting: the showers, the lobbed spell and the bursts on an area") {
     CHECK(mm6.casting.lobs.at(43) == doctest::Approx(45.0F));
     CHECK(mm6.casting.areaBursts.contains(9));
     CHECK(mm6.casting.areaBursts.contains(43));
-    CHECK_FALSE(mm6.casting.areaBursts.contains(6));
+    CHECK(mm6.casting.areaBursts.contains(6));  // Fireball, by its description
+    CHECK(mm6.casting.areaBursts.contains(97)); // Dragon Breath
     CHECK(mm6.casting.burstRadius == doctest::Approx(512.0F));
     CHECK(mm6.casting.burstSight == doctest::Approx(50.0F));
 }
@@ -593,6 +594,10 @@ TEST_CASE("casting: Create Food and Divine Intervention (read from the exe)") {
 TEST_CASE("casting: Telekinesis clicks at any distance (read from the exe)") {
     const Mm6 mm6;
     CHECK(mm6.casting.farClicks.contains(66));
+    // Missiles from the book in the turn-based mode wait for a monster picked.
+    CHECK(mm6.casting.targetPicks.contains(2));
+    CHECK(mm6.casting.targetPicks.contains(26));
+    CHECK_FALSE(mm6.casting.targetPicks.contains(41));
     CHECK_FALSE(mm6.casting.missiles.contains(66));
 }
 

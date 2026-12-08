@@ -471,6 +471,9 @@ public:
         // the exe: Meteor Shower, Starburst, Death Blossom).
         float area = 0.0f;
         float sight = 0.0f;
+        // With `area`: the missile bursts on the monster it meets as well
+        // (by the descriptions: Fireball, Dragon Breath).
+        bool meets = false;
         // A spell laid on the monster struck, taking hold by
         // rules::spellHolds against the strike's resistance (read from the
         // exe): in `slot` of its nine for `ticks`, at `power` and `mastery`.

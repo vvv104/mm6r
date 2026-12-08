@@ -2168,9 +2168,9 @@ void World::flyMissiles(const rules::Movement& movement, float seconds) {
         // A burst on an area passes through monsters, but one that bounces
         // bursts on the one it meets (read from the exe: Rock Blast).
         const bool bounces = fallsAndBounces(*desc);
-        const auto targets = areaShot && !bounces ? std::span<const game::Target>()
-                             : it->shot           ? std::span<const game::Target>(monsters)
-                                                  : std::span(&party, 1);
+        const auto targets = areaShot && !bounces && !it->shot->strike.meets ? std::span<const game::Target>()
+                             : it->shot ? std::span<const game::Target>(monsters)
+                                        : std::span(&party, 1);
         MissileStep step;
         if (bounces) {
             // One that falls bounces off what it meets as an object thrown,

@@ -4070,6 +4070,34 @@ TEST_CASE("World lets the party cast a missile that strikes a monster as a spell
     CHECK(w.world.monsters()[0].hitPoints == 6);
 }
 
+TEST_CASE("World lets the party cast a missile that bursts on the monster it meets (Fireball)") {
+    const auto& rules = mm6Ruleset();
+    WanderingWorld w({2000, 0, 0}, 0);
+    w.world.placeParty({.position = {0.0f, 0.0f, 0.0f}});
+    const auto cast = [&w, &rules](bool meets) {
+        return w.world.castMissile(520, 0, Vec3(0.0f, 1.0f, 0.0f), 0.5f,
+                                   {.attack = 0,
+                                    .damage = [](const mm6r::rules::Random&, int) { return 4; },
+                                    .missesWithCondition = false,
+                                    .rollsHit = false,
+                                    .resistance = std::nullopt,
+                                    .area = 512.0f,
+                                    .sight = 50.0f,
+                                    .meets = meets},
+                                   rules.combat, rules.characters, kMovement);
+    };
+    REQUIRE(cast(true));
+    std::vector<World::ShotBlow> blows;
+    for (int i = 0; i < 128 && blows.empty(); ++i) {
+        REQUIRE(w.world.step({}, kMovement, 1.0f / 128.0f).ok());
+        blows = w.world.takeShotBlows();
+    }
+    REQUIRE(blows.size() == 1);
+    CHECK(blows[0].blow.damage == 4);
+    CHECK(w.world.missiles()[0].burst);
+    CHECK(w.world.missiles()[0].position.x < 2000.0f);
+}
+
 TEST_CASE("World lets the party cast a fan of missiles across the way it faces, as the exe") {
     const auto& rules = mm6Ruleset();
     WanderingWorld w({2000, 0, 400}, 0);

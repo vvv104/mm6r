@@ -145,6 +145,10 @@ struct CastingRules {
     // distance: an item picked up, a dead monster searched, a decoration's
     // or a face's event run (read from the exe: Telekinesis).
     std::set<int> farClicks;
+    // The spells that, cast from the book in the turn-based mode, wait for a
+    // monster picked by a click in the view; quick and attack spells do not
+    // (read from the exe).
+    std::set<int> targetPicks;
     // The spells cast on an item picked in a bag of the character window
     // (read from the exe: Golden Touch).
     std::set<int> itemPicks;
@@ -252,7 +256,9 @@ struct CastingRules {
     std::map<int, float> lobs;
     // The spells whose object bursts where it falls, striking every monster
     // seen from `burstSight` up it within `burstRadius` of the burst and its
-    // own radius (read from the exe); it passes through monsters.
+    // own radius (read from the exe); it passes through monsters, but one
+    // sent at a target (`missiles`) bursts on the monster it meets (by the
+    // descriptions: Fireball, Dragon Breath).
     std::set<int> areaBursts;
     float burstRadius = 0.0f;
     float burstSight = 0.0f;

@@ -3726,6 +3726,12 @@ bool InGame::clickSpellPage() {
         m_bookOpen = false;
         m_bookSpell.reset();
         playSound(rules::namedSound(m_soundRules, "closeBook"));
+        // In the turn-based mode a missile waits for its monster, clicked in
+        // the view (read from the exe).
+        if (m_world.turnBased() && m_casting.targetPicks.contains(number) && mayAttack()) {
+            m_pick = Pick{.spell = number, .caster = selected, .monster = true};
+            return true;
+        }
         (void)castSpell(number, spellTarget());
         return true;
     }
@@ -3863,7 +3869,8 @@ bool InGame::castSpell(int spell, std::optional<std::size_t> target) {
         .hitBonus = level * m_casting.hitLevelBonus,
         .resistance = rules::spellResistance(m_casting, spell, known->resistance),
         .area = m_casting.areaBursts.contains(spell) ? m_casting.burstRadius : 0.0f,
-        .sight = m_casting.burstSight};
+        .sight = m_casting.burstSight,
+        .meets = m_casting.missiles.contains(spell)};
     // A spell laid on the monster struck or on those seen, for its seconds
     // of game time a level (read from the exe).
     const auto mastery = static_cast<std::size_t>(power.mastery) - 1;
@@ -4103,6 +4110,21 @@ bool InGame::handlePick(const platform::Event& event) {
         m_controls.release(event);
         return true;
     }
+    // A monster: a click on one in the view casts at it, dead or alive; a
+    // click elsewhere does nothing (read from the exe).
+    if (m_pick->monster) {
+        if (event.type == Type::MouseDown && event.button == platform::MouseButton::Left) {
+            if (const auto monster = monsterPointed()) {
+                const auto pick = std::exchange(m_pick, std::nullopt);
+                auto& caster = m_world.roster().characters.at(pick->caster);
+                caster.recovery = std::max(caster.recovery, m_casting.pickRecovery);
+                m_world.select(pick->caster);
+                (void)castSpell(pick->spell, *monster);
+            }
+        }
+        m_controls.release(event);
+        return true;
+    }
     const auto& keys = m_controls.keys();
     for (const auto& [binding, index] : {std::pair{&keys.character1, 0}, std::pair{&keys.character2, 1},
                                          std::pair{&keys.character3, 2}, std::pair{&keys.character4, 3}}) {
@@ -4118,6 +4140,20 @@ bool InGame::handlePick(const platform::Event& event) {
     }
     m_controls.release(event);
     return true;
+}
+
+std::optional<std::size_t> InGame::monsterPointed() const {
+    if (!m_view) {
+        return std::nullopt;
+    }
+    const Vec3 direction = pointed();
+    const auto world = m_world.pointed(m_camera.position, direction, std::numeric_limits<float>::max());
+    const auto sprite = m_view->spriteAt(m_camera.position, direction);
+    if (!sprite || sprite->sprite->kind != assets::SpritePlacement::Kind::Monster ||
+        (sprite->distance >= world.distance && !world.monster)) {
+        return std::nullopt;
+    }
+    return sprite->sprite->monster;
 }
 
 void InGame::castOnItem(std::size_t character, std::size_t cell) {
@@ -6010,13 +6046,12 @@ bool InGame::relativeMouse() const {
            m_world.house() == nullptr && m_world.openedChest() == nullptr;
 }
 
-void InGame::drawCrosshair(IVec2 viewport) {
+void InGame::drawCrosshair(Vec2 middle) {
     // Four short bars round an empty middle, dark-edged to be seen on any
     // ground; in the screen's pixels, as the mouse pointer: the same on any
     // window, grown only with the monitor's scale.
     const float scale = m_displayScale;
-    const Vec2 middle(std::round(static_cast<float>(viewport.x) / 2.0f),
-                      std::round(static_cast<float>(viewport.y) / 2.0f));
+    middle = glm::round(middle);
     const float gap = std::round(4.0f * scale);
     const float length = std::round(7.0f * scale);
     const float width = std::round(2.0f * scale);
@@ -7181,7 +7216,11 @@ void InGame::draw(IVec2 viewport, IVec2 origin) {
         }
         drawChest(viewport);
         if (relativeMouse()) {
-            drawCrosshair(viewport);
+            drawCrosshair(Vec2(viewport) / 2.0f);
+        } else if (m_pick && m_pick->monster) {
+            // A monster to be picked: the cross on the pointer (read from
+            // the exe, which turns its pointer into one).
+            drawCrosshair(m_pointer);
         }
     }
     // The rest window and the Quick Reference over the world, under the party.

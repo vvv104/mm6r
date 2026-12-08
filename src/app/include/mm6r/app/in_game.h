@@ -684,7 +684,8 @@ private:
     struct Pick {
         int spell = 0;
         std::size_t caster = 0;
-        bool item = false; // an item in a bag of the character window (CastingRules::itemPicks)
+        bool item = false;    // an item in a bag of the character window (CastingRules::itemPicks)
+        bool monster = false; // a monster clicked in the view (CastingRules::targetPicks)
     };
     std::optional<Pick> m_pick;
     std::optional<std::size_t> m_castOn;
@@ -697,6 +698,8 @@ private:
     // A click on the bag of the character window while an item is to be
     // picked: the spell cast on the item clicked.
     void castOnItem(std::size_t character, std::size_t cell);
+    // The monster drawn under the pointer, before any wall, if any.
+    [[nodiscard]] std::optional<std::size_t> monsterPointed() const;
     // A spell shaking the view before it strikes every monster of the map
     // (CastingRules::quakes): its ticks left, how far it shakes, its
     // strike, and the shake on the view now (2048ths of a turn).
@@ -721,7 +724,7 @@ private:
     // character, on the one picked opens the character window.
     void drawParty(IVec2 viewport);
     // The cross in the middle of the view while free look is on.
-    void drawCrosshair(IVec2 viewport);
+    void drawCrosshair(Vec2 middle);
     // The direction from the eye of what is pointed at: the middle of the
     // view in free look, the pointer else.
     [[nodiscard]] Vec3 pointed() const;
