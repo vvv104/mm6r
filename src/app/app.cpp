@@ -59,6 +59,7 @@ struct Arguments {
     int frames = 0;                               // with --shot: every frame from the start, so many (checks)
     std::vector<int> learn;                       // spells every character knows at Master (checks)
     bool learnAll = false;                        // --learn=all: every spell of a school
+    std::vector<rules::CharacterItem> give;       // items put into the party's bags (checks)
     bool god = false;                             // --god: the party takes no harm (checks)
     bool valid = true;
 };
@@ -111,6 +112,7 @@ Arguments parseArguments(int argc, char** argv) {
     constexpr std::string_view kTicksOption = "--ticks=";
     constexpr std::string_view kFramesOption = "--frames=";
     constexpr std::string_view kLearnOption = "--learn=";
+    constexpr std::string_view kGiveOption = "--give=";
     Arguments result;
     for (const char* arg : std::span<char*>(argv, static_cast<std::size_t>(argc)).subspan(1)) {
         const std::string_view text(arg);
@@ -155,6 +157,30 @@ Arguments parseArguments(int argc, char** argv) {
                 const auto [end, error] = std::from_chars(part.data(), part.data() + part.size(), spell);
                 result.valid = result.valid && error == std::errc{} && end == part.data() + part.size();
                 result.learn.push_back(spell);
+                list = comma == std::string_view::npos ? std::string_view() : list.substr(comma + 1);
+            }
+        } else if (text.starts_with(kGiveOption)) {
+            // Item numbers, each identified and whole unless followed by u
+            // (not identified) or b (broken).
+            auto list = text.substr(kGiveOption.size());
+            result.valid = result.valid && !list.empty();
+            while (!list.empty()) {
+                const auto comma = list.find(',');
+                const auto part = list.substr(0, comma);
+                rules::CharacterItem item{.flags = rules::kIdentified};
+                const auto [end, error] =
+                    std::from_chars(part.data(), part.data() + part.size(), item.number);
+                result.valid = result.valid && error == std::errc{} && item.number > 0;
+                for (const char mark : part.substr(static_cast<std::size_t>(end - part.data()))) {
+                    if (mark == 'u') {
+                        item.flags &= ~rules::kIdentified;
+                    } else if (mark == 'b') {
+                        item.flags |= rules::kBroken;
+                    } else {
+                        result.valid = false;
+                    }
+                }
+                result.give.push_back(item);
                 list = comma == std::string_view::npos ? std::string_view() : list.substr(comma + 1);
             }
         } else if (!result.gameDir && !text.starts_with("-")) {
@@ -226,6 +252,7 @@ int run(int argc, char** argv) {
     if (!args.valid || !gameDir) {
         log->critical("usage: mm6r [--map=<file.odm|file.blv>] [--party=<save.mm6>] [--press=<keys>] "
                       "[--shot=<file.png>] [--frames=<n>] [--at=x,y,z,yaw] [--ticks=<n>] [--learn=<spells>] "
+                      "[--give=<items>] "
                       "[--god] <game dir> (or set "
                       "MM6R_DATA_PATH)");
         return 2;
@@ -447,6 +474,9 @@ int run(int argc, char** argv) {
     if (!args.learn.empty() || args.learnAll) {
         game.value()->teachForChecks(args.learnAll ? game.value()->allSpells() : args.learn);
     }
+    if (!args.give.empty()) {
+        game.value()->giveForChecks(args.give);
+    }
     game.value()->setInvulnerable(args.god);
     game.value()->setAimCursor(target.has_value());
     // F6 notes where the party is: a line of options to start there again,
@@ -553,6 +583,9 @@ int run(int argc, char** argv) {
             }
             if (!args.learn.empty() || args.learnAll) {
                 game.value()->teachForChecks(args.learnAll ? game.value()->allSpells() : args.learn);
+            }
+            if (!args.give.empty()) {
+                game.value()->giveForChecks(args.give);
             }
             game.value()->setInvulnerable(args.god);
             game.value()->setAimCursor(target.has_value());

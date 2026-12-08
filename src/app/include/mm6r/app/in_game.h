@@ -245,6 +245,9 @@ public:
     void teachForChecks(std::span<const int> spells);
     // Every spell of a school (--learn=all).
     [[nodiscard]] std::vector<int> allSpells() const;
+    // For checks (--give): `items` put into the bags, the first character's
+    // first, of the party there now and one made later on the creation screen.
+    void giveForChecks(std::span<const rules::CharacterItem> items);
 
     // The content scale of the monitor (platform::Window::displayScale): the
     // cross of free look is as big as the mouse pointer, whatever the window.
@@ -809,9 +812,10 @@ private:
     std::optional<Quake> m_quake;
     // Moves a quake on by `seconds`: it strikes as its time is out.
     void shakeOn(float seconds);
-    std::vector<int> m_learnForChecks;         // --learn: taught to every party made
-    rules::PartyCreationRules m_creationRules; // its faces, for the portraits
-    std::optional<ui::Node> m_partyLayout;     // the party on the main screen (ui/layouts/party.json)
+    std::vector<int> m_learnForChecks;                 // --learn: taught to every party made
+    std::vector<rules::CharacterItem> m_giveForChecks; // --give: put into every party made
+    rules::PartyCreationRules m_creationRules;         // its faces, for the portraits
+    std::optional<ui::Node> m_partyLayout;             // the party on the main screen (ui/layouts/party.json)
     std::optional<ui::Painter> m_partyPainter;
     std::map<std::size_t, std::string>
         m_spellCovers;                     // by character: the picture of the spellbook's button kept

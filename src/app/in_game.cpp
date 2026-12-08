@@ -319,6 +319,22 @@ void InGame::teachForChecks(std::span<const int> spells) {
     }
 }
 
+void InGame::giveForChecks(std::span<const rules::CharacterItem> items) {
+    m_giveForChecks.assign(items.begin(), items.end());
+    for (const auto& item : items) {
+        const auto shape = itemShape(item);
+        for (auto& character : m_world.roster().characters) {
+            if (character.items.size() < rules::kItemSlots) {
+                character.items.resize(rules::kItemSlots);
+            }
+            if (const auto cell = rules::findRoomByRows(character, shape);
+                cell && rules::putInBag(character, item, shape, *cell)) {
+                break;
+            }
+        }
+    }
+}
+
 void InGame::setCasting(const rules::CastingRules& casting) {
     m_casting = casting;
     std::vector<std::pair<std::string, int>> towns;
@@ -2516,6 +2532,9 @@ void InGame::makeParty(const rules::PartyCreation& party) {
         m_world.roster().characters[i] = made[i];
         rules::teachForChecks(m_characterRules, m_shops.guilds, m_world.roster().characters[i],
                               m_learnForChecks);
+    }
+    if (!m_giveForChecks.empty()) {
+        giveForChecks(std::vector<rules::CharacterItem>(m_giveForChecks));
     }
 }
 
