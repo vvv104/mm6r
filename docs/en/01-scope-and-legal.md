@@ -10,6 +10,7 @@
 | Maps: geometry, placement, events | Player's original data | No |
 | Item, monster, spell, NPC tables | Player's original data | No |
 | Mechanics hardcoded in the exe (formulas, skill availability) | Read from the player's exe and checked by measurement (ADR-0013), described by us in `rules/mm6.json` as mechanics facts | Yes (without texts) |
+| Mouse cursors (the target) | Read at start from the resources of the player's `MM6.exe` (ADR-0014) | No |
 | UI window layout and contents | Reproduced by our code and markup | Yes |
 | UI graphics | Our own | Yes (art pack) |
 | World textures, 3D models, portraits, icons | Our own | Yes (art pack) |

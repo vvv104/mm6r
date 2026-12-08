@@ -128,6 +128,12 @@ public:
     void setHarm(rules::HarmRules harm) { m_harm = std::move(harm); }
     // The party takes no harm at all (--god, for checks).
     void setInvulnerable(bool invulnerable) { m_harm.invulnerable = invulnerable; }
+    // Whether a spell waits for what it is cast on, clicked in the view, the
+    // pointer free (the exe shows its target cursor meanwhile).
+    [[nodiscard]] bool aiming() const;
+    // Whether the program shows that cursor (MM6.exe's, read): else the
+    // cross is drawn on the pointer.
+    void setAimCursor(bool shown) { m_aimCursor = shown; }
     // Resting (rules/rest.h): the rest window (06).
     void setRest(const rules::RestRules& rest) {
         m_restRules = rest;
@@ -700,6 +706,9 @@ private:
     std::optional<ItemOn> m_itemOn;
     // The far click picked as it is cast (Telekinesis).
     bool m_farOn = false;
+    bool m_aimCursor = false; // setAimCursor
+    // A monster or a far click picked as it is cast: the pick's recovery.
+    bool m_picked = false;
     // Whether the pointer is on what Telekinesis acts on: a dead monster, an
     // item, a decoration or a face with an event (read from the exe).
     [[nodiscard]] bool farClickable() const;

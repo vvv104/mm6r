@@ -16,6 +16,7 @@
 | `sounds/audio.snd` | Sounds (`data::SndArchive`, M9): u32 count, then 52-byte entries, char[40] name, u32 offset, u32 stored size, u32 size of the WAV file; where the sizes differ the data is a zlib stream. The sounds are named in `dsounds.bin` (icons.lod, `data::SoundTable`): u32 count, 112-byte records, char[32] the name in audio.snd, u32 the number the game plays it by, u32 its type, u32 flags, the rest filled at run time |
 | `anims/*.vid` | Containers with Smacker videos (`data::VidArchive`, M6): u32 count, then 44-byte entries, char[40] name (without extension) and u32 offset; a video runs to the next offset; `assets::SmackerVideo` decodes one frame by frame with libsmacker (its video; the interior of the stables: 460×344, 20 frames of 0.1 s, looped). Anims1.vid holds 40 (house interiors: `Stables`, `Ship`, `BlcksMid`...), Anims2.vid 87 (more interiors, dungeon entrances `d01`..., cut scenes) |
 | `music/*.mp3` or CD audio | Music (in the disc version — CD tracks; see open-questions) |
+| `MM6.exe` | The program; mm6r reads only its target cursor at start ("Cursors of the exe", ADR-0014) |
 
 ## LOD
 
@@ -241,6 +242,10 @@ The map of the whole 44 KB (M7, read from the exe: each region cut where the cod
 | `0xC43DC`–`0xC480F` | the goods of shops, usual and Special | `shops.goods`, `shops.kinds[].goods` |
 | `0xC4810` | the places monsters appear in the arena | M8 |
 | `0xC48B0` | how many of a school's first spells each guild sells | `shops.guilds.spellsSold` |
+
+## Cursors of the exe (M8)
+
+The cursors of the game are Windows resources of `MM6.exe` (ADR-0014; `data::readExeCursor`): `ARROW` and `TARGET`, the target shown while a spell waits for the monster it is cast on (32 × 32, 1 bit). The PE file: at 0x3C the offset of `PE\0\0`, the file header (u16 the sections at +6, u16 the optional header's size at +20), the optional header (u16 magic 0x10B, PE32+ 0x20B; the RVA of the resource directory at +112, PE32+ +128), 40 bytes a section (+8 virtual size, +12 RVA, +16 raw size, +20 raw offset). The resources: three levels of directories — type, name or number, language — each with u16 named and u16 numbered entries at +12 and +14, then 8 bytes an entry (its name, an offset of a UTF-16 string with its u16 length, with the high bit, or its number; the offset of the next directory with the high bit, or of the data's RVA and size). A cursor group (type 12) is u16 0, u16 2, u16 the count, then 14 bytes a cursor, its number at +12; the cursor itself (type 1, by that number) is u16 hot x, u16 hot y, then a Windows bitmap of 1 bit twice as high as the cursor: 40 bytes of header, 2 colours (B, G, R, 0), the colour mask and the transparency mask, rows of 4-byte multiples from the bottom up. A pixel is transparent where the transparency bit is set and the colour bit not, else of the colour its bit names.
 
 ## Original saves
 

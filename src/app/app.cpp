@@ -11,6 +11,7 @@
 #include "mm6r/core/log.h"
 #include "mm6r/data/ddm.h"
 #include "mm6r/data/dlv.h"
+#include "mm6r/data/exe_cursor.h"
 #include "mm6r/data/lod_archive.h"
 #include "mm6r/data/lod_entry.h"
 #include "mm6r/data/party_save.h"
@@ -165,6 +166,31 @@ Arguments parseArguments(int argc, char** argv) {
     return result;
 }
 
+// The cursor `name` of the program in `gameDir` (MM6.exe, case aside), if
+// it is there.
+std::optional<data::ExeCursor> exeCursor(const std::filesystem::path& gameDir, std::string_view name) {
+    std::error_code error;
+    for (const auto& file : std::filesystem::directory_iterator(gameDir, error)) {
+        auto lower = file.path().filename().string();
+        std::ranges::transform(lower, lower.begin(), [](char ch) {
+            return ch >= 'A' && ch <= 'Z' ? static_cast<char>(ch - 'A' + 'a') : ch;
+        });
+        if (lower != "mm6.exe") {
+            continue;
+        }
+        std::ifstream in(file.path(), std::ios::binary);
+        const std::vector<char> raw((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+        const auto bytes = std::as_bytes(std::span(raw));
+        auto cursor = data::readExeCursor(bytes, name, file.path().filename().string());
+        if (!cursor) {
+            core::logger("app")->warn("{}: {}", cursor.error().message, cursor.error().context);
+            return std::nullopt;
+        }
+        return std::move(cursor).value();
+    }
+    return std::nullopt;
+}
+
 // MM6R_DATA_PATH, if set.
 std::optional<std::filesystem::path> dataPathVariable() {
     std::string value;
@@ -214,6 +240,9 @@ int run(int argc, char** argv) {
     if (!args.map.empty()) {
         rules.newGame.map = args.map;
     }
+    // The target cursor of the player's MM6.exe (read from the exe: the one
+    // it shows while a spell waits for what it is cast on); none, the cross.
+    const auto target = exeCursor(*gameDir, "TARGET");
     auto catalog = assets::AssetCatalog::open(*gameDir);
     if (!catalog) {
         return fail(catalog.error());
@@ -419,6 +448,7 @@ int run(int argc, char** argv) {
         game.value()->teachForChecks(args.learnAll ? game.value()->allSpells() : args.learn);
     }
     game.value()->setInvulnerable(args.god);
+    game.value()->setAimCursor(target.has_value());
     // F6 notes where the party is: a line of options to start there again,
     // added to mm6r-spot.txt beside the program (checks).
     const auto spotFile = std::filesystem::path(platform::programDirectory()) / "mm6r-spot.txt";
@@ -431,6 +461,7 @@ int run(int argc, char** argv) {
     std::size_t pressed = 0;
     bool relativeMouse = false;
     bool fullscreen = display.fullscreen;
+    bool aiming = false;
     // The window as it is when neither full screen nor maximized, kept for
     // the next start.
     DisplaySettings left = display;
@@ -519,6 +550,7 @@ int run(int argc, char** argv) {
                 game.value()->teachForChecks(args.learnAll ? game.value()->allSpells() : args.learn);
             }
             game.value()->setInvulnerable(args.god);
+            game.value()->setAimCursor(target.has_value());
             continue;
         }
         if (auto spot = game.value()->takeSpot()) {
@@ -536,6 +568,13 @@ int run(int argc, char** argv) {
         if (const bool relative = game.value()->relativeMouse(); relative != relativeMouse) {
             window.value()->setRelativeMouse(relative);
             relativeMouse = relative;
+        }
+        // The exe's target while a spell waits for what it is cast on.
+        if (const bool aimNow = game.value()->aiming(); aimNow != aiming) {
+            window.value()->setCursor(aimNow && target ? &target->image : nullptr,
+                                      target ? IVec2(target->hotX, target->hotY) : IVec2(0),
+                                      static_cast<int>(std::lround(window.value()->displayScale())));
+            aiming = aimNow;
         }
         if (!window.value()->fullscreen()) {
             left.maximized = window.value()->maximized();

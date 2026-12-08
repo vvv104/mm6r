@@ -1,5 +1,6 @@
 #pragma once
 
+#include "mm6r/core/image.h"
 #include "mm6r/core/result.h"
 #include "mm6r/core/types.h"
 
@@ -9,6 +10,7 @@
 #include <string_view>
 
 struct SDL_Window;
+struct SDL_Cursor;
 
 namespace mm6r::platform {
 
@@ -168,6 +170,10 @@ public:
     // window, MouseMoved giving only how far it moved; or back to normal.
     void setRelativeMouse(bool relative) const;
 
+    // The mouse pointer: `picture` (opaque where it is drawn) grown `scale`
+    // times, clicking at `hot` of it; nullptr, the system's own.
+    void setCursor(const core::Image* picture, IVec2 hot, int scale);
+
     // Full screen (borderless, the monitor's own resolution) or back to the
     // window as it was.
     void setFullscreen(bool fullscreen) const;
@@ -189,6 +195,7 @@ private:
     explicit Window(SDL_Window* window) : m_window(window) {}
 
     SDL_Window* m_window = nullptr;
+    SDL_Cursor* m_cursor = nullptr; // the one set by setCursor, if any
 };
 
 } // namespace mm6r::platform

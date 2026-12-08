@@ -2,11 +2,13 @@
 
 #include <SDL3/SDL.h>
 
+#include <algorithm>
 #include <array>
 #include <bit>
 #include <cstdint>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 namespace mm6r::platform {
 
@@ -50,7 +52,39 @@ Result<std::unique_ptr<Window>> Window::create(const WindowDesc& desc) {
 }
 
 Window::~Window() {
+    if (m_cursor != nullptr) {
+        SDL_SetCursor(SDL_GetDefaultCursor());
+        SDL_DestroyCursor(m_cursor);
+    }
     SDL_DestroyWindow(m_window);
+}
+
+void Window::setCursor(const core::Image* picture, IVec2 hot, int scale) {
+    SDL_Cursor* made = nullptr;
+    if (picture != nullptr && !picture->empty()) {
+        scale = std::max(scale, 1);
+        const auto size = static_cast<u32>(scale);
+        const u32 width = picture->width() * size;
+        const u32 height = picture->height() * size;
+        std::vector<core::Rgba8> pixels(std::size_t{width} * height);
+        for (u32 y = 0; y < height; ++y) {
+            for (u32 x = 0; x < width; ++x) {
+                pixels[(std::size_t{y} * width) + x] = picture->at(x / size, y / size);
+            }
+        }
+        if (SDL_Surface* surface =
+                SDL_CreateSurfaceFrom(static_cast<int>(width), static_cast<int>(height),
+                                      SDL_PIXELFORMAT_RGBA32, pixels.data(), static_cast<int>(width * 4));
+            surface != nullptr) {
+            made = SDL_CreateColorCursor(surface, hot.x * scale, hot.y * scale);
+            SDL_DestroySurface(surface);
+        }
+    }
+    SDL_SetCursor(made != nullptr ? made : SDL_GetDefaultCursor());
+    if (m_cursor != nullptr) {
+        SDL_DestroyCursor(m_cursor);
+    }
+    m_cursor = made;
 }
 
 namespace {

@@ -3829,6 +3829,11 @@ bool InGame::castSpell(int spell, std::optional<std::size_t> target) {
         }
         return true;
     }
+    // A monster or what Telekinesis acts on picked: the caster recovers at
+    // least so long whatever comes of it (read from the exe).
+    if (std::exchange(m_picked, false)) {
+        caster.recovery = std::max(caster.recovery, m_casting.pickRecovery);
+    }
     // One that acts at any distance waits for what it acts on, clicked in
     // the view, in either mode (read from the exe).
     if (m_casting.farClicks.contains(spell) && !std::exchange(m_farOn, false)) {
@@ -4123,12 +4128,12 @@ bool InGame::handlePick(const platform::Event& event) {
     if (m_pick->far) {
         if (event.type == Type::MouseDown && event.button == platform::MouseButton::Left && farClickable()) {
             const auto pick = std::exchange(m_pick, std::nullopt);
-            auto& caster = m_world.roster().characters.at(pick->caster);
-            caster.recovery = std::max(caster.recovery, m_casting.pickRecovery);
             m_world.select(pick->caster);
+            m_picked = true;
             m_farOn = true;
             (void)castSpell(pick->spell, std::nullopt);
             m_farOn = false;
+            m_picked = false;
         }
         m_controls.release(event);
         return true;
@@ -4139,10 +4144,10 @@ bool InGame::handlePick(const platform::Event& event) {
         if (event.type == Type::MouseDown && event.button == platform::MouseButton::Left) {
             if (const auto monster = monsterPointed()) {
                 const auto pick = std::exchange(m_pick, std::nullopt);
-                auto& caster = m_world.roster().characters.at(pick->caster);
-                caster.recovery = std::max(caster.recovery, m_casting.pickRecovery);
                 m_world.select(pick->caster);
+                m_picked = true;
                 (void)castSpell(pick->spell, *monster);
+                m_picked = false;
             }
         }
         m_controls.release(event);
@@ -4163,6 +4168,10 @@ bool InGame::handlePick(const platform::Event& event) {
     }
     m_controls.release(event);
     return true;
+}
+
+bool InGame::aiming() const {
+    return m_pick && (m_pick->monster || m_pick->far) && !relativeMouse();
 }
 
 bool InGame::farClickable() const {
@@ -7285,9 +7294,9 @@ void InGame::draw(IVec2 viewport, IVec2 origin) {
         drawChest(viewport);
         if (relativeMouse()) {
             drawCrosshair(Vec2(viewport) / 2.0f);
-        } else if (m_pick && (m_pick->monster || m_pick->far)) {
-            // A monster to be picked: the cross on the pointer (read from
-            // the exe, which turns its pointer into one).
+        } else if (aiming() && !m_aimCursor) {
+            // Something to be picked, without the exe's target cursor: the
+            // cross on the pointer.
             drawCrosshair(m_pointer);
         }
     }
