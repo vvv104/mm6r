@@ -257,8 +257,8 @@ private:
     // What the party can pick in the house it is in: a journey of a stable
     // or boat that leaves today, or a topic someone there talks about.
     // What a shop shows: its proprietor's choices, its goods or its Special
-    // goods, or the bag to sell from, to identify or to repair in.
-    enum class ShopMode : std::uint8_t { None, Buy, Special, Sell, Identify, Repair };
+    // goods (Services is a page of the character window).
+    enum class ShopMode : std::uint8_t { None, Buy, Special };
     // The goods a mode shows: the Special ones in Special, else the usual.
     [[nodiscard]] static game::World::Stock stockOf(ShopMode mode) noexcept {
         return mode == ShopMode::Special ? game::World::Stock::Special : game::World::Stock::Usual;
@@ -270,7 +270,8 @@ private:
         const rules::Journey* journey = nullptr; // a journey
         std::uint32_t event = 0;                 // else the topic
         bool train = false;                      // else training in a hall
-        ShopMode shop = ShopMode::None;          // else the goods or the bag of a shop
+        ShopMode shop = ShopMode::None;          // else the goods of a shop
+        bool services = false;                   // else a shop's Services
         std::size_t person = kNobody;            // else someone to turn to
         bool enter = false;                      // else through an entrance
         // Else a service of a temple, a tavern or a bank (read from the
@@ -379,11 +380,25 @@ private:
     [[nodiscard]] std::pair<Vec2, Vec2> boxArea(IVec2 viewport) const;
     [[nodiscard]] std::string shopSays();
     void shopClick();
-    // Selling in a shop: what would be sold (the item in the hand, else the one
-    // under the pointer in the bag of the window), selling it, and the events.
-    // The item of the selected character's bag under the pointer in Sell or
-    // Identify, and the cell it starts at; null if none.
-    [[nodiscard]] std::pair<const rules::CharacterItem*, std::size_t> bagItemPointed() const;
+    // A shop's Services (the user's design): the character window's page of
+    // the bag and the doll with the shop's buttons. Whether it is shown.
+    [[nodiscard]] bool inServices() const;
+    // The item of the character shown under the pointer there: its place
+    // among the items and the cell of the bag it starts at (none if worn).
+    struct ServicedItem {
+        std::size_t item = 0;
+        std::optional<std::size_t> cell;
+    };
+    [[nodiscard]] std::optional<ServicedItem> servicedItem() const;
+    // What the shop says of the item under the pointer there.
+    [[nodiscard]] std::string servicesSays() const;
+    // A click there: the left repairs what is broken and sells the rest of
+    // the bag, the right identifies what is not known (`identify`); whether
+    // the click did anything.
+    bool servicesClick(bool identify);
+    // Identify All and Repair All there: every item of the character shown
+    // the shop deals in, each for its price, till the gold runs out.
+    void servicesAll(bool repair);
     // The character whose portrait is under the pointer.
     [[nodiscard]] std::optional<std::size_t> portraitAt() const;
     // The level of `character`'s skill `key`; none if it has it not.

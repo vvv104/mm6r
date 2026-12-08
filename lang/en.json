@@ -20,7 +20,8 @@
   },
   "house": {
     "back": "Back",
-    "healAll": "Heal All"
+    "healAll": "Heal All",
+    "services": "Services"
   },
   "spot": {
     "noted": "The place is noted"

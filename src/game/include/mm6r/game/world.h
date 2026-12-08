@@ -894,14 +894,14 @@ public:
     enum class Bought : std::uint8_t { Done, NoGold, NoRoom, NoItem };
     Bought buy(const rules::ShopRules& shops, Stock stock, std::size_t index, std::int64_t price);
     bool sell(std::size_t cell, std::int64_t price);
-    // Identifies the item at `cell` of the selected character's bag for
-    // `price` gold.
+    // Identifies the selected character's item `item` (of its items, in the
+    // bag or worn) for `price` gold.
     enum class Identified : std::uint8_t { Done, NoGold, NoItem, Known };
-    Identified identify(std::size_t cell, std::int64_t price);
-    // Repairs the broken item at `cell` of the selected character's bag for
-    // `price` gold.
+    Identified identify(std::size_t item, std::int64_t price);
+    // Repairs the selected character's broken item `item` (of its items, in
+    // the bag or worn) for `price` gold.
     enum class Repaired : std::uint8_t { Done, NoGold, NoItem, Whole };
-    Repaired repair(std::size_t cell, std::int64_t price);
+    Repaired repair(std::size_t item, std::int64_t price);
 
     // The chest an event opened (OpenChest), until it is closed: its kind
     // (DlvChest::type, a row of dchest.bin) and its items, each at the top
@@ -1032,7 +1032,7 @@ public:
 
 private:
     // The item at `cell` of the selected character's bag (or covering it); null if none.
-    rules::CharacterItem* bagItem(std::size_t cell);
+    rules::CharacterItem* selectedItem(std::size_t item);
     friend class WorldEvents;
 
     // enter and enterAtStart: the party at `placement`, or at the map's Party Start.

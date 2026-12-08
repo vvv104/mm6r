@@ -16,8 +16,10 @@ namespace {
 // The frame of the original that the window is laid out in.
 constexpr Vec2 kFrame{640.0f, 480.0f};
 
-// The pages, in the order of the window's buttons.
-constexpr std::array<std::string_view, 4> kPages = {"stats", "skills", "inventory", "awards"};
+// The pages, in the order of the window's buttons, and after them a
+// shop's Services (the bag with the shop's buttons), which they do not turn to.
+constexpr std::array<std::string_view, 5> kPages = {"stats", "skills", "inventory", "awards", "services"};
+constexpr std::size_t kTurnedPages = 4;
 
 // The lines of the awards page: its labels showing award.<n>.
 std::size_t awardLines(const ui::Node& node) {
@@ -108,6 +110,13 @@ std::optional<Vec2> CharacterWindow::toDollUnits(Vec2 point) const {
         return std::nullopt;
     }
     return found->node->origin + ((point - found->position) / m_scale);
+}
+
+void CharacterWindow::nextPage() noexcept {
+    if (m_page < kTurnedPages) {
+        m_page = (m_page + 1) % kTurnedPages;
+        m_placed.clear();
+    }
 }
 
 bool CharacterWindow::command(std::string_view command) {

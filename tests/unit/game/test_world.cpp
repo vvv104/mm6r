@@ -2931,8 +2931,8 @@ TEST_CASE("World: a shop's goods are made once; buying and selling move the item
     // Identifying: the item the shop gave is known; one not known is told for gold.
     CHECK(world.identify(0, 10) == World::Identified::Known);
     world.roster().characters[0].items[0].flags = 0;
-    CHECK(world.identify(14, 30) == World::Identified::NoGold); // a cell the item covers
-    CHECK(world.identify(14, 10) == World::Identified::Done);
+    CHECK(world.identify(0, 30) == World::Identified::NoGold);
+    CHECK(world.identify(0, 10) == World::Identified::Done);
     CHECK(world.roster().gold == 15);
     CHECK((world.roster().characters[0].items[0].flags & 1U) != 0);
 
@@ -2944,7 +2944,18 @@ TEST_CASE("World: a shop's goods are made once; buying and selling move the item
     world.clock().setTicks(
         bought + (2 * mm6r::game::GameClock::kTicksPerMinute * mm6r::game::GameClock::kMinutesPerDay));
     CHECK(world.goods(shops)[0].number == 1);
-    CHECK(world.identify(5, 10) == World::Identified::NoItem);
+    CHECK(world.identify(5, 10) == World::Identified::NoItem); // an empty place of the items
+    // What is worn is identified and repaired too.
+    auto& worn = world.roster().characters[0].items[7];
+    worn = {.number = 1, .flags = mm6r::rules::kBroken};
+    world.roster().characters[0].equipment[0] = 8;
+    world.roster().gold = 100;
+    CHECK(world.identify(7, 10) == World::Identified::Done);
+    CHECK(world.repair(7, 10) == World::Repaired::Done);
+    CHECK(worn.flags == mm6r::rules::kIdentified);
+    world.roster().gold = 15;
+    worn = {};
+    world.roster().characters[0].equipment[0] = 0;
     // Repairing: only what is broken.
     CHECK(world.repair(0, 5) == World::Repaired::Whole);
     world.roster().characters[0].items[0].flags |= mm6r::rules::kBroken;

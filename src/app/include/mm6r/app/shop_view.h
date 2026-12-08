@@ -40,16 +40,15 @@ public:
     void drawGoods(render::Canvas& canvas, Vec2 position, Vec2 size, std::string_view shelf,
                    std::span<const std::string> icons, std::span<const Spot> spots = {});
 
-    // A bag of 14 x 9 cells over the area, each item (its icon and top left
-    // cell) in the middle of the cells it covers; one not identified green,
-    // a broken one red, as the original shows them.
+    // An item of a grid (its icon and top left cell), drawn in the middle of
+    // the cells it covers; one not identified green, a broken one red, as the
+    // original shows them.
     struct BagItem {
         std::string icon;
         std::size_t cell = 0;
         bool unidentified = false;
         bool broken = false;
     };
-    void drawBag(render::Canvas& canvas, Vec2 position, Vec2 size, std::span<const BagItem> items);
     // A grid of `columns` x `rows` cells of 32 pixels of `picture` (an icon
     // of icons.lod: a chest's inside), the picture fitted to the area and the
     // grid at `gridAt` of its pixels (nullopt: in its middle) at its scale;
