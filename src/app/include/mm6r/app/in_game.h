@@ -271,6 +271,7 @@ private:
         std::uint32_t event = 0;                 // else the topic
         bool train = false;                      // else training in a hall
         ShopMode shop = ShopMode::None;          // else the goods or the bag of a shop
+        bool shopAll = false;                    // else Sell, Identify or Repair All of the bag
         std::size_t person = kNobody;            // else someone to turn to
         bool enter = false;                      // else through an entrance
         // Else a service of a temple, a tavern or a bank (read from the
@@ -379,6 +380,12 @@ private:
     [[nodiscard]] std::pair<Vec2, Vec2> boxArea(IVec2 viewport) const;
     [[nodiscard]] std::string shopSays();
     void shopClick();
+    // Sell All, Identify All or Repair All in a shop's Sell, Identify or
+    // Repair (the user's design, rules::takenByAll): the cells of the
+    // selected character's bag it takes, each with its price; doing it, each
+    // in turn till the gold runs out.
+    [[nodiscard]] std::vector<std::pair<std::size_t, std::int64_t>> shopAllItems() const;
+    void shopAll();
     // Selling in a shop: what would be sold (the item in the hand, else the one
     // under the pointer in the bag of the window), selling it, and the events.
     // The item of the selected character's bag under the pointer in Sell or

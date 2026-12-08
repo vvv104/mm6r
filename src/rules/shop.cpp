@@ -144,6 +144,27 @@ bool shopBuys(const ShopKind& kind, const data::Item& item) {
     return kind.buys.empty() || listed(kind.buys, item.equipStat);
 }
 
+bool takenByAll(ShopAll all, const ShopKind& kind, const data::Item& known, const CharacterItem& item,
+                const ArtifactRules& artifacts) {
+    if (!shopBuys(kind, known)) {
+        return false;
+    }
+    const bool identified = (item.flags & kIdentified) != 0;
+    const bool broken = (item.flags & kBroken) != 0;
+    switch (all) {
+    case ShopAll::Sell: {
+        const bool artifact = item.number >= artifacts.first &&
+                              item.number < artifacts.first + static_cast<std::int32_t>(artifacts.count);
+        return identified && !broken && !artifact;
+    }
+    case ShopAll::Identify:
+        return !identified;
+    case ShopAll::Repair:
+        return broken;
+    }
+    return false;
+}
+
 namespace {
 
 // The `rows` of a kind of shop: goods, equip, the places' x and hangFrom or standOn.

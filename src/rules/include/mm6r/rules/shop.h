@@ -131,6 +131,14 @@ struct ShopRules {
 // Whether a shop of `kind` buys `item`.
 [[nodiscard]] bool shopBuys(const ShopKind& kind, const data::Item& item);
 
+// What a shop's Sell All, Identify All and Repair All take (the user's
+// design): an item of the bag the shop deals in (`known` is its kind); Sell
+// All one known, whole and not an artifact of `artifacts`, Identify All one
+// not known, Repair All one broken.
+enum class ShopAll : std::uint8_t { Sell, Identify, Repair };
+[[nodiscard]] bool takenByAll(ShopAll all, const ShopKind& kind, const data::Item& known,
+                              const CharacterItem& item, const ArtifactRules& artifacts);
+
 // Reads `shops` (`kinds`, `itemKinds`, `randomKinds`, `goods`, `guilds`)
 // from the text of a rules file. `source` names the file in errors.
 [[nodiscard]] core::Result<ShopRules> parseShopRules(std::string_view json, std::string_view source);

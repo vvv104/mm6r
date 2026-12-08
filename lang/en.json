@@ -20,7 +20,10 @@
   },
   "house": {
     "back": "Back",
-    "healAll": "Heal All"
+    "healAll": "Heal All",
+    "identifyAll": "Identify All (%s)",
+    "repairAll": "Repair All (%s)",
+    "sellAll": "Sell All (%s)"
   },
   "spot": {
     "noted": "The place is noted"

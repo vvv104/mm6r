@@ -703,6 +703,7 @@ public:
     void setItemShapes(ItemShapes shapes) { m_itemShapes = std::move(shapes); }
     // The artifacts random items of chests may be (rules/item_generation.h).
     void setArtifacts(const rules::ArtifactRules& rules) { m_artifacts = rules; }
+    [[nodiscard]] const rules::ArtifactRules& artifacts() const noexcept { return m_artifacts; }
     // What chests hold and how it lies, and the gold of the treasure levels
     // (rules/chests.h, rules/treasure_gold.h); without them a random slot
     // is one random item and the grid 9 x 9.

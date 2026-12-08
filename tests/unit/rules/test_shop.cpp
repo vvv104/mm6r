@@ -75,6 +75,34 @@ TEST_CASE("shops: the kinds of shops and what they buy") {
     CHECK_FALSE(general->special);
 }
 
+TEST_CASE(
+    "shops: Sell All takes what is known, whole and no artifact; Identify All and Repair All their own") {
+    using mm6r::rules::ShopAll;
+    using mm6r::rules::takenByAll;
+    const auto rules = mm6Shops();
+    const auto items = testItems();
+    const auto* weapons = rules.kindOf("Weapon Shop");
+    REQUIRE(weapons != nullptr);
+    const mm6r::rules::ArtifactRules artifacts{.first = 2, .count = 1};
+    const auto& blade = *items.find(1);
+    const mm6r::rules::CharacterItem known{.number = 1, .flags = mm6r::rules::kIdentified};
+    const mm6r::rules::CharacterItem unknown{.number = 1};
+    const mm6r::rules::CharacterItem broken{.number = 1,
+                                            .flags = mm6r::rules::kIdentified | mm6r::rules::kBroken};
+    CHECK(takenByAll(ShopAll::Sell, *weapons, blade, known, artifacts));
+    CHECK_FALSE(takenByAll(ShopAll::Sell, *weapons, blade, unknown, artifacts));
+    CHECK_FALSE(takenByAll(ShopAll::Sell, *weapons, blade, broken, artifacts));
+    const mm6r::rules::CharacterItem artifact{.number = 2, .flags = mm6r::rules::kIdentified};
+    CHECK_FALSE(takenByAll(ShopAll::Sell, *weapons, *items.find(2), artifact, artifacts));
+    CHECK(takenByAll(ShopAll::Identify, *weapons, blade, unknown, artifacts));
+    CHECK_FALSE(takenByAll(ShopAll::Identify, *weapons, blade, known, artifacts));
+    CHECK(takenByAll(ShopAll::Repair, *weapons, blade, broken, artifacts));
+    CHECK_FALSE(takenByAll(ShopAll::Repair, *weapons, blade, known, artifacts));
+    // Not what the shop deals in.
+    const mm6r::rules::CharacterItem book{.number = 5, .flags = mm6r::rules::kIdentified};
+    CHECK_FALSE(takenByAll(ShopAll::Sell, *weapons, *items.find(5), book, artifacts));
+}
+
 TEST_CASE("shops: the goods of each house, read from the exe") {
     const auto rules = mm6Shops();
     // The Knife Shoppe: one-handed weapons of level 1, daggers of level 2 as Special.

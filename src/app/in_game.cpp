@@ -4955,6 +4955,22 @@ std::vector<InGame::Choice> InGame::choices() const {
                 list.push_back(
                     {.label = std::string(m_maps->text().at(kSpecialText)), .shop = ShopMode::Special});
             }
+        } else if (m_shopMode != ShopMode::Buy && m_shopMode != ShopMode::Special && m_characterWindow) {
+            // Sell, Identify and Repair: doing it to all the bag at once, its
+            // whole price in brackets (the user's design).
+            if (const auto items = shopAllItems(); !items.empty()) {
+                std::int64_t total = 0;
+                for (const auto& entry : items) {
+                    total += entry.second;
+                }
+                const auto* key = m_shopMode == ShopMode::Sell       ? "house.sellAll"
+                                  : m_shopMode == ShopMode::Identify ? "house.identifyAll"
+                                                                     : "house.repairAll";
+                list.push_back({.label = ui::filledPattern(
+                                    m_characterWindow->strings().get(key),
+                                    {std::format("{} {}", total, m_maps->text().at(kGoldWordText))}),
+                                .shopAll = true});
+            }
         }
         return list;
     }
@@ -6283,6 +6299,91 @@ void InGame::shopClick() {
     }
 }
 
+std::vector<std::pair<std::size_t, std::int64_t>> InGame::shopAllItems() const {
+    std::vector<std::pair<std::size_t, std::int64_t>> items;
+    const auto* kind = shopKind();
+    const auto* house = m_world.house();
+    const auto& characters = m_world.roster().characters;
+    if (kind == nullptr || house == nullptr || m_world.selected() >= characters.size()) {
+        return items;
+    }
+    const auto all = m_shopMode == ShopMode::Sell       ? rules::ShopAll::Sell
+                     : m_shopMode == ShopMode::Identify ? rules::ShopAll::Identify
+                                                        : rules::ShopAll::Repair;
+    if ((all == rules::ShopAll::Identify && !kind->identifies) ||
+        (all == rules::ShopAll::Repair && !kind->repairs) ||
+        (m_shopMode != ShopMode::Sell && m_shopMode != ShopMode::Identify &&
+         m_shopMode != ShopMode::Repair)) {
+        return items;
+    }
+    const auto& character = characters[m_world.selected()];
+    const int discount = merchantDiscountOf(character);
+    for (std::size_t cell = 0; cell < character.inventory.size(); ++cell) {
+        const auto index = character.inventory[cell];
+        if (index <= 0 || static_cast<std::size_t>(index) > character.items.size()) {
+            continue;
+        }
+        const auto& item = character.items[static_cast<std::size_t>(index) - 1];
+        const auto* known = m_maps->items().find(item.number);
+        if (known == nullptr || !rules::takenByAll(all, *kind, *known, item, m_world.artifacts())) {
+            continue;
+        }
+        const auto value = itemValue(item);
+        std::int64_t price = 0;
+        switch (all) {
+        case rules::ShopAll::Sell:
+            price = rules::salePrice(m_trade, value, house->multiplier, discount, kind->general);
+            break;
+        case rules::ShopAll::Identify:
+            price = rules::identifyPrice(m_trade, house->multiplier, discount);
+            break;
+        case rules::ShopAll::Repair:
+            price = rules::repairPrice(m_trade, value, house->multiplier, discount);
+            break;
+        }
+        items.emplace_back(cell, price);
+    }
+    return items;
+}
+
+void InGame::shopAll() {
+    using Row = game::MapSource::MerchantRow;
+    using Column = game::MapSource::MerchantColumn;
+    const auto* house = m_world.house();
+    const auto& characters = m_world.roster().characters;
+    if (house == nullptr || m_world.selected() >= characters.size()) {
+        return;
+    }
+    int done = 0;
+    bool noGold = false;
+    for (const auto& [cell, price] : shopAllItems()) {
+        if (m_shopMode == ShopMode::Sell) {
+            done += m_world.sell(cell, price) ? 1 : 0;
+        } else if (m_shopMode == ShopMode::Identify) {
+            const auto result = m_world.identify(cell, price);
+            done += result == game::World::Identified::Done ? 1 : 0;
+            noGold = result == game::World::Identified::NoGold;
+        } else {
+            const auto result = m_world.repair(cell, price);
+            done += result == game::World::Repaired::Done ? 1 : 0;
+            noGold = result == game::World::Repaired::NoGold;
+        }
+        if (noGold) {
+            const auto column = m_shopMode == ShopMode::Identify ? Column::Identify : Column::Repair;
+            m_message = merchantFilled(m_maps->merchantSays(Row::NoGold, column), {}, 0, 0, house->title,
+                                       characters[m_world.selected()].name);
+            m_messageSeconds = kTalkSeconds;
+            break;
+        }
+    }
+    if (done > 0) {
+        const auto* reaction = m_shopMode == ShopMode::Sell       ? "sold"
+                               : m_shopMode == ShopMode::Identify ? "shopIdentified"
+                                                                  : "shopRepaired";
+        reactSelected(rules::reactionNamed(m_portraits, reaction));
+    }
+}
+
 std::pair<const rules::CharacterItem*, std::size_t> InGame::bagItemPointed() const {
     const auto& characters = m_world.roster().characters;
     const auto pointed = m_shopView ? m_shopView->cellAt(m_pointer) : std::nullopt;
@@ -6307,6 +6408,10 @@ std::pair<const rules::CharacterItem*, std::size_t> InGame::bagItemPointed() con
 void InGame::pick(const Choice& choice) {
     if (choice.enter) {
         (void)m_world.goThrough();
+        return;
+    }
+    if (choice.shopAll) {
+        shopAll();
         return;
     }
     if (choice.shop != ShopMode::None) {
@@ -6734,7 +6839,8 @@ bool InGame::handleEvent(const platform::Event& event) {
         if (clickParty()) {
             return true;
         }
-        if (m_shopMode != ShopMode::None && hit.kind != HouseHit::Kind::Exit) {
+        if (m_shopMode != ShopMode::None && hit.kind != HouseHit::Kind::Exit &&
+            hit.kind != HouseHit::Kind::Choice) {
             shopClick();
             return true;
         }
