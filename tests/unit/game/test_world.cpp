@@ -3474,8 +3474,9 @@ const mm6r::rules::Ruleset& mm6Ruleset() {
 }
 
 // dobjlist.bin with an arrow (500), a fire missile (520) and its burst
-// (521), and a meteor (1080, that falls) and its burst (1081), as the
-// original has them.
+// (521), a meteor (1080, that falls) and its burst (1081), and Ice Blast
+// (3090), its pieces (3092) and their burst (3091), as the original has
+// them.
 mm6r::data::ObjectList missileKinds() {
     struct Kind {
         std::uint16_t id;
@@ -3483,8 +3484,9 @@ mm6r::data::ObjectList missileKinds() {
         std::uint16_t speed;
         std::uint16_t flags = 0x20; // does not fall
     };
-    constexpr std::array kKinds{Kind{500, 768, 6000}, Kind{520, 768, 6000},        Kind{521, 96, 0},
-                                Kind{800, 48, 0},     Kind{1080, 768, 1000, 0x50}, Kind{1081, 48, 0}};
+    constexpr std::array kKinds{Kind{500, 768, 6000},  Kind{520, 768, 6000},        Kind{521, 96, 0},
+                                Kind{800, 48, 0},      Kind{1080, 768, 1000, 0x50}, Kind{1081, 48, 0},
+                                Kind{3090, 768, 1000}, Kind{3091, 48, 0},           Kind{3092, 768, 1000}};
     std::vector<std::byte> bytes(4 + (kKinds.size() * 52));
     bytes[0] = static_cast<std::byte>(kKinds.size());
     const auto put16 = [&bytes](std::size_t at, std::uint16_t value) {
@@ -4117,6 +4119,54 @@ TEST_CASE("World lets the party cast a missile that strikes a monster as a spell
     CHECK(blows[0].blow.damage == 4);
     CHECK(seen == 10); // the monster's hit points as it was struck
     CHECK(w.world.monsters()[0].hitPoints == 6);
+}
+
+TEST_CASE("World shatters Ice Blast where it strikes into seven pieces round it, level, as the exe") {
+    const auto& rules = mm6Ruleset();
+    WanderingWorld w({2000, 0, 0}, 0);
+    w.world.placeParty({.position = {0.0f, 0.0f, 0.0f}});
+    REQUIRE(w.world.castMissile(3090, 0, Vec3(1.0f, 0.0f, 0.0f), 0.5f,
+                                {.attack = 0,
+                                 .damage = [](const mm6r::rules::Random&, int) { return 4; },
+                                 .missesWithCondition = false,
+                                 .rollsHit = false,
+                                 .resistance = std::nullopt},
+                                rules.combat, rules.characters, kMovement));
+    std::vector<World::ShotBlow> blows;
+    for (int i = 0; i < 512 && std::ranges::none_of(
+                                   w.world.missiles(), [](const auto& m) { return m.kind == 3092; });
+         ++i) {
+        REQUIRE(w.world.step({}, kMovement, 1.0f / 128.0f).ok());
+        for (const auto& blow : w.world.takeShotBlows()) {
+            blows.push_back(blow);
+        }
+    }
+    CHECK(blows.empty()); // the blast itself strikes nothing
+    std::vector<float> ways;
+    for (const auto& m : w.world.missiles()) {
+        CHECK(m.kind != 3090);
+        if (m.kind == 3092) {
+            CHECK(m.velocity.z == doctest::Approx(0.0f));
+            CHECK(glm::length(m.velocity) == doctest::Approx(1000.0f));
+            CHECK(m.shot != nullptr);
+            ways.push_back(std::atan2(m.velocity.y, m.velocity.x));
+        }
+    }
+    REQUIRE(ways.size() == 7);
+    // From 45 degrees round from the way it flew (east), every 45: none ahead.
+    for (std::size_t i = 0; i < ways.size(); ++i) {
+        const float expected = std::numbers::pi_v<float> / 4.0f * static_cast<float>(i + 1);
+        CHECK(std::cos(ways[i]) == doctest::Approx(std::cos(expected)).epsilon(0.01));
+        CHECK(std::sin(ways[i]) == doctest::Approx(std::sin(expected)).epsilon(0.01));
+    }
+    // The pieces begin in the monster struck: they strike it.
+    for (int i = 0; i < 8; ++i) {
+        REQUIRE(w.world.step({}, kMovement, 1.0f / 128.0f).ok());
+        for (const auto& blow : w.world.takeShotBlows()) {
+            blows.push_back(blow);
+        }
+    }
+    CHECK_FALSE(blows.empty());
 }
 
 TEST_CASE("World lets the party cast a missile that bursts on the monster it meets (Fireball)") {

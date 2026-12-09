@@ -486,6 +486,9 @@ public:
         // (takePartyBursts; read from the exe).
         float partyRadius = 0.0f;
         int harmKind = 0;
+        // The sound where its missile strikes, a target or a wall (read from
+        // the exe: the spell's own sound + 1); 0 none.
+        std::uint32_t hitSound = 0;
         // A spell laid on the monster struck, taking hold by
         // rules::spellHolds against the strike's resistance (read from the
         // exe): in `slot` of its nine for `ticks`, at `power` and `mastery`.

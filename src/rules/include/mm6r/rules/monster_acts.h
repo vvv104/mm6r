@@ -73,7 +73,10 @@ namespace mm6r::rules {
 // `spellWords`, and those that fly the object of `spellObjects`. A missile
 // leaves its monster at `attackHeight` of its height, a spell at
 // `spellHeight`. Struck, an object becomes the next one (its id + 1) if
-// there is one, or that of `bursts`; else it is gone. A missile, the
+// there is one, or that of `bursts`; else it is gone. One of `shatters`
+// struck strikes nothing and is gone into `pieces` of `into` at `speed`,
+// level, the first `turn` (radians) round from the way it flew, each the
+// next `turn` on (read from the exe: Ice Blast). A missile, the
 // monsters' or the party's, farther than `reach` from the party is gone
 // (the user's choice: the exe does so in its turn-based mode alone).
 struct MissileRules {
@@ -90,6 +93,13 @@ struct MissileRules {
     float attackHeight = 0.0f;
     float spellHeight = 0.0f;
     std::map<std::uint16_t, std::uint16_t> bursts;
+    struct Shatter {
+        std::uint16_t into = 0;
+        int pieces = 0;
+        float turn = 0.0f;
+        float speed = 0.0f;
+    };
+    std::map<std::uint16_t, Shatter> shatters;
     float reach = 0.0f;
 };
 

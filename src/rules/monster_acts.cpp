@@ -64,6 +64,34 @@ Result<MissileRules> parseMissiles(const nlohmann::json& json) {
     }
     out.spellObjects.insert(spellObjects.begin(), spellObjects.end());
     out.bursts.insert(bursts.begin(), bursts.end());
+    // "shatters": {"<object>": {"into", "pieces", "turn", "turnUnits", "speed"}}.
+    if (const auto shatters = json.find("shatters"); shatters != json.end()) {
+        if (!shatters->is_object()) {
+            return makeError("shatters is an object", "missiles");
+        }
+        for (const auto& [key, shatter] : shatters->items()) {
+            std::uint16_t object = 0;
+            const auto* end = key.data() + key.size();
+            const auto number = [&shatter](const char* name) {
+                const auto found = shatter.find(name);
+                return found != shatter.end() && found->is_number() ? found->get<double>() : 0.0;
+            };
+            if (std::from_chars(key.data(), end, object).ptr != end || !shatter.is_object() ||
+                number("into") <= 0.0 || number("pieces") <= 0.0 || number("turnUnits") <= 0.0 ||
+                number("speed") <= 0.0) {
+                return makeError(
+                    "each shatter: an object's number with into, pieces, turn, turnUnits and speed",
+                    "missiles");
+            }
+            constexpr double kTurn = 6.283185307179586;
+            out.shatters.emplace(object,
+                                 MissileRules::Shatter{
+                                     .into = static_cast<std::uint16_t>(number("into")),
+                                     .pieces = static_cast<int>(number("pieces")),
+                                     .turn = static_cast<float>(number("turn") * kTurn / number("turnUnits")),
+                                     .speed = static_cast<float>(number("speed"))});
+        }
+    }
     for (const auto& swap : *swaps) {
         const auto kinds = swap.find("kinds");
         const auto from = swap.find("from");

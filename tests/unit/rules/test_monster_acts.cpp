@@ -20,7 +20,8 @@ std::string actsWith(const std::string& extra) {
         "faceSpread": 256, "missiles": {"first": {"ARROW": 500, "POIS": 550},
         "second": {"FIREAR": 510, "POISON": 550}, "swaps": [{"kinds": [148, 149], "from": 560, "to": 590}],
         "spellWords": {"FIRE": 4}, "spellObjects": {"4": 1030}, "attackHeight": 0.75, "spellHeight": 0.5,
-        "bursts": {"590": 561}, "reach": 5120})" +
+        "bursts": {"590": 561}, "reach": 5120,
+        "shatters": {"3090": {"into": 3092, "pieces": 7, "turn": 256, "turnUnits": 2048, "speed": 1000}}})" +
            extra + "}}";
 }
 
@@ -67,6 +68,11 @@ TEST_CASE("parseMonsterActs reads how monsters act and move") {
     CHECK(r.missiles.spellObjects.at(4) == 1030);
     CHECK(r.missiles.attackHeight == doctest::Approx(0.75f));
     CHECK(r.missiles.bursts.at(590) == 561);
+    REQUIRE(r.missiles.shatters.contains(3090));
+    CHECK(r.missiles.shatters.at(3090).into == 3092);
+    CHECK(r.missiles.shatters.at(3090).pieces == 7);
+    CHECK(r.missiles.shatters.at(3090).turn == doctest::Approx(3.14159265f / 4.0f));
+    CHECK(r.missiles.shatters.at(3090).speed == doctest::Approx(1000.0f));
     CHECK(r.missiles.reach == doctest::Approx(5120.0f));
 
     const auto none = parseMonsterActs("{}", "test");
