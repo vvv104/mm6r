@@ -16,6 +16,7 @@
 #include "mm6r/rules/item_generation.h"
 #include "mm6r/rules/journeys.h"
 #include "mm6r/rules/monster_acts.h"
+#include "mm6r/rules/monster_blows.h"
 #include "mm6r/rules/monster_card.h"
 #include "mm6r/rules/movement.h"
 #include "mm6r/rules/new_game.h"
@@ -67,6 +68,7 @@ struct Ruleset {
     TurnRules turns;
     SoundRules sounds;
     CombatRules combat;
+    MonsterBlowRules monsterBlows;
     CastingRules casting;
     ObjectRules objects;
     TavernRules tavern;

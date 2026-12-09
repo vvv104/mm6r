@@ -167,6 +167,11 @@ Result<Ruleset> loadRuleset(const std::filesystem::path& dir, std::string_view p
         return combat.error();
     }
     rules.combat = std::move(combat).value();
+    auto monsterBlows = parseMonsterBlowRules(text.value(), source);
+    if (!monsterBlows) {
+        return monsterBlows.error();
+    }
+    rules.monsterBlows = std::move(monsterBlows).value();
     auto casting = parseCasting(text.value(), source, rules.characters);
     if (!casting) {
         return casting.error();

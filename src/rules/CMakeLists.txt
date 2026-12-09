@@ -33,6 +33,7 @@ mm6r_add_module(rules
         turns.cpp
         sounds.cpp
         combat.cpp
+        monster_blows.cpp
         monster_acts.cpp
         spawn.cpp
         treasure_gold.cpp
