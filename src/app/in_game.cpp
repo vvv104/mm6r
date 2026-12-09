@@ -4123,6 +4123,9 @@ bool InGame::castSpell(int spell, std::optional<std::size_t> target) {
     // One cast on an item waits for it to be picked in a bag of the
     // character window, opened at the caster's (read from the exe).
     const auto itemOn = std::exchange(m_itemOn, std::nullopt);
+    // A spell on an item that fails (broken, too cheap or refused): its own
+    // sound and the caster's reaction, not those of a cast (read from the exe).
+    bool failedOnItem = false;
     if (m_casting.itemPicks.contains(spell) && !itemOn) {
         m_pick = Pick{.spell = spell, .caster = selected, .item = true};
         m_character = selected;
@@ -4353,6 +4356,7 @@ bool InGame::castSpell(int spell, std::optional<std::size_t> target) {
                     m_maps->text().at(static_cast<std::size_t>(m_casting.gildings.at(spell).text)));
                 m_messageSeconds = kMessageSeconds;
                 playSound(rules::namedSound(m_soundRules, "spellFailed"));
+                failedOnItem = true;
             }
         }
     } else if (m_casting.enchanting && spell == m_casting.enchanting->spell && itemOn &&
@@ -4380,6 +4384,7 @@ bool InGame::castSpell(int spell, std::optional<std::size_t> target) {
                 m_message = std::string(m_maps->text().at(text));
                 m_messageSeconds = kMessageSeconds;
                 playSound(rules::namedSound(m_soundRules, "spellFailed"));
+                failedOnItem = true;
             }
         }
     } else if (m_casting.interventions.contains(spell)) {
@@ -4480,8 +4485,12 @@ bool InGame::castSpell(int spell, std::optional<std::size_t> target) {
                  static_cast<int>(
                      static_cast<float>(std::max(0, rules::spellRecovery(m_casting, spell, power) - hasted)) *
                      m_combat.recoveryScale));
-    react(selected, rules::reactionNamed(m_portraits, "castSpell"));
-    playSound(rules::spellSound(m_casting, m_shops.guilds, spell));
+    if (failedOnItem) {
+        react(selected, rules::reactionNamed(m_portraits, "itemSpellFailed"));
+    } else {
+        react(selected, rules::reactionNamed(m_portraits, "castSpell"));
+        playSound(rules::spellSound(m_casting, m_shops.guilds, spell));
+    }
     afterAction();
     return true;
 }
