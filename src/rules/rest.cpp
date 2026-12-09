@@ -200,6 +200,7 @@ int minutesToDawn(const RestRules& rules, int hour, int minute) {
 void restHeal(const RestRules& rules, Character& character,
               const std::function<std::pair<int, int>(const Character&)>& fullPoints) {
     clearBonuses(character);
+    character.buffs = {};
     if (anySet(character, rules.noHeal)) {
         return;
     }

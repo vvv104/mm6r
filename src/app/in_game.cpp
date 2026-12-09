@@ -2902,6 +2902,10 @@ void InGame::openRest() {
 }
 
 void InGame::healCharacter(rules::Character& character) {
+    // The spells on the party go with those on each character, however long
+    // they would last (read from the exe: a room in a tavern, Rest & Heal
+    // and a journey alike).
+    m_world.roster().buffs = {};
     rules::restHeal(m_restRules, character, [this](const rules::Character& healed) {
         const auto effects = rules::collectEffects(m_characterRules, m_maps->items(), healed,
                                                    m_world.clock().date().year, partyBonuses());

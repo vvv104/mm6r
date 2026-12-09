@@ -90,7 +90,8 @@ struct RestRules {
 // of the next day from dawnHour o'clock on.
 [[nodiscard]] int minutesToDawn(const RestRules& rules, int hour, int minute);
 
-// Rest & Heal on `character`: its bonuses go; unless it is in `noHeal`, it
+// Rest & Heal on `character`: its bonuses and the spells on it go, however
+// long they would last (read from the exe); unless it is in `noHeal`, it
 // loses `clears` and gets its full hit and spell points — `fullPoints` of it
 // then — divided as `divisors` say.
 void restHeal(const RestRules& rules, Character& character,

@@ -2,6 +2,7 @@
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <filesystem>
@@ -10,6 +11,7 @@
 #include <utility>
 #include <vector>
 
+using mm6r::rules::Buff;
 using mm6r::rules::Character;
 using mm6r::rules::RestRules;
 
@@ -121,6 +123,22 @@ TEST_CASE("rest: poisons and diseases divide the points; the dead are not healed
     CHECK(dead.hitPoints == 0);
     CHECK(dead.conditions.at(kWeak) == 1);
     CHECK(dead.statisticBonuses.at(0) == 0); // the bonuses go all the same
+}
+
+TEST_CASE("rest: the heal takes every spell off the character, however long it would last, dead too") {
+    const auto rules = mm6Rest();
+    Character c;
+    c.buffs.at(0) = Buff{.expires = 1'000'000'000, .power = 5, .mastery = 3, .caster = 1};
+    c.buffs.at(15).expires = 7;
+    restHeal(rules, c, full);
+    CHECK(std::ranges::none_of(c.buffs, [](const Buff& buff) { return buff.active(); }));
+    CHECK(c.buffs.at(0).power == 0);
+
+    Character dead;
+    dead.conditions.at(kDead) = 1;
+    dead.buffs.at(3).expires = 1'000'000'000;
+    restHeal(rules, dead, full);
+    CHECK_FALSE(dead.buffs.at(3).active());
 }
 
 TEST_CASE("rest: days without rest weaken, eat food, then harm") {
