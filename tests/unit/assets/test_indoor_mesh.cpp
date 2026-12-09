@@ -366,3 +366,18 @@ TEST_CASE("buildIndoorMesh draws an edge point as a corner, the face a fan about
     }
     CHECK(edge);
 }
+
+TEST_CASE("buildIndoorMesh takes edge points found before, as it would find them") {
+    const auto map = junctionMap();
+    const auto positions = positionsOf(map);
+    const auto found = mm6r::assets::edgePoints(map, positions, nullptr);
+    const auto fresh = buildIndoorMesh(map, positions, sizes);
+    const auto again = buildIndoorMesh(map, positions, sizes, nullptr, {}, nullptr, &found);
+    CHECK(again.faces.size() == fresh.faces.size());
+    CHECK(again.faces[0].count == fresh.faces[0].count);
+    REQUIRE(again.edgePoints.size() == found.size());
+    CHECK(again.edgePoints[0].size() == 1);
+    // Points of another map's size are found anew.
+    const std::vector<std::vector<mm6r::assets::EdgePoint>> wrong(1);
+    CHECK(buildIndoorMesh(map, positions, sizes, nullptr, {}, nullptr, &wrong).faces[0].count == 6);
+}

@@ -131,10 +131,14 @@ struct TextureShift {
 // The same mesh with the map's vertices at `positions` (one per vertex of
 // `map`; doors where game::Doors has them), the faces in `planar` mapped by
 // their plane; the doors of `doors` (may be null) left out of the edge points.
+// `known` (may be null): the edge points found before (`WorldMesh::edgePoints`
+// of a mesh of the same map), taken as they are, since neither the doors nor
+// the textures change them; found anew if not one a face.
 WorldMesh buildIndoorMesh(const data::BlvMap& map, std::span<const Vec3> positions,
                           const TextureSizeLookup& textureSize,
                           const data::TextureFrameTable* animations = nullptr,
-                          std::span<const TextureShift> planar = {}, const data::DlvMap* doors = nullptr);
+                          std::span<const TextureShift> planar = {}, const data::DlvMap* doors = nullptr,
+                          const std::vector<std::vector<EdgePoint>>* known = nullptr);
 
 // Moves the corners of `faces` of `mesh`, built by buildIndoorMesh from
 // `map`, to `positions`, mapping their textures as buildIndoorMesh does with

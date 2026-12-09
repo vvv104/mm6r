@@ -3,6 +3,7 @@
 #include "mm6r/assets/outdoor_lighting.h"
 #include "mm6r/assets/outdoor_mesh.h"
 #include "mm6r/assets/texture_flow.h"
+#include "mm6r/data/dlv.h"
 #include "mm6r/data/odm.h"
 #include "mm6r/render/portal_visibility.h"
 
@@ -213,16 +214,17 @@ std::unique_ptr<MapViewLoad> MapViewLoad::indoor(const assets::AssetCatalog& cat
         &catalog.textureFrames());
     const auto textures = load->addTextures(meshTextures(named));
     auto* cache = &load->m_textures->cache;
-    load->m_work.add(meshWeight(named), [view, cache, &map, &catalog] {
+    // The edge points found once (the most of a build).
+    load->m_work.add(meshWeight(named), [view, cache, &map, &catalog, points = named.edgePoints] {
         auto* sizes = &view->m_textureSizes;
         view->m_mesh = assets::buildIndoorMesh(
-            map.geometry, &map.state,
+            map.geometry, data::startingVertexPositions(map.geometry, &map.state),
             [sizes, cache](std::string_view texture) {
                 const auto size = cache->size(texture);
                 sizes->insert_or_assign(std::string(texture), size);
                 return size;
             },
-            &catalog.textureFrames());
+            &catalog.textureFrames(), {}, &map.state, &points);
         return core::Result<void>{};
     });
     load->m_work.add(textures, [view, cache] {
@@ -304,10 +306,15 @@ void MapView::refreshIndoor(const data::IndoorMapFiles& map, std::span<const Vec
     if (!m_indoor) {
         return;
     }
+    // The edge points stay while the same faces are drawn: a texture or a
+    // door changes none of them (the most of a rebuild, 08).
+    const auto drawn = [](const data::BlvFace& face) { return !face.portal() && !face.invisible(); };
+    const bool same = m_indoor->faces.size() == map.geometry.faces.size() &&
+                      std::ranges::equal(m_indoor->faces, map.geometry.faces, {}, drawn, drawn);
     m_indoor = map.geometry;
     m_mesh = assets::buildIndoorMesh(
         *m_indoor, vertices, [this](std::string_view texture) { return sizeOf(texture); },
-        &m_catalog->textureFrames(), shifts, &map.state);
+        &m_catalog->textureFrames(), shifts, &map.state, same ? &m_mesh.edgePoints : nullptr);
     remakeScene();
     m_lights = assets::indoorLights(map.geometry);
     const auto decorationLights = assets::spriteLights(m_sprites);

@@ -7262,6 +7262,8 @@ core::Result<void> InGame::update(float seconds) {
     const auto& buffRules = m_characterRules.buffs;
     const auto flySlot = buffRules.slot("fly", true);
     const auto waterWalkSlot = buffRules.slot("waterWalk", true);
+    // The faces the doors moved in these steps, sent to the view once after.
+    std::vector<std::size_t> movedFaces;
     for (int i = 0; i < steps; ++i) {
         m_previous = m_world.party();
         auto motion = inside ? game::MotionInput{} : m_controls.motion();
@@ -7335,12 +7337,19 @@ core::Result<void> InGame::update(float seconds) {
             return {};
         }
         if (stepped.value().doorsMoved && m_world.doors() != nullptr) {
-            std::vector<assets::TextureShift> shifts;
-            for (const auto& moved : m_world.doors()->textureShifts()) {
-                shifts.push_back({.face = moved.face, .shift = moved.shift});
+            for (const auto face : m_world.doors()->movedFaces()) {
+                if (std::ranges::find(movedFaces, face) == movedFaces.end()) {
+                    movedFaces.push_back(face);
+                }
             }
-            m_view->moveFaces(m_world.doors()->vertices(), m_world.doors()->movedFaces(), shifts);
         }
+    }
+    if (!movedFaces.empty() && m_world.doors() != nullptr) {
+        std::vector<assets::TextureShift> shifts;
+        for (const auto& moved : m_world.doors()->textureShifts()) {
+            shifts.push_back({.face = moved.face, .shift = moved.shift});
+        }
+        m_view->moveFaces(m_world.doors()->vertices(), movedFaces, shifts);
     }
     timed.reset();
     mark("steps");

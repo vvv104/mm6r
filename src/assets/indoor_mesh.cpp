@@ -260,9 +260,11 @@ WorldMesh buildIndoorMesh(const data::BlvMap& map, const data::DlvMap* state,
 
 WorldMesh buildIndoorMesh(const data::BlvMap& map, std::span<const Vec3> positions,
                           const TextureSizeLookup& textureSize, const data::TextureFrameTable* animations,
-                          std::span<const TextureShift> planar, const data::DlvMap* doors) {
+                          std::span<const TextureShift> planar, const data::DlvMap* doors,
+                          const std::vector<std::vector<EdgePoint>>* known) {
     MeshBuilder builder(textureSize);
-    auto points = edgePoints(map, positions, doors);
+    auto points =
+        known != nullptr && known->size() == map.faces.size() ? *known : edgePoints(map, positions, doors);
     std::vector<std::optional<Vec3>> shiftOf(map.faces.size());
     for (const auto& entry : planar) {
         if (entry.face < shiftOf.size()) {
