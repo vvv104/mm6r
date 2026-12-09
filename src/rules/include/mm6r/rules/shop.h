@@ -11,6 +11,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace mm6r::data {
@@ -35,8 +36,10 @@ struct ShopRow {
 
 // A kind of shop, by the type of its house in 2DEvents.txt ("Weapon Shop"),
 // the `shops` of a rules file (08): the picture of its shelf (icons.lod),
-// how many goods it has, the equip stats of what it buys (none: anything)
-// and whether it pays as a general store; the rows of its shelf, if its
+// how many goods it has, what it buys by the equip stats or the skill
+// groups of ITEMS.TXT (none of either: anything), the item numbers no shop
+// takes (`shops.refused`: from, to, or from on with no `to`; read from the
+// exe) and whether it pays as a general store; the rows of its shelf, if its
 // goods have places of their own (as many goods as the rows hold); whether
 // it identifies and repairs what it buys and has Special goods (read from
 // the exe: weapon, armor and magic shops do, a general store does not).
@@ -45,6 +48,8 @@ struct ShopKind {
     std::string shelf;
     std::size_t goods = 0;
     std::vector<std::string> buys;
+    std::vector<std::string> buysSkills;
+    std::vector<std::pair<std::int32_t, std::int32_t>> refused;
     bool general = false;
     std::vector<ShopRow> rows;
     bool identifies = false;

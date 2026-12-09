@@ -539,15 +539,16 @@
     "journeys": {"Stables": 25, "Boats": 24, "free": [59]}
   },
   "shops": {
+    "refused": [{"from": 430, "to": 435}, {"from": 446}],
     "kinds": [
       {"type": "Weapon Shop", "shelf": "WEPNTABL", "goods": 6, "identifies": true, "repairs": true, "special": true,
-       "buys": ["Weapon", "Weapon2", "Weapon1or2", "Missile", "WeaponW"]},
+       "buys": ["Weapon", "Weapon2", "Weapon1or2", "Missile"]},
       {"type": "Armor Shop", "shelf": "ARMORY", "goods": 8, "identifies": true, "repairs": true, "special": true,
        "buys": ["Armor", "Shield", "Helm", "Belt", "Cloak", "Gauntlets", "Boots"],
        "rows": [{"goods": 4, "equip": ["Armor", "Shield"], "hangFrom": 118, "x": [84, 187, 291, 399]},
                 {"goods": 4, "equip": ["Helm", "Gauntlets"], "standOn": 90, "x": [77, 186, 290, 394]}]},
       {"type": "Magic Shop", "shelf": "MAGSHELF", "goods": 12, "identifies": true, "repairs": true, "special": true,
-       "buys": ["Ring", "Amulet", "Bottle", "Herb", "Sscroll", "Book", "WeaponW"]},
+       "buysSkills": ["Misc"]},
       {"type": "General Store", "shelf": "GENSHELF", "goods": 6, "general": true}
     ],
     "itemKinds": {

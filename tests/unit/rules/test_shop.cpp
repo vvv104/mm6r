@@ -75,6 +75,54 @@ TEST_CASE("shops: the kinds of shops and what they buy") {
     CHECK_FALSE(general->special);
 }
 
+TEST_CASE("shops: what each kind buys, as the exe tells") {
+    const auto rules = mm6Shops();
+    const auto items = mm6r::data::ItemTable::parse(
+        mm6r::data::TabTable::parse("Item #\tPic\tName\tValue\tEquip Stat\tSkill Group\tMod1\tMod2\r\n"
+                                    "1\ta\tBlade\t50\tWeapon\tSword\t3d3\t0\r\n"
+                                    "2\tb\tPike\t30\tWeapon1or2\tSpear\t2d6\t0\r\n"
+                                    "3\tc\tMaul\t30\tWeapon2\tAxe\t2d6\t0\r\n"
+                                    "4\td\tBow\t30\tMissile\tBow\t2d6\t0\r\n"
+                                    "5\te\tWand\t1000\tWeaponW\tMisc\t0\t0\r\n"
+                                    "6\tf\tHelm\t100\tHelm\tMisc\t2\t0\r\n"
+                                    "7\tg\tMail\t400\tArmor\tChain\t8\t0\r\n"
+                                    "8\th\tRing\t500\tRing\tMisc\t0\t0\r\n"
+                                    "430\ti\tPouch\t0\tN / A\tMisc\t0\t0\r\n"
+                                    "435\tj\tHorn\t0\tN / A\tMisc\t0\t0\r\n"
+                                    "436\tk\tGem\t500\tN / A\tMisc\t0\t0\r\n"
+                                    "445\tl\tGem\t500\tN / A\tMisc\t0\t0\r\n"
+                                    "446\tm\tEye\t0\tN / A\tMisc\t0\t0\r\n",
+                                    "ITEMS.TXT")
+            .value());
+    const auto* weapons = rules.kindOf("Weapon Shop");
+    const auto* armor = rules.kindOf("Armor Shop");
+    const auto* magic = rules.kindOf("Magic Shop");
+    const auto* general = rules.kindOf("General Store");
+    REQUIRE((weapons != nullptr && armor != nullptr && magic != nullptr && general != nullptr));
+    const auto buys = [&](const mm6r::rules::ShopKind* kind, std::uint32_t number) {
+        return shopBuys(*kind, *items.find(number));
+    };
+    // Weapon shops: Weapon, Weapon1or2, Weapon2 and Missile; not wands.
+    CHECK((buys(weapons, 1) && buys(weapons, 2) && buys(weapons, 3) && buys(weapons, 4)));
+    CHECK_FALSE(buys(weapons, 5));
+    CHECK_FALSE(buys(weapons, 6));
+    // Armor shops: armor to boots.
+    CHECK((buys(armor, 6) && buys(armor, 7)));
+    CHECK_FALSE(buys(armor, 1));
+    CHECK_FALSE(buys(armor, 8));
+    // Magic shops: all of skill group Misc, wands and helms too.
+    CHECK((buys(magic, 5) && buys(magic, 6) && buys(magic, 8) && buys(magic, 436)));
+    CHECK_FALSE(buys(magic, 1));
+    CHECK_FALSE(buys(magic, 7));
+    // General stores: anything; but none takes 430 to 435 or past 445.
+    CHECK((buys(general, 1) && buys(general, 436) && buys(general, 445)));
+    for (const auto* kind : {weapons, armor, magic, general}) {
+        CHECK_FALSE(buys(kind, 430));
+        CHECK_FALSE(buys(kind, 435));
+        CHECK_FALSE(buys(kind, 446));
+    }
+}
+
 TEST_CASE(
     "shops: Sell All takes what is known, whole and no artifact; Identify All and Repair All their own") {
     using mm6r::rules::ShopAll;

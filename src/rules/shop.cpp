@@ -7,7 +7,9 @@
 #include <algorithm>
 #include <charconv>
 #include <cmath>
+#include <cstdint>
 #include <format>
+#include <limits>
 #include <string>
 #include <system_error>
 
@@ -141,7 +143,14 @@ std::vector<CharacterItem> guildStock(const GuildRules& rules, const GuildKind& 
 }
 
 bool shopBuys(const ShopKind& kind, const data::Item& item) {
-    return kind.buys.empty() || listed(kind.buys, item.equipStat);
+    const auto number = static_cast<std::int64_t>(item.number);
+    if (std::ranges::any_of(kind.refused, [&](const auto& range) {
+            return number >= range.first && number <= range.second;
+        })) {
+        return false;
+    }
+    return (kind.buys.empty() && kind.buysSkills.empty()) || listed(kind.buys, item.equipStat) ||
+           listed(kind.buysSkills, item.skillGroup);
 }
 
 bool takenByAll(ShopAll all, const ShopKind& kind, const data::Item& known, const CharacterItem& item,
@@ -223,6 +232,20 @@ Result<ShopRules> parseShopRules(std::string_view json, std::string_view source)
         return makeError("an object is required", at);
     }
     ShopRules rules;
+    std::vector<std::pair<std::int32_t, std::int32_t>> refused;
+    if (const auto ranges = shops->find("refused"); ranges != shops->end()) {
+        if (!ranges->is_array()) {
+            return makeError("an array is required", at + ".refused");
+        }
+        for (const auto& range : *ranges) {
+            if (!range.is_object() || !range.contains("from") || !range["from"].is_number_integer() ||
+                (range.contains("to") && !range["to"].is_number_integer())) {
+                return makeError("from, and to if any, are required as numbers", at + ".refused");
+            }
+            refused.emplace_back(range["from"].get<std::int32_t>(),
+                                 range.value("to", std::numeric_limits<std::int32_t>::max()));
+        }
+    }
     const auto kinds = shops->find("kinds");
     if (kinds == shops->end() || !kinds->is_array()) {
         return makeError("an array is required", at + ".kinds");
@@ -239,6 +262,10 @@ Result<ShopRules> parseShopRules(std::string_view json, std::string_view source)
         if (!buys) {
             return buys.error();
         }
+        auto buysSkills = strings(entry, "buysSkills", where);
+        if (!buysSkills) {
+            return buysSkills.error();
+        }
         auto rows = shelfRows(entry, where);
         if (!rows) {
             return rows.error();
@@ -254,6 +281,8 @@ Result<ShopRules> parseShopRules(std::string_view json, std::string_view source)
                                .shelf = entry["shelf"].get<std::string>(),
                                .goods = entry["goods"].get<std::size_t>(),
                                .buys = std::move(buys).value(),
+                               .buysSkills = std::move(buysSkills).value(),
+                               .refused = refused,
                                .general = entry.value("general", false),
                                .rows = std::move(rows).value(),
                                .identifies = entry.value("identifies", false),
