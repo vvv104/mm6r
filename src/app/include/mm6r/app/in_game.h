@@ -385,8 +385,8 @@ private:
     void shopClick();
     // Sell All, Identify All or Repair All in a shop's Sell, Identify or
     // Repair (the user's design, rules::takenByAll): the cells of the
-    // selected character's bag it takes, each with its price; doing it, each
-    // in turn till the gold runs out.
+    // selected character's bag it takes, each with its price; doing it, all or
+    // nothing (rules::paysForAll).
     [[nodiscard]] std::vector<std::pair<std::size_t, std::int64_t>> shopAllItems() const;
     void shopAll();
     // Selling in a shop: what would be sold (the item in the hand, else the one

@@ -144,10 +144,10 @@ enum class ShopAll : std::uint8_t { Sell, Identify, Repair };
 [[nodiscard]] bool takenByAll(ShopAll all, const ShopKind& kind, const data::Item& known,
                               const CharacterItem& item, const ArtifactRules& artifacts);
 
-// Whether the menu offers `all` for items of `total` gold to a party with
-// `gold` (the user's design): something to take, and Identify All and Repair
-// All only when the party pays for all of it.
-[[nodiscard]] bool offersAll(ShopAll all, std::int64_t total, std::int64_t gold) noexcept;
+// Whether `all` of items of `total` gold is done for a party with `gold`
+// (the user's design, all or nothing): Sell All always, Identify All and
+// Repair All only when the party pays for all of it.
+[[nodiscard]] bool paysForAll(ShopAll all, std::int64_t total, std::int64_t gold) noexcept;
 
 // Reads `shops` (`kinds`, `itemKinds`, `randomKinds`, `goods`, `guilds`)
 // from the text of a rules file. `source` names the file in errors.

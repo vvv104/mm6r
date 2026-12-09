@@ -4976,15 +4976,12 @@ std::vector<InGame::Choice> InGame::choices() const {
             }
         } else if (m_shopMode != ShopMode::Buy && m_shopMode != ShopMode::Special && m_characterWindow) {
             // Sell, Identify and Repair: doing it to all the bag at once, its
-            // whole price in brackets, if the party pays for it (the user's design).
+            // whole price in brackets (the user's design).
             std::int64_t total = 0;
             for (const auto& entry : shopAllItems()) {
                 total += entry.second;
             }
-            const auto all = m_shopMode == ShopMode::Sell       ? rules::ShopAll::Sell
-                             : m_shopMode == ShopMode::Identify ? rules::ShopAll::Identify
-                                                                : rules::ShopAll::Repair;
-            if (rules::offersAll(all, total, m_world.gold())) {
+            if (total > 0) {
                 const auto* key = m_shopMode == ShopMode::Sell       ? "house.sellAll"
                                   : m_shopMode == ShopMode::Identify ? "house.identifyAll"
                                                                      : "house.repairAll";
@@ -6376,9 +6373,24 @@ void InGame::shopAll() {
     if (house == nullptr || m_world.selected() >= characters.size()) {
         return;
     }
+    // All or nothing (the user's design): without the gold for all of it,
+    // "You don't have enough gold" (GLOBAL.TXT, as the temple says it).
+    const auto items = shopAllItems();
+    std::int64_t total = 0;
+    for (const auto& entry : items) {
+        total += entry.second;
+    }
+    const auto all = m_shopMode == ShopMode::Sell       ? rules::ShopAll::Sell
+                     : m_shopMode == ShopMode::Identify ? rules::ShopAll::Identify
+                                                        : rules::ShopAll::Repair;
+    if (!rules::paysForAll(all, total, m_world.gold())) {
+        m_message = std::string(m_maps->text().at(kNoGoldText));
+        m_messageSeconds = kTalkSeconds;
+        return;
+    }
     int done = 0;
     bool noGold = false;
-    for (const auto& [cell, price] : shopAllItems()) {
+    for (const auto& [cell, price] : items) {
         if (m_shopMode == ShopMode::Sell) {
             done += m_world.sell(cell, price) ? 1 : 0;
         } else if (m_shopMode == ShopMode::Identify) {

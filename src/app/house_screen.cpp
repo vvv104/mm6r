@@ -227,14 +227,14 @@ void HouseScreen::draw(render::Canvas& canvas, IVec2 viewport, const assets::Fon
         }
     }
     std::vector<std::string_view> texts;
-    if (content.boxOpen && !content.message.empty()) {
-        texts.emplace_back(content.message);
-    }
     if (!content.notice.empty()) {
         texts.emplace_back(content.notice);
     }
     for (const auto& choice : content.choices) {
         texts.emplace_back(choice);
+    }
+    if (content.boxOpen && !content.message.empty()) {
+        texts.emplace_back(content.message);
     }
     const auto tall = [&](float textSize, float gap) {
         float height = texts.empty() ? 0.0f : margin;
@@ -279,11 +279,6 @@ void HouseScreen::draw(render::Canvas& canvas, IVec2 viewport, const assets::Fon
     if (!texts.empty()) {
         y += margin;
     }
-    if (content.boxOpen && !content.message.empty()) {
-        y = drawLines(canvas, font, fontTexture, content.message, columnLeft, column, y, columnScale, kWhite,
-                      Side::Centre);
-        y += gap;
-    }
     if (!content.notice.empty()) {
         y = drawLines(canvas, font, fontTexture, content.notice, columnLeft, column, y, columnScale, kWhite,
                       Side::Centre);
@@ -297,6 +292,12 @@ void HouseScreen::draw(render::Canvas& canvas, IVec2 viewport, const assets::Fon
                            .size = {column, y - choiceTop},
                            .what = {.kind = HouseHit::Kind::Choice, .index = i}});
         y += gap;
+    }
+    // With a box open, what the merchant says under the choices, so that
+    // they stay where they are as it changes (the user's look).
+    if (content.boxOpen && !content.message.empty()) {
+        (void)drawLines(canvas, font, fontTexture, content.message, columnLeft, column, y, columnScale,
+                        kWhite, Side::Centre);
     }
 
     // The way out at the bottom right.

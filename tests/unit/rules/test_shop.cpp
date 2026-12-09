@@ -151,16 +151,14 @@ TEST_CASE(
     CHECK_FALSE(takenByAll(ShopAll::Sell, *weapons, *items.find(5), book, artifacts));
 }
 
-TEST_CASE("shops: Identify All and Repair All are offered only when the party pays for all") {
-    using mm6r::rules::offersAll;
+TEST_CASE("shops: Identify All and Repair All are done only when the party pays for all") {
+    using mm6r::rules::paysForAll;
     using mm6r::rules::ShopAll;
-    CHECK(offersAll(ShopAll::Repair, 199, 214));
-    CHECK(offersAll(ShopAll::Repair, 214, 214));
-    CHECK_FALSE(offersAll(ShopAll::Repair, 421, 214));
-    CHECK_FALSE(offersAll(ShopAll::Identify, 300, 214));
-    CHECK(offersAll(ShopAll::Sell, 421, 0));       // selling pays the party
-    CHECK_FALSE(offersAll(ShopAll::Sell, 0, 214)); // nothing to sell
-    CHECK_FALSE(offersAll(ShopAll::Repair, 0, 214));
+    CHECK(paysForAll(ShopAll::Repair, 199, 214));
+    CHECK(paysForAll(ShopAll::Repair, 214, 214));
+    CHECK_FALSE(paysForAll(ShopAll::Repair, 421, 214));
+    CHECK_FALSE(paysForAll(ShopAll::Identify, 300, 214));
+    CHECK(paysForAll(ShopAll::Sell, 421, 0)); // selling pays the party
 }
 
 TEST_CASE("shops: the goods of each house, read from the exe") {
