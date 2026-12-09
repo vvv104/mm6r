@@ -165,6 +165,10 @@ bool takenByAll(ShopAll all, const ShopKind& kind, const data::Item& known, cons
     return false;
 }
 
+bool offersAll(ShopAll all, std::int64_t total, std::int64_t gold) noexcept {
+    return total > 0 && (all == ShopAll::Sell || total <= gold);
+}
+
 namespace {
 
 // The `rows` of a kind of shop: goods, equip, the places' x and hangFrom or standOn.

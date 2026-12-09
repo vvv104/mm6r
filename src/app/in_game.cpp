@@ -4976,12 +4976,15 @@ std::vector<InGame::Choice> InGame::choices() const {
             }
         } else if (m_shopMode != ShopMode::Buy && m_shopMode != ShopMode::Special && m_characterWindow) {
             // Sell, Identify and Repair: doing it to all the bag at once, its
-            // whole price in brackets (the user's design).
-            if (const auto items = shopAllItems(); !items.empty()) {
-                std::int64_t total = 0;
-                for (const auto& entry : items) {
-                    total += entry.second;
-                }
+            // whole price in brackets, if the party pays for it (the user's design).
+            std::int64_t total = 0;
+            for (const auto& entry : shopAllItems()) {
+                total += entry.second;
+            }
+            const auto all = m_shopMode == ShopMode::Sell       ? rules::ShopAll::Sell
+                             : m_shopMode == ShopMode::Identify ? rules::ShopAll::Identify
+                                                                : rules::ShopAll::Repair;
+            if (rules::offersAll(all, total, m_world.gold())) {
                 const auto* key = m_shopMode == ShopMode::Sell       ? "house.sellAll"
                                   : m_shopMode == ShopMode::Identify ? "house.identifyAll"
                                                                      : "house.repairAll";
