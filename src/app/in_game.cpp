@@ -5605,6 +5605,70 @@ void InGame::passTurn() {
     }
 }
 
+void InGame::setMonsterBlows(const rules::MonsterBlowRules& blows) {
+    m_blowRules = blows;
+    m_world.setMonsterBlows(blows);
+}
+
+void InGame::takeMonsterBlows() {
+    const rules::Random roll = [this](std::size_t count) {
+        return std::uniform_int_distribution<std::size_t>(0, count - 1)(m_damageRandom);
+    };
+    auto& characters = m_world.roster().characters;
+    for (const auto& blow : m_world.takeMonsterBlows()) {
+        if (characters.empty()) {
+            continue;
+        }
+        const auto* kind = m_world.monsterKind(blow.monster);
+        if (kind == nullptr) {
+            continue;
+        }
+        // A burst on every one standing, else one able to act (read from the exe).
+        const auto struck = rules::monsterTargets(m_harm, characters, blow.everyone, roll);
+        const bool rolled = !blow.object || std::ranges::find(m_blowRules.rolledObjects, *blow.object) !=
+                                                m_blowRules.rolledObjects.end();
+        const int spell = blow.attack == rules::MonsterAttack::Spell
+                              ? game::monsterSpell(*kind, m_monsterActs.missiles)
+                              : 0;
+        for (const auto n : struck) {
+            auto& character = characters.at(n);
+            const auto effects = rules::collectEffects(m_characterRules, m_maps->items(), character,
+                                                       m_world.clock().date().year, partyBonuses());
+            // A cursed monster misses half the time; a blow and an arrow are
+            // rolled against the armor class (read from the exe).
+            if (rolled && m_world.spellOn(blow.monster, "curse") &&
+                std::cmp_less(roll(100), m_blowRules.cursedMissPercent)) {
+                continue;
+            }
+            if (rolled && !rules::monsterHits(m_blowRules, effects.armorClass, kind->level, roll)) {
+                continue;
+            }
+            if (!blow.object) {
+                // On metal armor not broken, or on the flesh (read from the exe).
+                const auto* armor = character.equipped(rules::EquipmentSlot::Armor);
+                const auto* worn = armor != nullptr && (armor->flags & rules::kBroken) == 0
+                                       ? m_maps->items().find(armor->number)
+                                       : nullptr;
+                playSound(rules::blowSound(m_blowRules, worn, roll));
+            }
+            const int damage = rules::monsterDamage(m_blowRules, *kind, blow.attack, spell, roll);
+            hurtBy(n, std::max(0, rules::monsterDamageKind(m_blowRules, *kind, blow.attack)), damage);
+            // In real time it is put off acting by the blow, less by its
+            // Endurance (read from the exe).
+            if (!m_world.turnBased() && !blow.everyone) {
+                const int endurance = m_characterRules.effectOf(
+                    effects.statistics.at(static_cast<std::size_t>(rules::Statistic::Endurance)));
+                character.recovery =
+                    std::max(character.recovery, rules::blowRecovery(m_blowRules, endurance));
+            }
+            if (!blow.everyone && damage != 0 && character.hitPoints >= 1 &&
+                character.hitPoints <= m_blowRules.lowHitPoints) {
+                react(n, rules::reactionNamed(m_portraits, "nearlyDead"));
+            }
+        }
+    }
+}
+
 void InGame::setMonsterActs(const rules::MonsterActRules& acts) {
     m_monsterActs = acts;
     m_world.setMonsterActs(
@@ -7494,6 +7558,7 @@ core::Result<void> InGame::update(float seconds) {
             hurtBy(n, burst.strike.harmKind, burst.strike.damage(roll, characters[n].hitPoints));
         }
     }
+    takeMonsterBlows();
     if (auto harmed = stepHarm(); !harmed) {
         return harmed.error();
     }

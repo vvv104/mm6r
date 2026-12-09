@@ -1,12 +1,16 @@
 #pragma once
 
 #include "mm6r/core/result.h"
+#include "mm6r/data/item_table.h"
 #include "mm6r/data/monster_table.h"
+#include "mm6r/rules/character.h"
+#include "mm6r/rules/harm.h"
 #include "mm6r/rules/random.h"
 
 #include <array>
 #include <cstdint>
 #include <map>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -52,6 +56,11 @@ struct MonsterBlowRules {
     // A blow falls when the party is within `reach` of the monster's middle
     // and seen from it, at the end of its attack.
     float reach = 0.0f;
+    // A monster's missile of these objects bursting within `areaReach` of
+    // the party hurts every character (one not dead, stoned or eradicated)
+    // with a roll of its own.
+    std::vector<std::uint16_t> areaObjects;
+    float areaReach = 0.0f;
 };
 
 [[nodiscard]] core::Result<MonsterBlowRules> parseMonsterBlowRules(std::string_view json,
@@ -75,5 +84,22 @@ enum class MonsterAttack : std::uint8_t { First, Second, Spell };
 // known.
 [[nodiscard]] int monsterDamageKind(const MonsterBlowRules& rules, const data::MonsterKind& kind,
                                     MonsterAttack attack);
+
+// Who a monster's blow reaches (read from the exe): with `everyone` (a
+// burst) each character not dead, stoned or eradicated; else one picked at
+// random of those none of HarmRules::out keeps from acting but sleep, or
+// the first when there is none.
+[[nodiscard]] std::vector<std::size_t> monsterTargets(const HarmRules& harm,
+                                                      std::span<const Character> characters, bool everyone,
+                                                      const Random& random);
+
+// The sound of a blow hand to hand on a character wearing `armor` (its kind
+// in ITEMS.TXT, not broken; null for none).
+[[nodiscard]] std::uint32_t blowSound(const MonsterBlowRules& rules, const data::Item* armor,
+                                      const Random& random);
+
+// The ticks a blow in real time puts off a character with `endurance` (the
+// effect of its Endurance) from acting.
+[[nodiscard]] int blowRecovery(const MonsterBlowRules& rules, int endurance);
 
 } // namespace mm6r::rules

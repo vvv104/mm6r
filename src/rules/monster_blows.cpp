@@ -53,11 +53,14 @@ Result<MonsterBlowRules> parseMonsterBlowRules(std::string_view json, std::strin
         !list("metalArmor", out.metalArmor) || !list("metalSounds", out.metalSounds) ||
         !list("fleshSounds", out.fleshSounds) || !number("recoveryBase", out.recoveryBase) ||
         !number("recoveryScale", out.recoveryScale) || !number("lowHitPoints", out.lowHitPoints) ||
-        !number("reach", out.reach) || kinds == entry->end() || !kinds->is_object() || out.spellSides < 1) {
-        return makeError("hitBase, hitLevelTimes, hitAbove, cursedMissPercent, kinds, spellSides (1 and up), "
-                         "oneDieSpells, spellKind, rolledObjects, metalArmor, metalSounds, fleshSounds, "
-                         "recoveryBase, recoveryScale, lowHitPoints and reach are required",
-                         where);
+        !number("reach", out.reach) || !list("areaObjects", out.areaObjects) ||
+        !number("areaReach", out.areaReach) || kinds == entry->end() || !kinds->is_object() ||
+        out.spellSides < 1) {
+        return makeError(
+            "hitBase, hitLevelTimes, hitAbove, cursedMissPercent, kinds, spellSides (1 and up), "
+            "oneDieSpells, spellKind, rolledObjects, metalArmor, metalSounds, fleshSounds, "
+            "recoveryBase, recoveryScale, lowHitPoints, reach, areaObjects and areaReach are required",
+            where);
     }
     for (const auto& [word, kind] : kinds->items()) {
         if (!kind.is_number_integer()) {
@@ -118,6 +121,43 @@ int monsterDamageKind(const MonsterBlowRules& rules, const data::MonsterKind& ki
         }
     }
     return found;
+}
+
+std::vector<std::size_t> monsterTargets(const HarmRules& harm, std::span<const Character> characters,
+                                        bool everyone, const Random& random) {
+    const auto has = [](const Character& character, std::size_t condition) {
+        return condition < character.conditions.size() && character.conditions.at(condition) != 0;
+    };
+    std::vector<std::size_t> out;
+    for (std::size_t n = 0; n < characters.size(); ++n) {
+        const auto& one = characters[n];
+        const bool gone = has(one, harm.dead) || has(one, harm.stoned) || has(one, harm.eradicated);
+        const bool kept = std::ranges::any_of(
+            harm.out, [&](std::size_t condition) { return condition != harm.asleep && has(one, condition); });
+        if (everyone ? !gone : !kept) {
+            out.push_back(n);
+        }
+    }
+    if (everyone || characters.empty()) {
+        return out;
+    }
+    return {out.empty() ? 0 : out.at(random(out.size()))};
+}
+
+std::uint32_t blowSound(const MonsterBlowRules& rules, const data::Item* armor, const Random& random) {
+    const bool metal =
+        armor != nullptr && std::ranges::any_of(rules.metalArmor, [&](const std::string& skill) {
+            return std::ranges::equal(armor->skillGroup, skill, [](unsigned char a, unsigned char b) {
+                return std::tolower(a) == std::tolower(b);
+            });
+        });
+    const auto& sounds = metal ? rules.metalSounds : rules.fleshSounds;
+    return sounds.empty() ? 0 : sounds.at(random(sounds.size()));
+}
+
+int blowRecovery(const MonsterBlowRules& rules, int endurance) {
+    return std::max(
+        0, static_cast<int>(static_cast<float>(rules.recoveryBase - endurance) * rules.recoveryScale));
 }
 
 } // namespace mm6r::rules

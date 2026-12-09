@@ -1272,6 +1272,11 @@ bool World::spellOn(std::size_t index, std::string_view spell) const {
            (*here)[index].spells.at(slot->second).expires > static_cast<std::int64_t>(m_clock.ticks());
 }
 
+const data::MonsterKind* World::monsterKind(std::size_t index) const {
+    const auto* here = monstersHere();
+    return here != nullptr && index < here->size() ? kindOf((*here)[index]) : nullptr;
+}
+
 bool World::undead(std::size_t index) const {
     const auto* here = monstersHere();
     return here != nullptr && index < here->size() &&
@@ -1602,6 +1607,21 @@ void World::actMonsters(const rules::Movement& movement, float seconds) {
             act.state == MonsterState::Casting) {
             launch(i, act.state, movement);
         }
+        // Its blow falls as its attack ends, of an attack chosen anew, on the
+        // party seen within its reach (read from the exe).
+        if (act.state == MonsterState::MeleeAttack && act.ticks >= act.length && m_blowRules) {
+            const auto landed = chooseAttack(spellOn(i, "feeblemind") ? 0 : kind->spellPercent,
+                                             kind->secondAttackPercent, random);
+            const Vec3 middle = at + Vec3(0.0f, 0.0f, static_cast<float>(monster.height) / 2.0f);
+            const Vec3 eye = party + Vec3(0.0f, 0.0f, movement.eyeHeight);
+            if (glm::length(eye - middle) < m_blowRules->reach && m_collider.clear(middle, eye)) {
+                m_monsterBlows.push_back({.monster = i,
+                                          .attack = landed == Attack::Spell ? rules::MonsterAttack::Spell
+                                                    : landed == Attack::Second
+                                                        ? rules::MonsterAttack::Second
+                                                        : rules::MonsterAttack::First});
+            }
+        }
         if (monster.hostility == m_actRules.hostile && distance < m_actRules.attackReach) {
             const auto attack = chooseAttack(spellOn(i, "feeblemind") ? 0 : kind->spellPercent,
                                              kind->secondAttackPercent, random);
@@ -1898,7 +1918,11 @@ void World::launch(std::size_t index, MonsterState state, const rules::Movement&
                           .position = from,
                           .velocity = glm::normalize(way) * static_cast<float>(desc->speed),
                           .ticks = desc->lifetime,
-                          .burst = false});
+                          .burst = false,
+                          .monster = index,
+                          .attack = attack == Attack::Spell    ? rules::MonsterAttack::Spell
+                                    : attack == Attack::Second ? rules::MonsterAttack::Second
+                                                               : rules::MonsterAttack::First});
     ++m_missileChanges;
 }
 
@@ -2130,6 +2154,10 @@ std::size_t World::strikeArea(std::span<const std::size_t> monsters, std::uint16
     return struck;
 }
 
+std::vector<World::MonsterBlow> World::takeMonsterBlows() {
+    return std::exchange(m_monsterBlows, {});
+}
+
 std::vector<World::ShotBlow> World::takeShotBlows() {
     return std::exchange(m_shotBlows, {});
 }
@@ -2315,6 +2343,14 @@ void World::flyMissiles(const rules::Movement& movement, float seconds) {
             }
         } else if (step.state == MissileState::StruckTarget) {
             ++m_missilesTaken;
+            // It strikes a character, or bursts on every one (read from the exe).
+            if (it->monster && m_blowRules) {
+                m_monsterBlows.push_back({.monster = *it->monster,
+                                          .attack = it->attack,
+                                          .object = it->kind,
+                                          .everyone = std::ranges::find(m_blowRules->areaObjects, it->kind) !=
+                                                      m_blowRules->areaObjects.end()});
+            }
             // An arrow's hit on the party (read from the exe).
             if (m_soundRules &&
                 std::ranges::find(m_soundRules->arrows, it->kind) != m_soundRules->arrows.end()) {
@@ -2323,6 +2359,17 @@ void World::flyMissiles(const rules::Movement& movement, float seconds) {
         }
         if (areaShot && step.state == MissileState::Struck) {
             burstArea(it->position, *it->shot, party.base, party.height);
+        }
+        // A monster's burst on a wall near the party reaches every character
+        // seen from it (read from the exe).
+        if (step.state == MissileState::Struck && it->monster && m_blowRules &&
+            std::ranges::find(m_blowRules->areaObjects, it->kind) != m_blowRules->areaObjects.end()) {
+            const Vec3 middle = party.base + Vec3(0.0f, 0.0f, party.height / 2.0f);
+            if (glm::length(middle - it->position) < m_blowRules->areaReach &&
+                m_collider.clear(it->position, middle)) {
+                m_monsterBlows.push_back(
+                    {.monster = *it->monster, .attack = it->attack, .object = it->kind, .everyone = true});
+            }
         }
         // Struck: the next object is its burst, if there is one.
         const std::uint16_t next = burstOf(it->kind);

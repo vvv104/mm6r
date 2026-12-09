@@ -133,6 +133,10 @@ enum class Attack : std::uint8_t { First, Second, Spell };
 [[nodiscard]] std::optional<std::uint16_t> missileOf(Attack attack, const data::MonsterKind& kind, int number,
                                                      const rules::MissileRules& rules);
 
+// The number of the spell of a monster of `kind` (the first word of its
+// MONSTERS.TXT spell, rules::MissileRules::spellWords); 0 for none known.
+[[nodiscard]] int monsterSpell(const data::MonsterKind& kind, const rules::MissileRules& rules);
+
 // The party as a hostile monster sees it: the way from the monster to it
 // (x, y), how far it is less the monster's radius, whether nothing stands
 // between them.

@@ -151,6 +151,8 @@ public:
     void setSpawn(const rules::SpawnRules& spawn);
     // How the monsters act (game/monster_acts.h).
     void setMonsterActs(const rules::MonsterActRules& acts);
+    // How monsters' blows, shots and spells hurt the party.
+    void setMonsterBlows(const rules::MonsterBlowRules& blows);
     // How the party fights (rules/combat.h).
     void setCombat(const rules::CombatRules& combat) { m_combat = combat; }
     // How the characters cast spells (rules/casting.h).
@@ -627,6 +629,7 @@ private:
     // What hurts and heals by itself (rules/harm.h): when the worn items
     // last did, and when the water next hurts (clock ticks).
     rules::HarmRules m_harm;
+    rules::MonsterBlowRules m_blowRules;
     std::uint64_t m_wornTicks = 0;
     std::uint64_t m_drownTicks = 0;
     rules::TreasureGold m_treasureGold;
@@ -820,6 +823,9 @@ private:
     // `character` hurt by `amount` of `kind` (HarmRules::resistedKinds),
     // resisted by its resistance and Luck, its face made if it was.
     void hurtBy(std::size_t character, int kind, int amount);
+    // The monsters' blows that reached the party this step, each on a
+    // character or on every one (read from the exe).
+    void takeMonsterBlows();
     // The monster drawn under the pointer, before any wall, if any.
     [[nodiscard]] std::optional<std::size_t> monsterPointed() const;
     // A spell shaking the view before it strikes every monster of the map

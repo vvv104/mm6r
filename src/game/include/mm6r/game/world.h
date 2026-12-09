@@ -22,6 +22,7 @@
 #include "mm6r/rules/exploration.h"
 #include "mm6r/rules/inventory.h"
 #include "mm6r/rules/item_generation.h"
+#include "mm6r/rules/monster_blows.h"
 #include "mm6r/rules/movement.h"
 #include "mm6r/rules/objects.h"
 #include "mm6r/rules/portraits.h"
@@ -426,6 +427,20 @@ public:
         m_poseLength = std::move(length);
     }
     [[nodiscard]] const rules::MonsterActRules& monsterActRules() const noexcept { return m_actRules; }
+    // How monsters' blows reach the party (rules/monster_blows.h); none, and
+    // they reach it nowhere.
+    void setMonsterBlows(const rules::MonsterBlowRules& rules) { m_blowRules = rules; }
+    // The blows of monsters that reached the party since the last call (read
+    // from the exe): the monster's, its attack that landed, the object that
+    // struck (none for a blow hand to hand), and whether it reaches every
+    // character (a burst) or one.
+    struct MonsterBlow {
+        std::size_t monster = 0;
+        rules::MonsterAttack attack = rules::MonsterAttack::First;
+        std::optional<std::uint16_t> object;
+        bool everyone = false;
+    };
+    [[nodiscard]] std::vector<MonsterBlow> takeMonsterBlows();
     // The turn-based mode (08, read from the exe): its rules, and how a
     // character joins the queue: its recovery after a blow if it can act,
     // nullopt if it cannot (and is out of it).
@@ -529,6 +544,9 @@ public:
         std::int32_t ticks = 0; // left to last
         bool burst = false;
         std::shared_ptr<const Shot> shot; // the party's; null for a monster's
+        // A monster's: whose, and of which attack.
+        std::optional<std::size_t> monster;
+        rules::MonsterAttack attack = rules::MonsterAttack::First;
     };
     [[nodiscard]] std::span<const Missile> missiles() const noexcept { return m_missiles; }
     // What Wizard Eye marks on the map (read from the exe, FUN_00437220):
@@ -549,6 +567,8 @@ public:
     // Whether the spell named `spell` (rules::MonsterActRules::spellSlots) is
     // on monster `index` now.
     [[nodiscard]] bool spellOn(std::size_t index, std::string_view spell) const;
+    // The kind in MONSTERS.TXT of monster `index`; null without one.
+    [[nodiscard]] const data::MonsterKind* monsterKind(std::size_t index) const;
     // Whether monster `index` is of the undead (MonsterActRules::undead).
     [[nodiscard]] bool undead(std::size_t index) const;
     // Lays `hold` on each of `monsters` that is alive, by `resistance`
@@ -1311,6 +1331,8 @@ private:
     std::uint32_t m_missileChanges = 0;
     std::uint32_t m_missilesTaken = 0;
     std::vector<ShotBlow> m_shotBlows;
+    std::optional<rules::MonsterBlowRules> m_blowRules;
+    std::vector<MonsterBlow> m_monsterBlows;
     std::vector<PartyBurst> m_partyBursts;
     double m_recoverySeconds = 0.0; // a part of a tick not yet taken off the characters' recovery
     // The monsters of each map visited, by file, as they were left.

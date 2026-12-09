@@ -183,6 +183,15 @@ Attack chooseAttack(int spellPercent, int secondPercent, const rules::Random& ra
     return Attack::First;
 }
 
+int monsterSpell(const data::MonsterKind& kind, const rules::MissileRules& rules) {
+    const std::string_view spell = kind.spell;
+    std::string word(spell.substr(0, spell.find_first_of(" ,")));
+    std::ranges::transform(word, word.begin(),
+                           [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
+    const auto found = rules.spellWords.find(word);
+    return found != rules.spellWords.end() ? found->second : 0;
+}
+
 std::optional<std::uint16_t> missileOf(Attack attack, const data::MonsterKind& kind, int number,
                                        const rules::MissileRules& rules) {
     const auto upper = [](std::string_view word) {

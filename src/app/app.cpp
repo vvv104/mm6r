@@ -370,6 +370,7 @@ int run(int argc, char** argv) {
             game.setStreet(rules.street);
             game.setSpawn(rules.spawn);
             game.setMonsterActs(rules.monsterActs);
+            game.setMonsterBlows(rules.monsterBlows);
             game.setTurns(rules.turns);
             game.setSounds(sounds ? &*sounds : nullptr, mixer.get(), rules.sounds);
             game.setCombat(rules.combat);

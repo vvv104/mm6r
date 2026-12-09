@@ -3768,6 +3768,46 @@ TEST_CASE(
                                [](const auto& m) { return m.kind == 521 && m.ticks > 96; }));
 }
 
+TEST_CASE("World lets a hostile monster at hand strike the party as its attack ends, as the exe") {
+    WanderingWorld w({300, 0, 0}, 4);
+    w.world.setMonsterBlows(mm6Ruleset().monsterBlows);
+    std::vector<World::MonsterBlow> blows;
+    bool attacking = false;
+    for (int i = 0; i < 10 * 128 && blows.empty(); ++i) {
+        REQUIRE(w.world.step({}, kMovement, 1.0f / 128.0f).ok());
+        attacking = attacking || w.world.monsterActs()[0].state == mm6r::game::MonsterState::MeleeAttack;
+        blows = w.world.takeMonsterBlows();
+    }
+    CHECK(attacking);
+    REQUIRE(blows.size() == 1);
+    CHECK(blows[0].monster == 0);
+    CHECK(blows[0].attack == mm6r::rules::MonsterAttack::First);
+    CHECK_FALSE(blows[0].object.has_value());
+    CHECK_FALSE(blows[0].everyone);
+}
+
+TEST_CASE("World lets a monster's missile that strikes the party be its blow, of its object, as the exe") {
+    WanderingWorld w({3000, 0, 0}, 4, {}, {}, 1, "Fire");
+    w.world.setMonsterBlows(mm6Ruleset().monsterBlows);
+    std::vector<World::MonsterBlow> blows;
+    for (int i = 0; i < 10 * 128 && blows.empty(); ++i) {
+        REQUIRE(w.world.step({}, kMovement, 1.0f / 128.0f).ok());
+        blows = w.world.takeMonsterBlows();
+    }
+    REQUIRE(blows.size() == 1);
+    CHECK(blows[0].object == std::optional<std::uint16_t>(520));
+    CHECK(blows[0].attack == mm6r::rules::MonsterAttack::First);
+    CHECK_FALSE(blows[0].everyone);
+}
+
+TEST_CASE("World lets no monster's blow reach the party without the rules of blows") {
+    WanderingWorld w({300, 0, 0}, 4);
+    for (int i = 0; i < 10 * 128; ++i) {
+        REQUIRE(w.world.step({}, kMovement, 1.0f / 128.0f).ok());
+        REQUIRE(w.world.takeMonsterBlows().empty());
+    }
+}
+
 TEST_CASE("World lets an arrow that strikes the party go, with nothing left") {
     WanderingWorld w({3000, 0, 0}, 4, {}, {}, 1, "Arrow");
     w.world.setSounds(mm6Ruleset().sounds);

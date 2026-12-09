@@ -53,6 +53,8 @@ TEST_CASE("rules: mm6 reads the monsters' blows of the exe") {
     CHECK(rules.metalSounds.size() == 4);
     CHECK(rules.fleshSounds.size() == 4);
     CHECK(rules.reach == doctest::Approx(5152.0f));
+    CHECK(rules.areaObjects.size() == 7);
+    CHECK(rules.areaReach == doctest::Approx(544.0f));
 }
 
 TEST_CASE("rules: a monster hits when 1 + random(AC + 2 x level + 10) is above AC + 5, as the exe") {
@@ -75,6 +77,39 @@ TEST_CASE(
     CHECK(mm6r::rules::monsterDamage(rules, kind, MonsterAttack::Spell, 4, rollingEach({1})) == 3);
     // Cold Beam (24): skill 4 d2 + 1.
     CHECK(mm6r::rules::monsterDamage(rules, kind, MonsterAttack::Spell, 24, rollingEach({1, 1, 1, 1})) == 9);
+}
+
+TEST_CASE("rules: a monster's blow reaches one able character at random, a burst every one standing") {
+    const auto ruleset = mm6r::rules::loadRuleset(MM6R_RULES_DIR, "mm6");
+    REQUIRE(ruleset.ok());
+    const auto& harm = ruleset.value().harm;
+    std::vector<mm6r::rules::Character> party(4);
+    party[0].conditions.at(harm.dead) = 1;
+    party[1].conditions.at(harm.asleep) = 1;      // asleep, still struck
+    party[2].conditions.at(harm.unconscious) = 1; // out, but a burst reaches it
+    CHECK(mm6r::rules::monsterTargets(harm, party, false, rollingEach({0})) == std::vector<std::size_t>{1});
+    CHECK(mm6r::rules::monsterTargets(harm, party, false, rollingEach({1})) == std::vector<std::size_t>{3});
+    CHECK(mm6r::rules::monsterTargets(harm, party, true, rollingEach({})) ==
+          std::vector<std::size_t>{1, 2, 3});
+    for (auto& one : party) {
+        one.conditions.at(harm.dead) = 1;
+    }
+    // None able: the first, as the exe.
+    CHECK(mm6r::rules::monsterTargets(harm, party, false, rollingEach({})) == std::vector<std::size_t>{0});
+}
+
+TEST_CASE(
+    "rules: a blow sounds on metal armor as metal, else on the flesh; it puts off acting by Endurance") {
+    const auto rules = mm6Blows();
+    mm6r::data::Item plate;
+    plate.skillGroup = "Plate";
+    mm6r::data::Item leather;
+    leather.skillGroup = "Leather";
+    CHECK(mm6r::rules::blowSound(rules, &plate, rollingEach({2})) == 107);
+    CHECK(mm6r::rules::blowSound(rules, &leather, rollingEach({0})) == 108);
+    CHECK(mm6r::rules::blowSound(rules, nullptr, rollingEach({3})) == 44);
+    CHECK(mm6r::rules::blowRecovery(rules, 0) == 42);
+    CHECK(mm6r::rules::blowRecovery(rules, 5) == 31);
 }
 
 TEST_CASE("rules: a monster's attack hurts by its word, a spell by the exe's kind") {

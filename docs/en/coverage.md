@@ -80,6 +80,8 @@ Ranked by how much of the game each one unlocks.
   the repository).
 - **Size:** large; one system, the biggest single piece of work left. Several disputed points
   (section 5).
+- **Progress:** blows, missiles and bursts now hurt the party (08); the special attacks, the monster
+  spells that fly nothing, the halvings and the preference column remain.
 
 ### 3.2 The game cannot be finished
 
