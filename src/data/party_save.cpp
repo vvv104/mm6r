@@ -14,6 +14,12 @@ using core::Result;
 namespace {
 
 // Offsets in party.bin and in a character's record (03-data-formats.md).
+constexpr std::size_t kPosition = 0x28;
+constexpr std::size_t kYaw = 0x34;
+constexpr std::size_t kTicks = 0x98;
+constexpr std::size_t kHeaderName = 0;
+constexpr std::size_t kHeaderMap = 20;
+constexpr std::size_t kHeaderText = 20;
 constexpr std::size_t kFood = 0xBC;
 constexpr std::size_t kReputation = 0xD8;
 constexpr std::size_t kBribes = 0xDC;
@@ -192,6 +198,22 @@ int SavedCharacter::skillMastery(std::size_t skill) const noexcept {
     return (value & 0x40) != 0 ? 2 : 1;
 }
 
+Result<SaveHeader> parseSaveHeader(std::span<const std::byte> bytes, const std::string& source) {
+    if (bytes.size() < kHeaderMap + kHeaderText) {
+        return makeError(std::format("too short: {} bytes, the map's name ends at {}", bytes.size(),
+                                     kHeaderMap + kHeaderText),
+                         source);
+    }
+    const auto text = [&bytes](std::size_t offset) {
+        std::string out;
+        for (std::size_t i = 0; i < kHeaderText && bytes[offset + i] != std::byte{0}; ++i) {
+            out.push_back(static_cast<char>(bytes[offset + i]));
+        }
+        return out;
+    };
+    return SaveHeader{.name = text(kHeaderName), .map = text(kHeaderMap)};
+}
+
 Result<SavedParty> parsePartySave(std::span<const std::byte> bytes, const std::string& source) {
     constexpr std::size_t kEnd = kCharacters + (4 * SavedCharacter::kSize);
     if (bytes.size() < kEnd) {
@@ -200,6 +222,11 @@ Result<SavedParty> parsePartySave(std::span<const std::byte> bytes, const std::s
     }
     SavedParty party;
     Fields in(BinaryReader(bytes, source));
+    for (std::size_t i = 0; i < party.position.size(); ++i) {
+        party.position.at(i) = in.at<std::int32_t>(kPosition + (i * sizeof(std::int32_t)));
+    }
+    party.yaw = in.at<std::int32_t>(kYaw);
+    party.ticks = in.at<std::uint64_t>(kTicks);
     party.food = in.at<std::int32_t>(kFood);
     party.gold = in.at<std::int32_t>(kGold);
     party.bankGold = in.at<std::int32_t>(kBankGold);

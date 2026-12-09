@@ -113,6 +113,12 @@ struct SavedHireling {
 
 // party.bin of a save (64 720 bytes in MM6).
 struct SavedParty {
+    // Where the party stands (x, y, z of its feet), the way it faces (2048 a
+    // turn, 0 east) and the game's time (GameClock ticks): measured in the
+    // original, at 0x28, 0x34 and 0x98.
+    std::array<std::int32_t, 3> position{};
+    std::int32_t yaw = 0;
+    std::uint64_t ticks = 0;
     std::int32_t food = 0;
     std::int32_t gold = 0;
     std::int32_t bankGold = 0;
@@ -143,6 +149,15 @@ struct SavedParty {
     std::array<SavedCharacter, 4> characters;
     std::array<std::optional<SavedHireling>, 2> hirelings{};
 };
+
+// header.bin of a save: the name the player gave it and the file of the
+// map the party is on (measured in the original: 20 bytes each, at 0 and 20).
+struct SaveHeader {
+    std::string name;
+    std::string map; // as MapStats.txt names it (oute3.odm)
+};
+[[nodiscard]] core::Result<SaveHeader> parseSaveHeader(std::span<const std::byte> bytes,
+                                                       const std::string& source);
 
 // Reads party.bin. `source` names it in errors.
 [[nodiscard]] core::Result<SavedParty> parsePartySave(std::span<const std::byte> bytes,

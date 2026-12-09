@@ -18,8 +18,10 @@
 #include <array>
 #include <cstdint>
 #include <filesystem>
+#include <memory>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace mm6r::game {
@@ -138,6 +140,10 @@ struct ItemBonusTables {
 class LodMapSource final : public MapSource {
 public:
     static core::Result<LodMapSource> open(const std::filesystem::path& gameDir);
+    // The maps' states taken from a save of the original (its *.dlv and
+    // *.ddm, the maps as the party left them) where it holds them; none: the
+    // game's.
+    void setSaved(std::shared_ptr<const data::LodArchive> save) { m_saved = std::move(save); }
 
     [[nodiscard]] core::Result<data::IndoorMapFiles> indoor(std::string_view name) const override;
     [[nodiscard]] core::Result<data::OutdoorMapFiles> outdoor(std::string_view name) const override;
@@ -226,6 +232,7 @@ private:
     data::NumberedText m_text;
     People m_people;
     Things m_things;
+    std::shared_ptr<const data::LodArchive> m_saved;
 };
 
 } // namespace mm6r::game

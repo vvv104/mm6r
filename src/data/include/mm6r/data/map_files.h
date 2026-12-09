@@ -25,8 +25,11 @@ struct OutdoorMapFiles {
 };
 
 // Reads and parses the two files of the map `name` (no extension, any letter
-// case) from `games`.
-[[nodiscard]] core::Result<IndoorMapFiles> loadIndoorMap(const LodArchive& games, std::string_view name);
-[[nodiscard]] core::Result<OutdoorMapFiles> loadOutdoorMap(const LodArchive& games, std::string_view name);
+// case) from `games`; its state (*.dlv, *.ddm) from `saved` instead when that
+// holds it (a save of the original: the maps as the party left them).
+[[nodiscard]] core::Result<IndoorMapFiles> loadIndoorMap(const LodArchive& games, std::string_view name,
+                                                         const LodArchive* saved = nullptr);
+[[nodiscard]] core::Result<OutdoorMapFiles> loadOutdoorMap(const LodArchive& games, std::string_view name,
+                                                           const LodArchive* saved = nullptr);
 
 } // namespace mm6r::data

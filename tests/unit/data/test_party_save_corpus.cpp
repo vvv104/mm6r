@@ -3,6 +3,7 @@
 // when the variable is not set.
 
 #include "mm6r/data/lod_archive.h"
+#include "mm6r/data/map_files.h"
 #include "mm6r/data/party_save.h"
 
 #include <doctest/doctest.h>
@@ -63,4 +64,33 @@ TEST_CASE("saves: every party.bin of the original's saves parses" * doctest::ski
         ++saves;
     }
     CHECK(saves > 0);
+}
+
+TEST_CASE("saves: the map each save is on loads with the save's states" *
+          doctest::skip(!mm6r::test::hasSaves() || !mm6r::test::hasData())) {
+    const auto games = LodArchive::open(*mm6r::test::dataPath() / "data" / "games.lod");
+    REQUIRE(games.ok());
+    for (const auto& file : std::filesystem::directory_iterator(*mm6r::test::savesPath())) {
+        if (file.path().extension() != ".mm6") {
+            continue;
+        }
+        const auto name = file.path().filename().string();
+        CAPTURE(name);
+        const auto save = LodArchive::open(file.path());
+        REQUIRE(save.ok());
+        const auto bytes = save.value().data("header.bin");
+        REQUIRE(bytes.ok());
+        const auto header = mm6r::data::parseSaveHeader(bytes.value(), name);
+        REQUIRE(header.ok());
+        const auto& map = header.value().map;
+        CAPTURE(map);
+        REQUIRE(map.size() > 4);
+        const auto stem = map.substr(0, map.size() - 4);
+        if (map.ends_with(".odm")) {
+            CHECK(mm6r::data::loadOutdoorMap(games.value(), stem, &save.value()).ok());
+        } else {
+            REQUIRE(map.ends_with(".blv"));
+            CHECK(mm6r::data::loadIndoorMap(games.value(), stem, &save.value()).ok());
+        }
+    }
 }

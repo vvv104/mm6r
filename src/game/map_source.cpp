@@ -379,11 +379,11 @@ std::string_view MapSource::merchantSays(MerchantRow row, MerchantColumn column)
 }
 
 Result<data::IndoorMapFiles> LodMapSource::indoor(std::string_view name) const {
-    return data::loadIndoorMap(m_games, name);
+    return data::loadIndoorMap(m_games, name, m_saved.get());
 }
 
 Result<data::OutdoorMapFiles> LodMapSource::outdoor(std::string_view name) const {
-    return data::loadOutdoorMap(m_games, name);
+    return data::loadOutdoorMap(m_games, name, m_saved.get());
 }
 
 Result<MapScript> LodMapSource::script(std::string_view name) const {

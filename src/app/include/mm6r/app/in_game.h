@@ -61,6 +61,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <filesystem>
 #include <memory>
 #include <optional>
 #include <set>
@@ -231,6 +232,11 @@ public:
     // Since the last call, whether the menu's Quit asked for the title, the
     // game anew under it (the user's rule; without a title Quit quits).
     [[nodiscard]] bool takeToTitle() { return std::exchange(m_toTitleAsked, false); }
+    // Since the last call, the save of the original the Load window picked:
+    // the game goes on from it.
+    [[nodiscard]] std::optional<std::filesystem::path> takeLoad() {
+        return std::exchange(m_loadAsked, std::nullopt);
+    }
     // Shows the screens before the game over it (a new game without
     // options): the intro, the title, the segue; then the creation screen,
     // or the party of Quick Start, or quits.
@@ -619,6 +625,7 @@ private:
     std::vector<ui::Placed> m_menuPlaced; // as last drawn
     bool m_quitAsked = false;
     bool m_newGameAsked = false;
+    std::optional<std::filesystem::path> m_loadAsked; // takeLoad
     bool m_toTitleAsked = false;
     bool m_quickReferenceOpen = false;
     rules::QuickReferenceRules m_quickReference;

@@ -22,9 +22,16 @@ Result<std::vector<std::byte>> mapFile(const LodArchive& games, const std::strin
     return unpackMapEntry(entry.value(), name);
 }
 
+// A map's state: the save's, if it has it, else the game's.
+Result<std::vector<std::byte>> stateFile(const LodArchive& games, const LodArchive* saved,
+                                         const std::string& name) {
+    return mapFile(saved != nullptr && saved->find(name) != nullptr ? *saved : games, name);
+}
+
 } // namespace
 
-Result<IndoorMapFiles> loadIndoorMap(const LodArchive& games, std::string_view name) {
+Result<IndoorMapFiles> loadIndoorMap(const LodArchive& games, std::string_view name,
+                                     const LodArchive* saved) {
     const std::string blvName = std::format("{}.blv", name);
     const std::string dlvName = std::format("{}.dlv", name);
     const auto blvBytes = mapFile(games, blvName);
@@ -35,7 +42,7 @@ Result<IndoorMapFiles> loadIndoorMap(const LodArchive& games, std::string_view n
     if (!geometry) {
         return geometry.error();
     }
-    const auto dlvBytes = mapFile(games, dlvName);
+    const auto dlvBytes = stateFile(games, saved, dlvName);
     if (!dlvBytes) {
         return dlvBytes.error();
     }
@@ -46,7 +53,8 @@ Result<IndoorMapFiles> loadIndoorMap(const LodArchive& games, std::string_view n
     return IndoorMapFiles{.geometry = std::move(geometry).value(), .state = std::move(state).value()};
 }
 
-Result<OutdoorMapFiles> loadOutdoorMap(const LodArchive& games, std::string_view name) {
+Result<OutdoorMapFiles> loadOutdoorMap(const LodArchive& games, std::string_view name,
+                                       const LodArchive* saved) {
     const std::string odmName = std::format("{}.odm", name);
     const std::string ddmName = std::format("{}.ddm", name);
     const auto odmBytes = mapFile(games, odmName);
@@ -57,7 +65,7 @@ Result<OutdoorMapFiles> loadOutdoorMap(const LodArchive& games, std::string_view
     if (!geometry) {
         return geometry.error();
     }
-    const auto ddmBytes = mapFile(games, ddmName);
+    const auto ddmBytes = stateFile(games, saved, ddmName);
     if (!ddmBytes) {
         return ddmBytes.error();
     }

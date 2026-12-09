@@ -2,6 +2,7 @@
 
 #include <doctest/doctest.h>
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
@@ -192,6 +193,33 @@ TEST_CASE("savedFollowers reads who is with the party of npcdata.bin") {
     bytes.resize((399 * 0x3C) + 20); // the last record cut short
     CHECK(mm6r::data::savedFollowers(bytes) == std::vector<std::uint32_t>{11});
     CHECK(mm6r::data::savedFollowers({}).empty());
+}
+
+TEST_CASE("parsePartySave reads where the party stands, the way it faces and the time") {
+    std::vector<std::byte> bytes(kPartySize);
+    put<std::int32_t>(bytes, 0x28, -9728);
+    put<std::int32_t>(bytes, 0x2C, 17920);
+    put<std::int32_t>(bytes, 0x30, 96);
+    put<std::int32_t>(bytes, 0x34, 1536);
+    put<std::uint64_t>(bytes, 0x98, 0x1'2345'6789ULL);
+    const auto parsed = parsePartySave(bytes, "party.bin");
+    REQUIRE(parsed.ok());
+    CHECK(parsed.value().position == std::array<std::int32_t, 3>{-9728, 17920, 96});
+    CHECK(parsed.value().yaw == 1536);
+    CHECK(parsed.value().ticks == 0x1'2345'6789ULL);
+}
+
+TEST_CASE("parseSaveHeader reads the save's name and the map the party is on") {
+    std::vector<std::byte> bytes(100);
+    putText(bytes, 0, "AllSpells");
+    putText(bytes, 20, "oute3.odm");
+    const auto header = mm6r::data::parseSaveHeader(bytes, "header.bin");
+    REQUIRE(header.ok());
+    CHECK(header.value().name == "AllSpells");
+    CHECK(header.value().map == "oute3.odm");
+
+    const std::vector<std::byte> shorter(39);
+    CHECK_FALSE(mm6r::data::parseSaveHeader(shorter, "header.bin").ok());
 }
 
 TEST_CASE("parsePartySave refuses a party.bin too short for four characters") {
