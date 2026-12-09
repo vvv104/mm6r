@@ -99,4 +99,5 @@ Every file exists as `docs/en/<file>` and `docs/ru/<file>`.
 | `reference-run.md` | Running the original from disc images for comparison |
 | `adr/` | Architecture decision records |
 | `open-questions.md` | Open questions and unknown behaviour of the original |
+| `coverage.md` | What the original does against what mm6r does: the gaps, the decisions to take |
 | `glossary.md` | Terms |
