@@ -4470,7 +4470,9 @@ bool InGame::handlePick(const platform::Event& event) {
 }
 
 bool InGame::aiming() const {
-    return m_pick && (m_pick->monster || m_pick->far) && !relativeMouse();
+    // A character, a monster or what a click acts on: the target cursor in
+    // either mode (seen in the original); an item is picked in the bag.
+    return m_pick && !m_pick->item && !relativeMouse();
 }
 
 bool InGame::farClickable() const {
@@ -6527,7 +6529,7 @@ Vec3 InGame::pointed() const {
 bool InGame::relativeMouse() const {
     return m_controls.freeLook() && !m_title && !m_creation && m_startMap.empty() && !changingMap() &&
            !m_characterOpen && !m_bookOpen && m_rest == Rest::Closed && !m_quickReferenceOpen && !m_menu &&
-           m_world.house() == nullptr && m_world.openedChest() == nullptr;
+           m_world.house() == nullptr && m_world.openedChest() == nullptr && !m_pick;
 }
 
 void InGame::drawCrosshair(Vec2 middle) {

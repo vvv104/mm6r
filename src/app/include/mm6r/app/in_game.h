@@ -128,8 +128,9 @@ public:
     void setHarm(rules::HarmRules harm) { m_harm = std::move(harm); }
     // The party takes no harm at all (--god, for checks).
     void setInvulnerable(bool invulnerable) { m_harm.invulnerable = invulnerable; }
-    // Whether a spell waits for what it is cast on, clicked in the view, the
-    // pointer free (the exe shows its target cursor meanwhile).
+    // Whether a spell waits for what it is cast on, a character or what is
+    // in the view, the pointer free (the exe shows its target cursor
+    // meanwhile, in either mode).
     [[nodiscard]] bool aiming() const;
     // Whether the program shows that cursor (MM6.exe's, read): else the
     // cross is drawn on the pointer.
@@ -210,7 +211,9 @@ public:
     void draw(IVec2 viewport, IVec2 origin = IVec2(0));
 
     // Whether the mouse is to be relative, its cursor hidden: free look on
-    // while the party is out in the world (no house, window or chest open).
+    // while the party is out in the world (no house, window or chest open,
+    // no spell waiting for its pick: the pointer picks it, seen in the
+    // original).
     [[nodiscard]] bool relativeMouse() const;
 
     // Whether the full screen key was pressed since the last call (on any
