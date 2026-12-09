@@ -9,6 +9,7 @@
 #include "mm6r/app/game_menu.h"
 #include "mm6r/app/house_screen.h"
 #include "mm6r/app/info_popup.h"
+#include "mm6r/app/load_window.h"
 #include "mm6r/app/loading_screen.h"
 #include "mm6r/app/minimap.h"
 #include "mm6r/app/monster_motion.h"
@@ -247,6 +248,8 @@ public:
     // The title Escape on the creation of the party goes back to (the exe's);
     // without it Escape there leaves the game.
     void setTitleLayout(TitleLayout layout) { m_titleLayout = std::move(layout); }
+    // Where the original keeps its saves, which the Load window lists.
+    void setSaves(std::filesystem::path dir) { m_saves = std::move(dir); }
     // Sets the game's clock (--ticks, checks).
     void setTicks(std::uint64_t ticks);
     // For checks (--learn): every character knows `spells` at Master, the
@@ -598,6 +601,15 @@ private:
     std::unique_ptr<Minimap> m_minimap;
     std::unique_ptr<ClockDial> m_clockDial;
     std::unique_ptr<BookWindow> m_book;
+    // The Load window (read from the exe), over the title or the game.
+    std::unique_ptr<LoadWindow> m_loadWindow;
+    bool m_loadOpen = false;
+    std::filesystem::path m_saves;
+    void openLoad(bool overTitle);
+    void closeLoad();
+    bool handleLoad(const platform::Event& event);
+    void stepLoad(float seconds);
+    void drawLoad(IVec2 viewport);
     bool m_bookOpen = false;
     // The rest window (06, rules/rest.h): closed, open, time passing by a
     // wait or by Rest & Heal; the minutes left, the food it takes, the frame

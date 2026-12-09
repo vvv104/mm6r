@@ -476,6 +476,7 @@ InGame::start(const assets::AssetCatalog& catalog, const game::MapSource& maps,
         game->m_clockDial = std::make_unique<ClockDial>(catalog, std::move(strokes).value());
     }
     game->m_book = BookWindow::open(catalog);
+    game->m_loadWindow = LoadWindow::open(catalog);
     game->m_housePictures = std::move(housePictures);
     auto canvas = render::Canvas::create();
     if (!canvas) {
@@ -971,7 +972,7 @@ bool InGame::switchWindow() {
 
 bool InGame::windowOverWorld() const {
     return m_characterOpen || m_bookOpen || m_rest != Rest::Closed || m_quickReferenceOpen || m_menu ||
-           m_world.openedChest() != nullptr;
+           m_loadOpen || m_world.openedChest() != nullptr;
 }
 
 void InGame::drawParty(IVec2 viewport) {
@@ -2773,6 +2774,11 @@ void InGame::pressMenu(MenuButton button) {
         (m_titleLayout ? m_toTitleAsked : m_quitAsked) = true;
         break;
     case MenuOutcome::NotYet:
+        if (button == MenuButton::Load && m_loadWindow) {
+            m_menu.reset();
+            openLoad(/*overTitle=*/false);
+            break;
+        }
         if (m_characterWindow) {
             m_message = m_characterWindow->strings().get("ui.notYet");
             m_messageSeconds = kMessageSeconds;
@@ -2800,6 +2806,82 @@ void InGame::drawMenu(IVec2 viewport) {
     const float scale = screen.y / kFrameHeight;
     m_menuPlaced = ui::arrange(*m_menuLayout, Vec2(0.0f), screen, scale, bindings);
     m_partyPainter->draw(*m_canvas, m_menuPlaced, scale, m_characterWindow->strings(), bindings);
+}
+
+void InGame::openLoad(bool overTitle) {
+    // The saves 000 to 039 and the autosave (read from the exe).
+    constexpr int kSaveSlots = 40;
+    if (!m_loadWindow) {
+        return;
+    }
+    m_loadWindow->show(listSaves(m_saves, kSaveSlots), overTitle);
+    m_loadOpen = true;
+}
+
+void InGame::closeLoad() {
+    m_loadOpen = false;
+    if (m_title) {
+        m_title->leaveLoad();
+    }
+}
+
+bool InGame::handleLoad(const platform::Event& event) {
+    m_controls.release(event);
+    switch (m_loadWindow->handle(event, m_pointer)) {
+    case LoadWindow::Action::Pressed:
+        playSound(rules::namedSound(m_soundRules, "button"));
+        break;
+    case LoadWindow::Action::Close:
+        closeLoad();
+        break;
+    case LoadWindow::Action::None:
+    case LoadWindow::Action::Load:
+        break;
+    }
+    return true;
+}
+
+void InGame::stepLoad(float seconds) {
+    if (!m_loadOpen || !m_loadWindow) {
+        return;
+    }
+    switch (m_loadWindow->update(seconds)) {
+    case LoadWindow::Action::Load:
+        if (const auto* slot = m_loadWindow->selected()) {
+            m_loadAsked = slot->file;
+        }
+        m_loadOpen = false;
+        break;
+    case LoadWindow::Action::Close:
+        closeLoad();
+        break;
+    case LoadWindow::Action::None:
+    case LoadWindow::Action::Pressed:
+        break;
+    }
+}
+
+void InGame::drawLoad(IVec2 viewport) {
+    // GLOBAL.TXT (read from the exe): the autosave's name.
+    constexpr std::size_t kAutosaveText = 16;
+    const auto& text = m_maps->text();
+    std::string place;
+    std::array<std::string, 2> time;
+    if (const auto* slot = m_loadWindow->selected(); slot != nullptr && slot->loadable()) {
+        const auto name = m_catalog->mapStats().nameOf(slot->map);
+        place = name ? std::string(*name) : slot->map;
+        game::GameClock clock(m_world.clock().pace());
+        clock.setTicks(slot->ticks);
+        const auto date = clock.date();
+        // "%s %d:%02d%s\n%d %s %d" (read from the exe).
+        const int hour = date.hour % 12 == 0 ? 12 : date.hour % 12;
+        time[0] =
+            std::format("{} {}:{:02}{}", text.at(kWeekdayText.at(static_cast<std::size_t>(date.weekday))),
+                        hour, date.minute, text.at(date.hour < 12 ? kAmText : kPmText));
+        time[1] = std::format("{} {} {}", date.day,
+                              text.at(kFirstMonthText + static_cast<std::size_t>(date.month)), date.year);
+    }
+    m_loadWindow->draw(*m_canvas, viewport, std::string(text.at(kAutosaveText)), place, time);
 }
 
 void InGame::drawQuickReference(IVec2 viewport) {
@@ -6533,7 +6615,7 @@ Vec3 InGame::pointed() const {
 bool InGame::relativeMouse() const {
     return m_controls.freeLook() && !m_title && !m_creation && m_startMap.empty() && !changingMap() &&
            !m_characterOpen && !m_bookOpen && m_rest == Rest::Closed && !m_quickReferenceOpen && !m_menu &&
-           m_world.house() == nullptr && m_world.openedChest() == nullptr && !m_pick;
+           m_world.house() == nullptr && m_world.openedChest() == nullptr && !m_pick && !m_loadOpen;
 }
 
 void InGame::drawCrosshair(Vec2 middle) {
@@ -6598,6 +6680,9 @@ bool InGame::handleEvent(const platform::Event& event) {
     }
     if (relativeMouse()) {
         m_pointer = Vec2(static_cast<float>(m_viewport.x), static_cast<float>(m_viewport.y)) / 2.0f;
+    }
+    if (m_loadOpen) {
+        return handleLoad(event);
     }
     if (m_title) {
         return handleTitle(event);
@@ -6973,10 +7058,14 @@ core::Result<void> InGame::update(float seconds) {
         m_world.select(*turn);
     }
     auto& held = m_world.held();
+    stepLoad(seconds);
     // The world waits behind the screens before the game.
     if (m_title) {
         silenceLoops();
         m_title->update(seconds);
+        if (m_title->flow().stage() == TitleFlow::Stage::Load && !m_loadOpen && m_loadAsked == std::nullopt) {
+            openLoad(/*overTitle=*/true);
+        }
         leaveTitle();
         return {};
     }
@@ -7128,7 +7217,7 @@ core::Result<void> InGame::update(float seconds) {
     // A right click held stops it too (the exe's).
     m_world.setPaused(game::World::Pause::Window,
                       m_world.prompt() != nullptr || m_characterOpen || m_bookOpen ||
-                          m_rest != Rest::Closed || m_quickReferenceOpen || m_menu ||
+                          m_rest != Rest::Closed || m_quickReferenceOpen || m_menu || m_loadOpen ||
                           m_world.openedChest() != nullptr || m_inspecting || m_pick.has_value());
     // A caster who can no longer act lets its pick go (read from the exe).
     if (m_pick && (m_pick->caster >= m_world.roster().characters.size() ||
@@ -7729,6 +7818,9 @@ void InGame::draw(IVec2 viewport, IVec2 origin) {
     }
     if (m_title) {
         m_title->draw(*m_canvas, viewport);
+        if (m_loadOpen) {
+            drawLoad(viewport);
+        }
         return;
     }
     if (!m_creation && !m_startMap.empty()) {
@@ -7849,6 +7941,9 @@ void InGame::draw(IVec2 viewport, IVec2 origin) {
     }
     if (m_menu) {
         drawMenu(viewport);
+    }
+    if (m_loadOpen) {
+        drawLoad(viewport);
     }
     // The book under the party: the line of hints over the faces shows on it.
     if (m_bookOpen && m_book) {

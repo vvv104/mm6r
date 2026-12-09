@@ -157,7 +157,8 @@ void TitleFlow::videoEnded() noexcept {
 }
 
 void TitleFlow::escape() noexcept {
-    if (m_stage == Stage::Intro || m_stage == Stage::Credits || m_stage == Stage::Segue) {
+    if (m_stage == Stage::Intro || m_stage == Stage::Credits || m_stage == Stage::Segue ||
+        m_stage == Stage::Load) {
         m_stage = Stage::Title;
     }
 }
@@ -178,6 +179,7 @@ void TitleFlow::choose(Choice choice) noexcept {
         m_outcome = Outcome::Quit;
         break;
     case Choice::Load:
+        m_stage = Stage::Load;
         break;
     }
 }

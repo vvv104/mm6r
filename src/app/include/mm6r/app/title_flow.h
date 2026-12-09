@@ -69,7 +69,7 @@ struct TitleLayout {
 // Where the player is among the screens before the game and what comes of them.
 class TitleFlow {
 public:
-    enum class Stage : std::uint8_t { Intro, Title, Credits, Segue, Done };
+    enum class Stage : std::uint8_t { Intro, Title, Credits, Segue, Load, Done };
     enum class Outcome : std::uint8_t { None, Create, QuickStart, Quit };
     enum class Choice : std::uint8_t { New, Load, Credits, Exit }; // the title's buttons, in order
     enum class Start : std::uint8_t { Create, QuickStart };        // the segue's
@@ -84,11 +84,11 @@ public:
 
     // The video playing ended: the intro's next, or the title.
     void videoEnded() noexcept;
-    // Escape: the rest of the intro or the credits skipped, the segue left
-    // for the title; on the title nothing.
+    // Escape: the rest of the intro or the credits skipped, the segue or the
+    // Load window left for the title; on the title nothing.
     void escape() noexcept;
-    // A button of the title: New the segue, Credits their video, Exit
-    // quits; Load nothing yet (saves, M9).
+    // A button of the title: New the segue, Load the Load window, Credits
+    // their video, Exit quits.
     void choose(Choice choice) noexcept;
     // A button of the segue: the party made or the Quick Start one.
     void start(Start start) noexcept;

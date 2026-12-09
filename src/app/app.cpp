@@ -334,6 +334,18 @@ int run(int argc, char** argv) {
     if (!renderer) {
         return fail(renderer.error());
     }
+    // The original's saves: Saves in the game's folder (any letter case).
+    std::filesystem::path savesDir = *gameDir / "Saves";
+    std::error_code noDir;
+    for (const auto& entry : std::filesystem::directory_iterator(*gameDir, noDir)) {
+        std::string name = entry.path().filename().string();
+        std::ranges::transform(name, name.begin(), [](char ch) {
+            return ch >= 'A' && ch <= 'Z' ? static_cast<char>(ch - 'A' + 'a') : ch;
+        });
+        if (name == "saves") {
+            savesDir = entry.path();
+        }
+    }
     // The game with its rules: a party to make (a new game) or one to be given.
     const auto start = [&](InGame::Opening opening, const rules::NewGame& newGame) {
         auto made = InGame::start(catalog.value(), maps.value(), rules.movement, rules.travel, rules.clock,
@@ -365,6 +377,7 @@ int run(int argc, char** argv) {
             game.setPortraits(rules.portraits);
             game.setNoteTabs(rules.notes);
             game.setDecorationContents(rules.decorationContents);
+            game.setSaves(savesDir);
         }
         return made;
     };

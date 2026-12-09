@@ -126,7 +126,7 @@ Notation: `[ ]` — not done, `[x]` — done. Document references are in parenth
 - [ ] Time, rest, food, day/night cycle, respawn and shop restocking (08)
 - [x] The original's motion on slopes in the mm6 mode: thrown on along the slope where an ascent ends, hops on a descent (08; read from the exe, knob `followsSlopesDown`)
 - [ ] Travel (stables, ships), class promotion (08)
-- [ ] Save/load, autosave, version migrations (08)
+- [ ] Save/load, autosave, version migrations (08; the Load window of the original's saves done in M8 at the user's request)
 - [ ] Full import of original saves: time, map states, NPCs; corpus test on saves from the reference run; decision on export (ADR-0010)
 - [ ] Sound, music, video clips (08)
 - [ ] Binaural sound for headphones (HRTF): a sound heard behind, above and below as it is (the user's request; a dependency or our own over an open HRTF set, its license checked first; 08)

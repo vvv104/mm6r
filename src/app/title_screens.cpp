@@ -338,6 +338,7 @@ void TitleScreens::draw(render::Canvas& canvas, IVec2 viewport) {
             drawPicture(canvas, pressed, button.position, Vec2(pressed.size()));
         }
         break;
+    case TitleFlow::Stage::Load: // the Load window draws its own picture over it
     case TitleFlow::Stage::Done:
         break;
     }

@@ -15,6 +15,7 @@ mm6r_add_module(app
         panel_glow.cpp
         clock_dial.cpp
         book_window.cpp
+        load_window.cpp
         frame_meter.cpp
         screen.cpp
         shop_view.cpp

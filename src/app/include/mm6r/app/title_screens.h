@@ -40,6 +40,8 @@ public:
     void draw(render::Canvas& canvas, IVec2 viewport);
 
     [[nodiscard]] const TitleFlow& flow() const noexcept { return m_flow; }
+    // The Load window over the title closed: the title again.
+    void leaveLoad() noexcept { m_flow.escape(); }
     [[nodiscard]] const TitleLayout& layout() const noexcept { return m_layout; }
 
 private:

@@ -58,7 +58,10 @@ TEST_CASE("the screens before the game: intro, title, segue, and what comes of t
     CHECK(flow.stage() == TitleFlow::Stage::Title);
     flow.escape();
     CHECK(flow.stage() == TitleFlow::Stage::Title);
+    // Load opens the Load window; Escape there is back to the title.
     flow.choose(TitleFlow::Choice::Load);
+    CHECK(flow.stage() == TitleFlow::Stage::Load);
+    flow.escape();
     CHECK(flow.stage() == TitleFlow::Stage::Title);
     flow.choose(TitleFlow::Choice::Credits);
     CHECK(flow.stage() == TitleFlow::Stage::Credits);
