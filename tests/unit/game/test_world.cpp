@@ -3476,7 +3476,7 @@ const mm6r::rules::Ruleset& mm6Ruleset() {
 // dobjlist.bin with an arrow (500), a fire missile (520) and its burst
 // (521), a meteor (1080, that falls) and its burst (1081), and Ice Blast
 // (3090), its pieces (3092) and their burst (3091), as the original has
-// them.
+// them; and a short-lived bolt (1030) and its burst (1031).
 mm6r::data::ObjectList missileKinds() {
     struct Kind {
         std::uint16_t id;
@@ -3484,9 +3484,10 @@ mm6r::data::ObjectList missileKinds() {
         std::uint16_t speed;
         std::uint16_t flags = 0x20; // does not fall
     };
-    constexpr std::array kKinds{Kind{500, 768, 6000},  Kind{520, 768, 6000},        Kind{521, 96, 0},
-                                Kind{800, 48, 0},      Kind{1080, 768, 1000, 0x50}, Kind{1081, 48, 0},
-                                Kind{3090, 768, 1000}, Kind{3091, 48, 0},           Kind{3092, 768, 1000}};
+    constexpr std::array kKinds{
+        Kind{500, 768, 6000},        Kind{520, 768, 6000}, Kind{521, 96, 0},      Kind{800, 48, 0},
+        Kind{1080, 768, 1000, 0x50}, Kind{1081, 48, 0},    Kind{3090, 768, 1000}, Kind{3091, 48, 0},
+        Kind{3092, 768, 1000},       Kind{1030, 64, 1000}, Kind{1031, 48, 0}};
     std::vector<std::byte> bytes(4 + (kKinds.size() * 52));
     bytes[0] = static_cast<std::byte>(kKinds.size());
     const auto put16 = [&bytes](std::size_t at, std::uint16_t value) {
@@ -4022,12 +4023,17 @@ TEST_CASE("World::searchMonster searches a dead monster far away only with anyRe
     CHECK(w.world.searchMonster(0, combat, true).searched);
 }
 
-TEST_CASE("World::reanimate raises a dead monster, hostile as its kind, without treasure") {
+TEST_CASE(
+    "World::reanimate raises a dead monster, hostile as its kind, without treasure, with its death's sound") {
     WanderingWorld w({300, 0, 0}, 4);
+    w.world.setSounds(mm6Ruleset().sounds);
     CHECK_FALSE(w.world.reanimate(0, 3)); // alive
     killMonster(w);
+    (void)w.world.takeSounds();
     CHECK(w.world.reanimate(0, 3));
     CHECK(w.world.monsters()[0].hitPoints == 3);
+    const auto heard = w.world.takeSounds();
+    CHECK(std::ranges::any_of(heard, [](const auto& s) { return s.id == 1001 && s.at.has_value(); }));
     CHECK(w.world.monsters()[0].hostility == 4);
     CHECK(w.world.monsters()[0].bare);
     CHECK(w.world.monsterActs()[0].state == mm6r::game::MonsterState::Summoned);
@@ -4119,6 +4125,68 @@ TEST_CASE("World lets the party cast a missile that strikes a monster as a spell
     CHECK(blows[0].blow.damage == 4);
     CHECK(seen == 10); // the monster's hit points as it was struck
     CHECK(w.world.monsters()[0].hitPoints == 6);
+}
+
+TEST_CASE(
+    "World lets a spell's missile that runs out of life sound and burst as one that strikes, as the exe") {
+    const auto& rules = mm6Ruleset();
+    WanderingWorld w({2000, 0, 0}, 0);
+    w.world.setSounds(rules.sounds);
+    w.world.placeParty({.position = {0.0f, 0.0f, 0.0f}});
+    World::Strike strike{.attack = 0,
+                         .damage = [](const mm6r::rules::Random&, int) { return 4; },
+                         .missesWithCondition = false,
+                         .rollsHit = false,
+                         .resistance = std::nullopt};
+    strike.hitSound = 10031;
+    // Away from the monster: nothing met before its life runs out.
+    REQUIRE(w.world.castMissile(1030, std::nullopt, Vec3(-1.0f, 0.0f, 0.0f), 0.5f, strike, rules.combat,
+                                rules.characters, kMovement));
+    (void)w.world.takeSounds();
+    bool sounded = false;
+    bool burst = false;
+    for (int i = 0; i < 128 && !burst; ++i) {
+        REQUIRE(w.world.step({}, kMovement, 1.0f / 128.0f).ok());
+        for (const auto& sound : w.world.takeSounds()) {
+            sounded = sounded || (sound.id == 10031 && sound.at.has_value());
+        }
+        burst =
+            std::ranges::any_of(w.world.missiles(), [](const auto& m) { return m.kind == 1031 && m.burst; });
+    }
+    CHECK(sounded);
+    CHECK(burst);
+}
+
+TEST_CASE("World lets a spell's missile that lays a spell go without a sound but on the monster it holds, as "
+          "the exe") {
+    const auto& rules = mm6Ruleset();
+    World::Strike strike{.attack = 0,
+                         .damage = [](const mm6r::rules::Random&, int) { return 0; },
+                         .missesWithCondition = false,
+                         .rollsHit = false,
+                         .resistance = std::nullopt}; // no resistance: it never holds
+    strike.hitSound = 13081;
+    strike.hold = World::Strike::Hold{.slot = 0, .ticks = 128, .power = 0, .mastery = 1};
+    const auto quiet = [&](WanderingWorld& w, Vec3 ahead) {
+        w.world.setSounds(rules.sounds);
+        w.world.placeParty({.position = {0.0f, 0.0f, 0.0f}});
+        REQUIRE(w.world.castMissile(1030, std::nullopt, ahead, 0.5f, strike, rules.combat, rules.characters,
+                                    kMovement));
+        (void)w.world.takeSounds();
+        bool sounded = false;
+        for (int i = 0; i < 256 && !w.world.missiles().empty(); ++i) {
+            REQUIRE(w.world.step({}, kMovement, 1.0f / 128.0f).ok());
+            for (const auto& sound : w.world.takeSounds()) {
+                sounded = sounded || sound.id == 13081;
+            }
+        }
+        CHECK_FALSE(sounded);
+        CHECK(w.world.missiles().empty()); // no burst left
+    };
+    WanderingWorld away({2000, 0, 0}, 0);
+    quiet(away, Vec3(-1.0f, 0.0f, 0.0f)); // its life runs out
+    WanderingWorld near({300, 0, 0}, 0);
+    quiet(near, Vec3(1.0f, 0.0f, 0.0f)); // the monster shrugs it off
 }
 
 TEST_CASE("World shatters Ice Blast where it strikes into seven pieces round it, level, as the exe") {

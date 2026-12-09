@@ -3086,9 +3086,14 @@ void InGame::silenceLoops() {
 }
 
 void InGame::playWorldSounds() {
-    // The book opens and closes with its sounds (read from the exe).
+    // The book opens and closes with its sounds (read from the exe); the
+    // spell book, Town Portal's and Lloyd's Beacon's pages open without one.
     if (m_bookOpen != m_soundedBook) {
-        playSound(rules::namedSound(m_soundRules, m_bookOpen ? "openBook" : "closeBook"));
+        const bool quietPage = m_bookPage == BookPage::Spells || m_bookPage == BookPage::Portal ||
+                               m_bookPage == BookPage::Beacon;
+        if (!m_bookOpen || !quietPage) {
+            playSound(rules::namedSound(m_soundRules, m_bookOpen ? "openBook" : "closeBook"));
+        }
         m_soundedBook = m_bookOpen;
     }
     // Any change of the party's gold sounds (read from the exe: each adding,
@@ -3558,6 +3563,8 @@ bool InGame::handleBook(const platform::Event& event) {
     if (m_bookPage == BookPage::Beacon && event.type == Type::MouseDown &&
         event.button == platform::MouseButton::Left) {
         if (const auto recall = m_book->beaconTabAt(m_pointer)) {
+            // Set turns a page up, Recall down (read from the exe).
+            playSound(rules::namedSound(m_soundRules, *recall ? "pageDown" : "pageUp"));
             m_beaconRecall = *recall;
         } else if (const auto slot = m_book->beaconSlotAt(m_pointer)) {
             clickBeacon(*slot);
@@ -4021,10 +4028,10 @@ bool InGame::clickSpellPage() {
             m_bookSpell = number;
             return true;
         }
-        // The second click casts it, the book closed (read from the exe).
+        // The second click casts it, the book closed with its sound (read
+        // from the exe).
         m_bookOpen = false;
         m_bookSpell.reset();
-        playSound(rules::namedSound(m_soundRules, "closeBook"));
         // In the turn-based mode a missile waits for its monster, clicked in
         // the view (read from the exe).
         if (m_world.turnBased() && m_casting.targetPicks.contains(number) && mayAttack()) {
@@ -4124,8 +4131,10 @@ bool InGame::castSpell(int spell, std::optional<std::size_t> target) {
     // character window, opened at the caster's (read from the exe).
     const auto itemOn = std::exchange(m_itemOn, std::nullopt);
     // A spell on an item that fails (broken, too cheap or refused): its own
-    // sound and the caster's reaction, not those of a cast (read from the exe).
+    // sound and the caster's reaction, not those of a cast; one that does
+    // nothing: neither (read from the exe).
     bool failedOnItem = false;
+    bool quiet = false;
     if (m_casting.itemPicks.contains(spell) && !itemOn) {
         m_pick = Pick{.spell = spell, .caster = selected, .item = true};
         m_character = selected;
@@ -4351,6 +4360,8 @@ bool InGame::castSpell(int spell, std::optional<std::size_t> target) {
             if (done.kind == rules::Gilded::Kind::Gold) {
                 (void)rules::takeFromBag(owner, cell);
                 findGold(done.gold);
+            } else if (done.kind == rules::Gilded::Kind::Left) {
+                quiet = true;
             } else if (done.kind == rules::Gilded::Kind::Broken) {
                 m_message = std::string(
                     m_maps->text().at(static_cast<std::size_t>(m_casting.gildings.at(spell).text)));
@@ -4487,7 +4498,7 @@ bool InGame::castSpell(int spell, std::optional<std::size_t> target) {
                      m_combat.recoveryScale));
     if (failedOnItem) {
         react(selected, rules::reactionNamed(m_portraits, "itemSpellFailed"));
-    } else {
+    } else if (!quiet) {
         react(selected, rules::reactionNamed(m_portraits, "castSpell"));
         playSound(rules::spellSound(m_casting, m_shops.guilds, spell));
     }

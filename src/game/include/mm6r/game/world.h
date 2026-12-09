@@ -562,7 +562,8 @@ public:
                 const rules::CombatRules& combat);
     // Raises dead monster `index` with `hitPoints` (no more than its
     // kind's), as hostile as its kind, without treasure, rising as it fell
-    // (read from the exe: Reanimate); false if it is not dead.
+    // with its death's sound (read from the exe: Reanimate); false if it is
+    // not dead.
     bool reanimate(std::size_t index, int hitPoints);
     // `strike` on every monster of the map standing (read from the exe:
     // Armageddon); how many were struck.
@@ -586,6 +587,7 @@ public:
         int experience = 0;    // the monster's, shared by the characters
         bool rolled = false;   // the hit was rolled (not missed for the striker's condition)
         int fullHitPoints = 0; // the monster's kind's (MONSTERS.TXT), for the face of a kill
+        bool held = false;     // the strike's spell laid on it (Strike::hold)
     };
     // Whether the monster at `index` stands within a blow of the party: the
     // reach of `combat` less its radius (read from the exe).
@@ -1406,6 +1408,14 @@ private:
     // The splash of an object fallen into water at `at` (its top), as the
     // exe makes it (FUN_0042ac10); false if there is none.
     bool splashAt(Vec3 at);
+    // The object a missile of `kind` bursts into: missiles.bursts, else the
+    // next kind (read from the exe).
+    [[nodiscard]] std::uint16_t burstOf(std::uint16_t kind) const;
+    // The missile at `it`, flown along `flew`, shatters into its pieces
+    // (missiles.shatters, read from the exe); they fly from the next step,
+    // counted in `fresh`. The missile next to it.
+    std::vector<Missile>::iterator shatter(std::vector<Missile>::iterator it, Vec3 flew,
+                                           std::ptrdiff_t& fresh);
     // A blow of character `striker` at the monster at `index` (strikeMonster
     // past its reach).
     Blow blowAt(std::size_t index, std::size_t striker, const Strike& strike,

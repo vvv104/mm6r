@@ -1373,6 +1373,12 @@ bool World::reanimate(std::size_t index, int hitPoints) {
         return false;
     }
     monster.hitPoints = static_cast<std::int16_t>(std::clamp(hitPoints, 1, std::max(1, kind->hitPoints)));
+    // It rises with its death's sound (read from the exe).
+    if (m_spawn && m_spawn->list != nullptr) {
+        if (const auto* listed = m_spawn->list->byId(monster.kind); listed != nullptr) {
+            sound(std::get<1>(listed->sounds), placeOf(monster));
+        }
+    }
     monster.hostility = static_cast<std::uint8_t>(kind->hostility);
     monster.bare = true;
     monster.spells = {};
@@ -1702,6 +1708,7 @@ World::Blow World::blowAt(std::size_t index, std::size_t striker, const Strike& 
     };
     if (strike.hold && holds()) {
         laySpell(index, *strike.hold);
+        blow.held = true;
     }
     if (strike.slayPercent > 0 && std::cmp_less(roll(kHundred), strike.slayPercent) && holds()) {
         // Slain, no experience given (read from the exe).
@@ -2173,19 +2180,34 @@ void World::flyMissiles(const rules::Movement& movement, float seconds) {
     for (auto it = m_missiles.begin(); it != m_missiles.end() - fresh;) {
         it->ticks -= std::max(1, ticks);
         const auto* desc = m_maps->objects().byId(it->kind);
-        // One that bounces bursts as its life runs out, striking nothing,
-        // one that bursts on an area striking about (read from the exe).
+        // As its life runs out a spell's missile ends as if it struck
+        // something: one that bounces bursts with the explosion's sound, one
+        // on an area strikes about, one that shatters shatters, one that lays
+        // a spell is gone without a sound, any other sounds and bursts (read
+        // from the exe).
         const bool areaShot = it->shot && it->shot->strike.area > 0.0f;
-        if (it->ticks <= 0 && !it->burst && desc != nullptr && (fallsAndBounces(*desc) || areaShot)) {
+        const bool spellShot = it->shot && it->shot->strike.hitSound != 0;
+        if (it->ticks <= 0 && !it->burst && desc != nullptr && spellShot && it->shot->strike.hold) {
+            it = m_missiles.erase(it);
+            continue;
+        }
+        if (it->ticks <= 0 && !it->burst && desc != nullptr &&
+            (fallsAndBounces(*desc) || areaShot || spellShot)) {
             if (areaShot) {
                 burstArea(it->position, *it->shot, party.base, party.height);
             }
-            // One that bounces bursts with the explosion's sound (read from
-            // the exe: Sparks).
-            if (fallsAndBounces(*desc) && m_soundRules) {
-                sound(rules::namedSound(*m_soundRules, "explosion"), it->position);
+            if (fallsAndBounces(*desc) && !areaShot) {
+                if (m_soundRules) {
+                    sound(rules::namedSound(*m_soundRules, "explosion"), it->position);
+                }
+            } else if (spellShot) {
+                sound(it->shot->strike.hitSound, it->position);
             }
-            if (const auto* burst = m_maps->objects().byId(static_cast<std::uint16_t>(it->kind + 1));
+            if (m_actRules.missiles.shatters.contains(it->kind)) {
+                it = shatter(it, it->velocity, fresh);
+                continue;
+            }
+            if (const auto* burst = m_maps->objects().byId(burstOf(it->kind));
                 burst != nullptr && burst->lifetime > 0) {
                 it->kind = burst->id;
                 it->velocity = Vec3(0.0f);
@@ -2259,33 +2281,22 @@ void World::flyMissiles(const rules::Movement& movement, float seconds) {
             }
             continue;
         }
+        // One that lays a spell sounds and bursts only on the monster it
+        // holds, and is gone without a sound from anything else (read from
+        // the exe: Turn to Stone, Charm, Paralyze...).
+        const bool lays = spellShot && it->shot->strike.hold.has_value();
+        if (lays && step.state != MissileState::StruckTarget) {
+            it = m_missiles.erase(it);
+            continue;
+        }
         // The sound of the spell where it strikes (read from the exe).
-        if (it->shot && it->shot->strike.hitSound != 0) {
+        if (spellShot && !lays) {
             sound(it->shot->strike.hitSound, it->position);
         }
         // One that shatters strikes nothing: its pieces fly on (read from
         // the exe: Ice Blast).
-        if (const auto shatter = m_actRules.missiles.shatters.find(it->kind);
-            shatter != m_actRules.missiles.shatters.end()) {
-            const auto& into = shatter->second;
-            const auto* piece = m_maps->objects().byId(into.into);
-            const Vec3 at = it->position;
-            const auto shot = it->shot;
-            const float way = std::atan2(flew.y, flew.x);
-            const auto offset = it - m_missiles.begin();
-            m_missiles.erase(it);
-            if (piece != nullptr) {
-                for (int i = 1; i <= into.pieces; ++i) {
-                    const float yaw = way + (into.turn * static_cast<float>(i));
-                    m_missiles.push_back({.kind = piece->id,
-                                          .position = at,
-                                          .velocity = Vec3(std::cos(yaw), std::sin(yaw), 0.0f) * into.speed,
-                                          .ticks = piece->lifetime,
-                                          .shot = shot});
-                    ++fresh;
-                }
-            }
-            it = m_missiles.begin() + offset;
+        if (m_actRules.missiles.shatters.contains(it->kind)) {
+            it = shatter(it, flew, fresh);
             continue;
         }
         if (step.state == MissileState::StruckTarget && areaShot) {
@@ -2293,10 +2304,15 @@ void World::flyMissiles(const rules::Movement& movement, float seconds) {
         } else if (step.state == MissileState::StruckTarget && it->shot) {
             const auto& shot = *it->shot;
             const auto index = standing.at(step.target);
-            m_shotBlows.push_back(
-                {.shooter = shot.shooter,
-                 .monster = index,
-                 .blow = blowAt(index, shot.shooter, shot.strike, shot.combat, *shot.characters)});
+            const auto blow = blowAt(index, shot.shooter, shot.strike, shot.combat, *shot.characters);
+            m_shotBlows.push_back({.shooter = shot.shooter, .monster = index, .blow = blow});
+            if (lays && !blow.held) {
+                it = m_missiles.erase(it);
+                continue;
+            }
+            if (lays) {
+                sound(shot.strike.hitSound, it->position);
+            }
         } else if (step.state == MissileState::StruckTarget) {
             ++m_missilesTaken;
             // An arrow's hit on the party (read from the exe).
@@ -2309,10 +2325,7 @@ void World::flyMissiles(const rules::Movement& movement, float seconds) {
             burstArea(it->position, *it->shot, party.base, party.height);
         }
         // Struck: the next object is its burst, if there is one.
-        const auto named = m_actRules.missiles.bursts.find(it->kind);
-        const std::uint16_t next = named != m_actRules.missiles.bursts.end()
-                                       ? named->second
-                                       : static_cast<std::uint16_t>(it->kind + 1);
+        const std::uint16_t next = burstOf(it->kind);
         // One that explodes sounds where it strikes (read from the exe).
         if (m_soundRules &&
             std::ranges::find(m_soundRules->explodes, it->kind) != m_soundRules->explodes.end() &&
@@ -2331,6 +2344,34 @@ void World::flyMissiles(const rules::Movement& movement, float seconds) {
         ++it;
     }
     ++m_missileChanges;
+}
+
+std::uint16_t World::burstOf(std::uint16_t kind) const {
+    const auto named = m_actRules.missiles.bursts.find(kind);
+    return named != m_actRules.missiles.bursts.end() ? named->second : static_cast<std::uint16_t>(kind + 1);
+}
+
+std::vector<World::Missile>::iterator World::shatter(std::vector<Missile>::iterator it, Vec3 flew,
+                                                     std::ptrdiff_t& fresh) {
+    const auto& into = m_actRules.missiles.shatters.at(it->kind);
+    const auto* piece = m_maps->objects().byId(into.into);
+    const Vec3 at = it->position;
+    const auto shot = it->shot;
+    const float way = std::atan2(flew.y, flew.x);
+    const auto offset = it - m_missiles.begin();
+    m_missiles.erase(it);
+    if (piece != nullptr) {
+        for (int i = 1; i <= into.pieces; ++i) {
+            const float yaw = way + (into.turn * static_cast<float>(i));
+            m_missiles.push_back({.kind = piece->id,
+                                  .position = at,
+                                  .velocity = Vec3(std::cos(yaw), std::sin(yaw), 0.0f) * into.speed,
+                                  .ticks = piece->lifetime,
+                                  .shot = shot});
+            ++fresh;
+        }
+    }
+    return m_missiles.begin() + offset;
 }
 
 bool World::splashAt(Vec3 at) {
