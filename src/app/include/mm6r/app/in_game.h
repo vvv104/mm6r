@@ -116,7 +116,10 @@ public:
         m_treasureGold = std::move(gold);
     }
     // What chests hold and how it lies (rules/chests.h).
-    void setChests(const rules::ChestRules& rules) { m_world.setChestRules(rules); }
+    void setChests(const rules::ChestRules& rules) {
+        m_world.setChestRules(rules);
+        m_chestTraps = rules.traps;
+    }
     void setAppraisal(const rules::AppraisalRules& rules) { m_appraisal = rules; }
     // The Quick Reference window's colours (rules/quick_reference.h).
     void setQuickReference(rules::QuickReferenceRules rules) { m_quickReference = std::move(rules); }
@@ -748,6 +751,7 @@ private:
         bool far = false;     // what a click acts on, at any distance (CastingRules::farClicks)
     };
     std::optional<Pick> m_pick;
+    std::optional<rules::ChestRules::Traps> m_chestTraps;
     std::optional<std::size_t> m_castOn;
     // Town Portal at Master, its page open: who cast it and what a town
     // picked costs (read from the exe: spent on the pick).

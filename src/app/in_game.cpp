@@ -463,6 +463,23 @@ InGame::start(const assets::AssetCatalog& catalog, const game::MapSource& maps,
         [&catalog](std::string_view file) { return catalog.mapStats().refillDaysOf(file); });
     game->m_world.setTreasureLevels(
         [&catalog](std::string_view file) { return catalog.mapStats().treasureLevelOf(file); });
+    game->m_world.setTrapStats([&catalog](std::string_view file) -> std::optional<game::World::TrapStats> {
+        const auto* map = catalog.mapStats().find(file);
+        if (map == nullptr) {
+            return std::nullopt;
+        }
+        return game::World::TrapStats{.lock = map->lock, .dice = map->trapDice};
+    });
+    game->m_world.setDisarmValue([self = game.get()] {
+        const auto& characters = self->m_world.roster().characters;
+        const auto selected = self->m_world.selected();
+        if (!self->m_chestTraps || selected >= characters.size()) {
+            return 0;
+        }
+        const auto& character = characters[selected];
+        return rules::disarmValue(*self->m_chestTraps, self->skillOf(character, "disarmtraps"), character,
+                                  self->hirelingProfessions());
+    });
     game->m_minimap = std::make_unique<Minimap>(catalog, travel.edge);
     {
         // The engraving of the clock's face.
@@ -4345,7 +4362,8 @@ bool InGame::castSpell(int spell, std::optional<std::size_t> target) {
                 (void)searchMonster(sprite->sprite->monster, true);
             }
         } else if (before && sprite->sprite->kind == assets::SpritePlacement::Kind::Decoration) {
-            (void)m_world.actOnDecoration(sprite->sprite->decoration, sprite->distance, kAnywhere);
+            (void)m_world.actOnDecoration(sprite->sprite->decoration, sprite->distance, kAnywhere,
+                                          m_camera.position);
         } else {
             (void)m_world.act(m_camera.position, direction, kAnywhere);
         }
@@ -7403,7 +7421,8 @@ core::Result<void> InGame::update(float seconds) {
                             m_world.talkToStreet(sprite->sprite->monster);
         bool taken = talked || attacked || searched;
         if (before && sprite->sprite->kind == assets::SpritePlacement::Kind::Decoration) {
-            taken = m_world.actOnDecoration(sprite->sprite->decoration, sprite->distance, m_movement.reach);
+            taken = m_world.actOnDecoration(sprite->sprite->decoration, sprite->distance, m_movement.reach,
+                                            m_camera.position);
         } else if (!taken) {
             taken = m_world.act(m_camera.position, direction, m_movement.reach);
         }
@@ -7603,6 +7622,24 @@ core::Result<void> InGame::update(float seconds) {
                 return std::uniform_int_distribution<std::size_t>(0, count - 1)(m_damageRandom);
             };
             hurtBy(n, burst.strike.harmKind, burst.strike.damage(roll, characters[n].hitPoints));
+        }
+    }
+    // A chest's trap: each character not avoiding it by Perception takes
+    // its hurt (read from the exe).
+    for (const auto& burst : m_world.takeTrapBursts()) {
+        auto& characters = m_world.roster().characters;
+        const rules::ChestRandom roll = [this](std::size_t count) {
+            return std::uniform_int_distribution<std::size_t>(0, count - 1)(m_damageRandom);
+        };
+        for (std::size_t n = 0; n < characters.size() && m_chestTraps; ++n) {
+            if (!rules::burstHurts(m_harm, characters[n])) {
+                continue;
+            }
+            if (rules::avoidsTrap(*m_chestTraps, skillOf(characters[n], "perception"), roll)) {
+                react(n, rules::reactionNamed(m_portraits, "dodged"));
+                continue;
+            }
+            hurtBy(n, burst.harmKind, burst.damage);
         }
     }
     takeMonsterBlows();

@@ -311,7 +311,8 @@ public:
     // eye: runs its event, or that of what it holds, when its depth less its
     // radius is short of `reach` (read from the exe); true when it was within
     // reach, so that the click was its, whatever ran.
-    bool actOnDecoration(std::size_t decoration, float depth, float reach);
+    bool actOnDecoration(std::size_t decoration, float depth, float reach,
+                         std::optional<Vec3> eye = std::nullopt);
 
     // The hint of what the ray meets first at any distance: of the event
     // act would run on it (its Hint record), or the name of an item; `reach`
@@ -703,6 +704,25 @@ public:
     void setTreasureLevels(std::function<std::optional<int>(std::string_view)> levels) {
         m_treasureLevels = std::move(levels);
     }
+    // A map's chest traps (by file; MapStats.txt's Lock and Trap); a map
+    // without them has none (read from the exe).
+    struct TrapStats {
+        int lock = 0;
+        int dice = 0;
+    };
+    void setTrapStats(std::function<std::optional<TrapStats>(std::string_view)> stats) {
+        m_trapStats = std::move(stats);
+    }
+    // The value of the selected character's Disarm Traps (rules::disarmValue).
+    void setDisarmValue(std::function<int()> value) { m_disarmValue = std::move(value); }
+    // The bursts of chest traps since the last call (rules::ChestRules::Traps):
+    // the hurt each character not avoiding it takes, already by the
+    // distance, and its harm kind.
+    struct TrapBurst {
+        int damage = 0;
+        int harmKind = 0;
+    };
+    [[nodiscard]] std::vector<TrapBurst> takeTrapBursts() { return std::exchange(m_trapBursts, {}); }
     // How objects fly (rules/objects.h).
     void setObjectRules(const rules::ObjectRules& rules) { m_objectRules = rules; }
     // Throws `item` from `eye` towards `yaw` (radians, 0 east, counter-
@@ -1236,6 +1256,20 @@ private:
     std::uint32_t m_groundChanges = 0;
     std::vector<std::vector<std::int32_t>> m_chests; // data::chestItems of each chest not yet opened
     std::vector<std::uint16_t> m_chestKinds;         // DlvChest::type of each
+    std::vector<std::uint16_t> m_chestFlags;         // DlvChest::flags of each, its trap cleared once gone
+    // What a click acts on now, while its event runs: its middle, and the
+    // eyes it was clicked from (a chest's trap goes off between them).
+    struct Acting {
+        Vec3 at{0.0f};
+        Vec3 eye{0.0f};
+    };
+    std::optional<Acting> m_acting;
+    std::vector<TrapBurst> m_trapBursts;
+    // A trapped `chest` opened by a click: disarmed, or its trap goes off
+    // (true: it stays shut).
+    bool springTrap(std::size_t chest);
+    // The middle of decoration `index` of the map, half its kind's height up.
+    [[nodiscard]] std::optional<Vec3> decorationMiddle(std::size_t index) const;
     // The entry of the open chest covering `cell`, or the end of its items.
     std::vector<OpenedChest::Entry>::iterator chestEntryAt(std::size_t chest, std::size_t cell);
     std::map<std::size_t, OpenedChest> m_openedChests; // those opened once, as they are now
@@ -1245,6 +1279,7 @@ private:
         std::vector<GroundItem> ground;
         std::vector<std::vector<std::int32_t>> chests;
         std::vector<std::uint16_t> chestKinds;
+        std::vector<std::uint16_t> chestFlags;
         std::map<std::size_t, OpenedChest> openedChests;
     };
     std::map<std::string, KeptMap, std::less<>> m_keptMaps;
@@ -1342,6 +1377,8 @@ private:
     // The monsters of each map visited, by file, as they were left.
     std::map<std::string, std::vector<data::DlvMonster>, std::less<>> m_mapMonsters;
     std::function<std::optional<int>(std::string_view)> m_treasureLevels;
+    std::function<std::optional<TrapStats>(std::string_view)> m_trapStats;
+    std::function<int()> m_disarmValue;
     std::map<std::string, std::uint64_t, std::less<>> m_refilledOn; // the day each map was made anew, by file
     // When the party last left each map it has been on (GameClock ticks), by file.
     std::map<std::string, std::uint64_t, std::less<>> m_lastVisits;

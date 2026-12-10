@@ -111,7 +111,9 @@ not listed.
 | C1 | Eradication of an unconscious character | eradicates (the special attack) | the "not yet eradicated" test reads Unconscious, so an unconscious character is not eradicated (hit and spell points still zeroed) | eradicated | **Pending**: mm6r does the intent (rule 2) until the user decides |
 | C8 | A monster's stone special on a stoned character | — | sets the stone's start time anew (no reaction) | keeps the first time, as every other condition | **Decided: intent**: exe slip (rule 2) |
 | C2 | Death check below 1 hit point | — | hit points + base Endurance + the items' Endurance bonus below 1 | base Endurance only (to verify) | **To fix**: confirm the exe reading, then follow it |
-| C3 | Perception against traps | the skill's level and mastery | the raw skill byte, mastery bits included: almost certain at Expert | traps not done yet | **Pending** |
+| C3 | Perception against traps | the skill's level and mastery | the raw skill byte, mastery bits included: almost certain at Expert | the description's level × 1, 2, 3 by mastery | **Pending** |
+| C9 | A chest trap's reach | — | the whole hurt to all within 1024 of the burst, 256 short of the chest toward the party; measured as it bursts | the whole hurt within 512 (the hand) of the eyes to what was clicked, then × (512 / distance)², none from 1664 (Telekinesis Expert 4); measured as it is clicked, so running off does not lessen it | **Decided: own**: the user's design, with S15 |
+| C10 | Disarm Traps by mastery | Expert doubles, Master triples (`SKILLDES.TXT`) | the level × 2, 3, 4 | the exe's | **Pending** |
 | C4 | Dagger Master triple damage | a chance equal to the skill (`SKILLDES.TXT`) | a fixed 10 % | 10 % | **Pending** |
 | C5 | Blaster attack bonus | double at Expert (`SKILLDES.TXT`) | × 1 at Expert, × 3 at Master | the exe's | **Pending** |
 | C6 | Staff and Mace Master stun | a chance to stun equal to the skill (`SKILLDES.TXT`) | no such code found | none | **Pending** |
@@ -158,7 +160,7 @@ The points the user is to decide. Those marked § are also in `coverage.md` §5.
   Shower count §; M13 Finger of Death chance.
 - Items: I1 Essences §; I2 white + black potion §; I3 Hera §; I4 poison protection of a broken
   item §.
-- Characters: C1 eradication of the unconscious §; C3 Perception §; C4 Dagger §; C5 Blaster §;
+- Characters: C1 eradication of the unconscious §; C3 Perception §; C10 Disarm Traps; C4 Dagger §; C5 Blaster §;
   C6 Staff and Mace stun §; C7 hirelings' promises.
 - World: W1 obelisk rock §.
 

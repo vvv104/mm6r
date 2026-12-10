@@ -42,6 +42,9 @@ TEST_CASE("MapStats reads the treasure level of a map") {
     REQUIRE(table.ok());
     const auto stats = MapStats::parse(table.value());
     CHECK(stats.treasureLevelOf("OUTA1.ODM") == 6);
+    REQUIRE(stats.find("outa1.odm") != nullptr);
+    CHECK(stats.find("outa1.odm")->lock == 8);
+    CHECK(stats.find("outa1.odm")->trapDice == 9);
     CHECK_FALSE(stats.treasureLevelOf("outa2.odm").has_value());
 }
 

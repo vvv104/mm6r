@@ -29,6 +29,7 @@
 #include <initializer_list>
 #include <iterator>
 #include <limits>
+#include <memory>
 #include <numbers>
 #include <optional>
 #include <ostream>
@@ -5047,5 +5048,76 @@ TEST_CASE("World: in Goblinwatch monsters walk up an edge lower than their radiu
             CHECK(floor.has_value());
             CHECK(*floor == doctest::Approx(at.z));
         }
+    }
+}
+
+TEST_CASE(
+    "World: a trapped chest clicked goes off and stays shut, its hurt by the distance, or is disarmed") {
+    using mm6r::data::EvtOp;
+    const auto chests = mm6r::rules::loadChestRules(std::filesystem::path(MM6R_RULES_DIR) / "mm6.json");
+    REQUIRE(chests.ok());
+    const auto trappedWorld = [&chests](FakeMaps& maps) {
+        maps.indoorMap = doorRoom(mm6r::data::BlvFace::kClickable);
+        mm6r::data::DlvChest chest;
+        chest.flags = 1;
+        maps.indoorMap.state.chests = {chest};
+        std::vector<std::byte> bytes;
+        addRecord(bytes, 5, 0, EvtOp::OpenChest, {0});
+        maps.scripts.emplace_back(
+            "d01", mm6r::game::MapScript{.events = mm6r::data::EvtScript::parse(bytes, "d01.evt").value(),
+                                         .strings = {}});
+        auto world = std::make_unique<World>(maps, kTravel);
+        REQUIRE(world->enter("d01.blv", {}).ok());
+        world->setChestRules(chests.value());
+        world->setTrapStats([](std::string_view) { return World::TrapStats{.lock = 10, .dice = 2}; });
+        return world;
+    };
+    const Vec3 west(-1.0f, 0.0f, 0.0f);
+    SUBCASE("near: the whole hurt, shut; then it opens") {
+        FakeMaps maps;
+        auto world = trappedWorld(maps);
+        world->setDisarmValue([] { return 0; });
+        REQUIRE(world->act({100.0f, 0.0f, 100.0f}, west, 384.0f));
+        CHECK(world->openedChest() == nullptr);
+        const auto bursts = world->takeTrapBursts();
+        REQUIRE(bursts.size() == 1);
+        CHECK(bursts[0].damage >= 7);
+        CHECK(bursts[0].damage <= 45);
+        REQUIRE(world->act({100.0f, 0.0f, 100.0f}, west, 384.0f));
+        CHECK(world->openedChest() != nullptr);
+        CHECK(world->takeTrapBursts().empty());
+    }
+    SUBCASE("twice the hand away: a quarter") {
+        FakeMaps maps;
+        auto world = trappedWorld(maps);
+        REQUIRE(world->act({1024.0f, 0.0f, 100.0f}, west, 2000.0f));
+        const auto bursts = world->takeTrapBursts();
+        REQUIRE(bursts.size() == 1);
+        CHECK(bursts[0].damage <= 45 / 4);
+    }
+    SUBCASE("past Expert 4's reach: nothing, and shut") {
+        FakeMaps maps;
+        auto world = trappedWorld(maps);
+        REQUIRE(world->act({1700.0f, 0.0f, 100.0f}, west, 2000.0f));
+        CHECK(world->takeTrapBursts().empty());
+        CHECK(world->openedChest() == nullptr);
+    }
+    SUBCASE("disarmed: it opens at once") {
+        FakeMaps maps;
+        auto world = trappedWorld(maps);
+        world->setDisarmValue([] { return 1000; });
+        REQUIRE(world->act({100.0f, 0.0f, 100.0f}, west, 384.0f));
+        CHECK(world->openedChest() != nullptr);
+        CHECK(world->takeTrapBursts().empty());
+        const auto reactions = world->takeReactions();
+        REQUIRE(reactions.size() == 1);
+        CHECK(reactions[0].second == "disarmed");
+    }
+    SUBCASE("opened by no click: no trap goes off (read from the exe)") {
+        FakeMaps maps;
+        auto world = trappedWorld(maps);
+        world->runEvent(5);
+        CHECK(world->openedChest() != nullptr);
+        CHECK(world->takeTrapBursts().empty());
     }
 }

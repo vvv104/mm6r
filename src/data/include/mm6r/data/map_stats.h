@@ -32,6 +32,8 @@ public:
         std::string name;
         std::string file;
         int refillDays = 0;
+        int lock = 0;     // a chest trap's difficulty, × 5 (the exe)
+        int trapDice = 0; // a chest trap's hurt, in d20 (the exe)
         int treasureLevel = 0;
         int encounterPercent = 0;
         std::array<Monster, 3> monsters{};

@@ -42,10 +42,10 @@ point to the same script event, so the rows are not summed across areas.
 
 | Area | Rows | done | partial | differs | missing | n/a |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Classes, skills, controls, promotion, teachers, guilds | 86 | 67 | 1 | 8 | 5 | 5 |
+| Classes, skills, controls, promotion, teachers, guilds | 86 | 69 | 1 | 8 | 3 | 5 |
 | Spells (99 spells) | 99 | 84 | 10 | 5 | 0 | 0 |
 | Monsters, items, artifacts, potions | 159 | 44 | 64 | 2 | 47 | 2 |
-| World: dungeons, obelisks, travel, shrines, circuses, resets | 45 | 18 | 23 | 0 | 4 | 0 |
+| World: dungeons, obelisks, travel, shrines, circuses, resets | 45 | 19 | 23 | 0 | 3 | 0 |
 | Map scripts: forum secrets | 131 | 83 | 18 | 0 | 23 | 7 |
 | Walkthrough part 1 (prelude to the Monolith) | 100 | 68 | 19 | 0 | 12 | 1 |
 | Walkthrough part 2 (late dungeons, endgame, quests) | 121 | 81 | 18 | 1 | 17 | 4 |
@@ -142,7 +142,7 @@ the dragon towers use.
 - `08-gameplay-systems.md` says SetSnow only sets a footstep flag; the exe draws snow. That line
   needs fixing when SetSnow is done.
 
-### 3.4 Chest traps, Disarm Traps, Perception
+### 3.4 Chest traps, Disarm Traps, Perception (done)
 
 - **What the original does:** a chest with the trapped flag tests the selected character's Disarm
   Traps value (skill, mastery, hirelings, some items) plus a random roll against the map's trap
@@ -218,8 +218,8 @@ guild membership, lessons and shelves, all six promotions.
 | --- | --- | --- | --- |
 | Key bindings (quest book, attack, spellbook, quick spell, jump, run, strafe, fullscreen) | differs | the user's own layout, recorded in 08 | exe |
 | Sword Master, Dagger Expert: weapon in the left hand | missing | gap 3.9 | exe |
-| Disarm Traps | missing | gap 3.4 | exe + data |
-| Perception: avoid a trap | missing | gap 3.4 | exe |
+| Disarm Traps | done | 08 | exe + data |
+| Perception: avoid a trap | done | 08; mastery by the description (deviations C3) | exe |
 | Perception: notice hidden treasure | missing | the exe source is not found (already an open question) | exe |
 | Blaster skill | partial | the character window matches the exe; shooting is gap 3.6 | exe |
 
@@ -286,7 +286,7 @@ items, the Temple of the Moon altars, the Tomb of VARN, the Hive's flushing.
 | Item | Status | What is missing / how it differs | Source |
 | --- | --- | --- | --- |
 | Spell traps, ambushes, launched objects in 22 dungeons | partial | gap 3.3 | script |
-| Chest traps | missing | gap 3.4 | data + exe |
+| Chest traps | done | 08; reach by the user's rule (deviations C9) | data + exe |
 | Monthly shrine reset, the Seer's text | partial | gap 3.10 | exe |
 | Food on journeys | missing | already an open point in 08 | exe |
 

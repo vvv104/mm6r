@@ -775,6 +775,7 @@ Result<void> World::load(std::string_view file, std::optional<Placement> placeme
         m_keptMaps.insert_or_assign(m_file, KeptMap{.ground = m_ground,
                                                     .chests = m_chests,
                                                     .chestKinds = m_chestKinds,
+                                                    .chestFlags = m_chestFlags,
                                                     .openedChests = m_openedChests});
     }
     if (lower.ends_with(".odm")) {
@@ -888,17 +889,20 @@ Result<void> World::load(std::string_view file, std::optional<Placement> placeme
     makeStreetPeople();
     m_chests.clear();
     m_chestKinds.clear();
+    m_chestFlags.clear();
     m_openedChests.clear();
     m_openChest.reset();
     if (kept != m_keptMaps.end()) {
         m_chests = kept->second.chests;
         m_chestKinds = kept->second.chestKinds;
+        m_chestFlags = kept->second.chestFlags;
         m_openedChests = kept->second.openedChests;
         chests = {};
     }
     for (const auto& chest : chests) {
         m_chests.push_back(data::chestItems(chest));
         m_chestKinds.push_back(chest.type);
+        m_chestFlags.push_back(chest.flags);
     }
     // Arriving on such a face does not run its event; stepping onto it does.
     const auto standing = steppedOn();
@@ -2978,8 +2982,24 @@ bool World::act(Vec3 eye, Vec3 direction, float reach) {
     if (target.event == 0) {
         return false;
     }
+    // A decoration's middle; a face's, the point clicked (the exe: its box's middle).
+    const auto middle = target.decoration ? decorationMiddle(*target.decoration) : std::nullopt;
+    m_acting = Acting{.at = middle.value_or(eye + (glm::normalize(direction) * target.distance)), .eye = eye};
     runEvent(target.event);
+    m_acting.reset();
     return true;
+}
+
+std::optional<Vec3> World::decorationMiddle(std::size_t index) const {
+    const auto decorations = decorationsHere();
+    if (index >= decorations.size()) {
+        return std::nullopt;
+    }
+    const auto& placed = decorations[index];
+    const auto* kind = m_maps->decorations().find(placed.name);
+    const float height = kind != nullptr ? static_cast<float>(kind->height) : 0.0f;
+    return Vec3(static_cast<float>(placed.position[0]), static_cast<float>(placed.position[1]),
+                static_cast<float>(placed.position[2]) + (height / 2.0f));
 }
 
 namespace {
@@ -3284,7 +3304,10 @@ bool World::actNearest(const TriggerView& view, float reach, Nearest what) {
             break;
         case Kind::Decoration:
             if (candidate.event != 0) {
+                m_acting = Acting{.at = decorationMiddle(candidate.index).value_or(candidate.targets.front()),
+                                  .eye = eye};
                 runEvent(candidate.event);
+                m_acting.reset();
                 return true;
             }
             if (runContent(candidate.index)) {
@@ -3292,7 +3315,10 @@ bool World::actNearest(const TriggerView& view, float reach, Nearest what) {
             }
             break;
         case Kind::Face:
+            // Its middle (the first of its points).
+            m_acting = Acting{.at = candidate.targets.front(), .eye = eye};
             runEvent(candidate.event);
+            m_acting.reset();
             return true;
         }
     }
@@ -3312,7 +3338,7 @@ bool World::runContent(std::size_t decoration) {
     return true;
 }
 
-bool World::actOnDecoration(std::size_t decoration, float depth, float reach) {
+bool World::actOnDecoration(std::size_t decoration, float depth, float reach, std::optional<Vec3> eye) {
     const auto decorations = decorationsHere();
     if (decoration >= decorations.size() || m_goneDecorations.contains(decoration)) {
         return false;
@@ -3324,7 +3350,10 @@ bool World::actOnDecoration(std::size_t decoration, float depth, float reach) {
         return false;
     }
     if (placed.event() != 0) {
+        const Vec3 middle = decorationMiddle(decoration).value_or(Vec3(0.0f));
+        m_acting = Acting{.at = middle, .eye = eye.value_or(m_body.placement.position)};
         runEvent(placed.event());
+        m_acting.reset();
     } else {
         (void)runContent(decoration);
     }
@@ -3697,8 +3726,50 @@ void World::take(const rules::CharacterItem& item) {
     }
 }
 
+bool World::springTrap(std::size_t chest) {
+    if (!m_chestRules || !m_chestRules->traps || !m_acting || chest >= m_chestFlags.size()) {
+        return false;
+    }
+    const auto& traps = *m_chestRules->traps;
+    const auto stats = m_trapStats ? m_trapStats(m_file) : std::nullopt;
+    if ((m_chestFlags[chest] & traps.flag) == 0 || !stats) {
+        return false;
+    }
+    m_chestFlags[chest] = static_cast<std::uint16_t>(m_chestFlags[chest] & ~traps.flag);
+    const rules::ChestRandom random = [this](std::size_t count) {
+        return std::uniform_int_distribution<std::size_t>(0, count - 1)(m_random);
+    };
+    if (rules::disarms(traps, m_disarmValue ? m_disarmValue() : 0, stats->lock, random)) {
+        m_reactions.emplace_back(m_selected, "disarmed");
+        return false;
+    }
+    // It goes off toward the eyes, and its hurt is as far as they were from
+    // what was clicked: running off after does not lessen it.
+    const auto& burst = traps.bursts.at(random(traps.bursts.size()));
+    const Vec3 way = m_acting->eye - m_acting->at;
+    const float distance = glm::length(way);
+    Vec3 at = m_acting->at;
+    if (distance > 1.0f) {
+        at += way * (std::min(traps.toward, distance / traps.nearDivisor) / distance);
+    }
+    if (const auto* desc = m_maps->objects().byId(burst.object)) {
+        m_missiles.push_back({.kind = desc->id, .position = at, .ticks = desc->lifetime, .burst = true});
+        ++m_missileChanges;
+    }
+    if (traps.sound != 0) {
+        m_sounds.push_back({.id = traps.sound, .at = at});
+    }
+    m_reactions.emplace_back(m_selected, "trapped");
+    const int damage = static_cast<int>(static_cast<float>(rules::trapDamage(traps, stats->dice, random)) *
+                                        rules::trapShare(traps, distance));
+    if (damage > 0) {
+        m_trapBursts.push_back({.damage = damage, .harmKind = burst.harmKind});
+    }
+    return true;
+}
+
 void World::openChest(std::size_t chest) {
-    if (chest >= m_chests.size()) {
+    if (chest >= m_chests.size() || springTrap(chest)) {
         return;
     }
     if (!m_openedChests.contains(chest)) {

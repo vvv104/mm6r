@@ -115,3 +115,54 @@ TEST_CASE("chests: a wand without charges gets them") {
     chargeWand(rules, sword, rolls({4}));
     CHECK(sword.charges == 0);
 }
+
+TEST_CASE("chests: Disarm Traps doubled by what is worn, added to by hirelings, times the mastery (read from "
+          "the exe)") {
+    const auto rules = mm6Chests();
+    REQUIRE(rules.traps.has_value());
+    const auto& traps = *rules.traps;
+    using mm6r::rules::Mastery;
+    mm6r::rules::Character thief;
+    CHECK(disarmValue(traps, {.level = 0, .mastery = Mastery::None}, thief, {}) == 0);
+    CHECK(disarmValue(traps, {.level = 4, .mastery = Mastery::Basic}, thief, {}) == 8);
+    CHECK(disarmValue(traps, {.level = 4, .mastery = Mastery::Expert}, thief, {}) == 12);
+    CHECK(disarmValue(traps, {.level = 4, .mastery = Mastery::Master}, thief, {}) == 16);
+    const std::array<std::uint32_t, 2> hired{25, 51};
+    CHECK(disarmValue(traps, {.level = 0, .mastery = Mastery::None}, thief, hired) == 24);
+    CHECK(disarmValue(traps, {.level = 4, .mastery = Mastery::Basic}, thief, hired) == 32);
+}
+
+TEST_CASE(
+    "chests: a trap is disarmed by the value and a roll of ten beating Lock times five (read from the exe)") {
+    const auto& traps = *mm6Chests().traps;
+    CHECK_FALSE(disarms(traps, 0, 0, rolls({})));
+    CHECK(disarms(traps, 8, 2, rolls({3})));
+    CHECK_FALSE(disarms(traps, 8, 2, rolls({2})));
+}
+
+TEST_CASE(
+    "chests: Perception avoids a burst by a roll of it + 20 of 21 or more, doubled and tripled by mastery") {
+    const auto& traps = *mm6Chests().traps;
+    using mm6r::rules::Mastery;
+    CHECK_FALSE(avoidsTrap(traps, {.level = 0, .mastery = Mastery::None}, rolls({})));
+    CHECK(avoidsTrap(traps, {.level = 4, .mastery = Mastery::Basic}, rolls({21})));
+    CHECK_FALSE(avoidsTrap(traps, {.level = 4, .mastery = Mastery::Basic}, rolls({20})));
+    std::size_t asked = 0;
+    const mm6r::rules::ChestRandom counting = [&asked](std::size_t count) {
+        asked = count;
+        return std::size_t{0};
+    };
+    (void)avoidsTrap(traps, {.level = 4, .mastery = Mastery::Expert}, counting);
+    CHECK(asked == 28);
+}
+
+TEST_CASE("chests: a burst hurts 5 + Trap d20, wholly within the hand, by the square beyond, none past "
+          "Expert 4's reach") {
+    const auto& traps = *mm6Chests().traps;
+    CHECK(trapDamage(traps, 3, rolls({0, 9, 19})) == 5 + 1 + 10 + 20);
+    CHECK(trapDamage(traps, 0, rolls({})) == 5);
+    CHECK(trapShare(traps, 300.0f) == doctest::Approx(1.0f));
+    CHECK(trapShare(traps, 1024.0f) == doctest::Approx(0.25f));
+    CHECK(trapShare(traps, 1663.0f) > 0.0f);
+    CHECK(trapShare(traps, 1664.0f) == doctest::Approx(0.0f));
+}

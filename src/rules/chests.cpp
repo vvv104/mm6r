@@ -15,6 +15,95 @@ namespace mm6r::rules {
 using core::makeError;
 using core::Result;
 
+namespace {
+
+std::optional<ChestRules::Traps> parseTraps(const nlohmann::json& t) {
+    const auto ints = [](const nlohmann::json& v) {
+        return v.is_array() &&
+               std::ranges::all_of(v, [](const nlohmann::json& one) { return one.is_number_integer(); });
+    };
+    const auto has = [&](const char* key, bool (*kind)(const nlohmann::json&)) {
+        return t.contains(key) && kind(t.at(key));
+    };
+    const auto integer = [](const nlohmann::json& v) { return v.is_number_integer(); };
+    const auto number = [](const nlohmann::json& v) { return v.is_number(); };
+    const auto three = [](const nlohmann::json& v) {
+        return v.is_array() && v.size() == 3 &&
+               std::ranges::all_of(v, [](const nlohmann::json& one) { return one.is_number_integer(); });
+    };
+    const auto two = [](const nlohmann::json& v) {
+        return v.is_array() && v.size() == 2 &&
+               std::ranges::all_of(v, [](const nlohmann::json& one) { return one.is_number_integer(); });
+    };
+    if (!t.is_object() || !has("flag", integer) || !has("disarmRoll", integer) ||
+        !has("lockTimes", integer) || !has("disarmTimes", three) || !has("perceptionTimes", three) ||
+        !has("avoid", two) || !has("damage", two) || !has("toward", number) || !has("nearDivisor", number) ||
+        !has("fullWithin", number) || !has("reachesWithin", number) || !t.contains("doubling") ||
+        !t.at("doubling").is_object() || !t.contains("hirelings") || !t.at("hirelings").is_object() ||
+        !t.contains("bursts") || !t.at("bursts").is_array()) {
+        return std::nullopt;
+    }
+    ChestRules::Traps out;
+    out.flag = t.at("flag").get<std::uint16_t>();
+    out.disarmRoll = t.at("disarmRoll").get<int>();
+    out.lockTimes = t.at("lockTimes").get<int>();
+    out.disarmTimes = t.at("disarmTimes").get<std::array<int, 3>>();
+    out.perceptionTimes = t.at("perceptionTimes").get<std::array<int, 3>>();
+    out.avoidAdd = t.at("avoid")[0].get<int>();
+    out.avoidFrom = t.at("avoid")[1].get<int>();
+    out.damage = t.at("damage")[0].get<int>();
+    out.die = t.at("damage")[1].get<int>();
+    if (t.contains("sound") && t.at("sound").is_number_integer()) {
+        out.sound = t.at("sound").get<std::uint32_t>();
+    }
+    out.toward = t.at("toward").get<float>();
+    out.nearDivisor = t.at("nearDivisor").get<float>();
+    out.fullWithin = t.at("fullWithin").get<float>();
+    out.reachesWithin = t.at("reachesWithin").get<float>();
+    const auto& doubling = t.at("doubling");
+    for (const char* key : {"cloaks", "hands", "specials"}) {
+        if (!doubling.contains(key) || !ints(doubling.at(key))) {
+            return std::nullopt;
+        }
+    }
+    out.doublingCloaks = doubling.at("cloaks").get<std::vector<std::int32_t>>();
+    out.doublingHands = doubling.at("hands").get<std::vector<std::int32_t>>();
+    out.doublingSpecials = doubling.at("specials").get<std::vector<int>>();
+    for (const auto& [profession, adds] : t.at("hirelings").items()) {
+        if (!adds.is_number_integer() || profession.empty() ||
+            !std::ranges::all_of(profession, [](char ch) { return ch >= '0' && ch <= '9'; })) {
+            return std::nullopt;
+        }
+        out.hirelings[static_cast<std::uint32_t>(std::stoul(profession))] = adds.get<int>();
+    }
+    for (const auto& burst : t.at("bursts")) {
+        if (!two(burst)) {
+            return std::nullopt;
+        }
+        out.bursts.push_back({.object = burst[0].get<std::uint16_t>(), .harmKind = burst[1].get<int>()});
+    }
+    if (out.bursts.empty() || out.disarmRoll <= 0 || out.die <= 0 || out.nearDivisor <= 0.0f ||
+        out.fullWithin <= 0.0f || out.reachesWithin < out.fullWithin) {
+        return std::nullopt;
+    }
+    return out;
+}
+
+std::size_t masteryIndex(Mastery mastery) {
+    return mastery == Mastery::None ? 0 : static_cast<std::size_t>(mastery) - 1;
+}
+
+bool whole(const CharacterItem* item) {
+    return item != nullptr && item->number != 0 && (item->flags & kBroken) == 0;
+}
+
+template <typename T, typename U>
+bool among(const std::vector<T>& list, U value) {
+    return std::ranges::find(list, static_cast<T>(value)) != list.end();
+}
+
+} // namespace
+
 Result<ChestRules> parseChestRules(std::string_view json, std::string_view source) {
     const auto root = nlohmann::json::parse(json, nullptr, /*allow_exceptions=*/false);
     if (root.is_discarded() || !root.is_object()) {
@@ -78,6 +167,14 @@ Result<ChestRules> parseChestRules(std::string_view json, std::string_view sourc
     if (!missing.empty()) {
         return makeError("a field is missing or of the wrong kind",
                          std::format("{}: chests{}", source, missing));
+    }
+    if (const auto traps = c.find("traps"); traps != c.end()) {
+        auto parsed = parseTraps(*traps);
+        if (!parsed) {
+            return makeError("a field is missing or of the wrong kind",
+                             std::format("{}: chests/traps", source));
+        }
+        out.traps = std::move(*parsed);
     }
     if (out.columns <= 0 || out.rows <= 0 || out.extraRolls <= 0 || out.wandCharges[0] > out.wandCharges[1]) {
         return makeError("a grid, rolls and charges are required", std::format("{}: chests", source));
@@ -157,6 +254,70 @@ void chargeWand(const ChestRules& rules, CharacterItem& item, const ChestRandom&
         const auto span = static_cast<std::size_t>(rules.wandCharges[1] - rules.wandCharges[0]) + 1;
         item.charges = rules.wandCharges[0] + static_cast<int>(random(span));
     }
+}
+
+int disarmValue(const ChestRules::Traps& traps, SkillLevel disarm, const Character& character,
+                std::span<const std::uint32_t> professions) {
+    int value = disarm.level;
+    const auto* cloak = character.equipped(EquipmentSlot::Cloak);
+    if (whole(cloak) && among(traps.doublingCloaks, cloak->number)) {
+        value *= 2;
+    }
+    const auto held = [&](EquipmentSlot slot) {
+        const auto* item = character.equipped(slot);
+        return whole(item) && among(traps.doublingHands, item->number);
+    };
+    if (held(EquipmentSlot::MainHand) || held(EquipmentSlot::OffHand)) {
+        value *= 2;
+    }
+    for (std::size_t slot = 0; slot < kEquipmentSlots; ++slot) {
+        const auto* item = character.equipped(static_cast<EquipmentSlot>(slot));
+        if (whole(item) && among(traps.doublingSpecials, item->special)) {
+            value *= 2;
+            break;
+        }
+    }
+    for (const auto& [profession, adds] : traps.hirelings) {
+        if (std::ranges::find(professions, profession) != professions.end()) {
+            value += adds;
+        }
+    }
+    return value * traps.disarmTimes.at(masteryIndex(disarm.mastery));
+}
+
+bool disarms(const ChestRules::Traps& traps, int value, int lock, const ChestRandom& random) {
+    if (value == 0) {
+        return false;
+    }
+    const int rolled = static_cast<int>(random(static_cast<std::size_t>(traps.disarmRoll)));
+    return value + rolled > lock * traps.lockTimes;
+}
+
+bool avoidsTrap(const ChestRules::Traps& traps, SkillLevel perception, const ChestRandom& random) {
+    if (perception.level <= 0 || perception.mastery == Mastery::None) {
+        return false;
+    }
+    const int value = perception.level * traps.perceptionTimes.at(masteryIndex(perception.mastery));
+    return static_cast<int>(random(static_cast<std::size_t>(value + traps.avoidAdd))) >= traps.avoidFrom;
+}
+
+int trapDamage(const ChestRules::Traps& traps, int dice, const ChestRandom& random) {
+    int hurt = traps.damage;
+    for (int i = 0; i < dice; ++i) {
+        hurt += static_cast<int>(random(static_cast<std::size_t>(traps.die))) + 1;
+    }
+    return hurt;
+}
+
+float trapShare(const ChestRules::Traps& traps, float distance) noexcept {
+    if (distance >= traps.reachesWithin) {
+        return 0.0f;
+    }
+    if (distance <= traps.fullWithin) {
+        return 1.0f;
+    }
+    const float ratio = traps.fullWithin / distance;
+    return ratio * ratio;
 }
 
 } // namespace mm6r::rules

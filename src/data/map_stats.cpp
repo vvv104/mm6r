@@ -12,6 +12,8 @@ constexpr std::size_t kNumberColumn = 0;
 constexpr std::size_t kNameColumn = 1;
 constexpr std::size_t kFileColumn = 2;
 constexpr std::size_t kRefillColumn = 5;
+constexpr std::size_t kLockColumn = 6;
+constexpr std::size_t kTrapColumn = 7;
 constexpr std::size_t kTreasureColumn = 8;
 constexpr std::size_t kEncounterColumn = 9;
 constexpr std::size_t kSharesColumn = 10;
@@ -60,6 +62,8 @@ MapStats MapStats::parse(const TabTable& table) {
         Map map{.name = std::string(table.cell(r, kNameColumn)),
                 .file = std::string(table.cell(r, kFileColumn)),
                 .refillDays = leadingNumber(table.cell(r, kRefillColumn)),
+                .lock = leadingNumber(table.cell(r, kLockColumn)),
+                .trapDice = leadingNumber(table.cell(r, kTrapColumn)),
                 .treasureLevel = leadingNumber(table.cell(r, kTreasureColumn)),
                 .encounterPercent = leadingNumber(table.cell(r, kEncounterColumn))};
         for (std::size_t i = 0; i < map.monsters.size(); ++i) {
