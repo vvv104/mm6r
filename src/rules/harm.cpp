@@ -109,6 +109,10 @@ Result<HarmRules> parseHarmRules(std::string_view json, std::string_view source)
         missing = missing.empty() ? "/partyDeath/at" : missing;
     }
     integer("/partyDeath/yaw", out.deathYaw);
+    integer("/partyDeath/angelGoldDivisor", out.deathAngelGoldDivisor);
+    if (out.deathAngelGoldDivisor < 1) {
+        missing = missing.empty() ? "/partyDeath/angelGoldDivisor" : missing;
+    }
     integer("/items/minutes", out.itemMinutes);
     list("/items/regeneration/specials", out.regenerationSpecials);
     list("/items/regeneration/items", out.regenerationItems);
@@ -229,6 +233,13 @@ void raiseParty(const HarmRules& rules, std::span<Character> party) {
         character.conditions = {};
         character.hitPoints = rules.deathHitPoints;
     }
+}
+
+std::int64_t goldAfterDeath(const HarmRules& rules, std::int64_t gold, bool angel) noexcept {
+    if (angel) {
+        return gold - (gold / rules.deathAngelGoldDivisor);
+    }
+    return rules.deathLosesGold ? 0 : gold;
 }
 
 WornEffects wornEffects(const HarmRules& rules, const Character& character) noexcept {

@@ -43,7 +43,7 @@ point to the same script event, so the rows are not summed across areas.
 | Area | Rows | done | partial | differs | missing | n/a |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | Classes, skills, controls, promotion, teachers, guilds | 86 | 69 | 1 | 8 | 3 | 5 |
-| Spells (99 spells) | 99 | 84 | 10 | 5 | 0 | 0 |
+| Spells (99 spells) | 99 | 86 | 9 | 4 | 0 | 0 |
 | Monsters, items, artifacts, potions | 159 | 44 | 64 | 2 | 47 | 2 |
 | World: dungeons, obelisks, travel, shrines, circuses, resets | 45 | 19 | 23 | 0 | 3 | 0 |
 | Map scripts: forum secrets | 131 | 83 | 18 | 0 | 23 | 7 |
@@ -54,7 +54,7 @@ Notes on the counts:
 
 - The 8 "differs" of the first area are key bindings, all deliberate choices recorded in
   `08-gameplay-systems.md`.
-- 20 of the 84 done spells are done by description.
+- 22 of the 86 done spells are done by description.
 - Nearly all 64 partial rows of the monsters area are monster families that lack only their
   effect on the party (gap 3.1).
 - Almost every partial or missing row of the world, scripts and walkthrough areas comes from the
@@ -202,7 +202,7 @@ month and the shrine. Today a party can use the shrines once per game. **Source:
 Monster fleeing by AI type and target preference; Prince Nicolai's escape on the first rest (the
 trigger is not found); the spell visual over the portraits; Dark Containment (a plain missile
 instead of random monster hexes and a burst); Stun's knockback; First Aid's recovery reduction; Armageddon's rocks; Meteor Shower
-and Starburst deflecting off monsters; Guardian Angel's gold and destination; the script "Add
+and Starburst deflecting off monsters; the script "Add
 Hour 900" in Lair of the Wolf; the death check adds only base Endurance, the exe also the items'
 Endurance bonus (to verify).
 
@@ -225,7 +225,7 @@ guild membership, lessons and shelves, all six promotions.
 
 ### 4.2 Spells
 
-Done: the common pipeline (SP, recovery, failure, school and artifact bonuses, sounds), 84 spells
+Done: the common pipeline (SP, recovery, failure, school and artifact bonuses, sounds), 86 spells
 including every damage, area, fan, buff, hex, cure and utility spell, Town Portal, Lloyd's
 Beacon, Telekinesis and Divine Intervention.
 
@@ -236,7 +236,6 @@ Beacon, Telekinesis and Divine Intervention.
 | Shield | partial | durations done; the effect needs monster missiles (3.1) | exe |
 | Stun | partial | no knockback | exe |
 | Rock Blast | partial | does not hurt the party | exe |
-| Guardian Angel | partial | all gold lost, fixed destination; the description says half the gold, last temple (section 5) | exe / data |
 | First Aid | partial | no recovery reduction | exe |
 | Mass Curse, Shrinking Ray | partial | the hex is laid; its effect needs monster blows; Shrinking Ray not drawn smaller | exe |
 | Armageddon | partial | no rocks, no harm to the party | exe |
@@ -357,7 +356,6 @@ Each point gives both options; neither is chosen here.
 | Essence of Personality / Essence of Luck | exe: they lower Accuracy / Speed, floor 1 | the `USEITEMS.TXT` notes: Speed / Accuracy, not below 6 |
 | White + black potion | eradicates the mixer (exe and the table) | kills |
 | Acid Burst dice, Death Blossom radius | follow the exe (now) | follow `Spells.txt`, as the other spells |
-| Guardian Angel | all gold lost, a fixed place (now) | half the gold, the last temple (description) |
 | Perception against traps | the raw skill byte, mastery bits included (exe: almost certain at Expert) | level × mastery |
 | Obelisk rock | each later click repeats the 250,000 gold until the map refills (literal script) | once per refill |
 | Dagger Master triple damage | fixed 10 % (exe, now) | chance equal to the skill (`SKILLDES.TXT`) |

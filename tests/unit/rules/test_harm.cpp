@@ -54,6 +54,9 @@ TEST_CASE("harm: the rules read from the exe") {
     CHECK(rules.deathMap == "oute3.odm");
     CHECK(rules.deathAt == std::array<int, 3>{-9728, -11319, 160});
     CHECK(rules.deathYaw == 512);
+    // All the gold lost; by Guardian Angel half of it (its description).
+    CHECK(goldAfterDeath(rules, 1001, false) == 0);
+    CHECK(goldAfterDeath(rules, 1001, true) == 501);
     CHECK(rules.itemMinutes == 5);
     CHECK(rules.specialsBelow == 135);
     CHECK(rules.drowningSeconds == 30);

@@ -222,7 +222,7 @@
   "harm": {
     "asleep": 2, "unconscious": 13, "dead": 14, "stoned": 15, "eradicated": 16, "armorBreaksAt": -10,
     "out": [2, 12, 13, 14, 15, 16],
-    "partyDeath": {"days": 7, "hitPoints": 1, "losesGold": true, "map": "oute3.odm", "at": [-9728, -11319, 160], "yaw": 512},
+    "partyDeath": {"days": 7, "hitPoints": 1, "losesGold": true, "angelGoldDivisor": 2, "map": "oute3.odm", "at": [-9728, -11319, 160], "yaw": 512},
     "items": {"minutes": 5, "specialsBelow": 135, "regeneration": {"specials": [37, 44, 50, 54], "items": [407]},
               "mana": {"specials": [38, 47, 55]}, "drain": {"items": [415]}},
     "drowning": {"seconds": 30, "percent": 10},

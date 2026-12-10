@@ -65,7 +65,7 @@ Statuses:
 | S14 | Jump distance | lands the party 60 feet from where it started (`Spells.txt`) | throws the party up at 1000 units a second; any distance comes from the party's own motion | the exe's | **Pending**: breaks rule 3 |
 | S15 | Telekinesis strength | a strength of 1, 2, 3 a level (`Spells.txt`) | no strength (computed, never used); acts on the thing clicked at any distance | the strength is its reach: 512 (the hand) + 144 × the strength, a Master anywhere; a chest trap's hurt fades by the square of the distance beyond the hand and stops at Expert 4's reach (see C9) | **Decided: own**: the user's design, the levels of mastery changing what the spell is for |
 | S16 | First Aid recovery | the recovery is reduced by the caster's skill (`Spells.txt`) | shortens the **target's** recovery by an amount not fully read | the heal only | **Pending**: whose recovery, and by how much |
-| S17 | Guardian Angel at the party's death | back to life at the last temple visited, for half the gold carried (`Spells.txt`) | not fully read: the death code reads its mastery for the hit points; the gold and the place are open | all the gold lost, the fixed place of New Sorpigal | **Pending** |
+| S17 | Guardian Angel at the party's death | back to life at the last temple visited, for half the gold carried (`Spells.txt`) | the same fixed place (New Sorpigal) and gold loss as without it; it only gives hit points by mastery (Normal 1, as without it; Expert half; Master full) | the description's: at the door of the last temple entered (where the party stood as it went in), half the gold carried kept, the exe's hit points; with no temple entered yet, as without it; the 7 days pass as in the exe | **Decided: intent** (the user's decision) |
 | S18 | Town Portal below Master: which town | the last town visited (`Spells.txt`) | a town byte of the party; where it is set is not found | the town of the last house entered | **Pending**: the exe's setter is to be read |
 | S20 | Dark Containment | random effects on the victim (`Spells.txt`) | lays up to 8 random monster spells, each resisted, for 30 seconds to 15 minutes, and bursts in 512 | a plain missile of level + 50 | **To fix** |
 | S21 | Sparks and other bouncing missiles | — | gone at a bounce farther than 5020 from where they were cast; no bounce off outdoor buildings | no such limit; bounce off every floor, wall and ceiling | **Pending**: on the user's list to compare in the original |
@@ -154,7 +154,7 @@ These were looked at because they looked like deviations; they are not.
 The points the user is to decide. Those marked § are also in `coverage.md` §5.
 
 - Spells: S11 Acid
-  Burst §; S12 Death Blossom §; S14 Jump distance; S16 First Aid recovery; S17 Guardian Angel §; S18 Town Portal's last town; S21
+  Burst §; S12 Death Blossom §; S14 Jump distance; S16 First Aid recovery; S18 Town Portal's last town; S21
   bouncing missiles' range.
 - Monsters: M9 spell damage §; M10 second attack bonus §; M11 target preference §; M12 Meteor
   Shower count §; M13 Finger of Death chance.

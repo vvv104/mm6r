@@ -42,6 +42,11 @@ struct HarmRules {
     std::string deathMap;
     std::array<int, 3> deathAt{};
     int deathYaw = 0;
+    // With Guardian Angel on the party and a temple entered before, the party
+    // comes back at that temple's door and keeps the gold carried divided by
+    // `deathAngelGoldDivisor` (its description; the exe takes it all to the
+    // fixed place: deviations S17).
+    int deathAngelGoldDivisor = 1;
     // Every `itemMinutes` of game time a worn item that is not broken gives
     // a hit point (`regenerationSpecials` of an item numbered below
     // `specialsBelow`, or one of `regenerationItems`), a spell point
@@ -110,6 +115,10 @@ enum class PartyState : std::uint8_t { Fine, Woke, Died };
 // The characters after the party's death: no condition, `deathHitPoints`
 // each (the spell points stay).
 void raiseParty(const HarmRules& rules, std::span<Character> party);
+
+// The gold carried left after the party's death: by Guardian Angel
+// (`angel`) a part of it, else none if `deathLosesGold`.
+[[nodiscard]] std::int64_t goldAfterDeath(const HarmRules& rules, std::int64_t gold, bool angel) noexcept;
 
 // What the worn items of `character` do every `itemMinutes`.
 struct WornEffects {
