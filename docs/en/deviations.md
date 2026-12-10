@@ -1,0 +1,171 @@
+# Deviations: intent, exe and mm6r
+
+State as of 2026-12-10 (branch `feat/m8`).
+
+## 1. Purpose
+
+This document records every game mechanic where one of two things holds:
+
+- the original's **intent** says one thing and the **exe** does another;
+- **mm6r** does not do what the exe does.
+
+For each point it gives what the intent says, what the exe does, what mm6r does, and the decision.
+Only game mechanics are here. The user interface, key bindings and drawing are not; they are
+in `06-ui-overlay.md` and `08-gameplay-systems.md`. Features that mm6r does not have yet are not
+deviations either: they are in `coverage.md`, unless mm6r does something else in their place.
+
+The intent is read from what the game shows or ships: the spell descriptions of `Spells.txt`
+(the description and the Normal, Expert and Master lines), the skill descriptions of
+`SKILLDES.TXT`, the designers' notes in `ITEMS.TXT`, `USEITEMS.TXT` and `2DEvents.txt`, the
+words of a hireling's profession in `npcprof.txt`, and the column names of `MONSTERS.TXT`.
+Community guides are not intent; they are named only where a decision depends on them. The exe
+is MM6.exe 1.2, read as ADR-0013 describes.
+
+## 2. Standing rules
+
+These are the project's policy. Each entry below says which rule decided it.
+
+1. **Exe rule.** The mechanics of the original mode (`rules/mm6.json`) follow the exe.
+2. **Fix rule.** Obvious exe bugs and frame-rate artifacts are fixed in the original mode too, and
+   recorded here.
+3. **Spell rule.** Where a spell's mechanics are disputed, the in-game description (`Spells.txt`)
+   wins over the exe. This is the user's rule.
+4. **Ask rule.** Any other disputed point is taken to the user. Until the user decides, mm6r
+   follows the exe.
+5. **Enhanced mode.** `rules/enhanced.json` is a separate design, not a deviation. It is named
+   here only where it matters.
+
+Statuses:
+
+| Status | Meaning |
+| --- | --- |
+| **Decided** | the choice is made; the entry says which way and by which rule |
+| **Pending** | the user's decision is needed; until then mm6r follows the exe (rule 4) |
+| **To fix** | mm6r departs from both the exe and the intent by an error; no decision is needed |
+
+## 3. Spells
+
+| # | Mechanic | Intent (source) | Exe | mm6r | Status |
+| --- | --- | --- | --- | --- | --- |
+| S1 | Static Charge cost at Expert | 1 spell point (`Spells.txt`) | 2 (its own cost table, otherwise equal to `Spells.txt`) | 1, as GrayFace's patch does | **Decided**: description (rule 3) |
+| S2 | Time windows of the cures: Awaken, Remove Fear, Cure Paralysis, Cure Insanity, Cure Weakness, Cure Poison, Cure Disease, Resurrection | the condition began less than 3 minutes, 1 hour, 1 day a level ago (`Spells.txt`) | 3 minutes, 3 hours, 3 days a level | the description's windows | **Decided**: description (rule 3) |
+| S3 | Hit points after Raise Dead and Resurrection | raised to life, weak (`Spells.txt`) | the code as read leaves the hit points, so the raised could die again at once | alive with at least 1 hit point and awake, as seen in the original | **Decided**: the original as observed |
+| S4 | Duration of Bless, Heroism, Stone Skin, Shield | 1 hour + 5 minutes a level, + 15 at Master (`Spells.txt`) | 1 hour 4 minutes + 5 (Master 15) minutes a level | the description's | **Decided**: description (rule 3) |
+| S5 | Haste: duration and what it speeds up | 1 hour + 1 minute a level (Master 3); shortens the recovery after a spell and after a blow (`Spells.txt`) | 1 hour 4 minutes + 1 (Master 3) minutes a level; eases blows only | the description's duration; eases blows and spells | **Decided**: description (rule 3) |
+| S6 | Water Walk spell point drain | 1 spell point every 20 minutes on water (`Spells.txt`) | every 5 minutes | every 20 minutes on water | **Decided**: description (rule 3) |
+| S7 | Slow on a monster | halves its walking speed and doubles its recovery (`Spells.txt`) | doubles its recovery only | both | **Decided**: description (rule 3) |
+| S8 | Reanimate strength | 10, 20, 30 hit points a level, up to the creature's maximum (`Spells.txt`) | raises the corpse only if its full hit points are within that power, whole; else nothing | raises it with the power, capped at its kind's hit points | **Decided**: description (rule 3) |
+| S9 | Day of the Gods, Hour of Power, Day of Protection | each casts its spells at two, three, four times the skill by mastery; Day of the Gods includes Guardian Angel (`Spells.txt`) | fixed powers of its own: Day of the Gods 2, 3, 4 × level + 10 to seven statistics, no Guardian Angel; Hour of Power × 2, 3 and **12** at Master; Day of Protection 2, 3, 4 × level | each spell's own formula at 2, 3, 4 × level, Guardian Angel included; far stronger than the exe at Master | **Pending** |
+| S10 | Turn Undead duration | 3 minutes + 3 minutes a level (`Spells.txt`) | 3 minutes a level + 3 seconds | the exe's | **Pending**: breaks rule 3 |
+| S11 | Acid Burst damage | 9 + 1–9 a level (`Spells.txt`) | 9 + 0–8 a level | the exe's | **Pending**: breaks rule 3 |
+| S12 | Death Blossom radius | larger at Expert, largest at Master (`Spells.txt`) | 512 at every mastery | 512 | **Pending**: breaks rule 3; the description gives no number |
+| S13 | Wizard Eye indoors | shows the monsters outdoors (`Spells.txt`) | marks the minimap outdoors and indoors | outdoors and indoors | **Pending**: breaks rule 3 |
+| S14 | Jump distance | lands the party 60 feet from where it started (`Spells.txt`) | throws the party up at 1000 units a second; any distance comes from the party's own motion | the exe's | **Pending**: breaks rule 3 |
+| S15 | Telekinesis strength | a strength of 1, 2, 3 a level (`Spells.txt`) | no strength; acts on the thing clicked at any distance | the exe's | **Pending**: nothing in the data has a strength to compare with |
+| S16 | First Aid recovery | the recovery is reduced by the caster's skill (`Spells.txt`) | shortens the **target's** recovery by an amount not fully read | the heal only | **Pending**: whose recovery, and by how much |
+| S17 | Guardian Angel at the party's death | back to life at the last temple visited, for half the gold carried (`Spells.txt`) | not fully read: the death code reads its mastery for the hit points; the gold and the place are open | all the gold lost, the fixed place of New Sorpigal | **Pending** |
+| S18 | Town Portal below Master: which town | the last town visited (`Spells.txt`) | a town byte of the party; where it is set is not found | the town of the last house entered | **Pending**: the exe's setter is to be read |
+| S19 | Destroy Undead | only undead (`Spells.txt`) | only undead kinds | hurts every monster | **To fix** |
+| S20 | Dark Containment | random effects on the victim (`Spells.txt`) | lays up to 8 random monster spells, each resisted, for 30 seconds to 15 minutes, and bursts in 512 | a plain missile of level + 50 | **To fix** |
+| S21 | Sparks and other bouncing missiles | — | gone at a bounce farther than 5020 from where they were cast; no bounce off outdoor buildings | no such limit; bounce off every floor, wall and ceiling | **Pending**: on the user's list to compare in the original |
+| S22 | Fly motion | flies outdoors, 1 spell point every 5 minutes (`Spells.txt`) | up and down 30 units a frame (frame-rate dependent); sideways at half the walk; asks before crossing a map's edge; the view sways | every way as fast, the ways together no faster than one (a sphere), up and down by the time passed; no crossing at the edge, no question; no sway | **Decided**: the user's rules (frame-rate fix, rule 2) |
+
+Spells where mm6r follows the description and the exe agrees with it (the other done spells) are
+not listed.
+
+## 4. Monsters and combat
+
+| # | Mechanic | Intent (source) | Exe | mm6r | Status |
+| --- | --- | --- | --- | --- | --- |
+| M1 | Distance band of a shot's hit roll | harder to hit when far (the roll has bands) | fills the band with the low byte of the distance at launch, so a harder roll comes at random in about 2 of 256 shots | the plain roll always | **Decided**: exe bug (rule 2); open-questions.md |
+| M2 | Monster hostility 2 and 3 | turns hostile within 1024 and 2560 (the hostility levels) | in the turn-based mode writes them back unchanged | hostile within 1024 and 2560 in both modes | **Decided**: exe slip (rule 2); no kind of `MONSTERS.TXT` uses them |
+| M3 | A monster that stops walking | — | slows by a factor a frame, so how far it slides depends on the frame rate | stops at once | **Decided**: frame-rate fix (rule 2) |
+| M4 | Monsters among each other | — | live monsters can stand in each other | live monsters are solid to each other; a hostile one closing in shoves those before it | **Decided for now**: the user keeps them solid; to revisit for cramped dungeons |
+| M5 | Missiles far from the party | — | in real time a missile flies its whole lifetime; only the turn-based mode removes far ones | any missile farther than 5120 from the party is gone, in both modes | **Decided**: the user's choice |
+| M6 | Stun's delay in the turn-based mode | — | writes the delay in the queue's units where that mode does not read it | the delay counts in the queue | **Decided**: the user's choice (rule 2) |
+| M7 | Outdoor spawn points under the ground | — | puts the monster on or beside a building depending on how the party came | on the highest surface over the point | **Decided**: exe bug (rule 2) |
+| M8 | Reach of a monster's blow (5152) and of a burst on the party (544) | a distance in three dimensions | an operator-precedence slip makes the height part almost always zero, so the test is flat in practice | full 3D distance, from the party's eye (blow) or middle (burst) | **Decided**: exe bug (rule 2) |
+| M9 | Damage of a monster's spell on the party | the spell's own damage and kind (the spell names of `MONSTERS.TXT`) | 1 d2 for one-die spells, else skill d2, + the first attack's bonus; always Fire (the same in 1.0; GrayFace's patch changes only the kind) | the exe's | **Pending** |
+| M10 | Bonus of a monster's second attack | its own bonus (the second damage column of `MONSTERS.TXT`) | adds the first attack's bonus; its own is never read | the exe's | **Pending** |
+| M11 | Target preference (`MONSTERS.TXT` preference column) | prefers a class line or a sex | compares the exact class byte, so promoted classes never match; "male" and "female" compare the class (Knight, Cavalier); only the first bits are looked at | a random character among those that can be struck | **Pending** |
+| M12 | Number of meteors of a monster's Meteor Shower | 8, 12, 16 by mastery (the party's spell) | 8, 16, 12 (Expert more than Master) | not cast by monsters yet | **Pending** |
+| M13 | Chance of a monster's Finger of Death on the party | 3, 4, 5 % a level (`Spells.txt`) | percent equal to the whole skill byte, the mastery bits included (Expert + 64, Master + 128) | not cast by monsters yet | **Pending** |
+
+## 5. Items and potions
+
+| # | Mechanic | Intent (source) | Exe | mm6r | Status |
+| --- | --- | --- | --- | --- | --- |
+| I1 | Essence of Personality, Essence of Luck | −5 Speed and −5 Accuracy, not below 6 (`USEITEMS.TXT` notes) | −5 Accuracy and −5 Speed (swapped), not below 1 | potions not done yet | **Pending** |
+| I2 | A white potion mixed with a black one | eradicates (`USEITEMS.TXT`); a guide says it kills | eradicates the mixer, hit points 0 | potions not done yet | **Pending**: exe and table agree; the choice is whether to soften it |
+| I3 | Hera (artifact 429) | −50 Intellect (`ITEMS.TXT` note, the same words as Zeus) | −50 Personality | −50 Personality | **Pending** |
+| I4 | Protection from monster poison (item 410) and stone (item 423) | only the intended item, whole, protects | any broken item in the cloak's place (poison) or a hand (stone) protects too | only the intended item, not broken | **Pending**: mm6r does the intent (rule 2) until the user decides |
+| I7 | Breaking a monster's special picks the shield or weapon held | a whole item breaks | the hands are picked broken or not, so the special can "break" a broken item (sound and reaction, nothing changes) | only whole items are picked | **Decided**: exe slip (rule 2) |
+| I5 | Artifacts in a chest | items 400–429 | takes 400–430, the last a Leather Pouch | 400–429 | **Decided**: exe bug (rule 2) |
+| I6 | Random rolls of a chest slot | a roll for each | the rolls after the first reuse the last roll made | a fresh roll each | **Decided**: exe bug (rule 2) |
+
+## 6. Characters, skills, conditions
+
+| # | Mechanic | Intent (source) | Exe | mm6r | Status |
+| --- | --- | --- | --- | --- | --- |
+| C1 | Eradication of an unconscious character | eradicates (the special attack) | the "not yet eradicated" test reads Unconscious, so an unconscious character is not eradicated (hit and spell points still zeroed) | eradicated | **Pending**: mm6r does the intent (rule 2) until the user decides |
+| C8 | A monster's stone special on a stoned character | — | sets the stone's start time anew (no reaction) | keeps the first time, as every other condition | **Decided**: exe slip (rule 2) |
+| C2 | Death check below 1 hit point | — | hit points + base Endurance + the items' Endurance bonus below 1 | base Endurance only (to verify) | **To fix**: confirm the exe reading, then follow it |
+| C3 | Perception against traps | the skill's level and mastery | the raw skill byte, mastery bits included: almost certain at Expert | traps not done yet | **Pending** |
+| C4 | Dagger Master triple damage | a chance equal to the skill (`SKILLDES.TXT`) | a fixed 10 % | 10 % | **Pending** |
+| C5 | Blaster attack bonus | double at Expert (`SKILLDES.TXT`) | × 1 at Expert, × 3 at Master | the exe's | **Pending** |
+| C6 | Staff and Mace Master stun | a chance to stun equal to the skill (`SKILLDES.TXT`) | no such code found | none | **Pending** |
+| C7 | Hirelings' promises | Scout and Psychic help Perception, Scholar gives experience (`npcprof.txt`) | no such checks | none | **Pending** |
+
+## 7. World, scripts, time, movement
+
+| # | Mechanic | Intent (source) | Exe | mm6r | Status |
+| --- | --- | --- | --- | --- | --- |
+| W1 | The obelisk treasure rock (Dragonsand) | 250,000 gold once a refill | the script, read literally, gives the 250,000 gold again at every later click until the map refills | runs the script literally | **Pending**: check in the original |
+| W2 | Journeys of stables and boats | the designers' notes of `2DEvents.txt` (for example the Free Haven boat to Silver Cove on Tuesday and Friday) | its own table (Tuesday and Thursday); the game does not read the notes | the exe's table | **Decided**: exe (rule 1); two walkthroughs agree with it |
+| W3 | An event's Set of a skill | changes the level or the mastery it names | its masks stand the wrong way round | keeps the level or mastery it does not name | **Decided**: exe bug (rule 2) |
+| W4 | Steepest slope the party climbs | — | the pull down a slope depends on the frame length, so a faster machine climbs steeper | 50 degrees at any frame rate (a ridge of New Sorpigal climbed, the road's embankments not) | **Decided**: frame-rate fix (rule 2) |
+| W5 | Sliding along a steep slope | — | a sinking party is refused a way or not by the frame length; climbs by jerks from rounding | only the party's rise counts; no jerks | **Decided**: frame-rate fix (rule 2) |
+| W6 | The sill at the top of the Abandoned Temple's ramp | — | passed only when a frame's step jumps a narrow band, so on a fast machine the room behind cannot be entered | a low wall on a floor is a step at any frame rate | **Decided**: frame-rate fix, the user's choice |
+| W7 | Indoor fall damage | — | the top of a fall is taken anew whenever a frame begins less than 33 above the floor, so at 64 frames a second a fall must be about 3300 high to hurt | a fall from higher than 512 hurts at any frame rate | **Decided**: frame-rate fix (rule 2) |
+| W8 | Turning in the stepped mode | — | a fixed angle a frame | by the time passed | **Decided**: frame-rate fix (rule 2) |
+| W9 | Friction of an object on the ground | — | a factor once a frame, so a thrown item rolls farther on a slow machine | once each 1/30 second | **Decided**: frame-rate fix (rule 2) |
+| W10 | Time passing in the rest window | — | 6 game minutes each drawn frame, faster on a faster machine | 6 game minutes a frame at 30 frames a second | **Decided**: frame-rate fix (rule 2) |
+
+## 8. Checked and not deviations
+
+These were looked at because they looked like deviations; they are not.
+
+- **Spell aim.** Every cast without a picked target (the quick spell, the attack spell, a book
+  cast in real time) aims as a bow shot: the monster pointed at, else the nearest hostile seen,
+  else straight ahead. This is the user's rule and also what the exe's cast routine does for a
+  shot; the pointer never steers a missile. Book casts in the turn-based mode wait for a monster
+  to be picked, as in the exe.
+- **Golden Touch.** The chance, the share of the value, the broken item on a failure and the
+  items 400 and above left as they are agree in the description, the exe and mm6r.
+- **Fireball and Dragon Breath.** They burst on the monster they meet in the exe too.
+- **Rest takes every spell off.** Rest & Heal ends every spell on the party and the characters in
+  the exe; mm6r does the same.
+
+## 9. Pending decisions
+
+The points the user is to decide. Those marked § are also in `coverage.md` §5.
+
+- Spells: S9 Day of the Gods, Hour of Power, Day of Protection §; S10 Turn Undead §; S11 Acid
+  Burst §; S12 Death Blossom §; S13 Wizard Eye indoors; S14 Jump distance; S15 Telekinesis
+  strength; S16 First Aid recovery; S17 Guardian Angel §; S18 Town Portal's last town; S21
+  bouncing missiles' range.
+- Monsters: M9 spell damage §; M10 second attack bonus §; M11 target preference §; M12 Meteor
+  Shower count §; M13 Finger of Death chance.
+- Items: I1 Essences §; I2 white + black potion §; I3 Hera §; I4 poison protection of a broken
+  item §.
+- Characters: C1 eradication of the unconscious §; C3 Perception §; C4 Dagger §; C5 Blaster §;
+  C6 Staff and Mace stun §; C7 hirelings' promises.
+- World: W1 obelisk rock §.
+
+To fix without a decision: S19 Destroy Undead, S20 Dark Containment, C2 the death check.
+
+## 10. Keeping this document
+
+A new exe reading that contradicts a description, or a change that departs from the exe, adds an
+entry here in the same commit as the code. A pending entry also stays in `coverage.md` §5 until
+it is decided.

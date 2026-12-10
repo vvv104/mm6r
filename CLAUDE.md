@@ -100,4 +100,5 @@ Every file exists as `docs/en/<file>` and `docs/ru/<file>`.
 | `adr/` | Architecture decision records |
 | `open-questions.md` | Open questions and unknown behaviour of the original |
 | `coverage.md` | What the original does against what mm6r does: the gaps, the decisions to take |
+| `deviations.md` | Game mechanics where the exe differs from the original's intent, or mm6r from the exe, and what was decided |
 | `glossary.md` | Terms |
