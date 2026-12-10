@@ -34,6 +34,10 @@ struct IndoorLighting {
     // Torch Light's power (1 without): the darkness by depth comes so many
     // times as far (read from the exe).
     float reach = 1.0f;
+    // A sphere whose meeting with the faces is drawn as a red line (how far
+    // a spell reaches, the user's design): xyz its centre, w its radius; a
+    // radius of 0, none.
+    Vec4 reachSphere{0.0f};
 };
 
 // What IndoorScene::draw shows.
