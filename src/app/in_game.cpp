@@ -4612,28 +4612,31 @@ float InGame::farReach() const {
 }
 
 InGame::FarTarget InGame::farTarget(float reach) const {
-    // What the pointer is on first, within `reach` of the eyes as the red
-    // line shows it (the user's rule): a sprite before the world, else what
-    // of the world the ray meets; nothing beyond, and nothing behind it.
+    // What the pointer is on, within `reach` of the eyes as the red line
+    // shows it (the user's rule), as a hand's click finds it: a dead
+    // monster's or an acting decoration's sprite before the world, else
+    // what of the world the ray meets (through a sprite nothing is done
+    // to); nothing beyond.
     const Vec3 direction = pointed();
     const auto world = m_world.pointed(m_camera.position, direction, reach);
     const auto sprite = m_view ? m_view->spriteAt(m_camera.position, direction) : std::nullopt;
     const bool before = sprite && (sprite->distance < world.distance || world.monster);
-    if (before && sprite->sprite->kind == assets::SpritePlacement::Kind::Monster) {
-        return fallen(sprite->sprite->monster) && sprite->distance <= reach
-                   ? FarTarget{.kind = FarTarget::Kind::DeadMonster, .index = sprite->sprite->monster}
-                   : FarTarget{};
+    if (before && sprite->sprite->kind == assets::SpritePlacement::Kind::Monster &&
+        fallen(sprite->sprite->monster)) {
+        if (sprite->distance > reach) {
+            return {};
+        }
+        return {.kind = FarTarget::Kind::DeadMonster, .index = sprite->sprite->monster};
     }
-    if (before && sprite->sprite->kind == assets::SpritePlacement::Kind::Decoration) {
+    if (before && sprite->sprite->kind == assets::SpritePlacement::Kind::Decoration &&
+        m_world.decorationActs(sprite->sprite->decoration)) {
         const auto decoration = sprite->sprite->decoration;
-        return m_world.decorationEvent(decoration).has_value() &&
-                       m_world.decorationWithin(decoration, sprite->distance, reach)
-                   ? FarTarget{.kind = FarTarget::Kind::Decoration,
-                               .index = decoration,
-                               .depth = sprite->distance}
-                   : FarTarget{};
+        if (!m_world.decorationWithin(decoration, sprite->distance, reach)) {
+            return {};
+        }
+        return {.kind = FarTarget::Kind::Decoration, .index = decoration, .depth = sprite->distance};
     }
-    if (before || world.distance > reach ||
+    if (world.distance > reach ||
         (!world.item.has_value() && !world.event.has_value() && !world.content.has_value())) {
         return {};
     }

@@ -315,6 +315,8 @@ public:
                          std::optional<Vec3> eye = std::nullopt);
     // Whether such a click is within reach (actOnDecoration's test).
     [[nodiscard]] bool decorationWithin(std::size_t decoration, float depth, float reach) const;
+    // Whether a click on it runs something: its own event or its content's.
+    [[nodiscard]] bool decorationActs(std::size_t decoration) const;
 
     // The hint of what the ray meets first at any distance: of the event
     // act would run on it (its Hint record), or the name of an item; `reach`

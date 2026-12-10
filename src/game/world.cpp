@@ -3348,6 +3348,14 @@ bool World::decorationWithin(std::size_t decoration, float depth, float reach) c
     return depth - radius < reach;
 }
 
+bool World::decorationActs(std::size_t decoration) const {
+    const auto decorations = decorationsHere();
+    if (decoration >= decorations.size() || m_goneDecorations.contains(decoration)) {
+        return false;
+    }
+    return decorations[decoration].event() != 0 || decorationEvent(decoration).has_value();
+}
+
 bool World::actOnDecoration(std::size_t decoration, float depth, float reach, std::optional<Vec3> eye) {
     if (!decorationWithin(decoration, depth, reach)) {
         return false;
