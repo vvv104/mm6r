@@ -4330,14 +4330,16 @@ bool InGame::castSpell(int spell, std::optional<std::size_t> target) {
         }
         party.food = made;
     } else if (m_casting.farClicks.contains(spell)) {
-        // A click on what the pointer is on, at any distance (read from the
-        // exe): an item picked up, a dead monster searched, a decoration's or
-        // a face's event run; a live monster is left alone.
-        constexpr float kAnywhere = 1.0e9f;
+        // A click on what the pointer is on, as far as its strength reaches
+        // (the user's rule; the exe's anywhere): an item picked up, a dead
+        // monster searched, a decoration's or a face's event run; a live
+        // monster is left alone.
+        const float kAnywhere = rules::farClickReach(m_casting, power);
         const Vec3 direction = pointed();
         const auto world = m_world.pointed(m_camera.position, direction, kAnywhere);
         const auto sprite = m_view ? m_view->spriteAt(m_camera.position, direction) : std::nullopt;
-        const bool before = sprite && (sprite->distance < world.distance || world.monster);
+        const bool before =
+            sprite && sprite->distance <= kAnywhere && (sprite->distance < world.distance || world.monster);
         if (before && sprite->sprite->kind == assets::SpritePlacement::Kind::Monster) {
             if (fallen(sprite->sprite->monster)) {
                 (void)searchMonster(sprite->sprite->monster, true);
@@ -4583,11 +4585,24 @@ bool InGame::aiming() const {
     return m_pick && !m_pick->item && !relativeMouse();
 }
 
+float InGame::farReach() const {
+    if (!m_pick || !m_pick->far || m_pick->caster >= m_world.roster().characters.size()) {
+        return 0.0f;
+    }
+    return rules::farClickReach(m_casting, rules::spellPower(m_casting, m_characterRules, m_shops.guilds,
+                                                             m_world.roster().characters.at(m_pick->caster),
+                                                             m_pick->spell, hirelingProfessions()));
+}
+
 bool InGame::farClickable() const {
-    constexpr float kAnywhere = 1.0e9f;
+    // As far as its strength reaches (the user's rule).
+    const float kAnywhere = farReach();
     const Vec3 direction = pointed();
     const auto world = m_world.pointed(m_camera.position, direction, kAnywhere);
     const auto sprite = m_view ? m_view->spriteAt(m_camera.position, direction) : std::nullopt;
+    if (sprite && sprite->distance > kAnywhere) {
+        return world.item.has_value() || world.event.has_value();
+    }
     const bool before = sprite && (sprite->distance < world.distance || world.monster);
     if (before && sprite->sprite->kind == assets::SpritePlacement::Kind::Monster) {
         return fallen(sprite->sprite->monster);

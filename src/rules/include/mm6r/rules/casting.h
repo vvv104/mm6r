@@ -150,6 +150,16 @@ struct CastingRules {
     // distance: an item picked up, a dead monster searched, a decoration's
     // or a face's event run (read from the exe: Telekinesis).
     std::set<int> farClicks;
+    // How far they reach (their description's strength: the level × 1, 2,
+    // 3 by mastery; the user's rule, not the exe's anywhere): `hand` (the
+    // party's own reach) + `perStrength` × the strength; at mastery
+    // `anywhereFrom` or above, anywhere. Without it, anywhere (the exe's).
+    struct FarReach {
+        float hand = 0.0f;
+        float perStrength = 0.0f;
+        int anywhereFrom = 0;
+    };
+    std::optional<FarReach> farReach;
     // The spells that, cast from the book in the turn-based mode, wait for a
     // monster picked by a click in the view; quick and attack spells do not
     // (read from the exe).
@@ -443,6 +453,9 @@ void teachForChecks(const CharacterRules& characters, const GuildRules& guilds, 
 
 // The power `character` casts `spell` at, with the hirelings of
 // `professions`; mastery None if it has no skill in the spell's school.
+// How far a spell of `farClicks` cast at `power` reaches (CastingRules::farReach).
+[[nodiscard]] float farClickReach(const CastingRules& rules, SpellPower power) noexcept;
+
 [[nodiscard]] SpellPower spellPower(const CastingRules& rules, const CharacterRules& characters,
                                     const GuildRules& guilds, const Character& character, int spell,
                                     std::span<const std::uint32_t> professions);

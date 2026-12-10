@@ -751,6 +751,16 @@ Result<CastingRules> parseCasting(std::string_view json, std::string_view source
             out.farClicks.insert(one.get<int>());
         }
     }
+    if (const auto reach = c.find("farReach"); reach != c.end()) {
+        if (!reach->is_object() || !reach->contains("hand") || !reach->contains("perStrength") ||
+            !reach->contains("anywhereFrom") || !reach->at("hand").is_number() ||
+            !reach->at("perStrength").is_number() || !reach->at("anywhereFrom").is_number_integer()) {
+            return bad("farReach");
+        }
+        out.farReach = CastingRules::FarReach{.hand = reach->at("hand").get<float>(),
+                                              .perStrength = reach->at("perStrength").get<float>(),
+                                              .anywhereFrom = reach->at("anywhereFrom").get<int>()};
+    }
     if (const auto drains = c.find("drains"); drains != c.end()) {
         if (!drains->is_array() || !std::ranges::all_of(*drains, [](const nlohmann::json& one) {
                 return one.is_number_integer();
@@ -1454,6 +1464,15 @@ std::optional<std::size_t> spellResistance(const CastingRules& rules, int spell,
     });
     const auto found = rules.resistances.find(lower);
     return found != rules.resistances.end() ? found->second : rules.otherResistance;
+}
+
+float farClickReach(const CastingRules& rules, SpellPower power) noexcept {
+    constexpr float kAnywhere = 1.0e9f;
+    const int mastery = static_cast<int>(power.mastery);
+    if (!rules.farReach || mastery >= rules.farReach->anywhereFrom) {
+        return kAnywhere;
+    }
+    return rules.farReach->hand + (rules.farReach->perStrength * static_cast<float>(power.level * mastery));
 }
 
 } // namespace mm6r::rules

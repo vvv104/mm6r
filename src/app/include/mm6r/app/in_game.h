@@ -821,6 +821,8 @@ private:
     bool m_picked = false;
     // Whether the pointer is on what Telekinesis acts on: a dead monster, an
     // item, a decoration or a face with an event (read from the exe).
+    // How far the spell picking what a click acts on reaches (0 for none).
+    [[nodiscard]] float farReach() const;
     [[nodiscard]] bool farClickable() const;
     // A click on the bag of the character window while an item is to be
     // picked: the spell cast on the item clicked.

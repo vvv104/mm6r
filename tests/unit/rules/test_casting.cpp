@@ -764,3 +764,18 @@ TEST_CASE("gild: Golden Touch turns an item into gold or breaks it (read from th
                              [](std::size_t) { return std::size_t{0}; });
     CHECK(done.kind == mm6r::rules::Gilded::Kind::Left);
 }
+
+TEST_CASE("casting: Telekinesis reaches the hand + 144 a point of its strength, a master anywhere (the "
+          "user's rule)") {
+    const Mm6 mm6;
+    using mm6r::rules::Mastery;
+    CHECK(mm6r::rules::farClickReach(mm6.casting, {.level = 1, .mastery = Mastery::Basic}) ==
+          doctest::Approx(656.0f));
+    CHECK(mm6r::rules::farClickReach(mm6.casting, {.level = 4, .mastery = Mastery::Basic}) ==
+          doctest::Approx(1088.0f));
+    CHECK(mm6r::rules::farClickReach(mm6.casting, {.level = 4, .mastery = Mastery::Expert}) ==
+          doctest::Approx(1664.0f));
+    CHECK(mm6r::rules::farClickReach(mm6.casting, {.level = 12, .mastery = Mastery::Expert}) ==
+          doctest::Approx(3968.0f));
+    CHECK(mm6r::rules::farClickReach(mm6.casting, {.level = 12, .mastery = Mastery::Master}) > 1.0e8f);
+}
