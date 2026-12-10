@@ -47,14 +47,17 @@ void main()
 	}
 	gl_FragColor = color * u_color;
 	// Where the sphere of a spell's reach meets the face: a red line some
-	// two pixels wide at any distance; what lies within it faintly red.
+	// two pixels wide at any distance; what lies within it faintly green.
 	if (u_reach.w > 0.0)
 	{
 		float away = distance(v_world, u_reach.xyz) - u_reach.w;
 		float stroke = 1.0 - smoothstep(0.0, 2.0 * fwidth(away), abs(away));
-		// Within it, a faint red tint.
-		float inside = away < 0.0 ? 0.08 : 0.0;
-		gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(1.0, 0.1, 0.05), max(stroke, inside));
+		// Within it, a faint green tint.
+		if (away < 0.0)
+		{
+			gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(0.1, 1.0, 0.2), 0.08);
+		}
+		gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(1.0, 0.1, 0.05), stroke);
 	}
 	float t = clamp((max(abs(v_world.x), abs(v_world.y)) - u_fogEdge.x) / u_fogEdge.y, 0.0, 1.0);
 	gl_FragColor.rgb = mix(gl_FragColor.rgb, u_fog.rgb, t * t * (3.0 - 2.0 * t) * u_fog.w);
