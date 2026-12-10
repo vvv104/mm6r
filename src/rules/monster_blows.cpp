@@ -1,5 +1,7 @@
 #include "mm6r/rules/monster_blows.h"
 
+#include "mm6r/rules/inventory.h"
+
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
@@ -68,10 +70,82 @@ Result<MonsterBlowRules> parseMonsterBlowRules(std::string_view json, std::strin
         }
         out.kinds.emplace(word, kind.get<int>());
     }
+    const auto halving = entry->find("halving");
+    if (halving == entry->end() || !halving->is_object()) {
+        return makeError("halving is required", where);
+    }
+    try {
+        out.halvingBuff = halving->at("buff").get<std::string>();
+        out.halvingSpecials = halving->at("specials").get<std::vector<std::int32_t>>();
+        out.halvingArmor = halving->at("armor").get<std::vector<std::int32_t>>();
+        out.halvingHands = halving->at("hands").get<std::vector<std::int32_t>>();
+    } catch (const nlohmann::json::exception&) {
+        return makeError("halving: buff, specials, armor and hands are required", where);
+    }
+    const auto specials = entry->find("specials");
+    if (specials == entry->end() || !specials->is_object()) {
+        return makeError("specials is required", where);
+    }
+    static constexpr std::array<std::string_view, 5> kResistances{"fire", "cold", "electricity", "poison",
+                                                                  "magic"};
+    try {
+        out.specialRoll = specials->at("roll").get<int>();
+        out.specialItemsBelow = specials->at("itemsBelow").get<std::int32_t>();
+        out.itemTimes = specials->at("itemTimes").get<int>();
+        out.materials = specials->at("materials").get<std::map<std::string, int, std::less<>>>();
+        out.shieldStats = specials->at("shieldStats").get<std::vector<std::string>>();
+        out.weaponStats = specials->at("weaponStats").get<std::vector<std::string>>();
+        for (const auto& one : specials->at("kinds")) {
+            MonsterBlowRules::Special special;
+            special.word = one.at("word").get<std::string>();
+            special.resist = one.at("resist").get<std::string>();
+            special.condition = one.value("condition", -1);
+            special.zeroHitPoints = one.value("zeroHitPoints", false);
+            special.zeroSpellPoints = one.value("zeroSpellPoints", false);
+            special.breaks = one.value("breaks", std::string());
+            special.steals = one.value("steals", false);
+            special.ages = one.value("ages", 0);
+            special.drained = one.value("drained", false);
+            special.specials = one.value("specials", std::vector<std::int32_t>{});
+            special.items = one.value("items", std::vector<std::int32_t>{});
+            special.reaction = one.value("reaction", -1);
+            special.sound = one.value("sound", 0U);
+            const bool known = special.resist == "item" || statisticOf(special.resist).has_value() ||
+                               std::ranges::find(kResistances, special.resist) != kResistances.end();
+            if (!known || (!special.breaks.empty() && special.breaks != "any" && special.breaks != "armor" &&
+                           special.breaks != "weapon")) {
+                return makeError(std::format("specials: {} resists by nothing known or breaks nothing known",
+                                             special.word),
+                                 where);
+            }
+            out.specials.push_back(std::move(special));
+        }
+    } catch (const nlohmann::json::exception&) {
+        return makeError("specials: roll, itemsBelow, itemTimes, materials, shieldStats, weaponStats and "
+                         "kinds (each a word and a resist) are required",
+                         where);
+    }
     return out;
 }
 
 namespace {
+
+std::string lower(std::string_view text) {
+    std::string out(text);
+    std::ranges::transform(out, out.begin(), [](char c) {
+        return static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    });
+    return out;
+}
+
+bool contains(const std::vector<std::string>& words, std::string_view word) {
+    const auto wanted = lower(word);
+    return std::ranges::any_of(words, [&](const std::string& one) { return lower(one) == wanted; });
+}
+
+bool whole(const CharacterItem* item) {
+    return item != nullptr && item->number != 0 && (item->flags & kBroken) == 0;
+}
 
 int roll(int count, int sides, const Random& random) {
     int total = 0;
@@ -158,6 +232,142 @@ std::uint32_t blowSound(const MonsterBlowRules& rules, const data::Item* armor, 
 int blowRecovery(const MonsterBlowRules& rules, int endurance) {
     return std::max(
         0, static_cast<int>(static_cast<float>(rules.recoveryBase - endurance) * rules.recoveryScale));
+}
+
+int missileHalvings(const MonsterBlowRules& rules, const CharacterRules& characterRules,
+                    const Character& character) {
+    int halvings = 0;
+    const auto buff = characterRules.buffs.slot(rules.halvingBuff);
+    if (buff && character.buffs.at(*buff).active()) {
+        ++halvings;
+    }
+    bool special = false;
+    for (std::size_t slot = 0; slot < kEquipmentSlots; ++slot) {
+        const auto* item = character.equipped(static_cast<EquipmentSlot>(slot));
+        special = special || (whole(item) && std::ranges::find(rules.halvingSpecials, item->special) !=
+                                                 rules.halvingSpecials.end());
+    }
+    halvings += special ? 1 : 0;
+    const auto* armor = character.equipped(EquipmentSlot::Armor);
+    if (whole(armor) && std::ranges::find(rules.halvingArmor, armor->number) != rules.halvingArmor.end()) {
+        ++halvings;
+    }
+    const auto held = [&](EquipmentSlot slot) {
+        const auto* item = character.equipped(slot);
+        return whole(item) && std::ranges::find(rules.halvingHands, item->number) != rules.halvingHands.end();
+    };
+    if (held(EquipmentSlot::MainHand) || held(EquipmentSlot::OffHand)) {
+        ++halvings;
+    }
+    return halvings;
+}
+
+const MonsterBlowRules::Special* monsterSpecial(const MonsterBlowRules& rules,
+                                                const data::MonsterKind& kind) {
+    const auto cell = lower(kind.bonus);
+    const auto found = std::ranges::find_if(rules.specials, [&](const MonsterBlowRules::Special& one) {
+        return cell.find(one.word) != std::string::npos;
+    });
+    return found == rules.specials.end() ? nullptr : &*found;
+}
+
+SpecialStrike strikeSpecial(const MonsterBlowRules& rules, const MonsterBlowRules::Special& special,
+                            const data::ItemTable& items, const SpecialResists& resists, Character& character,
+                            std::int64_t now, const Random& random) {
+    const auto regular = [&](const CharacterItem& item) {
+        return item.number > 0 && item.number < rules.specialItemsBelow;
+    };
+    // The item it falls on, picked before the roll; none, nothing happens.
+    std::vector<std::size_t> picks; // index of `items`, or for a theft the cell
+    if (special.steals) {
+        for (std::size_t cell = 0; cell < character.inventory.size(); ++cell) {
+            const auto index = character.inventory.at(cell);
+            if (index > 0 && std::cmp_less_equal(index, character.items.size()) &&
+                regular(character.items.at(static_cast<std::size_t>(index - 1)))) {
+                picks.push_back(cell);
+            }
+        }
+    } else if (special.breaks == "any") {
+        for (std::size_t i = 0; i < character.items.size(); ++i) {
+            if (regular(character.items[i]) && (character.items[i].flags & kBroken) == 0) {
+                picks.push_back(i);
+            }
+        }
+    } else if (!special.breaks.empty()) {
+        const bool armor = special.breaks == "armor";
+        const auto add = [&](EquipmentSlot slot, const std::vector<std::string>* stats) {
+            const auto index = character.equipment.at(static_cast<std::size_t>(slot));
+            const auto* item = character.equipped(slot);
+            const auto* kind = item != nullptr ? items.find(item->number) : nullptr;
+            if (whole(item) && (stats == nullptr || (kind != nullptr && contains(*stats, kind->equipStat)))) {
+                picks.push_back(static_cast<std::size_t>(index - 1));
+            }
+        };
+        add(EquipmentSlot::OffHand, armor ? &rules.shieldStats : &rules.weaponStats);
+        add(EquipmentSlot::MainHand, armor ? &rules.shieldStats : &rules.weaponStats);
+        add(armor ? EquipmentSlot::Armor : EquipmentSlot::Bow, nullptr);
+    }
+    const bool onItem = special.steals || !special.breaks.empty();
+    if (onItem && picks.empty()) {
+        return {};
+    }
+    const std::size_t pick = onItem ? picks.at(random(picks.size())) : 0;
+    int resist = 0;
+    if (special.resist == "item") {
+        const auto& item = character.items.at(pick);
+        const auto* kind = items.find(item.number);
+        if (kind != nullptr) {
+            const auto material = rules.materials.find(lower(kind->material));
+            resist =
+                rules.itemTimes * (kind->mod2 + (material != rules.materials.end() ? material->second : 0));
+        }
+    } else if (const auto statistic = statisticOf(special.resist)) {
+        resist = resists.statistics.at(static_cast<std::size_t>(*statistic));
+    } else {
+        static constexpr std::array<std::string_view, 5> kResistances{"fire", "cold", "electricity", "poison",
+                                                                      "magic"};
+        const auto at = std::ranges::find(kResistances, special.resist);
+        resist = at != kResistances.end()
+                     ? resists.resistances.at(static_cast<std::size_t>(at - kResistances.begin()))
+                     : 0;
+    }
+    const int spread = resist + resists.luck + rules.specialRoll;
+    if (spread > rules.specialRoll &&
+        std::cmp_greater_equal(random(static_cast<std::size_t>(spread)), rules.specialRoll)) {
+        return {};
+    }
+    // Kept off by what it wears (the exe also lets any broken item in the
+    // cloak's place or a hand keep off poison and stone: an obvious bug,
+    // left out).
+    for (std::size_t slot = 0; slot < kEquipmentSlots; ++slot) {
+        const auto* item = character.equipped(static_cast<EquipmentSlot>(slot));
+        if (whole(item) && (std::ranges::find(special.specials, item->special) != special.specials.end() ||
+                            std::ranges::find(special.items, item->number) != special.items.end())) {
+            return {.landed = true};
+        }
+    }
+    if (special.condition >= 0 && std::cmp_less(special.condition, character.conditions.size())) {
+        auto& began = character.conditions.at(static_cast<std::size_t>(special.condition));
+        if (began == 0) {
+            began = now;
+        }
+        if (special.zeroHitPoints && character.hitPoints > 0) {
+            character.hitPoints = 0;
+        }
+        if (special.zeroSpellPoints && character.spellPoints > 0) {
+            character.spellPoints = 0;
+        }
+    }
+    if (special.steals) {
+        (void)takeFromBag(character, pick);
+    } else if (!special.breaks.empty()) {
+        character.items.at(pick).flags |= kBroken;
+    }
+    character.ageBonus += special.ages;
+    if (special.drained) {
+        character.spellPoints = 0;
+    }
+    return {.landed = true, .reaction = special.reaction, .sound = special.sound};
 }
 
 } // namespace mm6r::rules

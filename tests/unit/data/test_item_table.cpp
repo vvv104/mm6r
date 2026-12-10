@@ -14,12 +14,13 @@ using mm6r::data::TabTable;
 
 TEST_CASE("ItemTable reads the items by number") {
     const auto table =
-        TabTable::parse("Item #\tPic File\tName\tValue\r\n"
-                        "0\t\t\t\r\n"
-                        "1\tlsword1\tLongsword\t50\tWeapon\tSword\t3d3\t6\t8\t1\tLongsword\t1\r\n"
-                        "42\tbow1\tLongbow\t100\tMissile\tBow\t5d2\t0\t3\t2\tBow\t12\t0\t0\t0\t\"A bow.\"\r\n"
-                        "43\tbow2\tBow\t100\tMissile\tBow\t5d2\t0\t3\t0\tBow\t12\t0\t0\t0\tPlain notes\r\n",
-                        "ITEMS.TXT")
+        TabTable::parse(
+            "Item #\tPic File\tName\tValue\r\n"
+            "0\t\t\t\r\n"
+            "1\tlsword1\tLongsword\t50\tWeapon\tSword\t3d3\t6\t8\t1\tLongsword\t1\r\n"
+            "42\tbow1\tLongbow\t100\tMissile\tBow\t5d2\t0\tArtifact\t2\tBow\t12\t0\t0\t0\t\"A bow.\"\r\n"
+            "43\tbow2\tBow\t100\tMissile\tBow\t5d2\t0\t3\t0\tBow\t12\t0\t0\t0\tPlain notes\r\n",
+            "ITEMS.TXT")
             .value();
     const auto items = ItemTable::parse(table);
     REQUIRE(items.items().size() == 3);
@@ -34,6 +35,7 @@ TEST_CASE("ItemTable reads the items by number") {
     CHECK(bow->skillGroup == "Bow");
     CHECK(bow->mod1 == "5d2");
     CHECK(bow->mod2 == 0);
+    CHECK(bow->material == "Artifact");
     CHECK(bow->difficulty == 2);
     CHECK(bow->notes == "A bow."); // its quotes left out
     CHECK(items.find(43)->notes == "Plain notes");

@@ -567,6 +567,8 @@ public:
     // Whether the spell named `spell` (rules::MonsterActRules::spellSlots) is
     // on monster `index` now.
     [[nodiscard]] bool spellOn(std::size_t index, std::string_view spell) const;
+    // The power of that spell on it now; 0 when it is not on.
+    [[nodiscard]] int spellPower(std::size_t index, std::string_view spell) const;
     // The kind in MONSTERS.TXT of monster `index`; null without one.
     [[nodiscard]] const data::MonsterKind* monsterKind(std::size_t index) const;
     // Whether monster `index` is of the undead (MonsterActRules::undead).

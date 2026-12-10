@@ -15,6 +15,7 @@ constexpr std::size_t kEquipStatColumn = 4;
 constexpr std::size_t kSkillGroupColumn = 5;
 constexpr std::size_t kMod1Column = 6;
 constexpr std::size_t kMod2Column = 7;
+constexpr std::size_t kMaterialColumn = 8;
 constexpr std::size_t kDifficultyColumn = 9;
 constexpr std::size_t kUnidentifiedColumn = 10;
 constexpr std::size_t kSpriteColumn = 11;
@@ -52,6 +53,7 @@ ItemTable ItemTable::parse(const TabTable& table) {
                                  .skillGroup = std::string(table.cell(r, kSkillGroupColumn)),
                                  .mod1 = std::string(table.cell(r, kMod1Column)),
                                  .mod2 = cellNumber(table.cell(r, kMod2Column)).value_or(0),
+                                 .material = std::string(table.cell(r, kMaterialColumn)),
                                  .difficulty = static_cast<int>(unsignedCell(table, r, kDifficultyColumn)),
                                  .unidentifiedName = std::string(table.cell(r, kUnidentifiedColumn)),
                                  .sprite = static_cast<std::uint16_t>(unsignedCell(table, r, kSpriteColumn)),

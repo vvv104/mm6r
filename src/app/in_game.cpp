@@ -5651,8 +5651,38 @@ void InGame::takeMonsterBlows() {
                                        : nullptr;
                 playSound(rules::blowSound(m_blowRules, worn, roll));
             }
-            const int damage = rules::monsterDamage(m_blowRules, *kind, blow.attack, spell, roll);
+            int damage = rules::monsterDamage(m_blowRules, *kind, blow.attack, spell, roll);
+            // An arrow or a laser is halved by Shield and the like; a shrunk
+            // monster's hurt is cut by the spell's power (read from the exe).
+            if (rolled && blow.object) {
+                damage >>= rules::missileHalvings(m_blowRules, m_characterRules, character);
+            }
+            if (const int shrunk = m_world.spellPower(blow.monster, "shrink"); shrunk > 0) {
+                damage /= shrunk;
+            }
             hurtBy(n, std::max(0, rules::monsterDamageKind(m_blowRules, *kind, blow.attack)), damage);
+            // What its hits also do: by a blow of any attack, by a missile of
+            // its first (read from the exe).
+            const auto* special = rules::monsterSpecial(m_blowRules, *kind);
+            if (special != nullptr && (!blow.object || blow.attack == rules::MonsterAttack::First) &&
+                std::cmp_less(roll(100), kind->bonusTimes * kind->level)) {
+                rules::SpecialResists resists;
+                for (std::size_t s = 0; s < rules::kStatistics; ++s) {
+                    resists.statistics.at(s) = m_characterRules.effectOf(effects.statistics.at(s));
+                }
+                std::ranges::copy(effects.resistances, resists.resistances.begin());
+                resists.luck = m_characterRules.effectOf(
+                    effects.statistics.at(static_cast<std::size_t>(rules::Statistic::Luck)));
+                const auto landed =
+                    rules::strikeSpecial(m_blowRules, *special, m_maps->items(), resists, character,
+                                         static_cast<std::int64_t>(m_world.clock().ticks()), roll);
+                if (landed.sound != 0) {
+                    playSound(landed.sound);
+                }
+                if (landed.reaction >= 0) {
+                    react(n, landed.reaction);
+                }
+            }
             // In real time it is put off acting by the blow, less by its
             // Endurance (read from the exe).
             if (!m_world.turnBased() && !blow.everyone) {

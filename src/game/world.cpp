@@ -1272,6 +1272,13 @@ bool World::spellOn(std::size_t index, std::string_view spell) const {
            (*here)[index].spells.at(slot->second).expires > static_cast<std::int64_t>(m_clock.ticks());
 }
 
+int World::spellPower(std::size_t index, std::string_view spell) const {
+    if (!spellOn(index, spell)) {
+        return 0;
+    }
+    return (*monstersHere())[index].spells.at(m_actRules.spellSlots.find(spell)->second).power;
+}
+
 const data::MonsterKind* World::monsterKind(std::size_t index) const {
     const auto* here = monstersHere();
     return here != nullptr && index < here->size() ? kindOf((*here)[index]) : nullptr;

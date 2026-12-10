@@ -1,3 +1,4 @@
+#include "mm6r/data/tab_table.h"
 #include "mm6r/rules/monster_blows.h"
 #include "mm6r/rules/ruleset.h"
 
@@ -110,6 +111,157 @@ TEST_CASE(
     CHECK(mm6r::rules::blowSound(rules, nullptr, rollingEach({3})) == 44);
     CHECK(mm6r::rules::blowRecovery(rules, 0) == 42);
     CHECK(mm6r::rules::blowRecovery(rules, 5) == 31);
+}
+
+namespace {
+
+mm6r::data::ItemTable specialItems() {
+    const auto table =
+        mm6r::data::TabTable::parse("Item #\tPic File\tName\tValue\r\n"
+                                    "1\ts\tSword\t50\tWeapon\tSword\t3d3\t4\t\t1\r\n"
+                                    "2\tc\tChain\t50\tArmor\tChain\t10\t2\tRelic\t1\r\n"
+                                    "3\tsh\tShield\t50\tShield\tShield\t4\t0\t\t1\r\n"
+                                    "200\ta\tArtifact\t50\tWeapon\tSword\t3d3\t4\tArtifact\t1\r\n",
+                                    "ITEMS.TXT")
+            .value();
+    return mm6r::data::ItemTable::parse(table);
+}
+
+// A character holding a sword and a shield, in chain armor, with a sword
+// and an artifact in the bag.
+mm6r::rules::Character armed() {
+    using mm6r::rules::EquipmentSlot;
+    mm6r::rules::Character one;
+    one.items = {{.number = 1}, {.number = 3}, {.number = 2}, {.number = 1}, {.number = 200}};
+    one.equipment.at(static_cast<std::size_t>(EquipmentSlot::MainHand)) = 1;
+    one.equipment.at(static_cast<std::size_t>(EquipmentSlot::OffHand)) = 2;
+    one.equipment.at(static_cast<std::size_t>(EquipmentSlot::Armor)) = 3;
+    one.inventory.at(0) = 4;
+    one.inventory.at(1) = -4;
+    one.inventory.at(5) = 5;
+    one.hitPoints = 20;
+    one.spellPoints = 10;
+    return one;
+}
+
+const MonsterBlowRules::Special& specialOf(const MonsterBlowRules& rules, const char* bonus) {
+    MonsterKind kind;
+    kind.bonus = bonus;
+    const auto* special = mm6r::rules::monsterSpecial(rules, kind);
+    REQUIRE(special != nullptr);
+    return *special;
+}
+
+} // namespace
+
+TEST_CASE("rules: a monster's special is the first word of the exe's in its bonus cell") {
+    const auto rules = mm6Blows();
+    CHECK(specialOf(rules, "Poison2").condition == 8);
+    CHECK(specialOf(rules, "Affraid").condition == 3);
+    CHECK(specialOf(rules, "BrkArmor").breaks == "armor");
+    MonsterKind none;
+    none.bonus = "0";
+    CHECK(mm6r::rules::monsterSpecial(rules, none) == nullptr);
+    none.bonus = "Pois2"; // a cell of the data no word of the exe's matches
+    CHECK(mm6r::rules::monsterSpecial(rules, none) == nullptr);
+}
+
+TEST_CASE("rules: a special lands when random(R + Luck + 30) is below 30, as the exe") {
+    const auto rules = mm6Blows();
+    const auto items = specialItems();
+    const auto& curse = specialOf(rules, "Curse");
+    mm6r::rules::SpecialResists resists;
+    resists.statistics.at(static_cast<std::size_t>(mm6r::rules::Statistic::Personality)) = 5;
+    resists.luck = 2;
+    auto one = armed();
+    // 37 to roll in: 30 and up resisted.
+    CHECK_FALSE(mm6r::rules::strikeSpecial(rules, curse, items, resists, one, 100, rollingEach({30})).landed);
+    CHECK(one.conditions.at(0) == 0);
+    const auto struck = mm6r::rules::strikeSpecial(rules, curse, items, resists, one, 100, rollingEach({29}));
+    CHECK(struck.landed);
+    CHECK(struck.reaction == 30);
+    CHECK(struck.sound == 221);
+    CHECK(one.conditions.at(0) == 100);
+    // Begun already: its time stays.
+    CHECK(mm6r::rules::strikeSpecial(rules, curse, items, resists, one, 200, rollingEach({0})).landed);
+    CHECK(one.conditions.at(0) == 100);
+}
+
+TEST_CASE(
+    "rules: death and eradication take the hit and spell points; an unconscious one is eradicated too") {
+    const auto rules = mm6Blows();
+    const auto items = specialItems();
+    auto one = armed();
+    one.conditions.at(13) = 50; // unconscious
+    CHECK(mm6r::rules::strikeSpecial(rules, specialOf(rules, "Errad"), items, {}, one, 100, rollingEach({0}))
+              .landed);
+    CHECK(one.conditions.at(16) == 100);
+    CHECK(one.hitPoints == 0);
+    CHECK(one.spellPoints == 0);
+}
+
+TEST_CASE("rules: an item worn of the special or the number kept off keeps a special off; a broken one not") {
+    const auto rules = mm6Blows();
+    const auto items = specialItems();
+    auto one = armed();
+    one.items.at(2).special = 21; // the chain keeps off poison
+    const auto kept =
+        mm6r::rules::strikeSpecial(rules, specialOf(rules, "Poison1"), items, {}, one, 100, rollingEach({0}));
+    CHECK(kept.landed);
+    CHECK(kept.reaction == -1);
+    CHECK(one.conditions.at(6) == 0);
+    one.items.at(2).flags |= mm6r::rules::kBroken;
+    CHECK(
+        mm6r::rules::strikeSpecial(rules, specialOf(rules, "Poison1"), items, {}, one, 100, rollingEach({0}))
+            .reaction == 27);
+    CHECK(one.conditions.at(6) == 100);
+}
+
+TEST_CASE("rules: breaking resists by three times the item's bonus and material; theft takes from the bag") {
+    const auto rules = mm6Blows();
+    const auto items = specialItems();
+    auto one = armed();
+    // The armor breaks: picks are the shield (bonus 0), the chain (2 + relic 2).
+    // Picked the chain (1), R = 12: 42 to roll in, 29 lands.
+    CHECK(mm6r::rules::strikeSpecial(rules, specialOf(rules, "BrkArmor"), items, {}, one, 0,
+                                     rollingEach({1, 29}))
+              .sound == 47);
+    CHECK((one.items.at(2).flags & mm6r::rules::kBroken) != 0);
+    CHECK((one.items.at(1).flags & mm6r::rules::kBroken) == 0);
+    // Weapons: only the sword held (the shield is not one).
+    CHECK(mm6r::rules::strikeSpecial(rules, specialOf(rules, "BrkWeapon"), items, {}, one, 0,
+                                     rollingEach({0, 0}))
+              .landed);
+    CHECK((one.items.at(0).flags & mm6r::rules::kBroken) != 0);
+    // Anything: the sword in the bag and the shield are left (the artifact's
+    // number is too high, the rest broken).
+    CHECK(
+        mm6r::rules::strikeSpecial(rules, specialOf(rules, "BrkItem"), items, {}, one, 0, rollingEach({1, 0}))
+            .landed);
+    CHECK((one.items.at(3).flags & mm6r::rules::kBroken) != 0);
+    // A theft: the sword in the bag, not the artifact.
+    CHECK(mm6r::rules::strikeSpecial(rules, specialOf(rules, "Steal"), items, {}, one, 0, rollingEach({0, 0}))
+              .landed);
+    CHECK(one.inventory.at(0) == 0);
+    CHECK(one.inventory.at(5) == 5);
+    // Nothing left to steal: nothing happens.
+    CHECK_FALSE(
+        mm6r::rules::strikeSpecial(rules, specialOf(rules, "Steal"), items, {}, one, 0, rollingEach({0}))
+            .landed);
+}
+
+TEST_CASE("rules: an arrow or a laser is halved by Shield, a special, an armor and a hand item") {
+    const auto ruleset = mm6r::rules::loadRuleset(MM6R_RULES_DIR, "mm6");
+    REQUIRE(ruleset.ok());
+    const auto& rules = ruleset.value().monsterBlows;
+    const auto& characterRules = ruleset.value().characters;
+    auto one = armed();
+    CHECK(mm6r::rules::missileHalvings(rules, characterRules, one) == 0);
+    one.buffs.at(*characterRules.buffs.slot("shield")).expires = 1000;
+    one.items.at(1).special = 36;
+    CHECK(mm6r::rules::missileHalvings(rules, characterRules, one) == 2);
+    one.items.at(0).number = 423;
+    CHECK(mm6r::rules::missileHalvings(rules, characterRules, one) == 3);
 }
 
 TEST_CASE("rules: a monster's attack hurts by its word, a spell by the exe's kind") {

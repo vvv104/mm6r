@@ -61,6 +61,52 @@ struct MonsterBlowRules {
     // with a roll of its own.
     std::vector<std::uint16_t> areaObjects;
     float areaReach = 0.0f;
+    // An arrow or a laser (`rolledObjects`) is halved for each of: the
+    // character's buff `halvingBuff` on, an item of a special of
+    // `halvingSpecials` worn, body armor of `halvingArmor`, an item of
+    // `halvingHands` in a hand (none broken).
+    std::string halvingBuff;
+    std::vector<std::int32_t> halvingSpecials;
+    std::vector<std::int32_t> halvingArmor;
+    std::vector<std::int32_t> halvingHands;
+
+    // What a monster's hit also does (its bonus in MONSTERS.TXT): the first
+    // whose `word` is in the lower-case cell, tried after the hurt with a
+    // chance in a hundred of the number after it × the monster's level. It
+    // lands when random(R + the effect of Luck + `specialRoll`) is below
+    // `specialRoll`; R is `resist`: a statistic's effect, a resistance
+    // (fire, cold, electricity, poison, magic), or "item": `itemTimes` × (the
+    // item's bonus + its `materials` number).
+    struct Special {
+        std::string word;
+        std::string resist;
+        // What it does: the condition `condition` begins (`zeroHitPoints`,
+        // `zeroSpellPoints` above 0 come to 0); an item `breaks` ("any" in
+        // the bag or worn, "armor": the body armor or a shield held,
+        // "weapon": the bow or a weapon held); one of the bag `steals`; the
+        // character `ages` years; its spell points are `drained`.
+        int condition = -1;
+        bool zeroHitPoints = false;
+        bool zeroSpellPoints = false;
+        std::string breaks;
+        bool steals = false;
+        int ages = 0;
+        bool drained = false;
+        // An item worn, not broken, of a special of `specials` or of a number
+        // of `items` keeps it off.
+        std::vector<std::int32_t> specials;
+        std::vector<std::int32_t> items;
+        int reaction = -1;
+        std::uint32_t sound = 0;
+    };
+    std::vector<Special> specials;
+    int specialRoll = 0;
+    // Only items numbered below `specialItemsBelow` break or are stolen.
+    std::int32_t specialItemsBelow = 0;
+    int itemTimes = 0;
+    std::map<std::string, int, std::less<>> materials;
+    std::vector<std::string> shieldStats;
+    std::vector<std::string> weaponStats;
 };
 
 [[nodiscard]] core::Result<MonsterBlowRules> parseMonsterBlowRules(std::string_view json,
@@ -101,5 +147,34 @@ enum class MonsterAttack : std::uint8_t { First, Second, Spell };
 // The ticks a blow in real time puts off a character with `endurance` (the
 // effect of its Endurance) from acting.
 [[nodiscard]] int blowRecovery(const MonsterBlowRules& rules, int endurance);
+
+// The halvings of a hit of a monster's arrow or laser on `character`.
+[[nodiscard]] int missileHalvings(const MonsterBlowRules& rules, const CharacterRules& characterRules,
+                                  const Character& character);
+
+// What the hits of a monster of `kind` also do; null for nothing.
+[[nodiscard]] const MonsterBlowRules::Special* monsterSpecial(const MonsterBlowRules& rules,
+                                                              const data::MonsterKind& kind);
+
+// What a character resists a special with: the effects of its statistics
+// (CharacterRules::effectOf), its resistances, the effect of its Luck.
+struct SpecialResists {
+    std::array<int, kStatistics> statistics{};
+    std::array<int, 5> resistances{};
+    int luck = 0;
+};
+
+// What came of a special: whether it landed (an item kept it off: landed
+// with nothing done), the reaction and the sound (-1, 0 for none).
+struct SpecialStrike {
+    bool landed = false;
+    int reaction = -1;
+    std::uint32_t sound = 0;
+};
+
+// `special` tried on `character` at the clock's `now` (read from the exe).
+SpecialStrike strikeSpecial(const MonsterBlowRules& rules, const MonsterBlowRules::Special& special,
+                            const data::ItemTable& items, const SpecialResists& resists, Character& character,
+                            std::int64_t now, const Random& random);
 
 } // namespace mm6r::rules

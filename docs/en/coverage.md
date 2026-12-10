@@ -80,8 +80,9 @@ Ranked by how much of the game each one unlocks.
   the repository).
 - **Size:** large; one system, the biggest single piece of work left. Several disputed points
   (section 5).
-- **Progress:** blows, missiles and bursts now hurt the party (08); the special attacks, the monster
-  spells that fly nothing, the halvings and the preference column remain.
+- **Progress:** blows, missiles and bursts hurt the party, with the halvings, Shrinking Ray's cut and
+  the 23 special attacks (08); the monster spells that fly nothing, Finger of Death, the special's
+  portrait animation and the preference column remain.
 
 ### 3.2 The game cannot be finished
 
@@ -358,7 +359,6 @@ Each point gives both options; neither is chosen here.
 | White + black potion | eradicates the mixer (exe and the table) | kills |
 | Turn Undead duration, Acid Burst dice, Death Blossom radius | follow the exe (now) | follow `Spells.txt`, as the other spells |
 | Day of the Gods, Hour of Power, Day of Protection "cast at N× skill" | N× level fed into each spell's own formula (now; far stronger at Master) | the exe's powers |
-| Reanimate | capped at the monster kind's HP (now) | the exe's all or nothing |
 | Guardian Angel | all gold lost, a fixed place (now) | half the gold, the last temple (description) |
 | Perception against traps | the raw skill byte, mastery bits included (exe: almost certain at Expert) | level × mastery |
 | Obelisk rock | each later click repeats the 250,000 gold until the map refills (literal script) | once per refill |
