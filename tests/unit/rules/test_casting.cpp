@@ -668,6 +668,8 @@ TEST_CASE("casting: Moon Ray and Armageddon, cast so many times a day (read from
     const Mm6 mm6;
     CHECK(mm6.casting.drains.contains(96));
     CHECK(mm6.casting.unresisted.contains(96));
+    CHECK(mm6.casting.undeadOnly.contains(82));
+    CHECK_FALSE(mm6.casting.undeadOnly.contains(96));
     CHECK(mm6.casting.outdoorsOnly.at(96) == 498);
     CHECK(mm6.casting.outdoorsOnly.at(98) == 499);
     CHECK_FALSE(mm6r::rules::castAtHour(mm6.casting, 96, 12));

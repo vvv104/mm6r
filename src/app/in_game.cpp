@@ -4251,6 +4251,7 @@ bool InGame::castSpell(int spell, std::optional<std::size_t> target) {
         .partyRadius = m_casting.areaBursts.contains(spell) ? m_casting.burstPartyRadius : 0.0f,
         .harmKind = rules::spellHarmKind(m_casting, known->resistance),
         .hitSound = rules::spellSound(m_casting, m_shops.guilds, spell) + 1};
+    strike.undeadOnly = m_casting.undeadOnly.contains(spell);
     // A spell laid on the monster struck or on those seen, for its seconds
     // of game time a level (read from the exe).
     const auto mastery = static_cast<std::size_t>(power.mastery) - 1;

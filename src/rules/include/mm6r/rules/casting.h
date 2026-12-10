@@ -88,6 +88,9 @@ struct CastingRules {
     std::map<std::string, std::size_t, std::less<>> resistances;
     std::size_t otherResistance = 0;
     std::set<int> unresisted;
+    // The spells that hurt only the undead (MonsterActRules::undead): Destroy
+    // Undead's missile bursts on any monster, harming none else.
+    std::set<int> undeadOnly;
     // The spells whose missile must hit as an arrow, with the level ×
     // `hitLevelBonus` added to the roll; the others always strike.
     std::set<int> hitRolled;

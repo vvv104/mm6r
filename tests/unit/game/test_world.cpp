@@ -4055,6 +4055,23 @@ TEST_CASE("World::strikeAll strikes every monster; a strike without experience s
     CHECK(w.world.strikeAll(strike, combat, {}) == 0);
 }
 
+TEST_CASE("World lets a strike of the undead only harm none but the undead, as the exe (Destroy Undead)") {
+    mm6r::game::World::Strike strike{.attack = 0,
+                                     .damage = [](const mm6r::rules::Random&, int) { return 1000; },
+                                     .missesWithCondition = false,
+                                     .rollsHit = false,
+                                     .resistance = std::nullopt};
+    strike.undeadOnly = true;
+    const mm6r::rules::CombatRules combat;
+    WanderingWorld living({300, 0, 0}, 4);
+    const auto before = living.world.monsters()[0].hitPoints;
+    (void)living.world.strikeAll(strike, combat, {});
+    CHECK(living.world.monsters()[0].hitPoints == before);
+    WanderingWorld undead({300, 0, 0}, 4, [](mm6r::rules::MonsterActRules& rules) { rules.undead = {1}; });
+    (void)undead.world.strikeAll(strike, combat, {});
+    CHECK(undead.world.monsterActs()[0].state == mm6r::game::MonsterState::Dying);
+}
+
 TEST_CASE("World::searchMonster searches a dead monster far away only with anyReach (Telekinesis)") {
     WanderingWorld w({300, 0, 0}, 4);
     killMonster(w);

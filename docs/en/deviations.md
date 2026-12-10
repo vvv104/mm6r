@@ -67,7 +67,6 @@ Statuses:
 | S16 | First Aid recovery | the recovery is reduced by the caster's skill (`Spells.txt`) | shortens the **target's** recovery by an amount not fully read | the heal only | **Pending**: whose recovery, and by how much |
 | S17 | Guardian Angel at the party's death | back to life at the last temple visited, for half the gold carried (`Spells.txt`) | not fully read: the death code reads its mastery for the hit points; the gold and the place are open | all the gold lost, the fixed place of New Sorpigal | **Pending** |
 | S18 | Town Portal below Master: which town | the last town visited (`Spells.txt`) | a town byte of the party; where it is set is not found | the town of the last house entered | **Pending**: the exe's setter is to be read |
-| S19 | Destroy Undead | only undead (`Spells.txt`) | only undead kinds | hurts every monster | **To fix** |
 | S20 | Dark Containment | random effects on the victim (`Spells.txt`) | lays up to 8 random monster spells, each resisted, for 30 seconds to 15 minutes, and bursts in 512 | a plain missile of level + 50 | **To fix** |
 | S21 | Sparks and other bouncing missiles | — | gone at a bounce farther than 5020 from where they were cast; no bounce off outdoor buildings | no such limit; bounce off every floor, wall and ceiling | **Pending**: on the user's list to compare in the original |
 | S22 | Fly motion | flies outdoors, 1 spell point every 5 minutes (`Spells.txt`) | up and down 30 units a frame (frame-rate dependent); sideways at half the walk; asks before crossing a map's edge; the view sways | every way as fast, the ways together no faster than one (a sphere), up and down by the time passed; no crossing at the edge, no question; no sway | **Decided: own**: the user's rules (frame-rate fix, rule 2) |
@@ -164,7 +163,7 @@ The points the user is to decide. Those marked § are also in `coverage.md` §5.
   C6 Staff and Mace stun §; C7 hirelings' promises.
 - World: W1 obelisk rock §.
 
-To fix without a decision: S19 Destroy Undead, S20 Dark Containment, C2 the death check.
+To fix without a decision: S20 Dark Containment, C2 the death check.
 
 ## 10. Keeping this document
 

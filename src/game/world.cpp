@@ -1754,7 +1754,8 @@ World::Blow World::blowAt(std::size_t index, std::size_t striker, const Strike& 
         act.recovery +=
             static_cast<std::int32_t>(static_cast<float>(strike.stunRecovery) * m_actRules.recoveryScale);
     }
-    const int rolled = strike.damage ? strike.damage(random, monster.hitPoints) : 0;
+    const int rolled =
+        strike.damage && (!strike.undeadOnly || undead(index)) ? strike.damage(random, monster.hitPoints) : 0;
     // Turned to stone, it takes no harm (read from the exe).
     blow.damage = spellOn(index, "stone") ? 0
                   : !strike.resistance || *strike.resistance >= kind->resistances.size()

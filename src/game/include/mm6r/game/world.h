@@ -523,6 +523,8 @@ public:
         // Experience shared for the one it slays (none for Moon Ray's; read
         // from the exe).
         bool experience = true;
+        // It harms only the undead (Destroy Undead; read from the exe).
+        bool undeadOnly = false;
     };
     // A shot of a character's (shoot, castMissile): whose, how it strikes
     // (rolled where it does) and the rules of its blow.

@@ -201,8 +201,7 @@ month and the shrine. Today a party can use the shrines once per game. **Source:
 
 Monster fleeing by AI type and target preference; Prince Nicolai's escape on the first rest (the
 trigger is not found); the spell visual over the portraits; Dark Containment (a plain missile
-instead of random monster hexes and a burst); Destroy Undead hurting every monster instead of
-undead only; Stun's knockback; First Aid's recovery reduction; Armageddon's rocks; Meteor Shower
+instead of random monster hexes and a burst); Stun's knockback; First Aid's recovery reduction; Armageddon's rocks; Meteor Shower
 and Starburst deflecting off monsters; Guardian Angel's gold and destination; the script "Add
 Hour 900" in Lair of the Wolf; the death check adds only base Endurance, the exe also the items'
 Endurance bonus (to verify).
@@ -241,7 +240,7 @@ Beacon, Telekinesis and Divine Intervention.
 | First Aid | partial | no recovery reduction | exe |
 | Mass Curse, Shrinking Ray | partial | the hex is laid; its effect needs monster blows; Shrinking Ray not drawn smaller | exe |
 | Armageddon | partial | no rocks, no harm to the party | exe |
-| Destroy Undead | differs | hurts every monster; the original only undead kinds | exe + data |
+| Destroy Undead | done | only undead kinds, as the original (after this document's count) | exe + data |
 | Dark Containment | differs | a plain missile; the original lays up to 8 random monster hexes and bursts | exe |
 | Turn Undead, Acid Burst, Death Blossom | differs | follow the exe against the description (section 5) | exe vs data |
 

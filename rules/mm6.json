@@ -479,7 +479,7 @@
                          "92": {"levelDice": 1, "sides": 6, "bonus": 6}, "97": {"levelDice": 1, "sides": 25},
                          "98": {"bonus": 50, "levelBonus": 1}, "99": {"bonus": 50, "levelBonus": 1}},
               "resistances": {"fire": 0, "elec": 1, "cold": 2, "pois": 3, "magic": 5}, "otherResistance": 4,
-              "unresisted": [82, 96],
+              "unresisted": [82, 96], "undeadOnly": [82],
               "hitRolled": [2, 35, 39, 45], "hitLevelBonus": 5,
               "missiles": [2, 4, 6, 11, 13, 18, 20, 24, 28, 30, 32, 34, 35, 37, 39, 41, 42, 44, 45, 58, 61, 63, 65, 70, 76, 81, 82, 86, 87, 90, 93, 95, 97, 99],
               "missileHeight": 0.33333334, "halfHeight": [30, 39, 76, 90, 92], "highHeight": 0.5,

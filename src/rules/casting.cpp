@@ -190,8 +190,9 @@ Result<CastingRules> parseCasting(std::string_view json, std::string_view source
         }
     }
     for (const auto& [key, into] :
-         {std::pair{"unresisted", &out.unresisted}, std::pair{"hitRolled", &out.hitRolled},
-          std::pair{"missiles", &out.missiles}, std::pair{"halfHeight", &out.halfHeight}}) {
+         {std::pair{"unresisted", &out.unresisted}, std::pair{"undeadOnly", &out.undeadOnly},
+          std::pair{"hitRolled", &out.hitRolled}, std::pair{"missiles", &out.missiles},
+          std::pair{"halfHeight", &out.halfHeight}}) {
         if (!spells(key, *into)) {
             return bad(key);
         }
