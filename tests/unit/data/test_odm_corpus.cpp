@@ -10,6 +10,7 @@
 
 #include <ostream>
 #include <string>
+#include <vector>
 
 #include "support/data_path.h"
 
@@ -28,6 +29,11 @@ TEST_CASE("data: every ODM of games.lod parses" * doctest::skip(!mm6r::test::has
     const auto tiles = mm6r::data::TileTable::parse(tileBytes.value());
     REQUIRE(tiles.ok());
     CHECK(tiles.value().entries().size() == 882);
+    // Which tiles have a texture, looked up once a tile, not once a cell.
+    std::vector<bool> textured;
+    for (const auto& tile : tiles.value().entries()) {
+        textured.push_back(bitmaps.value().find(tile.texture) != nullptr);
+    }
 
     int maps = 0;
     std::size_t models = 0;
@@ -49,8 +55,7 @@ TEST_CASE("data: every ODM of games.lod parses" * doctest::skip(!mm6r::test::has
         std::size_t badCells = 0;
         for (const auto value : map.value().tiles) {
             const auto index = mm6r::data::terrainTileIndex(map.value(), value);
-            if (index >= tiles.value().entries().size() ||
-                bitmaps.value().find(tiles.value().entries()[index].texture) == nullptr) {
+            if (index >= textured.size() || !textured[index]) {
                 ++badCells;
             }
         }

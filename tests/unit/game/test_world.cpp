@@ -2745,8 +2745,10 @@ TEST_CASE("game: every journey of rules/mm6.json arrives on the ground" *
     const auto journeys = mm6r::rules::loadJourneys(std::filesystem::path(MM6R_RULES_DIR) / "mm6.json");
     REQUIRE(journeys.ok());
     World world(maps.value(), kTravel);
+    // Each from where the last arrived: a journey does not depend on where
+    // it sets out from, and a map loaded less is a second less.
+    REQUIRE(world.enterAtStart("OutE3.Odm").ok());
     for (const auto& journey : journeys.value().list) {
-        REQUIRE(world.enterAtStart("OutE3.Odm").ok());
         REQUIRE(world
                     .travel(journey.map, journey.days,
                             Placement{.position = journey.position, .yaw = journey.yaw})

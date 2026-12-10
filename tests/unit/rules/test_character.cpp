@@ -45,8 +45,11 @@ mm6r::data::ItemTable testItems() {
     return mm6r::data::ItemTable::parse(table);
 }
 
-CharacterRules mm6Rules() {
-    return mm6r::rules::loadCharacterRules(std::filesystem::path(MM6R_RULES_DIR) / "mm6.json").value();
+// Read once: a test asks for them at every blow.
+const CharacterRules& mm6Rules() {
+    static const auto rules =
+        mm6r::rules::loadCharacterRules(std::filesystem::path(MM6R_RULES_DIR) / "mm6.json").value();
+    return rules;
 }
 
 // A level 1 Paladin whose statistics all have the effect 0, holding `items`.
@@ -66,8 +69,9 @@ void learn(const CharacterRules& rules, Character& c, const char* skill, int lev
     c.skills[static_cast<std::size_t>(rules.skillIndex(skill))] = {.level = level, .mastery = mastery};
 }
 
-mm6r::rules::CombatRules mm6Combat() {
-    return mm6r::rules::loadRuleset(MM6R_RULES_DIR, "mm6").value().combat;
+const mm6r::rules::CombatRules& mm6Combat() {
+    static const auto combat = mm6r::rules::loadRuleset(MM6R_RULES_DIR, "mm6").value().combat;
+    return combat;
 }
 
 // A Random giving each of `values` in turn (modulo what is asked), then 0.
