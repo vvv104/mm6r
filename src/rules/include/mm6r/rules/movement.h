@@ -58,6 +58,11 @@ struct Movement {
     // none: no flight.
     float flyCeiling = 0.0f;
     float flyRunFactor = 0.0f;
+    // In flight, not going up or down, the party sways by `flySwayHeight`
+    // up and down, once every `flySwayMilliseconds` of real time (read from
+    // the exe: a cosine of the clock); 0 when the file has none.
+    float flySwayHeight = 0.0f;
+    float flySwayMilliseconds = 0.0f;
     bool runsAllWays = false;
     bool followsSlopesDown = false;
 };
@@ -67,5 +72,9 @@ struct Movement {
 [[nodiscard]] core::Result<Movement> parseMovement(std::string_view json, std::string_view source);
 
 [[nodiscard]] core::Result<Movement> loadMovement(const std::filesystem::path& file);
+
+// How far above its height the swaying party is at `milliseconds` of real
+// time (Movement::flySwayHeight).
+[[nodiscard]] float flySway(const Movement& movement, double milliseconds) noexcept;
 
 } // namespace mm6r::rules

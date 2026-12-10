@@ -60,6 +60,7 @@
 #include "mm6r/ui/label_info.h"
 #include "mm6r/ui/scroll_bar.h"
 
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -498,6 +499,10 @@ private:
     double m_lastStepsSeconds = 0.0;
     std::vector<std::pair<std::string_view, double>> m_updateParts;
     game::Placement m_previous; // of the party before its last step
+    // Going up or down in flight at the last step: no sway then (read from
+    // the exe); the real time the sway goes by.
+    bool m_flightHeld = false;
+    std::chrono::steady_clock::time_point m_swayClock = std::chrono::steady_clock::now();
     render::Camera m_camera;
     audio::SoundBank* m_soundBank = nullptr;
     audio::Mixer* m_mixer = nullptr;

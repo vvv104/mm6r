@@ -93,3 +93,13 @@ TEST_CASE("rules/mm6.json has the movement of the party") {
     CHECK(movement.value().lookStep == doctest::Approx(25.0f * 2.0f * 3.14159265f / 2048.0f));
     CHECK(movement.value().lookMost == doctest::Approx(128.0f * 2.0f * 3.14159265f / 2048.0f));
 }
+
+TEST_CASE("movement: in flight the party sways 4 up and down every 2048 ms of real time, as the exe") {
+    const auto movement = mm6r::rules::loadMovement(std::filesystem::path(MM6R_RULES_DIR) / "mm6.json");
+    REQUIRE(movement.ok());
+    CHECK(mm6r::rules::flySway(movement.value(), 0.0) == doctest::Approx(4.0f));
+    CHECK(mm6r::rules::flySway(movement.value(), 512.0) == doctest::Approx(0.0f).epsilon(0.001));
+    CHECK(mm6r::rules::flySway(movement.value(), 1024.0) == doctest::Approx(-4.0f));
+    CHECK(mm6r::rules::flySway(movement.value(), 2048.0 + 1024.0) == doctest::Approx(-4.0f));
+    CHECK(mm6r::rules::flySway(mm6r::rules::Movement{}, 1024.0) == doctest::Approx(0.0f));
+}

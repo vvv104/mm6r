@@ -7492,6 +7492,7 @@ core::Result<void> InGame::update(float seconds) {
         motion.waterWalk =
             waterWalkSlot && rules::casterKeepsUp(m_world.roster().buffs.at(*waterWalkSlot), characters);
         const auto before = static_cast<std::int64_t>(m_world.clock().ticks());
+        m_flightHeld = motion.rise != 0.0f || (motion.jump && m_world.body().flying);
         const auto stepped = m_world.step(motion, m_movement, m_clock.seconds());
         if (!stepped) {
             return stepped.error();
@@ -7796,6 +7797,12 @@ core::Result<void> InGame::update(float seconds) {
 void InGame::placeCamera() {
     const auto shown = game::interpolate(m_previous, m_world.party(), m_clock.alpha());
     m_camera.position = shown.position + Vec3(0.0f, 0.0f, m_movement.eyeHeight);
+    // In flight, not going up or down, the party sways (read from the exe).
+    if (m_world.body().flying && !m_flightHeld) {
+        const std::chrono::duration<double, std::milli> since =
+            std::chrono::steady_clock::now() - m_swayClock;
+        m_camera.position.z += rules::flySway(m_movement, since.count());
+    }
     // A quake shakes the view each way by up to its shake (read from the
     // exe), the party's way kept.
     constexpr float kRadiansPerUnit = 2.0f * std::numbers::pi_v<float> / 2048.0f;

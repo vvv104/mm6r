@@ -69,7 +69,7 @@ Statuses:
 | S18 | Town Portal below Master: which town | the last town visited (`Spells.txt`) | a town byte of the party; where it is set is not found | the town of the last house entered | **Pending**: the exe's setter is to be read |
 | S20 | Dark Containment | random effects on the victim (`Spells.txt`) | lays up to 8 random monster spells, each resisted, for 30 seconds to 15 minutes, and bursts in 512 | a plain missile of level + 50 | **To fix** |
 | S21 | Sparks and other bouncing missiles | — | gone at a bounce farther than 5020 from where they were cast; no bounce off outdoor buildings | no such limit; bounce off every floor, wall and ceiling | **Pending**: on the user's list to compare in the original |
-| S22 | Fly motion | flies outdoors, 1 spell point every 5 minutes (`Spells.txt`) | up and down 30 units a frame (frame-rate dependent); sideways at half the walk; asks before crossing a map's edge; the view sways | every way as fast, the ways together no faster than one (a sphere), up and down by the time passed; no crossing at the edge, no question; no sway | **Decided: own**: the user's rules (frame-rate fix, rule 2) |
+| S22 | Fly motion | flies outdoors, 1 spell point every 5 minutes (`Spells.txt`) | up and down 30 units a frame (frame-rate dependent); sideways at half the walk; asks before crossing a map's edge; the party sways 4 up and down every 2048 ms while not going up or down | every way as fast, the ways together no faster than one (a sphere), up and down by the time passed; no crossing at the edge, no question; the exe's sway, on the view only | **Decided: own**: the user's rules (frame-rate fix, rule 2) |
 
 Spells where mm6r follows the description and the exe agrees with it (the other done spells) are
 not listed.

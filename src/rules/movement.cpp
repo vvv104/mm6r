@@ -3,6 +3,7 @@
 #include <nlohmann/json.hpp>
 
 #include <array>
+#include <cmath>
 #include <format>
 #include <numbers>
 #include <string>
@@ -92,6 +93,16 @@ Result<Movement> parseMovement(std::string_view json, std::string_view source) {
             result.flyRunFactor = run->get<float>();
         }
     }
+    if (const auto sway = movement->find("flySway"); sway != movement->end()) {
+        if (!sway->is_object() || !sway->contains("height") || !sway->contains("milliseconds") ||
+            !sway->at("height").is_number() || !sway->at("milliseconds").is_number() ||
+            sway->at("milliseconds").get<double>() <= 0.0) {
+            return makeError("flySway: a height and positive milliseconds are required",
+                             std::format("{}: movement", source));
+        }
+        result.flySwayHeight = sway->at("height").get<float>();
+        result.flySwayMilliseconds = sway->at("milliseconds").get<float>();
+    }
     if (const auto most = movement->find("freeLookMostDegrees"); most != movement->end()) {
         if (!most->is_number() || most->get<double>() <= 0.0 || most->get<double>() >= 90.0) {
             return makeError("between 0 and 90 degrees is required",
@@ -113,6 +124,15 @@ Result<Movement> loadMovement(const std::filesystem::path& file) {
         return text.error();
     }
     return parseMovement(text.value(), file.generic_string());
+}
+
+float flySway(const Movement& movement, double milliseconds) noexcept {
+    if (movement.flySwayMilliseconds <= 0.0f) {
+        return 0.0f;
+    }
+    const double turn = std::fmod(milliseconds, static_cast<double>(movement.flySwayMilliseconds)) /
+                        static_cast<double>(movement.flySwayMilliseconds);
+    return movement.flySwayHeight * static_cast<float>(std::cos(2.0 * std::numbers::pi * turn));
 }
 
 } // namespace mm6r::rules
