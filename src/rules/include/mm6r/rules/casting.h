@@ -416,12 +416,19 @@ struct CastingRules {
     };
     std::map<int, Enchantment> enchantments;
     // The spells that cast `spells` at once on all at the caster's mastery,
-    // each as strong as by the level and lasting as by the level × `times`
-    // (by mastery): the times lengthen only, as the spells' own masteries
-    // do (the user's reading of the descriptions; the exe's powers alike).
+    // with a power and duration of their own (`own`; `ownOf` for one of
+    // `spells` that has others), not those of the spells: the exe's (the
+    // descriptions' "at N times the skill" read in more than one way).
     struct Together {
+        struct Own {
+            std::array<int, 3> power{};
+            std::array<int, 3> powerPerLevel{};
+            std::array<int, 3> duration{};         // game seconds
+            std::array<int, 3> durationPerLevel{}; // game seconds
+        };
         std::vector<int> spells;
-        std::array<int, 3> times{};
+        Own own;
+        std::map<int, Own> ownOf;
     };
     std::map<int, Together> together;
     // The sound of a spell cast: `soundBase` + the school × `soundSchool` +
