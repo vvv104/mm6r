@@ -357,7 +357,6 @@ Each point gives both options; neither is chosen here.
 | Essence of Personality / Essence of Luck | exe: they lower Accuracy / Speed, floor 1 | the `USEITEMS.TXT` notes: Speed / Accuracy, not below 6 |
 | White + black potion | eradicates the mixer (exe and the table) | kills |
 | Acid Burst dice, Death Blossom radius | follow the exe (now) | follow `Spells.txt`, as the other spells |
-| Day of the Gods, Hour of Power, Day of Protection "cast at N× skill" | N× level fed into each spell's own formula (now; far stronger at Master) | the exe's powers |
 | Guardian Angel | all gold lost, a fixed place (now) | half the gold, the last temple (description) |
 | Perception against traps | the raw skill byte, mastery bits included (exe: almost certain at Expert) | level × mastery |
 | Obelisk rock | each later click repeats the 250,000 gold until the map refills (literal script) | once per refill |

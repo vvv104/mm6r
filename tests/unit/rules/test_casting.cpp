@@ -578,12 +578,17 @@ TEST_CASE("enchant: the spells on a character picked or all, and on the party, f
     CHECK(fire.power == 10);
     CHECK(fire.expires == now + (5 * 60 * kPerMinute));
 
-    // Day of the Gods: Power and the rest on all at twice the level at Normal.
+    // Day of the Gods: Power and the rest on all, their power by the level,
+    // their durations by twice the level at Normal (the mastery's times
+    // lengthen, as the spells' own masteries do); Guardian Angel with them.
+    partyBuffs.at(buffs.slot("guardianAngel", true).value()) = {};
     REQUIRE(mm6r::rules::enchant(mm6.casting, 83, {.level = 3, .mastery = Mastery::Basic}, 0, party,
                                  std::nullopt, partyBuffs, now, kPerMinute));
     for (const auto& one : party) {
-        CHECK(one.buffs.at(buffs.slot("might").value()).power == 10 + (2 * 6));
-        CHECK(one.buffs.at(buffs.slot("luck").value()).power == 10 + (2 * 6));
+        const auto& might = one.buffs.at(buffs.slot("might").value());
+        CHECK(might.power == 10 + (2 * 3));
+        CHECK(might.expires == now + (2 * 3 * 60 * kPerMinute));
+        CHECK(one.buffs.at(buffs.slot("luck").value()).power == 10 + (2 * 3));
     }
     CHECK(partyBuffs.at(buffs.slot("guardianAngel", true).value()).active());
 

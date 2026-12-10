@@ -1138,11 +1138,11 @@ bool enchant(const CastingRules& rules, int spell, SpellPower power, std::size_t
         return false;
     }
     const auto m = static_cast<std::size_t>(power.mastery) - 1;
-    const auto put = [&](const CastingRules::Enchantment& e, int level, bool onAll) {
+    const auto put = [&](const CastingRules::Enchantment& e, int lasting, bool onAll) {
         const std::int64_t seconds =
-            e.duration.at(m) + (static_cast<std::int64_t>(level) * e.durationPerLevel.at(m));
+            e.duration.at(m) + (static_cast<std::int64_t>(lasting) * e.durationPerLevel.at(m));
         const Buff buff{.expires = now + (seconds * ticksPerMinute / kSecondsPerMinute),
-                        .power = e.power.at(m) + (level * e.powerPerLevel.at(m)),
+                        .power = e.power.at(m) + (power.level * e.powerPerLevel.at(m)),
                         .mastery = static_cast<int>(power.mastery),
                         .caster = static_cast<int>(caster) + 1};
         if (e.party) {

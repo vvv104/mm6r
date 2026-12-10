@@ -415,9 +415,10 @@ struct CastingRules {
         bool notWeak = false;
     };
     std::map<int, Enchantment> enchantments;
-    // The spells that cast `spells` at once on all, each at the level ×
-    // `times` (by mastery) and the caster's mastery (the spells'
-    // descriptions, the user's rule).
+    // The spells that cast `spells` at once on all at the caster's mastery,
+    // each as strong as by the level and lasting as by the level × `times`
+    // (by mastery): the times lengthen only, as the spells' own masteries
+    // do (the user's reading of the descriptions; the exe's powers alike).
     struct Together {
         std::vector<int> spells;
         std::array<int, 3> times{};
