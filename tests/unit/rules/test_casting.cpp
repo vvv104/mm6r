@@ -644,7 +644,7 @@ TEST_CASE("casting: the spells laid on monsters, Finger of Death and Stun (read 
     CHECK(turn.mass);
     CHECK_FALSE(turn.resisted);
     CHECK(turn.undead == 1);
-    CHECK(turn.plus == 3);
+    CHECK(turn.plus == 180); // the description's 3 minutes (the exe's 3 seconds a slip)
     CHECK(mm6.casting.hexes.at(62).undead == -1);
     CHECK(mm6.casting.hexes.at(91).seconds == std::array{120, 180, 240});
     CHECK(mm6.casting.slays.at(95) == std::array{3, 4, 5});

@@ -242,7 +242,7 @@ Beacon, Telekinesis and Divine Intervention.
 | Armageddon | partial | no rocks, no harm to the party | exe |
 | Destroy Undead | done | only undead kinds, as the original (after this document's count) | exe + data |
 | Dark Containment | differs | a plain missile; the original lays up to 8 random monster hexes and bursts | exe |
-| Turn Undead, Acid Burst, Death Blossom | differs | follow the exe against the description (section 5) | exe vs data |
+| Acid Burst, Death Blossom | differs | follow the exe against the description (section 5) | exe vs data |
 
 ### 4.3 Monsters
 
@@ -356,7 +356,7 @@ Each point gives both options; neither is chosen here.
 | Poison protection of a broken item in one slot | exe: any broken item there protects | only the intended item |
 | Essence of Personality / Essence of Luck | exe: they lower Accuracy / Speed, floor 1 | the `USEITEMS.TXT` notes: Speed / Accuracy, not below 6 |
 | White + black potion | eradicates the mixer (exe and the table) | kills |
-| Turn Undead duration, Acid Burst dice, Death Blossom radius | follow the exe (now) | follow `Spells.txt`, as the other spells |
+| Acid Burst dice, Death Blossom radius | follow the exe (now) | follow `Spells.txt`, as the other spells |
 | Day of the Gods, Hour of Power, Day of Protection "cast at N× skill" | N× level fed into each spell's own formula (now; far stronger at Master) | the exe's powers |
 | Guardian Angel | all gold lost, a fixed place (now) | half the gold, the last temple (description) |
 | Perception against traps | the raw skill byte, mastery bits included (exe: almost certain at Expert) | level × mastery |

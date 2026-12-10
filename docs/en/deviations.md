@@ -58,7 +58,7 @@ Statuses:
 | S7 | Slow on a monster | halves its walking speed and doubles its recovery (`Spells.txt`) | doubles its recovery only | both | **Decided: intent**: description (rule 3) |
 | S8 | Reanimate strength | 10, 20, 30 hit points a level, up to the creature's maximum (`Spells.txt`) | raises the corpse only if its full hit points are within that power, whole; else nothing | raises it with the power, capped at its kind's hit points | **Decided: intent**: description (rule 3) |
 | S9 | Day of the Gods, Hour of Power, Day of Protection | each casts its spells at two, three, four times the skill by mastery; Day of the Gods includes Guardian Angel (`Spells.txt`) | fixed powers of its own: Day of the Gods 2, 3, 4 × level + 10 to seven statistics, no Guardian Angel; Hour of Power × 2, 3 and **12** at Master; Day of Protection 2, 3, 4 × level | each spell's own formula at 2, 3, 4 × level, Guardian Angel included; far stronger than the exe at Master | **Pending** |
-| S10 | Turn Undead duration | 3 minutes + 3 minutes a level (`Spells.txt`) | 3 minutes a level + 3 seconds | the exe's | **Pending**: breaks rule 3 |
+| S10 | Turn Undead duration | 3 minutes + 3 minutes a level (`Spells.txt`) | 3 minutes a level + 3 seconds (game time; the base written in seconds, 3, where the levels' part is 180 a level: likely a missing × 60); at level 5, 15 min 3 s against 18 min; 3 game seconds are a tenth of a real second | the description's | **Decided: intent**: the exe's 3 a slip of units (the user's decision) |
 | S11 | Acid Burst damage | 9 + 1–9 a level (`Spells.txt`) | 9 + 0–8 a level | the exe's | **Pending**: breaks rule 3 |
 | S12 | Death Blossom radius | larger at Expert, largest at Master (`Spells.txt`) | 512 at every mastery | 512 | **Pending**: breaks rule 3; the description gives no number |
 | S13 | Wizard Eye indoors | shows the monsters outdoors (`Spells.txt`) | marks the minimap outdoors and indoors | outdoors and indoors | **Decided: exe**: the user's decision; the description's "while outdoors" is taken as its slip, the spell working the same everywhere in the series |
@@ -153,7 +153,7 @@ These were looked at because they looked like deviations; they are not.
 
 The points the user is to decide. Those marked § are also in `coverage.md` §5.
 
-- Spells: S9 Day of the Gods, Hour of Power, Day of Protection §; S10 Turn Undead §; S11 Acid
+- Spells: S9 Day of the Gods, Hour of Power, Day of Protection §; S11 Acid
   Burst §; S12 Death Blossom §; S14 Jump distance; S16 First Aid recovery; S17 Guardian Angel §; S18 Town Portal's last town; S21
   bouncing missiles' range.
 - Monsters: M9 spell damage §; M10 second attack bonus §; M11 target preference §; M12 Meteor
