@@ -752,6 +752,8 @@ private:
     };
     std::optional<Pick> m_pick;
     std::optional<rules::ChestRules::Traps> m_chestTraps;
+    // The ray of the click that casts it, taken as the pointer is still shown.
+    Vec3 m_farRay{0.0f};
     std::optional<std::size_t> m_castOn;
     // Town Portal at Master, its page open: who cast it and what a town
     // picked costs (read from the exe: spent on the pick).
@@ -834,7 +836,7 @@ private:
         std::size_t index = 0; // the monster's or the decoration's
         float depth = 0.0f;    // the decoration's sprite's
     };
-    [[nodiscard]] FarTarget farTarget(float reach) const;
+    [[nodiscard]] FarTarget farTarget(float reach, Vec3 direction) const;
     [[nodiscard]] bool farClickable() const;
     // A click on the bag of the character window while an item is to be
     // picked: the spell cast on the item clicked.

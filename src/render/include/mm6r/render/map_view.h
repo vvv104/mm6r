@@ -37,8 +37,9 @@ struct MapViewOptions {
     // Torch Light's power (1 without): the party's light and the darkness by
     // depth reach so many times as far (read from the exe).
     float lightReach = 1.0f;
-    // IndoorLighting::reachSphere.
+    // IndoorLighting::reachSphere and reachSeconds.
     Vec4 reachSphere{0.0f};
+    float reachSeconds = 0.0f;
 };
 
 // A map as drawn (05-rendering.md): the faces of its models or rooms with

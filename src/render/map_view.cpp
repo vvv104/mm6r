@@ -363,12 +363,14 @@ IndoorLighting MapView::lighting(float hour, const MapViewOptions& options) cons
                 .fog = Vec4(assets::kFogColour * sky, m_fog ? 1.0f : 0.0f),
                 .fogEdge = m_fogEdge,
                 .reach = options.lightReach,
-                .reachSphere = options.reachSphere};
+                .reachSphere = options.reachSphere,
+                .reachSeconds = options.reachSeconds};
     }
     return {.enabled = enabled,
             .lights = m_nearLights,
             .reach = options.lightReach,
-            .reachSphere = options.reachSphere};
+            .reachSphere = options.reachSphere,
+            .reachSeconds = options.reachSeconds};
 }
 
 void MapView::draw(const Camera& camera, IVec2 viewport, double seconds, float hour,

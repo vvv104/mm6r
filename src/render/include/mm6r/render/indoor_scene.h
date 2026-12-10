@@ -38,6 +38,8 @@ struct IndoorLighting {
     // a spell reaches, the user's design): xyz its centre, w its radius; a
     // radius of 0, none.
     Vec4 reachSphere{0.0f};
+    // The seconds the waves within it run by.
+    float reachSeconds = 0.0f;
 };
 
 // What IndoorScene::draw shows.

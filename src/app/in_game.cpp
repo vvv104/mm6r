@@ -4352,7 +4352,7 @@ bool InGame::castSpell(int spell, std::optional<std::size_t> target) {
         // monster searched, a decoration's or a face's event run; a live
         // monster is left alone.
         const float reach = rules::farClickReach(m_casting, power);
-        const auto far = farTarget(reach);
+        const auto far = farTarget(reach, m_farRay);
         switch (far.kind) {
         case FarTarget::Kind::DeadMonster:
             (void)searchMonster(far.index, true);
@@ -4360,9 +4360,10 @@ bool InGame::castSpell(int spell, std::optional<std::size_t> target) {
         case FarTarget::Kind::Decoration:
             (void)m_world.actOnDecoration(far.index, far.depth, reach, m_camera.position);
             break;
-        case FarTarget::Kind::World:
-            (void)m_world.act(m_camera.position, pointed(), reach);
+        case FarTarget::Kind::World: {
+            (void)m_world.act(m_camera.position, m_farRay, reach);
             break;
+        }
         case FarTarget::Kind::None:
             break;
         }
@@ -4553,6 +4554,9 @@ bool InGame::handlePick(const platform::Event& event) {
     // nothing (read from the exe).
     if (m_pick->far) {
         if (event.type == Type::MouseDown && event.button == platform::MouseButton::Left && farClickable()) {
+            // The ray through the pointer, before the pick ends: without it
+            // the mouse may look round again, and the ray go through the middle.
+            m_farRay = pointed();
             const auto pick = std::exchange(m_pick, std::nullopt);
             m_world.select(pick->caster);
             m_picked = true;
@@ -4611,13 +4615,12 @@ float InGame::farReach() const {
                                                              m_pick->spell, hirelingProfessions()));
 }
 
-InGame::FarTarget InGame::farTarget(float reach) const {
+InGame::FarTarget InGame::farTarget(float reach, Vec3 direction) const {
     // What the pointer is on, within `reach` of the eyes as the red line
     // shows it (the user's rule), as a hand's click finds it: a dead
     // monster's or an acting decoration's sprite before the world, else
     // what of the world the ray meets (through a sprite nothing is done
     // to); nothing beyond.
-    const Vec3 direction = pointed();
     const auto world = m_world.pointed(m_camera.position, direction, reach);
     const auto sprite = m_view ? m_view->spriteAt(m_camera.position, direction) : std::nullopt;
     const bool before = sprite && (sprite->distance < world.distance || world.monster);
@@ -4644,7 +4647,7 @@ InGame::FarTarget InGame::farTarget(float reach) const {
 }
 
 bool InGame::farClickable() const {
-    return farTarget(farReach()).kind != FarTarget::Kind::None;
+    return farTarget(farReach(), pointed()).kind != FarTarget::Kind::None;
 }
 
 void InGame::hurtBy(std::size_t character, int kind, int amount) {
@@ -6769,7 +6772,9 @@ void InGame::forgetSaid() {
 }
 
 Vec3 InGame::pointed() const {
-    if (m_controls.freeLook() || m_viewport.x <= 0 || m_viewport.y <= 0) {
+    // Through the middle while the mouse looks round; through the pointer
+    // whenever it is shown (a spell waiting for its target too).
+    if (relativeMouse() || m_viewport.x <= 0 || m_viewport.y <= 0) {
         return m_camera.forward();
     }
     const Vec2 point((2.0f * m_pointer.x / static_cast<float>(m_viewport.x)) - 1.0f,
@@ -7858,6 +7863,8 @@ core::Result<void> InGame::update(float seconds) {
     constexpr float kDrawnReach = 1.0e8f;
     const float reach = farReach();
     m_options.reachSphere = reach > 0.0f && reach < kDrawnReach ? Vec4(m_camera.position, reach) : Vec4(0.0f);
+    m_options.reachSeconds = static_cast<float>(std::fmod(
+        std::chrono::duration<double>(std::chrono::steady_clock::now() - m_swayClock).count(), 1.0));
     m_view->update(m_camera, m_aspect, m_world.clock().hour(), vertices, m_options);
     // What is on screen of an indoor map is seen for its map (the exe's).
     if (!m_view->facesOnScreen().empty()) {
