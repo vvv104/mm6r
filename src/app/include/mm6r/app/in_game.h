@@ -827,6 +827,14 @@ private:
     // item, a decoration or a face with an event (read from the exe).
     // How far the spell picking what a click acts on reaches (0 for none).
     [[nodiscard]] float farReach() const;
+    // What a click of a spell of `farClicks` reaching `reach` acts on.
+    struct FarTarget {
+        enum class Kind : std::uint8_t { None, DeadMonster, Decoration, World };
+        Kind kind = Kind::None;
+        std::size_t index = 0; // the monster's or the decoration's
+        float depth = 0.0f;    // the decoration's sprite's
+    };
+    [[nodiscard]] FarTarget farTarget(float reach) const;
     [[nodiscard]] bool farClickable() const;
     // A click on the bag of the character window while an item is to be
     // picked: the spell cast on the item clicked.

@@ -3338,17 +3338,21 @@ bool World::runContent(std::size_t decoration) {
     return true;
 }
 
-bool World::actOnDecoration(std::size_t decoration, float depth, float reach, std::optional<Vec3> eye) {
+bool World::decorationWithin(std::size_t decoration, float depth, float reach) const {
     const auto decorations = decorationsHere();
     if (decoration >= decorations.size() || m_goneDecorations.contains(decoration)) {
         return false;
     }
-    const auto& placed = decorations[decoration];
-    const auto* kind = m_maps->decorations().find(placed.name);
+    const auto* kind = m_maps->decorations().find(decorations[decoration].name);
     const float radius = kind != nullptr ? static_cast<float>(kind->radius) : 0.0f;
-    if (depth - radius >= reach) {
+    return depth - radius < reach;
+}
+
+bool World::actOnDecoration(std::size_t decoration, float depth, float reach, std::optional<Vec3> eye) {
+    if (!decorationWithin(decoration, depth, reach)) {
         return false;
     }
+    const auto& placed = decorationsHere()[decoration];
     if (placed.event() != 0) {
         const Vec3 middle = decorationMiddle(decoration).value_or(Vec3(0.0f));
         m_acting = Acting{.at = middle, .eye = eye.value_or(m_body.placement.position)};

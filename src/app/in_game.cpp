@@ -4351,21 +4351,20 @@ bool InGame::castSpell(int spell, std::optional<std::size_t> target) {
         // (the user's rule; the exe's anywhere): an item picked up, a dead
         // monster searched, a decoration's or a face's event run; a live
         // monster is left alone.
-        const float kAnywhere = rules::farClickReach(m_casting, power);
-        const Vec3 direction = pointed();
-        const auto world = m_world.pointed(m_camera.position, direction, kAnywhere);
-        const auto sprite = m_view ? m_view->spriteAt(m_camera.position, direction) : std::nullopt;
-        const bool before =
-            sprite && sprite->distance <= kAnywhere && (sprite->distance < world.distance || world.monster);
-        if (before && sprite->sprite->kind == assets::SpritePlacement::Kind::Monster) {
-            if (fallen(sprite->sprite->monster)) {
-                (void)searchMonster(sprite->sprite->monster, true);
-            }
-        } else if (before && sprite->sprite->kind == assets::SpritePlacement::Kind::Decoration) {
-            (void)m_world.actOnDecoration(sprite->sprite->decoration, sprite->distance, kAnywhere,
-                                          m_camera.position);
-        } else {
-            (void)m_world.act(m_camera.position, direction, kAnywhere);
+        const float reach = rules::farClickReach(m_casting, power);
+        const auto far = farTarget(reach);
+        switch (far.kind) {
+        case FarTarget::Kind::DeadMonster:
+            (void)searchMonster(far.index, true);
+            break;
+        case FarTarget::Kind::Decoration:
+            (void)m_world.actOnDecoration(far.index, far.depth, reach, m_camera.position);
+            break;
+        case FarTarget::Kind::World:
+            (void)m_world.act(m_camera.position, pointed(), reach);
+            break;
+        case FarTarget::Kind::None:
+            break;
         }
     } else if (m_casting.gildings.contains(spell) && itemOn && itemOn->character < characters.size()) {
         // Into gold, or broken (read from the exe).
@@ -4612,23 +4611,37 @@ float InGame::farReach() const {
                                                              m_pick->spell, hirelingProfessions()));
 }
 
-bool InGame::farClickable() const {
-    // As far as its strength reaches (the user's rule).
-    const float kAnywhere = farReach();
+InGame::FarTarget InGame::farTarget(float reach) const {
+    // What the pointer is on first, within `reach` of the eyes as the red
+    // line shows it (the user's rule): a sprite before the world, else what
+    // of the world the ray meets; nothing beyond, and nothing behind it.
     const Vec3 direction = pointed();
-    const auto world = m_world.pointed(m_camera.position, direction, kAnywhere);
+    const auto world = m_world.pointed(m_camera.position, direction, reach);
     const auto sprite = m_view ? m_view->spriteAt(m_camera.position, direction) : std::nullopt;
-    if (sprite && sprite->distance > kAnywhere) {
-        return world.item.has_value() || world.event.has_value();
-    }
     const bool before = sprite && (sprite->distance < world.distance || world.monster);
     if (before && sprite->sprite->kind == assets::SpritePlacement::Kind::Monster) {
-        return fallen(sprite->sprite->monster);
+        return fallen(sprite->sprite->monster) && sprite->distance <= reach
+                   ? FarTarget{.kind = FarTarget::Kind::DeadMonster, .index = sprite->sprite->monster}
+                   : FarTarget{};
     }
     if (before && sprite->sprite->kind == assets::SpritePlacement::Kind::Decoration) {
-        return m_world.decorationEvent(sprite->sprite->decoration).has_value();
+        const auto decoration = sprite->sprite->decoration;
+        return m_world.decorationEvent(decoration).has_value() &&
+                       m_world.decorationWithin(decoration, sprite->distance, reach)
+                   ? FarTarget{.kind = FarTarget::Kind::Decoration,
+                               .index = decoration,
+                               .depth = sprite->distance}
+                   : FarTarget{};
     }
-    return world.item.has_value() || world.event.has_value();
+    if (before || world.distance > reach ||
+        (!world.item.has_value() && !world.event.has_value() && !world.content.has_value())) {
+        return {};
+    }
+    return {.kind = FarTarget::Kind::World};
+}
+
+bool InGame::farClickable() const {
+    return farTarget(farReach()).kind != FarTarget::Kind::None;
 }
 
 void InGame::hurtBy(std::size_t character, int kind, int amount) {
