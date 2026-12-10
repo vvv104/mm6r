@@ -61,7 +61,7 @@ Statuses:
 | S10 | Turn Undead duration | 3 minutes + 3 minutes a level (`Spells.txt`) | 3 minutes a level + 3 seconds | the exe's | **Pending**: breaks rule 3 |
 | S11 | Acid Burst damage | 9 + 1–9 a level (`Spells.txt`) | 9 + 0–8 a level | the exe's | **Pending**: breaks rule 3 |
 | S12 | Death Blossom radius | larger at Expert, largest at Master (`Spells.txt`) | 512 at every mastery | 512 | **Pending**: breaks rule 3; the description gives no number |
-| S13 | Wizard Eye indoors | shows the monsters outdoors (`Spells.txt`) | marks the minimap outdoors and indoors | outdoors and indoors | **Pending**: breaks rule 3 |
+| S13 | Wizard Eye indoors | shows the monsters outdoors (`Spells.txt`) | marks the minimap outdoors and indoors | outdoors and indoors | **Decided: exe**: the user's decision; the description's "while outdoors" is taken as its slip, the spell working the same everywhere in the series |
 | S14 | Jump distance | lands the party 60 feet from where it started (`Spells.txt`) | throws the party up at 1000 units a second; any distance comes from the party's own motion | the exe's | **Pending**: breaks rule 3 |
 | S15 | Telekinesis strength | a strength of 1, 2, 3 a level (`Spells.txt`) | no strength; acts on the thing clicked at any distance | the exe's | **Pending**: nothing in the data has a strength to compare with |
 | S16 | First Aid recovery | the recovery is reduced by the caster's skill (`Spells.txt`) | shortens the **target's** recovery by an amount not fully read | the heal only | **Pending**: whose recovery, and by how much |
@@ -152,7 +152,7 @@ These were looked at because they looked like deviations; they are not.
 The points the user is to decide. Those marked § are also in `coverage.md` §5.
 
 - Spells: S9 Day of the Gods, Hour of Power, Day of Protection §; S10 Turn Undead §; S11 Acid
-  Burst §; S12 Death Blossom §; S13 Wizard Eye indoors; S14 Jump distance; S15 Telekinesis
+  Burst §; S12 Death Blossom §; S14 Jump distance; S15 Telekinesis
   strength; S16 First Aid recovery; S17 Guardian Angel §; S18 Town Portal's last town; S21
   bouncing missiles' range.
 - Monsters: M9 spell damage §; M10 second attack bonus §; M11 target preference §; M12 Meteor
