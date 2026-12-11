@@ -200,8 +200,7 @@ month and the shrine. Today a party can use the shrines once per game. **Source:
 ### 3.11 Smaller items
 
 Monster fleeing by AI type and target preference; Prince Nicolai's escape on the first rest (the
-trigger is not found); the spell visual over the portraits; Dark Containment (a plain missile
-instead of random monster hexes and a burst); Stun's knockback; Armageddon's rocks; Meteor Shower
+trigger is not found); the spell visual over the portraits; Stun's knockback; Armageddon's rocks; Meteor Shower
 and Starburst deflecting off monsters; the script "Add
 Hour 900" in Lair of the Wolf; the death check adds only base Endurance, the exe also the items'
 Endurance bonus (to verify).
@@ -239,7 +238,6 @@ Beacon, Telekinesis and Divine Intervention.
 | Mass Curse, Shrinking Ray | partial | the hex is laid; its effect needs monster blows; Shrinking Ray not drawn smaller | exe |
 | Armageddon | partial | no rocks, no harm to the party | exe |
 | Destroy Undead | done | only undead kinds, as the original (after this document's count) | exe + data |
-| Dark Containment | differs | a plain missile; the original lays up to 8 random monster hexes and bursts | exe |
 
 ### 4.3 Monsters
 

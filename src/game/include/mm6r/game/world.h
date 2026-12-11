@@ -523,6 +523,9 @@ public:
             int mastery = 0;
         };
         std::optional<Hold> hold;
+        // A spell of its own picked for each monster struck (with `random`),
+        // laid as `hold` is (Dark Containment: one curse at random).
+        std::function<Hold(const rules::Random& random)> pickHold;
         // Slain `slayPercent` times in a hundred, then if it takes hold, no
         // experience given (Finger of Death).
         int slayPercent = 0;

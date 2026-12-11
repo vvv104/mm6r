@@ -862,6 +862,17 @@ private:
         Vec2 now{0.0f};
     };
     std::optional<Quake> m_quake;
+    // A darkness cast (CastingRules::Darkness): the world goes black, the
+    // spell strikes the monsters seen at the black, then it lifts.
+    struct Darkness {
+        int spell = 0;
+        float seconds = 0.0f;
+        bool struck = false;
+        game::World::Strike strike;
+    };
+    std::optional<Darkness> m_darkness;
+    void darkenOn(float seconds);
+    void drawDarkness(IVec2 viewport);
     // Moves a quake on by `seconds`: it strikes as its time is out.
     void shakeOn(float seconds);
     std::vector<int> m_learnForChecks;                 // --learn: taught to every party made

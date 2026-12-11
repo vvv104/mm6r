@@ -4441,6 +4441,29 @@ TEST_CASE("World lets the party strike the monsters near it at once, a burst on 
     CHECK(w.world.monsters()[0].hitPoints == 6);
 }
 
+TEST_CASE("World lays one of a strike's spells picked for each monster it takes hold of") {
+    const auto& rules = mm6Ruleset();
+    WanderingWorld w({300, 0, 0}, 0);
+    w.world.placeParty({.position = {0.0f, 0.0f, 0.0f}});
+    const auto near = w.world.monstersWithin(512.0f);
+    REQUIRE(near.size() == 1);
+    const auto slow = rules.monsterActs.spellSlots.at("slow");
+    int picked = 0;
+    World::Strike strike{.attack = 0,
+                         .damage = [](const mm6r::rules::Random&, int) { return 1; },
+                         .missesWithCondition = false,
+                         .rollsHit = false,
+                         .resistance = std::size_t{0}};
+    strike.pickHold = [slow, &picked](const mm6r::rules::Random&) {
+        ++picked;
+        return World::Strike::Hold{.slot = slow, .ticks = 1000, .power = 2, .mastery = 1};
+    };
+    CHECK(w.world.strikeArea(near, 0, strike, rules.combat, rules.characters) == 1);
+    CHECK(picked == 1);
+    CHECK(w.world.spellOn(0, "slow"));
+    CHECK(w.world.missiles().empty()); // no burst
+}
+
 TEST_CASE("World lets the party rain meteors that burst about where they fall, as the exe") {
     const auto& rules = mm6Ruleset();
     WanderingWorld w({1000, 0, 0}, 0);

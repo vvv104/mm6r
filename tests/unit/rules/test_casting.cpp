@@ -305,6 +305,31 @@ TEST_CASE("casting: the recovery by mastery, less by level for some spells") {
 }
 
 TEST_CASE(
+    "casting: Dark Containment darkens the night outdoors, strikes all seen, a curse on each (the user's "
+    "design)") {
+    const Mm6 mm6;
+    const auto& c = mm6.casting;
+    REQUIRE(c.darknesses.contains(99));
+    const auto& dark = c.darknesses.at(99);
+    CHECK(dark.in == doctest::Approx(1.0f));
+    CHECK(dark.hold == doctest::Approx(0.5f));
+    CHECK(dark.out == doctest::Approx(1.0f));
+    CHECK(dark.curses == std::vector<std::string>{"curse", "shrink", "fear", "stone", "paralyze", "slow"});
+    CHECK(dark.ticks == 128);
+    CHECK(dark.most == 30);
+    CHECK(dark.power == std::array<int, 2>{2, 4});
+    CHECK(c.areas.at(99).seen == 4096);
+    CHECK_FALSE(c.missiles.contains(99));
+    CHECK_FALSE(c.targetPicks.contains(99));
+    CHECK(c.outdoorsOnly.contains(99));
+    // 50 + 1-50 a level: at level 2, rolls of 0 and 49 are 1 and 50.
+    std::vector<std::size_t> rolls{0, 49};
+    std::size_t next = 0;
+    const mm6r::rules::Random random = [&](std::size_t count) { return rolls.at(next++) % count; };
+    CHECK(mm6r::rules::spellDamage(c, 99, 2, 100, random) == 101);
+}
+
+TEST_CASE(
     "casting: First Aid takes the caster's level in ticks off its target's recovery, at its items' rate") {
     const Mm6 mm6;
     using mm6r::rules::hastenRecovery;

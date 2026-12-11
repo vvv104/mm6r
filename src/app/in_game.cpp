@@ -4472,6 +4472,30 @@ bool InGame::castSpell(int spell, std::optional<std::size_t> target) {
             }
         }
         mendWith(spell, power, targets);
+    } else if (const auto dark = m_casting.darknesses.find(spell); dark != m_casting.darknesses.end()) {
+        // One of its curses at random on each monster struck, by its
+        // resistance, for a time and a power at random (the user's design;
+        // the exe's Dark Containment lays them all so).
+        std::vector<std::size_t> slots;
+        for (const auto& curse : dark->second.curses) {
+            if (const auto slot = m_monsterActs.spellSlots.find(curse);
+                slot != m_monsterActs.spellSlots.end()) {
+                slots.push_back(slot->second);
+            }
+        }
+        if (!slots.empty()) {
+            strike.pickHold = [slots, darkness = dark->second](const rules::Random& roll) {
+                const auto most = static_cast<std::size_t>(darkness.most);
+                const auto span = static_cast<std::size_t>(darkness.power[1] - darkness.power[0] + 1);
+                const auto step = static_cast<int>(roll(span));
+                return game::World::Strike::Hold{.slot = slots.at(roll(slots.size())),
+                                                 .ticks = static_cast<std::int64_t>(roll(most) + 1) *
+                                                          darkness.ticks,
+                                                 .power = darkness.power[0] + step,
+                                                 .mastery = step + 1};
+            };
+        }
+        m_darkness = Darkness{.spell = spell, .seconds = 0.0f, .struck = false, .strike = std::move(strike)};
     } else if (const auto area = m_casting.areas.find(spell); area != m_casting.areas.end()) {
         const int radius = rules::areaRadius(m_casting, spell, power.mastery);
         const auto monsters = area->second.seen > 0 ? seenMonsters(static_cast<float>(area->second.seen))
@@ -7585,6 +7609,7 @@ core::Result<void> InGame::update(float seconds) {
                                    static_cast<std::int64_t>(game::GameClock::kTicksPerMinute));
         }
         shakeOn(m_clock.seconds());
+        darkenOn(m_clock.seconds());
         // The spells past their time end (read from the exe: as the clock goes).
         rules::expireBuffs(m_characterRules, m_world.roster().characters, m_world.roster().buffs,
                            static_cast<std::int64_t>(m_world.clock().ticks()));
@@ -7908,6 +7933,51 @@ void InGame::placeCamera() {
     }
 }
 
+void InGame::darkenOn(float seconds) {
+    if (!m_darkness) {
+        return;
+    }
+    const auto found = m_casting.darknesses.find(m_darkness->spell);
+    if (found == m_casting.darknesses.end()) {
+        m_darkness.reset();
+        return;
+    }
+    const auto& dark = found->second;
+    m_darkness->seconds += seconds;
+    if (!m_darkness->struck && m_darkness->seconds >= dark.in) {
+        // At the black: every monster seen (its area).
+        m_darkness->struck = true;
+        const auto area = m_casting.areas.find(m_darkness->spell);
+        const float seen = area != m_casting.areas.end() ? static_cast<float>(area->second.seen) : 0.0f;
+        const auto monsters = seenMonsters(seen);
+        (void)m_world.strikeArea(monsters, 0, m_darkness->strike, m_combat, m_characterRules);
+    }
+    if (m_darkness->seconds >= dark.in + dark.hold + dark.out) {
+        m_darkness.reset();
+    }
+}
+
+void InGame::drawDarkness(IVec2 viewport) {
+    if (!m_darkness) {
+        return;
+    }
+    const auto found = m_casting.darknesses.find(m_darkness->spell);
+    if (found == m_casting.darknesses.end()) {
+        return;
+    }
+    const auto& dark = found->second;
+    const float t = m_darkness->seconds;
+    float black = 1.0f;
+    if (t < dark.in) {
+        black = t / dark.in;
+    } else if (t > dark.in + dark.hold) {
+        black = 1.0f - ((t - dark.in - dark.hold) / dark.out);
+    }
+    constexpr float kOpaque = 255.0f;
+    const auto alpha = static_cast<u32>(std::clamp(black, 0.0f, 1.0f) * kOpaque);
+    m_canvas->fill({0.0f, 0.0f}, Vec2(viewport), alpha);
+}
+
 void InGame::shakeOn(float seconds) {
     if (!m_quake) {
         return;
@@ -8083,6 +8153,7 @@ void InGame::draw(IVec2 viewport, IVec2 origin) {
     const bool worldDrawn = overWorld();
     if (worldDrawn) {
         m_view->draw(m_camera, viewport, m_mapSeconds, m_world.clock().hour(), m_options);
+        drawDarkness(viewport);
     }
     if (m_world.house() != nullptr && m_houseScreen && m_font) {
         // Under the character window only the house's name stays (and the
@@ -8100,6 +8171,7 @@ void InGame::draw(IVec2 viewport, IVec2 origin) {
     } else {
         if (!worldDrawn) {
             m_view->draw(m_camera, viewport, m_mapSeconds, m_world.clock().hour(), m_options);
+            drawDarkness(viewport);
         }
         // The map at the top right, under the gold; outdoors and in.
         if (m_minimap && !windowOverWorld() &&

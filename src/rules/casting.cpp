@@ -578,6 +578,32 @@ Result<CastingRules> parseCasting(std::string_view json, std::string_view source
             out.hexes[*spell] = hex;
         }
     }
+    if (const auto darknesses = c.find("darknesses"); darknesses != c.end()) {
+        if (!darknesses->is_object()) {
+            return bad("darknesses");
+        }
+        for (const auto& [key, value] : darknesses->items()) {
+            const auto spell = numberOf(key);
+            if (!spell || !value.is_object()) {
+                return bad("darknesses");
+            }
+            try {
+                CastingRules::Darkness dark{.in = value.at("in").get<float>(),
+                                            .hold = value.at("hold").get<float>(),
+                                            .out = value.at("out").get<float>(),
+                                            .curses = value.at("curses").get<std::vector<std::string>>(),
+                                            .ticks = value.at("ticks").get<int>(),
+                                            .most = value.at("most").get<int>(),
+                                            .power = value.at("power").get<std::array<int, 2>>()};
+                if (dark.in <= 0.0f || dark.out <= 0.0f || dark.most < 1 || dark.power[0] > dark.power[1]) {
+                    return bad("darknesses");
+                }
+                out.darknesses[*spell] = std::move(dark);
+            } catch (const nlohmann::json::exception&) {
+                return bad("darknesses");
+            }
+        }
+    }
     out.massSight = c.value("massSight", 0.0f);
     out.perDayText = c.value("perDayText", 0);
     if (const auto perDay = c.find("perDay"); perDay != c.end()) {

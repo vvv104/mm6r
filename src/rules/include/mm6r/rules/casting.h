@@ -301,6 +301,24 @@ struct CastingRules {
         int undead = 0;
     };
     std::map<int, Hex> hexes;
+    // The spells that darken the world (the user's design: Dark
+    // Containment): to black over `in` seconds, black for `hold`, back over
+    // `out`; at the black the spell strikes (its `areas`), and on each
+    // monster struck one of `curses` (monster spell slots) at random takes
+    // hold by its resistance, for 1 to `most` × `ticks` game ticks at random
+    // and a power from `power` [least, most] at random, Normal at the least
+    // and a mastery up a step (read from the exe's
+    // Dark Containment, which lays them all).
+    struct Darkness {
+        float in = 0.0f;
+        float hold = 0.0f;
+        float out = 0.0f;
+        std::vector<std::string> curses;
+        int ticks = 0;
+        int most = 0;
+        std::array<int, 2> power{};
+    };
+    std::map<int, Darkness> darknesses;
     // The spells that take every spell off the monsters seen it takes hold
     // of (read from the exe: Dispel Magic).
     std::set<int> dispels;

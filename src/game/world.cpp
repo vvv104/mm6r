@@ -1741,6 +1741,10 @@ World::Blow World::blowAt(std::size_t index, std::size_t striker, const Strike& 
         laySpell(index, *strike.hold);
         blow.held = true;
     }
+    if (strike.pickHold && holds()) {
+        laySpell(index, strike.pickHold(random));
+        blow.held = true;
+    }
     if (strike.slayPercent > 0 && std::cmp_less(roll(kHundred), strike.slayPercent) && holds()) {
         // Slain, no experience given (read from the exe).
         monster.hitPoints = 0;
