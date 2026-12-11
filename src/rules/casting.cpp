@@ -393,6 +393,17 @@ Result<CastingRules> parseCasting(std::string_view json, std::string_view source
         e.notWeak = item.value("notWeak", false);
         out.enchantments[spell] = e;
     }
+    const auto radii = c.find("burstRadii");
+    if (radii == c.end() || !radii->is_object()) {
+        return bad("burstRadii");
+    }
+    for (const auto& [key, item] : radii->items()) {
+        int spell = 0;
+        if (!spellKey(key, spell) || !out.areaBursts.contains(spell) ||
+            !masteries(item, out.burstRadii[spell])) {
+            return bad("burstRadii");
+        }
+    }
     const auto together = c.find("together");
     if (together == c.end() || !together->is_object()) {
         return bad("together");
@@ -1429,6 +1440,17 @@ int fanCount(const CastingRules& rules, int spell, Mastery mastery) noexcept {
         return 0;
     }
     return fan->second.counts.at(static_cast<std::size_t>(mastery) - 1);
+}
+
+float burstRadius(const CastingRules& rules, int spell, Mastery mastery) noexcept {
+    if (!rules.areaBursts.contains(spell)) {
+        return 0.0f;
+    }
+    const auto own = rules.burstRadii.find(spell);
+    if (own == rules.burstRadii.end() || mastery == Mastery::None) {
+        return rules.burstRadius;
+    }
+    return static_cast<float>(own->second.at(static_cast<std::size_t>(mastery) - 1));
 }
 
 float missileHeight(const CastingRules& rules, int spell) noexcept {

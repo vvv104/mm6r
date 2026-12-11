@@ -354,6 +354,11 @@ struct CastingRules {
     std::map<std::string, int, std::less<>> harmKinds;
     float burstRadius = 0.0f;
     float burstSight = 0.0f;
+    // A burst's radius of its own by mastery in place of `burstRadius`:
+    // Death Blossom larger at Expert, largest at Master (its description;
+    // the exe's 512 at all taken for Expert, half less and half more about
+    // it, the user's decision).
+    std::map<int, std::array<int, 3>> burstRadii;
     // The spells that heal (read from the exe): `bonus` at Normal, Expert
     // and Master, `perLevel` × the level and `dice` rolls of `sides`; one
     // character picked, or (`party`) all. Neither the dead nor the
@@ -525,6 +530,10 @@ void shareLife(const CastingRules& rules, int spell, SpellPower power, std::span
 // How many missiles `spell` launches in its fan at `mastery`; 0 for one
 // that is not a fan.
 [[nodiscard]] int fanCount(const CastingRules& rules, int spell, Mastery mastery) noexcept;
+
+// The radius a burst of `spell` cast at `mastery` strikes within; 0 for
+// one that does not burst.
+[[nodiscard]] float burstRadius(const CastingRules& rules, int spell, Mastery mastery) noexcept;
 
 // The height a missile of `spell` leaves at, a part of the party's.
 [[nodiscard]] float missileHeight(const CastingRules& rules, int spell) noexcept;

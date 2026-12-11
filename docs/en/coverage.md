@@ -43,7 +43,7 @@ point to the same script event, so the rows are not summed across areas.
 | Area | Rows | done | partial | differs | missing | n/a |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | Classes, skills, controls, promotion, teachers, guilds | 86 | 69 | 1 | 8 | 3 | 5 |
-| Spells (99 spells) | 99 | 86 | 9 | 4 | 0 | 0 |
+| Spells (99 spells) | 99 | 88 | 9 | 2 | 0 | 0 |
 | Monsters, items, artifacts, potions | 159 | 44 | 64 | 2 | 47 | 2 |
 | World: dungeons, obelisks, travel, shrines, circuses, resets | 45 | 19 | 23 | 0 | 3 | 0 |
 | Map scripts: forum secrets | 131 | 83 | 18 | 0 | 23 | 7 |
@@ -54,7 +54,7 @@ Notes on the counts:
 
 - The 8 "differs" of the first area are key bindings, all deliberate choices recorded in
   `08-gameplay-systems.md`.
-- 22 of the 86 done spells are done by description.
+- 24 of the 88 done spells are done by description.
 - Nearly all 64 partial rows of the monsters area are monster families that lack only their
   effect on the party (gap 3.1).
 - Almost every partial or missing row of the world, scripts and walkthrough areas comes from the
@@ -225,7 +225,7 @@ guild membership, lessons and shelves, all six promotions.
 
 ### 4.2 Spells
 
-Done: the common pipeline (SP, recovery, failure, school and artifact bonuses, sounds), 86 spells
+Done: the common pipeline (SP, recovery, failure, school and artifact bonuses, sounds), 88 spells
 including every damage, area, fan, buff, hex, cure and utility spell, Town Portal, Lloyd's
 Beacon, Telekinesis and Divine Intervention.
 
@@ -241,7 +241,6 @@ Beacon, Telekinesis and Divine Intervention.
 | Armageddon | partial | no rocks, no harm to the party | exe |
 | Destroy Undead | done | only undead kinds, as the original (after this document's count) | exe + data |
 | Dark Containment | differs | a plain missile; the original lays up to 8 random monster hexes and bursts | exe |
-| Acid Burst, Death Blossom | differs | follow the exe against the description (section 5) | exe vs data |
 
 ### 4.3 Monsters
 
@@ -355,7 +354,6 @@ Each point gives both options; neither is chosen here.
 | Poison protection of a broken item in one slot | exe: any broken item there protects | only the intended item |
 | Essence of Personality / Essence of Luck | exe: they lower Accuracy / Speed, floor 1 | the `USEITEMS.TXT` notes: Speed / Accuracy, not below 6 |
 | White + black potion | eradicates the mixer (exe and the table) | kills |
-| Acid Burst dice, Death Blossom radius | follow the exe (now) | follow `Spells.txt`, as the other spells |
 | Perception against traps | the raw skill byte, mastery bits included (exe: almost certain at Expert) | level × mastery |
 | Obelisk rock | each later click repeats the 250,000 gold until the map refills (literal script) | once per refill |
 | Dagger Master triple damage | fixed 10 % (exe, now) | chance equal to the skill (`SKILLDES.TXT`) |

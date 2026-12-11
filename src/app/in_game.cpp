@@ -4268,7 +4268,7 @@ bool InGame::castSpell(int spell, std::optional<std::size_t> target) {
         .rollsHit = m_casting.hitRolled.contains(spell),
         .hitBonus = level * m_casting.hitLevelBonus,
         .resistance = rules::spellResistance(m_casting, spell, known->resistance),
-        .area = m_casting.areaBursts.contains(spell) ? m_casting.burstRadius : 0.0f,
+        .area = rules::burstRadius(m_casting, spell, power.mastery),
         .sight = m_casting.burstSight,
         .meets = m_casting.missiles.contains(spell),
         .partyRadius = m_casting.areaBursts.contains(spell) ? m_casting.burstPartyRadius : 0.0f,

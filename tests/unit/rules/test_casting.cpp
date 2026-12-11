@@ -360,9 +360,9 @@ TEST_CASE("casting: the damage of a spell by its level, rolled as the exe") {
     CHECK(damage(13, 10, least) == 2); // Static Charge: 2 to 6
     CHECK(damage(13, 10, most) == 6);
     CHECK(damage(24, 10, most) == 6); // Cold Beam: 2d3
-    // Acid Burst: 9 + 0 to 8 a level.
-    CHECK(damage(30, 4, least) == 9);
-    CHECK(damage(30, 4, most) == 41);
+    // Acid Burst: 9 + 1 to 9 a level (its description; the exe's 0 to 8).
+    CHECK(damage(30, 4, least) == 9 + 4);
+    CHECK(damage(30, 4, most) == 9 + 36);
     // Mass Distortion: (2 × the level + 25) % of the monster's hit points.
     CHECK(damage(44, 10, least, 200) == 90);
     CHECK(damage(34, 10, most) == 0); // Stun hurts nothing
@@ -441,6 +441,14 @@ TEST_CASE("casting: the showers, the lobbed spell and the bursts on an area") {
     CHECK(mm6.casting.areaBursts.contains(6));  // Fireball, by its description
     CHECK(mm6.casting.areaBursts.contains(97)); // Dragon Breath
     CHECK(mm6.casting.burstRadius == doctest::Approx(512.0F));
+    // Death Blossom's by mastery, larger at Expert, largest at Master (its
+    // description; the exe's 512 at all, taken for Expert, the user's decision).
+    using mm6r::rules::burstRadius;
+    CHECK(burstRadius(mm6.casting, 43, Mastery::Basic) == doctest::Approx(256.0F));
+    CHECK(burstRadius(mm6.casting, 43, Mastery::Expert) == doctest::Approx(512.0F));
+    CHECK(burstRadius(mm6.casting, 43, Mastery::Master) == doctest::Approx(768.0F));
+    CHECK(burstRadius(mm6.casting, 6, Mastery::Master) == doctest::Approx(512.0F));
+    CHECK(burstRadius(mm6.casting, 2, Mastery::Master) == doctest::Approx(0.0F));
     CHECK(mm6.casting.burstSight == doctest::Approx(50.0F));
     CHECK(mm6.casting.burstPartyRadius == doctest::Approx(32.0F));
     CHECK(mm6r::rules::spellHarmKind(mm6.casting, "Fire") == 2);
