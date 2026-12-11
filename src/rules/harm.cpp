@@ -119,6 +119,8 @@ Result<HarmRules> parseHarmRules(std::string_view json, std::string_view source)
     list("/items/mana/specials", out.manaSpecials);
     list("/items/drain/items", out.drainItems);
     integer("/items/specialsBelow", out.specialsBelow);
+    list("/items/recovery/specials", out.recoverySpecials);
+    integer("/items/recovery/percent", out.recoveryPercent);
     integer("/drowning/seconds", out.drowningSeconds);
     integer("/drowning/percent", out.drowningPercent);
     integer("/resist/roll", out.resistRoll);
@@ -258,6 +260,18 @@ WornEffects wornEffects(const HarmRules& rules, const Character& character) noex
         }
     }
     return out;
+}
+
+int recoveryRate(const HarmRules& rules, const Character& character) noexcept {
+    constexpr int kWhole = 100;
+    for (std::size_t slot = 0; slot < kEquipmentSlots; ++slot) {
+        const auto* item = character.equipped(static_cast<EquipmentSlot>(slot));
+        if (item != nullptr && (item->flags & kBroken) == 0 &&
+            contains(rules.recoverySpecials, item->special)) {
+            return kWhole + rules.recoveryPercent;
+        }
+    }
+    return kWhole;
 }
 
 void wornStep(const HarmRules& rules, Character& character, int fullHitPoints, int fullSpellPoints,

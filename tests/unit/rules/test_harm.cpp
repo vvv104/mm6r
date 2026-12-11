@@ -192,6 +192,18 @@ TEST_CASE("harm: the worn items that heal, give mana or drain") {
     CHECK_FALSE(wornEffects(rules, Character{}).regeneration);
 }
 
+TEST_CASE("harm: a worn item of Recovery makes the recovery pass half as fast again (read from the exe)") {
+    const auto rules = mm6Harm();
+    using mm6r::rules::recoveryRate;
+    CHECK(recoveryRate(rules, wearing(EquipmentSlot::Ring1, {.number = 1, .special = 17})) == 150);
+    // On an item of any number, as the exe looks at the special only.
+    CHECK(recoveryRate(rules, wearing(EquipmentSlot::Ring1, {.number = 140, .special = 17})) == 150);
+    CHECK(recoveryRate(rules, Character{}) == 100);
+    const auto broken =
+        wearing(EquipmentSlot::Ring1, {.number = 1, .special = 17, .flags = mm6r::rules::kBroken});
+    CHECK(recoveryRate(rules, broken) == 100);
+}
+
 TEST_CASE("harm: a step of the worn items") {
     const auto rules = mm6Harm();
     auto healed = wearing(EquipmentSlot::Ring1, {.number = 1, .special = 37});

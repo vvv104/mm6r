@@ -20,6 +20,7 @@
 #include "mm6r/rules/combat.h"
 #include "mm6r/rules/decorations.h"
 #include "mm6r/rules/exploration.h"
+#include "mm6r/rules/harm.h"
 #include "mm6r/rules/inventory.h"
 #include "mm6r/rules/item_generation.h"
 #include "mm6r/rules/monster_blows.h"
@@ -169,6 +170,9 @@ public:
 
     // Resting (rules/rest.h, 08).
     void setRestRules(const rules::RestRules& rules) { m_rest = rules; }
+    // The worn items that quicken the recovery (rules/harm.h): without them
+    // the recovery passes as the clock.
+    void setHarmRules(const rules::HarmRules& rules) { m_harm = rules; }
     [[nodiscard]] const std::optional<rules::RestRules>& restRules() const noexcept { return m_rest; }
     // A hostile monster within the rules' radius (outdoors or indoors) of
     // the party, by the exe's approximate length; no line of sight.
@@ -1196,6 +1200,7 @@ private:
 
     const MapSource* m_maps;
     std::optional<rules::RestRules> m_rest;
+    rules::HarmRules m_harm;
     rules::Travel m_travel;
     GameClock m_clock;
     std::string m_file;
@@ -1377,7 +1382,7 @@ private:
     std::optional<rules::MonsterBlowRules> m_blowRules;
     std::vector<MonsterBlow> m_monsterBlows;
     std::vector<PartyBurst> m_partyBursts;
-    double m_recoverySeconds = 0.0; // a part of a tick not yet taken off the characters' recovery
+    std::vector<double> m_recoveryTicks; // by character, a part of a tick not yet taken off its recovery
     // The monsters of each map visited, by file, as they were left.
     std::map<std::string, std::vector<data::DlvMonster>, std::less<>> m_mapMonsters;
     std::function<std::optional<int>(std::string_view)> m_treasureLevels;

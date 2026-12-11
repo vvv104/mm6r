@@ -131,7 +131,10 @@ public:
         m_monsterMotion = MonsterMotion(rules);
     }
     // What hurts and heals the characters by itself (rules/harm.h, 08).
-    void setHarm(rules::HarmRules harm) { m_harm = std::move(harm); }
+    void setHarm(rules::HarmRules harm) {
+        m_world.setHarmRules(harm);
+        m_harm = std::move(harm);
+    }
     // The party takes no harm at all (--god, for checks).
     void setInvulnerable(bool invulnerable) { m_harm.invulnerable = invulnerable; }
     // Whether a spell waits for what it is cast on, a character or what is

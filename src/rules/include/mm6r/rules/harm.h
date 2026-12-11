@@ -58,6 +58,10 @@ struct HarmRules {
     std::vector<std::int32_t> manaSpecials;
     std::vector<std::int32_t> drainItems;
     std::int32_t specialsBelow = 0;
+    // A worn item of one of these specials makes the recovery pass
+    // `recoveryPercent` faster (read from the exe: of Recovery).
+    std::vector<std::int32_t> recoverySpecials;
+    int recoveryPercent = 0;
     // Standing in water, every `drowningSeconds` of game time each loses
     // `drowningPercent` % of its full hit points.
     int drowningSeconds = 0;
@@ -127,6 +131,11 @@ struct WornEffects {
     bool drain = false;
 };
 [[nodiscard]] WornEffects wornEffects(const HarmRules& rules, const Character& character) noexcept;
+
+// How fast the recovery of `character` passes, in percent of the clock:
+// `recoveryPercent` more with a worn item that is not broken of one of
+// `recoverySpecials`, of any number (read from the exe).
+[[nodiscard]] int recoveryRate(const HarmRules& rules, const Character& character) noexcept;
 
 // One `itemMinutes` step of the worn items (read from the exe): one living
 // (not dead, not eradicated) gets a hit point, no more than its

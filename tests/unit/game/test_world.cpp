@@ -4755,6 +4755,26 @@ TEST_CASE("World takes the time off the characters' recovery") {
     CHECK(w.world.roster().characters[1].recovery == 0);
 }
 
+TEST_CASE(
+    "World takes the time off half as fast again for one wearing an item of Recovery, at any frame rate") {
+    WanderingWorld w({10000, 0, 0}, 0);
+    mm6r::rules::HarmRules harm;
+    harm.recoverySpecials = {17};
+    harm.recoveryPercent = 50;
+    w.world.setHarmRules(harm);
+    auto& quick = w.world.roster().characters[2];
+    quick.items.push_back({.number = 1, .special = 17});
+    quick.equipment.at(static_cast<std::size_t>(mm6r::rules::EquipmentSlot::Ring1)) =
+        static_cast<std::int32_t>(quick.items.size());
+    quick.recovery = 128;
+    w.world.roster().characters[0].recovery = 128;
+    for (int i = 0; i < 64; ++i) {
+        REQUIRE(w.world.step({}, kMovement, 1.0f / 128.0f).ok());
+    }
+    CHECK(w.world.roster().characters[0].recovery == 64);
+    CHECK(quick.recovery == 128 - 96);
+}
+
 TEST_CASE("World turns a monster of hostility 1 hostile when the party comes close") {
     WanderingWorld w({1000, 0, 0}, 1);
     REQUIRE(w.world.step({}, kMovement, 1.0f / 128.0f).ok());

@@ -2179,14 +2179,19 @@ std::vector<World::PartyBurst> World::takePartyBursts() {
 }
 
 void World::recover(float seconds) {
+    // At the rate of its worn items (rules::recoveryRate), each character's
+    // part of a tick kept, whatever the frame rate (the exe rounds each
+    // frame's down).
     constexpr double kTicksPerSecond = 128.0;
-    m_recoverySeconds += static_cast<double>(seconds) * kTicksPerSecond;
-    const auto ticks = static_cast<int>(m_recoverySeconds);
-    if (ticks <= 0) {
-        return;
-    }
-    m_recoverySeconds -= ticks;
-    for (auto& character : m_party.characters) {
+    constexpr double kWhole = 100.0;
+    m_recoveryTicks.resize(m_party.characters.size(), 0.0);
+    for (std::size_t i = 0; i < m_party.characters.size(); ++i) {
+        auto& character = m_party.characters[i];
+        auto& passed = m_recoveryTicks[i];
+        passed +=
+            static_cast<double>(seconds) * kTicksPerSecond * rules::recoveryRate(m_harm, character) / kWhole;
+        const auto ticks = static_cast<int>(passed);
+        passed -= ticks;
         character.recovery = std::max(0, character.recovery - ticks);
     }
 }
