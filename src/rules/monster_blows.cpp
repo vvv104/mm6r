@@ -162,12 +162,12 @@ bool monsterHits(const MonsterBlowRules& rules, int armorClass, int level, const
 
 int monsterDamage(const CastingRules& casting, const data::MonsterKind& kind, MonsterAttack attack, int spell,
                   int hitPoints, const Random& random) {
-    const int bonus = kind.attack.damage.bonus;
     switch (attack) {
     case MonsterAttack::First:
-        return roll(kind.attack.damage.count, kind.attack.damage.sides, random) + bonus;
+        return roll(kind.attack.damage.count, kind.attack.damage.sides, random) + kind.attack.damage.bonus;
     case MonsterAttack::Second:
-        return roll(kind.secondAttack.damage.count, kind.secondAttack.damage.sides, random) + bonus;
+        return roll(kind.secondAttack.damage.count, kind.secondAttack.damage.sides, random) +
+               kind.secondAttack.damage.bonus;
     case MonsterAttack::Spell:
         break;
     }

@@ -70,15 +70,15 @@ TEST_CASE("rules: a monster hits when 1 + random(AC + 2 x level + 10) is above A
     CHECK(mm6r::rules::monsterHits(rules, 10, 3, rollingEach({25})));
 }
 
-TEST_CASE("rules: a monster's damage by its attack: the second with the first's bonus (the exe's), a spell "
-          "as the party's at its skill (the user's decision)") {
+TEST_CASE("rules: a monster's damage by its attack, each with its own bonus, a spell as the party's at its "
+          "skill (the user's decisions)") {
     const auto casting = mm6Casting();
     const auto kind = goblin();
     using mm6r::rules::monsterDamage;
     // 2d4 + 1: rolls 3 and 1 are 4 and 2.
     CHECK(monsterDamage(casting, kind, MonsterAttack::First, 0, 50, rollingEach({3, 1})) == 7);
-    // 1d6 + the first's bonus 1 (its own 9 never counts).
-    CHECK(monsterDamage(casting, kind, MonsterAttack::Second, 0, 50, rollingEach({5})) == 7);
+    // 1d6 + its own bonus 9 (the exe's adds the first's 1).
+    CHECK(monsterDamage(casting, kind, MonsterAttack::Second, 0, 50, rollingEach({5})) == 15);
     // Fire Bolt (4) at skill 4: 4d4, no attack's bonus.
     CHECK(monsterDamage(casting, kind, MonsterAttack::Spell, 4, 50, rollingEach({1, 1, 1, 1})) == 8);
     // Cold Beam (24): 2d3 whatever the skill.

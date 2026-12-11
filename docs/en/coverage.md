@@ -345,7 +345,6 @@ Each point gives both options; neither is chosen here.
 
 | Point | Option A | Option B |
 | --- | --- | --- |
-| Monster second attack | adds the first attack's bonus (exe) | adds its own bonus (the table) |
 | Monster target preference | as the exe, with its quirks (promoted classes never match, "male/female" compares the class) | the evident intent (class line, sex) |
 | Eradication of an unconscious character | exe: not eradicated (the check reads the wrong condition) | eradicated |
 | Poison protection of a broken item in one slot | exe: any broken item there protects | only the intended item |

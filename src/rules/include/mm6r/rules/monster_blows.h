@@ -116,8 +116,9 @@ enum class MonsterAttack : std::uint8_t { First, Second, Spell };
                                const Random& random);
 
 // The damage of `attack` of a monster of `kind` on a character of
-// `hitPoints`; for its spell, the spell's number `spell` (read from the exe:
-// the second attack adds the first's bonus, never its own). A spell hurts as
+// `hitPoints`; for its spell, the spell's number `spell`. Each attack adds
+// its own bonus (the user's decision: the exe's second adds the first's). A
+// spell hurts as
 // the party's (rules::spellDamage) at the monster's skill as the level, no
 // attack's bonus (the user's decision: the exe's (1 or skill)d2 + the first
 // attack's bonus is no spell's).
