@@ -155,6 +155,18 @@ Result<CastingRules> parseCasting(std::string_view json, std::string_view source
         out.recoveryLess[std::stoi(key)] = value.get<int>();
     }
 
+    const auto sooner = c.find("recoverySooner");
+    if (sooner == c.end() || !sooner->is_object()) {
+        return bad("recoverySooner");
+    }
+    for (const auto& [key, value] : sooner->items()) {
+        if (!value.is_number_integer() || key.empty() ||
+            !std::ranges::all_of(key, [](char ch) { return ch >= '0' && ch <= '9'; })) {
+            return bad("recoverySooner");
+        }
+        out.recoverySooner[std::stoi(key)] = value.get<int>();
+    }
+
     const auto damaging = c.find("damaging");
     if (damaging == c.end() || !isIntegers(*damaging)) {
         return bad("damaging");
@@ -1039,6 +1051,16 @@ int spellRecovery(const CastingRules& rules, int spell, SpellPower power) noexce
         recovery -= less->second * power.level;
     }
     return std::max(recovery, 0);
+}
+
+void hastenRecovery(const CastingRules& rules, int spell, SpellPower power, Character& target,
+                    int ratePercent) noexcept {
+    const auto sooner = rules.recoverySooner.find(spell);
+    if (sooner == rules.recoverySooner.end()) {
+        return;
+    }
+    constexpr int kWhole = 100;
+    target.recovery = std::max(0, target.recovery - (sooner->second * power.level * ratePercent / kWhole));
 }
 
 CastStart startCast(const CastingRules& rules, Character& character, int cost, float recoveryScale,

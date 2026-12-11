@@ -59,6 +59,9 @@ struct CastingRules {
     // Master; less by the level × `recoveryLess` of its number, to 0 at least.
     std::vector<std::array<int, 3>> recovery;
     std::map<int, int> recoveryLess;
+    // The spells that shorten their target's recovery left: by the level ×
+    // this in ticks, × the rate of the target's worn items (rules::recoveryRate).
+    std::map<int, int> recoverySooner;
     // The spells that hurt monsters: those that may be cast instead of a
     // blow (the attack spell, the user's choice after GrayFace's patch).
     std::set<int> damaging;
@@ -475,6 +478,12 @@ void teachForChecks(const CharacterRules& characters, const GuildRules& guilds, 
 // The recovery after `spell` cast at `power`, in the exe's units (× the
 // combat's recoveryScale to ticks).
 [[nodiscard]] int spellRecovery(const CastingRules& rules, int spell, SpellPower power) noexcept;
+
+// `target`'s recovery left after `spell` cast on it at `power`: shorter by the
+// level × its `recoverySooner` in ticks, × `ratePercent` / 100 (the rate of
+// the target's worn items), to 0 at least; other spells leave it.
+void hastenRecovery(const CastingRules& rules, int spell, SpellPower power, Character& target,
+                    int ratePercent) noexcept;
 
 // What starting a cast that costs `cost` does: with too few spell points
 // nothing; failed (a roll of `random` under `failCondition`) the points are

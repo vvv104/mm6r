@@ -300,9 +300,27 @@ TEST_CASE("casting: the recovery by mastery, less by level for some spells") {
     // Divine Intervention: 300 less 5 × the level, to 0 at least.
     CHECK(spellRecovery(mm6.casting, 88, {.level = 20, .mastery = Mastery::Master}) == 200);
     CHECK(spellRecovery(mm6.casting, 88, {.level = 70, .mastery = Mastery::Master}) == 0);
-    // First Aid: 80 less the level, the caster's (its description; the exe
-    // shortens the target's, the user's decision).
+    // First Aid: 80 less the level, the caster's (its description).
     CHECK(spellRecovery(mm6.casting, 68, {.level = 10, .mastery = Mastery::Expert}) == 70);
+}
+
+TEST_CASE(
+    "casting: First Aid takes the caster's level in ticks off its target's recovery, at its items' rate") {
+    const Mm6 mm6;
+    using mm6r::rules::hastenRecovery;
+    Character target;
+    target.recovery = 100;
+    hastenRecovery(mm6.casting, 68, {.level = 12, .mastery = Mastery::Master}, target, 100);
+    CHECK(target.recovery == 88);
+    // Half as much again with an item of Recovery on (read from the exe).
+    hastenRecovery(mm6.casting, 68, {.level = 12, .mastery = Mastery::Master}, target, 150);
+    CHECK(target.recovery == 70);
+    hastenRecovery(mm6.casting, 68, {.level = 100, .mastery = Mastery::Master}, target, 100);
+    CHECK(target.recovery == 0);
+    // Other spells leave it.
+    target.recovery = 50;
+    hastenRecovery(mm6.casting, 47, {.level = 12, .mastery = Mastery::Master}, target, 100);
+    CHECK(target.recovery == 50);
 }
 
 TEST_CASE("casting: too few points, or a curse, stop a cast") {

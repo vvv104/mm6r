@@ -4746,8 +4746,10 @@ void InGame::mendWith(int spell, rules::SpellPower power, std::span<const std::s
                                 [&target](std::size_t c) { return target.conditions.at(c) != 0; })) {
             react(index, rules::reactionNamed(m_portraits, "raised"));
         }
-        (void)rules::mend(m_casting, spell, power, target, fullOf(target), now,
-                          static_cast<std::int64_t>(game::GameClock::kTicksPerMinute), random);
+        if (rules::mend(m_casting, spell, power, target, fullOf(target), now,
+                        static_cast<std::int64_t>(game::GameClock::kTicksPerMinute), random)) {
+            rules::hastenRecovery(m_casting, spell, power, target, rules::recoveryRate(m_harm, target));
+        }
     }
 }
 
