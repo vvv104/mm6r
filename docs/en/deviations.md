@@ -89,8 +89,8 @@ not listed.
 | M9 | Damage of a monster's spell on the party | the spell's own damage and kind (the spell names of `MONSTERS.TXT`) | 1 d2 for one-die spells, else skill d2, + the first attack's bonus; always Fire (the same in 1.0; GrayFace's patch changes only the kind) | the exe's | **Pending** |
 | M10 | Bonus of a monster's second attack | its own bonus (the second damage column of `MONSTERS.TXT`) | adds the first attack's bonus; its own is never read | the exe's | **Pending** |
 | M11 | Target preference (`MONSTERS.TXT` preference column) | prefers a class line or a sex | compares the exact class byte, so promoted classes never match; "male" and "female" compare the class (Knight, Cavalier); only the first bits are looked at | a random character among those that can be struck | **Pending** |
-| M12 | Number of meteors of a monster's Meteor Shower | 8, 12, 16 by mastery (the party's spell) | 8, 16, 12 (Expert more than Master) | not cast by monsters yet | **Pending** |
-| M13 | Chance of a monster's Finger of Death on the party | 3, 4, 5 % a level (`Spells.txt`) | percent equal to the whole skill byte, the mastery bits included (Expert + 64, Master + 128) | not cast by monsters yet | **Pending** |
+| M12 | Number of meteors of a monster's Meteor Shower | 8, 12, 16 by mastery (the party's spell) | 8, 16, 12 (Expert more than Master): the mastery bits tested in the wrong order; its Meteor Shower of the map's events counts 8, 12, 16 | not cast by monsters yet | **Decided: intent** (the user's decision: 8, 12, 16) |
+| M13 | Chance of a monster's Finger of Death on the party | none for monsters; the party's spell 3, 4, 5 % a level (`Spells.txt`) | the missile's hit kills when a roll of 0–99 is below the missile's power, as a percent: the party's cast puts the level × 3, 4, 5 there (and the monster struck rolls its resistance), the monsters' one launch for all their missiles puts the raw skill byte (the level, Expert + 64, Master + 128); one character struck dies, no resistance roll | not cast by monsters yet | **Decided: intent** (the user's decision: the level × 3, 4, 5 % as the party's, then the character's roll against Magic as for a hurt, its whole Magic resistance, Protection from Magic and items included, and Luck; passed, it lives) |
 
 ## 5. Items and potions
 
@@ -154,8 +154,7 @@ These were looked at because they looked like deviations; they are not.
 The points the user is to decide. Those marked § are also in `coverage.md` §5.
 
 - Spells: S21 bouncing off outdoor buildings.
-- Monsters: M9 spell damage §; M10 second attack bonus §; M11 target preference §; M12 Meteor
-  Shower count §; M13 Finger of Death chance.
+- Monsters: M9 spell damage §; M10 second attack bonus §; M11 target preference §.
 - Items: I1 Essences §; I2 white + black potion §; I3 Hera §; I4 poison protection of a broken
   item §.
 - Characters: C1 eradication of the unconscious §; C3 Perception §; C10 Disarm Traps; C4 Dagger §; C5 Blaster §;
