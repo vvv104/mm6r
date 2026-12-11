@@ -95,15 +95,55 @@ TEST_CASE("rules: a monster's blow reaches one able character at random, a burst
     party[0].conditions.at(harm.dead) = 1;
     party[1].conditions.at(harm.asleep) = 1;      // asleep, still struck
     party[2].conditions.at(harm.unconscious) = 1; // out, but a burst reaches it
-    CHECK(mm6r::rules::monsterTargets(harm, party, false, rollingEach({0})) == std::vector<std::size_t>{1});
-    CHECK(mm6r::rules::monsterTargets(harm, party, false, rollingEach({1})) == std::vector<std::size_t>{3});
-    CHECK(mm6r::rules::monsterTargets(harm, party, true, rollingEach({})) ==
+    CHECK(mm6r::rules::monsterTargets(harm, {}, "", party, false, rollingEach({0})) ==
+          std::vector<std::size_t>{1});
+    CHECK(mm6r::rules::monsterTargets(harm, {}, "", party, false, rollingEach({1})) ==
+          std::vector<std::size_t>{3});
+    CHECK(mm6r::rules::monsterTargets(harm, {}, "", party, true, rollingEach({})) ==
           std::vector<std::size_t>{1, 2, 3});
     for (auto& one : party) {
         one.conditions.at(harm.dead) = 1;
     }
     // None able: the first, as the exe.
-    CHECK(mm6r::rules::monsterTargets(harm, party, false, rollingEach({})) == std::vector<std::size_t>{0});
+    CHECK(mm6r::rules::monsterTargets(harm, {}, "", party, false, rollingEach({})) ==
+          std::vector<std::size_t>{0});
+}
+
+TEST_CASE("rules: a monster strikes one able of the first of its preferences met, by class line and sex (the "
+          "user's decision on the exe's order)") {
+    const auto ruleset = mm6r::rules::loadRuleset(MM6R_RULES_DIR, "mm6");
+    REQUIRE(ruleset.ok());
+    const auto& harm = ruleset.value().harm;
+    const auto& rules = ruleset.value().monsterBlows;
+    REQUIRE(rules.preferences.size() == 8);
+    std::vector<mm6r::rules::Character> party(4);
+    // A knight promoted to Champion, a cleric, a female sorcerer, a female paladin.
+    party[0].classLine = 0;
+    party[0].tier = 2;
+    party[1].classLine = 1;
+    party[2].classLine = 2;
+    party[2].sex = 1;
+    party[3].classLine = 3;
+    party[3].sex = 1;
+    using mm6r::rules::monsterTargets;
+    // K: the champion, whatever the roll.
+    CHECK(monsterTargets(harm, rules, "K", party, false, rollingEach({3})) == std::vector<std::size_t>{0});
+    // "P,C": the paladin first.
+    CHECK(monsterTargets(harm, rules, "P,C", party, false, rollingEach({1})) == std::vector<std::size_t>{3});
+    // With the paladin dead, the cleric.
+    party[3].conditions.at(harm.dead) = 1;
+    CHECK(monsterTargets(harm, rules, "\"P,C\"", party, false, rollingEach({1})) ==
+          std::vector<std::size_t>{1});
+    // F: one of the women able, the sorcerer.
+    CHECK(monsterTargets(harm, rules, "F", party, false, rollingEach({1})) == std::vector<std::size_t>{2});
+    // M: one of the two men.
+    CHECK(monsterTargets(harm, rules, "M", party, false, rollingEach({1})) == std::vector<std::size_t>{1});
+    // None of its liking (an archer, a druid), or digits: any able.
+    CHECK(monsterTargets(harm, rules, "A", party, false, rollingEach({2})) == std::vector<std::size_t>{2});
+    CHECK(monsterTargets(harm, rules, "4", party, false, rollingEach({1})) == std::vector<std::size_t>{1});
+    // A burst: every one standing, whatever the liking.
+    CHECK(monsterTargets(harm, rules, "K", party, true, rollingEach({})) ==
+          std::vector<std::size_t>{0, 1, 2});
 }
 
 TEST_CASE(

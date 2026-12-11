@@ -7,6 +7,8 @@
 #include <algorithm>
 #include <cctype>
 #include <format>
+#include <utility>
+#include <vector>
 
 namespace mm6r::rules {
 
@@ -67,6 +69,22 @@ Result<MonsterBlowRules> parseMonsterBlowRules(std::string_view json, std::strin
             return makeError("kinds are kinds of hurt", where);
         }
         out.kinds.emplace(word, kind.get<int>());
+    }
+    if (const auto preferences = entry->find("preferences"); preferences != entry->end()) {
+        if (!preferences->is_array()) {
+            return makeError("preferences is a list", where);
+        }
+        for (const auto& one : *preferences) {
+            const auto letter = one.find("letter");
+            if (!one.is_object() || letter == one.end() || !letter->is_string() ||
+                letter->get<std::string>().size() != 1) {
+                return makeError("each preference: a letter, with a line or a sex", where);
+            }
+            out.preferences.push_back({.letter = static_cast<char>(std::tolower(
+                                           static_cast<unsigned char>(letter->get<std::string>().front()))),
+                                       .line = one.value("line", -1),
+                                       .sex = one.value("sex", -1)});
+        }
     }
     const auto halving = entry->find("halving");
     if (halving == entry->end() || !halving->is_object()) {
@@ -194,23 +212,44 @@ int monsterDamageKind(const MonsterBlowRules& rules, const CastingRules& casting
     return found;
 }
 
-std::vector<std::size_t> monsterTargets(const HarmRules& harm, std::span<const Character> characters,
+std::vector<std::size_t> monsterTargets(const HarmRules& harm, const MonsterBlowRules& rules,
+                                        std::string_view preference, std::span<const Character> characters,
                                         bool everyone, const Random& random) {
-    const auto has = [](const Character& character, std::size_t condition) {
+    const auto in = [](const Character& character, std::size_t condition) {
         return condition < character.conditions.size() && character.conditions.at(condition) != 0;
     };
     std::vector<std::size_t> out;
     for (std::size_t n = 0; n < characters.size(); ++n) {
         const auto& one = characters[n];
-        const bool gone = has(one, harm.dead) || has(one, harm.stoned) || has(one, harm.eradicated);
+        const bool gone = in(one, harm.dead) || in(one, harm.stoned) || in(one, harm.eradicated);
         const bool kept = std::ranges::any_of(
-            harm.out, [&](std::size_t condition) { return condition != harm.asleep && has(one, condition); });
+            harm.out, [&](std::size_t condition) { return condition != harm.asleep && in(one, condition); });
         if (everyone ? !gone : !kept) {
             out.push_back(n);
         }
     }
     if (everyone || characters.empty()) {
         return out;
+    }
+    const auto has = [preference](char letter) {
+        return std::ranges::any_of(
+            preference, [letter](char c) { return std::tolower(static_cast<unsigned char>(c)) == letter; });
+    };
+    for (const auto& liked : rules.preferences) {
+        if (!has(liked.letter)) {
+            continue;
+        }
+        std::vector<std::size_t> those;
+        for (const auto n : out) {
+            const auto& one = characters[n];
+            if ((liked.line >= 0 && std::cmp_equal(one.classLine, liked.line)) ||
+                (liked.sex >= 0 && one.sex == liked.sex)) {
+                those.push_back(n);
+            }
+        }
+        if (!those.empty()) {
+            return {those.at(random(those.size()))};
+        }
     }
     return {out.empty() ? 0 : out.at(random(out.size()))};
 }

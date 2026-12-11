@@ -56,6 +56,18 @@ struct MonsterBlowRules {
     // with a roll of its own.
     std::vector<std::uint16_t> areaObjects;
     float areaReach = 0.0f;
+    // Whom a monster strikes first (its preference in MONSTERS.TXT): of
+    // these in turn, the first whose letter it has and of whom one able is
+    // in the party; a letter for a class line (`line`, any of its tiers) or
+    // a sex (`sex`), -1 for none (the exe's order; the user's decision: the
+    // exe compares the class byte alone, so a promoted one never matches and
+    // a sex matches a class).
+    struct Preference {
+        char letter = 0;
+        int line = -1;
+        int sex = -1;
+    };
+    std::vector<Preference> preferences;
     // An arrow or a laser (`rolledObjects`) is halved for each of: the
     // character's buff `halvingBuff` on, an item of a special of
     // `halvingSpecials` worn, body armor of `halvingArmor`, an item of
@@ -136,7 +148,8 @@ enum class MonsterAttack : std::uint8_t { First, Second, Spell };
 // burst) each character not dead, stoned or eradicated; else one picked at
 // random of those none of HarmRules::out keeps from acting but sleep, or
 // the first when there is none.
-[[nodiscard]] std::vector<std::size_t> monsterTargets(const HarmRules& harm,
+[[nodiscard]] std::vector<std::size_t> monsterTargets(const HarmRules& harm, const MonsterBlowRules& rules,
+                                                      std::string_view preference,
                                                       std::span<const Character> characters, bool everyone,
                                                       const Random& random);
 

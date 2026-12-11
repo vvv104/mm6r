@@ -5685,7 +5685,8 @@ void InGame::takeMonsterBlows() {
             continue;
         }
         // A burst on every one standing, else one able to act (read from the exe).
-        const auto struck = rules::monsterTargets(m_harm, characters, blow.everyone, roll);
+        const auto struck =
+            rules::monsterTargets(m_harm, m_blowRules, kind->preference, characters, blow.everyone, roll);
         const bool rolled = !blow.object || std::ranges::find(m_blowRules.rolledObjects, *blow.object) !=
                                                 m_blowRules.rolledObjects.end();
         const int spell = blow.attack == rules::MonsterAttack::Spell
