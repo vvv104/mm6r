@@ -345,7 +345,6 @@ Each point gives both options; neither is chosen here.
 
 | Point | Option A | Option B |
 | --- | --- | --- |
-| Monster spell damage | as the exe (1.0 and 1.2): (1 or skill)d2 + the first attack's bonus, always Fire. GrayFace's patch changes only the Fire kind | the spell's own formula and kind, as the party's spells |
 | Monster second attack | adds the first attack's bonus (exe) | adds its own bonus (the table) |
 | Monster target preference | as the exe, with its quirks (promoted classes never match, "male/female" compares the class) | the evident intent (class line, sex) |
 | Eradication of an unconscious character | exe: not eradicated (the check reads the wrong condition) | eradicated |

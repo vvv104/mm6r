@@ -5691,6 +5691,9 @@ void InGame::takeMonsterBlows() {
         const int spell = blow.attack == rules::MonsterAttack::Spell
                               ? game::monsterSpell(*kind, m_monsterActs.missiles)
                               : 0;
+        // Of the kind of its spell (Spells.txt).
+        const auto* spellRow = spell > 0 ? m_maps->spells().find(static_cast<std::uint32_t>(spell)) : nullptr;
+        const std::string_view spellKind = spellRow != nullptr ? std::string_view(spellRow->resistance) : "";
         for (const auto n : struck) {
             auto& character = characters.at(n);
             const auto effects = rules::collectEffects(m_characterRules, m_maps->items(), character,
@@ -5712,7 +5715,8 @@ void InGame::takeMonsterBlows() {
                                        : nullptr;
                 playSound(rules::blowSound(m_blowRules, worn, roll));
             }
-            int damage = rules::monsterDamage(m_blowRules, *kind, blow.attack, spell, roll);
+            int damage =
+                rules::monsterDamage(m_casting, *kind, blow.attack, spell, character.hitPoints, roll);
             // An arrow or a laser is halved by Shield and the like; a shrunk
             // monster's hurt is cut by the spell's power (read from the exe).
             if (rolled && blow.object) {
@@ -5721,7 +5725,10 @@ void InGame::takeMonsterBlows() {
             if (const int shrunk = m_world.spellPower(blow.monster, "shrink"); shrunk > 0) {
                 damage /= shrunk;
             }
-            hurtBy(n, std::max(0, rules::monsterDamageKind(m_blowRules, *kind, blow.attack)), damage);
+            hurtBy(
+                n,
+                std::max(0, rules::monsterDamageKind(m_blowRules, m_casting, *kind, blow.attack, spellKind)),
+                damage);
             // What its hits also do: by a blow of any attack, by a missile of
             // its first (read from the exe).
             const auto* special = rules::monsterSpecial(m_blowRules, *kind);

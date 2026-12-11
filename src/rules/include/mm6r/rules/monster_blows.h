@@ -3,6 +3,7 @@
 #include "mm6r/core/result.h"
 #include "mm6r/data/item_table.h"
 #include "mm6r/data/monster_table.h"
+#include "mm6r/rules/casting.h"
 #include "mm6r/rules/character.h"
 #include "mm6r/rules/harm.h"
 #include "mm6r/rules/random.h"
@@ -32,12 +33,6 @@ struct MonsterBlowRules {
     // The kind of hurt (HarmRules) of an attack's word in MONSTERS.TXT: the
     // longest lower-case beginning of the word found here.
     std::map<std::string, int, std::less<>> kinds;
-    // A spell's damage: `spellSides`-sided dice, one for the spells of
-    // `oneDieSpells`, as many as its skill for the rest, plus the first
-    // attack's bonus; of kind `spellKind`.
-    int spellSides = 0;
-    std::vector<int> oneDieSpells;
-    int spellKind = 0;
     // The objects whose hit is rolled against the armor class (an arrow, a
     // laser); any other missile always hits.
     std::vector<std::uint16_t> rolledObjects;
@@ -120,16 +115,21 @@ enum class MonsterAttack : std::uint8_t { First, Second, Spell };
 [[nodiscard]] bool monsterHits(const MonsterBlowRules& rules, int armorClass, int level,
                                const Random& random);
 
-// The damage of `attack` of a monster of `kind`; for its spell, the spell's
-// number `spell` (read from the exe: the second attack adds the first's
-// bonus, never its own).
-[[nodiscard]] int monsterDamage(const MonsterBlowRules& rules, const data::MonsterKind& kind,
-                                MonsterAttack attack, int spell, const Random& random);
+// The damage of `attack` of a monster of `kind` on a character of
+// `hitPoints`; for its spell, the spell's number `spell` (read from the exe:
+// the second attack adds the first's bonus, never its own). A spell hurts as
+// the party's (rules::spellDamage) at the monster's skill as the level, no
+// attack's bonus (the user's decision: the exe's (1 or skill)d2 + the first
+// attack's bonus is no spell's).
+[[nodiscard]] int monsterDamage(const CastingRules& casting, const data::MonsterKind& kind,
+                                MonsterAttack attack, int spell, int hitPoints, const Random& random);
 
 // The kind of hurt of `attack` of a monster of `kind`; -1 for a word not
-// known.
-[[nodiscard]] int monsterDamageKind(const MonsterBlowRules& rules, const data::MonsterKind& kind,
-                                    MonsterAttack attack);
+// known; its spell's by `spellKind`, the spell's kind in Spells.txt
+// (rules::spellHarmKind; the user's decision: the exe's is always Fire).
+[[nodiscard]] int monsterDamageKind(const MonsterBlowRules& rules, const CastingRules& casting,
+                                    const data::MonsterKind& kind, MonsterAttack attack,
+                                    std::string_view spellKind);
 
 // Who a monster's blow reaches (read from the exe): with `everyone` (a
 // burst) each character not dead, stoned or eradicated; else one picked at

@@ -20,6 +20,12 @@ MonsterBlowRules mm6Blows() {
     return rules.value().monsterBlows;
 }
 
+mm6r::rules::CastingRules mm6Casting() {
+    const auto rules = mm6r::rules::loadRuleset(MM6R_RULES_DIR, "mm6");
+    REQUIRE(rules.ok());
+    return rules.value().casting;
+}
+
 // A Random giving each of `values` in turn (modulo what is asked), then 0.
 mm6r::rules::Random rollingEach(std::vector<std::size_t> values) {
     auto next = std::make_shared<std::size_t>(0);
@@ -48,8 +54,6 @@ TEST_CASE("rules: mm6 reads the monsters' blows of the exe") {
     CHECK(rules.hitLevelTimes == 2);
     CHECK(rules.hitAbove == 5);
     CHECK(rules.cursedMissPercent == 50);
-    CHECK(rules.spellSides == 2);
-    CHECK(rules.spellKind == 2);
     CHECK(rules.rolledObjects == std::vector<std::uint16_t>{500, 590});
     CHECK(rules.metalSounds.size() == 4);
     CHECK(rules.fleshSounds.size() == 4);
@@ -66,18 +70,21 @@ TEST_CASE("rules: a monster hits when 1 + random(AC + 2 x level + 10) is above A
     CHECK(mm6r::rules::monsterHits(rules, 10, 3, rollingEach({25})));
 }
 
-TEST_CASE(
-    "rules: a monster's damage by its attack: the second with the first's bonus, a spell in d2, as the exe") {
-    const auto rules = mm6Blows();
+TEST_CASE("rules: a monster's damage by its attack: the second with the first's bonus (the exe's), a spell "
+          "as the party's at its skill (the user's decision)") {
+    const auto casting = mm6Casting();
     const auto kind = goblin();
+    using mm6r::rules::monsterDamage;
     // 2d4 + 1: rolls 3 and 1 are 4 and 2.
-    CHECK(mm6r::rules::monsterDamage(rules, kind, MonsterAttack::First, 0, rollingEach({3, 1})) == 7);
+    CHECK(monsterDamage(casting, kind, MonsterAttack::First, 0, 50, rollingEach({3, 1})) == 7);
     // 1d6 + the first's bonus 1 (its own 9 never counts).
-    CHECK(mm6r::rules::monsterDamage(rules, kind, MonsterAttack::Second, 0, rollingEach({5})) == 7);
-    // Fire Bolt (4): one d2 + 1.
-    CHECK(mm6r::rules::monsterDamage(rules, kind, MonsterAttack::Spell, 4, rollingEach({1})) == 3);
-    // Cold Beam (24): skill 4 d2 + 1.
-    CHECK(mm6r::rules::monsterDamage(rules, kind, MonsterAttack::Spell, 24, rollingEach({1, 1, 1, 1})) == 9);
+    CHECK(monsterDamage(casting, kind, MonsterAttack::Second, 0, 50, rollingEach({5})) == 7);
+    // Fire Bolt (4) at skill 4: 4d4, no attack's bonus.
+    CHECK(monsterDamage(casting, kind, MonsterAttack::Spell, 4, 50, rollingEach({1, 1, 1, 1})) == 8);
+    // Cold Beam (24): 2d3 whatever the skill.
+    CHECK(monsterDamage(casting, kind, MonsterAttack::Spell, 24, 50, rollingEach({2, 2})) == 6);
+    // A spell of no damage (Paralyze) hurts nothing.
+    CHECK(monsterDamage(casting, kind, MonsterAttack::Spell, 86, 50, rollingEach({1})) == 0);
 }
 
 TEST_CASE("rules: a monster's blow reaches one able character at random, a burst every one standing") {
@@ -264,18 +271,22 @@ TEST_CASE("rules: an arrow or a laser is halved by Shield, a special, an armor a
     CHECK(mm6r::rules::missileHalvings(rules, characterRules, one) == 3);
 }
 
-TEST_CASE("rules: a monster's attack hurts by its word, a spell by the exe's kind") {
+TEST_CASE("rules: a monster's attack hurts by its word, a spell by its own kind (the user's decision)") {
     const auto rules = mm6Blows();
+    const auto casting = mm6Casting();
     auto kind = goblin();
-    CHECK(mm6r::rules::monsterDamageKind(rules, kind, MonsterAttack::First) == 0);
-    CHECK(mm6r::rules::monsterDamageKind(rules, kind, MonsterAttack::Second) == 2);
-    CHECK(mm6r::rules::monsterDamageKind(rules, kind, MonsterAttack::Spell) == 2);
+    CHECK(mm6r::rules::monsterDamageKind(rules, casting, kind, MonsterAttack::First, "") == 0);
+    CHECK(mm6r::rules::monsterDamageKind(rules, casting, kind, MonsterAttack::Second, "") == 2);
+    CHECK(mm6r::rules::monsterDamageKind(rules, casting, kind, MonsterAttack::Spell, "Fire") == 2);
+    CHECK(mm6r::rules::monsterDamageKind(rules, casting, kind, MonsterAttack::Spell, "Elec") == 3);
+    CHECK(mm6r::rules::monsterDamageKind(rules, casting, kind, MonsterAttack::Spell, "Magic") == 1);
+    CHECK(mm6r::rules::monsterDamageKind(rules, casting, kind, MonsterAttack::Spell, "Phys") == 0);
     const std::vector<std::pair<const char*, int>> words{{"Magic", 1}, {"Elec", 3}, {"Cold", 4},
                                                          {"Pois", 5},  {"Ener", 6}, {"Phys", 0}};
     for (const auto& [word, expected] : words) {
         kind.attack.type = word;
-        CHECK(mm6r::rules::monsterDamageKind(rules, kind, MonsterAttack::First) == expected);
+        CHECK(mm6r::rules::monsterDamageKind(rules, casting, kind, MonsterAttack::First, "") == expected);
     }
     kind.attack.type = "Strange";
-    CHECK(mm6r::rules::monsterDamageKind(rules, kind, MonsterAttack::First) == -1);
+    CHECK(mm6r::rules::monsterDamageKind(rules, casting, kind, MonsterAttack::First, "") == -1);
 }

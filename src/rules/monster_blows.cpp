@@ -50,17 +50,15 @@ Result<MonsterBlowRules> parseMonsterBlowRules(std::string_view json, std::strin
     const auto kinds = entry->find("kinds");
     if (!number("hitBase", out.hitBase) || !number("hitLevelTimes", out.hitLevelTimes) ||
         !number("hitAbove", out.hitAbove) || !number("cursedMissPercent", out.cursedMissPercent) ||
-        !number("spellSides", out.spellSides) || !list("oneDieSpells", out.oneDieSpells) ||
-        !number("spellKind", out.spellKind) || !list("rolledObjects", out.rolledObjects) ||
-        !list("metalArmor", out.metalArmor) || !list("metalSounds", out.metalSounds) ||
-        !list("fleshSounds", out.fleshSounds) || !number("recoveryBase", out.recoveryBase) ||
-        !number("recoveryScale", out.recoveryScale) || !number("lowHitPoints", out.lowHitPoints) ||
-        !number("reach", out.reach) || !list("areaObjects", out.areaObjects) ||
-        !number("areaReach", out.areaReach) || kinds == entry->end() || !kinds->is_object() ||
-        out.spellSides < 1) {
+        !list("rolledObjects", out.rolledObjects) || !list("metalArmor", out.metalArmor) ||
+        !list("metalSounds", out.metalSounds) || !list("fleshSounds", out.fleshSounds) ||
+        !number("recoveryBase", out.recoveryBase) || !number("recoveryScale", out.recoveryScale) ||
+        !number("lowHitPoints", out.lowHitPoints) || !number("reach", out.reach) ||
+        !list("areaObjects", out.areaObjects) || !number("areaReach", out.areaReach) ||
+        kinds == entry->end() || !kinds->is_object()) {
         return makeError(
-            "hitBase, hitLevelTimes, hitAbove, cursedMissPercent, kinds, spellSides (1 and up), "
-            "oneDieSpells, spellKind, rolledObjects, metalArmor, metalSounds, fleshSounds, "
+            "hitBase, hitLevelTimes, hitAbove, cursedMissPercent, kinds, "
+            "rolledObjects, metalArmor, metalSounds, fleshSounds, "
             "recoveryBase, recoveryScale, lowHitPoints, reach, areaObjects and areaReach are required",
             where);
     }
@@ -162,8 +160,8 @@ bool monsterHits(const MonsterBlowRules& rules, int armorClass, int level, const
     return static_cast<int>(random(static_cast<std::size_t>(spread))) + 1 > armorClass + rules.hitAbove;
 }
 
-int monsterDamage(const MonsterBlowRules& rules, const data::MonsterKind& kind, MonsterAttack attack,
-                  int spell, const Random& random) {
+int monsterDamage(const CastingRules& casting, const data::MonsterKind& kind, MonsterAttack attack, int spell,
+                  int hitPoints, const Random& random) {
     const int bonus = kind.attack.damage.bonus;
     switch (attack) {
     case MonsterAttack::First:
@@ -173,14 +171,13 @@ int monsterDamage(const MonsterBlowRules& rules, const data::MonsterKind& kind, 
     case MonsterAttack::Spell:
         break;
     }
-    const int count =
-        std::ranges::find(rules.oneDieSpells, spell) != rules.oneDieSpells.end() ? 1 : kind.spellSkill;
-    return roll(count, rules.spellSides, random) + bonus;
+    return spellDamage(casting, spell, kind.spellSkill, hitPoints, random);
 }
 
-int monsterDamageKind(const MonsterBlowRules& rules, const data::MonsterKind& kind, MonsterAttack attack) {
+int monsterDamageKind(const MonsterBlowRules& rules, const CastingRules& casting,
+                      const data::MonsterKind& kind, MonsterAttack attack, std::string_view spellKind) {
     if (attack == MonsterAttack::Spell) {
-        return rules.spellKind;
+        return spellHarmKind(casting, spellKind);
     }
     std::string word = attack == MonsterAttack::First ? kind.attack.type : kind.secondAttack.type;
     std::ranges::transform(word, word.begin(), [](char c) {
