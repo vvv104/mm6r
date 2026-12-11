@@ -68,7 +68,7 @@ Statuses:
 | S17 | Guardian Angel at the party's death | back to life at the last temple visited, for half the gold carried (`Spells.txt`) | the same fixed place (New Sorpigal) and gold loss as without it; it only gives hit points by mastery (Normal 1, as without it; Expert half; Master full) | the description's: at the door of the last temple entered (where the party stood as it went in), half the gold carried kept, the exe's hit points; with no temple entered yet, as without it; the 7 days pass as in the exe | **Decided: intent** (the user's decision) |
 | S18 | Town Portal below Master: which town | the last town visited (`Spells.txt`) | a town byte of the party; where it is set is not found | the town of the last house entered | **Pending**: the exe's setter is to be read |
 | S20 | Dark Containment | random effects on the victim (`Spells.txt`) | lays up to 8 random monster spells, each resisted, for 30 seconds to 15 minutes, and bursts in 512 | a plain missile of level + 50 | **To fix** |
-| S21 | Sparks and other bouncing missiles | — | gone at a bounce farther than 5020 from where they were cast; no bounce off outdoor buildings | no such limit; bounce off every floor, wall and ceiling | **Pending**: on the user's list to compare in the original |
+| S21 | Sparks and other missiles far from where they set out | — | any missile but Death Blossom's (object 4090; also any object of a flag whose setter is not found) that meets anything, a wall, a floor, a ceiling or a monster, 5020 or farther from where it set out is gone, striking nothing and without a burst; no bounce off outdoor buildings | the same bound (`missiles.lostBeyond`, `neverLost`); bounce off every floor, wall and ceiling | **Decided: the exe's** for the bound (the user's decision; in play the sparks never roll so far); the outdoor buildings still to check |
 | S22 | Fly motion | flies outdoors, 1 spell point every 5 minutes (`Spells.txt`) | up and down 30 units a frame (frame-rate dependent); sideways at half the walk; asks before crossing a map's edge; the party sways 4 up and down every 2048 ms while not going up or down | every way as fast, the ways together no faster than one (a sphere), up and down by the time passed; no crossing at the edge, no question; the exe's sway, on the view only | **Decided: own**: the user's rules (frame-rate fix, rule 2) |
 
 Spells where mm6r follows the description and the exe agrees with it (the other done spells) are
@@ -153,7 +153,7 @@ These were looked at because they looked like deviations; they are not.
 
 The points the user is to decide. Those marked § are also in `coverage.md` §5.
 
-- Spells: S18 Town Portal's last town; S21 bouncing missiles' range.
+- Spells: S18 Town Portal's last town; S21 bouncing off outdoor buildings.
 - Monsters: M9 spell damage §; M10 second attack bonus §; M11 target preference §; M12 Meteor
   Shower count §; M13 Finger of Death chance.
 - Items: I1 Essences §; I2 white + black potion §; I3 Hera §; I4 poison protection of a broken

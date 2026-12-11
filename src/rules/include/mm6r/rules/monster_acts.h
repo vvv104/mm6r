@@ -78,7 +78,10 @@ namespace mm6r::rules {
 // level, the first `turn` (radians) round from the way it flew, each the
 // next `turn` on (read from the exe: Ice Blast). A missile, the
 // monsters' or the party's, farther than `reach` from the party is gone
-// (the user's choice: the exe does so in its turn-based mode alone).
+// (the user's choice: the exe does so in its turn-based mode alone). One
+// that meets anything, a wall, a floor, a ceiling or a target, `lostBeyond`
+// or farther from where it set out is gone, striking nothing, unless its
+// object is of `neverLost` (read from the exe); 0 for no such bound.
 struct MissileRules {
     struct Swap {
         std::vector<int> kinds;
@@ -101,6 +104,8 @@ struct MissileRules {
     };
     std::map<std::uint16_t, Shatter> shatters;
     float reach = 0.0f;
+    float lostBeyond = 0.0f;
+    std::vector<std::uint16_t> neverLost;
 };
 
 struct MonsterActRules {

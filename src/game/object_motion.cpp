@@ -92,6 +92,7 @@ ObjectState stepObject(FlyingObject& object, const ObjectSurroundings& around, f
                        std::size_t* struck) {
     auto& velocity = object.velocity;
     auto& position = object.position;
+    object.met = 0;
     // On the ground it slows, or slides down a steep one; in the air it falls.
     const auto ground = around.ground ? around.ground(position) : std::nullopt;
     if (ground && position.z < ground->height + kOnGround) {
@@ -133,6 +134,7 @@ ObjectState stepObject(FlyingObject& object, const ObjectSurroundings& around, f
                 position = out;
                 turnOff(velocity, Vec3(glm::normalize(push), 0.0f), rules);
                 velocity *= rules.strikeKeeps();
+                ++object.met;
             }
         }
         if (const auto ceiling = around.ceiling ? around.ceiling(position) : std::nullopt;
@@ -140,6 +142,7 @@ ObjectState stepObject(FlyingObject& object, const ObjectSurroundings& around, f
             position.z = *ceiling - height;
             turnOff(velocity, Vec3(0.0f, 0.0f, -1.0f), rules);
             velocity *= rules.strikeKeeps();
+            ++object.met;
         }
         const auto floor = around.ground ? around.ground(position) : std::nullopt;
         if (!floor || position.z >= floor->height) {
@@ -149,6 +152,7 @@ ObjectState stepObject(FlyingObject& object, const ObjectSurroundings& around, f
             return ObjectState::Sunk;
         }
         position.z = floor->height + kAbove;
+        ++object.met;
         if (floor->steep) {
             slide(velocity, floor->normal);
         } else {

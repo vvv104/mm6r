@@ -188,7 +188,7 @@
                         "spellObjects": {"2": 1010, "4": 1030, "6": 1050, "11": 1100, "18": 2060, "24": 3010,
                                          "26": 3030, "28": 3050, "37": 4030, "58": 6020, "65": 6090, "70": 7030,
                                          "76": 7090, "86": 8080, "90": 9010, "95": 9060},
-                        "attackHeight": 0.75, "spellHeight": 0.5, "bursts": {"590": 561, "3092": 3091}, "reach": 5120,
+                        "attackHeight": 0.75, "spellHeight": 0.5, "bursts": {"590": 561, "3092": 3091}, "reach": 5120, "lostBeyond": 5020, "neverLost": [4090],
                         "shatters": {"3090": {"into": 3092, "pieces": 7, "turn": 256, "turnUnits": 2048, "speed": 1000}}}},
   "decorationContents": {
     "firstEvent": 400, "firstVariable": 75, "slots": 124,

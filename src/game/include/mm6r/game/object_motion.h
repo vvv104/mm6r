@@ -17,6 +17,7 @@ struct FlyingObject {
     Vec3 position{0.0f};
     Vec3 velocity{0.0f};
     bool bounces = false;
+    int met = 0; // the walls, floors and ceilings it met in its last step
 };
 
 // What surrounds an object: the ground under a point (nullopt where nothing

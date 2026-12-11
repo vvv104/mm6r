@@ -4620,6 +4620,31 @@ TEST_CASE("World lets a missile go no farther than 5120 from the party (the user
     CHECK(w.world.missiles().empty());
 }
 
+TEST_CASE(
+    "World lets a missile that meets something 5020 or farther from where it set out be gone, as the exe") {
+    const auto& rules = mm6Ruleset();
+    // An arrow at a monster 5100 off: it meets it some 5070 from the party.
+    const auto blowsAt = [&rules](float lostBeyond) {
+        WanderingWorld w({5100, 0, 0}, 0, [lostBeyond](mm6r::rules::MonsterActRules& acts) {
+            acts.missiles.lostBeyond = lostBeyond;
+            acts.wanderRadius = {}; // it stands where it is
+        });
+        w.world.placeParty({.position = {0.0f, 0.0f, 0.0f}});
+        w.world.shoot(
+            0, Vec3(1.0f, 0.0f, 0.0f), 1, 1000, [](const mm6r::rules::Random&) { return 1; }, rules.combat,
+            rules.characters, kMovement);
+        std::size_t blows = 0;
+        for (int i = 0; i < 160; ++i) {
+            REQUIRE(w.world.step({}, kMovement, 1.0f / 128.0f).ok());
+            blows += w.world.takeShotBlows().size();
+        }
+        CHECK(w.world.missiles().empty());
+        return blows;
+    };
+    CHECK(blowsAt(0.0f) == 1); // no such bound: it strikes
+    CHECK(blowsAt(5020.0f) == 0);
+}
+
 TEST_CASE("World makes a splash of an arrow fallen into the sea, as the exe") {
     const auto& rules = mm6Ruleset();
     WanderingWorld w({300, 0, 0}, 0);

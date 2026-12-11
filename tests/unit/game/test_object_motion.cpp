@@ -187,3 +187,18 @@ TEST_CASE("a missile that bounces turns back off a wall and strikes a target beh
     CHECK(state == ObjectState::StruckTarget);
     CHECK(struck == 0);
 }
+
+TEST_CASE("an object counts the walls, floors and ceilings it meets in a step") {
+    const auto rules = mm6Objects();
+    const auto around = room();
+    FlyingObject free{.position = {0.0f, 0.0f, 200.0f}, .velocity = {100.0f, 0.0f, 0.0f}, .bounces = true};
+    (void)stepObject(free, around, 8.0f, 8.0f, 1.0f / 60.0f, rules);
+    CHECK(free.met == 0);
+    FlyingObject spark{.position = {400.0f, 0.0f, 200.0f}, .velocity = {800.0f, 0.0f, 0.0f}, .bounces = true};
+    int met = 0;
+    for (int i = 0; i < 60; ++i) {
+        (void)stepObject(spark, around, 8.0f, 8.0f, 1.0f / 60.0f, rules);
+        met += spark.met;
+    }
+    CHECK(met > 0);
+}

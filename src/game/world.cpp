@@ -2224,6 +2224,9 @@ void World::flyMissiles(const rules::Movement& movement, float seconds) {
     std::ptrdiff_t fresh = 0;
     for (auto it = m_missiles.begin(); it != m_missiles.end() - fresh;) {
         it->ticks -= std::max(1, ticks);
+        if (!it->from) {
+            it->from = it->position;
+        }
         const auto* desc = m_maps->objects().byId(it->kind);
         // As its life runs out a spell's missile ends as if it struck
         // something: one that bounces bursts with the explosion's sound, one
@@ -2313,6 +2316,17 @@ void World::flyMissiles(const rules::Movement& movement, float seconds) {
             it->velocity = object.velocity;
         }
         it->position = object.position;
+        // Meeting anything far enough from where it set out, it is gone,
+        // striking nothing (read from the exe).
+        const auto& lost = m_actRules.missiles;
+        if (lost.lostBeyond > 0.0f && (step.state == MissileState::Struck ||
+                                       step.state == MissileState::StruckTarget || object.met > 0)) {
+            if (std::ranges::find(lost.neverLost, it->kind) == lost.neverLost.end() &&
+                glm::length(it->position - *it->from) >= lost.lostBeyond) {
+                it = m_missiles.erase(it);
+                continue;
+            }
+        }
         if (step.state == MissileState::Flying) {
             ++it;
             continue;

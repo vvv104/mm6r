@@ -64,6 +64,17 @@ Result<MissileRules> parseMissiles(const nlohmann::json& json) {
     }
     out.spellObjects.insert(spellObjects.begin(), spellObjects.end());
     out.bursts.insert(bursts.begin(), bursts.end());
+    if (const auto lost = json.find("lostBeyond"); lost != json.end()) {
+        const auto never = json.find("neverLost");
+        if (!lost->is_number() || never == json.end() || !never->is_array() ||
+            !std::ranges::all_of(*never, [](const nlohmann::json& n) { return n.is_number_unsigned(); })) {
+            return makeError("lostBeyond is a number, with neverLost a list of objects", "missiles");
+        }
+        out.lostBeyond = lost->get<float>();
+        for (const auto& n : *never) {
+            out.neverLost.push_back(n.get<std::uint16_t>());
+        }
+    }
     // "shatters": {"<object>": {"into", "pieces", "turn", "turnUnits", "speed"}}.
     if (const auto shatters = json.find("shatters"); shatters != json.end()) {
         if (!shatters->is_object()) {

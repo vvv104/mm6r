@@ -554,6 +554,7 @@ public:
         Vec3 velocity{0.0f};
         std::int32_t ticks = 0; // left to last
         bool burst = false;
+        std::optional<Vec3> from;         // where it set out, from its first step
         std::shared_ptr<const Shot> shot; // the party's; null for a monster's
         // A monster's: whose, and of which attack.
         std::optional<std::size_t> monster;
