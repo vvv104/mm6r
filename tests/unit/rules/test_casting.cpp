@@ -300,6 +300,9 @@ TEST_CASE("casting: the recovery by mastery, less by level for some spells") {
     // Divine Intervention: 300 less 5 × the level, to 0 at least.
     CHECK(spellRecovery(mm6.casting, 88, {.level = 20, .mastery = Mastery::Master}) == 200);
     CHECK(spellRecovery(mm6.casting, 88, {.level = 70, .mastery = Mastery::Master}) == 0);
+    // First Aid: 80 less the level, the caster's (its description; the exe
+    // shortens the target's, the user's decision).
+    CHECK(spellRecovery(mm6.casting, 68, {.level = 10, .mastery = Mastery::Expert}) == 70);
 }
 
 TEST_CASE("casting: too few points, or a curse, stop a cast") {

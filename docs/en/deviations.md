@@ -64,7 +64,7 @@ Statuses:
 | S13 | Wizard Eye indoors | shows the monsters outdoors (`Spells.txt`) | marks the minimap outdoors and indoors | outdoors and indoors | **Decided: exe**: the user's decision; the description's "while outdoors" is taken as its slip, the spell working the same everywhere in the series |
 | S14 | Jump distance | lands the party 60 feet from where it started (`Spells.txt`) | throws the party up at 1000 units a second; any distance comes from the party's own motion | the exe's | **Decided: the exe's** (the user's decision: the party is thrown up and steered with the movement keys, as in all the games; a direction fixed at the take-off would be truer, but then its speed should not change in the air either, and the jump would be hard to steer) |
 | S15 | Telekinesis strength | a strength of 1, 2, 3 a level (`Spells.txt`) | no strength (computed, never used); acts on the thing clicked at any distance | the strength is its reach: 512 (the hand) + 144 × the strength, a Master anywhere; a chest trap's hurt fades by the square of the distance beyond the hand and stops at Expert 4's reach (see C9) | **Decided: own**: the user's design, the levels of mastery changing what the spell is for |
-| S16 | First Aid recovery | the recovery is reduced by the caster's skill (`Spells.txt`) | shortens the **target's** recovery by an amount not fully read | the heal only | **Pending**: whose recovery, and by how much |
+| S16 | First Aid recovery | the recovery is reduced by the caster's skill (`Spells.txt`) | shortens the **target's** recovery left by the caster's level in ticks (half as much again if the target wears an unbroken "of Recovery" item), the target acting at once if it comes to 0; the caster's stays | the caster's recovery 80 less its Body Magic level (`recoveryLess`) | **Decided: intent** (the user's decision: the caster's, as the other spells' "recovery" lines mean) |
 | S17 | Guardian Angel at the party's death | back to life at the last temple visited, for half the gold carried (`Spells.txt`) | the same fixed place (New Sorpigal) and gold loss as without it; it only gives hit points by mastery (Normal 1, as without it; Expert half; Master full) | the description's: at the door of the last temple entered (where the party stood as it went in), half the gold carried kept, the exe's hit points; with no temple entered yet, as without it; the 7 days pass as in the exe | **Decided: intent** (the user's decision) |
 | S18 | Town Portal below Master: which town | the last town visited (`Spells.txt`) | a town byte of the party; where it is set is not found | the town of the last house entered | **Pending**: the exe's setter is to be read |
 | S20 | Dark Containment | random effects on the victim (`Spells.txt`) | lays up to 8 random monster spells, each resisted, for 30 seconds to 15 minutes, and bursts in 512 | a plain missile of level + 50 | **To fix** |
@@ -153,8 +153,7 @@ These were looked at because they looked like deviations; they are not.
 
 The points the user is to decide. Those marked § are also in `coverage.md` §5.
 
-- Spells: S16 First Aid recovery; S18 Town Portal's last town; S21
-  bouncing missiles' range.
+- Spells: S18 Town Portal's last town; S21 bouncing missiles' range.
 - Monsters: M9 spell damage §; M10 second attack bonus §; M11 target preference §; M12 Meteor
   Shower count §; M13 Finger of Death chance.
 - Items: I1 Essences §; I2 white + black potion §; I3 Hera §; I4 poison protection of a broken
