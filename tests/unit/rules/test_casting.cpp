@@ -578,9 +578,10 @@ TEST_CASE("enchant: the spells on a character picked or all, and on the party, f
     CHECK(fire.power == 10);
     CHECK(fire.expires == now + (5 * 60 * kPerMinute));
 
-    // Day of the Gods: Power and the rest on all with its own power and
-    // duration, the exe's: at Master 10 + 4 a level for 4 hours a level;
-    // Guardian Angel with them (its description).
+    // Day of the Gods: Power and the rest on all at the caster's mastery,
+    // the level × 2, 3, 4 in place of a power a level that grows with the
+    // mastery, each lasting as at the level × 2, 3, 4: at Master level 3,
+    // 10 + 4 a level for 12 hours; Guardian Angel with them (its description).
     partyBuffs.at(buffs.slot("guardianAngel", true).value()) = {};
     REQUIRE(mm6r::rules::enchant(mm6.casting, 83, {.level = 3, .mastery = Mastery::Master}, 0, party,
                                  std::nullopt, partyBuffs, now, kPerMinute));
@@ -590,22 +591,27 @@ TEST_CASE("enchant: the spells on a character picked or all, and on the party, f
         CHECK(might.expires == now + (4 * 3 * 60 * kPerMinute));
         CHECK(one.buffs.at(buffs.slot("luck").value()).power == 10 + (4 * 3));
     }
-    CHECK(partyBuffs.at(buffs.slot("guardianAngel", true).value()).active());
-    // Day of Protection, the exe's: 3 a level at Expert, for the level + 4 hours.
+    CHECK(partyBuffs.at(buffs.slot("guardianAngel", true).value()).expires ==
+          now + (4 * 3 * 60 * kPerMinute));
+    // Day of Protection alike: at Expert level 5, 3 a level, the protections
+    // and Wizard Eye for 15 hours, Feather Fall 10 minutes × 15.
     REQUIRE(mm6r::rules::enchant(mm6.casting, 94, {.level = 5, .mastery = Mastery::Expert}, 0, party,
                                  std::nullopt, partyBuffs, now, kPerMinute));
-    for (const auto* slot : {"fire", "magic", "wizardEye", "featherFall"}) {
+    for (const auto* slot : {"fire", "magic"}) {
         const auto& put = partyBuffs.at(buffs.slot(slot, true).value());
-        CHECK(put.expires == now + ((5 + 4) * 60 * kPerMinute));
+        CHECK(put.expires == now + (3 * 5 * 60 * kPerMinute));
         CHECK(put.power == 3 * 5);
     }
-    // Hour of Power, the exe's: the level + 5, for 1 hour 4 minutes + 5
-    // minutes × 2, 3, 12 a level; Haste 1 hour 4 minutes + a minute × 2, 3, 12.
+    CHECK(partyBuffs.at(buffs.slot("wizardEye", true).value()).expires == now + (3 * 5 * 60 * kPerMinute));
+    CHECK(partyBuffs.at(buffs.slot("featherFall", true).value()).expires == now + (3 * 5 * 10 * kPerMinute));
+    // Hour of Power alike: a power that does not grow with the mastery stays,
+    // the level + 5; at Master level 4 for an hour + 15 minutes × 16, Haste
+    // an hour + 3 minutes × 16.
     REQUIRE(mm6r::rules::enchant(mm6.casting, 85, {.level = 4, .mastery = Mastery::Master}, 0, party,
                                  std::nullopt, partyBuffs, now, kPerMinute));
     CHECK(party[0].buffs.at(bless).power == 4 + 5);
-    CHECK(party[0].buffs.at(bless).expires == now + ((64 + (5 * 12 * 4)) * kPerMinute));
-    CHECK(party[0].buffs.at(haste).expires == now + ((64 + (12 * 4)) * kPerMinute));
+    CHECK(party[0].buffs.at(bless).expires == now + ((60 + (15 * 4 * 4)) * kPerMinute));
+    CHECK(party[0].buffs.at(haste).expires == now + ((60 + (3 * 4 * 4)) * kPerMinute));
 
     // Fly and Water Walk on the party: 5 minutes, 10 minutes, an hour a level (their descriptions).
     for (const auto& [spell, slot] : {std::pair{21, "fly"}, std::pair{27, "waterWalk"}}) {

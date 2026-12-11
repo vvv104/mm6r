@@ -9,6 +9,7 @@
 #include <cctype>
 #include <charconv>
 #include <format>
+#include <functional>
 #include <optional>
 #include <string>
 #include <system_error>
@@ -399,27 +400,10 @@ Result<CastingRules> parseCasting(std::string_view json, std::string_view source
     for (const auto& [key, item] : together->items()) {
         int spell = 0;
         CastingRules::Together t;
-        const auto readOwn = [&](const nlohmann::json& own, CastingRules::Together::Own& o) {
-            return own.is_object() && own.contains("power") && masteries(own.at("power"), o.power) &&
-                   own.contains("powerPerLevel") && masteries(own.at("powerPerLevel"), o.powerPerLevel) &&
-                   own.contains("duration") && masteries(own.at("duration"), o.duration) &&
-                   own.contains("durationPerLevel") &&
-                   masteries(own.at("durationPerLevel"), o.durationPerLevel);
-        };
-        if (!spellKey(key, spell) || !item.is_object() || !item.contains("spells") ||
-            !item.at("spells").is_array() || !item.contains("own") || !readOwn(item.at("own"), t.own)) {
+        if (!spellKey(key, spell) || !item.is_object() || !item.contains("times") ||
+            !masteries(item.at("times"), t.times) || !item.contains("spells") ||
+            !item.at("spells").is_array()) {
             return bad("together");
-        }
-        if (const auto of = item.find("ownOf"); of != item.end()) {
-            if (!of->is_object()) {
-                return bad("together");
-            }
-            for (const auto& [ofKey, ofItem] : of->items()) {
-                int one = 0;
-                if (!spellKey(ofKey, one) || !readOwn(ofItem, t.ownOf[one])) {
-                    return bad("together");
-                }
-            }
         }
         for (const auto& each : item.at("spells")) {
             if (!each.is_number_integer() || !out.enchantments.contains(each.get<int>())) {
@@ -1155,17 +1139,12 @@ bool enchant(const CastingRules& rules, int spell, SpellPower power, std::size_t
         return false;
     }
     const auto m = static_cast<std::size_t>(power.mastery) - 1;
-    // `own` in place of the spell's own power and duration (Together).
-    const auto put = [&](const CastingRules::Enchantment& e, bool onAll,
-                         const CastingRules::Together::Own* own = nullptr) {
-        const auto& durations = own != nullptr ? own->duration : e.duration;
-        const auto& durationsPerLevel = own != nullptr ? own->durationPerLevel : e.durationPerLevel;
-        const auto& powers = own != nullptr ? own->power : e.power;
-        const auto& powersPerLevel = own != nullptr ? own->powerPerLevel : e.powerPerLevel;
+    // `lasting`: the level its duration is of; `perLevel`: its power a level.
+    const auto put = [&](const CastingRules::Enchantment& e, int lasting, int perLevel, bool onAll) {
         const std::int64_t seconds =
-            durations.at(m) + (static_cast<std::int64_t>(power.level) * durationsPerLevel.at(m));
+            e.duration.at(m) + (static_cast<std::int64_t>(lasting) * e.durationPerLevel.at(m));
         const Buff buff{.expires = now + (seconds * ticksPerMinute / kSecondsPerMinute),
-                        .power = powers.at(m) + (power.level * powersPerLevel.at(m)),
+                        .power = e.power.at(m) + (power.level * perLevel),
                         .mastery = static_cast<int>(power.mastery),
                         .caster = static_cast<int>(caster) + 1};
         if (e.party) {
@@ -1187,8 +1166,11 @@ bool enchant(const CastingRules& rules, int spell, SpellPower power, std::size_t
     if (const auto all = rules.together.find(spell); all != rules.together.end()) {
         for (const int each : all->second.spells) {
             if (const auto e = rules.enchantments.find(each); e != rules.enchantments.end()) {
-                const auto of = all->second.ownOf.find(each);
-                put(e->second, true, of != all->second.ownOf.end() ? &of->second : &all->second.own);
+                const auto& perLevel = e->second.powerPerLevel;
+                const bool grows =
+                    std::ranges::adjacent_find(perLevel, std::ranges::not_equal_to{}) != perLevel.end();
+                const int times = all->second.times.at(m);
+                put(e->second, power.level * times, grows ? times : perLevel.at(m), true);
             }
         }
         return true;
@@ -1197,7 +1179,8 @@ bool enchant(const CastingRules& rules, int spell, SpellPower power, std::size_t
     if (e == rules.enchantments.end()) {
         return false;
     }
-    put(e->second, static_cast<int>(power.mastery) >= e->second.allFrom);
+    put(e->second, power.level, e->second.powerPerLevel.at(m),
+        static_cast<int>(power.mastery) >= e->second.allFrom);
     return true;
 }
 
