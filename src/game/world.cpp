@@ -5305,12 +5305,45 @@ World::Alarm World::alarm(const rules::CombatRules& combat) const {
     return out;
 }
 
+int World::roughDistance(const data::DlvMonster& monster) const {
+    // The exe's length: the longest + the shortest / 4 + the middle × 11 / 32.
+    const auto& at = m_body.placement.position;
+    std::array<int, 3> d{std::abs(static_cast<int>(at.x) - monster.position[0]),
+                         std::abs(static_cast<int>(at.y) - monster.position[1]),
+                         std::abs(static_cast<int>(at.z) - monster.position[2])};
+    std::ranges::sort(d);
+    constexpr int kMiddleTimes = 11;
+    constexpr int kMiddleShift = 5;
+    constexpr int kShortShift = 2;
+    return d[2] + (d[0] >> kShortShift) + ((d[1] * kMiddleTimes) >> kMiddleShift);
+}
+
+void World::yell() {
+    auto* here = monstersHere();
+    if (here == nullptr || turnBased()) {
+        return;
+    }
+    const auto random = [this](std::size_t count) { return roll(count); };
+    for (std::size_t i = 0; i < here->size() && i < m_acts.size(); ++i) {
+        auto& monster = (*here)[i];
+        auto& act = m_acts[i];
+        const auto* kind = kindOf(monster);
+        if (kind == nullptr || monsterGone(i) || act.state == MonsterState::Dying ||
+            act.state == MonsterState::Dead || spellOn(i, "stone") || spellOn(i, "paralyze") ||
+            monster.hostility == m_actRules.hostile ||
+            static_cast<float>(roughDistance(monster)) >= m_actRules.yellReach) {
+            continue;
+        }
+        const float speed = static_cast<float>(kind->speed) * (spellOn(i, "slow") ? 0.5f : 1.0f);
+        monster.yaw = static_cast<std::uint16_t>(flee(act, foeOf(i), speed, m_actRules, random));
+    }
+}
+
 bool World::hostileNear() const {
     if (!m_rest) {
         return false;
     }
     const int radius = indoor() != nullptr ? m_rest->hostileIndoors : m_rest->hostileOutdoors;
-    const auto& at = m_body.placement.position;
     const auto all = monsters();
     for (std::size_t i = 0; i < all.size(); ++i) {
         const auto& monster = all[i];
@@ -5321,15 +5354,7 @@ bool World::hostileNear() const {
         if (std::ranges::find(m_rest->notHostileStates, state) != m_rest->notHostileStates.end()) {
             continue;
         }
-        // The exe's length: the longest + the shortest / 4 + the middle × 11 / 32.
-        std::array<int, 3> d{std::abs(static_cast<int>(at.x) - monster.position[0]),
-                             std::abs(static_cast<int>(at.y) - monster.position[1]),
-                             std::abs(static_cast<int>(at.z) - monster.position[2])};
-        std::ranges::sort(d);
-        constexpr int kMiddleTimes = 11;
-        constexpr int kMiddleShift = 5;
-        constexpr int kShortShift = 2;
-        if (d[2] + (d[0] >> kShortShift) + ((d[1] * kMiddleTimes) >> kMiddleShift) < radius) {
+        if (roughDistance(monster) < radius) {
             return true;
         }
     }

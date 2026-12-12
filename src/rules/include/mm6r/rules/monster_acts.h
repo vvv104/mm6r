@@ -160,9 +160,11 @@ struct MonsterActRules {
     // by its kind of mind (MONSTERS.TXT AI Type, lower case; one not named
     // never). It turns `fleeTurn` (of 2048 to a turn) and a roll below
     // `fleeTurnSpread` from the way to the party, and runs as long as the
-    // way to the party would take it, at most `fleeMost` ticks.
+    // way to the party would take it, at most `fleeMost` ticks. A yell makes
+    // those not hostile within `yellReach` run so too.
     std::map<std::string, float, std::less<>> fleeWounded;
     float fleeReach = 0.0f;
+    float yellReach = 0.0f;
     std::int32_t fleeMost = 0;
     int fleeTurn = 0;
     int fleeTurnSpread = 1;

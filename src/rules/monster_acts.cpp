@@ -217,11 +217,12 @@ Result<MonsterActRules> parseMonsterActs(std::string_view json, std::string_view
                 out.fleeWounded.emplace(mind, share.get<float>());
             }
             out.fleeReach = flee->at("reach").get<float>();
+            out.yellReach = flee->at("yell").get<float>();
             out.fleeMost = flee->at("most").get<std::int32_t>();
             out.fleeTurn = flee->at("turn").get<int>();
             out.fleeTurnSpread = flee->at("turnSpread").get<int>();
         } catch (const std::exception&) {
-            return makeError("flee with wounded, reach, most, turn and turnSpread is required", where);
+            return makeError("flee with wounded, reach, yell, most, turn and turnSpread is required", where);
         }
     }
     if (const auto missiles = entry->find("missiles"); missiles != entry->end()) {

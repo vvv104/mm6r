@@ -3450,6 +3450,51 @@ TEST_CASE("World finds hostile monsters near the party, by the exe's length") {
     CHECK_FALSE(world.hostileNear()); // 2000 + 584 = 2584
 }
 
+TEST_CASE("World: a yell makes those near that are not hostile run from the party") {
+    FakeMaps maps;
+    const auto list =
+        mm6r::data::MonsterList::parse(mm6r::test::monsterList({{.name = "ImpA", .standing = ""}}));
+    REQUIRE(list.ok());
+    const auto table = mm6r::data::TabTable::parse("1\tImpA\tImp\t1\t11\r\n", "MONSTERS.TXT");
+    REQUIRE(table.ok());
+    const auto kinds = mm6r::data::MonsterTable::parse(table.value());
+    const auto one = [](std::int16_t x, std::uint8_t hostility) {
+        mm6r::data::DlvMonster monster;
+        monster.kind = 1;
+        monster.hitPoints = 11;
+        monster.hostility = hostility;
+        monster.position = {x, 0, 0};
+        return monster;
+    };
+    // A map of a save: near, near and hostile, far.
+    maps.savedLand.header.at(4) = std::byte{1};
+    maps.savedLand.monsters = {one(400, 0), one(400, 4), one(600, 0)};
+    World world(maps, kTravel);
+    world.setMonsterSpawn({.rules = {},
+                           .mapOf = [](std::string_view) { return nullptr; },
+                           .kinds = &kinds,
+                           .list = &list.value(),
+                           .sectorOf = {}});
+    mm6r::rules::MonsterActRules acts;
+    acts.hostile = 4;
+    acts.yellReach = 512;
+    acts.fleeMost = 256;
+    acts.fleeTurn = 512;
+    acts.fleeTurnSpread = 1024;
+    world.setMonsterActs(acts, [](std::uint16_t, mm6r::data::MonsterPose) { return 0; });
+    REQUIRE(world.enter("oute3.odm", {}).ok());
+    REQUIRE(world.monsterActs().size() == 3);
+
+    world.yell();
+    using mm6r::game::MonsterState;
+    CHECK(world.monsterActs()[0].state == MonsterState::Fleeing);
+    CHECK(world.monsterActs()[1].state != MonsterState::Fleeing);
+    CHECK(world.monsterActs()[2].state != MonsterState::Fleeing);
+    // Away from the party, to the west of it: east, a quarter of a turn about.
+    const int way = world.monsters()[0].yaw;
+    CHECK((way <= 512 || way >= 1536));
+}
+
 TEST_CASE("World moves the monsters' actions on, turning them to the party as they stand or fidget") {
     FakeMaps maps;
     // Index 4: one monster, the first's variant A.

@@ -7908,9 +7908,10 @@ core::Result<void> InGame::update(float seconds) {
                                          : rules::reactionNamed(m_portraits, "lookDown"));
         }
     }
-    // The selected character yells: its face (read from the exe); its cry and
-    // the monsters that hear it come with sound (M9) and the monsters (M8).
+    // The selected character yells (read from the exe): its face, the cry of
+    // its sex, and those about that are not hostile run.
     if (m_controls.takeYell()) {
+        m_world.yell();
         reactSelected(rules::reactionNamed(m_portraits, "yell"));
         if (const auto& characters = m_world.roster().characters; m_world.selected() < characters.size()) {
             playSound(rules::namedSound(m_soundRules,

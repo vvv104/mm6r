@@ -184,6 +184,9 @@ public:
     // A hostile monster within the rules' radius (outdoors or indoors) of
     // the party, by the exe's approximate length; no line of sight.
     [[nodiscard]] bool hostileNear() const;
+    // The party yells (read from the exe): those not hostile within the
+    // rules' reach that can move run from it; none while the fight is in turns.
+    void yell();
     // The party's alarm, as the exe's gems show it (FUN_00401000): Close
     // when a hostile monster that stands (not dying, dead or gone) is nearer
     // than `combat.alarmClose`, its distance by the exe's length less its
@@ -1582,6 +1585,8 @@ private:
     // Whether the monster is in fear of the party near it, and whether it
     // runs from it, in fear or for its wounds (read from the exe).
     [[nodiscard]] bool afraid(std::size_t index) const;
+    // How far the party is from a monster, by the exe's approximate length.
+    [[nodiscard]] int roughDistance(const data::DlvMonster& monster) const;
     [[nodiscard]] bool flees(std::size_t index, const data::MonsterKind& kind) const;
     void actInTurn(std::size_t index);
     void endRound(std::int32_t ticks);
