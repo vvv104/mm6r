@@ -79,6 +79,7 @@ struct SpriteBillboards::State {
         float width = 0.0f;
         float height = 0.0f;
         bool mirrored = false;
+        bool mark = false; // not pointed at
         const Picture* picture = nullptr;
     };
     std::vector<Drawn> last;
@@ -167,13 +168,20 @@ void SpriteBillboards::draw(const Camera& camera, std::span<const assets::Sprite
         if (!texture.valid() || bgfx::getAvailTransientVertexBuffer(4, m_state->layout) < 4) {
             continue;
         }
-        const float width = static_cast<float>(texture.size().x) * image.scale;
-        const float height = static_cast<float>(texture.size().y) * image.scale;
+        const float width = static_cast<float>(texture.size().x) * image.scale * sprite.size;
+        const float height = static_cast<float>(texture.size().y) * image.scale * sprite.size;
         // An object whose frame says so has its middle at its point (a
         // missile in flight: read from the exe, FUN_00433e40).
-        const Vec3 base = image.centred && sprite.kind == assets::SpritePlacement::Kind::Object
-                              ? sprite.position - (up * (height * 0.5f))
-                              : sprite.position;
+        const bool mark = sprite.kind == assets::SpritePlacement::Kind::Mark;
+        const bool centred = mark || (image.centred && sprite.kind == assets::SpritePlacement::Kind::Object);
+        Vec3 base = centred ? sprite.position - (up * (height * 0.5f)) : sprite.position;
+        if (mark) {
+            // Before the monster it is on, whose plane it would share.
+            constexpr float kBefore = 8.0f;
+            const Vec3 toEye = camera.position - sprite.position;
+            const float far = glm::length(toEye);
+            base += far > kBefore ? toEye * (kBefore / far) : Vec3(0.0f);
+        }
         const Vec3 left = base - (right * (width * 0.5f));
         const Vec3 rightEdge = base + (right * (width * 0.5f));
         m_state->last.push_back({.sprite = index,
@@ -182,6 +190,7 @@ void SpriteBillboards::draw(const Camera& camera, std::span<const assets::Sprite
                                  .width = width,
                                  .height = height,
                                  .mirrored = image.mirrored,
+                                 .mark = mark,
                                  .picture = &picture});
         const float u0 = image.mirrored ? 1.0f : 0.0f;
         const float u1 = 1.0f - u0;
@@ -290,7 +299,7 @@ std::optional<SpriteBillboards::Picked> SpriteBillboards::pick(Vec3 eye, Vec3 di
     std::optional<Picked> best;
     for (const auto& drawn : m_state->last) {
         const auto hit = rayBillboard(drawn.left, drawn.right, drawn.width, drawn.height, eye, direction);
-        if (!hit || (best && best->distance <= hit->distance) || drawn.picture == nullptr) {
+        if (!hit || drawn.mark || (best && best->distance <= hit->distance) || drawn.picture == nullptr) {
             continue;
         }
         const auto& picture = *drawn.picture;

@@ -44,8 +44,9 @@ public:
     Mixer& operator=(const Mixer&) = delete;
 
     // Plays `wave` once at `volume` (0 to 1): from the listener, or from
-    // `place`. False if it cannot be read.
-    bool play(const Wave& wave, float volume = 1.0f, std::optional<Place> place = std::nullopt);
+    // `place`; higher and faster by `pitch`. False if it cannot be read.
+    bool play(const Wave& wave, float volume = 1.0f, std::optional<Place> place = std::nullopt,
+              float pitch = 1.0f);
     // Plays `wave` over and over as the sound of `key`, flat or from
     // `place`: the same one goes on (there, if it moved), another takes its
     // place.

@@ -4464,6 +4464,37 @@ TEST_CASE("World lays one of a strike's spells picked for each monster it takes 
     CHECK(w.world.missiles().empty()); // no burst
 }
 
+TEST_CASE("World lets a shrunk monster sound higher, by the spell's power, as the exe") {
+    const auto& rules = mm6Ruleset();
+    for (const auto& [power, pitch] : {std::pair{0, 1.0f}, std::pair{2, 1.5f}, std::pair{3, 2.0f},
+                                       std::pair{4, 2.5f}, std::pair{9, 2.5f}}) {
+        CAPTURE(power);
+        WanderingWorld w({300, 0, 0}, 0);
+        w.world.setSounds(rules.sounds);
+        w.world.placeParty({.position = {0.0f, 0.0f, 0.0f}});
+        World::Strike strike{.attack = 0,
+                             .damage = [](const mm6r::rules::Random&, int) { return 1; },
+                             .missesWithCondition = false,
+                             .rollsHit = false,
+                             .resistance = std::size_t{0}};
+        if (power > 0) {
+            strike.hold = World::Strike::Hold{.slot = rules.monsterActs.spellSlots.at("shrink"),
+                                              .ticks = 1000,
+                                              .power = power,
+                                              .mastery = 1};
+        }
+        const std::array<std::size_t, 1> first{0};
+        REQUIRE(w.world.step({}, kMovement, 1.0f / 128.0f).ok());
+        (void)w.world.takeSounds();
+        REQUIRE(w.world.strikeArea(first, 0, strike, rules.combat, rules.characters) == 1);
+        REQUIRE(w.world.step({}, kMovement, 1.0f / 128.0f).ok());
+        const auto sounds = w.world.takeSounds();
+        const auto hit = std::ranges::find(sounds, 1002U, &World::Sound::id); // it flinches
+        REQUIRE(hit != sounds.end());
+        CHECK(hit->pitch == doctest::Approx(pitch));
+    }
+}
+
 TEST_CASE("World lays a picked curse after the harm, on one left alive") {
     const auto& rules = mm6Ruleset();
     const auto strikeFirst = [&rules](World& world, const World::Strike& strike) {

@@ -49,6 +49,9 @@ struct SoundRules {
     int pursuing = 0;
     int fidgeting = 0;
     int standing = 0;
+    // The pitch of the sounds of a monster made smaller (Shrinking Ray), by
+    // the spell's power: the first that of 2, the last of any above.
+    std::vector<float> shrunk;
     std::map<std::string, std::uint32_t, std::less<>> swings; // by the skill in lower case
     std::uint32_t unarmed = 0;
     Steps steps;

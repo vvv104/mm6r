@@ -39,6 +39,7 @@
 #include "mm6r/rules/exploration.h"
 #include "mm6r/rules/harm.h"
 #include "mm6r/rules/hirelings.h"
+#include "mm6r/rules/hit_marks.h"
 #include "mm6r/rules/house_pictures.h"
 #include "mm6r/rules/journeys.h"
 #include "mm6r/rules/movement.h"
@@ -126,6 +127,8 @@ public:
     // How objects fly, an item thrown among them (rules/objects.h).
     void setObjectRules(const rules::ObjectRules& rules) { m_world.setObjectRules(rules); }
     // What a monster's card shows and how it moves (rules/monster_card.h).
+    // The marks the party's hits leave on the monsters for a moment.
+    void setHitMarks(const rules::HitMarkRules& marks);
     void setMonsterCard(const rules::MonsterCardRules& rules) {
         m_monsterCard = rules;
         m_monsterMotion = MonsterMotion(rules);
@@ -824,6 +827,18 @@ private:
         float seconds = 0.0f;
     };
     std::vector<Spark> m_sparks;
+    // The marks of the party's hits on the monsters (HitMarkRules), each
+    // once through its pictures.
+    struct HitMark {
+        std::size_t monster = 0;
+        float size = 0.0f;
+        float seconds = 0.0f;
+    };
+    rules::HitMarkRules m_hitMarkRules;
+    std::optional<std::size_t> m_hitMarkGroup; // dsft.bin's first frame
+    std::vector<HitMark> m_hitMarks;
+    void markHit(std::size_t monster, const game::World::Blow& blow);
+    void showHitMarks(float seconds);
     std::map<std::string, render::Texture, std::less<>> m_sparkPictures; // by sprite and palette
     void drawSparks(IVec2 viewport);
     // A monster or a far click picked as it is cast: the pick's recovery.
@@ -1017,7 +1032,7 @@ private:
     // `character` makes the face `expression` (0: none), as the faces allow.
     void reactFace(std::size_t character, int expression);
     // Plays sound `id` (dsounds.bin): flat, or heard from `at` in the world.
-    void playSound(std::uint32_t id, std::optional<Vec3> at = std::nullopt);
+    void playSound(std::uint32_t id, std::optional<Vec3> at = std::nullopt, float pitch = 1.0f);
     // The sounds the world made, heard from where the party stands.
     void playWorldSounds();
     // Stops the sounds played over and over (the footsteps, the doors, the

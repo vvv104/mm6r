@@ -3072,7 +3072,7 @@ void InGame::reactSelected(int number) {
     react(m_world.selected(), number);
 }
 
-void InGame::playSound(std::uint32_t id, std::optional<Vec3> at) {
+void InGame::playSound(std::uint32_t id, std::optional<Vec3> at, float pitch) {
     if (m_soundBank == nullptr || m_mixer == nullptr) {
         return;
     }
@@ -3081,9 +3081,10 @@ void InGame::playSound(std::uint32_t id, std::optional<Vec3> at) {
         return;
     }
     if (at) {
-        (void)m_mixer->play(wave, 1.0f, audio::Place{.at = *at, .near = 0.0f, .far = m_soundRules.hearing});
+        (void)m_mixer->play(wave, 1.0f, audio::Place{.at = *at, .near = 0.0f, .far = m_soundRules.hearing},
+                            pitch);
     } else {
-        (void)m_mixer->play(wave);
+        (void)m_mixer->play(wave, 1.0f, std::nullopt, pitch);
     }
 }
 
@@ -3176,7 +3177,7 @@ void InGame::playWorldSounds() {
         m_decorationLoops = std::move(sounding);
     }
     for (const auto& sound : m_world.takeSounds()) {
-        playSound(sound.id, sound.at);
+        playSound(sound.id, sound.at, sound.pitch);
     }
 }
 
@@ -3793,6 +3794,7 @@ core::Result<void> InGame::adoptView(std::unique_ptr<render::MapView> view) {
     m_view->hideDecorations(m_world.goneDecorations());
     m_shownDecorations = m_world.decorationChanges();
     m_mapSeconds = 0.0;
+    m_hitMarks.clear();
     m_shownLoads = m_world.mapLoads();
     m_shownFaces = m_world.faceChanges();
     m_message.clear();
@@ -3975,6 +3977,7 @@ void InGame::attackMonster(std::optional<std::size_t> index, std::string_view na
     auto& striker = characters[selected];
     if (blow.hit) {
         sayBlow(striker, name, blow);
+        markHit(*index, blow);
     }
     if (blow.reached) {
         reactToBlow(selected, blow, true);
@@ -5826,9 +5829,50 @@ void InGame::poseMonsters() {
              .yaw = static_cast<float>(monsters[i].yaw) * kRadiansPerUnit,
              .seconds =
                  static_cast<double>(game::poseTicks(acts[i], m_world.monsterTicks(), i, m_monsterActs)) /
-                 kTicksPerSecond});
+                 kTicksPerSecond,
+             // Made smaller by Shrinking Ray, by its power (read from the exe).
+             .size = 1.0f / static_cast<float>(std::max(1, m_world.spellPower(i, "shrink")))});
     }
     m_view->poseMonsters(m_monsterLooks);
+}
+
+void InGame::setHitMarks(const rules::HitMarkRules& marks) {
+    m_hitMarkRules = marks;
+    m_hitMarkGroup = marks.group.empty() ? std::nullopt : m_catalog->frames().findGroup(marks.group);
+}
+
+void InGame::markHit(std::size_t monster, const game::World::Blow& blow) {
+    const float size = blow.hit ? m_hitMarkRules.sizeOf(blow.damage) : 0.0f;
+    if (m_hitMarkGroup && size > 0.0f) {
+        m_hitMarks.push_back({.monster = monster, .size = size, .seconds = 0.0f});
+    }
+}
+
+void InGame::showHitMarks(float seconds) {
+    if (!m_hitMarkGroup) {
+        return;
+    }
+    constexpr auto kUnit = static_cast<float>(1.0 / assets::kFrameTimeUnitsPerSecond);
+    const auto group = m_catalog->frames().group(*m_hitMarkGroup);
+    const float length = group.empty() ? 0.0f : static_cast<float>(group.front().totalTime) * kUnit;
+    const auto monsters = m_world.monsters();
+    std::vector<render::MapView::HitMark> shown;
+    for (auto& mark : m_hitMarks) {
+        if (mark.seconds < length && mark.monster < monsters.size() && mark.monster < m_monsterLooks.size()) {
+            const auto& look = m_monsterLooks[mark.monster];
+            const auto& monster = monsters[mark.monster];
+            const float up =
+                m_hitMarkRules.heightOn(monster.kind, static_cast<float>(monster.height)) * look.size;
+            shown.push_back({.monster = mark.monster,
+                             .firstFrame = *m_hitMarkGroup,
+                             .middle = look.position + Vec3(0.0f, 0.0f, up),
+                             .size = mark.size,
+                             .seconds = static_cast<double>(mark.seconds)});
+        }
+        mark.seconds += seconds;
+    }
+    std::erase_if(m_hitMarks, [length](const HitMark& mark) { return mark.seconds >= length; });
+    m_view->setHitMarks(shown);
 }
 
 void InGame::setSpawn(const rules::SpawnRules& spawn) {
@@ -7679,6 +7723,7 @@ core::Result<void> InGame::update(float seconds) {
         const auto monsters = m_world.monsters();
         if (shot.blow.hit && shot.shooter < characters.size() && shot.monster < monsters.size()) {
             sayBlow(characters[shot.shooter], monsters[shot.monster].name, shot.blow);
+            markHit(shot.monster, shot.blow);
         }
         if (shot.shooter < characters.size()) {
             reactToBlow(shot.shooter, shot.blow, false);
@@ -7905,6 +7950,7 @@ core::Result<void> InGame::update(float seconds) {
     if (m_world.groundChanges() != m_shownGround || m_world.missileChanges() != m_shownMissiles) {
         showGround();
     }
+    showHitMarks(seconds);
     mark("ground");
     // Torch Light: the party's light reaches by its power (read from the exe).
     const auto torch = m_characterRules.buffs.slot("torchLight", true);

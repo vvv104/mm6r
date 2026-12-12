@@ -892,6 +892,7 @@ public:
     struct Sound {
         std::uint32_t id = 0;
         std::optional<Vec3> at;
+        float pitch = 1.0f; // higher and faster above 1 (a shrunk monster's)
     };
     // The sounds made since the last call.
     std::vector<Sound> takeSounds();
@@ -1259,7 +1260,7 @@ private:
     // The sounds of the monsters that began an action since the last call.
     void soundMonsters();
     // Makes sound `id` (none for 0) from `at`, or the party's own.
-    void sound(std::uint32_t id, std::optional<Vec3> at = std::nullopt);
+    void sound(std::uint32_t id, std::optional<Vec3> at = std::nullopt, float pitch = 1.0f);
     // Makes the sound named `name` (rules::namedSound), the party's own.
     void sound(std::string_view name);
     std::optional<std::size_t> m_standingOn; // SteppedOn::face of the last step

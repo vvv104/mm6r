@@ -43,3 +43,9 @@ target_compile_definitions(mm6r_app PRIVATE MM6R_RULES_DIR="${PROJECT_SOURCE_DIR
 
 # nlohmann/json reads the keys of the commands (ui/controls.json).
 target_link_libraries(mm6r_app PRIVATE nlohmann_json::nlohmann_json)
+
+# The game's window has more functions than an object file of MSVC's holds by
+# default (C1128).
+if(MSVC)
+    set_source_files_properties(in_game.cpp PROPERTIES COMPILE_OPTIONS /bigobj)
+endif()

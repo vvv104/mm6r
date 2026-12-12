@@ -4614,7 +4614,14 @@ void World::soundMonsters() {
         default:
             break;
         }
-        sound(id, placeOf((*here)[i]));
+        // Made smaller, it sounds higher (read from the exe).
+        float pitch = 1.0f;
+        if (const int power = spellPower(i, "shrink"); power > 0 && !m_soundRules->shrunk.empty()) {
+            const auto step =
+                std::min(static_cast<std::size_t>(std::max(power, 2) - 2), m_soundRules->shrunk.size() - 1);
+            pitch = m_soundRules->shrunk[step];
+        }
+        sound(id, placeOf((*here)[i]), pitch);
     }
 }
 
@@ -4624,9 +4631,9 @@ void World::sound(std::string_view name) {
     }
 }
 
-void World::sound(std::uint32_t id, std::optional<Vec3> at) {
+void World::sound(std::uint32_t id, std::optional<Vec3> at, float pitch) {
     if (id != 0) {
-        m_sounds.push_back({.id = id, .at = at});
+        m_sounds.push_back({.id = id, .at = at, .pitch = pitch});
     }
 }
 

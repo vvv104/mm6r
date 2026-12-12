@@ -2,6 +2,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include <algorithm>
 #include <format>
 #include <string>
 #include <utility>
@@ -41,6 +42,14 @@ Result<SoundRules> parseSoundRules(std::string_view json, std::string_view sourc
         return makeError("a number above 0 is required", where + ".hearing");
     }
     out.hearing = hearing->get<float>();
+    if (const auto shrunk = entry->find("shrunk"); shrunk != entry->end()) {
+        if (!shrunk->is_array() || !std::ranges::all_of(*shrunk, [](const nlohmann::json& pitch) {
+                return pitch.is_number() && pitch.get<float>() > 0.0f;
+            })) {
+            return makeError("an array of numbers above 0 is required", where + ".shrunk");
+        }
+        out.shrunk = shrunk->get<std::vector<float>>();
+    }
     const auto monsters = entry->find("monsters");
     if (monsters == entry->end() || !monsters->is_object()) {
         return makeError("an object is required", where + ".monsters");

@@ -25,7 +25,9 @@ inline constexpr float kAngleUnitsPerTurn = 2048.0f;
 
 // Something drawn with a sprite where the map puts it.
 struct SpritePlacement {
-    enum class Kind : std::uint8_t { Decoration, Monster, Object };
+    // A Mark is shown before what stands at its place, its middle there,
+    // and is nothing to point at (a hit's mark on a monster).
+    enum class Kind : std::uint8_t { Decoration, Monster, Object, Mark };
 
     Kind kind = Kind::Decoration;
     Vec3 position{0.0f};        // middle of the bottom edge, map units
@@ -43,6 +45,7 @@ struct SpritePlacement {
     // The time its animation is at, in seconds; none: the map's time.
     std::optional<double> seconds;
     std::size_t decoration = 0; // a decoration's place among the map's decorations
+    float size = 1.0f;          // of its picture's own (a shrunk monster's, a mark's)
 };
 
 // Sector holding a point; nullopt if none.

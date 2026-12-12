@@ -235,7 +235,7 @@ Beacon, Telekinesis and Divine Intervention.
 | Shield | partial | durations done; the effect needs monster missiles (3.1) | exe |
 | Stun | partial | no knockback | exe |
 | Rock Blast | partial | does not hurt the party | exe |
-| Mass Curse, Shrinking Ray | partial | the hex is laid; its effect needs monster blows; Shrinking Ray not drawn smaller | exe |
+| Mass Curse, Shrinking Ray | done | a cursed monster misses half the time; a shrunk one hurts less, is drawn smaller and sounds higher (after this document's count) | exe |
 | Armageddon | partial | no rocks, no harm to the party | exe |
 | Destroy Undead | done | only undead kinds, as the original (after this document's count) | exe + data |
 

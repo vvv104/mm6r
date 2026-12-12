@@ -185,11 +185,12 @@ bool start(ma_engine& engine, std::list<Voice>& voices, const Wave& wave, float 
 
 } // namespace
 
-bool Mixer::play(const Wave& wave, float volume, std::optional<Place> place) {
+bool Mixer::play(const Wave& wave, float volume, std::optional<Place> place, float pitch) {
     m_engine->reap();
     if (!start(m_engine->engine, m_engine->voices, wave, volume, place, false)) {
         return false;
     }
+    ma_sound_set_pitch(&m_engine->voices.back().sound, pitch);
     m_engine->hear(m_engine->voices.back());
     return true;
 }

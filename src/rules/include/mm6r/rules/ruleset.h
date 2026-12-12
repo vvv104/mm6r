@@ -12,6 +12,7 @@
 #include "mm6r/rules/exploration.h"
 #include "mm6r/rules/harm.h"
 #include "mm6r/rules/hirelings.h"
+#include "mm6r/rules/hit_marks.h"
 #include "mm6r/rules/house_pictures.h"
 #include "mm6r/rules/item_generation.h"
 #include "mm6r/rules/journeys.h"
@@ -63,6 +64,7 @@ struct Ruleset {
     DecorationContents decorationContents;
     QuickReferenceRules quickReference;
     MonsterCardRules monsterCard;
+    HitMarkRules hitMarks;
     SpawnRules spawn;
     MonsterActRules monsterActs;
     TurnRules turns;

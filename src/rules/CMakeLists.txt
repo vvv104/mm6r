@@ -26,6 +26,7 @@ mm6r_add_module(rules
         chests.cpp
         harm.cpp
         casting.cpp
+        hit_marks.cpp
         monster_card.cpp
         objects.cpp
         quick_reference.cpp

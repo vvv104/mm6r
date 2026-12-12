@@ -89,8 +89,20 @@ public:
         data::MonsterPose pose = data::MonsterPose::Standing;
         float yaw = 0.0f;
         double seconds = 0.0;
+        float size = 1.0f; // of its own (Shrinking Ray)
     };
     void poseMonsters(std::span<const MonsterLook> looks);
+    // The marks of hits on the monsters now (each frame, after poseMonsters):
+    // the sprite group (dsft.bin's first frame) with its middle at `middle`,
+    // `size` of its own, `seconds` into it, lit as its monster.
+    struct HitMark {
+        std::size_t monster = 0;
+        std::size_t firstFrame = 0;
+        Vec3 middle{0.0f};
+        float size = 1.0f;
+        double seconds = 0.0;
+    };
+    void setHitMarks(std::span<const HitMark> marks);
     // The decorations taken away (their places among the map's) are not drawn.
     void hideDecorations(const std::set<std::size_t>& gone);
     // Decorations given another kind (ddeclist.bin names, by place) drawn
@@ -171,7 +183,8 @@ private:
     std::map<std::string, std::optional<IVec2>, std::less<>> m_textureSizes;
     std::vector<assets::SpritePlacement> m_sprites;  // decorations and monsters
     std::vector<assets::SpritePlacement> m_objects;  // items on the ground
-    std::vector<assets::SpritePlacement> m_drawList; // both, for the billboards
+    std::vector<assets::SpritePlacement> m_marks;    // of hits
+    std::vector<assets::SpritePlacement> m_drawList; // all, in this order, for the billboards
     std::set<std::size_t> m_goneMonsters;
     std::set<std::size_t> m_goneDecorations;
     void makeDrawList();

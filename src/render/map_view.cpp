@@ -401,10 +401,11 @@ void MapView::setObjects(std::span<const assets::ObjectSprite> objects) {
     // The same objects moved (missiles in flight, each step): they alone
     // change, at the end of the draw list, its pictures already loaded.
     const auto frame = &assets::SpritePlacement::firstFrame;
-    if (built.size() == m_objects.size() && m_drawList.size() >= built.size() &&
+    if (built.size() == m_objects.size() && m_drawList.size() >= built.size() + m_marks.size() &&
         std::ranges::equal(built, m_objects, {}, frame, frame)) {
         m_objects = std::move(built);
-        std::ranges::copy(m_objects, m_drawList.end() - static_cast<std::ptrdiff_t>(m_objects.size()));
+        std::ranges::copy(m_objects,
+                          m_drawList.end() - static_cast<std::ptrdiff_t>(m_objects.size() + m_marks.size()));
         return;
     }
     m_objects = std::move(built);
@@ -434,9 +435,41 @@ void MapView::poseMonsters(std::span<const MonsterLook> looks) {
         }
         sprite.yaw = look.yaw;
         sprite.seconds = look.seconds;
+        sprite.size = look.size;
     };
     std::ranges::for_each(m_sprites, pose);
     std::ranges::for_each(m_drawList, pose);
+}
+
+void MapView::setHitMarks(std::span<const HitMark> marks) {
+    if (marks.empty() && m_marks.empty()) {
+        return;
+    }
+    m_drawList.resize(m_drawList.size() - std::min(m_drawList.size(), m_marks.size()));
+    const bool more = marks.size() > m_marks.size();
+    m_marks.clear();
+    for (const auto& mark : marks) {
+        const auto on = std::ranges::find_if(m_sprites, [&mark](const auto& sprite) {
+            return sprite.kind == assets::SpritePlacement::Kind::Monster && sprite.monster == mark.monster;
+        });
+        if (on == m_sprites.end()) {
+            continue;
+        }
+        assets::SpritePlacement placed;
+        placed.kind = assets::SpritePlacement::Kind::Mark;
+        placed.position = mark.middle;
+        placed.firstFrame = mark.firstFrame;
+        placed.sector = on->sector;
+        placed.darkness = on->darkness;
+        placed.name = "hit mark";
+        placed.seconds = mark.seconds;
+        placed.size = mark.size;
+        m_marks.push_back(std::move(placed));
+    }
+    if (more && m_billboards) {
+        m_billboards->preload(m_marks, m_catalog->frames());
+    }
+    m_drawList.insert(m_drawList.end(), m_marks.begin(), m_marks.end());
 }
 
 void MapView::hideDecorations(const std::set<std::size_t>& gone) {
@@ -475,6 +508,7 @@ void MapView::makeDrawList() {
         }
     }
     m_drawList.insert(m_drawList.end(), m_objects.begin(), m_objects.end());
+    m_drawList.insert(m_drawList.end(), m_marks.begin(), m_marks.end());
 }
 
 std::size_t MapView::drawnSprites() const {

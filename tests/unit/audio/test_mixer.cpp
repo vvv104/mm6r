@@ -97,6 +97,19 @@ TEST_CASE("Mixer plays a sound once by its key till it ends, is stopped or anoth
     CHECK_FALSE(mixer->once(3, nullptr));
 }
 
+TEST_CASE("Mixer plays a sound higher in less time") {
+    const auto tenth = silence(2205);
+    for (const float pitch : {1.0f, 2.0f}) {
+        CAPTURE(pitch);
+        const auto mixer = Mixer::open(true);
+        REQUIRE(mixer != nullptr);
+        CHECK(mixer->play(tenth, 1.0f, std::nullopt, pitch));
+        mixer->update(0.07f);
+        mixer->update();
+        CHECK(mixer->playing() == (pitch > 1.0f ? 0 : 1));
+    }
+}
+
 TEST_CASE("Mixer plays a sound from behind the listener quieter and duller, and goes on") {
     const auto mixer = Mixer::open(true);
     REQUIRE(mixer != nullptr);
