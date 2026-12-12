@@ -327,10 +327,9 @@ struct CastingRules {
     // of (read from the exe: Dispel Magic).
     std::set<int> dispels;
     // The spells that raise the nearest dead monster seen (read from the
-    // exe: Reanimate) with `perLevel` hit points a level by mastery, no more
-    // than its kind's (its description; the exe raises only one with no
-    // more than that, whole), as hostile as its kind, without treasure;
-    // with none seen, `noneText` (GLOBAL.TXT), the points spent.
+    // exe: Reanimate) whole, if `perLevel` hit points a level by mastery are
+    // enough for its kind's (else it stays dead), as hostile as its kind,
+    // without treasure; with none seen, `noneText` (GLOBAL.TXT), the points spent.
     struct Reanimate {
         std::array<int, 3> perLevel{};
         int noneText = 0;
@@ -401,8 +400,8 @@ struct CastingRules {
     std::size_t comesTo = 0;           // the condition gone above 0 hit points
     // The spells that cure `conditions` (by their index in saves) begun less
     // long ago than `window` game seconds × the level at Normal, Expert
-    // and Master (the spells' descriptions, where the exe gives longer:
-    // the user's rule); one character picked, or (`party`) all; `weakens`:
+    // and Master (read from the exe, longer than the descriptions of most:
+    // the user's decision); one character picked, or (`party`) all; `weakens`:
     // the one cured is weak from then on (read from the exe).
     struct Cure {
         std::vector<std::size_t> conditions;

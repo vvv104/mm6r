@@ -180,8 +180,8 @@ struct BuffRules {
     // glow of the fire tints it).
     std::map<std::string, int, std::less<>> onMarble;
     // The party's spells that take a spell point of their caster every so
-    // many minutes while used (the spells' descriptions; the exe takes one
-    // every 5 minutes of both): Fly in the air, Water Walk on water.
+    // many minutes while used (read from the exe): Fly in the air, Water
+    // Walk on water.
     std::map<std::string, int, std::less<>> drainMinutes;
     // Wizard Eye's map (read from the exe, FUN_00437220): the monsters the
     // party has been near and the dead from Basic, what lies and flies from

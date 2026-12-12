@@ -4324,16 +4324,18 @@ bool InGame::castSpell(int spell, std::optional<std::size_t> target) {
     if (portal) {
         // The party goes at the next update, or as a town is picked.
     } else if (const auto raise = m_casting.reanimates.find(spell); raise != m_casting.reanimates.end()) {
-        // The nearest dead monster seen rises (read from the exe); with
-        // none, its text, the points spent, no recovery.
+        // The nearest dead monster seen rises, if the spell is enough for
+        // all its hit points: if not, the burst on it alone (read from the
+        // exe). With none, its text, the points spent, no recovery.
         const auto dead = seenMonsters(m_casting.massSight, false, true, true);
-        if (dead.empty() || !m_world.reanimate(dead.front(), raise->second.perLevel.at(mastery) * level)) {
+        if (dead.empty()) {
             m_message = std::string(m_maps->text().at(static_cast<std::size_t>(raise->second.noneText)));
             m_messageSeconds = kMessageSeconds;
             playSound(rules::namedSound(m_soundRules, "spellFailed"));
             caster.spellPoints -= cost;
             return true;
         }
+        (void)m_world.reanimate(dead.front(), raise->second.perLevel.at(mastery) * level);
         m_world.burstOn(dead, static_cast<std::uint16_t>(object + 1));
     } else if (m_casting.dispels.contains(spell)) {
         // Every spell off the monsters seen it takes hold of (read from the
@@ -7656,8 +7658,8 @@ core::Result<void> InGame::update(float seconds) {
                                    static_cast<std::int64_t>(m_world.clock().ticks()), every->second,
                                    static_cast<std::int64_t>(game::GameClock::kTicksPerMinute));
         }
-        // So does walking on water with Water Walk (its description; the
-        // exe's 5, on water only too); out of them, the party drowns.
+        // So does walking on water with Water Walk (read from the exe); out
+        // of them, the party drowns.
         if (const auto every = buffRules.drainMinutes.find("waterWalk");
             waterWalkSlot && every != buffRules.drainMinutes.end() && motion.waterWalk && m_world.inWater()) {
             (void)rules::drainBuff(m_world.roster().buffs.at(*waterWalkSlot), characters, before,

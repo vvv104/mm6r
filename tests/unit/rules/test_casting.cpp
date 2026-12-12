@@ -533,8 +533,15 @@ TEST_CASE("casting: the heals, on a character picked or the party") {
     CHECK(mm6.casting.pickRecovery == 300);
 }
 
-TEST_CASE("casting: the cures, within their windows as the descriptions give them") {
+TEST_CASE("casting: the cures, within their windows as the exe gives them") {
     const Mm6 mm6;
+    // 3 minutes, 3 hours and 3 days a level; but 3 minutes, an hour and a day
+    // for Stone to Flesh, Remove Curse and Raise Dead.
+    for (const auto& [spell, cure] : mm6.casting.cures) {
+        CAPTURE(spell);
+        const bool shorter = spell == 40 || spell == 49 || spell == 53;
+        CHECK(cure.window == (shorter ? std::array{180, 3600, 86400} : std::array{180, 10800, 259200}));
+    }
     using mm6r::rules::Mastery;
     const mm6r::rules::Random any = [](std::size_t) { return 0; };
     constexpr std::int64_t kPerMinute = 256;
@@ -684,7 +691,7 @@ TEST_CASE("enchant: the spells on a character picked or all, and on the party, f
     // Each takes a spell point of its caster while used: Fly every 5 minutes,
     // Water Walk 20 (their descriptions).
     CHECK(buffs.drainMinutes.at("fly") == 5);
-    CHECK(buffs.drainMinutes.at("waterWalk") == 20);
+    CHECK(buffs.drainMinutes.at("waterWalk") == 5);
     // Wizard Eye shows what lies and flies from Expert, the events from
     // Master (its description, read from the exe).
     CHECK(buffs.wizardEyeObjects == 2);

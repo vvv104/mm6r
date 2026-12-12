@@ -4114,18 +4114,23 @@ TEST_CASE(
     "World::reanimate raises a dead monster, hostile as its kind, without treasure, with its death's sound") {
     WanderingWorld w({300, 0, 0}, 4);
     w.world.setSounds(mm6Ruleset().sounds);
-    CHECK_FALSE(w.world.reanimate(0, 3)); // alive
+    CHECK_FALSE(w.world.reanimate(0, 300)); // alive
     killMonster(w);
     (void)w.world.takeSounds();
-    CHECK(w.world.reanimate(0, 3));
-    CHECK(w.world.monsters()[0].hitPoints == 3);
+    // Not enough for all its 10 hit points: it stays dead.
+    CHECK_FALSE(w.world.reanimate(0, 9));
+    CHECK(w.world.monsterActs()[0].state == mm6r::game::MonsterState::Dead);
+    CHECK(w.world.takeSounds().empty());
+    // Enough and more: whole, no more.
+    CHECK(w.world.reanimate(0, 300));
+    CHECK(w.world.monsters()[0].hitPoints == 10);
     const auto heard = w.world.takeSounds();
     CHECK(std::ranges::any_of(heard, [](const auto& s) { return s.id == 1001 && s.at.has_value(); }));
     CHECK(w.world.monsters()[0].hostility == 4);
     CHECK(w.world.monsters()[0].bare);
     CHECK(w.world.monsterActs()[0].state == mm6r::game::MonsterState::Summoned);
     // Rising, it is not dead to be raised again.
-    CHECK_FALSE(w.world.reanimate(0, 3));
+    CHECK_FALSE(w.world.reanimate(0, 300));
 }
 
 TEST_CASE("World lets the party shoot arrows that fly at a monster far off and strike it, as the exe") {

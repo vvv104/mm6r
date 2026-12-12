@@ -1385,10 +1385,10 @@ bool World::reanimate(std::size_t index, int hitPoints) {
     }
     auto& monster = (*here)[index];
     const auto* kind = kindOf(monster);
-    if (kind == nullptr) {
+    if (kind == nullptr || kind->hitPoints > hitPoints) {
         return false;
     }
-    monster.hitPoints = static_cast<std::int16_t>(std::clamp(hitPoints, 1, std::max(1, kind->hitPoints)));
+    monster.hitPoints = static_cast<std::int16_t>(std::max(1, kind->hitPoints));
     // It rises with its death's sound (read from the exe).
     if (m_spawn && m_spawn->list != nullptr) {
         if (const auto* listed = m_spawn->list->byId(monster.kind); listed != nullptr) {

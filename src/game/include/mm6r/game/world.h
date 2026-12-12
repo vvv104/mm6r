@@ -604,10 +604,10 @@ public:
     // lets it (rules::spellHolds; read from the exe: Dispel Magic).
     void dispel(std::span<const std::size_t> monsters, std::size_t resistance,
                 const rules::CombatRules& combat);
-    // Raises dead monster `index` with `hitPoints` (no more than its
-    // kind's), as hostile as its kind, without treasure, rising as it fell
-    // with its death's sound (read from the exe: Reanimate); false if it is
-    // not dead.
+    // Raises dead monster `index` with all its kind's hit points if they are
+    // no more than `hitPoints`, as hostile as its kind, without treasure,
+    // rising as it fell with its death's sound (read from the exe:
+    // Reanimate); false if they are more or it is not dead.
     bool reanimate(std::size_t index, int hitPoints);
     // `strike` on every monster of the map standing (read from the exe:
     // Armageddon); how many were struck.
