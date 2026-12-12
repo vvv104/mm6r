@@ -4454,14 +4454,72 @@ TEST_CASE("World lays one of a strike's spells picked for each monster it takes 
                          .missesWithCondition = false,
                          .rollsHit = false,
                          .resistance = std::size_t{0}};
-    strike.pickHold = [slow, &picked](const mm6r::rules::Random&) {
+    strike.pickCurse = [slow, &picked](const mm6r::rules::Random&) {
         ++picked;
-        return World::Strike::Hold{.slot = slow, .ticks = 1000, .power = 2, .mastery = 1};
+        return World::Strike::Curse{.hold = {.slot = slow, .ticks = 1000, .power = 2, .mastery = 1}};
     };
     CHECK(w.world.strikeArea(near, 0, strike, rules.combat, rules.characters) == 1);
     CHECK(picked == 1);
     CHECK(w.world.spellOn(0, "slow"));
     CHECK(w.world.missiles().empty()); // no burst
+}
+
+TEST_CASE("World lays a picked curse after the harm, on one left alive") {
+    const auto& rules = mm6Ruleset();
+    const auto strikeFirst = [&rules](World& world, const World::Strike& strike) {
+        const std::array<std::size_t, 1> first{0};
+        REQUIRE(world.strikeArea(first, 0, strike, rules.combat, rules.characters) == 1);
+        const auto blows = world.takeShotBlows();
+        REQUIRE(blows.size() == 1);
+        return blows[0].blow;
+    };
+    for (const char* curse : {"charm", "fear", "stone"}) {
+        CAPTURE(curse);
+        WanderingWorld w({300, 0, 0}, 0);
+        w.world.placeParty({.position = {0.0f, 0.0f, 0.0f}});
+        const auto slot = rules.monsterActs.spellSlots.at(curse);
+        const int before = w.world.monsters()[0].hitPoints;
+        int picked = 0;
+        int harm = 1;
+        World::Strike strike{.attack = 0,
+                             .damage = [&harm](const mm6r::rules::Random&, int) { return harm; },
+                             .missesWithCondition = false,
+                             .rollsHit = false,
+                             .resistance = std::size_t{0}};
+        strike.pickCurse = [slot, &picked](const mm6r::rules::Random&) {
+            ++picked;
+            return World::Strike::Curse{.hold = {.slot = slot, .ticks = 1000, .power = 2, .mastery = 1}};
+        };
+        const auto blow = strikeFirst(w.world, strike);
+        CHECK(blow.damage == 1); // stone did not stop it
+        CHECK(blow.held);
+        CHECK(w.world.monsters()[0].hitPoints == before - 1);
+        CHECK(w.world.spellOn(0, curse)); // the harm did not break it
+        CHECK(picked == 1);
+    }
+    // None on one it kills; a stun lays no spell.
+    WanderingWorld w({300, 0, 0}, 0);
+    w.world.placeParty({.position = {0.0f, 0.0f, 0.0f}});
+    int harm = 0;
+    int picked = 0;
+    World::Strike strike{.attack = 0,
+                         .damage = [&harm](const mm6r::rules::Random&, int) { return harm; },
+                         .missesWithCondition = false,
+                         .rollsHit = false,
+                         .resistance = std::size_t{0}};
+    strike.pickCurse = [&picked](const mm6r::rules::Random&) {
+        ++picked;
+        return World::Strike::Curse{.stun = 20};
+    };
+    CHECK(strikeFirst(w.world, strike).held);
+    CHECK(picked == 1);
+    for (const auto& [name, slot] : rules.monsterActs.spellSlots) {
+        CAPTURE(name);
+        CHECK_FALSE(w.world.spellOn(0, name));
+    }
+    harm = 10000;
+    CHECK(strikeFirst(w.world, strike).killed);
+    CHECK(picked == 1);
 }
 
 TEST_CASE("World lets the party rain meteors that burst about where they fall, as the exe") {

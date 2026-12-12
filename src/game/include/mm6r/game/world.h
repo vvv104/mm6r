@@ -523,9 +523,16 @@ public:
             int mastery = 0;
         };
         std::optional<Hold> hold;
-        // A spell of its own picked for each monster struck (with `random`),
-        // laid as `hold` is (Dark Containment: one curse at random).
-        std::function<Hold(const rules::Random& random)> pickHold;
+        // A curse of its own picked for each monster struck (with `random`):
+        // a spell, or with `stun` more than 0 a stun of it, as
+        // `stunRecovery`. Taking hold as `hold` does, but after the harm and
+        // on one it left alive: harm breaks Charm and Fear, and does nothing
+        // to stone (Dark Containment; the user's design).
+        struct Curse {
+            Hold hold;
+            int stun = 0;
+        };
+        std::function<Curse(const rules::Random& random)> pickCurse;
         // Slain `slayPercent` times in a hundred, then if it takes hold, no
         // experience given (Finger of Death).
         int slayPercent = 0;

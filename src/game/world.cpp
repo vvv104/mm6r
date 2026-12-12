@@ -1741,10 +1741,6 @@ World::Blow World::blowAt(std::size_t index, std::size_t striker, const Strike& 
         laySpell(index, *strike.hold);
         blow.held = true;
     }
-    if (strike.pickHold && holds()) {
-        laySpell(index, strike.pickHold(random));
-        blow.held = true;
-    }
     if (strike.slayPercent > 0 && std::cmp_less(roll(kHundred), strike.slayPercent) && holds()) {
         // Slain, no experience given (read from the exe).
         monster.hitPoints = 0;
@@ -1788,7 +1784,23 @@ World::Blow World::blowAt(std::size_t index, std::size_t striker, const Strike& 
         shareExperience(kind->experience, combat, characters);
         return blow;
     }
+    // After the harm, on one left alive: harm breaks Charm and Fear, and does
+    // nothing to stone.
+    const auto curse = [&] {
+        if (!strike.pickCurse || !holds()) {
+            return;
+        }
+        const auto picked = strike.pickCurse(random);
+        if (picked.stun > 0) {
+            act.recovery +=
+                static_cast<std::int32_t>(static_cast<float>(picked.stun) * m_actRules.recoveryScale);
+        } else {
+            laySpell(index, picked.hold);
+        }
+        blow.held = true;
+    };
     if (blow.damage == 0) {
+        curse();
         return blow;
     }
     // Hurt: hostile, charmed and afraid no more (read from the exe), and it
@@ -1807,6 +1819,7 @@ World::Blow World::blowAt(std::size_t index, std::size_t striker, const Strike& 
         act.ticks = 0;
         act.length = m_poseLength ? m_poseLength(monster.kind, data::MonsterPose::Hit) : 0;
     }
+    curse();
     return blow;
 }
 

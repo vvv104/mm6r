@@ -314,7 +314,9 @@ TEST_CASE(
     CHECK(dark.in == doctest::Approx(1.0f));
     CHECK(dark.hold == doctest::Approx(0.5f));
     CHECK(dark.out == doctest::Approx(1.0f));
-    CHECK(dark.curses == std::vector<std::string>{"curse", "shrink", "fear", "stone", "paralyze", "slow"});
+    CHECK(dark.curses == std::vector<std::string>{"curse", "shrink", "fear", "stone", "paralyze", "slow",
+                                                  "feeblemind", "charm", "stun"});
+    CHECK(c.stuns.contains(dark.stunAs));
     CHECK(dark.ticks == 128);
     CHECK(dark.most == 30);
     CHECK(dark.power == std::array<int, 2>{2, 4});

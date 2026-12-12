@@ -4476,23 +4476,26 @@ bool InGame::castSpell(int spell, std::optional<std::size_t> target) {
         // One of its curses at random on each monster struck, by its
         // resistance, for a time and a power at random (the user's design;
         // the exe's Dark Containment lays them all so).
-        std::vector<std::size_t> slots;
+        std::vector<game::World::Strike::Curse> curses;
         for (const auto& curse : dark->second.curses) {
             if (const auto slot = m_monsterActs.spellSlots.find(curse);
                 slot != m_monsterActs.spellSlots.end()) {
-                slots.push_back(slot->second);
+                curses.push_back({.hold = {.slot = slot->second}});
+            } else if (const auto stun = m_casting.stuns.find(dark->second.stunAs);
+                       curse == "stun" && stun != m_casting.stuns.end()) {
+                curses.push_back({.stun = (stun->second.perLevel.at(mastery) * level) + stun->second.plus});
             }
         }
-        if (!slots.empty()) {
-            strike.pickHold = [slots, darkness = dark->second](const rules::Random& roll) {
+        if (!curses.empty()) {
+            strike.pickCurse = [curses, darkness = dark->second](const rules::Random& roll) {
                 const auto most = static_cast<std::size_t>(darkness.most);
                 const auto span = static_cast<std::size_t>(darkness.power[1] - darkness.power[0] + 1);
                 const auto step = static_cast<int>(roll(span));
-                return game::World::Strike::Hold{.slot = slots.at(roll(slots.size())),
-                                                 .ticks = static_cast<std::int64_t>(roll(most) + 1) *
-                                                          darkness.ticks,
-                                                 .power = darkness.power[0] + step,
-                                                 .mastery = step + 1};
+                auto picked = curses.at(roll(curses.size()));
+                picked.hold.ticks = static_cast<std::int64_t>(roll(most) + 1) * darkness.ticks;
+                picked.hold.power = darkness.power[0] + step;
+                picked.hold.mastery = step + 1;
+                return picked;
             };
         }
         m_darkness = Darkness{.spell = spell, .seconds = 0.0f, .struck = false, .strike = std::move(strike)};

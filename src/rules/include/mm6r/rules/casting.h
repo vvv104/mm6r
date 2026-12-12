@@ -304,7 +304,8 @@ struct CastingRules {
     // The spells that darken the world (the user's design: Dark
     // Containment): to black over `in` seconds, black for `hold`, back over
     // `out`; at the black the spell strikes (its `areas`), and on each
-    // monster struck one of `curses` (monster spell slots) at random takes
+    // monster left alive one of `curses` (monster spell slots, or "stun":
+    // the stun of the spell `stunAs`, of `stuns`) at random takes
     // hold by its resistance, for 1 to `most` × `ticks` game ticks at random
     // and a power from `power` [least, most] at random, its mastery Normal at
     // the least power and a step up with each above (read from the exe's
@@ -319,6 +320,7 @@ struct CastingRules {
         int most = 0;
         std::array<int, 2> power{};
         std::string sound;
+        int stunAs = 0;
     };
     std::map<int, Darkness> darknesses;
     // The spells that take every spell off the monsters seen it takes hold
