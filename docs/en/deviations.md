@@ -110,6 +110,7 @@ not listed.
 | I13 | When a spell scroll is spent | — | as soon as it is used, though the target pick is let go or the spell may not be cast there | when the spell is cast, a curse failing it included; a pick let go or a refused cast leaves it in the hand | **Decided: own** (the user's decision) |
 | I14 | The spells of the Arcane Wands of Paralyzing and of Clouds (153, 154) | Paralyze and Toxic Cloud by their names; Mod1 of `ITEMS.TXT` says spells 81 and 9 | Paralyze (86) and Toxic Cloud (90), from its own table; the other wands agree with `ITEMS.TXT` | as the exe | **Decided: exe**: the names say the same |
 | I15 | Demon Slaying against the Demon Queen (kind 172) | twice the damage against demons (`SPCITEMS.TXT`) | kinds 25–30 alone, the devils; not her | as the exe | **Decided: exe** |
+| I16 | What the Essences of Personality and of Luck lower | Speed and Accuracy (their descriptions in `ITEMS.TXT`, the notes of `USEITEMS.TXT`) | Accuracy and Speed, the two changed over | as their descriptions | **Decided: the intent** (the user's decision) |
 
 ## 6. Characters, skills, conditions
 

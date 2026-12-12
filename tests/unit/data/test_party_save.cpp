@@ -68,6 +68,7 @@ TEST_CASE("parsePartySave reads the party and its characters") {
     put<std::int16_t>(bytes, c + 0x1254 + 2, 5);               // fire bonus
     put<std::int64_t>(bytes, c + 0x1380 + 0x80, 123456789012); // condition 16
     put<std::int32_t>(bytes, c + 0x1410, 3);
+    put<std::int32_t>(bytes, c + 0x128 + (2 * 4), 1); // the Essence of Personality drunk
     put<std::int32_t>(bytes, c + 0x1414, 24);
     put<std::int32_t>(bytes, c + 0x1418, 22);
     put<std::int32_t>(bytes, c + 0x141C, 1140);
@@ -126,6 +127,7 @@ TEST_CASE("parsePartySave reads the party and its characters") {
     CHECK(serena.equipment[1] == 2);
     CHECK(serena.spellbookSchool == 6);
     CHECK(serena.quickSpell == 9);
+    CHECK(serena.essences == std::array<bool, 7>{false, false, true, false, false, false, false});
     REQUIRE(serena.record.size() == SavedCharacter::kSize);
     CHECK(serena.record[1] == std::byte{'S'});
     CHECK(party.characters[0].name.empty());

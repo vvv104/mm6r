@@ -53,6 +53,7 @@ constexpr std::size_t kArmorClassBonus = 0x30;
 constexpr std::size_t kSkills = 0x60;
 constexpr std::size_t kAwards = 0x7F;
 constexpr std::size_t kSpells = 0xBF;
+constexpr std::size_t kEssences = 0x128;
 constexpr std::size_t kItems = 0x144;
 constexpr std::size_t kInventory = 0x105C;
 constexpr std::size_t kResistances = 0x1254;
@@ -149,6 +150,10 @@ SavedCharacter readCharacter(std::span<const std::byte> record, const std::strin
     in.seek(kSpells);
     for (auto& spell : c.spells) {
         spell = in.next<std::uint8_t>();
+    }
+    in.seek(kEssences);
+    for (auto& drunk : c.essences) {
+        drunk = in.next<std::int32_t>() != 0;
     }
     in.seek(kItems);
     c.items.reserve(SavedCharacter::kItems);

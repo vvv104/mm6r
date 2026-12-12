@@ -358,6 +358,7 @@ int run(int argc, char** argv) {
             game.setArtifacts(rules.artifacts);
             game.setTemples(rules.temples);
             game.setRest(rules.rest);
+            game.setPotions(rules.potions);
             game.setHarm(rules.harm);
             game.setTreasureGold(rules.treasureGold);
             game.setChests(rules.chests);

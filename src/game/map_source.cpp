@@ -185,6 +185,11 @@ Result<LodMapSource> LodMapSource::open(const std::filesystem::path& gameDir) {
         return scrolls.error();
     }
     things.scrolls = data::NumberedText::parse(scrolls.value());
+    const auto potions = tableFile(icons.value(), "useitems.txt");
+    if (!potions) {
+        return potions.error();
+    }
+    things.potions = data::PotionTable::parse(potions.value());
     const auto quests = tableFile(icons.value(), "quests.txt");
     if (!quests) {
         return quests.error();
@@ -294,6 +299,11 @@ const data::NumberedText& MapSource::awards() const noexcept {
 
 const data::NumberedText& MapSource::scrolls() const noexcept {
     static const data::NumberedText kNone;
+    return kNone;
+}
+
+const data::PotionTable& MapSource::potions() const noexcept {
+    static const data::PotionTable kNone;
     return kNone;
 }
 

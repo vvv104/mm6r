@@ -47,6 +47,7 @@
 #include "mm6r/rules/new_game.h"
 #include "mm6r/rules/notes.h"
 #include "mm6r/rules/portraits.h"
+#include "mm6r/rules/potions.h"
 #include "mm6r/rules/quick_reference.h"
 #include "mm6r/rules/rest.h"
 #include "mm6r/rules/shop.h"
@@ -135,6 +136,7 @@ public:
         m_monsterMotion = MonsterMotion(rules);
     }
     // What hurts and heals the characters by itself (rules/harm.h, 08).
+    void setPotions(rules::PotionRules potions) { m_potions = std::move(potions); }
     void setHarm(rules::HarmRules harm) {
         m_world.setHarmRules(harm);
         m_harm = std::move(harm);
@@ -644,6 +646,7 @@ private:
     // What hurts and heals by itself (rules/harm.h): when the worn items
     // last did, and when the water next hurts (clock ticks).
     rules::HarmRules m_harm;
+    rules::PotionRules m_potions;
     rules::MonsterBlowRules m_blowRules;
     std::uint64_t m_wornTicks = 0;
     std::uint64_t m_drownTicks = 0;
@@ -763,6 +766,11 @@ private:
     std::optional<Given> m_given; // of the castSpell about to be called
     void spendCast(rules::Character& caster, int cost, const std::optional<Given>& given);
     bool useScroll(std::size_t character);
+    // The herb or potion in the hand taken by `character`; false if it is none.
+    bool drinkHeld(std::size_t character);
+    // The herb or potion in the hand poured into the one of the open bag
+    // under the pointer; false if they do not mix.
+    bool mixHeld();
     struct Pick {
         int spell = 0;
         std::size_t caster = 0;

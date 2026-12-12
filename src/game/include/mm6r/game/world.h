@@ -677,6 +677,8 @@ public:
     // A spell's burst (object `burst` of dobjlist.bin) standing on each of
     // `monsters`, at 0.8 of its height (read from the exe), for its life.
     void burstOn(std::span<const std::size_t> monsters, std::uint16_t burst);
+    // One standing at `at`.
+    void burstAt(Vec3 at, std::uint16_t burst);
     // Counts every change of missiles (one moved, launched, gone).
     [[nodiscard]] std::uint32_t missileChanges() const noexcept { return m_missileChanges; }
     // How many missiles have struck the party (what they do to it comes
@@ -892,6 +894,7 @@ public:
     [[nodiscard]] const std::set<std::int32_t>& autonotes() const noexcept { return m_autonotes; }
     void setQuestBits(std::set<std::int32_t> bits) { m_questBits = std::move(bits); }
     void setAutonotes(std::set<std::int32_t> notes) { m_autonotes = std::move(notes); }
+    void addAutonote(std::int32_t note) { m_autonotes.insert(note); }
     [[nodiscard]] std::int64_t gold() const noexcept { return m_party.gold; }
 
     // The party as people: its characters, gold and food (game/party.h).

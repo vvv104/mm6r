@@ -31,6 +31,7 @@ mm6r_add_module(rules
         objects.cpp
         quick_reference.cpp
         rest.cpp
+        potions.cpp
         turns.cpp
         sounds.cpp
         combat.cpp

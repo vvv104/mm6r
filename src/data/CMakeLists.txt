@@ -22,6 +22,7 @@ mm6r_add_module(data
         street_tables.cpp
         portrait_frames.cpp
         spell_table.cpp
+        potion_table.cpp
         party_save.cpp
         pcx.cpp
         exe_cursor.cpp

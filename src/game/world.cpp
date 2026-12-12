@@ -1525,6 +1525,13 @@ void World::burstOn(std::span<const std::size_t> monsters, std::uint16_t burst) 
     ++m_missileChanges;
 }
 
+void World::burstAt(Vec3 at, std::uint16_t burst) {
+    if (const auto* desc = m_maps->objects().byId(burst); desc != nullptr) {
+        m_missiles.push_back({.kind = desc->id, .position = at, .ticks = desc->lifetime, .burst = true});
+        ++m_missileChanges;
+    }
+}
+
 std::vector<World::MapMark> World::mapMarks(bool objects) const {
     std::vector<MapMark> marks;
     if (const auto* here = monstersHere()) {

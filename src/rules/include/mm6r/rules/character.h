@@ -134,6 +134,8 @@ struct Character {
     // The bits events set on the character (data::EvtVariable::CharacterBits:
     // a fountain drunk from).
     std::set<std::int32_t> eventBits;
+    // The essences drunk, each once (rules/potions.h), by their order in ITEMS.TXT.
+    std::array<bool, 7> essences{};
     int hitPoints = 0;   // current
     int spellPoints = 0; // current
     int recovery = 0;    // ticks before it can act again after an attack (08)

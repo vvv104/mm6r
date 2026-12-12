@@ -730,6 +730,7 @@ Result<Character> importCharacter(const data::SavedCharacter& saved, const Chara
                          .caster = buff.caster,
                          .free = (buff.flags & 1U) != 0};
     }
+    c.essences = saved.essences;
     c.hitPoints = saved.hitPoints;
     c.spellPoints = saved.spellPoints;
     return c;

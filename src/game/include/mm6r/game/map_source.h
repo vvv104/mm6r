@@ -11,6 +11,7 @@
 #include "mm6r/data/numbered_text.h"
 #include "mm6r/data/object_lists.h"
 #include "mm6r/data/portrait_frames.h"
+#include "mm6r/data/potion_table.h"
 #include "mm6r/data/spell_table.h"
 #include "mm6r/data/street_tables.h"
 #include "mm6r/data/tile_table.h"
@@ -106,6 +107,8 @@ public:
     [[nodiscard]] virtual const data::NumberedText& awards() const noexcept;
     // The texts of the message scrolls (Scroll.txt), by item number; none by default.
     [[nodiscard]] virtual const data::NumberedText& scrolls() const noexcept;
+    // What mixing potions makes (USEITEMS.TXT); none by default.
+    [[nodiscard]] virtual const data::PotionTable& potions() const noexcept;
     // The quests' texts (Quests.txt), by their bit; the auto notes' texts and
     // categories (Autonote.txt: "potion", "Stat" ...), by their number; none by default.
     [[nodiscard]] virtual const data::NumberedText& quests() const noexcept;
@@ -175,6 +178,7 @@ public:
     }
     [[nodiscard]] const data::NumberedText& awards() const noexcept override { return m_things.awards; }
     [[nodiscard]] const data::NumberedText& scrolls() const noexcept override { return m_things.scrolls; }
+    [[nodiscard]] const data::PotionTable& potions() const noexcept override { return m_things.potions; }
     [[nodiscard]] const data::NumberedText& quests() const noexcept override { return m_things.quests; }
     [[nodiscard]] const data::NumberedText& transitions() const noexcept override {
         return m_things.transitions;
@@ -210,6 +214,7 @@ public:
         std::vector<SkillDescription> skillDescriptions;
         data::NumberedText awards;
         data::NumberedText scrolls;
+        data::PotionTable potions;
         data::NumberedText quests;
         data::NumberedText transitions;
         data::NumberedText autonotes;

@@ -174,6 +174,11 @@ Result<Ruleset> loadRuleset(const std::filesystem::path& dir, std::string_view p
         return monsterBlows.error();
     }
     rules.monsterBlows = std::move(monsterBlows).value();
+    auto potions = parsePotions(text.value(), source, rules.characters);
+    if (!potions) {
+        return potions.error();
+    }
+    rules.potions = std::move(potions).value();
     auto casting = parseCasting(text.value(), source, rules.characters);
     if (!casting) {
         return casting.error();

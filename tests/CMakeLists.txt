@@ -65,6 +65,7 @@ add_executable(mm6r_tests
     unit/data/test_street_tables.cpp
     unit/data/test_portrait_frames.cpp
     unit/data/test_spell_table.cpp
+    unit/data/test_potion_table.cpp
     unit/data/test_party_save.cpp
     unit/data/test_party_save_corpus.cpp
     unit/data/test_pcx.cpp
@@ -126,6 +127,7 @@ add_executable(mm6r_tests
     unit/rules/test_notes.cpp
     unit/rules/test_bank.cpp
     unit/rules/test_rest.cpp
+    unit/rules/test_potions.cpp
     unit/rules/test_combat.cpp
     unit/rules/test_monster_blows.cpp
     unit/rules/test_monster_record.cpp

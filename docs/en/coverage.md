@@ -126,15 +126,10 @@ of variable 222, Flying, of the dragon towers: 120 events in 35 maps. The object
 - **Source:** data (chest flags, `MapStats.txt`) + exe. **Size:** small to medium; needs party
   harm from bursts (3.1).
 
-### 3.5 Potions
+### 3.5 Potions (done)
 
-- **What the original does:** drinking (herbs and 25 potions: healing, SP, temporary bonuses,
-  cures, the four spell potions as 6-hour buffs, the Divine potions, the seven Essences once per
-  character, Rejuvenation) and mixing (the mixing table is `USEITEMS.TXT`; four kinds of failed
-  mix, from damage to eradication; an empty bottle back; the potion's autonote).
-  The Essences lower what their descriptions say; a statistic lowered by a potion stops at 1
-  (exe). A white potion mixed with a black one eradicates the mixer (exe and the table).
-- **Source:** data (the mixing table) + exe (the effects, already read). **Size:** medium.
+Herbs and the 25 potions are drunk and mixed by `USEITEMS.TXT`, the four kinds of failed mixes
+included, as the exe (08); the Essences lower what their descriptions say (deviations I16).
 
 ### 3.6 Using items
 
@@ -244,7 +239,7 @@ repair, random generation, message scrolls, spellbooks, shop goods.
 | Hera | differs | mm6r takes −50 Personality (exe); the `ITEMS.TXT` note says Intellect (decided: exe) | exe vs data |
 | Wands, spell scrolls, blasters | done | 08; deviations I13, I14 | exe |
 | Special items | missing | gap 3.6 | exe |
-| Drinking, mixing, failed mixes | missing | gap 3.5 | data + exe |
+| Drinking, mixing, failed mixes | done | 08; deviations I16 | data + exe |
 
 ### 4.5 World: dungeons, obelisks, travel, shrines, circuses, resets
 
@@ -318,7 +313,7 @@ Unknowns still to read in the exe (candidates for `open-questions.md`): the hous
 (restriction, denial text); how the party gets from the King's Library to Archibald; what runs
 Nicolai's escape; where the monthly shrine bit is cleared; "Add Hour 900"; the object kind 36
 summoned in the New World Computing room; weapon blows
-against monster resistances; the ending's messages and score; when temporary potion bonuses end.
+against monster resistances; the ending's messages and score.
 
 ## 6. Guides
 

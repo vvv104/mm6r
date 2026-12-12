@@ -26,6 +26,7 @@
 #include "mm6r/rules/objects.h"
 #include "mm6r/rules/party_creation.h"
 #include "mm6r/rules/portraits.h"
+#include "mm6r/rules/potions.h"
 #include "mm6r/rules/quick_reference.h"
 #include "mm6r/rules/rest.h"
 #include "mm6r/rules/shop.h"
@@ -58,6 +59,7 @@ struct Ruleset {
     ArtifactRules artifacts;
     TempleRules temples;
     RestRules rest;
+    PotionRules potions;
     HarmRules harm;
     ChestRules chests;
     AppraisalRules appraisal;

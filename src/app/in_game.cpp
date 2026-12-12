@@ -189,6 +189,8 @@ constexpr std::size_t kFoundGoldText = 467;
 constexpr std::size_t kFoundGoldSharedText = 466;
 constexpr std::size_t kNoSpellSkillText = 381;
 constexpr std::size_t kCannotUseText = 382; // "That player is %s"
+constexpr std::size_t kNotUsedText = 36;    // of an item that does nothing used so
+constexpr std::size_t kSpoiltText = 444;    // of potions mixed wrong
 // GLOBAL.TXT: a cast with too few spell points, a cast failed (read from the exe).
 constexpr std::size_t kNoSpellPointsText = 586;
 // How long Select Target shows (read from the exe).
@@ -1482,6 +1484,9 @@ bool InGame::useHeld(std::size_t character) {
     if (const auto cast = rules::itemCast(m_casting, *kind); cast && cast->scroll) {
         return useScroll(character);
     }
+    if (drinkHeld(character)) {
+        return true;
+    }
     const auto spell = rules::bookSpell(*kind);
     if (!spell) {
         return false;
@@ -1500,6 +1505,109 @@ bool InGame::useHeld(std::size_t character) {
         break;
     }
     m_messageSeconds = kMessageSeconds;
+    return true;
+}
+
+bool InGame::drinkHeld(std::size_t character) {
+    auto& held = m_world.held();
+    const int number = rules::mixedAs(m_potions, held->number);
+    if (number == m_potions.bottle && number != 0) {
+        // Empty: nothing to drink (read from the exe).
+        const auto* kind = m_maps->items().find(held->number);
+        m_message = ui::filledPattern(m_maps->text().at(kNotUsedText),
+                                      {kind != nullptr ? kind->name : std::string()});
+        m_messageSeconds = kMessageSeconds;
+        playSound(rules::namedSound(m_soundRules, "error"));
+        return true;
+    }
+    auto& who = m_world.roster().characters.at(character);
+    const auto effects = rules::collectEffects(m_characterRules, m_maps->items(), who,
+                                               m_world.clock().date().year, partyBonuses());
+    if (!rules::drink(m_potions, number, who, effects.fullHitPoints, effects.fullSpellPoints,
+                      static_cast<std::int64_t>(m_world.clock().ticks()),
+                      static_cast<std::int64_t>(game::GameClock::kTicksPerMinute))) {
+        return false;
+    }
+    // Any may take one, even out of action; it is gone, and who took it
+    // recovers as after an act, the next one selected (read from the exe).
+    react(character, rules::reactionNamed(m_portraits, "potionDrunk"));
+    playSound(rules::namedSound(m_soundRules, number < m_potions.bottle ? "herbEaten" : "potionDrunk"));
+    held.reset();
+    const int recovery = static_cast<int>(static_cast<float>(m_potions.recovery) * m_combat.recoveryScale);
+    who.recovery = std::max(who.recovery, recovery);
+    if (m_world.turnBased()) {
+        if (m_world.turnOf() == character) {
+            m_world.tookTurn(who.recovery);
+        }
+    } else if (m_world.selected() == character && !m_characterOpen) {
+        selectNext();
+    }
+    return true;
+}
+
+bool InGame::mixHeld() {
+    auto& held = m_world.held();
+    auto& characters = m_world.roster().characters;
+    if (!held || !m_characterOpen || !m_characterWindow || m_characterWindow->page() != "inventory" ||
+        m_character >= characters.size() || !rules::canAct(characters[m_character], m_characterRules)) {
+        return false;
+    }
+    auto& who = characters[m_character];
+    const auto cell = m_characterWindow->bagCellAt(m_pointer);
+    const auto corner = cell && *cell < who.inventory.size() ? who.inventory[*cell] : 0;
+    // A cell names its item, or the cell that does.
+    const auto index = corner < 0 ? who.inventory.at(static_cast<std::size_t>(-corner) - 1) : corner;
+    if (index <= 0 || std::cmp_greater(index, who.items.size())) {
+        return false;
+    }
+    auto& target = who.items[static_cast<std::size_t>(index) - 1];
+    const int poured = rules::mixedAs(m_potions, held->number);
+    const int into = rules::mixedAs(m_potions, target.number);
+    const auto made =
+        rules::mayMix(m_potions, poured, into) ? m_maps->potions().mix(poured, into) : std::nullopt;
+    if (!made) {
+        return false;
+    }
+    if (made->mishap == 0) {
+        target = {.number = made->item};
+        if (const auto* kind = m_maps->items().find(made->item); kind != nullptr && kind->difficulty == 0) {
+            target.flags |= rules::kIdentified;
+        }
+        held.reset();
+        // Of two potions a bottle is left.
+        if (poured > m_potions.bottle && into > m_potions.bottle) {
+            const rules::CharacterItem bottle{.number = m_potions.bottle, .flags = rules::kIdentified};
+            const auto shape = itemShape(bottle);
+            if (const auto room = rules::findRoom(who, shape)) {
+                (void)rules::putInBag(who, bottle, shape, *room);
+            }
+        }
+        m_world.addAutonote(made->item - m_potions.noteBelow);
+        react(m_character, rules::reactionNamed(m_portraits, "potionMixed"));
+        return true;
+    }
+    // Both are gone in a burst before the party, the window closed on it.
+    const auto& mishap = m_potions.mishaps.at(static_cast<std::size_t>(made->mishap) - 1);
+    (void)rules::takeFromBag(who, *cell);
+    held.reset();
+    const rules::Random roll = [this](std::size_t count) {
+        return std::uniform_int_distribution<std::size_t>(0, count - 1)(m_damageRandom);
+    };
+    if (mishap.eradicates) {
+        who.conditions.at(m_potions.eradicated) = static_cast<std::int64_t>(m_world.clock().ticks());
+        who.hitPoints = 0;
+        who.spellPoints = 0;
+    } else {
+        const auto range = static_cast<std::size_t>(mishap.most - mishap.least) + 1;
+        hurtBy(m_character, m_potions.harmKind, mishap.least + static_cast<int>(roll(range)));
+    }
+    rules::breakByMishap(m_potions, mishap, who, roll);
+    playSound(rules::namedSound(m_soundRules, "explosion"));
+    m_world.burstAt(m_camera.position + (m_camera.forward() * m_potions.burstAhead), m_potions.burst);
+    react(m_character, rules::reactionNamed(m_portraits, "potionSpoilt"));
+    m_message = std::string(m_maps->text().at(kSpoiltText));
+    m_messageSeconds = kMessageSeconds;
+    m_characterOpen = false;
     return true;
 }
 
@@ -7293,6 +7401,11 @@ bool InGame::handleEvent(const platform::Event& event) {
         event.button == platform::MouseButton::Right) {
         if (const auto portrait = portraitAt()) {
             (void)useHeld(*portrait);
+            return true;
+        }
+        // On a potion of the bag, mixes the one in the hand with it.
+        if (mixHeld()) {
+            m_controls.release(event);
             return true;
         }
     }

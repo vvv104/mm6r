@@ -70,6 +70,9 @@ struct SavedCharacter {
     // By the rows of SKILLDES.TXT: the level in the low 6 bits, 0x40 Expert,
     // 0x80 Master (measured in the original).
     std::array<std::uint8_t, kSkills> skills{};
+    // The seven essences (Might ... Luck, by their numbers in ITEMS.TXT)
+    // already drunk (read from the exe: an i32 each at +0x128).
+    std::array<bool, 7> essences{};
     std::array<std::uint8_t, kSpells> spells{}; // 1: knows spell n + 1 (Spells.txt)
     // The awards (Awards.txt): award n is the bit 0x80 >> (n mod 8) of byte
     // n / 8 (measured on awards 56, 64 and 71).
