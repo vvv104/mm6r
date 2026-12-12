@@ -270,7 +270,7 @@ repair, random generation, message scrolls, spellbooks, shop goods.
 | Slaying, Carnage, Swiftness powers | missing | gap 3.7 | data + exe |
 | Condition immunities, Shielding, Recovery, Thievery | missing | gap 3.7 | data + exe |
 | Artifacts with on-hit or defensive powers (Mordred, Thor, Conan, Merlin, Percival, Pellinore, Valeria, Pendragon, Hades, Ares, Artemis, Aegis) | partial | statistics done, and the damage and healing of Mordred, Hades, Ares and Artemis, Thor's Force; the other powers wait for 3.7 | data + exe |
-| Hera | differs | mm6r takes −50 Personality (exe); the `ITEMS.TXT` note says Intellect (section 5) | exe vs data |
+| Hera | differs | mm6r takes −50 Personality (exe); the `ITEMS.TXT` note says Intellect (decided: exe) | exe vs data |
 | Wands, spell scrolls, special items, blasters | missing | gap 3.6 | exe |
 | Drinking, mixing, failed mixes | missing | gap 3.5 | data + exe |
 
@@ -346,14 +346,11 @@ Each point gives both options; neither is chosen here.
 | Point | Option A | Option B |
 | --- | --- | --- |
 | Eradication of an unconscious character | exe: not eradicated (the check reads the wrong condition) | eradicated |
-| Poison protection of a broken item in one slot | exe: any broken item there protects | only the intended item |
 | Perception against traps | the raw skill byte, mastery bits included (exe: almost certain at Expert) | level × mastery |
 | Obelisk rock | each later click repeats the 250,000 gold until the map refills (literal script) | once per refill |
 | Dagger Master triple damage | fixed 10 % (exe, now) | chance equal to the skill (`SKILLDES.TXT`) |
 | Blaster attack bonus | ×1 Expert, ×3 Master (exe, now) | ×2 Expert (`SKILLDES.TXT`) |
 | Staff and Mace Master stun | none (exe and mm6r) | a stun chance (`SKILLDES.TXT`) |
-| Hera's penalty | −50 Personality (exe, now) | −50 Intellect (`ITEMS.TXT` note) |
-| Fire damage of the weapons of Fire and of Infernos | 1–5 and 16–18 (exe, now) | 1–6 and 3–18 (`SPCITEMS.TXT`) |
 
 Unknowns still to read in the exe (candidates for `open-questions.md`): the house-exit rules
 (restriction, denial text); how the party gets from the King's Library to Archibald; what runs

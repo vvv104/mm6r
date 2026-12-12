@@ -96,12 +96,12 @@ not listed.
 
 | # | Mechanic | Intent (source) | Exe | mm6r | Status |
 | --- | --- | --- | --- | --- | --- |
-| I3 | Hera (artifact 429) | −50 Intellect (`ITEMS.TXT` note, the same words as Zeus) | −50 Personality | −50 Personality | **Pending** |
-| I4 | Protection from monster poison (item 410) and stone (item 423) | only the intended item, whole, protects | any broken item in the cloak's place (poison) or a hand (stone) protects too | only the intended item, not broken | **Pending**: mm6r does the intent (rule 2) until the user decides |
+| I3 | Hera (artifact 429) | −50 Intellect (`ITEMS.TXT` note, the same words as Zeus) | −50 Personality | −50 Personality | **Decided: exe** (the user's decision): the amulet's legend tells of a lost personality |
+| I4 | Protection from monster poison (item 410) and stone (item 423) | only the intended item, whole, protects | any broken item in the cloak's place (poison) or a hand (stone) protects too | only the intended item, not broken | **Decided: intent** (the user's decision) |
 | I7 | Breaking a monster's special picks the shield or weapon held | a whole item breaks | the hands are picked broken or not, so the special can "break" a broken item (sound and reaction, nothing changes) | only whole items are picked | **Decided: intent**: exe slip (rule 2) |
 | I5 | Artifacts in a chest | items 400–429 | takes 400–430, the last a Leather Pouch | 400–429 | **Decided: intent**: exe bug (rule 2) |
 | I6 | Random rolls of a chest slot | a roll for each | the rolls after the first reuse the last roll made | a fresh roll each | **Decided: intent**: exe bug (rule 2) |
-| I8 | Fire damage of the weapons of Fire and of Infernos | 1–6 and 3–18 (`SPCITEMS.TXT`) | 1–5 and 16–18 (for the latter two numbers look swapped in the code); all the other elements agree with the table | 1–5 and 16–18 | **Pending** |
+| I8 | Fire damage of the weapons of Fire and of Infernos | 1–6 and 3–18 (`SPCITEMS.TXT`, shown on the item's card) | 1–5 and 16–18 (for the latter two numbers look swapped in the code); all the other elements agree with the table | 1–6 and 3–18 | **Decided: intent** (the user's decision) |
 | I9 | Vampiric weapon on the blow that kills | heals a fifth of the damage done (`SPCITEMS.TXT`, no exception named) | heals nothing when the monster dies of the blow | heals on that blow too | **Decided: intent** (the user's decision) |
 | I10 | A weapon's elemental damage against resistance, immunity and stone | a monster has a resistance to each element (`MONSTERS.TXT`); stone is invulnerable to any attack (Turn to Stone, `Spells.txt`) | no resistance takes it off, so it hurts the immune and the stone too | the resistance to its element takes it off as any damage; the immune and the stone take none, and no flash of it is shown | **Decided: intent** (the user's decision) |
 | I11 | A monster hurt by the elemental extra alone | — | it loses the hit points, but does not flinch and the striker reacts as to a miss | flinches and is answered as any harm | **Decided: intent**: exe slip (rule 2) |
@@ -156,8 +156,6 @@ These were looked at because they looked like deviations; they are not.
 
 The points the user is to decide. Those marked § are also in `coverage.md` §5.
 
-- Items: I3 Hera §; I4 poison protection of a broken
-  item §; I8 fire damage of two weapon powers §.
 - Characters: C1 eradication of the unconscious §; C3 Perception §; C10 Disarm Traps; C4 Dagger §; C5 Blaster §;
   C6 Staff and Mace stun §; C7 hirelings' promises.
 - World: W1 obelisk rock §.

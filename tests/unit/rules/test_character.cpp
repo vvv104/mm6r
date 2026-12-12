@@ -590,9 +590,9 @@ TEST_CASE("weaponPowers: those of both hands or the bow, an item's own and its s
     CHECK(shot[0].element == "electricity");
     c.items[0].flags |= mm6r::rules::kBroken;
     CHECK(mm6r::rules::weaponPowers(combat, c, false).size() == 1);
-    // The exe's fire, not SPCITEMS.TXT's 1 to 6 and 3 to 18 (docs, deviations).
-    CHECK(combat.specialPowers.at(10).most == 5);
-    CHECK(combat.specialPowers.at(12).least == 16);
+    // The fire SPCITEMS.TXT tells, not the exe's 1 to 5 and 16 to 18 (docs, deviations).
+    CHECK(combat.specialPowers.at(10).most == 6);
+    CHECK(combat.specialPowers.at(12).least == 3);
     CHECK(combat.specialPowers.at(12).most == 18);
 }
 

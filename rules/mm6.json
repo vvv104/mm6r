@@ -453,7 +453,7 @@
              "weaponPowers": {"drainPart": 5, "resistances": {"fire": 0, "electricity": 1, "cold": 2, "poison": 3},
                               "specials": {"4": ["cold", 3, 4], "5": ["cold", 6, 8], "6": ["cold", 9, 12],
                                            "7": ["electricity", 2, 5], "8": ["electricity", 4, 10], "9": ["electricity", 6, 15],
-                                           "10": ["fire", 1, 5], "11": ["fire", 2, 12], "12": ["fire", 16, 18],
+                                           "10": ["fire", 1, 6], "11": ["fire", 2, 12], "12": ["fire", 3, 18],
                                            "13": ["poison", 5, 5], "14": ["poison", 8, 8], "15": ["poison", 12, 12],
                                            "16": "drains", "24": "force", "41": "drains", "46": ["fire", 10, 20]},
                               "items": {"400": "drains", "401": "force", "415": ["poison", 20, 20], "416": ["fire", 30, 30],
