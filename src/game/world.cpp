@@ -5029,17 +5029,23 @@ void World::soundMonsters() {
     }
 }
 
+void World::keeperSound(std::uint32_t id) {
+    if (id != 0) {
+        m_sounds.push_back({.id = id, .at = std::nullopt, .keeper = true});
+    }
+}
+
 void World::sayKeeper(std::uint32_t number, int line) {
     const auto* house = m_maps->houses().find(number);
     if (m_soundRules && house != nullptr && line != 0) {
-        sound(rules::keeperLine(*m_soundRules, house->picture, line));
+        keeperSound(rules::keeperLine(*m_soundRules, house->picture, line));
     }
 }
 
 void World::sayKeeper(std::string_view said) {
     const auto* house = m_house ? m_maps->houses().find(*m_house) : nullptr;
     if (m_soundRules && house != nullptr) {
-        sound(rules::keeperSays(*m_soundRules, house->picture, said));
+        keeperSound(rules::keeperSays(*m_soundRules, house->picture, said));
     }
 }
 

@@ -987,6 +987,8 @@ public:
         std::uint32_t id = 0;
         std::optional<Vec3> at;
         float pitch = 1.0f; // higher and faster above 1 (a shrunk monster's)
+        // A keeper's or a guard's words: they speak one at a time.
+        bool keeper = false;
     };
     // The sounds made since the last call.
     std::vector<Sound> takeSounds();
@@ -1438,6 +1440,7 @@ private:
     float m_answerIn = 0.0f;                            // seconds till the party answers a keeper, 0 none
     // The keeper's word as the party leaves the house, and its answer begun.
     void sayGoodbye();
+    void keeperSound(std::uint32_t id);
     void answerKeeper(float seconds);
     std::uint8_t m_pauses = 0; // the reasons of the pause (Pause) that hold
     rules::Exploration m_exploration;

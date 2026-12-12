@@ -223,6 +223,15 @@ bool Mixer::once(int key, const Wave& wave, float volume) {
     return true;
 }
 
+bool Mixer::say(int key, const Wave& wave, float volume) {
+    m_engine->reap();
+    const auto found = m_engine->loops.find(key);
+    if (wave && found != m_engine->loops.end() && found->second->wave == wave) {
+        return true;
+    }
+    return once(key, wave, volume);
+}
+
 void Mixer::stop(int key) {
     if (const auto found = m_engine->loops.find(key); found != m_engine->loops.end()) {
         m_engine->voices.erase(found->second);

@@ -97,6 +97,25 @@ TEST_CASE("Mixer plays a sound once by its key till it ends, is stopped or anoth
     CHECK_FALSE(mixer->once(3, nullptr));
 }
 
+TEST_CASE("Mixer: a speaker goes on with what it says, and breaks off for something else") {
+    const auto mixer = Mixer::open(true);
+    REQUIRE(mixer != nullptr);
+    const auto line = silence(2205); // 0.1 s
+    const auto other = silence(4410);
+    CHECK(mixer->say(5, line));
+    mixer->update(0.06f);
+    CHECK(mixer->say(5, line)); // goes on, not begun anew
+    CHECK(mixer->playing() == 1);
+    mixer->update(0.06f);
+    CHECK(mixer->playing() == 0);
+    CHECK(mixer->say(5, line)); // ended: again
+    CHECK(mixer->say(5, other));
+    CHECK(mixer->playing() == 1);
+    CHECK(mixer->say(6, line)); // another speaker
+    CHECK(mixer->playing() == 2);
+    CHECK_FALSE(mixer->say(7, nullptr));
+}
+
 TEST_CASE("Mixer plays a sound higher in less time") {
     const auto tenth = silence(2205);
     for (const float pitch : {1.0f, 2.0f}) {

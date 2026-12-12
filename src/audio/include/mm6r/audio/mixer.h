@@ -54,6 +54,9 @@ public:
     // Plays `wave` once as the sound of `key`, flat (a video's): another
     // of the key stops, stop stops it. False if it cannot be read.
     bool once(int key, const Wave& wave, float volume = 1.0f);
+    // Says `wave` as the speaker of `key`, flat: the same one goes on if it
+    // still sounds, another is cut off. False if it cannot be read.
+    bool say(int key, const Wave& wave, float volume = 1.0f);
     // Stops the sound of `key`, if any.
     void stop(int key);
     // Where the listener is and which way it looks (z up).

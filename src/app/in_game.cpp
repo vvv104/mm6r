@@ -45,6 +45,10 @@ constexpr Vec2 kCreationMessageAt{170.0f, 140.0f};
 // The keys of the sounds the mixer plays over and over.
 constexpr int kFootstepsLoop = 0;
 constexpr int kFirstDoorLoop = 1000;
+// The speakers (the exe's channels): the keepers and guards one, each
+// character its own, down from the first.
+constexpr int kKeeperSpeaks = -10;
+constexpr int kFirstCharacterSpeaks = -11;
 constexpr int kFirstDecorationLoop = 100000;
 constexpr float kCreationMessageWidth = 300.0f;
 constexpr float kCreationInfoTop = 40.0f;
@@ -3226,7 +3230,16 @@ void InGame::sleepParty(bool asleep) {
     }
 }
 
-void InGame::speak(int voice, int number) {
+void InGame::saySound(int speaker, std::uint32_t id) {
+    if (m_soundBank == nullptr || m_mixer == nullptr) {
+        return;
+    }
+    if (const auto wave = m_soundBank->wave(id)) {
+        (void)m_mixer->say(speaker, wave);
+    }
+}
+
+void InGame::speak(std::size_t character, int voice, int number) {
     // One of the reaction's speech kinds in the voice, a portrait's (read
     // from the exe); a take the original's sounds lack stays silent.
     const auto* reaction = rules::reactionOf(m_portraits, number);
@@ -3238,8 +3251,9 @@ void InGame::speak(int voice, int number) {
     };
     const int kind = reaction->speech[pick(reaction->speech.size())];
     if (const int takes = rules::speechTakeCount(m_soundRules, kind, voice); takes > 0) {
-        playSound(rules::speechSound(m_soundRules, kind, voice,
-                                     static_cast<int>(pick(static_cast<std::size_t>(takes)))));
+        saySound(kFirstCharacterSpeaks - static_cast<int>(character),
+                 rules::speechSound(m_soundRules, kind, voice,
+                                    static_cast<int>(pick(static_cast<std::size_t>(takes)))));
     }
 }
 
@@ -3252,7 +3266,7 @@ void InGame::react(std::size_t character, int number) {
     const auto pick = [this](std::size_t count) {
         return std::uniform_int_distribution<std::size_t>(0, count - 1)(m_faceRandom);
     };
-    speak(characters[character].face, number);
+    speak(character, characters[character].face, number);
     if (!reaction->faces.empty()) {
         reactFace(character, reaction->faces[pick(reaction->faces.size())]);
     }
@@ -3384,7 +3398,11 @@ void InGame::playWorldSounds() {
         m_decorationLoops = std::move(sounding);
     }
     for (const auto& sound : m_world.takeSounds()) {
-        playSound(sound.id, sound.at, sound.pitch);
+        if (sound.keeper) {
+            saySound(kKeeperSpeaks, sound.id);
+        } else {
+            playSound(sound.id, sound.at, sound.pitch);
+        }
     }
 }
 
@@ -7828,8 +7846,7 @@ core::Result<void> InGame::update(float seconds) {
             playSound(rules::namedSound(m_soundRules, name));
         }
         for (const auto& [character, face] : m_creation->takeTurnedFaces()) {
-            (void)character;
-            speak(face, rules::reactionNamed(m_portraits, "newFace"));
+            speak(character, face, rules::reactionNamed(m_portraits, "newFace"));
         }
         return {};
     }
@@ -7914,8 +7931,9 @@ core::Result<void> InGame::update(float seconds) {
         m_world.yell();
         reactSelected(rules::reactionNamed(m_portraits, "yell"));
         if (const auto& characters = m_world.roster().characters; m_world.selected() < characters.size()) {
-            playSound(rules::namedSound(m_soundRules,
-                                        characters[m_world.selected()].sex == 0 ? "maleYell" : "femaleYell"));
+            saySound(kFirstCharacterSpeaks - static_cast<int>(m_world.selected()),
+                     rules::namedSound(m_soundRules,
+                                       characters[m_world.selected()].sex == 0 ? "maleYell" : "femaleYell"));
         }
     }
     // Town Portal: the party at the town's fountain, moved on its own map,
