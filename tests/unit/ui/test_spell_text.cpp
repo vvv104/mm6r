@@ -39,6 +39,15 @@ TEST_CASE("withOwnTexts gives a spell the texts of our own, whole or a part, and
     CHECK(withOwnTexts(spell, strings.value()).byMastery == spell.byMastery);
 }
 
+TEST_CASE("withOwnTexts makes the quotes straight and drops the spaces too many") {
+    const auto none = Strings::parse("{}", "test");
+    REQUIRE(none.ok());
+    mm6r::data::Spell spell;
+    spell.number = 1;
+    spell.description = " The \x93point\x94 of a  monster\x92s end.   Then  . ";
+    CHECK(withOwnTexts(spell, none.value()).description == "The \"point\" of a monster's end.  Then.");
+}
+
 TEST_CASE("data: every text of lang/en.json changes its spell of Spells.txt" *
           doctest::skip(!mm6r::test::hasData())) {
     const auto strings = Strings::load(MM6R_LANG_DIR "/en.json");
@@ -52,13 +61,16 @@ TEST_CASE("data: every text of lang/en.json changes its spell of Spells.txt" *
         "spells.txt");
     REQUIRE(table.ok());
     const auto spells = mm6r::data::SpellTable::parse(table.value());
+    const auto none = Strings::parse("{}", "test");
+    REQUIRE(none.ok());
     int changed = 0;
     for (const auto& spell : spells.spells()) {
         CAPTURE(spell.number);
         const auto own = withOwnTexts(spell, strings.value());
+        const auto theirs = withOwnTexts(spell, none.value());
         const std::array<std::string_view, 4> fields{"description", "normal", "expert", "master"};
-        const std::array before{spell.description, spell.byMastery[0], spell.byMastery[1],
-                                spell.byMastery[2]};
+        const std::array before{theirs.description, theirs.byMastery[0], theirs.byMastery[1],
+                                theirs.byMastery[2]};
         const std::array after{own.description, own.byMastery[0], own.byMastery[1], own.byMastery[2]};
         for (std::size_t i = 0; i < fields.size(); ++i) {
             const auto key = std::format("spells.{}.{}", spell.number, fields.at(i));
@@ -67,5 +79,5 @@ TEST_CASE("data: every text of lang/en.json changes its spell of Spells.txt" *
             changed += given ? 1 : 0;
         }
     }
-    CHECK(changed == 30);
+    CHECK(changed == 47);
 }
