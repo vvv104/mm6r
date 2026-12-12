@@ -159,6 +159,15 @@ Result<CombatRules> parseCombat(std::string_view json, std::string_view source,
         return makeError("nextTieBonus is a statistic key", where);
     }
     out.nextTieBonus = *tie;
+    if (const auto bands = entry->find("shotBands"); bands != entry->end()) {
+        try {
+            for (const auto& [band, percent] : bands->items()) {
+                out.shotBands[std::stoi(band)] = percent.get<int>();
+            }
+        } catch (const std::exception&) {
+            return makeError("shotBands gives each band its percent", where);
+        }
+    }
     if (const auto push = entry->find("push"); push != entry->end()) {
         try {
             out.push = {.speed = push->at("speed").get<float>(),
@@ -208,10 +217,13 @@ Result<CombatRules> parseCombat(std::string_view json, std::string_view source,
     return out;
 }
 
-bool hits(int armorClass, int attack, const CombatRules& rules, const Random& random, int bonus) {
+bool hits(int armorClass, int attack, const CombatRules& rules, const Random& random, int bonus, int band) {
     const int spread = std::max(1, armorClass + rules.hitSpread + (attack * rules.attackTimes));
     const auto roll = static_cast<int>(random(static_cast<std::size_t>(spread)));
-    return armorClass + rules.hitBase <= roll + bonus;
+    constexpr int kWhole = 100;
+    const auto harder = rules.shotBands.find(band);
+    const int percent = harder != rules.shotBands.end() ? harder->second : kWhole;
+    return (armorClass + rules.hitBase) * percent / kWhole <= roll + bonus;
 }
 
 bool spellHolds(int level, std::optional<int> resistance, const CombatRules& rules, const Random& random) {

@@ -157,9 +157,11 @@ float pace(const MonsterAct& act, float speed, const rules::MonsterActRules& rul
     return std::min(fast ? speed * 2.0f : speed, rules.fastest);
 }
 
-std::uint8_t angered(std::uint8_t hostility, float distance, const rules::MonsterActRules& rules) noexcept {
-    // The exe writes hostility 2 and 3 back unchanged (an obvious slip: it
-    // means to make them hostile, as it does 1).
+std::uint8_t angered(std::uint8_t hostility, float distance, const rules::MonsterActRules& rules,
+                     bool inTurns) noexcept {
+    if (inTurns && hostility != 1) {
+        return hostility;
+    }
     if (hostility > 0 && hostility < rules.anger.size() && distance < rules.anger[hostility]) {
         return rules.hostile;
     }

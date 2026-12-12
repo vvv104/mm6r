@@ -3998,7 +3998,8 @@ void InGame::attackMonster(std::optional<std::size_t> index, std::string_view na
                 const auto& shooter = m_world.roster().characters.at(selected);
                 return rules::arrowDamage(m_combat, m_maps->items(), shooter, random);
             },
-            m_combat, m_characterRules, m_movement, rules::weaponPowers(m_combat, striker, /*bow=*/true));
+            m_combat, m_characterRules, m_movement, rules::weaponPowers(m_combat, striker, /*bow=*/true),
+            effects.attack);
         striker.recovery = rules::shotRecovery(m_characterRules, m_combat, m_maps->items(), striker, effects);
     } else {
         striker.recovery =
@@ -4281,6 +4282,7 @@ bool InGame::castSpell(int spell, std::optional<std::size_t> target) {
         .partyRadius = m_casting.areaBursts.contains(spell) ? m_casting.burstPartyRadius : 0.0f,
         .harmKind = rules::spellHarmKind(m_casting, known->resistance),
         .hitSound = rules::spellSound(m_casting, m_shops.guilds, spell) + 1};
+    strike.handAttack = effects.attack;
     strike.undeadOnly = m_casting.undeadOnly.contains(spell);
     // A spell laid on the monster struck or on those seen, for its seconds
     // of game time a level (read from the exe).

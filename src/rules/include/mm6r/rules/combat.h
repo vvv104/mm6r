@@ -42,6 +42,10 @@ struct CombatRules {
     int hitBase = 0;
     int hitSpread = 0;
     int attackTimes = 0;
+    // A shot's band is the low byte of its distance to its target as it left
+    // (read from the exe): at those here the roll must reach that percent of
+    // the armor class + `hitBase`.
+    std::map<int, int> shotBands;
     // A resistance: up to `halvings` times the damage is halved, each while
     // random(resistance + `resistBase`) is at least `resistBase`; at
     // `immune` and over (and "Imm") nothing gets through.
@@ -143,9 +147,10 @@ struct CombatRules {
                                                     const CharacterRules& characters);
 
 // Whether a blow of `attack` hits a monster of `armorClass` (read from the
-// exe), with `bonus` added to the roll (a spell's missile's).
+// exe), with `bonus` added to the roll (a spell's missile's), a shot's
+// `band` of CombatRules::shotBands.
 [[nodiscard]] bool hits(int armorClass, int attack, const CombatRules& rules, const Random& random,
-                        int bonus = 0);
+                        int bonus = 0, int band = 0);
 
 // Whether a spell takes hold of a monster of `level` with `resistance`
 // (read from the exe, FUN_00421e90): never from `immune` on (nullopt is

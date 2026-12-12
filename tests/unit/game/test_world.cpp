@@ -4322,6 +4322,27 @@ TEST_CASE("World lets the party shoot arrows that fly at a monster far off and s
     CHECK(w.world.takeShotBlows().empty());
 }
 
+TEST_CASE("World: a shot's band is the low byte of the distance to its target, as the exe") {
+    const auto& rules = mm6Ruleset();
+    const auto shotAt = [&rules](std::int16_t x, bool target) {
+        WanderingWorld w({x, 0, 0}, 0);
+        w.world.placeParty({.position = {0.0f, 0.0f, 0.0f}});
+        // The arrow leaves as high as the point it is aimed at.
+        auto combat = rules.combat;
+        combat.arrowHeight = 0.0f;
+        combat.aimHeight = 0.0f;
+        w.world.shoot(
+            target ? std::optional<std::size_t>(0) : std::nullopt, Vec3(1.0f, 0.0f, 0.0f), 1, 7,
+            [](const mm6r::rules::Random&) { return 3; }, combat, rules.characters, kMovement, {}, 5);
+        const auto& strike = w.world.missiles().back().shot->strike;
+        return std::pair{strike.band, strike.attack};
+    };
+    CHECK(shotAt(1027, true) == std::pair{3, 7});
+    CHECK(shotAt(1226, true) == std::pair{202, 7});
+    CHECK(shotAt(1024, true) == std::pair{0, 5}); // of band 0 with the attack hand to hand
+    CHECK(shotAt(1024, false) == std::pair{0, 7});
+}
+
 TEST_CASE("World lets the party cast a missile that strikes a monster as a spell's does, as the exe") {
     const auto& rules = mm6Ruleset();
     WanderingWorld w({2000, 0, 0}, 0);

@@ -431,7 +431,7 @@
                                       {"word": "steal", "resist": "speed", "steals": true, "reaction": 40, "sound": 47},
                                       {"word": "age", "resist": "magic", "ages": 1, "reaction": 42, "sound": 226},
                                       {"word": "drainsp", "resist": "magic", "drained": true, "reaction": 41, "sound": 226}]}},
-  "combat": {"meleeReach": 407.2, "hitBase": 15, "hitSpread": 30, "attackTimes": 2,
+  "combat": {"meleeReach": 407.2, "hitBase": 15, "hitSpread": 30, "attackTimes": 2, "shotBands": {"2": 150, "3": 200},
              "resistBase": 30, "immune": 200, "halvings": 4,
              "recovery": {"club": 100, "staff": 100, "sword": 90, "dagger": 60, "axe": 100, "spear": 80, "bow": 100,
                           "mace": 80, "blaster": 30, "shield": 10, "leather": 10, "chain": 20, "plate": 30},

@@ -61,6 +61,12 @@ TEST_CASE("hits: a blow hits when the roll reaches the armor class and 15") {
         return std::size_t{0};
     });
     CHECK(asked == 50);
+    // A shot of band 2 needs 37 (25 and a half of it), of band 3 50.
+    CHECK_FALSE(mm6r::rules::hits(10, 20, rules, rollingEach({36}), 0, 2));
+    CHECK(mm6r::rules::hits(10, 20, rules, rollingEach({37}), 0, 2));
+    CHECK_FALSE(mm6r::rules::hits(10, 20, rules, rollingEach({49}), 0, 3));
+    CHECK(mm6r::rules::hits(10, 20, rules, rollingEach({50}), 0, 3));
+    CHECK(mm6r::rules::hits(10, 20, rules, rollingEach({25}), 0, 200));
 }
 
 TEST_CASE("resisted halves the damage while the rolls get past the resistance, at most four times") {

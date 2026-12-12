@@ -548,6 +548,11 @@ public:
         bool undeadOnly = false;
         // The weapon's powers (rules::weaponPowers), in their order.
         std::vector<rules::WeaponPower> powers;
+        // Of a shot at a target: its band (rules::CombatRules::shotBands, set
+        // as it leaves), and the attack hand to hand, which the exe rolls
+        // with for a shot of band 0.
+        int band = 0;
+        std::optional<int> handAttack;
     };
     // A shot of a character's (shoot, castMissile): whose, how it strikes
     // (rolled where it does) and the rules of its blow.
@@ -663,7 +668,7 @@ public:
     void shoot(std::optional<std::size_t> target, Vec3 ahead, int arrows, int attack,
                std::function<int(const rules::Random&)> damage, const rules::CombatRules& combat,
                const rules::CharacterRules& characters, const rules::Movement& movement,
-               std::vector<rules::WeaponPower> powers = {});
+               std::vector<rules::WeaponPower> powers = {}, std::optional<int> handAttack = std::nullopt);
     // The blows of the party's arrows and spells since the last call: whose, at which
     // monster, and what became of it.
     struct ShotBlow {

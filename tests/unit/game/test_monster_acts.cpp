@@ -191,6 +191,10 @@ TEST_CASE("angered makes a monster hostile when the party comes within the reach
     CHECK(angered(3, 3000.0f, rules) == 3);
     CHECK(angered(0, 10.0f, rules) == 0); // peaceful stays so
     CHECK(angered(4, 9000.0f, rules) == 4);
+    // In the turn-based mode 2 and 3 stay, as the exe.
+    CHECK(angered(1, 300.0f, rules, true) == 4);
+    CHECK(angered(2, 300.0f, rules, true) == 2);
+    CHECK(angered(3, 300.0f, rules, true) == 3);
 }
 
 TEST_CASE(

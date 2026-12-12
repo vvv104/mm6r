@@ -1738,7 +1738,8 @@ World::Blow World::blowAt(std::size_t index, std::size_t striker, const Strike& 
     act.woken = true;
     blow.rolled = true;
     blow.fullHitPoints = kind->hitPoints;
-    if (strike.rollsHit && !hits(kind->armorClass, strike.attack, combat, random, strike.hitBonus)) {
+    if (strike.rollsHit &&
+        !hits(kind->armorClass, strike.attack, combat, random, strike.hitBonus, strike.band)) {
         return blow;
     }
     blow.hit = true;
@@ -2012,10 +2013,24 @@ void World::launch(std::size_t index, MonsterState state, const rules::Movement&
     ++m_missileChanges;
 }
 
+namespace {
+
+// The band of a shot at a target `distance` away (read from the exe: the low
+// byte of the distance, so by chance).
+void setBand(World::Strike& strike, float distance) {
+    constexpr int kByte = 256;
+    strike.band = static_cast<int>(distance) % kByte;
+    if (strike.band == 0 && strike.handAttack) {
+        strike.attack = *strike.handAttack;
+    }
+}
+
+} // namespace
+
 void World::shoot(std::optional<std::size_t> target, Vec3 ahead, int arrows, int attack,
                   std::function<int(const rules::Random&)> damage, const rules::CombatRules& combat,
                   const rules::CharacterRules& characters, const rules::Movement& movement,
-                  std::vector<rules::WeaponPower> powers) {
+                  std::vector<rules::WeaponPower> powers, std::optional<int> handAttack) {
     const auto* desc = m_maps->objects().byId(combat.arrow);
     const auto* here = monstersHere();
     if (desc == nullptr || m_selected >= m_party.characters.size()) {
@@ -2023,7 +2038,8 @@ void World::shoot(std::optional<std::size_t> target, Vec3 ahead, int arrows, int
     }
     const Vec3 from = m_body.placement.position + Vec3(0.0f, 0.0f, combat.arrowHeight * movement.height);
     Vec3 way = ahead;
-    if (target && here != nullptr && *target < here->size() && !monsterGone(*target)) {
+    const bool aimed = target && here != nullptr && *target < here->size() && !monsterGone(*target);
+    if (aimed) {
         const auto& monster = (*here)[*target];
         way =
             placeOf(monster) + Vec3(0.0f, 0.0f, combat.aimHeight * static_cast<float>(monster.height)) - from;
@@ -2031,14 +2047,16 @@ void World::shoot(std::optional<std::size_t> target, Vec3 ahead, int arrows, int
     if (glm::length(way) <= 0.0f) {
         return;
     }
-    const auto shot = std::make_shared<const Shot>(
-        Shot{.shooter = m_selected,
-             .strike = {.attack = attack,
-                        .damage = [damage = std::move(damage)](const rules::Random& random,
-                                                               int) { return damage(random); },
-                        .powers = std::move(powers)},
-             .combat = combat,
-             .characters = &characters});
+    Strike strike{
+        .attack = attack,
+        .damage = [damage = std::move(damage)](const rules::Random& random, int) { return damage(random); },
+        .powers = std::move(powers),
+        .handAttack = handAttack};
+    if (aimed) {
+        setBand(strike, glm::length(way));
+    }
+    const auto shot = std::make_shared<const Shot>(Shot{
+        .shooter = m_selected, .strike = std::move(strike), .combat = combat, .characters = &characters});
     for (int i = 0; i < arrows; ++i) {
         m_missiles.push_back({.kind = combat.arrow,
                               .position = from + Vec3(0.0f, 0.0f, combat.arrowRise * static_cast<float>(i)),
@@ -2060,13 +2078,17 @@ bool World::castMissile(std::uint16_t object, std::optional<std::size_t> target,
     }
     const Vec3 from = m_body.placement.position + Vec3(0.0f, 0.0f, height * movement.height);
     Vec3 way = ahead;
-    if (target && here != nullptr && *target < here->size() && !monsterGone(*target)) {
+    const bool aimed = target && here != nullptr && *target < here->size() && !monsterGone(*target);
+    if (aimed) {
         const auto& monster = (*here)[*target];
         way =
             placeOf(monster) + Vec3(0.0f, 0.0f, combat.aimHeight * static_cast<float>(monster.height)) - from;
     }
     if (glm::length(way) <= 0.0f) {
         return false;
+    }
+    if (aimed) {
+        setBand(strike, glm::length(way));
     }
     m_missiles.push_back({.kind = object,
                           .position = from,
@@ -5636,7 +5658,7 @@ void World::moveInTurn(std::size_t index) {
     if (spellOn(index, "stone") || spellOn(index, "paralyze")) {
         return;
     }
-    monster.hostility = angered(monster.hostility, foe.distance, m_actRules);
+    monster.hostility = angered(monster.hostility, foe.distance, m_actRules, /*inTurns=*/true);
     std::optional<int> way;
     if (kind == nullptr) {
         way = standForTurns(act, 0, /*mayFidget=*/false, *m_turnRules, m_actRules, random)
@@ -5662,7 +5684,7 @@ void World::actInTurn(std::size_t index) {
     const auto* kind = kindOf(monster);
     const auto random = [this](std::size_t count) { return roll(count); };
     const auto foe = foeOf(index);
-    monster.hostility = angered(monster.hostility, foe.distance, m_actRules);
+    monster.hostility = angered(monster.hostility, foe.distance, m_actRules, /*inTurns=*/true);
     auto attack = Attack::First;
     bool ranged = false;
     std::int32_t strike = 0;

@@ -105,9 +105,10 @@ struct Shove {
 
 // A monster's hostility after the party has come `distance` near it (less
 // its radius), as the exe (rules.anger): a lower hostility becomes
-// rules.hostile within its reach.
+// rules.hostile within its reach; `inTurns`, in the turn-based mode, only 1
+// does, 2 and 3 stay (read from the exe).
 [[nodiscard]] std::uint8_t angered(std::uint8_t hostility, float distance,
-                                   const rules::MonsterActRules& rules) noexcept;
+                                   const rules::MonsterActRules& rules, bool inTurns = false) noexcept;
 
 // Whether a hostile monster in `act`, `distance` from the party less its
 // radius, acts at once rather than at the end of its action: as the exe,
