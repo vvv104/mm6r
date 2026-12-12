@@ -733,10 +733,8 @@ core::Result<std::unique_ptr<InGame>> InGame::start(const assets::AssetCatalog& 
         }
     }
     // The monsters of a map come by the rules as it is entered; those of a
-    // save's map (Given) stand there already.
-    if (opening != Opening::Given) {
-        game->setRules(rules);
-    }
+    // map a save has been on stand there already.
+    game->setRules(rules);
     if (opening == Opening::Fresh) {
         game->m_startMap = newGame.map;
         return game;
@@ -746,9 +744,6 @@ core::Result<std::unique_ptr<InGame>> InGame::start(const assets::AssetCatalog& 
     }
     if (auto shown = game->showMap(); !shown) {
         return shown.error();
-    }
-    if (opening == Opening::Given) {
-        game->setRules(rules);
     }
     return game;
 }

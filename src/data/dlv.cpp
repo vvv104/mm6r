@@ -233,6 +233,15 @@ std::vector<bool> dlvSeenOutlines(const std::array<std::byte, 883>& header) {
     return seen;
 }
 
+std::uint32_t mapMadeOn(std::span<const std::byte> header) {
+    constexpr std::size_t kDay = 4;
+    std::uint32_t day = 0;
+    for (std::size_t i = 0; i < sizeof(day) && kDay + i < header.size(); ++i) {
+        day |= std::to_integer<std::uint32_t>(header[kDay + i]) << (8U * i);
+    }
+    return day;
+}
+
 DdmExploration ddmExploration(const std::array<std::byte, 1944>& header) {
     constexpr std::size_t kFirst = 8;
     constexpr std::size_t kCells = kDdmExplorationCells * kDdmExplorationCells;

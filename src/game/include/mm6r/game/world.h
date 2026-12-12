@@ -1224,6 +1224,10 @@ private:
     // among those whose box it passes through.
     void boxFaces();
     void boxIndoorFaces(std::span<const std::size_t> faces);
+    // A map of a save not yet entered, its state `header` and `variables`:
+    // the day it was made and its event variables taken from them.
+    void takeSavedMap(const std::string& file, std::span<const std::byte> header,
+                      std::span<const std::byte> variables);
     // Whether the refill days of map `file` have passed since it was last made.
     [[nodiscard]] bool refillDue(const std::string& file) const;
     // The event waits with `prompt`, to go on from its record `next`.

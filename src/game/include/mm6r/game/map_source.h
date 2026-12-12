@@ -50,6 +50,13 @@ public:
     [[nodiscard]] virtual core::Result<data::IndoorMapFiles> indoor(std::string_view name) const = 0;
     [[nodiscard]] virtual core::Result<data::OutdoorMapFiles> outdoor(std::string_view name) const = 0;
     [[nodiscard]] virtual core::Result<MapScript> script(std::string_view name) const = 0;
+    // The maps in their initial state, whatever indoor and outdoor give.
+    [[nodiscard]] virtual core::Result<data::IndoorMapFiles> indoorAnew(std::string_view name) const {
+        return indoor(name);
+    }
+    [[nodiscard]] virtual core::Result<data::OutdoorMapFiles> outdoorAnew(std::string_view name) const {
+        return outdoor(name);
+    }
 
     // The terrain tiles (dtile.bin), for what the ground of an outdoor map is.
     [[nodiscard]] virtual const data::TileTable& tiles() const noexcept = 0;
@@ -151,6 +158,8 @@ public:
     [[nodiscard]] core::Result<data::IndoorMapFiles> indoor(std::string_view name) const override;
     [[nodiscard]] core::Result<data::OutdoorMapFiles> outdoor(std::string_view name) const override;
     [[nodiscard]] core::Result<MapScript> script(std::string_view name) const override;
+    [[nodiscard]] core::Result<data::IndoorMapFiles> indoorAnew(std::string_view name) const override;
+    [[nodiscard]] core::Result<data::OutdoorMapFiles> outdoorAnew(std::string_view name) const override;
     [[nodiscard]] const data::TileTable& tiles() const noexcept override { return m_tiles; }
     [[nodiscard]] const data::DecorationList& decorations() const noexcept override { return m_decorations; }
     [[nodiscard]] const data::HouseTable& houses() const noexcept override { return m_houses; }

@@ -134,6 +134,11 @@ struct DlvMap {
 inline constexpr std::size_t kDlvOutlineBits = 875 * 8;
 [[nodiscard]] std::vector<bool> dlvSeenOutlines(const std::array<std::byte, 883>& header);
 
+// The day (the first 1) a map was last made anew, as a save keeps it in the
+// header of the map's *.dlv or *.ddm: a u32 at byte 4, after how many times
+// it was (verified on saves of the original); 0 for one not visited.
+[[nodiscard]] std::uint32_t mapMadeOn(std::span<const std::byte> header);
+
 // The vertices of `geometry` as the map starts: the doors that start open
 // (state 2 in `state`) moved by direction x move length from their offsets
 // (open-questions.md); the stored positions where `state` is null.

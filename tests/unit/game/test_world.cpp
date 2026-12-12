@@ -93,6 +93,7 @@ public:
     std::vector<mm6r::data::OdmModel> models;                  // added to every land map
     std::vector<mm6r::data::BlvDecoration> outdoorDecorations; // likewise
     std::vector<mm6r::data::BlvSpawn> outdoorSpawns;           // likewise
+    mm6r::data::DdmMap savedLand;                              // the state of every land map in a save
     mutable std::vector<std::string> requests;
     mm6r::data::TileTable tileTable = mm6r::test::landAndWaterTiles();
 
@@ -151,6 +152,7 @@ public:
                 land.geometry.models = models;
                 land.geometry.decorations = outdoorDecorations;
                 land.geometry.spawns = outdoorSpawns;
+                land.state = savedLand;
                 if (shapeLand) {
                     shapeLand(land.geometry);
                 }
@@ -158,6 +160,13 @@ public:
             }
         }
         return mm6r::core::makeError("no such map", std::string(name));
+    }
+    [[nodiscard]] Result<mm6r::data::OutdoorMapFiles> outdoorAnew(std::string_view name) const override {
+        auto land = outdoor(name);
+        if (land) {
+            land.value().state = {};
+        }
+        return land;
     }
 
     // Scripts by map name; other maps have none.
@@ -998,6 +1007,30 @@ TEST_CASE("World makes the monsters of the spawn points when a map is made anew,
     world.wait(mm6r::game::GameClock::kMinutesPerDay);
     REQUIRE(world.enter("oute3.odm", {}).ok());
     CHECK(world.monsters().size() == 3);
+
+    // A map of a save the party has been on: its own monsters and variables,
+    // no more are made till its refill days have passed since the save's day.
+    maps.savedLand.header.at(0) = std::byte{1};
+    maps.savedLand.header.at(4) = std::byte{5};
+    maps.savedLand.eventVariables.at(3) = std::byte{7};
+    maps.savedLand.monsters.assign(1, first.front());
+    World again(maps, kTravel);
+    again.setMonsterSpawn(
+        {.rules = rules.value(),
+         .mapOf = [&row](std::string_view file) { return file == "oute3.odm" ? &row : nullptr; },
+         .kinds = &kinds,
+         .list = &list.value(),
+         .sectorOf = {}});
+    again.setRefillDays([](std::string_view) { return std::optional(7); });
+    again.wait(mm6r::game::GameClock::kMinutesPerDay * 5); // the sixth day
+    REQUIRE(again.enter("oute3.odm", {}).ok());
+    CHECK(again.monsters().size() == 1);
+    CHECK(again.mapVariables()[3] == 7);
+    REQUIRE(again.enter("outd3.odm", {}).ok());
+    again.wait(mm6r::game::GameClock::kMinutesPerDay * 6); // the twelfth
+    REQUIRE(again.enter("oute3.odm", {}).ok());
+    CHECK(again.monsters().size() == 3);
+    CHECK(again.mapVariables()[3] == 0);
 }
 
 TEST_CASE("World tells what a fountain did once its note is known") {

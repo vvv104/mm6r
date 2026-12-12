@@ -843,6 +843,12 @@ Result<void> World::load(std::string_view file, std::optional<Placement> placeme
     }
     if (lower.ends_with(".odm")) {
         auto map = m_maps->outdoor(name);
+        if (map) {
+            takeSavedMap(lower, map.value().state.header, map.value().state.eventVariables);
+            if (data::mapMadeOn(map.value().state.header) != 0 && refillDue(lower)) {
+                map = m_maps->outdoorAnew(name);
+            }
+        }
         if (!map) {
             return map.error();
         }
@@ -867,6 +873,12 @@ Result<void> World::load(std::string_view file, std::optional<Placement> placeme
         m_map = std::move(map).value();
     } else {
         auto map = m_maps->indoor(name);
+        if (map) {
+            takeSavedMap(lower, map.value().state.header, map.value().state.eventVariables);
+            if (data::mapMadeOn(map.value().state.header) != 0 && refillDue(lower)) {
+                map = m_maps->indoorAnew(name);
+            }
+        }
         if (!map) {
             return map.error();
         }
@@ -4779,12 +4791,24 @@ void World::run(const MapScript& script, std::uint16_t event, std::size_t first,
     (void)moveParty(*std::exchange(m_move, std::nullopt));
 }
 
+void World::takeSavedMap(const std::string& file, std::span<const std::byte> header,
+                         std::span<const std::byte> variables) {
+    const auto day = data::mapMadeOn(header);
+    if (day == 0 || m_refilledOn.contains(file)) {
+        return;
+    }
+    m_refilledOn[file] = day;
+    auto& kept = m_mapVariables[file];
+    std::ranges::transform(variables.first(std::min(variables.size(), kept.size())), kept.begin(),
+                           [](std::byte value) { return std::to_integer<std::uint8_t>(value); });
+}
+
 bool World::refillDue(const std::string& file) const {
     const auto today = m_clock.day() + 1;
     const auto refilled = m_refilledOn.find(file);
     const auto days = m_refillDays ? m_refillDays(file) : std::nullopt;
-    return refilled == m_refilledOn.end() ||
-           (days && *days > 0 && today - refilled->second >= static_cast<std::uint64_t>(*days));
+    return refilled == m_refilledOn.end() || (days && *days > 0 && today >= refilled->second &&
+                                              today - refilled->second >= static_cast<std::uint64_t>(*days));
 }
 
 void World::buildCollider() {

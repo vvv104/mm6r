@@ -396,6 +396,14 @@ Result<data::OutdoorMapFiles> LodMapSource::outdoor(std::string_view name) const
     return data::loadOutdoorMap(m_games, name, m_saved.get());
 }
 
+Result<data::IndoorMapFiles> LodMapSource::indoorAnew(std::string_view name) const {
+    return data::loadIndoorMap(m_games, name);
+}
+
+Result<data::OutdoorMapFiles> LodMapSource::outdoorAnew(std::string_view name) const {
+    return data::loadOutdoorMap(m_games, name);
+}
+
 Result<MapScript> LodMapSource::script(std::string_view name) const {
     MapScript script;
     const std::string events = std::string(name) + ".evt";
