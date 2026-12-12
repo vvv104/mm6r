@@ -126,6 +126,7 @@ add_executable(mm6r_tests
     unit/rules/test_rest.cpp
     unit/rules/test_combat.cpp
     unit/rules/test_monster_blows.cpp
+    unit/rules/test_monster_record.cpp
     unit/rules/test_monster_acts.cpp
     unit/rules/test_spawn.cpp
     unit/rules/test_treasure_gold.cpp

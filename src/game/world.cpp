@@ -1272,7 +1272,23 @@ std::size_t moveOf(std::string_view move) {
 } // namespace
 
 const data::MonsterKind* World::kindOf(const data::DlvMonster& monster) const {
-    return m_spawn && m_spawn->kinds != nullptr ? m_spawn->kinds->byNumber(monster.kind) : nullptr;
+    const auto* table =
+        m_spawn && m_spawn->kinds != nullptr ? m_spawn->kinds->byNumber(monster.kind) : nullptr;
+    // One that came at a spawn point has no record of the map's.
+    if (table == nullptr ||
+        std::to_integer<std::uint8_t>(monster.raw[rules::kMonsterRecordFrom]) != monster.kind) {
+        return table;
+    }
+    RecordBytes bytes{};
+    std::ranges::copy(std::span(monster.raw).subspan(rules::kMonsterRecordFrom, bytes.size()), bytes.begin());
+    auto known = m_recordKinds.find(bytes);
+    if (known == m_recordKinds.end()) {
+        known = m_recordKinds
+                    .emplace(bytes, rules::kindOfRecord(m_spawn->records, m_actRules.missiles.spellWords,
+                                                        monster.raw, *table))
+                    .first;
+    }
+    return &known->second;
 }
 
 bool World::deadHere(std::size_t index) const {

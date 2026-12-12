@@ -24,6 +24,7 @@
 #include "mm6r/rules/inventory.h"
 #include "mm6r/rules/item_generation.h"
 #include "mm6r/rules/monster_blows.h"
+#include "mm6r/rules/monster_record.h"
 #include "mm6r/rules/movement.h"
 #include "mm6r/rules/objects.h"
 #include "mm6r/rules/portraits.h"
@@ -424,8 +425,13 @@ public:
         const data::MonsterTable* kinds = nullptr;
         const data::MonsterList* list = nullptr;
         std::function<std::optional<std::size_t>(Vec3)> sectorOf;
+        // How the record of a monster the map itself placed is read.
+        rules::MonsterRecordRules records = {};
     };
-    void setMonsterSpawn(MonsterSpawn spawn) { m_spawn = std::move(spawn); }
+    void setMonsterSpawn(MonsterSpawn spawn) {
+        m_spawn = std::move(spawn);
+        m_recordKinds.clear();
+    }
     // How the monsters act (game/monster_acts.h): each step moves their
     // actions on as the exe moves those of monsters away from the party,
     // a new stand or fidget turning them to it; `length` is how long a
@@ -1537,7 +1543,12 @@ private:
     // The monsters near the party, as the exe picks them (monster_acts.h).
     [[nodiscard]] std::vector<std::size_t> monstersNear() const;
     // The kind of `monster` in MONSTERS.TXT; null without one.
+    // Its kind in MONSTERS.TXT, with what its own record on the map says of
+    // it (rules::kindOfRecord); nullptr if none.
     [[nodiscard]] const data::MonsterKind* kindOf(const data::DlvMonster& monster) const;
+    // The kinds read from records, by the bytes they were read from.
+    using RecordBytes = std::array<std::byte, rules::kMonsterRecordTo - rules::kMonsterRecordFrom>;
+    mutable std::map<RecordBytes, data::MonsterKind> m_recordKinds;
     // Whether monster `index` is gone from the map (taken by an event, removed).
     [[nodiscard]] bool monsterGone(std::size_t index) const;
     // Puts `hold` on monster `index` (in its slot, if it lasts as long as

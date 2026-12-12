@@ -178,12 +178,12 @@ the dragon towers use.
 - **Defensive:** condition immunities, Shielding, Recovery, Thievery (they wait for 3.1 and 3.4).
 - **Source:** data + exe. **Size:** medium.
 
-### 3.8 Boss stat blocks
+### 3.8 Boss stat blocks (done)
 
 The map's own monster record carries a full stat block (level, treasure, attacks, spell,
-resistances, full HP); mm6r takes only the name and HP and the rest from `MONSTERS.TXT` by kind.
-Examples: Snergle, Q (a "peasant" of level 100 with a strong spell, immune to magic), Lurch, the
-Lich King, the Sentinel of VARN. **Source:** data (map records). **Size:** small.
+resistances, full HP), and mm6r plays by it as the exe does. Examples: Snergle, Q (a "peasant" of
+level 100 with a strong spell, immune to magic), Lurch, the Lich King, the Sentinel of VARN.
+Experience, speed and recovery stay those of the kind, in the exe too.
 
 ### 3.9 Off-hand weapons
 
@@ -253,7 +253,7 @@ experience, water monsters, turn-based acts. Missiles and spell objects fly and 
 | Special attacks (column 16) | missing | parsed only | data + exe |
 | AI type: fleeing when hurt | missing | only Fear makes a monster flee | data + exe |
 | Target preference (column 15) | missing | parsed only | data + exe |
-| Bosses' stat blocks | differs | gap 3.8 | data |
+| Bosses' stat blocks | done | the map's record, `rules::kindOfRecord` | data |
 | Physically immune monsters | done | weapons do 0, their elemental extras hurt by their own resistance | own |
 | 52 monster families | partial | each lacks only its effect on the party | data |
 

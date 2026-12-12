@@ -36,6 +36,7 @@ mm6r_add_module(rules
         combat.cpp
         monster_blows.cpp
         monster_acts.cpp
+        monster_record.cpp
         spawn.cpp
         treasure_gold.cpp
         decorations.cpp

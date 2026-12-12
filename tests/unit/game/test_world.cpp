@@ -5321,6 +5321,63 @@ TEST_CASE(
     CHECK(woken < monsters.size() / 4);
 }
 
+TEST_CASE("World: a monster a map names plays by the numbers of its record, its experience its kind's" *
+          doctest::skip(!mm6r::test::hasData())) {
+    const auto maps = mm6r::game::LodMapSource::open(*mm6r::test::dataPath());
+    REQUIRE(maps.ok());
+    const auto catalog = mm6r::assets::AssetCatalog::open(*mm6r::test::dataPath());
+    REQUIRE(catalog.ok());
+    const auto& rules = mm6Ruleset();
+    World world(maps.value(), rules.travel);
+    world.setMonsterSpawn({.rules = rules.spawn,
+                           .mapOf = {},
+                           .kinds = &catalog.value().monsterKinds(),
+                           .list = &catalog.value().monsters(),
+                           .sectorOf = {},
+                           .records = rules.monsterRecord});
+    world.setMonsterActs(rules.monsterActs, [](std::uint16_t, mm6r::data::MonsterPose) { return 64; });
+    // The first monster a map names, beside its kind in MONSTERS.TXT.
+    const auto first = [&](const char* map) {
+        REQUIRE(world.enterAtStart(map).ok());
+        REQUIRE(!world.monsters().empty());
+        const auto* own = world.monsterKind(0);
+        const auto* kind = catalog.value().monsterKinds().byNumber(world.monsters()[0].kind);
+        REQUIRE(own != nullptr);
+        REQUIRE(kind != nullptr);
+        CHECK(own->experience == kind->experience);
+        CHECK(own->speed == kind->speed);
+        CHECK(own->recovery == kind->recovery);
+        CHECK(own->hitPoints == world.monsters()[0].hitPoints);
+        return std::pair(*own, *kind);
+    };
+    // A dwarf lord weaker than the others.
+    const auto [dwarf, lord] = first("d05.blv");
+    CHECK(dwarf.level < lord.level);
+    CHECK(dwarf.hitPoints < lord.hitPoints);
+    // A peasant of a hundred levels who mostly casts.
+    const auto [caster, peasant] = first("t8.blv");
+    CHECK(caster.level == 100);
+    CHECK(peasant.level < 10);
+    CHECK(!caster.spell.empty());
+    CHECK(caster.spellPercent > 50);
+    CHECK(peasant.spell.empty());
+    // The Reactor, whose record holds its kind's own numbers: read as the table.
+    const auto [reactor, row] = first("hive.blv");
+    CHECK(reactor.level == row.level);
+    CHECK(reactor.hitPoints == row.hitPoints);
+    CHECK(reactor.armorClass == row.armorClass);
+    CHECK(reactor.flies == row.flies);
+    CHECK(reactor.resistances == row.resistances);
+    CHECK(reactor.attack.type == row.attack.type);
+    CHECK(rules.monsterActs.missiles.first.contains(reactor.attack.missile));
+    CHECK(reactor.attack.damage.count == row.attack.damage.count);
+    CHECK(reactor.attack.damage.sides == row.attack.damage.sides);
+    CHECK(reactor.attack.damage.bonus == row.attack.damage.bonus);
+    CHECK(reactor.treasure.chance == row.treasure.chance);
+    CHECK(reactor.treasure.gold.count == row.treasure.gold.count);
+    CHECK(reactor.treasure.itemLevel == row.treasure.itemLevel);
+}
+
 TEST_CASE("World: in Goblinwatch the monsters going at the party pass through none of its faces" *
           doctest::skip(!mm6r::test::hasData())) {
     const auto maps = mm6r::game::LodMapSource::open(*mm6r::test::dataPath());

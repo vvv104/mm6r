@@ -159,7 +159,7 @@ public:
     // The people of the street, made of the map's peasants (rules/street.h).
     void setStreet(const rules::StreetRules& street);
     // How the monsters of a map made anew come at its spawn points.
-    void setSpawn(const rules::SpawnRules& spawn);
+    void setSpawn(const rules::SpawnRules& spawn, const rules::MonsterRecordRules& records);
     // How the monsters act (game/monster_acts.h).
     void setMonsterActs(const rules::MonsterActRules& acts);
     // How monsters' blows, shots and spells hurt the party.

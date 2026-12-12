@@ -369,7 +369,7 @@ int run(int argc, char** argv) {
             game.setTavern(rules.tavern);
             game.setHirelings(rules.hirelings);
             game.setStreet(rules.street);
-            game.setSpawn(rules.spawn);
+            game.setSpawn(rules.spawn, rules.monsterRecord);
             game.setMonsterActs(rules.monsterActs);
             game.setMonsterBlows(rules.monsterBlows);
             game.setTurns(rules.turns);

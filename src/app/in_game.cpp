@@ -2260,7 +2260,7 @@ bool InGame::inspectMonster(float seconds) {
                      .hitPoints = std::nullopt,
                      .health = monster.hitPoints,
                      .fullHealth = 0};
-    if (const auto* kind = m_catalog->monsterKinds().byNumber(monster.kind)) {
+    if (const auto* kind = m_world.monsterKind(sprite->sprite->monster)) {
         card.fullHealth = kind->hitPoints;
     }
     // Each pose as long as its animation.
@@ -5913,7 +5913,7 @@ void InGame::showHitMarks(float seconds) {
     m_view->setHitMarks(shown);
 }
 
-void InGame::setSpawn(const rules::SpawnRules& spawn) {
+void InGame::setSpawn(const rules::SpawnRules& spawn, const rules::MonsterRecordRules& records) {
     m_world.setMonsterSpawn(
         {.rules = spawn,
          .mapOf = [catalog = m_catalog](std::string_view file) { return catalog->mapStats().find(file); },
@@ -5922,7 +5922,8 @@ void InGame::setSpawn(const rules::SpawnRules& spawn) {
          .sectorOf = [this](Vec3 point) -> std::optional<std::size_t> {
              const auto* map = m_world.indoor();
              return map != nullptr ? render::findSector(map->geometry, point) : std::nullopt;
-         }});
+         },
+         .records = records});
 }
 
 void InGame::setStreet(const rules::StreetRules& street) {

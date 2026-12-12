@@ -142,6 +142,7 @@ Result<Ruleset> loadRuleset(const std::filesystem::path& dir, std::string_view p
                                read(parseMonsterCard, rules.monsterCard),
                                read(parseHitMarks, rules.hitMarks),
                                read(parseSpawnRules, rules.spawn),
+                               read(parseMonsterRecordRules, rules.monsterRecord),
                                read(parseMonsterActs, rules.monsterActs),
                                read(parseTurnRules, rules.turns),
                                read(parseSoundRules, rules.sounds),
