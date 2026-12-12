@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <iterator>
 #include <string_view>
 #include <utility>
 
@@ -193,6 +194,7 @@ std::unique_ptr<MapViewLoad> MapViewLoad::outdoor(const assets::AssetCatalog& ca
     });
     view->m_sprites = assets::buildOutdoorSprites(map.geometry, &map.state, catalog.decorations(),
                                                   catalog.monsters(), catalog.frames());
+    view->m_monsterCount = map.state.monsters.size();
     // None in the fog beyond the line the party crosses (they would show pale
     // against the sky).
     if (view->m_fog) {
@@ -240,6 +242,7 @@ std::unique_ptr<MapViewLoad> MapViewLoad::indoor(const assets::AssetCatalog& cat
     view->m_sprites = assets::buildIndoorSprites(
         geometry, &map.state, catalog.decorations(), catalog.monsters(), catalog.frames(),
         [&geometry](Vec3 point) { return findSector(geometry, point); });
+    view->m_monsterCount = map.state.monsters.size();
     view->m_lights = assets::indoorLights(geometry);
     view->m_drawList = view->m_sprites;
     const auto decorationLights = assets::spriteLights(view->m_sprites);
@@ -413,6 +416,20 @@ void MapView::setObjects(std::span<const assets::ObjectSprite> objects) {
     if (m_billboards) {
         m_billboards->preload(m_objects, m_catalog->frames());
     }
+}
+
+void MapView::addMonsters(std::span<const data::DlvMonster> monsters) {
+    if (monsters.size() <= m_monsterCount) {
+        return;
+    }
+    auto fresh = assets::buildMonsterSprites(m_indoor ? &*m_indoor : nullptr, monsters, m_catalog->monsters(),
+                                             m_catalog->frames(), m_monsterCount);
+    m_monsterCount = monsters.size();
+    if (m_billboards) {
+        m_billboards->preload(fresh, m_catalog->frames());
+    }
+    std::ranges::move(fresh, std::back_inserter(m_sprites));
+    makeDrawList();
 }
 
 void MapView::hideMonsters(const std::set<std::size_t>& gone) {

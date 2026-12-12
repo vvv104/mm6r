@@ -136,6 +136,8 @@ not listed.
 | W8 | Turning in the stepped mode | — | a fixed angle a frame | by the time passed | **Decided: own**: frame-rate fix (rule 2) |
 | W9 | Friction of an object on the ground | — | a factor once a frame, so a thrown item rolls farther on a slow machine | once each 1/30 second | **Decided: own**: frame-rate fix (rule 2) |
 | W10 | Time passing in the rest window | — | 6 game minutes each drawn frame, faster on a faster machine | 6 game minutes a frame at 30 frames a second | **Decided: own**: frame-rate fix (rule 2) |
+| W11 | Arrows of a map's trap (Shadow Guild) | the script casts Flame Arrow and Magic Arrow | sends Cold Beam in place of Flame, Magic and Spirit Arrow: its missile and its cold harm | as the exe | **Decided: exe** (the user's decision) |
+| W12 | Wizard Eye cast by a script (Goblinwatch, at most once an hour) | Wizard Eye of level 15 on the party | a script's Wizard Eye does nothing | as the exe | **Decided: exe** (the user's decision) |
 
 ## 8. Checked and not deviations
 

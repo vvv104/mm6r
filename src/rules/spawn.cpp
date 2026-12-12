@@ -57,7 +57,7 @@ Result<SpawnRules> parseSpawnRules(std::string_view json, std::string_view sourc
 }
 
 std::vector<std::string> spawnNames(const SpawnRules& rules, const data::MapStats::Map& map, int index,
-                                    const Random& random) {
+                                    const Random& random, int many) {
     const int monsters = static_cast<int>(map.monsters.size());
     if (index < 1) {
         return {};
@@ -68,14 +68,17 @@ std::vector<std::string> spawnNames(const SpawnRules& rules, const data::MapStat
         if (letter >= rules.letters.size()) {
             return {};
         }
-        return {map.monsters.at(static_cast<std::size_t>(fixed % monsters)).picture + rules.letters[letter]};
+        return std::vector<std::string>(static_cast<std::size_t>(std::max(many, 1)),
+                                        map.monsters.at(static_cast<std::size_t>(fixed % monsters)).picture +
+                                            rules.letters[letter]);
     }
     if (index > monsters) {
         return {};
     }
     const auto& monster = map.monsters.at(static_cast<std::size_t>(index - 1));
     const int spread = std::max(monster.most - monster.least, 0) + 1;
-    const int count = monster.least + static_cast<int>(random(static_cast<std::size_t>(spread)));
+    const int count =
+        many > 0 ? many : monster.least + static_cast<int>(random(static_cast<std::size_t>(spread)));
     const int difficulty = std::min(monster.difficulty, static_cast<int>(rules.variants.size()));
     std::vector<std::string> names;
     for (int i = 0; i < count; ++i) {

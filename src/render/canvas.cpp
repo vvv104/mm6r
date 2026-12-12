@@ -232,6 +232,10 @@ void Canvas::fill(Vec2 position, Vec2 size, u32 rgba) {
     draw(m_state->white, quad, rgba);
 }
 
+void Canvas::fill(std::span<const Quad> quads, u32 rgba) {
+    draw(m_state->white, quads, rgba);
+}
+
 void Canvas::gem(const Gem& gem, const Quad& quad) {
     const bgfx::TextureHandle world = sceneTexture();
     if (gem.faces.empty() || gem.faces.size() > kMaxGemFaces || !bgfx::isValid(world) ||

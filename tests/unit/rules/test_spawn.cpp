@@ -64,6 +64,14 @@ TEST_CASE("spawnNames makes a rolled group of the point's monster, each its own 
     CHECK(names == std::vector<std::string>{"ImpA", "ImpB", "ImpC"});
 }
 
+TEST_CASE("spawnNames makes as many as a script summons, of a group or of one variant") {
+    CHECK(spawnNames(rules(), map(), 1, rolls({69, 70, 90}), 3).size() == 3);
+    const auto fixed = spawnNames(rules(), map(), rules().fixedFrom, rolls({}), 5);
+    REQUIRE(fixed.size() == 5);
+    CHECK(std::ranges::all_of(fixed, [&](const auto& name) { return name == fixed.front(); }));
+    CHECK(spawnNames(rules(), map(), rules().fixedFrom, rolls({})).size() == 1);
+}
+
 TEST_CASE("spawnNames takes the last row above the most difficulty, the name as it is at 0") {
     // Difficulty 5 is that of 4: 29 below 30 (A).
     CHECK(spawnNames(rules(), map(), 2, rolls({0, 29})) == std::vector<std::string>{"WispA"});

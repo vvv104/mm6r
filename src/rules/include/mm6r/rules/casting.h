@@ -326,6 +326,18 @@ struct CastingRules {
     // The spells that take every spell off the monsters seen it takes hold
     // of (read from the exe: Dispel Magic).
     std::set<int> dispels;
+    // The spells the maps' scripts cast (read from the exe): `swaps` the
+    // spell cast in place of another (the arrows' as Cold Beam), those that
+    // fly (`flying`) or are laid on every character (`laid`); showers fall
+    // outdoors, and what curses (MonsterBlowRules::spellLays) does so within
+    // `curseReach` of where it is cast. Any other does nothing.
+    struct Scripts {
+        std::map<int, int> swaps;
+        std::set<int> flying;
+        std::set<int> laid;
+        float curseReach = 0.0f;
+    };
+    Scripts scripts;
     // The spells that raise the nearest dead monster seen (read from the
     // exe: Reanimate) whole, if `perLevel` hit points a level by mastery are
     // enough for its kind's (else it stays dead), as hostile as its kind,

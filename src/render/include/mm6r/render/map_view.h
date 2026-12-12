@@ -78,6 +78,9 @@ public:
     // The objects lying on the map (the items on the ground) from now on,
     // drawn with its decorations and monsters.
     void setObjects(std::span<const assets::ObjectSprite> objects);
+    // The monsters of the map's state now: those that came since the map was
+    // loaded (an ambush) are drawn with the others.
+    void addMonsters(std::span<const data::DlvMonster> monsters);
     // The monsters gone from the map (their indices in its state) are not drawn.
     void hideMonsters(const std::set<std::size_t>& gone);
     // How each monster of the map looks now, by its index in the map's state:
@@ -185,6 +188,7 @@ private:
     std::vector<assets::SpritePlacement> m_objects;  // items on the ground
     std::vector<assets::SpritePlacement> m_marks;    // of hits
     std::vector<assets::SpritePlacement> m_drawList; // all, in this order, for the billboards
+    std::size_t m_monsterCount = 0;                  // of the map's state, as known
     std::set<std::size_t> m_goneMonsters;
     std::set<std::size_t> m_goneDecorations;
     void makeDrawList();

@@ -874,6 +874,8 @@ private:
     // The monsters' spells that fly nothing: Meteor Shower, Dispel Magic,
     // Mass Curse (read from the exe).
     void takeMonsterCasts();
+    // The spells of the map's scripts cast, and those that reached the party.
+    void takeScriptCasts();
     // `special` of a monster tried on `character`, with its sound and the
     // character's reaction if it lands.
     void trySpecial(std::size_t character, const rules::MonsterBlowRules::Special& special,
@@ -901,6 +903,8 @@ private:
     std::optional<Darkness> m_darkness;
     void darkenOn(float seconds);
     void drawDarkness(IVec2 viewport);
+    // The snow over the view of the world (SetSnow).
+    void drawSnow(IVec2 viewport);
     // Moves a quake on by `seconds`: it strikes as its time is out.
     void shakeOn(float seconds);
     std::vector<int> m_learnForChecks;                 // --learn: taught to every party made

@@ -62,6 +62,13 @@ std::vector<SpritePlacement> buildIndoorSprites(const data::BlvMap& map, const d
                                                 const data::SpriteFrameTable& frames,
                                                 const SectorLookup& sectorOf);
 
+// The monsters of a map's state from the `first` on, as those two place them:
+// those that came since it was loaded. `map` is null outdoors.
+std::vector<SpritePlacement> buildMonsterSprites(const data::BlvMap* map,
+                                                 std::span<const data::DlvMonster> monsters,
+                                                 const data::MonsterList& monsterKinds,
+                                                 const data::SpriteFrameTable& frames, std::size_t first);
+
 // Lights of the sprites that give light: at full brightness, at their
 // placement, in their sector.
 [[nodiscard]] std::vector<PointLight> spriteLights(std::span<const SpritePlacement> sprites);

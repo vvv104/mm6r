@@ -3868,6 +3868,92 @@ TEST_CASE("World tells of a monster's spell that flies nothing, with its sound, 
     CHECK(w.world.takeMonsterCasts().empty());
 }
 
+TEST_CASE("World runs a script's SummonMonsters, CastSpell, SummonObject and SetSnow, as the exe") {
+    using mm6r::data::EvtOp;
+    std::vector<std::byte> bytes;
+    // 3 of the map's first monster, variant A, at 1000, 0, 0.
+    addRecord(bytes, 10, 0, EvtOp::SummonMonsters, {1, 1, 3, 0xE8, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0});
+    // Fireball at Expert of level 5, from 1000, 0, 100 at the party.
+    addRecord(bytes, 11, 0, EvtOp::CastSpell,
+              {6, 1, 5, 0xE8, 3, 0, 0, 0, 0, 0, 0, 100, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0});
+    // 4 of object 520 at a speed of 500, each its own way; then 2 straight up; then no such object.
+    addRecord(bytes, 12, 0, EvtOp::SummonObject,
+              {8, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 0, 0, 0xF4, 1, 0, 0, 4, 1});
+    addRecord(bytes, 13, 0, EvtOp::SummonObject,
+              {8, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 0, 0, 0xF4, 1, 0, 0, 2, 0});
+    addRecord(bytes, 14, 0, EvtOp::SummonObject,
+              {36, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 0, 0, 0xF4, 1, 0, 0, 2, 0});
+    addRecord(bytes, 15, 0, EvtOp::SetSnow, {0, 1});
+    addRecord(bytes, 16, 0, EvtOp::SetSnow, {1, 0}); // a kind the exe does not read
+    addRecord(bytes, 17, 0, EvtOp::SetSnow, {0, 0});
+    WanderingWorld w({3000, 0, 0}, 0);
+    w.maps.scripts.emplace_back(
+        "oute3", mm6r::game::MapScript{.events = mm6r::data::EvtScript::parse(bytes, "oute3.evt").value(),
+                                       .strings = {}});
+    REQUIRE(w.world.enter("oute3.odm", {}).ok());
+    w.world.setMonsterBlows(mm6Ruleset().monsterBlows);
+    const auto before = w.world.monsters().size();
+
+    w.world.runEvent(10);
+    REQUIRE(w.world.monsters().size() == before + 3);
+    CHECK(placeOf(w.world.monsters()[before]).x == doctest::Approx(1000.0f));
+    CHECK(w.world.monsters()[before].yaw == 1024); // facing the party
+    REQUIRE(w.world.step({}, kMovement, 1.0f / 128.0f).ok());
+
+    w.world.runEvent(11);
+    const auto casts = w.world.takeScriptCasts();
+    REQUIRE(casts.size() == 1);
+    CHECK(casts[0].spell.spell == 6);
+    CHECK(casts[0].spell.level == 5);
+    CHECK(casts[0].spell.mastery == 2);
+    CHECK(casts[0].from == Vec3(1000.0f, 0.0f, 100.0f));
+    CHECK_FALSE(casts[0].to);
+    CHECK_FALSE(w.world.castFrom(casts[0], 1234, 1, 0.0f, 160.0f));
+    REQUIRE(w.world.castFrom(casts[0], 520, 1, 0.0f, 160.0f));
+    std::vector<World::ScriptBlow> blows;
+    for (int i = 0; i < 128 && blows.empty(); ++i) {
+        REQUIRE(w.world.step({}, kMovement, 1.0f / 128.0f).ok());
+        blows = w.world.takeScriptBlows();
+    }
+    REQUIRE(blows.size() == 1);
+    CHECK(blows[0].spell.spell == 6);
+    CHECK(blows[0].spell.level == 5);
+    CHECK(w.world.takeMonsterBlows().empty());
+    // A fan of three, and a shower over the place.
+    const auto flying = [&w] {
+        return std::ranges::count_if(w.world.missiles(), [](const auto& one) { return !one.burst; });
+    };
+    REQUIRE(w.world.castFrom(casts[0], 520, 3, 1.0f, 160.0f));
+    CHECK(flying() == 3);
+    REQUIRE(w.world.rainFrom(casts[0], 520, {.count = 4, .rise = 900.0f, .riseRoll = 100, .spread = 50}));
+    CHECK(flying() == 7);
+
+    REQUIRE(w.world.enter("oute3.odm", {}).ok());
+    w.world.runEvent(12);
+    REQUIRE(w.world.missiles().size() == 4);
+    for (const auto& one : w.world.missiles()) {
+        CHECK(glm::length(one.velocity) == doctest::Approx(500.0f));
+        CHECK(one.velocity.z >= 500.0f * 0.7f);
+        CHECK_FALSE(one.script);
+    }
+    w.world.runEvent(13);
+    REQUIRE(w.world.missiles().size() == 6);
+    CHECK(w.world.missiles()[5].velocity.z == doctest::Approx(500.0f));
+    w.world.runEvent(14);
+    CHECK(w.world.missiles().size() == 6);
+
+    CHECK_FALSE(w.world.snows());
+    w.world.runEvent(15);
+    CHECK(w.world.snows());
+    w.world.runEvent(16);
+    CHECK(w.world.snows());
+    w.world.runEvent(17);
+    CHECK_FALSE(w.world.snows());
+    w.world.runEvent(15);
+    REQUIRE(w.world.enter("oute3.odm", {}).ok());
+    CHECK_FALSE(w.world.snows()); // till the map is left
+}
+
 TEST_CASE("World lets no monster's blow reach the party without the rules of blows") {
     WanderingWorld w({300, 0, 0}, 4);
     for (int i = 0; i < 10 * 128; ++i) {

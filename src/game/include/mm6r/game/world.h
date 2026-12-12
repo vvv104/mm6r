@@ -463,6 +463,29 @@ public:
         int spell = 0;
     };
     [[nodiscard]] std::vector<MonsterCast> takeMonsterCasts() { return std::exchange(m_monsterCasts, {}); }
+    // A spell the map's script casts (CastSpell; read from the exe): its
+    // number, the level and mastery (1 Normal to 3 Master) it names.
+    struct ScriptSpell {
+        int spell = 0;
+        int level = 0;
+        int mastery = 1;
+    };
+    // The spells the scripts cast since the last call: from where, and at
+    // where (nullopt: the party).
+    struct ScriptCast {
+        ScriptSpell spell;
+        Vec3 from{0.0f};
+        std::optional<Vec3> to;
+    };
+    [[nodiscard]] std::vector<ScriptCast> takeScriptCasts() { return std::exchange(m_scriptCasts, {}); }
+    // Those of them that reached the party: one character, or every one.
+    struct ScriptBlow {
+        ScriptSpell spell;
+        bool everyone = false;
+    };
+    [[nodiscard]] std::vector<ScriptBlow> takeScriptBlows() { return std::exchange(m_scriptBlows, {}); }
+    // Whether it snows (SetSnow; till the map is left).
+    [[nodiscard]] bool snows() const noexcept { return m_snows; }
     // The sound of each spell as a monster casts it, the next one where it
     // strikes (read from the exe); none, and they are silent.
     void setSpellSound(std::function<std::uint32_t(int spell)> soundOf) { m_spellSound = std::move(soundOf); }
@@ -598,6 +621,9 @@ public:
         std::optional<std::size_t> monster;
         rules::MonsterAttack attack = rules::MonsterAttack::First;
         std::uint32_t hitSound = 0; // of a monster's spell, where it strikes
+        // A spell of the map's script: it strikes the party as a monster's
+        // does. One of neither harms no one (SummonObject).
+        std::optional<ScriptSpell> script;
     };
     [[nodiscard]] std::span<const Missile> missiles() const noexcept { return m_missiles; }
     // What Wizard Eye marks on the map (read from the exe, FUN_00437220):
@@ -740,6 +766,11 @@ public:
     // (read from the exe: a monster's Meteor Shower), as castShower() onto a
     // target; each is the monster's missile of its spell.
     bool rainOnParty(std::size_t monster, std::uint16_t object, const Shower& shower);
+    // `object` of the script's `cast` flying from its place at its target (the
+    // party's eyes, `eyeHeight` up), `count` of them in a fan of `arc`
+    // radians, or falling there as `shower`, with the spell's sound.
+    bool castFrom(const ScriptCast& cast, std::uint16_t object, int count, float arc, float eyeHeight);
+    bool rainFrom(const ScriptCast& cast, std::uint16_t object, const Shower& shower);
     // The monsters standing (not dying nor dead) within `radius` of the
     // party (read from the exe, FUN_0045c0d0: Ring of Fire's).
     [[nodiscard]] std::vector<std::size_t> monstersWithin(float radius) const;
@@ -1440,6 +1471,9 @@ private:
     std::optional<rules::MonsterBlowRules> m_blowRules;
     std::vector<MonsterBlow> m_monsterBlows;
     std::vector<MonsterCast> m_monsterCasts;
+    std::vector<ScriptCast> m_scriptCasts;
+    std::vector<ScriptBlow> m_scriptBlows;
+    bool m_snows = false;
     std::function<std::uint32_t(int)> m_spellSound;
     std::vector<PartyBurst> m_partyBursts;
     std::vector<double> m_recoveryTicks; // by character, a part of a tick not yet taken off its recovery
@@ -1585,6 +1619,15 @@ private:
     static constexpr float kEyeLift = 50.0f;
     // The monsters the spawn points of the current map make.
     void spawnMonsters(const data::MapStats::Map& row);
+    // Monsters of `names` (rules::spawnNames) at `center`, the first on it,
+    // the rest on the ring around it.
+    void spawnAt(const std::vector<std::string>& names, Vec3 center);
+    // SummonMonsters and SummonObject of a script (read from the exe):
+    // `count` of the monster of `index` (as a spawn point's) at `center`,
+    // facing the party; objects sent up at `speed`, or (`scattered`) each its
+    // own way, 45 degrees up or more; one an item lies as, the item itself.
+    void summonMonsters(int index, int count, Vec3 center);
+    void summonObjects(std::uint32_t object, Vec3 from, float speed, int count, bool scattered);
     [[nodiscard]] std::vector<data::DlvMonster>* monstersHere();
     [[nodiscard]] const std::vector<data::DlvMonster>* monstersHere() const;
     [[nodiscard]] static data::House wayOut() {

@@ -39,6 +39,7 @@ public:
     void draw(const Texture& texture, std::span<const Quad> quads, u32 rgba = 0xFFFFFFFF);
     // Fills a rectangle with `rgba`.
     void fill(Vec2 position, Vec2 size, u32 rgba);
+    void fill(std::span<const Quad> quads, u32 rgba);
     // A cut stone: a convex solid, the faces it is cut to (xyz an outward
     // normal, w the offset along it; x right, y down, z towards the viewer),
     // `extent` units across the rectangle it is drawn in, centred on it; of

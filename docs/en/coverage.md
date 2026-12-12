@@ -58,7 +58,7 @@ Notes on the counts:
 - Nearly all 64 partial rows of the monsters area are monster families that lack only their
   effect on the party (gap 3.1).
 - Almost every partial or missing row of the world, scripts and walkthrough areas comes from the
-  four unhandled script commands (gap 3.3) or from the endgame chain (gap 3.2).
+  four script commands done since (3.3) or from the endgame chain (gap 3.2).
 
 ## 3. The big gaps
 
@@ -110,37 +110,11 @@ Ranked by how much of the game each one unlocks.
 - **Source:** exe (1, 2, 4, 5, 6, 7) and data (3: `2DEvents.txt`).
 - **Size:** medium; six small exe hooks plus the ending screens.
 
-### 3.3 Four map-script commands
+### 3.3 Four map-script commands (done)
 
-The exe runs every script command; mm6r runs all but **SummonMonsters (19), CastSpell (21),
-SummonObject (34) and SetSnow (10)**. Commands 20, 27 and 28 do nothing in the exe either, so
-skipping them is correct. In reachable maps **120 events in 35 maps** use the four commands:
-
-| Command | Events / steps | What it does in the original |
-| --- | --- | --- |
-| SummonMonsters | 46 / 272 | spawns a map monster (MapStats slot 1–3, variant or rolled group, count) at a point, by the map-load spawn rules |
-| CastSpell | 60 / 127 | casts a spell from a point at a point or at the party: projectiles, fans, falling showers, party buffs (Bless, Meditation, Precision, Day of the Gods), Mass Curse; other spells do nothing |
-| SummonObject | 12 / 45 | launches objects of `dobjlist.bin` (fireballs, flares, rock blasts, starbursts, an explosion, a sword); they have no owner and **deal no damage** |
-| SetSnow | 2 / 2 | turns on the outdoor snowfall (only kind 0 is read) |
-
-Also missing: the script compare of variable 222, **Flying** (always false in mm6r), which only
-the dragon towers use.
-
-- **Unlocks:** the six **dragon towers** shooting at a flying party; the **volcano eruption** from
-  the buoy of New Sorpigal; the **bridge goblins** and the cauldron ambush there; the wells of Free
-  Haven, Frozen Highlands and Kriegspire; the **Temple of Baa gong** (100 monsters) and its key
-  doors; every chest, lever and floor ambush (Goblinwatch, Silver Helm Outpost, Corlagon's Estate,
-  Snergle's mines and caverns, Dragoons' Keep, Lair of the Wolf, Castle Kriegspire, Castle
-  Darkmoor); every spell trap (Darkmoor, Shadow Guild and its hideout, Superior Temple, Control
-  Center, sewer gas, Tomb of Ethric, Agar's Laboratory, Temple of the Snake); the lava of Gharik's
-  Forge; Day of the Gods from the white cube of the New World Computing room and from the Fire
-  Lord's floor; the Monolith's Mass Curse; the snow of the Frozen Highlands.
-- **Source:** script; the exe for the details.
-- **Size:** medium. SummonMonsters reuses the map-load spawning; CastSpell reuses the M8 spell
-  objects but needs spell damage to the party (the non-monster path: the spell's own formula and
-  kind, no hit roll), so it comes with or after 3.1.
-- `08-gameplay-systems.md` says SetSnow only sets a footstep flag; the exe draws snow. That line
-  needs fixing when SetSnow is done.
+SummonMonsters, CastSpell, SummonObject and SetSnow run as in the exe (08), and so does the compare
+of variable 222, Flying, of the dragon towers: 120 events in 35 maps. The object of an unknown kind
+(36) of the New World Computing room is not made.
 
 ### 3.4 Chest traps, Disarm Traps, Perception (done)
 
@@ -281,17 +255,16 @@ items, the Temple of the Moon altars, the Tomb of VARN, the Hive's flushing.
 
 | Item | Status | What is missing / how it differs | Source |
 | --- | --- | --- | --- |
-| Spell traps, ambushes, launched objects in 22 dungeons | partial | gap 3.3 | script |
+| Spell traps, ambushes, launched objects in 22 dungeons | done | 08; two spells as the exe, deviations W11, W12 | script |
 | Chest traps | done | 08; reach by the user's rule (deviations C9) | data + exe |
 | Monthly shrine reset, the Seer's text | partial | gap 3.10 | exe |
 | Food on journeys | missing | already an open point in 08 | exe |
 
 ### 4.6 Map scripts
 
-Every command but the four of gap 3.3 runs (including CheckSkill). What the four commands do in
-each map:
+Every command runs (including CheckSkill). What the four commands of 3.3, done last, do in each map:
 
-| Map | Events (trigger) | Missing in the game |
+| Map | Events (trigger) | What it brings |
 | --- | --- | --- |
 | New Sorpigal | buoy; bridge plate; cauldron; tower timer | volcano eruption; 4 goblins; 40-monster ambush; dragon tower |
 | Blackshire, Frozen Highlands, Free Haven, Silver Cove, Misty Islands | tower timers | the other five dragon towers |
@@ -336,7 +309,7 @@ Kriegspire's Guardian and Curator, the Tomb of VARN codes, most secondary quests
 | "Add Hour 900" (Lair of the Wolf, the Pearl) | partial | ignored by mm6r; what the exe does is unknown | script + exe |
 | Snergle's axe | partial | to check whether Snergle exists only through a summon behind his door | script |
 | Item compare inside a "for each character" loop | partial | mm6r checks the whole party; the exe may check per character (not verified) | script + exe |
-| Dungeon traps and ambushes along the walkthrough | partial | gap 3.3 | script |
+| Dungeon traps and ambushes along the walkthrough | done | 08 | script |
 
 ## 5. Decisions needed
 
@@ -345,7 +318,7 @@ None is open: what was decided is in `deviations.md`.
 Unknowns still to read in the exe (candidates for `open-questions.md`): the house-exit rules
 (restriction, denial text); how the party gets from the King's Library to Archibald; what runs
 Nicolai's escape; where the monthly shrine bit is cleared; "Add Hour 900"; the object kind 36
-summoned in the New World Computing room; the tail of SummonMonsters (facing, state); weapon blows
+summoned in the New World Computing room; weapon blows
 against monster resistances; the ending's messages and score; when temporary potion bonuses end.
 
 ## 6. Guides

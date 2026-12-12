@@ -116,6 +116,14 @@ std::string withValue(std::string_view text, std::string_view value) {
     return out;
 }
 
+// A place of a record: three i32 from its argument byte `offset`.
+Vec3 vec3At(const data::EvtStep& step, std::size_t offset) {
+    const auto at = [&](std::size_t i) {
+        return static_cast<float>(static_cast<std::int32_t>(uint32At(step, offset + (4 * i))));
+    };
+    return {at(0), at(1), at(2)};
+}
+
 // The name a record ends with, from its argument byte `first`.
 std::string nameAt(const data::EvtStep& step, std::size_t first) {
     std::string name;
@@ -217,6 +225,44 @@ public:
                                                       ? std::nullopt
                                                       : std::optional(Vec3(static_cast<float>(x),
                                                                            static_cast<float>(y), party.z)));
+            }
+            break;
+        case data::EvtOp::SetSnow:
+            // u8 the kind (only 0 is read), u8 whether (read from the exe).
+            if (step.args.size() == 2 && step.args[0] == std::byte{0}) {
+                m_world->m_snows = step.args[1] != std::byte{0};
+            }
+            break;
+        case data::EvtOp::SummonMonsters:
+            // u8 the map's monster (1 to 3), u8 its variant (0 a group as it
+            // rolls), u8 how many, i32 x, y, z (read from the exe).
+            if (step.args.size() == 15) {
+                constexpr int kMonsters = 3;
+                m_world->summonMonsters(static_cast<int>(step.args[0]) +
+                                            (kMonsters * static_cast<int>(step.args[1])),
+                                        static_cast<int>(step.args[2]), vec3At(step, 3));
+            }
+            break;
+        case data::EvtOp::CastSpell:
+            // u8 the spell, u8 its mastery (0 Normal), u8 its level, i32 x, y,
+            // z from, i32 x, y, z at (0, 0, 0 the party; read from the exe).
+            if (step.args.size() == 27) {
+                const Vec3 to = vec3At(step, 15);
+                m_world->m_scriptCasts.push_back(
+                    {.spell = {.spell = static_cast<int>(step.args[0]),
+                               .level = static_cast<int>(step.args[2]),
+                               .mastery = std::clamp(static_cast<int>(step.args[1]) + 1, 1, 3)},
+                     .from = vec3At(step, 3),
+                     .to = to == Vec3(0.0f) ? std::nullopt : std::optional(to)});
+            }
+            break;
+        case data::EvtOp::SummonObject:
+            // u32 the object, i32 x, y, z, i32 its speed, u8 how many, u8
+            // whether each its own way (read from the exe).
+            if (step.args.size() == 22) {
+                m_world->summonObjects(uint32At(step, 0), vec3At(step, 4),
+                                       static_cast<float>(static_cast<std::int32_t>(uint32At(step, 16))),
+                                       static_cast<int>(step.args[20]), step.args[21] != std::byte{0});
             }
             break;
         case data::EvtOp::WaitForKey:
@@ -335,6 +381,8 @@ public:
             });
         }
         switch (static_cast<data::EvtVariable>(variable)) {
+        case data::EvtVariable::Flying:
+            return world.m_body.flying;
         case data::EvtVariable::QuestBits:
             return world.m_questBits.contains(value);
         case data::EvtVariable::Autonotes:
@@ -846,6 +894,8 @@ Result<void> World::load(std::string_view file, std::optional<Placement> placeme
     }
     m_file = std::move(lower);
     buildCollider();
+    m_snows = false;
+    m_scriptCasts.clear();
     placeMonsters(remade);
     ++m_loads;
     m_body = PartyBody{.placement = *placement};
@@ -2220,6 +2270,79 @@ bool World::rainOnParty(std::size_t monster, std::uint16_t object, const Shower&
     return true;
 }
 
+bool World::rainFrom(const ScriptCast& cast, std::uint16_t object, const Shower& shower) {
+    const auto* desc = m_maps->objects().byId(object);
+    if (desc == nullptr) {
+        return false;
+    }
+    const std::uint32_t spellSound = m_spellSound ? m_spellSound(cast.spell.spell) : 0;
+    sound(spellSound, cast.from);
+    rain(*desc, cast.from, shower,
+         {.kind = object, .hitSound = spellSound != 0 ? spellSound + 1 : 0, .script = cast.spell});
+    return true;
+}
+
+bool World::castFrom(const ScriptCast& cast, std::uint16_t object, int count, float arc, float eyeHeight) {
+    const auto* desc = m_maps->objects().byId(object);
+    const Vec3 to = cast.to.value_or(m_body.placement.position + Vec3(0.0f, 0.0f, eyeHeight));
+    const Vec3 way = to - cast.from;
+    if (desc == nullptr || count <= 0 || glm::length(way) <= 0.0f) {
+        return false;
+    }
+    const std::uint32_t spellSound = m_spellSound ? m_spellSound(cast.spell.spell) : 0;
+    sound(spellSound, cast.from);
+    const float yaw = std::atan2(way.y, way.x);
+    const float pitch = std::atan2(way.z, glm::length(Vec2(way.x, way.y)));
+    for (int i = 0; i < count; ++i) {
+        const float turn =
+            count > 1 ? yaw - (arc / 2.0f) + (arc * static_cast<float>(i) / static_cast<float>(count - 1))
+                      : yaw;
+        const Vec3 along(std::cos(pitch) * std::cos(turn), std::cos(pitch) * std::sin(turn), std::sin(pitch));
+        m_missiles.push_back({.kind = object,
+                              .position = cast.from,
+                              .velocity = along * static_cast<float>(desc->speed),
+                              .ticks = desc->lifetime,
+                              .hitSound = spellSound != 0 ? spellSound + 1 : 0,
+                              .script = cast.spell});
+    }
+    ++m_missileChanges;
+    return true;
+}
+
+void World::summonObjects(std::uint32_t object, Vec3 from, float speed, int count, bool scattered) {
+    const auto* desc = m_maps->objects().byId(static_cast<std::uint16_t>(object));
+    if (desc == nullptr) {
+        return; // New World Computing's 36, no kind of dobjlist.bin
+    }
+    const auto items = m_maps->items().items();
+    const auto item = std::ranges::find_if(
+        items, [desc](const data::Item& one) { return one.number != 0 && one.sprite == desc->id; });
+    for (int i = 0; i < count; ++i) {
+        constexpr float kRadians = 2.0f * std::numbers::pi_v<float> / static_cast<float>(kTurn);
+        const float yaw = scattered ? static_cast<float>(roll(kTurn)) * kRadians : 0.0f;
+        // Straight up, or from an eighth of a turn up to that.
+        const float pitch =
+            (scattered ? static_cast<float>((kTurn / 8) + static_cast<int>(roll(kTurn / 4) / 2))
+                       : static_cast<float>(kTurn / 4)) *
+            kRadians;
+        const Vec3 velocity =
+            speed * Vec3(std::cos(pitch) * std::cos(yaw), std::cos(pitch) * std::sin(yaw), std::sin(pitch));
+        if (item != items.end()) {
+            m_ground.push_back({.position = from,
+                                .item = {.number = static_cast<std::int32_t>(item->number)},
+                                .kind = desc->id,
+                                .sector = 0,
+                                .velocity = velocity,
+                                .moving = true});
+            ++m_groundChanges;
+        } else {
+            m_missiles.push_back(
+                {.kind = desc->id, .position = from, .velocity = velocity, .ticks = desc->lifetime});
+            ++m_missileChanges;
+        }
+    }
+}
+
 void World::rain(const data::ObjectDesc& object, Vec3 onto, const Shower& shower, const Missile& like) {
     const auto roll = [this](int count) {
         return count > 0 ? std::uniform_int_distribution<int>(0, count - 1)(m_random) : 0;
@@ -2425,8 +2548,9 @@ void World::flyMissiles(const rules::Movement& movement, float seconds) {
         }
         // Out of its life, or too far from the party (the user's choice; the
         // exe's turn-based mode).
+        const bool aimed = it->shot || it->monster || it->script;
         if (it->ticks <= 0 || desc == nullptr ||
-            glm::length(it->position - m_body.placement.position) > m_actRules.missiles.reach) {
+            (aimed && glm::length(it->position - m_body.placement.position) > m_actRules.missiles.reach)) {
             it = m_missiles.erase(it);
             continue;
         }
@@ -2540,6 +2664,10 @@ void World::flyMissiles(const rules::Movement& movement, float seconds) {
                                           .object = it->kind,
                                           .everyone = std::ranges::find(m_blowRules->areaObjects, it->kind) !=
                                                       m_blowRules->areaObjects.end()});
+            } else if (it->script && m_blowRules) {
+                m_scriptBlows.push_back({.spell = *it->script,
+                                         .everyone = std::ranges::find(m_blowRules->areaObjects, it->kind) !=
+                                                     m_blowRules->areaObjects.end()});
             }
             // An arrow's hit on the party (read from the exe).
             if (m_soundRules &&
@@ -2552,13 +2680,19 @@ void World::flyMissiles(const rules::Movement& movement, float seconds) {
         }
         // A monster's burst on a wall near the party reaches every character
         // seen from it (read from the exe).
-        if (step.state == MissileState::Struck && it->monster && m_blowRules &&
+        if (step.state == MissileState::Struck && (it->monster || it->script) && m_blowRules &&
             std::ranges::find(m_blowRules->areaObjects, it->kind) != m_blowRules->areaObjects.end()) {
             const Vec3 middle = party.base + Vec3(0.0f, 0.0f, party.height / 2.0f);
             if (glm::length(middle - it->position) < m_blowRules->areaReach &&
                 m_collider.clear(it->position, middle)) {
-                m_monsterBlows.push_back(
-                    {.monster = *it->monster, .attack = it->attack, .object = it->kind, .everyone = true});
+                if (it->monster) {
+                    m_monsterBlows.push_back({.monster = *it->monster,
+                                              .attack = it->attack,
+                                              .object = it->kind,
+                                              .everyone = true});
+                } else {
+                    m_scriptBlows.push_back({.spell = *it->script, .everyone = true});
+                }
             }
         }
         // Struck: the next object is its burst, if there is one.
@@ -2594,6 +2728,7 @@ std::vector<World::Missile>::iterator World::shatter(std::vector<Missile>::itera
     const auto* piece = m_maps->objects().byId(into.into);
     const Vec3 at = it->position;
     const auto shot = it->shot;
+    const auto script = it->script;
     const float way = std::atan2(flew.y, flew.x);
     const auto offset = it - m_missiles.begin();
     m_missiles.erase(it);
@@ -2604,7 +2739,8 @@ std::vector<World::Missile>::iterator World::shatter(std::vector<Missile>::itera
                                   .position = at,
                                   .velocity = Vec3(std::cos(yaw), std::sin(yaw), 0.0f) * into.speed,
                                   .ticks = piece->lifetime,
-                                  .shot = shot});
+                                  .shot = shot,
+                                  .script = script});
             ++fresh;
         }
     }
@@ -3037,72 +3173,104 @@ void World::spawnMonsters(const data::MapStats::Map& row) {
     const auto* map = indoor();
     const auto* land = outdoor();
     const auto& points = map != nullptr ? map->geometry.spawns : land->geometry.spawns;
-    const rules::SpawnRules& rules = m_spawn->rules;
     const auto random = [this](std::size_t count) { return roll(count); };
-    const auto entries = m_spawn->list->entries();
     for (const auto& point : points) {
         // Monster points: kind 3 indoors, any but 0 outdoors (read from the exe).
         constexpr std::uint16_t kIndoorMonsters = 3;
         if (map != nullptr ? point.kind != kIndoorMonsters : point.kind == 0) {
             continue;
         }
-        const auto names = rules::spawnNames(rules, row, point.index, random);
-        if (here->size() + names.size() >= rules.most) {
+        spawnAt(rules::spawnNames(m_spawn->rules, row, point.index, random),
+                Vec3(static_cast<float>(point.position[0]), static_cast<float>(point.position[1]),
+                     static_cast<float>(point.position[2])));
+    }
+}
+
+void World::summonMonsters(int index, int count, Vec3 center) {
+    auto* here = monstersHere();
+    const auto* row = m_spawn && m_spawn->mapOf ? m_spawn->mapOf(m_file) : nullptr;
+    if (here == nullptr || row == nullptr || m_spawn->kinds == nullptr || m_spawn->list == nullptr) {
+        return;
+    }
+    const auto before = here->size();
+    spawnAt(rules::spawnNames(
+                m_spawn->rules, *row, index, [this](std::size_t many) { return roll(many); }, count),
+            center);
+    if (here->size() == before) {
+        return;
+    }
+    const auto yaw = wayTo(center, m_body.placement.position);
+    for (std::size_t i = before; i < here->size(); ++i) {
+        (*here)[i].yaw = yaw;
+        if (m_streetMaker) {
+            if (auto person = m_streetMaker((*here)[i].kind, m_random)) {
+                m_street.emplace(i, std::move(*person));
+            }
+        }
+    }
+    m_acts.resize(here->size());
+    ++m_monsterChanges;
+    setMovers();
+}
+
+void World::spawnAt(const std::vector<std::string>& names, Vec3 center) {
+    auto* here = monstersHere();
+    const auto* map = indoor();
+    const auto* land = outdoor();
+    const rules::SpawnRules& rules = m_spawn->rules;
+    const auto entries = m_spawn->list->entries();
+    if (here->size() + names.size() >= rules.most) {
+        return;
+    }
+    const auto sector = map != nullptr && m_spawn->sectorOf ? m_spawn->sectorOf(center) : std::nullopt;
+    const float ring = static_cast<float>(map != nullptr ? rules.ringIndoors : rules.ringOutdoors);
+    Vec3 at = center;
+    for (const auto& name : names) {
+        // The kind of that name (any letter case); the first if none (read from the exe).
+        const auto found = std::ranges::find_if(entries, [&name](const data::MonsterDesc& desc) {
+            return std::ranges::equal(desc.name, name, [](char a, char b) {
+                return std::tolower(static_cast<unsigned char>(a)) ==
+                       std::tolower(static_cast<unsigned char>(b));
+            });
+        });
+        const auto index = found == entries.end() ? 0 : static_cast<std::size_t>(found - entries.begin());
+        const auto* kind = m_spawn->kinds->byNumber(static_cast<int>(index) + 1);
+        if (index >= entries.size() || kind == nullptr) {
             continue;
         }
-        const Vec3 center(static_cast<float>(point.position[0]), static_cast<float>(point.position[1]),
-                          static_cast<float>(point.position[2]));
-        const auto sector = map != nullptr && m_spawn->sectorOf ? m_spawn->sectorOf(center) : std::nullopt;
-        const float ring = static_cast<float>(map != nullptr ? rules.ringIndoors : rules.ringOutdoors);
-        Vec3 at = center;
-        for (const auto& name : names) {
-            // The kind of that name (any letter case); the first if none (read from the exe).
-            const auto found = std::ranges::find_if(entries, [&name](const data::MonsterDesc& desc) {
-                return std::ranges::equal(desc.name, name, [](char a, char b) {
-                    return std::tolower(static_cast<unsigned char>(a)) ==
-                           std::tolower(static_cast<unsigned char>(b));
-                });
-            });
-            const auto index = found == entries.end() ? 0 : static_cast<std::size_t>(found - entries.begin());
-            const auto* kind = m_spawn->kinds->byNumber(static_cast<int>(index) + 1);
-            if (index >= entries.size() || kind == nullptr) {
-                continue;
+        // Outdoors most points lie under the ground (open-questions.md):
+        // a monster of one stands on the highest surface over it, the
+        // ground or the top of a building; one above the ground stays.
+        if (land != nullptr) {
+            const float ground = terrainHeight(land->geometry, at);
+            if (at.z < ground) {
+                at.z = std::max(
+                    ground, m_collider.floorUnder(at, std::numeric_limits<float>::max()).value_or(ground));
             }
-            // Outdoors most points lie under the ground (open-questions.md):
-            // a monster of one stands on the highest surface over it, the
-            // ground or the top of a building; one above the ground stays.
-            if (land != nullptr) {
-                const float ground = terrainHeight(land->geometry, at);
-                if (at.z < ground) {
-                    at.z = std::max(
-                        ground,
-                        m_collider.floorUnder(at, std::numeric_limits<float>::max()).value_or(ground));
-                }
-            }
-            data::DlvMonster monster;
-            monster.name = kind->name;
-            monster.hitPoints = static_cast<std::int16_t>(kind->hitPoints);
-            monster.hostility = static_cast<std::uint8_t>(kind->hostility);
-            monster.kind = static_cast<std::uint8_t>(index + 1);
-            monster.radius = entries[index].radius;
-            monster.height = entries[index].height;
-            monster.position = {static_cast<std::int16_t>(at.x), static_cast<std::int16_t>(at.y),
-                                static_cast<std::int16_t>(at.z)};
-            monster.startPosition = monster.position;
-            monster.sector = static_cast<std::int16_t>(sector.value_or(0));
-            here->push_back(std::move(monster));
-            // The next on the ring around the point, in a direction rolled.
-            const float angle = static_cast<float>(roll(static_cast<std::size_t>(rules.angleUnits))) * 2.0f *
-                                std::numbers::pi_v<float> / static_cast<float>(rules.angleUnits);
-            at = center + Vec3(ring * std::cos(angle), ring * std::sin(angle), 0.0f);
-            if (map != nullptr) {
-                // Indoors on the floor of the point's sector, near its height; else on the point.
-                const auto floor = m_collider.floorUnder(Vec3(at.x, at.y, center.z),
-                                                         center.z + static_cast<float>(rules.floorReach));
-                const bool placed = sector && m_spawn->sectorOf(at) == sector && floor &&
-                                    std::abs(*floor - center.z) <= static_cast<float>(rules.floorReach);
-                at = placed ? Vec3(at.x, at.y, *floor) : center;
-            }
+        }
+        data::DlvMonster monster;
+        monster.name = kind->name;
+        monster.hitPoints = static_cast<std::int16_t>(kind->hitPoints);
+        monster.hostility = static_cast<std::uint8_t>(kind->hostility);
+        monster.kind = static_cast<std::uint8_t>(index + 1);
+        monster.radius = entries[index].radius;
+        monster.height = entries[index].height;
+        monster.position = {static_cast<std::int16_t>(at.x), static_cast<std::int16_t>(at.y),
+                            static_cast<std::int16_t>(at.z)};
+        monster.startPosition = monster.position;
+        monster.sector = static_cast<std::int16_t>(sector.value_or(0));
+        here->push_back(std::move(monster));
+        // The next on the ring around the point, in a direction rolled.
+        const float angle = static_cast<float>(roll(static_cast<std::size_t>(rules.angleUnits))) * 2.0f *
+                            std::numbers::pi_v<float> / static_cast<float>(rules.angleUnits);
+        at = center + Vec3(ring * std::cos(angle), ring * std::sin(angle), 0.0f);
+        if (map != nullptr) {
+            // Indoors on the floor of the point's sector, near its height; else on the point.
+            const auto floor = m_collider.floorUnder(Vec3(at.x, at.y, center.z),
+                                                     center.z + static_cast<float>(rules.floorReach));
+            const bool placed = sector && m_spawn->sectorOf(at) == sector && floor &&
+                                std::abs(*floor - center.z) <= static_cast<float>(rules.floorReach);
+            at = placed ? Vec3(at.x, at.y, *floor) : center;
         }
     }
 }

@@ -46,8 +46,8 @@ struct SpawnRules {
 
 // The names (as dmonlist.bin names its monsters) of the monsters a spawn
 // point of index `index` makes on `map`; none for an index that names no
-// monster.
+// monster. With `many` more than 0, so many of them (SummonMonsters).
 [[nodiscard]] std::vector<std::string> spawnNames(const SpawnRules& rules, const data::MapStats::Map& map,
-                                                  int index, const Random& random);
+                                                  int index, const Random& random, int many = 0);
 
 } // namespace mm6r::rules

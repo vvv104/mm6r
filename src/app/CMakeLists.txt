@@ -19,6 +19,7 @@ mm6r_add_module(app
         frame_meter.cpp
         screen.cpp
         shop_view.cpp
+        snowfall.cpp
         spell_book.cpp
         loading_screen.cpp
         movie.cpp

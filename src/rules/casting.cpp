@@ -835,6 +835,18 @@ Result<CastingRules> parseCasting(std::string_view json, std::string_view source
             out.quakes[*spell] = {.ticks = value["ticks"].get<int>(), .shake = value["shake"].get<int>()};
         }
     }
+    if (const auto scripts = c.find("scripts"); scripts != c.end()) {
+        try {
+            for (const auto& [from, to] : scripts->at("swaps").items()) {
+                out.scripts.swaps.emplace(std::stoi(from), to.get<int>());
+            }
+            out.scripts.flying = scripts->at("flying").get<std::set<int>>();
+            out.scripts.laid = scripts->at("laid").get<std::set<int>>();
+            out.scripts.curseReach = scripts->at("curseReach").get<float>();
+        } catch (const std::exception&) {
+            return bad("scripts");
+        }
+    }
     if (const auto dispels = c.find("dispels"); dispels != c.end()) {
         if (!dispels->is_array() || !std::ranges::all_of(*dispels, [](const nlohmann::json& one) {
                 return one.is_number_integer();

@@ -86,6 +86,7 @@ add_executable(mm6r_tests
     unit/data/test_object_lists.cpp
     unit/data/test_object_lists_corpus.cpp
     unit/data/test_odm.cpp
+    unit/data/test_script_corpus.cpp
     unit/data/test_spawn_corpus.cpp
     unit/data/test_odm_corpus.cpp
     unit/data/test_lod_inventory.cpp
@@ -116,6 +117,7 @@ add_executable(mm6r_tests
     unit/game/test_object_motion.cpp
     unit/app/test_info_popup.cpp
     unit/app/test_monster_motion.cpp
+    unit/app/test_snowfall.cpp
     unit/app/test_panel_glow.cpp
     unit/app/test_spell_book.cpp
     unit/app/test_loading_screen.cpp
@@ -171,6 +173,12 @@ target_link_libraries(mm6r_tests PRIVATE
     mm6r::options mm6r::core mm6r::data mm6r::assets mm6r::audio mm6r::app mm6r::game mm6r::rules mm6r::platform mm6r::render mm6r::ui SDL3::SDL3 doctest::doctest)
 
 target_include_directories(mm6r_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+# The world's tests are more functions than an object file of MSVC's holds by
+# default (C1128).
+if(MSVC)
+    set_source_files_properties(unit/game/test_world.cpp PROPERTIES COMPILE_OPTIONS /bigobj)
+endif()
+
 target_compile_definitions(mm6r_tests PRIVATE MM6R_RULES_DIR="${PROJECT_SOURCE_DIR}/rules"
     MM6R_UI_DIR="${PROJECT_SOURCE_DIR}/ui" MM6R_LANG_DIR="${PROJECT_SOURCE_DIR}/lang")
 

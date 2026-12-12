@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <iterator>
 #include <numbers>
 
 namespace mm6r::assets {
@@ -17,6 +18,43 @@ float angle(float units) {
 float darknessOf(const data::BlvMap& map, std::size_t sector) {
     return sector != 0 && sector < map.sectors.size() ? static_cast<float>(map.sectors[sector].darkness)
                                                       : 0.0f;
+}
+
+// Monsters from the `first` on, in their standing pose.
+std::vector<SpritePlacement> placeMonsters(std::span<const data::DlvMonster> monsters,
+                                           const data::MonsterList& monsterKinds,
+                                           const data::SpriteFrameTable& frames,
+                                           const std::function<float(std::size_t)>& darkness,
+                                           std::size_t first) {
+    std::vector<SpritePlacement> sprites;
+    for (std::size_t index = first; index < monsters.size(); ++index) {
+        const auto& monster = monsters[index];
+        const auto* desc = monsterKinds.byId(monster.kind);
+        if (desc == nullptr) {
+            continue;
+        }
+        const auto group = frames.findGroup(desc->sprite(data::MonsterPose::Standing));
+        if (!group) {
+            continue;
+        }
+        SpritePlacement sprite;
+        sprite.kind = SpritePlacement::Kind::Monster;
+        sprite.position =
+            Vec3(static_cast<float>(monster.position[0]), static_cast<float>(monster.position[1]),
+                 static_cast<float>(monster.position[2]));
+        sprite.yaw = angle(static_cast<float>(monster.yaw));
+        sprite.firstFrame = *group;
+        sprite.sector = monster.sector > 0 ? static_cast<std::size_t>(monster.sector) : 0;
+        sprite.darkness = darkness(sprite.sector);
+        sprite.name = monster.name;
+        sprite.hint = monster.name;
+        sprite.monster = index;
+        for (std::size_t pose = 0; pose < sprite.poses.size(); ++pose) {
+            sprite.poses[pose] = frames.findGroup(desc->sprite(static_cast<data::MonsterPose>(pose)));
+        }
+        sprites.push_back(std::move(sprite));
+    }
+    return sprites;
 }
 
 // Decorations found by name and monsters in their standing pose; `sectorOf`
@@ -50,33 +88,8 @@ std::vector<SpritePlacement> placeSprites(std::span<const data::BlvDecoration> p
         sprite.decoration = index;
         sprites.push_back(std::move(sprite));
     }
-    for (std::size_t index = 0; index < monsters.size(); ++index) {
-        const auto& monster = monsters[index];
-        const auto* desc = monsterKinds.byId(monster.kind);
-        if (desc == nullptr) {
-            continue;
-        }
-        const auto group = frames.findGroup(desc->sprite(data::MonsterPose::Standing));
-        if (!group) {
-            continue;
-        }
-        SpritePlacement sprite;
-        sprite.kind = SpritePlacement::Kind::Monster;
-        sprite.position =
-            Vec3(static_cast<float>(monster.position[0]), static_cast<float>(monster.position[1]),
-                 static_cast<float>(monster.position[2]));
-        sprite.yaw = angle(static_cast<float>(monster.yaw));
-        sprite.firstFrame = *group;
-        sprite.sector = monster.sector > 0 ? static_cast<std::size_t>(monster.sector) : 0;
-        sprite.darkness = darkness(sprite.sector);
-        sprite.name = monster.name;
-        sprite.hint = monster.name;
-        sprite.monster = index;
-        for (std::size_t pose = 0; pose < sprite.poses.size(); ++pose) {
-            sprite.poses[pose] = frames.findGroup(desc->sprite(static_cast<data::MonsterPose>(pose)));
-        }
-        sprites.push_back(std::move(sprite));
-    }
+    auto standing = placeMonsters(monsters, monsterKinds, frames, darkness, 0);
+    std::ranges::move(standing, std::back_inserter(sprites));
     return sprites;
 }
 
@@ -104,6 +117,15 @@ std::vector<SpritePlacement> buildOutdoorSprites(const data::OdmMap& map, const 
                          : std::span<const data::DlvMonster>{},
         decorations, monsters, frames, [](Vec3) { return std::optional<std::size_t>{}; },
         [](std::size_t) { return 0.0f; });
+}
+
+std::vector<SpritePlacement> buildMonsterSprites(const data::BlvMap* map,
+                                                 std::span<const data::DlvMonster> monsters,
+                                                 const data::MonsterList& monsterKinds,
+                                                 const data::SpriteFrameTable& frames, std::size_t first) {
+    return placeMonsters(
+        monsters, monsterKinds, frames,
+        [map](std::size_t sector) { return map != nullptr ? darknessOf(*map, sector) : 0.0f; }, first);
 }
 
 std::vector<SpritePlacement> buildObjectSprites(std::span<const ObjectSprite> objects,

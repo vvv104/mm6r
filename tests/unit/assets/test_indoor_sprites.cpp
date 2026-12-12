@@ -195,6 +195,29 @@ TEST_CASE("spriteImage picks the frame by time and the image by view") {
     CHECK(mm6r::assets::spriteImage(t.frames, 2, 1.0, 0).sprite == "rat1st0");
 }
 
+TEST_CASE("buildMonsterSprites places the monsters that came since the map was loaded") {
+    const auto t = tables();
+    std::vector<mm6r::data::DlvMonster> monsters(3);
+    for (auto& monster : monsters) {
+        monster.kind = 1;
+        monster.sector = 1;
+    }
+    monsters[2].position = {500, 600, 0};
+    mm6r::data::BlvMap map;
+    map.sectors.resize(2);
+    map.sectors[1].darkness = 7;
+    const auto in = mm6r::assets::buildMonsterSprites(&map, monsters, t.monsters, t.frames, 1);
+    REQUIRE(in.size() == 2);
+    CHECK(in[0].monster == 1); // its index in the map's state
+    CHECK(in[1].monster == 2);
+    CHECK(in[1].position.x == doctest::Approx(500.0f));
+    CHECK(in[1].darkness == doctest::Approx(7.0f));
+    const auto out = mm6r::assets::buildMonsterSprites(nullptr, monsters, t.monsters, t.frames, 2);
+    REQUIRE(out.size() == 1);
+    CHECK(out[0].darkness == doctest::Approx(0.0f));
+    CHECK(mm6r::assets::buildMonsterSprites(nullptr, monsters, t.monsters, t.frames, 3).empty());
+}
+
 TEST_CASE("buildOutdoorSprites places the decorations and monsters of an outdoor map") {
     const auto t = tables();
     mm6r::data::OdmMap map;

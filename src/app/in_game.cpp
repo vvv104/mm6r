@@ -1,5 +1,6 @@
 #include "mm6r/app/in_game.h"
 
+#include "mm6r/app/snowfall.h"
 #include "mm6r/assets/outdoor_mesh.h"
 #include "mm6r/core/log.h"
 #include "mm6r/render/portal_visibility.h"
@@ -5812,6 +5813,71 @@ void InGame::takeMonsterCasts() {
     }
 }
 
+void InGame::takeScriptCasts() {
+    const rules::Random roll = [this](std::size_t count) {
+        return std::uniform_int_distribution<std::size_t>(0, count - 1)(m_damageRandom);
+    };
+    auto& characters = m_world.roster().characters;
+    for (auto cast : m_world.takeScriptCasts()) {
+        auto& spell = cast.spell.spell;
+        if (const auto swap = m_casting.scripts.swaps.find(spell); swap != m_casting.scripts.swaps.end()) {
+            spell = swap->second;
+        }
+        const auto mastery = static_cast<rules::Mastery>(cast.spell.mastery);
+        const auto object = rules::spellObject(m_casting, m_shops.guilds, spell);
+        if (const int many = rules::showerCount(m_casting, spell, mastery); many > 0) {
+            if (m_world.outdoor() != nullptr) {
+                (void)m_world.rainFrom(cast, object,
+                                       {.count = many,
+                                        .rise = m_casting.showerRise,
+                                        .riseRoll = m_casting.showerRiseRoll,
+                                        .spread = m_casting.showerSpread});
+            }
+        } else if (m_casting.scripts.flying.contains(spell)) {
+            (void)m_world.castFrom(cast, object, std::max(1, rules::fanCount(m_casting, spell, mastery)),
+                                   m_casting.fanArc * std::numbers::pi_v<float> / 180.0f,
+                                   m_movement.eyeHeight);
+        } else if (m_casting.scripts.laid.contains(spell)) {
+            // On every character, whatever the mastery (read from the exe).
+            for (std::size_t n = 0; n < characters.size(); ++n) {
+                (void)rules::enchant(m_casting, spell, {.level = cast.spell.level, .mastery = mastery}, n,
+                                     characters, n, m_world.roster().buffs,
+                                     static_cast<std::int64_t>(m_world.clock().ticks()),
+                                     static_cast<std::int64_t>(game::GameClock::kTicksPerMinute));
+            }
+            playSound(rules::spellSound(m_casting, m_shops.guilds, spell));
+        } else if (const auto lays = m_blowRules.spellLays.find(spell);
+                   lays != m_blowRules.spellLays.end() &&
+                   glm::length(m_world.party().position - cast.from) <= m_casting.scripts.curseReach) {
+            const auto* special = rules::specialNamed(m_blowRules, lays->second);
+            for (std::size_t n = 0; special != nullptr && n < characters.size(); ++n) {
+                trySpecial(n, *special, roll);
+            }
+            playSound(rules::spellSound(m_casting, m_shops.guilds, spell));
+        }
+    }
+    for (const auto& blow : m_world.takeScriptBlows()) {
+        // The spell's own harm at its level, of its own kind (read from the exe).
+        const int spell = blow.spell.spell;
+        const auto* row = m_maps->spells().find(static_cast<std::uint32_t>(spell));
+        const int kind = row != nullptr ? rules::spellHarmKind(m_casting, row->resistance) : 0;
+        for (const auto n : rules::monsterTargets(m_harm, m_blowRules, {}, characters, blow.everyone, roll)) {
+            hurtBy(n, kind,
+                   rules::spellDamage(m_casting, spell, blow.spell.level, characters.at(n).hitPoints, roll));
+        }
+    }
+}
+
+void InGame::drawSnow(IVec2 viewport) {
+    if (!m_world.snows() || m_world.outdoor() == nullptr) {
+        return;
+    }
+    constexpr u32 kWhite = 0xFFFFFFFFU;
+    const auto flakes =
+        snowflakes(m_mapSeconds, m_camera.yaw, m_camera.pitch, m_camera.fieldOfView, Vec2(viewport));
+    m_canvas->fill(flakes, kWhite);
+}
+
 void InGame::takeMonsterBlows() {
     const rules::Random roll = [this](std::size_t count) {
         return std::uniform_int_distribution<std::size_t>(0, count - 1)(m_damageRandom);
@@ -7907,6 +7973,7 @@ core::Result<void> InGame::update(float seconds) {
     }
     takeMonsterBlows();
     takeMonsterCasts();
+    takeScriptCasts();
     if (auto harmed = stepHarm(); !harmed) {
         return harmed.error();
     }
@@ -8067,6 +8134,7 @@ core::Result<void> InGame::update(float seconds) {
         m_world.doors() != nullptr ? m_world.doors()->vertices() : std::span<const Vec3>{};
     // An item picked up leaves the ground.
     if (m_world.monsterChanges() != m_shownMonsters) {
+        m_view->addMonsters(m_world.monsters());
         m_view->hideMonsters(m_world.goneMonsters());
         m_shownMonsters = m_world.monsterChanges();
     }
@@ -8360,6 +8428,7 @@ void InGame::draw(IVec2 viewport, IVec2 origin) {
     const bool worldDrawn = overWorld();
     if (worldDrawn) {
         m_view->draw(m_camera, viewport, m_mapSeconds, m_world.clock().hour(), m_options);
+        drawSnow(viewport);
         drawDarkness(viewport);
     }
     if (m_world.house() != nullptr && m_houseScreen && m_font) {
@@ -8378,6 +8447,7 @@ void InGame::draw(IVec2 viewport, IVec2 origin) {
     } else {
         if (!worldDrawn) {
             m_view->draw(m_camera, viewport, m_mapSeconds, m_world.clock().hour(), m_options);
+            drawSnow(viewport);
             drawDarkness(viewport);
         }
         // The map at the top right, under the gold; outdoors and in.
