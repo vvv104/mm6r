@@ -159,6 +159,32 @@ Result<CombatRules> parseCombat(std::string_view json, std::string_view source,
         return makeError("nextTieBonus is a statistic key", where);
     }
     out.nextTieBonus = *tie;
+    if (const auto powers = entry->find("weaponPowers"); powers != entry->end()) {
+        try {
+            out.drainPart = powers->at("drainPart").get<int>();
+            for (const auto& [key, into] :
+                 {std::pair{"specials", &out.specialPowers}, std::pair{"items", &out.itemPowers}}) {
+                for (const auto& [numbered, power] : powers->at(key).items()) {
+                    const bool drains = power.is_string() && power.get<std::string>() == "drains";
+                    (*into)[std::stoi(numbered)] =
+                        drains ? WeaponPower{.drains = true}
+                               : WeaponPower{.element = power.at(0).get<std::string>(),
+                                             .least = power.at(1).get<int>(),
+                                             .most = power.at(2).get<int>()};
+                }
+            }
+        } catch (const std::exception&) {
+            return makeError("weaponPowers has a drainPart, and specials and items each by its number "
+                             "[element, least, most] or \"drains\"",
+                             where);
+        }
+        const auto wrong = [](const auto& one) { return one.second.most < one.second.least; };
+        if (out.drainPart < 1 || std::ranges::any_of(out.specialPowers, wrong) ||
+            std::ranges::any_of(out.itemPowers, wrong)) {
+            return makeError("weaponPowers: drainPart is at least 1, a power's most no less than its least",
+                             where);
+        }
+    }
     return out;
 }
 

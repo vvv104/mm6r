@@ -3974,12 +3974,14 @@ void InGame::attackMonster(std::optional<std::size_t> index, std::string_view na
                                     return rules::meleeDamage(m_characterRules, m_combat, m_maps->items(),
                                                               characters[selected], effects, bonuses, random);
                                 },
-                                m_combat, m_characterRules)
+                                m_combat, m_characterRules,
+                                rules::weaponPowers(m_combat, characters[selected], /*bow=*/false))
                           : game::World::Blow{};
     auto& striker = characters[selected];
     if (blow.hit) {
         sayBlow(striker, name, blow);
         markHit(*index, blow);
+        drain(selected, blow);
     }
     if (blow.reached) {
         reactToBlow(selected, blow, true);
@@ -3996,7 +3998,7 @@ void InGame::attackMonster(std::optional<std::size_t> index, std::string_view na
                 const auto& shooter = m_world.roster().characters.at(selected);
                 return rules::arrowDamage(m_combat, m_maps->items(), shooter, random);
             },
-            m_combat, m_characterRules, m_movement);
+            m_combat, m_characterRules, m_movement, rules::weaponPowers(m_combat, striker, /*bow=*/true));
         striker.recovery = rules::shotRecovery(m_characterRules, m_combat, m_maps->items(), striker, effects);
     } else {
         striker.recovery =
@@ -4316,6 +4318,7 @@ bool InGame::castSpell(int spell, std::optional<std::size_t> target) {
     }
     if (const auto stun = m_casting.stuns.find(spell); stun != m_casting.stuns.end()) {
         strike.stunRecovery = (stun->second.perLevel.at(mastery) * level) + stun->second.plus;
+        strike.push = stun->second.push;
     }
     // At once on the monsters about, one missile at the target, or a fan of
     // them across the way faced.
@@ -5843,12 +5846,36 @@ void InGame::poseMonsters() {
 void InGame::setHitMarks(const rules::HitMarkRules& marks) {
     m_hitMarkRules = marks;
     m_hitMarkGroup = marks.group.empty() ? std::nullopt : m_catalog->frames().findGroup(marks.group);
+    m_elementMarks.clear();
+    for (const auto& [element, name] : marks.elements) {
+        if (const auto group = m_catalog->frames().findGroup(name)) {
+            m_elementMarks.emplace(element, *group);
+        }
+    }
+}
+
+void InGame::drain(std::size_t index, const game::World::Blow& blow) {
+    auto& characters = m_world.roster().characters;
+    if (blow.drained > 0 && index < characters.size()) {
+        auto& character = characters[index];
+        const auto effects = rules::collectEffects(m_characterRules, m_maps->items(), character,
+                                                   m_world.clock().date().year, partyBonuses());
+        character.hitPoints = std::min(character.hitPoints + blow.drained, effects.fullHitPoints);
+    }
 }
 
 void InGame::markHit(std::size_t monster, const game::World::Blow& blow) {
-    const float size = blow.hit ? m_hitMarkRules.sizeOf(blow.damage) : 0.0f;
+    const float size = blow.hit ? m_hitMarkRules.sizeOf(blow.damage - blow.powerDamage) : 0.0f;
     if (m_hitMarkGroup && size > 0.0f) {
-        m_hitMarks.push_back({.monster = monster, .size = size, .seconds = 0.0f});
+        m_hitMarks.push_back({.monster = monster, .group = *m_hitMarkGroup, .size = size, .seconds = 0.0f});
+    }
+    for (const auto& element : blow.elements) {
+        if (const auto group = m_elementMarks.find(element); group != m_elementMarks.end()) {
+            m_hitMarks.push_back({.monster = monster,
+                                  .group = group->second,
+                                  .size = m_hitMarkRules.elementSize,
+                                  .seconds = 0.0f});
+        }
     }
 }
 
@@ -5856,26 +5883,29 @@ void InGame::showHitMarks(float seconds) {
     if (!m_hitMarkGroup) {
         return;
     }
-    constexpr auto kUnit = static_cast<float>(1.0 / assets::kFrameTimeUnitsPerSecond);
-    const auto group = m_catalog->frames().group(*m_hitMarkGroup);
-    const float length = group.empty() ? 0.0f : static_cast<float>(group.front().totalTime) * kUnit;
+    const auto lengthOf = [this](const HitMark& mark) {
+        constexpr auto kUnit = static_cast<float>(1.0 / assets::kFrameTimeUnitsPerSecond);
+        const auto group = m_catalog->frames().group(mark.group);
+        return group.empty() ? 0.0f : static_cast<float>(group.front().totalTime) * kUnit;
+    };
     const auto monsters = m_world.monsters();
     std::vector<render::MapView::HitMark> shown;
     for (auto& mark : m_hitMarks) {
-        if (mark.seconds < length && mark.monster < monsters.size() && mark.monster < m_monsterLooks.size()) {
+        if (mark.seconds < lengthOf(mark) && mark.monster < monsters.size() &&
+            mark.monster < m_monsterLooks.size()) {
             const auto& look = m_monsterLooks[mark.monster];
             const auto& monster = monsters[mark.monster];
             const float up =
                 m_hitMarkRules.heightOn(monster.kind, static_cast<float>(monster.height)) * look.size;
             shown.push_back({.monster = mark.monster,
-                             .firstFrame = *m_hitMarkGroup,
+                             .firstFrame = mark.group,
                              .middle = look.position + Vec3(0.0f, 0.0f, up),
                              .size = mark.size,
                              .seconds = static_cast<double>(mark.seconds)});
         }
         mark.seconds += seconds;
     }
-    std::erase_if(m_hitMarks, [length](const HitMark& mark) { return mark.seconds >= length; });
+    std::erase_if(m_hitMarks, [&lengthOf](const HitMark& mark) { return mark.seconds >= lengthOf(mark); });
     m_view->setHitMarks(shown);
 }
 
@@ -7744,6 +7774,7 @@ core::Result<void> InGame::update(float seconds) {
         if (shot.blow.hit && shot.shooter < characters.size() && shot.monster < monsters.size()) {
             sayBlow(characters[shot.shooter], monsters[shot.monster].name, shot.blow);
             markHit(shot.monster, shot.blow);
+            drain(shot.shooter, shot.blow);
         }
         if (shot.shooter < characters.size()) {
             reactToBlow(shot.shooter, shot.blow, false);

@@ -833,14 +833,18 @@ private:
     // once through its pictures.
     struct HitMark {
         std::size_t monster = 0;
+        std::size_t group = 0; // dsft.bin's first frame
         float size = 0.0f;
         float seconds = 0.0f;
     };
     rules::HitMarkRules m_hitMarkRules;
-    std::optional<std::size_t> m_hitMarkGroup; // dsft.bin's first frame
+    std::optional<std::size_t> m_hitMarkGroup;                      // dsft.bin's first frame
+    std::map<std::string, std::size_t, std::less<>> m_elementMarks; // the group of each element's
     std::vector<HitMark> m_hitMarks;
     void markHit(std::size_t monster, const game::World::Blow& blow);
     void showHitMarks(float seconds);
+    // The character at `index` heals by what its weapon drained of `blow`.
+    void drain(std::size_t index, const game::World::Blow& blow);
     std::map<std::string, render::Texture, std::less<>> m_sparkPictures; // by sprite and palette
     void drawSparks(IVec2 viewport);
     // A monster or a far click picked as it is cast: the pick's recovery.

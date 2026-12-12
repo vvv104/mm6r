@@ -1,6 +1,6 @@
 # Deviations: intent, exe and mm6r
 
-State as of 2026-12-10 (branch `feat/m8`).
+State as of 2026-12-12 (branch `feat/m8`).
 
 ## 1. Purpose
 
@@ -69,6 +69,7 @@ Statuses:
 | S20 | Dark Containment | random effects on the victim (`Spells.txt`) | lays up to 8 random monster spells, each resisted, for 30 seconds to 15 minutes, and bursts in 512 | our own (the user's design): only at night (21 to 5) and outdoors; the world goes black over 1 second, stays black ½ second, lifts over 1 second; at the black every monster seen no deeper than 4096 takes 50 + 1–50 a level of Magic damage (its kind in `Spells.txt`), and then, on those left alive, one of Curse, Shrink, Fear, Stone, Paralyze, Slow, Feeblemind, Charm (for 30 seconds to 15 minutes and a power as the exe's) and Stun (the spell's own formula) at random takes hold by its resistance; its sound `41rockblast02` of audio.snd, which the exe never plays (no number in dsounds.bin) | **Decided: own** (the user's design) |
 | S21 | Sparks and other missiles far from where they set out | — | any missile but Death Blossom's (object 4090; also any object of a flag whose setter is not found) that meets anything, a wall, a floor, a ceiling or a monster, 5020 or farther from where it set out is gone, striking nothing and without a burst; they bounce off outdoor buildings as off any other ground or wall (seen in the original; an earlier reading of no such bounce was wrong) | the same bound (`missiles.lostBeyond`, `neverLost`); bounce off every floor, wall and ceiling, buildings included | **Decided: the exe's** (the user's decision; in play the sparks never roll so far) |
 | S22 | Fly motion | flies outdoors, 1 spell point every 5 minutes (`Spells.txt`) | up and down 30 units a frame (frame-rate dependent); sideways at half the walk; asks before crossing a map's edge; the party sways 4 up and down every 2048 ms while not going up or down | every way as fast, the ways together no faster than one (a sphere), up and down by the time passed; no crossing at the edge, no question; the exe's sway, on the view only | **Decided: own**: the user's rules (frame-rate fix, rule 2) |
+| S23 | Stun pushing a monster back | knocks it back a little (`Spells.txt`) | sets its speed to 500 away from the party, which a factor a frame takes away (so the way depends on the frame rate); but one walking sets its own speed anew in the same frame, so a monster going at the party is not moved | any monster it takes hold of goes back some 90 units, walking or not, at any frame rate; a wall, a drop, the shore, the party or another monster stops it | **Decided: intent**: the description (rule 3), frame-rate fix (rule 2) |
 
 Spells where mm6r follows the description and the exe agrees with it (the other done spells) are
 not listed.
@@ -102,6 +103,10 @@ not listed.
 | I7 | Breaking a monster's special picks the shield or weapon held | a whole item breaks | the hands are picked broken or not, so the special can "break" a broken item (sound and reaction, nothing changes) | only whole items are picked | **Decided: intent**: exe slip (rule 2) |
 | I5 | Artifacts in a chest | items 400–429 | takes 400–430, the last a Leather Pouch | 400–429 | **Decided: intent**: exe bug (rule 2) |
 | I6 | Random rolls of a chest slot | a roll for each | the rolls after the first reuse the last roll made | a fresh roll each | **Decided: intent**: exe bug (rule 2) |
+| I8 | Fire damage of the weapons of Fire and of Infernos | 1–6 and 3–18 (`SPCITEMS.TXT`) | 1–5 and 16–18 (for the latter two numbers look swapped in the code); all the other elements agree with the table | 1–5 and 16–18 | **Pending** |
+| I9 | Vampiric weapon on the blow that kills | heals a fifth of the damage done (`SPCITEMS.TXT`, no exception named) | heals nothing when the monster dies of the blow | heals nothing | **Pending** |
+| I10 | A weapon's elemental damage on a monster turned to stone | invulnerable to any attack (Turn to Stone, `Spells.txt`) | the weapon does 0, its elemental extra still hurts | nothing hurts it | **Decided: intent**: the description (rule 3) |
+| I11 | A monster hurt by the elemental extra alone | — | it loses the hit points, but does not flinch and the striker reacts as to a miss | flinches and is answered as any harm | **Decided: intent**: exe slip (rule 2) |
 
 ## 6. Characters, skills, conditions
 
@@ -153,7 +158,7 @@ These were looked at because they looked like deviations; they are not.
 The points the user is to decide. Those marked § are also in `coverage.md` §5.
 
 - Items: I1 Essences §; I2 white + black potion §; I3 Hera §; I4 poison protection of a broken
-  item §.
+  item §; I8 fire damage of two weapon powers §; I9 vampiric weapon on the blow that kills §.
 - Characters: C1 eradication of the unconscious §; C3 Perception §; C10 Disarm Traps; C4 Dagger §; C5 Blaster §;
   C6 Staff and Mace stun §; C7 hirelings' promises.
 - World: W1 obelisk rock §.

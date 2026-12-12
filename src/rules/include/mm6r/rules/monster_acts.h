@@ -128,6 +128,12 @@ struct MonsterActRules {
     // dead) falls at this, units a second each second (the exe's 40 each
     // tick, eight times what an object falls at).
     float fallGravity = 0.0f;
+    // A monster pushed (Stun) goes the way of the push, which keeps `pushKept`
+    // of its speed each frame of the exe, `pushFramesPerSecond` of them a
+    // second, until it is slower than `pushStops` units a second.
+    float pushKept = 0.0f;
+    float pushFramesPerSecond = 0.0f;
+    float pushStops = 0.0f;
     std::vector<int> waterKinds;
     int shoreTurn = 0;
     std::int32_t shoreFlee = 0;

@@ -3,6 +3,8 @@
 #include "mm6r/core/result.h"
 
 #include <cstdint>
+#include <functional>
+#include <map>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -31,6 +33,10 @@ struct HitMarkRules {
     float rise = 0.0f;
     std::vector<Size> sizes;
     std::vector<Lower> lower;
+    // The group of the mark of a weapon's element (WeaponPower::element),
+    // shown as well, `elementSize` large whatever its damage.
+    std::map<std::string, std::string, std::less<>> elements;
+    float elementSize = 0.0f;
 
     // The size of the mark of `damage`; 0 for none.
     [[nodiscard]] float sizeOf(int damage) const;

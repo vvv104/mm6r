@@ -739,6 +739,7 @@ TEST_CASE("casting: the spells laid on monsters, Finger of Death and Stun (read 
     CHECK(mm6.casting.slays.at(95) == std::array{3, 4, 5});
     CHECK(mm6.casting.stuns.at(34).perLevel == std::array{2, 4, 4});
     CHECK(mm6.casting.stuns.at(34).plus == 10);
+    CHECK(mm6.casting.stuns.at(34).push == doctest::Approx(500.0f));
     CHECK(mm6.casting.massSight == doctest::Approx(4096.0f));
     for (const int missile : {34, 42, 61, 63, 81, 86, 93, 95}) {
         CHECK(mm6.casting.missiles.contains(missile));

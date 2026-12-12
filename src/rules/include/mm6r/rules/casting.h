@@ -344,10 +344,12 @@ struct CastingRules {
     std::map<int, std::array<int, 3>> slays;
     // The spells whose missile stuns the monster it strikes, taking hold:
     // its recovery longer by `perLevel` by mastery × the level + `plus`
-    // (read from the exe: Stun).
+    // (read from the exe: Stun), and pushed the way the missile flew at
+    // `push` units a second (MonsterActRules::pushKept).
     struct Stun {
         std::array<int, 3> perLevel{};
         int plus = 0;
+        float push = 0.0f;
     };
     std::map<int, Stun> stuns;
     // The spells that rain objects (read from the exe: Meteor Shower,

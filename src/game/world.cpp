@@ -1181,6 +1181,7 @@ void World::placeMonsters(bool fresh) {
     ++m_missileChanges;
     m_monsterPlaces.clear();
     m_monsterFalls.clear();
+    m_monsterPushes.clear();
     m_actSeconds = 0.0;
     m_monsterTicks = 0;
     auto* here = monstersHere();
@@ -1668,7 +1669,8 @@ void World::actMonsters(const rules::Movement& movement, float seconds) {
 
 World::Blow World::strikeMonster(std::size_t index, int attack,
                                  const std::function<int(const rules::Random&)>& damage,
-                                 const rules::CombatRules& combat, const rules::CharacterRules& characters) {
+                                 const rules::CombatRules& combat, const rules::CharacterRules& characters,
+                                 std::vector<rules::WeaponPower> powers) {
     auto* here = monstersHere();
     if (here == nullptr || index >= here->size() || monsterGone(index)) {
         return {};
@@ -1683,7 +1685,8 @@ World::Blow World::strikeMonster(std::size_t index, int attack,
         return {};
     }
     const Strike strike{.attack = attack,
-                        .damage = [&damage](const rules::Random& random, int) { return damage(random); }};
+                        .damage = [&damage](const rules::Random& random, int) { return damage(random); },
+                        .powers = std::move(powers)};
     auto blow = blowAt(index, m_selected, strike, combat, characters);
     blow.reached = true;
     return blow;
@@ -1701,7 +1704,8 @@ bool World::withinBlow(std::size_t index, const rules::CombatRules& combat) cons
 }
 
 World::Blow World::blowAt(std::size_t index, std::size_t striker, const Strike& strike,
-                          const rules::CombatRules& combat, const rules::CharacterRules& characters) {
+                          const rules::CombatRules& combat, const rules::CharacterRules& characters,
+                          Vec3 way) {
     Blow blow;
     auto* here = monstersHere();
     if (here == nullptr || index >= here->size() || index >= m_acts.size() ||
@@ -1757,6 +1761,12 @@ World::Blow World::blowAt(std::size_t index, std::size_t striker, const Strike& 
     if (strike.stunRecovery > 0 && holds()) {
         act.recovery +=
             static_cast<std::int32_t>(static_cast<float>(strike.stunRecovery) * m_actRules.recoveryScale);
+        // Pushed the way it was struck, up or down only one that flies.
+        if (strike.push > 0.0f && glm::length(way) > 0.0f) {
+            m_monsterPushes.resize(here->size(), Vec3(0.0f));
+            const Vec3 push = glm::normalize(way) * strike.push;
+            m_monsterPushes[index] = kind->flies ? push : Vec3(push.x, push.y, 0.0f);
+        }
     }
     const int rolled =
         strike.damage && (!strike.undeadOnly || undead(index)) ? strike.damage(random, monster.hitPoints) : 0;
@@ -1766,6 +1776,24 @@ World::Blow World::blowAt(std::size_t index, std::size_t striker, const Strike& 
                       ? rolled
                       : resisted(rolled, kind->resistances.at(*strike.resistance), combat, random);
     monster.hitPoints = static_cast<std::int16_t>(monster.hitPoints - blow.damage);
+    // The weapon's powers, past its resistance, but for stone: nothing harms
+    // it (its spell's description). One that drains takes nothing from a
+    // monster the weapon has killed (read from the exe).
+    const int weapon = blow.damage;
+    if (!spellOn(index, "stone")) {
+        for (const auto& power : strike.powers) {
+            if (power.drains) {
+                blow.drained += monster.hitPoints > 0 ? weapon / combat.drainPart : 0;
+                continue;
+            }
+            const int more =
+                power.least + static_cast<int>(roll(static_cast<std::size_t>(power.most - power.least + 1)));
+            monster.hitPoints = static_cast<std::int16_t>(monster.hitPoints - more);
+            blow.powerDamage += more;
+            blow.elements.push_back(power.element);
+        }
+    }
+    blow.damage += blow.powerDamage;
     ++m_monsterChanges;
     if (monster.hitPoints < 1) {
         monster.hitPoints = 0;
@@ -1957,7 +1985,8 @@ void World::launch(std::size_t index, MonsterState state, const rules::Movement&
 
 void World::shoot(std::optional<std::size_t> target, Vec3 ahead, int arrows, int attack,
                   std::function<int(const rules::Random&)> damage, const rules::CombatRules& combat,
-                  const rules::CharacterRules& characters, const rules::Movement& movement) {
+                  const rules::CharacterRules& characters, const rules::Movement& movement,
+                  std::vector<rules::WeaponPower> powers) {
     const auto* desc = m_maps->objects().byId(combat.arrow);
     const auto* here = monstersHere();
     if (desc == nullptr || m_selected >= m_party.characters.size()) {
@@ -1977,7 +2006,8 @@ void World::shoot(std::optional<std::size_t> target, Vec3 ahead, int arrows, int
         Shot{.shooter = m_selected,
              .strike = {.attack = attack,
                         .damage = [damage = std::move(damage)](const rules::Random& random,
-                                                               int) { return damage(random); }},
+                                                               int) { return damage(random); },
+                        .powers = std::move(powers)},
              .combat = combat,
              .characters = &characters});
     for (int i = 0; i < arrows; ++i) {
@@ -2380,7 +2410,7 @@ void World::flyMissiles(const rules::Movement& movement, float seconds) {
         } else if (step.state == MissileState::StruckTarget && it->shot) {
             const auto& shot = *it->shot;
             const auto index = standing.at(step.target);
-            const auto blow = blowAt(index, shot.shooter, shot.strike, shot.combat, *shot.characters);
+            const auto blow = blowAt(index, shot.shooter, shot.strike, shot.combat, *shot.characters, flew);
             m_shotBlows.push_back({.shooter = shot.shooter, .monster = index, .blow = blow});
             if (lays && !blow.held) {
                 it = m_missiles.erase(it);
@@ -2538,6 +2568,8 @@ void World::moveMonsters(const rules::Movement& movement, float seconds, float p
     const Vec3 party = m_body.placement.position;
     const auto random = [this](std::size_t count) { return roll(count); };
     bool moved = false;
+    m_monsterPushes.resize(here->size(), Vec3(0.0f));
+    const float kept = std::pow(m_actRules.pushKept, m_actRules.pushFramesPerSecond * seconds);
     for (std::size_t i = 0; i < here->size(); ++i) {
         auto& monster = (*here)[i];
         auto& act = m_acts[i];
@@ -2545,12 +2577,21 @@ void World::moveMonsters(const rules::Movement& movement, float seconds, float p
         if (monsterGone(i) || kind == nullptr) {
             continue;
         }
+        // Pushed, it goes the way of the push alone, weaker and weaker, till
+        // that ends or something stops it (the exe's stops at once for one
+        // walking, whose speed its walk sets anew).
+        auto& push = m_monsterPushes[i];
+        push *= kept;
+        if (glm::length(push) <= m_actRules.pushStops) {
+            push = Vec3(0.0f);
+        }
+        const bool pushed = push != Vec3(0.0f);
         const float halved = spellOn(i, "slow") ? 0.5f : 1.0f; // its description
         const float speed =
             spellOn(i, "stone") || spellOn(i, "paralyze")
                 ? 0.0f
                 : game::pace(act, static_cast<float>(kind->speed) * paceFactor * halved, m_actRules);
-        if (speed <= 0.0f) {
+        if (speed <= 0.0f && !pushed) {
             // Standing in the air, it falls by its weight onto what is
             // under it: one that does not fly (left up on an edge it rode),
             // and the dying and the dead of those that do (the exe's fly no
@@ -2597,9 +2638,11 @@ void World::moveMonsters(const rules::Movement& movement, float seconds, float p
             const Vec3 aim = party + Vec3(0.0f, 0.0f, movement.height);
             pitch = std::atan2(aim.z - from.z, glm::length(Vec2(aim) - Vec2(from)));
         }
-        Vec3 to =
-            from + (Vec3(std::cos(yaw) * std::cos(pitch), std::sin(yaw) * std::cos(pitch), std::sin(pitch)) *
-                    (speed * seconds));
+        const Vec3 pace =
+            pushed ? push
+                   : Vec3(std::cos(yaw) * std::cos(pitch), std::sin(yaw) * std::cos(pitch), std::sin(pitch)) *
+                         speed;
+        Vec3 to = from + (pace * seconds);
         const float radius = static_cast<float>(monster.radius);
         const float height = static_cast<float>(monster.height);
         const float climb = climbOf(radius, movement);
@@ -2619,6 +2662,10 @@ void World::moveMonsters(const rules::Movement& movement, float seconds, float p
         constexpr float kDrop = 100.0f;
         constexpr int kAside = 100;
         if (map != nullptr && !kind->flies && (!ground || *ground < from.z - kDrop)) {
+            if (pushed) {
+                push = Vec3(0.0f);
+                continue;
+            }
             monster.yaw = static_cast<std::uint16_t>(
                 (monster.yaw + ((monster.position[0] & 1) == 0 ? -kAside : kAside)) & (kTurn - 1));
             continue;
@@ -2632,6 +2679,10 @@ void World::moveMonsters(const rules::Movement& movement, float seconds, float p
             const bool wasWet = overWater(land->geometry, m_maps->tiles(), placeOf(monster));
             const bool wet = overWater(land->geometry, m_maps->tiles(), glm::round(to));
             if (wasWet == waterKind && wet != waterKind) {
+                if (pushed) {
+                    push = Vec3(0.0f);
+                    continue;
+                }
                 monster.yaw = static_cast<std::uint16_t>((monster.yaw - m_actRules.shoreTurn) & (kTurn - 1));
                 act = {.state = MonsterState::Fleeing,
                        .ticks = 0,
@@ -2667,7 +2718,9 @@ void World::moveMonsters(const rules::Movement& movement, float seconds, float p
         };
         const bool peaceful = monster.hostility == 0;
         if (overlaps(party, movement.radius, movement.height)) {
-            if (peaceful) {
+            if (pushed) {
+                push = Vec3(0.0f);
+            } else if (peaceful) {
                 bump(act, m_actRules);
                 monster.yaw = wayTo(from, party);
             }
@@ -2685,6 +2738,10 @@ void World::moveMonsters(const rules::Movement& movement, float seconds, float p
                          static_cast<float>(other.height))) {
                 hit.push_back(j);
             }
+        }
+        if (pushed && !hit.empty()) {
+            push = Vec3(0.0f);
+            continue;
         }
         // A hostile one going at the party, not yet within its blow, shoves
         // those nearer it on before it, slowed (the user's design); else it
@@ -2728,7 +2785,7 @@ void World::moveMonsters(const rules::Movement& movement, float seconds, float p
         // Along a wall it was pushed off: it goes on the way it went.
         const Vec2 went{to.x - from.x, to.y - from.y};
         const Vec2 meant{std::cos(yaw), std::sin(yaw)};
-        if (glm::dot(went, went) > 0.0f && glm::dot(glm::normalize(went), meant) < 0.999f) {
+        if (!pushed && glm::dot(went, went) > 0.0f && glm::dot(glm::normalize(went), meant) < 0.999f) {
             monster.yaw = wayTo(from, to);
         }
         placeAt(monster, to);
@@ -5666,6 +5723,11 @@ void World::stepTurns(const rules::Movement& movement, float seconds) {
                 monster.yaw = wayTo(placeOf(monster), m_body.placement.position);
             }
         }
+    }
+    // One pushed goes at once, not when the monsters next move.
+    if (!m_turns->moving &&
+        std::ranges::any_of(m_monsterPushes, [](Vec3 push) { return push != Vec3(0.0f); })) {
+        moveMonsters(movement, seconds, 0.0f);
     }
     if (m_turns->moving) {
         // The monsters move between rounds (FUN_00405d60, FUN_00407460,

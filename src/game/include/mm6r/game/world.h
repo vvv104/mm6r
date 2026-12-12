@@ -537,13 +537,17 @@ public:
         // experience given (Finger of Death).
         int slayPercent = 0;
         // Its recovery longer by `stunRecovery` (MONSTERS.TXT's units),
-        // taking hold (Stun; its throw back is not yet).
+        // taking hold (Stun), and pushed the way its missile flew at `push`
+        // units a second (rules::MonsterActRules::pushKept).
         int stunRecovery = 0;
+        float push = 0.0f;
         // Experience shared for the one it slays (none for Moon Ray's; read
         // from the exe).
         bool experience = true;
         // It harms only the undead (Destroy Undead; read from the exe).
         bool undeadOnly = false;
+        // The weapon's powers (rules::weaponPowers), in their order.
+        std::vector<rules::WeaponPower> powers;
     };
     // A shot of a character's (shoot, castMissile): whose, how it strikes
     // (rolled where it does) and the rules of its blow.
@@ -628,10 +632,13 @@ public:
         bool hit = false;
         int damage = 0; // what got through its resistance
         bool killed = false;
-        int experience = 0;    // the monster's, shared by the characters
-        bool rolled = false;   // the hit was rolled (not missed for the striker's condition)
-        int fullHitPoints = 0; // the monster's kind's (MONSTERS.TXT), for the face of a kill
-        bool held = false;     // the strike's spell laid on it (Strike::hold)
+        int experience = 0;                // the monster's, shared by the characters
+        bool rolled = false;               // the hit was rolled (not missed for the striker's condition)
+        int fullHitPoints = 0;             // the monster's kind's (MONSTERS.TXT), for the face of a kill
+        bool held = false;                 // the strike's spell laid on it (Strike::hold)
+        int powerDamage = 0;               // of `damage`, what the weapon's powers did
+        std::vector<std::string> elements; // of those powers, in their order
+        int drained = 0;                   // the hit points its striker heals by (the caller's to give)
     };
     // Whether the monster at `index` stands within a blow of the party: the
     // reach of `combat` less its radius (read from the exe).
@@ -644,8 +651,10 @@ public:
     // hostile and flinches facing the party (unless attacking); killed, it
     // falls, and its experience is shared among the characters who can
     // (Learning by `characters`).
+    // Hit, the weapon's `powers` do theirs (Strike::powers).
     Blow strikeMonster(std::size_t index, int attack, const std::function<int(const rules::Random&)>& damage,
-                       const rules::CombatRules& combat, const rules::CharacterRules& characters);
+                       const rules::CombatRules& combat, const rules::CharacterRules& characters,
+                       std::vector<rules::WeaponPower> powers = {});
     // The selected character shoots `arrows` arrows of `combat` (read from
     // the exe): from a third of the party's height, at the monster at
     // `target` (the point `combat.aimHeight` up it) or along `ahead`
@@ -653,7 +662,8 @@ public:
     // it is a blow as strikeMonster's, without the reach (takeShotBlows).
     void shoot(std::optional<std::size_t> target, Vec3 ahead, int arrows, int attack,
                std::function<int(const rules::Random&)> damage, const rules::CombatRules& combat,
-               const rules::CharacterRules& characters, const rules::Movement& movement);
+               const rules::CharacterRules& characters, const rules::Movement& movement,
+               std::vector<rules::WeaponPower> powers = {});
     // The blows of the party's arrows and spells since the last call: whose, at which
     // monster, and what became of it.
     struct ShotBlow {
@@ -1385,6 +1395,8 @@ private:
     std::vector<std::optional<Vec3>> m_monsterPlaces;
     // How fast each monster in the air falls, units a second.
     std::vector<float> m_monsterFalls;
+    // How each monster is pushed now, units a second (Strike::push); 0 not.
+    std::vector<Vec3> m_monsterPushes;
     double m_actSeconds = 0.0; // a tick's part not acted yet
     std::int64_t m_monsterTicks = 0;
     std::vector<Missile> m_missiles;
@@ -1503,7 +1515,8 @@ private:
     // A blow of character `striker` at the monster at `index` (strikeMonster
     // past its reach).
     Blow blowAt(std::size_t index, std::size_t striker, const Strike& strike,
-                const rules::CombatRules& combat, const rules::CharacterRules& characters);
+                const rules::CombatRules& combat, const rules::CharacterRules& characters,
+                Vec3 way = Vec3(0.0f));
     // Shares `experience` among the characters who can take it (strikeMonster).
     void shareExperience(int experience, const rules::CombatRules& combat,
                          const rules::CharacterRules& characters);

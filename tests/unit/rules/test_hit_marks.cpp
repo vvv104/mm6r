@@ -24,6 +24,10 @@ TEST_CASE("hitMarks: the exe's mark of a hit, larger the more it hurt, up the mo
     CHECK(marks.sizeOf(75) == doctest::Approx(0.65f));
     CHECK(marks.sizeOf(100) == doctest::Approx(0.6f));
     CHECK(marks.sizeOf(5000) == doctest::Approx(0.6f));
+    for (const auto* element : {"cold", "electricity", "fire", "poison"}) {
+        CHECK(marks.elements.contains(element));
+    }
+    CHECK(marks.elementSize == doctest::Approx(1.0f));
     CHECK(marks.heightOn(1, 100.0f) == doctest::Approx(80.0f));
     CHECK(marks.heightOn(10, 100.0f) == doctest::Approx(72.0f));
     CHECK(marks.heightOn(35, 100.0f) == doctest::Approx(336.0f));

@@ -61,9 +61,17 @@ Result<HitMarkRules> parseHitMarks(std::string_view json, std::string_view sourc
                                  .last = one.at(1).get<std::uint32_t>(),
                                  .by = one.at(2).get<float>()});
         }
+        if (entry->contains("elements")) {
+            for (const auto& [element, group] : entry->at("elements").items()) {
+                out.elements.emplace(element, group.get<std::string>());
+            }
+            out.elementSize = entry->at("elementSize").get<float>();
+        }
     } catch (const nlohmann::json::exception&) {
-        return makeError("a group, a rise, sizes [damage, from, to] and lower [first, last, by] are required",
-                         where);
+        return makeError(
+            "a group, a rise, sizes [damage, from, to] and lower [first, last, by] are required, "
+            "and an elementSize with elements",
+            where);
     }
     for (std::size_t i = 0; i < out.sizes.size(); ++i) {
         if (out.sizes[i].damage < 1 || (i > 0 && out.sizes[i].damage <= out.sizes[i - 1].damage)) {

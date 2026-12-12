@@ -171,9 +171,10 @@ the dragon towers use.
 
 ### 3.7 Weapon and item powers
 
-- **On hit:** the elemental extras of `SPCITEMS.TXT` (added unresisted after the weapon damage, so
-  they also hurt physically immune monsters), Vampiric and Darkness healing, the Demon and Dragon
-  Slayers, Carnage, Force knockback, Swiftness, and the fixed extras of Hades, Ares and Artemis.
+- **On hit:** the Demon and Dragon Slayers, Carnage, Swiftness, and Force. Force makes the push of
+  a blow stronger, and that push is missing as well: in the exe every blow or shot that hurts pushes
+  the monster by its share of the hit points. The elemental extras and the healing of Vampiric,
+  Darkness and Mordred are done.
 - **Defensive:** condition immunities, Shielding, Recovery, Thievery (they wait for 3.1 and 3.4).
 - **Source:** data + exe. **Size:** medium.
 
@@ -200,7 +201,7 @@ month and the shrine. Today a party can use the shrines once per game. **Source:
 ### 3.11 Smaller items
 
 Monster fleeing by AI type and target preference; Prince Nicolai's escape on the first rest (the
-trigger is not found); the spell visual over the portraits; Stun's knockback; Armageddon's rocks; Meteor Shower
+trigger is not found); the spell visual over the portraits; Armageddon's rocks; Meteor Shower
 and Starburst deflecting off monsters; the script "Add
 Hour 900" in Lair of the Wolf; the death check adds only base Endurance, the exe also the items'
 Endurance bonus (to verify).
@@ -233,7 +234,7 @@ Beacon, Telekinesis and Divine Intervention.
 | Spell visual over the portraits | partial | buff icons drawn; the per-spell animation over faces is not | exe |
 | Meteor Shower, Starburst | partial | no deflection off monsters | exe |
 | Shield | partial | durations done; the effect needs monster missiles (3.1) | exe |
-| Stun | partial | no knockback | exe |
+| Stun | done | — | exe |
 | Rock Blast | partial | does not hurt the party | exe |
 | Mass Curse, Shrinking Ray | done | a cursed monster misses half the time; a shrunk one hurts less, is drawn smaller and sounds higher (after this document's count) | exe |
 | Armageddon | partial | no rocks, no harm to the party | exe |
@@ -254,7 +255,7 @@ experience, water monsters, turn-based acts. Missiles and spell objects fly and 
 | AI type: fleeing when hurt | missing | only Fear makes a monster flee | data + exe |
 | Target preference (column 15) | missing | parsed only | data + exe |
 | Bosses' stat blocks | differs | gap 3.8 | data |
-| Physically immune monsters | partial | weapons do 0, but the unresisted elemental extra of 3.7 is missing | exe |
+| Physically immune monsters | done | weapons do 0, their elemental extras hurt | exe |
 | 52 monster families | partial | each lacks only its effect on the party | data |
 
 ### 4.4 Items, artifacts, potions
@@ -265,9 +266,10 @@ repair, random generation, message scrolls, spellbooks, shop goods.
 
 | Item | Status | What is missing / how it differs | Source |
 | --- | --- | --- | --- |
-| Elemental, vampiric, slaying, Carnage, Force, Swiftness powers | missing | gap 3.7 | data + exe |
+| Elemental and vampiric powers | done | — | data + exe |
+| Slaying, Carnage, Force, Swiftness powers | missing | gap 3.7 | data + exe |
 | Condition immunities, Shielding, Recovery, Thievery | missing | gap 3.7 | data + exe |
-| Artifacts with on-hit or defensive powers (Mordred, Thor, Conan, Merlin, Percival, Pellinore, Valeria, Pendragon, Hades, Ares, Artemis, Aegis) | partial / missing | statistics done; their powers wait for 3.7 | data + exe |
+| Artifacts with on-hit or defensive powers (Mordred, Thor, Conan, Merlin, Percival, Pellinore, Valeria, Pendragon, Hades, Ares, Artemis, Aegis) | partial | statistics done, and the damage and healing of Mordred, Hades, Ares and Artemis; the other powers wait for 3.7 | data + exe |
 | Hera | differs | mm6r takes −50 Personality (exe); the `ITEMS.TXT` note says Intellect (section 5) | exe vs data |
 | Wands, spell scrolls, special items, blasters | missing | gap 3.6 | exe |
 | Drinking, mixing, failed mixes | missing | gap 3.5 | data + exe |
@@ -353,6 +355,8 @@ Each point gives both options; neither is chosen here.
 | Blaster attack bonus | ×1 Expert, ×3 Master (exe, now) | ×2 Expert (`SKILLDES.TXT`) |
 | Staff and Mace Master stun | none (exe and mm6r) | a stun chance (`SKILLDES.TXT`) |
 | Hera's penalty | −50 Personality (exe, now) | −50 Intellect (`ITEMS.TXT` note) |
+| Fire damage of the weapons of Fire and of Infernos | 1–5 and 16–18 (exe, now) | 1–6 and 3–18 (`SPCITEMS.TXT`) |
+| Vampiric weapon on the blow that kills | heals nothing (exe, now) | heals a fifth of the damage done (`SPCITEMS.TXT`) |
 
 Unknowns still to read in the exe (candidates for `open-questions.md`): the house-exit rules
 (restriction, denial text); how the party gets from the King's Library to Archibald; what runs

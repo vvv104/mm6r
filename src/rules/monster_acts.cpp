@@ -177,6 +177,11 @@ Result<MonsterActRules> parseMonsterActs(std::string_view json, std::string_view
             "circleTurn, circleTicks, blindTicks, recoveryScale and faceSpread are required",
             where);
     }
+    if (entry->contains("pushKept") &&
+        (!number("pushKept", out.pushKept) || out.pushKept >= 1.0f ||
+         !number("pushFramesPerSecond", out.pushFramesPerSecond) || !number("pushStops", out.pushStops))) {
+        return makeError("pushKept is under 1, with a pushFramesPerSecond and a pushStops", where);
+    }
     if (entry->contains("shove") && (!number("shove", out.shove) || out.shove > 1.0f)) {
         return makeError("shove is a number from 0 to 1", where);
     }

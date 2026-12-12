@@ -3841,6 +3841,81 @@ World::Blow strikeUntilHit(WanderingWorld& w, int damage) {
 
 } // namespace
 
+TEST_CASE("World: a weapon's powers harm past the resistance and drain, but not stone nor the killed") {
+    const auto& rules = mm6Ruleset();
+    const auto strike = [&rules](WanderingWorld& w, int damage,
+                                 std::vector<mm6r::rules::WeaponPower> powers) {
+        World::Blow blow;
+        for (int i = 0; i < 20 && !blow.hit; ++i) {
+            blow = w.world.strikeMonster(
+                0, 1000, [damage](const mm6r::rules::Random&) { return damage; }, rules.combat,
+                rules.characters, powers);
+        }
+        return blow;
+    };
+    const mm6r::rules::WeaponPower drains{.drains = true};
+    const mm6r::rules::WeaponPower cold{.element = "cold", .least = 2, .most = 2};
+    const mm6r::rules::WeaponPower fire{.element = "fire", .least = 100, .most = 100};
+    WanderingWorld w({300, 0, 0}, 0);
+    const auto blow = strike(w, 5, {drains, cold});
+    CHECK(blow.damage == 7);
+    CHECK(blow.powerDamage == 2);
+    CHECK(blow.drained == 1);
+    CHECK(blow.elements == std::vector<std::string>{"cold"});
+    CHECK(w.world.monsters()[0].hitPoints == 3);
+    // A weapon that does no harm: its power's does, and the monster minds it.
+    const auto power = strike(w, 0, {cold});
+    CHECK(power.damage == 2);
+    CHECK(w.world.monsters()[0].hitPoints == 1);
+    CHECK(w.world.monsters()[0].hostility == 4);
+    // Killed by the weapon, nothing is drained of it.
+    const auto last = strike(w, 10, {drains});
+    CHECK(last.killed);
+    CHECK(last.drained == 0);
+    // A power kills as well.
+    WanderingWorld other({300, 0, 0}, 0);
+    const auto burnt = strike(other, 5, {fire, drains});
+    CHECK(burnt.killed);
+    CHECK(burnt.drained == 0);
+    CHECK(burnt.damage == 105);
+}
+
+TEST_CASE("World: Stun's missile pushes the monster the way it flew, standing or going at the party") {
+    const auto& rules = mm6Ruleset();
+    const auto stunned = [&rules](std::uint8_t hostility, float push) {
+        WanderingWorld w({1500, 0, 0}, hostility);
+        w.world.placeParty({.position = {0.0f, 0.0f, 0.0f}});
+        World::Strike strike{.attack = 0, .missesWithCondition = false, .rollsHit = false};
+        strike.stunRecovery = 100000;
+        strike.push = push;
+        std::optional<float> struckAt;
+        for (int tries = 0; tries < 20 && !struckAt; ++tries) {
+            REQUIRE(w.world.castMissile(520, 0, Vec3(1.0f, 0.0f, 0.0f), 0.5f, strike, rules.combat,
+                                        rules.characters, kMovement));
+            for (int i = 0; i < 128 && !struckAt; ++i) {
+                const float was = placeOf(w.world.monsters()[0]).x;
+                REQUIRE(w.world.step({}, kMovement, 1.0f / 128.0f).ok());
+                if (!w.world.takeShotBlows().empty()) {
+                    struckAt = was;
+                }
+            }
+        }
+        REQUIRE(struckAt);
+        float farthest = *struckAt;
+        for (int i = 0; i < 128; ++i) {
+            REQUIRE(w.world.step({}, kMovement, 1.0f / 128.0f).ok());
+            farthest = std::max(farthest, placeOf(w.world.monsters()[0]).x);
+        }
+        return farthest - *struckAt;
+    };
+    for (const std::uint8_t hostility : {std::uint8_t{0}, std::uint8_t{4}}) {
+        const float pushed = stunned(hostility, 500.0f);
+        CHECK(pushed > 50.0f); // a little
+        CHECK(pushed < 150.0f);
+    }
+    CHECK(stunned(4, 0.0f) < 50.0f);
+}
+
 TEST_CASE("World: a monster that flies, killed in the air, falls onto the ground (as the exe's)") {
     WanderingWorld w({200, 0, 300}, 0, {}, {}, 1, "0", "0", 0, "Y");
     const float aloft = placeOf(w.world.monsters()[0]).z;

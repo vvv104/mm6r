@@ -15,6 +15,17 @@
 
 namespace mm6r::rules {
 
+// What a weapon does to the monster it hurts beside its own damage (ITEMS.TXT's
+// and SPCITEMS.TXT's powers; how, read from the exe): `least` to `most` more of
+// `element` ("cold", "electricity", "fire", "poison"), which no resistance
+// takes off; or, with `drains`, its striker heals by a part of the damage.
+struct WeaponPower {
+    std::string element;
+    int least = 0;
+    int most = 0;
+    bool drains = false;
+};
+
 // How the party fights (08), read from the exe: the `combat` object of a
 // rules file such as rules/mm6.json. Times are in ticks, 128 a second.
 struct CombatRules {
@@ -99,6 +110,12 @@ struct CombatRules {
     // Who acts next when all those ready have acted this round: the one with
     // the highest bonus to this statistic (rules::nextToAct).
     Statistic nextTieBonus = Statistic::Might;
+    // The powers of a weapon by its special bonus (SPCITEMS.TXT's number) and
+    // by its number in ITEMS.TXT; one that drains heals its striker by
+    // 1 / `drainPart` of the weapon's damage.
+    std::map<int, WeaponPower> specialPowers;
+    std::map<int, WeaponPower> itemPowers;
+    int drainPart = 1;
 };
 
 // The `combat` object of `json`, condition and skill keys by `characters`;

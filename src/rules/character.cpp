@@ -544,6 +544,29 @@ int arrowDamage(const CombatRules& combat, const data::ItemTable& items, const C
     return damage;
 }
 
+std::vector<WeaponPower> weaponPowers(const CombatRules& combat, const Character& character, bool bow) {
+    std::vector<WeaponPower> out;
+    const auto add = [&](EquipmentSlot slot) {
+        const auto* item = character.equipped(slot);
+        if (item == nullptr || (item->flags & kBroken) != 0) {
+            return;
+        }
+        if (const auto own = combat.itemPowers.find(item->number); own != combat.itemPowers.end()) {
+            out.push_back(own->second);
+        }
+        if (const auto own = combat.specialPowers.find(item->special); own != combat.specialPowers.end()) {
+            out.push_back(own->second);
+        }
+    };
+    if (bow) {
+        add(EquipmentSlot::Bow);
+    } else {
+        add(EquipmentSlot::OffHand);
+        add(EquipmentSlot::MainHand);
+    }
+    return out;
+}
+
 int arrowsOf(const CharacterRules& rules, const CombatRules& combat, const Character& character) {
     return knownSkill(rules, character, combat.moreArrowsSkill).mastery >= combat.moreArrowsMastery
                ? combat.moreArrows

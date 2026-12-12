@@ -886,6 +886,7 @@ Result<CastingRules> parseCasting(std::string_view json, std::string_view source
                 return bad("stuns");
             }
             stun.plus = value.value("plus", 0);
+            stun.push = value.value("push", 0.0f);
             out.stuns[*spell] = stun;
         }
     }

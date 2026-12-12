@@ -281,6 +281,13 @@ void expireBuffs(const CharacterRules& rules, std::span<Character> party, Buffs&
 [[nodiscard]] int arrowDamage(const CombatRules& combat, const data::ItemTable& items,
                               const Character& character, const Random& random);
 
+// The powers of the weapons `character` strikes with (read from the exe):
+// those of what is in its hands, the other hand's first, or with `bow` its
+// bow's; of each, its own (CombatRules::itemPowers), then its special
+// bonus's. None of a broken one.
+[[nodiscard]] std::vector<WeaponPower> weaponPowers(const CombatRules& combat, const Character& character,
+                                                    bool bow);
+
 // How many arrows a shot of `character` lets fly (CombatRules::moreArrows).
 [[nodiscard]] int arrowsOf(const CharacterRules& rules, const CombatRules& combat,
                            const Character& character);

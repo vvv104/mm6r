@@ -565,6 +565,33 @@ TEST_CASE("arrowDamage: the bow's dice and bonus alone, halved when weak, as the
     CHECK(mm6r::rules::arrowDamage(combat, items, bare, rollingEach({1, 1})) == 0);
 }
 
+TEST_CASE("weaponPowers: those of both hands or the bow, an item's own and its special's, none broken") {
+    const auto rules = mm6Rules();
+    const auto combat = mm6Combat();
+    CHECK(combat.drainPart == 5);
+    auto c = paladin(
+        rules, {{EquipmentSlot::MainHand, 415}, {EquipmentSlot::OffHand, 1}, {EquipmentSlot::Bow, 420}});
+    c.items[0].special = 46;
+    c.items[1].special = 16;
+    const auto held = mm6r::rules::weaponPowers(combat, c, false);
+    REQUIRE(held.size() == 3);
+    CHECK(held[0].drains); // the other hand's first
+    CHECK(held[1].element == "poison");
+    CHECK(held[1].least == 20);
+    CHECK(held[2].element == "fire");
+    CHECK(held[2].least == 10);
+    CHECK(held[2].most == 20);
+    const auto shot = mm6r::rules::weaponPowers(combat, c, true);
+    REQUIRE(shot.size() == 1);
+    CHECK(shot[0].element == "electricity");
+    c.items[0].flags |= mm6r::rules::kBroken;
+    CHECK(mm6r::rules::weaponPowers(combat, c, false).size() == 1);
+    // The exe's fire, not SPCITEMS.TXT's 1 to 6 and 3 to 18 (docs, deviations).
+    CHECK(combat.specialPowers.at(10).most == 5);
+    CHECK(combat.specialPowers.at(12).least == 16);
+    CHECK(combat.specialPowers.at(12).most == 18);
+}
+
 TEST_CASE("arrowsOf and shotRecovery: two arrows at Master, the bow's recovery, as the exe") {
     const auto rules = mm6Rules();
     const auto items = testItems();
