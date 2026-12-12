@@ -42,6 +42,8 @@ public:
     // Whether the change just made stops the event there (the exe's:
     // Subtract of more gold than the party has takes none and ends it).
     virtual bool stops() { return false; }
+    // Whether the record is passed over.
+    virtual bool skips(const data::EvtStep& /*step*/) { return false; }
 };
 
 // Runs the events of one map script (08-gameplay-systems.md).

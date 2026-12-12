@@ -340,11 +340,7 @@ Kriegspire's Guardian and Curator, the Tomb of VARN codes, most secondary quests
 
 ## 5. Decisions needed
 
-Each point gives both options; neither is chosen here.
-
-| Point | Option A | Option B |
-| --- | --- | --- |
-| Obelisk rock | each later click repeats the 250,000 gold until the map refills (literal script) | once per refill |
+None is open: what was decided is in `deviations.md`.
 
 Unknowns still to read in the exe (candidates for `open-questions.md`): the house-exit rules
 (restriction, denial text); how the party gets from the King's Library to Archibald; what runs

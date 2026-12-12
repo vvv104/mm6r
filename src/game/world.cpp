@@ -150,6 +150,15 @@ public:
         return index < m_strings->size() ? (*m_strings)[index] : std::string();
     }
     bool stops() override { return std::exchange(m_stops, false); }
+    // Of the map's own events (rules::ObjectRules::skippedSteps).
+    bool skips(const data::EvtStep& step) override {
+        return m_strings == &m_world->m_script.strings &&
+               std::ranges::any_of(m_world->m_objectRules.skippedSteps, [&](const auto& skipped) {
+                   return skipped.event == step.event && skipped.step == step.step &&
+                          skipped.map == m_world->m_file &&
+                          compare(static_cast<std::uint8_t>(skipped.variable), skipped.value);
+               });
+    }
 
     void perform(const data::EvtStep& step) override {
         switch (static_cast<data::EvtOp>(step.op)) {

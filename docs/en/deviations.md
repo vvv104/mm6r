@@ -125,7 +125,7 @@ not listed.
 
 | # | Mechanic | Intent (source) | Exe | mm6r | Status |
 | --- | --- | --- | --- | --- | --- |
-| W1 | The obelisk treasure rock (Dragonsand) | 250,000 gold once a refill | the script, read literally, gives the 250,000 gold again at every later click until the map refills | runs the script literally | **Pending**: check in the original |
+| W1 | The obelisk treasure rock (Dragonsand) | 250,000 gold once (the script marks the treasure taken by a quest bit) | the script, read literally, gives the 250,000 gold again at every later click until the map refills | gives it once; a later click opens the chest alone, after a refill the other, without the gold | **Decided: intent** (the user's decision): a slip of the script, passed over by `objects.skippedSteps` |
 | W2 | Journeys of stables and boats | the designers' notes of `2DEvents.txt` (for example the Free Haven boat to Silver Cove on Tuesday and Friday) | its own table (Tuesday and Thursday); the game does not read the notes | the exe's table | **Decided: exe**: exe (rule 1); two walkthroughs agree with it |
 | W3 | An event's Set of a skill | changes the level or the mastery it names | its masks stand the wrong way round | keeps the level or mastery it does not name | **Decided: intent**: exe bug (rule 2) |
 | W4 | Steepest slope the party climbs | — | the pull down a slope depends on the frame length, so a faster machine climbs steeper | 50 degrees at any frame rate (a ridge of New Sorpigal climbed, the road's embankments not) | **Decided: own**: frame-rate fix (rule 2) |
@@ -155,7 +155,7 @@ These were looked at because they looked like deviations; they are not.
 
 The points the user is to decide. Those marked § are also in `coverage.md` §5.
 
-- World: W1 obelisk rock §.
+- None.
 
 
 ## 10. Keeping this document

@@ -115,7 +115,7 @@ EventVM::State EventVM::run() {
             continue;
         }
         const auto op = static_cast<EvtOp>(step.op);
-        if (describesEvent(op)) {
+        if (describesEvent(op) || m_host->skips(step)) {
             continue;
         }
         switch (op) {

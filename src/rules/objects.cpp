@@ -78,6 +78,20 @@ Result<ObjectRules> parseObjectRules(std::string_view json, std::string_view sou
             out.foundQuestBits.insert_or_assign(pair[0].get<std::int32_t>(), pair[1].get<std::int32_t>());
         }
     }
+    if (const auto steps = entry->find("skippedSteps"); steps != entry->end()) {
+        try {
+            for (const auto& one : *steps) {
+                out.skippedSteps.push_back({.map = one.at("map").get<std::string>(),
+                                            .event = one.at("event").get<int>(),
+                                            .step = one.at("step").get<int>(),
+                                            .variable = one.at("variable").get<int>(),
+                                            .value = one.at("value").get<int>()});
+            }
+        } catch (const std::exception&) {
+            return makeError("a list of {map, event, step, variable, value} is required",
+                             std::format("{}.skippedSteps", where));
+        }
+    }
     return out;
 }
 

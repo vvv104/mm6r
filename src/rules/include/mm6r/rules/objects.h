@@ -4,7 +4,9 @@
 
 #include <cstdint>
 #include <map>
+#include <string>
 #include <string_view>
+#include <vector>
 
 namespace mm6r::rules {
 
@@ -39,6 +41,17 @@ struct ObjectRules {
     // a body; read from the exe), by the item's number: `foundQuestBits`, a
     // list of [item, bit] (none if absent).
     std::map<std::int32_t, std::int32_t> foundQuestBits;
+    // Steps of the maps' events not run while variable `variable` of
+    // events passes the test against `value` (Compare's): gifts their
+    // scripts repeat by a slip (docs, deviations W1).
+    struct SkippedStep {
+        std::string map; // its file, in lower case
+        int event = 0;
+        int step = 0;
+        int variable = 0;
+        int value = 0;
+    };
+    std::vector<SkippedStep> skippedSteps;
 
     // What the speed keeps of itself over `seconds` on the ground.
     [[nodiscard]] float groundKeeps(float seconds) const;

@@ -4340,6 +4340,31 @@ TEST_CASE("World lets the party shoot arrows that fly at a monster far off and s
     CHECK(w.world.takeShotBlows().empty());
 }
 
+TEST_CASE("game: the treasure of the obelisks gives its gold once" * doctest::skip(!mm6r::test::hasData())) {
+    const auto maps = mm6r::game::LodMapSource::open(*mm6r::test::dataPath());
+    REQUIRE(maps.ok());
+    World world(maps.value(), kTravel);
+    world.setObjectRules(mm6Ruleset().objects);
+    REQUIRE(world.enterAtStart("OutB3.Odm").ok());
+    const auto before = world.roster().gold;
+    world.runEvent(108);
+    CHECK(world.roster().gold == before); // not all the obelisks read
+    // The bits of the fourteen obelisks.
+    std::set<std::int32_t> bits;
+    for (std::int32_t bit = 361; bit <= 374; ++bit) {
+        bits.insert(bit);
+    }
+    world.setQuestBits(bits);
+    world.runEvent(108);
+    const auto after = world.roster().gold + world.takeFoundGold();
+    CHECK(after == before + 250000);
+    CHECK(world.hasQuestBit(375));
+    const auto now = world.roster().gold;
+    world.runEvent(108);
+    CHECK(world.roster().gold == now);
+    CHECK(world.takeFoundGold() == 0);
+}
+
 TEST_CASE("World: a shot's band is the low byte of the distance to its target, as the exe") {
     const auto& rules = mm6Ruleset();
     const auto shotAt = [&rules](std::int16_t x, bool target) {
