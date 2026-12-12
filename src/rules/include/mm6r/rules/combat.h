@@ -5,6 +5,7 @@
 #include "mm6r/rules/random.h"
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <map>
@@ -17,13 +18,17 @@ namespace mm6r::rules {
 
 // What a weapon does to the monster it hurts beside its own damage (ITEMS.TXT's
 // and SPCITEMS.TXT's powers; how, read from the exe): `least` to `most` more of
-// `element` ("cold", "electricity", "fire", "poison"), which no resistance
-// takes off; or, with `drains`, its striker heals by a part of the damage.
+// `element` ("cold", "electricity", "fire", "poison"), less the monster's
+// `resistance` to it (of MonsterKind::resistances; the user's decision, the
+// exe's is not resisted); or, with `drains`, its striker heals by a part of
+// the damage; or, with `force`, it pushes harder (CombatRules::Push).
 struct WeaponPower {
     std::string element;
     int least = 0;
     int most = 0;
+    std::size_t resistance = 0;
     bool drains = false;
+    bool force = false;
 };
 
 // How the party fights (08), read from the exe: the `combat` object of a
@@ -116,6 +121,20 @@ struct CombatRules {
     std::map<int, WeaponPower> specialPowers;
     std::map<int, WeaponPower> itemPowers;
     int drainPart = 1;
+    // What hurts a monster, a blow, a shot or a spell that flies, pushes it
+    // (read from the exe; MonsterActRules::pushKept): at `speed` units a
+    // second for each of `share` parts of its full hit points it took, at
+    // most `most` of them. With a weapon of force, if it takes hold by
+    // `forceResistance` as a spell's, at the most, its recovery longer by
+    // `forceRecovery` (MONSTERS.TXT's units).
+    struct Push {
+        float speed = 0.0f;
+        int share = 0;
+        int most = 0;
+        std::size_t forceResistance = 0;
+        int forceRecovery = 0;
+    };
+    Push push;
 };
 
 // The `combat` object of `json`, condition and skill keys by `characters`;

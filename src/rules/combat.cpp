@@ -159,30 +159,50 @@ Result<CombatRules> parseCombat(std::string_view json, std::string_view source,
         return makeError("nextTieBonus is a statistic key", where);
     }
     out.nextTieBonus = *tie;
+    if (const auto push = entry->find("push"); push != entry->end()) {
+        try {
+            out.push = {.speed = push->at("speed").get<float>(),
+                        .share = push->at("share").get<int>(),
+                        .most = push->at("most").get<int>(),
+                        .forceResistance = push->at("forceResistance").get<std::size_t>(),
+                        .forceRecovery = push->at("forceRecovery").get<int>()};
+        } catch (const nlohmann::json::exception&) {
+            return makeError("push has a speed, share, most, forceResistance and forceRecovery", where);
+        }
+    }
     if (const auto powers = entry->find("weaponPowers"); powers != entry->end()) {
         try {
             out.drainPart = powers->at("drainPart").get<int>();
             for (const auto& [key, into] :
                  {std::pair{"specials", &out.specialPowers}, std::pair{"items", &out.itemPowers}}) {
                 for (const auto& [numbered, power] : powers->at(key).items()) {
-                    const bool drains = power.is_string() && power.get<std::string>() == "drains";
-                    (*into)[std::stoi(numbered)] =
-                        drains ? WeaponPower{.drains = true}
-                               : WeaponPower{.element = power.at(0).get<std::string>(),
-                                             .least = power.at(1).get<int>(),
-                                             .most = power.at(2).get<int>()};
+                    WeaponPower one;
+                    if (power.is_string()) {
+                        one.drains = power == "drains";
+                        one.force = power == "force";
+                    } else {
+                        one.element = power.at(0).get<std::string>();
+                        one.least = power.at(1).get<int>();
+                        one.most = power.at(2).get<int>();
+                        one.resistance = powers->at("resistances").at(one.element).get<std::size_t>();
+                    }
+                    (*into)[std::stoi(numbered)] = one;
                 }
             }
         } catch (const std::exception&) {
-            return makeError("weaponPowers has a drainPart, and specials and items each by its number "
-                             "[element, least, most] or \"drains\"",
+            return makeError("weaponPowers has a drainPart, resistances by element, and specials and items "
+                             "each by its number [element, least, most], \"drains\" or \"force\"",
                              where);
         }
-        const auto wrong = [](const auto& one) { return one.second.most < one.second.least; };
+        const auto wrong = [](const auto& one) {
+            return one.second.most < one.second.least ||
+                   (one.second.element.empty() && !one.second.drains && !one.second.force);
+        };
         if (out.drainPart < 1 || std::ranges::any_of(out.specialPowers, wrong) ||
             std::ranges::any_of(out.itemPowers, wrong)) {
-            return makeError("weaponPowers: drainPart is at least 1, a power's most no less than its least",
-                             where);
+            return makeError(
+                "weaponPowers: drainPart is at least 1, a power is known, its most no less than its least",
+                where);
         }
     }
     return out;

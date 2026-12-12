@@ -171,10 +171,8 @@ the dragon towers use.
 
 ### 3.7 Weapon and item powers
 
-- **On hit:** the Demon and Dragon Slayers, Carnage, Swiftness, and Force. Force makes the push of
-  a blow stronger, and that push is missing as well: in the exe every blow or shot that hurts pushes
-  the monster by its share of the hit points. The elemental extras and the healing of Vampiric,
-  Darkness and Mordred are done.
+- **On hit:** the Demon and Dragon Slayers, Carnage and Swiftness. The elemental extras, Force and
+  the healing of Vampiric, Darkness and Mordred are done.
 - **Defensive:** condition immunities, Shielding, Recovery, Thievery (they wait for 3.1 and 3.4).
 - **Source:** data + exe. **Size:** medium.
 
@@ -255,7 +253,7 @@ experience, water monsters, turn-based acts. Missiles and spell objects fly and 
 | AI type: fleeing when hurt | missing | only Fear makes a monster flee | data + exe |
 | Target preference (column 15) | missing | parsed only | data + exe |
 | Bosses' stat blocks | differs | gap 3.8 | data |
-| Physically immune monsters | done | weapons do 0, their elemental extras hurt | exe |
+| Physically immune monsters | done | weapons do 0, their elemental extras hurt by their own resistance | own |
 | 52 monster families | partial | each lacks only its effect on the party | data |
 
 ### 4.4 Items, artifacts, potions
@@ -266,10 +264,10 @@ repair, random generation, message scrolls, spellbooks, shop goods.
 
 | Item | Status | What is missing / how it differs | Source |
 | --- | --- | --- | --- |
-| Elemental and vampiric powers | done | — | data + exe |
-| Slaying, Carnage, Force, Swiftness powers | missing | gap 3.7 | data + exe |
+| Elemental, vampiric and Force powers; the push of a blow | done | — | data + exe |
+| Slaying, Carnage, Swiftness powers | missing | gap 3.7 | data + exe |
 | Condition immunities, Shielding, Recovery, Thievery | missing | gap 3.7 | data + exe |
-| Artifacts with on-hit or defensive powers (Mordred, Thor, Conan, Merlin, Percival, Pellinore, Valeria, Pendragon, Hades, Ares, Artemis, Aegis) | partial | statistics done, and the damage and healing of Mordred, Hades, Ares and Artemis; the other powers wait for 3.7 | data + exe |
+| Artifacts with on-hit or defensive powers (Mordred, Thor, Conan, Merlin, Percival, Pellinore, Valeria, Pendragon, Hades, Ares, Artemis, Aegis) | partial | statistics done, and the damage and healing of Mordred, Hades, Ares and Artemis, Thor's Force; the other powers wait for 3.7 | data + exe |
 | Hera | differs | mm6r takes −50 Personality (exe); the `ITEMS.TXT` note says Intellect (section 5) | exe vs data |
 | Wands, spell scrolls, special items, blasters | missing | gap 3.6 | exe |
 | Drinking, mixing, failed mixes | missing | gap 3.5 | data + exe |
@@ -356,7 +354,7 @@ Each point gives both options; neither is chosen here.
 | Staff and Mace Master stun | none (exe and mm6r) | a stun chance (`SKILLDES.TXT`) |
 | Hera's penalty | −50 Personality (exe, now) | −50 Intellect (`ITEMS.TXT` note) |
 | Fire damage of the weapons of Fire and of Infernos | 1–5 and 16–18 (exe, now) | 1–6 and 3–18 (`SPCITEMS.TXT`) |
-| Vampiric weapon on the blow that kills | heals nothing (exe, now) | heals a fifth of the damage done (`SPCITEMS.TXT`) |
+| A monster turned to stone | laid spells, Finger of Death and Stun act on it (now) | nothing but Dispel Magic (`Spells.txt`: invulnerable) |
 
 Unknowns still to read in the exe (candidates for `open-questions.md`): the house-exit rules
 (restriction, denial text); how the party gets from the King's Library to Archibald; what runs

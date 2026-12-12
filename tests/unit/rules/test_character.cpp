@@ -581,6 +581,10 @@ TEST_CASE("weaponPowers: those of both hands or the bow, an item's own and its s
     CHECK(held[2].element == "fire");
     CHECK(held[2].least == 10);
     CHECK(held[2].most == 20);
+    CHECK(held[1].resistance == 3);
+    CHECK(held[2].resistance == 0);
+    CHECK(combat.specialPowers.at(24).force);
+    CHECK(combat.itemPowers.at(401).force);
     const auto shot = mm6r::rules::weaponPowers(combat, c, true);
     REQUIRE(shot.size() == 1);
     CHECK(shot[0].element == "electricity");

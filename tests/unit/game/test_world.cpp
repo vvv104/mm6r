@@ -3841,7 +3841,7 @@ World::Blow strikeUntilHit(WanderingWorld& w, int damage) {
 
 } // namespace
 
-TEST_CASE("World: a weapon's powers harm past the resistance and drain, but not stone nor the killed") {
+TEST_CASE("World: a weapon's powers harm less the resistance to them, and drain, of the killed too") {
     const auto& rules = mm6Ruleset();
     const auto strike = [&rules](WanderingWorld& w, int damage,
                                  std::vector<mm6r::rules::WeaponPower> powers) {
@@ -3854,8 +3854,8 @@ TEST_CASE("World: a weapon's powers harm past the resistance and drain, but not 
         return blow;
     };
     const mm6r::rules::WeaponPower drains{.drains = true};
-    const mm6r::rules::WeaponPower cold{.element = "cold", .least = 2, .most = 2};
-    const mm6r::rules::WeaponPower fire{.element = "fire", .least = 100, .most = 100};
+    const mm6r::rules::WeaponPower cold{.element = "cold", .least = 2, .most = 2, .resistance = 99};
+    const mm6r::rules::WeaponPower fire{.element = "fire", .least = 100, .most = 100, .resistance = 99};
     WanderingWorld w({300, 0, 0}, 0);
     const auto blow = strike(w, 5, {drains, cold});
     CHECK(blow.damage == 7);
@@ -3868,16 +3868,108 @@ TEST_CASE("World: a weapon's powers harm past the resistance and drain, but not 
     CHECK(power.damage == 2);
     CHECK(w.world.monsters()[0].hitPoints == 1);
     CHECK(w.world.monsters()[0].hostility == 4);
-    // Killed by the weapon, nothing is drained of it.
+    // Killed by the weapon, it is drained as well (the user's decision).
     const auto last = strike(w, 10, {drains});
     CHECK(last.killed);
-    CHECK(last.drained == 0);
+    CHECK(last.drained == 2);
     // A power kills as well.
     WanderingWorld other({300, 0, 0}, 0);
     const auto burnt = strike(other, 5, {fire, drains});
     CHECK(burnt.killed);
-    CHECK(burnt.drained == 0);
+    CHECK(burnt.drained == 1);
     CHECK(burnt.damage == 105);
+}
+
+TEST_CASE("World: what hurts a monster pushes it by its share, a weapon of force the most") {
+    const auto& rules = mm6Ruleset();
+    const auto pushed = [](int damage, bool force) {
+        WanderingWorld w({300, 0, 0}, 0);
+        auto combat = mm6Ruleset().combat;
+        combat.resistBase = 100000; // it always takes hold
+        const float was = placeOf(w.world.monsters()[0]).x;
+        World::Blow blow;
+        for (int i = 0; i < 20 && !blow.hit; ++i) {
+            blow = w.world.strikeMonster(0, 1000, [damage](const mm6r::rules::Random&) { return damage; },
+                                         combat, mm6Ruleset().characters, {{.force = force}});
+        }
+        REQUIRE(blow.damage == damage);
+        for (int i = 0; i < 64; ++i) {
+            REQUIRE(w.world.step({}, kMovement, 1.0f / 128.0f).ok());
+        }
+        return placeOf(w.world.monsters()[0]).x - was;
+    };
+    CHECK(rules.combat.push.speed == doctest::Approx(50.0f));
+    // 10 hit points: 1 is two parts of twenty, 4 eight.
+    const float little = pushed(1, false);
+    const float more = pushed(4, false);
+    CHECK(little > 1.0f);
+    CHECK(more > 2.0f * little);
+    CHECK(pushed(1, true) > more);
+    // Unhurt, it is not pushed: it goes its way alike.
+    CHECK(pushed(0, true) == doctest::Approx(pushed(0, false)));
+}
+
+TEST_CASE("World: a weapon's element is resisted, and does nothing to the immune and to stone") {
+    const auto& rules = mm6Ruleset();
+    const mm6r::rules::WeaponPower cold{.element = "cold", .least = 8, .most = 8, .resistance = 2};
+    const auto struck = [&](const std::string& resistance, bool stone) {
+        WanderingWorld w({300, 0, 0}, 0);
+        const auto table = mm6r::data::TabTable::parse(
+            "1\tPeasA\tPeasant\t1\t10\t0\t5\t0\t0\tN\tShort\tNormal\t0\t200\t100\t0\t0\tPhys\t1D3"
+            "\t0\t0\t0\t0\t0\t0\t0\t" +
+                resistance + "\t" + resistance + "\t" + resistance + "\t" + resistance + "\t0\t0\r\n",
+            "MONSTERS.TXT");
+        w.kinds = mm6r::data::MonsterTable::parse(table.value());
+        REQUIRE(w.kinds.byNumber(1)->resistances.at(2) == std::optional(std::stoi(resistance)));
+        if (stone) {
+            const std::array<std::size_t, 1> first{0};
+            w.world.layOn(first, {.slot = 5, .ticks = 100000, .power = 1}, std::nullopt, rules.combat);
+            REQUIRE(w.world.spellOn(0, "stone"));
+        }
+        int least = 8;
+        for (int i = 0; i < 40; ++i) {
+            const auto blow = w.world.strikeMonster(0, 1000, [](const mm6r::rules::Random&) { return 0; },
+                                                    rules.combat, rules.characters, {cold});
+            if (blow.hit) {
+                CHECK(blow.elements.empty() == (blow.damage == 0));
+                least = std::min(least, blow.damage);
+            }
+            if (blow.killed) {
+                break;
+            }
+        }
+        return least;
+    };
+    CHECK(struck("200", false) == 0);
+    CHECK(struck("0", true) == 0);
+    CHECK(struck("150", false) < 8);
+}
+
+TEST_CASE("World: a monster pushed over a drop falls by its weight, not at once on the ground under it") {
+    const auto& rules = mm6Ruleset();
+    WanderingWorld w({505, 0, 8160}, 0, {}, [](mm6r::data::OdmMap& map) {
+        for (std::size_t i = 0; i < map.heights.size(); ++i) {
+            map.heights[i] = i % 128 <= 65 ? 255 : 0;
+        }
+    });
+    w.world.placeParty({.position = {150.0f, 0.0f, 8160.0f}});
+    const float top = placeOf(w.world.monsters()[0]).z;
+    auto combat = rules.combat;
+    combat.resistBase = 100000;
+    World::Blow blow;
+    for (int i = 0; i < 20 && !blow.hit; ++i) {
+        blow = w.world.strikeMonster(0, 1000, [](const mm6r::rules::Random&) { return 1; }, combat,
+                                     rules.characters, {{.force = true}});
+    }
+    REQUIRE(blow.damage == 1);
+    float most = 0.0f;
+    for (int i = 0; i < 64; ++i) {
+        const float was = placeOf(w.world.monsters()[0]).z;
+        REQUIRE(w.world.step({}, kMovement, 1.0f / 128.0f).ok());
+        most = std::max(most, was - placeOf(w.world.monsters()[0]).z);
+    }
+    CHECK(placeOf(w.world.monsters()[0]).z < top - 200.0f);
+    CHECK(most < 30.0f);
 }
 
 TEST_CASE("World: Stun's missile pushes the monster the way it flew, standing or going at the party") {
