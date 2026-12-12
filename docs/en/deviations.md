@@ -111,7 +111,7 @@ not listed.
 
 | # | Mechanic | Intent (source) | Exe | mm6r | Status |
 | --- | --- | --- | --- | --- | --- |
-| C1 | Eradication of an unconscious character | eradicates (the special attack) | the "not yet eradicated" test reads Unconscious, so an unconscious character is not eradicated (hit and spell points still zeroed) | eradicated | **Pending**: mm6r does the intent (rule 2) until the user decides |
+| C1 | Eradication of an unconscious character | eradicates (the special attack) | the "not yet eradicated" test reads Unconscious, so an unconscious character is not eradicated (hit and spell points still zeroed) | eradicated, also when the same blow has just knocked it out | **Decided: intent** (the user's decision) |
 | C8 | A monster's stone special on a stoned character | — | sets the stone's start time anew (no reaction) | keeps the first time, as every other condition | **Decided: intent**: exe slip (rule 2) |
 | C3 | Perception against traps | the skill's level and mastery | the raw skill byte, mastery bits included: almost certain at Expert | the description's level × 1, 2, 3 by mastery | **Decided: intent** (the user's decision) |
 | C9 | A chest trap's reach | — | the whole hurt to all within 1024 of the burst, 256 short of the chest toward the party; measured as it bursts | the whole hurt within 512 (the hand) of the eyes to what was clicked, then × (512 / distance)², none from 1664 (Telekinesis Expert 4); measured as it is clicked, so running off does not lessen it | **Decided: own**: the user's design, with S15 |
@@ -155,7 +155,6 @@ These were looked at because they looked like deviations; they are not.
 
 The points the user is to decide. Those marked § are also in `coverage.md` §5.
 
-- Characters: C1 eradication of the unconscious §.
 - World: W1 obelisk rock §.
 
 

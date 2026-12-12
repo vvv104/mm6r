@@ -344,7 +344,6 @@ Each point gives both options; neither is chosen here.
 
 | Point | Option A | Option B |
 | --- | --- | --- |
-| Eradication of an unconscious character | exe: not eradicated (the check reads the wrong condition) | eradicated |
 | Obelisk rock | each later click repeats the 250,000 gold until the map refills (literal script) | once per refill |
 
 Unknowns still to read in the exe (candidates for `open-questions.md`): the house-exit rules
