@@ -635,36 +635,9 @@ TEST_CASE("World lets the party into an open house and names the hours of a clos
     CHECK(world.act(eye, west, 384.0f));
     REQUIRE(world.house() != nullptr);
     CHECK(world.house()->name == "Supply");
-    CHECK(world.roster().lastTown == 3);                // a house entered in a town of Town Portal
-    CHECK_FALSE(world.roster().lastTemple.has_value()); // a store, not a temple
+    CHECK(world.roster().lastTown == 3); // a house entered in a town of Town Portal
     world.leaveHouse();
     CHECK(world.house() == nullptr);
-}
-
-TEST_CASE("World keeps where the party stood as it went into a temple, for Guardian Angel") {
-    using mm6r::data::EvtOp;
-    FakeMaps maps;
-    maps.indoorMap = doorRoom(mm6r::data::BlvFace::kClickable);
-    maps.houseTable = mm6r::data::HouseTable::parse(
-        mm6r::data::TabTable::parse("42\t42\tTemple\tE3\t12\tShrine\tAnn\tPriest\t0\t0\t0\t0\t1\t-\t-\t-\r\n",
-                                    "2DEvents.txt")
-            .value());
-    std::vector<std::byte> bytes;
-    addRecord(bytes, 5, 0, EvtOp::SpeakInHouse, {42, 0, 0, 0});
-    maps.scripts.emplace_back(
-        "d01", mm6r::game::MapScript{.events = mm6r::data::EvtScript::parse(bytes, "d01.evt").value(),
-                                     .strings = {}});
-    World world(maps, kTravel);
-    REQUIRE(world.enter("d01.blv", {}).ok());
-    const auto stood = world.party();
-
-    CHECK(world.act(Vec3(100.0f, 0.0f, 100.0f), Vec3(-1.0f, 0.0f, 0.0f), 384.0f));
-    REQUIRE(world.house() != nullptr);
-    const auto& temple = world.roster().lastTemple;
-    REQUIRE(temple.has_value());
-    CHECK(temple->map == "d01.blv");
-    CHECK(temple->at == stood.position);
-    CHECK(temple->yaw == stood.yaw);
 }
 
 TEST_CASE("World gives barrels their contents and runs global.evt for them") {

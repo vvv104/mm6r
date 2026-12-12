@@ -109,9 +109,12 @@ Result<HarmRules> parseHarmRules(std::string_view json, std::string_view source)
         missing = missing.empty() ? "/partyDeath/at" : missing;
     }
     integer("/partyDeath/yaw", out.deathYaw);
-    integer("/partyDeath/angelGoldDivisor", out.deathAngelGoldDivisor);
-    if (out.deathAngelGoldDivisor < 1) {
-        missing = missing.empty() ? "/partyDeath/angelGoldDivisor" : missing;
+    if (const auto* kept = field("/partyDeath/angelGoldKept");
+        kept != nullptr && kept->is_array() && kept->size() == 3 &&
+        std::ranges::all_of(*kept, [](const nlohmann::json& v) { return v.is_number_integer(); })) {
+        out.deathAngelGoldKept = kept->get<std::array<int, 3>>();
+    } else {
+        missing = missing.empty() ? "/partyDeath/angelGoldKept" : missing;
     }
     integer("/items/minutes", out.itemMinutes);
     list("/items/regeneration/specials", out.regenerationSpecials);
@@ -237,9 +240,10 @@ void raiseParty(const HarmRules& rules, std::span<Character> party) {
     }
 }
 
-std::int64_t goldAfterDeath(const HarmRules& rules, std::int64_t gold, bool angel) noexcept {
-    if (angel) {
-        return gold - (gold / rules.deathAngelGoldDivisor);
+std::int64_t goldAfterDeath(const HarmRules& rules, std::int64_t gold, int angelMastery) noexcept {
+    if (angelMastery >= 1 && angelMastery <= 3) {
+        const int kept = rules.deathAngelGoldKept.at(static_cast<std::size_t>(angelMastery) - 1);
+        return gold - (gold * (100 - kept) / 100);
     }
     return rules.deathLosesGold ? 0 : gold;
 }

@@ -43,15 +43,6 @@ struct Party {
     // The last town a house was entered in, a MapStats row: where Town
     // Portal takes the party below Master (rules::portalTown; 0 none yet).
     std::int32_t lastTown = 0;
-    // The last temple entered: its map and where the party stood, facing, as
-    // it went in; where Guardian Angel brings the party back (none yet: the
-    // angel does nothing). Not in a save of the original.
-    struct TempleDoor {
-        std::string map;
-        Vec3 at{0.0f};
-        float yaw = 0.0f;
-    };
-    std::optional<TempleDoor> lastTemple;
     std::array<std::uint8_t, 30> artifactsFound{};
     std::array<std::uint8_t, 3> tavernDrinks{}; // data::SavedParty
     std::array<std::uint8_t, 21> tavernTips{};  // data::SavedParty

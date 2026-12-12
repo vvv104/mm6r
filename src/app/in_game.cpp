@@ -3254,13 +3254,11 @@ core::Result<void> InGame::stepHarm() {
     if (m_rest != Rest::Closed || rules::wakeOrDie(m_harm, party.characters) != rules::PartyState::Died) {
         return {};
     }
-    // Guardian Angel, with a temple entered before, brings them back at its
-    // door with a part of their hit points by its mastery (read from the
-    // exe) and half their gold (its description); every spell on them ends.
+    // Guardian Angel brings them back with a part of their hit points by its
+    // mastery (read from the exe) and lets them keep a part of their gold (the
+    // user's design); every spell on them ends.
     const auto angel = m_characterRules.buffs.slot("guardianAngel", true);
-    const auto temple = party.lastTemple;
-    const int angelMastery =
-        angel && party.buffs.at(*angel).active() && temple ? party.buffs.at(*angel).mastery : 0;
+    const int angelMastery = angel && party.buffs.at(*angel).active() ? party.buffs.at(*angel).mastery : 0;
     rules::raiseParty(m_harm, party.characters);
     party.buffs = {};
     for (auto& character : party.characters) {
@@ -3273,23 +3271,18 @@ core::Result<void> InGame::stepHarm() {
         }
     }
     party.daysWithoutRest = 0;
-    party.gold = rules::goldAfterDeath(m_harm, party.gold, angelMastery != 0);
-    game::Placement at{
+    party.gold = rules::goldAfterDeath(m_harm, party.gold, angelMastery);
+    const game::Placement at{
         .position = Vec3(static_cast<float>(m_harm.deathAt[0]), static_cast<float>(m_harm.deathAt[1]),
                          static_cast<float>(m_harm.deathAt[2])),
         .yaw = static_cast<float>(m_harm.deathYaw) * 2.0f * std::numbers::pi_v<float> / kAngleUnitsPerTurn};
-    std::string map = m_harm.deathMap;
-    if (angelMastery != 0) {
-        at = {.position = temple->at, .yaw = temple->yaw};
-        map = temple->map;
-    }
-    if (m_world.mapFile() == map) {
+    if (m_world.mapFile() == m_harm.deathMap) {
         // On the map already: put there, the days passed (the map is not
         // loaded again).
         m_world.clock().setTicks(now + (static_cast<std::uint64_t>(m_harm.deathDays) *
                                         game::GameClock::kMinutesPerDay * game::GameClock::kTicksPerMinute));
         m_world.placeParty(at);
-    } else if (auto moved = m_world.travel(map, m_harm.deathDays, at); !moved) {
+    } else if (auto moved = m_world.travel(m_harm.deathMap, m_harm.deathDays, at); !moved) {
         return moved.error();
     }
     m_previous = m_world.party();

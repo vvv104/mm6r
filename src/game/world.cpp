@@ -5080,13 +5080,8 @@ std::array<std::uint32_t, 3> World::topicsOf(const data::Npc& npc) const {
 }
 
 void World::enterHouse(std::uint32_t number) {
-    constexpr std::string_view kTemple = "Temple"; // 2DEvents.txt's type of a temple
     m_house = number;
     m_visited.insert(number);
-    if (const auto* entered = m_maps->houses().find(number); entered != nullptr && entered->type == kTemple) {
-        m_party.lastTemple =
-            Party::TempleDoor{.map = m_file, .at = m_body.placement.position, .yaw = m_body.placement.yaw};
-    }
     pickNews(number);
     const auto same = [this](const std::string& map) {
         return std::ranges::equal(map, m_file, [](char a, char b) {
