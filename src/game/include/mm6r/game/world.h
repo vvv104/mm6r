@@ -16,6 +16,7 @@
 #include "mm6r/game/monster_acts.h"
 #include "mm6r/game/party.h"
 #include "mm6r/game/turn_order.h"
+#include "mm6r/game/way_search.h"
 #include "mm6r/rules/chests.h"
 #include "mm6r/rules/combat.h"
 #include "mm6r/rules/decorations.h"
@@ -1491,7 +1492,40 @@ private:
     std::optional<MonsterSpawn> m_spawn;
     rules::MonsterActRules m_actRules;
     KindPoseLength m_poseLength;
+    // The ways monsters look for (way_search.h, rules::MonsterActRules::ways).
+    struct MonsterWay {
+        std::vector<Vec3> points;
+        std::size_t next = 0;
+        Vec3 goal{0.0f};
+        Vec3 last{0.0f}; // where it last got on to, and the tick it did
+        std::int64_t since = 0;
+        bool leftward = false;     // which way it last went round another
+        std::int64_t waits = 0;    // with no room to go round, till that tick
+        std::optional<Vec3> aim{}; // where its walk goes, for one that flies
+        std::int64_t again = 0;    // no new search before that tick
+        bool asked = false;
+        Vec3 tried{0.0f}; // where it went at the party in sight from, and when
+        std::int64_t triedSince = 0;
+        bool walked = false;   // in turns: it did so the last turn
+        std::int64_t held = 0; // something holds it on that way, till then
+        bool home = false;     // back to its place
+        bool strayed = false;  // gone at the party since it was last there
+    };
     std::vector<MonsterAct> m_acts;
+    std::vector<MonsterWay> m_ways;
+    std::vector<std::size_t> m_waysAsked;
+    // The searches that found no way to the party, for `until`: one no
+    // smaller among the places they looked at has none either.
+    struct ShutWay {
+        WaySearch search;
+        float radius = 0.0f;
+        float height = 0.0f;
+        bool flies = false;
+        std::int64_t until = 0;
+    };
+    std::vector<ShutWay> m_shutWays;
+    std::optional<std::pair<std::size_t, WaySearch>> m_waySearch; // whose
+    float m_stepHeight = 0.0f;                                    // the party's, the last step
     // Where the monsters that moved are, finer than the map's whole units.
     std::vector<std::optional<Vec3>> m_monsterPlaces;
     // How fast each monster in the air falls, units a second.
@@ -1575,9 +1609,9 @@ private:
     // Monster `index` walking from `from` to `to` into `others` nearer the
     // party shoves them on (rules::MonsterActRules::shove): where it goes,
     // slowed; nullopt if one cannot be shoved (not nearer the party, into
-    // the party or a third, off a drop).
+    // the party or a third, off a drop); `anyWay`: wherever they are.
     std::optional<Vec3> shoveOn(std::size_t index, std::span<const std::size_t> others, Vec3 from, Vec3 to,
-                                const rules::Movement& movement);
+                                const rules::Movement& movement, bool anyWay);
     // The ticks of the monsters' time `seconds` make (a part of one kept).
     std::int32_t monsterTicksOf(float seconds);
     // The turn-based mode's step of the monsters (beginTurns), and its parts.
@@ -1588,6 +1622,38 @@ private:
     // Whether the monster is in fear of the party near it, and whether it
     // runs from it, in fear or for its wounds (read from the exe).
     [[nodiscard]] bool afraid(std::size_t index) const;
+    // The party lost, whether the monster is away from its place or still on
+    // its way back; there, it is no longer on it.
+    bool astray(std::size_t index, const data::MonsterKind& kind);
+    // Whether something (a lamp, a pillar, a low wall) holds a monster that
+    // goes at the party in its sight, so that it must go round that.
+    bool heldUp(std::size_t index, float distance, float speed);
+    // It goes at the party, wherever that takes it.
+    void stray(std::size_t index);
+    // Walks it on back to its place, round what is in the way.
+    void goHome(std::size_t index, const data::MonsterKind& kind, float speed);
+    // The next stretch of its way to `goal`: where to; nullopt while none is
+    // known (asked for meanwhile; at once when `now`).
+    std::optional<Vec3> wayOn(std::size_t index, Vec3 goal, bool home, bool now);
+    // How many places of its way a monster has yet to go; none without one.
+    [[nodiscard]] std::optional<std::size_t> wayLeft(std::size_t index) const;
+    // Whether `other` walks the way `index` does and ahead of it (nearer the
+    // end of its way, else in front): it goes first, and the one behind
+    // waits and takes its place.
+    [[nodiscard]] bool goesAhead(std::size_t other, std::size_t index) const;
+    // Where a monster going from `from` to `to`, others in its way, steps
+    // aside instead, so as to go round them on either side; nullopt with no
+    // room for it.
+    std::optional<Vec3> roundOthers(std::size_t index, Vec3 from, Vec3 to, const rules::Movement& movement);
+    // Turns and times its walk along a stretch.
+    void walkTo(std::size_t index, Vec3 to, float speed, std::int32_t longest);
+    // Works on the ways asked for, `places` places at most.
+    void searchWays(std::size_t places);
+    // Where a monster going a little way from `from` to (x, y) ends; with
+    // `up` one that flies rises there onto the highest floor under what is
+    // over it; nullopt if it cannot.
+    [[nodiscard]] std::optional<Vec3> stepOf(std::size_t index, Vec3 from, Vec2 to, bool up = false) const;
+    [[nodiscard]] bool sees(std::size_t index) const;
     // How far the party is from a monster, by the exe's approximate length.
     [[nodiscard]] int roughDistance(const data::DlvMonster& monster) const;
     [[nodiscard]] bool flees(std::size_t index, const data::MonsterKind& kind) const;

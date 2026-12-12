@@ -1254,6 +1254,10 @@ std::vector<data::DlvMonster>* World::monstersHere() {
 
 void World::placeMonsters(bool fresh) {
     m_acts.clear();
+    m_ways.clear();
+    m_waysAsked.clear();
+    m_shutWays.clear();
+    m_waySearch.reset();
     m_missiles.clear();
     ++m_missileChanges;
     m_monsterPlaces.clear();
@@ -1633,6 +1637,10 @@ void World::actMonsters(const rules::Movement& movement, float seconds) {
     }
     const auto ticks = monsterTicksOf(seconds);
     m_acts.resize(here->size());
+    m_stepHeight = movement.stepHeight;
+    if (m_actRules.ways) {
+        searchWays(m_actRules.ways->atOnce);
+    }
     const auto random = [this](std::size_t count) { return roll(count); };
     const Vec3 party = m_body.placement.position;
     const auto near = monstersNear();
@@ -1640,6 +1648,10 @@ void World::actMonsters(const rules::Movement& movement, float seconds) {
     for (const auto i : near) {
         isNear[i] = true;
         m_acts[i].woken = true;
+    }
+    // Those on their way to the party go on, past the exe's number too.
+    for (std::size_t i = 0; m_actRules.ways && i < std::min(here->size(), m_ways.size()); ++i) {
+        isNear[i] = isNear[i] || (m_ways[i].strayed && foeOf(i).distance < m_actRules.attackReach);
     }
     const auto now = static_cast<std::int64_t>(m_clock.ticks());
     const auto slotOf = [this](std::string_view name) -> std::optional<std::size_t> {
@@ -1680,6 +1692,15 @@ void World::actMonsters(const rules::Movement& movement, float seconds) {
         }
         if (!isNear[i] || kind == nullptr || act.state == MonsterState::Dying ||
             act.state == MonsterState::Dead) {
+            // Away from the party and from its place, it goes back to that.
+            if (kind != nullptr && act.state != MonsterState::Dying && act.state != MonsterState::Dead &&
+                astray(i, *kind)) {
+                act.ticks += ticks;
+                if (act.ticks >= act.length) {
+                    goHome(i, *kind, static_cast<float>(kind->speed) * (spellOn(i, "slow") ? 0.5f : 1.0f));
+                }
+                continue;
+            }
             if (actAway(act, ticks, m_actRules, length, random)) {
                 monster.yaw = wayTo(placeOf(monster), party);
             }
@@ -1729,6 +1750,7 @@ void World::actMonsters(const rules::Movement& movement, float seconds) {
             continue;
         }
         if (monster.hostility == m_actRules.hostile && distance < m_actRules.attackReach) {
+            stray(i);
             const auto attack = chooseAttack(spellOn(i, "feeblemind") ? 0 : kind->spellPercent,
                                              kind->secondAttackPercent, random);
             // A spell is cast from afar, even one that flies nothing.
@@ -1746,9 +1768,32 @@ void World::actMonsters(const rules::Movement& movement, float seconds) {
                                       m_poseLength(monster.kind, ranged ? data::MonsterPose::RangedAttack
                                                                         : data::MonsterPose::MeleeAttack),
                                   .leftward = (i % 2) != 0};
+            // It does not see the party: round what is between (the user's
+            // design); while no way is known, as the exe.
+            if (m_actRules.ways && !foe.seen && speed > 0.0f) {
+                if (const auto to = wayOn(i, party, /*home=*/false, /*now=*/false)) {
+                    act.state = MonsterState::Pursuing;
+                    walkTo(i, *to, speed, m_actRules.chaseFar);
+                    continue;
+                }
+            }
+            const bool held = m_actRules.ways && foe.seen && heldUp(i, distance, speed);
+            if (foe.seen && !held && i < m_ways.size()) {
+                m_ways[i].points.clear();
+            }
             if (const auto way = fight(act, foe, attack, fighter, m_actRules, random)) {
                 monster.yaw = static_cast<std::uint16_t>(*way);
             }
+            // It sees the party but is held on its way to it: round that.
+            if (held && act.state == MonsterState::Pursuing) {
+                if (const auto to = wayOn(i, party, /*home=*/false, /*now=*/false)) {
+                    walkTo(i, *to, speed, m_actRules.chaseFar);
+                }
+            }
+            continue;
+        }
+        if (astray(i, *kind)) {
+            goHome(i, *kind, speed);
             continue;
         }
         const Vec2 toStart{static_cast<float>(monster.startPosition[0]) - at.x,
@@ -2927,6 +2972,23 @@ void World::moveMonsters(const rules::Movement& movement, float seconds, float p
             const Vec3 aim = party + Vec3(0.0f, 0.0f, movement.height);
             pitch = std::atan2(aim.z - from.z, glm::length(Vec2(aim) - Vec2(from)));
         }
+        // On its way, to the next place of it; far up straight up first, as
+        // the way was looked for, or it would catch under the edge.
+        if (kind->flies && wayLeft(i) && m_ways[i].aim) {
+            const Vec3 aim = *m_ways[i].aim;
+            const float up = aim.z - from.z;
+            const float edge = climbOf(static_cast<float>(monster.radius), movement) / 2.0f;
+            pitch = up > edge ? std::numbers::pi_v<float> / 2.0f
+                              : std::atan2(up, glm::length(Vec2(aim) - Vec2(from)));
+            // Held by something in the air: down onto the floor first, as the
+            // way goes there, so as to pass under it or round it.
+            if (m_monsterTicks < m_ways[i].held && up < -edge) {
+                const auto under = m_collider.floorUnder(from, from.z);
+                if (under && *under < from.z - edge) {
+                    pitch = -std::numbers::pi_v<float> / 2.0f;
+                }
+            }
+        }
         const Vec3 pace =
             pushed ? push
                    : Vec3(std::cos(yaw) * std::cos(pitch), std::sin(yaw) * std::cos(pitch), std::sin(pitch)) *
@@ -3043,12 +3105,41 @@ void World::moveMonsters(const rules::Movement& movement, float seconds, float p
         // those nearer it on before it, slowed (the user's design); else it
         // stops.
         const bool atHand = glm::length(party - from) - radius <= m_actRules.meleeReach;
-        if (!hit.empty() && !peaceful && act.state == MonsterState::Pursuing && !atHand &&
-            m_actRules.shove > 0.0f) {
-            if (const auto slowed = shoveOn(i, hit, from, to, movement)) {
+        if (!hit.empty() && i < m_ways.size() && m_monsterTicks < m_ways[i].waits) {
+            continue;
+        }
+        // Those ahead that go the same way go first (the user's design).
+        if (!peaceful && m_actRules.ways &&
+            std::ranges::any_of(hit, [&](std::size_t j) { return goesAhead(j, i); })) {
+            continue;
+        }
+        // But first round them, where there is room (the user's design).
+        if (!hit.empty() && !peaceful && m_actRules.ways &&
+            (act.state != MonsterState::Pursuing || !atHand)) {
+            if (const auto aside = roundOthers(i, from, to, movement)) {
+                to = *aside;
+                hit.clear();
+            }
+        }
+        // One calm that comes the other way, or stands, it shoves back to
+        // where there is room; of two calm ones the first does.
+        const bool chases = act.state == MonsterState::Pursuing;
+        const bool calm =
+            m_actRules.ways && std::ranges::all_of(hit, [&](std::size_t j) {
+                return j < m_acts.size() && m_acts[j].state != MonsterState::Pursuing && (chases || i < j);
+            });
+        if (!hit.empty() && !peaceful && (chases || (calm && act.state == MonsterState::Tethered)) &&
+            !atHand && m_actRules.shove > 0.0f) {
+            if (const auto slowed = shoveOn(i, hit, from, to, movement, calm)) {
                 to = *slowed;
                 hit.clear();
             }
+        }
+        // One on its way waits for its turn, the exe's stands a while.
+        if (!hit.empty() && !peaceful && wayLeft(i)) {
+            constexpr std::int64_t kTurnTicks = 16;
+            m_ways[i].waits = m_monsterTicks + kTurnTicks;
+            continue;
         }
         if (!hit.empty()) {
             if (hit.size() > 1) {
@@ -3098,8 +3189,102 @@ void World::moveMonsters(const rules::Movement& movement, float seconds, float p
     }
 }
 
+std::optional<std::size_t> World::wayLeft(std::size_t index) const {
+    if (index >= m_ways.size() || m_ways[index].points.empty()) {
+        return std::nullopt;
+    }
+    return m_ways[index].points.size() - m_ways[index].next;
+}
+
+bool World::goesAhead(std::size_t other, std::size_t index) const {
+    if (other >= m_acts.size() || index >= m_acts.size() ||
+        poseOf(m_acts[other].state) != data::MonsterPose::Walking) {
+        return false;
+    }
+    // Nor one that is itself held by something just now.
+    constexpr std::int64_t kJust = 96;
+    if (m_actRules.ways && other < m_ways.size() &&
+        m_ways[other].held - m_actRules.ways->again + kJust > m_monsterTicks) {
+        return false;
+    }
+    const auto& its = monsters()[other];
+    const auto& own = monsters()[index];
+    const auto wayOf = [](const data::DlvMonster& monster) {
+        const float yaw = static_cast<float>(monster.yaw) / kUnitsPerRadian;
+        return Vec2(std::cos(yaw), std::sin(yaw));
+    };
+    constexpr float kAlike = 0.5f; // up to 60 degrees apart
+    if (glm::dot(wayOf(its), wayOf(own)) < kAlike) {
+        return false;
+    }
+    const auto itsLeft = wayLeft(other);
+    const auto left = wayLeft(index);
+    if (itsLeft && left && m_ways[other].home == m_ways[index].home && *itsLeft != *left) {
+        return *itsLeft < *left;
+    }
+    // Each in front of the other, side by side: the first goes first.
+    const Vec2 apart = Vec2(placeOf(its)) - Vec2(placeOf(own));
+    const float ahead = glm::dot(apart, wayOf(own));
+    const float behind = -glm::dot(apart, wayOf(its));
+    return ahead > 0.0f && (behind <= 0.0f || ahead > behind || (ahead == behind && other < index));
+}
+
+std::optional<Vec3> World::roundOthers(std::size_t index, Vec3 from, Vec3 to,
+                                       const rules::Movement& movement) {
+    const auto* here = monstersHere();
+    const auto& monster = (*here)[index];
+    const auto* kind = kindOf(monster);
+    const float radius = static_cast<float>(monster.radius);
+    const float height = static_cast<float>(monster.height);
+    const auto free = [&](Vec3 next) {
+        const auto meets = [&](Vec3 base, float otherRadius, float otherHeight) {
+            const Vec2 apart = Vec2(next) - Vec2(base);
+            const Vec2 was = Vec2(from) - Vec2(base);
+            const float reach = radius + otherRadius;
+            return glm::dot(apart, apart) < reach * reach && glm::dot(apart, apart) < glm::dot(was, was) &&
+                   base.z < next.z + height && next.z < base.z + otherHeight;
+        };
+        if (meets(m_body.placement.position, movement.radius, movement.height)) {
+            return false;
+        }
+        for (std::size_t j = 0; j < here->size(); ++j) {
+            const auto& other = (*here)[j];
+            const auto state = j < m_acts.size() ? m_acts[j].state : MonsterState::Standing;
+            if (j != index && !monsterGone(j) && state != MonsterState::Dying &&
+                state != MonsterState::Dead && other.radius > 0 &&
+                meets(placeOf(other), static_cast<float>(other.radius), static_cast<float>(other.height))) {
+                return false;
+            }
+        }
+        return true;
+    };
+    m_ways.resize(std::max(m_ways.size(), here->size()));
+    auto& leftward = m_ways[index].leftward;
+    const Vec2 along = Vec2(to) - Vec2(from);
+    // The side it took before goes first, the least turn first.
+    for (const bool left : {leftward, !leftward}) {
+        for (const float degrees : {30.0f, 60.0f, 90.0f}) {
+            const float turn = (left ? degrees : -degrees) * std::numbers::pi_v<float> / 180.0f;
+            const Vec2 aside(along.x * std::cos(turn) - along.y * std::sin(turn),
+                             along.x * std::sin(turn) + along.y * std::cos(turn));
+            auto next = stepOf(index, from, Vec2(from) + aside);
+            if (next && kind != nullptr && kind->flies) {
+                next->z = std::max(next->z, to.z);
+            }
+            // Through no face at its middle either, at the height it ends at.
+            const Vec3 middle(0.0f, 0.0f, height / 2.0f);
+            if (next && free(*next) &&
+                m_collider.clear(glm::round(from) + middle, glm::round(*next) + middle)) {
+                leftward = left;
+                return next;
+            }
+        }
+    }
+    return std::nullopt;
+}
+
 std::optional<Vec3> World::shoveOn(std::size_t index, std::span<const std::size_t> others, Vec3 from, Vec3 to,
-                                   const rules::Movement& movement) {
+                                   const rules::Movement& movement, bool anyWay) {
     auto* here = monstersHere();
     const auto at = [this, here](std::size_t j) {
         const auto& place = j < m_monsterPlaces.size() ? m_monsterPlaces[j] : std::nullopt;
@@ -3111,7 +3296,8 @@ std::optional<Vec3> World::shoveOn(std::size_t index, std::span<const std::size_
         bodies.push_back({.at = at(j), .radius = static_cast<float>((*here)[j].radius)});
     }
     const auto shove = game::shoveOn(from, to, static_cast<float>((*here)[index].radius), bodies,
-                                     Vec2(m_body.placement.position), m_actRules.shove);
+                                     anyWay ? std::nullopt : std::optional(Vec2(m_body.placement.position)),
+                                     m_actRules.shove);
     if (!shove) {
         return std::nullopt;
     }
@@ -6078,6 +6264,339 @@ void World::moveInTurn(std::size_t index) {
     if (way) {
         monster.yaw = static_cast<std::uint16_t>(*way);
     }
+    // Round what hides the party, or back to its place, as in real time.
+    if (kind == nullptr || !m_actRules.ways || kind->speed <= 0 || flees(index, *kind)) {
+        return;
+    }
+    const auto speed = static_cast<float>(kind->speed);
+    if (act.state == MonsterState::Pursuing) {
+        stray(index);
+    }
+    const bool held = act.state == MonsterState::Pursuing && heldUp(index, foe.distance, speed);
+    if (act.state == MonsterState::Pursuing && (held || !sees(index))) {
+        if (const auto to = wayOn(index, m_body.placement.position, /*home=*/false, /*now=*/true)) {
+            walkTo(index, *to, speed, act.length);
+        }
+    } else if (act.state != MonsterState::Pursuing && foe.distance >= m_actRules.attackReach &&
+               astray(index, *kind)) {
+        goHome(index, *kind, speed);
+    }
+}
+
+bool World::sees(std::size_t index) const {
+    const Vec3 lift(0.0f, 0.0f, kEyeLift);
+    return m_collider.clear(placeOf(monsters()[index]) + lift, m_body.placement.position + lift);
+}
+
+bool World::astray(std::size_t index, const data::MonsterKind& kind) {
+    const auto& monster = monsters()[index];
+    if (!m_actRules.ways || monster.hostility != m_actRules.hostile || kind.speed <= 0) {
+        return false;
+    }
+    const float away = glm::length(
+        Vec2(static_cast<float>(monster.startPosition[0]), static_cast<float>(monster.startPosition[1])) -
+        Vec2(placeOf(monster)));
+    // Having gone at the party, it goes till it is there; else as far as it
+    // wanders is its place.
+    const bool going = index < m_ways.size() && m_ways[index].strayed;
+    const float wanders = m_actRules.wanderRadius[moveOf(kind.move)];
+    const bool still = away > (going ? m_actRules.ways->home : std::max(wanders, m_actRules.ways->home));
+    if (going && !still) {
+        m_ways[index] = {};
+    }
+    return still;
+}
+
+bool World::heldUp(std::size_t index, float distance, float speed) {
+    auto& way = m_ways[index];
+    const Vec3 at = placeOf(monsters()[index]);
+    const float went = glm::length(at - way.tried);
+    if (turnBased()) {
+        constexpr float kLeast = 32.0f;
+        const bool held = way.walked && went < kLeast && distance >= m_actRules.meleeReach;
+        way.walked = true;
+        way.tried = at;
+        return held;
+    }
+    way.walked = false;
+    constexpr std::int64_t kWhile = 64;
+    constexpr float kPart = 0.25f;
+    constexpr float kTicksPerSecond = 128.0f;
+    const auto& act = m_acts[index];
+    const std::int64_t passed = m_monsterTicks - way.triedSince;
+    if (act.state != MonsterState::Pursuing || distance < m_actRules.meleeReach) {
+        way.tried = at;
+        way.triedSince = m_monsterTicks;
+    } else if (passed >= kWhile) {
+        // Less than a part of what its walk would take it.
+        if (went <
+            game::pace(act, speed, m_actRules) * static_cast<float>(passed) / kTicksPerSecond * kPart) {
+            way.held = m_monsterTicks + m_actRules.ways->again;
+        }
+        way.tried = at;
+        way.triedSince = m_monsterTicks;
+    }
+    // The way round it once found, it goes by that to the end, or it would
+    // turn back to what held it.
+    if (distance < m_actRules.meleeReach || (m_monsterTicks >= way.held && way.points.empty())) {
+        way.held = 0;
+    }
+    return way.held != 0;
+}
+
+void World::stray(std::size_t index) {
+    m_ways.resize(std::max(m_ways.size(), monsters().size()));
+    m_ways[index].strayed = true;
+}
+
+void World::goHome(std::size_t index, const data::MonsterKind& kind, float speed) {
+    auto& monster = (*monstersHere())[index];
+    auto& act = m_acts[index];
+    const Vec3 home(static_cast<float>(monster.startPosition[0]),
+                    static_cast<float>(monster.startPosition[1]),
+                    static_cast<float>(monster.startPosition[2]));
+    stray(index);
+    if (const auto to = wayOn(index, home, /*home=*/true, /*now=*/turnBased())) {
+        act.state = MonsterState::Tethered;
+        walkTo(index, *to, speed, m_actRules.chaseLong);
+        return;
+    }
+    // None known: towards it as the exe's wander.
+    const auto random = [this](std::size_t count) { return roll(count); };
+    if (const auto way = wander(act, Vec2(home) - Vec2(placeOf(monster)),
+                                m_actRules.wanderRadius[moveOf(kind.move)], speed, m_actRules, random)) {
+        monster.yaw = static_cast<std::uint16_t>(*way);
+        act.length = std::min(act.length, m_actRules.chaseFar);
+    }
+}
+
+void World::walkTo(std::size_t index, Vec3 to, float speed, std::int32_t longest) {
+    auto& monster = (*monstersHere())[index];
+    auto& act = m_acts[index];
+    const Vec3 at = placeOf(monster);
+    monster.yaw = wayTo(at, to);
+    act.ticks = 0;
+    const float pace = game::pace(act, speed, m_actRules);
+    constexpr float kTicksPerSecond = 128.0f;
+    constexpr std::int32_t kLeast = 1;
+    const auto time =
+        pace > 0.0f ? static_cast<std::int32_t>(std::ceil(glm::length(to - at) * kTicksPerSecond / pace))
+                    : kLeast;
+    act.length = std::clamp(time, kLeast, std::max(kLeast, longest));
+}
+
+std::optional<Vec3> World::wayOn(std::size_t index, Vec3 goal, bool home, bool now) {
+    m_ways.resize(std::max(m_ways.size(), monsters().size()));
+    auto& way = m_ways[index];
+    const Vec3 at = placeOf(monsters()[index]);
+    const float cell = indoor() != nullptr ? m_actRules.ways->cellIndoors : m_actRules.ways->cellOutdoors;
+    if (way.home != home) {
+        way = {.home = home, .strayed = way.strayed};
+        std::erase(m_waysAsked, index);
+        if (m_waySearch && m_waySearch->first == index) {
+            m_waySearch.reset();
+        }
+    }
+    // Not getting on for long (a door has shut, others stand in its way):
+    // anew.
+    constexpr float kMoved = 32.0f;
+    if (way.points.empty() || glm::length(at - way.last) >= kMoved) {
+        way.last = at;
+        way.since = m_monsterTicks;
+    } else if (m_monsterTicks - way.since >= m_actRules.ways->again) {
+        way.points.clear();
+        way.since = m_monsterTicks;
+    }
+    // To each place right up, or it would catch on the corner of a passage no
+    // wider than itself. One that flies comes down (or up) to it too.
+    constexpr float kThere = 16.0f;
+    const auto* kind = kindOf(monsters()[index]);
+    const bool flies = kind != nullptr && kind->flies;
+    while (way.next < way.points.size() && glm::length(Vec2(way.points[way.next]) - Vec2(at)) < kThere &&
+           (!flies || std::abs(way.points[way.next].z - at.z) < 2.0f * cell)) {
+        ++way.next;
+    }
+    if (way.next >= way.points.size()) {
+        way.points.clear();
+        way.next = 0;
+    }
+    // None, or the goal is elsewhere by now: asks for one, and goes on by
+    // the old one meanwhile.
+    constexpr float kElsewhere = 4.0f; // cells, or a part of how far it is
+    constexpr float kPart = 0.25f;
+    const bool stale =
+        glm::length(goal - way.goal) > std::max(kElsewhere * cell, kPart * glm::length(goal - at));
+    if ((way.points.empty() || stale) && !way.asked && m_monsterTicks >= way.again) {
+        way.asked = true;
+        way.goal = goal;
+        m_waysAsked.push_back(index);
+    }
+    while (now && way.asked) {
+        searchWays(m_actRules.ways->most);
+    }
+    if (way.points.empty()) {
+        return std::nullopt;
+    }
+    // The farthest of the next places it can walk straight to.
+    constexpr std::size_t kAhead = 6;
+    for (std::size_t to = std::min(way.next + kAhead, way.points.size() - 1); to > way.next; --to) {
+        const Vec2 whole = Vec2(way.points[to]) - Vec2(at);
+        const auto parts = static_cast<int>(std::ceil(glm::length(whole) / cell));
+        std::optional<Vec3> body = at;
+        for (int part = 1; part <= parts && body; ++part) {
+            const Vec2 next = Vec2(at) + (whole * (static_cast<float>(part) / static_cast<float>(parts)));
+            body = stepOf(index, *body, next);
+            constexpr float kAside = 4.0f;
+            if (body && glm::length(Vec2(*body) - next) > kAside) {
+                body.reset();
+            }
+        }
+        if (body && std::abs(body->z - way.points[to].z) < cell) {
+            way.next = to;
+            break;
+        }
+    }
+    way.aim = way.points[way.next];
+    return way.aim;
+}
+
+void World::searchWays(std::size_t places) {
+    if (!m_waySearch) {
+        if (m_waysAsked.empty()) {
+            return;
+        }
+        // Those held in sight of the party first, then the nearest to the end
+        // of their way.
+        const auto after = [this](std::size_t i) {
+            const bool there = i < m_ways.size() && i < monsters().size();
+            return std::pair(!there || m_ways[i].held <= m_monsterTicks,
+                             there ? glm::length(m_ways[i].goal - placeOf(monsters()[i])) : 0.0f);
+        };
+        const auto first = std::ranges::min_element(m_waysAsked, {}, after);
+        const auto index = *first;
+        m_waysAsked.erase(first);
+        if (index >= m_ways.size() || index >= monsters().size()) {
+            return;
+        }
+        const auto& monster = monsters()[index];
+        const auto* kind = kindOf(monster);
+        const float cell = indoor() != nullptr ? m_actRules.ways->cellIndoors : m_actRules.ways->cellOutdoors;
+        std::erase_if(m_shutWays, [this](const ShutWay& shut) { return shut.until <= m_monsterTicks; });
+        if (!m_ways[index].home && std::ranges::any_of(m_shutWays, [&](const ShutWay& shut) {
+                return monster.radius >= shut.radius && monster.height >= shut.height &&
+                       (kind != nullptr && kind->flies) == shut.flies &&
+                       glm::length(shut.search.goal() - m_ways[index].goal) < cell &&
+                       shut.search.knows(placeOf(monster));
+            })) {
+            m_ways[index].asked = false;
+            m_ways[index].points.clear();
+            m_ways[index].again = m_monsterTicks + m_actRules.ways->again;
+            return;
+        }
+        m_waySearch.emplace(index, WaySearch(placeOf(monster), m_ways[index].goal, cell,
+                                             std::max(cell, static_cast<float>(monster.height)),
+                                             m_actRules.ways->most));
+    }
+    const auto index = m_waySearch->first;
+    const auto* kind = kindOf(monsters()[index]);
+    const WaySearch::Step step = [this, index](Vec3 from, Vec2 to) { return stepOf(index, from, to); };
+    const WaySearch::Step up = [this, index](Vec3 from, Vec2 to) {
+        return stepOf(index, from, to, /*up=*/true);
+    };
+    if (!m_waySearch->second.run(places, step, kind != nullptr && kind->flies ? up : WaySearch::Step())) {
+        return;
+    }
+    auto& way = m_ways[index];
+    way.asked = false;
+    // To the party only a way that gets there; home as near as it gets.
+    auto points = m_waySearch->second.way();
+    if ((m_waySearch->second.reached() || way.home) && !points.empty()) {
+        way.points = std::move(points);
+        way.next = 0;
+    } else {
+        way.points.clear();
+    }
+    if (!way.home && m_waySearch->second.shut()) {
+        const auto& monster = monsters()[index];
+        m_shutWays.push_back({.search = std::move(m_waySearch->second),
+                              .radius = static_cast<float>(monster.radius),
+                              .height = static_cast<float>(monster.height),
+                              .flies = kind != nullptr && kind->flies,
+                              .until = m_monsterTicks + m_actRules.ways->again});
+        way.again = m_monsterTicks + m_actRules.ways->again;
+    } else if (!m_waySearch->second.reached()) {
+        way.again = m_monsterTicks + m_actRules.ways->again;
+    }
+    m_waySearch.reset();
+}
+
+std::optional<Vec3> World::stepOf(std::size_t index, Vec3 from, Vec2 to, bool up) const {
+    const auto& monster = monsters()[index];
+    const auto* kind = kindOf(monster);
+    const auto* land = outdoor();
+    const float radius = static_cast<float>(monster.radius);
+    const float height = static_cast<float>(monster.height);
+    const float climb = land != nullptr ? m_stepHeight : radius;
+    const bool flies = kind != nullptr && kind->flies;
+    if (up) {
+        // Straight up first, as far as there is room over it.
+        constexpr float kHighest = 4096.0f;
+        const auto ceiling = m_collider.ceilingAbove(from, from.z + (height / 2.0f));
+        const float top = std::min(from.z + kHighest, ceiling ? *ceiling - height : from.z + kHighest);
+        const auto floor = m_collider.floorUnder(Vec3(to, from.z), top);
+        const Vec3 middle(0.0f, 0.0f, height / 2.0f);
+        if (!flies || !floor || *floor <= from.z + climb) {
+            return std::nullopt;
+        }
+        const Vec3 over(Vec2(from), *floor);
+        if (!m_collider.clear(from + middle, over + middle)) {
+            return std::nullopt;
+        }
+        from = over;
+    }
+    const auto groundAt = [&](Vec3 at) -> std::optional<float> {
+        const auto floor = m_collider.floorUnder(at, from.z + climb);
+        return land != nullptr
+                   ? std::optional(std::max(terrainHeight(land->geometry, at), floor.value_or(-1.0e9f)))
+                   : floor;
+    };
+    Vec3 next(to, from.z);
+    auto ground = groundAt(next);
+    if (!ground) {
+        return std::nullopt;
+    }
+    next.z = *ground;
+    // Out of the walls and decorations near it; far out, there is no room.
+    Vec3 out = m_collider.pushOut(next, radius, height, climb, /*withMovers=*/false);
+    if (land == nullptr) {
+        // Its body slides into those, over the floor's slopes between.
+        constexpr float kOverHead = 32.0f;
+        out = m_collider.outOfCylinders(out, radius, height + kOverHead);
+    }
+    if (out != next) {
+        if (glm::length(Vec2(out) - to) > glm::length(to - Vec2(from)) / 2.0f) {
+            return std::nullopt;
+        }
+        ground = groundAt(out);
+        if (!ground) {
+            return std::nullopt;
+        }
+        next = Vec3(Vec2(out), *ground);
+    }
+    if (!flies && next.z < from.z - m_actRules.ways->drop &&
+        (land == nullptr || from.z > terrainHeight(land->geometry, from) + 1.0f)) {
+        return std::nullopt;
+    }
+    if (land != nullptr && !flies &&
+        overWater(land->geometry, m_maps->tiles(), from) !=
+            overWater(land->geometry, m_maps->tiles(), next)) {
+        return std::nullopt;
+    }
+    const Vec3 low(0.0f, 0.0f, std::min(climb + 1.0f, height / 2.0f));
+    if (wayShut(from, next, height, climb) || !m_collider.clear(from + low, next + low)) {
+        return std::nullopt;
+    }
+    return next;
 }
 
 void World::actInTurn(std::size_t index) {

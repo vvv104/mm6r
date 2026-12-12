@@ -141,6 +141,7 @@ add_executable(mm6r_tests
     unit/game/test_party_motion.cpp
     unit/game/test_turn_acts.cpp
     unit/game/test_turn_order.cpp
+    unit/game/test_way_search.cpp
     unit/game/test_picking.cpp
     unit/game/test_event_values.cpp
     unit/game/test_world.cpp

@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <functional>
 #include <map>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -171,6 +172,23 @@ struct MonsterActRules {
     std::int32_t faceSpread = 1;
     float shove = 0.0f;
     MissileRules missiles; // the `missiles` object; none without it
+    // The ways monsters look for (the user's design: the exe's look for
+    // none; none without it). A hostile one within `attackReach` that does
+    // not see the party goes round to it; farther it has lost it and walks
+    // back to its place, till within `home`. Over cells of `cellIndoors` or
+    // `cellOutdoors`, at most `most` places to a way and `atOnce` a step of
+    // the game, for one monster after another; one that found none or stuck
+    // looks again after `again` ticks. Not down a drop of more than `drop`.
+    struct Ways {
+        float cellIndoors = 0.0f;
+        float cellOutdoors = 0.0f;
+        std::size_t most = 0;
+        std::size_t atOnce = 0;
+        std::int32_t again = 0;
+        float home = 0.0f;
+        float drop = 0.0f;
+    };
+    std::optional<Ways> ways;
 };
 
 // The `monsterActs` object of `json`; the defaults when there is none.

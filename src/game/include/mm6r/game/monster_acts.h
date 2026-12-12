@@ -86,7 +86,8 @@ void bump(MonsterAct& act, const rules::MonsterActRules& rules) noexcept;
 // user's design has it (rules::MonsterActRules::shove): it goes `shove` of
 // the way, and each it overlaps there is shoved on, straight away from it,
 // till they touch. Where it goes, and where each other then is (as it was
-// if not overlapped); nullopt if one is not nearer the party.
+// if not overlapped); nullopt if one is not nearer the party (without
+// `party`, whichever way it goes).
 struct Body {
     Vec3 at{0.0f};
     float radius = 0.0f;
@@ -96,7 +97,7 @@ struct Shove {
     std::vector<Vec3> others;
 };
 [[nodiscard]] std::optional<Shove> shoveOn(Vec3 from, Vec3 to, float radius, std::span<const Body> others,
-                                           Vec2 party, float shove);
+                                           std::optional<Vec2> party, float shove);
 
 // How fast a monster in `act` goes, units a second, its kind's `speed`
 // that: walking that, twice pursuing or fleeing, at most rules.fastest; 0

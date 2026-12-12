@@ -580,6 +580,22 @@ bool Collider::isStep(const Face& wall, float stepHeight) const {
     return floor && *floor >= wall.max.z - stepHeight;
 }
 
+Vec3 Collider::outOfCylinders(Vec3 feet, float radius, float height) const {
+    for (const Cylinder& cylinder : m_cylinders) {
+        const Vec2 away{feet.x - cylinder.base.x, feet.y - cylinder.base.y};
+        const float distance = glm::length(away);
+        const float reach = radius + cylinder.radius;
+        if (distance >= reach || cylinder.base.z >= feet.z + height ||
+            feet.z >= cylinder.base.z + cylinder.height) {
+            continue;
+        }
+        const Vec2 out = distance > 0.0f ? away / distance : Vec2(1.0f, 0.0f);
+        feet.x = cylinder.base.x + (out.x * reach);
+        feet.y = cylinder.base.y + (out.y * reach);
+    }
+    return feet;
+}
+
 Vec3 Collider::pushOut(Vec3 feet, float radius, float height, float stepHeight, bool withMovers) const {
     // A few passes settle the party in corners where walls push it into each other.
     constexpr int kPasses = 3;

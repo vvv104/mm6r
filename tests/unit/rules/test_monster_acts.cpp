@@ -85,3 +85,29 @@ TEST_CASE("parseMonsterActs reads how monsters act and move") {
     CHECK_FALSE(parseMonsterActs(actsWith(""), "test").ok());
     CHECK_FALSE(parseMonsterActs(actsWith(R"(, "fastest": 1000, "fidgetPercent": 101)"), "test").ok());
 }
+
+TEST_CASE("parseMonsterActs reads the ways monsters look for, none without them") {
+    const auto none = parseMonsterActs(actsWith(R"(, "fastest": 1000)"), "test");
+    REQUIRE(none.ok());
+    CHECK_FALSE(none.value().ways.has_value());
+    const auto rules = parseMonsterActs(
+        actsWith(R"(, "fastest": 1000, "ways": {"cellIndoors": 64, "cellOutdoors": 128, "most": 6000,
+            "atOnce": 50, "again": 250, "home": 260, "drop": 100})"),
+        "test");
+    REQUIRE(rules.ok());
+    const auto& ways = rules.value().ways;
+    REQUIRE(ways.has_value());
+    CHECK(ways->cellIndoors == doctest::Approx(64.0f));
+    CHECK(ways->cellOutdoors == doctest::Approx(128.0f));
+    CHECK(ways->most == 6000);
+    CHECK(ways->atOnce == 50);
+    CHECK(ways->again == 250);
+    CHECK(ways->home == doctest::Approx(260.0f));
+    CHECK(ways->drop == doctest::Approx(100.0f));
+    CHECK_FALSE(parseMonsterActs(actsWith(R"(, "fastest": 1000, "ways": {"cellIndoors": 64})"), "test").ok());
+    CHECK_FALSE(
+        parseMonsterActs(actsWith(R"(, "fastest": 1000, "ways": {"cellIndoors": 0, "cellOutdoors": 128,
+        "most": 6000, "atOnce": 50, "again": 250, "home": 260, "drop": 100})"),
+                         "test")
+            .ok());
+}

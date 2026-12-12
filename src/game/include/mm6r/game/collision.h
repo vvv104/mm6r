@@ -77,6 +77,10 @@ public:
     [[nodiscard]] Vec3 pushOut(Vec3 feet, float radius, float height, float stepHeight,
                                bool withMovers = true) const;
 
+    // Moved sideways out of the cylinders it overlaps at any height, as they
+    // stop `slide` (pushOut's steps over the low ones).
+    [[nodiscard]] Vec3 outOfCylinders(Vec3 feet, float radius, float height) const;
+
     // Whether a party (as pushOut's) going from `from` to `to` walks into a
     // mover: overlaps one there and is nearer it than it was. The exe's
     // party stops at a monster instead of sliding round it, as it does round

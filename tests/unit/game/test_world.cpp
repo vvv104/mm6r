@@ -19,6 +19,7 @@
 #include <glm/geometric.hpp>
 
 #include <array>
+#include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -3755,6 +3756,206 @@ TEST_CASE("game: a shop's keeper sees off who bought and who did not, and the pa
     CHECK_FALSE(answered(5.0f));
 }
 
+TEST_CASE("World: a hostile monster goes round a wall to the party, and walks home from one far off") {
+    // A wall of both sides between the two, 1600 long.
+    const auto wall = [](mm6r::data::OdmMap& map) {
+        mm6r::data::OdmModel model;
+        model.vertices = {{500, -800, 0}, {500, 800, 0}, {500, 800, 400}, {500, -800, 400}};
+        mm6r::data::OdmFace front;
+        front.vertices = {3, 2, 1, 0};
+        front.normal = {-65536, 0, 0};
+        mm6r::data::OdmFace back;
+        back.vertices = {0, 1, 2, 3};
+        back.normal = {65536, 0, 0};
+        model.faces = {front, back};
+        map.models = {model};
+    };
+    const auto nearest = [&wall](bool ways) {
+        WanderingWorld w(
+            {1200, 0, 0}, 4,
+            [ways](auto& rules) {
+                if (!ways) {
+                    rules.ways.reset();
+                }
+            },
+            wall);
+        float least = 1.0e9f;
+        for (int i = 0; i < 15 * 128; ++i) {
+            REQUIRE(w.world.step({}, kMovement, 1.0f / 128.0f).ok());
+            const Vec3 at = placeOf(w.world.monsters()[0]);
+            if (at.x < 500.0f) {
+                least = std::min(least, glm::length(at - w.world.party().position));
+            }
+        }
+        return least;
+    };
+    CHECK(nearest(true) < 400.0f);
+
+    // Away from the party, past where the exe's monsters act, calmly back.
+    WanderingWorld w({1200, 0, 0}, 4, {}, wall);
+    for (int i = 0; i < 15 * 128; ++i) {
+        REQUIRE(w.world.step({}, kMovement, 1.0f / 128.0f).ok());
+    }
+    const Vec3 start(1200.0f, 0.0f, 0.0f);
+    auto far = w.world.party();
+    far.position = {-9000.0f, 0.0f, 0.0f};
+    CHECK(glm::length(placeOf(w.world.monsters()[0]) - start) > 1024.0f);
+    for (int i = 0; i < 30 * 128; ++i) {
+        w.world.placeParty(far);
+        REQUIRE(w.world.step({}, kMovement, 1.0f / 128.0f).ok());
+        const auto state = w.world.monsterActs()[0].state;
+        if (i > 2 * 128) {
+            CHECK(state != mm6r::game::MonsterState::Pursuing);
+        }
+    }
+    CHECK(glm::length(placeOf(w.world.monsters()[0]) - start) <= 300.0f);
+}
+
+TEST_CASE("World: a hostile monster that sees the party goes round what holds it on the way") {
+    // A wall of both sides, 300 long and too low to hide the party.
+    const auto wall = [](mm6r::data::OdmMap& map) {
+        mm6r::data::OdmModel model;
+        model.vertices = {{900, -150, 0}, {900, 150, 0}, {900, 150, 45}, {900, -150, 45}};
+        mm6r::data::OdmFace front;
+        front.vertices = {3, 2, 1, 0};
+        front.normal = {-65536, 0, 0};
+        mm6r::data::OdmFace back;
+        back.vertices = {0, 1, 2, 3};
+        back.normal = {65536, 0, 0};
+        model.faces = {front, back};
+        map.models = {model};
+    };
+    const auto least = [&wall](bool ways) {
+        WanderingWorld w(
+            {1000, 0, 0}, 4,
+            [ways](auto& rules) {
+                if (!ways) {
+                    rules.ways.reset();
+                }
+            },
+            wall);
+        float nearest = 1.0e9f;
+        for (int i = 0; i < 8 * 128; ++i) {
+            REQUIRE(w.world.step({}, kMovement, 1.0f / 128.0f).ok());
+            nearest =
+                std::min(nearest, glm::length(placeOf(w.world.monsters()[0]) - w.world.party().position));
+        }
+        return nearest;
+    };
+    CHECK(least(false) > 800.0f);
+    CHECK(least(true) < 400.0f);
+}
+
+TEST_CASE("World: in the Abandoned Temple the monsters go round the hanging lamps before them" *
+          doctest::skip(!mm6r::test::hasData())) {
+    const auto maps = mm6r::game::LodMapSource::open(*mm6r::test::dataPath());
+    REQUIRE(maps.ok());
+    const auto catalog = mm6r::assets::AssetCatalog::open(*mm6r::test::dataPath());
+    REQUIRE(catalog.ok());
+    const auto& rules = mm6Ruleset();
+    // How many of those a lamp stands before come to the party beyond it.
+    const auto play = [&](bool ways) {
+        World world(maps.value(), rules.travel);
+        world.setMonsterSpawn(
+            {.rules = rules.spawn,
+             .mapOf = [&](std::string_view file) { return catalog.value().mapStats().find(file); },
+             .kinds = &catalog.value().monsterKinds(),
+             .list = &catalog.value().monsters(),
+             .sectorOf = [&world](Vec3 point) -> std::optional<std::size_t> {
+                 const auto* map = world.indoor();
+                 return map != nullptr ? mm6r::render::findSector(map->geometry, point) : std::nullopt;
+             }});
+        auto acts = rules.monsterActs;
+        if (!ways) {
+            acts.ways.reset();
+        }
+        world.setMonsterActs(acts, [](std::uint16_t, mm6r::data::MonsterPose) { return 64; });
+        REQUIRE(world.enterAtStart("d02.blv").ok());
+        std::pair<std::size_t, std::size_t> seen{0, 0}; // those tried, those that came
+        std::set<std::size_t> tried;
+        std::vector<Vec3> lamps;
+        for (const auto& decoration : world.indoor()->geometry.decorations) {
+            const auto* kind = maps.value().decorations().find(decoration.name);
+            const Vec3 at(static_cast<float>(decoration.position[0]),
+                          static_cast<float>(decoration.position[1]),
+                          static_cast<float>(decoration.position[2]));
+            const auto floor = world.collider().floorUnder(at, at.z);
+            if (kind != nullptr && kind->radius >= 30 && floor && at.z > *floor + 20.0f &&
+                at.z < *floor + 150.0f) {
+                lamps.push_back(at);
+            }
+        }
+        for (const Vec3 lamp : lamps) {
+            for (std::size_t i = 0; i < world.monsters().size() && seen.first < 12; ++i) {
+                const Vec3 at = placeOf(world.monsters()[i]);
+                const glm::vec2 way = glm::vec2(lamp) - glm::vec2(at);
+                const float apart = glm::length(way);
+                if (tried.contains(i) || apart < 150.0f || apart > 1500.0f) {
+                    continue;
+                }
+                Vec3 beyond(glm::vec2(lamp) + (way / apart * 450.0f), lamp.z + 40.0f);
+                const auto floor = world.collider().floorUnder(beyond, beyond.z);
+                const Vec3 lift(0.0f, 0.0f, 50.0f);
+                if (!floor || std::abs(*floor - at.z) > 200.0f ||
+                    !world.collider().clear(at + lift, Vec3(glm::vec2(beyond), *floor) + lift)) {
+                    continue;
+                }
+                beyond.z = *floor;
+                tried.insert(i);
+                ++seen.first;
+                auto placement = world.party();
+                placement.position = beyond;
+                float least = 1.0e9f;
+                for (int step = 0; step < 60 * 12; ++step) {
+                    world.placeParty(placement);
+                    REQUIRE(world.step({}, rules.movement, 1.0f / 60.0f).ok());
+                    least = std::min(least, glm::length(placeOf(world.monsters()[i]) - beyond));
+                }
+                seen.second += least < 320.0f + static_cast<float>(world.monsters()[i].radius) ? 1 : 0;
+            }
+        }
+        return seen;
+    };
+    const auto exe = play(false);
+    const auto ours = play(true);
+    MESSAGE("came ", ours.second, " of ", ours.first, " (without ways ", exe.second, " of ", exe.first, ")");
+    CHECK(ours.first > 0);
+    // The rest stand behind those already at the party.
+    CHECK(ours.second * 2 > ours.first);
+    CHECK(ours.second > exe.second * 2);
+}
+
+TEST_CASE("World: a monster goes round others in its way on either side") {
+    WanderingWorld w({1000, 0, 0}, 4);
+    // A row of five touching each other, turned to stone, across its way.
+    const auto one = [](std::int16_t x, std::int16_t y, bool stone) {
+        mm6r::data::DlvMonster monster;
+        monster.kind = 1;
+        monster.hitPoints = 10;
+        monster.hostility = 4;
+        monster.radius = 30;
+        monster.height = 150;
+        monster.position = {x, y, 0};
+        monster.startPosition = monster.position;
+        if (stone) {
+            monster.spells[5] = {.expires = std::int64_t{1} << 40, .power = 1, .mastery = 1};
+        }
+        return monster;
+    };
+    w.maps.savedLand.header.at(4) = std::byte{1};
+    w.maps.savedLand.monsters = {one(1200, 0, false)};
+    for (const auto y : std::to_array<std::int16_t>({-120, -60, 0, 60, 120})) {
+        w.maps.savedLand.monsters.push_back(one(700, y, true));
+    }
+    REQUIRE(w.world.enter("outd3.odm", {}).ok());
+    REQUIRE(w.world.monsters().size() == 6);
+    for (int i = 0; i < 10 * 128; ++i) {
+        REQUIRE(w.world.step({}, kMovement, 1.0f / 128.0f).ok());
+    }
+    CHECK(placeOf(w.world.monsters()[0]).x < 500.0f);
+    CHECK(w.world.monsters()[3].position == std::array<std::int16_t, 3>{700, 0, 0});
+}
+
 TEST_CASE("World lets a monster near the party wander about its place") {
     WanderingWorld w({1000, 0, 0}, 0);
     const Vec3 start = placeOf(w.world.monsters()[0]);
@@ -5842,6 +6043,108 @@ TEST_CASE("World: in Goblinwatch the monsters going at the party pass through no
     CHECK(through == 0);
 }
 
+TEST_CASE(
+    "World: in Goblinwatch monsters that do not see the party come round to it, and go home when it is far" *
+    doctest::skip(!mm6r::test::hasData())) {
+    const auto maps = mm6r::game::LodMapSource::open(*mm6r::test::dataPath());
+    REQUIRE(maps.ok());
+    const auto catalog = mm6r::assets::AssetCatalog::open(*mm6r::test::dataPath());
+    REQUIRE(catalog.ok());
+    const auto& rules = mm6Ruleset();
+    struct Seen {
+        std::size_t blind = 0;
+        std::size_t came = 0;
+        std::size_t away = 0;
+        std::size_t home = 0;
+        double slowest = 0.0;
+        double all = 0.0;
+    };
+    // The party among the monsters below the mound till they go at it, then
+    // at the place of the monster numbered `spot`, out of their sight but
+    // within their reach, then far away.
+    const auto play = [&](std::size_t spot, bool ways) {
+        World world(maps.value(), rules.travel);
+        world.setMonsterSpawn(
+            {.rules = rules.spawn,
+             .mapOf = [&](std::string_view file) { return catalog.value().mapStats().find(file); },
+             .kinds = &catalog.value().monsterKinds(),
+             .list = &catalog.value().monsters(),
+             .sectorOf = [&world](Vec3 point) -> std::optional<std::size_t> {
+                 const auto* map = world.indoor();
+                 return map != nullptr ? mm6r::render::findSector(map->geometry, point) : std::nullopt;
+             }});
+        auto acts = rules.monsterActs;
+        if (!ways) {
+            acts.ways.reset();
+        }
+        world.setMonsterActs(acts, [](std::uint16_t, mm6r::data::MonsterPose) { return 64; });
+        REQUIRE(world.enterAtStart("d01.blv").ok());
+        Seen seen;
+        const auto stay = [&](Vec3 at, int steps) {
+            auto placement = world.party();
+            placement.position = at;
+            for (int step = 0; step < steps; ++step) {
+                world.placeParty(placement);
+                const auto before = std::chrono::steady_clock::now();
+                REQUIRE(world.step({}, rules.movement, 1.0f / 60.0f).ok());
+                const std::chrono::duration<double, std::milli> took =
+                    std::chrono::steady_clock::now() - before;
+                seen.slowest = std::max(seen.slowest, took.count());
+                seen.all += took.count();
+            }
+        };
+        const Vec3 among(6800.0f, 5100.0f, 128.0f);
+        const Vec3 lift(0.0f, 0.0f, 50.0f);
+        const Vec3 hidden = placeOf(world.monsters()[spot]);
+        const float apart = glm::length(hidden - among);
+        constexpr float kLeast = 1200.0f;
+        constexpr float kMost = 4000.0f;
+        if (apart < kLeast || apart > kMost || world.collider().clear(hidden + lift, among + lift)) {
+            return seen;
+        }
+        stay(among, 60);
+        std::vector<std::size_t> blind;
+        for (std::size_t i = 0; i < world.monsters().size(); ++i) {
+            const Vec3 at = placeOf(world.monsters()[i]);
+            if (world.monsterActs()[i].woken && world.monsters()[i].hostility == 4 &&
+                glm::length(at - hidden) < 4500.0f && !world.collider().clear(at + lift, hidden + lift)) {
+                blind.push_back(i);
+            }
+        }
+        seen.blind = blind.size();
+        stay(hidden, 60 * 30);
+        const auto start = [&world](std::size_t i) {
+            const auto& from = world.monsters()[i].startPosition;
+            return Vec3(from[0], from[1], from[2]);
+        };
+        std::vector<std::size_t> strayed;
+        for (const auto i : blind) {
+            const Vec3 at = placeOf(world.monsters()[i]);
+            seen.came += world.collider().clear(at + lift, hidden + lift) ? 1 : 0;
+            if (glm::length(at - start(i)) > 1100.0f) {
+                strayed.push_back(i);
+            }
+        }
+        seen.away = strayed.size();
+        stay({20000.0f, 20000.0f, 0.0f}, 60 * 90);
+        for (const auto i : strayed) {
+            seen.home += glm::length(placeOf(world.monsters()[i]) - start(i)) < 1100.0f ? 1 : 0;
+        }
+        return seen;
+    };
+    // A place on the floor below, a winding way and a narrow shaft away.
+    constexpr std::size_t kSpot = 30;
+    const auto exe = play(kSpot, false);
+    const auto ours = play(kSpot, true);
+    MESSAGE("came ", ours.came, " of ", ours.blind, " (the exe's ", exe.came, " of ", exe.blind, "); home ",
+            ours.home, " of ", ours.away, " (the exe's ", exe.home, " of ", exe.away,
+            "); the slowest step, ms: ", ours.slowest, " (", exe.slowest, "), all ", ours.all, " (", exe.all,
+            ")");
+    CHECK(ours.came > exe.came + (ours.blind / 4));
+    CHECK(ours.away > 0);
+    CHECK(ours.home > ours.away * 3 / 4);
+}
+
 TEST_CASE("World: in Goblinwatch monsters walk up an edge lower than their radius onto the ramp, as the exe" *
           doctest::skip(!mm6r::test::hasData())) {
     const auto maps = mm6r::game::LodMapSource::open(*mm6r::test::dataPath());
@@ -5909,9 +6212,10 @@ TEST_CASE("World: in Goblinwatch monsters walk up an edge lower than their radiu
         const auto* kind = catalog.value().monsterKinds().byNumber(world.monsters()[i].kind);
         if (glm::length(mm6r::Vec2(at) - mm6r::Vec2(up)) < 600.0f &&
             acts[i].state == mm6r::game::MonsterState::Standing && kind != nullptr && !kind->flies) {
-            const auto floor = world.collider().floorUnder(at, at.z);
-            CHECK(floor.has_value());
-            CHECK(*floor == doctest::Approx(at.z));
+            // Its place is whole units, the floor may slope between them.
+            const auto floor = world.collider().floorUnder(at, at.z + 1.0f);
+            REQUIRE(floor.has_value());
+            CHECK(std::abs(*floor - at.z) <= 1.0f);
         }
     }
 }

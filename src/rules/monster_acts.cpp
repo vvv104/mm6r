@@ -225,6 +225,24 @@ Result<MonsterActRules> parseMonsterActs(std::string_view json, std::string_view
             return makeError("flee with wounded, reach, yell, most, turn and turnSpread is required", where);
         }
     }
+    if (const auto ways = entry->find("ways"); ways != entry->end()) {
+        try {
+            out.ways = {.cellIndoors = ways->at("cellIndoors").get<float>(),
+                        .cellOutdoors = ways->at("cellOutdoors").get<float>(),
+                        .most = ways->at("most").get<std::size_t>(),
+                        .atOnce = ways->at("atOnce").get<std::size_t>(),
+                        .again = ways->at("again").get<std::int32_t>(),
+                        .home = ways->at("home").get<float>(),
+                        .drop = ways->at("drop").get<float>()};
+        } catch (const std::exception&) {
+            return makeError("ways with cellIndoors, cellOutdoors, most, atOnce, again, home and drop is "
+                             "required",
+                             where);
+        }
+        if (out.ways->cellIndoors <= 0.0f || out.ways->cellOutdoors <= 0.0f || out.ways->atOnce == 0) {
+            return makeError("the cells and atOnce of ways are above 0", where);
+        }
+    }
     if (const auto missiles = entry->find("missiles"); missiles != entry->end()) {
         auto read = parseMissiles(*missiles);
         if (!read) {
