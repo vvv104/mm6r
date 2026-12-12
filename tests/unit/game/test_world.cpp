@@ -4426,7 +4426,7 @@ void killMonster(WanderingWorld& w) {
 TEST_CASE("World::strikeAll strikes every monster; a strike without experience shares none") {
     WanderingWorld w({300, 0, 0}, 4);
     mm6r::game::World::Strike strike{.attack = 0,
-                                     .damage = [](const mm6r::rules::Random&, int) { return 1000; },
+                                     .damage = [](const mm6r::rules::Random&, int, int) { return 1000; },
                                      .missesWithCondition = false,
                                      .rollsHit = false,
                                      .resistance = std::nullopt};
@@ -4442,7 +4442,7 @@ TEST_CASE("World::strikeAll strikes every monster; a strike without experience s
 
 TEST_CASE("World lets a strike of the undead only harm none but the undead, as the exe (Destroy Undead)") {
     mm6r::game::World::Strike strike{.attack = 0,
-                                     .damage = [](const mm6r::rules::Random&, int) { return 1000; },
+                                     .damage = [](const mm6r::rules::Random&, int, int) { return 1000; },
                                      .missesWithCondition = false,
                                      .rollsHit = false,
                                      .resistance = std::nullopt};
@@ -4495,7 +4495,7 @@ TEST_CASE("World lets the party shoot arrows that fly at a monster far off and s
     int rolled = 0;
     w.world.shoot(
         0, Vec3(0.0f, 1.0f, 0.0f), 2, 1000,
-        [&rolled](const mm6r::rules::Random&) {
+        [&rolled](const mm6r::rules::Random&, int) {
             ++rolled;
             return 3;
         },
@@ -4527,7 +4527,7 @@ TEST_CASE("World lets the party shoot arrows that fly at a monster far off and s
     CHECK(w.world.takeShotBlows().empty());
     // Without a monster it flies ahead and strikes nothing.
     w.world.shoot(
-        std::nullopt, Vec3(0.0f, -1.0f, 0.0f), 1, 1000, [](const mm6r::rules::Random&) { return 3; },
+        std::nullopt, Vec3(0.0f, -1.0f, 0.0f), 1, 1000, [](const mm6r::rules::Random&, int) { return 3; },
         rules.combat, rules.characters, kMovement);
     REQUIRE_FALSE(w.world.missiles().empty());
     CHECK(w.world.missiles().back().velocity.y < 0.0f);
@@ -4562,6 +4562,33 @@ TEST_CASE("game: the treasure of the obelisks gives its gold once" * doctest::sk
     CHECK(world.takeFoundGold() == 0);
 }
 
+TEST_CASE("World: an arrow that explodes strikes every monster about, and not the party, as the exe") {
+    const auto& rules = mm6Ruleset();
+    for (const bool explodes : {false, true}) {
+        WanderingWorld w({1000, 0, 0}, 0);
+        w.world.placeParty({.position = {0.0f, 0.0f, 0.0f}});
+        int kind = 0;
+        w.world.shoot(
+            0, Vec3(1.0f, 0.0f, 0.0f), 1, 100000,
+            [&kind](const mm6r::rules::Random&, int of) {
+                kind = of;
+                return 1;
+            },
+            rules.combat, rules.characters, kMovement, {}, std::nullopt, explodes);
+        const auto& strike = w.world.missiles().back().shot->strike;
+        CHECK(strike.area == (explodes ? 512.0f : 0.0f));
+        CHECK(strike.burst == (explodes ? 1051 : 0));
+        std::size_t blows = 0;
+        for (int i = 0; i < 256 && blows == 0; ++i) {
+            REQUIRE(w.world.step({}, kMovement, 1.0f / 128.0f).ok());
+            blows += w.world.takeShotBlows().size();
+        }
+        CHECK(blows == 1); // once, though it met it
+        CHECK(kind == w.world.monsters()[0].kind);
+        CHECK(w.world.takePartyBursts().empty());
+    }
+}
+
 TEST_CASE("World: a shot's band is the low byte of the distance to its target, as the exe") {
     const auto& rules = mm6Ruleset();
     const auto shotAt = [&rules](std::int16_t x, bool target) {
@@ -4573,7 +4600,7 @@ TEST_CASE("World: a shot's band is the low byte of the distance to its target, a
         combat.aimHeight = 0.0f;
         w.world.shoot(
             target ? std::optional<std::size_t>(0) : std::nullopt, Vec3(1.0f, 0.0f, 0.0f), 1, 7,
-            [](const mm6r::rules::Random&) { return 3; }, combat, rules.characters, kMovement, {}, 5);
+            [](const mm6r::rules::Random&, int) { return 3; }, combat, rules.characters, kMovement, {}, 5);
         const auto& strike = w.world.missiles().back().shot->strike;
         return std::pair{strike.band, strike.attack};
     };
@@ -4605,7 +4632,7 @@ TEST_CASE("World lets the party cast a missile that strikes a monster as a spell
     REQUIRE(w.world.castMissile(520, 0, Vec3(0.0f, 1.0f, 0.0f), 0.5f,
                                 {.attack = 0,
                                  .damage =
-                                     [&seen](const mm6r::rules::Random&, int hitPoints) {
+                                     [&seen](const mm6r::rules::Random&, int hitPoints, int) {
                                          seen = hitPoints;
                                          return 4;
                                      },
@@ -4636,7 +4663,7 @@ TEST_CASE(
     w.world.setSounds(rules.sounds);
     w.world.placeParty({.position = {0.0f, 0.0f, 0.0f}});
     World::Strike strike{.attack = 0,
-                         .damage = [](const mm6r::rules::Random&, int) { return 4; },
+                         .damage = [](const mm6r::rules::Random&, int, int) { return 4; },
                          .missesWithCondition = false,
                          .rollsHit = false,
                          .resistance = std::nullopt};
@@ -4663,7 +4690,7 @@ TEST_CASE("World lets a spell's missile that lays a spell go without a sound but
           "the exe") {
     const auto& rules = mm6Ruleset();
     World::Strike strike{.attack = 0,
-                         .damage = [](const mm6r::rules::Random&, int) { return 0; },
+                         .damage = [](const mm6r::rules::Random&, int, int) { return 0; },
                          .missesWithCondition = false,
                          .rollsHit = false,
                          .resistance = std::nullopt}; // no resistance: it never holds
@@ -4697,7 +4724,7 @@ TEST_CASE("World shatters Ice Blast where it strikes into seven pieces round it,
     w.world.placeParty({.position = {0.0f, 0.0f, 0.0f}});
     REQUIRE(w.world.castMissile(3090, 0, Vec3(1.0f, 0.0f, 0.0f), 0.5f,
                                 {.attack = 0,
-                                 .damage = [](const mm6r::rules::Random&, int) { return 4; },
+                                 .damage = [](const mm6r::rules::Random&, int, int) { return 4; },
                                  .missesWithCondition = false,
                                  .rollsHit = false,
                                  .resistance = std::nullopt},
@@ -4746,7 +4773,7 @@ TEST_CASE("World lets the party cast a missile that bursts on the monster it mee
     const auto cast = [&w, &rules](bool meets) {
         return w.world.castMissile(520, 0, Vec3(0.0f, 1.0f, 0.0f), 0.5f,
                                    {.attack = 0,
-                                    .damage = [](const mm6r::rules::Random&, int) { return 4; },
+                                    .damage = [](const mm6r::rules::Random&, int, int) { return 4; },
                                     .missesWithCondition = false,
                                     .rollsHit = false,
                                     .resistance = std::nullopt,
@@ -4775,7 +4802,7 @@ TEST_CASE("World tells of a burst of the party's spell that reached it (read fro
     w.world.placeParty({.position = {0.0f, 0.0f, 0.0f}});
     REQUIRE(w.world.castMissile(520, 0, Vec3(0.0f, 1.0f, 0.0f), 0.5f,
                                 {.attack = 0,
-                                 .damage = [](const mm6r::rules::Random&, int) { return 4; },
+                                 .damage = [](const mm6r::rules::Random&, int, int) { return 4; },
                                  .missesWithCondition = false,
                                  .rollsHit = false,
                                  .resistance = std::nullopt,
@@ -4800,7 +4827,7 @@ TEST_CASE("World lets the party cast a fan of missiles across the way it faces, 
     w.world.placeParty({.position = {0.0f, 0.0f, 0.0f}});
     constexpr float kArc = 1.0f;
     const World::Strike strike{.attack = 0,
-                               .damage = [](const mm6r::rules::Random&, int) { return 1; },
+                               .damage = [](const mm6r::rules::Random&, int, int) { return 1; },
                                .missesWithCondition = false,
                                .rollsHit = false,
                                .resistance = std::nullopt};
@@ -4840,7 +4867,7 @@ TEST_CASE("World lets the party strike the monsters near it at once, a burst on 
     REQUIRE(near.size() == 1);
     CHECK(near[0] == 0);
     const World::Strike strike{.attack = 0,
-                               .damage = [](const mm6r::rules::Random&, int) { return 4; },
+                               .damage = [](const mm6r::rules::Random&, int, int) { return 4; },
                                .missesWithCondition = false,
                                .rollsHit = false,
                                .resistance = std::nullopt};
@@ -4865,7 +4892,7 @@ TEST_CASE("World lays one of a strike's spells picked for each monster it takes 
     const auto slow = rules.monsterActs.spellSlots.at("slow");
     int picked = 0;
     World::Strike strike{.attack = 0,
-                         .damage = [](const mm6r::rules::Random&, int) { return 1; },
+                         .damage = [](const mm6r::rules::Random&, int, int) { return 1; },
                          .missesWithCondition = false,
                          .rollsHit = false,
                          .resistance = std::size_t{0}};
@@ -4888,7 +4915,7 @@ TEST_CASE("World lets a shrunk monster sound higher, by the spell's power, as th
         w.world.setSounds(rules.sounds);
         w.world.placeParty({.position = {0.0f, 0.0f, 0.0f}});
         World::Strike strike{.attack = 0,
-                             .damage = [](const mm6r::rules::Random&, int) { return 1; },
+                             .damage = [](const mm6r::rules::Random&, int, int) { return 1; },
                              .missesWithCondition = false,
                              .rollsHit = false,
                              .resistance = std::size_t{0}};
@@ -4928,7 +4955,7 @@ TEST_CASE("World lays a picked curse after the harm, on one left alive") {
         int picked = 0;
         int harm = 1;
         World::Strike strike{.attack = 0,
-                             .damage = [&harm](const mm6r::rules::Random&, int) { return harm; },
+                             .damage = [&harm](const mm6r::rules::Random&, int, int) { return harm; },
                              .missesWithCondition = false,
                              .rollsHit = false,
                              .resistance = std::size_t{0}};
@@ -4949,7 +4976,7 @@ TEST_CASE("World lays a picked curse after the harm, on one left alive") {
     int harm = 0;
     int picked = 0;
     World::Strike strike{.attack = 0,
-                         .damage = [&harm](const mm6r::rules::Random&, int) { return harm; },
+                         .damage = [&harm](const mm6r::rules::Random&, int, int) { return harm; },
                          .missesWithCondition = false,
                          .rollsHit = false,
                          .resistance = std::size_t{0}};
@@ -4973,7 +5000,7 @@ TEST_CASE("World lets the party rain meteors that burst about where they fall, a
     WanderingWorld w({1000, 0, 0}, 0);
     w.world.placeParty({.position = {0.0f, 0.0f, 0.0f}});
     const World::Strike strike{.attack = 0,
-                               .damage = [](const mm6r::rules::Random&, int) { return 3; },
+                               .damage = [](const mm6r::rules::Random&, int, int) { return 3; },
                                .missesWithCondition = false,
                                .rollsHit = false,
                                .resistance = std::nullopt,
@@ -5135,7 +5162,7 @@ TEST_CASE("World lets a missile go no farther than 5120 from the party (the user
     w.world.placeParty({.position = {0.0f, 0.0f, 0.0f}});
     // An arrow straight north over the level land, 6000 a second: past 5120 in 0.86 s.
     w.world.shoot(
-        std::nullopt, Vec3(0.0f, 1.0f, 0.0f), 1, 1000, [](const mm6r::rules::Random&) { return 1; },
+        std::nullopt, Vec3(0.0f, 1.0f, 0.0f), 1, 1000, [](const mm6r::rules::Random&, int) { return 1; },
         rules.combat, rules.characters, kMovement);
     for (int i = 0; i < 96; ++i) {
         REQUIRE(w.world.step({}, kMovement, 1.0f / 128.0f).ok());
@@ -5158,8 +5185,8 @@ TEST_CASE(
         });
         w.world.placeParty({.position = {0.0f, 0.0f, 0.0f}});
         w.world.shoot(
-            0, Vec3(1.0f, 0.0f, 0.0f), 1, 1000, [](const mm6r::rules::Random&) { return 1; }, rules.combat,
-            rules.characters, kMovement);
+            0, Vec3(1.0f, 0.0f, 0.0f), 1, 1000, [](const mm6r::rules::Random&, int) { return 1; },
+            rules.combat, rules.characters, kMovement);
         std::size_t blows = 0;
         for (int i = 0; i < 160; ++i) {
             REQUIRE(w.world.step({}, kMovement, 1.0f / 128.0f).ok());
@@ -5185,7 +5212,7 @@ TEST_CASE("World makes a splash of an arrow fallen into the sea, as the exe") {
     // Shot steeply down ahead, it is in the water at once.
     w.world.shoot(
         std::nullopt, glm::normalize(Vec3(0.0f, 1.0f, -1.0f)), 1, 1000,
-        [](const mm6r::rules::Random&) { return 1; }, rules.combat, rules.characters, kMovement);
+        [](const mm6r::rules::Random&, int) { return 1; }, rules.combat, rules.characters, kMovement);
     for (int i = 0; i < 16; ++i) {
         REQUIRE(w.world.step({}, kMovement, 1.0f / 128.0f).ok());
     }

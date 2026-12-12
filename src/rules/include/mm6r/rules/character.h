@@ -261,11 +261,13 @@ void expireBuffs(const CharacterRules& rules, std::span<Character> party, Buffs&
 // each with its bonus and the extra dice and the chance of many times the
 // damage of `combat`, and what its weapon's skill and Might add as the
 // character window shows them (`effects`, of collectEffects); halved
-// with the weak condition; at least the rules' least damage. A monster's
-// resistance is not taken off.
+// with the weak condition; at least the rules' least damage. A weapon that
+// slays the monster's kind `against` (MONSTERS.TXT's number) does many times
+// its own (CombatRules::slayTimes). A monster's resistance is not taken off.
 [[nodiscard]] int meleeDamage(const CharacterRules& rules, const CombatRules& combat,
                               const data::ItemTable& items, const Character& character,
-                              const EffectSummary& effects, const PartyBonuses& party, const Random& random);
+                              const EffectSummary& effects, const PartyBonuses& party, const Random& random,
+                              int against = 0);
 
 // The recovery of `character` after a blow hand to hand, in ticks (read from
 // the exe; CombatRules).
@@ -292,9 +294,14 @@ struct BlasterShot {
 
 // The damage of an arrow of `character`'s bow, rolled (read from the exe):
 // the bow's dice and bonus alone, halved with the weak condition of
-// `combat`; 0 without a bow. A monster's resistance is not taken off.
+// `combat`, many times them `against` a kind it slays; 0 without a bow. A
+// monster's resistance is not taken off.
 [[nodiscard]] int arrowDamage(const CombatRules& combat, const data::ItemTable& items,
-                              const Character& character, const Random& random);
+                              const Character& character, const Random& random, int against = 0);
+
+// Whether the arrows of `character`'s bow explode (CombatRules::explosion).
+[[nodiscard]] bool arrowsExplode(const CombatRules& combat, const data::ItemTable& items,
+                                 const Character& character);
 
 // The powers of the weapons `character` strikes with (read from the exe):
 // those of what is in its hands, the other hand's first, or with `bow` its

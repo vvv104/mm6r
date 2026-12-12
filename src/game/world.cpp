@@ -1754,7 +1754,7 @@ World::Blow World::strikeMonster(std::size_t index, int attack,
         return {};
     }
     const Strike strike{.attack = attack,
-                        .damage = [&damage](const rules::Random& random, int) { return damage(random); },
+                        .damage = [&damage](const rules::Random& random, int, int) { return damage(random); },
                         .powers = std::move(powers),
                         .weaponStun = stun};
     auto blow =
@@ -1852,8 +1852,9 @@ World::Blow World::blowAt(std::size_t index, std::size_t striker, const Strike& 
             static_cast<std::int32_t>(static_cast<float>(strike.stunRecovery) * m_actRules.recoveryScale);
         pushAt(strike.push);
     }
-    const int rolled =
-        strike.damage && (!strike.undeadOnly || undead(index)) ? strike.damage(random, monster.hitPoints) : 0;
+    const int rolled = strike.damage && (!strike.undeadOnly || undead(index))
+                           ? strike.damage(random, monster.hitPoints, monster.kind)
+                           : 0;
     // Turned to stone, it takes no harm (read from the exe).
     blow.damage = spellOn(index, "stone") ? 0
                   : !strike.resistance || *strike.resistance >= kind->resistances.size()
@@ -2119,9 +2120,9 @@ void setBand(World::Strike& strike, float distance) {
 } // namespace
 
 void World::shoot(std::optional<std::size_t> target, Vec3 ahead, int arrows, int attack,
-                  std::function<int(const rules::Random&)> damage, const rules::CombatRules& combat,
+                  std::function<int(const rules::Random&, int kind)> damage, const rules::CombatRules& combat,
                   const rules::CharacterRules& characters, const rules::Movement& movement,
-                  std::vector<rules::WeaponPower> powers, std::optional<int> handAttack) {
+                  std::vector<rules::WeaponPower> powers, std::optional<int> handAttack, bool explodes) {
     const auto* desc = m_maps->objects().byId(combat.arrow);
     const auto* here = monstersHere();
     if (desc == nullptr || m_selected >= m_party.characters.size()) {
@@ -2138,11 +2139,17 @@ void World::shoot(std::optional<std::size_t> target, Vec3 ahead, int arrows, int
     if (glm::length(way) <= 0.0f) {
         return;
     }
-    Strike strike{
-        .attack = attack,
-        .damage = [damage = std::move(damage)](const rules::Random& random, int) { return damage(random); },
-        .powers = std::move(powers),
-        .handAttack = handAttack};
+    Strike strike{.attack = attack,
+                  .damage = [damage = std::move(damage)](const rules::Random& random, int,
+                                                         int kind) { return damage(random, kind); },
+                  .powers = std::move(powers),
+                  .handAttack = handAttack};
+    if (explodes) {
+        strike.area = combat.explosion.radius;
+        strike.sight = combat.explosion.sight;
+        strike.burst = combat.explosion.object;
+        strike.meets = true;
+    }
     if (aimed) {
         setBand(strike, glm::length(way));
     }
@@ -2366,6 +2373,11 @@ void World::rain(const data::ObjectDesc& object, Vec3 onto, const Shower& shower
     ++m_missileChanges;
 }
 
+std::uint16_t World::burstOf(const Missile& missile) const {
+    return missile.shot && missile.shot->strike.burst != 0 ? missile.shot->strike.burst
+                                                           : burstOf(missile.kind);
+}
+
 void World::burstArea(Vec3 at, const Shot& shot, Vec3 partyBase, float partyHeight) {
     // The party, measured to its middle, if the burst sees it (read from
     // the exe).
@@ -2539,7 +2551,7 @@ void World::flyMissiles(const rules::Movement& movement, float seconds) {
                 it = shatter(it, it->velocity, fresh);
                 continue;
             }
-            if (const auto* burst = m_maps->objects().byId(burstOf(it->kind));
+            if (const auto* burst = m_maps->objects().byId(burstOf(*it));
                 burst != nullptr && burst->lifetime > 0) {
                 it->kind = burst->id;
                 it->velocity = Vec3(0.0f);
@@ -2699,11 +2711,12 @@ void World::flyMissiles(const rules::Movement& movement, float seconds) {
             }
         }
         // Struck: the next object is its burst, if there is one.
-        const std::uint16_t next = burstOf(it->kind);
+        const std::uint16_t next = burstOf(*it);
         // One that explodes sounds where it strikes (read from the exe).
         if (m_soundRules &&
-            std::ranges::find(m_soundRules->explodes, it->kind) != m_soundRules->explodes.end() &&
-            next != m_soundRules->quietBurst) {
+            ((it->shot && it->shot->strike.burst != 0) ||
+             (std::ranges::find(m_soundRules->explodes, it->kind) != m_soundRules->explodes.end() &&
+              next != m_soundRules->quietBurst))) {
             sound(rules::namedSound(*m_soundRules, "explosion"), it->position);
         }
         const auto* burst = m_maps->objects().byId(next);

@@ -10,6 +10,7 @@
 #include <functional>
 #include <map>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -156,6 +157,35 @@ struct CombatRules {
     // 1 / `drainPart` of the weapon's damage.
     std::map<int, WeaponPower> specialPowers;
     std::map<int, WeaponPower> itemPowers;
+    // Whether an item is of those by its number in ITEMS.TXT or its special
+    // bonus (SPCITEMS.TXT's number).
+    struct Bearers {
+        std::set<int> specials;
+        std::set<int> items;
+    };
+    // A weapon against the monsters of these kinds (MONSTERS.TXT's numbers,
+    // from first to last) does `slayTimes` its own damage, its dice and
+    // bonus (read from the exe, FUN_0047e410 and FUN_0047ead0).
+    struct Kinds {
+        int first = 0;
+        int last = 0;
+    };
+    std::map<int, Kinds> slaySpecials;
+    std::map<int, Kinds> slayItems;
+    int slayTimes = 1;
+    // `swiftRecovery` less to recover after it (read from the exe).
+    Bearers swift;
+    int swiftRecovery = 0;
+    // Its arrow bursts where it strikes into `object`, a shot at every
+    // monster within `radius` seen from `sight` up it, none at the party
+    // (read from the exe).
+    struct Explosion {
+        Bearers bearers;
+        std::uint16_t object = 0;
+        float radius = 0.0f;
+        float sight = 0.0f;
+    };
+    Explosion explosion;
     int drainPart = 1;
     // What hurts a monster, a blow, a shot or a spell that flies, pushes it
     // (read from the exe; MonsterActRules::pushKept): at `speed` units a

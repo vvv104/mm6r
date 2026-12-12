@@ -147,8 +147,8 @@ SummonMonsters, CastSpell, SummonObject и SetSnow исполняются, ка�
 
 ### 3.7 Свойства оружия и предметов
 
-- **При ударе:** убийцы демонов и драконов, Carnage и Swiftness. Стихийные добавки, Force и лечение
-  Vampiric, Darkness и Mordred сделаны.
+- При ударе: сделано (убийцы демонов и драконов, Carnage, Swiftness, стихийные добавки, Force,
+  лечение Vampiric, Darkness и Mordred).
 - **Защитные:** невосприимчивость к состояниям, Shielding, Recovery, Thievery (ждут 3.1 и 3.4).
 - **Источник:** данные + exe. **Объём:** средний.
 
@@ -240,7 +240,7 @@ Wolf.
 | Пункт | Статус | Чего нет / чем отличается | Источник |
 | --- | --- | --- | --- |
 | Свойства: стихийные, вампирские и Force; толчок от удара | готово | — | данные + exe |
-| Свойства: убийцы, Carnage, Swiftness | нет | пробел 3.7 | данные + exe |
+| Свойства: убийцы, Carnage, Swiftness | готово | 08; deviations I15 | данные + exe |
 | Невосприимчивость к состояниям, Shielding, Recovery, Thievery | нет | пробел 3.7 | данные + exe |
 | Артефакты со свойствами при ударе или защитными (Mordred, Thor, Conan, Merlin, Percival, Pellinore, Valeria, Pendragon, Hades, Ares, Artemis, Aegis) | частично | готовы характеристики, урон и лечение Mordred, Hades, Ares и Artemis, Force у Thor; остальные свойства ждут 3.7 | данные + exe |
 | Hera | иначе | mm6r берёт −50 Personality (exe); заметка `ITEMS.TXT` говорит Intellect (решено: exe) | exe против данных |

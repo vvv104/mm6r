@@ -4034,16 +4034,16 @@ void InGame::attackMonster(std::optional<std::size_t> index, std::string_view na
     if (const auto blaster =
             rules::blasterShot(m_characterRules, m_combat, m_maps->items(), characters[selected])) {
         auto& shooter = characters[selected];
-        game::World::Strike strike{.attack = effects.shoot,
-                                   .damage =
-                                       [this, selected, effects, bonuses](const rules::Random& random, int) {
-                                           return rules::meleeDamage(m_characterRules, m_combat,
-                                                                     m_maps->items(),
-                                                                     m_world.roster().characters.at(selected),
-                                                                     effects, bonuses, random);
-                                       },
-                                   .hitBonus = blaster->bonus,
-                                   .resistance = std::nullopt};
+        game::World::Strike strike{
+            .attack = effects.shoot,
+            .damage =
+                [this, selected, effects, bonuses](const rules::Random& random, int, int kind) {
+                    return rules::meleeDamage(m_characterRules, m_combat, m_maps->items(),
+                                              m_world.roster().characters.at(selected), effects, bonuses,
+                                              random, kind);
+                },
+            .hitBonus = blaster->bonus,
+            .resistance = std::nullopt};
         strike.steady = blaster->steady;
         (void)m_world.castMissile(m_combat.blaster.object, shotAt, m_camera.forward(),
                                   m_combat.blaster.height, std::move(strike), m_combat, m_characterRules,
@@ -4067,7 +4067,8 @@ void InGame::attackMonster(std::optional<std::size_t> index, std::string_view na
                     *index, effects.attack,
                     [&](const rules::Random& random) {
                         return rules::meleeDamage(m_characterRules, m_combat, m_maps->items(),
-                                                  characters[selected], effects, bonuses, random);
+                                                  characters[selected], effects, bonuses, random,
+                                                  m_world.monsters()[*index].kind);
                     },
                     m_combat, m_characterRules,
                     rules::weaponPowers(m_combat, characters[selected], /*bow=*/false),
@@ -4090,12 +4091,12 @@ void InGame::attackMonster(std::optional<std::size_t> index, std::string_view na
     if (shoots) {
         m_world.shoot(
             shotAt, m_camera.forward(), rules::arrowsOf(m_characterRules, m_combat, striker), effects.shoot,
-            [this, selected](const rules::Random& random) {
+            [this, selected](const rules::Random& random, int kind) {
                 const auto& shooter = m_world.roster().characters.at(selected);
-                return rules::arrowDamage(m_combat, m_maps->items(), shooter, random);
+                return rules::arrowDamage(m_combat, m_maps->items(), shooter, random, kind);
             },
             m_combat, m_characterRules, m_movement, rules::weaponPowers(m_combat, striker, /*bow=*/true),
-            effects.attack);
+            effects.attack, rules::arrowsExplode(m_combat, m_maps->items(), striker));
         striker.recovery = rules::shotRecovery(m_characterRules, m_combat, m_maps->items(), striker, effects);
     } else {
         striker.recovery =
@@ -4373,7 +4374,7 @@ bool InGame::castSpell(int spell, std::optional<std::size_t> target) {
     game::World::Strike strike{
         .attack = effects.shoot,
         .damage =
-            [this, spell, level, weak, selected](const rules::Random& roll, int hitPoints) {
+            [this, spell, level, weak, selected](const rules::Random& roll, int hitPoints, int) {
                 const int damage = rules::spellDamage(m_casting, spell, level, hitPoints, roll);
                 const auto& now = m_world.roster().characters.at(selected);
                 const bool weakNow = weak >= 0 && now.conditions.at(static_cast<std::size_t>(weak)) != 0;
@@ -4402,7 +4403,7 @@ bool InGame::castSpell(int spell, std::optional<std::size_t> target) {
     int drained = 0;
     if (m_casting.drains.contains(spell)) {
         drained = rules::spellDamage(m_casting, spell, level, 0, random);
-        strike.damage = [drained](const rules::Random&, int) { return drained; };
+        strike.damage = [drained](const rules::Random&, int, int) { return drained; };
         strike.experience = false;
     }
     std::optional<game::World::Strike::Hold> hold;
@@ -8060,7 +8061,7 @@ core::Result<void> InGame::update(float seconds) {
             const rules::Random roll = [this](std::size_t count) {
                 return std::uniform_int_distribution<std::size_t>(0, count - 1)(m_damageRandom);
             };
-            hurtBy(n, burst.strike.harmKind, burst.strike.damage(roll, characters[n].hitPoints));
+            hurtBy(n, burst.strike.harmKind, burst.strike.damage(roll, characters[n].hitPoints, 0));
         }
     }
     // A chest's trap: each character not avoiding it by Perception takes

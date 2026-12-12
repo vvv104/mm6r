@@ -205,6 +205,30 @@ Result<CombatRules> parseCombat(std::string_view json, std::string_view source,
     if (const auto powers = entry->find("weaponPowers"); powers != entry->end()) {
         try {
             out.drainPart = powers->at("drainPart").get<int>();
+            const auto bearers = [](const nlohmann::json& of) {
+                return CombatRules::Bearers{.specials = of.at("specials").get<std::set<int>>(),
+                                            .items = of.at("items").get<std::set<int>>()};
+            };
+            if (const auto slays = powers->find("slays"); slays != powers->end()) {
+                out.slayTimes = slays->at("times").get<int>();
+                for (const auto& [key, into] :
+                     {std::pair{"specials", &out.slaySpecials}, std::pair{"items", &out.slayItems}}) {
+                    for (const auto& [numbered, kinds] : slays->at(key).items()) {
+                        (*into)[std::stoi(numbered)] = {.first = kinds.at(0).get<int>(),
+                                                        .last = kinds.at(1).get<int>()};
+                    }
+                }
+            }
+            if (const auto swift = powers->find("swift"); swift != powers->end()) {
+                out.swift = bearers(*swift);
+                out.swiftRecovery = swift->at("recovery").get<int>();
+            }
+            if (const auto explodes = powers->find("explodes"); explodes != powers->end()) {
+                out.explosion = {.bearers = bearers(*explodes),
+                                 .object = explodes->at("object").get<std::uint16_t>(),
+                                 .radius = explodes->at("radius").get<float>(),
+                                 .sight = explodes->at("sight").get<float>()};
+            }
             for (const auto& [key, into] :
                  {std::pair{"specials", &out.specialPowers}, std::pair{"items", &out.itemPowers}}) {
                 for (const auto& [numbered, power] : powers->at(key).items()) {
@@ -223,7 +247,8 @@ Result<CombatRules> parseCombat(std::string_view json, std::string_view source,
             }
         } catch (const std::exception&) {
             return makeError("weaponPowers has a drainPart, resistances by element, and specials and items "
-                             "each by its number [element, least, most], \"drains\" or \"force\"",
+                             "each by its number [element, least, most], \"drains\" or \"force\"; slays, "
+                             "swift and explodes have specials, items and their numbers",
                              where);
         }
         const auto wrong = [](const auto& one) {

@@ -145,8 +145,8 @@ of variable 222, Flying, of the dragon towers: 120 events in 35 maps. The object
 
 ### 3.7 Weapon and item powers
 
-- **On hit:** the Demon and Dragon Slayers, Carnage and Swiftness. The elemental extras, Force and
-  the healing of Vampiric, Darkness and Mordred are done.
+- On hit: done (the slayers, Carnage, Swiftness, the elemental extras, Force, the healing of
+  Vampiric, Darkness and Mordred).
 - **Defensive:** condition immunities, Shielding, Recovery, Thievery (they wait for 3.1 and 3.4).
 - **Source:** data + exe. **Size:** medium.
 
@@ -238,7 +238,7 @@ repair, random generation, message scrolls, spellbooks, shop goods.
 | Item | Status | What is missing / how it differs | Source |
 | --- | --- | --- | --- |
 | Elemental, vampiric and Force powers; the push of a blow | done | — | data + exe |
-| Slaying, Carnage, Swiftness powers | missing | gap 3.7 | data + exe |
+| Slaying, Carnage, Swiftness powers | done | 08; deviations I15 | data + exe |
 | Condition immunities, Shielding, Recovery, Thievery | missing | gap 3.7 | data + exe |
 | Artifacts with on-hit or defensive powers (Mordred, Thor, Conan, Merlin, Percival, Pellinore, Valeria, Pendragon, Hades, Ares, Artemis, Aegis) | partial | statistics done, and the damage and healing of Mordred, Hades, Ares and Artemis, Thor's Force; the other powers wait for 3.7 | data + exe |
 | Hera | differs | mm6r takes −50 Personality (exe); the `ITEMS.TXT` note says Intellect (decided: exe) | exe vs data |

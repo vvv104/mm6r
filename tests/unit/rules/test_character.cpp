@@ -595,6 +595,59 @@ TEST_CASE("arrowDamage: the bow's dice and bonus alone, halved when weak, as the
     CHECK(mm6r::rules::arrowDamage(combat, items, bare, rollingEach({1, 1})) == 0);
 }
 
+TEST_CASE("weapons that slay do twice their own damage to their kinds, as the exe") {
+    const auto rules = mm6Rules();
+    const auto items = testItems();
+    const auto combat = mm6Combat();
+    const auto struck = [&](const Character& c, int kind) {
+        return mm6r::rules::meleeDamage(rules, combat, items, c, collectEffects(rules, items, c, kYear), {},
+                                        rollingEach({0, 0, 0, 0, 0, 0}), kind);
+    };
+    auto c = paladin(rules, {{EquipmentSlot::MainHand, 1}});
+    const int plain = struck(c, 24);
+    c.items[0].special = 39; // demons
+    CHECK(struck(c, 24) == plain);
+    const int more = struck(c, 25) - plain; // the weapon's own again
+    CHECK(more > 0);
+    CHECK(struck(c, 30) == plain + more);
+    CHECK(struck(c, 31) == plain);
+    c.items[0].special = 40; // dragons
+    CHECK(struck(c, 30) == plain);
+    CHECK(struck(c, 31) == plain + more);
+    CHECK(struck(c, 42) == plain + more);
+    CHECK(struck(c, 43) == plain);
+    CHECK(combat.slayItems.at(402).first == 25);
+    CHECK(combat.slayItems.at(402).last == 42);
+
+    auto archer = paladin(rules, {{EquipmentSlot::Bow, 3}});
+    archer.items[0].special = 40;
+    CHECK(mm6r::rules::arrowDamage(combat, items, archer, rollingEach({0, 0, 0, 0}), 40) == 2 * (4 + 1));
+    CHECK(mm6r::rules::arrowDamage(combat, items, archer, rollingEach({0, 0, 0, 0}), 1) == 4 + 1);
+}
+
+TEST_CASE("a swift weapon recovers 20 sooner, and the arrows of a bow of Carnage explode, as the exe") {
+    const auto rules = mm6Rules();
+    const auto items = testItems();
+    const auto combat = mm6Combat();
+    CHECK(combat.swiftRecovery == 20);
+    auto c = paladin(rules, {{EquipmentSlot::MainHand, 1}, {EquipmentSlot::Bow, 3}});
+    const int before = recovery(rules, c);
+    c.items[0].special = 59;
+    const int swift = recovery(rules, c);
+    CHECK(swift < before);
+    c.items[0].special = 41;
+    CHECK(recovery(rules, c) == swift);
+    c.items[0].special = 0;
+    c.items[1].special = 59; // the bow's is for its shots
+    CHECK(recovery(rules, c) == before);
+
+    CHECK_FALSE(mm6r::rules::arrowsExplode(combat, items, c));
+    c.items[1].special = 3;
+    CHECK(mm6r::rules::arrowsExplode(combat, items, c));
+    c.items[1].flags |= mm6r::rules::kBroken;
+    CHECK_FALSE(mm6r::rules::arrowsExplode(combat, items, c));
+}
+
 TEST_CASE("blasterShot: steady from Expert on, its level on the roll at Master, as the exe") {
     const auto rules = mm6Rules();
     const auto items = testItems();

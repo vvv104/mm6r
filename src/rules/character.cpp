@@ -122,6 +122,20 @@ Worn wornIn(const data::ItemTable& items, const Character& character, EquipmentS
     return kind == nullptr ? Worn{} : Worn{.item = item, .kind = kind};
 }
 
+bool bears(const CombatRules::Bearers& bearers, const CharacterItem& item) {
+    return bearers.items.contains(item.number) || bearers.specials.contains(item.special);
+}
+
+// How many times its damage `item` does to a monster of kind `against`.
+int slayTimes(const CombatRules& combat, const CharacterItem& item, int against) {
+    const auto slays = [against](const auto& kinds, int number) {
+        const auto found = kinds.find(number);
+        return found != kinds.end() && against >= found->second.first && against <= found->second.last;
+    };
+    return slays(combat.slayItems, item.number) || slays(combat.slaySpecials, item.special) ? combat.slayTimes
+                                                                                            : 1;
+}
+
 // What the bonuses of the worn items add together.
 struct ItemBonuses {
     Statistics statistics{};
@@ -409,7 +423,7 @@ int roll(Dice dice, const Random& random) {
 
 int meleeDamage(const CharacterRules& rules, const CombatRules& combat, const data::ItemTable& items,
                 const Character& character, const EffectSummary& effects, const PartyBonuses& party,
-                const Random& random) {
+                const Random& random, int against) {
     constexpr std::size_t kHundred = 100;
     // One hand's weapon: its dice and bonus, many times now and then.
     const auto hand = [&](EquipmentSlot slot, bool main) {
@@ -427,7 +441,7 @@ int meleeDamage(const CharacterRules& rules, const CombatRules& combat, const da
             character.equipped(EquipmentSlot::OffHand) == nullptr) {
             dice.count += rules.limits.extraDice;
         }
-        int damage = roll(dice, random) + weapon.kind->mod2;
+        int damage = (roll(dice, random) + weapon.kind->mod2) * slayTimes(combat, *weapon.item, against);
         if (const auto known = knownSkill(rules, character, word);
             word == combat.tripleSkill && known.mastery >= combat.tripleMastery &&
             std::cmp_less(random(kHundred), known.level)) {
@@ -474,12 +488,14 @@ int recoveryWith(const CharacterRules& rules, const CombatRules& combat, const d
     // The slowest weapon: the first slot's sets it, the others only if slower.
     int weapon = combat.unarmed;
     const data::Item* slowest = nullptr;
+    int swift = 0;
     bool first = true;
     for (const auto slot : slots) {
         if (const auto held = wornIn(items, character, slot);
             held.kind != nullptr && (first || recoveryOf(*held.kind) > weapon)) {
             weapon = recoveryOf(*held.kind);
             slowest = held.kind;
+            swift = bears(combat.swift, *held.item) ? combat.swiftRecovery : 0;
         }
         first = false;
     }
@@ -503,7 +519,7 @@ int recoveryWith(const CharacterRules& rules, const CombatRules& combat, const d
     }
     const int speed = rules.effectOf(effects.statistics[static_cast<std::size_t>(Statistic::Speed)]);
     const int haste = hasted(rules, character) ? rules.buffs.hasteRecovery : 0;
-    const int total = std::max(0, weapon + armor + shield - quicker - speed - haste);
+    const int total = std::max(0, weapon + armor + shield - quicker - speed - haste - swift);
     return static_cast<int>(static_cast<float>(std::max(combat.leastRecovery, total)) * combat.recoveryScale);
 }
 
@@ -543,17 +559,23 @@ std::optional<BlasterShot> blasterShot(const CharacterRules& rules, const Combat
 }
 
 int arrowDamage(const CombatRules& combat, const data::ItemTable& items, const Character& character,
-                const Random& random) {
+                const Random& random, int against) {
     if (!hasBow(items, character)) {
         return 0;
     }
-    const auto* bow = wornIn(items, character, EquipmentSlot::Bow).kind;
-    int damage = roll(diceOf(bow->mod1), random) + bow->mod2;
+    const auto bow = wornIn(items, character, EquipmentSlot::Bow);
+    int damage =
+        (roll(diceOf(bow.kind->mod1), random) + bow.kind->mod2) * slayTimes(combat, *bow.item, against);
     if (combat.weakCondition >= 0 &&
         character.conditions.at(static_cast<std::size_t>(combat.weakCondition)) != 0) {
         damage /= 2;
     }
     return damage;
+}
+
+bool arrowsExplode(const CombatRules& combat, const data::ItemTable& items, const Character& character) {
+    const auto bow = wornIn(items, character, EquipmentSlot::Bow);
+    return bow.item != nullptr && bears(combat.explosion.bearers, *bow.item);
 }
 
 std::vector<WeaponPower> weaponPowers(const CombatRules& combat, const Character& character, bool bow) {

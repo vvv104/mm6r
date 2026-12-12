@@ -525,12 +525,13 @@ public:
     // the exe): it misses now and then with the striker's condition
     // (`missesWithCondition`, not a spell's), must hit by `attack` against
     // the monster's armor class (`rollsHit`, with `hitBonus` added to the
-    // roll), and does `damage` (rolled, given the monster's hit points) less
+    // roll), and does `damage` (rolled, given the monster's hit points and
+    // its kind, 0 for a character) less
     // its resistance of `resistance` (MONSTERS.TXT's; nullopt: none).
     static constexpr std::size_t kPhysical = 4;
     struct Strike {
         int attack = 0;
-        std::function<int(const rules::Random&, int hitPoints)> damage;
+        std::function<int(const rules::Random&, int hitPoints, int kind)> damage;
         bool missesWithCondition = true;
         bool rollsHit = true;
         int hitBonus = 0;
@@ -541,6 +542,9 @@ public:
         // the exe: Meteor Shower, Starburst, Death Blossom).
         float area = 0.0f;
         float sight = 0.0f;
+        // The object its missile bursts into, sounding the explosion; 0 the
+        // one after its own.
+        std::uint16_t burst = 0;
         // With `area`: the missile bursts on the monster it meets as well
         // (by the descriptions: Fireball, Dragon Breath).
         bool meets = false;
@@ -713,11 +717,14 @@ public:
     // the exe): from a third of the party's height, at the monster at
     // `target` (the point `combat.aimHeight` up it) or along `ahead`
     // without one, each next one higher. Where an arrow strikes a monster
-    // it is a blow as strikeMonster's, without the reach (takeShotBlows).
+    // it is a blow as strikeMonster's, without the reach (takeShotBlows);
+    // one that `explodes` is a blow at each monster about
+    // (CombatRules::explosion). `damage` is given the monster's kind.
     void shoot(std::optional<std::size_t> target, Vec3 ahead, int arrows, int attack,
-               std::function<int(const rules::Random&)> damage, const rules::CombatRules& combat,
+               std::function<int(const rules::Random&, int kind)> damage, const rules::CombatRules& combat,
                const rules::CharacterRules& characters, const rules::Movement& movement,
-               std::vector<rules::WeaponPower> powers = {}, std::optional<int> handAttack = std::nullopt);
+               std::vector<rules::WeaponPower> powers = {}, std::optional<int> handAttack = std::nullopt,
+               bool explodes = false);
     // The blows of the party's arrows and spells since the last call: whose, at which
     // monster, and what became of it.
     struct ShotBlow {
@@ -1584,6 +1591,7 @@ private:
     // The object a missile of `kind` bursts into: missiles.bursts, else the
     // next kind (read from the exe).
     [[nodiscard]] std::uint16_t burstOf(std::uint16_t kind) const;
+    [[nodiscard]] std::uint16_t burstOf(const Missile& missile) const;
     // The missile at `it`, flown along `flew`, shatters into its pieces
     // (missiles.shatters, read from the exe); they fly from the next step,
     // counted in `fresh`. The missile next to it.
