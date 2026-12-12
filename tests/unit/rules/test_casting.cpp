@@ -300,8 +300,8 @@ TEST_CASE("casting: the recovery by mastery, less by level for some spells") {
     // Divine Intervention: 300 less 5 × the level, to 0 at least.
     CHECK(spellRecovery(mm6.casting, 88, {.level = 20, .mastery = Mastery::Master}) == 200);
     CHECK(spellRecovery(mm6.casting, 88, {.level = 70, .mastery = Mastery::Master}) == 0);
-    // First Aid: 80 less the level, the caster's (its description).
-    CHECK(spellRecovery(mm6.casting, 68, {.level = 10, .mastery = Mastery::Expert}) == 70);
+    // First Aid: 80 at any level; it is its target's that it shortens.
+    CHECK(spellRecovery(mm6.casting, 68, {.level = 10, .mastery = Mastery::Expert}) == 80);
 }
 
 TEST_CASE(
@@ -533,14 +533,13 @@ TEST_CASE("casting: the heals, on a character picked or the party") {
     CHECK(mm6.casting.pickRecovery == 300);
 }
 
-TEST_CASE("casting: the cures, within their windows as the exe gives them") {
+TEST_CASE("casting: the cures, all within the same windows") {
     const Mm6 mm6;
-    // 3 minutes, 3 hours and 3 days a level; but 3 minutes, an hour and a day
-    // for Stone to Flesh, Remove Curse and Raise Dead.
+    // 3 minutes, 3 hours and 3 days a level.
+    CHECK(mm6.casting.cures.size() == 11);
     for (const auto& [spell, cure] : mm6.casting.cures) {
         CAPTURE(spell);
-        const bool shorter = spell == 40 || spell == 49 || spell == 53;
-        CHECK(cure.window == (shorter ? std::array{180, 3600, 86400} : std::array{180, 10800, 259200}));
+        CHECK(cure.window == std::array{180, 10800, 259200});
     }
     using mm6r::rules::Mastery;
     const mm6r::rules::Random any = [](std::size_t) { return 0; };
@@ -554,12 +553,12 @@ TEST_CASE("casting: the cures, within their windows as the exe gives them") {
     CHECK(mm6r::rules::mend(mm6.casting, 72, {.level = 2, .mastery = Mastery::Basic}, c, 50,
                             1000 + (6 * kPerMinute) - 1, kPerMinute, any));
     CHECK(c.conditions.at(6) == 0);
-    // Raise Dead at Expert, level 1: an hour; weak from then on, alive with a
+    // Raise Dead at Expert, level 1: 3 hours; weak from then on, alive with a
     // hit point and awake.
     c.conditions.at(14) = 500;
     c.conditions.at(13) = 400;
     c.hitPoints = -80;
-    const std::int64_t now = 500 + (59 * kPerMinute);
+    const std::int64_t now = 500 + (179 * kPerMinute);
     CHECK(mm6r::rules::mend(mm6.casting, 53, {.level = 1, .mastery = Mastery::Expert}, c, 50, now, kPerMinute,
                             any));
     CHECK(c.conditions.at(14) == 0);

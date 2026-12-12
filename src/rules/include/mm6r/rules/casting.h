@@ -400,7 +400,7 @@ struct CastingRules {
     std::size_t comesTo = 0;           // the condition gone above 0 hit points
     // The spells that cure `conditions` (by their index in saves) begun less
     // long ago than `window` game seconds × the level at Normal, Expert
-    // and Master (read from the exe, longer than the descriptions of most:
+    // and Master (the exe's of most, longer than the descriptions, for all:
     // the user's decision); one character picked, or (`party`) all; `weakens`:
     // the one cured is weak from then on (read from the exe).
     struct Cure {
