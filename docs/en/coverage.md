@@ -159,6 +159,8 @@ the dragon towers use.
   cures, the four spell potions as 6-hour buffs, the Divine potions, the seven Essences once per
   character, Rejuvenation) and mixing (the mixing table is `USEITEMS.TXT`; four kinds of failed
   mix, from damage to eradication; an empty bottle back; the potion's autonote).
+  The Essences lower what their descriptions say; a statistic lowered by a potion stops at 1
+  (exe). A white potion mixed with a black one eradicates the mixer (exe and the table).
 - **Source:** data (the mixing table) + exe (the effects, already read). **Size:** medium.
 
 ### 3.6 Using items
@@ -345,8 +347,6 @@ Each point gives both options; neither is chosen here.
 | --- | --- | --- |
 | Eradication of an unconscious character | exe: not eradicated (the check reads the wrong condition) | eradicated |
 | Poison protection of a broken item in one slot | exe: any broken item there protects | only the intended item |
-| Essence of Personality / Essence of Luck | exe: they lower Accuracy / Speed, floor 1 | the `USEITEMS.TXT` notes: Speed / Accuracy, not below 6 |
-| White + black potion | eradicates the mixer (exe and the table) | kills |
 | Perception against traps | the raw skill byte, mastery bits included (exe: almost certain at Expert) | level × mastery |
 | Obelisk rock | each later click repeats the 250,000 gold until the map refills (literal script) | once per refill |
 | Dagger Master triple damage | fixed 10 % (exe, now) | chance equal to the skill (`SKILLDES.TXT`) |

@@ -96,8 +96,6 @@ not listed.
 
 | # | Mechanic | Intent (source) | Exe | mm6r | Status |
 | --- | --- | --- | --- | --- | --- |
-| I1 | Essence of Personality, Essence of Luck | −5 Speed and −5 Accuracy, not below 6 (`USEITEMS.TXT` notes) | −5 Accuracy and −5 Speed (swapped), not below 1 | potions not done yet | **Pending** |
-| I2 | A white potion mixed with a black one | eradicates (`USEITEMS.TXT`); a guide says it kills | eradicates the mixer, hit points 0 | potions not done yet | **Pending**: exe and table agree; the choice is whether to soften it |
 | I3 | Hera (artifact 429) | −50 Intellect (`ITEMS.TXT` note, the same words as Zeus) | −50 Personality | −50 Personality | **Pending** |
 | I4 | Protection from monster poison (item 410) and stone (item 423) | only the intended item, whole, protects | any broken item in the cloak's place (poison) or a hand (stone) protects too | only the intended item, not broken | **Pending**: mm6r does the intent (rule 2) until the user decides |
 | I7 | Breaking a monster's special picks the shield or weapon held | a whole item breaks | the hands are picked broken or not, so the special can "break" a broken item (sound and reaction, nothing changes) | only whole items are picked | **Decided: intent**: exe slip (rule 2) |
@@ -158,7 +156,7 @@ These were looked at because they looked like deviations; they are not.
 
 The points the user is to decide. Those marked § are also in `coverage.md` §5.
 
-- Items: I1 Essences §; I2 white + black potion §; I3 Hera §; I4 poison protection of a broken
+- Items: I3 Hera §; I4 poison protection of a broken
   item §; I8 fire damage of two weapon powers §.
 - Characters: C1 eradication of the unconscious §; C3 Perception §; C10 Disarm Traps; C4 Dagger §; C5 Blaster §;
   C6 Staff and Mace stun §; C7 hirelings' promises.
