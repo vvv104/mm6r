@@ -53,16 +53,28 @@ Wave SoundBank::wave(std::uint32_t id) {
     if (const auto kept = m_waves.find(id); kept != m_waves.end()) {
         return kept->second;
     }
-    Wave wave;
-    if (const auto* sound = m_table.byId(id); sound != nullptr) {
-        if (const auto* entry = m_archive.find(sound->name); entry != nullptr) {
-            if (auto bytes = m_archive.wave(*entry)) {
-                wave = std::make_shared<const std::vector<std::byte>>(std::move(bytes).value());
-            }
-        }
-    }
+    const auto* sound = m_table.byId(id);
+    Wave wave = sound != nullptr ? read(sound->name) : nullptr;
     m_waves.emplace(id, wave);
     return wave;
+}
+
+Wave SoundBank::waveNamed(const std::string& name) {
+    if (const auto kept = m_named.find(name); kept != m_named.end()) {
+        return kept->second;
+    }
+    Wave wave = read(name);
+    m_named.emplace(name, wave);
+    return wave;
+}
+
+Wave SoundBank::read(std::string_view name) const {
+    if (const auto* entry = m_archive.find(name); entry != nullptr) {
+        if (auto bytes = m_archive.wave(*entry)) {
+            return std::make_shared<const std::vector<std::byte>>(std::move(bytes).value());
+        }
+    }
+    return nullptr;
 }
 
 } // namespace mm6r::audio

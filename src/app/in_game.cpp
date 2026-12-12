@@ -4551,7 +4551,16 @@ bool InGame::castSpell(int spell, std::optional<std::size_t> target) {
         react(selected, rules::reactionNamed(m_portraits, "itemSpellFailed"));
     } else if (!quiet) {
         react(selected, rules::reactionNamed(m_portraits, "castSpell"));
-        playSound(rules::spellSound(m_casting, m_shops.guilds, spell));
+        const auto dark = m_casting.darknesses.find(spell);
+        if (dark != m_casting.darknesses.end() && !dark->second.sound.empty()) {
+            if (m_soundBank != nullptr && m_mixer != nullptr) {
+                if (const auto wave = m_soundBank->waveNamed(dark->second.sound)) {
+                    (void)m_mixer->play(wave);
+                }
+            }
+        } else {
+            playSound(rules::spellSound(m_casting, m_shops.guilds, spell));
+        }
     }
     afterAction();
     return true;

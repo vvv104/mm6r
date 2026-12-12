@@ -318,6 +318,7 @@ TEST_CASE(
     CHECK(dark.ticks == 128);
     CHECK(dark.most == 30);
     CHECK(dark.power == std::array<int, 2>{2, 4});
+    CHECK(dark.sound == "41rockblast02");
     CHECK(c.areas.at(99).seen == 4096);
     CHECK_FALSE(c.missiles.contains(99));
     CHECK_FALSE(c.targetPicks.contains(99));

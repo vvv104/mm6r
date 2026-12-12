@@ -594,7 +594,8 @@ Result<CastingRules> parseCasting(std::string_view json, std::string_view source
                                             .curses = value.at("curses").get<std::vector<std::string>>(),
                                             .ticks = value.at("ticks").get<int>(),
                                             .most = value.at("most").get<int>(),
-                                            .power = value.at("power").get<std::array<int, 2>>()};
+                                            .power = value.at("power").get<std::array<int, 2>>(),
+                                            .sound = value.value("sound", std::string{})};
                 if (dark.in <= 0.0f || dark.out <= 0.0f || dark.most < 1 || dark.power[0] > dark.power[1]) {
                     return bad("darknesses");
                 }

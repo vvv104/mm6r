@@ -7,6 +7,8 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <string>
+#include <string_view>
 #include <unordered_map>
 
 namespace mm6r::audio {
@@ -22,11 +24,17 @@ public:
 
     // The WAV file of sound `id`; null if the table or the archive has none.
     [[nodiscard]] Wave wave(std::uint32_t id);
+    // The WAV file `name` of the archive, one the table has no number for
+    // as well; null if the archive has none.
+    [[nodiscard]] Wave waveNamed(const std::string& name);
 
 private:
+    [[nodiscard]] Wave read(std::string_view name) const;
+
     data::SndArchive m_archive;
     data::SoundTable m_table;
     std::unordered_map<std::uint32_t, Wave> m_waves; // nulls kept as well
+    std::unordered_map<std::string, Wave> m_named;   // nulls kept as well
 };
 
 } // namespace mm6r::audio

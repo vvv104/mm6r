@@ -128,6 +128,11 @@ TEST_CASE("data: SoundBank gives the original's sounds by their numbers" *
     REQUIRE(fire != nullptr);
     CHECK(bank.value().wave(4) == fire); // kept
     CHECK(bank.value().wave(3) == nullptr);
+    // By its name, one the table has no number for (Dark Containment's).
+    const auto named = bank.value().waveNamed("41rockblast02");
+    REQUIRE(named != nullptr);
+    CHECK(bank.value().waveNamed("41rockblast02") == named); // kept
+    CHECK(bank.value().waveNamed("no such sound") == nullptr);
     const auto mixer = Mixer::open(true);
     REQUIRE(mixer != nullptr);
     CHECK(mixer->play(fire));
