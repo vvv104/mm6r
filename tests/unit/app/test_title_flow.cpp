@@ -27,6 +27,7 @@ TEST_CASE("the title's layout: the exe's videos, buttons and story window") {
     CHECK(title.hoverLetters.size() == 4);
     CHECK(title.segueButtons[1].key == mm6r::platform::Key::Q);
     CHECK(title.segueButtons[1].pressed == "quick_dn");
+    CHECK(title.storySound == 999);
     CHECK(title.colour == 0xECE69CFFU);
     CHECK(title.windowSize == Vec2(512.0f, 320.0f));
     CHECK_FALSE(mm6r::app::parseTitleLayout("{}", "a.json").ok());

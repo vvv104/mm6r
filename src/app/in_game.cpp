@@ -3289,6 +3289,11 @@ core::Result<void> InGame::stepHarm() {
     if (m_world.mapLoads() != m_shownLoads) {
         beginMapChange();
     }
+    // The death's video first, Guardian Angel or not (read from the exe).
+    m_movie = Movie::open(*m_catalog, m_harm.deathVideo, m_mixer);
+    if (m_movie) {
+        playSound(m_harm.deathSound);
+    }
     return {};
 }
 
@@ -6878,9 +6883,10 @@ Vec3 InGame::pointed() const {
 }
 
 bool InGame::relativeMouse() const {
-    return m_controls.freeLook() && !m_title && !m_creation && m_startMap.empty() && !changingMap() &&
-           !m_characterOpen && !m_bookOpen && m_rest == Rest::Closed && !m_quickReferenceOpen && !m_menu &&
-           m_world.house() == nullptr && m_world.openedChest() == nullptr && !m_pick && !m_loadOpen;
+    return m_controls.freeLook() && !m_title && !m_creation && !m_movie && m_startMap.empty() &&
+           !changingMap() && !m_characterOpen && !m_bookOpen && m_rest == Rest::Closed &&
+           !m_quickReferenceOpen && !m_menu && m_world.house() == nullptr &&
+           m_world.openedChest() == nullptr && !m_pick && !m_loadOpen;
 }
 
 void InGame::drawCrosshair(Vec2 middle) {
@@ -6954,6 +6960,14 @@ bool InGame::handleEvent(const platform::Event& event) {
     }
     if (m_creation) {
         return handleCreation(event);
+    }
+    if (m_movie) {
+        // Escape ends it (read from the exe); the rest does nothing.
+        m_controls.release(event);
+        if (event.type == Type::KeyDown && event.key == platform::Key::Escape) {
+            m_movie.reset();
+        }
+        return true;
     }
     if (!m_startMap.empty() || changingMap()) {
         m_controls.release(event);
@@ -7349,6 +7363,13 @@ core::Result<void> InGame::update(float seconds) {
     if (!m_startMap.empty()) {
         silenceLoops();
         return loadStart(seconds);
+    }
+    if (m_movie) {
+        silenceLoops();
+        if (!m_movie->update(seconds)) {
+            m_movie.reset();
+        }
+        return {};
     }
     if (changingMap()) {
         silenceLoops();
@@ -7764,7 +7785,7 @@ core::Result<void> InGame::update(float seconds) {
     if (auto harmed = stepHarm(); !harmed) {
         return harmed.error();
     }
-    if (changingMap()) {
+    if (changingMap() || m_movie) {
         return {};
     }
     // The house's screen after the steps: one they let the party into
@@ -8176,6 +8197,10 @@ void InGame::draw(IVec2 viewport, IVec2 origin) {
         } else {
             m_canvas->fill({0.0f, 0.0f}, Vec2(viewport), 0x000000FFU);
         }
+        return;
+    }
+    if (m_movie) {
+        m_movie->draw(*m_canvas, viewport);
         return;
     }
     // Between maps: the bar over the last frame of the map left, its view as

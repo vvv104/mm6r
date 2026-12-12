@@ -102,6 +102,9 @@ core::Result<TitleLayout> parseTitleLayout(std::string_view json, std::string_vi
     out.scroll = textOf(*segue, "scroll");
     out.story = textOf(*segue, "text");
     out.font = textOf(*segue, "font");
+    if (const auto sound = segue->find("sound"); sound != segue->end() && sound->is_number_unsigned()) {
+        out.storySound = sound->get<std::uint32_t>();
+    }
     const auto window = pointOf(segue->value("window", nlohmann::json()));
     const auto windowSize = pointOf(segue->value("windowSize", nlohmann::json()));
     const auto colour = segue->find("colour");

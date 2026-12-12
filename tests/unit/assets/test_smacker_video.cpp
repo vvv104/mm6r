@@ -63,6 +63,20 @@ TEST_CASE("data: the intro's video has its sound as long as it is" * doctest::sk
     FAIL("no MM6Intro in Anims*.vid");
 }
 
+TEST_CASE("data: the video of the party's death fills the screen" * doctest::skip(!mm6r::test::hasData())) {
+    const auto vid = mm6r::data::VidArchive::open(*mm6r::test::dataPath() / "Anims" / "Anims2.vid");
+    REQUIRE(vid.ok());
+    const auto* entry = vid.value().find("losegame");
+    REQUIRE(entry != nullptr);
+    const auto video = SmackerVideo::open(vid.value().data(*entry));
+    REQUIRE(video.ok());
+    CHECK(video.value().width() == 640);
+    CHECK(video.value().height() == 480);
+    CHECK(video.value().frameCount() == 215);
+    const double length = static_cast<double>(video.value().frameCount()) * video.value().frameSeconds();
+    CHECK(length == doctest::Approx(14.3).epsilon(0.01));
+}
+
 TEST_CASE("data: the video of the stables plays and loops" * doctest::skip(!mm6r::test::hasData())) {
     const auto vid = mm6r::data::VidArchive::open(*mm6r::test::dataPath() / "Anims" / "Anims1.vid");
     REQUIRE(vid.ok());

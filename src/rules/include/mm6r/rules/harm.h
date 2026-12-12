@@ -36,6 +36,10 @@ struct HarmRules {
     // `deathHitPoints`, the gold carried is lost (`deathLosesGold`; the bank
     // keeps its), and the party is put on `deathMap` at `deathAt` (map units)
     // facing `deathYaw` (2048 to a turn).
+    // Before that the video `deathVideo` plays over the screen with the sound
+    // `deathSound` of dsounds.bin, whatever brings the party back.
+    std::string deathVideo;
+    std::uint32_t deathSound = 0;
     int deathDays = 0;
     int deathHitPoints = 0;
     bool deathLosesGold = false;

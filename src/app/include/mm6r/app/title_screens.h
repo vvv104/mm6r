@@ -1,9 +1,9 @@
 #pragma once
 
+#include "mm6r/app/movie.h"
 #include "mm6r/app/title_flow.h"
 #include "mm6r/assets/asset_catalog.h"
 #include "mm6r/assets/font_atlas.h"
-#include "mm6r/assets/smacker_video.h"
 #include "mm6r/audio/mixer.h"
 #include "mm6r/core/types.h"
 #include "mm6r/platform/window.h"
@@ -26,9 +26,11 @@ class TitleScreens {
 public:
     // The pictures, the font and the story of `layout`; with `intro` its
     // videos first, their sound through `mixer` if any. A picture missing
-    // is left out, not an error.
+    // is left out, not an error. `storySound` is the segue's sound, played once as
+    // it opens and stopped as it is left (read from the exe).
     static std::unique_ptr<TitleScreens> open(const assets::AssetCatalog& catalog, TitleLayout layout,
-                                              bool intro, audio::Mixer* mixer = nullptr);
+                                              bool intro, audio::Mixer* mixer = nullptr,
+                                              audio::Wave storySound = nullptr);
     ~TitleScreens();
     TitleScreens(const TitleScreens&) = delete;
     TitleScreens& operator=(const TitleScreens&) = delete;
@@ -45,12 +47,12 @@ public:
     [[nodiscard]] const TitleLayout& layout() const noexcept { return m_layout; }
 
 private:
-    TitleScreens(const assets::AssetCatalog& catalog, TitleLayout layout, bool intro, audio::Mixer* mixer);
+    TitleScreens(const assets::AssetCatalog& catalog, TitleLayout layout, bool intro, audio::Mixer* mixer,
+                 audio::Wave storySound);
 
     // The video of the stage now, opened anew when the stage or the intro's
     // video changes; none if it cannot be played.
     void followStage();
-    void playVideo(const std::string& name);
     // The point of the 640 x 480 screen at `pointer` (viewport pixels, as last drawn).
     [[nodiscard]] Vec2 onScreen(Vec2 pointer) const noexcept;
     void press(TitleFlow::Choice choice);
@@ -59,13 +61,12 @@ private:
 
     const assets::AssetCatalog* m_catalog;
     audio::Mixer* m_mixer;
+    audio::Wave m_storySound;
     TitleLayout m_layout;
     TitleFlow m_flow;
 
-    std::optional<assets::SmackerVideo> m_video;
-    render::Texture m_frame;
-    double m_frameTime = 0.0;
-    TitleFlow::Stage m_playing = TitleFlow::Stage::Done; // what m_video is of
+    std::unique_ptr<Movie> m_movie;                      // the stage's
+    TitleFlow::Stage m_playing = TitleFlow::Stage::Done; // what m_movie is of
     std::size_t m_playingVideo = 0;
 
     render::Texture m_title;

@@ -89,6 +89,12 @@ Result<HarmRules> parseHarmRules(std::string_view json, std::string_view source)
     integer("/eradicated", out.eradicated);
     integer("/armorBreaksAt", out.armorBreaksAt);
     list("/out", out.out);
+    if (const auto* video = field("/partyDeath/video"); video != nullptr && video->is_string()) {
+        out.deathVideo = video->get<std::string>();
+    } else {
+        missing = missing.empty() ? "/partyDeath/video" : missing;
+    }
+    integer("/partyDeath/sound", out.deathSound);
     integer("/partyDeath/days", out.deathDays);
     integer("/partyDeath/hitPoints", out.deathHitPoints);
     if (const auto* loses = field("/partyDeath/losesGold"); loses != nullptr && loses->is_boolean()) {

@@ -15,6 +15,8 @@ namespace mm6r::app {
 namespace {
 
 constexpr Vec2 kScreen(640.0f, 480.0f);
+// The key of the story's sound in the mixer (a movie's is -1).
+constexpr int kStorySound = -2;
 
 render::Texture pictureOf(const assets::AssetCatalog& catalog, const std::string& name) {
     if (name.empty()) {
@@ -44,23 +46,21 @@ std::vector<std::string_view> partsOf(std::string_view text) {
 
 } // namespace
 
-// The key of a video's sound in the mixer.
-constexpr int kVideoSound = -1;
-
 std::unique_ptr<TitleScreens> TitleScreens::open(const assets::AssetCatalog& catalog, TitleLayout layout,
-                                                 bool intro, audio::Mixer* mixer) {
-    return std::unique_ptr<TitleScreens>(new TitleScreens(catalog, std::move(layout), intro, mixer));
+                                                 bool intro, audio::Mixer* mixer, audio::Wave storySound) {
+    return std::unique_ptr<TitleScreens>(
+        new TitleScreens(catalog, std::move(layout), intro, mixer, std::move(storySound)));
 }
 
 TitleScreens::~TitleScreens() {
     if (m_mixer != nullptr) {
-        m_mixer->stop(kVideoSound);
+        m_mixer->stop(kStorySound);
     }
 }
 
 TitleScreens::TitleScreens(const assets::AssetCatalog& catalog, TitleLayout layout, bool intro,
-                           audio::Mixer* mixer)
-    : m_catalog(&catalog), m_mixer(mixer), m_layout(std::move(layout)),
+                           audio::Mixer* mixer, audio::Wave storySound)
+    : m_catalog(&catalog), m_mixer(mixer), m_storySound(std::move(storySound)), m_layout(std::move(layout)),
       m_flow(intro ? m_layout.intro.size() : 0) {
     m_title = pictureOf(catalog, m_layout.title);
     for (int f = 0; f < m_layout.hoverFrames; ++f) {
@@ -100,30 +100,6 @@ TitleScreens::TitleScreens(const assets::AssetCatalog& catalog, TitleLayout layo
     followStage();
 }
 
-void TitleScreens::playVideo(const std::string& name) {
-    m_video.reset();
-    m_frameTime = 0.0;
-    if (m_mixer != nullptr) {
-        m_mixer->stop(kVideoSound);
-    }
-    if (const auto bytes = m_catalog->video(name)) {
-        if (auto decoded = assets::SmackerVideo::open(bytes.value())) {
-            m_video.emplace(std::move(decoded).value());
-            m_frame = render::Texture(m_video->frame(), render::Texture::Filter::Linear);
-            // Its sound with it, from its start.
-            if (m_mixer != nullptr) {
-                if (auto sound = assets::SmackerVideo::sound(bytes.value());
-                    sound && !sound.value().empty()) {
-                    (void)m_mixer->once(kVideoSound, std::make_shared<const std::vector<std::byte>>(
-                                                         std::move(sound).value()));
-                }
-            }
-            return;
-        }
-    }
-    core::logger("app")->warn("{}: the video cannot be played", name);
-}
-
 void TitleScreens::followStage() {
     // A video that cannot be played ends at once.
     for (;;) {
@@ -132,22 +108,28 @@ void TitleScreens::followStage() {
             m_timed = stage;
             m_seconds = 0.0;
             m_held.reset();
+            if (m_mixer != nullptr) {
+                m_mixer->stop(kStorySound);
+                if (stage == TitleFlow::Stage::Segue && m_storySound) {
+                    (void)m_mixer->once(kStorySound, m_storySound);
+                }
+            }
         }
         if (stage != TitleFlow::Stage::Intro && stage != TitleFlow::Stage::Credits) {
-            m_video.reset();
-            if (m_mixer != nullptr) {
-                m_mixer->stop(kVideoSound);
-            }
+            m_movie.reset();
             m_playing = stage;
             return;
         }
-        if (stage == m_playing && m_flow.video() == m_playingVideo && m_video) {
+        if (stage == m_playing && m_flow.video() == m_playingVideo && m_movie) {
             return;
         }
         m_playing = stage;
         m_playingVideo = m_flow.video();
-        playVideo(stage == TitleFlow::Stage::Intro ? m_layout.intro.at(m_flow.video()) : m_layout.credits);
-        if (m_video) {
+        m_movie.reset(); // its sound stopped before the next one's begins
+        m_movie = Movie::open(
+            *m_catalog,
+            stage == TitleFlow::Stage::Intro ? m_layout.intro.at(m_flow.video()) : m_layout.credits, m_mixer);
+        if (m_movie) {
             return;
         }
         m_flow.videoEnded();
@@ -156,23 +138,10 @@ void TitleScreens::followStage() {
 
 void TitleScreens::update(float seconds) {
     m_seconds += static_cast<double>(seconds);
-    if (!m_video || m_video->frameSeconds() <= 0.0) {
-        return;
-    }
-    m_frameTime += static_cast<double>(seconds);
-    bool changed = false;
-    while (m_frameTime >= m_video->frameSeconds()) {
-        m_frameTime -= m_video->frameSeconds();
-        // After the last frame the video ends (next() would begin it again).
-        if (m_video->frameIndex() + 1 >= m_video->frameCount() || !m_video->next()) {
-            m_flow.videoEnded();
-            followStage();
-            return;
-        }
-        changed = true;
-    }
-    if (changed) {
-        m_frame = render::Texture(m_video->frame(), render::Texture::Filter::Linear);
+    if (m_movie && !m_movie->update(seconds)) {
+        m_movie.reset();
+        m_flow.videoEnded();
+        followStage();
     }
 }
 
@@ -312,8 +281,8 @@ void TitleScreens::draw(render::Canvas& canvas, IVec2 viewport) {
     switch (m_flow.stage()) {
     case TitleFlow::Stage::Intro:
     case TitleFlow::Stage::Credits:
-        if (m_video) {
-            drawPicture(canvas, m_frame, {0.0f, 0.0f}, kScreen);
+        if (m_movie) {
+            m_movie->draw(canvas, viewport);
         }
         break;
     case TitleFlow::Stage::Title:

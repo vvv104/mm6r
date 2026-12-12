@@ -48,6 +48,8 @@ TEST_CASE("harm: the rules read from the exe") {
     CHECK(rules.dead == kDead);
     CHECK(rules.eradicated == kEradicated);
     CHECK(rules.armorBreaksAt == -10);
+    CHECK(rules.deathVideo == "losegame");
+    CHECK(rules.deathSound == 998);
     CHECK(rules.deathDays == 7);
     CHECK(rules.deathHitPoints == 1);
     CHECK(rules.deathLosesGold);

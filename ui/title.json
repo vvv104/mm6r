@@ -1,5 +1,5 @@
 {
-  "_comment": "The screens before the game as the exe shows them on its 640 x 480 screen (read from the exe): the intro's videos in turn (Escape skips the rest), the credits' video; the title picture with its buttons New, Load, Credits, Exit (at, size, key), the one under the pointer lit by the frames <hover>%02d<letter> (letter by button) from 0 to frames - 1 and back, step seconds each; the segue picture with the story (text, in font) drawn on the scroll picture, its lines wrapped to wrap and centred, each the font's height less lineLess, in colour with a dark shadow a pixel below, shown in window and scrolled a pixel each scrollStep seconds after scrollWait; its buttons Create Party and Quick Start with the pictures drawn while held.",
+  "_comment": "The screens before the game as the exe shows them on its 640 x 480 screen (read from the exe): the intro's videos in turn (Escape skips the rest), the credits' video; the title picture with its buttons New, Load, Credits, Exit (at, size, key), the one under the pointer lit by the frames <hover>%02d<letter> (letter by button) from 0 to frames - 1 and back, step seconds each; the segue picture with the story (text, in font; sound, of dsounds.bin, once as it opens) drawn on the scroll picture, its lines wrapped to wrap and centred, each the font's height less lineLess, in colour with a dark shadow a pixel below, shown in window and scrolled a pixel each scrollStep seconds after scrollWait; its buttons Create Party and Quick Start with the pictures drawn while held.",
   "intro": ["3dologo", "jvc", "MM6Intro"],
   "credits": "credits",
   "title": {
@@ -13,7 +13,7 @@
     "hover": "start", "letters": "abcd", "frames": 7, "step": 0.05
   },
   "segue": {
-    "picture": "segue_bg.pcx", "scroll": "seg_scrl.pcx", "text": "intro.str", "font": "quick.fnt",
+    "picture": "segue_bg.pcx", "scroll": "seg_scrl.pcx", "text": "intro.str", "font": "quick.fnt", "sound": 999,
     "window": [64, 104], "windowSize": [512, 320], "wrap": 492, "lineLess": 3, "colour": [236, 230, 156],
     "scrollWait": 29, "scrollStep": 0.05,
     "buttons": [

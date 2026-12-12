@@ -500,8 +500,9 @@ int run(int argc, char** argv) {
     if (!game) {
         return fail(game.error());
     }
+    const auto storySound = title && sounds ? sounds->wave(title->storySound) : audio::Wave{};
     if (title) {
-        game.value()->openTitle(TitleScreens::open(catalog.value(), *title, true, mixer.get()));
+        game.value()->openTitle(TitleScreens::open(catalog.value(), *title, true, mixer.get(), storySound));
     }
 
     if (args.at) {
@@ -622,7 +623,7 @@ int run(int argc, char** argv) {
             }
             if (title && toTitle) {
                 game.value()->openTitle(
-                    TitleScreens::open(catalog.value(), *title, /*intro=*/false, mixer.get()));
+                    TitleScreens::open(catalog.value(), *title, /*intro=*/false, mixer.get(), storySound));
             } else if (title) {
                 game.value()->setTitleLayout(*title);
             }

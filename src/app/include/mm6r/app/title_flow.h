@@ -6,6 +6,7 @@
 
 #include <array>
 #include <cstddef>
+#include <cstdint>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -46,7 +47,8 @@ struct TitleLayout {
     std::string scroll; // the picture behind the story, taller than its window
     std::string story;  // the text (icons.lod)
     std::string font;
-    Vec2 window{0.0f}; // where the story is shown, top left
+    std::uint32_t storySound = 0; // of dsounds.bin, once as the segue opens; 0 none
+    Vec2 window{0.0f};            // where the story is shown, top left
     Vec2 windowSize{0.0f};
     float wrap = 0.0f;       // the story's lines no wider than this, each centred in the window
     int lineLess = 0;        // a line is the font's height less this

@@ -13,6 +13,7 @@
 #include "mm6r/app/loading_screen.h"
 #include "mm6r/app/minimap.h"
 #include "mm6r/app/monster_motion.h"
+#include "mm6r/app/movie.h"
 #include "mm6r/app/panel_glow.h"
 #include "mm6r/app/shop_view.h"
 #include "mm6r/app/spell_book.h"
@@ -741,6 +742,7 @@ private:
     // then kept till the bar over the map left has finished.
     std::unique_ptr<render::MapView> m_nextView;
     std::unique_ptr<MapChangeBar> m_bar;
+    std::unique_ptr<Movie> m_movie; // the party's death, the world waiting
     void beginMapChange();
     core::Result<void> changeMap(float seconds);
     [[nodiscard]] bool changingMap() const noexcept;
