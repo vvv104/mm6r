@@ -354,7 +354,6 @@ Each point gives both options; neither is chosen here.
 | Staff and Mace Master stun | none (exe and mm6r) | a stun chance (`SKILLDES.TXT`) |
 | Hera's penalty | −50 Personality (exe, now) | −50 Intellect (`ITEMS.TXT` note) |
 | Fire damage of the weapons of Fire and of Infernos | 1–5 and 16–18 (exe, now) | 1–6 and 3–18 (`SPCITEMS.TXT`) |
-| A monster turned to stone | laid spells, Finger of Death and Stun act on it (now) | nothing but Dispel Magic (`Spells.txt`: invulnerable) |
 
 Unknowns still to read in the exe (candidates for `open-questions.md`): the house-exit rules
 (restriction, denial text); how the party gets from the King's Library to Archibald; what runs

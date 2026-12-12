@@ -70,7 +70,7 @@ Statuses:
 | S21 | Sparks and other missiles far from where they set out | — | any missile but Death Blossom's (object 4090; also any object of a flag whose setter is not found) that meets anything, a wall, a floor, a ceiling or a monster, 5020 or farther from where it set out is gone, striking nothing and without a burst; they bounce off outdoor buildings as off any other ground or wall (seen in the original; an earlier reading of no such bounce was wrong) | the same bound (`missiles.lostBeyond`, `neverLost`); bounce off every floor, wall and ceiling, buildings included | **Decided: the exe's** (the user's decision; in play the sparks never roll so far) |
 | S22 | Fly motion | flies outdoors, 1 spell point every 5 minutes (`Spells.txt`) | up and down 30 units a frame (frame-rate dependent); sideways at half the walk; asks before crossing a map's edge; the party sways 4 up and down every 2048 ms while not going up or down | every way as fast, the ways together no faster than one (a sphere), up and down by the time passed; no crossing at the edge, no question; the exe's sway, on the view only | **Decided: own**: the user's rules (frame-rate fix, rule 2) |
 | S23 | Stun pushing a monster back | knocks it back a little (`Spells.txt`) | sets its speed to 500 away from the party, which a factor a frame takes away (so the way depends on the frame rate); but one walking sets its own speed anew in the same frame, so a monster going at the party is not moved | any monster it takes hold of goes back some 90 units, walking or not, at any frame rate; a wall, the shore, the party or another monster stops it; over a drop it falls, as in the exe | **Decided: intent**: the description (rule 3), frame-rate fix (rule 2) |
-| S24 | What acts on a monster turned to stone | invulnerable to any sort of attack (Turn to Stone, `Spells.txt`) | takes 0 damage from weapons and spells; no such check was found for what is not damage: spells laid on it, Finger of Death, Stun | no damage (a weapon's elements included: I10) and no push by harm; laid spells, Finger of Death and Stun act if it fails its resistance; Dispel Magic frees it | **Pending** |
+| S24 | What acts on a monster turned to stone | invulnerable to any sort of attack (Turn to Stone, `Spells.txt`) | takes 0 damage from weapons and spells; no such check was found for what is not damage: spells laid on it, Finger of Death, Stun | no damage (a weapon's elements included: I10) and no push by harm; laid spells, Finger of Death and Stun act if it fails its resistance; Dispel Magic frees it | **Decided: exe** (the user's decision) |
 
 Spells where mm6r follows the description and the exe agrees with it (the other done spells) are
 not listed.
@@ -79,8 +79,8 @@ not listed.
 
 | # | Mechanic | Intent (source) | Exe | mm6r | Status |
 | --- | --- | --- | --- | --- | --- |
-| M1 | Distance band of a shot's hit roll | harder to hit when far (the roll has bands) | fills the band with the low byte of the distance at launch, so a harder roll comes at random in about 2 of 256 shots | the plain roll always | **Decided: intent**: exe bug (rule 2); open-questions.md |
-| M2 | Monster hostility 2 and 3 | turns hostile within 1024 and 2560 (the hostility levels) | in the turn-based mode writes them back unchanged | hostile within 1024 and 2560 in both modes | **Decided: intent**: exe slip (rule 2); no kind of `MONSTERS.TXT` uses them |
+| M1 | Distance band of a shot's hit roll | — (no text names it; the exe's roll has two harder grades, 1½ and 2 times the armor class + 15) | fills the band with the low byte of the distance at launch, so a harder roll comes at random in about 2 of 256 shots | the plain roll always | **Decided: own**: exe bug (rule 2); open-questions.md |
+| M2 | Monster hostility 2 and 3 | — (no text names it) | in real time turns hostile within 1024 and 2560; in the turn-based mode writes them back unchanged | hostile within 1024 and 2560 in both modes | **Decided: own**: exe slip (rule 2); no kind of `MONSTERS.TXT` uses them |
 | M3 | A monster that stops walking | — | slows by a factor a frame, so how far it slides depends on the frame rate | stops at once | **Decided: own**: frame-rate fix (rule 2) |
 | M4 | Monsters among each other | — | live monsters can stand in each other | live monsters are solid to each other; a hostile one closing in shoves those before it | **Decided: own**: for now; the user keeps them solid; to revisit for cramped dungeons |
 | M5 | Missiles far from the party | — | in real time a missile flies its whole lifetime; only the turn-based mode removes far ones | any missile farther than 5120 from the party is gone, in both modes | **Decided: own**: the user's choice |
@@ -162,7 +162,6 @@ The points the user is to decide. Those marked § are also in `coverage.md` §5.
 
 - Items: I1 Essences §; I2 white + black potion §; I3 Hera §; I4 poison protection of a broken
   item §; I8 fire damage of two weapon powers §.
-- Spells: S24 what acts on a monster turned to stone §.
 - Characters: C1 eradication of the unconscious §; C3 Perception §; C10 Disarm Traps; C4 Dagger §; C5 Blaster §;
   C6 Staff and Mace stun §; C7 hirelings' promises.
 - World: W1 obelisk rock §.
