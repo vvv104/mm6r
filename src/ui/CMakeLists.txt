@@ -4,6 +4,7 @@ mm6r_add_module(ui
     SOURCES
         layout.cpp
         strings.cpp
+        spell_text.cpp
         painter.cpp
         character_model.cpp
         creation_model.cpp

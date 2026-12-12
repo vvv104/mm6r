@@ -21,6 +21,7 @@ add_executable(mm6r_tests
     unit/ui/test_clock_face.cpp
     unit/ui/test_coloured_text.cpp
     unit/ui/test_item_card.cpp
+    unit/ui/test_spell_text.cpp
     unit/ui/test_character_card.cpp
     unit/ui/test_text_pattern.cpp
     unit/ui/test_label_info.cpp

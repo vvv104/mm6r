@@ -8,6 +8,7 @@
 #include "mm6r/ui/coloured_text.h"
 #include "mm6r/ui/gem_model.h"
 #include "mm6r/ui/party_model.h"
+#include "mm6r/ui/spell_text.h"
 #include "mm6r/ui/text_pattern.h"
 
 #include <algorithm>
@@ -2308,11 +2309,14 @@ void InGame::stepInspect(float seconds) {
             const auto power = rules::spellPower(m_casting, m_characterRules, m_shops.guilds, character,
                                                  number, hirelingProfessions());
             const auto mastery = static_cast<std::size_t>(std::max(1, static_cast<int>(power.mastery))) - 1;
+            // Those that work otherwise here tell so.
+            const auto texts =
+                m_characterWindow ? ui::withOwnTexts(*spell, m_characterWindow->strings()) : *spell;
             SpellCard card{.picture = m_spellBook.picture(page.school, *slot + 1),
-                           .name = spell->name,
-                           .description = spell->description,
+                           .name = texts.name,
+                           .description = texts.description,
                            .masteries = {},
-                           .byMastery = spell->byMastery,
+                           .byMastery = texts.byMastery,
                            .school = std::string(text.at(m_spellBook.schoolNames[page.school])),
                            .costLabel = std::string(text.at(kCostText)),
                            .cost = spell->cost.at(std::min<std::size_t>(mastery, 2))};
