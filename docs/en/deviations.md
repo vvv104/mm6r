@@ -79,8 +79,6 @@ not listed.
 
 | # | Mechanic | Intent (source) | Exe | mm6r | Status |
 | --- | --- | --- | --- | --- | --- |
-| M1 | Distance band of a shot's hit roll | — (no text names it; the exe's roll has two harder grades, 1½ and 2 times the armor class + 15) | fills the band with the low byte of the distance at launch, so a harder roll comes at random in about 2 of 256 shots, and in 1 of 256 the attack hand to hand is rolled with | as the exe | **Decided: exe** (the user's decision) |
-| M2 | Monster hostility 2 and 3 | — (no text names it) | in real time turns hostile within 1024 and 2560; in the turn-based mode writes them back unchanged | as the exe | **Decided: exe** (the user's decision); no kind of `MONSTERS.TXT` uses them |
 | M3 | A monster that stops walking | — | slows by a factor a frame, so how far it slides depends on the frame rate | stops at once | **Decided: own**: frame-rate fix (rule 2) |
 | M4 | Monsters among each other | — | live monsters can stand in each other | live monsters are solid to each other; a hostile one closing in shoves those before it | **Decided: own**: for now; the user keeps them solid; to revisit for cramped dungeons |
 | M5 | Missiles far from the party | — | in real time a missile flies its whole lifetime; only the turn-based mode removes far ones | any missile farther than 5120 from the party is gone, in both modes | **Decided: own**: the user's choice |
