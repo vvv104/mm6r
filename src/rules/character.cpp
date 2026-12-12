@@ -428,9 +428,9 @@ int meleeDamage(const CharacterRules& rules, const CombatRules& combat, const da
             dice.count += rules.limits.extraDice;
         }
         int damage = roll(dice, random) + weapon.kind->mod2;
-        if (word == combat.tripleSkill &&
-            knownSkill(rules, character, word).mastery >= combat.tripleMastery &&
-            std::cmp_less(random(kHundred), combat.triplePercent)) {
+        if (const auto known = knownSkill(rules, character, word);
+            word == combat.tripleSkill && known.mastery >= combat.tripleMastery &&
+            std::cmp_less(random(kHundred), known.level)) {
             damage *= combat.tripleTimes;
         }
         return damage;
@@ -565,6 +565,23 @@ std::vector<WeaponPower> weaponPowers(const CombatRules& combat, const Character
         add(EquipmentSlot::MainHand);
     }
     return out;
+}
+
+WeaponStun weaponStun(const CharacterRules& rules, const CombatRules& combat, const data::ItemTable& items,
+                      const Character& character) {
+    const auto weapon = wornIn(items, character, EquipmentSlot::MainHand);
+    if (weapon.kind == nullptr) {
+        return {};
+    }
+    const auto word = skillWordOf(*weapon.kind);
+    const auto known = knownSkill(rules, character, word);
+    if (known.mastery < combat.stun.mastery ||
+        std::ranges::find(combat.stun.skills, word) == combat.stun.skills.end()) {
+        return {};
+    }
+    return {.percent = known.level,
+            .recovery = (combat.stun.perLevel * known.level) + combat.stun.plus,
+            .push = combat.stun.push};
 }
 
 int arrowsOf(const CharacterRules& rules, const CombatRules& combat, const Character& character) {

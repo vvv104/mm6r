@@ -191,6 +191,11 @@ struct PartyBonuses {
     int armorSkills = 0;
     int luck = 0;
     int elementResistances = 0;
+    // To the level of Perception (Scout, Psychic), and percent more of the
+    // experience a character gets (Scholar; by their words in npcprof.txt,
+    // the user's decision; Teacher and Instructor as the exe).
+    int perception = 0;
+    int experience = 0;
     // What the spells on the party add to each resistance as now (fire,
     // cold, electricity, poison, magic): partyBuffBonuses.
     std::array<int, 5> spellResistances{};
@@ -287,6 +292,11 @@ void expireBuffs(const CharacterRules& rules, std::span<Character> party, Buffs&
 // bonus's. None of a broken one.
 [[nodiscard]] std::vector<WeaponPower> weaponPowers(const CombatRules& combat, const Character& character,
                                                     bool bow);
+
+// How a blow of `character` stuns (CombatRules::Stun): not at all without a
+// whole weapon of its skills in the main hand, held at its mastery.
+[[nodiscard]] WeaponStun weaponStun(const CharacterRules& rules, const CombatRules& combat,
+                                    const data::ItemTable& items, const Character& character);
 
 // How many arrows a shot of `character` lets fly (CombatRules::moreArrows).
 [[nodiscard]] int arrowsOf(const CharacterRules& rules, const CombatRules& combat,

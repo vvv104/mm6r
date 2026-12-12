@@ -3880,6 +3880,24 @@ TEST_CASE("World: a weapon's powers harm less the resistance to them, and drain,
     CHECK(burnt.damage == 105);
 }
 
+TEST_CASE("World: a weapon that stuns makes the monster it harms recover longer") {
+    const auto& rules = mm6Ruleset();
+    const auto recovery = [&rules](int damage, int percent) {
+        WanderingWorld w({300, 0, 0}, 0);
+        World::Blow blow;
+        for (int i = 0; i < 20 && !blow.hit; ++i) {
+            blow = w.world.strikeMonster(0, 1000, [damage](const mm6r::rules::Random&) { return damage; },
+                                         rules.combat, rules.characters, {},
+                                         {.percent = percent, .recovery = 1000, .push = 500.0f});
+        }
+        REQUIRE(blow.hit);
+        return w.world.monsterActs()[0].recovery;
+    };
+    const int usual = recovery(5, 0);
+    CHECK(recovery(5, 100) > usual + 1000);
+    CHECK(recovery(0, 100) == usual);
+}
+
 TEST_CASE("World: what hurts a monster pushes it by its share, a weapon of force the most") {
     const auto& rules = mm6Ruleset();
     const auto pushed = [](int damage, bool force) {

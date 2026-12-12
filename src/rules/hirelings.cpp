@@ -193,11 +193,13 @@ Result<HirelingRules> parseHirelingRules(std::string_view json, std::string_view
                 return makeError("an object of professions is required", where);
             }
             PartyBonuses adds;
-            const std::array<std::pair<std::string_view, int*>, 4> named{{
+            const std::array<std::pair<std::string_view, int*>, 6> named{{
                 {"weaponSkills", &adds.weaponSkills},
                 {"armorSkills", &adds.armorSkills},
                 {"luck", &adds.luck},
                 {"elementResistances", &adds.elementResistances},
+                {"perception", &adds.perception},
+                {"experience", &adds.experience},
             }};
             for (const auto& [name, value] : fields.items()) {
                 const auto found = static_cast<std::size_t>(std::ranges::distance(
@@ -286,6 +288,8 @@ PartyBonuses partyBonuses(const HirelingRules& rules, std::span<const std::uint3
             out.armorSkills += bonus.armorSkills;
             out.luck += bonus.luck;
             out.elementResistances += bonus.elementResistances;
+            out.perception += bonus.perception;
+            out.experience += bonus.experience;
         }
     }
     return out;

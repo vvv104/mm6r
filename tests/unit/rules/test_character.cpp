@@ -39,7 +39,9 @@ mm6r::data::ItemTable testItems() {
                                     "6\tf\tRay\t1\tWeapon\tBlaster\t3d5\t8\r\n"
                                     "7\tg\tBand\t1\tRing\tMisc\t0\t0\r\n"
                                     "8\th\tCharm\t1\tAmulet\tMisc\t3\t1\r\n"
-                                    "9\ti\tKnife\t1\tWeapon\tDagger\t2d4\t0\r\n",
+                                    "9\ti\tKnife\t1\tWeapon\tDagger\t2d4\t0\r\n"
+                                    "10\tj\tPole\t1\tWeapon2\tStaff\t2d4\t0\r\n"
+                                    "11\tk\tFlail\t1\tWeapon\tMace\t2d4\t0\r\n",
                                     "ITEMS.TXT")
             .value();
     return mm6r::data::ItemTable::parse(table);
@@ -140,14 +142,39 @@ TEST_CASE("meleeDamage rolls the dice of both hands with their bonuses, as the e
     CHECK(blow(rules, paladin(rules, {}), {}) == 1);
 }
 
-TEST_CASE("meleeDamage: a dagger at Master does three times its damage ten times in a hundred") {
+TEST_CASE(
+    "meleeDamage: a dagger at Master does three times its damage as many times in a hundred as its skill") {
     const auto rules = mm6Rules();
     auto c = paladin(rules, {{EquipmentSlot::MainHand, 9}});
-    learn(rules, c, "dagger", 1, Mastery::Master);
-    CHECK(blow(rules, c, {0, 0, 9}) == 2 * 3);
-    CHECK(blow(rules, c, {0, 0, 10}) == 2);
-    learn(rules, c, "dagger", 1, Mastery::Expert);
+    learn(rules, c, "dagger", 12, Mastery::Master);
+    CHECK(blow(rules, c, {0, 0, 11}) == 2 * 3);
+    CHECK(blow(rules, c, {0, 0, 12}) == 2);
+    learn(rules, c, "dagger", 12, Mastery::Expert);
     CHECK(blow(rules, c, {0, 0}) == 2);
+}
+
+TEST_CASE("weaponStun: a staff and a mace at Master stun as many times in a hundred as their skill") {
+    const auto rules = mm6Rules();
+    const auto items = testItems();
+    const auto stun = [&](const Character& c) {
+        return mm6r::rules::weaponStun(rules, mm6Combat(), items, c);
+    };
+    auto c = paladin(rules, {{EquipmentSlot::MainHand, 10}});
+    learn(rules, c, "staff", 8, Mastery::Master);
+    CHECK(stun(c).percent == 8);
+    CHECK(stun(c).recovery == (4 * 8) + 10);
+    CHECK(stun(c).push == doctest::Approx(500.0f));
+    c.items[0].flags |= mm6r::rules::kBroken;
+    CHECK(stun(c).percent == 0);
+    auto mace = paladin(rules, {{EquipmentSlot::MainHand, 11}});
+    learn(rules, mace, "mace", 5, Mastery::Master);
+    CHECK(stun(mace).percent == 5);
+    learn(rules, mace, "mace", 5, Mastery::Expert);
+    CHECK(stun(mace).percent == 0);
+    auto sword = paladin(rules, {{EquipmentSlot::MainHand, 1}});
+    learn(rules, sword, "sword", 8, Mastery::Master);
+    CHECK(stun(sword).percent == 0);
+    CHECK(stun(paladin(rules, {})).percent == 0);
 }
 
 TEST_CASE("meleeRecovery: the slowest weapon, the armor and the shield eased by their mastery, as the exe") {
@@ -319,6 +346,9 @@ TEST_CASE("collectEffects: Might, the bow, the blaster and no weapon") {
     learn(rules, gunner, "blaster", 2, Mastery::Master);
     e = collectEffects(rules, items, gunner, kYear);
     CHECK(e.attack == (2 * 3) + 8);
+    auto expert = gunner;
+    learn(rules, expert, "blaster", 2, Mastery::Expert);
+    CHECK(collectEffects(rules, items, expert, kYear).attack == (2 * 2) + 8);
     CHECK(e.damage.minimum == 3 + 8);
     CHECK(e.shoot == e.attack);
     REQUIRE(e.shootDamage.has_value());

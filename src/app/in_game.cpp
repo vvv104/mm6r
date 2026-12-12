@@ -481,6 +481,7 @@ InGame::start(const assets::AssetCatalog& catalog, const game::MapSource& maps,
         return rules::disarmValue(*self->m_chestTraps, self->skillOf(character, "disarmtraps"), character,
                                   self->hirelingProfessions());
     });
+    game->m_world.setExperienceBonus([self = game.get()] { return self->partyBonuses().experience; });
     game->m_minimap = std::make_unique<Minimap>(catalog, travel.edge);
     {
         // The engraving of the clock's face.
@@ -3967,16 +3968,17 @@ void InGame::attackMonster(std::optional<std::size_t> index, std::string_view na
     const auto bonuses = partyBonuses();
     const auto effects =
         rules::collectEffects(m_characterRules, m_maps->items(), characters[selected], year, bonuses);
-    const auto blow = index
-                          ? m_world.strikeMonster(
-                                *index, effects.attack,
-                                [&](const rules::Random& random) {
-                                    return rules::meleeDamage(m_characterRules, m_combat, m_maps->items(),
-                                                              characters[selected], effects, bonuses, random);
-                                },
-                                m_combat, m_characterRules,
-                                rules::weaponPowers(m_combat, characters[selected], /*bow=*/false))
-                          : game::World::Blow{};
+    const auto blow =
+        index ? m_world.strikeMonster(
+                    *index, effects.attack,
+                    [&](const rules::Random& random) {
+                        return rules::meleeDamage(m_characterRules, m_combat, m_maps->items(),
+                                                  characters[selected], effects, bonuses, random);
+                    },
+                    m_combat, m_characterRules,
+                    rules::weaponPowers(m_combat, characters[selected], /*bow=*/false),
+                    rules::weaponStun(m_characterRules, m_combat, m_maps->items(), characters[selected]))
+              : game::World::Blow{};
     auto& striker = characters[selected];
     if (blow.hit) {
         sayBlow(striker, name, blow);
@@ -7807,7 +7809,8 @@ core::Result<void> InGame::update(float seconds) {
             if (!rules::burstHurts(m_harm, characters[n])) {
                 continue;
             }
-            if (rules::avoidsTrap(*m_chestTraps, skillOf(characters[n], "perception"), roll)) {
+            if (rules::avoidsTrap(*m_chestTraps, skillOf(characters[n], "perception"), roll,
+                                  partyBonuses().perception)) {
                 react(n, rules::reactionNamed(m_portraits, "dodged"));
                 continue;
             }

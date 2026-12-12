@@ -128,10 +128,10 @@ void chargeWand(const ChestRules& rules, CharacterItem& item, const ChestRandom&
 // Whether `value` disarms a trap of a map whose Lock is `lock`: never at 0,
 // without a roll.
 [[nodiscard]] bool disarms(const ChestRules::Traps& traps, int value, int lock, const ChestRandom& random);
-// Whether a character of Perception `perception` avoids a burst: never
-// without it, without a roll.
+// Whether a character of Perception `perception`, its level more by `hired`
+// (PartyBonuses::perception), avoids a burst: never at 0, without a roll.
 [[nodiscard]] bool avoidsTrap(const ChestRules::Traps& traps, SkillLevel perception,
-                              const ChestRandom& random);
+                              const ChestRandom& random, int hired = 0);
 // The hurt of a burst of a map whose Trap is `dice`.
 [[nodiscard]] int trapDamage(const ChestRules::Traps& traps, int dice, const ChestRandom& random);
 // The share of it taken at `distance` from what was clicked.

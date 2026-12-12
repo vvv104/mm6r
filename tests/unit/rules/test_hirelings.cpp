@@ -120,4 +120,10 @@ TEST_CASE("hirelings: what some professions add to every character, read from th
     CHECK(more.weaponSkills == 3);
     CHECK(more.armorSkills == 0);
     CHECK(more.elementResistances == 20);
+    const std::array<std::uint32_t, 2> scoutAndPsychic{22, 47};
+    const auto sharp = mm6r::rules::partyBonuses(rules.value(), scoutAndPsychic);
+    CHECK(sharp.perception == 11);
+    CHECK(sharp.luck == 10);
+    const std::array<std::uint32_t, 3> learned{4, 13, 14};
+    CHECK(mm6r::rules::partyBonuses(rules.value(), learned).experience == 30);
 }

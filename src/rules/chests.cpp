@@ -293,11 +293,12 @@ bool disarms(const ChestRules::Traps& traps, int value, int lock, const ChestRan
     return value + rolled > lock * traps.lockTimes;
 }
 
-bool avoidsTrap(const ChestRules::Traps& traps, SkillLevel perception, const ChestRandom& random) {
-    if (perception.level <= 0 || perception.mastery == Mastery::None) {
+bool avoidsTrap(const ChestRules::Traps& traps, SkillLevel perception, const ChestRandom& random, int hired) {
+    const int level = perception.level + hired;
+    if (level <= 0) {
         return false;
     }
-    const int value = perception.level * traps.perceptionTimes.at(masteryIndex(perception.mastery));
+    const int value = level * traps.perceptionTimes.at(masteryIndex(perception.mastery));
     return static_cast<int>(random(static_cast<std::size_t>(value + traps.avoidAdd))) >= traps.avoidFrom;
 }
 

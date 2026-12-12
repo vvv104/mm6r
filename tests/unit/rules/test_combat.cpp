@@ -104,4 +104,7 @@ TEST_CASE("experienceShare parts the experience and adds Learning's percent") {
     CHECK(mm6r::rules::experienceShare(100, 1, {.level = 3, .mastery = Mastery::Expert}, rules) == 115);
     CHECK(mm6r::rules::experienceShare(100, 1, {.level = 3, .mastery = Mastery::Master}, rules) == 118);
     CHECK(mm6r::rules::experienceShare(100, 0, {}, rules) == 0);
+    // A Teacher's 10 percent, an Instructor's 15 on top of Learning's.
+    CHECK(mm6r::rules::experienceShare(100, 1, {}, rules, 10) == 110);
+    CHECK(mm6r::rules::experienceShare(100, 1, {.level = 3, .mastery = Mastery::Basic}, rules, 15) == 127);
 }

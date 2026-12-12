@@ -31,6 +31,15 @@ struct WeaponPower {
     bool force = false;
 };
 
+// How a blow stuns a monster it harms: `percent` times in a hundred, its
+// recovery longer by `recovery` (MONSTERS.TXT's units), pushed at `push`
+// units a second (CombatRules::Stun).
+struct WeaponStun {
+    int percent = 0;
+    int recovery = 0;
+    float push = 0.0f;
+};
+
 // How the party fights (08), read from the exe: the `combat` object of a
 // rules file such as rules/mm6.json. Times are in ticks, 128 a second.
 struct CombatRules {
@@ -71,11 +80,24 @@ struct CombatRules {
     int missPercent = 0;
     int weakCondition = -1;
     // A weapon of skill `tripleSkill` held at `tripleMastery` does `tripleTimes`
-    // its damage `triplePercent` times in a hundred.
+    // its damage as many times in a hundred as the skill's level (by its
+    // description, the user's decision; the exe: 10).
     std::string tripleSkill;
     Mastery tripleMastery = Mastery::None;
-    int triplePercent = 0;
     int tripleTimes = 1;
+    // A weapon of one of `skills` in the main hand held at `mastery` stuns as
+    // many times in a hundred as the skill's level (by its description, the
+    // user's decision; the exe has nothing of it), as the Stun of that level
+    // does: the monster's recovery longer by `perLevel` × the level + `plus`,
+    // and pushed at `push` units a second.
+    struct Stun {
+        std::vector<std::string> skills;
+        Mastery mastery = Mastery::None;
+        int perLevel = 0;
+        int plus = 0;
+        float push = 0.0f;
+    };
+    Stun stun;
     // A monster's experience is shared by the characters with none of
     // `sharerBlockers` (condition indexes), each getting `learningBase` +
     // level × (mastery's number: 1 Basic, 2 Expert, 3 Master) percent more
@@ -164,7 +186,9 @@ struct CombatRules {
 [[nodiscard]] int resisted(int damage, std::optional<int> resistance, const CombatRules& rules,
                            const Random& random);
 
-// A sharer's part of `experience` shared by `sharers`, with `learning` (read from the exe).
-[[nodiscard]] int experienceShare(int experience, int sharers, SkillLevel learning, const CombatRules& rules);
+// A sharer's part of `experience` shared by `sharers`, with `learning` and
+// `hired` percent more of the hirelings (read from the exe).
+[[nodiscard]] int experienceShare(int experience, int sharers, SkillLevel learning, const CombatRules& rules,
+                                  int hired = 0);
 
 } // namespace mm6r::rules

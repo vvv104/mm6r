@@ -88,14 +88,13 @@ Result<CombatRules> parseCombat(std::string_view json, std::string_view source,
         !number("resistBase", out.resistBase) || !number("immune", out.immune) ||
         !number("halvings", out.halvings) || !number("unarmed", out.unarmed) ||
         !number("leastRecovery", out.leastRecovery) || !number("recoveryScale", out.recoveryScale) ||
-        !number("missPercent", out.missPercent) || !number("triplePercent", out.triplePercent) ||
-        !number("tripleTimes", out.tripleTimes) || !number("learningBase", out.learningBase) ||
-        !text("missCondition", miss) || !text("weakCondition", weak) ||
-        !text("tripleSkill", out.tripleSkill) || !text("tripleMastery", tripleMastery) ||
-        !text("learningSkill", out.learningSkill) || recovery == entry->end() || !recovery->is_object() ||
-        ease == entry->end() || !ease->is_array() || ease->size() != out.armorEase.size() ||
-        quicker == entry->end() || !quicker->is_array() || blockers == entry->end() ||
-        !blockers->is_array() || !number("searchReach", out.searchReach) ||
+        !number("missPercent", out.missPercent) || !number("tripleTimes", out.tripleTimes) ||
+        !number("learningBase", out.learningBase) || !text("missCondition", miss) ||
+        !text("weakCondition", weak) || !text("tripleSkill", out.tripleSkill) ||
+        !text("tripleMastery", tripleMastery) || !text("learningSkill", out.learningSkill) ||
+        recovery == entry->end() || !recovery->is_object() || ease == entry->end() || !ease->is_array() ||
+        ease->size() != out.armorEase.size() || quicker == entry->end() || !quicker->is_array() ||
+        blockers == entry->end() || !blockers->is_array() || !number("searchReach", out.searchReach) ||
         !number("bodyStays", out.bodyStays) || treasureKinds == entry->end() || !treasureKinds->is_object() ||
         !number("arrow", out.arrow) || !number("arrowHeight", out.arrowHeight) ||
         !number("aimHeight", out.aimHeight) || !number("arrowRise", out.arrowRise) ||
@@ -106,7 +105,7 @@ Result<CombatRules> parseCombat(std::string_view json, std::string_view source,
         return makeError(
             "meleeReach, hitBase, hitSpread, attackTimes, resistBase, immune, halvings, recovery, "
             "unarmed, armorEase (3), quickerSkills, leastRecovery, recoveryScale, missCondition, "
-            "missPercent, weakCondition, tripleSkill, tripleMastery, triplePercent, tripleTimes, "
+            "missPercent, weakCondition, tripleSkill, tripleMastery, tripleTimes, "
             "sharerBlockers, learningSkill, learningBase, searchReach, treasureKinds, bodyStays, arrow, "
             "arrowHeight, aimHeight, arrowRise, moreArrowsSkill, moreArrowsMastery, moreArrows, aimReach, "
             "alarmNear, alarmClose, alarmAtReach and nextTieBonus are required",
@@ -159,6 +158,21 @@ Result<CombatRules> parseCombat(std::string_view json, std::string_view source,
         return makeError("nextTieBonus is a statistic key", where);
     }
     out.nextTieBonus = *tie;
+    if (const auto stun = entry->find("stun"); stun != entry->end()) {
+        try {
+            out.stun.skills = stun->at("skills").get<std::vector<std::string>>();
+            const auto stunMastery = masteryNamed(stun->at("mastery").get<std::string>());
+            if (!stunMastery) {
+                return makeError("stun.mastery is basic, expert or master", where);
+            }
+            out.stun.mastery = *stunMastery;
+            out.stun.perLevel = stun->at("perLevel").get<int>();
+            out.stun.plus = stun->at("plus").get<int>();
+            out.stun.push = stun->at("push").get<float>();
+        } catch (const std::exception&) {
+            return makeError("stun has skills, a mastery, perLevel, plus and push", where);
+        }
+    }
     if (const auto bands = entry->find("shotBands"); bands != entry->end()) {
         try {
             for (const auto& [band, percent] : bands->items()) {
@@ -249,14 +263,14 @@ int resisted(int damage, std::optional<int> resistance, const CombatRules& rules
     return left;
 }
 
-int experienceShare(int experience, int sharers, SkillLevel learning, const CombatRules& rules) {
+int experienceShare(int experience, int sharers, SkillLevel learning, const CombatRules& rules, int hired) {
     if (sharers <= 0) {
         return 0;
     }
     const int share = experience / sharers;
-    int percent = 0;
+    int percent = hired;
     if (learning.level > 0 && learning.mastery != Mastery::None) {
-        percent = rules.learningBase + (learning.level * static_cast<int>(learning.mastery));
+        percent += rules.learningBase + (learning.level * static_cast<int>(learning.mastery));
     }
     return share + (percent * share / 100);
 }

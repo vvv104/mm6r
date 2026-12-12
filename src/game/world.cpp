@@ -1670,7 +1670,7 @@ void World::actMonsters(const rules::Movement& movement, float seconds) {
 World::Blow World::strikeMonster(std::size_t index, int attack,
                                  const std::function<int(const rules::Random&)>& damage,
                                  const rules::CombatRules& combat, const rules::CharacterRules& characters,
-                                 std::vector<rules::WeaponPower> powers) {
+                                 std::vector<rules::WeaponPower> powers, rules::WeaponStun stun) {
     auto* here = monstersHere();
     if (here == nullptr || index >= here->size() || monsterGone(index)) {
         return {};
@@ -1686,7 +1686,8 @@ World::Blow World::strikeMonster(std::size_t index, int attack,
     }
     const Strike strike{.attack = attack,
                         .damage = [&damage](const rules::Random& random, int) { return damage(random); },
-                        .powers = std::move(powers)};
+                        .powers = std::move(powers),
+                        .weaponStun = stun};
     auto blow =
         blowAt(index, m_selected, strike, combat, characters, placeOf(monster) - m_body.placement.position);
     blow.reached = true;
@@ -1824,6 +1825,11 @@ World::Blow World::blowAt(std::size_t index, std::size_t striker, const Strike& 
                 static_cast<std::int32_t>(static_cast<float>(push.forceRecovery) * m_actRules.recoveryScale);
         }
         pushAt(push.speed * static_cast<float>(parts));
+        if (strike.weaponStun.percent > 0 && std::cmp_less(roll(kHundred), strike.weaponStun.percent)) {
+            act.recovery += static_cast<std::int32_t>(static_cast<float>(strike.weaponStun.recovery) *
+                                                      m_actRules.recoveryScale);
+            pushAt(strike.weaponStun.push);
+        }
     }
     if (monster.hitPoints < 1) {
         monster.hitPoints = 0;
@@ -1961,6 +1967,7 @@ void World::shareExperience(int experience, const rules::CombatRules& combat,
     };
     const auto sharers = static_cast<int>(std::ranges::count_if(m_party.characters, shares));
     const int learning = characters.skillIndex(combat.learningSkill);
+    const int hired = m_experienceBonus ? m_experienceBonus() : 0;
     for (auto& character : m_party.characters) {
         if (!shares(character)) {
             continue;
@@ -1970,8 +1977,8 @@ void World::shareExperience(int experience, const rules::CombatRules& combat,
                                : rules::SkillLevel{};
         constexpr std::int64_t kMostExperience = 4'000'000'000;
         character.experience =
-            std::min(kMostExperience,
-                     character.experience + rules::experienceShare(experience, sharers, skill, combat));
+            std::min(kMostExperience, character.experience +
+                                          rules::experienceShare(experience, sharers, skill, combat, hired));
     }
 }
 

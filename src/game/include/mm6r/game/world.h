@@ -548,6 +548,9 @@ public:
         bool undeadOnly = false;
         // The weapon's powers (rules::weaponPowers), in their order.
         std::vector<rules::WeaponPower> powers;
+        // How a weapon stuns the monster it harms, with no roll of its
+        // resistance.
+        rules::WeaponStun weaponStun;
         // Of a shot at a target: its band (rules::CombatRules::shotBands, set
         // as it leaves), and the attack hand to hand, which the exe rolls
         // with for a shot of band 0.
@@ -656,10 +659,11 @@ public:
     // hostile and flinches facing the party (unless attacking); killed, it
     // falls, and its experience is shared among the characters who can
     // (Learning by `characters`).
-    // Hit, the weapon's `powers` do theirs (Strike::powers).
+    // Hit, the weapon's `powers` and `stun` do theirs (Strike::powers,
+    // Strike::weaponStun).
     Blow strikeMonster(std::size_t index, int attack, const std::function<int(const rules::Random&)>& damage,
                        const rules::CombatRules& combat, const rules::CharacterRules& characters,
-                       std::vector<rules::WeaponPower> powers = {});
+                       std::vector<rules::WeaponPower> powers = {}, rules::WeaponStun stun = {});
     // The selected character shoots `arrows` arrows of `combat` (read from
     // the exe): from a third of the party's height, at the monster at
     // `target` (the point `combat.aimHeight` up it) or along `ahead`
@@ -749,6 +753,8 @@ public:
     }
     // The value of the selected character's Disarm Traps (rules::disarmValue).
     void setDisarmValue(std::function<int()> value) { m_disarmValue = std::move(value); }
+    // The percent of experience the hirelings add (rules::PartyBonuses::experience).
+    void setExperienceBonus(std::function<int()> percent) { m_experienceBonus = std::move(percent); }
     // The bursts of chest traps since the last call (rules::ChestRules::Traps):
     // the hurt each character not avoiding it takes, already by the
     // distance, and its harm kind.
@@ -1417,6 +1423,7 @@ private:
     std::function<std::optional<int>(std::string_view)> m_treasureLevels;
     std::function<std::optional<TrapStats>(std::string_view)> m_trapStats;
     std::function<int()> m_disarmValue;
+    std::function<int()> m_experienceBonus;
     std::map<std::string, std::uint64_t, std::less<>> m_refilledOn; // the day each map was made anew, by file
     // When the party last left each map it has been on (GameClock ticks), by file.
     std::map<std::string, std::uint64_t, std::less<>> m_lastVisits;

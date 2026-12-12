@@ -116,20 +116,20 @@ TEST_CASE("chests: a wand without charges gets them") {
     CHECK(sword.charges == 0);
 }
 
-TEST_CASE("chests: Disarm Traps doubled by what is worn, added to by hirelings, times the mastery (read from "
-          "the exe)") {
+TEST_CASE("chests: Disarm Traps doubled by what is worn, added to by hirelings, doubled and tripled by "
+          "mastery") {
     const auto rules = mm6Chests();
     REQUIRE(rules.traps.has_value());
     const auto& traps = *rules.traps;
     using mm6r::rules::Mastery;
     mm6r::rules::Character thief;
     CHECK(disarmValue(traps, {.level = 0, .mastery = Mastery::None}, thief, {}) == 0);
-    CHECK(disarmValue(traps, {.level = 4, .mastery = Mastery::Basic}, thief, {}) == 8);
-    CHECK(disarmValue(traps, {.level = 4, .mastery = Mastery::Expert}, thief, {}) == 12);
-    CHECK(disarmValue(traps, {.level = 4, .mastery = Mastery::Master}, thief, {}) == 16);
+    CHECK(disarmValue(traps, {.level = 4, .mastery = Mastery::Basic}, thief, {}) == 4);
+    CHECK(disarmValue(traps, {.level = 4, .mastery = Mastery::Expert}, thief, {}) == 8);
+    CHECK(disarmValue(traps, {.level = 4, .mastery = Mastery::Master}, thief, {}) == 12);
     const std::array<std::uint32_t, 2> hired{25, 51};
-    CHECK(disarmValue(traps, {.level = 0, .mastery = Mastery::None}, thief, hired) == 24);
-    CHECK(disarmValue(traps, {.level = 4, .mastery = Mastery::Basic}, thief, hired) == 32);
+    CHECK(disarmValue(traps, {.level = 0, .mastery = Mastery::None}, thief, hired) == 12);
+    CHECK(disarmValue(traps, {.level = 4, .mastery = Mastery::Basic}, thief, hired) == 16);
 }
 
 TEST_CASE(
@@ -154,6 +154,10 @@ TEST_CASE(
     };
     (void)avoidsTrap(traps, {.level = 4, .mastery = Mastery::Expert}, counting);
     CHECK(asked == 28);
+    // A Scout's 6, for one without the skill too.
+    (void)avoidsTrap(traps, {.level = 4, .mastery = Mastery::Expert}, counting, 6);
+    CHECK(asked == 40);
+    CHECK(avoidsTrap(traps, {.level = 0, .mastery = Mastery::None}, rolls({25}), 6));
 }
 
 TEST_CASE("chests: a burst hurts 5 + Trap d20, wholly within the hand, by the square beyond, none past "

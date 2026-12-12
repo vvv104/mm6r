@@ -203,8 +203,7 @@ month and the shrine. Today a party can use the shrines once per game. **Source:
 Monster fleeing by AI type and target preference; Prince Nicolai's escape on the first rest (the
 trigger is not found); the spell visual over the portraits; Armageddon's rocks; Meteor Shower
 and Starburst deflecting off monsters; the script "Add
-Hour 900" in Lair of the Wolf; the death check adds only base Endurance, the exe also the items'
-Endurance bonus (to verify).
+Hour 900" in Lair of the Wolf.
 
 ## 4. Per area: what is not done
 
@@ -221,7 +220,7 @@ guild membership, lessons and shelves, all six promotions.
 | Disarm Traps | done | 08 | exe + data |
 | Perception: avoid a trap | done | 08; mastery by the description (deviations C3) | exe |
 | Perception: notice hidden treasure | missing | the exe source is not found (already an open question) | exe |
-| Blaster skill | partial | the character window matches the exe; shooting is gap 3.6 | exe |
+| Blaster skill | partial | the attack by the description (deviations C5); shooting is gap 3.6 | exe |
 
 ### 4.2 Spells
 
@@ -346,11 +345,7 @@ Each point gives both options; neither is chosen here.
 | Point | Option A | Option B |
 | --- | --- | --- |
 | Eradication of an unconscious character | exe: not eradicated (the check reads the wrong condition) | eradicated |
-| Perception against traps | the raw skill byte, mastery bits included (exe: almost certain at Expert) | level × mastery |
 | Obelisk rock | each later click repeats the 250,000 gold until the map refills (literal script) | once per refill |
-| Dagger Master triple damage | fixed 10 % (exe, now) | chance equal to the skill (`SKILLDES.TXT`) |
-| Blaster attack bonus | ×1 Expert, ×3 Master (exe, now) | ×2 Expert (`SKILLDES.TXT`) |
-| Staff and Mace Master stun | none (exe and mm6r) | a stun chance (`SKILLDES.TXT`) |
 
 Unknowns still to read in the exe (candidates for `open-questions.md`): the house-exit rules
 (restriction, denial text); how the party gets from the King's Library to Archibald; what runs
