@@ -121,6 +121,7 @@ add_executable(mm6r_tests
     unit/app/test_snowfall.cpp
     unit/app/test_panel_glow.cpp
     unit/app/test_spell_book.cpp
+    unit/app/test_spell_casts.cpp
     unit/app/test_loading_screen.cpp
     unit/app/test_title_flow.cpp
     unit/rules/test_quick_reference.cpp

@@ -158,6 +158,12 @@ public:
     // The days a walk over a map's edge takes of `days` (the hirelings'; as
     // they are without one).
     void setWalkDays(std::function<int(int days)> days) { m_walkDaysOf = std::move(days); }
+    // Which line the keeper of the house just entered meets the party with:
+    // `greeting`, a name of SoundRules::keeperSays, or empty, silent; none:
+    // the greeting.
+    void setKeeperMeets(std::function<std::string_view()> meets) { m_keeperMeets = std::move(meets); }
+    // The keeper of the house the party is in says `said` (SoundRules::keeperSays).
+    void sayKeeper(std::string_view said);
     // What the events' variables of a character need besides it (its full
     // points, how it is hurt: CharacterEventContext); none: its points as
     // they are, no hurt.
@@ -1348,6 +1354,8 @@ private:
     void sound(std::uint32_t id, std::optional<Vec3> at = std::nullopt, float pitch = 1.0f);
     // `shower` of `object` falling onto `onto`, each a copy of `like`.
     void rain(const data::ObjectDesc& object, Vec3 onto, const Shower& shower, const Missile& like);
+    // The line `line` of the keeper of house `number` (rules::keeperLine).
+    void sayKeeper(std::uint32_t number, int line);
     // Makes the sound named `name` (rules::namedSound), the party's own.
     void sound(std::string_view name);
     std::optional<std::size_t> m_standingOn; // SteppedOn::face of the last step
@@ -1418,7 +1426,13 @@ private:
     std::map<std::uint32_t, std::uint64_t> m_restockAt; // by house: when its goods are made anew
     std::function<void(rules::Character&)> m_healer;    // setHealer
     std::function<int(int)> m_walkDaysOf;               // setWalkDays
-    std::uint8_t m_pauses = 0;                          // the reasons of the pause (Pause) that hold
+    std::function<std::string_view()> m_keeperMeets;    // setKeeperMeets
+    bool m_dealt = false;                               // bought, sold, identified or repaired in this house
+    float m_answerIn = 0.0f;                            // seconds till the party answers a keeper, 0 none
+    // The keeper's word as the party leaves the house, and its answer begun.
+    void sayGoodbye();
+    void answerKeeper(float seconds);
+    std::uint8_t m_pauses = 0; // the reasons of the pause (Pause) that hold
     rules::Exploration m_exploration;
     // The box of each model of the current outdoor map (its lowest and
     // highest corners), made as the map loads: a ray that misses it meets

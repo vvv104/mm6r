@@ -217,6 +217,18 @@ Result<std::unique_ptr<Renderer>> Renderer::create(const platform::Window& windo
             return makeError("bgfx::init failed");
         }
     }
+    return prepared(size);
+}
+
+Result<std::unique_ptr<Renderer>> Renderer::createWithoutWindow(IVec2 size) {
+    if (!initBgfx(bgfx::RendererType::Noop, {}, size)) {
+        return makeError("bgfx::init failed");
+    }
+    return prepared(size);
+}
+
+// bgfx begun: what every frame needs.
+Result<std::unique_ptr<Renderer>> Renderer::prepared(IVec2 size) {
     bgfx::setDebug(BGFX_DEBUG_TEXT);
     auto copy = loadProgram(shaders::kShader_vs_imgui, shaders::kShader_fs_imgui);
     if (!copy) {

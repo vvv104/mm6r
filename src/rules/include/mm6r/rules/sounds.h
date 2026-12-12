@@ -92,6 +92,29 @@ struct SoundRules {
     std::vector<int> keeperVoices;
     std::uint32_t voiceLines = 0;
     int greeting = 0;
+    // At an entrance that asks first (a castle's guard; read from the exe):
+    // greeted as it is asked, the line `goingIn` as the party goes in; by the
+    // house of `entranceLines` another once the quest bit `quest` is set, and one as
+    // the party turns back (0 none).
+    struct Door {
+        int turnedBack = 0;
+        std::int32_t quest = 0;
+        int goingIn = 0;
+    };
+    int goingIn = 0;
+    std::map<std::uint32_t, Door> entranceLines; // by the number of 2DEvents.txt
+    // The keepers' other lines, by the picture of the house (read from the
+    // exe): `noGold` as the party has too little gold; `served`, `room`,
+    // `drink`, `food` as it pays; `notReady` as it lacks the experience to
+    // train; `stranger` in place of the greeting to one not of the guild. As
+    // it leaves: `left`, `leftDealt` after a deal (bought, sold, identified,
+    // repaired), `leftRich` without one with more than `rich` gold; that last
+    // a character able to act answers `answerTicks` later with the reaction
+    // `answer` (portraits.reactions).
+    std::map<int, std::map<std::string, int, std::less<>>> keeperSays;
+    std::int64_t rich = 0;
+    std::string answer;
+    int answerTicks = 0;
 };
 
 // The take `take` (below rules::speechTakeCount) of the speech kind `kind`
@@ -102,6 +125,9 @@ struct SoundRules {
 // The line `line` of the keeper of a house of picture `picture`; 0 for one
 // without a voice.
 [[nodiscard]] std::uint32_t keeperLine(const SoundRules& rules, int picture, int line);
+
+// What that keeper says of `said` (SoundRules::keeperSays); 0 for nothing.
+[[nodiscard]] std::uint32_t keeperSays(const SoundRules& rules, int picture, std::string_view said);
 
 // The sound named `name` (SoundRules::named); 0, none, without it.
 [[nodiscard]] std::uint32_t namedSound(const SoundRules& rules, std::string_view name);

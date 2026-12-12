@@ -1,0 +1,431 @@
+#include "mm6r/app/in_game.h"
+#include "mm6r/assets/asset_catalog.h"
+#include "mm6r/game/map_source.h"
+#include "mm6r/render/renderer.h"
+#include "mm6r/rules/ruleset.h"
+
+#include <doctest/doctest.h>
+
+#include <algorithm>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <filesystem>
+#include <map>
+#include <memory>
+#include <numbers>
+#include <optional>
+#include <ostream>
+#include <set>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "support/data_path.h"
+
+namespace mm6r::app {
+
+// The game as the program runs it, without a window: each spell is cast by
+// InGame::castSpell, as a key or a click on the book casts it, on a map of
+// the original with its monsters.
+struct InGameCheck {
+    static constexpr std::size_t kCaster = 0;
+    static constexpr std::size_t kPicked = 1; // whom a spell on a character is cast on
+    static constexpr float kStep = 0.1f;
+    static constexpr int kPoints = 500;
+    static constexpr int kLevel = 10;
+
+    const rules::Ruleset& rules;
+    std::unique_ptr<InGame> game;
+    std::set<std::size_t> met;   // the monsters already cast at
+    int cost = 0;                // of the spell cast now
+    std::string why;             // the last try failed
+    std::map<int, float> lobbed; // how far each spell lobbed up came down
+
+    game::World& world() { return game->m_world; }
+    rules::Character& who(std::size_t i) { return world().roster().characters.at(i); }
+    const rules::CastingRules& casting() const { return rules.casting; }
+
+    // Past the creation of the party, on the map.
+    static void play(InGame& game) { game.m_creation.reset(); }
+
+    void step(int times = 1) {
+        for (int i = 0; i < times; ++i) {
+            REQUIRE(game->update(kStep).ok());
+        }
+    }
+
+    // The party whole and able, every spell known at `mastery`, the hour one
+    // `spell` is cast at, nothing of the cast before left.
+    void ready(int spell, rules::Mastery mastery) {
+        game->m_pick.reset();
+        game->m_portal.reset();
+        game->m_portalTo = nullptr;
+        game->m_beaconCast.reset();
+        game->m_quake.reset();
+        game->m_darkness.reset();
+        game->m_bookOpen = false;
+        game->m_characterOpen = false;
+        world().roster().buffs = {};
+        world().roster().food = 0;
+        for (auto& c : world().roster().characters) {
+            c = {};
+            c.level = kLevel;
+            c.statistics.fill(50);
+            c.items.resize(rules::kItemSlots);
+            c.hitPoints = 1000;
+        }
+        const auto all = game->allSpells();
+        game->teachForChecks(all);
+        for (auto& c : world().roster().characters) {
+            for (auto& skill : c.skills) {
+                skill.mastery = skill.level > 0 ? mastery : skill.mastery;
+            }
+            c.hitPoints = fullHitPoints(c);
+            c.spellPoints = kPoints;
+        }
+        int hour = 12;
+        if (const auto hours = casting().hours.find(spell); hours != casting().hours.end()) {
+            hour = hours->second.front().from;
+        }
+        // A minute into the hour: the school's free one is over.
+        const auto day = (world().clock().ticks() / kDay) + 1;
+        world().clock().setTicks(
+            (day * kDay) + (static_cast<std::uint64_t>((hour * 60) + 5) * game::GameClock::kTicksPerMinute));
+        step(); // the world goes on, what was open closed
+        act();
+        cost = rules::spellCost(casting(), rules.shops.guilds, game->m_maps->spells(), spell, mastery,
+                                world().clock().date().hour, world().clock().date().minute);
+    }
+
+    // The caster's turn, as if it had waited long enough.
+    void act() {
+        world().select(kCaster);
+        who(kCaster).recovery = 0;
+        who(kCaster).spellPoints = kPoints;
+    }
+
+    int fullHitPoints(const rules::Character& c) {
+        return rules::collectEffects(rules.characters, game->m_maps->items(), c, world().clock().date().year,
+                                     game->partyBonuses())
+            .fullHitPoints;
+    }
+
+    // The party before a monster standing, one not met yet, that it sees and
+    // would cast at; nullopt with none left.
+    std::optional<std::size_t> face(bool undead, float away) {
+        for (std::size_t i = 0; i < world().monsters().size(); ++i) {
+            if (met.contains(i) || world().monsters()[i].hostility == 0 || game->fallen(i) ||
+                world().goneMonsters().contains(i) || (undead && !world().undead(i))) {
+                continue;
+            }
+            met.insert(i);
+            for (int turn = 0; turn < 8; ++turn) {
+                const float yaw = static_cast<float>(turn) * std::numbers::pi_v<float> / 4.0f;
+                const auto& at = world().monsters()[i].position;
+                const Vec3 there(static_cast<float>(at[0]), static_cast<float>(at[1]),
+                                 static_cast<float>(at[2]));
+                game->placeParty(there - (Vec3(std::cos(yaw), std::sin(yaw), 0.0f) * away), yaw);
+                step(2);
+                if (world().house() != nullptr) {
+                    world().leaveHouse(); // over the map's edge: asked to go on
+                    continue;
+                }
+                // It, or another there that stands before it.
+                const auto seen = game->spellTarget();
+                if (seen && world().monsters()[*seen].hitPoints > 0 && (!undead || world().undead(*seen))) {
+                    return seen;
+                }
+            }
+        }
+        return std::nullopt;
+    }
+
+    // `spell` cast as a click on its page does, its pick made.
+    bool cast(int spell, std::optional<std::size_t> target, std::optional<std::size_t> cell) {
+        if (!game->castSpell(spell, target)) {
+            why = "refused: " + game->m_message;
+            return false;
+        }
+        why = "cast, without its effect";
+        if (game->m_pick && game->m_pick->item && cell) {
+            game->castOnItem(kCaster, *cell);
+        } else if (game->m_pick && game->m_pick->far) {
+            game->m_pick.reset();
+            game->m_farOn = true;
+            game->m_farRay = game->m_camera.forward();
+            world().select(kCaster);
+            (void)game->castSpell(spell, target);
+        } else if (game->m_pick) {
+            game->castOnPicked(kPicked);
+        }
+        return true;
+    }
+
+    // The bag's first item, one worth enough to enchant and to turn to gold.
+    std::size_t giveItem() {
+        for (std::int32_t number = 1; number <= casting().enchanting->most; ++number) {
+            const auto* kind = game->m_maps->items().find(number);
+            if (kind != nullptr && kind->equipStat == "Armor" &&
+                std::cmp_greater_equal(kind->value, casting().enchanting->least)) {
+                const rules::CharacterItem item{.number = number, .flags = rules::kIdentified};
+                (void)rules::putInBag(who(kCaster), item, rules::ItemShape{}, 0);
+                return 0;
+            }
+        }
+        FAIL("no item to enchant");
+        return 0;
+    }
+
+    // Turns the eye to where the body of the monster `target` shows.
+    bool lookAtBody(std::size_t target) {
+        constexpr float kHighest = 120.0f;
+        constexpr float kFinger = 5.0f;
+        constexpr float kEyes = 2000.0f; // the spell's own reach is checked by the cast
+        for (float height = 0.0f; height < kHighest; height += kFinger) {
+            const auto& at = world().monsters()[target].position;
+            const Vec3 to = Vec3(static_cast<float>(at[0]), static_cast<float>(at[1]),
+                                 static_cast<float>(at[2]) + height) -
+                            game->m_camera.position;
+            game->m_camera.yaw = std::atan2(to.y, to.x);
+            game->m_camera.pitch = std::atan2(to.z, std::hypot(to.x, to.y));
+            game->draw({640, 480}); // what shows of it is what a frame draws
+            const auto far = game->farTarget(kEyes, game->m_camera.forward());
+            if (far.kind == InGame::FarTarget::Kind::DeadMonster && far.index == target) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // Whether `happened` comes of what was cast within `seconds`.
+    template <typename Happened>
+    bool within(float seconds, const Happened& happened) {
+        for (float t = 0.0f; t < seconds; t += kStep) {
+            if (happened()) {
+                return true;
+            }
+            step();
+        }
+        return happened();
+    }
+
+    // Whether `spell` of `mastery` does what it is for, cast once; nullopt
+    // with no monster left to cast it at.
+    std::optional<bool> works(int spell, rules::Mastery mastery) {
+        ready(spell, mastery);
+        const auto& c = casting();
+        auto& caster = who(kCaster);
+        auto& picked = who(kPicked);
+        const auto has = [spell](const auto& of) { return of.contains(spell); };
+        const auto paid = [&] { return caster.spellPoints == kPoints - cost; };
+
+        if (c.townPortal && spell == c.townPortal->spell) {
+            return cast(spell, {}, {}) && (game->m_portalTo != nullptr || game->m_portal.has_value());
+        }
+        if (c.lloydsBeacon && spell == c.lloydsBeacon->spell) {
+            return cast(spell, {}, {}) && game->m_beaconCast.has_value() && game->m_bookOpen;
+        }
+        if (c.enchanting && spell == c.enchanting->spell) {
+            const auto cell = giveItem();
+            return cast(spell, {}, cell) && paid() && std::ranges::any_of(caster.items, [](const auto& i) {
+                       return i.bonus != 0 || i.special != 0;
+                   });
+        }
+        if (has(c.gildings)) {
+            const auto cell = giveItem();
+            const auto gold = world().roster().gold;
+            return cast(spell, {}, cell) && paid() && world().roster().gold > gold;
+        }
+        if (has(c.foods)) {
+            return cast(spell, {}, {}) && paid() && world().roster().food > 0;
+        }
+        if (has(c.jumps)) {
+            (void)within(10.0f, [&] { return !world().airborne(); });
+            return cast(spell, {}, {}) && paid() && within(0.5f, [&] { return world().airborne(); });
+        }
+        if (has(c.interventions)) {
+            picked.hitPoints = 1;
+            picked.conditions.at(c.weak) = 1;
+            return cast(spell, {}, {}) && picked.hitPoints > 1 && picked.conditions.at(c.weak) == 0;
+        }
+        if (const auto cure = c.cures.find(spell); cure != c.cures.end()) {
+            const auto condition = cure->second.conditions.front();
+            picked.conditions.at(condition) = static_cast<std::int64_t>(world().clock().ticks()) - 1;
+            return cast(spell, {}, {}) && paid() && picked.conditions.at(condition) == 0;
+        }
+        if (has(c.heals) || has(c.shared)) {
+            picked.hitPoints = 1;
+            return cast(spell, {}, {}) && paid() && picked.hitPoints > 1;
+        }
+        if (has(c.enchantments) || has(c.together)) {
+            const auto active = [](const rules::Buffs& buffs) {
+                return std::ranges::any_of(buffs, [](const auto& b) { return b.active(); });
+            };
+            return cast(spell, {}, {}) && paid() && (active(picked.buffs) || active(world().roster().buffs));
+        }
+
+        // The rest act on monsters.
+        const auto hex = c.hexes.find(spell);
+        const bool undead = has(c.undeadOnly) || (hex != c.hexes.end() && hex->second.undead > 0);
+        // A spell lobbed up comes down at its own distance: each try another.
+        constexpr float kAway = 500.0f;
+        const float away = lobbed.contains(spell) ? lobbed.at(spell) : kAway;
+        const auto target = face(undead, away);
+        if (!target) {
+            return std::nullopt;
+        }
+        act();
+        const auto all = [this] {
+            return std::vector<data::DlvMonster>(world().monsters().begin(), world().monsters().end());
+        };
+        if (has(c.dispels)) {
+            const std::vector<std::size_t> one{*target};
+            (void)world().layOn(one, {.slot = 0, .ticks = 1000000, .power = 1, .mastery = 1}, {},
+                                rules.combat);
+            REQUIRE(world().monsters()[*target].spells.at(0).expires != 0);
+            return cast(spell, target, {}) && paid() && world().monsters()[*target].spells.at(0).expires == 0;
+        }
+        if (has(c.reanimates) || has(c.farClicks)) {
+            const std::vector<std::size_t> one{*target};
+            game::World::Strike slay{.damage = [](const rules::Random&, int, int) { return 30000; },
+                                     .rollsHit = false};
+            (void)world().strikeArea(one, 0, slay, rules.combat, rules.characters);
+            REQUIRE(within(5.0f,
+                           [&] { return world().monsterActs()[*target].state == game::MonsterState::Dead; }));
+            act();
+            if (has(c.farClicks)) {
+                // The eye on the body: it is searched, and is gone.
+                why = "its body is not to be seen";
+                return lookAtBody(*target) && cast(spell, target, {}) && paid() &&
+                       world().goneMonsters().contains(*target);
+            }
+            return cast(spell, {}, {}) && paid() &&
+                   std::ranges::any_of(
+                       std::vector(world().monsterActs().begin(), world().monsterActs().end()),
+                       [](const auto& act) { return act.state == game::MonsterState::Standing; }) &&
+                   world().monsters()[*target].hitPoints > 0;
+        }
+        if (has(c.lobs)) {
+            // In flight for seconds: the target stays where it stands.
+            const std::vector<std::size_t> one{*target};
+            (void)world().layOn(one,
+                                {.slot = rules.monsterActs.spellSlots.at("paralyze"),
+                                 .ticks = 100000,
+                                 .power = 1,
+                                 .mastery = 1},
+                                {}, rules.combat);
+        }
+        const auto before = all();
+        const auto recovered = world().monsterActs()[*target].recovery;
+        if (!cast(spell, target, {}) || !paid()) {
+            return false;
+        }
+        if (hex != c.hexes.end() && hex->second.spell != "stun") {
+            const auto slot = rules.monsterActs.spellSlots.at(hex->second.spell);
+            return within(4.0f, [&] {
+                const auto now = world().monsters();
+                for (std::size_t i = 0; i < before.size() && i < now.size(); ++i) {
+                    if (now[i].spells.at(slot).expires > before[i].spells.at(slot).expires) {
+                        return true;
+                    }
+                }
+                return false;
+            });
+        }
+        if (has(c.stuns)) {
+            return within(4.0f, [&] { return world().monsterActs()[*target].recovery > recovered + 100; });
+        }
+        const Vec3 from = world().party().position;
+        return within(8.0f, [&] {
+            for (const auto& missile : world().missiles()) {
+                if (has(c.lobs) && missile.shot) {
+                    lobbed[spell] = std::hypot(missile.position.x - from.x, missile.position.y - from.y);
+                }
+            }
+            const auto now = world().monsters();
+            for (std::size_t i = 0; i < before.size() && i < now.size(); ++i) {
+                if (now[i].hitPoints < before[i].hitPoints) {
+                    return true;
+                }
+            }
+            return false;
+        });
+    }
+
+private:
+    static constexpr std::uint64_t kDay = game::GameClock::kMinutesPerDay * game::GameClock::kTicksPerMinute;
+};
+
+} // namespace mm6r::app
+
+using mm6r::app::InGame;
+using mm6r::app::InGameCheck;
+
+TEST_CASE("game: every spell is cast at every mastery and does what it is for" *
+          doctest::skip(!mm6r::test::hasData())) {
+    const auto dir = *mm6r::test::dataPath();
+    const auto rules = mm6r::rules::loadRuleset(std::filesystem::path(MM6R_RULES_DIR), "mm6");
+    REQUIRE(rules.ok());
+    auto catalog = mm6r::assets::AssetCatalog::open(dir);
+    REQUIRE(catalog.ok());
+    catalog.value().setOwnImages(std::filesystem::path(MM6R_UI_DIR) / "images");
+    const auto maps = mm6r::game::LodMapSource::open(dir);
+    REQUIRE(maps.ok());
+    const auto renderer = mm6r::render::Renderer::createWithoutWindow({640, 480});
+    REQUIRE(renderer.ok());
+
+    const auto& r = rules.value();
+    const auto begin = [&](const std::string& map) {
+        auto newGame = r.newGame;
+        newGame.map = map;
+        auto game = InGame::start(catalog.value(), maps.value(), r, newGame, InGame::Opening::Create);
+        REQUIRE(game.ok());
+        game.value()->setInvulnerable(true);
+        InGameCheck::play(*game.value());
+        return InGameCheck{.rules = r, .game = std::move(game).value(), .met = {}};
+    };
+    // The dead of the first are those the spells against them need; they
+    // resist some of the others, so those are cast in the second.
+    const std::string undeadMap = "d11.blv";
+    const std::string indoorMap = "d01.blv";
+    const std::string outdoorMap = "oute3.odm";
+    auto crypt = begin(undeadMap);
+    auto indoors = begin(indoorMap);
+    auto outdoors = begin(outdoorMap);
+    const auto spells = indoors.game->allSpells();
+    CHECK(spells.size() == 99);
+    for (const int spell : spells) {
+        for (const auto mastery :
+             {mm6r::rules::Mastery::Basic, mm6r::rules::Mastery::Expert, mm6r::rules::Mastery::Master}) {
+            CAPTURE(spell);
+            CAPTURE(static_cast<int>(mastery));
+            const bool undead = r.casting.undeadOnly.contains(spell) ||
+                                (r.casting.hexes.contains(spell) && r.casting.hexes.at(spell).undead > 0);
+            const bool inside = r.casting.indoorsOnly.contains(spell);
+            auto& check = undead ? crypt : inside ? indoors : outdoors;
+            const auto& map = undead ? undeadMap : inside ? indoorMap : outdoorMap;
+            // Chance has a say in many: a resistance, a roll to hit, a
+            // portal that does not open.
+            constexpr int kTries = 12;
+            bool worked = false;
+            bool fresh = false;
+            std::string tries;
+            for (int i = 0; i < kTries && !worked; ++i) {
+                const auto done = check.works(spell, mastery);
+                tries += done ? check.why + "; " : "no monster left; ";
+                if (!done && !fresh) {
+                    // All its monsters met: the map anew.
+                    check.game = begin(map).game;
+                    check.met.clear();
+                    fresh = true;
+                } else if (!done) {
+                    break;
+                }
+                worked = done.value_or(false);
+            }
+            CAPTURE(tries);
+            CHECK(worked);
+        }
+    }
+}

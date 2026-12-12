@@ -206,6 +206,27 @@ Result<SoundRules> parseSoundRules(std::string_view json, std::string_view sourc
     }
     out.voiceLines = lines->get<std::uint32_t>();
     out.greeting = greeting->get<int>();
+    try {
+        out.goingIn = keepers->at("goingIn").get<int>();
+        for (const auto& [house, door] : keepers->at("doors").items()) {
+            out.entranceLines[static_cast<std::uint32_t>(std::stoul(house))] = {
+                .turnedBack = door.value("turnedBack", 0),
+                .quest = door.value("quest", 0),
+                .goingIn = door.value("goingIn", out.goingIn)};
+        }
+        out.rich = keepers->at("rich").get<std::int64_t>();
+        out.answer = keepers->at("answer").at("reaction").get<std::string>();
+        out.answerTicks = keepers->at("answer").at("ticks").get<int>();
+        for (const auto& group : keepers->at("says")) {
+            for (const auto& picture : group.at("pictures")) {
+                for (const auto& [said, line] : group.at("lines").items()) {
+                    out.keeperSays[picture.get<int>()][said] = line.get<int>();
+                }
+            }
+        }
+    } catch (const std::exception&) {
+        return makeError("goingIn, doors by house, rich, answer and says are required", where + ".keepers");
+    }
     const auto sets = steps->find("tileSets");
     if (sets == steps->end() || !sets->is_array()) {
         return makeError("a list of [tile set, sound] is required", where + ".steps.tileSets");
@@ -244,6 +265,15 @@ std::uint32_t keeperLine(const SoundRules& rules, int picture, int line) {
     return voice == 0 ? 0
                       : rules.voiceLines + (100U * static_cast<std::uint32_t>(voice)) +
                             static_cast<std::uint32_t>(line);
+}
+
+std::uint32_t keeperSays(const SoundRules& rules, int picture, std::string_view said) {
+    const auto lines = rules.keeperSays.find(picture);
+    if (lines == rules.keeperSays.end()) {
+        return 0;
+    }
+    const auto line = lines->second.find(said);
+    return line != lines->second.end() ? keeperLine(rules, picture, line->second) : 0;
 }
 
 std::uint32_t namedSound(const SoundRules& rules, std::string_view name) {

@@ -451,17 +451,16 @@ void InGame::placeParty(Vec3 position, float yaw) {
     placeCamera();
 }
 
-core::Result<std::unique_ptr<InGame>>
-InGame::start(const assets::AssetCatalog& catalog, const game::MapSource& maps,
-              const rules::Movement& movement, const rules::Travel& travel, const rules::Clock& clock,
-              const rules::NewGame& newGame, rules::Journeys journeys, rules::HousePictures housePictures,
-              rules::CharacterRules characters, const rules::PartyCreationRules& creation, Opening opening,
-              rules::TradeRules trade, rules::ShopRules shops) {
-    std::unique_ptr<InGame> game(new InGame(catalog, maps, movement, travel, clock));
-    game->m_journeys = std::move(journeys);
-    game->m_characterRules = std::move(characters);
-    game->m_trade = std::move(trade);
-    game->m_shops = std::move(shops);
+core::Result<std::unique_ptr<InGame>> InGame::start(const assets::AssetCatalog& catalog,
+                                                    const game::MapSource& maps, const rules::Ruleset& rules,
+                                                    const rules::NewGame& newGame, Opening opening) {
+    const auto& travel = rules.travel;
+    const auto& creation = rules.creation;
+    std::unique_ptr<InGame> game(new InGame(catalog, maps, rules.movement, travel, rules.clock));
+    game->m_journeys = rules.journeys;
+    game->m_characterRules = rules.characters;
+    game->m_trade = rules.trade;
+    game->m_shops = rules.shops;
     game->m_shopView = std::make_unique<ShopView>(catalog);
     game->m_infoPopup = InfoPopup::open(catalog);
     game->m_panelGlow = PanelGlow::open(catalog);
@@ -501,7 +500,7 @@ InGame::start(const assets::AssetCatalog& catalog, const game::MapSource& maps,
     }
     game->m_book = BookWindow::open(catalog);
     game->m_loadWindow = LoadWindow::open(catalog);
-    game->m_housePictures = std::move(housePictures);
+    game->m_housePictures = rules.housePictures;
     auto canvas = render::Canvas::create();
     if (!canvas) {
         return canvas.error();
@@ -649,6 +648,14 @@ InGame::start(const assets::AssetCatalog& catalog, const game::MapSource& maps,
     game->m_world.setItemKinds(game->m_shops.itemKinds);
     game->m_world.setHealer(
         [raw = game.get()](rules::Character& character) { raw->healCharacter(character); });
+    // A guild's keeper meets one not of it otherwise; where no journey leaves
+    // today they say nothing (read from the exe).
+    game->m_world.setKeeperMeets([raw = game.get()]() -> std::string_view {
+        if (raw->inGuild() && !raw->guildMember()) {
+            return "stranger";
+        }
+        return raw->offersJourneys() && !raw->journeyToday() ? "" : "greeting";
+    });
     game->m_world.setWalkDays([raw = game.get()](int days) {
         return rules::journeyDays(raw->m_hirelings, rules::JourneyKind::Walk, days,
                                   raw->hirelingProfessions());
@@ -725,6 +732,11 @@ InGame::start(const assets::AssetCatalog& catalog, const game::MapSource& maps,
             core::logger("app")->warn("{}: {}", layout.error().context, layout.error().message);
         }
     }
+    // The monsters of a map come by the rules as it is entered; those of a
+    // save's map (Given) stand there already.
+    if (opening != Opening::Given) {
+        game->setRules(rules);
+    }
     if (opening == Opening::Fresh) {
         game->m_startMap = newGame.map;
         return game;
@@ -734,6 +746,9 @@ InGame::start(const assets::AssetCatalog& catalog, const game::MapSource& maps,
     }
     if (auto shown = game->showMap(); !shown) {
         return shown.error();
+    }
+    if (opening == Opening::Given) {
+        game->setRules(rules);
     }
     return game;
 }
@@ -847,6 +862,35 @@ core::Result<void> InGame::changeMap(float seconds) {
 
 bool InGame::changingMap() const noexcept {
     return m_startMap.empty() && (m_viewLoad != nullptr || m_nextView != nullptr);
+}
+
+void InGame::setRules(const rules::Ruleset& rules) {
+    setExploration(rules.exploration);
+    setEntrances(rules.entrances);
+    setArtifacts(rules.artifacts);
+    setTemples(rules.temples);
+    setRest(rules.rest);
+    setPotions(rules.potions);
+    setHarm(rules.harm);
+    setTreasureGold(rules.treasureGold);
+    setChests(rules.chests);
+    setAppraisal(rules.appraisal);
+    setQuickReference(rules.quickReference);
+    setMonsterCard(rules.monsterCard);
+    setHitMarks(rules.hitMarks);
+    setObjectRules(rules.objects);
+    setTavern(rules.tavern);
+    setHirelings(rules.hirelings);
+    setStreet(rules.street);
+    setSpawn(rules.spawn, rules.monsterRecord);
+    setMonsterActs(rules.monsterActs);
+    setMonsterBlows(rules.monsterBlows);
+    setTurns(rules.turns);
+    setCombat(rules.combat);
+    setCasting(rules.casting);
+    setPortraits(rules.portraits);
+    setNoteTabs(rules.notes);
+    setDecorationContents(rules.decorationContents);
 }
 
 void InGame::setParty(game::Party party) {
@@ -5094,6 +5138,7 @@ void InGame::templeService(Choice::Service service) {
     if (party.gold < price) {
         m_message = std::string(m_maps->text().at(kNoGoldText));
         m_messageSeconds = kTalkSeconds;
+        m_world.sayKeeper("noGold");
         return;
     }
     party.gold -= price;
@@ -5117,14 +5162,17 @@ void InGame::bankService(Choice::Service service) {
         m_choice = 0;
         return;
     }
-    // No amount moves nothing; more than there is moves all of it (read from
-    // the exe; the banker's voice then is to come with the sounds, M9). The
-    // selected character reacts to a deposit.
+    // No amount moves nothing; more than there is moves all of it, the banker
+    // saying so (read from the exe). The selected character reacts to a
+    // deposit.
     auto& party = m_world.roster();
     const auto amount = rules::bankAmount(m_bankTyped);
     if (amount != 0) {
         const rules::BankBalance balance{.gold = party.gold, .bank = party.bankGold};
         const bool deposit = m_bankQuestion == Choice::Service::Deposit;
+        if (std::cmp_greater(amount, deposit ? party.gold : party.bankGold)) {
+            m_world.sayKeeper("noGold");
+        }
         const auto after = deposit ? rules::deposit(balance, amount) : rules::withdraw(balance, amount);
         party.gold = after.gold;
         party.bankGold = after.bank;
@@ -5174,10 +5222,12 @@ void InGame::tavernService(Choice::Service service) {
     if (party.gold < price) {
         m_message = std::string(m_maps->text().at(kNoGoldText));
         m_messageSeconds = kTalkSeconds;
+        m_world.sayKeeper("noGold");
         return;
     }
     party.gold -= price;
     if (service == Choice::Service::Room) {
+        m_world.sayKeeper("room");
         // Rest & Heal without food until an hour after dawn, in the rest
         // window (read from the exe); over the tavern, which the party
         // leaves when the window closes (the user's choice: the exe sends
@@ -5192,6 +5242,7 @@ void InGame::tavernService(Choice::Service service) {
     }
     if (service == Choice::Service::Food) {
         party.food = rules::foodDays(house->multiplier);
+        m_world.sayKeeper("food");
         return;
     }
     if (service == Choice::Service::Tip) {
@@ -5219,6 +5270,7 @@ void InGame::tavernService(Choice::Service service) {
         }
         return;
     }
+    m_world.sayKeeper("drink");
     // A drink: the barkeep will take a tip here from now on (read from the exe).
     if (tavern) {
         rules::setBit(party.tavernDrinks, *tavern);
@@ -5248,6 +5300,17 @@ int InGame::journeyPrice() const {
 bool InGame::offersJourneys() const {
     const auto* house = m_world.house();
     return house != nullptr && !m_journeys.from(house->number).empty();
+}
+
+bool InGame::leaves(const rules::Journey& journey) const {
+    return m_catalog->mapStats().nameOf(journey.map) && journey.runsOn(m_world.clock().date().weekday) &&
+           (journey.questBit == 0 || m_world.hasQuestBit(journey.questBit));
+}
+
+bool InGame::journeyToday() const {
+    const auto* house = m_world.house();
+    return house != nullptr && std::ranges::any_of(m_journeys.from(house->number),
+                                                   [this](const auto* journey) { return leaves(*journey); });
 }
 
 std::vector<InGame::Person> InGame::persons() const {
@@ -5506,12 +5569,10 @@ std::vector<InGame::Choice> InGame::choices() const {
         return list;
     }
     if (people[person].npc == nullptr) {
-        const int today = m_world.clock().date().weekday;
         // Those that leave today, once their quest bit is set.
         for (const auto* journey : m_journeys.from(house->number)) {
             const auto name = m_catalog->mapStats().nameOf(journey->map);
-            if (name && journey->runsOn(today) &&
-                (journey->questBit == 0 || m_world.hasQuestBit(journey->questBit))) {
+            if (name && leaves(*journey)) {
                 list.push_back(
                     {.label = ui::filledPattern(m_maps->text().at(kJourneyText),
                                                 {std::to_string(journeyDays(*journey)), std::string(*name)}),
@@ -5674,17 +5735,22 @@ std::string InGame::trainingText() const {
 void InGame::trainSelected() {
     const auto offer = trainingOffer();
     if (offer.kind != rules::TrainingOffer::Kind::Train) {
+        if (offer.kind == rules::TrainingOffer::Kind::NeedExperience) {
+            m_world.sayKeeper("notReady");
+        }
         return;
     }
     auto& party = m_world.roster();
     if (party.gold < offer.cost) {
         m_message = std::string(m_maps->text().at(kNoGoldText));
         m_messageSeconds = kTalkSeconds;
+        m_world.sayKeeper("noGold");
         return;
     }
     party.gold -= offer.cost;
     auto& character = party.characters[m_world.selected()];
     rules::train(m_trade, character);
+    m_world.sayKeeper("served");
     reactSelected(rules::reactionNamed(m_portraits, "train"));
     // Measured: a character trained has full hit and spell points.
     const auto effects = rules::collectEffects(m_characterRules, m_maps->items(), character,
@@ -6790,6 +6856,7 @@ void InGame::learnLesson(const std::string& key) {
     if (party.gold < price) {
         m_message = std::string(m_maps->text().at(kNoGoldText));
         m_messageSeconds = kTalkSeconds;
+        m_world.sayKeeper("noGold");
         return;
     }
     party.gold -= price;
@@ -6799,6 +6866,7 @@ void InGame::learnLesson(const std::string& key) {
     }
     character.skills[at] = {.level = 1, .mastery = rules::Mastery::Basic};
     reactSelected(rules::reactionNamed(m_portraits, "skillBought"));
+    m_world.sayKeeper("served");
 }
 
 std::string InGame::itemName(const rules::CharacterItem& item) const {
@@ -7144,6 +7212,7 @@ void InGame::shopAll() {
     if (!rules::paysForAll(all, total, m_world.gold())) {
         m_message = std::string(m_maps->text().at(kNoGoldText));
         m_messageSeconds = kTalkSeconds;
+        m_world.sayKeeper("noGold");
         return;
     }
     int done = 0;
@@ -7248,8 +7317,10 @@ void InGame::pick(const Choice& choice) {
         if (party.gold < price) {
             m_message = std::string(m_maps->text().at(kNoGoldText));
             m_messageSeconds = kTalkSeconds;
+            m_world.sayKeeper("noGold");
         } else {
             party.gold -= price;
+            m_world.sayKeeper("served");
             m_journey = choice;
         }
     } else if (choice.person != Choice::kNobody) {

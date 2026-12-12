@@ -359,6 +359,9 @@ public:
                 if (move->entrance != 0 && m_world->m_maps->houses().find(move->entrance) != nullptr) {
                     asked.house = move->entrance;
                     m_world->m_entrance = std::move(asked);
+                    if (m_world->m_soundRules) {
+                        m_world->sayKeeper(move->entrance, m_world->m_soundRules->greeting);
+                    }
                 } else {
                     m_world->m_leaving = std::move(asked);
                 }
@@ -749,11 +752,14 @@ private:
         }
         if (house->openAt(m_world->m_clock.hour())) {
             m_world->sound("enterHouse");
-            if (m_world->m_soundRules) {
-                m_world->sound(rules::keeperLine(*m_world->m_soundRules, house->picture,
-                                                 m_world->m_soundRules->greeting));
-            }
             m_world->enterHouse(number);
+            constexpr std::string_view kGreeting = "greeting";
+            const auto meets = m_world->m_keeperMeets ? m_world->m_keeperMeets() : kGreeting;
+            if (meets != kGreeting) {
+                m_world->sayKeeper(meets);
+            } else if (m_world->m_soundRules) {
+                m_world->sayKeeper(number, m_world->m_soundRules->greeting);
+            }
         } else if (house->opens && house->closes) {
             m_world->m_reactions.emplace_back(m_world->m_selected, "closed");
             m_world->m_messages.push_back(
@@ -4029,6 +4035,7 @@ World::Bought World::buy(const rules::ShopRules& shops, Stock stock, std::size_t
         return Bought::NoItem;
     }
     if (m_party.gold < price) {
+        sayKeeper("noGold");
         return Bought::NoGold;
     }
     const auto item = found->second[index];
@@ -4041,6 +4048,7 @@ World::Bought World::buy(const rules::ShopRules& shops, Stock stock, std::size_t
     m_party.gold -= price;
     // Its place stays empty, the others where they are (measured).
     found->second[index] = {};
+    m_dealt = true;
     return Bought::Done;
 }
 
@@ -4052,6 +4060,7 @@ bool World::sell(std::size_t cell, std::int64_t price) {
         return false;
     }
     m_party.gold += price;
+    m_dealt = true;
     return true;
 }
 
@@ -4083,9 +4092,11 @@ World::Identified World::identify(std::size_t cell, std::int64_t price) {
         return Identified::Known;
     }
     if (m_party.gold < price) {
+        sayKeeper("noGold");
         return Identified::NoGold;
     }
     m_party.gold -= price;
+    m_dealt = true;
     item->flags |= rules::kIdentified;
     return Identified::Done;
 }
@@ -4099,9 +4110,11 @@ World::Repaired World::repair(std::size_t cell, std::int64_t price) {
         return Repaired::Whole;
     }
     if (m_party.gold < price) {
+        sayKeeper("noGold");
         return Repaired::NoGold;
     }
     m_party.gold -= price;
+    m_dealt = true;
     item->flags &= ~rules::kBroken;
     return Repaired::Done;
 }
@@ -4992,6 +5005,61 @@ void World::soundMonsters() {
     }
 }
 
+void World::sayKeeper(std::uint32_t number, int line) {
+    const auto* house = m_maps->houses().find(number);
+    if (m_soundRules && house != nullptr && line != 0) {
+        sound(rules::keeperLine(*m_soundRules, house->picture, line));
+    }
+}
+
+void World::sayKeeper(std::string_view said) {
+    const auto* house = m_house ? m_maps->houses().find(*m_house) : nullptr;
+    if (m_soundRules && house != nullptr) {
+        sound(rules::keeperSays(*m_soundRules, house->picture, said));
+    }
+}
+
+void World::sayGoodbye() {
+    if (!m_house || !m_soundRules) {
+        return;
+    }
+    if (m_dealt) {
+        sayKeeper("leftDealt");
+        return;
+    }
+    sayKeeper("left");
+    const auto* house = m_maps->houses().find(*m_house);
+    if (house == nullptr || m_party.gold <= m_soundRules->rich ||
+        rules::keeperSays(*m_soundRules, house->picture, "leftRich") == 0) {
+        return;
+    }
+    sayKeeper("leftRich");
+    if (m_answerIn <= 0.0f) {
+        constexpr float kTicksPerSecond = 128.0f;
+        m_answerIn = static_cast<float>(m_soundRules->answerTicks) / kTicksPerSecond;
+    }
+}
+
+void World::answerKeeper(float seconds) {
+    if (m_answerIn <= 0.0f) {
+        return;
+    }
+    m_answerIn -= seconds;
+    if (m_answerIn > 0.0f || !m_soundRules) {
+        return;
+    }
+    m_answerIn = 0.0f;
+    std::vector<std::size_t> able;
+    for (std::size_t i = 0; i < m_party.characters.size(); ++i) {
+        if (!m_turnJoin || m_turnJoin(m_party.characters[i])) {
+            able.push_back(i);
+        }
+    }
+    if (!able.empty()) {
+        m_reactions.emplace_back(able[roll(able.size())], m_soundRules->answer);
+    }
+}
+
 void World::sound(std::string_view name) {
     if (m_soundRules) {
         sound(rules::namedSound(*m_soundRules, name));
@@ -5076,6 +5144,11 @@ Result<void> World::goThrough() {
     } else if (atEntrance()) {
         passage = std::exchange(m_entrance, std::nullopt);
         m_house.reset();
+        if (m_soundRules) {
+            const auto door = m_soundRules->entranceLines.find(passage->house);
+            const bool other = door != m_soundRules->entranceLines.end() && hasQuestBit(door->second.quest);
+            sayKeeper(passage->house, other ? door->second.goingIn : m_soundRules->goingIn);
+        }
     }
     if (!passage) {
         return {};
@@ -5448,6 +5521,7 @@ std::array<std::uint32_t, 3> World::topicsOf(const data::Npc& npc) const {
 
 void World::enterHouse(std::uint32_t number) {
     m_house = number;
+    m_dealt = false;
     m_visited.insert(number);
     pickNews(number);
     const auto same = [this](const std::string& map) {
@@ -5602,7 +5676,15 @@ Result<bool> World::crossEdge() {
 
 void World::leaveHouse() noexcept {
     if (m_house) {
+        sayGoodbye();
         sound("leaveHouse");
+    }
+    // The guard's word to a party that turns back.
+    if (m_entrance && m_soundRules) {
+        if (const auto door = m_soundRules->entranceLines.find(m_entrance->house);
+            door != m_soundRules->entranceLines.end()) {
+            sayKeeper(m_entrance->house, door->second.turnedBack);
+        }
     }
     // Not going on: back at the edge.
     if (m_leaving && m_walkDays) {
@@ -5725,6 +5807,7 @@ Result<StepResult> World::step(const MotionInput& input, const rules::Movement& 
     if (paused()) {
         return result;
     }
+    answerKeeper(seconds);
     // In the turn-based mode the clock stands but for each round over, and
     // the party does not walk (read from the exe).
     if (!m_turns) {

@@ -348,38 +348,10 @@ int run(int argc, char** argv) {
     }
     // The game with its rules: a party to make (a new game) or one to be given.
     const auto start = [&](InGame::Opening opening, const rules::NewGame& newGame) {
-        auto made = InGame::start(catalog.value(), maps.value(), rules.movement, rules.travel, rules.clock,
-                                  newGame, rules.journeys, rules.housePictures, rules.characters,
-                                  rules.creation, opening, rules.trade, rules.shops);
+        auto made = InGame::start(catalog.value(), maps.value(), rules, newGame, opening);
         if (made) {
             auto& game = *made.value();
-            game.setExploration(rules.exploration);
-            game.setEntrances(rules.entrances);
-            game.setArtifacts(rules.artifacts);
-            game.setTemples(rules.temples);
-            game.setRest(rules.rest);
-            game.setPotions(rules.potions);
-            game.setHarm(rules.harm);
-            game.setTreasureGold(rules.treasureGold);
-            game.setChests(rules.chests);
-            game.setAppraisal(rules.appraisal);
-            game.setQuickReference(rules.quickReference);
-            game.setMonsterCard(rules.monsterCard);
-            game.setHitMarks(rules.hitMarks);
-            game.setObjectRules(rules.objects);
-            game.setTavern(rules.tavern);
-            game.setHirelings(rules.hirelings);
-            game.setStreet(rules.street);
-            game.setSpawn(rules.spawn, rules.monsterRecord);
-            game.setMonsterActs(rules.monsterActs);
-            game.setMonsterBlows(rules.monsterBlows);
-            game.setTurns(rules.turns);
             game.setSounds(sounds ? &*sounds : nullptr, mixer.get(), rules.sounds);
-            game.setCombat(rules.combat);
-            game.setCasting(rules.casting);
-            game.setPortraits(rules.portraits);
-            game.setNoteTabs(rules.notes);
-            game.setDecorationContents(rules.decorationContents);
             game.setSaves(savesDir);
         }
         return made;

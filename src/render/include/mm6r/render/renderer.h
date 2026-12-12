@@ -16,6 +16,9 @@ namespace mm6r::render {
 class Renderer {
 public:
     static core::Result<std::unique_ptr<Renderer>> create(const platform::Window& window);
+    // One without a window that draws nothing (bgfx's Noop), for tests of
+    // what needs a Renderer.
+    static core::Result<std::unique_ptr<Renderer>> createWithoutWindow(IVec2 size);
     ~Renderer();
 
     Renderer(const Renderer&) = delete;
@@ -58,6 +61,7 @@ public:
     [[nodiscard]] static std::string_view backendName();
 
 private:
+    static core::Result<std::unique_ptr<Renderer>> prepared(IVec2 size);
     explicit Renderer(IVec2 size) : m_gameSize(size), m_size(size) {}
 
     IVec2 m_gameOrigin{0};

@@ -3588,6 +3588,95 @@ Vec3 placeOf(const mm6r::data::DlvMonster& monster) {
 
 } // namespace
 
+TEST_CASE("game: the guard of a castle's door greets, lets in and, at Ironfist, sees off, as the exe" *
+          doctest::skip(!mm6r::test::hasData())) {
+    const auto maps = mm6r::game::LodMapSource::open(*mm6r::test::dataPath());
+    REQUIRE(maps.ok());
+    World world(maps.value(), kTravel);
+    world.setSounds(mm6Ruleset().sounds);
+    REQUIRE(world.enter("outd3.odm", {.position = {-1000.0f, 2000.0f, 0.0f}, .yaw = 0.0f}).ok());
+    const auto heard = [&world](std::uint32_t id) {
+        return std::ranges::any_of(world.takeSounds(), [id](const auto& sound) { return sound.id == id; });
+    };
+    world.runEvent(43);
+    REQUIRE(world.atEntrance());
+    CHECK(heard(30901));
+    world.leaveHouse();
+    CHECK(heard(30903));
+    world.runEvent(43);
+    (void)world.takeSounds();
+    REQUIRE(world.goThrough().ok());
+    CHECK(heard(30902));
+    // Out of the throne room no guard speaks.
+    world.leaveHouse();
+    CHECK_FALSE(heard(30903));
+    // Another word lets it in on the prince's quest, the prince with it (the
+    // door's event asks only then).
+    world.setQuestBits({90, 95});
+    REQUIRE(world.hire({.name = "The prince", .npc = 13}));
+    world.runEvent(43);
+    REQUIRE(world.atEntrance());
+    (void)world.takeSounds();
+    REQUIRE(world.goThrough().ok());
+    CHECK(heard(30903));
+}
+
+TEST_CASE("game: a shop's keeper sees off who bought and who did not, and the party answers, as the exe" *
+          doctest::skip(!mm6r::test::hasData())) {
+    const auto maps = mm6r::game::LodMapSource::open(*mm6r::test::dataPath());
+    REQUIRE(maps.ok());
+    World world(maps.value(), kTravel);
+    const auto& sounds = mm6Ruleset().sounds;
+    world.setSounds(sounds);
+    REQUIRE(world.enter("outd3.odm", {}).ok());
+    constexpr std::uint16_t kEvent = 2; // the door of its weapon shop
+    world.clock().setTicks(std::uint64_t{12 * 60} * mm6r::game::GameClock::kTicksPerMinute); // noon
+    const auto* smith = maps.value().houses().find(3);
+    REQUIRE(smith != nullptr);
+    const auto says = [&](std::string_view said) {
+        return mm6r::rules::keeperSays(sounds, smith->picture, said);
+    };
+    REQUIRE(says("leftRich") != 0);
+    const auto heard = [&world](std::uint32_t id) {
+        return std::ranges::any_of(world.takeSounds(), [id](const auto& sound) { return sound.id == id; });
+    };
+    const auto visit = [&world] {
+        world.runEvent(kEvent);
+        REQUIRE(world.house() != nullptr);
+        REQUIRE(world.house()->number == 3);
+        (void)world.takeSounds();
+    };
+    const auto answered = [&world](float seconds) {
+        bool found = false;
+        for (float t = 0.0f; t < seconds; t += 0.1f) {
+            REQUIRE(world.step({}, kMovement, 0.1f).ok());
+            for (const auto& [character, name] : world.takeReactions()) {
+                found = found || name == "snubbed";
+            }
+        }
+        return found;
+    };
+    world.roster().gold = 100;
+    visit();
+    world.leaveHouse();
+    CHECK_FALSE(heard(says("leftRich")));
+    CHECK_FALSE(answered(5.0f));
+    world.roster().gold = 10001;
+    visit();
+    world.leaveHouse();
+    CHECK(heard(says("leftRich")));
+    CHECK_FALSE(answered(2.5f));
+    CHECK(answered(1.0f));
+    // Something sold: thanked, and nothing to answer.
+    world.roster().characters[0].items = {{.number = 1}};
+    world.roster().characters[0].inventory[0] = 1;
+    visit();
+    REQUIRE(world.sell(0, 5));
+    world.leaveHouse();
+    CHECK(heard(says("leftDealt")));
+    CHECK_FALSE(answered(5.0f));
+}
+
 TEST_CASE("World lets a monster near the party wander about its place") {
     WanderingWorld w({1000, 0, 0}, 0);
     const Vec3 start = placeOf(w.world.monsters()[0]);

@@ -74,6 +74,10 @@ TEST_CASE("parseSoundRules reads how far the sounds of mm6.json are heard") {
     CHECK(mm6r::rules::keeperLine(parsed.value(), 1, 1) == 33401);
     CHECK(mm6r::rules::keeperLine(parsed.value(), 16, 1) == 0);
     CHECK(mm6r::rules::keeperLine(parsed.value(), 500, 1) == 0);
+    CHECK(mm6r::rules::keeperSays(parsed.value(), 1, "leftRich") == 33403);
+    CHECK(mm6r::rules::keeperSays(parsed.value(), 1, "leftDealt") == 33404);
+    CHECK(mm6r::rules::keeperSays(parsed.value(), 1, "served") == 0);
+    CHECK(mm6r::rules::keeperSays(parsed.value(), 500, "noGold") == 0);
     CHECK(mm6r::rules::namedSound(parsed.value(), "chest") == 208);
     CHECK(mm6r::rules::namedSound(parsed.value(), "nothing") == 0);
     REQUIRE(parsed.value().doors.size() == 68);

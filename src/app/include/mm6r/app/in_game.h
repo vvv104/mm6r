@@ -50,6 +50,7 @@
 #include "mm6r/rules/potions.h"
 #include "mm6r/rules/quick_reference.h"
 #include "mm6r/rules/rest.h"
+#include "mm6r/rules/ruleset.h"
 #include "mm6r/rules/shop.h"
 #include "mm6r/rules/sounds.h"
 #include "mm6r/rules/spells.h"
@@ -92,13 +93,13 @@ public:
     // the loading screen (ui/loading.json).
     enum class Opening : std::uint8_t { Given, Create, Fresh };
 
-    static core::Result<std::unique_ptr<InGame>>
-    start(const assets::AssetCatalog& catalog, const game::MapSource& maps, const rules::Movement& movement,
-          const rules::Travel& travel, const rules::Clock& clock, const rules::NewGame& newGame,
-          rules::Journeys journeys = {}, rules::HousePictures housePictures = {},
-          rules::CharacterRules characters = {}, const rules::PartyCreationRules& creation = {},
-          Opening opening = Opening::Given, rules::TradeRules trade = {}, rules::ShopRules shops = {});
+    static core::Result<std::unique_ptr<InGame>> start(const assets::AssetCatalog& catalog,
+                                                       const game::MapSource& maps,
+                                                       const rules::Ruleset& rules,
+                                                       const rules::NewGame& newGame, Opening opening);
 
+    // What `rules` say of all the parts below; the sounds apart (setSounds).
+    void setRules(const rules::Ruleset& rules);
     // Gives the party its characters, gold and food (an original save's, 08).
     void setParty(game::Party party);
     // What the party sees of the outdoor maps (rules/exploration.h), and
@@ -281,6 +282,8 @@ public:
     void setDisplayScale(float scale) { m_displayScale = scale; }
 
 private:
+    friend struct InGameCheck; // of the tests: casts as a key or a click does
+
     InGame(const assets::AssetCatalog& catalog, const game::MapSource& maps, const rules::Movement& movement,
            const rules::Travel& travel, const rules::Clock& clock);
 
@@ -451,6 +454,9 @@ private:
                                                    rules::SkillLevel skill) const;
     // Whether the house the party is in is a stable or boat with routes.
     [[nodiscard]] bool offersJourneys() const;
+    // Whether `journey` goes today, its quest bit set; any from this house.
+    [[nodiscard]] bool leaves(const rules::Journey& journey) const;
+    [[nodiscard]] bool journeyToday() const;
 
     // Someone in the house the party is in: its proprietor (2DEvents.txt),
     // who offers what the house does, or one of the people of NPCdata.txt.

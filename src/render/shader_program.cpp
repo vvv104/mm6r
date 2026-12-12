@@ -34,7 +34,8 @@ bgfx::ShaderHandle loadShader(const shaders::Blob* table, const char* profile) {
 
 core::Result<bgfx::ProgramHandle> loadProgram(const shaders::Blob* vertex, const shaders::Blob* fragment) {
     const bgfx::RendererType::Enum backend = bgfx::getRendererType();
-    const char* profile = shaderProfile(backend);
+    // Noop draws nothing, but reads a shader's header: any will do.
+    const char* profile = backend == bgfx::RendererType::Noop ? vertex->profile : shaderProfile(backend);
     if (profile == nullptr) {
         return core::makeError("no shaders for this graphics API", bgfx::getRendererName(backend));
     }
