@@ -19,10 +19,11 @@ namespace mm6r::game {
 // one nearer than rules.attackReach goes at it, a shooting one within
 // rules.closeReach circling it (`leftward` its side), each a step of
 // turns.moveStep ticks; the others wander as in real time (`toStart`,
-// `radius`, `speed` as wander's). Its fleeing comes with fleeing.
-std::optional<int> moveInTurns(MonsterAct& act, const Foe& foe, bool hostile, bool shoots, bool leftward,
-                               Vec2 toStart, float radius, float speed, const rules::TurnRules& turns,
-                               const rules::MonsterActRules& rules, const rules::Random& random);
+// `radius`, `speed` as wander's). One that `flees` runs from the party (flee).
+std::optional<int> moveInTurns(MonsterAct& act, const Foe& foe, bool hostile, bool flees, bool shoots,
+                               bool leftward, Vec2 toStart, float radius, float speed,
+                               const rules::TurnRules& turns, const rules::MonsterActRules& rules,
+                               const rules::Random& random);
 
 // While the monsters move, one walking at the party (pursuing, or
 // wandering) that has come within rules.meleeReach stops and stands facing

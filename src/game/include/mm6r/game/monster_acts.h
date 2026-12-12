@@ -147,6 +147,14 @@ struct Foe {
     bool seen = true;
 };
 
+// Whether a hostile monster of `kind` left `hitPoints` runs for its wounds
+// (read from the exe; rules.fleeWounded), and begins to run from the party
+// (rules.fleeTurn): the way it turns.
+[[nodiscard]] bool fleesWounded(const data::MonsterKind& kind, int hitPoints,
+                                const rules::MonsterActRules& rules);
+int flee(MonsterAct& act, const Foe& foe, float speed, const rules::MonsterActRules& rules,
+         const rules::Random& random);
+
 // A hostile monster's means: its speed and recovery (MONSTERS.TXT), whether
 // the chosen attack is shot or cast, the length of its attack pose in
 // ticks, and which way it circles the party (the exe: by its number).

@@ -195,9 +195,8 @@ Result<MonsterActRules> parseMonsterActs(std::string_view json, std::string_view
         const auto slots = spells->find("slots");
         const auto undead = spells->find("undead");
         if (!spells->is_object() || slots == spells->end() || !slots->is_object() ||
-            undead == spells->end() || !undead->is_array() || !spells->contains("fearReach") ||
-            !spells->contains("fearFlee")) {
-            return makeError("spells with slots, fearReach, fearFlee and undead are required", where);
+            undead == spells->end() || !undead->is_array()) {
+            return makeError("spells with slots and undead are required", where);
         }
         for (const auto& [name, slot] : slots->items()) {
             if (!slot.is_number_unsigned() || slot.get<std::size_t>() >= 9) {
@@ -211,8 +210,19 @@ Result<MonsterActRules> parseMonsterActs(std::string_view json, std::string_view
             }
             out.undead.push_back(kind.get<int>());
         }
-        out.fearReach = (*spells)["fearReach"].get<float>();
-        out.fearFlee = (*spells)["fearFlee"].get<std::int32_t>();
+    }
+    if (const auto flee = entry->find("flee"); flee != entry->end()) {
+        try {
+            for (const auto& [mind, share] : flee->at("wounded").items()) {
+                out.fleeWounded.emplace(mind, share.get<float>());
+            }
+            out.fleeReach = flee->at("reach").get<float>();
+            out.fleeMost = flee->at("most").get<std::int32_t>();
+            out.fleeTurn = flee->at("turn").get<int>();
+            out.fleeTurnSpread = flee->at("turnSpread").get<int>();
+        } catch (const std::exception&) {
+            return makeError("flee with wounded, reach, most, turn and turnSpread is required", where);
+        }
     }
     if (const auto missiles = entry->find("missiles"); missiles != entry->end()) {
         auto read = parseMissiles(*missiles);

@@ -3906,6 +3906,52 @@ World::Blow strikeUntilHit(WanderingWorld& w, int damage) {
 
 } // namespace
 
+TEST_CASE("World lets a hostile monster run for its wounds by its mind until it is struck, as the exe") {
+    // 10 hit points, of the mind Normal: it runs below a fifth of them, one
+    // at peace as the blow angers it.
+    struct Case {
+        int hostility;
+        int harm;
+        bool flees;
+    };
+    const auto fleeing = [](const WanderingWorld& w) {
+        return w.world.monsterActs()[0].state == mm6r::game::MonsterState::Fleeing;
+    };
+    for (const auto& one : {Case{4, 7, false}, Case{4, 8, false}, Case{4, 9, true}, Case{0, 9, true}}) {
+        CAPTURE(one.harm);
+        WanderingWorld w({200, 0, 0}, one.hostility);
+        REQUIRE(strikeUntilHit(w, one.harm).damage == one.harm);
+        const auto runs = [&] {
+            for (int i = 0; i < 6 * 128; ++i) {
+                REQUIRE(w.world.step({}, kMovement, 1.0f / 128.0f).ok());
+                if (fleeing(w)) {
+                    return true;
+                }
+            }
+            return false;
+        };
+        REQUIRE(runs() == one.flees);
+        if (!one.flees) {
+            continue;
+        }
+        CHECK_FALSE(w.world.monsters()[0].cornered);
+        // Struck as it runs, it turns to fight and runs no more.
+        (void)strikeUntilHit(w, 0);
+        CHECK(w.world.monsters()[0].cornered);
+        while (fleeing(w)) { // the run under way ends
+            REQUIRE(w.world.step({}, kMovement, 1.0f / 128.0f).ok());
+        }
+        CHECK_FALSE(runs());
+    }
+    // Left alone, it gets away.
+    WanderingWorld w({200, 0, 0}, 4);
+    REQUIRE(strikeUntilHit(w, 9).damage == 9);
+    for (int i = 0; i < 20 * 128; ++i) {
+        REQUIRE(w.world.step({}, kMovement, 1.0f / 128.0f).ok());
+    }
+    CHECK(glm::length(placeOf(w.world.monsters()[0])) > 1000.0f);
+}
+
 TEST_CASE("World: a weapon's powers harm less the resistance to them, and drain, of the killed too") {
     const auto& rules = mm6Ruleset();
     const auto strike = [&rules](WanderingWorld& w, int damage,

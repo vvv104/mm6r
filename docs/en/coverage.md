@@ -200,7 +200,7 @@ month and the shrine. Today a party can use the shrines once per game. **Source:
 
 ### 3.11 Smaller items
 
-Monster fleeing by AI type and target preference; Prince Nicolai's escape on the first rest (the
+Prince Nicolai's escape on the first rest (the
 trigger is not found); the spell visual over the portraits; Armageddon's rocks; Meteor Shower
 and Starburst deflecting off monsters; the script "Add
 Hour 900" in Lair of the Wolf.
@@ -251,7 +251,7 @@ experience, water monsters, turn-based acts. Missiles and spell objects fly and 
 | Missiles and flying spells | done | — | data + exe |
 | Meteor Shower, Dispel Magic, Mass Curse cast by monsters | done | the count of the meteors, deviations M12 | exe |
 | Special attacks (column 16) | partial | no portrait animation | data + exe |
-| AI type: fleeing when hurt | missing | only Fear makes a monster flee | data + exe |
+| AI type: fleeing when hurt | done | — | data + exe |
 | Target preference (column 15) | done | what each letter matches, deviations M11 | data + exe |
 | Bosses' stat blocks | done | the map's record, `rules::kindOfRecord` | data |
 | Physically immune monsters | done | weapons do 0, their elemental extras hurt by their own resistance | own |

@@ -1515,6 +1515,10 @@ private:
     // How monster `index` sees the party.
     [[nodiscard]] Foe foeOf(std::size_t index) const;
     void moveInTurn(std::size_t index);
+    // Whether the monster is in fear of the party near it, and whether it
+    // runs from it, in fear or for its wounds (read from the exe).
+    [[nodiscard]] bool afraid(std::size_t index) const;
+    [[nodiscard]] bool flees(std::size_t index, const data::MonsterKind& kind) const;
     void actInTurn(std::size_t index);
     void endRound(std::int32_t ticks);
     // The characters' recovery and the selection as the queue has them.

@@ -51,6 +51,9 @@ struct DlvMonster {
     // 0 peaceful, 1 to 3 hostile when the party comes near, 4 hostile
     // (MONSTERS.TXT Hst; read from the exe).
     std::uint8_t hostility = 0;
+    // Struck as it fled, it never flees for its wounds again (the flag
+    // 0x20000 of +0x24; read from the exe).
+    bool cornered = false;
     std::uint16_t radius = 0;
     std::uint16_t height = 0;
     std::array<std::int16_t, 3> position{};

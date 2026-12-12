@@ -1618,18 +1618,6 @@ void World::actMonsters(const rules::Movement& movement, float seconds) {
         act.recovery = std::max(0, act.recovery - ticks);
         const Vec3 at = placeOf(monster);
         const float distance = std::max(0.0f, glm::length(party - at) - static_cast<float>(monster.radius));
-        // Afraid, it runs from the party near it (read from the exe).
-        if (spellOn(i, "fear") && glm::length(party - at) < m_actRules.fearReach) {
-            if (act.state != MonsterState::Fleeing || act.ticks >= act.length) {
-                monster.yaw = wayTo(party, at);
-                act = {.state = MonsterState::Fleeing,
-                       .ticks = 0,
-                       .length = m_actRules.fearFlee,
-                       .woken = true,
-                       .recovery = act.recovery};
-            }
-            continue;
-        }
         // Slowed, it recovers twice as long (read from the exe) and walks at
         // half its speed (its description); feebleminded, it casts nothing.
         const bool slow = spellOn(i, "slow");
@@ -1658,6 +1646,12 @@ void World::actMonsters(const rules::Movement& movement, float seconds) {
                                                         ? rules::MonsterAttack::Second
                                                         : rules::MonsterAttack::First});
             }
+        }
+        if (flees(i, *kind)) {
+            monster.yaw = static_cast<std::uint16_t>(
+                flee(act, {.offset = Vec2(party.x - at.x, party.y - at.y), .distance = distance}, speed,
+                     m_actRules, random));
+            continue;
         }
         if (monster.hostility == m_actRules.hostile && distance < m_actRules.attackReach) {
             const auto attack = chooseAttack(spellOn(i, "feeblemind") ? 0 : kind->spellPercent,
@@ -1760,6 +1754,10 @@ World::Blow World::blowAt(std::size_t index, std::size_t striker, const Strike& 
         who.conditions.at(static_cast<std::size_t>(combat.missCondition)) != 0 &&
         std::cmp_less(roll(kHundred), combat.missPercent)) {
         return blow;
+    }
+    // Struck at as it flees, it flees for its wounds no more (read from the exe).
+    if (act.state == MonsterState::Fleeing && monster.hostility == m_actRules.hostile) {
+        monster.cornered = true;
     }
     act.woken = true;
     blow.rolled = true;
@@ -5710,6 +5708,19 @@ Foe World::foeOf(std::size_t index) const {
             .seen = true};
 }
 
+bool World::afraid(std::size_t index) const {
+    return spellOn(index, "fear") &&
+           glm::length(m_body.placement.position - placeOf(monsters()[index])) < m_actRules.fleeReach;
+}
+
+bool World::flees(std::size_t index, const data::MonsterKind& kind) const {
+    const auto& monster = monsters()[index];
+    return afraid(index) ||
+           (monster.hostility == m_actRules.hostile && !monster.cornered &&
+            fleesWounded(kind, monster.hitPoints, m_actRules) &&
+            glm::length(m_body.placement.position - placeOf(monster)) < m_actRules.fleeReach);
+}
+
 void World::moveInTurn(std::size_t index) {
     auto& monster = (*monstersHere())[index];
     auto& act = m_acts[index];
@@ -5730,7 +5741,7 @@ void World::moveInTurn(std::size_t index) {
         const Vec3 at = placeOf(monster);
         const Vec2 toStart{static_cast<float>(monster.startPosition[0]) - at.x,
                            static_cast<float>(monster.startPosition[1]) - at.y};
-        way = moveInTurns(act, foe, monster.hostility == m_actRules.hostile,
+        way = moveInTurns(act, foe, monster.hostility == m_actRules.hostile, flees(index, *kind),
                           missileOf(Attack::First, *kind, monster.kind, m_actRules.missiles).has_value(),
                           (index % 2) != 0, toStart, m_actRules.wanderRadius[moveOf(kind->move)],
                           static_cast<float>(kind->speed), *m_turnRules, m_actRules, random);
@@ -5762,7 +5773,8 @@ void World::actInTurn(std::size_t index) {
                                                                   : data::MonsterPose::MeleeAttack)
                               : 0;
     }
-    const bool hostile = kind != nullptr && monster.hostility == m_actRules.hostile;
+    // In fear it strikes no one, as in real time (the spell's description).
+    const bool hostile = kind != nullptr && monster.hostility == m_actRules.hostile && !afraid(index);
     if (const auto way = actInTurns(act, foe, hostile, attack, ranged, strike, *m_turnRules, m_actRules)) {
         monster.yaw = static_cast<std::uint16_t>(*way);
     }

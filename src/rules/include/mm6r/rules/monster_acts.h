@@ -151,13 +151,21 @@ struct MonsterActRules {
     std::int32_t blindTicks = 0;
     float recoveryScale = 0.0f;
     // The spells a monster may have on it, each in its slot of the nine the
-    // exe keeps (read from the exe): what each does is the engine's. One in
-    // fear runs from the party within `fearReach` for `fearFlee` ticks; the
+    // exe keeps (read from the exe): what each does is the engine's; the
     // undead are the kinds of dmonlist.bin listed.
     std::map<std::string, std::size_t, std::less<>> spellSlots;
-    float fearReach = 0.0f;
-    std::int32_t fearFlee = 0;
     std::vector<int> undead;
+    // Who runs from the party within `fleeReach` (read from the exe): one in
+    // fear, and a hostile one left less than `fleeWounded` of its hit points
+    // by its kind of mind (MONSTERS.TXT AI Type, lower case; one not named
+    // never). It turns `fleeTurn` (of 2048 to a turn) and a roll below
+    // `fleeTurnSpread` from the way to the party, and runs as long as the
+    // way to the party would take it, at most `fleeMost` ticks.
+    std::map<std::string, float, std::less<>> fleeWounded;
+    float fleeReach = 0.0f;
+    std::int32_t fleeMost = 0;
+    int fleeTurn = 0;
+    int fleeTurnSpread = 1;
     std::int32_t faceSpread = 1;
     float shove = 0.0f;
     MissileRules missiles; // the `missiles` object; none without it

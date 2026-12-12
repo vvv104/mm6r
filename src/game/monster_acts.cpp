@@ -253,6 +253,24 @@ std::int32_t walkTime(float distance, float speed, std::int32_t most) {
 
 } // namespace
 
+bool fleesWounded(const data::MonsterKind& kind, int hitPoints, const rules::MonsterActRules& rules) {
+    std::string mind(kind.ai);
+    std::ranges::transform(mind, mind.begin(),
+                           [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    const auto share = rules.fleeWounded.find(mind);
+    return share != rules.fleeWounded.end() &&
+           static_cast<float>(hitPoints) < share->second * static_cast<float>(kind.hitPoints);
+}
+
+int flee(MonsterAct& act, const Foe& foe, float speed, const rules::MonsterActRules& rules,
+         const rules::Random& random) {
+    act.state = MonsterState::Fleeing;
+    act.ticks = 0;
+    act.length = walkTime(foe.distance, speed, rules.fleeMost);
+    act.woken = true;
+    return (wayOf(foe.offset) + rules.fleeTurn + roll(random, rules.fleeTurnSpread)) & (kTurn - 1);
+}
+
 std::optional<int> fight(MonsterAct& act, const Foe& foe, Attack attack, const Fighter& fighter,
                          const rules::MonsterActRules& rules, const rules::Random& random) {
     const int toward = wayOf(foe.offset);

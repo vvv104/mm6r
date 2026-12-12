@@ -37,11 +37,15 @@ bool fallen(const MonsterAct& act) {
 
 } // namespace
 
-std::optional<int> moveInTurns(MonsterAct& act, const Foe& foe, bool hostile, bool shoots, bool leftward,
-                               Vec2 toStart, float radius, float speed, const rules::TurnRules& turns,
-                               const rules::MonsterActRules& rules, const rules::Random& random) {
+std::optional<int> moveInTurns(MonsterAct& act, const Foe& foe, bool hostile, bool flees, bool shoots,
+                               bool leftward, Vec2 toStart, float radius, float speed,
+                               const rules::TurnRules& turns, const rules::MonsterActRules& rules,
+                               const rules::Random& random) {
     if (fallen(act)) {
         return std::nullopt;
+    }
+    if (flees) {
+        return flee(act, foe, speed, rules, random);
     }
     const int toward = wayOf(foe.offset);
     if (hostile && foe.distance < rules.meleeReach) {

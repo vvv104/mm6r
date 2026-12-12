@@ -34,6 +34,8 @@ void decodeMonster(DlvMonster& monster) {
     monster.hitPoints = fieldAt<std::int16_t>(r, 0x28);
     monster.kind = fieldAt<std::uint8_t>(r, 0x34);
     monster.hostility = fieldAt<std::uint8_t>(r, 0x3E);
+    constexpr std::uint32_t kCornered = 0x20000;
+    monster.cornered = (fieldAt<std::uint32_t>(r, 0x24) & kCornered) != 0;
     monster.radius = fieldAt<std::uint16_t>(r, 0x78);
     monster.height = fieldAt<std::uint16_t>(r, 0x7A);
     for (std::size_t i = 0; i < 3; ++i) {

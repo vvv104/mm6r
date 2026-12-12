@@ -51,6 +51,7 @@ TEST_CASE("parseMonsterActs reads how monsters act and move") {
     CHECK(r.waterKinds == std::vector<int>{58, 151});
     CHECK(r.shoreTurn == 32);
     CHECK(r.shoreFlee == 128);
+    CHECK(r.fleeWounded.empty());
     CHECK(r.hostile == 4);
     CHECK(r.anger[2] == doctest::Approx(1024.0f));
     CHECK(r.meleeReach == doctest::Approx(307.2f));
