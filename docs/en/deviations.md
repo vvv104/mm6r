@@ -107,6 +107,8 @@ not listed.
 | I10 | A weapon's elemental damage against resistance, immunity and stone | a monster has a resistance to each element (`MONSTERS.TXT`); stone is invulnerable to any attack (Turn to Stone, `Spells.txt`) | no resistance takes it off, so it hurts the immune and the stone too | the resistance to its element takes it off as any damage; the immune and the stone take none, and no flash of it is shown | **Decided: intent** (the user's decision) |
 | I11 | A monster hurt by the elemental extra alone | — | it loses the hit points, but does not flinch and the striker reacts as to a miss | flinches and is answered as any harm | **Decided: intent**: exe slip (rule 2) |
 | I12 | Force on a bow and on Thor (artifact 401) | stronger knockback (`SPCITEMS.TXT` gives Force to bows; Thor's power in `ITEMS.TXT`) | only blows hand to hand use it, for a Force on any item worn, the bow included; arrows do not, and Thor has none | each weapon's own: a blow that of the weapons in hand, an arrow the bow's; Thor has it | **Decided: intent**: exe slip (rule 2) |
+| I13 | When a spell scroll is spent | — | as soon as it is used, though the target pick is let go or the spell may not be cast there | when the spell is cast, a curse failing it included; a pick let go or a refused cast leaves it in the hand | **Decided: own** (the user's decision) |
+| I14 | The spells of the Arcane Wands of Paralyzing and of Clouds (153, 154) | Paralyze and Toxic Cloud by their names; Mod1 of `ITEMS.TXT` says spells 81 and 9 | Paralyze (86) and Toxic Cloud (90), from its own table; the other wands agree with `ITEMS.TXT` | as the exe | **Decided: exe**: the names say the same |
 
 ## 6. Characters, skills, conditions
 

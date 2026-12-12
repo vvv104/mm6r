@@ -104,9 +104,8 @@ Ranked by how much of the game each one unlocks.
      the council's approval, cannot be won.
   6. **The Seer's "lost item" topic (45):** the exe gives back lost quest items from a table of 25
      (quest bit, item) pairs.
-  7. **Weapon blows ignore monster resistances:** the Reactor is immune to everything and in the
-     original dies to blasters; in mm6r any weapon kills it. How the exe treats physical
-     resistance for weapons is still to be read.
+  7. **The Reactor** (done): immune to everything, it takes no harm from blows and arrows, whose
+     damage the physical resistance lessens, and dies to blasters, which nothing resists.
 - **Source:** exe (1, 2, 4, 5, 6, 7) and data (3: `2DEvents.txt`).
 - **Size:** medium; six small exe hooks plus the ending screens.
 
@@ -139,10 +138,9 @@ of variable 222, Flying, of the dragon towers: 120 events in 35 maps. The object
 
 ### 3.6 Using items
 
-- **Wands** (the attack casts the wand's spell, a charge is spent), **spell scrolls** (cast at
-  Master, used up), **special items** (Deck of Fate, Magic Horseshoe, Temple Gong, Chime, Flute,
-  Harp, Tanir's Bell), **blasters** in combat, and the **wizard hirelings' spells** (the Gate
-  Master's Town Portal).
+- Wands, spell scrolls and blasters are done (08).
+- **Special items** (Deck of Fate, Magic Horseshoe, Temple Gong, Chime, Flute, Harp, Tanir's Bell)
+  and the **wizard hirelings' spells** (the Gate Master's Town Portal).
 - **Source:** exe (+ `ITEMS.TXT`). **Size:** small to medium each.
 
 ### 3.7 Weapon and item powers
@@ -194,7 +192,7 @@ guild membership, lessons and shelves, all six promotions.
 | Disarm Traps | done | 08 | exe + data |
 | Perception: avoid a trap | done | 08; mastery by the description (deviations C3) | exe |
 | Perception: notice hidden treasure | missing | the exe source is not found (already an open question) | exe |
-| Blaster skill | partial | the attack by the description (deviations C5); shooting is gap 3.6 | exe |
+| Blaster skill | done | the attack by the description (deviations C5); the shot as the exe | exe |
 
 ### 4.2 Spells
 
@@ -244,7 +242,8 @@ repair, random generation, message scrolls, spellbooks, shop goods.
 | Condition immunities, Shielding, Recovery, Thievery | missing | gap 3.7 | data + exe |
 | Artifacts with on-hit or defensive powers (Mordred, Thor, Conan, Merlin, Percival, Pellinore, Valeria, Pendragon, Hades, Ares, Artemis, Aegis) | partial | statistics done, and the damage and healing of Mordred, Hades, Ares and Artemis, Thor's Force; the other powers wait for 3.7 | data + exe |
 | Hera | differs | mm6r takes −50 Personality (exe); the `ITEMS.TXT` note says Intellect (decided: exe) | exe vs data |
-| Wands, spell scrolls, special items, blasters | missing | gap 3.6 | exe |
+| Wands, spell scrolls, blasters | done | 08; deviations I13, I14 | exe |
+| Special items | missing | gap 3.6 | exe |
 | Drinking, mixing, failed mixes | missing | gap 3.5 | data + exe |
 
 ### 4.5 World: dungeons, obelisks, travel, shrines, circuses, resets
@@ -304,7 +303,7 @@ Kriegspire's Guardian and Curator, the Tomb of VARN codes, most secondary quests
 | Item | Status | What is missing / how it differs | Source |
 | --- | --- | --- | --- |
 | Endgame, Hive hooks, house exits, Archibald, stable vote, Seer topic 45 | missing | gap 3.2 | exe + data |
-| Reactor killable by any weapon | differs | gap 3.2 item 7 | exe |
+| Reactor killable by blasters alone | done | 3.2 item 7 | exe |
 | Prince Nicolai's escape on the first rest | missing | the exe's trigger of the global event is not found | exe |
 | "Add Hour 900" (Lair of the Wolf, the Pearl) | partial | ignored by mm6r; what the exe does is unknown | script + exe |
 | Snergle's axe | partial | to check whether Snergle exists only through a summon behind his door | script |

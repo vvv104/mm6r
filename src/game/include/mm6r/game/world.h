@@ -595,6 +595,8 @@ public:
         // with for a shot of band 0.
         int band = 0;
         std::optional<int> handAttack;
+        // No distance makes it harder to hit (a blaster's from Expert on).
+        bool steady = false;
     };
     // A shot of a character's (shoot, castMissile): whose, how it strikes
     // (rolled where it does) and the rules of its blow.

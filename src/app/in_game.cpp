@@ -188,6 +188,7 @@ constexpr std::size_t kPackFullText = 563;
 constexpr std::size_t kFoundGoldText = 467;
 constexpr std::size_t kFoundGoldSharedText = 466;
 constexpr std::size_t kNoSpellSkillText = 381;
+constexpr std::size_t kCannotUseText = 382; // "That player is %s"
 // GLOBAL.TXT: a cast with too few spell points, a cast failed (read from the exe).
 constexpr std::size_t kNoSpellPointsText = 586;
 // How long Select Target shows (read from the exe).
@@ -415,7 +416,7 @@ void InGame::clickBeacon(std::size_t slot) {
         return;
     }
     const auto cast = *m_beaconCast;
-    caster.spellPoints -= cast.cost;
+    spendCast(caster, cast.cost, cast.given);
     caster.recovery = std::max(caster.recovery, cast.recovery);
     if (m_beaconRecall) {
         m_recallTo =
@@ -1478,6 +1479,9 @@ bool InGame::useHeld(std::size_t character) {
         react(character, rules::reactionNamed(m_portraits, "readScroll"));
         return true;
     }
+    if (const auto cast = rules::itemCast(m_casting, *kind); cast && cast->scroll) {
+        return useScroll(character);
+    }
     const auto spell = rules::bookSpell(*kind);
     if (!spell) {
         return false;
@@ -1497,6 +1501,61 @@ bool InGame::useHeld(std::size_t character) {
     }
     m_messageSeconds = kMessageSeconds;
     return true;
+}
+
+bool InGame::useScroll(std::size_t character) {
+    // The scroll in the hand cast by `character`, with no skill nor points,
+    // though it still recover (read from the exe); not in a house or over a
+    // chest, where there is nothing to cast it at.
+    const auto& held = m_world.held();
+    const auto* kind = held ? m_maps->items().find(held->number) : nullptr;
+    const auto cast = kind != nullptr ? rules::itemCast(m_casting, *kind) : std::nullopt;
+    if (!cast || m_world.house() != nullptr || m_world.openedChest() != nullptr) {
+        return true;
+    }
+    const auto& who = m_world.roster().characters.at(character);
+    if (!rules::canAct(who, m_characterRules)) {
+        std::array<bool, rules::kConditions> active{};
+        for (std::size_t i = 0; i < rules::kConditions; ++i) {
+            active.at(i) = who.conditions.at(i) != 0;
+        }
+        const auto condition = m_characterRules.mainCondition(active);
+        const int name = condition && *condition < m_characterRules.conditions.size()
+                             ? m_characterRules.conditions[*condition].nameText
+                             : m_characterRules.goodConditionText;
+        m_message = ui::filledPattern(m_maps->text().at(kCannotUseText),
+                                      {m_maps->text().at(static_cast<std::size_t>(name))});
+        m_messageSeconds = kMessageSeconds;
+        return true;
+    }
+    // In the turn-based mode only on its turn.
+    if (m_world.turnBased() && (m_world.turnOf() != character || !mayAttack())) {
+        return true;
+    }
+    m_characterOpen = false;
+    m_bookOpen = false;
+    m_quickReferenceOpen = false;
+    m_world.select(character);
+    const Given given{.power = cast->power, .scroll = true, .number = held->number};
+    if (m_world.turnBased() && m_casting.targetPicks.contains(cast->spell)) {
+        m_pick = Pick{.spell = cast->spell, .caster = character, .monster = true, .given = given};
+        return true;
+    }
+    m_given = given;
+    (void)castSpell(cast->spell, spellTarget());
+    return true;
+}
+
+void InGame::spendCast(rules::Character& caster, int cost, const std::optional<Given>& given) {
+    if (!given) {
+        caster.spellPoints -= cost;
+    } else if (given->scroll) {
+        if (auto& held = m_world.held(); held && held->number == given->number) {
+            held.reset();
+        }
+    } else {
+        rules::spendCharge(m_maps->items(), caster);
+    }
 }
 
 std::string InGame::decorationHint(std::uint32_t event) const {
@@ -3579,7 +3638,7 @@ bool InGame::handleBook(const platform::Event& event) {
             town && *town < m_casting.townPortal->towns.size()) {
             auto& characters = m_world.roster().characters;
             if (m_portal->caster < characters.size()) {
-                characters[m_portal->caster].spellPoints -= m_portal->cost;
+                spendCast(characters[m_portal->caster], m_portal->cost, m_portal->given);
             }
             m_portalTo = &m_casting.townPortal->towns[*town];
             m_portal.reset();
@@ -3970,6 +4029,39 @@ void InGame::attackMonster(std::optional<std::size_t> index, std::string_view na
     const auto bonuses = partyBonuses();
     const auto effects =
         rules::collectEffects(m_characterRules, m_maps->items(), characters[selected], year, bonuses);
+    // A blaster shoots near and far alike, before a blow is thought of (read
+    // from the exe, FUN_00429ec0).
+    if (const auto blaster =
+            rules::blasterShot(m_characterRules, m_combat, m_maps->items(), characters[selected])) {
+        auto& shooter = characters[selected];
+        game::World::Strike strike{.attack = effects.shoot,
+                                   .damage =
+                                       [this, selected, effects, bonuses](const rules::Random& random, int) {
+                                           return rules::meleeDamage(m_characterRules, m_combat,
+                                                                     m_maps->items(),
+                                                                     m_world.roster().characters.at(selected),
+                                                                     effects, bonuses, random);
+                                       },
+                                   .hitBonus = blaster->bonus,
+                                   .resistance = std::nullopt};
+        strike.steady = blaster->steady;
+        (void)m_world.castMissile(m_combat.blaster.object, shotAt, m_camera.forward(),
+                                  m_combat.blaster.height, std::move(strike), m_combat, m_characterRules,
+                                  m_movement);
+        playSound(rules::swingSound(m_soundRules, rules::mainHandSkill(m_maps->items(), shooter)));
+        shooter.recovery =
+            rules::meleeRecovery(m_characterRules, m_combat, m_maps->items(), shooter, effects);
+        afterAction();
+        return;
+    }
+    // A wand casts its spell in place of the blow, for a charge (read from
+    // the exe).
+    if (const auto wand = rules::wandCast(m_casting, m_maps->items(), characters[selected])) {
+        m_given = Given{.power = wand->power};
+        if (castSpell(wand->spell, shotAt)) {
+            return;
+        }
+    }
     const auto blow =
         index ? m_world.strikeMonster(
                     *index, effects.attack,
@@ -4104,26 +4196,34 @@ bool InGame::castSpell(int spell, std::optional<std::size_t> target) {
     // With no target it goes straight ahead, as an arrow (the user's choice):
     // the pointer takes no part.
     const Vec3 ahead = m_camera.forward();
-    if (!mayAttack() || (!m_casting.missiles.contains(spell) && !m_casting.fans.contains(spell) &&
-                         !m_casting.areas.contains(spell) && !m_casting.showers.contains(spell) &&
-                         !m_casting.lobs.contains(spell) && !m_casting.heals.contains(spell) &&
-                         !m_casting.cures.contains(spell) && !m_casting.shared.contains(spell) &&
-                         !m_casting.enchantments.contains(spell) && !m_casting.together.contains(spell) &&
-                         !m_casting.jumps.contains(spell) && !m_casting.hexes.contains(spell) &&
-                         !m_casting.dispels.contains(spell) && !m_casting.reanimates.contains(spell) &&
-                         !m_casting.quakes.contains(spell) && !m_casting.foods.contains(spell) &&
-                         !m_casting.interventions.contains(spell) && !m_casting.farClicks.contains(spell) &&
-                         !m_casting.gildings.contains(spell) &&
-                         !(m_casting.townPortal && spell == m_casting.townPortal->spell) &&
-                         !(m_casting.lloydsBeacon && spell == m_casting.lloydsBeacon->spell) &&
-                         !(m_casting.enchanting && spell == m_casting.enchanting->spell))) {
+    const auto given = std::exchange(m_given, std::nullopt);
+    // One who still recovers may use a scroll (read from the exe).
+    const bool may =
+        given && given->scroll && !m_world.turnBased()
+            ? m_world.selected() < m_world.roster().characters.size() &&
+                  rules::canAct(m_world.roster().characters[m_world.selected()], m_characterRules)
+            : mayAttack();
+    if (!may || (!m_casting.missiles.contains(spell) && !m_casting.fans.contains(spell) &&
+                 !m_casting.areas.contains(spell) && !m_casting.showers.contains(spell) &&
+                 !m_casting.lobs.contains(spell) && !m_casting.heals.contains(spell) &&
+                 !m_casting.cures.contains(spell) && !m_casting.shared.contains(spell) &&
+                 !m_casting.enchantments.contains(spell) && !m_casting.together.contains(spell) &&
+                 !m_casting.jumps.contains(spell) && !m_casting.hexes.contains(spell) &&
+                 !m_casting.dispels.contains(spell) && !m_casting.reanimates.contains(spell) &&
+                 !m_casting.quakes.contains(spell) && !m_casting.foods.contains(spell) &&
+                 !m_casting.interventions.contains(spell) && !m_casting.farClicks.contains(spell) &&
+                 !m_casting.gildings.contains(spell) &&
+                 !(m_casting.townPortal && spell == m_casting.townPortal->spell) &&
+                 !(m_casting.lloydsBeacon && spell == m_casting.lloydsBeacon->spell) &&
+                 !(m_casting.enchanting && spell == m_casting.enchanting->spell))) {
         return false;
     }
     auto& characters = m_world.roster().characters;
     const auto selected = m_world.selected();
     auto& caster = characters[selected];
-    const auto power =
-        rules::spellPower(m_casting, m_characterRules, m_shops.guilds, caster, spell, hirelingProfessions());
+    const auto power = given ? given->power
+                             : rules::spellPower(m_casting, m_characterRules, m_shops.guilds, caster, spell,
+                                                 hirelingProfessions());
     const auto* known = m_maps->spells().find(static_cast<std::uint32_t>(spell));
     if (power.mastery == rules::Mastery::None || known == nullptr) {
         return false;
@@ -4155,7 +4255,7 @@ bool InGame::castSpell(int spell, std::optional<std::size_t> target) {
     const auto castOn = std::exchange(m_castOn, std::nullopt);
     if (rules::castOnPick(m_casting, spell, power.mastery)) {
         if (!castOn) {
-            m_pick = Pick{.spell = spell, .caster = selected};
+            m_pick = Pick{.spell = spell, .caster = selected, .given = given};
             m_message = std::string(m_maps->text().at(static_cast<std::size_t>(m_casting.pickText)));
             m_messageSeconds = kPickSeconds;
             return true;
@@ -4171,7 +4271,7 @@ bool InGame::castSpell(int spell, std::optional<std::size_t> target) {
     bool failedOnItem = false;
     bool quiet = false;
     if (m_casting.itemPicks.contains(spell) && !itemOn) {
-        m_pick = Pick{.spell = spell, .caster = selected, .item = true};
+        m_pick = Pick{.spell = spell, .caster = selected, .item = true, .given = given};
         m_character = selected;
         if (m_characterWindow) {
             openCharacterWindow("inventory");
@@ -4186,7 +4286,7 @@ bool InGame::castSpell(int spell, std::optional<std::size_t> target) {
     // One that acts at any distance waits for what it acts on, clicked in
     // the view, in either mode (read from the exe).
     if (m_casting.farClicks.contains(spell) && !std::exchange(m_farOn, false)) {
-        m_pick = Pick{.spell = spell, .caster = selected, .far = true};
+        m_pick = Pick{.spell = spell, .caster = selected, .far = true, .given = given};
         return true;
     }
     // Town Portal at Novice indoors: Spell failed, nothing spent (read from
@@ -4202,8 +4302,9 @@ bool InGame::castSpell(int spell, std::optional<std::size_t> target) {
         return true;
     }
     const auto time = m_world.clock().date();
-    const int cost = rules::spellCost(m_casting, m_shops.guilds, m_maps->spells(), spell, power.mastery,
-                                      time.hour, time.minute);
+    const int cost = given ? 0
+                           : rules::spellCost(m_casting, m_shops.guilds, m_maps->spells(), spell,
+                                              power.mastery, time.hour, time.minute);
     const rules::Random random = [this](std::size_t count) {
         return std::uniform_int_distribution<std::size_t>(0, count - 1)(m_faceRandom);
     };
@@ -4213,6 +4314,7 @@ bool InGame::castSpell(int spell, std::optional<std::size_t> target) {
         m_messageSeconds = kMessageSeconds;
         return true;
     case rules::CastStart::Failed:
+        spendCast(caster, 0, given); // the points are spent already
         m_message = std::string(m_maps->text().at(kSpellFailedText));
         m_messageSeconds = kMessageSeconds;
         playSound(rules::namedSound(m_soundRules, "spellFailed"));
@@ -4233,7 +4335,7 @@ bool InGame::castSpell(int spell, std::optional<std::size_t> target) {
             return true;
         }
         if (power.mastery == rules::Mastery::Master) {
-            m_portal = Portal{.caster = selected, .cost = cost};
+            m_portal = Portal{.caster = selected, .cost = cost, .given = given};
             openBook(BookPage::Portal);
             spends = false;
         } else {
@@ -4251,7 +4353,8 @@ bool InGame::castSpell(int spell, std::optional<std::size_t> target) {
             .level = power.level,
             .recovery = static_cast<int>(
                 static_cast<float>(std::max(0, rules::spellRecovery(m_casting, spell, power) - hasted)) *
-                m_combat.recoveryScale)};
+                m_combat.recoveryScale),
+            .given = given};
         const auto now = static_cast<std::int64_t>(m_world.clock().ticks());
         for (auto& set : caster.beacons) {
             if (set && set->expires <= now) {
@@ -4343,7 +4446,7 @@ bool InGame::castSpell(int spell, std::optional<std::size_t> target) {
             m_message = std::string(m_maps->text().at(static_cast<std::size_t>(raise->second.noneText)));
             m_messageSeconds = kMessageSeconds;
             playSound(rules::namedSound(m_soundRules, "spellFailed"));
-            caster.spellPoints -= cost;
+            spendCast(caster, cost, given);
             return true;
         }
         (void)m_world.reanimate(dead.front(), raise->second.perLevel.at(mastery) * level);
@@ -4362,6 +4465,7 @@ bool InGame::castSpell(int spell, std::optional<std::size_t> target) {
         const int made = rules::foodMade(m_casting, spell, power);
         auto& party = m_world.roster();
         if (made < party.food) {
+            spendCast(caster, cost, given);
             m_message = std::string(m_maps->text().at(static_cast<std::size_t>(food->second.text)));
             m_messageSeconds = kMessageSeconds;
             playSound(rules::namedSound(m_soundRules, "spellFailed"));
@@ -4556,7 +4660,7 @@ bool InGame::castSpell(int spell, std::optional<std::size_t> target) {
                                   m_characterRules, m_movement);
     }
     if (spends) {
-        caster.spellPoints -= cost;
+        spendCast(caster, cost, given);
     }
     // Haste eases a spell's recovery as a blow's (the spell's description,
     // the user's rule).
@@ -4619,6 +4723,7 @@ bool InGame::handlePick(const platform::Event& event) {
             m_world.select(pick->caster);
             m_picked = true;
             m_farOn = true;
+            m_given = pick->given;
             (void)castSpell(pick->spell, std::nullopt);
             m_farOn = false;
             m_picked = false;
@@ -4634,6 +4739,7 @@ bool InGame::handlePick(const platform::Event& event) {
                 const auto pick = std::exchange(m_pick, std::nullopt);
                 m_world.select(pick->caster);
                 m_picked = true;
+                m_given = pick->given;
                 (void)castSpell(pick->spell, *monster);
                 m_picked = false;
             }
@@ -4667,6 +4773,9 @@ bool InGame::aiming() const {
 float InGame::farReach() const {
     if (!m_pick || !m_pick->far || m_pick->caster >= m_world.roster().characters.size()) {
         return 0.0f;
+    }
+    if (m_pick->given) {
+        return rules::farClickReach(m_casting, m_pick->given->power);
     }
     return rules::farClickReach(m_casting, rules::spellPower(m_casting, m_characterRules, m_shops.guilds,
                                                              m_world.roster().characters.at(m_pick->caster),
@@ -4747,6 +4856,7 @@ void InGame::castOnItem(std::size_t character, std::size_t cell) {
     const auto pick = std::exchange(m_pick, std::nullopt);
     m_world.select(pick->caster);
     m_itemOn = ItemOn{.character = character, .cell = cell};
+    m_given = pick->given;
     (void)castSpell(pick->spell, std::nullopt);
     m_itemOn.reset();
 }
@@ -4759,6 +4869,7 @@ void InGame::castOnPicked(std::size_t character) {
     }
     m_world.select(pick->caster);
     m_castOn = character;
+    m_given = pick->given;
     (void)castSpell(pick->spell, std::nullopt);
     m_castOn.reset();
 }

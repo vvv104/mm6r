@@ -16,6 +16,8 @@ namespace mm6r::rules {
 // ITEMS.TXT): 1 to 99; nullopt for another item (a scroll names its spell so
 // too, but is not read).
 [[nodiscard]] std::optional<int> bookSpell(const data::Item& item);
+// The spell the Mod1 "S<n>" of any item names (a book, a scroll, a wand).
+[[nodiscard]] std::optional<int> namedSpell(const data::Item& item);
 
 // What reading a spellbook of `spell` does to `character` (08): it learns
 // the spell if it has the skill of the spell's school (the school by the

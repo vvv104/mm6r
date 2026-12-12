@@ -142,6 +142,15 @@ Result<CombatRules> parseCombat(std::string_view json, std::string_view source,
         }
         out.sharerBlockers.push_back(index);
     }
+    if (const auto blaster = entry->find("blaster"); blaster != entry->end()) {
+        try {
+            out.blaster = {.skill = blaster->at("skill").get<std::string>(),
+                           .object = blaster->at("object").get<std::uint16_t>(),
+                           .height = blaster->at("height").get<float>()};
+        } catch (const nlohmann::json::exception&) {
+            return makeError("blaster has a skill, an object and a height", where);
+        }
+    }
     out.missCondition = conditionIndex(characters, miss);
     out.weakCondition = conditionIndex(characters, weak);
     const auto mastery = masteryNamed(tripleMastery);

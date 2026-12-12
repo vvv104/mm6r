@@ -2107,6 +2107,9 @@ namespace {
 // byte of the distance, so by chance).
 void setBand(World::Strike& strike, float distance) {
     constexpr int kByte = 256;
+    if (strike.steady) {
+        return;
+    }
     strike.band = static_cast<int>(distance) % kByte;
     if (strike.band == 0 && strike.handAttack) {
         strike.attack = *strike.handAttack;

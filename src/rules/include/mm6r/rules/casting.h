@@ -326,6 +326,18 @@ struct CastingRules {
     // The spells that take every spell off the monsters seen it takes hold
     // of (read from the exe: Dispel Magic).
     std::set<int> dispels;
+    // What an item casts, with no skill and no spell points (read from the
+    // exe): at what level and mastery a wand and a scroll do, and the spell
+    // of those items (`spells`, by number) whose Mod1 in ITEMS.TXT names
+    // another than their name and the exe.
+    struct ItemCasts {
+        int wandLevel = 0;
+        int wandMastery = 1;
+        int scrollLevel = 0;
+        int scrollMastery = 1;
+        std::map<int, int> spells;
+    };
+    ItemCasts itemCasts;
     // The spells the maps' scripts cast (read from the exe): `swaps` the
     // spell cast in place of another (the arrows' as Cold Beam), those that
     // fly (`flying`) or are laid on every character (`laid`); showers fall
@@ -485,6 +497,23 @@ struct SpellPower {
     int level = 0;
     Mastery mastery = Mastery::None;
 };
+
+// What using `item` casts: a scroll (equip stat Sscroll) or a wand
+// (WeaponW), the spell of its Mod1 "S<n>" or of ItemCasts::spells; nullopt
+// for another item.
+struct ItemCast {
+    int spell = 0;
+    SpellPower power;
+    bool scroll = false;
+};
+[[nodiscard]] std::optional<ItemCast> itemCast(const CastingRules& rules, const data::Item& item);
+
+// The wand in `character`'s main hand that is whole and has a charge.
+[[nodiscard]] std::optional<ItemCast> wandCast(const CastingRules& rules, const data::ItemTable& items,
+                                               const Character& character);
+// A charge of the wand in the main hand spent; with none left it is gone
+// (read from the exe).
+void spendCharge(const data::ItemTable& items, Character& character);
 
 // Every spell of a school, by number (--learn=all).
 [[nodiscard]] std::vector<int> allSpells(const GuildRules& guilds);

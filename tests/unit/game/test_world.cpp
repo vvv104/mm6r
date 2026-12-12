@@ -4581,6 +4581,15 @@ TEST_CASE("World: a shot's band is the low byte of the distance to its target, a
     CHECK(shotAt(1226, true) == std::pair{202, 7});
     CHECK(shotAt(1024, true) == std::pair{0, 5}); // of band 0 with the attack hand to hand
     CHECK(shotAt(1024, false) == std::pair{0, 7});
+    // A steady one is of no harder band.
+    WanderingWorld w({1027, 0, 0}, 0);
+    w.world.placeParty({.position = {0.0f, 0.0f, 0.0f}});
+    World::Strike strike{.attack = 7};
+    strike.steady = true;
+    REQUIRE(w.world.castMissile(520, 0, Vec3(1.0f, 0.0f, 0.0f), 0.5f, strike, rules.combat, rules.characters,
+                                kMovement));
+    CHECK(w.world.missiles().back().shot->strike.band == 0);
+    CHECK(w.world.missiles().back().shot->strike.attack == 7);
 }
 
 TEST_CASE("World lets the party cast a missile that strikes a monster as a spell's does, as the exe") {
@@ -5573,6 +5582,19 @@ TEST_CASE("World: a monster a map names plays by the numbers of its record, its 
     CHECK(reactor.treasure.chance == row.treasure.chance);
     CHECK(reactor.treasure.gold.count == row.treasure.gold.count);
     CHECK(reactor.treasure.itemLevel == row.treasure.itemLevel);
+}
+
+TEST_CASE("World: it snows in the Frozen Highlands until winter is ended there" *
+          doctest::skip(!mm6r::test::hasData())) {
+    const auto maps = mm6r::game::LodMapSource::open(*mm6r::test::dataPath());
+    REQUIRE(maps.ok());
+    World world(maps.value(), mm6Ruleset().travel);
+    REQUIRE(world.enterAtStart("outc1.odm").ok());
+    CHECK(world.snows());
+    world.setQuestBits({228}); // the Hermit's word
+    CHECK(world.snows());      // as the party comes next
+    REQUIRE(world.enterAtStart("outc1.odm").ok());
+    CHECK_FALSE(world.snows());
 }
 
 TEST_CASE("World: in Goblinwatch the monsters going at the party pass through none of its faces" *

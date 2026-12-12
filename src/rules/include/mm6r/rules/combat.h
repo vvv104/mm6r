@@ -126,6 +126,16 @@ struct CombatRules {
     std::string moreArrowsSkill;
     Mastery moreArrowsMastery = Mastery::None;
     int moreArrows = 1;
+    // A weapon of `skill` in the main hand shoots `object` from `height` of
+    // the party's height, near and far alike, its damage the weapon's, no
+    // resistance against it; from Expert on the distance makes it no harder
+    // to hit, at Master the skill's level adds to the roll (read from the exe).
+    struct Blaster {
+        std::string skill;
+        std::uint16_t object = 0;
+        float height = 0.0f;
+    };
+    Blaster blaster;
     // The attack key strikes at the monster the pointer is on, else at the
     // nearest seen in the view no deeper than `aimReach`.
     float aimReach = 0.0f;

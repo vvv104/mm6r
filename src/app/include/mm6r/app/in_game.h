@@ -751,12 +751,25 @@ private:
     std::unique_ptr<CreationScreen> m_creation; // the creation screen, until the party is made
     // A spell cast on a character waiting for its pick (Select Target): the
     // spell and its caster; and the character picked as it is cast.
+    // A spell an item casts (rules::itemCast): at its own power, for no
+    // points. Spent as the points of a cast are: a wand's charge, or the
+    // scroll in the hand, of `number` (a cast let go or refused spends
+    // nothing: the user's rule; the exe's scroll is gone as it is used).
+    struct Given {
+        rules::SpellPower power;
+        bool scroll = false;
+        std::int32_t number = 0;
+    };
+    std::optional<Given> m_given; // of the castSpell about to be called
+    void spendCast(rules::Character& caster, int cost, const std::optional<Given>& given);
+    bool useScroll(std::size_t character);
     struct Pick {
         int spell = 0;
         std::size_t caster = 0;
         bool item = false;    // an item in a bag of the character window (CastingRules::itemPicks)
         bool monster = false; // a monster clicked in the view (CastingRules::targetPicks)
         bool far = false;     // what a click acts on, at any distance (CastingRules::farClicks)
+        std::optional<Given> given;
     };
     std::optional<Pick> m_pick;
     std::optional<rules::ChestRules::Traps> m_chestTraps;
@@ -768,6 +781,7 @@ private:
     struct Portal {
         std::size_t caster = 0;
         int cost = 0;
+        std::optional<Given> given;
     };
     std::optional<Portal> m_portal;
     // The town Town Portal takes the party to, at the next update.
@@ -782,6 +796,7 @@ private:
         rules::Mastery mastery = rules::Mastery::None;
         int level = 0;
         int recovery = 0;
+        std::optional<Given> given;
     };
     std::optional<BeaconCast> m_beaconCast;
     bool m_beaconRecall = false;

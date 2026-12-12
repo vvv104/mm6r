@@ -1,3 +1,4 @@
+#include "mm6r/data/item_table.h"
 #include "mm6r/data/spell_table.h"
 #include "mm6r/data/tab_table.h"
 #include "mm6r/rules/casting.h"
@@ -349,6 +350,57 @@ TEST_CASE(
     target.recovery = 50;
     hastenRecovery(mm6.casting, 47, {.level = 12, .mastery = Mastery::Master}, target, 100);
     CHECK(target.recovery == 50);
+}
+
+TEST_CASE(
+    "casting: a wand casts at level 8 and Basic for a charge, a scroll at level 5 and Master, as the exe") {
+    const Mm6 mm6;
+    const auto table =
+        mm6r::data::TabTable::parse("Item #\tPic\tName\tValue\tEquip Stat\tSkill Group\tMod1\tMod2\r\n"
+                                    "1\ta\tBlade\t1\tWeapon\tSword\t3d3\t2\r\n"
+                                    "2\tb\tRod\t1\tWeaponW\tMisc\tS13\t50\r\n"
+                                    "3\tc\tSheet\t1\tSscroll\tMisc\tS6\t1\r\n"
+                                    "4\td\tTome\t1\tBook\tMisc\tS6\t1\r\n"
+                                    "153\te\tStick\t1\tWeaponW\tMisc\tS81\t25\r\n",
+                                    "ITEMS.TXT");
+    REQUIRE(table.ok());
+    const auto items = mm6r::data::ItemTable::parse(table.value());
+    const auto cast = [&](int number) { return mm6r::rules::itemCast(mm6.casting, *items.find(number)); };
+    CHECK_FALSE(cast(1));
+    CHECK_FALSE(cast(4)); // a book teaches
+    REQUIRE(cast(2));
+    CHECK(cast(2)->spell == 13);
+    CHECK(cast(2)->power.level == 8);
+    CHECK(cast(2)->power.mastery == Mastery::Basic);
+    CHECK_FALSE(cast(2)->scroll);
+    REQUIRE(cast(3));
+    CHECK(cast(3)->spell == 6);
+    CHECK(cast(3)->power.level == 5);
+    CHECK(cast(3)->power.mastery == Mastery::Master);
+    CHECK(cast(3)->scroll);
+    CHECK(cast(153)->spell == 86); // what its name says, not its Mod1
+
+    Character c;
+    CHECK_FALSE(mm6r::rules::wandCast(mm6.casting, items, c));
+    CharacterItem wand;
+    wand.number = 2;
+    wand.charges = 2;
+    wear(c, EquipmentSlot::MainHand, wand);
+    REQUIRE(mm6r::rules::wandCast(mm6.casting, items, c));
+    c.items[0].flags |= mm6r::rules::kBroken;
+    CHECK_FALSE(mm6r::rules::wandCast(mm6.casting, items, c));
+    c.items[0].flags = 0;
+    mm6r::rules::spendCharge(items, c);
+    CHECK(c.items[0].charges == 1);
+    mm6r::rules::spendCharge(items, c); // the last: it is gone
+    CHECK(c.items[0].number == 0);
+    CHECK(c.equipped(EquipmentSlot::MainHand) == nullptr);
+    mm6r::rules::spendCharge(items, c);
+    // A sword is no wand.
+    Character swordsman;
+    wear(swordsman, EquipmentSlot::MainHand, {.number = 1});
+    mm6r::rules::spendCharge(items, swordsman);
+    CHECK(swordsman.items[0].number == 1);
 }
 
 TEST_CASE("casting: too few points, or a curse, stop a cast") {

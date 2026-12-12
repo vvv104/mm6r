@@ -595,6 +595,29 @@ TEST_CASE("arrowDamage: the bow's dice and bonus alone, halved when weak, as the
     CHECK(mm6r::rules::arrowDamage(combat, items, bare, rollingEach({1, 1})) == 0);
 }
 
+TEST_CASE("blasterShot: steady from Expert on, its level on the roll at Master, as the exe") {
+    const auto rules = mm6Rules();
+    const auto items = testItems();
+    const auto combat = mm6Combat();
+    CHECK(combat.blaster.object == 590);
+    auto c = paladin(rules, {{EquipmentSlot::MainHand, 6}});
+    const auto shot = [&] { return mm6r::rules::blasterShot(rules, combat, items, c); };
+    learn(rules, c, "blaster", 7, Mastery::Basic);
+    REQUIRE(shot());
+    CHECK_FALSE(shot()->steady);
+    CHECK(shot()->bonus == 0);
+    learn(rules, c, "blaster", 7, Mastery::Expert);
+    CHECK(shot()->steady);
+    CHECK(shot()->bonus == 0);
+    learn(rules, c, "blaster", 7, Mastery::Master);
+    CHECK(shot()->steady);
+    CHECK(shot()->bonus == 7);
+    c.items[0].flags |= mm6r::rules::kBroken;
+    CHECK_FALSE(shot());
+    CHECK_FALSE(
+        mm6r::rules::blasterShot(rules, combat, items, paladin(rules, {{EquipmentSlot::MainHand, 1}})));
+}
+
 TEST_CASE("weaponPowers: those of both hands or the bow, an item's own and its special's, none broken") {
     const auto rules = mm6Rules();
     const auto combat = mm6Combat();

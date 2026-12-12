@@ -276,6 +276,16 @@ void expireBuffs(const CharacterRules& rules, std::span<Character> party, Buffs&
 // Whether `character` has a bow to shoot with (one not broken in its bow's place).
 [[nodiscard]] bool hasBow(const data::ItemTable& items, const Character& character);
 
+// How the blaster in `character`'s main hand shoots (CombatRules::Blaster):
+// `steady` at any distance, `bonus` more on the roll; nullopt without one.
+struct BlasterShot {
+    bool steady = false;
+    int bonus = 0;
+};
+[[nodiscard]] std::optional<BlasterShot> blasterShot(const CharacterRules& rules, const CombatRules& combat,
+                                                     const data::ItemTable& items,
+                                                     const Character& character);
+
 // The skill (ITEMS.TXT's, "Sword" ... "Club") of the item, not broken, in
 // `character`'s main hand; empty without one.
 [[nodiscard]] std::string_view mainHandSkill(const data::ItemTable& items, const Character& character);

@@ -2,6 +2,7 @@
 
 #include "mm6r/data/spell_table.h"
 #include "mm6r/rules/item_generation.h"
+#include "mm6r/rules/spells.h"
 
 #include <nlohmann/json.hpp>
 
@@ -835,6 +836,25 @@ Result<CastingRules> parseCasting(std::string_view json, std::string_view source
             out.quakes[*spell] = {.ticks = value["ticks"].get<int>(), .shake = value["shake"].get<int>()};
         }
     }
+    if (const auto casts = c.find("itemCasts"); casts != c.end()) {
+        try {
+            auto& items = out.itemCasts;
+            items.wandLevel = casts->at("wand").at("level").get<int>();
+            items.wandMastery = casts->at("wand").at("mastery").get<int>();
+            items.scrollLevel = casts->at("scroll").at("level").get<int>();
+            items.scrollMastery = casts->at("scroll").at("mastery").get<int>();
+            for (const auto& [item, spell] : casts->at("spells").items()) {
+                items.spells.emplace(std::stoi(item), spell.get<int>());
+            }
+        } catch (const std::exception&) {
+            return bad("itemCasts");
+        }
+        for (const int mastery : {out.itemCasts.wandMastery, out.itemCasts.scrollMastery}) {
+            if (mastery < 1 || mastery > 3) {
+                return bad("itemCasts");
+            }
+        }
+    }
     if (const auto scripts = c.find("scripts"); scripts != c.end()) {
         try {
             for (const auto& [from, to] : scripts->at("swaps").items()) {
@@ -1102,6 +1122,51 @@ void hastenRecovery(const CastingRules& rules, int spell, SpellPower power, Char
     }
     constexpr int kWhole = 100;
     target.recovery = std::max(0, target.recovery - (sooner->second * power.level * ratePercent / kWhole));
+}
+
+std::optional<ItemCast> itemCast(const CastingRules& rules, const data::Item& item) {
+    const bool scroll = item.equipStat == "Sscroll";
+    if (!scroll && item.equipStat != "WeaponW") {
+        return std::nullopt;
+    }
+    const auto own = rules.itemCasts.spells.find(static_cast<int>(item.number));
+    const auto spell = own != rules.itemCasts.spells.end() ? std::optional(own->second) : namedSpell(item);
+    if (!spell) {
+        return std::nullopt;
+    }
+    const auto& casts = rules.itemCasts;
+    return ItemCast{
+        .spell = *spell,
+        .power = {.level = scroll ? casts.scrollLevel : casts.wandLevel,
+                  .mastery = static_cast<Mastery>(scroll ? casts.scrollMastery : casts.wandMastery)},
+        .scroll = scroll};
+}
+
+std::optional<ItemCast> wandCast(const CastingRules& rules, const data::ItemTable& items,
+                                 const Character& character) {
+    const auto* worn = character.equipped(EquipmentSlot::MainHand);
+    const auto* kind = worn != nullptr ? items.find(worn->number) : nullptr;
+    if (kind == nullptr || (worn->flags & kBroken) != 0 || worn->charges <= 0) {
+        return std::nullopt;
+    }
+    const auto cast = itemCast(rules, *kind);
+    return cast && !cast->scroll ? cast : std::nullopt;
+}
+
+void spendCharge(const data::ItemTable& items, Character& character) {
+    auto& slot = character.equipment.at(static_cast<std::size_t>(EquipmentSlot::MainHand));
+    if (slot <= 0 || std::cmp_greater(slot, character.items.size())) {
+        return;
+    }
+    auto& item = character.items[static_cast<std::size_t>(slot) - 1];
+    const auto* kind = items.find(item.number);
+    if (kind == nullptr || kind->equipStat != "WeaponW" || (item.flags & kBroken) != 0) {
+        return;
+    }
+    if (--item.charges <= 0) {
+        item = {};
+        slot = 0;
+    }
 }
 
 CastStart startCast(const CastingRules& rules, Character& character, int cost, float recoveryScale,

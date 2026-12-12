@@ -530,6 +530,18 @@ bool hasBow(const data::ItemTable& items, const Character& character) {
     return bow.kind != nullptr && useOf(*bow.kind) == ItemUse::Missile;
 }
 
+std::optional<BlasterShot> blasterShot(const CharacterRules& rules, const CombatRules& combat,
+                                       const data::ItemTable& items, const Character& character) {
+    const auto weapon = wornIn(items, character, EquipmentSlot::MainHand);
+    if (weapon.kind == nullptr || combat.blaster.skill.empty() ||
+        skillWordOf(*weapon.kind) != combat.blaster.skill) {
+        return std::nullopt;
+    }
+    const auto known = knownSkill(rules, character, combat.blaster.skill);
+    return BlasterShot{.steady = known.mastery >= Mastery::Expert,
+                       .bonus = known.mastery >= Mastery::Master ? known.level : 0};
+}
+
 int arrowDamage(const CombatRules& combat, const data::ItemTable& items, const Character& character,
                 const Random& random) {
     if (!hasBow(items, character)) {
