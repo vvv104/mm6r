@@ -176,14 +176,17 @@ core::Result<PaperDoll> parsePaperDoll(std::string_view json, std::string_view s
         Reader hand(*off, at + "offHandWeapons.");
         const auto* skills = hand.array("skills");
         const auto* places = hand.object("at");
+        const auto from = off->find("from");
         out.offHand = hand.text("hand");
         out.offHandHandAt = hand.point("handAt");
-        if (hand.missing() || skills == nullptr || places == nullptr ||
+        if (hand.missing() || skills == nullptr || places == nullptr || from == off->end() ||
+            !from->is_number_integer() ||
             !std::ranges::all_of(*skills, [](const nlohmann::json& s) { return s.is_string(); })) {
-            return makeError("skills, places by item, a hand and its place are required",
+            return makeError("skills, from, places by item, a hand and its place are required",
                              hand.missing().value_or(at + "offHandWeapons"));
         }
         out.offHandSkills = skills->get<std::vector<std::string>>();
+        out.offHandFrom = from->get<int>();
         for (const auto& [key, value] : places->items()) {
             const auto number = numberOf(key);
             const auto point = pointOf(value);

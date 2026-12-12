@@ -142,6 +142,15 @@ Result<CombatRules> parseCombat(std::string_view json, std::string_view source,
         }
         out.sharerBlockers.push_back(index);
     }
+    if (const auto left = entry->find("leftHand"); left != entry->end()) {
+        for (const auto& [skill, from] : left->items()) {
+            const auto mastery = from.is_string() ? masteryNamed(from.get<std::string>()) : std::nullopt;
+            if (!mastery || characters.skillIndex(skill) < 0) {
+                return makeError("leftHand has a mastery by skill key", where);
+            }
+            out.leftHand.emplace(skill, *mastery);
+        }
+    }
     if (const auto blaster = entry->find("blaster"); blaster != entry->end()) {
         try {
             out.blaster = {.skill = blaster->at("skill").get<std::string>(),

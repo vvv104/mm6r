@@ -45,6 +45,7 @@ struct PaperDoll {
     // A weapon of these skills in the other hand: at its place here (else
     // its ITEMS.TXT place), the hand drawn over it.
     std::vector<std::string> offHandSkills;
+    int offHandFrom = 0; // given to it right of here
     std::map<std::int32_t, IVec2> offHandAt;
     std::string offHand;
     IVec2 offHandHandAt{0};

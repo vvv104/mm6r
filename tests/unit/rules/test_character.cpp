@@ -747,3 +747,35 @@ TEST_CASE("drainBuff takes a spell point of the caster every so many minutes, no
     CHECK(mm6r::rules::drainBuff(free, party, 0, 100 * kPerMinute, 5, kPerMinute));
     CHECK_FALSE(mm6r::rules::casterKeepsUp(mm6r::rules::Buff{}, party));
 }
+
+TEST_CASE("mayHoldLeft: a dagger from Expert, a sword from Master, as the exe") {
+    const auto items = testItems();
+    const auto loaded = mm6r::rules::loadRuleset(std::filesystem::path(MM6R_RULES_DIR), "mm6");
+    REQUIRE(loaded.ok());
+    const auto& combat = loaded.value().combat;
+    Character c;
+    c.skills.resize(mm6Rules().skills.size());
+    const auto at = [&c](std::string_view skill, Mastery mastery) {
+        c.skills.at(static_cast<std::size_t>(mm6Rules().skillIndex(skill))) = {.level = 8,
+                                                                               .mastery = mastery};
+    };
+    const auto may = [&](int item) {
+        return mm6r::rules::mayHoldLeft(mm6Rules(), combat, c, *items.find(item));
+    };
+    at("dagger", Mastery::Basic);
+    at("sword", Mastery::Expert);
+    CHECK_FALSE(may(9));
+    CHECK_FALSE(may(1));
+    at("dagger", Mastery::Expert);
+    at("sword", Mastery::Master);
+    CHECK(may(9));
+    CHECK(may(1));
+    for (const auto* skill : {"staff", "mace", "spear", "shield"}) {
+        at(skill, Mastery::Master);
+    }
+    CHECK_FALSE(may(10));
+    CHECK_FALSE(may(11));
+    CHECK_FALSE(may(2));
+    CHECK_FALSE(may(5));
+    CHECK_FALSE(may(7));
+}

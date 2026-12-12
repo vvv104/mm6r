@@ -3,11 +3,13 @@
 #include "mm6r/rules/character.h"
 
 #include <cstddef>
+#include <cstdint>
 #include <functional>
 #include <optional>
 
 namespace mm6r::data {
 struct Item;
+class ItemTable;
 } // namespace mm6r::data
 
 namespace mm6r::rules {
@@ -64,5 +66,18 @@ std::optional<CharacterItem> takeFromBag(Character& character, std::size_t cell)
 // nullopt for what is not worn (scrolls, potions...). Rings go to the first
 // free ring slot of `character`, or Ring1.
 [[nodiscard]] std::optional<EquipmentSlot> slotFor(const data::Item& item, const Character& character);
+
+enum class PutOn : std::uint8_t { Worn, HandsFull, NoRoom };
+
+// Puts `held`, of the kind `item`, on in `slot`; what it takes the place of
+// comes to `held`. A weapon of both hands takes the place of what either
+// holds, not of two things at once (HandsFull), and what the left hand takes
+// puts such a weapon out of them (read from the exe, FUN_00459ff0). Nothing
+// changes unless Worn.
+PutOn putOn(Character& character, std::optional<CharacterItem>& held, EquipmentSlot slot,
+            const data::Item& item, const data::ItemTable& items);
+
+// Whether the weapon in `character`'s right hand takes both.
+[[nodiscard]] bool handsTaken(const Character& character, const data::ItemTable& items);
 
 } // namespace mm6r::rules

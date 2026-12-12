@@ -643,6 +643,20 @@ bool hasSkillFor(const Character& character, const CharacterRules& rules, const 
     return index < character.skills.size() && character.skills[index].mastery != Mastery::None;
 }
 
+bool mayHoldLeft(const CharacterRules& rules, const CombatRules& combat, const Character& character,
+                 const data::Item& item) {
+    const auto* skill = skillOf(rules, item);
+    const auto use = useOf(item);
+    if (skill == nullptr || (use != ItemUse::Melee && use != ItemUse::MeleeOneOrTwoHands) ||
+        equalsIgnoringCase(item.equipStat, "Weapon2")) {
+        return false;
+    }
+    const auto from = combat.leftHand.find(skill->key);
+    const auto index = static_cast<std::size_t>(skill - rules.skills.data());
+    return from != combat.leftHand.end() && index < character.skills.size() &&
+           character.skills[index].mastery >= from->second;
+}
+
 std::optional<std::size_t> nextAble(std::span<const Character> characters, const CharacterRules& rules,
                                     std::size_t from) {
     const std::size_t count = characters.size();

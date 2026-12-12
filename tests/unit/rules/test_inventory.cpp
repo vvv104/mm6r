@@ -8,6 +8,7 @@
 #include <doctest/doctest.h>
 
 #include <filesystem>
+#include <optional>
 #include <ostream>
 #include <string>
 #include <string_view>
@@ -116,6 +117,65 @@ TEST_CASE("slotFor follows the equip stat; rings take the first free ring") {
     CHECK(slotFor(item, c) == EquipmentSlot::Ring2);
     item.equipStat = "Bottle";
     CHECK_FALSE(slotFor(item, c).has_value());
+}
+
+TEST_CASE("putOn: the two hands share a weapon of both, as the exe") {
+    using mm6r::rules::CharacterItem;
+    using mm6r::rules::PutOn;
+    const auto items = mm6r::data::ItemTable::parse(
+        mm6r::data::TabTable::parse("Item #\tPic\tName\tValue\tEquip Stat\tSkill Group\tMod1\tMod2\r\n"
+                                    "1\ta\tBlade\t1\tWeapon\tSword\t3d3\t2\r\n"
+                                    "2\tb\tPole\t1\tWeapon2\tStaff\t2d4\t0\r\n"
+                                    "3\tc\tBoard\t1\tShield\tShield\t4\t0\r\n",
+                                    "ITEMS.TXT")
+            .value());
+    const auto wears = [&items](Character& c, std::optional<CharacterItem>& held, EquipmentSlot slot) {
+        return mm6r::rules::putOn(c, held, slot, *items.find(held.value_or(CharacterItem{}).number), items);
+    };
+    const auto number = [](const Character& c, EquipmentSlot slot) {
+        const auto* worn = c.equipped(slot);
+        return worn != nullptr ? worn->number : 0;
+    };
+    auto c = emptyCharacter();
+    std::optional<CharacterItem> held = CharacterItem{.number = 1};
+    CHECK(wears(c, held, EquipmentSlot::MainHand) == PutOn::Worn);
+    CHECK_FALSE(held);
+    held = CharacterItem{.number = 1};
+    CHECK(wears(c, held, EquipmentSlot::OffHand) == PutOn::Worn);
+    CHECK_FALSE(held);
+
+    // Both hold something: neither is put away for a weapon of both.
+    held = CharacterItem{.number = 2};
+    CHECK(wears(c, held, EquipmentSlot::MainHand) == PutOn::HandsFull);
+    CHECK(held.value_or(CharacterItem{}).number == 2);
+    CHECK(number(c, EquipmentSlot::MainHand) == 1);
+    CHECK(number(c, EquipmentSlot::OffHand) == 1);
+
+    // One thing, in either hand: it comes out.
+    c = emptyCharacter();
+    held = CharacterItem{.number = 3};
+    CHECK(wears(c, held, EquipmentSlot::OffHand) == PutOn::Worn);
+    held = CharacterItem{.number = 2};
+    CHECK(wears(c, held, EquipmentSlot::MainHand) == PutOn::Worn);
+    CHECK(held.value_or(CharacterItem{}).number == 3);
+    CHECK(number(c, EquipmentSlot::MainHand) == 2);
+    CHECK(number(c, EquipmentSlot::OffHand) == 0);
+    CHECK(mm6r::rules::handsTaken(c, items));
+
+    // And a shield puts the weapon of both out.
+    CHECK(wears(c, held, EquipmentSlot::OffHand) == PutOn::Worn);
+    CHECK(held.value_or(CharacterItem{}).number == 2);
+    CHECK(number(c, EquipmentSlot::MainHand) == 0);
+    CHECK(number(c, EquipmentSlot::OffHand) == 3);
+    CHECK_FALSE(mm6r::rules::handsTaken(c, items));
+
+    // No place among the items: it stays in the hand.
+    for (auto& item : c.items) {
+        item.number = 3;
+    }
+    held = CharacterItem{.number = 1};
+    CHECK(wears(c, held, EquipmentSlot::MainHand) == PutOn::NoRoom);
+    CHECK(held);
 }
 
 TEST_CASE("saves: every item in the bags of the original's saves has the shape of its icon" *

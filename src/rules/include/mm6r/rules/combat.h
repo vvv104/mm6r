@@ -80,6 +80,9 @@ struct CombatRules {
     int missCondition = -1;
     int missPercent = 0;
     int weakCondition = -1;
+    // The skills whose weapons the left hand may hold, from which mastery (read
+    // from the exe, FUN_00459ff0).
+    std::map<std::string, Mastery> leftHand;
     // A weapon of skill `tripleSkill` held at `tripleMastery` does `tripleTimes`
     // its damage as many times in a hundred as the skill's level (by its
     // description, the user's decision; the exe: 10).

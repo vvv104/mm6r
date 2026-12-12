@@ -453,7 +453,7 @@
              "unarmed": 100, "armorEase": [100, 50, 0], "quickerSkills": ["sword", "axe", "bow"],
              "leastRecovery": 30, "recoveryScale": 2.1333333,
              "missCondition": "cursed", "missPercent": 50, "weakCondition": "weak",
-             "tripleSkill": "dagger", "tripleMastery": "master", "tripleTimes": 3,
+             "leftHand": {"dagger": "expert", "sword": "master"}, "tripleSkill": "dagger", "tripleMastery": "master", "tripleTimes": 3,
              "stun": {"skills": ["staff", "mace"], "mastery": "master", "perLevel": 4, "plus": 10, "push": 500},
              "sharerBlockers": ["unconscious", "dead", "stoned", "eradicated"],
              "learningSkill": "learning", "learningBase": 9, "searchReach": 512, "bodyStays": 10,

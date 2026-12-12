@@ -16,6 +16,8 @@ constexpr int kCellPixels = 32;
 // A cell, and another for each 32 pixels past 14 (read from the exe).
 constexpr int kLeastPixels = 14;
 
+constexpr std::string_view kTwoHanded = "Weapon2";
+
 bool equalsIgnoringCase(std::string_view a, std::string_view b) {
     return std::ranges::equal(a, b, [](char x, char y) {
         const auto lower = [](char c) {
@@ -229,6 +231,45 @@ std::optional<EquipmentSlot> slotFor(const data::Item& item, const Character& ch
         }
     }
     return std::nullopt;
+}
+
+bool handsTaken(const Character& character, const data::ItemTable& items) {
+    const auto* worn = character.equipped(EquipmentSlot::MainHand);
+    const auto* kind = worn != nullptr ? items.find(worn->number) : nullptr;
+    return kind != nullptr && equalsIgnoringCase(kind->equipStat, kTwoHanded);
+}
+
+PutOn putOn(Character& character, std::optional<CharacterItem>& held, EquipmentSlot slot,
+            const data::Item& item, const data::ItemTable& items) {
+    if (!held) {
+        return PutOn::NoRoom;
+    }
+    const auto indexAt = [&character](EquipmentSlot s) -> int& {
+        return character.equipment.at(static_cast<std::size_t>(s));
+    };
+    auto from = slot; // whose item comes to the hand
+    if (slot == EquipmentSlot::MainHand && equalsIgnoringCase(item.equipStat, kTwoHanded) &&
+        indexAt(EquipmentSlot::OffHand) > 0) {
+        if (indexAt(EquipmentSlot::MainHand) > 0) {
+            return PutOn::HandsFull;
+        }
+        from = EquipmentSlot::OffHand;
+    } else if (slot == EquipmentSlot::OffHand && indexAt(slot) <= 0 && handsTaken(character, items)) {
+        from = EquipmentSlot::MainHand;
+    }
+    if (const int index = std::exchange(indexAt(from), 0); index > 0) {
+        indexAt(slot) = index;
+        held = std::exchange(character.items.at(static_cast<std::size_t>(index) - 1), *held);
+        return PutOn::Worn;
+    }
+    const auto room = std::ranges::find(character.items, 0, &CharacterItem::number);
+    if (room == character.items.end()) {
+        return PutOn::NoRoom;
+    }
+    *room = *held;
+    indexAt(slot) = static_cast<int>(room - character.items.begin()) + 1;
+    held.reset();
+    return PutOn::Worn;
 }
 
 } // namespace mm6r::rules

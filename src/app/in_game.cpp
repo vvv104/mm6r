@@ -2281,20 +2281,14 @@ bool InGame::clickInventory(rules::Character& character) {
             react(m_character, rules::reactionNamed(m_portraits, "lackSkill"));
             return true;
         }
-        const auto at = static_cast<std::size_t>(*slot);
-        std::optional<rules::CharacterItem> worn;
-        if (const auto index = character.equipment[at]; index > 0) {
-            worn =
-                std::exchange(character.items[static_cast<std::size_t>(index) - 1], rules::CharacterItem{});
-            character.equipment[at] = 0;
-        }
-        for (std::size_t entry = 0; entry < character.items.size(); ++entry) {
-            if (character.items[entry].number == 0) {
-                character.items[entry] = *held;
-                character.equipment[at] = static_cast<int>(entry) + 1;
-                held = worn;
-                break;
-            }
+        // On the right of the doll a weapon goes to the left hand, if it may.
+        const bool left = *slot == rules::EquipmentSlot::MainHand && m_paperDoll &&
+                          doll->x >= static_cast<float>(m_paperDoll->offHandFrom) &&
+                          rules::mayHoldLeft(m_characterRules, m_combat, character, *kind) &&
+                          !rules::handsTaken(character, m_maps->items());
+        if (rules::putOn(character, held, left ? rules::EquipmentSlot::OffHand : *slot, *kind,
+                         m_maps->items()) == rules::PutOn::HandsFull) {
+            playSound(rules::namedSound(m_soundRules, "error"));
         }
         return true;
     }

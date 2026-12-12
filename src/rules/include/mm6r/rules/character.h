@@ -271,6 +271,11 @@ void expireBuffs(const CharacterRules& rules, std::span<Character> party, Buffs&
                               const EffectSummary& effects, const PartyBonuses& party, const Random& random,
                               int against = 0);
 
+// Whether `character` may hold `item` in the left hand (CombatRules::leftHand):
+// a weapon of one hand, its skill known well enough.
+[[nodiscard]] bool mayHoldLeft(const CharacterRules& rules, const CombatRules& combat,
+                               const Character& character, const data::Item& item);
+
 // The recovery of `character` after a blow hand to hand, in ticks (read from
 // the exe; CombatRules).
 [[nodiscard]] int meleeRecovery(const CharacterRules& rules, const CombatRules& combat,

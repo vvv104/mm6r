@@ -152,11 +152,9 @@ resistances, full HP), and mm6r plays by it as the exe does. Examples: Snergle, 
 level 100 with a strong spell, immune to magic), Lurch, the Lich King, the Sentinel of VARN.
 Experience, speed and recovery stay those of the kind, in the exe too.
 
-### 3.9 Off-hand weapons
+### 3.9 Off-hand weapons (done)
 
-Sword Master and Dagger Expert let a character hold a weapon in the left hand; mm6r always puts a
-weapon in the main hand (damage and recovery already count an off-hand weapon from a save).
-**Source:** exe. **Size:** small.
+A Dagger Expert and a Sword Master hold a weapon in the left hand, as the exe (08).
 
 ### 3.10 Monthly shrines
 
@@ -183,7 +181,7 @@ guild membership, lessons and shelves, all six promotions.
 | Item | Status | What is missing / how it differs | Source |
 | --- | --- | --- | --- |
 | Key bindings (quest book, attack, spellbook, quick spell, jump, run, strafe, fullscreen) | differs | the user's own layout, recorded in 08 | exe |
-| Sword Master, Dagger Expert: weapon in the left hand | missing | gap 3.9 | exe |
+| Sword Master, Dagger Expert: weapon in the left hand | done | 08 | exe |
 | Disarm Traps | done | 08 | exe + data |
 | Perception: avoid a trap | done | 08; mastery by the description (deviations C3) | exe |
 | Perception: notice hidden treasure | missing | the exe source is not found (already an open question) | exe |
