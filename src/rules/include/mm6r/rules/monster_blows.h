@@ -114,6 +114,15 @@ struct MonsterBlowRules {
     std::map<std::string, int, std::less<>> materials;
     std::vector<std::string> shieldStats;
     std::vector<std::string> weaponStats;
+    // The spells monsters cast that fly nothing (08): those that try a
+    // special (its `word`) on each character able to act (Mass Curse); the
+    // special of one a missile slays (CastingRules::slays, Finger of
+    // Death); what keeps a character's spells from being dispelled
+    // (Special::resist) and the spark over the face of one that lost them.
+    std::map<int, std::string> spellLays;
+    std::string spellSlays;
+    std::string dispelResist;
+    std::string dispelSpark;
 };
 
 [[nodiscard]] core::Result<MonsterBlowRules> parseMonsterBlowRules(std::string_view json,
@@ -177,6 +186,16 @@ struct SpecialResists {
     std::array<int, 5> resistances{};
     int luck = 0;
 };
+
+// Whether what `resist` (Special::resist, but "item") keeps off lands: when
+// random(R + the effect of Luck + `specialRoll`) is below `specialRoll`
+// (read from the exe).
+[[nodiscard]] bool specialLands(const MonsterBlowRules& rules, std::string_view resist,
+                                const SpecialResists& resists, const Random& random);
+
+// The special of the word `word` (lower case); null for none.
+[[nodiscard]] const MonsterBlowRules::Special* specialNamed(const MonsterBlowRules& rules,
+                                                            std::string_view word);
 
 // What came of a special: whether it landed (an item kept it off: landed
 // with nothing done), the reaction and the sound (-1, 0 for none).

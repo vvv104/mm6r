@@ -871,6 +871,13 @@ private:
     // The monsters' blows that reached the party this step, each on a
     // character or on every one (read from the exe).
     void takeMonsterBlows();
+    // The monsters' spells that fly nothing: Meteor Shower, Dispel Magic,
+    // Mass Curse (read from the exe).
+    void takeMonsterCasts();
+    // `special` of a monster tried on `character`, with its sound and the
+    // character's reaction if it lands.
+    void trySpecial(std::size_t character, const rules::MonsterBlowRules::Special& special,
+                    const rules::Random& random);
     // The monster drawn under the pointer, before any wall, if any.
     [[nodiscard]] std::optional<std::size_t> monsterPointed() const;
     // A spell shaking the view before it strikes every monster of the map

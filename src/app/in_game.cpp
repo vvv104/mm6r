@@ -338,6 +338,7 @@ void InGame::giveForChecks(std::span<const rules::CharacterItem> items) {
 
 void InGame::setCasting(const rules::CastingRules& casting) {
     m_casting = casting;
+    m_world.setSpellSound([this](int spell) { return rules::spellSound(m_casting, m_shops.guilds, spell); });
     std::vector<std::pair<std::string, int>> towns;
     if (m_casting.townPortal) {
         for (const auto& town : m_casting.townPortal->towns) {
@@ -5721,6 +5722,96 @@ void InGame::setMonsterBlows(const rules::MonsterBlowRules& blows) {
     m_world.setMonsterBlows(blows);
 }
 
+namespace {
+
+// The place of the mastery of the spell of a monster of `kind` in a list by mastery.
+std::size_t masteryPlace(const data::MonsterKind& kind) {
+    return kind.spellMastery == 'M' ? 2 : kind.spellMastery == 'E' ? 1 : 0;
+}
+
+// What a character of `effects` keeps a monster's special off with.
+rules::SpecialResists specialResists(const rules::CharacterRules& rules,
+                                     const rules::EffectSummary& effects) {
+    rules::SpecialResists resists;
+    for (std::size_t s = 0; s < rules::kStatistics; ++s) {
+        resists.statistics.at(s) = rules.effectOf(effects.statistics.at(s));
+    }
+    std::ranges::copy(effects.resistances, resists.resistances.begin());
+    resists.luck = resists.statistics.at(static_cast<std::size_t>(rules::Statistic::Luck));
+    return resists;
+}
+
+} // namespace
+
+void InGame::trySpecial(std::size_t character, const rules::MonsterBlowRules::Special& special,
+                        const rules::Random& random) {
+    if (m_harm.invulnerable) {
+        return;
+    }
+    auto& struck = m_world.roster().characters.at(character);
+    const auto effects = rules::collectEffects(m_characterRules, m_maps->items(), struck,
+                                               m_world.clock().date().year, partyBonuses());
+    const auto landed =
+        rules::strikeSpecial(m_blowRules, special, m_maps->items(), specialResists(m_characterRules, effects),
+                             struck, static_cast<std::int64_t>(m_world.clock().ticks()), random);
+    if (landed.sound != 0) {
+        playSound(landed.sound);
+    }
+    if (landed.reaction >= 0) {
+        react(character, landed.reaction);
+    }
+}
+
+void InGame::takeMonsterCasts() {
+    const rules::Random roll = [this](std::size_t count) {
+        return std::uniform_int_distribution<std::size_t>(0, count - 1)(m_damageRandom);
+    };
+    auto& party = m_world.roster();
+    for (const auto& cast : m_world.takeMonsterCasts()) {
+        const auto* kind = m_world.monsterKind(cast.monster);
+        if (kind == nullptr) {
+            continue;
+        }
+        if (const auto shower = m_casting.showers.find(cast.spell); shower != m_casting.showers.end()) {
+            // Only under the sky (read from the exe); as many as the party's
+            // (the user's decision, deviations M12).
+            if (m_world.outdoor() != nullptr) {
+                (void)m_world.rainOnParty(cast.monster,
+                                          rules::spellObject(m_casting, m_shops.guilds, cast.spell),
+                                          {.count = shower->second.at(masteryPlace(*kind)),
+                                           .rise = m_casting.showerRise,
+                                           .riseRoll = m_casting.showerRiseRoll,
+                                           .spread = m_casting.showerSpread});
+            }
+        } else if (m_casting.dispels.contains(cast.spell)) {
+            // Every spell off the party, and off each character that does not
+            // keep them (read from the exe).
+            if (m_harm.invulnerable) {
+                continue;
+            }
+            party.buffs = {};
+            for (std::size_t n = 0; n < party.characters.size(); ++n) {
+                auto& character = party.characters[n];
+                const auto effects = rules::collectEffects(m_characterRules, m_maps->items(), character,
+                                                           m_world.clock().date().year, partyBonuses());
+                if (rules::specialLands(m_blowRules, m_blowRules.dispelResist,
+                                        specialResists(m_characterRules, effects), roll)) {
+                    character.buffs = {};
+                    m_sparks.push_back({.character = n, .group = m_blowRules.dispelSpark, .seconds = 0.0f});
+                }
+            }
+        } else if (const auto lays = m_blowRules.spellLays.find(cast.spell);
+                   lays != m_blowRules.spellLays.end()) {
+            const auto* special = rules::specialNamed(m_blowRules, lays->second);
+            for (std::size_t n = 0; special != nullptr && n < party.characters.size(); ++n) {
+                if (rules::canAct(party.characters[n], m_characterRules)) {
+                    trySpecial(n, *special, roll);
+                }
+            }
+        }
+    }
+}
+
 void InGame::takeMonsterBlows() {
     const rules::Random roll = [this](std::size_t count) {
         return std::uniform_int_distribution<std::size_t>(0, count - 1)(m_damageRandom);
@@ -5766,6 +5857,17 @@ void InGame::takeMonsterBlows() {
                                        : nullptr;
                 playSound(rules::blowSound(m_blowRules, worn, roll));
             }
+            // Finger of Death: its percent by mastery for each level of the
+            // monster's skill, then the character's own roll (the user's
+            // decision, deviations M13).
+            if (const auto slay = m_casting.slays.find(spell); blow.object && slay != m_casting.slays.end()) {
+                const auto* death = rules::specialNamed(m_blowRules, m_blowRules.spellSlays);
+                if (death != nullptr &&
+                    std::cmp_less(roll(100), slay->second.at(masteryPlace(*kind)) * kind->spellSkill)) {
+                    trySpecial(n, *death, roll);
+                }
+                continue;
+            }
             int damage =
                 rules::monsterDamage(m_casting, *kind, blow.attack, spell, character.hitPoints, roll);
             // An arrow or a laser is halved by Shield and the like; a shrunk
@@ -5785,22 +5887,7 @@ void InGame::takeMonsterBlows() {
             const auto* special = rules::monsterSpecial(m_blowRules, *kind);
             if (special != nullptr && (!blow.object || blow.attack == rules::MonsterAttack::First) &&
                 std::cmp_less(roll(100), kind->bonusTimes * kind->level)) {
-                rules::SpecialResists resists;
-                for (std::size_t s = 0; s < rules::kStatistics; ++s) {
-                    resists.statistics.at(s) = m_characterRules.effectOf(effects.statistics.at(s));
-                }
-                std::ranges::copy(effects.resistances, resists.resistances.begin());
-                resists.luck = m_characterRules.effectOf(
-                    effects.statistics.at(static_cast<std::size_t>(rules::Statistic::Luck)));
-                const auto landed =
-                    rules::strikeSpecial(m_blowRules, *special, m_maps->items(), resists, character,
-                                         static_cast<std::int64_t>(m_world.clock().ticks()), roll);
-                if (landed.sound != 0) {
-                    playSound(landed.sound);
-                }
-                if (landed.reaction >= 0) {
-                    react(n, landed.reaction);
-                }
+                trySpecial(n, *special, roll);
             }
             // In real time it is put off acting by the blow, less by its
             // Endurance (read from the exe).
@@ -7819,6 +7906,7 @@ core::Result<void> InGame::update(float seconds) {
         }
     }
     takeMonsterBlows();
+    takeMonsterCasts();
     if (auto harmed = stepHarm(); !harmed) {
         return harmed.error();
     }

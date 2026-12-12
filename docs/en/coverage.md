@@ -81,8 +81,8 @@ Ranked by how much of the game each one unlocks.
 - **Size:** large; one system, the biggest single piece of work left. Several disputed points
   (section 5).
 - **Progress:** blows, missiles and bursts hurt the party, with the halvings, Shrinking Ray's cut and
-  the 23 special attacks (08); the monster spells that fly nothing, Finger of Death, the special's
-  portrait animation and the preference column remain.
+  the 23 special attacks (08), the preference column, the spells that fly nothing and Finger of
+  Death; the special's portrait animation remains.
 
 ### 3.2 The game cannot be finished
 
@@ -247,12 +247,12 @@ experience, water monsters, turn-based acts. Missiles and spell objects fly and 
 
 | Item | Status | What is missing / how it differs | Source |
 | --- | --- | --- | --- |
-| Melee hits on the party | missing | gap 3.1 | data + exe |
-| Missiles and flying spells | partial | fly and burst; no effect on the party | data + exe |
-| Meteor Shower, Dispel Magic, Mass Curse cast by monsters | missing | no object, no effect | exe |
-| Special attacks (column 16) | missing | parsed only | data + exe |
+| Melee hits on the party | done | — | data + exe |
+| Missiles and flying spells | done | — | data + exe |
+| Meteor Shower, Dispel Magic, Mass Curse cast by monsters | done | the count of the meteors, deviations M12 | exe |
+| Special attacks (column 16) | partial | no portrait animation | data + exe |
 | AI type: fleeing when hurt | missing | only Fear makes a monster flee | data + exe |
-| Target preference (column 15) | missing | parsed only | data + exe |
+| Target preference (column 15) | done | what each letter matches, deviations M11 | data + exe |
 | Bosses' stat blocks | done | the map's record, `rules::kindOfRecord` | data |
 | Physically immune monsters | done | weapons do 0, their elemental extras hurt by their own resistance | own |
 | 52 monster families | partial | each lacks only its effect on the party | data |

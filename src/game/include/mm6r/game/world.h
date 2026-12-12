@@ -456,6 +456,16 @@ public:
         bool everyone = false;
     };
     [[nodiscard]] std::vector<MonsterBlow> takeMonsterBlows();
+    // The spells monsters cast since the last call that fly nothing (read
+    // from the exe): whose, and the spell's number.
+    struct MonsterCast {
+        std::size_t monster = 0;
+        int spell = 0;
+    };
+    [[nodiscard]] std::vector<MonsterCast> takeMonsterCasts() { return std::exchange(m_monsterCasts, {}); }
+    // The sound of each spell as a monster casts it, the next one where it
+    // strikes (read from the exe); none, and they are silent.
+    void setSpellSound(std::function<std::uint32_t(int spell)> soundOf) { m_spellSound = std::move(soundOf); }
     // The turn-based mode (08, read from the exe): its rules, and how a
     // character joins the queue: its recovery after a blow if it can act,
     // nullopt if it cannot (and is out of it).
@@ -587,6 +597,7 @@ public:
         // A monster's: whose, and of which attack.
         std::optional<std::size_t> monster;
         rules::MonsterAttack attack = rules::MonsterAttack::First;
+        std::uint32_t hitSound = 0; // of a monster's spell, where it strikes
     };
     [[nodiscard]] std::span<const Missile> missiles() const noexcept { return m_missiles; }
     // What Wizard Eye marks on the map (read from the exe, FUN_00437220):
@@ -725,6 +736,10 @@ public:
     };
     bool castShower(std::uint16_t object, std::optional<std::size_t> target, Vec3 way, const Shower& shower,
                     Strike strike, const rules::CombatRules& combat, const rules::CharacterRules& characters);
+    // How the spell of `monster` rains `object` on the party where it stands
+    // (read from the exe: a monster's Meteor Shower), as castShower() onto a
+    // target; each is the monster's missile of its spell.
+    bool rainOnParty(std::size_t monster, std::uint16_t object, const Shower& shower);
     // The monsters standing (not dying nor dead) within `radius` of the
     // party (read from the exe, FUN_0045c0d0: Ring of Fire's).
     [[nodiscard]] std::vector<std::size_t> monstersWithin(float radius) const;
@@ -1288,6 +1303,8 @@ private:
     void soundMonsters();
     // Makes sound `id` (none for 0) from `at`, or the party's own.
     void sound(std::uint32_t id, std::optional<Vec3> at = std::nullopt, float pitch = 1.0f);
+    // `shower` of `object` falling onto `onto`, each a copy of `like`.
+    void rain(const data::ObjectDesc& object, Vec3 onto, const Shower& shower, const Missile& like);
     // Makes the sound named `name` (rules::namedSound), the party's own.
     void sound(std::string_view name);
     std::optional<std::size_t> m_standingOn; // SteppedOn::face of the last step
@@ -1422,6 +1439,8 @@ private:
     std::vector<ShotBlow> m_shotBlows;
     std::optional<rules::MonsterBlowRules> m_blowRules;
     std::vector<MonsterBlow> m_monsterBlows;
+    std::vector<MonsterCast> m_monsterCasts;
+    std::function<std::uint32_t(int)> m_spellSound;
     std::vector<PartyBurst> m_partyBursts;
     std::vector<double> m_recoveryTicks; // by character, a part of a tick not yet taken off its recovery
     // The monsters of each map visited, by file, as they were left.

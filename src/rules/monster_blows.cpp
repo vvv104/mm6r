@@ -141,6 +141,24 @@ Result<MonsterBlowRules> parseMonsterBlowRules(std::string_view json, std::strin
                          "kinds (each a word and a resist) are required",
                          where);
     }
+    // "spells": {"lays": {"<spell>": "<word>"}, "slays", "dispelResist", "dispelSpark"}.
+    if (const auto spells = entry->find("spells"); spells != entry->end()) {
+        try {
+            for (const auto& [spell, word] : spells->at("lays").items()) {
+                out.spellLays.emplace(std::stoi(spell), word.get<std::string>());
+            }
+            out.spellSlays = spells->at("slays").get<std::string>();
+            out.dispelResist = spells->at("dispelResist").get<std::string>();
+            out.dispelSpark = spells->at("dispelSpark").get<std::string>();
+        } catch (const std::exception&) {
+            return makeError("spells: lays, slays, dispelResist and dispelSpark are required", where);
+        }
+        const auto known = [&out](const std::string& word) { return specialNamed(out, word) != nullptr; };
+        if (!known(out.spellSlays) ||
+            !std::ranges::all_of(out.spellLays, [&](const auto& one) { return known(one.second); })) {
+            return makeError("spells: each word is one of the specials", where);
+        }
+    }
     return out;
 }
 
@@ -307,6 +325,40 @@ const MonsterBlowRules::Special* monsterSpecial(const MonsterBlowRules& rules,
     return found == rules.specials.end() ? nullptr : &*found;
 }
 
+const MonsterBlowRules::Special* specialNamed(const MonsterBlowRules& rules, std::string_view word) {
+    const auto found = std::ranges::find(rules.specials, word, &MonsterBlowRules::Special::word);
+    return found == rules.specials.end() ? nullptr : &*found;
+}
+
+namespace {
+
+// Whether something kept off by `resist` and `luck` lands (read from the exe).
+bool landsOver(const MonsterBlowRules& rules, int resist, int luck, const Random& random) {
+    const int spread = resist + luck + rules.specialRoll;
+    return spread <= rules.specialRoll ||
+           std::cmp_less(random(static_cast<std::size_t>(spread)), rules.specialRoll);
+}
+
+// What keeps a special of `resist` (but "item") off.
+int resistOf(std::string_view resist, const SpecialResists& resists) {
+    if (const auto statistic = statisticOf(resist)) {
+        return resists.statistics.at(static_cast<std::size_t>(*statistic));
+    }
+    static constexpr std::array<std::string_view, 5> kResistances{"fire", "cold", "electricity", "poison",
+                                                                  "magic"};
+    const auto at = std::ranges::find(kResistances, resist);
+    return at != kResistances.end()
+               ? resists.resistances.at(static_cast<std::size_t>(at - kResistances.begin()))
+               : 0;
+}
+
+} // namespace
+
+bool specialLands(const MonsterBlowRules& rules, std::string_view resist, const SpecialResists& resists,
+                  const Random& random) {
+    return landsOver(rules, resistOf(resist, resists), resists.luck, random);
+}
+
 SpecialStrike strikeSpecial(const MonsterBlowRules& rules, const MonsterBlowRules::Special& special,
                             const data::ItemTable& items, const SpecialResists& resists, Character& character,
                             std::int64_t now, const Random& random) {
@@ -357,19 +409,10 @@ SpecialStrike strikeSpecial(const MonsterBlowRules& rules, const MonsterBlowRule
             resist =
                 rules.itemTimes * (kind->mod2 + (material != rules.materials.end() ? material->second : 0));
         }
-    } else if (const auto statistic = statisticOf(special.resist)) {
-        resist = resists.statistics.at(static_cast<std::size_t>(*statistic));
     } else {
-        static constexpr std::array<std::string_view, 5> kResistances{"fire", "cold", "electricity", "poison",
-                                                                      "magic"};
-        const auto at = std::ranges::find(kResistances, special.resist);
-        resist = at != kResistances.end()
-                     ? resists.resistances.at(static_cast<std::size_t>(at - kResistances.begin()))
-                     : 0;
+        resist = resistOf(special.resist, resists);
     }
-    const int spread = resist + resists.luck + rules.specialRoll;
-    if (spread > rules.specialRoll &&
-        std::cmp_greater_equal(random(static_cast<std::size_t>(spread)), rules.specialRoll)) {
+    if (!landsOver(rules, resist, resists.luck, random)) {
         return {};
     }
     // Kept off by what it wears (the exe also lets any broken item in the

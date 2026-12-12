@@ -234,6 +234,31 @@ TEST_CASE("rules: a special lands when random(R + Luck + 30) is below 30, as the
     CHECK(one.conditions.at(0) == 100);
 }
 
+TEST_CASE("rules: a spell kept off by the resistance to Magic and Luck lands as a special does, as the exe") {
+    const auto rules = mm6Blows();
+    CHECK(rules.dispelResist == "magic");
+    mm6r::rules::SpecialResists resists;
+    CHECK(mm6r::rules::specialLands(rules, "magic", resists, rollingEach({29})));
+    resists.resistances.at(4) = 15;
+    resists.luck = 5;
+    // 50 to roll in: 30 and up resisted.
+    CHECK(mm6r::rules::specialLands(rules, "magic", resists, rollingEach({29})));
+    CHECK_FALSE(mm6r::rules::specialLands(rules, "magic", resists, rollingEach({30})));
+    CHECK(mm6r::rules::specialLands(rules, "fire", {}, rollingEach({49})));
+}
+
+TEST_CASE("rules: mm6's monsters' spells lay a curse on every one and slay as the special of death") {
+    const auto rules = mm6Blows();
+    REQUIRE(rules.spellLays.contains(91));
+    const auto* curse = mm6r::rules::specialNamed(rules, rules.spellLays.at(91));
+    REQUIRE(curse != nullptr);
+    CHECK(curse->condition == 0);
+    const auto* death = mm6r::rules::specialNamed(rules, rules.spellSlays);
+    REQUIRE(death != nullptr);
+    CHECK(death->condition == 14);
+    CHECK(mm6r::rules::specialNamed(rules, "nothing") == nullptr);
+}
+
 TEST_CASE(
     "rules: death and eradication take the hit and spell points; an unconscious one is eradicated too") {
     const auto rules = mm6Blows();

@@ -3803,6 +3803,71 @@ TEST_CASE("World lets a monster's missile that strikes the party be its blow, of
     CHECK_FALSE(blows[0].everyone);
 }
 
+TEST_CASE("World tells of a monster's spell that flies nothing, with its sound, and rains one on the party") {
+    WanderingWorld w({3000, 0, 0}, 4, [](mm6r::rules::MonsterActRules& rules) {
+        rules.missiles.spellWords = {{"FOG", 7}, {"SPARKLE", 8}};
+        rules.missiles.spellObjects = {{8, 520}};
+    });
+    // Its kind from now on casts `spell` whenever it can.
+    const auto casting = [&w](const std::string& spell) {
+        const auto table = mm6r::data::TabTable::parse(
+            "1\tPeasA\tPeasant\t1\t10\t0\t5\t0\t0\tN\tShort\tNormal\t4\t200\t100\t0\t0\tPhys\t1D3\t0\t0\t0"
+            "\t0\t0\t100\t" +
+                spell + "\t0\t0\t0\t0\t0\t0\r\n",
+            "MONSTERS.TXT");
+        REQUIRE(table.ok());
+        w.kinds = mm6r::data::MonsterTable::parse(table.value());
+    };
+    w.world.setMonsterBlows(mm6Ruleset().monsterBlows);
+    w.world.setSpellSound([](int spell) { return static_cast<std::uint32_t>(7000 + (spell * 10)); });
+    const auto stepped = [&w](std::uint32_t id) {
+        REQUIRE(w.world.step({}, kMovement, 1.0f / 128.0f).ok());
+        return std::ranges::any_of(w.world.takeSounds(), [id](const auto& sound) { return sound.id == id; });
+    };
+    casting("Fog,M,3");
+    std::vector<World::MonsterCast> casts;
+    bool heard = false;
+    for (int i = 0; i < 10 * 128 && casts.empty(); ++i) {
+        heard = stepped(7070) || heard;
+        casts = w.world.takeMonsterCasts();
+    }
+    REQUIRE(casts.size() == 1);
+    CHECK(casts[0].monster == 0);
+    CHECK(casts[0].spell == 7);
+    CHECK(heard);
+    CHECK(w.world.missiles().empty());
+    // Rained by it on the party: each the monster's, of its spell.
+    REQUIRE(w.world.rainOnParty(0, 520, {.count = 3, .rise = 900.0f, .riseRoll = 100, .spread = 50}));
+    CHECK_FALSE(w.world.rainOnParty(0, 1234, {.count = 3, .rise = 900.0f, .riseRoll = 100, .spread = 50}));
+    REQUIRE(w.world.missiles().size() == 3);
+    const Vec3 party = w.world.party().position;
+    CHECK(w.world.missiles()[0].position.x == doctest::Approx(party.x));
+    CHECK(w.world.missiles()[0].position.z >= party.z + 900.0f);
+    CHECK(w.world.missiles()[0].velocity.z < 0.0f);
+    std::vector<World::MonsterBlow> blows;
+    bool struck = false;
+    for (int i = 0; i < 10 * 128 && blows.empty(); ++i) {
+        struck = stepped(7071) || struck;
+        blows = w.world.takeMonsterBlows();
+    }
+    REQUIRE(!blows.empty());
+    CHECK(blows[0].monster == 0);
+    CHECK(blows[0].attack == mm6r::rules::MonsterAttack::Spell);
+    CHECK(struck); // the sound after the cast's, where it strikes
+    // One that flies is told of by its missile alone.
+    casting("Sparkle,N,3");
+    (void)w.world.takeMonsterCasts();
+    bool flew = false;
+    for (int i = 0; i < 10 * 128 && !flew; ++i) {
+        (void)stepped(0);
+        flew = std::ranges::any_of(w.world.missiles(), [](const auto& one) {
+            return one.attack == mm6r::rules::MonsterAttack::Spell && !one.burst && one.hitSound == 7081;
+        });
+    }
+    CHECK(flew);
+    CHECK(w.world.takeMonsterCasts().empty());
+}
+
 TEST_CASE("World lets no monster's blow reach the party without the rules of blows") {
     WanderingWorld w({300, 0, 0}, 4);
     for (int i = 0; i < 10 * 128; ++i) {

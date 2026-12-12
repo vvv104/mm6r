@@ -2022,6 +2022,13 @@ void World::launch(std::size_t index, MonsterState state, const rules::Movement&
                                                             : Attack::First;
     const auto object = missileOf(attack, *kind, monster.kind, m_actRules.missiles);
     const auto* desc = object ? m_maps->objects().byId(*object) : nullptr;
+    // A spell sounds as it is cast, flying or not (read from the exe).
+    const int spell = attack == Attack::Spell ? monsterSpell(*kind, m_actRules.missiles) : 0;
+    const std::uint32_t spellSound = spell != 0 && m_spellSound ? m_spellSound(spell) : 0;
+    sound(spellSound, placeOf(monster));
+    if (spell != 0 && !object) {
+        m_monsterCasts.push_back({.monster = index, .spell = spell});
+    }
     if (desc == nullptr) {
         return;
     }
@@ -2041,7 +2048,8 @@ void World::launch(std::size_t index, MonsterState state, const rules::Movement&
                           .monster = index,
                           .attack = attack == Attack::Spell    ? rules::MonsterAttack::Spell
                                     : attack == Attack::Second ? rules::MonsterAttack::Second
-                                                               : rules::MonsterAttack::First});
+                                                               : rules::MonsterAttack::First,
+                          .hitSound = spellSound != 0 ? spellSound + 1 : 0});
     ++m_missileChanges;
 }
 
@@ -2190,27 +2198,48 @@ bool World::castShower(std::uint16_t object, std::optional<std::size_t> target, 
     } else if (const Vec2 level(way.x, way.y); glm::length(level) > 0.0f) {
         onto += Vec3(glm::normalize(level) * shower.ahead, 0.0f);
     }
+    const auto shot = std::make_shared<const Shot>(Shot{
+        .shooter = m_selected, .strike = std::move(strike), .combat = combat, .characters = &characters});
+    rain(*desc, onto, shower, {.kind = object, .shot = shot});
+    return true;
+}
+
+bool World::rainOnParty(std::size_t monster, std::uint16_t object, const Shower& shower) {
+    const auto* desc = m_maps->objects().byId(object);
+    if (desc == nullptr) {
+        return false;
+    }
+    const int spell = [&] {
+        const auto* kind = monsterKind(monster);
+        return kind != nullptr ? monsterSpell(*kind, m_actRules.missiles) : 0;
+    }();
+    const std::uint32_t spellSound = spell != 0 && m_spellSound ? m_spellSound(spell) : 0;
+    rain(*desc, m_body.placement.position, shower,
+         {.kind = object,
+          .monster = monster,
+          .attack = rules::MonsterAttack::Spell,
+          .hitSound = spellSound != 0 ? spellSound + 1 : 0});
+    return true;
+}
+
+void World::rain(const data::ObjectDesc& object, Vec3 onto, const Shower& shower, const Missile& like) {
     const auto roll = [this](int count) {
         return count > 0 ? std::uniform_int_distribution<int>(0, count - 1)(m_random) : 0;
     };
-    const auto shot = std::make_shared<const Shot>(Shot{
-        .shooter = m_selected, .strike = std::move(strike), .combat = combat, .characters = &characters});
     float a = 0.0f;
     float b = 0.0f;
     for (int i = 0; i < shower.count; ++i) {
         const auto rise = static_cast<float>(roll(shower.riseRoll));
         const Vec3 fall(a, b, rise - shower.rise);
-        m_missiles.push_back({.kind = object,
-                              .position = onto + Vec3(0.0f, 0.0f, shower.rise + rise),
-                              .velocity = glm::normalize(fall) * static_cast<float>(desc->speed),
-                              .ticks = desc->lifetime,
-                              .burst = false,
-                              .shot = shot});
+        Missile missile = like;
+        missile.position = onto + Vec3(0.0f, 0.0f, shower.rise + rise);
+        missile.velocity = glm::normalize(fall) * static_cast<float>(object.speed);
+        missile.ticks = object.lifetime;
+        m_missiles.push_back(std::move(missile));
         a = static_cast<float>(roll(2 * shower.spread) - shower.spread);
         b = static_cast<float>(roll(2 * shower.spread) - shower.spread);
     }
     ++m_missileChanges;
-    return true;
 }
 
 void World::burstArea(Vec3 at, const Shot& shot, Vec3 partyBase, float partyHeight) {
@@ -2483,6 +2512,7 @@ void World::flyMissiles(const rules::Movement& movement, float seconds) {
         if (spellShot && !lays) {
             sound(it->shot->strike.hitSound, it->position);
         }
+        sound(it->hitSound, it->position);
         // One that shatters strikes nothing: its pieces fly on (read from
         // the exe: Ice Blast).
         if (m_actRules.missiles.shatters.contains(it->kind)) {
@@ -5721,7 +5751,9 @@ void World::actInTurn(std::size_t index) {
     bool ranged = false;
     std::int32_t strike = 0;
     if (kind != nullptr) {
-        attack = chooseAttack(kind->spellPercent, kind->secondAttackPercent, random);
+        // Feebleminded, it casts nothing, as in real time (read from the exe).
+        attack = chooseAttack(spellOn(index, "feeblemind") ? 0 : kind->spellPercent,
+                              kind->secondAttackPercent, random);
         // A spell is cast from afar, even one that flies nothing.
         ranged = attack == Attack::Spell
                      ? !kind->spell.empty()
