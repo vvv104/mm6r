@@ -7,6 +7,7 @@
 #include <array>
 #include <charconv>
 #include <format>
+#include <limits>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -700,8 +701,132 @@ int age(const Character& character, int year) noexcept {
     return baseAge(character, year) + character.ageBonus;
 }
 
+namespace {
+
+constexpr int kTiers = 3;
+
+// A save keeps Speed before Accuracy (03).
+constexpr std::array<std::pair<Statistic, data::SavedStatistic>, kStatistics> kSavedOrder = {{
+    {Statistic::Might, data::SavedStatistic::Might},
+    {Statistic::Intellect, data::SavedStatistic::Intellect},
+    {Statistic::Personality, data::SavedStatistic::Personality},
+    {Statistic::Endurance, data::SavedStatistic::Endurance},
+    {Statistic::Accuracy, data::SavedStatistic::Accuracy},
+    {Statistic::Speed, data::SavedStatistic::Speed},
+    {Statistic::Luck, data::SavedStatistic::Luck},
+}};
+
+// `value` cut to what T holds.
+template <typename T, typename From>
+T cut(From value) noexcept {
+    if (std::cmp_less(value, std::numeric_limits<T>::min())) {
+        return std::numeric_limits<T>::min();
+    }
+    return std::cmp_greater(value, std::numeric_limits<T>::max()) ? std::numeric_limits<T>::max()
+                                                                  : static_cast<T>(value);
+}
+
+} // namespace
+
+data::SavedBuff exportBuff(const Buff& buff, const data::SavedBuff& before) noexcept {
+    if (!buff.active()) {
+        return before.expires == 0 ? before : data::SavedBuff{};
+    }
+    return {.expires = buff.expires,
+            .power = cut<std::uint16_t>(buff.power),
+            .mastery = cut<std::uint16_t>(buff.mastery),
+            .picture = before.expires != 0 ? before.picture : std::uint16_t{0},
+            .caster = cut<std::uint8_t>(buff.caster),
+            .flags = static_cast<std::uint8_t>((before.flags & ~1U) | (buff.free ? 1U : 0U))};
+}
+
+Result<data::SavedCharacter> exportCharacter(const Character& character, const CharacterRules& rules,
+                                             const data::SavedCharacter& before) {
+    if (character.items.size() > data::SavedCharacter::kItems) {
+        return makeError(
+            std::format("{} items, a save holds {}", character.items.size(), data::SavedCharacter::kItems),
+            character.name);
+    }
+    auto saved = before;
+    saved.name = character.name;
+    saved.face = character.face;
+    saved.sex = character.sex;
+    saved.classIndex =
+        cut<std::uint8_t>((character.classLine * kTiers) + static_cast<std::size_t>(character.tier));
+    for (const auto& [ours, theirs] : kSavedOrder) {
+        const auto at = static_cast<std::size_t>(ours);
+        saved.statistics.at(static_cast<std::size_t>(theirs)) = {
+            .base = cut<std::int16_t>(character.statistics.at(at)),
+            .bonus = cut<std::int16_t>(character.statisticBonuses.at(at))};
+    }
+    saved.levelBase = cut<std::int16_t>(character.level);
+    saved.levelBonus = cut<std::int16_t>(character.levelBonus);
+    saved.armorClassBonus = cut<std::int16_t>(character.armorClassBonus);
+    saved.ageBonus = cut<std::int16_t>(character.ageBonus);
+    saved.experience = character.experience;
+    saved.birthYear = character.birthYear;
+    saved.skillPoints = character.skillPoints;
+    for (std::size_t i = 0; i < saved.skills.size() && i < rules.skills.size(); ++i) {
+        const auto skill = i < character.skills.size() ? character.skills[i] : SkillLevel{};
+        const int mastery = static_cast<int>(skill.mastery);
+        if (saved.skillLevel(i) == skill.level && saved.skillMastery(i) == mastery) {
+            continue;
+        }
+        constexpr int kMostLevel = 0x3F;
+        auto value = static_cast<unsigned>(std::clamp(skill.level, 0, kMostLevel));
+        if (value != 0 && mastery >= 2) {
+            value |= mastery == 2 ? 0x40U : 0x80U;
+        }
+        saved.skills.at(i) = static_cast<std::uint8_t>(value);
+    }
+    for (std::size_t i = 0; i < saved.spells.size() && i < character.spells.size(); ++i) {
+        saved.spells.at(i) = character.spells[i];
+    }
+    if (character.spellbookSchool) {
+        saved.spellbookSchool = cut<std::uint8_t>(*character.spellbookSchool);
+    }
+    saved.quickSpell = cut<std::uint8_t>(character.quickSpell);
+    saved.awards = character.awards;
+    saved.inventory = character.inventory;
+    saved.equipment = character.equipment;
+    saved.items.resize(data::SavedCharacter::kItems);
+    for (std::size_t i = 0; i < saved.items.size(); ++i) {
+        auto& item = saved.items[i];
+        const auto ours = i < character.items.size() ? character.items[i] : CharacterItem{};
+        const auto inSlot = [i](const auto& equipment) {
+            return std::ranges::find(equipment, static_cast<std::int32_t>(i + 1)) - equipment.begin();
+        };
+        const auto slot = inSlot(character.equipment);
+        // An item where it was keeps what is not known of it.
+        if (item.number != ours.number || slot != inSlot(before.equipment)) {
+            item = {};
+            if (static_cast<std::size_t>(slot) < character.equipment.size()) {
+                item.bodyLocation = static_cast<std::uint8_t>(slot + 1);
+            }
+        }
+        item.number = ours.number;
+        item.bonus = ours.bonus;
+        item.bonusStrength = ours.bonusStrength;
+        item.special = ours.special;
+        item.charges = ours.charges;
+        item.flags = ours.flags;
+        item.maxCharges = ours.maxCharges;
+    }
+    for (std::size_t i = 0; i < saved.resistances.size(); ++i) {
+        saved.resistances.at(i) = {.base = cut<std::int16_t>(character.resistances.at(i)),
+                                   .bonus = cut<std::int16_t>(character.resistanceBonuses.at(i))};
+    }
+    saved.conditions = character.conditions;
+    for (std::size_t i = 0; i < saved.buffs.size(); ++i) {
+        saved.buffs.at(i) = exportBuff(character.buffs.at(i), before.buffs.at(i));
+    }
+    saved.essences = character.essences;
+    saved.hitPoints = character.hitPoints;
+    saved.spellPoints = character.spellPoints;
+    return saved;
+}
+
 Result<Character> importCharacter(const data::SavedCharacter& saved, const CharacterRules& rules) {
-    constexpr int kTiers = 3;
     Character c;
     c.name = saved.name;
     c.face = saved.face;
@@ -711,18 +836,7 @@ Result<Character> importCharacter(const data::SavedCharacter& saved, const Chara
     if (c.classLine >= rules.classes.size()) {
         return makeError(std::format("class {} is not of the rules", saved.classIndex), saved.name);
     }
-    // A save keeps Speed before Accuracy (03).
-    using S = data::SavedStatistic;
-    constexpr std::array<std::pair<Statistic, S>, kStatistics> kOrder = {{
-        {Statistic::Might, S::Might},
-        {Statistic::Intellect, S::Intellect},
-        {Statistic::Personality, S::Personality},
-        {Statistic::Endurance, S::Endurance},
-        {Statistic::Accuracy, S::Accuracy},
-        {Statistic::Speed, S::Speed},
-        {Statistic::Luck, S::Luck},
-    }};
-    for (const auto& [ours, theirs] : kOrder) {
+    for (const auto& [ours, theirs] : kSavedOrder) {
         const auto& value = saved.statistics[static_cast<std::size_t>(theirs)];
         c.statistics[static_cast<std::size_t>(ours)] = value.base;
         c.statisticBonuses[static_cast<std::size_t>(ours)] = value.bonus;
@@ -750,7 +864,8 @@ Result<Character> importCharacter(const data::SavedCharacter& saved, const Chara
                            .bonusStrength = item.bonusStrength,
                            .special = item.special,
                            .charges = item.charges,
-                           .flags = item.flags});
+                           .flags = item.flags,
+                           .maxCharges = item.maxCharges});
     }
     c.inventory = saved.inventory;
     c.equipment = saved.equipment;

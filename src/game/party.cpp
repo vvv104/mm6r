@@ -3,6 +3,8 @@
 #include "mm6r/data/party_save.h"
 #include "mm6r/rules/classes.h"
 
+#include <algorithm>
+#include <limits>
 #include <utility>
 
 namespace mm6r::game {
@@ -50,6 +52,59 @@ core::Result<Party> importParty(const data::SavedParty& saved, const rules::Char
         party.characters[i] = std::move(character).value();
     }
     return party;
+}
+
+core::Result<data::SavedParty> exportParty(const Party& party, const rules::CharacterRules& rules,
+                                           const data::SavedParty& before) {
+    // The gold of a save is an i32.
+    const auto gold = [](std::int64_t amount) {
+        return static_cast<std::int32_t>(
+            std::clamp<std::int64_t>(amount, 0, std::numeric_limits<std::int32_t>::max()));
+    };
+    auto saved = before;
+    saved.gold = gold(party.gold);
+    saved.bankGold = gold(party.bankGold);
+    saved.food = party.food;
+    saved.reputation = party.reputation;
+    saved.bribes = party.bribes;
+    saved.pilgrimage = party.pilgrimage;
+    for (std::size_t i = 0; i < saved.bounties.size(); ++i) {
+        const auto& bounty = party.bounties.at(i);
+        saved.bounties.at(i) = {
+            .until = bounty.until, .kind = static_cast<std::uint8_t>(bounty.kind), .killed = bounty.killed};
+    }
+    saved.bountiesCollected = party.bountiesCollected;
+    saved.lastTown = party.lastTown;
+    saved.daysWithoutRest = party.daysWithoutRest;
+    saved.artifactsFound = party.artifactsFound;
+    saved.tavernDrinks = party.tavernDrinks;
+    saved.tavernTips = party.tavernTips;
+    for (std::size_t i = 0; i < saved.buffs.size(); ++i) {
+        saved.buffs.at(i) = rules::exportBuff(party.buffs.at(i), before.buffs.at(i));
+    }
+    for (std::size_t i = 0; i < saved.hirelings.size(); ++i) {
+        const auto& hired = party.hirelings.at(i);
+        if (!hired) {
+            saved.hirelings.at(i).reset();
+            continue;
+        }
+        constexpr std::uint32_t kWithParty = 0x80;
+        auto& one = saved.hirelings.at(i);
+        const std::uint32_t flags = one ? one->flags : 0;
+        one = data::SavedHireling{.name = hired->name,
+                                  .picture = hired->picture,
+                                  .flags = flags | kWithParty,
+                                  .profession = hired->profession,
+                                  .acted = hired->acted};
+    }
+    for (std::size_t i = 0; i < saved.characters.size(); ++i) {
+        auto character = rules::exportCharacter(party.characters.at(i), rules, before.characters.at(i));
+        if (!character) {
+            return character.error();
+        }
+        saved.characters.at(i) = std::move(character).value();
+    }
+    return saved;
 }
 
 } // namespace mm6r::game

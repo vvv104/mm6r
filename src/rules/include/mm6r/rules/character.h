@@ -18,6 +18,7 @@
 namespace mm6r::data {
 class ItemTable;
 struct Item;
+struct SavedBuff;
 struct SavedCharacter;
 } // namespace mm6r::data
 
@@ -51,7 +52,8 @@ struct CharacterItem {
     std::int32_t bonusStrength = 0;
     std::int32_t special = 0;
     std::int32_t charges = 0;
-    std::uint32_t flags = 0; // kIdentified, kBroken
+    std::uint32_t flags = 0;     // kIdentified, kBroken
+    std::uint8_t maxCharges = 0; // of a wand, when it was full (as saves keep it)
 };
 // The flags of an item (measured: a broken one shows red and sells for the least).
 inline constexpr std::uint32_t kIdentified = 1U;
@@ -365,6 +367,16 @@ SkillRaise raiseSkill(Character& character, const CharacterRules& rules, std::si
 // The age of `character` in `year`, without and with its bonus.
 [[nodiscard]] int baseAge(const Character& character, int year) noexcept;
 [[nodiscard]] int age(const Character& character, int year) noexcept;
+
+// `character` as a save of the original keeps it, the other way round from
+// importCharacter: what it does not know is as in `before`, the character of
+// the save it came from (an empty one for a character made here), what a
+// save's number cannot hold is cut to the most it can. Fails on more items
+// than a save has places for.
+[[nodiscard]] core::Result<data::SavedCharacter>
+exportCharacter(const Character& character, const CharacterRules& rules, const data::SavedCharacter& before);
+// A spell on a character or the party as a save keeps it.
+[[nodiscard]] data::SavedBuff exportBuff(const Buff& buff, const data::SavedBuff& before) noexcept;
 
 // A character of a save of the original (03), under `rules`.
 [[nodiscard]] core::Result<Character> importCharacter(const data::SavedCharacter& saved,
