@@ -8,9 +8,11 @@
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <cstddef>
 #include <filesystem>
 #include <string>
+#include <vector>
 
 #include "support/data_path.h"
 
@@ -61,6 +63,48 @@ TEST_CASE("saves: every party.bin of the original's saves parses" * doctest::ski
                 }
             }
         }
+        ++saves;
+    }
+    CHECK(saves > 0);
+}
+
+// What is read of party.bin and written over nothing, read again and written
+// over the original's gives the original's: every field read is written, and
+// to where it was read.
+TEST_CASE("saves: every party.bin of the original's saves is written as it was" *
+          doctest::skip(!mm6r::test::hasSaves())) {
+    int saves = 0;
+    for (const auto& file : std::filesystem::directory_iterator(*mm6r::test::savesPath())) {
+        if (file.path().extension() != ".mm6") {
+            continue;
+        }
+        const auto name = file.path().filename().string();
+        CAPTURE(name);
+        const auto save = LodArchive::open(file.path());
+        REQUIRE(save.ok());
+        const auto found = save.value().data("party.bin");
+        REQUIRE(found.ok());
+        const auto original = found.value();
+        const auto party = mm6r::data::parsePartySave(original, name);
+        REQUIRE(party.ok());
+        const std::vector<std::byte> nothing(mm6r::data::kPartySaveSize);
+        const auto alone = mm6r::data::writePartySave(party.value(), nothing, name);
+        REQUIRE(alone.ok());
+        const auto again = mm6r::data::parsePartySave(alone.value(), name);
+        REQUIRE(again.ok());
+        const auto written = mm6r::data::writePartySave(again.value(), original, name);
+        REQUIRE(written.ok());
+        std::vector<std::size_t> differ;
+        for (std::size_t i = 0; i < original.size(); ++i) {
+            // The place last found safe (0x3C to 0x4F) and the height a fall
+            // is counted from (0x74 to 0x77) become where the party stands.
+            const bool place = (i >= 0x3C && i < 0x50) || (i >= 0x74 && i < 0x78);
+            if (!place && written.value()[i] != original[i]) {
+                differ.push_back(i);
+            }
+        }
+        CAPTURE(differ.size());
+        CHECK((differ.empty() ? 0 : differ.front()) == 0);
         ++saves;
     }
     CHECK(saves > 0);
