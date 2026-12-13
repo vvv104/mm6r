@@ -106,7 +106,7 @@ struct Character {
     std::optional<std::size_t> spellbookSchool;
     // The spells cast with a key, by number, 0 none: the quick spell (a
     // save's) and the attack spell, cast instead of a blow (the user's
-    // choice after GrayFace's patch; not in saves).
+    // choice after GrayFace's patch; in mm6r.json of a save).
     int quickSpell = 0;
     int attackSpell = 0;
     // How many times today it cast each spell that may be cast only so many

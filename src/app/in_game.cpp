@@ -1573,15 +1573,15 @@ void InGame::appraiseAll(bool repair) {
 }
 
 ui::CharacterTexts InGame::characterTexts() const {
-    return {
-        .global = &m_maps->text(),
-        .classNames = m_maps->classNames(),
-        .strings = m_characterWindow ? &m_characterWindow->strings() : nullptr,
-        .awards = &m_maps->awards(),
-        .doll = m_paperDoll ? &*m_paperDoll : nullptr,
-        .ringView = m_ringView,
-        .awardColours = m_awardColours,
-        .awardCounts = {{static_cast<std::size_t>(m_bounties.award), m_world.roster().bountiesCollected}}};
+    return {.global = &m_maps->text(),
+            .classNames = m_maps->classNames(),
+            .strings = m_characterWindow ? &m_characterWindow->strings() : nullptr,
+            .awards = &m_maps->awards(),
+            .doll = m_paperDoll ? &*m_paperDoll : nullptr,
+            .ringView = m_ringView,
+            .awardColours = m_awardColours,
+            .awardCounts = {{static_cast<std::size_t>(m_bounties.award), m_world.roster().bountiesCollected},
+                            {static_cast<std::size_t>(m_harm.deathAward), m_world.roster().deaths}}};
 }
 
 bool InGame::useHeld(std::size_t character) {
@@ -3712,8 +3712,10 @@ core::Result<void> InGame::stepHarm() {
     const auto angel = m_characterRules.buffs.slot("guardianAngel", true);
     const int angelMastery = angel && party.buffs.at(*angel).active() ? party.buffs.at(*angel).mastery : 0;
     rules::raiseParty(m_harm, party.characters);
+    ++party.deaths;
     party.buffs = {};
     for (auto& character : party.characters) {
+        character.giveAward(static_cast<std::size_t>(m_harm.deathAward));
         character.buffs = {};
         if (angelMastery >= 1 && angelMastery <= 3) {
             const int percent =

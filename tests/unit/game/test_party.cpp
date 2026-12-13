@@ -53,6 +53,7 @@ TEST_CASE("exportParty writes what importParty read, and what changed since") {
     auto party = mm6r::game::importParty(before, rules).value();
     party.gold = 5'000'000'000; // more than a save holds
     party.food = 9;
+    party.deaths = 2;
     party.buffs[2] = {.expires = 1000, .power = 3, .mastery = 2, .caster = 1, .free = true};
     party.hirelings[1] =
         mm6r::game::Hireling{.name = "Tom", .picture = 12, .profession = 4, .npc = 0, .acted = true};
@@ -72,6 +73,7 @@ TEST_CASE("exportParty writes what importParty read, and what changed since") {
     const auto saved = mm6r::game::exportParty(party, rules, before);
     REQUIRE(saved.ok());
     CHECK(saved.value().ticks == 4321);
+    CHECK(saved.value().deaths == 2);
     CHECK(saved.value().gold == 2'147'483'647);
     CHECK(saved.value().characters[0].classIndex == 5);
     CHECK(saved.value().characters[0].skills[3] == 0x85);
@@ -84,6 +86,7 @@ TEST_CASE("exportParty writes what importParty read, and what changed since") {
     const auto again = mm6r::game::importParty(saved.value(), rules);
     REQUIRE(again.ok());
     CHECK(again.value().food == 9);
+    CHECK(again.value().deaths == 2);
     CHECK(again.value().buffs[2].power == 3);
     CHECK(again.value().buffs[2].free);
     CHECK(again.value().hirelings[1]->name == "Tom");

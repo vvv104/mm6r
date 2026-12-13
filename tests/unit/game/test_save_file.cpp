@@ -24,6 +24,7 @@
 #include <iterator>
 #include <memory>
 #include <ostream>
+#include <set>
 #include <span>
 #include <string>
 #include <utility>
@@ -124,7 +125,7 @@ TEST_CASE("saves: the original's saves brought into the game are written as they
 
         const auto after = LodArchive::fromBytes(written.value(), file);
         REQUIRE(after.ok());
-        CHECK(namesOf(after.value()) == namesOf(*before.files));
+        CHECK(namesOf(after.value()) == namesOf(*before.files)); // no mm6r.json: nothing for it
         for (const auto* same : {"clock.bin", "overlay.bin", "npcdata.bin", "image.pcx"}) {
             CAPTURE(same);
             CHECK(firstDifference(after.value().data(same).value(), before.files->data(same).value()) == -1);
@@ -167,6 +168,14 @@ TEST_CASE("data: a game begun here is written with all that a save of the origin
     world.roster().characters[0].name = "Someone";
     world.setQuestBits({3, 40});
     world.setFirstSky(rules.saves.firstSky);
+    // Once played: an item in the hand, in the air, houses known by their
+    // names, a spell cast instead of a blow.
+    world.clock().setTicks(world.clock().ticks() + 1000);
+    world.held() = mm6r::rules::CharacterItem{.number = 64, .flags = 1};
+    world.setVisitedHouses({3, 92});
+    world.roster().characters[1].spells.assign(99, 0);
+    world.roster().characters[1].spells[1] = 1;
+    world.roster().characters[1].attackSpell = 2;
     const mm6r::core::Image picture(150, 112);
     auto files = mm6r::game::saveFiles(world, maps, rules.characters, "First");
     REQUIRE(files.ok());
@@ -179,7 +188,10 @@ TEST_CASE("data: a game begun here is written with all that a save of the origin
     const auto& read = save.value();
     CHECK(read.header.name == "First");
     CHECK(read.header.map == rules.newGame.map);
-    CHECK(read.files->entries().size() == 74);
+    CHECK(read.files->entries().size() == 75); // the original's 74 and mm6r.json
+    CHECK(read.party.hand.number == 64);
+    CHECK(read.party.wearCountedTo == world.clock().ticks());
+    CHECK_FALSE(read.party.flying);
     CHECK(read.files->data("clock.bin").value().size() == 40);
     CHECK(read.files->data("overlay.bin").value().size() == 1008);
     CHECK(read.files->data("npcdata.bin").value().size() == mm6r::data::kPeopleSaveSize);
@@ -209,6 +221,19 @@ TEST_CASE("data: a game begun here is written with all that a save of the origin
     REQUIRE(again.enter(read.header.map, read.placement()).ok());
     CHECK(again.clock().ticks() == world.clock().ticks());
     CHECK(again.roster().characters[0].name == "Someone");
+    REQUIRE(again.held().has_value());
+    CHECK(again.held()->number == 64);
+    CHECK(again.visitedHouses() == std::set<std::uint32_t>{3, 92});
+    CHECK(again.roster().characters[1].attackSpell == 2);
+    CHECK(again.roster().characters[0].attackSpell == 0);
+    CHECK_FALSE(again.flying());
+
+    // One saved in the air is there again.
+    auto flown = read;
+    flown.party.flying = true;
+    REQUIRE(mm6r::game::bringSave(again, flown, maps, rules.characters).ok());
+    REQUIRE(again.enter(read.header.map, read.placement()).ok());
+    CHECK(again.flying());
     CHECK(glm::distance(again.party().position, world.party().position) < 1.0f);
 }
 

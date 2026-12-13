@@ -409,6 +409,8 @@ public:
     [[nodiscard]] bool questTopic(std::uint32_t event) const;
     // Whether the party has been in house `number` (2DEvents.txt).
     [[nodiscard]] bool visited(std::uint32_t number) const { return m_visited.contains(number); }
+    [[nodiscard]] const std::set<std::uint32_t>& visitedHouses() const noexcept { return m_visited; }
+    void setVisitedHouses(std::set<std::uint32_t> houses) { m_visited = std::move(houses); }
     // The maps of the towns of Town Portal and their MapStats rows: a house
     // entered on one makes it the party's last town (read from the exe).
     void setPortalTowns(std::vector<std::pair<std::string, int>> towns) { m_portalTowns = std::move(towns); }
@@ -1101,6 +1103,9 @@ public:
     // The sky exportMaps names for an outdoor map whose state names none
     // (rules::SaveRules::firstSky).
     void setFirstSky(std::string sky) { m_firstSky = std::move(sky); }
+    // The party comes onto the next map entered in the air (a save's).
+    void arriveFlying(bool flying) noexcept { m_arrivesFlying = flying; }
+    [[nodiscard]] bool flying() const noexcept { return m_body.flying; }
     // Buys goods(shops, stock)[index] for `price` gold into the bag of the
     // selected character (where the original puts it), its place left empty;
     // sells the item at `cell` of that bag for `price`, false if there is none.
@@ -1254,6 +1259,7 @@ private:
     void tellLeaving(std::string_view file);
     std::function<void()> m_leavingMap;
     std::string m_firstSky;
+    bool m_arrivesFlying = false;
 
     // Runs event `event` of `script` from its record `first`, its messages
     // from `script.strings`.

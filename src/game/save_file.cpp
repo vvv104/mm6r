@@ -5,16 +5,20 @@
 #include "mm6r/data/lod_entry.h"
 #include "mm6r/data/pcx.h"
 
+#include <nlohmann/json.hpp>
+
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdint>
 #include <format>
 #include <fstream>
+#include <limits>
 #include <map>
 #include <numbers>
 #include <optional>
 #include <set>
+#include <string_view>
 #include <system_error>
 #include <utility>
 
@@ -30,6 +34,7 @@ constexpr const char* kHeaderFile = "header.bin";
 constexpr const char* kPartyFile = "party.bin";
 constexpr const char* kPeopleFile = "npcdata.bin";
 constexpr const char* kPictureFile = "image.pcx";
+constexpr const char* kOwnFile = "mm6r.json";
 
 std::string lowerCase(std::string text) {
     std::ranges::transform(text, text.begin(), [](char c) {
@@ -60,6 +65,59 @@ void bringSeen(World& world, const std::string& name, std::span<const std::byte>
         const auto seen = data::ddmExploration(bytes);
         world.setExplored(stem + ".odm", ExploredMap::fromGrids(static_cast<int>(data::kDdmExplorationCells),
                                                                 seen.full, seen.partial));
+    }
+}
+
+// What the original has no place for, in a file of our own beside its own
+// (ADR-0015): it does not look at it and keeps it as it saves the game on.
+constexpr std::string_view kVisitedKey = "visitedHouses";
+constexpr std::string_view kAttackSpellsKey = "attackSpells"; // by character
+
+// None when there is nothing to keep.
+std::optional<std::vector<std::byte>> writeOwn(const World& world) {
+    std::vector<int> spells;
+    for (const auto& character : world.roster().characters) {
+        spells.push_back(character.attackSpell);
+    }
+    if (world.visitedHouses().empty() && std::ranges::all_of(spells, [](int spell) { return spell == 0; })) {
+        return std::nullopt;
+    }
+    nlohmann::json own;
+    own[kVisitedKey] = world.visitedHouses();
+    own[kAttackSpellsKey] = spells;
+    const auto text = own.dump();
+    const auto bytes = std::as_bytes(std::span(text));
+    return std::vector<std::byte>(bytes.begin(), bytes.end());
+}
+
+// What of `bytes` is not as writeOwn writes it is left out: the game goes on
+// without it.
+void readOwn(std::span<const std::byte> bytes, World& world) {
+    std::string text(bytes.size(), '\0');
+    std::ranges::transform(bytes, text.begin(), [](std::byte b) { return std::to_integer<char>(b); });
+    const auto own = nlohmann::json::parse(text, nullptr, /*allow_exceptions=*/false);
+    if (!own.is_object()) {
+        return;
+    }
+    const auto numbers = [&own](std::string_view key) {
+        std::vector<std::uint32_t> out;
+        if (const auto list = own.find(key); list != own.end() && list->is_array()) {
+            for (const auto& number : *list) {
+                out.push_back(number.is_number_unsigned() ? number.get<std::uint32_t>() : 0);
+            }
+        }
+        return out;
+    };
+    const auto houses = numbers(kVisitedKey);
+    world.setVisitedHouses({houses.begin(), houses.end()});
+    const auto spells = numbers(kAttackSpellsKey);
+    auto& characters = world.roster().characters;
+    for (std::size_t i = 0; i < std::min(spells.size(), characters.size()); ++i) {
+        // Only one the character knows.
+        const auto& known = characters.at(i).spells;
+        if (spells[i] > 0 && spells[i] <= known.size() && known[spells[i] - 1] != 0) {
+            characters.at(i).attackSpell = static_cast<int>(spells[i]);
+        }
     }
 }
 
@@ -142,6 +200,13 @@ Result<void> bringSave(World& world, const SavedGame& save, const MapSource& map
         bringSeen(world, name, state.value());
     }
     world.clock().setTicks(save.party.ticks);
+    world.held() =
+        save.party.hand.number != 0 ? std::optional(rules::importItem(save.party.hand)) : std::nullopt;
+    world.arriveFlying(save.party.flying);
+    world.setVisitedHouses({});
+    if (const auto own = save.files->data(kOwnFile)) {
+        readOwn(own.value(), world);
+    }
     return {};
 }
 
@@ -200,6 +265,17 @@ Result<std::vector<data::LodFile>> saveFiles(World& world, const MapSource& maps
     party.yaw = static_cast<std::int32_t>(std::lround((turns - std::floor(turns)) * kSavedTurn) %
                                           static_cast<long>(kSavedTurn));
     party.pitch = 0;
+    party.followers = static_cast<std::uint8_t>(
+        std::min<std::size_t>(world.roster().followers.size(), std::numeric_limits<std::uint8_t>::max()));
+    party.flying = world.flying();
+    const auto& held = world.held();
+    party.hand =
+        !held ? data::SavedItem{}
+              : rules::exportItem(*held, party.hand.number == held->number ? party.hand : data::SavedItem{});
+    // Ours is counted as time passes.
+    if (party.ticks != ticks) {
+        party.wearCountedTo = ticks;
+    }
     party.ticks = ticks;
     const auto date = world.clock().date();
     const int day = std::max(date.day - 1, 0);
@@ -250,6 +326,12 @@ Result<std::vector<data::LodFile>> saveFiles(World& world, const MapSource& maps
             }
             files.insert_or_assign(std::move(file), std::move(bytes).value());
         }
+    }
+
+    if (auto own = writeOwn(world)) {
+        files.insert_or_assign(kOwnFile, std::move(*own));
+    } else {
+        files.erase(kOwnFile);
     }
 
     for (const auto& map : world.exportMaps()) {
