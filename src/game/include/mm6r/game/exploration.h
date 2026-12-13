@@ -24,6 +24,9 @@ public:
     [[nodiscard]] static ExploredMap fromGrids(int cells, const std::vector<bool>& full,
                                                const std::vector<bool>& partial);
 
+    // The grids fromGrids() takes: the cells seen fully, or those seen at all.
+    [[nodiscard]] std::vector<bool> grid(Seen least) const;
+
     [[nodiscard]] int cells() const noexcept { return m_cells; }
     // The cell at `column`, `row`; unseen outside the grid.
     [[nodiscard]] Seen at(int column, int row) const noexcept;

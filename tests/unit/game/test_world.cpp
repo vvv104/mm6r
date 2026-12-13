@@ -45,6 +45,7 @@
 #include <vector>
 
 #include "support/data_path.h"
+#include "support/dlv_writer.h"
 #include "support/object_tables.h"
 #include "support/terrain_tiles.h"
 
@@ -2885,6 +2886,101 @@ TEST_CASE("World: a chest's random slot as the exe makes it, laid at random in i
     }
     CHECK(seven);
     CHECK(opened->items.size() <= 6);
+}
+
+TEST_CASE("World: a map left keeps its doors and the places in its chests, and goes into a save so") {
+    using mm6r::data::EvtOp;
+    using mm6r::game::DoorState;
+    FakeMaps maps;
+    maps.indoorMap = doorRoom(mm6r::data::BlvFace::kClickable);
+    maps.indoorMap.state.doors[0].attributes = 1; // open as the map starts
+    maps.indoorMap.state.doors[0].state = 2;
+    maps.indoorMap.state.doors[0].textureDeltaU = {0};
+    maps.indoorMap.state.doors[0].textureDeltaV = {0};
+    mm6r::data::DlvChest chest;
+    chest.flags = 1;
+    chest.items[0] = std::byte{7};
+    chest.items[28] = std::byte{8};
+    chest.items[28 + 12] = std::byte{5}; // its special bonus
+    maps.indoorMap.state.chests = {chest, chest};
+    std::vector<std::byte> bytes;
+    addRecord(bytes, 8, 0, EvtOp::SetDoorState, {3, 0});
+    addRecord(bytes, 9, 0, EvtOp::OpenChest, {0});
+    maps.scripts.emplace_back(
+        "d01", mm6r::game::MapScript{.events = mm6r::data::EvtScript::parse(bytes, "d01.evt").value(),
+                                     .strings = {}});
+    World world(maps, kTravel);
+    world.setItemShapes([](std::int32_t number) {
+        return std::optional(number == 7 ? mm6r::rules::ItemShape{.columns = 2, .rows = 2}
+                                         : mm6r::rules::ItemShape{.columns = 1, .rows = 1});
+    });
+    REQUIRE(world.enter("d01.blv", {}).ok());
+    REQUIRE(world.doors()->state(0) == DoorState::Open);
+    world.runEvent(8);
+    REQUIRE(world.step({}, kMovement, 0.5f).ok()); // 50 of its 150 closed
+    world.runEvent(9);
+    const auto before = world.openedChest()->items;
+    REQUIRE(before.size() == 2);
+    world.closeChest();
+
+    const auto files = world.exportMaps();
+    REQUIRE(files.size() == 1);
+    CHECK(files[0].name == "d01.dlv");
+    auto geometry = maps.indoorMap.geometry;
+    geometry.doorCount = 1;
+    geometry.doorDataSize = mm6r::test::dlvDoorDataSize(maps.indoorMap.state.doors);
+    const auto parsed = mm6r::data::parseDlv(files[0].bytes, geometry, "d01.dlv");
+    REQUIRE(parsed.ok());
+    const auto& state = parsed.value();
+    CHECK(mm6r::data::timesMapMade(state.header) == 1);
+    CHECK(mm6r::data::mapMadeOn(state.header) == 1);
+    CHECK(state.doors[0].attributes == 0); // else the exe would open it at each load
+    CHECK(state.doors[0].state == 3);
+    CHECK(state.doors[0].timeSinceTriggered == 64);
+    CHECK(state.chests[0].flags == (1 | mm6r::data::DlvChest::kLaidOut));
+    CHECK(state.chests[1].flags == 1);
+    CHECK(mm6r::data::chestItem(state.chests[0], 1).special == 5);
+    const auto first = before[0].cell;
+    CHECK(state.chests[0].inventory[first] == 1);
+    for (const auto other : {first + 1, first + 9, first + 10}) {
+        CHECK(state.chests[0].inventory[other] == -1 - static_cast<int>(first));
+    }
+    CHECK(state.chests[0].inventory[before[1].cell] == 2);
+
+    // Away and back, and in a world begun from the save.
+    const auto checkBack = [&before](World& there) {
+        REQUIRE(there.doors() != nullptr);
+        CHECK(there.doors()->state(0) == DoorState::Closing);
+        CHECK(there.doors()->vertices()[0].z == doctest::Approx(100.0f));
+        there.runEvent(9);
+        REQUIRE(there.openedChest() != nullptr);
+        const auto& items = there.openedChest()->items;
+        REQUIRE(items.size() == 2);
+        for (const auto& entry : before) {
+            const auto same = std::ranges::find(items, entry.cell, &World::OpenedChest::Entry::cell);
+            REQUIRE(same != items.end());
+            CHECK(same->item.number == entry.item.number);
+        }
+        // Taken, its slot is empty in a save.
+        REQUIRE(there.takeFromChest(before[0].cell).has_value());
+        CHECK(there.openedChest()->items.size() == 1);
+        there.closeChest();
+    };
+    REQUIRE(world.enter("oute3.odm", {}).ok());
+    CHECK(world.exportMaps().size() == 2);
+    REQUIRE(world.enter("d01.blv", {}).ok());
+    checkBack(world);
+    const auto later = mm6r::data::parseDlv(world.exportMaps().back().bytes, geometry, "d01.dlv");
+    REQUIRE(later.ok());
+    CHECK(mm6r::data::chestItem(later.value().chests[0], 0).number == 0);
+    CHECK(later.value().chests[0].inventory[first] == 0);
+
+    FakeMaps saved = maps;
+    saved.indoorMap.state = state;
+    World loaded(saved, kTravel);
+    loaded.setItemShapes([](std::int32_t) { return std::nullopt; });
+    REQUIRE(loaded.enter("d01.blv", {}).ok());
+    checkBack(loaded);
 }
 
 TEST_CASE("World: a chest's slot of level 7 is an artifact none of the party carries") {

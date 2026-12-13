@@ -26,8 +26,12 @@ struct FaceShift {
 // length (open).
 class Doors {
 public:
-    // The doors of `state` over the vertices of `map`, as the map starts.
+    // The doors of `state` over the vertices of `map`, as the map starts or
+    // as a save keeps them, one on its way too.
     Doors(const data::BlvMap& map, const data::DlvMap& state);
+
+    // Writes what the doors are doing into those of `state` they were made of.
+    void store(data::DlvMap& state) const;
 
     // Every vertex of the map where it is now.
     [[nodiscard]] std::span<const Vec3> vertices() const noexcept { return m_vertices; }

@@ -149,6 +149,7 @@ add_executable(mm6r_tests
     unit/game/test_way_search.cpp
     unit/game/test_picking.cpp
     unit/game/test_event_values.cpp
+    unit/game/test_saved_maps.cpp
     unit/game/test_world.cpp
     unit/game/test_exploration.cpp
     unit/game/test_party.cpp
