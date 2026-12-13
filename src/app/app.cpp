@@ -16,6 +16,7 @@
 #include "mm6r/data/lod_entry.h"
 #include "mm6r/data/party_save.h"
 #include "mm6r/data/pcx.h"
+#include "mm6r/data/people_save.h"
 #include "mm6r/game/exploration.h"
 #include "mm6r/game/map_source.h"
 #include "mm6r/game/party.h"
@@ -416,9 +417,6 @@ int run(int argc, char** argv) {
         }
         auto& game = *made.value();
         auto with = std::move(party).value();
-        if (const auto people = save->data("npcdata.bin")) {
-            with.followers = data::savedFollowers(people.value());
-        }
         // The pictures of the beacons: lloyd<character><slot>.pcx, from 1.
         game::importBeacons(with, saved.value(), maps.value().mapFiles(),
                             [&save](std::size_t character, std::size_t slot) {
@@ -432,6 +430,15 @@ int run(int argc, char** argv) {
                             });
         game.setParty(std::move(with));
         game.setGoods(saved.value());
+        const auto peopleBytes = save->data("npcdata.bin");
+        if (!peopleBytes) {
+            return peopleBytes.error();
+        }
+        const auto people = data::parsePeopleSave(peopleBytes.value(), file.generic_string());
+        if (!people) {
+            return people.error();
+        }
+        game.setPeople(people.value());
         game.setNotes(std::set<std::int32_t>(saved.value().questBits.begin(), saved.value().questBits.end()),
                       std::set<std::int32_t>(saved.value().autonotes.begin(), saved.value().autonotes.end()));
         // What the party has seen of each map: the header of its *.ddm or *.dlv in the save.

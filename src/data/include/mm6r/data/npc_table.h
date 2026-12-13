@@ -14,9 +14,11 @@ namespace mm6r::data {
 // One of the particular people of NPCdata.txt (icons.lod; 03-data-formats.md),
 // who live in houses and give quests and news.
 struct Npc {
-    std::uint32_t number = 0;  // column 0
-    std::string name;          // 1
-    std::uint32_t picture = 0; // 2: the portrait, NPC<picture> in icons.lod
+    std::uint32_t number = 0;    // column 0
+    std::string name;            // 1
+    std::uint32_t picture = 0;   // 2: the portrait, NPC<picture> in icons.lod
+    std::int32_t fame = 0;       // 4
+    std::int32_t reputation = 0; // 5
     // 6: the house of 2DEvents.txt they are in; 0 for none, kNoHouse (-1) for
     // one in none whom events speak with (SpeakNpc, read from the exe).
     std::uint32_t house = 0;

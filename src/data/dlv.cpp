@@ -7,6 +7,7 @@
 #include <format>
 #include <optional>
 #include <span>
+#include <utility>
 #include <vector>
 
 #include "record_reader.h"
@@ -28,13 +29,21 @@ T fieldAt(std::span<const std::byte> record, std::size_t offset) {
     return value;
 }
 
+template <typename T>
+void putAt(std::span<std::byte> record, std::size_t offset, T value) {
+    std::memcpy(record.data() + offset, &value, sizeof(T));
+}
+
+constexpr std::uint32_t kCornered = 0x20000;
+constexpr std::size_t kMonsterSpells = 0xC4;
+constexpr std::size_t kMonsterSpellSize = 16;
+
 // The fields of a monster record that are understood (see dlv.h).
 void decodeMonster(DlvMonster& monster) {
     const std::span<const std::byte> r(monster.raw);
     monster.hitPoints = fieldAt<std::int16_t>(r, 0x28);
     monster.kind = fieldAt<std::uint8_t>(r, 0x34);
     monster.hostility = fieldAt<std::uint8_t>(r, 0x3E);
-    constexpr std::uint32_t kCornered = 0x20000;
     monster.cornered = (fieldAt<std::uint32_t>(r, 0x24) & kCornered) != 0;
     monster.radius = fieldAt<std::uint16_t>(r, 0x78);
     monster.height = fieldAt<std::uint16_t>(r, 0x7A);
@@ -46,15 +55,47 @@ void decodeMonster(DlvMonster& monster) {
     monster.sector = fieldAt<std::int16_t>(r, 0x8E);
     monster.aiState = fieldAt<std::uint16_t>(r, 0xA0);
     monster.carried = fieldAt<std::int16_t>(r, 0xA4);
-    constexpr std::size_t kSpells = 0xC4;
-    constexpr std::size_t kSpellSize = 16;
     for (std::size_t i = 0; i < monster.spells.size(); ++i) {
-        const std::size_t at = kSpells + (i * kSpellSize);
+        const std::size_t at = kMonsterSpells + (i * kMonsterSpellSize);
         monster.spells.at(i) = {.expires = fieldAt<std::int64_t>(r, at),
                                 .power = fieldAt<std::int16_t>(r, at + 8),
                                 .mastery = fieldAt<std::int16_t>(r, at + 10)};
     }
 }
+
+// The other way round, over the record as it was.
+std::array<std::byte, kMonsterSize> encodeMonster(const DlvMonster& monster) {
+    auto record = monster.raw;
+    const std::span<std::byte> r(record);
+    // What stands behind the name's end stays as it was.
+    const auto length = std::min(monster.name.size(), kMonsterNameSize - 1);
+    std::memcpy(r.data(), monster.name.data(), length);
+    r[length] = std::byte{0};
+    putAt(r, 0x28, monster.hitPoints);
+    putAt(r, 0x34, monster.kind);
+    putAt(r, 0x3E, monster.hostility);
+    const auto flags = fieldAt<std::uint32_t>(r, 0x24);
+    putAt(r, 0x24, monster.cornered ? flags | kCornered : flags & ~kCornered);
+    putAt(r, 0x78, monster.radius);
+    putAt(r, 0x7A, monster.height);
+    for (std::size_t i = 0; i < 3; ++i) {
+        putAt(r, 0x7E + (2 * i), monster.position.at(i));
+        putAt(r, 0x92 + (2 * i), monster.startPosition.at(i));
+    }
+    putAt(r, 0x8A, monster.yaw);
+    putAt(r, 0x8E, monster.sector);
+    putAt(r, 0xA0, monster.aiState);
+    putAt(r, 0xA4, monster.carried);
+    for (std::size_t i = 0; i < monster.spells.size(); ++i) {
+        const std::size_t at = kMonsterSpells + (i * kMonsterSpellSize);
+        const auto& spell = monster.spells.at(i);
+        putAt(r, at, spell.expires);
+        putAt(r, at + 8, spell.power);
+        putAt(r, at + 10, spell.mastery);
+    }
+    return record;
+}
+
 void decodeObject(DlvObject& object) {
     const std::span<const std::byte> r(object.raw);
     object.kind = fieldAt<std::uint16_t>(r, 0);
@@ -64,6 +105,19 @@ void decodeObject(DlvObject& object) {
     }
     object.sector = fieldAt<std::int16_t>(r, 28);
     object.item = fieldAt<std::int32_t>(r, 36);
+}
+
+std::array<std::byte, 100> encodeObject(const DlvObject& object) {
+    auto record = object.raw;
+    const std::span<std::byte> r(record);
+    putAt(r, 0, object.kind);
+    putAt(r, 2, object.descriptor);
+    for (std::size_t i = 0; i < 3; ++i) {
+        putAt(r, 4 + (4 * i), object.position.at(i));
+    }
+    putAt(r, 28, object.sector);
+    putAt(r, 36, object.item);
+    return record;
 }
 
 constexpr std::size_t kObjectSize = 100;
@@ -172,7 +226,103 @@ void readThings(RecordReader& in, std::vector<DlvMonster>& monsters, std::vector
     }
 }
 
+// The bytes of records one after another.
+class RecordWriter {
+public:
+    template <typename T>
+    void put(T value) {
+        const auto at = m_bytes.size();
+        m_bytes.resize(at + sizeof(T));
+        std::memcpy(m_bytes.data() + at, &value, sizeof(T));
+    }
+    void bytes(std::span<const std::byte> bytes) {
+        m_bytes.insert(m_bytes.end(), bytes.begin(), bytes.end());
+    }
+    template <typename T>
+    void list(const std::vector<T>& values) {
+        for (const auto value : values) {
+            put(value);
+        }
+    }
+    std::vector<std::byte> take() { return std::move(m_bytes); }
+
+private:
+    std::vector<std::byte> m_bytes;
+};
+
+void writeThings(RecordWriter& out, std::span<const DlvMonster> monsters, std::span<const DlvObject> objects,
+                 std::span<const DlvChest> chests) {
+    out.put(static_cast<std::uint32_t>(monsters.size()));
+    for (const auto& monster : monsters) {
+        out.bytes(encodeMonster(monster));
+    }
+    out.put(static_cast<std::uint32_t>(objects.size()));
+    for (const auto& object : objects) {
+        out.bytes(encodeObject(object));
+    }
+    out.put(static_cast<std::uint32_t>(chests.size()));
+    for (const auto& chest : chests) {
+        out.put(chest.type);
+        out.put(chest.flags);
+        out.bytes(chest.items);
+        for (const auto cell : chest.inventory) {
+            out.put(cell);
+        }
+    }
+}
+
+std::array<std::byte, kDoorSize> encodeDoor(const DlvDoor& door) {
+    auto record = door.raw;
+    const std::span<std::byte> r(record);
+    putAt(r, 0, door.attributes);
+    putAt(r, 4, door.id);
+    putAt(r, 8, door.timeSinceTriggered);
+    for (std::size_t i = 0; i < door.direction.size(); ++i) {
+        putAt(r, 12 + (4 * i), door.direction.at(i));
+    }
+    putAt(r, 24, door.moveLength);
+    putAt(r, 28, door.openSpeed);
+    putAt(r, 32, door.closeSpeed);
+    putAt(r, 68, static_cast<std::uint16_t>(door.vertices.size()));
+    putAt(r, 70, static_cast<std::uint16_t>(door.faces.size()));
+    putAt(r, 72, static_cast<std::uint16_t>(door.sectors.size()));
+    putAt(r, 74, static_cast<std::uint16_t>(door.xOffsets.size()));
+    putAt(r, 76, door.state);
+    return record;
+}
+
 } // namespace
+
+std::vector<std::byte> writeDlv(const DlvMap& map) {
+    RecordWriter out;
+    out.bytes(map.header);
+    writeThings(out, map.monsters, map.objects, map.chests);
+    for (const auto& door : map.doors) {
+        out.bytes(encodeDoor(door));
+    }
+    for (const auto& door : map.doors) {
+        out.list(door.vertices);
+        out.list(door.faces);
+        out.list(door.sectors);
+        out.list(door.textureDeltaU);
+        out.list(door.textureDeltaV);
+        out.list(door.xOffsets);
+        out.list(door.yOffsets);
+        out.list(door.zOffsets);
+    }
+    out.bytes(map.eventVariables);
+    out.bytes(map.time);
+    return out.take();
+}
+
+std::vector<std::byte> writeDdm(const DdmMap& map) {
+    RecordWriter out;
+    out.bytes(map.header);
+    writeThings(out, map.monsters, map.objects, map.chests);
+    out.bytes(map.eventVariables);
+    out.bytes(map.time);
+    return out.take();
+}
 
 std::vector<std::int32_t> chestItems(const DlvChest& chest) {
     constexpr std::size_t kItemSize = 28;
@@ -196,6 +346,9 @@ Result<DlvMap> parseDlv(std::span<const std::byte> bytes, const BlvMap& geometry
     map.doors.resize(geometry.doorCount);
     std::vector<DoorCounts> counts(map.doors.size());
     for (std::size_t i = 0; i < map.doors.size(); ++i) {
+        if (const auto at = in.position(); at + kDoorSize <= bytes.size()) {
+            std::ranges::copy(bytes.subspan(at, kDoorSize), map.doors[i].raw.begin());
+        }
         counts[i] = readDoor(in, map.doors[i]);
     }
     const std::size_t doorDataStart = in.position();

@@ -1,6 +1,7 @@
 #include "mm6r/assets/asset_catalog.h"
 #include "mm6r/data/item_table.h"
 #include "mm6r/data/party_save.h"
+#include "mm6r/data/people_save.h"
 #include "mm6r/game/outdoor_grid.h"
 #include "mm6r/game/party_motion.h"
 #include "mm6r/game/world.h"
@@ -6349,4 +6350,41 @@ TEST_CASE("saves: the goods of the shops of the original's saves go into the wor
     }
     MESSAGE(shelves, " shops with goods");
     CHECK(shelves > 0);
+}
+
+TEST_CASE(
+    "World: the people go into a save and come out of it: houses, topics, news, who is with the party") {
+    FakeMaps maps;
+    maps.npcTable = mm6r::data::NpcTable::parse(
+        mm6r::data::TabTable::parse("#\tName\tPic\tState\tFame\tRep\t2D\tProf\tJoin\tNews\tA\tB\tC\r\n"
+                                    "1\tAnn\t5\t\t0\t0\t7\t2\t1\t1\t10\t11\t12\r\n"
+                                    "2\tBob\t6\t\t0\t0\t7\t3\t1\t1\t20\t0\t0\r\n"
+                                    "3\tCy\t7\t\t0\t0\t8\t4\t0\t0\t30\t0\t0\r\n",
+                                    "NPCdata.txt")
+            .value());
+    auto people = mm6r::data::newPeople(maps.npcTable);
+    people[1].flags = mm6r::data::SavedPerson::kWithParty; // hired: by the name
+    people[2].house = 9;
+    people[2].topics = {21, 0, 0};
+    people[2].newsItem = 4;
+    people[3].flags = mm6r::data::SavedPerson::kWithParty;
+
+    World world(maps, kTravel);
+    world.roster().hirelings[0] = mm6r::game::Hireling{.name = "Ann", .profession = 2, .npc = 0};
+    world.importPeople(people);
+    CHECK(world.roster().hirelings[0]->npc == 1);
+    CHECK(world.roster().followers == std::vector<std::uint32_t>{3});
+    const auto& bob = maps.npcTable.npcs()[1];
+    CHECK(world.topicsOf(bob)[0] == 21);
+    CHECK(world.newsOf(bob) == std::optional<std::size_t>{4});
+
+    auto out = mm6r::data::newPeople(maps.npcTable);
+    world.exportPeople(out);
+    const bool same = out == people;
+    CHECK(same);
+
+    // Ann sent away is at home again.
+    world.dismiss(0);
+    world.exportPeople(out);
+    CHECK(out[1].flags == 0);
 }

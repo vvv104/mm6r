@@ -227,8 +227,4 @@ inline constexpr std::size_t kPartySaveSize = 64720;
 [[nodiscard]] core::Result<std::vector<std::byte>>
 writePartySave(const SavedParty& party, std::span<const std::byte> base, const std::string& source);
 
-// The people of NPCdata.txt with the party, by number, of npcdata.bin of a
-// save (read from the exe: 400 records of 0x3C bytes, the flag 0x80 at +8).
-[[nodiscard]] std::vector<std::uint32_t> savedFollowers(std::span<const std::byte> bytes);
-
 } // namespace mm6r::data

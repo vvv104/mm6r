@@ -32,6 +32,8 @@ struct DdmMap {
 
 // Parses an unpacked *.ddm. Fails on truncated data and trailing bytes.
 core::Result<DdmMap> parseDdm(std::span<const std::byte> bytes, const std::string& source);
+// `map` as parseDdm reads it (see writeDlv).
+[[nodiscard]] std::vector<std::byte> writeDdm(const DdmMap& map);
 
 // What the party has seen of an outdoor map, in the header of its *.ddm in a
 // save (verified on saves of the original, M7): 8 bytes, then two grids of

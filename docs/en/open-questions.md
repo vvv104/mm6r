@@ -27,7 +27,6 @@ Format: question · what it affects · how to find out · status. A closed quest
 | Does MM6 have `new.lod` and what is in it | 03 — closed: created by the game, holds the current state |
 | Transparency rules for icons and sprites | 03 — closed for icons (flag 0x200, index 0) and sprites (outside spans, index 0); world textures in M3 |
 | Meaning of the 883-byte DLV header (zero in every initial state; map exploration and face state expected in saves) | 03 — check with saves in M9 |
-| DLV door states 0 and 2 (closed and open, as in MM7?) and the open position (offset + direction × move length?) | 03 — check visually in M3 |
 | Unit of `dsft.bin` and `dtft.bin` frame times (`assets::kFrameTimeUnitsPerSecond` assumes 1/16 s; usual sprite frame time is 2) | 03 — compare animation speed with the original in M8 | closed: 1/16 s, read from the exe (its timer counts 128 a second, a unit of frame time is 8 of them: the sparks over a face, 6 frames of 2, last 0.75 s) |
 | 65 sprite names referenced by `dsft.bin` frames are absent from `sprites.lod` (arrow views 1–3, `3gem7`, `NULL`…): unused frames or a special rule for these objects | 03 — check in M8 with objects and monsters |
 | Decorations placed under names absent from `ddeclist.bin` (`Flour Sack`, `Flambeaux`, `cndlabr0`, `Cactus14`; 15 of 5776): not drawn by the original, or matched by another rule | 03 — compare with the original in the M3 acceptance |
