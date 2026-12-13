@@ -1,5 +1,7 @@
 #include "mm6r/rules/rest.h"
 
+#include "mm6r/core/random.h"
+
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
@@ -243,17 +245,16 @@ void missRest(const RestRules& rules, std::span<Character> characters, std::int3
     if (days <= rules.harmAbove) {
         return;
     }
-    std::uniform_int_distribution<int> roll(0, kPercent - 1);
     for (auto& character : characters) {
         clearBonuses(character);
         if (anySet(character, rules.noHeal)) {
             continue;
         }
-        if (roll(random) < days * rules.deadPercent) {
+        if (core::below(random, kPercent) < days * rules.deadPercent) {
             character.conditions.at(rules.dead) = now;
             character.hitPoints = 0;
             character.spellPoints = 0;
-        } else if (roll(random) < days * rules.insanePercent) {
+        } else if (core::below(random, kPercent) < days * rules.insanePercent) {
             character.conditions.at(rules.insane) = now;
         }
     }

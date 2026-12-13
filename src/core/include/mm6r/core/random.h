@@ -1,6 +1,9 @@
 #pragma once
 
+#include <cassert>
+#include <concepts>
 #include <cstdint>
+#include <random>
 
 namespace mm6r::core {
 
@@ -34,5 +37,23 @@ public:
 private:
     State m_state;
 };
+
+// A value in [0, count), each as likely, for 0 < count < 2^32. Used instead of
+// std::uniform_int_distribution, whose numbers the standard leaves to each
+// library: the same seed gives the same world on every platform.
+template <std::integral T>
+[[nodiscard]] T below(std::mt19937& random, T count) {
+    assert(count > 0);
+    const auto bound = static_cast<std::uint32_t>(count);
+    // The high half of the product is the value; the few low halves that
+    // would make some values more likely are drawn again (Lemire's method).
+    const std::uint32_t least = (0u - bound) % bound;
+    for (;;) {
+        const std::uint64_t product = std::uint64_t{static_cast<std::uint32_t>(random())} * bound;
+        if (static_cast<std::uint32_t>(product) >= least) {
+            return static_cast<T>(product >> 32u);
+        }
+    }
+}
 
 } // namespace mm6r::core

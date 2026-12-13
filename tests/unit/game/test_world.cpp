@@ -3778,8 +3778,7 @@ struct WanderingWorld {
     }
 };
 
-// The monsters keep to their places: where one wanders is by the rolls, and
-// those of std::uniform_int_distribution differ between the standard libraries.
+// The monsters keep to their places: where one wanders is by the rolls.
 void standsStill(mm6r::rules::MonsterActRules& rules) {
     rules.wanderRadius = {};
 }

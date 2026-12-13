@@ -1,11 +1,13 @@
 #include "mm6r/app/monster_motion.h"
 
+#include "mm6r/core/random.h"
+
 namespace mm6r::app {
 
 namespace {
 
 int roll(std::mt19937& random, int below) {
-    return std::uniform_int_distribution<int>(0, below - 1)(random);
+    return core::below(random, below);
 }
 
 } // namespace

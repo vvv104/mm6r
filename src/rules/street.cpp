@@ -1,5 +1,7 @@
 #include "mm6r/rules/street.h"
 
+#include "mm6r/core/random.h"
+
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
@@ -28,7 +30,7 @@ StreetMaking makeStreetPerson(const StreetRules& rules, int kind, std::span<cons
     // rand() % n, as the exe picks each (read from the exe): the name, the
     // portrait, the reputation, the profession.
     const auto roll = [&random](std::size_t count) {
-        return count == 0 ? std::size_t{0} : std::uniform_int_distribution<std::size_t>(0, count - 1)(random);
+        return count == 0 ? std::size_t{0} : core::below(random, count);
     };
     StreetMaking out;
     const auto sex = rules.sexOfKind.find(kind);
@@ -267,7 +269,7 @@ std::string greetingWords(const StreetRules& rules, std::string_view words, cons
 std::size_t likeNameIndex(std::span<const std::string> names, char first, std::mt19937& random) {
     const auto lower = [](char c) { return static_cast<char>(std::tolower(static_cast<unsigned char>(c))); };
     const auto roll = [&random](std::size_t count) {
-        return count == 0 ? std::size_t{0} : std::uniform_int_distribution<std::size_t>(0, count - 1)(random);
+        return count == 0 ? std::size_t{0} : core::below(random, count);
     };
     std::size_t firstMatch = 0; // the very first name is never taken for one (read from the exe)
     std::size_t lastMatch = 0;

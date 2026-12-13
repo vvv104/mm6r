@@ -3,6 +3,7 @@
 #include "mm6r/app/snowfall.h"
 #include "mm6r/assets/outdoor_mesh.h"
 #include "mm6r/core/log.h"
+#include "mm6r/core/random.h"
 #include "mm6r/render/portal_visibility.h"
 #include "mm6r/render/renderer.h"
 #include "mm6r/ui/character_model.h"
@@ -1754,9 +1755,7 @@ bool InGame::mixHeld() {
     const auto& mishap = m_potions.mishaps.at(static_cast<std::size_t>(made->mishap) - 1);
     (void)rules::takeFromBag(who, *cell);
     held.reset();
-    const rules::Random roll = [this](std::size_t count) {
-        return std::uniform_int_distribution<std::size_t>(0, count - 1)(m_damageRandom);
-    };
+    const rules::Random roll = [this](std::size_t count) { return core::below(m_damageRandom, count); };
     if (mishap.eradicates) {
         who.conditions.at(m_potions.eradicated) = static_cast<std::int64_t>(m_world.clock().ticks());
         who.hitPoints = 0;
@@ -2873,10 +2872,7 @@ void InGame::makeParty(const rules::PartyCreation& party) {
                                    .special = &bonuses.special,
                                    .random = &bonuses.random};
     const auto made = party.make(
-        m_world.clock().date().year,
-        [&random](std::size_t count) {
-            return std::uniform_int_distribution<std::size_t>(0, count - 1)(random);
-        },
+        m_world.clock().date().year, [&random](std::size_t count) { return core::below(random, count); },
         tables, [this](std::int32_t number) { return itemShape(rules::CharacterItem{.number = number}); });
     for (std::size_t i = 0; i < made.size(); ++i) {
         m_world.roster().characters[i] = made[i];
@@ -3485,9 +3481,7 @@ void InGame::speak(std::size_t character, int voice, int number) {
     if (reaction == nullptr || reaction->speech.empty()) {
         return;
     }
-    const auto pick = [this](std::size_t count) {
-        return std::uniform_int_distribution<std::size_t>(0, count - 1)(m_faceRandom);
-    };
+    const auto pick = [this](std::size_t count) { return core::below(m_faceRandom, count); };
     const int kind = reaction->speech[pick(reaction->speech.size())];
     if (const int takes = rules::speechTakeCount(m_soundRules, kind, voice); takes > 0) {
         saySound(kFirstCharacterSpeaks - static_cast<int>(character),
@@ -3502,9 +3496,7 @@ void InGame::react(std::size_t character, int number) {
     if (reaction == nullptr || character >= characters.size()) {
         return;
     }
-    const auto pick = [this](std::size_t count) {
-        return std::uniform_int_distribution<std::size_t>(0, count - 1)(m_faceRandom);
-    };
+    const auto pick = [this](std::size_t count) { return core::below(m_faceRandom, count); };
     speak(character, characters[character].face, number);
     if (!reaction->faces.empty()) {
         reactFace(character, reaction->faces[pick(reaction->faces.size())]);
@@ -3516,8 +3508,7 @@ void InGame::reactToBlow(std::size_t character, const game::World::Blow& blow, b
         return;
     }
     constexpr int kHundred = 100;
-    if (blow.killed &&
-        std::uniform_int_distribution<int>(0, kHundred - 1)(m_faceRandom) < m_portraits.killPercent) {
+    if (blow.killed && core::below(m_faceRandom, kHundred) < m_portraits.killPercent) {
         react(character, blow.fullHitPoints < m_portraits.strongHitPoints
                              ? rules::reactionNamed(m_portraits, "killWeak")
                              : rules::reactionNamed(m_portraits, "killStrong"));
@@ -4717,9 +4708,7 @@ bool InGame::castSpell(int spell, std::optional<std::size_t> target) {
     const int cost = given ? 0
                            : rules::spellCost(m_casting, m_shops.guilds, m_maps->spells(), spell,
                                               power.mastery, time.hour, time.minute);
-    const rules::Random random = [this](std::size_t count) {
-        return std::uniform_int_distribution<std::size_t>(0, count - 1)(m_faceRandom);
-    };
+    const rules::Random random = [this](std::size_t count) { return core::below(m_faceRandom, count); };
     switch (rules::startCast(m_casting, caster, cost, m_combat.recoveryScale, random)) {
     case rules::CastStart::NoPoints:
         m_message = std::string(m_maps->text().at(kNoSpellPointsText));
@@ -5248,9 +5237,7 @@ void InGame::hurtBy(std::size_t character, int kind, int amount) {
 
 void InGame::hurtAllBy(const game::World::Strike& strike) {
     const auto& characters = m_world.roster().characters;
-    const rules::Random roll = [this](std::size_t count) {
-        return std::uniform_int_distribution<std::size_t>(0, count - 1)(m_damageRandom);
-    };
+    const rules::Random roll = [this](std::size_t count) { return core::below(m_damageRandom, count); };
     for (std::size_t n = 0; n < characters.size() && strike.damage; ++n) {
         if (rules::burstHurts(m_harm, characters[n])) {
             hurtBy(n, strike.harmKind, strike.damage(roll, characters[n].hitPoints, 0));
@@ -5305,9 +5292,7 @@ void InGame::castOnPicked(std::size_t character) {
 void InGame::mendWith(int spell, rules::SpellPower power, std::span<const std::size_t> targets) {
     auto& characters = m_world.roster().characters;
     const auto now = static_cast<std::int64_t>(m_world.clock().ticks());
-    const rules::Random random = [this](std::size_t count) {
-        return std::uniform_int_distribution<std::size_t>(0, count - 1)(m_faceRandom);
-    };
+    const rules::Random random = [this](std::size_t count) { return core::below(m_faceRandom, count); };
     const auto fullOf = [this](const rules::Character& character) {
         return rules::collectEffects(m_characterRules, m_maps->items(), character,
                                      m_world.clock().date().year, partyBonuses())
@@ -6328,9 +6313,7 @@ void InGame::trySpecial(std::size_t character, const rules::MonsterBlowRules::Sp
 }
 
 void InGame::takeMonsterCasts() {
-    const rules::Random roll = [this](std::size_t count) {
-        return std::uniform_int_distribution<std::size_t>(0, count - 1)(m_damageRandom);
-    };
+    const rules::Random roll = [this](std::size_t count) { return core::below(m_damageRandom, count); };
     auto& party = m_world.roster();
     for (const auto& cast : m_world.takeMonsterCasts()) {
         const auto* kind = m_world.monsterKind(cast.monster);
@@ -6378,9 +6361,7 @@ void InGame::takeMonsterCasts() {
 }
 
 void InGame::takeScriptCasts() {
-    const rules::Random roll = [this](std::size_t count) {
-        return std::uniform_int_distribution<std::size_t>(0, count - 1)(m_damageRandom);
-    };
+    const rules::Random roll = [this](std::size_t count) { return core::below(m_damageRandom, count); };
     auto& characters = m_world.roster().characters;
     for (auto cast : m_world.takeScriptCasts()) {
         auto& spell = cast.spell.spell;
@@ -6443,9 +6424,7 @@ void InGame::drawSnow(IVec2 viewport) {
 }
 
 void InGame::takeMonsterBlows() {
-    const rules::Random roll = [this](std::size_t count) {
-        return std::uniform_int_distribution<std::size_t>(0, count - 1)(m_damageRandom);
-    };
+    const rules::Random roll = [this](std::size_t count) { return core::below(m_damageRandom, count); };
     auto& characters = m_world.roster().characters;
     for (const auto& blow : m_world.takeMonsterBlows()) {
         if (characters.empty()) {
@@ -8595,7 +8574,7 @@ core::Result<void> InGame::update(float seconds) {
     for (const auto& burst : m_world.takeTrapBursts()) {
         auto& characters = m_world.roster().characters;
         const rules::ChestRandom roll = [this](std::size_t count) {
-            return std::uniform_int_distribution<std::size_t>(0, count - 1)(m_damageRandom);
+            return core::below(m_damageRandom, count);
         };
         for (std::size_t n = 0; n < characters.size() && m_chestTraps; ++n) {
             if (!rules::burstHurts(m_harm, characters[n])) {
@@ -8900,8 +8879,7 @@ void InGame::shakeOn(float seconds) {
         const int shakes = (2 * m_quake->shake) + 1;
         const auto span = static_cast<std::size_t>(shakes);
         const auto shake = [this, span] {
-            return static_cast<float>(std::uniform_int_distribution<std::size_t>(0, span - 1)(m_faceRandom)) -
-                   static_cast<float>(m_quake->shake);
+            return static_cast<float>(core::below(m_faceRandom, span)) - static_cast<float>(m_quake->shake);
         };
         m_quake->now = Vec2(shake(), shake());
         m_camera.turn(0.0f, m_quake->now.y * kRadiansPerUnit);

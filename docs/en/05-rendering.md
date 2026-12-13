@@ -2,7 +2,7 @@
 
 ## Foundation
 
-- **bgfx** on top of Vulkan (Windows/Linux), D3D12 (Windows, fallback), Metal (macOS). Backend selection is automatic, overridden with `--renderer`.
+- **bgfx** on top of Vulkan (Windows/Linux), D3D12 (Windows, fallback), Metal (macOS). There the window's `CAMetalLayer` is made by SDL on the main thread and given to bgfx (`platform::Window`): given only the window, bgfx and the main thread wait for each other for ever. Backend selection is automatic, overridden with `--renderer`.
 - Shaders are bgfx `.sc` in `shaders/`, compiled by `shaderc` at build time (`cmake/shaders.cmake`) for the backends of the build platform: Windows — D3D11/D3D12 (`s_5_0`), Vulkan (SPIR-V), OpenGL (GLSL 120); Linux — Vulkan, OpenGL; macOS — Metal. `shaderc` comes from Conan (`bgfx` with `tools=True` as a build requirement). The binaries are embedded into the executable as C arrays; the renderer picks the variant of the graphics API in use (`render/shader_blob.h`).
 - Original world coordinates: right-handed system, Z up, unit = 1 MM "unit" (character height ≈ 192 units — **verify**). Inside the renderer: we convert to meters (scale in `render::kUnitsPerMeter`), keeping Z up.
 - The original's 3D view, measured at the entrance of Goblinwatch (`d01`) against the torch positions: 66° across its 4:3 view, 52° vertically; the party looks along the direction stored in the map-entry event, rotations being 2048 units per turn (`assets::kAngleUnitsPerTurn`). `render::Camera` uses the same vertical field of view.

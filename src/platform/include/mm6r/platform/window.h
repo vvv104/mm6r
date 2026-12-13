@@ -133,7 +133,7 @@ std::optional<Event> pollEvent();
 struct NativeWindow {
     enum class Kind { Default, Wayland };
 
-    void* window = nullptr;  // HWND, NSWindow*, X11 window id or wl_surface*
+    void* window = nullptr;  // HWND, CAMetalLayer*, X11 window id or wl_surface*
     void* display = nullptr; // X11 Display* or wl_display*; null elsewhere
     Kind kind = Kind::Default;
 };
@@ -188,7 +188,9 @@ public:
     [[nodiscard]] IVec2 size() const;
 
     // Keeps the proportions of the window, width to height, within
-    // [minimum, maximum] while the player resizes it.
+    // [minimum, maximum] while the player resizes it. Not on macOS: for a
+    // range SDL gives the window the proportions 0 to 0 there, and the
+    // program ends as it comes back from full screen.
     void setAspectLimits(float minimum, float maximum) const;
 
 private:
@@ -196,6 +198,10 @@ private:
 
     SDL_Window* m_window = nullptr;
     SDL_Cursor* m_cursor = nullptr; // the one set by setCursor, if any
+    // macOS: the view with the layer Metal draws into. Made here, on the main
+    // thread: given the window alone, bgfx asks that thread for a layer from
+    // its own while it waits for bgfx, and neither goes on.
+    void* m_metalView = nullptr;
 };
 
 } // namespace mm6r::platform
