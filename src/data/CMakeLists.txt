@@ -25,6 +25,7 @@ mm6r_add_module(data
         spell_table.cpp
         potion_table.cpp
         party_save.cpp
+        people_save.cpp
         pcx.cpp
         exe_cursor.cpp
         numbered_text.cpp

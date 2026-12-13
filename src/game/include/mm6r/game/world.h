@@ -56,6 +56,7 @@
 
 namespace mm6r::data {
 struct SavedParty;
+struct SavedPerson;
 } // namespace mm6r::data
 
 namespace mm6r::game {
@@ -1078,6 +1079,13 @@ public:
     // over what it has, so that what we do not know of an item stays.
     void importGoods(const data::SavedParty& saved);
     void exportGoods(data::SavedParty& saved) const;
+    // The people of NPCdata.txt, by number, as npcdata.bin of a save keeps
+    // them: the houses they moved to, their topics, the news they tell and
+    // who is with the party. One hired is there too and known by the name
+    // (read from the exe): the hireling of that name becomes them. To be
+    // taken after the party.
+    void importPeople(std::span<const data::SavedPerson> people);
+    void exportPeople(std::span<data::SavedPerson> people) const;
     // Buys goods(shops, stock)[index] for `price` gold into the bag of the
     // selected character (where the original puts it), its place left empty;
     // sells the item at `cell` of that bag for `price`, false if there is none.

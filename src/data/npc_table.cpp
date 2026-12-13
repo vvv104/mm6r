@@ -7,6 +7,8 @@ namespace {
 constexpr std::size_t kNumberColumn = 0;
 constexpr std::size_t kNameColumn = 1;
 constexpr std::size_t kPictureColumn = 2;
+constexpr std::size_t kFameColumn = 4;
+constexpr std::size_t kReputationColumn = 5;
 constexpr std::size_t kHouseColumn = 6;
 constexpr std::size_t kProfessionColumn = 7;
 constexpr std::size_t kJoinColumn = 8;
@@ -31,6 +33,8 @@ NpcTable NpcTable::parse(const TabTable& table) {
         npc.number = static_cast<std::uint32_t>(*number);
         npc.name = std::string(table.cell(r, kNameColumn));
         npc.picture = unsignedCell(table, r, kPictureColumn);
+        npc.fame = cellNumber(table.cell(r, kFameColumn)).value_or(0);
+        npc.reputation = cellNumber(table.cell(r, kReputationColumn)).value_or(0);
         npc.house = unsignedCell(table, r, kHouseColumn);
         if (const auto cell = cellNumber(table.cell(r, kHouseColumn)); cell && *cell < 0) {
             npc.house = Npc::kNoHouse;

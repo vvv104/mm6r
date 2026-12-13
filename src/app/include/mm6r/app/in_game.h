@@ -204,6 +204,8 @@ public:
     }
     // What the shops have in a save (World::importGoods).
     void setGoods(const data::SavedParty& saved) { m_world.importGoods(saved); }
+    // The people as a save has them (World::importPeople), after setParty.
+    void setPeople(std::span<const data::SavedPerson> people) { m_world.importPeople(people); }
     // The quest bits and auto notes a save says are set.
     void setNotes(std::set<std::int32_t> questBits, std::set<std::int32_t> autonotes) {
         m_world.setQuestBits(std::move(questBits));

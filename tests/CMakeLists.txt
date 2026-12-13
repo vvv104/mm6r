@@ -68,6 +68,8 @@ add_executable(mm6r_tests
     unit/data/test_potion_table.cpp
     unit/data/test_party_save.cpp
     unit/data/test_party_save_corpus.cpp
+    unit/data/test_people_save.cpp
+    unit/data/test_map_state_write.cpp
     unit/data/test_pcx.cpp
     unit/data/test_exe_cursor.cpp
     unit/data/test_lod_archive.cpp

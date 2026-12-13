@@ -103,7 +103,9 @@ struct DlvDoor {
     std::int32_t moveLength = 0;
     std::int32_t openSpeed = 0;
     std::int32_t closeSpeed = 0;
-    std::uint16_t state = 0; // 0 and 2 observed (open-questions.md)
+    // 0 closed, 1 opening, 2 open, 3 closing (read from the exe); 0 and 2
+    // in every initial state.
+    std::uint16_t state = 0;
     std::vector<std::uint16_t> vertices;
     std::vector<std::uint16_t> faces;
     std::vector<std::uint16_t> sectors;
@@ -112,6 +114,7 @@ struct DlvDoor {
     std::vector<std::int16_t> xOffsets;
     std::vector<std::int16_t> yOffsets;
     std::vector<std::int16_t> zOffsets;
+    std::array<std::byte, 80> raw{}; // the record as stored
 };
 
 // The items of `chest` slot by slot, all of them (140), an empty one 0:
@@ -149,5 +152,9 @@ inline constexpr std::size_t kDlvOutlineBits = 875 * 8;
 // vertex, face or sector ids outside the BLV tables.
 core::Result<DlvMap> parseDlv(std::span<const std::byte> bytes, const BlvMap& geometry,
                               const std::string& source);
+
+// `map` as parseDlv reads it: what is understood of a record is written over
+// its `raw`.
+[[nodiscard]] std::vector<std::byte> writeDlv(const DlvMap& map);
 
 } // namespace mm6r::data
