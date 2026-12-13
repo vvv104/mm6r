@@ -8,7 +8,7 @@ set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
 list(APPEND CMAKE_MODULE_PATH ${PROJECT_SOURCE_DIR}/cmake)
 
 option(MM6R_BUILD_TESTS "Build unit tests" ON)
-option(MM6R_BUILD_TOOLS "Build developer tools (mm6tool, mm6viewer)" ON)
+option(MM6R_BUILD_TOOLS "Build developer tools (mm6tool, mm6viewer, the Total Commander plugin)" ON)
 
 # Engine modules; also defines the mm6r::options target with the language
 # standard and warning flags that every target links.
@@ -19,6 +19,9 @@ add_subdirectory(apps/mm6r)
 if(MM6R_BUILD_TOOLS)
     add_subdirectory(tools/mm6tool)
     add_subdirectory(tools/mm6viewer)
+    if(WIN32)
+        add_subdirectory(tools/totalcmd)
+    endif()
 endif()
 
 if(MM6R_BUILD_TESTS)

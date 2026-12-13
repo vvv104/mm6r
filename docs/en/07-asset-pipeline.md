@@ -67,9 +67,12 @@ What the overlay draws itself (the portraits' rings and tubes, the round buttons
 | --- | --- |
 | `mm6tool inventory <data>` | List of all keys with sizes, frame counts, categories → `inventory.json` + CSV |
 | `mm6tool extract <data> <out>` | Export originals to PNG/JSON as reference for artists (locally!) |
+| `mm6tool unpack <archive> <out>` | The files of a `.lod`, a save (`.mm6`), a `.snd` or a `.vid` ready to open: decompressed, pictures and sprites as PNG, palettes as ACT, sounds as WAV, videos as SMK (locally!) |
 | `mm6tool coverage <data> <artpack>` | Replacement percentage by category, list of missing keys |
 | `mm6tool upscale <data> <out> --model <onnx>` | Batch AI upscale of textures as a draft (Real-ESRGAN via ONNX Runtime, optional) |
 | `mm6tool validate-pack <artpack>` | Checks manifest, formats, sizes, presence of clips |
+
+**Total Commander plugin** (`tools/totalcmd`, Windows): the same archives open as directories, read only. The build makes `mm6r.wcx64` and `mm6r-totalcmd.zip` in `build/<preset>/tools/totalcmd`; opened in Total Commander, the zip installs itself for `.mm6`. The other extensions (`lod`, `snd`, `vid`) are added in Configuration → Options → Plugins → Packer plugins; without that Ctrl+PgDn opens them. Pictures are BMP of 256 colours there, with the original's own palette: their size is known without unpacking them.
 
 ## Art production order
 

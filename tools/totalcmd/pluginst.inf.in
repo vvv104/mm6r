@@ -1,0 +1,6 @@
+[plugininstall]
+description=Opens the archives and saves of the game mm6r runs: LOD, MM6, SND, VID
+type=wcx
+file=@MM6R_WCX_NAME@
+defaultdir=mm6r
+defaultextension=mm6

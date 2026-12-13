@@ -5,6 +5,7 @@
 #include "mm6r/data/lod_image.h"
 #include "mm6r/data/lod_inventory.h"
 #include "mm6r/data/lod_sprite.h"
+#include "mm6r/tools/game_container.h"
 
 #include <nlohmann/json.hpp>
 
@@ -31,6 +32,9 @@ constexpr std::string_view kUsage =
     "                                    write every entry as stored; with --png,\n"
     "                                    images and sprites as <name>.png (sprite\n"
     "                                    palettes come from bitmaps.lod next to it)\n"
+    "  unpack <archive> <directory>      write the files of a *.lod, a save (*.mm6), a *.snd\n"
+    "                                    or a *.vid ready to open: decompressed, pictures as\n"
+    "                                    PNG, palettes as ACT, sounds as WAV, videos as SMK\n"
     "  inventory <game dir> [<out dir>]  describe every entry of <game dir>/data/*.lod\n"
     "                                    into inventory.json and inventory.csv\n";
 
@@ -75,33 +79,13 @@ core::Result<void> writeFile(const std::filesystem::path& path, std::span<const 
     return {};
 }
 
-// bitmaps.lod next to `archive` (any letter case): it holds the sprite palettes.
-core::Result<data::LodArchive> openSiblingBitmaps(const std::filesystem::path& archive) {
-    std::error_code error;
-    for (const auto& file : std::filesystem::directory_iterator(archive.parent_path(), error)) {
-        std::string name = file.path().filename().string();
-        for (char& c : name) {
-            c = static_cast<char>(c >= 'A' && c <= 'Z' ? c - 'A' + 'a' : c);
-        }
-        if (name == "bitmaps.lod") {
-            return data::LodArchive::open(file.path());
-        }
-    }
-    return core::makeError("sprite palettes need bitmaps.lod next to the archive", archive.string());
-}
-
 core::Result<std::vector<std::byte>> spriteToPng(std::span<const std::byte> bytes, const std::string& name,
                                                  const data::LodArchive& bitmaps) {
     const auto sprite = data::decodeLodSprite(bytes, name);
     if (!sprite) {
         return sprite.error();
     }
-    const std::string paletteName = std::format("pal{:03}", sprite.value().paletteId);
-    const auto paletteEntry = bitmaps.data(paletteName);
-    if (!paletteEntry) {
-        return paletteEntry.error();
-    }
-    const auto palette = data::decodeLodPalette(paletteEntry.value(), paletteName);
+    const auto palette = spritePalette(bitmaps, sprite.value().paletteId);
     if (!palette) {
         return palette.error();
     }
@@ -170,6 +154,33 @@ int extract(const std::filesystem::path& path, const std::filesystem::path& dire
     }
     out << '\n';
     return kExitOk;
+}
+
+int unpack(const std::filesystem::path& path, const std::filesystem::path& directory, std::ostream& out,
+           std::ostream& err) {
+    const auto container = GameContainer::open(path, PictureForm::Png);
+    if (!container) {
+        return fail(err, container.error());
+    }
+    std::error_code error;
+    std::filesystem::create_directories(directory, error);
+    if (error) {
+        return fail(err, core::makeError("cannot create directory: " + error.message(), directory.string()));
+    }
+    const auto files = container.value().files();
+    std::size_t failed = 0;
+    for (std::size_t i = 0; i < files.size(); ++i) {
+        const auto bytes = container.value().read(i);
+        const auto written = bytes ? writeFile(directory / files[i].name, bytes.value()) : bytes.error();
+        // One bad file does not keep the rest from coming out.
+        if (!written) {
+            (void)fail(err, written.error());
+            ++failed;
+        }
+    }
+    out << std::format("{} of {} files unpacked to {}\n", files.size() - failed, files.size(),
+                       directory.string());
+    return failed == 0 ? kExitOk : kExitFailure;
 }
 
 // CSV field: quoted when it contains a separator, a quote or a line break.
@@ -280,6 +291,9 @@ int run(std::span<const std::string_view> args, std::ostream& out, std::ostream&
     }
     if (command == "extract" && args.size() == 4 && args[1] == "--png") {
         return extract(std::filesystem::path(args[2]), std::filesystem::path(args[3]), true, out, err);
+    }
+    if (command == "unpack" && args.size() == 3) {
+        return unpack(std::filesystem::path(args[1]), std::filesystem::path(args[2]), out, err);
     }
     if (command == "inventory" && (args.size() == 2 || args.size() == 3)) {
         const std::filesystem::path outDir = args.size() == 3 ? std::filesystem::path(args[2]) : ".";

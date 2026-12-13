@@ -198,8 +198,16 @@ target_compile_definitions(mm6r_tests PRIVATE MM6R_RULES_DIR="${PROJECT_SOURCE_D
 # Tool tests exist only when the tools are built.
 if(TARGET mm6tool_lib)
     find_package(nlohmann_json REQUIRED CONFIG)
-    target_sources(mm6r_tests PRIVATE unit/tools/test_mm6tool.cpp)
+    target_sources(mm6r_tests PRIVATE unit/tools/test_mm6tool.cpp unit/tools/test_game_container.cpp)
     target_link_libraries(mm6r_tests PRIVATE mm6tool_lib nlohmann_json::nlohmann_json)
+endif()
+
+# The plugin is loaded as Total Commander loads it.
+if(TARGET mm6r_wcx)
+    target_sources(mm6r_tests PRIVATE unit/tools/test_totalcmd.cpp)
+    target_include_directories(mm6r_tests PRIVATE ${PROJECT_SOURCE_DIR}/tools/totalcmd)
+    target_compile_definitions(mm6r_tests PRIVATE MM6R_WCX_FILE="$<TARGET_FILE:mm6r_wcx>")
+    add_dependencies(mm6r_tests mm6r_wcx)
 endif()
 
 add_test(NAME unit COMMAND mm6r_tests)

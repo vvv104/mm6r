@@ -33,6 +33,7 @@ tools/mm6tool ──► data, assets, core
 | `ui` | Overlay UI: windows, widgets, markup, strings by key (`lang/*.json`) | core, assets, render, game |
 | `app` | Main loop, states (menu, party creation, game, loading), configuration | everything |
 | `tools/mm6tool` | CLI: unpacking, inventory, conversion, map validation | core, data, assets |
+| `tools/totalcmd` | Plugin of Total Commander (Windows): the original's archives and saves as directories | tools/mm6tool |
 | `tools/mm6viewer` | ImGui viewer for maps, models and textures (debug) | core, data, assets, platform, render |
 
 The dependency direction is strict; CMake targets declare dependencies explicitly, cycles are forbidden.
@@ -61,7 +62,7 @@ apps/mm6r/                  game entry point
 src/CMakeLists.txt         the only place where the C++ standard is declared
 src/<module>/              include/mm6r/<module>/*.h + *.cpp
 lang/en.json  lang/*.json  UI strings by key (en is the base)
-tools/mm6tool/  tools/mm6viewer/
+tools/mm6tool/  tools/mm6viewer/  tools/totalcmd/
 rules/mm6.json  rules/enhanced.json  rules/user/*.json
 ui/layouts/*.json          overlay window markup
 shaders/                   bgfx .sc shaders
