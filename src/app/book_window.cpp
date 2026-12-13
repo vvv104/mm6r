@@ -545,14 +545,11 @@ void BookWindow::drawSpells(render::Canvas& canvas, IVec2 viewport, const SpellP
                 const bool selected = page.selected == spell;
                 const bool quick = page.quick == spell;
                 const bool attack = page.attack == spell;
-                const u32 ink = selected && quick && attack ? kAllInk
-                                : quick && attack           ? kQuickAttackInk
-                                : selected && quick         ? kSelectedQuickInk
-                                : selected && attack        ? kSelectedAttackInk
-                                : selected                  ? kSelectedInk
-                                : quick                     ? kQuickInk
-                                : attack                    ? kAttackInk
-                                                            : kNameInk;
+                // By selected, quick and attack, a bit each.
+                constexpr std::array<u32, 8> kInks{kNameInk,          kSelectedInk, kQuickInk,
+                                                   kSelectedQuickInk, kAttackInk,   kSelectedAttackInk,
+                                                   kQuickAttackInk,   kAllInk};
+                const u32 ink = kInks.at((selected ? 1U : 0U) | (quick ? 2U : 0U) | (attack ? 4U : 0U));
                 Vec2 at = fromExe(layout.names[page.school].at(spell), layout);
                 const float step =
                     (static_cast<float>(font.height()) - layout.nameLineLess.at(spell)) * scale;

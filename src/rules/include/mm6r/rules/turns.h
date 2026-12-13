@@ -31,9 +31,9 @@ namespace mm6r::rules {
 struct TurnRules {
     int round = 0;
     int monsterRoll = 1;
-    std::vector<int> monsterBelow;
-    std::vector<int> monsterStarts;
-    std::vector<int> characterStarts;
+    std::vector<int> monsterBelow{};
+    std::vector<int> monsterStarts{};
+    std::vector<int> characterStarts{};
     int leastTurn = 0;
     int lateCharacter = 0;
     int lateMonster = 0;

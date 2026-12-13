@@ -29,14 +29,14 @@ struct Clock {
         int text = 0;
         std::string picture;
     };
-    std::vector<MoonPhase> moon;
+    std::vector<MoonPhase> moon{};
     // The parts of the day by the hour (measured: Time in Enroth): each from
     // its hour on (the first from 0), its name (GLOBAL.TXT).
     struct DayPart {
         int from = 0;
         int text = 0;
     };
-    std::vector<DayPart> dayParts;
+    std::vector<DayPart> dayParts{};
 };
 
 // The part of the day at `hour` (0..23); null without parts.

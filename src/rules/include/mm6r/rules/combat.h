@@ -24,7 +24,7 @@ namespace mm6r::rules {
 // exe's is not resisted); or, with `drains`, its striker heals by a part of
 // the damage; or, with `force`, it pushes harder (CombatRules::Push).
 struct WeaponPower {
-    std::string element;
+    std::string element{};
     int least = 0;
     int most = 0;
     std::size_t resistance = 0;
@@ -55,7 +55,7 @@ struct CombatRules {
     // A shot's band is the low byte of its distance to its target as it left
     // (read from the exe): at those here the roll must reach that percent of
     // the armor class + `hitBase`.
-    std::map<int, int> shotBands;
+    std::map<int, int> shotBands{};
     // A resistance: up to `halvings` times the damage is halved, each while
     // random(resistance + `resistBase`) is at least `resistBase`; at
     // `immune` and over (and "Imm") nothing gets through.
@@ -68,10 +68,10 @@ struct CombatRules {
     // Expert, Master), less its skill's level for a weapon of
     // `quickerSkills` at Expert and over, less the Speed effect; at least
     // `leastRecovery`, × `recoveryScale` to ticks.
-    std::map<std::string, int, std::less<>> recovery;
+    std::map<std::string, int, std::less<>> recovery{};
     int unarmed = 0;
     std::array<int, 3> armorEase{};
-    std::vector<std::string> quickerSkills;
+    std::vector<std::string> quickerSkills{};
     int leastRecovery = 0;
     float recoveryScale = 0.0f;
     // A character with condition `missCondition` misses `missPercent` times
@@ -82,11 +82,11 @@ struct CombatRules {
     int weakCondition = -1;
     // The skills whose weapons the left hand may hold, from which mastery (read
     // from the exe, FUN_00459ff0).
-    std::map<std::string, Mastery> leftHand;
+    std::map<std::string, Mastery> leftHand{};
     // A weapon of skill `tripleSkill` held at `tripleMastery` does `tripleTimes`
     // its damage as many times in a hundred as the skill's level (by its
     // description, the user's decision; the exe: 10).
-    std::string tripleSkill;
+    std::string tripleSkill{};
     Mastery tripleMastery = Mastery::None;
     int tripleTimes = 1;
     // A weapon of one of `skills` in the main hand held at `mastery` stuns as
@@ -101,13 +101,13 @@ struct CombatRules {
         int plus = 0;
         float push = 0.0f;
     };
-    Stun stun;
+    Stun stun{};
     // A monster's experience is shared by the characters with none of
     // `sharerBlockers` (condition indexes), each getting `learningBase` +
     // level × (mastery's number: 1 Basic, 2 Expert, 3 Master) percent more
     // with the skill `learningSkill`.
-    std::vector<int> sharerBlockers;
-    std::string learningSkill;
+    std::vector<int> sharerBlockers{};
+    std::string learningSkill{};
     int learningBase = 0;
     // A dead monster nearer than `searchReach` is searched: the gold of its
     // treasure, then the item it carries (MONSTERS.TXT's quest item), else
@@ -116,7 +116,7 @@ struct CombatRules {
     // events; any for another); after such an item the body stays
     // `bodyStays` times in a hundred, else it is gone.
     float searchReach = 0.0f;
-    std::map<std::string, int, std::less<>> treasureKinds;
+    std::map<std::string, int, std::less<>> treasureKinds{};
     int bodyStays = 0;
     // A bow shoots `arrow` (a dobjlist.bin object) from `arrowHeight` of the
     // party's height above its feet at the point `aimHeight` of the
@@ -127,7 +127,7 @@ struct CombatRules {
     float arrowHeight = 0.0f;
     float aimHeight = 0.0f;
     float arrowRise = 0.0f;
-    std::string moreArrowsSkill;
+    std::string moreArrowsSkill{};
     Mastery moreArrowsMastery = Mastery::None;
     int moreArrows = 1;
     // A weapon of `skill` in the main hand shoots `object` from `height` of
@@ -139,7 +139,7 @@ struct CombatRules {
         std::uint16_t object = 0;
         float height = 0.0f;
     };
-    Blaster blaster;
+    Blaster blaster{};
     // The attack key strikes at the monster the pointer is on, else at the
     // nearest seen in the view no deeper than `aimReach`.
     float aimReach = 0.0f;
@@ -158,8 +158,8 @@ struct CombatRules {
     // The powers of a weapon by its special bonus (SPCITEMS.TXT's number) and
     // by its number in ITEMS.TXT; one that drains heals its striker by
     // 1 / `drainPart` of the weapon's damage.
-    std::map<int, WeaponPower> specialPowers;
-    std::map<int, WeaponPower> itemPowers;
+    std::map<int, WeaponPower> specialPowers{};
+    std::map<int, WeaponPower> itemPowers{};
     // Whether an item is of those by its number in ITEMS.TXT or its special
     // bonus (SPCITEMS.TXT's number).
     struct Bearers {
@@ -173,11 +173,11 @@ struct CombatRules {
         int first = 0;
         int last = 0;
     };
-    std::map<int, Kinds> slaySpecials;
-    std::map<int, Kinds> slayItems;
+    std::map<int, Kinds> slaySpecials{};
+    std::map<int, Kinds> slayItems{};
     int slayTimes = 1;
     // `swiftRecovery` less to recover after it (read from the exe).
-    Bearers swift;
+    Bearers swift{};
     int swiftRecovery = 0;
     // Its arrow bursts where it strikes into `object`, a shot at every
     // monster within `radius` seen from `sight` up it, none at the party
@@ -188,7 +188,7 @@ struct CombatRules {
         float radius = 0.0f;
         float sight = 0.0f;
     };
-    Explosion explosion;
+    Explosion explosion{};
     int drainPart = 1;
     // What hurts a monster, a blow, a shot or a spell that flies, pushes it
     // (read from the exe; MonsterActRules::pushKept): at `speed` units a
@@ -203,7 +203,7 @@ struct CombatRules {
         std::size_t forceResistance = 0;
         int forceRecovery = 0;
     };
-    Push push;
+    Push push{};
 };
 
 // The `combat` object of `json`, condition and skill keys by `characters`;

@@ -330,10 +330,14 @@ void Minimap::present(render::Canvas& canvas, float yaw, Vec2 centre, float radi
         if (!at) {
             continue;
         }
-        const u32 colour = mark.kind == Kind::Monster ? 0x00FF00FFU
-                           : mark.kind == Kind::Dead  ? 0xFFFF00FFU
-                           : mark.kind == Kind::Item  ? 0x0000FFFFU
-                                                      : 0xFF0000FFU;
+        u32 colour = 0xFF0000FFU;
+        if (mark.kind == Kind::Monster) {
+            colour = 0x00FF00FFU;
+        } else if (mark.kind == Kind::Dead) {
+            colour = 0xFFFF00FFU;
+        } else if (mark.kind == Kind::Item) {
+            colour = 0x0000FFFFU;
+        }
         const float side = mark.kind == Kind::Missile ? pixel : 2.0f * pixel;
         canvas.fill(*at - Vec2(side / 2.0f), Vec2(side), colour);
     }

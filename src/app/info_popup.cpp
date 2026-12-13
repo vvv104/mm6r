@@ -445,7 +445,7 @@ void InfoPopup::drawMonster(render::Canvas& canvas, IVec2 viewport, Vec2 pointer
         constexpr float kBarTop = 32.0f;
         constexpr float kFillDown = 2.0f;
         const auto bar = healthBar(card.health, card.fullHealth);
-        const float length = static_cast<float>(bar.length);
+        const auto length = static_cast<float>(bar.length);
         const Vec2 left = at + Vec2(std::floor((inside - length) / 2.0f), kBarTop);
         drawIcon(canvas, "mhp_bg", left, scale, length);
         drawIcon(canvas, bar.fill, left + Vec2(0.0f, kFillDown), scale, static_cast<float>(bar.filled));
@@ -591,7 +591,7 @@ void InfoPopup::drawSpell(render::Canvas& canvas, IVec2 viewport, Vec2 pointer, 
     if (scale <= 0.0f) {
         return;
     }
-    const float step = static_cast<float>(m_notes.atlas.height() - kLineLess);
+    const auto step = static_cast<float>(m_notes.atlas.height() - kLineLess);
     float widest = 0.0f;
     for (const auto& word : card.masteries) {
         widest = std::max(widest, m_notes.atlas.edgeWidth(word, 1.0f)); // as the exe measures

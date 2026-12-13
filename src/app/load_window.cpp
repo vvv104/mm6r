@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cmath>
 #include <format>
+#include <memory>
 #include <string_view>
 #include <system_error>
 #include <utility>
@@ -139,7 +140,7 @@ std::unique_ptr<LoadWindow> LoadWindow::open(const assets::AssetCatalog& catalog
     if (!font) {
         return nullptr;
     }
-    auto window = std::unique_ptr<LoadWindow>(new LoadWindow());
+    auto window = std::make_unique<LoadWindow>();
     window->m_font = assets::FontAtlas::build(font.value());
     window->m_fontTexture = render::Texture(window->m_font->image(), render::Texture::Filter::Point);
     const auto texture = [&catalog](std::string_view name) {
@@ -223,7 +224,9 @@ LoadWindow::Action LoadWindow::update(float seconds) noexcept {
         return Action::None;
     }
     m_pressed.reset();
-    return *std::exchange(m_after, std::nullopt);
+    const Action after = *m_after;
+    m_after.reset();
+    return after;
 }
 
 void LoadWindow::draw(render::Canvas& canvas, IVec2 viewport, const std::string& autosave,
@@ -264,7 +267,8 @@ void LoadWindow::draw(render::Canvas& canvas, IVec2 viewport, const std::string&
         return text;
     };
     for (int row = 0; row < LoadList::kRows; ++row) {
-        const auto index = static_cast<std::size_t>(m_list.top() + row);
+        const int line = m_list.top() + row;
+        const auto index = static_cast<std::size_t>(line);
         if (index >= m_slots.size()) {
             break;
         }
@@ -285,7 +289,7 @@ void LoadWindow::draw(render::Canvas& canvas, IVec2 viewport, const std::string&
               textScale, kInk);
     };
     centred(place, kPlaceBottom - static_cast<float>(font.height()));
-    const float line = static_cast<float>(font.height() - kLineLess);
+    const auto line = static_cast<float>(font.height() - kLineLess);
     centred(time[0], kTimeTop);
     centred(time[1], kTimeTop + line);
 }

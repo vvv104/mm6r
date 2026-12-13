@@ -3,12 +3,13 @@
 #include <algorithm>
 #include <cctype>
 #include <cstddef>
+#include <cstdint>
 
 namespace mm6r::data {
 
 namespace {
 
-enum Column : std::size_t {
+enum Column : std::uint8_t {
     kNumber,
     kPicture,
     kName,
@@ -81,8 +82,12 @@ int thousands(std::string_view text) {
 }
 
 std::size_t findLower(std::string_view text, char c) {
-    const auto found = std::ranges::find_if(text, [c](char one) { return lower(one) == c; });
-    return found == text.end() ? std::string_view::npos : static_cast<std::size_t>(found - text.begin());
+    for (std::size_t at = 0; at < text.size(); ++at) {
+        if (lower(text[at]) == c) {
+            return at;
+        }
+    }
+    return std::string_view::npos;
 }
 
 MonsterKind::Treasure treasureOf(std::string_view text) {

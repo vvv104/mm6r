@@ -110,13 +110,13 @@ Notation: `[ ]` — not done, `[x]` — done. Document references are in parenth
 
 ## M8. Combat, monsters, magic
 
-- [ ] Monsters: tables, spawning, states, sprite animations (08)
+- [x] Monsters: tables, spawning, states, sprite animations (08)
 - [x] The people of the streets and the news they tell (`NPCNews.txt`, open-questions.md; done in M7 at the user's request, their voices wait for the sounds)
 - [x] AI and pathfinding (outdoor, indoor)
-- [ ] Real-time and turn-based combat (08)
-- [ ] Projectiles, damage, death, loot, experience
-- [ ] All spells of the 9 schools by mastery (08)
-- [ ] Character conditions, death, resurrection at a temple
+- [x] Real-time and turn-based combat (08)
+- [x] Projectiles, damage, death, loot, experience
+- [x] All spells of the 9 schools by mastery (08)
+- [x] Character conditions, death, resurrection at a temple
 
 **Acceptance:** the first dungeon is cleared in both combat modes; every spell can be cast and has its effect (automated test over the spell list + manual check).
 
@@ -129,6 +129,7 @@ Notation: `[ ]` — not done, `[x]` — done. Document references are in parenth
 - [ ] Full import of original saves: time, map states, NPCs; corpus test on saves from the reference run; decision on export (ADR-0010)
 - [ ] Sound, music, video clips (08)
 - [ ] Binaural sound for headphones (HRTF): a sound heard behind, above and below as it is (the user's request; a dependency or our own over an open HRTF set, its license checked first; 08)
+- [ ] Left from M8, small and mostly for the eye (coverage.md): the spell's picture over the portraits, the portrait animation of a monster's special attack, Armageddon's rocks, Meteor Shower and Starburst bouncing off monsters
 - [ ] Main menu, settings, key bindings
 - [ ] The settings in an ini file beside the exe, as the original's `mm6.ini`, in place of the loose `mm6r-display.json`, `mm6r-fps.txt`; whether the original's own `mm6.ini` is read is decided then
 - [ ] Playthrough of the whole game (console cheats allowed to speed it up) — the list of found discrepancies with the original is closed or entered in open-questions

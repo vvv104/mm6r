@@ -36,11 +36,11 @@ struct InGameCheck {
     static constexpr int kLevel = 10;
 
     const rules::Ruleset& rules;
-    std::unique_ptr<InGame> game;
-    std::set<std::size_t> met;   // the monsters already cast at
-    int cost = 0;                // of the spell cast now
-    std::string why;             // the last try failed
-    std::map<int, float> lobbed; // how far each spell lobbed up came down
+    std::unique_ptr<InGame> game{};
+    std::set<std::size_t> met{};   // the monsters already cast at
+    int cost = 0;                  // of the spell cast now
+    std::string why{};             // the last try failed
+    std::map<int, float> lobbed{}; // how far each spell lobbed up came down
 
     game::World& world() { return game->m_world; }
     rules::Character& who(std::size_t i) { return world().roster().characters.at(i); }
@@ -385,6 +385,17 @@ struct InGameCheck {
         return {known.level, character.skillPoints};
     }
     const std::string& said() const { return game->m_message; }
+    // Whether the end of a quake of 60 harms each character.
+    bool quakeHurts() {
+        game->m_quake = InGame::Quake{
+            .ticks = 1.0,
+            .shake = 8,
+            .strike = {.damage = [](const rules::Random&, int, int) { return 60; }, .rollsHit = false}};
+        game->shakeOn(1.0f);
+        return !game->m_quake && std::ranges::all_of(world().roster().characters, [this](const auto& c) {
+            return c.hitPoints < fullHitPoints(c);
+        });
+    }
     std::string asksBounty() {
         // Through its door, the event of the map that enters it.
         const auto script = game->m_maps->script(world().mapFile().substr(0, world().mapFile().find('.')));
@@ -521,6 +532,10 @@ TEST_CASE("game: hirelings' spells, special items and the Seer's shrines" *
     const auto gone = outdoors.asksBounty();
     CHECK(gone != paid);
     CHECK(world.roster().bountiesCollected == 1);
+
+    // Armageddon hurts the party too, the dead left alone.
+    outdoors.ready(46, mm6r::rules::Mastery::Basic);
+    CHECK(outdoors.quakeHurts());
 
     auto indoors = begin("d01.blv");
     indoors.ready(46, mm6r::rules::Mastery::Basic);

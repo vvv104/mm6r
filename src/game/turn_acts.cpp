@@ -92,11 +92,7 @@ std::optional<int> actInTurns(MonsterAct& act, const Foe& foe, bool hostile, Att
     const int toward = wayOf(foe.offset);
     if (hostile && foe.distance < rules.attackReach) {
         if (ranged) {
-            begin(act,
-                  attack == Attack::First    ? MonsterState::RangedAttack
-                  : attack == Attack::Second ? MonsterState::SecondShot
-                                             : MonsterState::Casting,
-                  strike);
+            begin(act, shotOf(attack), strike);
             return toward;
         }
         if (foe.distance < rules.meleeReach) {

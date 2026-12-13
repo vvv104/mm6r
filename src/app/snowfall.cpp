@@ -17,8 +17,9 @@ struct Flakes {
     float drift; // pixels a second to the right
 };
 constexpr float kViewHeight = 344.0f;
-constexpr std::array kKinds{Flakes{700, 1.0f, 45.0f, 3.0f, 30.0f}, Flakes{250, 2.0f, 120.0f, 6.0f, -20.0f},
-                            Flakes{50, 4.0f, 240.0f, 10.0f, 0.0f}};
+constexpr std::array kKinds{Flakes{.count = 700, .size = 1.0f, .fall = 45.0f, .sway = 3.0f, .drift = 30.0f},
+                            Flakes{.count = 250, .size = 2.0f, .fall = 120.0f, .sway = 6.0f, .drift = -20.0f},
+                            Flakes{.count = 50, .size = 4.0f, .fall = 240.0f, .sway = 10.0f, .drift = 0.0f}};
 
 // `value` within `span`, over again.
 float within(double value, double span) {

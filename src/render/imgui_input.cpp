@@ -38,6 +38,10 @@ ImGuiKey imguiKey(Key key) {
         return ImGuiKey_DownArrow;
     case Key::PageUp:
         return ImGuiKey_PageUp;
+    case Key::Insert:
+        return ImGuiKey_Insert;
+    case Key::LeftAlt:
+        return ImGuiKey_LeftAlt;
     case Key::PageDown:
         return ImGuiKey_PageDown;
     case Key::Home:

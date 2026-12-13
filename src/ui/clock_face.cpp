@@ -274,7 +274,8 @@ core::Image scriptText(const data::Font& font, std::string_view text, float heig
     float total = 0.0f;
     for (int i = -reach; i <= reach; ++i) {
         const float v = std::exp(-0.5f * static_cast<float>(i * i) / (sigma * sigma));
-        kernel[static_cast<std::size_t>(i + reach)] = v;
+        const int place = i + reach;
+        kernel[static_cast<std::size_t>(place)] = v;
         total += v;
     }
     for (auto& v : kernel) {
@@ -432,9 +433,9 @@ core::Image clockFace(const core::Image& engraving, const std::vector<ClockStrok
     const float moonY = half - (kClockMoonAbove * half);
     std::array<float, 3> mean{};
     for (const auto& pixel : engraving.pixels()) {
-        mean[0] += pixel.r;
-        mean[1] += pixel.g;
-        mean[2] += pixel.b;
+        mean[0] += static_cast<float>(pixel.r);
+        mean[1] += static_cast<float>(pixel.g);
+        mean[2] += static_cast<float>(pixel.b);
     }
     const auto count = static_cast<float>(std::max<std::size_t>(1, engraving.pixels().size()));
     for (auto& channel : mean) {

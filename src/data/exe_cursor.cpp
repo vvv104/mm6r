@@ -192,8 +192,8 @@ core::Result<ExeCursor> readExeCursor(std::span<const std::byte> exe, std::strin
         return fail("not a 1-bit cursor");
     }
     const std::uint32_t height = *twice / 2;
-    const std::size_t stride = ((*width + 31) / 32) * 4;
-    const std::size_t colours = kBitmap + kHeader;
+    const std::size_t stride = std::size_t{(*width + 31) / 32} * 4;
+    constexpr std::size_t colours = kBitmap + kHeader;
     const std::size_t colourMask = colours + (kColours * 4);
     const std::size_t transparency = colourMask + (stride * height);
     if (bytes.size() < transparency + (stride * height)) {
@@ -203,7 +203,7 @@ core::Result<ExeCursor> readExeCursor(std::span<const std::byte> exe, std::strin
         const auto byte = std::to_integer<unsigned>(bytes[mask + (row * stride) + (x / 8)]);
         return ((byte >> (7 - (x % 8))) & 1U) != 0;
     };
-    const auto colour = [&bytes, colours](bool second) {
+    const auto colour = [&bytes](bool second) {
         const std::size_t at = colours + (second ? 4 : 0);
         return core::Rgba8{.r = static_cast<u8>(bytes[at + 2]),
                            .g = static_cast<u8>(bytes[at + 1]),

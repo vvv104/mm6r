@@ -312,6 +312,18 @@ std::string timeText(const game::GameClock::Date& date, const data::NumberedText
                        text.at(kFirstMonthText + static_cast<std::size_t>(date.month)), date.year);
 }
 
+// Of `all`'s three, the one it is.
+const char* ofShopAll(rules::ShopAll all, const char* sell, const char* identify, const char* repair) {
+    switch (all) {
+    case rules::ShopAll::Sell:
+        return sell;
+    case rules::ShopAll::Identify:
+        return identify;
+    default:
+        return repair;
+    }
+}
+
 } // namespace
 
 InGame::InGame(const assets::AssetCatalog& catalog, const game::MapSource& maps,
@@ -1235,10 +1247,8 @@ void InGame::drawParty(IVec2 viewport) {
     // The frame is on the selected character's face; in the turn-based mode
     // on whose turn it is, whoever was clicked (the one who acts).
     const auto turn = m_world.turnOf();
-    const std::size_t framed = turn ? *turn
-                               : m_world.noneSelected() && !m_characterOpen
-                                   ? m_world.roster().characters.size()
-                                   : m_character;
+    const bool none = m_world.noneSelected() && !m_characterOpen;
+    const std::size_t framed = turn.value_or(none ? m_world.roster().characters.size() : m_character);
     const ui::Bindings bindings =
         [hud, party = ui::partyBindings(m_characterRules, m_maps->items(), m_world.roster(), m_creationRules,
                                         framed, m_world.clock().date().year, partyBonuses())](
@@ -1391,18 +1401,19 @@ std::string InGame::windowTip() const {
         if (quick || m_book->attackTabAt(m_pointer, page)) {
             const auto& character = m_world.roster().characters.at(m_world.selected());
             const int assigned = quick ? character.quickSpell : character.attackSpell;
+            const int chosen = m_bookSpell.value_or(0);
             const auto* selected =
-                m_bookSpell ? m_maps->spells().find(static_cast<std::uint32_t>(*m_bookSpell)) : nullptr;
-            if (selected == nullptr || assigned == *m_bookSpell) {
-                return assigned != 0 ? (quick ? std::string(text.at(kRemoveQuickText))
-                                              : strings.get("spellbook.removeAttack"))
-                                     : (quick ? std::string(text.at(kSelectQuickText))
-                                              : strings.get("spellbook.selectAttack"));
+                m_bookSpell ? m_maps->spells().find(static_cast<std::uint32_t>(chosen)) : nullptr;
+            if (selected == nullptr || assigned == chosen) {
+                if (quick) {
+                    return std::string(text.at(assigned != 0 ? kRemoveQuickText : kSelectQuickText));
+                }
+                return strings.get(assigned != 0 ? "spellbook.removeAttack" : "spellbook.selectAttack");
             }
             if (quick) {
                 return ui::filledPattern(text.at(kSetQuickText), {selected->name});
             }
-            return rules::damaging(m_casting, *m_bookSpell)
+            return rules::damaging(m_casting, chosen)
                        ? ui::filledPattern(strings.get("spellbook.setAttack"), {selected->name})
                        : strings.get("spellbook.notAttack");
         }
@@ -1624,6 +1635,9 @@ bool InGame::useHeld(std::size_t character) {
 
 bool InGame::useSpecial(std::size_t character) {
     auto& held = m_world.held();
+    if (!held) {
+        return false;
+    }
     auto& who = m_world.roster().characters.at(character);
     const auto conditions = who.conditions;
     const auto date = m_world.clock().date();
@@ -1656,6 +1670,9 @@ bool InGame::useSpecial(std::size_t character) {
 
 bool InGame::drinkHeld(std::size_t character) {
     auto& held = m_world.held();
+    if (!held) {
+        return false;
+    }
     const int number = rules::mixedAs(m_potions, held->number);
     if (number == m_potions.bottle && number != 0) {
         // Empty: nothing to drink (read from the exe).
@@ -1703,7 +1720,7 @@ bool InGame::mixHeld() {
     const auto corner = cell && *cell < who.inventory.size() ? who.inventory[*cell] : 0;
     // A cell names its item, or the cell that does.
     const auto index = corner < 0 ? who.inventory.at(static_cast<std::size_t>(-corner) - 1) : corner;
-    if (index <= 0 || std::cmp_greater(index, who.items.size())) {
+    if (!cell || index <= 0 || std::cmp_greater(index, who.items.size())) {
         return false;
     }
     auto& target = who.items[static_cast<std::size_t>(index) - 1];
@@ -1764,7 +1781,7 @@ bool InGame::useScroll(std::size_t character) {
     const auto& held = m_world.held();
     const auto* kind = held ? m_maps->items().find(held->number) : nullptr;
     const auto cast = kind != nullptr ? rules::itemCast(m_casting, *kind) : std::nullopt;
-    if (!cast || m_world.house() != nullptr || m_world.openedChest() != nullptr) {
+    if (!held || !cast || m_world.house() != nullptr || m_world.openedChest() != nullptr) {
         return true;
     }
     const auto& who = m_world.roster().characters.at(character);
@@ -2609,7 +2626,7 @@ void InGame::stepInspect(float seconds) {
         const int number =
             slot ? (static_cast<int>(page.school) * perSchool) + static_cast<int>(*slot) + 1 : 0;
         const auto* spell = m_maps->spells().find(static_cast<std::uint32_t>(number));
-        if (spell != nullptr && page.school < m_spellBook.schoolNames.size()) {
+        if (slot && spell != nullptr && page.school < m_spellBook.schoolNames.size()) {
             // GLOBAL.TXT (read from the exe): Normal, Expert, Master; SP Cost.
             constexpr std::array<std::size_t, 3> kMasteryTexts{431, 433, 432};
             constexpr std::size_t kCostText = 522;
@@ -4282,8 +4299,8 @@ void InGame::attackMonster(std::optional<std::size_t> index, std::string_view na
     const auto selected = m_world.selected();
     {
         const auto& who = characters[selected];
-        const int spell =
-            quick ? who.quickSpell : (rules::damaging(m_casting, who.attackSpell) ? who.attackSpell : 0);
+        const int attackSpell = rules::damaging(m_casting, who.attackSpell) ? who.attackSpell : 0;
+        const int spell = quick ? who.quickSpell : attackSpell;
         const auto power =
             rules::spellPower(m_casting, m_characterRules, m_shops.guilds, who, spell, hirelingProfessions());
         const auto time = m_world.clock().date();
@@ -4345,7 +4362,7 @@ void InGame::attackMonster(std::optional<std::size_t> index, std::string_view na
                     rules::weaponStun(m_characterRules, m_combat, m_maps->items(), characters[selected]))
               : game::World::Blow{};
     auto& striker = characters[selected];
-    if (blow.hit) {
+    if (index && blow.hit) {
         sayBlow(striker, name, blow);
         markHit(*index, blow);
         drain(selected, blow);
@@ -4484,9 +4501,9 @@ bool InGame::castSpell(int spell, std::optional<std::size_t> target) {
                  !m_casting.quakes.contains(spell) && !m_casting.foods.contains(spell) &&
                  !m_casting.interventions.contains(spell) && !m_casting.farClicks.contains(spell) &&
                  !m_casting.gildings.contains(spell) &&
-                 !(m_casting.townPortal && spell == m_casting.townPortal->spell) &&
-                 !(m_casting.lloydsBeacon && spell == m_casting.lloydsBeacon->spell) &&
-                 !(m_casting.enchanting && spell == m_casting.enchanting->spell))) {
+                 (!m_casting.townPortal || spell != m_casting.townPortal->spell) &&
+                 (!m_casting.lloydsBeacon || spell != m_casting.lloydsBeacon->spell) &&
+                 (!m_casting.enchanting || spell != m_casting.enchanting->spell))) {
         return false;
     }
     auto& characters = m_world.roster().characters;
@@ -4681,8 +4698,8 @@ bool InGame::castSpell(int spell, std::optional<std::size_t> target) {
     if (hex != m_casting.hexes.end()) {
         if (const auto slot = m_monsterActs.spellSlots.find(hex->second.spell);
             slot != m_monsterActs.spellSlots.end()) {
-            const auto seconds =
-                static_cast<std::int64_t>((hex->second.seconds.at(mastery) * level) + hex->second.plus);
+            const std::int64_t seconds =
+                (std::int64_t{hex->second.seconds.at(mastery)} * level) + hex->second.plus;
             hold = game::World::Strike::Hold{
                 .slot = slot->second,
                 .ticks = seconds * static_cast<std::int64_t>(game::GameClock::kTicksPerMinute) / 60,
@@ -4839,7 +4856,7 @@ bool InGame::castSpell(int spell, std::optional<std::size_t> target) {
         // the exe): Turn Undead only on the undead and always, Mass Fear not
         // on them, each with the spell's burst on it.
         std::vector<std::size_t> monsters;
-        for (const auto one : seenMonsters(static_cast<float>(m_casting.massSight))) {
+        for (const auto one : seenMonsters(m_casting.massSight)) {
             if (hex->second.undead == 0 || (hex->second.undead > 0) == m_world.undead(one)) {
                 monsters.push_back(one);
             }
@@ -4880,7 +4897,8 @@ bool InGame::castSpell(int spell, std::optional<std::size_t> target) {
         if (!curses.empty()) {
             strike.pickCurse = [curses, darkness = dark->second](const rules::Random& roll) {
                 const auto most = static_cast<std::size_t>(darkness.most);
-                const auto span = static_cast<std::size_t>(darkness.power[1] - darkness.power[0] + 1);
+                const int powers = darkness.power[1] - darkness.power[0] + 1;
+                const auto span = static_cast<std::size_t>(powers);
                 const auto step = static_cast<int>(roll(span));
                 auto picked = curses.at(roll(curses.size()));
                 picked.hold.ticks = static_cast<std::int64_t>(roll(most) + 1) * darkness.ticks;
@@ -4990,12 +5008,13 @@ bool InGame::handlePick(const platform::Event& event) {
             // The ray through the pointer, before the pick ends: without it
             // the mouse may look round again, and the ray go through the middle.
             m_farRay = pointed();
-            const auto pick = std::exchange(m_pick, std::nullopt);
-            m_world.select(pick->caster);
+            const Pick pick = *m_pick;
+            m_pick.reset();
+            m_world.select(pick.caster);
             m_picked = true;
             m_farOn = true;
-            m_given = pick->given;
-            (void)castSpell(pick->spell, std::nullopt);
+            m_given = pick.given;
+            (void)castSpell(pick.spell, std::nullopt);
             m_farOn = false;
             m_picked = false;
         }
@@ -5007,11 +5026,12 @@ bool InGame::handlePick(const platform::Event& event) {
     if (m_pick->monster) {
         if (event.type == Type::MouseDown && event.button == platform::MouseButton::Left) {
             if (const auto monster = monsterPointed()) {
-                const auto pick = std::exchange(m_pick, std::nullopt);
-                m_world.select(pick->caster);
+                const Pick pick = *m_pick;
+                m_pick.reset();
+                m_world.select(pick.caster);
                 m_picked = true;
-                m_given = pick->given;
-                (void)castSpell(pick->spell, *monster);
+                m_given = pick.given;
+                (void)castSpell(pick.spell, monster);
                 m_picked = false;
             }
         }
@@ -5102,6 +5122,18 @@ void InGame::hurtBy(std::size_t character, int kind, int amount) {
     }
 }
 
+void InGame::hurtAllBy(const game::World::Strike& strike) {
+    const auto& characters = m_world.roster().characters;
+    const rules::Random roll = [this](std::size_t count) {
+        return std::uniform_int_distribution<std::size_t>(0, count - 1)(m_damageRandom);
+    };
+    for (std::size_t n = 0; n < characters.size() && strike.damage; ++n) {
+        if (rules::burstHurts(m_harm, characters[n])) {
+            hurtBy(n, strike.harmKind, strike.damage(roll, characters[n].hitPoints, 0));
+        }
+    }
+}
+
 std::optional<std::size_t> InGame::monsterPointed() const {
     if (!m_view) {
         return std::nullopt;
@@ -5124,11 +5156,12 @@ void InGame::castOnItem(std::size_t character, std::size_t cell) {
         characters[character].inventory[cell] == 0) {
         return;
     }
-    const auto pick = std::exchange(m_pick, std::nullopt);
-    m_world.select(pick->caster);
+    const Pick pick = *m_pick;
+    m_pick.reset();
+    m_world.select(pick.caster);
     m_itemOn = ItemOn{.character = character, .cell = cell};
-    m_given = pick->given;
-    (void)castSpell(pick->spell, std::nullopt);
+    m_given = pick.given;
+    (void)castSpell(pick.spell, std::nullopt);
     m_itemOn.reset();
 }
 
@@ -5605,9 +5638,8 @@ std::vector<InGame::Choice> InGame::choices() const {
                 total += entry.second;
             }
             if (total > 0) {
-                const auto* key = m_shopMode == ShopMode::Sell       ? "house.sellAll"
-                                  : m_shopMode == ShopMode::Identify ? "house.identifyAll"
-                                                                     : "house.repairAll";
+                const auto* key =
+                    ofShopAll(shopAllOf(m_shopMode), "house.sellAll", "house.identifyAll", "house.repairAll");
                 list.push_back({.label = ui::filledPattern(
                                     m_characterWindow->strings().get(key),
                                     {std::format("{} {}", total, m_maps->text().at(kGoldWordText))}),
@@ -5774,7 +5806,8 @@ void InGame::joinGuild() {
     if (!m_membership || !membershipChoice().second) {
         return;
     }
-    const auto topic = rules::membershipTopic(m_trade, m_membership->event);
+    const auto offer = *m_membership;
+    const auto topic = rules::membershipTopic(m_trade, offer.event);
     if (!topic) {
         return;
     }
@@ -5787,10 +5820,10 @@ void InGame::joinGuild() {
         react(i, rules::reactionNamed(m_portraits, "award"));
     }
     reactSelected(rules::reactionNamed(m_portraits, "joined"));
-    if (const auto* npc = m_maps->npcs().find(m_membership->npc)) {
+    if (const auto* npc = m_maps->npcs().find(offer.npc)) {
         const auto topics = m_world.topicsOf(*npc);
         for (std::size_t slot = 0; slot < topics.size(); ++slot) {
-            if (topics[slot] == m_membership->event) {
+            if (topics[slot] == offer.event) {
                 m_world.setTopic(npc->number, slot, 0);
             }
         }
@@ -6131,7 +6164,10 @@ namespace {
 
 // The place of the mastery of the spell of a monster of `kind` in a list by mastery.
 std::size_t masteryPlace(const data::MonsterKind& kind) {
-    return kind.spellMastery == 'M' ? 2 : kind.spellMastery == 'E' ? 1 : 0;
+    if (kind.spellMastery == 'M') {
+        return 2;
+    }
+    return kind.spellMastery == 'E' ? 1 : 0;
 }
 
 // What a character of `effects` keeps a monster's special off with.
@@ -6951,9 +6987,12 @@ void InGame::askBounty() {
     if (bounty->answer == BountyAnswer::Paid) {
         findGold(bounty->gold); // the hirelings take their share (read from the exe)
     }
-    const auto line = bounty->answer == BountyAnswer::Hunt   ? m_bounties.huntText
-                      : bounty->answer == BountyAnswer::Paid ? m_bounties.paidText
-                                                             : m_bounties.goneText;
+    auto line = m_bounties.goneText;
+    if (bounty->answer == BountyAnswer::Hunt) {
+        line = m_bounties.huntText;
+    } else if (bounty->answer == BountyAnswer::Paid) {
+        line = m_bounties.paidText;
+    }
     const auto& talk = m_maps->talk().strings;
     if (line >= talk.size()) {
         return;
@@ -7360,9 +7399,7 @@ std::vector<std::pair<std::size_t, std::int64_t>> InGame::shopAllItems() const {
     if (kind == nullptr || house == nullptr || m_world.selected() >= characters.size()) {
         return items;
     }
-    const auto all = m_shopMode == ShopMode::Sell       ? rules::ShopAll::Sell
-                     : m_shopMode == ShopMode::Identify ? rules::ShopAll::Identify
-                                                        : rules::ShopAll::Repair;
+    const auto all = shopAllOf(m_shopMode);
     if ((all == rules::ShopAll::Identify && !kind->identifies) ||
         (all == rules::ShopAll::Repair && !kind->repairs) ||
         (m_shopMode != ShopMode::Sell && m_shopMode != ShopMode::Identify &&
@@ -7414,9 +7451,7 @@ void InGame::shopAll() {
     for (const auto& entry : items) {
         total += entry.second;
     }
-    const auto all = m_shopMode == ShopMode::Sell       ? rules::ShopAll::Sell
-                     : m_shopMode == ShopMode::Identify ? rules::ShopAll::Identify
-                                                        : rules::ShopAll::Repair;
+    const auto all = shopAllOf(m_shopMode);
     if (!rules::paysForAll(all, total, m_world.gold())) {
         m_message = std::string(m_maps->text().at(kNoGoldText));
         m_messageSeconds = kTalkSeconds;
@@ -7446,9 +7481,7 @@ void InGame::shopAll() {
         }
     }
     if (done > 0) {
-        const auto* reaction = m_shopMode == ShopMode::Sell       ? "sold"
-                               : m_shopMode == ShopMode::Identify ? "shopIdentified"
-                                                                  : "shopRepaired";
+        const auto* reaction = ofShopAll(all, "sold", "shopIdentified", "shopRepaired");
         reactSelected(rules::reactionNamed(m_portraits, reaction));
     }
 }
@@ -8444,16 +8477,7 @@ core::Result<void> InGame::update(float seconds) {
     // The party's own bursts that reached it: each character's damage rolled
     // and resisted (read from the exe).
     for (const auto& burst : m_world.takePartyBursts()) {
-        auto& characters = m_world.roster().characters;
-        for (std::size_t n = 0; n < characters.size() && burst.strike.damage; ++n) {
-            if (!rules::burstHurts(m_harm, characters[n])) {
-                continue;
-            }
-            const rules::Random roll = [this](std::size_t count) {
-                return std::uniform_int_distribution<std::size_t>(0, count - 1)(m_damageRandom);
-            };
-            hurtBy(n, burst.strike.harmKind, burst.strike.damage(roll, characters[n].hitPoints, 0));
-        }
+        hurtAllBy(burst.strike);
     }
     // A chest's trap: each character not avoiding it by Perception takes
     // its hurt (read from the exe).
@@ -8762,7 +8786,8 @@ void InGame::shakeOn(float seconds) {
     m_camera.turn(0.0f, -m_quake->now.y * kRadiansPerUnit);
     m_quake->ticks -= static_cast<double>(seconds) * kTicksPerSecond;
     if (m_quake->ticks > 0.0) {
-        const auto span = static_cast<std::size_t>((2 * m_quake->shake) + 1);
+        const int shakes = (2 * m_quake->shake) + 1;
+        const auto span = static_cast<std::size_t>(shakes);
         const auto shake = [this, span] {
             return static_cast<float>(std::uniform_int_distribution<std::size_t>(0, span - 1)(m_faceRandom)) -
                    static_cast<float>(m_quake->shake);
@@ -8774,6 +8799,7 @@ void InGame::shakeOn(float seconds) {
     const auto strike = std::move(m_quake->strike);
     m_quake.reset();
     (void)m_world.strikeAll(strike, m_combat, m_characterRules);
+    hurtAllBy(strike); // the party too (read from the exe)
 }
 
 HouseContent InGame::houseContent(const std::vector<Choice>& list) {

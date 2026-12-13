@@ -121,6 +121,8 @@ struct Shove {
 // Which attack a monster makes (MONSTERS.TXT): its first, its second or
 // its spell.
 enum class Attack : std::uint8_t { First, Second, Spell };
+// The state of a monster launching the missile of an attack.
+[[nodiscard]] MonsterState shotOf(Attack attack) noexcept;
 
 // Picks a monster's attack as the exe: the spell `spellPercent` times in a
 // hundred, else the second `secondPercent` times, else the first.

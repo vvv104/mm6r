@@ -89,7 +89,10 @@ std::vector<std::string> spawnNames(const SpawnRules& rules, const data::MapStat
         constexpr std::size_t kHundred = 100;
         const auto& row = rules.variants.at(static_cast<std::size_t>(difficulty - 1));
         const int roll = static_cast<int>(random(kHundred));
-        const std::size_t letter = roll < row[0] ? 0 : (roll < row[0] + row[1] ? 1 : 2);
+        std::size_t letter = 0;
+        if (roll >= row[0]) {
+            letter = roll < row[0] + row[1] ? 1 : 2;
+        }
         names.push_back(monster.picture + rules.letters[letter]);
     }
     return names;

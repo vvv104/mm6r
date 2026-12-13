@@ -34,7 +34,7 @@ public:
         int day = 1;       // of the month, from 1
         std::string month; // its name, shortened to its first three letters here
         int year = 0;
-        std::string moon; // the picture of the moon's phase (icons.lod); none: no moon
+        std::string moon{}; // the picture of the moon's phase (icons.lod); none: no moon
     };
 
     // Draws it in a circle of `radius` pixels at `centre` under a watch glass

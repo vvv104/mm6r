@@ -261,7 +261,7 @@ std::vector<std::size_t> monsterTargets(const HarmRules& harm, const MonsterBlow
         for (const auto n : out) {
             const auto& one = characters[n];
             if ((liked.line >= 0 && std::cmp_equal(one.classLine, liked.line)) ||
-                (liked.sex >= 0 && one.sex == liked.sex)) {
+                (liked.sex >= 0 && std::cmp_equal(one.sex, liked.sex))) {
                 those.push_back(n);
             }
         }
@@ -346,10 +346,9 @@ int resistOf(std::string_view resist, const SpecialResists& resists) {
     }
     static constexpr std::array<std::string_view, 5> kResistances{"fire", "cold", "electricity", "poison",
                                                                   "magic"};
-    const auto at = std::ranges::find(kResistances, resist);
-    return at != kResistances.end()
-               ? resists.resistances.at(static_cast<std::size_t>(at - kResistances.begin()))
-               : 0;
+    const auto at = static_cast<std::size_t>(
+        std::ranges::distance(kResistances.begin(), std::ranges::find(kResistances, resist)));
+    return at < kResistances.size() ? resists.resistances.at(at) : 0;
 }
 
 } // namespace

@@ -141,7 +141,7 @@ Image middleShrunk(const Image& image, u32 width, u32 height) {
     width = std::max<u32>(width, 1);
     height = std::max<u32>(height, 1);
     if (image.empty()) {
-        return Image(width, height);
+        return {width, height};
     }
     // As wide as the shape lets all its height be, else all its width.
     const u64 wideAll = u64{image.height()} * width / height;

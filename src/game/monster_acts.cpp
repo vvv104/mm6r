@@ -69,11 +69,22 @@ bool actAway(MonsterAct& act, std::int32_t ticks, const rules::MonsterActRules& 
     return true;
 }
 
+MonsterState shotOf(Attack attack) noexcept {
+    switch (attack) {
+    case Attack::Second:
+        return MonsterState::SecondShot;
+    case Attack::Spell:
+        return MonsterState::Casting;
+    default:
+        return MonsterState::RangedAttack;
+    }
+}
+
 std::vector<std::size_t> nearMonsters(std::span<const std::optional<float>> distances, float reach,
                                       std::span<const std::size_t> also, std::size_t most) {
     std::vector<std::size_t> near;
     for (std::size_t i = 0; i < distances.size(); ++i) {
-        if (distances[i] && *distances[i] < reach) {
+        if (const auto& distance = distances[i]; distance && *distance < reach) {
             near.push_back(i);
         }
     }
@@ -337,10 +348,7 @@ std::optional<int> fight(MonsterAct& act, const Foe& foe, Attack attack, const F
         return foe.distance < rules.meleeReach ? face(recoveryTicks(act.recovery))
                                                : circle(fighter.leftward, recoveryTicks(act.recovery));
     }
-    const MonsterState shot = attack == Attack::First    ? MonsterState::RangedAttack
-                              : attack == Attack::Second ? MonsterState::SecondShot
-                                                         : MonsterState::Casting;
-    return strike(shot, false);
+    return strike(shotOf(attack), false);
 }
 
 std::int64_t poseTicks(const MonsterAct& act, std::int64_t mapTicks, std::size_t index,

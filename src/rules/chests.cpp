@@ -299,7 +299,8 @@ bool avoidsTrap(const ChestRules::Traps& traps, SkillLevel perception, const Che
         return false;
     }
     const int value = level * traps.perceptionTimes.at(masteryIndex(perception.mastery));
-    return static_cast<int>(random(static_cast<std::size_t>(value + traps.avoidAdd))) >= traps.avoidFrom;
+    const int rolls = value + traps.avoidAdd;
+    return std::cmp_greater_equal(random(static_cast<std::size_t>(rolls)), traps.avoidFrom);
 }
 
 int trapDamage(const ChestRules::Traps& traps, int dice, const ChestRandom& random) {

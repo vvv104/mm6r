@@ -92,7 +92,7 @@ public:
     struct TimePage {
         std::string title;
         std::array<std::pair<std::string, std::string>, 6> rows;
-        std::string moon;
+        std::string moon{};
     };
 
     // Draws the book with the page of time over a frame of `viewport` pixels.
@@ -214,7 +214,7 @@ public:
         const SpellBookLayout* layout = nullptr;
         std::size_t school = 0;
         std::array<bool, SpellBookLayout::kSpells> known{};
-        std::vector<bool> schools;
+        std::vector<bool> schools{};
         // The names of the spells (Spells.txt), written under them where
         // the exe writes them (FUN_0040ddc0), coloured by the user's rule:
         // the one selected yellow, the quick spell blue, the attack spell
@@ -222,9 +222,9 @@ public:
         // attack spell orange (the exe has only the quick spell). Each on
         // this page, by its place.
         std::array<std::string, SpellBookLayout::kSpells> names{};
-        std::optional<std::size_t> selected;
-        std::optional<std::size_t> quick;
-        std::optional<std::size_t> attack;
+        std::optional<std::size_t> selected{};
+        std::optional<std::size_t> quick{};
+        std::optional<std::size_t> attack{};
     };
     // Draws the book with the page of spells as the exe draws it: its page
     // mask (pagemask: the place of every spell an empty oval, the frame of

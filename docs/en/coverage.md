@@ -192,11 +192,11 @@ Beacon, Telekinesis and Divine Intervention.
 | --- | --- | --- | --- |
 | Spell visual over the portraits | partial | buff icons drawn; the per-spell animation over faces is not | exe |
 | Meteor Shower, Starburst | partial | no deflection off monsters | exe |
-| Shield | partial | durations done; the effect needs monster missiles (3.1) | exe |
+| Shield | done | halves the monsters' missiles (08) | exe |
 | Stun | done | — | exe |
-| Rock Blast | partial | does not hurt the party | exe |
+| Rock Blast | done | its burst hurts the party too | exe |
 | Mass Curse, Shrinking Ray | done | a cursed monster misses half the time; a shrunk one hurts less, is drawn smaller and sounds higher (after this document's count) | exe |
-| Armageddon | partial | no rocks, no harm to the party | exe |
+| Armageddon | partial | no rocks falling about the party | exe |
 | Destroy Undead | done | only undead kinds, as the original (after this document's count) | exe + data |
 
 ### 4.3 Monsters

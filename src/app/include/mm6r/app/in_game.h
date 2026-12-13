@@ -295,6 +295,13 @@ private:
     // What a shop shows: its proprietor's choices, its goods or its Special
     // goods, or the bag to sell from, to identify or to repair in.
     enum class ShopMode : std::uint8_t { None, Buy, Special, Sell, Identify, Repair };
+    // What a mode does to all the bag: Sell, Identify, else Repair.
+    [[nodiscard]] static rules::ShopAll shopAllOf(ShopMode mode) noexcept {
+        if (mode == ShopMode::Sell) {
+            return rules::ShopAll::Sell;
+        }
+        return mode == ShopMode::Identify ? rules::ShopAll::Identify : rules::ShopAll::Repair;
+    }
     // The goods a mode shows: the Special ones in Special, else the usual.
     [[nodiscard]] static game::World::Stock stockOf(ShopMode mode) noexcept {
         return mode == ShopMode::Special ? game::World::Stock::Special : game::World::Stock::Usual;
@@ -302,7 +309,7 @@ private:
     struct Choice {
         static constexpr std::size_t kNobody = static_cast<std::size_t>(-1);
 
-        std::string label;
+        std::string label{};
         const rules::Journey* journey = nullptr; // a journey
         std::uint32_t event = 0;                 // else the topic
         bool train = false;                      // else training in a hall
@@ -797,7 +804,7 @@ private:
         bool item = false;    // an item in a bag of the character window (CastingRules::itemPicks)
         bool monster = false; // a monster clicked in the view (CastingRules::targetPicks)
         bool far = false;     // what a click acts on, at any distance (CastingRules::farClicks)
-        std::optional<Given> given;
+        std::optional<Given> given{};
     };
     std::optional<Pick> m_pick;
     std::optional<rules::ChestRules::Traps> m_chestTraps;
@@ -809,8 +816,8 @@ private:
     struct Portal {
         std::size_t caster = 0;
         int cost = 0;
-        std::optional<Given> given;
-        std::optional<std::size_t> hireling; // opened by this one, not cast
+        std::optional<Given> given{};
+        std::optional<std::size_t> hireling{}; // opened by this one, not cast
     };
     std::optional<Portal> m_portal;
     // The town Town Portal takes the party to, at the next update.
@@ -825,7 +832,7 @@ private:
         rules::Mastery mastery = rules::Mastery::None;
         int level = 0;
         int recovery = 0;
-        std::optional<Given> given;
+        std::optional<Given> given{};
     };
     std::optional<BeaconCast> m_beaconCast;
     bool m_beaconRecall = false;
@@ -912,6 +919,8 @@ private:
     // `character` hurt by `amount` of `kind` (HarmRules::resistedKinds),
     // resisted by its resistance and Luck, its face made if it was.
     void hurtBy(std::size_t character, int kind, int amount);
+    // Each character a burst hurts, by `strike`, its damage rolled for each.
+    void hurtAllBy(const game::World::Strike& strike);
     // The monsters' blows that reached the party this step, each on a
     // character or on every one (read from the exe).
     void takeMonsterBlows();

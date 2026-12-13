@@ -107,13 +107,13 @@ void copyScene(IVec2 origin, IVec2 size) {
     // Read upside down where its rows run from the bottom up.
     const float top = sceneFromBottom() ? 1.0f : 0.0f;
     const float bottom = 1.0f - top;
-    const std::array<Vertex, 6> corners{{{0, 0, 0, top, ~0U},
-                                         {1, 0, 1, top, ~0U},
-                                         {1, 1, 1, bottom, ~0U},
-                                         {0, 0, 0, top, ~0U},
-                                         {1, 1, 1, bottom, ~0U},
-                                         {0, 1, 0, bottom, ~0U}}};
-    std::copy(corners.begin(), corners.end(), reinterpret_cast<Vertex*>(vertices.data));
+    const std::array<Vertex, 6> corners{{{.x = 0, .y = 0, .u = 0, .v = top, .abgr = ~0U},
+                                         {.x = 1, .y = 0, .u = 1, .v = top, .abgr = ~0U},
+                                         {.x = 1, .y = 1, .u = 1, .v = bottom, .abgr = ~0U},
+                                         {.x = 0, .y = 0, .u = 0, .v = top, .abgr = ~0U},
+                                         {.x = 1, .y = 1, .u = 1, .v = bottom, .abgr = ~0U},
+                                         {.x = 0, .y = 1, .u = 0, .v = bottom, .abgr = ~0U}}};
+    std::ranges::copy(corners, reinterpret_cast<Vertex*>(vertices.data));
     bgfx::setState(BGFX_STATE_WRITE_RGB | BGFX_STATE_WRITE_A);
     bgfx::setTexture(0, s.sampler, s.colour, BGFX_SAMPLER_POINT);
     bgfx::setVertexBuffer(0, &vertices);

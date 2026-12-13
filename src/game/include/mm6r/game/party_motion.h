@@ -26,12 +26,12 @@ struct Ground {
 // height); and, optionally, its feet pushed out of walls and obstacles, and
 // the lowest ceiling above its feet.
 struct Surroundings {
-    std::function<std::optional<Ground>(Vec3)> ground;
-    std::function<Vec3(Vec3)> pushOut;
-    std::function<std::optional<float>(Vec3)> ceiling;
+    std::function<std::optional<Ground>(Vec3)> ground{};
+    std::function<Vec3(Vec3)> pushOut{};
+    std::function<std::optional<float>(Vec3)> ceiling{};
     // Whether going from the first place to the second walks into a monster
     // (Collider::walksInto): the step is not taken at all.
-    std::function<bool(Vec3, Vec3)> blocked;
+    std::function<bool(Vec3, Vec3)> blocked{};
 };
 
 // Advances the party by `seconds` (08-gameplay-systems.md, read from the

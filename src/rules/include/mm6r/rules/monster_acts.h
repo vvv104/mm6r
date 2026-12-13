@@ -135,7 +135,7 @@ struct MonsterActRules {
     float pushKept = 0.0f;
     float pushFramesPerSecond = 0.0f;
     float pushStops = 0.0f;
-    std::vector<int> waterKinds;
+    std::vector<int> waterKinds{};
     int shoreTurn = 0;
     std::int32_t shoreFlee = 0;
     std::uint8_t hostile = 0;
@@ -154,8 +154,8 @@ struct MonsterActRules {
     // The spells a monster may have on it, each in its slot of the nine the
     // exe keeps (read from the exe): what each does is the engine's; the
     // undead are the kinds of dmonlist.bin listed.
-    std::map<std::string, std::size_t, std::less<>> spellSlots;
-    std::vector<int> undead;
+    std::map<std::string, std::size_t, std::less<>> spellSlots{};
+    std::vector<int> undead{};
     // Who runs from the party within `fleeReach` (read from the exe): one in
     // fear, and a hostile one left less than `fleeWounded` of its hit points
     // by its kind of mind (MONSTERS.TXT AI Type, lower case; one not named
@@ -163,7 +163,7 @@ struct MonsterActRules {
     // `fleeTurnSpread` from the way to the party, and runs as long as the
     // way to the party would take it, at most `fleeMost` ticks. A yell makes
     // those not hostile within `yellReach` run so too.
-    std::map<std::string, float, std::less<>> fleeWounded;
+    std::map<std::string, float, std::less<>> fleeWounded{};
     float fleeReach = 0.0f;
     float yellReach = 0.0f;
     std::int32_t fleeMost = 0;
@@ -171,7 +171,7 @@ struct MonsterActRules {
     int fleeTurnSpread = 1;
     std::int32_t faceSpread = 1;
     float shove = 0.0f;
-    MissileRules missiles; // the `missiles` object; none without it
+    MissileRules missiles{}; // the `missiles` object; none without it
     // The ways monsters look for (the user's design: the exe's look for
     // none; none without it). A hostile one within `attackReach` that does
     // not see the party goes round to it; farther it has lost it and walks
@@ -188,7 +188,7 @@ struct MonsterActRules {
         float home = 0.0f;
         float drop = 0.0f;
     };
-    std::optional<Ways> ways;
+    std::optional<Ways> ways{};
 };
 
 // The `monsterActs` object of `json`; the defaults when there is none.

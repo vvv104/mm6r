@@ -80,7 +80,7 @@ struct MotionInput {
     bool fly = false;
     float rise = 0.0f;
     bool land = false;
-    std::optional<float> pitch;
+    std::optional<float> pitch{};
     // Water Walk on the party, its caster with spell points or none needed:
     // the edge of water does not stop it (read from the exe).
     bool waterWalk = false;
@@ -463,7 +463,7 @@ public:
     struct MonsterBlow {
         std::size_t monster = 0;
         rules::MonsterAttack attack = rules::MonsterAttack::First;
-        std::optional<std::uint16_t> object;
+        std::optional<std::uint16_t> object{};
         bool everyone = false;
     };
     [[nodiscard]] std::vector<MonsterBlow> takeMonsterBlows();
@@ -542,7 +542,7 @@ public:
     static constexpr std::size_t kPhysical = 4;
     struct Strike {
         int attack = 0;
-        std::function<int(const rules::Random&, int hitPoints, int kind)> damage;
+        std::function<int(const rules::Random&, int hitPoints, int kind)> damage{};
         bool missesWithCondition = true;
         bool rollsHit = true;
         int hitBonus = 0;
@@ -576,17 +576,17 @@ public:
             int power = 0;
             int mastery = 0;
         };
-        std::optional<Hold> hold;
+        std::optional<Hold> hold{};
         // A curse of its own picked for each monster struck (with `random`):
         // a spell, or with `stun` more than 0 a stun of it, as
         // `stunRecovery`. Taking hold as `hold` does, but after the harm and
         // on one it left alive: harm breaks Charm and Fear, and does nothing
         // to stone (Dark Containment; the user's design).
         struct Curse {
-            Hold hold;
+            Hold hold{};
             int stun = 0;
         };
-        std::function<Curse(const rules::Random& random)> pickCurse;
+        std::function<Curse(const rules::Random& random)> pickCurse{};
         // Slain `slayPercent` times in a hundred, then if it takes hold, no
         // experience given (Finger of Death).
         int slayPercent = 0;
@@ -601,15 +601,15 @@ public:
         // It harms only the undead (Destroy Undead; read from the exe).
         bool undeadOnly = false;
         // The weapon's powers (rules::weaponPowers), in their order.
-        std::vector<rules::WeaponPower> powers;
+        std::vector<rules::WeaponPower> powers{};
         // How a weapon stuns the monster it harms, with no roll of its
         // resistance.
-        rules::WeaponStun weaponStun;
+        rules::WeaponStun weaponStun{};
         // Of a shot at a target: its band (rules::CombatRules::shotBands, set
         // as it leaves), and the attack hand to hand, which the exe rolls
         // with for a shot of band 0.
         int band = 0;
-        std::optional<int> handAttack;
+        std::optional<int> handAttack{};
         // No distance makes it harder to hit (a blaster's from Expert on).
         bool steady = false;
     };
@@ -632,15 +632,15 @@ public:
         Vec3 velocity{0.0f};
         std::int32_t ticks = 0; // left to last
         bool burst = false;
-        std::optional<Vec3> from;         // where it set out, from its first step
-        std::shared_ptr<const Shot> shot; // the party's; null for a monster's
+        std::optional<Vec3> from{};         // where it set out, from its first step
+        std::shared_ptr<const Shot> shot{}; // the party's; null for a monster's
         // A monster's: whose, and of which attack.
-        std::optional<std::size_t> monster;
+        std::optional<std::size_t> monster{};
         rules::MonsterAttack attack = rules::MonsterAttack::First;
         std::uint32_t hitSound = 0; // of a monster's spell, where it strikes
         // A spell of the map's script: it strikes the party as a monster's
         // does. One of neither harms no one (SummonObject).
-        std::optional<ScriptSpell> script;
+        std::optional<ScriptSpell> script{};
     };
     [[nodiscard]] std::span<const Missile> missiles() const noexcept { return m_missiles; }
     // What Wizard Eye marks on the map (read from the exe, FUN_00437220):
@@ -1508,7 +1508,7 @@ private:
     KindPoseLength m_poseLength;
     // The ways monsters look for (way_search.h, rules::MonsterActRules::ways).
     struct MonsterWay {
-        std::vector<Vec3> points;
+        std::vector<Vec3> points{};
         std::size_t next = 0;
         Vec3 goal{0.0f};
         Vec3 last{0.0f}; // where it last got on to, and the tick it did

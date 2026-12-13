@@ -49,7 +49,7 @@ std::string tidied(std::string_view text) {
 data::Spell withOwnTexts(data::Spell spell, const Strings& strings) {
     const std::array<std::pair<std::string_view, std::string*>, 4> fields{
         {{"description", &spell.description},
-         {"normal", &spell.byMastery[0]},
+         {"normal", spell.byMastery.data()},
          {"expert", &spell.byMastery[1]},
          {"master", &spell.byMastery[2]}}};
     for (const auto& [field, text] : fields) {

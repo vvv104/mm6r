@@ -215,11 +215,17 @@ void Collider::addFace(std::span<const Vec3> points, Vec3 normal, std::size_t so
 }
 
 std::vector<Collider::Face>& Collider::list(std::size_t which) {
-    return which == kFloors ? m_floors : (which == kCeilings ? m_ceilings : m_walls);
+    if (which == kFloors) {
+        return m_floors;
+    }
+    return which == kCeilings ? m_ceilings : m_walls;
 }
 
 const std::vector<Collider::Face>& Collider::list(std::size_t which) const {
-    return which == kFloors ? m_floors : (which == kCeilings ? m_ceilings : m_walls);
+    if (which == kFloors) {
+        return m_floors;
+    }
+    return which == kCeilings ? m_ceilings : m_walls;
 }
 
 void Collider::file(std::size_t which, std::uint32_t index, bool add) {

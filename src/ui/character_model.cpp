@@ -105,7 +105,12 @@ void putSkills(std::map<std::string, std::string, std::less<>>& v, const rules::
             v[at + ".level"] = std::format("{}", known.level);
             const bool raise = rules::canRaiseSkill(character, rules, s) == rules::SkillRaise::Can;
             const bool here = pointed == std::format("{}.{}", name, count);
-            v[at + ".state"] = here ? (raise ? "pointedRaise" : "pointed") : (raise ? "raise" : "");
+            auto& shown = v[at + ".state"];
+            if (here) {
+                shown = raise ? "pointedRaise" : "pointed";
+            } else {
+                shown = raise ? "raise" : "";
+            }
             v[at + ".skill"] = std::format("{}", s);
             ++count;
         }

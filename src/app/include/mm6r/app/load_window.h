@@ -23,12 +23,12 @@ namespace mm6r::app {
 // header.bin's name and map file and the time, image.pcx its picture; one
 // without the picture is listed, nameless, and cannot be loaded.
 struct SaveSlot {
-    std::filesystem::path file;
+    std::filesystem::path file{};
     bool autosave = false; // AutoSave.MM6: named by GLOBAL.TXT 16, not by its header
-    std::string name;
-    std::string map; // as MapStats.txt names it (oute3.odm)
+    std::string name{};
+    std::string map{}; // as MapStats.txt names it (oute3.odm)
     std::uint64_t ticks = 0;
-    std::optional<core::Image> picture;
+    std::optional<core::Image> picture{};
     [[nodiscard]] bool loadable() const noexcept { return picture.has_value(); }
 };
 

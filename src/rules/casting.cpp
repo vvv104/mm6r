@@ -54,6 +54,415 @@ const CharacterItem* whole(const Character& character, std::size_t slot) noexcep
     return (item.flags & kBroken) != 0 ? nullptr : &item;
 }
 
+// The parts of the `casting` object that may be absent; an error for what is
+// wrong in one.
+std::optional<core::Error> readOptionalParts(const nlohmann::json& c, std::string_view source,
+                                             CastingRules& out) {
+    const auto bad = [&](std::string_view what) {
+        return makeError("missing or wrong", std::format("{}: casting.{}", source, what));
+    };
+    const auto numberOf = [](const std::string& key) -> std::optional<int> {
+        int spell = 0;
+        const auto parsed = std::from_chars(key.data(), key.data() + key.size(), spell);
+        if (parsed.ec != std::errc{} || parsed.ptr != key.data() + key.size()) {
+            return std::nullopt;
+        }
+        return spell;
+    };
+    const auto three = [](const nlohmann::json& value, std::array<int, 3>& into) {
+        if (!value.is_array() || value.size() != 3 ||
+            !std::ranges::all_of(value, [](const nlohmann::json& one) { return one.is_number_integer(); })) {
+            return false;
+        }
+        for (std::size_t m = 0; m < 3; ++m) {
+            into.at(m) = value[m].get<int>();
+        }
+        return true;
+    };
+    if (const auto hexes = c.find("hexes"); hexes != c.end()) {
+        if (!hexes->is_object()) {
+            return bad("hexes");
+        }
+        for (const auto& [key, value] : hexes->items()) {
+            const auto spell = numberOf(key);
+            CastingRules::Hex hex;
+            const auto name = value.find("spell");
+            const auto seconds = value.find("seconds");
+            if (!spell || !value.is_object() || name == value.end() || !name->is_string() ||
+                seconds == value.end() || !three(*seconds, hex.seconds)) {
+                return bad("hexes");
+            }
+            hex.spell = name->get<std::string>();
+            hex.plus = value.value("plus", 0);
+            if (const auto power = value.find("power"); power != value.end() && !three(*power, hex.power)) {
+                return bad("hexes");
+            }
+            hex.mass = value.value("mass", false);
+            hex.resisted = value.value("resisted", true);
+            hex.undead = value.value("undead", 0);
+            out.hexes[*spell] = hex;
+        }
+    }
+    if (const auto darknesses = c.find("darknesses"); darknesses != c.end()) {
+        if (!darknesses->is_object()) {
+            return bad("darknesses");
+        }
+        for (const auto& [key, value] : darknesses->items()) {
+            const auto spell = numberOf(key);
+            if (!spell || !value.is_object()) {
+                return bad("darknesses");
+            }
+            try {
+                CastingRules::Darkness dark{.in = value.at("in").get<float>(),
+                                            .hold = value.at("hold").get<float>(),
+                                            .out = value.at("out").get<float>(),
+                                            .curses = value.at("curses").get<std::vector<std::string>>(),
+                                            .ticks = value.at("ticks").get<int>(),
+                                            .most = value.at("most").get<int>(),
+                                            .power = value.at("power").get<std::array<int, 2>>(),
+                                            .sound = value.value("sound", std::string{}),
+                                            .stunAs = value.value("stunAs", 0)};
+                if (dark.in <= 0.0f || dark.out <= 0.0f || dark.most < 1 || dark.power[0] > dark.power[1]) {
+                    return bad("darknesses");
+                }
+                out.darknesses[*spell] = std::move(dark);
+            } catch (const nlohmann::json::exception&) {
+                return bad("darknesses");
+            }
+        }
+    }
+    out.massSight = c.value("massSight", 0.0f);
+    out.perDayText = c.value("perDayText", 0);
+    if (const auto perDay = c.find("perDay"); perDay != c.end()) {
+        if (!perDay->is_object()) {
+            return bad("perDay");
+        }
+        for (const auto& [key, value] : perDay->items()) {
+            const auto spell = numberOf(key);
+            if (!spell || !three(value, out.perDay[*spell])) {
+                return bad("perDay");
+            }
+        }
+    }
+    if (const auto foods = c.find("foods"); foods != c.end()) {
+        if (!foods->is_object()) {
+            return bad("foods");
+        }
+        for (const auto& [key, value] : foods->items()) {
+            const auto spell = numberOf(key);
+            CastingRules::Food food;
+            const auto perTen = value.find("perTen");
+            if (!spell || !value.is_object() || perTen == value.end() || !three(*perTen, food.perTen) ||
+                !value.contains("text")) {
+                return bad("foods");
+            }
+            food.text = value["text"].get<int>();
+            out.foods[*spell] = food;
+        }
+    }
+    if (const auto interventions = c.find("interventions"); interventions != c.end()) {
+        if (!interventions->is_object()) {
+            return bad("interventions");
+        }
+        for (const auto& [key, value] : interventions->items()) {
+            const auto spell = numberOf(key);
+            if (!spell || !value.is_object() || !value.contains("years") || !value.contains("most")) {
+                return bad("interventions");
+            }
+            out.interventions[*spell] = {.years = value["years"].get<int>(),
+                                         .most = value["most"].get<int>()};
+        }
+    }
+    if (const auto picks = c.find("itemPicks"); picks != c.end()) {
+        if (!picks->is_array() ||
+            !std::ranges::all_of(*picks, [](const nlohmann::json& one) { return one.is_number_integer(); })) {
+            return bad("itemPicks");
+        }
+        for (const auto& one : *picks) {
+            out.itemPicks.insert(one.get<int>());
+        }
+    }
+    if (const auto gildings = c.find("gildings"); gildings != c.end()) {
+        if (!gildings->is_object()) {
+            return bad("gildings");
+        }
+        for (const auto& [key, value] : gildings->items()) {
+            const auto spell = numberOf(key);
+            CastingRules::Gilding one;
+            const auto percent = value.find("percent");
+            if (!spell || !value.is_object() || percent == value.end() || !three(*percent, one.percent) ||
+                !value.contains("chance") || !value.contains("below") || !value.contains("text")) {
+                return bad("gildings");
+            }
+            one.chance = value["chance"].get<int>();
+            one.below = value["below"].get<int>();
+            one.text = value["text"].get<int>();
+            out.gildings[*spell] = one;
+        }
+    }
+    if (const auto portal = c.find("townPortal"); portal != c.end()) {
+        const auto towns = portal->is_object() ? portal->find("towns") : portal->end();
+        if (!portal->is_object() || towns == portal->end() || !towns->is_array() ||
+            !std::ranges::all_of(std::array{"spell", "chance", "defaultTown", "titleText", "hintText"},
+                                 [&](const char* key) {
+                                     return portal->contains(key) && (*portal)[key].is_number_integer();
+                                 })) {
+            return bad("townPortal");
+        }
+        CastingRules::TownPortal one{.spell = (*portal)["spell"].get<int>(),
+                                     .chance = (*portal)["chance"].get<int>(),
+                                     .defaultTown = (*portal)["defaultTown"].get<int>(),
+                                     .titleText = (*portal)["titleText"].get<int>(),
+                                     .hintText = (*portal)["hintText"].get<int>(),
+                                     .towns = {}};
+        for (const auto& town : *towns) {
+            const auto at = town.is_object() ? town.find("at") : town.end();
+            if (!town.is_object() || at == town.end() || !at->is_array() || at->size() != 3 ||
+                !std::ranges::all_of(*at, [](const nlohmann::json& v) { return v.is_number_integer(); }) ||
+                !town.contains("map") || !town["map"].is_string() ||
+                !std::ranges::all_of(std::array{"mapStats", "yaw", "nameText"}, [&](const char* key) {
+                    return town.contains(key) && town[key].is_number_integer();
+                })) {
+                return bad("townPortal.towns");
+            }
+            one.towns.push_back({.mapStats = town["mapStats"].get<int>(),
+                                 .map = town["map"].get<std::string>(),
+                                 .at = {(*at)[0].get<int>(), (*at)[1].get<int>(), (*at)[2].get<int>()},
+                                 .yaw = town["yaw"].get<int>(),
+                                 .nameText = town["nameText"].get<int>()});
+        }
+        out.townPortal = std::move(one);
+    }
+    if (const auto enchanting = c.find("enchanting"); enchanting != c.end()) {
+        const auto& e = *enchanting;
+        const auto ofThree = [&](const char* key) {
+            const auto found = e.find(key);
+            return found != e.end() && found->is_array() && found->size() == 3 &&
+                   std::ranges::all_of(*found, [](const nlohmann::json& v) { return v.is_number_integer(); });
+        };
+        if (!e.is_object() || !ofThree("levels") || !ofThree("specialPercent") ||
+            !e.contains("specialLevels") || !e["specialLevels"].is_string() ||
+            !std::ranges::all_of(
+                std::array{"spell", "chance", "most", "least", "leastWeapon", "cheapText", "weaponMastery"},
+                [&](const char* key) { return e.contains(key) && e[key].is_number_integer(); })) {
+            return bad("enchanting");
+        }
+        out.enchanting = CastingRules::Enchanting{
+            .spell = e["spell"].get<int>(),
+            .chance = e["chance"].get<int>(),
+            .most = e["most"].get<std::int32_t>(),
+            .least = e["least"].get<int>(),
+            .leastWeapon = e["leastWeapon"].get<int>(),
+            .cheapText = e["cheapText"].get<int>(),
+            .weaponMastery = e["weaponMastery"].get<int>(),
+            .levels = {e["levels"][0].get<int>(), e["levels"][1].get<int>(), e["levels"][2].get<int>()},
+            .specialPercent = {e["specialPercent"][0].get<int>(), e["specialPercent"][1].get<int>(),
+                               e["specialPercent"][2].get<int>()},
+            .specialLevels = e["specialLevels"].get<std::string>()};
+    }
+    if (const auto beacon = c.find("lloydsBeacon"); beacon != c.end()) {
+        const auto ints = [&](const char* key, std::size_t size) {
+            const auto found = beacon->find(key);
+            return found != beacon->end() && found->is_array() && found->size() == size &&
+                   std::ranges::all_of(*found, [](const nlohmann::json& v) { return v.is_number_integer(); });
+        };
+        const auto maps = beacon->is_object() ? beacon->find("refusedMaps") : beacon->end();
+        if (!beacon->is_object() || !ints("slots", 3) || !ints("seconds", 3) || !ints("hourTexts", 2) ||
+            !ints("dayTexts", 2) || maps == beacon->end() || !maps->is_array() ||
+            !std::ranges::all_of(*maps, [](const nlohmann::json& v) { return v.is_string(); }) ||
+            !std::ranges::all_of(std::array{"spell", "setText", "recallText", "availableText", "recallHint",
+                                            "setOverHint", "setToHint"},
+                                 [&](const char* key) {
+                                     return beacon->contains(key) && (*beacon)[key].is_number_integer();
+                                 })) {
+            return bad("lloydsBeacon");
+        }
+        const auto& b = *beacon;
+        CastingRules::LloydsBeacon one{
+            .spell = b["spell"].get<int>(),
+            .slots = {b["slots"][0].get<int>(), b["slots"][1].get<int>(), b["slots"][2].get<int>()},
+            .seconds = {b["seconds"][0].get<std::int64_t>(), b["seconds"][1].get<std::int64_t>(),
+                        b["seconds"][2].get<std::int64_t>()},
+            .refusedMaps = maps->get<std::vector<std::string>>(),
+            .setText = b["setText"].get<int>(),
+            .recallText = b["recallText"].get<int>(),
+            .availableText = b["availableText"].get<int>(),
+            .recallHint = b["recallHint"].get<int>(),
+            .setOverHint = b["setOverHint"].get<int>(),
+            .setToHint = b["setToHint"].get<int>(),
+            .hourTexts = {b["hourTexts"][0].get<int>(), b["hourTexts"][1].get<int>()},
+            .dayTexts = {b["dayTexts"][0].get<int>(), b["dayTexts"][1].get<int>()}};
+        out.lloydsBeacon = std::move(one);
+    }
+    if (const auto party = c.find("burstPartyRadius"); party != c.end()) {
+        if (!party->is_number()) {
+            return bad("burstPartyRadius");
+        }
+        out.burstPartyRadius = party->get<float>();
+    }
+    if (const auto kinds = c.find("harmKinds"); kinds != c.end()) {
+        if (!kinds->is_object() || !std::ranges::all_of(kinds->items(), [](const auto& one) {
+                return one.value().is_number_integer();
+            })) {
+            return bad("harmKinds");
+        }
+        for (const auto& [key, value] : kinds->items()) {
+            out.harmKinds[key] = value.get<int>();
+        }
+    }
+    if (const auto picks = c.find("targetPicks"); picks != c.end()) {
+        if (!picks->is_array() ||
+            !std::ranges::all_of(*picks, [](const nlohmann::json& one) { return one.is_number_integer(); })) {
+            return bad("targetPicks");
+        }
+        for (const auto& one : *picks) {
+            out.targetPicks.insert(one.get<int>());
+        }
+    }
+    if (const auto far = c.find("farClicks"); far != c.end()) {
+        if (!far->is_array() ||
+            !std::ranges::all_of(*far, [](const nlohmann::json& one) { return one.is_number_integer(); })) {
+            return bad("farClicks");
+        }
+        for (const auto& one : *far) {
+            out.farClicks.insert(one.get<int>());
+        }
+    }
+    if (const auto reach = c.find("farReach"); reach != c.end()) {
+        if (!reach->is_object() || !reach->contains("hand") || !reach->contains("perStrength") ||
+            !reach->contains("anywhereFrom") || !reach->at("hand").is_number() ||
+            !reach->at("perStrength").is_number() || !reach->at("anywhereFrom").is_number_integer()) {
+            return bad("farReach");
+        }
+        out.farReach = CastingRules::FarReach{.hand = reach->at("hand").get<float>(),
+                                              .perStrength = reach->at("perStrength").get<float>(),
+                                              .anywhereFrom = reach->at("anywhereFrom").get<int>()};
+    }
+    if (const auto drains = c.find("drains"); drains != c.end()) {
+        if (!drains->is_array() || !std::ranges::all_of(*drains, [](const nlohmann::json& one) {
+                return one.is_number_integer();
+            })) {
+            return bad("drains");
+        }
+        for (const auto& one : *drains) {
+            out.drains.insert(one.get<int>());
+        }
+    }
+    if (const auto quakes = c.find("quakes"); quakes != c.end()) {
+        if (!quakes->is_object()) {
+            return bad("quakes");
+        }
+        for (const auto& [key, value] : quakes->items()) {
+            const auto spell = numberOf(key);
+            if (!spell || !value.is_object() || !value.contains("ticks") || !value.contains("shake")) {
+                return bad("quakes");
+            }
+            out.quakes[*spell] = {.ticks = value["ticks"].get<int>(), .shake = value["shake"].get<int>()};
+        }
+    }
+    if (const auto casts = c.find("itemCasts"); casts != c.end()) {
+        try {
+            auto& items = out.itemCasts;
+            items.wandLevel = casts->at("wand").at("level").get<int>();
+            items.wandMastery = casts->at("wand").at("mastery").get<int>();
+            items.scrollLevel = casts->at("scroll").at("level").get<int>();
+            items.scrollMastery = casts->at("scroll").at("mastery").get<int>();
+            for (const auto& [item, spell] : casts->at("spells").items()) {
+                items.spells.emplace(std::stoi(item), spell.get<int>());
+            }
+        } catch (const std::exception&) {
+            return bad("itemCasts");
+        }
+        for (const int mastery : {out.itemCasts.wandMastery, out.itemCasts.scrollMastery}) {
+            if (mastery < 1 || mastery > 3) {
+                return bad("itemCasts");
+            }
+        }
+    }
+    if (const auto scripts = c.find("scripts"); scripts != c.end()) {
+        try {
+            for (const auto& [from, to] : scripts->at("swaps").items()) {
+                out.scripts.swaps.emplace(std::stoi(from), to.get<int>());
+            }
+            out.scripts.flying = scripts->at("flying").get<std::set<int>>();
+            out.scripts.laid = scripts->at("laid").get<std::set<int>>();
+            out.scripts.curseReach = scripts->at("curseReach").get<float>();
+        } catch (const std::exception&) {
+            return bad("scripts");
+        }
+    }
+    if (const auto dispels = c.find("dispels"); dispels != c.end()) {
+        if (!dispels->is_array() || !std::ranges::all_of(*dispels, [](const nlohmann::json& one) {
+                return one.is_number_integer();
+            })) {
+            return bad("dispels");
+        }
+        for (const auto& one : *dispels) {
+            out.dispels.insert(one.get<int>());
+        }
+    }
+    if (const auto raise = c.find("reanimates"); raise != c.end()) {
+        if (!raise->is_object()) {
+            return bad("reanimates");
+        }
+        for (const auto& [key, value] : raise->items()) {
+            const auto spell = numberOf(key);
+            CastingRules::Reanimate one;
+            const auto perLevel = value.find("perLevel");
+            if (!spell || !value.is_object() || perLevel == value.end() || !three(*perLevel, one.perLevel) ||
+                !value.contains("noneText")) {
+                return bad("reanimates");
+            }
+            one.noneText = value["noneText"].get<int>();
+            out.reanimates[*spell] = one;
+        }
+    }
+    if (const auto slays = c.find("slays"); slays != c.end()) {
+        if (!slays->is_object()) {
+            return bad("slays");
+        }
+        for (const auto& [key, value] : slays->items()) {
+            const auto spell = numberOf(key);
+            std::array<int, 3> percent{};
+            if (!spell || !three(value, percent)) {
+                return bad("slays");
+            }
+            out.slays[*spell] = percent;
+        }
+    }
+    if (const auto stuns = c.find("stuns"); stuns != c.end()) {
+        if (!stuns->is_object()) {
+            return bad("stuns");
+        }
+        for (const auto& [key, value] : stuns->items()) {
+            const auto spell = numberOf(key);
+            CastingRules::Stun stun;
+            const auto perLevel = value.find("perLevel");
+            if (!spell || !value.is_object() || perLevel == value.end() || !three(*perLevel, stun.perLevel)) {
+                return bad("stuns");
+            }
+            stun.plus = value.value("plus", 0);
+            stun.push = value.value("push", 0.0f);
+            out.stuns[*spell] = stun;
+        }
+    }
+    if (const auto jumps = c.find("jumps"); jumps != c.end()) {
+        if (!jumps->is_object()) {
+            return bad("jumps");
+        }
+        for (const auto& [key, speed] : jumps->items()) {
+            int spell = 0;
+            const auto parsed = std::from_chars(key.data(), key.data() + key.size(), spell);
+            if (parsed.ec != std::errc{} || parsed.ptr != key.data() + key.size() || !speed.is_number() ||
+                speed.get<double>() <= 0.0) {
+                return bad("jumps");
+            }
+            out.jumps[spell] = speed.get<float>();
+        }
+    }
+    return std::nullopt;
+}
+
 } // namespace
 
 Result<CastingRules> parseCasting(std::string_view json, std::string_view source,
@@ -537,404 +946,8 @@ Result<CastingRules> parseCasting(std::string_view json, std::string_view source
             }
         }
     }
-    const auto numberOf = [](const std::string& key) -> std::optional<int> {
-        int spell = 0;
-        const auto parsed = std::from_chars(key.data(), key.data() + key.size(), spell);
-        if (parsed.ec != std::errc{} || parsed.ptr != key.data() + key.size()) {
-            return std::nullopt;
-        }
-        return spell;
-    };
-    const auto three = [](const nlohmann::json& value, std::array<int, 3>& into) {
-        if (!value.is_array() || value.size() != 3 ||
-            !std::ranges::all_of(value, [](const nlohmann::json& one) { return one.is_number_integer(); })) {
-            return false;
-        }
-        for (std::size_t m = 0; m < 3; ++m) {
-            into.at(m) = value[m].get<int>();
-        }
-        return true;
-    };
-    if (const auto hexes = c.find("hexes"); hexes != c.end()) {
-        if (!hexes->is_object()) {
-            return bad("hexes");
-        }
-        for (const auto& [key, value] : hexes->items()) {
-            const auto spell = numberOf(key);
-            CastingRules::Hex hex;
-            const auto name = value.find("spell");
-            const auto seconds = value.find("seconds");
-            if (!spell || !value.is_object() || name == value.end() || !name->is_string() ||
-                seconds == value.end() || !three(*seconds, hex.seconds)) {
-                return bad("hexes");
-            }
-            hex.spell = name->get<std::string>();
-            hex.plus = value.value("plus", 0);
-            if (const auto power = value.find("power"); power != value.end() && !three(*power, hex.power)) {
-                return bad("hexes");
-            }
-            hex.mass = value.value("mass", false);
-            hex.resisted = value.value("resisted", true);
-            hex.undead = value.value("undead", 0);
-            out.hexes[*spell] = hex;
-        }
-    }
-    if (const auto darknesses = c.find("darknesses"); darknesses != c.end()) {
-        if (!darknesses->is_object()) {
-            return bad("darknesses");
-        }
-        for (const auto& [key, value] : darknesses->items()) {
-            const auto spell = numberOf(key);
-            if (!spell || !value.is_object()) {
-                return bad("darknesses");
-            }
-            try {
-                CastingRules::Darkness dark{.in = value.at("in").get<float>(),
-                                            .hold = value.at("hold").get<float>(),
-                                            .out = value.at("out").get<float>(),
-                                            .curses = value.at("curses").get<std::vector<std::string>>(),
-                                            .ticks = value.at("ticks").get<int>(),
-                                            .most = value.at("most").get<int>(),
-                                            .power = value.at("power").get<std::array<int, 2>>(),
-                                            .sound = value.value("sound", std::string{}),
-                                            .stunAs = value.value("stunAs", 0)};
-                if (dark.in <= 0.0f || dark.out <= 0.0f || dark.most < 1 || dark.power[0] > dark.power[1]) {
-                    return bad("darknesses");
-                }
-                out.darknesses[*spell] = std::move(dark);
-            } catch (const nlohmann::json::exception&) {
-                return bad("darknesses");
-            }
-        }
-    }
-    out.massSight = c.value("massSight", 0.0f);
-    out.perDayText = c.value("perDayText", 0);
-    if (const auto perDay = c.find("perDay"); perDay != c.end()) {
-        if (!perDay->is_object()) {
-            return bad("perDay");
-        }
-        for (const auto& [key, value] : perDay->items()) {
-            const auto spell = numberOf(key);
-            if (!spell || !three(value, out.perDay[*spell])) {
-                return bad("perDay");
-            }
-        }
-    }
-    if (const auto foods = c.find("foods"); foods != c.end()) {
-        if (!foods->is_object()) {
-            return bad("foods");
-        }
-        for (const auto& [key, value] : foods->items()) {
-            const auto spell = numberOf(key);
-            CastingRules::Food food;
-            const auto perTen = value.find("perTen");
-            if (!spell || !value.is_object() || perTen == value.end() || !three(*perTen, food.perTen) ||
-                !value.contains("text")) {
-                return bad("foods");
-            }
-            food.text = value["text"].get<int>();
-            out.foods[*spell] = food;
-        }
-    }
-    if (const auto interventions = c.find("interventions"); interventions != c.end()) {
-        if (!interventions->is_object()) {
-            return bad("interventions");
-        }
-        for (const auto& [key, value] : interventions->items()) {
-            const auto spell = numberOf(key);
-            if (!spell || !value.is_object() || !value.contains("years") || !value.contains("most")) {
-                return bad("interventions");
-            }
-            out.interventions[*spell] = {.years = value["years"].get<int>(),
-                                         .most = value["most"].get<int>()};
-        }
-    }
-    if (const auto picks = c.find("itemPicks"); picks != c.end()) {
-        if (!picks->is_array() ||
-            !std::ranges::all_of(*picks, [](const nlohmann::json& one) { return one.is_number_integer(); })) {
-            return bad("itemPicks");
-        }
-        for (const auto& one : *picks) {
-            out.itemPicks.insert(one.get<int>());
-        }
-    }
-    if (const auto gildings = c.find("gildings"); gildings != c.end()) {
-        if (!gildings->is_object()) {
-            return bad("gildings");
-        }
-        for (const auto& [key, value] : gildings->items()) {
-            const auto spell = numberOf(key);
-            CastingRules::Gilding one;
-            const auto percent = value.find("percent");
-            if (!spell || !value.is_object() || percent == value.end() || !three(*percent, one.percent) ||
-                !value.contains("chance") || !value.contains("below") || !value.contains("text")) {
-                return bad("gildings");
-            }
-            one.chance = value["chance"].get<int>();
-            one.below = value["below"].get<int>();
-            one.text = value["text"].get<int>();
-            out.gildings[*spell] = one;
-        }
-    }
-    if (const auto portal = c.find("townPortal"); portal != c.end()) {
-        const auto towns = portal->is_object() ? portal->find("towns") : portal->end();
-        if (!portal->is_object() || towns == portal->end() || !towns->is_array() ||
-            !std::ranges::all_of(std::array{"spell", "chance", "defaultTown", "titleText", "hintText"},
-                                 [&](const char* key) {
-                                     return portal->contains(key) && (*portal)[key].is_number_integer();
-                                 })) {
-            return bad("townPortal");
-        }
-        CastingRules::TownPortal one{.spell = (*portal)["spell"].get<int>(),
-                                     .chance = (*portal)["chance"].get<int>(),
-                                     .defaultTown = (*portal)["defaultTown"].get<int>(),
-                                     .titleText = (*portal)["titleText"].get<int>(),
-                                     .hintText = (*portal)["hintText"].get<int>(),
-                                     .towns = {}};
-        for (const auto& town : *towns) {
-            const auto at = town.is_object() ? town.find("at") : town.end();
-            if (!town.is_object() || at == town.end() || !at->is_array() || at->size() != 3 ||
-                !std::ranges::all_of(*at, [](const nlohmann::json& v) { return v.is_number_integer(); }) ||
-                !town.contains("map") || !town["map"].is_string() ||
-                !std::ranges::all_of(std::array{"mapStats", "yaw", "nameText"}, [&](const char* key) {
-                    return town.contains(key) && town[key].is_number_integer();
-                })) {
-                return bad("townPortal.towns");
-            }
-            one.towns.push_back({.mapStats = town["mapStats"].get<int>(),
-                                 .map = town["map"].get<std::string>(),
-                                 .at = {(*at)[0].get<int>(), (*at)[1].get<int>(), (*at)[2].get<int>()},
-                                 .yaw = town["yaw"].get<int>(),
-                                 .nameText = town["nameText"].get<int>()});
-        }
-        out.townPortal = std::move(one);
-    }
-    if (const auto enchanting = c.find("enchanting"); enchanting != c.end()) {
-        const auto& e = *enchanting;
-        const auto ofThree = [&](const char* key) {
-            const auto found = e.find(key);
-            return found != e.end() && found->is_array() && found->size() == 3 &&
-                   std::ranges::all_of(*found, [](const nlohmann::json& v) { return v.is_number_integer(); });
-        };
-        if (!e.is_object() || !ofThree("levels") || !ofThree("specialPercent") ||
-            !e.contains("specialLevels") || !e["specialLevels"].is_string() ||
-            !std::ranges::all_of(
-                std::array{"spell", "chance", "most", "least", "leastWeapon", "cheapText", "weaponMastery"},
-                [&](const char* key) { return e.contains(key) && e[key].is_number_integer(); })) {
-            return bad("enchanting");
-        }
-        out.enchanting = CastingRules::Enchanting{
-            .spell = e["spell"].get<int>(),
-            .chance = e["chance"].get<int>(),
-            .most = e["most"].get<std::int32_t>(),
-            .least = e["least"].get<int>(),
-            .leastWeapon = e["leastWeapon"].get<int>(),
-            .cheapText = e["cheapText"].get<int>(),
-            .weaponMastery = e["weaponMastery"].get<int>(),
-            .levels = {e["levels"][0].get<int>(), e["levels"][1].get<int>(), e["levels"][2].get<int>()},
-            .specialPercent = {e["specialPercent"][0].get<int>(), e["specialPercent"][1].get<int>(),
-                               e["specialPercent"][2].get<int>()},
-            .specialLevels = e["specialLevels"].get<std::string>()};
-    }
-    if (const auto beacon = c.find("lloydsBeacon"); beacon != c.end()) {
-        const auto ints = [&](const char* key, std::size_t size) {
-            const auto found = beacon->find(key);
-            return found != beacon->end() && found->is_array() && found->size() == size &&
-                   std::ranges::all_of(*found, [](const nlohmann::json& v) { return v.is_number_integer(); });
-        };
-        const auto maps = beacon->is_object() ? beacon->find("refusedMaps") : beacon->end();
-        if (!beacon->is_object() || !ints("slots", 3) || !ints("seconds", 3) || !ints("hourTexts", 2) ||
-            !ints("dayTexts", 2) || maps == beacon->end() || !maps->is_array() ||
-            !std::ranges::all_of(*maps, [](const nlohmann::json& v) { return v.is_string(); }) ||
-            !std::ranges::all_of(std::array{"spell", "setText", "recallText", "availableText", "recallHint",
-                                            "setOverHint", "setToHint"},
-                                 [&](const char* key) {
-                                     return beacon->contains(key) && (*beacon)[key].is_number_integer();
-                                 })) {
-            return bad("lloydsBeacon");
-        }
-        const auto& b = *beacon;
-        CastingRules::LloydsBeacon one{
-            .spell = b["spell"].get<int>(),
-            .slots = {b["slots"][0].get<int>(), b["slots"][1].get<int>(), b["slots"][2].get<int>()},
-            .seconds = {b["seconds"][0].get<std::int64_t>(), b["seconds"][1].get<std::int64_t>(),
-                        b["seconds"][2].get<std::int64_t>()},
-            .refusedMaps = maps->get<std::vector<std::string>>(),
-            .setText = b["setText"].get<int>(),
-            .recallText = b["recallText"].get<int>(),
-            .availableText = b["availableText"].get<int>(),
-            .recallHint = b["recallHint"].get<int>(),
-            .setOverHint = b["setOverHint"].get<int>(),
-            .setToHint = b["setToHint"].get<int>(),
-            .hourTexts = {b["hourTexts"][0].get<int>(), b["hourTexts"][1].get<int>()},
-            .dayTexts = {b["dayTexts"][0].get<int>(), b["dayTexts"][1].get<int>()}};
-        out.lloydsBeacon = std::move(one);
-    }
-    if (const auto party = c.find("burstPartyRadius"); party != c.end()) {
-        if (!party->is_number()) {
-            return bad("burstPartyRadius");
-        }
-        out.burstPartyRadius = party->get<float>();
-    }
-    if (const auto kinds = c.find("harmKinds"); kinds != c.end()) {
-        if (!kinds->is_object() || !std::ranges::all_of(kinds->items(), [](const auto& one) {
-                return one.value().is_number_integer();
-            })) {
-            return bad("harmKinds");
-        }
-        for (const auto& [key, value] : kinds->items()) {
-            out.harmKinds[key] = value.get<int>();
-        }
-    }
-    if (const auto picks = c.find("targetPicks"); picks != c.end()) {
-        if (!picks->is_array() ||
-            !std::ranges::all_of(*picks, [](const nlohmann::json& one) { return one.is_number_integer(); })) {
-            return bad("targetPicks");
-        }
-        for (const auto& one : *picks) {
-            out.targetPicks.insert(one.get<int>());
-        }
-    }
-    if (const auto far = c.find("farClicks"); far != c.end()) {
-        if (!far->is_array() ||
-            !std::ranges::all_of(*far, [](const nlohmann::json& one) { return one.is_number_integer(); })) {
-            return bad("farClicks");
-        }
-        for (const auto& one : *far) {
-            out.farClicks.insert(one.get<int>());
-        }
-    }
-    if (const auto reach = c.find("farReach"); reach != c.end()) {
-        if (!reach->is_object() || !reach->contains("hand") || !reach->contains("perStrength") ||
-            !reach->contains("anywhereFrom") || !reach->at("hand").is_number() ||
-            !reach->at("perStrength").is_number() || !reach->at("anywhereFrom").is_number_integer()) {
-            return bad("farReach");
-        }
-        out.farReach = CastingRules::FarReach{.hand = reach->at("hand").get<float>(),
-                                              .perStrength = reach->at("perStrength").get<float>(),
-                                              .anywhereFrom = reach->at("anywhereFrom").get<int>()};
-    }
-    if (const auto drains = c.find("drains"); drains != c.end()) {
-        if (!drains->is_array() || !std::ranges::all_of(*drains, [](const nlohmann::json& one) {
-                return one.is_number_integer();
-            })) {
-            return bad("drains");
-        }
-        for (const auto& one : *drains) {
-            out.drains.insert(one.get<int>());
-        }
-    }
-    if (const auto quakes = c.find("quakes"); quakes != c.end()) {
-        if (!quakes->is_object()) {
-            return bad("quakes");
-        }
-        for (const auto& [key, value] : quakes->items()) {
-            const auto spell = numberOf(key);
-            if (!spell || !value.is_object() || !value.contains("ticks") || !value.contains("shake")) {
-                return bad("quakes");
-            }
-            out.quakes[*spell] = {.ticks = value["ticks"].get<int>(), .shake = value["shake"].get<int>()};
-        }
-    }
-    if (const auto casts = c.find("itemCasts"); casts != c.end()) {
-        try {
-            auto& items = out.itemCasts;
-            items.wandLevel = casts->at("wand").at("level").get<int>();
-            items.wandMastery = casts->at("wand").at("mastery").get<int>();
-            items.scrollLevel = casts->at("scroll").at("level").get<int>();
-            items.scrollMastery = casts->at("scroll").at("mastery").get<int>();
-            for (const auto& [item, spell] : casts->at("spells").items()) {
-                items.spells.emplace(std::stoi(item), spell.get<int>());
-            }
-        } catch (const std::exception&) {
-            return bad("itemCasts");
-        }
-        for (const int mastery : {out.itemCasts.wandMastery, out.itemCasts.scrollMastery}) {
-            if (mastery < 1 || mastery > 3) {
-                return bad("itemCasts");
-            }
-        }
-    }
-    if (const auto scripts = c.find("scripts"); scripts != c.end()) {
-        try {
-            for (const auto& [from, to] : scripts->at("swaps").items()) {
-                out.scripts.swaps.emplace(std::stoi(from), to.get<int>());
-            }
-            out.scripts.flying = scripts->at("flying").get<std::set<int>>();
-            out.scripts.laid = scripts->at("laid").get<std::set<int>>();
-            out.scripts.curseReach = scripts->at("curseReach").get<float>();
-        } catch (const std::exception&) {
-            return bad("scripts");
-        }
-    }
-    if (const auto dispels = c.find("dispels"); dispels != c.end()) {
-        if (!dispels->is_array() || !std::ranges::all_of(*dispels, [](const nlohmann::json& one) {
-                return one.is_number_integer();
-            })) {
-            return bad("dispels");
-        }
-        for (const auto& one : *dispels) {
-            out.dispels.insert(one.get<int>());
-        }
-    }
-    if (const auto raise = c.find("reanimates"); raise != c.end()) {
-        if (!raise->is_object()) {
-            return bad("reanimates");
-        }
-        for (const auto& [key, value] : raise->items()) {
-            const auto spell = numberOf(key);
-            CastingRules::Reanimate one;
-            const auto perLevel = value.find("perLevel");
-            if (!spell || !value.is_object() || perLevel == value.end() || !three(*perLevel, one.perLevel) ||
-                !value.contains("noneText")) {
-                return bad("reanimates");
-            }
-            one.noneText = value["noneText"].get<int>();
-            out.reanimates[*spell] = one;
-        }
-    }
-    if (const auto slays = c.find("slays"); slays != c.end()) {
-        if (!slays->is_object()) {
-            return bad("slays");
-        }
-        for (const auto& [key, value] : slays->items()) {
-            const auto spell = numberOf(key);
-            std::array<int, 3> percent{};
-            if (!spell || !three(value, percent)) {
-                return bad("slays");
-            }
-            out.slays[*spell] = percent;
-        }
-    }
-    if (const auto stuns = c.find("stuns"); stuns != c.end()) {
-        if (!stuns->is_object()) {
-            return bad("stuns");
-        }
-        for (const auto& [key, value] : stuns->items()) {
-            const auto spell = numberOf(key);
-            CastingRules::Stun stun;
-            const auto perLevel = value.find("perLevel");
-            if (!spell || !value.is_object() || perLevel == value.end() || !three(*perLevel, stun.perLevel)) {
-                return bad("stuns");
-            }
-            stun.plus = value.value("plus", 0);
-            stun.push = value.value("push", 0.0f);
-            out.stuns[*spell] = stun;
-        }
-    }
-    if (const auto jumps = c.find("jumps"); jumps != c.end()) {
-        if (!jumps->is_object()) {
-            return bad("jumps");
-        }
-        for (const auto& [key, speed] : jumps->items()) {
-            int spell = 0;
-            const auto parsed = std::from_chars(key.data(), key.data() + key.size(), spell);
-            if (parsed.ec != std::errc{} || parsed.ptr != key.data() + key.size() || !speed.is_number() ||
-                speed.get<double>() <= 0.0) {
-                return bad("jumps");
-            }
-            out.jumps[spell] = speed.get<float>();
-        }
+    if (auto wrong = readOptionalParts(c, source, out)) {
+        return *std::move(wrong);
     }
     for (const auto& [name, into] :
          {std::pair{"outdoorsOnly", &out.outdoorsOnly}, std::pair{"indoorsOnly", &out.indoorsOnly},
@@ -1177,7 +1190,7 @@ CastStart startCast(const CastingRules& rules, Character& character, int cost, f
     const bool cursed = rules.failCondition >= 0 &&
                         static_cast<std::size_t>(rules.failCondition) < character.conditions.size() &&
                         character.conditions.at(static_cast<std::size_t>(rules.failCondition)) != 0;
-    if (cursed && static_cast<int>(random(100)) < rules.failPercent) {
+    if (cursed && std::cmp_less(random(100), rules.failPercent)) {
         character.spellPoints -= cost;
         const auto ticks = static_cast<int>(static_cast<float>(rules.failRecovery) * recoveryScale);
         character.recovery = std::max(character.recovery, ticks);
