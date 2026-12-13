@@ -1,5 +1,6 @@
 #include "mm6r/app/creation_screen.h"
 
+#include "mm6r/app/typed_text.h"
 #include "mm6r/assets/indoor_sprites.h"
 
 #include <algorithm>
@@ -166,24 +167,7 @@ void CreationScreen::type(std::string_view text) {
         return;
     }
     constexpr std::size_t kLongest = 15;
-    auto& name = m_typed;
-    // UTF-8 to the font's Windows-1252: the letters up to 255.
-    for (std::size_t i = 0; i < text.size();) {
-        const auto lead = static_cast<unsigned char>(text[i]);
-        unsigned code = lead;
-        std::size_t length = 1;
-        if (lead >= 0xC0 && lead < 0xE0 && i + 1 < text.size()) {
-            code = ((lead & 0x1FU) << 6U) | (static_cast<unsigned char>(text[i + 1]) & 0x3FU);
-            length = 2;
-        } else if (lead >= 0xE0) {
-            code = 0x100; // beyond the font
-            length = lead >= 0xF0 ? 4 : 3;
-        }
-        if (code >= 0x20 && code < 0x100 && code != 0x7F && name.size() < kLongest) {
-            name += static_cast<char>(code);
-        }
-        i += length;
-    }
+    m_typed = withTyped(std::move(m_typed), text, kLongest);
 }
 
 void CreationScreen::key(platform::Key key) {

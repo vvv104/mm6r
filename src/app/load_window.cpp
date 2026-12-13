@@ -1,5 +1,6 @@
 #include "mm6r/app/load_window.h"
 
+#include "mm6r/app/typed_text.h"
 #include "mm6r/data/lod_archive.h"
 #include "mm6r/data/party_save.h"
 #include "mm6r/data/pcx.h"
@@ -47,6 +48,11 @@ constexpr u32 kInk = 0xFFFFFFFFU;
 constexpr u32 kPickedInk = 0xFFFF64FFU; // RGB(255, 255, 100)
 // How long a button shows pressed (ours: the exe a frame of its own pace).
 constexpr float kPressedSeconds = 0.12f;
+// A name typed (read from the exe): its longest, its width while typed, its
+// end shown; the cursor after it, there the second half of each second.
+constexpr std::size_t kLongestName = 19;
+constexpr float kTypedWidth = 175.0f;
+constexpr const char* kCursor = "_";
 enum Pressed : std::uint8_t { kPressedUp, kPressedDown, kPressedOk, kPressedCancel };
 
 bool inside(Vec2 point, Vec2 at, Vec2 size) noexcept {
@@ -81,6 +87,10 @@ SaveSlot readSlot(const std::filesystem::path& file, bool autosave) {
     return slot;
 }
 
+std::filesystem::path saveFile(const std::filesystem::path& dir, int slot) {
+    return dir / std::format("save{:03}.mm6", slot);
+}
+
 void write(render::Canvas& canvas, const assets::FontAtlas& font, const render::Texture& texture,
            std::string_view text, Vec2 origin, float scale, u32 ink) {
     const auto glyphs = font.layout(text, {std::round(origin.x), std::round(origin.y)}, scale);
@@ -104,13 +114,25 @@ std::vector<SaveSlot> listSaves(const std::filesystem::path& dir, int slots) {
     };
     add(dir / "AutoSave.MM6", true);
     for (int i = 0; i < slots; ++i) {
-        add(dir / std::format("save{:03}.mm6", i), false);
+        add(saveFile(dir, i), false);
     }
     return out;
 }
 
-void LoadList::open(std::size_t count) noexcept {
+std::vector<SaveSlot> listPlaces(const std::filesystem::path& dir, int slots, const std::string& empty) {
+    std::vector<SaveSlot> out;
+    std::error_code error;
+    for (int i = 0; i < slots; ++i) {
+        const auto file = saveFile(dir, i);
+        out.push_back(std::filesystem::is_regular_file(file, error) ? readSlot(file, false)
+                                                                    : SaveSlot{.file = file, .name = empty});
+    }
+    return out;
+}
+
+void LoadList::open(std::size_t count, std::optional<int> lastTop) noexcept {
     m_count = count;
+    m_lastTop = lastTop.value_or(static_cast<int>(count) - 1);
     m_clicked.reset();
     if (std::cmp_greater(m_top, count) || std::cmp_greater_equal(m_selected, count)) {
         m_top = 0;
@@ -123,7 +145,7 @@ void LoadList::up() noexcept {
 }
 
 void LoadList::down() noexcept {
-    m_top = std::max(std::min(m_top + 1, static_cast<int>(m_count) - 1), 0);
+    m_top = std::max(std::min(m_top + 1, m_lastTop), 0);
 }
 
 bool LoadList::click(int row) noexcept {
@@ -150,21 +172,26 @@ std::unique_ptr<LoadWindow> LoadWindow::open(const assets::AssetCatalog& catalog
     window->m_title = texture("lsave640.pcx");
     window->m_window = texture("loadsave");
     window->m_strip = texture("load_up");
+    window->m_saveStrip = texture("save_up");
     for (const auto* name : {"sarr1_pr", "sarr2_pr", "check_p", "x_d"}) {
         window->m_pressedPictures.push_back(texture(name));
     }
     return window;
 }
 
-void LoadWindow::show(std::vector<SaveSlot> slots, bool overTitle) {
+void LoadWindow::show(std::vector<SaveSlot> slots, Purpose purpose) {
     m_slots = std::move(slots);
     m_pictures.clear();
     for (const auto& slot : m_slots) {
         m_pictures.push_back(slot.picture ? render::Texture(*slot.picture, render::Texture::Filter::Linear)
                                           : render::Texture());
     }
-    m_overTitle = overTitle;
-    m_list.open(m_slots.size());
+    m_purpose = purpose;
+    m_typed.reset();
+    // The Save window's list ends with its last slots in the rows (the exe's).
+    const auto count = m_slots.size();
+    m_list.open(count, purpose == Purpose::Save ? std::optional(static_cast<int>(count) - LoadList::kRows)
+                                                : std::nullopt);
     m_pressed.reset();
     m_after.reset();
 }
@@ -174,8 +201,30 @@ const SaveSlot* LoadWindow::selected() const noexcept {
     return at < m_slots.size() ? &m_slots[at] : nullptr;
 }
 
+std::string LoadWindow::name() const {
+    const auto* slot = selected();
+    return m_typed ? *m_typed : slot != nullptr ? slot->name : std::string();
+}
+
+LoadWindow::Action LoadWindow::typed(const platform::Event& event) {
+    using Type = platform::Event::Type;
+    if (event.type == Type::TextInput) {
+        m_typed = withTyped(std::move(*m_typed), event.text, kLongestName);
+    } else if (event.key == platform::Key::Escape) {
+        m_typed.reset();
+    } else if (event.key == platform::Key::Enter) {
+        return Action::Save;
+    } else if (event.key == platform::Key::Backspace && !m_typed->empty()) {
+        m_typed->pop_back();
+    }
+    return Action::None;
+}
+
 LoadWindow::Action LoadWindow::handle(const platform::Event& event, Vec2 pointer) {
     using Type = platform::Event::Type;
+    if (m_typed && !m_after && (event.type == Type::TextInput || event.type == Type::KeyDown)) {
+        return typed(event);
+    }
     if (event.type == Type::KeyDown && event.key == platform::Key::Escape) {
         return Action::Close;
     }
@@ -196,26 +245,44 @@ LoadWindow::Action LoadWindow::handle(const platform::Event& event, Vec2 pointer
         m_list.down();
         return press(kPressedDown, Action::None);
     }
-    if (inside(pointer, at(kOk), kButton * m_scale)) {
+    const auto pressOk = [&] {
         const auto* slot = selected();
+        if (m_purpose == Purpose::Save) {
+            return press(kPressedOk, slot != nullptr ? Action::Save : Action::None);
+        }
         return press(kPressedOk, slot != nullptr && slot->loadable() ? Action::Load : Action::None);
+    };
+    if (inside(pointer, at(kOk), kButton * m_scale)) {
+        return pressOk();
     }
     if (inside(pointer, at(kCancel), kButton * m_scale)) {
         return press(kPressedCancel, Action::Close);
     }
     for (int row = 0; row < LoadList::kRows; ++row) {
-        if (inside(pointer, at(kFirstRow + Vec2(0.0f, kRowStep * static_cast<float>(row))),
-                   kRowSize * m_scale) &&
-            m_list.click(row)) {
-            // The second click on a slot loads it as OK does (the exe's).
-            const auto* slot = selected();
-            return press(kPressedOk, slot != nullptr && slot->loadable() ? Action::Load : Action::None);
+        if (!inside(pointer, at(kFirstRow + Vec2(0.0f, kRowStep * static_cast<float>(row))),
+                    kRowSize * m_scale)) {
+            continue;
         }
+        // A click on a row ends the typing; one on the slot picked types its
+        // name in the Save window, the second on a slot loads it as OK does in
+        // the Load window (the exe's).
+        m_typed.reset();
+        const int before = m_list.selected();
+        const bool again = m_list.click(row);
+        if (m_purpose == Purpose::Save) {
+            if (const auto* slot = selected(); slot != nullptr && m_list.top() + row == before) {
+                m_typed = slot->name;
+            }
+        } else if (again) {
+            return pressOk();
+        }
+        break;
     }
     return Action::None;
 }
 
 LoadWindow::Action LoadWindow::update(float seconds) noexcept {
+    m_seconds += static_cast<double>(seconds);
     if (!m_after) {
         return Action::None;
     }
@@ -234,7 +301,8 @@ void LoadWindow::draw(render::Canvas& canvas, IVec2 viewport, const std::string&
     const Vec2 frame(static_cast<float>(viewport.x), static_cast<float>(viewport.y));
     m_scale = frame.y / kScreen.y;
     const Vec2 screen((frame.x - (kScreen.x * m_scale)) / 2.0f, 0.0f);
-    m_origin = screen + ((m_overTitle ? kOverTitle : kOverGame) * m_scale);
+    const bool overTitle = m_purpose == Purpose::LoadOverTitle;
+    m_origin = screen + ((overTitle ? kOverTitle : kOverGame) * m_scale);
     const auto picture = [&](const render::Texture& texture, Vec2 position, Vec2 size) {
         if (!texture.valid()) {
             return;
@@ -242,13 +310,14 @@ void LoadWindow::draw(render::Canvas& canvas, IVec2 viewport, const std::string&
         const std::array<render::Canvas::Quad, 1> quad{{{.position = position, .size = size * m_scale}}};
         canvas.draw(texture, quad);
     };
-    if (m_overTitle) {
+    if (overTitle) {
         // The title's picture holds the window and its title.
         canvas.fill({0.0f, 0.0f}, frame, 0x000000FFU);
         picture(m_title, screen, kScreen);
     } else {
         picture(m_window, at(kWindowPicture), Vec2(m_window.size()));
-        picture(m_strip, at(kStrip), Vec2(m_strip.size()));
+        const auto& strip = m_purpose == Purpose::Save ? m_saveStrip : m_strip;
+        picture(strip, at(kStrip), Vec2(strip.size()));
     }
     if (m_pressed) {
         const auto& pressed = m_pressedPictures.at(*m_pressed);
@@ -273,6 +342,18 @@ void LoadWindow::draw(render::Canvas& canvas, IVec2 viewport, const std::string&
             break;
         }
         const auto& slot = m_slots[index];
+        if (m_typed && std::cmp_equal(index, m_list.selected())) {
+            auto end = *m_typed;
+            while (font.width(end, 1.0f) > kTypedWidth) {
+                end.erase(0, 1);
+            }
+            if (m_seconds - std::floor(m_seconds) > 0.5) {
+                end += kCursor;
+            }
+            write(canvas, font, m_fontTexture, end,
+                  at(kRowText + Vec2(0.0f, kRowStep * static_cast<float>(row))), textScale, kPickedInk);
+            continue;
+        }
         const auto name = slot.autosave && slot.loadable() ? autosave : slot.name;
         write(canvas, font, m_fontTexture, clipped(name),
               at(kRowText + Vec2(0.0f, kRowStep * static_cast<float>(row))), textScale,

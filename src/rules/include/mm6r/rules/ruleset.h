@@ -30,6 +30,7 @@
 #include "mm6r/rules/potions.h"
 #include "mm6r/rules/quick_reference.h"
 #include "mm6r/rules/rest.h"
+#include "mm6r/rules/saves.h"
 #include "mm6r/rules/shop.h"
 #include "mm6r/rules/sounds.h"
 #include "mm6r/rules/spawn.h"
@@ -88,6 +89,7 @@ struct Ruleset {
     PortraitRules portraits;
     NoteTabs notes;
     NewGame newGame;
+    SaveRules saves;
     HousePictures housePictures;
     Journeys journeys;
     CharacterRules characters;

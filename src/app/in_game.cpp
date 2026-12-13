@@ -61,6 +61,7 @@ constexpr float kBarLength = 284.0f;
 constexpr float kBarThumb = 60.0f;
 // How long a text an event showed stays on the screen, seconds.
 constexpr float kMessageSeconds = 4.0f;
+constexpr glm::uvec2 kSavePicture{150, 112}; // of a save in the Load window
 // How long what people say in a house stays there.
 constexpr float kTalkSeconds = 60.0f;
 
@@ -474,7 +475,8 @@ void InGame::placeParty(Vec3 position, float yaw) {
 
 core::Result<std::unique_ptr<InGame>> InGame::start(const assets::AssetCatalog& catalog,
                                                     const game::MapSource& maps, const rules::Ruleset& rules,
-                                                    const rules::NewGame& newGame, Opening opening) {
+                                                    const rules::NewGame& newGame, Opening opening,
+                                                    const Saved& saved) {
     const auto& travel = rules.travel;
     const auto& creation = rules.creation;
     std::unique_ptr<InGame> game(new InGame(catalog, maps, rules.movement, travel, rules.clock));
@@ -760,7 +762,14 @@ core::Result<std::unique_ptr<InGame>> InGame::start(const assets::AssetCatalog& 
         game->m_startMap = newGame.map;
         return game;
     }
-    if (auto entered = game->m_world.enterAtStart(newGame.map); !entered) {
+    if (saved.game != nullptr) {
+        if (auto brought = game::bringSave(game->m_world, *saved.game, maps, rules.characters); !brought) {
+            return brought.error();
+        }
+    }
+    if (auto entered =
+            saved.at ? game->m_world.enter(newGame.map, *saved.at) : game->m_world.enterAtStart(newGame.map);
+        !entered) {
         return entered.error();
     }
     if (auto shown = game->showMap(); !shown) {
@@ -830,6 +839,8 @@ core::Result<void> InGame::loadStart(float seconds) {
         m_loading.reset();
         m_startMap.clear();
         m_loadStage = 0;
+        // A new game is saved at once (read from the exe: without a picture).
+        autosave(SavePicture::Black);
         return {};
     }
 }
@@ -910,17 +921,7 @@ void InGame::setRules(const rules::Ruleset& rules) {
     setPortraits(rules.portraits);
     setNoteTabs(rules.notes);
     setDecorationContents(rules.decorationContents);
-}
-
-void InGame::setParty(game::Party party) {
-    // One of NPCdata.txt hired stands in the hirelings' places alone (by the name, as the exe).
-    std::erase_if(party.followers, [&](std::uint32_t number) {
-        const auto* npc = m_maps->npcs().find(number);
-        return npc == nullptr || std::ranges::any_of(party.hirelings, [npc](const auto& hired) {
-                   return hired && hired->name == npc->name;
-               });
-    });
-    m_world.roster() = std::move(party);
+    m_saveRules = rules.saves;
 }
 
 void InGame::drawSparks(IVec2 viewport) {
@@ -3128,6 +3129,11 @@ void InGame::pressMenu(MenuButton button) {
             openLoad(/*overTitle=*/false);
             break;
         }
+        if (button == MenuButton::Save && m_loadWindow) {
+            m_menu.reset();
+            openSave();
+            break;
+        }
         if (m_characterWindow) {
             m_message = m_characterWindow->strings().get("ui.notYet");
             m_messageSeconds = kMessageSeconds;
@@ -3158,13 +3164,108 @@ void InGame::drawMenu(IVec2 viewport) {
 }
 
 void InGame::openLoad(bool overTitle) {
-    // The saves 000 to 039 and the autosave (read from the exe).
-    constexpr int kSaveSlots = 40;
     if (!m_loadWindow) {
         return;
     }
-    m_loadWindow->show(listSaves(m_saves, kSaveSlots), overTitle);
+    finishSaves(); // one just made is listed
+    m_loadWindow->show(listSaves(m_saves, m_saveRules.slots),
+                       overTitle ? LoadWindow::Purpose::LoadOverTitle : LoadWindow::Purpose::Load);
     m_loadOpen = true;
+}
+
+void InGame::openSave() {
+    if (!m_loadWindow) {
+        return;
+    }
+    finishSaves();
+    m_loadWindow->show(
+        listPlaces(m_saves, m_saveRules.slots,
+                   std::string(m_maps->text().at(static_cast<std::size_t>(m_saveRules.emptyText)))),
+        LoadWindow::Purpose::Save);
+    m_loadOpen = true;
+}
+
+void InGame::setSaves(std::filesystem::path dir, bool autosaves) {
+    m_saves = std::move(dir);
+    m_autosaves = autosaves;
+    m_world.setLeavingMap([this] { autosave(SavePicture::World); });
+}
+
+void InGame::autosave(SavePicture picture) {
+    // Not as the party dies, nor in the Arena (read from the exe).
+    if (m_autosaves && !m_dying && m_world.mapFile() != m_saveRules.never) {
+        saveGame(m_saves / "AutoSave.MM6", {}, picture);
+    }
+}
+
+void InGame::saveGame(std::filesystem::path file, const std::string& name, SavePicture picture) {
+    auto files = game::saveFiles(m_world, *m_maps, m_characterRules, name);
+    if (!files) {
+        core::logger("app")->error("{}: {}", files.error().context, files.error().message);
+        if (m_characterWindow) {
+            m_message = m_characterWindow->strings().get("ui.notSaved");
+            m_messageSeconds = kMessageSeconds;
+        }
+        return;
+    }
+    m_waitingSaves.push_back({.file = std::move(file), .files = std::move(files).value()});
+    if (picture == SavePicture::Black) {
+        finishSaves();
+        return;
+    }
+    m_waitedFrames = 0;
+    render::Renderer::captureLastScene();
+}
+
+void InGame::stepSaves() {
+    if (!m_waitingSaves.empty()) {
+        // Where the graphics API cannot read a texture back none comes.
+        constexpr int kLongest = 30;
+        if (++m_waitedFrames > kLongest) {
+            finishSaves();
+        }
+    }
+    auto scene = render::Renderer::takeScene();
+    if (!scene) {
+        return;
+    }
+    if (!m_waitingSaves.empty()) {
+        storeSaves(core::middleShrunk(*scene, kSavePicture.x, kSavePicture.y));
+    }
+    // A beacon set gets the picture of the view, the middle of it as the
+    // exe's (every fifth pixel of its view) at its size.
+    if (m_beaconShot) {
+        constexpr u32 kShotWidth = 92;
+        constexpr u32 kShotHeight = 68;
+        const auto shot = *std::exchange(m_beaconShot, std::nullopt);
+        auto& characters = m_world.roster().characters;
+        if (shot.character < characters.size()) {
+            auto& set = characters[shot.character].beacons.at(shot.slot);
+            if (set && set->expires == shot.expires) {
+                set->picture = core::middleShrunk(*scene, kShotWidth, kShotHeight);
+            }
+        }
+    }
+}
+
+void InGame::finishSaves() {
+    if (!m_waitingSaves.empty()) {
+        storeSaves(core::Image(kSavePicture.x, kSavePicture.y));
+    }
+}
+
+void InGame::storeSaves(const core::Image& picture) {
+    for (auto& save : std::exchange(m_waitingSaves, {})) {
+        const auto bytes = game::packSave(std::move(save.files), picture);
+        const auto stored = bytes ? game::storeSave(save.file, bytes.value()) : bytes.error();
+        if (!stored) {
+            core::logger("app")->error("{}: {}", stored.error().context, stored.error().message);
+            if (m_characterWindow) {
+                m_message = m_characterWindow->strings().get("ui.notSaved");
+                m_messageSeconds = kMessageSeconds;
+            }
+        }
+    }
 }
 
 void InGame::closeLoad() {
@@ -3183,11 +3284,26 @@ bool InGame::handleLoad(const platform::Event& event) {
     case LoadWindow::Action::Close:
         closeLoad();
         break;
+    case LoadWindow::Action::Save:
+        saveTo();
+        break;
     case LoadWindow::Action::None:
     case LoadWindow::Action::Load:
         break;
     }
     return true;
+}
+
+void InGame::saveTo() {
+    m_loadOpen = false;
+    if (m_world.mapFile() == m_saveRules.never) {
+        m_message = std::string(m_maps->text().at(static_cast<std::size_t>(m_saveRules.neverText)));
+        m_messageSeconds = kMessageSeconds;
+        return;
+    }
+    if (const auto* slot = m_loadWindow->selected()) {
+        saveGame(slot->file, m_loadWindow->name(), SavePicture::World);
+    }
 }
 
 void InGame::stepLoad(float seconds) {
@@ -3201,6 +3317,9 @@ void InGame::stepLoad(float seconds) {
         }
         m_loadOpen = false;
         break;
+    case LoadWindow::Action::Save:
+        saveTo();
+        break;
     case LoadWindow::Action::Close:
         closeLoad();
         break;
@@ -3211,8 +3330,6 @@ void InGame::stepLoad(float seconds) {
 }
 
 void InGame::drawLoad(IVec2 viewport) {
-    // GLOBAL.TXT (read from the exe): the autosave's name.
-    constexpr std::size_t kAutosaveText = 16;
     const auto& text = m_maps->text();
     std::string place;
     std::array<std::string, 2> time;
@@ -3230,7 +3347,8 @@ void InGame::drawLoad(IVec2 viewport) {
         time[1] = std::format("{} {} {}", date.day,
                               text.at(kFirstMonthText + static_cast<std::size_t>(date.month)), date.year);
     }
-    m_loadWindow->draw(*m_canvas, viewport, std::string(text.at(kAutosaveText)), place, time);
+    m_loadWindow->draw(*m_canvas, viewport,
+                       std::string(text.at(static_cast<std::size_t>(m_saveRules.autosaveText))), place, time);
 }
 
 void InGame::drawQuickReference(IVec2 viewport) {
@@ -3624,8 +3742,13 @@ core::Result<void> InGame::stepHarm() {
         m_world.clock().setTicks(now + (static_cast<std::uint64_t>(m_harm.deathDays) *
                                         game::GameClock::kMinutesPerDay * game::GameClock::kTicksPerMinute));
         m_world.placeParty(at);
-    } else if (auto moved = m_world.travel(m_harm.deathMap, m_harm.deathDays, at); !moved) {
-        return moved.error();
+    } else {
+        m_dying = true;
+        auto moved = m_world.travel(m_harm.deathMap, m_harm.deathDays, at);
+        m_dying = false;
+        if (!moved) {
+            return moved.error();
+        }
     }
     m_previous = m_world.party();
     if (m_world.mapLoads() != m_shownLoads) {
@@ -8061,6 +8184,7 @@ core::Result<void> InGame::update(float seconds) {
         m_world.select(*turn);
     }
     auto& held = m_world.held();
+    stepSaves();
     stepLoad(seconds);
     // The world waits behind the screens before the game.
     if (m_title) {
@@ -8186,20 +8310,6 @@ core::Result<void> InGame::update(float seconds) {
     if (const auto to = std::exchange(m_recallTo, std::nullopt)) {
         if (auto went = goTo(*to); !went) {
             return went.error();
-        }
-    }
-    // A beacon set gets the picture of the view, the middle of it as the
-    // exe's (every fifth pixel of its view) at its size.
-    if (auto scene = render::Renderer::takeScene(); scene && m_beaconShot) {
-        constexpr u32 kShotWidth = 92;
-        constexpr u32 kShotHeight = 68;
-        const auto shot = *std::exchange(m_beaconShot, std::nullopt);
-        auto& characters = m_world.roster().characters;
-        if (shot.character < characters.size()) {
-            auto& set = characters[shot.character].beacons.at(shot.slot);
-            if (set && set->expires == shot.expires) {
-                set->picture = core::middleShrunk(*scene, kShotWidth, kShotHeight);
-            }
         }
     }
     // A journey picked in a stable or boat: the days pass and the party

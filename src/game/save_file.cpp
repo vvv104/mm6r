@@ -1,0 +1,314 @@
+#include "mm6r/game/save_file.h"
+
+#include "mm6r/data/ddm.h"
+#include "mm6r/data/dlv.h"
+#include "mm6r/data/lod_entry.h"
+#include "mm6r/data/pcx.h"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstdint>
+#include <format>
+#include <fstream>
+#include <map>
+#include <numbers>
+#include <optional>
+#include <set>
+#include <system_error>
+#include <utility>
+
+namespace mm6r::game {
+
+using core::makeError;
+using core::Result;
+
+namespace {
+
+constexpr float kSavedTurn = 2048.0f; // the units of a turn in a save
+constexpr const char* kHeaderFile = "header.bin";
+constexpr const char* kPartyFile = "party.bin";
+constexpr const char* kPeopleFile = "npcdata.bin";
+constexpr const char* kPictureFile = "image.pcx";
+
+std::string lowerCase(std::string text) {
+    std::ranges::transform(text, text.begin(), [](char c) {
+        return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c;
+    });
+    return text;
+}
+
+std::string beaconFile(std::size_t character, std::size_t slot) {
+    return std::format("lloyd{}{}.pcx", character + 1, slot + 1);
+}
+
+// What the party has seen of the map whose state `state` is, by its header.
+void bringSeen(World& world, const std::string& name, std::span<const std::byte> state) {
+    const auto header = [state]<std::size_t N>(std::array<std::byte, N>& out) {
+        if (state.size() < N) {
+            return false;
+        }
+        std::ranges::copy(state.first(N), out.begin());
+        return true;
+    };
+    const auto stem = name.substr(0, name.size() - 4);
+    if (name.ends_with(".dlv")) {
+        if (decltype(data::DlvMap::header) bytes{}; header(bytes)) {
+            world.setSeenOutlines(stem + ".blv", data::dlvSeenOutlines(bytes));
+        }
+    } else if (decltype(data::DdmMap::header) bytes{}; header(bytes)) {
+        const auto seen = data::ddmExploration(bytes);
+        world.setExplored(stem + ".odm", ExploredMap::fromGrids(static_cast<int>(data::kDdmExplorationCells),
+                                                                seen.full, seen.partial));
+    }
+}
+
+} // namespace
+
+Placement SavedGame::placement() const noexcept {
+    const auto& at = party.position;
+    return {.position = {static_cast<float>(at[0]), static_cast<float>(at[1]), static_cast<float>(at[2])},
+            .yaw = static_cast<float>(party.yaw) * 2.0f * std::numbers::pi_v<float> / kSavedTurn};
+}
+
+Result<SavedGame> openSave(const std::filesystem::path& file) {
+    const auto source = file.generic_string();
+    auto opened = data::LodArchive::open(file);
+    if (!opened) {
+        return opened.error();
+    }
+    SavedGame save;
+    save.files = std::make_shared<const data::LodArchive>(std::move(opened).value());
+    const auto headerBytes = save.files->data(kHeaderFile);
+    if (!headerBytes) {
+        return headerBytes.error();
+    }
+    auto header = data::parseSaveHeader(headerBytes.value(), source);
+    if (!header) {
+        return header.error();
+    }
+    save.header = std::move(header).value();
+    const auto partyBytes = save.files->data(kPartyFile);
+    if (!partyBytes) {
+        return partyBytes.error();
+    }
+    auto party = data::parsePartySave(partyBytes.value(), source);
+    if (!party) {
+        return party.error();
+    }
+    save.party = std::move(party).value();
+    const auto peopleBytes = save.files->data(kPeopleFile);
+    if (!peopleBytes) {
+        return peopleBytes.error();
+    }
+    auto people = data::parsePeopleSave(peopleBytes.value(), source);
+    if (!people) {
+        return people.error();
+    }
+    save.people = std::move(people).value();
+    return save;
+}
+
+Result<void> bringSave(World& world, const SavedGame& save, const MapSource& maps,
+                       const rules::CharacterRules& rules) {
+    auto party = importParty(save.party, rules);
+    if (!party) {
+        return party.error();
+    }
+    importBeacons(party.value(), save.party, maps.mapFiles(),
+                  [&save](std::size_t character, std::size_t slot) {
+                      const auto name = beaconFile(character, slot);
+                      const auto bytes = save.files->data(name);
+                      if (!bytes) {
+                          return core::Image{};
+                      }
+                      auto picture = data::decodePcx(bytes.value(), name);
+                      return picture ? std::move(picture).value() : core::Image{};
+                  });
+    world.roster() = std::move(party).value();
+    world.importGoods(save.party);
+    world.importPeople(save.people);
+    world.setQuestBits({save.party.questBits.begin(), save.party.questBits.end()});
+    world.setAutonotes({save.party.autonotes.begin(), save.party.autonotes.end()});
+    for (const auto& entry : save.files->entries()) {
+        const auto name = lowerCase(entry.name);
+        if (!name.ends_with(".dlv") && !name.ends_with(".ddm")) {
+            continue;
+        }
+        const auto state = data::unpackMapEntry(save.files->data(entry), name);
+        if (!state) {
+            return state.error();
+        }
+        bringSeen(world, name, state.value());
+    }
+    world.clock().setTicks(save.party.ticks);
+    return {};
+}
+
+Result<std::vector<data::LodFile>> saveFiles(World& world, const MapSource& maps,
+                                             const rules::CharacterRules& rules, const std::string& name) {
+    // The files by their names, the order of the original's. It keeps a second
+    // header behind them, of the game's start; the first one counts.
+    std::map<std::string, std::vector<std::byte>> files;
+    std::optional<std::vector<std::byte>> second;
+    for (auto& file : maps.stateFiles()) {
+        auto key = lowerCase(std::move(file.name));
+        if (key == kHeaderFile && files.contains(key)) {
+            second = std::move(file.bytes);
+        } else if (!key.starts_with("lloyd")) {
+            files.try_emplace(std::move(key), std::move(file.bytes));
+        }
+    }
+    files.try_emplace("clock.bin", data::newClockSave());
+    files.try_emplace("overlay.bin", data::newOverlaySave());
+
+    const auto ticks = world.clock().ticks();
+    auto header =
+        data::writeSaveHeader({.name = name, .map = std::string(world.mapFile()), .ticks = ticks}, name);
+    if (!header) {
+        return header.error();
+    }
+    files.insert_or_assign(kHeaderFile, std::move(header).value());
+    if (!second) {
+        auto start = data::writeSaveHeader({.map = std::string(world.mapFile())}, name);
+        if (!start) {
+            return start.error();
+        }
+        second = std::move(start).value();
+    }
+
+    const auto partyBase = files.try_emplace(kPartyFile, data::newPartySave()).first->second;
+    const auto before = data::parsePartySave(partyBase, kPartyFile);
+    if (!before) {
+        return before.error();
+    }
+    auto exported = exportParty(world.roster(), rules, before.value());
+    if (!exported) {
+        return exported.error();
+    }
+    auto& party = exported.value();
+    exportBeacons(world.roster(), maps.mapFiles(), party);
+    world.exportGoods(party);
+    party.questBits.assign(world.questBits().begin(), world.questBits().end());
+    party.autonotes.assign(world.autonotes().begin(), world.autonotes().end());
+    const auto& placement = world.party();
+    for (int axis = 0; axis < 3; ++axis) {
+        party.position.at(static_cast<std::size_t>(axis)) =
+            static_cast<std::int32_t>(std::lround(placement.position[axis]));
+    }
+    const auto turns = placement.yaw / (2.0f * std::numbers::pi_v<float>);
+    party.yaw = static_cast<std::int32_t>(std::lround((turns - std::floor(turns)) * kSavedTurn) %
+                                          static_cast<long>(kSavedTurn));
+    party.pitch = 0;
+    party.ticks = ticks;
+    const auto date = world.clock().date();
+    const int day = std::max(date.day - 1, 0);
+    party.date = {.year = date.year,
+                  .month = date.month,
+                  .week = day / 7,
+                  .day = day,
+                  .hour = date.hour,
+                  .minute = date.minute,
+                  .second = date.second};
+    auto partyBytes = data::writePartySave(party, partyBase, kPartyFile);
+    if (!partyBytes) {
+        return partyBytes.error();
+    }
+    files.insert_or_assign(kPartyFile, std::move(partyBytes).value());
+
+    std::vector<data::SavedPerson> people;
+    std::vector<std::byte> peopleBase(data::kPeopleSaveSize);
+    if (const auto found = files.find(kPeopleFile); found != files.end()) {
+        auto read = data::parsePeopleSave(found->second, kPeopleFile);
+        if (!read) {
+            return read.error();
+        }
+        people = std::move(read).value();
+        peopleBase = found->second;
+    } else {
+        people = data::newPeople(maps.npcs());
+    }
+    world.exportPeople(people);
+    auto peopleBytes = data::writePeopleSave(people, peopleBase, kPeopleFile);
+    if (!peopleBytes) {
+        return peopleBytes.error();
+    }
+    files.insert_or_assign(kPeopleFile, std::move(peopleBytes).value());
+
+    files.insert_or_assign(kPictureFile, std::vector<std::byte>{}); // packSave's
+    const auto& characters = world.roster().characters;
+    for (std::size_t i = 0; i < characters.size(); ++i) {
+        for (std::size_t slot = 0; slot < rules::Character::kBeacons; ++slot) {
+            const auto& beacon = characters.at(i).beacons.at(slot);
+            if (!beacon || beacon->picture.empty()) {
+                continue;
+            }
+            auto file = beaconFile(i, slot);
+            auto bytes = data::encodePcx(beacon->picture, file);
+            if (!bytes) {
+                return bytes.error();
+            }
+            files.insert_or_assign(std::move(file), std::move(bytes).value());
+        }
+    }
+
+    for (const auto& map : world.exportMaps()) {
+        auto packed = data::packMapEntry(map.bytes, map.name);
+        if (!packed) {
+            return packed.error();
+        }
+        files.insert_or_assign(map.name, std::move(packed).value());
+    }
+
+    std::vector<data::LodFile> list;
+    list.reserve(files.size() + 1);
+    for (auto& [key, bytes] : files) {
+        list.push_back({.name = key, .bytes = std::move(bytes)});
+    }
+    list.push_back({.name = kHeaderFile, .bytes = std::move(*second)});
+    return list;
+}
+
+Result<std::vector<std::byte>> packSave(std::vector<data::LodFile> files, const core::Image& picture) {
+    auto bytes = data::encodePcx(picture, kPictureFile);
+    if (!bytes) {
+        return bytes.error();
+    }
+    const auto place = std::ranges::find(files, kPictureFile, &data::LodFile::name);
+    if (place == files.end()) {
+        return makeError("no place for the picture among the save's files", kPictureFile);
+    }
+    place->bytes = std::move(bytes).value();
+    return data::writeLod("MMVI", "newmaps for MMVI", "chapter", files);
+}
+
+Result<void> storeSave(const std::filesystem::path& file, std::span<const std::byte> bytes) {
+    const auto fail = [&file](const std::string& what) { return makeError(what, file.generic_string()); };
+    std::error_code error;
+    std::filesystem::create_directories(file.parent_path(), error);
+    if (error) {
+        return fail(error.message());
+    }
+    auto beside = file;
+    beside += ".tmp";
+    bool written = false;
+    {
+        std::ofstream out(beside, std::ios::binary | std::ios::trunc);
+        out.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+        out.close();
+        written = !out.fail();
+    }
+    std::error_code ignored;
+    if (!written) {
+        std::filesystem::remove(beside, ignored);
+        return fail("the save cannot be written");
+    }
+    std::filesystem::rename(beside, file, error);
+    if (error) {
+        std::filesystem::remove(beside, ignored);
+        return fail(error.message());
+    }
+    return {};
+}
+
+} // namespace mm6r::game

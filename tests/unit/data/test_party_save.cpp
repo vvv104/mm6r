@@ -227,6 +227,32 @@ TEST_CASE("parseSaveHeader reads the save's name and the map the party is on") {
     CHECK_FALSE(mm6r::data::parseSaveHeader(shorter, "header.bin").ok());
 }
 
+TEST_CASE("writeSaveHeader writes what parseSaveHeader reads") {
+    const auto bytes =
+        mm6r::data::writeSaveHeader({.name = "A name", .map = "d01.blv", .ticks = 0x1'2345'6789ULL}, "a");
+    REQUIRE(bytes.ok());
+    CHECK(bytes.value().size() == 100);
+    const auto header = mm6r::data::parseSaveHeader(bytes.value(), "a");
+    REQUIRE(header.ok());
+    CHECK(header.value().name == "A name");
+    CHECK(header.value().map == "d01.blv");
+    CHECK(header.value().ticks == 0x1'2345'6789ULL);
+    const std::string tooLong(20, 'n');
+    CHECK_FALSE(mm6r::data::writeSaveHeader({.name = tooLong, .map = "d01.blv"}, "a").ok());
+}
+
+TEST_CASE("newPartySave is a party.bin nothing is said in") {
+    const auto bytes = mm6r::data::newPartySave();
+    REQUIRE(bytes.size() == mm6r::data::kPartySaveSize);
+    const auto party = parsePartySave(bytes, "new");
+    REQUIRE(party.ok());
+    CHECK(party.value().gold == 0);
+    CHECK(party.value().questBits.empty());
+    CHECK(party.value().characters[0].name.empty());
+    CHECK(mm6r::data::newClockSave().size() == 40);
+    CHECK(mm6r::data::newOverlaySave().size() == 1008);
+}
+
 TEST_CASE("parsePartySave refuses a party.bin too short for four characters") {
     const std::vector<std::byte> bytes(kFirst + (4 * SavedCharacter::kSize) - 1);
     const auto parsed = parsePartySave(bytes, "party.bin");

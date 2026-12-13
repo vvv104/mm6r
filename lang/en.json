@@ -78,6 +78,7 @@
     "noted": "The place is noted"
   },
   "ui": {
+    "notSaved": "The game could not be saved",
     "notYet": "Not made yet"
   }
 }

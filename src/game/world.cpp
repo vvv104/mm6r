@@ -799,14 +799,17 @@ std::optional<Placement> partyStart(std::span<const data::BlvDecoration> decorat
 }
 
 Result<void> World::enter(std::string_view file, Placement placement) {
+    tellLeaving(file);
     return load(file, placement);
 }
 
 Result<void> World::enterAtStart(std::string_view file) {
+    tellLeaving(file);
     return load(file, std::nullopt);
 }
 
 Result<void> World::travel(std::string_view file, int days, std::optional<Placement> arrival) {
+    tellLeaving(file);
     const auto ticks = m_clock.ticks();
     m_clock.setTicks(ticks + (static_cast<std::uint64_t>(std::max(days, 0)) * GameClock::kMinutesPerDay *
                               GameClock::kTicksPerMinute));
@@ -816,6 +819,14 @@ Result<void> World::travel(std::string_view file, int days, std::optional<Placem
     }
     freshenDay(ticks);
     return {};
+}
+
+void World::tellLeaving(std::string_view file) {
+    const auto lower = [](char c) { return lowerAscii(c); };
+    if (m_leavingMap && !file.empty() && !m_file.empty() &&
+        !std::ranges::equal(m_file, file, {}, lower, lower)) {
+        m_leavingMap();
+    }
 }
 
 Result<void> World::load(std::string_view file, std::optional<Placement> placement) {
@@ -4986,7 +4997,9 @@ void World::run(const MapScript& script, std::uint16_t event, std::size_t first,
     if (!m_move) {
         return;
     }
-    (void)moveParty(*std::exchange(m_move, std::nullopt));
+    const auto move = *std::exchange(m_move, std::nullopt);
+    tellLeaving(move.map);
+    (void)moveParty(move);
 }
 
 void World::takeSavedMap(const std::string& file, std::span<const std::byte> header,
@@ -5343,6 +5356,7 @@ Result<void> World::moveParty(const Move& move) {
 }
 
 Result<void> World::goThrough() {
+    tellLeaving(passageTarget());
     std::optional<Entrance> passage;
     if (m_leaving) {
         passage = std::exchange(m_leaving, std::nullopt);

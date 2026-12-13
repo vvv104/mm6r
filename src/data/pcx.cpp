@@ -92,4 +92,53 @@ Result<core::Image> decodePcx(std::span<const std::byte> bytes, std::string_view
     return image;
 }
 
+Result<std::vector<std::byte>> encodePcx(const core::Image& image, std::string_view name) {
+    constexpr u32 kMost = 0x4000;
+    const auto width = image.width();
+    const auto height = image.height();
+    if (width == 0 || height == 0 || width > kMost || height > kMost) {
+        return makeError(std::format("no PCX of {}x{}", width, height), std::string(name));
+    }
+    std::vector<std::byte> out(kHeader);
+    const auto put16 = [&out](std::size_t at, unsigned value) {
+        out[at] = static_cast<std::byte>(value & 0xFFU);
+        out[at + 1] = static_cast<std::byte>(value >> 8U);
+    };
+    constexpr unsigned kDotsPerInch = 75;
+    constexpr unsigned kPlanes = 3;
+    out[0] = kManufacturer;
+    out[1] = std::byte{5};
+    out[2] = std::byte{1};
+    out[3] = std::byte{8};
+    put16(8, width - 1);
+    put16(10, height - 1);
+    put16(12, kDotsPerInch);
+    put16(14, kDotsPerInch);
+    out[65] = std::byte{kPlanes};
+    const unsigned lineBytes = width + (width % 2);
+    put16(66, lineBytes);
+    put16(68, 1);
+    std::vector<u8> line(lineBytes);
+    for (u32 y = 0; y < height; ++y) {
+        for (const auto plane : {&core::Rgba8::r, &core::Rgba8::g, &core::Rgba8::b}) {
+            for (u32 x = 0; x < width; ++x) {
+                line[x] = image.at(x, y).*plane;
+            }
+            for (std::size_t x = 0; x < line.size();) {
+                const auto value = line[x];
+                unsigned run = 1;
+                while (run < kRunCount && x + run < line.size() && line[x + run] == value) {
+                    ++run;
+                }
+                if (run > 1 || value >= kRunMark) {
+                    out.push_back(static_cast<std::byte>(kRunMark | run));
+                }
+                out.push_back(static_cast<std::byte>(value));
+                x += run;
+            }
+        }
+    }
+    return out;
+}
+
 } // namespace mm6r::data

@@ -340,6 +340,10 @@ std::vector<std::string> MapSource::mapFiles() const {
     return {};
 }
 
+std::vector<data::LodFile> MapSource::stateFiles() const {
+    return {};
+}
+
 namespace {
 
 std::string lowerCase(std::string_view text) {
@@ -356,6 +360,19 @@ std::vector<std::string> LodMapSource::mapFiles() const {
     for (const auto& entry : m_games.entries()) {
         if (lowerCase(entry.directory) == "maps") {
             files.push_back(lowerCase(entry.name));
+        }
+    }
+    return files;
+}
+
+std::vector<data::LodFile> LodMapSource::stateFiles() const {
+    const auto& from = m_saved ? *m_saved : m_games;
+    std::vector<data::LodFile> files;
+    for (const auto& entry : from.entries()) {
+        const auto name = lowerCase(entry.name);
+        if (m_saved || name.ends_with(".dlv") || name.ends_with(".ddm")) {
+            const auto bytes = from.data(entry);
+            files.push_back({.name = entry.name, .bytes = {bytes.begin(), bytes.end()}});
         }
     }
     return files;

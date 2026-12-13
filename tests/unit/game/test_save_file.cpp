@@ -1,0 +1,220 @@
+// Whole saves: those of the original brought into a world and written again,
+// and that of a game begun here.
+
+#include "mm6r/data/lod_archive.h"
+#include "mm6r/data/lod_entry.h"
+#include "mm6r/data/map_files.h"
+#include "mm6r/data/party_save.h"
+#include "mm6r/data/pcx.h"
+#include "mm6r/data/people_save.h"
+#include "mm6r/game/map_source.h"
+#include "mm6r/game/save_file.h"
+#include "mm6r/game/world.h"
+#include "mm6r/rules/ruleset.h"
+
+#include <doctest/doctest.h>
+#include <glm/geometric.hpp>
+
+#include <algorithm>
+#include <cstddef>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <memory>
+#include <ostream>
+#include <span>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "support/data_path.h"
+
+using mm6r::data::LodArchive;
+using mm6r::game::World;
+
+namespace {
+
+mm6r::rules::Ruleset rulesOf() {
+    auto rules = mm6r::rules::loadRuleset(std::filesystem::path(MM6R_RULES_DIR), "mm6");
+    REQUIRE(rules.ok());
+    return std::move(rules).value();
+}
+
+// The original finds a name in any letter case, and writes it in either.
+std::vector<std::string> namesOf(const LodArchive& archive) {
+    std::vector<std::string> names;
+    for (const auto& entry : archive.entries()) {
+        auto& name = names.emplace_back(entry.name);
+        std::ranges::transform(name, name.begin(), [](char c) {
+            return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c;
+        });
+    }
+    return names;
+}
+
+// Where two files of one size first differ, -1 nowhere.
+std::ptrdiff_t firstDifference(std::span<const std::byte> one, std::span<const std::byte> other) {
+    const auto [a, b] = std::ranges::mismatch(one, other);
+    return a == one.end() && b == other.end() ? -1 : a - one.begin();
+}
+
+class TemporaryDir {
+public:
+    TemporaryDir() : m_path(std::filesystem::temp_directory_path() / "mm6r-test-save-file") {
+        std::filesystem::remove_all(m_path);
+    }
+    TemporaryDir(const TemporaryDir&) = delete;
+    TemporaryDir& operator=(const TemporaryDir&) = delete;
+    TemporaryDir(TemporaryDir&&) = delete;
+    TemporaryDir& operator=(TemporaryDir&&) = delete;
+    ~TemporaryDir() {
+        std::error_code ignored;
+        std::filesystem::remove_all(m_path, ignored);
+    }
+    [[nodiscard]] const std::filesystem::path& path() const { return m_path; }
+
+private:
+    std::filesystem::path m_path;
+};
+
+} // namespace
+
+TEST_CASE("storeSave puts the file in the place of the one there, nothing left beside it") {
+    const TemporaryDir dir;
+    const auto file = dir.path() / "Saves" / "save000.mm6";
+    const std::vector<std::byte> first(100, std::byte{1});
+    const std::vector<std::byte> second(10, std::byte{2});
+    REQUIRE(mm6r::game::storeSave(file, first).ok());
+    CHECK(std::filesystem::file_size(file) == 100);
+    REQUIRE(mm6r::game::storeSave(file, second).ok());
+    CHECK(std::filesystem::file_size(file) == 10);
+    CHECK(std::distance(std::filesystem::directory_iterator(file.parent_path()),
+                        std::filesystem::directory_iterator{}) == 1);
+}
+
+// Only to a temporary folder: the saves are the player's.
+TEST_CASE("saves: the original's saves brought into the game are written as they were" *
+          doctest::skip(!mm6r::test::hasSaves() || !mm6r::test::hasData())) {
+    const auto rules = rulesOf();
+    auto opened = mm6r::game::LodMapSource::open(*mm6r::test::dataPath());
+    REQUIRE(opened.ok());
+    auto& maps = opened.value();
+    int saves = 0;
+    for (const auto& entry : std::filesystem::directory_iterator(*mm6r::test::savesPath())) {
+        if (entry.path().extension() != ".mm6") {
+            continue;
+        }
+        const auto file = entry.path().filename().string();
+        CAPTURE(file);
+        const auto save = mm6r::game::openSave(entry.path());
+        REQUIRE(save.ok());
+        const auto& before = save.value();
+        maps.setSaved(before.files);
+        World world(maps, rules.travel, rules.clock);
+        REQUIRE(mm6r::game::bringSave(world, before, maps, rules.characters).ok());
+        REQUIRE(world.enter(before.header.map, before.placement()).ok());
+        const auto picture = mm6r::data::decodePcx(before.files->data("image.pcx").value(), "image.pcx");
+        REQUIRE(picture.ok());
+        auto files = mm6r::game::saveFiles(world, maps, rules.characters, "Written");
+        REQUIRE(files.ok());
+        const auto written = mm6r::game::packSave(std::move(files).value(), picture.value());
+        REQUIRE(written.ok());
+
+        const auto after = LodArchive::fromBytes(written.value(), file);
+        REQUIRE(after.ok());
+        CHECK(namesOf(after.value()) == namesOf(*before.files));
+        for (const auto* same : {"clock.bin", "overlay.bin", "npcdata.bin", "image.pcx"}) {
+            CAPTURE(same);
+            CHECK(firstDifference(after.value().data(same).value(), before.files->data(same).value()) == -1);
+        }
+        const auto header = mm6r::data::parseSaveHeader(after.value().data("header.bin").value(), file);
+        REQUIRE(header.ok());
+        CHECK(header.value().name == "Written");
+        CHECK(header.value().ticks == before.party.ticks);
+        const auto ours = after.value().data("party.bin").value();
+        const auto theirs = before.files->data("party.bin").value();
+        REQUIRE(ours.size() == theirs.size());
+        std::vector<std::size_t> differ;
+        for (std::size_t i = 0; i < ours.size(); ++i) {
+            // The party looks straight on (0x38), and the place last drawn
+            // (0x3C) and the height a fall is counted from (0x74) are where it is.
+            const bool place = (i >= 0x38 && i < 0x50) || (i >= 0x74 && i < 0x78);
+            if (!place && ours[i] != theirs[i]) {
+                differ.push_back(i);
+            }
+        }
+        CAPTURE(differ.size());
+        CHECK((differ.empty() ? 0 : differ.front()) == 0);
+        ++saves;
+    }
+    CHECK(saves > 0);
+}
+
+TEST_CASE("data: a game begun here is written with all that a save of the original has" *
+          doctest::skip(!mm6r::test::hasData())) {
+    const TemporaryDir dir;
+    const auto file = dir.path() / "save000.mm6";
+    const auto rules = rulesOf();
+    auto opened = mm6r::game::LodMapSource::open(*mm6r::test::dataPath());
+    REQUIRE(opened.ok());
+    auto& maps = opened.value();
+    World world(maps, rules.travel, rules.clock);
+    world.clock().setTime(0, rules.newGame.hour);
+    REQUIRE(world.enterAtStart(rules.newGame.map).ok());
+    world.roster().gold = 77;
+    world.roster().characters[0].name = "Someone";
+    world.setQuestBits({3, 40});
+    const mm6r::core::Image picture(150, 112);
+    auto files = mm6r::game::saveFiles(world, maps, rules.characters, "First");
+    REQUIRE(files.ok());
+    const auto written = mm6r::game::packSave(std::move(files).value(), picture);
+    REQUIRE(written.ok());
+    REQUIRE(mm6r::game::storeSave(file, written.value()).ok());
+
+    const auto save = mm6r::game::openSave(file);
+    REQUIRE(save.ok());
+    const auto& read = save.value();
+    CHECK(read.header.name == "First");
+    CHECK(read.header.map == rules.newGame.map);
+    CHECK(read.files->entries().size() == 74);
+    CHECK(read.files->data("clock.bin").value().size() == 40);
+    CHECK(read.files->data("overlay.bin").value().size() == 1008);
+    CHECK(read.files->data("npcdata.bin").value().size() == mm6r::data::kPeopleSaveSize);
+    CHECK(read.party.gold == 77);
+    CHECK(read.party.characters[0].name == "Someone");
+    CHECK(read.party.questBits == std::vector<std::int32_t>{3, 40});
+    CHECK(read.party.date.year == 1165);
+    CHECK(read.party.date.hour == 9);
+    CHECK(read.people.size() == mm6r::data::kSavedPeople);
+
+    // And the game goes on from it where it was.
+    maps.setSaved(read.files);
+    World again(maps, rules.travel, rules.clock);
+    REQUIRE(mm6r::game::bringSave(again, read, maps, rules.characters).ok());
+    REQUIRE(again.enter(read.header.map, read.placement()).ok());
+    CHECK(again.clock().ticks() == world.clock().ticks());
+    CHECK(again.roster().characters[0].name == "Someone");
+    CHECK(glm::distance(again.party().position, world.party().position) < 1.0f);
+}
+
+TEST_CASE("data: the world tells before the party leaves a map, not as it stays or first enters one" *
+          doctest::skip(!mm6r::test::hasData())) {
+    const auto rules = rulesOf();
+    auto opened = mm6r::game::LodMapSource::open(*mm6r::test::dataPath());
+    REQUIRE(opened.ok());
+    World world(opened.value(), rules.travel, rules.clock);
+    world.clock().setTime(0, rules.newGame.hour);
+    std::vector<std::pair<std::string, std::uint64_t>> left;
+    world.setLeavingMap([&] { left.emplace_back(world.mapFile(), world.clock().ticks()); });
+    REQUIRE(world.enterAtStart("oute3.odm").ok());
+    CHECK(left.empty());
+    const auto before = world.clock().ticks();
+    REQUIRE(world.travel("OutE3.odm", 1, world.party()).ok());
+    CHECK(left.empty());
+    const auto later = world.clock().ticks();
+    CHECK(later > before);
+    REQUIRE(world.travel("outd3.odm", 2, world.party()).ok());
+    REQUIRE(left.size() == 1);
+    CHECK(left[0].first == "oute3.odm");
+    CHECK(left[0].second == later); // the days of the journey not passed yet
+}

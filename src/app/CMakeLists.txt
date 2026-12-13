@@ -26,6 +26,7 @@ mm6r_add_module(app
         title_flow.cpp
         title_screens.cpp
         info_popup.cpp
+        typed_text.cpp
     DEPS
         mm6r::core
         mm6r::data

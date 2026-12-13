@@ -26,6 +26,7 @@
 #include "mm6r/data/map_stats.h"
 #include "mm6r/game/fixed_step.h"
 #include "mm6r/game/map_source.h"
+#include "mm6r/game/save_file.h"
 #include "mm6r/game/world.h"
 #include "mm6r/platform/window.h"
 #include "mm6r/render/camera.h"
@@ -86,24 +87,26 @@ namespace mm6r::app {
 // Needs a live Renderer, `catalog` and `maps` for its whole life.
 class InGame {
 public:
-    // How a game begins. Given: the party is given (setParty) and the map
-    // entered at once. Create: the creation screen first, the map entered at
+    // How a game begins. Given: the party is that of a save, brought before
+    // the map is entered, at once. Create: the creation screen first, the map entered at
     // once (the options of checks). Fresh: the creation screen (or the
     // screens before the game first, openTitle), then the map loaded behind
     // the loading screen (ui/loading.json).
     enum class Opening : std::uint8_t { Given, Create, Fresh };
+    // The save to go on from, if any, and where on the map the party then
+    // stands (its Party Start without it).
+    struct Saved {
+        const game::SavedGame* game;
+        std::optional<game::Placement> at;
+    };
 
-    static core::Result<std::unique_ptr<InGame>> start(const assets::AssetCatalog& catalog,
-                                                       const game::MapSource& maps,
-                                                       const rules::Ruleset& rules,
-                                                       const rules::NewGame& newGame, Opening opening);
+    static core::Result<std::unique_ptr<InGame>>
+    start(const assets::AssetCatalog& catalog, const game::MapSource& maps, const rules::Ruleset& rules,
+          const rules::NewGame& newGame, Opening opening, const Saved& saved = {nullptr, std::nullopt});
 
     // What `rules` say of all the parts below; the sounds apart (setSounds).
     void setRules(const rules::Ruleset& rules);
-    // Gives the party its characters, gold and food (an original save's, 08).
-    void setParty(game::Party party);
-    // What the party sees of the outdoor maps (rules/exploration.h), and
-    // what a save says it has seen of the map `file`.
+    // What the party sees of the outdoor maps (rules/exploration.h).
     void setExploration(const rules::Exploration& rules);
     // The pictures of entrances and of the way out of dungeons (rules/entrances.h).
     void setEntrances(rules::Entrances entrances) {
@@ -196,21 +199,6 @@ public:
     void setDecorationContents(rules::DecorationContents contents) {
         m_world.setDecorationContents(std::move(contents));
     }
-    void setExplored(std::string file, game::ExploredMap map) {
-        m_world.setExplored(std::move(file), std::move(map));
-    }
-    void setSeenOutlines(std::string file, std::vector<bool> seen) {
-        m_world.setSeenOutlines(std::move(file), std::move(seen));
-    }
-    // What the shops have in a save (World::importGoods).
-    void setGoods(const data::SavedParty& saved) { m_world.importGoods(saved); }
-    // The people as a save has them (World::importPeople), after setParty.
-    void setPeople(std::span<const data::SavedPerson> people) { m_world.importPeople(people); }
-    // The quest bits and auto notes a save says are set.
-    void setNotes(std::set<std::int32_t> questBits, std::set<std::int32_t> autonotes) {
-        m_world.setQuestBits(std::move(questBits));
-        m_world.setAutonotes(std::move(autonotes));
-    }
     // Puts the party at `position` on the current map facing `yaw` (radians,
     // 0 east, counter-clockwise), as a save of the original keeps it (checks).
     void placeParty(Vec3 position, float yaw);
@@ -271,8 +259,13 @@ public:
     // The title Escape on the creation of the party goes back to (the exe's);
     // without it Escape there leaves the game.
     void setTitleLayout(TitleLayout layout) { m_titleLayout = std::move(layout); }
-    // Where the original keeps its saves, which the Load window lists.
-    void setSaves(std::filesystem::path dir) { m_saves = std::move(dir); }
+    // Where the original keeps its saves, which the Load and Save windows
+    // list; with `autosaves` the game saves itself there too as the party
+    // leaves a map (AutoSave.MM6, as the original).
+    void setSaves(std::filesystem::path dir, bool autosaves);
+    // Writes the saves still waiting for their picture, without it: before
+    // the game ends.
+    void finishSaves();
     // Sets the game's clock (--ticks, checks).
     void setTicks(std::uint64_t ticks);
     // For checks (--learn): every character knows `spells` at Master, the
@@ -650,6 +643,24 @@ private:
     bool m_loadOpen = false;
     std::filesystem::path m_saves;
     void openLoad(bool overTitle);
+    void openSave();
+    void saveTo(); // the slot picked in the Save window
+    // Saves the game as it is now to `file`; its picture is the world as last
+    // drawn, read back a frame or two later (stepSaves), or black.
+    enum class SavePicture : std::uint8_t { World, Black };
+    void saveGame(std::filesystem::path file, const std::string& name, SavePicture picture);
+    void autosave(SavePicture picture);
+    void stepSaves();
+    void storeSaves(const core::Image& picture);
+    struct WaitingSave {
+        std::filesystem::path file;
+        std::vector<data::LodFile> files;
+    };
+    std::vector<WaitingSave> m_waitingSaves;
+    int m_waitedFrames = 0;
+    bool m_autosaves = false;
+    bool m_dying = false; // the party dies: no autosave as it leaves the map
+    rules::SaveRules m_saveRules;
     void closeLoad();
     bool handleLoad(const platform::Event& event);
     void stepLoad(float seconds);

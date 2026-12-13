@@ -20,12 +20,16 @@ namespace {
 constexpr std::size_t kPosition = 0x28;
 constexpr std::size_t kYaw = 0x34;
 constexpr std::size_t kPitch = 0x38;
-constexpr std::size_t kSafePosition = 0x3C; // x, y, z, yaw, pitch as at kPosition
-constexpr std::size_t kFallFrom = 0x74;     // the height a fall is counted from
+constexpr std::size_t kDrawnPosition = 0x3C; // x, y, z, yaw, pitch as at kPosition
+constexpr std::size_t kFallFrom = 0x74;      // the height a fall is counted from
 constexpr std::size_t kTicks = 0x98;
 constexpr std::size_t kHeaderName = 0;
 constexpr std::size_t kHeaderMap = 20;
 constexpr std::size_t kHeaderText = 20;
+constexpr std::size_t kHeaderTicks = 40;
+constexpr std::size_t kHeaderSize = 100;
+constexpr std::size_t kCalendar = 0xA0;
+constexpr std::size_t kExpression = 0x157C; // of a character's face
 constexpr std::size_t kFood = 0xBC;
 constexpr std::size_t kReputation = 0xD8;
 constexpr std::size_t kBribes = 0xDC;
@@ -395,7 +399,53 @@ Result<SaveHeader> parseSaveHeader(std::span<const std::byte> bytes, const std::
         }
         return out;
     };
-    return SaveHeader{.name = text(kHeaderName), .map = text(kHeaderMap)};
+    SaveHeader header{.name = text(kHeaderName), .map = text(kHeaderMap)};
+    if (bytes.size() >= kHeaderTicks + sizeof(std::uint64_t)) {
+        header.ticks = Fields(BinaryReader(bytes, source)).at<std::uint64_t>(kHeaderTicks);
+    }
+    return header;
+}
+
+Result<std::vector<std::byte>> writeSaveHeader(const SaveHeader& header, const std::string& source) {
+    std::vector<std::byte> bytes(kHeaderSize);
+    for (const auto& [at, text] : {std::pair{kHeaderName, &header.name}, {kHeaderMap, &header.map}}) {
+        if (text->size() >= kHeaderText) {
+            return makeError(std::format("'{}' is too long for a save's header", *text), source);
+        }
+        std::ranges::transform(*text, bytes.begin() + static_cast<std::ptrdiff_t>(at),
+                               [](char c) { return static_cast<std::byte>(c); });
+    }
+    FieldWriter(bytes).at(kHeaderTicks, header.ticks);
+    return bytes;
+}
+
+std::vector<std::byte> newPartySave() {
+    std::vector<std::byte> bytes(kPartySaveSize);
+    FieldWriter out(bytes);
+    // The numbers of its body and moves (the same in every save seen).
+    out.all(0, std::to_array<std::int32_t>({0xC0, 0xC0, 0xA0, 0xA0, 0x25, 0x19, 0x180, 0x5A, 5}));
+    for (std::size_t i = 0; i < 4; ++i) {
+        out.at(kCharacters + (i * SavedCharacter::kSize) + kExpression, std::int16_t{1});
+    }
+    return bytes;
+}
+
+std::vector<std::byte> newClockSave() {
+    std::vector<std::byte> bytes(40);
+    FieldWriter(bytes).all(0, std::to_array<std::int32_t>({1, 1}));
+    return bytes;
+}
+
+std::vector<std::byte> newOverlaySave() {
+    constexpr std::size_t kPictures = 50;
+    constexpr std::size_t kPicture = 20;
+    constexpr std::size_t kScale = 16; // 16.16
+    std::vector<std::byte> bytes((kPictures * kPicture) + 8);
+    FieldWriter out(bytes);
+    for (std::size_t i = 0; i < kPictures; ++i) {
+        out.at((i * kPicture) + kScale, std::int32_t{0x10000});
+    }
+    return bytes;
 }
 
 Result<SavedParty> parsePartySave(std::span<const std::byte> bytes, const std::string& source) {
@@ -412,6 +462,12 @@ Result<SavedParty> parsePartySave(std::span<const std::byte> bytes, const std::s
     party.yaw = in.at<std::int32_t>(kYaw);
     party.pitch = in.at<std::int32_t>(kPitch);
     party.ticks = in.at<std::uint64_t>(kTicks);
+    in.seek(kCalendar);
+    auto& date = party.date;
+    for (auto* part :
+         {&date.year, &date.month, &date.week, &date.day, &date.hour, &date.minute, &date.second}) {
+        *part = in.next<std::int32_t>();
+    }
     party.food = in.at<std::int32_t>(kFood);
     party.gold = in.at<std::int32_t>(kGold);
     party.bankGold = in.at<std::int32_t>(kBankGold);
@@ -505,13 +561,16 @@ Result<std::vector<std::byte>> writePartySave(const SavedParty& party, std::span
     }
     std::vector<std::byte> bytes(base.begin(), base.end());
     FieldWriter out(bytes);
-    for (const std::size_t at : {kPosition, kSafePosition}) {
+    for (const std::size_t at : {kPosition, kDrawnPosition}) {
         out.all(at, party.position);
         out.next(party.yaw);
         out.next(party.pitch);
     }
     out.at(kFallFrom, party.position[2]);
     out.at(kTicks, party.ticks);
+    const auto& date = party.date;
+    out.all(kCalendar,
+            std::array{date.year, date.month, date.week, date.day, date.hour, date.minute, date.second});
     out.at(kFood, party.food);
     out.at(kGold, party.gold);
     out.at(kBankGold, party.bankGold);

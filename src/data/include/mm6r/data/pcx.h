@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <span>
 #include <string_view>
+#include <vector>
 
 namespace mm6r::data {
 
@@ -22,5 +23,10 @@ namespace mm6r::data {
 //
 // The pixels come out opaque. `name` names it in errors.
 [[nodiscard]] core::Result<core::Image> decodePcx(std::span<const std::byte> bytes, std::string_view name);
+
+// `image` as a PCX of 3 planes, byte for byte as the original writes the
+// pictures of its saves (checked on them); its alpha is dropped. Neither
+// side may be 0 or over 0x4000.
+[[nodiscard]] core::Result<std::vector<std::byte>> encodePcx(const core::Image& image, std::string_view name);
 
 } // namespace mm6r::data
