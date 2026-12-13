@@ -8,7 +8,7 @@ Format: question · what it affects · how to find out · status. A closed quest
 | --- | --- | --- | --- |
 | Final project name (no trademarks) | Repository, icon, packages | Owner's decision | closed: **mm6r** |
 | Importing saves from the original MM6 | M7–M9 | — | closed: import is a goal (ADR-0010) |
-| Exporting our saves back to the original `.mm6` (mm6 profile only) | M9 | Assess how closely the state model follows the original structures; round-trip tests | open (ADR-0010) |
+| Exporting our saves back to the original `.mm6` (mm6 profile only) | M9 | Assess how closely the state model follows the original structures; round-trip tests | closed: yes, mm6r saves in the original's format (ADR-0015) |
 | Our own replacements for sound and music | Art pack | Owner's decision | open |
 | Music of the disc version (CD audio) — how to hook it up | M9 | Check an installation from disc | closed: files `Music/<N>`, selection in `08-gameplay-systems.md` |
 | When `mm6.exe` starts track 10 outside map music | M9 | Trace in the reference run | closed: new game introduction, before party creation; see `08-gameplay-systems.md` |

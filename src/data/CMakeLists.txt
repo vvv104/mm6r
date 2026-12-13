@@ -15,6 +15,7 @@ mm6r_add_module(data
         lod_image.cpp
         lod_inventory.cpp
         lod_sprite.cpp
+        lod_writer.cpp
         map_files.cpp
         map_stats.cpp
         monster_table.cpp

@@ -154,10 +154,10 @@
 
 ## Saves
 
-- Our own format: zstd-compressed binary with a version and sections (party, time, global variables, map deltas, PRNG, rules profile and hash).
-- Autosave on map transitions, quick save/load.
-- Compatibility: format version + migrations.
-- Original saves (`.mm6`): imported into our state in the classic mode only (`mm6` profile); the enhanced mode has no compatibility with original saves in either direction (ADR-0010). The state model follows the original structures where possible; export back to the original is decided in M9.
+- In the classic mode the original's own format (ADR-0015): `.mm6` files in the game folder's `Saves` that the original and mm6r both load; what is not interpreted is written as it was read. The container is written by `data::writeLod`.
+- Autosave on map transitions into `AutoSave.MM6`, quick save/load.
+- A save takes the place of the one before it only when written whole.
+- The enhanced mode has no compatibility with original saves in either direction (ADR-0010); its format is decided with that mode.
 
 ## Sound and video
 

@@ -15,13 +15,13 @@ Separately — the **enhanced** mode: mechanics improvements MM6 was missing (Gr
 5. **Enhanced mode** with Grandmaster and per-class caps.
 6. **Windows, Linux, macOS** from a single codebase.
 7. **Modding through data**: rules, art and replacements are plugged in as files, without rebuilding.
+8. **Compatible saves**: the original game and mm6r load each other's, in the classic mode (ADR-0015).
 
 ## Non-goals
 
 - MM7 and MM8 support (possible later, but the architecture is not made more complex for them in advance).
 - Multiplayer.
 - New story, new maps, new quests (except Grandmaster teachers in enhanced).
-- Compatibility with the original game's saves (desirable but not required; see open-questions).
 - Distributing original data in any form.
 - Console and mobile platform support.
 

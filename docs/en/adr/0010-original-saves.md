@@ -1,6 +1,6 @@
 # ADR-0010. Saves of the original game
 
-- **Status:** accepted
+- **Status:** accepted; the export and the format of the classic mode's saves decided in ADR-0015
 - **Date:** 2026-11-20
 - **Supersedes:** "import support is an optional task (M9+)" in `03-data-formats.md`
 
