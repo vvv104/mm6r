@@ -2,8 +2,11 @@
 
 #include "mm6r/data/binary_reader.h"
 
+#include <algorithm>
 #include <array>
+#include <concepts>
 #include <format>
+#include <string_view>
 #include <utility>
 
 namespace mm6r::data {
@@ -16,6 +19,9 @@ namespace {
 // Offsets in party.bin and in a character's record (03-data-formats.md).
 constexpr std::size_t kPosition = 0x28;
 constexpr std::size_t kYaw = 0x34;
+constexpr std::size_t kPitch = 0x38;
+constexpr std::size_t kSafePosition = 0x3C; // x, y, z, yaw, pitch as at kPosition
+constexpr std::size_t kFallFrom = 0x74;     // the height a fall is counted from
 constexpr std::size_t kTicks = 0x98;
 constexpr std::size_t kHeaderName = 0;
 constexpr std::size_t kHeaderMap = 20;
@@ -107,7 +113,7 @@ SavedBuff readBuff(Fields& in) {
     buff.expires = in.next<std::int64_t>();
     buff.power = in.next<std::uint16_t>();
     buff.mastery = in.next<std::uint16_t>();
-    (void)in.next<std::uint16_t>(); // its picture on the screen, ours not the exe's
+    buff.picture = in.next<std::uint16_t>();
     buff.caster = in.next<std::uint8_t>();
     buff.flags = in.next<std::uint8_t>();
     return buff;
@@ -195,6 +201,131 @@ SavedCharacter readCharacter(std::span<const std::byte> record, const std::strin
     return c;
 }
 
+// Writes fields at offsets of a record that is known to be whole.
+class FieldWriter {
+public:
+    explicit FieldWriter(std::span<std::byte> bytes) : m_bytes(bytes) {}
+
+    void seek(std::size_t offset) { m_at = offset; }
+
+    template <std::integral T>
+    void next(T value) {
+        const auto bits = static_cast<std::uint64_t>(value);
+        for (std::size_t i = 0; i < sizeof(T); ++i) {
+            m_bytes[m_at + i] = static_cast<std::byte>((bits >> (8U * i)) & 0xFFU);
+        }
+        m_at += sizeof(T);
+    }
+
+    template <std::integral T>
+    void at(std::size_t offset, T value) {
+        seek(offset);
+        next(value);
+    }
+
+    // An i32 the original only asks whether it is 0: one that is set stays as it was.
+    void nextFlag(bool set) {
+        bool was = false;
+        for (std::size_t i = 0; i < sizeof(std::int32_t); ++i) {
+            was = was || m_bytes[m_at + i] != std::byte{0};
+        }
+        if (was == set) {
+            m_at += sizeof(std::int32_t);
+        } else {
+            next<std::int32_t>(set ? 1 : 0);
+        }
+    }
+
+    // A text and the 0 after it; what stands behind stays.
+    void text(std::size_t offset, std::string_view value) {
+        seek(offset);
+        for (const char c : value) {
+            next(static_cast<std::uint8_t>(c));
+        }
+        next(std::uint8_t{0});
+    }
+
+    void next(const BaseBonus& value) {
+        next(value.base);
+        next(value.bonus);
+    }
+
+    void next(const SavedBuff& buff) {
+        next(buff.expires);
+        next(buff.power);
+        next(buff.mastery);
+        next(buff.picture);
+        next(buff.caster);
+        next(buff.flags);
+    }
+
+    void next(const SavedItem& item) {
+        next(item.number);
+        next(item.bonus);
+        next(item.bonusStrength);
+        next(item.special);
+        next(item.charges);
+        next(item.flags);
+        next(item.bodyLocation);
+        next(item.maxCharges);
+        next(item.unknown[0]);
+        next(item.unknown[1]);
+    }
+
+    template <typename Range>
+    void all(std::size_t offset, const Range& values) {
+        seek(offset);
+        for (const auto& value : values) {
+            next(value);
+        }
+    }
+
+private:
+    std::span<std::byte> m_bytes;
+    std::size_t m_at = 0;
+};
+
+Result<void> writeCharacter(const SavedCharacter& c, std::span<std::byte> record, const std::string& source) {
+    if (c.name.size() >= kNameLength) {
+        return makeError(std::format("the name '{}' is longer than {} characters", c.name, kNameLength - 1),
+                         source);
+    }
+    if (c.items.size() != SavedCharacter::kItems) {
+        return makeError(std::format("{} items, not {}", c.items.size(), SavedCharacter::kItems), source);
+    }
+    FieldWriter out(record);
+    out.at(0, c.face);
+    out.text(kName, c.name);
+    out.at(kSex, c.sex);
+    out.at(kClass, c.classIndex);
+    out.all(kStatistics, c.statistics);
+    out.at(kArmorClassBonus, c.armorClassBonus);
+    out.next(c.levelBase);
+    out.next(c.levelBonus);
+    out.next(c.ageBonus);
+    out.all(kSkills, c.skills);
+    out.all(kAwards, c.awards);
+    out.all(kSpells, c.spells);
+    out.seek(kEssences);
+    for (const bool drunk : c.essences) {
+        out.nextFlag(drunk);
+    }
+    out.all(kItems, c.items);
+    out.all(kInventory, c.inventory);
+    out.all(kResistances, c.resistances);
+    out.all(kBuffs, c.buffs);
+    out.all(kConditions, c.conditions);
+    out.at(kSkillPoints, c.skillPoints);
+    out.next(c.hitPoints);
+    out.next(c.spellPoints);
+    out.next(c.birthYear);
+    out.next(c.experience);
+    out.all(kEquipment, c.equipment);
+    out.at(kSpellbookSchool, c.spellbookSchool);
+    out.at(kQuickSpell, c.quickSpell);
+    return {};
+}
+
 } // namespace
 
 int SavedCharacter::skillMastery(std::size_t skill) const noexcept {
@@ -236,6 +367,7 @@ Result<SavedParty> parsePartySave(std::span<const std::byte> bytes, const std::s
         party.position.at(i) = in.at<std::int32_t>(kPosition + (i * sizeof(std::int32_t)));
     }
     party.yaw = in.at<std::int32_t>(kYaw);
+    party.pitch = in.at<std::int32_t>(kPitch);
     party.ticks = in.at<std::uint64_t>(kTicks);
     party.food = in.at<std::int32_t>(kFood);
     party.gold = in.at<std::int32_t>(kGold);
@@ -252,7 +384,7 @@ Result<SavedParty> parsePartySave(std::span<const std::byte> bytes, const std::s
     }
     party.bountiesCollected = in.at<std::int32_t>(kBountiesCollected);
     party.lastTown = in.at<std::uint8_t>(kLastTown);
-    party.daysWithoutRest = in.at<std::int32_t>(kDaysWithoutRest);
+    party.daysWithoutRest = in.at<std::uint8_t>(kDaysWithoutRest);
     for (std::size_t i = 0; i < party.artifactsFound.size(); ++i) {
         party.artifactsFound.at(i) = in.at<std::uint8_t>(kArtifactsFound + i);
     }
@@ -299,6 +431,86 @@ Result<SavedParty> parsePartySave(std::span<const std::byte> bytes, const std::s
         party.hirelings.at(i) = std::move(hired);
     }
     return party;
+}
+
+Result<std::vector<std::byte>> writePartySave(const SavedParty& party, std::span<const std::byte> base,
+                                              const std::string& source) {
+    if (base.size() != kPartySaveSize) {
+        return makeError(std::format("{} bytes, party.bin has {}", base.size(), kPartySaveSize), source);
+    }
+    std::vector<std::byte> bytes(base.begin(), base.end());
+    FieldWriter out(bytes);
+    for (const std::size_t at : {kPosition, kSafePosition}) {
+        out.all(at, party.position);
+        out.next(party.yaw);
+        out.next(party.pitch);
+    }
+    out.at(kFallFrom, party.position[2]);
+    out.at(kTicks, party.ticks);
+    out.at(kFood, party.food);
+    out.at(kGold, party.gold);
+    out.at(kBankGold, party.bankGold);
+    out.at(kReputation, party.reputation);
+    out.at(kBribes, party.bribes);
+    out.at(kPilgrimage, party.pilgrimage);
+    for (std::size_t i = 0; i < party.bounties.size(); ++i) {
+        const auto& bounty = party.bounties.at(i);
+        out.at(kBountyUntil + (i * sizeof(std::int64_t)), bounty.until);
+        out.at(kBountyKinds + i, bounty.kind);
+        out.at(kBountyKilled + i, static_cast<std::uint8_t>(bounty.killed ? 1 : 0));
+    }
+    out.at(kBountiesCollected, party.bountiesCollected);
+    out.at(kLastTown, static_cast<std::uint8_t>(party.lastTown));
+    out.at(kDaysWithoutRest, static_cast<std::uint8_t>(std::clamp(party.daysWithoutRest, 0, 0xFF)));
+    out.all(kArtifactsFound, party.artifactsFound);
+    out.all(kTavernDrinks, party.tavernDrinks);
+    out.all(kTavernTips, party.tavernTips);
+    out.all(kPartyBuffs, party.buffs);
+    // As parsePartySave reads them.
+    const auto setBits = [&](std::size_t from, std::size_t count, std::int32_t first,
+                             std::span<const std::int32_t> set) {
+        std::ranges::fill(std::span(bytes).subspan(from, count), std::byte{0});
+        return std::ranges::all_of(set, [&](std::int32_t number) {
+            const auto bit = static_cast<std::size_t>(number - first);
+            if (number < first || bit >= count * 8) {
+                return false;
+            }
+            bytes[from + (bit / 8)] |= static_cast<std::byte>(0x80U >> (bit % 8));
+            return true;
+        });
+    };
+    if (!setBits(kQuestBits, kQuestBytes, 0, party.questBits) ||
+        !setBits(kAutonotes, kAutonoteBytes, 1, party.autonotes)) {
+        return makeError("a quest bit or an auto note party.bin has no place for", source);
+    }
+    for (std::size_t i = 0; i < party.characters.size(); ++i) {
+        const auto record =
+            std::span(bytes).subspan(kCharacters + (i * SavedCharacter::kSize), SavedCharacter::kSize);
+        if (auto written =
+                writeCharacter(party.characters.at(i), record, std::format("{}: character {}", source, i));
+            !written) {
+            return written.error();
+        }
+    }
+    for (std::size_t i = 0; i < kHirelings.size(); ++i) {
+        const std::size_t at = kHirelings.at(i);
+        const auto& hired = party.hirelings.at(i);
+        out.seek(at);
+        out.nextFlag(hired.has_value());
+        if (!hired) {
+            continue;
+        }
+        if (hired->name.size() >= kHirelingNameLength) {
+            return makeError(std::format("the hireling's name '{}' is too long", hired->name), source);
+        }
+        out.text(kHirelingNames.at(i), hired->name);
+        out.at(at + kHirelingPicture, hired->picture);
+        out.at(at + kHirelingFlags, hired->flags);
+        out.at(at + kHirelingProfession, hired->profession);
+        out.seek(at + kHirelingActed);
+        out.nextFlag(hired->acted);
+    }
+    return bytes;
 }
 
 std::vector<std::uint32_t> savedFollowers(std::span<const std::byte> bytes) {

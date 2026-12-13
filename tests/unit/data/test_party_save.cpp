@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -48,6 +49,8 @@ TEST_CASE("parsePartySave reads the party and its characters") {
     put<std::int32_t>(bytes, 0xF4, 5);
     put<std::uint8_t>(bytes, 0x8B, 10); // the last town: Silver Cove
     bytes[0x15B + 2] = std::byte{1};
+    put<std::uint8_t>(bytes, 0xFC, 2);         // days without rest, a byte
+    put<std::uint8_t>(bytes, 0xFD, 0x40);      // quest 1
     put<std::uint8_t>(bytes, 0xFD + 10, 0x30); // quests 82 and 83
     put<std::uint8_t>(bytes, 0xFD + 63, 0x01); // quest 511
     put<std::uint8_t>(bytes, 0x13D + 0, 0x20); // note 3 (measured: its bit 2)
@@ -87,7 +90,8 @@ TEST_CASE("parsePartySave reads the party and its characters") {
     const auto& party = parsed.value();
     CHECK(party.food == 7);
     CHECK(party.gold == 200);
-    CHECK(party.questBits == std::vector<std::int32_t>{82, 83, 511});
+    CHECK(party.daysWithoutRest == 2);
+    CHECK(party.questBits == std::vector<std::int32_t>{1, 82, 83, 511});
     CHECK(party.autonotes == std::vector<std::int32_t>{3, 54});
     CHECK(party.bankGold == 1000);
     CHECK(party.reputation == -400);
@@ -240,4 +244,77 @@ TEST_CASE("parsePartySave refuses a party.bin too short for four characters") {
     const auto parsed = parsePartySave(bytes, "party.bin");
     REQUIRE_FALSE(parsed.ok());
     CHECK(parsed.error().context == "party.bin");
+}
+
+TEST_CASE("writePartySave keeps what it does not know and writes what changed") {
+    std::vector<std::byte> base(mm6r::data::kPartySaveSize);
+    put<std::uint32_t>(base, 0x5B34, 0x00ABCDEF); // the first hireling's name, a pointer
+    putText(base, 0xFBFE, "Wilhelmina");
+    put<std::int32_t>(base, character(0) + 0x128, 7); // the Essence of Might drunk
+    base[0x5000] = std::byte{0x5A};                   // in a character, not read
+    base[0xF000] = std::byte{0xA5};                   // behind them, not read
+    auto parsed = parsePartySave(base, "party.bin");
+    REQUIRE(parsed.ok());
+    auto& party = parsed.value();
+    REQUIRE(party.hirelings[0].has_value());
+
+    party.gold = 321;
+    party.position = {100, -200, 300};
+    party.yaw = 512;
+    party.daysWithoutRest = 1000; // more than a byte
+    party.questBits = {1, 511};
+    party.autonotes = {3};
+    party.characters[1].name = "Serena";
+    party.hirelings[1] = mm6r::data::SavedHireling{
+        .name = "Tom", .picture = 12, .flags = 0x80, .profession = 4, .acted = true};
+    const auto written = mm6r::data::writePartySave(party, base, "party.bin");
+    REQUIRE(written.ok());
+    const auto& bytes = written.value();
+    CHECK(bytes[0x5000] == std::byte{0x5A});
+    CHECK(bytes[0xF000] == std::byte{0xA5});
+    CHECK(bytes[0x5B34] == std::byte{0xEF}); // the pointer as it was
+    CHECK(bytes[character(0) + 0x128] == std::byte{7});
+    // Where the party stands, and where the original saves it from.
+    CHECK(bytes[0x28] == std::byte{100});
+    CHECK(bytes[0x3C] == std::byte{100});
+    CHECK(bytes[0xFC] == std::byte{0xFF});
+
+    const auto again = parsePartySave(bytes, "party.bin");
+    REQUIRE(again.ok());
+    CHECK(again.value().gold == 321);
+    CHECK(again.value().position == party.position);
+    CHECK(again.value().questBits == party.questBits);
+    CHECK(again.value().autonotes == party.autonotes);
+    CHECK(again.value().characters[1].name == "Serena");
+    REQUIRE(again.value().hirelings[1].has_value());
+    CHECK(again.value().hirelings[1]->name == "Tom");
+    CHECK(again.value().hirelings[1]->acted);
+
+    party.hirelings[0].reset();
+    const auto left = mm6r::data::writePartySave(party, base, "party.bin");
+    REQUIRE(left.ok());
+    CHECK_FALSE(parsePartySave(left.value(), "party.bin").value().hirelings[0].has_value());
+}
+
+TEST_CASE("writePartySave refuses what party.bin cannot hold") {
+    const std::vector<std::byte> base(mm6r::data::kPartySaveSize);
+    const auto party = parsePartySave(base, "party.bin");
+    REQUIRE(party.ok());
+    const auto fails = [&base](const mm6r::data::SavedParty& with) {
+        return !mm6r::data::writePartySave(with, base, "party.bin").ok();
+    };
+    CHECK_FALSE(fails(party.value()));
+    CHECK_FALSE(mm6r::data::writePartySave(party.value(), std::span(base).first(100), "party.bin").ok());
+    auto quest = party.value();
+    quest.questBits = {512};
+    CHECK(fails(quest));
+    auto note = party.value();
+    note.autonotes = {0};
+    CHECK(fails(note));
+    auto named = party.value();
+    named.characters[0].name = "a name of 16 chr";
+    CHECK(fails(named));
+    auto items = party.value();
+    items.characters[0].items.pop_back();
+    CHECK(fails(items));
 }

@@ -42,8 +42,9 @@ struct SavedBuff {
     std::int64_t expires = 0; // GameClock ticks; 0 none
     std::uint16_t power = 0;
     std::uint16_t mastery = 0;
-    std::uint8_t caster = 0; // + 1; 0 none
-    std::uint8_t flags = 0;  // 1: given by a hireling, nothing spent on it
+    std::uint16_t picture = 0; // the original's on the screen; not ours
+    std::uint8_t caster = 0;   // + 1; 0 none
+    std::uint8_t flags = 0;    // 1: given by a hireling, nothing spent on it
 };
 inline constexpr std::size_t kSavedBuffs = 16;
 
@@ -121,6 +122,7 @@ struct SavedParty {
     // original, at 0x28, 0x34 and 0x98.
     std::array<std::int32_t, 3> position{};
     std::int32_t yaw = 0;
+    std::int32_t pitch = 0; // at 0x38 (read from the exe)
     std::uint64_t ticks = 0;
     std::int32_t food = 0;
     std::int32_t gold = 0;
@@ -146,7 +148,8 @@ struct SavedParty {
     // The town Town Portal takes the party to below Master, a MapStats row
     // (read from the exe: a byte at 0x8B).
     std::int32_t lastTown = 0;
-    // The days since the party last rested and healed (read from the exe: 0xFC).
+    // The days since the party last rested and healed (read from the exe: a
+    // byte at 0xFC, the quest bits right behind it).
     std::int32_t daysWithoutRest = 0;
     // The artifacts found, one byte each (read from the exe: 30 at 0x15B).
     std::array<std::uint8_t, 30> artifactsFound{};
@@ -178,6 +181,16 @@ struct SaveHeader {
 // Reads party.bin. `source` names it in errors.
 [[nodiscard]] core::Result<SavedParty> parsePartySave(std::span<const std::byte> bytes,
                                                       const std::string& source);
+
+// `party` as party.bin, over `base`: a party.bin whose bytes that no field
+// above reads are kept. Where the party stands is written to both its places
+// (read from the exe: 0x28 and, where the original last found it safe and
+// saves it from, 0x3C). The pointers to the hirelings' names are only set or
+// not: the original puts its own there as it loads. Fails on a base of
+// another size than the original's and on what its fields cannot hold.
+inline constexpr std::size_t kPartySaveSize = 64720;
+[[nodiscard]] core::Result<std::vector<std::byte>>
+writePartySave(const SavedParty& party, std::span<const std::byte> base, const std::string& source);
 
 // The people of NPCdata.txt with the party, by number, of npcdata.bin of a
 // save (read from the exe: 400 records of 0x3C bytes, the flag 0x80 at +8).
