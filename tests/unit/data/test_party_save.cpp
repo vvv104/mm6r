@@ -41,8 +41,12 @@ TEST_CASE("parsePartySave reads the party and its characters") {
     put<std::int32_t>(bytes, 0xE0, 200);
     put<std::int32_t>(bytes, 0xE4, 1000);
     put<std::int32_t>(bytes, 0xD8, -400);
-    put<std::int64_t>(bytes, 0x5C1C, 10321920); // the next pilgrimage
-    put<std::uint8_t>(bytes, 0x8B, 10);         // the last town: Silver Cove
+    put<std::int64_t>(bytes, 0x5C1C, 10321920);     // the next pilgrimage
+    put<std::int64_t>(bytes, 0x5BD4 + 8, 20643840); // the second town hall's bounty
+    put<std::uint8_t>(bytes, 0x155 + 1, 12);
+    put<std::uint8_t>(bytes, 0x158 + 1, 1);
+    put<std::int32_t>(bytes, 0xF4, 5);
+    put<std::uint8_t>(bytes, 0x8B, 10); // the last town: Silver Cove
     bytes[0x15B + 2] = std::byte{1};
     put<std::uint8_t>(bytes, 0xFD + 10, 0x30); // quests 82 and 83
     put<std::uint8_t>(bytes, 0xFD + 63, 0x01); // quest 511
@@ -88,6 +92,11 @@ TEST_CASE("parsePartySave reads the party and its characters") {
     CHECK(party.bankGold == 1000);
     CHECK(party.reputation == -400);
     CHECK(party.pilgrimage == 10321920);
+    CHECK(party.bounties.at(1).until == 20643840);
+    CHECK(party.bounties.at(1).kind == 12);
+    CHECK(party.bounties.at(1).killed);
+    CHECK_FALSE(party.bounties.at(0).killed);
+    CHECK(party.bountiesCollected == 5);
     CHECK(party.lastTown == 10);
     CHECK(party.artifactsFound[2] == 1);
     CHECK(party.artifactsFound[0] == 0);

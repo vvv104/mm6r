@@ -4,6 +4,7 @@
 #include "mm6r/data/numbered_text.h"
 #include "mm6r/rules/character.h"
 #include "mm6r/rules/classes.h"
+#include "mm6r/ui/text_pattern.h"
 
 #include <nlohmann/json.hpp>
 
@@ -245,7 +246,10 @@ Bindings characterBindings(const rules::CharacterRules& rules, const data::ItemT
                 if (colour != texts.awardColours.end()) {
                     v[std::format("awards.{}.color", awarded)] = colour->colour;
                 }
-                v[std::format("awards.{}", awarded++)] = std::string(text);
+                const auto count = texts.awardCounts.find(bit);
+                v[std::format("awards.{}", awarded++)] =
+                    count != texts.awardCounts.end() ? filledPattern(text, {std::to_string(count->second)})
+                                                     : std::string(text);
             }
         }
     }

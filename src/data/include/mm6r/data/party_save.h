@@ -133,6 +133,16 @@ struct SavedParty {
     // From when the shrines may be prayed at again (read from the exe:
     // 0x5C1C, GameClock ticks); 0 at first.
     std::int64_t pilgrimage = 0;
+    // The bounties of the three town halls (read from the exe: from when a
+    // new one at 0x5BD4, the kinds of monsters at 0x155, whether killed at
+    // 0x158), and how many were collected (0xF4).
+    struct Bounty {
+        std::int64_t until = 0;
+        std::uint8_t kind = 0;
+        bool killed = false;
+    };
+    std::array<Bounty, 3> bounties{};
+    std::int32_t bountiesCollected = 0;
     // The town Town Portal takes the party to below Master, a MapStats row
     // (read from the exe: a byte at 0x8B).
     std::int32_t lastTown = 0;

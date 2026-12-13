@@ -1908,6 +1908,7 @@ World::Blow World::blowAt(std::size_t index, std::size_t striker, const Strike& 
         // Slain, no experience given (read from the exe).
         monster.hitPoints = 0;
         blow.killed = true;
+        countBounty(monster.kind);
         act = {.state = MonsterState::Dying,
                .ticks = 0,
                .length = m_poseLength ? m_poseLength(monster.kind, data::MonsterPose::Dying) : 0,
@@ -1978,6 +1979,7 @@ World::Blow World::blowAt(std::size_t index, std::size_t striker, const Strike& 
     if (monster.hitPoints < 1) {
         monster.hitPoints = 0;
         blow.killed = true;
+        countBounty(monster.kind);
         blow.experience = kind->experience;
         act = {.state = MonsterState::Dying,
                .ticks = 0,
@@ -5795,13 +5797,50 @@ void World::talk(std::uint32_t event) {
     run(m_maps->talk(), static_cast<std::uint16_t>(event));
 }
 
+std::int64_t World::monthTicks() const noexcept {
+    return std::max(1, m_clock.pace().daysPerMonth) * static_cast<std::int64_t>(GameClock::kMinutesPerDay) *
+           static_cast<std::int64_t>(GameClock::kTicksPerMinute);
+}
+
+void World::countBounty(int kind) noexcept {
+    for (auto& bounty : m_party.bounties) {
+        bounty.killed = bounty.killed || (kind != 0 && bounty.kind == kind);
+    }
+}
+
+std::optional<World::BountyTalk> World::askBounty(const rules::BountyRules& rules) {
+    const auto* here = house();
+    if (here == nullptr || here->number < rules.firstHouse ||
+        here->number - rules.firstHouse >= m_party.bounties.size() || !m_spawn || m_spawn->kinds == nullptr) {
+        return std::nullopt;
+    }
+    const auto [answer, number] =
+        rules::askBounty(rules, m_party.bounties.at(here->number - rules.firstHouse),
+                         static_cast<std::int64_t>(m_clock.ticks()), monthTicks(),
+                         [this](std::size_t count) { return roll(count); });
+    BountyTalk talk{.answer = answer, .kind = m_spawn->kinds->byNumber(number), .gold = 0};
+    if (talk.kind != nullptr) {
+        talk.gold = talk.kind->level * rules.goldPerLevel;
+    }
+    if (answer == rules::BountyAnswer::Paid) {
+        ++m_party.bountiesCollected;
+        m_party.reputation += talk.kind != nullptr ? talk.kind->level : 0;
+        // The award as an event sets it (read from the exe), for each.
+        WorldEvents host(*this, m_maps->talk().strings, 0);
+        for (std::size_t i = 0; i < m_party.characters.size(); ++i) {
+            host.choosePlayer(static_cast<std::uint8_t>(i));
+            host.change(static_cast<std::uint8_t>(data::EvtVariable::Awards), WorldEvents::Change::Set,
+                        rules.award);
+        }
+    }
+    return talk;
+}
+
 bool World::askPilgrimage(const rules::PilgrimageRules& rules) {
     const auto now = static_cast<std::int64_t>(m_clock.ticks());
     if (m_party.pilgrimage < now) {
         // Till the first of the next month (read from the exe).
-        const std::int64_t month = std::max(1, m_clock.pace().daysPerMonth) *
-                                   static_cast<std::int64_t>(GameClock::kMinutesPerDay) *
-                                   static_cast<std::int64_t>(GameClock::kTicksPerMinute);
+        const auto month = monthTicks();
         m_party.pilgrimage = ((now / month) + 1) * month;
         for (const auto bit : rules.clears) {
             m_questBits.erase(bit);

@@ -61,9 +61,11 @@ struct HarmRules {
     std::vector<std::int32_t> manaSpecials;
     std::vector<std::int32_t> drainItems;
     std::int32_t specialsBelow = 0;
-    // A worn item of one of these specials makes the recovery pass
+    // A worn item of one of these specials, or one of `recoveryItems` (the
+    // user's choice, deviations I17), makes the recovery pass
     // `recoveryPercent` faster (read from the exe: of Recovery).
     std::vector<std::int32_t> recoverySpecials;
+    std::vector<std::int32_t> recoveryItems;
     int recoveryPercent = 0;
     // Standing in water, every `drowningSeconds` of game time each loses
     // `drowningPercent` % of its full hit points.

@@ -204,6 +204,8 @@ TEST_CASE("harm: a worn item of Recovery makes the recovery pass half as fast ag
     // On an item of any number, as the exe looks at the special only.
     CHECK(recoveryRate(rules, wearing(EquipmentSlot::Ring1, {.number = 140, .special = 17})) == 150);
     CHECK(recoveryRate(rules, Character{}) == 100);
+    // Pellinore by its description (the user's decision, deviations I17).
+    CHECK(recoveryRate(rules, wearing(EquipmentSlot::Armor, {.number = 407})) == 150);
     const auto broken =
         wearing(EquipmentSlot::Ring1, {.number = 1, .special = 17, .flags = mm6r::rules::kBroken});
     CHECK(recoveryRate(rules, broken) == 100);

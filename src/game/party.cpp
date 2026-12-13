@@ -15,6 +15,11 @@ core::Result<Party> importParty(const data::SavedParty& saved, const rules::Char
     party.reputation = saved.reputation;
     party.bribes = saved.bribes;
     party.pilgrimage = saved.pilgrimage;
+    for (std::size_t i = 0; i < party.bounties.size(); ++i) {
+        const auto& bounty = saved.bounties.at(i);
+        party.bounties.at(i) = {.until = bounty.until, .kind = bounty.kind, .killed = bounty.killed};
+    }
+    party.bountiesCollected = saved.bountiesCollected;
     party.lastTown = saved.lastTown;
     party.daysWithoutRest = saved.daysWithoutRest;
     party.artifactsFound = saved.artifactsFound;

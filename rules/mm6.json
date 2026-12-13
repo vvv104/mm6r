@@ -263,7 +263,7 @@
     "partyDeath": {"video": "losegame", "sound": 998, "days": 7, "hitPoints": 1, "losesGold": true, "angelGoldKept": [25, 50, 100], "map": "oute3.odm", "at": [-9728, -11319, 160], "yaw": 512},
     "items": {"minutes": 5, "specialsBelow": 135, "regeneration": {"specials": [37, 44, 50, 54], "items": [407]},
               "mana": {"specials": [38, 47, 55]}, "drain": {"items": [415]},
-              "recovery": {"specials": [17], "percent": 50}},
+              "recovery": {"specials": [17], "items": [407], "percent": 50}},
     "drowning": {"seconds": 30, "percent": 10},
     "resist": {"roll": 30, "halvings": 4, "physical": 6, "kinds": [[1, 4], [2, 0], [3, 2], [4, 1], [5, 3]]}
   },
@@ -514,6 +514,9 @@
                  "months": [["might", 144], ["intellect", 116], ["personality", 163], ["endurance", 75],
                             ["accuracy", 1], ["speed", 211], ["luck", 136], ["fire", 87], ["electricity", 71],
                             ["cold", 43], ["poison", 166], ["magic", 138]]},
+  "bounties": {"topic": 399, "firstHouse": 89, "kinds": 171,
+               "never": [[88, 90], [103, 105], [121, 126], [133, 135], [148, 150]], "goldPerLevel": 100,
+               "award": 81, "huntText": 368, "paidText": 369, "goneText": 370},
   "potions": {
     "effects": {
       "160": {"condition": "poison1"}, "161": {"spellPoints": 2}, "162": {"hitPoints": 2},

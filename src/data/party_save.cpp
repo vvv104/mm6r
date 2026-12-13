@@ -24,6 +24,10 @@ constexpr std::size_t kFood = 0xBC;
 constexpr std::size_t kReputation = 0xD8;
 constexpr std::size_t kBribes = 0xDC;
 constexpr std::size_t kPilgrimage = 0x5C1C;
+constexpr std::size_t kBountiesCollected = 0xF4;
+constexpr std::size_t kBountyKinds = 0x155;
+constexpr std::size_t kBountyKilled = 0x158;
+constexpr std::size_t kBountyUntil = 0x5BD4;
 constexpr std::size_t kLastTown = 0x8B;
 constexpr std::size_t kDaysWithoutRest = 0xFC;
 constexpr std::size_t kArtifactsFound = 0x15B;
@@ -240,7 +244,13 @@ Result<SavedParty> parsePartySave(std::span<const std::byte> bytes, const std::s
     party.bribes = in.at<std::int32_t>(kBribes);
     if (bytes.size() >= kPilgrimage + sizeof(std::int64_t)) {
         party.pilgrimage = in.at<std::int64_t>(kPilgrimage);
+        for (std::size_t i = 0; i < party.bounties.size(); ++i) {
+            party.bounties.at(i) = {.until = in.at<std::int64_t>(kBountyUntil + (i * sizeof(std::int64_t))),
+                                    .kind = in.at<std::uint8_t>(kBountyKinds + i),
+                                    .killed = in.at<std::uint8_t>(kBountyKilled + i) != 0};
+        }
     }
+    party.bountiesCollected = in.at<std::int32_t>(kBountiesCollected);
     party.lastTown = in.at<std::uint8_t>(kLastTown);
     party.daysWithoutRest = in.at<std::int32_t>(kDaysWithoutRest);
     for (std::size_t i = 0; i < party.artifactsFound.size(); ++i) {

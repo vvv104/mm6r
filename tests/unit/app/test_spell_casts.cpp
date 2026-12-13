@@ -373,6 +373,24 @@ struct InGameCheck {
         game->pick({.event = rules.pilgrimage.topic});
         return game->m_message;
     }
+    std::string asksBounty() {
+        // Through its door, the event of the map that enters it.
+        const auto script = game->m_maps->script(world().mapFile().substr(0, world().mapFile().find('.')));
+        REQUIRE(script.ok());
+        for (std::uint16_t event = 1; event < 2000 && world().house() == nullptr; ++event) {
+            for (const auto& step : script.value().events.event(event)) {
+                if (step.op == static_cast<std::uint8_t>(data::EvtOp::SpeakInHouse) && !step.args.empty() &&
+                    std::to_integer<std::uint32_t>(step.args[0]) == rules.bounties.firstHouse) {
+                    world().runEvent(event);
+                    break;
+                }
+            }
+        }
+        REQUIRE(world().house() != nullptr);
+        game->pick({.event = rules.bounties.topic});
+        world().leaveHouse();
+        return game->m_message;
+    }
     const rules::Buff& partyBuff(const char* name) {
         return world().roster().buffs.at(rules.characters.buffs.slot(name, true).value());
     }
@@ -459,6 +477,32 @@ TEST_CASE("game: hirelings' spells, special items and the Seer's shrines" *
     CHECK_FALSE(world.hasQuestBit(prayed));
     CHECK(next != wait);
     CHECK(next != go); // another month, another shrine
+
+    // A town hall's bounty: killed, it is paid once.
+    world.clock().setTicks(kMonth + (kMonth / 28 / 2)); // noon, when it is open
+    const auto hunt = outdoors.asksBounty();
+    auto& bounty = world.roster().bounties.at(0);
+    CHECK(bounty.kind != 0);
+    CHECK(hunt.find('%') == std::string::npos);
+    const auto target = outdoors.face(false, 500.0f);
+    REQUIRE(target.has_value());
+    bounty.kind = world.monsters()[*target].kind;
+    const std::vector<std::size_t> one{*target};
+    mm6r::game::World::Strike slay{.damage = [](const mm6r::rules::Random&, int, int) { return 30000; },
+                                   .rollsHit = false};
+    (void)world.strikeArea(one, 0, slay, r.combat, r.characters);
+    CHECK(bounty.killed);
+    const auto gold = world.roster().gold;
+    const auto reputation = world.roster().reputation;
+    const auto paid = outdoors.asksBounty();
+    CHECK(paid != hunt);
+    CHECK(world.roster().gold > gold);
+    CHECK(world.roster().reputation > reputation);
+    CHECK(world.roster().bountiesCollected == 1);
+    CHECK(outdoors.who(3).hasAward(static_cast<std::size_t>(r.bounties.award)));
+    const auto gone = outdoors.asksBounty();
+    CHECK(gone != paid);
+    CHECK(world.roster().bountiesCollected == 1);
 
     auto indoors = begin("d01.blv");
     indoors.ready(46, mm6r::rules::Mastery::Basic);

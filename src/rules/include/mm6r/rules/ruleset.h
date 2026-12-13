@@ -2,6 +2,7 @@
 
 #include "mm6r/core/result.h"
 #include "mm6r/rules/appraisal.h"
+#include "mm6r/rules/bounties.h"
 #include "mm6r/rules/casting.h"
 #include "mm6r/rules/chests.h"
 #include "mm6r/rules/classes.h"
@@ -63,6 +64,7 @@ struct Ruleset {
     PotionRules potions;
     UsedItemRules usedItems;
     PilgrimageRules pilgrimage;
+    BountyRules bounties;
     HarmRules harm;
     ChestRules chests;
     AppraisalRules appraisal;

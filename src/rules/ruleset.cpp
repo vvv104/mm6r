@@ -189,6 +189,11 @@ Result<Ruleset> loadRuleset(const std::filesystem::path& dir, std::string_view p
         return pilgrimage.error();
     }
     rules.pilgrimage = pilgrimage.value();
+    auto bounties = parseBounties(text.value(), source);
+    if (!bounties) {
+        return bounties.error();
+    }
+    rules.bounties = std::move(bounties).value();
     auto casting = parseCasting(text.value(), source, rules.characters);
     if (!casting) {
         return casting.error();

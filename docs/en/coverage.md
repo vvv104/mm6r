@@ -140,8 +140,7 @@ Chime, Flute, Harp, Tanir's Bell) and the spells of the wizard hirelings, as the
 
 The powers of a blow (the slayers, Carnage, Swiftness, the elemental extras, Force, the healing of
 Vampiric, Darkness and Mordred) and the defensive ones (the immunities to conditions, Shielding,
-Recovery, Thievery), of the special bonuses and of the artifacts. One question is open: Pellinore's
-recovery (deviations I17).
+Recovery, Thievery), of the special bonuses and of the artifacts.
 
 ### 3.8 Boss stat blocks (done)
 
@@ -229,7 +228,7 @@ repair, random generation, message scrolls, spellbooks, shop goods.
 | Elemental, vampiric and Force powers; the push of a blow | done | — | data + exe |
 | Slaying, Carnage, Swiftness powers | done | 08; deviations I15 | data + exe |
 | Condition immunities, Shielding, Recovery, Thievery | done | 08 | data + exe |
-| Artifacts with on-hit or defensive powers (Mordred, Thor, Conan, Merlin, Percival, Pellinore, Valeria, Pendragon, Hades, Ares, Artemis, Aegis) | done | 08; Pellinore's recovery is open (deviations I17) | data + exe |
+| Artifacts with on-hit or defensive powers (Mordred, Thor, Conan, Merlin, Percival, Pellinore, Valeria, Pendragon, Hades, Ares, Artemis, Aegis) | done | 08; Pellinore's recovery by its description (deviations I17) | data + exe |
 | Hera | differs | mm6r takes −50 Personality (exe); the `ITEMS.TXT` note says Intellect (decided: exe) | exe vs data |
 | Wands, spell scrolls, blasters | done | 08; deviations I13, I14 | exe |
 | Special items | done | 08 | exe |
@@ -246,6 +245,7 @@ items, the Temple of the Moon altars, the Tomb of VARN, the Hive's flushing.
 | Spell traps, ambushes, launched objects in 22 dungeons | done | 08; two spells as the exe, deviations W11, W12 | script |
 | Chest traps | done | 08; reach by the user's rule (deviations C9) | data + exe |
 | Monthly shrine reset, the Seer's text | done | 08 | exe |
+| Bounty Hunt of the town halls | done | 08 | exe |
 | Food on journeys | missing | already an open point in 08 | exe |
 
 ### 4.6 Map scripts
@@ -301,7 +301,7 @@ Kriegspire's Guardian and Curator, the Tomb of VARN codes, most secondary quests
 
 ## 5. Decisions needed
 
-- § Pellinore's recovery (deviations I17). What was decided is in `deviations.md`.
+None is open: what was decided is in `deviations.md`.
 
 Unknowns still to read in the exe (candidates for `open-questions.md`): the house-exit rules
 (restriction, denial text); how the party gets from the King's Library to Archibald; what runs

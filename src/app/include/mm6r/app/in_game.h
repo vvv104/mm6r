@@ -140,6 +140,7 @@ public:
     void setPotions(rules::PotionRules potions) { m_potions = std::move(potions); }
     void setUsedItems(rules::UsedItemRules items) { m_usedItems = std::move(items); }
     void setPilgrimage(const rules::PilgrimageRules& rules) { m_pilgrimage = rules; }
+    void setBounties(rules::BountyRules rules) { m_bounties = std::move(rules); }
     void setHarm(rules::HarmRules harm) {
         m_world.setHarmRules(harm);
         m_harm = std::move(harm);
@@ -657,6 +658,7 @@ private:
     rules::PotionRules m_potions;
     rules::UsedItemRules m_usedItems;
     rules::PilgrimageRules m_pilgrimage;
+    rules::BountyRules m_bounties;
     rules::MonsterBlowRules m_blowRules;
     std::uint64_t m_wornTicks = 0;
     std::uint64_t m_drownTicks = 0;
@@ -1128,6 +1130,8 @@ private:
     bool hirelingCasts(std::size_t place, const rules::HirelingAction::Spell& spell);
     // The Seer about the month's shrine.
     void askPilgrimage();
+    // A town hall about the month's bounty.
+    void askBounty();
     // What the hirelings add to every character (rules::partyBonuses).
     [[nodiscard]] rules::PartyBonuses partyBonuses() const;
     // The spells of `listed` on in `buffs`, with their time left, for a card.

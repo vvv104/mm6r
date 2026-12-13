@@ -909,6 +909,16 @@ public:
     // The Seer asked about the month's pilgrimage: in a new month the
     // shrines may be prayed at again. Whether one is still to be prayed at.
     bool askPilgrimage(const rules::PilgrimageRules& rules);
+    // The town hall the party is in asked for its bounty (rules::askBounty):
+    // the monster it speaks of, null with none, and its gold. One paid raises
+    // the reputation by the monster's level and gives everyone the award; the
+    // gold is the caller's to give. Nullopt in another house.
+    struct BountyTalk {
+        rules::BountyAnswer answer = rules::BountyAnswer::Gone;
+        const data::MonsterKind* kind = nullptr;
+        int gold = 0;
+    };
+    std::optional<BountyTalk> askBounty(const rules::BountyRules& rules);
     [[nodiscard]] std::int64_t gold() const noexcept { return m_party.gold; }
 
     // The party as people: its characters, gold and food (game/party.h).
@@ -1701,6 +1711,10 @@ private:
     Blow blowAt(std::size_t index, std::size_t striker, const Strike& strike,
                 const rules::CombatRules& combat, const rules::CharacterRules& characters,
                 Vec3 way = Vec3(0.0f));
+    // A monster of `kind` killed: the bounties on it may be collected.
+    void countBounty(int kind) noexcept;
+    // The ticks of a month of the calendar.
+    [[nodiscard]] std::int64_t monthTicks() const noexcept;
     // Shares `experience` among the characters who can take it (strikeMonster).
     void shareExperience(int experience, const rules::CombatRules& combat,
                          const rules::CharacterRules& characters);

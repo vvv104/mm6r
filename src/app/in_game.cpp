@@ -872,6 +872,7 @@ void InGame::setRules(const rules::Ruleset& rules) {
     setPotions(rules.potions);
     setUsedItems(rules.usedItems);
     setPilgrimage(rules.pilgrimage);
+    setBounties(rules.bounties);
     setHarm(rules.harm);
     setTreasureGold(rules.treasureGold);
     setChests(rules.chests);
@@ -1499,13 +1500,15 @@ void InGame::appraiseAll(bool repair) {
 }
 
 ui::CharacterTexts InGame::characterTexts() const {
-    return {.global = &m_maps->text(),
-            .classNames = m_maps->classNames(),
-            .strings = m_characterWindow ? &m_characterWindow->strings() : nullptr,
-            .awards = &m_maps->awards(),
-            .doll = m_paperDoll ? &*m_paperDoll : nullptr,
-            .ringView = m_ringView,
-            .awardColours = m_awardColours};
+    return {
+        .global = &m_maps->text(),
+        .classNames = m_maps->classNames(),
+        .strings = m_characterWindow ? &m_characterWindow->strings() : nullptr,
+        .awards = &m_maps->awards(),
+        .doll = m_paperDoll ? &*m_paperDoll : nullptr,
+        .ringView = m_ringView,
+        .awardColours = m_awardColours,
+        .awardCounts = {{static_cast<std::size_t>(m_bounties.award), m_world.roster().bountiesCollected}}};
 }
 
 bool InGame::useHeld(std::size_t character) {
@@ -6878,6 +6881,29 @@ void InGame::askPilgrimage() {
     m_messageSeconds = kTalkSeconds;
 }
 
+void InGame::askBounty() {
+    const auto bounty = m_world.askBounty(m_bounties);
+    if (!bounty) {
+        return;
+    }
+    using rules::BountyAnswer;
+    if (bounty->answer == BountyAnswer::Paid) {
+        findGold(bounty->gold); // the hirelings take their share (read from the exe)
+    }
+    const auto line = bounty->answer == BountyAnswer::Hunt   ? m_bounties.huntText
+                      : bounty->answer == BountyAnswer::Paid ? m_bounties.paidText
+                                                             : m_bounties.goneText;
+    const auto& talk = m_maps->talk().strings;
+    if (line >= talk.size()) {
+        return;
+    }
+    constexpr u32 kMonsterName = 0xFFFF9BFF; // read from the exe
+    const auto name =
+        bounty->kind != nullptr ? ui::coloured(bounty->kind->name, kMonsterName) : std::string();
+    m_message = ui::filledPattern(talk[line], {name, std::to_string(bounty->gold)});
+    m_messageSeconds = kTalkSeconds;
+}
+
 void InGame::hire(Choice::Hire step) {
     const auto say = [this](std::string words) {
         m_message = std::move(words);
@@ -7448,6 +7474,8 @@ void InGame::pick(const Choice& choice) {
         choosePerson(choice.person);
     } else if (choice.event == m_pilgrimage.topic && choice.event != 0) {
         askPilgrimage();
+    } else if (choice.event == m_bounties.topic && choice.event != 0) {
+        askBounty();
     } else {
         m_world.talk(choice.event);
     }

@@ -5,6 +5,7 @@
 #include "mm6r/ui/strings.h"
 
 #include <array>
+#include <map>
 #include <optional>
 #include <span>
 #include <string>
@@ -42,6 +43,7 @@ struct CharacterTexts {
     const PaperDoll* doll = nullptr;            // how the doll is drawn
     bool ringView = false;                      // the doll shows the rings
     std::span<const AwardColour> awardColours;  // the colours of the awards' lines
+    std::map<std::size_t, int> awardCounts{};   // the numbers in their texts, by their bits
 };
 
 // The bindings of the character window (06, 08) for `character` in `year`:

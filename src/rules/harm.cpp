@@ -129,6 +129,7 @@ Result<HarmRules> parseHarmRules(std::string_view json, std::string_view source)
     list("/items/drain/items", out.drainItems);
     integer("/items/specialsBelow", out.specialsBelow);
     list("/items/recovery/specials", out.recoverySpecials);
+    list("/items/recovery/items", out.recoveryItems);
     integer("/items/recovery/percent", out.recoveryPercent);
     integer("/drowning/seconds", out.drowningSeconds);
     integer("/drowning/percent", out.drowningPercent);
@@ -277,7 +278,8 @@ int recoveryRate(const HarmRules& rules, const Character& character) noexcept {
     for (std::size_t slot = 0; slot < kEquipmentSlots; ++slot) {
         const auto* item = character.equipped(static_cast<EquipmentSlot>(slot));
         if (item != nullptr && (item->flags & kBroken) == 0 &&
-            contains(rules.recoverySpecials, item->special)) {
+            (contains(rules.recoverySpecials, item->special) ||
+             contains(rules.recoveryItems, item->number))) {
             return kWhole + rules.recoveryPercent;
         }
     }
