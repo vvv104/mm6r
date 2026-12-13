@@ -373,6 +373,18 @@ struct InGameCheck {
         game->pick({.event = rules.pilgrimage.topic});
         return game->m_message;
     }
+    // The first character's skill at Basic raised with `points`: its level
+    // and the points left.
+    std::pair<int, int> raises(std::size_t skill, int points) {
+        auto& character = who(0);
+        auto& known = character.skills.at(skill);
+        known = {.level = std::max(known.level, 1), .mastery = rules::Mastery::Basic};
+        character.skillPoints = points;
+        game->m_character = 0;
+        game->raiseSkill(skill);
+        return {known.level, character.skillPoints};
+    }
+    const std::string& said() const { return game->m_message; }
     std::string asksBounty() {
         // Through its door, the event of the map that enters it.
         const auto script = game->m_maps->script(world().mapFile().substr(0, world().mapFile().find('.')));
@@ -449,6 +461,12 @@ TEST_CASE("game: hirelings' spells, special items and the Seer's shrines" *
     // Not done for the day until a town is picked.
     CHECK_FALSE(outdoors.asks(41));
     CHECK(outdoors.portalOpen());
+
+    // A click on a skill raises it for its points.
+    const auto sword = static_cast<std::size_t>(r.characters.skillIndex("sword"));
+    CHECK(outdoors.raises(sword, 2) == std::pair{2, 0});
+    CHECK(outdoors.raises(sword, 2) == std::pair{2, 2}); // three are wanted
+    CHECK_FALSE(outdoors.said().empty());
 
     // The Horseshoe is gone, a bell stays, and what nothing is done with too.
     const auto points = outdoors.who(0).skillPoints;

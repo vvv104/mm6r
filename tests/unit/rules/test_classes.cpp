@@ -24,6 +24,7 @@ using mm6r::rules::Statistics;
 namespace {
 
 constexpr const char* kRules = R"({
+  "maxSkillLevel": 60,
   "skills": [{"key": "staff", "originalIndex": 1}, {"key": "fire", "originalIndex": 2},
              {"key": "meditation", "originalIndex": 3,
               "classPoints": {"to": "spellPoints", "byMastery": [1, 2, 3]}},
@@ -79,6 +80,7 @@ TEST_CASE("parseCharacterRules reads skills, classes and the effects of statisti
     const auto parsed = parseCharacterRules(kRules, "test.json");
     REQUIRE(parsed.ok());
     const auto& rules = parsed.value();
+    CHECK(rules.maxSkillLevel == 60);
     REQUIRE(rules.skills.size() == 4);
     CHECK(rules.skills[0].classPoints.target == ClassPointsBonus::Target::None);
     CHECK(rules.skills[2].classPoints.target == ClassPointsBonus::Target::SpellPoints);
@@ -156,6 +158,7 @@ TEST_CASE("parseCharacterRules names what is wrong") {
     CHECK(contextOf(with(R"("originalIndex": 2)", R"("originalIndex": 0)")) ==
           "a.json: skills[1].originalIndex");
     CHECK(contextOf(with(R"({"key": "fire")", R"({"key": "staff")")) == "a.json: skills[1].key");
+    CHECK(contextOf(with(R"("maxSkillLevel": 60)", R"("maxSkillLevel": 0)")) == "a.json: maxSkillLevel");
     CHECK(contextOf(with(R"("veteran", )", "")) == "a.json: classes[0].tiers");
     CHECK(contextOf(with("[4, 6, 8]", "[4, 6]")) == "a.json: classes[0].hitPoints.perLevel");
     CHECK(contextOf(with(R"(["intellect", "personality"])", R"(["wisdom"])")) ==

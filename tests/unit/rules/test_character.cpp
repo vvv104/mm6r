@@ -100,6 +100,34 @@ int recovery(const CharacterRules& rules, const Character& c) {
 
 } // namespace
 
+TEST_CASE("raiseSkill: a level costs as many skill points as it is, to 60, read from the exe") {
+    const auto rules =
+        mm6r::rules::loadCharacterRules(std::filesystem::path(MM6R_RULES_DIR) / "mm6.json").value();
+    using mm6r::rules::raiseSkill;
+    using mm6r::rules::SkillRaise;
+    const auto sword = static_cast<std::size_t>(rules.skillIndex("sword"));
+    mm6r::rules::Character c;
+    c.skills.resize(rules.skills.size());
+    c.skillPoints = 6;
+    CHECK(raiseSkill(c, rules, sword) == SkillRaise::NotKnown);
+    CHECK(raiseSkill(c, rules, rules.skills.size()) == SkillRaise::NotKnown);
+    c.skills[sword] = {.level = 1, .mastery = mm6r::rules::Mastery::Basic};
+    CHECK(mm6r::rules::skillRaiseCost(c, sword) == 2);
+    CHECK(raiseSkill(c, rules, sword) == SkillRaise::Can);
+    CHECK(c.skills[sword].level == 2);
+    CHECK(c.skillPoints == 4);
+    CHECK(raiseSkill(c, rules, sword) == SkillRaise::Can);
+    CHECK(c.skillPoints == 1);
+    CHECK(raiseSkill(c, rules, sword) == SkillRaise::NoPoints);
+    CHECK(c.skills[sword].level == 3);
+    c.skills[sword].level = 59;
+    c.skillPoints = 200;
+    CHECK(raiseSkill(c, rules, sword) == SkillRaise::Can);
+    CHECK(raiseSkill(c, rules, sword) == SkillRaise::Most);
+    CHECK(c.skills[sword].level == 60);
+    CHECK(c.skillPoints == 140);
+}
+
 TEST_CASE("collectEffects: attack, damage and armor class of what is held and worn") {
     const auto rules = mm6Rules();
     const auto items = testItems();

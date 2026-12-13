@@ -622,6 +622,11 @@ private:
     // What the button of an open window under the pointer does, with the key
     // bound to it: "Inventory (I)"; empty if none.
     [[nodiscard]] std::string windowTip() const;
+    // The skill of a command of the skills page ("info.skill.weapons.0"), by
+    // its index of the rules.
+    [[nodiscard]] std::optional<std::size_t> skillOfCommand(std::string_view command) const;
+    // A click on it: a level for its skill points, or why not (the exe's).
+    void raiseSkill(std::size_t skill);
     // `m_tip` below right of the pointer, over everything.
     void drawTip(IVec2 viewport);
     std::string m_inspectedNote; // a character who cannot act: that they cannot

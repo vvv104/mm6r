@@ -44,6 +44,7 @@ struct CharacterTexts {
     bool ringView = false;                      // the doll shows the rings
     std::span<const AwardColour> awardColours;  // the colours of the awards' lines
     std::map<std::size_t, int> awardCounts{};   // the numbers in their texts, by their bits
+    std::string pointedSkill{};                 // "weapons.0": the one under the pointer
 };
 
 // The bindings of the character window (06, 08) for `character` in `year`:

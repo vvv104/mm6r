@@ -339,6 +339,20 @@ struct BlasterShot {
 // Whether `character` has the skill to wear `item` (read from the exe): an
 // item whose skill group names a skill of `rules` needs it; others (Club,
 // Misc) need none.
+// Raising a skill (an index of CharacterRules::skills) by a level with skill
+// points, as many as the new level (read from the exe).
+enum class SkillRaise : std::uint8_t {
+    Can,
+    Most,     // as high as it goes
+    NoPoints, // too few
+    NotKnown,
+};
+[[nodiscard]] int skillRaiseCost(const Character& character, std::size_t skill);
+[[nodiscard]] SkillRaise canRaiseSkill(const Character& character, const CharacterRules& rules,
+                                       std::size_t skill);
+// Raises it and takes the points if it can.
+SkillRaise raiseSkill(Character& character, const CharacterRules& rules, std::size_t skill);
+
 [[nodiscard]] bool hasSkillFor(const Character& character, const CharacterRules& rules,
                                const data::Item& item);
 

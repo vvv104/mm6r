@@ -197,6 +197,7 @@ struct BuffRules {
 
 struct CharacterRules {
     std::vector<SkillDef> skills;       // by originalIndex
+    int maxSkillLevel = 0;              // skill points raise a skill no higher
     std::vector<ClassLineDef> classes;  // in the order of the exe
     std::vector<StatisticStep> effects; // by `from`, highest first, the last from 0
     std::vector<ConditionDef> conditions;

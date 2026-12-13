@@ -4,6 +4,7 @@
 #include "mm6r/rules/character.h"
 #include "mm6r/rules/classes.h"
 #include "mm6r/ui/character_model.h"
+#include "mm6r/ui/coloured_text.h"
 #include "mm6r/ui/layout.h"
 #include "mm6r/ui/strings.h"
 
@@ -78,6 +79,23 @@ TEST_CASE("characterBindings gives the texts and numbers of the character window
     CHECK(get("shoot") == "+1");
     CHECK(get("shootDamage") == "N/A");
     CHECK(get("skills.weapons.0.skill") == std::to_string(rules.skillIndex("sword")));
+    // The colours of a skill and of the points, read from the exe.
+    auto raising = c;
+    auto& raised = raising.skills.at(static_cast<std::size_t>(rules.skillIndex("sword")));
+    const auto shown = [&](const char* path, const char* pointed) {
+        auto with = texts;
+        with.pointedSkill = pointed;
+        return characterBindings(rules, items, raising, 1165, with, 25)(path).value_or("<none>");
+    };
+    raising.skillPoints = raised.level;
+    CHECK(shown("skills.weapons.0.state", "").empty());
+    CHECK(shown("skills.weapons.0.state", "weapons.0") == "pointed");
+    raising.skillPoints = raised.level + 1;
+    CHECK(shown("skills.weapons.0.state", "") == "raise");
+    CHECK(shown("skills.weapons.0.state", "weapons.0") == "pointedRaise");
+    CHECK(shown("skillPoints", "") == mm6r::ui::coloured(std::to_string(raised.level + 1), 0x00FF00FF));
+    raising.skillPoints = 0;
+    CHECK(shown("skillPoints", "") == "0");
     CHECK_FALSE(bind("nothing").has_value());
     CHECK(get("doll.count") == "0"); // no doll given
 

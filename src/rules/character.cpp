@@ -634,6 +634,29 @@ bool canLearn(const Character& character, const CharacterRules& rules, std::stri
     return at >= character.skills.size() || character.skills[at].mastery == Mastery::None;
 }
 
+int skillRaiseCost(const Character& character, std::size_t skill) {
+    return skill < character.skills.size() ? character.skills[skill].level + 1 : 0;
+}
+
+SkillRaise canRaiseSkill(const Character& character, const CharacterRules& rules, std::size_t skill) {
+    if (skill >= character.skills.size() || character.skills[skill].mastery == Mastery::None) {
+        return SkillRaise::NotKnown;
+    }
+    if (character.skills[skill].level >= rules.maxSkillLevel) {
+        return SkillRaise::Most;
+    }
+    return character.skillPoints < skillRaiseCost(character, skill) ? SkillRaise::NoPoints : SkillRaise::Can;
+}
+
+SkillRaise raiseSkill(Character& character, const CharacterRules& rules, std::size_t skill) {
+    const auto can = canRaiseSkill(character, rules, skill);
+    if (can == SkillRaise::Can) {
+        character.skillPoints -= skillRaiseCost(character, skill);
+        ++character.skills[skill].level;
+    }
+    return can;
+}
+
 bool hasSkillFor(const Character& character, const CharacterRules& rules, const data::Item& item) {
     const auto* skill = skillOf(rules, item);
     if (skill == nullptr) {

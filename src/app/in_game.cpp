@@ -97,6 +97,11 @@ constexpr std::size_t kExitText = 79;
 constexpr std::size_t kSetQuickText = 483;
 constexpr std::size_t kSelectQuickText = 484;
 constexpr std::size_t kRemoveQuickText = 584;
+constexpr std::size_t kRaiseSkillText = 468;    // the points a click on a skill spends
+constexpr std::size_t kRaiseLacksText = 469;    // the points it lacks
+constexpr std::size_t kSkillMasteredText = 487; // as high as it goes
+constexpr std::size_t kNoSkillPointsText = 488;
+constexpr std::string_view kSkillCommand = "info.skill.";
 constexpr std::size_t kCancelText = 34; // "Exit" (the user's choice over 80, "Exit Building")
 // GLOBAL.TXT: a journey ("%d days to %s"), and a stable or boat with none today.
 constexpr std::size_t kJourneyText = 404;
@@ -1282,6 +1287,44 @@ std::optional<std::size_t> InGame::portraitAt() const {
     return static_cast<std::size_t>(button->node->command.back() - '0');
 }
 
+std::optional<std::size_t> InGame::skillOfCommand(std::string_view command) const {
+    const auto& characters = m_world.roster().characters;
+    if (!command.starts_with(kSkillCommand) || m_character >= characters.size()) {
+        return std::nullopt;
+    }
+    constexpr int kLowPercent = 25; // of no matter here
+    const auto bindings =
+        ui::characterBindings(m_characterRules, m_maps->items(), characters[m_character],
+                              m_world.clock().date().year, characterTexts(), kLowPercent, partyBonuses());
+    const auto text = bindings(std::format("skills.{}.skill", command.substr(kSkillCommand.size())));
+    std::size_t index = 0;
+    if (!text || text->empty() ||
+        std::from_chars(text->data(), text->data() + text->size(), index).ec != std::errc{}) {
+        return std::nullopt;
+    }
+    return index;
+}
+
+void InGame::raiseSkill(std::size_t skill) {
+    using rules::SkillRaise;
+    switch (rules::raiseSkill(m_world.roster().characters.at(m_character), m_characterRules, skill)) {
+    case SkillRaise::Can:
+        react(m_character, rules::reactionNamed(m_portraits, "skillRaised"));
+        playSound(rules::namedSound(m_soundRules, "quest"));
+        break;
+    case SkillRaise::Most:
+        m_message = std::string(m_maps->text().at(kSkillMasteredText));
+        m_messageSeconds = kMessageSeconds;
+        break;
+    case SkillRaise::NoPoints:
+        m_message = std::string(m_maps->text().at(kNoSkillPointsText));
+        m_messageSeconds = kMessageSeconds;
+        break;
+    case SkillRaise::NotKnown:
+        break;
+    }
+}
+
 std::string InGame::windowTip() const {
     if (!m_characterWindow) {
         return {};
@@ -1298,6 +1341,22 @@ std::string InGame::windowTip() const {
         command = m_characterWindow->commandAt(m_pointer);
         if (command == "bag.pack") {
             return strings.get("character.pack");
+        }
+        if (const auto skill = command ? skillOfCommand(*command) : std::nullopt) {
+            // What a click on it does (the exe's).
+            const auto& character = m_world.roster().characters.at(m_character);
+            const int cost = rules::skillRaiseCost(character, *skill);
+            switch (rules::canRaiseSkill(character, m_characterRules, *skill)) {
+            case rules::SkillRaise::Can:
+                return ui::filledPattern(text.at(kRaiseSkillText), {std::to_string(cost)});
+            case rules::SkillRaise::NoPoints:
+                return ui::filledPattern(text.at(kRaiseLacksText),
+                                         {std::to_string(cost - character.skillPoints)});
+            case rules::SkillRaise::Most:
+                return std::string(text.at(kSkillMasteredText));
+            case rules::SkillRaise::NotKnown:
+                return {};
+            }
         }
         if (command == "bag.identify" || command == "bag.repair") {
             return strings.get(command == "bag.identify" ? "character.identifyAll" : "character.repairAll");
@@ -4036,6 +4095,8 @@ bool InGame::handleCharacterWindow(const platform::Event& event) {
                 giveAll(static_cast<std::size_t>(command->back() - '1'));
             } else if (*command == "bag.identify" || *command == "bag.repair") {
                 appraiseAll(*command == "bag.repair");
+            } else if (const auto skill = skillOfCommand(*command)) {
+                raiseSkill(*skill);
             } else {
                 m_characterWindow->command(*command);
             }
@@ -8980,7 +9041,11 @@ void InGame::draw(IVec2 viewport, IVec2 origin) {
         drawSparks(viewport);
     }
     if (m_characterOpen && m_characterWindow) {
-        const auto texts = characterTexts();
+        auto texts = characterTexts();
+        if (const auto pointed = m_characterWindow->commandAt(m_pointer);
+            pointed && pointed->starts_with(kSkillCommand)) {
+            texts.pointedSkill = pointed->substr(kSkillCommand.size());
+        }
         constexpr int kLowPercent = 25; // below it a value shows red (open-questions.md)
         const auto& character = m_world.roster().characters.at(m_character);
         auto bindings =

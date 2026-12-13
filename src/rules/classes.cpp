@@ -745,6 +745,11 @@ Result<CharacterRules> parseCharacterRules(std::string_view json, std::string_vi
         return skills.error();
     }
     rules.skills = std::move(skills).value();
+    const auto most = root.find("maxSkillLevel");
+    if (most == root.end() || !most->is_number_integer() || most->get<int>() < 1) {
+        return makeError("a whole number from 1 is required", std::format("{}: maxSkillLevel", source));
+    }
+    rules.maxSkillLevel = most->get<int>();
     const auto classes = root.find("classes");
     if (classes == root.end() || !classes->is_array()) {
         return makeError("an array is required", std::format("{}: classes", source));

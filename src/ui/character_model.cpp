@@ -4,6 +4,7 @@
 #include "mm6r/data/numbered_text.h"
 #include "mm6r/rules/character.h"
 #include "mm6r/rules/classes.h"
+#include "mm6r/ui/coloured_text.h"
 #include "mm6r/ui/text_pattern.h"
 
 #include <nlohmann/json.hpp>
@@ -69,28 +70,13 @@ void putPair(std::map<std::string, std::string, std::less<>>& values, const std:
     values[name + ".state"] = state(now, base, lowPercent);
 }
 
-// The skill (by index of rules.skills) of the weapon in the main hand, if any.
-std::optional<std::size_t> skillInHand(const rules::CharacterRules& rules, const data::ItemTable& items,
-                                       const rules::Character& character) {
-    const auto* worn = character.equipped(rules::EquipmentSlot::MainHand);
-    const auto* kind = worn != nullptr ? items.find(worn->number) : nullptr;
-    if (kind == nullptr) {
-        return std::nullopt;
-    }
-    std::string key;
-    for (const char c : kind->skillGroup) {
-        key += (c >= 'A' && c <= 'Z') ? static_cast<char>(c - 'A' + 'a') : c;
-    }
-    const auto index = rules.skillIndex(key);
-    return index < 0 ? std::nullopt : std::optional<std::size_t>(static_cast<std::size_t>(index));
-}
-
 // skills.<weapons|armor|magic|misc>: count, none, and for each skill known
-// .<i>.name, .mastery (Expert or Master, else empty), .level, .state (used
-// for the skill of the weapon in hand), .skill (its index of rules.skills).
+// .<i>.name, .mastery (Expert or Master, else empty), .level, .state (raise
+// when its points are there, pointed under the pointer, pointedRaise both;
+// the exe's), .skill (its index of rules.skills).
 template <typename Global>
 void putSkills(std::map<std::string, std::string, std::less<>>& v, const rules::CharacterRules& rules,
-               const data::ItemTable& items, const rules::Character& character, const Global& global) {
+               const rules::Character& character, std::string_view pointed, const Global& global) {
     using Category = rules::SkillDef::Category;
     constexpr std::array<std::pair<Category, std::string_view>, 4> kCategories = {{
         {Category::Weapon, "weapons"},
@@ -100,7 +86,6 @@ void putSkills(std::map<std::string, std::string, std::less<>>& v, const rules::
     }};
     constexpr int kExpert = 433;
     constexpr int kMaster = 432;
-    const auto inHand = skillInHand(rules, items, character);
     for (const auto& [category, name] : kCategories) {
         std::size_t count = 0;
         for (std::size_t s = 0; s < rules.skills.size() && s < character.skills.size(); ++s) {
@@ -118,7 +103,9 @@ void putSkills(std::map<std::string, std::string, std::less<>>& v, const rules::
             }
             v[at + ".mastery"] = mastery;
             v[at + ".level"] = std::format("{}", known.level);
-            v[at + ".state"] = inHand == s ? "used" : "";
+            const bool raise = rules::canRaiseSkill(character, rules, s) == rules::SkillRaise::Can;
+            const bool here = pointed == std::format("{}.{}", name, count);
+            v[at + ".state"] = here ? (raise ? "pointedRaise" : "pointed") : (raise ? "raise" : "");
             v[at + ".skill"] = std::format("{}", s);
             ++count;
         }
@@ -177,7 +164,10 @@ Bindings characterBindings(const rules::CharacterRules& rules, const data::ItemT
     v["name"] = character.name;
     v["class"] = className;
     v["title"] = fill(global(kTitle), {character.name, className});
-    v["skillPoints"] = std::format("{}", character.skillPoints);
+    // Green while there are any (read from the exe).
+    constexpr u32 kPointsLeft = 0x00FF00FF;
+    const auto points = std::format("{}", character.skillPoints);
+    v["skillPoints"] = character.skillPoints > 0 ? coloured(points, kPointsLeft) : points;
     v["experience"] = std::format("{}", character.experience);
     for (std::size_t s = 0; s < rules::kStatistics; ++s) {
         putPair(v, std::format("stat.{}", kStatisticKeys[s]), effects.statistics[s],
@@ -208,7 +198,7 @@ Bindings characterBindings(const rules::CharacterRules& rules, const data::ItemT
     } else if (texts.strings != nullptr) {
         v["shootDamage"] = texts.strings->get("character.notAvailable");
     }
-    putSkills(v, rules, items, character, global);
+    putSkills(v, rules, character, texts.pointedSkill, global);
     int listed = 0;
     for (std::size_t cell = 0; cell < character.inventory.size(); ++cell) {
         const auto index = character.inventory[cell];
