@@ -3660,6 +3660,12 @@ struct WanderingWorld {
     }
 };
 
+// The monsters keep to their places: where one wanders is by the rolls, and
+// those of std::uniform_int_distribution differ between the standard libraries.
+void standsStill(mm6r::rules::MonsterActRules& rules) {
+    rules.wanderRadius = {};
+}
+
 Vec3 placeOf(const mm6r::data::DlvMonster& monster) {
     return {static_cast<float>(monster.position[0]), static_cast<float>(monster.position[1]),
             static_cast<float>(monster.position[2])};
@@ -5088,7 +5094,7 @@ TEST_CASE("World lets a spell's missile that lays a spell go without a sound but
 
 TEST_CASE("World shatters Ice Blast where it strikes into seven pieces round it, level, as the exe") {
     const auto& rules = mm6Ruleset();
-    WanderingWorld w({2000, 0, 0}, 0);
+    WanderingWorld w({2000, 0, 0}, 0, standsStill);
     w.world.placeParty({.position = {0.0f, 0.0f, 0.0f}});
     REQUIRE(w.world.castMissile(3090, 0, Vec3(1.0f, 0.0f, 0.0f), 0.5f,
                                 {.attack = 0,
@@ -5136,7 +5142,7 @@ TEST_CASE("World shatters Ice Blast where it strikes into seven pieces round it,
 
 TEST_CASE("World lets the party cast a missile that bursts on the monster it meets (Fireball)") {
     const auto& rules = mm6Ruleset();
-    WanderingWorld w({2000, 0, 0}, 0);
+    WanderingWorld w({2000, 0, 0}, 0, standsStill);
     w.world.placeParty({.position = {0.0f, 0.0f, 0.0f}});
     const auto cast = [&w, &rules](bool meets) {
         return w.world.castMissile(520, 0, Vec3(0.0f, 1.0f, 0.0f), 0.5f,
