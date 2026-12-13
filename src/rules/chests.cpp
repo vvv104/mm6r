@@ -253,6 +253,7 @@ void chargeWand(const ChestRules& rules, CharacterItem& item, const ChestRandom&
     if (item.number >= rules.firstWand && item.number <= rules.lastWand && item.charges == 0) {
         const auto span = static_cast<std::size_t>(rules.wandCharges[1] - rules.wandCharges[0]) + 1;
         item.charges = rules.wandCharges[0] + static_cast<int>(random(span));
+        item.maxCharges = static_cast<std::uint8_t>(std::clamp(item.charges, 0, 0xFF));
     }
 }
 

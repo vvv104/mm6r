@@ -1,12 +1,18 @@
+#include "mm6r/data/lod_archive.h"
 #include "mm6r/data/party_save.h"
 #include "mm6r/game/party.h"
 #include "mm6r/rules/classes.h"
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <array>
+#include <cstddef>
 #include <filesystem>
 #include <ostream>
+#include <vector>
+
+#include "support/data_path.h"
 
 TEST_CASE("importParty takes the characters, gold and food of a save") {
     const auto rules =
@@ -30,4 +36,85 @@ TEST_CASE("importParty takes the characters, gold and food of a save") {
     CHECK(rules.classes[party.value().characters[3].classLine].key == "paladin");
     saved.characters[1].classIndex = 40;
     CHECK_FALSE(mm6r::game::importParty(saved, rules).ok());
+}
+
+TEST_CASE("exportParty writes what importParty read, and what changed since") {
+    const auto rules =
+        mm6r::rules::loadCharacterRules(std::filesystem::path(MM6R_RULES_DIR) / "mm6.json").value();
+    mm6r::data::SavedParty before;
+    before.ticks = 4321; // the world's: kept
+    for (auto& character : before.characters) {
+        character.name = "Ann";
+        character.levelBase = 1;
+    }
+    auto party = mm6r::game::importParty(before, rules).value();
+    party.gold = 5'000'000'000; // more than a save holds
+    party.food = 9;
+    party.buffs[2] = {.expires = 1000, .power = 3, .mastery = 2, .caster = 1, .free = true};
+    party.hirelings[1] =
+        mm6r::game::Hireling{.name = "Tom", .picture = 12, .profession = 4, .npc = 0, .acted = true};
+    auto& ann = party.characters[0];
+    ann.classLine = 1;
+    ann.tier = 2;
+    ann.statistics[static_cast<std::size_t>(mm6r::rules::Statistic::Accuracy)] = 17;
+    ann.skills[3] = {.level = 5, .mastery = mm6r::rules::Mastery::Master};
+    ann.items = {{.number = 140, .charges = 11, .flags = 1, .maxCharges = 20}, {.number = 64}};
+    ann.equipment[1] = 2;
+    ann.inventory[0] = 1;
+
+    const auto saved = mm6r::game::exportParty(party, rules, before);
+    REQUIRE(saved.ok());
+    CHECK(saved.value().ticks == 4321);
+    CHECK(saved.value().gold == 2'147'483'647);
+    CHECK(saved.value().characters[0].classIndex == 5);
+    CHECK(saved.value().characters[0].skills[3] == 0x85);
+    CHECK(saved.value().characters[0].items.size() == mm6r::data::SavedCharacter::kItems);
+    CHECK(saved.value().characters[0].items[0].maxCharges == 20);
+    CHECK(saved.value().characters[0].items[1].bodyLocation == 2); // worn in slot 1
+    REQUIRE(saved.value().hirelings[1].has_value());
+    CHECK(saved.value().hirelings[1]->flags == 0x80);
+
+    const auto again = mm6r::game::importParty(saved.value(), rules);
+    REQUIRE(again.ok());
+    CHECK(again.value().food == 9);
+    CHECK(again.value().buffs[2].power == 3);
+    CHECK(again.value().buffs[2].free);
+    CHECK(again.value().hirelings[1]->name == "Tom");
+    CHECK(again.value().characters[0].statistics == ann.statistics);
+    CHECK(again.value().characters[0].tier == 2);
+
+    ann.items.resize(mm6r::data::SavedCharacter::kItems + 1);
+    CHECK_FALSE(mm6r::game::exportParty(party, rules, before).ok());
+}
+
+TEST_CASE("saves: every party of the original's saves goes into the game and back unchanged" *
+          doctest::skip(!mm6r::test::hasSaves())) {
+    const auto rules =
+        mm6r::rules::loadCharacterRules(std::filesystem::path(MM6R_RULES_DIR) / "mm6.json").value();
+    int saves = 0;
+    for (const auto& file : std::filesystem::directory_iterator(*mm6r::test::savesPath())) {
+        if (file.path().extension() != ".mm6") {
+            continue;
+        }
+        const auto name = file.path().filename().string();
+        CAPTURE(name);
+        const auto save = mm6r::data::LodArchive::open(file.path());
+        REQUIRE(save.ok());
+        const auto bytes = save.value().data("party.bin");
+        REQUIRE(bytes.ok());
+        const auto before = mm6r::data::parsePartySave(bytes.value(), name);
+        REQUIRE(before.ok());
+        const auto party = mm6r::game::importParty(before.value(), rules);
+        REQUIRE(party.ok());
+        const auto after = mm6r::game::exportParty(party.value(), rules, before.value());
+        REQUIRE(after.ok());
+        const auto was = mm6r::data::writePartySave(before.value(), bytes.value(), name);
+        const auto is = mm6r::data::writePartySave(after.value(), bytes.value(), name);
+        REQUIRE(was.ok());
+        REQUIRE(is.ok());
+        const auto differ = std::ranges::mismatch(was.value(), is.value()).in1 - was.value().begin();
+        CHECK(differ == static_cast<std::ptrdiff_t>(was.value().size()));
+        ++saves;
+    }
+    CHECK(saves > 0);
 }

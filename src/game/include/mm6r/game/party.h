@@ -58,6 +58,14 @@ struct Party {
     rules::Buffs buffs{}; // the spells on the party, by the slots of rules::BuffRules::party
 };
 
+// `party` as party.bin of a save of the original keeps it, the other way
+// round from importParty, over `before`, that of the save it came from (an
+// empty one for a party made here): what the party does not know stays, the
+// place, the time and the notes among it (the world's). Fails as
+// rules::exportCharacter does.
+[[nodiscard]] core::Result<data::SavedParty>
+exportParty(const Party& party, const rules::CharacterRules& rules, const data::SavedParty& before);
+
 // The party of a save of the original (party.bin, 03), under `rules`.
 [[nodiscard]] core::Result<Party> importParty(const data::SavedParty& saved,
                                               const rules::CharacterRules& rules);
