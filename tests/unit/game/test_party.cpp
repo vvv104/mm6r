@@ -8,8 +8,11 @@
 #include <algorithm>
 #include <array>
 #include <cstddef>
+#include <cstdint>
 #include <filesystem>
 #include <ostream>
+#include <set>
+#include <string>
 #include <vector>
 
 #include "support/data_path.h"
@@ -61,6 +64,10 @@ TEST_CASE("exportParty writes what importParty read, and what changed since") {
     ann.items = {{.number = 140, .charges = 11, .flags = 1, .maxCharges = 20}, {.number = 64}};
     ann.equipment[1] = 2;
     ann.inventory[0] = 1;
+    ann.eventBits = {9, 4000}; // the second has no place in a save
+    ann.castsToday = {{88, 2}, {98, 1}};
+    ann.recovery = 70;
+    party.dayCounters[3] = 99;
 
     const auto saved = mm6r::game::exportParty(party, rules, before);
     REQUIRE(saved.ok());
@@ -82,9 +89,47 @@ TEST_CASE("exportParty writes what importParty read, and what changed since") {
     CHECK(again.value().hirelings[1]->name == "Tom");
     CHECK(again.value().characters[0].statistics == ann.statistics);
     CHECK(again.value().characters[0].tier == 2);
+    CHECK(again.value().characters[0].eventBits == std::set<std::int32_t>{9});
+    CHECK(again.value().characters[0].castsToday == ann.castsToday);
+    CHECK(again.value().characters[0].recovery == 70);
+    CHECK(again.value().dayCounters[3] == 99);
 
     ann.items.resize(mm6r::data::SavedCharacter::kItems + 1);
     CHECK_FALSE(mm6r::game::exportParty(party, rules, before).ok());
+}
+
+TEST_CASE("exportBeacons writes the beacons importBeacons read, and those set since") {
+    const std::vector<std::string> maps{"d01.blv", "oute3.odm"};
+    mm6r::data::SavedParty saved;
+    saved.characters[1].beacons[2] = {
+        .expires = 500, .position = {1, -2, 3}, .yaw = 1536, .pitch = 40, .unknown = 5, .map = 1};
+    saved.characters[1].beacons[3] = {.expires = 500, .map = 2}; // no such map
+    mm6r::game::Party party;
+    mm6r::game::importBeacons(party, saved, maps, [](std::size_t character, std::size_t slot) {
+        return mm6r::core::Image(static_cast<std::uint32_t>((character * 10) + slot), 1);
+    });
+    auto& beacons = party.characters[1].beacons;
+    REQUIRE(beacons[2].has_value());
+    CHECK(beacons[2]->map == "oute3.odm");
+    const std::array<float, 3> at{1.0f, -2.0f, 3.0f};
+    CHECK(beacons[2]->at == at);
+    CHECK(beacons[2]->yaw == doctest::Approx(4.712389));
+    CHECK(beacons[2]->picture.width() == 12);
+    CHECK_FALSE(beacons[3].has_value());
+    CHECK_FALSE(beacons[0].has_value());
+
+    beacons[0] = mm6r::rules::Character::Beacon{
+        .expires = 900, .map = "d01.blv", .at = {9.6f, 0.0f, 0.0f}, .yaw = -1.5707964f, .picture = {}};
+    mm6r::game::exportBeacons(party, maps, saved);
+    const auto& written = saved.characters[1].beacons;
+    CHECK(written[2].yaw == 1536);
+    CHECK(written[2].pitch == 40); // as it was
+    CHECK(written[2].unknown == 5);
+    CHECK(written[0].expires == 900);
+    CHECK(written[0].position[0] == 10);
+    CHECK(written[0].yaw == 1536);
+    CHECK(written[0].map == 0);
+    CHECK(written[3].expires == 0);
 }
 
 TEST_CASE("saves: every party of the original's saves goes into the game and back unchanged" *

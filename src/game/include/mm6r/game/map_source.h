@@ -93,6 +93,9 @@ public:
     // The place of map `file` among the maps of games.lod, from 1 (the map
     // of NPCNews.txt, read from the exe); 0 if not there.
     [[nodiscard]] virtual int mapNumber(std::string_view file) const;
+    // The files of those maps in their order, in lower case: what a save
+    // numbers its beacons' maps by (from 0); none by default.
+    [[nodiscard]] virtual std::vector<std::string> mapFiles() const;
     // The items (ITEMS.TXT) and the object kinds (dobjlist.bin), for the
     // items on the ground and in chests.
     [[nodiscard]] virtual const data::ItemTable& items() const noexcept = 0;
@@ -203,6 +206,7 @@ public:
         return m_things.portraits;
     }
     [[nodiscard]] int mapNumber(std::string_view file) const override;
+    [[nodiscard]] std::vector<std::string> mapFiles() const override;
 
     // What LodMapSource reads about people.
     struct People {

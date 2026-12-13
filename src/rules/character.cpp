@@ -726,7 +726,34 @@ T cut(From value) noexcept {
                                                                   : static_cast<T>(value);
 }
 
+// The spells a save counts the casts of a day of (read from the exe).
+constexpr int kDivineIntervention = 88;
+constexpr int kArmageddon = 98;
+
+constexpr unsigned kBitsPerByte = 8;
+
 } // namespace
+
+data::SavedItem exportItem(const CharacterItem& item, data::SavedItem before) noexcept {
+    before.number = item.number;
+    before.bonus = item.bonus;
+    before.bonusStrength = item.bonusStrength;
+    before.special = item.special;
+    before.charges = item.charges;
+    before.flags = item.flags;
+    before.maxCharges = item.maxCharges;
+    return before;
+}
+
+CharacterItem importItem(const data::SavedItem& item) noexcept {
+    return {.number = item.number,
+            .bonus = item.bonus,
+            .bonusStrength = item.bonusStrength,
+            .special = item.special,
+            .charges = item.charges,
+            .flags = item.flags,
+            .maxCharges = item.maxCharges};
+}
 
 data::SavedBuff exportBuff(const Buff& buff, const data::SavedBuff& before) noexcept {
     if (!buff.active()) {
@@ -804,13 +831,7 @@ Result<data::SavedCharacter> exportCharacter(const Character& character, const C
                 item.bodyLocation = static_cast<std::uint8_t>(slot + 1);
             }
         }
-        item.number = ours.number;
-        item.bonus = ours.bonus;
-        item.bonusStrength = ours.bonusStrength;
-        item.special = ours.special;
-        item.charges = ours.charges;
-        item.flags = ours.flags;
-        item.maxCharges = ours.maxCharges;
+        item = exportItem(ours, item);
     }
     for (std::size_t i = 0; i < saved.resistances.size(); ++i) {
         saved.resistances.at(i) = {.base = cut<std::int16_t>(character.resistances.at(i)),
@@ -823,6 +844,20 @@ Result<data::SavedCharacter> exportCharacter(const Character& character, const C
     saved.essences = character.essences;
     saved.hitPoints = character.hitPoints;
     saved.spellPoints = character.spellPoints;
+    saved.recovery = cut<std::uint16_t>(character.recovery);
+    saved.eventBits = {};
+    for (const auto bit : character.eventBits) {
+        const auto at = static_cast<std::size_t>(bit);
+        if (bit >= 0 && at / kBitsPerByte < saved.eventBits.size()) {
+            saved.eventBits.at(at / kBitsPerByte) |= static_cast<std::uint8_t>(0x80U >> (at % kBitsPerByte));
+        }
+    }
+    const auto casts = [&character](int spell) {
+        const auto found = character.castsToday.find(spell);
+        return cut<std::uint8_t>(found != character.castsToday.end() ? found->second : 0);
+    };
+    saved.divineInterventions = casts(kDivineIntervention);
+    saved.armageddons = casts(kArmageddon);
     return saved;
 }
 
@@ -859,13 +894,7 @@ Result<Character> importCharacter(const data::SavedCharacter& saved, const Chara
     c.awards = saved.awards;
     c.items.reserve(saved.items.size());
     for (const auto& item : saved.items) {
-        c.items.push_back({.number = item.number,
-                           .bonus = item.bonus,
-                           .bonusStrength = item.bonusStrength,
-                           .special = item.special,
-                           .charges = item.charges,
-                           .flags = item.flags,
-                           .maxCharges = item.maxCharges});
+        c.items.push_back(importItem(item));
     }
     c.inventory = saved.inventory;
     c.equipment = saved.equipment;
@@ -885,6 +914,18 @@ Result<Character> importCharacter(const data::SavedCharacter& saved, const Chara
     c.essences = saved.essences;
     c.hitPoints = saved.hitPoints;
     c.spellPoints = saved.spellPoints;
+    c.recovery = saved.recovery;
+    for (std::size_t bit = 0; bit < saved.eventBits.size() * kBitsPerByte; ++bit) {
+        if ((saved.eventBits.at(bit / kBitsPerByte) & (0x80U >> (bit % kBitsPerByte))) != 0) {
+            c.eventBits.insert(static_cast<std::int32_t>(bit));
+        }
+    }
+    if (saved.divineInterventions != 0) {
+        c.castsToday[kDivineIntervention] = saved.divineInterventions;
+    }
+    if (saved.armageddons != 0) {
+        c.castsToday[kArmageddon] = saved.armageddons;
+    }
     return c;
 }
 

@@ -4213,8 +4213,8 @@ const std::vector<rules::CharacterItem>& World::goods(const rules::ShopRules& sh
         m_goods.erase(std::pair{shop->number, Stock::Special});
         m_restockAt.erase(due);
     }
-    auto found = m_goods.find(key);
-    if (found == m_goods.end()) {
+    const auto places = kind != nullptr ? kind->goods : shops.guilds.goods;
+    if (!m_goods.contains(key)) {
         const auto& bonuses = m_maps->itemBonuses();
         const rules::ItemTables tables{.items = &m_maps->items(),
                                        .standard = &bonuses.standard,
@@ -4223,25 +4223,35 @@ const std::vector<rules::CharacterItem>& World::goods(const rules::ShopRules& sh
         const rules::Random random = [this](std::size_t count) {
             return std::uniform_int_distribution<std::size_t>(0, count - 1)(m_random);
         };
-        std::vector<rules::CharacterItem> made;
-        if (kind != nullptr) {
-            if (const auto* goods = shops.goodsOf(shop->number, stock == Stock::Special); goods != nullptr) {
-                made = rules::shopStock(shops, *kind, *goods, tables, random);
+        const auto make = [&](Stock of) {
+            std::vector<rules::CharacterItem> made;
+            if (kind != nullptr) {
+                if (const auto* goods = shops.goodsOf(shop->number, of == Stock::Special); goods != nullptr) {
+                    made = rules::shopStock(shops, *kind, *goods, tables, random);
+                }
+            } else {
+                made = rules::guildStock(shops.guilds, *guild, shop->number, m_maps->items(), random);
             }
-        } else {
-            made = rules::guildStock(shops.guilds, *guild, shop->number, m_maps->items(), random);
+            m_goods.insert_or_assign(std::pair{shop->number, of}, std::move(made));
+        };
+        // A shop makes both at once (read from the exe).
+        make(Stock::Usual);
+        if (kind != nullptr) {
+            make(Stock::Special);
         }
-        if (!m_restockAt.contains(shop->number)) {
-            int days = 0;
-            const auto& renew = shop->notes[2];
-            std::from_chars(renew.data(), renew.data() + renew.size(), days);
-            m_restockAt.emplace(shop->number,
-                                m_clock.ticks() + (static_cast<std::uint64_t>(std::max(days, 0)) *
-                                                   GameClock::kTicksPerMinute * GameClock::kMinutesPerDay));
-        }
-        found = m_goods.emplace(key, std::move(made)).first;
+        int days = 0;
+        const auto& renew = shop->notes[2];
+        std::from_chars(renew.data(), renew.data() + renew.size(), days);
+        m_restockAt.insert_or_assign(
+            shop->number, m_clock.ticks() + (static_cast<std::uint64_t>(std::max(days, 0)) *
+                                             GameClock::kTicksPerMinute * GameClock::kMinutesPerDay));
     }
-    return found->second;
+    auto& found = m_goods.at(key);
+    // A save has more places than the shop's shelf.
+    if (found.size() > places) {
+        found.resize(places);
+    }
+    return found;
 }
 
 World::Bought World::buy(const rules::ShopRules& shops, Stock stock, std::size_t index, std::int64_t price) {

@@ -4,10 +4,66 @@
 #include "mm6r/rules/classes.h"
 
 #include <algorithm>
+#include <cmath>
 #include <limits>
+#include <numbers>
 #include <utility>
 
 namespace mm6r::game {
+
+namespace {
+
+constexpr float kSavedTurn = 2048.0f; // the units of a turn in a save
+
+} // namespace
+
+void importBeacons(Party& party, const data::SavedParty& saved, std::span<const std::string> maps,
+                   const BeaconPicture& picture) {
+    for (std::size_t i = 0; i < party.characters.size(); ++i) {
+        for (std::size_t slot = 0; slot < rules::Character::kBeacons; ++slot) {
+            auto& ours = party.characters.at(i).beacons.at(slot);
+            const auto& theirs = saved.characters.at(i).beacons.at(slot);
+            ours.reset();
+            if (theirs.expires == 0 || theirs.map < 0 || std::cmp_greater_equal(theirs.map, maps.size())) {
+                continue;
+            }
+            ours = rules::Character::Beacon{
+                .expires = theirs.expires,
+                .map = maps[static_cast<std::size_t>(theirs.map)],
+                .at = {static_cast<float>(theirs.position[0]), static_cast<float>(theirs.position[1]),
+                       static_cast<float>(theirs.position[2])},
+                .yaw = static_cast<float>(theirs.yaw) * 2.0f * std::numbers::pi_v<float> / kSavedTurn,
+                .picture = picture ? picture(i, slot) : core::Image{}};
+        }
+    }
+}
+
+void exportBeacons(const Party& party, std::span<const std::string> maps, data::SavedParty& saved) {
+    for (std::size_t i = 0; i < party.characters.size(); ++i) {
+        for (std::size_t slot = 0; slot < rules::Character::kBeacons; ++slot) {
+            const auto& ours = party.characters.at(i).beacons.at(slot);
+            auto& theirs = saved.characters.at(i).beacons.at(slot);
+            const auto map = ours ? std::ranges::find(maps, ours->map) : maps.end();
+            if (map == maps.end()) {
+                // Of none set, what stands there stays as it was.
+                theirs = theirs.expires == 0 ? theirs : data::SavedBeacon{};
+                continue;
+            }
+            // The one that was there keeps what we do not know of it.
+            if (theirs.expires != ours->expires) {
+                theirs = {};
+            }
+            theirs.expires = ours->expires;
+            for (std::size_t axis = 0; axis < theirs.position.size(); ++axis) {
+                theirs.position.at(axis) = static_cast<std::int32_t>(std::lround(ours->at.at(axis)));
+            }
+            const auto turns = ours->yaw / (2.0f * std::numbers::pi_v<float>);
+            theirs.yaw = static_cast<std::int16_t>(std::lround((turns - std::floor(turns)) * kSavedTurn) %
+                                                   static_cast<long>(kSavedTurn));
+            theirs.map = static_cast<std::int16_t>(map - maps.begin());
+        }
+    }
+}
 
 core::Result<Party> importParty(const data::SavedParty& saved, const rules::CharacterRules& rules) {
     Party party;
@@ -27,6 +83,10 @@ core::Result<Party> importParty(const data::SavedParty& saved, const rules::Char
     party.artifactsFound = saved.artifactsFound;
     party.tavernDrinks = saved.tavernDrinks;
     party.tavernTips = saved.tavernTips;
+    for (std::size_t i = 0; i < party.dayCounters.size(); ++i) {
+        party.dayCounters.at(i) =
+            static_cast<std::uint64_t>(std::max<std::int64_t>(0, saved.dayCounters.at(i)));
+    }
     for (std::size_t i = 0; i < party.buffs.size(); ++i) {
         const auto& buff = saved.buffs.at(i);
         party.buffs.at(i) = {.expires = buff.expires,
@@ -79,6 +139,9 @@ core::Result<data::SavedParty> exportParty(const Party& party, const rules::Char
     saved.artifactsFound = party.artifactsFound;
     saved.tavernDrinks = party.tavernDrinks;
     saved.tavernTips = party.tavernTips;
+    for (std::size_t i = 0; i < saved.dayCounters.size(); ++i) {
+        saved.dayCounters.at(i) = static_cast<std::int64_t>(party.dayCounters.at(i));
+    }
     for (std::size_t i = 0; i < saved.buffs.size(); ++i) {
         saved.buffs.at(i) = rules::exportBuff(party.buffs.at(i), before.buffs.at(i));
     }
