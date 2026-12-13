@@ -1,5 +1,6 @@
 #include "mm6r/assets/asset_catalog.h"
 #include "mm6r/data/item_table.h"
+#include "mm6r/data/party_save.h"
 #include "mm6r/game/outdoor_grid.h"
 #include "mm6r/game/party_motion.h"
 #include "mm6r/game/world.h"
@@ -2964,6 +2965,26 @@ TEST_CASE("World: a shop's goods are made once; buying and selling move the item
     // The Special goods are others, kept apart: the Knife Shoppe's are daggers of level 2 (the exe's).
     REQUIRE(world.goods(shops, Stock::Special).size() == 6);
     CHECK(world.goods(shops, Stock::Special)[0].number == 2);
+
+    // A save keeps them, and another world takes them from it.
+    mm6r::data::SavedParty saved;
+    world.exportGoods(saved);
+    constexpr std::size_t kFirst = mm6r::data::SavedParty::kShelf; // house 1
+    CHECK(saved.restockAt[1] > 0);
+    CHECK(saved.usualGoods[kFirst].number == 0); // bought
+    CHECK(saved.usualGoods[kFirst + 1].number == 1);
+    CHECK(saved.usualGoods[kFirst + 6].number == 0); // the shelf has six places
+    CHECK(saved.specialGoods[kFirst].number == 2);
+    saved.usualGoods[kFirst + 2].number = 2;
+    World later(maps, kTravel);
+    REQUIRE(later.enter("d01.blv", {}).ok());
+    later.importGoods(saved);
+    later.runEvent(9);
+    REQUIRE(later.goods(shops).size() == 6);
+    CHECK(later.goods(shops)[0].number == 0);
+    CHECK(later.goods(shops)[1].number == 1);
+    CHECK(later.goods(shops)[2].number == 2);
+    CHECK(later.goods(shops, Stock::Special)[0].number == 2);
 
     // Identifying: the item the shop gave is known; one not known is told for gold.
     CHECK(world.identify(0, 10) == World::Identified::Known);
@@ -6295,4 +6316,37 @@ TEST_CASE(
         CHECK(world->openedChest() != nullptr);
         CHECK(world->takeTrapBursts().empty());
     }
+}
+
+TEST_CASE("saves: the goods of the shops of the original's saves go into the world and back unchanged" *
+          doctest::skip(!mm6r::test::hasSaves())) {
+    int shelves = 0;
+    for (const auto& file : std::filesystem::directory_iterator(*mm6r::test::savesPath())) {
+        if (file.path().extension() != ".mm6") {
+            continue;
+        }
+        const auto name = file.path().filename().string();
+        CAPTURE(name);
+        const auto save = mm6r::data::LodArchive::open(file.path());
+        REQUIRE(save.ok());
+        const auto bytes = save.value().data("party.bin");
+        REQUIRE(bytes.ok());
+        const auto before = mm6r::data::parsePartySave(bytes.value(), name);
+        REQUIRE(before.ok());
+        FakeMaps maps;
+        World world(maps, kTravel);
+        world.importGoods(before.value());
+        mm6r::data::SavedParty after;
+        world.exportGoods(after);
+        CHECK(after.restockAt == before.value().restockAt);
+        const auto same = [](const auto& one, const auto& other) {
+            return one.number == other.number && one.bonus == other.bonus && one.special == other.special &&
+                   one.charges == other.charges && one.flags == other.flags;
+        };
+        CHECK(std::ranges::equal(after.usualGoods, before.value().usualGoods, same));
+        CHECK(std::ranges::equal(after.specialGoods, before.value().specialGoods, same));
+        shelves += static_cast<int>(std::ranges::count_if(after.restockAt, [](auto due) { return due > 0; }));
+    }
+    MESSAGE(shelves, " shops with goods");
+    CHECK(shelves > 0);
 }

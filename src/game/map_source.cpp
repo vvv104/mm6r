@@ -336,26 +336,35 @@ int MapSource::mapNumber(std::string_view /*file*/) const {
     return 0;
 }
 
-int LodMapSource::mapNumber(std::string_view file) const {
-    const auto lower = [](std::string_view text) {
-        std::string out(text);
-        std::ranges::transform(out, out.begin(), [](char c) {
-            return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c;
-        });
-        return out;
-    };
-    const auto wanted = lower(file);
-    int place = 0;
+std::vector<std::string> MapSource::mapFiles() const {
+    return {};
+}
+
+namespace {
+
+std::string lowerCase(std::string_view text) {
+    std::string out(text);
+    std::ranges::transform(
+        out, out.begin(), [](char c) { return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c; });
+    return out;
+}
+
+} // namespace
+
+std::vector<std::string> LodMapSource::mapFiles() const {
+    std::vector<std::string> files;
     for (const auto& entry : m_games.entries()) {
-        if (lower(entry.directory) != "maps") {
-            continue;
-        }
-        ++place;
-        if (lower(entry.name) == wanted) {
-            return place;
+        if (lowerCase(entry.directory) == "maps") {
+            files.push_back(lowerCase(entry.name));
         }
     }
-    return 0;
+    return files;
+}
+
+int LodMapSource::mapNumber(std::string_view file) const {
+    const auto files = mapFiles();
+    const auto found = std::ranges::find(files, lowerCase(file));
+    return found == files.end() ? 0 : static_cast<int>(found - files.begin()) + 1;
 }
 
 const data::SpellTable& MapSource::spells() const noexcept {

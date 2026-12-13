@@ -54,6 +54,10 @@
 #include <variant>
 #include <vector>
 
+namespace mm6r::data {
+struct SavedParty;
+} // namespace mm6r::data
+
 namespace mm6r::game {
 
 // Where the party stands: its feet in map units and its yaw in radians, 0
@@ -1069,6 +1073,11 @@ public:
     enum class Stock : std::uint8_t { Usual, Special };
     [[nodiscard]] const std::vector<rules::CharacterItem>& goods(const rules::ShopRules& shops,
                                                                  Stock stock = Stock::Usual);
+    // What the shops and guilds have and when they renew it, as party.bin of
+    // a save keeps it (data::SavedParty): taken from it, and written to it
+    // over what it has, so that what we do not know of an item stays.
+    void importGoods(const data::SavedParty& saved);
+    void exportGoods(data::SavedParty& saved) const;
     // Buys goods(shops, stock)[index] for `price` gold into the bag of the
     // selected character (where the original puts it), its place left empty;
     // sells the item at `cell` of that bag for `price`, false if there is none.

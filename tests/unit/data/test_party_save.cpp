@@ -318,3 +318,50 @@ TEST_CASE("writePartySave refuses what party.bin cannot hold") {
     items.characters[0].items.pop_back();
     CHECK(fails(items));
 }
+
+TEST_CASE(
+    "parsePartySave reads the counters, the shops and what a character keeps, writePartySave writes them") {
+    std::vector<std::byte> base(mm6r::data::kPartySaveSize);
+    put<std::int64_t>(base, 0x5BEC + 8, 12345);      // the second counter of days
+    put<std::int64_t>(base, 0x5C24 + (8 * 15), 777); // house 15 renews its goods then
+    put<std::int32_t>(base, 0x5E6C + (((15 * 12) + 1) * 28), 64);
+    put<std::int32_t>(base, 0x9C1C + (((15 * 12) + 2) * 28), 65);
+    put<std::int32_t>(base, 0x9C1C + (((72 * 12) + 11) * 28), 66); // the last guild's last place
+    const auto at = character(2);
+    put<std::uint16_t>(base, at + 0x137C, 90);
+    base[at + 0x1530 + 1] = std::byte{0x40}; // bit 9
+    put<std::int64_t>(base, at + 0x158C + 28, 5000);
+    put<std::int32_t>(base, at + 0x158C + 28 + 8, -100);
+    put<std::int16_t>(base, at + 0x158C + 28 + 0x14, 512);
+    put<std::int16_t>(base, at + 0x158C + 28 + 0x1A, 7);
+    base[at + 0x1618] = std::byte{1};
+    base[at + 0x1619] = std::byte{2};
+
+    const auto parsed = parsePartySave(base, "party.bin");
+    REQUIRE(parsed.ok());
+    const auto& party = parsed.value();
+    CHECK(party.dayCounters[1] == 12345);
+    CHECK(party.restockAt[15] == 777);
+    CHECK(party.usualGoods[(15 * 12) + 1].number == 64);
+    CHECK(party.specialGoods[(15 * 12) + 2].number == 65);
+    CHECK(party.specialGoods.back().number == 66);
+    const auto& third = party.characters[2];
+    CHECK(third.recovery == 90);
+    CHECK(third.eventBits[1] == 0x40);
+    CHECK(third.beacons[1].expires == 5000);
+    CHECK(third.beacons[1].position[0] == -100);
+    CHECK(third.beacons[1].yaw == 512);
+    CHECK(third.beacons[1].map == 7);
+    CHECK(third.divineInterventions == 1);
+    CHECK(third.armageddons == 2);
+
+    // Over an empty one all of it is written where it was.
+    const std::vector<std::byte> empty(mm6r::data::kPartySaveSize);
+    const auto written = mm6r::data::writePartySave(party, empty, "party.bin");
+    REQUIRE(written.ok());
+    CHECK(written.value() == base);
+
+    auto fewer = party;
+    fewer.usualGoods.pop_back();
+    CHECK_FALSE(mm6r::data::writePartySave(fewer, empty, "party.bin").ok());
+}

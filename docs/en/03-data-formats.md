@@ -269,11 +269,17 @@ The party of `party.bin` (M7, `data/party_save.h`; 64 720 bytes): the last town,
 | +0x105C | i32 × 126 the bag, 14 cells by 9 rows: the item's index + 1 in the cell where it starts, −(1 + that cell) in the others it covers |
 | +0x1254 | 5 × (i16 base, i16 bonus) resistances: fire, cold, electricity, poison, magic |
 | +0x1268 | 16 spells on the character, 16 bytes each (read from the exe): i64 the game time it ends at (0 none), u16 power, u16 mastery, u16 its picture on the screen, u8 the caster + 1, u8 flags (1: given by a hireling); the party's 16 at +0x1C4 of party.bin |
+| +0x137C | u16 the recovery left, in ticks (read from the exe) |
 | +0x1380 | i64 × 17 conditions: when each began, 0 none |
 | +0x1410 | i32 skill points, HP, SP, birth year; i64 experience at +0x1420 |
 | +0x1428 | i32 × 16 equipment: the item's index + 1, 0 none (off hand, main hand, bow, armor, …) |
 | +0x152E | u8 the school the spellbook is open at (from 0, read from the exe: a new game sets the character's first) |
 | +0x152F | u8 quick spell |
+| +0x1530 | 64 bytes of the bits events keep of the character, the high bit of a byte first (read from the exe) |
+| +0x158C | 5 Lloyd's Beacons, 28 bytes each (read from the exe): i64 when it fades (0 none), i32 x, y, z, i16 yaw, pitch, i16 not known, i16 the map's place among the maps of `games.lod`, from 0; its picture is `lloyd<character><slot>.pcx` of the save, both from 1 |
+| +0x1618, +0x1619 | u8 how many times it cast Divine Intervention and Armageddon today (read from the exe) |
+
+The shops in `party.bin` (read from the exe; the saves of the corpus with goods in them agree): at +0x5C24, i64 × 73 by house of `2DEvents.txt`, when each makes its goods anew; at +0x5E6C the usual goods of the houses 0–46, 12 items of 28 bytes each; right behind them, at +0x9C1C, the Special goods of the same houses and then the books of the guilds, the houses 47–72. An item of number 0 is an empty place. The six counters of days of the events (variables 216–221) are at +0x5BEC, i64 each, when each began. `World::importGoods` and `exportGoods` take the goods in and write them back.
 
 The age is the year of the clock minus the birth year (26 for a character born in 1139, on 1 January 1165). The full HP and SP are not stored: the game computes them (08); the stored ones are the current.
 

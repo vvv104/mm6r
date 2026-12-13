@@ -7,7 +7,9 @@
 
 #include <array>
 #include <cstdint>
+#include <functional>
 #include <optional>
+#include <span>
 #include <string>
 
 namespace mm6r::data {
@@ -65,6 +67,15 @@ struct Party {
 // rules::exportCharacter does.
 [[nodiscard]] core::Result<data::SavedParty>
 exportParty(const Party& party, const rules::CharacterRules& rules, const data::SavedParty& before);
+
+// The Lloyd's Beacons of the characters, which a save keeps by the places
+// of their maps in `maps` (MapSource::mapFiles): read from `saved` with the
+// picture `picture` finds of each (by character and slot, from 0), and
+// written to it. One of a map not in `maps` is none.
+using BeaconPicture = std::function<core::Image(std::size_t character, std::size_t slot)>;
+void importBeacons(Party& party, const data::SavedParty& saved, std::span<const std::string> maps,
+                   const BeaconPicture& picture);
+void exportBeacons(const Party& party, std::span<const std::string> maps, data::SavedParty& saved);
 
 // The party of a save of the original (party.bin, 03), under `rules`.
 [[nodiscard]] core::Result<Party> importParty(const data::SavedParty& saved,

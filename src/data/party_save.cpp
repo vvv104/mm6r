@@ -50,6 +50,10 @@ constexpr std::size_t kPartyBuffs = 0x1C4;
 constexpr std::array<std::size_t, 2> kHirelings{0x5B34, 0x5B70};
 constexpr std::array<std::size_t, 2> kHirelingNames{0xFBFE, 0xFC62};
 constexpr std::size_t kHirelingNameLength = 100;
+constexpr std::size_t kDayCounters = 0x5BEC;
+constexpr std::size_t kRestockAt = 0x5C24;
+constexpr std::size_t kUsualGoods = 0x5E6C;
+constexpr std::size_t kSpecialGoods = 0x9C1C;
 constexpr std::size_t kHirelingPicture = 0x04;
 constexpr std::size_t kHirelingFlags = 0x08;
 constexpr std::size_t kHirelingProfession = 0x18;
@@ -74,6 +78,11 @@ constexpr std::size_t kSkillPoints = 0x1410;
 constexpr std::size_t kEquipment = 0x1428;
 constexpr std::size_t kSpellbookSchool = 0x152E;
 constexpr std::size_t kQuickSpell = 0x152F;
+constexpr std::size_t kRecovery = 0x137C;
+constexpr std::size_t kEventBits = 0x1530;
+constexpr std::size_t kBeaconsAt = 0x158C;
+constexpr std::size_t kDivineInterventions = 0x1618;
+constexpr std::size_t kArmageddons = 0x1619;
 
 // Reads fields at offsets of a record that is known to be whole, so no read fails.
 class Fields {
@@ -198,6 +207,24 @@ SavedCharacter readCharacter(std::span<const std::byte> record, const std::strin
     }
     c.spellbookSchool = in.at<std::uint8_t>(kSpellbookSchool);
     c.quickSpell = in.at<std::uint8_t>(kQuickSpell);
+    c.recovery = in.at<std::uint16_t>(kRecovery);
+    in.seek(kEventBits);
+    for (auto& bits : c.eventBits) {
+        bits = in.next<std::uint8_t>();
+    }
+    in.seek(kBeaconsAt);
+    for (auto& beacon : c.beacons) {
+        beacon.expires = in.next<std::int64_t>();
+        for (auto& coordinate : beacon.position) {
+            coordinate = in.next<std::int32_t>();
+        }
+        beacon.yaw = in.next<std::int16_t>();
+        beacon.pitch = in.next<std::int16_t>();
+        beacon.unknown = in.next<std::int16_t>();
+        beacon.map = in.next<std::int16_t>();
+    }
+    c.divineInterventions = in.at<std::uint8_t>(kDivineInterventions);
+    c.armageddons = in.at<std::uint8_t>(kArmageddons);
     return c;
 }
 
@@ -272,6 +299,17 @@ public:
         next(item.unknown[1]);
     }
 
+    void next(const SavedBeacon& beacon) {
+        next(beacon.expires);
+        for (const auto coordinate : beacon.position) {
+            next(coordinate);
+        }
+        next(beacon.yaw);
+        next(beacon.pitch);
+        next(beacon.unknown);
+        next(beacon.map);
+    }
+
     template <typename Range>
     void all(std::size_t offset, const Range& values) {
         seek(offset);
@@ -323,6 +361,11 @@ Result<void> writeCharacter(const SavedCharacter& c, std::span<std::byte> record
     out.all(kEquipment, c.equipment);
     out.at(kSpellbookSchool, c.spellbookSchool);
     out.at(kQuickSpell, c.quickSpell);
+    out.at(kRecovery, c.recovery);
+    out.all(kEventBits, c.eventBits);
+    out.all(kBeaconsAt, c.beacons);
+    out.at(kDivineInterventions, c.divineInterventions);
+    out.at(kArmageddons, c.armageddons);
     return {};
 }
 
@@ -430,6 +473,24 @@ Result<SavedParty> parsePartySave(std::span<const std::byte> bytes, const std::s
         hired.acted = in.at<std::uint32_t>(at + kHirelingActed) != 0;
         party.hirelings.at(i) = std::move(hired);
     }
+    if (bytes.size() >= kPartySaveSize) {
+        in.seek(kDayCounters);
+        for (auto& began : party.dayCounters) {
+            began = in.next<std::int64_t>();
+        }
+        in.seek(kRestockAt);
+        for (auto& due : party.restockAt) {
+            due = in.next<std::int64_t>();
+        }
+        in.seek(kUsualGoods);
+        for (auto& item : party.usualGoods) {
+            item = readItem(in);
+        }
+        in.seek(kSpecialGoods);
+        for (auto& item : party.specialGoods) {
+            item = readItem(in);
+        }
+    }
     return party;
 }
 
@@ -437,6 +498,10 @@ Result<std::vector<std::byte>> writePartySave(const SavedParty& party, std::span
                                               const std::string& source) {
     if (base.size() != kPartySaveSize) {
         return makeError(std::format("{} bytes, party.bin has {}", base.size(), kPartySaveSize), source);
+    }
+    if (party.usualGoods.size() != SavedParty::kShops * SavedParty::kShelf ||
+        party.specialGoods.size() != SavedParty::kTradingHouses * SavedParty::kShelf) {
+        return makeError("the goods of the shops are not as many as party.bin has places for", source);
     }
     std::vector<std::byte> bytes(base.begin(), base.end());
     FieldWriter out(bytes);
@@ -466,6 +531,10 @@ Result<std::vector<std::byte>> writePartySave(const SavedParty& party, std::span
     out.all(kTavernDrinks, party.tavernDrinks);
     out.all(kTavernTips, party.tavernTips);
     out.all(kPartyBuffs, party.buffs);
+    out.all(kDayCounters, party.dayCounters);
+    out.all(kRestockAt, party.restockAt);
+    out.all(kUsualGoods, party.usualGoods);
+    out.all(kSpecialGoods, party.specialGoods);
     // As parsePartySave reads them.
     const auto setBits = [&](std::size_t from, std::size_t count, std::int32_t first,
                              std::span<const std::int32_t> set) {

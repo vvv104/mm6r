@@ -48,6 +48,16 @@ struct SavedBuff {
 };
 inline constexpr std::size_t kSavedBuffs = 16;
 
+// A Lloyd's Beacon a character has set (read from the exe: 28 bytes).
+struct SavedBeacon {
+    std::int64_t expires = 0; // GameClock ticks; 0 none
+    std::array<std::int32_t, 3> position{};
+    std::int16_t yaw = 0; // as SavedParty's
+    std::int16_t pitch = 0;
+    std::int16_t unknown = 0;
+    std::int16_t map = 0; // its place among the maps of games.lod, from 0
+};
+
 // One character of party.bin (5660 bytes, 03-data-formats.md).
 struct SavedCharacter {
     static constexpr std::size_t kSize = 0x161C;
@@ -58,6 +68,8 @@ struct SavedCharacter {
     static constexpr std::size_t kInventoryCells = 126; // 14 × 9
     static constexpr std::size_t kConditions = 17;
     static constexpr std::size_t kEquipmentSlots = 16;
+    static constexpr std::size_t kBeacons = 5;
+    static constexpr std::size_t kEventBytes = 64;
 
     std::uint8_t face = 0;
     std::string name;
@@ -96,6 +108,14 @@ struct SavedCharacter {
     std::array<std::int32_t, kEquipmentSlots> equipment{}; // the item number in `items` + 1, 0 none
     std::uint8_t spellbookSchool = 0; // the school the spellbook is open at (read from the exe)
     std::uint8_t quickSpell = 0;
+    std::uint16_t recovery = 0; // ticks before it can act again (read from the exe: +0x137C)
+    // The bits events keep of the character (read from the exe: +0x1530, bit
+    // n as award n stands in `awards`).
+    std::array<std::uint8_t, kEventBytes> eventBits{};
+    std::array<SavedBeacon, kBeacons> beacons{}; // read from the exe: +0x158C
+    // How many times it cast these today (read from the exe: +0x1618, +0x1619).
+    std::uint8_t divineInterventions = 0;
+    std::uint8_t armageddons = 0;
     std::vector<std::byte> record; // all 5660 bytes, for what is not read
 
     [[nodiscard]] int skillLevel(std::size_t skill) const noexcept { return skills.at(skill) & 0x3F; }
@@ -167,6 +187,21 @@ struct SavedParty {
     std::array<SavedBuff, kSavedBuffs> buffs{}; // the spells on the party (read from the exe: 0x1C4)
     std::array<SavedCharacter, 4> characters;
     std::array<std::optional<SavedHireling>, 2> hirelings{};
+    // When each of the six counters of days of events began (GameClock
+    // ticks; 0 not counting): read from the exe, 0x5BEC.
+    std::array<std::int64_t, 6> dayCounters{};
+    // What the shops have, by house of 2DEvents.txt, kShelf places each (an
+    // item of number 0: an empty one), and when each makes its goods anew
+    // (GameClock ticks; 0 none made yet). Read from the exe: the usual goods
+    // of the houses below kShops at 0x5E6C; at 0x9C1C their Special ones and,
+    // for the houses from kShops on, the books of the guilds; the times at
+    // 0x5C24.
+    static constexpr std::size_t kShelf = 12;
+    static constexpr std::size_t kShops = 47;
+    static constexpr std::size_t kTradingHouses = 73;
+    std::vector<SavedItem> usualGoods = std::vector<SavedItem>(kShops * kShelf);
+    std::vector<SavedItem> specialGoods = std::vector<SavedItem>(kTradingHouses * kShelf);
+    std::array<std::int64_t, kTradingHouses> restockAt{};
 };
 
 // header.bin of a save: the name the player gave it and the file of the

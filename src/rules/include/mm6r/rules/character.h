@@ -20,6 +20,7 @@ class ItemTable;
 struct Item;
 struct SavedBuff;
 struct SavedCharacter;
+struct SavedItem;
 } // namespace mm6r::data
 
 namespace mm6r::rules {
@@ -377,6 +378,10 @@ SkillRaise raiseSkill(Character& character, const CharacterRules& rules, std::si
 exportCharacter(const Character& character, const CharacterRules& rules, const data::SavedCharacter& before);
 // A spell on a character or the party as a save keeps it.
 [[nodiscard]] data::SavedBuff exportBuff(const Buff& buff, const data::SavedBuff& before) noexcept;
+
+// An item as a save keeps it; what we do not know of it is as in `before`.
+[[nodiscard]] data::SavedItem exportItem(const CharacterItem& item, data::SavedItem before) noexcept;
+[[nodiscard]] CharacterItem importItem(const data::SavedItem& item) noexcept;
 
 // A character of a save of the original (03), under `rules`.
 [[nodiscard]] core::Result<Character> importCharacter(const data::SavedCharacter& saved,
