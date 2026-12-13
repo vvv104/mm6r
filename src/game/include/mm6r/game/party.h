@@ -46,6 +46,7 @@ struct Party {
     std::array<rules::Bounty, rules::kBountyHalls> bounties{}; // of the town halls, in their order
     std::int32_t bountiesCollected = 0;
     std::int32_t deaths = 0;          // how many times it died (data::SavedParty)
+    std::int32_t prisonTerms = 0;     // how many times it was in prison (likewise)
     std::int32_t daysWithoutRest = 0; // since the last Rest & Heal (rules::RestRules)
     // The last town a house was entered in, a MapStats row: where Town
     // Portal takes the party below Master (rules::portalTown; 0 none yet).

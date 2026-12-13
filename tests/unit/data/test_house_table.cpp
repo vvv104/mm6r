@@ -49,6 +49,25 @@ TEST_CASE("HouseTable reads the houses of 2DEvents.txt") {
     CHECK(houses.find(2) == nullptr);
 }
 
+TEST_CASE("HouseTable reads the way on of a house to a map") {
+    const std::string middle(18, '\t');
+    const auto table =
+        TabTable::parse("165\t1" + middle + "\t5\t49\t167\tEnter\r\n" + // the council's
+                            "286\t4" + middle + "\t7\t47\t-2\r\n" + "153\t1" + middle +
+                            "\tThrone\t2D 154\t\tEnter\r\n" + "48\t1" + middle + "\t0\t0\t0\r\n",
+                        "2DEvents.txt");
+    REQUIRE(table.ok());
+    const auto houses = HouseTable::parse(table.value());
+    CHECK(houses.find(165)->exitPicture == 5);
+    CHECK(houses.find(165)->exitMap == 49);
+    CHECK(houses.find(165)->exitQuest == 167);
+    CHECK(houses.find(286)->exitMap == 47);
+    CHECK(houses.find(286)->exitQuest == -2);
+    CHECK(houses.find(153)->exitMap == 0);
+    CHECK(houses.find(153)->icon == "Throne");
+    CHECK(houses.find(48)->exitMap == 0);
+}
+
 TEST_CASE("House::openAt keeps the hours, past midnight too") {
     House shop;
     shop.opens = 6;

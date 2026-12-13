@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstddef>
+#include <memory>
 #include <utility>
 
 namespace mm6r::app {
@@ -36,6 +38,8 @@ constexpr u32 kNoPortrait = 0x40404080;
 // dark see-through box, half a margin round it.
 constexpr u32 kShade = 0x00000090;
 constexpr float kShadeRoom = 0.5f; // of the margin
+// The key of the video's sound in the mixer (a movie's is -1, the title's -2).
+constexpr int kVideoSound = -3;
 
 // Text over the picture: a dark shadow a font pixel down and right, then the text.
 void drawText(render::Canvas& canvas, const assets::FontAtlas& font, const render::Texture& texture,
@@ -95,13 +99,21 @@ Cover boxLeftOf(Vec2 box, float frameHeight, Vec2 frame, float right, float bott
 }
 
 std::unique_ptr<HouseScreen> HouseScreen::open(const assets::AssetCatalog& catalog, std::string_view video,
-                                               std::span<const std::string> portraits) {
+                                               std::span<const std::string> portraits, audio::Mixer* mixer) {
     std::unique_ptr<HouseScreen> screen(new HouseScreen());
     if (!video.empty()) {
         if (const auto bytes = catalog.video(video)) {
             if (auto decoded = assets::SmackerVideo::open(bytes.value())) {
                 screen->m_video.emplace(std::move(decoded).value());
                 screen->m_frame = render::Texture(screen->m_video->frame(), render::Texture::Filter::Linear);
+            }
+            if (mixer != nullptr) {
+                if (auto sound = assets::SmackerVideo::sound(bytes.value());
+                    sound && !sound.value().empty()) {
+                    screen->m_mixer = mixer;
+                    (void)mixer->once(kVideoSound, std::make_shared<const std::vector<std::byte>>(
+                                                       std::move(sound).value()));
+                }
             }
         }
     }
@@ -115,14 +127,22 @@ std::unique_ptr<HouseScreen> HouseScreen::open(const assets::AssetCatalog& catal
     return screen;
 }
 
+HouseScreen::~HouseScreen() {
+    if (m_mixer != nullptr) {
+        m_mixer->stop(kVideoSound);
+    }
+}
+
 core::Result<void> HouseScreen::update(float seconds) {
     if (!m_video || m_video->frameSeconds() <= 0.0) {
+        ++m_rounds;
         return {};
     }
     m_frameTime += static_cast<double>(seconds);
     bool changed = false;
     while (m_frameTime >= m_video->frameSeconds()) {
         m_frameTime -= m_video->frameSeconds();
+        m_rounds += m_video->frameIndex() + 1 >= m_video->frameCount() ? 1 : 0;
         if (auto next = m_video->next(); !next) {
             return next.error();
         }

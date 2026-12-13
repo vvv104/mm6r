@@ -328,6 +328,14 @@ public:
         case data::EvtOp::MoveNpc:
             if (const auto move = data::npcMoveOf(step)) {
                 m_world->m_npcHouses[move->npc] = move->house;
+                // In some houses a video plays then (read from the exe).
+                const auto& films = m_world->m_story.films;
+                const auto film = std::ranges::find_if(films, [this](const rules::StoryRules::Film& f) {
+                    return f.moved && m_world->m_house == f.house;
+                });
+                if (film != films.end()) {
+                    m_world->m_film = static_cast<std::size_t>(film - films.begin());
+                }
             }
             break;
         case data::EvtOp::MoveToMap:
@@ -639,6 +647,23 @@ public:
         return count == 0 ? 0 : core::below(m_world->m_random, count);
     }
 
+    void setDoorState(std::uint8_t id, std::uint8_t state) {
+        if (!m_world->m_doors) {
+            return;
+        }
+        const auto door = m_world->m_doors->doorWithId(id);
+        if (!door) {
+            return;
+        }
+        if (state == kDoorClose) {
+            m_world->m_doors->close(*door);
+        } else if (state == kDoorOpen) {
+            m_world->m_doors->open(*door);
+        } else if (state == kDoorToggle) {
+            m_world->m_doors->toggle(*door);
+        }
+    }
+
 private:
     // Who ForPlayer names: 0 to 3 one, 4 the selected (the first unless set),
     // 5 all, any other one at random (read from the exe).
@@ -727,32 +752,31 @@ private:
         m_world->setTopic(topic.npc, topic.slot, topic.event);
     }
 
-    void setDoorState(std::uint8_t id, std::uint8_t state) {
-        if (!m_world->m_doors) {
-            return;
-        }
-        const auto door = m_world->m_doors->doorWithId(id);
-        if (!door) {
-            return;
-        }
-        if (state == kDoorClose) {
-            m_world->m_doors->close(*door);
-        } else if (state == kDoorOpen) {
-            m_world->m_doors->open(*door);
-        } else if (state == kDoorToggle) {
-            m_world->m_doors->toggle(*door);
-        }
-    }
-
     // A house lets the party in while it is open; a closed one says when it is.
     void enter(std::uint32_t number) {
+        const auto& story = m_world->m_story;
+        if (story.endingOf(number) != nullptr) {
+            m_world->m_ending = number;
+            return;
+        }
         const auto* house = m_world->m_maps->houses().find(number);
         if (house == nullptr) {
             return;
         }
         if (house->openAt(m_world->m_clock.hour())) {
             m_world->sound("enterHouse");
+            if (house->picture >= story.prison.pictures[0] && house->picture <= story.prison.pictures[1] &&
+                m_world->m_party.reputation <= story.prison.reputation && story.prison.house != 0) {
+                m_world->imprison();
+                return;
+            }
             m_world->enterHouse(number);
+            const auto film = std::ranges::find_if(story.films, [&](const rules::StoryRules::Film& f) {
+                return f.house == number && f.item != 0 && m_world->carries(f.item);
+            });
+            if (film != story.films.end()) {
+                m_world->m_film = static_cast<std::size_t>(film - story.films.begin());
+            }
             constexpr std::string_view kGreeting = "greeting";
             const auto meets = m_world->m_keeperMeets ? m_world->m_keeperMeets() : kGreeting;
             if (meets != kGreeting) {
@@ -809,6 +833,10 @@ Result<void> World::enterAtStart(std::string_view file) {
 }
 
 Result<void> World::travel(std::string_view file, int days, std::optional<Placement> arrival) {
+    if (storyDoomed()) {
+        loseStory();
+        return {};
+    }
     tellLeaving(file);
     const auto ticks = m_clock.ticks();
     m_clock.setTicks(ticks + (static_cast<std::uint64_t>(std::max(days, 0)) * GameClock::kMinutesPerDay *
@@ -1297,7 +1325,13 @@ void World::placeMonsters(bool fresh) {
     // Those killed lie dead; those searched are gone (read from the exe: the
     // state kept in the record).
     for (std::size_t i = 0; i < here->size(); ++i) {
-        const auto& monster = (*here)[i];
+        auto& monster = (*here)[i];
+        // Those the story killed stay dead on a map made anew (read from the exe).
+        if (const bool queen = monster.kind == m_story.queen.kind && hasQuestBit(m_story.queen.quest);
+            queen ||
+            (monster.kind == m_story.reactor.death.kind && hasQuestBit(m_story.reactor.death.quest))) {
+            monster.hitPoints = monster.kind != 0 ? std::int16_t{0} : monster.hitPoints;
+        }
         if (monster.aiState == static_cast<std::uint16_t>(MonsterState::Removed)) {
             m_acts[i].state = MonsterState::Removed;
         } else if (monster.hitPoints <= 0) {
@@ -1920,6 +1954,7 @@ World::Blow World::blowAt(std::size_t index, std::size_t striker, const Strike& 
         monster.hitPoints = 0;
         blow.killed = true;
         countBounty(monster.kind);
+        m_killed.push_back(monster.kind);
         act = {.state = MonsterState::Dying,
                .ticks = 0,
                .length = m_poseLength ? m_poseLength(monster.kind, data::MonsterPose::Dying) : 0,
@@ -1991,6 +2026,7 @@ World::Blow World::blowAt(std::size_t index, std::size_t striker, const Strike& 
         monster.hitPoints = 0;
         blow.killed = true;
         countBounty(monster.kind);
+        m_killed.push_back(monster.kind);
         blow.experience = kind->experience;
         act = {.state = MonsterState::Dying,
                .ticks = 0,
@@ -5348,6 +5384,10 @@ Result<void> World::moveParty(const Move& move) {
         m_house.reset();
         return {};
     }
+    if (storyDoomed()) {
+        loseStory();
+        return {};
+    }
     // A map that cannot be loaded leaves the party where it is.
     return load(move.map, move.placement);
 }
@@ -5363,6 +5403,7 @@ Result<void> World::goThrough() {
         // any, or short of it, everyone weak and a day without rest more.
         if (const auto days = std::exchange(m_walkDays, std::nullopt)) {
             passTime(static_cast<std::uint64_t>(*days) * GameClock::kMinutesPerDay, false);
+            slept();
             const auto heal = [this] {
                 if (m_healer) {
                     for (auto& character : m_party.characters) {
@@ -5404,7 +5445,11 @@ Result<void> World::goThrough() {
     // doors of castles: on into the throne room).
     const bool stays = !passage->move || passage->move->map.empty();
     if (passage->move) {
-        if (auto moved = moveParty(*passage->move); !moved) {
+        // A house's way on comes out where its map says (read from the exe).
+        auto moved = std::exchange(m_entranceAtStart, false) && !storyDoomed()
+                         ? load(passage->move->map, std::nullopt)
+                         : moveParty(*passage->move);
+        if (!moved) {
             return moved;
         }
     }
@@ -5793,6 +5838,7 @@ std::array<std::uint32_t, 3> World::topicsOf(const data::Npc& npc) const {
 
 void World::enterHouse(std::uint32_t number) {
     m_house = number;
+    m_film.reset();
     m_dealt = false;
     m_visited.insert(number);
     pickNews(number);
@@ -5834,6 +5880,153 @@ std::int64_t World::monthTicks() const noexcept {
 void World::countBounty(int kind) noexcept {
     for (auto& bounty : m_party.bounties) {
         bounty.killed = bounty.killed || (kind != 0 && bounty.kind == kind);
+    }
+}
+
+void World::stepStory() {
+    for (const auto kind : std::exchange(m_killed, {})) {
+        if (kind == m_story.queen.kind) {
+            m_questBits.insert(m_story.queen.quest);
+            sound(m_story.queen.sound);
+        } else if (kind == m_story.reactor.death.kind) {
+            killReactor();
+        }
+    }
+    if (std::exchange(m_slept, false) && m_questBits.contains(m_story.escape.quest)) {
+        const auto* person = m_maps->npcs().find(m_story.escape.npc);
+        if (person != nullptr && isHired(*person)) {
+            talk(m_story.escape.event);
+        }
+    }
+}
+
+void World::killReactor() {
+    const auto& reactor = m_story.reactor;
+    if (!carries(reactor.item)) {
+        loseStory();
+        return;
+    }
+    m_questBits.insert(reactor.death.quest);
+    for (const auto& [index, variant, x, y, z] : reactor.monsters) {
+        constexpr int kMonsters = 3;
+        summonMonsters(index + (kMonsters * variant), 1,
+                       Vec3(static_cast<float>(x), static_cast<float>(y), static_cast<float>(z)));
+    }
+    WorldEvents host(*this, m_script.strings, 0);
+    for (const auto& [door, state] : reactor.doors) {
+        host.setDoorState(static_cast<std::uint8_t>(door), static_cast<std::uint8_t>(state));
+    }
+    const Placement place{.position = Vec3(static_cast<float>(reactor.place[0]),
+                                           static_cast<float>(reactor.place[1]), m_body.placement.position.z),
+                          .yaw = static_cast<float>(reactor.place[2]) * 2.0f * std::numbers::pi_v<float> /
+                                 kAngleUnitsPerTurn};
+    m_body = PartyBody{.placement = place};
+    sound(reactor.death.sound);
+    // Everyone is well again, the dead too (read from the exe).
+    for (auto& character : m_party.characters) {
+        std::ranges::fill(character.conditions, 0);
+    }
+}
+
+bool World::storyDoomed() const {
+    const auto& reactor = m_story.reactor;
+    return !reactor.map.empty() && m_file == reactor.map && hasQuestBit(reactor.death.quest) &&
+           !hasQuestBit(reactor.escaped);
+}
+
+std::string World::houseExit() const {
+    const auto* here = m_house && !m_entrance ? m_maps->houses().find(*m_house) : nullptr;
+    if (here == nullptr || here->exitMap <= 0 || !m_mapOf ||
+        (here->exitQuest > 0 && !hasQuestBit(here->exitQuest))) {
+        return {};
+    }
+    return m_mapOf(here->exitMap);
+}
+
+void World::askHouseExit() {
+    const auto map = houseExit();
+    if (map.empty()) {
+        return;
+    }
+    const auto* here = m_maps->houses().find(*m_house);
+    const auto place = static_cast<std::size_t>(-here->exitQuest) - 1;
+    Move move{.map = map, .placement = {}};
+    m_entranceAtStart = here->exitQuest >= 0 || place >= m_story.exitPlaces.size();
+    if (!m_entranceAtStart) {
+        const auto& at = m_story.exitPlaces[place];
+        move.placement = {
+            .position = Vec3(static_cast<float>(at[0]), static_cast<float>(at[1]), static_cast<float>(at[2])),
+            .yaw = static_cast<float>(at[3]) * 2.0f * std::numbers::pi_v<float> / kAngleUnitsPerTurn};
+    }
+    m_passageDialog = static_cast<std::uint8_t>(here->exitPicture);
+    m_entrance = Entrance{.house = *m_house, .move = std::move(move), .event = 0, .next = 0};
+}
+
+const std::string* World::houseFilm() const {
+    return m_house && m_film ? &m_story.films.at(*m_film).film : nullptr;
+}
+
+void World::endHouseFilm() {
+    if (m_house && m_film) {
+        enterHouse(m_story.films.at(*m_film).then);
+    }
+}
+
+bool World::asksVote() const {
+    const auto& vote = m_story.vote;
+    return m_house && *m_house >= vote.firstHouse && *m_house - vote.firstHouse < vote.houses &&
+           hasQuestBit(vote.asked) &&
+           !hasQuestBit(vote.firstQuest + static_cast<std::int32_t>(*m_house - vote.firstHouse));
+}
+
+void World::agreeVote() {
+    if (!asksVote()) {
+        return;
+    }
+    const auto& vote = m_story.vote;
+    m_questBits.insert(vote.firstQuest + static_cast<std::int32_t>(*m_house - vote.firstHouse));
+    bool all = true;
+    for (std::uint32_t i = 0; i < vote.houses; ++i) {
+        all = all && hasQuestBit(vote.firstQuest + static_cast<std::int32_t>(i));
+    }
+    if (all) {
+        m_questBits.insert(vote.agreed);
+    }
+}
+
+std::int32_t World::askLost() {
+    const auto& lost = m_story.lost;
+    std::int32_t number = 0;
+    if (!hasQuestBit(m_story.reactor.escaped) && hasQuestBit(lost.firstAfter) && !carries(lost.first)) {
+        number = lost.first;
+    } else {
+        const auto found = std::ranges::find_if(lost.items, [this](const auto& entry) {
+            return hasQuestBit(entry.first) && !carries(entry.second);
+        });
+        number = found != lost.items.end() ? found->second : 0;
+    }
+    if (number != 0) {
+        WorldEvents host(*this, m_maps->talk().strings, 0);
+        host.give(rules::CharacterItem{.number = number});
+    }
+    return number;
+}
+
+void World::imprison() {
+    const auto& prison = m_story.prison;
+    m_clock.setTicks(m_clock.ticks() + (static_cast<std::uint64_t>(prison.days) * GameClock::kMinutesPerDay *
+                                        GameClock::kTicksPerMinute));
+    m_party.reputation = 0;
+    ++m_party.prisonTerms;
+    for (auto& character : m_party.characters) {
+        character.recovery = 0;
+        character.castsToday.clear();
+        character.giveAward(prison.award);
+    }
+    enterHouse(prison.house);
+    const auto& talk = m_maps->talk().strings;
+    if (prison.text < talk.size()) {
+        m_messages.push_back({.text = talk[prison.text], .happened = false});
     }
 }
 
@@ -6017,7 +6210,9 @@ void World::leaveHouse() noexcept {
         m_body.placement.position.y = std::clamp(m_body.placement.position.y, -m_travel.edge, m_travel.edge);
     }
     m_house.reset();
+    m_film.reset();
     m_entrance.reset();
+    m_entranceAtStart = false;
     m_leaving.reset();
     m_walkDays.reset();
     m_hirelingTalk.reset();
@@ -6164,6 +6359,7 @@ Result<StepResult> World::step(const MotionInput& input, const rules::Movement& 
         actMonsters(movement, seconds);
     }
     soundMonsters();
+    stepStory();
     auto crossed = crossEdge();
     if (!crossed) {
         return crossed.error();

@@ -34,6 +34,7 @@
 #include "mm6r/rules/shop.h"
 #include "mm6r/rules/sounds.h"
 #include "mm6r/rules/spawn.h"
+#include "mm6r/rules/story.h"
 #include "mm6r/rules/street.h"
 #include "mm6r/rules/tavern.h"
 #include "mm6r/rules/temple.h"
@@ -66,6 +67,7 @@ struct Ruleset {
     UsedItemRules usedItems;
     PilgrimageRules pilgrimage;
     BountyRules bounties;
+    StoryRules story;
     HarmRules harm;
     ChestRules chests;
     AppraisalRules appraisal;

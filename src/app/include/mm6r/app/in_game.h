@@ -6,6 +6,7 @@
 #include "mm6r/app/content_hint.h"
 #include "mm6r/app/controls.h"
 #include "mm6r/app/creation_screen.h"
+#include "mm6r/app/ending_screens.h"
 #include "mm6r/app/game_menu.h"
 #include "mm6r/app/house_screen.h"
 #include "mm6r/app/info_popup.h"
@@ -143,6 +144,8 @@ public:
     void setPotions(rules::PotionRules potions) { m_potions = std::move(potions); }
     void setUsedItems(rules::UsedItemRules items) { m_usedItems = std::move(items); }
     void setPilgrimage(const rules::PilgrimageRules& rules) { m_pilgrimage = rules; }
+    // `startHour`: of a new game, the time played counted from it.
+    void setStory(const rules::StoryRules& rules, float startHour);
     void setBounties(rules::BountyRules rules) { m_bounties = std::move(rules); }
     void setHarm(rules::HarmRules harm) {
         m_world.setHarmRules(harm);
@@ -342,6 +345,7 @@ private:
         enum class Street : std::uint8_t { None, Beg, Threat, Bribe, News };
         Street street = Street::None;
         bool joinGuild = false; // else joining the guild offered (rules::MembershipTopic)
+        bool agrees = false;    // else the stables' vote (rules::StoryRules::Vote)
     };
     [[nodiscard]] std::vector<Choice> choices() const;
     // In a training hall: what it offers the selected character, its text,
@@ -471,6 +475,7 @@ private:
         std::string name;
         std::string portrait;           // an icon of icons.lod; empty when not known
         const data::Npc* npc = nullptr; // null for the proprietor
+        bool exit = false;              // not a person: the way on to a map (World::houseExit)
     };
     [[nodiscard]] std::vector<Person> persons() const;
 
@@ -569,6 +574,9 @@ private:
     render::Texture m_fontTexture;
     std::unique_ptr<HouseScreen> m_houseScreen;  // while the party is in a house
     std::uint32_t m_screenHouse = 0;             // the house it shows
+    std::string m_screenFilm;                    // the film it plays (World::houseFilm)
+    std::optional<int> m_filmRounds;             // the rounds at which the film is over
+    bool m_screenExitAsked = false;              // World::houseExitAsked
     std::optional<std::size_t> m_screenHireling; // the hireling it shows
     std::size_t m_person = Choice::kNobody;      // of several people, the one picked
     bool m_fullscreenAsked = false;
@@ -685,6 +693,8 @@ private:
     rules::PotionRules m_potions;
     rules::UsedItemRules m_usedItems;
     rules::PilgrimageRules m_pilgrimage;
+    rules::StoryRules m_story;
+    float m_startHour = 0.0f;
     rules::BountyRules m_bounties;
     rules::MonsterBlowRules m_blowRules;
     std::uint64_t m_wornTicks = 0;
@@ -784,7 +794,8 @@ private:
     // then kept till the bar over the map left has finished.
     std::unique_ptr<render::MapView> m_nextView;
     std::unique_ptr<MapChangeBar> m_bar;
-    std::unique_ptr<Movie> m_movie; // the party's death, the world waiting
+    std::unique_ptr<Movie> m_movie;                 // the party's death, the world waiting
+    std::unique_ptr<EndingScreens> m_endingScreens; // the end of the game, likewise
     void beginMapChange();
     core::Result<void> changeMap(float seconds);
     [[nodiscard]] bool changingMap() const noexcept;
@@ -1161,6 +1172,14 @@ private:
     void askPilgrimage();
     // A town hall about the month's bounty.
     void askBounty();
+    // The Seer asked about what was lost (rules::StoryRules::Lost).
+    void askLost();
+    // The end of the game at the house `house`; after it the party plays on
+    // if it won, else the title.
+    void beginEnding(std::uint32_t house);
+    void finishEnding();
+    // The house's film to its end (World::houseFilm).
+    void stepHouseFilm();
     // What the hirelings add to every character (rules::partyBonuses).
     [[nodiscard]] rules::PartyBonuses partyBonuses() const;
     // The spells of `listed` on in `buffs`, with their time left, for a card.

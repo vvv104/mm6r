@@ -58,7 +58,7 @@ Notes on the counts:
 - Nearly all 64 partial rows of the monsters area are monster families that lack only their
   effect on the party (gap 3.1).
 - Almost every partial or missing row of the world, scripts and walkthrough areas comes from the
-  four script commands done since (3.3) or from the endgame chain (gap 3.2).
+  four script commands (3.3) or from the endgame chain (3.2), both done since.
 
 ## 3. The big gaps
 
@@ -84,30 +84,14 @@ Ranked by how much of the game each one unlocks.
   the 23 special attacks (08), the preference column, the spells that fly nothing and Finger of
   Death; the special's portrait animation remains.
 
-### 3.2 The game cannot be finished
+### 3.2 The end of the game (done)
 
-- **Unlocks:** the end of the main quest and the final videos (the M9 acceptance needs it).
-- **What is missing**, each one blocking:
-  1. **Endgame:** the Hive's last event enters houses 600 and 601, which are not in `2DEvents.txt`;
-     the exe plays the good or bad ending for them (videos, then a win or lose screen with the
-     party, the time taken and a score). mm6r ignores a house not in the table.
-  2. **Hive hooks of the exe:** the Demon Queen's death sets the quest bit that unlocks the Hive
-     exit; the Reactor's death sets another bit, summons the Queen and her guards and moves the
-     party, or plays the bad ending at once when nobody carries the Ritual of the Void.
-  3. **House exits** (`2DEvents.txt` columns 21, 22, 24: map, quest-bit restriction, denial text):
-     the High Council leads to the Oracle, the Oracle to the Control Center. No script enters the
-     Control Center, so it cannot be reached.
-  4. **Archibald:** carrying Tanir's Bell into the King's Library plays a video and leads to the
-     house where Archibald lives (553); no script enters it, so the Ritual cannot be obtained.
-  5. **Loretta's stable vote:** the exe adds a reply to each stable's dialogue while the quest bit
-     is set and sets the final bit when all nine stables agreed. Without it this council vote, and
-     the council's approval, cannot be won.
-  6. **The Seer's "lost item" topic (45):** the exe gives back lost quest items from a table of 25
-     (quest bit, item) pairs.
-  7. **The Reactor** (done): immune to everything, it takes no harm from blows and arrows, whose
-     damage the physical resistance lessens, and dies to blasters, which nothing resists.
-- **Source:** exe (1, 2, 4, 5, 6, 7) and data (3: `2DEvents.txt`).
-- **Size:** medium; six small exe hooks plus the ending screens.
+Done in M9, all read from the exe (08, `story` of `rules/mm6.json`): the two endings with their
+videos and pictures, the Hive's hooks of the Demon Queen and the Reactor, the ways on from houses
+(the council to the Oracle, the Oracle to the Control Center, six houses to the sewer), Archibald's
+video and house, the stables' vote, the Seer's lost items, the Reactor killed by blasters alone.
+Left out: the faces of the council members who voted, drawn over the council's video after the
+traitor's (FUN_00497BE0).
 
 ### 3.3 Four map-script commands (done)
 
@@ -160,10 +144,8 @@ its shrine, as the exe (08).
 
 ### 3.11 Smaller items
 
-Prince Nicolai's escape on the first rest (the
-trigger is not found); the spell visual over the portraits; Armageddon's rocks; Meteor Shower
-and Starburst deflecting off monsters; the script "Add
-Hour 900" in Lair of the Wolf.
+The spell visual over the portraits; Armageddon's rocks; Meteor Shower and Starburst deflecting
+off monsters.
 
 ## 4. Per area: what is not done
 
@@ -246,7 +228,7 @@ items, the Temple of the Moon altars, the Tomb of VARN, the Hive's flushing.
 | Chest traps | done | 08; reach by the user's rule (deviations C9) | data + exe |
 | Monthly shrine reset, the Seer's text | done | 08 | exe |
 | Bounty Hunt of the town halls | done | 08 | exe |
-| Food on journeys | missing | already an open point in 08 | exe |
+| Food on journeys | done | none is eaten, as in the exe; a walk over an edge eats | exe |
 
 ### 4.6 Map scripts
 
@@ -291,24 +273,22 @@ Kriegspire's Guardian and Curator, the Tomb of VARN codes, most secondary quests
 
 | Item | Status | What is missing / how it differs | Source |
 | --- | --- | --- | --- |
-| Endgame, Hive hooks, house exits, Archibald, stable vote, Seer topic 45 | missing | gap 3.2 | exe + data |
+| Endgame, Hive hooks, house exits, Archibald, stable vote, Seer topic 45 | done | 3.2 | exe + data |
 | Reactor killable by blasters alone | done | 3.2 item 7 | exe |
-| Prince Nicolai's escape on the first rest | missing | the exe's trigger of the global event is not found | exe |
-| "Add Hour 900" (Lair of the Wolf, the Pearl) | partial | ignored by mm6r; what the exe does is unknown | script + exe |
+| Prince Nicolai's escape on the first rest | done | 08 | exe |
+| "Add Hour 900" (Lair of the Wolf, the Pearl) | done | the exe's Add and Set of the hour, the day and the weekday do nothing either | script + exe |
 | Snergle's axe | partial | to check whether Snergle exists only through a summon behind his door | script |
 | Item compare inside a "for each character" loop | partial | mm6r checks the whole party; the exe may check per character (not verified) | script + exe |
-| Prison: a house of the exe's kind 20 entered with a reputation of -1000 or less puts the party away for about a year (award 83, counted at +0xF0 of `party.bin`) | missing | to be read whole | exe (0x43C598) |
+| Prison: a throne room entered with a reputation of -1000 or less puts the party away for a year | done | 08 | exe |
+| The Arena | missing | to be read | exe |
 | Dungeon traps and ambushes along the walkthrough | done | 08 | script |
 
 ## 5. Decisions needed
 
 None is open: what was decided is in `deviations.md`.
 
-Unknowns still to read in the exe (candidates for `open-questions.md`): the house-exit rules
-(restriction, denial text); how the party gets from the King's Library to Archibald; what runs
-Nicolai's escape; "Add Hour 900"; the object kind 36
-summoned in the New World Computing room; weapon blows
-against monster resistances; the ending's messages and score.
+Unknowns still to read in the exe (candidates for `open-questions.md`): the object kind 36
+summoned in the New World Computing room; weapon blows against monster resistances; the Arena.
 
 ## 6. Guides
 

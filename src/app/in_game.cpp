@@ -901,6 +901,7 @@ void InGame::setRules(const rules::Ruleset& rules) {
     setPotions(rules.potions);
     setUsedItems(rules.usedItems);
     setPilgrimage(rules.pilgrimage);
+    setStory(rules.story, rules.newGame.hour);
     setBounties(rules.bounties);
     setHarm(rules.harm);
     setTreasureGold(rules.treasureGold);
@@ -1581,7 +1582,8 @@ ui::CharacterTexts InGame::characterTexts() const {
             .ringView = m_ringView,
             .awardColours = m_awardColours,
             .awardCounts = {{static_cast<std::size_t>(m_bounties.award), m_world.roster().bountiesCollected},
-                            {static_cast<std::size_t>(m_harm.deathAward), m_world.roster().deaths}}};
+                            {static_cast<std::size_t>(m_harm.deathAward), m_world.roster().deaths},
+                            {m_story.prison.award, m_world.roster().prisonTerms}}};
 }
 
 bool InGame::useHeld(std::size_t character) {
@@ -3190,19 +3192,28 @@ void InGame::setSaves(std::filesystem::path dir, bool autosaves) {
 
 void InGame::autosave(SavePicture picture) {
     // Not as the party dies, nor in the Arena (read from the exe).
-    if (m_autosaves && !m_dying && m_world.mapFile() != m_saveRules.never) {
+    if (m_autosaves && !m_dying && !m_world.storyDoomed() && m_world.mapFile() != m_saveRules.never) {
         saveGame(m_saves / "AutoSave.MM6", {}, picture);
     }
 }
 
 void InGame::saveGame(std::filesystem::path file, const std::string& name, SavePicture picture) {
-    auto files = game::saveFiles(m_world, *m_maps, m_characterRules, name);
-    if (!files) {
-        core::logger("app")->error("{}: {}", files.error().context, files.error().message);
+    const auto notSaved = [this] {
         if (m_characterWindow) {
             m_message = m_characterWindow->strings().get("ui.notSaved");
             m_messageSeconds = kMessageSeconds;
         }
+    };
+    // Not in the Hive, the Reactor dead, till the party is out (read from the
+    // exe, which says nothing).
+    if (m_world.storyDoomed()) {
+        notSaved();
+        return;
+    }
+    auto files = game::saveFiles(m_world, *m_maps, m_characterRules, name);
+    if (!files) {
+        core::logger("app")->error("{}: {}", files.error().context, files.error().message);
+        notSaved();
         return;
     }
     m_waitingSaves.push_back({.file = std::move(file), .files = std::move(files).value()});
@@ -3706,6 +3717,11 @@ core::Result<void> InGame::stepHarm() {
     if (m_rest != Rest::Closed || rules::wakeOrDie(m_harm, party.characters) != rules::PartyState::Died) {
         return {};
     }
+    // Dead in the Hive before its way out, the game is lost (read from the exe).
+    if (m_world.storyDoomed()) {
+        m_world.loseStory();
+        return {};
+    }
     // Guardian Angel brings them back with a part of their hit points by its
     // mastery (read from the exe) and lets them keep a part of their gold (the
     // user's design); every spell on them ends.
@@ -3836,6 +3852,9 @@ void InGame::restCommand(std::string_view command) {
         if (m_rest == Rest::Waiting || m_rest == Rest::Healing) {
             m_world.wait(static_cast<std::uint64_t>(m_restMinutes));
             sleepParty(false);
+            if (m_rest == Rest::Healing) {
+                m_world.slept();
+            }
         }
         m_rest = Rest::Closed;
         leaveRoom();
@@ -3876,6 +3895,7 @@ void InGame::stepRestFrame() {
     // Rest & Heal closes the window; a wait leaves it open.
     m_rest = m_rest == Rest::Healing ? Rest::Closed : Rest::Idle;
     if (m_rest == Rest::Closed) {
+        m_world.slept();
         leaveRoom();
     }
 }
@@ -5623,6 +5643,15 @@ std::vector<InGame::Person> InGame::persons() const {
                         .portrait = std::format("NPC{:03}", npc->picture),
                         .npc = npc});
     }
+    // The way on to a map, last of them (read from the exe).
+    if (const auto map = m_world.houseExit(); !map.empty()) {
+        list.push_back({.name = ui::filledPattern(m_maps->text().at(kEnterText),
+                                                  {m_catalog->mapStats().nameOf(map).value_or("")}),
+                        .portrait = std::string(m_entrances.pictureOf(
+                            static_cast<std::uint8_t>(std::clamp(house->exitPicture, 0, 255)))),
+                        .npc = nullptr,
+                        .exit = true});
+    }
     return list;
 }
 
@@ -5708,7 +5737,8 @@ std::vector<InGame::Choice> InGame::choices() const {
     // about shows.
     const auto people = persons();
     const auto person = talkingTo();
-    if (person == Choice::kNobody) {
+    const auto* film = m_world.houseFilm();
+    if (person == Choice::kNobody || (film != nullptr && !film->empty())) {
         return list;
     }
     // The banker (read from the exe): Deposit and Withdraw; asked how much,
@@ -5847,6 +5877,9 @@ std::vector<InGame::Choice> InGame::choices() const {
                      .journey = journey});
             }
         }
+        if (m_world.asksVote()) {
+            list.push_back({.label = std::string(m_world.topic(m_story.vote.topic)), .agrees = true});
+        }
         return list;
     }
     const auto& npc = *people[person].npc;
@@ -5960,7 +5993,7 @@ bool InGame::backToPeople() const {
 std::size_t InGame::talkingTo() const {
     const auto count = persons().size();
     if (count == 1) {
-        return 0;
+        return persons().front().exit ? Choice::kNobody : 0;
     }
     return m_person < count ? m_person : Choice::kNobody;
 }
@@ -7084,6 +7117,96 @@ void InGame::askPilgrimage() {
     m_messageSeconds = kTalkSeconds;
 }
 
+void InGame::setStory(const rules::StoryRules& rules, float startHour) {
+    m_story = rules;
+    m_startHour = startHour;
+    m_world.setStory(rules, [this](int number) {
+        const auto& maps = m_catalog->mapStats().maps();
+        const auto row = static_cast<std::size_t>(number) - 1; // the first is 1
+        return number > 0 && row < maps.size() ? maps[row].file : std::string();
+    });
+}
+
+void InGame::askLost() {
+    const auto number = m_world.askLost();
+    const auto& talk = m_maps->talk().strings;
+    const auto line = number != 0 ? m_story.lost.foundText : m_story.lost.noneText;
+    if (line >= talk.size()) {
+        return;
+    }
+    const auto* item = m_maps->items().find(number);
+    m_message = ui::filledPattern(talk[line], {item != nullptr ? item->name : std::string()});
+    m_messageSeconds = kTalkSeconds;
+}
+
+void InGame::beginEnding(std::uint32_t house) {
+    const auto* ending = m_story.endingOf(house);
+    if (ending == nullptr) {
+        return;
+    }
+    EndingContent content;
+    if (ending->won) {
+        constexpr int kMinutesPerHour = 60;
+        constexpr std::size_t kTiers = 3;
+        const auto& text = m_maps->text();
+        const auto& [title, person, taken, year, years, month, months, day, days, scored] =
+            m_story.endingTexts;
+        std::vector<std::int64_t> experience;
+        for (const auto& character : m_world.roster().characters) {
+            experience.push_back(character.experience);
+            const auto row = (character.classLine * kTiers) + static_cast<std::size_t>(character.tier);
+            const auto& classes = m_maps->classNames();
+            content.people.push_back(
+                ui::filledPattern(text.at(person), {character.name, std::to_string(character.level),
+                                                    row < classes.size() ? classes[row] : std::string()}));
+        }
+        const auto& pace = m_world.clock().pace();
+        const auto score = rules::endingScore(
+            static_cast<std::int64_t>(m_world.clock().ticks() / game::GameClock::kTicksPerMinute) -
+                std::lround(m_startHour * kMinutesPerHour),
+            experience, pace.daysPerMonth, pace.monthsPerYear);
+        content.title = std::string(text.at(title));
+        content.time = std::format("{} {} {}, {} {}, {} {}", text.at(taken), score.years,
+                                   text.at(score.years == 1 ? year : years), score.months,
+                                   text.at(score.months == 1 ? month : months), score.days,
+                                   text.at(score.days == 1 ? day : days));
+        content.score = ui::filledPattern(text.at(scored), {std::to_string(score.score)});
+    }
+    silenceLoops();
+    m_endingScreens = EndingScreens::open(*m_catalog, *ending, std::move(content), m_mixer);
+}
+
+void InGame::finishEnding() {
+    if (!m_endingScreens->won()) {
+        // As the menu's Quit: the title, or without one out of the game.
+        (m_titleLayout ? m_toTitleAsked : m_quitAsked) = true;
+        return;
+    }
+    m_endingScreens.reset();
+    // The thanks of those who made it; the party plays on (read from the exe).
+    m_message.clear();
+    for (const auto row : m_story.thanksTexts) {
+        m_message += (m_message.empty() ? "" : " ") + std::string(m_maps->text().at(row));
+    }
+    m_messageSeconds = kMessageSeconds;
+}
+
+void InGame::stepHouseFilm() {
+    const auto* film = m_world.houseFilm();
+    if (film == nullptr) {
+        m_filmRounds.reset();
+        return;
+    }
+    // Its own video goes on to its end, another plays once.
+    if (!m_filmRounds) {
+        m_filmRounds = m_houseScreen->rounds() + 1;
+    }
+    if (m_houseScreen->rounds() >= *m_filmRounds) {
+        m_filmRounds.reset();
+        m_world.endHouseFilm();
+    }
+}
+
 void InGame::askBounty() {
     const auto bounty = m_world.askBounty(m_bounties);
     if (!bounty) {
@@ -7626,6 +7749,13 @@ void InGame::pick(const Choice& choice) {
         m_shopMode = choice.shop;
         return;
     }
+    if (choice.agrees) {
+        m_world.agreeVote();
+        const auto& talk = m_maps->talk().strings;
+        m_message = m_story.vote.text < talk.size() ? talk[m_story.vote.text] : std::string();
+        m_messageSeconds = kTalkSeconds;
+        return;
+    }
     if (choice.joinGuild) {
         joinGuild();
     } else if (const auto join = rules::membershipTopic(m_trade, choice.event);
@@ -7676,12 +7806,21 @@ void InGame::pick(const Choice& choice) {
         askPilgrimage();
     } else if (choice.event == m_bounties.topic && choice.event != 0) {
         askBounty();
+    } else if (choice.event == m_story.lost.topic && choice.event != 0) {
+        askLost();
     } else {
         m_world.talk(choice.event);
     }
 }
 
 void InGame::choosePerson(std::size_t person) {
+    if (const auto people = persons(); person < people.size() && people[person].exit) {
+        forgetSaid();
+        m_world.askHouseExit();
+        m_person = Choice::kNobody;
+        m_choice = 0;
+        return;
+    }
     // What another said goes with them (the user's choice).
     if (person != m_person) {
         forgetSaid();
@@ -7707,9 +7846,9 @@ Vec3 InGame::pointed() const {
 }
 
 bool InGame::relativeMouse() const {
-    return m_controls.freeLook() && !m_title && !m_creation && !m_movie && m_startMap.empty() &&
-           !changingMap() && !m_characterOpen && !m_bookOpen && m_rest == Rest::Closed &&
-           !m_quickReferenceOpen && !m_menu && m_world.house() == nullptr &&
+    return m_controls.freeLook() && !m_title && !m_creation && !m_movie && !m_endingScreens &&
+           m_startMap.empty() && !changingMap() && !m_characterOpen && !m_bookOpen &&
+           m_rest == Rest::Closed && !m_quickReferenceOpen && !m_menu && m_world.house() == nullptr &&
            m_world.openedChest() == nullptr && !m_pick && !m_loadOpen;
 }
 
@@ -7784,6 +7923,11 @@ bool InGame::handleEvent(const platform::Event& event) {
     }
     if (m_creation) {
         return handleCreation(event);
+    }
+    if (m_endingScreens) {
+        m_controls.release(event);
+        m_endingScreens->handle(event);
+        return true;
     }
     if (m_movie) {
         // Escape ends it (read from the exe); the rest does nothing.
@@ -8088,7 +8232,8 @@ bool InGame::handleEvent(const platform::Event& event) {
             pick(list.front());
         } else if (hit.kind == HouseHit::Kind::Choice && hit.index < list.size()) {
             pick(list[hit.index]);
-        } else if (hit.kind == HouseHit::Kind::Portrait && persons().size() > 1) {
+        } else if (hit.kind == HouseHit::Kind::Portrait &&
+                   (persons().size() > 1 || !m_world.houseExit().empty())) {
             choosePerson(hit.index);
         } else if (hit.kind == HouseHit::Kind::Exit && askedToJoin()) {
             backFromJoining(); // back from hiring to what they talk about
@@ -8192,6 +8337,17 @@ core::Result<void> InGame::update(float seconds) {
     if (!m_startMap.empty()) {
         silenceLoops();
         return loadStart(seconds);
+    }
+    if (const auto ending = m_world.takeEnding()) {
+        beginEnding(*ending);
+    }
+    if (m_endingScreens) {
+        silenceLoops();
+        m_endingScreens->update(seconds);
+        if (m_endingScreens->done()) {
+            finishEnding();
+        }
+        return {};
     }
     if (m_movie) {
         silenceLoops();
@@ -8306,6 +8462,7 @@ core::Result<void> InGame::update(float seconds) {
         for (auto& character : m_world.roster().characters) {
             healCharacter(character);
         }
+        m_world.slept();
         m_choice = 0;
     }
     // In a house the party stands where it entered: no acting, no walking.
@@ -8600,6 +8757,8 @@ core::Result<void> InGame::update(float seconds) {
     if (changingMap() || m_movie) {
         return {};
     }
+    const auto* film = m_world.houseFilm();
+    const std::string filmName = film != nullptr ? *film : std::string();
     // The house's screen after the steps: one they let the party into
     // (the way out asked at an edge, a door clicked) is drawn in this very
     // frame, not the world without it. What was said in a house stays in
@@ -8618,7 +8777,8 @@ core::Result<void> InGame::update(float seconds) {
         m_houseScreen.reset();
         m_screenHouse = 0;
         m_screenHireling.reset();
-    } else if (!m_houseScreen || m_screenHouse != house->number ||
+    } else if (!m_houseScreen || m_screenHouse != house->number || m_screenFilm != filmName ||
+               m_screenExitAsked != m_world.houseExitAsked() ||
                m_screenHireling != m_world.hirelingTalked()) {
         // Its video and panel, and the portraits of the people in it.
         const auto* picture = m_housePictures.of(house->picture);
@@ -8626,8 +8786,14 @@ core::Result<void> InGame::update(float seconds) {
         for (const auto& person : persons()) {
             portraits.push_back(person.portrait);
         }
-        m_houseScreen =
-            HouseScreen::open(*m_catalog, picture != nullptr ? picture->video : std::string(), portraits);
+        m_houseScreen.reset(); // its sound stopped before the next one's begins
+        m_houseScreen = filmName.empty()
+                            ? HouseScreen::open(
+                                  *m_catalog, picture != nullptr ? picture->video : std::string(), portraits)
+                            : HouseScreen::open(*m_catalog, filmName, portraits, m_mixer);
+        m_screenFilm = filmName;
+        m_filmRounds.reset();
+        m_screenExitAsked = m_world.houseExitAsked();
         m_person = Choice::kNobody;
         m_choice = 0;
         m_screenHouse = house->number;
@@ -8640,6 +8806,7 @@ core::Result<void> InGame::update(float seconds) {
         if (auto played = m_houseScreen->update(seconds); !played) {
             return played.error();
         }
+        stepHouseFilm();
     }
     mark("house");
     placeCamera();
@@ -8900,7 +9067,7 @@ HouseContent InGame::houseContent(const std::vector<Choice>& list) {
     const auto enteredRow = m_world.passageEnters();
     content.name = m_world.leaving() ? dungeonName() : house->name;
     const auto walk = m_world.walkDays();
-    if (enteredRow || walk) {
+    if (enteredRow || walk || m_world.houseExitAsked()) {
         content.name = std::string(m_catalog->mapStats().nameOf(m_world.passageTarget()).value_or(""));
     }
     content.overWorld = overWorld();
@@ -9013,6 +9180,10 @@ void InGame::draw(IVec2 viewport, IVec2 origin) {
         }
         return;
     }
+    if (m_endingScreens) {
+        m_endingScreens->draw(*m_canvas, viewport);
+        return;
+    }
     if (m_movie) {
         m_movie->draw(*m_canvas, viewport);
         return;
@@ -9056,7 +9227,7 @@ void InGame::draw(IVec2 viewport, IVec2 origin) {
         // Under the character window only the house's name stays (and the
         // party at the bottom): the people, the choices and a shop's box would
         // stick out from under it.
-        if (m_characterOpen) {
+        if (m_characterOpen || !m_screenFilm.empty()) { // nor while its film plays
             HouseContent named;
             named.name = m_world.house()->name;
             named.nameOnly = true;

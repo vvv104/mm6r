@@ -20,6 +20,8 @@ constexpr std::size_t kFirstNoteColumn = 13;
 constexpr std::size_t kOpenColumn = 18;
 constexpr std::size_t kClosedColumn = 19;
 constexpr std::size_t kIconColumn = 20;
+constexpr std::size_t kExitMapColumn = 21;
+constexpr std::size_t kExitQuestColumn = 22;
 constexpr std::size_t kEnterColumn = 23;
 
 std::string trimmed(std::string_view text) {
@@ -64,6 +66,12 @@ HouseTable HouseTable::parse(const TabTable& table) {
         }
         house.icon = trimmed(table.cell(r, kIconColumn));
         house.enter = trimmed(table.cell(r, kEnterColumn));
+        // An entrance names its picture in words there and leads by its event.
+        if (const auto picture = cellNumber(house.icon); picture && *picture > 0) {
+            house.exitPicture = *picture;
+            house.exitMap = cellNumber(table.cell(r, kExitMapColumn)).value_or(0);
+            house.exitQuest = cellNumber(table.cell(r, kExitQuestColumn)).value_or(0);
+        }
         houses.m_houses.push_back(std::move(house));
     }
     return houses;

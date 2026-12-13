@@ -6483,3 +6483,258 @@ TEST_CASE(
     world.exportPeople(out);
     CHECK(out[1].flags == 0);
 }
+
+namespace {
+
+// Houses of the story on an outdoor map: event N lets the party into house N,
+// event 60 into 600, the end of the game; the talk's event 30 moves person 12
+// away.
+FakeMaps storyMaps() {
+    using mm6r::data::EvtOp;
+    FakeMaps maps;
+    const std::string middle(13, '\t');
+    const auto house = [&middle](const std::string& number, const std::string& picture,
+                                 const std::string& exit = "") {
+        return number + "\t1\tHouse\tE3\t" + picture + "\tHouse " + number + "\t\t" + middle + exit + "\r\n";
+    };
+    maps.houseTable = mm6r::data::HouseTable::parse(
+        mm6r::data::TabTable::parse(house("48", "1") + house("56", "1") + house("154", "20") +
+                                        house("165", "1", "5\t49\t167\tEnter") + house("167", "1") +
+                                        house("168", "1") + house("230", "1", "7\t47\t-2") +
+                                        house("553", "1") + house("554", "1"),
+                                    "2DEvents.txt")
+            .value());
+    std::vector<std::byte> bytes;
+    for (const int number : {48, 56, 154, 165, 168, 230}) {
+        addRecord(bytes, static_cast<std::uint16_t>(number), 0, EvtOp::SpeakInHouse, {number, 0, 0, 0});
+    }
+    addRecord(bytes, 60, 0, EvtOp::SpeakInHouse, {0x58, 2, 0, 0});
+    maps.scripts.emplace_back(
+        "oute3", mm6r::game::MapScript{.events = mm6r::data::EvtScript::parse(bytes, "oute3.evt").value(),
+                                       .strings = {}});
+    std::vector<std::byte> talk;
+    addRecord(talk, 30, 0, EvtOp::MoveNpc, {12, 0, 0, 0, 0, 0, 0, 0});
+    maps.talkScript = {.events = mm6r::data::EvtScript::parse(talk, "global.evt").value(), .strings = {}};
+    return maps;
+}
+
+std::string storyMapOf(int number) {
+    if (number == 49) {
+        return "d01.blv";
+    }
+    return number == 47 ? "oute2.odm" : "";
+}
+
+} // namespace
+
+TEST_CASE("World: a house that ends the game ends it once and is not entered") {
+    const auto maps = storyMaps();
+    World world(maps, kTravel);
+    world.setStory(mm6Ruleset().story, storyMapOf);
+    REQUIRE(world.enter("oute3.odm", {}).ok());
+    world.runEvent(60);
+    CHECK(world.house() == nullptr);
+    CHECK(world.takeEnding() == 600);
+    CHECK_FALSE(world.takeEnding().has_value());
+}
+
+TEST_CASE("World: a house leads on to a map with its quest bit, or to a place of the sewer") {
+    const auto maps = storyMaps();
+    World world(maps, kTravel);
+    world.setStory(mm6Ruleset().story, storyMapOf);
+    REQUIRE(world.enter("oute3.odm", {}).ok());
+    CHECK(world.houseExit().empty());
+    world.runEvent(165);
+    REQUIRE(world.house() != nullptr);
+    CHECK(world.houseExit().empty());
+    world.setQuestBits({167});
+    CHECK(world.houseExit() == "d01.blv");
+    world.leaveHouse();
+
+    world.runEvent(230);
+    CHECK(world.houseExit() == "oute2.odm");
+    world.askHouseExit();
+    CHECK(world.atEntrance());
+    CHECK(world.passageDialog() == 7);
+    CHECK(world.passageTarget() == "oute2.odm");
+    world.leaveHouse(); // turned back
+    CHECK_FALSE(world.atEntrance());
+    CHECK(world.mapFile() == "oute3.odm");
+    world.runEvent(230);
+    world.askHouseExit();
+    REQUIRE(world.goThrough().ok());
+    CHECK(world.mapFile() == "oute2.odm");
+    CHECK(world.house() == nullptr);
+    CHECK(world.party().position.x == doctest::Approx(4234.0f));
+    CHECK(world.party().position.y == doctest::Approx(13224.0f));
+}
+
+TEST_CASE("World: the bell carried into the library shows Archibald, who leaves once moved") {
+    const auto maps = storyMaps();
+    World world(maps, kTravel);
+    world.setStory(mm6Ruleset().story, storyMapOf);
+    REQUIRE(world.enter("oute3.odm", {}).ok());
+    world.runEvent(168);
+    CHECK(world.houseFilm() == nullptr);
+    world.leaveHouse();
+    world.putAway(mm6r::rules::CharacterItem{.number = 461});
+    world.runEvent(168);
+    REQUIRE(world.houseFilm() != nullptr);
+    CHECK(*world.houseFilm() == "archie");
+    world.endHouseFilm();
+    REQUIRE(world.house() != nullptr);
+    CHECK(world.house()->number == 553);
+    CHECK(world.houseFilm() == nullptr);
+    world.talk(30);
+    REQUIRE(world.houseFilm() != nullptr);
+    CHECK(world.houseFilm()->empty()); // the house's own, to its end
+    world.endHouseFilm();
+    CHECK(world.house()->number == 554);
+    CHECK(world.houseFilm() == nullptr);
+}
+
+TEST_CASE("World: the stables agree one by one, the last for all") {
+    const auto maps = storyMaps();
+    World world(maps, kTravel);
+    world.setStory(mm6Ruleset().story, storyMapOf);
+    REQUIRE(world.enter("oute3.odm", {}).ok());
+    world.runEvent(48);
+    CHECK_FALSE(world.asksVote());
+    world.setQuestBits({116, 148, 149, 150, 151, 152, 153, 154});
+    CHECK(world.asksVote());
+    world.agreeVote();
+    CHECK(world.hasQuestBit(147));
+    CHECK_FALSE(world.asksVote());
+    CHECK_FALSE(world.hasQuestBit(117));
+    world.leaveHouse();
+    world.runEvent(56);
+    CHECK(world.asksVote());
+    world.agreeVote();
+    CHECK(world.hasQuestBit(155));
+    CHECK(world.hasQuestBit(117));
+}
+
+TEST_CASE("World: the Seer gives back what was lost, one at a time") {
+    const auto maps = storyMaps();
+    World world(maps, kTravel);
+    world.setStory(mm6Ruleset().story, storyMapOf);
+    REQUIRE(world.enter("oute3.odm", {}).ok());
+    CHECK(world.askLost() == 0);
+    world.setQuestBits({177, 181, 183});
+    CHECK(world.askLost() == 544); // what the Hive needs, before all
+    CHECK(world.askLost() == 505);
+    CHECK(world.askLost() == 433);
+    CHECK(world.askLost() == 0);
+    CHECK(world.carries(505));
+}
+
+TEST_CASE("World: those of the worst name go to prison, not to the throne") {
+    auto maps = storyMaps();
+    maps.talkScript.strings.resize(174);
+    maps.talkScript.strings[173] = "A year.";
+    World world(maps, kTravel);
+    world.setStory(mm6Ruleset().story, storyMapOf);
+    REQUIRE(world.enter("oute3.odm", {}).ok());
+    world.roster().characters[0].recovery = 100;
+    world.roster().reputation = -999;
+    world.runEvent(154);
+    CHECK(world.house()->number == 154);
+    world.leaveHouse();
+    (void)world.takeMessages();
+    world.roster().reputation = -1000;
+    const auto day = world.clock().day();
+    world.runEvent(154);
+    REQUIRE(world.house() != nullptr);
+    CHECK(world.house()->number == 167);
+    CHECK(world.clock().day() == day + 336);
+    CHECK(world.roster().reputation == 0);
+    CHECK(world.roster().prisonTerms == 1);
+    CHECK(world.roster().characters[0].recovery == 0);
+    CHECK(world.roster().characters[1].hasAward(83));
+    CHECK(said(world) == std::vector<std::string>{"A year."});
+}
+
+TEST_CASE("World: the Reactor's death loses the game without the Ritual, else its map must be escaped") {
+    for (const bool carried : {false, true}) {
+        CAPTURE(carried);
+        auto story = mm6Ruleset().story;
+        story.reactor.death.kind = 1; // the monster of the map
+        story.reactor.map = "oute3.odm";
+        story.reactor.monsters = {{1, 1, 500, 600, 0}, {1, 1, 700, 600, 0}};
+        WanderingWorld w({300, 0, 0}, 0, standsStill);
+        w.world.setStory(story, {});
+        w.world.roster().characters[0].conditions[0] = 5;
+        if (carried) {
+            w.world.putAway(mm6r::rules::CharacterItem{.number = 544});
+        }
+        REQUIRE(strikeUntilHit(w, 1000).killed);
+        CHECK_FALSE(w.world.storyDoomed());
+        REQUIRE(w.world.step({}, kMovement, 1.0f / 128.0f).ok());
+        CHECK(w.world.hasQuestBit(180) == carried);
+        if (!carried) {
+            CHECK(w.world.takeEnding() == 601);
+            CHECK(w.world.monsters().size() == 1);
+            continue;
+        }
+        CHECK_FALSE(w.world.takeEnding().has_value());
+        CHECK(w.world.monsters().size() == 3);
+        CHECK(w.world.party().position.x == doctest::Approx(3328.0f));
+        CHECK(w.world.roster().characters[0].conditions[0] == 0);
+        // Leaving it now loses the game; once escaped it does not.
+        CHECK(w.world.storyDoomed());
+        REQUIRE(w.world.travel("oute2.odm", 1, Placement{}).ok());
+        CHECK(w.world.mapFile() == "oute3.odm");
+        CHECK(w.world.takeEnding() == 601);
+        auto bits = w.world.questBits();
+        bits.insert(237);
+        w.world.setQuestBits(bits);
+        CHECK_FALSE(w.world.storyDoomed());
+        REQUIRE(w.world.travel("oute2.odm", 1, Placement{}).ok());
+        CHECK(w.world.mapFile() == "oute2.odm");
+        // A map of such a monster has it dead.
+        CHECK(std::ranges::all_of(w.world.monsters(), [](const auto& m) { return m.hitPoints == 0; }));
+    }
+}
+
+TEST_CASE("World: one with the party leaves it after a night") {
+    auto maps = storyMaps();
+    maps.npcTable = mm6r::data::NpcTable::parse(
+        mm6r::data::TabTable::parse("13\tNicolai\t1\t0\t0\t0\t0\t0\t0\r\n", "NPCdata.txt").value());
+    std::vector<std::byte> talk;
+    addRecord(talk, 20, 0, mm6r::data::EvtOp::ShowMessage, {1, 0, 0, 0});
+    maps.talkScript = {.events = mm6r::data::EvtScript::parse(talk, "global.evt").value(),
+                       .strings = {"", "Gone."}};
+    World world(maps, kTravel);
+    world.setStory(mm6Ruleset().story, {});
+    REQUIRE(world.enter("oute3.odm", {}).ok());
+    world.setQuestBits({90});
+    world.slept();
+    REQUIRE(world.step({}, kMovement, 1.0f / 128.0f).ok());
+    CHECK(said(world).empty()); // not with the party
+    REQUIRE(maps.npcTable.find(13) != nullptr);
+    world.roster().followers.push_back(13);
+    REQUIRE(world.step({}, kMovement, 1.0f / 128.0f).ok());
+    CHECK(said(world).empty());
+    world.slept();
+    REQUIRE(world.step({}, kMovement, 1.0f / 128.0f).ok());
+    CHECK(said(world) == std::vector<std::string>{"Gone."});
+}
+
+TEST_CASE("game: the Hive's way out wins with the Ritual and loses without it" *
+          doctest::skip(!mm6r::test::hasData())) {
+    const auto maps = mm6r::game::LodMapSource::open(*mm6r::test::dataPath());
+    REQUIRE(maps.ok());
+    World world(maps.value(), kTravel);
+    world.setStory(mm6Ruleset().story, {});
+    REQUIRE(world.enterAtStart("Hive.Blv").ok());
+    world.runEvent(60);
+    CHECK_FALSE(world.takeEnding().has_value()); // the Queen lives
+    world.setQuestBits({180, 202});
+    CHECK(world.storyDoomed());
+    world.runEvent(60);
+    CHECK(world.takeEnding() == 601);
+    world.putAway(mm6r::rules::CharacterItem{.number = 544});
+    world.runEvent(60);
+    CHECK(world.takeEnding() == 600);
+    CHECK_FALSE(world.storyDoomed());
+}

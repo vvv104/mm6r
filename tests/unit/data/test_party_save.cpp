@@ -344,6 +344,7 @@ TEST_CASE(
     put<std::int32_t>(base, 0x78, 1);                              // in the air
     base[0x96] = std::byte{2};                                     // two with it
     put<std::int32_t>(base, 0xE8, 3);                              // died three times
+    put<std::int32_t>(base, 0xF0, 2);                              // two prison terms
     put<std::int32_t>(base, 0x5BAC, 94);                           // an item in the hand
     put<std::uint32_t>(base, 0x5BAC + 20, 1);
     put<std::int64_t>(base, 0x5BCC, 4321);
@@ -363,6 +364,7 @@ TEST_CASE(
     CHECK(party.flying);
     CHECK(party.followers == 2);
     CHECK(party.deaths == 3);
+    CHECK(party.prisonTerms == 2);
     CHECK(party.hand.number == 94);
     CHECK(party.hand.flags == 1);
     CHECK(party.wearCountedTo == 4321);

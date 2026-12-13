@@ -36,6 +36,7 @@ constexpr std::size_t kBribes = 0xDC;
 constexpr std::size_t kPilgrimage = 0x5C1C;
 constexpr std::size_t kBountiesCollected = 0xF4;
 constexpr std::size_t kDeaths = 0xE8;
+constexpr std::size_t kPrisonTerms = 0xF0;
 constexpr std::size_t kFlying = 0x78;
 constexpr std::size_t kFollowers = 0x96;
 constexpr std::size_t kHand = 0x5BAC;
@@ -488,6 +489,7 @@ Result<SavedParty> parsePartySave(std::span<const std::byte> bytes, const std::s
     }
     party.bountiesCollected = in.at<std::int32_t>(kBountiesCollected);
     party.deaths = in.at<std::int32_t>(kDeaths);
+    party.prisonTerms = in.at<std::int32_t>(kPrisonTerms);
     party.flying = in.at<std::int32_t>(kFlying) != 0;
     party.followers = in.at<std::uint8_t>(kFollowers);
     party.lastTown = in.at<std::uint8_t>(kLastTown);
@@ -596,6 +598,7 @@ Result<std::vector<std::byte>> writePartySave(const SavedParty& party, std::span
     }
     out.at(kBountiesCollected, party.bountiesCollected);
     out.at(kDeaths, party.deaths);
+    out.at(kPrisonTerms, party.prisonTerms);
     out.seek(kFlying);
     out.nextFlag(party.flying);
     out.at(kFollowers, party.followers);

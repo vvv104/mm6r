@@ -142,3 +142,30 @@ TEST_CASE("data: the journeys of rules/mm6.json leave from stables and boats and
     }
     CHECK(transports == 21);
 }
+
+TEST_CASE("data: the houses that lead on to a map: the council, the Oracle and six of Free Haven" *
+          doctest::skip(!mm6r::test::hasData())) {
+    const auto icons = LodArchive::open(*mm6r::test::dataPath() / "data" / "icons.lod");
+    REQUIRE(icons.ok());
+    const auto houses = mm6r::data::HouseTable::parse(tableOf(icons.value(), "2devents.txt"));
+    const auto maps = mm6r::data::MapStats::parse(tableOf(icons.value(), "mapstats.txt"));
+    std::size_t ways = 0;
+    std::set<int> places;
+    for (const auto& house : houses.houses()) {
+        if (house.exitMap == 0) {
+            continue;
+        }
+        ++ways;
+        REQUIRE(static_cast<std::size_t>(house.exitMap) <= maps.maps().size());
+        CHECK(house.exitPicture >= 1);
+        CHECK(house.exitPicture <= 8);
+        if (house.exitQuest < 0) {
+            places.insert(-house.exitQuest);
+        }
+    }
+    CHECK(ways == 8);
+    CHECK(places == std::set<int>{1, 2, 3, 4, 5, 6});
+    CHECK(maps.maps()[static_cast<std::size_t>(houses.find(165)->exitMap) - 1].file == "Oracle.Blv");
+    CHECK(maps.maps()[static_cast<std::size_t>(houses.find(170)->exitMap) - 1].file == "Sci-Fi.Blv");
+    CHECK(maps.maps()[static_cast<std::size_t>(houses.find(286)->exitMap) - 1].file == "Sewer.Blv");
+}
