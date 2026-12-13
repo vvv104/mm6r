@@ -1,5 +1,7 @@
 #include "mm6r/rules/portraits.h"
 
+#include "mm6r/core/random.h"
+
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
@@ -19,7 +21,7 @@ bool contains(const std::vector<int>& list, int value) {
 }
 
 int roll(std::mt19937& random, int count) {
-    return count <= 0 ? 0 : std::uniform_int_distribution<int>(0, count - 1)(random);
+    return count <= 0 ? 0 : core::below(random, count);
 }
 
 } // namespace

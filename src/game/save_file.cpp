@@ -170,7 +170,7 @@ Result<std::vector<data::LodFile>> saveFiles(World& world, const MapSource& maps
     }
     files.insert_or_assign(kHeaderFile, std::move(header).value());
     if (!second) {
-        auto start = data::writeSaveHeader({.map = std::string(world.mapFile())}, name);
+        auto start = data::writeSaveHeader({.name = {}, .map = std::string(world.mapFile())}, name);
         if (!start) {
             return start.error();
         }

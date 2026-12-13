@@ -3,7 +3,9 @@
 #include <doctest/doctest.h>
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
+#include <random>
 
 using mm6r::core::Random;
 
@@ -72,4 +74,21 @@ TEST_CASE("Random::range is inclusive on both ends") {
     CHECK(sawLow);
     CHECK(sawHigh);
     CHECK(random.range(5, 5) == 5);
+}
+
+TEST_CASE("below of the standard's generator is the same on every platform, and fair") {
+    // The generator's first numbers are the standard's: 3499211612 and
+    // 581869302 of 2^32, the parts 0.8147 and 0.1354 of the range.
+    std::mt19937 random; // NOLINT(cert-msc32-c,cert-msc51-cpp): the standard's own seed
+    CHECK(mm6r::core::below(random, 100) == 81);
+    CHECK(mm6r::core::below(random, std::size_t{1000}) == 135);
+    CHECK(mm6r::core::below(random, 1) == 0);
+    std::array<int, 6> hits{};
+    for (int i = 0; i < 6000; ++i) {
+        ++hits.at(mm6r::core::below(random, hits.size()));
+    }
+    for (const int count : hits) {
+        CHECK(count > 850);
+        CHECK(count < 1150);
+    }
 }

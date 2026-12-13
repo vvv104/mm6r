@@ -1,5 +1,6 @@
 #include "mm6r/game/world.h"
 
+#include "mm6r/core/random.h"
 #include "mm6r/data/item_bonus_tables.h"
 #include "mm6r/game/event_timers.h"
 #include "mm6r/game/event_vm.h"
@@ -635,7 +636,7 @@ public:
     }
     void choosePlayer(std::uint8_t who) override { m_who = who; }
     std::size_t random(std::size_t count) override {
-        return count == 0 ? 0 : std::uniform_int_distribution<std::size_t>(0, count - 1)(m_world->m_random);
+        return count == 0 ? 0 : core::below(m_world->m_random, count);
     }
 
 private:
@@ -659,8 +660,7 @@ private:
         } else if (who == kSelected) {
             out.push_back(&characters.at(std::min(m_world->m_selected, characters.size() - 1)));
         } else {
-            out.push_back(&characters.at(
-                std::uniform_int_distribution<std::size_t>(0, characters.size() - 1)(m_world->m_random)));
+            out.push_back(&characters.at(core::below(m_world->m_random, characters.size())));
         }
         return out;
     }
@@ -2431,9 +2431,7 @@ void World::summonObjects(std::uint32_t object, Vec3 from, float speed, int coun
 }
 
 void World::rain(const data::ObjectDesc& object, Vec3 onto, const Shower& shower, const Missile& like) {
-    const auto roll = [this](int count) {
-        return count > 0 ? std::uniform_int_distribution<int>(0, count - 1)(m_random) : 0;
-    };
+    const auto roll = [this](int count) { return count > 0 ? core::below(m_random, count) : 0; };
     float a = 0.0f;
     float b = 0.0f;
     for (int i = 0; i < shower.count; ++i) {
@@ -4045,8 +4043,8 @@ void World::fillDecorations(bool fresh) {
         const auto slot = m_decorationContents.firstVariable + next;
         m_decorationSlots[index] = slot;
         if (fresh) {
-            const int roll = std::uniform_int_distribution<int>(0, kRolls - 1)(m_random);
-            const int spread = std::uniform_int_distribution<int>(0, kRolls - 1)(m_random);
+            const int roll = core::below(m_random, kRolls);
+            const int spread = core::below(m_random, kRolls);
             variables.at(slot) = static_cast<std::uint8_t>(rules::startingContent(*kind, roll, spread));
         }
         if (variables.at(slot) == 0) {
@@ -4218,9 +4216,7 @@ const std::vector<rules::CharacterItem>& World::goods(const rules::ShopRules& sh
                                        .standard = &bonuses.standard,
                                        .special = &bonuses.special,
                                        .random = &bonuses.random};
-        const rules::Random random = [this](std::size_t count) {
-            return std::uniform_int_distribution<std::size_t>(0, count - 1)(m_random);
-        };
+        const rules::Random random = [this](std::size_t count) { return core::below(m_random, count); };
         const auto make = [&](Stock of) {
             std::vector<rules::CharacterItem> made;
             if (kind != nullptr) {
@@ -4389,9 +4385,7 @@ bool World::springTrap(std::size_t chest) {
         return false;
     }
     m_chestFlags[chest] = static_cast<std::uint16_t>(m_chestFlags[chest] & ~traps.flag);
-    const rules::ChestRandom random = [this](std::size_t count) {
-        return std::uniform_int_distribution<std::size_t>(0, count - 1)(m_random);
-    };
+    const rules::ChestRandom random = [this](std::size_t count) { return core::below(m_random, count); };
     if (rules::disarms(traps, m_disarmValue ? m_disarmValue() : 0, stats->lock, random)) {
         m_reactions.emplace_back(m_selected, "disarmed");
         return false;
@@ -4431,9 +4425,7 @@ void World::openChest(std::size_t chest) {
                                        .standard = &bonuses.standard,
                                        .special = &bonuses.special,
                                        .random = &bonuses.random};
-        const rules::Random random = [this](std::size_t count) {
-            return std::uniform_int_distribution<std::size_t>(0, count - 1)(m_random);
-        };
+        const rules::Random random = [this](std::size_t count) { return core::below(m_random, count); };
         // Its slots as the map keeps them, a random one (-level) made (read
         // from the exe): its level by the map's treasure level; past the
         // levels of items an artifact none of the party carries, else a

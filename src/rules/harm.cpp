@@ -1,5 +1,7 @@
 #include "mm6r/rules/harm.h"
 
+#include "mm6r/core/random.h"
+
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
@@ -171,7 +173,7 @@ int resistedDamage(const HarmRules& rules, int kind, int amount, std::span<const
     }
     const int over = rules.resistRoll + resistance + luck;
     for (int i = 0; i < rules.resistHalvings && over > rules.resistRoll; ++i) {
-        if (std::uniform_int_distribution<int>(0, over - 1)(random) < rules.resistRoll) {
+        if (core::below(random, over) < rules.resistRoll) {
             break;
         }
         amount /= 2;

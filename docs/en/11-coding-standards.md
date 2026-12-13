@@ -9,6 +9,7 @@
 - Namespaces per module: `mm6r::data`, `mm6r::game` …
 - Headers `include/mm6r/<module>/…`, `#pragma once`.
 - One class — one header, if the class is public.
+- Random numbers: `core::below` with a `std::mt19937`, or `core::Random`; not `std::uniform_int_distribution`, whose numbers differ between the standard libraries: the same seed gives the same world on every platform, in the tests too.
 
 ## Errors
 

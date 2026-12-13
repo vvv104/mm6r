@@ -1,6 +1,7 @@
 #include "mm6r/platform/window.h"
 
 #include <SDL3/SDL.h>
+#include <SDL3/SDL_metal.h>
 
 #include <algorithm>
 #include <array>
@@ -48,13 +49,23 @@ Result<std::unique_ptr<Window>> Window::create(const WindowDesc& desc) {
                           static_cast<int>(static_cast<float>(desc.size.y) * factor));
         SDL_SetWindowPosition(window, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
     }
-    return std::unique_ptr<Window>(new Window(window));
+    auto made = std::unique_ptr<Window>(new Window(window));
+#if defined(SDL_PLATFORM_MACOS)
+    made->m_metalView = SDL_Metal_CreateView(window);
+    if (made->m_metalView == nullptr) {
+        return makeError("SDL_Metal_CreateView failed", SDL_GetError());
+    }
+#endif
+    return made;
 }
 
 Window::~Window() {
     if (m_cursor != nullptr) {
         SDL_SetCursor(SDL_GetDefaultCursor());
         SDL_DestroyCursor(m_cursor);
+    }
+    if (m_metalView != nullptr) {
+        SDL_Metal_DestroyView(m_metalView);
     }
     SDL_DestroyWindow(m_window);
 }
@@ -398,8 +409,10 @@ void Window::startTextInput() const {
     SDL_StartTextInput(m_window);
 }
 
-void Window::setAspectLimits(float minimum, float maximum) const {
+void Window::setAspectLimits([[maybe_unused]] float minimum, [[maybe_unused]] float maximum) const {
+#if !defined(SDL_PLATFORM_MACOS)
     SDL_SetWindowAspectRatio(m_window, minimum, maximum);
+#endif
 }
 
 void Window::setFullscreen(bool fullscreen) const {
@@ -437,13 +450,14 @@ void Window::setRelativeMouse(bool relative) const {
 }
 
 Result<NativeWindow> Window::nativeWindow() const {
-    const SDL_PropertiesID props = SDL_GetWindowProperties(m_window);
     NativeWindow native;
 #if defined(SDL_PLATFORM_WIN32)
+    const SDL_PropertiesID props = SDL_GetWindowProperties(m_window);
     native.window = SDL_GetPointerProperty(props, SDL_PROP_WINDOW_WIN32_HWND_POINTER, nullptr);
 #elif defined(SDL_PLATFORM_MACOS)
-    native.window = SDL_GetPointerProperty(props, SDL_PROP_WINDOW_COCOA_WINDOW_POINTER, nullptr);
+    native.window = SDL_Metal_GetLayer(m_metalView);
 #elif defined(SDL_PLATFORM_LINUX)
+    const SDL_PropertiesID props = SDL_GetWindowProperties(m_window);
     const std::string_view driver = SDL_GetCurrentVideoDriver();
     if (driver == "wayland") {
         native.kind = NativeWindow::Kind::Wayland;
