@@ -94,6 +94,15 @@ TEST_CASE("exportParty writes what importParty read, and what changed since") {
     CHECK(again.value().characters[0].recovery == 70);
     CHECK(again.value().dayCounters[3] == 99);
 
+    // A book never opened is open at the first school known, as a new game
+    // of the original has it; one opened stays where it was.
+    ann.spellbookSchool.reset();
+    ann.skills[16] = {.level = 1, .mastery = mm6r::rules::Mastery::Basic}; // Spirit
+    ann.skills[18] = {.level = 1, .mastery = mm6r::rules::Mastery::Basic}; // Body
+    CHECK(mm6r::game::exportParty(party, rules, before).value().characters[0].spellbookSchool == 4);
+    ann.spellbookSchool = 6;
+    CHECK(mm6r::game::exportParty(party, rules, before).value().characters[0].spellbookSchool == 6);
+
     ann.items.resize(mm6r::data::SavedCharacter::kItems + 1);
     CHECK_FALSE(mm6r::game::exportParty(party, rules, before).ok());
 }

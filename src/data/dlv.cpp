@@ -452,12 +452,36 @@ void putMapMade(std::span<std::byte> header, std::uint32_t times, std::uint32_t 
     putAt(header, kMadeOn, day);
 }
 
+namespace {
+constexpr std::size_t kSky = 8; // in the time of a map's state
+constexpr std::size_t kSkySize = 12;
+} // namespace
+
 std::uint64_t mapLeftAt(std::span<const std::byte> time) {
     return time.size() >= sizeof(std::uint64_t) ? fieldAt<std::uint64_t>(time, 0) : 0;
 }
 
 void putMapLeftAt(std::span<std::byte> time, std::uint64_t ticks) {
     putAt(time, 0, ticks);
+}
+
+std::string mapSky(std::span<const std::byte> time) {
+    std::string sky;
+    for (const auto byte : time.subspan(kSky, kSkySize)) {
+        if (byte == std::byte{0}) {
+            break;
+        }
+        sky += std::to_integer<char>(byte);
+    }
+    return sky;
+}
+
+void putMapSky(std::span<std::byte> time, std::string_view sky) {
+    const auto field = time.subspan(kSky, kSkySize);
+    std::ranges::fill(field, std::byte{0});
+    // A zero ends the name.
+    std::ranges::transform(sky.substr(0, kSkySize - 1), field.begin(),
+                           [](char c) { return static_cast<std::byte>(c); });
 }
 
 void putDdmExploration(std::array<std::byte, 1944>& header, const DdmExploration& seen) {

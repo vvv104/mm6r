@@ -10,6 +10,7 @@
 #include <cstdint>
 #include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace mm6r::data {
@@ -163,6 +164,10 @@ void putMapMade(std::span<std::byte> header, std::uint32_t times, std::uint32_t 
 // the end of its state (read from the exe); the rest is its sky and weather.
 [[nodiscard]] std::uint64_t mapLeftAt(std::span<const std::byte> time);
 void putMapLeftAt(std::span<std::byte> time, std::uint64_t ticks);
+// The sky of an outdoor map, a texture of bitmaps.lod, 12 bytes after that
+// time (read from the exe); empty for a map not visited.
+[[nodiscard]] std::string mapSky(std::span<const std::byte> time);
+void putMapSky(std::span<std::byte> time, std::string_view sky);
 
 // The vertices of `geometry` as the map starts: the doors that start open
 // (state 2 in `state`) moved by direction x move length from their offsets

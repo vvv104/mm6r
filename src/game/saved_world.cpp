@@ -355,6 +355,10 @@ std::vector<World::MapFile> World::exportMaps() {
                 data::putDdmExploration(state.header, {.full = seen->grid(ExploredMap::Seen::Fully),
                                                        .partial = seen->grid(ExploredMap::Seen::Partly)});
             }
+            // Come back the same day, the original shows the sky named here.
+            if (data::mapSky(state.time).empty()) {
+                data::putMapSky(state.time, m_firstSky);
+            }
             files.push_back({.name = stem + ".ddm", .bytes = data::writeDdm(state)});
         }
     };

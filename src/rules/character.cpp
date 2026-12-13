@@ -8,6 +8,7 @@
 #include <charconv>
 #include <format>
 #include <limits>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -811,6 +812,15 @@ Result<data::SavedCharacter> exportCharacter(const Character& character, const C
     }
     if (character.spellbookSchool) {
         saved.spellbookSchool = cut<std::uint8_t>(*character.spellbookSchool);
+    } else {
+        // The original opens the book at the school a save names, known or not.
+        const auto schools =
+            std::span(saved.skills)
+                .subspan(data::SavedCharacter::kFirstSchoolSkill, data::SavedCharacter::kSchools);
+        const auto first = std::ranges::find_if(schools, [](std::uint8_t skill) { return skill != 0; });
+        if (first != schools.end()) {
+            saved.spellbookSchool = static_cast<std::uint8_t>(first - schools.begin());
+        }
     }
     saved.quickSpell = cut<std::uint8_t>(character.quickSpell);
     saved.awards = character.awards;

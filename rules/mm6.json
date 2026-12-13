@@ -311,7 +311,7 @@
     "gold": 200,
     "food": 7
   },
-  "saves": {"slots": 40, "autosaveText": 16, "emptyText": 72, "never": "zarena.blv", "neverText": 583},
+  "saves": {"slots": 40, "autosaveText": 16, "emptyText": 72, "never": "zarena.blv", "neverText": 583, "firstSky": "sky01"},
   "skills": [
     {"key": "staff", "originalIndex": 1, "category": "weapon", "nameText": 271, "attack": [1, 1, 1], "armorClass": [0, 1, 1]},
     {"key": "sword", "originalIndex": 2, "category": "weapon", "nameText": 272, "attack": [1, 1, 1]},

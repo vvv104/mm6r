@@ -923,6 +923,7 @@ void InGame::setRules(const rules::Ruleset& rules) {
     setNoteTabs(rules.notes);
     setDecorationContents(rules.decorationContents);
     m_saveRules = rules.saves;
+    m_world.setFirstSky(m_saveRules.firstSky);
 }
 
 void InGame::drawSparks(IVec2 viewport) {

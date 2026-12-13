@@ -126,7 +126,7 @@ DLV layout of the initial state, verified on all 52 `*.dlv` of `games.lod` (M3; 
 | Doors | as many as the BLV door count (200 in every map), 80 bytes each: u32 attributes, u32 id, u32 time since triggered, 3 × i32 direction (16.16), i32 move length, i32 open speed, i32 close speed, 8 run-time pointers, u16 vertex, face, sector and offset counts, u16 state (0 closed, 1 opening, 2 open, 3 closing, read from the exe; 0 and 2 in the initial states), 2 bytes padding |
 | Door data | the BLV door data size: per door, i16 arrays of vertex ids, face ids, sector ids, texture delta u (per face), texture delta v (per face), x, y, z offsets; the offsets equal the BLV positions of the door vertices |
 | Event variables | 200 bytes |
-| Time | 56 bytes |
+| Time | 56 bytes (read from the exe and from saves): u64 when the party last left the map, in game ticks; of an outdoor map char[12] its sky, a texture of `bitmaps.lod`; the rest is its weather and is not understood whole |
 
 ## Events: EVT + STR
 
