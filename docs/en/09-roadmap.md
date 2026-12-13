@@ -125,8 +125,8 @@ Notation: `[ ]` — not done, `[x]` — done. Document references are in parenth
 - [ ] Time, rest, food, day/night cycle, respawn and shop restocking (08)
 - [x] The original's motion on slopes in the mm6 mode: thrown on along the slope where an ascent ends, hops on a descent (08; read from the exe, knob `followsSlopesDown`)
 - [ ] Travel (stables, ships), class promotion (08)
-- [ ] Save/load, autosave, version migrations (08; the Load window of the original's saves done in M8 at the user's request)
-- [ ] Full import of original saves: time, map states, NPCs; corpus test on saves from the reference run; decision on export (ADR-0010)
+- [ ] Save/load and autosave in the original's format, loaded by the original too (08, ADR-0015; the Load window of the original's saves done in M8 at the user's request)
+- [ ] Full import of original saves: time, map states, NPCs; corpus test on saves from the reference run (ADR-0010)
 - [ ] Sound, music, video clips (08)
 - [ ] Binaural sound for headphones (HRTF): a sound heard behind, above and below as it is (the user's request; a dependency or our own over an open HRTF set, its license checked first; 08)
 - [ ] Left from M8, small and mostly for the eye (coverage.md): the spell's picture over the portraits, the portrait animation of a monster's special attack, Armageddon's rocks, Meteor Shower and Starburst bouncing off monsters

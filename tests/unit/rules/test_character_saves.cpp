@@ -151,9 +151,10 @@ const std::vector<Window> kWindows = {
     Window{"Window4", 1}.ac(0, kAny).attack(3).damage(4, 8).shoot(10).shootDamage(11, 15),
     Window{"Window4", 2}.ac(0, kAny).attack(0).damage(2, 17),
     Window{"Window4", 3}.ac(0, kAny).attack(0).damage(5, 5),
-    // Masteries of plate, blaster, mace, staff.
+    // Masteries of plate, blaster, mace, staff. The blaster at Expert shows 12
+    // in the original: ours doubles its bonus, as its description (deviations.md, C5).
     Window{"Window5", 0}.ac(35, kAny).attack(2).damage(5, 11),
-    Window{"Window5", 1}.ac(0, kAny).attack(12).damage(11, 23).shoot(12).shootDamage(11, 23),
+    Window{"Window5", 1}.ac(0, kAny).attack(14).damage(11, 23).shoot(14).shootDamage(11, 23),
     Window{"Window5", 2}.attack(3).damage(4, 10),
     Window{"Window5", 3}.ac(3, kAny).attack(3).damage(1, 7),
     // Masteries of sword, bow, dagger; shield, leather, staff.
