@@ -34,6 +34,7 @@
 #include "mm6r/rules/shop.h"
 #include "mm6r/rules/sounds.h"
 #include "mm6r/rules/spawn.h"
+#include "mm6r/rules/story.h"
 #include "mm6r/rules/street.h"
 #include "mm6r/rules/travel.h"
 #include "mm6r/rules/turns.h"
@@ -930,6 +931,38 @@ public:
         int gold = 0;
     };
     std::optional<BountyTalk> askBounty(const rules::BountyRules& rules);
+
+    // The story the exe itself does (rules/story.h). `mapOf` gives the file
+    // of a map by its number in MapStats.txt, empty for none.
+    void setStory(const rules::StoryRules& rules, std::function<std::string(int)> mapOf) {
+        m_story = rules;
+        m_mapOf = std::move(mapOf);
+    }
+    // The house of the ending the party came to (StoryRules::Ending), once.
+    std::optional<std::uint32_t> takeEnding() { return std::exchange(m_ending, std::nullopt); }
+    // On the Reactor's map, it dead and the party not escaped: leaving the
+    // map or dying loses the game (loseStory), and nothing is saved there.
+    [[nodiscard]] bool storyDoomed() const;
+    void loseStory() { m_ending = m_story.reactor.lost; }
+    // The map the house the party is in leads on to, empty for none; its way
+    // asked as an entrance is (atEntrance, goThrough, leaveHouse).
+    [[nodiscard]] std::string houseExit() const;
+    void askHouseExit();
+    [[nodiscard]] bool houseExitAsked() const noexcept { return atEntrance() && m_entrance->event == 0; }
+    // A video of the house plays once, and the house is nothing else till it
+    // ends: the video's name, empty for the house's own (StoryRules::Film);
+    // null without one. At its end the party is in the next house.
+    [[nodiscard]] const std::string* houseFilm() const;
+    void endHouseFilm();
+    // Whether the stable the party is in is still to agree (StoryRules::Vote);
+    // agreeing, the last one for all.
+    [[nodiscard]] bool asksVote() const;
+    void agreeVote();
+    // The Seer asked about what was lost: the item given back, 0 for none.
+    std::int32_t askLost();
+    // The party slept: one may have left it (StoryRules::Escape), as soon as
+    // it is in the world again.
+    void slept() noexcept { m_slept = true; }
     [[nodiscard]] std::int64_t gold() const noexcept { return m_party.gold; }
 
     // The party as people: its characters, gold and food (game/party.h).
@@ -1534,8 +1567,15 @@ private:
         std::size_t next = 0;
     };
     std::optional<Entrance> m_entrance; // shown, the move waiting
-    std::optional<Entrance> m_leaving;  // the way asked, the move waiting (house 0)
-    std::optional<int> m_walkDays;      // of a walk over an edge
+    bool m_entranceAtStart = false;     // it comes out at the party start of its map
+    rules::StoryRules m_story;
+    std::function<std::string(int)> m_mapOf; // setStory
+    std::optional<std::uint32_t> m_ending;
+    std::optional<std::size_t> m_film; // among the story's, playing in the house
+    std::vector<int> m_killed;         // the kinds, for stepStory
+    bool m_slept = false;
+    std::optional<Entrance> m_leaving; // the way asked, the move waiting (house 0)
+    std::optional<int> m_walkDays;     // of a walk over an edge
     std::map<std::string, std::uint32_t, std::less<>> m_enteredWithout;
     std::uint8_t m_passageDialog = 0;          // the dialog the waiting move names
     data::House m_wayOut = wayOut();           // what house() is while it is asked
@@ -1765,6 +1805,12 @@ private:
                 Vec3 way = Vec3(0.0f));
     // A monster of `kind` killed: the bounties on it may be collected.
     void countBounty(int kind) noexcept;
+    // What the story does of the monsters killed and the nights slept since
+    // the last step.
+    void stepStory();
+    void killReactor();
+    // Into prison for a year (StoryRules::Prison).
+    void imprison();
     // The ticks of a month of the calendar.
     [[nodiscard]] std::int64_t monthTicks() const noexcept;
     // Shares `experience` among the characters who can take it (strikeMonster).

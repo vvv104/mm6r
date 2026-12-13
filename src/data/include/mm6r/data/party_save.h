@@ -185,6 +185,7 @@ struct SavedParty {
     // How many times the party died (read from the exe: an i32 at 0xE8, the
     // number in the text of its award).
     std::int32_t deaths = 0;
+    std::int32_t prisonTerms = 0; // +0xF0
     // In the air by Fly (read from the exe: an i32 at 0x78).
     bool flying = false;
     // How many people of NPCdata.txt are with the party besides its

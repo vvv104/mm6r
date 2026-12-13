@@ -34,6 +34,13 @@ struct House {
     // word of the way in ("Enter").
     std::string icon;
     std::string enter;
+    // 20 to 22 of a house with a way on to a map (read from the exe): the
+    // picture of the way, as the dialogs of moves pick theirs; the number of
+    // the map in MapStats.txt, 0 without a way on; its quest bit when above
+    // 0, and below 0 which of the sewer's places it comes out at, negated.
+    int exitPicture = 0;
+    int exitMap = 0;
+    int exitQuest = 0;
 
     // Whether the house is open at `hour` (0 to below 24): always without
     // hours; from `opens` up to `closes`, past midnight when it closes earlier

@@ -54,6 +54,7 @@ TEST_CASE("exportParty writes what importParty read, and what changed since") {
     party.gold = 5'000'000'000; // more than a save holds
     party.food = 9;
     party.deaths = 2;
+    party.prisonTerms = 3;
     party.buffs[2] = {.expires = 1000, .power = 3, .mastery = 2, .caster = 1, .free = true};
     party.hirelings[1] =
         mm6r::game::Hireling{.name = "Tom", .picture = 12, .profession = 4, .npc = 0, .acted = true};
@@ -87,6 +88,7 @@ TEST_CASE("exportParty writes what importParty read, and what changed since") {
     REQUIRE(again.ok());
     CHECK(again.value().food == 9);
     CHECK(again.value().deaths == 2);
+    CHECK(again.value().prisonTerms == 3);
     CHECK(again.value().buffs[2].power == 3);
     CHECK(again.value().buffs[2].free);
     CHECK(again.value().hirelings[1]->name == "Tom");

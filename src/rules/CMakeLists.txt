@@ -33,6 +33,7 @@ mm6r_add_module(rules
         quick_reference.cpp
         rest.cpp
         potions.cpp
+        story.cpp
         used_items.cpp
         bounties.cpp
         turns.cpp
