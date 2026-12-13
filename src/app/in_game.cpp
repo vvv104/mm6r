@@ -3067,7 +3067,8 @@ bool InGame::handleMenu(const platform::Event& event) {
     using Type = platform::Event::Type;
     m_controls.release(event);
     const auto* button = ui::buttonAt(m_menuPlaced, m_pointer);
-    const auto pointed = button != nullptr ? menuButtonOf(button->node->command) : std::nullopt;
+    const auto pointed =
+        menuButtonOf(button != nullptr ? std::string_view(button->node->command) : std::string_view());
     // The pointer lights the button it is on, which stays lit after it
     // (the exe's); Escape closes the menu as Resume.
     if (event.type == Type::MouseMoved && pointed && m_menu) {

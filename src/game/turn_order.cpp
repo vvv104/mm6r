@@ -107,7 +107,7 @@ bool TurnOrder::roundOver() const noexcept {
 
 void TurnOrder::beginRound(std::span<const std::size_t> characters, std::span<const std::size_t> monsters,
                            const rules::TurnRules& rules) {
-    for (const auto [kind, joining, waits] :
+    for (const auto& [kind, joining, waits] :
          {std::tuple{Actor::Kind::Character, characters, rules.lateCharacter},
           std::tuple{Actor::Kind::Monster, monsters, rules.lateMonster}}) {
         for (const auto index : joining) {
