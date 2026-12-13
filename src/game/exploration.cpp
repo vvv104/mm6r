@@ -26,6 +26,14 @@ ExploredMap ExploredMap::fromGrids(int cells, const std::vector<bool>& full,
     return map;
 }
 
+std::vector<bool> ExploredMap::grid(Seen least) const {
+    std::vector<bool> cells(m_seen.size());
+    for (std::size_t i = 0; i < m_seen.size(); ++i) {
+        cells[i] = m_seen[i] >= least;
+    }
+    return cells;
+}
+
 ExploredMap::Seen ExploredMap::at(int column, int row) const noexcept {
     if (column < 0 || row < 0 || column >= m_cells || row >= m_cells) {
         return Seen::No;

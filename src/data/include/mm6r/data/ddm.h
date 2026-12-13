@@ -46,5 +46,6 @@ struct DdmExploration {
     std::vector<bool> partial;
 };
 [[nodiscard]] DdmExploration ddmExploration(const std::array<std::byte, 1944>& header);
+void putDdmExploration(std::array<std::byte, 1944>& header, const DdmExploration& seen);
 
 } // namespace mm6r::data

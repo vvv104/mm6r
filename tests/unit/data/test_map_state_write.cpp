@@ -11,7 +11,9 @@
 #include <algorithm>
 #include <cstddef>
 #include <filesystem>
+#include <map>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "support/data_path.h"
@@ -91,13 +93,18 @@ int sameStates(const LodArchive& archive, const LodArchive& games) {
         REQUIRE(bytes.ok());
         std::vector<std::byte> written;
         if (indoor) {
+            // The geometry of a map once for all the saves.
+            static std::map<std::string, mm6r::data::BlvMap> known;
             const auto blv = name.substr(0, name.size() - 4) + ".blv";
-            const auto packed = games.data(blv);
-            REQUIRE(packed.ok());
-            const auto geometry =
-                mm6r::data::parseBlv(mm6r::data::unpackMapEntry(packed.value(), blv).value(), blv);
-            REQUIRE(geometry.ok());
-            const auto map = mm6r::data::parseDlv(bytes.value(), geometry.value(), name);
+            if (!known.contains(blv)) {
+                const auto packed = games.data(blv);
+                REQUIRE(packed.ok());
+                auto geometry =
+                    mm6r::data::parseBlv(mm6r::data::unpackMapEntry(packed.value(), blv).value(), blv);
+                REQUIRE(geometry.ok());
+                known.emplace(blv, std::move(geometry).value());
+            }
+            const auto map = mm6r::data::parseDlv(bytes.value(), known.at(blv), name);
             REQUIRE(map.ok());
             written = mm6r::data::writeDlv(map.value());
         } else {

@@ -829,22 +829,28 @@ Result<void> World::load(std::string_view file, std::optional<Placement> placeme
     if (!script) {
         return script.error();
     }
-    // The monsters of the map left, as they are.
-    if (const auto* left = monstersHere(); left != nullptr && !m_file.empty()) {
-        m_mapMonsters.insert_or_assign(m_file, *left);
+    // The map left, as it is.
+    captureMap();
+    if (const auto* left = indoor()) {
+        m_keptMaps.insert_or_assign(m_file, left->state);
+    } else if (const auto* land = outdoor()) {
+        m_keptMaps.insert_or_assign(m_file, land->state);
     }
-    // And what lies on it and in its chests.
-    if (!m_file.empty()) {
-        m_keptMaps.insert_or_assign(m_file, KeptMap{.ground = m_ground,
-                                                    .chests = m_chests,
-                                                    .chestKinds = m_chestKinds,
-                                                    .chestFlags = m_chestFlags,
-                                                    .openedChests = m_openedChests});
-    }
+    // The map entered as it was left, if it was and is not made anew.
+    const auto asLeft = [this, &lower](auto& map) {
+        takeSavedMap(lower, map.state.header, map.state.eventVariables, map.state.time);
+        const auto kept = m_keptMaps.find(lower);
+        if (kept == m_keptMaps.end() || refillDue(lower) || !m_mapVariables.contains(lower)) {
+            return;
+        }
+        if (const auto* state = std::get_if<std::remove_reference_t<decltype(map.state)>>(&kept->second)) {
+            map.state = *state;
+        }
+    };
     if (lower.ends_with(".odm")) {
         auto map = m_maps->outdoor(name);
         if (map) {
-            takeSavedMap(lower, map.value().state.header, map.value().state.eventVariables);
+            asLeft(map.value());
             if (data::mapMadeOn(map.value().state.header) != 0 && refillDue(lower)) {
                 map = m_maps->outdoorAnew(name);
             }
@@ -874,7 +880,7 @@ Result<void> World::load(std::string_view file, std::optional<Placement> placeme
     } else {
         auto map = m_maps->indoor(name);
         if (map) {
-            takeSavedMap(lower, map.value().state.header, map.value().state.eventVariables);
+            asLeft(map.value());
             if (data::mapMadeOn(map.value().state.header) != 0 && refillDue(lower)) {
                 map = m_maps->indoorAnew(name);
             }
@@ -933,11 +939,6 @@ Result<void> World::load(std::string_view file, std::optional<Placement> placeme
     }
     m_prompt.reset();
     m_ground.clear();
-    const auto kept = m_keptMaps.find(m_file);
-    if (kept != m_keptMaps.end()) {
-        m_ground = kept->second.ground;
-        objects = {};
-    }
     for (const auto& object : objects) {
         auto kind = object.kind;
         if (const auto* item = m_maps->items().find(object.item); kind == 0 && item != nullptr) {
@@ -946,11 +947,16 @@ Result<void> World::load(std::string_view file, std::optional<Placement> placeme
         m_ground.push_back(
             {.position = {static_cast<float>(object.position[0]), static_cast<float>(object.position[1]),
                           static_cast<float>(object.position[2])},
-             .item = {.number = object.item},
+             .item = rules::importItem(data::objectItem(object)),
              .kind = kind,
              .sector = object.sector > 0 ? static_cast<std::size_t>(object.sector) : 0,
              .velocity = Vec3(0.0f),
-             .moving = false});
+             .moving = false,
+             .raw = object.raw});
+        // One thrown just before the party left goes on.
+        auto& thing = m_ground.back();
+        thing.velocity = objectVelocity(object.raw);
+        thing.moving = thing.velocity != Vec3(0.0f);
     }
     ++m_groundChanges;
     // Its event variables as the party left them, new on a first visit, and
@@ -959,28 +965,13 @@ Result<void> World::load(std::string_view file, std::optional<Placement> placeme
     if (refillDue(m_file)) {
         m_mapVariables.erase(m_file);
         m_refilledOn[m_file] = m_clock.day() + 1;
+        ++m_timesMade[m_file];
     }
     const bool fresh = !m_mapVariables.contains(m_file);
     variablesHere();
     fillDecorations(fresh);
     makeStreetPeople();
-    m_chests.clear();
-    m_chestKinds.clear();
-    m_chestFlags.clear();
-    m_openedChests.clear();
-    m_openChest.reset();
-    if (kept != m_keptMaps.end()) {
-        m_chests = kept->second.chests;
-        m_chestKinds = kept->second.chestKinds;
-        m_chestFlags = kept->second.chestFlags;
-        m_openedChests = kept->second.openedChests;
-        chests = {};
-    }
-    for (const auto& chest : chests) {
-        m_chests.push_back(data::chestItems(chest));
-        m_chestKinds.push_back(chest.type);
-        m_chestFlags.push_back(chest.flags);
-    }
+    takeChests(chests);
     // Arriving on such a face does not run its event; stepping onto it does.
     const auto standing = steppedOn();
     m_standingOn = standing ? std::optional<std::size_t>(standing->face) : std::nullopt;
@@ -1269,11 +1260,8 @@ void World::placeMonsters(bool fresh) {
     if (here == nullptr) {
         return;
     }
-    if (const auto kept = m_mapMonsters.find(m_file); !fresh && kept != m_mapMonsters.end()) {
-        *here = kept->second;
-        buildCollider();
-    } else if (const auto* row = m_spawn && m_spawn->mapOf ? m_spawn->mapOf(m_file) : nullptr;
-               fresh && (row != nullptr)) {
+    if (const auto* row = m_spawn && m_spawn->mapOf ? m_spawn->mapOf(m_file) : nullptr;
+        fresh && row != nullptr) {
         spawnMonsters(*row);
         buildCollider();
     }
@@ -1289,7 +1277,6 @@ void World::placeMonsters(bool fresh) {
             }
         }
     }
-    m_mapMonsters.insert_or_assign(m_file, *here);
     m_acts.resize(here->size());
     // Those killed lie dead; those searched are gone (read from the exe: the
     // state kept in the record).
@@ -4436,9 +4423,6 @@ void World::openChest(std::size_t chest) {
         const rules::Random random = [this](std::size_t count) {
             return std::uniform_int_distribution<std::size_t>(0, count - 1)(m_random);
         };
-        constexpr int kGrid = 9; // without rules
-        const int columns = m_chestRules ? m_chestRules->columns : kGrid;
-        const int rows = m_chestRules ? m_chestRules->rows : kGrid;
         // Its slots as the map keeps them, a random one (-level) made (read
         // from the exe): its level by the map's treasure level; past the
         // levels of items an artifact none of the party carries, else a
@@ -4452,11 +4436,7 @@ void World::openChest(std::size_t chest) {
                 carried.push_back(held.number);
             }
         }
-        auto& slots = m_chests[chest];
-        std::vector<rules::CharacterItem> records(slots.size());
-        for (std::size_t i = 0; i < slots.size(); ++i) {
-            records[i].number = slots[i];
-        }
+        auto& records = m_chests[chest];
         const auto item = [&](int level) -> std::optional<rules::CharacterItem> {
             return rules::generateItem(tables, level, random, {},
                                        {.rules = &m_artifacts, .found = m_party.artifactsFound});
@@ -4500,12 +4480,9 @@ void World::openChest(std::size_t chest) {
         // The first slots, as many as the grid has cells, each at the first
         // cell of one random order where it fits; one that fits nowhere is
         // not shown (read from the exe).
-        OpenedChest opened{
-            .kind = m_chestKinds[chest], .columns = columns, .rows = rows, .gridAt = {}, .items = {}};
-        if (m_chestRules && opened.kind < m_chestRules->gridAt.size()) {
-            const auto& at = m_chestRules->gridAt[opened.kind];
-            opened.gridAt = Vec2(static_cast<float>(at[0]), static_cast<float>(at[1]));
-        }
+        auto opened = emptyChest(m_chestKinds[chest]);
+        const int columns = opened.columns;
+        const int rows = opened.rows;
         const auto cells = static_cast<std::size_t>(columns) * static_cast<std::size_t>(rows);
         const auto order = rules::cellOrder(cells, random);
         std::vector<bool> taken(cells, false);
@@ -4549,9 +4526,8 @@ void World::openChest(std::size_t chest) {
                           static_cast<std::size_t>(x)] = true;
                 }
             }
-            opened.items.push_back({.item = record, .cell = *at});
+            opened.items.push_back({.item = record, .cell = *at, .slot = i});
         }
-        slots.clear();
         m_openedChests.emplace(chest, std::move(opened));
     }
     m_openChest = chest;
@@ -4564,7 +4540,9 @@ bool World::putIntoChest(const rules::CharacterItem& item) {
     }
     auto& opened = m_openedChests.at(*m_openChest);
     const auto cells = static_cast<std::size_t>(opened.columns) * static_cast<std::size_t>(opened.rows);
-    if (opened.items.size() >= cells) {
+    auto& slots = m_chests.at(*m_openChest);
+    const auto slot = std::ranges::find(slots, 0, &rules::CharacterItem::number);
+    if (opened.items.size() >= cells || slot == slots.end()) {
         return false; // no slot free
     }
     std::vector<bool> taken(cells, false);
@@ -4598,7 +4576,9 @@ bool World::putIntoChest(const rules::CharacterItem& item) {
             }
         }
         if (free) {
-            opened.items.push_back({.item = item, .cell = cell});
+            *slot = item;
+            opened.items.push_back(
+                {.item = item, .cell = cell, .slot = static_cast<std::size_t>(slot - slots.begin())});
             return true;
         }
     }
@@ -4647,6 +4627,9 @@ std::optional<rules::CharacterItem> World::takeFromChest(std::size_t cell) {
         return std::nullopt;
     }
     auto item = entry->item;
+    if (auto& slots = m_chests.at(chest); entry->slot < slots.size()) {
+        slots[entry->slot] = {};
+    }
     items.erase(entry);
     return item;
 }
@@ -5007,12 +4990,14 @@ void World::run(const MapScript& script, std::uint16_t event, std::size_t first,
 }
 
 void World::takeSavedMap(const std::string& file, std::span<const std::byte> header,
-                         std::span<const std::byte> variables) {
+                         std::span<const std::byte> variables, std::span<const std::byte> time) {
     const auto day = data::mapMadeOn(header);
     if (day == 0 || m_refilledOn.contains(file)) {
         return;
     }
     m_refilledOn[file] = day;
+    m_timesMade[file] = data::timesMapMade(header);
+    m_lastVisits.try_emplace(file, data::mapLeftAt(time));
     auto& kept = m_mapVariables[file];
     std::ranges::transform(variables.first(std::min(variables.size(), kept.size())), kept.begin(),
                            [](std::byte value) { return std::to_integer<std::uint8_t>(value); });

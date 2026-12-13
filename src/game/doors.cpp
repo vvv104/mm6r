@@ -12,7 +12,11 @@ namespace mm6r::game {
 
 namespace {
 
-constexpr std::uint16_t kStartsOpen = 2;
+// DlvDoor::attributes: open as the map starts; the exe clears it then, and
+// would open the door at each load were it left.
+constexpr std::uint32_t kStartsOpen = 1;
+// The ticks in which a door on its way goes as many units as its speed.
+constexpr float kSpeedTicks = 128.0f;
 constexpr float kFixedOne = 65536.0f;
 
 } // namespace
@@ -58,12 +62,36 @@ Doors::Doors(const data::BlvMap& map, const data::DlvMap& state) {
                 door.carried.push_back(face);
             }
         }
-        if (stored.state == kStartsOpen) {
+        const auto gone = static_cast<float>(stored.timeSinceTriggered) / kSpeedTicks;
+        if (stored.state == static_cast<std::uint16_t>(DoorState::Open)) {
             door.state = DoorState::Open;
             door.distance = door.length;
+        } else if (stored.state == static_cast<std::uint16_t>(DoorState::Opening)) {
+            door.state = DoorState::Opening;
+            door.distance = std::min(door.length, gone * door.openSpeed);
+        } else if (stored.state == static_cast<std::uint16_t>(DoorState::Closing)) {
+            door.state = DoorState::Closing;
+            door.distance = std::max(0.0f, door.length - (gone * door.closeSpeed));
+        }
+        if (door.state != DoorState::Closed) {
             place(door);
         }
         m_doors.push_back(std::move(door));
+    }
+}
+
+void Doors::store(data::DlvMap& state) const {
+    for (std::size_t i = 0; i < std::min(m_doors.size(), state.doors.size()); ++i) {
+        const auto& door = m_doors[i];
+        auto& stored = state.doors[i];
+        stored.attributes &= ~kStartsOpen;
+        stored.state = static_cast<std::uint16_t>(door.state);
+        const bool opening = door.state == DoorState::Opening;
+        const float speed = opening ? door.openSpeed : door.closeSpeed;
+        if ((opening || door.state == DoorState::Closing) && speed > 0.0f) {
+            const float gone = opening ? door.distance : door.length - door.distance;
+            stored.timeSinceTriggered = static_cast<std::uint32_t>(std::lround(gone * kSpeedTicks / speed));
+        }
     }
 }
 

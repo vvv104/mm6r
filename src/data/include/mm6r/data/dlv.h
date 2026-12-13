@@ -3,6 +3,7 @@
 #include "mm6r/core/result.h"
 #include "mm6r/core/types.h"
 #include "mm6r/data/blv.h"
+#include "mm6r/data/party_save.h"
 
 #include <array>
 #include <cstddef>
@@ -89,6 +90,13 @@ struct DlvObject {
 };
 
 struct DlvChest {
+    static constexpr std::size_t kSlots = 140;
+    static constexpr std::size_t kItemSize = 28;
+    // Its items are laid out, at its first opening (read from the exe): a
+    // cell of `inventory` holds the slot + 1 of the item that starts there,
+    // and -(1 + that cell) where the item covers others.
+    static constexpr std::uint16_t kLaidOut = 2;
+
     std::uint16_t type = 0;
     std::uint16_t flags = 0;
     std::array<std::byte, 140 * 28> items{};
@@ -120,6 +128,12 @@ struct DlvDoor {
 // The items of `chest` slot by slot, all of them (140), an empty one 0:
 // numbers in ITEMS.TXT, or -1..-7 for a random item of that treasure level.
 [[nodiscard]] std::vector<std::int32_t> chestItems(const DlvChest& chest);
+// The item in `slot` of `chest` with all a save keeps of it, and that of an
+// object on the ground.
+[[nodiscard]] SavedItem chestItem(const DlvChest& chest, std::size_t slot);
+void setChestItem(DlvChest& chest, std::size_t slot, const SavedItem& item);
+[[nodiscard]] SavedItem objectItem(const DlvObject& object);
+void setObjectItem(DlvObject& object, const SavedItem& item);
 
 struct DlvMap {
     std::array<std::byte, 883> header{};
@@ -136,11 +150,19 @@ struct DlvMap {
 // the exe): bits from byte 8 on, the high bit first, kDlvOutlineBits of them.
 inline constexpr std::size_t kDlvOutlineBits = 875 * 8;
 [[nodiscard]] std::vector<bool> dlvSeenOutlines(const std::array<std::byte, 883>& header);
+void putDlvSeenOutlines(std::array<std::byte, 883>& header, const std::vector<bool>& seen);
 
 // The day (the first 1) a map was last made anew, as a save keeps it in the
 // header of the map's *.dlv or *.ddm: a u32 at byte 4, after how many times
 // it was (verified on saves of the original); 0 for one not visited.
 [[nodiscard]] std::uint32_t mapMadeOn(std::span<const std::byte> header);
+[[nodiscard]] std::uint32_t timesMapMade(std::span<const std::byte> header);
+void putMapMade(std::span<std::byte> header, std::uint32_t times, std::uint32_t day);
+
+// When the party last left a map (game ticks), the first of the 56 bytes at
+// the end of its state (read from the exe); the rest is its sky and weather.
+[[nodiscard]] std::uint64_t mapLeftAt(std::span<const std::byte> time);
+void putMapLeftAt(std::span<std::byte> time, std::uint64_t ticks);
 
 // The vertices of `geometry` as the map starts: the doors that start open
 // (state 2 in `state`) moved by direction x move length from their offsets

@@ -14,6 +14,7 @@ using mm6r::data::MonsterKind;
 using mm6r::rules::kindOfRecord;
 using mm6r::rules::MonsterRecordRules;
 using mm6r::rules::parseMonsterRecordRules;
+using mm6r::rules::writeKindRecord;
 
 namespace {
 
@@ -112,6 +113,41 @@ TEST_CASE("kindOfRecord reads a named monster's own numbers, the rest from its k
     CHECK(kind.speed == 200);
     CHECK(kind.recovery == 80);
     CHECK(kind.hostility == 2);
+}
+
+TEST_CASE("writeKindRecord writes the numbers kindOfRecord reads") {
+    const std::vector<int> bytes{
+        5,    30, 25,   4,  10,  3,  21,    // kind, level, treasure: chance, gold, item level and kind
+        1,    1,  0,    2,  5,              // flies, move, ai, hostility, preference
+        2,    3,                            // bonus and its times
+        2,    4,  6,    1,  2,              // first attack: type, dice, missile
+        40,   2,  1,    8,  2,   2,         // second: chance, type, dice, missile
+        15,   7,  0x8E,                     // spell: chance, which, master of 14
+        10,   20, 200,  40, 50,  60,        // resistances
+        3,    0,  111,  0,  0,   0,         // targets, quest item
+        0x2C, 1,  0,    0,  35,  0,  0,  0, // full hit points, armor class
+        90,   0,  0,    0,  200, 0,  0,  0  // experience, speed
+    };
+    const auto whole = record(bytes);
+    std::vector<std::byte> written(whole.size());
+    writeKindRecord(rules(), spells(), kindOfRecord(rules(), spells(), whole, table()), written);
+    CHECK(written == whole);
+
+    // The words of MONSTERS.TXT in any letter case; what is not known is nothing.
+    auto kind = table();
+    kind.level = 3;
+    kind.move = "FAR";
+    kind.bonus = "Itch";
+    kind.attack.type = "unheard of";
+    writeKindRecord(rules(), spells(), kind, written);
+    CHECK(written[0x3C] == std::byte{1});
+    CHECK(written[0x40] == std::byte{1});
+    CHECK(written[0x42] == std::byte{0});
+    CHECK(written[0x4E] == std::byte{9});
+
+    std::vector<std::byte> small(0x40);
+    writeKindRecord(rules(), spells(), kind, small);
+    CHECK(small == std::vector<std::byte>(0x40));
 }
 
 TEST_CASE("kindOfRecord keeps the kind of a record that holds no numbers, and casts none without a spell") {

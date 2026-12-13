@@ -419,6 +419,7 @@ public:
         std::size_t sector = 0;
         Vec3 velocity{0.0f};
         bool moving = false;
+        std::array<std::byte, 100> raw{}; // data::DlvObject::raw
     };
     [[nodiscard]] std::span<const GroundItem> groundItems() const noexcept { return m_ground; }
     // Changes each time an item found goes into the party's bags (not into
@@ -1086,6 +1087,14 @@ public:
     // taken after the party.
     void importPeople(std::span<const data::SavedPerson> people);
     void exportPeople(std::span<data::SavedPerson> people) const;
+    // The state of each map the party has been on since the game was begun or
+    // loaded, the current one as it is now, as a save keeps it: the name of
+    // its file (*.dlv, *.ddm) and its bytes, not packed.
+    struct MapFile {
+        std::string name;
+        std::vector<std::byte> bytes;
+    };
+    [[nodiscard]] std::vector<MapFile> exportMaps();
     // Buys goods(shops, stock)[index] for `price` gold into the bag of the
     // selected character (where the original puts it), its place left empty;
     // sells the item at `cell` of that bag for `price`, false if there is none.
@@ -1115,6 +1124,7 @@ public:
         struct Entry {
             rules::CharacterItem item;
             std::size_t cell = 0;
+            std::size_t slot = 0; // of the chest's 140
         };
         std::vector<Entry> items;
     };
@@ -1262,9 +1272,24 @@ private:
     void boxFaces();
     void boxIndoorFaces(std::span<const std::size_t> faces);
     // A map of a save not yet entered, its state `header` and `variables`:
-    // the day it was made and its event variables taken from them.
+    // the day it was made, its event variables and when the party left it
+    // taken from them.
     void takeSavedMap(const std::string& file, std::span<const std::byte> header,
-                      std::span<const std::byte> variables);
+                      std::span<const std::byte> variables, std::span<const std::byte> time);
+    // Writes what became of the current map into its state, as a save keeps it.
+    void captureMap();
+    // Its chests from its state and back.
+    void takeChests(std::span<const data::DlvChest> chests);
+    void storeChests(std::span<data::DlvChest> chests) const;
+    void storeObjects(std::vector<data::DlvObject>& objects) const;
+    void storeMonsters(std::span<data::DlvMonster> monsters) const;
+    // An opened chest of the kind `kind`, empty.
+    [[nodiscard]] OpenedChest emptyChest(std::uint16_t kind) const;
+    // The cells `item` covers with its first at `cell` of `chest`.
+    [[nodiscard]] std::vector<std::size_t> cellsOf(const OpenedChest& chest, const rules::CharacterItem& item,
+                                                   std::size_t cell) const;
+    // One that came at a spawn point gets the record the exe gives it.
+    void fillRecord(data::DlvMonster& monster) const;
     // Whether the refill days of map `file` have passed since it was last made.
     [[nodiscard]] bool refillDue(const std::string& file) const;
     // The event waits with `prompt`, to go on from its record `next`.
@@ -1411,9 +1436,11 @@ private:
     std::vector<Timer> m_timers;
     std::vector<GroundItem> m_ground;
     std::uint32_t m_groundChanges = 0;
-    std::vector<std::vector<std::int32_t>> m_chests; // data::chestItems of each chest not yet opened
-    std::vector<std::uint16_t> m_chestKinds;         // DlvChest::type of each
-    std::vector<std::uint16_t> m_chestFlags;         // DlvChest::flags of each, its trap cleared once gone
+    // The slots of each chest (data::chestItem), those taken emptied; an
+    // item of an opened one as it is now is in m_openedChests.
+    std::vector<std::vector<rules::CharacterItem>> m_chests;
+    std::vector<std::uint16_t> m_chestKinds; // DlvChest::type of each
+    std::vector<std::uint16_t> m_chestFlags; // DlvChest::flags of each, its trap cleared once gone
     // What a click acts on now, while its event runs: its middle, and the
     // eyes it was clicked from (a chest's trap goes off between them).
     struct Acting {
@@ -1430,16 +1457,10 @@ private:
     // The entry of the open chest covering `cell`, or the end of its items.
     std::vector<OpenedChest::Entry>::iterator chestEntryAt(std::size_t chest, std::size_t cell);
     std::map<std::size_t, OpenedChest> m_openedChests; // those opened once, as they are now
-    // What the party left on each map visited, by file, kept till the map is
-    // made anew: its items on the ground and its chests.
-    struct KeptMap {
-        std::vector<GroundItem> ground;
-        std::vector<std::vector<std::int32_t>> chests;
-        std::vector<std::uint16_t> chestKinds;
-        std::vector<std::uint16_t> chestFlags;
-        std::map<std::size_t, OpenedChest> openedChests;
-    };
-    std::map<std::string, KeptMap, std::less<>> m_keptMaps;
+    // Each map visited as the party left it, by file, kept till it is made
+    // anew: its monsters, items on the ground, chests and doors.
+    using MapState = std::variant<data::DlvMap, data::DdmMap>;
+    std::map<std::string, MapState, std::less<>> m_keptMaps;
     std::optional<std::size_t> m_openChest; // the one open now
     std::vector<rules::CharacterItem> m_bag;
     std::optional<rules::CharacterItem> m_held;
@@ -1578,13 +1599,12 @@ private:
     std::function<std::uint32_t(int)> m_spellSound;
     std::vector<PartyBurst> m_partyBursts;
     std::vector<double> m_recoveryTicks; // by character, a part of a tick not yet taken off its recovery
-    // The monsters of each map visited, by file, as they were left.
-    std::map<std::string, std::vector<data::DlvMonster>, std::less<>> m_mapMonsters;
     std::function<std::optional<int>(std::string_view)> m_treasureLevels;
     std::function<std::optional<TrapStats>(std::string_view)> m_trapStats;
     std::function<int()> m_disarmValue;
     std::function<int()> m_experienceBonus;
     std::map<std::string, std::uint64_t, std::less<>> m_refilledOn; // the day each map was made anew, by file
+    std::map<std::string, std::uint32_t, std::less<>> m_timesMade;  // and how many times it was
     // When the party last left each map it has been on (GameClock ticks), by file.
     std::map<std::string, std::uint64_t, std::less<>> m_lastVisits;
     std::set<std::size_t> m_goneDecorations;

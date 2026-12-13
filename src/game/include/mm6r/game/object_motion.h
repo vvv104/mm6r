@@ -4,6 +4,7 @@
 #include "mm6r/game/party_motion.h"
 #include "mm6r/rules/objects.h"
 
+#include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <optional>
@@ -19,6 +20,9 @@ struct FlyingObject {
     bool bounces = false;
     int met = 0; // the walls, floors and ceilings it met in its last step
 };
+
+// The velocity an object's record (data::DlvObject::raw) keeps.
+[[nodiscard]] Vec3 objectVelocity(std::span<const std::byte> record);
 
 // What surrounds an object: the ground under a point (nullopt where nothing
 // holds it), a point moved out of the walls and obstacles it is in, the

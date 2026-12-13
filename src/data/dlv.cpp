@@ -34,7 +34,19 @@ void putAt(std::span<std::byte> record, std::size_t offset, T value) {
     std::memcpy(record.data() + offset, &value, sizeof(T));
 }
 
+// `bits` into `bytes`, the high bit of each first; the rest of them cleared.
+void putBits(std::span<std::byte> bytes, const std::vector<bool>& bits) {
+    std::ranges::fill(bytes, std::byte{0});
+    for (std::size_t i = 0; i < std::min(bits.size(), bytes.size() * 8); ++i) {
+        if (bits[i]) {
+            bytes[i / 8] |= static_cast<std::byte>(0x80U >> (i % 8));
+        }
+    }
+}
+
 constexpr std::uint32_t kCornered = 0x20000;
+constexpr std::size_t kTreasure = 0x36; // chance, gold dice and sides, item level and kind
+constexpr std::size_t kTreasureSize = 5;
 constexpr std::size_t kMonsterSpells = 0xC4;
 constexpr std::size_t kMonsterSpellSize = 16;
 
@@ -86,6 +98,9 @@ std::array<std::byte, kMonsterSize> encodeMonster(const DlvMonster& monster) {
     putAt(r, 0x8E, monster.sector);
     putAt(r, 0xA0, monster.aiState);
     putAt(r, 0xA4, monster.carried);
+    if (monster.bare) {
+        std::ranges::fill(r.subspan(kTreasure, kTreasureSize), std::byte{0});
+    }
     for (std::size_t i = 0; i < monster.spells.size(); ++i) {
         const std::size_t at = kMonsterSpells + (i * kMonsterSpellSize);
         const auto& spell = monster.spells.at(i);
@@ -324,6 +339,33 @@ std::vector<std::byte> writeDdm(const DdmMap& map) {
     return out.take();
 }
 
+static_assert(sizeof(SavedItem) == DlvChest::kItemSize);
+
+SavedItem chestItem(const DlvChest& chest, std::size_t slot) {
+    return fieldAt<SavedItem>(chest.items, slot * DlvChest::kItemSize);
+}
+
+void setChestItem(DlvChest& chest, std::size_t slot, const SavedItem& item) {
+    putAt(std::span<std::byte>(chest.items), slot * DlvChest::kItemSize, item);
+}
+
+namespace {
+
+constexpr std::size_t kObjectItem = 36;
+
+} // namespace
+
+SavedItem objectItem(const DlvObject& object) {
+    auto item = fieldAt<SavedItem>(object.raw, kObjectItem);
+    item.number = object.item;
+    return item;
+}
+
+void setObjectItem(DlvObject& object, const SavedItem& item) {
+    object.item = item.number;
+    putAt(std::span<std::byte>(object.raw), kObjectItem, item);
+}
+
 std::vector<std::int32_t> chestItems(const DlvChest& chest) {
     constexpr std::size_t kItemSize = 28;
     std::vector<std::int32_t> items;
@@ -386,13 +428,44 @@ std::vector<bool> dlvSeenOutlines(const std::array<std::byte, 883>& header) {
     return seen;
 }
 
+void putDlvSeenOutlines(std::array<std::byte, 883>& header, const std::vector<bool>& seen) {
+    constexpr std::size_t kFirst = 8;
+    putBits(std::span(header).subspan(kFirst), seen);
+}
+
+namespace {
+
+constexpr std::size_t kMadeOn = 4; // after how many times it was made
+
+} // namespace
+
 std::uint32_t mapMadeOn(std::span<const std::byte> header) {
-    constexpr std::size_t kDay = 4;
-    std::uint32_t day = 0;
-    for (std::size_t i = 0; i < sizeof(day) && kDay + i < header.size(); ++i) {
-        day |= std::to_integer<std::uint32_t>(header[kDay + i]) << (8U * i);
-    }
-    return day;
+    return header.size() >= kMadeOn + sizeof(std::uint32_t) ? fieldAt<std::uint32_t>(header, kMadeOn) : 0;
+}
+
+std::uint32_t timesMapMade(std::span<const std::byte> header) {
+    return header.size() >= sizeof(std::uint32_t) ? fieldAt<std::uint32_t>(header, 0) : 0;
+}
+
+void putMapMade(std::span<std::byte> header, std::uint32_t times, std::uint32_t day) {
+    putAt(header, 0, times);
+    putAt(header, kMadeOn, day);
+}
+
+std::uint64_t mapLeftAt(std::span<const std::byte> time) {
+    return time.size() >= sizeof(std::uint64_t) ? fieldAt<std::uint64_t>(time, 0) : 0;
+}
+
+void putMapLeftAt(std::span<std::byte> time, std::uint64_t ticks) {
+    putAt(time, 0, ticks);
+}
+
+void putDdmExploration(std::array<std::byte, 1944>& header, const DdmExploration& seen) {
+    constexpr std::size_t kFirst = 8;
+    constexpr std::size_t kBytes = kDdmExplorationCells * kDdmExplorationCells / 8;
+    const std::span<std::byte> grids = std::span(header).subspan(kFirst);
+    putBits(grids.first(kBytes), seen.full);
+    putBits(grids.subspan(kBytes), seen.partial);
 }
 
 DdmExploration ddmExploration(const std::array<std::byte, 1944>& header) {
