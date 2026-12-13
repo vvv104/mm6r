@@ -30,11 +30,14 @@ Result<SaveRules> parseSaveRules(std::string_view json, std::string_view source)
         }
         *value = given->get<int>();
     }
-    const auto never = saves->find("never");
-    if (never == saves->end() || !never->is_string()) {
-        return makeError("a map's file name is required", std::format("{}: saves.never", source));
+    for (const auto& [key, value] :
+         {std::pair{"never", &result.never}, std::pair{"firstSky", &result.firstSky}}) {
+        const auto given = saves->find(key);
+        if (given == saves->end() || !given->is_string()) {
+            return makeError("a name is required", std::format("{}: saves.{}", source, key));
+        }
+        *value = given->get<std::string>();
     }
-    result.never = never->get<std::string>();
     return result;
 }
 

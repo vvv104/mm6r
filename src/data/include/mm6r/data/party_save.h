@@ -65,6 +65,9 @@ struct SavedCharacter {
     static constexpr std::size_t kSpells = 100;
     static constexpr std::size_t kAwardBytes = 64;
     static constexpr std::size_t kItems = 138;
+    // The skills of the schools of magic, in the order of the schools.
+    static constexpr std::size_t kFirstSchoolSkill = 12;
+    static constexpr std::size_t kSchools = 9;
     static constexpr std::size_t kInventoryCells = 126; // 14 × 9
     static constexpr std::size_t kConditions = 17;
     static constexpr std::size_t kEquipmentSlots = 16;

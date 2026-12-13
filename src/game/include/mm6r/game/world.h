@@ -1098,6 +1098,9 @@ public:
         std::vector<std::byte> bytes;
     };
     [[nodiscard]] std::vector<MapFile> exportMaps();
+    // The sky exportMaps names for an outdoor map whose state names none
+    // (rules::SaveRules::firstSky).
+    void setFirstSky(std::string sky) { m_firstSky = std::move(sky); }
     // Buys goods(shops, stock)[index] for `price` gold into the bag of the
     // selected character (where the original puts it), its place left empty;
     // sells the item at `cell` of that bag for `price`, false if there is none.
@@ -1250,6 +1253,7 @@ private:
     core::Result<void> load(std::string_view file, std::optional<Placement> placement);
     void tellLeaving(std::string_view file);
     std::function<void()> m_leavingMap;
+    std::string m_firstSky;
 
     // Runs event `event` of `script` from its record `first`, its messages
     // from `script.strings`.

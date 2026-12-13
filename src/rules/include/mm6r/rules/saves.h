@@ -17,6 +17,9 @@ struct SaveRules {
     // Arena), and what is said there (GLOBAL.TXT).
     std::string never;
     int neverText = 0;
+    // The sky of an outdoor map the party is on for the first time (a
+    // texture of bitmaps.lod): a save must name one, the original shows it.
+    std::string firstSky;
 };
 
 // Reads `saves` from the text of a rules file; `source` names it in errors.

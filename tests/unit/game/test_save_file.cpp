@@ -1,6 +1,8 @@
 // Whole saves: those of the original brought into a world and written again,
 // and that of a game begun here.
 
+#include "mm6r/data/ddm.h"
+#include "mm6r/data/dlv.h"
 #include "mm6r/data/lod_archive.h"
 #include "mm6r/data/lod_entry.h"
 #include "mm6r/data/map_files.h"
@@ -164,6 +166,7 @@ TEST_CASE("data: a game begun here is written with all that a save of the origin
     world.roster().gold = 77;
     world.roster().characters[0].name = "Someone";
     world.setQuestBits({3, 40});
+    world.setFirstSky(rules.saves.firstSky);
     const mm6r::core::Image picture(150, 112);
     auto files = mm6r::game::saveFiles(world, maps, rules.characters, "First");
     REQUIRE(files.ok());
@@ -186,6 +189,18 @@ TEST_CASE("data: a game begun here is written with all that a save of the origin
     CHECK(read.party.date.year == 1165);
     CHECK(read.party.date.hour == 9);
     CHECK(read.people.size() == mm6r::data::kSavedPeople);
+    // The sky of the map the party is on, a texture the original finds; none
+    // of one not visited.
+    const auto bitmaps = LodArchive::open(*mm6r::test::dataPath() / "data" / "BITMAPS.LOD");
+    REQUIRE(bitmaps.ok());
+    CHECK(bitmaps.value().data(rules.saves.firstSky).ok());
+    const auto skyOf = [&read](const std::string& map) {
+        const auto bytes = mm6r::data::unpackMapEntry(read.files->data(map).value(), map);
+        REQUIRE(bytes.ok());
+        return mm6r::data::mapSky(mm6r::data::parseDdm(bytes.value(), map).value().time);
+    };
+    CHECK(skyOf("oute3.ddm") == rules.saves.firstSky);
+    CHECK(skyOf("outd3.ddm").empty());
 
     // And the game goes on from it where it was.
     maps.setSaved(read.files);
