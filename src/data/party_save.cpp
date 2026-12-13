@@ -35,6 +35,11 @@ constexpr std::size_t kReputation = 0xD8;
 constexpr std::size_t kBribes = 0xDC;
 constexpr std::size_t kPilgrimage = 0x5C1C;
 constexpr std::size_t kBountiesCollected = 0xF4;
+constexpr std::size_t kDeaths = 0xE8;
+constexpr std::size_t kFlying = 0x78;
+constexpr std::size_t kFollowers = 0x96;
+constexpr std::size_t kHand = 0x5BAC;
+constexpr std::size_t kWearCountedTo = 0x5BCC;
 constexpr std::size_t kBountyKinds = 0x155;
 constexpr std::size_t kBountyKilled = 0x158;
 constexpr std::size_t kBountyUntil = 0x5BD4;
@@ -482,6 +487,9 @@ Result<SavedParty> parsePartySave(std::span<const std::byte> bytes, const std::s
         }
     }
     party.bountiesCollected = in.at<std::int32_t>(kBountiesCollected);
+    party.deaths = in.at<std::int32_t>(kDeaths);
+    party.flying = in.at<std::int32_t>(kFlying) != 0;
+    party.followers = in.at<std::uint8_t>(kFollowers);
     party.lastTown = in.at<std::uint8_t>(kLastTown);
     party.daysWithoutRest = in.at<std::uint8_t>(kDaysWithoutRest);
     for (std::size_t i = 0; i < party.artifactsFound.size(); ++i) {
@@ -530,6 +538,9 @@ Result<SavedParty> parsePartySave(std::span<const std::byte> bytes, const std::s
         party.hirelings.at(i) = std::move(hired);
     }
     if (bytes.size() >= kPartySaveSize) {
+        in.seek(kHand);
+        party.hand = readItem(in);
+        party.wearCountedTo = in.at<std::uint64_t>(kWearCountedTo);
         in.seek(kDayCounters);
         for (auto& began : party.dayCounters) {
             began = in.next<std::int64_t>();
@@ -584,6 +595,13 @@ Result<std::vector<std::byte>> writePartySave(const SavedParty& party, std::span
         out.at(kBountyKilled + i, static_cast<std::uint8_t>(bounty.killed ? 1 : 0));
     }
     out.at(kBountiesCollected, party.bountiesCollected);
+    out.at(kDeaths, party.deaths);
+    out.seek(kFlying);
+    out.nextFlag(party.flying);
+    out.at(kFollowers, party.followers);
+    out.seek(kHand);
+    out.next(party.hand);
+    out.at(kWearCountedTo, party.wearCountedTo);
     out.at(kLastTown, static_cast<std::uint8_t>(party.lastTown));
     out.at(kDaysWithoutRest, static_cast<std::uint8_t>(std::clamp(party.daysWithoutRest, 0, 0xFF)));
     out.all(kArtifactsFound, party.artifactsFound);

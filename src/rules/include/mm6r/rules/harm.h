@@ -41,6 +41,9 @@ struct HarmRules {
     std::string deathVideo;
     std::uint32_t deathSound = 0;
     int deathDays = 0;
+    // Everyone gets the award `deathAward` (Awards.txt), its text with how
+    // many times the party died.
+    int deathAward = 0;
     int deathHitPoints = 0;
     bool deathLosesGold = false;
     std::string deathMap;

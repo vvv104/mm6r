@@ -78,6 +78,7 @@ core::Result<Party> importParty(const data::SavedParty& saved, const rules::Char
         party.bounties.at(i) = {.until = bounty.until, .kind = bounty.kind, .killed = bounty.killed};
     }
     party.bountiesCollected = saved.bountiesCollected;
+    party.deaths = saved.deaths;
     party.lastTown = saved.lastTown;
     party.daysWithoutRest = saved.daysWithoutRest;
     party.artifactsFound = saved.artifactsFound;
@@ -134,6 +135,7 @@ core::Result<data::SavedParty> exportParty(const Party& party, const rules::Char
             .until = bounty.until, .kind = static_cast<std::uint8_t>(bounty.kind), .killed = bounty.killed};
     }
     saved.bountiesCollected = party.bountiesCollected;
+    saved.deaths = party.deaths;
     saved.lastTown = party.lastTown;
     saved.daysWithoutRest = party.daysWithoutRest;
     saved.artifactsFound = party.artifactsFound;

@@ -1,3 +1,5 @@
+find_package(nlohmann_json REQUIRED CONFIG)
+
 mm6r_add_module(game
     SOURCES
         collision.cpp
@@ -26,3 +28,6 @@ mm6r_add_module(game
         mm6r::data
         mm6r::rules
 )
+
+# nlohmann/json writes what a save keeps of our own (mm6r.json).
+target_link_libraries(mm6r_game PRIVATE nlohmann_json::nlohmann_json)

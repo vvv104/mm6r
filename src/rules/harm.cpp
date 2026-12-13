@@ -98,6 +98,7 @@ Result<HarmRules> parseHarmRules(std::string_view json, std::string_view source)
     }
     integer("/partyDeath/sound", out.deathSound);
     integer("/partyDeath/days", out.deathDays);
+    integer("/partyDeath/award", out.deathAward);
     integer("/partyDeath/hitPoints", out.deathHitPoints);
     if (const auto* loses = field("/partyDeath/losesGold"); loses != nullptr && loses->is_boolean()) {
         out.deathLosesGold = loses->get<bool>();

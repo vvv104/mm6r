@@ -182,6 +182,21 @@ struct SavedParty {
     };
     std::array<Bounty, 3> bounties{};
     std::int32_t bountiesCollected = 0;
+    // How many times the party died (read from the exe: an i32 at 0xE8, the
+    // number in the text of its award).
+    std::int32_t deaths = 0;
+    // In the air by Fly (read from the exe: an i32 at 0x78).
+    bool flying = false;
+    // How many people of NPCdata.txt are with the party besides its
+    // hirelings (read from the exe: a byte at 0x96; it counts them anew only
+    // as they come and go, and shows as many).
+    std::uint8_t followers = 0;
+    // The item in the hand, on the pointer (read from the exe: 0x5BAC).
+    SavedItem hand{};
+    // Till when the hit and spell points worn items and spells give and take
+    // by the time passed are counted (read from the exe: GameClock ticks at
+    // 0x5BCC): the original counts them at once for all the time since.
+    std::uint64_t wearCountedTo = 0;
     // The town Town Portal takes the party to below Master, a MapStats row
     // (read from the exe: a byte at 0x8B).
     std::int32_t lastTown = 0;

@@ -934,6 +934,11 @@ Result<void> World::load(std::string_view file, std::optional<Placement> placeme
     placeMonsters(remade);
     ++m_loads;
     m_body = PartyBody{.placement = *placement};
+    if (std::exchange(m_arrivesFlying, false)) {
+        m_body.flying = true;
+        m_body.onGround = false;
+        m_body.highest = placement->position.z;
+    }
     m_script = std::move(script).value();
     m_messages.clear();
     m_house.reset();

@@ -341,6 +341,12 @@ TEST_CASE(
     put<std::int32_t>(base, 0x5E6C + (((15 * 12) + 1) * 28), 64);
     put<std::int32_t>(base, 0x9C1C + (((15 * 12) + 2) * 28), 65);
     put<std::int32_t>(base, 0x9C1C + (((72 * 12) + 11) * 28), 66); // the last guild's last place
+    put<std::int32_t>(base, 0x78, 1);                              // in the air
+    base[0x96] = std::byte{2};                                     // two with it
+    put<std::int32_t>(base, 0xE8, 3);                              // died three times
+    put<std::int32_t>(base, 0x5BAC, 94);                           // an item in the hand
+    put<std::uint32_t>(base, 0x5BAC + 20, 1);
+    put<std::int64_t>(base, 0x5BCC, 4321);
     const auto at = character(2);
     put<std::uint16_t>(base, at + 0x137C, 90);
     base[at + 0x1530 + 1] = std::byte{0x40}; // bit 9
@@ -354,6 +360,12 @@ TEST_CASE(
     const auto parsed = parsePartySave(base, "party.bin");
     REQUIRE(parsed.ok());
     const auto& party = parsed.value();
+    CHECK(party.flying);
+    CHECK(party.followers == 2);
+    CHECK(party.deaths == 3);
+    CHECK(party.hand.number == 94);
+    CHECK(party.hand.flags == 1);
+    CHECK(party.wearCountedTo == 4321);
     CHECK(party.dayCounters[1] == 12345);
     CHECK(party.restockAt[15] == 777);
     CHECK(party.usualGoods[(15 * 12) + 1].number == 64);

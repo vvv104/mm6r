@@ -297,6 +297,7 @@ Kriegspire's Guardian and Curator, the Tomb of VARN codes, most secondary quests
 | "Add Hour 900" (Lair of the Wolf, the Pearl) | partial | ignored by mm6r; what the exe does is unknown | script + exe |
 | Snergle's axe | partial | to check whether Snergle exists only through a summon behind his door | script |
 | Item compare inside a "for each character" loop | partial | mm6r checks the whole party; the exe may check per character (not verified) | script + exe |
+| Prison: a house of the exe's kind 20 entered with a reputation of -1000 or less puts the party away for about a year (award 83, counted at +0xF0 of `party.bin`) | missing | to be read whole | exe (0x43C598) |
 | Dungeon traps and ambushes along the walkthrough | done | 08 | script |
 
 ## 5. Decisions needed

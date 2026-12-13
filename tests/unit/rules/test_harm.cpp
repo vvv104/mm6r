@@ -51,6 +51,7 @@ TEST_CASE("harm: the rules read from the exe") {
     CHECK(rules.deathVideo == "losegame");
     CHECK(rules.deathSound == 998);
     CHECK(rules.deathDays == 7);
+    CHECK(rules.deathAward == 82);
     CHECK(rules.deathHitPoints == 1);
     CHECK(rules.deathLosesGold);
     CHECK(rules.deathMap == "oute3.odm");
