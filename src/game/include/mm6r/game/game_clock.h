@@ -41,6 +41,7 @@ public:
         int weekday = 0; // 0 Sunday .. 6 Saturday
         int hour = 0;    // 0..23
         int minute = 0;  // 0..59
+        int second = 0;  // 0..59
     };
     [[nodiscard]] Date date() const noexcept;
 

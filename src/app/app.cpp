@@ -348,21 +348,23 @@ int run(int argc, char** argv) {
             savesDir = entry.path();
         }
     }
+    // The options of checks, with which the game does not save itself.
+    const bool options =
+        !args.map.empty() || !args.press.empty() || !args.shot.empty() || args.at || args.ticks;
     // The game with its rules: a party to make (a new game) or one to be given.
-    const auto start = [&](InGame::Opening opening, const rules::NewGame& newGame) {
-        auto made = InGame::start(catalog.value(), maps.value(), rules, newGame, opening);
+    const auto start = [&](InGame::Opening opening, const rules::NewGame& newGame,
+                           const InGame::Saved& saved = {nullptr, std::nullopt}) {
+        auto made = InGame::start(catalog.value(), maps.value(), rules, newGame, opening, saved);
         if (made) {
             auto& game = *made.value();
             game.setSounds(sounds ? &*sounds : nullptr, mixer.get(), rules.sounds);
-            game.setSaves(savesDir);
+            game.setSaves(savesDir, /*autosaves=*/!options);
         }
         return made;
     };
     // A new game without options shows the screens before it first (the
     // options are for checks: they start at once); --learn keeps them, its
     // spells taught to the party made there.
-    const bool options =
-        !args.map.empty() || !args.press.empty() || !args.shot.empty() || args.at || args.ticks;
     std::optional<TitleLayout> title;
     if (args.party.empty() && !options) {
         const auto file = std::filesystem::path(MM6R_UI_DIR) / "title.json";
@@ -380,111 +382,22 @@ int run(int argc, char** argv) {
     // `asGiven`, --map takes it elsewhere.
     const auto startSaved = [&](const std::filesystem::path& file,
                                 bool asGiven) -> core::Result<std::unique_ptr<InGame>> {
-        auto opened = data::LodArchive::open(file);
-        if (!opened) {
-            return opened.error();
+        const auto save = game::openSave(file);
+        if (!save) {
+            return save.error();
         }
-        const auto save = std::make_shared<const data::LodArchive>(std::move(opened).value());
-        const auto saveHeaderBytes = save->data("header.bin");
-        if (!saveHeaderBytes) {
-            return saveHeaderBytes.error();
-        }
-        const auto saveHeader = data::parseSaveHeader(saveHeaderBytes.value(), file.generic_string());
-        if (!saveHeader) {
-            return saveHeader.error();
-        }
-        const auto bytes = save->data("party.bin");
-        if (!bytes) {
-            return bytes.error();
-        }
-        const auto saved = data::parsePartySave(bytes.value(), file.generic_string());
-        if (!saved) {
-            return saved.error();
-        }
-        auto party = game::importParty(saved.value(), rules.characters);
-        if (!party) {
-            return party.error();
-        }
-        maps.value().setSaved(save);
-        const bool elsewhere = asGiven && !args.map.empty();
+        const auto before = maps.value().saved();
+        maps.value().setSaved(save.value().files);
+        InGame::Saved saved{.game = &save.value(), .at = std::nullopt};
         auto newGame = rules.newGame;
-        if (!elsewhere) {
-            newGame.map = saveHeader.value().map;
+        if (!asGiven || args.map.empty()) {
+            newGame.map = save.value().header.map;
+            saved.at = save.value().placement();
         }
-        auto made = start(InGame::Opening::Given, newGame);
+        auto made = start(InGame::Opening::Given, newGame, saved);
         if (!made) {
-            return made;
+            maps.value().setSaved(before); // the game there goes on
         }
-        auto& game = *made.value();
-        auto with = std::move(party).value();
-        // The pictures of the beacons: lloyd<character><slot>.pcx, from 1.
-        game::importBeacons(with, saved.value(), maps.value().mapFiles(),
-                            [&save](std::size_t character, std::size_t slot) {
-                                const auto name = std::format("lloyd{}{}.pcx", character + 1, slot + 1);
-                                const auto packed = save->data(name);
-                                if (!packed) {
-                                    return core::Image{};
-                                }
-                                auto picture = data::decodePcx(packed.value(), name);
-                                return picture ? std::move(picture).value() : core::Image{};
-                            });
-        game.setParty(std::move(with));
-        game.setGoods(saved.value());
-        const auto peopleBytes = save->data("npcdata.bin");
-        if (!peopleBytes) {
-            return peopleBytes.error();
-        }
-        const auto people = data::parsePeopleSave(peopleBytes.value(), file.generic_string());
-        if (!people) {
-            return people.error();
-        }
-        game.setPeople(people.value());
-        game.setNotes(std::set<std::int32_t>(saved.value().questBits.begin(), saved.value().questBits.end()),
-                      std::set<std::int32_t>(saved.value().autonotes.begin(), saved.value().autonotes.end()));
-        // What the party has seen of each map: the header of its *.ddm or *.dlv in the save.
-        for (const auto& entry : save->entries()) {
-            std::string name = entry.name;
-            std::ranges::transform(name, name.begin(), [](char c) {
-                return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c;
-            });
-            if (name.ends_with(".dlv")) {
-                // What the party has seen of an indoor map: the header of its *.dlv.
-                const auto unpacked = data::unpackMapEntry(save->data(entry), name);
-                std::array<std::byte, 883> header{};
-                if (!unpacked || unpacked.value().size() < header.size()) {
-                    log->warn("{}: {} has no outlines seen", file.generic_string(), name);
-                    continue;
-                }
-                std::ranges::copy_n(unpacked.value().begin(), static_cast<std::ptrdiff_t>(header.size()),
-                                    header.begin());
-                game.setSeenOutlines(name.substr(0, name.size() - 4) + ".blv", data::dlvSeenOutlines(header));
-                continue;
-            }
-            if (!name.ends_with(".ddm")) {
-                continue;
-            }
-            const auto unpacked = data::unpackMapEntry(save->data(entry), name);
-            std::array<std::byte, 1944> header{};
-            if (!unpacked || unpacked.value().size() < header.size()) {
-                log->warn("{}: {} has no exploration", file.generic_string(), name);
-                continue;
-            }
-            std::ranges::copy_n(unpacked.value().begin(), static_cast<std::ptrdiff_t>(header.size()),
-                                header.begin());
-            const auto seen = data::ddmExploration(header);
-            game.setExplored(name.substr(0, name.size() - 4) + ".odm",
-                             game::ExploredMap::fromGrids(static_cast<int>(data::kDdmExplorationCells),
-                                                          seen.full, seen.partial));
-        }
-        if (!elsewhere) {
-            constexpr float kAngleUnitsPerTurn = 2048.0f;
-            const auto& at = saved.value().position;
-            game.placeParty(
-                Vec3{static_cast<float>(at[0]), static_cast<float>(at[1]), static_cast<float>(at[2])},
-                static_cast<float>(saved.value().yaw) * 2.0f * std::numbers::pi_v<float> /
-                    kAngleUnitsPerTurn);
-        }
-        game.setTicks(saved.value().ticks);
         return made;
     };
     auto game = args.party.empty()
@@ -609,6 +522,7 @@ int run(int argc, char** argv) {
         }
         const bool toTitle = game.value()->takeToTitle();
         if (toTitle || game.value()->takeNewGame()) {
+            game.value()->finishSaves();
             maps.value().setSaved(nullptr); // the maps as the game has them
             game = start(InGame::Opening::Fresh, rules.newGame);
             if (!game) {
@@ -633,6 +547,7 @@ int run(int argc, char** argv) {
         // The Load window's save: the game goes on from it, as it was saved
         // (a save that does not read: the game goes on as it is).
         if (auto file = game.value()->takeLoad()) {
+            game.value()->finishSaves();
             auto loaded = startSaved(*file, /*asGiven=*/false);
             if (!loaded) {
                 log->error("{}: {}", loaded.error().context, loaded.error().message);
@@ -711,6 +626,7 @@ int run(int argc, char** argv) {
             }
         }
     }
+    game.value()->finishSaves();
     // Before the window leaves full screen, showing a piece of the last frame.
     window.value()->hide();
     if (std::ofstream out(displayFile, std::ios::binary); out) {

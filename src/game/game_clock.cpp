@@ -42,6 +42,7 @@ GameClock::Date GameClock::date() const noexcept {
     const auto minutes = m_ticks / kTicksPerMinute;
     date.hour = static_cast<int>((minutes / 60) % 24);
     date.minute = static_cast<int>(minutes % 60);
+    date.second = static_cast<int>((m_ticks % kTicksPerMinute) * 60 / kTicksPerMinute);
     if (m_pace.daysPerMonth <= 0 || m_pace.monthsPerYear <= 0) {
         return date;
     }

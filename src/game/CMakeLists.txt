@@ -17,6 +17,7 @@ mm6r_add_module(game
         monster_acts.cpp
         object_motion.cpp
         party_motion.cpp
+        save_file.cpp
         saved_world.cpp
         way_search.cpp
         world.cpp

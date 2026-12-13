@@ -149,6 +149,7 @@ add_executable(mm6r_tests
     unit/game/test_way_search.cpp
     unit/game/test_picking.cpp
     unit/game/test_event_values.cpp
+    unit/game/test_save_file.cpp
     unit/game/test_saved_maps.cpp
     unit/game/test_world.cpp
     unit/game/test_exploration.cpp
@@ -168,6 +169,7 @@ add_executable(mm6r_tests
     unit/rules/test_exploration.cpp
     unit/rules/test_house_pictures.cpp
     unit/rules/test_new_game.cpp
+    unit/rules/test_saves.cpp
     unit/rules/test_journeys.cpp
     unit/rules/test_classes.cpp
     unit/rules/test_character.cpp

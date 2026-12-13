@@ -23,7 +23,7 @@ enum class MenuOutcome : std::uint8_t {
     AskAgain, // the first click of New Game or Quit: "Are you sure?  Click again ..."
     NewGame,  // the second click of New Game
     Quit,     // the second click of Quit
-    NotYet,   // what is still to come: load, save, the controls
+    NotYet,   // load, save: their window; the controls: still to come
 };
 
 // The menu while it is open (the exe's): the button lit, Resume when it

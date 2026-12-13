@@ -6,6 +6,7 @@
 #include "mm6r/data/item_bonus_tables.h"
 #include "mm6r/data/item_table.h"
 #include "mm6r/data/lod_archive.h"
+#include "mm6r/data/lod_writer.h"
 #include "mm6r/data/map_files.h"
 #include "mm6r/data/npc_table.h"
 #include "mm6r/data/numbered_text.h"
@@ -96,6 +97,10 @@ public:
     // The files of those maps in their order, in lower case: what a save
     // numbers its beacons' maps by (from 0); none by default.
     [[nodiscard]] virtual std::vector<std::string> mapFiles() const;
+    // What a save is written over, as it is stored: the files of the save the
+    // game went on from, in their order, or the initial states of the maps
+    // (*.dlv, *.ddm); none by default.
+    [[nodiscard]] virtual std::vector<data::LodFile> stateFiles() const;
     // The items (ITEMS.TXT) and the object kinds (dobjlist.bin), for the
     // items on the ground and in chests.
     [[nodiscard]] virtual const data::ItemTable& items() const noexcept = 0;
@@ -157,6 +162,7 @@ public:
     // *.ddm, the maps as the party left them) where it holds them; none: the
     // game's.
     void setSaved(std::shared_ptr<const data::LodArchive> save) { m_saved = std::move(save); }
+    [[nodiscard]] const std::shared_ptr<const data::LodArchive>& saved() const noexcept { return m_saved; }
 
     [[nodiscard]] core::Result<data::IndoorMapFiles> indoor(std::string_view name) const override;
     [[nodiscard]] core::Result<data::OutdoorMapFiles> outdoor(std::string_view name) const override;
@@ -207,6 +213,7 @@ public:
     }
     [[nodiscard]] int mapNumber(std::string_view file) const override;
     [[nodiscard]] std::vector<std::string> mapFiles() const override;
+    [[nodiscard]] std::vector<data::LodFile> stateFiles() const override;
 
     // What LodMapSource reads about people.
     struct People {

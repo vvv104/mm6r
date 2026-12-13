@@ -235,6 +235,10 @@ public:
     // Where the party goes from one outdoor map to the next.
     [[nodiscard]] const rules::Travel& travelRules() const noexcept { return m_travel; }
 
+    // Told before the party leaves its map for another, all still as it was
+    // there (the autosave).
+    void setLeavingMap(std::function<void()> leaving) { m_leavingMap = std::move(leaving); }
+
     // How many times a map was entered (enter, a journey, an edge, an event
     // that moves the party to another map): what draws the map redraws it
     // when this changes.
@@ -1245,6 +1249,8 @@ private:
 
     // enter and enterAtStart: the party at `placement`, or at the map's Party Start.
     core::Result<void> load(std::string_view file, std::optional<Placement> placement);
+    void tellLeaving(std::string_view file);
+    std::function<void()> m_leavingMap;
 
     // Runs event `event` of `script` from its record `first`, its messages
     // from `script.strings`.

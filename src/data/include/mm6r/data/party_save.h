@@ -144,6 +144,20 @@ struct SavedParty {
     std::int32_t yaw = 0;
     std::int32_t pitch = 0; // at 0x38 (read from the exe)
     std::uint64_t ticks = 0;
+    // What `ticks` is by the calendar (read from the exe: seven i32 at 0xA0,
+    // kept beside it; the month, the week and the day from 0).
+    struct Date {
+        std::int32_t year = 0;
+        std::int32_t month = 0;
+        std::int32_t week = 0; // of the month
+        std::int32_t day = 0;  // of the month
+        std::int32_t hour = 0;
+        std::int32_t minute = 0;
+        std::int32_t second = 0;
+
+        friend bool operator==(const Date&, const Date&) = default;
+    };
+    Date date{};
     std::int32_t food = 0;
     std::int32_t gold = 0;
     std::int32_t bankGold = 0;
@@ -205,13 +219,20 @@ struct SavedParty {
 };
 
 // header.bin of a save: the name the player gave it and the file of the
-// map the party is on (measured in the original: 20 bytes each, at 0 and 20).
+// map the party is on (measured in the original: 20 bytes each, at 0 and 20),
+// and the time of the game (i64 at 40).
 struct SaveHeader {
     std::string name;
     std::string map; // as MapStats.txt names it (oute3.odm)
+    std::uint64_t ticks = 0;
 };
 [[nodiscard]] core::Result<SaveHeader> parseSaveHeader(std::span<const std::byte> bytes,
                                                        const std::string& source);
+
+// `header` as header.bin, 100 bytes; fails on a name or a map of 20
+// characters and more.
+[[nodiscard]] core::Result<std::vector<std::byte>> writeSaveHeader(const SaveHeader& header,
+                                                                   const std::string& source);
 
 // Reads party.bin. `source` names it in errors.
 [[nodiscard]] core::Result<SavedParty> parsePartySave(std::span<const std::byte> bytes,
@@ -219,12 +240,23 @@ struct SaveHeader {
 
 // `party` as party.bin, over `base`: a party.bin whose bytes that no field
 // above reads are kept. Where the party stands is written to both its places
-// (read from the exe: 0x28 and, where the original last found it safe and
-// saves it from, 0x3C). The pointers to the hirelings' names are only set or
+// (read from the exe: 0x28 and, as it was in the frame last drawn, which the
+// original saves it from, 0x3C). The pointers to the hirelings' names are only set or
 // not: the original puts its own there as it loads. Fails on a base of
 // another size than the original's and on what its fields cannot hold.
 inline constexpr std::size_t kPartySaveSize = 64720;
 [[nodiscard]] core::Result<std::vector<std::byte>>
 writePartySave(const SavedParty& party, std::span<const std::byte> base, const std::string& source);
+
+// The base of a party that came from no save: zeros but for what a new game
+// of the original puts where no field above reads (the same in every save
+// seen: the numbers of the party's body and moves, its characters' faces at
+// rest).
+[[nodiscard]] std::vector<std::byte> newPartySave();
+// clock.bin and overlay.bin of a game that came from no save: the pace of the
+// original's timer, which counts anew as it loads, and no pictures over the
+// screen (seen in its saves).
+[[nodiscard]] std::vector<std::byte> newClockSave();
+[[nodiscard]] std::vector<std::byte> newOverlaySave();
 
 } // namespace mm6r::data

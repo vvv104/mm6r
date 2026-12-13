@@ -55,6 +55,9 @@ public:
     // `takeScene` gives it once (nothing before, nor where the graphics API
     // cannot read a texture back).
     static void captureScene();
+    // The same, but of the world as the frame before showed it: the party is
+    // on another map already, and the map it left is asked for.
+    static void captureLastScene();
     [[nodiscard]] static std::optional<core::Image> takeScene();
 
     // Name of the graphics API in use ("Direct3D 12", "Vulkan", "Metal"...).

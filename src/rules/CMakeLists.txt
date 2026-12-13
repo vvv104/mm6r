@@ -15,6 +15,7 @@ mm6r_add_module(rules
         house_pictures.cpp
         movement.cpp
         new_game.cpp
+        saves.cpp
         travel.cpp
         trade.cpp
         shop.cpp

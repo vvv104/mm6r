@@ -4,7 +4,9 @@
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <cstddef>
+#include <filesystem>
 #include <initializer_list>
 #include <ostream>
 #include <string>
@@ -13,6 +15,7 @@
 #include "support/data_path.h"
 
 using mm6r::data::decodePcx;
+using mm6r::data::encodePcx;
 
 namespace {
 
@@ -66,6 +69,46 @@ TEST_CASE("decodePcx reads 24-bit images, a plane after another") {
     CHECK(image.value().at(1, 0).r == 7);
     CHECK(image.value().at(1, 0).g == 6);
     CHECK(image.value().at(0, 0).b == 9);
+}
+
+TEST_CASE("encodePcx writes what decodePcx reads, its runs and its high values") {
+    mm6r::core::Image image(131, 3);
+    for (mm6r::u32 y = 0; y < image.height(); ++y) {
+        for (mm6r::u32 x = 0; x < image.width(); ++x) {
+            const auto shade = static_cast<mm6r::u8>(y == 1 ? 0 : (x * 7) % 256);
+            image.at(x, y) = {.r = shade, .g = 0xC5, .b = static_cast<mm6r::u8>(x / 2), .a = 255};
+        }
+    }
+    const auto bytes = encodePcx(image, "test.pcx");
+    REQUIRE(bytes.ok());
+    const auto back = decodePcx(bytes.value(), "test.pcx");
+    REQUIRE(back.ok());
+    CHECK(back.value().width() == 131);
+    CHECK(back.value().pixels() == image.pixels());
+    CHECK_FALSE(encodePcx(mm6r::core::Image{}, "none.pcx").ok());
+}
+
+TEST_CASE("saves: the picture of every save of the original is written as it was" *
+          doctest::skip(!mm6r::test::hasSaves())) {
+    int pictures = 0;
+    for (const auto& file : std::filesystem::directory_iterator(*mm6r::test::savesPath())) {
+        if (file.path().extension() != ".mm6") {
+            continue;
+        }
+        CAPTURE(file.path().filename().string());
+        const auto save = mm6r::data::LodArchive::open(file.path());
+        REQUIRE(save.ok());
+        const auto original = save.value().data("image.pcx");
+        REQUIRE(original.ok());
+        const auto image = decodePcx(original.value(), "image.pcx");
+        REQUIRE(image.ok());
+        const auto written = encodePcx(image.value(), "image.pcx");
+        REQUIRE(written.ok());
+        CHECK(written.value().size() == original.value().size());
+        CHECK(std::ranges::equal(written.value(), original.value()));
+        ++pictures;
+    }
+    CHECK(pictures > 0);
 }
 
 TEST_CASE("decodePcx refuses what it does not read") {

@@ -53,6 +53,7 @@ Scene& scene() {
 // end of the frame asked in, read back when bgfx says, then given once.
 struct SceneCapture {
     bool asked = false;
+    bool last = false; // of the frame before
     bool reading = false;
     bgfx::TextureHandle copy = BGFX_INVALID_HANDLE;
     IVec2 size{0};
@@ -319,6 +320,12 @@ bool Renderer::frameCaptured() {
 
 void Renderer::captureScene() {
     sceneCapture().asked = true;
+    sceneCapture().last = false;
+}
+
+void Renderer::captureLastScene() {
+    sceneCapture().asked = true;
+    sceneCapture().last = true;
 }
 
 std::optional<core::Image> Renderer::takeScene() {
@@ -336,8 +343,12 @@ void Renderer::endFrame() {
         capture.copy = bgfx::createTexture2D(width, height, false, 1, bgfx::TextureFormat::BGRA8,
                                              BGFX_TEXTURE_BLIT_DST | BGFX_TEXTURE_READ_BACK);
         capture.size = {width, height};
-        // After the world is drawn and copied to the window.
-        bgfx::blit(kCanvasView, capture.copy, 0, 0, s.colour);
+        // After the world is drawn and copied to the window, or before it is
+        // drawn over the frame before.
+        bgfx::blit(capture.last ? kLastSceneView : kCanvasView, capture.copy, 0, 0, s.colour);
+        if (capture.last) {
+            bgfx::touch(kLastSceneView);
+        }
         capture.bytes.assign(std::size_t{width} * height * 4, 0);
         capture.readyFrame = bgfx::readTexture(capture.copy, capture.bytes.data());
         capture.reading = true;
