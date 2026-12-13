@@ -16,6 +16,7 @@
 #include <utility>
 #include <vector>
 
+#include "draw_series.h"
 #include "shader_program.h"
 #include "views.h"
 #include "world_lighting.h"
@@ -263,7 +264,7 @@ void IndoorScene::draw(const Camera& camera, IVec2 viewport, const IndoorDrawOpt
         bgfx::setUniform(m_state->color, color.data());
         bgfx::setUniform(m_state->uvOffset, uvOffset.data());
         bgfx::setState(state);
-        bgfx::submit(kWorldView, m_state->program);
+        render::submit(kWorldView, m_state->program);
         ++m_state->drawnCalls;
     };
 

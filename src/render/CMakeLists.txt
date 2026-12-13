@@ -7,6 +7,7 @@ mm6r_add_module(render
     SOURCES
         camera.cpp
         canvas.cpp
+        draw_series.cpp
         imgui_input.cpp
         imgui_layer.cpp
         indoor_scene.cpp

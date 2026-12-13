@@ -13,6 +13,7 @@
 #include <array>
 #include <cstddef>
 
+#include "draw_series.h"
 #include "shader_program.h"
 #include "views.h"
 
@@ -224,7 +225,7 @@ void Canvas::draw(const Texture& texture, std::span<const Quad> quads, u32 rgba)
     bgfx::setTexture(0, m_state->sampler, bgfx::TextureHandle{texture.handle()});
     bgfx::setVertexBuffer(0, &vertices);
     bgfx::setIndexBuffer(&indices);
-    bgfx::submit(kCanvasView, m_state->program);
+    render::submit(kCanvasView, m_state->program);
 }
 
 void Canvas::fill(Vec2 position, Vec2 size, u32 rgba) {
@@ -268,7 +269,7 @@ void Canvas::gem(const Gem& gem, const Quad& quad) {
     bgfx::setTexture(0, m_state->sceneSampler, world);
     bgfx::setVertexBuffer(0, &vertices);
     bgfx::setIndexBuffer(&indices);
-    bgfx::submit(kCanvasView, m_state->gemProgram);
+    render::submit(kCanvasView, m_state->gemProgram);
 }
 
 void Canvas::tube(const Texture& surface, const Quad& quad, float thickness, const Liquid& liquid) {
@@ -298,7 +299,7 @@ void Canvas::tube(const Texture& surface, const Quad& quad, float thickness, con
     bgfx::setTexture(1, m_state->sceneSampler, world);
     bgfx::setVertexBuffer(0, &vertices);
     bgfx::setIndexBuffer(&indices);
-    bgfx::submit(kCanvasView, m_state->tubeProgram);
+    render::submit(kCanvasView, m_state->tubeProgram);
 }
 
 void Canvas::dome(const Quad& quad, float height, float roundness) {
@@ -316,7 +317,7 @@ void Canvas::dome(const Quad& quad, float height, float roundness) {
                    BGFX_STATE_BLEND_FUNC(BGFX_STATE_BLEND_ONE, BGFX_STATE_BLEND_INV_SRC_ALPHA));
     bgfx::setVertexBuffer(0, &vertices);
     bgfx::setIndexBuffer(&indices);
-    bgfx::submit(kCanvasView, m_state->domeProgram);
+    render::submit(kCanvasView, m_state->domeProgram);
 }
 
 void Canvas::lacquer(const Texture& cover, const Quad& quad, float angle, float shadow) {
@@ -340,7 +341,7 @@ void Canvas::lacquer(const Texture& cover, const Quad& quad, float angle, float 
     bgfx::setTexture(0, m_state->sampler, bgfx::TextureHandle{cover.handle()});
     bgfx::setVertexBuffer(0, &vertices);
     bgfx::setIndexBuffer(&indices);
-    bgfx::submit(kCanvasView, m_state->lacquerProgram);
+    render::submit(kCanvasView, m_state->lacquerProgram);
 }
 
 } // namespace mm6r::render

@@ -11,6 +11,7 @@
 #include <array>
 #include <cmath>
 
+#include "draw_series.h"
 #include "shader_program.h"
 #include "views.h"
 
@@ -110,7 +111,7 @@ void OutdoorBackground::draw(const Camera& camera, IVec2 viewport, double second
     bgfx::setTexture(1, m_state->waterSampler, bgfx::TextureHandle{m_state->water.handle()});
     bgfx::setVertexBuffer(0, m_state->triangle);
     bgfx::setState(BGFX_STATE_WRITE_RGB | BGFX_STATE_WRITE_A | BGFX_STATE_DEPTH_TEST_ALWAYS);
-    bgfx::submit(kWorldView, m_state->program);
+    render::submit(kWorldView, m_state->program);
 }
 
 } // namespace mm6r::render

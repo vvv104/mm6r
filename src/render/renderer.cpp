@@ -20,6 +20,7 @@
 #include <utility>
 #include <vector>
 
+#include "draw_series.h"
 #include "shader_program.h"
 #include "views.h"
 
@@ -116,7 +117,7 @@ void copyScene(IVec2 origin, IVec2 size) {
     bgfx::setState(BGFX_STATE_WRITE_RGB | BGFX_STATE_WRITE_A);
     bgfx::setTexture(0, s.sampler, s.colour, BGFX_SAMPLER_POINT);
     bgfx::setVertexBuffer(0, &vertices);
-    bgfx::submit(kSceneCopyView, s.copy);
+    render::submit(kSceneCopyView, s.copy);
 }
 
 // What bgfx calls back: fatal errors to the log, and frames asked for to PNG
