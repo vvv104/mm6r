@@ -84,6 +84,23 @@ TEST_CASE("mm6tool extract writes each entry as stored") {
     CHECK(readFile(outDir / "dsft.bin") == "xy");
 }
 
+TEST_CASE("mm6tool unpack writes the files of a save ready to open") {
+    TempDir dir;
+    dir.write("save.mm6", LodBuilder("MMVI", "")
+                              .directory("chapter")
+                              .entry("header.bin", "first")
+                              .entry("header.bin", "second")
+                              .entry("bad.dlv", "no map")
+                              .build());
+    const auto outDir = dir.path() / "out";
+    const auto result = runTool({"unpack", (dir.path() / "save.mm6").string(), outDir.string()});
+    CHECK(result.code == tools::kExitFailure); // of the bad one, the rest is there
+    CHECK(result.err.find("bad.dlv") != std::string::npos);
+    CHECK(result.out.starts_with("2 of 3 files"));
+    CHECK(readFile(outDir / "header.bin") == "first");
+    CHECK(readFile(outDir / "header (2).bin") == "second");
+}
+
 TEST_CASE("mm6tool inventory describes every archive of a game directory") {
     TempDir dir;
     dir.write("game/data/icons.lod", LodBuilder("MMVI", "Icons")
