@@ -353,6 +353,30 @@ struct InGameCheck {
         });
     }
 
+    // `profession` hired and asked for what it does once a day; whether it
+    // is done for the day.
+    bool asks(std::uint32_t profession) {
+        auto& hired = world().roster().hirelings.at(0);
+        hired = game::Hireling{.name = "A", .picture = 1, .profession = profession, .npc = 0, .acted = false};
+        world().talkToHireling(0);
+        game->hirelingActs();
+        return hired->acted;
+    }
+    bool portalOpen() { return game->m_portal.has_value() && game->m_bookOpen; }
+    // The item `number` in the hand used on the caster.
+    bool uses(int number) {
+        world().held() = rules::CharacterItem{.number = number};
+        (void)game->useHeld(kCaster);
+        return !world().held().has_value();
+    }
+    std::string asksSeer() {
+        game->pick({.event = rules.pilgrimage.topic});
+        return game->m_message;
+    }
+    const rules::Buff& partyBuff(const char* name) {
+        return world().roster().buffs.at(rules.characters.buffs.slot(name, true).value());
+    }
+
 private:
     static constexpr std::uint64_t kDay = game::GameClock::kMinutesPerDay * game::GameClock::kTicksPerMinute;
 };
@@ -361,6 +385,88 @@ private:
 
 using mm6r::app::InGame;
 using mm6r::app::InGameCheck;
+
+TEST_CASE("game: hirelings' spells, special items and the Seer's shrines" *
+          doctest::skip(!mm6r::test::hasData())) {
+    const auto dir = *mm6r::test::dataPath();
+    const auto rules = mm6r::rules::loadRuleset(std::filesystem::path(MM6R_RULES_DIR), "mm6");
+    REQUIRE(rules.ok());
+    auto catalog = mm6r::assets::AssetCatalog::open(dir);
+    REQUIRE(catalog.ok());
+    catalog.value().setOwnImages(std::filesystem::path(MM6R_UI_DIR) / "images");
+    const auto maps = mm6r::game::LodMapSource::open(dir);
+    REQUIRE(maps.ok());
+    const auto renderer = mm6r::render::Renderer::createWithoutWindow({640, 480});
+    REQUIRE(renderer.ok());
+    const auto& r = rules.value();
+    const auto begin = [&](const std::string& map) {
+        auto newGame = r.newGame;
+        newGame.map = map;
+        auto game = InGame::start(catalog.value(), maps.value(), r, newGame, InGame::Opening::Create);
+        REQUIRE(game.ok());
+        InGameCheck::play(*game.value());
+        return InGameCheck{.rules = r, .game = std::move(game).value(), .met = {}};
+    };
+    constexpr std::int64_t kHour = 60 * 256;
+
+    auto outdoors = begin("oute3.odm");
+    outdoors.ready(46, mm6r::rules::Mastery::Basic);
+    REQUIRE(outdoors.world().outdoor() != nullptr);
+    const auto now = [&] { return static_cast<std::int64_t>(outdoors.world().clock().ticks()); };
+    CHECK(outdoors.asks(39));
+    CHECK(outdoors.partyBuff("fly").expires == now() + (2 * kHour));
+    CHECK(outdoors.partyBuff("fly").free);
+    CHECK(outdoors.world().house() == nullptr); // the talk is over
+    CHECK(outdoors.asks(40));
+    CHECK(outdoors.partyBuff("waterWalk").expires == now() + (3 * kHour));
+    CHECK(outdoors.asks(42));
+    CHECK(outdoors.asks(43));
+    for (std::size_t i = 0; i < 4; ++i) {
+        for (const auto* const name : {"attack", "damage"}) {
+            const auto& buff = outdoors.who(i).buffs.at(r.characters.buffs.slot(name).value());
+            CHECK(buff.expires == now() + (2 * kHour));
+            CHECK(buff.power == 5);
+        }
+    }
+    // Not done for the day until a town is picked.
+    CHECK_FALSE(outdoors.asks(41));
+    CHECK(outdoors.portalOpen());
+
+    // The Horseshoe is gone, a bell stays, and what nothing is done with too.
+    const auto points = outdoors.who(0).skillPoints;
+    CHECK(outdoors.uses(463));
+    CHECK(outdoors.who(0).skillPoints == points + 2);
+    CHECK(outdoors.uses(447));
+    CHECK_FALSE(outdoors.uses(461));
+    CHECK_FALSE(outdoors.uses(1));
+
+    // The shrines: once a month, if the Seer is asked.
+    constexpr std::uint64_t kMonth = 28ULL * 24 * 60 * 256;
+    const auto prayed = r.pilgrimage.prayed;
+    auto& world = outdoors.world();
+    world.clock().setTicks(kMonth / 2);
+    const auto go = outdoors.asksSeer();
+    CHECK_FALSE(go.empty());
+    CHECK(go.find('%') == std::string::npos);
+    auto bits = world.questBits();
+    bits.insert(prayed);
+    world.setQuestBits(bits);
+    const auto wait = outdoors.asksSeer();
+    CHECK(wait != go);
+    CHECK(world.hasQuestBit(prayed));
+    world.clock().setTicks(kMonth + 1);
+    const auto next = outdoors.asksSeer();
+    CHECK_FALSE(world.hasQuestBit(prayed));
+    CHECK(next != wait);
+    CHECK(next != go); // another month, another shrine
+
+    auto indoors = begin("d01.blv");
+    indoors.ready(46, mm6r::rules::Mastery::Basic);
+    REQUIRE(indoors.world().indoor() != nullptr);
+    CHECK_FALSE(indoors.asks(39));
+    CHECK(indoors.partyBuff("fly").expires == 0);
+    CHECK(indoors.asks(40));
+}
 
 TEST_CASE("game: every spell is cast at every mastery and does what it is for" *
           doctest::skip(!mm6r::test::hasData())) {

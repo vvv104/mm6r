@@ -14,6 +14,7 @@ core::Result<Party> importParty(const data::SavedParty& saved, const rules::Char
     party.food = saved.food;
     party.reputation = saved.reputation;
     party.bribes = saved.bribes;
+    party.pilgrimage = saved.pilgrimage;
     party.lastTown = saved.lastTown;
     party.daysWithoutRest = saved.daysWithoutRest;
     party.artifactsFound = saved.artifactsFound;

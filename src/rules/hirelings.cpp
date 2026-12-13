@@ -66,6 +66,22 @@ bool readAction(const nlohmann::json& object, HirelingAction& out) {
             out.cures = value.get<bool>();
         } else if (name == "food" && value.is_number_integer()) {
             out.food = value.get<std::int32_t>();
+        } else if (name == "spell" && value.is_object()) {
+            const auto whole = [&value](const char* key) {
+                const auto found = value.find(key);
+                return found != value.end() && found->is_number_integer() ? found->get<int>() : 0;
+            };
+            out.spell = HirelingAction::Spell{.number = whole("number"),
+                                              .mastery = whole("mastery"),
+                                              .power = whole("power"),
+                                              .minutes = whole("minutes"),
+                                              .spark = {}};
+            if (const auto spark = value.find("spark"); spark != value.end() && spark->is_string()) {
+                out.spell->spark = spark->get<std::string>();
+            }
+            if (out.spell->number <= 0) {
+                return false;
+            }
         } else if (name == "keeps" && value.is_array()) {
             for (const auto& condition : value) {
                 if (!condition.is_number_unsigned()) {

@@ -39,6 +39,7 @@ struct Party {
     std::int32_t food = 0;
     std::int32_t reputation = 0;      // as a save keeps it (data::SavedParty)
     std::int32_t bribes = 0;          // paid to the people of the street (data::SavedParty)
+    std::int64_t pilgrimage = 0;      // a new one from then on (GameClock ticks; data::SavedParty)
     std::int32_t daysWithoutRest = 0; // since the last Rest & Heal (rules::RestRules)
     // The last town a house was entered in, a MapStats row: where Town
     // Portal takes the party below Master (rules::portalTown; 0 none yet).

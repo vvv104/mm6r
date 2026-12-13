@@ -5795,6 +5795,21 @@ void World::talk(std::uint32_t event) {
     run(m_maps->talk(), static_cast<std::uint16_t>(event));
 }
 
+bool World::askPilgrimage(const rules::PilgrimageRules& rules) {
+    const auto now = static_cast<std::int64_t>(m_clock.ticks());
+    if (m_party.pilgrimage < now) {
+        // Till the first of the next month (read from the exe).
+        const std::int64_t month = std::max(1, m_clock.pace().daysPerMonth) *
+                                   static_cast<std::int64_t>(GameClock::kMinutesPerDay) *
+                                   static_cast<std::int64_t>(GameClock::kTicksPerMinute);
+        m_party.pilgrimage = ((now / month) + 1) * month;
+        for (const auto bit : rules.clears) {
+            m_questBits.erase(bit);
+        }
+    }
+    return !m_questBits.contains(rules.prayed);
+}
+
 std::vector<World::Message> World::takeMessages() {
     return std::exchange(m_messages, {});
 }

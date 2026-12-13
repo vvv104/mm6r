@@ -112,6 +112,7 @@ not listed.
 | I14 | The spells of the Arcane Wands of Paralyzing and of Clouds (153, 154) | Paralyze and Toxic Cloud by their names; Mod1 of `ITEMS.TXT` says spells 81 and 9 | Paralyze (86) and Toxic Cloud (90), from its own table; the other wands agree with `ITEMS.TXT` | as the exe | **Decided: exe**: the names say the same |
 | I15 | Demon Slaying against the Demon Queen (kind 172) | twice the damage against demons (`SPCITEMS.TXT`) | kinds 25–30 alone, the devils; not her | as the exe | **Decided: exe** |
 | I16 | What the Essences of Personality and of Luck lower | Speed and Accuracy (their descriptions in `ITEMS.TXT`, the notes of `USEITEMS.TXT`) | Accuracy and Speed, the two changed over | as their descriptions | **Decided: the intent** (the user's decision) |
+| I17 | Pellinore (artifact 407): recovery from a hit | Hit Recovery, as the bonus of Recovery (its powers in `ITEMS.TXT`) | looks for the bonus alone, so Pellinore gives none | as the exe | **Pending** |
 
 ## 6. Characters, skills, conditions
 
@@ -126,6 +127,8 @@ not listed.
 | C5 | Blaster attack bonus | double at Expert (`SKILLDES.TXT`) | × 1 at Expert, × 3 at Master | × 2 at Expert, × 3 at Master | **Decided: intent** (the user's decision) |
 | C6 | Staff and Mace Master stun | a chance to stun equal to the skill (`SKILLDES.TXT`) | no such code found | the skill's level in a hundred, with the effect of the spell Stun of that level | **Decided: intent** (the user's decision) |
 | C7 | Hirelings' promises | Scout and Psychic help Perception, Scholar gives experience (`npcprof.txt`) | no such checks | Scout +6 and Psychic +5 to Perception, Scholar 5 % experience | **Decided: intent** (the user's decision) |
+| C11 | The Gate Master's Town Portal | once a day (`npcprof.txt`) | never marks it as done, so any number of times a day | once a day, done as a town is picked | **Decided: intent**: an exe bug (rule 2) |
+| C12 | The Wind Master asked for Fly under a roof | Fly once a day (`npcprof.txt`) | says it cannot be cast, and counts the day's spell as cast | says so, the day's spell kept | **Decided: intent**: an exe bug (rule 2) |
 
 ## 7. World, scripts, time, movement
 
@@ -163,7 +166,7 @@ These were looked at because they looked like deviations; they are not.
 
 The points the user is to decide. Those marked § are also in `coverage.md` §5.
 
-- None.
+- I17 §: whether Pellinore speeds the recovery from a hit.
 
 
 ## 10. Keeping this document

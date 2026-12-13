@@ -138,6 +138,8 @@ public:
     }
     // What hurts and heals the characters by itself (rules/harm.h, 08).
     void setPotions(rules::PotionRules potions) { m_potions = std::move(potions); }
+    void setUsedItems(rules::UsedItemRules items) { m_usedItems = std::move(items); }
+    void setPilgrimage(const rules::PilgrimageRules& rules) { m_pilgrimage = rules; }
     void setHarm(rules::HarmRules harm) {
         m_world.setHarmRules(harm);
         m_harm = std::move(harm);
@@ -653,6 +655,8 @@ private:
     // last did, and when the water next hurts (clock ticks).
     rules::HarmRules m_harm;
     rules::PotionRules m_potions;
+    rules::UsedItemRules m_usedItems;
+    rules::PilgrimageRules m_pilgrimage;
     rules::MonsterBlowRules m_blowRules;
     std::uint64_t m_wornTicks = 0;
     std::uint64_t m_drownTicks = 0;
@@ -774,6 +778,9 @@ private:
     bool useScroll(std::size_t character);
     // The herb or potion in the hand taken by `character`; false if it is none.
     bool drinkHeld(std::size_t character);
+    // The special item in the hand used on `character` (rules::useItem);
+    // false if it is none.
+    bool useSpecial(std::size_t character);
     // The herb or potion in the hand poured into the one of the open bag
     // under the pointer; false if they do not mix.
     bool mixHeld();
@@ -796,6 +803,7 @@ private:
         std::size_t caster = 0;
         int cost = 0;
         std::optional<Given> given;
+        std::optional<std::size_t> hireling; // opened by this one, not cast
     };
     std::optional<Portal> m_portal;
     // The town Town Portal takes the party to, at the next update.
@@ -1115,6 +1123,11 @@ private:
     [[nodiscard]] int journeyDays(const rules::Journey& journey) const;
     // What the hireling talked to does, done once a day.
     void hirelingActs();
+    // The spell of the hireling at `place`; false where it may not be cast,
+    // told why.
+    bool hirelingCasts(std::size_t place, const rules::HirelingAction::Spell& spell);
+    // The Seer about the month's shrine.
+    void askPilgrimage();
     // What the hirelings add to every character (rules::partyBonuses).
     [[nodiscard]] rules::PartyBonuses partyBonuses() const;
     // The spells of `listed` on in `buffs`, with their time left, for a card.

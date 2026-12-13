@@ -68,7 +68,7 @@ Ranked by how much of the game each one unlocks.
 
 - **Unlocks:** all danger in combat; every condition a monster causes; item breaking and stealing;
   the effect of armor class, Shield, Stone Skin, the Protections, Day of Protection, Mass Curse,
-  Shrinking Ray, Slow and Feeblemind; the defensive item powers (3.7); party death by monsters.
+  Shrinking Ray, Slow and Feeblemind; the defensive item powers; party death by monsters.
 - **What the original does:** melee (hit roll against armor class, the attack's dice, the
   target picked by the monster's preference column, a recovery delay on the struck character),
   missiles (arrows and lasers roll to hit and are halved by Shield and some items; every other
@@ -131,19 +131,17 @@ of variable 222, Flying, of the dragon towers: 120 events in 35 maps. The object
 Herbs and the 25 potions are drunk and mixed by `USEITEMS.TXT`, the four kinds of failed mixes
 included, as the exe (08); the Essences lower what their descriptions say (deviations I16).
 
-### 3.6 Using items
+### 3.6 Using items (done)
 
-- Wands, spell scrolls and blasters are done (08).
-- **Special items** (Deck of Fate, Magic Horseshoe, Temple Gong, Chime, Flute, Harp, Tanir's Bell)
-  and the **wizard hirelings' spells** (the Gate Master's Town Portal).
-- **Source:** exe (+ `ITEMS.TXT`). **Size:** small to medium each.
+Wands, spell scrolls and blasters, the special items (Deck of Fate, Magic Horseshoe, Temple Gong,
+Chime, Flute, Harp, Tanir's Bell) and the spells of the wizard hirelings, as the exe (08).
 
-### 3.7 Weapon and item powers
+### 3.7 Weapon and item powers (done)
 
-- On hit: done (the slayers, Carnage, Swiftness, the elemental extras, Force, the healing of
-  Vampiric, Darkness and Mordred).
-- **Defensive:** condition immunities, Shielding, Recovery, Thievery (they wait for 3.1 and 3.4).
-- **Source:** data + exe. **Size:** medium.
+The powers of a blow (the slayers, Carnage, Swiftness, the elemental extras, Force, the healing of
+Vampiric, Darkness and Mordred) and the defensive ones (the immunities to conditions, Shielding,
+Recovery, Thievery), of the special bonuses and of the artifacts. One question is open: Pellinore's
+recovery (deviations I17).
 
 ### 3.8 Boss stat blocks (done)
 
@@ -156,12 +154,10 @@ Experience, speed and recovery stay those of the kind, in the exe too.
 
 A Dagger Expert and a Sword Master hold a weapon in the left hand, as the exe (08).
 
-### 3.10 Monthly shrines
+### 3.10 Monthly shrines (done)
 
-The twelve shrine scripts work, but they rely on a "prayed this month" quest bit that no script
-clears; the exe resets it monthly (where is not found yet) and fills the Seer's text with the
-month and the shrine. Today a party can use the shrines once per game. **Source:** exe.
-**Size:** small.
+The Seer asked about the pilgrimage in a new month lets the party pray again and names the month and
+its shrine, as the exe (08).
 
 ### 3.11 Smaller items
 
@@ -232,11 +228,11 @@ repair, random generation, message scrolls, spellbooks, shop goods.
 | --- | --- | --- | --- |
 | Elemental, vampiric and Force powers; the push of a blow | done | — | data + exe |
 | Slaying, Carnage, Swiftness powers | done | 08; deviations I15 | data + exe |
-| Condition immunities, Shielding, Recovery, Thievery | missing | gap 3.7 | data + exe |
-| Artifacts with on-hit or defensive powers (Mordred, Thor, Conan, Merlin, Percival, Pellinore, Valeria, Pendragon, Hades, Ares, Artemis, Aegis) | partial | statistics done, and the damage and healing of Mordred, Hades, Ares and Artemis, Thor's Force; the other powers wait for 3.7 | data + exe |
+| Condition immunities, Shielding, Recovery, Thievery | done | 08 | data + exe |
+| Artifacts with on-hit or defensive powers (Mordred, Thor, Conan, Merlin, Percival, Pellinore, Valeria, Pendragon, Hades, Ares, Artemis, Aegis) | done | 08; Pellinore's recovery is open (deviations I17) | data + exe |
 | Hera | differs | mm6r takes −50 Personality (exe); the `ITEMS.TXT` note says Intellect (decided: exe) | exe vs data |
 | Wands, spell scrolls, blasters | done | 08; deviations I13, I14 | exe |
-| Special items | missing | gap 3.6 | exe |
+| Special items | done | 08 | exe |
 | Drinking, mixing, failed mixes | done | 08; deviations I16 | data + exe |
 
 ### 4.5 World: dungeons, obelisks, travel, shrines, circuses, resets
@@ -249,7 +245,7 @@ items, the Temple of the Moon altars, the Tomb of VARN, the Hive's flushing.
 | --- | --- | --- | --- |
 | Spell traps, ambushes, launched objects in 22 dungeons | done | 08; two spells as the exe, deviations W11, W12 | script |
 | Chest traps | done | 08; reach by the user's rule (deviations C9) | data + exe |
-| Monthly shrine reset, the Seer's text | partial | gap 3.10 | exe |
+| Monthly shrine reset, the Seer's text | done | 08 | exe |
 | Food on journeys | missing | already an open point in 08 | exe |
 
 ### 4.6 Map scripts
@@ -305,11 +301,11 @@ Kriegspire's Guardian and Curator, the Tomb of VARN codes, most secondary quests
 
 ## 5. Decisions needed
 
-None is open: what was decided is in `deviations.md`.
+- § Pellinore's recovery (deviations I17). What was decided is in `deviations.md`.
 
 Unknowns still to read in the exe (candidates for `open-questions.md`): the house-exit rules
 (restriction, denial text); how the party gets from the King's Library to Archibald; what runs
-Nicolai's escape; where the monthly shrine bit is cleared; "Add Hour 900"; the object kind 36
+Nicolai's escape; "Add Hour 900"; the object kind 36
 summoned in the New World Computing room; weapon blows
 against monster resistances; the ending's messages and score.
 

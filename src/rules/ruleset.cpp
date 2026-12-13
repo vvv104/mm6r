@@ -179,6 +179,16 @@ Result<Ruleset> loadRuleset(const std::filesystem::path& dir, std::string_view p
         return potions.error();
     }
     rules.potions = std::move(potions).value();
+    auto usedItems = parseUsedItems(text.value(), source, rules.characters);
+    if (!usedItems) {
+        return usedItems.error();
+    }
+    rules.usedItems = std::move(usedItems).value();
+    const auto pilgrimage = parsePilgrimage(text.value(), source);
+    if (!pilgrimage) {
+        return pilgrimage.error();
+    }
+    rules.pilgrimage = pilgrimage.value();
     auto casting = parseCasting(text.value(), source, rules.characters);
     if (!casting) {
         return casting.error();

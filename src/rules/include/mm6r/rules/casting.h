@@ -578,6 +578,11 @@ bool enchant(const CastingRules& rules, int spell, SpellPower power, std::size_t
              std::span<Character> party, std::optional<std::size_t> target, Buffs& partyBuffs,
              std::int64_t now, std::int64_t ticksPerMinute);
 
+// Puts the lasting `spell` (CastingRules::Enchantment) as `buff` says on the
+// party's spells or on every character of `party`; false if it is none.
+bool enchantAll(const CastingRules& rules, int spell, const Buff& buff, std::span<Character> party,
+                Buffs& partyBuffs);
+
 // What a heal or a cure, `spell` at `power`, does to `target` of
 // `fullHitPoints` at `now` (game ticks, `ticksPerMinute` of them a minute),
 // rolling by `random` (CastingRules::Heal, Cure). Whether it changed.

@@ -1323,6 +1323,24 @@ bool enchant(const CastingRules& rules, int spell, SpellPower power, std::size_t
     return true;
 }
 
+bool enchantAll(const CastingRules& rules, int spell, const Buff& buff, std::span<Character> party,
+                Buffs& partyBuffs) {
+    const auto e = rules.enchantments.find(spell);
+    if (e == rules.enchantments.end()) {
+        return false;
+    }
+    for (const auto slot : e->second.slots) {
+        if (e->second.party) {
+            putBuff(partyBuffs.at(slot), buff);
+            continue;
+        }
+        for (auto& one : party) {
+            putBuff(one.buffs.at(slot), buff);
+        }
+    }
+    return true;
+}
+
 bool healBy(const CastingRules& rules, Character& target, int amount, int fullHitPoints) {
     if (std::ranges::any_of(rules.unhealed, [&](std::size_t c) { return target.conditions.at(c) != 0; })) {
         return false;

@@ -89,6 +89,22 @@ TEST_CASE("hirelings: what healers and cooks do, read from the exe") {
     CHECK(food == 14);
 }
 
+TEST_CASE("hirelings: the spells some cast once a day, read from the exe") {
+    const auto rules = mm6Hirelings();
+    const auto spellOf = [&rules](std::uint32_t profession) {
+        return rules.actions.at(profession).spell.value();
+    };
+    CHECK(spellOf(39).number == 21); // a Wind Master: Fly for two hours
+    CHECK(spellOf(39).minutes == 120);
+    CHECK(spellOf(40).number == 27); // a Water Master: Water Walk for three
+    CHECK(spellOf(40).minutes == 180);
+    CHECK(spellOf(41).number == 31); // a Gate Master: Town Portal
+    CHECK(spellOf(42).number == 46); // an Acolyte: Bless
+    CHECK(spellOf(42).power == 5);
+    CHECK(spellOf(43).number == 51); // a Piper: Heroism
+    CHECK_FALSE(rules.actions.at(10).spell.has_value());
+}
+
 TEST_CASE("hirelings: journeys take fewer days with some, read from the exe") {
     const auto rules = mm6r::rules::loadHirelingRules(std::filesystem::path(MM6R_RULES_DIR) / "mm6.json");
     REQUIRE(rules.ok());

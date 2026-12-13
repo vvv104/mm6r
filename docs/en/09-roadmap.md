@@ -114,7 +114,6 @@ Notation: `[ ]` — not done, `[x]` — done. Document references are in parenth
 - [x] The people of the streets and the news they tell (`NPCNews.txt`, open-questions.md; done in M7 at the user's request, their voices wait for the sounds)
 - [x] AI and pathfinding (outdoor, indoor)
 - [ ] Real-time and turn-based combat (08)
-- [ ] Monster speeds follow the party's movement knobs, so that a faster party keeps the balance (08)
 - [ ] Projectiles, damage, death, loot, experience
 - [ ] All spells of the 9 schools by mastery (08)
 - [ ] Character conditions, death, resurrection at a temple

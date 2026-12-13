@@ -870,6 +870,8 @@ void InGame::setRules(const rules::Ruleset& rules) {
     setTemples(rules.temples);
     setRest(rules.rest);
     setPotions(rules.potions);
+    setUsedItems(rules.usedItems);
+    setPilgrimage(rules.pilgrimage);
     setHarm(rules.harm);
     setTreasureGold(rules.treasureGold);
     setChests(rules.chests);
@@ -1530,8 +1532,15 @@ bool InGame::useHeld(std::size_t character) {
     if (drinkHeld(character)) {
         return true;
     }
+    if (useSpecial(character)) {
+        return true;
+    }
     const auto spell = rules::bookSpell(*kind);
     if (!spell) {
+        // Nothing to use it for (read from the exe).
+        m_message = ui::filledPattern(m_maps->text().at(kNotUsedText), {kind->name});
+        m_messageSeconds = kMessageSeconds;
+        playSound(rules::namedSound(m_soundRules, "error"));
         return false;
     }
     // The original's words: the skill missing, the spell known; read, the book is gone.
@@ -1548,6 +1557,38 @@ bool InGame::useHeld(std::size_t character) {
         break;
     }
     m_messageSeconds = kMessageSeconds;
+    return true;
+}
+
+bool InGame::useSpecial(std::size_t character) {
+    auto& held = m_world.held();
+    auto& who = m_world.roster().characters.at(character);
+    const auto conditions = who.conditions;
+    const auto date = m_world.clock().date();
+    const auto use = rules::useItem(m_usedItems, held->number, who, date.month, date.day,
+                                    static_cast<std::int64_t>(m_world.clock().ticks()));
+    if (!use) {
+        return false;
+    }
+    if (use->gift != nullptr) {
+        m_message = std::format("+{} {} {}", use->raised, m_maps->text().at(use->gift->text),
+                                m_maps->text().at(m_usedItems.permanentText));
+        m_messageSeconds = kMessageSeconds;
+    } else if (use->item->text != 0) {
+        m_message = std::string(m_maps->text().at(use->item->text));
+        m_messageSeconds = kMessageSeconds;
+    }
+    playSound(use->item->sound);
+    react(character, rules::reactionNamed(m_portraits, m_usedItems.reaction));
+    if (use->struck && m_harm.invulnerable) {
+        who.conditions = conditions;
+    } else if (use->struck) {
+        playSound(m_usedItems.fateSound);
+    }
+    if (use->item->gone) {
+        m_sparks.push_back({.character = character, .group = m_usedItems.spark, .seconds = 0.0f});
+        held.reset();
+    }
     return true;
 }
 
@@ -3796,7 +3837,13 @@ bool InGame::handleBook(const platform::Event& event) {
         if (const auto town = m_book->portalTownAt(m_pointer);
             town && *town < m_casting.townPortal->towns.size()) {
             auto& characters = m_world.roster().characters;
-            if (m_portal->caster < characters.size()) {
+            auto& hirelings = m_world.roster().hirelings;
+            if (m_portal->hireling) {
+                // Done for the day as a town is picked.
+                if (auto& hired = hirelings.at(*m_portal->hireling)) {
+                    hired->acted = true;
+                }
+            } else if (m_portal->caster < characters.size()) {
                 spendCast(characters[m_portal->caster], m_portal->cost, m_portal->given);
             }
             m_portalTo = &m_casting.townPortal->towns[*town];
@@ -4495,7 +4542,7 @@ bool InGame::castSpell(int spell, std::optional<std::size_t> target) {
             return true;
         }
         if (power.mastery == rules::Mastery::Master) {
-            m_portal = Portal{.caster = selected, .cost = cost, .given = given};
+            m_portal = Portal{.caster = selected, .cost = cost, .given = given, .hireling = {}};
             openBook(BookPage::Portal);
             spends = false;
         } else {
@@ -6754,6 +6801,12 @@ void InGame::hirelingActs() {
     if (action == m_hirelings.actions.end()) {
         return;
     }
+    if (action->second.spell) {
+        if (hirelingCasts(*place, *action->second.spell)) {
+            m_choice = 0;
+        }
+        return;
+    }
     const auto fullHitPoints = [this](const rules::Character& character) {
         return rules::collectEffects(m_characterRules, m_maps->items(), character,
                                      m_world.clock().date().year, partyBonuses())
@@ -6768,6 +6821,61 @@ void InGame::hirelingActs() {
     hired->acted = true;
     m_world.leaveHouse();
     m_choice = 0;
+}
+
+bool InGame::hirelingCasts(std::size_t place, const rules::HirelingAction::Spell& spell) {
+    auto& party = m_world.roster();
+    // Town Portal's page, as at Master (read from the exe).
+    if (m_casting.townPortal && spell.number == m_casting.townPortal->spell) {
+        m_world.leaveHouse();
+        m_portal = Portal{.caster = 0, .cost = 0, .given = {}, .hireling = place};
+        openBook(BookPage::Portal);
+        return true;
+    }
+    // Where it may not be cast: its text (read from the exe); not done for
+    // the day (the exe counts it).
+    const auto& elsewhere = m_world.indoor() != nullptr ? m_casting.outdoorsOnly : m_casting.indoorsOnly;
+    if (const auto text = elsewhere.find(spell.number); text != elsewhere.end()) {
+        m_message = std::string(m_maps->text().at(static_cast<std::size_t>(text->second)));
+        m_messageSeconds = kTalkSeconds;
+        playSound(rules::namedSound(m_soundRules, "fizzle"));
+        return false;
+    }
+    const auto now = static_cast<std::int64_t>(m_world.clock().ticks());
+    const auto lasts = spell.minutes * static_cast<std::int64_t>(game::GameClock::kTicksPerMinute);
+    if (!rules::enchantAll(m_casting, spell.number,
+                           {.expires = now + lasts,
+                            .power = spell.power,
+                            .mastery = spell.mastery,
+                            .caster = 0,
+                            .free = true},
+                           party.characters, party.buffs)) {
+        return false;
+    }
+    for (std::size_t i = 0; !spell.spark.empty() && i < party.characters.size(); ++i) {
+        m_sparks.push_back({.character = i, .group = spell.spark, .seconds = 0.0f});
+    }
+    playSound(rules::spellSound(m_casting, m_shops.guilds, spell.number));
+    // Done for the day; the talk ends (read from the exe).
+    if (auto& hired = party.hirelings.at(place)) {
+        hired->acted = true;
+    }
+    m_world.leaveHouse();
+    return true;
+}
+
+void InGame::askPilgrimage() {
+    const bool goes = m_world.askPilgrimage(m_pilgrimage);
+    const auto& talk = m_maps->talk().strings;
+    const auto line = goes ? m_pilgrimage.goText : m_pilgrimage.waitText;
+    const auto month = static_cast<std::size_t>(m_world.clock().date().month);
+    if (line >= talk.size() || month >= m_pilgrimage.months.size()) {
+        return;
+    }
+    const auto name = m_maps->text().at(kFirstMonthText + month);
+    const auto shrine = m_maps->text().at(m_pilgrimage.months.at(month).text);
+    m_message = goes ? ui::filledPattern(talk[line], {name, shrine, shrine}) : talk[line];
+    m_messageSeconds = kTalkSeconds;
 }
 
 void InGame::hire(Choice::Hire step) {
@@ -7338,6 +7446,8 @@ void InGame::pick(const Choice& choice) {
         }
     } else if (choice.person != Choice::kNobody) {
         choosePerson(choice.person);
+    } else if (choice.event == m_pilgrimage.topic && choice.event != 0) {
+        askPilgrimage();
     } else {
         m_world.talk(choice.event);
     }

@@ -8,6 +8,7 @@
 #include <filesystem>
 #include <functional>
 #include <map>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -24,6 +25,17 @@ struct HirelingAction {
     bool cures = false;
     std::vector<std::size_t> keeps;
     std::int32_t food = 0;
+    // A spell cast for nothing on the party or on all its characters
+    // (CastingRules::enchantments), with a spark over each face if it has
+    // one; Town Portal opens its page and is neither.
+    struct Spell {
+        int number = 0;
+        int mastery = 0;
+        int power = 0;
+        std::int64_t minutes = 0;
+        std::string spark; // dsft.bin
+    };
+    std::optional<Spell> spell;
 };
 
 // Hirelings (08): facts of the exe (ADR-0013), the `hirelings` object of a

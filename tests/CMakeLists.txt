@@ -129,6 +129,7 @@ add_executable(mm6r_tests
     unit/rules/test_bank.cpp
     unit/rules/test_rest.cpp
     unit/rules/test_potions.cpp
+    unit/rules/test_used_items.cpp
     unit/rules/test_combat.cpp
     unit/rules/test_monster_blows.cpp
     unit/rules/test_monster_record.cpp

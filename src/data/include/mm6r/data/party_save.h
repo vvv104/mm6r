@@ -130,6 +130,9 @@ struct SavedParty {
     std::int32_t reputation = 0;
     // The bribes paid to the people of the street (read from the exe: 0xDC).
     std::int32_t bribes = 0;
+    // From when the shrines may be prayed at again (read from the exe:
+    // 0x5C1C, GameClock ticks); 0 at first.
+    std::int64_t pilgrimage = 0;
     // The town Town Portal takes the party to below Master, a MapStats row
     // (read from the exe: a byte at 0x8B).
     std::int32_t lastTown = 0;

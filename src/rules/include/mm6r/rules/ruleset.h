@@ -39,6 +39,7 @@
 #include "mm6r/rules/travel.h"
 #include "mm6r/rules/treasure_gold.h"
 #include "mm6r/rules/turns.h"
+#include "mm6r/rules/used_items.h"
 
 #include <cstdint>
 #include <filesystem>
@@ -60,6 +61,8 @@ struct Ruleset {
     TempleRules temples;
     RestRules rest;
     PotionRules potions;
+    UsedItemRules usedItems;
+    PilgrimageRules pilgrimage;
     HarmRules harm;
     ChestRules chests;
     AppraisalRules appraisal;

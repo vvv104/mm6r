@@ -36,6 +36,7 @@
 #include "mm6r/rules/street.h"
 #include "mm6r/rules/travel.h"
 #include "mm6r/rules/turns.h"
+#include "mm6r/rules/used_items.h"
 
 #include <array>
 #include <cstddef>
@@ -905,6 +906,9 @@ public:
     void setQuestBits(std::set<std::int32_t> bits) { m_questBits = std::move(bits); }
     void setAutonotes(std::set<std::int32_t> notes) { m_autonotes = std::move(notes); }
     void addAutonote(std::int32_t note) { m_autonotes.insert(note); }
+    // The Seer asked about the month's pilgrimage: in a new month the
+    // shrines may be prayed at again. Whether one is still to be prayed at.
+    bool askPilgrimage(const rules::PilgrimageRules& rules);
     [[nodiscard]] std::int64_t gold() const noexcept { return m_party.gold; }
 
     // The party as people: its characters, gold and food (game/party.h).
