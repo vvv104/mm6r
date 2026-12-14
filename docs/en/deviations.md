@@ -146,6 +146,7 @@ not listed.
 | W10 | Time passing in the rest window | — | 6 game minutes each drawn frame, faster on a faster machine | 6 game minutes a frame at 30 frames a second | **Decided: own**: frame-rate fix (rule 2) |
 | W11 | Arrows of a map's trap (Shadow Guild) | the script casts Flame Arrow and Magic Arrow | sends Cold Beam in place of Flame, Magic and Spirit Arrow: its missile and its cold harm | as the exe | **Decided: exe** (the user's decision) |
 | W12 | Wizard Eye cast by a script (Goblinwatch, at most once an hour) | Wizard Eye of level 15 on the party | a script's Wizard Eye does nothing | as the exe | **Decided: exe** (the user's decision) |
+| W13 | Whose item a script asks for and takes (a key to a door) | — | only that of the character the script names: the selected one (or one at random with none selected) in the 33 checks of the map scripts that name nobody; the item in the hand counts | an item of anyone, or in the hand | **Decided: own** (the user's decision) |
 
 ## 8. Checked and not deviations
 
