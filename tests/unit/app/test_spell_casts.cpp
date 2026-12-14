@@ -370,6 +370,38 @@ struct InGameCheck {
         (void)game->useHeld(kCaster);
         return !world().held().has_value();
     }
+    // Another map taken up to its first frame.
+    void arrives() {
+        step();
+        for (int i = 0; i < 2000 && game->changingMap(); ++i) {
+            step();
+        }
+        REQUIRE_FALSE(game->changingMap());
+    }
+    // Monster `index` of the map dead, and its body searched and gone.
+    void leavesDead(std::size_t index, bool gone) {
+        const game::World::Strike slay{.damage = [](const rules::Random&, int, int) { return 30000; },
+                                       .rollsHit = false};
+        (void)world().strikeArea(std::array{index}, 0, slay, rules.combat, rules.characters);
+        for (int i = 0; i < 1000 && world().monsterActs()[index].state != game::MonsterState::Dead; ++i) {
+            step();
+        }
+        REQUIRE(world().monsterActs()[index].state == game::MonsterState::Dead);
+        for (int i = 0; i < 100 && gone && !world().goneMonsters().contains(index); ++i) {
+            (void)world().searchMonster(index, rules.combat, true); // some bodies stay
+        }
+        REQUIRE(world().goneMonsters().contains(index) == gone);
+    }
+    // The monsters drawn, each with the picture it is drawn by.
+    std::map<std::size_t, std::size_t> shownMonsters() {
+        std::map<std::size_t, std::size_t> out;
+        for (const auto& sprite : game->m_view->sprites()) {
+            if (sprite.kind == assets::SpritePlacement::Kind::Monster) {
+                out.emplace(sprite.monster, sprite.firstFrame);
+            }
+        }
+        return out;
+    }
     // Into a house, by the event of the map that enters it.
     void enters(std::uint32_t house) {
         const auto script = game->m_maps->script(world().mapFile().substr(0, world().mapFile().find('.')));
@@ -610,6 +642,50 @@ TEST_CASE("game: hirelings' spells, special items and the Seer's shrines" *
     CHECK_FALSE(indoors.asks(39));
     CHECK(indoors.partyBuff("fly").expires == 0);
     CHECK(indoors.asks(40));
+}
+
+TEST_CASE("game: the monsters gone from a map are not shown for a moment as the party comes back" *
+          doctest::skip(!mm6r::test::hasData())) {
+    const auto dir = *mm6r::test::dataPath();
+    const auto rules = mm6r::rules::loadRuleset(std::filesystem::path(MM6R_RULES_DIR), "mm6");
+    REQUIRE(rules.ok());
+    auto catalog = mm6r::assets::AssetCatalog::open(dir);
+    REQUIRE(catalog.ok());
+    catalog.value().setOwnImages(std::filesystem::path(MM6R_UI_DIR) / "images");
+    const auto maps = mm6r::game::LodMapSource::open(dir);
+    REQUIRE(maps.ok());
+    const auto renderer = mm6r::render::Renderer::createWithoutWindow({640, 480});
+    REQUIRE(renderer.ok());
+    const auto& r = rules.value();
+    auto game = InGame::start(catalog.value(), maps.value(), r, r.newGame, InGame::Opening::Create);
+    REQUIRE(game.ok());
+    game.value()->setInvulnerable(true);
+    InGameCheck::play(*game.value());
+    InGameCheck check{.rules = r, .game = std::move(game).value(), .met = {}};
+    auto& world = check.world();
+    check.step();
+    const std::string home(world.mapFile());
+    const auto place = world.party();
+    const auto all = check.shownMonsters();
+    REQUIRE(all.size() > 5);
+    // Some killed and searched, one killed and lying there.
+    for (const std::size_t monster : {0U, 1U, 2U}) {
+        check.leavesDead(monster, monster != 2);
+    }
+    check.step();
+    CHECK(check.shownMonsters().size() == all.size() - 2);
+
+    REQUIRE(world.travel("d01.blv", 0, std::nullopt).ok());
+    check.arrives();
+    REQUIRE(world.travel(home, 0, place).ok());
+    check.arrives(); // the first frame of the map, nothing stepped yet
+    const auto shown = check.shownMonsters();
+    CHECK(shown.size() == all.size() - 2);
+    CHECK_FALSE(shown.contains(0));
+    CHECK_FALSE(shown.contains(1));
+    REQUIRE(shown.contains(2));
+    check.step();
+    CHECK(check.shownMonsters().at(2) == shown.at(2)); // the dead lay from the first, too
 }
 
 TEST_CASE("game: training takes a week once a visit, and everyone may train together" *

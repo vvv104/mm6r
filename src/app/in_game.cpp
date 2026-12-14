@@ -4288,6 +4288,10 @@ core::Result<void> InGame::adoptView(std::unique_ptr<render::MapView> view) {
     m_view->retypeDecorations(m_world.decorationKinds());
     m_view->hideDecorations(m_world.goneDecorations());
     m_shownDecorations = m_world.decorationChanges();
+    // Its monsters as they are, from the first frame: those gone not shown,
+    // the dead lying.
+    showMonsters();
+    poseMonsters();
     m_mapSeconds = 0.0;
     m_hitMarks.clear();
     m_shownLoads = m_world.mapLoads();
@@ -6688,6 +6692,12 @@ void InGame::setMonsterActs(const rules::MonsterActRules& acts) {
     m_monsterActs = acts;
     m_world.setMonsterActs(
         acts, [this](std::uint16_t kind, data::MonsterPose pose) { return poseLength(kind, pose); });
+}
+
+void InGame::showMonsters() {
+    m_view->addMonsters(m_world.monsters());
+    m_view->hideMonsters(m_world.goneMonsters());
+    m_shownMonsters = m_world.monsterChanges();
 }
 
 void InGame::poseMonsters() {
@@ -9105,9 +9115,7 @@ core::Result<void> InGame::update(float seconds) {
         m_world.doors() != nullptr ? m_world.doors()->vertices() : std::span<const Vec3>{};
     // An item picked up leaves the ground.
     if (m_world.monsterChanges() != m_shownMonsters) {
-        m_view->addMonsters(m_world.monsters());
-        m_view->hideMonsters(m_world.goneMonsters());
-        m_shownMonsters = m_world.monsterChanges();
+        showMonsters();
     }
     poseMonsters();
     mark("pose");
