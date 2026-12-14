@@ -278,7 +278,7 @@ Kriegspire's Guardian and Curator, the Tomb of VARN codes, most secondary quests
 | Prince Nicolai's escape on the first rest | done | 08 | exe |
 | "Add Hour 900" (Lair of the Wolf, the Pearl) | done | the exe's Add and Set of the hour, the day and the weekday do nothing either | script + exe |
 | Snergle's axe | partial | to check whether Snergle exists only through a summon behind his door | script |
-| Item compare inside a "for each character" loop | partial | mm6r checks the whole party; the exe may check per character (not verified) | script + exe |
+| Item compare inside a "for each character" loop | done | the exe asks each one, mm6r the whole party (deviations W13); what these scripts give goes to the party, so they end the same | script + exe |
 | Prison: a throne room entered with a reputation of -1000 or less puts the party away for a year | done | 08 | exe |
 | The Arena | missing | to be read | exe |
 | Dungeon traps and ambushes along the walkthrough | done | 08 | script |
