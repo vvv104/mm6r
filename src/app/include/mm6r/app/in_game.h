@@ -314,6 +314,7 @@ private:
         static constexpr std::size_t kNobody = static_cast<std::size_t>(-1);
 
         std::string label{};
+        std::string hint{};                      // shown by the pointer on it
         const rules::Journey* journey = nullptr; // a journey
         std::uint32_t event = 0;                 // else the topic
         bool train = false;                      // else training in a hall
@@ -367,14 +368,13 @@ private:
     [[nodiscard]] rules::PartyTraining partyTraining(int most) const;
     [[nodiscard]] std::string partyTrainingText(const rules::PartyTraining& offer) const;
     void trainEveryone(int levels);
-    // Character `index` a level higher, whole again; the first training of a
-    // visit takes its time.
+    // Character `index` a level higher, whole again.
     void trainCharacter(std::size_t index);
-    void passTrainingTime();
-    // The minutes a training now takes: none after the first of a visit; and
-    // `text` with them told (the user's design).
-    [[nodiscard]] std::int64_t trainingTime() const;
-    [[nodiscard]] std::string withTrainingTime(const std::string& text) const;
+    // The minutes it takes now to train character `index`, or all without
+    // it, by so many levels (rules::trainingMinutes), and the hint telling
+    // them where each level takes its time (the user's design).
+    [[nodiscard]] std::int64_t trainingTime(std::optional<std::size_t> index, int levels) const;
+    [[nodiscard]] std::string trainingHint(std::optional<std::size_t> index, int levels) const;
     // In a temple: what healing the selected character costs, and healing it
     // or donating, each paid first (rules/temple.h).
     [[nodiscard]] int healPrice() const;
@@ -778,9 +778,9 @@ private:
     // Row `row` of npcBTB.txt in their column, its fields filled.
     [[nodiscard]] std::string streetSays(int row) const;
     void streetWay(Choice::Street way);
-    bool m_trainedHere = false;  // the time of training has passed this visit
-    bool m_arenaOffered = false; // the Arena's levels are shown
-    std::uint32_t m_joining = 0; // the one asked to join (NPCdata.txt), 0 none
+    std::array<int, 4> m_trainedHere{}; // the levels each gained in this visit of a hall
+    bool m_arenaOffered = false;        // the Arena's levels are shown
+    std::uint32_t m_joining = 0;        // the one asked to join (NPCdata.txt), 0 none
     // Asked about joining a guild: who offers it (NPCdata.txt) and the topic.
     struct Membership {
         std::uint32_t npc = 0;

@@ -219,6 +219,11 @@ Result<void> readTraining(const nlohmann::json& root, std::string_view source, T
     }
     out.trainingDawn = dawn.value();
     out.trainingHoursMore = more.value();
+    const auto each = time.value()->find("per");
+    if (each == time.value()->end() || (*each != "visit" && *each != "level")) {
+        return makeError("visit or level is required", at + "training.time.per");
+    }
+    out.trainingByLevel = *each == "level";
     const auto maximum = objectAt(*training.value(), "maximumLevels", at + "training.");
     if (!maximum) {
         return maximum.error();
@@ -511,11 +516,22 @@ void train(const TradeRules& rules, Character& character) {
     character.skillPoints += skillPointsForLevel(rules, character.level);
 }
 
-std::int64_t trainingMinutes(const TradeRules& rules, int hour, int minute) noexcept {
+std::int64_t trainingMinutes(const TradeRules& rules, int hour, int minute, int before, int after) noexcept {
     constexpr int kHoursPerDay = 24;
     constexpr std::int64_t kMinutesPerHour = 60;
-    const int tillDawn = rules.trainingDawn - hour + (hour < rules.trainingDawn ? 0 : kHoursPerDay);
-    return ((tillDawn + rules.trainingHoursMore) * kMinutesPerHour) - minute;
+    int times = std::max(after - before, 0);
+    if (!rules.trainingByLevel) {
+        times = before == 0 ? std::min(times, 1) : 0;
+    }
+    std::int64_t minutes = 0;
+    for (; times > 0; --times) {
+        const int tillDawn = rules.trainingDawn - hour + (hour < rules.trainingDawn ? 0 : kHoursPerDay);
+        minutes += ((tillDawn + rules.trainingHoursMore) * kMinutesPerHour) - minute;
+        // The next begins when this one ends.
+        hour = (rules.trainingDawn + rules.trainingHoursMore) % kHoursPerDay;
+        minute = 0;
+    }
+    return minutes;
 }
 
 PartyTraining partyTraining(const TradeRules& rules, std::span<const Character> characters, double multiplier,

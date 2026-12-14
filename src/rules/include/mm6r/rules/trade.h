@@ -67,6 +67,10 @@ struct TradeRules {
     // more, whoever trains in one visit of a hall (read from the exe).
     int trainingDawn = 0;
     int trainingHoursMore = 0;
+    // So long for each level more than anyone gained before in the visit, the
+    // characters training at the same time (the user's choice, as the next
+    // part of the series), else once a visit.
+    bool trainingByLevel = false;
     // A teacher makes a skill Expert from this level on, for `expertCost` or
     // the gold of the skill (by its key) (read from the exe).
     int expertLevel = 0;
@@ -181,8 +185,10 @@ struct TrainingOffer {
 // (the gold, hit and spell points are the caller's).
 void train(const TradeRules& rules, Character& character);
 
-// The minutes training begun at such a time takes.
-[[nodiscard]] std::int64_t trainingMinutes(const TradeRules& rules, int hour, int minute) noexcept;
+// The minutes training begun at such a time takes, that brings the most
+// levels one character gained in the visit from `before` to `after`.
+[[nodiscard]] std::int64_t trainingMinutes(const TradeRules& rules, int hour, int minute, int before,
+                                           int after) noexcept;
 
 // Everyone trained together (the user's design): each by the same number of
 // levels, at most `most`, as many as everyone may.
