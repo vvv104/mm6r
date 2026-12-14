@@ -32,7 +32,7 @@ These are the project's policy. Each entry below says which rule decided it.
    wins over the exe. This is the user's rule; the user may decide for the exe all the same (S6, S8).
 4. **Ask rule.** Any other disputed point is taken to the user. Until the user decides, mm6r
    follows the exe.
-5. **Enhanced mode.** `rules/enhanced.json` is a separate design, not a deviation. It is named
+5. **Enhanced mode.** Its features (ADR-0016) are a separate design, not a deviation. They are named
    here only where it matters.
 
 Statuses:

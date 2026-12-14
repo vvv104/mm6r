@@ -12,7 +12,7 @@
 | Skill: mastery | Basic / Expert / Master (+ Grandmaster in enhanced), bought from a teacher |
 | Class line | A class with three promotion tiers (tier 0/1/2) |
 | Cap | Maximum skill mastery for a class line at a tier |
-| Rules profile | `mm6` (original) or `enhanced` (improved) |
+| Enhanced | A game with at least one of our features picked at its start; with none it is classic, `mm6` (ADR-0016) |
 | Ruleset | Final rules after merging the layers |
 | Art pack | Our own graphics with a `manifest.json` |
 | Asset key | Stable resource identifier derived from the original data (`tex/…`, `monster/…`) |

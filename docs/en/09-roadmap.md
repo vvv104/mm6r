@@ -170,14 +170,16 @@ Notation: `[ ]` — not done, `[x]` — done. Document references are in parenth
 ## M12. Enhanced mode
 
 - [ ] Decisions on the open questions from `04-rules-and-skills.md` (ADR)
-- [ ] `rules/enhanced.json`: Grandmaster for all skills, caps for 6 class lines × 31 skills × 3 tiers
+- [ ] Features instead of one profile (ADR-0016): a layer of rules for each, loaded in any combination, the list of those picked in the save
+- [ ] The Grandmaster and caps features: Grandmaster for all skills, caps for 6 class lines × 31 skills × 3 tiers
 - [ ] Grandmaster effects in combat and magic
 - [ ] Grandmaster teachers on maps (new NPCs or conditions)
 - [ ] Mastery cap indicator in the skills window (06)
-- [ ] Party creation with rules profile selection (06)
-- [ ] Late-game balance; playthrough in enhanced
+- [ ] The list of features at the start of a new game, saying that with any of them the saves are not for the original (06)
+- [ ] A party of fewer than four, down to one (the user's request: today those who play alone have the others killed and never raised): its size picked as the party is created, the creation screen (06) and everything that counts on four remade: the portraits and windows, the sharing of experience, what monsters aim at, the scripts that name a character 1 to 4, "everyone" in halls and temples. One of the features of the list: the original's saves hold four (ADR-0016)
+- [ ] Late-game balance; playthroughs with the features
 
-**Acceptance:** the rules validator passes without errors; every reachable mastery level can be obtained; the game can be completed in enhanced.
+**Acceptance:** the rules validator passes without errors; every reachable mastery level can be obtained; the game can be completed with each feature and with all of them.
 
 ## M13. Localization
 
