@@ -160,6 +160,8 @@ public:
     };
     [[nodiscard]] std::vector<SpriteBoard> spriteBoards() const;
     [[nodiscard]] std::size_t spriteCount() const noexcept { return m_drawList.size(); }
+    // All of them, as placed now.
+    [[nodiscard]] std::span<const assets::SpritePlacement> sprites() const noexcept { return m_drawList; }
     [[nodiscard]] std::size_t lightCount() const noexcept { return m_lights.size(); }
     [[nodiscard]] std::size_t usedLightCount() const noexcept { return m_nearLights.size(); }
 

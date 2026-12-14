@@ -649,6 +649,7 @@ private:
     // ticks: its frame time, eight ticks to a unit (read from the exe).
     [[nodiscard]] std::int32_t poseLength(std::uint32_t kind, data::MonsterPose pose) const;
     // Shows each monster in the pose of its action, turned as it is.
+    void showMonsters(); // those come and gone, in the view
     void poseMonsters();
     std::mt19937 m_cardRandom{std::random_device{}()};
     std::mt19937 m_damageRandom{std::random_device{}()}; // the rolls of resistances
