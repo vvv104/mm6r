@@ -63,6 +63,10 @@ struct TradeRules {
     std::map<std::uint32_t, int> hallMaximumLevels;
     int skillPointsBase = 0;
     int skillPointsPerLevels = 1;
+    // Training lasts till the next `trainingDawn` o'clock and so many hours
+    // more, whoever trains in one visit of a hall (read from the exe).
+    int trainingDawn = 0;
+    int trainingHoursMore = 0;
     // A teacher makes a skill Expert from this level on, for `expertCost` or
     // the gold of the skill (by its key) (read from the exe).
     int expertLevel = 0;
@@ -161,9 +165,10 @@ struct TradeRules {
 [[nodiscard]] std::optional<int> hallMaximumLevel(const TradeRules& rules, std::uint32_t house);
 
 // What a hall offers a character: training to `level` for `cost`, or not
-// yet (`missingExperience` more needed), or no more (at the hall's maximum).
+// yet (`missingExperience` more needed), or no more (at the hall's maximum);
+// nothing to one who cannot act (the caller's to see, canAct).
 struct TrainingOffer {
-    enum class Kind : std::uint8_t { Train, NeedExperience, AtMaximum };
+    enum class Kind : std::uint8_t { Train, NeedExperience, AtMaximum, NoCondition };
     Kind kind = Kind::Train;
     int level = 0;
     int cost = 0;
@@ -175,6 +180,24 @@ struct TrainingOffer {
 // Trains `character` a level: its level and the skill points of the new one
 // (the gold, hit and spell points are the caller's).
 void train(const TradeRules& rules, Character& character);
+
+// The minutes training begun at such a time takes.
+[[nodiscard]] std::int64_t trainingMinutes(const TradeRules& rules, int hour, int minute) noexcept;
+
+// Everyone trained together (the user's design): each by the same number of
+// levels, at most `most`, as many as everyone may and the gold pays for.
+struct PartyTraining {
+    int levels = 0;        // 0: not all may
+    std::int64_t cost = 0; // of these levels; with none, of the first
+    // The first who may not train even one level, and why; none when only
+    // the gold is short.
+    std::optional<std::size_t> lacking;
+    TrainingOffer offer{};
+};
+// `discounts` are the characters' own (merchantDiscount).
+[[nodiscard]] PartyTraining partyTraining(const TradeRules& rules, std::span<const Character> characters,
+                                          double multiplier, std::optional<int> maximumLevel,
+                                          std::span<const int> discounts, std::int64_t gold, int most);
 
 // What a teacher's topic teaches: a skill (its key) to a mastery.
 struct TeacherTopic {

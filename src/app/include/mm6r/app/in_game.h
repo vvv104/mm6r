@@ -317,6 +317,8 @@ private:
         const rules::Journey* journey = nullptr; // a journey
         std::uint32_t event = 0;                 // else the topic
         bool train = false;                      // else training in a hall
+        bool trainAll = false;                   // else everyone there together, by
+        int trainLevels = 0;                     // so many levels (0: they may not)
         ShopMode shop = ShopMode::None;          // else the goods or the bag of a shop
         bool shopAll = false;                    // else Sell, Identify or Repair All of the bag
         std::size_t person = kNobody;            // else someone to turn to
@@ -357,7 +359,22 @@ private:
     // and training them (rules/trade.h).
     [[nodiscard]] rules::TrainingOffer trainingOffer() const;
     [[nodiscard]] std::string trainingText() const;
+    // That character `index` is in no condition to do anything.
+    [[nodiscard]] std::string noConditionText(std::size_t index) const;
     void trainSelected();
+    // Everyone together (the user's design; rules::partyTraining): offered
+    // by at most `most` levels, its text, and doing it.
+    [[nodiscard]] rules::PartyTraining partyTraining(int most) const;
+    [[nodiscard]] std::string partyTrainingText(const rules::PartyTraining& offer, bool most) const;
+    void trainEveryone(int levels);
+    // Character `index` a level higher, whole again; the first training of a
+    // visit takes its time.
+    void trainCharacter(std::size_t index);
+    void passTrainingTime();
+    // The minutes a training now takes: none after the first of a visit; and
+    // `text` with them told (the user's design).
+    [[nodiscard]] std::int64_t trainingTime() const;
+    [[nodiscard]] std::string withTrainingTime(const std::string& text) const;
     // In a temple: what healing the selected character costs, and healing it
     // or donating, each paid first (rules/temple.h).
     [[nodiscard]] int healPrice() const;
@@ -761,6 +778,7 @@ private:
     // Row `row` of npcBTB.txt in their column, its fields filled.
     [[nodiscard]] std::string streetSays(int row) const;
     void streetWay(Choice::Street way);
+    bool m_trainedHere = false;  // the time of training has passed this visit
     bool m_arenaOffered = false; // the Arena's levels are shown
     std::uint32_t m_joining = 0; // the one asked to join (NPCdata.txt), 0 none
     // Asked about joining a guild: who offers it (NPCdata.txt) and the topic.

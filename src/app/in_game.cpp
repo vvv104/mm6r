@@ -5817,6 +5817,14 @@ std::vector<InGame::Choice> InGame::choices() const {
     }
     if (people[person].npc == nullptr && house->type == kTrainingHall) {
         list.push_back({.label = trainingText(), .train = true});
+        if (m_characterWindow) {
+            // Both always, with why when they may not (the user's design).
+            for (const bool most : {false, true}) {
+                const auto offer = partyTraining(most ? std::numeric_limits<int>::max() : 1);
+                list.push_back(
+                    {.label = partyTrainingText(offer, most), .trainAll = true, .trainLevels = offer.levels});
+            }
+        }
         return list;
     }
     // A tavern: "Rent Room for 5 gold", "Fill Packs to 10 days for 10 gold",
@@ -6018,6 +6026,10 @@ rules::TrainingOffer InGame::trainingOffer() const {
         return {.kind = rules::TrainingOffer::Kind::AtMaximum};
     }
     const auto& character = characters[m_world.selected()];
+    // The dead, the sleeping and the like do not train (read from the exe).
+    if (!rules::canAct(character, m_characterRules)) {
+        return {.kind = rules::TrainingOffer::Kind::NoCondition};
+    }
     return rules::trainingOffer(m_trade, character, house->multiplier,
                                 rules::hallMaximumLevel(m_trade, house->number),
                                 merchantDiscountOf(character));
@@ -6036,15 +6048,23 @@ std::string InGame::trainingText() const {
     const auto& text = m_maps->text();
     switch (offer.kind) {
     case rules::TrainingOffer::Kind::Train:
-        return ui::filledPattern(text.at(kTrainText),
-                                 {std::to_string(offer.level), std::to_string(offer.cost)});
+        return withTrainingTime(ui::filledPattern(text.at(kTrainText),
+                                                  {std::to_string(offer.level), std::to_string(offer.cost)}));
     case rules::TrainingOffer::Kind::NeedExperience:
         return ui::filledPattern(text.at(kNeedExperienceText),
                                  {std::to_string(offer.missingExperience), std::to_string(offer.level)});
+    case rules::TrainingOffer::Kind::NoCondition:
+        return noConditionText(m_world.selected());
     case rules::TrainingOffer::Kind::AtMaximum:
         break;
     }
     return std::format("{} {}", text.at(kTeacherText), text.at(kCannotTrainText));
+}
+
+std::string InGame::noConditionText(std::size_t index) const {
+    const auto& text = m_maps->text();
+    return ui::filledPattern(text.at(kNoConditionText),
+                             {m_world.roster().characters.at(index).name, text.at(kDoAnythingText)});
 }
 
 void InGame::trainSelected() {
@@ -6063,15 +6083,123 @@ void InGame::trainSelected() {
         return;
     }
     party.gold -= offer.cost;
-    auto& character = party.characters[m_world.selected()];
-    rules::train(m_trade, character);
+    trainCharacter(m_world.selected());
     m_world.sayKeeper("served");
-    reactSelected(rules::reactionNamed(m_portraits, "train"));
+    passTrainingTime();
+}
+
+void InGame::trainCharacter(std::size_t index) {
+    auto& character = m_world.roster().characters.at(index);
+    rules::train(m_trade, character);
+    react(index, rules::reactionNamed(m_portraits, "train"));
     // Measured: a character trained has full hit and spell points.
     const auto effects = rules::collectEffects(m_characterRules, m_maps->items(), character,
                                                m_world.clock().date().year, partyBonuses());
     character.hitPoints = effects.fullHitPoints;
     character.spellPoints = effects.fullSpellPoints;
+}
+
+void InGame::passTrainingTime() {
+    if (const auto minutes = trainingTime(); minutes > 0) {
+        m_world.spendTraining(static_cast<std::uint64_t>(minutes));
+    }
+    m_trainedHere = true;
+}
+
+std::int64_t InGame::trainingTime() const {
+    if (m_trainedHere) {
+        return 0;
+    }
+    const auto date = m_world.clock().date();
+    return rules::trainingMinutes(m_trade, date.hour, date.minute);
+}
+
+std::string InGame::withTrainingTime(const std::string& text) const {
+    if (!m_characterWindow) {
+        return text;
+    }
+    const auto& strings = m_characterWindow->strings();
+    const auto minutes = trainingTime();
+    if (minutes <= 0) {
+        return ui::filledPattern(strings.get("house.trainNoTime"), {text});
+    }
+    constexpr std::int64_t kMinutesPerHour = 60;
+    constexpr std::int64_t kHoursPerDay = 24;
+    const auto hours = (minutes + kMinutesPerHour - 1) / kMinutesPerHour; // one begun counts
+    return ui::filledPattern(strings.get("house.trainTime"), {text, std::to_string(hours / kHoursPerDay),
+                                                              std::to_string(hours % kHoursPerDay)});
+}
+
+rules::PartyTraining InGame::partyTraining(int most) const {
+    const auto* house = m_world.house();
+    if (house == nullptr) {
+        return {};
+    }
+    const auto& party = m_world.roster();
+    std::vector<int> discounts;
+    for (std::size_t i = 0; i < party.characters.size(); ++i) {
+        const auto& character = party.characters.at(i);
+        // One who cannot act keeps all from training together (the user's design).
+        if (!rules::canAct(character, m_characterRules)) {
+            rules::PartyTraining none;
+            none.lacking = i;
+            none.offer.kind = rules::TrainingOffer::Kind::NoCondition;
+            return none;
+        }
+        discounts.push_back(merchantDiscountOf(character));
+    }
+    return rules::partyTraining(m_trade, party.characters, house->multiplier,
+                                rules::hallMaximumLevel(m_trade, house->number), discounts, party.gold, most);
+}
+
+std::string InGame::partyTrainingText(const rules::PartyTraining& offer, bool most) const {
+    const auto& strings = m_characterWindow->strings();
+    auto what = std::string(strings.get(most ? "house.trainMost" : "house.trainOnce"));
+    if (offer.lacking) {
+        const auto& name = m_world.roster().characters.at(*offer.lacking).name;
+        if (offer.offer.kind == rules::TrainingOffer::Kind::NeedExperience) {
+            return ui::filledPattern(strings.get("house.trainNeeds"),
+                                     {what, name, std::to_string(offer.offer.missingExperience)});
+        }
+        if (offer.offer.kind == rules::TrainingOffer::Kind::NoCondition) {
+            return ui::filledPattern(strings.get("house.trainCondition"),
+                                     {what, noConditionText(*offer.lacking)});
+        }
+        return ui::filledPattern(strings.get("house.trainLimit"), {what, name});
+    }
+    if (offer.levels == 0) {
+        return ui::filledPattern(strings.get("house.trainGold"), {what, std::to_string(offer.cost)});
+    }
+    if (most) {
+        what = ui::filledPattern(strings.get("house.trainMostOf"), {std::to_string(offer.levels)});
+    }
+    return withTrainingTime(
+        ui::filledPattern(strings.get("house.trainCost"), {what, std::to_string(offer.cost)}));
+}
+
+void InGame::trainEveryone(int levels) {
+    // As it stands now; by fewer levels than asked, nobody trains.
+    const auto offer = partyTraining(std::max(levels, 1));
+    if (offer.levels == 0 || offer.levels != levels) {
+        if (!offer.lacking) {
+            m_message = std::string(m_maps->text().at(kNoGoldText));
+            m_messageSeconds = kTalkSeconds;
+        }
+        m_world.sayKeeper(offer.lacking ? "notReady" : "noGold");
+        return;
+    }
+    m_world.roster().gold -= offer.cost;
+    for (std::size_t i = 0; i < m_world.roster().characters.size(); ++i) {
+        for (int level = 0; level < levels; ++level) {
+            trainCharacter(i);
+        }
+    }
+    m_world.sayKeeper("served");
+    passTrainingTime();
+    m_message =
+        ui::filledPattern(m_characterWindow->strings().get("house.trainedAll"), {std::to_string(levels)});
+    m_messageSeconds = kTalkSeconds;
+    m_choice = 0;
 }
 
 rules::TeacherAsker InGame::teacherAsker(const rules::Character& character, rules::SkillLevel skill) const {
@@ -7820,6 +7948,8 @@ void InGame::pick(const Choice& choice) {
         teach(choice.event, *topic);
     } else if (choice.train) {
         trainSelected();
+    } else if (choice.trainAll) {
+        trainEveryone(choice.trainLevels);
     } else if (choice.service == Choice::Service::Deposit || choice.service == Choice::Service::Withdraw ||
                choice.service == Choice::Service::BankAmount) {
         bankService(choice.service);
@@ -8820,6 +8950,7 @@ core::Result<void> InGame::update(float seconds) {
     }
     if (const auto* house = m_world.house(); house == nullptr) {
         m_arenaOffered = false;
+        m_trainedHere = false;
         m_joining = 0;
         m_membership.reset();
         m_streetJoining = false;
