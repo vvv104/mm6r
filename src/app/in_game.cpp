@@ -5818,11 +5818,16 @@ std::vector<InGame::Choice> InGame::choices() const {
     if (people[person].npc == nullptr && house->type == kTrainingHall) {
         list.push_back({.label = trainingText(), .train = true});
         if (m_characterWindow) {
-            // Both always, with why when they may not (the user's design).
-            for (const bool most : {false, true}) {
-                const auto offer = partyTraining(most ? std::numeric_limits<int>::max() : 1);
+            // Only what all may do, though the gold be short, as the temple's
+            // healing of all (the user's design).
+            const auto most = partyTraining(std::numeric_limits<int>::max());
+            if (most.levels > 0) {
+                const auto once = partyTraining(1);
+                list.push_back({.label = partyTrainingText(once), .trainAll = true, .trainLevels = 1});
+            }
+            if (most.levels > 1) {
                 list.push_back(
-                    {.label = partyTrainingText(offer, most), .trainAll = true, .trainLevels = offer.levels});
+                    {.label = partyTrainingText(most), .trainAll = true, .trainLevels = most.levels});
             }
         }
         return list;
@@ -6137,55 +6142,35 @@ rules::PartyTraining InGame::partyTraining(int most) const {
     }
     const auto& party = m_world.roster();
     std::vector<int> discounts;
-    for (std::size_t i = 0; i < party.characters.size(); ++i) {
-        const auto& character = party.characters.at(i);
+    for (const auto& character : party.characters) {
         // One who cannot act keeps all from training together (the user's design).
         if (!rules::canAct(character, m_characterRules)) {
-            rules::PartyTraining none;
-            none.lacking = i;
-            none.offer.kind = rules::TrainingOffer::Kind::NoCondition;
-            return none;
+            return {};
         }
         discounts.push_back(merchantDiscountOf(character));
     }
     return rules::partyTraining(m_trade, party.characters, house->multiplier,
-                                rules::hallMaximumLevel(m_trade, house->number), discounts, party.gold, most);
+                                rules::hallMaximumLevel(m_trade, house->number), discounts, most);
 }
 
-std::string InGame::partyTrainingText(const rules::PartyTraining& offer, bool most) const {
+std::string InGame::partyTrainingText(const rules::PartyTraining& offer) const {
     const auto& strings = m_characterWindow->strings();
-    auto what = std::string(strings.get(most ? "house.trainMost" : "house.trainOnce"));
-    if (offer.lacking) {
-        const auto& name = m_world.roster().characters.at(*offer.lacking).name;
-        if (offer.offer.kind == rules::TrainingOffer::Kind::NeedExperience) {
-            return ui::filledPattern(strings.get("house.trainNeeds"),
-                                     {what, name, std::to_string(offer.offer.missingExperience)});
-        }
-        if (offer.offer.kind == rules::TrainingOffer::Kind::NoCondition) {
-            return ui::filledPattern(strings.get("house.trainCondition"),
-                                     {what, noConditionText(*offer.lacking)});
-        }
-        return ui::filledPattern(strings.get("house.trainLimit"), {what, name});
-    }
-    if (offer.levels == 0) {
-        return ui::filledPattern(strings.get("house.trainGold"), {what, std::to_string(offer.cost)});
-    }
-    if (most) {
-        what = ui::filledPattern(strings.get("house.trainMostOf"), {std::to_string(offer.levels)});
-    }
-    return withTrainingTime(
-        ui::filledPattern(strings.get("house.trainCost"), {what, std::to_string(offer.cost)}));
+    const auto cost = std::to_string(offer.cost);
+    return withTrainingTime(offer.levels > 1 ? ui::filledPattern(strings.get("house.trainMost"),
+                                                                 {std::to_string(offer.levels), cost})
+                                             : ui::filledPattern(strings.get("house.trainOnce"), {cost}));
 }
 
 void InGame::trainEveryone(int levels) {
     // As it stands now; by fewer levels than asked, nobody trains.
-    const auto offer = partyTraining(std::max(levels, 1));
+    const auto offer = partyTraining(levels);
     if (offer.levels == 0 || offer.levels != levels) {
-        if (!offer.lacking) {
-            m_message = std::string(m_maps->text().at(kNoGoldText));
-            m_messageSeconds = kTalkSeconds;
-        }
-        m_world.sayKeeper(offer.lacking ? "notReady" : "noGold");
+        return;
+    }
+    if (offer.cost > m_world.roster().gold) {
+        m_message = std::string(m_maps->text().at(kNoGoldText));
+        m_messageSeconds = kTalkSeconds;
+        m_world.sayKeeper("noGold");
         return;
     }
     m_world.roster().gold -= offer.cost;

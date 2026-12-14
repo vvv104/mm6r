@@ -318,7 +318,7 @@ private:
         std::uint32_t event = 0;                 // else the topic
         bool train = false;                      // else training in a hall
         bool trainAll = false;                   // else everyone there together, by
-        int trainLevels = 0;                     // so many levels (0: they may not)
+        int trainLevels = 0;                     // so many levels
         ShopMode shop = ShopMode::None;          // else the goods or the bag of a shop
         bool shopAll = false;                    // else Sell, Identify or Repair All of the bag
         std::size_t person = kNobody;            // else someone to turn to
@@ -365,7 +365,7 @@ private:
     // Everyone together (the user's design; rules::partyTraining): offered
     // by at most `most` levels, its text, and doing it.
     [[nodiscard]] rules::PartyTraining partyTraining(int most) const;
-    [[nodiscard]] std::string partyTrainingText(const rules::PartyTraining& offer, bool most) const;
+    [[nodiscard]] std::string partyTrainingText(const rules::PartyTraining& offer) const;
     void trainEveryone(int levels);
     // Character `index` a level higher, whole again; the first training of a
     // visit takes its time.

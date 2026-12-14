@@ -159,7 +159,6 @@ TEST_CASE("trade: training lasts till nine in the morning a week after the next 
 TEST_CASE("trade: everyone trains together by the levels all of them may gain") {
     const auto rules = mm6Trade();
     constexpr int kMany = 1000;
-    constexpr std::int64_t kRich = 1'000'000;
     std::array<mm6r::rules::Character, 4> party{};
     for (auto& c : party) {
         c.level = 2;
@@ -167,28 +166,18 @@ TEST_CASE("trade: everyone trains together by the levels all of them may gain") 
     }
     party[1].experience = 6000; // to level 4
     const std::array<int, 4> discounts{};
-    const auto offered = [&](std::int64_t gold, int most, std::optional<int> hall = 15) {
-        return partyTraining(rules, party, 10.0, hall, discounts, gold, most);
+    const auto offered = [&](int most, std::optional<int> hall = 15) {
+        return partyTraining(rules, party, 10.0, hall, discounts, most);
     };
-    const auto one = offered(kRich, 1);
+    const auto one = offered(1);
     CHECK(one.levels == 1);
     CHECK(one.cost == 4 * 20);
-    const auto all = offered(kRich, kMany);
+    const auto all = offered(kMany);
     CHECK(all.levels == 2);
     CHECK(all.cost == 4 * (20 + 30));
-    CHECK_FALSE(all.lacking.has_value());
-    // No more than the gold pays for, the hall teaches, and everyone may.
-    CHECK(offered(199, kMany).levels == 1);
-    const auto poor = offered(79, 1);
-    CHECK(poor.levels == 0);
-    CHECK(poor.cost == 80);
-    CHECK_FALSE(poor.lacking.has_value());
-    CHECK(offered(kRich, kMany, 3).levels == 1);
+    CHECK(offered(kMany, 3).levels == 1); // no more than the hall teaches
     party[2].experience = 2000;
-    const auto lacking = offered(kRich, 1);
-    CHECK(lacking.levels == 0);
-    CHECK(lacking.lacking == 2);
-    CHECK(lacking.offer.missingExperience == 1000);
+    CHECK(offered(1).levels == 0);
 }
 
 TEST_CASE("trade: teachers make a skill Expert from level 4 for its price") {
