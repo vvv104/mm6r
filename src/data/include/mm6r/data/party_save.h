@@ -186,6 +186,8 @@ struct SavedParty {
     // number in the text of its award).
     std::int32_t deaths = 0;
     std::int32_t prisonTerms = 0; // +0xF0
+    // The fights won in the Arena, of each level (read from the exe: bytes at 0x14E).
+    std::array<std::uint8_t, 4> arenaWins{};
     // In the air by Fly (read from the exe: an i32 at 0x78).
     bool flying = false;
     // How many people of NPCdata.txt are with the party besides its

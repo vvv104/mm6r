@@ -551,6 +551,19 @@
     "escape": {"npc": 13, "quest": 90, "event": 20},
     "prison": {"pictures": [18, 23], "reputation": -1000, "house": 167, "days": 336, "award": 83, "text": 173}
   },
+  "arena": {"map": "zarena.blv", "topic": 400,
+    "welcomeText": 574, "startText": 575, "notYetText": 577, "wonText": 576, "doneText": 582,
+    "kinds": 171, "mostKinds": 6, "mostLevel": 100, "party": [3849, 5770, 1, 512], "floor": 1,
+    "places": [[1524, 8332], [2186, 8844], [3219, 9339], [4500, 9339], [5323, 9004], [6013, 8344], [1291, 7701],
+               [6399, 7701], [1291, 3433], [6399, 6933], [1291, 4129], [6399, 6216], [1291, 4823], [6399, 5539],
+               [1291, 5339], [6399, 4823], [1291, 6216], [6399, 4129], [1291, 6933], [6399, 3433]],
+    "levels": [
+      {"text": 578, "weakest": 0.5, "strongest": 1, "monsters": [6, 8], "goldPerLevel": 50, "award": 84},
+      {"text": 579, "weakest": 0.5, "strongest": 1.5, "monsters": [6, 12], "goldPerLevel": 100, "award": 85},
+      {"text": 580, "weakest": 0.5, "strongest": 2, "monsters": [10, 20], "goldPerLevel": 200, "award": 86},
+      {"text": 581, "weakest": 1, "strongest": 2, "monsters": [20, 20], "goldPerLevel": 500, "award": 87}
+    ]
+  },
   "potions": {
     "effects": {
       "160": {"condition": "poison1"}, "161": {"spellPoints": 2}, "162": {"hitPoints": 2},

@@ -14,6 +14,7 @@
 #include <map>
 #include <memory>
 #include <numbers>
+#include <numeric>
 #include <optional>
 #include <ostream>
 #include <set>
@@ -369,6 +370,35 @@ struct InGameCheck {
         (void)game->useHeld(kCaster);
         return !world().held().has_value();
     }
+    // The Arena's Master asked, in the event of the map that speaks for them.
+    std::string asksArenaMaster() {
+        constexpr std::uint16_t kMaster = 5;
+        if (world().house() == nullptr) {
+            world().runEvent(kMaster);
+            step();
+        }
+        REQUIRE(world().house() != nullptr);
+        const auto offered = game->choices();
+        REQUIRE(std::ranges::any_of(offered, [this](const InGame::Choice& choice) {
+            return choice.event == rules.arena.topic && !choice.label.empty();
+        }));
+        game->pick({.event = rules.arena.topic});
+        return game->m_message;
+    }
+    std::ptrdiff_t arenaLevels() {
+        return std::ranges::count_if(game->choices(),
+                                     [](const auto& choice) { return choice.arena.has_value(); });
+    }
+    void picksArena(std::size_t level) { game->pick({.arena = level}); }
+    int levelOf(int kind) { return game->m_catalog->monsterKinds().byNumber(kind)->level; }
+    void slayAll() {
+        std::vector<std::size_t> all(world().monsters().size());
+        std::iota(all.begin(), all.end(), std::size_t{0});
+        const game::World::Strike slay{.damage = [](const rules::Random&, int, int) { return 30000; },
+                                       .rollsHit = false};
+        (void)world().strikeArea(all, 0, slay, rules.combat, rules.characters);
+        step(80); // till they lie dead
+    }
     std::string asksSeer() {
         game->pick({.event = rules.pilgrimage.topic});
         return game->m_message;
@@ -543,6 +573,74 @@ TEST_CASE("game: hirelings' spells, special items and the Seer's shrines" *
     CHECK_FALSE(indoors.asks(39));
     CHECK(indoors.partyBuff("fly").expires == 0);
     CHECK(indoors.asks(40));
+}
+
+TEST_CASE("game: a fight a visit in the Arena, its gold and award once all are dead" *
+          doctest::skip(!mm6r::test::hasData())) {
+    const auto dir = *mm6r::test::dataPath();
+    const auto rules = mm6r::rules::loadRuleset(std::filesystem::path(MM6R_RULES_DIR), "mm6");
+    REQUIRE(rules.ok());
+    auto catalog = mm6r::assets::AssetCatalog::open(dir);
+    REQUIRE(catalog.ok());
+    catalog.value().setOwnImages(std::filesystem::path(MM6R_UI_DIR) / "images");
+    const auto maps = mm6r::game::LodMapSource::open(dir);
+    REQUIRE(maps.ok());
+    const auto renderer = mm6r::render::Renderer::createWithoutWindow({640, 480});
+    REQUIRE(renderer.ok());
+    const auto& r = rules.value();
+    auto game = InGame::start(catalog.value(), maps.value(), r, r.newGame, InGame::Opening::Create);
+    REQUIRE(game.ok());
+    game.value()->setInvulnerable(true);
+    InGameCheck::play(*game.value());
+    InGameCheck check{.rules = r, .game = std::move(game).value(), .met = {}};
+    auto& world = check.world();
+    constexpr int kPartyLevel = 20;
+    check.ready(1, mm6r::rules::Mastery::Basic);
+    check.who(2).level = kPartyLevel; // the highest counts
+    const mm6r::game::Placement gate{.position = {3833.0f, 2913.0f, 193.0f}};
+
+    for (std::size_t level = 0; level < r.arena.levels.size(); ++level) {
+        CAPTURE(level);
+        const auto& fight = r.arena.levels[level];
+        REQUIRE(world.travel(r.arena.map, 1, gate).ok());
+        CHECK(world.mapFile() == r.arena.map);
+        CHECK(world.monsters().empty()); // whatever was left there
+        const auto welcome = check.asksArenaMaster();
+        CHECK(check.arenaLevels() == 4);
+        check.picksArena(level);
+        CHECK(world.house() == nullptr);
+        const auto count = static_cast<int>(world.monsters().size());
+        CHECK(count >= fight.monsters[0]);
+        CHECK(count <= fight.monsters[1]);
+        CHECK(world.party().position.y == doctest::Approx(5770.0f));
+        const auto [weakest, strongest] = mm6r::rules::arenaMonsterLevels(r.arena, fight, kPartyLevel);
+        for (const auto& monster : world.monsters()) {
+            const auto its = check.levelOf(monster.kind);
+            CHECK(its >= weakest);
+            CHECK(its <= strongest);
+            CHECK(monster.hostility == 4);
+            CHECK(monster.bare);
+        }
+        CHECK_FALSE(world.startArena(level, kPartyLevel)); // one at a time
+        // Not while one lives; then paid once.
+        const auto gold = world.roster().gold;
+        const auto notYet = check.asksArenaMaster();
+        CHECK(notYet != welcome);
+        CHECK(check.arenaLevels() == 0);
+        CHECK(world.roster().gold == gold);
+        world.leaveHouse();
+        check.slayAll();
+        const auto won = check.asksArenaMaster();
+        CHECK(won.find(std::to_string(fight.goldPerLevel * kPartyLevel)) != std::string::npos);
+        CHECK(world.roster().gold == gold + (fight.goldPerLevel * kPartyLevel));
+        CHECK(world.roster().arenaWins.at(level) == 1);
+        CHECK(check.who(3).hasAward(fight.award));
+        const auto done = check.asksArenaMaster();
+        CHECK(done != won);
+        CHECK(check.arenaLevels() == 0);
+        CHECK(world.roster().gold == gold + (fight.goldPerLevel * kPartyLevel));
+        world.leaveHouse();
+    }
 }
 
 TEST_CASE("game: every spell is cast at every mastery and does what it is for" *

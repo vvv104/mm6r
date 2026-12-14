@@ -870,7 +870,9 @@ Result<void> World::load(std::string_view file, std::optional<Placement> placeme
     }
     // The map left, as it is.
     captureMap();
-    if (const auto* left = indoor()) {
+    if (!m_file.empty() && m_file == m_arenaRules.map) {
+        m_keptMaps.erase(m_file); // made anew for each visit (read from the exe)
+    } else if (const auto* left = indoor()) {
         m_keptMaps.insert_or_assign(m_file, left->state);
     } else if (const auto* land = outdoor()) {
         m_keptMaps.insert_or_assign(m_file, land->state);
@@ -956,6 +958,7 @@ Result<void> World::load(std::string_view file, std::optional<Placement> placeme
         m_keptMaps.erase(lower);
     }
     m_file = std::move(lower);
+    m_arenaFight.reset();
     buildCollider();
     m_snows = false;
     m_scriptCasts.clear();
@@ -3531,18 +3534,7 @@ void World::spawnAt(const std::vector<std::string>& names, Vec3 center) {
                     ground, m_collider.floorUnder(at, std::numeric_limits<float>::max()).value_or(ground));
             }
         }
-        data::DlvMonster monster;
-        monster.name = kind->name;
-        monster.hitPoints = static_cast<std::int16_t>(kind->hitPoints);
-        monster.hostility = static_cast<std::uint8_t>(kind->hostility);
-        monster.kind = static_cast<std::uint8_t>(index + 1);
-        monster.radius = entries[index].radius;
-        monster.height = entries[index].height;
-        monster.position = {static_cast<std::int16_t>(at.x), static_cast<std::int16_t>(at.y),
-                            static_cast<std::int16_t>(at.z)};
-        monster.startPosition = monster.position;
-        monster.sector = static_cast<std::int16_t>(sector.value_or(0));
-        here->push_back(std::move(monster));
+        here->push_back(monsterOf(*kind, entries[index], at, static_cast<std::int16_t>(sector.value_or(0))));
         // The next on the ring around the point, in a direction rolled.
         const float angle = static_cast<float>(roll(static_cast<std::size_t>(rules.angleUnits))) * 2.0f *
                             std::numbers::pi_v<float> / static_cast<float>(rules.angleUnits);
@@ -3556,6 +3548,22 @@ void World::spawnAt(const std::vector<std::string>& names, Vec3 center) {
             at = placed ? Vec3(at.x, at.y, *floor) : center;
         }
     }
+}
+
+data::DlvMonster World::monsterOf(const data::MonsterKind& kind, const data::MonsterDesc& desc, Vec3 at,
+                                  std::int16_t sector) {
+    data::DlvMonster monster;
+    monster.name = kind.name;
+    monster.hitPoints = static_cast<std::int16_t>(kind.hitPoints);
+    monster.hostility = static_cast<std::uint8_t>(kind.hostility);
+    monster.kind = static_cast<std::uint8_t>(kind.number);
+    monster.radius = desc.radius;
+    monster.height = desc.height;
+    monster.position = {static_cast<std::int16_t>(at.x), static_cast<std::int16_t>(at.y),
+                        static_cast<std::int16_t>(at.z)};
+    monster.startPosition = monster.position;
+    monster.sector = sector;
+    return monster;
 }
 
 void World::makeStreetPeople() {
@@ -5050,6 +5058,9 @@ void World::takeSavedMap(const std::string& file, std::span<const std::byte> hea
 }
 
 bool World::refillDue(const std::string& file) const {
+    if (!file.empty() && file == m_arenaRules.map) {
+        return true; // anew for each visit (read from the exe)
+    }
     const auto today = m_clock.day() + 1;
     const auto refilled = m_refilledOn.find(file);
     const auto days = m_refillDays ? m_refillDays(file) : std::nullopt;
@@ -5916,11 +5927,8 @@ void World::killReactor() {
     for (const auto& [door, state] : reactor.doors) {
         host.setDoorState(static_cast<std::uint8_t>(door), static_cast<std::uint8_t>(state));
     }
-    const Placement place{.position = Vec3(static_cast<float>(reactor.place[0]),
-                                           static_cast<float>(reactor.place[1]), m_body.placement.position.z),
-                          .yaw = static_cast<float>(reactor.place[2]) * 2.0f * std::numbers::pi_v<float> /
-                                 kAngleUnitsPerTurn};
-    m_body = PartyBody{.placement = place};
+    standAt({reactor.place[0], reactor.place[1], static_cast<int>(m_body.placement.position.z),
+             reactor.place[2]});
     sound(reactor.death.sound);
     // Everyone is well again, the dead too (read from the exe).
     for (auto& character : m_party.characters) {
@@ -6047,15 +6055,89 @@ std::optional<World::BountyTalk> World::askBounty(const rules::BountyRules& rule
     if (answer == rules::BountyAnswer::Paid) {
         ++m_party.bountiesCollected;
         m_party.reputation += talk.kind != nullptr ? talk.kind->level : 0;
-        // The award as an event sets it (read from the exe), for each.
-        WorldEvents host(*this, m_maps->talk().strings, 0);
-        for (std::size_t i = 0; i < m_party.characters.size(); ++i) {
-            host.choosePlayer(static_cast<std::uint8_t>(i));
-            host.change(static_cast<std::uint8_t>(data::EvtVariable::Awards), WorldEvents::Change::Set,
-                        rules.award);
-        }
+        awardEveryone(rules.award);
     }
     return talk;
+}
+
+void World::awardEveryone(std::int32_t award) {
+    // As an event sets it (read from the exe), for each.
+    WorldEvents host(*this, m_maps->talk().strings, 0);
+    for (std::size_t i = 0; i < m_party.characters.size(); ++i) {
+        host.choosePlayer(static_cast<std::uint8_t>(i));
+        host.change(static_cast<std::uint8_t>(data::EvtVariable::Awards), WorldEvents::Change::Set, award);
+    }
+}
+
+void World::standAt(const std::array<int, 4>& place) {
+    m_body =
+        PartyBody{.placement = {.position = Vec3(static_cast<float>(place[0]), static_cast<float>(place[1]),
+                                                 static_cast<float>(place[2])),
+                                .yaw = static_cast<float>(place[3]) * 2.0f * std::numbers::pi_v<float> /
+                                       kAngleUnitsPerTurn}};
+}
+
+World::ArenaTalk World::askArena() {
+    if (!m_arenaFight) {
+        return {.answer = ArenaAnswer::Welcome, .gold = 0};
+    }
+    if (m_arenaFight->won) {
+        return {.answer = ArenaAnswer::Done, .gold = 0};
+    }
+    for (std::size_t i = 0; i < monsters().size(); ++i) {
+        if (!monsterGone(i) && (i >= m_acts.size() || m_acts[i].state != MonsterState::Dead)) {
+            standAt(m_arenaRules.party);
+            return {.answer = ArenaAnswer::NotYet, .gold = 0};
+        }
+    }
+    m_arenaFight->won = true;
+    auto& wins = m_party.arenaWins.at(m_arenaFight->level);
+    if (wins < std::numeric_limits<std::uint8_t>::max()) { // a byte of the save
+        ++wins;
+    }
+    awardEveryone(static_cast<std::int32_t>(m_arenaRules.levels.at(m_arenaFight->level).award));
+    return {.answer = ArenaAnswer::Won, .gold = m_arenaFight->gold};
+}
+
+bool World::startArena(std::size_t level, int partyLevel) {
+    auto* here = monstersHere();
+    if (here == nullptr || m_file != m_arenaRules.map || m_arenaFight ||
+        level >= m_arenaRules.levels.size() || !m_spawn || m_spawn->kinds == nullptr ||
+        m_spawn->list == nullptr) {
+        return false;
+    }
+    const auto& fight = m_arenaRules.levels[level];
+    std::vector<int> levels;
+    for (int number = 1; number <= m_arenaRules.kinds; ++number) {
+        const auto* kind = m_spawn->kinds->byNumber(number);
+        levels.push_back(kind != nullptr ? kind->level : 0); // none is of level 0
+    }
+    const auto kinds = rules::arenaMonsters(m_arenaRules, fight, partyLevel, levels,
+                                            [this](std::size_t count) { return roll(count); });
+    const auto entries = m_spawn->list->entries();
+    standAt(m_arenaRules.party);
+    for (std::size_t i = 0; i < kinds.size(); ++i) {
+        const auto* kind = m_spawn->kinds->byNumber(kinds[i]);
+        const auto entry = static_cast<std::size_t>(kinds[i]) - 1;
+        if (kind == nullptr || entry >= entries.size()) {
+            continue;
+        }
+        const auto& place = m_arenaRules.places.at(i);
+        const Vec3 at(static_cast<float>(place[0]), static_cast<float>(place[1]),
+                      static_cast<float>(m_arenaRules.floor));
+        const auto sector = m_spawn->sectorOf ? m_spawn->sectorOf(at) : std::nullopt;
+        auto monster = monsterOf(*kind, entries[entry], at, static_cast<std::int16_t>(sector.value_or(0)));
+        // Hostile whatever its kind, with no treasure (read from the exe).
+        monster.hostility = m_actRules.hostile;
+        monster.bare = true;
+        monster.yaw = wayTo(at, m_body.placement.position);
+        here->push_back(std::move(monster));
+    }
+    m_acts.resize(here->size());
+    ++m_monsterChanges;
+    setMovers();
+    m_arenaFight = {.level = level, .gold = fight.goldPerLevel * partyLevel, .won = false};
+    return true;
 }
 
 bool World::askPilgrimage(const rules::PilgrimageRules& rules) {

@@ -147,6 +147,10 @@ public:
     // `startHour`: of a new game, the time played counted from it.
     void setStory(const rules::StoryRules& rules, float startHour);
     void setBounties(rules::BountyRules rules) { m_bounties = std::move(rules); }
+    void setArena(rules::ArenaRules rules) {
+        m_arena = std::move(rules);
+        m_world.setArena(m_arena);
+    }
     void setHarm(rules::HarmRules harm) {
         m_world.setHarmRules(harm);
         m_harm = std::move(harm);
@@ -344,8 +348,9 @@ private:
         // threatening or bribing one who refuses; their news.
         enum class Street : std::uint8_t { None, Beg, Threat, Bribe, News };
         Street street = Street::None;
-        bool joinGuild = false; // else joining the guild offered (rules::MembershipTopic)
-        bool agrees = false;    // else the stables' vote (rules::StoryRules::Vote)
+        bool joinGuild = false;             // else joining the guild offered (rules::MembershipTopic)
+        bool agrees = false;                // else the stables' vote (rules::StoryRules::Vote)
+        std::optional<std::size_t> arena{}; // else the level of a fight in the Arena
     };
     [[nodiscard]] std::vector<Choice> choices() const;
     // In a training hall: what it offers the selected character, its text,
@@ -696,6 +701,7 @@ private:
     rules::StoryRules m_story;
     float m_startHour = 0.0f;
     rules::BountyRules m_bounties;
+    rules::ArenaRules m_arena;
     rules::MonsterBlowRules m_blowRules;
     std::uint64_t m_wornTicks = 0;
     std::uint64_t m_drownTicks = 0;
@@ -755,6 +761,7 @@ private:
     // Row `row` of npcBTB.txt in their column, its fields filled.
     [[nodiscard]] std::string streetSays(int row) const;
     void streetWay(Choice::Street way);
+    bool m_arenaOffered = false; // the Arena's levels are shown
     std::uint32_t m_joining = 0; // the one asked to join (NPCdata.txt), 0 none
     // Asked about joining a guild: who offers it (NPCdata.txt) and the topic.
     struct Membership {
@@ -1172,6 +1179,9 @@ private:
     void askPilgrimage();
     // A town hall about the month's bounty.
     void askBounty();
+    // The Arena's Master asked (World::askArena), and a level of it picked.
+    void askArena();
+    void startArena(std::size_t level);
     // The Seer asked about what was lost (rules::StoryRules::Lost).
     void askLost();
     // The end of the game at the house `house`; after it the party plays on
