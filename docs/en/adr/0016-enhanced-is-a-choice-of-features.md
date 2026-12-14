@@ -10,7 +10,7 @@ ADR-0005 planned one `enhanced` profile with all our changes of the mechanics to
 
 ## Decision
 
-- There is no whole `enhanced` set. At the start of a new game the player picks any of a list of features: Grandmaster, the mastery caps by class, a party of fewer than four, and those added later.
+- There is no whole `enhanced` set. At the start of a new game the player picks any of a list of features: Grandmaster, the mastery caps by class, a party of fewer than four, training that takes its time for each level (08), and those added later.
 - With none picked the game is classic (`mm6`). With at least one it is enhanced.
 - The choice is made at the start of the game and kept in its save.
 - An enhanced game's saves are not for the original (ADR-0010, ADR-0015), and the player is told so when picking.

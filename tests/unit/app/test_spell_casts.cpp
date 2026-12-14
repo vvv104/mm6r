@@ -398,11 +398,13 @@ struct InGameCheck {
         return levels;
     }
     void train() { game->pick({.train = true}); }
-    // How many of the replies of a hall say `words`.
-    std::ptrdiff_t saying(const std::string& words) {
-        return std::ranges::count_if(game->choices(), [&words](const InGame::Choice& choice) {
-            return choice.label.find(words) != std::string::npos;
-        });
+    // The hints of the replies.
+    std::vector<std::string> hints() {
+        std::vector<std::string> out;
+        for (const auto& choice : game->choices()) {
+            out.push_back(choice.hint);
+        }
+        return out;
     }
     void trainAll(int levels) { game->pick({.trainAll = true, .trainLevels = levels}); }
     // The Arena's Master asked, in the event of the map that speaks for them.
@@ -646,8 +648,7 @@ TEST_CASE("game: training takes a week once a visit, and everyone may train toge
     // One alone: a week and more till nine, once a visit.
     const auto day = world.clock().day();
     const auto food = party.food;
-    // Alone only; the later, the sooner done.
-    CHECK(check.saying("7 days 21 hours") == 1);
+    CHECK(check.hints() == std::vector<std::string>{""}); // once a visit needs no telling
     check.train();
     CHECK(party.characters[0].level == 11);
     CHECK(world.clock().day() == day + 8);
@@ -658,11 +659,6 @@ TEST_CASE("game: training takes a week once a visit, and everyone may train toge
     party.characters[0].level = 10;
     party.characters[3].experience = 66000; // to level 12
     CHECK(check.trainsAll() == std::vector<int>{1, 2});
-    for (const std::size_t character : {0U, 1U}) {
-        world.select(character);
-        CHECK(check.saying("no more time") == 3); // whoever is to train next
-    }
-    world.select(0);
     const auto gold = party.gold;
     // One dead: neither they nor all together.
     constexpr std::size_t dead = 14;
@@ -670,7 +666,6 @@ TEST_CASE("game: training takes a week once a visit, and everyone may train toge
     CHECK(check.trainsAll().empty());
     check.trainAll(1);
     world.select(2);
-    CHECK(check.saying("no more time") == 0);
     check.train();
     CHECK(party.characters[2].level == 10);
     CHECK(party.gold == gold);
@@ -701,6 +696,57 @@ TEST_CASE("game: training takes a week once a visit, and everyone may train toge
     check.enters(kHall);
     check.train();
     CHECK(world.clock().day() == after + 8);
+}
+
+TEST_CASE(
+    "game: training by the level takes its time for each, the characters at once, and its hints tell it" *
+    doctest::skip(!mm6r::test::hasData())) {
+    const auto dir = *mm6r::test::dataPath();
+    auto rules = mm6r::rules::loadRuleset(std::filesystem::path(MM6R_RULES_DIR), "mm6");
+    REQUIRE(rules.ok());
+    rules.value().trade.trainingByLevel = true;
+    auto catalog = mm6r::assets::AssetCatalog::open(dir);
+    REQUIRE(catalog.ok());
+    catalog.value().setOwnImages(std::filesystem::path(MM6R_UI_DIR) / "images");
+    const auto maps = mm6r::game::LodMapSource::open(dir);
+    REQUIRE(maps.ok());
+    const auto renderer = mm6r::render::Renderer::createWithoutWindow({640, 480});
+    REQUIRE(renderer.ok());
+    const auto& r = rules.value();
+    auto game = InGame::start(catalog.value(), maps.value(), r, r.newGame, InGame::Opening::Create);
+    REQUIRE(game.ok());
+    game.value()->setInvulnerable(true);
+    InGameCheck::play(*game.value());
+    InGameCheck check{.rules = r, .game = std::move(game).value(), .met = {}};
+    auto& world = check.world();
+    check.ready(1, mm6r::rules::Mastery::Basic); // all of level 10, noon
+    auto& party = world.roster();
+    party.gold = 100000;
+    for (auto& c : party.characters) {
+        c.experience = 78000; // to level 13
+    }
+    check.enters(79);
+    world.select(0);
+    using Hints = std::vector<std::string>;
+    const std::string week = "Takes 7 days 21 hours";
+    CHECK(check.hints() == Hints{week, week, "Takes 23 days 21 hours"});
+    const auto day = world.clock().day();
+    check.train();
+    CHECK(world.clock().day() == day + 8);
+    // The others gain the level at the same time as the first did.
+    for (const std::size_t other : {1U, 2U, 3U}) {
+        world.select(other);
+        CHECK(check.hints().front() == "Takes no more time");
+        check.train();
+    }
+    CHECK(world.clock().day() == day + 8);
+    CHECK(check.hints().front() == "Takes 8 days 0 hours");
+    check.trainAll(2);
+    for (const auto& c : party.characters) {
+        CHECK(c.level == 13);
+    }
+    CHECK(world.clock().day() == day + 24);
+    CHECK(world.clock().date().hour == 9);
 }
 
 TEST_CASE("game: a fight a visit in the Arena, its gold and award once all are dead" *

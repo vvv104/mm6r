@@ -150,10 +150,19 @@ TEST_CASE("trade: a hall trains with the experience, up to its maximum") {
 
 TEST_CASE("trade: training lasts till nine in the morning a week after the next dawn, read from the exe") {
     const auto rules = mm6Trade();
-    CHECK(mm6r::rules::trainingMinutes(rules, 10, 0) == ((8 * 24) - 1) * 60);
-    CHECK(mm6r::rules::trainingMinutes(rules, 5, 0) == ((8 * 24) + 4) * 60);
-    CHECK(mm6r::rules::trainingMinutes(rules, 17, 20) == (((8 * 24) - 8) * 60) - 20);
-    CHECK(mm6r::rules::trainingMinutes(rules, 4, 30) == (((7 * 24) + 5) * 60) - 30);
+    CHECK(mm6r::rules::trainingMinutes(rules, 10, 0, 0, 1) == ((8 * 24) - 1) * 60);
+    CHECK(mm6r::rules::trainingMinutes(rules, 5, 0, 0, 1) == ((8 * 24) + 4) * 60);
+    CHECK(mm6r::rules::trainingMinutes(rules, 17, 20, 0, 1) == (((8 * 24) - 8) * 60) - 20);
+    CHECK(mm6r::rules::trainingMinutes(rules, 4, 30, 0, 1) == (((7 * 24) + 5) * 60) - 30);
+    // Once a visit, or for each level more than anyone gained before.
+    CHECK(mm6r::rules::trainingMinutes(rules, 10, 0, 0, 3) == ((8 * 24) - 1) * 60);
+    CHECK(mm6r::rules::trainingMinutes(rules, 9, 0, 1, 2) == 0);
+    auto byLevel = rules;
+    byLevel.trainingByLevel = true;
+    CHECK(mm6r::rules::trainingMinutes(byLevel, 10, 0, 0, 3) == ((3 * 8 * 24) - 1) * 60);
+    CHECK(mm6r::rules::trainingMinutes(byLevel, 9, 0, 1, 2) == 8 * 24 * 60);
+    CHECK(mm6r::rules::trainingMinutes(byLevel, 9, 0, 2, 2) == 0);
+    CHECK(mm6r::rules::trainingMinutes(byLevel, 9, 0, 2, 1) == 0);
 }
 
 TEST_CASE("trade: everyone trains together by the levels all of them may gain") {
