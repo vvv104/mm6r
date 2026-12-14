@@ -1,6 +1,6 @@
 # ADR-0005. Rules as data, mm6 and enhanced profiles
 
-- **Status:** accepted
+- **Status:** accepted; the single `enhanced` profile superseded by ADR-0016
 - **Date:** 2026-11-20
 
 ## Decision

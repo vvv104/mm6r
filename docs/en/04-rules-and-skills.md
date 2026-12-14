@@ -5,8 +5,8 @@
 All skill and class rules are data. The engine knows only **effect types**; levels, caps, prices and numbers come from `rules/*.json`.
 
 - Profile **`mm6`** — the original mechanics: mastery Basic / Expert / Master; a class either can learn a skill up to Master or cannot learn it at all.
-- Profile **`enhanced`** — adds Grandmaster and a mastery cap for every "class × skill" pair, taking the promotion tier into account; adds Grandmaster trainers.
-- The profile is chosen when the party is created, stored in the save, and cannot be changed mid-game.
+- **`enhanced`** — not one profile but any choice of features from a list, at least one (ADR-0016); `enhanced.json` below stands for the layers of the features picked. Those of this document: Grandmaster and a mastery cap for every "class × skill" pair, taking the promotion tier into account, with the Grandmaster trainers.
+- The features are picked at the start of the game, stored in the save, and cannot be changed mid-game; with none picked the game is `mm6`.
 
 ## Concepts
 
@@ -163,7 +163,7 @@ HP = `hitPoints.base` + `hitPoints.perLevel[tier]` × (level + the effect of End
 
 1. The player's original data — names and descriptions of skills and classes.
 2. `mm6.json` — the original mechanics (including per-class skill availability hardcoded in the exe — **verify**).
-3. `enhanced.json` — on top of `mm6`.
+3. The layers of the enhanced features picked — on top of `mm6` (ADR-0016).
 4. `rules/user/*.json` — local tweaks and mods, in alphabetical order.
 
 Loader (`rules::loadRuleset`, `src/rules/ruleset.h`, M7): `extends` chain → merge patch → `rules/user/*.json` in the order of their names → hash (FNV-1a, 64 bits) of the canonical JSON (keys sorted, no spaces) → each part read and checked; the merged `profile` must be the one asked for.
@@ -178,7 +178,7 @@ Loader (`rules::loadRuleset`, `src/rules/ruleset.h`, M7): `extends` chain → me
 
 ## Saves
 
-Store `profile` and `hash`; character skills are stored by text keys. A different hash → warning, mastery is cut down to the current cap with gold refunded; changing `profile` is forbidden.
+Store the features picked and `hash`; character skills are stored by text keys. A different hash → warning, mastery is cut down to the current cap with gold refunded; changing the features is forbidden.
 
 ## Open questions
 
