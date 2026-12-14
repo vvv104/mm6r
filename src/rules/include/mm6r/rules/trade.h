@@ -185,19 +185,15 @@ void train(const TradeRules& rules, Character& character);
 [[nodiscard]] std::int64_t trainingMinutes(const TradeRules& rules, int hour, int minute) noexcept;
 
 // Everyone trained together (the user's design): each by the same number of
-// levels, at most `most`, as many as everyone may and the gold pays for.
+// levels, at most `most`, as many as everyone may.
 struct PartyTraining {
-    int levels = 0;        // 0: not all may
-    std::int64_t cost = 0; // of these levels; with none, of the first
-    // The first who may not train even one level, and why; none when only
-    // the gold is short.
-    std::optional<std::size_t> lacking;
-    TrainingOffer offer{};
+    int levels = 0; // 0: not all may
+    std::int64_t cost = 0;
 };
 // `discounts` are the characters' own (merchantDiscount).
 [[nodiscard]] PartyTraining partyTraining(const TradeRules& rules, std::span<const Character> characters,
                                           double multiplier, std::optional<int> maximumLevel,
-                                          std::span<const int> discounts, std::int64_t gold, int most);
+                                          std::span<const int> discounts, int most);
 
 // What a teacher's topic teaches: a skill (its key) to a mastery.
 struct TeacherTopic {

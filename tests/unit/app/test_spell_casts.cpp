@@ -638,17 +638,16 @@ TEST_CASE("game: training takes a week once a visit, and everyone may train toge
     }
     party.characters[3].experience = 54999; // not yet to 11
     check.enters(kHall);
-    CHECK(check.trainsAll() == std::vector<int>{0, 0}); // not all may
-    check.trainAll(0);
+    CHECK(check.trainsAll().empty()); // not all may
+    check.trainAll(1);
     CHECK(party.characters[0].level == 10);
     CHECK(party.gold == 100000);
 
     // One alone: a week and more till nine, once a visit.
     const auto day = world.clock().day();
     const auto food = party.food;
-    // Alone only, the others' reply says why not; the later, the sooner done.
+    // Alone only; the later, the sooner done.
     CHECK(check.saying("7 days 21 hours") == 1);
-    CHECK(check.saying("not everyone can") == 2);
     check.train();
     CHECK(party.characters[0].level == 11);
     CHECK(world.clock().day() == day + 8);
@@ -668,9 +667,8 @@ TEST_CASE("game: training takes a week once a visit, and everyone may train toge
     // One dead: neither they nor all together.
     constexpr std::size_t dead = 14;
     party.characters[2].conditions.at(dead) = 1;
-    CHECK(check.trainsAll() == std::vector<int>{0, 0});
-    CHECK(check.saying("not everyone can") == 2);
-    check.trainAll(0);
+    CHECK(check.trainsAll().empty());
+    check.trainAll(1);
     world.select(2);
     CHECK(check.saying("no more time") == 0);
     check.train();
@@ -678,13 +676,24 @@ TEST_CASE("game: training takes a week once a visit, and everyone may train toge
     CHECK(party.gold == gold);
     party.characters[2].conditions.at(dead) = 0;
     world.select(0);
+    // Short of gold it is offered, and refused when chosen.
+    party.gold = 1;
+    CHECK(check.trainsAll() == std::vector<int>{1, 2});
+    check.trainAll(1);
+    CHECK(party.characters[0].level == 10);
+    CHECK(party.gold == 1);
+    party.gold = gold;
+    // One may go by one level only: the one reply.
+    party.characters[3].level = 11;
+    CHECK(check.trainsAll() == std::vector<int>{1});
+    party.characters[3].level = 10;
     check.trainAll(2);
     for (const auto& c : party.characters) {
         CHECK(c.level == 12);
     }
     CHECK(party.gold < gold);
     CHECK(world.clock().day() == after);
-    CHECK(check.trainsAll() == std::vector<int>{0, 0});
+    CHECK(check.trainsAll().empty());
 
     // Another visit takes its time again.
     world.leaveHouse();

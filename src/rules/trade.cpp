@@ -519,8 +519,7 @@ std::int64_t trainingMinutes(const TradeRules& rules, int hour, int minute) noex
 }
 
 PartyTraining partyTraining(const TradeRules& rules, std::span<const Character> characters, double multiplier,
-                            std::optional<int> maximumLevel, std::span<const int> discounts,
-                            std::int64_t gold, int most) {
+                            std::optional<int> maximumLevel, std::span<const int> discounts, int most) {
     PartyTraining out;
     // Only what the offers look at changes.
     std::vector<int> levels;
@@ -537,20 +536,10 @@ PartyTraining partyTraining(const TradeRules& rules, std::span<const Character> 
             const auto offer =
                 trainingOffer(rules, at, multiplier, maximumLevel, i < discounts.size() ? discounts[i] : 0);
             if (offer.kind != TrainingOffer::Kind::Train) {
-                if (out.levels == 0) {
-                    out.lacking = i;
-                    out.offer = offer;
-                }
                 return out;
             }
             cost += offer.cost;
             ++levels[i];
-        }
-        if (out.cost + cost > gold) {
-            if (out.levels == 0) {
-                out.cost = cost;
-            }
-            return out;
         }
         out.cost += cost;
         ++out.levels;
