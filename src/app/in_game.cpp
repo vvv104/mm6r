@@ -903,6 +903,7 @@ void InGame::setRules(const rules::Ruleset& rules) {
     setPilgrimage(rules.pilgrimage);
     setStory(rules.story, rules.newGame.hour);
     setBounties(rules.bounties);
+    setArena(rules.arena);
     setHarm(rules.harm);
     setTreasureGold(rules.treasureGold);
     setChests(rules.chests);
@@ -1574,6 +1575,13 @@ void InGame::appraiseAll(bool repair) {
 }
 
 ui::CharacterTexts InGame::characterTexts() const {
+    std::map<std::size_t, int> counts = {
+        {static_cast<std::size_t>(m_bounties.award), m_world.roster().bountiesCollected},
+        {static_cast<std::size_t>(m_harm.deathAward), m_world.roster().deaths},
+        {m_story.prison.award, m_world.roster().prisonTerms}};
+    for (std::size_t i = 0; i < m_arena.levels.size(); ++i) {
+        counts.emplace(m_arena.levels[i].award, m_world.roster().arenaWins.at(i));
+    }
     return {.global = &m_maps->text(),
             .classNames = m_maps->classNames(),
             .strings = m_characterWindow ? &m_characterWindow->strings() : nullptr,
@@ -1581,9 +1589,7 @@ ui::CharacterTexts InGame::characterTexts() const {
             .doll = m_paperDoll ? &*m_paperDoll : nullptr,
             .ringView = m_ringView,
             .awardColours = m_awardColours,
-            .awardCounts = {{static_cast<std::size_t>(m_bounties.award), m_world.roster().bountiesCollected},
-                            {static_cast<std::size_t>(m_harm.deathAward), m_world.roster().deaths},
-                            {m_story.prison.award, m_world.roster().prisonTerms}}};
+            .awardCounts = std::move(counts)};
 }
 
 bool InGame::useHeld(std::size_t character) {
@@ -5888,6 +5894,13 @@ std::vector<InGame::Choice> InGame::choices() const {
         list.push_back({.label = membershipChoice().first, .joinGuild = true});
         return list;
     }
+    // The Arena's levels, in place of the topics (read from the exe).
+    if (m_arenaOffered) {
+        for (std::size_t i = 0; i < m_arena.levels.size(); ++i) {
+            list.push_back({.label = std::string(m_maps->text().at(m_arena.levels[i].text)), .arena = i});
+        }
+        return list;
+    }
     // Asked to join: more of what they do, if they say, and Hire.
     if (m_joining == npc.number) {
         const auto* profession = m_maps->professions().find(npc.profession);
@@ -7233,6 +7246,40 @@ void InGame::askBounty() {
     m_messageSeconds = kTalkSeconds;
 }
 
+void InGame::askArena() {
+    const auto talk = m_world.askArena();
+    using Answer = game::World::ArenaAnswer;
+    auto line = m_arena.welcomeText;
+    if (talk.answer == Answer::NotYet) {
+        line = m_arena.notYetText;
+    } else if (talk.answer == Answer::Won) {
+        line = m_arena.wonText;
+        findGold(talk.gold); // the hirelings take their share (read from the exe)
+    } else if (talk.answer == Answer::Done) {
+        line = m_arena.doneText;
+    }
+    m_arenaOffered = talk.answer == Answer::Welcome;
+    m_choice = 0;
+    m_message = ui::filledPattern(m_maps->text().at(line), {std::to_string(talk.gold)});
+    m_messageSeconds = kTalkSeconds;
+}
+
+void InGame::startArena(std::size_t level) {
+    int highest = 0;
+    for (const auto& character : m_world.roster().characters) {
+        highest = std::max(highest, rules::collectEffects(m_characterRules, m_maps->items(), character,
+                                                          m_world.clock().date().year, partyBonuses())
+                                        .level);
+    }
+    if (!m_world.startArena(level, highest)) {
+        return;
+    }
+    m_arenaOffered = false;
+    m_world.leaveHouse();
+    m_happened = std::string(m_maps->text().at(m_arena.startText));
+    m_happenedSeconds = kMessageSeconds;
+}
+
 void InGame::hire(Choice::Hire step) {
     const auto say = [this](std::string words) {
         m_message = std::move(words);
@@ -7806,6 +7853,10 @@ void InGame::pick(const Choice& choice) {
         askPilgrimage();
     } else if (choice.event == m_bounties.topic && choice.event != 0) {
         askBounty();
+    } else if (choice.arena) {
+        startArena(*choice.arena);
+    } else if (choice.event == m_arena.topic && choice.event != 0) {
+        askArena();
     } else if (choice.event == m_story.lost.topic && choice.event != 0) {
         askLost();
     } else {
@@ -8768,6 +8819,7 @@ core::Result<void> InGame::update(float seconds) {
         m_messageSeconds = std::exchange(m_happenedSeconds, 0.0f);
     }
     if (const auto* house = m_world.house(); house == nullptr) {
+        m_arenaOffered = false;
         m_joining = 0;
         m_membership.reset();
         m_streetJoining = false;

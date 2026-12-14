@@ -80,6 +80,7 @@ core::Result<Party> importParty(const data::SavedParty& saved, const rules::Char
     party.bountiesCollected = saved.bountiesCollected;
     party.deaths = saved.deaths;
     party.prisonTerms = saved.prisonTerms;
+    party.arenaWins = saved.arenaWins;
     party.lastTown = saved.lastTown;
     party.daysWithoutRest = saved.daysWithoutRest;
     party.artifactsFound = saved.artifactsFound;
@@ -138,6 +139,7 @@ core::Result<data::SavedParty> exportParty(const Party& party, const rules::Char
     saved.bountiesCollected = party.bountiesCollected;
     saved.deaths = party.deaths;
     saved.prisonTerms = party.prisonTerms;
+    saved.arenaWins = party.arenaWins;
     saved.lastTown = party.lastTown;
     saved.daysWithoutRest = party.daysWithoutRest;
     saved.artifactsFound = party.artifactsFound;

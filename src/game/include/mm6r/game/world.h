@@ -932,6 +932,21 @@ public:
     };
     std::optional<BountyTalk> askBounty(const rules::BountyRules& rules);
 
+    // The Arena (rules/arena.h): a fight a visit. Its Master asked where it
+    // stands: before the fight, while a monster lives (the party is put back
+    // at its place), just won (counted, with the award for everyone; the gold
+    // is the caller's to give), or won before.
+    void setArena(const rules::ArenaRules& rules) { m_arenaRules = rules; }
+    enum class ArenaAnswer : std::uint8_t { Welcome, NotYet, Won, Done };
+    struct ArenaTalk {
+        ArenaAnswer answer = ArenaAnswer::Welcome;
+        int gold = 0;
+    };
+    ArenaTalk askArena();
+    // The fight of `level` begins, for a party whose highest level is
+    // `partyLevel`; false away from the Arena or after one.
+    bool startArena(std::size_t level, int partyLevel);
+
     // The story the exe itself does (rules/story.h). `mapOf` gives the file
     // of a map by its number in MapStats.txt, empty for none.
     void setStory(const rules::StoryRules& rules, std::function<std::string(int)> mapOf) {
@@ -1568,6 +1583,13 @@ private:
     };
     std::optional<Entrance> m_entrance; // shown, the move waiting
     bool m_entranceAtStart = false;     // it comes out at the party start of its map
+    rules::ArenaRules m_arenaRules;
+    struct ArenaFight {
+        std::size_t level = 0;
+        int gold = 0;
+        bool won = false;
+    };
+    std::optional<ArenaFight> m_arenaFight; // of this visit
     rules::StoryRules m_story;
     std::function<std::string(int)> m_mapOf; // setStory
     std::optional<std::uint32_t> m_ending;
@@ -1843,6 +1865,13 @@ private:
     // Monsters of `names` (rules::spawnNames) at `center`, the first on it,
     // the rest on the ring around it.
     void spawnAt(const std::vector<std::string>& names, Vec3 center);
+    // A monster of a kind as it comes, standing at `at`.
+    static data::DlvMonster monsterOf(const data::MonsterKind& kind, const data::MonsterDesc& desc, Vec3 at,
+                                      std::int16_t sector);
+    // The party standing at x, y, z with a yaw of 2048 a turn.
+    void standAt(const std::array<int, 4>& place);
+    // The award set for everyone as an event sets it.
+    void awardEveryone(std::int32_t award);
     // SummonMonsters and SummonObject of a script (read from the exe):
     // `count` of the monster of `index` (as a spawn point's) at `center`,
     // facing the party; objects sent up at `speed`, or (`scattered`) each its

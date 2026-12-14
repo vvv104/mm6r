@@ -280,7 +280,7 @@ Kriegspire's Guardian and Curator, the Tomb of VARN codes, most secondary quests
 | Snergle's axe | partial | to check whether Snergle exists only through a summon behind his door | script |
 | Item compare inside a "for each character" loop | done | the exe asks each one, mm6r the whole party (deviations W13); what these scripts give goes to the party, so they end the same | script + exe |
 | Prison: a throne room entered with a reputation of -1000 or less puts the party away for a year | done | 08 | exe |
-| The Arena | missing | to be read | exe |
+| The Arena | done | 08 | exe |
 | Dungeon traps and ambushes along the walkthrough | done | 08 | script |
 
 ## 5. Decisions needed
@@ -288,7 +288,7 @@ Kriegspire's Guardian and Curator, the Tomb of VARN codes, most secondary quests
 None is open: what was decided is in `deviations.md`.
 
 Unknowns still to read in the exe (candidates for `open-questions.md`): the object kind 36
-summoned in the New World Computing room; weapon blows against monster resistances; the Arena.
+summoned in the New World Computing room; weapon blows against monster resistances.
 
 ## 6. Guides
 

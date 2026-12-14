@@ -2,6 +2,7 @@
 
 #include "mm6r/core/result.h"
 #include "mm6r/core/types.h"
+#include "mm6r/rules/arena.h"
 #include "mm6r/rules/bounties.h"
 #include "mm6r/rules/character.h"
 
@@ -45,8 +46,9 @@ struct Party {
     std::int64_t pilgrimage = 0; // a new one from then on (GameClock ticks; data::SavedParty)
     std::array<rules::Bounty, rules::kBountyHalls> bounties{}; // of the town halls, in their order
     std::int32_t bountiesCollected = 0;
-    std::int32_t deaths = 0;          // how many times it died (data::SavedParty)
-    std::int32_t prisonTerms = 0;     // how many times it was in prison (likewise)
+    std::int32_t deaths = 0;                                   // how many times it died (data::SavedParty)
+    std::int32_t prisonTerms = 0;                              // how many times it was in prison (likewise)
+    std::array<std::uint8_t, rules::kArenaLevels> arenaWins{}; // of each level (likewise)
     std::int32_t daysWithoutRest = 0; // since the last Rest & Heal (rules::RestRules)
     // The last town a house was entered in, a MapStats row: where Town
     // Portal takes the party below Master (rules::portalTown; 0 none yet).
