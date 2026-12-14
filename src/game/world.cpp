@@ -5490,6 +5490,14 @@ void World::wait(std::uint64_t minutes) {
     passTime(minutes, true);
 }
 
+void World::spendTraining(std::uint64_t minutes) {
+    passTime(minutes, false);
+    slept();
+    for (auto& character : m_party.characters) {
+        character.recovery = 0;
+    }
+}
+
 void World::passTime(std::uint64_t minutes, bool countsRest) {
     const auto before = m_clock.ticks();
     m_clock.setTicks(before + (minutes * GameClock::kTicksPerMinute));

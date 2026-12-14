@@ -370,6 +370,41 @@ struct InGameCheck {
         (void)game->useHeld(kCaster);
         return !world().held().has_value();
     }
+    // Into a house, by the event of the map that enters it.
+    void enters(std::uint32_t house) {
+        const auto script = game->m_maps->script(world().mapFile().substr(0, world().mapFile().find('.')));
+        REQUIRE(script.ok());
+        for (std::uint16_t event = 1; event < 2000 && world().house() == nullptr; ++event) {
+            for (const auto& step : script.value().events.event(event)) {
+                if (step.op == static_cast<std::uint8_t>(data::EvtOp::SpeakInHouse) && !step.args.empty() &&
+                    std::to_integer<std::uint32_t>(step.args[0]) == house) {
+                    world().runEvent(event);
+                    break;
+                }
+            }
+        }
+        REQUIRE(world().house() != nullptr);
+        step();
+    }
+    // What a training hall offers everyone together: the levels of each reply.
+    std::vector<int> trainsAll() {
+        std::vector<int> levels;
+        for (const auto& choice : game->choices()) {
+            if (choice.trainAll) {
+                CHECK(choice.label.find('%') == std::string::npos);
+                levels.push_back(choice.trainLevels);
+            }
+        }
+        return levels;
+    }
+    void train() { game->pick({.train = true}); }
+    // How many of the replies of a hall say `words`.
+    std::ptrdiff_t saying(const std::string& words) {
+        return std::ranges::count_if(game->choices(), [&words](const InGame::Choice& choice) {
+            return choice.label.find(words) != std::string::npos;
+        });
+    }
+    void trainAll(int levels) { game->pick({.trainAll = true, .trainLevels = levels}); }
     // The Arena's Master asked, in the event of the map that speaks for them.
     std::string asksArenaMaster() {
         constexpr std::uint16_t kMaster = 5;
@@ -573,6 +608,90 @@ TEST_CASE("game: hirelings' spells, special items and the Seer's shrines" *
     CHECK_FALSE(indoors.asks(39));
     CHECK(indoors.partyBuff("fly").expires == 0);
     CHECK(indoors.asks(40));
+}
+
+TEST_CASE("game: training takes a week once a visit, and everyone may train together" *
+          doctest::skip(!mm6r::test::hasData())) {
+    const auto dir = *mm6r::test::dataPath();
+    const auto rules = mm6r::rules::loadRuleset(std::filesystem::path(MM6R_RULES_DIR), "mm6");
+    REQUIRE(rules.ok());
+    auto catalog = mm6r::assets::AssetCatalog::open(dir);
+    REQUIRE(catalog.ok());
+    catalog.value().setOwnImages(std::filesystem::path(MM6R_UI_DIR) / "images");
+    const auto maps = mm6r::game::LodMapSource::open(dir);
+    REQUIRE(maps.ok());
+    const auto renderer = mm6r::render::Renderer::createWithoutWindow({640, 480});
+    REQUIRE(renderer.ok());
+    const auto& r = rules.value();
+    auto game = InGame::start(catalog.value(), maps.value(), r, r.newGame, InGame::Opening::Create);
+    REQUIRE(game.ok());
+    game.value()->setInvulnerable(true);
+    InGameCheck::play(*game.value());
+    InGameCheck check{.rules = r, .game = std::move(game).value(), .met = {}};
+    auto& world = check.world();
+    check.ready(1, mm6r::rules::Mastery::Basic); // all of level 10, noon
+    constexpr std::uint32_t kHall = 79;          // of New Sorpigal, to level 15
+    auto& party = world.roster();
+    party.gold = 100000;
+    for (auto& c : party.characters) {
+        c.experience = 78000; // to level 13
+    }
+    party.characters[3].experience = 54999; // not yet to 11
+    check.enters(kHall);
+    CHECK(check.trainsAll() == std::vector<int>{0, 0}); // not all may
+    check.trainAll(0);
+    CHECK(party.characters[0].level == 10);
+    CHECK(party.gold == 100000);
+
+    // One alone: a week and more till nine, once a visit.
+    const auto day = world.clock().day();
+    const auto food = party.food;
+    // Alone only, the others' reply says why not; the later, the sooner done.
+    CHECK(check.saying("7 days 21 hours") == 1);
+    CHECK(check.saying("not everyone can") == 2);
+    check.train();
+    CHECK(party.characters[0].level == 11);
+    CHECK(world.clock().day() == day + 8);
+    CHECK(world.clock().date().hour == 9);
+    CHECK(party.food == food);
+    const auto after = world.clock().day();
+
+    party.characters[0].level = 10;
+    party.characters[3].experience = 66000; // to level 12
+    CHECK(check.trainsAll() == std::vector<int>{1, 2});
+    for (const std::size_t character : {0U, 1U}) {
+        world.select(character);
+        CHECK(check.saying("no more time") == 3); // whoever is to train next
+    }
+    world.select(0);
+    const auto gold = party.gold;
+    // One dead: neither they nor all together.
+    constexpr std::size_t dead = 14;
+    party.characters[2].conditions.at(dead) = 1;
+    CHECK(check.trainsAll() == std::vector<int>{0, 0});
+    CHECK(check.saying("not everyone can") == 2);
+    check.trainAll(0);
+    world.select(2);
+    CHECK(check.saying("no more time") == 0);
+    check.train();
+    CHECK(party.characters[2].level == 10);
+    CHECK(party.gold == gold);
+    party.characters[2].conditions.at(dead) = 0;
+    world.select(0);
+    check.trainAll(2);
+    for (const auto& c : party.characters) {
+        CHECK(c.level == 12);
+    }
+    CHECK(party.gold < gold);
+    CHECK(world.clock().day() == after);
+    CHECK(check.trainsAll() == std::vector<int>{0, 0});
+
+    // Another visit takes its time again.
+    world.leaveHouse();
+    check.step();
+    check.enters(kHall);
+    check.train();
+    CHECK(world.clock().day() == after + 8);
 }
 
 TEST_CASE("game: a fight a visit in the Arena, its gold and award once all are dead" *

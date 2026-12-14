@@ -148,6 +148,49 @@ TEST_CASE("trade: a hall trains with the experience, up to its maximum") {
     CHECK(trainingOffer(rules, c, 10.0, std::nullopt, 0).kind == mm6r::rules::TrainingOffer::Kind::Train);
 }
 
+TEST_CASE("trade: training lasts till nine in the morning a week after the next dawn, read from the exe") {
+    const auto rules = mm6Trade();
+    CHECK(mm6r::rules::trainingMinutes(rules, 10, 0) == ((8 * 24) - 1) * 60);
+    CHECK(mm6r::rules::trainingMinutes(rules, 5, 0) == ((8 * 24) + 4) * 60);
+    CHECK(mm6r::rules::trainingMinutes(rules, 17, 20) == (((8 * 24) - 8) * 60) - 20);
+    CHECK(mm6r::rules::trainingMinutes(rules, 4, 30) == (((7 * 24) + 5) * 60) - 30);
+}
+
+TEST_CASE("trade: everyone trains together by the levels all of them may gain") {
+    const auto rules = mm6Trade();
+    constexpr int kMany = 1000;
+    constexpr std::int64_t kRich = 1'000'000;
+    std::array<mm6r::rules::Character, 4> party{};
+    for (auto& c : party) {
+        c.level = 2;
+        c.experience = 10000; // to level 5
+    }
+    party[1].experience = 6000; // to level 4
+    const std::array<int, 4> discounts{};
+    const auto offered = [&](std::int64_t gold, int most, std::optional<int> hall = 15) {
+        return partyTraining(rules, party, 10.0, hall, discounts, gold, most);
+    };
+    const auto one = offered(kRich, 1);
+    CHECK(one.levels == 1);
+    CHECK(one.cost == 4 * 20);
+    const auto all = offered(kRich, kMany);
+    CHECK(all.levels == 2);
+    CHECK(all.cost == 4 * (20 + 30));
+    CHECK_FALSE(all.lacking.has_value());
+    // No more than the gold pays for, the hall teaches, and everyone may.
+    CHECK(offered(199, kMany).levels == 1);
+    const auto poor = offered(79, 1);
+    CHECK(poor.levels == 0);
+    CHECK(poor.cost == 80);
+    CHECK_FALSE(poor.lacking.has_value());
+    CHECK(offered(kRich, kMany, 3).levels == 1);
+    party[2].experience = 2000;
+    const auto lacking = offered(kRich, 1);
+    CHECK(lacking.levels == 0);
+    CHECK(lacking.lacking == 2);
+    CHECK(lacking.offer.missingExperience == 1000);
+}
+
 TEST_CASE("trade: teachers make a skill Expert from level 4 for its price") {
     const auto rules = mm6Trade();
     CHECK(rules.expertLevel == 4);

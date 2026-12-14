@@ -159,6 +159,9 @@ public:
     // the timers it reached run, each once (like a journey); each day at
     // the hour of the rules of rest without a rest counts (rules::missRest).
     void wait(std::uint64_t minutes);
+    // `minutes` spent in a training hall (read from the exe): not counted as
+    // days without rest, the party slept and no one recovers any more.
+    void spendTraining(std::uint64_t minutes);
 
     // What Rest & Heal does to a character (rules::restHeal with its full
     // points), which a walk to the next map does on the way (read from the

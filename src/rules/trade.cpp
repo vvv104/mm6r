@@ -205,6 +205,20 @@ Result<void> readTraining(const nlohmann::json& root, std::string_view source, T
     }
     out.skillPointsBase = base.value();
     out.skillPointsPerLevels = per.value();
+    const auto time = objectAt(*training.value(), "time", at + "training.");
+    if (!time) {
+        return time.error();
+    }
+    const auto dawn = wholeAt(*time.value(), "dawn", 0, at + "training.time");
+    const auto more = wholeAt(*time.value(), "hoursMore", 0, at + "training.time");
+    if (!dawn) {
+        return dawn.error();
+    }
+    if (!more) {
+        return more.error();
+    }
+    out.trainingDawn = dawn.value();
+    out.trainingHoursMore = more.value();
     const auto maximum = objectAt(*training.value(), "maximumLevels", at + "training.");
     if (!maximum) {
         return maximum.error();
@@ -495,6 +509,53 @@ TrainingOffer trainingOffer(const TradeRules& rules, const Character& character,
 void train(const TradeRules& rules, Character& character) {
     ++character.level;
     character.skillPoints += skillPointsForLevel(rules, character.level);
+}
+
+std::int64_t trainingMinutes(const TradeRules& rules, int hour, int minute) noexcept {
+    constexpr int kHoursPerDay = 24;
+    constexpr std::int64_t kMinutesPerHour = 60;
+    const int tillDawn = rules.trainingDawn - hour + (hour < rules.trainingDawn ? 0 : kHoursPerDay);
+    return ((tillDawn + rules.trainingHoursMore) * kMinutesPerHour) - minute;
+}
+
+PartyTraining partyTraining(const TradeRules& rules, std::span<const Character> characters, double multiplier,
+                            std::optional<int> maximumLevel, std::span<const int> discounts,
+                            std::int64_t gold, int most) {
+    PartyTraining out;
+    // Only what the offers look at changes.
+    std::vector<int> levels;
+    for (const auto& character : characters) {
+        levels.push_back(character.level);
+    }
+    Character at;
+    while (!characters.empty() && out.levels < most) {
+        std::int64_t cost = 0;
+        for (std::size_t i = 0; i < characters.size(); ++i) {
+            at.level = levels[i];
+            at.tier = characters[i].tier;
+            at.experience = characters[i].experience;
+            const auto offer =
+                trainingOffer(rules, at, multiplier, maximumLevel, i < discounts.size() ? discounts[i] : 0);
+            if (offer.kind != TrainingOffer::Kind::Train) {
+                if (out.levels == 0) {
+                    out.lacking = i;
+                    out.offer = offer;
+                }
+                return out;
+            }
+            cost += offer.cost;
+            ++levels[i];
+        }
+        if (out.cost + cost > gold) {
+            if (out.levels == 0) {
+                out.cost = cost;
+            }
+            return out;
+        }
+        out.cost += cost;
+        ++out.levels;
+    }
+    return out;
 }
 
 std::optional<TeacherTopic> teacherTopic(const TradeRules& rules, std::uint32_t event) noexcept {
