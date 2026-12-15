@@ -35,7 +35,8 @@ namespace mm6r::ui {
 // The stone of the glass gem at a character's face, the original's readiness
 // gem (the user's stones; a colour of the gem's `colors` in the layout): the
 // party's alarm `alarmState` (safe, near or close: emerald, topaz, ruby),
-// clear while the character recovers after an action.
-[[nodiscard]] std::string alarmGem(bool recovering, std::string_view alarmState);
+// clear while the character recovers after an action or cannot act at all
+// (the user's rule).
+[[nodiscard]] std::string alarmGem(bool ready, std::string_view alarmState);
 
 } // namespace mm6r::ui

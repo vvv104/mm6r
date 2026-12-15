@@ -1021,6 +1021,20 @@ void expireBuffs(const CharacterRules& rules, std::span<Character> party, Buffs&
             buff = {};
         }
     }
+    // Those their caster holds up (Fly, Water Walk) end with the caster out
+    // of action, unless given free.
+    for (const auto& [name, minutes] : rules.buffs.drainMinutes) {
+        const auto slot = rules.buffs.slot(name, true);
+        if (!slot || *slot >= partyBuffs.size()) {
+            continue;
+        }
+        auto& buff = partyBuffs.at(*slot);
+        const auto caster = static_cast<std::size_t>(buff.caster - 1);
+        if (buff.active() && !buff.free && buff.caster > 0 && caster < party.size() &&
+            !canAct(party[caster], rules)) {
+            buff = {};
+        }
+    }
 }
 
 } // namespace mm6r::rules

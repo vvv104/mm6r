@@ -42,6 +42,13 @@ Result<SpawnRules> parseSpawnRules(std::string_view json, std::string_view sourc
             "fixedFrom, letters, variants, the rings, angleUnits, floorReach and most are required", where);
     }
     out.letters = letters->get<std::string>();
+    if (const auto kinds = entry->find("itemKinds"); kinds != entry->end()) {
+        if (!kinds->is_array() || kinds->size() != 2 || !(*kinds)[0].is_number_unsigned() ||
+            !(*kinds)[1].is_number_unsigned()) {
+            return makeError("the first and the last kind of item are required", where + ".itemKinds");
+        }
+        out.itemKinds = {(*kinds)[0].get<int>(), (*kinds)[1].get<int>()};
+    }
     for (const auto& row : *variants) {
         if (!row.is_array() || row.size() != 2 || !row[0].is_number_unsigned() ||
             !row[1].is_number_unsigned()) {

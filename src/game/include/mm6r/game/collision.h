@@ -67,6 +67,14 @@ public:
 
     // Whether nothing of the faces stands between `from` and `to`.
     [[nodiscard]] bool clear(Vec3 from, Vec3 to) const;
+    // Where an eye at `eye` looks from so as to be `away` from the faces it
+    // is before (a leaning wall over it), and how far from them that is, at
+    // most `away`: between two it stays nearer.
+    struct Eye {
+        Vec3 position{0.0f};
+        float room = 0.0f;
+    };
+    [[nodiscard]] Eye eyeOff(Vec3 eye, float away) const;
     // The lowest ceiling over (x, y) no lower than `bottom`; nullopt if none.
     [[nodiscard]] std::optional<float> ceilingAbove(Vec3 point, float bottom) const;
 

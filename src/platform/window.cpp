@@ -213,8 +213,12 @@ Key translateKey(SDL_Keycode key) {
         return Key::O;
     case SDLK_T:
         return Key::T;
+    case SDLK_F5:
+        return Key::F5;
     case SDLK_F6:
         return Key::F6;
+    case SDLK_F9:
+        return Key::F9;
     case SDLK_F11:
         return Key::F11;
     default:
@@ -303,7 +307,7 @@ std::optional<Event> translate(const SDL_Event& event) {
 } // namespace
 
 // The names of the keys in ui/controls.json.
-constexpr std::array<std::pair<std::string_view, Key>, 57> kNames = {{
+constexpr std::array<std::pair<std::string_view, Key>, 59> kNames = {{
     {"A", Key::A},
     {"C", Key::C},
     {"D", Key::D},
@@ -328,7 +332,9 @@ constexpr std::array<std::pair<std::string_view, Key>, 57> kNames = {{
     {"CapsLock", Key::CapsLock},
     {"Up", Key::Up},
     {"Down", Key::Down},
+    {"F5", Key::F5},
     {"F6", Key::F6},
+    {"F9", Key::F9},
     {"F11", Key::F11},
     {"J", Key::J},
     {"M", Key::M},

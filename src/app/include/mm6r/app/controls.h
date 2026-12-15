@@ -94,6 +94,8 @@ struct ControlKeys {
     Binding rest = Binding::ofKey(platform::Key::R);         // wait a day (until the rest window)
     Binding fullscreen = Binding::ofKey(platform::Key::F11); // full screen and back
     Binding spot = Binding::ofKey(platform::Key::F6);        // note where the party is (checks)
+    Binding quickSave = Binding::ofKey(platform::Key::F5);   // save into the last save made
+    Binding quickLoad = Binding::ofKey(platform::Key::F9);   // load the last save made
     Binding takeAll = Binding::ofKey(platform::Key::Space);  // an open chest: take all and close it
     Binding takeGold = Binding::ofKey(platform::Key::G);     // an open chest: take its gold and close it
     // The minimap nearer and farther (the exe's + or = and -).

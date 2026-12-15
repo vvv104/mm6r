@@ -36,6 +36,8 @@
   "passTurn": "X",
   "fullscreen": "F11",
   "spot": "F6",
+  "quickSave": "F5",
+  "quickLoad": "F9",
   "takeAll": "Space",
   "takeGold": "G",
   "zoomIn": ["Equals", "KeypadPlus"],

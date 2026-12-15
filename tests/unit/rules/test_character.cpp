@@ -344,6 +344,31 @@ TEST_CASE("putBuff keeps the one that lasts longer; expireBuffs ends them past t
     CHECK(party[1].conditions.at(weak) == 0);
 }
 
+TEST_CASE("expireBuffs ends what its caster holds up once they cannot act, unless it is free") {
+    const auto rules = mm6Rules();
+    const auto fly = rules.buffs.slot("fly", true).value();
+    const auto waterWalk = rules.buffs.slot("waterWalk", true).value();
+    const auto eye = rules.buffs.slot("wizardEye", true).value();
+    const mm6r::rules::Buff cast{.expires = 5000, .mastery = 2, .caster = 2};
+    for (const std::size_t condition : rules.conditionsUnable) {
+        CAPTURE(condition);
+        std::array<Character, 4> party{};
+        mm6r::rules::Buffs buffs{};
+        buffs.at(fly) = cast;
+        buffs.at(waterWalk) = cast;
+        buffs.at(eye) = cast;
+        party[0].conditions.at(condition) = 1; // another than the caster
+        mm6r::rules::expireBuffs(rules, party, buffs, 1000);
+        CHECK(buffs.at(fly).active());
+        party[1].conditions.at(condition) = 1;
+        buffs.at(waterWalk).free = true;
+        mm6r::rules::expireBuffs(rules, party, buffs, 1000);
+        CHECK_FALSE(buffs.at(fly).active());
+        CHECK(buffs.at(waterWalk).active());
+        CHECK(buffs.at(eye).active()); // goes on by itself
+    }
+}
+
 TEST_CASE("collectEffects: a weapon for one or two hands gets a die with the other hand free") {
     const auto rules = mm6Rules();
     const auto items = testItems();

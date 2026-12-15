@@ -477,10 +477,11 @@ void InGame::placeParty(Vec3 position, float yaw) {
 core::Result<std::unique_ptr<InGame>> InGame::start(const assets::AssetCatalog& catalog,
                                                     const game::MapSource& maps, const rules::Ruleset& rules,
                                                     const rules::NewGame& newGame, Opening opening,
-                                                    const Saved& saved) {
+                                                    const Saved& saved, std::uint32_t seed) {
     const auto& travel = rules.travel;
     const auto& creation = rules.creation;
     std::unique_ptr<InGame> game(new InGame(catalog, maps, rules.movement, travel, rules.clock));
+    game->m_world.seed(seed);
     game->m_journeys = rules.journeys;
     game->m_characterRules = rules.characters;
     game->m_trade = rules.trade;
@@ -847,6 +848,11 @@ core::Result<void> InGame::loadStart(float seconds) {
 }
 
 void InGame::beginMapChange() {
+    // The autosave's picture: the map left as the bar is drawn over it. The
+    // frame before may have been the screen of a way in, with no world.
+    if (!m_waitingSaves.empty()) {
+        render::Renderer::captureScene();
+    }
     m_viewLoad = viewLoad();
     m_mapWeight = std::max<std::uint64_t>(1, m_catalog->mapBytes(m_world.mapFile()));
     if (m_loadingLayout) {
@@ -1110,7 +1116,7 @@ void InGame::drawParty(IVec2 viewport) {
     }
     // The party's alarm in the gem at the top right of each face (read from
     // the exe; the user's stones): green, yellow or red, clear for a
-    // character recovering (ui::alarmGem).
+    // character recovering or out of action (ui::alarmGem).
     std::string_view alarm = "safe";
     switch (m_world.alarm(m_combat)) {
     case game::World::Alarm::Safe:
@@ -1124,7 +1130,7 @@ void InGame::drawParty(IVec2 viewport) {
     }
     for (std::size_t i = 0; i < m_world.roster().characters.size(); ++i) {
         (*hud)[std::format("party.{}.gem", i)] =
-            ui::alarmGem(m_world.roster().characters[i].recovery > 0, alarm);
+            ui::alarmGem(rules::ready(m_world.roster().characters[i], m_characterRules), alarm);
     }
     // The faces as their expressions show them (read from the exe).
     for (std::size_t i = 0; i < m_world.roster().characters.size(); ++i) {
@@ -3190,6 +3196,37 @@ void InGame::openSave() {
     m_loadOpen = true;
 }
 
+void InGame::quickSave() {
+    if (!m_loadWindow) {
+        return;
+    }
+    finishSaves();
+    const auto places = listPlaces(m_saves, m_saveRules.slots, {});
+    const auto last = lastSaved(places);
+    if (!last) {
+        openSave(); // the first is made where the player says
+        return;
+    }
+    if (m_characterWindow) {
+        m_message = m_characterWindow->strings().get("ui.saved");
+        m_messageSeconds = kMessageSeconds;
+    }
+    saveAs(places[*last].file, places[*last].name);
+}
+
+void InGame::quickLoad() {
+    if (!m_loadWindow) {
+        return;
+    }
+    finishSaves();
+    const auto places = listPlaces(m_saves, m_saveRules.slots, {});
+    if (const auto last = lastSaved(places)) {
+        m_loadAsked = places[*last].file;
+    } else {
+        openLoad(/*overTitle=*/false);
+    }
+}
+
 void InGame::setSaves(std::filesystem::path dir, bool autosaves) {
     m_saves = std::move(dir);
     m_autosaves = autosaves;
@@ -3310,14 +3347,18 @@ bool InGame::handleLoad(const platform::Event& event) {
 
 void InGame::saveTo() {
     m_loadOpen = false;
+    if (const auto* slot = m_loadWindow->selected()) {
+        saveAs(slot->file, m_loadWindow->name());
+    }
+}
+
+void InGame::saveAs(const std::filesystem::path& file, const std::string& name) {
     if (m_world.mapFile() == m_saveRules.never) {
         m_message = std::string(m_maps->text().at(static_cast<std::size_t>(m_saveRules.neverText)));
         m_messageSeconds = kMessageSeconds;
         return;
     }
-    if (const auto* slot = m_loadWindow->selected()) {
-        saveGame(slot->file, m_loadWindow->name(), SavePicture::World);
-    }
+    saveGame(file, name, SavePicture::World);
 }
 
 void InGame::stepLoad(float seconds) {
@@ -4283,6 +4324,18 @@ core::Result<void> InGame::showMap() {
 
 core::Result<void> InGame::adoptView(std::unique_ptr<render::MapView> view) {
     m_view = std::move(view);
+    // The faces its doors move, as they are now: their textures as a door
+    // moved them, not as with every door closed (the map's own, with which
+    // those by an open one would stretch).
+    if (const auto* doors = m_world.doors(); doors != nullptr) {
+        std::vector<std::size_t> faces;
+        std::vector<assets::TextureShift> shifts;
+        for (const auto& moved : doors->textureShifts()) {
+            faces.push_back(moved.face);
+            shifts.push_back({.face = moved.face, .shift = moved.shift});
+        }
+        m_view->moveFaces(doors->vertices(), faces, shifts);
+    }
     showGround();
     // What the map's events did to its decorations as it loaded.
     m_view->retypeDecorations(m_world.decorationKinds());
@@ -5359,6 +5412,33 @@ void InGame::mendWith(int spell, rules::SpellPower power, std::span<const std::s
                         static_cast<std::int64_t>(game::GameClock::kTicksPerMinute), random)) {
             rules::hastenRecovery(m_casting, spell, power, target, rules::recoveryRate(m_harm, target));
         }
+    }
+}
+
+void InGame::letGoUnable() {
+    // One out of action does not stay the one selected (read from the exe:
+    // looked at every frame), but in a house, where they may be healed.
+    const auto& characters = m_world.roster().characters;
+    const auto selected = m_world.selected();
+    if (m_world.noneSelected() || m_world.turnBased() || m_world.house() != nullptr || m_world.paused() ||
+        selected >= characters.size() || rules::canAct(characters[selected], m_characterRules)) {
+        return;
+    }
+    selectNext();
+}
+
+void InGame::leftHouse() {
+    // The one chosen inside who cannot act gives way to the next who is
+    // ready, going round from them (the user's rule).
+    const auto& characters = m_world.roster().characters;
+    const auto selected = m_world.selected();
+    if (m_world.turnBased() || selected >= characters.size() ||
+        rules::canAct(characters[selected], m_characterRules)) {
+        return;
+    }
+    if (const auto next = rules::nextReady(characters, m_characterRules, selected)) {
+        m_world.select(*next);
+        m_character = *next;
     }
 }
 
@@ -8206,6 +8286,15 @@ bool InGame::handleEvent(const platform::Event& event) {
         openRest();
         return true;
     }
+    // The last save made anew, or loaded (the user's keys; the exe has none).
+    if (m_controls.keys().quickSave.pressedBy(event)) {
+        quickSave();
+        return true;
+    }
+    if (m_controls.keys().quickLoad.pressedBy(event)) {
+        quickLoad();
+        return true;
+    }
     // The turn-based mode: on, and off on the party's turn; the turn let go
     // (read from the exe; the user's X for its B, the spellbook's here).
     if (m_world.house() == nullptr && m_world.openedChest() == nullptr) {
@@ -8221,12 +8310,15 @@ bool InGame::handleEvent(const platform::Event& event) {
         }
     }
     // Tab selects the next character who is ready to act (can act and is
-    // not recovering; from the first with none selected), out in the world,
-    // in a house (who buys) and at a chest (who takes).
+    // not recovering; from the first with none selected), out in the world
+    // and at a chest (who takes); in a house every one in turn, whatever
+    // their state: a temple heals those who cannot act (the user's rule).
     if (m_controls.keys().nextCharacter.pressedBy(event)) {
         const auto& characters = m_world.roster().characters;
         const auto from = m_world.noneSelected() ? characters.size() - 1 : m_world.selected();
-        if (const auto next = rules::nextReady(characters, m_characterRules, from)) {
+        const auto next = m_world.house() != nullptr ? std::optional((from + 1) % characters.size())
+                                                     : rules::nextReady(characters, m_characterRules, from);
+        if (next) {
             m_world.select(*next);
             m_character = *next; // the ring and the window follow, as a click on the face
         }
@@ -8651,6 +8743,9 @@ core::Result<void> InGame::update(float seconds) {
     }
     // In a house the party stands where it entered: no acting, no walking.
     const bool inside = m_world.house() != nullptr;
+    if (std::exchange(m_wasInside, inside) && !inside) {
+        leftHouse();
+    }
     // Time stands still in houses but training halls and while a window is
     // open (08).
     m_world.setPaused(game::World::Pause::House, inside && m_world.house()->type != kTrainingHall);
@@ -8854,6 +8949,7 @@ core::Result<void> InGame::update(float seconds) {
                                 [this](const auto& one) { return rules::ready(one, m_characterRules); })) {
             selectNext();
         }
+        letGoUnable();
         // A fall from high enough hurts everyone: a part of their full HP
         // for each 256 units, a harm no resistance takes (read from the exe).
         // Feather Fall on the party: no fall hurts (read from the exe).
@@ -9174,6 +9270,17 @@ void InGame::placeCamera() {
             std::chrono::steady_clock::now() - m_swayClock;
         m_camera.position.z += rules::flySway(m_movement, since.count());
     }
+    // Under a wall leaning over the party its eyes come up to the very
+    // stone, and the view would look through it: they keep a little off, and
+    // what is nearest is drawn from nearer the less room there is (the
+    // corners of the view are up to kCorner times as far as its middle).
+    constexpr float kOff = 12.0f;
+    constexpr float kCorner = 1.75f;
+    constexpr float kLeast = 1.0f;
+    const float whole = render::Camera().nearPlane;
+    m_camera.position = m_world.collider().eyeOff(m_camera.position, kOff).position;
+    const float room = m_world.collider().eyeOff(m_camera.position, whole * kCorner).room;
+    m_camera.nearPlane = std::clamp(room / kCorner, kLeast, whole);
     // A quake shakes the view each way by up to its shake (read from the
     // exe), the party's way kept.
     constexpr float kRadiansPerUnit = 2.0f * std::numbers::pi_v<float> / 2048.0f;

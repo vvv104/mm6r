@@ -1017,6 +1017,9 @@ Result<void> World::load(std::string_view file, std::optional<Placement> placeme
     const bool fresh = !m_mapVariables.contains(m_file);
     variablesHere();
     fillDecorations(fresh);
+    if (fresh) {
+        spawnItems();
+    }
     makeStreetPeople();
     takeChests(chests);
     // Arriving on such a face does not run its event; stepping onto it does.
@@ -1690,6 +1693,7 @@ void World::actMonsters(const rules::Movement& movement, float seconds) {
     const auto ticks = monsterTicksOf(seconds);
     m_acts.resize(here->size());
     m_stepHeight = movement.stepHeight;
+    m_eyeHeight = movement.eyeHeight;
     if (m_actRules.ways) {
         searchWays(m_actRules.ways->atOnce);
     }
@@ -1805,10 +1809,8 @@ void World::actMonsters(const rules::Movement& movement, float seconds) {
             const bool ranged = attack == Attack::Spell
                                     ? !kind->spell.empty()
                                     : missileOf(attack, *kind, monster.kind, m_actRules.missiles).has_value();
-            const Foe foe{.offset = Vec2(party.x - at.x, party.y - at.y),
-                          .distance = distance,
-                          .seen = m_collider.clear(at + Vec3(0.0f, 0.0f, kEyeLift),
-                                                   party + Vec3(0.0f, 0.0f, kEyeLift))};
+            const Foe foe{
+                .offset = Vec2(party.x - at.x, party.y - at.y), .distance = distance, .seen = sees(i)};
             const Fighter fighter{.speed = speed,
                                   .recovery = kind->recovery * (slow ? 2 : 1),
                                   .ranged = ranged,
@@ -1816,9 +1818,11 @@ void World::actMonsters(const rules::Movement& movement, float seconds) {
                                       m_poseLength(monster.kind, ranged ? data::MonsterPose::RangedAttack
                                                                         : data::MonsterPose::MeleeAttack),
                                   .leftward = (i % 2) != 0};
-            // It does not see the party: round what is between (the user's
+            // It does not see the party, or something low stands before one
+            // that must come to it: round what is between (the user's
             // design); while no way is known, as the exe.
-            if (m_actRules.ways && !foe.seen && speed > 0.0f) {
+            if (m_actRules.ways && speed > 0.0f &&
+                (!foe.seen || (!ranged && distance >= m_actRules.meleeReach && !wayOpen(i)))) {
                 if (const auto to = wayOn(i, party, /*home=*/false, /*now=*/false)) {
                     act.state = MonsterState::Pursuing;
                     walkTo(i, *to, speed, m_actRules.chaseFar);
@@ -3463,6 +3467,90 @@ void World::spawnMonsters(const data::MapStats::Map& row) {
         spawnAt(rules::spawnNames(spawn.rules, row, point.index, random),
                 Vec3(static_cast<float>(point.position[0]), static_cast<float>(point.position[1]),
                      static_cast<float>(point.position[2])));
+    }
+}
+
+void World::spawnItems() {
+    if (!m_spawn || !m_chestRules || m_spawn->rules.itemKinds[0] > m_spawn->rules.itemKinds[1]) {
+        return;
+    }
+    const auto* map = indoor();
+    const auto* land = outdoor();
+    const auto& points = map != nullptr ? map->geometry.spawns : land->geometry.spawns;
+    const auto& bonuses = m_maps->itemBonuses();
+    const rules::Random random = [this](std::size_t count) { return roll(count); };
+    const int mapLevel = m_treasureLevels ? m_treasureLevels(m_file).value_or(0) : 0;
+    const auto [firstKind, lastKind] = m_spawn->rules.itemKinds;
+    // Read from the exe (0x455ed0): a roll of a hundred as for a chest's
+    // slot, and a level of the point's index and the map's treasure level,
+    // which only tells whether an artifact none of the party carries lies
+    // there; gold and items are of the index itself, an item of any of the
+    // kinds as likely.
+    const auto made = [&](int index) -> std::optional<rules::CharacterItem> {
+        const auto percent = random(100);
+        if (std::cmp_greater(rules::levelOf(*m_chestRules, index, mapLevel, random), data::kTreasureLevels)) {
+            std::vector<std::int32_t> carried;
+            for (const auto& member : m_party.characters) {
+                for (const auto& held : member.items) {
+                    carried.push_back(held.number);
+                }
+            }
+            return rules::unheldArtifact(m_artifacts, carried, random);
+        }
+        switch (rules::findOf(*m_chestRules, percent)) {
+        case rules::Find::Nothing:
+            break;
+        case rules::Find::Gold:
+            return rules::goldOf(m_treasureGold, index, random);
+        case rules::Find::Item: {
+            const auto kind = m_itemKinds.find(
+                firstKind + static_cast<int>(random(static_cast<std::size_t>(lastKind - firstKind) + 1)));
+            if (kind == m_itemKinds.end()) {
+                break;
+            }
+            auto item = rules::generateItem(
+                {.items = &m_maps->items(),
+                 .standard = &bonuses.standard,
+                 .special = &bonuses.special,
+                 .random = &bonuses.random},
+                index, random, [&kind](const data::Item& one) { return kind->second.accepts(one); });
+            if (item) {
+                rules::chargeWand(*m_chestRules, *item, random);
+            }
+            return item;
+        }
+        }
+        return std::nullopt;
+    };
+    for (const auto& point : points) {
+        // Points of items: kind 2 indoors (any but the monsters' 3), 0 outdoors.
+        constexpr std::uint16_t kIndoorMonsters = 3;
+        if (map != nullptr ? point.kind == kIndoorMonsters : point.kind != 0) {
+            continue;
+        }
+        const auto item = made(point.index);
+        const auto* known = item ? m_maps->items().find(item->number) : nullptr;
+        if (known == nullptr || m_maps->objects().byId(known->sprite) == nullptr) {
+            continue;
+        }
+        Vec3 at(static_cast<float>(point.position[0]), static_cast<float>(point.position[1]),
+                static_cast<float>(point.position[2]));
+        // One under the ground lies on it, as the monsters of such points stand.
+        if (land != nullptr) {
+            const float ground = terrainHeight(land->geometry, at);
+            if (at.z < ground) {
+                at.z = std::max(
+                    ground, m_collider.floorUnder(at, std::numeric_limits<float>::max()).value_or(ground));
+            }
+        }
+        const auto sector = map != nullptr && m_spawn->sectorOf ? m_spawn->sectorOf(at) : std::nullopt;
+        m_ground.push_back({.position = at,
+                            .item = *item,
+                            .kind = known->sprite,
+                            .sector = sector.value_or(0),
+                            .velocity = Vec3(0.0f),
+                            .moving = true}); // down to the floor
+        ++m_groundChanges;
     }
 }
 
@@ -6647,7 +6735,7 @@ void World::moveInTurn(std::size_t index) {
         stray(index);
     }
     const bool held = act.state == MonsterState::Pursuing && heldUp(index, foe.distance, speed);
-    if (act.state == MonsterState::Pursuing && (held || !sees(index))) {
+    if (act.state == MonsterState::Pursuing && (held || !sees(index) || !wayOpen(index))) {
         if (const auto to = wayOn(index, m_body.placement.position, /*home=*/false, /*now=*/true)) {
             walkTo(index, *to, speed, act.length);
         }
@@ -6657,9 +6745,24 @@ void World::moveInTurn(std::size_t index) {
     }
 }
 
-bool World::sees(std::size_t index) const {
+bool World::wayOpen(std::size_t index) const {
     const Vec3 lift(0.0f, 0.0f, kEyeLift);
     return m_collider.clear(placeOf(monsters()[index]) + lift, m_body.placement.position + lift);
+}
+
+bool World::sees(std::size_t index) const {
+    constexpr float kAside = 32.0f;
+    constexpr float kEyes = 0.75f; // of its height
+    const auto& monster = monsters()[index];
+    const Vec3 from = placeOf(monster) + Vec3(0.0f, 0.0f, kEyes * static_cast<float>(monster.height));
+    const Vec3 to = m_body.placement.position + Vec3(0.0f, 0.0f, m_eyeHeight);
+    const Vec2 way = Vec2(to) - Vec2(from);
+    const float length = glm::length(way);
+    if (length <= 0.0f) {
+        return m_collider.clear(from, to);
+    }
+    const Vec3 aside = Vec3(-way.y, way.x, 0.0f) * (kAside / length);
+    return m_collider.clear(from + aside, to + aside) || m_collider.clear(from - aside, to - aside);
 }
 
 bool World::astray(std::size_t index, const data::MonsterKind& kind) {

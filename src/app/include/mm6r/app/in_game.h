@@ -101,9 +101,12 @@ public:
         std::optional<game::Placement> at;
     };
 
+    // `seed`: of the chance of the world (World::seed), before its first map
+    // is made; a game of the same seed goes the same way.
     static core::Result<std::unique_ptr<InGame>>
     start(const assets::AssetCatalog& catalog, const game::MapSource& maps, const rules::Ruleset& rules,
-          const rules::NewGame& newGame, Opening opening, const Saved& saved = {nullptr, std::nullopt});
+          const rules::NewGame& newGame, Opening opening, const Saved& saved = {nullptr, std::nullopt},
+          std::uint32_t seed = std::mt19937::default_seed);
 
     // What `rules` say of all the parts below; the sounds apart (setSounds).
     void setRules(const rules::Ruleset& rules);
@@ -676,6 +679,11 @@ private:
     void openLoad(bool overTitle);
     void openSave();
     void saveTo(); // the slot picked in the Save window
+    void saveAs(const std::filesystem::path& file, const std::string& name);
+    // The last save made anew without asking, or loaded; with none yet, the
+    // window to save or load.
+    void quickSave();
+    void quickLoad();
     // Saves the game as it is now to `file`; its picture is the world as last
     // drawn, read back a frame or two later (stepSaves), or black.
     enum class SavePicture : std::uint8_t { World, Black };
@@ -801,6 +809,7 @@ private:
     std::string m_characterPage = "stats"; // the page it was left at, out of shops                       // C
                                            // opens it, Escape closes it
     std::size_t m_character = 0;           // the character it shows
+    bool m_wasInside = false;              // in a house at the last update
     std::vector<bool> m_acted;             // who acted this round (rules::nextToAct)
 
     std::unique_ptr<TitleScreens> m_title; // the screens before the game, until one is left
@@ -1268,6 +1277,10 @@ private:
     [[nodiscard]] std::map<std::size_t, game::World::Extent> drawn(assets::SpritePlacement::Kind kind) const;
     // Selects who acts next (rules::nextToAct), none when none is ready.
     void selectNext();
+    // Another selected in place of one out of action: out in the world, and
+    // on leaving a house.
+    void letGoUnable();
+    void leftHouse();
     // The character whose turn it is lets it go, at its recovery after a
     // blow (read from the exe, FUN_00406840).
     void passTurn();

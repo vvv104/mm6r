@@ -370,13 +370,13 @@ struct InGameCheck {
         (void)game->useHeld(kCaster);
         return !world().held().has_value();
     }
-    // Another map taken up to its first frame.
+    // Another map taken up to its first frame, the film of the way skipped.
     void arrives() {
-        step();
-        for (int i = 0; i < 2000 && game->changingMap(); ++i) {
+        for (int i = 0; i < 2000 && (i == 0 || world().mapLoads() != game->m_shownLoads); ++i) {
+            game->m_movie.reset();
             step();
         }
-        REQUIRE_FALSE(game->changingMap());
+        REQUIRE(world().mapLoads() == game->m_shownLoads);
     }
     // Monster `index` of the map dead, and its body searched and gone.
     void leavesDead(std::size_t index, bool gone) {
@@ -401,6 +401,45 @@ struct InGameCheck {
             }
         }
         return out;
+    }
+    // The corners of the faces the doors move, as drawn: x, y, z, u, v.
+    std::vector<float> doorCorners() {
+        std::vector<float> out;
+        const auto& mesh = game->m_view->mesh();
+        for (const auto& moved : world().doors()->textureShifts()) {
+            const auto& face = mesh.faces.at(moved.face);
+            if (face.batch == assets::FaceVertices::kNotDrawn) {
+                continue;
+            }
+            for (std::size_t i = face.first; i < std::size_t{face.first} + face.count; ++i) {
+                const auto& v = mesh.batches.at(face.batch).vertices.at(i);
+                out.insert(out.end(), {v.x, v.y, v.z, v.u, v.v});
+            }
+        }
+        return out;
+    }
+    // The doors opened by the events of the map that do no more than that.
+    void opensDoors() {
+        const auto script = game->m_maps->script(world().mapFile().substr(0, world().mapFile().find('.')));
+        REQUIRE(script.ok());
+        for (std::uint16_t event = 1; event < 2000; ++event) {
+            const auto& steps = script.value().events.event(event);
+            if (!steps.empty() && std::ranges::all_of(steps, [](const auto& step) {
+                    const auto op = static_cast<data::EvtOp>(step.op);
+                    return op == data::EvtOp::SetDoorState || op == data::EvtOp::Exit ||
+                           op == data::EvtOp::Hint;
+                })) {
+                world().runEvent(event);
+            }
+        }
+    }
+    // A key pressed, and the frame after it.
+    void presses(platform::Key key) {
+        platform::Event event;
+        event.type = platform::Event::Type::KeyDown;
+        event.key = key;
+        (void)game->handleEvent(event);
+        step();
     }
     // Into a house, by the event of the map that enters it.
     void enters(std::uint32_t house) {
@@ -686,6 +725,94 @@ TEST_CASE("game: the monsters gone from a map are not shown for a moment as the 
     REQUIRE(shown.contains(2));
     check.step();
     CHECK(check.shownMonsters().at(2) == shown.at(2)); // the dead lay from the first, too
+}
+
+TEST_CASE("game: the textures by opened doors are the same as the party comes back" *
+          doctest::skip(!mm6r::test::hasData())) {
+    const auto dir = *mm6r::test::dataPath();
+    const auto rules = mm6r::rules::loadRuleset(std::filesystem::path(MM6R_RULES_DIR), "mm6");
+    REQUIRE(rules.ok());
+    auto catalog = mm6r::assets::AssetCatalog::open(dir);
+    REQUIRE(catalog.ok());
+    catalog.value().setOwnImages(std::filesystem::path(MM6R_UI_DIR) / "images");
+    const auto maps = mm6r::game::LodMapSource::open(dir);
+    REQUIRE(maps.ok());
+    const auto renderer = mm6r::render::Renderer::createWithoutWindow({640, 480});
+    REQUIRE(renderer.ok());
+    const auto& r = rules.value();
+    auto game = InGame::start(catalog.value(), maps.value(), r, r.newGame, InGame::Opening::Create);
+    REQUIRE(game.ok());
+    game.value()->setInvulnerable(true);
+    InGameCheck::play(*game.value());
+    InGameCheck check{.rules = r, .game = std::move(game).value(), .met = {}};
+    auto& world = check.world();
+    check.step();
+    REQUIRE(world.travel("d02.blv", 0, std::nullopt).ok());
+    check.arrives();
+    const auto place = world.party();
+    check.opensDoors();
+    for (int i = 0; i < 600 && world.doors()->moving(); ++i) {
+        check.step();
+    }
+    REQUIRE_FALSE(world.doors()->moving());
+    const auto opened = check.doorCorners();
+    REQUIRE(opened.size() > 100);
+    for (int visit = 0; visit < 2; ++visit) {
+        REQUIRE(world.travel("d01.blv", 0, std::nullopt).ok());
+        check.arrives();
+        REQUIRE(world.travel("d02.blv", 0, place).ok());
+        check.arrives();
+        const auto back = check.doorCorners();
+        REQUIRE(back.size() == opened.size());
+        std::size_t other = 0;
+        for (std::size_t i = 0; i < back.size(); ++i) {
+            other += std::abs(back[i] - opened[i]) > 0.01f ? 1 : 0;
+        }
+        CHECK(other == 0);
+    }
+}
+
+TEST_CASE("game: one out of action gives the choice up, and may be chosen in a house" *
+          doctest::skip(!mm6r::test::hasData())) {
+    const auto dir = *mm6r::test::dataPath();
+    const auto rules = mm6r::rules::loadRuleset(std::filesystem::path(MM6R_RULES_DIR), "mm6");
+    REQUIRE(rules.ok());
+    auto catalog = mm6r::assets::AssetCatalog::open(dir);
+    REQUIRE(catalog.ok());
+    catalog.value().setOwnImages(std::filesystem::path(MM6R_UI_DIR) / "images");
+    const auto maps = mm6r::game::LodMapSource::open(dir);
+    REQUIRE(maps.ok());
+    const auto renderer = mm6r::render::Renderer::createWithoutWindow({640, 480});
+    REQUIRE(renderer.ok());
+    const auto& r = rules.value();
+    auto game = InGame::start(catalog.value(), maps.value(), r, r.newGame, InGame::Opening::Create);
+    REQUIRE(game.ok());
+    game.value()->setInvulnerable(true);
+    InGameCheck::play(*game.value());
+    InGameCheck check{.rules = r, .game = std::move(game).value(), .met = {}};
+    auto& world = check.world();
+    using mm6r::platform::Key;
+    for (const std::size_t condition : r.characters.conditionsUnable) {
+        CAPTURE(condition);
+        check.ready(1, mm6r::rules::Mastery::Basic);
+        world.select(1);
+        check.who(1).conditions.at(condition) = static_cast<std::int64_t>(world.clock().ticks());
+        check.step();
+        CHECK(world.selected() != 1);
+        CHECK_FALSE(world.noneSelected());
+        world.select(0);
+        check.presses(Key::Tab);
+        CHECK(world.selected() == 2); // passed over
+    }
+    check.ready(1, mm6r::rules::Mastery::Basic);
+    check.enters(79);
+    check.who(1).conditions.at(r.harm.dead) = 1;
+    world.select(0);
+    check.presses(Key::Tab);
+    CHECK(world.selected() == 1); // to be healed
+    world.leaveHouse();
+    check.step();
+    CHECK(world.selected() == 2); // the next going round
 }
 
 TEST_CASE("game: training takes a week once a visit, and everyone may train together" *

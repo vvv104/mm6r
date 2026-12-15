@@ -1,9 +1,11 @@
 #include "mm6r/game/picking.h"
 
 #include <doctest/doctest.h>
+#include <glm/geometric.hpp>
 
 #include <array>
 #include <ostream>
+#include <vector>
 
 using mm6r::Vec3;
 using mm6r::game::closestOnCylinder;
@@ -33,6 +35,24 @@ TEST_CASE("rayCylinder finds where a ray meets an upright cylinder") {
     CHECK_FALSE(rayCylinder(base, 50, 100, {200, 0, 150}, {-1, 0, 0}, 1000).has_value());        // over it
     CHECK_FALSE(rayCylinder(base, 50, 100, {200, 80, 50}, {-1, 0, 0}, 1000).has_value());        // beside it
     CHECK_FALSE(rayCylinder(base, 50, 100, {200, 0, 50}, {-1, 0, 0}, 100).has_value());          // too far
+}
+
+TEST_CASE("rayPolygon and closestOnPolygon know a wall whose outline goes along an edge and back") {
+    // As a wall of the Abandoned Temple: its lower right corner runs down
+    // below it and up again; its left edge is in pieces.
+    const std::vector<Vec3> wall{{0, 0, 480},  {0, 0, 64},  {0, 0, 48},   {0, 0, 32},   {0, 400, 32},
+                                 {0, 400, 16}, {0, 400, 0}, {0, 400, 16}, {0, 400, 32}, {0, 400, 480}};
+    const Vec3 normal(1, 0, 0);
+    CHECK(rayPolygon(wall, normal, {300, 200, 100}, {-1, 0, 0}, 1000) == doctest::Approx(300.0f));
+    CHECK_FALSE(rayPolygon(wall, normal, {300, 200, 20}, {-1, 0, 0}, 1000).has_value());  // under it
+    CHECK_FALSE(rayPolygon(wall, normal, {300, 500, 100}, {-1, 0, 0}, 1000).has_value()); // beside it
+    CHECK(glm::length(closestOnPolygon(wall, normal, {50, 200, 100}) - Vec3(0, 200, 100)) < 0.01f);
+    // One that is not convex: a corner cut out.
+    const std::vector<Vec3> bent{{0, 0, 0},     {0, 200, 0},   {0, 200, 100},
+                                 {0, 100, 100}, {0, 100, 200}, {0, 0, 200}};
+    CHECK(rayPolygon(bent, normal, {300, 150, 50}, {-1, 0, 0}, 1000) == doctest::Approx(300.0f));
+    CHECK(rayPolygon(bent, normal, {300, 50, 150}, {-1, 0, 0}, 1000) == doctest::Approx(300.0f));
+    CHECK_FALSE(rayPolygon(bent, normal, {300, 150, 150}, {-1, 0, 0}, 1000).has_value());
 }
 
 TEST_CASE("closestOnPolygon: over the polygon the point projected, beside it the nearest edge") {

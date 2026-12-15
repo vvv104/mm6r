@@ -1,11 +1,16 @@
 #include "mm6r/app/load_window.h"
 #include "mm6r/app/typed_text.h"
+#include "mm6r/render/renderer.h"
 
 #include <doctest/doctest.h>
 
+#include <chrono>
 #include <cstddef>
 #include <filesystem>
+#include <span>
 #include <string>
+#include <utility>
+#include <vector>
 
 #include "support/data_path.h"
 
@@ -74,6 +79,123 @@ TEST_CASE("the Save window lists every place, those with no save by the name giv
     CHECK(places[0].name == "Nothing");
     CHECK(places[7].file.filename() == "save007.mm6");
     CHECK_FALSE(places[7].loadable());
+    CHECK(places[7].vacant);
+}
+
+namespace {
+
+// The Save window's keys and clicks, not drawn: its own pixels, the origin 0, 0.
+struct SaveCheck {
+    mm6r::app::LoadWindow window;
+    using Action = mm6r::app::LoadWindow::Action;
+    using Event = mm6r::platform::Event;
+
+    explicit SaveCheck(std::vector<mm6r::app::SaveSlot> slots) {
+        window.show(std::move(slots), mm6r::app::LoadWindow::Purpose::Save);
+    }
+    Action click(mm6r::Vec2 at) { return window.handle(Event{.type = Event::Type::MouseDown}, at); }
+    Action row(int row) { return click({30.0f, 200.0f + (20.0f * static_cast<float>(row))}); }
+    // OK pressed, and what it does once its picture has shown.
+    Action ok() {
+        CHECK(click({280.0f, 310.0f}) == Action::Pressed);
+        return window.update(1.0f);
+    }
+    Action key(mm6r::platform::Key key) {
+        return window.handle(Event{.type = Event::Type::KeyDown, .key = key}, {});
+    }
+    void types(const char* text) {
+        CHECK(window.handle(Event{.type = Event::Type::TextInput, .text = text}, {}) == Action::None);
+    }
+};
+
+} // namespace
+
+TEST_CASE("the Save window: a place with no save has its name typed from nothing, and needs one") {
+    using Action = mm6r::app::LoadWindow::Action;
+    using mm6r::platform::Key;
+    SaveCheck check(mm6r::app::listPlaces("no/such/folder", 40, "Nothing"));
+
+    // A click on the place picked types, the word for none gone.
+    CHECK(check.row(0) == Action::None);
+    CHECK(check.window.typing());
+    CHECK(check.window.name().empty());
+    // No name, or one of spaces: not saved, still typing.
+    CHECK(check.key(Key::Enter) == Action::None);
+    CHECK(check.ok() == Action::None);
+    check.types("  ");
+    CHECK(check.key(Key::Enter) == Action::None);
+    CHECK(check.window.typing());
+    check.types("A cave");
+    CHECK(check.window.name() == "A cave");
+    CHECK(check.key(Key::Enter) == Action::Save);
+
+    // Escape gives the place its word back; OK on it begins the typing.
+    CHECK(check.key(Key::Escape) == Action::None);
+    CHECK(check.window.name() == "Nothing");
+    CHECK(check.row(1) == Action::None);
+    CHECK_FALSE(check.window.typing());
+    CHECK(check.ok() == Action::None);
+    CHECK(check.window.typing());
+    check.types("B");
+    CHECK(check.ok() == Action::Save);
+    CHECK(check.window.name() == "B");
+}
+
+TEST_CASE("the Save window: a save keeps its name, the word for none too, and is not left without one") {
+    using Action = mm6r::app::LoadWindow::Action;
+    using mm6r::platform::Key;
+    SaveCheck check({{.file = "save000.mm6", .name = "No"}, {.file = "save001.mm6"}});
+    CHECK(check.ok() == Action::Save); // under the name it has
+    CHECK(check.window.name() == "No");
+    CHECK(check.row(0) == Action::None);
+    CHECK(check.window.name() == "No");
+    CHECK(check.key(Key::Backspace) == Action::None);
+    CHECK(check.key(Key::Backspace) == Action::None);
+    CHECK(check.key(Key::Enter) == Action::None);
+    CHECK(check.window.typing());
+
+    // One with no name of its own (no picture in it) asks for one.
+    CHECK(check.row(1) == Action::None);
+    CHECK(check.ok() == Action::None);
+    CHECK(check.window.typing());
+}
+
+TEST_CASE("the saves' windows open with the last save made picked and in the rows") {
+    using Time = std::filesystem::file_time_type;
+    using std::chrono::seconds;
+    const auto saved = [](const char* file, int at, bool autosave = false) {
+        return mm6r::app::SaveSlot{.file = file,
+                                   .autosave = autosave,
+                                   .name = file,
+                                   .written = Time(seconds(at)),
+                                   .picture = mm6r::core::Image(1, 1)};
+    };
+    CHECK_FALSE(mm6r::app::lastSaved({}).has_value());
+    std::vector<mm6r::app::SaveSlot> slots{saved("AutoSave.MM6", 900, true), saved("a", 10), saved("b", 30),
+                                           saved("c", 20)};
+    slots.push_back({.file = "broken", .written = Time(seconds(950))}); // no picture: not to be loaded
+    CHECK(mm6r::app::lastSaved(slots) == 2);
+    CHECK_FALSE(mm6r::app::lastSaved(std::span(slots).first(1)).has_value());
+
+    std::vector<mm6r::app::SaveSlot> places(40, {.vacant = true, .name = "Nothing"});
+    places[20] = saved("there", 5);
+    const auto renderer = mm6r::render::Renderer::createWithoutWindow({640, 480}); // for the pictures
+    REQUIRE(renderer.ok());
+    SaveCheck check(places);
+    REQUIRE(check.window.selected() != nullptr);
+    CHECK(check.window.name() == "there");
+
+    mm6r::app::LoadList list;
+    list.open(40, 33);
+    list.pick(20);
+    CHECK(list.selected() == 20);
+    CHECK(list.top() == 14);
+    list.pick(3);
+    CHECK(list.top() == 3);
+    list.pick(5); // in the rows: not scrolled
+    CHECK(list.top() == 3);
+    list.pick(40); // none such
+    CHECK(list.selected() == 5);
 }
 
 TEST_CASE("withTyped adds the letters of the original's fonts, up to the longest name") {

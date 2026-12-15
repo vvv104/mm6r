@@ -180,6 +180,18 @@ void writeGame(const TempDir& dir) {
 
 } // namespace
 
+TEST_CASE("AssetCatalog keeps the images made where it is told, never in the game's folder") {
+    const TempDir dir;
+    writeGame(dir);
+    const auto none = AssetCatalog::open(dir.path());
+    REQUIRE(none.ok());
+    CHECK(none.value().made().directory().empty());
+    const TempDir program;
+    const auto kept = AssetCatalog::open(dir.path(), program.path() / "mm6r-ui");
+    REQUIRE(kept.ok());
+    CHECK(kept.value().made().directory().parent_path() == program.path() / "mm6r-ui");
+}
+
 TEST_CASE("AssetCatalog lists textures, icons, sprites and animations") {
     const TempDir dir;
     writeGame(dir);

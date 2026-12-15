@@ -148,6 +148,8 @@ core::Result<ControlKeys> parseControlKeys(std::string_view json, std::string_vi
              std::pair{"passTurn", &keys.passTurn},
              std::pair{"fullscreen", &keys.fullscreen},
              std::pair{"spot", &keys.spot},
+             std::pair{"quickSave", &keys.quickSave},
+             std::pair{"quickLoad", &keys.quickLoad},
              std::pair{"takeAll", &keys.takeAll},
              std::pair{"takeGold", &keys.takeGold},
              std::pair{"zoomIn", &keys.zoomIn},
