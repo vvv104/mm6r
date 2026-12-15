@@ -168,6 +168,9 @@ public:
     // Starts delivering TextInput events for this window.
     void startTextInput() const;
 
+    // Whether the lamp of Caps Lock is lit.
+    [[nodiscard]] bool capsLock() const;
+
     // The mouse relative (free look): the cursor hidden and kept in the
     // window, MouseMoved giving only how far it moved; or back to normal.
     void setRelativeMouse(bool relative) const;

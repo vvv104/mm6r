@@ -188,9 +188,12 @@ public:
 
     // Whether free look is on.
     [[nodiscard]] bool freeLook() const noexcept { return m_freeLook; }
-    // Turns free look on or off (off in the turn-based mode, back after it:
-    // the pointer picks what is clicked; the user's rule).
+    // Turns free look on or off.
     void setFreeLook(bool on) noexcept { m_freeLook = on; }
+    // While its key is Caps Lock, free look is on as the lamp of Caps Lock
+    // is lit (`lit`), so the two never part, a save loaded or the window
+    // left (the user's rule); with another key the lamp says nothing.
+    void followLock(bool lit) noexcept;
 
     // What the commands are bound to.
     [[nodiscard]] const ControlKeys& keys() const noexcept { return m_keys; }

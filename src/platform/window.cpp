@@ -444,6 +444,10 @@ IVec2 Window::size() const {
     return {width, height};
 }
 
+bool Window::capsLock() const {
+    return (SDL_GetModState() & SDL_KMOD_CAPS) != 0;
+}
+
 void Window::setRelativeMouse(bool relative) const {
     SDL_SetWindowRelativeMouseMode(m_window, relative);
     // Out of it the pointer shows in the middle, where the cross was.
