@@ -77,6 +77,24 @@ const mm6r::assets::MeshBatch* batch(const mm6r::assets::WorldMesh& mesh, std::s
 
 } // namespace
 
+TEST_CASE("buildIndoorMesh gives every corner its face's plane and sector, for the lights of the exe") {
+    auto map = sampleMap();
+    for (auto& f : map.faces) {
+        if (f.texture == "wall") {
+            f.normal = {0, 65536, 0};
+        }
+    }
+    const auto mesh = buildIndoorMesh(map, nullptr, sizes);
+    const auto* wall = batch(mesh, "wall");
+    REQUIRE(wall != nullptr);
+    for (const auto& v : wall->vertices) {
+        CHECK(v.nx == doctest::Approx(0.0f));
+        CHECK(v.ny == doctest::Approx(1.0f));
+        CHECK(v.nz == doctest::Approx(0.0f));
+        CHECK(v.sector == doctest::Approx(2.0f)); // sector 1, counted from 1
+    }
+}
+
 TEST_CASE("buildIndoorMesh splits faces into textured triangles") {
     const auto mesh = buildIndoorMesh(sampleMap(), nullptr, sizes);
     REQUIRE(mesh.batches.size() == 2);

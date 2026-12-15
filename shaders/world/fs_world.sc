@@ -1,8 +1,11 @@
-$input v_texcoord0, v_world, v_shade
+$input v_texcoord0, v_world, v_shade, v_face
 
 // Original look: the texture as is; transparent texels are cut out. With
 // u_lighting.y set, the original's indoor lighting darkens it
-// (assets/indoor_lighting.h has the same formula). u_color tints the result
+// (assets/indoor_lighting.h has the same formula). A light of a sector's
+// list lights a face of that sector alone, and only from in front of its
+// plane (read from the exe, 0x493a90; v_face: the plane's normal and the
+// sector counted from 1, 0 for any). u_color tints the result
 // (white for faces; debug lines use a white texture). Outdoors what lies
 // beyond the square the party walks fades into the fog (assets/outdoor_lighting.h).
 // u_reach draws a red line where a sphere meets the face (a spell's reach).
@@ -16,7 +19,7 @@ uniform vec4 u_color;
 uniform vec4 u_lighting;                    // x: light count, y: 1 to light, z: depth of full darkness,
                                             // w: uniform darkness (0 or more) instead of the depth term
 uniform vec4 u_lights[MAX_LIGHTS];          // xyz: position, w: radius
-uniform vec4 u_lightBrightness[MAX_LIGHTS]; // x: brightness 0..31
+uniform vec4 u_lightBrightness[MAX_LIGHTS]; // x: brightness 0..31, y: its sector counted from 1 (0: any)
 uniform vec4 u_fog;                         // rgb: the fog over the neighbouring maps, w: 1 to draw it
 uniform vec4 u_fogEdge;                     // x: the edge, y: the depth (assets::fogShare)
 uniform vec4 u_reach;                       // xyz: a sphere's centre, w: its radius (0: none)
@@ -38,8 +41,11 @@ void main()
 			{
 				break;
 			}
+			bool otherSector = v_face.w > 0.5 && u_lightBrightness[i].y > 0.5 &&
+			                   abs(v_face.w - u_lightBrightness[i].y) > 0.5;
+			bool behind = dot(v_face.xyz, u_lights[i].xyz - v_world) < 0.0;
 			float distanceToLight = distance(v_world, u_lights[i].xyz);
-			if (distanceToLight < u_lights[i].w)
+			if (!otherSector && !behind && distanceToLight < u_lights[i].w)
 			{
 				level = min(level, 31.0 - u_lightBrightness[i].x * (1.0 - distanceToLight / u_lights[i].w));
 			}

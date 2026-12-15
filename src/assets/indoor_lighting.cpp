@@ -22,7 +22,8 @@ std::vector<PointLight> indoorLights(const data::BlvMap& map) {
                                                static_cast<float>(light.position[2])),
                               .radius = static_cast<float>(light.radius),
                               .brightness = static_cast<float>(light.brightness),
-                              .sector = s});
+                              .sector = s,
+                              .listed = true});
         }
     }
     return lights;

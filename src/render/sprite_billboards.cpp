@@ -28,8 +28,10 @@ namespace {
 
 constexpr std::array<float, 4> kWhite{1.0f, 1.0f, 1.0f, 1.0f};
 
+// As assets::WorldVertex; no plane nor sector: every light near lights it.
 struct Vertex {
     float x, y, z, u, v, darkness;
+    float nx = 0.0f, ny = 0.0f, nz = 0.0f, sector = 0.0f;
 };
 
 } // namespace
@@ -123,6 +125,7 @@ core::Result<std::unique_ptr<SpriteBillboards>> SpriteBillboards::create(SpriteL
         .add(bgfx::Attrib::Position, 3, bgfx::AttribType::Float)
         .add(bgfx::Attrib::TexCoord0, 2, bgfx::AttribType::Float)
         .add(bgfx::Attrib::TexCoord1, 1, bgfx::AttribType::Float)
+        .add(bgfx::Attrib::TexCoord2, 4, bgfx::AttribType::Float)
         .end();
     return std::unique_ptr<SpriteBillboards>(new SpriteBillboards(std::move(state)));
 }

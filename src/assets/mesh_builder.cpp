@@ -51,7 +51,7 @@ void MeshBuilder::grow(Vec3 point) {
 }
 
 void MeshBuilder::addPolygon(const std::string& texture, std::span<const Corner> corners, float darkness,
-                             u16 sector, PolygonStyle style, bool centred) {
+                             u16 sector, PolygonStyle style, bool centred, Vec4 facing) {
     if (corners.size() < 3) {
         return;
     }
@@ -76,7 +76,11 @@ void MeshBuilder::addPolygon(const std::string& texture, std::span<const Corner>
                                   .z = corner.position.z,
                                   .u = corner.u,
                                   .v = corner.v,
-                                  .darkness = darkness});
+                                  .darkness = darkness,
+                                  .nx = facing.x,
+                                  .ny = facing.y,
+                                  .nz = facing.z,
+                                  .sector = facing.w});
         grow(corner.position);
     }
     if (centred) {
@@ -103,14 +107,15 @@ void MeshBuilder::addPolygon(const std::string& texture, std::span<const Corner>
 }
 
 void MeshBuilder::addFacePolygon(std::size_t face, std::size_t faceCount, const std::string& texture,
-                                 std::span<const Corner> corners, float darkness, u16 sector, bool centred) {
+                                 std::span<const Corner> corners, float darkness, u16 sector, bool centred,
+                                 Vec4 facing) {
     if (corners.size() < 3) {
         return;
     }
     const PolygonStyle style{};
     const BatchKey key{style.layer, texture, style.colorKey, style.water, style.terrain};
     const auto first = static_cast<u32>(m_batches[key].vertices.size());
-    addPolygon(texture, corners, darkness, sector, style, centred);
+    addPolygon(texture, corners, darkness, sector, style, centred, facing);
     m_placed.push_back({.face = face, .key = key, .first = first, .count = static_cast<u32>(corners.size())});
     m_faceCount = faceCount;
 }

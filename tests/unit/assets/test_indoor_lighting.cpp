@@ -20,6 +20,7 @@ TEST_CASE("indoorLights takes the lights from the sector light lists") {
     CHECK(lights[0].position.x == doctest::Approx(-5.0f));
     CHECK(lights[0].radius == doctest::Approx(64.0f));
     CHECK(lights[0].sector == 2);
+    CHECK(lights[0].listed); // it lights the faces of its sector alone
     CHECK(lights[1].brightness == doctest::Approx(31.0f));
     map.lights[1].flags = mm6r::data::BlvLight::kOff;
     CHECK(mm6r::assets::indoorLights(map).size() == 1);

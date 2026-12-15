@@ -37,14 +37,17 @@ public:
 
     // Adds a convex polygon as a triangle fan, outlined. Polygons must come in
     // ascending sector order, so that every batch groups them by sector.
+    // `facing`: the plane's normal and the sector counted from 1 its corners
+    // carry for the lights (WorldVertex); 0, every light.
     void addPolygon(const std::string& texture, std::span<const Corner> corners, float darkness, u16 sector,
-                    PolygonStyle style = {}, bool centred = false);
+                    PolygonStyle style = {}, bool centred = false, Vec4 facing = Vec4(0.0f));
 
     // The same, remembering where the corners of face `face` of the map go
     // (WorldMesh::faces, for `faceCount` faces); `centred`: the last corner is
     // the polygon's middle and the fan is about it, the rest its outline.
     void addFacePolygon(std::size_t face, std::size_t faceCount, const std::string& texture,
-                        std::span<const Corner> corners, float darkness, u16 sector, bool centred = false);
+                        std::span<const Corner> corners, float darkness, u16 sector, bool centred = false,
+                        Vec4 facing = Vec4(0.0f));
 
     // Adds the outline of a portal.
     void addPortal(std::span<const Vec3> corners);
