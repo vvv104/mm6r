@@ -579,6 +579,7 @@ int run(int argc, char** argv) {
             fullscreen = !fullscreen;
             window.value()->setFullscreen(fullscreen);
         }
+        game.value()->followLock(window.value()->capsLock());
         if (const bool relative = game.value()->relativeMouse(); relative != relativeMouse) {
             window.value()->setRelativeMouse(relative);
             relativeMouse = relative;

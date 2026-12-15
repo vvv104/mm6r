@@ -238,6 +238,9 @@ public:
     // no spell waiting for its pick: the pointer picks it, seen in the
     // original).
     [[nodiscard]] bool relativeMouse() const;
+    // Free look on as the lamp of Caps Lock is lit (`lit`), while that is its
+    // key (Controls::followLock).
+    void followLock(bool lit) noexcept { m_controls.followLock(lit); }
 
     // Whether the full screen key was pressed since the last call (on any
     // screen): the window goes full screen or back.
@@ -639,9 +642,7 @@ private:
     rules::MonsterCardRules m_monsterCard;
     MonsterMotion m_monsterMotion{rules::MonsterCardRules{}};
     rules::MonsterActRules m_monsterActs;
-    double m_turnTicks = 0.0;          // real time in the turn-based mode, 128 a second, for its sign
-    bool m_inTurns = false;            // the turn-based mode as last seen
-    bool m_freeLookAfterTurns = false; // free look to come back as the mode ends
+    double m_turnTicks = 0.0; // real time in the turn-based mode, 128 a second, for its sign
     rules::CombatRules m_combat;
     rules::CastingRules m_casting;
     // The spell selected in the open book (its number), until it closes or

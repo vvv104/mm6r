@@ -172,6 +172,23 @@ TEST_CASE("Controls look with the mouse only while free look is on") {
     CHECK_FALSE(controls.freeLook());
 }
 
+TEST_CASE("Controls: free look is on while the Caps Lock lamp is, as its key is Caps Lock") {
+    Controls controls;
+    controls.followLock(true); // the lamp lit as the game starts or a save is loaded
+    CHECK(controls.freeLook());
+    controls.followLock(false);
+    CHECK_FALSE(controls.freeLook());
+    // Another key chosen, the lamp says nothing.
+    mm6r::app::ControlKeys keys;
+    keys.freeLook = mm6r::app::Binding::ofKey(Key::G);
+    Controls other(keys);
+    other.followLock(true);
+    CHECK_FALSE(other.freeLook());
+    other.handle(key(Key::G, true));
+    other.followLock(false);
+    CHECK(other.freeLook());
+}
+
 TEST_CASE("Controls: the free look key is the one chosen") {
     mm6r::app::ControlKeys keys;
     keys.freeLook = mm6r::app::Binding::ofKey(Key::G);

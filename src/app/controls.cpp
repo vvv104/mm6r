@@ -193,6 +193,13 @@ bool Controls::held(Held command) const {
     return std::ranges::any_of(m_held.at(command), [](bool down) { return down; });
 }
 
+void Controls::followLock(bool lit) noexcept {
+    if (std::ranges::any_of(m_keys.freeLook.inputs,
+                            [](const Input& input) { return input.key == platform::Key::CapsLock; })) {
+        m_freeLook = lit;
+    }
+}
+
 void Controls::handle(const platform::Event& event) {
     if (m_keys.freeLook.pressedBy(event)) {
         m_freeLook = !m_freeLook;
