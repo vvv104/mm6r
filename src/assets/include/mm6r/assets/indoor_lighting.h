@@ -24,6 +24,9 @@ struct PointLight {
     float radius = 0.0f;
     float brightness = 0.0f; // 0..31; lights that darken (negative) are not used
     std::size_t sector = 0;
+    // Of a sector's list: it lights the faces of `sector` alone (read from
+    // the exe, 0x493a90); else (the party's light) any face.
+    bool listed = false;
 };
 
 // The lights of an indoor map, each in the sector whose light list holds it.

@@ -310,8 +310,12 @@ WorldMesh buildIndoorMesh(const data::BlvMap& map, std::span<const Vec3> positio
         insertEdgePoints(points[faceIndex], positions, corners);
         const float darkness =
             face.sector < map.sectors.size() ? static_cast<float>(map.sectors[face.sector].darkness) : 0.0f;
+        constexpr float kFixed = 65536.0f; // the plane's normal is 16.16
+        const Vec4 facing(
+            static_cast<float>(face.normal[0]) / kFixed, static_cast<float>(face.normal[1]) / kFixed,
+            static_cast<float>(face.normal[2]) / kFixed, static_cast<float>(face.sector) + 1.0f);
         builder.addFacePolygon(faceIndex, map.faces.size(), face.texture, corners, darkness, face.sector,
-                               !points[faceIndex].empty());
+                               !points[faceIndex].empty(), facing);
     }
     auto mesh = builder.finish(animations);
     mesh.edgePoints = std::move(points);

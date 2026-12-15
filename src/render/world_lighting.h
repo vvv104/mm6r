@@ -48,6 +48,7 @@ public:
             positions[(4 * i) + 2] = light.position.z;
             positions[(4 * i) + 3] = light.radius;
             brightness[4 * i] = std::max(light.brightness, 0.0f);
+            brightness[(4 * i) + 1] = light.listed ? static_cast<float>(light.sector) + 1.0f : 0.0f;
         }
         const std::array<float, 4> parameters{static_cast<float>(count), lighting.enabled ? 1.0f : 0.0f,
                                               assets::kFullDarknessDepth * lighting.reach,

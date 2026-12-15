@@ -114,8 +114,9 @@ void IndoorScene::makeBatches(State& state, const assets::WorldMesh& mesh, const
         .add(bgfx::Attrib::Position, 3, bgfx::AttribType::Float)
         .add(bgfx::Attrib::TexCoord0, 2, bgfx::AttribType::Float)
         .add(bgfx::Attrib::TexCoord1, 1, bgfx::AttribType::Float)
+        .add(bgfx::Attrib::TexCoord2, 4, bgfx::AttribType::Float)
         .end();
-    static_assert(sizeof(assets::WorldVertex) == 6 * sizeof(float));
+    static_assert(sizeof(assets::WorldVertex) == 10 * sizeof(float));
 
     for (std::size_t b = 0; b < mesh.batches.size(); ++b) {
         const auto& batch = mesh.batches[b];

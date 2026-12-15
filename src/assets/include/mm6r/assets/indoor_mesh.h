@@ -17,7 +17,10 @@ namespace mm6r::assets {
 
 // Vertex of the world mesh: position in map units (x, y on the ground, z
 // up, as in the original), texture coordinates in texture sizes and the
-// darkness of its sector (indoor_lighting.h).
+// darkness of its sector (indoor_lighting.h); then, for an indoor face, the
+// normal of its plane and its sector counted from 1: a light of a sector's
+// list lights it only in its own sector and in front of its plane (read
+// from the exe, 0x493a90); a normal of 0 and sector 0 take every light.
 struct WorldVertex {
     float x = 0.0f;
     float y = 0.0f;
@@ -25,6 +28,10 @@ struct WorldVertex {
     float u = 0.0f;
     float v = 0.0f;
     float darkness = 0.0f;
+    float nx = 0.0f;
+    float ny = 0.0f;
+    float nz = 0.0f;
+    float sector = 0.0f;
 };
 
 // The triangle and outline indices of a batch that belong to one sector.
