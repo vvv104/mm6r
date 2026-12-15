@@ -21,6 +21,12 @@ namespace {
 
 constexpr float kPi = std::numbers::pi_v<float>;
 constexpr core::Rgba8 kInk{.r = 78, .g = 46, .b = 20, .a = 255};
+// At night the face and its writing steel grey, sharply from six in the
+// evening to six in the morning, so that a dungeon's hours tell morning from
+// evening (the user's design); the moon as it is.
+constexpr core::Rgba8 kNightInk{.r = 44, .g = 50, .b = 58, .a = 255};
+constexpr int kNightFrom = 18;
+constexpr int kNightTo = 6;
 constexpr std::ptrdiff_t kMostTexts = 32; // of the date kept drawn
 constexpr std::string_view kTextKey = "#text:";
 
@@ -95,11 +101,12 @@ const render::Texture* ClockDial::made(const std::string& key, const auto& make)
     return found->second.valid() ? &found->second : nullptr;
 }
 
-const render::Texture* ClockDial::text(const std::string& text, float height) {
+const render::Texture* ClockDial::text(const std::string& text, float height, bool night) {
     if (!m_script) {
         return nullptr;
     }
-    const auto key = std::format("{}{}:{}:bold", kTextKey, text, std::lround(height));
+    const auto key =
+        std::format("{}{}:{}:bold{}", kTextKey, text, std::lround(height), night ? ":night" : "");
     auto found = m_textures.find(key);
     if (found == m_textures.end()) {
         // The date changes once a day: what is no longer shown goes.
@@ -108,8 +115,9 @@ const render::Texture* ClockDial::text(const std::string& text, float height) {
             std::erase_if(m_textures, isText);
         }
         found = m_textures
-                    .emplace(key, render::Texture(ui::scriptText(*m_script, text, height, kInk, true),
-                                                  render::Texture::Filter::Linear))
+                    .emplace(key, render::Texture(
+                                      ui::scriptText(*m_script, text, height, night ? kNightInk : kInk, true),
+                                      render::Texture::Filter::Linear))
                     .first;
     }
     return &found->second;
@@ -127,10 +135,15 @@ void ClockDial::draw(render::Canvas& canvas, const Reading& reading, Vec2 centre
     };
     const float faceRadius = radius;
     const auto facePixels = static_cast<u32>(std::max(1L, std::lround(2.0f * faceRadius)));
-    // The face.
+    const bool night = reading.hour >= kNightFrom || reading.hour < kNightTo;
+    // The face, steel grey at night.
     // The key holds the strokes too: changed ones are drawn anew.
-    if (const auto* face = made(std::format("clock-face:{}:{:08x}", facePixels, strokesHash(m_strokes)),
-                                [&] { return ui::clockFace(m_engraving, m_strokes, facePixels); })) {
+    if (const auto* face = made(
+            std::format("clock-face:{}:{:08x}{}", facePixels, strokesHash(m_strokes), night ? ":night" : ""),
+            [&] {
+                auto day = ui::clockFace(m_engraving, m_strokes, facePixels);
+                return night ? ui::steeled(day) : day;
+            })) {
         quad(*face, centre, Vec2(static_cast<float>(facePixels)));
     }
     // The moon under twelve.
@@ -153,7 +166,7 @@ void ClockDial::draw(render::Canvas& canvas, const Reading& reading, Vec2 centre
              {{std::to_string(reading.day), Vec2(-faceRadius * 0.39f, faceRadius * 0.14f)},
               {reading.month.substr(0, 3), Vec2(faceRadius * 0.37f, faceRadius * 0.14f)},
               {std::to_string(reading.year), Vec2(0.0f, faceRadius * 0.44f)}}}) {
-        if (const auto* written = text(words, dateHeight)) {
+        if (const auto* written = text(words, dateHeight, night)) {
             quad(*written, centre + at, Vec2(written->size()));
         }
     }

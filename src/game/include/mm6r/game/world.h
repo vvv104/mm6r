@@ -361,6 +361,7 @@ public:
         std::optional<std::string> hint;
         float distance = 0.0f;
         std::optional<std::uint32_t> house;   // the house a door lets the party into
+        std::string map;                      // the map it leads to (MoveToMap), if any
         bool monster = false;                 // a monster's column met first: its sprite says what
         std::optional<std::uint32_t> content; // a decoration holding something: its event (decorationEvent)
         std::optional<std::uint16_t> event;   // the map's event clicking it runs
@@ -402,8 +403,13 @@ public:
     struct Building {
         std::string hint;
         std::optional<std::uint32_t> house;
+        std::string map; // the map it leads to (MoveToMap), if any
     };
     [[nodiscard]] std::vector<Building> buildingsAt(Vec2 place) const;
+    // Whether dungeon `file` (*.blv) is cleared: it had hostile monsters
+    // and every one is dead, as the party is in it or left it, and it is
+    // not made anew since (the user's design).
+    [[nodiscard]] bool cleared(std::string_view file) const;
     // Whether topic `event` (global.evt) is about a quest now: talking about
     // it would change a quest bit, set or take one off that is not so (give a
     // quest or end one), or it asks about
@@ -1347,6 +1353,9 @@ private:
     void captureMap();
     // Its chests from its state and back.
     void takeChests(std::span<const data::DlvChest> chests);
+    // Every chest's random items (-1 ... -6, a treasure level) made from the
+    // item tables (rules/item_generation.h), as the map loads.
+    void rollChests();
     void storeChests(std::span<data::DlvChest> chests) const;
     void storeObjects(std::vector<data::DlvObject>& objects) const;
     void storeMonsters(std::span<data::DlvMonster> monsters) const;
@@ -1387,6 +1396,8 @@ private:
     [[nodiscard]] std::optional<std::string> eventHint(std::uint16_t event) const;
     // The house event `event` lets the party into (SpeakInHouse); nullopt if none.
     [[nodiscard]] std::optional<std::uint32_t> houseOfEvent(std::uint16_t event) const;
+    // The map event `event` moves the party to (MoveToMap), if any.
+    [[nodiscard]] std::string mapOfEvent(std::uint16_t event) const;
     // What the ray meets first within `distance`; an item within `feet` of
     // the eye is met by the column from it up past the eyes, any other by
     // its own height. With `overTheDead` the dying and the dead, lying, hide
@@ -1411,9 +1422,8 @@ private:
     // Takes one item of `number` from the party: `m_bag` first, then the
     // bags, then the hand.
     void giveUp(std::int32_t number);
-    // OpenChest: opens chest `chest`, the first time making its random items
-    // (-1 ... -6, a treasure level) from the item tables (rules/item_generation.h)
-    // and laying all of them out in its grid.
+    // OpenChest: opens chest `chest`, the first time laying its items out
+    // in its grid.
     void openChest(std::size_t chest);
 
     // A face the party stands on that runs its event when stepped on.

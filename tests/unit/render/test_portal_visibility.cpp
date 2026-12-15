@@ -103,6 +103,25 @@ constexpr float kPi = glm::pi<float>();
 
 } // namespace
 
+TEST_CASE("findSector: of floors one over another the nearest at or below the point, never one above") {
+    BlvMap map;
+    map.sectors.resize(3);
+    addFloor(map, 1, 0, 0, 1000, 1000);
+    addFloor(map, 2, 0, 0, 1000, 1000);
+    // Sector 2's floor raised to 40, over sector 1's at 0.
+    map.faces.back().distance = -40 * kOne;
+    for (const auto v : map.faces.back().vertices) {
+        map.vertices[v].z = 40;
+    }
+    CHECK(findSector(map, {500.0f, 500.0f, 20.0f}) == std::optional<std::size_t>{1});
+    CHECK(findSector(map, {500.0f, 500.0f, 60.0f}) == std::optional<std::size_t>{2});
+    // A floor alone is taken though the point be under it (read from the exe).
+    BlvMap one;
+    one.sectors.resize(2);
+    addFloor(one, 1, 0, 0, 1000, 1000);
+    CHECK(findSector(one, {500.0f, 500.0f, -20.0f}) == std::optional<std::size_t>{1});
+}
+
 TEST_CASE("findSector picks the sector whose floor is under the point") {
     const auto map = rooms();
     CHECK(findSector(map, {500.0f, 500.0f, 160.0f}) == std::optional<std::size_t>{1});

@@ -150,11 +150,12 @@ Result<PortraitRules> parsePortraitRules(std::string_view json, std::string_view
               readInt(p, "ticksPerSixteenth", out.ticksPerSixteenth);
     if (const auto reactions = p.find("reactions"); ok && reactions != p.end()) {
         ok = reactions->is_object() && readInt(*reactions, "killPercent", out.killPercent) &&
-             readInt(*reactions, "strongHitPoints", out.strongHitPoints);
+             readInt(*reactions, "strongHitPoints", out.strongHitPoints) &&
+             readInt(*reactions, "valuableItem", out.valuableItem);
         if (ok) {
             for (const auto& [key, value] : reactions->items()) {
                 ok = ok && value.is_number_integer();
-                if (ok && key != "killPercent" && key != "strongHitPoints") {
+                if (ok && key != "killPercent" && key != "strongHitPoints" && key != "valuableItem") {
                     out.reactions[key] = value.get<int>();
                 }
             }

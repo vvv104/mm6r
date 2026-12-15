@@ -181,8 +181,10 @@ std::vector<Rect> reachedRects(const data::BlvMap& map, const Camera& camera, fl
 } // namespace
 
 std::optional<std::size_t> findSector(const data::BlvMap& map, Vec3 point, std::span<const Vec3> vertices) {
-    std::optional<std::size_t> best;
-    float bestHeight = 0.0f;
+    // The floors under the point in the sectors whose box holds it; one is
+    // taken whatever its height, of more the nearest at or below the point,
+    // never one above it (read from the exe, 0x48c728..0x48c835).
+    std::vector<std::pair<std::size_t, float>> floors;
     for (std::size_t s = 1; s < map.sectors.size(); ++s) {
         const auto& sector = map.sectors[s];
         if (!inBox(sector.bounds, point, kFloorTolerance)) {
@@ -198,15 +200,21 @@ std::optional<std::size_t> findSector(const data::BlvMap& map, Vec3 point, std::
                     !insideOnGround(map, vertices, face, point.x, point.y)) {
                     continue;
                 }
-                const auto height = planeHeight(face, point.x, point.y);
-                if (!height || *height > point.z + kFloorTolerance) {
-                    continue;
-                }
-                if (!best || *height > bestHeight) {
-                    best = s;
-                    bestHeight = *height;
+                if (const auto height = planeHeight(face, point.x, point.y)) {
+                    floors.emplace_back(s, *height);
                 }
             }
+        }
+    }
+    if (floors.size() == 1) {
+        return floors.front().first;
+    }
+    std::optional<std::size_t> best;
+    float nearest = 0.0f;
+    for (const auto& [sector, height] : floors) {
+        if (const float below = point.z - height; below >= 0.0f && (!best || below < nearest)) {
+            best = sector;
+            nearest = below;
         }
     }
     return best;

@@ -1,11 +1,15 @@
 #include "mm6r/app/house_screen.h"
 
+#include "mm6r/ui/coloured_text.h"
+
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstddef>
 #include <memory>
+#include <string>
 #include <utility>
+#include <vector>
 
 namespace mm6r::app {
 
@@ -59,15 +63,44 @@ void drawText(render::Canvas& canvas, const assets::FontAtlas& font, const rende
 // How lines of text are put against their room.
 enum class Side : std::uint8_t { Centre, Right };
 
+// `text` wrapped in `width`, at each line break too, its parts marked with
+// a colour of their own in it (ui::coloured), the rest in `rgba`.
+std::vector<std::vector<ui::ColouredRun>> wrapped(const assets::FontAtlas& font, std::string_view text,
+                                                  float width, float scale, u32 rgba) {
+    if (text.empty()) {
+        return {};
+    }
+    return ui::wrapParagraphs(ui::colouredRuns(text, rgba), width,
+                              [&font, scale](std::string_view part) { return font.width(part, scale); });
+}
+
+// How wide a line of runs is.
+float lineWidth(const assets::FontAtlas& font, const std::vector<ui::ColouredRun>& line, float scale) {
+    std::string plain;
+    for (const auto& run : line) {
+        plain += run.text;
+    }
+    return font.width(plain, scale);
+}
+
+// A line of runs from `origin`, each in its colour.
+void drawRuns(render::Canvas& canvas, const assets::FontAtlas& font, const render::Texture& texture,
+              const std::vector<ui::ColouredRun>& line, Vec2 origin, float scale) {
+    for (const auto& run : line) {
+        drawText(canvas, font, texture, run.text, origin, scale, run.colour);
+        origin.x += font.width(run.text, scale);
+    }
+}
+
 // Lines of `text` wrapped in `width` from `top`, centred in it or against
 // its right edge (`left + width`); returns the y below them.
 float drawLines(render::Canvas& canvas, const assets::FontAtlas& font, const render::Texture& texture,
                 std::string_view text, float left, float width, float top, float scale, u32 rgba, Side side) {
     const float lineHeight = (static_cast<float>(font.height()) + kLineGap) * scale;
-    for (const auto line : font.wrap(text, width, scale)) {
-        const float room = width - font.width(line, scale);
+    for (const auto& line : wrapped(font, text, width, scale, rgba)) {
+        const float room = width - lineWidth(font, line, scale);
         const float x = left + (side == Side::Centre ? room / 2.0f : room);
-        drawText(canvas, font, texture, line, {x, top}, scale, rgba);
+        drawRuns(canvas, font, texture, line, {x, top}, scale);
         top += lineHeight;
     }
     return top;
@@ -209,8 +242,8 @@ void HouseScreen::draw(render::Canvas& canvas, IVec2 viewport, const assets::Fon
     };
     const auto widestLine = [&](std::string_view text, float width) {
         float most = 0.0f;
-        for (const auto line : font.wrap(text, width, textScale)) {
-            most = std::max(most, font.width(line, textScale));
+        for (const auto& line : wrapped(font, text, width, textScale, kWhite)) {
+            most = std::max(most, lineWidth(font, line, textScale));
         }
         return most;
     };
@@ -237,7 +270,7 @@ void HouseScreen::draw(render::Canvas& canvas, IVec2 viewport, const assets::Fon
     const float exitTop = (frame.y * kPartyTop) - lineHeight - margin;
     const float bottom = exitTop - margin;
     const auto linesTall = [&](std::string_view text, float textSize) {
-        return static_cast<float>(font.wrap(text, column, textSize).size()) *
+        return static_cast<float>(wrapped(font, text, column, textSize, kWhite).size()) *
                (static_cast<float>(font.height()) + kLineGap) * textSize;
     };
     float shrink = 1.0f; // of the portraits, where they would not fit
@@ -343,14 +376,14 @@ void HouseScreen::draw(render::Canvas& canvas, IVec2 viewport, const assets::Fon
             room = columnLeft - margin;
             width = std::min(width, room - (2.0f * margin));
         }
-        const auto lines = font.wrap(content.message, width, textScale);
+        const auto lines = wrapped(font, content.message, width, textScale, kWhite);
         float said = (frame.y * kPartyTop) - (static_cast<float>(lines.size()) * lineHeight) -
                      (2.0f * margin) - lineHeight;
         shade(0.0f, room, widestLine(content.message, width), said,
               said + (static_cast<float>(lines.size()) * lineHeight));
-        for (const auto line : lines) {
-            drawText(canvas, font, fontTexture, line, {(room - font.width(line, textScale)) / 2.0f, said},
-                     textScale, kWhite);
+        for (const auto& line : lines) {
+            drawRuns(canvas, font, fontTexture, line,
+                     {(room - lineWidth(font, line, textScale)) / 2.0f, said}, textScale);
             said += lineHeight;
         }
     }

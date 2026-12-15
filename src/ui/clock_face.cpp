@@ -355,6 +355,24 @@ core::Image scriptText(const data::Font& font, std::string_view text, float heig
     return out;
 }
 
+core::Image steeled(const core::Image& picture) {
+    // A light, cool grey of polished steel: its own lightness is 1.
+    constexpr float kRed = 0.90f;
+    constexpr float kGreen = 0.99f;
+    constexpr float kBlue = 1.14f;
+    core::Image out = picture;
+    for (auto& pixel : out.pixels()) {
+        const float light = (0.299f * pixel.r) + (0.587f * pixel.g) + (0.114f * pixel.b);
+        const auto channel = [light](float share) {
+            return static_cast<std::uint8_t>(std::clamp(std::lround(light * share), 0L, 255L));
+        };
+        pixel.r = channel(kRed);
+        pixel.g = channel(kGreen);
+        pixel.b = channel(kBlue);
+    }
+    return out;
+}
+
 core::Image circleCut(const core::Image& picture, u32 size) {
     core::Image out(size, size);
     const float kx = static_cast<float>(picture.width()) / static_cast<float>(size);

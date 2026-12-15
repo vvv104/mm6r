@@ -191,6 +191,9 @@ struct InGameCheck {
             game->m_camera.yaw = std::atan2(to.y, to.x);
             game->m_camera.pitch = std::atan2(to.z, std::hypot(to.x, to.y));
             game->draw({640, 480}); // what shows of it is what a frame draws
+            // The frame ended, as the game's loop does: else bgfx's buffers
+            // of the frame run out and its sprites are drawn no more.
+            render::Renderer::endFrame();
             const auto far = game->farTarget(kEyes, game->m_camera.forward());
             if (far.kind == InGame::FarTarget::Kind::DeadMonster && far.index == target) {
                 return true;
@@ -504,8 +507,10 @@ struct InGameCheck {
     void slayAll() {
         std::vector<std::size_t> all(world().monsters().size());
         std::iota(all.begin(), all.end(), std::size_t{0});
+        // Of no element, so that none is immune whatever the Arena made.
         const game::World::Strike slay{.damage = [](const rules::Random&, int, int) { return 30000; },
-                                       .rollsHit = false};
+                                       .rollsHit = false,
+                                       .resistance = std::nullopt};
         (void)world().strikeArea(all, 0, slay, rules.combat, rules.characters);
         step(80); // till they lie dead
     }
@@ -549,6 +554,49 @@ struct InGameCheck {
         return tip;
     }
     const std::string& said() const { return game->m_message; }
+    // The first teacher's topic of Expert: its event and skill.
+    std::pair<std::uint32_t, std::size_t> expertTopic() const {
+        for (std::uint32_t event = 1; event < 1000; ++event) {
+            if (const auto topic = rules::teacherTopic(game->m_trade, event);
+                topic && topic->mastery == rules::Mastery::Expert) {
+                return {event, static_cast<std::size_t>(game->m_characterRules.skillIndex(topic->skill))};
+            }
+        }
+        return {0, 0};
+    }
+    // The one line of a teacher asked about `event`, for the selected character.
+    std::pair<std::string, bool> teaches(std::uint32_t event) {
+        game->m_teaching = InGame::Teaching{.npc = 0, .event = event};
+        return game->teachingChoice();
+    }
+    void learns() { game->learnMastery(); }
+    const std::string& talk(std::size_t line) const { return game->m_maps->talk().strings.at(line); }
+    // Repair All on the first character's bag holding one broken item of
+    // a difficulty, the party's repair skill `level` at Basic: the face the
+    // first character then shows.
+    int repairsAll(int level) {
+        auto& characters = world().roster().characters;
+        const auto repair = static_cast<std::size_t>(game->m_characterRules.skillIndex("repair"));
+        std::int32_t number = 0;
+        for (std::int32_t n = 1; n < 400 && number == 0; ++n) {
+            const auto* kind = game->m_maps->items().find(n);
+            number = kind != nullptr && kind->difficulty > 0 ? n : 0;
+        }
+        REQUIRE(number != 0);
+        for (auto& character : characters) {
+            character.skills.at(repair) = {.level = level, .mastery = rules::Mastery::Basic};
+        }
+        characters[0].items = {{.number = number, .flags = rules::kBroken}};
+        game->m_faces = {};
+        game->m_character = 0;
+        game->openCharacterWindow("inventory");
+        game->appraiseAll(true);
+        return game->m_faces[0].expression;
+    }
+    // The reaction to be said a while later, if any.
+    std::optional<int> laterReaction() const {
+        return game->m_laterReaction ? std::optional(game->m_laterReaction->number) : std::nullopt;
+    }
     // Whether the end of a quake of 60 harms each character.
     bool quakeHurts() {
         game->m_quake = InGame::Quake{
@@ -645,6 +693,33 @@ TEST_CASE("game: hirelings' spells, special items and the Seer's shrines" *
     CHECK(outdoors.raises(sword, 2) == std::pair{2, 0});
     CHECK(outdoors.raises(sword, 2) == std::pair{2, 2}); // three are wanted
     CHECK_FALSE(outdoors.said().empty());
+
+    // Repair All: one reaction a press, of the first best at it (the
+    // user's design on the exe's reactions 10 and 11).
+    CHECK(outdoors.repairsAll(0) == 39);
+    CHECK(outdoors.repairsAll(60) == 38);
+    outdoors.presses(mm6r::platform::Key::Escape);
+
+    // A teacher's one line, for the selected: why not, or the offer that
+    // the one click takes (read from the exe).
+    {
+        const auto [event, skill] = outdoors.expertTopic();
+        REQUIRE(event != 0);
+        auto& learner = outdoors.world().roster().characters[outdoors.world().selected()];
+        learner.skills.at(skill) = {};
+        CHECK(outdoors.teaches(event) == std::pair{outdoors.talk(262), false});
+        learner.skills.at(skill) = {.level = 60, .mastery = mm6r::rules::Mastery::Basic};
+        outdoors.world().roster().gold = 0;
+        CHECK(outdoors.teaches(event) == std::pair{outdoors.talk(260), false});
+        outdoors.learns();
+        CHECK(learner.skills.at(skill).mastery == mm6r::rules::Mastery::Basic);
+        outdoors.world().roster().gold = 100000;
+        CHECK(outdoors.teaches(event).second);
+        outdoors.learns();
+        CHECK(learner.skills.at(skill).mastery == mm6r::rules::Mastery::Expert);
+        CHECK(outdoors.world().roster().gold < 100000);
+        CHECK(outdoors.teaches(event) == std::pair{outdoors.talk(265), false});
+    }
 
     // The Horseshoe is gone, a bell stays, and what nothing is done with too.
     const auto points = outdoors.who(0).skillPoints;
@@ -752,6 +827,8 @@ TEST_CASE("game: the monsters gone from a map are not shown for a moment as the 
     CHECK_FALSE(shown.contains(0));
     CHECK_FALSE(shown.contains(1));
     REQUIRE(shown.contains(2));
+    // Struck, it was woken, and is so still (read from the exe: the flag kept).
+    CHECK(world.monsterActs()[2].woken);
     check.step();
     CHECK(check.shownMonsters().at(2) == shown.at(2)); // the dead lay from the first, too
 }
@@ -778,6 +855,10 @@ TEST_CASE("game: the textures by opened doors are the same as the party comes ba
     check.step();
     REQUIRE(world.travel("d02.blv", 0, std::nullopt).ok());
     check.arrives();
+    // In a dungeon one of the party says so a while later (read from the exe).
+    CHECK(check.laterReaction() == 46);
+    check.step(25); // 2.5 s
+    CHECK_FALSE(check.laterReaction().has_value());
     const auto place = world.party();
     check.opensDoors();
     for (int i = 0; i < 600 && world.doors()->moving(); ++i) {

@@ -357,6 +357,7 @@ private:
         enum class Street : std::uint8_t { None, Beg, Threat, Bribe, News };
         Street street = Street::None;
         bool joinGuild = false;             // else joining the guild offered (rules::MembershipTopic)
+        bool learn = false;                 // else learning the mastery a teacher offers
         bool agrees = false;                // else the stables' vote (rules::StoryRules::Vote)
         std::optional<std::size_t> arena{}; // else the level of a fight in the Arena
     };
@@ -485,7 +486,17 @@ private:
     [[nodiscard]] int itemValue(const rules::CharacterItem& item) const;
     // A teacher's topic (rules::teacherTopic): the first pick says the offer
     // or why not, the same pick again teaches.
-    void teach(std::uint32_t event, rules::TeacherTopic topic);
+    // Asked a teacher about their mastery: their words, and the one line
+    // of learning it or why not (read from the exe).
+    void askTeacher(std::uint32_t event);
+    // `name` of map `file`, "(Cleared)" after it if it is a dungeon cleared
+    // (game::World::cleared; the user's design).
+    [[nodiscard]] std::string clearedName(std::string name, std::string_view file) const;
+    // The line's words and whether learning may be done, for the selected
+    // character (read from the exe).
+    [[nodiscard]] std::pair<std::string, bool> teachingChoice() const;
+    // Learns it, paid, if it may be done.
+    void learnMastery();
     [[nodiscard]] int merchantDiscountOf(const rules::Character& character) const;
     // What a journey from the house the party is in costs the selected character.
     [[nodiscard]] int journeyPrice() const;
@@ -770,6 +781,19 @@ private:
     [[nodiscard]] std::string faceCondition(const rules::Character& character) const;
     // Steps the faces by `seconds` of real time (read from the exe).
     void stepFaces(float seconds);
+    // A reaction said a while later (read from the exe: entering a dungeon,
+    // a character able to act, 0x100 ticks of 1/128 s on), if that one can
+    // still act then.
+    struct LaterReaction {
+        std::size_t character = 0;
+        int number = 0;
+        double ticks = 0.0; // left
+    };
+    std::optional<LaterReaction> m_laterReaction;
+    // Whether an item identified or repaired by the skill is still to be
+    // spoken of: once each time a window opens (read from the exe).
+    bool m_appraiseVoice = false;
+    void stepLaterReaction(float seconds);
     // The picture of the face of character `index` now.
     [[nodiscard]] std::string facePicture(std::size_t index) const;
     // Talking to one of the street: whether begging, bribing or threatening
@@ -802,9 +826,14 @@ private:
     // (read from the exe) and whether joining may be done.
     [[nodiscard]] std::pair<std::string, bool> membershipChoice() const;
     void joinGuild();
-    bool m_streetJoining = false;                       // one of the street asked to join
-    bool m_joinBenefit = false;                         // and what they do shown rather than their words
-    std::uint32_t m_offeredTopic = 0;                   // the teacher's topic whose offer was said
+    bool m_streetJoining = false; // one of the street asked to join
+    bool m_joinBenefit = false;   // and what they do shown rather than their words
+    // The teacher's topic asked about (its event), and who teaches it (NPCdata.txt).
+    struct Teaching {
+        std::uint32_t npc = 0;
+        std::uint32_t event = 0;
+    };
+    std::optional<Teaching> m_teaching;
     std::unique_ptr<CharacterWindow> m_characterWindow; // none if its layout did not read
     bool m_characterOpen = false;
     bool m_characterInShop = false;        // opened in a shop: its page is not kept
