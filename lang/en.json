@@ -24,10 +24,13 @@
     "identifyAll": "Identify All (%s)",
     "repairAll": "Repair All (%s)",
     "trainOnce": "Train everyone by 1 level for %s gold",
-    "trainMost": "Train everyone by %s levels for %s gold",
     "trainTime": "Takes %s days %s hours",
     "trainNoTime": "Takes no more time",
-    "trainedAll": "Everyone has trained, levels gained by each: %s",
+    "trainedTo": "%s has trained to level %s.",
+    "trainTook": "Training took %s days %s hours.",
+    "trainTookNoTime": "Training took no time.",
+    "trainNext": "One more level will take %s days %s hours.",
+    "trainNextNoTime": "One more level will not take time.",
     "sellAll": "Sell All (%s)"
   },
   "spells": {

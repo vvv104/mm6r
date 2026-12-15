@@ -81,3 +81,10 @@ TEST_CASE("FontAtlas wraps text at spaces") {
     CHECK(atlas.wrap("AB AB", 4.0f, 1.0f) == std::vector<std::string_view>{"AB", "AB"});
     CHECK(atlas.wrap("", 4.0f, 1.0f).empty());
 }
+
+TEST_CASE("FontAtlas starts a new line at a line break, an empty one too") {
+    const auto atlas = FontAtlas::build(tinyFont());
+    CHECK(atlas.wrap("AB\nAB", 100.0f, 1.0f) == std::vector<std::string_view>{"AB", "AB"});
+    CHECK(atlas.wrap("AB AB AB\nAB", 12.0f, 1.0f) == std::vector<std::string_view>{"AB AB", "AB", "AB"});
+    CHECK(atlas.wrap("AB\n\nAB", 100.0f, 1.0f) == std::vector<std::string_view>{"AB", "", "AB"});
+}
