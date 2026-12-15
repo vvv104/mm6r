@@ -163,9 +163,16 @@ std::optional<LabelInfo> labelInfo(std::string_view command, const rules::Charac
         const auto level = static_cast<std::int64_t>(character.level);
         const auto wanted = source.trainingExperience * level * (level + 1) / 2;
         const auto next = std::to_string(level + 1);
+        // Eligible: the highest level the experience reaches, not the next
+        // alone (the user's design: the hall trains on level by level).
+        auto highest = level + 1;
+        while (source.trainingExperience > 0 &&
+               character.experience >= source.trainingExperience * highest * (highest + 1) / 2) {
+            ++highest;
+        }
         const auto training =
             character.experience >= wanted
-                ? filledPattern(global(kEligibleText), {next})
+                ? filledPattern(global(kEligibleText), {std::to_string(highest)})
                 : filledPattern(global(kNeedText), {std::to_string(wanted - character.experience), next});
         info.title = global(kExperienceText);
         info.body = std::format("{}\n \n{}", *body, training);

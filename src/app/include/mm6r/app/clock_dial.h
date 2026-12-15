@@ -45,7 +45,8 @@ public:
 
 private:
     const render::Texture* made(const std::string& key, const auto& make);
-    const render::Texture* text(const std::string& text, float height);
+    // `text` in the script, `height` pixels tall; `night`: in steel grey ink.
+    const render::Texture* text(const std::string& text, float height, bool night);
 
     const assets::AssetCatalog* m_catalog;
     std::vector<ui::ClockStroke> m_strokes;

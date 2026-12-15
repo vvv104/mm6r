@@ -1024,6 +1024,7 @@ Result<void> World::load(std::string_view file, std::optional<Placement> placeme
     }
     makeStreetPeople();
     takeChests(chests);
+    rollChests();
     // Arriving on such a face does not run its event; stepping onto it does.
     const auto standing = steppedOn();
     m_standingOn = standing ? std::optional<std::size_t>(standing->face) : std::nullopt;
@@ -1340,6 +1341,9 @@ void World::placeMonsters(bool fresh, bool cameBack) {
             (monster.kind == m_story.reactor.death.kind && hasQuestBit(m_story.reactor.death.quest))) {
             monster.hitPoints = monster.kind != 0 ? std::int16_t{0} : monster.hitPoints;
         }
+        // One that saw the party, or was seen, before stays woken (read
+        // from the exe: the flag kept in the record).
+        m_acts[i].woken = monster.seen;
         if (monster.aiState == static_cast<std::uint16_t>(MonsterState::Removed)) {
             m_acts[i].state = MonsterState::Removed;
         } else if (monster.hitPoints <= 0) {
@@ -4587,49 +4591,48 @@ bool World::springTrap(std::size_t chest) {
     return true;
 }
 
-void World::openChest(std::size_t chest) {
-    if (chest >= m_chests.size() || springTrap(chest)) {
-        return;
-    }
-    if (!m_openedChests.contains(chest)) {
-        const auto& bonuses = m_maps->itemBonuses();
-        const rules::ItemTables tables{.items = &m_maps->items(),
-                                       .standard = &bonuses.standard,
-                                       .special = &bonuses.special,
-                                       .random = &bonuses.random};
-        const rules::Random random = [this](std::size_t count) { return core::below(m_random, count); };
-        // Its slots as the map keeps them, a random one (-level) made (read
-        // from the exe): its level by the map's treasure level; past the
-        // levels of items an artifact none of the party carries, else a
-        // roll, and a roll of the rules' more, each nothing, the level's gold
-        // or a random item of the level; the first lies in the slot itself,
-        // the others in the first empty slots.
-        const int mapLevel = m_treasureLevels ? m_treasureLevels(m_file).value_or(0) : 0;
-        std::vector<std::int32_t> carried;
-        for (const auto& member : m_party.characters) {
-            for (const auto& held : member.items) {
-                carried.push_back(held.number);
-            }
+void World::rollChests() {
+    // Every chest's random slots made as the map loads, so that the map's
+    // state and a save keep what they hold (read from the exe: 0x456300,
+    // called after every load from 0x456740).
+    const auto& bonuses = m_maps->itemBonuses();
+    const rules::ItemTables tables{.items = &m_maps->items(),
+                                   .standard = &bonuses.standard,
+                                   .special = &bonuses.special,
+                                   .random = &bonuses.random};
+    const rules::Random random = [this](std::size_t count) { return core::below(m_random, count); };
+    // Its slots as the map keeps them, a random one (-level) made (read
+    // from the exe): its level by the map's treasure level; past the
+    // levels of items an artifact none of the party carries, else a
+    // roll, and a roll of the rules' more, each nothing, the level's gold
+    // or a random item of the level; the first lies in the slot itself,
+    // the others in the first empty slots.
+    const int mapLevel = m_treasureLevels ? m_treasureLevels(m_file).value_or(0) : 0;
+    std::vector<std::int32_t> carried;
+    for (const auto& member : m_party.characters) {
+        for (const auto& held : member.items) {
+            carried.push_back(held.number);
         }
-        auto& records = m_chests[chest];
-        const auto item = [&](int level) -> std::optional<rules::CharacterItem> {
-            return rules::generateItem(tables, level, random, {},
-                                       {.rules = &m_artifacts, .found = m_party.artifactsFound});
-        };
-        const auto roll = [&](int level) -> std::optional<rules::CharacterItem> {
-            if (!m_chestRules) {
-                return item(level);
-            }
-            switch (rules::findOf(*m_chestRules, random(100))) {
-            case rules::Find::Nothing:
-                return std::nullopt;
-            case rules::Find::Gold:
-                return rules::goldOf(m_treasureGold, level, random);
-            case rules::Find::Item:
-                return item(level);
-            }
+    }
+    const auto item = [&](int level) -> std::optional<rules::CharacterItem> {
+        return rules::generateItem(tables, level, random, {},
+                                   {.rules = &m_artifacts, .found = m_party.artifactsFound});
+    };
+    const auto roll = [&](int level) -> std::optional<rules::CharacterItem> {
+        if (!m_chestRules) {
+            return item(level);
+        }
+        switch (rules::findOf(*m_chestRules, random(100))) {
+        case rules::Find::Nothing:
             return std::nullopt;
-        };
+        case rules::Find::Gold:
+            return rules::goldOf(m_treasureGold, level, random);
+        case rules::Find::Item:
+            return item(level);
+        }
+        return std::nullopt;
+    };
+    for (auto& records : m_chests) {
         for (std::size_t i = 0; i < records.size(); ++i) {
             if (records[i].number >= 0) {
                 continue;
@@ -4652,6 +4655,16 @@ void World::openChest(std::size_t chest) {
                 }
             }
         }
+    }
+}
+
+void World::openChest(std::size_t chest) {
+    if (chest >= m_chests.size() || springTrap(chest)) {
+        return;
+    }
+    if (!m_openedChests.contains(chest)) {
+        auto& records = m_chests[chest];
+        const rules::Random random = [this](std::size_t count) { return core::below(m_random, count); };
         // The first slots, as many as the grid has cells, each at the first
         // cell of one random order where it fits; one that fits nowhere is
         // not shown (read from the exe).
@@ -4834,6 +4847,7 @@ World::Pointed World::pointed(Vec3 eye, Vec3 direction, float reach) const {
     if (target.event != 0) {
         out.hint = eventHint(target.event);
         out.house = houseOfEvent(target.event);
+        out.map = mapOfEvent(target.event);
         out.event = target.event;
     } else if (const auto content = target.decoration ? decorationEvent(*target.decoration) : std::nullopt) {
         out.hint = std::string(topic(*content));
@@ -4886,7 +4900,8 @@ std::vector<World::Building> World::buildingsAt(Vec2 place) const {
                 continue;
             }
             if (auto text = eventHint(event)) {
-                Building building{.hint = std::move(*text), .house = houseOfEvent(event)};
+                Building building{
+                    .hint = std::move(*text), .house = houseOfEvent(event), .map = mapOfEvent(event)};
                 const bool known = std::ranges::any_of(buildings, [&](const Building& b) {
                     return b.hint == building.hint && b.house == building.house;
                 });
@@ -4958,6 +4973,52 @@ std::optional<std::uint32_t> World::houseOfEvent(std::uint16_t event) const {
         }
     }
     return std::nullopt;
+}
+
+std::string World::mapOfEvent(std::uint16_t event) const {
+    for (const auto& step : m_script.events.event(event)) {
+        if (step.op == static_cast<std::uint8_t>(data::EvtOp::MoveToMap)) {
+            if (const auto move = data::moveToMapOf(step); move && !move->map.empty()) {
+                return move->map;
+            }
+        }
+    }
+    return {};
+}
+
+bool World::cleared(std::string_view file) const {
+    std::string lower(file);
+    std::ranges::transform(lower, lower.begin(), [](char c) { return lowerAscii(c); });
+    if (!lower.ends_with(".blv") || refillDue(lower) || !m_mapVariables.contains(lower)) {
+        return false;
+    }
+    const auto hostile = [](const data::DlvMonster& monster) { return monster.hostility != 0; };
+    const auto dead = [](const data::DlvMonster& monster) {
+        return monster.hitPoints <= 0 || monster.aiState == static_cast<std::uint16_t>(MonsterState::Dead) ||
+               monster.aiState == static_cast<std::uint16_t>(MonsterState::Removed);
+    };
+    if (lower == m_file) {
+        const auto* map = indoor();
+        if (map == nullptr) {
+            return false;
+        }
+        bool any = false;
+        for (std::size_t i = 0; i < map->state.monsters.size(); ++i) {
+            if (!hostile(map->state.monsters[i])) {
+                continue;
+            }
+            any = true;
+            if (!deadHere(i) && !monsterGone(i) && map->state.monsters[i].hitPoints > 0) {
+                return false;
+            }
+        }
+        return any;
+    }
+    const auto kept = m_keptMaps.find(lower);
+    const auto* state = kept != m_keptMaps.end() ? std::get_if<data::DlvMap>(&kept->second) : nullptr;
+    return state != nullptr && std::ranges::any_of(state->monsters, hostile) &&
+           std::ranges::all_of(state->monsters,
+                               [&](const auto& monster) { return !hostile(monster) || dead(monster); });
 }
 
 std::optional<std::string> World::eventHint(std::uint16_t event) const {

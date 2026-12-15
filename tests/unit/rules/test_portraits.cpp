@@ -95,4 +95,5 @@ TEST_CASE("portraits: the faces of the look up and down and of the yell, read fr
     CHECK(mm6r::rules::reactionOf(rules, 103) == nullptr);
     CHECK(rules.killPercent == 20);
     CHECK(rules.strongHitPoints == 100);
+    CHECK(rules.valuableItem == 1000);
 }

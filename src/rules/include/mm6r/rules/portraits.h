@@ -56,9 +56,13 @@ struct PortraitRules {
     // `killPercent` of a hundred `killWeak` (the monster's full hit points
     // below `strongHitPoints`) or `killStrong`, else hand to hand a hit's. A
     // shot that misses, or a miss for the striker's condition, makes none.
+    // An item identified by the skill: `identifiedValuable` if it is worth
+    // `valuableItem` or more, else `identifiedCheap`; not: `identifyFailed`;
+    // repaired `repaired`, not `repairFailed` (read from the exe, 0x41c61e).
     std::map<std::string, int, std::less<>> reactions;
     int killPercent = 0;
     int strongHitPoints = 0;
+    int valuableItem = 0;
     // The sparks an event shows over the face of each character whose
     // variable it sets or adds to (`sparks`, read from the exe: doverlay.bin
     // names a group of dsft.bin for each), by the event's variable: the

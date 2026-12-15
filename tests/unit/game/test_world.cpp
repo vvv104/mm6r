@@ -2851,6 +2851,8 @@ TEST_CASE("World: a chest's random slot as the exe makes it, laid at random in i
     using mm6r::data::EvtOp;
     FakeMaps maps;
     maps.indoorMap = doorRoom(0);
+    maps.indoorMap.state.doors[0].textureDeltaU = {0};
+    maps.indoorMap.state.doors[0].textureDeltaV = {0};
     mm6r::data::DlvChest chest;
     // Slot 0: a random slot of level 1 (-1); slot 1: item 7.
     const std::int32_t random = -1;
@@ -2863,11 +2865,26 @@ TEST_CASE("World: a chest's random slot as the exe makes it, laid at random in i
         "d01", mm6r::game::MapScript{.events = mm6r::data::EvtScript::parse(bytes, "d01.evt").value(),
                                      .strings = {}});
     World world(maps, kTravel);
-    REQUIRE(world.enter("d01.blv", {}).ok());
     world.setChestRules(
         mm6r::rules::loadChestRules(std::filesystem::path(MM6R_RULES_DIR) / "mm6.json").value());
     world.setTreasureGold(
         {.levels = {{.least = 50, .most = 100, .item = 197}, {.least = 100, .most = 200, .item = 197}}});
+    REQUIRE(world.enter("d01.blv", {}).ok());
+    // Made as the map loads, not as the chest opens: the map's state keeps
+    // no random slot (read from the exe), so a save reloaded holds the same.
+    {
+        const auto files = world.exportMaps();
+        REQUIRE(files.size() == 1);
+        auto geometry = maps.indoorMap.geometry;
+        geometry.doorCount = 1;
+        geometry.doorDataSize = mm6r::test::dlvDoorDataSize(maps.indoorMap.state.doors);
+        const auto parsed = mm6r::data::parseDlv(files[0].bytes, geometry, "d01.dlv");
+        REQUIRE(parsed.ok());
+        REQUIRE_FALSE(parsed.value().chests.empty());
+        std::int32_t first = 0;
+        std::memcpy(&first, parsed.value().chests[0].items.data(), sizeof(first));
+        CHECK(first >= 0);
+    }
     world.runEvent(9);
     const auto* opened = world.openedChest();
     REQUIRE(opened != nullptr);
@@ -2998,13 +3015,13 @@ TEST_CASE("World: a chest's slot of level 7 is an artifact none of the party car
         "d01", mm6r::game::MapScript{.events = mm6r::data::EvtScript::parse(bytes, "d01.evt").value(),
                                      .strings = {}});
     World world(maps, kTravel);
-    REQUIRE(world.enter("d01.blv", {}).ok());
     world.setChestRules(
         mm6r::rules::loadChestRules(std::filesystem::path(MM6R_RULES_DIR) / "mm6.json").value());
     world.setTreasureLevels([](std::string_view) { return 3; });
     world.setArtifacts({.level = 6, .chance = 5, .first = 400, .count = 2, .most = 2});
-    // The party carries the first of the two artifacts.
+    // The party carries the first of the two artifacts as the map loads.
     world.roster().characters[0].items.push_back({.number = 400});
+    REQUIRE(world.enter("d01.blv", {}).ok());
     world.runEvent(9);
     const auto* opened = world.openedChest();
     REQUIRE(opened != nullptr);
@@ -3547,6 +3564,26 @@ TEST_CASE("World: a hireling who acted may act again from 3:00, after a journey 
     mark();
     REQUIRE(world.travel("d01.blv", 2, mm6r::game::Placement{}).ok());
     CHECK_FALSE(acted());
+}
+
+TEST_CASE("World: a dungeon is cleared when it had hostile monsters and every one is dead") {
+    const auto cleared = [](std::vector<std::pair<std::uint8_t, std::int16_t>> monsters) {
+        FakeMaps maps;
+        for (const auto& [hostility, hitPoints] : monsters) {
+            mm6r::data::DlvMonster monster;
+            monster.position = {2000, 0, 0};
+            monster.hostility = hostility;
+            monster.hitPoints = hitPoints;
+            maps.indoorMap.state.monsters.push_back(monster);
+        }
+        World world(maps, kTravel);
+        REQUIRE(world.enter("d01.blv", {}).ok());
+        return world.cleared("D01.blv") && !world.cleared("d02.blv");
+    };
+    CHECK(cleared({{4, 0}, {1, 0}, {0, 10}})); // the peaceful one alive does not count
+    CHECK_FALSE(cleared({{4, 0}, {1, 10}}));
+    CHECK_FALSE(cleared({{0, 10}})); // none hostile: nothing to clear
+    CHECK_FALSE(cleared({}));
 }
 
 TEST_CASE("World finds hostile monsters near the party, by the exe's length") {

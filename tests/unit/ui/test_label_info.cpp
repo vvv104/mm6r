@@ -112,7 +112,7 @@ TEST_CASE("labelInfo: the conditions the worst first, coloured, with the days an
     CHECK(info.body == expected);
 }
 
-TEST_CASE("labelInfo: experience tells what training to the next level wants") {
+TEST_CASE("labelInfo: experience tells what training to the next level wants, or the highest it reaches") {
     Fixture f;
     auto info = told("info.experience", f, noBindings());
     CHECK(info.title == "Experience");
@@ -120,6 +120,11 @@ TEST_CASE("labelInfo: experience tells what training to the next level wants") {
     f.character.experience = 6000;
     info = told("info.experience", f, noBindings());
     CHECK(info.body == "Stat 14\n \nYou are eligible to train to 4.");
+    // From level 4 on wants 10000 in all: the highest level it reaches (the user's design).
+    f.character.experience = 9999;
+    CHECK(told("info.experience", f, noBindings()).body == "Stat 14\n \nYou are eligible to train to 4.");
+    f.character.experience = 10000;
+    CHECK(told("info.experience", f, noBindings()).body == "Stat 14\n \nYou are eligible to train to 5.");
 }
 
 TEST_CASE("labelInfo: the class of its tier with its description") {

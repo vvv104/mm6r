@@ -182,7 +182,8 @@ constexpr std::size_t kNoGoldText = 155;
 constexpr std::size_t kBecomeText = 534;
 constexpr std::size_t kExpertText = 433;
 constexpr std::size_t kMasterText = 432;
-constexpr std::size_t kMasteredText = 487;
+constexpr std::size_t kHasExpertTalk = 265;
+constexpr std::size_t kHasMasterTalk = 266;
 constexpr std::size_t kNotReadyTalk = 261;
 // GLOBAL.TXT: a shop's choices.
 constexpr std::size_t kBuyText = 33;
@@ -846,6 +847,24 @@ core::Result<void> InGame::loadStart(float seconds) {
 }
 
 void InGame::beginMapChange() {
+    // Into a dungeon, one able to act says so a while later (read from the
+    // exe: the indoor map's loader, not a save's, sets it at 0x45583b).
+    m_laterReaction.reset();
+    if (m_world.indoor() != nullptr) {
+        constexpr double kDelay = 0x100; // ticks of 1/128 s
+        std::vector<std::size_t> able;
+        const auto& characters = m_world.roster().characters;
+        for (std::size_t i = 0; i < characters.size(); ++i) {
+            if (rules::canAct(characters[i], m_characterRules)) {
+                able.push_back(i);
+            }
+        }
+        if (const int number = rules::reactionNamed(m_portraits, "enterDungeon");
+            !able.empty() && number > 0) {
+            m_laterReaction = LaterReaction{
+                .character = able[core::below(m_faceRandom, able.size())], .number = number, .ticks = kDelay};
+        }
+    }
     // The autosave's picture: the map left as the bar is drawn over it. The
     // frame before may have been the screen of a way in, with no world.
     if (!m_waitingSaves.empty()) {
@@ -1540,15 +1559,18 @@ void InGame::appraiseAll(bool repair) {
     // hirelings (the user's design); how many went and how many did not.
     const auto key = repair ? std::string_view("repair") : std::string_view("identify");
     std::vector<rules::SkillLevel> skills;
-    for (const auto& member : characters) {
-        if (rules::canAct(member, m_characterRules)) {
-            skills.push_back(skillOf(member, key));
+    std::vector<std::size_t> able;
+    for (std::size_t i = 0; i < characters.size(); ++i) {
+        if (rules::canAct(characters[i], m_characterRules)) {
+            skills.push_back(skillOf(characters[i], key));
+            able.push_back(i);
         }
     }
     const auto best = rules::bestSkill(m_appraisal, skills);
     const auto hired = hirelingProfessions();
     int done = 0;
     int failed = 0;
+    bool valuable = false;
     for (auto& item : characters[m_character].items) {
         const auto* kind = item.number != 0 ? m_maps->items().find(item.number) : nullptr;
         if (kind == nullptr) {
@@ -1562,6 +1584,7 @@ void InGame::appraiseAll(bool repair) {
             if (kind->difficulty == 0 || rules::identifies(m_appraisal, kind->difficulty, best, hired)) {
                 item.flags |= rules::kIdentified;
                 done += kind->difficulty == 0 ? 0 : 1;
+                valuable = valuable || (kind->difficulty != 0 && itemValue(item) >= m_portraits.valuableItem);
             } else {
                 ++failed;
             }
@@ -1578,6 +1601,22 @@ void InGame::appraiseAll(bool repair) {
         m_characterWindow->strings().get(repair ? "character.repairedAll" : "character.identifiedAll"),
         {std::to_string(done), std::to_string(failed)});
     m_messageSeconds = kMessageSeconds;
+    // One reaction a press, by the first of the best at it, as the exe's for
+    // one item: something done, else failed (the user's design).
+    if ((done > 0 || failed > 0) && !able.empty()) {
+        std::size_t speaker = able.front();
+        for (std::size_t n = 0; n < able.size(); ++n) {
+            if (skills[n].level == best.level && skills[n].mastery == best.mastery) {
+                speaker = able[n];
+                break;
+            }
+        }
+        const auto* reaction = done > 0 ? (repair     ? "repaired"
+                                           : valuable ? "identifiedValuable"
+                                                      : "identifiedCheap")
+                                        : (repair ? "repairFailed" : "identifyFailed");
+        react(speaker, rules::reactionNamed(m_portraits, reaction));
+    }
 }
 
 ui::CharacterTexts InGame::characterTexts() const {
@@ -1902,7 +1941,9 @@ std::string InGame::pointedHint() const {
     const auto world = m_world.pointed(m_camera.position, direction, m_movement.reach);
     // A house's door or sign as the house on the minimap: in the colour of
     // what it is, and who teaches or gives a quest there once the party has been in.
-    std::string hint = world.hint ? buildingHint({.hint = *world.hint, .house = world.house}) : std::string{};
+    std::string hint = world.hint
+                           ? buildingHint({.hint = *world.hint, .house = world.house, .map = world.map})
+                           : std::string{};
     if (world.content) {
         hint = decorationHint(*world.content);
     }
@@ -2053,7 +2094,7 @@ std::string InGame::buildingHint(const game::World::Building& building) const {
     constexpr u32 kQuest = 0x9FD8FFFF;
     constexpr u32 kTeacher = 0xFFF29FFF;
     constexpr u32 kJoin = 0xA8F0A0FF; // a guild's joining: as the guilds
-    std::string hint = houseColoured(building.hint, building.house);
+    std::string hint = houseColoured(clearedName(building.hint, building.map), building.house);
     if (!building.house || !m_world.visited(*building.house)) {
         return hint;
     }
@@ -2220,6 +2261,7 @@ void InGame::openCharacterWindow(std::string_view page) {
     m_characterInShop = house != nullptr && (m_shops.kindOf(house->type) != nullptr ||
                                              m_shops.guilds.kindOf(house->type) != nullptr);
     m_characterOpen = true;
+    m_appraiseVoice = true;
     m_characterWindow->reset();
     std::string_view shown = page.empty() ? std::string_view(m_characterPage) : page;
     if (m_characterInShop) {
@@ -2771,20 +2813,32 @@ void InGame::stepInspect(float seconds) {
         };
         const auto hired = hirelingProfessions();
         const auto flags = item.flags;
+        // The selected one says how it went, once a window opened (read
+        // from the exe: 0x41c556..0x41c764, [0x4be3b4]).
+        const auto say = [&](std::string_view reaction) {
+            if (m_appraiseVoice) {
+                m_appraiseVoice = false;
+                react(selected, rules::reactionNamed(m_portraits, reaction));
+            }
+        };
         if ((flags & rules::kIdentified) == 0) {
             if (rules::identifies(m_appraisal, kind->difficulty, skill("identify"), hired)) {
                 item.flags |= rules::kIdentified;
+                say(itemValue(item) >= m_portraits.valuableItem ? "identifiedValuable" : "identifiedCheap");
             } else {
                 m_message = std::string(text.at(kIdentifyFailedText));
                 m_messageSeconds = kFailedSeconds;
+                say("identifyFailed");
             }
         }
         if ((flags & rules::kBroken) != 0) {
             if (rules::repairs(m_appraisal, kind->difficulty, kind->equipStat, skill("repair"), hired)) {
                 item.flags = rules::kIdentified; // repaired: known and whole (the exe's)
+                say("repaired");
             } else {
                 m_message = std::string(text.at(kRepairFailedText));
                 m_messageSeconds = kFailedSeconds;
+                say("repairFailed");
             }
         }
     }
@@ -5735,8 +5789,9 @@ std::vector<InGame::Person> InGame::persons() const {
     }
     // The way on to a map, last of them (read from the exe).
     if (const auto map = m_world.houseExit(); !map.empty()) {
-        list.push_back({.name = ui::filledPattern(m_maps->text().at(kEnterText),
-                                                  {m_catalog->mapStats().nameOf(map).value_or("")}),
+        list.push_back({.name = ui::filledPattern(
+                            m_maps->text().at(kEnterText),
+                            {clearedName(std::string(m_catalog->mapStats().nameOf(map).value_or("")), map)}),
                         .portrait = std::string(m_entrances.pictureOf(
                             static_cast<std::uint8_t>(std::clamp(house->exitPicture, 0, 255)))),
                         .npc = nullptr,
@@ -5758,9 +5813,10 @@ std::vector<InGame::Choice> InGame::choices() const {
         const auto target = m_world.passageTarget();
         const auto targetName = target.empty() ? std::nullopt : m_catalog->mapStats().nameOf(target);
         if (m_world.atEntrance() || m_world.passageEnters()) {
-            list.push_back({.label = targetName ? ui::filledPattern(m_maps->text().at(kEnterText),
-                                                                    {std::string(*targetName)})
-                                                : std::string(m_maps->text().at(kEnterWordText)),
+            list.push_back({.label = targetName
+                                         ? ui::filledPattern(m_maps->text().at(kEnterText),
+                                                             {clearedName(std::string(*targetName), target)})
+                                         : std::string(m_maps->text().at(kEnterWordText)),
                             .enter = true});
         } else {
             const auto here = m_catalog->mapStats().nameOf(m_world.mapFile());
@@ -5985,6 +6041,11 @@ std::vector<InGame::Choice> InGame::choices() const {
         list.push_back({.label = membershipChoice().first, .joinGuild = true});
         return list;
     }
+    // Asked about a mastery: learning it, or why not (read from the exe).
+    if (m_teaching && m_teaching->npc == npc.number) {
+        list.push_back({.label = teachingChoice().first, .learn = true});
+        return list;
+    }
     // The Arena's levels, in place of the topics (read from the exe).
     if (m_arenaOffered) {
         for (std::size_t i = 0; i < m_arena.levels.size(); ++i) {
@@ -6025,7 +6086,7 @@ std::vector<InGame::Choice> InGame::choices() const {
 }
 
 bool InGame::askedToJoin() const {
-    return m_streetJoining || m_joining != 0 || m_membership.has_value();
+    return m_streetJoining || m_joining != 0 || m_membership.has_value() || m_teaching.has_value();
 }
 
 std::pair<std::string, bool> InGame::membershipChoice() const {
@@ -6082,6 +6143,7 @@ void InGame::joinGuild() {
 
 void InGame::backFromJoining() {
     m_membership.reset();
+    m_teaching.reset();
     m_streetJoining = false;
     m_joining = 0;
     m_joinBenefit = false;
@@ -6306,60 +6368,83 @@ rules::TeacherAsker InGame::teacherAsker(const rules::Character& character, rule
     return asker;
 }
 
-void InGame::teach(std::uint32_t event, rules::TeacherTopic topic) {
-    auto& party = m_world.roster();
-    const auto index = m_characterRules.skillIndex(topic.skill);
-    if (m_world.selected() >= party.characters.size() || index < 0) {
-        return;
+std::string InGame::clearedName(std::string name, std::string_view file) const {
+    if (file.empty() || !m_characterWindow || !m_world.cleared(file)) {
+        return name;
     }
-    auto& character = party.characters[m_world.selected()];
+    return ui::filledPattern(m_characterWindow->strings().get("map.cleared"), {std::move(name)});
+}
+
+void InGame::askTeacher(std::uint32_t event) {
+    // Their words of the topic, and one line (read from the exe: 0x499610).
+    const auto& talk = m_maps->talk().strings;
+    m_teaching = Teaching{.npc = persons()[talkingTo()].npc->number, .event = event};
+    m_choice = 0;
+    m_message = event < talk.size() ? talk[event] : std::string();
+    m_messageSeconds = kTalkSeconds;
+}
+
+std::pair<std::string, bool> InGame::teachingChoice() const {
+    const auto topic = m_teaching ? rules::teacherTopic(m_trade, m_teaching->event) : std::nullopt;
+    const auto& party = m_world.roster();
+    const auto index = topic ? m_characterRules.skillIndex(topic->skill) : -1;
+    if (!topic || m_world.selected() >= party.characters.size() || index < 0) {
+        return {std::string(), false};
+    }
+    const auto& character = party.characters[m_world.selected()];
     const auto at = static_cast<std::size_t>(index);
     if (at >= character.skills.size()) {
-        return;
+        return {std::string(), false};
     }
-    auto& skill = character.skills[at];
-    const auto offer = rules::teacherOffer(m_trade, teacherAsker(character, skill), topic);
-    const auto& text = m_maps->text();
     const auto& talk = m_maps->talk().strings;
     const auto spoken = [&talk](std::size_t line) { return line < talk.size() ? talk[line] : std::string(); };
-    std::string said;
+    // The first that holds: unable to act, the skill unknown, the mastery
+    // had, Master before Expert, the needs unmet, the fee above the gold;
+    // else the offer (read from the exe: 0x496c90).
+    if (!rules::canAct(character, m_characterRules)) {
+        return {spoken(kNoConditionTalk), false};
+    }
+    const auto offer = rules::teacherOffer(m_trade, teacherAsker(character, character.skills[at]), *topic);
     switch (offer.kind) {
-    case rules::TeacherOffer::Kind::Teach:
-        if (m_offeredTopic != event) {
-            const auto& def = m_characterRules.skills[at];
-            said = ui::filledPattern(
-                text.at(kBecomeText),
-                {text.at(topic.mastery == rules::Mastery::Master ? kMasterText : kExpertText),
-                 text.at(static_cast<std::size_t>(def.nameText)), std::to_string(offer.cost)});
-            m_offeredTopic = event;
-        } else if (party.gold < offer.cost) {
-            said = std::string(text.at(kNoGoldText));
-        } else {
-            party.gold -= offer.cost;
-            skill.mastery = topic.mastery;
-            m_offeredTopic = 0;
-            reactSelected(rules::reactionNamed(m_portraits, "teach"));
-        }
-        break;
     case rules::TeacherOffer::Kind::NoSkill:
-        said = spoken(kNoSkillTalk);
-        break;
-    case rules::TeacherOffer::Kind::NotReady:
-        said = spoken(kNotReadyTalk);
-        break;
-    case rules::TeacherOffer::Kind::NeedExpert:
-        said = spoken(kNeedExpertTalk);
-        break;
+        return {spoken(kNoSkillTalk), false};
     case rules::TeacherOffer::Kind::Already:
-        said = std::string(text.at(kMasteredText));
-        break;
+        return {spoken(topic->mastery == rules::Mastery::Master ? kHasMasterTalk : kHasExpertTalk), false};
+    case rules::TeacherOffer::Kind::NeedExpert:
+        return {spoken(kNeedExpertTalk), false};
+    case rules::TeacherOffer::Kind::NotReady:
+        return {spoken(kNotReadyTalk), false};
     case rules::TeacherOffer::Kind::NotKnown:
-        break; // no such teaching (Thievery)
+        return {std::string(), false}; // no such teaching (Thievery)
+    case rules::TeacherOffer::Kind::Teach:
+        break;
     }
-    if (!said.empty()) {
-        m_message = std::move(said);
-        m_messageSeconds = kTalkSeconds;
+    if (party.gold < offer.cost) {
+        return {spoken(kNoGoldTalk), false};
     }
+    const auto& text = m_maps->text();
+    const auto& def = m_characterRules.skills[at];
+    return {ui::filledPattern(text.at(kBecomeText),
+                              {text.at(topic->mastery == rules::Mastery::Master ? kMasterText : kExpertText),
+                               text.at(static_cast<std::size_t>(def.nameText)), std::to_string(offer.cost)}),
+            true};
+}
+
+void InGame::learnMastery() {
+    // Only when the line offers it: paid, learnt, and said (read from the
+    // exe: 0x4969ca); then back to the topics (the user's design: the exe
+    // posts a message there not yet read).
+    if (!m_teaching || !teachingChoice().second) {
+        return;
+    }
+    const auto topic = rules::teacherTopic(m_trade, m_teaching->event);
+    auto& party = m_world.roster();
+    auto& character = party.characters[m_world.selected()];
+    auto& skill = character.skills[static_cast<std::size_t>(m_characterRules.skillIndex(topic->skill))];
+    party.gold -= rules::teacherOffer(m_trade, teacherAsker(character, skill), *topic).cost;
+    skill.mastery = topic->mastery;
+    reactSelected(rules::reactionNamed(m_portraits, "teach"));
+    backFromJoining();
 }
 
 const rules::ShopKind* InGame::shopKind() const {
@@ -6912,6 +6997,24 @@ std::string InGame::faceCondition(const rules::Character& character) const {
         }
     }
     return {};
+}
+
+void InGame::stepLaterReaction(float seconds) {
+    if (!m_laterReaction) {
+        return;
+    }
+    constexpr double kTicksPerSecond = 128.0; // the exe's clock
+    m_laterReaction->ticks -= static_cast<double>(seconds) * kTicksPerSecond;
+    if (m_laterReaction->ticks > 0.0) {
+        return;
+    }
+    // Said only by one who can act then (read from the exe, 0x4868c7).
+    const auto later = *m_laterReaction;
+    m_laterReaction.reset();
+    const auto& characters = m_world.roster().characters;
+    if (later.character < characters.size() && rules::canAct(characters[later.character], m_characterRules)) {
+        react(later.character, later.number);
+    }
 }
 
 void InGame::stepFaces(float seconds) {
@@ -8027,9 +8130,11 @@ void InGame::pick(const Choice& choice) {
         m_choice = 0;
         m_message = line < talk.size() ? talk[line] : std::string();
         m_messageSeconds = kTalkSeconds;
-    } else if (const auto topic = rules::teacherTopic(m_trade, choice.event);
-               topic && choice.journey == nullptr) {
-        teach(choice.event, *topic);
+    } else if (choice.learn) {
+        learnMastery();
+    } else if (rules::teacherTopic(m_trade, choice.event) && choice.journey == nullptr &&
+               talkingTo() != Choice::kNobody && persons()[talkingTo()].npc != nullptr) {
+        askTeacher(choice.event);
     } else if (choice.train) {
         trainSelected();
     } else if (choice.trainAll) {
@@ -8647,6 +8752,7 @@ core::Result<void> InGame::update(float seconds) {
     };
     m_mapSeconds += static_cast<double>(seconds);
     stepFaces(seconds);
+    stepLaterReaction(seconds);
     // The food and the gold glimmer as either changes (read from the exe).
     if (m_panelGlow) {
         const auto& party = m_world.roster();
@@ -9036,6 +9142,7 @@ core::Result<void> InGame::update(float seconds) {
         m_trainedHere = {};
         m_joining = 0;
         m_membership.reset();
+        m_teaching.reset();
         m_streetJoining = false;
         m_shopMode = ShopMode::None;
         m_bankQuestion = Choice::Service::None;
@@ -9053,6 +9160,7 @@ core::Result<void> InGame::update(float seconds) {
             portraits.push_back(person.portrait);
         }
         m_houseScreen.reset(); // its sound stopped before the next one's begins
+        m_appraiseVoice = true;
         // A house's video and a film each with its sound.
         m_houseScreen = HouseScreen::open(
             *m_catalog, filmName.empty() ? (picture != nullptr ? picture->video : std::string()) : filmName,
@@ -9351,7 +9459,9 @@ HouseContent InGame::houseContent(const std::vector<Choice>& list) {
     content.name = m_world.leaving() ? dungeonName() : house->name;
     const auto walk = m_world.walkDays();
     if (enteredRow || walk || m_world.houseExitAsked()) {
-        content.name = std::string(m_catalog->mapStats().nameOf(m_world.passageTarget()).value_or(""));
+        content.name =
+            clearedName(std::string(m_catalog->mapStats().nameOf(m_world.passageTarget()).value_or("")),
+                        m_world.passageTarget());
     }
     content.overWorld = overWorld();
     const auto people = persons();

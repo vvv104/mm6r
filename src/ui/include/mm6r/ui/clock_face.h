@@ -58,6 +58,10 @@ struct ClockStroke {
 // bottom edge): white, its alpha the share of each pixel it covers.
 [[nodiscard]] core::Image handCover(u32 size, const core::Image& silhouette, float length);
 
+// `picture` in a cool steel grey, each pixel as light as it was, its alpha
+// kept: the clock's face at night (the user's design).
+[[nodiscard]] core::Image steeled(const core::Image& picture);
+
 // `picture` stretched over `size` x `size` pixels and cut to the circle in it.
 [[nodiscard]] core::Image circleCut(const core::Image& picture, u32 size);
 

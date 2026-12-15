@@ -17,6 +17,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -76,7 +77,24 @@ void checkSame(const State& out, const State& in) {
     for (std::size_t i = 0; i < in.chests.size(); ++i) {
         CAPTURE(i);
         CHECK(out.chests[i].flags == in.chests[i].flags);
-        CHECK(std::ranges::equal(out.chests[i].items, in.chests[i].items));
+        // Its items as they were; a random one (-level) made as the map
+        // loaded (read from the exe), more of it in the slots left empty.
+        constexpr std::size_t kSlot = 28;
+        for (std::size_t slot = 0; slot < in.chests[i].items.size() / kSlot; ++slot) {
+            CAPTURE(slot);
+            const auto number = [&](const auto& items) {
+                std::int32_t value = 0;
+                std::memcpy(&value, items.data() + (slot * kSlot), sizeof(value));
+                return value;
+            };
+            const auto was = number(in.chests[i].items);
+            if (was < 0) {
+                CHECK(number(out.chests[i].items) >= 0);
+            } else if (was > 0) {
+                CHECK(std::ranges::equal(std::span(out.chests[i].items).subspan(slot * kSlot, kSlot),
+                                         std::span(in.chests[i].items).subspan(slot * kSlot, kSlot)));
+            }
+        }
         // What lies behind the cells of its picture is not ours.
         CHECK(std::ranges::equal(std::span(out.chests[i].inventory).first(81),
                                  std::span(in.chests[i].inventory).first(81)));

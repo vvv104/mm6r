@@ -277,6 +277,9 @@ void World::storeObjects(std::vector<data::DlvObject>& objects) const {
 void World::storeMonsters(std::span<data::DlvMonster> monsters) const {
     for (std::size_t i = 0; i < std::min(monsters.size(), m_acts.size()); ++i) {
         auto& monster = monsters[i];
+        // Woken it stays so, seen on the map with Wizard Eye (read from the
+        // exe: the flag is never cleared).
+        monster.seen = monster.seen || m_acts[i].woken;
         // What it was doing is not gone on with: the exe picks anew.
         const auto state = m_acts[i].state;
         if (state == MonsterState::Removed) {

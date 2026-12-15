@@ -33,6 +33,9 @@
     "trainTookNoTime": "Training took no time.",
     "sellAll": "Sell All (%s)"
   },
+  "map": {
+    "cleared": "%s (Cleared)"
+  },
   "spells": {
     "1": {"description": {"from": "Torch light", "to": "Torch Light"}},
     "2": {"expert": {"from": "1spell", "to": "1 spell"}},

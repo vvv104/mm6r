@@ -56,6 +56,10 @@ struct DlvMonster {
     // Struck as it fled, it never flees for its wounds again (the flag
     // 0x20000 of +0x24; read from the exe).
     bool cornered = false;
+    // It has seen the party or been seen by it: woken, and marked on the
+    // map with Wizard Eye; never cleared (the flag 0x8000 of +0x24; read
+    // from the exe: set at 0x401ddd, tested for the map at 0x437bb3).
+    bool seen = false;
     std::uint16_t radius = 0;
     std::uint16_t height = 0;
     std::array<std::int16_t, 3> position{};

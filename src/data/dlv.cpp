@@ -45,6 +45,7 @@ void putBits(std::span<std::byte> bytes, const std::vector<bool>& bits) {
 }
 
 constexpr std::uint32_t kCornered = 0x20000;
+constexpr std::uint32_t kSeen = 0x8000;
 constexpr std::size_t kTreasure = 0x36; // chance, gold dice and sides, item level and kind
 constexpr std::size_t kTreasureSize = 5;
 constexpr std::size_t kMonsterSpells = 0xC4;
@@ -57,6 +58,7 @@ void decodeMonster(DlvMonster& monster) {
     monster.kind = fieldAt<std::uint8_t>(r, 0x34);
     monster.hostility = fieldAt<std::uint8_t>(r, 0x3E);
     monster.cornered = (fieldAt<std::uint32_t>(r, 0x24) & kCornered) != 0;
+    monster.seen = (fieldAt<std::uint32_t>(r, 0x24) & kSeen) != 0;
     monster.radius = fieldAt<std::uint16_t>(r, 0x78);
     monster.height = fieldAt<std::uint16_t>(r, 0x7A);
     for (std::size_t i = 0; i < 3; ++i) {
@@ -86,8 +88,9 @@ std::array<std::byte, kMonsterSize> encodeMonster(const DlvMonster& monster) {
     putAt(r, 0x28, monster.hitPoints);
     putAt(r, 0x34, monster.kind);
     putAt(r, 0x3E, monster.hostility);
-    const auto flags = fieldAt<std::uint32_t>(r, 0x24);
-    putAt(r, 0x24, monster.cornered ? flags | kCornered : flags & ~kCornered);
+    auto flags = fieldAt<std::uint32_t>(r, 0x24);
+    flags = monster.cornered ? flags | kCornered : flags & ~kCornered;
+    putAt(r, 0x24, monster.seen ? flags | kSeen : flags & ~kSeen);
     putAt(r, 0x78, monster.radius);
     putAt(r, 0x7A, monster.height);
     for (std::size_t i = 0; i < 3; ++i) {

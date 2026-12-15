@@ -46,6 +46,20 @@ TEST_CASE("clockFace: parchment cut round, its middle the yellowish colour of pa
     CHECK(face.at(32, 32).r > face.at(32, 32).b); // yellowish
 }
 
+TEST_CASE("steeled: a picture in a cool steel grey, as light as it was, its alpha kept") {
+    auto face = mm6r::ui::clockFace(grey(360, 300), {}, 64);
+    face.at(1, 1) = {.r = 10, .g = 20, .b = 30, .a = 77};
+    const auto steel = mm6r::ui::steeled(face);
+    REQUIRE(steel.width() == face.width());
+    const auto& middle = steel.at(32, 32);
+    CHECK(middle.a == 255);
+    CHECK(middle.b > middle.r); // cool, no longer yellowish
+    CHECK(middle.g >= middle.r);
+    const auto light = [](const mm6r::core::Rgba8& p) { return (p.r * 299) + (p.g * 587) + (p.b * 114); };
+    CHECK(std::abs(light(middle) - light(face.at(32, 32))) < 255 * 1000 / 10);
+    CHECK(steel.at(1, 1).a == 77);
+}
+
 TEST_CASE("clockFace: the hours in Roman numerals, XII upright under the rim") {
     constexpr u32 kSize = 200;
     const auto face = mm6r::ui::clockFace(grey(360, 300), {}, kSize);
