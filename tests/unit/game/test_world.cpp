@@ -6868,3 +6868,69 @@ TEST_CASE("World: in the Abandoned Temple no bat flies out of its rooms" *
     CHECK(flown > 0);
     CHECK(out.empty());
 }
+
+TEST_CASE("World: a monster wounded and gone from its place is whole at its place as the party comes back" *
+          doctest::skip(!mm6r::test::hasData())) {
+    // Seen in the original's saves (the autosave as the party entered the
+    // Abandoned Temple again and a save made there at once): the bats it
+    // had fought were back at their places, whole; not found in the exe.
+    const auto maps = mm6r::game::LodMapSource::open(*mm6r::test::dataPath());
+    REQUIRE(maps.ok());
+    const auto catalog = mm6r::assets::AssetCatalog::open(*mm6r::test::dataPath());
+    REQUIRE(catalog.ok());
+    const auto& rules = mm6Ruleset();
+    World world(maps.value(), rules.travel);
+    const auto sectorOf = [&world](Vec3 point) -> std::optional<std::size_t> {
+        const auto* map = world.indoor();
+        return map != nullptr ? mm6r::render::findSector(map->geometry, point) : std::nullopt;
+    };
+    world.setMonsterSpawn(
+        {.rules = rules.spawn,
+         .mapOf = [&](std::string_view file) { return catalog.value().mapStats().find(file); },
+         .kinds = &catalog.value().monsterKinds(),
+         .list = &catalog.value().monsters(),
+         .sectorOf = sectorOf});
+    world.setMonsterActs(rules.monsterActs, [](std::uint16_t, mm6r::data::MonsterPose) { return 64; });
+    REQUIRE(world.enterAtStart("d02.blv").ok());
+    // The bats of the winding passage fly at the party standing before it.
+    const Vec3 place(16300, -14500, 264);
+    const auto floor = world.collider().floorUnder(place, place.z);
+    REQUIRE(floor);
+    auto placement = world.party();
+    placement.position = Vec3(place.x, place.y, *floor);
+    std::optional<std::size_t> bat;
+    for (int step = 0; step < 60 * 20 && !bat; ++step) {
+        world.placeParty(placement);
+        REQUIRE(world.step({}, rules.movement, 1.0f / 60.0f).ok());
+        for (std::size_t i = 0; i < world.monsters().size(); ++i) {
+            const auto& monster = world.monsters()[i];
+            if (monster.name.find("Bat") != std::string::npos && monster.hitPoints > 1 &&
+                glm::length(placeOf(monster) - Vec3(monster.startPosition[0], monster.startPosition[1],
+                                                    monster.startPosition[2])) > 200.0f) {
+                bat = i;
+                break;
+            }
+        }
+    }
+    REQUIRE(bat);
+    const auto full = world.monsters()[*bat].hitPoints;
+    auto beside = world.party();
+    beside.position = placeOf(world.monsters()[*bat]);
+    world.placeParty(beside);
+    World::Blow blow;
+    for (int i = 0; i < 50 && !blow.hit; ++i) {
+        blow = world.strikeMonster(
+            *bat, 1000, [](const mm6r::rules::Random&) { return 1; }, rules.combat, rules.characters);
+    }
+    REQUIRE(blow.hit);
+    REQUIRE(world.monsters()[*bat].hitPoints < full);
+    const auto start = world.monsters()[*bat].startPosition;
+    REQUIRE(world.monsters()[*bat].position != start);
+    // Out to New Sorpigal and back.
+    REQUIRE(world.enterAtStart("oute3.odm").ok());
+    REQUIRE(world.enterAtStart("d02.blv").ok());
+    const auto& back = world.monsters()[*bat];
+    CHECK(back.hitPoints == full);
+    CHECK(back.position == start);
+    CHECK(sectorOf(placeOf(back) + Vec3(0.0f, 0.0f, 1.0f)) == std::optional<std::size_t>(back.sector));
+}
