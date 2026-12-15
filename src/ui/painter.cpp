@@ -267,8 +267,11 @@ void Painter::drawGrid(render::Canvas& canvas, const Placed& grid, float scale, 
             grid.position + (Vec2(static_cast<float>(column), static_cast<float>(row)) * cell);
         const Vec2 room(static_cast<float>(shape.columns) * cell.x, static_cast<float>(shape.rows) * cell.y);
         const Vec2 size = Vec2(texture->size()) * scale;
-        const std::array<render::Canvas::Quad, 1> quad{
-            {{.position = corner + ((room - size) / 2.0f), .size = size}}};
+        // Centred in its cells, the half of an odd pixel left over dropped,
+        // as the exe's sar 1 does (0x4166c9).
+        const Vec2 slack = ((room / scale) - Vec2(texture->size())) / 2.0f;
+        const Vec2 offset = Vec2(std::floor(slack.x), std::floor(slack.y)) * scale;
+        const std::array<render::Canvas::Quad, 1> quad{{{.position = corner + offset, .size = size}}};
         // Tinted by the colour its <list>.<n>.state names in `colors`.
         u32 tint = 0xFFFFFFFFU;
         if (const auto state = bindings(at + ".state")) {
