@@ -5,6 +5,8 @@
     "identifyAll": "Identify All",
     "notAvailable": "N/A",
     "pack": "Arrange Items",
+    "raiseLacks": "Need %s more points to raise",
+    "raiseSkill": "Spend %s points to raise",
     "repairAll": "Repair All",
     "repairedAll": "Repaired: %d, failed: %d"
   },
@@ -24,13 +26,11 @@
     "identifyAll": "Identify All (%s)",
     "repairAll": "Repair All (%s)",
     "trainOnce": "Train everyone by 1 level for %s gold",
-    "trainTime": "Takes %s days %s hours",
-    "trainNoTime": "Takes no more time",
+    "trainOnceFor": "Train everyone %s days by 1 level for %s gold",
+    "trainFor": "Train %s days to level %s for %s gold",
     "trainedTo": "%s has trained to level %s.",
     "trainTook": "Training took %s days %s hours.",
     "trainTookNoTime": "Training took no time.",
-    "trainNext": "One more level will take %s days %s hours.",
-    "trainNextNoTime": "One more level will not take time.",
     "sellAll": "Sell All (%s)"
   },
   "spells": {

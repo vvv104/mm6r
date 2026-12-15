@@ -177,6 +177,15 @@ TEST_CASE("trade: a training's minutes told in days and hours, an hour begun cou
     CHECK(trainingSpan((((8 * 24) - 8) * 60) - 20).hours == 16);
 }
 
+TEST_CASE("trade: a training's minutes told in whole days, a day begun counting whole") {
+    using mm6r::rules::trainingDays;
+    CHECK(trainingDays(0) == 0);
+    CHECK(trainingDays(1) == 1);
+    CHECK(trainingDays(24 * 60) == 1);
+    CHECK(trainingDays((24 * 60) + 1) == 2);
+    CHECK(trainingDays((((8 * 24) - 3) * 60)) == 8);
+}
+
 TEST_CASE("trade: everyone trains together by the levels all of them may gain") {
     const auto rules = mm6Trade();
     constexpr int kMany = 1000;

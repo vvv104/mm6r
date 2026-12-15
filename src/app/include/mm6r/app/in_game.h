@@ -361,31 +361,27 @@ private:
         std::optional<std::size_t> arena{}; // else the level of a fight in the Arena
     };
     [[nodiscard]] std::vector<Choice> choices() const;
-    // In a training hall: what it offers the selected character, its text,
-    // and training them (rules/trade.h).
+    // In a training hall: what it offers the selected character, its text
+    // with the days it takes, if any, and training them (rules/trade.h).
     [[nodiscard]] rules::TrainingOffer trainingOffer() const;
     [[nodiscard]] std::string trainingText() const;
     // That character `index` is in no condition to do anything.
     [[nodiscard]] std::string noConditionText(std::size_t index) const;
     void trainSelected();
     // Everyone together a level higher (the user's design;
-    // rules::partyTraining): offered by at most `most` levels, its text, and
-    // doing it.
+    // rules::partyTraining): offered by at most `most` levels, its text with
+    // the days it takes, if any, and doing it.
     [[nodiscard]] rules::PartyTraining partyTraining(int most) const;
     [[nodiscard]] std::string partyTrainingText(const rules::PartyTraining& offer) const;
     void trainEveryone();
     // What training told, in the answer's box (the user's design): those
-    // `trained` and their levels, the `minutes` it took, and, if one more
-    // level may be had now, by character `index` or all without it, its time.
-    void reportTraining(std::span<const std::size_t> trained, std::int64_t minutes,
-                        std::optional<std::size_t> index);
+    // `trained` and their levels, and the `minutes` it took.
+    void reportTraining(std::span<const std::size_t> trained, std::int64_t minutes);
     // Character `index` a level higher, whole again.
     void trainCharacter(std::size_t index);
     // The minutes it takes now to train character `index`, or all without
-    // it, by so many levels (rules::trainingMinutes), and the hint telling
-    // them where each level takes its time (the user's design).
+    // it, by so many levels (rules::trainingMinutes).
     [[nodiscard]] std::int64_t trainingTime(std::optional<std::size_t> index, int levels) const;
-    [[nodiscard]] std::string trainingHint(std::optional<std::size_t> index, int levels) const;
     // In a temple: what healing the selected character costs, and healing it
     // or donating, each paid first (rules/temple.h).
     [[nodiscard]] int healPrice() const;

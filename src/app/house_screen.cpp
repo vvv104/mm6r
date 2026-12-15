@@ -111,8 +111,9 @@ std::unique_ptr<HouseScreen> HouseScreen::open(const assets::AssetCatalog& catal
                 if (auto sound = assets::SmackerVideo::sound(bytes.value());
                     sound && !sound.value().empty()) {
                     screen->m_mixer = mixer;
-                    (void)mixer->once(kVideoSound, std::make_shared<const std::vector<std::byte>>(
-                                                       std::move(sound).value()));
+                    screen->m_sound =
+                        std::make_shared<const std::vector<std::byte>>(std::move(sound).value());
+                    (void)mixer->once(kVideoSound, screen->m_sound);
                 }
             }
         }
@@ -142,9 +143,15 @@ core::Result<void> HouseScreen::update(float seconds) {
     bool changed = false;
     while (m_frameTime >= m_video->frameSeconds()) {
         m_frameTime -= m_video->frameSeconds();
-        m_rounds += m_video->frameIndex() + 1 >= m_video->frameCount() ? 1 : 0;
+        const bool round = m_video->frameIndex() + 1 >= m_video->frameCount();
+        m_rounds += round ? 1 : 0;
         if (auto next = m_video->next(); !next) {
             return next.error();
+        }
+        // Its sound again from the start with it (the user's account of the
+        // original: a training hall's swords heard all the while).
+        if (round && m_mixer != nullptr) {
+            (void)m_mixer->once(kVideoSound, m_sound);
         }
         changed = true;
     }

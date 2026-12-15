@@ -99,8 +99,6 @@ constexpr std::size_t kExitText = 79;
 constexpr std::size_t kSetQuickText = 483;
 constexpr std::size_t kSelectQuickText = 484;
 constexpr std::size_t kRemoveQuickText = 584;
-constexpr std::size_t kRaiseSkillText = 468;    // the points a click on a skill spends
-constexpr std::size_t kRaiseLacksText = 469;    // the points it lacks
 constexpr std::size_t kSkillMasteredText = 487; // as high as it goes
 constexpr std::size_t kNoSkillPointsText = 488;
 constexpr std::string_view kSkillCommand = "info.skill.";
@@ -1365,14 +1363,15 @@ std::string InGame::windowTip() const {
             return strings.get("character.pack");
         }
         if (const auto skill = command ? skillOfCommand(*command) : std::nullopt) {
-            // What a click on it does (the exe's).
+            // What a click on it does (the exe's, in shorter words of ours:
+            // the user's design).
             const auto& character = m_world.roster().characters.at(m_character);
             const int cost = rules::skillRaiseCost(character, *skill);
             switch (rules::canRaiseSkill(character, m_characterRules, *skill)) {
             case rules::SkillRaise::Can:
-                return ui::filledPattern(text.at(kRaiseSkillText), {std::to_string(cost)});
+                return ui::filledPattern(strings.get("character.raiseSkill"), {std::to_string(cost)});
             case rules::SkillRaise::NoPoints:
-                return ui::filledPattern(text.at(kRaiseLacksText),
+                return ui::filledPattern(strings.get("character.raiseLacks"),
                                          {std::to_string(cost - character.skillPoints)});
             case rules::SkillRaise::Most:
                 return std::string(text.at(kSkillMasteredText));
@@ -5901,18 +5900,12 @@ std::vector<InGame::Choice> InGame::choices() const {
         return list;
     }
     if (people[person].npc == nullptr && house->type == kTrainingHall) {
-        list.push_back({.label = trainingText(),
-                        .hint = trainingOffer().kind == rules::TrainingOffer::Kind::Train
-                                    ? trainingHint(m_world.selected(), 1)
-                                    : std::string{},
-                        .train = true});
+        list.push_back({.label = trainingText(), .train = true});
         if (m_characterWindow) {
             // Everyone a level higher, only if all may, though the gold be
             // short, as the temple's healing of all (the user's design).
             if (const auto once = partyTraining(1); once.levels > 0) {
-                list.push_back({.label = partyTrainingText(once),
-                                .hint = trainingHint(std::nullopt, 1),
-                                .trainAll = true});
+                list.push_back({.label = partyTrainingText(once), .trainAll = true});
             }
         }
         return list;
@@ -6138,6 +6131,13 @@ std::string InGame::trainingText() const {
     const auto& text = m_maps->text();
     switch (offer.kind) {
     case rules::TrainingOffer::Kind::Train:
+        // The days it takes, if any, in our own text (the user's design).
+        if (const auto days = rules::trainingDays(trainingTime(m_world.selected(), 1));
+            days > 0 && m_characterWindow) {
+            return ui::filledPattern(
+                m_characterWindow->strings().get("house.trainFor"),
+                {std::to_string(days), std::to_string(offer.level), std::to_string(offer.cost)});
+        }
         return ui::filledPattern(text.at(kTrainText),
                                  {std::to_string(offer.level), std::to_string(offer.cost)});
     case rules::TrainingOffer::Kind::NeedExperience:
@@ -6181,11 +6181,10 @@ void InGame::trainSelected() {
         m_world.spendTraining(static_cast<std::uint64_t>(minutes));
     }
     const std::array trained{index};
-    reportTraining(trained, minutes, index);
+    reportTraining(trained, minutes);
 }
 
-void InGame::reportTraining(std::span<const std::size_t> trained, std::int64_t minutes,
-                            std::optional<std::size_t> index) {
+void InGame::reportTraining(std::span<const std::size_t> trained, std::int64_t minutes) {
     if (!m_characterWindow) {
         return;
     }
@@ -6203,15 +6202,6 @@ void InGame::reportTraining(std::span<const std::size_t> trained, std::int64_t m
     }
     report +=
         minutes > 0 ? timed("house.trainTook", minutes) : std::string(strings.get("house.trainTookNoTime"));
-    // One more level, if it may be had now: the time it would take.
-    const bool more =
-        index ? trainingOffer().kind == rules::TrainingOffer::Kind::Train : partyTraining(1).levels > 0;
-    if (more) {
-        const auto next = trainingTime(index, 1);
-        report += '\n';
-        report +=
-            next > 0 ? timed("house.trainNext", next) : std::string(strings.get("house.trainNextNoTime"));
-    }
     m_message = std::move(report);
     m_messageSeconds = kTalkSeconds;
 }
@@ -6235,20 +6225,6 @@ std::int64_t InGame::trainingTime(std::optional<std::size_t> index, int levels) 
     return rules::trainingMinutes(m_trade, date.hour, date.minute, before, after);
 }
 
-std::string InGame::trainingHint(std::optional<std::size_t> index, int levels) const {
-    if (!m_characterWindow) {
-        return {};
-    }
-    const auto& strings = m_characterWindow->strings();
-    const auto minutes = trainingTime(index, levels);
-    if (minutes <= 0) {
-        return std::string(strings.get("house.trainNoTime"));
-    }
-    const auto span = rules::trainingSpan(minutes);
-    return ui::filledPattern(strings.get("house.trainTime"),
-                             {std::to_string(span.days), std::to_string(span.hours)});
-}
-
 rules::PartyTraining InGame::partyTraining(int most) const {
     const auto* house = m_world.house();
     if (house == nullptr) {
@@ -6269,6 +6245,11 @@ rules::PartyTraining InGame::partyTraining(int most) const {
 
 std::string InGame::partyTrainingText(const rules::PartyTraining& offer) const {
     const auto& strings = m_characterWindow->strings();
+    // The days it takes, if any (the user's design).
+    if (const auto days = rules::trainingDays(trainingTime(std::nullopt, offer.levels)); days > 0) {
+        return ui::filledPattern(strings.get("house.trainOnceFor"),
+                                 {std::to_string(days), std::to_string(offer.cost)});
+    }
     return ui::filledPattern(strings.get("house.trainOnce"), {std::to_string(offer.cost)});
 }
 
@@ -6295,7 +6276,7 @@ void InGame::trainEveryone() {
     if (minutes > 0) {
         m_world.spendTraining(static_cast<std::uint64_t>(minutes));
     }
-    reportTraining(trained, minutes, std::nullopt);
+    reportTraining(trained, minutes);
     m_choice = 0;
 }
 
@@ -9072,10 +9053,10 @@ core::Result<void> InGame::update(float seconds) {
             portraits.push_back(person.portrait);
         }
         m_houseScreen.reset(); // its sound stopped before the next one's begins
-        m_houseScreen = filmName.empty()
-                            ? HouseScreen::open(
-                                  *m_catalog, picture != nullptr ? picture->video : std::string(), portraits)
-                            : HouseScreen::open(*m_catalog, filmName, portraits, m_mixer);
+        // A house's video and a film each with its sound.
+        m_houseScreen = HouseScreen::open(
+            *m_catalog, filmName.empty() ? (picture != nullptr ? picture->video : std::string()) : filmName,
+            portraits, m_mixer);
         m_screenFilm = filmName;
         m_filmRounds.reset();
         m_screenExitAsked = m_world.houseExitAsked();

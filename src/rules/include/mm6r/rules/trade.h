@@ -196,6 +196,9 @@ struct TrainingSpan {
     std::int64_t hours = 0;
 };
 [[nodiscard]] TrainingSpan trainingSpan(std::int64_t minutes) noexcept;
+// Those minutes in whole days, a day begun counting whole, as an offer tells
+// them (the user's design).
+[[nodiscard]] std::int64_t trainingDays(std::int64_t minutes) noexcept;
 
 // Everyone trained together (the user's design): each by the same number of
 // levels, at most `most`, as many as everyone may.
