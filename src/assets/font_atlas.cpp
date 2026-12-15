@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <iterator>
 
 namespace mm6r::assets {
 
@@ -80,6 +81,14 @@ std::vector<FontAtlas::Quad> FontAtlas::layout(std::string_view text, Vec2 origi
 
 std::vector<std::string_view> FontAtlas::wrap(std::string_view text, float width, float scale) const {
     std::vector<std::string_view> lines;
+    for (auto end = text.find('\n'); end != std::string_view::npos; end = text.find('\n')) {
+        if (end == 0) {
+            lines.emplace_back();
+        } else {
+            std::ranges::copy(wrap(text.substr(0, end), width, scale), std::back_inserter(lines));
+        }
+        text.remove_prefix(end + 1);
+    }
     while (!text.empty()) {
         std::size_t end = text.size();
         if (this->width(text, scale) > width) {

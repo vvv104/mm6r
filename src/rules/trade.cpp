@@ -534,6 +534,13 @@ std::int64_t trainingMinutes(const TradeRules& rules, int hour, int minute, int 
     return minutes;
 }
 
+TrainingSpan trainingSpan(std::int64_t minutes) noexcept {
+    constexpr std::int64_t kMinutesPerHour = 60;
+    constexpr std::int64_t kHoursPerDay = 24;
+    const auto hours = (std::max<std::int64_t>(minutes, 0) + kMinutesPerHour - 1) / kMinutesPerHour;
+    return {.days = hours / kHoursPerDay, .hours = hours % kHoursPerDay};
+}
+
 PartyTraining partyTraining(const TradeRules& rules, std::span<const Character> characters, double multiplier,
                             std::optional<int> maximumLevel, std::span<const int> discounts, int most) {
     PartyTraining out;

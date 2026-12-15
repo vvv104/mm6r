@@ -324,8 +324,7 @@ private:
         const rules::Journey* journey = nullptr; // a journey
         std::uint32_t event = 0;                 // else the topic
         bool train = false;                      // else training in a hall
-        bool trainAll = false;                   // else everyone there together, by
-        int trainLevels = 0;                     // so many levels
+        bool trainAll = false;                   // else everyone there together a level
         ShopMode shop = ShopMode::None;          // else the goods or the bag of a shop
         bool shopAll = false;                    // else Sell, Identify or Repair All of the bag
         std::size_t person = kNobody;            // else someone to turn to
@@ -369,11 +368,17 @@ private:
     // That character `index` is in no condition to do anything.
     [[nodiscard]] std::string noConditionText(std::size_t index) const;
     void trainSelected();
-    // Everyone together (the user's design; rules::partyTraining): offered
-    // by at most `most` levels, its text, and doing it.
+    // Everyone together a level higher (the user's design;
+    // rules::partyTraining): offered by at most `most` levels, its text, and
+    // doing it.
     [[nodiscard]] rules::PartyTraining partyTraining(int most) const;
     [[nodiscard]] std::string partyTrainingText(const rules::PartyTraining& offer) const;
-    void trainEveryone(int levels);
+    void trainEveryone();
+    // What training told, in the answer's box (the user's design): those
+    // `trained` and their levels, the `minutes` it took, and, if one more
+    // level may be had now, by character `index` or all without it, its time.
+    void reportTraining(std::span<const std::size_t> trained, std::int64_t minutes,
+                        std::optional<std::size_t> index);
     // Character `index` a level higher, whole again.
     void trainCharacter(std::size_t index);
     // The minutes it takes now to train character `index`, or all without

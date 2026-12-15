@@ -5616,9 +5616,16 @@ void World::wait(std::uint64_t minutes) {
 void World::spendTraining(std::uint64_t minutes) {
     passTime(minutes, false);
     slept();
+    // Then the exe rests the party as Rest & Heal does (0x49a04b calls
+    // 0x496180, which calls 0x484d40): the bonuses and spells go, all are
+    // healed and the days without rest are none.
     for (auto& character : m_party.characters) {
+        if (m_healer) {
+            m_healer(character);
+        }
         character.recovery = 0;
     }
+    m_party.daysWithoutRest = 0;
 }
 
 void World::passTime(std::uint64_t minutes, bool countsRest) {

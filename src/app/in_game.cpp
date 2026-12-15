@@ -5907,21 +5907,12 @@ std::vector<InGame::Choice> InGame::choices() const {
                                     : std::string{},
                         .train = true});
         if (m_characterWindow) {
-            // Only what all may do, though the gold be short, as the temple's
-            // healing of all (the user's design).
-            const auto most = partyTraining(std::numeric_limits<int>::max());
-            if (most.levels > 0) {
-                const auto once = partyTraining(1);
+            // Everyone a level higher, only if all may, though the gold be
+            // short, as the temple's healing of all (the user's design).
+            if (const auto once = partyTraining(1); once.levels > 0) {
                 list.push_back({.label = partyTrainingText(once),
                                 .hint = trainingHint(std::nullopt, 1),
-                                .trainAll = true,
-                                .trainLevels = 1});
-            }
-            if (most.levels > 1) {
-                list.push_back({.label = partyTrainingText(most),
-                                .hint = trainingHint(std::nullopt, most.levels),
-                                .trainAll = true,
-                                .trainLevels = most.levels});
+                                .trainAll = true});
             }
         }
         return list;
@@ -6182,12 +6173,47 @@ void InGame::trainSelected() {
         return;
     }
     party.gold -= offer.cost;
-    const auto minutes = trainingTime(m_world.selected(), 1);
-    trainCharacter(m_world.selected());
+    const auto index = m_world.selected();
+    const auto minutes = trainingTime(index, 1);
+    trainCharacter(index);
     m_world.sayKeeper("served");
     if (minutes > 0) {
         m_world.spendTraining(static_cast<std::uint64_t>(minutes));
     }
+    const std::array trained{index};
+    reportTraining(trained, minutes, index);
+}
+
+void InGame::reportTraining(std::span<const std::size_t> trained, std::int64_t minutes,
+                            std::optional<std::size_t> index) {
+    if (!m_characterWindow) {
+        return;
+    }
+    const auto& strings = m_characterWindow->strings();
+    const auto timed = [&strings](std::string_view key, std::int64_t time) {
+        const auto span = rules::trainingSpan(time);
+        return ui::filledPattern(strings.get(key), {std::to_string(span.days), std::to_string(span.hours)});
+    };
+    std::string report;
+    for (const auto i : trained) {
+        const auto& character = m_world.roster().characters.at(i);
+        report += ui::filledPattern(strings.get("house.trainedTo"),
+                                    {character.name, std::to_string(character.level)});
+        report += '\n';
+    }
+    report +=
+        minutes > 0 ? timed("house.trainTook", minutes) : std::string(strings.get("house.trainTookNoTime"));
+    // One more level, if it may be had now: the time it would take.
+    const bool more =
+        index ? trainingOffer().kind == rules::TrainingOffer::Kind::Train : partyTraining(1).levels > 0;
+    if (more) {
+        const auto next = trainingTime(index, 1);
+        report += '\n';
+        report +=
+            next > 0 ? timed("house.trainNext", next) : std::string(strings.get("house.trainNextNoTime"));
+    }
+    m_message = std::move(report);
+    m_messageSeconds = kTalkSeconds;
 }
 
 void InGame::trainCharacter(std::size_t index) {
@@ -6210,7 +6236,7 @@ std::int64_t InGame::trainingTime(std::optional<std::size_t> index, int levels) 
 }
 
 std::string InGame::trainingHint(std::optional<std::size_t> index, int levels) const {
-    if (!m_characterWindow || !m_trade.trainingByLevel) {
+    if (!m_characterWindow) {
         return {};
     }
     const auto& strings = m_characterWindow->strings();
@@ -6218,11 +6244,9 @@ std::string InGame::trainingHint(std::optional<std::size_t> index, int levels) c
     if (minutes <= 0) {
         return std::string(strings.get("house.trainNoTime"));
     }
-    constexpr std::int64_t kMinutesPerHour = 60;
-    constexpr std::int64_t kHoursPerDay = 24;
-    const auto hours = (minutes + kMinutesPerHour - 1) / kMinutesPerHour; // one begun counts
+    const auto span = rules::trainingSpan(minutes);
     return ui::filledPattern(strings.get("house.trainTime"),
-                             {std::to_string(hours / kHoursPerDay), std::to_string(hours % kHoursPerDay)});
+                             {std::to_string(span.days), std::to_string(span.hours)});
 }
 
 rules::PartyTraining InGame::partyTraining(int most) const {
@@ -6245,16 +6269,13 @@ rules::PartyTraining InGame::partyTraining(int most) const {
 
 std::string InGame::partyTrainingText(const rules::PartyTraining& offer) const {
     const auto& strings = m_characterWindow->strings();
-    const auto cost = std::to_string(offer.cost);
-    return offer.levels > 1
-               ? ui::filledPattern(strings.get("house.trainMost"), {std::to_string(offer.levels), cost})
-               : ui::filledPattern(strings.get("house.trainOnce"), {cost});
+    return ui::filledPattern(strings.get("house.trainOnce"), {std::to_string(offer.cost)});
 }
 
-void InGame::trainEveryone(int levels) {
-    // As it stands now; by fewer levels than asked, nobody trains.
-    const auto offer = partyTraining(levels);
-    if (offer.levels == 0 || offer.levels != levels) {
+void InGame::trainEveryone() {
+    // As it stands now; if not all may, nobody trains.
+    const auto offer = partyTraining(1);
+    if (offer.levels == 0) {
         return;
     }
     if (offer.cost > m_world.roster().gold) {
@@ -6264,19 +6285,17 @@ void InGame::trainEveryone(int levels) {
         return;
     }
     m_world.roster().gold -= offer.cost;
-    const auto minutes = trainingTime(std::nullopt, levels);
+    const auto minutes = trainingTime(std::nullopt, 1);
+    std::vector<std::size_t> trained;
     for (std::size_t i = 0; i < m_world.roster().characters.size(); ++i) {
-        for (int level = 0; level < levels; ++level) {
-            trainCharacter(i);
-        }
+        trainCharacter(i);
+        trained.push_back(i);
     }
     m_world.sayKeeper("served");
     if (minutes > 0) {
         m_world.spendTraining(static_cast<std::uint64_t>(minutes));
     }
-    m_message =
-        ui::filledPattern(m_characterWindow->strings().get("house.trainedAll"), {std::to_string(levels)});
-    m_messageSeconds = kTalkSeconds;
+    reportTraining(trained, minutes, std::nullopt);
     m_choice = 0;
 }
 
@@ -8033,7 +8052,7 @@ void InGame::pick(const Choice& choice) {
     } else if (choice.train) {
         trainSelected();
     } else if (choice.trainAll) {
-        trainEveryone(choice.trainLevels);
+        trainEveryone();
     } else if (choice.service == Choice::Service::Deposit || choice.service == Choice::Service::Withdraw ||
                choice.service == Choice::Service::BankAmount) {
         bankService(choice.service);

@@ -190,6 +190,13 @@ void train(const TradeRules& rules, Character& character);
 [[nodiscard]] std::int64_t trainingMinutes(const TradeRules& rules, int hour, int minute, int before,
                                            int after) noexcept;
 
+// Those minutes as they are told: days and hours, an hour begun counting whole.
+struct TrainingSpan {
+    std::int64_t days = 0;
+    std::int64_t hours = 0;
+};
+[[nodiscard]] TrainingSpan trainingSpan(std::int64_t minutes) noexcept;
+
 // Everyone trained together (the user's design): each by the same number of
 // levels, at most `most`, as many as everyone may.
 struct PartyTraining {

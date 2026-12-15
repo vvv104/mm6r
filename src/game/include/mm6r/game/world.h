@@ -160,7 +160,8 @@ public:
     // the hour of the rules of rest without a rest counts (rules::missRest).
     void wait(std::uint64_t minutes);
     // `minutes` spent in a training hall (read from the exe): not counted as
-    // days without rest, the party slept and no one recovers any more.
+    // days without rest, the party slept and rested as by Rest & Heal (the
+    // healer's; the days without rest none), and no one recovers any more.
     void spendTraining(std::uint64_t minutes);
 
     // What Rest & Heal does to a character (rules::restHeal with its full

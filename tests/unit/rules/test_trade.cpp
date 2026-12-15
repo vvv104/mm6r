@@ -165,6 +165,18 @@ TEST_CASE("trade: training lasts till nine in the morning a week after the next 
     CHECK(mm6r::rules::trainingMinutes(byLevel, 9, 0, 2, 1) == 0);
 }
 
+TEST_CASE("trade: a training's minutes told in days and hours, an hour begun counting whole") {
+    using mm6r::rules::trainingSpan;
+    CHECK(trainingSpan(0).days == 0);
+    CHECK(trainingSpan(0).hours == 0);
+    CHECK(trainingSpan(61).days == 0);
+    CHECK(trainingSpan(61).hours == 2);
+    CHECK(trainingSpan(24 * 60).days == 1);
+    CHECK(trainingSpan(24 * 60).hours == 0);
+    CHECK(trainingSpan((((8 * 24) - 8) * 60) - 20).days == 7);
+    CHECK(trainingSpan((((8 * 24) - 8) * 60) - 20).hours == 16);
+}
+
 TEST_CASE("trade: everyone trains together by the levels all of them may gain") {
     const auto rules = mm6Trade();
     constexpr int kMany = 1000;

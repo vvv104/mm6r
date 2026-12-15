@@ -38,7 +38,8 @@ public:
     // `scale`; characters the font lacks take no room.
     [[nodiscard]] std::vector<Quad> layout(std::string_view text, Vec2 origin, float scale) const;
 
-    // `text` broken at spaces into lines no wider than `width` pixels at `scale`.
+    // `text` broken at spaces into lines no wider than `width` pixels at `scale`,
+    // and at each line break.
     [[nodiscard]] std::vector<std::string_view> wrap(std::string_view text, float width, float scale) const;
 
 private:
