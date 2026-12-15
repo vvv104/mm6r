@@ -6060,6 +6060,7 @@ TEST_CASE("World's turn-based mode: the turns taken, a round is over, the clock 
 
 TEST_CASE("World's turn-based mode: a hostile monster at hand strikes once in its turn, then waits its Rec") {
     WanderingWorld w({200, 0, 0}, 4);
+    w.world.setMonsterBlows(mm6Ruleset().monsterBlows);
     turnsOn(w);
     const auto state = [&w] { return w.world.monsterActs()[0].state; };
     REQUIRE(stepTakingTurns(w, [&] { return state() == mm6r::game::MonsterState::MeleeAttack; }));
@@ -6069,6 +6070,11 @@ TEST_CASE("World's turn-based mode: a hostile monster at hand strikes once in it
     REQUIRE(stepUntil(w, [&] { return state() != mm6r::game::MonsterState::MeleeAttack; }));
     CHECK(state() == mm6r::game::MonsterState::Standing);
     CHECK(monsterEntry(w).waits == 100);
+    // Its blow falls on the party as it ends.
+    const auto blows = w.world.takeMonsterBlows();
+    REQUIRE(blows.size() == 1);
+    CHECK(blows[0].monster == 0);
+    CHECK_FALSE(blows[0].object.has_value());
     // A peaceful one does not strike: it stands its turn.
     WanderingWorld calm({200, 0, 0}, 0);
     turnsOn(calm);
