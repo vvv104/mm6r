@@ -1812,6 +1812,10 @@ private:
         std::int32_t moveLeft = 0;
     };
     std::optional<Turns> m_turns;
+    // The blow of the monster at `index` of the map as its melee attack ends,
+    // in real time and in turns alike: of an attack chosen anew, on the party
+    // seen within its reach (read from the exe in real time).
+    void strikeParty(std::size_t index, const rules::Movement& movement);
     // The missile of the monster at `index` of the map, as its shot (state)
     // ends, at the party's eye.
     void launch(std::size_t index, MonsterState state, const rules::Movement& movement);

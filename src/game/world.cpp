@@ -1807,14 +1807,8 @@ void World::actMonsters(const rules::Movement& movement, float seconds) {
         }
         // Its blow falls as its attack ends, of an attack chosen anew, on the
         // party seen within its reach (read from the exe).
-        if (act.state == MonsterState::MeleeAttack && act.ticks >= act.length && m_blowRules) {
-            const auto landed = chooseAttack(spellOn(i, "feeblemind") ? 0 : kind->spellPercent,
-                                             kind->secondAttackPercent, random);
-            const Vec3 middle = at + Vec3(0.0f, 0.0f, static_cast<float>(monster.height) / 2.0f);
-            const Vec3 eye = party + Vec3(0.0f, 0.0f, movement.eyeHeight);
-            if (glm::length(eye - middle) < m_blowRules->reach && m_collider.clear(middle, eye)) {
-                m_monsterBlows.push_back({.monster = i, .attack = ruleOf(landed)});
-            }
+        if (act.state == MonsterState::MeleeAttack && act.ticks >= act.length) {
+            strikeParty(i, movement);
         }
         if (flees(i, *kind)) {
             monster.yaw = static_cast<std::uint16_t>(
@@ -2200,6 +2194,26 @@ void World::shareExperience(int experience, const rules::CombatRules& combat,
         character.experience =
             std::min(kMostExperience, character.experience +
                                           rules::experienceShare(experience, sharers, skill, combat, hired));
+    }
+}
+
+void World::strikeParty(std::size_t index, const rules::Movement& movement) {
+    const auto* here = monstersHere();
+    if (here == nullptr || index >= here->size() || !m_blowRules) {
+        return;
+    }
+    const auto& monster = (*here)[index];
+    const auto* kind = kindOf(monster);
+    if (kind == nullptr) {
+        return;
+    }
+    const auto random = [this](std::size_t count) { return roll(count); };
+    const auto landed = chooseAttack(spellOn(index, "feeblemind") ? 0 : kind->spellPercent,
+                                     kind->secondAttackPercent, random);
+    const Vec3 middle = placeOf(monster) + Vec3(0.0f, 0.0f, static_cast<float>(monster.height) / 2.0f);
+    const Vec3 eye = m_body.placement.position + Vec3(0.0f, 0.0f, movement.eyeHeight);
+    if (glm::length(eye - middle) < m_blowRules->reach && m_collider.clear(middle, eye)) {
+        m_monsterBlows.push_back({.monster = index, .attack = ruleOf(landed)});
     }
 }
 
@@ -7296,6 +7310,9 @@ void World::stepTurns(const rules::Movement& movement, float seconds) {
         const auto end = endInTurns(act, ticks, fidget, turnRules, m_actRules, random);
         if (end.launched) {
             launch(i, state, movement);
+        }
+        if (end.struck) {
+            strikeParty(i, movement);
         }
         if (end.faces) {
             monster.yaw = wayTo(placeOf(monster), m_body.placement.position);
