@@ -19,7 +19,7 @@ u64 samplerFlags(Texture::Filter filter, Texture::Wrap wrap) {
         flags |= BGFX_SAMPLER_U_CLAMP | BGFX_SAMPLER_V_CLAMP;
     }
     if (filter == Texture::Filter::Point) {
-        flags |= BGFX_SAMPLER_POINT;
+        flags |= BGFX_SAMPLER_MIN_POINT | BGFX_SAMPLER_MAG_POINT;
     }
     return flags;
 }

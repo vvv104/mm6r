@@ -11,6 +11,9 @@ namespace mm6r::render {
 // life. Move-only.
 class Texture {
 public:
+    // Point: each texel a square, near and far; between mip levels blended,
+    // so that no line shows where one gives way to the next on a face seen
+    // at a slant.
     enum class Filter { Linear, Point };
     enum class Wrap { Clamp, Repeat };
 
