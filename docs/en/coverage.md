@@ -285,7 +285,7 @@ Kriegspire's Guardian and Curator, the Tomb of VARN codes, most secondary quests
 
 ## 5. Decisions needed
 
-- The price of a temple's healing by the day of the week a condition began (`deviations.md` §9).
+None at the moment.
 
 The rest is decided: it is in `deviations.md`.
 

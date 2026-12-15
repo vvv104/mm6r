@@ -129,6 +129,7 @@ not listed.
 | C7 | Hirelings' promises | Scout and Psychic help Perception, Scholar gives experience (`npcprof.txt`) | no such checks | Scout +6 and Psychic +5 to Perception, Scholar 5 % experience | **Decided: intent** (the user's decision) |
 | C11 | The Gate Master's Town Portal | once a day (`npcprof.txt`) | never marks it as done, so any number of times a day | once a day, done as a town is picked | **Decided: intent**: an exe bug (rule 2) |
 | C12 | The Wind Master asked for Fly under a roof | Fly once a day (`npcprof.txt`) | says it cannot be cast, and counts the day's spell as cast | says so, the day's spell kept | **Decided: intent**: an exe bug (rule 2) |
+| C13 | A temple's price of healing (08 Temples) | — (perhaps the days since the worst condition began, a guess) | the day of the week it began, 1 to 7, times its weight and the temple's multiplier: poison of a Monday costs 10 in New Sorpigal, of a Sunday 70 | as the exe | **Decided: exe** (the user's decision) |
 
 ## 7. World, scripts, time, movement
 
@@ -167,7 +168,7 @@ These were looked at because they looked like deviations; they are not.
 
 The points the user is to decide. Those marked § are also in `coverage.md` §5.
 
-- The price of a temple's healing (08 Temples) is the day of the week the worst condition began, 1 to 7, times its weight and the temple's multiplier: poison of a Monday costs 10 in New Sorpigal, of a Sunday 70. Intent: — (perhaps the days since it began were meant, a guess); exe: so; mm6r: as the exe. Pending: the user's decision. §
+None at the moment.
 
 
 ## 10. Keeping this document
