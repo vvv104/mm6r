@@ -1247,8 +1247,9 @@ void InGame::drawParty(IVec2 viewport) {
     // Under any window over the world (the character's, a book, rest, Quick
     // Reference, the menu, a chest) all above the faces goes: the map, the
     // buttons of the corners, the hirelings' faces; the buttons by the faces
-    // stay, gone only where a house's side panel is (the user's look).
-    if (windowOverWorld()) {
+    // stay, gone only where a house's side panel is (the user's look). So
+    // too while the bar of a map's change stands (the user's look).
+    if (windowOverWorld() || changingMap()) {
         for (const auto* key : {"hud.minimap", "hud.menu", "hud.hireling.0", "hud.hireling.1",
                                 "hud.hireling.2", "hud.hireling.3", "hud.hireling.scroll"}) {
             (*hud)[key].clear();
