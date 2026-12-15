@@ -82,7 +82,7 @@ public:
     // without one; `portraits`: icons of icons.lod (NPC<n>) of
     // the people in the house, two or three in some, empty for one whose
     // portrait is not known. A video or picture that cannot be read is left
-    // out. With `mixer` the video's sound goes with it.
+    // out. With `mixer` the video's sound goes with it, each round anew.
     static std::unique_ptr<HouseScreen> open(const assets::AssetCatalog& catalog, std::string_view video,
                                              std::span<const std::string> portraits,
                                              audio::Mixer* mixer = nullptr);
@@ -116,6 +116,7 @@ private:
     double m_frameTime = 0.0; // since the frame was shown
     int m_rounds = 0;
     audio::Mixer* m_mixer = nullptr; // of the video's sound
+    audio::Wave m_sound;
     std::vector<render::Texture> m_portraits;
 
     // Where the last draw put things: top left and size, and what they are.

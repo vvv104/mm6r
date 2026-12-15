@@ -470,11 +470,12 @@ struct InGameCheck {
         return offers == 1;
     }
     void train() { game->pick({.train = true}); }
-    // The hints of the replies.
-    std::vector<std::string> hints() {
+    // The replies' texts; none has a hint.
+    std::vector<std::string> labels() {
         std::vector<std::string> out;
         for (const auto& choice : game->choices()) {
-            out.push_back(choice.hint);
+            CHECK(choice.hint.empty());
+            out.push_back(choice.label);
         }
         return out;
     }
@@ -522,6 +523,30 @@ struct InGameCheck {
         game->m_character = 0;
         game->raiseSkill(skill);
         return {known.level, character.skillPoints};
+    }
+    // The hint at the first character's skill, at Basic, with `points`, on
+    // its page of the character window.
+    std::string raiseTip(std::size_t skill, int points) {
+        auto& character = who(0);
+        auto& known = character.skills.at(skill);
+        known = {.level = std::max(known.level, 1), .mastery = rules::Mastery::Basic};
+        character.skillPoints = points;
+        game->m_character = 0;
+        game->openCharacterWindow("skills");
+        game->draw({640, 480}); // the window placed as a frame draws it
+        std::string tip;
+        constexpr float kPixels = 4.0f;
+        for (float y = 0.0f; y < 480.0f && tip.empty(); y += kPixels) {
+            for (float x = 0.0f; x < 640.0f && tip.empty(); x += kPixels) {
+                game->m_pointer = {x, y};
+                const auto command = game->m_characterWindow->commandAt(game->m_pointer);
+                if (command && game->skillOfCommand(*command) == skill) {
+                    tip = game->windowTip();
+                }
+            }
+        }
+        game->m_characterOpen = false;
+        return tip;
     }
     const std::string& said() const { return game->m_message; }
     // Whether the end of a quake of 60 harms each character.
@@ -614,6 +639,9 @@ TEST_CASE("game: hirelings' spells, special items and the Seer's shrines" *
 
     // A click on a skill raises it for its points.
     const auto sword = static_cast<std::size_t>(r.characters.skillIndex("sword"));
+    // Its hint in our shorter words (the user's design).
+    CHECK(outdoors.raiseTip(sword, 2) == "Spend 2 points to raise");
+    CHECK(outdoors.raiseTip(sword, 0) == "Need 2 more points to raise");
     CHECK(outdoors.raises(sword, 2) == std::pair{2, 0});
     CHECK(outdoors.raises(sword, 2) == std::pair{2, 2}); // three are wanted
     CHECK_FALSE(outdoors.said().empty());
@@ -857,7 +885,8 @@ TEST_CASE("game: training takes a week once a visit, and everyone may train toge
     party.characters[1].statisticBonuses.at(0) = 10;
     party.characters[1].resistanceBonuses.at(0) = 5;
     party.daysWithoutRest = 2;
-    CHECK(check.hints() == std::vector<std::string>{"Takes 7 days 21 hours"});
+    // A week and 21 hours told as 8 days.
+    CHECK(check.labels().front().starts_with("Train 8 days to level 11 for "));
     check.train();
     CHECK(party.characters[0].level == 11);
     CHECK(party.characters[1].statisticBonuses.at(0) == 0);
@@ -866,8 +895,8 @@ TEST_CASE("game: training takes a week once a visit, and everyone may train toge
     // The rest of the visit takes no time and rests nobody.
     party.characters[1].statisticBonuses.at(0) = 10;
     // Who, to which level, the time it took and that the next takes none.
-    CHECK(check.said() == party.characters[0].name + " has trained to level 11." +
-                              "\nTraining took 7 days 21 hours." + "\nOne more level will not take time.");
+    CHECK(check.said() ==
+          party.characters[0].name + " has trained to level 11." + "\nTraining took 7 days 21 hours.");
     CHECK(world.clock().day() == day + 8);
     CHECK(world.clock().date().hour == 9);
     CHECK(party.food == food);
@@ -896,7 +925,11 @@ TEST_CASE("game: training takes a week once a visit, and everyone may train toge
     CHECK(party.gold == 1);
     party.gold = gold;
     // A level at a time, everyone: the one reply, though more be possible.
-    CHECK(check.hints() == std::vector<std::string>{"Takes no more time", "Takes no more time"});
+    // No time any more: the game's own text, and ours with no days.
+    for (const auto& label : check.labels()) {
+        CHECK(label.find(" days ") == std::string::npos);
+    }
+    CHECK(check.labels().back().starts_with("Train everyone by 1 level for "));
     check.trainAll();
     CHECK(party.characters[1].statisticBonuses.at(0) == 10);
     for (const auto& c : party.characters) {
@@ -906,12 +939,11 @@ TEST_CASE("game: training takes a week once a visit, and everyone may train toge
     for (const auto& c : party.characters) {
         trained += c.name + " has trained to level 11.\n";
     }
-    CHECK(check.said() == trained + "Training took no time.\nOne more level will not take time.");
+    CHECK(check.said() == trained + "Training took no time.");
     check.trainAll();
     for (const auto& c : party.characters) {
         CHECK(c.level == 12);
     }
-    // The last can go no further: no next level told.
     CHECK(check.said().ends_with("Training took no time."));
     CHECK(party.gold < gold);
     CHECK(world.clock().day() == after);
@@ -954,24 +986,23 @@ TEST_CASE(
     }
     check.enters(79);
     world.select(0);
-    using Hints = std::vector<std::string>;
-    const std::string week = "Takes 7 days 21 hours";
-    CHECK(check.hints() == Hints{week, week});
+    CHECK(check.labels().front().starts_with("Train 8 days to level 11 for "));
+    CHECK(check.labels().back().starts_with("Train everyone 8 days by 1 level for "));
     const auto day = world.clock().day();
     check.train();
     CHECK(world.clock().day() == day + 8);
     // The others gain the level at the same time as the first did.
     for (const std::size_t other : {1U, 2U, 3U}) {
         world.select(other);
-        CHECK(check.hints().front() == "Takes no more time");
+        CHECK(check.labels().front().find(" days ") == std::string::npos);
         check.train();
     }
     CHECK(world.clock().day() == day + 8);
-    CHECK(check.hints().front() == "Takes 8 days 0 hours");
-    // The last who caught up is told the next level's own time.
-    CHECK(check.said().ends_with("Training took no time.\nOne more level will take 8 days 0 hours."));
+    CHECK(check.labels().front().starts_with("Train 8 days to level 12 for "));
+    CHECK(check.said().ends_with("Training took no time."));
     check.trainAll();
-    CHECK(check.said().ends_with("Training took 8 days 0 hours.\nOne more level will take 8 days 0 hours."));
+    CHECK(check.said().ends_with("Training took 8 days 0 hours."));
+    CHECK(check.labels().back().starts_with("Train everyone 8 days by 1 level for "));
     check.trainAll();
     for (const auto& c : party.characters) {
         CHECK(c.level == 13);

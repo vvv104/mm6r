@@ -1,8 +1,15 @@
 #include "mm6r/app/house_screen.h"
+#include "mm6r/assets/asset_catalog.h"
+#include "mm6r/audio/mixer.h"
+#include "mm6r/render/renderer.h"
 
 #include <doctest/doctest.h>
 
 #include <ostream>
+#include <string>
+#include <vector>
+
+#include "support/data_path.h"
 
 using mm6r::app::boxLeftOf;
 using mm6r::app::coverRect;
@@ -44,4 +51,29 @@ TEST_CASE("coverRect fills the frame keeping the proportions, cut at the sides")
     CHECK(tall.size.y == doctest::Approx(800.0f));
     CHECK(tall.position.x < 0.0f);
     CHECK(coverRect({0, 0}, {10, 10}).size.x == doctest::Approx(0.0f));
+}
+
+TEST_CASE("A house's video sounds with it, round after round, and is silent once the screen goes" *
+          doctest::skip(!mm6r::test::hasData())) {
+    const auto catalog = mm6r::assets::AssetCatalog::open(*mm6r::test::dataPath());
+    REQUIRE(catalog.ok());
+    const auto renderer = mm6r::render::Renderer::createWithoutWindow({640, 480});
+    REQUIRE(renderer.ok());
+    const auto mixer = mm6r::audio::Mixer::open(true);
+    REQUIRE(mixer != nullptr);
+    const std::vector<std::string> nobody;
+    // A training hall's, its swords heard (the user's account of the original).
+    auto screen = mm6r::app::HouseScreen::open(catalog.value(), "Train1", nobody, mixer.get());
+    REQUIRE(screen != nullptr);
+    CHECK(mixer->playing() == 1);
+    constexpr float kStep = 0.05f;
+    bool silent = false;
+    while (screen->rounds() < 3) {
+        REQUIRE(screen->update(kStep).ok());
+        mixer->update(kStep);
+        silent = silent || mixer->playing() == 0;
+    }
+    CHECK_FALSE(silent);
+    screen.reset();
+    CHECK(mixer->playing() == 0);
 }
