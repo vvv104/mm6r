@@ -44,8 +44,10 @@ public:
 
     // Opens <gameDir>/data/{bitmaps,icons,sprites,games}.lod (any letter
     // case) and reads dsft.bin from icons.lod; opens <gameDir>/anims/anims1.vid
-    // and anims2.vid where they are.
-    static core::Result<AssetCatalog> open(const std::filesystem::path& gameDir);
+    // and anims2.vid where they are. The images the game makes are kept in
+    // `madeDir`; empty: nowhere. Nothing is written to `gameDir`.
+    static core::Result<AssetCatalog> open(const std::filesystem::path& gameDir,
+                                           const std::filesystem::path& madeDir = {});
 
     [[nodiscard]] std::span<const std::string> names(Kind kind) const;
 
@@ -127,7 +129,7 @@ public:
     // The kinds of monsters of MONSTERS.TXT (icons.lod), empty if it is missing.
     [[nodiscard]] const data::MonsterTable& monsterKinds() const noexcept { return m_tables.monsterKinds; }
 
-    // The images the game makes itself, kept in <gameDir>/mm6r-ui/v<kMadeVersion> (07).
+    // The images the game makes itself, kept in <madeDir>/v<kMadeVersion> (07).
     [[nodiscard]] const MadeImages& made() const noexcept { return m_made; }
 
     // Our own pictures of the interface (ui/images): an icon named <name>.png

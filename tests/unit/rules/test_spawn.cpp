@@ -3,6 +3,7 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <ostream>
 #include <string>
@@ -18,7 +19,7 @@ namespace {
 SpawnRules rules() {
     const auto parsed = parseSpawnRules(R"({"spawn": {"fixedFrom": 4, "letters": "ABC",
         "variants": [[90, 8], [70, 20], [50, 30], [30, 40]], "ringIndoors": 64, "ringOutdoors": 128,
-        "angleUnits": 2048, "floorReach": 1024, "most": 500}})",
+        "angleUnits": 2048, "floorReach": 1024, "most": 500, "itemKinds": [20, 43]}})",
                                         "test");
     REQUIRE(parsed.ok());
     return parsed.value();
@@ -54,6 +55,7 @@ TEST_CASE("parseSpawnRules reads the spawn object") {
     CHECK(read.angleUnits == 2048);
     CHECK(read.floorReach == 1024);
     CHECK(read.most == 500);
+    CHECK(read.itemKinds == std::array{20, 43});
     CHECK_FALSE(parseSpawnRules(R"({"spawn": {"letters": 3}})", "test").ok());
     CHECK(parseSpawnRules("{}", "test").ok());
 }

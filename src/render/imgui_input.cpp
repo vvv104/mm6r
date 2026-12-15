@@ -100,8 +100,12 @@ ImGuiKey imguiKey(Key key) {
         return ImGuiKey_T;
     case Key::U:
         return ImGuiKey_U;
+    case Key::F5:
+        return ImGuiKey_F5;
     case Key::F6:
         return ImGuiKey_F6;
+    case Key::F9:
+        return ImGuiKey_F9;
     case Key::Digit1:
         return ImGuiKey_1;
     case Key::Digit2:

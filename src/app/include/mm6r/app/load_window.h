@@ -14,6 +14,7 @@
 #include <filesystem>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -25,9 +26,11 @@ namespace mm6r::app {
 struct SaveSlot {
     std::filesystem::path file{};
     bool autosave = false; // AutoSave.MM6: named by GLOBAL.TXT 16, not by its header
+    bool vacant = false;   // a place of the Save window with no save: `name` only says so
     std::string name{};
     std::string map{}; // as MapStats.txt names it (oute3.odm)
     std::uint64_t ticks = 0;
+    std::filesystem::file_time_type written{}; // when the file was last written
     std::optional<core::Image> picture{};
     [[nodiscard]] bool loadable() const noexcept { return picture.has_value(); }
 };
@@ -41,6 +44,10 @@ struct SaveSlot {
 // autosave is not among them.
 [[nodiscard]] std::vector<SaveSlot> listPlaces(const std::filesystem::path& dir, int slots,
                                                const std::string& empty);
+
+// The last save made among `slots`: the one last written, neither the
+// autosave nor one that cannot be loaded; nullopt with none.
+[[nodiscard]] std::optional<std::size_t> lastSaved(std::span<const SaveSlot> slots);
 
 // Where the Load window's list is (read from the exe): the first row shown
 // and the slot picked, kept from one opening to the next, and the slot last
@@ -58,6 +65,8 @@ public:
     // The arrows: a row up, down until the last slot is the first row.
     void up() noexcept;
     void down() noexcept;
+    // Picks `slot`, scrolled into the rows.
+    void pick(int slot) noexcept;
     // A click on row `row` of those shown picks its slot; whether it was
     // the slot clicked last, to be loaded. A row with no slot does nothing.
     [[nodiscard]] bool click(int row) noexcept;
@@ -84,7 +93,9 @@ struct SaveTimeTexts {
 // strip where the game's menu stands). Needs `catalog` for its whole life.
 // The Save window is the same one over the game with another title: a click
 // on the slot picked types its name, up to 19 letters after the one it has;
-// Enter or OK saves, Escape ends the typing, then the window.
+// Enter or OK saves, Escape ends the typing, then the window. Ours: a place
+// with no save has its name typed from nothing, OK on it begins that, and
+// nothing is saved without a name.
 class LoadWindow {
 public:
     enum class Action : std::uint8_t { None, Pressed, Load, Save, Close };
@@ -92,7 +103,8 @@ public:
 
     static std::unique_ptr<LoadWindow> open(const assets::AssetCatalog& catalog);
 
-    // Lists the saves anew (the exe reads them as the window opens).
+    // Lists the saves anew (the exe reads them as the window opens), the
+    // last one made picked (the user's rule).
     void show(std::vector<SaveSlot> slots, Purpose purpose);
     [[nodiscard]] Purpose purpose() const noexcept { return m_purpose; }
     [[nodiscard]] const std::vector<SaveSlot>& slots() const noexcept { return m_slots; }
@@ -132,6 +144,9 @@ private:
     float m_pressedLeft = 0.0f;
     std::optional<Action> m_after; // what the button pressed does once its picture has shown
 
+    // Whether the slot picked has a name to be saved under; if not, it is
+    // being typed from here on.
+    [[nodiscard]] bool named();
     // A key or text while a name is typed.
     [[nodiscard]] Action typed(const platform::Event& event);
     [[nodiscard]] Vec2 at(Vec2 point) const noexcept { return m_origin + (point * m_scale); }

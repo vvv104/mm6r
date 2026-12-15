@@ -113,7 +113,8 @@ AssetCatalog::AssetCatalog(data::LodArchive bitmaps, data::LodArchive icons, dat
     });
 }
 
-Result<AssetCatalog> AssetCatalog::open(const std::filesystem::path& gameDir) {
+Result<AssetCatalog> AssetCatalog::open(const std::filesystem::path& gameDir,
+                                        const std::filesystem::path& madeDir) {
     core::Vfs vfs;
     if (auto mounted = vfs.mountDirectory(gameDir); !mounted) {
         return mounted.error();
@@ -254,7 +255,8 @@ Result<AssetCatalog> AssetCatalog::open(const std::filesystem::path& gameDir) {
                             .tiles = std::move(tiles).value(),
                             .mapStats = data::MapStats::parse(mapStats.value()),
                             .monsterKinds = data::MonsterTable::parse(monsterTable.value())},
-                     std::move(videos), MadeImages(gameDir / "mm6r-ui" / std::format("v{}", kMadeVersion)));
+                     std::move(videos),
+                     MadeImages(madeDir.empty() ? madeDir : madeDir / std::format("v{}", kMadeVersion)));
     catalog.m_addedIcons = std::move(addedIcons);
     return catalog;
 }

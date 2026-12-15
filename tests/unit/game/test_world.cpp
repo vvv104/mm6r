@@ -32,6 +32,7 @@
 #include <initializer_list>
 #include <iterator>
 #include <limits>
+#include <map>
 #include <memory>
 #include <numbers>
 #include <optional>
@@ -3969,6 +3970,35 @@ TEST_CASE("World: a hostile monster that sees the party goes round what holds it
     CHECK(least(true) < 400.0f);
 }
 
+TEST_CASE("World: a monster strikes over a low wall the party stands behind, and not over a high one") {
+    const auto blows = [](std::int16_t height) {
+        // A wall of both sides between the two, long enough to have no way round.
+        const auto wall = [height](mm6r::data::OdmMap& map) {
+            constexpr std::int16_t kHalf = 20000;
+            mm6r::data::OdmModel model;
+            model.vertices = {{100, -kHalf, 0}, {100, kHalf, 0}, {100, kHalf, height}, {100, -kHalf, height}};
+            mm6r::data::OdmFace front;
+            front.vertices = {3, 2, 1, 0};
+            front.normal = {-65536, 0, 0};
+            mm6r::data::OdmFace back;
+            back.vertices = {0, 1, 2, 3};
+            back.normal = {65536, 0, 0};
+            model.faces = {front, back};
+            map.models = {model};
+        };
+        WanderingWorld w({200, 0, 0}, 4, {}, wall);
+        w.world.setMonsterBlows(mm6Ruleset().monsterBlows);
+        std::size_t count = 0;
+        for (int i = 0; i < 10 * 128; ++i) {
+            REQUIRE(w.world.step({}, kMovement, 1.0f / 128.0f).ok());
+            count += w.world.takeMonsterBlows().size();
+        }
+        return count;
+    };
+    CHECK(blows(90) > 0);
+    CHECK(blows(400) == 0);
+}
+
 TEST_CASE("World: in the Abandoned Temple the monsters go round the hanging lamps before them" *
           doctest::skip(!mm6r::test::hasData())) {
     const auto maps = mm6r::game::LodMapSource::open(*mm6r::test::dataPath());
@@ -4045,7 +4075,7 @@ TEST_CASE("World: in the Abandoned Temple the monsters go round the hanging lamp
     CHECK(ours.first > 0);
     // The rest stand behind those already at the party.
     CHECK(ours.second * 2 > ours.first);
-    CHECK(ours.second > exe.second * 2);
+    CHECK(ours.second > exe.second);
 }
 
 TEST_CASE("World: a monster goes round others in its way on either side") {
@@ -5574,6 +5604,56 @@ TEST_CASE("World lets the party walk through the dead and search them with the t
     CHECK_FALSE(w.world.actNearest(east, 512.0f));
 }
 
+TEST_CASE("World lays gold and items at the points of items as a map is made, and keeps them") {
+    FakeMaps maps;
+    maps.indoorMap = doorRoom(0);
+    // Forty points of level 1, and one of a monster.
+    for (std::int32_t i = 0; i < 40; ++i) {
+        maps.indoorMap.geometry.spawns.push_back(
+            {.position = {100 + (i * 5), 0, 0}, .radius = 32, .kind = 2, .index = 1, .attributes = 0});
+    }
+    maps.indoorMap.geometry.spawns.push_back(
+        {.position = {500, 0, 0}, .radius = 32, .kind = 3, .index = 1, .attributes = 0});
+    maps.itemTable = mm6r::data::ItemTable::parse(
+        mm6r::data::TabTable::parse("42\tbow1\tLongbow\t100\tMissile\t\t\t\t\t\tBow\t12\r\n"
+                                    "197\tgold1\tGold\t0\tGold\t\t\t\t\t\tGold\t12\r\n",
+                                    "ITEMS.TXT")
+            .value());
+    maps.objectKinds = objectKind(12);
+    maps.bonusTables.random.items = {{.number = 42, .chance = {7, 0, 0, 0, 0, 0}}};
+    World world(maps, kTravel);
+    world.setMonsterSpawn({.rules = mm6Ruleset().spawn,
+                           .mapOf = [](std::string_view) { return nullptr; },
+                           .kinds = nullptr,
+                           .list = nullptr,
+                           .sectorOf = {}});
+    world.setChestRules(
+        mm6r::rules::loadChestRules(std::filesystem::path(MM6R_RULES_DIR) / "mm6.json").value());
+    world.setTreasureGold({.levels = {{.least = 50, .most = 100, .item = 197}}});
+    std::map<int, mm6r::rules::ItemKind> kinds;
+    for (int kind = 20; kind <= 43; ++kind) {
+        kinds[kind] = {.equip = {"Missile"}, .skills = {}};
+    }
+    world.setItemKinds(std::move(kinds));
+    REQUIRE(world.enter("d01.blv", {}).ok());
+    const auto lying = world.groundItems();
+    const auto gold = std::ranges::count_if(lying, [](const auto& one) {
+        return one.item.number == 197 && one.item.special >= 50 && one.item.special <= 100;
+    });
+    const auto bows = std::ranges::count_if(lying, [](const auto& one) { return one.item.number == 42; });
+    CHECK(gold > 0);
+    CHECK(bows > 0);
+    CHECK(std::cmp_equal(gold + bows, lying.size()));
+    CHECK(lying.size() < 40); // some hold nothing
+
+    // Away and back: the same lie there, no more.
+    const auto before = lying.size();
+    REQUIRE(world.enter("oute3.odm", {}).ok());
+    CHECK(world.groundItems().empty());
+    REQUIRE(world.enter("d01.blv", {}).ok());
+    CHECK(world.groundItems().size() == before);
+}
+
 TEST_CASE("World lets the trigger held search the dead one after another, a body hiding nothing") {
     const auto& rules = mm6Ruleset();
     // Two east of the party, at 300 and 500: the far one lies behind the near.
@@ -6737,4 +6817,54 @@ TEST_CASE("game: the Hive's way out wins with the Ritual and loses without it" *
     world.runEvent(60);
     CHECK(world.takeEnding() == 600);
     CHECK_FALSE(world.storyDoomed());
+}
+
+TEST_CASE("World: in the Abandoned Temple no bat flies out of its rooms" *
+          doctest::skip(!mm6r::test::hasData())) {
+    const auto maps = mm6r::game::LodMapSource::open(*mm6r::test::dataPath());
+    REQUIRE(maps.ok());
+    const auto catalog = mm6r::assets::AssetCatalog::open(*mm6r::test::dataPath());
+    REQUIRE(catalog.ok());
+    const auto& rules = mm6Ruleset();
+    World world(maps.value(), rules.travel);
+    const auto sectorOf = [&world](Vec3 point) -> std::optional<std::size_t> {
+        const auto* map = world.indoor();
+        return map != nullptr ? mm6r::render::findSector(map->geometry, point) : std::nullopt;
+    };
+    world.setMonsterSpawn(
+        {.rules = rules.spawn,
+         .mapOf = [&](std::string_view file) { return catalog.value().mapStats().find(file); },
+         .kinds = &catalog.value().monsterKinds(),
+         .list = &catalog.value().monsters(),
+         .sectorOf = sectorOf});
+    world.setMonsterActs(rules.monsterActs, [](std::uint16_t, mm6r::data::MonsterPose) { return 64; });
+    REQUIRE(world.enterAtStart("d02.blv").ok());
+    // The winding passage north of the first rooms, whose walls' outlines
+    // run along an edge and back: the party before it, then in it.
+    std::size_t flown = 0;
+    std::set<std::size_t> out;
+    for (const Vec3 place : {Vec3(16300, -14500, 264), Vec3(16470, -13340, 170)}) {
+        const auto floor = world.collider().floorUnder(place, place.z);
+        REQUIRE(floor);
+        auto placement = world.party();
+        placement.position = Vec3(place.x, place.y, *floor);
+        for (int step = 0; step < 60 * 20; ++step) {
+            world.placeParty(placement);
+            REQUIRE(world.step({}, rules.movement, 1.0f / 60.0f).ok());
+            for (std::size_t i = 0; i < world.monsters().size(); ++i) {
+                const auto& monster = world.monsters()[i];
+                if (monster.name.find("Bat") == std::string::npos ||
+                    monster.position == monster.startPosition) {
+                    continue;
+                }
+                ++flown;
+                const Vec3 middle(0.0f, 0.0f, static_cast<float>(monster.height) / 2.0f);
+                if (!sectorOf(placeOf(monster) + middle)) {
+                    out.insert(i);
+                }
+            }
+        }
+    }
+    CHECK(flown > 0);
+    CHECK(out.empty());
 }

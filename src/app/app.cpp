@@ -28,6 +28,7 @@
 #include <array>
 #include <charconv>
 #include <chrono>
+#include <cstdint>
 #include <cstdlib>
 #include <filesystem>
 #include <format>
@@ -35,6 +36,7 @@
 #include <iterator>
 #include <numbers>
 #include <optional>
+#include <random>
 #include <set>
 #include <span>
 #include <string>
@@ -272,7 +274,9 @@ int run(int argc, char** argv) {
     // The target cursor of the player's MM6.exe (read from the exe: the one
     // it shows while a spell waits for what it is cast on); none, the cross.
     const auto target = exeCursor(*gameDir, "TARGET");
-    auto catalog = assets::AssetCatalog::open(*gameDir);
+    // Beside the program: the game's own folder stays as it was (but for its saves).
+    auto catalog =
+        assets::AssetCatalog::open(*gameDir, std::filesystem::path(platform::programDirectory()) / "mm6r-ui");
     if (!catalog) {
         return fail(catalog.error());
     }
@@ -354,7 +358,9 @@ int run(int argc, char** argv) {
     // The game with its rules: a party to make (a new game) or one to be given.
     const auto start = [&](InGame::Opening opening, const rules::NewGame& newGame,
                            const InGame::Saved& saved = {nullptr, std::nullopt}) {
-        auto made = InGame::start(catalog.value(), maps.value(), rules, newGame, opening, saved);
+        // Each game its own chance; the same each time for checks (options).
+        const std::uint32_t seed = options ? std::mt19937::default_seed : std::random_device{}();
+        auto made = InGame::start(catalog.value(), maps.value(), rules, newGame, opening, saved, seed);
         if (made) {
             auto& game = *made.value();
             game.setSounds(sounds ? &*sounds : nullptr, mixer.get(), rules.sounds);

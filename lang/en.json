@@ -84,6 +84,7 @@
   },
   "ui": {
     "notSaved": "The game could not be saved",
-    "notYet": "Not made yet"
+    "notYet": "Not made yet",
+    "saved": "Game saved"
   }
 }

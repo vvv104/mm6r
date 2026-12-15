@@ -52,8 +52,8 @@ Bindings partyBindings(const rules::CharacterRules& rules, const data::ItemTable
     };
 }
 
-std::string alarmGem(bool recovering, std::string_view alarmState) {
-    if (recovering) {
+std::string alarmGem(bool ready, std::string_view alarmState) {
+    if (!ready) {
         return "clear";
     }
     if (alarmState == "close") {

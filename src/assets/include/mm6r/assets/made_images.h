@@ -15,7 +15,7 @@ namespace mm6r::assets {
 inline constexpr int kMadeVersion = 3;
 
 // Images the game makes itself (the overlay's rings, tubes, frames, round
-// buttons) kept as PNG files in a directory beside the game's data, so that
+// buttons) kept as PNG files in a directory beside the program, so that
 // each is made once and only read after (07-asset-pipeline.md). They are a
 // working set, loose files, to be packed once the interface is settled.
 // The image of a PNG file; nullopt if there is none or it does not decode.

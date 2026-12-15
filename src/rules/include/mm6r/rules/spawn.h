@@ -30,6 +30,10 @@ namespace mm6r::rules {
 // whose floor is more than `floorReach` from the point's height, is the
 // point itself. A map never holds more than `most` monsters: a point that
 // would pass it makes none.
+//
+// The points of items (World::spawnItems) make their items of the kinds
+// numbered `itemKinds`, the first to the last (ShopRules::itemKinds), each
+// as likely; none when the first is past the last.
 struct SpawnRules {
     int fixedFrom = 1;
     std::string letters;
@@ -39,6 +43,7 @@ struct SpawnRules {
     int angleUnits = 1;
     int floorReach = 0;
     std::size_t most = 0;
+    std::array<int, 2> itemKinds{0, -1};
 };
 
 // The `spawn` object of `json`; the defaults when there is none.

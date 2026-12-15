@@ -167,7 +167,7 @@ These were looked at because they looked like deviations; they are not.
 
 The points the user is to decide. Those marked § are also in `coverage.md` §5.
 
-- None.
+- The price of a temple's healing (08 Temples) is the day of the week the worst condition began, 1 to 7, times its weight and the temple's multiplier: poison of a Monday costs 10 in New Sorpigal, of a Sunday 70. Intent: — (perhaps the days since it began were meant, a guess); exe: so; mm6r: as the exe. Pending: the user's decision. §
 
 
 ## 10. Keeping this document

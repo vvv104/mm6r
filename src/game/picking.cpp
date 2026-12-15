@@ -1,5 +1,6 @@
 #include "mm6r/game/picking.h"
 
+#include <glm/common.hpp>
 #include <glm/geometric.hpp>
 
 #include <algorithm>
@@ -7,6 +8,45 @@
 #include <limits>
 
 namespace mm6r::game {
+
+namespace {
+
+// Whether `point`, in the plane of the polygon, lies inside its outline.
+bool within(std::span<const Vec3> points, Vec3 normal, Vec3 point) {
+    // On the same side of every edge (either winding), its edges too.
+    int positive = 0;
+    int negative = 0;
+    for (std::size_t i = 0; i < points.size(); ++i) {
+        const Vec3 a = points[i];
+        const Vec3 b = points[(i + 1) % points.size()];
+        const float side = glm::dot(glm::cross(b - a, point - a), normal);
+        positive += side > 0.0f ? 1 : 0;
+        negative += side < 0.0f ? 1 : 0;
+    }
+    if (positive == 0 || negative == 0) {
+        return true;
+    }
+    // Not all faces are convex: walls of the original go along an edge and
+    // back again, down to a floor beside them. By the crossings of the
+    // outline with a line from the point, seen along the normal's longest
+    // part, an edge gone there and back counts for nothing.
+    const Vec3 size = glm::abs(normal);
+    const int flat = size.x >= size.y && size.x >= size.z ? 0 : (size.y >= size.z ? 1 : 2);
+    const int u = (flat + 1) % 3;
+    const int v = (flat + 2) % 3;
+    bool inside = false;
+    for (std::size_t i = 0, j = points.size() - 1; i < points.size(); j = i++) {
+        const Vec3 a = points[i];
+        const Vec3 b = points[j];
+        if ((a[v] > point[v]) != (b[v] > point[v]) &&
+            point[u] < ((b[u] - a[u]) * (point[v] - a[v]) / (b[v] - a[v])) + a[u]) {
+            inside = !inside;
+        }
+    }
+    return inside;
+}
+
+} // namespace
 
 std::optional<float> rayPolygon(std::span<const Vec3> points, Vec3 normal, Vec3 origin, Vec3 direction,
                                 float reach) {
@@ -22,18 +62,7 @@ std::optional<float> rayPolygon(std::span<const Vec3> points, Vec3 normal, Vec3 
     if (distance <= 0.0f || distance > reach) {
         return std::nullopt;
     }
-    // Inside if on the same side of every edge (either winding).
-    const Vec3 hit = origin + (direction * distance);
-    int positive = 0;
-    int negative = 0;
-    for (std::size_t i = 0; i < points.size(); ++i) {
-        const Vec3 a = points[i];
-        const Vec3 b = points[(i + 1) % points.size()];
-        const float side = glm::dot(glm::cross(b - a, hit - a), normal);
-        positive += side > 0.0f ? 1 : 0;
-        negative += side < 0.0f ? 1 : 0;
-    }
-    if (positive > 0 && negative > 0) {
+    if (!within(points, normal, origin + (direction * distance))) {
         return std::nullopt;
     }
     return distance;
@@ -112,17 +141,7 @@ Vec3 closestOnPolygon(std::span<const Vec3> points, Vec3 normal, Vec3 point) {
     }
     normal = glm::normalize(normal);
     const Vec3 projected = point - (normal * glm::dot(point - points[0], normal));
-    // Over the polygon if on the same side of every edge (either winding).
-    int positive = 0;
-    int negative = 0;
-    for (std::size_t i = 0; i < points.size(); ++i) {
-        const Vec3 a = points[i];
-        const Vec3 b = points[(i + 1) % points.size()];
-        const float side = glm::dot(glm::cross(b - a, projected - a), normal);
-        positive += side > 0.0f ? 1 : 0;
-        negative += side < 0.0f ? 1 : 0;
-    }
-    if (positive == 0 || negative == 0) {
+    if (within(points, normal, projected)) {
         return projected;
     }
     Vec3 best = points[0];

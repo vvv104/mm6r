@@ -1657,6 +1657,7 @@ private:
     };
     std::vector<ShutWay> m_shutWays;
     std::optional<std::pair<std::size_t, WaySearch>> m_waySearch; // whose
+    float m_eyeHeight = 0.0f;                                     // the party's, the last step
     float m_stepHeight = 0.0f;                                    // the party's, the last step
     // Where the monsters that moved are, finer than the map's whole units.
     std::vector<std::optional<Vec3>> m_monsterPlaces;
@@ -1784,7 +1785,13 @@ private:
     // `up` one that flies rises there onto the highest floor under what is
     // over it; nullopt if it cannot.
     [[nodiscard]] std::optional<Vec3> stepOf(std::size_t index, Vec3 from, Vec2 to, bool up = false) const;
+    // Whether it sees the party to fight it (read from the exe, 0x403d40 and
+    // 0x4080c0): from 3/4 of its height to the party's eyes, along either of
+    // two lines 32 to each side.
     [[nodiscard]] bool sees(std::size_t index) const;
+    // Whether nothing low (a wall it sees over, a hanging lamp) stands
+    // between it and the party; else it goes round that.
+    [[nodiscard]] bool wayOpen(std::size_t index) const;
     // How far the party is from a monster, by the exe's approximate length.
     [[nodiscard]] int roughDistance(const data::DlvMonster& monster) const;
     [[nodiscard]] bool flees(std::size_t index, const data::MonsterKind& kind) const;
@@ -1861,10 +1868,14 @@ private:
     [[nodiscard]] bool deadHere(std::size_t index) const;
     // The monsters as the collider's movers, as they stand now.
     void setMovers();
-    // How high over their feet the party and a monster see from (read from the exe).
+    // How high over their feet the party and a monster see each other from as
+    // the monster wakes (read from the exe); it fights by `sees`.
     static constexpr float kEyeLift = 50.0f;
     // The monsters the spawn points of the current map make.
     void spawnMonsters(const data::MapStats::Map& row);
+    // What lies at its points of items: at each nothing, a pile of gold or
+    // an item, as they roll.
+    void spawnItems();
     // Monsters of `names` (rules::spawnNames) at `center`, the first on it,
     // the rest on the ring around it.
     void spawnAt(const std::vector<std::string>& names, Vec3 center);

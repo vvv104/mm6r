@@ -9,6 +9,7 @@
 #include <array>
 #include <cmath>
 #include <limits>
+#include <utility>
 
 namespace mm6r::game {
 
@@ -432,6 +433,45 @@ bool Collider::clear(Vec3 from, Vec3 to) const {
     }
     // Rounding may stop the walk short of the last cell.
     return !blockedIn(lastX, lastY);
+}
+
+Collider::Eye Collider::eyeOff(Vec3 eye, float away) const {
+    // How near the nearest face before `at` is, and the way off it.
+    const auto nearest = [&](Vec3 at) {
+        std::pair<float, Vec3> best{away, Vec3(0.0f)};
+        const Vec3 low = at - Vec3(away);
+        const Vec3 high = at + Vec3(away);
+        for (const std::size_t which : {kFloors, kCeilings, kWalls}) {
+            const auto& faces = list(which);
+            for (const auto index : near(which, low, high)) {
+                const Face& face = faces[index];
+                if (face.max.x < low.x || face.min.x > high.x || face.max.y < low.y || face.min.y > high.y ||
+                    face.max.z < low.z || face.min.z > high.z ||
+                    glm::dot(at - face.points[0], face.normal) < 0.0f) {
+                    continue;
+                }
+                const Vec3 off = at - closestOnPolygon(face.points, face.normal, at);
+                const float distance = glm::length(off);
+                if (distance < best.first) {
+                    best = {distance, distance > 0.0f ? off / distance : face.normal};
+                }
+            }
+        }
+        return best;
+    };
+    // A few times, for a corner; where it has the most room.
+    constexpr int kPasses = 4;
+    auto next = nearest(eye);
+    Eye out{.position = eye, .room = next.first};
+    Vec3 at = eye;
+    for (int pass = 0; pass < kPasses && next.first < away; ++pass) {
+        at += next.second * (away - next.first);
+        next = nearest(at);
+        if (next.first > out.room && clear(eye, at)) {
+            out = {.position = at, .room = next.first};
+        }
+    }
+    return out;
 }
 
 bool Collider::walksInto(Vec3 from, Vec3 to, float radius, float height, float stepHeight) const {

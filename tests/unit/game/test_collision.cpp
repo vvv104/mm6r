@@ -4,6 +4,7 @@
 #include <glm/geometric.hpp>
 
 #include <array>
+#include <cmath>
 #include <ostream>
 
 #include "support/object_tables.h"
@@ -65,6 +66,33 @@ TEST_CASE("Collider::ceilingAbove finds the lowest ceiling not below a height") 
     CHECK(collider.ceilingAbove({200.0f, 200.0f, 0.0f}, 350.0f) == doctest::Approx(600.0f));
     CHECK_FALSE(collider.ceilingAbove({200.0f, 200.0f, 0.0f}, 700.0f).has_value());
     CHECK_FALSE(collider.ceilingAbove({500.0f, 200.0f, 0.0f}, 0.0f).has_value());
+}
+
+TEST_CASE("Collider::eyeOff keeps an eye off a wall that leans over it") {
+    Collider collider;
+    // Leaning towards +x by 45 degrees over y -500 to 500: at x = 100 it is 100 high.
+    const std::array<Vec3, 4> leaning{
+        Vec3{0.0f, -500.0f, 0.0f}, {0.0f, 500.0f, 0.0f}, {400.0f, 500.0f, 400.0f}, {400.0f, -500.0f, 400.0f}};
+    collider.addFace(leaning, {1.0f, 0.0f, -1.0f});
+    // Two units under it: twelve off it, straight away from it.
+    const float down = 2.0f * std::sqrt(2.0f);
+    const auto off = collider.eyeOff({100.0f, 0.0f, 100.0f - down}, 12.0f);
+    CHECK(off.room == doctest::Approx(12.0f));
+    CHECK(off.position.x > 100.0f);
+    CHECK((off.position.x - off.position.z) / std::sqrt(2.0f) == doctest::Approx(12.0f));
+    // Far enough it stays, and from behind the wall is none.
+    const auto far = collider.eyeOff({200.0f, 0.0f, 100.0f}, 12.0f);
+    CHECK(far.position == Vec3(200.0f, 0.0f, 100.0f));
+    CHECK(far.room == doctest::Approx(12.0f));
+    CHECK(collider.eyeOff({100.0f, 0.0f, 103.0f}, 12.0f).room == doctest::Approx(12.0f));
+    // Between it and a floor under it, the middle at most.
+    const std::array<Vec3, 4> floor{
+        Vec3{0.0f, -500.0f, 90.0f}, {400.0f, -500.0f, 90.0f}, {400.0f, 500.0f, 90.0f}, {0.0f, 500.0f, 90.0f}};
+    collider.addFace(floor, {0.0f, 0.0f, 1.0f});
+    const auto between = collider.eyeOff({100.0f, 0.0f, 98.0f}, 12.0f);
+    CHECK(between.room > 1.5f);
+    CHECK(between.position.z > 90.0f);
+    CHECK(between.position.x > between.position.z);
 }
 
 TEST_CASE("Collider::pushOut slides the party along a wall") {

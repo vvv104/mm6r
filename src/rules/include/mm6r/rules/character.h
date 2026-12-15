@@ -212,6 +212,8 @@ void partyBuffBonuses(const CharacterRules& rules, const Buffs& buffs, PartyBonu
 
 // Ends the spells on `party` and on its characters that are past `now`
 // (read from the exe, FUN_004880A0): haste ended sets BuffRules::hasteEnds.
+// So do those their caster holds up (BuffRules::drainMinutes: Fly, Water
+// Walk) as soon as the caster cannot act, unless given free.
 void expireBuffs(const CharacterRules& rules, std::span<Character> party, Buffs& partyBuffs,
                  std::int64_t now);
 

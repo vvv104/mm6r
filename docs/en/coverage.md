@@ -285,7 +285,9 @@ Kriegspire's Guardian and Curator, the Tomb of VARN codes, most secondary quests
 
 ## 5. Decisions needed
 
-None is open: what was decided is in `deviations.md`.
+- The price of a temple's healing by the day of the week a condition began (`deviations.md` §9).
+
+The rest is decided: it is in `deviations.md`.
 
 Unknowns still to read in the exe (candidates for `open-questions.md`): the object kind 36
 summoned in the New World Computing room; weapon blows against monster resistances.

@@ -61,6 +61,10 @@ bool inside(Vec2 point, Vec2 at, Vec2 size) noexcept {
 
 SaveSlot readSlot(const std::filesystem::path& file, bool autosave) {
     SaveSlot slot{.file = file, .autosave = autosave};
+    std::error_code unknown;
+    if (const auto written = std::filesystem::last_write_time(file, unknown); !unknown) {
+        slot.written = written;
+    }
     const auto save = data::LodArchive::open(file);
     if (!save) {
         return slot; // listed, nameless, not to be loaded
@@ -124,10 +128,22 @@ std::vector<SaveSlot> listPlaces(const std::filesystem::path& dir, int slots, co
     std::error_code error;
     for (int i = 0; i < slots; ++i) {
         const auto file = saveFile(dir, i);
-        out.push_back(std::filesystem::is_regular_file(file, error) ? readSlot(file, false)
-                                                                    : SaveSlot{.file = file, .name = empty});
+        out.push_back(std::filesystem::is_regular_file(file, error)
+                          ? readSlot(file, false)
+                          : SaveSlot{.file = file, .vacant = true, .name = empty});
     }
     return out;
+}
+
+std::optional<std::size_t> lastSaved(std::span<const SaveSlot> slots) {
+    std::optional<std::size_t> last;
+    for (std::size_t i = 0; i < slots.size(); ++i) {
+        const auto& slot = slots[i];
+        if (!slot.autosave && slot.loadable() && (!last || slot.written > slots[*last].written)) {
+            last = i;
+        }
+    }
+    return last;
 }
 
 void LoadList::open(std::size_t count, std::optional<int> lastTop) noexcept {
@@ -146,6 +162,14 @@ void LoadList::up() noexcept {
 
 void LoadList::down() noexcept {
     m_top = std::max(std::min(m_top + 1, m_lastTop), 0);
+}
+
+void LoadList::pick(int slot) noexcept {
+    if (slot < 0 || std::cmp_greater_equal(slot, m_count)) {
+        return;
+    }
+    m_selected = slot;
+    m_top = std::clamp(m_top, std::max(slot - kRows + 1, 0), slot);
 }
 
 bool LoadList::click(int row) noexcept {
@@ -192,6 +216,9 @@ void LoadWindow::show(std::vector<SaveSlot> slots, Purpose purpose) {
     const auto count = m_slots.size();
     m_list.open(count, purpose == Purpose::Save ? std::optional(static_cast<int>(count) - LoadList::kRows)
                                                 : std::nullopt);
+    if (const auto last = lastSaved(m_slots)) {
+        m_list.pick(static_cast<int>(*last));
+    }
     m_pressed.reset();
     m_after.reset();
 }
@@ -206,6 +233,21 @@ std::string LoadWindow::name() const {
     return m_typed ? *m_typed : slot != nullptr ? slot->name : std::string();
 }
 
+bool LoadWindow::named() {
+    const auto* slot = selected();
+    if (slot == nullptr) {
+        return false;
+    }
+    if (!m_typed && slot->vacant) {
+        m_typed.emplace();
+    }
+    if (name().find_first_not_of(' ') != std::string::npos) {
+        return true;
+    }
+    m_typed.emplace();
+    return false;
+}
+
 LoadWindow::Action LoadWindow::typed(const platform::Event& event) {
     using Type = platform::Event::Type;
     if (event.type == Type::TextInput) {
@@ -213,7 +255,7 @@ LoadWindow::Action LoadWindow::typed(const platform::Event& event) {
     } else if (event.key == platform::Key::Escape) {
         m_typed.reset();
     } else if (event.key == platform::Key::Enter) {
-        return Action::Save;
+        return named() ? Action::Save : Action::None;
     } else if (event.key == platform::Key::Backspace && !m_typed->empty()) {
         m_typed->pop_back();
     }
@@ -248,7 +290,7 @@ LoadWindow::Action LoadWindow::handle(const platform::Event& event, Vec2 pointer
     const auto pressOk = [&] {
         const auto* slot = selected();
         if (m_purpose == Purpose::Save) {
-            return press(kPressedOk, slot != nullptr ? Action::Save : Action::None);
+            return press(kPressedOk, named() ? Action::Save : Action::None);
         }
         return press(kPressedOk, slot != nullptr && slot->loadable() ? Action::Load : Action::None);
     };
@@ -271,7 +313,7 @@ LoadWindow::Action LoadWindow::handle(const platform::Event& event, Vec2 pointer
         const bool again = m_list.click(row);
         if (m_purpose == Purpose::Save) {
             if (const auto* slot = selected(); slot != nullptr && m_list.top() + row == before) {
-                m_typed = slot->name;
+                m_typed = slot->vacant ? std::string() : slot->name;
             }
         } else if (again) {
             return pressOk();
