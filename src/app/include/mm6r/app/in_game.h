@@ -794,6 +794,14 @@ private:
     // spoken of: once each time a window opens (read from the exe).
     bool m_appraiseVoice = false;
     void stepLaterReaction(float seconds);
+    // The reactions to what the world did: everyone as the party begins to
+    // fall fast outdoors, the selected one as a house is entered.
+    void stepWorldReactions();
+    bool m_fallingFast = false;
+    std::uint32_t m_houseReacted = 0; // the house the party is in, 0 none
+    bool m_wayAsked = false;          // a way to another map is being asked
+    // One of those able to act, at random; nullopt with none.
+    [[nodiscard]] std::optional<std::size_t> oneAble();
     // The picture of the face of character `index` now.
     [[nodiscard]] std::string facePicture(std::size_t index) const;
     // Talking to one of the street: whether begging, bribing or threatening

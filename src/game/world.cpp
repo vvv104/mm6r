@@ -452,30 +452,27 @@ public:
             }
             return;
         }
-        // Each character changed reacts, with the quest's sound; experience
-        // set sounds it too (read from the exe).
+        // Each character changed reacts (read from the exe).
         const auto reaction = eventReaction(variable, how);
         if (!reaction.empty()) {
             for (const auto* character : targets()) {
                 world.m_reactions.emplace_back(
                     static_cast<std::size_t>(character - world.m_party.characters.data()),
                     std::string(reaction));
-                world.sound("quest");
-            }
-        } else if (how == Change::Set &&
-                   static_cast<data::EvtVariable>(variable) == data::EvtVariable::Experience) {
-            for ([[maybe_unused]] const auto* character : targets()) {
-                world.sound("quest");
             }
         }
-        // Sparks over the face of each character changed (read from the exe).
-        if (const auto spark = world.m_eventSparks.find(variable);
-            spark != world.m_eventSparks.end() &&
-            (how == Change::Add || (how == Change::Set && !spark->second.addOnly))) {
-            for (const auto* character : targets()) {
-                world.m_sparks.emplace_back(
-                    static_cast<std::size_t>(character - world.m_party.characters.data()),
-                    spark->second.group);
+        // Sparks over the face of each character changed, each with the
+        // quest's sound (found in the exe, rules::PortraitRules::Spark).
+        if (const auto spark = world.m_eventSparks.find(variable); spark != world.m_eventSparks.end()) {
+            const auto& group = how == Change::Set   ? spark->second.set
+                                : how == Change::Add ? spark->second.add
+                                                     : spark->second.subtract;
+            if (!group.empty()) {
+                for (const auto* character : targets()) {
+                    world.m_sparks.emplace_back(
+                        static_cast<std::size_t>(character - world.m_party.characters.data()), group);
+                    world.sound("quest");
+                }
             }
         }
         if (characterVariable(variable)) {
@@ -1544,8 +1541,8 @@ void World::dispel(std::span<const std::size_t> monsters, std::size_t resistance
 void World::homeMonsters() {
     // Read from the exe (0x408f80; called as a map is loaded, indoors
     // 0x455447 and outdoors 0x469e5b, unless a save is being loaded, the
-    // flag 0x2000 of 0x6107d8 set at 0x44f22e; and by Town Portal on the
-    // party's own map, 0x425f5b and 0x42e751).
+    // flag 0x2000 of 0x6107d8 set at 0x44f22e). Town Portal within the
+    // party's own map does not call it (0x425e5d, 0x42e671).
     auto* here = monstersHere();
     if (here == nullptr) {
         return;
@@ -5638,7 +5635,12 @@ Result<void> World::goThrough() {
                 }
             };
             const auto weaken = [this] {
-                for (auto& character : m_party.characters) {
+                for (std::size_t i = 0; i < m_party.characters.size(); ++i) {
+                    auto& character = m_party.characters[i];
+                    // One not weak before says so (found in the exe at 0x42c18c).
+                    if (character.conditions.at(kWeak) == 0) {
+                        m_reactions.emplace_back(i, "weakened");
+                    }
                     character.conditions.at(kWeak) = static_cast<std::int64_t>(m_clock.ticks());
                 }
                 ++m_party.daysWithoutRest;

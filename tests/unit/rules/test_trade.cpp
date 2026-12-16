@@ -356,10 +356,11 @@ TEST_CASE("trade: prices read from the exe where the measured rules part from th
 
 TEST_CASE("trade: a journey costs by the kind of its house, read from the exe") {
     const auto rules = mm6Trade();
-    // A stable 25 × the multiplier, a boat 24, less the discount, never below a third.
+    // A stable 25 × the multiplier, a boat 50 (found in the exe at 0x49cecf),
+    // less the discount, never below a third.
     CHECK(journeyPrice(rules, "Stables", 48, 2.0, 0) == 50);
-    CHECK(journeyPrice(rules, "Boats", 57, 2.0, 0) == 48);
-    CHECK(journeyPrice(rules, "Boats", 57, 2.0, 80) == 16);
+    CHECK(journeyPrice(rules, "Boats", 57, 2.0, 0) == 100);
+    CHECK(journeyPrice(rules, "Boats", 57, 2.0, 80) == 33);
     // The Queen Catherine takes the party for nothing.
     CHECK(journeyPrice(rules, "Boats", 59, 2.0, 0) == 0);
     CHECK(journeyPrice(rules, "Weapon Shop", 1, 2.0, 0) == 0);

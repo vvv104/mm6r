@@ -949,6 +949,17 @@ Result<CastingRules> parseCasting(std::string_view json, std::string_view source
     if (auto wrong = readOptionalParts(c, source, out)) {
         return *std::move(wrong);
     }
+    if (const auto recovers = c.find("refusedRecovers"); recovers != c.end()) {
+        if (!recovers->is_array()) {
+            return bad("refusedRecovers");
+        }
+        for (const auto& spell : *recovers) {
+            if (!spell.is_number_integer()) {
+                return bad("refusedRecovers");
+            }
+            out.refusedRecovers.insert(spell.get<int>());
+        }
+    }
     for (const auto& [name, into] :
          {std::pair{"outdoorsOnly", &out.outdoorsOnly}, std::pair{"indoorsOnly", &out.indoorsOnly},
           std::pair{"groundOnly", &out.groundOnly}}) {

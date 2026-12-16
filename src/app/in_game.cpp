@@ -1683,6 +1683,8 @@ bool InGame::useHeld(std::size_t character) {
         break;
     case rules::Reading::NoSkill:
         m_message = ui::filledPattern(m_maps->text().at(kNoSpellSkillText), {kind->name});
+        // Found in the exe at 0x459a94.
+        react(character, rules::reactionNamed(m_portraits, "noSpellSkill"));
         break;
     }
     m_messageSeconds = kMessageSeconds;
@@ -3849,10 +3851,12 @@ core::Result<void> InGame::stepHarm() {
         .yaw = static_cast<float>(m_harm.deathYaw) * 2.0f * std::numbers::pi_v<float> / kAngleUnitsPerTurn};
     if (m_world.mapFile() == m_harm.deathMap) {
         // On the map already: put there, the days passed (the map is not
-        // loaded again).
+        // loaded again), the monsters home as on coming to a map (read from
+        // the exe, 0x453efd to 0x454095).
         m_world.clock().setTicks(now + (static_cast<std::uint64_t>(m_harm.deathDays) *
                                         game::GameClock::kMinutesPerDay * game::GameClock::kTicksPerMinute));
         m_world.placeParty(at);
+        m_world.homeMonsters();
     } else {
         m_dying = true;
         auto moved = m_world.travel(m_harm.deathMap, m_harm.deathDays, at);
@@ -3864,6 +3868,10 @@ core::Result<void> InGame::stepHarm() {
     m_previous = m_world.party();
     if (m_world.mapLoads() != m_shownLoads) {
         beginMapChange();
+    }
+    // One of those able to act speaks of it (found in the exe at 0x4540e3).
+    if (const auto one = oneAble()) {
+        react(*one, rules::reactionNamed(m_portraits, "revived"));
     }
     // The death's video first, Guardian Angel or not (read from the exe).
     m_movie = Movie::open(*m_catalog, m_harm.deathVideo, m_mixer);
@@ -4631,6 +4639,8 @@ void InGame::attackMonster(std::optional<std::size_t> index, std::string_view na
     playSound(rules::swingSound(m_soundRules, shoots ? std::string_view("Bow")
                                                      : rules::mainHandSkill(m_maps->items(), striker)));
     if (shoots) {
+        // The bow alone, not a wand or a blaster (found in the exe at 0x42a0fa).
+        react(selected, rules::reactionNamed(m_portraits, "shoot"));
         m_world.shoot(
             shotAt, m_camera.forward(), rules::arrowsOf(m_characterRules, m_combat, striker), effects.shoot,
             [this, selected](const rules::Random& random, int kind) {
@@ -4775,11 +4785,14 @@ bool InGame::castSpell(int spell, std::optional<std::size_t> target) {
     const auto& elsewhere = m_world.indoor() != nullptr ? m_casting.outdoorsOnly : m_casting.indoorsOnly;
     // So is one cast only from the ground in the air (read from the exe).
     std::optional<int> refused;
+    bool refusedHere = false; // for the place, not the hour or the day
     if (const auto text = elsewhere.find(spell); text != elsewhere.end()) {
         refused = text->second;
+        refusedHere = true;
     } else if (const auto air = m_casting.groundOnly.find(spell);
                air != m_casting.groundOnly.end() && m_world.airborne()) {
         refused = air->second;
+        refusedHere = true;
     } else if (!rules::castAtHour(m_casting, spell, m_world.clock().date().hour)) {
         refused = m_casting.hours.at(spell).front().text;
     } else if (!rules::castsLeftToday(m_casting, caster, spell, power.mastery) ||
@@ -4790,6 +4803,18 @@ bool InGame::castSpell(int spell, std::optional<std::size_t> target) {
         m_message = std::string(m_maps->text().at(static_cast<std::size_t>(*refused)));
         m_messageSeconds = kMessageSeconds;
         playSound(rules::namedSound(m_soundRules, "spellFailed"));
+        // Some cost the cast's recovery still, the turn passing on (found in
+        // the exe, CastingRules::refusedRecovers).
+        if (refusedHere && m_casting.refusedRecovers.contains(spell)) {
+            const int hasted =
+                rules::hasted(m_characterRules, caster) ? m_characterRules.buffs.hasteRecovery : 0;
+            caster.recovery = std::max(
+                caster.recovery,
+                static_cast<int>(
+                    static_cast<float>(std::max(0, rules::spellRecovery(m_casting, spell, power) - hasted)) *
+                    m_combat.recoveryScale));
+            afterAction();
+        }
         return true;
     }
     // One cast on a character waits for its pick (read from the exe): time
@@ -5697,6 +5722,9 @@ void InGame::tavernService(Choice::Service service) {
                 tip = *picked;
                 kept = static_cast<std::uint8_t>(tip);
             }
+            // A tip newly picked, not one told again (found in the exe at
+            // 0x49f7b8).
+            reactSelected(rules::reactionNamed(m_portraits, "tip"));
         }
         if (tip != 0 && tip < news.items().size()) {
             say(news.items()[tip].text);
@@ -6999,6 +7027,55 @@ std::string InGame::faceCondition(const rules::Character& character) const {
     return {};
 }
 
+std::optional<std::size_t> InGame::oneAble() {
+    std::vector<std::size_t> able;
+    const auto& characters = m_world.roster().characters;
+    for (std::size_t i = 0; i < characters.size(); ++i) {
+        if (rules::canAct(characters[i], m_characterRules)) {
+            able.push_back(i);
+        }
+    }
+    if (able.empty()) {
+        return std::nullopt;
+    }
+    return able[core::below(m_faceRandom, able.size())];
+}
+
+void InGame::stepWorldReactions() {
+    // Outdoors, in the air and not flying, falling faster than the rules'
+    // speed: all cry out (found in the exe at 0x46601a, every frame there;
+    // ours once as the fall grows fast).
+    const auto& body = m_world.body();
+    const bool fast = m_portraits.fallSpeed > 0 && m_world.outdoor() != nullptr && m_world.airborne() &&
+                      !body.flying && body.verticalSpeed < -static_cast<float>(m_portraits.fallSpeed);
+    if (fast && !m_fallingFast) {
+        const int number = rules::reactionNamed(m_portraits, "falling");
+        for (std::size_t i = 0; i < m_world.roster().characters.size(); ++i) {
+            react(i, number);
+        }
+    }
+    m_fallingFast = fast;
+    // Into a house of the rules' numbers the selected one speaks (found in
+    // the exe at 0x43c782).
+    // A way to another map asked by an event indoors, the alarm up: the
+    // selected one would rather go (found in the exe at 0x43a29f; its
+    // dialog of the way is not the house's, so nothing of a house is said).
+    const bool asked = m_world.atEntrance() || m_world.leaving();
+    if (asked && !m_wayAsked && !m_world.houseExitAsked() && m_world.indoor() != nullptr &&
+        m_world.alarm(m_combat) != game::World::Alarm::Safe) {
+        reactSelected(rules::reactionNamed(m_portraits, "leaveInDanger"));
+    }
+    m_wayAsked = asked;
+    const auto* house = m_world.house();
+    const std::uint32_t number = house != nullptr ? house->number : 0;
+    if (number != 0 && number != m_houseReacted && !asked &&
+        number >= static_cast<std::uint32_t>(std::max(0, m_portraits.houseFirst)) &&
+        number <= static_cast<std::uint32_t>(std::max(0, m_portraits.houseLast))) {
+        reactSelected(rules::reactionNamed(m_portraits, "enterHouse"));
+    }
+    m_houseReacted = number;
+}
+
 void InGame::stepLaterReaction(float seconds) {
     if (!m_laterReaction) {
         return;
@@ -7291,27 +7368,32 @@ void InGame::streetWay(Choice::Street way) {
         }
         if (!allows(data::NpcGreetings::Way::Beg)) {
             say(streetSays(kNoBeggingRow));
+            reactSelected(rules::reactionNamed(m_portraits, "begRefused"));
             return;
         }
         person->mood = rules::StreetMood::Begged;
         party.reputation -= rules::reputationLoss(m_street, rules::StreetWay::Beg, diplomacy);
         m_streetPersuaded = true;
         say(streetSays(kBeggedRow));
+        reactSelected(rules::reactionNamed(m_portraits, "begged"));
         return;
     }
     if (way == Choice::Street::Threat) {
         if (!allows(data::NpcGreetings::Way::Threat)) {
             say(streetSays(kNoThreatRow));
+            reactSelected(rules::reactionNamed(m_portraits, "threatRefused"));
             return;
         }
         person->mood = rules::StreetMood::Threatened;
         party.reputation -= rules::reputationLoss(m_street, rules::StreetWay::Threat, diplomacy);
         m_streetPersuaded = true;
         say(streetSays(kThreatenedRow));
+        reactSelected(rules::reactionNamed(m_portraits, "threatened"));
         return;
     }
     if (!allows(data::NpcGreetings::Way::Bribe)) {
         say(streetSays(kNoBribeRow));
+        reactSelected(rules::reactionNamed(m_portraits, "bribeRefused"));
         return;
     }
     const int price = rules::bribePrice(m_street, diplomacy, party.bribes);
@@ -8753,6 +8835,7 @@ core::Result<void> InGame::update(float seconds) {
     m_mapSeconds += static_cast<double>(seconds);
     stepFaces(seconds);
     stepLaterReaction(seconds);
+    stepWorldReactions();
     // The food and the gold glimmer as either changes (read from the exe).
     if (m_panelGlow) {
         const auto& party = m_world.roster();
@@ -8818,14 +8901,8 @@ core::Result<void> InGame::update(float seconds) {
                                         static_cast<float>(town->at[2])),
                              .yaw = static_cast<float>(town->yaw) * 2.0f * std::numbers::pi_v<float> /
                                     kAngleUnitsPerTurn};
-        const std::string from(m_world.mapFile());
         if (auto went = goTo(to); !went) {
             return went.error();
-        }
-        // On its own map the monsters are whole at their places too (read
-        // from the exe, 0x425f5b and 0x42e751).
-        if (from == m_world.mapFile()) {
-            m_world.homeMonsters();
         }
     }
     // Lloyd's Beacon recalled: the same, to the beacon (read from the exe).

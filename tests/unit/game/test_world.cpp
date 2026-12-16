@@ -1143,7 +1143,7 @@ TEST_CASE("World: a person of a house with news tells one, of map 1's where the 
     CHECK(maps.streetTables.news.items()[*world.newsOf(dini)].topic == "Fountains");
 }
 
-TEST_CASE("World: an event's quest bit set or added shows its sparks over the face, taken off none") {
+TEST_CASE("World: an event's quest bit changed shows the sparks of its change over the face") {
     using mm6r::data::EvtOp;
     using mm6r::data::EvtVariable;
     constexpr auto kBits = static_cast<int>(EvtVariable::QuestBits);
@@ -1159,15 +1159,17 @@ TEST_CASE("World: an event's quest bit set or added shows its sparks over the fa
         mm6r::game::MapScript{.events = mm6r::data::EvtScript::parse(map, "d01.evt").value(), .strings = {}});
     World world(maps, kTravel);
     REQUIRE(world.enter("d01.blv", {}).ok());
-    world.setEventSparks({{kBits, {.group = "over01", .addOnly = false}}});
+    world.setEventSparks({{kBits, {.set = "over01", .add = "over02", .subtract = {}}}});
     using Sparks = std::vector<std::pair<std::size_t, std::string>>;
     world.select(2);
     world.runEvent(5);
     CHECK(world.takeSparks() == Sparks{{2, "over01"}}); // the selected character
     world.runEvent(6);
-    CHECK(world.takeSparks().empty());
+    CHECK(world.takeSparks().empty()); // none for this change
     world.runEvent(7);
-    CHECK(world.takeSparks().size() == 4); // all four
+    const auto added = world.takeSparks();
+    REQUIRE(added.size() == 4); // all four
+    CHECK(added.front().second == "over02");
 }
 
 TEST_CASE("World keeps the quest bits, items, gold and topics events change") {
@@ -4853,7 +4855,7 @@ TEST_CASE("World makes the sound an event plays, from its place or the party's")
     CHECK(sounds[1].at->y == 500.0f);
 }
 
-TEST_CASE("World: a character an event changes reacts with the quest's sound") {
+TEST_CASE("World: a character an event changes reacts, its sparks with the quest's sound") {
     using mm6r::data::EvtOp;
     using mm6r::data::EvtVariable;
     FakeMaps maps;
@@ -4865,6 +4867,7 @@ TEST_CASE("World: a character an event changes reacts with the quest's sound") {
                                        .strings = {}});
     World world(maps, kTravel);
     world.setSounds(mm6Ruleset().sounds);
+    world.setEventSparks(mm6Ruleset().portraits.eventSparks);
     REQUIRE(world.enter("oute3.odm", {}).ok());
     (void)world.takeSounds();
     world.runEvent(5);
@@ -4874,9 +4877,10 @@ TEST_CASE("World: a character an event changes reacts with the quest's sound") {
     const auto sounds = world.takeSounds();
     CHECK(sounds.size() == reactions.size());
     CHECK(std::ranges::all_of(sounds, [](const auto& s) { return s.id == 20001 && !s.at; }));
-    world.runEvent(6); // hit points: neither
+    CHECK(world.takeSparks().size() == reactions.size());
+    world.runEvent(6); // hit points added: sparks and their sound, no reaction (found in the exe)
     CHECK(world.takeReactions().empty());
-    CHECK(world.takeSounds().empty());
+    CHECK(world.takeSounds().size() == world.takeSparks().size());
 }
 
 TEST_CASE("World sounds the decorations with a sound within hearing of the party") {

@@ -280,6 +280,11 @@ struct CastingRules {
     // The spells cast only from the ground, the text shown in the air,
     // nothing spent (read from the exe: Jump).
     std::map<int, int> groundOnly;
+    // The spells whose refusal for the place (in the air, indoors) still
+    // costs the caster the cast's recovery, the turn passing on (found in the
+    // exe: Jump 0x42492e, Fly 0x4249ac, on to 0x426831 and 0x425ce9); the
+    // other refusals of the place cost nothing (0x4297cc).
+    std::set<int> refusedRecovers;
     // The spells that throw the party up at so many units a second, the fall
     // hurting no one (read from the exe: Jump, 1000; its description: no
     // falling damage).
