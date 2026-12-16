@@ -1727,8 +1727,9 @@ private:
     // The monsters of the map's state.
     void makeStreetPeople();
     // The monsters of the map just loaded: those it was left with, or on a
-    // map made anew its own and those of its spawn points.
-    void placeMonsters(bool fresh);
+    // map made anew its own and those of its spawn points; a dungeon the
+    // party `cameBack` to from another map, each alive whole at its place.
+    void placeMonsters(bool fresh, bool cameBack);
     // Moves the monsters' actions on by `seconds` (setMonsterActs): those
     // near the party wander, the others stand and fidget; then they move.
     void actMonsters(const rules::Movement& movement, float seconds);
@@ -1871,6 +1872,9 @@ private:
     // Its kind in MONSTERS.TXT, with what its own record on the map says of
     // it (rules::kindOfRecord); nullptr if none.
     [[nodiscard]] const data::MonsterKind* kindOf(const data::DlvMonster& monster) const;
+    // A monster alive of a dungeon entered again: its kind's hit points and
+    // back at its start (seen in the original's saves, not found in the exe).
+    void homeWhole(data::DlvMonster& monster) const;
     // The kinds read from records, by the bytes they were read from.
     using RecordBytes = std::array<std::byte, rules::kMonsterRecordTo - rules::kMonsterRecordFrom>;
     mutable std::map<RecordBytes, data::MonsterKind> m_recordKinds;

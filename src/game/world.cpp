@@ -957,12 +957,14 @@ Result<void> World::load(std::string_view file, std::optional<Placement> placeme
     if (remade) {
         m_keptMaps.erase(lower);
     }
+    // Come from another map (not a save's own map as the game is loaded).
+    const bool cameBack = !remade && !m_file.empty() && m_file != lower;
     m_file = std::move(lower);
     m_arenaFight.reset();
     buildCollider();
     m_snows = false;
     m_scriptCasts.clear();
-    placeMonsters(remade);
+    placeMonsters(remade, cameBack);
     ++m_loads;
     m_body = PartyBody{.placement = *placement};
     if (std::exchange(m_arrivesFlying, false)) {
@@ -1294,7 +1296,7 @@ std::vector<data::DlvMonster>* World::monstersHere() {
     return nullptr;
 }
 
-void World::placeMonsters(bool fresh) {
+void World::placeMonsters(bool fresh, bool cameBack) {
     m_acts.clear();
     m_ways.clear();
     m_waysAsked.clear();
@@ -1346,6 +1348,8 @@ void World::placeMonsters(bool fresh) {
             m_acts[i].state = MonsterState::Removed;
         } else if (monster.hitPoints <= 0) {
             m_acts[i].state = MonsterState::Dead;
+        } else if (cameBack && indoor() != nullptr) {
+            homeWhole(monster);
         }
     }
     setMovers();
@@ -1533,6 +1537,23 @@ void World::dispel(std::span<const std::size_t> monsters, std::size_t resistance
         }
         monster.spells = {};
         ++m_monsterChanges;
+    }
+}
+
+void World::homeWhole(data::DlvMonster& monster) const {
+    // Seen in the original's saves, not found in the exe: entering a dungeon
+    // kept as it was left, a monster alive is whole and at its place again.
+    if (const auto* kind = kindOf(monster); kind != nullptr) {
+        monster.hitPoints = static_cast<std::int16_t>(std::max(1, kind->hitPoints));
+    }
+    if (monster.position == monster.startPosition) {
+        return;
+    }
+    monster.position = monster.startPosition;
+    const Vec3 at(static_cast<float>(monster.startPosition[0]), static_cast<float>(monster.startPosition[1]),
+                  static_cast<float>(monster.startPosition[2]) + 1.0f);
+    if (const auto sector = m_spawn && m_spawn->sectorOf ? m_spawn->sectorOf(at) : std::nullopt) {
+        monster.sector = static_cast<std::int16_t>(*sector);
     }
 }
 

@@ -6912,11 +6912,11 @@ TEST_CASE("World: in the Abandoned Temple no bat flies out of its rooms" *
     CHECK(out.empty());
 }
 
-TEST_CASE("World: a monster wounded and gone from its place is so still as the party comes back" *
+TEST_CASE("World: a monster wounded and gone from its place is whole at its place as the party comes back" *
           doctest::skip(!mm6r::test::hasData())) {
-    // As the exe: entering a map kept, nothing heals a monster or takes it
-    // back to its start (the start is never copied to the position, the one
-    // copy of the full hit points, 0x4034f0, is Reanimate's).
+    // Seen in the original's saves (the autosave as the party entered the
+    // Abandoned Temple again and a save made there at once): the bats it
+    // had fought were back at their places, whole; not found in the exe.
     const auto maps = mm6r::game::LodMapSource::open(*mm6r::test::dataPath());
     REQUIRE(maps.ok());
     const auto catalog = mm6r::assets::AssetCatalog::open(*mm6r::test::dataPath());
@@ -6969,12 +6969,11 @@ TEST_CASE("World: a monster wounded and gone from its place is so still as the p
     REQUIRE(world.monsters()[*bat].hitPoints < full);
     const auto start = world.monsters()[*bat].startPosition;
     REQUIRE(world.monsters()[*bat].position != start);
-    const auto left = world.monsters()[*bat];
     // Out to New Sorpigal and back.
     REQUIRE(world.enterAtStart("oute3.odm").ok());
     REQUIRE(world.enterAtStart("d02.blv").ok());
     const auto& back = world.monsters()[*bat];
-    CHECK(back.hitPoints == left.hitPoints);
-    CHECK(back.hitPoints < full);
-    CHECK(back.position == left.position);
+    CHECK(back.hitPoints == full);
+    CHECK(back.position == start);
+    CHECK(sectorOf(placeOf(back) + Vec3(0.0f, 0.0f, 1.0f)) == std::optional<std::size_t>(back.sector));
 }
