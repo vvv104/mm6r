@@ -553,6 +553,12 @@ public:
     [[nodiscard]] bool partyMissilesFlying() const;
     // The actions of the monsters of the map, one for each of monsters().
     [[nodiscard]] std::span<const MonsterAct> monsterActs() const noexcept { return m_acts; }
+    // The monsters as the party comes to a map from another, or by Town
+    // Portal on its own (read from the exe, 0x408f80): each that is not
+    // dead, dying, removed, turned to stone or paralysed is whole, at its
+    // start, standing and facing the party; everyone, the dead too, is as
+    // hostile as its kind again. A save loaded leaves them as they were.
+    void homeMonsters();
     // The ticks the monsters of the map have acted since it was entered (the
     // time a walking monster's animation runs on).
     [[nodiscard]] std::int64_t monsterTicks() const noexcept { return m_monsterTicks; }
@@ -1727,9 +1733,8 @@ private:
     // The monsters of the map's state.
     void makeStreetPeople();
     // The monsters of the map just loaded: those it was left with, or on a
-    // map made anew its own and those of its spawn points; a dungeon the
-    // party `cameBack` to from another map, each alive whole at its place.
-    void placeMonsters(bool fresh, bool cameBack);
+    // map made anew its own and those of its spawn points.
+    void placeMonsters(bool fresh);
     // Moves the monsters' actions on by `seconds` (setMonsterActs): those
     // near the party wander, the others stand and fidget; then they move.
     void actMonsters(const rules::Movement& movement, float seconds);
@@ -1872,9 +1877,6 @@ private:
     // Its kind in MONSTERS.TXT, with what its own record on the map says of
     // it (rules::kindOfRecord); nullptr if none.
     [[nodiscard]] const data::MonsterKind* kindOf(const data::DlvMonster& monster) const;
-    // A monster alive of a dungeon entered again: its kind's hit points and
-    // back at its start (seen in the original's saves, not found in the exe).
-    void homeWhole(data::DlvMonster& monster) const;
     // The kinds read from records, by the bytes they were read from.
     using RecordBytes = std::array<std::byte, rules::kMonsterRecordTo - rules::kMonsterRecordFrom>;
     mutable std::map<RecordBytes, data::MonsterKind> m_recordKinds;
