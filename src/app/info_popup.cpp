@@ -226,8 +226,8 @@ void InfoPopup::drawScroll(render::Canvas& canvas, IVec2 viewport, std::string_v
     const auto step = static_cast<float>(m_notes.atlas.height() - kLineLess);
     const auto fontHeight = static_cast<float>(m_heading.atlas.height());
     const float textHeight = step * static_cast<float>(lines.size());
-    const float boxHeight = std::min(
-        std::max(textHeight + (2.0f * kInside) + (2.0f * fontHeight), kLeastHeight), kLowest - kAt.y);
+    // No least height here (found in the exe at 0x458efb to 0x458f19).
+    const float boxHeight = std::min(textHeight + (2.0f * kInside) + (2.0f * fontHeight), kLowest - kAt.y);
     const Vec2 at(frameLeft + kAt.x, kAt.y);
     drawFrame(canvas, at, {kWidth, boxHeight}, scale, "leather");
     const float titleWidth = m_heading.atlas.width(title, 1.0f);

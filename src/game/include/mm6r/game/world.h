@@ -553,8 +553,8 @@ public:
     [[nodiscard]] bool partyMissilesFlying() const;
     // The actions of the monsters of the map, one for each of monsters().
     [[nodiscard]] std::span<const MonsterAct> monsterActs() const noexcept { return m_acts; }
-    // The monsters as the party comes to a map from another, or by Town
-    // Portal on its own (read from the exe, 0x408f80): each that is not
+    // The monsters as the party comes to a map from another (read from the
+    // exe, 0x408f80; moved within its own map, not): each that is not
     // dead, dying, removed, turned to stone or paralysed is whole, at its
     // start, standing and facing the party; everyone, the dead too, is as
     // hostile as its kind again. A save loaded leaves them as they were.

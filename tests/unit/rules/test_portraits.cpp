@@ -57,13 +57,22 @@ TEST_CASE("reactFace: a hurt face over all but the held ones; it runs out before
 
 TEST_CASE("portraits: the sparks events show over faces, read from the exe") {
     const auto rules = portraitRules();
-    REQUIRE(rules.eventSparks.contains(16)); // a quest bit
-    CHECK(rules.eventSparks.at(16).group == "over01");
-    CHECK_FALSE(rules.eventSparks.at(16).addOnly);
-    CHECK(rules.eventSparks.at(213).addOnly);
-    CHECK(rules.eventSparks.at(55).group == "over02");
-    CHECK(rules.eventSparks.at(32).group == "over03");
-    CHECK_FALSE(rules.eventSparks.contains(205)); // an auto note: none
+    REQUIRE(rules.eventSparks.contains(16)); // a quest bit, by every change
+    CHECK(rules.eventSparks.at(16).set == "over01");
+    CHECK(rules.eventSparks.at(16).add == "over01");
+    CHECK(rules.eventSparks.at(16).subtract == "over01");
+    CHECK(rules.eventSparks.at(213).set == "over01");
+    // A range: every bonus and base value of 25 to 55.
+    CHECK(rules.eventSparks.at(28).set == "over02");
+    CHECK(rules.eventSparks.at(55).subtract == "over02");
+    CHECK(rules.eventSparks.at(36).add == "over03");
+    // Some by one change only, or by another group.
+    CHECK(rules.eventSparks.at(5).set == "over01");
+    CHECK(rules.eventSparks.at(5).add == "over02");
+    CHECK(rules.eventSparks.at(23).add.empty());       // food added: none
+    CHECK(rules.eventSparks.at(104).subtract.empty()); // conditions cured by Subtract: none
+    CHECK_FALSE(rules.eventSparks.contains(84));       // not a skill
+    CHECK_FALSE(rules.eventSparks.contains(205));      // an auto note: none
 }
 
 TEST_CASE("portraits: the faces of the look up and down and of the yell, read from the exe") {
@@ -96,4 +105,17 @@ TEST_CASE("portraits: the faces of the look up and down and of the yell, read fr
     CHECK(rules.killPercent == 20);
     CHECK(rules.strongHitPoints == 100);
     CHECK(rules.valuableItem == 1000);
+    // The numbers beside the reactions are no reactions; each reaction named
+    // is one of the table.
+    CHECK(rules.fallSpeed > 0);
+    CHECK(rules.houseFirst > 0);
+    CHECK(rules.houseLast > rules.houseFirst);
+    CHECK(r("fallSpeed") == 0);
+    CHECK(r("houseFirst") == 0);
+    for (const auto* name :
+         {"begged", "begRefused", "threatened", "threatRefused", "bribeRefused", "falling", "enterHouse",
+          "revived", "leaveInDanger", "shoot", "tip", "weakened", "noSpellSkill"}) {
+        CAPTURE(name);
+        CHECK(mm6r::rules::reactionOf(rules, r(name)) != nullptr);
+    }
 }

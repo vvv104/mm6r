@@ -63,13 +63,32 @@ struct PortraitRules {
     int killPercent = 0;
     int strongHitPoints = 0;
     int valuableItem = 0;
+    // Outdoors, falling faster than `fallSpeed` and not flying, everyone
+    // reacts `falling` (found in the exe at 0x46601a); 0 never. Into a house
+    // of `houseFirst` to `houseLast` the selected one reacts `enterHouse`
+    // (0x43c782). A street person begged, threatened or bribed where its
+    // greeting allows it: `begged`, `threatened`, `bribed`, else
+    // `begRefused`, `threatRefused`, `bribeRefused` (0x4a3eeb to 0x4a41f1).
+    // Brought back from the party's death, one able to act: `revived`
+    // (0x4540e3). Asked indoors whether to go to another map while the
+    // party's alarm is up, the selected one: `leaveInDanger` (0x43a29f). One
+    // who shoots the bow: `shoot` (0x42a0fa). A tavern's tip newly picked,
+    // the selected one: `tip` (0x49f7b8). Made weak by a walk short of food,
+    // each one not weak before: `weakened` (0x42c18c). A spell book read
+    // without the skill: `noSpellSkill` (0x459a94).
+    int fallSpeed = 0;
+    int houseFirst = 0;
+    int houseLast = 0;
     // The sparks an event shows over the face of each character whose
-    // variable it sets or adds to (`sparks`, read from the exe: doverlay.bin
-    // names a group of dsft.bin for each), by the event's variable: the
-    // group, and whether only Add shows it.
+    // variable it changes, with the quest's sound (`sparks`; found in the exe:
+    // Set 0x4407e0, Add 0x4412b0, Subtract 0x4420e0 call 0x4358f0 and then
+    // 0x48eb40 with sound 20001; doverlay.bin names a group of dsft.bin for
+    // each), by the event's variable: the group for each change, empty for
+    // none.
     struct Spark {
-        std::string group;
-        bool addOnly = false;
+        std::string set;
+        std::string add;
+        std::string subtract;
     };
     std::map<int, Spark> eventSparks;
 };

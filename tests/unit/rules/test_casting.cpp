@@ -756,6 +756,11 @@ TEST_CASE("casting: Jump throws the party up from the ground only (read from the
     const Mm6 mm6;
     CHECK(mm6.casting.jumps.at(19) == doctest::Approx(1000.0f));
     CHECK(mm6.casting.groundOnly.at(19) == 493);
+    // Refused in the air, Jump costs the cast's recovery still; so does Fly
+    // indoors; Water Walk indoors not (found in the exe).
+    CHECK(mm6.casting.refusedRecovers.contains(19));
+    CHECK(mm6.casting.refusedRecovers.contains(21));
+    CHECK_FALSE(mm6.casting.refusedRecovers.contains(22));
 }
 
 TEST_CASE("casting: Sun Ray only outdoors by day, from 5:00 to 21:00 (read from the exe)") {

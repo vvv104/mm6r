@@ -5,7 +5,10 @@
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <array>
 #include <format>
+#include <string_view>
+#include <utility>
 
 #include "rules_file.h"
 
@@ -103,23 +106,45 @@ bool readInts(const nlohmann::json& object, const char* key, std::vector<int>& o
 }
 
 // "sparks": {group: {"setOrAdd": [variables], "add": [variables]}}.
+// "sparks": {change: {group: [variable or [first, last], ...]}}.
 bool readSparks(const nlohmann::json& sparks, std::map<int, PortraitRules::Spark>& out) {
     if (!sparks.is_object()) {
         return false;
     }
-    for (const auto& [group, kinds] : sparks.items()) {
-        if (!kinds.is_object()) {
+    for (const auto& [change, groups] : sparks.items()) {
+        std::string PortraitRules::Spark::* field = nullptr;
+        if (change == "set") {
+            field = &PortraitRules::Spark::set;
+        } else if (change == "add") {
+            field = &PortraitRules::Spark::add;
+        } else if (change == "subtract") {
+            field = &PortraitRules::Spark::subtract;
+        }
+        if (field == nullptr || !groups.is_object()) {
             return false;
         }
-        for (const auto& [kind, variables] : kinds.items()) {
-            if ((kind != "setOrAdd" && kind != "add") || !variables.is_array()) {
+        for (const auto& [group, variables] : groups.items()) {
+            if (!variables.is_array()) {
                 return false;
             }
-            for (const auto& variable : variables) {
-                if (!variable.is_number_integer()) {
+            for (const auto& entry : variables) {
+                int first = 0;
+                int last = 0;
+                if (entry.is_number_integer()) {
+                    first = last = entry.get<int>();
+                } else if (entry.is_array() && entry.size() == 2 && entry[0].is_number_integer() &&
+                           entry[1].is_number_integer()) {
+                    first = entry[0].get<int>();
+                    last = entry[1].get<int>();
+                } else {
                     return false;
                 }
-                out[variable.get<int>()] = {.group = group, .addOnly = kind == "add"};
+                if (first > last) {
+                    return false;
+                }
+                for (int variable = first; variable <= last; ++variable) {
+                    out[variable].*field = group;
+                }
             }
         }
     }
@@ -153,15 +178,30 @@ Result<PortraitRules> parsePortraitRules(std::string_view json, std::string_view
              readInt(*reactions, "strongHitPoints", out.strongHitPoints) &&
              readInt(*reactions, "valuableItem", out.valuableItem);
         if (ok) {
+            // The numbers that are no reactions; the last three may be absent.
+            const std::array<std::pair<std::string_view, int*>, 6> numbers{{
+                {"killPercent", &out.killPercent},
+                {"strongHitPoints", &out.strongHitPoints},
+                {"valuableItem", &out.valuableItem},
+                {"fallSpeed", &out.fallSpeed},
+                {"houseFirst", &out.houseFirst},
+                {"houseLast", &out.houseLast},
+            }};
             for (const auto& [key, value] : reactions->items()) {
                 ok = ok && value.is_number_integer();
-                if (ok && key != "killPercent" && key != "strongHitPoints" && key != "valuableItem") {
+                if (!ok) {
+                    break;
+                }
+                const auto number =
+                    std::ranges::find_if(numbers, [&key](const auto& n) { return n.first == key; });
+                if (number != numbers.end()) {
+                    *number->second = value.get<int>();
+                } else {
                     out.reactions[key] = value.get<int>();
                 }
             }
         }
     }
-    // "sparks": {group: {"setOrAdd": [variables], "add": [variables]}}.
     if (const auto sparks = p.find("sparks"); ok && sparks != p.end()) {
         ok = readSparks(*sparks, out.eventSparks);
     }
