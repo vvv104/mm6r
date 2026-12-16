@@ -958,15 +958,18 @@ Result<void> World::load(std::string_view file, std::optional<Placement> placeme
         m_keptMaps.erase(lower);
     }
     // Come from another map (not a save's own map as the game is loaded).
-    const bool cameBack = !remade && !m_file.empty() && m_file != lower;
+    const bool cameFrom = !m_file.empty() && m_file != lower;
     m_file = std::move(lower);
     m_arenaFight.reset();
     buildCollider();
     m_snows = false;
     m_scriptCasts.clear();
-    placeMonsters(remade, cameBack);
+    placeMonsters(remade);
     ++m_loads;
     m_body = PartyBody{.placement = *placement};
+    if (cameFrom) {
+        homeMonsters();
+    }
     if (std::exchange(m_arrivesFlying, false)) {
         m_body.flying = true;
         m_body.onGround = false;
@@ -1296,7 +1299,7 @@ std::vector<data::DlvMonster>* World::monstersHere() {
     return nullptr;
 }
 
-void World::placeMonsters(bool fresh, bool cameBack) {
+void World::placeMonsters(bool fresh) {
     m_acts.clear();
     m_ways.clear();
     m_waysAsked.clear();
@@ -1348,8 +1351,6 @@ void World::placeMonsters(bool fresh, bool cameBack) {
             m_acts[i].state = MonsterState::Removed;
         } else if (monster.hitPoints <= 0) {
             m_acts[i].state = MonsterState::Dead;
-        } else if (cameBack && indoor() != nullptr) {
-            homeWhole(monster);
         }
     }
     setMovers();
@@ -1540,21 +1541,51 @@ void World::dispel(std::span<const std::size_t> monsters, std::size_t resistance
     }
 }
 
-void World::homeWhole(data::DlvMonster& monster) const {
-    // Seen in the original's saves, not found in the exe: entering a dungeon
-    // kept as it was left, a monster alive is whole and at its place again.
-    if (const auto* kind = kindOf(monster); kind != nullptr) {
-        monster.hitPoints = static_cast<std::int16_t>(std::max(1, kind->hitPoints));
-    }
-    if (monster.position == monster.startPosition) {
+void World::homeMonsters() {
+    // Read from the exe (0x408f80; called as a map is loaded, indoors
+    // 0x455447 and outdoors 0x469e5b, unless a save is being loaded, the
+    // flag 0x2000 of 0x6107d8 set at 0x44f22e; and by Town Portal on the
+    // party's own map, 0x425f5b and 0x42e751).
+    auto* here = monstersHere();
+    if (here == nullptr) {
         return;
     }
-    monster.position = monster.startPosition;
-    const Vec3 at(static_cast<float>(monster.startPosition[0]), static_cast<float>(monster.startPosition[1]),
-                  static_cast<float>(monster.startPosition[2]) + 1.0f);
-    if (const auto sector = m_spawn && m_spawn->sectorOf ? m_spawn->sectorOf(at) : std::nullopt) {
-        monster.sector = static_cast<std::int16_t>(*sector);
+    for (std::size_t i = 0; i < here->size() && i < m_acts.size(); ++i) {
+        auto& monster = (*here)[i];
+        auto& act = m_acts[i];
+        const auto* kind = kindOf(monster);
+        const bool stays = act.state == MonsterState::Removed || act.state == MonsterState::Dead ||
+                           act.state == MonsterState::Dying || monster.hitPoints <= 0 ||
+                           spellOn(i, "stone") || spellOn(i, "paralyze");
+        if (!stays) {
+            if (kind != nullptr) {
+                monster.hitPoints = static_cast<std::int16_t>(std::max(1, kind->hitPoints));
+            }
+            if (monster.position != monster.startPosition) {
+                monster.position = monster.startPosition;
+                const Vec3 at(static_cast<float>(monster.startPosition[0]),
+                              static_cast<float>(monster.startPosition[1]),
+                              static_cast<float>(monster.startPosition[2]) + 1.0f);
+                if (const auto sector = m_spawn && m_spawn->sectorOf ? m_spawn->sectorOf(at) : std::nullopt) {
+                    monster.sector = static_cast<std::int16_t>(*sector);
+                }
+            }
+            monster.yaw = wayTo(placeOf(monster), m_body.placement.position);
+            const auto spread =
+                m_actRules.faceSpread > 0 ? roll(static_cast<std::size_t>(m_actRules.faceSpread)) : 0;
+            act = MonsterAct{.state = MonsterState::Standing,
+                             .ticks = 0,
+                             .length = m_actRules.stand + static_cast<std::int32_t>(spread),
+                             .woken = act.woken,
+                             .recovery = act.recovery};
+        }
+        // Everyone is as hostile as its kind again, the dead too.
+        if (kind != nullptr) {
+            monster.hostility = static_cast<std::uint8_t>(kind->hostility);
+        }
     }
+    m_monsterPlaces.clear();
+    setMovers();
 }
 
 bool World::reanimate(std::size_t index, int hitPoints) {

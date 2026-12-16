@@ -6914,9 +6914,9 @@ TEST_CASE("World: in the Abandoned Temple no bat flies out of its rooms" *
 
 TEST_CASE("World: a monster wounded and gone from its place is whole at its place as the party comes back" *
           doctest::skip(!mm6r::test::hasData())) {
-    // Seen in the original's saves (the autosave as the party entered the
-    // Abandoned Temple again and a save made there at once): the bats it
-    // had fought were back at their places, whole; not found in the exe.
+    // Read from the exe (0x408f80, called as a map is loaded but not for a
+    // save), and seen in the original's saves: the monsters fought are
+    // back at their places, whole.
     const auto maps = mm6r::game::LodMapSource::open(*mm6r::test::dataPath());
     REQUIRE(maps.ok());
     const auto catalog = mm6r::assets::AssetCatalog::open(*mm6r::test::dataPath());
@@ -6976,4 +6976,53 @@ TEST_CASE("World: a monster wounded and gone from its place is whole at its plac
     CHECK(back.hitPoints == full);
     CHECK(back.position == start);
     CHECK(sectorOf(placeOf(back) + Vec3(0.0f, 0.0f, 1.0f)) == std::optional<std::size_t>(back.sector));
+    CHECK(world.monsterActs()[*bat].state == mm6r::game::MonsterState::Standing);
+}
+
+TEST_CASE(
+    "World: homeMonsters makes the able whole at their starts, facing the party, and everyone as hostile as "
+    "its kind; the paralysed stay as they are") {
+    // Read from the exe (0x408f80).
+    WanderingWorld w({1000, 0, 0}, 0, {}, {}, 2);
+    const auto& rules = mm6Ruleset();
+    REQUIRE(w.world.monsters().size() == 2);
+    for (int i = 0; i < 128 * 4; ++i) {
+        REQUIRE(w.world.step({}, kMovement, 1.0f / 128.0f).ok());
+    }
+    const auto full = w.world.monsters()[0].hitPoints;
+    for (const std::size_t index : {std::size_t{0}, std::size_t{1}}) {
+        auto beside = w.world.party();
+        beside.position = placeOf(w.world.monsters()[index]);
+        w.world.placeParty(beside);
+        World::Blow blow;
+        for (int i = 0; i < 50 && !blow.hit; ++i) {
+            blow = w.world.strikeMonster(
+                index, 1000, [](const mm6r::rules::Random&) { return 1; }, rules.combat, rules.characters);
+        }
+        REQUIRE(blow.hit);
+        REQUIRE(w.world.monsters()[index].hitPoints < full);
+        REQUIRE(w.world.monsters()[index].hostility != 0);
+    }
+    const std::array<std::size_t, 1> second{1};
+    const auto paralyze = w.world.monsterActRules().spellSlots.at("paralyze");
+    const auto ticks = static_cast<std::int64_t>(mm6r::game::GameClock::kTicksPerMinute);
+    REQUIRE(w.world.layOn(second, {.slot = paralyze, .ticks = ticks}, std::nullopt, rules.combat).size() ==
+            1);
+    const auto held = w.world.monsters()[1];
+
+    w.world.homeMonsters();
+
+    const auto& able = w.world.monsters()[0];
+    CHECK(able.hitPoints == full);
+    CHECK(able.position == able.startPosition);
+    CHECK(able.hostility == 0);
+    CHECK(w.world.monsterActs()[0].state == mm6r::game::MonsterState::Standing);
+    const Vec3 to = w.world.party().position - placeOf(able);
+    const int facing =
+        static_cast<int>(std::lround(std::atan2(to.y, to.x) * 1024.0f / std::numbers::pi_v<float>));
+    CHECK(std::abs(((static_cast<int>(able.yaw) - facing + 3072) % 2048) - 1024) <= 1);
+    const auto& still = w.world.monsters()[1];
+    CHECK(still.hitPoints == held.hitPoints);
+    CHECK(still.position == held.position);
+    CHECK(still.hostility == 0);
 }

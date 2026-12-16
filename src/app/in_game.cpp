@@ -8818,8 +8818,14 @@ core::Result<void> InGame::update(float seconds) {
                                         static_cast<float>(town->at[2])),
                              .yaw = static_cast<float>(town->yaw) * 2.0f * std::numbers::pi_v<float> /
                                     kAngleUnitsPerTurn};
+        const std::string from(m_world.mapFile());
         if (auto went = goTo(to); !went) {
             return went.error();
+        }
+        // On its own map the monsters are whole at their places too (read
+        // from the exe, 0x425f5b and 0x42e751).
+        if (from == m_world.mapFile()) {
+            m_world.homeMonsters();
         }
     }
     // Lloyd's Beacon recalled: the same, to the beacon (read from the exe).
