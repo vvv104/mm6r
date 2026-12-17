@@ -31,7 +31,11 @@
     "trainedTo": "%s has trained to level %s.",
     "trainTook": "Training took %s days %s hours.",
     "trainTookNoTime": "Training took no time.",
-    "sellAll": "Sell All (%s)"
+    "sellAll": "Sell All (%s)",
+    "bookKnown": "%s knows this spell.",
+    "bookLearnable": "%s can learn this spell.",
+    "bookNeedsSkill": "%s must learn the skill of its school first.",
+    "bookNever": "%s can never learn this spell."
   },
   "map": {
     "cleared": "%s (Cleared)"

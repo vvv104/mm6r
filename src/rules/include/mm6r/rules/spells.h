@@ -27,4 +27,12 @@ namespace mm6r::rules {
 enum class Reading : std::uint8_t { Learned, Known, NoSkill };
 Reading readBook(Character& character, const CharacterRules& rules, const GuildRules& guilds, int spell);
 
+// What the book of `spell` is to `character`, without reading it (the
+// user's design, shown on a guild's spell card): the spell known; to be
+// learnt now (the school's skill had); once the skill is learnt (the class
+// may have it); never (the class may not).
+enum class BookStanding : std::uint8_t { Known, Learnable, NeedsSkill, Never };
+[[nodiscard]] BookStanding bookStanding(const Character& character, const CharacterRules& rules,
+                                        const GuildRules& guilds, int spell);
+
 } // namespace mm6r::rules

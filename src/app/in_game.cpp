@@ -2721,6 +2721,24 @@ void InGame::stepInspect(float seconds) {
                                : nullptr;
         if (const auto spell = kind != nullptr ? rules::bookSpell(*kind) : std::nullopt) {
             m_inspectedSpell = spellCard(*spell);
+            // What it is to the selected character (the user's design).
+            const auto& characters = m_world.roster().characters;
+            if (m_inspectedSpell && m_characterWindow && m_world.selected() < characters.size()) {
+                const auto& who = characters[m_world.selected()];
+                const auto standing = rules::bookStanding(who, m_characterRules, m_shops.guilds, *spell);
+                struct Line {
+                    std::string_view key;
+                    u32 ink;
+                };
+                constexpr std::array kLines{Line{.key = "house.bookKnown", .ink = 0xFFFFFFFF},
+                                            Line{.key = "house.bookLearnable", .ink = 0x40FF40FF},
+                                            Line{.key = "house.bookNeedsSkill", .ink = 0xFFFF40FF},
+                                            Line{.key = "house.bookNever", .ink = 0xFF4040FF}};
+                const auto& line = kLines.at(static_cast<std::size_t>(standing));
+                m_inspectedSpell->standing =
+                    ui::filledPattern(m_characterWindow->strings().get(line.key), {who.name});
+                m_inspectedSpell->standingInk = line.ink;
+            }
         }
         return;
     }

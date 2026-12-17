@@ -61,6 +61,11 @@ struct SpellCard {
     std::string school;
     std::string costLabel; // "SP Cost" (GLOBAL.TXT)
     int cost = 0;
+    // Under the rest, a line apart: what the book is to the selected
+    // character (a guild's; the user's design), in the ink of `standingInk`;
+    // empty for none.
+    std::string standing;
+    u32 standingInk = 0xFFFFFFFF;
 };
 
 // Where the card of a spell `height` high stands (the exe's pixels; read from
