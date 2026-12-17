@@ -206,6 +206,18 @@ TEST_CASE("rules: a monster's special is the first word of the exe's in its bonu
     CHECK(specialOf(rules, "Poison2").condition == 8);
     CHECK(specialOf(rules, "Affraid").condition == 3);
     CHECK(specialOf(rules, "BrkArmor").breaks == "armor");
+    // The sparks over the face, by the exe's case of each (0x481a00).
+    CHECK(specialOf(rules, "Affraid").spark == "dm01");
+    CHECK(specialOf(rules, "Insane").spark == "dm04");
+    CHECK(specialOf(rules, "Stone").spark == "over04");
+    CHECK(specialOf(rules, "Steal").spark == "dm03");
+    CHECK(specialOf(rules, "DrainSP").spark == "over05");
+    CHECK(specialOf(rules, "Stone").keptSpark == "over01"); // the exe's overlay 0
+    CHECK(specialOf(rules, "Poison1").keptSpark.empty());
+    for (const auto& special : rules.specials) {
+        CAPTURE(special.word);
+        CHECK_FALSE(special.spark.empty());
+    }
     MonsterKind none;
     none.bonus = "0";
     CHECK(mm6r::rules::monsterSpecial(rules, none) == nullptr);
@@ -281,11 +293,13 @@ TEST_CASE("rules: an item worn of the special or the number kept off keeps a spe
         mm6r::rules::strikeSpecial(rules, specialOf(rules, "Poison1"), items, {}, one, 100, rollingEach({0}));
     CHECK(kept.landed);
     CHECK(kept.reaction == -1);
+    CHECK(kept.spark.empty()); // none shown (found in the exe: 0x480f72)
     CHECK(one.conditions.at(6) == 0);
     one.items.at(2).flags |= mm6r::rules::kBroken;
-    CHECK(
-        mm6r::rules::strikeSpecial(rules, specialOf(rules, "Poison1"), items, {}, one, 100, rollingEach({0}))
-            .reaction == 27);
+    const auto hit =
+        mm6r::rules::strikeSpecial(rules, specialOf(rules, "Poison1"), items, {}, one, 100, rollingEach({0}));
+    CHECK(hit.reaction == 27);
+    CHECK(hit.spark == "dm02");
     CHECK(one.conditions.at(6) == 100);
 }
 

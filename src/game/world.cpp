@@ -2142,6 +2142,42 @@ World::Blow World::blowAt(std::size_t index, std::size_t striker, const Strike& 
     return blow;
 }
 
+void World::raiseRocks(const Rocks& rocks) {
+    const auto* desc = m_maps->objects().byId(rocks.object);
+    const auto* land = outdoor();
+    if (desc == nullptr || land == nullptr) {
+        return;
+    }
+    const auto roll = [this](int count) {
+        return count > 0 ? static_cast<int>(core::below(m_random, count)) : 0;
+    };
+    const Vec3 party = m_body.placement.position;
+    for (int i = 0; i < rocks.count; ++i) {
+        Vec3 at(party.x + static_cast<float>(roll(2 * rocks.spread) - rocks.spread),
+                party.y + static_cast<float>(roll(2 * rocks.spread) - rocks.spread), 0.0f);
+        at.z = terrainHeight(land->geometry, at) + rocks.above;
+        const auto speed = static_cast<float>(rocks.speed + roll(rocks.speedRoll));
+        m_missiles.push_back(
+            {.kind = desc->id, .position = at, .velocity = Vec3(0.0f, 0.0f, speed), .ticks = desc->lifetime});
+        ++m_missileChanges;
+    }
+}
+
+void World::flinch(std::size_t index) {
+    auto* here = monstersHere();
+    if (here == nullptr || index >= here->size() || index >= m_acts.size()) {
+        return;
+    }
+    auto& act = m_acts[index];
+    if (act.state == MonsterState::Dead || act.state == MonsterState::Dying ||
+        act.state == MonsterState::Removed) {
+        return;
+    }
+    act.state = MonsterState::Stunned;
+    act.ticks = 0;
+    act.length = m_poseLength ? m_poseLength((*here)[index].kind, data::MonsterPose::Hit) : 0;
+}
+
 World::Loot World::searchMonster(std::size_t index, const rules::CombatRules& combat, bool anyReach) {
     Loot loot;
     auto* here = monstersHere();
@@ -2790,7 +2826,21 @@ void World::flyMissiles(const rules::Movement& movement, float seconds) {
         // bursts on the one it meets (read from the exe: Rock Blast).
         const bool bounces = fallsAndBounces(*desc);
         auto targets = it->shot ? std::span<const game::Target>(monsters) : std::span(&party, 1);
-        if (areaShot && !bounces && !it->shot->strike.meets) {
+        // One that glances off monsters meets them but the last it glanced
+        // off; another burst on an area passes them.
+        const auto& missileRules = m_actRules.missiles;
+        const bool glances =
+            it->shot && std::ranges::find(missileRules.deflected, it->kind) != missileRules.deflected.end();
+        std::vector<game::Target> others;
+        if (glances && it->glancedOff) {
+            for (std::size_t t = 0; t < monsters.size(); ++t) {
+                if (standing.at(t) != *it->glancedOff) {
+                    others.push_back(monsters[t]);
+                }
+            }
+            targets = others;
+        }
+        if (areaShot && !bounces && !it->shot->strike.meets && !glances) {
             targets = {};
         }
         MissileStep step;
@@ -2836,6 +2886,36 @@ void World::flyMissiles(const rules::Movement& movement, float seconds) {
             if (splashAt(at)) {
                 it = m_missiles.begin() + offset;
             }
+            continue;
+        }
+        // Glancing off a monster: its speed along the ground turned straight
+        // away from the monster's middle, the whole slowed, the monster
+        // flinching unhurt; no burst, no sound (found in the exe: 0x45c984,
+        // 0x463629, 0x46375d).
+        if (glances && step.state == MissileState::StruckTarget) {
+            std::size_t index = standing.at(step.target);
+            if (it->glancedOff) {
+                // The targets without the one glanced off before.
+                std::size_t seen = 0;
+                for (std::size_t t = 0; t < monsters.size(); ++t) {
+                    if (standing.at(t) == *it->glancedOff) {
+                        continue;
+                    }
+                    if (seen++ == step.target) {
+                        index = standing.at(t);
+                        break;
+                    }
+                }
+            }
+            const Vec3 middle = placeOf(this->monsters()[index]);
+            const Vec2 away(it->position.x - middle.x, it->position.y - middle.y);
+            const float along = glm::length(Vec2(flew));
+            const float apart = glm::length(away);
+            const Vec2 turned = apart > 0.0f ? away * (along / apart) : Vec2(flew);
+            it->velocity = Vec3(turned.x, turned.y, flew.z) * missileRules.deflectKeep;
+            it->glancedOff = index;
+            flinch(index);
+            ++it;
             continue;
         }
         // One that lays a spell sounds and bursts only on the monster it

@@ -357,7 +357,19 @@ std::optional<core::Error> readOptionalParts(const nlohmann::json& c, std::strin
             if (!spell || !value.is_object() || !value.contains("ticks") || !value.contains("shake")) {
                 return bad("quakes");
             }
-            out.quakes[*spell] = {.ticks = value["ticks"].get<int>(), .shake = value["shake"].get<int>()};
+            CastingRules::Quake quake{.ticks = value["ticks"].get<int>(), .shake = value["shake"].get<int>()};
+            if (const auto rocks = value.find("rocks"); rocks != value.end()) {
+                if (!rocks->is_object()) {
+                    return bad("quakes");
+                }
+                quake.rocks = {.object = rocks->value("object", std::uint16_t{0}),
+                               .count = rocks->value("count", 0),
+                               .spread = rocks->value("spread", 0),
+                               .above = rocks->value("above", 0.0f),
+                               .speed = rocks->value("speed", 0),
+                               .speedRoll = rocks->value("speedRoll", 0)};
+            }
+            out.quakes[*spell] = quake;
         }
     }
     if (const auto casts = c.find("itemCasts"); casts != c.end()) {
@@ -458,6 +470,19 @@ std::optional<core::Error> readOptionalParts(const nlohmann::json& c, std::strin
                 return bad("jumps");
             }
             out.jumps[spell] = speed.get<float>();
+        }
+    }
+    if (const auto sparks = c.find("sparks"); sparks != c.end()) {
+        if (!sparks->is_object()) {
+            return bad("sparks");
+        }
+        for (const auto& [key, group] : sparks->items()) {
+            int spell = 0;
+            const auto parsed = std::from_chars(key.data(), key.data() + key.size(), spell);
+            if (parsed.ec != std::errc{} || parsed.ptr != key.data() + key.size() || !group.is_string()) {
+                return bad("sparks");
+            }
+            out.sparks[spell] = group.get<std::string>();
         }
     }
     return std::nullopt;

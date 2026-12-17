@@ -673,6 +673,9 @@ public:
         // A spell of the map's script: it strikes the party as a monster's
         // does. One of neither harms no one (SummonObject).
         std::optional<ScriptSpell> script{};
+        // The monster it last glanced off (rules::MissileRules::deflected),
+        // passed through after that so as not to glance off it again.
+        std::optional<std::size_t> glancedOff{};
     };
     [[nodiscard]] std::span<const Missile> missiles() const noexcept { return m_missiles; }
     // What Wizard Eye marks on the map (read from the exe, FUN_00437220):
@@ -1073,6 +1076,23 @@ public:
     }
     // Since the last call, the sparks to show: the character and the group.
     std::vector<std::pair<std::size_t, std::string>> takeSparks();
+    // Armageddon's rocks, outdoors (found in the exe: 0x429a89 to
+    // 0x429b1c): `count` of `object`, each from a roll within `spread`
+    // either way of the party along x and y, `above` over the ground there,
+    // sent straight up at `speed` and a roll under `speedRoll` more; they
+    // harm no one.
+    struct Rocks {
+        std::uint16_t object = 0;
+        int count = 0;
+        int spread = 0;
+        float above = 0.0f;
+        int speed = 0;
+        int speedRoll = 0;
+    };
+    void raiseRocks(const Rocks& rocks);
+    // The monster `index` flinches as hit, unhurt, whatever it was doing
+    // (found in the exe: a missile glancing off it sets its state 8).
+    void flinch(std::size_t index);
     // A sound of the world (dsounds.bin's number): heard from a place, or
     // flat where `at` is empty (the party's own).
     struct Sound {

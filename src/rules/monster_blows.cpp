@@ -126,6 +126,8 @@ Result<MonsterBlowRules> parseMonsterBlowRules(std::string_view json, std::strin
             special.items = one.value("items", std::vector<std::int32_t>{});
             special.reaction = one.value("reaction", -1);
             special.sound = one.value("sound", 0U);
+            special.spark = one.value("spark", std::string());
+            special.keptSpark = one.value("keptSpark", std::string());
             const bool known = special.resist == "item" || statisticOf(special.resist).has_value() ||
                                std::ranges::find(kResistances, special.resist) != kResistances.end();
             if (!known || (!special.breaks.empty() && special.breaks != "any" && special.breaks != "armor" &&
@@ -421,7 +423,7 @@ SpecialStrike strikeSpecial(const MonsterBlowRules& rules, const MonsterBlowRule
         const auto* item = character.equipped(static_cast<EquipmentSlot>(slot));
         if (whole(item) && (std::ranges::find(special.specials, item->special) != special.specials.end() ||
                             std::ranges::find(special.items, item->number) != special.items.end())) {
-            return {.landed = true};
+            return {.landed = true, .spark = special.keptSpark};
         }
     }
     if (special.condition >= 0 && std::cmp_less(special.condition, character.conditions.size())) {
@@ -445,7 +447,7 @@ SpecialStrike strikeSpecial(const MonsterBlowRules& rules, const MonsterBlowRule
     if (special.drained) {
         character.spellPoints = 0;
     }
-    return {.landed = true, .reaction = special.reaction, .sound = special.sound};
+    return {.landed = true, .reaction = special.reaction, .sound = special.sound, .spark = special.spark};
 }
 
 } // namespace mm6r::rules
