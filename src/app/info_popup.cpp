@@ -602,6 +602,9 @@ void InfoPopup::drawSpell(render::Canvas& canvas, IVec2 viewport, Vec2 pointer, 
     for (const auto& what : card.byMastery) {
         body += std::max(step, height(m_notes, what, whatWidth));
     }
+    if (!card.standing.empty()) {
+        body += step + height(m_notes, card.standing, kMeasured);
+    }
     const float boxHeight = std::max(kLeast, kAround + body);
     const float frameLeft = std::floor(((static_cast<float>(viewport.x) / scale) - kFrameWidth) / 2.0f);
     const Vec2 at = Vec2(frameLeft, 0.0f) + spellCardPlace(pointer.y / scale, boxHeight);
@@ -629,6 +632,10 @@ void InfoPopup::drawSpell(render::Canvas& canvas, IVec2 viewport, Vec2 pointer, 
         write(canvas, m_notes, ":", at + Vec2(kTextX + widest + kColon, y), kMeasured, scale, kTextInk);
         y += std::max(step, write(canvas, m_notes, card.byMastery.at(i), at + Vec2(kTextX + whatX, y),
                                   whatWidth, scale, kTextInk));
+    }
+    if (!card.standing.empty()) {
+        write(canvas, m_notes, card.standing, at + Vec2(kTextX, y + step), kMeasured, scale,
+              card.standingInk);
     }
     centred(m_lines, card.school, kSideX, kSideRight, kSchoolTop, kTextInk);
     const float costTop = boxHeight - static_cast<float>(m_lines.atlas.height()) - kCostAbove;

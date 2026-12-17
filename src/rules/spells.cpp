@@ -46,4 +46,26 @@ Reading readBook(Character& character, const CharacterRules& rules, const GuildR
     return Reading::Learned;
 }
 
+BookStanding bookStanding(const Character& character, const CharacterRules& rules, const GuildRules& guilds,
+                          int spell) {
+    if (spell < 1 || guilds.spellsPerSchool <= 0) {
+        return BookStanding::Never;
+    }
+    const auto at = static_cast<std::size_t>(spell) - 1;
+    if (at < character.spells.size() && character.spells[at] != 0) {
+        return BookStanding::Known;
+    }
+    const auto school = static_cast<std::size_t>((spell - 1) / guilds.spellsPerSchool);
+    if (school >= guilds.schools.size()) {
+        return BookStanding::Never;
+    }
+    const auto& key = guilds.schools[school];
+    const int skill = rules.skillIndex(key);
+    if (skill >= 0 && static_cast<std::size_t>(skill) < character.skills.size() &&
+        character.skills[static_cast<std::size_t>(skill)].mastery != Mastery::None) {
+        return BookStanding::Learnable;
+    }
+    return canLearn(character, rules, key) ? BookStanding::NeedsSkill : BookStanding::Never;
+}
+
 } // namespace mm6r::rules
