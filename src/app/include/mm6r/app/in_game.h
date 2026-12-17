@@ -1216,6 +1216,8 @@ private:
     void speak(std::size_t character, int voice, int number);
     // Plays a sound as the words of a speaker, who says one thing at a time.
     void saySound(int speaker, std::uint32_t id);
+    // The world's sounds made so far played now, the keeper's as speech.
+    void playTakenSounds();
     // `character` makes the face `expression` (0: none), as the faces allow.
     void reactFace(std::size_t character, int expression);
     // Plays sound `id` (dsounds.bin): flat, or heard from `at` in the world.

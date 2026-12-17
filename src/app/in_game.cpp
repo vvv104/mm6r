@@ -3781,6 +3781,10 @@ void InGame::playWorldSounds() {
         }
         m_decorationLoops = std::move(sounding);
     }
+    playTakenSounds();
+}
+
+void InGame::playTakenSounds() {
     for (const auto& sound : m_world.takeSounds()) {
         if (sound.keeper) {
             saySound(kKeeperSpeaks, sound.id);
@@ -8305,7 +8309,10 @@ void InGame::pick(const Choice& choice) {
             m_world.sayKeeper("noGold");
         } else {
             party.gold -= price;
+            // Said as the party sets off, over the bar, not on arrival (the
+            // user's word).
             m_world.sayKeeper("served");
+            playTakenSounds();
             m_journey = choice;
         }
     } else if (choice.person != Choice::kNobody) {
