@@ -103,7 +103,11 @@ std::optional<std::string> IniFile::get(std::string_view section, std::string_vi
     if (!line) {
         return std::nullopt;
     }
-    return std::string(entryOf(m_lines[*line])->second);
+    const auto entry = entryOf(m_lines[*line]);
+    if (!entry) {
+        return std::nullopt;
+    }
+    return std::string(entry->second);
 }
 
 std::vector<std::pair<std::string, std::string>> IniFile::entries(std::string_view section) const {

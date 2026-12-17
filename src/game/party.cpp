@@ -43,7 +43,12 @@ void exportBeacons(const Party& party, std::span<const std::string> maps, data::
         for (std::size_t slot = 0; slot < rules::Character::kBeacons; ++slot) {
             const auto& ours = party.characters.at(i).beacons.at(slot);
             auto& theirs = saved.characters.at(i).beacons.at(slot);
-            const auto map = ours ? std::ranges::find(maps, ours->map) : maps.end();
+            if (!ours) {
+                // Of none set, what stands there stays as it was.
+                theirs = theirs.expires == 0 ? theirs : data::SavedBeacon{};
+                continue;
+            }
+            const auto map = std::ranges::find(maps, ours->map);
             if (map == maps.end()) {
                 // Of none set, what stands there stays as it was.
                 theirs = theirs.expires == 0 ? theirs : data::SavedBeacon{};

@@ -96,7 +96,7 @@ Result<StoryRules> parseStory(std::string_view json, std::string_view source) {
 
 EndingScore endingScore(std::int64_t minutesPlayed, std::span<const std::int64_t> experience,
                         int daysPerMonth, int monthsPerYear) noexcept {
-    constexpr std::int64_t kMinutesPerDay = 24 * 60;
+    constexpr std::int64_t kMinutesPerDay = std::int64_t{24} * 60;
     const auto days = std::max<std::int64_t>(minutesPlayed, 0) / kMinutesPerDay;
     const auto months = days / std::max(daysPerMonth, 1);
     const auto total = std::accumulate(experience.begin(), experience.end(), std::int64_t{0});
