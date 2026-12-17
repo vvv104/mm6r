@@ -44,6 +44,8 @@ struct MapViewOptions {
     // the darkening of the hour; w 0: none) and where it begins and is whole.
     Vec4 mist{0.0f};
     Vec2 mistRange{0.0f, 1.0f};
+    // Outdoors: our own sky (OutdoorBackground).
+    SkyLook sky;
 };
 
 // A map as drawn (05-rendering.md): the faces of its models or rooms with
@@ -185,7 +187,6 @@ private:
     // Outdoors: the fog beyond the edge, as deep as the rest of the terrain.
     bool m_fog = false;
     Vec2 m_fogEdge{0.0f, 1.0f};
-    Vec2 m_cloudFlow{0.0f}; // textures per second
     Vec2 m_waterFlow{0.0f};
     std::optional<data::BlvMap> m_indoor;
     assets::WorldMesh m_mesh; // as drawn

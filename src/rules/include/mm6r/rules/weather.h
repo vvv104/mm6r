@@ -1,6 +1,7 @@
 #pragma once
 
 #include "mm6r/core/result.h"
+#include "mm6r/core/types.h"
 #include "mm6r/rules/random.h"
 
 #include <array>
@@ -71,12 +72,15 @@ struct WeatherRules {
 
 // The weather at a moment: how much of the sky the clouds cover and how
 // large they are (WeatherRules::SkyState), how hard it rains (0..1), and
-// whether it snows (a map's script makes snow, under an overcast sky).
+// whether it snows (a map's script makes snow, under an overcast sky), and
+// whither the wind blows (x east, y north; a unit vector, shorter while it
+// turns).
 struct WeatherNow {
     float cover = 0.0f;
     float cloudSize = 0.0f;
     float rain = 0.0f;
     bool snow = false;
+    Vec2 wind{1.0f, 0.0f};
 };
 
 // The climate of the rules the tile set `tileSet` is of; nullopt for none

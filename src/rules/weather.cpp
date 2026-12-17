@@ -10,8 +10,8 @@
 #include <cmath>
 #include <cstdint>
 #include <format>
+#include <numbers>
 #include <string>
-#include <utility>
 
 namespace mm6r::rules {
 
@@ -114,17 +114,25 @@ std::uint64_t nameHash(std::string_view file) {
     return hash;
 }
 
-// The two draws of the weather in force at change `index`: the state of
-// the sky and the rain, each in [0, 1). Each change keeps the last
+// The draws of the weather in force at change `index`, each in [0, 1).
+struct Draws {
+    double sky = 0.0;
+    double rain = 0.0;
+    double wind = 0.0; // its direction, of a turn
+};
+
+// The draws in force at change `index`. Each change keeps the last
 // `keep` times in 100: the draws are those of the last change that drew.
-std::pair<double, double> drawsAt(const WeatherRules& rules, std::uint64_t key, std::int64_t index) {
+Draws drawsAt(const WeatherRules& rules, std::uint64_t key, std::int64_t index) {
     constexpr int kMostKept = 64;
     constexpr double kWhole = 4294967296.0;
-    std::pair<double, double> draws{0.0, 0.0};
+    Draws draws;
     for (int back = 0; back < kMostKept; ++back) {
         core::Random random(key, static_cast<std::uint64_t>(index - back));
         const bool kept = static_cast<int>(random.below(kHundred)) < rules.keep;
-        draws = {static_cast<double>(random.next()) / kWhole, static_cast<double>(random.next()) / kWhole};
+        draws.sky = static_cast<double>(random.next()) / kWhole;
+        draws.rain = static_cast<double>(random.next()) / kWhole;
+        draws.wind = static_cast<double>(random.next()) / kWhole;
         if (!kept) {
             break;
         }
@@ -132,8 +140,7 @@ std::pair<double, double> drawsAt(const WeatherRules& rules, std::uint64_t key, 
     return draws;
 }
 
-WeatherNow weatherOf(const WeatherRules& rules, std::span<const float> climates,
-                     std::pair<double, double> draws) {
+WeatherNow weatherOf(const WeatherRules& rules, std::span<const float> climates, const Draws& draws) {
     WeatherNow out;
     float total = 0.0f;
     for (std::size_t i = 0; i < rules.climates.size(); ++i) {
@@ -146,12 +153,12 @@ WeatherNow weatherOf(const WeatherRules& rules, std::span<const float> climates,
         std::size_t state = 0;
         for (; state + 1 < climate.chances.size(); ++state) {
             sum += climate.chances[state];
-            if (draws.first * kHundred < sum) {
+            if (draws.sky * kHundred < sum) {
                 break;
             }
         }
         const auto& sky = rules.skyStates.at(state);
-        const bool rains = state + 1 == rules.skyStates.size() && draws.second * kHundred < climate.rain;
+        const bool rains = state + 1 == rules.skyStates.size() && draws.rain * kHundred < climate.rain;
         out.cover += share * sky.cover;
         out.cloudSize += share * sky.cloudSize;
         out.rain += rains ? share : 0.0f;
@@ -164,6 +171,8 @@ WeatherNow weatherOf(const WeatherRules& rules, std::span<const float> climates,
         const std::array<float, 1> first{1.0f};
         return weatherOf(rules, first, draws);
     }
+    const double turn = 2.0 * std::numbers::pi * draws.wind;
+    out.wind = Vec2(static_cast<float>(std::cos(turn)), static_cast<float>(std::sin(turn)));
     out.cover /= total;
     out.cloudSize /= total;
     out.rain /= total;
@@ -184,7 +193,8 @@ WeatherNow weatherAt(const WeatherRules& rules, std::span<const float> climates,
     const auto mix = [smooth](float a, float b) { return a + ((b - a) * smooth); };
     return {.cover = mix(from.cover, to.cover),
             .cloudSize = mix(from.cloudSize, to.cloudSize),
-            .rain = mix(from.rain, to.rain)};
+            .rain = mix(from.rain, to.rain),
+            .wind = from.wind + ((to.wind - from.wind) * smooth)};
 }
 
 Result<WeatherRules> parseWeatherRules(std::string_view json, std::string_view source) {

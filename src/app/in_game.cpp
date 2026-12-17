@@ -14,6 +14,8 @@
 #include "mm6r/ui/spell_text.h"
 #include "mm6r/ui/text_pattern.h"
 
+#include <glm/geometric.hpp>
+
 #include <algorithm>
 #include <array>
 #include <charconv>
@@ -939,6 +941,7 @@ void InGame::setRules(const rules::Ruleset& rules) {
     m_saveRules = rules.saves;
     m_world.setFirstSky(m_saveRules.firstSky);
     m_weatherRules = rules.weather;
+    m_skyRules = rules.sky;
     m_world.setWeather(&m_weatherRules);
 }
 
@@ -8837,6 +8840,23 @@ bool InGame::handleEvent(const platform::Event& event) {
     return true;
 }
 
+namespace {
+
+// Whence the sun lights the moon at `phase` (rules::moonPhase): from behind
+// it when new, from the eye's side when full, from the side of the sun
+// between.
+Vec3 moonLitFrom(Vec3 moon, Vec3 sun, double phase) {
+    Vec3 side = sun - (glm::dot(sun, moon) * moon);
+    if (glm::dot(side, side) < 1.0e-6f) {
+        side = glm::cross(moon, Vec3(0.0f, 0.0f, 1.0f)) + Vec3(1.0e-3f, 0.0f, 0.0f);
+    }
+    side = glm::normalize(side);
+    const double angle = 2.0 * std::numbers::pi * phase;
+    return (static_cast<float>(std::cos(angle)) * moon) + (static_cast<float>(std::sin(angle)) * side);
+}
+
+} // namespace
+
 core::Result<void> InGame::update(float seconds) {
     // In the turn-based mode the one whose turn it is acts, whoever was
     // clicked or chosen with Tab since (the window may show another).
@@ -9503,6 +9523,24 @@ core::Result<void> InGame::update(float seconds) {
     m_options.reachSphere = reach > 0.0f && reach < kDrawnReach ? Vec4(m_camera.position, reach) : Vec4(0.0f);
     m_options.reachSeconds = static_cast<float>(std::fmod(
         std::chrono::duration<double>(std::chrono::steady_clock::now() - m_swayClock).count(), 1.0));
+    // Our own sky: the sun and the moon where they stand, the clouds of the
+    // weather drifting with its wind.
+    {
+        constexpr double kTicksPerDay =
+            static_cast<double>(game::GameClock::kTicksPerMinute * game::GameClock::kMinutesPerDay);
+        const double days = static_cast<double>(m_world.clock().ticks()) / kTicksPerDay;
+        const auto weather = m_world.weatherNow();
+        auto& sky = m_options.sky;
+        sky.sun = rules::sunDirection(m_skyRules, m_world.clock().hour());
+        sky.moon = rules::moonDirection(m_skyRules, days);
+        const double phase = rules::moonPhase(m_skyRules, days);
+        sky.moonLit = static_cast<float>(rules::moonLight(phase));
+        sky.moonLight = moonLitFrom(sky.moon, sky.sun, phase);
+        sky.cover = weather.cover;
+        sky.cloudSize = weather.cloudSize;
+        constexpr float kWindSpeed = 120.0f; // map units a real second at the clouds' height
+        sky.cloudDrift -= weather.wind * kWindSpeed * seconds;
+    }
     // The map's own fog, seen by day (read from the exe).
     const auto fog = m_world.fog();
     if (fog && rules::fogSeen(m_weatherRules, m_world.clock().hour())) {

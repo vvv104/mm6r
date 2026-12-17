@@ -13,9 +13,8 @@ namespace mm6r::assets {
 // (1, 0) for an empty picture or one without a dominant direction.
 [[nodiscard]] Vec2 acrossStreaks(const core::Image& image);
 
-// Speeds the original's sky and water are assumed to move at, in textures
-// per second, across their streaks (open-questions.md).
-inline constexpr float kCloudSpeed = 0.01f;
+// The speed the original's water is assumed to move at, in textures
+// per second, across its streaks (open-questions.md).
 inline constexpr float kWaterSpeed = 0.03f;
 
 } // namespace mm6r::assets

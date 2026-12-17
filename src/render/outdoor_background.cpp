@@ -19,16 +19,14 @@ namespace mm6r::render {
 
 namespace {
 
-constexpr float kCloudHeight = 2500.0f;      // above the camera
-constexpr float kCloudTextureSize = 8000.0f; // map units one sky texture covers
-constexpr float kSeaLevel = 0.0f;            // the height of water cells
-constexpr float kWaterTextureSize = 512.0f;  // one per terrain cell, as on the terrain
+constexpr float kCloudHeight = 12000.0f;    // above the camera
+constexpr float kSeaLevel = 0.0f;           // the height of water cells
+constexpr float kWaterTextureSize = 512.0f; // one per terrain cell, as on the terrain
 
 } // namespace
 
 struct OutdoorBackground::State {
     bgfx::ProgramHandle program = BGFX_INVALID_HANDLE;
-    bgfx::UniformHandle skySampler = BGFX_INVALID_HANDLE;
     bgfx::UniformHandle waterSampler = BGFX_INVALID_HANDLE;
     bgfx::UniformHandle inverseViewProjection = BGFX_INVALID_HANDLE;
     bgfx::UniformHandle eye = BGFX_INVALID_HANDLE;
@@ -38,22 +36,24 @@ struct OutdoorBackground::State {
     bgfx::UniformHandle fogEdge = BGFX_INVALID_HANDLE;
     bgfx::UniformHandle mist = BGFX_INVALID_HANDLE;
     bgfx::UniformHandle mistRange = BGFX_INVALID_HANDLE;
+    bgfx::UniformHandle sun = BGFX_INVALID_HANDLE;
+    bgfx::UniformHandle moon = BGFX_INVALID_HANDLE;
+    bgfx::UniformHandle moonLight = BGFX_INVALID_HANDLE;
+    bgfx::UniformHandle clouds = BGFX_INVALID_HANDLE;
     bgfx::VertexBufferHandle triangle = BGFX_INVALID_HANDLE;
-    Texture sky;
     Texture water;
 };
 
 OutdoorBackground::OutdoorBackground(std::unique_ptr<State> state) : m_state(std::move(state)) {}
 
 core::Result<std::unique_ptr<OutdoorBackground>>
-OutdoorBackground::create(std::span<const core::Image> sky, std::span<const core::Image> water) {
+OutdoorBackground::create(std::span<const core::Image> water) {
     auto program = loadProgram(shaders::kShader_vs_sky, shaders::kShader_fs_sky);
     if (!program) {
         return program.error();
     }
     auto state = std::make_unique<State>();
     state->program = program.value();
-    state->skySampler = bgfx::createUniform("s_sky", bgfx::UniformType::Sampler);
     state->waterSampler = bgfx::createUniform("s_water", bgfx::UniformType::Sampler);
     state->inverseViewProjection = bgfx::createUniform("u_inverseViewProjection", bgfx::UniformType::Mat4);
     state->eye = bgfx::createUniform("u_eye", bgfx::UniformType::Vec4);
@@ -63,7 +63,10 @@ OutdoorBackground::create(std::span<const core::Image> sky, std::span<const core
     state->fogEdge = bgfx::createUniform("u_fogEdge", bgfx::UniformType::Vec4);
     state->mist = bgfx::createUniform("u_mist", bgfx::UniformType::Vec4);
     state->mistRange = bgfx::createUniform("u_mistRange", bgfx::UniformType::Vec4);
-    state->sky = Texture(sky, Texture::Filter::Point, Texture::Wrap::Repeat);
+    state->sun = bgfx::createUniform("u_sun", bgfx::UniformType::Vec4);
+    state->moon = bgfx::createUniform("u_moon", bgfx::UniformType::Vec4);
+    state->moonLight = bgfx::createUniform("u_moonLight", bgfx::UniformType::Vec4);
+    state->clouds = bgfx::createUniform("u_clouds", bgfx::UniformType::Vec4);
     state->water = Texture(water, Texture::Filter::Point, Texture::Wrap::Repeat);
 
     // One triangle covering the screen: (-1,-1), (3,-1), (-1,3).
@@ -76,6 +79,10 @@ OutdoorBackground::create(std::span<const core::Image> sky, std::span<const core
 
 OutdoorBackground::~OutdoorBackground() {
     bgfx::destroy(m_state->triangle);
+    bgfx::destroy(m_state->clouds);
+    bgfx::destroy(m_state->moonLight);
+    bgfx::destroy(m_state->moon);
+    bgfx::destroy(m_state->sun);
     bgfx::destroy(m_state->mistRange);
     bgfx::destroy(m_state->mist);
     bgfx::destroy(m_state->fogEdge);
@@ -85,14 +92,13 @@ OutdoorBackground::~OutdoorBackground() {
     bgfx::destroy(m_state->eye);
     bgfx::destroy(m_state->inverseViewProjection);
     bgfx::destroy(m_state->waterSampler);
-    bgfx::destroy(m_state->skySampler);
     bgfx::destroy(m_state->program);
 }
 
-void OutdoorBackground::draw(const Camera& camera, IVec2 viewport, double seconds, Vec2 cloudFlow,
+void OutdoorBackground::draw(const Camera& camera, IVec2 viewport, double seconds, const SkyLook& sky,
                              Vec2 waterFlow, float brightness, Vec4 fog, Vec2 fogEdge, Vec4 mist,
                              Vec2 mistRange) const {
-    if (viewport.x <= 0 || viewport.y <= 0 || !m_state->sky.valid() || !m_state->water.valid()) {
+    if (viewport.x <= 0 || viewport.y <= 0 || !m_state->water.valid()) {
         return;
     }
     const float aspect = static_cast<float>(viewport.x) / static_cast<float>(viewport.y);
@@ -102,8 +108,11 @@ void OutdoorBackground::draw(const Camera& camera, IVec2 viewport, double second
     const auto offset = [seconds](float speed) {
         return static_cast<float>(std::fmod(static_cast<double>(speed) * seconds, 1.0));
     };
-    const std::array<float, 4> skyPlane{kCloudHeight, kCloudTextureSize, offset(cloudFlow.x),
-                                        offset(cloudFlow.y)};
+    // The drift kept within a span the noise repeats in, so that float
+    // precision holds over long games.
+    constexpr float kDriftSpan = 2048.0f * 6000.0f;
+    const std::array<float, 4> skyPlane{kCloudHeight, 0.0f, std::fmod(sky.cloudDrift.x, kDriftSpan),
+                                        std::fmod(sky.cloudDrift.y, kDriftSpan)};
     const std::array<float, 4> seaPlane{kSeaLevel, kWaterTextureSize, offset(waterFlow.x),
                                         offset(waterFlow.y)};
     bgfx::setUniform(m_state->inverseViewProjection, glm::value_ptr(inverse));
@@ -118,8 +127,16 @@ void OutdoorBackground::draw(const Camera& camera, IVec2 viewport, double second
     const std::array<float, 4> mistAt{mistRange.x, mistRange.y, 0.0f, 0.0f};
     bgfx::setUniform(m_state->mist, mistColour.data());
     bgfx::setUniform(m_state->mistRange, mistAt.data());
-    bgfx::setTexture(0, m_state->skySampler, bgfx::TextureHandle{m_state->sky.handle()});
-    bgfx::setTexture(1, m_state->waterSampler, bgfx::TextureHandle{m_state->water.handle()});
+    const std::array<float, 4> sun{sky.sun.x, sky.sun.y, sky.sun.z, 0.0f};
+    const std::array<float, 4> moon{sky.moon.x, sky.moon.y, sky.moon.z, sky.moonLit};
+    const std::array<float, 4> moonLight{sky.moonLight.x, sky.moonLight.y, sky.moonLight.z, 0.0f};
+    const std::array<float, 4> clouds{sky.cover, sky.cloudSize,
+                                      static_cast<float>(std::fmod(seconds, 3600.0)), 0.0f};
+    bgfx::setUniform(m_state->sun, sun.data());
+    bgfx::setUniform(m_state->moon, moon.data());
+    bgfx::setUniform(m_state->moonLight, moonLight.data());
+    bgfx::setUniform(m_state->clouds, clouds.data());
+    bgfx::setTexture(0, m_state->waterSampler, bgfx::TextureHandle{m_state->water.handle()});
     bgfx::setVertexBuffer(0, m_state->triangle);
     bgfx::setState(BGFX_STATE_WRITE_RGB | BGFX_STATE_WRITE_A | BGFX_STATE_DEPTH_TEST_ALWAYS);
     render::submit(kWorldView, m_state->program);
