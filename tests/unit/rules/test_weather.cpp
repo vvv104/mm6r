@@ -1,6 +1,7 @@
 #include "mm6r/rules/weather.h"
 
 #include <doctest/doctest.h>
+#include <glm/geometric.hpp>
 
 #include <array>
 #include <cstddef>
@@ -151,4 +152,16 @@ TEST_CASE("weather: our own weather goes smoothly, keeps for a while, and differ
     }
     CHECK(sandCover / 500.0f < 0.2f);
     CHECK(snowCover / 500.0f > 0.6f);
+}
+
+TEST_CASE("weather: the wind blows one way while the weather holds and turns smoothly") {
+    const auto rules = mm6Weather();
+    const std::vector<float> shares(rules.climates.size(), 1.0f);
+    for (int i = 0; i < 200; ++i) {
+        const double hours = i * rules.changeHours;
+        const auto now = weatherAt(rules, shares, 3, "oute3.odm", hours);
+        CHECK(glm::length(now.wind) == doctest::Approx(1.0f).epsilon(0.001));
+        const auto soon = weatherAt(rules, shares, 3, "oute3.odm", hours + 0.1);
+        CHECK(glm::length(soon.wind - now.wind) < 0.05f);
+    }
 }

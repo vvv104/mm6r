@@ -20,7 +20,6 @@ namespace {
 
 // Sky of the outdoor maps that name none: that of the starting map
 // (open-questions.md).
-constexpr std::string_view kDefaultSky = "plansky2";
 
 // Decodes each texture of a map once, for both its size and its levels.
 class TextureCache {
@@ -155,13 +154,9 @@ std::unique_ptr<MapViewLoad> MapViewLoad::outdoor(const assets::AssetCatalog& ca
         map.geometry, catalog.tiles(), [](std::string_view) { return std::optional<IVec2>(kAnySize); },
         &catalog.textureFrames());
     auto names = meshTextures(named);
-    // Only the starting map names its sky; the others take that one.
-    const std::string sky = map.geometry.sky;
     const std::string water = assets::waterTexture(map.geometry, catalog.tiles());
-    for (const auto& name : {sky, std::string(kDefaultSky), water}) {
-        if (!name.empty()) {
-            names.emplace_back(name, false);
-        }
+    if (!water.empty()) {
+        names.emplace_back(water, false);
     }
     const auto textures = load->addTextures(names);
     auto* cache = &load->m_textures->cache;
@@ -172,21 +167,17 @@ std::unique_ptr<MapViewLoad> MapViewLoad::outdoor(const assets::AssetCatalog& ca
         return core::Result<void>{};
     });
     // The textures sent to the GPU.
-    load->m_work.add(textures, [view, cache, sky = std::string(sky), water = std::string(water)] {
+    load->m_work.add(textures, [view, cache, water = std::string(water)] {
         auto scene = createScene(view->m_mesh, *cache);
         if (!scene) {
             return core::Result<void>(scene.error());
         }
         view->m_scene = std::move(scene).value();
-        const auto& named = cache->levels(sky);
-        const auto& skyLevels = named.empty() ? cache->levels(kDefaultSky) : named;
         const auto& waterLevels = cache->levels(water);
-        view->m_cloudFlow =
-            skyLevels.empty() ? Vec2(0.0f) : assets::acrossStreaks(skyLevels[0]) * assets::kCloudSpeed;
         view->m_waterFlow =
             waterLevels.empty() ? Vec2(0.0f) : assets::acrossStreaks(waterLevels[0]) * assets::kWaterSpeed;
-        if (!skyLevels.empty() && !waterLevels.empty()) {
-            if (auto background = OutdoorBackground::create(skyLevels, waterLevels)) {
+        if (!waterLevels.empty()) {
+            if (auto background = OutdoorBackground::create(waterLevels)) {
                 view->m_background = std::move(background).value();
             }
         }
@@ -382,7 +373,7 @@ void MapView::draw(const Camera& camera, IVec2 viewport, double seconds, float h
                    const MapViewOptions& options) {
     if (m_background) {
         const float brightness = options.lighting ? assets::outdoorSkyBrightness(hour) : 1.0f;
-        m_background->draw(camera, viewport, seconds, m_cloudFlow, m_waterFlow, brightness,
+        m_background->draw(camera, viewport, seconds, options.sky, m_waterFlow, brightness,
                            Vec4(assets::kFogColour, m_fog ? 1.0f : 0.0f), m_fogEdge, options.mist,
                            options.mistRange);
     }
