@@ -192,6 +192,8 @@ public:
     void setTurns(const rules::TurnRules& turns);
     // The original's sounds and where they are played; without them the
     // game is silent.
+    // The keys of the commands, as the player chose them (settings.h, 08).
+    void setControlKeys(const ControlKeys& keys) { m_controls = Controls(keys); }
     void setSounds(audio::SoundBank* bank, audio::Mixer* mixer, const rules::SoundRules& rules) noexcept {
         m_soundBank = bank;
         m_mixer = mixer;
@@ -245,6 +247,8 @@ public:
     // Whether the full screen key was pressed since the last call (on any
     // screen): the window goes full screen or back.
     [[nodiscard]] bool takeFullscreen() { return std::exchange(m_fullscreenAsked, false); }
+    // Whether the frame rate in the corner was asked on or off (Controls::frameRate).
+    [[nodiscard]] bool takeFrameRate() { return std::exchange(m_frameRateAsked, false); }
     // Since the last call, whether the spot key was pressed: the options
     // that start the game where the party is now, at this time
     // ("--map=<file> --at=x,y,z,yaw --ticks=<n>"), else nullopt.
@@ -620,6 +624,7 @@ private:
     std::optional<std::size_t> m_screenHireling; // the hireling it shows
     std::size_t m_person = Choice::kNobody;      // of several people, the one picked
     bool m_fullscreenAsked = false;
+    bool m_frameRateAsked = false;
     std::optional<std::string> m_spot; // the options of the spot noted
     float m_displayScale = 1.0f;
     bool m_pointerMoved = false; // until then the pointer is in the middle of the view

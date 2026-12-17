@@ -6,8 +6,10 @@
 #include <array>
 #include <format>
 #include <string>
+#include <string_view>
 #include <tuple>
 #include <utility>
+#include <vector>
 
 namespace mm6r::app {
 
@@ -110,6 +112,7 @@ core::Result<ControlKeys> parseControlKeys(std::string_view json, std::string_vi
         return core::makeError("a JSON object is required", std::string(source));
     }
     ControlKeys keys;
+    std::vector<std::string_view> names;
     for (const auto& [name, out] : {
              std::pair{"forward", &keys.forward},
              std::pair{"back", &keys.back},
@@ -147,6 +150,7 @@ core::Result<ControlKeys> parseControlKeys(std::string_view json, std::string_vi
              std::pair{"turnBased", &keys.turnBased},
              std::pair{"passTurn", &keys.passTurn},
              std::pair{"fullscreen", &keys.fullscreen},
+             std::pair{"frameRate", &keys.frameRate},
              std::pair{"spot", &keys.spot},
              std::pair{"quickSave", &keys.quickSave},
              std::pair{"quickLoad", &keys.quickLoad},
@@ -161,6 +165,7 @@ core::Result<ControlKeys> parseControlKeys(std::string_view json, std::string_vi
              std::pair{"character3", &keys.character3},
              std::pair{"character4", &keys.character4},
          }) {
+        names.emplace_back(name);
         const auto it = parsed.find(name);
         if (it == parsed.end()) {
             continue;
@@ -172,6 +177,11 @@ core::Result<ControlKeys> parseControlKeys(std::string_view json, std::string_vi
                 std::format("{}: {}", source, name));
         }
         *out = std::move(*binding);
+    }
+    for (const auto& [name, value] : parsed.items()) {
+        if (std::ranges::find(names, std::string_view(name)) == names.end()) {
+            return core::makeError("no command has that name", std::format("{}: {}", source, name));
+        }
     }
     return keys;
 }

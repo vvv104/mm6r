@@ -133,7 +133,7 @@ Notation: `[ ]` — not done, `[x]` — done. Document references are in parenth
 - [ ] Binaural sound for headphones (HRTF): a sound heard behind, above and below as it is (the user's request; a dependency or our own over an open HRTF set, its license checked first; 08)
 - [ ] Left from M8, small and mostly for the eye (coverage.md): the spell's picture over the portraits, the portrait animation of a monster's special attack, Armageddon's rocks, Meteor Shower and Starburst bouncing off monsters
 - [ ] Main menu, settings, key bindings
-- [ ] The settings in an ini file beside the exe, as the original's `mm6.ini`, in place of the loose `mm6r-display.json`, `mm6r-fps.txt`; whether the original's own `mm6.ini` is read is decided then
+- [x] The settings in the section `[mm6r]` of the game's own `mm6.ini`, shared with the original, each with its comment, in place of `mm6r-display.json` and `ui/controls.json`; mm6r.exe in the game's folder, its own files in `mm6r\`, a zip for the beta (`scripts/package.py`) (ADR-0017)
 - [ ] Playthrough of the whole game (console cheats allowed to speed it up) — the list of found discrepancies with the original is closed or entered in open-questions
 
 **Acceptance:** the game can be completed from party creation to the final video on all three OSes, with original graphics. This is the **engine alpha**.
@@ -150,7 +150,7 @@ Notation: `[ ]` — not done, `[x]` — done. Document references are in parenth
 - [ ] Interface using art pack graphics, MSDF fonts, UI scale, blur under panels (06)
 - [ ] First art pack: starting zone textures + the entire interface
 - [ ] Main screen without the frame: party with spells on each, message line expanding into the log, minimap in a circle, hirelings, spells on the party, food and gold, a list of buttons, hints on pointing and on the right button; every element moved and set up by the player (06, ADR-0012)
-- [ ] A window to bind the commands to keys and mouse buttons in the game (`ui/controls.json` until then; 08)
+- [ ] A window to bind the commands to keys and mouse buttons in the game (the settings in `mm6.ini` until then; 08)
 - [ ] All overlay windows from the list in `06-ui-overlay.md` with original graphics
 
 **Acceptance:** the starting zone has not a single original texture (`coverage` = 100% for its keys); 60 FPS @ 1440p on the reference machine.
@@ -196,8 +196,8 @@ Notation: `[ ]` — not done, `[x]` — done. Document references are in parenth
 - [ ] Full art pack: all world textures, all monsters, the entire interface
 - [ ] Performance: profiling, budgets from 05
 - [ ] Installers/packages: Windows (zip + optionally MSI), Linux (AppImage), macOS (signed .app/.dmg — if possible)
-- [ ] One file, as the original with GrayFace's patch: our own data (`rules/`, `ui/`, `lang/`) built into the exe (byte arrays, as the shaders already are), the MSVC runtime static (`compiler.runtime=static`), the game data found beside the exe put into the MM6 folder (the argument and `MM6R_DATA_PATH` stay); the large art of M10–M11 (HD textures, models) is a pack file beside it, as the original's `.lod` — decided when it comes (02, 07, release; a new ADR)
-- [ ] Everything the program writes goes into the user's own folder of the system (`SDL_GetPrefPath`: AppData on Windows, Application Support on macOS, `~/.local/share` on Linux): the settings, the images made (`mm6r-ui`), the display and frame-rate files; nothing beside the program (until then they are there) or in the game's folder. Whether the saves go there too is to decide: ADR-0015 has them in the original's `Saves`, in one list with its own
+- [ ] One file, as the original with GrayFace's patch: our own data (`rules/`, `ui/`, `lang/`) built into the exe (byte arrays, as the shaders already are), the MSVC runtime static (`compiler.runtime=static`), (the game data found beside the exe put into the MM6 folder: done, ADR-0017); the large art of M10–M11 (HD textures, models) is a pack file beside it, as the original's `.lod` — decided when it comes (02, 07, release; a new ADR)
+- [ ] ~~Everything the program writes goes into the user's own folder of the system~~ superseded by ADR-0017: the settings in the game's `mm6.ini`, the rest in `mm6r\` beside the program; the user's folder of the system only where the game's folder cannot be written (macOS, Linux packages). Whether the saves go there too is to decide: ADR-0015 has them in the original's `Saves`, in one list with its own
 - [ ] First-run wizard: locating MM6 data, file verification (01)
 - [ ] Player documentation (README, FAQ), project page
 - [ ] Beta test, critical bug fixes

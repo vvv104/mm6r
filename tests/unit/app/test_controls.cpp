@@ -333,6 +333,7 @@ TEST_CASE("Controls: the keys of the commands from JSON") {
     CHECK_FALSE(mm6r::app::parseControlKeys(R"({"freeLook": "Nope"})", "controls.json"));
     CHECK_FALSE(mm6r::app::parseControlKeys(R"({"freeLook": 5})", "controls.json"));
     CHECK_FALSE(mm6r::app::parseControlKeys("[", "controls.json"));
+    CHECK_FALSE(mm6r::app::parseControlKeys(R"({"noSuchCommand": "A"})", "controls.json"));
 }
 
 TEST_CASE("Controls: Page Up, Insert or the left Alt, and Home fly up, down and land") {

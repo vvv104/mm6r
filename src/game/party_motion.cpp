@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <limits>
 #include <utility>
 
 namespace mm6r::game {
@@ -150,6 +151,7 @@ float stepParty(PartyBody& body, const MotionInput& input, const rules::Movement
         floor = around.ground(at.position);
     }
     const float moved = std::hypot(at.position.x - from.x, at.position.y - from.y);
+    body.aboveFloor = floor ? from.z - floor->height : std::numeric_limits<float>::max();
 
     // In flight there is no gravity: the party keeps its height but as it is
     // flown up or down, no higher than the ceiling of flight (the exe's), and

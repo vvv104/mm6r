@@ -27,6 +27,9 @@ mm6r_add_module(app
         title_flow.cpp
         title_screens.cpp
         info_popup.cpp
+        ini_file.cpp
+        places.cpp
+        settings.cpp
         typed_text.cpp
     DEPS
         mm6r::core
@@ -40,12 +43,11 @@ mm6r_add_module(app
         mm6r::ui
 )
 
-# Until the game is packaged (M14) it reads the rules, layouts and strings of
-# the source tree.
-target_compile_definitions(mm6r_app PRIVATE MM6R_RULES_DIR="${PROJECT_SOURCE_DIR}/rules"
-    MM6R_UI_DIR="${PROJECT_SOURCE_DIR}/ui" MM6R_LANG_DIR="${PROJECT_SOURCE_DIR}/lang")
+# Its own files (rules, layouts, strings) from the folder mm6r beside the
+# program when it is shipped so (ADR-0017), else from the source tree.
+target_compile_definitions(mm6r_app PRIVATE MM6R_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 
-# nlohmann/json reads the keys of the commands (ui/controls.json).
+# nlohmann/json reads the keys of the commands (parseControlKeys).
 target_link_libraries(mm6r_app PRIVATE nlohmann_json::nlohmann_json)
 
 # The game's window has more functions than an object file of MSVC's holds by

@@ -107,6 +107,12 @@ Result<SoundRules> parseSoundRules(std::string_view json, std::string_view sourc
     out.steps.run = run->get<std::int32_t>();
     out.steps.restart = restart->get<std::int32_t>();
     out.steps.least = least->get<float>();
+    if (const auto near = steps->find("nearGround"); near != steps->end()) {
+        if (!near->is_number() || near->get<float>() < 0.0f) {
+            return makeError("a height is required", where + ".steps.nearGround");
+        }
+        out.steps.nearGround = near->get<float>();
+    }
     const auto doors = entry->find("doors");
     if (doors == entry->end() || !doors->is_array()) {
         return makeError("a list of sound numbers is required", where + ".doors");

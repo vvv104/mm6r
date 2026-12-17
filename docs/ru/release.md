@@ -28,6 +28,7 @@
 ## Публикация
 
 - [ ] Тег `vX.Y.Z` на коммите `main`, прошедшем ворота CI; push тега — только с разрешения владельца.
+- [ ] Пока его не делает workflow (M14), zip для Windows собирается вручную: `python scripts/package.py` после `cmake --build --preset release`, в `dist/` (ADR-0017: `mm6r.exe` и среда выполнения MSVC, `mm6r\` с `rules/`, `ui/`, `lang/`, `mm6r-readme.txt`); его распаковывают в копию папки игры и запускают, прежде чем раздавать.
 - [ ] Release-workflow по тегу собирает пакеты: Windows (zip), Linux (AppImage), macOS (dmg), и файл `SHA256SUMS`.
 - [ ] Проверка пакетов: в них нет оригинальных данных (сигнатуры LOD/Smacker, известные имена) и машинных путей.
 - [ ] GitHub Release создан из тега: описание — раздел из `CHANGELOG.md`, пакеты и `SHA256SUMS` приложены.

@@ -1,5 +1,7 @@
 #include "mm6r/app/character_window.h"
 
+#include "mm6r/app/screen.h"
+
 #include <algorithm>
 #include <array>
 #include <cstdlib>
@@ -12,9 +14,6 @@
 namespace mm6r::app {
 
 namespace {
-
-// The frame of the original that the window is laid out in.
-constexpr Vec2 kFrame{640.0f, 480.0f};
 
 // The pages, in the order of the window's buttons.
 constexpr std::array<std::string_view, 4> kPages = {"stats", "skills", "inventory", "awards"};
@@ -58,8 +57,9 @@ core::Result<std::unique_ptr<CharacterWindow>> CharacterWindow::open(const asset
 void CharacterWindow::draw(render::Canvas& canvas, IVec2 viewport, const ui::Bindings& bindings) {
     const Vec2 screen(static_cast<float>(viewport.x), static_cast<float>(viewport.y));
     // Across the whole screen at the original's scale of its height (the
-    // pages stretch to its width, 06).
-    const float scale = screen.y / kFrame.y;
+    // pages stretch to its width, 06), smaller when the page would not go
+    // into a narrow screen's width (4:3).
+    const float scale = fitScale(screen, widestChild(m_pages[m_page].second));
     const Vec2 size = screen;
     const Vec2 position(0.0f);
     m_position = position;
@@ -82,6 +82,14 @@ void CharacterWindow::draw(render::Canvas& canvas, IVec2 viewport, const ui::Bin
     };
     m_placed = ui::arrange(m_pages[m_page].second, position, size, scale, shown);
     m_painter.draw(canvas, m_placed, scale, m_strings, shown);
+}
+
+float widestChild(const ui::Node& root) {
+    float widest = 0.0f;
+    for (const auto& child : root.children) {
+        widest = std::max(widest, child.size.x);
+    }
+    return widest;
 }
 
 std::optional<std::string> CharacterWindow::commandAt(Vec2 point) const {

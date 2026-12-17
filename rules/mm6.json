@@ -148,7 +148,7 @@
   "sounds": {"hearing": 4096, "shrunk": [1.5, 2.0, 2.5], "monsters": {"pursuing": 2, "fidgeting": 5, "standing": 2},
     "swings": {"Club": 83, "Staff": 81, "Sword": 84, "Dagger": 85, "Axe": 78, "Spear": 80, "Bow": 71, "Mace": 83,
       "Blaster": 67}, "unarmed": 83,
-    "steps": {"least": 16, "restart": 64, "run": -39, "wood": 103, "water": 102, "dirt": 92, "tiles": 95,
+    "steps": {"least": 16, "restart": 64, "nearGround": 32, "run": -39, "wood": 103, "water": 102, "dirt": 92, "tiles": 95,
       "tileSets": [[0, 93], [8, 93], [1, 97], [2, 91], [3, 90], [5, 101], [6, 88], [7, 100], [10, 96], [11, 96],
         [12, 96], [13, 96], [14, 96], [15, 96], [16, 96], [17, 96], [22, 96], [23, 96], [24, 96], [25, 96],
         [26, 96], [27, 96]]},

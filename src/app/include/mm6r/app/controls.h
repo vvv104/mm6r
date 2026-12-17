@@ -38,7 +38,7 @@ struct Binding {
     [[nodiscard]] std::optional<std::size_t> changedBy(const platform::Event& event, bool& down) const;
 };
 
-// What the commands are bound to (ui/controls.json, 08): every key but
+// What the commands are bound to (the [mm6r] section of mm6.ini, 08): every key but
 // Escape, which opens the game's menu and closes what is open, may be chosen.
 struct ControlKeys {
     // Held: the party walks, strafes, turns and jumps while one is down.
@@ -93,6 +93,7 @@ struct ControlKeys {
     Binding spellbook = Binding::ofKey(platform::Key::B);    // the spellbook
     Binding rest = Binding::ofKey(platform::Key::R);         // wait a day (until the rest window)
     Binding fullscreen = Binding::ofKey(platform::Key::F11); // full screen and back
+    Binding frameRate = Binding::ofKey(platform::Key::F12);  // the frame rate in the corner, on and off
     Binding spot = Binding::ofKey(platform::Key::F6);        // note where the party is (checks)
     Binding quickSave = Binding::ofKey(platform::Key::F5);   // save into the last save made
     Binding quickLoad = Binding::ofKey(platform::Key::F9);   // load the last save made
@@ -116,7 +117,8 @@ struct ControlKeys {
 // The bindings of a JSON object of command names (the fields of
 // ControlKeys) to the name of a key (platform::keyNamed) or of a mouse
 // button (MouseLeft, MouseRight, MouseMiddle), a list of them, or null for
-// none; a command left out keeps its binding. Escape is not bound.
+// none; a command left out keeps its binding. Escape is not bound; a name
+// that is no command's is an error.
 [[nodiscard]] core::Result<ControlKeys> parseControlKeys(std::string_view json, std::string_view source);
 
 // What the keys and the mouse ask of the party in the game (08-gameplay-

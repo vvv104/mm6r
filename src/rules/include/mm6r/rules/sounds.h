@@ -28,10 +28,13 @@ namespace mm6r::rules {
 // terrain by the tile set of the cell's tile group (`tileSets`, `tiles`
 // for the others, `dirt` for the tiles below the groups). Running forward
 // sounds `run` from the walking sound's number. Once they stop they wait
-// `restart` ticks before they sound again.
+// `restart` ticks before they sound again. In the air no higher than
+// `nearGround` above the floor (a hop down a slope) counts as on the ground
+// (found in the exe: 0x463ca2 indoors, 0x4650af outdoors).
 struct Steps {
     float least = 0.0f;
     std::int32_t restart = 0;
+    float nearGround = 0.0f;
     std::int32_t run = 0;
     std::uint32_t wood = 0;
     std::uint32_t water = 0;
