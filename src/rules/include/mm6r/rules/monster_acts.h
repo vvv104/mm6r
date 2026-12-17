@@ -107,6 +107,13 @@ struct MissileRules {
     float reach = 0.0f;
     float lostBeyond = 0.0f;
     std::vector<std::uint16_t> neverLost;
+    // The party's missiles of `deflected` meeting a monster glance off it:
+    // their speed along the ground turned straight away from its middle,
+    // the whole slowed to `deflectKeep` of it, the monster flinching unhurt
+    // (found in the exe: 0x45c984 for Meteor Shower's and Starburst's,
+    // 0x463629, 0x46375d).
+    std::vector<std::uint16_t> deflected;
+    float deflectKeep = 1.0f;
 };
 
 struct MonsterActRules {

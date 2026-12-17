@@ -75,6 +75,20 @@ Result<MissileRules> parseMissiles(const nlohmann::json& json) {
             out.neverLost.push_back(n.get<std::uint16_t>());
         }
     }
+    if (const auto deflected = json.find("deflected"); deflected != json.end()) {
+        const auto keep = json.find("deflectKeep");
+        if (!deflected->is_array() ||
+            !std::ranges::all_of(*deflected,
+                                 [](const nlohmann::json& n) { return n.is_number_unsigned(); }) ||
+            keep == json.end() || !keep->is_number() || keep->get<float>() <= 0.0f ||
+            keep->get<float>() > 1.0f) {
+            return makeError("deflected is a list of objects, with deflectKeep a share up to 1", "missiles");
+        }
+        for (const auto& n : *deflected) {
+            out.deflected.push_back(n.get<std::uint16_t>());
+        }
+        out.deflectKeep = keep->get<float>();
+    }
     // "shatters": {"<object>": {"into", "pieces", "turn", "turnUnits", "speed"}}.
     if (const auto shatters = json.find("shatters"); shatters != json.end()) {
         if (!shatters->is_object()) {

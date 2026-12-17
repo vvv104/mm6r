@@ -5127,6 +5127,13 @@ bool InGame::castSpell(int spell, std::optional<std::size_t> target) {
         m_quake = Quake{.ticks = static_cast<double>(quake->second.ticks),
                         .shake = quake->second.shake,
                         .strike = std::move(strike)};
+        const auto& rocks = quake->second.rocks;
+        m_world.raiseRocks({.object = rocks.object,
+                            .count = rocks.count,
+                            .spread = rocks.spread,
+                            .above = rocks.above,
+                            .speed = rocks.speed,
+                            .speedRoll = rocks.speedRoll});
     } else if (const auto jump = m_casting.jumps.find(spell); jump != m_casting.jumps.end()) {
         m_world.leap(jump->second);
     } else if (hex != m_casting.hexes.end() && hex->second.mass) {
@@ -5237,6 +5244,13 @@ bool InGame::castSpell(int spell, std::optional<std::size_t> target) {
                  static_cast<int>(
                      static_cast<float>(std::max(0, rules::spellRecovery(m_casting, spell, power) - hasted)) *
                      m_combat.recoveryScale));
+    if (const auto spark = m_casting.sparks.find(spell); spark != m_casting.sparks.end() && !failedOnItem) {
+        for (std::size_t i = 0; i < characters.size(); ++i) {
+            if (!castOn || *castOn == i) {
+                m_sparks.push_back({.character = i, .group = spark->second, .seconds = 0.0f});
+            }
+        }
+    }
     if (failedOnItem) {
         react(selected, rules::reactionNamed(m_portraits, "itemSpellFailed"));
     } else if (!quiet) {
@@ -6677,6 +6691,9 @@ void InGame::trySpecial(std::size_t character, const rules::MonsterBlowRules::Sp
                              struck, static_cast<std::int64_t>(m_world.clock().ticks()), random);
     if (landed.sound != 0) {
         playSound(landed.sound);
+    }
+    if (!landed.spark.empty()) {
+        m_sparks.push_back({.character = character, .group = landed.spark, .seconds = 0.0f});
     }
     if (landed.reaction >= 0) {
         react(character, landed.reaction);

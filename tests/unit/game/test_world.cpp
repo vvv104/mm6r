@@ -3735,7 +3735,7 @@ const mm6r::rules::Ruleset& mm6Ruleset() {
 // dobjlist.bin with an arrow (500), a fire missile (520) and its burst
 // (521), a meteor (1080, that falls) and its burst (1081), and Ice Blast
 // (3090), its pieces (3092) and their burst (3091), as the original has
-// them; and a short-lived bolt (1030) and its burst (1031).
+// them; a short-lived bolt (1030) and its burst (1031); a rock (4070).
 mm6r::data::ObjectList missileKinds() {
     struct Kind {
         std::uint16_t id;
@@ -3743,10 +3743,10 @@ mm6r::data::ObjectList missileKinds() {
         std::uint16_t speed;
         std::uint16_t flags = 0x20; // does not fall
     };
-    constexpr std::array kKinds{
-        Kind{500, 768, 6000},        Kind{520, 768, 6000}, Kind{521, 96, 0},      Kind{800, 48, 0},
-        Kind{1080, 768, 1000, 0x50}, Kind{1081, 48, 0},    Kind{3090, 768, 1000}, Kind{3091, 48, 0},
-        Kind{3092, 768, 1000},       Kind{1030, 64, 1000}, Kind{1031, 48, 0}};
+    constexpr std::array kKinds{Kind{500, 768, 6000},  Kind{520, 768, 6000},        Kind{521, 96, 0},
+                                Kind{800, 48, 0},      Kind{1080, 768, 1000, 0x50}, Kind{1081, 48, 0},
+                                Kind{3090, 768, 1000}, Kind{3091, 48, 0},           Kind{3092, 768, 1000},
+                                Kind{1030, 64, 1000},  Kind{1031, 48, 0},           Kind{4070, 256, 0}};
     std::vector<std::byte> bytes(4 + (kKinds.size() * 52));
     bytes[0] = static_cast<std::byte>(kKinds.size());
     const auto put16 = [&bytes](std::size_t at, std::uint16_t value) {
@@ -5656,6 +5656,75 @@ TEST_CASE("World lets the party rain meteors that burst about where they fall, a
                                  rules.characters));
     CHECK(far.world.missiles()[0].position.x == doctest::Approx(0.0f));
     CHECK(far.world.missiles()[0].position.y == doctest::Approx(2048.0f));
+}
+
+TEST_CASE("World raises Armageddon's rocks about the party, straight up off the ground, as the exe") {
+    WanderingWorld w({300, 0, 0}, 0);
+    w.world.placeParty({.position = {100.0f, -200.0f, 0.0f}});
+    const World::Rocks rocks{
+        .object = 4070, .count = 50, .spread = 2048, .above = 16.0f, .speed = 500, .speedRoll = 500};
+    w.world.raiseRocks(rocks);
+    REQUIRE(w.world.missiles().size() == 50);
+    const auto* land = w.world.outdoor();
+    REQUIRE(land != nullptr);
+    float least = 1e9f;
+    float most = 0.0f;
+    for (const auto& rock : w.world.missiles()) {
+        CHECK(rock.kind == 4070);
+        CHECK(rock.position.x >= 100.0f - 2048.0f);
+        CHECK(rock.position.x < 100.0f + 2048.0f);
+        CHECK(rock.position.y >= -200.0f - 2048.0f);
+        CHECK(rock.position.y < -200.0f + 2048.0f);
+        CHECK(rock.position.z ==
+              doctest::Approx(mm6r::game::terrainHeight(land->geometry, rock.position) + 16.0f));
+        CHECK(rock.velocity.x == doctest::Approx(0.0f));
+        CHECK(rock.velocity.y == doctest::Approx(0.0f));
+        CHECK(rock.velocity.z >= 500.0f);
+        CHECK(rock.velocity.z < 1000.0f);
+        CHECK_FALSE(rock.shot); // they harm no one: the quake does
+        least = std::min(least, rock.velocity.z);
+        most = std::max(most, rock.velocity.z);
+    }
+    CHECK(most > least);
+    // None of an object not in the data.
+    WanderingWorld none({300, 0, 0}, 0);
+    none.world.raiseRocks(
+        {.object = 1234, .count = 5, .spread = 10, .above = 0.0f, .speed = 1, .speedRoll = 1});
+    CHECK(none.world.missiles().empty());
+}
+
+TEST_CASE("World has a meteor glance off a monster it meets, the monster flinching unhurt, as the exe") {
+    const auto& rules = mm6Ruleset();
+    WanderingWorld w({1000, 0, 0}, 0);
+    w.world.placeParty({.position = {0.0f, 0.0f, 0.0f}});
+    const World::Strike strike{.attack = 0,
+                               .damage = [](const mm6r::rules::Random&, int, int) { return 3; },
+                               .missesWithCondition = false,
+                               .rollsHit = false,
+                               .resistance = std::nullopt,
+                               .area = 512.0f,
+                               .sight = 50.0f};
+    // Low over it, so that it falls on it before it wanders away.
+    const World::Shower shower{.count = 1, .ahead = 2048.0f, .rise = 300.0f, .riseRoll = 1, .spread = 512};
+    REQUIRE(
+        w.world.castShower(1080, 0, Vec3(0.0f, 1.0f, 0.0f), shower, strike, rules.combat, rules.characters));
+    const int whole = w.world.monsters()[0].hitPoints;
+    REQUIRE(w.world.missiles().size() == 1);
+    bool glanced = false;
+    for (int i = 0; i < 128 * 6 && !w.world.missiles().empty(); ++i) {
+        const Vec3 before = w.world.missiles()[0].velocity;
+        REQUIRE(w.world.step({}, kMovement, 1.0f / 128.0f).ok());
+        if (!glanced && w.world.monsterActs()[0].state == mm6r::game::MonsterState::Stunned) {
+            glanced = true;
+            CHECK(w.world.takeShotBlows().empty());
+            CHECK(w.world.monsters()[0].hitPoints == whole);
+            REQUIRE(w.world.missiles().size() == 1); // flying on
+            CHECK(glm::length(w.world.missiles()[0].velocity) < glm::length(before));
+        }
+        (void)w.world.takeShotBlows();
+    }
+    CHECK(glanced);
+    CHECK(w.world.missiles().empty()); // burst on the ground at last
 }
 
 TEST_CASE("World lets the party search a dead monster near it: its gold, and the body is gone") {

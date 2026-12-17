@@ -259,6 +259,16 @@ struct CastingRules {
     struct Quake {
         int ticks = 0;
         int shake = 0;
+        // The rocks it raises as it begins (game::World::Rocks; found in
+        // the exe: 0x429a89); none of object 0.
+        struct Rocks {
+            std::uint16_t object = 0;
+            int count = 0;
+            int spread = 0;
+            float above = 0.0f;
+            int speed = 0;
+            int speedRoll = 0;
+        } rocks;
     };
     std::map<int, Quake> quakes;
     // The spells that make the party's food 1 + `perTen` by mastery for
@@ -394,6 +404,11 @@ struct CastingRules {
     // The spells lobbed up so many degrees the way the party faces, whatever
     // it looks at (read from the exe: Death Blossom).
     std::map<int, float> lobs;
+    // The sparks' group shown over the faces of a spell cast: over the
+    // one it is cast on, else over every one (found in the exe: the spell
+    // switch's calls of 0x4358f0 from 0x422c93; an overlay not in
+    // doverlay.bin is its first one, 0x435c31).
+    std::map<int, std::string> sparks;
     // The spells whose object bursts where it falls, striking every monster
     // seen from `burstSight` up it within `burstRadius` of the burst and its
     // own radius (read from the exe); it passes through monsters, but one

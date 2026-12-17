@@ -526,6 +526,16 @@ TEST_CASE("casting: the strikes on an area, and where spells may be cast") {
     CHECK_FALSE(mm6.casting.outdoorsOnly.contains(27)); // Water Walk: only useful outdoors
 }
 
+TEST_CASE("casting: the sparks over the faces of a spell cast, as the exe") {
+    const Mm6 mm6;
+    CHECK(mm6.casting.sparks.at(3) == "over01");  // Torch Light
+    CHECK(mm6.casting.sparks.at(23) == "over02"); // on the one it is cast on
+    CHECK(mm6.casting.sparks.at(85) == "over03");
+    CHECK(mm6.casting.sparks.at(94) == "over01"); // the overlay not in the data: its first
+    CHECK_FALSE(mm6.casting.sparks.contains(50)); // none
+    CHECK_FALSE(mm6.casting.sparks.contains(6));  // Fireball
+}
+
 TEST_CASE("casting: the showers, the lobbed spell and the bursts on an area") {
     const Mm6 mm6;
     using mm6r::rules::Mastery;
@@ -824,6 +834,9 @@ TEST_CASE("casting: Moon Ray and Armageddon, cast so many times a day (read from
     CHECK(mm6r::rules::castAtHour(mm6.casting, 96, 4));
     CHECK(mm6.casting.quakes.at(98).ticks == 256);
     CHECK(mm6.casting.quakes.at(98).shake == 8);
+    CHECK(mm6.casting.quakes.at(98).rocks.object == 4070); // the exe's rocks (0x429b04)
+    CHECK(mm6.casting.quakes.at(98).rocks.count == 50);
+    CHECK(mm6.casting.quakes.at(98).rocks.speedRoll == 500);
     CHECK(mm6.casting.perDayText == 428);
     CHECK(mm6.casting.areaBursts.contains(41));
     CHECK(mm6.casting.missiles.contains(41));

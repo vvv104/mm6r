@@ -131,7 +131,7 @@ Notation: `[ ]` — not done, `[x]` — done. Document references are in parenth
 - [x] Full import of original saves: time, map states, NPCs; corpus test on saves from the reference run (ADR-0010; the corpus is the saves of the user's play of the original, `MM6R_SAVES_PATH`: each parsed, its map loaded, its party, shops, maps and picture brought in and written back unchanged; a save of ours stands the party where the original does, 1 above an indoor floor)
 - [x] Sound, music, video clips (08; the music from the game folder's `Music`, as the GrayFace patch has it)
 - [ ] Binaural sound for headphones (HRTF): a sound heard behind, above and below as it is (the user's request; a dependency or our own over an open HRTF set, its license checked first; 08)
-- [ ] Left from M8, small and mostly for the eye (coverage.md): the spell's picture over the portraits, the portrait animation of a monster's special attack, Armageddon's rocks, Meteor Shower and Starburst bouncing off monsters
+- [x] Left from M8, small and mostly for the eye (coverage.md): the spell's picture over the portraits, the portrait animation of a monster's special attack, Armageddon's rocks, Meteor Shower and Starburst bouncing off monsters (all as the exe, 08)
 - [ ] Main menu, settings, key bindings
 - [x] The settings in the section `[mm6r]` of the game's own `mm6.ini`, shared with the original, each with its comment, in place of `mm6r-display.json` and `ui/controls.json`; mm6r.exe in the game's folder, its own files in `mm6r\`, a zip for the beta (`scripts/package.py`) (ADR-0017)
 - [ ] Playthrough of the whole game (console cheats allowed to speed it up) — the list of found discrepancies with the original is closed or entered in open-questions

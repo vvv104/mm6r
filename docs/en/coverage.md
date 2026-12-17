@@ -142,10 +142,10 @@ A Dagger Expert and a Sword Master hold a weapon in the left hand, as the exe (0
 The Seer asked about the pilgrimage in a new month lets the party pray again and names the month and
 its shrine, as the exe (08).
 
-### 3.11 Smaller items
+### 3.11 Smaller items (done)
 
-The spell visual over the portraits; Armageddon's rocks; Meteor Shower and Starburst deflecting
-off monsters.
+The spell visual over the portraits, the special attack's over the one it lands on, Armageddon's
+rocks and Meteor Shower and Starburst glancing off monsters, as the exe (08).
 
 ## 4. Per area: what is not done
 
@@ -172,13 +172,13 @@ Beacon, Telekinesis and Divine Intervention.
 
 | Item | Status | What is missing / how it differs | Source |
 | --- | --- | --- | --- |
-| Spell visual over the portraits | partial | buff icons drawn; the per-spell animation over faces is not | exe |
-| Meteor Shower, Starburst | partial | no deflection off monsters | exe |
+| Spell visual over the portraits | done | — | exe |
+| Meteor Shower, Starburst | done | — | exe |
 | Shield | done | halves the monsters' missiles (08) | exe |
 | Stun | done | — | exe |
 | Rock Blast | done | its burst hurts the party too | exe |
 | Mass Curse, Shrinking Ray | done | a cursed monster misses half the time; a shrunk one hurts less, is drawn smaller and sounds higher (after this document's count) | exe |
-| Armageddon | partial | no rocks falling about the party | exe |
+| Armageddon | done | — | exe |
 | Destroy Undead | done | only undead kinds, as the original (after this document's count) | exe + data |
 
 ### 4.3 Monsters
@@ -192,7 +192,7 @@ experience, water monsters, turn-based acts. Missiles and spell objects fly and 
 | Melee hits on the party | done | — | data + exe |
 | Missiles and flying spells | done | — | data + exe |
 | Meteor Shower, Dispel Magic, Mass Curse cast by monsters | done | the count of the meteors, deviations M12 | exe |
-| Special attacks (column 16) | partial | no portrait animation | data + exe |
+| Special attacks (column 16) | done | — | data + exe |
 | AI type: fleeing when hurt | done | — | data + exe |
 | Target preference (column 15) | done | what each letter matches, deviations M11 | data + exe |
 | Bosses' stat blocks | done | the map's record, `rules::kindOfRecord` | data |

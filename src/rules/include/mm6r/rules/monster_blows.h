@@ -105,6 +105,12 @@ struct MonsterBlowRules {
         std::vector<std::int32_t> items;
         int reaction = -1;
         std::uint32_t sound = 0;
+        // The sparks' group shown over the face of the one it lands on
+        // (found in the exe: 0x48197e), and of the one an item worn kept it
+        // off (stone's: 0x48161d to the overlay 0, the first one, 0x435c31);
+        // empty for none.
+        std::string spark;
+        std::string keptSpark;
     };
     std::vector<Special> specials;
     int specialRoll = 0;
@@ -198,11 +204,13 @@ struct SpecialResists {
                                                             std::string_view word);
 
 // What came of a special: whether it landed (an item kept it off: landed
-// with nothing done), the reaction and the sound (-1, 0 for none).
+// with nothing done), the reaction, the sound and the sparks' group (-1, 0,
+// empty for none).
 struct SpecialStrike {
     bool landed = false;
     int reaction = -1;
     std::uint32_t sound = 0;
+    std::string spark;
 };
 
 // `special` tried on `character` at the clock's `now` (read from the exe).
