@@ -197,3 +197,18 @@ TEST_CASE("parseDlv rejects data that disagrees with the map") {
     badSector.doors[0].sectors[0] = 2;
     CHECK_FALSE(parseDlv(mm6r::test::writeDlv(badSector), geometry(size), "test.dlv").ok());
 }
+
+TEST_CASE("a map's fog is kept after its sky, as the exe keeps it") {
+    std::array<std::byte, 56> time{};
+    mm6r::data::putMapSky(time, "sky07");
+    mm6r::data::putMapFog(time, {.flags = 1, .start = 4096, .end = 8192});
+    CHECK(mm6r::data::mapSky(time) == "sky07");
+    const auto fog = mm6r::data::mapFog(time);
+    CHECK(fog.on());
+    CHECK(fog.start == 4096);
+    CHECK(fog.end == 8192);
+    CHECK(time[0x14] == std::byte{1});
+    CHECK(time[0x19] == std::byte{0x10}); // 4096, little-endian at 0x18
+    CHECK(time[0x1d] == std::byte{0x20}); // 8192 at 0x1c
+    CHECK_FALSE(mm6r::data::mapFog(std::array<std::byte, 56>{}).on());
+}

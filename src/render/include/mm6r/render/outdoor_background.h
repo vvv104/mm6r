@@ -33,9 +33,12 @@ public:
     // 0..1 darkens sky and sea (the hour; assets/outdoor_lighting.h). `fog`
     // (its colour before the darkening, w 1 to draw it) covers the sea beyond
     // `fogEdge` (the edge and the depth, assets::fogShare) and the sky at the
-    // horizon.
+    // horizon. `mist` and `mistRange`, the map's own fog (as
+    // IndoorLighting::mist, its colour before the darkening), fill the sky
+    // and cover the sea by its distance.
     void draw(const Camera& camera, IVec2 viewport, double seconds, Vec2 cloudFlow, Vec2 waterFlow,
-              float brightness = 1.0f, Vec4 fog = Vec4(0.0f), Vec2 fogEdge = Vec2(0.0f, 1.0f)) const;
+              float brightness = 1.0f, Vec4 fog = Vec4(0.0f), Vec2 fogEdge = Vec2(0.0f, 1.0f),
+              Vec4 mist = Vec4(0.0f), Vec2 mistRange = Vec2(0.0f, 1.0f)) const;
 
 private:
     struct State;

@@ -147,6 +147,7 @@ Result<Ruleset> loadRuleset(const std::filesystem::path& dir, std::string_view p
                                read(parseTurnRules, rules.turns),
                                read(parseSoundRules, rules.sounds),
                                read(parseMusicRules, rules.music),
+                               read(parseWeatherRules, rules.weather),
                                read(parseObjectRules, rules.objects),
                                read(parseTavernRules, rules.tavern),
                                read(parseHirelingRules, rules.hirelings),

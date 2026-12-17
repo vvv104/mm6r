@@ -31,6 +31,11 @@ struct IndoorLighting {
     // colour 0..1 in rgb and w 1 to draw it; the edge and the depth.
     Vec4 fog{0.0f};
     Vec2 fogEdge{0.0f, 1.0f};
+    // Outdoors: the map's own fog (rules::Fog, by the view depth): its colour
+    // 0..1 in rgb and in w the share of it beyond its end (0: none); where
+    // it begins and where it is whole.
+    Vec4 mist{0.0f};
+    Vec2 mistRange{0.0f, 1.0f};
     // Torch Light's power (1 without): the darkness by depth comes so many
     // times as far (read from the exe).
     float reach = 1.0f;

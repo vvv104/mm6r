@@ -40,6 +40,10 @@ struct MapViewOptions {
     // IndoorLighting::reachSphere and reachSeconds.
     Vec4 reachSphere{0.0f};
     float reachSeconds = 0.0f;
+    // Outdoors: the map's own fog (IndoorLighting::mist, its colour before
+    // the darkening of the hour; w 0: none) and where it begins and is whole.
+    Vec4 mist{0.0f};
+    Vec2 mistRange{0.0f, 1.0f};
 };
 
 // A map as drawn (05-rendering.md): the faces of its models or rooms with

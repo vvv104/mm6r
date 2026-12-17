@@ -7,7 +7,8 @@ $input v_texcoord0, v_world, v_shade, v_face
 // plane (read from the exe, 0x493a90; v_face: the plane's normal and the
 // sector counted from 1, 0 for any). u_color tints the result
 // (white for faces; debug lines use a white texture). Outdoors what lies
-// beyond the square the party walks fades into the fog (assets/outdoor_lighting.h).
+// beyond the square the party walks fades into the fog (assets/outdoor_lighting.h),
+// and all into the map's own fog by the view depth (rules/weather.h).
 // u_reach draws a red line where a sphere meets the face (a spell's reach).
 
 #include <bgfx_shader.sh>
@@ -22,6 +23,8 @@ uniform vec4 u_lights[MAX_LIGHTS];          // xyz: position, w: radius
 uniform vec4 u_lightBrightness[MAX_LIGHTS]; // x: brightness 0..31, y: its sector counted from 1 (0: any)
 uniform vec4 u_fog;                         // rgb: the fog over the neighbouring maps, w: 1 to draw it
 uniform vec4 u_fogEdge;                     // x: the edge, y: the depth (assets::fogShare)
+uniform vec4 u_mist;                        // rgb: the map's fog, w: its share beyond its end (0: none)
+uniform vec4 u_mistRange;                   // x: where it begins, y: where it is whole
 uniform vec4 u_reach;                       // xyz: a sphere's centre, w: its radius (0: none)
 uniform vec4 u_reachWave;                   // x: the seconds its waves run by
 
@@ -70,4 +73,9 @@ void main()
 	}
 	float t = clamp((max(abs(v_world.x), abs(v_world.y)) - u_fogEdge.x) / u_fogEdge.y, 0.0, 1.0);
 	gl_FragColor.rgb = mix(gl_FragColor.rgb, u_fog.rgb, t * t * (3.0 - 2.0 * t) * u_fog.w);
+	if (u_mist.w > 0.0)
+	{
+		float m = clamp((v_shade.x - u_mistRange.x) / max(u_mistRange.y - u_mistRange.x, 1.0), 0.0, 1.0);
+		gl_FragColor.rgb = mix(gl_FragColor.rgb, u_mist.rgb, m * u_mist.w);
+	}
 }

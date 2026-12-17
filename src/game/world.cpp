@@ -850,6 +850,8 @@ Result<void> World::travel(std::string_view file, int days, std::optional<Placem
         return entered.error();
     }
     freshenDay(ticks);
+    // The fog rolled again as the journey arrives (read from the exe: 0x42c248).
+    rollFog();
     return {};
 }
 
@@ -964,6 +966,18 @@ Result<void> World::load(std::string_view file, std::optional<Placement> placeme
     // Come from another map (not a save's own map as the game is loaded).
     const bool cameFrom = !m_file.empty() && m_file != lower;
     m_file = std::move(lower);
+    // An outdoor map's sky as the party comes (read from the exe: 0x46df0d).
+    if (auto* land = std::get_if<data::OutdoorMapFiles>(&m_map); land != nullptr && m_weather != nullptr) {
+        constexpr auto kDay = GameClock::kTicksPerMinute * GameClock::kMinutesPerDay;
+        const auto left = m_lastVisits.find(m_file);
+        const auto leftDay = left != m_lastVisits.end() && left->second > 0
+                                 ? std::optional<std::uint64_t>(left->second / kDay)
+                                 : std::nullopt;
+        const rules::Random random = [this](std::size_t count) { return core::below(m_random, count); };
+        data::putMapSky(land->state.time,
+                        rules::pickSky(*m_weather, m_firstSky, data::mapSky(land->state.time), leftDay,
+                                       m_clock.ticks() / kDay, m_clock.pace().daysPerMonth, random));
+    }
     m_arenaFight.reset();
     buildCollider();
     m_snows = false;
@@ -5887,7 +5901,38 @@ std::int64_t timesPassed(int hour, std::uint64_t before, std::uint64_t now) {
 
 } // namespace
 
+std::string World::sky() const {
+    const auto* land = outdoor();
+    return land != nullptr ? data::mapSky(land->state.time) : std::string();
+}
+
+std::optional<rules::Fog> World::fog() const {
+    const auto* land = outdoor();
+    const auto fog = land != nullptr ? data::mapFog(land->state.time) : data::MapFog{};
+    return fog.on() ? std::optional(rules::Fog{.start = fog.start, .end = fog.end}) : std::nullopt;
+}
+
+void World::rollFog() {
+    auto* land = std::get_if<data::OutdoorMapFiles>(&m_map);
+    if (land == nullptr || m_weather == nullptr) {
+        return;
+    }
+    const rules::Random random = [this](std::size_t count) { return core::below(m_random, count); };
+    auto fog = data::mapFog(land->state.time);
+    fog.flags &= ~1U;
+    if (const auto rolled = rules::rollFog(*m_weather, m_file, random)) {
+        fog = {.flags = fog.flags | 1U, .start = rolled->start, .end = rolled->end};
+    }
+    data::putMapFog(land->state.time, fog);
+}
+
 void World::freshenDay(std::uint64_t before) {
+    // The fog of the day, outdoors (read from the exe: 0x4881c4, 0x4883d3;
+    // each day the clock passes the hour, where the exe misses one going
+    // over the end of a month: deviations W17).
+    if (m_weather != nullptr && timesPassed(m_weather->rollHour, before, m_clock.ticks()) > 0) {
+        rollFog();
+    }
     if (!m_rest || timesPassed(m_rest->missedHour, before, m_clock.ticks()) <= 0) {
         return;
     }

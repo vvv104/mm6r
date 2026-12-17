@@ -5613,6 +5613,42 @@ TEST_CASE("World lays a picked curse after the harm, on one left alive") {
     CHECK(picked == 1);
 }
 
+TEST_CASE("World gives an outdoor map its sky and rolls its fog each day at the hour, as the exe") {
+    FakeMaps maps;
+    World world(maps, kTravel);
+    mm6r::rules::WeatherRules weather = mm6Ruleset().weather;
+    // New Sorpigal always in the first fog, for the test.
+    weather.chances.at(2).at(4) = {100, 0, 0};
+    world.setWeather(&weather);
+    world.setFirstSky("sky01");
+    REQUIRE(world.enter("oute3.odm", {}).ok());
+    CHECK(world.sky() == "sky01"); // the first visit
+    CHECK_FALSE(world.fog().has_value());
+    // Not before the hour, then at it.
+    world.clock().setTime(0, 1.0f);
+    world.wait(60);
+    CHECK_FALSE(world.fog().has_value());
+    world.wait(60);
+    REQUIRE(world.fog().has_value());
+    CHECK(*world.fog() == mm6r::rules::Fog{.start = 4096, .end = 8192});
+    // It is in the map's state a save keeps.
+    const auto files = world.exportMaps();
+    const auto ddm = std::ranges::find_if(files, [](const auto& file) { return file.name == "oute3.ddm"; });
+    REQUIRE(ddm != files.end());
+    // None where it never is: indoors.
+    REQUIRE(world.enter("d01.blv", {}).ok());
+    CHECK(world.sky().empty());
+    CHECK_FALSE(world.fog().has_value());
+    // Back on another day of the month: a sky drawn of the rules', the fog
+    // as the map was left.
+    world.wait(mm6r::game::GameClock::kMinutesPerDay / 2);
+    REQUIRE(world.enter("oute3.odm", {}).ok());
+    const auto sky = world.sky();
+    CHECK(sky.starts_with("sky"));
+    CHECK(sky.size() == 5);
+    CHECK(world.fog().has_value());
+}
+
 TEST_CASE("World lets the party rain meteors that burst about where they fall, as the exe") {
     const auto& rules = mm6Ruleset();
     WanderingWorld w({1000, 0, 0}, 0);
