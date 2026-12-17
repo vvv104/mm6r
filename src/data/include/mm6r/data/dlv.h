@@ -172,6 +172,17 @@ void putMapLeftAt(std::span<std::byte> time, std::uint64_t ticks);
 // time (read from the exe); empty for a map not visited.
 [[nodiscard]] std::string mapSky(std::span<const std::byte> time);
 void putMapSky(std::span<std::byte> time, std::string_view sky);
+// The fog of an outdoor map, after its sky (found in the exe: 0x689c8c,
+// written at 0x47c3a6): u32 flags, bit 0 the fog on, then i32 where it
+// begins and i32 where it is whole.
+struct MapFog {
+    std::uint32_t flags = 0;
+    std::int32_t start = 0;
+    std::int32_t end = 0;
+    [[nodiscard]] bool on() const noexcept { return (flags & 1U) != 0; }
+};
+[[nodiscard]] MapFog mapFog(std::span<const std::byte> time);
+void putMapFog(std::span<std::byte> time, const MapFog& fog);
 
 // The vertices of `geometry` as the map starts: the doors that start open
 // (state 2 in `state`) moved by direction x move length from their offsets

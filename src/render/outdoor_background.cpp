@@ -36,6 +36,8 @@ struct OutdoorBackground::State {
     bgfx::UniformHandle seaPlane = BGFX_INVALID_HANDLE;
     bgfx::UniformHandle fog = BGFX_INVALID_HANDLE;
     bgfx::UniformHandle fogEdge = BGFX_INVALID_HANDLE;
+    bgfx::UniformHandle mist = BGFX_INVALID_HANDLE;
+    bgfx::UniformHandle mistRange = BGFX_INVALID_HANDLE;
     bgfx::VertexBufferHandle triangle = BGFX_INVALID_HANDLE;
     Texture sky;
     Texture water;
@@ -59,6 +61,8 @@ OutdoorBackground::create(std::span<const core::Image> sky, std::span<const core
     state->seaPlane = bgfx::createUniform("u_seaPlane", bgfx::UniformType::Vec4);
     state->fog = bgfx::createUniform("u_fog", bgfx::UniformType::Vec4);
     state->fogEdge = bgfx::createUniform("u_fogEdge", bgfx::UniformType::Vec4);
+    state->mist = bgfx::createUniform("u_mist", bgfx::UniformType::Vec4);
+    state->mistRange = bgfx::createUniform("u_mistRange", bgfx::UniformType::Vec4);
     state->sky = Texture(sky, Texture::Filter::Point, Texture::Wrap::Repeat);
     state->water = Texture(water, Texture::Filter::Point, Texture::Wrap::Repeat);
 
@@ -72,6 +76,8 @@ OutdoorBackground::create(std::span<const core::Image> sky, std::span<const core
 
 OutdoorBackground::~OutdoorBackground() {
     bgfx::destroy(m_state->triangle);
+    bgfx::destroy(m_state->mistRange);
+    bgfx::destroy(m_state->mist);
     bgfx::destroy(m_state->fogEdge);
     bgfx::destroy(m_state->fog);
     bgfx::destroy(m_state->seaPlane);
@@ -84,7 +90,8 @@ OutdoorBackground::~OutdoorBackground() {
 }
 
 void OutdoorBackground::draw(const Camera& camera, IVec2 viewport, double seconds, Vec2 cloudFlow,
-                             Vec2 waterFlow, float brightness, Vec4 fog, Vec2 fogEdge) const {
+                             Vec2 waterFlow, float brightness, Vec4 fog, Vec2 fogEdge, Vec4 mist,
+                             Vec2 mistRange) const {
     if (viewport.x <= 0 || viewport.y <= 0 || !m_state->sky.valid() || !m_state->water.valid()) {
         return;
     }
@@ -107,6 +114,10 @@ void OutdoorBackground::draw(const Camera& camera, IVec2 viewport, double second
     const std::array<float, 4> fogAt{fogEdge.x, fogEdge.y, assets::kFogSky, 0.0f};
     bgfx::setUniform(m_state->fog, fogColour.data());
     bgfx::setUniform(m_state->fogEdge, fogAt.data());
+    const std::array<float, 4> mistColour{mist.r, mist.g, mist.b, mist.a};
+    const std::array<float, 4> mistAt{mistRange.x, mistRange.y, 0.0f, 0.0f};
+    bgfx::setUniform(m_state->mist, mistColour.data());
+    bgfx::setUniform(m_state->mistRange, mistAt.data());
     bgfx::setTexture(0, m_state->skySampler, bgfx::TextureHandle{m_state->sky.handle()});
     bgfx::setTexture(1, m_state->waterSampler, bgfx::TextureHandle{m_state->water.handle()});
     bgfx::setVertexBuffer(0, m_state->triangle);

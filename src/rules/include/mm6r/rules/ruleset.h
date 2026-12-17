@@ -45,6 +45,7 @@
 #include "mm6r/rules/treasure_gold.h"
 #include "mm6r/rules/turns.h"
 #include "mm6r/rules/used_items.h"
+#include "mm6r/rules/weather.h"
 
 #include <cstdint>
 #include <filesystem>
@@ -85,6 +86,7 @@ struct Ruleset {
     TurnRules turns;
     SoundRules sounds;
     MusicRules music;
+    WeatherRules weather;
     CombatRules combat;
     MonsterBlowRules monsterBlows;
     CastingRules casting;

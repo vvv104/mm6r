@@ -937,6 +937,8 @@ void InGame::setRules(const rules::Ruleset& rules) {
     setDecorationContents(rules.decorationContents);
     m_saveRules = rules.saves;
     m_world.setFirstSky(m_saveRules.firstSky);
+    m_weatherRules = rules.weather;
+    m_world.setWeather(&m_weatherRules);
 }
 
 void InGame::drawSparks(IVec2 viewport) {
@@ -9500,6 +9502,18 @@ core::Result<void> InGame::update(float seconds) {
     m_options.reachSphere = reach > 0.0f && reach < kDrawnReach ? Vec4(m_camera.position, reach) : Vec4(0.0f);
     m_options.reachSeconds = static_cast<float>(std::fmod(
         std::chrono::duration<double>(std::chrono::steady_clock::now() - m_swayClock).count(), 1.0));
+    // The map's own fog, seen by day (read from the exe).
+    const auto fog = m_world.fog();
+    if (fog && rules::fogSeen(m_weatherRules, m_world.clock().hour())) {
+        const auto& colour = m_weatherRules.colour;
+        constexpr float kFull = 255.0f;
+        m_options.mist = Vec4(static_cast<float>(colour[0]) / kFull, static_cast<float>(colour[1]) / kFull,
+                              static_cast<float>(colour[2]) / kFull,
+                              rules::fogShare(m_weatherRules, *fog, static_cast<float>(fog->end)));
+        m_options.mistRange = Vec2(static_cast<float>(fog->start), static_cast<float>(fog->end));
+    } else {
+        m_options.mist = Vec4(0.0f);
+    }
     m_view->update(m_camera, m_aspect, m_world.clock().hour(), vertices, m_options);
     // What is on screen of an indoor map is seen for its map (the exe's).
     if (!m_view->facesOnScreen().empty()) {

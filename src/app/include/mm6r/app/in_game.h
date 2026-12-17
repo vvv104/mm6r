@@ -728,6 +728,7 @@ private:
     bool m_autosaves = false;
     bool m_dying = false; // the party dies: no autosave as it leaves the map
     rules::SaveRules m_saveRules;
+    rules::WeatherRules m_weatherRules;
     void closeLoad();
     bool handleLoad(const platform::Event& event);
     void stepLoad(float seconds);

@@ -468,6 +468,23 @@ void putMapLeftAt(std::span<std::byte> time, std::uint64_t ticks) {
     putAt(time, 0, ticks);
 }
 
+MapFog mapFog(std::span<const std::byte> time) {
+    constexpr std::size_t kFog = 0x14;
+    if (time.size() < kFog + 12) {
+        return {};
+    }
+    return {.flags = fieldAt<std::uint32_t>(time, kFog),
+            .start = fieldAt<std::int32_t>(time, kFog + 4),
+            .end = fieldAt<std::int32_t>(time, kFog + 8)};
+}
+
+void putMapFog(std::span<std::byte> time, const MapFog& fog) {
+    constexpr std::size_t kFog = 0x14;
+    putAt(time, kFog, fog.flags);
+    putAt(time, kFog + 4, fog.start);
+    putAt(time, kFog + 8, fog.end);
+}
+
 std::string mapSky(std::span<const std::byte> time) {
     std::string sky;
     for (const auto byte : time.subspan(kSky, kSkySize)) {

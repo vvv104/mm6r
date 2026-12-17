@@ -365,6 +365,8 @@ IndoorLighting MapView::lighting(float hour, const MapViewOptions& options) cons
                 .uniformDarkness = assets::outdoorDarkness(hour),
                 .fog = Vec4(assets::kFogColour * sky, m_fog ? 1.0f : 0.0f),
                 .fogEdge = m_fogEdge,
+                .mist = Vec4(Vec3(options.mist) * sky, options.mist.a),
+                .mistRange = options.mistRange,
                 .reach = options.lightReach,
                 .reachSphere = options.reachSphere,
                 .reachSeconds = options.reachSeconds};
@@ -381,7 +383,8 @@ void MapView::draw(const Camera& camera, IVec2 viewport, double seconds, float h
     if (m_background) {
         const float brightness = options.lighting ? assets::outdoorSkyBrightness(hour) : 1.0f;
         m_background->draw(camera, viewport, seconds, m_cloudFlow, m_waterFlow, brightness,
-                           Vec4(assets::kFogColour, m_fog ? 1.0f : 0.0f), m_fogEdge);
+                           Vec4(assets::kFogColour, m_fog ? 1.0f : 0.0f), m_fogEdge, options.mist,
+                           options.mistRange);
     }
     const IndoorLighting light = lighting(hour, options);
     m_scene->draw(camera, viewport,

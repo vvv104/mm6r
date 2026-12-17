@@ -22,11 +22,15 @@ public:
                                            static_cast<u16>(kMaxLights))),
           m_fog(bgfx::createUniform("u_fog", bgfx::UniformType::Vec4)),
           m_fogEdge(bgfx::createUniform("u_fogEdge", bgfx::UniformType::Vec4)),
+          m_mist(bgfx::createUniform("u_mist", bgfx::UniformType::Vec4)),
+          m_mistRange(bgfx::createUniform("u_mistRange", bgfx::UniformType::Vec4)),
           m_reach(bgfx::createUniform("u_reach", bgfx::UniformType::Vec4)),
           m_reachWave(bgfx::createUniform("u_reachWave", bgfx::UniformType::Vec4)) {}
     ~LightingUniforms() {
         bgfx::destroy(m_reachWave);
         bgfx::destroy(m_reach);
+        bgfx::destroy(m_mistRange);
+        bgfx::destroy(m_mist);
         bgfx::destroy(m_fogEdge);
         bgfx::destroy(m_fog);
         bgfx::destroy(m_brightness);
@@ -58,6 +62,10 @@ public:
         const std::array<float, 4> fogEdge{lighting.fogEdge.x, lighting.fogEdge.y, 0.0f, 0.0f};
         bgfx::setUniform(m_fog, fog.data());
         bgfx::setUniform(m_fogEdge, fogEdge.data());
+        const std::array<float, 4> mist{lighting.mist.r, lighting.mist.g, lighting.mist.b, lighting.mist.a};
+        const std::array<float, 4> mistRange{lighting.mistRange.x, lighting.mistRange.y, 0.0f, 0.0f};
+        bgfx::setUniform(m_mist, mist.data());
+        bgfx::setUniform(m_mistRange, mistRange.data());
         const std::array<float, 4> reach{lighting.reachSphere.x, lighting.reachSphere.y,
                                          lighting.reachSphere.z, lighting.reachSphere.w};
         bgfx::setUniform(m_reach, reach.data());
@@ -75,6 +83,8 @@ private:
     bgfx::UniformHandle m_brightness;
     bgfx::UniformHandle m_fog;
     bgfx::UniformHandle m_fogEdge;
+    bgfx::UniformHandle m_mist;
+    bgfx::UniformHandle m_mistRange;
     bgfx::UniformHandle m_reach;
     bgfx::UniformHandle m_reachWave;
 };

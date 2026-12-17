@@ -40,6 +40,7 @@ mm6r_add_module(rules
         turns.cpp
         sounds.cpp
         music.cpp
+        weather.cpp
         combat.cpp
         monster_blows.cpp
         monster_acts.cpp
