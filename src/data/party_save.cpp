@@ -669,4 +669,19 @@ Result<std::vector<std::byte>> writePartySave(const SavedParty& party, std::span
     return bytes;
 }
 
+std::optional<std::size_t> SavedParty::placeOfHouse(std::uint32_t house) noexcept {
+    if (house < kShops) {
+        return house;
+    }
+    if (house >= kShops + kGuildShift && house < kTradingHouses + kGuildShift) {
+        return house - kGuildShift;
+    }
+    return std::nullopt;
+}
+
+std::uint32_t SavedParty::houseOfPlace(std::size_t place) noexcept {
+    const auto at = static_cast<std::uint32_t>(place);
+    return place < kShops ? at : at + kGuildShift;
+}
+
 } // namespace mm6r::data

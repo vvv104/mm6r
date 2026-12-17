@@ -46,7 +46,7 @@ void World::importGoods(const SavedParty& saved) {
         if (saved.restockAt.at(i) <= 0) {
             continue;
         }
-        const auto house = static_cast<std::uint32_t>(i);
+        const auto house = SavedParty::houseOfPlace(i);
         m_restockAt[house] = static_cast<std::uint64_t>(saved.restockAt.at(i));
         if (i < SavedParty::kShops) {
             take(house, Stock::Usual, shelfOf(saved.usualGoods, i));
@@ -60,17 +60,18 @@ void World::importGoods(const SavedParty& saved) {
 
 void World::exportGoods(SavedParty& saved) const {
     for (const auto& [house, due] : m_restockAt) {
-        if (house < saved.restockAt.size()) {
-            saved.restockAt.at(house) = static_cast<std::int64_t>(due);
+        if (const auto place = SavedParty::placeOfHouse(house)) {
+            saved.restockAt.at(*place) = static_cast<std::int64_t>(due);
         }
     }
     for (const auto& [key, goods] : m_goods) {
         const auto& [house, stock] = key;
-        if (house >= SavedParty::kTradingHouses) {
+        const auto place = SavedParty::placeOfHouse(house);
+        if (!place) {
             continue;
         }
-        const bool usual = stock == Stock::Usual && house < SavedParty::kShops;
-        const auto shelf = shelfOf(usual ? saved.usualGoods : saved.specialGoods, house);
+        const bool usual = stock == Stock::Usual && *place < SavedParty::kShops;
+        const auto shelf = shelfOf(usual ? saved.usualGoods : saved.specialGoods, *place);
         for (std::size_t i = 0; i < shelf.size(); ++i) {
             const auto item = i < goods.size() ? goods[i] : rules::CharacterItem{};
             shelf[i] = rules::exportItem(item, shelf[i].number == item.number ? shelf[i] : data::SavedItem{});

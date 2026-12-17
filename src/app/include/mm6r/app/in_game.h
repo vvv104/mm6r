@@ -616,6 +616,9 @@ private:
     SpellBookLayout m_spellBook;          // ui/spell_book.json
     // The page of spells of the selected character's spellbook.
     [[nodiscard]] BookWindow::SpellPage spellPage() const;
+    // The card of the spell `number` (Spells.txt, 1 on), as the spellbook
+    // shows it to the selected character; none of no such spell.
+    [[nodiscard]] std::optional<SpellCard> spellCard(int number) const;
     // The hint of a decoration holding the content of event `event`
     // (app::contentHint).
     [[nodiscard]] std::string decorationHint(std::uint32_t event) const;

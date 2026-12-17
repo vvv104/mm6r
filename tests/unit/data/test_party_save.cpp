@@ -32,6 +32,21 @@ std::size_t character(std::size_t i) {
     return kFirst + (i * SavedCharacter::kSize);
 }
 
+TEST_CASE("SavedParty: a shop's goods at its number, a guild's 72 lower, as the exe") {
+    using mm6r::data::SavedParty;
+    CHECK(SavedParty::placeOfHouse(15) == 15u);
+    CHECK(SavedParty::placeOfHouse(46) == 46u);
+    CHECK_FALSE(SavedParty::placeOfHouse(47).has_value());
+    CHECK_FALSE(SavedParty::placeOfHouse(118).has_value());
+    CHECK(SavedParty::placeOfHouse(119) == 47u); // the first guild
+    CHECK(SavedParty::placeOfHouse(140) == 68u);
+    CHECK(SavedParty::placeOfHouse(144) == 72u);
+    CHECK_FALSE(SavedParty::placeOfHouse(145).has_value());
+    for (std::size_t place = 0; place < SavedParty::kTradingHouses; ++place) {
+        CHECK(SavedParty::placeOfHouse(SavedParty::houseOfPlace(place)) == place);
+    }
+}
+
 } // namespace
 
 TEST_CASE("parsePartySave reads the party and its characters") {
