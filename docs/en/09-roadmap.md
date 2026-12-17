@@ -128,8 +128,8 @@ Notation: `[ ]` — not done, `[x]` — done. Document references are in parenth
 - [x] The end of the game and what of the story the exe does itself: the Hive, house exits, Archibald, the stables' vote, the Seer's lost items, Nicolai's escape, prison (08, `story` of `rules/mm6.json`)
 - [x] The Arena (08)
 - [x] Save/load and autosave in the original's format, loaded by the original too (08, ADR-0015; the Load window of the original's saves done in M8 at the user's request; the Save window, the autosave and the writing done; saves of mm6r loaded and played on in the original, 2026-12-13)
-- [ ] Full import of original saves: time, map states, NPCs; corpus test on saves from the reference run (ADR-0010)
-- [ ] Sound, music, video clips (08)
+- [x] Full import of original saves: time, map states, NPCs; corpus test on saves from the reference run (ADR-0010; the corpus is the saves of the user's play of the original, `MM6R_SAVES_PATH`: each parsed, its map loaded, its party, shops, maps and picture brought in and written back unchanged; a save of ours stands the party where the original does, 1 above an indoor floor)
+- [x] Sound, music, video clips (08; the music from the game folder's `Music`, as the GrayFace patch has it)
 - [ ] Binaural sound for headphones (HRTF): a sound heard behind, above and below as it is (the user's request; a dependency or our own over an open HRTF set, its license checked first; 08)
 - [ ] Left from M8, small and mostly for the eye (coverage.md): the spell's picture over the portraits, the portrait animation of a monster's special attack, Armageddon's rocks, Meteor Shower and Starburst bouncing off monsters
 - [ ] Main menu, settings, key bindings

@@ -37,11 +37,18 @@ std::unique_ptr<Movie> Movie::open(const assets::AssetCatalog& catalog, std::str
 }
 
 Movie::Movie(assets::SmackerVideo video, audio::Mixer* mixer)
-    : m_video(std::move(video)), m_mixer(mixer), m_frame(m_video.frame(), render::Texture::Filter::Linear) {}
+    : m_video(std::move(video)), m_mixer(mixer), m_frame(m_video.frame(), render::Texture::Filter::Linear) {
+    // The music waits while the video shows (found in the exe: held at
+    // 0x4a65bc, let go on at 0x4a5d7f).
+    if (m_mixer != nullptr) {
+        m_mixer->pauseMusic(true);
+    }
+}
 
 Movie::~Movie() {
     if (m_mixer != nullptr) {
         m_mixer->stop(kVideoSound);
+        m_mixer->pauseMusic(false);
     }
 }
 

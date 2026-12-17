@@ -47,9 +47,10 @@ std::vector<std::string_view> partsOf(std::string_view text) {
 } // namespace
 
 std::unique_ptr<TitleScreens> TitleScreens::open(const assets::AssetCatalog& catalog, TitleLayout layout,
-                                                 bool intro, audio::Mixer* mixer, audio::Wave storySound) {
+                                                 bool intro, audio::Mixer* mixer, audio::Wave storySound,
+                                                 MusicPlayer* music) {
     return std::unique_ptr<TitleScreens>(
-        new TitleScreens(catalog, std::move(layout), intro, mixer, std::move(storySound)));
+        new TitleScreens(catalog, std::move(layout), intro, mixer, std::move(storySound), music));
 }
 
 TitleScreens::~TitleScreens() {
@@ -59,9 +60,9 @@ TitleScreens::~TitleScreens() {
 }
 
 TitleScreens::TitleScreens(const assets::AssetCatalog& catalog, TitleLayout layout, bool intro,
-                           audio::Mixer* mixer, audio::Wave storySound)
-    : m_catalog(&catalog), m_mixer(mixer), m_storySound(std::move(storySound)), m_layout(std::move(layout)),
-      m_flow(intro ? m_layout.intro.size() : 0) {
+                           audio::Mixer* mixer, audio::Wave storySound, MusicPlayer* music)
+    : m_catalog(&catalog), m_mixer(mixer), m_storySound(std::move(storySound)), m_music(music),
+      m_layout(std::move(layout)), m_flow(intro ? m_layout.intro.size() : 0) {
     m_title = pictureOf(catalog, m_layout.title);
     for (int f = 0; f < m_layout.hoverFrames; ++f) {
         auto& frame = m_hover.emplace_back();
@@ -112,6 +113,16 @@ void TitleScreens::followStage() {
                 m_mixer->stop(kStorySound);
                 if (stage == TitleFlow::Stage::Segue && m_storySound) {
                     (void)m_mixer->once(kStorySound, m_storySound);
+                }
+            }
+            // The title's music each time it is come to, the story's as the
+            // segue opens; on to the Load window and the party's making it
+            // goes on (found in the exe).
+            if (m_music != nullptr) {
+                if (stage == TitleFlow::Stage::Title) {
+                    m_music->title();
+                } else if (stage == TitleFlow::Stage::Segue) {
+                    m_music->story();
                 }
             }
         }

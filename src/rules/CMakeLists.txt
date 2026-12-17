@@ -39,6 +39,7 @@ mm6r_add_module(rules
         bounties.cpp
         turns.cpp
         sounds.cpp
+        music.cpp
         combat.cpp
         monster_blows.cpp
         monster_acts.cpp

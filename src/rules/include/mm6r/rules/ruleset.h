@@ -23,6 +23,7 @@
 #include "mm6r/rules/monster_card.h"
 #include "mm6r/rules/monster_record.h"
 #include "mm6r/rules/movement.h"
+#include "mm6r/rules/music.h"
 #include "mm6r/rules/new_game.h"
 #include "mm6r/rules/notes.h"
 #include "mm6r/rules/objects.h"
@@ -83,6 +84,7 @@ struct Ruleset {
     MonsterActRules monsterActs;
     TurnRules turns;
     SoundRules sounds;
+    MusicRules music;
     CombatRules combat;
     MonsterBlowRules monsterBlows;
     CastingRules casting;

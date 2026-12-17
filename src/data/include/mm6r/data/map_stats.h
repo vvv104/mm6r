@@ -14,7 +14,8 @@ namespace mm6r::data {
 // three header rows, column 0 its number, 1 its name as the game shows it,
 // 2 its file (OutE3.Odm, D01.Blv), 5 the days after which it is made anew
 // ("Refil Days"), 8 its treasure level ("Tres", 0-6), 9 the chance of an
-// encounter while resting, then its three monsters (read as the exe reads them).
+// encounter while resting, then its three monsters (read as the exe reads them),
+// and 25 the track of its music ("Redbook Track").
 class MapStats {
 public:
     // One of the three monsters of a map: 10 to 12 their shares of the
@@ -37,6 +38,7 @@ public:
         int treasureLevel = 0;
         int encounterPercent = 0;
         std::array<Monster, 3> monsters{};
+        int track = 0; // 0 for none
     };
 
     // Rows whose first cell is not a number (the headers) are skipped.

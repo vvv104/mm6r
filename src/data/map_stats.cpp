@@ -19,6 +19,7 @@ constexpr std::size_t kEncounterColumn = 9;
 constexpr std::size_t kSharesColumn = 10;
 constexpr std::size_t kMonstersColumn = 13;
 constexpr std::size_t kMonsterColumns = 4;
+constexpr std::size_t kTrackColumn = 25;
 
 char lowerAscii(char c) {
     return (c >= 'A' && c <= 'Z') ? static_cast<char>(c - 'A' + 'a') : c;
@@ -65,7 +66,8 @@ MapStats MapStats::parse(const TabTable& table) {
                 .lock = leadingNumber(table.cell(r, kLockColumn)),
                 .trapDice = leadingNumber(table.cell(r, kTrapColumn)),
                 .treasureLevel = leadingNumber(table.cell(r, kTreasureColumn)),
-                .encounterPercent = leadingNumber(table.cell(r, kEncounterColumn))};
+                .encounterPercent = leadingNumber(table.cell(r, kEncounterColumn)),
+                .track = leadingNumber(table.cell(r, kTrackColumn))};
         for (std::size_t i = 0; i < map.monsters.size(); ++i) {
             const std::size_t first = kMonstersColumn + (i * kMonsterColumns);
             const auto [least, most] = rangeOf(table.cell(r, first + 3));

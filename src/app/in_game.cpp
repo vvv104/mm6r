@@ -3661,6 +3661,15 @@ void InGame::silenceLoops() {
 }
 
 void InGame::playWorldSounds() {
+    // A map come to plays its track, chosen as the exe chooses it.
+    if (m_music != nullptr && !m_world.mapFile().empty() && m_musicLoads != m_world.mapLoads()) {
+        m_musicLoads = m_world.mapLoads();
+        const auto* stats = m_catalog->mapStats().find(m_world.mapFile());
+        m_music->map(stats != nullptr ? stats->track : 0, m_world.outdoor() != nullptr,
+                     static_cast<int>(m_world.clock().hour()), [this](std::size_t count) {
+                         return std::uniform_int_distribution<std::size_t>(0, count - 1)(m_musicRandom);
+                     });
+    }
     // The book opens and closes with its sounds (read from the exe); the
     // spell book, Town Portal's and Lloyd's Beacon's pages open without one.
     if (m_bookOpen != m_soundedBook) {

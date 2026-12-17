@@ -4,6 +4,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <filesystem>
 #include <memory>
 #include <optional>
 #include <vector>
@@ -70,6 +71,18 @@ public:
     void update(float seconds = 0.0f);
     // How many sounds are playing.
     [[nodiscard]] std::size_t playing() const noexcept;
+
+    // Music: one file at a time (a WAV, an MP3, a FLAC) read as it plays,
+    // flat, over and over, `from` seconds in the first time; another takes
+    // its place. False (and none) if it cannot be read.
+    bool music(const std::filesystem::path& file, double from = 0.0);
+    void stopMusic();
+    // Holds the music where it is, or lets it go on.
+    void pauseMusic(bool paused);
+    // The music's own volume (0 to 1), under the volume of everything.
+    void setMusicVolume(float volume);
+    // Where the music is, in seconds; nullopt with none.
+    [[nodiscard]] std::optional<double> musicTime() const;
 
 private:
     struct Engine;

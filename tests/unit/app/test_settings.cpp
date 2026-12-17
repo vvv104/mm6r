@@ -89,6 +89,7 @@ TEST_CASE("settings: as shipped, the window and every command's keys") {
     REQUIRE(read);
     CHECK_FALSE(read.value().display.fullscreen);
     CHECK(read.value().display.window == IVec2(1280, 720));
+    CHECK(read.value().musicVolume == 50);
     // The keys as shipped are the commands' own defaults.
     const mm6r::app::ControlKeys own;
     const auto& keys = read.value().keys;
@@ -104,12 +105,14 @@ TEST_CASE("settings: as shipped, the window and every command's keys") {
 
 TEST_CASE("settings: the player's file over the shipped, wrong ones refused") {
     const auto defaults = IniFile::parse(shipped());
-    const auto read = mm6r::app::readSettings(
-        IniFile::parse("[Settings]\nPlayMP3=1\n[mm6r]\nfullscreen=1\nWindowWidth=1600\nForward=Up\nJump=\n"),
-        defaults, "mm6.ini");
+    const auto read =
+        mm6r::app::readSettings(IniFile::parse("[Settings]\nPlayMP3=1\n[mm6r]\nfullscreen=1\nWindowWidth="
+                                               "1600\nForward=Up\nJump=\nmusicvolume=0\n"),
+                                defaults, "mm6.ini");
     REQUIRE(read);
     CHECK(read.value().display.fullscreen);
     CHECK(read.value().display.window == IVec2(1600, 720));
+    CHECK(read.value().musicVolume == 0);
     CHECK(same(read.value().keys.forward, Binding::ofKey(mm6r::platform::Key::Up)));
     CHECK(read.value().keys.jump.inputs.empty());
     CHECK(same(read.value().keys.back, mm6r::app::ControlKeys{}.back)); // left as shipped
@@ -118,6 +121,9 @@ TEST_CASE("settings: the player's file over the shipped, wrong ones refused") {
     };
     CHECK(refused("[mm6r]\nFullscreen=yes\n"));
     CHECK(refused("[mm6r]\nWindowWidth=0\n"));
+    CHECK(refused("[mm6r]\nMusicVolume=101\n"));
+    CHECK(refused("[mm6r]\nMusicVolume=-1\n"));
+    CHECK(refused("[mm6r]\nMusicVolume=half\n"));
     CHECK(refused("[mm6r]\nForward=Nope\n"));
     CHECK(refused("[mm6r]\nNoSuchCommand=A\n"));
     CHECK(refused("[mm6r]\nRest=Escape\n"));

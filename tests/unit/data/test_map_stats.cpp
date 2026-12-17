@@ -72,3 +72,21 @@ TEST_CASE("MapStats reads the encounters and the three monsters of a map") {
     CHECK(map->monsters[2].picture == "0");
     CHECK(stats.find("outa2.odm") == nullptr);
 }
+
+TEST_CASE("MapStats reads the music track of a map, 0 where it has none") {
+    std::string row = "1\tGreen Hills\tOutA1.Odm";
+    std::string bare = "2\tOld Cellar\tD07.Blv";
+    for (int column = 3; column < 25; ++column) {
+        row += "\t0";
+        bare += "\t0";
+    }
+    row += "\t7\tSomeone\r\n";
+    bare += "\t\tSomeone\r\n";
+    const auto table = TabTable::parse(row + bare, "MapStats.txt");
+    REQUIRE(table.ok());
+    const auto stats = MapStats::parse(table.value());
+    REQUIRE(stats.find("outa1.odm") != nullptr);
+    CHECK(stats.find("outa1.odm")->track == 7);
+    REQUIRE(stats.find("d07.blv") != nullptr);
+    CHECK(stats.find("d07.blv")->track == 0);
+}

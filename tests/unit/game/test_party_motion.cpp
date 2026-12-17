@@ -452,6 +452,23 @@ TEST_CASE("indoorSurroundings: a wall over a doorway lower than the party by les
     CHECK(around.pushOut(Vec3(0.0f, -20.0f, 40.0f)).y == doctest::Approx(-40.0f));
 }
 
+TEST_CASE("indoorSurroundings: the ground is the floor raised by the lift, as the exe stands the party") {
+    // Found in the exe at 0x463c8d-0x463ce4: indoors the party at or below a
+    // floor + 1 is put at the floor + 1.
+    mm6r::game::Collider collider;
+    const std::array<Vec3, 4> floor{Vec3{-500.0f, -500.0f, 128.0f},
+                                    {500.0f, -500.0f, 128.0f},
+                                    {500.0f, 500.0f, 128.0f},
+                                    {-500.0f, 500.0f, 128.0f}};
+    collider.addFace(floor, {0.0f, 0.0f, 1.0f});
+    auto rules = movement();
+    rules.indoorLift = 1.0f;
+    const auto around = mm6r::game::indoorSurroundings(collider, rules);
+    const auto ground = around.ground(Vec3(0.0f, 0.0f, 128.0f));
+    REQUIRE(ground.has_value());
+    CHECK(ground->height == doctest::Approx(129.0f));
+}
+
 TEST_CASE("stepParty is pushed out of walls") {
     PartyBody body;
     Surroundings walled = flat(0.0f);

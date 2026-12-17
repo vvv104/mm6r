@@ -5,6 +5,8 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <filesystem>
+#include <fstream>
 #include <memory>
 #include <vector>
 
@@ -62,6 +64,38 @@ TEST_CASE("Mixer plays a sound once, from the listener or a place, and lets it g
     CHECK(mixer->playing() == 2);
     mixer->update(0.1f);
     CHECK(mixer->playing() == 0);
+}
+
+TEST_CASE("Mixer plays music from a file over and over, from a time in, paused and stopped") {
+    const auto mixer = Mixer::open(true);
+    REQUIRE(mixer != nullptr);
+    const auto file = std::filesystem::temp_directory_path() / "mm6r-test-music.wav";
+    {
+        const auto wave = silence(22050); // a second
+        std::ofstream out(file, std::ios::binary);
+        out.write(reinterpret_cast<const char*>(wave->data()), static_cast<std::streamsize>(wave->size()));
+    }
+    CHECK_FALSE(mixer->musicTime().has_value());
+    REQUIRE(mixer->music(file, 0.5));
+    REQUIRE(mixer->musicTime().has_value());
+    CHECK(*mixer->musicTime() >= 0.49);
+    mixer->update(2.25f); // round twice and on: it goes on
+    REQUIRE(mixer->musicTime().has_value());
+    CHECK(*mixer->musicTime() < 1.0);
+    const double at = *mixer->musicTime();
+    mixer->pauseMusic(true);
+    mixer->update(0.25f);
+    CHECK(*mixer->musicTime() == doctest::Approx(at));
+    mixer->pauseMusic(false);
+    mixer->update(0.1f);
+    CHECK(*mixer->musicTime() > at);
+    mixer->setMusicVolume(0.5f);
+    CHECK(mixer->playing() == 0); // music is not a sound
+    mixer->stopMusic();
+    CHECK_FALSE(mixer->musicTime().has_value());
+    CHECK_FALSE(mixer->music(file.parent_path() / "mm6r-no-such-music.wav", 0.0));
+    CHECK_FALSE(mixer->musicTime().has_value());
+    std::filesystem::remove(file);
 }
 
 TEST_CASE("Mixer loops a sound by its key till it is stopped or another takes its place") {
