@@ -26,6 +26,10 @@ struct Movement {
     // top by more than this (the exe's: its body is two balls, a ceiling met
     // by the upper above its centre, height - 32 + 1, rides over it).
     float ceilingGive = 0.0f;
+    // Indoors the party stands this far above the floor (found in the exe at
+    // 0x463c8d-0x463ce4: at or below the floor + 1 it is put there); 0 when
+    // the file has none.
+    float indoorLift = 0.0f;
     // A triangle of terrain is steep when its corners differ by more than
     // this: the party slides along it, gravity pulling harder.
     float steepRise = 0.0f;

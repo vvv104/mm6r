@@ -30,6 +30,7 @@ mm6r_add_module(app
         ini_file.cpp
         places.cpp
         settings.cpp
+        music_player.cpp
         typed_text.cpp
     DEPS
         mm6r::core

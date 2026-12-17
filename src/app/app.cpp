@@ -3,6 +3,7 @@
 #include "mm6r/app/frame_meter.h"
 #include "mm6r/app/in_game.h"
 #include "mm6r/app/ini_file.h"
+#include "mm6r/app/music_player.h"
 #include "mm6r/app/places.h"
 #include "mm6r/app/screen.h"
 #include "mm6r/app/settings.h"
@@ -342,6 +343,25 @@ int run(int argc, char** argv) {
         }
         settings = std::move(own).value();
     }
+    // The music: the tracks of the game's Music folder (any letter case).
+    std::filesystem::path musicDir = *gameDir / "Music";
+    {
+        std::error_code noMusic;
+        for (const auto& entry : std::filesystem::directory_iterator(*gameDir, noMusic)) {
+            std::string name = entry.path().filename().string();
+            std::ranges::transform(name, name.begin(), [](char ch) {
+                return ch >= 'A' && ch <= 'Z' ? static_cast<char>(ch - 'A' + 'a') : ch;
+            });
+            if (name == "music") {
+                musicDir = entry.path();
+            }
+        }
+    }
+    constexpr float kPercent = 100.0f;
+    if (mixer != nullptr) {
+        mixer->setMusicVolume(static_cast<float>(settings.musicVolume) / kPercent);
+    }
+    MusicPlayer music(mixer.get(), musicDir, rules.music);
     const DisplaySettings display = settings.display;
     auto window = platform::Window::create({.title = "mm6r",
                                             .size = display.window,
@@ -380,6 +400,7 @@ int run(int argc, char** argv) {
             auto& game = *made.value();
             game.setControlKeys(settings.keys);
             game.setSounds(sounds ? &*sounds : nullptr, mixer.get(), rules.sounds);
+            game.setMusic(&music);
             game.setSaves(savesDir, /*autosaves=*/!options);
         }
         return made;
@@ -430,7 +451,8 @@ int run(int argc, char** argv) {
     }
     const auto storySound = title && sounds ? sounds->wave(title->storySound) : audio::Wave{};
     if (title) {
-        game.value()->openTitle(TitleScreens::open(catalog.value(), *title, true, mixer.get(), storySound));
+        game.value()->openTitle(
+            TitleScreens::open(catalog.value(), *title, true, mixer.get(), storySound, &music));
     }
 
     if (args.at) {
@@ -552,8 +574,8 @@ int run(int argc, char** argv) {
                 return fail(game.error());
             }
             if (title && toTitle) {
-                game.value()->openTitle(
-                    TitleScreens::open(catalog.value(), *title, /*intro=*/false, mixer.get(), storySound));
+                game.value()->openTitle(TitleScreens::open(catalog.value(), *title, /*intro=*/false,
+                                                           mixer.get(), storySound, &music));
             } else if (title) {
                 game.value()->setTitleLayout(*title);
             }

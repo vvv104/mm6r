@@ -12,6 +12,7 @@ add_executable(mm6r_tests
     unit/app/test_frame_meter.cpp
     unit/app/test_screen.cpp
     unit/app/test_settings.cpp
+    unit/app/test_music_player.cpp
     unit/ui/test_gem_model.cpp
     unit/ui/test_layout.cpp
     unit/ui/test_character_model.cpp
@@ -108,6 +109,7 @@ add_executable(mm6r_tests
     unit/game/test_outdoor_grid.cpp
     unit/rules/test_trade.cpp
     unit/rules/test_shop.cpp
+    unit/rules/test_music.cpp
     unit/rules/test_hirelings.cpp
     unit/rules/test_street.cpp
     unit/rules/test_portraits.cpp

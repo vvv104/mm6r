@@ -15,6 +15,7 @@
 #include "mm6r/app/minimap.h"
 #include "mm6r/app/monster_motion.h"
 #include "mm6r/app/movie.h"
+#include "mm6r/app/music_player.h"
 #include "mm6r/app/panel_glow.h"
 #include "mm6r/app/shop_view.h"
 #include "mm6r/app/spell_book.h"
@@ -194,6 +195,9 @@ public:
     // game is silent.
     // The keys of the commands, as the player chose them (settings.h, 08).
     void setControlKeys(const ControlKeys& keys) { m_controls = Controls(keys); }
+    // The music: each map as the party comes to it plays its track (found in
+    // the exe: at the end of every map's loading, 0x4557e5 and 0x453a38 on).
+    void setMusic(MusicPlayer* music) noexcept { m_music = music; }
     void setSounds(audio::SoundBank* bank, audio::Mixer* mixer, const rules::SoundRules& rules) noexcept {
         m_soundBank = bank;
         m_mixer = mixer;
@@ -588,18 +592,21 @@ private:
     std::uint32_t m_soundedStowed = 0;         // the items stowed as the sound last heard them
     bool m_soundedBook = false;                // whether the book was open as its sound last heard it
     float m_aspect = 16.0f / 9.0f;
-    IVec2 m_viewport{0};                  // the size of the last frame drawn
-    double m_mapSeconds = 0.0;            // since the current map was entered
-    std::string m_hint;                   // of what the middle of the view is on
-    std::string m_message;                // the last text an event showed
-    float m_messageSeconds = 0.0f;        // how long it stays shown
-    std::string m_promptTyped;            // the answer being typed to the world's prompt
-    std::string m_happened;               // in a house: what happened, over the faces
-    float m_happenedSeconds = 0.0f;       // how long it stays shown
-    std::size_t m_choice = 0;             // the topic picked in a house
-    std::optional<Choice> m_journey;      // picked, to take in the next update
-    rules::Journeys m_journeys;           // of stables and boats
-    std::uint32_t m_shownLoads = 0;       // World::mapLoads of the map shown
+    IVec2 m_viewport{0};             // the size of the last frame drawn
+    double m_mapSeconds = 0.0;       // since the current map was entered
+    std::string m_hint;              // of what the middle of the view is on
+    std::string m_message;           // the last text an event showed
+    float m_messageSeconds = 0.0f;   // how long it stays shown
+    std::string m_promptTyped;       // the answer being typed to the world's prompt
+    std::string m_happened;          // in a house: what happened, over the faces
+    float m_happenedSeconds = 0.0f;  // how long it stays shown
+    std::size_t m_choice = 0;        // the topic picked in a house
+    std::optional<Choice> m_journey; // picked, to take in the next update
+    rules::Journeys m_journeys;      // of stables and boats
+    std::uint32_t m_shownLoads = 0;  // World::mapLoads of the map shown
+    MusicPlayer* m_music = nullptr;
+    std::optional<std::uint32_t> m_musicLoads; // World::mapLoads of the map whose track was chosen
+    std::mt19937 m_musicRandom{std::random_device{}()};
     std::uint32_t m_shownGround = 0;      // World::groundChanges of the items drawn
     std::uint32_t m_shownMissiles = 0;    // World::missileChanges of the missiles drawn
     std::uint32_t m_shownMonsters = 0;    // World::monsterChanges of the monsters drawn

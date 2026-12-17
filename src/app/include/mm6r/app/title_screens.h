@@ -1,6 +1,7 @@
 #pragma once
 
 #include "mm6r/app/movie.h"
+#include "mm6r/app/music_player.h"
 #include "mm6r/app/title_flow.h"
 #include "mm6r/assets/asset_catalog.h"
 #include "mm6r/assets/font_atlas.h"
@@ -27,10 +28,12 @@ public:
     // The pictures, the font and the story of `layout`; with `intro` its
     // videos first, their sound through `mixer` if any. A picture missing
     // is left out, not an error. `storySound` is the segue's sound, played once as
-    // it opens and stopped as it is left (read from the exe).
+    // it opens and stopped as it is left (read from the exe). With `music`
+    // the title plays its track, the segue the story's (found in the exe at
+    // 0x4a6bc9, 0x45370d, 0x452fd3).
     static std::unique_ptr<TitleScreens> open(const assets::AssetCatalog& catalog, TitleLayout layout,
                                               bool intro, audio::Mixer* mixer = nullptr,
-                                              audio::Wave storySound = nullptr);
+                                              audio::Wave storySound = nullptr, MusicPlayer* music = nullptr);
     ~TitleScreens();
     TitleScreens(const TitleScreens&) = delete;
     TitleScreens& operator=(const TitleScreens&) = delete;
@@ -48,7 +51,7 @@ public:
 
 private:
     TitleScreens(const assets::AssetCatalog& catalog, TitleLayout layout, bool intro, audio::Mixer* mixer,
-                 audio::Wave storySound);
+                 audio::Wave storySound, MusicPlayer* music);
 
     // The video of the stage now, opened anew when the stage or the intro's
     // video changes; none if it cannot be played.
@@ -62,6 +65,7 @@ private:
     const assets::AssetCatalog* m_catalog;
     audio::Mixer* m_mixer;
     audio::Wave m_storySound;
+    MusicPlayer* m_music;
     TitleLayout m_layout;
     TitleFlow m_flow;
 

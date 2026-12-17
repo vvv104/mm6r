@@ -1,0 +1,115 @@
+#include "mm6r/app/music_player.h"
+
+#include <doctest/doctest.h>
+
+#include <cstddef>
+#include <cstdint>
+#include <filesystem>
+#include <fstream>
+#include <ostream>
+#include <string>
+#include <vector>
+
+using mm6r::app::musicFile;
+using mm6r::app::MusicPlayer;
+
+namespace {
+
+// A folder of its own under the temporary one, gone with it.
+struct Folder {
+    std::filesystem::path path;
+    explicit Folder(const std::string& name) : path(std::filesystem::temp_directory_path() / name) {
+        std::filesystem::remove_all(path);
+        std::filesystem::create_directories(path);
+    }
+    ~Folder() {
+        std::error_code error;
+        std::filesystem::remove_all(path, error);
+    }
+    Folder(const Folder&) = delete;
+    Folder& operator=(const Folder&) = delete;
+};
+
+void put(std::ofstream& out, std::uint32_t value, int bytes) {
+    for (int i = 0; i < bytes; ++i) {
+        out.put(static_cast<char>((value >> (8 * i)) & 0xFFU));
+    }
+}
+
+// A tenth of a second of silence as a WAV file.
+void writeWave(const std::filesystem::path& file) {
+    constexpr std::uint32_t kSamples = 2205;
+    std::ofstream out(file, std::ios::binary);
+    out.write("RIFF", 4);
+    put(out, 36 + (kSamples * 2), 4);
+    out.write("WAVEfmt ", 8);
+    put(out, 16, 4);
+    put(out, 1, 2);
+    put(out, 1, 2);
+    put(out, 22050, 4);
+    put(out, 22050 * 2, 4);
+    put(out, 2, 2);
+    put(out, 16, 2);
+    out.write("data", 4);
+    put(out, kSamples * 2, 4);
+    for (std::uint32_t i = 0; i < kSamples * 2; ++i) {
+        out.put('\0');
+    }
+}
+
+} // namespace
+
+TEST_CASE("musicFile finds a track's WAV, MP3 or FLAC by its number, any letter case") {
+    const Folder music("mm6r-test-music-files");
+    writeWave(music.path / "2.WAV");
+    writeWave(music.path / "12.mp3");
+    writeWave(music.path / "3.mp3");
+    writeWave(music.path / "3.wav");
+    writeWave(music.path / "4.txt");
+    CHECK(musicFile(music.path, 2) == music.path / "2.WAV");
+    CHECK(musicFile(music.path, 12) == music.path / "12.mp3");
+    CHECK(musicFile(music.path, 3) == music.path / "3.wav"); // a WAV first
+    CHECK_FALSE(musicFile(music.path, 4).has_value());
+    CHECK_FALSE(musicFile(music.path, 1).has_value());
+    CHECK_FALSE(musicFile(music.path, 0).has_value());
+    CHECK_FALSE(musicFile(music.path / "none", 2).has_value());
+}
+
+TEST_CASE("MusicPlayer plays the title's, the story's and a map's tracks, silent without their files") {
+    const Folder music("mm6r-test-music-player");
+    for (const int track : {2, 3, 4, 10, 13}) {
+        writeWave(music.path / (std::to_string(track) + ".wav"));
+    }
+    const auto mixer = mm6r::audio::Mixer::open(true);
+    REQUIRE(mixer != nullptr);
+    mm6r::rules::MusicRules rules;
+    rules.groups = {{2, 3}};
+    rules.nightTrack = 13;
+    rules.nightAfter = 20;
+    rules.titleTrack = 13;
+    rules.titleFrom = 0.05;
+    rules.storyTrack = 10;
+    MusicPlayer player(mixer.get(), music.path, rules);
+    player.title();
+    CHECK(player.track() == 13);
+    REQUIRE(mixer->musicTime().has_value());
+    CHECK(*mixer->musicTime() >= 0.049);
+    player.story();
+    CHECK(player.track() == 10);
+    const auto third = [](std::size_t count) { return std::size_t{2} % count; };
+    player.map(2, true, 12, third);
+    CHECK(player.track() == 4);
+    player.map(2, true, 22, third);
+    CHECK(player.track() == 13); // the night's
+    player.map(7, false, 12, third);
+    CHECK(player.track() == 0); // no file: silent
+    CHECK_FALSE(mixer->musicTime().has_value());
+    player.map(3, false, 12, third);
+    CHECK(player.track() == 3);
+    player.stop();
+    CHECK(player.track() == 0);
+    CHECK_FALSE(mixer->musicTime().has_value());
+    MusicPlayer silent(nullptr, music.path, rules);
+    silent.title();
+    CHECK(silent.track() == 0);
+}

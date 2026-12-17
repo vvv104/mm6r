@@ -65,6 +65,13 @@ Result<Movement> parseMovement(std::string_view json, std::string_view source) {
         }
         *target = field->get<bool>();
     }
+    if (const auto lift = movement->find("indoorLift"); lift != movement->end()) {
+        if (!lift->is_number() || lift->get<double>() < 0.0) {
+            return makeError("a number of 0 or more is required",
+                             std::format("{}: movement.indoorLift", source));
+        }
+        result.indoorLift = lift->get<float>();
+    }
     result.turnRate = turnRateDegrees * std::numbers::pi_v<float> / 180.0f;
     if (const auto units = movement->find("angleUnits"); units != movement->end()) {
         const auto step = movement->find("lookStep");

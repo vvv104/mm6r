@@ -1490,6 +1490,10 @@ private:
     std::int32_t m_stepsWait = 0; // ticks before the footsteps may sound again
     // The footsteps of a step of `seconds` that took the party from `from`.
     void stepFootsteps(const MotionInput& input, Vec3 from, float seconds);
+    // The party's feet lowered onto the floor under it when it is in the air
+    // no higher than the footsteps' `nearGround`: what it walks on is judged
+    // there, so that a hop down a slope sounds of the slope, not of wood.
+    [[nodiscard]] Vec3 feetOnFloor(const rules::Steps& steps) const noexcept;
     // What the party stands on: the face (indoors its index, outdoors
     // model << 16 | face) with its event and attributes; none on the terrain.
     struct Underfoot {

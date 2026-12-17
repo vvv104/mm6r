@@ -16,6 +16,7 @@ namespace {
 constexpr std::string_view kFullscreen = "Fullscreen";
 constexpr std::string_view kMaximized = "Maximized";
 constexpr std::string_view kWidth = "WindowWidth";
+constexpr std::string_view kMusicVolume = "MusicVolume";
 constexpr std::string_view kHeight = "WindowHeight";
 // The command "fullscreen" has its own name here, beside the setting
 // Fullscreen.
@@ -102,6 +103,13 @@ core::Result<Settings> readSettings(const IniFile& file, const IniFile& defaults
                 return core::makeError("a whole number from 1 is required", where);
             }
             (lower == lowered(kWidth) ? out.display.window.x : out.display.window.y) = *number;
+        } else if (lower == lowered(kMusicVolume)) {
+            constexpr int kWhole = 100;
+            const auto number = wholeNumber(value);
+            if (!number || *number < 0 || *number > kWhole) {
+                return core::makeError("a whole number from 0 to 100 is required", where);
+            }
+            out.musicVolume = *number;
         } else {
             commands[commandName(key)] = keysOf(value);
         }

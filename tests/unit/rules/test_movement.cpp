@@ -35,6 +35,25 @@ TEST_CASE("parseMovement reads the movement of a rules file") {
     CHECK(movement.value().reach == doctest::Approx(300.0f));
     CHECK(movement.value().lookStep == doctest::Approx(0.0f));     // none in the file
     CHECK(movement.value().flyRunFactor == doctest::Approx(0.0f)); // no flight
+    CHECK(movement.value().indoorLift == doctest::Approx(0.0f));   // none in the file
+}
+
+TEST_CASE("parseMovement reads how far above an indoor floor the party stands") {
+    const auto movement = parseMovement(R"({"movement": {
+        "speed": 700, "runFactor": 2, "backFactor": 1, "strafeFactor": 0.5, "turnRateDegrees": 90, "eyeHeight": 150,
+        "gravity": 1000, "jumpSpeed": 400, "radius": 30, "height": 180, "stepHeight": 20, "ceilingGive": 31,
+        "steepRise": 512, "reach": 300, "fallHeight": 512, "fallDamagePercent": 10, "steepestClimbDegrees": 60,
+        "runsAllWays": true, "followsSlopesDown": false, "indoorLift": 1}})",
+                                        "test.json");
+    REQUIRE(movement.ok());
+    CHECK(movement.value().indoorLift == doctest::Approx(1.0f));
+    CHECK_FALSE(parseMovement(R"({"movement": {
+        "speed": 700, "runFactor": 2, "backFactor": 1, "strafeFactor": 0.5, "turnRateDegrees": 90, "eyeHeight": 150,
+        "gravity": 1000, "jumpSpeed": 400, "radius": 30, "height": 180, "stepHeight": 20, "ceilingGive": 31,
+        "steepRise": 512, "reach": 300, "fallHeight": 512, "fallDamagePercent": 10, "steepestClimbDegrees": 60,
+        "runsAllWays": true, "followsSlopesDown": false, "indoorLift": -1}})",
+                              "test.json")
+                    .ok());
 }
 
 TEST_CASE("parseMovement reads the speed and the ceiling of flight, together") {

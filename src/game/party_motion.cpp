@@ -364,8 +364,10 @@ Surroundings outdoorSurroundings(const data::OdmMap& map, const data::TileTable&
 Surroundings indoorSurroundings(const Collider& collider, const rules::Movement& movement) {
     return {.ground = [&collider, &movement](Vec3 feet) -> std::optional<Ground> {
                 if (const auto floor = collider.floorUnder(feet, feet.z + movement.stepHeight)) {
-                    return Ground{
-                        .height = *floor, .steep = false, .water = false, .normal = Vec3(0.0f, 0.0f, 1.0f)};
+                    return Ground{.height = *floor + movement.indoorLift,
+                                  .steep = false,
+                                  .water = false,
+                                  .normal = Vec3(0.0f, 0.0f, 1.0f)};
                 }
                 return std::nullopt;
             },

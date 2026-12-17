@@ -139,6 +139,12 @@ std::unique_ptr<HouseScreen> HouseScreen::open(const assets::AssetCatalog& catal
             if (auto decoded = assets::SmackerVideo::open(bytes.value())) {
                 screen->m_video.emplace(std::move(decoded).value());
                 screen->m_frame = render::Texture(screen->m_video->frame(), render::Texture::Filter::Linear);
+                // The music waits while the video shows (found in the exe:
+                // held at 0x4a640b, let go on at 0x4a5d7f).
+                if (mixer != nullptr) {
+                    screen->m_mixer = mixer;
+                    mixer->pauseMusic(true);
+                }
             }
             if (mixer != nullptr) {
                 if (auto sound = assets::SmackerVideo::sound(bytes.value());
@@ -164,6 +170,9 @@ std::unique_ptr<HouseScreen> HouseScreen::open(const assets::AssetCatalog& catal
 HouseScreen::~HouseScreen() {
     if (m_mixer != nullptr) {
         m_mixer->stop(kVideoSound);
+        if (m_video) {
+            m_mixer->pauseMusic(false);
+        }
     }
 }
 

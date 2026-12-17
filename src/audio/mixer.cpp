@@ -49,8 +49,30 @@ struct Voice {
     }
 };
 
+// The music playing: a file decoded as it plays, and miniaudio's sound of it.
+struct Music {
+    ma_decoder decoder{};
+    ma_sound sound{};
+    bool decoderReady = false;
+    bool soundReady = false;
+
+    Music() = default;
+    Music(const Music&) = delete;
+    Music& operator=(const Music&) = delete;
+    ~Music() {
+        if (soundReady) {
+            ma_sound_uninit(&sound);
+        }
+        if (decoderReady) {
+            ma_decoder_uninit(&decoder);
+        }
+    }
+};
+
 struct Mixer::Engine {
     ma_engine engine{};
+    std::unique_ptr<Music> music; // before the engine goes
+    float musicVolume = 1.0f;
     bool withoutDevice = false;
     std::list<Voice> voices; // they do not move: miniaudio holds their addresses
     std::map<int, std::list<Voice>::iterator> loops;
@@ -99,6 +121,7 @@ struct Mixer::Engine {
     Engine(const Engine&) = delete;
     Engine& operator=(const Engine&) = delete;
     ~Engine() {
+        music.reset();
         loops.clear();
         voices.clear();
         ma_engine_uninit(&engine);
@@ -277,6 +300,69 @@ void Mixer::update(float seconds) {
 
 std::size_t Mixer::playing() const noexcept {
     return m_engine->voices.size();
+}
+
+bool Mixer::music(const std::filesystem::path& file, double from) {
+    stopMusic();
+    auto music = std::make_unique<Music>();
+    const ma_decoder_config decoding = ma_decoder_config_init(ma_format_f32, 0, 0);
+#ifdef _WIN32
+    const ma_result opened = ma_decoder_init_file_w(file.c_str(), &decoding, &music->decoder);
+#else
+    const ma_result opened = ma_decoder_init_file(file.c_str(), &decoding, &music->decoder);
+#endif
+    if (opened != MA_SUCCESS) {
+        return false;
+    }
+    music->decoderReady = true;
+    if (from > 0.0) {
+        ma_decoder_seek_to_pcm_frame(&music->decoder,
+                                     static_cast<ma_uint64>(from * music->decoder.outputSampleRate));
+    }
+    if (ma_sound_init_from_data_source(&m_engine->engine, &music->decoder, MA_SOUND_FLAG_NO_SPATIALIZATION,
+                                       nullptr, &music->sound) != MA_SUCCESS) {
+        return false;
+    }
+    music->soundReady = true;
+    ma_sound_set_looping(&music->sound, MA_TRUE);
+    ma_sound_set_volume(&music->sound, m_engine->musicVolume);
+    if (ma_sound_start(&music->sound) != MA_SUCCESS) {
+        return false;
+    }
+    m_engine->music = std::move(music);
+    return true;
+}
+
+void Mixer::stopMusic() {
+    m_engine->music.reset();
+}
+
+void Mixer::pauseMusic(bool paused) {
+    if (m_engine->music) {
+        if (paused) {
+            ma_sound_stop(&m_engine->music->sound);
+        } else {
+            ma_sound_start(&m_engine->music->sound);
+        }
+    }
+}
+
+void Mixer::setMusicVolume(float volume) {
+    m_engine->musicVolume = std::clamp(volume, 0.0f, 1.0f);
+    if (m_engine->music) {
+        ma_sound_set_volume(&m_engine->music->sound, m_engine->musicVolume);
+    }
+}
+
+std::optional<double> Mixer::musicTime() const {
+    if (!m_engine->music) {
+        return std::nullopt;
+    }
+    float seconds = 0.0f;
+    if (ma_sound_get_cursor_in_seconds(&m_engine->music->sound, &seconds) != MA_SUCCESS) {
+        return std::nullopt;
+    }
+    return seconds;
 }
 
 } // namespace mm6r::audio

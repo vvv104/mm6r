@@ -5136,6 +5136,14 @@ std::optional<World::SteppedOn> World::steppedOn() const {
                                       : std::nullopt;
 }
 
+Vec3 World::feetOnFloor(const rules::Steps& steps) const noexcept {
+    Vec3 feet = m_body.placement.position;
+    if (!m_body.onGround) {
+        feet.z -= std::min(m_body.aboveFloor, steps.nearGround);
+    }
+    return feet;
+}
+
 void World::stepFootsteps(const MotionInput& input, Vec3 from, float seconds) {
     if (!m_soundRules) {
         m_footsteps.reset();
@@ -5160,7 +5168,7 @@ void World::stepFootsteps(const MotionInput& input, Vec3 from, float seconds) {
         const auto under = underfoot();
         walk = under && (under->attributes & data::BlvFace::kFluid) != 0 ? steps.water : steps.wood;
     } else if (const auto* land = outdoor();
-               land != nullptr && onTerrain(land->geometry, m_body.placement.position)) {
+               land != nullptr && onTerrain(land->geometry, feetOnFloor(steps))) {
         const auto set = stepTileSet(land->geometry, tiles(), m_body.placement.position);
         if (!set) {
             walk = steps.dirt;

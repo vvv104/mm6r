@@ -29,6 +29,10 @@ What mm6r shares with the original
   to it, with a comment under each setting: the window and every key. Edit
   it with Notepad while the game is closed. MM6.exe does not read that
   section and mm6r does not change the others.
+- Music: the folder Music of the game, its tracks as files 2.wav to 16.wav
+  (or .mp3), the way the GrayFace patch has them; mm6r does not play a CD.
+  Without them the game has its sounds but no music. MusicVolume in [mm6r]
+  sets how loud it is.
 
 What mm6r writes of its own goes into the folder mm6r: the images it makes
 once on the first start (this takes a moment) and the notes below.
