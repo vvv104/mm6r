@@ -230,7 +230,10 @@ const SaveSlot* LoadWindow::selected() const noexcept {
 
 std::string LoadWindow::name() const {
     const auto* slot = selected();
-    return m_typed ? *m_typed : slot != nullptr ? slot->name : std::string();
+    if (m_typed) {
+        return *m_typed;
+    }
+    return slot != nullptr ? slot->name : std::string();
 }
 
 bool LoadWindow::named() {
@@ -251,7 +254,7 @@ bool LoadWindow::named() {
 LoadWindow::Action LoadWindow::typed(const platform::Event& event) {
     using Type = platform::Event::Type;
     if (event.type == Type::TextInput) {
-        m_typed = withTyped(std::move(*m_typed), event.text, kLongestName);
+        m_typed = withTyped(std::move(m_typed).value_or(std::string()), event.text, kLongestName);
     } else if (event.key == platform::Key::Escape) {
         m_typed.reset();
     } else if (event.key == platform::Key::Enter) {

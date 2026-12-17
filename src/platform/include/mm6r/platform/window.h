@@ -170,7 +170,7 @@ public:
     void startTextInput() const;
 
     // Whether the lamp of Caps Lock is lit.
-    [[nodiscard]] bool capsLock() const;
+    [[nodiscard]] static bool capsLock();
 
     // The mouse relative (free look): the cursor hidden and kept in the
     // window, MouseMoved giving only how far it moved; or back to normal.

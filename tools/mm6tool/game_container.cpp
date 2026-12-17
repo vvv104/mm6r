@@ -187,7 +187,7 @@ core::Result<GameContainer> GameContainer::open(const std::filesystem::path& pat
     return core::makeError("not an archive of the original game", path.string());
 }
 
-void GameContainer::add(std::string name, std::uint64_t storedSize, std::uint64_t size) {
+void GameContainer::add(const std::string& name, std::uint64_t storedSize, std::uint64_t size) {
     m_files.push_back({.name = fileName(name), .storedSize = storedSize, .size = size});
 }
 
@@ -257,7 +257,7 @@ void GameContainer::listLod(const data::LodArchive& lod) {
             name = std::format("{} ({}){}", stem, copy, extension);
         }
         m_contents.push_back(content);
-        add(std::move(name), entry.size, size);
+        add(name, entry.size, size);
     }
 }
 
@@ -304,6 +304,9 @@ core::Result<std::vector<std::byte>> GameContainer::readLod(const data::LodArchi
             return sprite.error();
         }
         const auto& picture = sprite.value();
+        if (!m_bitmaps) {
+            return core::makeError("a sprite's palette is in bitmaps.lod, not found beside it", entry.name);
+        }
         const auto palette = spritePalette(*m_bitmaps, picture.paletteId);
         if (!palette) {
             return palette.error();

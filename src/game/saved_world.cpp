@@ -100,11 +100,15 @@ void World::importPeople(std::span<const data::SavedPerson> people) {
         if ((person.flags & data::SavedPerson::kWithParty) == 0) {
             continue;
         }
-        const auto hired = std::ranges::find_if(
-            m_party.hirelings, [&npc](const auto& place) { return place && place->name == npc.name; });
-        if (hired != m_party.hirelings.end()) {
-            (*hired)->npc = npc.number;
-        } else {
+        bool found = false;
+        for (auto& place : m_party.hirelings) {
+            if (place && place->name == npc.name) {
+                place->npc = npc.number;
+                found = true;
+                break;
+            }
+        }
+        if (!found) {
             m_party.followers.push_back(npc.number);
         }
     }
@@ -270,7 +274,7 @@ void World::storeObjects(std::vector<data::DlvObject>& objects) const {
         object.sector = static_cast<std::int16_t>(thing.sector);
         object.item = thing.item.number;
         data::setObjectItem(object, rules::exportItem(thing.item, data::objectItem(object)));
-        objects.push_back(std::move(object));
+        objects.push_back(object);
     }
 }
 
@@ -313,8 +317,11 @@ void World::captureMap() {
 }
 
 void World::fillRecord(data::DlvMonster& monster) const {
-    const auto* kind =
-        m_spawn && m_spawn->kinds != nullptr ? m_spawn->kinds->byNumber(monster.kind) : nullptr;
+    if (!m_spawn) {
+        return;
+    }
+    const auto& spawn = *m_spawn;
+    const auto* kind = spawn.kinds != nullptr ? spawn.kinds->byNumber(monster.kind) : nullptr;
     if (kind == nullptr ||
         std::to_integer<std::uint8_t>(monster.raw[rules::kMonsterRecordFrom]) == monster.kind) {
         return;
@@ -324,10 +331,10 @@ void World::fillRecord(data::DlvMonster& monster) const {
     constexpr std::size_t kTether = 0x9E;
     constexpr std::int16_t kTetherReach = 0x100;
     const std::span<std::byte> record(monster.raw);
-    rules::writeKindRecord(m_spawn->records, m_actRules.missiles.spellWords, *kind, record);
+    rules::writeKindRecord(spawn.records, m_actRules.missiles.spellWords, *kind, record);
     putAt(record, kId, static_cast<std::uint16_t>(monster.kind));
     putAt(record, kTether, kTetherReach);
-    if (const auto* listed = m_spawn->list != nullptr ? m_spawn->list->byId(monster.kind) : nullptr) {
+    if (const auto* listed = spawn.list != nullptr ? spawn.list->byId(monster.kind) : nullptr) {
         putAt(record, kSpeed, listed->speed);
     }
 }

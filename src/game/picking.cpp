@@ -31,7 +31,12 @@ bool within(std::span<const Vec3> points, Vec3 normal, Vec3 point) {
     // outline with a line from the point, seen along the normal's longest
     // part, an edge gone there and back counts for nothing.
     const Vec3 size = glm::abs(normal);
-    const int flat = size.x >= size.y && size.x >= size.z ? 0 : (size.y >= size.z ? 1 : 2);
+    int flat = 2;
+    if (size.x >= size.y && size.x >= size.z) {
+        flat = 0;
+    } else if (size.y >= size.z) {
+        flat = 1;
+    }
     const int u = (flat + 1) % 3;
     const int v = (flat + 2) % 3;
     bool inside = false;

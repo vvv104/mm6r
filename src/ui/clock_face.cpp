@@ -362,7 +362,8 @@ core::Image steeled(const core::Image& picture) {
     constexpr float kBlue = 1.14f;
     core::Image out = picture;
     for (auto& pixel : out.pixels()) {
-        const float light = (0.299f * pixel.r) + (0.587f * pixel.g) + (0.114f * pixel.b);
+        const float light = (0.299f * static_cast<float>(pixel.r)) + (0.587f * static_cast<float>(pixel.g)) +
+                            (0.114f * static_cast<float>(pixel.b));
         const auto channel = [light](float share) {
             return static_cast<std::uint8_t>(std::clamp(std::lround(light * share), 0L, 255L));
         };

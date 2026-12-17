@@ -57,7 +57,7 @@ private:
         : m_archive(std::move(archive)), m_pictures(pictures) {}
 
     void listLod(const data::LodArchive& lod);
-    void add(std::string name, std::uint64_t storedSize, std::uint64_t size);
+    void add(const std::string& name, std::uint64_t storedSize, std::uint64_t size);
     [[nodiscard]] core::Result<std::vector<std::byte>> readLod(const data::LodArchive& lod,
                                                                std::size_t index) const;
 

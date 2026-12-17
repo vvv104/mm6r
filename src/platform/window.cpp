@@ -447,7 +447,7 @@ IVec2 Window::size() const {
     return {width, height};
 }
 
-bool Window::capsLock() const {
+bool Window::capsLock() {
     return (SDL_GetModState() & SDL_KMOD_CAPS) != 0;
 }
 

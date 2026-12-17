@@ -464,9 +464,16 @@ public:
         // Sparks over the face of each character changed, each with the
         // quest's sound (found in the exe, rules::PortraitRules::Spark).
         if (const auto spark = world.m_eventSparks.find(variable); spark != world.m_eventSparks.end()) {
-            const auto& group = how == Change::Set   ? spark->second.set
-                                : how == Change::Add ? spark->second.add
-                                                     : spark->second.subtract;
+            const auto& group = [&how, &spark]() -> const std::string& {
+                switch (how) {
+                case Change::Set:
+                    return spark->second.set;
+                case Change::Add:
+                    return spark->second.add;
+                default:
+                    return spark->second.subtract;
+                }
+            }();
             if (!group.empty()) {
                 for (const auto* character : targets()) {
                     world.m_sparks.emplace_back(
@@ -1336,9 +1343,10 @@ void World::placeMonsters(bool fresh) {
     for (std::size_t i = 0; i < here->size(); ++i) {
         auto& monster = (*here)[i];
         // Those the story killed stay dead on a map made anew (read from the exe).
-        if (const bool queen = monster.kind == m_story.queen.kind && hasQuestBit(m_story.queen.quest);
-            queen ||
-            (monster.kind == m_story.reactor.death.kind && hasQuestBit(m_story.reactor.death.quest))) {
+        if (const bool queen =
+                std::cmp_equal(monster.kind, m_story.queen.kind) && hasQuestBit(m_story.queen.quest);
+            queen || (std::cmp_equal(monster.kind, m_story.reactor.death.kind) &&
+                      hasQuestBit(m_story.reactor.death.quest))) {
             monster.hitPoints = monster.kind != 0 ? std::int16_t{0} : monster.hitPoints;
         }
         // One that saw the party, or was seen, before stays woken (read
@@ -3596,7 +3604,10 @@ void World::spawnItems() {
             continue;
         }
         const auto item = made(point.index);
-        const auto* known = item ? m_maps->items().find(item->number) : nullptr;
+        if (!item) {
+            continue;
+        }
+        const auto* known = m_maps->items().find(item->number);
         if (known == nullptr || m_maps->objects().byId(known->sprite) == nullptr) {
             continue;
         }
@@ -4861,6 +4872,7 @@ World::Pointed World::pointed(Vec3 eye, Vec3 direction, float reach) const {
     Pointed out{.hint = std::nullopt,
                 .distance = target.distance,
                 .house = std::nullopt,
+                .map = {},
                 .monster = target.monster.has_value(),
                 .content = std::nullopt,
                 .event = std::nullopt,
@@ -6225,7 +6237,7 @@ std::string World::houseExit() const {
 
 void World::askHouseExit() {
     const auto map = houseExit();
-    if (map.empty()) {
+    if (map.empty() || !m_house) {
         return;
     }
     const auto* here = m_maps->houses().find(*m_house);
@@ -6260,7 +6272,7 @@ bool World::asksVote() const {
 }
 
 void World::agreeVote() {
-    if (!asksVote()) {
+    if (!asksVote() || !m_house) {
         return;
     }
     const auto& vote = m_story.vote;
@@ -6353,6 +6365,7 @@ World::ArenaTalk World::askArena() {
     if (!m_arenaFight) {
         return {.answer = ArenaAnswer::Welcome, .gold = 0};
     }
+    const auto gold = m_arenaFight->gold;
     if (m_arenaFight->won) {
         return {.answer = ArenaAnswer::Done, .gold = 0};
     }
@@ -6368,7 +6381,7 @@ World::ArenaTalk World::askArena() {
         ++wins;
     }
     awardEveryone(static_cast<std::int32_t>(m_arenaRules.levels.at(m_arenaFight->level).award));
-    return {.answer = ArenaAnswer::Won, .gold = m_arenaFight->gold};
+    return {.answer = ArenaAnswer::Won, .gold = gold};
 }
 
 bool World::startArena(std::size_t level, int partyLevel) {
@@ -6386,10 +6399,11 @@ bool World::startArena(std::size_t level, int partyLevel) {
     }
     const auto kinds = rules::arenaMonsters(m_arenaRules, fight, partyLevel, levels,
                                             [this](std::size_t count) { return roll(count); });
-    const auto entries = m_spawn->list->entries();
+    const auto& spawn = *m_spawn;
+    const auto entries = spawn.list->entries();
     standAt(m_arenaRules.party);
     for (std::size_t i = 0; i < kinds.size(); ++i) {
-        const auto* kind = m_spawn->kinds->byNumber(kinds[i]);
+        const auto* kind = spawn.kinds->byNumber(kinds[i]);
         const auto entry = static_cast<std::size_t>(kinds[i]) - 1;
         if (kind == nullptr || entry >= entries.size()) {
             continue;
@@ -6397,7 +6411,7 @@ bool World::startArena(std::size_t level, int partyLevel) {
         const auto& place = m_arenaRules.places.at(i);
         const Vec3 at(static_cast<float>(place[0]), static_cast<float>(place[1]),
                       static_cast<float>(m_arenaRules.floor));
-        const auto sector = m_spawn->sectorOf ? m_spawn->sectorOf(at) : std::nullopt;
+        const auto sector = spawn.sectorOf ? spawn.sectorOf(at) : std::nullopt;
         auto monster = monsterOf(*kind, entries[entry], at, static_cast<std::int16_t>(sector.value_or(0)));
         // Hostile whatever its kind, with no treasure (read from the exe).
         monster.hostility = m_actRules.hostile;

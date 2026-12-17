@@ -80,6 +80,10 @@ if [ "$tidy" != none ]; then
             src_git ls-files --others --exclude-standard 'src/*.cpp' 'apps/*.cpp' 'tools/*.cpp') |
             sort -u | while read -r f; do [ -f "$f" ] && echo "$f"; done)
     fi
+    # Only those built here: the Total Commander plugin is Windows' alone.
+    files=$(echo "$files" | while read -r f; do
+        [ -n "$f" ] && grep -qF "/$f\"" build/ci/compile_commands.json && echo "$f"
+    done || true)
     if [ -n "$files" ]; then
         echo "$files" | xargs -P "$(nproc)" -n 4 clang-tidy -p build/ci --quiet
     fi

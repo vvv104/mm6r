@@ -192,10 +192,12 @@ Result<PortraitRules> parsePortraitRules(std::string_view json, std::string_view
                 if (!ok) {
                     break;
                 }
-                const auto number =
-                    std::ranges::find_if(numbers, [&key](const auto& n) { return n.first == key; });
-                if (number != numbers.end()) {
-                    *number->second = value.get<int>();
+                int* number = nullptr;
+                for (const auto& [name, field] : numbers) {
+                    number = name == key ? field : number;
+                }
+                if (number != nullptr) {
+                    *number = value.get<int>();
                 } else {
                     out.reactions[key] = value.get<int>();
                 }

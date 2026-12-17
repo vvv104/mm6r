@@ -542,7 +542,7 @@ TrainingSpan trainingSpan(std::int64_t minutes) noexcept {
 }
 
 std::int64_t trainingDays(std::int64_t minutes) noexcept {
-    constexpr std::int64_t kMinutesPerDay = 24 * 60;
+    constexpr std::int64_t kMinutesPerDay = std::int64_t{24} * 60;
     return (std::max<std::int64_t>(minutes, 0) + kMinutesPerDay - 1) / kMinutesPerDay;
 }
 

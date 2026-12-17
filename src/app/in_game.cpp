@@ -1599,10 +1599,12 @@ void InGame::appraiseAll(bool repair) {
                 break;
             }
         }
-        const auto* reaction = done > 0 ? (repair     ? "repaired"
-                                           : valuable ? "identifiedValuable"
-                                                      : "identifiedCheap")
-                                        : (repair ? "repairFailed" : "identifyFailed");
+        const char* reaction = repair ? "repairFailed" : "identifyFailed";
+        if (done > 0 && repair) {
+            reaction = "repaired";
+        } else if (done > 0) {
+            reaction = valuable ? "identifiedValuable" : "identifiedCheap";
+        }
         react(speaker, rules::reactionNamed(m_portraits, reaction));
     }
 }
@@ -3332,7 +3334,8 @@ void InGame::stepSaves() {
     if (m_beaconShot) {
         constexpr u32 kShotWidth = 92;
         constexpr u32 kShotHeight = 68;
-        const auto shot = *std::exchange(m_beaconShot, std::nullopt);
+        const auto shot = *m_beaconShot;
+        m_beaconShot.reset();
         auto& characters = m_world.roster().characters;
         if (shot.character < characters.size()) {
             auto& set = characters[shot.character].beacons.at(shot.slot);
@@ -6454,6 +6457,9 @@ void InGame::learnMastery() {
         return;
     }
     const auto topic = rules::teacherTopic(m_trade, m_teaching->event);
+    if (!topic) {
+        return;
+    }
     auto& party = m_world.roster();
     auto& character = party.characters[m_world.selected()];
     auto& skill = character.skills[static_cast<std::size_t>(m_characterRules.skillIndex(topic->skill))];
@@ -7057,8 +7063,8 @@ void InGame::stepWorldReactions() {
     const auto* house = m_world.house();
     const std::uint32_t number = house != nullptr ? house->number : 0;
     if (number != 0 && number != m_houseReacted && !asked &&
-        number >= static_cast<std::uint32_t>(std::max(0, m_portraits.houseFirst)) &&
-        number <= static_cast<std::uint32_t>(std::max(0, m_portraits.houseLast))) {
+        std::cmp_greater_equal(number, m_portraits.houseFirst) &&
+        std::cmp_less_equal(number, m_portraits.houseLast)) {
         reactSelected(rules::reactionNamed(m_portraits, "enterHouse"));
     }
     m_houseReacted = number;
@@ -9237,9 +9243,11 @@ core::Result<void> InGame::update(float seconds) {
         m_houseScreen.reset(); // its sound stopped before the next one's begins
         m_appraiseVoice = true;
         // A house's video and a film each with its sound.
-        m_houseScreen = HouseScreen::open(
-            *m_catalog, filmName.empty() ? (picture != nullptr ? picture->video : std::string()) : filmName,
-            portraits, m_mixer);
+        std::string video = filmName;
+        if (video.empty() && picture != nullptr) {
+            video = picture->video;
+        }
+        m_houseScreen = HouseScreen::open(*m_catalog, video, portraits, m_mixer);
         m_screenFilm = filmName;
         m_filmRounds.reset();
         m_screenExitAsked = m_world.houseExitAsked();
