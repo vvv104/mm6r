@@ -5912,6 +5912,37 @@ std::optional<rules::Fog> World::fog() const {
     return fog.on() ? std::optional(rules::Fog{.start = fog.start, .end = fog.end}) : std::nullopt;
 }
 
+rules::WeatherNow World::weatherNow() const {
+    const auto* land = outdoor();
+    if (land == nullptr || m_weather == nullptr) {
+        return {};
+    }
+    if (m_snows) {
+        return {.cover = 1.0f, .cloudSize = 1.0f, .rain = 0.0f, .snow = true};
+    }
+    // The ground round the party, a cell apart.
+    std::vector<float> shares(m_weather->climates.size(), 0.0f);
+    const auto cell = static_cast<float>(data::kOdmCellSize);
+    const int cells = static_cast<int>(m_weather->climateReach / cell);
+    const Vec3 at = m_body.placement.position;
+    for (int dy = -cells; dy <= cells; ++dy) {
+        for (int dx = -cells; dx <= cells; ++dx) {
+            if ((dx * dx) + (dy * dy) > cells * cells) {
+                continue;
+            }
+            const Vec3 point = at + Vec3(static_cast<float>(dx) * cell, static_cast<float>(dy) * cell, 0.0f);
+            if (const auto set = tileSetUnder(land->geometry, tiles(), point)) {
+                if (const auto climate = rules::climateOf(*m_weather, *set)) {
+                    shares[*climate] += 1.0f;
+                }
+            }
+        }
+    }
+    constexpr double kTicksPerHour = static_cast<double>(GameClock::kTicksPerMinute) * 60.0;
+    return rules::weatherAt(*m_weather, shares, m_weatherSeed, m_file,
+                            static_cast<double>(m_clock.ticks()) / kTicksPerHour);
+}
+
 void World::rollFog() {
     auto* land = std::get_if<data::OutdoorMapFiles>(&m_map);
     if (land == nullptr || m_weather == nullptr) {

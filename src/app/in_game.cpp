@@ -482,6 +482,7 @@ core::Result<std::unique_ptr<InGame>> InGame::start(const assets::AssetCatalog& 
     const auto& creation = rules.creation;
     std::unique_ptr<InGame> game(new InGame(catalog, maps, rules.movement, travel, rules.clock));
     game->m_world.seed(seed);
+    game->m_world.setWeatherSeed(seed);
     game->m_journeys = rules.journeys;
     game->m_characterRules = rules.characters;
     game->m_trade = rules.trade;

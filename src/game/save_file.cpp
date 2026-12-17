@@ -72,6 +72,7 @@ void bringSeen(World& world, const std::string& name, std::span<const std::byte>
 // (ADR-0015): it does not look at it and keeps it as it saves the game on.
 constexpr std::string_view kVisitedKey = "visitedHouses";
 constexpr std::string_view kAttackSpellsKey = "attackSpells"; // by character
+constexpr std::string_view kWeatherSeedKey = "weatherSeed";
 
 // None when there is nothing to keep.
 std::optional<std::vector<std::byte>> writeOwn(const World& world) {
@@ -79,12 +80,14 @@ std::optional<std::vector<std::byte>> writeOwn(const World& world) {
     for (const auto& character : world.roster().characters) {
         spells.push_back(character.attackSpell);
     }
-    if (world.visitedHouses().empty() && std::ranges::all_of(spells, [](int spell) { return spell == 0; })) {
+    if (world.visitedHouses().empty() && std::ranges::all_of(spells, [](int spell) { return spell == 0; }) &&
+        world.weatherSeed() == 0) {
         return std::nullopt;
     }
     nlohmann::json own;
     own[kVisitedKey] = world.visitedHouses();
     own[kAttackSpellsKey] = spells;
+    own[kWeatherSeedKey] = world.weatherSeed();
     const auto text = own.dump();
     const auto bytes = std::as_bytes(std::span(text));
     return std::vector<std::byte>(bytes.begin(), bytes.end());
@@ -108,6 +111,9 @@ void readOwn(std::span<const std::byte> bytes, World& world) {
         }
         return out;
     };
+    if (const auto seed = own.find(kWeatherSeedKey); seed != own.end() && seed->is_number_unsigned()) {
+        world.setWeatherSeed(seed->get<std::uint64_t>());
+    }
     const auto houses = numbers(kVisitedKey);
     world.setVisitedHouses({houses.begin(), houses.end()});
     const auto spells = numbers(kAttackSpellsKey);

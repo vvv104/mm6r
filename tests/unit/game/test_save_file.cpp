@@ -176,6 +176,7 @@ TEST_CASE("data: a game begun here is written with all that a save of the origin
     world.roster().characters[1].spells.assign(99, 0);
     world.roster().characters[1].spells[1] = 1;
     world.roster().characters[1].attackSpell = 2;
+    world.setWeatherSeed(0x123456789ULL);
     const mm6r::core::Image picture(150, 112);
     auto files = mm6r::game::saveFiles(world, maps, rules.characters, "First");
     REQUIRE(files.ok());
@@ -226,6 +227,7 @@ TEST_CASE("data: a game begun here is written with all that a save of the origin
     CHECK(again.visitedHouses() == std::set<std::uint32_t>{3, 92});
     CHECK(again.roster().characters[1].attackSpell == 2);
     CHECK(again.roster().characters[0].attackSpell == 0);
+    CHECK(again.weatherSeed() == 0x123456789ULL);
     CHECK_FALSE(again.flying());
 
     // One saved in the air is there again.

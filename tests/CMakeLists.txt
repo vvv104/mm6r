@@ -111,6 +111,7 @@ add_executable(mm6r_tests
     unit/rules/test_shop.cpp
     unit/rules/test_music.cpp
     unit/rules/test_weather.cpp
+    unit/rules/test_sky.cpp
     unit/rules/test_hirelings.cpp
     unit/rules/test_street.cpp
     unit/rules/test_portraits.cpp

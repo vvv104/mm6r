@@ -80,3 +80,75 @@ TEST_CASE("weather: the fog covers by its distance to the deepest level, seen on
     CHECK(rules.rollHour == 3);
     CHECK_FALSE(mm6r::rules::parseWeatherRules(R"({"weather": {}})", "bad.json").ok());
 }
+
+TEST_CASE("weather: our own weather goes smoothly, keeps for a while, and differs by map and climate") {
+    const auto rules = mm6Weather();
+    const auto temperate = mm6r::rules::climateOf(rules, 0).value();
+    const auto desert = mm6r::rules::climateOf(rules, 2).value();
+    const auto snow = mm6r::rules::climateOf(rules, 1).value();
+    CHECK_FALSE(mm6r::rules::climateOf(rules, 5).has_value()); // the water
+    std::vector<float> shares(rules.climates.size(), 0.0f);
+    shares[temperate] = 1.0f;
+    // The same for the same arguments.
+    const auto a = weatherAt(rules, shares, 7, "oute3.odm", 100.25);
+    const auto b = weatherAt(rules, shares, 7, "OUTE3.ODM", 100.25);
+    CHECK(a.cover == doctest::Approx(b.cover));
+    // Smooth: an hour's change is small; over many days every sky state is seen
+    // in about its share, and the weather often stays from one change to the next.
+    std::vector<int> seen(rules.skyStates.size(), 0);
+    int stayed = 0;
+    int rained = 0;
+    constexpr int kChanges = 3000;
+    for (int i = 0; i < kChanges; ++i) {
+        const double hours = i * rules.changeHours;
+        const auto now = weatherAt(rules, shares, 7, "oute3.odm", hours);
+        const auto later = weatherAt(rules, shares, 7, "oute3.odm", hours + 0.25);
+        CHECK(std::abs(later.cover - now.cover) < 0.05f);
+        for (std::size_t s = 0; s < rules.skyStates.size(); ++s) {
+            if (std::abs(rules.skyStates[s].cover - now.cover) < 0.01f) {
+                ++seen[s];
+            }
+        }
+        const auto next = weatherAt(rules, shares, 7, "oute3.odm", hours + rules.changeHours);
+        stayed += std::abs(next.cover - now.cover) < 0.01f ? 1 : 0;
+        rained += now.rain > 0.5f ? 1 : 0;
+    }
+    for (std::size_t s = 0; s < seen.size(); ++s) {
+        CHECK(std::abs((seen[s] * 100.0 / kChanges) - rules.climates[temperate].chances[s]) < 4.0);
+    }
+    CHECK(stayed > kChanges * 0.7);
+    CHECK(std::abs((rained * 100.0 / kChanges) - (rules.climates[temperate].chances.back() * 0.5)) < 3.0);
+    // Another map, another weather.
+    int differs = 0;
+    for (int i = 0; i < 100; ++i) {
+        differs += std::abs(weatherAt(rules, shares, 7, "oute3.odm", i * 24.0).cover -
+                            weatherAt(rules, shares, 7, "outd3.odm", i * 24.0).cover) > 0.01f
+                       ? 1
+                       : 0;
+    }
+    CHECK(differs > 30);
+    // The desert never rains and is mostly clear; the snow never rains and is
+    // mostly overcast; half of each, between.
+    std::vector<float> sand(rules.climates.size(), 0.0f);
+    sand[desert] = 1.0f;
+    std::vector<float> snowy(rules.climates.size(), 0.0f);
+    snowy[snow] = 1.0f;
+    std::vector<float> half(rules.climates.size(), 0.0f);
+    half[desert] = 0.5f;
+    half[snow] = 0.5f;
+    float sandCover = 0.0f;
+    float snowCover = 0.0f;
+    for (int i = 0; i < 500; ++i) {
+        const double hours = i * 13.0;
+        const auto dry = weatherAt(rules, sand, 7, "outb3.odm", hours);
+        const auto cold = weatherAt(rules, snowy, 7, "outb3.odm", hours);
+        const auto between = weatherAt(rules, half, 7, "outb3.odm", hours);
+        CHECK(dry.rain == 0.0f);
+        CHECK(cold.rain == 0.0f);
+        CHECK(between.cover == doctest::Approx((dry.cover + cold.cover) / 2.0f));
+        sandCover += dry.cover;
+        snowCover += cold.cover;
+    }
+    CHECK(sandCover / 500.0f < 0.2f);
+    CHECK(snowCover / 500.0f > 0.6f);
+}

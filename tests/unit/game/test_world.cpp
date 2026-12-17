@@ -5647,6 +5647,18 @@ TEST_CASE("World gives an outdoor map its sky and rolls its fog each day at the 
     CHECK(sky.starts_with("sky"));
     CHECK(sky.size() == 5);
     CHECK(world.fog().has_value());
+    // Our own weather: by the climate of the ground (the test's map is all
+    // of tile set 0), the same for the same seed and time; snow by the script.
+    world.setWeatherSeed(11);
+    const auto now = world.weatherNow();
+    std::vector<float> temperate(weather.climates.size(), 0.0f);
+    temperate[mm6r::rules::climateOf(weather, 0).value()] = 1.0f;
+    const auto expected = mm6r::rules::weatherAt(weather, temperate, 11, "oute3.odm",
+                                                 static_cast<double>(world.clock().ticks()) /
+                                                     (mm6r::game::GameClock::kTicksPerMinute * 60.0));
+    CHECK(now.cover == doctest::Approx(expected.cover));
+    CHECK(now.rain == doctest::Approx(expected.rain));
+    CHECK_FALSE(now.snow);
 }
 
 TEST_CASE("World lets the party rain meteors that burst about where they fall, as the exe") {

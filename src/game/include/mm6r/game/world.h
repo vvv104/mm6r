@@ -1199,6 +1199,14 @@ public:
     // The sky of the outdoor map the party is on (empty indoors), and its fog.
     [[nodiscard]] std::string sky() const;
     [[nodiscard]] std::optional<rules::Fog> fog() const;
+    // Our own weather where the party is (rules::weatherAt): under the
+    // climates of the ground within the rules' reach of it, so that it
+    // changes smoothly as the party goes from one ground to another; an
+    // overcast sky with snow while a map's script makes snow; none indoors.
+    [[nodiscard]] rules::WeatherNow weatherNow() const;
+    // The game's own draw of the weather (kept in a save).
+    void setWeatherSeed(std::uint64_t seed) noexcept { m_weatherSeed = seed; }
+    [[nodiscard]] std::uint64_t weatherSeed() const noexcept { return m_weatherSeed; }
     // The party comes onto the next map entered in the air (a save's).
     void arriveFlying(bool flying) noexcept { m_arrivesFlying = flying; }
     [[nodiscard]] bool flying() const noexcept { return m_body.flying; }
@@ -1356,6 +1364,7 @@ private:
     std::function<void()> m_leavingMap;
     std::string m_firstSky;
     const rules::WeatherRules* m_weather = nullptr;
+    std::uint64_t m_weatherSeed = 0;
     bool m_arrivesFlying = false;
 
     // Runs event `event` of `script` from its record `first`, its messages
