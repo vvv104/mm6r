@@ -1,0 +1,167 @@
+#include "mm6r/app/ini_file.h"
+#include "mm6r/app/places.h"
+#include "mm6r/app/settings.h"
+#include "mm6r/platform/window.h"
+
+#include <doctest/doctest.h>
+
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <string>
+
+using mm6r::IVec2;
+using mm6r::app::Binding;
+using mm6r::app::IniFile;
+
+namespace {
+
+// The original's way: a key, its value, its comment lines below it.
+constexpr const char* kOriginal = "[Settings]\r\n"
+                                  "PlayMP3=1\r\n"
+                                  " ; Play music from files.\r\n"
+                                  "\r\n"
+                                  "QuickSavesKey=122\r\n"
+                                  " ; Quick Save key code.\r\n";
+
+std::string shipped() {
+    const auto file = std::filesystem::path(MM6R_UI_DIR) / "mm6r.ini";
+    std::ifstream in(file, std::ios::binary);
+    return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+}
+
+// Whether two bindings hold the same keys and buttons in the same order.
+bool same(const Binding& a, const Binding& b) {
+    if (a.inputs.size() != b.inputs.size()) {
+        return false;
+    }
+    for (std::size_t i = 0; i < a.inputs.size(); ++i) {
+        if (a.inputs[i].key != b.inputs[i].key || a.inputs[i].button != b.inputs[i].button) {
+            return false;
+        }
+    }
+    return true;
+}
+
+} // namespace
+
+TEST_CASE("ini: the values of a section, whatever the case, the comments let be") {
+    const auto ini = IniFile::parse(kOriginal);
+    CHECK(ini.hasSection("settings"));
+    CHECK_FALSE(ini.hasSection("mm6r"));
+    CHECK(ini.get("Settings", "playmp3") == "1");
+    CHECK(ini.get("Settings", "QuickSavesKey") == "122");
+    CHECK_FALSE(ini.get("Settings", "Nope").has_value());
+    CHECK_FALSE(ini.get("mm6r", "PlayMP3").has_value());
+    const auto entries = ini.entries("Settings");
+    REQUIRE(entries.size() == 2);
+    CHECK(entries[0].first == "PlayMP3");
+    CHECK(IniFile::parse("[a]\nKey = some value \n").get("a", "key") == "some value");
+}
+
+TEST_CASE("ini: a value set changes its line only, a new one goes into its section") {
+    auto ini = IniFile::parse(kOriginal);
+    ini.set("Settings", "PlayMP3", "0");
+    CHECK(ini.text() ==
+          std::string(kOriginal).replace(std::string(kOriginal).find("PlayMP3=1"), 9, "PlayMP3=0"));
+    ini.append("[mm6r]\nFullscreen=0\n ; A comment.\n");
+    ini.set("mm6r", "Fullscreen", "1");
+    ini.set("mm6r", "WindowWidth", "1600");
+    ini.set("other", "Key", "x");
+    const auto again = IniFile::parse(ini.text());
+    CHECK(again.get("Settings", "QuickSavesKey") == "122");
+    CHECK(again.get("mm6r", "Fullscreen") == "1");
+    CHECK(again.get("mm6r", "WindowWidth") == "1600");
+    CHECK(again.get("other", "Key") == "x");
+    // The original's line ends kept.
+    CHECK(ini.text().find("[mm6r]\r\n") != std::string::npos);
+    CHECK(ini.text().find("\r\n\r\n[mm6r]") != std::string::npos);
+    // A new file ends its lines as Windows does.
+    IniFile none = IniFile::parse("");
+    none.set("mm6r", "Fullscreen", "1");
+    CHECK(none.text() == "[mm6r]\r\nFullscreen=1\r\n");
+}
+
+TEST_CASE("settings: as shipped, the window and every command's keys") {
+    const auto defaults = IniFile::parse(shipped());
+    REQUIRE(defaults.hasSection(mm6r::app::kSettingsSection));
+    const auto read = mm6r::app::readSettings(IniFile::parse(""), defaults, "mm6.ini");
+    REQUIRE(read);
+    CHECK_FALSE(read.value().display.fullscreen);
+    CHECK(read.value().display.window == IVec2(1280, 720));
+    // The keys as shipped are the commands' own defaults.
+    const mm6r::app::ControlKeys own;
+    const auto& keys = read.value().keys;
+    CHECK(same(keys.forward, own.forward));
+    CHECK(same(keys.flyDown, own.flyDown));
+    CHECK(same(keys.fullscreen, own.fullscreen));
+    CHECK(same(keys.frameRate, own.frameRate));
+    CHECK(same(keys.action, own.action));
+    CHECK(keys.castNonCombat.inputs.empty());
+    CHECK(same(keys.zoomIn, own.zoomIn));
+    CHECK(same(keys.character4, own.character4));
+}
+
+TEST_CASE("settings: the player's file over the shipped, wrong ones refused") {
+    const auto defaults = IniFile::parse(shipped());
+    const auto read = mm6r::app::readSettings(
+        IniFile::parse("[Settings]\nPlayMP3=1\n[mm6r]\nfullscreen=1\nWindowWidth=1600\nForward=Up\nJump=\n"),
+        defaults, "mm6.ini");
+    REQUIRE(read);
+    CHECK(read.value().display.fullscreen);
+    CHECK(read.value().display.window == IVec2(1600, 720));
+    CHECK(same(read.value().keys.forward, Binding::ofKey(mm6r::platform::Key::Up)));
+    CHECK(read.value().keys.jump.inputs.empty());
+    CHECK(same(read.value().keys.back, mm6r::app::ControlKeys{}.back)); // left as shipped
+    const auto refused = [&defaults](const char* text) {
+        return !mm6r::app::readSettings(IniFile::parse(text), defaults, "mm6.ini");
+    };
+    CHECK(refused("[mm6r]\nFullscreen=yes\n"));
+    CHECK(refused("[mm6r]\nWindowWidth=0\n"));
+    CHECK(refused("[mm6r]\nForward=Nope\n"));
+    CHECK(refused("[mm6r]\nNoSuchCommand=A\n"));
+    CHECK(refused("[mm6r]\nRest=Escape\n"));
+}
+
+TEST_CASE("settings: the window as left, written into the section") {
+    auto file = IniFile::parse(kOriginal);
+    mm6r::app::putDisplay(file, {.fullscreen = true, .maximized = false, .window = {1500, 900}});
+    const auto read = mm6r::app::readSettings(file, IniFile::parse(shipped()), "mm6.ini");
+    REQUIRE(read);
+    CHECK(read.value().display.fullscreen);
+    CHECK_FALSE(read.value().display.maximized);
+    CHECK(read.value().display.window == IVec2(1500, 900));
+    CHECK(file.get("Settings", "QuickSavesKey") == "122");
+}
+
+TEST_CASE("places: shipped beside the game, else the source tree's") {
+    const auto root = std::filesystem::temp_directory_path() / "mm6r-places-test";
+    std::filesystem::remove_all(root);
+    const auto game = root / "MM6";
+    std::filesystem::create_directories(game / "DATA");
+    std::ofstream(game / "DATA" / "ICONS.LOD") << "x";
+    const auto tree = root / "tree";
+    // Built: the tree's files, written beside the program.
+    auto own = mm6r::app::ownFilesFor(game, tree);
+    CHECK(own.rules == tree / "rules");
+    CHECK(own.ui == tree / "ui");
+    CHECK(own.written == game);
+    // Shipped: the folder mm6r beside the program.
+    std::filesystem::create_directories(game / "mm6r" / "rules");
+    std::ofstream(game / "mm6r" / "rules" / "mm6.json") << "{}";
+    own = mm6r::app::ownFilesFor(game, tree);
+    CHECK(own.rules == game / "mm6r" / "rules");
+    CHECK(own.lang == game / "mm6r" / "lang");
+    CHECK(own.written == game / "mm6r");
+    // The game's folder: the argument, the variable, the program's own.
+    CHECK(mm6r::app::holdsGame(game));
+    CHECK_FALSE(mm6r::app::holdsGame(tree));
+    CHECK(mm6r::app::gameFolder(root / "a", root / "b", game) == root / "a");
+    CHECK(mm6r::app::gameFolder(std::nullopt, root / "b", game) == root / "b");
+    CHECK(mm6r::app::gameFolder(std::nullopt, std::nullopt, game) == game);
+    CHECK_FALSE(mm6r::app::gameFolder(std::nullopt, std::nullopt, tree).has_value());
+    // The settings: the game's mm6.ini beside it, else mm6r.ini of its own.
+    CHECK(mm6r::app::settingsFile(game, own) == game / "mm6.ini");
+    CHECK(mm6r::app::settingsFile(tree, mm6r::app::ownFilesFor(tree, tree)) == tree / "mm6r.ini");
+    std::filesystem::remove_all(root);
+}

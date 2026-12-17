@@ -28,6 +28,7 @@ A tag is never placed on a red or unverified commit. If the tag build fails, the
 ## Publishing
 
 - [ ] Tag `vX.Y.Z` on a `main` commit that passed the CI gates; pushing the tag — only with the owner's permission.
+- [ ] Until the workflow makes it (M14), the Windows zip is made by hand: `python scripts/package.py` after `cmake --build --preset release`, into `dist/` (ADR-0017: `mm6r.exe` and the MSVC runtime, `mm6r\` with `rules/`, `ui/`, `lang/`, `mm6r-readme.txt`); unpacked into a copy of the game's folder and started before it is given out.
 - [ ] The tag-triggered release workflow builds packages: Windows (zip), Linux (AppImage), macOS (dmg), and a `SHA256SUMS` file.
 - [ ] Package check: they contain no original data (LOD/Smacker signatures, known names) and no machine-specific paths.
 - [ ] GitHub Release created from the tag: the description is the section from `CHANGELOG.md`, packages and `SHA256SUMS` attached.

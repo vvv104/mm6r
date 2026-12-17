@@ -221,6 +221,8 @@ Key translateKey(SDL_Keycode key) {
         return Key::F9;
     case SDLK_F11:
         return Key::F11;
+    case SDLK_F12:
+        return Key::F12;
     default:
         return Key::Unknown;
     }
@@ -306,7 +308,7 @@ std::optional<Event> translate(const SDL_Event& event) {
 
 } // namespace
 
-// The names of the keys in ui/controls.json.
+// The names of the keys in the settings (mm6.ini).
 constexpr std::array<std::pair<std::string_view, Key>, 59> kNames = {{
     {"A", Key::A},
     {"C", Key::C},
@@ -336,6 +338,7 @@ constexpr std::array<std::pair<std::string_view, Key>, 59> kNames = {{
     {"F6", Key::F6},
     {"F9", Key::F9},
     {"F11", Key::F11},
+    {"F12", Key::F12},
     {"J", Key::J},
     {"M", Key::M},
     {"N", Key::N},

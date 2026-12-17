@@ -11,6 +11,7 @@ add_executable(mm6r_tests
     unit/app/test_minimap.cpp
     unit/app/test_frame_meter.cpp
     unit/app/test_screen.cpp
+    unit/app/test_settings.cpp
     unit/ui/test_gem_model.cpp
     unit/ui/test_layout.cpp
     unit/ui/test_character_model.cpp

@@ -42,7 +42,7 @@ TEST_CASE("platform: key events carry the key and modifiers") {
     const EventQueue queue;
     EventQueue::push(keyEvent(SDL_EVENT_KEY_DOWN, SDLK_C, SDL_KMOD_LCTRL | SDL_KMOD_RSHIFT));
     EventQueue::push(keyEvent(SDL_EVENT_KEY_UP, SDLK_ESCAPE, SDL_KMOD_NONE));
-    EventQueue::push(keyEvent(SDL_EVENT_KEY_DOWN, SDLK_F12, SDL_KMOD_NONE));
+    EventQueue::push(keyEvent(SDL_EVENT_KEY_DOWN, SDLK_F10, SDL_KMOD_NONE));
 
     const auto down = pollEvent();
     REQUIRE(down.has_value());

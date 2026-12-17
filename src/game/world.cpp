@@ -5014,17 +5014,57 @@ std::string World::mapOfEvent(std::uint16_t event) const {
     return {};
 }
 
+namespace {
+
+bool hostileMonster(const data::DlvMonster& monster) {
+    return monster.hostility != 0;
+}
+
+bool deadMonster(const data::DlvMonster& monster) {
+    return monster.hitPoints <= 0 || monster.aiState == static_cast<std::uint16_t>(MonsterState::Dead) ||
+           monster.aiState == static_cast<std::uint16_t>(MonsterState::Removed);
+}
+
+bool allHostileDead(const std::vector<data::DlvMonster>& monsters) {
+    return std::ranges::any_of(monsters, hostileMonster) &&
+           std::ranges::all_of(monsters, [](const auto& monster) {
+               return !hostileMonster(monster) || deadMonster(monster);
+           });
+}
+
+} // namespace
+
+bool World::clearedInSave(const std::string& file) const {
+    if (const auto known = m_savedCleared.find(file); known != m_savedCleared.end()) {
+        return known->second;
+    }
+    bool cleared = false;
+    if (const auto map = m_maps->indoor(std::string_view(file).substr(0, file.size() - 4))) {
+        // Visited in the save and not to be made anew by now (as refillDue).
+        const auto day = data::mapMadeOn(map.value().state.header);
+        const auto today = m_clock.day() + 1;
+        const auto days = m_refillDays ? m_refillDays(file) : std::nullopt;
+        const bool due = day == 0 || (days && *days > 0 && today >= day &&
+                                      today - day >= static_cast<std::uint64_t>(*days));
+        cleared = !due && allHostileDead(map.value().state.monsters);
+    }
+    m_savedCleared.emplace(file, cleared);
+    return cleared;
+}
+
 bool World::cleared(std::string_view file) const {
     std::string lower(file);
     std::ranges::transform(lower, lower.begin(), [](char c) { return lowerAscii(c); });
-    if (!lower.ends_with(".blv") || refillDue(lower) || !m_mapVariables.contains(lower)) {
+    if (!lower.ends_with(".blv")) {
         return false;
     }
-    const auto hostile = [](const data::DlvMonster& monster) { return monster.hostility != 0; };
-    const auto dead = [](const data::DlvMonster& monster) {
-        return monster.hitPoints <= 0 || monster.aiState == static_cast<std::uint16_t>(MonsterState::Dead) ||
-               monster.aiState == static_cast<std::uint16_t>(MonsterState::Removed);
-    };
+    // Not entered since the game was loaded: as the save keeps it.
+    if (lower != m_file && !m_refilledOn.contains(lower) && !m_keptMaps.contains(lower)) {
+        return clearedInSave(lower);
+    }
+    if (refillDue(lower) || !m_mapVariables.contains(lower)) {
+        return false;
+    }
     if (lower == m_file) {
         const auto* map = indoor();
         if (map == nullptr) {
@@ -5032,7 +5072,7 @@ bool World::cleared(std::string_view file) const {
         }
         bool any = false;
         for (std::size_t i = 0; i < map->state.monsters.size(); ++i) {
-            if (!hostile(map->state.monsters[i])) {
+            if (!hostileMonster(map->state.monsters[i])) {
                 continue;
             }
             any = true;
@@ -5044,9 +5084,7 @@ bool World::cleared(std::string_view file) const {
     }
     const auto kept = m_keptMaps.find(lower);
     const auto* state = kept != m_keptMaps.end() ? std::get_if<data::DlvMap>(&kept->second) : nullptr;
-    return state != nullptr && std::ranges::any_of(state->monsters, hostile) &&
-           std::ranges::all_of(state->monsters,
-                               [&](const auto& monster) { return !hostile(monster) || dead(monster); });
+    return state != nullptr && allHostileDead(state->monsters);
 }
 
 std::optional<std::string> World::eventHint(std::uint16_t event) const {
@@ -5093,8 +5131,10 @@ void World::stepFootsteps(const MotionInput& input, Vec3 from, float seconds) {
     }
     const auto& steps = m_soundRules->steps;
     const Vec3 moved = m_body.placement.position - from;
+    // A hop down a slope keeps them (found in the exe, rules::Steps::nearGround).
+    const bool grounded = m_body.onGround || (!m_body.flying && m_body.aboveFloor <= steps.nearGround);
     const bool going =
-        m_body.onGround && seconds > 0.0f && glm::length(Vec2(moved.x, moved.y)) / seconds >= steps.least;
+        grounded && seconds > 0.0f && glm::length(Vec2(moved.x, moved.y)) / seconds >= steps.least;
     m_stepsWait = std::max(0, m_stepsWait - static_cast<std::int32_t>(std::lround(seconds * 128.0f)));
     if (!going || m_stepsWait > 0) {
         if (m_footsteps) {

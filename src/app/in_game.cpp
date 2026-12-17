@@ -1,5 +1,6 @@
 #include "mm6r/app/in_game.h"
 
+#include "mm6r/app/places.h"
 #include "mm6r/app/snowfall.h"
 #include "mm6r/assets/outdoor_mesh.h"
 #include "mm6r/core/log.h"
@@ -513,7 +514,7 @@ core::Result<std::unique_ptr<InGame>> InGame::start(const assets::AssetCatalog& 
     game->m_minimap = std::make_unique<Minimap>(catalog, travel.edge);
     {
         // The engraving of the clock's face.
-        const auto file = std::filesystem::path(MM6R_UI_DIR) / "models" / "clock_strokes.json";
+        const auto file = ownFiles().ui / "models" / "clock_strokes.json";
         std::ifstream in(file, std::ios::binary);
         const std::string text{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
         auto strokes = ui::parseClockStrokes(text, file.generic_string());
@@ -537,13 +538,12 @@ core::Result<std::unique_ptr<InGame>> InGame::start(const assets::AssetCatalog& 
     game->m_font = assets::FontAtlas::build(font.value());
     game->m_fontTexture = render::Texture(game->m_font->image(), render::Texture::Filter::Point);
     // The layouts and strings of the source tree until the game is packaged (M14).
-    auto strings = ui::Strings::load(std::filesystem::path(MM6R_LANG_DIR) / "en.json");
+    auto strings = ui::Strings::load(ownFiles().lang / "en.json");
     if (!strings) {
         return strings.error();
     }
-    auto window =
-        CharacterWindow::open(catalog, *game->m_font, game->m_fontTexture,
-                              std::filesystem::path(MM6R_UI_DIR) / "layouts", std::move(strings).value());
+    auto window = CharacterWindow::open(catalog, *game->m_font, game->m_fontTexture,
+                                        ownFiles().ui / "layouts", std::move(strings).value());
     if (!window) {
         return window.error();
     }
@@ -569,7 +569,7 @@ core::Result<std::unique_ptr<InGame>> InGame::start(const assets::AssetCatalog& 
             return shape;
         });
     {
-        const auto file = std::filesystem::path(MM6R_UI_DIR) / "layouts" / "party.json";
+        const auto file = ownFiles().ui / "layouts" / "party.json";
         std::ifstream in(file, std::ios::binary);
         const std::string text{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
         auto layout = ui::parseLayout(text, file.generic_string());
@@ -581,7 +581,7 @@ core::Result<std::unique_ptr<InGame>> InGame::start(const assets::AssetCatalog& 
     }
     {
         // The cut stone at each face.
-        const auto file = std::filesystem::path(MM6R_UI_DIR) / "models" / "gem.json";
+        const auto file = ownFiles().ui / "models" / "gem.json";
         std::ifstream in(file, std::ios::binary);
         const std::string text{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
         auto model = ui::parseGemModel(text, file.generic_string());
@@ -591,7 +591,7 @@ core::Result<std::unique_ptr<InGame>> InGame::start(const assets::AssetCatalog& 
         game->m_partyPainter->provideModel("gem", std::move(model).value());
     }
     {
-        const auto file = std::filesystem::path(MM6R_UI_DIR) / "layouts" / "quick_reference.json";
+        const auto file = ownFiles().ui / "layouts" / "quick_reference.json";
         std::ifstream in(file, std::ios::binary);
         const std::string text{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
         auto layout = ui::parseLayout(text, file.generic_string());
@@ -601,7 +601,7 @@ core::Result<std::unique_ptr<InGame>> InGame::start(const assets::AssetCatalog& 
         game->m_quickReferenceLayout = std::move(layout).value();
     }
     {
-        const auto file = std::filesystem::path(MM6R_UI_DIR) / "content_colours.json";
+        const auto file = ownFiles().ui / "content_colours.json";
         std::ifstream in(file, std::ios::binary);
         const std::string text{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
         auto colours = parseContentColours(text, file.generic_string());
@@ -611,7 +611,7 @@ core::Result<std::unique_ptr<InGame>> InGame::start(const assets::AssetCatalog& 
         game->m_contentColours = std::move(colours).value();
     }
     {
-        const auto file = std::filesystem::path(MM6R_UI_DIR) / "spell_book.json";
+        const auto file = ownFiles().ui / "spell_book.json";
         std::ifstream in(file, std::ios::binary);
         const std::string text{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
         auto layout = parseSpellBookLayout(text, file.generic_string());
@@ -621,7 +621,7 @@ core::Result<std::unique_ptr<InGame>> InGame::start(const assets::AssetCatalog& 
         game->m_spellBook = std::move(layout).value();
     }
     {
-        const auto file = std::filesystem::path(MM6R_UI_DIR) / "layouts" / "game_menu.json";
+        const auto file = ownFiles().ui / "layouts" / "game_menu.json";
         std::ifstream in(file, std::ios::binary);
         const std::string text{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
         auto layout = ui::parseLayout(text, file.generic_string());
@@ -632,7 +632,7 @@ core::Result<std::unique_ptr<InGame>> InGame::start(const assets::AssetCatalog& 
     }
     {
         // The rest window, in its own font.
-        const auto file = std::filesystem::path(MM6R_UI_DIR) / "layouts" / "rest.json";
+        const auto file = ownFiles().ui / "layouts" / "rest.json";
         std::ifstream in(file, std::ios::binary);
         const std::string text{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
         auto layout = ui::parseLayout(text, file.generic_string());
@@ -648,21 +648,9 @@ core::Result<std::unique_ptr<InGame>> InGame::start(const assets::AssetCatalog& 
         game->m_restLayout = std::move(layout).value();
         game->m_restPainter.emplace(catalog, *game->m_restFont, game->m_restFontTexture);
     }
-    {
-        // The keys of the commands one may choose (08).
-        const auto file = std::filesystem::path(MM6R_UI_DIR) / "controls.json";
-        std::ifstream in(file, std::ios::binary);
-        const std::string text{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
-        auto keys = parseControlKeys(text, file.generic_string());
-        if (!keys) {
-            return keys.error();
-        }
-        game->m_controls = Controls(keys.value());
-    }
     if (opening != Opening::Given) {
-        auto screen = CreationScreen::open(
-            catalog, std::filesystem::path(MM6R_UI_DIR) / "layouts" / "party_creation.json",
-            game->m_characterRules, creation, maps.text(), maps.classNames());
+        auto screen = CreationScreen::open(catalog, ownFiles().ui / "layouts" / "party_creation.json",
+                                           game->m_characterRules, creation, maps.text(), maps.classNames());
         if (!screen) {
             return screen.error();
         }
@@ -722,7 +710,7 @@ core::Result<std::unique_ptr<InGame>> InGame::start(const assets::AssetCatalog& 
     game->m_world.setReputation([raw = game.get()] { return raw->streetPartyReputation(); });
     game->m_world.clock().setTime(0, newGame.hour);
     {
-        const auto file = std::filesystem::path(MM6R_UI_DIR) / "paper_doll.json";
+        const auto file = ownFiles().ui / "paper_doll.json";
         std::ifstream in(file, std::ios::binary);
         const std::string text{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
         if (auto doll = ui::parsePaperDoll(text, file.generic_string())) {
@@ -732,7 +720,7 @@ core::Result<std::unique_ptr<InGame>> InGame::start(const assets::AssetCatalog& 
         }
     }
     {
-        const auto file = std::filesystem::path(MM6R_UI_DIR) / "awards.json";
+        const auto file = ownFiles().ui / "awards.json";
         std::ifstream in(file, std::ios::binary);
         const std::string text{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
         if (auto colours = ui::parseAwardColours(text, file.generic_string())) {
@@ -747,7 +735,7 @@ core::Result<std::unique_ptr<InGame>> InGame::start(const assets::AssetCatalog& 
     }
     // The loading screen of a new game and the bar between maps.
     {
-        const auto file = std::filesystem::path(MM6R_UI_DIR) / "loading.json";
+        const auto file = ownFiles().ui / "loading.json";
         std::ifstream in(file, std::ios::binary);
         const std::string text{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
         if (auto layout = parseLoadingLayout(text, file.generic_string())) {
@@ -2956,9 +2944,9 @@ void InGame::makeParty(const rules::PartyCreation& party) {
 }
 
 bool InGame::openCreation() {
-    auto screen = CreationScreen::open(
-        *m_catalog, std::filesystem::path(MM6R_UI_DIR) / "layouts" / "party_creation.json", m_characterRules,
-        m_creationRules, m_maps->text(), m_maps->classNames());
+    auto screen =
+        CreationScreen::open(*m_catalog, ownFiles().ui / "layouts" / "party_creation.json", m_characterRules,
+                             m_creationRules, m_maps->text(), m_maps->classNames());
     if (!screen) {
         core::logger("app")->error("{}: {}", screen.error().context, screen.error().message);
         return false;
@@ -8342,6 +8330,10 @@ bool InGame::handleEvent(const platform::Event& event) {
     }
     if (m_controls.keys().fullscreen.pressedBy(event)) {
         m_fullscreenAsked = true;
+        return true;
+    }
+    if (m_controls.keys().frameRate.pressedBy(event)) {
+        m_frameRateAsked = true;
         return true;
     }
     if (m_controls.keys().spot.pressedBy(event)) {

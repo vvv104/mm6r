@@ -106,6 +106,8 @@ struct PartyBody {
     bool jumpFreed = false;
     // Landing hurts no one (let down by the land key: the exe's).
     bool softLanding = false;
+    // How high above the floor under it the party was as it last moved.
+    float aboveFloor = 0.0f;
 };
 
 // What one step of the world changed.
@@ -1544,6 +1546,10 @@ private:
     // anew: its monsters, items on the ground, chests and doors.
     using MapState = std::variant<data::DlvMap, data::DdmMap>;
     std::map<std::string, MapState, std::less<>> m_keptMaps;
+    // Whether a dungeon is cleared by its state in the save the game went on
+    // from, for one not entered since (read once, by file).
+    mutable std::map<std::string, bool, std::less<>> m_savedCleared;
+    [[nodiscard]] bool clearedInSave(const std::string& file) const;
     std::optional<std::size_t> m_openChest; // the one open now
     std::vector<rules::CharacterItem> m_bag;
     std::optional<rules::CharacterItem> m_held;

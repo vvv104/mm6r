@@ -3588,6 +3588,25 @@ TEST_CASE("World: a dungeon is cleared when it had hostile monsters and every on
     CHECK_FALSE(cleared({}));
 }
 
+TEST_CASE("World: a dungeon cleared in a loaded save is cleared before the party comes to it") {
+    const auto cleared = [](std::int16_t hitPoints, std::uint32_t madeOn) {
+        FakeMaps maps;
+        mm6r::data::DlvMonster monster;
+        monster.position = {2000, 0, 0};
+        monster.hostility = 4;
+        monster.hitPoints = hitPoints;
+        maps.indoorMap.state.monsters.push_back(monster);
+        mm6r::data::putMapMade(maps.indoorMap.state.header, 1, madeOn); // as the save keeps it
+        World world(maps, kTravel);
+        world.setRefillDays([](std::string_view) { return std::optional(30); });
+        REQUIRE(world.enter("oute3.odm", {}).ok()); // the party outdoors
+        return world.cleared("d01.blv");
+    };
+    CHECK(cleared(0, 1));
+    CHECK_FALSE(cleared(10, 1)); // one alive
+    CHECK_FALSE(cleared(0, 0));  // not visited in the save
+}
+
 TEST_CASE("World finds hostile monsters near the party, by the exe's length") {
     FakeMaps maps;
     mm6r::data::DlvMonster monster;
@@ -4930,6 +4949,21 @@ TEST_CASE("World sounds the party's footsteps of what it walks on, running or wa
     CHECK_FALSE(world.footsteps().has_value());
     REQUIRE(world.step({.forward = 1.0f}, kMovement, 33.0f / 128.0f).ok());
     CHECK(world.footsteps() == 92u);
+}
+
+TEST_CASE("World keeps the footsteps in the air near the ground, as on a hop down a slope") {
+    const auto steps = [](float height) {
+        const FakeMaps maps;
+        World world(maps, kTravel);
+        world.setSounds(mm6Ruleset().sounds);
+        REQUIRE(world.enter("oute3.odm", {.position = {0.0f, 0.0f, height}, .yaw = 0.0f}).ok());
+        REQUIRE(world.step({.forward = 1.0f}, kMovement, 1.0f / 128.0f).ok());
+        REQUIRE(world.airborne());
+        REQUIRE(world.step({.forward = 1.0f}, kMovement, 1.0f / 128.0f).ok());
+        return world.footsteps().has_value();
+    };
+    CHECK(steps(20.0f));        // within 32 of the ground
+    CHECK_FALSE(steps(200.0f)); // falling
 }
 
 TEST_CASE("World has a monster make its sounds of dmonlist.bin as it is struck and dies") {

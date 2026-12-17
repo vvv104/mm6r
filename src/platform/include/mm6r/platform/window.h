@@ -76,6 +76,7 @@ enum class Key {
     F6,
     F9,
     F11,
+    F12,
     Digit1,
     Digit2,
     Digit3,
@@ -119,7 +120,7 @@ struct Event {
 };
 
 // The key of a name in key settings and --press: a letter ("F"), Tab,
-// Enter, Escape, Space, CapsLock, F5, F6, F9, F11, Left, Right, Up, Down, 1 to 4; nullopt for any other.
+// Enter, Escape, Space, CapsLock, F5, F6, F9, F11, F12, Left, Right, Up, Down, 1 to 4; nullopt for any other.
 [[nodiscard]] std::optional<Key> keyNamed(std::string_view name);
 // The name of `key` as keyNamed reads it; empty for a key without one.
 [[nodiscard]] std::string_view nameOf(Key key);

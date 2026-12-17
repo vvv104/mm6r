@@ -21,6 +21,10 @@
 
 namespace mm6r::app {
 
+// The width of the widest of `root`'s children (units): the page of a
+// character window, wider than the original's 640.
+[[nodiscard]] float widestChild(const ui::Node& root);
+
 // The character window (06-ui-overlay.md): its pages as the original lays
 // them out (ui/layouts/character_<page>.json), over the world, in the frame
 // of the original's 640x480 scaled to the screen's height and centred; the

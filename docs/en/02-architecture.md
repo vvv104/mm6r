@@ -43,7 +43,7 @@ The dependency direction is strict; CMake targets declare dependencies explicitl
 - Logic: fixed step of 1/60 s (`kSimHz = 60`). The original measures game time in "ticks" (128 ticks = 1 game minute in MM6/7 — **verify** for MM6); the conversion is encapsulated in `game::Clock`.
 - Render: variable rate, pose interpolation between simulation steps.
 - State in M5 (`game/fixed_step.h`): `game::FixedStep` turns the time between frames into whole steps of 1/60 s and keeps the rest for the next frame; a frame later than 15 steps (a quarter of a second: a stall, a dragged window) drops the rest instead of catching up. The party and the doors move only in these steps; the camera is placed between the party's last two placements as far as the time has gone past the last step (`game::interpolate`: the position along the line, the yaw the short way round). The mouse turns the view at once, between steps too.
-- State in M5 (`app/in_game.h`): the application reads the game data from its first argument or `MM6R_DATA_PATH` and the rules of the source tree (until packaging, M14), and goes straight into the game (`--map=<file>` starts it on another map, for testing): `app::InGame` starts a new game (`rules::NewGame`, the party at the map's "Party Start"), runs `game::World::step` in fixed steps on the input of `app::Controls`, draws the current map with `render::MapView` from the party's eyes and builds a new view when the party goes to another map. The minimal HUD is the map's name from `MapStats.txt` in the debug font (`render::Renderer::text`) until the overlay UI (M7). Esc quits.
+- State in M5 (`app/in_game.h`): the application reads the game data from its first argument, `MM6R_DATA_PATH`, or its own folder when it lies in the game's (ADR-0017), and its own files from the folder `mm6r\` beside it, else the source tree's (`app::ownFiles`), and goes straight into the game (`--map=<file>` starts it on another map, for testing): `app::InGame` starts a new game (`rules::NewGame`, the party at the map's "Party Start"), runs `game::World::step` in fixed steps on the input of `app::Controls`, draws the current map with `render::MapView` from the party's eyes and builds a new view when the party goes to another map. The minimal HUD is the map's name from `MapStats.txt` in the debug font (`render::Renderer::text`) until the overlay UI (M7). Esc quits.
 - Turn-based combat does not stop the loop — it changes the time advancement rules in `game`.
 
 ## Threads
@@ -65,6 +65,10 @@ lang/en.json  lang/*.json  UI strings by key (en is the base)
 tools/mm6tool/  tools/mm6viewer/  tools/totalcmd/
 rules/mm6.json  rules/enhanced.json  rules/user/*.json
 ui/layouts/*.json          overlay window markup
+ui/mm6r.ini                 the [mm6r] section of mm6.ini as shipped (ADR-0017)
+packaging/  scripts/package.py  the zip for players (release.md)
+ui/mm6r.ini                 the [mm6r] section of mm6.ini as shipped (ADR-0017)
+packaging/  scripts/package.py  the zip for players (release.md)
 shaders/                   bgfx .sc shaders
 tests/unit/  tests/data/ (synthetic fixtures)  tests/golden/
 scripts/check_repository.py  hygiene check: no original data, no machine-specific paths
@@ -75,7 +79,7 @@ artpack/                   ← git submodule pointing to a separate art reposito
 
 ## Configuration
 
-`config.toml` in the user directory (SDL `SDL_GetPrefPath`): data path, resolution, window mode, volume, art pack path, UI language. Command-line arguments override the config.
+The section `[mm6r]` of the game's `mm6.ini`, shared with the original (ADR-0017; `app::readSettings`): the window and the keys of the commands, each with its comment; added from `ui/mm6r.ini` on the first start. Volume, art pack path and UI language go there as they come. Command-line arguments override it.
 
 ## External dependencies
 

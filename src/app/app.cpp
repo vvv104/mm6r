@@ -2,7 +2,10 @@
 
 #include "mm6r/app/frame_meter.h"
 #include "mm6r/app/in_game.h"
+#include "mm6r/app/ini_file.h"
+#include "mm6r/app/places.h"
 #include "mm6r/app/screen.h"
+#include "mm6r/app/settings.h"
 #include "mm6r/app/title_flow.h"
 #include "mm6r/app/title_screens.h"
 #include "mm6r/assets/asset_catalog.h"
@@ -221,6 +224,12 @@ std::optional<data::ExeCursor> exeCursor(const std::filesystem::path& gameDir, s
     return std::nullopt;
 }
 
+// The whole of a file; empty if it cannot be read.
+std::string readText(const std::filesystem::path& file) {
+    std::ifstream in(file, std::ios::binary);
+    return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+}
+
 // MM6R_DATA_PATH, if set.
 std::optional<std::filesystem::path> dataPathVariable() {
     std::string value;
@@ -252,17 +261,19 @@ int run(int argc, char** argv) {
     };
 
     const Arguments args = parseArguments(argc, argv);
-    const auto gameDir = args.gameDir ? args.gameDir : dataPathVariable();
+    // The game's folder: given, else MM6R_DATA_PATH's, else the program's own
+    // as shipped into it (ADR-0017).
+    const auto gameDir = gameFolder(args.gameDir, dataPathVariable(), platform::programDirectory());
     if (!args.valid || !gameDir) {
         log->critical("usage: mm6r [--map=<file.odm|file.blv>] [--party=<save.mm6>] [--press=<keys>] "
                       "[--shot=<file.png>] [--frames=<n>] [--at=x,y,z,yaw] [--ticks=<n>] [--learn=<spells>] "
                       "[--give=<items>] "
                       "[--god] <game dir> (or set "
-                      "MM6R_DATA_PATH)");
+                      "MM6R_DATA_PATH, or put mm6r.exe into the game's folder)");
         return 2;
     }
-    // The rules of the source tree until the game is packaged (M14).
-    auto ruleset = rules::loadRuleset(MM6R_RULES_DIR, "mm6");
+    // mm6r's own files: the folder mm6r beside the program, else the source tree's.
+    auto ruleset = rules::loadRuleset(ownFiles().rules, "mm6");
     if (!ruleset) {
         return fail(ruleset.error());
     }
@@ -274,13 +285,12 @@ int run(int argc, char** argv) {
     // The target cursor of the player's MM6.exe (read from the exe: the one
     // it shows while a spell waits for what it is cast on); none, the cross.
     const auto target = exeCursor(*gameDir, "TARGET");
-    // Beside the program: the game's own folder stays as it was (but for its saves).
-    auto catalog =
-        assets::AssetCatalog::open(*gameDir, std::filesystem::path(platform::programDirectory()) / "mm6r-ui");
+    // The images made once: among mm6r's own written files.
+    auto catalog = assets::AssetCatalog::open(*gameDir, ownFiles().written / "mm6r-ui");
     if (!catalog) {
         return fail(catalog.error());
     }
-    catalog.value().setOwnImages(std::filesystem::path(MM6R_UI_DIR) / "images");
+    catalog.value().setOwnImages(ownFiles().ui / "images");
     auto maps = game::LodMapSource::open(*gameDir);
     if (!maps) {
         return fail(maps.error());
@@ -303,29 +313,36 @@ int run(int argc, char** argv) {
     if (!platform) {
         return fail(platform.error());
     }
-    // Full screen or a window of a size (ui/display.json; F11 switches while
-    // playing), then as the player left it (mm6r-display.json beside the
-    // program, written as the game closes).
-    DisplaySettings display;
-    {
-        const auto file = std::filesystem::path(MM6R_UI_DIR) / "display.json";
-        std::ifstream in(file, std::ios::binary);
-        const std::string text{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
-        auto read = parseDisplaySettings(text, file.generic_string());
-        if (!read) {
-            return fail(read.error());
-        }
-        display = read.value();
-    }
-    const auto displayFile = std::filesystem::path(platform::programDirectory()) / "mm6r-display.json";
-    if (std::ifstream in(displayFile, std::ios::binary); in) {
-        const std::string text{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
-        if (auto read = parseDisplaySettings(text, displayFile.generic_string(), display)) {
-            display = read.value();
+    // The player's settings: mm6r's section of the game's mm6.ini, shared
+    // with the original (ADR-0017; mm6r.ini of a build run on a game
+    // elsewhere), over the section as shipped; added to the file, with its
+    // comments, when it is not there yet.
+    // A run with the options of checks writes nothing there.
+    const bool options =
+        !args.map.empty() || !args.press.empty() || !args.shot.empty() || args.at || args.ticks;
+    const auto iniPath = settingsFile(platform::programDirectory(), ownFiles());
+    const auto shipped = IniFile::parse(readText(ownFiles().ui / "mm6r.ini"));
+    auto iniFile = IniFile::parse(readText(iniPath));
+    if (!options && !iniFile.hasSection(kSettingsSection)) {
+        iniFile.append(readText(ownFiles().ui / "mm6r.ini"));
+        if (std::ofstream out(iniPath, std::ios::binary); out) {
+            out << iniFile.text();
         } else {
-            log->warn("{}", read.error().message);
+            log->warn("{}: cannot be written", iniPath.generic_string());
         }
     }
+    Settings settings;
+    if (auto read = readSettings(iniFile, shipped, iniPath.generic_string())) {
+        settings = std::move(read).value();
+    } else {
+        log->warn("{}: {}; the settings as shipped are taken", read.error().context, read.error().message);
+        auto own = readSettings(IniFile::parse(""), shipped, (ownFiles().ui / "mm6r.ini").generic_string());
+        if (!own) {
+            return fail(own.error());
+        }
+        settings = std::move(own).value();
+    }
+    const DisplaySettings display = settings.display;
     auto window = platform::Window::create({.title = "mm6r",
                                             .size = display.window,
                                             .inPixels = true,
@@ -352,9 +369,7 @@ int run(int argc, char** argv) {
             savesDir = entry.path();
         }
     }
-    // The options of checks, with which the game does not save itself.
-    const bool options =
-        !args.map.empty() || !args.press.empty() || !args.shot.empty() || args.at || args.ticks;
+    // With the options of checks the game does not save itself.
     // The game with its rules: a party to make (a new game) or one to be given.
     const auto start = [&](InGame::Opening opening, const rules::NewGame& newGame,
                            const InGame::Saved& saved = {nullptr, std::nullopt}) {
@@ -363,6 +378,7 @@ int run(int argc, char** argv) {
         auto made = InGame::start(catalog.value(), maps.value(), rules, newGame, opening, saved, seed);
         if (made) {
             auto& game = *made.value();
+            game.setControlKeys(settings.keys);
             game.setSounds(sounds ? &*sounds : nullptr, mixer.get(), rules.sounds);
             game.setSaves(savesDir, /*autosaves=*/!options);
         }
@@ -373,7 +389,7 @@ int run(int argc, char** argv) {
     // spells taught to the party made there.
     std::optional<TitleLayout> title;
     if (args.party.empty() && !options) {
-        const auto file = std::filesystem::path(MM6R_UI_DIR) / "title.json";
+        const auto file = ownFiles().ui / "title.json";
         std::ifstream in(file, std::ios::binary);
         const std::string text{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
         if (auto layout = parseTitleLayout(text, file.generic_string())) {
@@ -438,7 +454,7 @@ int run(int argc, char** argv) {
     game.value()->setAimCursor(target.has_value());
     // F6 notes where the party is: a line of options to start there again,
     // added to mm6r-spot.txt beside the program (checks).
-    const auto spotFile = std::filesystem::path(platform::programDirectory()) / "mm6r-spot.txt";
+    const auto spotFile = ownFiles().written / "mm6r-spot.txt";
 
     auto last = std::chrono::steady_clock::now();
     const auto started = last;
@@ -452,11 +468,12 @@ int run(int argc, char** argv) {
     // The window as it is when neither full screen nor maximized, kept for
     // the next start.
     DisplaySettings left = display;
-    // The frame rate in the corner (`fps` of the display settings), and its
+    // The frame rate in the corner (F12 on and off), and its
     // slow half seconds added to mm6r-fps.txt beside the program, with the
     // seconds since the start, for finding what slows the game.
     FrameMeter meter;
-    const auto fpsFile = std::filesystem::path(platform::programDirectory()) / "mm6r-fps.txt";
+    bool showFrameRate = false; // off at each start, F12 (Controls::frameRate)
+    const auto fpsFile = ownFiles().written / "mm6r-fps.txt";
     constexpr double kSlowRate = 30.0;
     using Clock = std::chrono::steady_clock;
     const auto seconds = [](Clock::time_point from, Clock::time_point to) {
@@ -579,6 +596,9 @@ int run(int argc, char** argv) {
             fullscreen = !fullscreen;
             window.value()->setFullscreen(fullscreen);
         }
+        if (game.value()->takeFrameRate()) {
+            showFrameRate = !showFrameRate;
+        }
         game.value()->followLock(window.value()->capsLock());
         if (const bool relative = game.value()->relativeMouse(); relative != relativeMouse) {
             window.value()->setRelativeMouse(relative);
@@ -605,7 +625,7 @@ int run(int argc, char** argv) {
         const auto drawing = Clock::now();
         game.value()->draw(drawn.size, drawn.origin);
         const auto drew = Clock::now();
-        if (display.fps) {
+        if (showFrameRate) {
             render::Renderer::text({0, 0}, meter.line());
         }
         render::Renderer::endFrame();
@@ -615,14 +635,14 @@ int run(int argc, char** argv) {
                        .stepCount = game.value()->lastSteps(),
                        .draw = seconds(drawing, drew),
                        .present = seconds(drew, Clock::now())}) &&
-            display.fps && meter.rate() < kSlowRate) {
+            showFrameRate && meter.rate() < kSlowRate) {
             if (std::ofstream out(fpsFile, std::ios::app); out) {
                 out << std::format("{:.1f} s  {}\n", seconds(started, now), meter.line());
             }
         }
         // An update of more than a tenth of a second, by its parts.
         constexpr double kSlowUpdate = 0.1;
-        if (display.fps && seconds(now, afterUpdate) > kSlowUpdate) {
+        if (showFrameRate && seconds(now, afterUpdate) > kSlowUpdate) {
             if (std::ofstream out(fpsFile, std::ios::app); out) {
                 out << std::format("{:.1f} s  update {:.1f} ms:", seconds(started, now),
                                    seconds(now, afterUpdate) * 1000.0);
@@ -636,10 +656,20 @@ int run(int argc, char** argv) {
     game.value()->finishSaves();
     // Before the window leaves full screen, showing a piece of the last frame.
     window.value()->hide();
-    if (std::ofstream out(displayFile, std::ios::binary); out) {
-        out << displaySettingsJson(left);
+    // The window as left, into mm6r's section of mm6.ini; the rest of the
+    // file as it is now (the original may have written it meanwhile).
+    if (options) {
+        return 0;
+    }
+    auto now = IniFile::parse(readText(iniPath));
+    if (!now.hasSection(kSettingsSection)) {
+        now.append(readText(ownFiles().ui / "mm6r.ini"));
+    }
+    putDisplay(now, left);
+    if (std::ofstream out(iniPath, std::ios::binary); out) {
+        out << now.text();
     } else {
-        log->warn("{}: cannot be written", displayFile.generic_string());
+        log->warn("{}: cannot be written", iniPath.generic_string());
     }
     return 0;
 }

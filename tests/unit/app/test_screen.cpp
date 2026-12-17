@@ -1,3 +1,4 @@
+#include "mm6r/app/character_window.h"
 #include "mm6r/app/screen.h"
 #include "mm6r/ui/layout.h"
 
@@ -18,47 +19,39 @@ TEST_CASE("fitAspect: a window within the proportions is all the game's") {
     CHECK(rect.origin == IVec2(0, 0));
     CHECK(rect.size == IVec2(1920, 1080));
     CHECK(fitAspect({1440, 960}).size == IVec2(1440, 960));   // 3:2
+    CHECK(fitAspect({1600, 1200}).size == IVec2(1600, 1200)); // 4:3, the original's
     CHECK(fitAspect({3440, 1440}).size == IVec2(3440, 1440)); // 21:9
 }
 
-TEST_CASE("display settings: full screen or a window of a size") {
-    const auto set =
-        mm6r::app::parseDisplaySettings(R"({"fullscreen": true, "window": [1600, 1000]})", "display.json");
-    REQUIRE(set);
-    CHECK(set.value().fullscreen);
-    CHECK(set.value().window == IVec2(1600, 1000));
-    CHECK_FALSE(set.value().fps);
-    CHECK(mm6r::app::parseDisplaySettings(R"({"fps": true})", "display.json").value().fps);
-    CHECK_FALSE(mm6r::app::parseDisplaySettings(R"({"fps": "on"})", "display.json"));
-    const auto kept = mm6r::app::parseDisplaySettings("{}", "display.json");
-    REQUIRE(kept);
-    CHECK_FALSE(kept.value().fullscreen);
-    CHECK(kept.value().window == IVec2(1280, 720));
-    CHECK_FALSE(mm6r::app::parseDisplaySettings(R"({"fullscreen": 1})", "display.json"));
-    CHECK_FALSE(mm6r::app::parseDisplaySettings(R"({"window": [0, 720]})", "display.json"));
-    CHECK_FALSE(mm6r::app::parseDisplaySettings(R"({"window": [1280]})", "display.json"));
-    CHECK_FALSE(mm6r::app::parseDisplaySettings("nope", "display.json"));
-    CHECK_FALSE(mm6r::app::parseDisplaySettings(R"({"maximized": "yes"})", "display.json"));
+TEST_CASE("fitScale: the height's, less for a window wider than the screen") {
+    using mm6r::app::fitScale;
+    CHECK(fitScale({1920.0f, 1080.0f}, 691.0f) == doctest::Approx(1080.0f / 480.0f));
+    CHECK(fitScale({1440.0f, 960.0f}, 691.0f) == doctest::Approx(2.0f)); // 3:2: as before
+    CHECK(fitScale({1280.0f, 960.0f}, 691.0f) == doctest::Approx(1280.0f / 691.0f));
+    CHECK(fitScale({1280.0f, 960.0f}, 640.0f) == doctest::Approx(2.0f));
+    CHECK(fitScale({1280.0f, 960.0f}, 0.0f) == doctest::Approx(2.0f));
 }
 
-TEST_CASE("display settings: the player's, kept as the game closes, over the defaults") {
-    const mm6r::app::DisplaySettings left{
-        .fullscreen = true, .maximized = true, .window = {1500, 900}, .fps = true};
-    const auto again =
-        mm6r::app::parseDisplaySettings(mm6r::app::displaySettingsJson(left), "mm6r-display.json");
-    REQUIRE(again);
-    CHECK(again.value().fullscreen);
-    CHECK(again.value().maximized);
-    CHECK(again.value().window == IVec2(1500, 900));
-    CHECK(again.value().fps);
-    // What the player's file leaves out stays as the defaults have it.
-    const mm6r::app::DisplaySettings defaults{
-        .fullscreen = false, .maximized = false, .window = {1600, 1000}};
-    const auto over =
-        mm6r::app::parseDisplaySettings(R"({"fullscreen": true})", "mm6r-display.json", defaults);
-    REQUIRE(over);
-    CHECK(over.value().fullscreen);
-    CHECK(over.value().window == IVec2(1600, 1000));
+TEST_CASE("the character window's pages go into the screen at the narrowest proportion") {
+    for (const char* name :
+         {"character_stats", "character_skills", "character_inventory", "character_awards"}) {
+        CAPTURE(name);
+        const auto file = std::filesystem::path(MM6R_UI_DIR) / "layouts" / (std::string(name) + ".json");
+        std::ifstream in(file, std::ios::binary);
+        const std::string text{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+        const auto layout = mm6r::ui::parseLayout(text, file.generic_string());
+        REQUIRE(layout);
+        const mm6r::Vec2 screen(480.0f * mm6r::app::kMinAspect, 480.0f);
+        const float width = mm6r::app::widestChild(layout.value());
+        const float scale = mm6r::app::fitScale(screen, width);
+        const mm6r::ui::Bindings none = [](std::string_view) { return std::optional<std::string>(); };
+        for (const auto& placed : mm6r::ui::arrange(layout.value(), {0.0f, 0.0f}, screen, scale, none)) {
+            if (placed.node->id == "page") {
+                CHECK(placed.position.x >= -0.01f);
+                CHECK(placed.position.x + placed.size.x <= screen.x + 0.01f);
+            }
+        }
+    }
 }
 
 TEST_CASE("fitAspect: too wide gets bars at the sides, too narrow above and below") {
@@ -66,11 +59,11 @@ TEST_CASE("fitAspect: too wide gets bars at the sides, too narrow above and belo
     CHECK(wide.size == IVec2(3456, 1440));
     CHECK(wide.origin == IVec2(832, 0));
     const auto square = fitAspect({1280, 1024}); // 5:4
-    CHECK(square.size == IVec2(1280, 853));
-    CHECK(square.origin == IVec2(0, 85));
+    CHECK(square.size == IVec2(1280, 960));
+    CHECK(square.origin == IVec2(0, 32));
     const auto tall = fitAspect({800, 1200});
     CHECK(tall.size.x == 800);
-    CHECK(tall.size.y == 533);
+    CHECK(tall.size.y == 600);
     CHECK(fitAspect({0, 0}).size == IVec2(0, 0));
 }
 
