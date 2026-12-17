@@ -4,7 +4,9 @@
 #include "mm6r/rules/random.h"
 
 #include <array>
+#include <cstdint>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -42,7 +44,51 @@ struct WeatherRules {
     std::array<int, 3> colour{}; // RGB 0..255
     int levels = 0;              // the deepest fog's level ...
     int levelsAll = 1;           // ... of all the levels (the sky's in fog)
+
+    // Our own weather (the user's design, not the exe's): the states of the
+    // sky, from clear to overcast, each how much of it the clouds cover
+    // (0..1) and how large they are (0 small .. 1 large); the climates, each
+    // of the tile sets of the ground (dtile.bin) under it, the chances of the
+    // states of the sky in 100 and the chance in 100 of rain under the last
+    // (overcast) one. The weather is drawn anew each `changeHours`, keeping
+    // the last `keep` times in 100, and goes from one to the next smoothly.
+    struct SkyState {
+        float cover = 0.0f;
+        float cloudSize = 0.0f;
+    };
+    std::vector<SkyState> skyStates;
+    struct Climate {
+        std::string name;
+        std::vector<int> tileSets;
+        std::vector<int> chances; // of each sky state
+        int rain = 0;
+    };
+    std::vector<Climate> climates;
+    double changeHours = 1.0;
+    int keep = 0;
+    float climateReach = 0.0f; // the ground within it of the party counts
 };
+
+// The weather at a moment: how much of the sky the clouds cover and how
+// large they are (WeatherRules::SkyState), how hard it rains (0..1), and
+// whether it snows (a map's script makes snow, under an overcast sky).
+struct WeatherNow {
+    float cover = 0.0f;
+    float cloudSize = 0.0f;
+    float rain = 0.0f;
+    bool snow = false;
+};
+
+// The climate of the rules the tile set `tileSet` is of; nullopt for none
+// (the water).
+[[nodiscard]] std::optional<std::size_t> climateOf(const WeatherRules& rules, int tileSet);
+
+// The weather over the map stored in `file` at `hours` since the first
+// day's midnight, for a game of `seed`, under the climates of the rules in
+// the shares `climates` (by their order; all 0: the first): the same for
+// the same arguments; a map's weather does not follow another's.
+[[nodiscard]] WeatherNow weatherAt(const WeatherRules& rules, std::span<const float> climates,
+                                   std::uint64_t seed, std::string_view file, double hours);
 
 // A map's fog: where it begins and where it is whole (map units from the eye).
 struct Fog {

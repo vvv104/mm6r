@@ -34,6 +34,7 @@
 #include "mm6r/rules/rest.h"
 #include "mm6r/rules/saves.h"
 #include "mm6r/rules/shop.h"
+#include "mm6r/rules/sky.h"
 #include "mm6r/rules/sounds.h"
 #include "mm6r/rules/spawn.h"
 #include "mm6r/rules/story.h"
@@ -87,6 +88,7 @@ struct Ruleset {
     SoundRules sounds;
     MusicRules music;
     WeatherRules weather;
+    SkyRules sky;
     CombatRules combat;
     MonsterBlowRules monsterBlows;
     CastingRules casting;

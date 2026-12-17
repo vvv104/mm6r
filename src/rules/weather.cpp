@@ -1,11 +1,17 @@
 #include "mm6r/rules/weather.h"
 
+#include "mm6r/core/random.h"
+
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cctype>
+#include <cmath>
+#include <cstdint>
 #include <format>
 #include <string>
+#include <utility>
 
 namespace mm6r::rules {
 
@@ -86,6 +92,101 @@ bool fogSeen(const WeatherRules& rules, float hour) noexcept {
     return hour >= static_cast<float>(rules.seenFrom) && hour < static_cast<float>(rules.seenUntil);
 }
 
+std::optional<std::size_t> climateOf(const WeatherRules& rules, int tileSet) {
+    for (std::size_t i = 0; i < rules.climates.size(); ++i) {
+        if (std::ranges::find(rules.climates[i].tileSets, tileSet) != rules.climates[i].tileSets.end()) {
+            return i;
+        }
+    }
+    return std::nullopt;
+}
+
+namespace {
+
+// FNV-1a of the name in lower case: the same on every platform.
+std::uint64_t nameHash(std::string_view file) {
+    constexpr std::uint64_t kBasis = 14695981039346656037ULL;
+    constexpr std::uint64_t kPrime = 1099511628211ULL;
+    std::uint64_t hash = kBasis;
+    for (const char c : file) {
+        hash = (hash ^ static_cast<std::uint8_t>(lowered(c))) * kPrime;
+    }
+    return hash;
+}
+
+// The two draws of the weather in force at change `index`: the state of
+// the sky and the rain, each in [0, 1). Each change keeps the last
+// `keep` times in 100: the draws are those of the last change that drew.
+std::pair<double, double> drawsAt(const WeatherRules& rules, std::uint64_t key, std::int64_t index) {
+    constexpr int kMostKept = 64;
+    constexpr double kWhole = 4294967296.0;
+    std::pair<double, double> draws{0.0, 0.0};
+    for (int back = 0; back < kMostKept; ++back) {
+        core::Random random(key, static_cast<std::uint64_t>(index - back));
+        const bool kept = static_cast<int>(random.below(kHundred)) < rules.keep;
+        draws = {static_cast<double>(random.next()) / kWhole, static_cast<double>(random.next()) / kWhole};
+        if (!kept) {
+            break;
+        }
+    }
+    return draws;
+}
+
+WeatherNow weatherOf(const WeatherRules& rules, std::span<const float> climates,
+                     std::pair<double, double> draws) {
+    WeatherNow out;
+    float total = 0.0f;
+    for (std::size_t i = 0; i < rules.climates.size(); ++i) {
+        const float share = i < climates.size() ? climates[i] : 0.0f;
+        if (share <= 0.0f) {
+            continue;
+        }
+        const auto& climate = rules.climates[i];
+        int sum = 0;
+        std::size_t state = 0;
+        for (; state + 1 < climate.chances.size(); ++state) {
+            sum += climate.chances[state];
+            if (draws.first * kHundred < sum) {
+                break;
+            }
+        }
+        const auto& sky = rules.skyStates.at(state);
+        const bool rains = state + 1 == rules.skyStates.size() && draws.second * kHundred < climate.rain;
+        out.cover += share * sky.cover;
+        out.cloudSize += share * sky.cloudSize;
+        out.rain += rains ? share : 0.0f;
+        total += share;
+    }
+    if (total <= 0.0f) {
+        if (rules.climates.empty()) {
+            return out;
+        }
+        const std::array<float, 1> first{1.0f};
+        return weatherOf(rules, first, draws);
+    }
+    out.cover /= total;
+    out.cloudSize /= total;
+    out.rain /= total;
+    return out;
+}
+
+} // namespace
+
+WeatherNow weatherAt(const WeatherRules& rules, std::span<const float> climates, std::uint64_t seed,
+                     std::string_view file, double hours) {
+    const std::uint64_t key = seed ^ nameHash(file);
+    const double step = hours / rules.changeHours;
+    const auto index = static_cast<std::int64_t>(std::floor(step));
+    const auto from = weatherOf(rules, climates, drawsAt(rules, key, index));
+    const auto to = weatherOf(rules, climates, drawsAt(rules, key, index + 1));
+    const auto t = static_cast<float>(step - std::floor(step));
+    const float smooth = t * t * (3.0f - (2.0f * t));
+    const auto mix = [smooth](float a, float b) { return a + ((b - a) * smooth); };
+    return {.cover = mix(from.cover, to.cover),
+            .cloudSize = mix(from.cloudSize, to.cloudSize),
+            .rain = mix(from.rain, to.rain)};
+}
+
 Result<WeatherRules> parseWeatherRules(std::string_view json, std::string_view source) {
     const auto root = nlohmann::json::parse(json, nullptr, /*allow_exceptions=*/false);
     if (root.is_discarded() || !root.is_object()) {
@@ -118,6 +219,20 @@ Result<WeatherRules> parseWeatherRules(std::string_view json, std::string_view s
         out.colour = fog.at("colour").get<std::array<int, 3>>();
         out.levels = fog.at("levels").at(0).get<int>();
         out.levelsAll = fog.at("levels").at(1).get<int>();
+        const auto& own = entry->at("own");
+        for (const auto& state : own.at("skyStates")) {
+            out.skyStates.push_back(
+                {.cover = state.at(0).get<float>(), .cloudSize = state.at(1).get<float>()});
+        }
+        for (const auto& climate : own.at("climates")) {
+            out.climates.push_back({.name = climate.at("name").get<std::string>(),
+                                    .tileSets = climate.at("tileSets").get<std::vector<int>>(),
+                                    .chances = climate.at("sky").get<std::vector<int>>(),
+                                    .rain = climate.at("rain").get<int>()});
+        }
+        out.changeHours = own.at("changeHours").get<double>();
+        out.keep = own.at("keep").get<int>();
+        out.climateReach = own.at("climateReach").get<float>();
     } catch (const nlohmann::json::exception& error) {
         return makeError(error.what(), where);
     }
@@ -125,6 +240,15 @@ Result<WeatherRules> parseWeatherRules(std::string_view json, std::string_view s
         return row.size() == out.columns.size() &&
                std::ranges::all_of(row, [&out](const auto& one) { return one.size() == out.kinds.size(); });
     });
+    const bool climatesSized = std::ranges::all_of(
+        out.climates, [&out](const auto& climate) { return climate.chances.size() == out.skyStates.size(); });
+    if (out.skyStates.empty() || !climatesSized || out.changeHours <= 0.0 || out.keep < 0 ||
+        out.keep >= kHundred) {
+        return makeError(
+            "a chance of each sky state for each climate, hours of a change above 0, a share kept "
+            "below 100",
+            where + ".own");
+    }
     if (out.chances.size() != out.rows.size() + 1 || !sized || out.levelsAll <= 0 || out.skyDigits < 0) {
         return makeError("a row of chances for each row and one more, a column for each column (the last "
                          "also for any other letter), a chance for each kind",

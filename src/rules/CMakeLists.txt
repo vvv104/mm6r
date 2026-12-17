@@ -41,6 +41,7 @@ mm6r_add_module(rules
         sounds.cpp
         music.cpp
         weather.cpp
+        sky.cpp
         combat.cpp
         monster_blows.cpp
         monster_acts.cpp
