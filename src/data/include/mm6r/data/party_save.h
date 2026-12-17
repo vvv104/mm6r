@@ -225,18 +225,24 @@ struct SavedParty {
     // When each of the six counters of days of events began (GameClock
     // ticks; 0 not counting): read from the exe, 0x5BEC.
     std::array<std::int64_t, 6> dayCounters{};
-    // What the shops have, by house of 2DEvents.txt, kShelf places each (an
+    // What the shops have, by place (placeOfHouse), kShelf places each (an
     // item of number 0: an empty one), and when each makes its goods anew
     // (GameClock ticks; 0 none made yet). Read from the exe: the usual goods
     // of the houses below kShops at 0x5E6C; at 0x9C1C their Special ones and,
-    // for the houses from kShops on, the books of the guilds; the times at
-    // 0x5C24.
+    // from kShops on, the books of the guilds; the times at 0x5C24.
     static constexpr std::size_t kShelf = 12;
     static constexpr std::size_t kShops = 47;
     static constexpr std::size_t kTradingHouses = 73;
     std::vector<SavedItem> usualGoods = std::vector<SavedItem>(kShops * kShelf);
     std::vector<SavedItem> specialGoods = std::vector<SavedItem>(kTradingHouses * kShelf);
     std::array<std::int64_t, kTradingHouses> restockAt{};
+    // The place of the goods of house `house` (2DEvents.txt): a shop's its
+    // number, below kShops; a guild's (119 on) its number less
+    // kGuildShift (found in the exe: 0x4a46a5, 0x4a46d1); nullopt for none.
+    static constexpr std::uint32_t kGuildShift = 72;
+    [[nodiscard]] static std::optional<std::size_t> placeOfHouse(std::uint32_t house) noexcept;
+    // The house of the goods at `place`, the other way round.
+    [[nodiscard]] static std::uint32_t houseOfPlace(std::size_t place) noexcept;
 };
 
 // header.bin of a save: the name the player gave it and the file of the

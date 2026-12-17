@@ -2657,6 +2657,39 @@ bool InGame::inspectMonster(float seconds) {
     return true;
 }
 
+std::optional<SpellCard> InGame::spellCard(int number) const {
+    const auto perSchool = std::max(1, m_shops.guilds.spellsPerSchool);
+    const auto* spell = number > 0 ? m_maps->spells().find(static_cast<std::uint32_t>(number)) : nullptr;
+    const auto school = static_cast<std::size_t>((number - 1) / perSchool);
+    if (spell == nullptr || school >= m_spellBook.schoolNames.size()) {
+        return std::nullopt;
+    }
+    const auto slot = static_cast<std::size_t>((number - 1) % perSchool);
+    // GLOBAL.TXT (read from the exe): Normal, Expert, Master; SP Cost.
+    constexpr std::array<std::size_t, 3> kMasteryTexts{431, 433, 432};
+    constexpr std::size_t kCostText = 522;
+    const auto& text = m_maps->text();
+    const auto& character = m_world.roster().characters.at(m_world.selected());
+    // The cost at the mastery of the character's skill, as Spells.txt has it.
+    const auto power = rules::spellPower(m_casting, m_characterRules, m_shops.guilds, character, number,
+                                         hirelingProfessions());
+    const auto mastery = static_cast<std::size_t>(std::max(1, static_cast<int>(power.mastery))) - 1;
+    // Those that work otherwise here tell so.
+    const auto texts = m_characterWindow ? ui::withOwnTexts(*spell, m_characterWindow->strings()) : *spell;
+    SpellCard card{.picture = m_spellBook.picture(school, slot + 1),
+                   .name = texts.name,
+                   .description = texts.description,
+                   .masteries = {},
+                   .byMastery = texts.byMastery,
+                   .school = std::string(text.at(m_spellBook.schoolNames[school])),
+                   .costLabel = std::string(text.at(kCostText)),
+                   .cost = spell->cost.at(std::min<std::size_t>(mastery, 2))};
+    for (std::size_t i = 0; i < kMasteryTexts.size(); ++i) {
+        card.masteries.at(i) = std::string(text.at(kMasteryTexts.at(i)));
+    }
+    return card;
+}
+
 void InGame::stepInspect(float seconds) {
     m_inspectedCard.reset();
     m_inspectedCharacter.reset();
@@ -2672,34 +2705,22 @@ void InGame::stepInspect(float seconds) {
         const auto page = spellPage();
         const auto slot = m_book->spellAt(m_pointer, page);
         const auto perSchool = std::max(0, m_shops.guilds.spellsPerSchool);
-        const int number =
-            slot ? (static_cast<int>(page.school) * perSchool) + static_cast<int>(*slot) + 1 : 0;
-        const auto* spell = m_maps->spells().find(static_cast<std::uint32_t>(number));
-        if (slot && spell != nullptr && page.school < m_spellBook.schoolNames.size()) {
-            // GLOBAL.TXT (read from the exe): Normal, Expert, Master; SP Cost.
-            constexpr std::array<std::size_t, 3> kMasteryTexts{431, 433, 432};
-            constexpr std::size_t kCostText = 522;
-            const auto& text = m_maps->text();
-            const auto& character = m_world.roster().characters.at(m_world.selected());
-            // The cost at the mastery of the character's skill, as Spells.txt has it.
-            const auto power = rules::spellPower(m_casting, m_characterRules, m_shops.guilds, character,
-                                                 number, hirelingProfessions());
-            const auto mastery = static_cast<std::size_t>(std::max(1, static_cast<int>(power.mastery))) - 1;
-            // Those that work otherwise here tell so.
-            const auto texts =
-                m_characterWindow ? ui::withOwnTexts(*spell, m_characterWindow->strings()) : *spell;
-            SpellCard card{.picture = m_spellBook.picture(page.school, *slot + 1),
-                           .name = texts.name,
-                           .description = texts.description,
-                           .masteries = {},
-                           .byMastery = texts.byMastery,
-                           .school = std::string(text.at(m_spellBook.schoolNames[page.school])),
-                           .costLabel = std::string(text.at(kCostText)),
-                           .cost = spell->cost.at(std::min<std::size_t>(mastery, 2))};
-            for (std::size_t i = 0; i < kMasteryTexts.size(); ++i) {
-                card.masteries.at(i) = std::string(text.at(kMasteryTexts.at(i)));
-            }
-            m_inspectedSpell = std::move(card);
+        if (slot) {
+            m_inspectedSpell =
+                spellCard((static_cast<int>(page.school) * perSchool) + static_cast<int>(*slot) + 1);
+        }
+        return;
+    }
+    // A book on a guild's shelf: the card of its spell, as the spellbook's
+    // (the original's).
+    if (m_world.house() != nullptr && m_shopView && guildKind() != nullptr && m_shopMode == ShopMode::Buy) {
+        const auto index = m_shopView->goodsAt(m_pointer);
+        const auto& goods = m_world.goods(m_shops, stockOf(m_shopMode));
+        const auto* kind = index && *index < goods.size() && goods[*index].number != 0
+                               ? m_maps->items().find(goods[*index].number)
+                               : nullptr;
+        if (const auto spell = kind != nullptr ? rules::bookSpell(*kind) : std::nullopt) {
+            m_inspectedSpell = spellCard(*spell);
         }
         return;
     }
@@ -7861,9 +7882,10 @@ void InGame::drawChest(IVec2 viewport) {
 std::pair<Vec2, Vec2> InGame::boxArea(IVec2 viewport) const {
     // As big as the original's view (460 x 344 of its 480 rows, the size of its
     // shelves and chests), in the middle left of a house's panel (the user's
-    // choice), ending above the party at the bottom.
+    // choice), ending above the party at the bottom, its top below the
+    // house's name (the user's choice).
     constexpr Vec2 kOriginalBox{460.0f, 344.0f};
-    constexpr float kPartyTop = 0.755f;
+    constexpr float kPartyTop = 0.78f;
     const Vec2 screen(static_cast<float>(viewport.x), static_cast<float>(viewport.y));
     const float right = m_houseScreen && m_world.house() != nullptr ? m_houseScreen->panelLeft() : screen.x;
     const auto box = boxLeftOf(kOriginalBox, kFrameHeight, screen, right, kPartyTop);
