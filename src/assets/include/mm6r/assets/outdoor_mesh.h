@@ -50,6 +50,15 @@ WorldMesh buildOutdoorMesh(const data::OdmMap& map, const data::TileTable& tiles
 [[nodiscard]] std::vector<float> openWater(std::span<const float> distance, std::size_t side,
                                            std::size_t reach);
 
+// Whither the water of each point of `distance` (landDistance, `side` points
+// square, row 0 the north) flows, given how open the water about it is
+// (`open`, openWater): a river runs to the open water it falls into (as
+// open as `sea` or more), down its way along the water there; the open
+// water itself, a lake that falls into none and the land do not flow (0, 0).
+// Unit vectors, x east and y north, smoothed along the banks.
+[[nodiscard]] std::vector<Vec2> riverFlow(std::span<const float> distance, std::span<const float> open,
+                                          std::size_t side, float sea);
+
 // The texture of the first water tile of the tile sets of `map`, which its
 // sea is drawn with; empty if none.
 [[nodiscard]] std::string waterTexture(const data::OdmMap& map, const data::TileTable& tiles);

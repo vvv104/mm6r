@@ -259,6 +259,96 @@ std::vector<float> openWater(std::span<const float> distance, std::size_t side, 
     return out;
 }
 
+std::vector<Vec2> riverFlow(std::span<const float> distance, std::span<const float> open, std::size_t side,
+                            float sea) {
+    const std::size_t count = side * side;
+    std::vector<Vec2> flow(count, Vec2(0.0f));
+    if (side == 0 || distance.size() != count || open.size() != count) {
+        return flow;
+    }
+    // The way along the water to the open water, in steps, from it outwards.
+    constexpr int kNone = -1;
+    std::vector<int> way(count, kNone);
+    std::vector<std::size_t> next;
+    for (std::size_t i = 0; i < count; ++i) {
+        if (distance[i] > 0.0f && open[i] >= sea) {
+            way[i] = 0;
+            next.push_back(i);
+        }
+    }
+    const auto side64 = static_cast<std::ptrdiff_t>(side);
+    for (std::size_t head = 0; head < next.size(); ++head) {
+        const std::size_t here = next[head];
+        const auto r = static_cast<std::ptrdiff_t>(here / side);
+        const auto c = static_cast<std::ptrdiff_t>(here % side);
+        for (std::ptrdiff_t dr = -1; dr <= 1; ++dr) {
+            for (std::ptrdiff_t dc = -1; dc <= 1; ++dc) {
+                const std::ptrdiff_t nr = r + dr;
+                const std::ptrdiff_t nc = c + dc;
+                if ((dr == 0 && dc == 0) || nr < 0 || nc < 0 || nr >= side64 || nc >= side64) {
+                    continue;
+                }
+                const auto there = static_cast<std::size_t>((nr * side64) + nc);
+                if (way[there] == kNone && distance[there] > 0.0f) {
+                    way[there] = way[here] + 1;
+                    next.push_back(there);
+                }
+            }
+        }
+    }
+    // Down the way: against its rise across the neighbours that have one.
+    const auto step = [&](std::ptrdiff_t r, std::ptrdiff_t c) -> std::optional<int> {
+        if (r < 0 || c < 0 || r >= side64 || c >= side64) {
+            return std::nullopt;
+        }
+        const int value = way[static_cast<std::size_t>((r * side64) + c)];
+        return value == kNone ? std::nullopt : std::optional<int>(value);
+    };
+    std::vector<Vec2> raw(count, Vec2(0.0f));
+    for (std::ptrdiff_t r = 0; r < side64; ++r) {
+        for (std::ptrdiff_t c = 0; c < side64; ++c) {
+            const int here = way[static_cast<std::size_t>((r * side64) + c)];
+            if (here <= 0) {
+                continue;
+            }
+            Vec2 down(0.0f);
+            for (std::ptrdiff_t dr = -1; dr <= 1; ++dr) {
+                for (std::ptrdiff_t dc = -1; dc <= 1; ++dc) {
+                    if (const auto there = step(r + dr, c + dc); there && *there < here) {
+                        // East is +column, north is -row.
+                        down += glm::normalize(Vec2(static_cast<float>(dc), static_cast<float>(-dr))) *
+                                static_cast<float>(here - *there);
+                    }
+                }
+            }
+            raw[static_cast<std::size_t>((r * side64) + c)] = down;
+        }
+    }
+    // Smoothed over the river's points about, so that it bends with its banks.
+    constexpr std::ptrdiff_t kSmooth = 2;
+    for (std::ptrdiff_t r = 0; r < side64; ++r) {
+        for (std::ptrdiff_t c = 0; c < side64; ++c) {
+            const auto index = static_cast<std::size_t>((r * side64) + c);
+            if (way[index] <= 0) {
+                continue;
+            }
+            Vec2 sum(0.0f);
+            for (std::ptrdiff_t dr = -kSmooth; dr <= kSmooth; ++dr) {
+                for (std::ptrdiff_t dc = -kSmooth; dc <= kSmooth; ++dc) {
+                    const std::ptrdiff_t nr = r + dr;
+                    const std::ptrdiff_t nc = c + dc;
+                    if (nr >= 0 && nc >= 0 && nr < side64 && nc < side64) {
+                        sum += raw[static_cast<std::size_t>((nr * side64) + nc)];
+                    }
+                }
+            }
+            const float length = glm::length(sum);
+            flow[index] = length > 0.0001f ? sum / length : Vec2(0.0f);
+        }
+    }
+    return flow;
+}
+
 std::string waterTexture(const data::OdmMap& map, const data::TileTable& tiles) {
     for (const auto& tile : tiles.entries()) {
         const bool ofMap = std::ranges::any_of(

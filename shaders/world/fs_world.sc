@@ -180,7 +180,37 @@ void main()
 				vec3 towardsEye = u_eye.xyz - v_world;
 				float far = length(towardsEye);
 				vec4 haze = vec4(u_mist.rgb, u_mist.w > 0.0 ? 1.0 : 0.0);
+				// By the shore (the sea's and the rivers' water, not a well's): the
+				// shallow water lighter; where the water about is open (the sea,
+				// not a river), the waves' foam running in to the land and a
+				// broken line of it where they break; in a river, its current.
+				vec3 lit = u_ambient.rgb + u_direct.rgb * max(u_daylight.z, 0.0);
+				float shallow = 0.0;
+				float foam = 0.0;
+				float river = 0.0;
+				vec2 down = vec2(1.0, 0.0);
+				if (u_shore.x > 0.5 && abs(v_world.z) < 16.0)
+				{
+					vec2 across = vec2(v_world.x + u_shore.z, u_shore.z - v_world.y) / (2.0 * u_shore.z);
+					vec4 shoreAt = texture2DLod(s_shore, across, 0.0);
+					float land = max(shoreAt.r * u_shore.y - u_shore.w, 0.0);
+					float open = smoothstep(1100.0, 1800.0, shoreAt.g * u_shore.y);
+					shallow = 1.0 - smoothstep(0.0, 1400.0, land);
+					float seconds = u_water.y;
+					float band = smoothstep(0.45, 0.95, 0.5 + 0.5 * sin(6.2831853 * (land / 260.0 + seconds * 0.16)));
+					float broken = fbm(v_world.xy / 200.0 + vec2(seconds * 0.04, seconds * -0.03));
+					float runs = band * (1.0 - smoothstep(60.0, 760.0, land)) * smoothstep(0.3, 0.55, broken);
+					float breaks = (1.0 - smoothstep(30.0, 200.0, land)) * smoothstep(0.22, 0.42, broken);
+					foam = clamp(runs + breaks, 0.0, 1.0) * open;
+					vec2 flow = shoreAt.ba * 2.0 - 1.0;
+					river = (1.0 - open) * smoothstep(0.3, 0.6, length(flow));
+					down = length(flow) > 0.001 ? normalize(flow) : down;
+				}
 				vec3 normal = waveNormal(v_world.xy, far);
+				if (river > 0.01)
+				{
+					normal = normalize(mix(normal, riverNormal(v_world.xy, far, down), river));
+				}
 				// The shores, the houses and the trees mirrored, where the water
 				// lies at the level they were mirrored at (not a well's), shaken
 				// by the waves; the picture is upside down.
@@ -189,27 +219,6 @@ void main()
 				{
 					vec2 uv = gl_FragCoord.xy * u_reflect.yz + normal.xy * 0.05;
 					near = texture2DLod(s_reflection, vec2(uv.x, 1.0 - uv.y), 0.0);
-				}
-				// By the shore (the sea's and the rivers' water, not a well's): the
-				// shallow water lighter; where the water about is open (the sea,
-				// not a river), the waves' foam running in to the land and a
-				// broken line of it where they break.
-				vec3 lit = u_ambient.rgb + u_direct.rgb * max(u_daylight.z, 0.0);
-				float shallow = 0.0;
-				float foam = 0.0;
-				if (u_shore.x > 0.5 && abs(v_world.z) < 16.0)
-				{
-					vec2 across = vec2(v_world.x + u_shore.z, u_shore.z - v_world.y) / (2.0 * u_shore.z);
-					vec2 shoreAt = texture2DLod(s_shore, across, 0.0).rg * u_shore.y;
-					float land = max(shoreAt.x - u_shore.w, 0.0);
-					float open = smoothstep(1100.0, 1800.0, shoreAt.y);
-					shallow = 1.0 - smoothstep(0.0, 1400.0, land);
-					float seconds = u_water.y;
-					float band = smoothstep(0.45, 0.95, 0.5 + 0.5 * sin(6.2831853 * (land / 260.0 + seconds * 0.16)));
-					float broken = fbm(v_world.xy / 200.0 + vec2(seconds * 0.04, seconds * -0.03));
-					float runs = band * (1.0 - smoothstep(60.0, 760.0, land)) * smoothstep(0.3, 0.55, broken);
-					float breaks = (1.0 - smoothstep(30.0, 200.0, land)) * smoothstep(0.22, 0.42, broken);
-					foam = clamp(runs + breaks, 0.0, 1.0) * open;
 				}
 				color.rgb = mix(color.rgb, color.rgb * 1.4 + vec3(0.03, 0.08, 0.07) * lit, shallow * 0.55);
 				color.rgb = waterSurface(color.rgb, v_world, towardsEye / max(far, 1.0), normal, haze, near);
