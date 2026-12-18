@@ -40,3 +40,22 @@ TEST_CASE("driftClouds keeps the drift and the seconds within the spans the clou
     CHECK(sky.cloudDrift.y == doctest::Approx(1.0f));
     CHECK(sky.cloudSeconds == doctest::Approx(2.0));
 }
+
+TEST_CASE("waterSeconds: the waves' seconds kept within an hour") {
+    CHECK(mm6r::render::waterSeconds(12.5) == doctest::Approx(12.5f));
+    CHECK(mm6r::render::waterSeconds(3600.0 * 50.0 + 7.25) == doctest::Approx(7.25f));
+    CHECK(mm6r::render::waterSeconds(0.0) == doctest::Approx(0.0f));
+}
+
+TEST_CASE("meanColour: the mean of the seen pixels") {
+    mm6r::core::Image image(2, 1);
+    image.at(0, 0) = {.r = 255, .g = 0, .b = 51, .a = 255};
+    image.at(1, 0) = {.r = 0, .g = 0, .b = 153, .a = 255};
+    const auto mean = mm6r::render::meanColour(image);
+    CHECK(mean.r == doctest::Approx(0.5f));
+    CHECK(mean.g == doctest::Approx(0.0f));
+    CHECK(mean.b == doctest::Approx(0.4f));
+    image.at(1, 0).a = 0; // left out
+    CHECK(mm6r::render::meanColour(image).r == doctest::Approx(1.0f));
+    CHECK(mm6r::render::meanColour(mm6r::core::Image()).r == doctest::Approx(0.0f));
+}

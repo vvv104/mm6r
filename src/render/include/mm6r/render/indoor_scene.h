@@ -7,6 +7,7 @@
 #include "mm6r/core/result.h"
 #include "mm6r/core/types.h"
 #include "mm6r/render/camera.h"
+#include "mm6r/render/outdoor_background.h"
 #include "mm6r/render/shadow_map.h"
 
 #include <functional>
@@ -54,6 +55,12 @@ struct IndoorLighting {
     // where they stand before it; a height of 0, none.
     Vec4 cloudPlane{0.0f};
     Vec4 clouds{0.0f};
+    // Outdoors under it: the sky the water mirrors, seen from `eye`, its
+    // waves `waterSeconds` on.
+    SkyLook sky;
+    Vec3 eye{0.0f};
+    Vec3 waterColour{0.0f}; // its own colour (meanColour of its texture)
+    float waterSeconds = 0.0f;
     // Torch Light's power (1 without): the darkness by depth comes so many
     // times as far (read from the exe).
     float reach = 1.0f;

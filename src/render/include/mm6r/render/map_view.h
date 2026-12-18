@@ -194,6 +194,7 @@ private:
     bool m_fog = false;
     Vec2 m_fogEdge{0.0f, 1.0f};
     Vec2 m_waterFlow{0.0f};
+    Vec3 m_waterColour{0.0f};
     std::optional<data::BlvMap> m_indoor;
     assets::WorldMesh m_mesh; // as drawn
     std::map<std::string, std::optional<IVec2>, std::less<>> m_textureSizes;

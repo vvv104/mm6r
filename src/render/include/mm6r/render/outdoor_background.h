@@ -30,8 +30,21 @@ struct SkyLook {
     Vec2 cloudDrift{0.0f};
     double cloudSeconds = 0.0;
     float wet = 0.0f; // how wet the ground is after rain, 0..1 (the world's, not the sky's)
+    Vec2 wind{0.0f};  // whither the wind blows over the water, as long as it is hard (0..1 or so)
     std::array<Vec3, 3> stars{Vec3(1.0f, 0.0f, 0.0f), Vec3(0.0f, 1.0f, 0.0f), Vec3(0.0f, 0.0f, 1.0f)};
 };
+
+// The seconds the waves of the water run by, `seconds` since the map was
+// loaded: within an hour, so that floats keep their phases fine.
+[[nodiscard]] inline float waterSeconds(double seconds) {
+    constexpr double kSpan = 3600.0;
+    return static_cast<float>(seconds -
+                              (kSpan * static_cast<double>(static_cast<long long>(seconds / kSpan))));
+}
+
+// The mean colour of `image` (0..1 each), its transparent pixels left out:
+// the water's own colour under our waves. Black for none.
+[[nodiscard]] Vec3 meanColour(const core::Image& image);
 
 // How high the clouds' plane stands above the camera, map units.
 inline constexpr float kCloudHeight = 12000.0f;

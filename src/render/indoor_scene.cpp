@@ -257,10 +257,11 @@ void IndoorScene::draw(const Camera& camera, IVec2 viewport, const IndoorDrawOpt
     constexpr std::array<float, 4> kNoOffset{};
 
     const auto submit = [this, &options](u64 state, const std::array<float, 4>& color, const Texture& texture,
-                                         const std::array<float, 4>& uvOffset) {
+                                         const std::array<float, 4>& uvOffset, bool water = false) {
         // Faces are lit; lines are drawn as they are.
         m_state->lighting.set(state == kFaces ? options.lighting
-                                              : IndoorLighting{.enabled = false, .lights = {}});
+                                              : IndoorLighting{.enabled = false, .lights = {}},
+                              water && state == kFaces);
         bgfx::setTexture(0, m_state->sampler, bgfx::TextureHandle{texture.handle()});
         bgfx::setUniform(m_state->color, color.data());
         bgfx::setUniform(m_state->uvOffset, uvOffset.data());
@@ -278,7 +279,7 @@ void IndoorScene::draw(const Camera& camera, IVec2 viewport, const IndoorDrawOpt
             for (const auto& run : visibleRuns(batch.sectors, sectors, false)) {
                 bgfx::setVertexBuffer(0, batch.vertices);
                 bgfx::setIndexBuffer(batch.indices, run.first, run.count);
-                submit(kFaces, kWhite, texture, uvOffset);
+                submit(kFaces, kWhite, texture, uvOffset, batch.water);
                 m_state->drawnTriangles += run.count / 3;
             }
         }

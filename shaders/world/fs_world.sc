@@ -27,6 +27,8 @@ $input v_texcoord0, v_world, v_shade, v_face
 #include <bgfx_shader.sh>
 
 #include "clouds.sh"
+#include "sky.sh"
+#include "water.sh"
 
 #define MAX_LIGHTS 32
 
@@ -116,6 +118,11 @@ void main()
 	{
 		discard;
 	}
+	// The water: its own colour under the waves, not its texture's pattern.
+	if (u_water.x > 0.5)
+	{
+		color.rgb = u_waterColour.rgb;
+	}
 	if (u_lighting.y > 0.5)
 	{
 		bool daylit = u_daylight.w > 0.5;
@@ -150,9 +157,18 @@ void main()
 			vec3 light = u_ambient.rgb + u_direct.rgb * facing;
 			color.rgb *= max(light, vec3_splat(near));
 			// Wet after rain: what faces up darker, as soaked ground is.
-			if (u_clouds.z > 0.0 && dot(v_face.xyz, v_face.xyz) > 0.0001)
+			if (u_clouds.z > 0.0 && u_water.x < 0.5 && dot(v_face.xyz, v_face.xyz) > 0.0001)
 			{
 				color.rgb *= 1.0 - 0.35 * u_clouds.z * smoothstep(0.3, 0.9, normalize(v_face.xyz).z);
+			}
+			// Water: the sea, the rivers, the wells and the fountains, under
+			// waves that mirror the sky (water.sh).
+			if (u_water.x > 0.5)
+			{
+				vec3 towardsEye = u_eye.xyz - v_world;
+				float far = length(towardsEye);
+				vec4 haze = vec4(u_mist.rgb, u_mist.w > 0.0 ? 1.0 : 0.0);
+				color.rgb = waterSurface(color.rgb, v_world, towardsEye / max(far, 1.0), far, haze);
 			}
 		}
 		else
