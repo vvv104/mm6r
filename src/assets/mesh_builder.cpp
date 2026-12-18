@@ -70,6 +70,10 @@ void MeshBuilder::addPolygon(const std::string& texture, std::span<const Corner>
     }
     const auto first = static_cast<u32>(batch.vertices.size());
     const auto count = static_cast<u32>(corners.size());
+    WorldVertex kept;
+    if (!style.water) {
+        keepTextureRange(kept, corners);
+    }
     for (const auto& corner : corners) {
         const bool own = corner.normal != Vec3(0.0f);
         batch.vertices.push_back({.x = corner.position.x,
@@ -81,7 +85,11 @@ void MeshBuilder::addPolygon(const std::string& texture, std::span<const Corner>
                                   .nx = own ? corner.normal.x : facing.x,
                                   .ny = own ? corner.normal.y : facing.y,
                                   .nz = own ? corner.normal.z : facing.z,
-                                  .sector = facing.w});
+                                  .sector = facing.w,
+                                  .uMin = kept.uMin,
+                                  .vMin = kept.vMin,
+                                  .uMax = kept.uMax,
+                                  .vMax = kept.vMax});
         grow(corner.position);
     }
     if (centred) {

@@ -110,6 +110,9 @@ TEST_CASE("buildOutdoorMesh makes a textured quad per cell and the model faces")
     CHECK(grass.vertices[3].v == doctest::Approx(1.0f));
     CHECK(grass.vertices[0].darkness == doctest::Approx(0.0f));
     CHECK(grass.terrain);
+    // A cell keeps to its tile: a shore's transparent edge does not show through at the next.
+    CHECK(grass.vertices[0].uMin == doctest::Approx(0.0f));
+    CHECK(grass.vertices[0].uMax == doctest::Approx(1.0f));
     REQUIRE(grass.sectors.size() == 1);
     CHECK(grass.sectors[0].sector == 0);
 
@@ -120,6 +123,20 @@ TEST_CASE("buildOutdoorMesh makes a textured quad per cell and the model faces")
     CHECK(thatch.vertices[1].x == doctest::Approx(200.0f));
     CHECK(thatch.vertices[1].u == doctest::Approx(0.75f)); // (32 + 16) / 64
     CHECK(thatch.vertices[2].v == doctest::Approx(1.0f));
+    // Every corner knows the face's range of the texture, smoothed within it.
+    float uMin = 1e9f;
+    float uMax = -1e9f;
+    float vMax = -1e9f;
+    for (const auto& corner : thatch.vertices) {
+        uMin = std::min(uMin, corner.u);
+        uMax = std::max(uMax, corner.u);
+        vMax = std::max(vMax, corner.v);
+    }
+    for (const auto& corner : thatch.vertices) {
+        CHECK(corner.uMin == doctest::Approx(uMin));
+        CHECK(corner.uMax == doctest::Approx(uMax));
+        CHECK(corner.vMax == doctest::Approx(vMax));
+    }
 
     CHECK(mesh.boundsMax.z == doctest::Approx(400.0f));
     CHECK(mesh.invisibleTriangles.size() == 3); // the trigger, kept apart
@@ -177,6 +194,28 @@ TEST_CASE("landDistance: how far the water lies from the land") {
     CHECK(at(128, 126) == doctest::Approx(512.0f));
     CHECK(at(20, 20) > 3000.0f);                 // the shore is not land
     CHECK(at(0, 0) == doctest::Approx(4096.0f)); // as far as it counts
+
+    // A shore whose picture is land in its west half: the line runs down its middle.
+    constexpr std::size_t kFine = 2048; // 16 points a cell, 32 map units apart
+    std::size_t asked = 0;
+    const auto half = [&](std::size_t tile, float x, float y) {
+        CHECK(tile == 3);
+        CHECK(y >= 0.0f);
+        CHECK(y < 1.0f);
+        ++asked;
+        return x < 0.5f;
+    };
+    const auto fine = mm6r::assets::landDistance(map, table.value(), kFine, 4096.0f, half);
+    const auto near = [&](std::size_t r, std::size_t c) { return fine[(r * kFine) + c]; };
+    CHECK(asked == 16 * 16);
+    CHECK(near(165, 163) == doctest::Approx(0.0f));  // the west half of the cell (10, 10)
+    CHECK(near(165, 168) == doctest::Approx(32.0f)); // the first point of its water
+    CHECK(near(165, 175) == doctest::Approx(256.0f));
+
+    // Into the land: from the water.
+    const auto inland = mm6r::assets::waterDistance(map, table.value(), kSide, 4096.0f);
+    CHECK(inland[(128 * kSide) + 128] == doctest::Approx(256.0f)); // the land cell's edge
+    CHECK(inland[(20 * kSide) + 20] == doctest::Approx(0.0f));     // the water
 }
 
 TEST_CASE("openWater: a river is narrow, the sea open") {

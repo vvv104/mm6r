@@ -5,6 +5,7 @@
 #include "mm6r/data/dlv.h"
 #include "mm6r/data/texture_frames.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <functional>
 #include <optional>
@@ -32,7 +33,29 @@ struct WorldVertex {
     float ny = 0.0f;
     float nz = 0.0f;
     float sector = 0.0f;
+    // The face's texture coordinates from the least to the most: smoothed,
+    // the texture is not taken past them, so that a face that ends where its
+    // texture does shows no line of the texture's other edge (05-rendering.md).
+    // Least above most (the water, a billboard): not kept to.
+    float uMin = 1.0f;
+    float vMin = 1.0f;
+    float uMax = 0.0f;
+    float vMax = 0.0f;
 };
+
+// The range of the texture coordinates of `corners` (u, v of each) set on
+// `vertex` (WorldVertex::uMin and the rest).
+template <typename Corners>
+void keepTextureRange(WorldVertex& vertex, const Corners& corners) {
+    vertex.uMin = vertex.vMin = 1e30f;
+    vertex.uMax = vertex.vMax = -1e30f;
+    for (const auto& corner : corners) {
+        vertex.uMin = std::min(vertex.uMin, corner.u);
+        vertex.vMin = std::min(vertex.vMin, corner.v);
+        vertex.uMax = std::max(vertex.uMax, corner.u);
+        vertex.vMax = std::max(vertex.vMax, corner.v);
+    }
+}
 
 // The triangle and outline indices of a batch that belong to one sector.
 struct SectorRange {

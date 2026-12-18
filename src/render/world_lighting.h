@@ -93,8 +93,9 @@ public:
     LightingUniforms& operator=(const LightingUniforms&) = delete;
 
     // For the next draw call; disabled draws as the texture is. `water`: the
-    // faces are water, under our own light drawn with waves mirroring the sky.
-    void set(const IndoorLighting& lighting, bool water = false) const {
+    // faces are water, under our own light drawn with waves mirroring the sky;
+    // `terrain`: the ground, the waves washing onto its shores.
+    void set(const IndoorLighting& lighting, bool water = false, bool terrain = false) const {
         const std::size_t count = lighting.enabled ? std::min(lighting.lights.size(), kMaxLights) : 0;
         std::array<float, 4 * kMaxLights> positions{};
         std::array<float, 4 * kMaxLights> brightness{};
@@ -179,8 +180,9 @@ public:
                              bgfx::TextureHandle{lighting.reflectionTexture});
         }
         const auto& by = lighting.shore;
-        const bool shored = waves && by.x > 0.5f && lighting.shoreTexture != 0xFFFF;
-        const std::array<float, 4> shore{shored ? 1.0f : 0.0f, by.y, by.z, by.w};
+        const bool washed = terrain && lighting.enabled && sun.on;
+        const bool shored = (waves || washed) && by.x > 0.5f && lighting.shoreTexture != 0xFFFF;
+        const std::array<float, 4> shore{shored ? 1.0f : 0.0f, by.y, by.z, washed ? 1.0f : 0.0f};
         bgfx::setUniform(m_shore, shore.data());
         if (shored) {
             bgfx::setTexture(kShoreStage, m_shoreSampler, bgfx::TextureHandle{lighting.shoreTexture});
@@ -199,6 +201,8 @@ public:
             bgfx::setUniform(m_moonLight, moonLight.data());
             bgfx::setUniform(m_stars, stars.data(), 3);
             bgfx::setUniform(m_eye, eye.data());
+        }
+        if (waves || washed) {
             const auto& own = lighting.waterColour;
             const std::array<float, 4> waterColour{own.r, own.g, own.b, 0.0f};
             bgfx::setUniform(m_waterColour, waterColour.data());

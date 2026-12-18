@@ -53,7 +53,7 @@ Texture loadBatchTexture(const IndoorScene::TextureLoader& loadTexture, std::str
     if (levels.empty()) {
         return {};
     }
-    return {levels, Texture::Filter::Point, Texture::Wrap::Repeat};
+    return {levels, Texture::Filter::Linear, Texture::Wrap::Repeat};
 }
 
 bgfx::IndexBufferHandle indexBuffer(const std::vector<u32>& indices) {
@@ -115,8 +115,9 @@ void IndoorScene::makeBatches(State& state, const assets::WorldMesh& mesh, const
         .add(bgfx::Attrib::TexCoord0, 2, bgfx::AttribType::Float)
         .add(bgfx::Attrib::TexCoord1, 1, bgfx::AttribType::Float)
         .add(bgfx::Attrib::TexCoord2, 4, bgfx::AttribType::Float)
+        .add(bgfx::Attrib::TexCoord3, 4, bgfx::AttribType::Float)
         .end();
-    static_assert(sizeof(assets::WorldVertex) == 10 * sizeof(float));
+    static_assert(sizeof(assets::WorldVertex) == 14 * sizeof(float));
 
     for (std::size_t b = 0; b < mesh.batches.size(); ++b) {
         const auto& batch = mesh.batches[b];
@@ -259,11 +260,11 @@ void IndoorScene::draw(const Camera& camera, IVec2 viewport, const IndoorDrawOpt
 
     const auto submit = [this, &options, into](u64 state, const std::array<float, 4>& color,
                                                const Texture& texture, const std::array<float, 4>& uvOffset,
-                                               bool water = false) {
+                                               bool water = false, bool terrain = false) {
         // Faces are lit; lines are drawn as they are.
         m_state->lighting.set(state == kFaces ? options.lighting
                                               : IndoorLighting{.enabled = false, .lights = {}},
-                              water && state == kFaces);
+                              water && state == kFaces, terrain && state == kFaces);
         bgfx::setTexture(0, m_state->sampler, bgfx::TextureHandle{texture.handle()});
         bgfx::setUniform(m_state->color, color.data());
         bgfx::setUniform(m_state->uvOffset, uvOffset.data());
@@ -285,7 +286,7 @@ void IndoorScene::draw(const Camera& camera, IVec2 viewport, const IndoorDrawOpt
             for (const auto& run : visibleRuns(batch.sectors, sectors, false)) {
                 bgfx::setVertexBuffer(0, batch.vertices);
                 bgfx::setIndexBuffer(batch.indices, run.first, run.count);
-                submit(kFaces, kWhite, texture, uvOffset, batch.water);
+                submit(kFaces, kWhite, texture, uvOffset, batch.water, batch.terrain);
                 m_state->drawnTriangles += run.count / 3;
             }
         }

@@ -34,6 +34,7 @@ constexpr std::array<float, 4> kWhite{1.0f, 1.0f, 1.0f, 1.0f};
 struct Vertex {
     float x, y, z, u, v, darkness;
     float nx = 0.0f, ny = 0.0f, nz = 0.0f, sector = 0.0f;
+    float uMin = 1.0f, vMin = 1.0f, uMax = 0.0f, vMax = 0.0f; // not kept to (WorldVertex)
 };
 
 } // namespace
@@ -94,7 +95,7 @@ struct SpriteBillboards::State {
         if (fresh) {
             const core::Image image = loadSprite(sprite, paletteId);
             if (!image.empty()) {
-                it->second.texture = Texture(image, Texture::Filter::Point);
+                it->second.texture = Texture(image, Texture::Filter::Linear);
                 it->second.size = IVec2(static_cast<int>(image.width()), static_cast<int>(image.height()));
                 // One byte a pixel, filled at once (a vector<bool> pushed bit by bit
                 // took a third of a second for a tree in a debug build).
@@ -128,6 +129,7 @@ core::Result<std::unique_ptr<SpriteBillboards>> SpriteBillboards::create(SpriteL
         .add(bgfx::Attrib::TexCoord0, 2, bgfx::AttribType::Float)
         .add(bgfx::Attrib::TexCoord1, 1, bgfx::AttribType::Float)
         .add(bgfx::Attrib::TexCoord2, 4, bgfx::AttribType::Float)
+        .add(bgfx::Attrib::TexCoord3, 4, bgfx::AttribType::Float)
         .end();
     return std::unique_ptr<SpriteBillboards>(new SpriteBillboards(std::move(state)));
 }

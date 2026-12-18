@@ -74,7 +74,7 @@ OutdoorBackground::create(std::span<const core::Image> water) {
     state->waterLook = bgfx::createUniform("u_water", bgfx::UniformType::Vec4);
     state->waterColourUniform = bgfx::createUniform("u_waterColour", bgfx::UniformType::Vec4);
     state->waterColour = water.empty() ? Vec3(0.0f) : meanColour(water.front());
-    state->water = Texture(water, Texture::Filter::Point, Texture::Wrap::Repeat);
+    state->water = Texture(water, Texture::Filter::Linear, Texture::Wrap::Repeat);
 
     // One triangle covering the screen: (-1,-1), (3,-1), (-1,3).
     static constexpr std::array<float, 9> kTriangle{-1.0f, -1.0f, 0.0f, 3.0f, -1.0f, 0.0f, -1.0f, 3.0f, 0.0f};
