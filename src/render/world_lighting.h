@@ -28,8 +28,30 @@ public:
           m_direct(bgfx::createUniform("u_direct", bgfx::UniformType::Vec4)),
           m_ambient(bgfx::createUniform("u_ambient", bgfx::UniformType::Vec4)),
           m_reach(bgfx::createUniform("u_reach", bgfx::UniformType::Vec4)),
-          m_reachWave(bgfx::createUniform("u_reachWave", bgfx::UniformType::Vec4)) {}
+          m_reachWave(bgfx::createUniform("u_reachWave", bgfx::UniformType::Vec4)),
+          m_shadow(bgfx::createUniform("u_shadow", bgfx::UniformType::Vec4)),
+          m_shadowTexel(bgfx::createUniform("u_shadowTexel", bgfx::UniformType::Vec4)),
+          m_shadowMatrices(
+              bgfx::createUniform("u_shadowMtx", bgfx::UniformType::Mat4, static_cast<u16>(kShadowCascades))),
+          m_shadowPoint(bgfx::createUniform("u_shadowPoint", bgfx::UniformType::Vec4)),
+          m_shade(bgfx::createUniform("u_shade", bgfx::UniformType::Vec4)),
+          m_cloudPlane(bgfx::createUniform("u_skyPlane", bgfx::UniformType::Vec4)),
+          m_clouds(bgfx::createUniform("u_clouds", bgfx::UniformType::Vec4)),
+          m_shadowSamplers{bgfx::createUniform("s_shadow0", bgfx::UniformType::Sampler),
+                           bgfx::createUniform("s_shadow1", bgfx::UniformType::Sampler),
+                           bgfx::createUniform("s_shadow2", bgfx::UniformType::Sampler),
+                           bgfx::createUniform("s_shadow3", bgfx::UniformType::Sampler)} {}
     ~LightingUniforms() {
+        for (const auto sampler : m_shadowSamplers) {
+            bgfx::destroy(sampler);
+        }
+        bgfx::destroy(m_clouds);
+        bgfx::destroy(m_cloudPlane);
+        bgfx::destroy(m_shade);
+        bgfx::destroy(m_shadowPoint);
+        bgfx::destroy(m_shadowMatrices);
+        bgfx::destroy(m_shadowTexel);
+        bgfx::destroy(m_shadow);
         bgfx::destroy(m_reachWave);
         bgfx::destroy(m_reach);
         bgfx::destroy(m_ambient);
@@ -85,6 +107,36 @@ public:
         bgfx::setUniform(m_reach, reach.data());
         const std::array<float, 4> wave{lighting.reachSeconds, 0.0f, 0.0f, 0.0f};
         bgfx::setUniform(m_reachWave, wave.data());
+        const auto& shadows = lighting.shadows;
+        const bool shaded = shadows.on && sun.on;
+        const bool clouded = sun.on && lighting.cloudPlane.x > 0.0f;
+        const std::array<float, 4> shadow{shaded ? 1.0f : 0.0f, shadows.texelShare, clouded ? 1.0f : 0.0f,
+                                          0.0f};
+        bgfx::setUniform(m_shadow, shadow.data());
+        const std::array<float, 4> point{lighting.shadowPoint.x, lighting.shadowPoint.y,
+                                         lighting.shadowPoint.z, sun.on ? lighting.shadowPoint.w : 0.0f};
+        if (clouded) {
+            const auto& plane = lighting.cloudPlane;
+            const auto& clouds = lighting.clouds;
+            const std::array<float, 4> planeValues{plane.x, plane.y, plane.z, plane.w};
+            const std::array<float, 4> cloudValues{clouds.x, clouds.y, clouds.z, clouds.w};
+            bgfx::setUniform(m_cloudPlane, planeValues.data());
+            bgfx::setUniform(m_clouds, cloudValues.data());
+        }
+        bgfx::setUniform(m_shadowPoint, point.data());
+        const std::array<float, 4> shade{lighting.shade.r, lighting.shade.g, lighting.shade.b, 1.0f};
+        bgfx::setUniform(m_shade, shade.data());
+        if (shaded) {
+            static_assert(kShadowCascades == 4);
+            const std::array<float, 4> texel{shadows.texel[0], shadows.texel[1], shadows.texel[2],
+                                             shadows.texel[3]};
+            bgfx::setUniform(m_shadowTexel, texel.data());
+            bgfx::setUniform(m_shadowMatrices, shadows.lookup.data(), static_cast<u16>(kShadowCascades));
+            for (std::size_t i = 0; i < kShadowCascades; ++i) {
+                bgfx::setTexture(static_cast<u8>(kFirstShadowStage + i), m_shadowSamplers[i],
+                                 bgfx::TextureHandle{shadows.textures[i]});
+            }
+        }
         if (count > 0) {
             bgfx::setUniform(m_lights, positions.data(), static_cast<u16>(count));
             bgfx::setUniform(m_brightness, brightness.data(), static_cast<u16>(count));
@@ -104,6 +156,16 @@ private:
     bgfx::UniformHandle m_ambient;
     bgfx::UniformHandle m_reach;
     bgfx::UniformHandle m_reachWave;
+    bgfx::UniformHandle m_shadow;
+    bgfx::UniformHandle m_shadowTexel;
+    bgfx::UniformHandle m_shadowMatrices;
+    bgfx::UniformHandle m_shadowPoint;
+    bgfx::UniformHandle m_shade;
+    bgfx::UniformHandle m_cloudPlane;
+    bgfx::UniformHandle m_clouds;
+    std::array<bgfx::UniformHandle, kShadowCascades> m_shadowSamplers;
+    // The texture stages of the shadows (fs_world.sc); 0 is the face's.
+    static constexpr std::size_t kFirstShadowStage = 1;
 };
 
 } // namespace mm6r::render

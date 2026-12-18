@@ -166,6 +166,7 @@ add_executable(mm6r_tests
     unit/render/test_draw_series.cpp
     unit/render/test_camera.cpp
     unit/render/test_outdoor_background.cpp
+    unit/render/test_shadow_cascades.cpp
     unit/render/test_sprite_billboards.cpp
     unit/render/test_imgui_input.cpp
     unit/render/test_portal_visibility.cpp

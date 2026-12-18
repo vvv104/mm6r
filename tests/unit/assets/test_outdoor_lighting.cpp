@@ -85,11 +85,13 @@ TEST_CASE(
     const auto top = mm6r::assets::daylit(clear, Vec3(0.0f, 0.0f, 1.0f));
     const auto away = mm6r::assets::daylit(clear, Vec3(0.0f, 1.0f, 0.0f));
     CHECK(top.y > 0.95f);
-    CHECK(away.y < 0.35f);
-    CHECK(away.y > 0.25f);
-    // Overcast: no strong direct light, the sky a little brighter.
+    CHECK(away.y < 0.45f);
+    CHECK(away.y > 0.35f);
+    // Overcast: the direct light hazed (each cloud shades it in the world
+    // shader), the sky a little brighter.
     const auto overcast = mm6r::assets::daylight(noon, below, 0.0f, 1.0f);
-    CHECK(overcast.direct.y < clear.direct.y * 0.2f);
+    CHECK(overcast.direct.y < clear.direct.y * 0.8f);
+    CHECK(overcast.direct.y > clear.direct.y * 0.6f);
     CHECK(overcast.ambient.y > clear.ambient.y);
     // Night under the full moon: lit by it, dimly; no moon, darker still.
     const Vec3 moon = glm::normalize(Vec3(0.3f, -0.2f, 0.9f));
@@ -98,8 +100,14 @@ TEST_CASE(
     const auto dark = mm6r::assets::daylight(below, moon, 0.0f, 0.0f);
     const float moonTop = mm6r::assets::daylit(moonlit, Vec3(0.0f, 0.0f, 1.0f)).z;
     const float darkTop = mm6r::assets::daylit(dark, Vec3(0.0f, 0.0f, 1.0f)).z;
-    CHECK(moonTop > darkTop * 2.0f);
-    CHECK(moonTop < 0.35f);
+    CHECK(moonTop > darkTop * 1.8f);
+    CHECK(darkTop > 0.1f); // the stars' light
+    CHECK(moonTop < 0.6f);
+    // In a whole fog the direct light is mostly gone into the sky's.
+    const auto foggy = mm6r::assets::fogged(clear, 1.0f);
+    CHECK(foggy.direct.y < clear.direct.y * 0.2f);
+    CHECK(foggy.ambient.y > clear.ambient.y);
+    CHECK(mm6r::assets::fogged(clear, 0.0f).direct.y == doctest::Approx(clear.direct.y));
     // The low sun is red.
     const auto low = mm6r::assets::daylight(glm::normalize(Vec3(1.0f, 0.0f, 0.1f)), below, 0.0f, 0.0f);
     CHECK(low.direct.x > low.direct.z * 1.5f);

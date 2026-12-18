@@ -100,19 +100,24 @@ float smooth(float from, float to, float x) {
 
 Daylight daylight(Vec3 sun, Vec3 moon, float moonLit, float cover) {
     // Strengths fitted by eye: a face turned to the noon sun under a clear
-    // sky at 1, one turned away at under a third of it.
-    constexpr float kSun = 0.8f;
-    constexpr float kMoon = 0.2f;
-    constexpr float kDaySky = 0.3f;
-    constexpr float kNightSky = 0.05f;
+    // sky somewhat brighter than its texture, one turned away at under a
+    // third of it; at night the stars' light lets the land be seen dimly
+    // all round, the moon more.
+    constexpr float kSun = 1.0f;
+    constexpr float kMoon = 0.25f;
+    constexpr float kDaySky = 0.42f;
+    constexpr float kNightSky = 0.24f;
     const Vec3 white(1.0f, 0.97f, 0.92f);
     const Vec3 red(1.0f, 0.55f, 0.32f);
     const Vec3 moonColour(0.62f, 0.72f, 1.0f);
-    const float clear = 1.0f - (0.85f * cover);
+    const Vec3 starColour(0.72f, 0.78f, 1.0f);
+    // The clouds themselves shade the direct light where they stand before
+    // it (the world shader); over the whole sky they only haze it a little.
+    const float clear = 1.0f - (0.3f * cover);
     const float sunUp = smooth(-0.03f, 0.12f, sun.z);
     const float moonUp = smooth(-0.03f, 0.12f, moon.z);
     // The sky's light fades with the sun's height, well before sunset.
-    const float day = smooth(-0.12f, 0.25f, sun.z);
+    const float day = smooth(-0.12f, 0.2f, sun.z);
     const Vec3 sunColour = glm::mix(red, white, smooth(0.0f, 0.35f, sun.z));
     const Vec3 sunLight = sunColour * (kSun * sunUp * clear);
     const Vec3 moonLight = moonColour * (kMoon * moonLit * moonUp * clear);
@@ -124,9 +129,18 @@ Daylight daylight(Vec3 sun, Vec3 moon, float moonLit, float cover) {
     // warm at sunset, pale blue at night, a little more under the moon.
     const float skyDay = kDaySky * (1.0f + (0.6f * cover)) * day;
     const Vec3 dayTint = glm::mix(sunColour, Vec3(0.95f, 0.97f, 1.0f), 0.6f);
-    const Vec3 night = moonColour * (kNightSky + (0.04f * moonLit * moonUp));
+    const Vec3 night = (starColour * kNightSky) + (moonColour * (0.05f * moonLit * moonUp));
     out.ambient = (dayTint * skyDay) + (night * (1.0f - day));
     return out;
+}
+
+Daylight fogged(Daylight light, float share) {
+    const float fog = std::clamp(share, 0.0f, 1.0f);
+    constexpr float kTaken = 0.85f;
+    constexpr float kSpread = 0.35f;
+    light.direct *= 1.0f - (kTaken * fog);
+    light.ambient *= 1.0f + (kSpread * fog);
+    return light;
 }
 
 Vec3 daylit(const Daylight& light, Vec3 normal) {

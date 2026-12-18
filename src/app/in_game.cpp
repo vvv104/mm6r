@@ -9562,6 +9562,7 @@ core::Result<void> InGame::update(float seconds) {
                               static_cast<float>(colour[2]) / kFull,
                               rules::fogShare(m_weatherRules, *fog, static_cast<float>(fog->end)));
         m_options.mistRange = Vec2(static_cast<float>(fog->start), static_cast<float>(fog->end));
+        m_options.daylight = assets::fogged(m_options.daylight, m_options.mist.a);
     } else {
         m_options.mist = Vec4(0.0f);
     }

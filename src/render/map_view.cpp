@@ -6,11 +6,16 @@
 #include "mm6r/data/dlv.h"
 #include "mm6r/data/odm.h"
 #include "mm6r/render/portal_visibility.h"
+#include "mm6r/render/shadow_cascades.h"
+
+#include <glm/common.hpp>
+#include <glm/geometric.hpp>
 
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <iterator>
+#include <limits>
 #include <string_view>
 #include <utility>
 
@@ -179,6 +184,18 @@ std::unique_ptr<MapViewLoad> MapViewLoad::outdoor(const assets::AssetCatalog& ca
         if (!waterLevels.empty()) {
             if (auto background = OutdoorBackground::create(waterLevels)) {
                 view->m_background = std::move(background).value();
+            }
+        }
+        if (auto shadows = ShadowMap::create()) {
+            view->m_shadows = std::move(shadows).value();
+        }
+        view->m_low = Vec3(std::numeric_limits<float>::max());
+        view->m_high = Vec3(std::numeric_limits<float>::lowest());
+        for (const auto& batch : view->m_mesh.batches) {
+            for (const auto& vertex : batch.vertices) {
+                const Vec3 at(vertex.x, vertex.y, vertex.z);
+                view->m_low = glm::min(view->m_low, at);
+                view->m_high = glm::max(view->m_high, at);
             }
         }
         return core::Result<void>{};
@@ -350,12 +367,16 @@ void MapView::update(const Camera& camera, float aspect, float hour, std::span<c
 namespace {
 
 // How bright the sea and the fogs are: as the ground under our own light
-// (a face turned up), else the original's sky by the hour.
+// (a face turned up, as much under clouds as the sky has), else the
+// original's sky by the hour.
 float outdoorBrightness(float hour, const MapViewOptions& options) {
     if (!options.daylight.on) {
         return assets::outdoorSkyBrightness(hour);
     }
-    return std::min(assets::daylit(options.daylight, Vec3(0.0f, 0.0f, 1.0f)).y, 1.0f);
+    auto light = options.daylight;
+    constexpr float kCloudShade = 0.92f; // as the world shader's
+    light.direct *= 1.0f - (kCloudShade * options.sky.cover);
+    return std::min(assets::daylit(light, Vec3(0.0f, 0.0f, 1.0f)).y, 1.0f);
 }
 
 } // namespace
@@ -372,6 +393,9 @@ IndoorLighting MapView::lighting(float hour, const MapViewOptions& options) cons
                 .mist = Vec4(Vec3(options.mist) * sky, options.mist.a),
                 .mistRange = options.mistRange,
                 .daylight = options.daylight,
+                .cloudPlane = Vec4(kCloudHeight, options.sky.cloudScale, options.sky.cloudDrift),
+                .clouds = Vec4(options.sky.cover, options.sky.cloudSize, 0.0f,
+                               static_cast<float>(options.sky.cloudSeconds)),
                 .reach = options.lightReach,
                 .reachSphere = options.reachSphere,
                 .reachSeconds = options.reachSeconds};
@@ -391,7 +415,24 @@ void MapView::draw(const Camera& camera, IVec2 viewport, double seconds, float h
                            Vec4(assets::kFogColour, m_fog ? 1.0f : 0.0f), m_fogEdge, options.mist,
                            options.mistRange);
     }
-    const IndoorLighting light = lighting(hour, options);
+    IndoorLighting light = lighting(hour, options);
+    // The shadows of the sun or the moon, while it stands above the horizon
+    // and lights at all.
+    const auto& sun = options.daylight;
+    constexpr float kLowest = 0.05f;
+    constexpr float kFaint = 0.01f;
+    if (m_shadows && !m_indoor && options.lighting && options.shadows && sun.on &&
+        sun.direction.z > kLowest && glm::dot(sun.direct, Vec3(1.0f)) > kFaint && m_low.x <= m_high.x) {
+        const auto cascades = shadowCascades(camera.position, camera.forward(), sun.direction, m_low, m_high,
+                                             ShadowMap::kResolution, ShadowMap::homogeneousDepth());
+        m_shadows->begin(cascades);
+        m_scene->drawShadows(*m_shadows, seconds);
+        if (options.sprites && m_billboards) {
+            m_billboards->drawShadows(*m_shadows, cascades, m_drawList, m_catalog->frames(), seconds,
+                                      sun.direction);
+        }
+        light.shadows = m_shadows->look();
+    }
     m_scene->draw(camera, viewport,
                   {.seconds = seconds,
                    .sectors = &m_visible,

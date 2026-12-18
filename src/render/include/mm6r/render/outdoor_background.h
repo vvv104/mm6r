@@ -32,6 +32,9 @@ struct SkyLook {
     std::array<Vec3, 3> stars{Vec3(1.0f, 0.0f, 0.0f), Vec3(0.0f, 1.0f, 0.0f), Vec3(0.0f, 0.0f, 1.0f)};
 };
 
+// How high the clouds' plane stands above the camera, map units.
+inline constexpr float kCloudHeight = 12000.0f;
+
 // The clouds' noise repeats every this many cells, and their change of shape
 // every this many seconds (fs_sky.sc).
 inline constexpr float kCloudSpan = 289.0f;

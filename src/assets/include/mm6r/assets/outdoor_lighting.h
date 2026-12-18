@@ -51,9 +51,15 @@ struct Daylight {
 // rules::sunDirection, moonDirection) with `moonLit` of its face lit and
 // clouds covering `cover` (0..1) of the sky: the sun's light white by day
 // and red low, gone below the horizon; the moon's pale blue, as strong as
-// its face is lit; the clouds take most of the direct light and leave a
-// greyer light of the sky.
+// its face is lit; the clouds haze the direct light a little (the world
+// shader takes it away under each cloud) and leave a greyer, brighter light
+// of the sky.
 [[nodiscard]] Daylight daylight(Vec3 sun, Vec3 moon, float moonLit, float cover);
+
+// That light in a fog of `share` (0 none .. 1 whole, rules::fogShare): the
+// fog scatters the direct light into the sky's, so that what it leaves
+// casts faint shadows.
+[[nodiscard]] Daylight fogged(Daylight light, float share);
 
 // The brightness of a face of normal `normal` (0: none, as a sprite, which
 // gets an average) under `light`, before the lights near it.
