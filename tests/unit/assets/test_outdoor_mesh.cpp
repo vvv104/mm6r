@@ -154,6 +154,51 @@ TEST_CASE("buildOutdoorMesh puts water under shores and draws it first") {
     CHECK(shore.vertices[0].x == doctest::Approx(water.vertices[4].x));
 }
 
+TEST_CASE("landDistance: how far the water lies from the land") {
+    auto map = sampleMap();
+    map.models.clear();
+    std::ranges::fill(map.tiles, std::uint8_t{91}); // tile 2: water
+    map.tiles[(64 * 128) + 64] = 90;                // tile 1: grass, east and south of the middle
+    map.tiles[(10 * 128) + 10] = 92;                // tile 3: a shore, not land
+    auto table = mm6r::data::TileTable::parse(mm6r::test::tileTableOf({
+        {.texture = ""},
+        {.texture = "grass"},
+        {.texture = "water", .tileSet = 5, .attributes = mm6r::data::TileDesc::kWater},
+        {.texture = "shoreN", .tileSet = 5, .attributes = 0x0300},
+    }));
+    REQUIRE(table.ok());
+    constexpr std::size_t kSide = 256; // 2 points a cell, 256 map units apart
+    const auto distance = mm6r::assets::landDistance(map, table.value(), kSide, 4096.0f);
+    REQUIRE(distance.size() == kSide * kSide);
+    const auto at = [&](std::size_t r, std::size_t c) { return distance[(r * kSide) + c]; };
+    CHECK(at(128, 128) == doctest::Approx(0.0f));
+    CHECK(at(129, 129) == doctest::Approx(0.0f));
+    CHECK(at(128, 131) == doctest::Approx(512.0f)); // two points east of the cell
+    CHECK(at(128, 126) == doctest::Approx(512.0f));
+    CHECK(at(20, 20) > 3000.0f);                 // the shore is not land
+    CHECK(at(0, 0) == doctest::Approx(4096.0f)); // as far as it counts
+}
+
+TEST_CASE("openWater: a river is narrow, the sea open") {
+    // A field 16 points square: land on the left, a river of 2 points, land,
+    // then open water on the right.
+    constexpr std::size_t kSide = 16;
+    std::vector<float> distance(kSide * kSide, 0.0f);
+    for (std::size_t r = 0; r < kSide; ++r) {
+        distance[(r * kSide) + 3] = 100.0f; // the river
+        distance[(r * kSide) + 4] = 100.0f;
+        for (std::size_t c = 9; c < kSide; ++c) {
+            distance[(r * kSide) + c] = 100.0f * static_cast<float>(c - 8);
+        }
+    }
+    const auto open = mm6r::assets::openWater(distance, kSide, 2);
+    REQUIRE(open.size() == distance.size());
+    CHECK(open[(5 * kSide) + 3] == doctest::Approx(100.0f));  // the river, the land on both sides
+    CHECK(open[(5 * kSide) + 10] == doctest::Approx(400.0f)); // the sea's shore sees farther out
+    CHECK(open[(5 * kSide) + 8] == doctest::Approx(200.0f));
+    CHECK(mm6r::assets::openWater(distance, kSide + 1, 2).empty());
+}
+
 TEST_CASE("buildOutdoorMesh makes water of the faces of wells and fountains") {
     // A model's face of a water tile's texture is water as the sea is.
     auto map = sampleMap();

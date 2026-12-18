@@ -35,8 +35,8 @@ TEST_CASE("render: what is drawn after a long series of like draws is seen") {
         return;
     }
     {
-        constexpr bgfx::ViewId kCanvas = 7; // the interface's view (src/render/views.h)
-        constexpr bgfx::ViewId kAfter = 9;
+        constexpr bgfx::ViewId kCanvas = 8; // the interface's view (src/render/views.h)
+        constexpr bgfx::ViewId kAfter = 10;
         auto canvas = render::Canvas::create();
         REQUIRE(canvas);
         core::Image red(2, 2);

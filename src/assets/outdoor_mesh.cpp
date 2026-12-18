@@ -157,6 +157,108 @@ WorldMesh buildOutdoorMesh(const data::OdmMap& map, const data::TileTable& tiles
     return builder.finish(animations);
 }
 
+std::vector<float> landDistance(const data::OdmMap& map, const data::TileTable& tiles, std::size_t side,
+                                float most) {
+    std::vector<float> out(side * side, most);
+    if (side == 0) {
+        return out;
+    }
+    const auto entries = tiles.entries();
+    const auto land = [&](std::size_t row, std::size_t column) {
+        if (row + 1 >= data::kOdmCells || column + 1 >= data::kOdmCells) {
+            return false;
+        }
+        const std::size_t cell = (row * data::kOdmCells) + column;
+        if (cell >= map.tiles.size()) {
+            return false;
+        }
+        const std::size_t tile = data::terrainTileIndex(map, map.tiles[cell]);
+        return tile < entries.size() && !entries[tile].water() && !entries[tile].overWater();
+    };
+    // The land's points, then the distance spread over the grid both ways
+    // (a chamfer: a step across, a diagonal step).
+    const double across = static_cast<double>(data::kOdmCells) / static_cast<double>(side);
+    for (std::size_t r = 0; r < side; ++r) {
+        for (std::size_t c = 0; c < side; ++c) {
+            const auto row = static_cast<std::size_t>((static_cast<double>(r) + 0.5) * across);
+            const auto column = static_cast<std::size_t>((static_cast<double>(c) + 0.5) * across);
+            if (land(row, column)) {
+                out[(r * side) + c] = 0.0f;
+            }
+        }
+    }
+    const auto step = static_cast<float>(across * static_cast<double>(data::kOdmCellSize));
+    const float diagonal = step * std::numbers::sqrt2_v<float>;
+    const auto at = [&](std::size_t r, std::size_t c) -> float& { return out[(r * side) + c]; };
+    for (std::size_t r = 0; r < side; ++r) {
+        for (std::size_t c = 0; c < side; ++c) {
+            float& here = at(r, c);
+            if (c > 0) {
+                here = std::min(here, at(r, c - 1) + step);
+            }
+            if (r > 0) {
+                here = std::min(here, at(r - 1, c) + step);
+                if (c > 0) {
+                    here = std::min(here, at(r - 1, c - 1) + diagonal);
+                }
+                if (c + 1 < side) {
+                    here = std::min(here, at(r - 1, c + 1) + diagonal);
+                }
+            }
+        }
+    }
+    for (std::size_t r = side; r-- > 0;) {
+        for (std::size_t c = side; c-- > 0;) {
+            float& here = at(r, c);
+            if (c + 1 < side) {
+                here = std::min(here, at(r, c + 1) + step);
+            }
+            if (r + 1 < side) {
+                here = std::min(here, at(r + 1, c) + step);
+                if (c + 1 < side) {
+                    here = std::min(here, at(r + 1, c + 1) + diagonal);
+                }
+                if (c > 0) {
+                    here = std::min(here, at(r + 1, c - 1) + diagonal);
+                }
+            }
+        }
+    }
+    return out;
+}
+
+std::vector<float> openWater(std::span<const float> distance, std::size_t side, std::size_t reach) {
+    if (side == 0 || distance.size() != side * side) {
+        return {};
+    }
+    // The greatest within a square, along the rows, then down the columns.
+    std::vector<float> rows(distance.size());
+    for (std::size_t r = 0; r < side; ++r) {
+        for (std::size_t c = 0; c < side; ++c) {
+            const std::size_t from = c > reach ? c - reach : 0;
+            const std::size_t to = std::min(side - 1, c + reach);
+            float most = 0.0f;
+            for (std::size_t k = from; k <= to; ++k) {
+                most = std::max(most, distance[(r * side) + k]);
+            }
+            rows[(r * side) + c] = most;
+        }
+    }
+    std::vector<float> out(distance.size());
+    for (std::size_t c = 0; c < side; ++c) {
+        for (std::size_t r = 0; r < side; ++r) {
+            const std::size_t from = r > reach ? r - reach : 0;
+            const std::size_t to = std::min(side - 1, r + reach);
+            float most = 0.0f;
+            for (std::size_t k = from; k <= to; ++k) {
+                most = std::max(most, rows[(k * side) + c]);
+            }
+            out[(r * side) + c] = most;
+        }
+    }
+    return out;
+}
+
 std::string waterTexture(const data::OdmMap& map, const data::TileTable& tiles) {
     for (const auto& tile : tiles.entries()) {
         const bool ofMap = std::ranges::any_of(

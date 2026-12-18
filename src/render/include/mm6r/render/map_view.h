@@ -28,14 +28,15 @@ namespace mm6r::render {
 
 // What MapView::draw shows; all but the defaults are for debugging.
 struct MapViewOptions {
-    bool culling = true;    // only the sectors seen through portals
-    bool textured = true;   // faces with their textures
-    bool wireframe = false; // face outlines
-    bool portals = false;   // portal outlines
-    bool invisible = false; // invisible faces in see-through red
-    bool sprites = true;    // decorations, monsters and objects
-    bool lighting = true;   // the original's lighting; flat otherwise
-    bool shadows = true;    // outdoors under our own light: the shadows of the sun and the moon
+    bool culling = true;     // only the sectors seen through portals
+    bool textured = true;    // faces with their textures
+    bool wireframe = false;  // face outlines
+    bool portals = false;    // portal outlines
+    bool invisible = false;  // invisible faces in see-through red
+    bool sprites = true;     // decorations, monsters and objects
+    bool lighting = true;    // the original's lighting; flat otherwise
+    bool shadows = true;     // outdoors under our own light: the shadows of the sun and the moon
+    bool reflections = true; // outdoors under it: the water mirrors the shores, houses and trees
     // Torch Light's power (1 without): the party's light and the darkness by
     // depth reach so many times as far (read from the exe).
     float lightReach = 1.0f;
@@ -188,7 +189,13 @@ private:
     std::unique_ptr<OutdoorBackground> m_background; // outdoors, if its textures load
     std::unique_ptr<SpriteBillboards> m_billboards;
     std::unique_ptr<ShadowMap> m_shadows; // outdoors, where the GPU can
-    Vec3 m_low{0.0f};                     // the world's box, for the shadows' depth
+    // The picture of the world mirrored under the water (outdoors).
+    struct Reflection;
+    std::shared_ptr<Reflection> m_reflection; // shared: its type is the source's alone
+    // How far the water lies from the land, a picture over the terrain.
+    struct Shore;
+    std::shared_ptr<Shore> m_shore;
+    Vec3 m_low{0.0f}; // the world's box, for the shadows' depth
     Vec3 m_high{0.0f};
     // Outdoors: the fog beyond the edge, as deep as the rest of the terrain.
     bool m_fog = false;

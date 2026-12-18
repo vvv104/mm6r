@@ -44,6 +44,11 @@ public:
           m_eye(bgfx::createUniform("u_eye", bgfx::UniformType::Vec4)),
           m_water(bgfx::createUniform("u_water", bgfx::UniformType::Vec4)),
           m_waterColour(bgfx::createUniform("u_waterColour", bgfx::UniformType::Vec4)),
+          m_clip(bgfx::createUniform("u_clip", bgfx::UniformType::Vec4)),
+          m_reflect(bgfx::createUniform("u_reflect", bgfx::UniformType::Vec4)),
+          m_reflectionSampler(bgfx::createUniform("s_reflection", bgfx::UniformType::Sampler)),
+          m_shore(bgfx::createUniform("u_shore", bgfx::UniformType::Vec4)),
+          m_shoreSampler(bgfx::createUniform("s_shore", bgfx::UniformType::Sampler)),
           m_shadowSamplers{bgfx::createUniform("s_shadow0", bgfx::UniformType::Sampler),
                            bgfx::createUniform("s_shadow1", bgfx::UniformType::Sampler),
                            bgfx::createUniform("s_shadow2", bgfx::UniformType::Sampler),
@@ -52,6 +57,11 @@ public:
         for (const auto sampler : m_shadowSamplers) {
             bgfx::destroy(sampler);
         }
+        bgfx::destroy(m_shoreSampler);
+        bgfx::destroy(m_shore);
+        bgfx::destroy(m_reflectionSampler);
+        bgfx::destroy(m_reflect);
+        bgfx::destroy(m_clip);
         bgfx::destroy(m_waterColour);
         bgfx::destroy(m_water);
         bgfx::destroy(m_eye);
@@ -158,6 +168,23 @@ public:
         const Vec2 wind = lighting.sky.wind;
         const std::array<float, 4> waterValues{waves ? 1.0f : 0.0f, lighting.waterSeconds, wind.x, wind.y};
         bgfx::setUniform(m_water, waterValues.data());
+        const std::array<float, 4> clip{lighting.clip.x, lighting.clip.y, 0.0f, 0.0f};
+        bgfx::setUniform(m_clip, clip.data());
+        const auto& mirror = lighting.reflection;
+        const bool mirrored = waves && mirror.x > 0.5f && lighting.reflectionTexture != 0xFFFF;
+        const std::array<float, 4> reflect{mirrored ? 1.0f : 0.0f, mirror.y, mirror.z, mirror.w};
+        bgfx::setUniform(m_reflect, reflect.data());
+        if (mirrored) {
+            bgfx::setTexture(kReflectionStage, m_reflectionSampler,
+                             bgfx::TextureHandle{lighting.reflectionTexture});
+        }
+        const auto& by = lighting.shore;
+        const bool shored = waves && by.x > 0.5f && lighting.shoreTexture != 0xFFFF;
+        const std::array<float, 4> shore{shored ? 1.0f : 0.0f, by.y, by.z, by.w};
+        bgfx::setUniform(m_shore, shore.data());
+        if (shored) {
+            bgfx::setTexture(kShoreStage, m_shoreSampler, bgfx::TextureHandle{lighting.shoreTexture});
+        }
         if (waves) {
             const auto& sky = lighting.sky;
             const std::array<float, 4> towardsSun{sky.sun.x, sky.sun.y, sky.sun.z, 0.0f};
@@ -209,9 +236,18 @@ private:
     bgfx::UniformHandle m_eye;
     bgfx::UniformHandle m_water;
     bgfx::UniformHandle m_waterColour;
+    bgfx::UniformHandle m_clip;
+    bgfx::UniformHandle m_reflect;
+    bgfx::UniformHandle m_reflectionSampler;
+    bgfx::UniformHandle m_shore;
+    bgfx::UniformHandle m_shoreSampler;
     std::array<bgfx::UniformHandle, kShadowCascades> m_shadowSamplers;
     // The texture stages of the shadows (fs_world.sc); 0 is the face's.
     static constexpr std::size_t kFirstShadowStage = 1;
+    // The stage of the mirrored world's picture (fs_world.sc).
+    static constexpr u8 kReflectionStage = 5;
+    // The stage of the water's distance from the land (fs_world.sc).
+    static constexpr u8 kShoreStage = 6;
 };
 
 } // namespace mm6r::render

@@ -235,7 +235,8 @@ void IndoorScene::draw(const Camera& camera, IVec2 viewport, const IndoorDrawOpt
     const float aspect = static_cast<float>(viewport.x) / static_cast<float>(viewport.y);
     const glm::mat4 view = camera.view();
     const glm::mat4 projection = camera.projection(aspect, bgfx::getCaps()->homogeneousDepth);
-    bgfx::setViewTransform(kWorldView, glm::value_ptr(view), glm::value_ptr(projection));
+    const bgfx::ViewId into = options.reflection ? kReflectionView : kWorldView;
+    bgfx::setViewTransform(into, glm::value_ptr(view), glm::value_ptr(projection));
 
     // Face winding is not settled yet, so both sides are drawn. Batches come
     // in layer order and a later one wins at equal depth (shores over water).
@@ -256,8 +257,9 @@ void IndoorScene::draw(const Camera& camera, IVec2 viewport, const IndoorDrawOpt
     const std::array<float, 4> waterOffset{flow(options.waterFlow.x), flow(options.waterFlow.y), 0.0f, 0.0f};
     constexpr std::array<float, 4> kNoOffset{};
 
-    const auto submit = [this, &options](u64 state, const std::array<float, 4>& color, const Texture& texture,
-                                         const std::array<float, 4>& uvOffset, bool water = false) {
+    const auto submit = [this, &options, into](u64 state, const std::array<float, 4>& color,
+                                               const Texture& texture, const std::array<float, 4>& uvOffset,
+                                               bool water = false) {
         // Faces are lit; lines are drawn as they are.
         m_state->lighting.set(state == kFaces ? options.lighting
                                               : IndoorLighting{.enabled = false, .lights = {}},
@@ -266,11 +268,15 @@ void IndoorScene::draw(const Camera& camera, IVec2 viewport, const IndoorDrawOpt
         bgfx::setUniform(m_state->color, color.data());
         bgfx::setUniform(m_state->uvOffset, uvOffset.data());
         bgfx::setState(state);
-        render::submit(kWorldView, m_state->program);
+        render::submit(into, m_state->program);
         ++m_state->drawnCalls;
     };
 
     for (const auto& batch : m_state->batches) {
+        // The water does not mirror itself.
+        if (options.reflection && batch.water) {
+            continue;
+        }
         std::array<float, 4> uvOffset = batch.water ? waterOffset : kNoOffset;
         uvOffset[2] = batch.terrain ? kTerrainPush : 0.0f;
         if (options.textured) {

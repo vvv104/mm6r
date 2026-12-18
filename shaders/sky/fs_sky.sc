@@ -53,7 +53,8 @@ void main()
 		vec3 surface = vec3(hit, u_seaPlane.x);
 		float far = distance(surface, u_eye.xyz);
 		vec4 haze = vec4(u_mist.rgb * u_eye.w, u_mist.w > 0.0 ? 1.0 : 0.0);
-		color = waterSurface(color, surface, (u_eye.xyz - surface) / max(far, 1.0), far, haze);
+		color = waterSurface(color, surface, (u_eye.xyz - surface) / max(far, 1.0), waveNormal(hit, far), haze,
+		                     vec4_splat(0.0));
 		float t = clamp((max(abs(hit.x), abs(hit.y)) - u_fogEdge.x) / u_fogEdge.y, 0.0, 1.0);
 		color = mix(color, u_fog.rgb * u_eye.w, t * t * (3.0 - 2.0 * t) * u_fog.w);
 		if (u_mist.w > 0.0)
