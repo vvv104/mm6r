@@ -2,6 +2,8 @@
 
 #include "mm6r/assets/indoor_sprites.h"
 
+#include <glm/geometric.hpp>
+
 #include <algorithm>
 #include <array>
 #include <numbers>
@@ -38,6 +40,21 @@ Vec3 terrainCorner(const data::OdmMap& map, std::size_t row, std::size_t column)
             static_cast<float>(std::int64_t{height} * data::kOdmHeightScale)};
 }
 
+Vec3 terrainNormal(const data::OdmMap& map, std::size_t row, std::size_t column) {
+    const std::size_t last = data::kOdmCells - 1;
+    const auto height = [&map](std::size_t r, std::size_t c) { return terrainCorner(map, r, c).z; };
+    const std::size_t west = column > 0 ? column - 1 : column;
+    const std::size_t east = column < last ? column + 1 : column;
+    const std::size_t north = row > 0 ? row - 1 : row;
+    const std::size_t south = row < last ? row + 1 : row;
+    const auto cell = static_cast<float>(data::kOdmCellSize);
+    // Rows run to the south (-y), columns to the east (+x).
+    const float dx = (height(row, east) - height(row, west)) / (static_cast<float>(east - west) * cell);
+    const float dy =
+        (height(north, column) - height(south, column)) / (static_cast<float>(south - north) * cell);
+    return glm::normalize(Vec3(-dx, -dy, 1.0f));
+}
+
 WorldMesh buildOutdoorMesh(const data::OdmMap& map, const data::TileTable& tiles,
                            const TextureSizeLookup& textureSize, const data::TextureFrameTable* animations) {
     MeshBuilder builder(textureSize);
@@ -56,11 +73,15 @@ WorldMesh buildOutdoorMesh(const data::OdmMap& map, const data::TileTable& tiles
                 continue;
             }
             const auto& desc = entries[tile];
+            const auto corner = [&map](std::size_t r, std::size_t c, float u, float v) {
+                return MeshBuilder::Corner{
+                    .position = terrainCorner(map, r, c), .u = u, .v = v, .normal = terrainNormal(map, r, c)};
+            };
             const std::array<MeshBuilder::Corner, 4> corners{{
-                {.position = terrainCorner(map, row, column), .u = 0.0f, .v = 0.0f},
-                {.position = terrainCorner(map, row, column + 1), .u = 1.0f, .v = 0.0f},
-                {.position = terrainCorner(map, row + 1, column + 1), .u = 1.0f, .v = 1.0f},
-                {.position = terrainCorner(map, row + 1, column), .u = 0.0f, .v = 1.0f},
+                corner(row, column, 0.0f, 0.0f),
+                corner(row, column + 1, 1.0f, 0.0f),
+                corner(row + 1, column + 1, 1.0f, 1.0f),
+                corner(row + 1, column, 0.0f, 1.0f),
             }};
             if (desc.water()) {
                 builder.addPolygon(desc.texture, corners, 0.0f, 0,
@@ -110,7 +131,12 @@ WorldMesh buildOutdoorMesh(const data::OdmMap& map, const data::TileTable& tiles
                                    .v = static_cast<float>(face.textureV[i] + face.textureDeltaV) /
                                         static_cast<float>(size->y)});
             }
-            builder.addPolygon(face.texture, corners, 0.0f, 0);
+            // The face's plane (16.16) lights it from the sun's side.
+            constexpr float kFixed = 65536.0f;
+            const Vec4 facing(static_cast<float>(face.normal[0]) / kFixed,
+                              static_cast<float>(face.normal[1]) / kFixed,
+                              static_cast<float>(face.normal[2]) / kFixed, 0.0f);
+            builder.addPolygon(face.texture, corners, 0.0f, 0, {}, false, facing);
         }
     }
     return builder.finish(animations);

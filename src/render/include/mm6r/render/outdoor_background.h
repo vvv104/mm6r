@@ -5,6 +5,7 @@
 #include "mm6r/core/types.h"
 #include "mm6r/render/camera.h"
 
+#include <array>
 #include <memory>
 #include <span>
 
@@ -12,8 +13,12 @@ namespace mm6r::render {
 
 // The sky as drawn (05-rendering.md; rules/sky.h, rules/weather.h): where
 // the sun and the moon stand, how much of the moon's face is lit and whence
-// the sun lights it, and the clouds of the weather, drifted so far by the
-// wind (map units).
+// the sun lights it, and the clouds of the weather: how large their noise is
+// (cells a map unit), how far the wind has drifted them (cells, within the
+// noise's span) and how long they have been changing their shapes (seconds
+// of the game's time as the game runs, within their span). `stars` holds
+// where east, north and up lie in the stars' own frame, turning with the
+// sky (rules::toStars).
 struct SkyLook {
     Vec3 sun{0.0f, 0.0f, 1.0f};
     Vec3 moon{0.0f, 0.0f, -1.0f};
@@ -21,8 +26,21 @@ struct SkyLook {
     float moonLit = 0.0f;
     float cover = 0.0f;
     float cloudSize = 0.0f;
+    float cloudScale = 1.0f / 6000.0f;
     Vec2 cloudDrift{0.0f};
+    double cloudSeconds = 0.0;
+    std::array<Vec3, 3> stars{Vec3(1.0f, 0.0f, 0.0f), Vec3(0.0f, 1.0f, 0.0f), Vec3(0.0f, 0.0f, 1.0f)};
 };
+
+// The clouds' noise repeats every this many cells, and their change of shape
+// every this many seconds (fs_sky.sc).
+inline constexpr float kCloudSpan = 289.0f;
+inline constexpr double kCloudShapeSpan = 144500.0;
+
+// The clouds of `size` (0 small .. 1 large) and `cover`, moved on by `wind`
+// (map units a second at the clouds' height) for `seconds`: the drift kept
+// within the noise's span, the seconds within theirs.
+void driftClouds(SkyLook& sky, float size, float cover, Vec2 wind, double seconds);
 
 // What lies behind the world of an outdoor map: our own sky above the
 // horizon (the air by the sun's height, the sun, the moon, the stars and the

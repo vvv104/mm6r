@@ -10,6 +10,9 @@ $input v_texcoord0, v_world, v_shade, v_face
 // beyond the square the party walks fades into the fog (assets/outdoor_lighting.h),
 // and all into the map's own fog by the view depth (rules/weather.h).
 // u_reach draws a red line where a sphere meets the face (a spell's reach).
+// Outdoors with u_daylight.w set, our own light in place of the darkness of
+// the hour: the sky's light, and the sun's or the moon's by how the face
+// (v_face.xyz) turns to it (assets::daylit); the lights near add theirs.
 
 #include <bgfx_shader.sh>
 
@@ -25,6 +28,9 @@ uniform vec4 u_fog;                         // rgb: the fog over the neighbourin
 uniform vec4 u_fogEdge;                     // x: the edge, y: the depth (assets::fogShare)
 uniform vec4 u_mist;                        // rgb: the map's fog, w: its share beyond its end (0: none)
 uniform vec4 u_mistRange;                   // x: where it begins, y: where it is whole
+uniform vec4 u_daylight;                    // xyz: towards the sun or the moon, w: 1 for our own light
+uniform vec4 u_direct;                      // rgb: its light on a face turned to it
+uniform vec4 u_ambient;                     // rgb: the sky's light
 uniform vec4 u_reach;                       // xyz: a sphere's centre, w: its radius (0: none)
 uniform vec4 u_reachWave;                   // x: the seconds its waves run by
 
@@ -37,7 +43,8 @@ void main()
 	}
 	if (u_lighting.y > 0.5)
 	{
-		float level = u_lighting.w >= 0.0 ? u_lighting.w : v_shade.y * clamp(v_shade.x / u_lighting.z, 0.0, 1.0);
+		bool daylit = u_daylight.w > 0.5;
+		float level = daylit ? 31.0 : (u_lighting.w >= 0.0 ? u_lighting.w : v_shade.y * clamp(v_shade.x / u_lighting.z, 0.0, 1.0));
 		for (int i = 0; i < MAX_LIGHTS; ++i)
 		{
 			if (float(i) >= u_lighting.x)
@@ -53,7 +60,17 @@ void main()
 				level = min(level, 31.0 - u_lightBrightness[i].x * (1.0 - distanceToLight / u_lights[i].w));
 			}
 		}
-		color.rgb *= clamp((31.0 - level) / 31.0, 0.0, 1.0);
+		float near = clamp((31.0 - level) / 31.0, 0.0, 1.0);
+		if (daylit)
+		{
+			float facing = dot(v_face.xyz, v_face.xyz) > 0.0001 ? max(dot(normalize(v_face.xyz), u_daylight.xyz), 0.0) : 0.6;
+			vec3 light = u_ambient.rgb + u_direct.rgb * facing;
+			color.rgb *= max(light, vec3_splat(near));
+		}
+		else
+		{
+			color.rgb *= near;
+		}
 	}
 	gl_FragColor = color * u_color;
 	// Where the sphere of a spell's reach meets the face: a green line some

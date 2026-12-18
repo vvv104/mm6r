@@ -18,7 +18,7 @@ $input v_ndc
 SAMPLER2D(s_water, 0);
 uniform mat4 u_inverseViewProjection;
 uniform vec4 u_eye;         // xyz: camera position, w: brightness of the sea and the fog
-uniform vec4 u_skyPlane;    // x: the clouds' height above the camera, zw: their drift in map units
+uniform vec4 u_skyPlane;    // x: the clouds' height above the camera, y: noise cells a map unit, zw: their drift in cells
 uniform vec4 u_seaPlane;    // x: sea level, y: units per texture, zw: flow in textures
 uniform vec4 u_fog;         // rgb: the fog, w: 1 to draw it
 uniform vec4 u_fogEdge;     // x: the edge, y: the depth (assets::fogShare), z: the sky's band
@@ -27,7 +27,8 @@ uniform vec4 u_mistRange;   // x: where it begins, y: where it is whole
 uniform vec4 u_sun;         // xyz: towards the sun
 uniform vec4 u_moon;        // xyz: towards the moon, w: the share of its face lit
 uniform vec4 u_moonLight;   // xyz: whence the sun lights the moon
-uniform vec4 u_clouds;      // x: cover 0..1, y: size 0 small .. 1 large, z: seconds
+uniform vec4 u_stars[3];    // xyz: where east, north and up lie among the stars
+uniform vec4 u_clouds;      // x: cover 0..1, y: size 0 small .. 1 large, z: seconds, w: the clouds' own seconds
 
 float hash3(vec3 p)
 {
@@ -36,23 +37,35 @@ float hash3(vec3 p)
 	return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
 }
 
-float hash2(vec2 p)
+// The clouds' noise lies on a lattice of whole numbers kept below 289 and
+// mixed by a polynomial modulo 289, all of it exact in floats: a lattice
+// point has one value whichever cell asks for it, so no cell's side shows as
+// an edge, and the noise repeats every 289 cells.
+float permute(float x)
 {
-	return hash3(vec3(p, 1.7));
+	return mod((x * 34.0 + 1.0) * x, 289.0);
+}
+
+float lattice(vec2 i)
+{
+	vec2 at = mod(i, 289.0);
+	return permute(permute(at.x) + at.y) / 289.0;
 }
 
 float noise(vec2 p)
 {
 	vec2 i = floor(p);
-	vec2 f = fract(p);
+	vec2 f = p - i;
 	vec2 u = f * f * (3.0 - 2.0 * f);
-	float a = hash2(i);
-	float b = hash2(i + vec2(1.0, 0.0));
-	float c = hash2(i + vec2(0.0, 1.0));
-	float d = hash2(i + vec2(1.0, 1.0));
+	float a = lattice(i);
+	float b = lattice(i + vec2(1.0, 0.0));
+	float c = lattice(i + vec2(0.0, 1.0));
+	float d = lattice(i + vec2(1.0, 1.0));
 	return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
 }
 
+// Each octave turned and grown by a matrix of whole numbers, so that the sum
+// repeats every 289 cells as each octave does.
 float fbm(vec2 p)
 {
 	float sum = 0.0;
@@ -60,7 +73,7 @@ float fbm(vec2 p)
 	for (int i = 0; i < 5; ++i)
 	{
 		sum += amplitude * noise(p);
-		p = vec2(p.x * 1.6 - p.y * 1.2, p.x * 1.2 + p.y * 1.6);
+		p = vec2(p.x * 2.0 - p.y, p.x + p.y * 2.0);
 		amplitude *= 0.5;
 	}
 	return sum / 0.96875;
@@ -69,11 +82,10 @@ float fbm(vec2 p)
 // How thick the clouds are at a point of their plane (map units).
 float cloudDensity(vec2 at)
 {
-	float scale = mix(1.0 / 6000.0, 1.0 / 20000.0, u_clouds.y);
-	vec2 p = (at + u_skyPlane.zw) * scale;
+	vec2 p = at * u_skyPlane.y + u_skyPlane.zw;
 	// The clouds change their shape slowly as they drift.
-	float d = fbm(p + vec2(0.0, u_clouds.z * 0.002));
-	d = 0.75 * d + 0.25 * fbm(p * 3.1 - vec2(u_clouds.z * 0.004, 0.0));
+	float d = fbm(p + vec2(0.0, u_clouds.w * 0.002));
+	d = 0.75 * d + 0.25 * fbm(p * 3.0 - vec2(u_clouds.w * 0.004, 0.0));
 	float threshold = mix(0.78, 0.08, u_clouds.x);
 	return smoothstep(threshold, threshold + mix(0.12, 0.3, u_clouds.y), d);
 }
@@ -97,9 +109,11 @@ vec3 air(vec3 ray, vec3 sun, float moonlight)
 	colour = mix(colour, vec3(0.95, 0.45, 0.22), dusk * low * towards * towards);
 	// The moon lights the night sky a little.
 	colour += vec3(0.02, 0.03, 0.06) * moonlight * (1.0 - day);
-	// The glow round the sun.
-	float near = max(dot(ray, sun), 0.0);
-	colour += sunColour(sun.z) * (pow(near, 48.0) * 0.5 + pow(near, 6.0) * 0.12) * smoothstep(-0.1, 0.05, sun.z);
+	// The glow round the sun, by the distance from it: exp(-k (1 - cos))
+	// rather than a high power of the cosine, whose log near 1 some GPUs
+	// take coarsely and drew rings.
+	float off = 1.0 - clamp(dot(ray, sun), -1.0, 1.0);
+	colour += sunColour(sun.z) * (exp(-48.0 * off) * 0.5 + exp(-6.0 * off) * 0.12) * smoothstep(-0.1, 0.05, sun.z);
 	return colour;
 }
 
@@ -115,36 +129,60 @@ vec3 sky(vec3 ray)
 	// The stars, fixed to the sky's directions: in some cells of a grid
 	// round the eye a point at a place of its own, a pixel or so across
 	// whatever the screen, of a brightness of its own.
+	// The size of a pixel is taken outside the branch: derivatives inside
+	// it are undefined and drew the stars as hollow shapes. The point keeps
+	// clear of its cell's sides, so that no side cuts it.
+	// They turn with the sky round its pole (rules::toStars).
 	const float cells = 140.0;
-	vec3 cell = floor(ray * cells);
+	vec3 among = ray.x * u_stars[0].xyz + ray.y * u_stars[1].xyz + ray.z * u_stars[2].xyz;
+	float pixel = max(length(fwidth(among)), 1.0e-5);
+	vec3 cell = floor(among * cells);
 	float star = hash3(cell);
 	if (star > 0.992)
 	{
-		vec3 place = normalize(cell + vec3(hash3(cell + 1.3), hash3(cell + 2.7), hash3(cell + 4.1)));
-		float pixel = max(length(fwidth(ray)), 1.0e-5);
-		float away = length(ray - place) / pixel;
+		vec3 inside = vec3(hash3(cell + 1.3), hash3(cell + 2.7), hash3(cell + 4.1));
+		vec3 place = normalize(cell + 0.3 + 0.4 * inside);
+		// On the sphere the point may fall near a side or out of the cell.
+		vec3 within = place * cells - cell;
+		float clear = step(0.15, min(within.x, min(within.y, within.z))) *
+		              step(max(within.x, max(within.y, within.z)), 0.85);
+		float away = length(among - place) / pixel;
 		float shine = exp(-away * away * 1.8);
 		float magnitude = pow(hash3(cell + 7.7), 3.0);
 		float twinkle = 0.75 + 0.25 * sin(u_clouds.z * 3.0 + star * 5000.0);
-		colour += vec3(0.85, 0.9, 1.0) * shine * (0.25 + 1.2 * magnitude) * twinkle * (1.0 - day) *
+		colour += vec3(0.85, 0.9, 1.0) * clear * shine * (0.25 + 1.2 * magnitude) * twinkle * (1.0 - day) *
 		          smoothstep(0.0, 0.15, ray.z);
 	}
 
-	// The moon: a lit sphere, its dark side faintly seen.
+	// The moon: a lit sphere, its phase growing smoothly with the days, its
+	// dark seas and bright highlands, its dark side faintly seen at night.
+	// Its rim smoothed over about a pixel (the size taken outside the branch,
+	// as the stars').
 	const float moonRadius = 0.03;
 	vec3 right = normalize(cross(moon, vec3(0.0, 0.0, 1.0)) + vec3(0.0001, 0.0, 0.0));
 	vec3 up = cross(right, moon);
 	vec2 q = vec2(dot(ray, right), dot(ray, up)) / moonRadius;
-	float r2 = dot(q, q);
-	if (dot(ray, moon) > 0.0 && r2 < 1.0)
+	float r = length(q);
+	float rim = max(fwidth(r), 1.0e-4);
+	if (dot(ray, moon) > 0.0 && r < 1.0)
 	{
-		vec3 normal = q.x * right + q.y * up - sqrt(1.0 - r2) * moon;
-		float lit = smoothstep(-0.02, 0.06, dot(normal, normalize(u_moonLight.xyz)));
-		float albedo = 0.7 - 0.3 * fbm(q * 2.5 + vec2(3.0, 7.0));
-		vec3 face = vec3(0.92, 0.93, 1.0) * albedo * (lit + 0.03);
-		float edge = smoothstep(1.0, 0.9, r2);
-		// By day the air over it pales it.
-		colour = mix(colour, colour + face * mix(1.0, 0.35, day), edge * moonUp);
+		vec3 normal = q.x * right + q.y * up - sqrt(max(1.0 - r * r, 0.0)) * moon;
+		float towards = dot(normal, normalize(u_moonLight.xyz));
+		// Round, not a flat cut disc: the light falls off towards the line
+		// of the shadow, which its mountains and craters make ragged, and
+		// its rim is a little darker than its middle.
+		float rough = towards + 0.12 * (fbm(q * 5.0 + vec2(17.0, 2.0)) - 0.5);
+		float lit = smoothstep(-0.03, 0.08, rough) * mix(0.25, 1.0, pow(clamp(rough, 0.0, 1.0), 0.6));
+		lit *= mix(0.75, 1.0, sqrt(max(1.0 - r * r, 0.0)));
+		float seas = smoothstep(0.42, 0.62, fbm(q * 1.4 + vec2(3.0, 7.0)));
+		float albedo = mix(1.0, 0.58, seas) * (0.9 + 0.1 * fbm(q * 7.0 + vec2(11.0, 5.0)));
+		float edge = 1.0 - smoothstep(1.0 - 1.5 * rim, 1.0, r);
+		vec3 white = vec3(0.96, 0.95, 0.9) * albedo;
+		// At night it shines on the dark; by day its lit part stands over the
+		// blue as a pale disc, its dark part lost in the air.
+		vec3 night = colour + white * (lit + 0.03);
+		vec3 byDay = mix(colour, mix(colour, white, 0.85), lit);
+		colour = mix(colour, mix(night, byDay, day), edge * moonUp);
 	}
 
 	// The sun's disc.
@@ -166,7 +204,7 @@ vec3 sky(vec3 ray)
 		vec3 nightColour = vec3(0.05, 0.06, 0.09) * (0.3 + moonlight * lit);
 		vec3 cloud = mix(nightColour, dayColour, day);
 		// The silver lining towards the sun.
-		cloud += sunColour(sun.z) * pow(max(dot(ray, sun), 0.0), 12.0) * (1.0 - density) * 0.6 * day;
+		cloud += sunColour(sun.z) * exp(-12.0 * (1.0 - clamp(dot(ray, sun), -1.0, 1.0))) * (1.0 - density) * 0.6 * day;
 		// The light of the sky under them.
 		cloud += air(vec3(0.0, 0.0, 1.0), sun, moonlight) * 0.25;
 		colour = mix(colour, cloud, density);
@@ -211,5 +249,8 @@ void main()
 		}
 		color *= u_eye.w;
 	}
-	gl_FragColor = vec4(color, 1.0);
+	// A little noise of under a step of the screen's colours, so that the
+	// slow gradients round the sun show no rings.
+	float dither = hash3(vec3(gl_FragCoord.xy, 3.1)) - 0.5;
+	gl_FragColor = vec4(color + vec3_splat(dither / 255.0), 1.0);
 }

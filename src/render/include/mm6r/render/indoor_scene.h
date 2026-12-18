@@ -2,6 +2,7 @@
 
 #include "mm6r/assets/indoor_lighting.h"
 #include "mm6r/assets/indoor_mesh.h"
+#include "mm6r/assets/outdoor_lighting.h"
 #include "mm6r/core/image.h"
 #include "mm6r/core/result.h"
 #include "mm6r/core/types.h"
@@ -36,6 +37,9 @@ struct IndoorLighting {
     // it begins and where it is whole.
     Vec4 mist{0.0f};
     Vec2 mistRange{0.0f, 1.0f};
+    // Outdoors: our own light of the sun or the moon and of the sky, in
+    // place of `uniformDarkness` while on (the lights near still add theirs).
+    assets::Daylight daylight;
     // Torch Light's power (1 without): the darkness by depth comes so many
     // times as far (read from the exe).
     float reach = 1.0f;

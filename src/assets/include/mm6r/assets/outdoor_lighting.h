@@ -36,6 +36,29 @@ inline constexpr float kPartyLightRadius = 1000.0f;
 // (as assets::shade, without the darkening by depth).
 [[nodiscard]] float shadeUniform(float darkness, Vec3 point, std::span<const PointLight> lights);
 
+// Our own light of the outdoor maps (M10, the user's design;
+// 05-rendering.md): the light of the sun, or at night of the moon, from
+// whence it shines, and the light of the sky from all round. Off: the
+// original's darkness by the hour (outdoorDarkness).
+struct Daylight {
+    bool on = false;
+    Vec3 direction{0.0f, 0.0f, 1.0f}; // towards the light
+    Vec3 direct{0.0f};                // its colour times its strength, on a face turned to it
+    Vec3 ambient{1.0f};               // the sky's, on any face
+};
+
+// The light under the sun at `sun` and the moon at `moon` (unit vectors,
+// rules::sunDirection, moonDirection) with `moonLit` of its face lit and
+// clouds covering `cover` (0..1) of the sky: the sun's light white by day
+// and red low, gone below the horizon; the moon's pale blue, as strong as
+// its face is lit; the clouds take most of the direct light and leave a
+// greyer light of the sky.
+[[nodiscard]] Daylight daylight(Vec3 sun, Vec3 moon, float moonLit, float cover);
+
+// The brightness of a face of normal `normal` (0: none, as a sprite, which
+// gets an average) under `light`, before the lights near it.
+[[nodiscard]] Vec3 daylit(const Daylight& light, Vec3 normal);
+
 // The light fog over what is drawn of the neighbouring maps (ours, the
 // user's choice; 05-rendering.md): none within the square the party walks
 // (`edge` from the middle), thickening smoothly beyond it, full `depth`

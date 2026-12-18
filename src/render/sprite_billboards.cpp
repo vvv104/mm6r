@@ -1,9 +1,11 @@
 #include "mm6r/render/sprite_billboards.h"
 
+#include "mm6r/assets/outdoor_lighting.h"
 #include "mm6r/render/texture.h"
 #include "mm6r/shaders/world.h"
 
 #include <bgfx/bgfx.h>
+#include <glm/common.hpp>
 #include <glm/geometric.hpp>
 
 #include <algorithm>
@@ -220,12 +222,19 @@ void SpriteBillboards::draw(const Camera& camera, std::span<const assets::Sprite
         if (lighting.enabled && !image.luminous) {
             const Vec3 middle = base + (up * (height * 0.5f));
             const float depth = glm::dot(middle - camera.position, camera.forward());
-            const float brightness =
-                lighting.uniformDarkness >= 0.0f
-                    ? assets::shade(lighting.uniformDarkness, assets::kFullDarknessDepth, middle,
-                                    lighting.lights)
-                    : assets::shade(sprite.darkness, depth / lighting.reach, middle, lighting.lights);
-            tint = {brightness, brightness, brightness, 1.0f};
+            if (lighting.daylight.on) {
+                constexpr float kDark = 31.0f;
+                const float near = assets::shade(kDark, assets::kFullDarknessDepth, middle, lighting.lights);
+                const Vec3 light = glm::max(assets::daylit(lighting.daylight, Vec3(0.0f)), Vec3(near));
+                tint = {light.x, light.y, light.z, 1.0f};
+            } else {
+                const float brightness =
+                    lighting.uniformDarkness >= 0.0f
+                        ? assets::shade(lighting.uniformDarkness, assets::kFullDarknessDepth, middle,
+                                        lighting.lights)
+                        : assets::shade(sprite.darkness, depth / lighting.reach, middle, lighting.lights);
+                tint = {brightness, brightness, brightness, 1.0f};
+            }
         }
         m_state->lighting.set({.enabled = false,
                                .lights = {},

@@ -28,6 +28,9 @@ public:
         Vec3 position{0.0f};
         float u = 0.0f;
         float v = 0.0f;
+        // The normal at the corner, for a smooth surface (the terrain); 0:
+        // the polygon's `facing`.
+        Vec3 normal{0.0f};
     };
 
     explicit MeshBuilder(const TextureSizeLookup& textureSize);

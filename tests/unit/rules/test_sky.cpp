@@ -63,6 +63,25 @@ TEST_CASE("sky: the full moon rises as the sun sets, and a night later it rises 
     CHECK(moonDirection(rules, midnight).z != doctest::Approx(moonDirection(rules, midnight + 1.0).z));
 }
 
+TEST_CASE("sky: the stars turn with the sun round the pole, so that it stays among them") {
+    const auto rules = mm6Sky();
+    for (const double hour : {0.0, 5.0, 9.5, 12.0, 17.0, 21.0, 23.5}) {
+        const auto sun = mm6r::rules::toStars(rules, hour, mm6r::rules::sunDirection(rules, hour));
+        CHECK(sun.x == doctest::Approx(1.0f).epsilon(1e-4));
+        CHECK(sun.y == doctest::Approx(0.0f).epsilon(1e-4));
+        CHECK(sun.z == doctest::Approx(0.0f).epsilon(1e-4));
+        // The pole: north, raised by the latitude; it does not turn.
+        const float raised = static_cast<float>(std::sin(rules.latitude * 3.14159265 / 180.0));
+        const auto pole = mm6r::rules::toStars(
+            rules, hour, glm::normalize(mm6r::Vec3(0.0f, std::sqrt(1.0f - (raised * raised)), raised)));
+        CHECK(pole.z == doctest::Approx(1.0f).epsilon(1e-4));
+    }
+    // A star in the east at sunrise is high in the south at noon, as the sun.
+    const auto east = mm6r::rules::toStars(rules, rules.sunrise, mm6r::Vec3(1.0f, 0.0f, 0.0f));
+    const auto noon = mm6r::rules::toStars(rules, 13.0, mm6r::rules::sunDirection(rules, 13.0));
+    CHECK(glm::dot(east, noon) == doctest::Approx(1.0f).epsilon(1e-4));
+}
+
 TEST_CASE("sky: parseSkyRules refuses a sunset before the sunrise") {
     CHECK_FALSE(mm6r::rules::parseSkyRules(R"({"sky": {"latitude": 20, "sunrise": 21, "sunset": 5,
         "moon": {"month": 28, "newAt": 0, "swing": 0, "swingDays": 1}}})",

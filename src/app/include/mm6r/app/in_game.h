@@ -730,6 +730,7 @@ private:
     rules::SaveRules m_saveRules;
     rules::WeatherRules m_weatherRules;
     rules::SkyRules m_skyRules;
+    std::uint64_t m_skyTicks = 0; // the game's clock when the clouds last moved
     void closeLoad();
     bool handleLoad(const platform::Event& event);
     void stepLoad(float seconds);

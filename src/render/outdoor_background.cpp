@@ -40,6 +40,7 @@ struct OutdoorBackground::State {
     bgfx::UniformHandle moon = BGFX_INVALID_HANDLE;
     bgfx::UniformHandle moonLight = BGFX_INVALID_HANDLE;
     bgfx::UniformHandle clouds = BGFX_INVALID_HANDLE;
+    bgfx::UniformHandle stars = BGFX_INVALID_HANDLE;
     bgfx::VertexBufferHandle triangle = BGFX_INVALID_HANDLE;
     Texture water;
 };
@@ -67,6 +68,7 @@ OutdoorBackground::create(std::span<const core::Image> water) {
     state->moon = bgfx::createUniform("u_moon", bgfx::UniformType::Vec4);
     state->moonLight = bgfx::createUniform("u_moonLight", bgfx::UniformType::Vec4);
     state->clouds = bgfx::createUniform("u_clouds", bgfx::UniformType::Vec4);
+    state->stars = bgfx::createUniform("u_stars", bgfx::UniformType::Vec4, 3);
     state->water = Texture(water, Texture::Filter::Point, Texture::Wrap::Repeat);
 
     // One triangle covering the screen: (-1,-1), (3,-1), (-1,3).
@@ -80,6 +82,7 @@ OutdoorBackground::create(std::span<const core::Image> water) {
 OutdoorBackground::~OutdoorBackground() {
     bgfx::destroy(m_state->triangle);
     bgfx::destroy(m_state->clouds);
+    bgfx::destroy(m_state->stars);
     bgfx::destroy(m_state->moonLight);
     bgfx::destroy(m_state->moon);
     bgfx::destroy(m_state->sun);
@@ -95,6 +98,26 @@ OutdoorBackground::~OutdoorBackground() {
     bgfx::destroy(m_state->program);
 }
 
+void driftClouds(SkyLook& sky, float size, float cover, Vec2 wind, double seconds) {
+    // Small clouds a cell in 6000 map units, large in 20000.
+    constexpr float kSmall = 1.0f / 6000.0f;
+    constexpr float kLarge = 1.0f / 20000.0f;
+    sky.cloudSize = size;
+    sky.cover = cover;
+    sky.cloudScale = kSmall + (kLarge - kSmall) * size;
+    const auto within = [](double value, double span) {
+        const double left = std::fmod(value, span);
+        return left < 0.0 ? left + span : left;
+    };
+    const double cells = static_cast<double>(sky.cloudScale) * seconds;
+    sky.cloudDrift = Vec2(
+        static_cast<float>(within(static_cast<double>(sky.cloudDrift.x) - static_cast<double>(wind.x) * cells,
+                                  static_cast<double>(kCloudSpan))),
+        static_cast<float>(within(static_cast<double>(sky.cloudDrift.y) - static_cast<double>(wind.y) * cells,
+                                  static_cast<double>(kCloudSpan))));
+    sky.cloudSeconds = within(sky.cloudSeconds + seconds, kCloudShapeSpan);
+}
+
 void OutdoorBackground::draw(const Camera& camera, IVec2 viewport, double seconds, const SkyLook& sky,
                              Vec2 waterFlow, float brightness, Vec4 fog, Vec2 fogEdge, Vec4 mist,
                              Vec2 mistRange) const {
@@ -108,11 +131,7 @@ void OutdoorBackground::draw(const Camera& camera, IVec2 viewport, double second
     const auto offset = [seconds](float speed) {
         return static_cast<float>(std::fmod(static_cast<double>(speed) * seconds, 1.0));
     };
-    // The drift kept within a span the noise repeats in, so that float
-    // precision holds over long games.
-    constexpr float kDriftSpan = 2048.0f * 6000.0f;
-    const std::array<float, 4> skyPlane{kCloudHeight, 0.0f, std::fmod(sky.cloudDrift.x, kDriftSpan),
-                                        std::fmod(sky.cloudDrift.y, kDriftSpan)};
+    const std::array<float, 4> skyPlane{kCloudHeight, sky.cloudScale, sky.cloudDrift.x, sky.cloudDrift.y};
     const std::array<float, 4> seaPlane{kSeaLevel, kWaterTextureSize, offset(waterFlow.x),
                                         offset(waterFlow.y)};
     bgfx::setUniform(m_state->inverseViewProjection, glm::value_ptr(inverse));
@@ -131,11 +150,16 @@ void OutdoorBackground::draw(const Camera& camera, IVec2 viewport, double second
     const std::array<float, 4> moon{sky.moon.x, sky.moon.y, sky.moon.z, sky.moonLit};
     const std::array<float, 4> moonLight{sky.moonLight.x, sky.moonLight.y, sky.moonLight.z, 0.0f};
     const std::array<float, 4> clouds{sky.cover, sky.cloudSize,
-                                      static_cast<float>(std::fmod(seconds, 3600.0)), 0.0f};
+                                      static_cast<float>(std::fmod(seconds, 3600.0)),
+                                      static_cast<float>(sky.cloudSeconds)};
     bgfx::setUniform(m_state->sun, sun.data());
     bgfx::setUniform(m_state->moon, moon.data());
     bgfx::setUniform(m_state->moonLight, moonLight.data());
     bgfx::setUniform(m_state->clouds, clouds.data());
+    const std::array<float, 12> stars{sky.stars[0].x, sky.stars[0].y, sky.stars[0].z, 0.0f,
+                                      sky.stars[1].x, sky.stars[1].y, sky.stars[1].z, 0.0f,
+                                      sky.stars[2].x, sky.stars[2].y, sky.stars[2].z, 0.0f};
+    bgfx::setUniform(m_state->stars, stars.data(), 3);
     bgfx::setTexture(0, m_state->waterSampler, bgfx::TextureHandle{m_state->water.handle()});
     bgfx::setVertexBuffer(0, m_state->triangle);
     bgfx::setState(BGFX_STATE_WRITE_RGB | BGFX_STATE_WRITE_A | BGFX_STATE_DEPTH_TEST_ALWAYS);
