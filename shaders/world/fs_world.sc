@@ -37,6 +37,8 @@ SAMPLER2DSHADOW(s_shadow0, 1);
 SAMPLER2DSHADOW(s_shadow1, 2);
 SAMPLER2DSHADOW(s_shadow2, 3);
 SAMPLER2DSHADOW(s_shadow3, 4);
+SAMPLER2D(s_reflection, 5);
+SAMPLER2D(s_shore, 6);
 uniform vec4 u_color;
 uniform vec4 u_lighting;                    // x: light count, y: 1 to light, z: depth of full darkness,
                                             // w: uniform darkness (0 or more) instead of the depth term
@@ -56,6 +58,11 @@ uniform vec4 u_shadowTexel;                 // a texel of each square in map uni
 uniform mat4 u_shadowMtx[4];                // from the world to each square's texture and depth
 uniform vec4 u_shadowPoint;                 // xyz: a sprite's point, w: 1 to take its shadow
 uniform vec4 u_shade;                       // rgb: a sprite's tint in the shadow
+uniform vec4 u_clip;                        // x: 1 to draw nothing below the height y (the mirrored world)
+uniform vec4 u_shore;                       // x: 1 if s_shore holds how far the land is, y: its full value in map
+                                            // units, z: half the terrain's width, w: the shore's line into its cells
+uniform vec4 u_reflect;                     // x: 1 if the mirrored world's picture is there, yz: 1 over the view's
+                                            // size in pixels, w: the water's level it is mirrored at
 
 bool withinSquare(vec4 at)
 {
@@ -118,6 +125,11 @@ void main()
 	{
 		discard;
 	}
+	// The mirrored world: nothing under the water.
+	if (u_clip.x > 0.5 && v_world.z < u_clip.y - 1.0)
+	{
+		discard;
+	}
 	// The water: its own colour under the waves, not its texture's pattern.
 	if (u_water.x > 0.5)
 	{
@@ -168,7 +180,40 @@ void main()
 				vec3 towardsEye = u_eye.xyz - v_world;
 				float far = length(towardsEye);
 				vec4 haze = vec4(u_mist.rgb, u_mist.w > 0.0 ? 1.0 : 0.0);
-				color.rgb = waterSurface(color.rgb, v_world, towardsEye / max(far, 1.0), far, haze);
+				vec3 normal = waveNormal(v_world.xy, far);
+				// The shores, the houses and the trees mirrored, where the water
+				// lies at the level they were mirrored at (not a well's), shaken
+				// by the waves; the picture is upside down.
+				vec4 near = vec4_splat(0.0);
+				if (u_reflect.x > 0.5 && abs(v_world.z - u_reflect.w) < 16.0)
+				{
+					vec2 uv = gl_FragCoord.xy * u_reflect.yz + normal.xy * 0.05;
+					near = texture2DLod(s_reflection, vec2(uv.x, 1.0 - uv.y), 0.0);
+				}
+				// By the shore (the sea's and the rivers' water, not a well's): the
+				// shallow water lighter; where the water about is open (the sea,
+				// not a river), the waves' foam running in to the land and a
+				// broken line of it where they break.
+				vec3 lit = u_ambient.rgb + u_direct.rgb * max(u_daylight.z, 0.0);
+				float shallow = 0.0;
+				float foam = 0.0;
+				if (u_shore.x > 0.5 && abs(v_world.z) < 16.0)
+				{
+					vec2 across = vec2(v_world.x + u_shore.z, u_shore.z - v_world.y) / (2.0 * u_shore.z);
+					vec2 shoreAt = texture2DLod(s_shore, across, 0.0).rg * u_shore.y;
+					float land = max(shoreAt.x - u_shore.w, 0.0);
+					float open = smoothstep(1100.0, 1800.0, shoreAt.y);
+					shallow = 1.0 - smoothstep(0.0, 1400.0, land);
+					float seconds = u_water.y;
+					float band = smoothstep(0.45, 0.95, 0.5 + 0.5 * sin(6.2831853 * (land / 260.0 + seconds * 0.16)));
+					float broken = fbm(v_world.xy / 200.0 + vec2(seconds * 0.04, seconds * -0.03));
+					float runs = band * (1.0 - smoothstep(60.0, 760.0, land)) * smoothstep(0.3, 0.55, broken);
+					float breaks = (1.0 - smoothstep(30.0, 200.0, land)) * smoothstep(0.22, 0.42, broken);
+					foam = clamp(runs + breaks, 0.0, 1.0) * open;
+				}
+				color.rgb = mix(color.rgb, color.rgb * 1.4 + vec3(0.03, 0.08, 0.07) * lit, shallow * 0.55);
+				color.rgb = waterSurface(color.rgb, v_world, towardsEye / max(far, 1.0), normal, haze, near);
+				color.rgb = mix(color.rgb, lit * 1.05, foam);
 			}
 		}
 		else

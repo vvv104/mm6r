@@ -60,6 +60,19 @@ struct IndoorLighting {
     SkyLook sky;
     Vec3 eye{0.0f};
     Vec3 waterColour{0.0f}; // its own colour (meanColour of its texture)
+    // The world mirrored under the water (MapView): with x 1 its picture
+    // (`reflectionTexture`) is there, yz 1 over the world view's size in
+    // pixels, w the water's level it is mirrored at.
+    Vec4 reflection{0.0f};
+    u16 reflectionTexture = 0xFFFF;
+    // Drawing that mirrored world: with x 1 nothing below the height y.
+    Vec2 clip{0.0f};
+    // How far the water lies from the land (assets::landDistance, a picture
+    // of it over the terrain, `shoreTexture`): with x 1, y the distance a
+    // full value stands for, z half the terrain's width, w how far the
+    // shore's line lies into the shore cells.
+    Vec4 shore{0.0f};
+    u16 shoreTexture = 0xFFFF;
     float waterSeconds = 0.0f;
     // Torch Light's power (1 without): the darkness by depth comes so many
     // times as far (read from the exe).
@@ -83,6 +96,8 @@ struct IndoorDrawOptions {
     bool invisible = false; // invisible faces (triggers, invisible walls) in see-through red
     IndoorLighting lighting{};
     Vec2 waterFlow{0.0f}; // textures per second the texture of water batches moves
+    // Into the view of the mirrored world (MapView), its water left out.
+    bool reflection = false;
 };
 
 // An indoor map on the GPU: per mesh batch one vertex buffer, index buffers

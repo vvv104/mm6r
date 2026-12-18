@@ -57,7 +57,7 @@ public:
     // (assets::shade) unless its frame is luminous.
     void draw(const Camera& camera, std::span<const assets::SpritePlacement> sprites,
               const data::SpriteFrameTable& frames, double seconds, const std::vector<bool>& sectors,
-              const IndoorLighting& lighting);
+              const IndoorLighting& lighting, bool reflection = false);
 
     // Their shadows: each sprite but marks and luminous frames, upright and
     // turned to the light (`towardsLight`, a unit vector), the picture it

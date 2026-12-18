@@ -34,6 +34,22 @@ WorldMesh buildOutdoorMesh(const data::OdmMap& map, const data::TileTable& tiles
                            const TextureSizeLookup& textureSize,
                            const data::TextureFrameTable* animations = nullptr);
 
+// How far each point of a grid `side` points square over the terrain
+// (row 0 the north edge, the terrain's whole width across, its middle at the
+// map's) lies from the land, in map units, up to `most`: the land is every
+// cell whose tile is neither water nor a shore over water; beyond the map,
+// water. The shore's line runs about half a cell into the shore cells (the
+// foam and the shallow water by it, 05-rendering.md).
+[[nodiscard]] std::vector<float> landDistance(const data::OdmMap& map, const data::TileTable& tiles,
+                                              std::size_t side, float most);
+
+// How open the water about each point of `distance` (landDistance, `side`
+// points square) is: the farthest from the land any point lies within
+// `reach` points of it either way. Small in a river or a strait, large by
+// the sea, where the waves break (05-rendering.md).
+[[nodiscard]] std::vector<float> openWater(std::span<const float> distance, std::size_t side,
+                                           std::size_t reach);
+
 // The texture of the first water tile of the tile sets of `map`, which its
 // sea is drawn with; empty if none.
 [[nodiscard]] std::string waterTexture(const data::OdmMap& map, const data::TileTable& tiles);

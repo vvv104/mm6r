@@ -143,7 +143,8 @@ SpriteBillboards::~SpriteBillboards() {
 
 void SpriteBillboards::draw(const Camera& camera, std::span<const assets::SpritePlacement> sprites,
                             const data::SpriteFrameTable& frames, double seconds,
-                            const std::vector<bool>& sectors, const IndoorLighting& lighting) {
+                            const std::vector<bool>& sectors, const IndoorLighting& lighting,
+                            bool reflection) {
     m_state->drawn = 0;
     m_state->last.clear();
     // Upright, turned to the camera around the world z axis.
@@ -258,12 +259,13 @@ void SpriteBillboards::draw(const Camera& camera, std::span<const assets::Sprite
                                .shadowPoint = shadowPoint,
                                .shade = shade,
                                .cloudPlane = lighting.cloudPlane,
-                               .clouds = lighting.clouds});
+                               .clouds = lighting.clouds,
+                               .clip = lighting.clip});
         bgfx::setUniform(m_state->color, tint.data());
         constexpr std::array<float, 4> kNoOffset{};
         bgfx::setUniform(m_state->uvOffset, kNoOffset.data());
         bgfx::setState(kState);
-        render::submit(kWorldView, m_state->program);
+        render::submit(reflection ? kReflectionView : kWorldView, m_state->program);
         ++m_state->drawn;
     }
 }

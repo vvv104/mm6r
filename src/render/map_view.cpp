@@ -19,7 +19,65 @@
 #include <string_view>
 #include <utility>
 
+#include "views.h"
+
 namespace mm6r::render {
+
+// The picture of the world mirrored under the water: its colour, with
+// alpha 0 where nothing was drawn (the water mirrors the sky there), and
+// its depth; made anew when its size changes.
+struct MapView::Reflection {
+    IVec2 size{0};
+    bgfx::TextureHandle colour = BGFX_INVALID_HANDLE;
+    bgfx::TextureHandle depth = BGFX_INVALID_HANDLE;
+    bgfx::FrameBufferHandle frame = BGFX_INVALID_HANDLE;
+
+    Reflection() = default;
+    Reflection(const Reflection&) = delete;
+    Reflection& operator=(const Reflection&) = delete;
+    ~Reflection() { release(); }
+
+    void release() {
+        if (bgfx::isValid(frame)) {
+            bgfx::destroy(frame);
+        }
+        if (bgfx::isValid(colour)) {
+            bgfx::destroy(colour);
+        }
+        if (bgfx::isValid(depth)) {
+            bgfx::destroy(depth);
+        }
+        frame = BGFX_INVALID_HANDLE;
+        colour = BGFX_INVALID_HANDLE;
+        depth = BGFX_INVALID_HANDLE;
+        size = IVec2(0);
+    }
+
+    // Of `wanted` pixels; false if the GPU cannot make it.
+    bool fit(IVec2 wanted) {
+        if (wanted == size && bgfx::isValid(frame)) {
+            return true;
+        }
+        release();
+        const auto w = static_cast<u16>(wanted.x);
+        const auto h = static_cast<u16>(wanted.y);
+        constexpr u64 kTarget = BGFX_TEXTURE_RT | BGFX_SAMPLER_U_CLAMP | BGFX_SAMPLER_V_CLAMP;
+        colour = bgfx::createTexture2D(w, h, false, 1, bgfx::TextureFormat::RGBA8, kTarget);
+        depth = bgfx::createTexture2D(w, h, false, 1, bgfx::TextureFormat::D24S8, BGFX_TEXTURE_RT_WRITE_ONLY);
+        if (!bgfx::isValid(colour) || !bgfx::isValid(depth)) {
+            release();
+            return false;
+        }
+        const std::array<bgfx::TextureHandle, 2> attachments{colour, depth};
+        frame = bgfx::createFrameBuffer(static_cast<u8>(attachments.size()), attachments.data(), false);
+        if (!bgfx::isValid(frame)) {
+            release();
+            return false;
+        }
+        size = wanted;
+        return true;
+    }
+};
 
 namespace {
 
@@ -65,6 +123,38 @@ core::Result<std::unique_ptr<SpriteBillboards>> createBillboards(const assets::A
 }
 
 } // namespace
+
+// How far the water lies from the land (assets::landDistance) and how open
+// the water about it is (assets::openWater, within kOpenReach points), a
+// picture over the terrain: kSide points square, each over kFarthest.
+struct MapView::Shore {
+    static constexpr std::size_t kSide = 512;
+    static constexpr float kFarthest = 2048.0f;
+    static constexpr std::size_t kOpenReach = 24; // 3072 map units
+    bgfx::TextureHandle texture = BGFX_INVALID_HANDLE;
+
+    explicit Shore(std::span<const float> distance) {
+        const auto open = assets::openWater(distance, kSide, kOpenReach);
+        const auto byte = [](float value) {
+            return static_cast<u8>(std::lround(std::clamp(value / kFarthest, 0.0f, 1.0f) * 255.0f));
+        };
+        std::vector<u8> bytes(distance.size() * 2);
+        for (std::size_t i = 0; i < distance.size(); ++i) {
+            bytes[2 * i] = byte(distance[i]);
+            bytes[(2 * i) + 1] = i < open.size() ? byte(open[i]) : 0;
+        }
+        texture = bgfx::createTexture2D(static_cast<u16>(kSide), static_cast<u16>(kSide), false, 1,
+                                        bgfx::TextureFormat::RG8, BGFX_SAMPLER_U_CLAMP | BGFX_SAMPLER_V_CLAMP,
+                                        bgfx::copy(bytes.data(), static_cast<u32>(bytes.size())));
+    }
+    Shore(const Shore&) = delete;
+    Shore& operator=(const Shore&) = delete;
+    ~Shore() {
+        if (bgfx::isValid(texture)) {
+            bgfx::destroy(texture);
+        }
+    }
+};
 
 MapView::~MapView() = default;
 
@@ -172,7 +262,7 @@ std::unique_ptr<MapViewLoad> MapViewLoad::outdoor(const assets::AssetCatalog& ca
         return core::Result<void>{};
     });
     // The textures sent to the GPU.
-    load->m_work.add(textures, [view, cache, water = std::string(water)] {
+    load->m_work.add(textures, [view, cache, water = std::string(water), &map, &catalog] {
         auto scene = createScene(view->m_mesh, *cache);
         if (!scene) {
             return core::Result<void>(scene.error());
@@ -183,6 +273,8 @@ std::unique_ptr<MapViewLoad> MapViewLoad::outdoor(const assets::AssetCatalog& ca
             waterLevels.empty() ? Vec2(0.0f) : assets::acrossStreaks(waterLevels[0]) * assets::kWaterSpeed;
         if (!waterLevels.empty()) {
             view->m_waterColour = meanColour(waterLevels[0]);
+            view->m_shore = std::make_shared<MapView::Shore>(assets::landDistance(
+                map.geometry, catalog.tiles(), MapView::Shore::kSide, MapView::Shore::kFarthest));
             if (auto background = OutdoorBackground::create(waterLevels)) {
                 view->m_background = std::move(background).value();
             }
@@ -421,6 +513,14 @@ void MapView::draw(const Camera& camera, IVec2 viewport, double seconds, float h
     light.eye = camera.position;
     light.waterSeconds = waterSeconds(seconds);
     light.waterColour = m_waterColour;
+    if (m_shore && bgfx::isValid(m_shore->texture)) {
+        constexpr float kTerrainHalf =
+            static_cast<float>(data::kOdmCells) * static_cast<float>(data::kOdmCellSize) / 2.0f;
+        constexpr float kInto =
+            static_cast<float>(data::kOdmCellSize) / 2.0f; // the shore's line, in its cells
+        light.shore = Vec4(1.0f, Shore::kFarthest, kTerrainHalf, kInto);
+        light.shoreTexture = m_shore->texture.idx;
+    }
     // The shadows of the sun or the moon, while it stands above the horizon
     // and lights at all.
     const auto& sun = options.daylight;
@@ -437,6 +537,41 @@ void MapView::draw(const Camera& camera, IVec2 viewport, double seconds, float h
                                       sun.direction);
         }
         light.shadows = m_shadows->look();
+    }
+    // The world mirrored under the water, at half the size, for the water
+    // to mirror; drawn first, so that what the pointer is on stays the
+    // view's own.
+    constexpr float kWaterLevel = 0.0f; // the sea's and the rivers'
+    if (!m_indoor && m_background && options.lighting && options.reflections && sun.on) {
+        if (!m_reflection) {
+            m_reflection = std::make_shared<Reflection>();
+        }
+        const IVec2 half = glm::max(viewport / 2, IVec2(1));
+        if (m_reflection->fit(half)) {
+            bgfx::setViewFrameBuffer(kReflectionView, m_reflection->frame);
+            bgfx::setViewRect(kReflectionView, 0, 0, static_cast<u16>(half.x), static_cast<u16>(half.y));
+            bgfx::setViewClear(kReflectionView, BGFX_CLEAR_COLOR | BGFX_CLEAR_DEPTH, 0x00000000, 1.0f, 0);
+            bgfx::setViewMode(kReflectionView, bgfx::ViewMode::Sequential);
+            bgfx::touch(kReflectionView);
+            Camera mirrored = camera;
+            mirrored.position.z = (2.0f * kWaterLevel) - camera.position.z;
+            mirrored.pitch = -camera.pitch;
+            IndoorLighting under = light;
+            under.clip = Vec2(1.0f, kWaterLevel);
+            m_scene->draw(mirrored, half,
+                          {.seconds = seconds,
+                           .sectors = &m_visible,
+                           .lighting = under,
+                           .waterFlow = m_waterFlow,
+                           .reflection = true});
+            if (options.sprites && m_billboards) {
+                m_billboards->draw(mirrored, m_drawList, m_catalog->frames(), seconds, m_visible, under,
+                                   true);
+            }
+            light.reflection = Vec4(1.0f, 1.0f / static_cast<float>(viewport.x),
+                                    1.0f / static_cast<float>(viewport.y), kWaterLevel);
+            light.reflectionTexture = m_reflection->colour.idx;
+        }
     }
     m_scene->draw(camera, viewport,
                   {.seconds = seconds,

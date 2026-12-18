@@ -42,17 +42,18 @@ vec3 waveNormal(vec2 at, float far)
 }
 
 // The water whose own colour lit is `base`, at `at`, seen from the eye
-// `towardsEye` (a unit vector) `far` away: the sky mirrored by its waves,
-// the more the lower the eye looks across it (Fresnel). In a map's fog the
-// sky is its colour (`haze` rgb), as much as it is thick (w, 0..1): the
-// water mirrors the fog, not the sky behind it.
-vec3 waterSurface(vec3 base, vec3 at, vec3 towardsEye, float far, vec4 haze)
+// `towardsEye` (a unit vector), its waves' `normal` there: the sky mirrored
+// by them, the more the lower the eye looks across it (Fresnel). In a map's
+// fog the sky is its colour (`haze` rgb), as much as it is thick (w, 0..1):
+// the water mirrors the fog, not the sky behind it. Where the mirrored
+// world shows (`near` rgb, as much as w), it, not the sky.
+vec3 waterSurface(vec3 base, vec3 at, vec3 towardsEye, vec3 normal, vec4 haze, vec4 near)
 {
-	vec3 normal = waveNormal(at.xy, far);
 	vec3 mirrored = reflect(-towardsEye, normal);
 	// A wave cannot mirror what lies below the horizon: the sky just above it.
 	mirrored.z = max(abs(mirrored.z), 0.01);
 	vec3 sky = mix(skyColour(normalize(mirrored), at.xy), haze.rgb, haze.w);
+	sky = mix(sky, near.rgb, near.a);
 	float facing = clamp(dot(normal, towardsEye), 0.0, 1.0);
 	float share = 0.02 + 0.98 * pow(1.0 - facing, 5.0);
 	return mix(base * 0.75, sky, share);
