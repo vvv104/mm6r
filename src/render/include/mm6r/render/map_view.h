@@ -44,8 +44,9 @@ struct MapViewOptions {
     // the darkening of the hour; w 0: none) and where it begins and is whole.
     Vec4 mist{0.0f};
     Vec2 mistRange{0.0f, 1.0f};
-    // Outdoors: our own sky (OutdoorBackground).
+    // Outdoors: our own sky (OutdoorBackground) and light (IndoorLighting::daylight).
     SkyLook sky;
+    assets::Daylight daylight;
 };
 
 // A map as drawn (05-rendering.md): the faces of its models or rooms with

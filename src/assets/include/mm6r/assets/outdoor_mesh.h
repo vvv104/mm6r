@@ -15,6 +15,11 @@ namespace mm6r::assets {
 // edge, the map centre is at x = y = 0; z = height x kOdmHeightScale.
 [[nodiscard]] Vec3 terrainCorner(const data::OdmMap& map, std::size_t row, std::size_t column);
 
+// The normal of the terrain at the grid corner `row`, `column`, from the
+// slopes between its neighbours (one-sided at the map's edge): the
+// terrain's light is smooth across its cells.
+[[nodiscard]] Vec3 terrainNormal(const data::OdmMap& map, std::size_t row, std::size_t column);
+
 // Builds the static mesh of an outdoor map: the terrain, one quad per cell
 // between its four corners, textured with the cell's tile once across
 // (u from west to east, v from north to south), and the faces of the
@@ -23,7 +28,8 @@ namespace mm6r::assets {
 // in the under layer; a shore cell (TileDesc::kOverWater) gets the water of its tile set under it there and
 // its own texture, colour-keyed, above. Terrain batches are marked
 // MeshBatch::terrain. Everything is in sector 0 with
-// darkness 0.
+// darkness 0; the terrain's vertices have its normal at their corner
+// (terrainNormal), the faces' their plane's.
 WorldMesh buildOutdoorMesh(const data::OdmMap& map, const data::TileTable& tiles,
                            const TextureSizeLookup& textureSize,
                            const data::TextureFrameTable* animations = nullptr);

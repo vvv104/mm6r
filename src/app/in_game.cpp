@@ -2,6 +2,7 @@
 
 #include "mm6r/app/places.h"
 #include "mm6r/app/snowfall.h"
+#include "mm6r/assets/outdoor_lighting.h"
 #include "mm6r/assets/outdoor_mesh.h"
 #include "mm6r/core/log.h"
 #include "mm6r/core/random.h"
@@ -9536,10 +9537,21 @@ core::Result<void> InGame::update(float seconds) {
         const double phase = rules::moonPhase(m_skyRules, days);
         sky.moonLit = static_cast<float>(rules::moonLight(phase));
         sky.moonLight = moonLitFrom(sky.moon, sky.sun, phase);
-        sky.cover = weather.cover;
-        sky.cloudSize = weather.cloudSize;
-        constexpr float kWindSpeed = 120.0f; // map units a real second at the clouds' height
-        sky.cloudDrift -= weather.wind * kWindSpeed * seconds;
+        const double hour = m_world.clock().hour();
+        sky.stars = {rules::toStars(m_skyRules, hour, Vec3(1.0f, 0.0f, 0.0f)),
+                     rules::toStars(m_skyRules, hour, Vec3(0.0f, 1.0f, 0.0f)),
+                     rules::toStars(m_skyRules, hour, Vec3(0.0f, 0.0f, 1.0f))};
+        // The clouds move with the game's time: faster as it runs faster
+        // (resting, waiting), not at all while it stands.
+        constexpr float kWindSpeed = 120.0f; // map units a second of the game's run at the clouds' height
+        constexpr double kGameTicksPerSecond = 128.0; // of the game's run, as it walks
+        const std::uint64_t ticks = m_world.clock().ticks();
+        const double passed = ticks > m_skyTicks && m_skyTicks != 0
+                                  ? static_cast<double>(ticks - m_skyTicks) / kGameTicksPerSecond
+                                  : 0.0;
+        m_skyTicks = ticks;
+        render::driftClouds(sky, weather.cloudSize, weather.cover, weather.wind * kWindSpeed, passed);
+        m_options.daylight = assets::daylight(sky.sun, sky.moon, sky.moonLit, sky.cover);
     }
     // The map's own fog, seen by day (read from the exe).
     const auto fog = m_world.fog();

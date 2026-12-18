@@ -347,10 +347,23 @@ void MapView::update(const Camera& camera, float aspect, float hour, std::span<c
     }
 }
 
+namespace {
+
+// How bright the sea and the fogs are: as the ground under our own light
+// (a face turned up), else the original's sky by the hour.
+float outdoorBrightness(float hour, const MapViewOptions& options) {
+    if (!options.daylight.on) {
+        return assets::outdoorSkyBrightness(hour);
+    }
+    return std::min(assets::daylit(options.daylight, Vec3(0.0f, 0.0f, 1.0f)).y, 1.0f);
+}
+
+} // namespace
+
 IndoorLighting MapView::lighting(float hour, const MapViewOptions& options) const {
     const bool enabled = options.lighting;
     if (!m_indoor) {
-        const float sky = enabled ? assets::outdoorSkyBrightness(hour) : 1.0f;
+        const float sky = enabled ? outdoorBrightness(hour, options) : 1.0f;
         return {.enabled = enabled,
                 .lights = m_nearLights,
                 .uniformDarkness = assets::outdoorDarkness(hour),
@@ -358,6 +371,7 @@ IndoorLighting MapView::lighting(float hour, const MapViewOptions& options) cons
                 .fogEdge = m_fogEdge,
                 .mist = Vec4(Vec3(options.mist) * sky, options.mist.a),
                 .mistRange = options.mistRange,
+                .daylight = options.daylight,
                 .reach = options.lightReach,
                 .reachSphere = options.reachSphere,
                 .reachSeconds = options.reachSeconds};
@@ -372,7 +386,7 @@ IndoorLighting MapView::lighting(float hour, const MapViewOptions& options) cons
 void MapView::draw(const Camera& camera, IVec2 viewport, double seconds, float hour,
                    const MapViewOptions& options) {
     if (m_background) {
-        const float brightness = options.lighting ? assets::outdoorSkyBrightness(hour) : 1.0f;
+        const float brightness = options.lighting ? outdoorBrightness(hour, options) : 1.0f;
         m_background->draw(camera, viewport, seconds, options.sky, m_waterFlow, brightness,
                            Vec4(assets::kFogColour, m_fog ? 1.0f : 0.0f), m_fogEdge, options.mist,
                            options.mistRange);

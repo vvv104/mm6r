@@ -70,6 +70,19 @@ Vec3 moonDirection(const SkyRules& rules, double days) noexcept {
     return seen(rules, declination, angle);
 }
 
+Vec3 toStars(const SkyRules& rules, double hour, Vec3 seen) noexcept {
+    // First into the frame of the pole and the meridian (the inverse of
+    // `seen` above): x at the meridian's highest point, y west, z the pole.
+    const double latitude = radians(rules.latitude);
+    const double x = (seen.z * std::cos(latitude)) - (seen.y * std::sin(latitude));
+    const double y = -static_cast<double>(seen.x);
+    const double z = (seen.z * std::sin(latitude)) + (seen.y * std::cos(latitude));
+    // Then turned back by the sky's turn at the hour.
+    const double turn = hourAngle(rules, hour);
+    return {static_cast<float>((x * std::cos(turn)) + (y * std::sin(turn))),
+            static_cast<float>((y * std::cos(turn)) - (x * std::sin(turn))), static_cast<float>(z)};
+}
+
 Result<SkyRules> parseSkyRules(std::string_view json, std::string_view source) {
     const auto root = nlohmann::json::parse(json, nullptr, /*allow_exceptions=*/false);
     if (root.is_discarded() || !root.is_object()) {

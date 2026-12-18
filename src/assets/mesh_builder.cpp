@@ -71,15 +71,16 @@ void MeshBuilder::addPolygon(const std::string& texture, std::span<const Corner>
     const auto first = static_cast<u32>(batch.vertices.size());
     const auto count = static_cast<u32>(corners.size());
     for (const auto& corner : corners) {
+        const bool own = corner.normal != Vec3(0.0f);
         batch.vertices.push_back({.x = corner.position.x,
                                   .y = corner.position.y,
                                   .z = corner.position.z,
                                   .u = corner.u,
                                   .v = corner.v,
                                   .darkness = darkness,
-                                  .nx = facing.x,
-                                  .ny = facing.y,
-                                  .nz = facing.z,
+                                  .nx = own ? corner.normal.x : facing.x,
+                                  .ny = own ? corner.normal.y : facing.y,
+                                  .nz = own ? corner.normal.z : facing.z,
                                   .sector = facing.w});
         grow(corner.position);
     }

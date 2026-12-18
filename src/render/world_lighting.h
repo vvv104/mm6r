@@ -24,11 +24,17 @@ public:
           m_fogEdge(bgfx::createUniform("u_fogEdge", bgfx::UniformType::Vec4)),
           m_mist(bgfx::createUniform("u_mist", bgfx::UniformType::Vec4)),
           m_mistRange(bgfx::createUniform("u_mistRange", bgfx::UniformType::Vec4)),
+          m_daylight(bgfx::createUniform("u_daylight", bgfx::UniformType::Vec4)),
+          m_direct(bgfx::createUniform("u_direct", bgfx::UniformType::Vec4)),
+          m_ambient(bgfx::createUniform("u_ambient", bgfx::UniformType::Vec4)),
           m_reach(bgfx::createUniform("u_reach", bgfx::UniformType::Vec4)),
           m_reachWave(bgfx::createUniform("u_reachWave", bgfx::UniformType::Vec4)) {}
     ~LightingUniforms() {
         bgfx::destroy(m_reachWave);
         bgfx::destroy(m_reach);
+        bgfx::destroy(m_ambient);
+        bgfx::destroy(m_direct);
+        bgfx::destroy(m_daylight);
         bgfx::destroy(m_mistRange);
         bgfx::destroy(m_mist);
         bgfx::destroy(m_fogEdge);
@@ -66,6 +72,14 @@ public:
         const std::array<float, 4> mistRange{lighting.mistRange.x, lighting.mistRange.y, 0.0f, 0.0f};
         bgfx::setUniform(m_mist, mist.data());
         bgfx::setUniform(m_mistRange, mistRange.data());
+        const auto& sun = lighting.daylight;
+        const std::array<float, 4> daylight{sun.direction.x, sun.direction.y, sun.direction.z,
+                                            sun.on && lighting.enabled ? 1.0f : 0.0f};
+        const std::array<float, 4> direct{sun.direct.x, sun.direct.y, sun.direct.z, 0.0f};
+        const std::array<float, 4> ambient{sun.ambient.x, sun.ambient.y, sun.ambient.z, 0.0f};
+        bgfx::setUniform(m_daylight, daylight.data());
+        bgfx::setUniform(m_direct, direct.data());
+        bgfx::setUniform(m_ambient, ambient.data());
         const std::array<float, 4> reach{lighting.reachSphere.x, lighting.reachSphere.y,
                                          lighting.reachSphere.z, lighting.reachSphere.w};
         bgfx::setUniform(m_reach, reach.data());
@@ -85,6 +99,9 @@ private:
     bgfx::UniformHandle m_fogEdge;
     bgfx::UniformHandle m_mist;
     bgfx::UniformHandle m_mistRange;
+    bgfx::UniformHandle m_daylight;
+    bgfx::UniformHandle m_direct;
+    bgfx::UniformHandle m_ambient;
     bgfx::UniformHandle m_reach;
     bgfx::UniformHandle m_reachWave;
 };

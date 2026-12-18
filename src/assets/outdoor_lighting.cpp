@@ -1,5 +1,8 @@
 #include "mm6r/assets/outdoor_lighting.h"
 
+#include <glm/common.hpp>
+#include <glm/geometric.hpp>
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -84,6 +87,54 @@ float fogShare(Vec2 position, float edge, float depth) {
     const float beyond = std::max(std::abs(position.x), std::abs(position.y)) - edge;
     const float t = std::clamp(beyond / depth, 0.0f, 1.0f);
     return t * t * (3.0f - (2.0f * t));
+}
+
+namespace {
+
+float smooth(float from, float to, float x) {
+    const float t = std::clamp((x - from) / (to - from), 0.0f, 1.0f);
+    return t * t * (3.0f - (2.0f * t));
+}
+
+} // namespace
+
+Daylight daylight(Vec3 sun, Vec3 moon, float moonLit, float cover) {
+    // Strengths fitted by eye: a face turned to the noon sun under a clear
+    // sky at 1, one turned away at under a third of it.
+    constexpr float kSun = 0.8f;
+    constexpr float kMoon = 0.2f;
+    constexpr float kDaySky = 0.3f;
+    constexpr float kNightSky = 0.05f;
+    const Vec3 white(1.0f, 0.97f, 0.92f);
+    const Vec3 red(1.0f, 0.55f, 0.32f);
+    const Vec3 moonColour(0.62f, 0.72f, 1.0f);
+    const float clear = 1.0f - (0.85f * cover);
+    const float sunUp = smooth(-0.03f, 0.12f, sun.z);
+    const float moonUp = smooth(-0.03f, 0.12f, moon.z);
+    // The sky's light fades with the sun's height, well before sunset.
+    const float day = smooth(-0.12f, 0.25f, sun.z);
+    const Vec3 sunColour = glm::mix(red, white, smooth(0.0f, 0.35f, sun.z));
+    const Vec3 sunLight = sunColour * (kSun * sunUp * clear);
+    const Vec3 moonLight = moonColour * (kMoon * moonLit * moonUp * clear);
+    Daylight out{.on = true};
+    const bool bySun = glm::dot(sunLight, Vec3(1.0f)) >= glm::dot(moonLight, Vec3(1.0f));
+    out.direction = bySun ? sun : moon;
+    out.direct = bySun ? sunLight : moonLight;
+    // The sky: brighter where the clouds spread the sun's light, a little
+    // warm at sunset, pale blue at night, a little more under the moon.
+    const float skyDay = kDaySky * (1.0f + (0.6f * cover)) * day;
+    const Vec3 dayTint = glm::mix(sunColour, Vec3(0.95f, 0.97f, 1.0f), 0.6f);
+    const Vec3 night = moonColour * (kNightSky + (0.04f * moonLit * moonUp));
+    out.ambient = (dayTint * skyDay) + (night * (1.0f - day));
+    return out;
+}
+
+Vec3 daylit(const Daylight& light, Vec3 normal) {
+    constexpr float kAverage = 0.6f; // a sprite, facing every way
+    const float facing = glm::dot(normal, normal) > 1.0e-4f
+                             ? std::max(glm::dot(glm::normalize(normal), light.direction), 0.0f)
+                             : kAverage;
+    return light.ambient + (light.direct * facing);
 }
 
 } // namespace mm6r::assets

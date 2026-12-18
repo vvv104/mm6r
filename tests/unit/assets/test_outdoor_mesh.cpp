@@ -152,3 +152,24 @@ TEST_CASE("buildOutdoorMesh puts water under shores and draws it first") {
     CHECK(shore.vertices.size() == 4);
     CHECK(shore.vertices[0].x == doctest::Approx(water.vertices[4].x));
 }
+
+TEST_CASE("buildOutdoorMesh gives the terrain the normals of its slopes and the faces their planes'") {
+    auto map = sampleMap();
+    // A slope rising to the east round corner (10, 10).
+    map.heights[(10 * 128) + 11] = 16;
+    const auto up = mm6r::assets::terrainNormal(map, 5, 5);
+    CHECK(up.z == doctest::Approx(1.0f));
+    const auto slope = mm6r::assets::terrainNormal(map, 10, 10);
+    CHECK(slope.x < -0.1f); // turned to the west, away from the rise
+    CHECK(slope.y == doctest::Approx(0.0f));
+    CHECK(slope.z > 0.5f);
+    // The raised north-west corner (0, 0) leans its neighbour (0, 1) to the east.
+    CHECK(mm6r::assets::terrainNormal(map, 0, 1).x > 0.0f);
+
+    map.models[0].faces[0].normal = {0, 0, 65536};
+    const auto mesh = buildOutdoorMesh(map, tiles(), sizes);
+    REQUIRE(mesh.batches.size() == 2);
+    const auto& grass = mesh.batches[0];
+    CHECK(grass.vertices[1].nx > 0.0f); // the corner (0, 1)
+    CHECK(mesh.batches[1].vertices[0].nz == doctest::Approx(1.0f));
+}

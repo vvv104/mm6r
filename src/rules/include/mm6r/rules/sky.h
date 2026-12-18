@@ -42,6 +42,13 @@ struct SkyRules {
 // The unit vector to the moon at `days` since the first day's midnight.
 [[nodiscard]] Vec3 moonDirection(const SkyRules& rules, double days) noexcept;
 
+// A direction seen at `hour` (x east, y north, z up) in the stars' own
+// frame, which turns round the sky's pole with the sun: the stars rise in
+// the east and set in the west with it and with the moon. z points to the
+// pole; the sun stands at x 1 whatever the hour. A turn of the frame only,
+// so it maps a sum of directions to the sum of theirs.
+[[nodiscard]] Vec3 toStars(const SkyRules& rules, double hour, Vec3 seen) noexcept;
+
 [[nodiscard]] core::Result<SkyRules> parseSkyRules(std::string_view json, std::string_view source);
 
 } // namespace mm6r::rules
