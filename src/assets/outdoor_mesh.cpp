@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cctype>
 #include <numbers>
 #include <optional>
 #include <span>
@@ -18,6 +19,13 @@
 namespace mm6r::assets {
 
 namespace {
+
+// Whether `a` and `b` are one name, the letter case aside.
+bool sameName(std::string_view a, std::string_view b) {
+    return std::ranges::equal(a, b, [](char x, char y) {
+        return std::tolower(static_cast<unsigned char>(x)) == std::tolower(static_cast<unsigned char>(y));
+    });
+}
 
 // The texture of the first water tile of `tileSet`.
 std::optional<std::string> waterOf(std::span<const data::TileDesc> tiles, std::uint16_t tileSet) {
@@ -100,7 +108,13 @@ WorldMesh buildOutdoorMesh(const data::OdmMap& map, const data::TileTable& tiles
         }
     }
 
-    // Buildings.
+    // Buildings. The faces of the water tiles' textures are water as the
+    // sea is: wells, fountains, ponds (the data marks them by nothing else).
+    const auto isWater = [&entries](std::string_view texture) {
+        return std::ranges::any_of(entries, [texture](const data::TileDesc& tile) {
+            return tile.water() && !tile.texture.empty() && sameName(tile.texture, texture);
+        });
+    };
     std::vector<MeshBuilder::Corner> corners;
     for (const auto& model : map.models) {
         for (const auto& face : model.faces) {
@@ -136,7 +150,8 @@ WorldMesh buildOutdoorMesh(const data::OdmMap& map, const data::TileTable& tiles
             const Vec4 facing(static_cast<float>(face.normal[0]) / kFixed,
                               static_cast<float>(face.normal[1]) / kFixed,
                               static_cast<float>(face.normal[2]) / kFixed, 0.0f);
-            builder.addPolygon(face.texture, corners, 0.0f, 0, {}, false, facing);
+            builder.addPolygon(face.texture, corners, 0.0f, 0, {.water = isWater(face.texture)}, false,
+                               facing);
         }
     }
     return builder.finish(animations);

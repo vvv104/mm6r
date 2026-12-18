@@ -9597,6 +9597,8 @@ core::Result<void> InGame::update(float seconds) {
         // The ground wets under the rain and dries after it (not under snow).
         m_wet = wetness(m_wet, m_world.snows() ? 0.0f : weather.rain, passed);
         sky.wet = m_wet;
+        // The waves run with the wind, higher under clouds.
+        sky.wind = weather.wind * (0.5f + (0.7f * weather.cover));
         m_options.daylight = assets::daylight(sky.sun, sky.moon, sky.moonLit, sky.cover);
     }
     // The map's own fog, seen by day (read from the exe).

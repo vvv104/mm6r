@@ -37,6 +37,13 @@ public:
           m_shade(bgfx::createUniform("u_shade", bgfx::UniformType::Vec4)),
           m_cloudPlane(bgfx::createUniform("u_skyPlane", bgfx::UniformType::Vec4)),
           m_clouds(bgfx::createUniform("u_clouds", bgfx::UniformType::Vec4)),
+          m_sun(bgfx::createUniform("u_sun", bgfx::UniformType::Vec4)),
+          m_moon(bgfx::createUniform("u_moon", bgfx::UniformType::Vec4)),
+          m_moonLight(bgfx::createUniform("u_moonLight", bgfx::UniformType::Vec4)),
+          m_stars(bgfx::createUniform("u_stars", bgfx::UniformType::Vec4, 3)),
+          m_eye(bgfx::createUniform("u_eye", bgfx::UniformType::Vec4)),
+          m_water(bgfx::createUniform("u_water", bgfx::UniformType::Vec4)),
+          m_waterColour(bgfx::createUniform("u_waterColour", bgfx::UniformType::Vec4)),
           m_shadowSamplers{bgfx::createUniform("s_shadow0", bgfx::UniformType::Sampler),
                            bgfx::createUniform("s_shadow1", bgfx::UniformType::Sampler),
                            bgfx::createUniform("s_shadow2", bgfx::UniformType::Sampler),
@@ -45,6 +52,13 @@ public:
         for (const auto sampler : m_shadowSamplers) {
             bgfx::destroy(sampler);
         }
+        bgfx::destroy(m_waterColour);
+        bgfx::destroy(m_water);
+        bgfx::destroy(m_eye);
+        bgfx::destroy(m_stars);
+        bgfx::destroy(m_moonLight);
+        bgfx::destroy(m_moon);
+        bgfx::destroy(m_sun);
         bgfx::destroy(m_clouds);
         bgfx::destroy(m_cloudPlane);
         bgfx::destroy(m_shade);
@@ -68,8 +82,9 @@ public:
     LightingUniforms(const LightingUniforms&) = delete;
     LightingUniforms& operator=(const LightingUniforms&) = delete;
 
-    // For the next draw call; disabled draws as the texture is.
-    void set(const IndoorLighting& lighting) const {
+    // For the next draw call; disabled draws as the texture is. `water`: the
+    // faces are water, under our own light drawn with waves mirroring the sky.
+    void set(const IndoorLighting& lighting, bool water = false) const {
         const std::size_t count = lighting.enabled ? std::min(lighting.lights.size(), kMaxLights) : 0;
         std::array<float, 4 * kMaxLights> positions{};
         std::array<float, 4 * kMaxLights> brightness{};
@@ -139,6 +154,28 @@ public:
                                  bgfx::TextureHandle{shadows.textures[i]});
             }
         }
+        const bool waves = water && lighting.enabled && sun.on;
+        const Vec2 wind = lighting.sky.wind;
+        const std::array<float, 4> waterValues{waves ? 1.0f : 0.0f, lighting.waterSeconds, wind.x, wind.y};
+        bgfx::setUniform(m_water, waterValues.data());
+        if (waves) {
+            const auto& sky = lighting.sky;
+            const std::array<float, 4> towardsSun{sky.sun.x, sky.sun.y, sky.sun.z, 0.0f};
+            const std::array<float, 4> moon{sky.moon.x, sky.moon.y, sky.moon.z, sky.moonLit};
+            const std::array<float, 4> moonLight{sky.moonLight.x, sky.moonLight.y, sky.moonLight.z, 0.0f};
+            const std::array<float, 12> stars{sky.stars[0].x, sky.stars[0].y, sky.stars[0].z, 0.0f,
+                                              sky.stars[1].x, sky.stars[1].y, sky.stars[1].z, 0.0f,
+                                              sky.stars[2].x, sky.stars[2].y, sky.stars[2].z, 0.0f};
+            const std::array<float, 4> eye{lighting.eye.x, lighting.eye.y, lighting.eye.z, 1.0f};
+            bgfx::setUniform(m_sun, towardsSun.data());
+            bgfx::setUniform(m_moon, moon.data());
+            bgfx::setUniform(m_moonLight, moonLight.data());
+            bgfx::setUniform(m_stars, stars.data(), 3);
+            bgfx::setUniform(m_eye, eye.data());
+            const auto& own = lighting.waterColour;
+            const std::array<float, 4> waterColour{own.r, own.g, own.b, 0.0f};
+            bgfx::setUniform(m_waterColour, waterColour.data());
+        }
         if (count > 0) {
             bgfx::setUniform(m_lights, positions.data(), static_cast<u16>(count));
             bgfx::setUniform(m_brightness, brightness.data(), static_cast<u16>(count));
@@ -165,6 +202,13 @@ private:
     bgfx::UniformHandle m_shade;
     bgfx::UniformHandle m_cloudPlane;
     bgfx::UniformHandle m_clouds;
+    bgfx::UniformHandle m_sun;
+    bgfx::UniformHandle m_moon;
+    bgfx::UniformHandle m_moonLight;
+    bgfx::UniformHandle m_stars;
+    bgfx::UniformHandle m_eye;
+    bgfx::UniformHandle m_water;
+    bgfx::UniformHandle m_waterColour;
     std::array<bgfx::UniformHandle, kShadowCascades> m_shadowSamplers;
     // The texture stages of the shadows (fs_world.sc); 0 is the face's.
     static constexpr std::size_t kFirstShadowStage = 1;

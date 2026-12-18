@@ -182,6 +182,7 @@ std::unique_ptr<MapViewLoad> MapViewLoad::outdoor(const assets::AssetCatalog& ca
         view->m_waterFlow =
             waterLevels.empty() ? Vec2(0.0f) : assets::acrossStreaks(waterLevels[0]) * assets::kWaterSpeed;
         if (!waterLevels.empty()) {
+            view->m_waterColour = meanColour(waterLevels[0]);
             if (auto background = OutdoorBackground::create(waterLevels)) {
                 view->m_background = std::move(background).value();
             }
@@ -416,6 +417,10 @@ void MapView::draw(const Camera& camera, IVec2 viewport, double seconds, float h
                            options.mistRange);
     }
     IndoorLighting light = lighting(hour, options);
+    light.sky = options.sky;
+    light.eye = camera.position;
+    light.waterSeconds = waterSeconds(seconds);
+    light.waterColour = m_waterColour;
     // The shadows of the sun or the moon, while it stands above the horizon
     // and lights at all.
     const auto& sun = options.daylight;

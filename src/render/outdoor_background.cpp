@@ -40,6 +40,9 @@ struct OutdoorBackground::State {
     bgfx::UniformHandle moonLight = BGFX_INVALID_HANDLE;
     bgfx::UniformHandle clouds = BGFX_INVALID_HANDLE;
     bgfx::UniformHandle stars = BGFX_INVALID_HANDLE;
+    bgfx::UniformHandle waterLook = BGFX_INVALID_HANDLE;
+    bgfx::UniformHandle waterColourUniform = BGFX_INVALID_HANDLE;
+    Vec3 waterColour{0.0f};
     bgfx::VertexBufferHandle triangle = BGFX_INVALID_HANDLE;
     Texture water;
 };
@@ -68,6 +71,9 @@ OutdoorBackground::create(std::span<const core::Image> water) {
     state->moonLight = bgfx::createUniform("u_moonLight", bgfx::UniformType::Vec4);
     state->clouds = bgfx::createUniform("u_clouds", bgfx::UniformType::Vec4);
     state->stars = bgfx::createUniform("u_stars", bgfx::UniformType::Vec4, 3);
+    state->waterLook = bgfx::createUniform("u_water", bgfx::UniformType::Vec4);
+    state->waterColourUniform = bgfx::createUniform("u_waterColour", bgfx::UniformType::Vec4);
+    state->waterColour = water.empty() ? Vec3(0.0f) : meanColour(water.front());
     state->water = Texture(water, Texture::Filter::Point, Texture::Wrap::Repeat);
 
     // One triangle covering the screen: (-1,-1), (3,-1), (-1,3).
@@ -81,6 +87,8 @@ OutdoorBackground::create(std::span<const core::Image> water) {
 OutdoorBackground::~OutdoorBackground() {
     bgfx::destroy(m_state->triangle);
     bgfx::destroy(m_state->clouds);
+    bgfx::destroy(m_state->waterColourUniform);
+    bgfx::destroy(m_state->waterLook);
     bgfx::destroy(m_state->stars);
     bgfx::destroy(m_state->moonLight);
     bgfx::destroy(m_state->moon);
@@ -95,6 +103,27 @@ OutdoorBackground::~OutdoorBackground() {
     bgfx::destroy(m_state->inverseViewProjection);
     bgfx::destroy(m_state->waterSampler);
     bgfx::destroy(m_state->program);
+}
+
+Vec3 meanColour(const core::Image& image) {
+    double r = 0.0;
+    double g = 0.0;
+    double b = 0.0;
+    std::size_t count = 0;
+    for (const auto& pixel : image.pixels()) {
+        if (pixel.a == 0) {
+            continue;
+        }
+        r += pixel.r;
+        g += pixel.g;
+        b += pixel.b;
+        ++count;
+    }
+    if (count == 0) {
+        return Vec3(0.0f);
+    }
+    const double scale = 255.0 * static_cast<double>(count);
+    return {static_cast<float>(r / scale), static_cast<float>(g / scale), static_cast<float>(b / scale)};
 }
 
 void driftClouds(SkyLook& sky, float size, float cover, Vec2 wind, double seconds) {
@@ -159,6 +188,11 @@ void OutdoorBackground::draw(const Camera& camera, IVec2 viewport, double second
                                       sky.stars[1].x, sky.stars[1].y, sky.stars[1].z, 0.0f,
                                       sky.stars[2].x, sky.stars[2].y, sky.stars[2].z, 0.0f};
     bgfx::setUniform(m_state->stars, stars.data(), 3);
+    const std::array<float, 4> waves{0.0f, waterSeconds(seconds), sky.wind.x, sky.wind.y};
+    bgfx::setUniform(m_state->waterLook, waves.data());
+    const auto& own = m_state->waterColour;
+    const std::array<float, 4> waterColour{own.r, own.g, own.b, 0.0f};
+    bgfx::setUniform(m_state->waterColourUniform, waterColour.data());
     bgfx::setTexture(0, m_state->waterSampler, bgfx::TextureHandle{m_state->water.handle()});
     bgfx::setVertexBuffer(0, m_state->triangle);
     bgfx::setState(BGFX_STATE_WRITE_RGB | BGFX_STATE_WRITE_A | BGFX_STATE_DEPTH_TEST_ALWAYS);

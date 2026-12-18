@@ -2,6 +2,7 @@
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <numbers>
 #include <optional>
 #include <ostream>
@@ -151,6 +152,23 @@ TEST_CASE("buildOutdoorMesh puts water under shores and draws it first") {
     CHECK_FALSE(shore.water);
     CHECK(shore.vertices.size() == 4);
     CHECK(shore.vertices[0].x == doctest::Approx(water.vertices[4].x));
+}
+
+TEST_CASE("buildOutdoorMesh makes water of the faces of wells and fountains") {
+    // A model's face of a water tile's texture is water as the sea is.
+    auto map = sampleMap();
+    map.models.front().faces.front().texture = "water";
+    auto table = mm6r::data::TileTable::parse(mm6r::test::tileTableOf({
+        {.texture = ""},
+        {.texture = "grass"},
+        {.texture = "water", .tileSet = 5, .attributes = mm6r::data::TileDesc::kWater},
+    }));
+    REQUIRE(table.ok());
+    const auto mesh = buildOutdoorMesh(map, table.value(), sizes);
+    const auto pool = std::ranges::find_if(mesh.batches, [](const auto& batch) { return !batch.terrain; });
+    REQUIRE(pool != mesh.batches.end());
+    CHECK(pool->water);
+    CHECK(pool->layer == mm6r::assets::MeshBatch::kMainLayer);
 }
 
 TEST_CASE("buildOutdoorMesh gives the terrain the normals of its slopes and the faces their planes'") {
