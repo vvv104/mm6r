@@ -34,6 +34,10 @@ function(mm6r_add_shaders target)
     set(out_dir ${include_root}/mm6r/shaders/${arg_GROUP})
     file(MAKE_DIRECTORY ${out_dir})
 
+    # What the shaders of every group share (shaders/common), included by name.
+    set(common_dir ${PROJECT_SOURCE_DIR}/shaders/common)
+    file(GLOB common_files CONFIGURE_DEPENDS ${common_dir}/*.sh)
+
     set(outputs "")
     set(includes "")
     set(tables "")
@@ -62,8 +66,9 @@ function(mm6r_add_shaders target)
                     --type ${type} --platform ${platform} -p ${shaderc_profile}
                     --varyingdef ${arg_VARYING}
                     -i ${BGFX_SHADER_INCLUDE_PATH}
+                    -i ${common_dir}
                     --bin2c ${array}
-                DEPENDS ${source} ${arg_VARYING}
+                DEPENDS ${source} ${arg_VARYING} ${common_files}
                 COMMENT "shaderc ${shader} (${name})"
                 VERBATIM)
             list(APPEND outputs ${output})

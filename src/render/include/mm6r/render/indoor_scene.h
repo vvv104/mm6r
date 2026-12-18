@@ -7,6 +7,7 @@
 #include "mm6r/core/result.h"
 #include "mm6r/core/types.h"
 #include "mm6r/render/camera.h"
+#include "mm6r/render/shadow_map.h"
 
 #include <functional>
 #include <memory>
@@ -40,6 +41,19 @@ struct IndoorLighting {
     // Outdoors: our own light of the sun or the moon and of the sky, in
     // place of `uniformDarkness` while on (the lights near still add theirs).
     assets::Daylight daylight;
+    // Outdoors under it: the shadows of the frame (ShadowMap::look); what
+    // lies in one takes no direct light.
+    ShadowLook shadows;
+    // A sprite: with w 1, the one point whose shadow it takes (xyz), and its
+    // tint there in the shadow (`shade`, rgb) in place of the tint it is
+    // drawn with.
+    Vec4 shadowPoint{0.0f};
+    Vec4 shade{1.0f};
+    // Outdoors under it: the clouds of the sky (OutdoorBackground's
+    // u_skyPlane and u_clouds), which shade the sun's or the moon's light
+    // where they stand before it; a height of 0, none.
+    Vec4 cloudPlane{0.0f};
+    Vec4 clouds{0.0f};
     // Torch Light's power (1 without): the darkness by depth comes so many
     // times as far (read from the exe).
     float reach = 1.0f;
@@ -93,6 +107,9 @@ public:
     void updateVertices(const assets::WorldMesh& mesh, std::span<const std::size_t> batches);
 
     void draw(const Camera& camera, IVec2 viewport, const IndoorDrawOptions& options);
+    // Every face but water into each square of `shadows` (after its begin),
+    // its texture's frame at `seconds`.
+    void drawShadows(const ShadowMap& shadows, double seconds) const;
 
     [[nodiscard]] std::size_t batchCount() const;
     [[nodiscard]] std::size_t triangleCount() const;

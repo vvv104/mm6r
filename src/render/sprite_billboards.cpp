@@ -219,6 +219,8 @@ void SpriteBillboards::draw(const Camera& camera, std::span<const assets::Sprite
         bgfx::setTexture(0, m_state->sampler, bgfx::TextureHandle{texture.handle()});
         // One brightness for the whole sprite, from the middle of its picture.
         std::array<float, 4> tint = kWhite;
+        Vec4 shadowPoint(0.0f);
+        Vec4 shade(1.0f);
         if (lighting.enabled && !image.luminous) {
             const Vec3 middle = base + (up * (height * 0.5f));
             const float depth = glm::dot(middle - camera.position, camera.forward());
@@ -227,6 +229,15 @@ void SpriteBillboards::draw(const Camera& camera, std::span<const assets::Sprite
                 const float near = assets::shade(kDark, assets::kFullDarknessDepth, middle, lighting.lights);
                 const Vec3 light = glm::max(assets::daylit(lighting.daylight, Vec3(0.0f)), Vec3(near));
                 tint = {light.x, light.y, light.z, 1.0f};
+                // In a shadow, of a house or of a cloud, only the sky's light
+                // and the lights near. The point is taken towards the light
+                // by more than the sprite's size: on the same way of the
+                // light, so what stands before it still shades it, but
+                // before its own outline in the shadows, which would shade
+                // it by a hair one frame and not the next.
+                const float clear = std::max(width, height) + 32.0f;
+                shadowPoint = Vec4(middle + (lighting.daylight.direction * clear), 1.0f);
+                shade = Vec4(glm::max(lighting.daylight.ambient, Vec3(near)), 1.0f);
             } else {
                 const float brightness =
                     lighting.uniformDarkness >= 0.0f
@@ -241,13 +252,79 @@ void SpriteBillboards::draw(const Camera& camera, std::span<const assets::Sprite
                                .fog = lighting.fog,
                                .fogEdge = lighting.fogEdge,
                                .mist = lighting.mist,
-                               .mistRange = lighting.mistRange});
+                               .mistRange = lighting.mistRange,
+                               .daylight = lighting.daylight,
+                               .shadows = lighting.shadows,
+                               .shadowPoint = shadowPoint,
+                               .shade = shade,
+                               .cloudPlane = lighting.cloudPlane,
+                               .clouds = lighting.clouds});
         bgfx::setUniform(m_state->color, tint.data());
         constexpr std::array<float, 4> kNoOffset{};
         bgfx::setUniform(m_state->uvOffset, kNoOffset.data());
         bgfx::setState(kState);
         render::submit(kWorldView, m_state->program);
         ++m_state->drawn;
+    }
+}
+
+void SpriteBillboards::drawShadows(const ShadowMap& shadows,
+                                   const std::array<ShadowCascade, kShadowCascades>& cascades,
+                                   std::span<const assets::SpritePlacement> sprites,
+                                   const data::SpriteFrameTable& frames, double seconds, Vec3 towardsLight) {
+    // Upright, across the light's way over the ground; with the light
+    // straight above, any way.
+    Vec3 right(-towardsLight.y, towardsLight.x, 0.0f);
+    right = glm::length(right) > 1.0e-3f ? glm::normalize(right) : Vec3(1.0f, 0.0f, 0.0f);
+    const Vec3 up(0.0f, 0.0f, 1.0f);
+    // Seen from far towards the light, for the side of its picture.
+    constexpr float kFar = 100000.0f;
+    for (const auto& sprite : sprites) {
+        if (sprite.kind == assets::SpritePlacement::Kind::Mark) {
+            continue;
+        }
+        const Vec3 from = sprite.position + (towardsLight * kFar);
+        const int view = assets::spriteView(sprite.position, sprite.yaw, from);
+        const auto image =
+            assets::spriteImage(frames, sprite.firstFrame, sprite.seconds.value_or(seconds), view);
+        if (image.sprite.empty() || image.luminous) {
+            continue;
+        }
+        const auto& picture = m_state->picture(image.sprite, image.paletteId);
+        const Texture& texture = picture.texture;
+        if (!texture.valid() || bgfx::getAvailTransientVertexBuffer(4, m_state->layout) < 4) {
+            continue;
+        }
+        const float width = static_cast<float>(texture.size().x) * image.scale * sprite.size;
+        const float height = static_cast<float>(texture.size().y) * image.scale * sprite.size;
+        const bool centred = image.centred && sprite.kind == assets::SpritePlacement::Kind::Object;
+        const Vec3 base = centred ? sprite.position - (up * (height * 0.5f)) : sprite.position;
+        const Vec3 left = base - (right * (width * 0.5f));
+        const Vec3 rightEdge = base + (right * (width * 0.5f));
+        const float u0 = image.mirrored ? 1.0f : 0.0f;
+        const float u1 = 1.0f - u0;
+        bgfx::TransientVertexBuffer vertices{};
+        bgfx::allocTransientVertexBuffer(&vertices, 4, m_state->layout);
+        auto* v = reinterpret_cast<Vertex*>(vertices.data);
+        const auto corner = [](Vec3 p, float u, float tv) {
+            return Vertex{.x = p.x, .y = p.y, .z = p.z, .u = u, .v = tv, .darkness = 0.0f};
+        };
+        v[0] = corner(left, u0, 1.0f);
+        v[1] = corner(rightEdge, u1, 1.0f);
+        v[2] = corner(rightEdge + (up * height), u1, 0.0f);
+        v[3] = corner(left + (up * height), u0, 0.0f);
+        // Into the squares it may cast into: near enough to their middle.
+        const float size = std::max(width, height);
+        for (std::size_t cascade = 0; cascade < kShadowCascades; ++cascade) {
+            const Vec3 off = sprite.position - cascades[cascade].centre;
+            const float reach = (kShadowReach[cascade] * 1.5f) + (size * 4.0f);
+            if ((off.x * off.x) + (off.y * off.y) > reach * reach) {
+                continue;
+            }
+            bgfx::setVertexBuffer(0, &vertices);
+            bgfx::setIndexBuffer(m_state->quad);
+            shadows.submit(cascade, texture.handle());
+        }
     }
 }
 

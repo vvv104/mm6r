@@ -18,6 +18,8 @@ mm6r_add_module(render
         outdoor_background.cpp
         shader_blob.cpp
         shader_program.cpp
+        shadow_cascades.cpp
+        shadow_map.cpp
         texture.cpp
     DEPS
         mm6r::core
@@ -27,7 +29,7 @@ mm6r_add_module(render
         imgui::imgui
 )
 
-foreach(group dome gem imgui lacquer sky tube world)
+foreach(group dome gem imgui lacquer shadow sky tube world)
     set(shader_dir ${PROJECT_SOURCE_DIR}/shaders/${group})
     mm6r_add_shaders(mm6r_render
         GROUP ${group}

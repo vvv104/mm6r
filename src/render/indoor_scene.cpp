@@ -302,6 +302,21 @@ void IndoorScene::draw(const Camera& camera, IVec2 viewport, const IndoorDrawOpt
     }
 }
 
+void IndoorScene::drawShadows(const ShadowMap& shadows, double seconds) const {
+    for (const auto& batch : m_state->batches) {
+        // The sea and the rivers lie flat at the bottom: nothing below to shade.
+        if (batch.water) {
+            continue;
+        }
+        const Texture& texture = batch.textures[assets::animationFrameAt(batch.animation, seconds)];
+        for (std::size_t cascade = 0; cascade < kShadowCascades; ++cascade) {
+            bgfx::setVertexBuffer(0, batch.vertices);
+            bgfx::setIndexBuffer(batch.indices);
+            shadows.submit(cascade, texture.handle());
+        }
+    }
+}
+
 std::size_t IndoorScene::batchCount() const {
     return m_state->batches.size();
 }

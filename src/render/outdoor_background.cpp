@@ -19,7 +19,6 @@ namespace mm6r::render {
 
 namespace {
 
-constexpr float kCloudHeight = 12000.0f;    // above the camera
 constexpr float kSeaLevel = 0.0f;           // the height of water cells
 constexpr float kWaterTextureSize = 512.0f; // one per terrain cell, as on the terrain
 

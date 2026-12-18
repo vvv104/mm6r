@@ -15,10 +15,11 @@ $input v_ndc
 
 #include <bgfx_shader.sh>
 
+#include "clouds.sh"
+
 SAMPLER2D(s_water, 0);
 uniform mat4 u_inverseViewProjection;
 uniform vec4 u_eye;         // xyz: camera position, w: brightness of the sea and the fog
-uniform vec4 u_skyPlane;    // x: the clouds' height above the camera, y: noise cells a map unit, zw: their drift in cells
 uniform vec4 u_seaPlane;    // x: sea level, y: units per texture, zw: flow in textures
 uniform vec4 u_fog;         // rgb: the fog, w: 1 to draw it
 uniform vec4 u_fogEdge;     // x: the edge, y: the depth (assets::fogShare), z: the sky's band
@@ -28,66 +29,12 @@ uniform vec4 u_sun;         // xyz: towards the sun
 uniform vec4 u_moon;        // xyz: towards the moon, w: the share of its face lit
 uniform vec4 u_moonLight;   // xyz: whence the sun lights the moon
 uniform vec4 u_stars[3];    // xyz: where east, north and up lie among the stars
-uniform vec4 u_clouds;      // x: cover 0..1, y: size 0 small .. 1 large, z: seconds, w: the clouds' own seconds
 
 float hash3(vec3 p)
 {
 	p = fract(p * 0.3183099 + vec3(0.1, 0.2, 0.3));
 	p *= 17.0;
 	return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
-}
-
-// The clouds' noise lies on a lattice of whole numbers kept below 289 and
-// mixed by a polynomial modulo 289, all of it exact in floats: a lattice
-// point has one value whichever cell asks for it, so no cell's side shows as
-// an edge, and the noise repeats every 289 cells.
-float permute(float x)
-{
-	return mod((x * 34.0 + 1.0) * x, 289.0);
-}
-
-float lattice(vec2 i)
-{
-	vec2 at = mod(i, 289.0);
-	return permute(permute(at.x) + at.y) / 289.0;
-}
-
-float noise(vec2 p)
-{
-	vec2 i = floor(p);
-	vec2 f = p - i;
-	vec2 u = f * f * (3.0 - 2.0 * f);
-	float a = lattice(i);
-	float b = lattice(i + vec2(1.0, 0.0));
-	float c = lattice(i + vec2(0.0, 1.0));
-	float d = lattice(i + vec2(1.0, 1.0));
-	return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
-}
-
-// Each octave turned and grown by a matrix of whole numbers, so that the sum
-// repeats every 289 cells as each octave does.
-float fbm(vec2 p)
-{
-	float sum = 0.0;
-	float amplitude = 0.5;
-	for (int i = 0; i < 5; ++i)
-	{
-		sum += amplitude * noise(p);
-		p = vec2(p.x * 2.0 - p.y, p.x + p.y * 2.0);
-		amplitude *= 0.5;
-	}
-	return sum / 0.96875;
-}
-
-// How thick the clouds are at a point of their plane (map units).
-float cloudDensity(vec2 at)
-{
-	vec2 p = at * u_skyPlane.y + u_skyPlane.zw;
-	// The clouds change their shape slowly as they drift.
-	float d = fbm(p + vec2(0.0, u_clouds.w * 0.002));
-	d = 0.75 * d + 0.25 * fbm(p * 3.0 - vec2(u_clouds.w * 0.004, 0.0));
-	float threshold = mix(0.78, 0.08, u_clouds.x);
-	return smoothstep(threshold, threshold + mix(0.12, 0.3, u_clouds.y), d);
 }
 
 vec3 sunColour(float height)
@@ -133,6 +80,7 @@ vec3 sky(vec3 ray)
 	// it are undefined and drew the stars as hollow shapes. The point keeps
 	// clear of its cell's sides, so that no side cuts it.
 	// They turn with the sky round its pole (rules::toStars).
+	vec3 starlight = vec3_splat(0.0);
 	const float cells = 140.0;
 	vec3 among = ray.x * u_stars[0].xyz + ray.y * u_stars[1].xyz + ray.z * u_stars[2].xyz;
 	float pixel = max(length(fwidth(among)), 1.0e-5);
@@ -141,17 +89,17 @@ vec3 sky(vec3 ray)
 	if (star > 0.992)
 	{
 		vec3 inside = vec3(hash3(cell + 1.3), hash3(cell + 2.7), hash3(cell + 4.1));
-		vec3 place = normalize(cell + 0.3 + 0.4 * inside);
+		vec3 place = normalize(cell + 0.35 + 0.3 * inside);
 		// On the sphere the point may fall near a side or out of the cell.
 		vec3 within = place * cells - cell;
-		float clear = step(0.15, min(within.x, min(within.y, within.z))) *
-		              step(max(within.x, max(within.y, within.z)), 0.85);
+		float clear = step(0.25, min(within.x, min(within.y, within.z))) *
+		              step(max(within.x, max(within.y, within.z)), 0.75);
 		float away = length(among - place) / pixel;
-		float shine = exp(-away * away * 1.8);
+		float shine = exp(-away * away * 0.45);
 		float magnitude = pow(hash3(cell + 7.7), 3.0);
 		float twinkle = 0.75 + 0.25 * sin(u_clouds.z * 3.0 + star * 5000.0);
-		colour += vec3(0.85, 0.9, 1.0) * clear * shine * (0.25 + 1.2 * magnitude) * twinkle * (1.0 - day) *
-		          smoothstep(0.0, 0.15, ray.z);
+		starlight = vec3(0.85, 0.9, 1.0) * clear * shine * (1.0 + 2.5 * magnitude) * twinkle * (1.0 - day) *
+		            smoothstep(0.0, 0.15, ray.z);
 	}
 
 	// The moon: a lit sphere, its phase growing smoothly with the days, its
@@ -164,6 +112,7 @@ vec3 sky(vec3 ray)
 	vec2 q = vec2(dot(ray, right), dot(ray, up)) / moonRadius;
 	float r = length(q);
 	float rim = max(fwidth(r), 1.0e-4);
+	float behindMoon = 0.0;
 	if (dot(ray, moon) > 0.0 && r < 1.0)
 	{
 		vec3 normal = q.x * right + q.y * up - sqrt(max(1.0 - r * r, 0.0)) * moon;
@@ -183,7 +132,10 @@ vec3 sky(vec3 ray)
 		vec3 night = colour + white * (lit + 0.03);
 		vec3 byDay = mix(colour, mix(colour, white, 0.85), lit);
 		colour = mix(colour, mix(night, byDay, day), edge * moonUp);
+		behindMoon = edge * moonUp;
 	}
+	// The stars where the moon does not hide them.
+	colour += starlight * (1.0 - behindMoon);
 
 	// The sun's disc.
 	float disc = smoothstep(0.99965, 0.9998, dot(ray, sun));

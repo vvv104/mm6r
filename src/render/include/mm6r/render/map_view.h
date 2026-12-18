@@ -12,6 +12,7 @@
 #include "mm6r/render/camera.h"
 #include "mm6r/render/indoor_scene.h"
 #include "mm6r/render/outdoor_background.h"
+#include "mm6r/render/shadow_map.h"
 #include "mm6r/render/sprite_billboards.h"
 
 #include <cstddef>
@@ -34,6 +35,7 @@ struct MapViewOptions {
     bool invisible = false; // invisible faces in see-through red
     bool sprites = true;    // decorations, monsters and objects
     bool lighting = true;   // the original's lighting; flat otherwise
+    bool shadows = true;    // outdoors under our own light: the shadows of the sun and the moon
     // Torch Light's power (1 without): the party's light and the darkness by
     // depth reach so many times as far (read from the exe).
     float lightReach = 1.0f;
@@ -185,6 +187,9 @@ private:
     std::unique_ptr<IndoorScene> m_scene;
     std::unique_ptr<OutdoorBackground> m_background; // outdoors, if its textures load
     std::unique_ptr<SpriteBillboards> m_billboards;
+    std::unique_ptr<ShadowMap> m_shadows; // outdoors, where the GPU can
+    Vec3 m_low{0.0f};                     // the world's box, for the shadows' depth
+    Vec3 m_high{0.0f};
     // Outdoors: the fog beyond the edge, as deep as the rest of the terrain.
     bool m_fog = false;
     Vec2 m_fogEdge{0.0f, 1.0f};

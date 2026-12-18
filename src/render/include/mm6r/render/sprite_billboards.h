@@ -8,6 +8,7 @@
 #include "mm6r/render/camera.h"
 #include "mm6r/render/indoor_scene.h"
 
+#include <array>
 #include <cstddef>
 #include <functional>
 #include <memory>
@@ -57,6 +58,16 @@ public:
     void draw(const Camera& camera, std::span<const assets::SpritePlacement> sprites,
               const data::SpriteFrameTable& frames, double seconds, const std::vector<bool>& sectors,
               const IndoorLighting& lighting);
+
+    // Their shadows: each sprite but marks and luminous frames, upright and
+    // turned to the light (`towardsLight`, a unit vector), the picture it
+    // shows from the light's side, into each square of `cascades` near it
+    // (after ShadowMap::begin), so that its shadow on the ground is its
+    // outline. With our own light and shadows, `draw` gives each sprite the
+    // shadow of the middle of its picture.
+    void drawShadows(const ShadowMap& shadows, const std::array<ShadowCascade, kShadowCascades>& cascades,
+                     std::span<const assets::SpritePlacement> sprites, const data::SpriteFrameTable& frames,
+                     double seconds, Vec3 towardsLight);
 
     // Loads every picture `sprites` can show (each frame of their groups,
     // from every side), so that none is loaded while drawing (a hitch when
