@@ -13,15 +13,29 @@ static_assert(sizeof(core::Rgba8) == 4, "Image pixels are uploaded as RGBA8");
 
 namespace {
 
-u64 samplerFlags(Texture::Filter filter, Texture::Wrap wrap) {
+u64 samplerFlags(Texture::Filter filter, Texture::Wrap wrap, bool levels) {
     u64 flags = 0;
     if (wrap == Texture::Wrap::Clamp) {
         flags |= BGFX_SAMPLER_U_CLAMP | BGFX_SAMPLER_V_CLAMP;
     }
     if (filter == Texture::Filter::Point) {
         flags |= BGFX_SAMPLER_MIN_POINT | BGFX_SAMPLER_MAG_POINT;
+    } else if (levels) {
+        // Sharp on a face seen at a slant, a road or a wall far off.
+        flags |= BGFX_SAMPLER_MIN_ANISOTROPIC | BGFX_SAMPLER_MAG_ANISOTROPIC;
     }
     return flags;
+}
+
+// `image` with the colour of its picture under its fully transparent pixels
+// when it is smoothed, so that no edge takes its background's colour.
+core::Image smoothable(const core::Image& image, Texture::Filter filter) {
+    core::Image out = image;
+    if (filter == Texture::Filter::Linear &&
+        std::ranges::any_of(image.pixels(), [](const core::Rgba8& pixel) { return pixel.a == 0; })) {
+        core::bleedIntoTransparent(out);
+    }
+    return out;
 }
 
 // Level 0 first, every level half the previous one, down to 1x1.
@@ -48,11 +62,13 @@ Texture::Texture(const core::Image& image, Filter filter) {
     if (image.empty()) {
         return;
     }
-    const auto& pixels = image.pixels();
+    const core::Image picture = smoothable(image, filter);
+    const auto& pixels = picture.pixels();
     const auto bytes = static_cast<u32>(pixels.size() * sizeof(core::Rgba8));
-    const bgfx::TextureHandle handle = bgfx::createTexture2D(
-        static_cast<u16>(image.width()), static_cast<u16>(image.height()), false, 1,
-        bgfx::TextureFormat::RGBA8, samplerFlags(filter, Wrap::Clamp), bgfx::copy(pixels.data(), bytes));
+    const bgfx::TextureHandle handle =
+        bgfx::createTexture2D(static_cast<u16>(image.width()), static_cast<u16>(image.height()), false, 1,
+                              bgfx::TextureFormat::RGBA8, samplerFlags(filter, Wrap::Clamp, false),
+                              bgfx::copy(pixels.data(), bytes));
     if (bgfx::isValid(handle)) {
         m_handle = handle.idx;
         m_size = {static_cast<int>(image.width()), static_cast<int>(image.height())};
@@ -63,7 +79,12 @@ Texture::Texture(std::span<const core::Image> levels, Filter filter, Wrap wrap) 
     if (levels.empty() || levels.front().empty()) {
         return;
     }
-    const auto chain = mipChain(levels);
+    std::vector<core::Image> pictures;
+    pictures.reserve(levels.size());
+    for (const auto& level : levels) {
+        pictures.push_back(smoothable(level, filter));
+    }
+    const auto chain = mipChain(pictures);
     std::size_t total = 0;
     for (const auto& level : chain) {
         total += level.pixels().size() * sizeof(core::Rgba8);
@@ -78,7 +99,7 @@ Texture::Texture(std::span<const core::Image> levels, Filter filter, Wrap wrap) 
     const core::Image& base = chain.front();
     const bgfx::TextureHandle handle =
         bgfx::createTexture2D(static_cast<u16>(base.width()), static_cast<u16>(base.height()), true, 1,
-                              bgfx::TextureFormat::RGBA8, samplerFlags(filter, wrap), memory);
+                              bgfx::TextureFormat::RGBA8, samplerFlags(filter, wrap, true), memory);
     if (bgfx::isValid(handle)) {
         m_handle = handle.idx;
         m_size = {static_cast<int>(base.width()), static_cast<int>(base.height())};

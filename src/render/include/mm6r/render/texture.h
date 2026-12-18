@@ -11,9 +11,10 @@ namespace mm6r::render {
 // life. Move-only.
 class Texture {
 public:
-    // Point: each texel a square, near and far; between mip levels blended,
-    // so that no line shows where one gives way to the next on a face seen
-    // at a slant.
+    // Linear: smoothed near and, with levels, sharp at a slant (anisotropic),
+    // the colour round a fully transparent pixel spread under it so that no
+    // edge takes its background's colour. Point: each texel a square, near and far; between mip levels
+    // blended, so that no line shows where one gives way to the next on a face seen at a slant.
     enum class Filter { Linear, Point };
     enum class Wrap { Clamp, Repeat };
 

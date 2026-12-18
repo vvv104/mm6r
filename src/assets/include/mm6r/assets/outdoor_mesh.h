@@ -4,6 +4,7 @@
 #include "mm6r/data/odm.h"
 #include "mm6r/data/tile_table.h"
 
+#include <functional>
 #include <optional>
 #include <span>
 #include <string>
@@ -34,14 +35,24 @@ WorldMesh buildOutdoorMesh(const data::OdmMap& map, const data::TileTable& tiles
                            const TextureSizeLookup& textureSize,
                            const data::TextureFrameTable* animations = nullptr);
 
+// Whether the point (`x`, `y`) of the picture of tile `tile` (its index in
+// the tile table), each from 0 to 1, x to the east and y to the south, is
+// land: for the shore tiles drawn over the water, their opaque pixels.
+using ShoreLand = std::function<bool(std::size_t tile, float x, float y)>;
+
 // How far each point of a grid `side` points square over the terrain
 // (row 0 the north edge, the terrain's whole width across, its middle at the
 // map's) lies from the land, in map units, up to `most`: the land is every
-// cell whose tile is neither water nor a shore over water; beyond the map,
-// water. The shore's line runs about half a cell into the shore cells (the
-// foam and the shallow water by it, 05-rendering.md).
+// cell whose tile is neither water nor a shore over water, and the points of
+// the shore cells `shore` tells are land (none without it); beyond the map,
+// water (the foam and the shallow water by the shore, 05-rendering.md).
 [[nodiscard]] std::vector<float> landDistance(const data::OdmMap& map, const data::TileTable& tiles,
-                                              std::size_t side, float most);
+                                              std::size_t side, float most, const ShoreLand& shore = {});
+
+// The same grid's distance from the water, up to `most`: 0 on the water, how
+// far into the land elsewhere (the waves washing onto the shore).
+[[nodiscard]] std::vector<float> waterDistance(const data::OdmMap& map, const data::TileTable& tiles,
+                                               std::size_t side, float most, const ShoreLand& shore = {});
 
 // How open the water about each point of `distance` (landDistance, `side`
 // points square) is: the farthest from the land any point lies within

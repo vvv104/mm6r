@@ -157,32 +157,45 @@ WorldMesh buildOutdoorMesh(const data::OdmMap& map, const data::TileTable& tiles
     return builder.finish(animations);
 }
 
-std::vector<float> landDistance(const data::OdmMap& map, const data::TileTable& tiles, std::size_t side,
-                                float most) {
+namespace {
+
+// How far each point of a grid `side` points square over the terrain lies
+// from the land (`toLand`) or from the water, up to `most` (landDistance).
+std::vector<float> shoreDistance(const data::OdmMap& map, const data::TileTable& tiles, std::size_t side,
+                                 float most, const ShoreLand& shore, bool toLand) {
     std::vector<float> out(side * side, most);
     if (side == 0) {
         return out;
     }
     const auto entries = tiles.entries();
-    const auto land = [&](std::size_t row, std::size_t column) {
-        if (row + 1 >= data::kOdmCells || column + 1 >= data::kOdmCells) {
+    // At `row`, `column` (in cells, with their fractions).
+    const auto land = [&](double row, double column) {
+        const auto r = static_cast<std::size_t>(row);
+        const auto c = static_cast<std::size_t>(column);
+        if (r + 1 >= data::kOdmCells || c + 1 >= data::kOdmCells) {
             return false;
         }
-        const std::size_t cell = (row * data::kOdmCells) + column;
+        const std::size_t cell = (r * data::kOdmCells) + c;
         if (cell >= map.tiles.size()) {
             return false;
         }
         const std::size_t tile = data::terrainTileIndex(map, map.tiles[cell]);
-        return tile < entries.size() && !entries[tile].water() && !entries[tile].overWater();
+        if (tile >= entries.size() || entries[tile].water()) {
+            return false;
+        }
+        if (entries[tile].overWater()) {
+            return shore && shore(tile, static_cast<float>(column - static_cast<double>(c)),
+                                  static_cast<float>(row - static_cast<double>(r)));
+        }
+        return true;
     };
     // The land's points, then the distance spread over the grid both ways
     // (a chamfer: a step across, a diagonal step).
     const double across = static_cast<double>(data::kOdmCells) / static_cast<double>(side);
     for (std::size_t r = 0; r < side; ++r) {
         for (std::size_t c = 0; c < side; ++c) {
-            const auto row = static_cast<std::size_t>((static_cast<double>(r) + 0.5) * across);
-            const auto column = static_cast<std::size_t>((static_cast<double>(c) + 0.5) * across);
-            if (land(row, column)) {
+            if (land((static_cast<double>(r) + 0.5) * across, (static_cast<double>(c) + 0.5) * across) ==
+                toLand) {
                 out[(r * side) + c] = 0.0f;
             }
         }
@@ -225,6 +238,18 @@ std::vector<float> landDistance(const data::OdmMap& map, const data::TileTable& 
         }
     }
     return out;
+}
+
+} // namespace
+
+std::vector<float> landDistance(const data::OdmMap& map, const data::TileTable& tiles, std::size_t side,
+                                float most, const ShoreLand& shore) {
+    return shoreDistance(map, tiles, side, most, shore, true);
+}
+
+std::vector<float> waterDistance(const data::OdmMap& map, const data::TileTable& tiles, std::size_t side,
+                                 float most, const ShoreLand& shore) {
+    return shoreDistance(map, tiles, side, most, shore, false);
 }
 
 std::vector<float> openWater(std::span<const float> distance, std::size_t side, std::size_t reach) {

@@ -1,4 +1,4 @@
-$input v_texcoord0, v_world, v_shade, v_face
+$input v_texcoord0, v_world, v_shade, v_face, v_range
 
 // Original look: the texture as is; transparent texels are cut out. With
 // u_lighting.y set, the original's indoor lighting darkens it
@@ -60,7 +60,8 @@ uniform vec4 u_shadowPoint;                 // xyz: a sprite's point, w: 1 to ta
 uniform vec4 u_shade;                       // rgb: a sprite's tint in the shadow
 uniform vec4 u_clip;                        // x: 1 to draw nothing below the height y (the mirrored world)
 uniform vec4 u_shore;                       // x: 1 if s_shore holds how far the land is, y: its full value in map
-                                            // units, z: half the terrain's width, w: the shore's line into its cells
+                                            // units, z: half the terrain's width, w: 1 drawing the ground
+                                            // (red: the distance from the water's edge, seaward above 0.5)
 uniform vec4 u_reflect;                     // x: 1 if the mirrored world's picture is there, yz: 1 over the view's
                                             // size in pixels, w: the water's level it is mirrored at
 
@@ -118,9 +119,43 @@ float sunlit(vec3 world, vec3 normal)
 	return 1.0;
 }
 
+// Where over s_shore the point `at` of the terrain lies.
+vec2 shoreAcross(vec2 at)
+{
+	return vec2(at.x + u_shore.z, u_shore.z - at.y) / (2.0 * u_shore.z);
+}
+
+// The waves washing onto the shore at `edge` map units from the water's edge
+// (seaward above 0, inland below), `seconds` on, at the point `at`: x how much
+// foam, y how much the wash covers it. The wash runs up the land and back
+// every few seconds, not all along the shore at once; its front is ragged and
+// soft, the foam solid behind it and lacy farther out.
+vec2 shoreWash(float edge, vec2 at, float seconds)
+{
+	float swell = 0.5 + 0.5 * sin(seconds * 1.25 + 6.2831853 * fbm(at / 700.0));
+	float front = mix(-110.0, 10.0, swell);
+	float d = edge + (fbm(at / 45.0 + vec2(seconds * 0.03, 0.0)) - 0.5) * 60.0;
+	float covered = smoothstep(front - 25.0, front + 15.0, d);
+	float width = 90.0 + 60.0 * (1.0 - swell);
+	float lace = smoothstep(0.35, 0.6, fbm(at / 60.0 + vec2(seconds * 0.05, seconds * -0.04)));
+	float rim = 1.0 - smoothstep(front + width * 0.4, front + width, d);
+	float solid = 1.0 - smoothstep(front, front + width * 0.45, d);
+	return vec2(covered * clamp(max(rim * lace, solid * 0.85), 0.0, 0.85), covered);
+}
+
 void main()
 {
-	vec4 color = texture2D(s_texture, v_texcoord0);
+	// Smoothed, the texture is not taken from past the face's own range of
+	// it, half a texel in: no line of its other edge where a face ends.
+	vec2 uv = v_texcoord0;
+	if (v_range.x <= v_range.z)
+	{
+		vec2 inset = 0.5 / textureSize(s_texture, 0);
+		vec2 least = min(v_range.xy + inset, (v_range.xy + v_range.zw) * 0.5);
+		vec2 most = max(v_range.zw - inset, least);
+		uv = clamp(uv, least, most);
+	}
+	vec4 color = texture2D(s_texture, uv);
 	if (color.a < 0.5)
 	{
 		discard;
@@ -168,6 +203,22 @@ void main()
 			}
 			vec3 light = u_ambient.rgb + u_direct.rgb * facing;
 			color.rgb *= max(light, vec3_splat(near));
+			// The shore of the open water: wet by it, and the waves washing
+			// onto it (the water's side is drawn with the water).
+			if (u_shore.x > 0.5 && u_shore.w > 0.5 && v_world.z < 96.0)
+			{
+				vec4 shoreAt = texture2DLod(s_shore, shoreAcross(v_world.xy), 0.0);
+				float edge = (shoreAt.r * 2.0 - 1.0) * u_shore.y;
+				float open = smoothstep(1100.0, 1800.0, shoreAt.g * u_shore.y);
+				if (edge > -240.0 && open > 0.0)
+				{
+					vec3 lit = u_ambient.rgb + u_direct.rgb * max(u_daylight.z, 0.0);
+					vec2 wash = shoreWash(edge, v_world.xy, u_water.y) * open;
+					color.rgb *= 1.0 - 0.3 * open * (1.0 - smoothstep(-220.0, -60.0, edge));
+					color.rgb = mix(color.rgb, u_waterColour.rgb * lit * 1.2, wash.y * 0.55);
+					color.rgb = mix(color.rgb, lit * 1.05, wash.x);
+				}
+			}
 			// Wet after rain: what faces up darker, as soaked ground is.
 			if (u_clouds.z > 0.0 && u_water.x < 0.5 && dot(v_face.xyz, v_face.xyz) > 0.0001)
 			{
@@ -191,17 +242,12 @@ void main()
 				vec2 down = vec2(1.0, 0.0);
 				if (u_shore.x > 0.5 && abs(v_world.z) < 16.0)
 				{
-					vec2 across = vec2(v_world.x + u_shore.z, u_shore.z - v_world.y) / (2.0 * u_shore.z);
-					vec4 shoreAt = texture2DLod(s_shore, across, 0.0);
-					float land = max(shoreAt.r * u_shore.y - u_shore.w, 0.0);
+					vec4 shoreAt = texture2DLod(s_shore, shoreAcross(v_world.xy), 0.0);
+					float edge = (shoreAt.r * 2.0 - 1.0) * u_shore.y;
+					float land = max(edge, 0.0);
 					float open = smoothstep(1100.0, 1800.0, shoreAt.g * u_shore.y);
 					shallow = 1.0 - smoothstep(0.0, 1400.0, land);
-					float seconds = u_water.y;
-					float band = smoothstep(0.45, 0.95, 0.5 + 0.5 * sin(6.2831853 * (land / 260.0 + seconds * 0.16)));
-					float broken = fbm(v_world.xy / 200.0 + vec2(seconds * 0.04, seconds * -0.03));
-					float runs = band * (1.0 - smoothstep(60.0, 760.0, land)) * smoothstep(0.3, 0.55, broken);
-					float breaks = (1.0 - smoothstep(30.0, 200.0, land)) * smoothstep(0.22, 0.42, broken);
-					foam = clamp(runs + breaks, 0.0, 1.0) * open;
+					foam = shoreWash(edge, v_world.xy, u_water.y).x * open;
 					vec2 flow = shoreAt.ba * 2.0 - 1.0;
 					river = (1.0 - open) * smoothstep(0.3, 0.6, length(flow));
 					down = length(flow) > 0.001 ? normalize(flow) : down;

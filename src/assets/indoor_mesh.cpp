@@ -353,6 +353,8 @@ std::vector<std::size_t> moveIndoorFaces(WorldMesh& mesh, const data::BlvMap& ma
         faceCorners(map, face, positions, shift, *size, corners);
         insertEdgePoints(points, positions, corners);
         auto& vertices = mesh.batches[placed.batch].vertices;
+        WorldVertex range;
+        keepTextureRange(range, corners);
         for (std::size_t i = 0; i < corners.size() && placed.first + i < vertices.size(); ++i) {
             auto& vertex = vertices[placed.first + i];
             vertex.x = corners[i].position.x;
@@ -360,6 +362,10 @@ std::vector<std::size_t> moveIndoorFaces(WorldMesh& mesh, const data::BlvMap& ma
             vertex.z = corners[i].position.z;
             vertex.u = corners[i].u;
             vertex.v = corners[i].v;
+            vertex.uMin = range.uMin;
+            vertex.vMin = range.vMin;
+            vertex.uMax = range.uMax;
+            vertex.vMax = range.vMax;
         }
         if (std::ranges::find(changed, placed.batch) == changed.end()) {
             changed.push_back(placed.batch);

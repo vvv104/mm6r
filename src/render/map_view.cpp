@@ -16,6 +16,7 @@
 #include <cstddef>
 #include <iterator>
 #include <limits>
+#include <map>
 #include <string_view>
 #include <utility>
 
@@ -124,32 +125,57 @@ core::Result<std::unique_ptr<SpriteBillboards>> createBillboards(const assets::A
 
 } // namespace
 
-// How far the water lies from the land (assets::landDistance), how open the
-// water about it is (assets::openWater, within kOpenReach points) and whither
-// a river flows (assets::riverFlow, into water as open as kSea), a picture
-// over the terrain: kSide points square, the distances over kFarthest, the
-// flow from -1 to 1 in its blue and alpha.
+// How far from the water's edge each point lies (assets::landDistance on the
+// water, assets::waterDistance into the land, kSide points square, the shores
+// by their pictures), seaward above the middle of the red, how open the water about it is
+// (assets::openWater, within kOpenReach points of kCoarse) and whither a river
+// flows (assets::riverFlow, into water as open as kSea), worked out over
+// kCoarse points and smoothed out to kSide: a picture over the terrain, the
+// distances over kFarthest, the flow from -1 to 1 in its blue and alpha.
 struct MapView::Shore {
-    static constexpr std::size_t kSide = 512;
+    static constexpr std::size_t kSide = 2048;  // 32 map units a point
+    static constexpr std::size_t kCoarse = 512; // 128
     static constexpr float kFarthest = 2048.0f;
     static constexpr std::size_t kOpenReach = 24; // 3072 map units
     static constexpr float kSea = 1800.0f;        // as the shader's open water
     bgfx::TextureHandle texture = BGFX_INVALID_HANDLE;
 
-    explicit Shore(std::span<const float> distance) {
-        const auto open = assets::openWater(distance, kSide, kOpenReach);
-        const auto flow = assets::riverFlow(distance, open, kSide, kSea);
+    Shore(std::span<const float> distance, std::span<const float> inland, std::span<const float> coarse) {
+        const auto open = assets::openWater(coarse, kCoarse, kOpenReach);
+        const auto flow = assets::riverFlow(coarse, open, kCoarse, kSea);
         const auto byte = [](float value) {
             return static_cast<u8>(std::lround(std::clamp(value / kFarthest, 0.0f, 1.0f) * 255.0f));
         };
         const auto signedByte = [](float value) {
             return static_cast<u8>(std::lround((std::clamp(value, -1.0f, 1.0f) * 0.5f + 0.5f) * 255.0f));
         };
+        // The coarse grid's value between its points.
+        constexpr float kScale = static_cast<float>(kCoarse) / static_cast<float>(kSide);
+        const auto between = [](const auto& grid, float row, float column) {
+            const float r = std::clamp(row, 0.0f, static_cast<float>(kCoarse - 1));
+            const float c = std::clamp(column, 0.0f, static_cast<float>(kCoarse - 1));
+            const auto r0 = static_cast<std::size_t>(r);
+            const auto c0 = static_cast<std::size_t>(c);
+            const std::size_t r1 = std::min(r0 + 1, kCoarse - 1);
+            const std::size_t c1 = std::min(c0 + 1, kCoarse - 1);
+            const float fr = r - static_cast<float>(r0);
+            const float fc = c - static_cast<float>(c0);
+            const auto top = (grid[(r0 * kCoarse) + c0] * (1.0f - fc)) + (grid[(r0 * kCoarse) + c1] * fc);
+            const auto bottom = (grid[(r1 * kCoarse) + c0] * (1.0f - fc)) + (grid[(r1 * kCoarse) + c1] * fc);
+            return (top * (1.0f - fr)) + (bottom * fr);
+        };
+        const bool whole = open.size() == kCoarse * kCoarse && flow.size() == open.size();
         std::vector<u8> bytes(distance.size() * 4);
         for (std::size_t i = 0; i < distance.size(); ++i) {
-            bytes[4 * i] = byte(distance[i]);
-            bytes[(4 * i) + 1] = i < open.size() ? byte(open[i]) : 0;
-            const Vec2 down = i < flow.size() ? flow[i] : Vec2(0.0f);
+            const float edge = distance[i] - (i < inland.size() ? inland[i] : 0.0f);
+            bytes[4 * i] = signedByte(edge / kFarthest);
+            if (!whole) {
+                continue;
+            }
+            const float row = ((static_cast<float>(i / kSide) + 0.5f) * kScale) - 0.5f;
+            const float column = ((static_cast<float>(i % kSide) + 0.5f) * kScale) - 0.5f;
+            bytes[(4 * i) + 1] = byte(between(open, row, column));
+            const Vec2 down = between(flow, row, column);
             bytes[(4 * i) + 2] = signedByte(down.x);
             bytes[(4 * i) + 3] = signedByte(down.y);
         }
@@ -284,8 +310,34 @@ std::unique_ptr<MapViewLoad> MapViewLoad::outdoor(const assets::AssetCatalog& ca
             waterLevels.empty() ? Vec2(0.0f) : assets::acrossStreaks(waterLevels[0]) * assets::kWaterSpeed;
         if (!waterLevels.empty()) {
             view->m_waterColour = meanColour(waterLevels[0]);
-            view->m_shore = std::make_shared<MapView::Shore>(assets::landDistance(
-                map.geometry, catalog.tiles(), MapView::Shore::kSide, MapView::Shore::kFarthest));
+            // A shore tile's opaque pixels are its land.
+            std::map<std::size_t, core::Image> pictures;
+            const auto entries = catalog.tiles().entries();
+            const assets::ShoreLand shore = [&](std::size_t tile, float x, float y) {
+                auto [it, fresh] = pictures.try_emplace(tile);
+                if (fresh && tile < entries.size()) {
+                    auto levels = catalog.textureLevels(entries[tile].texture, true);
+                    if (!levels.empty()) {
+                        it->second = std::move(levels.front());
+                    }
+                }
+                const core::Image& picture = it->second;
+                if (picture.empty()) {
+                    return false;
+                }
+                const auto px =
+                    std::min(static_cast<u32>(x * static_cast<float>(picture.width())), picture.width() - 1);
+                const auto py = std::min(static_cast<u32>(y * static_cast<float>(picture.height())),
+                                         picture.height() - 1);
+                return picture.pixels()[(static_cast<std::size_t>(py) * picture.width()) + px].a >= 128;
+            };
+            view->m_shore = std::make_shared<MapView::Shore>(
+                assets::landDistance(map.geometry, catalog.tiles(), MapView::Shore::kSide,
+                                     MapView::Shore::kFarthest, shore),
+                assets::waterDistance(map.geometry, catalog.tiles(), MapView::Shore::kSide,
+                                      MapView::Shore::kFarthest, shore),
+                assets::landDistance(map.geometry, catalog.tiles(), MapView::Shore::kCoarse,
+                                     MapView::Shore::kFarthest, shore));
             if (auto background = OutdoorBackground::create(waterLevels)) {
                 view->m_background = std::move(background).value();
             }
@@ -527,9 +579,7 @@ void MapView::draw(const Camera& camera, IVec2 viewport, double seconds, float h
     if (m_shore && bgfx::isValid(m_shore->texture)) {
         constexpr float kTerrainHalf =
             static_cast<float>(data::kOdmCells) * static_cast<float>(data::kOdmCellSize) / 2.0f;
-        constexpr float kInto =
-            static_cast<float>(data::kOdmCellSize) / 2.0f; // the shore's line, in its cells
-        light.shore = Vec4(1.0f, Shore::kFarthest, kTerrainHalf, kInto);
+        light.shore = Vec4(1.0f, Shore::kFarthest, kTerrainHalf, 0.0f);
         light.shoreTexture = m_shore->texture.idx;
     }
     // The shadows of the sun or the moon, while it stands above the horizon

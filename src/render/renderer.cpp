@@ -31,7 +31,8 @@ using core::Result;
 
 namespace {
 
-constexpr u32 kResetFlags = BGFX_RESET_VSYNC;
+// The most the anisotropic filtering of the world's textures takes.
+constexpr u32 kResetFlags = BGFX_RESET_VSYNC | BGFX_RESET_MAXANISOTROPY;
 
 // The picture the world is drawn into (with its depth), the game rect's
 // size, and what copies it to the window.

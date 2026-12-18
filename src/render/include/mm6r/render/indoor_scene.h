@@ -69,8 +69,8 @@ struct IndoorLighting {
     Vec2 clip{0.0f};
     // How far the water lies from the land (assets::landDistance, a picture
     // of it over the terrain, `shoreTexture`): with x 1, y the distance a
-    // full value stands for, z half the terrain's width, w how far the
-    // shore's line lies into the shore cells.
+    // full value stands for, z half the terrain's width (its red the
+    // distance from the water's edge, seaward above the middle).
     Vec4 shore{0.0f};
     u16 shoreTexture = 0xFFFF;
     float waterSeconds = 0.0f;
