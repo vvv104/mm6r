@@ -93,6 +93,17 @@ TEST_CASE("Mixer plays music from a file over and over, from a time in, paused a
     CHECK(mixer->playing() == 0); // music is not a sound
     mixer->stopMusic();
     CHECK_FALSE(mixer->musicTime().has_value());
+    // Once, it ends; the one going out is let go.
+    REQUIRE(mixer->music(file, 0.0, false, 0.05));
+    CHECK_FALSE(mixer->musicEnded());
+    mixer->update(2.0f);
+    CHECK(mixer->musicEnded());
+    REQUIRE(mixer->music(file, 0.0, true, 0.05));
+    mixer->update(2.0f);
+    CHECK_FALSE(mixer->musicEnded());
+    mixer->stopMusic(0.05);
+    CHECK_FALSE(mixer->musicTime().has_value());
+    mixer->update(0.2f);
     CHECK_FALSE(mixer->music(file.parent_path() / "mm6r-no-such-music.wav", 0.0));
     CHECK_FALSE(mixer->musicTime().has_value());
     std::filesystem::remove(file);

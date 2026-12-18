@@ -47,19 +47,36 @@ std::optional<std::filesystem::path> musicFile(const std::filesystem::path& fold
 MusicPlayer::MusicPlayer(audio::Mixer* mixer, std::filesystem::path folder, rules::MusicRules rules)
     : m_mixer(mixer), m_folder(std::move(folder)), m_rules(std::move(rules)) {}
 
-void MusicPlayer::play(int track, double from) {
+void MusicPlayer::play(int track, double from, bool loop) {
     m_track = 0;
+    m_onMap = false;
     if (m_mixer == nullptr) {
         return;
     }
-    m_mixer->stopMusic();
-    if (const auto file = musicFile(m_folder, track); file && m_mixer->music(*file, from)) {
+    if (const auto file = musicFile(m_folder, track); file && m_mixer->music(*file, from, loop, kFade)) {
         m_track = track;
+    } else {
+        m_mixer->stopMusic(kFade);
     }
 }
 
 void MusicPlayer::map(int mapTrack, bool outdoors, int hour, const rules::Random& random) {
-    play(rules::mapTrack(m_rules, mapTrack, outdoors, hour, random));
+    play(rules::mapTrack(m_rules, mapTrack, outdoors, hour, random), 0.0, false);
+    m_onMap = true;
+    m_mapTrack = mapTrack;
+    m_outdoors = outdoors;
+    m_night = rules::musicNight(m_rules, outdoors, hour);
+    m_random = random;
+}
+
+void MusicPlayer::update(int hour) {
+    if (!m_onMap || m_mixer == nullptr) {
+        return;
+    }
+    const bool night = rules::musicNight(m_rules, m_outdoors, hour);
+    if (night != m_night || m_mixer->musicEnded()) {
+        map(m_mapTrack, m_outdoors, hour, m_random);
+    }
 }
 
 } // namespace mm6r::app

@@ -29,6 +29,7 @@ struct SkyLook {
     float cloudScale = 1.0f / 6000.0f;
     Vec2 cloudDrift{0.0f};
     double cloudSeconds = 0.0;
+    float wet = 0.0f; // how wet the ground is after rain, 0..1 (the world's, not the sky's)
     std::array<Vec3, 3> stars{Vec3(1.0f, 0.0f, 0.0f), Vec3(0.0f, 1.0f, 0.0f), Vec3(0.0f, 0.0f, 1.0f)};
 };
 

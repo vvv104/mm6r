@@ -71,7 +71,8 @@ struct Music {
 
 struct Mixer::Engine {
     ma_engine engine{};
-    std::unique_ptr<Music> music; // before the engine goes
+    std::unique_ptr<Music> music;             // before the engine goes
+    std::list<std::unique_ptr<Music>> fading; // going out, gone when silent
     float musicVolume = 1.0f;
     bool withoutDevice = false;
     std::list<Voice> voices; // they do not move: miniaudio holds their addresses
@@ -122,6 +123,7 @@ struct Mixer::Engine {
     Engine& operator=(const Engine&) = delete;
     ~Engine() {
         music.reset();
+        fading.clear();
         loops.clear();
         voices.clear();
         ma_engine_uninit(&engine);
@@ -296,14 +298,19 @@ void Mixer::update(float seconds) {
         }
     }
     m_engine->reap();
+    // The music gone out is let go.
+    m_engine->fading.remove_if([](const std::unique_ptr<Music>& music) {
+        return ma_sound_get_current_fade_volume(&music->sound) <= 0.0f ||
+               ma_sound_at_end(&music->sound) == MA_TRUE;
+    });
 }
 
 std::size_t Mixer::playing() const noexcept {
     return m_engine->voices.size();
 }
 
-bool Mixer::music(const std::filesystem::path& file, double from) {
-    stopMusic();
+bool Mixer::music(const std::filesystem::path& file, double from, bool loop, double fade) {
+    stopMusic(fade);
     auto music = std::make_unique<Music>();
     const ma_decoder_config decoding = ma_decoder_config_init(ma_format_f32, 0, 0);
 #ifdef _WIN32
@@ -324,8 +331,11 @@ bool Mixer::music(const std::filesystem::path& file, double from) {
         return false;
     }
     music->soundReady = true;
-    ma_sound_set_looping(&music->sound, MA_TRUE);
+    ma_sound_set_looping(&music->sound, loop ? MA_TRUE : MA_FALSE);
     ma_sound_set_volume(&music->sound, m_engine->musicVolume);
+    if (fade > 0.0) {
+        ma_sound_set_fade_in_milliseconds(&music->sound, 0.0f, 1.0f, static_cast<ma_uint64>(fade * 1000.0));
+    }
     if (ma_sound_start(&music->sound) != MA_SUCCESS) {
         return false;
     }
@@ -333,17 +343,34 @@ bool Mixer::music(const std::filesystem::path& file, double from) {
     return true;
 }
 
-void Mixer::stopMusic() {
-    m_engine->music.reset();
+void Mixer::stopMusic(double fade) {
+    auto& music = m_engine->music;
+    if (music && fade > 0.0 && ma_sound_is_playing(&music->sound) == MA_TRUE) {
+        ma_sound_set_fade_in_milliseconds(&music->sound, -1.0f, 0.0f, static_cast<ma_uint64>(fade * 1000.0));
+        m_engine->fading.push_back(std::move(music));
+    }
+    music.reset();
+}
+
+bool Mixer::musicEnded() const {
+    const auto& music = m_engine->music;
+    return music && ma_sound_is_looping(&music->sound) == MA_FALSE &&
+           ma_sound_at_end(&music->sound) == MA_TRUE;
 }
 
 void Mixer::pauseMusic(bool paused) {
-    if (m_engine->music) {
+    const auto hold = [paused](Music& music) {
         if (paused) {
-            ma_sound_stop(&m_engine->music->sound);
+            ma_sound_stop(&music.sound);
         } else {
-            ma_sound_start(&m_engine->music->sound);
+            ma_sound_start(&music.sound);
         }
+    };
+    if (m_engine->music) {
+        hold(*m_engine->music);
+    }
+    for (auto& music : m_engine->fading) {
+        hold(*music);
     }
 }
 
@@ -351,6 +378,9 @@ void Mixer::setMusicVolume(float volume) {
     m_engine->musicVolume = std::clamp(volume, 0.0f, 1.0f);
     if (m_engine->music) {
         ma_sound_set_volume(&m_engine->music->sound, m_engine->musicVolume);
+    }
+    for (auto& music : m_engine->fading) {
+        ma_sound_set_volume(&music->sound, m_engine->musicVolume);
     }
 }
 

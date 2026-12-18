@@ -6,7 +6,24 @@
 #include <numbers>
 
 using mm6r::Vec2;
+using mm6r::app::snowflakePicture;
 using mm6r::app::snowflakes;
+
+TEST_CASE("snowflakePicture: a soft round flake and a six-armed one") {
+    constexpr int kSide = 32;
+    const auto round = snowflakePicture(kSide, false);
+    REQUIRE(round.width() == kSide);
+    CHECK(round.at(16, 16).a > 200);
+    CHECK(round.at(0, 0).a == 0);
+    CHECK(round.at(16, 16).r == 255);
+    const auto crystal = snowflakePicture(kSide, true);
+    CHECK(crystal.at(16, 16).a > 200);
+    CHECK(crystal.at(0, 0).a == 0);
+    // An arm straight up and down from the middle; none between two arms.
+    CHECK(crystal.at(16, 2).a > 150);
+    CHECK(crystal.at(16, 29).a > 150);
+    CHECK(crystal.at(29, 16).a < 60);
+}
 
 TEST_CASE("snowflakes: flakes of three sizes over the view, falling and back at the top") {
     const Vec2 view(1280.0f, 688.0f);

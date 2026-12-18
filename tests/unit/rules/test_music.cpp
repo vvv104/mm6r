@@ -16,6 +16,18 @@ const char* kMusic = R"({"music": {"groups": [[2, 3], [7, 3], [14, 2]], "night":
 
 } // namespace
 
+TEST_CASE("musicNight: outdoors after its hour") {
+    mm6r::rules::MusicRules rules;
+    rules.nightTrack = 13;
+    rules.nightAfter = 20;
+    CHECK(mm6r::rules::musicNight(rules, true, 21));
+    CHECK_FALSE(mm6r::rules::musicNight(rules, true, 20));
+    CHECK_FALSE(mm6r::rules::musicNight(rules, true, 3));
+    CHECK_FALSE(mm6r::rules::musicNight(rules, false, 22));
+    rules.nightTrack = 0;
+    CHECK_FALSE(mm6r::rules::musicNight(rules, true, 22));
+}
+
 TEST_CASE("parseMusicRules reads the groups, the night's track, the title's and the story's") {
     const auto rules = parseMusicRules(kMusic, "test.json");
     REQUIRE(rules.ok());

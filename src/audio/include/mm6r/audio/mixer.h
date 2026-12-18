@@ -73,10 +73,15 @@ public:
     [[nodiscard]] std::size_t playing() const noexcept;
 
     // Music: one file at a time (a WAV, an MP3, a FLAC) read as it plays,
-    // flat, over and over, `from` seconds in the first time; another takes
-    // its place. False (and none) if it cannot be read.
-    bool music(const std::filesystem::path& file, double from = 0.0);
-    void stopMusic();
+    // flat, over and over (`loop`) or once, `from` seconds in the first
+    // time; another takes its place, the one before going out over `fade`
+    // seconds as it comes in over them. False (and none) if it cannot be
+    // read.
+    bool music(const std::filesystem::path& file, double from = 0.0, bool loop = true, double fade = 0.0);
+    // The music goes, out over `fade` seconds.
+    void stopMusic(double fade = 0.0);
+    // Whether the music played once has come to its end.
+    [[nodiscard]] bool musicEnded() const;
     // Holds the music where it is, or lets it go on.
     void pauseMusic(bool paused);
     // The music's own volume (0 to 1), under the volume of everything.

@@ -149,6 +149,11 @@ void main()
 			}
 			vec3 light = u_ambient.rgb + u_direct.rgb * facing;
 			color.rgb *= max(light, vec3_splat(near));
+			// Wet after rain: what faces up darker, as soaked ground is.
+			if (u_clouds.z > 0.0 && dot(v_face.xyz, v_face.xyz) > 0.0001)
+			{
+				color.rgb *= 1.0 - 0.35 * u_clouds.z * smoothstep(0.3, 0.9, normalize(v_face.xyz).z);
+			}
 		}
 		else
 		{

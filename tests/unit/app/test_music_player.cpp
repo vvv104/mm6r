@@ -109,6 +109,29 @@ TEST_CASE("MusicPlayer plays the title's, the story's and a map's tracks, silent
     player.stop();
     CHECK(player.track() == 0);
     CHECK_FALSE(mixer->musicTime().has_value());
+    // A map's track is played once, then one chosen anew; the night's
+    // comes as its hour does, and goes.
+    player.map(2, true, 12, third);
+    CHECK(player.track() == 4);
+    mixer->update(0.5f);
+    const auto second = [](std::size_t) { return std::size_t{1}; };
+    player.update(12);
+    CHECK(player.track() == 4); // chosen anew by the same choice
+    player.map(2, true, 12, second);
+    CHECK(player.track() == 3);
+    player.update(21);
+    CHECK(player.track() == 13);
+    player.update(21);
+    CHECK(player.track() == 13);
+    player.update(6);
+    CHECK(player.track() == 3);
+    // Indoors no night.
+    player.map(2, false, 12, second);
+    player.update(22);
+    CHECK(player.track() == 3);
+    player.title();
+    player.update(22);
+    CHECK(player.track() == 13); // the title's stays
     MusicPlayer silent(nullptr, music.path, rules);
     silent.title();
     CHECK(silent.track() == 0);

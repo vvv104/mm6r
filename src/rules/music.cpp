@@ -10,8 +10,12 @@ namespace mm6r::rules {
 using core::makeError;
 using core::Result;
 
+bool musicNight(const MusicRules& rules, bool outdoors, int hour) {
+    return outdoors && rules.nightTrack > 0 && hour > rules.nightAfter;
+}
+
 int mapTrack(const MusicRules& rules, int mapTrack, bool outdoors, int hour, const Random& random) {
-    if (outdoors && rules.nightTrack > 0 && hour > rules.nightAfter) {
+    if (musicNight(rules, outdoors, hour)) {
         return rules.nightTrack;
     }
     if (const auto group = rules.groups.find(mapTrack); group != rules.groups.end() && random) {

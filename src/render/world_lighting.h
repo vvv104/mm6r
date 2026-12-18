@@ -115,13 +115,15 @@ public:
         bgfx::setUniform(m_shadow, shadow.data());
         const std::array<float, 4> point{lighting.shadowPoint.x, lighting.shadowPoint.y,
                                          lighting.shadowPoint.z, sun.on ? lighting.shadowPoint.w : 0.0f};
+        // The clouds always, for the ground's wetness in them (z) is seen
+        // without the sun too.
+        const auto& clouds = lighting.clouds;
+        const std::array<float, 4> cloudValues{clouds.x, clouds.y, sun.on ? clouds.z : 0.0f, clouds.w};
+        bgfx::setUniform(m_clouds, cloudValues.data());
         if (clouded) {
             const auto& plane = lighting.cloudPlane;
-            const auto& clouds = lighting.clouds;
             const std::array<float, 4> planeValues{plane.x, plane.y, plane.z, plane.w};
-            const std::array<float, 4> cloudValues{clouds.x, clouds.y, clouds.z, clouds.w};
             bgfx::setUniform(m_cloudPlane, planeValues.data());
-            bgfx::setUniform(m_clouds, cloudValues.data());
         }
         bgfx::setUniform(m_shadowPoint, point.data());
         const std::array<float, 4> shade{lighting.shade.r, lighting.shade.g, lighting.shade.b, 1.0f};
