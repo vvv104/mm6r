@@ -199,6 +199,36 @@ TEST_CASE("openWater: a river is narrow, the sea open") {
     CHECK(mm6r::assets::openWater(distance, kSide + 1, 2).empty());
 }
 
+TEST_CASE("riverFlow: a river runs to the sea it falls into; a lake stands") {
+    // 16 points square, all land but: a river down the column 4 from the
+    // north edge to the row 12, falling into the sea below it (rows 12 on),
+    // and a pond at (3, 12).
+    constexpr std::size_t kSide = 16;
+    std::vector<float> distance(kSide * kSide, 0.0f);
+    std::vector<float> open(kSide * kSide, 0.0f);
+    for (std::size_t r = 0; r < 12; ++r) {
+        distance[(r * kSide) + 4] = 100.0f;
+        open[(r * kSide) + 4] = 100.0f;
+    }
+    for (std::size_t r = 12; r < kSide; ++r) {
+        for (std::size_t c = 0; c < kSide; ++c) {
+            distance[(r * kSide) + c] = 1000.0f;
+            open[(r * kSide) + c] = 3000.0f;
+        }
+    }
+    distance[(3 * kSide) + 12] = 100.0f;
+    open[(3 * kSide) + 12] = 100.0f;
+    const auto flow = mm6r::assets::riverFlow(distance, open, kSide, 2000.0f);
+    REQUIRE(flow.size() == kSide * kSide);
+    // Down the rows is south: y below 0.
+    CHECK(flow[(5 * kSide) + 4].y == doctest::Approx(-1.0f));
+    CHECK(flow[(5 * kSide) + 4].x == doctest::Approx(0.0f).epsilon(0.01));
+    CHECK(flow[(0 * kSide) + 4].y < -0.9f);
+    CHECK(flow[(3 * kSide) + 12] == mm6r::Vec2(0.0f)); // the pond
+    CHECK(flow[(14 * kSide) + 8] == mm6r::Vec2(0.0f)); // the sea
+    CHECK(flow[(5 * kSide) + 8] == mm6r::Vec2(0.0f));  // the land
+}
+
 TEST_CASE("buildOutdoorMesh makes water of the faces of wells and fountains") {
     // A model's face of a water tile's texture is water as the sea is.
     auto map = sampleMap();

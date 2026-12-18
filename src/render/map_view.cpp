@@ -124,28 +124,39 @@ core::Result<std::unique_ptr<SpriteBillboards>> createBillboards(const assets::A
 
 } // namespace
 
-// How far the water lies from the land (assets::landDistance) and how open
-// the water about it is (assets::openWater, within kOpenReach points), a
-// picture over the terrain: kSide points square, each over kFarthest.
+// How far the water lies from the land (assets::landDistance), how open the
+// water about it is (assets::openWater, within kOpenReach points) and whither
+// a river flows (assets::riverFlow, into water as open as kSea), a picture
+// over the terrain: kSide points square, the distances over kFarthest, the
+// flow from -1 to 1 in its blue and alpha.
 struct MapView::Shore {
     static constexpr std::size_t kSide = 512;
     static constexpr float kFarthest = 2048.0f;
     static constexpr std::size_t kOpenReach = 24; // 3072 map units
+    static constexpr float kSea = 1800.0f;        // as the shader's open water
     bgfx::TextureHandle texture = BGFX_INVALID_HANDLE;
 
     explicit Shore(std::span<const float> distance) {
         const auto open = assets::openWater(distance, kSide, kOpenReach);
+        const auto flow = assets::riverFlow(distance, open, kSide, kSea);
         const auto byte = [](float value) {
             return static_cast<u8>(std::lround(std::clamp(value / kFarthest, 0.0f, 1.0f) * 255.0f));
         };
-        std::vector<u8> bytes(distance.size() * 2);
+        const auto signedByte = [](float value) {
+            return static_cast<u8>(std::lround((std::clamp(value, -1.0f, 1.0f) * 0.5f + 0.5f) * 255.0f));
+        };
+        std::vector<u8> bytes(distance.size() * 4);
         for (std::size_t i = 0; i < distance.size(); ++i) {
-            bytes[2 * i] = byte(distance[i]);
-            bytes[(2 * i) + 1] = i < open.size() ? byte(open[i]) : 0;
+            bytes[4 * i] = byte(distance[i]);
+            bytes[(4 * i) + 1] = i < open.size() ? byte(open[i]) : 0;
+            const Vec2 down = i < flow.size() ? flow[i] : Vec2(0.0f);
+            bytes[(4 * i) + 2] = signedByte(down.x);
+            bytes[(4 * i) + 3] = signedByte(down.y);
         }
-        texture = bgfx::createTexture2D(static_cast<u16>(kSide), static_cast<u16>(kSide), false, 1,
-                                        bgfx::TextureFormat::RG8, BGFX_SAMPLER_U_CLAMP | BGFX_SAMPLER_V_CLAMP,
-                                        bgfx::copy(bytes.data(), static_cast<u32>(bytes.size())));
+        texture =
+            bgfx::createTexture2D(static_cast<u16>(kSide), static_cast<u16>(kSide), false, 1,
+                                  bgfx::TextureFormat::RGBA8, BGFX_SAMPLER_U_CLAMP | BGFX_SAMPLER_V_CLAMP,
+                                  bgfx::copy(bytes.data(), static_cast<u32>(bytes.size())));
     }
     Shore(const Shore&) = delete;
     Shore& operator=(const Shore&) = delete;
