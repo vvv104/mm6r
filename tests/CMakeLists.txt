@@ -126,6 +126,7 @@ add_executable(mm6r_tests
     unit/game/test_object_motion.cpp
     unit/app/test_info_popup.cpp
     unit/app/test_monster_motion.cpp
+    unit/app/test_rainfall.cpp
     unit/app/test_snowfall.cpp
     unit/app/test_panel_glow.cpp
     unit/app/test_spell_book.cpp

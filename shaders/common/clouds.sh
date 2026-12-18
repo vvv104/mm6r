@@ -3,7 +3,7 @@
 // plane u_skyPlane.x above the camera, worked out from noise.
 
 uniform vec4 u_skyPlane; // x: the clouds' height above the camera, y: noise cells a map unit, zw: their drift in cells
-uniform vec4 u_clouds;   // x: cover 0..1, y: size 0 small .. 1 large, z: seconds, w: the clouds' own seconds
+uniform vec4 u_clouds;   // x: cover 0..1, y: size 0 small .. 1 large, z: seconds (the sky's) or how wet the ground is (the world's), w: the clouds' own seconds
 
 // The clouds' noise lies on a lattice of whole numbers kept below 289 and
 // mixed by a polynomial modulo 289, all of it exact in floats: a lattice

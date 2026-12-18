@@ -730,7 +730,10 @@ private:
     rules::SaveRules m_saveRules;
     rules::WeatherRules m_weatherRules;
     rules::SkyRules m_skyRules;
-    std::uint64_t m_skyTicks = 0; // the game's clock when the clouds last moved
+    std::uint64_t m_skyTicks = 0;                 // the game's clock when the clouds last moved
+    std::optional<render::Texture> m_snowDot;     // the small flakes
+    std::optional<render::Texture> m_snowCrystal; // the large ones
+    float m_wet = 0.0f;                           // how wet the ground is, 0..1
     void closeLoad();
     bool handleLoad(const platform::Event& event);
     void stepLoad(float seconds);
@@ -1075,7 +1078,7 @@ private:
     void darkenOn(float seconds);
     void drawDarkness(IVec2 viewport);
     // The snow over the view of the world (SetSnow).
-    void drawSnow(IVec2 viewport);
+    void drawWeather(IVec2 viewport);
     // Moves a quake on by `seconds`: it strikes as its time is out.
     void shakeOn(float seconds);
     std::vector<int> m_learnForChecks;                 // --learn: taught to every party made

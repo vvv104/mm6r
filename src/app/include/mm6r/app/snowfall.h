@@ -1,5 +1,6 @@
 #pragma once
 
+#include "mm6r/core/image.h"
 #include "mm6r/render/canvas.h"
 
 #include <vector>
@@ -14,5 +15,10 @@ namespace mm6r::app {
 // move with the view as it turns, the exe's by 10 pixels.
 [[nodiscard]] std::vector<render::Canvas::Quad> snowflakes(double seconds, float yaw, float pitch,
                                                            float fieldOfView, Vec2 size);
+
+// The picture of a flake `side` pixels square (our own, the user's design),
+// white on transparent: a soft round one, or with `crystal` a six-armed
+// snowflake, each arm with two pairs of branches.
+[[nodiscard]] core::Image snowflakePicture(int side, bool crystal);
 
 } // namespace mm6r::app

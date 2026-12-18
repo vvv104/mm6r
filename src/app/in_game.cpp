@@ -1,6 +1,7 @@
 #include "mm6r/app/in_game.h"
 
 #include "mm6r/app/places.h"
+#include "mm6r/app/rainfall.h"
 #include "mm6r/app/snowfall.h"
 #include "mm6r/assets/outdoor_lighting.h"
 #include "mm6r/assets/outdoor_mesh.h"
@@ -3716,6 +3717,10 @@ void InGame::playWorldSounds() {
                          return std::uniform_int_distribution<std::size_t>(0, count - 1)(m_musicRandom);
                      });
     }
+    // Then another as one ends or the night comes or goes (the user's choice).
+    if (m_music != nullptr) {
+        m_music->update(static_cast<int>(m_world.clock().hour()));
+    }
     // The book opens and closes with its sounds (read from the exe); the
     // spell book, Town Portal's and Lloyd's Beacon's pages open without one.
     if (m_bookOpen != m_soundedBook) {
@@ -6851,14 +6856,52 @@ void InGame::takeScriptCasts() {
     }
 }
 
-void InGame::drawSnow(IVec2 viewport) {
-    if (!m_world.snows() || m_world.outdoor() == nullptr) {
+void InGame::drawWeather(IVec2 viewport) {
+    if (m_world.outdoor() == nullptr) {
         return;
     }
-    constexpr u32 kWhite = 0xFFFFFFFFU;
-    const auto flakes =
-        snowflakes(m_mapSeconds, m_camera.yaw, m_camera.pitch, m_camera.fieldOfView, Vec2(viewport));
-    m_canvas->fill(flakes, kWhite);
+    if (m_world.snows()) {
+        // Our own pictures of the flakes: the small ones soft and round, the
+        // larger snowflakes.
+        constexpr int kDotSide = 16;
+        constexpr int kCrystalSide = 48;
+        if (!m_snowDot) {
+            m_snowDot.emplace(m_catalog->made().get(std::format("snowflake-round:{}", kDotSide),
+                                                    [] { return snowflakePicture(kDotSide, false); }),
+                              render::Texture::Filter::Linear);
+            m_snowCrystal.emplace(m_catalog->made().get(std::format("snowflake-crystal:{}", kCrystalSide),
+                                                        [] { return snowflakePicture(kCrystalSide, true); }),
+                                  render::Texture::Filter::Linear);
+        }
+        auto flakes =
+            snowflakes(m_mapSeconds, m_camera.yaw, m_camera.pitch, m_camera.fieldOfView, Vec2(viewport));
+        if (flakes.empty()) {
+            return;
+        }
+        const float smallest =
+            std::ranges::min(flakes, {}, [](const auto& flake) { return flake.size.x; }).size.x;
+        const auto large = std::ranges::stable_partition(
+            flakes, [smallest](const auto& flake) { return flake.size.x < smallest * 1.5f; });
+        // The picture's soft edge takes some of its size: drawn a little larger.
+        for (auto& flake : flakes) {
+            flake.position -= flake.size * 0.25f;
+            flake.size *= 1.5f;
+        }
+        m_canvas->draw(*m_snowDot, std::span(flakes.begin(), large.begin()));
+        m_canvas->draw(*m_snowCrystal, std::span(large.begin(), large.end()));
+        return;
+    }
+    // Our own rain (the user's design), carried by the wind across the view.
+    const auto weather = m_world.weatherNow();
+    if (weather.rain <= 0.0f) {
+        return;
+    }
+    const Vec2 right(std::sin(m_camera.yaw), -std::cos(m_camera.yaw));
+    const float sideways = (weather.wind.x * right.x) + (weather.wind.y * right.y);
+    const auto drops = raindrops(m_mapSeconds, m_camera.yaw, m_camera.pitch, m_camera.fieldOfView,
+                                 Vec2(viewport), weather.rain, sideways);
+    constexpr u32 kRain = 0xC0CCDA70U; // pale grey-blue, half seen
+    m_canvas->fill(drops, kRain);
 }
 
 void InGame::takeMonsterBlows() {
@@ -9551,6 +9594,9 @@ core::Result<void> InGame::update(float seconds) {
                                   : 0.0;
         m_skyTicks = ticks;
         render::driftClouds(sky, weather.cloudSize, weather.cover, weather.wind * kWindSpeed, passed);
+        // The ground wets under the rain and dries after it (not under snow).
+        m_wet = wetness(m_wet, m_world.snows() ? 0.0f : weather.rain, passed);
+        sky.wet = m_wet;
         m_options.daylight = assets::daylight(sky.sun, sky.moon, sky.moonLit, sky.cover);
     }
     // The map's own fog, seen by day (read from the exe).
@@ -9835,7 +9881,7 @@ void InGame::draw(IVec2 viewport, IVec2 origin) {
     const bool worldDrawn = overWorld();
     if (worldDrawn) {
         m_view->draw(m_camera, viewport, m_mapSeconds, m_world.clock().hour(), m_options);
-        drawSnow(viewport);
+        drawWeather(viewport);
         drawDarkness(viewport);
     }
     if (m_world.house() != nullptr && m_houseScreen && m_font) {
@@ -9854,7 +9900,7 @@ void InGame::draw(IVec2 viewport, IVec2 origin) {
     } else {
         if (!worldDrawn) {
             m_view->draw(m_camera, viewport, m_mapSeconds, m_world.clock().hour(), m_options);
-            drawSnow(viewport);
+            drawWeather(viewport);
             drawDarkness(viewport);
         }
         // The map at the top right, under the gold; outdoors and in.

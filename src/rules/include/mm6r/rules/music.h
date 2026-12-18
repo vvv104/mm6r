@@ -29,6 +29,9 @@ struct MusicRules {
 [[nodiscard]] int mapTrack(const MusicRules& rules, int mapTrack, bool outdoors, int hour,
                            const Random& random);
 
+// Whether the night's track is the one, outdoors or not, at the hour `hour`.
+[[nodiscard]] bool musicNight(const MusicRules& rules, bool outdoors, int hour);
+
 [[nodiscard]] core::Result<MusicRules> parseMusicRules(std::string_view json, std::string_view source);
 
 } // namespace mm6r::rules

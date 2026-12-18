@@ -394,7 +394,7 @@ IndoorLighting MapView::lighting(float hour, const MapViewOptions& options) cons
                 .mistRange = options.mistRange,
                 .daylight = options.daylight,
                 .cloudPlane = Vec4(kCloudHeight, options.sky.cloudScale, options.sky.cloudDrift),
-                .clouds = Vec4(options.sky.cover, options.sky.cloudSize, 0.0f,
+                .clouds = Vec4(options.sky.cover, options.sky.cloudSize, options.sky.wet,
                                static_cast<float>(options.sky.cloudSeconds)),
                 .reach = options.lightReach,
                 .reachSphere = options.reachSphere,
