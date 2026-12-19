@@ -366,8 +366,12 @@ void LoadWindow::draw(render::Canvas& canvas, IVec2 viewport, const std::string&
     }
     if (m_pressed) {
         const auto& pressed = m_pressedPictures.at(*m_pressed);
-        constexpr std::array<Vec2, 4> kWhere{kUp, kDown, kOk, kCancel};
-        picture(pressed, at(kWhere.at(*m_pressed)), Vec2(pressed.size()));
+        // The pressed buttons' pictures lie a pixel up and left of their
+        // places (ours: there their frame matches the window's picture and
+        // covers the drawn button whole).
+        constexpr Vec2 kPressedButton{-1.0f, -1.0f};
+        const std::array<Vec2, 4> where{kUp, kDown, kOk + kPressedButton, kCancel + kPressedButton};
+        picture(pressed, at(where.at(*m_pressed)), Vec2(pressed.size()));
     }
     if (!m_font) {
         return;
