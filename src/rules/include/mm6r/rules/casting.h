@@ -268,7 +268,7 @@ struct CastingRules {
             float above = 0.0f;
             int speed = 0;
             int speedRoll = 0;
-        } rocks;
+        } rocks{};
     };
     std::map<int, Quake> quakes;
     // The spells that make the party's food 1 + `perTen` by mastery for

@@ -6875,6 +6875,9 @@ void InGame::drawWeather(IVec2 viewport) {
                                                         [] { return snowflakePicture(kCrystalSide, true); }),
                                   render::Texture::Filter::Linear);
         }
+        if (!m_snowDot || !m_snowCrystal) {
+            return;
+        }
         auto flakes =
             snowflakes(m_mapSeconds, m_camera.yaw, m_camera.pitch, m_camera.fieldOfView, Vec2(viewport));
         if (flakes.empty()) {
@@ -9572,7 +9575,7 @@ core::Result<void> InGame::update(float seconds) {
     // Our own sky: the sun and the moon where they stand, the clouds of the
     // weather drifting with its wind.
     {
-        constexpr double kTicksPerDay =
+        constexpr auto kTicksPerDay =
             static_cast<double>(game::GameClock::kTicksPerMinute * game::GameClock::kMinutesPerDay);
         const double days = static_cast<double>(m_world.clock().ticks()) / kTicksPerDay;
         const auto weather = m_world.weatherNow();

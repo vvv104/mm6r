@@ -17,7 +17,7 @@ namespace mm6r::assets {
 struct ArtModel {
     std::filesystem::path file;
     float yaw = 0.0f;
-    std::optional<float> height;
+    std::optional<float> height{};
 };
 
 // The art pack in a directory (07-asset-pipeline.md): its manifest.json,

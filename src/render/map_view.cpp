@@ -201,8 +201,10 @@ struct MapView::Shore {
             if (!whole) {
                 continue;
             }
-            const float row = ((static_cast<float>(i / kSide) + 0.5f) * kScale) - 0.5f;
-            const float column = ((static_cast<float>(i % kSide) + 0.5f) * kScale) - 0.5f;
+            const auto rowIndex = i / kSide;
+            const auto columnIndex = i % kSide;
+            const float row = ((static_cast<float>(rowIndex) + 0.5f) * kScale) - 0.5f;
+            const float column = ((static_cast<float>(columnIndex) + 0.5f) * kScale) - 0.5f;
             bytes[(4 * i) + 1] = byte(between(open, row, column));
             const Vec2 down = between(flow, row, column);
             bytes[(4 * i) + 2] = signedByte(down.x);

@@ -138,11 +138,12 @@ void driftClouds(SkyLook& sky, float size, float cover, Vec2 wind, double second
         return left < 0.0 ? left + span : left;
     };
     const double cells = static_cast<double>(sky.cloudScale) * seconds;
-    sky.cloudDrift = Vec2(
-        static_cast<float>(within(static_cast<double>(sky.cloudDrift.x) - static_cast<double>(wind.x) * cells,
-                                  static_cast<double>(kCloudSpan))),
-        static_cast<float>(within(static_cast<double>(sky.cloudDrift.y) - static_cast<double>(wind.y) * cells,
-                                  static_cast<double>(kCloudSpan))));
+    sky.cloudDrift = Vec2(static_cast<float>(within(static_cast<double>(sky.cloudDrift.x) -
+                                                        (static_cast<double>(wind.x) * cells),
+                                                    static_cast<double>(kCloudSpan))),
+                          static_cast<float>(within(static_cast<double>(sky.cloudDrift.y) -
+                                                        (static_cast<double>(wind.y) * cells),
+                                                    static_cast<double>(kCloudSpan))));
     sky.cloudSeconds = within(sky.cloudSeconds + seconds, kCloudShapeSpan);
 }
 
