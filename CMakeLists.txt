@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.28)
 
-project(mm6r VERSION 0.0.0 LANGUAGES CXX)
+project(mm6r VERSION 0.9.0 LANGUAGES CXX)
 
 # C++20 modules are not used (docs/en/11-coding-standards.md).
 set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
