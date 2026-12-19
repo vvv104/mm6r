@@ -41,8 +41,9 @@ public:
                    std::span<const std::size_t> faces);
 
     // A convex face; `normal` need not be unit length, only its direction
-    // counts (up for floors). Fewer than three points are ignored.
-    void addFace(std::span<const Vec3> points, Vec3 normal);
+    // counts (up for floors). Fewer than three points are ignored. Of an
+    // indoor map's `sector` (counted from 1), or of none (0).
+    void addFace(std::span<const Vec3> points, Vec3 normal, std::uint16_t sector = 0);
 
     // An upright cylinder standing on `base`.
     void addCylinder(Vec3 base, float radius, float height);
@@ -76,6 +77,9 @@ public:
     };
     [[nodiscard]] Eye eyeOff(Vec3 eye, float away) const;
     // The lowest ceiling over (x, y) no lower than `bottom`; nullopt if none.
+    // Indoors, of the sector whose floor is under (x, y) at `bottom` (or of
+    // none): an indoor map's sectors may lie through one another, a passage
+    // through a room below, and the room's ceiling is not the passage's.
     [[nodiscard]] std::optional<float> ceilingAbove(Vec3 point, float bottom) const;
 
     // The feet of a party (an upright cylinder of `radius` and `height`)
@@ -109,6 +113,7 @@ public:
 private:
     struct Face {
         std::size_t source = kNoSource; // the face of the map it was made from
+        std::uint16_t sector = 0;       // of an indoor map's, counted from 1; 0 for none
         std::vector<Vec3> points;
         Vec3 normal{0.0f}; // unit
         Vec3 min{0.0f};
@@ -156,7 +161,13 @@ private:
     // has more than a step under its top).
     [[nodiscard]] bool isStep(const Face& wall, float stepHeight) const;
     // A floor if its normal's z is at least `floorNormalZ`.
-    void addFace(std::span<const Vec3> points, Vec3 normal, std::size_t source, float floorNormalZ);
+    void addFace(std::span<const Vec3> points, Vec3 normal, std::size_t source, float floorNormalZ,
+                 std::uint16_t sector);
+    // The sector of the floor floorUnder(point, top) finds; 0 for none.
+    [[nodiscard]] std::uint16_t sectorUnder(Vec3 point, float top) const;
+    // The sectors of the floors under the middle of a party at `feet` and
+    // under its side to each of the four quarters, `radius` off; 0 for none.
+    [[nodiscard]] std::array<std::uint16_t, 5> sectorsUnder(Vec3 feet, float radius, float top) const;
 };
 
 } // namespace mm6r::game

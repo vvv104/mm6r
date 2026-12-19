@@ -165,8 +165,8 @@ Collider Collider::indoor(const data::BlvMap& map, std::span<const Vec3> vertice
                 points.push_back(vertices[id]);
             }
         }
-        collider.addFace(points, toVec3(face.normal), f,
-                         listedFloor[f] ? kListedFloorNormalZ : kFloorNormalZ);
+        collider.addFace(points, toVec3(face.normal), f, listedFloor[f] ? kListedFloorNormalZ : kFloorNormalZ,
+                         face.sector);
     }
     addDecorations(collider, map.decorations, kinds);
     for (const auto& monster : monsters) {
@@ -180,16 +180,18 @@ Collider Collider::indoor(const data::BlvMap& map, std::span<const Vec3> vertice
     return collider;
 }
 
-void Collider::addFace(std::span<const Vec3> points, Vec3 normal) {
-    addFace(points, normal, kNoSource, kFloorNormalZ);
+void Collider::addFace(std::span<const Vec3> points, Vec3 normal, std::uint16_t sector) {
+    addFace(points, normal, kNoSource, kFloorNormalZ, sector);
 }
 
-void Collider::addFace(std::span<const Vec3> points, Vec3 normal, std::size_t source, float floorNormalZ) {
+void Collider::addFace(std::span<const Vec3> points, Vec3 normal, std::size_t source, float floorNormalZ,
+                       std::uint16_t sector) {
     const float length = glm::length(normal);
     if (points.size() < 3 || length <= 0.0f) {
         return;
     }
     Face face{.source = source,
+              .sector = sector,
               .points = {points.begin(), points.end()},
               .normal = normal / length,
               .min = points[0],
@@ -322,11 +324,38 @@ std::optional<float> Collider::floorUnder(Vec3 point, float top) const {
     return best;
 }
 
+std::uint16_t Collider::sectorUnder(Vec3 point, float top) const {
+    std::optional<float> best;
+    std::uint16_t sector = 0;
+    for (const auto index : near(kFloors, point, point)) {
+        const Face& face = m_floors[index];
+        if (face.min.z > top) {
+            continue;
+        }
+        const auto z = heightOver(face.points, face.normal, face.min, face.max, point);
+        if (z && *z <= top && (!best || *z > *best)) {
+            best = z;
+            sector = face.sector;
+        }
+    }
+    return sector;
+}
+
+std::array<std::uint16_t, 5> Collider::sectorsUnder(Vec3 feet, float radius, float top) const {
+    return {sectorUnder(feet, top), sectorUnder(feet + Vec3(radius, 0.0f, 0.0f), top),
+            sectorUnder(feet - Vec3(radius, 0.0f, 0.0f), top),
+            sectorUnder(feet + Vec3(0.0f, radius, 0.0f), top),
+            sectorUnder(feet - Vec3(0.0f, radius, 0.0f), top)};
+}
+
 std::optional<float> Collider::ceilingAbove(Vec3 point, float bottom) const {
+    // The floor is under the feet, or a little over them on a slope.
+    constexpr float kFeetGive = 1.0f;
+    const std::uint16_t sector = sectorUnder(point, bottom + kFeetGive);
     std::optional<float> best;
     for (const auto index : near(kCeilings, point, point)) {
         const Face& face = m_ceilings[index];
-        if (face.max.z < bottom) {
+        if (face.max.z < bottom || (sector != 0 && face.sector != 0 && face.sector != sector)) {
             continue;
         }
         const auto z = heightOver(face.points, face.normal, face.min, face.max, point);
@@ -653,9 +682,16 @@ Vec3 Collider::pushOut(Vec3 feet, float radius, float height, float stepHeight, 
     constexpr float kOverFeet = 1.0f;
     for (int pass = 0; pass < kPasses; ++pass) {
         bool moved = false;
+        // Indoors a wall holds the party off only if it is of a sector the
+        // party is over: the sectors of a map may lie through one another (a
+        // passage through a room below, its wall across the passage).
+        const auto over = sectorsUnder(feet, radius, feet.z + stepHeight);
         for (const auto index :
              near(kWalls, feet - Vec3(radius, radius, 0.0f), feet + Vec3(radius, radius, 0.0f))) {
             const Face& face = m_walls[index];
+            if (face.sector != 0 && over[0] != 0 && std::ranges::find(over, face.sector) == over.end()) {
+                continue;
+            }
             const float bottom = feet.z + stepHeight;
             const float top = feet.z + height;
             if (face.max.z <= bottom || face.min.z >= top || feet.x + radius < face.min.x ||
@@ -706,8 +742,14 @@ Vec3 Collider::pushOut(Vec3 feet, float radius, float height, float stepHeight, 
                 return;
             }
             away = distance > 0.0f ? away / distance : Vec2(1.0f, 0.0f);
-            feet.x = base.x + (away.x * reach);
-            feet.y = base.y + (away.y * reach);
+            // Not through a wall: a monster does not push the party out of
+            // the map.
+            const Vec3 to{base.x + (away.x * reach), base.y + (away.y * reach), feet.z};
+            const Vec3 middle(0.0f, 0.0f, height / 2.0f);
+            if (!clear(feet + middle, to + middle)) {
+                return;
+            }
+            feet = to;
             moved = true;
         };
         for (const Cylinder& cylinder : m_cylinders) {
