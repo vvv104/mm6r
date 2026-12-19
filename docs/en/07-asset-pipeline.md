@@ -50,6 +50,10 @@ artpack/
 
 Several packs are loaded by priority (the last one wins) — this allows partial packs.
 
+What is read so far (`assets::ArtPack`, `assets::parseGlb`, `assets::placeModel`): one pack, in `art/` among mm6r's own files beside the program (`mm6r\art\manifest.json`, ADR-0017), and of its entries the decorations' models, `"decor/<ddeclist.bin name>": {"model": ..., "yaw": degrees, "height": map units}`. Such a model stands for the decoration's sprite on an outdoor map: its triangles join the world's mesh as batches of their own pictures, so they are lit, shaded, cast shadows and mirror in the water as the world does; it is scaled alike every way to the height given, else to the height of the sprite's front view, the middle of its box's bottom where the decoration stands, turned as the decoration faces and by the yaw given. The sprite is not drawn nor casts a shadow, but is still what is pointed at. A pack with no manifest is none; a model that does not load leaves the sprite.
+
+The pack's pictures of sprites, `"sprite/<sprites.lod name>": {"picture": ...}`, stand for one picture of a sprite each (one view of one frame): a PNG framed as the original's whole picture, any number of times larger, drawn in the original's place and at its size, with mip levels of its own; the mirrored views mirror it as they do the original. The first tried: the five views of the ship, redrawn sharp by an image generator from the original's views four times enlarged, their white background made transparent and each stretched over what shows of the original's view (scripts beside the generator, outside the repository).
+
 ## Images the game makes (a working set)
 
 What the overlay draws itself (the portraits' rings and tubes, the round buttons, the map's mask, the clock's face, moon and the surface maps of its hands) is made once and kept as PNG files in `mm6r-ui/v<n>/` among mm6r's own written files (`mm6r\` beside the program, ADR-0017; beside the program for a build) (`assets::MadeImages`, `AssetCatalog::made()`): later runs only read them, nothing of it is drawn while playing. A file is named by what it depends on, its size included (`_ring_195x255_9.png`), so another screen size makes its own. `n` (`kMadeVersion`) is raised whenever the drawing of one or what it is made from changes, so that old files are not shown. Some are made from the original's pictures (the round buttons), so they stay out of the repository, as the player's data. They are loose working files while the interface is being worked on; once it is settled they are to be packed with the art pack.
@@ -91,7 +95,7 @@ Monsters, NPCs and sprite decorations are modelled after their sprites (ADR-0011
 3. Animation clips are posed after the sprite frames, with the frame timing of `dsft.bin`.
 4. `mm6viewer` compares the model with the sprite at the same camera, direction and frame — the acceptance check.
 
-The generators run outside the build; only their glTF output enters the art pack.
+The generators run outside the build; only their glTF output enters the art pack. The first tried (the ship of Castle Ironfist): Hunyuan3D-2.1 on the local GPU, from the sprite's side view enlarged four times; the turn that makes the model face as the sprite found by matching its outlines against the front, side and back views (the scripts beside the generator, outside the repository).
 
 ## References for artists
 

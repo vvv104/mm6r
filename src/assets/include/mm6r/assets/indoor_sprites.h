@@ -46,6 +46,9 @@ struct SpritePlacement {
     std::optional<double> seconds;
     std::size_t decoration = 0; // a decoration's place among the map's decorations
     float size = 1.0f;          // of its picture's own (a shrunk monster's, a mark's)
+    // A model of the art pack stands for it (07): its picture is not drawn,
+    // nor its shadow, but still pointed at.
+    bool modelled = false;
 };
 
 // Sector holding a point; nullopt if none.
