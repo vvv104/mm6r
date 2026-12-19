@@ -156,6 +156,9 @@ void main()
 		uv = clamp(uv, least, most);
 	}
 	vec4 color = texture2D(s_texture, uv);
+	// A pixel's size on the face in map units (for the water's glitter),
+	// taken before any branch.
+	float footprint = length(fwidth(v_world.xy));
 	if (color.a < 0.5)
 	{
 		discard;
@@ -214,6 +217,7 @@ void main()
 				{
 					vec3 lit = u_ambient.rgb + u_direct.rgb * max(u_daylight.z, 0.0);
 					vec2 wash = shoreWash(edge, v_world.xy, u_water.y) * open;
+					wash.x *= foamShare();
 					color.rgb *= 1.0 - 0.3 * open * (1.0 - smoothstep(-220.0, -60.0, edge));
 					color.rgb = mix(color.rgb, u_waterColour.rgb * lit * 1.2, wash.y * 0.55);
 					color.rgb = mix(color.rgb, lit * 1.05, wash.x);
@@ -247,7 +251,7 @@ void main()
 					float land = max(edge, 0.0);
 					float open = smoothstep(1100.0, 1800.0, shoreAt.g * u_shore.y);
 					shallow = 1.0 - smoothstep(0.0, 1400.0, land);
-					foam = shoreWash(edge, v_world.xy, u_water.y).x * open;
+					foam = shoreWash(edge, v_world.xy, u_water.y).x * open * foamShare();
 					vec2 flow = shoreAt.ba * 2.0 - 1.0;
 					river = (1.0 - open) * smoothstep(0.3, 0.6, length(flow));
 					down = length(flow) > 0.001 ? normalize(flow) : down;
@@ -268,6 +272,8 @@ void main()
 				}
 				color.rgb = mix(color.rgb, color.rgb * 1.4 + vec3(0.03, 0.08, 0.07) * lit, shallow * 0.55);
 				color.rgb = waterSurface(color.rgb, v_world, towardsEye / max(far, 1.0), normal, haze, near);
+				float sunOn = sunlit(v_world, v_face.xyz) * cloudLight(v_world) * (1.0 - 0.7 * clamp(u_mist.w, 0.0, 1.0));
+				color.rgb += sunGlitter(v_world, towardsEye / max(far, 1.0), normal, footprint, sunOn) * (1.0 - near.a * 0.5);
 				color.rgb = mix(color.rgb, lit * 1.05, foam);
 			}
 		}
