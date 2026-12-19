@@ -1247,12 +1247,23 @@ private:
     // The hint of what the pointer (or the cross of free look) is on: the
     // world's, the minimap's buildings', the party bar's.
     [[nodiscard]] std::string pointedHint() const;
+    // The colour of what house `number` is (the user's design); nullopt for
+    // one shown as the line.
+    [[nodiscard]] std::optional<u32> houseColour(std::uint32_t number) const;
     // `name` (of house `number`, if any) in the colour of what the house is.
     [[nodiscard]] std::string houseColoured(const std::string& name,
                                             std::optional<std::uint32_t> number) const;
     // The hint of a building on the minimap: its door's, and once the party
     // has been in the house who teaches or gives a quest there, and what about.
     [[nodiscard]] std::string buildingHint(const game::World::Building& building) const;
+    // The colour of the ring of house `number` on the book of the map: that
+    // of what the house is (houseColour), else of a topic there as in its
+    // hint: a quest's, else a buyer's, else a teacher's; else white.
+    [[nodiscard]] u32 houseRing(std::uint32_t number) const;
+    // Whether `map` is a dungeon (*.blv, of any case).
+    [[nodiscard]] static bool isDungeon(std::string_view map);
+    // Whether the party has been in dungeon `map`: it has seen some of it.
+    [[nodiscard]] bool beenIn(std::string_view map) const;
     // The name of the current map (MapStats.txt): the dungeon the way out leaves.
     [[nodiscard]] std::string dungeonName() const;
     // "Roderick the Paladin: Good": a character's name, class and main condition.

@@ -964,6 +964,7 @@ Result<void> World::load(std::string_view file, std::optional<Placement> placeme
     // Come from another map (not a save's own map as the game is loaded).
     const bool cameFrom = !m_file.empty() && m_file != lower;
     m_file = std::move(lower);
+    m_buildingPlaces.reset();
     // An outdoor map's sky as the party comes (read from the exe: 0x46df0d).
     if (auto* land = std::get_if<data::OutdoorMapFiles>(&m_map); land != nullptr && m_weather != nullptr) {
         constexpr auto kDay = GameClock::kTicksPerMinute * GameClock::kMinutesPerDay;
@@ -5064,6 +5065,106 @@ std::vector<World::Building> World::buildingsAt(Vec2 place) const {
     return buildings;
 }
 
+namespace {
+
+// The part of `model` that its face `door` is of: its faces that touch it,
+// and those that touch them, each face as the box of its vertices grown by
+// kTouch (a model may hold several buildings apart; a door may stand a
+// little off its wall), as the lowest and highest x, y of their boxes.
+std::pair<Vec2, Vec2> partOf(const data::OdmModel& model, std::size_t door) {
+    constexpr float kTouch = 16.0f;
+    const std::size_t count = model.faces.size();
+    std::vector<std::pair<Vec3, Vec3>> boxes(count);
+    for (std::size_t f = 0; f < count; ++f) {
+        Vec3 low(std::numeric_limits<float>::max());
+        Vec3 high(std::numeric_limits<float>::lowest());
+        for (const auto v : model.faces[f].vertices) {
+            if (v < model.vertices.size()) {
+                const auto& at = model.vertices[v];
+                const Vec3 point(static_cast<float>(at[0]), static_cast<float>(at[1]),
+                                 static_cast<float>(at[2]));
+                low = glm::min(low, point);
+                high = glm::max(high, point);
+            }
+        }
+        boxes[f] = {low - Vec3(kTouch), high + Vec3(kTouch)};
+    }
+    const auto touch = [&](std::size_t a, std::size_t b) {
+        return glm::all(glm::lessThanEqual(boxes[a].first, boxes[b].second)) &&
+               glm::all(glm::lessThanEqual(boxes[b].first, boxes[a].second));
+    };
+    std::vector<bool> in(count, false);
+    std::vector<std::size_t> next{door};
+    in.at(door) = true;
+    while (!next.empty()) {
+        const auto face = next.back();
+        next.pop_back();
+        for (std::size_t other = 0; other < count; ++other) {
+            if (!in[other] && touch(face, other)) {
+                in[other] = true;
+                next.push_back(other);
+            }
+        }
+    }
+    Vec2 low(std::numeric_limits<float>::max());
+    Vec2 high(std::numeric_limits<float>::lowest());
+    for (std::size_t f = 0; f < count; ++f) {
+        if (in[f] && boxes[f].first.x <= boxes[f].second.x) {
+            low = glm::min(low, Vec2(boxes[f].first) + Vec2(kTouch));
+            high = glm::max(high, Vec2(boxes[f].second) - Vec2(kTouch));
+        }
+    }
+    return {low, high};
+}
+
+} // namespace
+
+const std::vector<World::BuildingPlace>& World::buildingPlaces() const {
+    if (m_buildingPlaces) {
+        return *m_buildingPlaces;
+    }
+    auto& places = m_buildingPlaces.emplace();
+    const auto* map = outdoor();
+    if (map == nullptr) {
+        return places;
+    }
+    // Of the parts a house's doors are of, the largest: its sign, a model of
+    // its own clicked as its door, is not the building.
+    for (const auto& model : map->geometry.models) {
+        std::set<std::uint16_t> events; // once a model
+        for (std::size_t f = 0; f < model.faces.size(); ++f) {
+            const auto& face = model.faces[f];
+            if ((face.attributes & data::OdmFace::kClickable) == 0 || face.event <= 0 ||
+                !events.insert(static_cast<std::uint16_t>(face.event)).second) {
+                continue;
+            }
+            const auto event = static_cast<std::uint16_t>(face.event);
+            const auto house = houseOfEvent(event);
+            const auto leadsTo = house ? std::string() : mapOfEvent(event);
+            if (!house && leadsTo.empty()) {
+                continue;
+            }
+            const auto [low, high] = partOf(model, f);
+            if (low.x > high.x) {
+                continue;
+            }
+            const BuildingPlace place{.house = house,
+                                      .map = leadsTo,
+                                      .middle = (Vec2(low) + Vec2(high)) / 2.0f,
+                                      .radius = std::max(high.x - low.x, high.y - low.y) / 2.0f};
+            const auto known = std::ranges::find_if(places, [&](const BuildingPlace& p) {
+                return house ? p.house == house : (!p.house && p.map == leadsTo);
+            });
+            if (known == places.end()) {
+                places.push_back(place);
+            } else if (place.radius > known->radius) {
+                *known = place;
+            }
+        }
+    }
+    return places;
+}
+
 bool World::questTopic(std::uint32_t event) const {
     // Talking about it without changing anything: what it would change, what it asks.
     class DryTalk final : public EventHost {
@@ -5114,6 +5215,29 @@ bool World::questTopic(std::uint32_t event) const {
         state = vm.answer(false);
     }
     return host.matters();
+}
+
+bool World::buyerTopic(std::uint32_t event) const {
+    bool takes = false;
+    bool pays = false;
+    bool quest = false;
+    for (const auto& step : m_maps->talk().events.event(static_cast<std::uint16_t>(event))) {
+        if (step.args.empty()) {
+            continue;
+        }
+        const auto variable = static_cast<data::EvtVariable>(step.args[0]);
+        takes = takes || (step.op == static_cast<std::uint8_t>(data::EvtOp::Subtract) &&
+                          variable == data::EvtVariable::Inventory);
+        pays = pays || (step.op == static_cast<std::uint8_t>(data::EvtOp::Add) &&
+                        variable == data::EvtVariable::Gold);
+        const bool changes = step.op == static_cast<std::uint8_t>(data::EvtOp::Add) ||
+                             step.op == static_cast<std::uint8_t>(data::EvtOp::Subtract) ||
+                             step.op == static_cast<std::uint8_t>(data::EvtOp::Set);
+        quest = quest || (changes && (variable == data::EvtVariable::Experience ||
+                                      variable == data::EvtVariable::Awards ||
+                                      variable == data::EvtVariable::QuestBits));
+    }
+    return takes && pays && !quest;
 }
 
 std::optional<std::uint32_t> World::houseOfEvent(std::uint16_t event) const {
