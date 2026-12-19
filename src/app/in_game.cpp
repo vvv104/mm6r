@@ -1117,7 +1117,8 @@ void InGame::drawParty(IVec2 viewport) {
     // stands time still, a spell's pick aside (the user's rule).
     if (const auto* order = m_world.turnOrder(); order != nullptr && (!m_world.paused() || m_pick)) {
         const bool party =
-            !order->entries().empty() && order->entries().front().actor.kind == game::Actor::Kind::Character;
+            order->opening() || (!order->entries().empty() &&
+                                 order->entries().front().actor.kind == game::Actor::Kind::Character);
         const auto& frames = m_catalog->frames();
         const auto found = frames.findGroup(party ? "newhand1" : "newglas1");
         const auto group = found ? frames.group(*found) : std::span<const data::SpriteFrame>{};
@@ -4603,9 +4604,10 @@ bool InGame::mayAttack() const {
     if (selected >= characters.size() || !rules::ready(characters[selected], m_characterRules)) {
         return false;
     }
-    // In the turn-based mode only on its turn, not while the monsters move
-    // nor while the party's missiles fly (read from the exe).
-    return !m_world.turnBased() || (m_world.turnOf() == selected && !m_world.partyMissilesFlying());
+    // In the turn-based mode only on its turn, not while the monsters move;
+    // the party's missiles in flight hold the monsters, not the next
+    // character (seen in the original, the user's word; deviations T2).
+    return !m_world.turnBased() || m_world.turnOf() == selected;
 }
 
 void InGame::attackMonster(std::optional<std::size_t> index, std::string_view name,
@@ -9601,9 +9603,10 @@ core::Result<void> InGame::update(float seconds) {
         sky.wind = weather.wind * (0.5f + (0.7f * weather.cover));
         m_options.daylight = assets::daylight(sky.sun, sky.moon, sky.moonLit, sky.cover);
     }
-    // The map's own fog, seen by day (read from the exe).
+    // The fog of our own weather, by night too, darkened with the light
+    // (deviations W21).
     const auto fog = m_world.fog();
-    if (fog && rules::fogSeen(m_weatherRules, m_world.clock().hour())) {
+    if (fog) {
         const auto& colour = m_weatherRules.colour;
         constexpr float kFull = 255.0f;
         m_options.mist = Vec4(static_cast<float>(colour[0]) / kFull, static_cast<float>(colour[1]) / kFull,

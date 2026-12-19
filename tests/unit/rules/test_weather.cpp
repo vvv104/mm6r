@@ -52,34 +52,119 @@ TEST_CASE(
     CHECK(pickSky(rules, "sky01", "sky07", 12, 13, 28, rolling({20, 8})) == "sky15");
 }
 
-TEST_CASE("weather: a map's fog by the letters of its name, rolled from 100, as the exe") {
+TEST_CASE("weather: a map's chances of fog by the letters of its name, as the exe") {
     const auto rules = mm6Weather();
     // New Sorpigal (e3): 10, 5, 0 of 100.
-    CHECK(rollFog(rules, "oute3.odm", rolling({9})) == Fog{.start = 4096, .end = 8192});
-    CHECK(rollFog(rules, "oute3.odm", rolling({10})) == Fog{.start = 0, .end = 4096});
-    CHECK_FALSE(rollFog(rules, "oute3.odm", rolling({15})).has_value());
-    // The Mire of the Damned (c3) always: 20, 30, 50.
-    CHECK(rollFog(rules, "OUTC3.ODM", rolling({99})) == Fog{.start = 0, .end = 2048});
-    // B1: 30, 20, 10.
-    CHECK(rollFog(rules, "outb1.odm", rolling({55})) == Fog{.start = 0, .end = 2048});
-    CHECK_FALSE(rollFog(rules, "outb1.odm", rolling({60})).has_value());
+    CHECK(fogChances(rules, "oute3.odm") == std::vector{10, 5, 0});
+    // The Mire of the Damned (c3): 20, 30, 50.
+    CHECK(fogChances(rules, "OUTC3.ODM") == std::vector{20, 30, 50});
+    CHECK(fogChances(rules, "outb1.odm") == std::vector{30, 20, 10});
     // Another name: the last column and the third row (e3).
-    CHECK(rollFog(rules, "zarena", rolling({9})) == Fog{.start = 4096, .end = 8192});
+    CHECK(fogChances(rules, "zarena") == std::vector{10, 5, 0});
 }
 
-TEST_CASE("weather: the fog covers by its distance to the deepest level, seen only by day, as the exe") {
+TEST_CASE(
+    "weather: the fog covers by its distance to the deepest level, as the exe; where by its thickness") {
     const auto rules = mm6Weather();
     const Fog fog{.start = 4096, .end = 8192};
     CHECK(fogShare(rules, fog, 1000.0f) == doctest::Approx(0.0f));
     CHECK(fogShare(rules, fog, 6144.0f) == doctest::Approx(13.5f / 31.0f));
     CHECK(fogShare(rules, fog, 9000.0f) == doctest::Approx(27.0f / 31.0f));
-    CHECK_FALSE(fogSeen(rules, 4.9f));
-    CHECK(fogSeen(rules, 5.0f));
-    CHECK(fogSeen(rules, 20.9f));
-    CHECK_FALSE(fogSeen(rules, 21.0f));
     CHECK(rules.colour == std::array{128, 128, 128});
-    CHECK(rules.rollHour == 3);
     CHECK_FALSE(mm6r::rules::parseWeatherRules(R"({"weather": {}})", "bad.json").ok());
+    // The thickest as the exe's thickest, a third as its thinnest; between,
+    // between; none at all below the first step.
+    CHECK_FALSE(fogAt(rules, 0.0f).has_value());
+    CHECK_FALSE(fogAt(rules, 0.01f).has_value());
+    CHECK(fogAt(rules, 1.0f) == Fog{.start = 0, .end = 2048});
+    CHECK(fogAt(rules, 0.67f) == Fog{.start = 0, .end = 4096});
+    CHECK(fogAt(rules, 0.33f) == Fog{.start = 4096, .end = 8192});
+    const auto half = fogAt(rules, 0.5f).value();
+    CHECK(half.start > 0);
+    CHECK(half.start < 4096);
+    CHECK(half.end > 4096);
+    CHECK(half.end < 8192);
+}
+
+TEST_CASE("weather: the fog lies by night and morning, by day only under the rainy sky, not in wind") {
+    const auto rules = mm6Weather();
+    std::vector<float> swamp(rules.climates.size(), 0.0f);
+    swamp[mm6r::rules::climateOf(rules, 7).value()] = 1.0f;
+    std::vector<float> temperate(rules.climates.size(), 0.0f);
+    temperate[mm6r::rules::climateOf(rules, 0).value()] = 1.0f;
+    const float rainy = rules.skyStates[rules.skyStates.size() - 2].cover;
+    int mornings = 0;
+    int afternoons = 0;
+    int nights = 0;
+    int sorpigal = 0;
+    constexpr int kDays = 2000;
+    for (int day = 0; day < kDays; ++day) {
+        for (int hour = 0; hour < 24; ++hour) {
+            const double hours = (day * 24.0) + hour + 0.5;
+            const auto now = weatherAt(rules, swamp, 5, "outc3.odm", hours);
+            CHECK(now.fog >= 0.0f);
+            CHECK(now.fog <= 1.0f);
+            // In the afternoon only under the rainy sky.
+            if (hour >= 13 && hour <= 17) {
+                if (now.cover <= rainy) {
+                    CHECK(now.fog == 0.0f);
+                }
+                afternoons += now.fog > 0.05f ? 1 : 0;
+            }
+            // The wind blows it away; a downpour thins it.
+            if (now.windStrength >= rules.windGone) {
+                CHECK(now.fog == 0.0f);
+            }
+            CHECK(now.fog <= 1.0f - (rules.rainThins * now.rain * now.rain) + 0.0001f);
+            if (hour == 6) {
+                mornings += now.fog > 0.05f ? 1 : 0;
+                sorpigal += weatherAt(rules, temperate, 5, "oute3.odm", hours).fog > 0.05f ? 1 : 0;
+            }
+            if (hour == 1) {
+                nights += now.fog > 0.05f ? 1 : 0;
+            }
+        }
+    }
+    // The mire's mornings are often foggy, its nights too, its afternoons
+    // seldom; New Sorpigal's mornings seldom.
+    CHECK(mornings > kDays / 5);
+    CHECK(nights > kDays / 8);
+    CHECK(afternoons < mornings);
+    CHECK(sorpigal > 0);
+    CHECK(sorpigal < mornings / 3);
+    // Smooth: it comes and goes over hours.
+    for (int i = 0; i < 2000; ++i) {
+        const double hours = i * 1.7;
+        const auto now = weatherAt(rules, swamp, 5, "outc3.odm", hours);
+        const auto soon = weatherAt(rules, swamp, 5, "outc3.odm", hours + 0.05);
+        CHECK(std::abs(soon.fog - now.fog) < 0.1f);
+    }
+    // The desert seldom.
+    std::vector<float> sand(rules.climates.size(), 0.0f);
+    sand[mm6r::rules::climateOf(rules, 2).value()] = 1.0f;
+    int dry = 0;
+    for (int day = 0; day < kDays; ++day) {
+        dry += weatherAt(rules, sand, 5, "outc3.odm", (day * 24.0) + 6.0).fog > 0.05f ? 1 : 0;
+    }
+    CHECK(dry < mornings / 5);
+}
+
+TEST_CASE("weather: the rain from a drizzle to a downpour") {
+    const auto rules = mm6Weather();
+    std::vector<float> temperate(rules.climates.size(), 0.0f);
+    temperate[mm6r::rules::climateOf(rules, 0).value()] = 1.0f;
+    int light = 0;
+    int heavy = 0;
+    for (int i = 0; i < 5000; ++i) {
+        const auto now = weatherAt(rules, temperate, 9, "oute3.odm", i * rules.changeHours);
+        if (now.rain > 0.0f) {
+            CHECK(now.rain >= rules.drizzle - 0.0001f);
+            light += now.rain < 0.4f ? 1 : 0;
+            heavy += now.rain > 0.8f ? 1 : 0;
+        }
+    }
+    CHECK(light > 10);
+    CHECK(heavy > 10);
 }
 
 TEST_CASE("weather: our own weather goes smoothly, keeps for a while, and differs by map and climate") {
@@ -90,6 +175,10 @@ TEST_CASE("weather: our own weather goes smoothly, keeps for a while, and differ
     CHECK_FALSE(mm6r::rules::climateOf(rules, 5).has_value()); // the water
     std::vector<float> shares(rules.climates.size(), 0.0f);
     shares[temperate] = 1.0f;
+    // By a rainy climate's edge: a little of the swamp.
+    std::vector<float> edge(rules.climates.size(), 0.0f);
+    edge[temperate] = 0.9f;
+    edge[mm6r::rules::climateOf(rules, 7).value()] = 0.1f;
     // The same for the same arguments.
     const auto a = weatherAt(rules, shares, 7, "oute3.odm", 100.25);
     const auto b = weatherAt(rules, shares, 7, "OUTE3.ODM", 100.25);
@@ -112,7 +201,15 @@ TEST_CASE("weather: our own weather goes smoothly, keeps for a while, and differ
         }
         const auto next = weatherAt(rules, shares, 7, "oute3.odm", hours + rules.changeHours);
         stayed += std::abs(next.cover - now.cover) < 0.01f ? 1 : 0;
-        rained += now.rain > 0.5f ? 1 : 0;
+        rained += now.rain > 0.0f ? 1 : 0;
+        // No rain from a sky clearer than the state before the rainy one.
+        if (now.cover <= rules.skyStates[rules.skyStates.size() - 2].cover + 0.001f) {
+            CHECK(now.rain == 0.0f);
+        }
+        const auto mixed = weatherAt(rules, edge, 7, "oute3.odm", hours);
+        if (mixed.cover <= rules.skyStates[rules.skyStates.size() - 2].cover + 0.001f) {
+            CHECK(mixed.rain == 0.0f);
+        }
     }
     for (std::size_t s = 0; s < seen.size(); ++s) {
         CHECK(std::abs((seen[s] * 100.0 / kChanges) - rules.climates[temperate].chances[s]) < 4.0);

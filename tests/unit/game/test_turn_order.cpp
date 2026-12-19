@@ -150,29 +150,34 @@ TEST_CASE("TurnOrder::begin: the quickest characters first, monsters by a roll, 
     CHECK(order.rounds() == 0);
 }
 
-TEST_CASE("TurnOrder: a round of turns, a monster acting once, as the exe") {
-    const std::vector<TurnOrder::Character> party{{.index = 0, .recovery = 100}};
+TEST_CASE("TurnOrder: a round of turns, the party opening it, a monster acting once") {
+    const std::vector<TurnOrder::Character> party{{.index = 0, .recovery = 100},
+                                                  {.index = 1, .recovery = 100}};
     const std::vector<std::size_t> monsters{4};
     auto order = TurnOrder::begin(party, monsters, rules(), rolls({0}));
     order.beginRound({}, {}, rules());
     CHECK(order.rounds() == 1);
-    // The monster waited 1: due now, a unit of the round gone.
+    // The round opens with each character's turn, the monster (waiting 1)
+    // held and no unit gone (deviations W19).
+    CHECK(order.opening());
+    CHECK(order.character() == 0u);
+    CHECK(order.monstersDue().empty());
+    CHECK_FALSE(order.actedInRound(0));
+    order.acted(50, rules());
+    CHECK(order.actedInRound(0));
+    CHECK(order.character() == 1u);
+    CHECK(order.left() == 100);
+    // The character strikes cheaply: at least the least turn.
+    order.acted(5, rules());
+    CHECK_FALSE(order.opening());
+    // The monster due: a unit of the round gone.
     CHECK(order.left() == 99);
     CHECK(order.monstersDue() == std::vector<std::size_t>{4});
     CHECK_FALSE(order.character());
     order.began(4, 40);
     CHECK(order.monstersDue().empty()); // acting
-    // It stands again: it waits its recovery, and the character's turn comes.
-    order.recovers(4, 10);
-    order.advance();
-    CHECK(order.character() == 0u);
-    CHECK(order.left() == 98);
-    // The character strikes cheaply: at least the least turn.
-    order.acted(5, rules());
-    CHECK(order.entries().front().actor == monster(4));
-    CHECK(order.entries().front().waits == 0);
     // Due again and again this round (10 against the character's 30), it
-    // does not act a second time.
+    // does not act a second time; then the quick character's turn.
     int dues = 0;
     while (!order.character()) {
         CHECK(order.monstersDue().empty());
@@ -181,8 +186,32 @@ TEST_CASE("TurnOrder: a round of turns, a monster acting once, as the exe") {
         ++dues;
     }
     CHECK(dues == 3);
-    CHECK(order.left() == 100 - 1 - 1 - 30);
+    CHECK(order.character() == 1u);
+    CHECK(order.left() == 100 - 30);
     CHECK_FALSE(order.roundOver());
+}
+
+TEST_CASE("TurnOrder: monsters due one after another act together, the characters waiting for their blows") {
+    const std::vector<TurnOrder::Character> party{{.index = 0, .recovery = 100}};
+    const std::vector<std::size_t> monsters{4, 7};
+    // The monsters wait 1 and 3 (rolls 0 and 33), the character 2.
+    auto order = TurnOrder::begin(party, monsters, rules(), rolls({0, 33}));
+    order.beginRound({}, {}, rules());
+    order.acted(4, rules()); // the opening: it waits 30
+    CHECK(order.monstersDue() == std::vector<std::size_t>{4});
+    order.began(4, 64);
+    // The first striking, time runs on to the second.
+    order.advance();
+    CHECK(order.monstersDue() == std::vector<std::size_t>{7});
+    order.began(7, 64);
+    // Both striking, time runs on to the character's turn, held for them.
+    order.advance();
+    CHECK(order.entries().front().waits == 0);
+    CHECK_FALSE(order.character());
+    order.recovers(4, 100);
+    CHECK_FALSE(order.character());
+    order.recovers(7, 100);
+    CHECK(order.character() == 0u);
 }
 
 TEST_CASE("TurnOrder: the round ends when its units are spent, and the next lets the monsters act again") {
@@ -190,7 +219,7 @@ TEST_CASE("TurnOrder: the round ends when its units are spent, and the next lets
     const std::vector<std::size_t> monsters{4};
     auto order = TurnOrder::begin(party, monsters, rules(), rolls({99 - 1}));
     order.beginRound({}, {}, rules());
-    CHECK(order.character() == 0u); // waited 2, the monster 5
+    CHECK(order.character() == 0u); // the round's opening
     order.acted(200, rules());
     // The monster came due at 5 and acts; the units run on after it rests.
     CHECK(order.monstersDue() == std::vector<std::size_t>{4});
@@ -202,9 +231,15 @@ TEST_CASE("TurnOrder: the round ends when its units are spent, and the next lets
     // A new round: a character and a monster join, the first at once.
     order.beginRound(std::vector<std::size_t>{0, 2}, std::vector<std::size_t>{4, 9}, rules());
     CHECK(order.rounds() == 2);
+    CHECK(order.entries().size() == 4);
+    // The two characters open it, the one joining too.
+    CHECK(order.monstersDue().empty());
+    CHECK(order.character() == 0u);
+    order.acted(100, rules());
+    CHECK(order.character() == 2u);
+    order.acted(100, rules());
     CHECK(order.monstersDue() == std::vector<std::size_t>{9});
     CHECK(order.left() == 99);
-    CHECK(order.entries().size() == 4);
 }
 
 TEST_CASE("TurnOrder: those who can no more are dropped; leaving, the wait becomes recovery") {
