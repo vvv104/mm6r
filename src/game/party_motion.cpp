@@ -141,8 +141,10 @@ float stepParty(PartyBody& body, const MotionInput& input, const rules::Movement
         if (!around.ceiling) {
             return false;
         }
-        const auto ceiling = around.ceiling(at.position);
+        // Over the ground where it would stand: the ceiling of that floor's
+        // sector (Collider::ceilingAbove), not of one below it.
         const float feet = floor && body.onGround ? floor->height : at.position.z;
+        const auto ceiling = around.ceiling(Vec3(at.position.x, at.position.y, feet));
         return ceiling && *ceiling < feet + movement.height - movement.ceilingGive;
     };
     if (tooHigh || intoWater() || tooLow()) {

@@ -5,6 +5,7 @@
 
 #include <array>
 #include <cmath>
+#include <cstdint>
 #include <ostream>
 
 #include "support/object_tables.h"
@@ -68,6 +69,64 @@ TEST_CASE("Collider::ceilingAbove finds the lowest ceiling not below a height") 
     CHECK_FALSE(collider.ceilingAbove({500.0f, 200.0f, 0.0f}, 0.0f).has_value());
 }
 
+TEST_CASE("Collider::pushOut does not push the party through a wall out of a monster") {
+    // A monster against the party at a wall: the party stays on its side.
+    Collider collider = wallAtX100();
+    collider.setMovers({{.base = {40.0f, 0.0f, 0.0f}, .radius = 40.0f, .height = 100.0f}});
+    CHECK(collider.pushOut({90.0f, 0.0f, 0.0f}, 37.0f, 192.0f, 32.0f).x < 100.0f);
+}
+
+TEST_CASE("Collider::pushOut holds the party off only the walls of the sectors it is over") {
+    // A passage of sector 1, floor at 0 over x -500..500, going through the
+    // wall at x 100 of a room of sector 2 below it, floor at -400 over x
+    // 100..500 (the Free Haven sewer's): from either side of the wall the
+    // party in the passage is not held by it.
+    Collider collider;
+    const std::array<Vec3, 4> wall{Vec3{100.0f, -500.0f, -400.0f},
+                                   {100.0f, 500.0f, -400.0f},
+                                   {100.0f, 500.0f, 300.0f},
+                                   {100.0f, -500.0f, 300.0f}};
+    collider.addFace(wall, {1.0f, 0.0f, 0.0f}, 2);
+    const std::array<Vec3, 4> passage{Vec3{-500.0f, -500.0f, 0.0f},
+                                      {500.0f, -500.0f, 0.0f},
+                                      {500.0f, 500.0f, 0.0f},
+                                      {-500.0f, 500.0f, 0.0f}};
+    collider.addFace(passage, {0.0f, 0.0f, 1.0f}, 1);
+    const std::array<Vec3, 4> room{Vec3{100.0f, -500.0f, -400.0f},
+                                   {500.0f, -500.0f, -400.0f},
+                                   {500.0f, 500.0f, -400.0f},
+                                   {100.0f, 500.0f, -400.0f}};
+    collider.addFace(room, {0.0f, 0.0f, 1.0f}, 2);
+    for (const float x : {80.0f, 120.0f}) {
+        const Vec3 feet{x, 0.0f, 0.0f};
+        CHECK(collider.pushOut(feet, 37.0f, 192.0f, 32.0f) == feet);
+    }
+    // In the room, on its floor, it is held off the wall.
+    CHECK(collider.pushOut({120.0f, 0.0f, -400.0f}, 37.0f, 192.0f, 32.0f).x == doctest::Approx(137.0f));
+}
+
+TEST_CASE("Collider::ceilingAbove takes the ceiling of the sector whose floor is under the point") {
+    // Two sectors over the same x, y in 0..400, as an indoor map may have
+    // them: a passage, floor at 0 and ceiling at 300, through a room below,
+    // floor at -400 and ceiling at 100 (the Free Haven sewer's).
+    Collider collider;
+    const auto square = [](float z) {
+        return std::array<Vec3, 4>{
+            Vec3{0.0f, 0.0f, z}, {0.0f, 400.0f, z}, {400.0f, 400.0f, z}, {400.0f, 0.0f, z}};
+    };
+    constexpr std::uint16_t kPassage = 1;
+    constexpr std::uint16_t kRoom = 2;
+    collider.addFace(square(0.0f), {0.0f, 0.0f, 1.0f}, kPassage);
+    collider.addFace(square(300.0f), {0.0f, 0.0f, -1.0f}, kPassage);
+    collider.addFace(square(-400.0f), {0.0f, 0.0f, 1.0f}, kRoom);
+    collider.addFace(square(100.0f), {0.0f, 0.0f, -1.0f}, kRoom);
+    CHECK(collider.ceilingAbove({200.0f, 200.0f, 0.0f}, 0.0f) == doctest::Approx(300.0f));
+    CHECK(collider.ceilingAbove({200.0f, 200.0f, -400.0f}, -400.0f) == doctest::Approx(100.0f));
+    // A face of no sector (a model's, outdoors) is over any.
+    collider.addFace(square(200.0f), {0.0f, 0.0f, -1.0f});
+    CHECK(collider.ceilingAbove({200.0f, 200.0f, 0.0f}, 0.0f) == doctest::Approx(200.0f));
+}
+
 TEST_CASE("Collider::eyeOff keeps an eye off a wall that leans over it") {
     Collider collider;
     // Leaning towards +x by 45 degrees over y -500 to 500: at x = 100 it is 100 high.
@@ -101,7 +160,8 @@ TEST_CASE("Collider::pushOut slides the party along a wall") {
     const Vec3 pushed = collider.pushOut({70.0f, 0.0f, 0.0f}, 40.0f, 192.0f, 32.0f);
     CHECK(pushed.x == doctest::Approx(60.0f));
     CHECK(pushed.y == doctest::Approx(0.0f));
-    // On the other side of the wall it is pushed the other way.
+    // On the other side of the wall (of no sector: a model's outdoors) it
+    // is pushed the other way.
     CHECK(collider.pushOut({130.0f, 0.0f, 0.0f}, 40.0f, 192.0f, 32.0f).x == doctest::Approx(140.0f));
     // Far enough, above it, or beyond its end, nothing happens.
     CHECK(collider.pushOut({50.0f, 0.0f, 0.0f}, 40.0f, 192.0f, 32.0f).x == doctest::Approx(50.0f));
