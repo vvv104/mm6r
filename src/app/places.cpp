@@ -44,8 +44,24 @@ OwnFiles ownFilesFor(const std::filesystem::path& programDir, const std::filesys
             .written = programDir};
 }
 
+std::optional<std::filesystem::path> sourceTreeAbove(const std::filesystem::path& programDir) {
+    std::error_code error;
+    for (auto dir = programDir; !dir.empty(); dir = dir.parent_path()) {
+        if (std::filesystem::is_regular_file(dir / "rules" / "mm6.json", error)) {
+            return dir;
+        }
+        if (dir == dir.parent_path()) {
+            break;
+        }
+    }
+    return std::nullopt;
+}
+
 const OwnFiles& ownFiles() {
-    static const OwnFiles files = ownFilesFor(platform::programDirectory(), MM6R_SOURCE_DIR);
+    static const OwnFiles files = [] {
+        const auto programDir = platform::programDirectory();
+        return ownFilesFor(programDir, sourceTreeAbove(programDir).value_or(programDir));
+    }();
     return files;
 }
 

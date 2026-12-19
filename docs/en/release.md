@@ -6,7 +6,7 @@ A release is the entire process below, from a green `main` to published packages
 
 - SemVer: `MAJOR.MINOR.PATCH`. Before 1.0 — `0.<milestone>.<patch>` (e.g. `0.9.0` — the alpha after M9).
 - The version is set in one place — `project(mm6r VERSION …)` in the root `CMakeLists.txt`.
-- The tag is annotated, `vX.Y.Z`.
+- The tag is annotated, `vX.Y.Z`. A beta before a milestone is closed is `vX.Y.Z-beta.N` (the first: `v0.9.0-beta.1`); CMake keeps `X.Y.Z`, which takes numbers only, and the release is marked a pre-release.
 
 ## CI gates
 
@@ -28,10 +28,10 @@ A tag is never placed on a red or unverified commit. If the tag build fails, the
 ## Publishing
 
 - [ ] Tag `vX.Y.Z` on a `main` commit that passed the CI gates; pushing the tag — only with the owner's permission.
-- [ ] Until the workflow makes it (M14), the Windows zip is made by hand: `python scripts/package.py` after `cmake --build --preset release`, into `dist/` (ADR-0017: `mm6r.exe` and the MSVC runtime, `mm6r\` with `rules/`, `ui/`, `lang/`, `mm6r-readme.txt`); unpacked into a copy of the game's folder and started before it is given out.
-- [ ] The tag-triggered release workflow builds packages: Windows (zip), Linux (AppImage), macOS (dmg), and a `SHA256SUMS` file.
-- [ ] Package check: they contain no original data (LOD/Smacker signatures, known names) and no machine-specific paths.
-- [ ] GitHub Release created from the tag: the description is the section from `CHANGELOG.md`, packages and `SHA256SUMS` attached.
+- [ ] The tag-triggered release workflow (`.github/workflows/release.yml`) re-tests the tag on every platform, then builds the Windows zip on GitHub's runner: `scripts/package.py` (ADR-0017: `mm6r.exe` and the MSVC runtime, `mm6r\` with `rules/`, `ui/`, `lang/`, `mm6r-readme.txt`), never on a developer's machine, whose paths the libraries' file names would carry into the program. Linux (AppImage) and macOS (dmg) packages come in M14.
+- [ ] Package check, in the workflow: `scripts/check_package.py`: no original data (LOD/Smacker signatures, known names) and no path of a home directory but the runner's.
+- [ ] The workflow creates the GitHub Release from the tag: the description is the version's section of `CHANGELOG.md`, the zip and `SHA256SUMS` attached.
+- [ ] The zip from the release page unpacked into a copy of the game's folder and started.
 
 ## Post-publication check
 

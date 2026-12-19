@@ -6,7 +6,7 @@
 
 - SemVer: `MAJOR.MINOR.PATCH`. До 1.0 — `0.<веха>.<patch>` (например, `0.9.0` — альфа после M9).
 - Версия задаётся в одном месте — `project(mm6r VERSION …)` в корневом `CMakeLists.txt`.
-- Тег — аннотированный, `vX.Y.Z`.
+- Тег — аннотированный, `vX.Y.Z`. Бета до закрытия вехи — `vX.Y.Z-beta.N` (первая: `v0.9.0-beta.1`); в CMake остаётся `X.Y.Z`, он принимает только числа, а релиз помечается как pre-release.
 
 ## Ворота CI
 
@@ -28,10 +28,10 @@
 ## Публикация
 
 - [ ] Тег `vX.Y.Z` на коммите `main`, прошедшем ворота CI; push тега — только с разрешения владельца.
-- [ ] Пока его не делает workflow (M14), zip для Windows собирается вручную: `python scripts/package.py` после `cmake --build --preset release`, в `dist/` (ADR-0017: `mm6r.exe` и среда выполнения MSVC, `mm6r\` с `rules/`, `ui/`, `lang/`, `mm6r-readme.txt`); его распаковывают в копию папки игры и запускают, прежде чем раздавать.
-- [ ] Release-workflow по тегу собирает пакеты: Windows (zip), Linux (AppImage), macOS (dmg), и файл `SHA256SUMS`.
-- [ ] Проверка пакетов: в них нет оригинальных данных (сигнатуры LOD/Smacker, известные имена) и машинных путей.
-- [ ] GitHub Release создан из тега: описание — раздел из `CHANGELOG.md`, пакеты и `SHA256SUMS` приложены.
+- [ ] Release-workflow по тегу (`.github/workflows/release.yml`) заново проверяет тег на всех платформах, затем собирает zip для Windows на раннере GitHub: `scripts/package.py` (ADR-0017: `mm6r.exe` и среда выполнения MSVC, `mm6r\` с `rules/`, `ui/`, `lang/`, `mm6r-readme.txt`), никогда на машине разработчика, чьи пути имена файлов библиотек занесли бы в программу. Пакеты Linux (AppImage) и macOS (dmg) — в M14.
+- [ ] Проверка пакета, в workflow: `scripts/check_package.py`: нет оригинальных данных (сигнатуры LOD/Smacker, известные имена) и путей домашних папок, кроме раннера.
+- [ ] Workflow создаёт GitHub Release из тега: описание — раздел версии из `CHANGELOG.md`, zip и `SHA256SUMS` приложены.
+- [ ] Zip со страницы релиза распакован в копию папки игры и запущен.
 
 ## Проверка после публикации
 

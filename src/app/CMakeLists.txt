@@ -45,10 +45,6 @@ mm6r_add_module(app
         mm6r::ui
 )
 
-# Its own files (rules, layouts, strings) from the folder mm6r beside the
-# program when it is shipped so (ADR-0017), else from the source tree.
-target_compile_definitions(mm6r_app PRIVATE MM6R_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
-
 # nlohmann/json reads the keys of the commands (parseControlKeys).
 target_link_libraries(mm6r_app PRIVATE nlohmann_json::nlohmann_json)
 
