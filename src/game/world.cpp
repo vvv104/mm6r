@@ -850,8 +850,6 @@ Result<void> World::travel(std::string_view file, int days, std::optional<Placem
         return entered.error();
     }
     freshenDay(ticks);
-    // The fog rolled again as the journey arrives (read from the exe: 0x42c248).
-    rollFog();
     return {};
 }
 
@@ -2809,9 +2807,11 @@ void World::flyMissiles(const rules::Movement& movement, float seconds) {
                 continue;
             }
         }
-        // Out of its life, or too far from the party (the user's choice; the
-        // exe's turn-based mode).
-        const bool aimed = it->shot || it->monster || it->script;
+        // Out of its life, or, the monsters' and the party's, too far from
+        // the party (the user's choice; the exe's turn-based mode). A trap's,
+        // cast by the map's script, flies its whole life, as the exe's: it is
+        // set off far down a corridor to fly the length of it.
+        const bool aimed = it->shot || it->monster;
         if (it->ticks <= 0 || desc == nullptr ||
             (aimed && glm::length(it->position - m_body.placement.position) > m_actRules.missiles.reach)) {
             it = m_missiles.erase(it);
@@ -2840,6 +2840,16 @@ void World::flyMissiles(const rules::Movement& movement, float seconds) {
         // bursts on the one it meets (read from the exe: Rock Blast).
         const bool bounces = fallsAndBounces(*desc);
         auto targets = it->shot ? std::span<const game::Target>(monsters) : std::span(&party, 1);
+        // A trap's, owned by no monster, meets the monsters too, the party
+        // first (found in the exe: 0x4632db..0x463302 test every monster
+        // unless the object's owner is a monster).
+        std::vector<game::Target> everything;
+        if (it->script) {
+            everything.reserve(monsters.size() + 1);
+            everything.push_back(party);
+            everything.insert(everything.end(), monsters.begin(), monsters.end());
+            targets = everything;
+        }
         // One that glances off monsters meets them but the last it glanced
         // off; another burst on an area passes them.
         const auto& missileRules = m_actRules.missiles;
@@ -2892,6 +2902,12 @@ void World::flyMissiles(const rules::Movement& movement, float seconds) {
         if (step.state == MissileState::Flying) {
             ++it;
             continue;
+        }
+        // A trap's meeting a monster bursts on it as on a wall: the blow on a
+        // monster counts only an object of the party's (found in the exe:
+        // 0x431479..0x431490), so the monster is not hurt.
+        if (it->script && step.state == MissileState::StruckTarget && step.target > 0) {
+            step.state = MissileState::Struck;
         }
         if (step.state == MissileState::Sunk) {
             const Vec3 at = it->position;
@@ -5907,9 +5923,10 @@ std::string World::sky() const {
 }
 
 std::optional<rules::Fog> World::fog() const {
-    const auto* land = outdoor();
-    const auto fog = land != nullptr ? data::mapFog(land->state.time) : data::MapFog{};
-    return fog.on() ? std::optional(rules::Fog{.start = fog.start, .end = fog.end}) : std::nullopt;
+    if (outdoor() == nullptr || m_weather == nullptr) {
+        return std::nullopt;
+    }
+    return rules::fogAt(*m_weather, weatherNow().fog);
 }
 
 rules::WeatherNow World::weatherNow() const {
@@ -5943,27 +5960,7 @@ rules::WeatherNow World::weatherNow() const {
                             static_cast<double>(m_clock.ticks()) / kTicksPerHour);
 }
 
-void World::rollFog() {
-    auto* land = std::get_if<data::OutdoorMapFiles>(&m_map);
-    if (land == nullptr || m_weather == nullptr) {
-        return;
-    }
-    const rules::Random random = [this](std::size_t count) { return core::below(m_random, count); };
-    auto fog = data::mapFog(land->state.time);
-    fog.flags &= ~1U;
-    if (const auto rolled = rules::rollFog(*m_weather, m_file, random)) {
-        fog = {.flags = fog.flags | 1U, .start = rolled->start, .end = rolled->end};
-    }
-    data::putMapFog(land->state.time, fog);
-}
-
 void World::freshenDay(std::uint64_t before) {
-    // The fog of the day, outdoors (read from the exe: 0x4881c4, 0x4883d3;
-    // each day the clock passes the hour, where the exe misses one going
-    // over the end of a month: deviations W17).
-    if (m_weather != nullptr && timesPassed(m_weather->rollHour, before, m_clock.ticks()) > 0) {
-        rollFog();
-    }
     if (!m_rest || timesPassed(m_rest->missedHour, before, m_clock.ticks()) <= 0) {
         return;
     }
@@ -6970,7 +6967,8 @@ bool World::endTurns() {
         return false;
     }
     const auto& entries = m_turns->order.entries();
-    if (entries.empty() || entries.front().actor.kind != Actor::Kind::Character) {
+    if (!m_turns->order.opening() &&
+        (entries.empty() || entries.front().actor.kind != Actor::Kind::Character)) {
         return false;
     }
     // What each waits becomes its recovery (read from the exe, FUN_00405bd0).
@@ -7015,8 +7013,13 @@ void World::syncTurns() {
     }
     for (const auto& entry : m_turns->order.entries()) {
         if (entry.actor.kind == Actor::Kind::Character && entry.actor.index < m_party.characters.size()) {
-            m_party.characters[entry.actor.index].recovery =
-                m_turns->order.recoveryTicks(entry.actor, *m_turnRules);
+            // Ready, its gem green, on its turn and while it has not acted in
+            // the round (the original as seen, the user's word; deviations
+            // W19); else what it waits.
+            const auto index = entry.actor.index;
+            const bool ready = turnOf() == index || !m_turns->order.actedInRound(index);
+            m_party.characters[index].recovery =
+                ready ? 0 : m_turns->order.recoveryTicks(entry.actor, *m_turnRules);
         }
     }
     if (const auto who = turnOf()) {
@@ -7616,7 +7619,14 @@ void World::stepTurns(const rules::Movement& movement, float seconds) {
     }
     // The monsters due act, once a round; their actions play out; those
     // standing again wait their recovery (FUN_004069d0, FUN_00406ef0,
-    // FUN_00406a80, FUN_00406940).
+    // FUN_00406a80, FUN_00406940). None begins while the party's missiles
+    // fly: the characters shoot one after another, their arrows in the air
+    // together, and the monsters go once they have struck (seen in the
+    // original, the user's word).
+    if (partyMissilesFlying() && !order.character()) {
+        syncTurns();
+        return;
+    }
     order.advance();
     for (const auto i : order.monstersDue()) {
         actInTurn(i);

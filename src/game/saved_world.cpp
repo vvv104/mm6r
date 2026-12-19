@@ -381,7 +381,17 @@ std::vector<World::MapFile> World::exportMaps() {
     if (const auto* map = indoor()) {
         add(m_file, map->state);
     } else if (const auto* land = outdoor()) {
-        add(m_file, land->state);
+        // The fog lying now, where the original reads it.
+        auto state = land->state;
+        if (m_weather != nullptr) {
+            auto fog = data::mapFog(state.time);
+            fog.flags &= ~1U;
+            if (const auto now = this->fog()) {
+                fog = {.flags = fog.flags | 1U, .start = now->start, .end = now->end};
+            }
+            data::putMapFog(state.time, fog);
+        }
+        add(m_file, std::move(state));
     }
     return files;
 }

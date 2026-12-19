@@ -35,18 +35,38 @@ TurnOrder TurnOrder::begin(std::span<const Character> characters, std::span<cons
 }
 
 std::optional<std::size_t> TurnOrder::character() const noexcept {
-    if (m_entries.empty() || m_entries.front().actor.kind != Actor::Kind::Character ||
-        m_entries.front().waits > 0) {
+    if (!m_opening.empty()) {
+        return m_opening.front();
+    }
+    // One due as the round's units run out takes its turn in the next
+    // round's opening.
+    // None while a monster's action plays out.
+    const auto* first = head();
+    if (m_left < 1 || first == nullptr || first->actor.kind != Actor::Kind::Character || first->waits > 0 ||
+        std::ranges::any_of(m_entries, &Entry::playing)) {
         return std::nullopt;
     }
-    return m_entries.front().actor.index;
+    return first->actor.index;
+}
+
+bool TurnOrder::actedInRound(std::size_t character) const {
+    return std::ranges::find(m_acted, character) != m_acted.end();
 }
 
 std::vector<std::size_t> TurnOrder::monstersDue() const {
     std::vector<std::size_t> due;
+    if (!m_opening.empty()) {
+        return due;
+    }
     for (const auto& entry : m_entries) {
-        if (entry.actor.kind == Actor::Kind::Character || entry.waits > 0) {
+        if (entry.waits > 0) {
             break;
+        }
+        if (entry.actor.kind == Actor::Kind::Character) {
+            if (m_left >= 1) {
+                break;
+            }
+            continue;
         }
         if (entry.acting < 1) {
             due.push_back(entry.actor.index);
@@ -57,34 +77,60 @@ std::vector<std::size_t> TurnOrder::monstersDue() const {
 
 void TurnOrder::drop(const std::function<bool(const Actor&)>& out) {
     std::erase_if(m_entries, [&](const Entry& entry) { return out(entry.actor); });
+    std::erase_if(m_opening,
+                  [&](std::size_t index) { return out({.kind = Actor::Kind::Character, .index = index}); });
     sort();
 }
 
 void TurnOrder::advance() {
     sort();
-    while (!m_entries.empty() && m_entries.front().waits >= 1 && m_left >= 1) {
+    if (!m_opening.empty()) {
+        return;
+    }
+    while (head() != nullptr && head()->waits >= 1 && m_left >= 1) {
         for (auto& entry : m_entries) {
-            --entry.waits;
+            if (!entry.playing) {
+                --entry.waits;
+            }
         }
         --m_left;
     }
+    sort();
 }
 
 void TurnOrder::acted(int cost, const rules::TurnRules& rules) {
-    if (!character()) {
+    const auto who = character();
+    if (!who) {
         return;
     }
-    m_entries.front().waits = std::max(cost, rules.leastTurn);
+    if (std::ranges::find(m_acted, *who) == m_acted.end()) {
+        m_acted.push_back(*who);
+    }
+    if (!m_opening.empty()) {
+        if (auto* entry = find({.kind = Actor::Kind::Character, .index = *who})) {
+            entry->waits = std::max(cost, rules.leastTurn);
+        }
+        m_opening.erase(m_opening.begin());
+        advance();
+        return;
+    }
+    if (auto* entry = find({.kind = Actor::Kind::Character, .index = *who})) {
+        entry->waits = std::max(cost, rules.leastTurn);
+    }
     advance();
 }
 
 void TurnOrder::began(std::size_t monster, int length) {
     if (auto* entry = find({.kind = Actor::Kind::Monster, .index = monster})) {
         entry->acting = std::max(1, length);
+        entry->playing = true;
     }
 }
 
 void TurnOrder::recovers(std::size_t monster, int recovery) {
+    if (auto* playing = find({.kind = Actor::Kind::Monster, .index = monster})) {
+        playing->playing = false;
+    }
     // As the exe: those waiting no more behind a character whose turn it is
     // wait on until it has acted.
     for (auto& entry : m_entries) {
@@ -92,7 +138,10 @@ void TurnOrder::recovers(std::size_t monster, int recovery) {
             continue;
         }
         if (entry.actor.kind == Actor::Kind::Character) {
-            return;
+            if (m_left >= 1) {
+                return;
+            }
+            continue;
         }
         if (entry.actor.index == monster) {
             entry.waits = recovery;
@@ -102,7 +151,12 @@ void TurnOrder::recovers(std::size_t monster, int recovery) {
 }
 
 bool TurnOrder::roundOver() const noexcept {
-    return m_left < 1 && (m_entries.empty() || m_entries.front().waits > 0);
+    return m_opening.empty() && m_left < 1 &&
+           std::ranges::none_of(
+               m_entries,
+               [](const Entry& entry) {
+                   return entry.actor.kind == Actor::Kind::Monster && entry.waits < 1;
+               });
 }
 
 void TurnOrder::beginRound(std::span<const std::size_t> characters, std::span<const std::size_t> monsters,
@@ -125,6 +179,14 @@ void TurnOrder::beginRound(std::span<const std::size_t> characters, std::span<co
     }
     ++m_rounds;
     m_left = rules.round;
+    m_acted.clear();
+    sort();
+    m_opening.clear();
+    for (const auto& entry : m_entries) {
+        if (entry.actor.kind == Actor::Kind::Character) {
+            m_opening.push_back(entry.actor.index);
+        }
+    }
     advance();
 }
 
@@ -146,6 +208,11 @@ void TurnOrder::sort() {
         }
         return a.actor.index < b.actor.index;
     });
+}
+
+const TurnOrder::Entry* TurnOrder::head() const {
+    const auto found = std::ranges::find(m_entries, false, &Entry::playing);
+    return found != m_entries.end() ? &*found : nullptr;
 }
 
 TurnOrder::Entry* TurnOrder::find(const Actor& actor) {

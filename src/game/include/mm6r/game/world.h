@@ -1191,12 +1191,13 @@ public:
     // (rules::SaveRules::firstSky).
     void setFirstSky(std::string sky) { m_firstSky = std::move(sky); }
     // The weather of the outdoor maps (rules::WeatherRules; null for none):
-    // an outdoor map is given its sky as the party comes to it, and its fog
-    // is rolled each day as the clock passes the rules' hour with the party
-    // outdoors and as a journey arrives (read from the exe: 0x4881c4,
-    // 0x4883d3, 0x42c248); both are kept in the map's state.
+    // an outdoor map is given its sky as the party comes to it (read from the
+    // exe), kept in the map's state; its fog is our own weather's
+    // (weatherNow), written into the state a save keeps, where the original
+    // reads it.
     void setWeather(const rules::WeatherRules* weather) noexcept { m_weather = weather; }
-    // The sky of the outdoor map the party is on (empty indoors), and its fog.
+    // The sky of the outdoor map the party is on (empty indoors), and its fog
+    // (rules::fogAt of weatherNow's).
     [[nodiscard]] std::string sky() const;
     [[nodiscard]] std::optional<rules::Fog> fog() const;
     // Our own weather where the party is (rules::weatherAt): under the
@@ -1487,8 +1488,6 @@ private:
     // The hirelings may act again once the hour of the missed rest passes
     // since `before` (game ticks).
     void freshenDay(std::uint64_t before);
-    // The fog of the outdoor map the party is on rolled anew (rules::rollFog).
-    void rollFog();
     // Picks the news of the people of house `house` who tell one (newsOf).
     void pickNews(std::uint32_t house);
     // The days without rest the clock passed from `before` on (rules::missRest).

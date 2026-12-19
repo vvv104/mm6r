@@ -1,4 +1,6 @@
 #include "mm6r/assets/asset_catalog.h"
+#include "mm6r/data/ddm.h"
+#include "mm6r/data/dlv.h"
 #include "mm6r/data/item_table.h"
 #include "mm6r/data/party_save.h"
 #include "mm6r/data/people_save.h"
@@ -4488,7 +4490,10 @@ TEST_CASE("World runs a script's SummonMonsters, CastSpell, SummonObject and Set
     CHECK(casts[0].from == Vec3(1000.0f, 0.0f, 100.0f));
     CHECK_FALSE(casts[0].to);
     CHECK_FALSE(w.world.castFrom(casts[0], 1234, 1, 0.0f, 160.0f));
-    REQUIRE(w.world.castFrom(casts[0], 520, 1, 0.0f, 160.0f));
+    // From aside, clear of the monsters it summoned there (a trap's bursts on them).
+    auto aside = casts[0];
+    aside.from = Vec3(1000.0f, 2000.0f, 100.0f);
+    REQUIRE(w.world.castFrom(aside, 520, 1, 0.0f, 160.0f));
     std::vector<World::ScriptBlow> blows;
     for (int i = 0; i < 128 && blows.empty(); ++i) {
         REQUIRE(w.world.step({}, kMovement, 1.0f / 128.0f).ok());
@@ -5613,40 +5618,41 @@ TEST_CASE("World lays a picked curse after the harm, on one left alive") {
     CHECK(picked == 1);
 }
 
-TEST_CASE("World gives an outdoor map its sky and rolls its fog each day at the hour, as the exe") {
+TEST_CASE("World gives an outdoor map its sky, as the exe, and the fog of its weather, kept in a save") {
     FakeMaps maps;
     World world(maps, kTravel);
     mm6r::rules::WeatherRules weather = mm6Ruleset().weather;
-    // New Sorpigal always in the first fog, for the test.
-    weather.chances.at(2).at(4) = {100, 0, 0};
     world.setWeather(&weather);
     world.setFirstSky("sky01");
     REQUIRE(world.enter("oute3.odm", {}).ok());
     CHECK(world.sky() == "sky01"); // the first visit
-    CHECK_FALSE(world.fog().has_value());
-    // Not before the hour, then at it.
-    world.clock().setTime(0, 1.0f);
-    world.wait(60);
-    CHECK_FALSE(world.fog().has_value());
-    world.wait(60);
-    REQUIRE(world.fog().has_value());
-    CHECK(*world.fog() == mm6r::rules::Fog{.start = 4096, .end = 8192});
-    // It is in the map's state a save keeps.
+    // The fog is the weather's: an hour at a time till some lies.
+    bool fogged = false;
+    for (int hour = 0; hour < 24 * 400 && !fogged; ++hour) {
+        world.wait(60);
+        const auto now = world.weatherNow();
+        CHECK(world.fog() == mm6r::rules::fogAt(weather, now.fog));
+        fogged = world.fog().has_value();
+    }
+    REQUIRE(fogged);
+    // It is in the map's state a save keeps, where the original reads it.
     const auto files = world.exportMaps();
     const auto ddm = std::ranges::find_if(files, [](const auto& file) { return file.name == "oute3.ddm"; });
     REQUIRE(ddm != files.end());
+    const auto kept = mm6r::data::mapFog(mm6r::data::parseDdm(ddm->bytes, "oute3.ddm").value().time);
+    CHECK(kept.on());
+    CHECK(kept.start == world.fog()->start);
+    CHECK(kept.end == world.fog()->end);
     // None where it never is: indoors.
     REQUIRE(world.enter("d01.blv", {}).ok());
     CHECK(world.sky().empty());
     CHECK_FALSE(world.fog().has_value());
-    // Back on another day of the month: a sky drawn of the rules', the fog
-    // as the map was left.
+    // Back on another day of the month: a sky drawn of the rules'.
     world.wait(mm6r::game::GameClock::kMinutesPerDay / 2);
     REQUIRE(world.enter("oute3.odm", {}).ok());
     const auto sky = world.sky();
     CHECK(sky.starts_with("sky"));
     CHECK(sky.size() == 5);
-    CHECK(world.fog().has_value());
     // Our own weather: by the climate of the ground (the test's map is all
     // of tile set 0), the same for the same seed and time; snow by the script.
     world.setWeatherSeed(11);
@@ -5959,6 +5965,40 @@ TEST_CASE("World lets a missile go no farther than 5120 from the party (the user
     CHECK(w.world.missiles().empty());
 }
 
+TEST_CASE("World lets a trap's missile fly its whole life however far from the party, as the exe") {
+    WanderingWorld w({300, 0, 0}, 0);
+    w.world.placeParty({.position = {0.0f, 0.0f, 0.0f}});
+    // A fire bolt set off 8000 to the north, at the party.
+    const World::ScriptCast cast{.spell = {.spell = 6, .level = 5, .mastery = 2},
+                                 .from = Vec3(0.0f, 8000.0f, 100.0f),
+                                 .to = Vec3(0.0f, 0.0f, 100.0f)};
+    REQUIRE(w.world.castFrom(cast, 520, 1, 0.0f, 160.0f));
+    for (int i = 0; i < 16; ++i) {
+        REQUIRE(w.world.step({}, kMovement, 1.0f / 128.0f).ok());
+    }
+    CHECK(w.world.missiles().size() == 1);
+}
+
+TEST_CASE("World lets a trap's missile burst on a monster in its way, unhurt, as the exe") {
+    // A monster 1000 to the east, the party at 0; a fire bolt set off 3000
+    // east of the party, at it.
+    WanderingWorld w({1000, 0, 0}, 0, [](mm6r::rules::MonsterActRules& acts) { acts.wanderRadius = {}; });
+    w.world.placeParty({.position = {0.0f, 0.0f, 0.0f}});
+    const auto before = w.world.monsters()[0].hitPoints;
+    const World::ScriptCast cast{.spell = {.spell = 6, .level = 5, .mastery = 2},
+                                 .from = Vec3(3000.0f, 0.0f, 100.0f),
+                                 .to = Vec3(0.0f, 0.0f, 100.0f)};
+    REQUIRE(w.world.castFrom(cast, 520, 1, 0.0f, 160.0f));
+    bool burst = false;
+    for (int i = 0; i < 512 && !burst; ++i) {
+        REQUIRE(w.world.step({}, kMovement, 1.0f / 128.0f).ok());
+        CHECK(w.world.takeScriptBlows().empty()); // it never reaches the party
+        burst = w.world.missiles().empty() || w.world.missiles()[0].burst;
+    }
+    CHECK(burst);
+    CHECK(w.world.monsters()[0].hitPoints == before);
+}
+
 TEST_CASE(
     "World lets a missile that meets something 5020 or farther from where it set out be gone, as the exe") {
     const auto& rules = mm6Ruleset();
@@ -6258,16 +6298,24 @@ TEST_CASE("World's turn-based mode: the turns taken, a round is over, the clock 
     CHECK(w.world.turnOrder()->entries().size() == 4);
     const auto clock = w.world.clock().ticks();
     REQUIRE(stepUntil(w, [&] { return w.world.turnOf().has_value(); }));
+    // The round opens: none has acted in it, all are ready, their gems green.
+    for (const auto& character : w.world.roster().characters) {
+        CHECK(character.recovery == 0);
+    }
     int turns = 0;
     while (!w.world.monstersMoving()) {
         if (const auto who = w.world.turnOf()) {
             w.world.tookTurn(100);
-            CHECK(w.world.roster().characters[*who].recovery > 0);
+            // It waits, its gem white, but the last: the round then over,
+            // all are ready for the next one's opening.
+            if (turns < 3) {
+                CHECK(w.world.roster().characters[*who].recovery > 0);
+            }
             ++turns;
         }
         REQUIRE(w.world.step({}, kMovement, 1.0f / 128.0f).ok());
     }
-    // Each waited 2 to 5 to begin, a turn 100: one each in the round.
+    // Each in the round's opening, a turn 100: one each in the round.
     CHECK(turns == 4);
     CHECK(w.world.clock().ticks() == clock + 426);
 }
@@ -6294,6 +6342,36 @@ TEST_CASE("World's turn-based mode: a hostile monster at hand strikes once in it
     turnsOn(calm);
     CHECK_FALSE(stepTakingTurns(
         calm, [&] { return calm.world.monsterActs()[0].state == mm6r::game::MonsterState::MeleeAttack; }));
+}
+
+TEST_CASE(
+    "World's turn-based mode: the characters shoot one after another, the monsters wait for the arrows") {
+    const auto& rules = mm6Ruleset();
+    WanderingWorld w({200, 0, 0}, 4);
+    w.world.setMonsterBlows(rules.monsterBlows);
+    turnsOn(w);
+    const auto state = [&w] { return w.world.monsterActs()[0].state; };
+    int shots = 0;
+    int whileFlying = 0;
+    REQUIRE(stepUntil(w, [&] {
+        if (w.world.turnOf()) {
+            // Each character shoots north, away from the monster, at once
+            // on its turn, arrows of the others still in the air.
+            whileFlying += w.world.partyMissilesFlying() ? 1 : 0;
+            w.world.shoot(
+                std::nullopt, Vec3(0.0f, 1.0f, 0.0f), 1, 1000,
+                [](const mm6r::rules::Random&, int) { return 1; }, rules.combat, rules.characters, kMovement);
+            w.world.tookTurn(100);
+            ++shots;
+        }
+        if (state() == mm6r::game::MonsterState::MeleeAttack) {
+            CHECK_FALSE(w.world.partyMissilesFlying());
+            return true;
+        }
+        return false;
+    }));
+    CHECK(shots >= 2);
+    CHECK(whileFlying >= 1);
 }
 
 TEST_CASE("World's turn-based mode: a monster that shoots shoots in its turn from afar") {
