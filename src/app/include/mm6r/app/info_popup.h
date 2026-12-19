@@ -64,7 +64,7 @@ struct SpellCard {
     // Under the rest, a line apart: what the book is to the selected
     // character (a guild's; the user's design), in the ink of `standingInk`;
     // empty for none.
-    std::string standing;
+    std::string standing{};
     u32 standingInk = 0xFFFFFFFF;
 };
 

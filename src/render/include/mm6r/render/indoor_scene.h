@@ -41,10 +41,10 @@ struct IndoorLighting {
     Vec2 mistRange{0.0f, 1.0f};
     // Outdoors: our own light of the sun or the moon and of the sky, in
     // place of `uniformDarkness` while on (the lights near still add theirs).
-    assets::Daylight daylight;
+    assets::Daylight daylight{};
     // Outdoors under it: the shadows of the frame (ShadowMap::look); what
     // lies in one takes no direct light.
-    ShadowLook shadows;
+    ShadowLook shadows{};
     // A sprite: with w 1, the one point whose shadow it takes (xyz), and its
     // tint there in the shadow (`shade`, rgb) in place of the tint it is
     // drawn with.
@@ -57,7 +57,7 @@ struct IndoorLighting {
     Vec4 clouds{0.0f};
     // Outdoors under it: the sky the water mirrors, seen from `eye`, its
     // waves `waterSeconds` on.
-    SkyLook sky;
+    SkyLook sky{};
     Vec3 eye{0.0f};
     Vec3 waterColour{0.0f}; // its own colour (meanColour of its texture)
     // The world mirrored under the water (MapView): with x 1 its picture

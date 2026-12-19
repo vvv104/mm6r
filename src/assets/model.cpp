@@ -101,7 +101,7 @@ void readPrimitive(const cgltf_primitive& primitive, const glm::mat4& transform,
     }
     part.indices.resize(part.indices.size() - (part.indices.size() % 3));
     if (const cgltf_material* material = primitive.material;
-        material != nullptr && material->has_pbr_metallic_roughness) {
+        material != nullptr && material->has_pbr_metallic_roughness != 0) {
         const auto& pbr = material->pbr_metallic_roughness;
         part.colour = Vec4(pbr.base_color_factor[0], pbr.base_color_factor[1], pbr.base_color_factor[2],
                            pbr.base_color_factor[3]);
@@ -208,7 +208,8 @@ PlacedModel placeModel(const Model& model, std::string_view name, Vec3 at, float
             if (part.colour != Vec4(1.0f)) {
                 for (auto& pixel : picture.pixels()) {
                     const auto tint = [](std::uint8_t v, float f) {
-                        return static_cast<std::uint8_t>(std::clamp(std::lround(v * f), 0L, 255L));
+                        return static_cast<std::uint8_t>(
+                            std::clamp(std::lround(static_cast<float>(v) * f), 0L, 255L));
                     };
                     pixel = {.r = tint(pixel.r, part.colour.r),
                              .g = tint(pixel.g, part.colour.g),

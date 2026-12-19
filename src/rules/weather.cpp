@@ -12,6 +12,7 @@
 #include <format>
 #include <numbers>
 #include <string>
+#include <utility>
 
 namespace mm6r::rules {
 
@@ -139,7 +140,7 @@ Draws drawsAt(const WeatherRules& rules, std::uint64_t key, std::int64_t index) 
     Draws draws;
     for (int back = 0; back < kMostKept; ++back) {
         core::Random random(key, static_cast<std::uint64_t>(index - back));
-        const bool kept = static_cast<int>(random.below(kHundred)) < rules.keep;
+        const bool kept = std::cmp_less(random.below(kHundred), rules.keep);
         draws.sky = static_cast<double>(random.next()) / kWhole;
         draws.rain = static_cast<double>(random.next()) / kWhole;
         draws.wind = static_cast<double>(random.next()) / kWhole;
