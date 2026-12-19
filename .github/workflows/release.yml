@@ -1,6 +1,8 @@
-# Runs on a version tag; see docs/en/release.md. Until packaging lands
-# (milestone M14) it only rebuilds and re-tests the tagged commit on every
-# platform.
+# Runs on a version tag; see docs/en/release.md. It rebuilds and re-tests the
+# tagged commit on every platform, then builds the Windows zip on GitHub's
+# runner (no path of a developer's machine gets into the program) and
+# publishes it with SHA256SUMS as the tag's GitHub Release, its notes the
+# version's section of CHANGELOG.md. Linux and macOS packages: M14.
 name: Release
 
 on:
@@ -17,3 +19,55 @@ permissions:
 jobs:
   verify:
     uses: ./.github/workflows/ci.yml
+
+  windows-zip:
+    name: Windows zip
+    needs: verify
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: MSVC environment
+        uses: ilammy/msvc-dev-cmd@v1
+      - name: Tools
+        run: pip install conan ninja cmake
+      - name: Conan profile
+        run: conan profile detect --force
+      - name: Dependencies
+        shell: bash
+        run: conan install . -pr:a conan/profiles/release --output-folder=build/release --build=missing
+      - name: Build
+        run: |
+          cmake --preset release
+          cmake --build --preset release
+      - name: Pack
+        shell: bash
+        run: |
+          python scripts/package.py --build build/release --out dist
+          version="${GITHUB_REF_NAME#v}"
+          zip="mm6r-${version}-windows.zip"
+          mv dist/mm6r-*.zip "dist/${zip}"
+          python scripts/check_package.py "dist/${zip}"
+          (cd dist && sha256sum "${zip}" > SHA256SUMS)
+      - name: Notes from CHANGELOG.md
+        shell: bash
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          awk -v head="## ${version} " 'index($0, head) == 1 {on = 1; next} /^## / {on = 0} on' CHANGELOG.md > notes.md
+          if [ ! -s notes.md ]; then
+            echo "CHANGELOG.md has no section for ${version}" >&2
+            exit 1
+          fi
+      - name: Publish
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          prerelease=""
+          case "${GITHUB_REF_NAME}" in *-*) prerelease="--prerelease" ;; esac
+          gh release create "${GITHUB_REF_NAME}" dist/mm6r-*-windows.zip dist/SHA256SUMS \
+            --title "mm6r ${GITHUB_REF_NAME#v}" --notes-file notes.md --verify-tag ${prerelease}

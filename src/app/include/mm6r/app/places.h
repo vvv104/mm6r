@@ -23,7 +23,11 @@ struct OwnFiles {
 [[nodiscard]] OwnFiles ownFilesFor(const std::filesystem::path& programDir,
                                    const std::filesystem::path& sourceTree);
 
-// Those of this program, found once (the source tree's as it was built).
+// The source tree a program built in it runs from: the nearest of
+// `programDir` and the folders above it that holds rules/mm6.json.
+[[nodiscard]] std::optional<std::filesystem::path> sourceTreeAbove(const std::filesystem::path& programDir);
+
+// Those of this program, found once (built, the source tree above it).
 [[nodiscard]] const OwnFiles& ownFiles();
 
 // Whether `dir` holds the original game: its data\icons.lod, the names in

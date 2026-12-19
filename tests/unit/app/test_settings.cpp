@@ -171,3 +171,20 @@ TEST_CASE("places: shipped beside the game, else the source tree's") {
     CHECK(mm6r::app::settingsFile(tree, mm6r::app::ownFilesFor(tree, tree)) == tree / "mm6r.ini");
     std::filesystem::remove_all(root);
 }
+
+TEST_CASE("places: the source tree is found above the program built in it") {
+    const auto root = std::filesystem::temp_directory_path() / "mm6r-tree-test";
+    std::filesystem::remove_all(root);
+    const auto tree = root / "tree";
+    const auto program = tree / "build" / "release" / "apps" / "mm6r";
+    std::filesystem::create_directories(program);
+    std::filesystem::create_directories(tree / "rules");
+    std::ofstream(tree / "rules" / "mm6.json") << "{}";
+    CHECK(mm6r::app::sourceTreeAbove(program) == tree);
+    CHECK(mm6r::app::sourceTreeAbove(tree) == tree);
+    // A program elsewhere has none.
+    const auto elsewhere = root / "elsewhere" / "bin";
+    std::filesystem::create_directories(elsewhere);
+    CHECK_FALSE(mm6r::app::sourceTreeAbove(elsewhere).has_value());
+    std::filesystem::remove_all(root);
+}
