@@ -20,6 +20,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cctype>
 #include <charconv>
 #include <chrono>
 #include <cmath>
@@ -2060,47 +2061,96 @@ std::string InGame::pointedHint() const {
     return hint;
 }
 
+namespace {
+// A quest's topic light blue, a teacher's light violet, a buyer's orange, a
+// dungeon red (the user's design).
+constexpr u32 kQuest = 0x9FD8FFFF;
+constexpr u32 kTeacher = 0xD0A8FFFF;
+constexpr u32 kBuyer = 0xFFA850FF;
+constexpr u32 kDungeon = 0xFF6A5AFF;
+constexpr u32 kWhite = 0xFFFFFFFFU;
+} // namespace
+
 std::string InGame::houseColoured(const std::string& name, std::optional<std::uint32_t> number) const {
+    const auto colour = number ? houseColour(*number) : std::nullopt;
+    return colour ? ui::coloured(name, *colour) : name;
+}
+
+std::optional<u32> InGame::houseColour(std::uint32_t number) const {
     // Coloured by what the house is (the user's design): a shop or the bank
     // light gold, a guild light green, a training hall light red, a stable or
-    // a boat light grey; the rest as the line.
+    // a boat light grey, a temple blue, a tavern brown; the rest as the line.
     constexpr u32 kShop = 0xF0D080FF;
     constexpr u32 kGuild = 0xA8F0A0FF;
     constexpr u32 kTraining = 0xFF9F9FFF;
     constexpr u32 kTransport = 0xC8C8C8FF;
-    if (!number) {
-        return name;
-    }
-    const auto* house = m_maps->houses().find(*number);
+    constexpr u32 kTempleColour = 0x7FA8FFFF;
+    constexpr u32 kTavernColour = 0xD09A68FF;
+    const auto* house = m_maps->houses().find(number);
     if (house == nullptr) {
-        return name;
+        return std::nullopt;
     }
     if (m_shops.kindOf(house->type) != nullptr || house->type == kBank) {
-        return ui::coloured(name, kShop);
+        return kShop;
     }
     if (m_shops.guilds.kindOf(house->type) != nullptr || house->type.ends_with(kGuild_)) {
-        return ui::coloured(name, kGuild);
+        return kGuild;
     }
     if (house->type == kTrainingHall) {
-        return ui::coloured(name, kTraining);
+        return kTraining;
     }
-    if (!m_journeys.from(*number).empty()) {
-        return ui::coloured(name, kTransport);
+    if (!m_journeys.from(number).empty()) {
+        return kTransport;
     }
-    return name;
+    if (house->type == kTemple) {
+        return kTempleColour;
+    }
+    if (house->type == kTavern) {
+        return kTavernColour;
+    }
+    return std::nullopt;
+}
+
+u32 InGame::houseRing(std::uint32_t number) const {
+    if (const auto colour = houseColour(number)) {
+        return *colour;
+    }
+    bool teacher = false;
+    bool buyer = false;
+    for (const auto* npc : m_world.peopleOf(number)) {
+        for (const auto topic : m_world.topicsOf(*npc)) {
+            if (topic == 0 || m_world.topic(topic).empty()) {
+                continue;
+            }
+            if (rules::teacherTopic(m_trade, topic)) {
+                teacher = true;
+            } else if (rules::membershipTopic(m_trade, topic)) {
+                continue;
+            } else if (m_world.buyerTopic(topic)) {
+                buyer = true;
+            } else if (m_world.questTopic(topic)) {
+                return kQuest;
+            }
+        }
+    }
+    if (buyer) {
+        return kBuyer;
+    }
+    return teacher ? kTeacher : kWhite;
 }
 
 std::string InGame::buildingHint(const game::World::Building& building) const {
-    // A quest's topic light blue, a teacher's light yellow (the user's design).
-    constexpr u32 kQuest = 0x9FD8FFFF;
-    constexpr u32 kTeacher = 0xFFF29FFF;
     constexpr u32 kJoin = 0xA8F0A0FF; // a guild's joining: as the guilds
     std::string hint = houseColoured(clearedName(building.hint, building.map), building.house);
+    if (!building.house && isDungeon(building.map)) {
+        hint = ui::coloured(hint, kDungeon);
+    }
     if (!building.house || !m_world.visited(*building.house)) {
         return hint;
     }
-    // A house the party has been in: who teaches or gives a quest there, and
-    // what about ("Home: Aaron Strongmun (Expert Swordsmanship)"); talk alone is left out.
+    // A house the party has been in: who teaches, gives a quest or buys an
+    // item there, and what about ("Home: Aaron Strongmun (Expert
+    // Swordsmanship)"); talk alone is left out; the names as the line.
     std::string people;
     for (const auto* npc : m_world.peopleOf(*building.house)) {
         std::string topics;
@@ -2113,6 +2163,12 @@ std::string InGame::buildingHint(const game::World::Building& building) const {
                 topics += (topics.empty() ? "" : ", ") + ui::coloured(title, kTeacher);
             } else if (rules::membershipTopic(m_trade, topic)) {
                 topics += (topics.empty() ? "" : ", ") + ui::coloured(title, kJoin);
+            } else if (m_world.buyerTopic(topic)) {
+                const std::string buys =
+                    m_characterWindow ? ui::filledPattern(m_characterWindow->strings().get("house.buys"),
+                                                          {std::string(title)})
+                                      : std::string(title);
+                topics += (topics.empty() ? "" : ", ") + ui::coloured(buys, kBuyer);
             } else if (m_world.questTopic(topic)) {
                 topics += (topics.empty() ? "" : ", ") + ui::coloured(title, kQuest);
             }
@@ -4343,10 +4399,64 @@ BookWindow::SpellPage InGame::spellPage() const {
     return page;
 }
 
+bool InGame::isDungeon(std::string_view map) {
+    std::string lower(map);
+    std::ranges::transform(lower, lower.begin(),
+                           [](char c) { return std::tolower(static_cast<unsigned char>(c)); });
+    return lower.ends_with(".blv");
+}
+
+bool InGame::beenIn(std::string_view map) const {
+    std::string lower(map);
+    std::ranges::transform(lower, lower.begin(),
+                           [](char c) { return std::tolower(static_cast<unsigned char>(c)); });
+    const auto* seen = m_world.seenOutlines(lower);
+    return seen != nullptr && std::ranges::any_of(*seen, [](bool outline) { return outline; });
+}
+
 BookWindow::MapPage InGame::mapPage() const {
     const auto name = m_catalog->mapStats().nameOf(m_world.mapFile());
     const bool outdoors = m_world.outdoor() != nullptr;
     const auto& file = m_world.mapFile();
+    // The houses the party has been in, a ring each building (houseRing),
+    // and the dungeons it has been in, red: of several in one building, what
+    // one of them is first, then the quest's colour, the buyer's, the
+    // teacher's.
+    std::vector<BookWindow::MapPage::HouseMark> houses;
+    const auto rank = [](u32 colour) {
+        if (colour == kWhite) {
+            return 0;
+        }
+        if (colour == kTeacher) {
+            return 1;
+        }
+        if (colour == kBuyer) {
+            return 2;
+        }
+        return colour == kQuest ? 3 : 4;
+    };
+    if (outdoors) {
+        for (const auto& place : m_world.buildingPlaces()) {
+            u32 colour = kWhite;
+            if (place.house) {
+                if (!m_world.visited(*place.house)) {
+                    continue;
+                }
+                colour = houseRing(*place.house);
+            } else if (isDungeon(place.map) && beenIn(place.map)) {
+                colour = kDungeon;
+            } else {
+                continue;
+            }
+            const auto same = std::ranges::find_if(
+                houses, [&](const BookWindow::MapPage::HouseMark& mark) { return mark.at == place.middle; });
+            if (same == houses.end()) {
+                houses.push_back({.at = place.middle, .radius = place.radius, .colour = colour});
+            } else if (rank(colour) > rank(same->colour)) {
+                same->colour = colour;
+            }
+        }
+    }
     return {.title = name ? std::string(*name) : file,
             .picture = outdoors ? file.substr(0, file.find('.')) : std::string(),
             .explored = outdoors ? m_world.explored(file) : nullptr,
@@ -4356,7 +4466,8 @@ BookWindow::MapPage InGame::mapPage() const {
             .arrowScale = kArrowScale,
             .indoor = m_world.indoor() != nullptr ? &m_world.indoor()->geometry : nullptr,
             .vertices = m_world.doors() != nullptr ? m_world.doors()->vertices() : std::span<const Vec3>{},
-            .seenOutlines = m_world.indoor() != nullptr ? m_world.seenOutlines(file) : nullptr};
+            .seenOutlines = m_world.indoor() != nullptr ? m_world.seenOutlines(file) : nullptr,
+            .houses = std::move(houses)};
 }
 
 bool InGame::handleCharacterWindow(const platform::Event& event) {

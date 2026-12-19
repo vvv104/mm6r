@@ -1,6 +1,7 @@
 #include "mm6r/app/book_window.h"
 
 #include <doctest/doctest.h>
+#include <glm/geometric.hpp>
 
 #include <ostream>
 #include <string>
@@ -98,6 +99,26 @@ TEST_CASE("arrowPixels grows the party's arrow with the map, in whole pixels") {
     CHECK(mm6r::app::arrowPixels(0.75f, 2560.0f / 480.0f) == doctest::Approx(4.0f)); // a full screen of 2560
     CHECK(mm6r::app::arrowPixels(0.75f, 720.0f / 480.0f) == doctest::Approx(1.0f));
     CHECK(mm6r::app::arrowPixels(0.75f, 0.5f) == doctest::Approx(1.0f));
+}
+
+TEST_CASE("ringQuads draws a hollow ring around its centre, within the window") {
+    const Vec2 centre(50.0f, 50.0f);
+    const auto ring = mm6r::app::ringQuads(centre, 10.0f, 2.0f, {0.0f, 0.0f}, {100.0f, 100.0f});
+    REQUIRE(ring.size() >= 60); // a square every half of its side round the circle
+    for (const auto& quad : ring) {
+        const Vec2 middle = quad.position + (quad.size / 2.0f);
+        CHECK(quad.size == Vec2(2.0f));
+        CHECK(glm::length(middle - centre) == doctest::Approx(10.0f).epsilon(0.001));
+    }
+    // Cut by the window: only what is wholly inside, none beyond it.
+    const auto cut = mm6r::app::ringQuads({0.0f, 50.0f}, 10.0f, 2.0f, {0.0f, 0.0f}, {100.0f, 100.0f});
+    CHECK_FALSE(cut.empty());
+    CHECK(cut.size() < ring.size());
+    for (const auto& quad : cut) {
+        CHECK(quad.position.x >= 0.0f);
+    }
+    CHECK(mm6r::app::ringQuads({500.0f, 500.0f}, 10.0f, 2.0f, {0.0f, 0.0f}, {100.0f, 100.0f}).empty());
+    CHECK(mm6r::app::ringQuads(centre, 0.0f, 2.0f, {0.0f, 0.0f}, {100.0f, 100.0f}).empty());
 }
 
 TEST_CASE("wrapWords breaks a text between words where a line would be too wide") {

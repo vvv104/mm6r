@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <format>
+#include <numbers>
 #include <utility>
 #include <vector>
 
@@ -238,6 +239,28 @@ Vec2 gridPoint(Vec3 position, const rules::Exploration& rules) noexcept {
 
 float arrowPixels(float arrowScale, float scale) noexcept {
     return std::max(1.0f, std::round(arrowScale * scale));
+}
+
+std::vector<render::Canvas::Quad> ringQuads(Vec2 centre, float radius, float thickness, Vec2 low, Vec2 size) {
+    std::vector<render::Canvas::Quad> quads;
+    if (radius <= 0.0f || thickness <= 0.0f) {
+        return quads;
+    }
+    // A square every half of its side along the circle: a line without gaps.
+    const float round = 2.0f * std::numbers::pi_v<float>;
+    const int steps = std::max(8, static_cast<int>(std::ceil(round * radius / (thickness / 2.0f))));
+    const Vec2 high = low + size;
+    for (int i = 0; i < steps; ++i) {
+        const float angle = round * static_cast<float>(i) / static_cast<float>(steps);
+        const Vec2 corner =
+            centre + (Vec2(std::cos(angle), std::sin(angle)) * radius) - Vec2(thickness / 2.0f);
+        if (corner.x < low.x || corner.y < low.y || corner.x + thickness > high.x ||
+            corner.y + thickness > high.y) {
+            continue;
+        }
+        quads.push_back({.position = corner, .size = Vec2(thickness)});
+    }
+    return quads;
 }
 
 Vec2 mapPlaceOf(Vec2 fraction, const MapView& view, const rules::Exploration& rules) noexcept {
@@ -870,6 +893,22 @@ void BookWindow::drawMap(render::Canvas& canvas, IVec2 viewport, const MapPage& 
     const std::array<render::Canvas::Quad, 1> map{
         {{.position = m_position + (kMapWindow * scale), .size = Vec2(kMapSide * scale)}}};
     canvas.draw(m_map, map);
+    // The houses the party has been in: a thin hollow ring round each
+    // building, not smaller than kHouseRingLeast of the original's pixels, so
+    // as not to hide the map under it.
+    if (page.rules != nullptr && cells > 0 && page.indoor == nullptr && page.rules->cell > 0.0f) {
+        constexpr float kHouseRingLeast = 3.0f;
+        const float across = m_view.across(cells);
+        const float perCell = kMapSide / across * scale;
+        const Vec2 low = m_position + (kMapWindow * scale);
+        const Vec2 corner = m_view.middle - Vec2(across / 2.0f);
+        const float thickness = std::max(1.0f, std::round(scale / 2.0f));
+        for (const auto& house : page.houses) {
+            const Vec2 at = low + ((gridPoint(Vec3(house.at, 0.0f), *page.rules) - corner) * perCell);
+            const float radius = std::max(kHouseRingLeast * scale, house.radius / page.rules->cell * perCell);
+            canvas.fill(ringQuads(at, radius, thickness, low, Vec2(kMapSide * scale)), house.colour);
+        }
+    }
     // The party's arrow where it stands, when it is in the view.
     if (page.rules != nullptr && cells > 0) {
         const float across = m_view.across(cells);

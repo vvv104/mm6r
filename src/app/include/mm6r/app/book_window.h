@@ -34,6 +34,12 @@ namespace mm6r::app {
 // of the original's pixels, `scale` screen pixels each, whole, at least one.
 [[nodiscard]] float arrowPixels(float arrowScale, float scale) noexcept;
 
+// The squares, `thickness` pixels each, that draw a hollow ring of `radius`
+// pixels around `centre`: those wholly within the rectangle at `low` of
+// `size` (the window of the map).
+[[nodiscard]] std::vector<render::Canvas::Quad> ringQuads(Vec2 centre, float radius, float thickness,
+                                                          Vec2 low, Vec2 size);
+
 // The lines `text` takes where a line is at most `width` wide, as
 // `measure` measures a text: broken between words, a word wider than a line
 // on a line of its own.
@@ -153,6 +159,15 @@ public:
         const data::BlvMap* indoor = nullptr;
         std::span<const Vec3> vertices;
         const std::vector<bool>* seenOutlines = nullptr;
+        // Outdoors, the buildings of houses the party has been in: each a thin
+        // hollow ring around it (`at` its middle, `radius` its size, map
+        // units) in `colour` (the user's design).
+        struct HouseMark {
+            Vec2 at{0.0f};
+            float radius = 0.0f;
+            u32 colour = 0xFFFFFFFFU;
+        };
+        std::vector<HouseMark> houses;
     };
     // The page's buttons, as the original's: the zooms (ZOOM+, ZOOM-) and the
     // scroll (tabN, tabS, tabW, tabE).
@@ -195,7 +210,8 @@ public:
     void openMap(const MapPage& page);
     // Draws the book with the page of the map: its frame (MapBordr), the map
     // as far as the party has seen it (the rest black, what is seen in part
-    // every other pixel), the party's arrow (MAPDIR, white as on the minimap), the buttons.
+    // every other pixel), the rings of the houses, the party's arrow (MAPDIR, white as on the minimap), the
+    // buttons.
     void drawMap(render::Canvas& canvas, IVec2 viewport, const MapPage& page);
     // Whether `point` (pixels) is on the way out (the original's tab,
     // TABEXIT) as last drawn: a click there closes the book.

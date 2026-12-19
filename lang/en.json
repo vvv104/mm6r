@@ -22,6 +22,7 @@
   },
   "house": {
     "back": "Back",
+    "buys": "Buys %s",
     "healAll": "Heal All",
     "identifyAll": "Identify All (%s)",
     "repairAll": "Repair All (%s)",

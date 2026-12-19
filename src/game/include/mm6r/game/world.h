@@ -409,6 +409,25 @@ public:
         std::string map; // the map it leads to (MoveToMap), if any
     };
     [[nodiscard]] std::vector<Building> buildingsAt(Vec2 place) const;
+    // Where the buildings of the current outdoor map stand: each house a door
+    // of a model lets into (as buildingsAt), and each map one leads to
+    // (a dungeon's entrance), once, at the middle of the footprint of the
+    // largest (not its sign, a model of its own clicked as its door)
+    // part of the model its door is of (the faces joined to it by vertices
+    // where they meet: a model may hold several buildings apart), `radius` half its
+    // longer side (map units).
+    struct BuildingPlace {
+        std::optional<std::uint32_t> house;
+        std::string map; // without a house: the map it leads to
+        Vec2 middle{0.0f};
+        float radius = 0.0f;
+    };
+    // Found once a map.
+    [[nodiscard]] const std::vector<BuildingPlace>& buildingPlaces() const;
+    // Whether topic `event` (global.evt) buys an item: it takes an item the
+    // party carries and gives gold, and no experience, awards or quest bits
+    // (a quest ended so is not).
+    [[nodiscard]] bool buyerTopic(std::uint32_t event) const;
     // Whether dungeon `file` (*.blv) is cleared: it had hostile monsters
     // and every one is dead, as the party is in it or left it, and it is
     // not made anew since (the user's design).
@@ -1635,6 +1654,8 @@ private:
     // highest corners), made as the map loads: a ray that misses it meets
     // none of its faces.
     std::vector<std::pair<Vec3, Vec3>> m_modelBoxes;
+    // buildingPlaces of the current map, once found.
+    mutable std::optional<std::vector<BuildingPlace>> m_buildingPlaces;
     std::map<std::string, ExploredMap, std::less<>> m_explored;           // by map file
     std::map<std::string, std::vector<bool>, std::less<>> m_seenOutlines; // by indoor map file
     std::uint32_t m_loads = 0;                                            // mapLoads

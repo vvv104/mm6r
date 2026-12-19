@@ -3244,7 +3244,20 @@ TEST_CASE("World names every building under a place of the map, and the houses t
         model.faces = {door};
         return model;
     };
-    maps.models = {building(100, 6), building(300, 7)};
+    // The house's sign, a small model of its own 500 units west, clicked as its door.
+    auto sign = building(300, 7);
+    for (auto& vertex : sign.vertices) {
+        vertex = {vertex[0] - 500, vertex[1] / 10, vertex[2]};
+    }
+    maps.models = {building(100, 6), sign, building(300, 7)};
+    // The house's model holds another building apart, 1000 units east.
+    auto& house = maps.models[2];
+    house.vertices.insert(house.vertices.end(),
+                          {{1000, -50, 0}, {1000, 50, 0}, {1100, 50, 0}, {1100, -50, 0}});
+    mm6r::data::OdmFace wall;
+    wall.vertices = {4, 5, 6, 7};
+    wall.normal = {0, 0, 65536};
+    house.faces.push_back(wall);
     maps.houseTable = mm6r::data::HouseTable::parse(
         mm6r::data::TabTable::parse("92\t92\tTavern\tE3\t1\tThe Inn\tAndover\tKeeper\r\n"
                                     "93\t93\tHouse R1\tE3\t1\tHome\t\t\r\n",
@@ -3268,6 +3281,17 @@ TEST_CASE("World names every building under a place of the map, and the houses t
     addRecord(talk, 4, 0, EvtOp::Compare, {kBits, 91, 0, 0, 0, 2});
     addRecord(talk, 4, 1, EvtOp::Add, {kBits, 91, 0, 0, 0});
     addRecord(talk, 4, 2, EvtOp::ShowMessage, {0, 0, 0, 0});
+    // Topic 5 buys item 465 for 1000 gold.
+    constexpr int kInventory = static_cast<int>(EvtVariable::Inventory);
+    constexpr int kGold = static_cast<int>(EvtVariable::Gold);
+    addRecord(talk, 5, 0, EvtOp::Compare, {kInventory, 0xD1, 1, 0, 0, 2});
+    addRecord(talk, 5, 1, EvtOp::Exit, {0});
+    addRecord(talk, 5, 2, EvtOp::Subtract, {kInventory, 0xD1, 1, 0, 0});
+    addRecord(talk, 5, 3, EvtOp::Add, {kGold, 0xE8, 3, 0, 0});
+    // Topic 6 the same, but it ends a quest: experience too.
+    addRecord(talk, 6, 0, EvtOp::Subtract, {kInventory, 0xD1, 1, 0, 0});
+    addRecord(talk, 6, 1, EvtOp::Add, {kGold, 0xE8, 3, 0, 0});
+    addRecord(talk, 6, 2, EvtOp::Add, {static_cast<int>(EvtVariable::Experience), 0xE8, 3, 0, 0});
     maps.talkScript = {.events = mm6r::data::EvtScript::parse(talk, "global.evt").value(), .strings = {""}};
     maps.questTable = mm6r::data::NumberedText::parse(
         mm6r::data::TabTable::parse("90\tBring the letter.\r\n91\t\r\n", "Quests.txt").value());
@@ -3279,6 +3303,15 @@ TEST_CASE("World names every building under a place of the map, and the houses t
     CHECK(both[0].house == 92U);
     CHECK(both[1].hint == "Home");
     CHECK(both[1].house == 93U);
+    // Each house once, at the middle of the footprint of its door's part of
+    // the model, not of the building apart.
+    const auto places = world.buildingPlaces();
+    REQUIRE(places.size() == 2);
+    CHECK(places[0].house.value_or(0) == 92U);
+    CHECK(places[1].house.value_or(0) == 93U);
+    CHECK(places[1].middle.x == doctest::Approx(0.0f));
+    CHECK(places[1].middle.y == doctest::Approx(0.0f));
+    CHECK(places[1].radius == doctest::Approx(100.0f));
     CHECK_FALSE(world.visited(93));
     world.runEvent(7);
     REQUIRE(world.house() != nullptr);
@@ -3286,6 +3319,10 @@ TEST_CASE("World names every building under a place of the map, and the houses t
     CHECK(world.visited(93));
     CHECK(world.questTopic(1));       // gives a quest
     CHECK_FALSE(world.questTopic(2)); // talk
+    CHECK(world.buyerTopic(5));
+    CHECK_FALSE(world.buyerTopic(1));
+    CHECK_FALSE(world.buyerTopic(2));
+    CHECK_FALSE(world.buyerTopic(6));
     CHECK_FALSE(world.questTopic(3)); // asks about a quest not given
     world.setQuestBits({90, 91});
     CHECK(world.questTopic(3));       // a quest under way
