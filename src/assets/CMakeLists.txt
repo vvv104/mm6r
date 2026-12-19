@@ -1,15 +1,20 @@
 find_package(libsmacker REQUIRED CONFIG)
 find_package(stb REQUIRED CONFIG)
+find_package(cgltf REQUIRED CONFIG)
+find_package(nlohmann_json REQUIRED CONFIG)
 
 mm6r_add_module(assets
     SOURCES
+        art_pack.cpp
         asset_catalog.cpp
+        cgltf.cpp
         font_atlas.cpp
         indoor_lighting.cpp
         indoor_mesh.cpp
         indoor_sprites.cpp
         made_images.cpp
         mesh_builder.cpp
+        model.cpp
         outdoor_lighting.cpp
         outdoor_mesh.cpp
         smacker_video.cpp
@@ -25,3 +30,9 @@ target_link_libraries(mm6r_assets PRIVATE libsmacker::libsmacker)
 
 # stb_image reads the PNG files of the images the game keeps.
 target_link_libraries(mm6r_assets PRIVATE stb::stb)
+
+# cgltf reads the models of the art pack (model.cpp).
+target_link_libraries(mm6r_assets PRIVATE cgltf::cgltf)
+
+# nlohmann/json reads the art pack's manifest (art_pack.cpp).
+target_link_libraries(mm6r_assets PRIVATE nlohmann_json::nlohmann_json)

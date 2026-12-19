@@ -1,5 +1,6 @@
 #pragma once
 
+#include "mm6r/assets/art_pack.h"
 #include "mm6r/assets/made_images.h"
 #include "mm6r/core/image.h"
 #include "mm6r/core/result.h"
@@ -135,6 +136,9 @@ public:
     // Our own pictures of the interface (ui/images): an icon named <name>.png
     // is read from there.
     void setOwnImages(std::filesystem::path directory) { m_ownImages = std::move(directory); }
+    // The art pack (07): what stands for the original's pictures.
+    void setArtPack(ArtPack pack) { m_artPack = std::move(pack); }
+    [[nodiscard]] const ArtPack& artPack() const noexcept { return m_artPack; }
 
 private:
     // The descriptor tables of icons.lod besides dsft.bin.
@@ -165,6 +169,7 @@ private:
     data::SpriteFrameTable m_frames;
     Tables m_tables;
     MadeImages m_made;
+    ArtPack m_artPack;
     std::filesystem::path m_ownImages;
     std::vector<data::VidArchive> m_videos;
     std::array<std::vector<std::string>, 3> m_names;

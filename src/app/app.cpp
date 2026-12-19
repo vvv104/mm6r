@@ -292,6 +292,12 @@ int run(int argc, char** argv) {
         return fail(catalog.error());
     }
     catalog.value().setOwnImages(ownFiles().ui / "images");
+    // The art pack beside the program, among mm6r's own files (07).
+    if (auto pack = assets::ArtPack::open(ownFiles().written / "art")) {
+        catalog.value().setArtPack(std::move(pack).value());
+    } else {
+        core::logger("app")->warn("art pack: {}: {}", pack.error().message, pack.error().context);
+    }
     auto maps = game::LodMapSource::open(*gameDir);
     if (!maps) {
         return fail(maps.error());

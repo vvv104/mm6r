@@ -39,9 +39,15 @@ struct BillboardHit {
 // for its whole life.
 class SpriteBillboards {
 public:
-    // A sprite of sprites.lod coloured with palette pal<paletteId>; empty if
-    // it cannot be loaded (it is then not drawn).
-    using SpriteLoader = std::function<core::Image(std::string_view sprite, int paletteId)>;
+    // A sprite's picture and the size it is drawn at, in the pixels of the
+    // original's (a picture of the art pack is larger; zero: its own size).
+    struct SpritePicture {
+        core::Image image;
+        IVec2 size{0};
+    };
+    // A sprite of sprites.lod coloured with palette pal<paletteId>, or what
+    // stands for it; empty if it cannot be loaded (it is then not drawn).
+    using SpriteLoader = std::function<SpritePicture(std::string_view sprite, int paletteId)>;
 
     static core::Result<std::unique_ptr<SpriteBillboards>> create(SpriteLoader loadSprite);
     ~SpriteBillboards();

@@ -245,11 +245,16 @@ private:
     std::uint64_t addTextures(const std::vector<std::pair<std::string, bool>>& names);
     // The parts of the sprites: the billboards, then each picture.
     void addSprites();
+    // The decorations the art pack has models of (07): their sprites marked
+    // as stood for, the models placed as batches for the mesh, their
+    // pictures in the textures.
+    void placeModels();
 
     struct Textures;
     const assets::AssetCatalog* m_catalog;
     std::unique_ptr<MapView> m_view;
     std::unique_ptr<Textures> m_textures;
+    std::vector<assets::MeshBatch> m_modelBatches; // to join the mesh
     core::StagedWork m_work;
 };
 

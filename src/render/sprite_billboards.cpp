@@ -72,7 +72,8 @@ struct SpriteBillboards::State {
     // A sprite's picture: on the GPU, and which of its pixels show (for picking).
     struct Picture {
         Texture texture;
-        IVec2 size{0};
+        IVec2 size{0};                   // of its image
+        Vec2 drawn{0.0f};                // in the original's pixels
         std::vector<std::uint8_t> shows; // row by row, 1 where the pixel shows
     };
     std::unordered_map<std::string, Picture> pictures; // by "<sprite>#<palette>"; invalid: cannot load
@@ -93,10 +94,17 @@ struct SpriteBillboards::State {
     const Picture& picture(const std::string& sprite, int paletteId) {
         auto [it, fresh] = pictures.try_emplace(std::format("{}#{}", sprite, paletteId));
         if (fresh) {
-            const core::Image image = loadSprite(sprite, paletteId);
+            const auto loaded = loadSprite(sprite, paletteId);
+            const core::Image& image = loaded.image;
             if (!image.empty()) {
-                it->second.texture = Texture(image, Texture::Filter::Linear);
+                // A larger picture of the art pack gets its mip levels: drawn
+                // at the original's size it would shimmer from afar.
+                it->second.texture =
+                    loaded.size.x > 0
+                        ? Texture(std::span(&image, 1), Texture::Filter::Linear, Texture::Wrap::Clamp)
+                        : Texture(image, Texture::Filter::Linear);
                 it->second.size = IVec2(static_cast<int>(image.width()), static_cast<int>(image.height()));
+                it->second.drawn = Vec2(loaded.size.x > 0 ? loaded.size : it->second.size);
                 // One byte a pixel, filled at once (a vector<bool> pushed bit by bit
                 // took a third of a second for a tree in a debug build).
                 const auto& pixels = image.pixels();
@@ -177,8 +185,8 @@ void SpriteBillboards::draw(const Camera& camera, std::span<const assets::Sprite
         if (!texture.valid() || bgfx::getAvailTransientVertexBuffer(4, m_state->layout) < 4) {
             continue;
         }
-        const float width = static_cast<float>(texture.size().x) * image.scale * sprite.size;
-        const float height = static_cast<float>(texture.size().y) * image.scale * sprite.size;
+        const float width = picture.drawn.x * image.scale * sprite.size;
+        const float height = picture.drawn.y * image.scale * sprite.size;
         // An object whose frame says so has its middle at its point (a
         // missile in flight: read from the exe, FUN_00433e40).
         const bool mark = sprite.kind == assets::SpritePlacement::Kind::Mark;
@@ -201,6 +209,9 @@ void SpriteBillboards::draw(const Camera& camera, std::span<const assets::Sprite
                                  .mirrored = image.mirrored,
                                  .mark = mark,
                                  .picture = &picture});
+        if (sprite.modelled) {
+            continue;
+        }
         const float u0 = image.mirrored ? 1.0f : 0.0f;
         const float u1 = 1.0f - u0;
 
@@ -284,7 +295,7 @@ void SpriteBillboards::drawShadows(const ShadowMap& shadows,
     // Seen from far towards the light, for the side of its picture.
     constexpr float kFar = 100000.0f;
     for (const auto& sprite : sprites) {
-        if (sprite.kind == assets::SpritePlacement::Kind::Mark) {
+        if (sprite.kind == assets::SpritePlacement::Kind::Mark || sprite.modelled) {
             continue;
         }
         const Vec3 from = sprite.position + (towardsLight * kFar);
@@ -299,8 +310,8 @@ void SpriteBillboards::drawShadows(const ShadowMap& shadows,
         if (!texture.valid() || bgfx::getAvailTransientVertexBuffer(4, m_state->layout) < 4) {
             continue;
         }
-        const float width = static_cast<float>(texture.size().x) * image.scale * sprite.size;
-        const float height = static_cast<float>(texture.size().y) * image.scale * sprite.size;
+        const float width = picture.drawn.x * image.scale * sprite.size;
+        const float height = picture.drawn.y * image.scale * sprite.size;
         const bool centred = image.centred && sprite.kind == assets::SpritePlacement::Kind::Object;
         const Vec3 base = centred ? sprite.position - (up * (height * 0.5f)) : sprite.position;
         const Vec3 left = base - (right * (width * 0.5f));

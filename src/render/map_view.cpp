@@ -1,8 +1,11 @@
 #include "mm6r/render/map_view.h"
 
+#include "mm6r/assets/made_images.h"
+#include "mm6r/assets/model.h"
 #include "mm6r/assets/outdoor_lighting.h"
 #include "mm6r/assets/outdoor_mesh.h"
 #include "mm6r/assets/texture_flow.h"
+#include "mm6r/core/log.h"
 #include "mm6r/data/dlv.h"
 #include "mm6r/data/odm.h"
 #include "mm6r/render/portal_visibility.h"
@@ -14,9 +17,13 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <filesystem>
+#include <format>
+#include <fstream>
 #include <iterator>
 #include <limits>
 #include <map>
+#include <span>
 #include <string_view>
 #include <utility>
 
@@ -98,6 +105,16 @@ public:
         return it->second;
     }
 
+    // A picture of our own (a model's) under `texture`, its levels made.
+    void put(std::string_view texture, core::Image picture) {
+        std::vector<core::Image> levels;
+        levels.push_back(std::move(picture));
+        while (levels.back().width() > 1 || levels.back().height() > 1) {
+            levels.push_back(core::downsample(levels.back()));
+        }
+        m_textures.insert_or_assign({std::string(texture), false}, std::move(levels));
+    }
+
     std::optional<IVec2> size(std::string_view texture) {
         const auto& l = levels(texture);
         if (l.empty()) {
@@ -119,7 +136,19 @@ core::Result<std::unique_ptr<IndoorScene>> createScene(const assets::WorldMesh& 
 core::Result<std::unique_ptr<SpriteBillboards>> createBillboards(const assets::AssetCatalog& catalog) {
     return SpriteBillboards::create([&catalog](std::string_view sprite, int paletteId) {
         auto image = catalog.sprite(sprite, paletteId);
-        return image ? std::move(image).value() : core::Image{};
+        SpriteBillboards::SpritePicture picture{.image = image ? std::move(image).value() : core::Image{}};
+        // The art pack's picture in the original's place and size (07).
+        const auto* file = catalog.artPack().sprite(sprite);
+        if (file != nullptr && !picture.image.empty()) {
+            if (auto ours = assets::readPngFile(*file)) {
+                picture.size =
+                    IVec2(static_cast<int>(picture.image.width()), static_cast<int>(picture.image.height()));
+                picture.image = std::move(*ours);
+            } else {
+                core::logger("render")->warn("art pack: cannot read {}", file->string());
+            }
+        }
+        return picture;
     });
 }
 
@@ -292,10 +321,13 @@ std::unique_ptr<MapViewLoad> MapViewLoad::outdoor(const assets::AssetCatalog& ca
     }
     const auto textures = load->addTextures(names);
     auto* cache = &load->m_textures->cache;
-    load->m_work.add(meshWeight(named), [view, cache, &map, &catalog] {
+    load->m_work.add(meshWeight(named), [view, cache, &map, &catalog, models = &load->m_modelBatches] {
         view->m_mesh = assets::buildOutdoorMesh(
             map.geometry, catalog.tiles(), [cache](std::string_view texture) { return cache->size(texture); },
             &catalog.textureFrames());
+        // The art pack's models of decorations, lit and shaded as the world.
+        std::ranges::move(*models, std::back_inserter(view->m_mesh.batches));
+        models->clear();
         return core::Result<void>{};
     });
     // The textures sent to the GPU.
@@ -366,9 +398,58 @@ std::unique_ptr<MapViewLoad> MapViewLoad::outdoor(const assets::AssetCatalog& ca
             return std::max(std::abs(sprite.position.x), std::abs(sprite.position.y)) > edge;
         });
     }
+    load->placeModels();
     view->m_drawList = view->m_sprites;
     load->addSprites();
     return load;
+}
+
+void MapViewLoad::placeModels() {
+    const auto& pack = m_catalog->artPack();
+    if (pack.empty()) {
+        return;
+    }
+    std::map<std::filesystem::path, std::optional<assets::Model>> models;
+    for (auto& sprite : m_view->m_sprites) {
+        const auto* art =
+            sprite.kind == assets::SpritePlacement::Kind::Decoration ? pack.decoration(sprite.name) : nullptr;
+        if (art == nullptr) {
+            continue;
+        }
+        auto [found, fresh] = models.try_emplace(art->file);
+        if (fresh) {
+            std::ifstream in(art->file, std::ios::binary);
+            const std::vector<char> text((std::istreambuf_iterator<char>(in)),
+                                         std::istreambuf_iterator<char>());
+            auto model = assets::parseGlb(std::as_bytes(std::span(text)), art->file.string());
+            if (model) {
+                found->second = std::move(model).value();
+            } else {
+                core::logger("render")->warn("art pack: {}: {}", model.error().message,
+                                             model.error().context);
+            }
+        }
+        if (!found->second) {
+            continue;
+        }
+        // As tall as the sprite's picture seen from the front, unless the
+        // pack says.
+        float height = art->height.value_or(0.0f);
+        if (!art->height) {
+            const auto image = assets::spriteImage(m_catalog->frames(), sprite.firstFrame, 0.0, 0);
+            if (auto picture = m_catalog->sprite(image.sprite, image.paletteId)) {
+                height = static_cast<float>(picture.value().height()) * image.scale * sprite.size;
+            }
+        }
+        auto placed =
+            assets::placeModel(*found->second, std::format("art:decor/{}/{}", sprite.name, sprite.decoration),
+                               sprite.position, sprite.yaw + art->yaw, height);
+        for (std::size_t i = 0; i < placed.batches.size(); ++i) {
+            m_textures->cache.put(placed.batches[i].texture, std::move(placed.pictures[i]));
+            m_modelBatches.push_back(std::move(placed.batches[i]));
+        }
+        sprite.modelled = true;
+    }
 }
 
 std::unique_ptr<MapViewLoad> MapViewLoad::indoor(const assets::AssetCatalog& catalog,
