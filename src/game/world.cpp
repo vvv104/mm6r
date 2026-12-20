@@ -5643,7 +5643,7 @@ void World::logStored(const std::filesystem::path& file, std::size_t total, std:
 }
 
 PartyState World::partyStateNow() const {
-    return partyState(m_party, m_questBits, m_autonotes);
+    return partyState(m_party, m_questBits, m_autonotes, m_held);
 }
 
 std::vector<std::string> World::unloggedChanges() const {
@@ -6653,7 +6653,6 @@ void World::setVisitedHouses(std::set<std::uint32_t> houses) {
 }
 
 void World::enterHouse(std::uint32_t number) {
-    logAction(Action::EnterHouse, {{"house", std::int64_t{number}}});
     m_house = number;
     m_film.reset();
     m_dealt = false;
@@ -6668,6 +6667,7 @@ void World::enterHouse(std::uint32_t number) {
         town != m_portalTowns.end()) {
         m_party.lastTown = town->second;
     }
+    logAction(Action::EnterHouse, {{"house", std::int64_t{number}}});
 }
 
 bool World::hasQuestBit(std::int32_t bit) const {
@@ -6682,11 +6682,11 @@ std::string_view World::topic(std::uint32_t event) const {
     return m_maps->topics().at(event);
 }
 
-void World::talk(std::uint32_t event) {
+void World::talk(std::uint32_t event, std::uint32_t npc) {
     if (event == 0 || event > 0xFFFFU) {
         return;
     }
-    logAction(Action::Topic, {{"topic", std::int64_t{event}}});
+    logAction(Action::Topic, {{"topic", std::int64_t{event}}, {"npc", std::int64_t{npc}}});
     run(m_maps->talk(), static_cast<std::uint16_t>(event));
 }
 
@@ -6701,7 +6701,17 @@ void World::countBounty(int kind) noexcept {
     }
 }
 
+std::vector<std::int64_t> World::storyConditions() const {
+    std::vector<std::int64_t> out;
+    for (const auto& character : m_party.characters) {
+        out.insert(out.end(), character.conditions.begin(), character.conditions.end());
+    }
+    return out;
+}
+
 void World::stepStory() {
+    const auto bits = m_questBits;
+    const auto conditions = storyConditions();
     for (const auto kind : std::exchange(m_killed, {})) {
         if (kind == m_story.queen.kind) {
             m_questBits.insert(m_story.queen.quest);
@@ -6716,7 +6726,9 @@ void World::stepStory() {
             talk(m_story.escape.event);
         }
     }
-    logIfChanged(Action::Story);
+    if (m_questBits != bits || storyConditions() != conditions) {
+        logAction(Action::Story);
+    }
 }
 
 void World::killReactor() {

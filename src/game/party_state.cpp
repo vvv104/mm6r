@@ -30,14 +30,11 @@ public:
         put(prefix + "free", buff.free ? 1 : 0);
     }
 
-    void putItem(const std::string& prefix, const rules::CharacterItem& item) {
-        put(prefix + "number", item.number);
-        put(prefix + "bonus", item.bonus);
-        put(prefix + "bonusStrength", item.bonusStrength);
-        put(prefix + "special", item.special);
-        put(prefix + "charges", item.charges);
-        put(prefix + "flags", item.flags);
-        put(prefix + "maxCharges", item.maxCharges);
+    void countItem(const rules::CharacterItem& item) {
+        if (item.number != 0) {
+            ++m_state[std::format("item.{}.{}.{}.{}.{}.{}.{}", item.number, item.bonus, item.bonusStrength,
+                                  item.special, item.charges, item.flags, item.maxCharges)];
+        }
     }
 
     template <typename Array>
@@ -82,24 +79,9 @@ void putCharacter(StateWriter& out, const std::string& c, const rules::Character
             out.put(std::format("{}award.{}", c, award), 1);
         }
     }
-    // Each item by where it is: worn in a slot, or in the bag by its first cell.
-    for (std::size_t k = 0; k < character.items.size(); ++k) {
-        const auto& item = character.items[k];
-        if (item.number == 0) {
-            continue;
-        }
-        const auto index = static_cast<std::int32_t>(k + 1);
-        std::string where;
-        if (const auto worn = std::ranges::find(character.equipment, index);
-            worn != character.equipment.end()) {
-            where = std::format("{}worn.{}.", c, worn - character.equipment.begin());
-        } else if (const auto cell = std::ranges::find(character.inventory, index);
-                   cell != character.inventory.end()) {
-            where = std::format("{}bag.{}.", c, cell - character.inventory.begin());
-        } else {
-            where = std::format("{}loose.{}.", c, k);
-        }
-        out.putItem(where, item);
+    // The items: the party's (partyState).
+    for (const auto& item : character.items) {
+        out.countItem(item);
     }
     out.putEach(c + "resistance.", character.resistances);
     out.putEach(c + "resistanceBonus.", character.resistanceBonuses);
@@ -141,9 +123,13 @@ std::string_view buffPrefix(std::string_view name) {
 } // namespace
 
 PartyState partyState(const Party& party, const std::set<std::int32_t>& questBits,
-                      const std::set<std::int32_t>& autonotes) {
+                      const std::set<std::int32_t>& autonotes,
+                      const std::optional<rules::CharacterItem>& held) {
     PartyState state;
     StateWriter out(state);
+    if (held) {
+        out.countItem(*held);
+    }
     out.put("gold", party.gold);
     out.put("bank", party.bankGold);
     out.put("food", party.food);

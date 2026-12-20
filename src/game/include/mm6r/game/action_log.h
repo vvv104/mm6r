@@ -75,6 +75,7 @@ enum class Action : std::uint8_t {
     Healed,        // the party healed by a rest, the training
     Woke,          // the party woke up after a rest
     Prison,        // the party was put in prison
+    LearnSpell,    // a character learnt a spell from a book
 };
 
 // One parameter's value: a number, a name, or several numbers.

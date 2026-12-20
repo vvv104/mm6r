@@ -31,7 +31,9 @@ TEST_CASE("The party's state names what a player sees, the zeros left out") {
     first.equipment[1] = 2;
     first.recovery = 40; // a moment's: not kept
 
-    const auto state = mm6r::game::partyState(party, {12}, {3});
+    const auto state = mm6r::game::partyState(
+        party, {12}, {3},
+        mm6r::rules::CharacterItem{.number = 12, .bonus = 1, .flags = mm6r::rules::kIdentified});
     CHECK(state.at("gold") == 120);
     CHECK(state.at("food") == 7);
     CHECK(state.at("reputation") == -50);
@@ -51,10 +53,9 @@ TEST_CASE("The party's state names what a player sees, the zeros left out") {
     CHECK(state.at("c1.condition.2") == 777);
     CHECK(state.at("c1.buff.1.expires") == 5000);
     CHECK(state.at("c1.buff.1.free") == 1);
-    CHECK(state.at("c1.bag.17.number") == 12);
-    CHECK(state.at("c1.bag.17.bonus") == 1);
-    CHECK(state.at("c1.bag.17.flags") == 1);
-    CHECK(state.at("c1.worn.1.number") == 80);
+    // The items the party's, how many of each: the one in the hand too.
+    CHECK(state.at("item.12.1.0.0.0.1.0") == 2);
+    CHECK(state.at("item.80.0.0.0.0.0.0") == 1);
     CHECK_FALSE(state.contains("bank"));
     CHECK_FALSE(state.contains("c1.recovery"));
     CHECK_FALSE(state.contains("c1.skill.0.level"));
@@ -90,4 +91,25 @@ TEST_CASE("What differs between two states is said by name") {
     const PartyState actual{{"gold", 90}, {"c1.sp", 4}, {"c0.hp", 20}};
     CHECK(mm6r::game::stateMismatches(expected, actual) ==
           std::vector<std::string>{"c1.sp: 0 -> 4", "gold: 100 -> 90"});
+}
+
+TEST_CASE("Where an item lies or who carries it changes nothing of the party's state") {
+    Party party;
+    party.characters[0].items = {{.number = 12}};
+    party.characters[0].inventory[3] = 1;
+    const auto before = mm6r::game::partyState(party, {}, {});
+    // Worn instead...
+    party.characters[0].inventory[3] = 0;
+    party.characters[0].equipment[1] = 1;
+    CHECK(mm6r::game::partyState(party, {}, {}) == before);
+    // ...with another...
+    party.characters[0].items.clear();
+    party.characters[0].equipment[1] = 0;
+    party.characters[2].items = {{.number = 12}};
+    party.characters[2].inventory[40] = 1;
+    CHECK(mm6r::game::partyState(party, {}, {}) == before);
+    // ...or in the hand.
+    party.characters[2].items.clear();
+    party.characters[2].inventory[40] = 0;
+    CHECK(mm6r::game::partyState(party, {}, {}, mm6r::rules::CharacterItem{.number = 12}) == before);
 }
