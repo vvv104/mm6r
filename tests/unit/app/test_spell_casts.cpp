@@ -653,6 +653,9 @@ TEST_CASE("game: hirelings' spells, special items and the Seer's shrines" *
     REQUIRE(renderer.ok());
     const auto& r = rules.value();
     const auto begin = [&](const std::string& map) {
+        // The GPU's handles of a map let go are freed only as a frame ends;
+        // without, the maps begun anew would use them all up.
+        mm6r::render::Renderer::endFrame();
         auto newGame = r.newGame;
         newGame.map = map;
         auto game = InGame::start(catalog.value(), maps.value(), r, newGame, InGame::Opening::Create);
@@ -1175,6 +1178,9 @@ TEST_CASE("game: every spell is cast at every mastery and does what it is for" *
 
     const auto& r = rules.value();
     const auto begin = [&](const std::string& map) {
+        // The GPU's handles of a map let go are freed only as a frame ends;
+        // without, the maps begun anew would use them all up.
+        mm6r::render::Renderer::endFrame();
         auto newGame = r.newGame;
         newGame.map = map;
         auto game = InGame::start(catalog.value(), maps.value(), r, newGame, InGame::Opening::Create);
