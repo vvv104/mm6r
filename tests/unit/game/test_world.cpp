@@ -4363,6 +4363,29 @@ TEST_CASE("World keeps a land monster out of the water and a water monster in it
     }
 }
 
+TEST_CASE("World: a monster does not walk up a steep slope, it slides as the party, found in the exe") {
+    // Level ground east of x 3072; west of it a slope rising 1280 a cell of
+    // 512 (about 68 degrees, steeper than the steepest climb), up to the
+    // party.
+    const auto ridge = [](mm6r::data::OdmMap& map) {
+        for (std::size_t cell = 0; cell < map.heights.size(); ++cell) {
+            const auto column = static_cast<int>(cell % mm6r::data::kOdmCells);
+            map.heights[cell] =
+                static_cast<std::uint8_t>(column >= 70 ? 0 : std::min(255, (70 - column) * 40));
+        }
+    };
+    WanderingWorld w({3500, 0, 0}, 4, {}, ridge);
+    float westmost = 3500.0f;
+    for (int i = 0; i < 30 * 128; ++i) {
+        REQUIRE(w.world.step({}, kMovement, 1.0f / 128.0f).ok());
+        westmost = std::min(westmost, placeOf(w.world.monsters()[0]).x);
+    }
+    // It went at the party, up to the foot of the slope and no farther up
+    // than a little.
+    CHECK(westmost < 3300.0f);
+    CHECK(westmost > 3072.0f - 200.0f);
+}
+
 TEST_CASE("World moves monsters by steps finer than the map's whole units") {
     WanderingWorld w({1000, 0, 0}, 0);
     REQUIRE(w.untilWalking());
