@@ -3328,14 +3328,28 @@ void World::moveMonsters(const rules::Movement& movement, float seconds, float p
                 }
             }
         }
-        const Vec3 pace =
+        Vec3 pace =
             pushed ? push
                    : Vec3(std::cos(yaw) * std::cos(pitch), std::sin(yaw) * std::cos(pitch), std::sin(pitch)) *
                          speed;
-        Vec3 to = from + (pace * seconds);
         const auto radius = static_cast<float>(monster.radius);
         const auto height = static_cast<float>(monster.height);
         const float climb = climbOf(radius, movement);
+        // Walking on steep terrain it slides as the party does (found in the
+        // exe: 0x4618f2..0x4619a7 of the outdoor mover, the slope test
+        // 0x471eb0, the terrain's normal 0x45eba0): pulled down, and what of
+        // its motion goes into the slope turned along it. The exe's pull goes
+        // by the length of its frame; fixed as the party's, so that it walks
+        // up no slope steeper than the steepest climb.
+        if (land != nullptr && !kind->flies && !pushed &&
+            terrainSteep(land->geometry, from, movement.steepRise) &&
+            from.z <= terrainHeight(land->geometry, from) + 1.0f) {
+            const Vec3 normal = terrainNormal(land->geometry, from);
+            Vec3 slide(pace.x, pace.y, -speed / std::tan(movement.steepestClimb));
+            slide += normal * std::abs(glm::dot(slide, normal));
+            pace = slide;
+        }
+        Vec3 to = from + (pace * seconds);
         // Indoors its body slides along what it meets (the exe's), before
         // the floor under it is looked at.
         if (map != nullptr) {
