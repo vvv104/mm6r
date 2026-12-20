@@ -44,15 +44,19 @@ using ShoreLand = std::function<bool(std::size_t tile, float x, float y)>;
 // (row 0 the north edge, the terrain's whole width across, its middle at the
 // map's) lies from the land, in map units, up to `most`: the land is every
 // cell whose tile is neither water nor a shore over water, and the points of
-// the shore cells `shore` tells are land (none without it); beyond the map,
-// water (the foam and the shallow water by the shore, 05-rendering.md).
+// the shore cells `shore` tells are land (none without it), and so are the
+// points within each of `islets` (x, y its middle, z its radius: the rocks
+// standing in the water, water_sprites.h); beyond the map, water (the foam
+// and the shallow water by the shore, 05-rendering.md).
 [[nodiscard]] std::vector<float> landDistance(const data::OdmMap& map, const data::TileTable& tiles,
-                                              std::size_t side, float most, const ShoreLand& shore = {});
+                                              std::size_t side, float most, const ShoreLand& shore = {},
+                                              std::span<const Vec3> islets = {});
 
 // The same grid's distance from the water, up to `most`: 0 on the water, how
 // far into the land elsewhere (the waves washing onto the shore).
 [[nodiscard]] std::vector<float> waterDistance(const data::OdmMap& map, const data::TileTable& tiles,
-                                               std::size_t side, float most, const ShoreLand& shore = {});
+                                               std::size_t side, float most, const ShoreLand& shore = {},
+                                               std::span<const Vec3> islets = {});
 
 // How open the water about each point of `distance` (landDistance, `side`
 // points square) is: the farthest from the land any point lies within
@@ -69,6 +73,12 @@ using ShoreLand = std::function<bool(std::size_t tile, float x, float y)>;
 // Unit vectors, x east and y north, smoothed along the banks.
 [[nodiscard]] std::vector<Vec2> riverFlow(std::span<const float> distance, std::span<const float> open,
                                           std::size_t side, float sea);
+
+// The height of the highest face of `map`'s models bearing a water tile's
+// texture (a pool, a well, assets::buildOutdoorMesh) that lies under the
+// point `at` and not above `highest`; none if none does.
+[[nodiscard]] std::optional<float> modelWaterUnder(const data::OdmMap& map, const data::TileTable& tiles,
+                                                   Vec2 at, float highest);
 
 // The texture of the first water tile of the tile sets of `map`, which its
 // sea is drawn with; empty if none.

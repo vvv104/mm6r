@@ -75,6 +75,7 @@ struct SpriteBillboards::State {
         IVec2 size{0};                   // of its image
         Vec2 drawn{0.0f};                // in the original's pixels
         std::vector<std::uint8_t> shows; // row by row, 1 where the pixel shows
+        bool fallingWater = false;
     };
     std::unordered_map<std::string, Picture> pictures; // by "<sprite>#<palette>"; invalid: cannot load
     std::size_t drawn = 0;
@@ -105,6 +106,7 @@ struct SpriteBillboards::State {
                         : Texture(image, Texture::Filter::Linear);
                 it->second.size = IVec2(static_cast<int>(image.width()), static_cast<int>(image.height()));
                 it->second.drawn = Vec2(loaded.size.x > 0 ? loaded.size : it->second.size);
+                it->second.fallingWater = loaded.fallingWater;
                 // One byte a pixel, filled at once (a vector<bool> pushed bit by bit
                 // took a third of a second for a tree in a debug build).
                 const auto& pixels = image.pixels();
@@ -273,7 +275,12 @@ void SpriteBillboards::draw(const Camera& camera, std::span<const assets::Sprite
                                .shade = shade,
                                .cloudPlane = lighting.cloudPlane,
                                .clouds = lighting.clouds,
-                               .clip = lighting.clip});
+                               .sky = lighting.sky,
+                               .eye = lighting.eye,
+                               .waterColour = lighting.waterColour,
+                               .clip = lighting.clip,
+                               .waterSeconds = lighting.waterSeconds},
+                              false, false, picture.fallingWater && lighting.enabled);
         bgfx::setUniform(m_state->color, tint.data());
         constexpr std::array<float, 4> kNoOffset{};
         bgfx::setUniform(m_state->uvOffset, kNoOffset.data());

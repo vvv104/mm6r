@@ -5,6 +5,7 @@
 #include "mm6r/assets/outdoor_lighting.h"
 #include "mm6r/assets/outdoor_mesh.h"
 #include "mm6r/assets/texture_flow.h"
+#include "mm6r/assets/water_sprites.h"
 #include "mm6r/core/log.h"
 #include "mm6r/data/dlv.h"
 #include "mm6r/data/odm.h"
@@ -133,10 +134,41 @@ core::Result<std::unique_ptr<IndoorScene>> createScene(const assets::WorldMesh& 
         mesh, [&cache](std::string_view texture, bool colorKey) { return cache.levels(texture, colorKey); });
 }
 
-core::Result<std::unique_ptr<SpriteBillboards>> createBillboards(const assets::AssetCatalog& catalog) {
-    return SpriteBillboards::create([&catalog](std::string_view sprite, int paletteId) {
+// `surf`: the pictures whose surf is taken out, with their groups' pictures
+// (MapView::m_surf); none for none.
+using GroupPictures = std::map<std::string, std::vector<std::string>, std::less<>>;
+
+// `surf`, `falling`: the pictures whose surf is taken out, or whose falling
+// water is marked, with their groups' pictures (MapView::m_surf, m_falling);
+// none for none.
+core::Result<std::unique_ptr<SpriteBillboards>> createBillboards(const assets::AssetCatalog& catalog,
+                                                                 const GroupPictures* surf = nullptr,
+                                                                 const GroupPictures* falling = nullptr) {
+    return SpriteBillboards::create([&catalog, surf, falling](std::string_view sprite, int paletteId) {
         auto image = catalog.sprite(sprite, paletteId);
         SpriteBillboards::SpritePicture picture{.image = image ? std::move(image).value() : core::Image{}};
+        // The group's pictures of `sprite`, if `pictures` names it.
+        const auto group = [&](const GroupPictures* pictures) {
+            std::vector<core::Image> out;
+            if (pictures == nullptr || picture.image.empty()) {
+                return out;
+            }
+            if (const auto found = pictures->find(sprite); found != pictures->end()) {
+                for (const auto& name : found->second) {
+                    if (auto frame = catalog.sprite(name, paletteId)) {
+                        out.push_back(std::move(frame).value());
+                    }
+                }
+            }
+            return out;
+        };
+        if (const auto frames = group(surf); !frames.empty()) {
+            picture.image = assets::withoutSurf(picture.image, frames);
+        }
+        if (const auto frames = group(falling); !frames.empty()) {
+            picture.image = assets::withFallingWater(picture.image, frames);
+            picture.fallingWater = true;
+        }
         // The art pack's picture in the original's place and size (07).
         const auto* file = catalog.artPack().sprite(sprite);
         if (file != nullptr && !picture.image.empty()) {
@@ -287,7 +319,7 @@ std::uint64_t MapViewLoad::addTextures(const std::vector<std::pair<std::string, 
 
 void MapViewLoad::addSprites() {
     m_work.add(1, [this] {
-        if (auto billboards = createBillboards(*m_catalog)) {
+        if (auto billboards = createBillboards(*m_catalog, &m_view->m_surf, &m_view->m_falling)) {
             m_view->m_billboards = std::move(billboards).value();
         }
         return core::Result<void>{};
@@ -365,13 +397,14 @@ std::unique_ptr<MapViewLoad> MapViewLoad::outdoor(const assets::AssetCatalog& ca
                                          picture.height() - 1);
                 return picture.pixels()[(static_cast<std::size_t>(py) * picture.width()) + px].a >= 128;
             };
+            const auto& islets = view->m_islets;
             view->m_shore = std::make_shared<MapView::Shore>(
                 assets::landDistance(map.geometry, catalog.tiles(), MapView::Shore::kSide,
-                                     MapView::Shore::kFarthest, shore),
+                                     MapView::Shore::kFarthest, shore, islets),
                 assets::waterDistance(map.geometry, catalog.tiles(), MapView::Shore::kSide,
-                                      MapView::Shore::kFarthest, shore),
+                                      MapView::Shore::kFarthest, shore, islets),
                 assets::landDistance(map.geometry, catalog.tiles(), MapView::Shore::kCoarse,
-                                     MapView::Shore::kFarthest, shore));
+                                     MapView::Shore::kFarthest, shore, islets));
             if (auto background = OutdoorBackground::create(waterLevels)) {
                 view->m_background = std::move(background).value();
             }
@@ -400,10 +433,119 @@ std::unique_ptr<MapViewLoad> MapViewLoad::outdoor(const assets::AssetCatalog& ca
             return std::max(std::abs(sprite.position.x), std::abs(sprite.position.y)) > edge;
         });
     }
+    load->sinkInWater(map.geometry);
     load->placeModels();
     view->m_drawList = view->m_sprites;
     load->addSprites();
     return load;
+}
+
+void MapViewLoad::sinkInWater(const data::OdmMap& map) {
+    const auto entries = m_catalog->tiles().entries();
+    const auto onWater = [&](Vec3 at) {
+        constexpr double kHalf = static_cast<double>(data::kOdmCells) / 2.0;
+        const double column = std::floor((static_cast<double>(at.x) / data::kOdmCellSize) + kHalf);
+        const double row = std::floor(kHalf - (static_cast<double>(at.y) / data::kOdmCellSize));
+        if (column < 0.0 || row < 0.0 || column >= data::kOdmCells || row >= data::kOdmCells) {
+            return false;
+        }
+        const auto cell =
+            (static_cast<std::size_t>(row) * data::kOdmCells) + static_cast<std::size_t>(column);
+        if (cell >= map.tiles.size()) {
+            return false;
+        }
+        const std::size_t tile = data::terrainTileIndex(map, map.tiles[cell]);
+        return tile < entries.size() && entries[tile].water();
+    };
+    const auto& frames = m_catalog->frames();
+    // Each group's pictures of a view, as named.
+    const auto pictures = [&](std::size_t firstFrame, int view) {
+        std::vector<std::string> names;
+        for (const auto& frame : frames.group(firstFrame)) {
+            auto name = frame.view(view).sprite;
+            if (std::ranges::find(names, name) == names.end()) {
+                names.push_back(std::move(name));
+            }
+        }
+        return names;
+    };
+    // Each group's view 0 pictures and its scale.
+    const auto images = [&](std::size_t firstFrame) {
+        const auto group = frames.group(firstFrame);
+        std::vector<core::Image> out;
+        for (const auto& name : pictures(firstFrame, 0)) {
+            if (auto image = m_catalog->sprite(name, group.front().paletteId)) {
+                out.push_back(std::move(image).value());
+            }
+        }
+        return std::pair(std::move(out), static_cast<float>(group.front().scale) / 65536.0f);
+    };
+    // Its pictures of every view noted in `into`.
+    const auto note = [&](std::size_t firstFrame, GroupPictures& into) {
+        constexpr int kViews = 5; // 5 to 7 show 3 to 1 mirrored
+        for (int view = 0; view < kViews; ++view) {
+            const auto names = pictures(firstFrame, view);
+            for (const auto& name : names) {
+                into.try_emplace(name, names);
+            }
+        }
+    };
+    std::map<std::size_t, std::optional<assets::InWater>> kinds; // by group
+    std::map<std::size_t, std::optional<Vec2>> falls;            // by group
+    for (auto& sprite : m_view->m_sprites) {
+        if (sprite.kind != assets::SpritePlacement::Kind::Decoration) {
+            continue;
+        }
+        const auto group = frames.group(sprite.firstFrame);
+        if (group.empty()) {
+            continue;
+        }
+        if (!onWater(sprite.position)) {
+            // A fountain: its changing pictures over a model's pool.
+            if (group.size() < 2) {
+                continue;
+            }
+            // x: how far round its middle its water falls, y: its height.
+            // It stands where the original stood it, over its pool: its
+            // flat picture paints the near streams lower, and sunk, the
+            // water would cut them.
+            auto [fall, freshFall] = falls.try_emplace(sprite.firstFrame);
+            if (freshFall) {
+                const auto [shown, scale] = images(sprite.firstFrame);
+                if (const auto radius = assets::fallRadius(shown, scale)) {
+                    fall->second = Vec2(*radius, static_cast<float>(shown.front().height()) * scale);
+                }
+            }
+            if (!fall->second) {
+                continue;
+            }
+            // Only where it stands in a pool.
+            const auto pool =
+                assets::modelWaterUnder(map, m_catalog->tiles(), Vec2(sprite.position),
+                                        sprite.position.z + (0.5f * fall->second->y * sprite.size));
+            if (!pool) {
+                continue;
+            }
+            note(sprite.firstFrame, m_view->m_falling);
+            m_view->m_splashes.emplace_back(sprite.position.x, sprite.position.y,
+                                            fall->second->x * sprite.size, *pool);
+            continue;
+        }
+        auto [found, fresh] = kinds.try_emplace(sprite.firstFrame);
+        if (fresh) {
+            const auto [shown, scale] = images(sprite.firstFrame);
+            found->second = assets::standInWater(shown, scale);
+            if (found->second && found->second->surf) {
+                note(sprite.firstFrame, m_view->m_surf);
+            }
+        }
+        if (!found->second) {
+            continue;
+        }
+        sprite.position.z -= found->second->sink * sprite.size;
+        m_view->m_islets.emplace_back(sprite.position.x, sprite.position.y,
+                                      found->second->radius * sprite.size);
+    }
 }
 
 void MapViewLoad::placeModels() {
@@ -663,6 +805,8 @@ void MapView::draw(const Camera& camera, IVec2 viewport, double seconds, float h
         light.waveTexture = m_background->waveTexture();
         light.waves = m_background->waveLook();
         light.waveTurns = m_background->waveTurns();
+        std::ranges::copy(std::span(m_splashes).first(std::min(m_splashes.size(), kMaxSplashes)),
+                          light.splashes.begin());
     }
     if (m_shore && bgfx::isValid(m_shore->texture)) {
         constexpr float kTerrainHalf =

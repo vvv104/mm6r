@@ -195,6 +195,17 @@ private:
     // How far the water lies from the land, a picture over the terrain.
     struct Shore;
     std::shared_ptr<Shore> m_shore;
+    // The decorations standing in the water (assets::standInWater): their
+    // feet, x, y the middle and z the radius, land for the shore; and the
+    // pictures whose surf is taken out, each with its group's pictures of
+    // the same view.
+    std::vector<Vec3> m_islets;
+    std::map<std::string, std::vector<std::string>, std::less<>> m_surf;
+    // The fountains standing in a model's water: their pictures whose changing
+    // pixels are falling water, each with its group's pictures of the same
+    // view; and where that water falls into the pool (IndoorLighting::splashes).
+    std::map<std::string, std::vector<std::string>, std::less<>> m_falling;
+    std::vector<Vec4> m_splashes;
     Vec3 m_low{0.0f}; // the world's box, for the shadows' depth
     Vec3 m_high{0.0f};
     // Outdoors: the fog beyond the edge, as deep as the rest of the terrain.
@@ -245,6 +256,10 @@ private:
     std::uint64_t addTextures(const std::vector<std::pair<std::string, bool>>& names);
     // The parts of the sprites: the billboards, then each picture.
     void addSprites();
+    // The decorations of `map` standing in the water sunk into it, their
+    // feet kept as islets and their pictures with surf noted; the fountains
+    // in a model's pool noted with their falling water (water_sprites.h).
+    void sinkInWater(const data::OdmMap& map);
     // The decorations the art pack has models of (07): their sprites marked
     // as stood for, the models placed as batches for the mesh, their
     // pictures in the textures.

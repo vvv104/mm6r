@@ -162,7 +162,8 @@ namespace {
 // How far each point of a grid `side` points square over the terrain lies
 // from the land (`toLand`) or from the water, up to `most` (landDistance).
 std::vector<float> shoreDistance(const data::OdmMap& map, const data::TileTable& tiles, std::size_t side,
-                                 float most, const ShoreLand& shore, bool toLand) {
+                                 float most, const ShoreLand& shore, std::span<const Vec3> islets,
+                                 bool toLand) {
     std::vector<float> out(side * side, most);
     if (side == 0) {
         return out;
@@ -201,6 +202,32 @@ std::vector<float> shoreDistance(const data::OdmMap& map, const data::TileTable&
         }
     }
     const auto step = static_cast<float>(across * static_cast<double>(data::kOdmCellSize));
+    // The islets' points are land.
+    const double half = static_cast<double>(data::kOdmCells) / 2.0;
+    for (const Vec3 islet : islets) {
+        // The point (r, c) lies at ((c + 0.5) across - half, half - (r + 0.5) across) cells.
+        const double column = (static_cast<double>(islet.x) / data::kOdmCellSize) + half;
+        const double row = half - (static_cast<double>(islet.y) / data::kOdmCellSize);
+        const double reach = static_cast<double>(islet.z) / data::kOdmCellSize / across;
+        const double middleC = (column / across) - 0.5;
+        const double middleR = (row / across) - 0.5;
+        const auto lowR = static_cast<std::ptrdiff_t>(std::floor(middleR - reach));
+        const auto lowC = static_cast<std::ptrdiff_t>(std::floor(middleC - reach));
+        const auto highR = static_cast<std::ptrdiff_t>(std::ceil(middleR + reach));
+        const auto highC = static_cast<std::ptrdiff_t>(std::ceil(middleC + reach));
+        for (std::ptrdiff_t r = std::max<std::ptrdiff_t>(lowR, 0);
+             r <= std::min(highR, static_cast<std::ptrdiff_t>(side) - 1); ++r) {
+            for (std::ptrdiff_t c = std::max<std::ptrdiff_t>(lowC, 0);
+                 c <= std::min(highC, static_cast<std::ptrdiff_t>(side) - 1); ++c) {
+                const double dr = static_cast<double>(r) - middleR;
+                const double dc = static_cast<double>(c) - middleC;
+                if ((dr * dr) + (dc * dc) <= reach * reach) {
+                    out[(static_cast<std::size_t>(r) * side) + static_cast<std::size_t>(c)] =
+                        toLand ? 0.0f : most;
+                }
+            }
+        }
+    }
     const float diagonal = step * std::numbers::sqrt2_v<float>;
     const auto at = [&](std::size_t r, std::size_t c) -> float& { return out[(r * side) + c]; };
     for (std::size_t r = 0; r < side; ++r) {
@@ -243,13 +270,13 @@ std::vector<float> shoreDistance(const data::OdmMap& map, const data::TileTable&
 } // namespace
 
 std::vector<float> landDistance(const data::OdmMap& map, const data::TileTable& tiles, std::size_t side,
-                                float most, const ShoreLand& shore) {
-    return shoreDistance(map, tiles, side, most, shore, true);
+                                float most, const ShoreLand& shore, std::span<const Vec3> islets) {
+    return shoreDistance(map, tiles, side, most, shore, islets, true);
 }
 
 std::vector<float> waterDistance(const data::OdmMap& map, const data::TileTable& tiles, std::size_t side,
-                                 float most, const ShoreLand& shore) {
-    return shoreDistance(map, tiles, side, most, shore, false);
+                                 float most, const ShoreLand& shore, std::span<const Vec3> islets) {
+    return shoreDistance(map, tiles, side, most, shore, islets, false);
 }
 
 std::vector<float> openWater(std::span<const float> distance, std::size_t side, std::size_t reach) {
@@ -372,6 +399,60 @@ std::vector<Vec2> riverFlow(std::span<const float> distance, std::span<const flo
         }
     }
     return flow;
+}
+
+std::optional<float> modelWaterUnder(const data::OdmMap& map, const data::TileTable& tiles, Vec2 at,
+                                     float highest) {
+    const auto entries = tiles.entries();
+    std::optional<float> found;
+    for (const auto& model : map.models) {
+        for (const auto& face : model.faces) {
+            if (face.vertices.size() < 3 || face.invisible()) {
+                continue;
+            }
+            const bool water = std::ranges::any_of(entries, [&face](const data::TileDesc& tile) {
+                return tile.water() && !tile.texture.empty() && sameName(tile.texture, face.texture);
+            });
+            if (!water) {
+                continue;
+            }
+            // Within its outline seen from above (a crossing count), and its
+            // height there from its plane.
+            bool inside = false;
+            const std::size_t count = face.vertices.size();
+            for (std::size_t i = 0, j = count - 1; i < count; j = i++) {
+                const auto& a = model.vertices[face.vertices[i]];
+                const auto& b = model.vertices[face.vertices[j]];
+                const auto ay = static_cast<float>(a[1]);
+                const auto by = static_cast<float>(b[1]);
+                if ((ay > at.y) != (by > at.y)) {
+                    const float cross = static_cast<float>(a[0]) +
+                                        ((at.y - ay) / (by - ay)) * static_cast<float>(b[0] - a[0]);
+                    if (at.x < cross) {
+                        inside = !inside;
+                    }
+                }
+            }
+            if (!inside) {
+                continue;
+            }
+            constexpr float kFixed = 65536.0f;
+            const float nz = static_cast<float>(face.normal[2]) / kFixed;
+            if (std::abs(nz) < 0.5f) {
+                continue; // not lying flat
+            }
+            const auto& v = model.vertices[face.vertices[0]];
+            const float nx = static_cast<float>(face.normal[0]) / kFixed;
+            const float ny = static_cast<float>(face.normal[1]) / kFixed;
+            const float height =
+                static_cast<float>(v[2]) -
+                (((nx * (at.x - static_cast<float>(v[0]))) + (ny * (at.y - static_cast<float>(v[1])))) / nz);
+            if (height <= highest && (!found || height > *found)) {
+                found = height;
+            }
+        }
+    }
+    return found;
 }
 
 std::string waterTexture(const data::OdmMap& map, const data::TileTable& tiles) {

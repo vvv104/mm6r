@@ -17,6 +17,7 @@ mm6r_add_module(assets
         model.cpp
         outdoor_lighting.cpp
         outdoor_mesh.cpp
+        water_sprites.cpp
         smacker_video.cpp
         stb_image.cpp
         texture_flow.cpp
