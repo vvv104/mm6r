@@ -15,6 +15,8 @@ uniform vec4 u_waves;  // xyz: 1 over each band's tile in map units (0: no waves
 uniform vec4 u_waveTurns; // xyz: each band's tile turned from the wind, radians; w: a band's height in the atlas
 uniform vec4 u_eye;    // xyz: the camera; w: (the sky's) the brightness of the sea and the fog
 uniform vec4 u_waterColour; // rgb: the water's own colour, its texture's mean (its pattern is not drawn)
+uniform vec4 u_splashes[8]; // xy: the middle of a fountain's falling water, z: how far round it it meets the pool
+                            // (0: none), w: the pool's height
 
 // The atlas (render/sea_waves.h): a band's tile of 128 cells, 8 levels.
 #define WAVE_CELLS 128.0
@@ -194,4 +196,63 @@ vec3 sunOnWater(vec3 towardsEye, vec4 waves, float light)
 	float mirrored = min(fresnel * share / (4.0 * max(towardsEye.z, 0.05) * h2 * h2), 40.0);
 	const float brightness = 8.0; // the sun's light against the sky's
 	return sunColour(sun.z) * brightness * shown * mirrored;
+}
+
+// Where a fountain's water falls into its pool (u_splashes) at `at`: rings
+// of ripples running out from the line it falls along, both ways, fading as
+// they go, and foam broken along that line. xy: the slope they add, z: the
+// foam.
+vec3 splashes(vec3 at)
+{
+	vec3 sum = vec3_splat(0.0);
+	for (int i = 0; i < 8; ++i)
+	{
+		vec4 splash = u_splashes[i];
+		if (splash.z > 0.0 && abs(at.z - splash.w) < 8.0)
+		{
+			vec2 off = at.xy - splash.xy;
+			float d = length(off);
+			float ring = d - splash.z;
+			float away = abs(ring);
+			if (away < 200.0)
+			{
+				const float k = 0.52;     // ripples some 12 units long
+				const float speed = 23.0; // map units a second
+				vec2 way = (d > 0.001 ? off / d : vec2(1.0, 0.0)) * (ring < 0.0 ? -1.0 : 1.0);
+				float fade = exp(-away / 50.0);
+				sum.xy += way * (0.25 * fade * cos(k * (away - speed * u_water.y)));
+				float broken = 0.55 + 0.45 * noise(at.xy / 6.0 + vec2(u_water.y * 3.0, u_water.y * -2.0));
+				sum.z = max(sum.z, (1.0 - smoothstep(3.0, 18.0, away)) * broken);
+			}
+		}
+	}
+	return sum;
+}
+
+// A fountain's falling water drawn as water (water_sprites.h): the pixel
+// painted `painted` in the original's picture, the sprite lit `lit`, at
+// `at`: its surface faces the eye, bent by ripples running down it; it
+// mirrors the sky the more the more it turns away (Fresnel), glints where it
+// turns the sun into the eye, and between is water full of air, white where
+// the picture is light, the water's own colour where it is dark.
+vec3 fallingWater(vec3 painted, vec3 lit, vec3 at)
+{
+	vec3 towardsEye = normalize(u_eye.xyz - at);
+	vec3 across = vec3(-towardsEye.y, towardsEye.x, 0.0);
+	across = dot(across, across) > 0.000001 ? normalize(across) : vec3(1.0, 0.0, 0.0);
+	vec2 p = vec2(dot(at.xy, across.xy) / 5.0, at.z / 9.0 + u_water.y * 4.0);
+	float bendAcross = noise(p) - 0.5;
+	float bendUp = noise(p * 1.7 + vec2(3.1, 7.7)) - 0.5;
+	vec3 normal = normalize(towardsEye + across * (bendAcross * 1.6) + vec3(0.0, 0.0, bendUp * 0.8));
+	vec3 mirrored = reflect(-towardsEye, normal);
+	mirrored.z = abs(mirrored.z) + 0.02;
+	vec3 sky = skyColour(normalize(mirrored), at.xy);
+	float facing = clamp(dot(normal, towardsEye), 0.0, 1.0);
+	float fresnel = 0.02 + 0.98 * pow(1.0 - facing, 5.0);
+	float light = dot(painted, vec3(0.3, 0.59, 0.11));
+	vec3 body = mix(u_waterColour.rgb * 1.2, vec3(0.9, 0.95, 1.0), smoothstep(0.25, 0.8, light)) * lit;
+	vec3 colour = mix(body, sky, clamp(0.3 + fresnel, 0.0, 1.0));
+	vec3 sun = normalize(u_sun.xyz);
+	float glint = pow(clamp(dot(reflect(-sun, normal), towardsEye), 0.0, 1.0), 120.0) * smoothstep(0.0, 0.1, sun.z);
+	return colour + sunColour(sun.z) * (3.0 * glint);
 }

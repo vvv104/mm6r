@@ -156,6 +156,11 @@ void main()
 		uv = clamp(uv, least, most);
 	}
 	vec4 color = texture2D(s_texture, uv);
+	// A fountain's falling water, marked in its picture (u_water.x 2;
+	// water_sprites.h): drawn as water at the end.
+	vec3 painted = color.rgb;
+	float falling = u_water.x > 1.5 ? clamp((0.95 - color.a) / 0.15, 0.0, 1.0) : 0.0;
+	bool waterFace = u_water.x > 0.5 && u_water.x < 1.5;
 	// A pixel's sides on the face in map units (for the water's waves),
 	// taken before any branch.
 	vec2 sideX = dFdx(v_world.xy);
@@ -170,7 +175,7 @@ void main()
 		discard;
 	}
 	// The water: its own colour under the waves, not its texture's pattern.
-	if (u_water.x > 0.5)
+	if (waterFace)
 	{
 		color.rgb = u_waterColour.rgb;
 	}
@@ -225,13 +230,13 @@ void main()
 				}
 			}
 			// Wet after rain: what faces up darker, as soaked ground is.
-			if (u_clouds.z > 0.0 && u_water.x < 0.5 && dot(v_face.xyz, v_face.xyz) > 0.0001)
+			if (u_clouds.z > 0.0 && !waterFace && dot(v_face.xyz, v_face.xyz) > 0.0001)
 			{
 				color.rgb *= 1.0 - 0.35 * u_clouds.z * smoothstep(0.3, 0.9, normalize(v_face.xyz).z);
 			}
 			// Water: the sea, the rivers, the wells and the fountains, under
 			// waves that mirror the sky (water.sh).
-			if (u_water.x > 0.5)
+			if (waterFace)
 			{
 				vec3 towardsEye = u_eye.xyz - v_world;
 				float far = length(towardsEye);
@@ -258,6 +263,10 @@ void main()
 					down = length(flow) > 0.001 ? normalize(flow) : down;
 				}
 				vec4 waves = seaWaves(v_world.xy, sideX, sideY, down, river);
+				// A fountain's water falling into its pool.
+				vec3 splash = splashes(v_world);
+				waves.xy += splash.xy;
+				foam = max(foam, splash.z);
 				vec3 normal = wavesNormal(waves);
 				// The shores, the houses and the trees mirrored, where the water
 				// lies at the level they were mirrored at (not a well's), shaken
@@ -292,6 +301,10 @@ void main()
 	else
 	{
 		gl_FragColor = color * u_color;
+	}
+	if (falling > 0.0)
+	{
+		gl_FragColor.rgb = mix(gl_FragColor.rgb, fallingWater(painted, u_color.rgb, v_world), falling);
 	}
 	// Where the sphere of a spell's reach meets the face: a green line some
 	// two pixels wide at any distance; green waves run within it from its edge to its centre.

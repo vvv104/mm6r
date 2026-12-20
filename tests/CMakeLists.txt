@@ -35,6 +35,7 @@ add_executable(mm6r_tests
     unit/assets/test_indoor_sprites.cpp
     unit/assets/test_outdoor_lighting.cpp
     unit/assets/test_outdoor_mesh.cpp
+    unit/assets/test_water_sprites.cpp
     unit/assets/test_made_images.cpp
     unit/assets/test_model.cpp
     unit/assets/test_art_pack.cpp

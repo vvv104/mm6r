@@ -215,6 +215,16 @@ TEST_CASE("landDistance: how far the water lies from the land") {
     const auto inland = mm6r::assets::waterDistance(map, table.value(), kSide, 4096.0f);
     CHECK(inland[(128 * kSide) + 128] == doctest::Approx(256.0f)); // the land cell's edge
     CHECK(inland[(20 * kSide) + 20] == doctest::Approx(0.0f));     // the water
+
+    // A rock standing in the water, 300 units round: land too.
+    const std::vector<mm6r::Vec3> rocks{mm6r::Vec3(-20000.0f, 20000.0f, 300.0f)};
+    const auto withRock = mm6r::assets::landDistance(map, table.value(), kSide, 4096.0f, {}, rocks);
+    CHECK(withRock[(49 * kSide) + 49] == doctest::Approx(0.0f));
+    CHECK(withRock[(49 * kSide) + 52] == doctest::Approx(512.0f));
+    CHECK(at(49, 49) > 3000.0f); // not without it
+    const auto rockInland = mm6r::assets::waterDistance(map, table.value(), kSide, 4096.0f, {}, rocks);
+    CHECK(rockInland[(49 * kSide) + 49] > 0.0f);
+    CHECK(rockInland[(49 * kSide) + 52] == doctest::Approx(0.0f));
 }
 
 TEST_CASE("openWater: a river is narrow, the sea open") {
@@ -303,4 +313,33 @@ TEST_CASE("buildOutdoorMesh gives the terrain the normals of its slopes and the 
     const auto& grass = mesh.batches[0];
     CHECK(grass.vertices[1].nx > 0.0f); // the corner (0, 1)
     CHECK(mesh.batches[1].vertices[0].nz == doctest::Approx(1.0f));
+}
+
+TEST_CASE("modelWaterUnder: the height of a model's pool under a point") {
+    auto map = sampleMap();
+    map.models.clear();
+    auto table = mm6r::data::TileTable::parse(mm6r::test::tileTableOf({
+        {.texture = ""},
+        {.texture = "grass"},
+        {.texture = "water", .tileSet = 5, .attributes = mm6r::data::TileDesc::kWater},
+    }));
+    REQUIRE(table.ok());
+    // A square pool 200 across at height 40, and a stone rim face round it.
+    mm6r::data::OdmModel pool;
+    pool.vertices = {{0, 0, 40}, {200, 0, 40}, {200, 200, 40}, {0, 200, 40}};
+    mm6r::data::OdmFace water;
+    water.vertices = {0, 1, 2, 3};
+    water.normal = {0, 0, 65536};
+    water.texture = "Water";
+    mm6r::data::OdmFace rim = water;
+    rim.texture = "stone";
+    pool.faces = {rim, water};
+    map.models.push_back(pool);
+    const auto under = mm6r::assets::modelWaterUnder(map, table.value(), mm6r::Vec2(100.0f, 50.0f), 60.0f);
+    REQUIRE(under.has_value());
+    CHECK(*under == doctest::Approx(40.0f));
+    CHECK_FALSE(
+        mm6r::assets::modelWaterUnder(map, table.value(), mm6r::Vec2(300.0f, 50.0f), 60.0f).has_value());
+    CHECK_FALSE(
+        mm6r::assets::modelWaterUnder(map, table.value(), mm6r::Vec2(100.0f, 50.0f), 30.0f).has_value());
 }

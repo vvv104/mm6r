@@ -21,6 +21,8 @@ namespace mm6r::render {
 // Lights the world shader takes at once (the nearest ones; see
 // assets::nearestLights).
 inline constexpr std::size_t kMaxLights = 32;
+// The most fountains whose water falls into their pools drawn at once (water.sh).
+inline constexpr std::size_t kMaxSplashes = 8;
 
 // The original's indoor lighting for a draw (assets/indoor_lighting.h).
 // With `uniformDarkness` at 0 or more, surfaces take that level everywhere
@@ -80,6 +82,9 @@ struct IndoorLighting {
     u16 waveTexture = 0xFFFF;
     Vec4 waves{0.0f};
     Vec4 waveTurns{0.0f};
+    // Where fountains' water falls into their pools: xy the middle, z how
+    // far round it (0: none), w the pool's height.
+    std::array<Vec4, kMaxSplashes> splashes{};
     // Torch Light's power (1 without): the darkness by depth comes so many
     // times as far (read from the exe).
     float reach = 1.0f;

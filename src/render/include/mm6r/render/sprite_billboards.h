@@ -44,6 +44,7 @@ public:
     struct SpritePicture {
         core::Image image;
         IVec2 size{0};
+        bool fallingWater = false; // pixels marked as a fountain's water (water_sprites.h)
     };
     // A sprite of sprites.lod coloured with palette pal<paletteId>, or what
     // stands for it; empty if it cannot be loaded (it is then not drawn).

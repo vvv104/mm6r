@@ -46,6 +46,8 @@ public:
           m_waterColour(bgfx::createUniform("u_waterColour", bgfx::UniformType::Vec4)),
           m_waves(bgfx::createUniform("u_waves", bgfx::UniformType::Vec4)),
           m_waveTurns(bgfx::createUniform("u_waveTurns", bgfx::UniformType::Vec4)),
+          m_splashes(
+              bgfx::createUniform("u_splashes", bgfx::UniformType::Vec4, static_cast<u16>(kMaxSplashes))),
           m_waveSampler(bgfx::createUniform("s_waves", bgfx::UniformType::Sampler)),
           m_clip(bgfx::createUniform("u_clip", bgfx::UniformType::Vec4)),
           m_reflect(bgfx::createUniform("u_reflect", bgfx::UniformType::Vec4)),
@@ -66,6 +68,7 @@ public:
         bgfx::destroy(m_reflect);
         bgfx::destroy(m_clip);
         bgfx::destroy(m_waveSampler);
+        bgfx::destroy(m_splashes);
         bgfx::destroy(m_waveTurns);
         bgfx::destroy(m_waves);
         bgfx::destroy(m_waterColour);
@@ -100,8 +103,11 @@ public:
 
     // For the next draw call; disabled draws as the texture is. `water`: the
     // faces are water, under our own light drawn with waves mirroring the sky;
-    // `terrain`: the ground, the waves washing onto its shores.
-    void set(const IndoorLighting& lighting, bool water = false, bool terrain = false) const {
+    // `terrain`: the ground, the waves washing onto its shores; `falling`: a
+    // sprite whose marked pixels are a fountain's falling water, drawn as
+    // water under the sky (the sun on).
+    void set(const IndoorLighting& lighting, bool water = false, bool terrain = false,
+             bool falling = false) const {
         const std::size_t count = lighting.enabled ? std::min(lighting.lights.size(), kMaxLights) : 0;
         std::array<float, 4 * kMaxLights> positions{};
         std::array<float, 4 * kMaxLights> brightness{};
@@ -173,7 +179,9 @@ public:
         }
         const bool waves = water && lighting.enabled && sun.on;
         const Vec2 wind = lighting.sky.wind;
-        const std::array<float, 4> waterValues{waves ? 1.0f : 0.0f, lighting.waterSeconds, wind.x, wind.y};
+        const bool fountain = falling && sun.on;
+        const std::array<float, 4> waterValues{waves ? 1.0f : (fountain ? 2.0f : 0.0f), lighting.waterSeconds,
+                                               wind.x, wind.y};
         bgfx::setUniform(m_water, waterValues.data());
         const std::array<float, 4> clip{lighting.clip.x, lighting.clip.y, 0.0f, 0.0f};
         bgfx::setUniform(m_clip, clip.data());
@@ -193,7 +201,7 @@ public:
         if (shored) {
             bgfx::setTexture(kShoreStage, m_shoreSampler, bgfx::TextureHandle{lighting.shoreTexture});
         }
-        if (waves) {
+        if (waves || fountain) {
             const auto& sky = lighting.sky;
             const std::array<float, 4> towardsSun{sky.sun.x, sky.sun.y, sky.sun.z, 0.0f};
             const std::array<float, 4> moon{sky.moon.x, sky.moon.y, sky.moon.z, sky.moonLit};
@@ -210,6 +218,7 @@ public:
             const auto& look = lighting.waves;
             const std::array<float, 4> waveLook{look.x, look.y, look.z, look.w};
             bgfx::setUniform(m_waves, waveLook.data());
+            bgfx::setUniform(m_splashes, lighting.splashes.data(), static_cast<u16>(kMaxSplashes));
             const auto& turns = lighting.waveTurns;
             const std::array<float, 4> waveTurns{turns.x, turns.y, turns.z, turns.w};
             bgfx::setUniform(m_waveTurns, waveTurns.data());
@@ -217,7 +226,7 @@ public:
                 bgfx::setTexture(kWaveStage, m_waveSampler, bgfx::TextureHandle{lighting.waveTexture});
             }
         }
-        if (waves || washed) {
+        if (waves || washed || fountain) {
             const auto& own = lighting.waterColour;
             const std::array<float, 4> waterColour{own.r, own.g, own.b, 0.0f};
             bgfx::setUniform(m_waterColour, waterColour.data());
@@ -257,6 +266,7 @@ private:
     bgfx::UniformHandle m_waterColour;
     bgfx::UniformHandle m_waves;
     bgfx::UniformHandle m_waveTurns;
+    bgfx::UniformHandle m_splashes;
     bgfx::UniformHandle m_waveSampler;
     bgfx::UniformHandle m_clip;
     bgfx::UniformHandle m_reflect;
