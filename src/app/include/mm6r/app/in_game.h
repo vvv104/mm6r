@@ -604,6 +604,12 @@ private:
     // log for it (World::unloggedChanges), into the program's log, each
     // name once.
     void checkLog(float seconds);
+    // What the processes of each frame change, flat: the spells' ends, the
+    // hit and spell points, the conditions, the items; each is logged only
+    // when it changed these (`before` as it was).
+    [[nodiscard]] std::vector<std::int64_t> vitals() const;
+    void logIfVitals(const std::vector<std::int64_t>& before, game::Action action,
+                     game::ActionParams params = {});
     bool m_logChecked = false;
     float m_logCheckSeconds = 0.0f;
     std::set<std::string> m_logWarned;

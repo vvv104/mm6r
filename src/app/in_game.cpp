@@ -1677,6 +1677,9 @@ bool InGame::useHeld(std::size_t character) {
     // The original's words: the skill missing, the spell known; read, the book is gone.
     switch (rules::readBook(characters[character], m_characterRules, m_shops.guilds, *spell)) {
     case rules::Reading::Learned:
+        m_world.logAction(game::Action::LearnSpell, {{"character", static_cast<std::int64_t>(character)},
+                                                     {"spell", std::int64_t{*spell}},
+                                                     {"item", std::int64_t{held->number}}});
         held.reset();
         react(character, rules::reactionNamed(m_portraits, "learnSpell"));
         return true;
@@ -3934,27 +3937,29 @@ core::Result<void> InGame::stepHarm() {
                 hurtFace(n);
             }
         }
-        m_world.logIfChanged(game::Action::Drown);
+        m_world.logAction(game::Action::Drown);
     }
     // The worn items, once each of their minutes passed, however many did.
     m_wornTicks = std::min(m_wornTicks, now); // a save of an earlier time
     const auto minutes = [](std::uint64_t ticks) { return ticks / game::GameClock::kTicksPerMinute; };
     if (minutes(now) >= minutes(m_wornTicks) + static_cast<std::uint64_t>(m_harm.itemMinutes)) {
         m_wornTicks = now;
+        const auto wornBefore = vitals();
         for (auto& character : party.characters) {
             const auto effects = effectsOf(character);
             rules::wornStep(m_harm, character, effects.fullHitPoints, effects.fullSpellPoints,
                             endurance(effects), stamp);
         }
-        m_world.logIfChanged(game::Action::Worn);
+        logIfVitals(wornBefore, game::Action::Worn);
     }
+    const auto conditionsBefore = vitals();
     for (auto& character : party.characters) {
         rules::checkHitPoints(m_harm, character, effectsOf(character).fullHitPoints, stamp);
     }
     // No one left to act: the first asleep wakes, else the party dies; not
     // while it rests, asleep all (read from the exe).
     if (m_rest != Rest::Closed || rules::wakeOrDie(m_harm, party.characters) != rules::PartyState::Died) {
-        m_world.logIfChanged(game::Action::Conditions);
+        logIfVitals(conditionsBefore, game::Action::Conditions);
         return {};
     }
     // Dead in the Hive before its way out, the game is lost (read from the exe).
@@ -4002,7 +4007,7 @@ core::Result<void> InGame::stepHarm() {
             return moved.error();
         }
     }
-    m_world.logIfChanged(game::Action::PartyDied);
+    m_world.logAction(game::Action::PartyDied);
     m_previous = m_world.party();
     if (m_world.mapLoads() != m_shownLoads) {
         beginMapChange();
@@ -6418,13 +6423,15 @@ void InGame::joinGuild() {
     // (read from the exe).
     auto& party = m_world.roster();
     party.gold -= topic->price;
-    m_world.logAction(game::Action::JoinGuild,
-                      {{"house", std::int64_t{m_world.house() != nullptr ? m_world.house()->number : 0}},
-                       {"price", std::int64_t{topic->price}}});
     for (std::size_t i = 0; i < party.characters.size(); ++i) {
         party.characters[i].giveAward(static_cast<std::size_t>(topic->award));
         react(i, rules::reactionNamed(m_portraits, "award"));
     }
+    m_world.logAction(game::Action::JoinGuild,
+                      {{"house", std::int64_t{m_world.house() != nullptr ? m_world.house()->number : 0}},
+                       {"price", std::int64_t{topic->price}},
+                       {"award", std::int64_t{topic->award}},
+                       {"npc", std::int64_t{offer.npc}}});
     reactSelected(rules::reactionNamed(m_portraits, "joined"));
     if (const auto* npc = m_maps->npcs().find(offer.npc)) {
         const auto topics = m_world.topicsOf(*npc);
@@ -8617,7 +8624,10 @@ void InGame::pick(const Choice& choice) {
     } else if (choice.event == m_story.lost.topic && choice.event != 0) {
         askLost();
     } else {
-        m_world.talk(choice.event);
+        const auto people = persons();
+        const auto who = m_person < people.size() ? m_person : people.size() == 1 ? 0 : Choice::kNobody;
+        const auto* npc = who < people.size() ? people[who].npc : nullptr;
+        m_world.talk(choice.event, npc != nullptr ? npc->number : 0);
     }
 }
 
@@ -9142,6 +9152,35 @@ Vec3 moonLitFrom(Vec3 moon, Vec3 sun, double phase) {
 
 } // namespace
 
+std::vector<std::int64_t> InGame::vitals() const {
+    const auto& party = m_world.roster();
+    std::vector<std::int64_t> out;
+    for (const auto& buff : party.buffs) {
+        out.push_back(buff.expires);
+    }
+    for (const auto& character : party.characters) {
+        out.push_back(character.hitPoints);
+        out.push_back(character.spellPoints);
+        out.push_back(character.ageBonus);
+        out.insert(out.end(), character.conditions.begin(), character.conditions.end());
+        for (const auto& buff : character.buffs) {
+            out.push_back(buff.expires);
+        }
+        for (const auto& item : character.items) {
+            out.push_back(item.number);
+            out.push_back(item.flags);
+        }
+    }
+    return out;
+}
+
+void InGame::logIfVitals(const std::vector<std::int64_t>& before, game::Action action,
+                         game::ActionParams params) {
+    if (vitals() != before) {
+        m_world.logAction(action, std::move(params));
+    }
+}
+
 void InGame::checkLog(float seconds) {
     constexpr float kEverySeconds = 2.0f;
     m_logCheckSeconds += seconds;
@@ -9490,6 +9529,7 @@ core::Result<void> InGame::update(float seconds) {
         if (!stepped) {
             return stepped.error();
         }
+        const auto drainBefore = vitals();
         // Flying takes a spell point of Fly's caster every so many minutes
         // (its description; the exe's 5); out of them, the party falls.
         if (const auto every = buffRules.drainMinutes.find("fly");
@@ -9497,7 +9537,7 @@ core::Result<void> InGame::update(float seconds) {
             (void)rules::drainBuff(m_world.roster().buffs.at(*flySlot), characters, before,
                                    static_cast<std::int64_t>(m_world.clock().ticks()), every->second,
                                    static_cast<std::int64_t>(game::GameClock::kTicksPerMinute));
-            m_world.logIfChanged(game::Action::Drain, {{"spell", std::string("fly")}});
+            logIfVitals(drainBefore, game::Action::Drain, {{"spell", std::string("fly")}});
         }
         // So does walking on water with Water Walk (read from the exe); out
         // of them, the party drowns.
@@ -9506,14 +9546,15 @@ core::Result<void> InGame::update(float seconds) {
             (void)rules::drainBuff(m_world.roster().buffs.at(*waterWalkSlot), characters, before,
                                    static_cast<std::int64_t>(m_world.clock().ticks()), every->second,
                                    static_cast<std::int64_t>(game::GameClock::kTicksPerMinute));
-            m_world.logIfChanged(game::Action::Drain, {{"spell", std::string("waterWalk")}});
+            logIfVitals(drainBefore, game::Action::Drain, {{"spell", std::string("waterWalk")}});
         }
         shakeOn(m_clock.seconds());
         darkenOn(m_clock.seconds());
         // The spells past their time end (read from the exe: as the clock goes).
+        const auto expireBefore = vitals();
         rules::expireBuffs(m_characterRules, m_world.roster().characters, m_world.roster().buffs,
                            static_cast<std::int64_t>(m_world.clock().ticks()));
-        m_world.logIfChanged(game::Action::Expired);
+        logIfVitals(expireBefore, game::Action::Expired);
         // None selected: the first ready again is (read from the exe); in
         // the turn-based mode the queue selects.
         if (m_world.noneSelected() && !m_world.turnBased() &&
@@ -9541,7 +9582,7 @@ core::Result<void> InGame::update(float seconds) {
                     hurtFace(n);
                 }
             }
-            m_world.logIfChanged(game::Action::Fall, {{"height", static_cast<std::int64_t>(fell)}});
+            m_world.logAction(game::Action::Fall, {{"height", static_cast<std::int64_t>(fell)}});
         }
         if (stepped.value().mapChanged || m_world.mapLoads() != m_shownLoads) {
             beginMapChange();
@@ -9602,10 +9643,12 @@ core::Result<void> InGame::update(float seconds) {
         }
     }
     takeMonsterBlows();
+    const auto castsBefore = vitals();
     takeMonsterCasts();
-    m_world.logIfChanged(game::Action::MonsterSpells);
+    logIfVitals(castsBefore, game::Action::MonsterSpells);
+    const auto scriptsBefore = vitals();
     takeScriptCasts();
-    m_world.logIfChanged(game::Action::ScriptSpells);
+    logIfVitals(scriptsBefore, game::Action::ScriptSpells);
     if (auto harmed = stepHarm(); !harmed) {
         return harmed.error();
     }

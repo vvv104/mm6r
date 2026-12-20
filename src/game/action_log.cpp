@@ -28,12 +28,12 @@ const std::vector<ActionInfo>& infos() {
         {Action::Loaded, "loaded", {"name"}},
         {Action::Map, "map", {"from"}},
         {Action::EnterHouse, "enterHouse", {"house"}},
-        {Action::Topic, "topic", {"topic"}},
+        {Action::Topic, "topic", {"topic", "npc"}},
         {Action::Buy, "buy", {"character", "item", "price", "house"}},
         {Action::Sell, "sell", {"character", "item", "price", "house"}},
         {Action::Identify, "identify", {"character", "item", "price", "house"}},
         {Action::Repair, "repair", {"character", "item", "price", "house"}},
-        {Action::JoinGuild, "joinGuild", {"house", "price"}},
+        {Action::JoinGuild, "joinGuild", {"house", "price", "award", "npc"}},
         {Action::LearnSkill, "learnSkill", {"character", "skill", "mastery", "price"}},
         {Action::Train, "train", {"character", "level", "levels", "price"}},
         {Action::QuestTaken, "questTaken", {"quest"}},
@@ -76,6 +76,7 @@ const std::vector<ActionInfo>& infos() {
         {Action::Healed, "healed", {"why"}},
         {Action::Woke, "woke", {}},
         {Action::Prison, "prison", {}},
+        {Action::LearnSpell, "learnSpell", {"character", "spell", "item"}},
     };
     return table;
 }

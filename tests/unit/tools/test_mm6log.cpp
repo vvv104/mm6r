@@ -46,6 +46,9 @@ TEST_CASE("mm6log: a text is filled with the values named, ? for one missing") {
     CHECK(mm6r::tools::fillText("{character} sold {item} for {price} gold", params, namer) ==
           "? sold Bones for 1000 gold");
     CHECK(mm6r::tools::namedParams("{a} and {b}") == std::vector<std::string>{"a", "b"});
+    // A part in brackets only with all it names.
+    CHECK(mm6r::tools::fillText("Sold {item}[ in {house}][ for {price}]", params, namer) ==
+          "Sold Bones for 1000");
 }
 
 TEST_CASE("mm6log: the game's time as a day and an hour") {

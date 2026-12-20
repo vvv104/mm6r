@@ -493,6 +493,8 @@ public:
     // has it then: unloggedChanges): what goes on by itself is logged as it
     // changes something.
     void logIfChanged(Action action, ActionParams params = {});
+    // The characters' conditions, flat (what the story may change).
+    [[nodiscard]] std::vector<std::int64_t> storyConditions() const;
     // Into the log once the party is on the map it goes to next (a game
     // loaded or begun, before its map is).
     void logOnMap(Action action, ActionParams params = {});
@@ -1406,7 +1408,8 @@ public:
     // Talks about topic `event`: runs that event of global.evt, whose
     // messages are lines of npctext.txt. The topics the game answers itself
     // (teaching, guilds, the bounty hunt, the arena) do nothing yet.
-    void talk(std::uint32_t event);
+    // `npc`: who is asked (NPCdata.txt), 0 the house's proprietor (for the log).
+    void talk(std::uint32_t event, std::uint32_t npc = 0);
 
     // Moves the doors by `seconds`, and the collider with them; returns
     // whether anything moved.

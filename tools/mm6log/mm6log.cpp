@@ -4,10 +4,12 @@
 #include "mm6r/data/lod_archive.h"
 #include "mm6r/game/map_source.h"
 #include "mm6r/game/save_file.h"
+#include "mm6r/rules/ruleset.h"
 
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <array>
 #include <charconv>
 #include <cstdlib>
 #include <filesystem>
@@ -58,43 +60,200 @@ std::optional<std::filesystem::path> dataDir(std::optional<std::string_view> giv
     return std::filesystem::path(value);
 }
 
-// The names the data gives the numbers of the log.
-struct DataNames {
+// GLOBAL.TXT: the masteries as the game's spell card names them (Basic,
+// Expert, Master; read from the exe, as in_game.cpp has them).
+constexpr std::array<std::size_t, 3> kMasteryTexts{431, 433, 432};
+
+// The names the game's data gives the numbers of the log, and what the log
+// has told so far: the characters' names, the house the party is in.
+class Namer {
+public:
     std::optional<game::LodMapSource> maps;
     std::optional<assets::AssetCatalog> catalog;
-};
+    std::optional<rules::Ruleset> rules;
+    std::map<std::int64_t, std::string> characters;
+    std::int64_t house = 0;
 
-std::string numberText(const game::ActionValue& value) {
-    if (const auto* number = std::get_if<std::int64_t>(&value)) {
-        return std::to_string(*number);
+    // What the entry tells of the names, before its text.
+    void learn(const game::ActionEntry& entry) {
+        const auto who = paramOf(entry, "character");
+        const auto name = paramOf(entry, "name");
+        if (who != nullptr && name != nullptr) {
+            if (const auto* n = std::get_if<std::int64_t>(who)) {
+                if (const auto* text = std::get_if<std::string>(name)) {
+                    characters[*n] = *text;
+                }
+            }
+        }
+        if (entry.action == game::Action::EnterHouse) {
+            if (const auto* number = paramOf(entry, "house")) {
+                house = std::get_if<std::int64_t>(number) != nullptr ? std::get<std::int64_t>(*number) : 0;
+            }
+        } else if (entry.action == game::Action::Map || entry.action == game::Action::Loaded ||
+                   entry.action == game::Action::Joined || entry.action == game::Action::NewGame) {
+            house = 0;
+        }
     }
-    if (const auto* text = std::get_if<std::string>(&value)) {
-        return *text;
-    }
-    std::string joined;
-    for (const auto n : std::get<std::vector<std::int64_t>>(value)) {
-        joined += joined.empty() ? "" : ", ";
-        joined += std::to_string(n);
-    }
-    return "(" + joined + ")";
-}
 
-std::string nameOf(const DataNames& data, const std::map<std::int64_t, std::string>& characters,
-                   std::string_view param, const game::ActionValue& value) {
-    if (const auto* text = std::get_if<std::string>(&value)) {
-        if ((param == "to" || param == "from") && data.catalog) {
-            if (const auto name = data.catalog->mapStats().nameOf(*text)) {
+    [[nodiscard]] std::string mapName(std::string_view file) const {
+        if (catalog) {
+            if (const auto name = catalog->mapStats().nameOf(file)) {
                 return std::string(*name);
             }
         }
-        return *text;
+        return std::string(file);
     }
-    const auto* number = std::get_if<std::int64_t>(&value);
-    if (number == nullptr) {
-        return numberText(value);
+
+    [[nodiscard]] std::string name(const game::ActionEntry& entry, std::string_view param,
+                                   const game::ActionValue& value) const {
+        if (const auto* text = std::get_if<std::string>(&value)) {
+            return param == "to" || param == "from" ? mapName(*text) : *text;
+        }
+        if (const auto* list = std::get_if<std::vector<std::int64_t>>(&value)) {
+            // By character: "Roderick 14, Alexis 14".
+            std::string joined;
+            for (std::size_t c = 0; c < list->size(); ++c) {
+                joined += joined.empty() ? "" : ", ";
+                joined += characterName(static_cast<std::int64_t>(c)) + " " + std::to_string((*list)[c]);
+            }
+            return joined;
+        }
+        const auto n = std::get<std::int64_t>(value);
+        if (param == "character") {
+            return characterName(n);
+        }
+        if (param == "killed") {
+            return n != 0 ? ", killed" : "";
+        }
+        if (param == "heal") {
+            return n != 0 ? " and heal" : "";
+        }
+        if (param == "class") {
+            const auto* tier = paramOf(entry, "tier");
+            const auto row = (static_cast<std::size_t>(n) * 3) +
+                             (tier != nullptr ? static_cast<std::size_t>(std::get<std::int64_t>(*tier)) : 0);
+            if (maps && row < maps->classNames().size()) {
+                return maps->classNames()[row];
+            }
+            return std::to_string(n);
+        }
+        if (param == "mastery") {
+            if (maps && n >= 1 && n <= 3) {
+                return std::string(maps->text().at(kMasteryTexts.at(static_cast<std::size_t>(n) - 1)));
+            }
+            return std::to_string(n);
+        }
+        if (param == "skill" && rules && maps && n >= 0 &&
+            std::cmp_less(n, rules->characters.skills.size())) {
+            const auto& skill = rules->characters.skills[static_cast<std::size_t>(n)];
+            return skill.nameText != 0
+                       ? std::string(maps->text().at(static_cast<std::size_t>(skill.nameText)))
+                       : skill.key;
+        }
+        if (param == "condition" && rules && maps && n >= 0 &&
+            std::cmp_less(n, rules->characters.conditions.size())) {
+            const auto& condition = rules->characters.conditions[static_cast<std::size_t>(n)];
+            return condition.nameText != 0
+                       ? std::string(maps->text().at(static_cast<std::size_t>(condition.nameText)))
+                       : condition.key;
+        }
+        if (param == "npc") {
+            if (n > 0 && maps) {
+                if (const auto* npc = maps->npcs().find(static_cast<std::uint32_t>(n))) {
+                    return npc->name;
+                }
+            }
+            // The proprietor of the house the party is in.
+            if (const auto* here = houseOf(house); here != nullptr && !here->owner.empty()) {
+                return here->owner;
+            }
+            return n > 0 ? std::format("person {}", n) : "the proprietor";
+        }
+        if (n <= 0) {
+            return param == "item" || param == "spell" ? std::string() : std::to_string(n);
+        }
+        const auto number = static_cast<std::uint32_t>(n);
+        if (maps) {
+            if (param == "item") {
+                if (const auto* item = maps->items().find(number)) {
+                    return item->name;
+                }
+            } else if (param == "house") {
+                if (const auto* here = houseOf(n)) {
+                    return houseName(*here);
+                }
+            } else if (param == "spell") {
+                if (const auto* spell = maps->spells().find(number)) {
+                    return spell->name;
+                }
+            } else if (param == "quest") {
+                return std::string(maps->quests().at(number));
+            } else if (param == "topic") {
+                return std::string(maps->topics().at(number));
+            } else if (param == "award") {
+                return std::string(maps->awards().at(number));
+            }
+        }
+        if (param == "kind" && catalog) {
+            if (const auto* kind = catalog->monsterKinds().byNumber(static_cast<int>(n))) {
+                return kind->name;
+            }
+        }
+        return std::to_string(n);
     }
-    const auto n = *number;
-    if (param == "character") {
+
+    // What `changes` (an entry's) did, in words: "gold 1200, quest: ...,
+    // Roderick hp 20"; at most a few, the rest counted.
+    [[nodiscard]] std::string changesText(const game::PartyState& changes) const {
+        constexpr std::size_t kMost = 6;
+        std::vector<std::string> said;
+        for (const auto& [key, value] : changes) {
+            said.push_back(changeText(key, value));
+        }
+        std::string out;
+        for (std::size_t i = 0; i < said.size() && i < kMost; ++i) {
+            out += (i == 0 ? "" : ", ") + said[i];
+        }
+        if (said.size() > kMost) {
+            out += std::format(" and {} more", said.size() - kMost);
+        }
+        return out;
+    }
+
+private:
+    [[nodiscard]] std::string changeText(std::string_view key, std::int64_t value) const {
+        const auto numberAfter = [](std::string_view rest) {
+            std::int64_t n = 0;
+            const auto end = rest.find('.');
+            const auto digits = rest.substr(0, end);
+            (void)std::from_chars(digits.data(), digits.data() + digits.size(), n);
+            return n;
+        };
+        if (key.starts_with("quest.")) {
+            const auto quest = numberAfter(key.substr(6));
+            const auto text = maps ? std::string(maps->quests().at(static_cast<std::size_t>(quest)))
+                                   : std::to_string(quest);
+            return (value != 0 ? "quest: " : "quest over: ") + (text.empty() ? std::to_string(quest) : text);
+        }
+        if (key.starts_with("item.")) {
+            const auto item = numberAfter(key.substr(5));
+            const auto* known = maps ? maps->items().find(static_cast<std::uint32_t>(item)) : nullptr;
+            const auto name = known != nullptr ? known->name : std::format("item {}", item);
+            return value != 0 ? std::format("{} x{}", name, value) : std::format("no {}", name);
+        }
+        if (key.starts_with('c') && key.size() > 2 && key[2] == '.') {
+            return characterName(key[1] - '0') + " " + std::string(key.substr(3)) + " " +
+                   std::to_string(value);
+        }
+        return std::string(key) + " " + std::to_string(value);
+    }
+
+    static const game::ActionValue* paramOf(const game::ActionEntry& entry, std::string_view name) {
+        const auto found = std::ranges::find(entry.params, name, &game::ActionParams::value_type::first);
+        return found != entry.params.end() ? &found->second : nullptr;
+    }
+
+    [[nodiscard]] std::string characterName(std::int64_t n) const {
         if (n < 0) {
             return "the party";
         }
@@ -102,39 +261,23 @@ std::string nameOf(const DataNames& data, const std::map<std::int64_t, std::stri
         return name != characters.end() && !name->second.empty() ? name->second
                                                                  : std::format("character {}", n + 1);
     }
-    if (n <= 0) {
-        return param == "item" || param == "spell" ? std::string() : std::to_string(n);
+
+    [[nodiscard]] const data::House* houseOf(std::int64_t number) const {
+        return maps && number > 0 ? maps->houses().find(static_cast<std::uint32_t>(number)) : nullptr;
     }
-    const auto unsignedNumber = static_cast<std::uint32_t>(n);
-    if (data.maps) {
-        const auto& maps = *data.maps;
-        if (param == "item") {
-            if (const auto* item = maps.items().find(unsignedNumber)) {
-                return item->name;
-            }
-        } else if (param == "house") {
-            if (const auto* house = maps.houses().find(unsignedNumber)) {
-                return house->name;
-            }
-        } else if (param == "spell") {
-            if (const auto* spell = maps.spells().find(unsignedNumber)) {
-                return spell->name;
-            }
-        } else if (param == "quest") {
-            return std::string(maps.quests().at(unsignedNumber));
-        } else if (param == "topic") {
-            return std::string(maps.topics().at(unsignedNumber));
-        } else if (param == "award") {
-            return std::string(maps.awards().at(unsignedNumber));
+
+    // Its name; one the table names only as a house: its kind and whose.
+    static std::string houseName(const data::House& house) {
+        if (!house.name.empty() && house.name != "House") {
+            return house.name;
         }
-    }
-    if (param == "kind" && data.catalog) {
-        if (const auto* kind = data.catalog->monsterKinds().byNumber(static_cast<int>(n))) {
-            return kind->name;
+        std::string said = house.type.empty() ? house.name : house.type;
+        if (!house.owner.empty()) {
+            said += " of " + house.owner;
         }
+        return said;
     }
-    return std::to_string(n);
-}
+};
 
 } // namespace
 
@@ -166,6 +309,20 @@ std::vector<std::string> namedParams(std::string_view text) {
 }
 
 std::string fillText(std::string_view text, const game::ActionParams& params, const ValueNamer& namer) {
+    // A part in brackets is left out when a parameter it names is missing.
+    if (const auto open = text.find('['); open != std::string_view::npos) {
+        const auto close = text.find(']', open);
+        if (close != std::string_view::npos) {
+            const auto part = text.substr(open + 1, close - open - 1);
+            const bool whole = std::ranges::all_of(namedParams(part), [&params](const std::string& name) {
+                return std::ranges::find(params, name, &game::ActionParams::value_type::first) !=
+                       params.end();
+            });
+            return fillText(text.substr(0, open), params, namer) +
+                   (whole ? fillText(part, params, namer) : std::string()) +
+                   fillText(text.substr(close + 1), params, namer);
+        }
+    }
     std::string out;
     std::size_t at = 0;
     while (at < text.size()) {
@@ -256,8 +413,16 @@ int runLog(std::span<const std::string_view> args, std::ostream& out, std::ostre
         err << "mm6log: " << texts.error().context << ": " << texts.error().message << '\n';
         return kLogFailure;
     }
-    DataNames names;
-    if (const auto dir = dataDir(data)) {
+    Namer names;
+    // The game: given, MM6R_DATA_PATH, or the one whose Saves the save is in.
+    auto dir = dataDir(data);
+    if (!dir) {
+        const auto saves = std::filesystem::path(*saveFile).parent_path();
+        if (std::error_code error; std::filesystem::exists(saves.parent_path() / "data", error)) {
+            dir = saves.parent_path();
+        }
+    }
+    if (dir) {
         if (auto maps = game::LodMapSource::open(*dir)) {
             names.maps.emplace(std::move(maps).value());
         } else {
@@ -267,28 +432,25 @@ int runLog(std::span<const std::string_view> args, std::ostream& out, std::ostre
             names.catalog.emplace(std::move(catalog).value());
         }
     }
-    std::map<std::int64_t, std::string> characters;
-    const ValueNamer namer = [&](std::string_view param, const game::ActionValue& value) {
-        return nameOf(names, characters, param, value);
-    };
+    if (auto rules = rules::loadRuleset(MM6R_RULES_DIR, "mm6")) {
+        names.rules.emplace(std::move(rules).value());
+    }
     for (const auto& entry : entries) {
-        const auto& info = game::actionInfo(entry.action);
-        // The names of the characters, as the entries that make them say.
-        const auto param = [&entry](std::string_view name) {
-            return std::ranges::find(entry.params, name, &game::ActionParams::value_type::first);
+        names.learn(entry);
+        const ValueNamer namer = [&names, &entry](std::string_view param, const game::ActionValue& value) {
+            return names.name(entry, param, value);
         };
-        if (const auto who = param("character"), name = param("name");
-            who != entry.params.end() && name != entry.params.end()) {
-            if (const auto* n = std::get_if<std::int64_t>(&who->second)) {
-                if (const auto* s = std::get_if<std::string>(&name->second)) {
-                    characters[*n] = *s;
-                }
-            }
-        }
+        const auto& info = game::actionInfo(entry.action);
         const auto found = texts.value().find(info.name);
         const auto line = found != texts.value().end() ? fillText(found->second, entry.params, namer)
                                                        : std::string(info.name);
-        out << entry.host << "  " << gameTime(entry.ticks) << "  " << entry.map << "  " << line << '\n';
+        // What goes on by itself is told by what it changed.
+        const bool byItself = entry.action >= game::Action::Expired && entry.action <= game::Action::Prison;
+        const auto changed = byItself && !entry.changes.empty()
+                                 ? " (" + names.changesText(entry.changes) + ")"
+                                 : std::string();
+        out << entry.host << "  " << gameTime(entry.ticks) << "  " << names.mapName(entry.map) << "  " << line
+            << changed << '\n';
     }
     return kLogOk;
 }
