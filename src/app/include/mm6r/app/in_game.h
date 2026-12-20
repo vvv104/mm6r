@@ -1057,11 +1057,13 @@ private:
     void castOnItem(std::size_t character, std::size_t cell);
     // `character` hurt by `amount` of `kind` (HarmRules::resistedKinds),
     // resisted by its resistance and Luck, its face made if it was.
-    // `monster`: whose blow it is, if a monster's (for the log).
-    void hurtBy(std::size_t character, int kind, int amount,
+    // For the log: `source` what hurt it ("monster", "trap", ...);
+    // `monster` whose blow it is, if a monster's.
+    void hurtBy(std::size_t character, int kind, int amount, std::string_view source,
                 std::optional<std::size_t> monster = std::nullopt);
-    // Each character a burst hurts, by `strike`, its damage rolled for each.
-    void hurtAllBy(const game::World::Strike& strike);
+    // Each character a burst hurts, by `strike`, its damage rolled for each;
+    // `source` as hurtBy's.
+    void hurtAllBy(const game::World::Strike& strike, std::string_view source);
     // The monsters' blows that reached the party this step, each on a
     // character or on every one (read from the exe).
     void takeMonsterBlows();
@@ -1161,8 +1163,9 @@ private:
     // The open chest's gold to the party, then it closed (the user's design).
     void takeGold();
     // Gold found: what the hirelings add, less their share, into the party's
-    // gold, said (read from the exe).
-    void findGold(std::int64_t gold);
+    // gold, said (read from the exe); `source` where it came from, for the
+    // log ("body", "chest", "ground", ...).
+    void findGold(std::int64_t gold, std::string_view source);
     // The item in the hand at the pointer, over everything.
     void drawHeld(IVec2 viewport);
     bool clickInventory(rules::Character& character);

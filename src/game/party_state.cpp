@@ -30,10 +30,13 @@ public:
         put(prefix + "free", buff.free ? 1 : 0);
     }
 
+    // Whether it is known is no part of it: knowing comes of a look, of a
+    // skill, of a shop (which is logged), not of a fact of the party's.
     void countItem(const rules::CharacterItem& item) {
         if (item.number != 0) {
             ++m_state[std::format("item.{}.{}.{}.{}.{}.{}.{}", item.number, item.bonus, item.bonusStrength,
-                                  item.special, item.charges, item.flags, item.maxCharges)];
+                                  item.special, item.charges, item.flags & ~rules::kIdentified,
+                                  item.maxCharges)];
         }
     }
 
@@ -69,8 +72,6 @@ void putCharacter(StateWriter& out, const std::string& c, const rules::Character
                 static_cast<std::int64_t>(character.skills[s].mastery));
     }
     out.putEach(c + "spell.", character.spells);
-    out.put(c + "quickSpell", character.quickSpell);
-    out.put(c + "attackSpell", character.attackSpell);
     for (const auto& [spell, casts] : character.castsToday) {
         out.put(std::format("{}castsToday.{}", c, spell), casts);
     }

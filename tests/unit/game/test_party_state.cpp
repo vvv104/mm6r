@@ -53,8 +53,10 @@ TEST_CASE("The party's state names what a player sees, the zeros left out") {
     CHECK(state.at("c1.condition.2") == 777);
     CHECK(state.at("c1.buff.1.expires") == 5000);
     CHECK(state.at("c1.buff.1.free") == 1);
-    // The items the party's, how many of each: the one in the hand too.
-    CHECK(state.at("item.12.1.0.0.0.1.0") == 2);
+    // The items the party's, how many of each: the one in the hand too,
+    // identified or not alike.
+    CHECK(state.at("item.12.1.0.0.0.0.0") == 2);
+    CHECK_FALSE(state.contains("item.12.1.0.0.0.1.0"));
     CHECK(state.at("item.80.0.0.0.0.0.0") == 1);
     CHECK_FALSE(state.contains("bank"));
     CHECK_FALSE(state.contains("c1.recovery"));
