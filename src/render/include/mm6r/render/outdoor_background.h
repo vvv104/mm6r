@@ -88,6 +88,13 @@ public:
               float brightness = 1.0f, Vec4 fog = Vec4(0.0f), Vec2 fogEdge = Vec2(0.0f, 1.0f),
               Vec4 mist = Vec4(0.0f), Vec2 mistRange = Vec2(0.0f, 1.0f)) const;
 
+    // The water's waves as `draw` last worked them out (SeaWaves), for the
+    // world's water to take the same: their atlas and the shader's look of
+    // them (SeaWaves).
+    [[nodiscard]] u16 waveTexture() const;
+    [[nodiscard]] Vec4 waveLook() const;
+    [[nodiscard]] Vec4 waveTurns() const;
+
 private:
     struct State;
 

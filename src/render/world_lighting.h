@@ -44,6 +44,9 @@ public:
           m_eye(bgfx::createUniform("u_eye", bgfx::UniformType::Vec4)),
           m_water(bgfx::createUniform("u_water", bgfx::UniformType::Vec4)),
           m_waterColour(bgfx::createUniform("u_waterColour", bgfx::UniformType::Vec4)),
+          m_waves(bgfx::createUniform("u_waves", bgfx::UniformType::Vec4)),
+          m_waveTurns(bgfx::createUniform("u_waveTurns", bgfx::UniformType::Vec4)),
+          m_waveSampler(bgfx::createUniform("s_waves", bgfx::UniformType::Sampler)),
           m_clip(bgfx::createUniform("u_clip", bgfx::UniformType::Vec4)),
           m_reflect(bgfx::createUniform("u_reflect", bgfx::UniformType::Vec4)),
           m_reflectionSampler(bgfx::createUniform("s_reflection", bgfx::UniformType::Sampler)),
@@ -62,6 +65,9 @@ public:
         bgfx::destroy(m_reflectionSampler);
         bgfx::destroy(m_reflect);
         bgfx::destroy(m_clip);
+        bgfx::destroy(m_waveSampler);
+        bgfx::destroy(m_waveTurns);
+        bgfx::destroy(m_waves);
         bgfx::destroy(m_waterColour);
         bgfx::destroy(m_water);
         bgfx::destroy(m_eye);
@@ -201,6 +207,15 @@ public:
             bgfx::setUniform(m_moonLight, moonLight.data());
             bgfx::setUniform(m_stars, stars.data(), 3);
             bgfx::setUniform(m_eye, eye.data());
+            const auto& look = lighting.waves;
+            const std::array<float, 4> waveLook{look.x, look.y, look.z, look.w};
+            bgfx::setUniform(m_waves, waveLook.data());
+            const auto& turns = lighting.waveTurns;
+            const std::array<float, 4> waveTurns{turns.x, turns.y, turns.z, turns.w};
+            bgfx::setUniform(m_waveTurns, waveTurns.data());
+            if (lighting.waveTexture != 0xFFFF) {
+                bgfx::setTexture(kWaveStage, m_waveSampler, bgfx::TextureHandle{lighting.waveTexture});
+            }
         }
         if (waves || washed) {
             const auto& own = lighting.waterColour;
@@ -240,6 +255,9 @@ private:
     bgfx::UniformHandle m_eye;
     bgfx::UniformHandle m_water;
     bgfx::UniformHandle m_waterColour;
+    bgfx::UniformHandle m_waves;
+    bgfx::UniformHandle m_waveTurns;
+    bgfx::UniformHandle m_waveSampler;
     bgfx::UniformHandle m_clip;
     bgfx::UniformHandle m_reflect;
     bgfx::UniformHandle m_reflectionSampler;
@@ -252,6 +270,8 @@ private:
     static constexpr u8 kReflectionStage = 5;
     // The stage of the water's distance from the land (fs_world.sc).
     static constexpr u8 kShoreStage = 6;
+    // The stage of the water's waves (water.sh).
+    static constexpr u8 kWaveStage = 7;
 };
 
 } // namespace mm6r::render
