@@ -160,6 +160,8 @@ add_executable(mm6r_tests
     unit/game/test_way_search.cpp
     unit/game/test_picking.cpp
     unit/game/test_event_values.cpp
+    unit/game/test_action_log.cpp
+    unit/game/test_party_state.cpp
     unit/game/test_save_file.cpp
     unit/game/test_saved_maps.cpp
     unit/game/test_world.cpp
@@ -213,6 +215,11 @@ if(TARGET mm6tool_lib)
     find_package(nlohmann_json REQUIRED CONFIG)
     target_sources(mm6r_tests PRIVATE unit/tools/test_mm6tool.cpp unit/tools/test_game_container.cpp)
     target_link_libraries(mm6r_tests PRIVATE mm6tool_lib nlohmann_json::nlohmann_json)
+endif()
+
+if(TARGET mm6log_lib)
+    target_sources(mm6r_tests PRIVATE unit/tools/test_mm6log.cpp)
+    target_link_libraries(mm6r_tests PRIVATE mm6log_lib)
 endif()
 
 # The plugin is loaded as Total Commander loads it.

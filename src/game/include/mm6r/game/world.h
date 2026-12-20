@@ -8,6 +8,7 @@
 #include "mm6r/data/map_stats.h"
 #include "mm6r/data/monster_table.h"
 #include "mm6r/data/object_lists.h"
+#include "mm6r/game/action_log.h"
 #include "mm6r/game/collision.h"
 #include "mm6r/game/doors.h"
 #include "mm6r/game/event_values.h"
@@ -455,6 +456,52 @@ public:
     // names more than one map), as no map tells which of them it was.
     [[nodiscard]] const std::set<std::uint32_t>& visitedHouses() const noexcept { return m_visited; }
     void setVisitedHouses(std::set<std::uint32_t> houses);
+    // The log of the actions of the game (action_log.h), from its start;
+    // each put down with the time here and in the game, the map and the
+    // party's place.
+    [[nodiscard]] const ActionLog& actionLog() const noexcept { return m_actionLog; }
+    // The log given goes on from the party as it says (stateOfLog); none: the
+    // first entry then has all of the party. All of it is kept, none in a save.
+    void setActionLog(std::vector<ActionEntry> entries);
+    // Only the entries not yet in a save on disk are kept (actionLog); those
+    // before are in the save `logBase` (the one loaded, then the last
+    // written), copied from it into the next one written, if the hash of its
+    // log is still `hash` (action_log.h: logHash). `state`: the party as the
+    // log of that save leaves it.
+    void continueLog(PartyState state, std::optional<std::filesystem::path> base, std::uint64_t hash);
+    [[nodiscard]] std::uint64_t logBaseHash() const noexcept { return m_logBaseHash; }
+    [[nodiscard]] const std::optional<std::filesystem::path>& logBase() const noexcept { return m_logBase; }
+    // The party as the entries in `logBase` leave it: an entry of it in
+    // place of them, should that save be gone.
+    [[nodiscard]] const PartyState& logBaseState() const noexcept { return m_logBaseState; }
+    // How many entries were made, those in `logBase` among them.
+    [[nodiscard]] std::size_t loggedTotal() const noexcept {
+        return m_logFirst + m_actionLog.entries().size();
+    }
+    // A save with the first `total` entries (loggedTotal then) is on disk
+    // at `file`, the hash of its log `hash` (logHashOf): those are let go
+    // of, and it is the log's base.
+    void logStored(const std::filesystem::path& file, std::size_t total, std::uint64_t hash);
+    // The party as it is now (partyState).
+    [[nodiscard]] PartyState partyStateNow() const;
+    // What of the party changed since the last entry of the log without one
+    // (stateMismatches of the log's state now and the party's): none when
+    // the log tells all.
+    [[nodiscard]] std::vector<std::string> unloggedChanges() const;
+    void logAction(Action action, ActionParams params = {});
+    // The same, only if the party changed since the last entry (as the log
+    // has it then: unloggedChanges): what goes on by itself is logged as it
+    // changes something.
+    void logIfChanged(Action action, ActionParams params = {});
+    // Into the log once the party is on the map it goes to next (a game
+    // loaded or begun, before its map is).
+    void logOnMap(Action action, ActionParams params = {});
+    // The party as it is into the log: a new game's (NewGame and
+    // CharacterCreated each), or that of a save without a log (Joined and
+    // CharacterState each), once on the map (logOnMap).
+    void logParty(bool newGame);
+    // The time on the computer, for the log (hostTime; tests set their own).
+    void setHostClock(std::function<std::string()> clock) { m_hostClock = std::move(clock); }
     // The maps of the towns of Town Portal and their MapStats rows: a house
     // entered on one makes it the party's last town (read from the exe).
     void setPortalTowns(std::vector<std::pair<std::string, int>> towns) { m_portalTowns = std::move(towns); }
@@ -675,6 +722,10 @@ public:
         std::optional<int> handAttack{};
         // No distance makes it harder to hit (a blaster's from Expert on).
         bool steady = false;
+        // What it is struck with, for the log of the actions: the
+        // weapon's item, or the spell (0 none).
+        std::int32_t item = 0;
+        int spell = 0;
     };
     // A shot of a character's (shoot, castMissile): whose, how it strikes
     // (rolled where it does) and the rules of its blow.
@@ -1401,8 +1452,11 @@ private:
     // Runs event `event` of `script` from its record `first`, its messages
     // from `script.strings`.
     // `typed`: what was typed to a prompt the event waited with.
+    // What it changed of the party is logged after it (Action::Event).
     void run(const MapScript& script, std::uint16_t event, std::size_t first = 0,
              std::optional<std::string> typed = std::nullopt);
+    void runOnce(const MapScript& script, std::uint16_t event, std::size_t first,
+                 std::optional<std::string> typed);
 
     // Events on the map's faces (read from the exe): `model` the model of an
     // outdoor map, none indoors, `face` none for all its faces; off the map
@@ -1491,7 +1545,7 @@ private:
     void take(const rules::CharacterItem& item);
     // Puts `item` into the bag of the selected character or the next with
     // room, else into the hand (read from the exe); without shapes, into `m_bag`.
-    void stow(const rules::CharacterItem& item);
+    std::optional<std::size_t> stow(const rules::CharacterItem& item); // to whom, none to the bag apart
     // Puts `item` into the first bag with room, the characters looked at from
     // `first` on: the character it went to; none without room.
     std::optional<std::size_t> putInFirstBag(const rules::CharacterItem& item, const rules::ItemShape& shape,
@@ -1641,9 +1695,17 @@ private:
     std::map<std::uint32_t, std::array<std::uint32_t, 3>> m_npcTopics; // by person, as SetNpcTopic left them
     std::map<std::uint32_t, std::size_t> m_npcNews;                    // by person, see newsOf
     std::map<std::uint32_t, std::uint32_t> m_npcHouses;                // by person, as MoveNpc left them
-    std::set<std::uint32_t> m_visited;                                 // by number alone: visitedHouses
-    std::set<VisitedPlace> m_visitedOn;                                // by map: visitedPlaces
-    std::vector<std::pair<std::string, int>> m_portalTowns;            // setPortalTowns
+    ActionLog m_actionLog;
+    PartyState m_loggedState; // the party as the log has it, at its last entry
+    std::optional<std::filesystem::path> m_logBase;
+    PartyState m_logBaseState;
+    std::uint64_t m_logBaseHash = 0;
+    std::size_t m_logFirst = 0; // how many entries are in m_logBase
+    std::function<std::string()> m_hostClock = hostTime;
+    std::vector<std::pair<Action, ActionParams>> m_logOnMap; // logOnMap's
+    std::set<std::uint32_t> m_visited;                       // by number alone: visitedHouses
+    std::set<VisitedPlace> m_visitedOn;                      // by map: visitedPlaces
+    std::vector<std::pair<std::string, int>> m_portalTowns;  // setPortalTowns
     // The party in house `number`: visited, its news picked, the town's
     // map its last town (setPortalTowns).
     void enterHouse(std::uint32_t number);
@@ -1940,6 +2002,8 @@ private:
     Blow blowAt(std::size_t index, std::size_t striker, const Strike& strike,
                 const rules::CombatRules& combat, const rules::CharacterRules& characters,
                 Vec3 way = Vec3(0.0f));
+    Blow strikeOnce(std::size_t index, std::size_t striker, const Strike& strike,
+                    const rules::CombatRules& combat, const rules::CharacterRules& characters, Vec3 way);
     // A monster of `kind` killed: the bounties on it may be collected.
     void countBounty(int kind) noexcept;
     // What the story does of the monsters killed and the nights slept since

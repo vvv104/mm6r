@@ -201,6 +201,7 @@ Notation: `[ ]` — not done, `[x]` — done. Document references are in parenth
 - [ ] First-run wizard: locating MM6 data, file verification (01)
 - [ ] Player documentation (README, FAQ), project page
 - [ ] Beta test, critical bug fixes
+- [ ] The whole game played again from a save (the user's wish, put off): its start, the draw's seed and every input by step kept with it, the simulation at a fixed step with all chance from that seed; only the same build plays it back. The log of the actions (08) is there already
 - [ ] Release following `release.md`
 
 **Acceptance:** the success criteria from `00-vision.md` are met.

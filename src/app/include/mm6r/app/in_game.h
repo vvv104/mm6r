@@ -161,6 +161,9 @@ public:
     }
     // The party takes no harm at all (--god, for checks).
     void setInvulnerable(bool invulnerable) { m_harm.invulnerable = invulnerable; }
+    // What of the party changes with no entry of the log for it is said in
+    // the program's log (--check-log, for checks).
+    void setLogChecked(bool checked) { m_logChecked = checked; }
     // Whether a spell waits for what it is cast on, a character or what is
     // in the view, the pointer free (the exe shows its target cursor
     // meanwhile, in either mode).
@@ -592,11 +595,18 @@ private:
     std::uint32_t m_soundedStowed = 0;         // the items stowed as the sound last heard them
     bool m_soundedBook = false;                // whether the book was open as its sound last heard it
     float m_aspect = 16.0f / 9.0f;
-    IVec2 m_viewport{0};             // the size of the last frame drawn
-    double m_mapSeconds = 0.0;       // since the current map was entered
-    std::string m_hint;              // of what the middle of the view is on
-    std::string m_message;           // the last text an event showed
-    float m_messageSeconds = 0.0f;   // how long it stays shown
+    IVec2 m_viewport{0};           // the size of the last frame drawn
+    double m_mapSeconds = 0.0;     // since the current map was entered
+    std::string m_hint;            // of what the middle of the view is on
+    std::string m_message;         // the last text an event showed
+    float m_messageSeconds = 0.0f; // how long it stays shown
+    // Every few seconds: what of the party changed with no entry of the
+    // log for it (World::unloggedChanges), into the program's log, each
+    // name once.
+    void checkLog(float seconds);
+    bool m_logChecked = false;
+    float m_logCheckSeconds = 0.0f;
+    std::set<std::string> m_logWarned;
     std::string m_promptTyped;       // the answer being typed to the world's prompt
     std::string m_happened;          // in a house: what happened, over the faces
     float m_happenedSeconds = 0.0f;  // how long it stays shown
@@ -722,6 +732,8 @@ private:
     struct WaitingSave {
         std::filesystem::path file;
         std::vector<data::LodFile> files;
+        std::size_t logged = 0;    // the entries of the log in it (World::loggedTotal)
+        std::uint64_t logHash = 0; // of its log (game::logHashOf)
     };
     std::vector<WaitingSave> m_waitingSaves;
     int m_waitedFrames = 0;
@@ -1039,7 +1051,9 @@ private:
     void castOnItem(std::size_t character, std::size_t cell);
     // `character` hurt by `amount` of `kind` (HarmRules::resistedKinds),
     // resisted by its resistance and Luck, its face made if it was.
-    void hurtBy(std::size_t character, int kind, int amount);
+    // `monster`: whose blow it is, if a monster's (for the log).
+    void hurtBy(std::size_t character, int kind, int amount,
+                std::optional<std::size_t> monster = std::nullopt);
     // Each character a burst hurts, by `strike`, its damage rolled for each.
     void hurtAllBy(const game::World::Strike& strike);
     // The monsters' blows that reached the party this step, each on a

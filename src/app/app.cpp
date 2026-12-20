@@ -69,6 +69,7 @@ struct Arguments {
     bool learnAll = false;                        // --learn=all: every spell of a school
     std::vector<rules::CharacterItem> give;       // items put into the party's bags (checks)
     bool god = false;                             // --god: the party takes no harm (checks)
+    bool checkLog = false;                        // --check-log: what changed with no entry of the log, said
     bool valid = true;
 };
 
@@ -151,6 +152,8 @@ Arguments parseArguments(int argc, char** argv) {
                            result.frames > 0;
         } else if (text == "--god") {
             result.god = true;
+        } else if (text == "--check-log") {
+            result.checkLog = true;
         } else if (text.starts_with(kLearnOption)) {
             auto list = text.substr(kLearnOption.size());
             result.valid = result.valid && !list.empty();
@@ -479,6 +482,7 @@ int run(int argc, char** argv) {
         game.value()->giveForChecks(args.give);
     }
     game.value()->setInvulnerable(args.god);
+    game.value()->setLogChecked(args.checkLog);
     game.value()->setAimCursor(target.has_value());
     // F6 notes where the party is: a line of options to start there again,
     // added to mm6r-spot.txt beside the program (checks).
@@ -592,6 +596,7 @@ int run(int argc, char** argv) {
                 game.value()->giveForChecks(args.give);
             }
             game.value()->setInvulnerable(args.god);
+            game.value()->setLogChecked(args.checkLog);
             game.value()->setAimCursor(target.has_value());
             continue;
         }
@@ -609,6 +614,7 @@ int run(int argc, char** argv) {
                 game.value()->setTitleLayout(*title);
             }
             game.value()->setInvulnerable(args.god);
+            game.value()->setLogChecked(args.checkLog);
             game.value()->setAimCursor(target.has_value());
             continue;
         }

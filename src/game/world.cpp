@@ -437,7 +437,54 @@ public:
         }
         return false;
     }
+    // As changeOnce, and what it changed of the party into the log.
     void change(std::uint8_t variable, Change how, std::int32_t value) override {
+        World& world = *m_world;
+        auto& party = world.m_party;
+        const auto gold = party.gold;
+        const auto food = party.food;
+        const auto reputation = party.reputation;
+        const bool quest = world.m_questBits.contains(value);
+        const bool carried = world.carries(value);
+        std::array<std::int64_t, 4> experience{};
+        std::array<std::array<std::uint8_t, 64>, 4> awards{};
+        for (std::size_t c = 0; c < party.characters.size(); ++c) {
+            experience.at(c) = party.characters.at(c).experience;
+            awards.at(c) = party.characters.at(c).awards;
+        }
+        changeOnce(variable, how, value);
+        if (party.gold != gold) {
+            world.logAction(Action::Gold, {{"amount", party.gold - gold}});
+        }
+        if (party.food != food) {
+            world.logAction(Action::Food, {{"amount", std::int64_t{party.food - food}}});
+        }
+        if (party.reputation != reputation) {
+            world.logAction(Action::Reputation, {{"amount", std::int64_t{party.reputation - reputation}}});
+        }
+        const auto kind = static_cast<data::EvtVariable>(variable);
+        if (kind == data::EvtVariable::QuestBits && quest != world.m_questBits.contains(value) && value > 0 &&
+            !world.m_maps->quests().at(static_cast<std::size_t>(value)).empty()) {
+            world.logAction(quest ? Action::QuestDone : Action::QuestTaken, {{"quest", std::int64_t{value}}});
+        }
+        if (kind == data::EvtVariable::Inventory && how == Change::Subtract && carried) {
+            world.logAction(Action::ItemTaken, {{"item", std::int64_t{value}}});
+        }
+        for (std::size_t c = 0; c < party.characters.size(); ++c) {
+            const auto& character = party.characters.at(c);
+            if (character.experience != experience.at(c)) {
+                world.logAction(Action::Experience, {{"character", static_cast<std::int64_t>(c)},
+                                                     {"amount", character.experience - experience.at(c)}});
+            }
+            for (std::size_t award = 0; award < awards.at(c).size() * 8; ++award) {
+                if (character.hasAward(award) && (awards.at(c).at(award / 8) & (0x80U >> (award % 8))) == 0) {
+                    world.logAction(Action::Award, {{"character", static_cast<std::int64_t>(c)},
+                                                    {"award", static_cast<std::int64_t>(award)}});
+                }
+            }
+        }
+    }
+    void changeOnce(std::uint8_t variable, Change how, std::int32_t value) {
         World& world = *m_world;
         if (const auto index = mapVariable(variable)) {
             // A byte: Add stops at 255, Subtract wraps (read from the exe).
@@ -562,6 +609,7 @@ public:
             std::cmp_less(place, found.size())) {
             found.at(static_cast<std::size_t>(place)) = 1;
         }
+        m_world->logAction(Action::ItemGiven, {{"item", std::int64_t{item.number}}});
         m_world->takeInHand(item);
     }
     // A random item of a treasure level and a kind the exe names by its
@@ -963,6 +1011,7 @@ Result<void> World::load(std::string_view file, std::optional<Placement> placeme
     }
     // Come from another map (not a save's own map as the game is loaded).
     const bool cameFrom = !m_file.empty() && m_file != lower;
+    const std::string from = m_file;
     m_file = std::move(lower);
     m_buildingPlaces.reset();
     // An outdoor map's sky as the party comes (read from the exe: 0x46df0d).
@@ -1048,6 +1097,13 @@ Result<void> World::load(std::string_view file, std::optional<Placement> placeme
     // Arriving on such a face does not run its event; stepping onto it does.
     const auto standing = steppedOn();
     m_standingOn = standing ? std::optional<std::size_t>(standing->face) : std::nullopt;
+    // Into the log before what the map's events do as it loads.
+    if (cameFrom) {
+        logAction(Action::Map, {{"from", from}});
+    }
+    for (auto& [action, params] : std::exchange(m_logOnMap, {})) {
+        logAction(action, std::move(params));
+    }
     // What runs as the map loads does not move the party (open-questions.md).
     m_loading = true;
     // An event may hold what clicking its object does first, up to an Exit,
@@ -1943,10 +1999,14 @@ World::Blow World::strikeMonster(std::size_t index, int attack,
     if (!withinBlow(index, combat)) {
         return {};
     }
+    const auto* weapon = m_selected < m_party.characters.size()
+                             ? m_party.characters[m_selected].equipped(rules::EquipmentSlot::MainHand)
+                             : nullptr;
     const Strike strike{.attack = attack,
                         .damage = [&damage](const rules::Random& random, int, int) { return damage(random); },
                         .powers = std::move(powers),
-                        .weaponStun = stun};
+                        .weaponStun = stun,
+                        .item = weapon != nullptr ? weapon->number : 0};
     auto blow =
         blowAt(index, m_selected, strike, combat, characters, placeOf(monster) - m_body.placement.position);
     blow.reached = true;
@@ -1972,6 +2032,24 @@ bool World::withinBlow(std::size_t index, const rules::CombatRules& combat) cons
 World::Blow World::blowAt(std::size_t index, std::size_t striker, const Strike& strike,
                           const rules::CombatRules& combat, const rules::CharacterRules& characters,
                           Vec3 way) {
+    const auto blow = strikeOnce(index, striker, strike, combat, characters, way);
+    if (blow.hit) {
+        const auto* here = monstersHere();
+        const std::int64_t kind = here != nullptr && index < here->size() ? (*here)[index].kind : 0;
+        logAction(Action::Hit, {{"character", static_cast<std::int64_t>(striker)},
+                                {"monster", static_cast<std::int64_t>(index)},
+                                {"kind", kind},
+                                {"item", std::int64_t{strike.item}},
+                                {"spell", std::int64_t{strike.spell}},
+                                {"damage", std::int64_t{blow.damage}},
+                                {"killed", std::int64_t{blow.killed ? 1 : 0}}});
+    }
+    return blow;
+}
+
+World::Blow World::strikeOnce(std::size_t index, std::size_t striker, const Strike& strike,
+                              const rules::CombatRules& combat, const rules::CharacterRules& characters,
+                              Vec3 way) {
     Blow blow;
     auto* here = monstersHere();
     if (here == nullptr || index >= here->size() || index >= m_acts.size() ||
@@ -2272,6 +2350,17 @@ void World::shareExperience(int experience, const rules::CombatRules& combat,
     const auto sharers = static_cast<int>(std::ranges::count_if(m_party.characters, shares));
     const int learning = characters.skillIndex(combat.learningSkill);
     const int hired = m_experienceBonus ? m_experienceBonus() : 0;
+    std::vector<std::int64_t> before;
+    for (const auto& character : m_party.characters) {
+        before.push_back(character.experience);
+    }
+    const auto logShares = [&] {
+        std::vector<std::int64_t> amounts;
+        for (std::size_t c = 0; c < m_party.characters.size(); ++c) {
+            amounts.push_back(m_party.characters.at(c).experience - before.at(c));
+        }
+        logAction(Action::Experience, {{"character", std::int64_t{-1}}, {"amounts", std::move(amounts)}});
+    };
     for (auto& character : m_party.characters) {
         if (!shares(character)) {
             continue;
@@ -2284,6 +2373,7 @@ void World::shareExperience(int experience, const rules::CombatRules& combat,
             std::min(kMostExperience, character.experience +
                                           rules::experienceShare(experience, sharers, skill, combat, hired));
     }
+    logShares();
 }
 
 void World::strikeParty(std::size_t index, const rules::Movement& movement) {
@@ -4465,20 +4555,23 @@ std::optional<std::size_t> World::putInFirstBag(const rules::CharacterItem& item
     return std::nullopt;
 }
 
-void World::stow(const rules::CharacterItem& item) {
+std::optional<std::size_t> World::stow(const rules::CharacterItem& item) {
     const auto shape = m_itemShapes ? m_itemShapes(item.number) : std::nullopt;
     // The one it went to reacts, or the selected one to no room (read from
     // the exe).
     if (!shape) {
         m_bag.push_back(item);
         ++m_stowedChanges;
-    } else if (const auto to = putInFirstBag(item, *shape, m_selected)) {
+        return std::nullopt;
+    }
+    if (const auto to = putInFirstBag(item, *shape, m_selected)) {
         m_reactions.emplace_back(*to, "received");
         ++m_stowedChanges;
-    } else {
-        m_reactions.emplace_back(m_selected, "noRoom");
-        takeInHand(item);
+        return to;
     }
+    m_reactions.emplace_back(m_selected, "noRoom");
+    takeInHand(item);
+    return m_selected;
 }
 
 void World::noteFound(std::int32_t number) {
@@ -4593,6 +4686,10 @@ World::Bought World::buy(const rules::ShopRules& shops, Stock stock, std::size_t
         return Bought::NoRoom;
     }
     m_party.gold -= price;
+    logAction(Action::Buy, {{"character", static_cast<std::int64_t>(m_selected)},
+                            {"item", std::int64_t{item.number}},
+                            {"price", price},
+                            {"house", std::int64_t{*m_house}}});
     // Its place stays empty, the others where they are (measured).
     found->second[index] = {};
     m_dealt = true;
@@ -4603,10 +4700,16 @@ bool World::sell(std::size_t cell, std::int64_t price) {
     if (m_selected >= m_party.characters.size()) {
         return false;
     }
+    const auto* sold = bagItem(cell);
+    const std::int64_t number = sold != nullptr ? sold->number : 0;
     if (!rules::takeFromBag(m_party.characters[m_selected], cell)) {
         return false;
     }
     m_party.gold += price;
+    logAction(Action::Sell, {{"character", static_cast<std::int64_t>(m_selected)},
+                             {"item", number},
+                             {"price", price},
+                             {"house", std::int64_t{m_house.value_or(0)}}});
     m_dealt = true;
     return true;
 }
@@ -4645,6 +4748,10 @@ World::Identified World::identify(std::size_t cell, std::int64_t price) {
     m_party.gold -= price;
     m_dealt = true;
     item->flags |= rules::kIdentified;
+    logAction(Action::Identify, {{"character", static_cast<std::int64_t>(m_selected)},
+                                 {"item", std::int64_t{item->number}},
+                                 {"price", price},
+                                 {"house", std::int64_t{m_house.value_or(0)}}});
     return Identified::Done;
 }
 
@@ -4663,6 +4770,10 @@ World::Repaired World::repair(std::size_t cell, std::int64_t price) {
     m_party.gold -= price;
     m_dealt = true;
     item->flags &= ~rules::kBroken;
+    logAction(Action::Repair, {{"character", static_cast<std::int64_t>(m_selected)},
+                               {"item", std::int64_t{item->number}},
+                               {"price", price},
+                               {"house", std::int64_t{m_house.value_or(0)}}});
     return Repaired::Done;
 }
 
@@ -4693,7 +4804,9 @@ void World::take(const rules::CharacterItem& item) {
         m_foundGold += item.special;
         return;
     }
-    stow(item);
+    const auto to = stow(item);
+    logAction(Action::PickUp, {{"character", to ? static_cast<std::int64_t>(*to) : std::int64_t{-1}},
+                               {"item", std::int64_t{item.number}}});
     noteFound(item.number);
     const auto said = withValue(m_maps->text().at(kFoundItemText), known != nullptr ? known->name : "");
     if (!said.empty()) {
@@ -5500,12 +5613,123 @@ std::optional<World::Underfoot> World::underfoot() const {
     return found;
 }
 
+void World::setActionLog(std::vector<ActionEntry> entries) {
+    m_loggedState = stateOfLog(entries, static_cast<std::int64_t>(m_clock.ticks()));
+    m_actionLog.setEntries(std::move(entries));
+    m_logBase.reset();
+    m_logBaseState.clear();
+    m_logFirst = 0;
+}
+
+void World::continueLog(PartyState state, std::optional<std::filesystem::path> base, std::uint64_t hash) {
+    m_loggedState = state;
+    m_logBaseHash = hash;
+    m_logBaseState = std::move(state);
+    m_logBase = std::move(base);
+    m_actionLog.setEntries({});
+    m_logFirst = 0;
+}
+
+void World::logStored(const std::filesystem::path& file, std::size_t total, std::uint64_t hash) {
+    m_logBaseHash = hash;
+    const auto& entries = m_actionLog.entries();
+    const auto stored = std::min(total > m_logFirst ? total - m_logFirst : 0, entries.size());
+    for (std::size_t n = 0; n < stored; ++n) {
+        applyChanges(m_logBaseState, entries[n].changes);
+    }
+    m_actionLog.setEntries({entries.begin() + static_cast<std::ptrdiff_t>(stored), entries.end()});
+    m_logFirst += stored;
+    m_logBase = file;
+}
+
+PartyState World::partyStateNow() const {
+    return partyState(m_party, m_questBits, m_autonotes);
+}
+
+std::vector<std::string> World::unloggedChanges() const {
+    return stateMismatches(stateAt(m_loggedState, static_cast<std::int64_t>(m_clock.ticks())),
+                           partyStateNow());
+}
+
+void World::logIfChanged(Action action, ActionParams params) {
+    if (stateAt(m_loggedState, static_cast<std::int64_t>(m_clock.ticks())) != partyStateNow()) {
+        logAction(action, std::move(params));
+    }
+}
+
+void World::logAction(Action action, ActionParams params) {
+    auto now = partyStateNow();
+    auto changes = stateChanges(m_loggedState, now);
+    m_loggedState = std::move(now);
+    m_actionLog.add({.action = action,
+                     .host = m_hostClock ? m_hostClock() : std::string(),
+                     .ticks = m_clock.ticks(),
+                     .map = m_file,
+                     .at = m_body.placement.position,
+                     .params = std::move(params),
+                     .changes = std::move(changes)});
+}
+
+void World::logOnMap(Action action, ActionParams params) {
+    m_logOnMap.emplace_back(action, std::move(params));
+}
+
+void World::logParty(bool newGame) {
+    const auto date = m_clock.date();
+    if (newGame) {
+        logOnMap(Action::NewGame, {{"year", std::int64_t{date.year}},
+                                   {"month", std::int64_t{date.month + 1}},
+                                   {"day", std::int64_t{date.day}},
+                                   {"gold", m_party.gold},
+                                   {"food", std::int64_t{m_party.food}}});
+    } else {
+        logOnMap(Action::Joined,
+                 {{"gold", m_party.gold},
+                  {"bank", m_party.bankGold},
+                  {"food", std::int64_t{m_party.food}},
+                  {"reputation", std::int64_t{m_party.reputation}},
+                  {"quests", std::vector<std::int64_t>(m_questBits.begin(), m_questBits.end())}});
+    }
+    constexpr int kMasteryStep = 64; // a skill as one number: level + 64 × mastery
+    for (std::size_t c = 0; c < m_party.characters.size(); ++c) {
+        const auto& character = m_party.characters.at(c);
+        std::vector<std::int64_t> skills;
+        for (const auto& skill : character.skills) {
+            skills.push_back(skill.level + (kMasteryStep * static_cast<int>(skill.mastery)));
+        }
+        std::vector<std::int64_t> items;
+        for (const auto& item : character.items) {
+            items.push_back(item.number);
+        }
+        ActionParams params{{"character", static_cast<std::int64_t>(c)},
+                            {"name", character.name},
+                            {"face", std::int64_t{character.face}},
+                            {"class", static_cast<std::int64_t>(character.classLine)},
+                            {"tier", std::int64_t{character.tier}}};
+        if (!newGame) {
+            params.emplace_back("level", std::int64_t{character.level});
+            params.emplace_back("experience", character.experience);
+        }
+        params.emplace_back(
+            "stats", std::vector<std::int64_t>(character.statistics.begin(), character.statistics.end()));
+        params.emplace_back("skills", std::move(skills));
+        params.emplace_back("items", std::move(items));
+        logOnMap(newGame ? Action::CharacterCreated : Action::CharacterState, std::move(params));
+    }
+}
+
 void World::runEvent(std::uint16_t event) {
     run(m_script, event);
 }
 
 void World::run(const MapScript& script, std::uint16_t event, std::size_t first,
                 std::optional<std::string> typed) {
+    runOnce(script, event, first, std::move(typed));
+    logIfChanged(Action::Event, {{"event", std::int64_t{event}}});
+}
+
+void World::runOnce(const MapScript& script, std::uint16_t event, std::size_t first,
+                    std::optional<std::string> typed) {
     WorldEvents host(*this, script.strings, event);
     EventVM vm(script.events, host);
     auto state = vm.start(event, first);
@@ -5949,6 +6173,7 @@ Result<void> World::goThrough() {
                 }
                 m_party.food = std::max(m_party.food - *days, 0);
             }
+            logIfChanged(Action::Walked, {{"days", std::int64_t{*days}}});
         }
     } else if (atEntrance()) {
         passage = std::exchange(m_entrance, std::nullopt);
@@ -6014,6 +6239,7 @@ void World::spendTraining(std::uint64_t minutes) {
         character.recovery = 0;
     }
     m_party.daysWithoutRest = 0;
+    logIfChanged(Action::Healed, {{"why", std::string("training")}});
 }
 
 void World::passTime(std::uint64_t minutes, bool countsRest) {
@@ -6098,6 +6324,7 @@ void World::freshenDay(std::uint64_t before) {
             hired->acted = false;
         }
     }
+    logIfChanged(Action::NewDay);
 }
 
 void World::countMissedRest(std::uint64_t before) {
@@ -6110,6 +6337,7 @@ void World::countMissedRest(std::uint64_t before) {
         ++m_party.daysWithoutRest;
         rules::missRest(*m_rest, m_party.characters, m_party.food, m_party.daysWithoutRest,
                         static_cast<std::int64_t>(now), m_random);
+        logIfChanged(Action::MissedRest, {{"days", std::int64_t{m_party.daysWithoutRest}}});
     }
 }
 
@@ -6425,6 +6653,7 @@ void World::setVisitedHouses(std::set<std::uint32_t> houses) {
 }
 
 void World::enterHouse(std::uint32_t number) {
+    logAction(Action::EnterHouse, {{"house", std::int64_t{number}}});
     m_house = number;
     m_film.reset();
     m_dealt = false;
@@ -6457,6 +6686,7 @@ void World::talk(std::uint32_t event) {
     if (event == 0 || event > 0xFFFFU) {
         return;
     }
+    logAction(Action::Topic, {{"topic", std::int64_t{event}}});
     run(m_maps->talk(), static_cast<std::uint16_t>(event));
 }
 
@@ -6486,6 +6716,7 @@ void World::stepStory() {
             talk(m_story.escape.event);
         }
     }
+    logIfChanged(Action::Story);
 }
 
 void World::killReactor() {
@@ -6613,6 +6844,7 @@ void World::imprison() {
     if (prison.text < talk.size()) {
         m_messages.push_back({.text = talk[prison.text], .happened = false});
     }
+    logIfChanged(Action::Prison);
 }
 
 std::optional<World::BountyTalk> World::askBounty(const rules::BountyRules& rules) {
