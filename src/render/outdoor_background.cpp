@@ -1,6 +1,7 @@
 #include "mm6r/render/outdoor_background.h"
 
 #include "mm6r/assets/outdoor_lighting.h"
+#include "mm6r/render/sea_waves.h"
 #include "mm6r/render/texture.h"
 #include "mm6r/shaders/sky.h"
 
@@ -21,6 +22,7 @@ namespace {
 
 constexpr float kSeaLevel = 0.0f;           // the height of water cells
 constexpr float kWaterTextureSize = 512.0f; // one per terrain cell, as on the terrain
+constexpr u8 kWaveStage = 7;                // s_waves (water.sh)
 
 } // namespace
 
@@ -42,6 +44,10 @@ struct OutdoorBackground::State {
     bgfx::UniformHandle stars = BGFX_INVALID_HANDLE;
     bgfx::UniformHandle waterLook = BGFX_INVALID_HANDLE;
     bgfx::UniformHandle waterColourUniform = BGFX_INVALID_HANDLE;
+    bgfx::UniformHandle wavesUniform = BGFX_INVALID_HANDLE;
+    bgfx::UniformHandle waveTurnsUniform = BGFX_INVALID_HANDLE;
+    bgfx::UniformHandle waveSampler = BGFX_INVALID_HANDLE;
+    SeaWaves waves;
     Vec3 waterColour{0.0f};
     bgfx::VertexBufferHandle triangle = BGFX_INVALID_HANDLE;
     Texture water;
@@ -73,6 +79,9 @@ OutdoorBackground::create(std::span<const core::Image> water) {
     state->stars = bgfx::createUniform("u_stars", bgfx::UniformType::Vec4, 3);
     state->waterLook = bgfx::createUniform("u_water", bgfx::UniformType::Vec4);
     state->waterColourUniform = bgfx::createUniform("u_waterColour", bgfx::UniformType::Vec4);
+    state->wavesUniform = bgfx::createUniform("u_waves", bgfx::UniformType::Vec4);
+    state->waveTurnsUniform = bgfx::createUniform("u_waveTurns", bgfx::UniformType::Vec4);
+    state->waveSampler = bgfx::createUniform("s_waves", bgfx::UniformType::Sampler);
     state->waterColour = water.empty() ? Vec3(0.0f) : meanColour(water.front());
     state->water = Texture(water, Texture::Filter::Linear, Texture::Wrap::Repeat);
 
@@ -87,6 +96,9 @@ OutdoorBackground::create(std::span<const core::Image> water) {
 OutdoorBackground::~OutdoorBackground() {
     bgfx::destroy(m_state->triangle);
     bgfx::destroy(m_state->clouds);
+    bgfx::destroy(m_state->waveSampler);
+    bgfx::destroy(m_state->waveTurnsUniform);
+    bgfx::destroy(m_state->wavesUniform);
     bgfx::destroy(m_state->waterColourUniform);
     bgfx::destroy(m_state->waterLook);
     bgfx::destroy(m_state->stars);
@@ -191,6 +203,16 @@ void OutdoorBackground::draw(const Camera& camera, IVec2 viewport, double second
     bgfx::setUniform(m_state->stars, stars.data(), 3);
     const std::array<float, 4> waves{0.0f, waterSeconds(seconds), sky.wind.x, sky.wind.y};
     bgfx::setUniform(m_state->waterLook, waves.data());
+    m_state->waves.update(waterSeconds(seconds), sky.wind);
+    const Vec4 look = m_state->waves.look();
+    const std::array<float, 4> waveLook{look.x, look.y, look.z, look.w};
+    bgfx::setUniform(m_state->wavesUniform, waveLook.data());
+    const Vec4 turns = m_state->waves.turns();
+    const std::array<float, 4> waveTurns{turns.x, turns.y, turns.z, turns.w};
+    bgfx::setUniform(m_state->waveTurnsUniform, waveTurns.data());
+    if (const u16 atlas = m_state->waves.texture(); atlas != 0xFFFF) {
+        bgfx::setTexture(kWaveStage, m_state->waveSampler, bgfx::TextureHandle{atlas});
+    }
     const auto& own = m_state->waterColour;
     const std::array<float, 4> waterColour{own.r, own.g, own.b, 0.0f};
     bgfx::setUniform(m_state->waterColourUniform, waterColour.data());
@@ -198,6 +220,18 @@ void OutdoorBackground::draw(const Camera& camera, IVec2 viewport, double second
     bgfx::setVertexBuffer(0, m_state->triangle);
     bgfx::setState(BGFX_STATE_WRITE_RGB | BGFX_STATE_WRITE_A | BGFX_STATE_DEPTH_TEST_ALWAYS);
     render::submit(kWorldView, m_state->program);
+}
+
+u16 OutdoorBackground::waveTexture() const {
+    return m_state->waves.texture();
+}
+
+Vec4 OutdoorBackground::waveTurns() const {
+    return m_state->waves.turns();
+}
+
+Vec4 OutdoorBackground::waveLook() const {
+    return m_state->waves.look();
 }
 
 } // namespace mm6r::render

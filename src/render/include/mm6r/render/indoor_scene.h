@@ -74,6 +74,12 @@ struct IndoorLighting {
     Vec4 shore{0.0f};
     u16 shoreTexture = 0xFFFF;
     float waterSeconds = 0.0f;
+    // The water's waves (SeaWaves): their atlas and, for the shader, 1 over
+    // each band's tile and the slope variance finer than them
+    // (SeaWaves::look) and the bands' turns (SeaWaves::turns); none without.
+    u16 waveTexture = 0xFFFF;
+    Vec4 waves{0.0f};
+    Vec4 waveTurns{0.0f};
     // Torch Light's power (1 without): the darkness by depth comes so many
     // times as far (read from the exe).
     float reach = 1.0f;

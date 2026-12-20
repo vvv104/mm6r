@@ -659,6 +659,11 @@ void MapView::draw(const Camera& camera, IVec2 viewport, double seconds, float h
     light.eye = camera.position;
     light.waterSeconds = waterSeconds(seconds);
     light.waterColour = m_waterColour;
+    if (m_background) {
+        light.waveTexture = m_background->waveTexture();
+        light.waves = m_background->waveLook();
+        light.waveTurns = m_background->waveTurns();
+    }
     if (m_shore && bgfx::isValid(m_shore->texture)) {
         constexpr float kTerrainHalf =
             static_cast<float>(data::kOdmCells) * static_cast<float>(data::kOdmCellSize) / 2.0f;

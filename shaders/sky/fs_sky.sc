@@ -53,18 +53,22 @@ void main()
 		vec3 surface = vec3(hit, u_seaPlane.x);
 		float far = distance(surface, u_eye.xyz);
 		vec4 haze = vec4(u_mist.rgb * u_eye.w, u_mist.w > 0.0 ? 1.0 : 0.0);
-		vec3 normal = waveNormal(hit, far);
+		// A pixel's sides there from its distance and how low the eye looks
+		// (no derivatives in this branch): across the view as far as a
+		// pixel's angle, along it longer the lower the eye looks.
+		const float pixel = 0.0015; // radians
+		vec2 ahead = length(ray.xy) > 0.0001 ? normalize(ray.xy) : vec2(1.0, 0.0);
+		vec2 alongView = ahead * (far * pixel / max(-ray.z, 0.02));
+		vec2 acrossView = vec2(-ahead.y, ahead.x) * (far * pixel);
+		vec4 waves = seaWaves(hit, alongView, acrossView, vec2(1.0, 0.0), 0.0);
+		vec3 normal = wavesNormal(waves);
 		color = waterSurface(color, surface, (u_eye.xyz - surface) / max(far, 1.0), normal, haze,
 		                     vec4_splat(0.0));
-		// The sun glittering on it, as far as the clouds let it through; a
-		// pixel's size there from its distance and how low the eye looks
-		// (no derivatives in this branch).
+		// The sun mirrored by its ripples, as far as the clouds let it through.
 		vec3 sun = normalize(u_sun.xyz);
 		vec2 under = hit + sun.xy * (u_skyPlane.x / max(sun.z, 0.05));
 		float light = (1.0 - 0.92 * cloudDensity(under)) * (1.0 - 0.7 * clamp(u_mist.w, 0.0, 1.0));
-		float footprint = far * 0.0015 / max(-ray.z, 0.02);
-		color += sunGlitter(surface, (u_eye.xyz - surface) / max(far, 1.0), normal, footprint, light) *
-		         u_eye.w;
+		color += sunOnWater((u_eye.xyz - surface) / max(far, 1.0), waves, light) * u_eye.w;
 		float t = clamp((max(abs(hit.x), abs(hit.y)) - u_fogEdge.x) / u_fogEdge.y, 0.0, 1.0);
 		color = mix(color, u_fog.rgb * u_eye.w, t * t * (3.0 - 2.0 * t) * u_fog.w);
 		if (u_mist.w > 0.0)

@@ -16,6 +16,7 @@ mm6r_add_module(render
         sprite_billboards.cpp
         renderer.cpp
         outdoor_background.cpp
+        sea_waves.cpp
         shader_blob.cpp
         shader_program.cpp
         shadow_cascades.cpp

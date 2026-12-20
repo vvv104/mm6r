@@ -156,9 +156,10 @@ void main()
 		uv = clamp(uv, least, most);
 	}
 	vec4 color = texture2D(s_texture, uv);
-	// A pixel's size on the face in map units (for the water's glitter),
+	// A pixel's sides on the face in map units (for the water's waves),
 	// taken before any branch.
-	float footprint = length(fwidth(v_world.xy));
+	vec2 sideX = dFdx(v_world.xy);
+	vec2 sideY = dFdy(v_world.xy);
 	if (color.a < 0.5)
 	{
 		discard;
@@ -256,11 +257,8 @@ void main()
 					river = (1.0 - open) * smoothstep(0.3, 0.6, length(flow));
 					down = length(flow) > 0.001 ? normalize(flow) : down;
 				}
-				vec3 normal = waveNormal(v_world.xy, far);
-				if (river > 0.01)
-				{
-					normal = normalize(mix(normal, riverNormal(v_world.xy, far, down), river));
-				}
+				vec4 waves = seaWaves(v_world.xy, sideX, sideY, down, river);
+				vec3 normal = wavesNormal(waves);
 				// The shores, the houses and the trees mirrored, where the water
 				// lies at the level they were mirrored at (not a well's), shaken
 				// by the waves; the picture is upside down.
@@ -273,7 +271,7 @@ void main()
 				color.rgb = mix(color.rgb, color.rgb * 1.4 + vec3(0.03, 0.08, 0.07) * lit, shallow * 0.55);
 				color.rgb = waterSurface(color.rgb, v_world, towardsEye / max(far, 1.0), normal, haze, near);
 				float sunOn = sunlit(v_world, v_face.xyz) * cloudLight(v_world) * (1.0 - 0.7 * clamp(u_mist.w, 0.0, 1.0));
-				color.rgb += sunGlitter(v_world, towardsEye / max(far, 1.0), normal, footprint, sunOn) * (1.0 - near.a * 0.5);
+				color.rgb += sunOnWater(towardsEye / max(far, 1.0), waves, sunOn) * (1.0 - near.a * 0.5);
 				color.rgb = mix(color.rgb, lit * 1.05, foam);
 			}
 		}
