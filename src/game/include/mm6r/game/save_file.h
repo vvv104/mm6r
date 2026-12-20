@@ -28,11 +28,17 @@ struct SavedGame {
     data::SaveHeader header;
     data::SavedParty party;
     std::vector<data::SavedPerson> people;
+    std::filesystem::path file; // where it was read from
 
     // Where the party stands on header.map.
     [[nodiscard]] Placement placement() const noexcept;
 };
 [[nodiscard]] core::Result<SavedGame> openSave(const std::filesystem::path& file);
+
+// The hash of the log of the actions among `files` (those of a save to be
+// written, saveFiles), as World::logStored takes it: what tells that the
+// save on disk is still that one when the next is written.
+[[nodiscard]] std::uint64_t logHashOf(std::span<const data::LodFile> files);
 
 // Puts into `world` all that `save` keeps but its maps' states (those come
 // from the map source): the party, what it knows and has seen, the shops, the

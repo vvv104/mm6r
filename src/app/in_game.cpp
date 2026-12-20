@@ -791,6 +791,8 @@ core::Result<void> InGame::loadStart(float seconds) {
         }
         // The map's files first, then the parts of its view, a frame's share
         // of them each frame; the ball by the bytes of what is done.
+        m_world.setActionLog({}); // a new game's, from its start
+        m_world.logParty(/*newGame=*/true);
         if (auto entered = m_world.enterAtStart(m_startMap); !entered) {
             return entered.error();
         }
@@ -1704,6 +1706,8 @@ bool InGame::useSpecial(std::size_t character) {
     if (!use) {
         return false;
     }
+    m_world.logAction(game::Action::Use, {{"character", static_cast<std::int64_t>(character)},
+                                          {"item", std::int64_t{held->number}}});
     if (use->gift != nullptr) {
         m_message = std::format("+{} {} {}", use->raised, m_maps->text().at(use->gift->text),
                                 m_maps->text().at(m_usedItems.permanentText));
@@ -1751,6 +1755,8 @@ bool InGame::drinkHeld(std::size_t character) {
     }
     // Any may take one, even out of action; it is gone, and who took it
     // recovers as after an act, the next one selected (read from the exe).
+    m_world.logAction(game::Action::Use, {{"character", static_cast<std::int64_t>(character)},
+                                          {"item", std::int64_t{held->number}}});
     react(character, rules::reactionNamed(m_portraits, "potionDrunk"));
     playSound(rules::namedSound(m_soundRules, number < m_potions.bottle ? "herbEaten" : "potionDrunk"));
     held.reset();
@@ -2392,6 +2398,8 @@ bool InGame::takeIntoBag(std::size_t cell) {
         m_messageSeconds = kMessageSeconds;
         return false;
     }
+    m_world.logAction(game::Action::PickUp, {{"character", static_cast<std::int64_t>(m_world.selected())},
+                                             {"item", std::int64_t{item.number}}});
     (void)m_world.takeFromChest(entry->cell);
     return true;
 }
@@ -2420,6 +2428,9 @@ void InGame::takeAll() {
             gold += entry->item.special;
             (void)m_world.takeFromChest(cell);
         } else if (giveItem(m_world.selected(), entry->item)) {
+            m_world.logAction(game::Action::PickUp,
+                              {{"character", static_cast<std::int64_t>(m_world.selected())},
+                               {"item", std::int64_t{entry->item.number}}});
             (void)m_world.takeFromChest(cell);
             ++m_itemsPlaced;
         } else {
@@ -2477,6 +2488,7 @@ void InGame::findGold(std::int64_t gold) {
     const auto found = rules::foundGold(m_hirelings, professions, gold);
     const auto share = rules::goldShare(m_hirelings, costs, found);
     party.gold += found - share;
+    m_world.logAction(game::Action::Gold, {{"amount", static_cast<std::int64_t>(found - share)}});
     m_message = share > 0 ? ui::filledPattern(m_maps->text().at(kFoundGoldSharedText),
                                               {std::to_string(found), std::to_string(share)})
                           : ui::filledPattern(m_maps->text().at(kFoundGoldText), {std::to_string(found)});
@@ -3405,13 +3417,18 @@ void InGame::saveGame(std::filesystem::path file, const std::string& name, SaveP
         notSaved();
         return;
     }
+    m_world.logAction(game::Action::Saved, {{"file", file.filename().generic_string()}, {"name", name}});
     auto files = game::saveFiles(m_world, *m_maps, m_characterRules, name);
     if (!files) {
         core::logger("app")->error("{}: {}", files.error().context, files.error().message);
         notSaved();
         return;
     }
-    m_waitingSaves.push_back({.file = std::move(file), .files = std::move(files).value()});
+    const auto hash = game::logHashOf(files.value());
+    m_waitingSaves.push_back({.file = std::move(file),
+                              .files = std::move(files).value(),
+                              .logged = m_world.loggedTotal(),
+                              .logHash = hash});
     if (picture == SavePicture::Black) {
         finishSaves();
         return;
@@ -3462,6 +3479,9 @@ void InGame::storeSaves(const core::Image& picture) {
     for (auto& save : std::exchange(m_waitingSaves, {})) {
         const auto bytes = game::packSave(std::move(save.files), picture);
         const auto stored = bytes ? game::storeSave(save.file, bytes.value()) : bytes.error();
+        if (stored) {
+            m_world.logStored(save.file, save.logged, save.logHash); // the log there now, not kept
+        }
         if (!stored) {
             core::logger("app")->error("{}: {}", stored.error().context, stored.error().message);
             if (m_characterWindow) {
@@ -3914,6 +3934,7 @@ core::Result<void> InGame::stepHarm() {
                 hurtFace(n);
             }
         }
+        m_world.logIfChanged(game::Action::Drown);
     }
     // The worn items, once each of their minutes passed, however many did.
     m_wornTicks = std::min(m_wornTicks, now); // a save of an earlier time
@@ -3925,6 +3946,7 @@ core::Result<void> InGame::stepHarm() {
             rules::wornStep(m_harm, character, effects.fullHitPoints, effects.fullSpellPoints,
                             endurance(effects), stamp);
         }
+        m_world.logIfChanged(game::Action::Worn);
     }
     for (auto& character : party.characters) {
         rules::checkHitPoints(m_harm, character, effectsOf(character).fullHitPoints, stamp);
@@ -3932,6 +3954,7 @@ core::Result<void> InGame::stepHarm() {
     // No one left to act: the first asleep wakes, else the party dies; not
     // while it rests, asleep all (read from the exe).
     if (m_rest != Rest::Closed || rules::wakeOrDie(m_harm, party.characters) != rules::PartyState::Died) {
+        m_world.logIfChanged(game::Action::Conditions);
         return {};
     }
     // Dead in the Hive before its way out, the game is lost (read from the exe).
@@ -3979,6 +4002,7 @@ core::Result<void> InGame::stepHarm() {
             return moved.error();
         }
     }
+    m_world.logIfChanged(game::Action::PartyDied);
     m_previous = m_world.party();
     if (m_world.mapLoads() != m_shownLoads) {
         beginMapChange();
@@ -4029,6 +4053,7 @@ void InGame::beginHealing(int minutes) {
     sleepParty(true);
     m_rest = Rest::Healing;
     m_restMinutes = minutes;
+    m_world.logIfChanged(game::Action::Healed, {{"why", std::string("rest")}});
 }
 
 void InGame::restCommand(std::string_view command) {
@@ -4056,7 +4081,11 @@ void InGame::restCommand(std::string_view command) {
         // Asleep, the food taken, the heal at once, asleep again; then the
         // hours pass (the exe's order). The encounters wait for the monsters (M8).
         sleepParty(true);
+        const auto food = party.food;
         party.food = std::max(party.food - m_restFood, 0);
+        m_world.logAction(game::Action::Rest,
+                          {{"minutes", std::int64_t{m_restRules.healMinutes}}, {"heal", std::int64_t{1}}});
+        m_world.logAction(game::Action::Food, {{"amount", std::int64_t{party.food - food}}});
         beginHealing(m_restRules.healMinutes);
     } else if (command == "rest.dawn" || command == "rest.hour" || command == "rest.minutes") {
         if (m_rest == Rest::Healing) {
@@ -4070,11 +4099,14 @@ void InGame::restCommand(std::string_view command) {
         } else {
             m_restMinutes = command == "rest.hour" ? m_restRules.hourWait : m_restRules.minutesWait;
         }
+        m_world.logAction(game::Action::Rest,
+                          {{"minutes", static_cast<std::int64_t>(m_restMinutes)}, {"heal", std::int64_t{0}}});
     } else if (command == "rest.exit") {
         // What is left passes at once (the exe's).
         if (m_rest == Rest::Waiting || m_rest == Rest::Healing) {
             m_world.wait(static_cast<std::uint64_t>(m_restMinutes));
             sleepParty(false);
+            m_world.logIfChanged(game::Action::Woke);
             if (m_rest == Rest::Healing) {
                 m_world.slept();
             }
@@ -4113,6 +4145,7 @@ void InGame::stepRestFrame() {
         return;
     }
     sleepParty(false);
+    m_world.logIfChanged(game::Action::Woke);
     m_world.wait(static_cast<std::uint64_t>(m_restMinutes));
     m_restMinutes = 0;
     // Rest & Heal closes the window; a wait leaves it open.
@@ -4766,6 +4799,9 @@ void InGame::attackMonster(std::optional<std::size_t> index, std::string_view na
             .hitBonus = blaster->bonus,
             .resistance = std::nullopt};
         strike.steady = blaster->steady;
+        if (const auto* weapon = shooter.equipped(rules::EquipmentSlot::MainHand)) {
+            strike.item = weapon->number;
+        }
         (void)m_world.castMissile(m_combat.blaster.object, shotAt, m_camera.forward(),
                                   m_combat.blaster.height, std::move(strike), m_combat, m_characterRules,
                                   m_movement);
@@ -5060,6 +5096,9 @@ bool InGame::castSpell(int spell, std::optional<std::size_t> target) {
     case rules::CastStart::Ready:
         break;
     }
+    m_world.logAction(game::Action::Cast, {{"character", static_cast<std::int64_t>(m_world.selected())},
+                                           {"spell", std::int64_t{spell}},
+                                           {"item", std::int64_t{given ? given->number : 0}}});
     // Town Portal works a chance a level, else Spell failed, nothing spent;
     // at Master its page opens, the points spent on the town picked; below
     // it takes the party to its last town (read from the exe).
@@ -5128,6 +5167,7 @@ bool InGame::castSpell(int spell, std::optional<std::size_t> target) {
         .hitSound = rules::spellSound(m_casting, m_shops.guilds, spell) + 1};
     strike.handAttack = effects.attack;
     strike.undeadOnly = m_casting.undeadOnly.contains(spell);
+    strike.spell = spell;
     // A spell laid on the monster struck or on those seen, for its seconds
     // of game time a level (read from the exe).
     const auto mastery = static_cast<std::size_t>(power.mastery) - 1;
@@ -5571,8 +5611,10 @@ bool InGame::farClickable() const {
     return farTarget(farReach(), pointed()).kind != FarTarget::Kind::None;
 }
 
-void InGame::hurtBy(std::size_t character, int kind, int amount) {
+void InGame::hurtBy(std::size_t character, int kind, int amount, std::optional<std::size_t> monster) {
     auto& hurt = m_world.roster().characters.at(character);
+    const auto hitPoints = hurt.hitPoints;
+    const auto conditions = hurt.conditions;
     const auto effects = rules::collectEffects(m_characterRules, m_maps->items(), hurt,
                                                m_world.clock().date().year, partyBonuses());
     const int luck =
@@ -5582,6 +5624,20 @@ void InGame::hurtBy(std::size_t character, int kind, int amount) {
                     effects.baseStatistics.at(static_cast<std::size_t>(rules::Statistic::Endurance)),
                     static_cast<std::int64_t>(m_world.clock().ticks()))) {
         hurtFace(character);
+    }
+    game::ActionParams params{{"character", static_cast<std::int64_t>(character)},
+                              {"damage", std::int64_t{hitPoints - hurt.hitPoints}},
+                              {"element", std::int64_t{kind}}};
+    if (monster && *monster < m_world.monsters().size()) {
+        params.emplace_back("monster", static_cast<std::int64_t>(*monster));
+        params.emplace_back("kind", std::int64_t{m_world.monsters()[*monster].kind});
+    }
+    m_world.logAction(game::Action::Hurt, std::move(params));
+    for (std::size_t c = 0; c < hurt.conditions.size() && c < conditions.size(); ++c) {
+        if (conditions[c] == 0 && hurt.conditions[c] != 0) {
+            m_world.logAction(game::Action::Condition, {{"character", static_cast<std::int64_t>(character)},
+                                                        {"condition", static_cast<std::int64_t>(c)}});
+        }
     }
 }
 
@@ -5785,6 +5841,17 @@ void InGame::templeService(Choice::Service service) {
         return;
     }
     party.gold -= price;
+    const auto reputation = party.reputation;
+    const auto logTemple = [&](std::string_view what) {
+        m_world.logAction(game::Action::Temple,
+                          {{"character", service == Choice::Service::HealAll
+                                             ? std::int64_t{-1}
+                                             : static_cast<std::int64_t>(m_world.selected())},
+                           {"service", std::string(what)},
+                           {"price", std::int64_t{price}},
+                           {"house", std::int64_t{house->number}},
+                           {"reputation", std::int64_t{party.reputation - reputation}}});
+    };
     // The selected character's reaction to the healing or the gift (read
     // from the exe).
     if (service == Choice::Service::Heal || service == Choice::Service::HealAll) {
@@ -5792,9 +5859,11 @@ void InGame::templeService(Choice::Service service) {
             healCharacter(index);
         }
         reactSelected(rules::reactionNamed(m_portraits, "heal"));
+        logTemple(service == Choice::Service::Heal ? "heal" : "healAll");
     } else {
         party.reputation = rules::donatedReputation(m_temples, house->number, party.reputation);
         reactSelected(rules::reactionNamed(m_portraits, "donate"));
+        logTemple("donate");
     }
 }
 
@@ -5819,6 +5888,8 @@ void InGame::bankService(Choice::Service service) {
         const auto after = deposit ? rules::deposit(balance, amount) : rules::withdraw(balance, amount);
         party.gold = after.gold;
         party.bankGold = after.bank;
+        m_world.logAction(game::Action::Bank,
+                          {{"amount", std::int64_t{after.bank} - std::int64_t{balance.bank}}});
         if (deposit) {
             reactSelected(rules::reactionNamed(m_portraits, "deposit"));
         }
@@ -5869,6 +5940,15 @@ void InGame::tavernService(Choice::Service service) {
         return;
     }
     party.gold -= price;
+    {
+        const std::string_view what = service == Choice::Service::Room   ? "room"
+                                      : service == Choice::Service::Food ? "food"
+                                      : service == Choice::Service::Tip  ? "tip"
+                                                                         : "drink";
+        m_world.logAction(game::Action::Tavern, {{"service", std::string(what)},
+                                                 {"price", std::int64_t{price}},
+                                                 {"house", std::int64_t{house->number}}});
+    }
     if (service == Choice::Service::Room) {
         m_world.sayKeeper("room");
         // Rest & Heal without food until an hour after dawn, in the rest
@@ -6338,6 +6418,9 @@ void InGame::joinGuild() {
     // (read from the exe).
     auto& party = m_world.roster();
     party.gold -= topic->price;
+    m_world.logAction(game::Action::JoinGuild,
+                      {{"house", std::int64_t{m_world.house() != nullptr ? m_world.house()->number : 0}},
+                       {"price", std::int64_t{topic->price}}});
     for (std::size_t i = 0; i < party.characters.size(); ++i) {
         party.characters[i].giveAward(static_cast<std::size_t>(topic->award));
         react(i, rules::reactionNamed(m_portraits, "award"));
@@ -6451,6 +6534,9 @@ void InGame::trainSelected() {
     const auto index = m_world.selected();
     const auto minutes = trainingTime(index, 1);
     trainCharacter(index);
+    m_world.logAction(game::Action::Train, {{"character", static_cast<std::int64_t>(index)},
+                                            {"level", std::int64_t{party.characters.at(index).level}},
+                                            {"price", std::int64_t{offer.cost}}});
     m_world.sayKeeper("served");
     if (minutes > 0) {
         m_world.spendTraining(static_cast<std::uint64_t>(minutes));
@@ -6543,10 +6629,15 @@ void InGame::trainEveryone() {
     m_world.roster().gold -= offer.cost;
     const auto minutes = trainingTime(std::nullopt, 1);
     std::vector<std::size_t> trained;
+    std::vector<std::int64_t> levels;
     for (std::size_t i = 0; i < m_world.roster().characters.size(); ++i) {
         trainCharacter(i);
         trained.push_back(i);
+        levels.push_back(m_world.roster().characters[i].level);
     }
+    m_world.logAction(game::Action::Train, {{"character", std::int64_t{-1}},
+                                            {"levels", std::move(levels)},
+                                            {"price", std::int64_t{offer.cost}}});
     m_world.sayKeeper("served");
     if (minutes > 0) {
         m_world.spendTraining(static_cast<std::uint64_t>(minutes));
@@ -6657,8 +6748,14 @@ void InGame::learnMastery() {
     auto& party = m_world.roster();
     auto& character = party.characters[m_world.selected()];
     auto& skill = character.skills[static_cast<std::size_t>(m_characterRules.skillIndex(topic->skill))];
-    party.gold -= rules::teacherOffer(m_trade, teacherAsker(character, skill), *topic).cost;
+    const int cost = rules::teacherOffer(m_trade, teacherAsker(character, skill), *topic).cost;
+    party.gold -= cost;
     skill.mastery = topic->mastery;
+    m_world.logAction(game::Action::LearnSkill,
+                      {{"character", static_cast<std::int64_t>(m_world.selected())},
+                       {"skill", std::int64_t{m_characterRules.skillIndex(topic->skill)}},
+                       {"mastery", static_cast<std::int64_t>(topic->mastery)},
+                       {"price", std::int64_t{cost}}});
     reactSelected(rules::reactionNamed(m_portraits, "teach"));
     backFromJoining();
 }
@@ -6869,6 +6966,7 @@ void InGame::trySpecial(std::size_t character, const rules::MonsterBlowRules::Sp
     if (landed.reaction >= 0) {
         react(character, landed.reaction);
     }
+    m_world.logIfChanged(game::Action::Special, {{"character", static_cast<std::int64_t>(character)}});
 }
 
 void InGame::takeMonsterCasts() {
@@ -7090,7 +7188,7 @@ void InGame::takeMonsterBlows() {
             hurtBy(
                 n,
                 std::max(0, rules::monsterDamageKind(m_blowRules, m_casting, *kind, blow.attack, spellKind)),
-                damage);
+                damage, blow.monster);
             // What its hits also do: by a blow of any attack, by a missile of
             // its first (read from the exe).
             const auto* special = rules::monsterSpecial(m_blowRules, *kind);
@@ -7605,6 +7703,10 @@ void InGame::streetWay(Choice::Street way) {
         }
         person->mood = rules::StreetMood::Begged;
         party.reputation -= rules::reputationLoss(m_street, rules::StreetWay::Beg, diplomacy);
+        m_world.logAction(game::Action::Street,
+                          {{"way", std::string("beg")},
+                           {"reputation", std::int64_t{-rules::reputationLoss(m_street, rules::StreetWay::Beg,
+                                                                              diplomacy)}}});
         m_streetPersuaded = true;
         say(streetSays(kBeggedRow));
         reactSelected(rules::reactionNamed(m_portraits, "begged"));
@@ -7618,6 +7720,10 @@ void InGame::streetWay(Choice::Street way) {
         }
         person->mood = rules::StreetMood::Threatened;
         party.reputation -= rules::reputationLoss(m_street, rules::StreetWay::Threat, diplomacy);
+        m_world.logAction(game::Action::Street,
+                          {{"way", std::string("threat")},
+                           {"reputation", std::int64_t{-rules::reputationLoss(
+                                              m_street, rules::StreetWay::Threat, diplomacy)}}});
         m_streetPersuaded = true;
         say(streetSays(kThreatenedRow));
         reactSelected(rules::reactionNamed(m_portraits, "threatened"));
@@ -7638,6 +7744,11 @@ void InGame::streetWay(Choice::Street way) {
     ++party.bribes;
     person->mood = rules::StreetMood::Bribed;
     party.reputation -= rules::reputationLoss(m_street, rules::StreetWay::Bribe, diplomacy);
+    m_world.logAction(
+        game::Action::Street,
+        {{"way", std::string("bribe")},
+         {"price", std::int64_t{price}},
+         {"reputation", std::int64_t{-rules::reputationLoss(m_street, rules::StreetWay::Bribe, diplomacy)}}});
     m_streetPersuaded = true;
     say(streetSays(kBribedRow));
     reactSelected(rules::reactionNamed(m_portraits, "bribed"));
@@ -8017,6 +8128,11 @@ void InGame::learnLesson(const std::string& key) {
         character.skills.resize(at + 1);
     }
     character.skills[at] = {.level = 1, .mastery = rules::Mastery::Basic};
+    m_world.logAction(game::Action::LearnSkill,
+                      {{"character", static_cast<std::int64_t>(m_world.selected())},
+                       {"skill", std::int64_t{index}},
+                       {"mastery", static_cast<std::int64_t>(rules::Mastery::Basic)},
+                       {"price", std::int64_t{price}}});
     reactSelected(rules::reactionNamed(m_portraits, "skillBought"));
     m_world.sayKeeper("served");
 }
@@ -8478,6 +8594,10 @@ void InGame::pick(const Choice& choice) {
             m_world.sayKeeper("noGold");
         } else {
             party.gold -= price;
+            m_world.logAction(game::Action::Travel, {{"house", std::int64_t{choice.journey->house}},
+                                                     {"to", choice.journey->map},
+                                                     {"days", std::int64_t{choice.journey->days}},
+                                                     {"price", std::int64_t{price}}});
             // Said as the party sets off, over the bar, not on arrival (the
             // user's word).
             m_world.sayKeeper("served");
@@ -8781,6 +8901,8 @@ bool InGame::handleEvent(const platform::Event& event) {
                     if (kind != nullptr && kind->equipStat == "Gold") {
                         findGold(taken->special);
                     } else {
+                        m_world.logAction(game::Action::PickUp, {{"character", std::int64_t{-1}},
+                                                                 {"item", std::int64_t{taken->number}}});
                         held = taken;
                     }
                 }
@@ -9020,6 +9142,20 @@ Vec3 moonLitFrom(Vec3 moon, Vec3 sun, double phase) {
 
 } // namespace
 
+void InGame::checkLog(float seconds) {
+    constexpr float kEverySeconds = 2.0f;
+    m_logCheckSeconds += seconds;
+    if (!m_logChecked || m_logCheckSeconds < kEverySeconds) {
+        return;
+    }
+    m_logCheckSeconds = 0.0f;
+    for (const auto& change : m_world.unloggedChanges()) {
+        if (m_logWarned.insert(change.substr(0, change.find(':'))).second) {
+            core::logger("log")->warn("changed with no entry of the log: {}", change);
+        }
+    }
+}
+
 core::Result<void> InGame::update(float seconds) {
     // In the turn-based mode the one whose turn it is acts, whoever was
     // clicked or chosen with Tab since (the window may show another).
@@ -9054,6 +9190,7 @@ core::Result<void> InGame::update(float seconds) {
         silenceLoops();
         return loadStart(seconds);
     }
+    checkLog(seconds);
     if (const auto ending = m_world.takeEnding()) {
         beginEnding(*ending);
     }
@@ -9181,6 +9318,8 @@ core::Result<void> InGame::update(float seconds) {
             healCharacter(character);
         }
         m_world.slept();
+        m_world.logAction(game::Action::Arrived,
+                          {{"to", journey.map}, {"days", std::int64_t{journeyDays(journey)}}});
         m_choice = 0;
     }
     // In a house the party stands where it entered: no acting, no walking.
@@ -9358,6 +9497,7 @@ core::Result<void> InGame::update(float seconds) {
             (void)rules::drainBuff(m_world.roster().buffs.at(*flySlot), characters, before,
                                    static_cast<std::int64_t>(m_world.clock().ticks()), every->second,
                                    static_cast<std::int64_t>(game::GameClock::kTicksPerMinute));
+            m_world.logIfChanged(game::Action::Drain, {{"spell", std::string("fly")}});
         }
         // So does walking on water with Water Walk (read from the exe); out
         // of them, the party drowns.
@@ -9366,12 +9506,14 @@ core::Result<void> InGame::update(float seconds) {
             (void)rules::drainBuff(m_world.roster().buffs.at(*waterWalkSlot), characters, before,
                                    static_cast<std::int64_t>(m_world.clock().ticks()), every->second,
                                    static_cast<std::int64_t>(game::GameClock::kTicksPerMinute));
+            m_world.logIfChanged(game::Action::Drain, {{"spell", std::string("waterWalk")}});
         }
         shakeOn(m_clock.seconds());
         darkenOn(m_clock.seconds());
         // The spells past their time end (read from the exe: as the clock goes).
         rules::expireBuffs(m_characterRules, m_world.roster().characters, m_world.roster().buffs,
                            static_cast<std::int64_t>(m_world.clock().ticks()));
+        m_world.logIfChanged(game::Action::Expired);
         // None selected: the first ready again is (read from the exe); in
         // the turn-based mode the queue selects.
         if (m_world.noneSelected() && !m_world.turnBased() &&
@@ -9399,6 +9541,7 @@ core::Result<void> InGame::update(float seconds) {
                     hurtFace(n);
                 }
             }
+            m_world.logIfChanged(game::Action::Fall, {{"height", static_cast<std::int64_t>(fell)}});
         }
         if (stepped.value().mapChanged || m_world.mapLoads() != m_shownLoads) {
             beginMapChange();
@@ -9460,7 +9603,9 @@ core::Result<void> InGame::update(float seconds) {
     }
     takeMonsterBlows();
     takeMonsterCasts();
+    m_world.logIfChanged(game::Action::MonsterSpells);
     takeScriptCasts();
+    m_world.logIfChanged(game::Action::ScriptSpells);
     if (auto harmed = stepHarm(); !harmed) {
         return harmed.error();
     }

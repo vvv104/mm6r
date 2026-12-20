@@ -18,6 +18,7 @@ add_subdirectory(apps/mm6r)
 
 if(MM6R_BUILD_TOOLS)
     add_subdirectory(tools/mm6tool)
+    add_subdirectory(tools/mm6log)
     add_subdirectory(tools/mm6viewer)
     if(WIN32)
         add_subdirectory(tools/totalcmd)

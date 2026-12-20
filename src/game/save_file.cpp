@@ -35,11 +35,28 @@ constexpr const char* kPartyFile = "party.bin";
 constexpr const char* kPeopleFile = "npcdata.bin";
 constexpr const char* kPictureFile = "image.pcx";
 constexpr const char* kOwnFile = "mm6r.json";
+constexpr const char* kLogFile = "mm6r-log.jsonl"; // the log of the actions (action_log.h)
 
 std::string lowerCase(std::string text) {
     std::ranges::transform(text, text.begin(), [](char c) {
         return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c;
     });
+    return text;
+}
+
+// The log in the save at `file` (empty if it has none); nullopt if the
+// save cannot be read.
+std::optional<std::string> logOfSave(const std::filesystem::path& file) {
+    const auto archive = data::LodArchive::open(file);
+    if (!archive) {
+        return std::nullopt;
+    }
+    const auto log = archive.value().data(kLogFile);
+    if (!log) {
+        return std::string();
+    }
+    std::string text(log.value().size(), '\0');
+    std::ranges::transform(log.value(), text.begin(), [](std::byte b) { return std::to_integer<char>(b); });
     return text;
 }
 
@@ -150,6 +167,18 @@ Placement SavedGame::placement() const noexcept {
             .yaw = static_cast<float>(party.yaw) * 2.0f * std::numbers::pi_v<float> / kSavedTurn};
 }
 
+std::uint64_t logHashOf(std::span<const data::LodFile> files) {
+    const auto log =
+        std::ranges::find_if(files, [](const data::LodFile& f) { return lowerCase(f.name) == kLogFile; });
+    std::string text;
+    if (log != files.end()) {
+        text.resize(log->bytes.size());
+        std::ranges::transform(log->bytes, text.begin(),
+                               [](std::byte b) { return std::to_integer<char>(b); });
+    }
+    return logHash(text);
+}
+
 Result<SavedGame> openSave(const std::filesystem::path& file) {
     const auto source = file.generic_string();
     auto opened = data::LodArchive::open(file);
@@ -157,6 +186,7 @@ Result<SavedGame> openSave(const std::filesystem::path& file) {
         return opened.error();
     }
     SavedGame save;
+    save.file = file;
     save.files = std::make_shared<const data::LodArchive>(std::move(opened).value());
     const auto headerBytes = save.files->data(kHeaderFile);
     if (!headerBytes) {
@@ -229,6 +259,19 @@ Result<void> bringSave(World& world, const SavedGame& save, const MapSource& map
     if (const auto own = save.files->data(kOwnFile)) {
         readOwn(own.value(), world);
     }
+    // The log of the game from its start, or, of a save without one (the
+    // original's), one begun with the party as it is.
+    if (const auto log = save.files->data(kLogFile)) {
+        std::string text(log.value().size(), '\0');
+        std::ranges::transform(log.value(), text.begin(),
+                               [](std::byte b) { return std::to_integer<char>(b); });
+        world.continueLog(stateOfLogText(text, static_cast<std::int64_t>(world.clock().ticks())), save.file,
+                          logHash(text));
+    } else {
+        world.continueLog({}, save.file, logHash({}));
+        world.logParty(/*newGame=*/false);
+    }
+    world.logOnMap(Action::Loaded, {{"name", save.header.name}});
     return {};
 }
 
@@ -354,6 +397,28 @@ Result<std::vector<data::LodFile>> saveFiles(World& world, const MapSource& maps
         files.insert_or_assign(kOwnFile, std::move(*own));
     } else {
         files.erase(kOwnFile);
+    }
+    // The log of the save it goes on from, as it is there, and what came since.
+    std::string text;
+    if (const auto& base = world.logBase()) {
+        if (auto copied = logOfSave(*base); copied && logHash(*copied) == world.logBaseHash()) {
+            text = std::move(*copied);
+        } else {
+            // That save gone: the party as its log left it, in one entry.
+            const std::array entry{ActionEntry{.action = Action::Joined,
+                                               .host = hostTime(),
+                                               .ticks = world.clock().ticks(),
+                                               .map = std::string(world.mapFile()),
+                                               .changes = world.logBaseState()}};
+            text = writeActionLog(entry);
+        }
+    }
+    text += writeActionLog(world.actionLog().entries());
+    if (text.empty()) {
+        files.erase(kLogFile);
+    } else {
+        const auto bytes = std::as_bytes(std::span(text));
+        files.insert_or_assign(kLogFile, std::vector<std::byte>(bytes.begin(), bytes.end()));
     }
 
     for (const auto& map : world.exportMaps()) {

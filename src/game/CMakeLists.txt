@@ -7,6 +7,8 @@ mm6r_add_module(game
         event_timers.cpp
         event_values.cpp
         event_vm.cpp
+        action_log.cpp
+        party_state.cpp
         exploration.cpp
         fixed_step.cpp
         game_clock.cpp

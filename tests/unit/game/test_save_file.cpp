@@ -125,7 +125,29 @@ TEST_CASE("saves: the original's saves brought into the game are written as they
 
         const auto after = LodArchive::fromBytes(written.value(), file);
         REQUIRE(after.ok());
-        CHECK(namesOf(after.value()) == namesOf(*before.files)); // no mm6r.json: nothing for it
+        // No mm6r.json: nothing for it; the log begun with the party as it was.
+        auto names = namesOf(after.value());
+        CHECK(std::erase(names, "mm6r-log.jsonl") == 1);
+        CHECK(names == namesOf(*before.files));
+        const auto log = after.value().data("mm6r-log.jsonl");
+        REQUIRE(log.ok());
+        std::string text(log.value().size(), ' ');
+        std::ranges::transform(log.value(), text.begin(),
+                               [](std::byte b) { return std::to_integer<char>(b); });
+        const auto entries = mm6r::game::readActionLog(text);
+        REQUIRE(entries.size() == 6);
+        CHECK(entries[5].action == mm6r::game::Action::Loaded);
+        CHECK(entries[0].action == mm6r::game::Action::Joined);
+        CHECK(entries[0].map == world.mapFile());
+        CHECK(entries[4].action == mm6r::game::Action::CharacterState);
+        // The first has all of the party; nothing else changed it since.
+        CHECK(entries[0].changes.contains("c0.level"));
+        for (std::size_t n = 1; n < entries.size(); ++n) {
+            CHECK(entries[n].changes.empty());
+        }
+        CHECK(mm6r::game::stateOfLog(entries, static_cast<std::int64_t>(world.clock().ticks())) ==
+              world.partyStateNow());
+        CHECK(world.unloggedChanges().empty());
         for (const auto* same : {"clock.bin", "overlay.bin", "npcdata.bin", "image.pcx"}) {
             CAPTURE(same);
             CHECK(firstDifference(after.value().data(same).value(), before.files->data(same).value()) == -1);
@@ -153,6 +175,57 @@ TEST_CASE("saves: the original's saves brought into the game are written as they
     CHECK(saves > 0);
 }
 
+namespace {
+
+// The log among the files of a save to be written.
+std::string logIn(const std::vector<mm6r::data::LodFile>& files) {
+    const auto log = std::ranges::find(files, std::string("mm6r-log.jsonl"), &mm6r::data::LodFile::name);
+    if (log == files.end()) {
+        return {};
+    }
+    std::string text(log->bytes.size(), '\0');
+    std::ranges::transform(log->bytes, text.begin(), [](std::byte b) { return std::to_integer<char>(b); });
+    return text;
+}
+
+} // namespace
+
+TEST_CASE(
+    "data: the log tells the party at any time: a change with no entry is found, a spell ended is not one" *
+    doctest::skip(!mm6r::test::hasData())) {
+    const auto rules = rulesOf();
+    auto opened = mm6r::game::LodMapSource::open(*mm6r::test::dataPath());
+    REQUIRE(opened.ok());
+    World world(opened.value(), rules.travel, rules.clock);
+    world.clock().setTime(0, rules.newGame.hour);
+    REQUIRE(world.enterAtStart(rules.newGame.map).ok());
+    world.roster().gold = 77;
+    world.roster().characters[0].hitPoints = 30;
+    world.setActionLog({});
+    world.logAction(mm6r::game::Action::Joined);
+    CHECK(world.actionLog().entries().front().changes.at("gold") == 77);
+    CHECK(world.unloggedChanges().empty());
+
+    world.roster().gold += 5;
+    CHECK(world.unloggedChanges() == std::vector<std::string>{"gold: 77 -> 82"});
+    world.logAction(mm6r::game::Action::Gold, {{"amount", std::int64_t{5}}});
+    CHECK(world.unloggedChanges().empty());
+    CHECK(world.actionLog().entries().back().changes == mm6r::game::PartyState{{"gold", 82}});
+
+    // A spell on the first character till a time; past it the game takes it off.
+    const auto cast = static_cast<std::int64_t>(world.clock().ticks());
+    world.roster().characters[0].buffs[0] = {.expires = cast + 100, .power = 3, .mastery = 1};
+    world.logAction(mm6r::game::Action::Cast, {{"character", std::int64_t{0}}});
+    world.clock().setTicks(static_cast<std::uint64_t>(cast + 200));
+    world.roster().characters[0].buffs[0] = {};
+    CHECK(world.unloggedChanges().empty());
+    const auto& entries = world.actionLog().entries();
+    CHECK(mm6r::game::stateOfLog(entries, cast + 50).at("c0.buff.0.power") == 3);
+    CHECK_FALSE(mm6r::game::stateOfLog(entries, cast + 200).contains("c0.buff.0.power"));
+    CHECK(mm6r::game::stateOfLog(entries, cast + 200) == world.partyStateNow());
+    CHECK(mm6r::game::stateOfLog(entries, cast + 200).at("c0.hp") == 30);
+}
+
 TEST_CASE("data: a game begun here is written with all that a save of the original has" *
           doctest::skip(!mm6r::test::hasData())) {
     const TemporaryDir dir;
@@ -178,6 +251,7 @@ TEST_CASE("data: a game begun here is written with all that a save of the origin
     world.roster().characters[1].spells[1] = 1;
     world.roster().characters[1].attackSpell = 2;
     world.setWeatherSeed(0x123456789ULL);
+    world.logAction(mm6r::game::Action::Buy, {{"item", std::int64_t{465}}}); // the party as it is now
     const mm6r::core::Image picture(150, 112);
     auto files = mm6r::game::saveFiles(world, maps, rules.characters, "First");
     REQUIRE(files.ok());
@@ -190,7 +264,7 @@ TEST_CASE("data: a game begun here is written with all that a save of the origin
     const auto& read = save.value();
     CHECK(read.header.name == "First");
     CHECK(read.header.map == rules.newGame.map);
-    CHECK(read.files->entries().size() == 75); // the original's 74 and mm6r.json
+    CHECK(read.files->entries().size() == 76); // the original's 74, mm6r.json and mm6r-log.jsonl
     CHECK(read.party.hand.number == 64);
     CHECK(read.party.wearCountedTo == world.clock().ticks());
     CHECK_FALSE(read.party.flying);
@@ -227,6 +301,51 @@ TEST_CASE("data: a game begun here is written with all that a save of the origin
     CHECK(again.held()->number == 64);
     CHECK(again.visitedHouses() == std::set<std::uint32_t>{3, 92});
     CHECK(again.visitedPlaces() == std::set<World::VisitedPlace>{{"outc3.odm", 77}});
+    // The log goes on from the save's, which keeps what came before: only the
+    // load is kept, and it changed nothing of the party as the save's log left it.
+    REQUIRE(again.actionLog().entries().size() == 1);
+    CHECK(again.actionLog().entries().back().action == mm6r::game::Action::Loaded);
+    CHECK(again.actionLog().entries().back().changes == mm6r::game::PartyState{});
+    CHECK(again.logBase() == file);
+    CHECK(again.unloggedChanges().empty());
+    // Written on: the save's log and the load after it, all of the party told.
+    auto onward = mm6r::game::saveFiles(again, maps, rules.characters, "Second");
+    REQUIRE(onward.ok());
+    const auto onwardLog = mm6r::game::readActionLog(logIn(onward.value()));
+    REQUIRE(onwardLog.size() >= 2); // what the first map did as it loaded, if it changed the party
+    CHECK(onwardLog[onwardLog.size() - 2].action == mm6r::game::Action::Buy);
+    CHECK(onwardLog.back().action == mm6r::game::Action::Loaded);
+    CHECK(mm6r::game::stateOfLog(onwardLog, static_cast<std::int64_t>(again.clock().ticks())) ==
+          again.partyStateNow());
+    // Once on disk, nothing of it is kept; the next save copies it from there.
+    const auto second = dir.path() / "save001.mm6";
+    const auto total = again.loggedTotal();
+    const auto hash = mm6r::game::logHashOf(onward.value());
+    const auto packed = mm6r::game::packSave(std::move(onward).value(), picture);
+    REQUIRE(packed.ok());
+    REQUIRE(mm6r::game::storeSave(second, packed.value()).ok());
+    again.logStored(second, total, hash);
+    CHECK(again.actionLog().entries().empty());
+    CHECK(again.logBase() == second);
+    again.roster().gold += 3;
+    again.logAction(mm6r::game::Action::Gold, {{"amount", std::int64_t{3}}});
+    auto third = mm6r::game::saveFiles(again, maps, rules.characters, "Third");
+    REQUIRE(third.ok());
+    const auto thirdLog = mm6r::game::readActionLog(logIn(third.value()));
+    REQUIRE(thirdLog.size() == onwardLog.size() + 1);
+    CHECK(thirdLog.back().changes == mm6r::game::PartyState{{"gold", again.roster().gold}});
+    CHECK(mm6r::game::stateOfLog(thirdLog, static_cast<std::int64_t>(again.clock().ticks())) ==
+          again.partyStateNow());
+    // That save written over by another: its log is not taken (its hash is not
+    // the one written), the party as it was before in one entry in its place.
+    std::filesystem::copy_file(file, second, std::filesystem::copy_options::overwrite_existing);
+    auto fourth = mm6r::game::saveFiles(again, maps, rules.characters, "Fourth");
+    REQUIRE(fourth.ok());
+    const auto fourthLog = mm6r::game::readActionLog(logIn(fourth.value()));
+    REQUIRE(fourthLog.size() == 2);
+    CHECK(fourthLog.front().action == mm6r::game::Action::Joined);
+    CHECK(mm6r::game::stateOfLog(fourthLog, static_cast<std::int64_t>(again.clock().ticks())) ==
+          again.partyStateNow());
     CHECK(again.roster().characters[1].attackSpell == 2);
     CHECK(again.roster().characters[0].attackSpell == 0);
     CHECK(again.weatherSeed() == 0x123456789ULL);
