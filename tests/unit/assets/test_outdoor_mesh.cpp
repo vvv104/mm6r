@@ -110,9 +110,8 @@ TEST_CASE("buildOutdoorMesh makes a textured quad per cell and the model faces")
     CHECK(grass.vertices[3].v == doctest::Approx(1.0f));
     CHECK(grass.vertices[0].darkness == doctest::Approx(0.0f));
     CHECK(grass.terrain);
-    // A cell keeps to its tile: a shore's transparent edge does not show through at the next.
-    CHECK(grass.vertices[0].uMin == doctest::Approx(0.0f));
-    CHECK(grass.vertices[0].uMax == doctest::Approx(1.0f));
+    // A cell of land runs on into the next: no seam between the cells.
+    CHECK(grass.vertices[0].uMin > grass.vertices[0].uMax);
     REQUIRE(grass.sectors.size() == 1);
     CHECK(grass.sectors[0].sector == 0);
 

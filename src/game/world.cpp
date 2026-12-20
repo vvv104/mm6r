@@ -5140,7 +5140,7 @@ const std::vector<World::BuildingPlace>& World::buildingPlaces() const {
             }
             const auto event = static_cast<std::uint16_t>(face.event);
             const auto house = houseOfEvent(event);
-            const auto leadsTo = house ? std::string() : mapOfEvent(event);
+            const auto leadsTo = mapOfEvent(event);
             if (!house && leadsTo.empty()) {
                 continue;
             }
@@ -6416,11 +6416,19 @@ std::array<std::uint32_t, 3> World::topicsOf(const data::Npc& npc) const {
     return changed != m_npcTopics.end() ? changed->second : npc.events;
 }
 
+void World::setVisitedHouses(std::set<std::uint32_t> houses) {
+    std::erase_if(houses, [this](std::uint32_t number) {
+        const auto* house = m_maps->houses().find(number);
+        return house != nullptr && house->map.find(',') != std::string::npos;
+    });
+    m_visited = std::move(houses);
+}
+
 void World::enterHouse(std::uint32_t number) {
     m_house = number;
     m_film.reset();
     m_dealt = false;
-    m_visited.insert(number);
+    m_visitedOn.insert({m_file, number});
     pickNews(number);
     const auto same = [this](const std::string& map) {
         return std::ranges::equal(map, m_file, [](char a, char b) {

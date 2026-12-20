@@ -766,7 +766,8 @@
                 {"goods": 4, "equip": ["Helm", "Gauntlets"], "standOn": 90, "x": [77, 186, 290, 394]}]},
       {"type": "Magic Shop", "shelf": "MAGSHELF", "goods": 12, "identifies": true, "repairs": true, "special": true,
        "buysSkills": ["Misc"]},
-      {"type": "General Store", "shelf": "GENSHELF", "goods": 6, "general": true}
+      {"type": "General Store", "shelf": "GENSHELF", "goods": 6, "general": true,
+       "rows": [{"goods": 6, "standOn": 312, "x": [57, 107, 182, 267, 328, 406]}]}
     ],
     "itemKinds": {
       "20": {"equip": ["Weapon", "Weapon1or2"]},

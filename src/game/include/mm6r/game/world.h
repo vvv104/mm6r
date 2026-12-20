@@ -418,7 +418,7 @@ public:
     // longer side (map units).
     struct BuildingPlace {
         std::optional<std::uint32_t> house;
-        std::string map; // without a house: the map it leads to
+        std::string map; // the map it leads to (MoveToMap), if any
         Vec2 middle{0.0f};
         float radius = 0.0f;
     };
@@ -440,10 +440,21 @@ public:
     // than quest bits and notes (an item brought, someone in the party) taken
     // to be done; a finished quest, whose topic only thanks, is not.
     [[nodiscard]] bool questTopic(std::uint32_t event) const;
-    // Whether the party has been in house `number` (2DEvents.txt).
-    [[nodiscard]] bool visited(std::uint32_t number) const { return m_visited.contains(number); }
+    // Whether the party has been in house `number` (2DEvents.txt) from the
+    // current map: one number may stand on several maps (a temple of each
+    // town), each a building of its own.
+    [[nodiscard]] bool visited(std::uint32_t number) const {
+        return m_visitedOn.contains({m_file, number}) || m_visited.contains(number);
+    }
+    // The houses the party has been in, by map (its file in lower case).
+    using VisitedPlace = std::pair<std::string, std::uint32_t>;
+    [[nodiscard]] const std::set<VisitedPlace>& visitedPlaces() const noexcept { return m_visitedOn; }
+    void setVisitedPlaces(std::set<VisitedPlace> places) { m_visitedOn = std::move(places); }
+    // Houses known by number alone, of a save from before the maps were
+    // kept: on any map, but for one that stands on several (2DEvents.txt
+    // names more than one map), as no map tells which of them it was.
     [[nodiscard]] const std::set<std::uint32_t>& visitedHouses() const noexcept { return m_visited; }
-    void setVisitedHouses(std::set<std::uint32_t> houses) { m_visited = std::move(houses); }
+    void setVisitedHouses(std::set<std::uint32_t> houses);
     // The maps of the towns of Town Portal and their MapStats rows: a house
     // entered on one makes it the party's last town (read from the exe).
     void setPortalTowns(std::vector<std::pair<std::string, int>> towns) { m_portalTowns = std::move(towns); }
@@ -1630,7 +1641,8 @@ private:
     std::map<std::uint32_t, std::array<std::uint32_t, 3>> m_npcTopics; // by person, as SetNpcTopic left them
     std::map<std::uint32_t, std::size_t> m_npcNews;                    // by person, see newsOf
     std::map<std::uint32_t, std::uint32_t> m_npcHouses;                // by person, as MoveNpc left them
-    std::set<std::uint32_t> m_visited;                                 // the houses the party has been in
+    std::set<std::uint32_t> m_visited;                                 // by number alone: visitedHouses
+    std::set<VisitedPlace> m_visitedOn;                                // by map: visitedPlaces
     std::vector<std::pair<std::string, int>> m_portalTowns;            // setPortalTowns
     // The party in house `number`: visited, its news picked, the town's
     // map its last town (setPortalTowns).
