@@ -97,15 +97,15 @@ struct ActionInfo {
 
 struct ActionEntry {
     Action action = Action::NewGame;
-    std::string host;        // the time on the computer, "2026-12-20 14:03:11"
+    std::string host{};      // the time on the computer, "2026-12-20 14:03:11"
     std::uint64_t ticks = 0; // the game's (GameClock)
-    std::string map;         // the map's file, in lower case
+    std::string map{};       // the map's file, in lower case
     Vec3 at{0.0f};           // the party's place
-    ActionParams params;
+    ActionParams params{};
     // What the action changed of the party (party_state.h): the state the
     // entries before it left made so far, with these, is the party's after
     // it. The first of a log has all of it.
-    PartyState changes;
+    PartyState changes{};
 
     friend bool operator==(const ActionEntry&, const ActionEntry&) = default;
 };
