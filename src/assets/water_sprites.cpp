@@ -159,22 +159,58 @@ std::optional<float> fallRadius(std::span<const core::Image> frames, float scale
     return 0.5f * static_cast<float>(most - least + 1) * scale;
 }
 
+std::optional<u32> keelLine(const core::Image& picture) {
+    const u32 height = picture.height();
+    std::vector<u32> span(height, 0);
+    u32 widest = 0;
+    std::optional<u32> lowest;
+    for (u32 y = 0; y < height; ++y) {
+        u32 least = picture.width();
+        u32 most = 0;
+        for (u32 x = 0; x < picture.width(); ++x) {
+            if (opaque(picture.at(x, y))) {
+                least = std::min(least, x);
+                most = std::max(most, x);
+            }
+        }
+        if (least <= most) {
+            span[y] = most - least + 1;
+            widest = std::max(widest, span[y]);
+            lowest = y;
+        }
+    }
+    if (!lowest) {
+        return std::nullopt;
+    }
+    const u32 upright = std::max<u32>(2, widest / 25);
+    for (u32 y = *lowest; y > 0; --y) {
+        if (span[y - 1] <= span[y] + upright) {
+            return y;
+        }
+    }
+    return *lowest;
+}
+
 std::optional<InWater> standInWater(std::span<const core::Image> frames, float scale) {
     if (!sameSize(frames)) {
         return std::nullopt;
     }
     const u32 height = frames.front().height();
     InWater in;
-    u32 line = 0;
-    if (frames.size() < 2 || alike(frames)) {
-        line = static_cast<u32>(std::lround(static_cast<float>(height) * (1.0f - kSunkShare)));
-        line = std::min(line, height - 1);
-    } else if (const auto surf = surfLine(frames)) {
-        line = *surf;
-        in.surf = true;
-    } else {
-        return std::nullopt;
+    const auto surf = surfLine(frames);
+    if (!surf) {
+        if (frames.empty()) {
+            return std::nullopt;
+        }
+        const auto keel = keelLine(frames.front());
+        if (!keel) {
+            return std::nullopt;
+        }
+        in.sink = static_cast<float>(height - 1 - *keel) * scale;
+        return in;
     }
+    const u32 line = *surf;
+    in.surf = true;
     in.sink = static_cast<float>(height - line) * scale;
     for (u32 y = line + 1; y-- > 0;) {
         if (const u32 wide = stillWidth(frames, y); wide > 0) {
