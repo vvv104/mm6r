@@ -2006,7 +2006,7 @@ private:
                 const rules::CombatRules& combat, const rules::CharacterRules& characters,
                 Vec3 way = Vec3(0.0f));
     Blow strikeOnce(std::size_t index, std::size_t striker, const Strike& strike,
-                    const rules::CombatRules& combat, const rules::CharacterRules& characters, Vec3 way);
+                    const rules::CombatRules& combat, Vec3 way);
     // A monster of `kind` killed: the bounties on it may be collected.
     void countBounty(int kind) noexcept;
     // What the story does of the monsters killed and the nights slept since

@@ -453,11 +453,13 @@ public:
             awards.at(c) = party.characters.at(c).awards;
         }
         changeOnce(variable, how, value);
+        // In a house the script runs from a talk; else from the map.
+        const std::string source = world.m_house ? "talk" : "map";
         if (party.gold != gold) {
-            world.logAction(Action::Gold, {{"amount", party.gold - gold}});
+            world.logAction(Action::Gold, {{"amount", party.gold - gold}, {"source", source}});
         }
         if (party.food != food) {
-            world.logAction(Action::Food, {{"amount", std::int64_t{party.food - food}}});
+            world.logAction(Action::Food, {{"amount", std::int64_t{party.food - food}}, {"source", source}});
         }
         if (party.reputation != reputation) {
             world.logAction(Action::Reputation, {{"amount", std::int64_t{party.reputation - reputation}}});
@@ -609,8 +611,8 @@ public:
             std::cmp_less(place, found.size())) {
             found.at(static_cast<std::size_t>(place)) = 1;
         }
-        m_world->logAction(Action::ItemGiven, {{"item", std::int64_t{item.number}}});
         m_world->takeInHand(item);
+        m_world->logAction(Action::ItemGiven, {{"item", std::int64_t{item.number}}});
     }
     // A random item of a treasure level and a kind the exe names by its
     // number (0 any), made the item `number` if one is named (read from the exe).
@@ -2032,7 +2034,7 @@ bool World::withinBlow(std::size_t index, const rules::CombatRules& combat) cons
 World::Blow World::blowAt(std::size_t index, std::size_t striker, const Strike& strike,
                           const rules::CombatRules& combat, const rules::CharacterRules& characters,
                           Vec3 way) {
-    const auto blow = strikeOnce(index, striker, strike, combat, characters, way);
+    const auto blow = strikeOnce(index, striker, strike, combat, way);
     if (blow.hit) {
         const auto* here = monstersHere();
         const std::int64_t kind = here != nullptr && index < here->size() ? (*here)[index].kind : 0;
@@ -2044,12 +2046,14 @@ World::Blow World::blowAt(std::size_t index, std::size_t striker, const Strike& 
                                 {"damage", std::int64_t{blow.damage}},
                                 {"killed", std::int64_t{blow.killed ? 1 : 0}}});
     }
+    if (blow.killed && blow.experience > 0) {
+        shareExperience(blow.experience, combat, characters);
+    }
     return blow;
 }
 
 World::Blow World::strikeOnce(std::size_t index, std::size_t striker, const Strike& strike,
-                              const rules::CombatRules& combat, const rules::CharacterRules& characters,
-                              Vec3 way) {
+                              const rules::CombatRules& combat, Vec3 way) {
     Blow blow;
     auto* here = monstersHere();
     if (here == nullptr || index >= here->size() || index >= m_acts.size() ||
@@ -2189,10 +2193,8 @@ World::Blow World::strikeOnce(std::size_t index, std::size_t striker, const Stri
         setMovers(); // the dying no longer stand in the way
         if (!strike.experience) {
             blow.experience = 0;
-            return blow;
         }
-        shareExperience(kind->experience, combat, characters);
-        return blow;
+        return blow; // blowAt shares the experience out once the blow is in the log
     }
     // After the harm, on one left alive: harm breaks Charm and Fear, and does
     // nothing to stone.
@@ -2294,8 +2296,11 @@ World::Loot World::searchMonster(std::size_t index, const rules::CombatRules& co
     const auto found = [this, &loot](const rules::CharacterItem& item) {
         const auto* known = m_maps->items().find(item.number);
         loot.item = known != nullptr ? known->name : std::string{};
-        stow(item);
+        const auto to = stow(item);
         noteFound(item.number);
+        logAction(Action::PickUp, {{"character", to ? static_cast<std::int64_t>(*to) : std::int64_t{-1}},
+                                   {"item", std::int64_t{item.number}},
+                                   {"source", std::string("body")}});
     };
     bool stays = false;
     constexpr std::size_t kHundred = 100;
@@ -2480,11 +2485,13 @@ void World::shoot(std::optional<std::size_t> target, Vec3 ahead, int arrows, int
     if (glm::length(way) <= 0.0f) {
         return;
     }
+    const auto* bow = m_party.characters[m_selected].equipped(rules::EquipmentSlot::Bow);
     Strike strike{.attack = attack,
                   .damage = [damage = std::move(damage)](const rules::Random& random, int,
                                                          int kind) { return damage(random, kind); },
                   .powers = std::move(powers),
-                  .handAttack = handAttack};
+                  .handAttack = handAttack,
+                  .item = bow != nullptr ? bow->number : 0};
     if (explodes) {
         strike.area = combat.explosion.radius;
         strike.sight = combat.explosion.sight;
@@ -4023,7 +4030,9 @@ bool World::act(Vec3 eye, Vec3 direction, float reach) {
     // A decoration's middle; a face's, the point clicked (the exe: its box's middle).
     const auto middle = target.decoration ? decorationMiddle(*target.decoration) : std::nullopt;
     m_acting = Acting{.at = middle.value_or(eye + (glm::normalize(direction) * target.distance)), .eye = eye};
+    m_actingDecoration = target.decoration;
     runEvent(target.event);
+    m_actingDecoration.reset();
     m_acting.reset();
     return true;
 }
@@ -4344,7 +4353,9 @@ bool World::actNearest(const TriggerView& view, float reach, Nearest what) {
             if (candidate.event != 0) {
                 m_acting = Acting{.at = decorationMiddle(candidate.index).value_or(candidate.targets.front()),
                                   .eye = eye};
+                m_actingDecoration = candidate.index;
                 runEvent(candidate.event);
+                m_actingDecoration.reset();
                 m_acting.reset();
                 return true;
             }
@@ -4402,7 +4413,9 @@ bool World::actOnDecoration(std::size_t decoration, float depth, float reach, st
     if (placed.event() != 0) {
         const Vec3 middle = decorationMiddle(decoration).value_or(Vec3(0.0f));
         m_acting = Acting{.at = middle, .eye = eye.value_or(m_body.placement.position)};
+        m_actingDecoration = decoration;
         runEvent(placed.event());
+        m_actingDecoration.reset();
         m_acting.reset();
     } else {
         (void)runContent(decoration);
@@ -4805,9 +4818,10 @@ void World::take(const rules::CharacterItem& item) {
         return;
     }
     const auto to = stow(item);
-    logAction(Action::PickUp, {{"character", to ? static_cast<std::int64_t>(*to) : std::int64_t{-1}},
-                               {"item", std::int64_t{item.number}}});
     noteFound(item.number);
+    logAction(Action::PickUp, {{"character", to ? static_cast<std::int64_t>(*to) : std::int64_t{-1}},
+                               {"item", std::int64_t{item.number}},
+                               {"source", std::string("ground")}});
     const auto said = withValue(m_maps->text().at(kFoundItemText), known != nullptr ? known->name : "");
     if (!said.empty()) {
         m_messages.push_back({.text = said, .happened = true});
@@ -5724,8 +5738,21 @@ void World::runEvent(std::uint16_t event) {
 
 void World::run(const MapScript& script, std::uint16_t event, std::size_t first,
                 std::optional<std::string> typed) {
+    // Whose it is: of global.evt (by its topic) and of what decoration (its
+    // kind, taken before the event may change it), for the log to name it.
+    ActionParams params{{"event", std::int64_t{event}}};
+    if (&script == &m_maps->talk()) {
+        params.emplace_back("global", std::int64_t{1});
+    }
+    if (const auto decorations = decorationsHere();
+        m_actingDecoration && *m_actingDecoration < decorations.size()) {
+        const auto changed = m_decorationKinds.find(*m_actingDecoration);
+        params.emplace_back("decoration", changed != m_decorationKinds.end()
+                                              ? std::string(changed->second)
+                                              : std::string(decorations[*m_actingDecoration].name));
+    }
     runOnce(script, event, first, std::move(typed));
-    logIfChanged(Action::Event, {{"event", std::int64_t{event}}});
+    logIfChanged(Action::Event, std::move(params));
 }
 
 void World::runOnce(const MapScript& script, std::uint16_t event, std::size_t first,
@@ -6878,6 +6905,11 @@ std::optional<World::BountyTalk> World::askBounty(const rules::BountyRules& rule
         m_party.reputation += talk.kind != nullptr ? talk.kind->level : 0;
         awardEveryone(rules.award);
     }
+    // Asked again of the same hunt, nothing changes: no fact.
+    constexpr std::array<std::string_view, 3> kAnswers{"hunt", "paid", "gone"};
+    logIfChanged(Action::Bounty, {{"house", std::int64_t{here->number}},
+                                  {"kind", std::int64_t{number}},
+                                  {"answer", std::string(kAnswers.at(static_cast<std::size_t>(answer)))}});
     return talk;
 }
 

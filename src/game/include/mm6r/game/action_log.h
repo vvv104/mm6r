@@ -76,6 +76,8 @@ enum class Action : std::uint8_t {
     Woke,          // the party woke up after a rest
     Prison,        // the party was put in prison
     LearnSpell,    // a character learnt a spell from a book
+    Bounty,        // a town hall gave a bounty hunt, paid one, or had none
+    Mix,           // a character mixed two potions, into one or a burst
 };
 
 // One parameter's value: a number, a name, or several numbers.

@@ -107,6 +107,14 @@ public:
     [[nodiscard]] std::string name(const game::ActionEntry& entry, std::string_view param,
                                    const game::ActionValue& value) const {
         if (const auto* text = std::get_if<std::string>(&value)) {
+            if (param == "service") {
+                return *text == "donate" ? "donated to" : "was healed in";
+            }
+            if (param == "source" &&
+                (entry.action == game::Action::Gold || entry.action == game::Action::Food ||
+                 entry.action == game::Action::PickUp)) {
+                return *text == "talk" ? std::string("a talk") : "the " + *text;
+            }
             return param == "to" || param == "from" ? mapName(*text) : *text;
         }
         if (const auto* list = std::get_if<std::vector<std::int64_t>>(&value)) {
@@ -121,6 +129,25 @@ public:
         const auto n = std::get<std::int64_t>(value);
         if (param == "character") {
             return characterName(n);
+        }
+        if (param == "event") {
+            return eventName(entry, n);
+        }
+        if (param == "amount") {
+            return std::format("{:+}", n);
+        }
+        if (param == "damage" && entry.action == game::Action::Hurt) {
+            return std::format("{} hit point{}", n, n == 1 ? "" : "s");
+        }
+        if (param == "reputation" &&
+            (entry.action == game::Action::Temple || entry.action == game::Action::Street)) {
+            return n != 0 ? std::format("{:+}", n) : std::string();
+        }
+        if (param == "spoilt") {
+            return n != 0 ? "spoilt, a burst" : "";
+        }
+        if (param == "poured" || param == "into") {
+            return name(entry, "item", value);
         }
         if (param == "killed") {
             return n != 0 ? ", killed" : "";
@@ -208,7 +235,9 @@ public:
         constexpr std::size_t kMost = 6;
         std::vector<std::string> said;
         for (const auto& [key, value] : changes) {
-            said.push_back(changeText(key, value));
+            if (auto text = changeText(key, value); !text.empty() && !text.ends_with(' ')) {
+                said.push_back(std::move(text));
+            }
         }
         std::string out;
         for (std::size_t i = 0; i < said.size() && i < kMost; ++i) {
@@ -235,6 +264,13 @@ private:
                                    : std::to_string(quest);
             return (value != 0 ? "quest: " : "quest over: ") + (text.empty() ? std::to_string(quest) : text);
         }
+        if (key.starts_with("buff.")) {
+            return buffChange(key.substr(5), value, rules ? &rules->characters.buffs.party : nullptr,
+                              "the party", true);
+        }
+        if (key.starts_with("autonote.")) {
+            return value != 0 ? "a note in the book" : "a note gone";
+        }
         if (key.starts_with("item.")) {
             const auto item = numberAfter(key.substr(5));
             const auto* known = maps ? maps->items().find(static_cast<std::uint32_t>(item)) : nullptr;
@@ -242,11 +278,135 @@ private:
             return value != 0 ? std::format("{} x{}", name, value) : std::format("no {}", name);
         }
         if (key.starts_with('c') && key.size() > 2 && key[2] == '.') {
-            return characterName(key[1] - '0') + " " + std::string(key.substr(3)) + " " +
-                   std::to_string(value);
+            return characterName(key[1] - '0') + " " + characterChange(key.substr(3), value);
         }
         return std::string(key) + " " + std::to_string(value);
     }
+
+    // A change of a character's: its statistics, spells and conditions named.
+    [[nodiscard]] std::string characterChange(std::string_view key, std::int64_t value) const {
+        // The statistics in the order of rules::Statistic.
+        constexpr std::array<std::string_view, rules::kStatistics> kStatistics{
+            "Might", "Intellect", "Personality", "Endurance", "Accuracy", "Speed", "Luck"};
+        const auto numberIn = [key](std::size_t from) {
+            std::size_t n = 0;
+            (void)std::from_chars(key.data() + from, key.data() + key.size(), n);
+            return n;
+        };
+        if (key.starts_with("buff.")) {
+            return buffChange(key.substr(5), value, rules ? &rules->characters.buffs.character : nullptr, "",
+                              false);
+        }
+        if (key.starts_with("statBonus.")) {
+            const auto n = numberIn(10);
+            return std::string(n < kStatistics.size() ? kStatistics.at(n) : key) + " bonus " +
+                   std::to_string(value);
+        }
+        if (key.starts_with("stat.")) {
+            const auto n = numberIn(5);
+            return std::string(n < kStatistics.size() ? kStatistics.at(n) : key) + " " +
+                   std::to_string(value);
+        }
+        if (key.starts_with("spell.")) {
+            const auto spell = static_cast<std::int64_t>(numberIn(6));
+            return (value != 0 ? "knows " : "forgot ") + name({}, "spell", spell);
+        }
+        if (key.starts_with("condition.")) {
+            const auto condition = static_cast<std::int64_t>(numberIn(10));
+            return name({}, "condition", condition) + (value != 0 ? "" : " no more");
+        }
+        return std::string(key) + " " + std::to_string(value);
+    }
+
+    // A spell on the party or a character: "buff.<slot>.<field>"; told by
+    // its end only ("fly until day 2 10:30", "fly ended"), the rest
+    // left out; the spell named by the one that lays it (`party`: on the
+    // party's slots).
+    [[nodiscard]] std::string buffChange(std::string_view key, std::int64_t value,
+                                         const std::vector<std::string>* slots, std::string_view on,
+                                         bool party) const {
+        const auto dot = key.find('.');
+        std::size_t slot = 0;
+        (void)std::from_chars(key.data(), key.data() + std::min(dot, key.size()), slot);
+        const auto field = dot == std::string_view::npos ? std::string_view() : key.substr(dot + 1);
+        std::string spell =
+            slots != nullptr && slot < slots->size() ? (*slots)[slot] : std::format("spell {}", slot);
+        if (rules && maps) {
+            for (const auto& [number, enchantment] : rules->casting.enchantments) {
+                if (enchantment.party == party &&
+                    std::ranges::find(enchantment.slots, slot) != enchantment.slots.end()) {
+                    if (const auto* known = maps->spells().find(static_cast<std::uint32_t>(number))) {
+                        spell = known->name;
+                    }
+                    break;
+                }
+            }
+        }
+        const std::string where = on.empty() ? std::string() : " on " + std::string(on);
+        if (field != "expires") {
+            return {};
+        }
+        return value != 0
+                   ? std::format("{}{} until {}", spell, where, gameTime(static_cast<std::uint64_t>(value)))
+                   : std::format("{}{} ended", spell, where);
+    }
+
+    // An event by what the game shows of it: one of global.evt by its
+    // topic, one of the map by its hint; else by the decoration that ran it
+    // (its description), else by its number.
+    [[nodiscard]] std::string eventName(const game::ActionEntry& entry, std::int64_t event) const {
+        std::optional<std::string> named;
+        if (paramOf(entry, "global") != nullptr) {
+            if (maps && event > 0) {
+                if (const auto topic = maps->topics().at(static_cast<std::size_t>(event)); !topic.empty()) {
+                    named = std::string(topic);
+                }
+            }
+        } else {
+            named = eventHint(entry.map, event);
+        }
+        if (const auto* decoration = paramOf(entry, "decoration"); !named && decoration != nullptr && maps) {
+            const auto* name = std::get_if<std::string>(decoration);
+            if (const auto* kind = name != nullptr ? maps->decorations().find(*name) : nullptr;
+                kind != nullptr && !kind->description.empty()) {
+                named = kind->description;
+            }
+        }
+        return named.value_or(std::format("event {}", event));
+    }
+
+    // What the game shows of event `event` of map `file` pointed at: the
+    // first hint of its steps, from the map's strings.
+    [[nodiscard]] std::optional<std::string> eventHint(const std::string& file, std::int64_t event) const {
+        if (!maps || file.size() < 4) {
+            return std::nullopt;
+        }
+        auto found = m_scripts.find(file);
+        if (found == m_scripts.end()) {
+            std::string name = file.substr(0, file.size() - 4);
+            std::ranges::transform(name, name.begin(), [](char c) {
+                return static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+            });
+            auto script = maps->script(name);
+            found = m_scripts.emplace(file, script ? std::optional(std::move(script).value()) : std::nullopt)
+                        .first;
+        }
+        if (!found->second) {
+            return std::nullopt;
+        }
+        const auto& script = *found->second;
+        for (const auto& step : script.events.event(static_cast<std::uint16_t>(event))) {
+            if (step.op == static_cast<std::uint8_t>(data::EvtOp::Hint) && !step.args.empty()) {
+                const auto text = static_cast<std::size_t>(step.args[0]);
+                if (text < script.strings.size() && !script.strings[text].empty()) {
+                    return script.strings[text];
+                }
+            }
+        }
+        return std::nullopt;
+    }
+
+    mutable std::map<std::string, std::optional<game::MapScript>> m_scripts;
 
     static const game::ActionValue* paramOf(const game::ActionEntry& entry, std::string_view name) {
         const auto found = std::ranges::find(entry.params, name, &game::ActionParams::value_type::first);
@@ -314,9 +474,10 @@ std::string fillText(std::string_view text, const game::ActionParams& params, co
         const auto close = text.find(']', open);
         if (close != std::string_view::npos) {
             const auto part = text.substr(open + 1, close - open - 1);
-            const bool whole = std::ranges::all_of(namedParams(part), [&params](const std::string& name) {
-                return std::ranges::find(params, name, &game::ActionParams::value_type::first) !=
-                       params.end();
+            // ... or names nothing (an item 0).
+            const bool whole = std::ranges::all_of(namedParams(part), [&](const std::string& name) {
+                const auto found = std::ranges::find(params, name, &game::ActionParams::value_type::first);
+                return found != params.end() && !namer(name, found->second).empty();
             });
             return fillText(text.substr(0, open), params, namer) +
                    (whole ? fillText(part, params, namer) : std::string()) +
@@ -442,8 +603,11 @@ int runLog(std::span<const std::string_view> args, std::ostream& out, std::ostre
         };
         const auto& info = game::actionInfo(entry.action);
         const auto found = texts.value().find(info.name);
-        const auto line = found != texts.value().end() ? fillText(found->second, entry.params, namer)
-                                                       : std::string(info.name);
+        auto line = found != texts.value().end() ? fillText(found->second, entry.params, namer)
+                                                 : std::string(info.name);
+        if (!line.empty()) {
+            line.front() = static_cast<char>(std::toupper(static_cast<unsigned char>(line.front())));
+        }
         // What goes on by itself is told by what it changed.
         const bool byItself = entry.action >= game::Action::Expired && entry.action <= game::Action::Prison;
         const auto changed = byItself && !entry.changes.empty()

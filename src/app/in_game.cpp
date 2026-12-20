@@ -43,6 +43,24 @@ namespace mm6r::app {
 
 namespace {
 
+// An action logged once all it does is done, however its function ends:
+// its entry then has what it changed of the party.
+class LogWhenDone {
+public:
+    LogWhenDone(game::World& world, game::Action action, game::ActionParams params)
+        : m_world(world), m_action(action), m_params(std::move(params)) {}
+    LogWhenDone(const LogWhenDone&) = delete;
+    LogWhenDone& operator=(const LogWhenDone&) = delete;
+    LogWhenDone(LogWhenDone&&) = delete;
+    LogWhenDone& operator=(LogWhenDone&&) = delete;
+    ~LogWhenDone() { m_world.logAction(m_action, std::move(m_params)); }
+
+private:
+    game::World& m_world;
+    game::Action m_action;
+    game::ActionParams m_params;
+};
+
 // Of a frame, the time a map's view is made in while it loads; the rest to draw.
 constexpr auto kLoadShare = std::chrono::milliseconds(20);
 
@@ -686,8 +704,6 @@ core::Result<std::unique_ptr<InGame>> InGame::start(const assets::AssetCatalog& 
         const auto now = static_cast<std::int64_t>(raw->m_world.clock().ticks());
         const int endurance =
             effects.baseStatistics.at(static_cast<std::size_t>(rules::Statistic::Endurance));
-        const int luck = raw->m_characterRules.effectOf(
-            effects.statistics.at(static_cast<std::size_t>(rules::Statistic::Luck)));
         return game::CharacterEventContext{
             .fullHitPoints = effects.fullHitPoints,
             .fullSpellPoints = effects.fullSpellPoints,
@@ -696,18 +712,16 @@ core::Result<std::unique_ptr<InGame>> InGame::start(const assets::AssetCatalog& 
                      now](rules::Character& hurt,
                           int amount) { (void)rules::harm(raw->m_harm, hurt, amount, endurance, now); },
             .damage =
-                [raw, endurance, now, luck, resistances = effects.resistances](rules::Character& hurt,
-                                                                               int kind, int amount) {
-                    const int left = rules::resistedDamage(raw->m_harm, kind, amount, resistances, luck,
-                                                           raw->m_damageRandom);
-                    // Hurt, it makes a face of hurt (read from the exe).
+                [raw](rules::Character& hurt, int kind, int amount) {
+                    // As any hurt: resisted, a face of hurt made (read from
+                    // the exe), logged.
                     const auto& characters = raw->m_world.roster().characters;
                     const auto who = static_cast<std::size_t>(std::ranges::distance(
                         characters.begin(),
                         std::ranges::find_if(
                             characters, [&hurt](const rules::Character& one) { return &one == &hurt; })));
-                    if (rules::harm(raw->m_harm, hurt, left, endurance, now) && who < characters.size()) {
-                        raw->hurtFace(who);
+                    if (who < characters.size()) {
+                        raw->hurtBy(who, kind, amount, "trap");
                     }
                 },
             .year = raw->m_world.clock().date().year,
@@ -1583,6 +1597,12 @@ void InGame::appraiseAll(bool repair) {
             // Of no difficulty an item is known at once (the exe's).
             if (kind->difficulty == 0 || rules::identifies(m_appraisal, kind->difficulty, best, hired)) {
                 item.flags |= rules::kIdentified;
+                if (kind->difficulty != 0) {
+                    m_world.logAction(game::Action::Identify,
+                                      {{"character", static_cast<std::int64_t>(m_character)},
+                                       {"item", std::int64_t{item.number}},
+                                       {"source", std::string("skill")}});
+                }
                 done += kind->difficulty == 0 ? 0 : 1;
                 valuable = valuable || (kind->difficulty != 0 && itemValue(item) >= m_portraits.valuableItem);
             } else {
@@ -1591,6 +1611,10 @@ void InGame::appraiseAll(bool repair) {
         } else if ((item.flags & rules::kBroken) != 0) {
             if (rules::repairs(m_appraisal, kind->difficulty, kind->equipStat, best, hired)) {
                 item.flags = rules::kIdentified; // repaired: known and whole (the exe's)
+                m_world.logAction(game::Action::Repair,
+                                  {{"character", static_cast<std::int64_t>(m_character)},
+                                   {"item", std::int64_t{item.number}},
+                                   {"source", std::string("skill")}});
                 ++done;
             } else {
                 ++failed;
@@ -1676,13 +1700,16 @@ bool InGame::useHeld(std::size_t character) {
     }
     // The original's words: the skill missing, the spell known; read, the book is gone.
     switch (rules::readBook(characters[character], m_characterRules, m_shops.guilds, *spell)) {
-    case rules::Reading::Learned:
+    case rules::Reading::Learned: {
+        // Logged with the book gone, the spell known.
+        const auto book = std::int64_t{held->number};
+        held.reset();
         m_world.logAction(game::Action::LearnSpell, {{"character", static_cast<std::int64_t>(character)},
                                                      {"spell", std::int64_t{*spell}},
-                                                     {"item", std::int64_t{held->number}}});
-        held.reset();
+                                                     {"item", book}});
         react(character, rules::reactionNamed(m_portraits, "learnSpell"));
         return true;
+    }
     case rules::Reading::Known:
         m_message = ui::filledPattern(m_maps->text().at(kKnownSpellText), {kind->name});
         break;
@@ -1709,8 +1736,7 @@ bool InGame::useSpecial(std::size_t character) {
     if (!use) {
         return false;
     }
-    m_world.logAction(game::Action::Use, {{"character", static_cast<std::int64_t>(character)},
-                                          {"item", std::int64_t{held->number}}});
+    const auto used = std::int64_t{held->number};
     if (use->gift != nullptr) {
         m_message = std::format("+{} {} {}", use->raised, m_maps->text().at(use->gift->text),
                                 m_maps->text().at(m_usedItems.permanentText));
@@ -1730,6 +1756,8 @@ bool InGame::useSpecial(std::size_t character) {
         m_sparks.push_back({.character = character, .group = m_usedItems.spark, .seconds = 0.0f});
         held.reset();
     }
+    m_world.logAction(game::Action::Use,
+                      {{"character", static_cast<std::int64_t>(character)}, {"item", used}});
     return true;
 }
 
@@ -1758,11 +1786,12 @@ bool InGame::drinkHeld(std::size_t character) {
     }
     // Any may take one, even out of action; it is gone, and who took it
     // recovers as after an act, the next one selected (read from the exe).
-    m_world.logAction(game::Action::Use, {{"character", static_cast<std::int64_t>(character)},
-                                          {"item", std::int64_t{held->number}}});
+    const auto drunk = std::int64_t{held->number};
     react(character, rules::reactionNamed(m_portraits, "potionDrunk"));
     playSound(rules::namedSound(m_soundRules, number < m_potions.bottle ? "herbEaten" : "potionDrunk"));
     held.reset();
+    m_world.logAction(game::Action::Use,
+                      {{"character", static_cast<std::int64_t>(character)}, {"item", drunk}});
     const int recovery = static_cast<int>(static_cast<float>(m_potions.recovery) * m_combat.recoveryScale);
     who.recovery = std::max(who.recovery, recovery);
     if (m_world.turnBased()) {
@@ -1798,6 +1827,13 @@ bool InGame::mixHeld() {
     if (!made) {
         return false;
     }
+    const auto mixed = [&](std::int64_t item, bool spoilt) {
+        m_world.logAction(game::Action::Mix, {{"character", static_cast<std::int64_t>(m_character)},
+                                              {"poured", std::int64_t{poured}},
+                                              {"into", std::int64_t{into}},
+                                              {"item", item},
+                                              {"spoilt", std::int64_t{spoilt ? 1 : 0}}});
+    };
     if (made->mishap == 0) {
         target = {.number = made->item};
         if (const auto* kind = m_maps->items().find(made->item); kind != nullptr && kind->difficulty == 0) {
@@ -1813,6 +1849,7 @@ bool InGame::mixHeld() {
             }
         }
         m_world.addAutonote(made->item - m_potions.noteBelow);
+        mixed(made->item, false);
         react(m_character, rules::reactionNamed(m_portraits, "potionMixed"));
         return true;
     }
@@ -1821,15 +1858,19 @@ bool InGame::mixHeld() {
     (void)rules::takeFromBag(who, *cell);
     held.reset();
     const rules::Random roll = [this](std::size_t count) { return core::below(m_damageRandom, count); };
+    // Logged with the potions gone and what the burst broke, before the
+    // hurt it does (logged on its own).
+    rules::breakByMishap(m_potions, mishap, who, roll);
     if (mishap.eradicates) {
         who.conditions.at(m_potions.eradicated) = static_cast<std::int64_t>(m_world.clock().ticks());
         who.hitPoints = 0;
         who.spellPoints = 0;
+        mixed(0, true);
     } else {
+        mixed(0, true);
         const auto range = static_cast<std::size_t>(mishap.most - mishap.least) + 1;
-        hurtBy(m_character, m_potions.harmKind, mishap.least + static_cast<int>(roll(range)));
+        hurtBy(m_character, m_potions.harmKind, mishap.least + static_cast<int>(roll(range)), "potion");
     }
-    rules::breakByMishap(m_potions, mishap, who, roll);
     playSound(rules::namedSound(m_soundRules, "explosion"));
     m_world.burstAt(m_camera.position + (m_camera.forward() * m_potions.burstAhead), m_potions.burst);
     react(m_character, rules::reactionNamed(m_portraits, "potionSpoilt"));
@@ -2393,7 +2434,7 @@ bool InGame::takeIntoBag(std::size_t cell) {
     const auto* kind = m_maps->items().find(item.number);
     if (kind != nullptr && kind->equipStat == "Gold") {
         (void)m_world.takeFromChest(entry->cell);
-        findGold(item.special);
+        findGold(item.special, "chest");
         return true;
     }
     if (!giveItem(m_world.selected(), item)) {
@@ -2402,7 +2443,8 @@ bool InGame::takeIntoBag(std::size_t cell) {
         return false;
     }
     m_world.logAction(game::Action::PickUp, {{"character", static_cast<std::int64_t>(m_world.selected())},
-                                             {"item", std::int64_t{item.number}}});
+                                             {"item", std::int64_t{item.number}},
+                                             {"source", std::string("chest")}});
     (void)m_world.takeFromChest(entry->cell);
     return true;
 }
@@ -2433,7 +2475,8 @@ void InGame::takeAll() {
         } else if (giveItem(m_world.selected(), entry->item)) {
             m_world.logAction(game::Action::PickUp,
                               {{"character", static_cast<std::int64_t>(m_world.selected())},
-                               {"item", std::int64_t{entry->item.number}}});
+                               {"item", std::int64_t{entry->item.number}},
+                               {"source", std::string("chest")}});
             (void)m_world.takeFromChest(cell);
             ++m_itemsPlaced;
         } else {
@@ -2441,7 +2484,7 @@ void InGame::takeAll() {
         }
     }
     if (gold > 0) {
-        findGold(gold);
+        findGold(gold, "chest");
     }
     if (left) {
         m_message = std::string(m_maps->text().at(kPackFullText));
@@ -2470,12 +2513,12 @@ void InGame::takeGold() {
         }
     }
     if (gold > 0) {
-        findGold(gold);
+        findGold(gold, "chest");
     }
     m_world.closeChest();
 }
 
-void InGame::findGold(std::int64_t gold) {
+void InGame::findGold(std::int64_t gold, std::string_view source) {
     auto& party = m_world.roster();
     std::vector<std::uint32_t> professions;
     std::vector<int> costs;
@@ -2491,7 +2534,8 @@ void InGame::findGold(std::int64_t gold) {
     const auto found = rules::foundGold(m_hirelings, professions, gold);
     const auto share = rules::goldShare(m_hirelings, costs, found);
     party.gold += found - share;
-    m_world.logAction(game::Action::Gold, {{"amount", static_cast<std::int64_t>(found - share)}});
+    m_world.logAction(game::Action::Gold, {{"amount", static_cast<std::int64_t>(found - share)},
+                                           {"source", std::string(source)}});
     m_message = share > 0 ? ui::filledPattern(m_maps->text().at(kFoundGoldSharedText),
                                               {std::to_string(found), std::to_string(share)})
                           : ui::filledPattern(m_maps->text().at(kFoundGoldText), {std::to_string(found)});
@@ -2937,6 +2981,9 @@ void InGame::stepInspect(float seconds) {
         if ((flags & rules::kIdentified) == 0) {
             if (rules::identifies(m_appraisal, kind->difficulty, skill("identify"), hired)) {
                 item.flags |= rules::kIdentified;
+                m_world.logAction(game::Action::Identify, {{"character", static_cast<std::int64_t>(selected)},
+                                                           {"item", std::int64_t{item.number}},
+                                                           {"source", std::string("skill")}});
                 say(itemValue(item) >= m_portraits.valuableItem ? "identifiedValuable" : "identifiedCheap");
             } else {
                 m_message = std::string(text.at(kIdentifyFailedText));
@@ -2947,6 +2994,9 @@ void InGame::stepInspect(float seconds) {
         if ((flags & rules::kBroken) != 0) {
             if (rules::repairs(m_appraisal, kind->difficulty, kind->equipStat, skill("repair"), hired)) {
                 item.flags = rules::kIdentified; // repaired: known and whole (the exe's)
+                m_world.logAction(game::Action::Repair, {{"character", static_cast<std::int64_t>(selected)},
+                                                         {"item", std::int64_t{item.number}},
+                                                         {"source", std::string("skill")}});
                 say("repaired");
             } else {
                 m_message = std::string(text.at(kRepairFailedText));
@@ -4090,7 +4140,8 @@ void InGame::restCommand(std::string_view command) {
         party.food = std::max(party.food - m_restFood, 0);
         m_world.logAction(game::Action::Rest,
                           {{"minutes", std::int64_t{m_restRules.healMinutes}}, {"heal", std::int64_t{1}}});
-        m_world.logAction(game::Action::Food, {{"amount", std::int64_t{party.food - food}}});
+        m_world.logAction(game::Action::Food,
+                          {{"amount", std::int64_t{party.food - food}}, {"source", std::string("rest")}});
         beginHealing(m_restRules.healMinutes);
     } else if (command == "rest.dawn" || command == "rest.hour" || command == "rest.minutes") {
         if (m_rest == Rest::Healing) {
@@ -4677,7 +4728,7 @@ bool InGame::searchMonster(std::size_t index, bool anyReach) {
         return false;
     }
     if (loot.gold > 0) {
-        findGold(loot.gold);
+        findGold(loot.gold, "body");
     }
     if (loot.item) {
         m_message = loot.gold > 0 ? ui::filledPattern(m_maps->text().at(kBodyGoldItemText),
@@ -5101,9 +5152,14 @@ bool InGame::castSpell(int spell, std::optional<std::size_t> target) {
     case rules::CastStart::Ready:
         break;
     }
-    m_world.logAction(game::Action::Cast, {{"character", static_cast<std::int64_t>(m_world.selected())},
-                                           {"spell", std::int64_t{spell}},
-                                           {"item", std::int64_t{given ? given->number : 0}}});
+    // Logged once it is cast, with what it did (the points, the spell on
+    // the party), however the cast ends below.
+    game::ActionParams castParams{{"character", static_cast<std::int64_t>(m_world.selected())},
+                                  {"spell", std::int64_t{spell}}};
+    if (given) {
+        castParams.emplace_back("item", std::int64_t{given->number});
+    }
+    const LogWhenDone logCast(m_world, game::Action::Cast, std::move(castParams));
     // Town Portal works a chance a level, else Spell failed, nothing spent;
     // at Master its page opens, the points spent on the town picked; below
     // it takes the party to its last town (read from the exe).
@@ -5288,7 +5344,7 @@ bool InGame::castSpell(int spell, std::optional<std::size_t> target) {
             const auto done = rules::gild(m_casting, spell, power, item, itemValue(item), random);
             if (done.kind == rules::Gilded::Kind::Gold) {
                 (void)rules::takeFromBag(owner, cell);
-                findGold(done.gold);
+                findGold(done.gold, "spell");
             } else if (done.kind == rules::Gilded::Kind::Left) {
                 quiet = true;
             } else if (done.kind == rules::Gilded::Kind::Broken) {
@@ -5616,7 +5672,8 @@ bool InGame::farClickable() const {
     return farTarget(farReach(), pointed()).kind != FarTarget::Kind::None;
 }
 
-void InGame::hurtBy(std::size_t character, int kind, int amount, std::optional<std::size_t> monster) {
+void InGame::hurtBy(std::size_t character, int kind, int amount, std::string_view source,
+                    std::optional<std::size_t> monster) {
     auto& hurt = m_world.roster().characters.at(character);
     const auto hitPoints = hurt.hitPoints;
     const auto conditions = hurt.conditions;
@@ -5633,9 +5690,12 @@ void InGame::hurtBy(std::size_t character, int kind, int amount, std::optional<s
     game::ActionParams params{{"character", static_cast<std::int64_t>(character)},
                               {"damage", std::int64_t{hitPoints - hurt.hitPoints}},
                               {"element", std::int64_t{kind}}};
+    // A monster's blow names the monster; anything else its source.
     if (monster && *monster < m_world.monsters().size()) {
         params.emplace_back("monster", static_cast<std::int64_t>(*monster));
         params.emplace_back("kind", std::int64_t{m_world.monsters()[*monster].kind});
+    } else {
+        params.emplace_back("source", std::string(source));
     }
     m_world.logAction(game::Action::Hurt, std::move(params));
     for (std::size_t c = 0; c < hurt.conditions.size() && c < conditions.size(); ++c) {
@@ -5646,12 +5706,12 @@ void InGame::hurtBy(std::size_t character, int kind, int amount, std::optional<s
     }
 }
 
-void InGame::hurtAllBy(const game::World::Strike& strike) {
+void InGame::hurtAllBy(const game::World::Strike& strike, std::string_view source) {
     const auto& characters = m_world.roster().characters;
     const rules::Random roll = [this](std::size_t count) { return core::below(m_damageRandom, count); };
     for (std::size_t n = 0; n < characters.size() && strike.damage; ++n) {
         if (rules::burstHurts(m_harm, characters[n])) {
-            hurtBy(n, strike.harmKind, strike.damage(roll, characters[n].hitPoints, 0));
+            hurtBy(n, strike.harmKind, strike.damage(roll, characters[n].hitPoints, 0), source);
         }
     }
 }
@@ -5945,15 +6005,15 @@ void InGame::tavernService(Choice::Service service) {
         return;
     }
     party.gold -= price;
-    {
-        const std::string_view what = service == Choice::Service::Room   ? "room"
-                                      : service == Choice::Service::Food ? "food"
-                                      : service == Choice::Service::Tip  ? "tip"
-                                                                         : "drink";
-        m_world.logAction(game::Action::Tavern, {{"service", std::string(what)},
-                                                 {"price", std::int64_t{price}},
-                                                 {"house", std::int64_t{house->number}}});
-    }
+    // Logged with what it gave: the food, the drink's harm or gain.
+    const std::string_view what = service == Choice::Service::Room   ? "room"
+                                  : service == Choice::Service::Food ? "food"
+                                  : service == Choice::Service::Tip  ? "tip"
+                                                                     : "drink";
+    const LogWhenDone logTavern(m_world, game::Action::Tavern,
+                                {{"service", std::string(what)},
+                                 {"price", std::int64_t{price}},
+                                 {"house", std::int64_t{house->number}}});
     if (service == Choice::Service::Room) {
         m_world.sayKeeper("room");
         // Rest & Heal without food until an hour after dawn, in the rest
@@ -7072,7 +7132,8 @@ void InGame::takeScriptCasts() {
         const int kind = row != nullptr ? rules::spellHarmKind(m_casting, row->resistance) : 0;
         for (const auto n : rules::monsterTargets(m_harm, m_blowRules, {}, characters, blow.everyone, roll)) {
             hurtBy(n, kind,
-                   rules::spellDamage(m_casting, spell, blow.spell.level, characters.at(n).hitPoints, roll));
+                   rules::spellDamage(m_casting, spell, blow.spell.level, characters.at(n).hitPoints, roll),
+                   "map spell");
         }
     }
 }
@@ -7195,7 +7256,7 @@ void InGame::takeMonsterBlows() {
             hurtBy(
                 n,
                 std::max(0, rules::monsterDamageKind(m_blowRules, m_casting, *kind, blow.attack, spellKind)),
-                damage, blow.monster);
+                damage, "monster", blow.monster);
             // What its hits also do: by a blow of any attack, by a missile of
             // its first (read from the exe).
             const auto* special = rules::monsterSpecial(m_blowRules, *kind);
@@ -7974,7 +8035,7 @@ void InGame::askBounty() {
     }
     using rules::BountyAnswer;
     if (bounty->answer == BountyAnswer::Paid) {
-        findGold(bounty->gold); // the hirelings take their share (read from the exe)
+        findGold(bounty->gold, "bounty"); // the hirelings take their share (read from the exe)
     }
     auto line = m_bounties.goneText;
     if (bounty->answer == BountyAnswer::Hunt) {
@@ -8001,7 +8062,7 @@ void InGame::askArena() {
         line = m_arena.notYetText;
     } else if (talk.answer == Answer::Won) {
         line = m_arena.wonText;
-        findGold(talk.gold); // the hirelings take their share (read from the exe)
+        findGold(talk.gold, "arena"); // the hirelings take their share (read from the exe)
     } else if (talk.answer == Answer::Done) {
         line = m_arena.doneText;
     }
@@ -8909,11 +8970,12 @@ bool InGame::handleEvent(const platform::Event& event) {
                 if (auto taken = m_world.takeFromChest(*cell)) {
                     const auto* kind = m_maps->items().find(taken->number);
                     if (kind != nullptr && kind->equipStat == "Gold") {
-                        findGold(taken->special);
+                        findGold(taken->special, "chest");
                     } else {
-                        m_world.logAction(game::Action::PickUp, {{"character", std::int64_t{-1}},
-                                                                 {"item", std::int64_t{taken->number}}});
                         held = taken;
+                        m_world.logAction(game::Action::PickUp, {{"character", std::int64_t{-1}},
+                                                                 {"item", std::int64_t{held->number}},
+                                                                 {"source", std::string("chest")}});
                     }
                 }
             } else {
@@ -9621,7 +9683,7 @@ core::Result<void> InGame::update(float seconds) {
     // The party's own bursts that reached it: each character's damage rolled
     // and resisted (read from the exe).
     for (const auto& burst : m_world.takePartyBursts()) {
-        hurtAllBy(burst.strike);
+        hurtAllBy(burst.strike, "own spell");
     }
     // A chest's trap: each character not avoiding it by Perception takes
     // its hurt (read from the exe).
@@ -9639,7 +9701,7 @@ core::Result<void> InGame::update(float seconds) {
                 react(n, rules::reactionNamed(m_portraits, "dodged"));
                 continue;
             }
-            hurtBy(n, burst.harmKind, burst.damage);
+            hurtBy(n, burst.harmKind, burst.damage, "chest trap");
         }
     }
     takeMonsterBlows();
@@ -9804,7 +9866,7 @@ core::Result<void> InGame::update(float seconds) {
         m_messageSeconds = inside ? kTalkSeconds : kMessageSeconds;
     }
     if (const auto gold = m_world.takeFoundGold(); gold > 0) {
-        findGold(gold);
+        findGold(gold, "ground");
     }
     for (const auto& [character, expression] : m_world.takeFaces()) {
         reactFace(character, expression);
@@ -10027,7 +10089,7 @@ void InGame::shakeOn(float seconds) {
     const auto strike = std::move(m_quake->strike);
     m_quake.reset();
     (void)m_world.strikeAll(strike, m_combat, m_characterRules);
-    hurtAllBy(strike); // the party too (read from the exe)
+    hurtAllBy(strike, "own spell"); // the party too (read from the exe)
 }
 
 HouseContent InGame::houseContent(const std::vector<Choice>& list) {
