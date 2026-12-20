@@ -543,8 +543,10 @@ void MapViewLoad::sinkInWater(const data::OdmMap& map) {
             continue;
         }
         sprite.position.z -= found->second->sink * sprite.size;
-        m_view->m_islets.emplace_back(sprite.position.x, sprite.position.y,
-                                      found->second->radius * sprite.size);
+        if (found->second->radius > 0.0f) {
+            m_view->m_islets.emplace_back(sprite.position.x, sprite.position.y,
+                                          found->second->radius * sprite.size);
+        }
     }
 }
 

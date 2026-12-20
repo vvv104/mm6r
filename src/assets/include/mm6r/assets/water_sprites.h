@@ -15,11 +15,6 @@ namespace mm6r::assets {
 // Ours sinks each into the water and takes the surf out of its pictures; the
 // water's own foam washes round it (landDistance's islets).
 
-// The share of a still decoration's picture sunk under the water: about what
-// the sea rocks' surf takes of theirs (a quarter of SeaRkA's 67 rows, 26 of
-// SeaRkB's 89).
-inline constexpr float kSunkShare = 0.25f;
-
 // The row (from the top) of a group's pictures `frames`, all of one size,
 // where the water meets what stands in it: the first where at least half the
 // opaque pixels change from frame to frame, the surf being their only
@@ -41,10 +36,16 @@ struct InWater {
 };
 
 // For a decoration whose group's pictures are `frames` (view 0, in order),
-// `scale` map units a pixel: with surf, sunk to its surfLine; still (all its
-// pictures alike), sunk by kSunkShare; animated otherwise (a buoy bobbing),
-// none: it is left as it is. The radius is half the width of what is left at
-// the water: the lowest row of unchanging pixels at or above the line.
+// `scale` map units a pixel: with surf, sunk to its surfLine; otherwise (a
+// ship, a buoy) sunk to its keelLine, its rounded bottom under the water,
+// with no radius (the shore takes no islet of it). The radius is half the width of what is
+// left at the water: the lowest row of unchanging pixels at or above the line.
+// The row of `picture` where its rounded bottom ends: going up from its
+// lowest seen row, the last before the width its seen pixels span grows by
+// no more than 2 pixels or 4% of the widest a row (its sides upright); its
+// lowest seen row if none; none for no seen pixel.
+[[nodiscard]] std::optional<u32> keelLine(const core::Image& picture);
+
 [[nodiscard]] std::optional<InWater> standInWater(std::span<const core::Image> frames, float scale);
 
 // A fountain (a decoration standing in a model's water, a pool): the

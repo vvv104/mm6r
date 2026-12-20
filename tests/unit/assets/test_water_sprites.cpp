@@ -75,7 +75,7 @@ TEST_CASE("withoutSurf: what changes is let through, the rock kept") {
     CHECK(rock.at(5, 7).a == 0);
 }
 
-TEST_CASE("standInWater: a sea rock sunk to its surf, a still one by a quarter, a bobbing one left") {
+TEST_CASE("standInWater: a sea rock sunk to its surf, a ship or a buoy to its keel") {
     const std::vector<Image> frames{seaRock(0), seaRock(1), seaRock(2)};
     const auto rock = standInWater(frames, 2.0f);
     REQUIRE(rock.has_value());
@@ -88,11 +88,27 @@ TEST_CASE("standInWater: a sea rock sunk to its surf, a still one by a quarter, 
     for (auto& pixel : still.pixels()) {
         pixel = kRock;
     }
-    const auto stone = standInWater(std::vector<Image>{still, still}, 3.0f);
-    REQUIRE(stone.has_value());
-    CHECK_FALSE(stone->surf);
-    CHECK(stone->sink == doctest::Approx(6.0f)); // a quarter of 8 rows
-    CHECK(stone->radius == doctest::Approx(6.0f));
+    // Upright to the bottom: nothing to sink.
+    const auto box = standInWater(std::vector<Image>{still, still}, 3.0f);
+    REQUIRE(box.has_value());
+    CHECK_FALSE(box->surf);
+    CHECK(box->sink == doctest::Approx(0.0f));
+    CHECK(box->radius == doctest::Approx(0.0f));
+    // A hull 10 wide, rounded in its last three rows (8, 6, 2 wide): the
+    // rows under row 6, where it stops narrowing fast, go under.
+    Image hull(10, 8);
+    for (mm6r::u32 y = 0; y < 8; ++y) {
+        const mm6r::u32 from = y < 5 ? 0 : (y == 5 ? 1 : (y == 6 ? 2 : 4));
+        for (mm6r::u32 x = from; x < 10 - from; ++x) {
+            hull.at(x, y) = kRock;
+        }
+    }
+    REQUIRE(mm6r::assets::keelLine(hull).has_value());
+    CHECK(*mm6r::assets::keelLine(hull) == 6);
+    const auto ship = standInWater(std::vector<Image>{hull}, 3.0f);
+    REQUIRE(ship.has_value());
+    CHECK(ship->sink == doctest::Approx(3.0f)); // row 7, 3 units
+    CHECK_FALSE(mm6r::assets::keelLine(Image(4, 4)).has_value());
 
     std::vector<Image> bobbing{still, still};
     bobbing[1].at(0, 0).a = 0;
@@ -102,13 +118,14 @@ TEST_CASE("standInWater: a sea rock sunk to its surf, a still one by a quarter, 
     for (mm6r::u32 x = 0; x < 4; ++x) {
         bobbing[1].at(x, 1) = Rgba8{.r = 9, .g = 9, .b = 9, .a = 255};
     }
-    CHECK_FALSE(standInWater(bobbing, 1.0f).has_value());
+    const auto bob = standInWater(bobbing, 1.0f); // sunk to its keel, no surf
+    REQUIRE(bob.has_value());
+    CHECK_FALSE(bob->surf);
     CHECK_FALSE(standInWater(std::vector<Image>{}, 1.0f).has_value());
 }
 
-TEST_CASE(
-    "standInWater: the sea rocks of the data sink to their surf, the buoy and the burning rock are left" *
-    doctest::skip(!mm6r::test::hasData())) {
+TEST_CASE("standInWater: the sea rocks of the data sink to their surf, a ship and a buoy to their keels" *
+          doctest::skip(!mm6r::test::hasData())) {
     const auto catalog = mm6r::assets::AssetCatalog::open(*mm6r::test::dataPath());
     REQUIRE(catalog.ok());
     // The pictures of the first group whose first picture's name begins so
@@ -154,7 +171,16 @@ TEST_CASE(
         const auto [images, scale] = pictures(moving);
         REQUIRE(images.size() > 1);
         CHECK_FALSE(surfLine(images).has_value());
-        CHECK_FALSE(standInWater(images, scale).has_value());
+    }
+    // A ship and a buoy sink by their rounded bottom alone: a few rows.
+    for (const std::string_view afloat : {"shp", "bouy"}) {
+        const auto [images, scale] = pictures(afloat);
+        REQUIRE_FALSE(images.empty());
+        const auto in = standInWater(images, scale);
+        REQUIRE(in.has_value());
+        CHECK_FALSE(in->surf);
+        CHECK(in->sink > 0.0f);
+        CHECK(in->sink <= 8.0f * scale);
     }
 }
 
