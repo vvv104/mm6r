@@ -70,8 +70,9 @@ void bringSeen(World& world, const std::string& name, std::span<const std::byte>
 
 // What the original has no place for, in a file of our own beside its own
 // (ADR-0015): it does not look at it and keeps it as it saves the game on.
-constexpr std::string_view kVisitedKey = "visitedHouses";
-constexpr std::string_view kAttackSpellsKey = "attackSpells"; // by character
+constexpr std::string_view kVisitedKey = "visitedHouses";       // by number alone, of older saves
+constexpr std::string_view kVisitedPlacesKey = "visitedPlaces"; // [map, number] each
+constexpr std::string_view kAttackSpellsKey = "attackSpells";   // by character
 constexpr std::string_view kWeatherSeedKey = "weatherSeed";
 
 // None when there is nothing to keep.
@@ -80,12 +81,16 @@ std::optional<std::vector<std::byte>> writeOwn(const World& world) {
     for (const auto& character : world.roster().characters) {
         spells.push_back(character.attackSpell);
     }
-    if (world.visitedHouses().empty() && std::ranges::all_of(spells, [](int spell) { return spell == 0; }) &&
-        world.weatherSeed() == 0) {
+    if (world.visitedHouses().empty() && world.visitedPlaces().empty() &&
+        std::ranges::all_of(spells, [](int spell) { return spell == 0; }) && world.weatherSeed() == 0) {
         return std::nullopt;
     }
     nlohmann::json own;
     own[kVisitedKey] = world.visitedHouses();
+    own[kVisitedPlacesKey] = nlohmann::json::array();
+    for (const auto& [map, number] : world.visitedPlaces()) {
+        own[kVisitedPlacesKey].push_back(nlohmann::json::array({map, number}));
+    }
     own[kAttackSpellsKey] = spells;
     own[kWeatherSeedKey] = world.weatherSeed();
     const auto text = own.dump();
@@ -116,6 +121,16 @@ void readOwn(std::span<const std::byte> bytes, World& world) {
     }
     const auto houses = numbers(kVisitedKey);
     world.setVisitedHouses({houses.begin(), houses.end()});
+    std::set<World::VisitedPlace> places;
+    if (const auto list = own.find(kVisitedPlacesKey); list != own.end() && list->is_array()) {
+        for (const auto& place : *list) {
+            if (place.is_array() && place.size() == 2 && place[0].is_string() &&
+                place[1].is_number_unsigned()) {
+                places.emplace(place[0].get<std::string>(), place[1].get<std::uint32_t>());
+            }
+        }
+    }
+    world.setVisitedPlaces(std::move(places));
     const auto spells = numbers(kAttackSpellsKey);
     auto& characters = world.roster().characters;
     for (std::size_t i = 0; i < std::min(spells.size(), characters.size()); ++i) {
@@ -210,6 +225,7 @@ Result<void> bringSave(World& world, const SavedGame& save, const MapSource& map
         save.party.hand.number != 0 ? std::optional(rules::importItem(save.party.hand)) : std::nullopt;
     world.arriveFlying(save.party.flying);
     world.setVisitedHouses({});
+    world.setVisitedPlaces({});
     if (const auto own = save.files->data(kOwnFile)) {
         readOwn(own.value(), world);
     }

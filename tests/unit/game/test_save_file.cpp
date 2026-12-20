@@ -173,6 +173,7 @@ TEST_CASE("data: a game begun here is written with all that a save of the origin
     world.clock().setTicks(world.clock().ticks() + 1000);
     world.held() = mm6r::rules::CharacterItem{.number = 64, .flags = 1};
     world.setVisitedHouses({3, 92});
+    world.setVisitedPlaces({{"outc3.odm", 77}});
     world.roster().characters[1].spells.assign(99, 0);
     world.roster().characters[1].spells[1] = 1;
     world.roster().characters[1].attackSpell = 2;
@@ -225,6 +226,7 @@ TEST_CASE("data: a game begun here is written with all that a save of the origin
     REQUIRE(again.held().has_value());
     CHECK(again.held()->number == 64);
     CHECK(again.visitedHouses() == std::set<std::uint32_t>{3, 92});
+    CHECK(again.visitedPlaces() == std::set<World::VisitedPlace>{{"outc3.odm", 77}});
     CHECK(again.roster().characters[1].attackSpell == 2);
     CHECK(again.roster().characters[0].attackSpell == 0);
     CHECK(again.weatherSeed() == 0x123456789ULL);

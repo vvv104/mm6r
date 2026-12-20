@@ -60,6 +60,11 @@ TEST_CASE("shops: the kinds of shops and what they buy") {
     CHECK_FALSE(armor->rows[1].hang);
     CHECK(armor->rows[1].equip == std::vector<std::string>{"Helm", "Gauntlets"});
     CHECK(weapons->rows.empty());
+    // Measured: a general store's six goods stand on its lower board.
+    REQUIRE(general->rows.size() == 1);
+    CHECK_FALSE(general->rows[0].hang);
+    CHECK(general->rows[0].y == 312);
+    CHECK(general->rows[0].x.size() == 6);
     // Read from the exe: weapon, armor and magic shops offer Buy, Sell,
     // Identify, Repair and Special, a general store Buy and Sell alone.
     CHECK(weapons->identifies);

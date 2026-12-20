@@ -22,7 +22,9 @@
 #include <doctest/doctest.h>
 #include <glm/geometric.hpp>
 
+#include <algorithm>
 #include <array>
+#include <cctype>
 #include <chrono>
 #include <cmath>
 #include <cstddef>
@@ -3260,7 +3262,8 @@ TEST_CASE("World names every building under a place of the map, and the houses t
     house.faces.push_back(wall);
     maps.houseTable = mm6r::data::HouseTable::parse(
         mm6r::data::TabTable::parse("92\t92\tTavern\tE3\t1\tThe Inn\tAndover\tKeeper\r\n"
-                                    "93\t93\tHouse R1\tE3\t1\tHome\t\t\r\n",
+                                    "93\t93\tHouse R1\tE3\t1\tHome\t\t\r\n"
+                                    "94\t94\tTemple\t\"D2,E3\"\t1\tHealing\t\t\r\n",
                                     "2DEvents.txt")
             .value());
     std::vector<std::byte> bytes;
@@ -3317,6 +3320,19 @@ TEST_CASE("World names every building under a place of the map, and the houses t
     REQUIRE(world.house() != nullptr);
     world.leaveHouse();
     CHECK(world.visited(93));
+    CHECK(world.visitedPlaces() == std::set<World::VisitedPlace>{{"oute3.odm", 93}});
+    // Not the house of that number on another map.
+    REQUIRE(world.enter("outd2.odm", {}).ok());
+    CHECK_FALSE(world.visited(93));
+    REQUIRE(world.enter("oute3.odm", {}).ok());
+    CHECK(world.visited(93));
+    // Of an older save, by number alone: on any map, but for one on several.
+    world.setVisitedHouses({92, 94});
+    CHECK(world.visitedHouses() == std::set<std::uint32_t>{92});
+    REQUIRE(world.enter("outd2.odm", {}).ok());
+    CHECK(world.visited(92));
+    CHECK_FALSE(world.visited(94));
+    REQUIRE(world.enter("oute3.odm", {}).ok());
     CHECK(world.questTopic(1));       // gives a quest
     CHECK_FALSE(world.questTopic(2)); // talk
     CHECK(world.buyerTopic(5));
@@ -3327,6 +3343,26 @@ TEST_CASE("World names every building under a place of the map, and the houses t
     world.setQuestBits({90, 91});
     CHECK(world.questTopic(3));       // a quest under way
     CHECK_FALSE(world.questTopic(4)); // done: only thanks
+}
+
+TEST_CASE(
+    "game: the place of the Tomb of Ethric the Mad leads to its dungeon, its entrance a house's picture" *
+    doctest::skip(!mm6r::test::hasData())) {
+    const auto maps = mm6r::game::LodMapSource::open(*mm6r::test::dataPath());
+    REQUIRE(maps.ok());
+    World world(maps.value(), kTravel);
+    REQUIRE(world.enter("outc2.odm", {}).ok());
+    // Its door's event moves into d14.blv, then speaks in a house.
+    const auto& places = world.buildingPlaces();
+    const auto tomb = std::ranges::find_if(places, [](const World::BuildingPlace& place) {
+        std::string lower = place.map;
+        std::ranges::transform(lower, lower.begin(), [](char c) {
+            return static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        });
+        return lower == "d14.blv";
+    });
+    REQUIRE(tomb != places.end());
+    CHECK(tomb->house.has_value());
 }
 
 TEST_CASE("game: the topics of New Sorpigal's tavern about quests, for a party just started" *

@@ -2063,11 +2063,12 @@ std::string InGame::pointedHint() const {
 
 namespace {
 // A quest's topic light blue, a teacher's light violet, a buyer's orange, a
-// dungeon red (the user's design).
+// dungeon red, a cleared one dark green (the user's design).
 constexpr u32 kQuest = 0x9FD8FFFF;
 constexpr u32 kTeacher = 0xD0A8FFFF;
 constexpr u32 kBuyer = 0xFFA850FF;
 constexpr u32 kDungeon = 0xFF6A5AFF;
+constexpr u32 kCleared = 0x3FAE4FFF;
 constexpr u32 kWhite = 0xFFFFFFFFU;
 } // namespace
 
@@ -2142,8 +2143,9 @@ u32 InGame::houseRing(std::uint32_t number) const {
 std::string InGame::buildingHint(const game::World::Building& building) const {
     constexpr u32 kJoin = 0xA8F0A0FF; // a guild's joining: as the guilds
     std::string hint = houseColoured(clearedName(building.hint, building.map), building.house);
-    if (!building.house && isDungeon(building.map)) {
-        hint = ui::coloured(hint, kDungeon);
+    // A dungeon's entrance, also one shown as a house's picture first.
+    if (isDungeon(building.map)) {
+        return ui::coloured(hint, m_world.cleared(building.map) ? kCleared : kDungeon);
     }
     if (!building.house || !m_world.visited(*building.house)) {
         return hint;
@@ -4419,7 +4421,8 @@ BookWindow::MapPage InGame::mapPage() const {
     const bool outdoors = m_world.outdoor() != nullptr;
     const auto& file = m_world.mapFile();
     // The houses the party has been in, a ring each building (houseRing),
-    // and the dungeons it has been in, red: of several in one building, what
+    // and the dungeons it has been in, red (dark green cleared), also those
+    // whose entrance is shown as a house's picture: of several in one building, what
     // one of them is first, then the quest's colour, the buyer's, the
     // teacher's.
     std::vector<BookWindow::MapPage::HouseMark> houses;
@@ -4438,13 +4441,13 @@ BookWindow::MapPage InGame::mapPage() const {
     if (outdoors) {
         for (const auto& place : m_world.buildingPlaces()) {
             u32 colour = kWhite;
-            if (place.house) {
-                if (!m_world.visited(*place.house)) {
+            if (isDungeon(place.map)) {
+                if (!beenIn(place.map)) {
                     continue;
                 }
+                colour = m_world.cleared(place.map) ? kCleared : kDungeon;
+            } else if (place.house && m_world.visited(*place.house)) {
                 colour = houseRing(*place.house);
-            } else if (isDungeon(place.map) && beenIn(place.map)) {
-                colour = kDungeon;
             } else {
                 continue;
             }
