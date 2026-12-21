@@ -1702,7 +1702,7 @@ bool InGame::useHeld(std::size_t character) {
     switch (rules::readBook(characters[character], m_characterRules, m_shops.guilds, *spell)) {
     case rules::Reading::Learned: {
         // Logged with the book gone, the spell known.
-        const auto book = std::int64_t{held->number};
+        const auto book = std::int64_t{kind->number};
         held.reset();
         m_world.logAction(game::Action::LearnSpell, {{"character", static_cast<std::int64_t>(character)},
                                                      {"spell", std::int64_t{*spell}},
@@ -6006,10 +6006,18 @@ void InGame::tavernService(Choice::Service service) {
     }
     party.gold -= price;
     // Logged with what it gave: the food, the drink's harm or gain.
-    const std::string_view what = service == Choice::Service::Room   ? "room"
-                                  : service == Choice::Service::Food ? "food"
-                                  : service == Choice::Service::Tip  ? "tip"
-                                                                     : "drink";
+    const std::string_view what = [service] {
+        switch (service) {
+        case Choice::Service::Room:
+            return "room";
+        case Choice::Service::Food:
+            return "food";
+        case Choice::Service::Tip:
+            return "tip";
+        default:
+            return "drink";
+        }
+    }();
     const LogWhenDone logTavern(m_world, game::Action::Tavern,
                                 {{"service", std::string(what)},
                                  {"price", std::int64_t{price}},
@@ -8686,7 +8694,10 @@ void InGame::pick(const Choice& choice) {
         askLost();
     } else {
         const auto people = persons();
-        const auto who = m_person < people.size() ? m_person : people.size() == 1 ? 0 : Choice::kNobody;
+        auto who = m_person;
+        if (who >= people.size()) {
+            who = people.size() == 1 ? 0 : Choice::kNobody;
+        }
         const auto* npc = who < people.size() ? people[who].npc : nullptr;
         m_world.talk(choice.event, npc != nullptr ? npc->number : 0);
     }

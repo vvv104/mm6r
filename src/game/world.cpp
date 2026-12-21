@@ -2356,11 +2356,13 @@ void World::shareExperience(int experience, const rules::CombatRules& combat,
     const int learning = characters.skillIndex(combat.learningSkill);
     const int hired = m_experienceBonus ? m_experienceBonus() : 0;
     std::vector<std::int64_t> before;
+    before.reserve(m_party.characters.size());
     for (const auto& character : m_party.characters) {
         before.push_back(character.experience);
     }
     const auto logShares = [&] {
         std::vector<std::int64_t> amounts;
+        amounts.reserve(m_party.characters.size());
         for (std::size_t c = 0; c < m_party.characters.size(); ++c) {
             amounts.push_back(m_party.characters.at(c).experience - before.at(c));
         }
@@ -4696,7 +4698,11 @@ const std::vector<rules::CharacterItem>& World::goods(const rules::ShopRules& sh
 
 World::Bought World::buy(const rules::ShopRules& shops, Stock stock, std::size_t index, std::int64_t price) {
     (void)goods(shops, stock);
-    const auto found = m_house ? m_goods.find(std::pair{*m_house, stock}) : m_goods.end();
+    if (!m_house) {
+        return Bought::NoItem;
+    }
+    const auto house = *m_house;
+    const auto found = m_goods.find(std::pair{house, stock});
     if (found == m_goods.end() || index >= found->second.size() || found->second[index].number == 0 ||
         m_selected >= m_party.characters.size()) {
         return Bought::NoItem;
@@ -4716,7 +4722,7 @@ World::Bought World::buy(const rules::ShopRules& shops, Stock stock, std::size_t
     logAction(Action::Buy, {{"character", static_cast<std::int64_t>(m_selected)},
                             {"item", std::int64_t{item.number}},
                             {"price", price},
-                            {"house", std::int64_t{*m_house}}});
+                            {"house", std::int64_t{house}}});
     // Its place stays empty, the others where they are (measured).
     found->second[index] = {};
     m_dealt = true;
@@ -5722,10 +5728,12 @@ void World::logParty(bool newGame) {
     for (std::size_t c = 0; c < m_party.characters.size(); ++c) {
         const auto& character = m_party.characters.at(c);
         std::vector<std::int64_t> skills;
+        skills.reserve(character.skills.size());
         for (const auto& skill : character.skills) {
             skills.push_back(skill.level + (kMasteryStep * static_cast<int>(skill.mastery)));
         }
         std::vector<std::int64_t> items;
+        items.reserve(character.items.size());
         for (const auto& item : character.items) {
             items.push_back(item.number);
         }
@@ -6372,11 +6380,12 @@ void World::countMissedRest(std::uint64_t before) {
     if (!m_rest) {
         return;
     }
+    const auto& rest = *m_rest;
     // The days whose hour of the rules the clock passed.
     const auto now = m_clock.ticks();
-    for (auto days = timesPassed(m_rest->missedHour, before, now); days > 0; --days) {
+    for (auto days = timesPassed(rest.missedHour, before, now); days > 0; --days) {
         ++m_party.daysWithoutRest;
-        rules::missRest(*m_rest, m_party.characters, m_party.food, m_party.daysWithoutRest,
+        rules::missRest(rest, m_party.characters, m_party.food, m_party.daysWithoutRest,
                         static_cast<std::int64_t>(now), m_random);
         logIfChanged(Action::MissedRest, {{"days", std::int64_t{m_party.daysWithoutRest}}});
     }

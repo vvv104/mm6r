@@ -93,7 +93,7 @@ public:
     // them (SeaWaves).
     [[nodiscard]] u16 waveTexture() const;
     [[nodiscard]] Vec4 waveLook() const;
-    [[nodiscard]] Vec4 waveTurns() const;
+    [[nodiscard]] static Vec4 waveTurns();
 
 private:
     struct State;

@@ -207,7 +207,7 @@ void OutdoorBackground::draw(const Camera& camera, IVec2 viewport, double second
     const Vec4 look = m_state->waves.look();
     const std::array<float, 4> waveLook{look.x, look.y, look.z, look.w};
     bgfx::setUniform(m_state->wavesUniform, waveLook.data());
-    const Vec4 turns = m_state->waves.turns();
+    const Vec4 turns = SeaWaves::turns();
     const std::array<float, 4> waveTurns{turns.x, turns.y, turns.z, turns.w};
     bgfx::setUniform(m_state->waveTurnsUniform, waveTurns.data());
     if (const u16 atlas = m_state->waves.texture(); atlas != 0xFFFF) {
@@ -226,8 +226,8 @@ u16 OutdoorBackground::waveTexture() const {
     return m_state->waves.texture();
 }
 
-Vec4 OutdoorBackground::waveTurns() const {
-    return m_state->waves.turns();
+Vec4 OutdoorBackground::waveTurns() {
+    return SeaWaves::turns();
 }
 
 Vec4 OutdoorBackground::waveLook() const {
