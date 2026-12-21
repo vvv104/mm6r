@@ -76,8 +76,8 @@ public:
 
     // What the entry tells of the names, before its text.
     void learn(const game::ActionEntry& entry) {
-        const auto who = paramOf(entry, "character");
-        const auto name = paramOf(entry, "name");
+        const auto* const who = paramOf(entry, "character");
+        const auto* const name = paramOf(entry, "name");
         if (who != nullptr && name != nullptr) {
             if (const auto* n = std::get_if<std::int64_t>(who)) {
                 if (const auto* text = std::get_if<std::string>(name)) {
@@ -202,7 +202,7 @@ public:
         const auto number = static_cast<std::uint32_t>(n);
         if (maps) {
             if (param == "item") {
-                if (const auto* item = maps->items().find(number)) {
+                if (const auto* item = maps->items().find(static_cast<std::int32_t>(n))) {
                     return item->name;
                 }
             } else if (param == "house") {
@@ -273,7 +273,7 @@ private:
         }
         if (key.starts_with("item.")) {
             const auto item = numberAfter(key.substr(5));
-            const auto* known = maps ? maps->items().find(static_cast<std::uint32_t>(item)) : nullptr;
+            const auto* known = maps ? maps->items().find(static_cast<std::int32_t>(item)) : nullptr;
             const auto name = known != nullptr ? known->name : std::format("item {}", item);
             return value != 0 ? std::format("{} x{}", name, value) : std::format("no {}", name);
         }
@@ -327,7 +327,8 @@ private:
                                          bool party) const {
         const auto dot = key.find('.');
         std::size_t slot = 0;
-        (void)std::from_chars(key.data(), key.data() + std::min(dot, key.size()), slot);
+        const auto head = key.substr(0, dot);
+        (void)std::from_chars(std::to_address(head.begin()), std::to_address(head.end()), slot);
         const auto field = dot == std::string_view::npos ? std::string_view() : key.substr(dot + 1);
         std::string spell =
             slots != nullptr && slot < slots->size() ? (*slots)[slot] : std::format("spell {}", slot);
@@ -444,12 +445,12 @@ private:
 core::Result<ActionTexts> parseActionTexts(std::string_view json, std::string_view source) {
     const auto parsed = nlohmann::json::parse(json, nullptr, /*allow_exceptions=*/false);
     if (!parsed.is_object()) {
-        return core::Error{std::string(source), "not a JSON object of texts"};
+        return core::makeError("not a JSON object of texts", std::string(source));
     }
     ActionTexts texts;
     for (const auto& [name, text] : parsed.items()) {
         if (!text.is_string()) {
-            return core::Error{std::string(source), std::format("{}: not a text", name)};
+            return core::makeError(std::format("{}: not a text", name), std::string(source));
         }
         texts.emplace(name, text.get<std::string>());
     }

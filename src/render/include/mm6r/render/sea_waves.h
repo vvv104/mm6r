@@ -154,7 +154,7 @@ public:
     // waves), w the slope variance finer than the bands.
     [[nodiscard]] Vec4 look() const;
     // xyz each band's turn, w a band's height in the atlas, cells.
-    [[nodiscard]] Vec4 turns() const;
+    [[nodiscard]] static Vec4 turns();
 
 private:
     struct State;

@@ -806,7 +806,7 @@ void MapView::draw(const Camera& camera, IVec2 viewport, double seconds, float h
     if (m_background) {
         light.waveTexture = m_background->waveTexture();
         light.waves = m_background->waveLook();
-        light.waveTurns = m_background->waveTurns();
+        light.waveTurns = OutdoorBackground::waveTurns();
         std::ranges::copy(std::span(m_splashes).first(std::min(m_splashes.size(), kMaxSplashes)),
                           light.splashes.begin());
     }

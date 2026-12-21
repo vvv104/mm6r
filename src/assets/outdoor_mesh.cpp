@@ -427,7 +427,7 @@ std::optional<float> modelWaterUnder(const data::OdmMap& map, const data::TileTa
                 const auto by = static_cast<float>(b[1]);
                 if ((ay > at.y) != (by > at.y)) {
                     const float cross = static_cast<float>(a[0]) +
-                                        ((at.y - ay) / (by - ay)) * static_cast<float>(b[0] - a[0]);
+                                        (((at.y - ay) / (by - ay)) * static_cast<float>(b[0] - a[0]));
                     if (at.x < cross) {
                         inside = !inside;
                     }

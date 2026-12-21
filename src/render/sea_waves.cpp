@@ -304,8 +304,9 @@ void packWaveBand(std::span<const std::vector<Vec4>> levels, std::size_t band, s
             const int from = (y + side) % side;
             for (int x = -1; x <= side; ++x) {
                 const int across = (x + side) % side;
-                const auto at = static_cast<std::size_t>(((origin.y + 1 + y) * width) + origin.x + 1 + x);
-                atlas[at] = cells[static_cast<std::size_t>((from * side) + across)];
+                const int at = ((origin.y + 1 + y) * width) + origin.x + 1 + x;
+                const int cell = (from * side) + across;
+                atlas[static_cast<std::size_t>(at)] = cells[static_cast<std::size_t>(cell)];
             }
         }
     }
@@ -385,7 +386,7 @@ Vec4 SeaWaves::look() const {
             m_state->finer};
 }
 
-Vec4 SeaWaves::turns() const {
+Vec4 SeaWaves::turns() {
     return {kWaveBands[0].turn, kWaveBands[1].turn, kWaveBands[2].turn, static_cast<float>(waveBandHeight())};
 }
 

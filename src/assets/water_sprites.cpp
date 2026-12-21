@@ -38,12 +38,7 @@ bool changing(std::span<const core::Image> frames, u32 x, u32 y) {
 }
 
 bool seenAnywhere(std::span<const core::Image> frames, u32 x, u32 y) {
-    for (const auto& frame : frames) {
-        if (opaque(frame.at(x, y))) {
-            return true;
-        }
-    }
-    return false;
+    return std::ranges::any_of(frames, [x, y](const core::Image& frame) { return opaque(frame.at(x, y)); });
 }
 
 // The width from the first unchanging opaque pixel of row `y` to its last; 0
@@ -65,12 +60,9 @@ u32 stillWidth(std::span<const core::Image> frames, u32 y) {
 }
 
 bool alike(std::span<const core::Image> frames) {
-    for (const auto& frame : frames.subspan(1)) {
-        if (frame.pixels() != frames.front().pixels()) {
-            return false;
-        }
-    }
-    return true;
+    return std::ranges::all_of(frames.subspan(1), [&frames](const core::Image& frame) {
+        return frame.pixels() == frames.front().pixels();
+    });
 }
 
 } // namespace
@@ -188,7 +180,7 @@ std::optional<u32> keelLine(const core::Image& picture) {
             return y;
         }
     }
-    return *lowest;
+    return lowest;
 }
 
 std::optional<InWater> standInWater(std::span<const core::Image> frames, float scale) {
