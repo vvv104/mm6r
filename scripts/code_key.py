@@ -36,7 +36,9 @@ def main() -> int:
         meta, path = entry.split(b"\t", 1)
         if not ignored(path.decode("utf-8")):
             digest.update(meta + b"\t" + path + b"\0")
-    print(digest.hexdigest()[:20])
+    # As bytes: on Windows a text stream ends the line with \r\n, and the \r
+    # would go into the artifact's name in a shell's $(...).
+    sys.stdout.buffer.write(digest.hexdigest()[:20].encode() + b"\n")
     return 0
 
 
