@@ -1,53 +1,59 @@
-# Runs on a version tag; see docs/en/release.md. It rebuilds and re-tests the
-# tagged commit on every platform, then builds the Windows zip on GitHub's
-# runner (no path of a developer's machine gets into the program) and
-# publishes it with SHA256SUMS as the tag's GitHub Release, its notes the
-# version's section of CHANGELOG.md. Linux and macOS packages: M14.
+# Runs on a version tag; see docs/en/release.md. It builds nothing: CI kept
+# the Windows program of the tag's code (scripts/code_key.py: the files but
+# the documents and the changelog), built on GitHub's runner and tested on
+# every platform by a run that passed; the release packs that program into
+# the Windows zip (no path of a developer's machine gets into the program)
+# and publishes it with SHA256SUMS as the tag's GitHub Release, its notes the
+# version's section of CHANGELOG.md. No such run, no release: the code goes
+# through a pull request first. Linux and macOS packages: M14.
 name: Release
 
 on:
   push:
     tags: ["v*"]
 
-# The called CI workflow declares these for its main-push check (skipped on
-# tags); a caller must grant at least what the called jobs ask for.
 permissions:
-  contents: read
-  pull-requests: read
+  contents: write
   actions: read
 
 jobs:
-  verify:
-    uses: ./.github/workflows/ci.yml
-
   windows-zip:
     name: Windows zip
-    needs: verify
     runs-on: windows-latest
-    permissions:
-      contents: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: MSVC environment
-        uses: ilammy/msvc-dev-cmd@v1
-      - name: Tools
-        run: pip install conan ninja cmake
-      - name: Conan profile
-        run: conan profile detect --force
-      - name: Dependencies
+      - name: The program CI kept for this code
+        id: kept
         shell: bash
-        run: conan install . -pr:a conan/profiles/release --output-folder=build/release --build=missing
-      - name: Build
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          cmake --preset release
-          cmake --build --preset release
+          name="mm6r-windows-$(python scripts/code_key.py)"
+          echo "name=${name}" >> "$GITHUB_OUTPUT"
+          runs=$(gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts?name=${name}&per_page=100" \
+            --jq '.artifacts[] | select(.expired | not) | .workflow_run.id')
+          for run in ${runs}; do
+            if [ "$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${run}" --jq .conclusion)" = success ]; then
+              echo "run=${run}" >> "$GITHUB_OUTPUT"
+              echo "${name} of CI run ${run}"
+              exit 0
+            fi
+          done
+          echo "no CI run that passed kept ${name}: the tag's code has not been through CI" >&2
+          exit 1
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ steps.kept.outputs.name }}
+          run-id: ${{ steps.kept.outputs.run }}
+          github-token: ${{ github.token }}
+          path: build/ci/apps/mm6r
       - name: Pack
         shell: bash
         run: |
-          python scripts/package.py --build build/release --out dist
+          python scripts/package.py --build build/ci --out dist
           version="${GITHUB_REF_NAME#v}"
           zip="mm6r-${version}-windows.zip"
           mv dist/mm6r-*.zip "dist/${zip}"
