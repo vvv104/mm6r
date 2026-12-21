@@ -33,11 +33,7 @@ bool equalIgnoreCase(std::string_view a, std::string_view b) {
 }
 
 Result<data::LodArchive> openArchive(const core::Vfs& vfs, std::string_view name) {
-    const auto path = vfs.resolve(std::format("data/{}", name));
-    if (!path) {
-        return path.error();
-    }
-    return data::LodArchive::open(path.value());
+    return data::openGameArchive(vfs, std::format("data/{}", name));
 }
 
 // Names of the entries of `kind`, sorted ignoring case.

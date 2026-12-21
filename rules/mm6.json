@@ -131,7 +131,7 @@
   "objects": {"gravity": 640, "friction": 58500, "frictionFramesPerSecond": 30, "restSpeed": 20,
               "leastTurn": 8, "leastBounce": 10, "throwSpeed": 200, "throwPitch": 184, "angleUnits": 2048,
               "splash": 800, "splashAbove": 60, "foundQuestBits": [[506, 184], [455, 185]],
-              "skippedSteps": [{"map": "outb3.odm", "event": 108, "step": 31, "variable": 106, "value": 1}]},
+              "skippedSteps": [{"map": "outb3.odm", "event": 108, "step": 31, "op": 16, "variable": 106, "value": 1}]},
   "hitMarks": {"group": "splat05", "rise": 0.8,
                 "elements": {"cold": "splat02", "electricity": "splat03", "poison": "splat04", "fire": "splat01"}, "elementSize": 1,
                 "sizes": [[1, 0.1, 0.15], [6, 0.3, 0.5], [25, 0.5, 0.7], [50, 0.6, 0.7], [100, 0.6, 0.6]],

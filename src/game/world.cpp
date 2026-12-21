@@ -163,7 +163,7 @@ public:
     bool skips(const data::EvtStep& step) override {
         return m_strings == &m_world->m_script.strings &&
                std::ranges::any_of(m_world->m_objectRules.skippedSteps, [&](const auto& skipped) {
-                   return skipped.event == step.event && skipped.step == step.step &&
+                   return skipped.event == step.event && skipped.step == step.step && skipped.op == step.op &&
                           skipped.map == m_world->m_file &&
                           compare(static_cast<std::uint8_t>(skipped.variable), skipped.value);
                });

@@ -17,11 +17,7 @@ using core::Result;
 namespace {
 
 Result<data::LodArchive> openArchive(const core::Vfs& vfs, std::string_view name) {
-    const auto path = vfs.resolve(name);
-    if (!path) {
-        return path.error();
-    }
-    return data::LodArchive::open(path.value());
+    return data::openGameArchive(vfs, name);
 }
 
 } // namespace
