@@ -1,3 +1,4 @@
+#include "mm6r/core/vfs.h"
 #include "mm6r/data/lod_archive.h"
 
 #include <doctest/doctest.h>
@@ -119,4 +120,50 @@ TEST_CASE("LodArchive opens a file from disk") {
     CHECK(asString(archive.value().data("Class.txt").value()) == "table");
 
     CHECK_FALSE(LodArchive::open(dir.path() / "missing.lod").ok());
+}
+
+TEST_CASE(
+    "LodArchive: an archive laid over it takes the place of its entries of the same name, and adds its own") {
+    auto archive = LodArchive::fromBytes(sampleArchive(), "icons.lod");
+    REQUIRE(archive.ok());
+    auto patch = LodArchive::fromBytes(LodBuilder("MMVI", "Patch")
+                                           .directory("icons")
+                                           .entry("CLASS.TXT", "fixed table")
+                                           .entry("new.txt", "added")
+                                           .build(),
+                                       "00 patch.icons.lod");
+    REQUIRE(patch.ok());
+    archive.value().overlay(std::move(patch).value());
+
+    const auto entries = archive.value().entries();
+    REQUIRE(entries.size() == 3);
+    CHECK(entries[0].name == "CLASS.TXT");
+    CHECK(entries[0].patched);
+    CHECK(asString(archive.value().data(entries[0])) == "fixed table");
+    CHECK_FALSE(entries[1].patched);
+    CHECK(asString(archive.value().data(entries[1])) == "frames");
+    CHECK(entries[2].name == "new.txt");
+    CHECK(asString(archive.value().data("NEW.TXT").value()) == "added");
+    CHECK(asString(archive.value().data("class.txt").value()) == "fixed table");
+}
+
+TEST_CASE("openGameArchive lays GrayFace's patch beside an archive over it, if there is one") {
+    TempDir dir;
+    dir.write("data/icons.lod", sampleArchive());
+    dir.write("data/00 Patch.Icons.lod",
+              LodBuilder("MMVI", "Patch").directory("icons").entry("class.txt", "fixed table").build());
+    dir.write("data/games.lod", sampleArchive());
+    mm6r::core::Vfs vfs;
+    REQUIRE(vfs.mountDirectory(dir.path()).ok());
+
+    const auto icons = mm6r::data::openGameArchive(vfs, "data/icons.lod");
+    REQUIRE(icons.ok());
+    CHECK(asString(icons.value().data("Class.txt").value()) == "fixed table");
+    CHECK(asString(icons.value().data("dsft.bin").value()) == "frames");
+
+    const auto games = mm6r::data::openGameArchive(vfs, "data/games.lod");
+    REQUIRE(games.ok());
+    CHECK(asString(games.value().data("Class.txt").value()) == "table");
+
+    CHECK_FALSE(mm6r::data::openGameArchive(vfs, "data/sprites.lod").ok());
 }

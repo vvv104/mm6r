@@ -84,11 +84,12 @@ Result<ObjectRules> parseObjectRules(std::string_view json, std::string_view sou
                 out.skippedSteps.push_back({.map = one.at("map").get<std::string>(),
                                             .event = one.at("event").get<int>(),
                                             .step = one.at("step").get<int>(),
+                                            .op = one.at("op").get<int>(),
                                             .variable = one.at("variable").get<int>(),
                                             .value = one.at("value").get<int>()});
             }
         } catch (const std::exception&) {
-            return makeError("a list of {map, event, step, variable, value} is required",
+            return makeError("a list of {map, event, step, op, variable, value} is required",
                              std::format("{}.skippedSteps", where));
         }
     }

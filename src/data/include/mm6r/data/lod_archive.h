@@ -2,10 +2,12 @@
 
 #include "mm6r/core/mapped_file.h"
 #include "mm6r/core/result.h"
+#include "mm6r/core/vfs.h"
 
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <memory>
 #include <optional>
 #include <span>
 #include <string>
@@ -20,6 +22,7 @@ struct LodEntry {
     std::string directory;    // name of the directory the entry belongs to
     std::uint64_t offset = 0; // absolute offset of the data in the archive
     std::uint32_t size = 0;
+    bool patched = false; // from the archive laid over this one (LodArchive::overlay)
 };
 
 // LOD archive of the original game (games.lod, icons.lod, bitmaps.lod,
@@ -46,6 +49,11 @@ public:
     // Reads an archive held in memory; `source` names it in errors.
     static core::Result<LodArchive> fromBytes(std::vector<std::byte> bytes, std::string source);
 
+    // Lays `patch` over this archive (GrayFace's "00 patch.<name>.lod", ADR-0018):
+    // each of its entries takes the place of the entry of the same name, ignoring
+    // case, or is added after the others; the patch lives as long as this archive.
+    void overlay(LodArchive patch);
+
     [[nodiscard]] const std::string& version() const noexcept { return m_version; }
     [[nodiscard]] const std::string& description() const noexcept { return m_description; }
     [[nodiscard]] std::span<const LodEntry> entries() const noexcept { return m_entries; }
@@ -68,6 +76,12 @@ private:
     std::string m_version;
     std::string m_description;
     std::vector<LodEntry> m_entries;
+    std::shared_ptr<const LodArchive> m_patch;
 };
+
+// The archive at `path` of the game's files (as "data/games.lod"), with GrayFace's
+// patch beside it laid over it when the player has it ("data/00 patch.games.lod",
+// ADR-0018); without the patch, the archive as it is.
+[[nodiscard]] core::Result<LodArchive> openGameArchive(const core::Vfs& vfs, std::string_view path);
 
 } // namespace mm6r::data

@@ -3365,6 +3365,23 @@ TEST_CASE(
     CHECK(tomb->house.has_value());
 }
 
+TEST_CASE("game: with GrayFace's patch, Silver Cove's two alike buildings lead to two houses, each its own" *
+          doctest::skip(!mm6r::test::hasData())) {
+    const auto maps = mm6r::game::LodMapSource::open(*mm6r::test::dataPath());
+    REQUIRE(maps.ok());
+    World world(maps.value(), kTravel);
+    REQUIRE(world.enter("outd1.odm", {}).ok());
+    // The stock map has the door of house 406 on both and none to house 405
+    // (the patch's "Duplicated house"); the test's copy has the patch.
+    const auto& places = world.buildingPlaces();
+    const auto of = [&places](std::uint32_t house) {
+        return std::ranges::count_if(
+            places, [house](const World::BuildingPlace& place) { return place.house == house; });
+    };
+    CHECK(of(405) == 1);
+    CHECK(of(406) == 1);
+}
+
 TEST_CASE("game: the topics of New Sorpigal's tavern about quests, for a party just started" *
           doctest::skip(!mm6r::test::hasData())) {
     const auto maps = mm6r::game::LodMapSource::open(*mm6r::test::dataPath());
@@ -5279,6 +5296,45 @@ TEST_CASE("game: the treasure of the obelisks gives its gold once" * doctest::sk
     world.runEvent(108);
     CHECK(world.roster().gold == now);
     CHECK(world.takeFoundGold() == 0);
+}
+
+TEST_CASE("World: the rules pass over a step of a map's event only when it is the command they name") {
+    using mm6r::data::EvtOp;
+    using mm6r::data::EvtVariable;
+    constexpr int kGold = static_cast<int>(EvtVariable::Gold);
+    constexpr int kBits = static_cast<int>(EvtVariable::QuestBits);
+    for (const bool patched : {false, true}) {
+        FakeMaps maps;
+        // Step 1 gives 1000 gold; in the patched script a step that asks
+        // for the bit stands there instead, and the gold is step 2.
+        std::vector<std::byte> bytes;
+        addRecord(bytes, 9, 0, EvtOp::Hint, {0});
+        if (patched) {
+            addRecord(bytes, 9, 1, EvtOp::Compare, {kBits, 5, 0, 0, 0, 3});
+            addRecord(bytes, 9, 2, EvtOp::Add, {kGold, 0xE8, 3, 0, 0});
+            addRecord(bytes, 9, 3, EvtOp::Exit, {0});
+        } else {
+            addRecord(bytes, 9, 1, EvtOp::Add, {kGold, 0xE8, 3, 0, 0});
+            addRecord(bytes, 9, 2, EvtOp::Exit, {0});
+        }
+        maps.scripts.emplace_back(
+            "oute3", mm6r::game::MapScript{.events = mm6r::data::EvtScript::parse(bytes, "oute3.evt").value(),
+                                           .strings = {"Rock"}});
+        World world(maps, kTravel);
+        REQUIRE(world.enter("oute3.odm", {}).ok());
+        mm6r::rules::ObjectRules rules;
+        rules.skippedSteps = {{.map = "oute3.odm",
+                               .event = 9,
+                               .step = 1,
+                               .op = static_cast<int>(EvtOp::Add),
+                               .variable = kBits,
+                               .value = 5}};
+        world.setObjectRules(rules);
+        world.setQuestBits({5});
+        const auto before = world.roster().gold + world.takeFoundGold();
+        world.runEvent(9);
+        CHECK(world.roster().gold + world.takeFoundGold() == before);
+    }
 }
 
 TEST_CASE("World: an arrow that explodes strikes every monster about, and not the party, as the exe") {

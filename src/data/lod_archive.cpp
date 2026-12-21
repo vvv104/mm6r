@@ -129,6 +129,20 @@ Result<void> LodArchive::parse(std::span<const std::byte> bytes) {
     return {};
 }
 
+void LodArchive::overlay(LodArchive patch) {
+    for (LodEntry entry : patch.m_entries) {
+        entry.patched = true;
+        const auto same = std::ranges::find_if(
+            m_entries, [&entry](const LodEntry& e) { return equalsIgnoreCase(e.name, entry.name); });
+        if (same == m_entries.end()) {
+            m_entries.push_back(std::move(entry));
+        } else {
+            *same = std::move(entry);
+        }
+    }
+    m_patch = std::make_shared<const LodArchive>(std::move(patch));
+}
+
 const LodEntry* LodArchive::find(std::string_view name) const {
     const auto it =
         std::ranges::find_if(m_entries, [name](const LodEntry& e) { return equalsIgnoreCase(e.name, name); });
@@ -136,7 +150,35 @@ const LodEntry* LodArchive::find(std::string_view name) const {
 }
 
 std::span<const std::byte> LodArchive::data(const LodEntry& entry) const {
-    return m_bytes.subspan(static_cast<std::size_t>(entry.offset), entry.size);
+    const auto& bytes = entry.patched && m_patch ? m_patch->m_bytes : m_bytes;
+    return bytes.subspan(static_cast<std::size_t>(entry.offset), entry.size);
+}
+
+Result<LodArchive> openGameArchive(const core::Vfs& vfs, std::string_view path) {
+    const auto at = vfs.resolve(path);
+    if (!at) {
+        return at.error();
+    }
+    auto archive = LodArchive::open(at.value());
+    if (!archive) {
+        return archive.error();
+    }
+    const auto slash = path.rfind('/');
+    const auto folder = slash == std::string_view::npos ? std::string_view{} : path.substr(0, slash + 1);
+    const auto name = slash == std::string_view::npos ? path : path.substr(slash + 1);
+    const std::string patchPath = std::format("{}00 patch.{}", folder, name);
+    if (vfs.exists(patchPath)) {
+        const auto patchAt = vfs.resolve(patchPath);
+        if (!patchAt) {
+            return patchAt.error();
+        }
+        auto patch = LodArchive::open(patchAt.value());
+        if (!patch) {
+            return patch.error();
+        }
+        archive.value().overlay(std::move(patch).value());
+    }
+    return archive;
 }
 
 Result<std::span<const std::byte>> LodArchive::data(std::string_view name) const {

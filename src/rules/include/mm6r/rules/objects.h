@@ -43,11 +43,14 @@ struct ObjectRules {
     std::map<std::int32_t, std::int32_t> foundQuestBits;
     // Steps of the maps' events not run while variable `variable` of
     // events passes the test against `value` (Compare's): gifts their
-    // scripts repeat by a slip (docs, deviations W1).
+    // scripts repeat by a slip (docs, deviations W1). Only a step that is
+    // the command `op`: a script fixed otherwise (GrayFace's patch, ADR-0018)
+    // has another step there and runs as it is.
     struct SkippedStep {
         std::string map; // its file, in lower case
         int event = 0;
         int step = 0;
+        int op = 0;
         int variable = 0;
         int value = 0;
     };
