@@ -17,6 +17,7 @@ namespace {
 
 constexpr float kCone = 0.07f;
 constexpr float kHold = 0.14f;
+constexpr float kMargin = 0.02f;
 
 } // namespace
 
@@ -37,34 +38,44 @@ TEST_CASE("aim: the gap is the angle from the cross to the edge of the picture")
     CHECK(aimGap(ray, {-1000.0f, 0.0f, 0.0f}, 50.0f, 50.0f) == doctest::Approx(glm::pi<float>()));
 }
 
-TEST_CASE("aim: of those in the cone the most wounded, all whole the nearest to the cross") {
+TEST_CASE("aim: the nearest to the cross, of about as near the most wounded") {
     // None near enough: none.
     const std::array far{AimSight{.index = 3, .gap = 0.1f, .health = 0.2f}};
-    CHECK(chooseAim(far, std::nullopt, kCone, kHold) == std::nullopt);
-    // All whole: the nearest to the cross.
-    const std::array whole{AimSight{.index = 1, .gap = 0.05f, .health = 1.0f},
-                           AimSight{.index = 2, .gap = 0.01f, .health = 1.0f},
-                           AimSight{.index = 3, .gap = 0.0f, .health = 1.0f}};
-    CHECK(chooseAim(whole, std::nullopt, kCone, kHold) == 3);
-    // One wounded: it, though another is on the cross; one out of the cone
-    // more wounded still is not.
-    const std::array wounded{AimSight{.index = 1, .gap = 0.0f, .health = 1.0f},
-                             AimSight{.index = 2, .gap = 0.06f, .health = 0.5f},
-                             AimSight{.index = 3, .gap = 0.03f, .health = 0.8f},
-                             AimSight{.index = 4, .gap = 0.09f, .health = 0.1f}};
-    CHECK(chooseAim(wounded, std::nullopt, kCone, kHold) == 2);
+    CHECK(chooseAim(far, std::nullopt, kCone, kHold, kMargin) == std::nullopt);
+    // The nearest, though another in the cone is more wounded.
+    const std::array apart{AimSight{.index = 1, .gap = 0.05f, .health = 0.1f},
+                           AimSight{.index = 2, .gap = 0.0f, .health = 1.0f}};
+    CHECK(chooseAim(apart, std::nullopt, kCone, kHold, kMargin) == 2);
+    // About as near: the most wounded; all whole, the nearest.
+    const std::array close{AimSight{.index = 1, .gap = 0.0f, .health = 1.0f},
+                           AimSight{.index = 2, .gap = 0.01f, .health = 0.5f}};
+    CHECK(chooseAim(close, std::nullopt, kCone, kHold, kMargin) == 2);
+    const std::array whole{AimSight{.index = 1, .gap = 0.01f, .health = 1.0f},
+                           AimSight{.index = 2, .gap = 0.0f, .health = 1.0f}};
+    CHECK(chooseAim(whole, std::nullopt, kCone, kHold, kMargin) == 2);
 }
 
-TEST_CASE("aim: the one held stays while it is in the wider hold, whoever flits through the cross") {
-    const std::array flitting{AimSight{.index = 1, .gap = 0.0f, .health = 0.1f},
-                              AimSight{.index = 2, .gap = 0.12f, .health = 1.0f}};
-    CHECK(chooseAim(flitting, 2, kCone, kHold) == 2);
-    // Out of the hold: the choice is made anew.
-    const std::array gone{AimSight{.index = 1, .gap = 0.0f, .health = 1.0f},
-                          AimSight{.index = 2, .gap = 0.15f, .health = 0.1f}};
-    CHECK(chooseAim(gone, 2, kCone, kHold) == 1);
-    // No more seen (slain, hidden, too far): anew.
+TEST_CASE("aim: the one held stays while the cross is about as near to it, else goes to the nearest") {
+    // Another a little nearer: still the one held.
+    const std::array between{AimSight{.index = 1, .gap = 0.01f, .health = 1.0f},
+                             AimSight{.index = 2, .gap = 0.025f, .health = 1.0f}};
+    CHECK(chooseAim(between, 2, kCone, kHold, kMargin) == 2);
+    // Another nearer but out of the cone does not take it.
+    const std::array outOfCone{AimSight{.index = 1, .gap = 0.08f, .health = 1.0f},
+                               AimSight{.index = 2, .gap = 0.13f, .health = 1.0f}};
+    CHECK(chooseAim(outOfCone, 2, kCone, kHold, kMargin) == 2);
+    // Another clearly nearer (the cross on it): it.
+    const std::array onOther{AimSight{.index = 1, .gap = 0.0f, .health = 1.0f},
+                             AimSight{.index = 2, .gap = 0.03f, .health = 0.1f}};
+    CHECK(chooseAim(onOther, 2, kCone, kHold, kMargin) == 1);
+    // Alone, held out of the cone while within the hold, then let go.
+    const std::array alone{AimSight{.index = 2, .gap = 0.12f, .health = 1.0f}};
+    CHECK(chooseAim(alone, 2, kCone, kHold, kMargin) == 2);
+    CHECK(chooseAim(alone, std::nullopt, kCone, kHold, kMargin) == std::nullopt);
+    const std::array gone{AimSight{.index = 2, .gap = 0.15f, .health = 1.0f}};
+    CHECK(chooseAim(gone, 2, kCone, kHold, kMargin) == std::nullopt);
+    // No more seen: anew.
     const std::array others{AimSight{.index = 1, .gap = 0.02f, .health = 1.0f}};
-    CHECK(chooseAim(others, 2, kCone, kHold) == 1);
-    CHECK(chooseAim({}, 2, kCone, kHold) == std::nullopt);
+    CHECK(chooseAim(others, 2, kCone, kHold, kMargin) == 1);
+    CHECK(chooseAim({}, 2, kCone, kHold, kMargin) == std::nullopt);
 }

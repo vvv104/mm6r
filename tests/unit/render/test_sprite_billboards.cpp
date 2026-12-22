@@ -2,6 +2,7 @@
 
 #include <doctest/doctest.h>
 
+#include <cmath>
 #include <ostream>
 
 using mm6r::Vec3;
@@ -21,4 +22,22 @@ TEST_CASE("rayBillboard finds where a ray meets an upright billboard") {
     CHECK_FALSE(rayBillboard(left, right, 100.0f, 200.0f, {50.0f, 0.0f, 250.0f}, {0.0f, 1.0f, 0.0f}));
     CHECK_FALSE(rayBillboard(left, right, 100.0f, 200.0f, {50.0f, 0.0f, 50.0f}, {0.0f, -1.0f, 0.0f}));
     CHECK_FALSE(rayBillboard(left, right, 100.0f, 200.0f, {50.0f, 0.0f, 50.0f}, {1.0f, 0.0f, 0.0f}));
+}
+
+TEST_CASE("outlineStep: the outline's width in the picture's texture coordinates") {
+    // A billboard as tall as the view at its depth, half as wide: a pixel
+    // of a view 1000 tall is a thousandth of its height, a five hundredth
+    // of its width.
+    constexpr float kFieldOfView = 1.0f;
+    const float tall = 2.0f * 800.0f * std::tan(kFieldOfView / 2.0f);
+    const auto step = mm6r::render::outlineStep({tall / 2.0f, tall}, 800.0f, kFieldOfView, 1000.0f, 1.0f);
+    CHECK(step.y == doctest::Approx(0.001f));
+    CHECK(step.x == doctest::Approx(0.002f));
+    // Two pixels twice as wide; twice as far twice as wide again.
+    CHECK(mm6r::render::outlineStep({tall / 2.0f, tall}, 800.0f, kFieldOfView, 1000.0f, 2.0f).y ==
+          doctest::Approx(0.002f));
+    CHECK(mm6r::render::outlineStep({tall / 2.0f, tall}, 1600.0f, kFieldOfView, 1000.0f, 1.0f).y ==
+          doctest::Approx(0.002f));
+    // Nothing to outline.
+    CHECK(mm6r::render::outlineStep({0.0f, tall}, 800.0f, kFieldOfView, 1000.0f, 1.0f).x == 0.0f);
 }

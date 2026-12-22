@@ -53,6 +53,7 @@ TEST_CASE("combat: the free look's help in aiming, its cones in radians (the use
     const auto rules = mm6Combat();
     CHECK(rules.aimCone == doctest::Approx(glm::radians(4.0f)));
     CHECK(rules.aimHold == doctest::Approx(glm::radians(8.0f)));
+    CHECK(rules.aimMargin == doctest::Approx(glm::radians(1.0f)));
 }
 
 TEST_CASE("hits: a blow hits when the roll reaches the armor class and 15") {

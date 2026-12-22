@@ -2008,6 +2008,12 @@ std::string InGame::pointedHint() const {
             sprite && sprite->sprite->kind != assets::SpritePlacement::Kind::Object &&
             (sprite->distance < world.distance || world.monster)) {
             hint = sprite->sprite->hint;
+            // A monster standing is named by the aim alone, below; what it
+            // hides is not named.
+            if (sprite->sprite->kind == assets::SpritePlacement::Kind::Monster &&
+                !fallen(sprite->sprite->monster)) {
+                hint.clear();
+            }
             // A decoration with an event of its own: its event's hint (the exe's).
             if (sprite->sprite->kind == assets::SpritePlacement::Kind::Decoration) {
                 if (const auto own = m_world.decorationHint(sprite->sprite->decoration)) {
@@ -2022,9 +2028,25 @@ std::string InGame::pointedHint() const {
             }
             // One of the street: their name and profession, "%s the %s"
             // (the user's choice; the original names the monster).
-            if (const auto* person = sprite->sprite->kind == assets::SpritePlacement::Kind::Monster
+            if (const auto* person = sprite->sprite->kind == assets::SpritePlacement::Kind::Monster &&
+                                             fallen(sprite->sprite->monster)
                                          ? m_world.streetPerson(sprite->sprite->monster)
                                          : nullptr) {
+                hint = personHint(person->person);
+            }
+        }
+        // The monster aimed at, outlined, wherever the cross or the pointer
+        // is near it; none farther than the aim reaches (the user's design).
+        // The rest is named where it is pointed at, however far.
+        if (const auto aimed = shownAim()) {
+            const auto sprites = m_view->sprites();
+            const auto found = std::ranges::find_if(sprites, [&](const assets::SpritePlacement& sprite) {
+                return sprite.kind == assets::SpritePlacement::Kind::Monster && sprite.monster == *aimed;
+            });
+            if (found != sprites.end()) {
+                hint = found->hint;
+            }
+            if (const auto* person = m_world.streetPerson(*aimed)) {
                 hint = personHint(person->person);
             }
         }
@@ -4765,15 +4787,15 @@ void InGame::attackKey(bool quick) {
     if (!mayAttack()) {
         return;
     }
-    // In free look at the cross, with a little help (the user's design):
+    // At the cross, or the pointer, with a little help (the user's design):
     // the monster aimed at, peaceful or not, struck if a blow reaches it,
-    // else shot at; with none, one at hand is struck, and a shot flies
-    // straight at the cross.
+    // else shot at. In free look with none, one at hand is struck, and a
+    // shot flies straight at the cross; with the pointer the exe's way below.
+    if (m_aimed && *m_aimed < m_world.monsters().size() && !fallen(*m_aimed)) {
+        attackMonster(m_aimed, m_world.monsters()[*m_aimed].name, m_aimed, quick);
+        return;
+    }
     if (relativeMouse()) {
-        if (m_aimed && *m_aimed < m_world.monsters().size() && !fallen(*m_aimed)) {
-            attackMonster(m_aimed, m_world.monsters()[*m_aimed].name, m_aimed, quick);
-            return;
-        }
         const auto nearest = seenMonsters(m_combat.aimReach, false, true);
         const auto atHand = !nearest.empty() && m_world.withinBlow(nearest.front(), m_combat)
                                 ? std::optional(nearest.front())
@@ -4950,10 +4972,13 @@ void InGame::afterAction() {
 }
 
 std::optional<std::size_t> InGame::spellTarget() {
-    // In free look at the monster aimed at, else straight at the cross (the
-    // user's design).
+    // At the monster aimed at (the user's design); with none in free look
+    // straight at the cross, with the pointer the nearest hostile seen.
+    if (m_aimed && !fallen(*m_aimed)) {
+        return m_aimed;
+    }
     if (m_controls.freeLook()) {
-        return m_aimed && !fallen(*m_aimed) ? m_aimed : std::nullopt;
+        return std::nullopt;
     }
     const auto seen = seenMonsters(m_combat.aimReach, true, true);
     return seen.empty() ? std::nullopt : std::optional(seen.front());
@@ -8793,16 +8818,28 @@ void InGame::drawCrosshair(Vec2 middle) {
 }
 
 void InGame::aimAhead() {
-    if (!m_controls.freeLook() || !m_view) {
+    if (!m_view) {
         m_aimed.reset();
         return;
     }
-    // Those seen in a box round the cross as wide as the hold, the pointer's
-    // view narrowed: their gaps to it, their wounds.
+    // While a window is over the world (the book, a target to pick) the one
+    // aimed at stays as it was, for a spell of the book.
+    const bool looking = m_controls.freeLook() ? relativeMouse() : !windowOverWorld() && !aiming();
+    if (!looking) {
+        if (m_aimed && fallen(*m_aimed)) {
+            m_aimed.reset();
+        }
+        m_aimShown = false;
+        m_view->setOutline(std::nullopt);
+        return;
+    }
+    // Those seen in a box round the cross, or the pointer, as wide as the
+    // hold: their gaps to it, their wounds.
     const auto monsters = drawn(assets::SpritePlacement::Kind::Monster);
     const float hold = std::tan(m_combat.aimHold);
-    const Vec3 forward = m_camera.forward();
-    const Vec3 right = m_camera.right();
+    const Vec3 forward = pointed();
+    const Vec3 level = glm::cross(forward, Vec3(0.0f, 0.0f, 1.0f));
+    const Vec3 right = glm::length(level) > 1e-4f ? glm::normalize(level) : m_camera.right();
     const game::AimRay ray{
         .eye = m_camera.position, .forward = forward, .right = right, .above = glm::cross(right, forward)};
     const game::World::TriggerView view{
@@ -8833,85 +8870,22 @@ void InGame::aimAhead() {
                                               picture->second.halfHeight),
                           .health = health});
     }
-    m_aimed = game::chooseAim(sights, m_aimed, m_combat.aimCone, m_combat.aimHold);
-}
-
-std::optional<std::size_t> InGame::pointedMonster() const {
-    if (!m_view) {
-        return std::nullopt;
-    }
-    const Vec3 direction = pointed();
-    const auto sprite = m_view->spriteAt(m_camera.position, direction);
-    if (!sprite || sprite->sprite->kind != assets::SpritePlacement::Kind::Monster ||
-        sprite->sprite->monster >= m_world.monsters().size() || fallen(sprite->sprite->monster) ||
-        glm::dot(direction * sprite->distance, m_camera.forward()) > m_combat.aimReach) {
-        return std::nullopt;
-    }
-    const auto world = m_world.pointed(m_camera.position, direction, m_movement.reach);
-    if (sprite->distance >= world.distance && !world.monster) {
-        return std::nullopt;
-    }
-    return sprite->sprite->monster;
-}
-
-void InGame::drawAimRing(IVec2 viewport) {
-    if (!m_view || viewport.x <= 0 || viewport.y <= 0 || windowOverWorld()) {
+    m_aimed = game::chooseAim(sights, m_aimed, m_combat.aimCone, m_combat.aimHold, m_combat.aimMargin);
+    // Outlined by its reach: red within a blow, yellow within a shot, white
+    // a peaceful one (the user's design); a thin line, a pixel of the screen.
+    if (!m_aimed) {
+        m_aimShown = false;
+        m_view->setOutline(std::nullopt);
         return;
     }
-    const auto index = relativeMouse() ? (m_aimed && !fallen(*m_aimed) ? m_aimed : std::nullopt)
-                                       : (aiming() ? std::nullopt : pointedMonster());
-    if (!index) {
-        return;
-    }
-    const auto boards = m_view->spriteBoards();
-    const auto board = std::ranges::find_if(boards, [&](const render::MapView::SpriteBoard& one) {
-        return one.sprite->kind == assets::SpritePlacement::Kind::Monster && one.sprite->monster == *index;
-    });
-    if (board == boards.end()) {
-        return;
-    }
-    // Its picture's corners on the screen.
-    const Vec3 up(0.0f, 0.0f, board->height);
-    const Vec2 size(viewport);
-    Vec2 low(size);
-    Vec2 high(0.0f);
-    for (const Vec3 corner : {board->left, board->right, board->left + up, board->right + up}) {
-        const auto at = m_camera.onView(corner, m_aspect);
-        if (!at) {
-            return;
-        }
-        const Vec2 pixel((at->x + 1.0f) / 2.0f * size.x, (1.0f - at->y) / 2.0f * size.y);
-        low = glm::min(low, pixel);
-        high = glm::max(high, pixel);
-    }
-    low = glm::round(glm::max(low, Vec2(0.0f)));
-    high = glm::round(glm::min(high, size));
-    if (high.x <= low.x || high.y <= low.y) {
-        return;
-    }
-    // Thin, dark-edged as the cross, in the screen's pixels.
-    constexpr u32 kBlow = 0xFF4040E0;
-    constexpr u32 kShot = 0xFFD840E0;
-    constexpr u32 kPeaceful = 0xFFFFFFE0;
-    constexpr u32 kEdge = 0x00000090;
-    const u32 colour = m_world.monsters()[*index].hostility == 0 ? kPeaceful
-                       : m_world.withinBlow(*index, m_combat)    ? kBlow
-                                                                 : kShot;
-    const float width = std::max(1.0f, std::round(2.0f * m_displayScale));
-    const float edge = std::max(1.0f, std::round(m_displayScale));
-    const Vec2 span = high - low;
-    const std::array<std::pair<Vec2, Vec2>, 4> sides{{
-        {low, {span.x, width}},
-        {{low.x, high.y - width}, {span.x, width}},
-        {low, {width, span.y}},
-        {{high.x - width, low.y}, {width, span.y}},
-    }};
-    for (const auto& [at, length] : sides) {
-        m_canvas->fill(at - Vec2(edge), length + Vec2(2.0f * edge), kEdge);
-    }
-    for (const auto& [at, length] : sides) {
-        m_canvas->fill(at, length, colour);
-    }
+    const Vec4 blow(1.0f, 0.25f, 0.25f, 1.0f);
+    const Vec4 shot(1.0f, 0.85f, 0.25f, 1.0f);
+    const Vec4 peaceful(1.0f);
+    const Vec4 colour = m_world.monsters()[*m_aimed].hostility == 0 ? peaceful
+                        : m_world.withinBlow(*m_aimed, m_combat)    ? blow
+                                                                    : shot;
+    m_aimShown = true;
+    m_view->setOutline(m_aimed, colour, std::max(1.0f, std::floor(m_displayScale)));
 }
 
 bool InGame::handleEvent(const platform::Event& event) {
@@ -10471,7 +10445,6 @@ void InGame::draw(IVec2 viewport, IVec2 origin) {
             drawClock(viewport);
         }
         drawChest(viewport);
-        drawAimRing(viewport);
         if (relativeMouse()) {
             drawCrosshair(Vec2(viewport) / 2.0f);
         } else if (aiming() && !m_aimCursor) {

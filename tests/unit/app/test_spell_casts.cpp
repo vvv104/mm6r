@@ -395,6 +395,46 @@ struct InGameCheck {
         }
         REQUIRE(world().goneMonsters().contains(index) == gone);
     }
+    // The party `away` from monster `index`, on the side `yaw` turns to,
+    // the pointer in the middle of the view turned `aside` off its middle;
+    // a frame drawn, then the monster aimed at; nullopt in a house.
+    std::optional<std::size_t> aimAt(std::size_t index, float away, float yaw, float aside) {
+        const auto& at = world().monsters()[index].position;
+        const Vec3 there(static_cast<float>(at[0]), static_cast<float>(at[1]), static_cast<float>(at[2]));
+        game->placeParty(there - (Vec3(std::cos(yaw), std::sin(yaw), 0.0f) * away), yaw);
+        step(2);
+        if (world().house() != nullptr) {
+            world().leaveHouse();
+            return std::nullopt;
+        }
+        const auto& monster = world().monsters()[index];
+        const Vec3 middle(static_cast<float>(monster.position[0]), static_cast<float>(monster.position[1]),
+                          static_cast<float>(monster.position[2]) +
+                              (static_cast<float>(monster.height) / 2.0f));
+        const Vec3 to = middle - game->m_camera.position;
+        game->m_camera.yaw = std::atan2(to.y, to.x) + aside;
+        game->m_camera.pitch = std::atan2(to.z, std::hypot(to.x, to.y));
+        game->draw({640, 480});
+        render::Renderer::endFrame();
+        game->aimAhead();
+        return game->m_aimed;
+    }
+    [[nodiscard]] bool fallen(std::size_t index) const { return game->fallen(index); }
+    [[nodiscard]] std::optional<std::size_t> shownAim() const { return game->shownAim(); }
+    [[nodiscard]] std::string hint() const { return game->pointedHint(); }
+    // What the hint names monster `index` by: one of the street their name
+    // and profession, else its sprite's.
+    std::string monsterHint(std::size_t index) {
+        if (const auto* person = world().streetPerson(index)) {
+            return game->personHint(person->person);
+        }
+        for (const auto& sprite : game->m_view->sprites()) {
+            if (sprite.kind == assets::SpritePlacement::Kind::Monster && sprite.monster == index) {
+                return sprite.hint;
+            }
+        }
+        return {};
+    }
     // The monsters drawn, each with the picture it is drawn by.
     std::map<std::size_t, std::size_t> shownMonsters() {
         std::map<std::size_t, std::size_t> out;
@@ -834,6 +874,61 @@ TEST_CASE("game: the monsters gone from a map are not shown for a moment as the 
     CHECK(world.monsterActs()[2].woken);
     check.step();
     CHECK(check.shownMonsters().at(2) == shown.at(2)); // the dead lay from the first, too
+}
+
+TEST_CASE("game: the attack key aims at the monster near the pointer, outlined and named; none too far" *
+          doctest::skip(!mm6r::test::hasData())) {
+    const auto dir = *mm6r::test::dataPath();
+    const auto rules = mm6r::rules::loadRuleset(std::filesystem::path(MM6R_RULES_DIR), "mm6");
+    REQUIRE(rules.ok());
+    auto catalog = mm6r::assets::AssetCatalog::open(dir);
+    REQUIRE(catalog.ok());
+    catalog.value().setOwnImages(std::filesystem::path(MM6R_UI_DIR) / "images");
+    const auto maps = mm6r::game::LodMapSource::open(dir);
+    REQUIRE(maps.ok());
+    const auto renderer = mm6r::render::Renderer::createWithoutWindow({640, 480});
+    REQUIRE(renderer.ok());
+    const auto& r = rules.value();
+    auto game = InGame::start(catalog.value(), maps.value(), r, r.newGame, InGame::Opening::Create);
+    REQUIRE(game.ok());
+    game.value()->setInvulnerable(true);
+    InGameCheck::play(*game.value());
+    InGameCheck check{.rules = r, .game = std::move(game).value(), .met = {}};
+    auto& world = check.world();
+    check.step();
+    // A monster standing, the pointer on it from 1000 away.
+    constexpr float kNear = 1000.0f;
+    std::optional<std::size_t> target;
+    float side = 0.0f;
+    for (std::size_t i = 0; i < world.monsters().size() && !target; ++i) {
+        if (check.fallen(i) || world.goneMonsters().contains(i)) {
+            continue;
+        }
+        for (int turn = 0; turn < 8 && !target; ++turn) {
+            side = static_cast<float>(turn) * std::numbers::pi_v<float> / 4.0f;
+            if (check.aimAt(i, kNear, side, 0.0f) == i) {
+                target = i;
+            }
+        }
+    }
+    REQUIRE(target);
+    CHECK(check.shownAim() == target);
+    const auto name = check.monsterHint(*target);
+    REQUIRE_FALSE(name.empty());
+    CHECK(check.hint() == name);
+    // A little off it, not on its picture: held, still outlined and named.
+    constexpr float kDegree = std::numbers::pi_v<float> / 180.0f;
+    CHECK(check.aimAt(*target, kNear, side, 3.0f * kDegree) == target);
+    CHECK(check.shownAim() == target);
+    CHECK(check.hint() == name);
+    // Turned well away: let go.
+    CHECK(check.aimAt(*target, kNear, side, 30.0f * kDegree) != target);
+    // Farther than a shot reaches: neither aimed at nor named, the pointer
+    // on it.
+    CHECK(check.aimAt(*target, r.combat.aimReach + 1000.0f, side, 0.0f) != target);
+    if (!check.shownAim()) {
+        CHECK(check.hint() != name);
+    }
 }
 
 TEST_CASE("game: the textures by opened doors are the same as the party comes back" *

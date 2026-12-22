@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 namespace mm6r::game {
 
@@ -20,16 +21,23 @@ float aimGap(const AimRay& ray, Vec3 centre, float halfWidth, float halfHeight) 
 }
 
 std::optional<std::size_t> chooseAim(std::span<const AimSight> seen, std::optional<std::size_t> held,
-                                     float cone, float hold) {
+                                     float cone, float hold, float margin) {
+    // The nearest the aim may go to: in the cone, or the one held.
+    float nearest = std::numeric_limits<float>::infinity();
+    for (const auto& sight : seen) {
+        if (sight.gap <= cone || sight.index == held) {
+            nearest = std::min(nearest, sight.gap);
+        }
+    }
     if (held) {
         const auto kept = std::ranges::find(seen, *held, &AimSight::index);
-        if (kept != seen.end() && kept->gap <= hold) {
+        if (kept != seen.end() && kept->gap <= hold && kept->gap <= nearest + margin) {
             return held;
         }
     }
     const AimSight* best = nullptr;
     for (const auto& sight : seen) {
-        if (sight.gap > cone) {
+        if (sight.gap > cone || sight.gap > nearest + margin) {
             continue;
         }
         if (best == nullptr || sight.health < best->health ||

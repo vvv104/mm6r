@@ -1011,6 +1011,7 @@ private:
     bool m_farOn = false;
     bool m_aimCursor = false;           // setAimCursor
     std::optional<std::size_t> m_aimed; // aimAhead
+    bool m_aimShown = false;            // aimAhead: outlined
     // Sparks over faces (rules::PortraitRules::eventSparks): whose, the
     // group of dsft.bin, and how long it has shown (in its sixteenths of a
     // second, read from the exe); each once through.
@@ -1118,16 +1119,13 @@ private:
     void drawParty(IVec2 viewport);
     // The cross in the middle of the view while free look is on.
     void drawCrosshair(Vec2 middle);
-    // The ring round the monster the attack key goes at (the user's design):
-    // in free look the one aimed at, else the one under the pointer; red
-    // within a blow, yellow within a shot, white a peaceful one.
-    void drawAimRing(IVec2 viewport);
-    // The monster the free look's cross aims at, held from frame to frame
-    // (game::chooseAim): none out of free look.
+    // The monster the cross in free look, else the pointer, aims at, held
+    // from frame to frame (game::chooseAim), and its outline by its reach.
     void aimAhead();
-    // The monster standing under the pointer before what else is there, no
-    // deeper than a shot reaches.
-    [[nodiscard]] std::optional<std::size_t> pointedMonster() const;
+    // The monster aimed at as outlined, standing; none when not outlined.
+    [[nodiscard]] std::optional<std::size_t> shownAim() const {
+        return m_aimShown && m_aimed && !fallen(*m_aimed) ? m_aimed : std::nullopt;
+    }
     // The direction from the eye of what is pointed at: the middle of the
     // view in free look, the pointer else.
     [[nodiscard]] Vec3 pointed() const;
