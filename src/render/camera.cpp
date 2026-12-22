@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <optional>
 
 namespace mm6r::render {
 
@@ -30,6 +31,19 @@ Vec3 Camera::through(Vec2 point, float aspect) const {
     const Vec3 side = right();
     const Vec3 up = glm::cross(side, ahead);
     return glm::normalize(ahead + (side * (point.x * tanHalf * aspect)) + (up * (point.y * tanHalf)));
+}
+
+std::optional<Vec2> Camera::onView(Vec3 point, float aspect) const {
+    const float tanHalf = std::tan(fieldOfView / 2.0f);
+    const Vec3 ahead = forward();
+    const Vec3 side = right();
+    const Vec3 up = glm::cross(side, ahead);
+    const Vec3 to = point - position;
+    const float depth = glm::dot(to, ahead);
+    if (depth <= 0.0f) {
+        return std::nullopt;
+    }
+    return Vec2(glm::dot(to, side) / (depth * tanHalf * aspect), glm::dot(to, up) / (depth * tanHalf));
 }
 
 void Camera::move(float forwardAmount, float rightAmount, float upAmount) {

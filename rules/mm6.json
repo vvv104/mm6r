@@ -512,7 +512,7 @@
                                "RING": 40, "AMULET": 41, "WAND": 42, "SCROLL": 43},
              "arrow": 500, "arrowHeight": 0.33333334, "aimHeight": 0.75, "arrowRise": 32,
              "blaster": {"skill": "blaster", "object": 590, "height": 0.5}, "moreArrowsSkill": "bow", "moreArrowsMastery": "master", "moreArrows": 2,
-             "aimReach": 5120, "nextTieBonus": "accuracy",
+             "aimReach": 5120, "aimCone": 4, "aimHold": 8, "nextTieBonus": "accuracy",
              "alarmNear": 5120, "alarmClose": 307.2, "alarmAtReach": true,
              "push": {"speed": 50, "share": 20, "most": 10, "forceResistance": 5, "forceRecovery": 20},
              "weaponPowers": {"drainPart": 5,

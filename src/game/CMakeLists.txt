@@ -2,6 +2,7 @@ find_package(nlohmann_json REQUIRED CONFIG)
 
 mm6r_add_module(game
     SOURCES
+        aim.cpp
         collision.cpp
         doors.cpp
         event_timers.cpp

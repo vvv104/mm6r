@@ -143,6 +143,12 @@ struct CombatRules {
     // The attack key strikes at the monster the pointer is on, else at the
     // nearest seen in the view no deeper than `aimReach`.
     float aimReach = 0.0f;
+    // In free look the attack key aims at the cross, with a little help
+    // (the user's design, game::chooseAim): a monster seen no farther from
+    // it than `aimCone`, held while no farther than `aimHold`; radians, in
+    // the rules file degrees.
+    float aimCone = 0.0f;
+    float aimHold = 0.0f;
     // The party's alarm (the gems at the faces, read from the exe,
     // FUN_00401000): a hostile monster standing nearer than `alarmClose`
     // (its distance less its radius) makes it red, nearer than `alarmNear`
