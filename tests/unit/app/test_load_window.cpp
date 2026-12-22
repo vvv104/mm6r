@@ -177,6 +177,17 @@ TEST_CASE("the saves' windows open with the last save made picked and in the row
     CHECK(mm6r::app::lastSaved(slots) == 2);
     CHECK_FALSE(mm6r::app::lastSaved(std::span(slots).first(1)).has_value());
 
+    // The quick save's place: the save played, not the last written.
+    std::vector<mm6r::app::SaveSlot> own{saved("saves/AutoSave.MM6", 900, true),
+                                         saved("saves/save000.mm6", 10),
+                                         saved("saves/save001.mm6", 30),
+                                         {.file = "saves/save002.mm6", .vacant = true, .name = "Nothing"}};
+    CHECK(mm6r::app::slotOf(own, "saves/save000.mm6") == 1);
+    CHECK(mm6r::app::slotOf(own, "saves/./SAVE000.MM6") == 1);
+    CHECK(mm6r::app::slotOf(own, "saves/save002.mm6") == 3);
+    CHECK_FALSE(mm6r::app::slotOf(own, "saves/AutoSave.MM6").has_value());
+    CHECK_FALSE(mm6r::app::slotOf(own, "elsewhere/save000.mm6").has_value());
+
     std::vector<mm6r::app::SaveSlot> places(40, {.vacant = true, .name = "Nothing"});
     places[20] = saved("there", 5);
     const auto renderer = mm6r::render::Renderer::createWithoutWindow({640, 480}); // for the pictures

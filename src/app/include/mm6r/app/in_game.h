@@ -273,6 +273,10 @@ public:
     [[nodiscard]] std::optional<std::filesystem::path> takeLoad() {
         return std::exchange(m_loadAsked, std::nullopt);
     }
+    // The save the game was loaded from: the quick save writes into it and
+    // the quick load loads it, until the game is saved elsewhere (the
+    // user's rule).
+    void setPlayedFrom(std::filesystem::path file) { m_playedFrom = std::move(file); }
     // Shows the screens before the game over it (a new game without
     // options): the intro, the title, the segue; then the creation screen,
     // or the party of Quick Start, or quits.
@@ -792,6 +796,8 @@ private:
     bool m_quitAsked = false;
     bool m_newGameAsked = false;
     std::optional<std::filesystem::path> m_loadAsked; // takeLoad
+    // Loaded from or last saved into, the autosave aside (setPlayedFrom).
+    std::optional<std::filesystem::path> m_playedFrom;
     bool m_toTitleAsked = false;
     bool m_quickReferenceOpen = false;
     rules::QuickReferenceRules m_quickReference;
