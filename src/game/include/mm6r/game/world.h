@@ -17,7 +17,7 @@
 #include "mm6r/game/map_source.h"
 #include "mm6r/game/monster_acts.h"
 #include "mm6r/game/party.h"
-#include "mm6r/game/turn_order.h"
+#include "mm6r/game/party_turns.h"
 #include "mm6r/game/way_search.h"
 #include "mm6r/rules/chests.h"
 #include "mm6r/rules/combat.h"
@@ -614,22 +614,26 @@ public:
         m_turnRules = rules;
         m_turnJoin = std::move(join);
     }
-    // Turns the mode on: the characters able to act and the monsters near
-    // the party take turns (game::TurnOrder), the monsters moving first.
-    // In it the clock stands but for each round over, the party does not
-    // walk, and the monsters move between rounds and act in turn. False if
-    // it is on already or without the rules.
+    // Turns the mode on (the user's design, deviations W22): rounds of the
+    // party's phase, the characters able to act taking their turns
+    // (game::PartyTurns), then the monsters' phase, the monsters living
+    // rules.round units of real time with the party standing. In it the
+    // clock stands but for each round over and the party does not walk.
+    // False if it is on already or without the rules.
     bool beginTurns();
-    // Turns it off, only while the first in the queue is a character (false
-    // otherwise): what each still waits becomes its recovery.
+    // Turns it off, only in the party's phase (false otherwise): what each
+    // character still waits becomes its recovery.
     bool endTurns();
     [[nodiscard]] bool turnBased() const noexcept { return m_turns.has_value(); }
-    [[nodiscard]] const TurnOrder* turnOrder() const noexcept { return m_turns ? &m_turns->order : nullptr; }
-    // Whether the monsters are moving between rounds.
-    [[nodiscard]] bool monstersMoving() const noexcept { return m_turns && m_turns->moving; }
-    // The character whose turn it is (selected), while the monsters do not move.
+    [[nodiscard]] const PartyTurns* partyTurns() const noexcept {
+        return m_turns ? &m_turns->party : nullptr;
+    }
+    // Whether the monsters' phase is under way.
+    [[nodiscard]] bool monstersActing() const noexcept { return m_turns && m_turns->monsters; }
+    // The character whose turn it is (selected), in the party's phase.
     [[nodiscard]] std::optional<std::size_t> turnOf() const;
-    // The character whose turn it is has acted at `cost` (TurnOrder::acted).
+    // The character whose turn it is has acted at `cost` ticks of real time
+    // (its recovery after it; PartyTurns::acted in the queue's units).
     void tookTurn(int cost);
     // Whether any of the party's missiles is in flight.
     [[nodiscard]] bool partyMissilesFlying() const;
@@ -1804,7 +1808,6 @@ private:
         bool asked = false;
         Vec3 tried{0.0f}; // where it went at the party in sight from, and when
         std::int64_t triedSince = 0;
-        bool walked = false;   // in turns: it did so the last turn
         std::int64_t held = 0; // something holds it on that way, till then
         bool home = false;     // back to its place
         bool strayed = false;  // gone at the party since it was last there
@@ -1889,7 +1892,7 @@ private:
     void actMonsters(const rules::Movement& movement, float seconds);
     // Moves the walking monsters on by `seconds`, along the ground, out of
     // the walls, stopping at the party and at each other (read from the exe).
-    // `paceFactor` times their pace (rules::TurnRules::movePace between rounds).
+    // `paceFactor` times their pace (0: only those pushed).
     void moveMonsters(const rules::Movement& movement, float seconds, float paceFactor = 1.0f);
     // Whether a monster `height` tall may not go from `from` to `to`
     // outdoors (indoors its body slides, Collider::slide): the line at its
@@ -1912,11 +1915,16 @@ private:
                                 const rules::Movement& movement, bool anyWay);
     // The ticks of the monsters' time `seconds` make (a part of one kept).
     std::int32_t monsterTicksOf(float seconds);
-    // The turn-based mode's step of the monsters (beginTurns), and its parts.
+    // The turn-based mode's step (beginTurns), and its parts.
     void stepTurns(const rules::Movement& movement, float seconds);
+    // In the party's phase: the monsters stand or fidget facing it, a
+    // flinch or a fall plays out (game::endInTurns), the pushed go.
+    void waitForParty(const rules::Movement& movement, float seconds);
+    // As the monsters' phase closes, its time spent: the actions begun play
+    // out, those walking stop to face the party; whether any still plays.
+    bool closeMonsters(const rules::Movement& movement, float seconds);
     // How monster `index` sees the party.
     [[nodiscard]] Foe foeOf(std::size_t index) const;
-    void moveInTurn(std::size_t index);
     // Whether the monster is in fear of the party near it, and whether it
     // runs from it, in fear or for its wounds (read from the exe).
     [[nodiscard]] bool afraid(std::size_t index) const;
@@ -1961,20 +1969,22 @@ private:
     // How far the party is from a monster, by the exe's approximate length.
     [[nodiscard]] int roughDistance(const data::DlvMonster& monster) const;
     [[nodiscard]] bool flees(std::size_t index, const data::MonsterKind& kind) const;
-    void actInTurn(std::size_t index);
-    void endRound(std::int32_t ticks);
+    // A round over: the clock moves on, the party's phase begins.
+    void endRound();
     // The characters' recovery and the selection as the queue has them.
     void syncTurns();
-    // The characters able to act, the monsters in the queue.
+    // The characters able to act.
     [[nodiscard]] std::vector<std::size_t> ableCharacters() const;
-    [[nodiscard]] std::vector<std::size_t> queuedMonsters() const;
+    // Whether any missile is in flight, the party's or a monster's.
+    [[nodiscard]] bool missilesFlying() const;
     std::optional<rules::TurnRules> m_turnRules;
     TurnJoin m_turnJoin;
     struct Turns {
-        TurnOrder order;
-        bool moving = true;   // the monsters move between rounds
-        bool decided = false; // their first steps of it chosen
-        std::int32_t moveLeft = 0;
+        PartyTurns party;
+        bool monsters = false; // the monsters' phase under way
+        // The ticks of real time left of the monsters' phase; below 0, what
+        // its actions ran past it, taken off the next one.
+        double left = 0.0;
     };
     std::optional<Turns> m_turns;
     // The blow of the monster at `index` of the map as its melee attack ends,

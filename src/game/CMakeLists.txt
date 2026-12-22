@@ -17,7 +17,7 @@ mm6r_add_module(game
         picking.cpp
         party.cpp
         turn_acts.cpp
-        turn_order.cpp
+        party_turns.cpp
         monster_acts.cpp
         object_motion.cpp
         party_motion.cpp

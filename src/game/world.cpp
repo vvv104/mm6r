@@ -1908,7 +1908,7 @@ void World::actMonsters(const rules::Movement& movement, float seconds) {
         const float speed = static_cast<float>(kind->speed) * (slow ? 0.5f : 1.0f);
         const bool ready =
             monster.hostility == m_actRules.hostile && readyToStrike(act, distance, m_actRules);
-        monster.hostility = angered(monster.hostility, distance, m_actRules);
+        monster.hostility = angered(monster.hostility, distance, m_actRules, /*inTurns=*/turnBased());
         if (!ready && act.ticks < act.length) {
             continue;
         }
@@ -7348,35 +7348,22 @@ std::vector<std::size_t> World::ableCharacters() const {
     return able;
 }
 
-std::vector<std::size_t> World::queuedMonsters() const {
-    std::vector<std::size_t> queued;
-    if (m_turns) {
-        for (const auto& entry : m_turns->order.entries()) {
-            if (entry.actor.kind == Actor::Kind::Monster) {
-                queued.push_back(entry.actor.index);
-            }
-        }
-    }
-    return queued;
-}
-
 bool World::beginTurns() {
     auto* here = monstersHere();
     if (m_turns || !m_turnRules || !m_turnJoin) {
         return false;
     }
-    std::vector<TurnOrder::Character> characters;
+    std::vector<PartyTurns::Character> characters;
     for (std::size_t i = 0; i < m_party.characters.size(); ++i) {
         if (const auto recovery = m_turnJoin(m_party.characters[i])) {
             characters.push_back({.index = i, .recovery = *recovery});
         }
     }
-    const auto near = monstersNear();
     const auto random = [this](std::size_t count) { return roll(count); };
     if (here != nullptr) {
         m_acts.resize(here->size());
-        // Each stands facing the party or fidgets (read from the exe).
-        for (const auto i : near) {
+        // Each near stands facing the party or fidgets (read from the exe).
+        for (const auto i : monstersNear()) {
             auto& monster = (*here)[i];
             const auto fidget = m_poseLength ? m_poseLength(monster.kind, data::MonsterPose::Fidget) : 0;
             if (standForTurns(m_acts[i], fidget, /*mayFidget=*/true, *m_turnRules, m_actRules, random)) {
@@ -7384,33 +7371,21 @@ bool World::beginTurns() {
             }
         }
     }
-    m_turns = Turns{.order = TurnOrder::begin(characters, near, *m_turnRules, random),
-                    .moving = true,
-                    .decided = false,
-                    .moveLeft = m_turnRules->moveTicks};
+    m_turns = Turns{.party = PartyTurns::begin(characters, *m_turnRules), .monsters = false, .left = 0.0};
     syncTurns();
     sound("turnsBegin");
     return true;
 }
 
 bool World::endTurns() {
-    if (!m_turns || !m_turnRules) {
-        return false;
-    }
-    const auto& entries = m_turns->order.entries();
-    if (!m_turns->order.opening() &&
-        (entries.empty() || entries.front().actor.kind != Actor::Kind::Character)) {
+    if (!m_turns || !m_turnRules || m_turns->monsters) {
         return false;
     }
     // What each waits becomes its recovery (read from the exe, FUN_00405bd0).
-    for (const auto& entry : entries) {
-        const int ticks = m_turns->order.recoveryTicks(entry.actor, *m_turnRules);
-        if (entry.actor.kind == Actor::Kind::Character) {
-            if (entry.actor.index < m_party.characters.size()) {
-                m_party.characters[entry.actor.index].recovery = ticks;
-            }
-        } else if (entry.actor.index < m_acts.size()) {
-            m_acts[entry.actor.index].recovery = ticks;
+    for (const auto& entry : m_turns->party.entries()) {
+        if (entry.character < m_party.characters.size()) {
+            m_party.characters[entry.character].recovery =
+                m_turns->party.recoveryTicks(entry.character, *m_turnRules);
         }
     }
     m_turns.reset();
@@ -7419,17 +7394,19 @@ bool World::endTurns() {
 }
 
 std::optional<std::size_t> World::turnOf() const {
-    if (!m_turns || m_turns->moving) {
+    if (!m_turns || m_turns->monsters) {
         return std::nullopt;
     }
-    return m_turns->order.character();
+    return m_turns->party.character();
 }
 
 void World::tookTurn(int cost) {
     if (!m_turns || !m_turnRules || !turnOf()) {
         return;
     }
-    m_turns->order.acted(cost, *m_turnRules);
+    // The recovery in ticks, the queue's units its recovery as it is.
+    const float units = static_cast<float>(cost) / std::max(m_turnRules->ticksPerUnit, 1.0f);
+    m_turns->party.acted(static_cast<int>(std::lround(units)), *m_turnRules);
     syncTurns();
 }
 
@@ -7438,19 +7415,23 @@ bool World::partyMissilesFlying() const {
                                [](const Missile& missile) { return missile.shot && !missile.burst; });
 }
 
+bool World::missilesFlying() const {
+    return std::ranges::any_of(m_missiles, [](const Missile& missile) { return !missile.burst; });
+}
+
 void World::syncTurns() {
     if (!m_turns || !m_turnRules) {
         return;
     }
-    for (const auto& entry : m_turns->order.entries()) {
-        if (entry.actor.kind == Actor::Kind::Character && entry.actor.index < m_party.characters.size()) {
-            // Ready, its gem green, on its turn and while it has not acted in
-            // the round (the original as seen, the user's word; deviations
+    for (const auto& entry : m_turns->party.entries()) {
+        if (entry.character < m_party.characters.size()) {
+            // Ready, its gem green, while it is to act again in the party's
+            // phase (the original as seen, the user's word; deviations
             // W19); else what it waits.
-            const auto index = entry.actor.index;
-            const bool ready = turnOf() == index || !m_turns->order.actedInRound(index);
+            const auto index = entry.character;
+            const bool ready = !m_turns->monsters && m_turns->party.due(index);
             m_party.characters[index].recovery =
-                ready ? 0 : m_turns->order.recoveryTicks(entry.actor, *m_turnRules);
+                ready ? 0 : m_turns->party.recoveryTicks(index, *m_turnRules);
         }
     }
     if (const auto who = turnOf()) {
@@ -7480,57 +7461,6 @@ bool World::flees(std::size_t index, const data::MonsterKind& kind) const {
            (monster.hostility == m_actRules.hostile && !monster.cornered &&
             fleesWounded(kind, monster.hitPoints, m_actRules) &&
             glm::length(m_body.placement.position - placeOf(monster)) < m_actRules.fleeReach);
-}
-
-void World::moveInTurn(std::size_t index) {
-    if (!m_turnRules) {
-        return;
-    }
-    const auto& turnRules = *m_turnRules;
-    auto& monster = (*monstersHere())[index];
-    auto& act = m_acts[index];
-    const auto* kind = kindOf(monster);
-    const auto random = [this](std::size_t count) { return roll(count); };
-    const auto foe = foeOf(index);
-    // Turned to stone or paralyzed, it does nothing (read from the exe).
-    if (spellOn(index, "stone") || spellOn(index, "paralyze")) {
-        return;
-    }
-    monster.hostility = angered(monster.hostility, foe.distance, m_actRules, /*inTurns=*/true);
-    std::optional<int> way;
-    if (kind == nullptr) {
-        way = standForTurns(act, 0, /*mayFidget=*/false, turnRules, m_actRules, random)
-                  ? std::optional(static_cast<int>(wayTo(placeOf(monster), m_body.placement.position)))
-                  : std::nullopt;
-    } else {
-        const Vec3 at = placeOf(monster);
-        const Vec2 toStart{static_cast<float>(monster.startPosition[0]) - at.x,
-                           static_cast<float>(monster.startPosition[1]) - at.y};
-        way = moveInTurns(act, foe, monster.hostility == m_actRules.hostile, flees(index, *kind),
-                          missileOf(Attack::First, *kind, monster.kind, m_actRules.missiles).has_value(),
-                          (index % 2) != 0, toStart, m_actRules.wanderRadius[moveOf(kind->move)],
-                          static_cast<float>(kind->speed), turnRules, m_actRules, random);
-    }
-    if (way) {
-        monster.yaw = static_cast<std::uint16_t>(*way);
-    }
-    // Round what hides the party, or back to its place, as in real time.
-    if (kind == nullptr || !m_actRules.ways || kind->speed <= 0 || flees(index, *kind)) {
-        return;
-    }
-    const auto speed = static_cast<float>(kind->speed);
-    if (act.state == MonsterState::Pursuing) {
-        stray(index);
-    }
-    const bool held = act.state == MonsterState::Pursuing && heldUp(index, foe.distance, speed);
-    if (act.state == MonsterState::Pursuing && (held || !sees(index) || !wayOpen(index))) {
-        if (const auto to = wayOn(index, m_body.placement.position, /*home=*/false, /*now=*/true)) {
-            walkTo(index, *to, speed, act.length);
-        }
-    } else if (act.state != MonsterState::Pursuing && foe.distance >= m_actRules.attackReach &&
-               astray(index, *kind)) {
-        goHome(index, *kind, speed);
-    }
 }
 
 bool World::wayOpen(std::size_t index) const {
@@ -7580,14 +7510,6 @@ bool World::heldUp(std::size_t index, float distance, float speed) {
     auto& way = m_ways[index];
     const Vec3 at = placeOf(monsters()[index]);
     const float went = glm::length(at - way.tried);
-    if (turnBased()) {
-        constexpr float kLeast = 32.0f;
-        const bool held = way.walked && went < kLeast && distance >= m_actRules.meleeReach;
-        way.walked = true;
-        way.tried = at;
-        return held;
-    }
-    way.walked = false;
     constexpr std::int64_t kWhile = 64;
     constexpr float kPart = 0.25f;
     constexpr float kTicksPerSecond = 128.0f;
@@ -7880,83 +7802,120 @@ std::optional<Vec3> World::stepOf(std::size_t index, Vec3 from, Vec2 to, bool up
     return next;
 }
 
-void World::actInTurn(std::size_t index) {
-    if (!m_turns || !m_turnRules) {
-        return;
-    }
+void World::endRound() {
     auto& turns = *m_turns;
     const auto& turnRules = *m_turnRules;
-    auto& monster = (*monstersHere())[index];
-    auto& act = m_acts[index];
-    const auto* kind = kindOf(monster);
-    const auto random = [this](std::size_t count) { return roll(count); };
-    const auto foe = foeOf(index);
-    monster.hostility = angered(monster.hostility, foe.distance, m_actRules, /*inTurns=*/true);
-    auto attack = Attack::First;
-    bool ranged = false;
-    std::int32_t strike = 0;
-    if (kind != nullptr) {
-        // Feebleminded, it casts nothing, as in real time (read from the exe).
-        attack = chooseAttack(spellOn(index, "feeblemind") ? 0 : kind->spellPercent,
-                              kind->secondAttackPercent, random);
-        // A spell is cast from afar, even one that flies nothing.
-        ranged = attack == Attack::Spell
-                     ? !kind->spell.empty()
-                     : missileOf(attack, *kind, monster.kind, m_actRules.missiles).has_value();
-        strike = m_poseLength ? m_poseLength(monster.kind, ranged ? data::MonsterPose::RangedAttack
-                                                                  : data::MonsterPose::MeleeAttack)
-                              : 0;
-    }
-    // In fear it strikes no one, as in real time (the spell's description).
-    const bool hostile = kind != nullptr && monster.hostility == m_actRules.hostile && !afraid(index);
-    if (const auto way = actInTurns(act, foe, hostile, attack, ranged, strike, turnRules, m_actRules)) {
-        monster.yaw = static_cast<std::uint16_t>(*way);
-    }
-    turns.order.began(index, act.length);
-}
-
-void World::endRound(std::int32_t ticks) {
-    if (!m_turns || !m_turnRules) {
-        return;
-    }
-    auto& turns = *m_turns;
-    const auto& turnRules = *m_turnRules;
-    auto* here = monstersHere();
-    const auto random = [this](std::size_t count) { return roll(count); };
-    // It waits for the party's missiles, and the monsters' blows and
-    // flinches to play out (read from the exe, FUN_004063d0).
-    if (partyMissilesFlying()) {
-        return;
-    }
-    const auto queued = queuedMonsters();
-    bool waits = false;
-    for (const auto i : queued) {
-        auto& monster = (*here)[i];
-        const auto fidget = m_poseLength ? m_poseLength(monster.kind, data::MonsterPose::Fidget) : 0;
-        const auto wait = finishForRound(m_acts[i], ticks, fidget, turnRules, m_actRules, random);
-        waits = waits || wait.waits;
-        if (wait.faces) {
-            monster.yaw = wayTo(placeOf(monster), m_body.placement.position);
-        }
-    }
-    if (waits) {
-        return;
-    }
-    for (const auto i : queued) {
-        auto& monster = (*here)[i];
-        const auto fidget = m_poseLength ? m_poseLength(monster.kind, data::MonsterPose::Fidget) : 0;
-        if (standForTurns(m_acts[i], fidget, /*mayFidget=*/true, turnRules, m_actRules, random)) {
-            monster.yaw = wayTo(placeOf(monster), m_body.placement.position);
-        }
-    }
-    turns.moving = true;
-    turns.decided = false;
-    turns.moveLeft = turnRules.moveTicks;
     const auto before = m_clock.ticks();
     m_clock.setTicks(before + static_cast<std::uint64_t>(turnRules.roundClock));
     countMissedRest(before);
     freshenDay(before);
     runTimers();
+    turns.monsters = false;
+    turns.party.beginRound(ableCharacters(), turnRules);
+}
+
+void World::waitForParty(const rules::Movement& movement, float seconds) {
+    auto* here = monstersHere();
+    const auto ticks = monsterTicksOf(seconds);
+    if (here != nullptr && m_poseLength) {
+        const auto& turnRules = *m_turnRules;
+        const auto random = [this](std::size_t count) { return roll(count); };
+        std::vector<bool> isNear(here->size());
+        for (const auto i : monstersNear()) {
+            isNear[i] = true;
+        }
+        auto away = m_actRules;
+        away.stand = turnRules.moveStep;
+        for (std::size_t i = 0; i < here->size(); ++i) {
+            if (monsterGone(i)) {
+                continue;
+            }
+            auto& monster = (*here)[i];
+            auto& act = m_acts[i];
+            if (!isNear[i]) {
+                const auto length = [this, kind = monster.kind](data::MonsterPose pose) {
+                    return m_poseLength(kind, pose);
+                };
+                if (actAway(act, ticks, away, length, random)) {
+                    monster.yaw = wayTo(placeOf(monster), m_body.placement.position);
+                }
+                continue;
+            }
+            const auto state = act.state;
+            const auto fidget = m_poseLength(monster.kind, data::MonsterPose::Fidget);
+            const auto end = endInTurns(act, ticks, fidget, turnRules, m_actRules, random);
+            if (end.launched) {
+                launch(i, state, movement);
+            }
+            if (end.struck) {
+                strikeParty(i, movement);
+            }
+            if (end.faces) {
+                monster.yaw = wayTo(placeOf(monster), m_body.placement.position);
+            }
+        }
+    }
+    // One pushed goes at once, not in the monsters' phase.
+    if (std::ranges::any_of(m_monsterPushes, [](Vec3 push) { return push != Vec3(0.0f); })) {
+        moveMonsters(movement, seconds, 0.0f);
+    }
+}
+
+bool World::closeMonsters(const rules::Movement& movement, float seconds) {
+    auto& turns = *m_turns;
+    auto* here = monstersHere();
+    const auto ticks = monsterTicksOf(seconds);
+    turns.left -= static_cast<double>(ticks);
+    bool playing = false;
+    if (here != nullptr && m_poseLength) {
+        const auto& turnRules = *m_turnRules;
+        const auto random = [this](std::size_t count) { return roll(count); };
+        for (std::size_t i = 0; i < here->size(); ++i) {
+            if (monsterGone(i)) {
+                continue;
+            }
+            auto& monster = (*here)[i];
+            auto& act = m_acts[i];
+            const auto state = act.state;
+            const auto fidget = m_poseLength(monster.kind, data::MonsterPose::Fidget);
+            switch (state) {
+            case MonsterState::MeleeAttack:
+            case MonsterState::RangedAttack:
+            case MonsterState::SecondShot:
+            case MonsterState::Casting:
+            case MonsterState::Stunned:
+            case MonsterState::Dying:
+            case MonsterState::Summoned: {
+                const auto end = endInTurns(act, ticks, fidget, turnRules, m_actRules, random);
+                if (end.launched) {
+                    launch(i, state, movement);
+                }
+                if (end.struck) {
+                    strikeParty(i, movement);
+                }
+                if (end.faces) {
+                    monster.yaw = wayTo(placeOf(monster), m_body.placement.position);
+                }
+                playing = playing || !end.over;
+                break;
+            }
+            case MonsterState::Tethered:
+            case MonsterState::Pursuing:
+            case MonsterState::Fleeing:
+            case MonsterState::Interacting:
+                if (standForTurns(act, fidget, /*mayFidget=*/false, turnRules, m_actRules, random)) {
+                    monster.yaw = wayTo(placeOf(monster), m_body.placement.position);
+                }
+                break;
+            default:
+                break;
+            }
+        }
+    }
+    if (std::ranges::any_of(m_monsterPushes, [](Vec3 push) { return push != Vec3(0.0f); })) {
+        moveMonsters(movement, seconds, 0.0f);
+    }
+    return playing;
 }
 
 void World::stepTurns(const rules::Movement& movement, float seconds) {
@@ -7966,131 +7925,50 @@ void World::stepTurns(const rules::Movement& movement, float seconds) {
     auto& turns = *m_turns;
     const auto& turnRules = *m_turnRules;
     auto* here = monstersHere();
-    const auto ticks = monsterTicksOf(seconds);
     if (here != nullptr) {
         m_acts.resize(here->size());
     }
-    const auto random = [this](std::size_t count) { return roll(count); };
-    auto& order = turns.order;
-    // Out of the queue: who can act no more, and the fallen (read from the
-    // exe, FUN_00404bb0).
-    order.drop([this, here](const Actor& actor) {
-        if (actor.kind == Actor::Kind::Character) {
-            return actor.index >= m_party.characters.size() || !m_turnJoin ||
-                   !m_turnJoin(m_party.characters[actor.index]);
-        }
-        if (here == nullptr || actor.index >= here->size() || monsterGone(actor.index)) {
-            return true;
-        }
-        const auto state = m_acts[actor.index].state;
-        return state == MonsterState::Dying || state == MonsterState::Dead;
+    // Out of the queue: who can act no more (read from the exe,
+    // FUN_00404bb0).
+    turns.party.drop([this](std::size_t character) {
+        return character >= m_party.characters.size() || !m_turnJoin ||
+               !m_turnJoin(m_party.characters[character]);
     });
-    const auto queued = queuedMonsters();
-    // The others stand and fidget, the dying fall (read from the exe).
-    if (here != nullptr && m_poseLength) {
-        auto away = m_actRules;
-        away.stand = turnRules.moveStep;
-        for (std::size_t i = 0; i < here->size(); ++i) {
-            if (monsterGone(i) || std::ranges::find(queued, i) != queued.end()) {
-                continue;
-            }
-            auto& monster = (*here)[i];
-            const auto length = [this, kind = monster.kind](data::MonsterPose pose) {
-                return m_poseLength(kind, pose);
-            };
-            if (actAway(m_acts[i], ticks, away, length, random)) {
-                monster.yaw = wayTo(placeOf(monster), m_body.placement.position);
-            }
-        }
-    }
-    // One pushed goes at once, not when the monsters next move.
-    if (!turns.moving && std::ranges::any_of(m_monsterPushes, [](Vec3 push) { return push != Vec3(0.0f); })) {
-        moveMonsters(movement, seconds, 0.0f);
-    }
-    if (turns.moving) {
-        // The monsters move between rounds (FUN_00405d60, FUN_00407460,
-        // FUN_00407220), then stand facing the party, and a round begins.
-        if (!turns.decided) {
-            for (const auto i : queued) {
-                moveInTurn(i);
-            }
-            turns.decided = true;
-        } else if (turns.moveLeft < 1) {
-            for (const auto i : queued) {
-                if (standForTurns(m_acts[i], 0, /*mayFidget=*/false, turnRules, m_actRules, random)) {
-                    (*here)[i].yaw = wayTo(placeOf((*here)[i]), m_body.placement.position);
-                }
-            }
-            turns.moving = false;
-            order.beginRound(ableCharacters(), monstersNear(), turnRules);
-            syncTurns();
-            return;
-        } else {
-            for (const auto i : queued) {
-                auto& act = m_acts[i];
-                if (const auto way = stopAtParty(act, foeOf(i), turnRules, m_actRules)) {
-                    (*here)[i].yaw = static_cast<std::uint16_t>(*way);
-                    continue;
-                }
-                act.ticks += ticks;
-                if (act.ticks > act.length) {
-                    moveInTurn(i);
+    if (!turns.monsters) {
+        waitForParty(movement, seconds);
+        // The party's phase over and its missiles struck (deviations W18),
+        // the monsters' begins: those standing for the party go on at once.
+        if (turns.party.over() && !missilesFlying()) {
+            turns.monsters = true;
+            turns.left += static_cast<double>(turnRules.round) * static_cast<double>(turnRules.ticksPerUnit);
+            for (auto& act : m_acts) {
+                if (act.state == MonsterState::Standing || act.state == MonsterState::Fidgeting) {
+                    act.length = act.ticks;
                 }
             }
         }
-        turns.moveLeft -= ticks;
-        moveMonsters(movement, seconds, turnRules.movePace);
         syncTurns();
         return;
     }
-    if (order.roundOver()) {
-        endRound(ticks);
+    if (turns.left > 0.0) {
+        // The monsters live their phase in real time.
+        const auto before = m_monsterTicks;
+        actMonsters(movement, seconds);
+        auto spent = m_monsterTicks - before;
+        if (here == nullptr || !m_poseLength) {
+            spent = monsterTicksOf(seconds);
+        }
+        turns.left -= static_cast<double>(spent);
         syncTurns();
         return;
     }
-    // The monsters due act, once a round; their actions play out; those
-    // standing again wait their recovery (FUN_004069d0, FUN_00406ef0,
-    // FUN_00406a80, FUN_00406940). None begins while the party's missiles
-    // fly: the characters shoot one after another, their arrows in the air
-    // together, and the monsters go once they have struck (seen in the
-    // original, the user's word).
-    if (partyMissilesFlying() && !order.character()) {
+    // Its time spent, what they began plays out (taken off the next phase),
+    // and their missiles strike; then the round is over.
+    if (closeMonsters(movement, seconds) || missilesFlying()) {
         syncTurns();
         return;
     }
-    order.advance();
-    for (const auto i : order.monstersDue()) {
-        actInTurn(i);
-    }
-    for (const auto i : queued) {
-        auto& monster = (*here)[i];
-        auto& act = m_acts[i];
-        const auto state = act.state;
-        const auto fidget = m_poseLength ? m_poseLength(monster.kind, data::MonsterPose::Fidget) : 0;
-        const auto end = endInTurns(act, ticks, fidget, turnRules, m_actRules, random);
-        if (end.launched) {
-            launch(i, state, movement);
-        }
-        if (end.struck) {
-            strikeParty(i, movement);
-        }
-        if (end.faces) {
-            monster.yaw = wayTo(placeOf(monster), m_body.placement.position);
-        }
-    }
-    for (const auto& entry : std::vector(order.entries())) {
-        if (entry.actor.kind != Actor::Kind::Monster || entry.waits != 0) {
-            continue;
-        }
-        const auto i = entry.actor.index;
-        const auto state = m_acts[i].state;
-        const auto* kind = kindOf((*here)[i]);
-        if (kind != nullptr && (state == MonsterState::Standing || state == MonsterState::Fidgeting ||
-                                state == MonsterState::Fleeing)) {
-            // At least a unit: a monster of no recovery would stop the time.
-            order.recovers(i, std::max(1, kind->recovery));
-        }
-    }
+    endRound();
     syncTurns();
 }
 

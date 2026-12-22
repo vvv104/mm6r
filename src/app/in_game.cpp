@@ -1127,15 +1127,13 @@ void InGame::drawParty(IVec2 viewport) {
             {"hud.outside", "1"},
             {"hud.menu", "1"}});
     // The sign of the turn-based mode over the view (read from the exe,
-    // FUN_00435ed0): the hand while the first in the queue is a character,
-    // else the hourglass, each a group of dsft.bin turning in real time,
+    // FUN_00435ed0): the hand in the party's phase, the hourglass in the
+    // monsters', each a group of dsft.bin turning in real time,
     // its pictures those of icons.lod, its middle (a centred sprite's) at
     // 444, 326 of the original's screen. Not while a window or a dialog
     // stands time still, a spell's pick aside (the user's rule).
-    if (const auto* order = m_world.turnOrder(); order != nullptr && (!m_world.paused() || m_pick)) {
-        const bool party =
-            order->opening() || (!order->entries().empty() &&
-                                 order->entries().front().actor.kind == game::Actor::Kind::Character);
+    if (m_world.turnBased() && (!m_world.paused() || m_pick)) {
+        const bool party = !m_world.monstersActing();
         const auto& frames = m_catalog->frames();
         const auto found = frames.findGroup(party ? "newhand1" : "newglas1");
         const auto group = found ? frames.group(*found) : std::span<const data::SpriteFrame>{};
