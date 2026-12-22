@@ -1365,6 +1365,11 @@ private:
     // least deep first (World::monstersSeen).
     [[nodiscard]] std::vector<std::size_t> seenMonsters(float reach, bool hostileOnly = false,
                                                         bool firstOnly = false, bool dead = false) const;
+    // What the party sees for its aim and its spells: the camera's view as
+    // wide as `combat.sightAspect`, or the screen where it is narrower, the
+    // monsters where they are drawn (`monsters`, of drawn()).
+    [[nodiscard]] game::World::TriggerView
+    sightView(const std::map<std::size_t, game::World::Extent>& monsters) const;
     // A click on the page of spells (read from the exe): a spell known is
     // selected, the one selected cast (the book closed); the button of the
     // quick spell makes the one selected the quick spell, that of the attack

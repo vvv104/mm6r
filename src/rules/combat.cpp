@@ -102,16 +102,17 @@ Result<CombatRules> parseCombat(std::string_view json, std::string_view source,
         !text("moreArrowsSkill", out.moreArrowsSkill) || !text("moreArrowsMastery", moreArrowsMastery) ||
         !number("moreArrows", out.moreArrows) || !number("aimReach", out.aimReach) ||
         !number("aimCone", out.aimCone) || !number("aimHold", out.aimHold) ||
-        !number("aimMargin", out.aimMargin) || !number("alarmNear", out.alarmNear) ||
-        !number("alarmClose", out.alarmClose) || !flag("alarmAtReach", out.alarmAtReach) ||
-        !text("nextTieBonus", nextTie)) {
+        !number("aimMargin", out.aimMargin) || !number("sightAspect", out.sightAspect) ||
+        !number("alarmNear", out.alarmNear) || !number("alarmClose", out.alarmClose) ||
+        !flag("alarmAtReach", out.alarmAtReach) || !text("nextTieBonus", nextTie)) {
         return makeError(
             "meleeReach, hitBase, hitSpread, attackTimes, resistBase, immune, halvings, recovery, "
             "unarmed, armorEase (3), quickerSkills, leastRecovery, recoveryScale, missCondition, "
             "missPercent, weakCondition, tripleSkill, tripleMastery, tripleTimes, "
             "sharerBlockers, learningSkill, learningBase, searchReach, treasureKinds, bodyStays, arrow, "
             "arrowHeight, aimHeight, arrowRise, moreArrowsSkill, moreArrowsMastery, moreArrows, aimReach, "
-            "aimCone, aimHold, aimMargin, alarmNear, alarmClose, alarmAtReach and nextTieBonus are required",
+            "aimCone, aimHold, aimMargin, sightAspect, alarmNear, alarmClose, alarmAtReach and nextTieBonus "
+            "are required",
             where);
     }
     out.aimCone = glm::radians(out.aimCone);

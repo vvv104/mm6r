@@ -6065,6 +6065,7 @@ TEST_CASE("World lets the trigger held search the dead one after another, a body
 TEST_CASE("World finds the nearest monster standing in the view for the attack key, as the exe") {
     const auto& rules = mm6Ruleset();
     CHECK(rules.combat.aimReach == doctest::Approx(5120.0f));
+    CHECK(rules.combat.sightAspect == doctest::Approx(1.6f));
     CHECK(rules.combat.nextTieBonus == mm6r::rules::Statistic::Accuracy);
     // A peaceful one at 300 and another at 1000, east of the party.
     WanderingWorld w(
@@ -6083,6 +6084,26 @@ TEST_CASE("World finds the nearest monster standing in the view for the attack k
     // The near one dead: the far one, its body hiding nothing.
     killMonster(w);
     CHECK(w.world.nearestFoe(east, rules.combat.aimReach) == std::optional<std::size_t>(1));
+}
+
+TEST_CASE("World: what the party sees for its aim is as wide as the rules say, not as the screen") {
+    const auto& rules = mm6Ruleset();
+    // One 1000 ahead and 1000 to the side, 45 degrees off the middle: on a
+    // 21:9 screen (1.2 to each side at a vertical tangent of 0.5), not in
+    // the rules' 16:10 (0.8).
+    WanderingWorld w({1000, 1000, 0}, 0);
+    w.world.placeParty({.position = {0.0f, 0.0f, 0.0f}});
+    constexpr float kUp = 0.5f;
+    World::TriggerView view{.eye = {0.0f, 0.0f, 100.0f},
+                            .forward = {1.0f, 0.0f, 0.0f},
+                            .right = {0.0f, -1.0f, 0.0f},
+                            .above = {0.0f, 0.0f, 1.0f},
+                            .across = kUp * 2.4f,
+                            .up = kUp,
+                            .down = kUp};
+    CHECK(w.world.nearestFoe(view, rules.combat.aimReach) == std::optional<std::size_t>(0));
+    view.across = kUp * rules.combat.sightAspect;
+    CHECK_FALSE(w.world.nearestFoe(view, rules.combat.aimReach).has_value());
 }
 
 TEST_CASE("World lets monsters walk through the dead, as the exe") {
