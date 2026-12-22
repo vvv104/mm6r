@@ -256,10 +256,10 @@ TEST_CASE("Controls: the attack key held goes on at an even pace, the first wait
     CHECK(controls.takeAttack(kFrame));
     controls.handle(key(Key::W, true)); // walking on: the system's repeats of F stop, the attack does not
     int attacks = 0;
-    for (int frame = 0; frame < 70; ++frame) {
+    for (int frame = 0; frame < 75; ++frame) {
         attacks += controls.takeAttack(kFrame) ? 1 : 0;
     }
-    CHECK(attacks == 5); // 70 frames held, over a second: every kEvenRepeat
+    CHECK(attacks == 11); // 75 frames held, some 1.17 s: every kEvenRepeat
     // The system's repeats of the key are no presses of their own.
     Event repeat = key(Key::F, true);
     repeat.repeat = true;
