@@ -6322,65 +6322,61 @@ bool stepUntil(WanderingWorld& w, const std::function<bool()>& done,
     return done();
 }
 
-// As stepUntil, each character taking its turn as it comes, at 100.
+// A turn of 100 units of the queue, as the recovery in ticks it is.
+constexpr int kTurn = 213;
+
+// As stepUntil, each character taking its turn as it comes, at kTurn.
 bool stepTakingTurns(WanderingWorld& w, const std::function<bool()>& done) {
     return stepUntil(w, [&] {
         if (w.world.turnOf()) {
-            w.world.tookTurn(100);
+            w.world.tookTurn(kTurn);
         }
         return done();
     });
 }
 
-// The entry of the monster in the queue of `w`.
-const mm6r::game::TurnOrder::Entry& monsterEntry(const WanderingWorld& w) {
-    const auto& entries = w.world.turnOrder()->entries();
-    const auto found = std::ranges::find_if(
-        entries, [](const auto& e) { return e.actor.kind == mm6r::game::Actor::Kind::Monster; });
-    REQUIRE(found != entries.end());
-    return *found;
+// The turns of a round's party phase, each at `cost(character)` ticks, then
+// on to the next round's.
+std::vector<std::size_t> takeRound(WanderingWorld& w, const std::function<int(std::size_t)>& cost) {
+    std::vector<std::size_t> taken;
+    while (const auto who = w.world.turnOf()) {
+        taken.push_back(*who);
+        w.world.tookTurn(cost(*who));
+    }
+    REQUIRE(stepUntil(w, [&] { return w.world.turnOf().has_value(); }));
+    return taken;
 }
 
 } // namespace
 
-TEST_CASE(
-    "World's turn-based mode: the clock stands, the party does not walk, monsters move first, as the exe") {
+TEST_CASE("World's turn-based mode: the party's phase first, the clock standing, the party not walking") {
     WanderingWorld w({3000, 0, 0}, 4);
     turnsOn(w);
     CHECK(w.world.turnBased());
     CHECK_FALSE(w.world.beginTurns());
-    CHECK(w.world.monstersMoving());
-    CHECK_FALSE(w.world.turnOf());
-    CHECK(w.world.noneSelected());
-    REQUIRE(w.world.turnOrder() != nullptr);
-    CHECK(w.world.turnOrder()->entries().size() == 5);
-    // The monsters move: the hostile one comes at the party, in steps.
+    CHECK_FALSE(w.world.monstersActing());
+    REQUIRE(w.world.partyTurns() != nullptr);
+    CHECK(w.world.partyTurns()->entries().size() == 4);
+    // The quickest first, selected; all ready, each to act in the first
+    // round (deviations W19).
+    const auto who = w.world.turnOf();
+    REQUIRE(who);
+    CHECK(w.world.selected() == *who);
+    for (const auto& character : w.world.roster().characters) {
+        CHECK(character.recovery == 0);
+    }
+    // The party does not walk, the clock stands, the monster waits.
     const auto clock = w.world.clock().ticks();
     const Vec3 party = w.world.party().position;
     const Vec3 start = placeOf(w.world.monsters()[0]);
-    REQUIRE(w.world.step({.forward = 1.0f, .strafe = 1.0f, .jump = true}, kMovement, 1.0f / 128.0f).ok());
-    CHECK(w.world.monsterActs()[0].state == mm6r::game::MonsterState::Pursuing);
-    CHECK(w.world.monsterActs()[0].length == 32);
-    for (int i = 0; i < 32; ++i) {
-        REQUIRE(w.world.step({.forward = 1.0f, .strafe = 1.0f}, kMovement, 1.0f / 128.0f).ok());
+    for (int i = 0; i < 128; ++i) {
+        REQUIRE(w.world.step({.forward = 1.0f, .strafe = 1.0f, .jump = true}, kMovement, 1.0f / 128.0f).ok());
     }
     CHECK(w.world.party().position.x == doctest::Approx(party.x));
     CHECK(w.world.party().position.y == doctest::Approx(party.y));
     CHECK(w.world.clock().ticks() == clock);
-    // Twice its pace pursuing, five thirds of that between rounds: 666 a second.
-    const float went = glm::length(placeOf(w.world.monsters()[0]) - start);
-    CHECK(went > 140.0f);
-    CHECK(went < 175.0f);
-    // Half a second on, the monsters stand facing the party, and a round begins.
-    REQUIRE(stepUntil(w, [&] { return !w.world.monstersMoving(); }));
-    CHECK(w.world.monsterActs()[0].state == mm6r::game::MonsterState::Standing);
-    CHECK(w.world.turnOrder()->rounds() == 1);
-    // The characters' turns come: the one whose turn it is is selected, ready.
-    REQUIRE(stepUntil(w, [&] { return w.world.turnOf().has_value(); }));
-    const auto who = *w.world.turnOf();
-    CHECK(w.world.selected() == who);
-    CHECK_FALSE(w.world.noneSelected());
-    CHECK(w.world.roster().characters[who].recovery == 0);
+    CHECK(glm::length(placeOf(w.world.monsters()[0]) - start) < 1.0f);
+    CHECK(w.world.turnOf() == who);
     // Leaving, what each waits becomes its recovery.
     CHECK(w.world.endTurns());
     CHECK_FALSE(w.world.turnBased());
@@ -6390,54 +6386,87 @@ TEST_CASE(
 TEST_CASE("World's turn-based mode: the turns taken, a round is over, the clock moves on by 426 ticks") {
     WanderingWorld w({8000, 0, 0}, 0);
     turnsOn(w);
-    // Far off and peaceful, the monster is not in the queue.
-    CHECK(w.world.turnOrder()->entries().size() == 4);
     const auto clock = w.world.clock().ticks();
-    REQUIRE(stepUntil(w, [&] { return w.world.turnOf().has_value(); }));
-    // The round opens: none has acted in it, all are ready, their gems green.
-    for (const auto& character : w.world.roster().characters) {
-        CHECK(character.recovery == 0);
-    }
     int turns = 0;
-    while (!w.world.monstersMoving()) {
-        if (const auto who = w.world.turnOf()) {
-            w.world.tookTurn(100);
-            // It waits, its gem white, but the last: the round then over,
-            // all are ready for the next one's opening.
-            if (turns < 3) {
-                CHECK(w.world.roster().characters[*who].recovery > 0);
-            }
-            ++turns;
-        }
-        REQUIRE(w.world.step({}, kMovement, 1.0f / 128.0f).ok());
+    while (const auto who = w.world.turnOf()) {
+        w.world.tookTurn(kTurn);
+        // It waits, its gem white.
+        CHECK(w.world.roster().characters[*who].recovery > 0);
+        ++turns;
     }
-    // Each in the round's opening, a turn 100: one each in the round.
+    // Each at 2 to 5, a turn of 100: one each in the round.
     CHECK(turns == 4);
+    REQUIRE(w.world.step({}, kMovement, 1.0f / 128.0f).ok());
+    CHECK(w.world.monstersActing());
+    CHECK_FALSE(w.world.endTurns());
+    REQUIRE(stepUntil(w, [&] { return w.world.turnOf().has_value(); }));
     CHECK(w.world.clock().ticks() == clock + 426);
+    CHECK(w.world.partyTurns()->rounds() == 2);
 }
 
-TEST_CASE("World's turn-based mode: a hostile monster at hand strikes once in its turn, then waits its Rec") {
+TEST_CASE("World's turn-based mode: each acts as often as its recovery lets it, a long one passes a round") {
+    WanderingWorld w({8000, 0, 0}, 0);
+    turnsOn(w);
+    // The first quick, at 50 units; the others a spell of 220.
+    const auto first = *w.world.turnOf();
+    const auto cost = [first](std::size_t who) { return who == first ? 107 : 470; };
+    const auto round1 = takeRound(w, cost);
+    CHECK(round1.size() == 5);
+    CHECK(std::ranges::count(round1, first) == 2);
+    // The others' 220 run on past the second round's end.
+    CHECK(takeRound(w, cost) == std::vector<std::size_t>{first, first});
+    CHECK(takeRound(w, cost).size() == 5);
+}
+
+TEST_CASE(
+    "World's turn-based mode: a hostile monster at hand strikes in its phase as often as in real time") {
+    constexpr int kRounds = 3;
     WanderingWorld w({200, 0, 0}, 4);
     w.world.setMonsterBlows(mm6Ruleset().monsterBlows);
     turnsOn(w);
-    const auto state = [&w] { return w.world.monsterActs()[0].state; };
-    REQUIRE(stepTakingTurns(w, [&] { return state() == mm6r::game::MonsterState::MeleeAttack; }));
-    CHECK(monsterEntry(w).acting == 64); // the length of its blow
-    CHECK(monsterEntry(w).waits == 0);
-    // The blow over, it stands and waits its Rec (MONSTERS.TXT).
-    REQUIRE(stepUntil(w, [&] { return state() != mm6r::game::MonsterState::MeleeAttack; }));
-    CHECK(state() == mm6r::game::MonsterState::Standing);
-    CHECK(monsterEntry(w).waits == 100);
-    // Its blow falls on the party as it ends.
-    const auto blows = w.world.takeMonsterBlows();
-    REQUIRE(blows.size() == 1);
-    CHECK(blows[0].monster == 0);
-    CHECK_FALSE(blows[0].object.has_value());
-    // A peaceful one does not strike: it stands its turn.
-    WanderingWorld calm({200, 0, 0}, 0);
-    turnsOn(calm);
-    CHECK_FALSE(stepTakingTurns(
-        calm, [&] { return calm.world.monsterActs()[0].state == mm6r::game::MonsterState::MeleeAttack; }));
+    std::size_t blows = 0;
+    bool acting = false;
+    REQUIRE(stepTakingTurns(w, [&] {
+        const auto struck = w.world.takeMonsterBlows();
+        // None in the party's phase (a step begun in it and still in it).
+        if (!acting && !w.world.monstersActing()) {
+            CHECK(struck.empty());
+        }
+        acting = w.world.monstersActing();
+        blows += struck.size();
+        return w.world.partyTurns()->rounds() > kRounds;
+    }));
+    // In real time, as long as its phases.
+    WanderingWorld live({200, 0, 0}, 4);
+    live.world.setMonsterBlows(mm6Ruleset().monsterBlows);
+    std::size_t liveBlows = 0;
+    for (int i = 0; i < kRounds * kTurn; ++i) {
+        REQUIRE(live.world.step({}, kMovement, 1.0f / 128.0f).ok());
+        liveBlows += live.world.takeMonsterBlows().size();
+    }
+    CHECK_GE(blows, kRounds); // Rec 100: a blow a round
+    CHECK_GE(blows + 1, liveBlows);
+    CHECK_LE(blows, liveBlows + 1);
+}
+
+TEST_CASE("World's turn-based mode: a monster far off comes in its phase as far as in real time") {
+    WanderingWorld w({3000, 0, 0}, 4);
+    turnsOn(w);
+    REQUIRE(stepTakingTurns(w, [&] { return w.world.monstersActing(); }));
+    const Vec3 start = placeOf(w.world.monsters()[0]);
+    REQUIRE(stepUntil(w, [&] { return !w.world.monstersActing(); }));
+    const float went = glm::length(placeOf(w.world.monsters()[0]) - start);
+    // In real time, once it goes at the party.
+    WanderingWorld live({3000, 0, 0}, 4);
+    REQUIRE(live.untilWalking());
+    const Vec3 from = placeOf(live.world.monsters()[0]);
+    for (int i = 0; i < kTurn; ++i) {
+        REQUIRE(live.world.step({}, kMovement, 1.0f / 128.0f).ok());
+    }
+    const float liveWent = glm::length(placeOf(live.world.monsters()[0]) - from);
+    CHECK(liveWent > 300.0f);
+    CHECK(went > liveWent * 0.8f);
+    CHECK(went < liveWent * 1.2f);
 }
 
 TEST_CASE(
@@ -6457,7 +6486,7 @@ TEST_CASE(
             w.world.shoot(
                 std::nullopt, Vec3(0.0f, 1.0f, 0.0f), 1, 1000,
                 [](const mm6r::rules::Random&, int) { return 1; }, rules.combat, rules.characters, kMovement);
-            w.world.tookTurn(100);
+            w.world.tookTurn(kTurn);
             ++shots;
         }
         if (state() == mm6r::game::MonsterState::MeleeAttack) {
@@ -6470,7 +6499,7 @@ TEST_CASE(
     CHECK(whileFlying >= 1);
 }
 
-TEST_CASE("World's turn-based mode: a monster that shoots shoots in its turn from afar") {
+TEST_CASE("World's turn-based mode: a monster that shoots shoots in its phase from afar") {
     WanderingWorld w({3000, 0, 0}, 4, {}, {}, 1, "Fire");
     turnsOn(w);
     REQUIRE(stepTakingTurns(w, [&] {
