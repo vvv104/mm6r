@@ -260,6 +260,31 @@ TEST_CASE(
     CHECK_FALSE(controls.takeCastCombat(Controls::kHoldRepeat));
 }
 
+TEST_CASE("Controls: in turns the attack key held goes on at an even pace, the first wait as the rest") {
+    constexpr float kFrame = 1.0f / 64.0f;
+    constexpr bool kEvenly = true;
+    Controls controls;
+    controls.handle(key(Key::F, true));
+    CHECK(controls.takeAttack(kFrame, kEvenly));
+    int attacks = 0;
+    for (int frame = 0; frame < 70; ++frame) {
+        attacks += controls.takeAttack(kFrame, kEvenly) ? 1 : 0;
+    }
+    CHECK(attacks == 5); // 70 frames held, over a second: every kEvenRepeat
+    // The system's repeats of the key are no presses of their own.
+    Event repeat = key(Key::F, true);
+    repeat.repeat = true;
+    controls.handle(repeat);
+    CHECK_FALSE(controls.takeAttack(kFrame, kEvenly));
+    // Let go, it stops; a press anew is one and waits anew.
+    controls.handle(key(Key::F, false));
+    CHECK_FALSE(controls.takeAttack(Controls::kEvenRepeat, kEvenly));
+    controls.handle(key(Key::F, true));
+    CHECK(controls.takeAttack(kFrame, kEvenly));
+    CHECK_FALSE(controls.takeAttack(Controls::kEvenRepeat - kFrame, kEvenly));
+    CHECK(controls.takeAttack(2.0f * kFrame, kEvenly));
+}
+
 TEST_CASE("Controls: a held command lasts while any of its keys is down") {
     Controls controls;
     controls.handle(key(Key::W, true));

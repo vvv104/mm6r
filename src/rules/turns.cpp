@@ -45,7 +45,8 @@ Result<TurnRules> parseTurnRules(std::string_view json, std::string_view source)
         out.characterStarts.push_back(number.get<int>());
     }
     for (const auto& [name, field] :
-         {std::tuple{"ticksPerUnit", &out.ticksPerUnit}, std::tuple{"roundClock", &out.roundClock}}) {
+         {std::tuple{"ticksPerUnit", &out.ticksPerUnit}, std::tuple{"roundClock", &out.roundClock},
+          std::tuple{"monsterPace", &out.monsterPace}}) {
         const auto value = entry->find(name);
         if (value == entry->end() || !value->is_number() || value->get<float>() <= 0.0f) {
             return makeError("a number above 0 is required", std::format("{}.{}", where, name));

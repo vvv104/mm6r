@@ -283,7 +283,7 @@ int flee(MonsterAct& act, const Foe& foe, float speed, const rules::MonsterActRu
 }
 
 std::optional<int> fight(MonsterAct& act, const Foe& foe, Attack attack, const Fighter& fighter,
-                         const rules::MonsterActRules& rules, const rules::Random& random) {
+                         const rules::MonsterActRules& rules, const rules::Random& random, bool inTurns) {
     const int toward = wayOf(foe.offset);
     const auto begin = [&act](MonsterState state, std::int32_t length) {
         act.state = state;
@@ -330,6 +330,10 @@ std::optional<int> fight(MonsterAct& act, const Foe& foe, Attack attack, const F
                 begin(MonsterState::Pursuing, walkTime(foe.distance, fighter.speed, rules.chaseNear));
                 return toward;
             }
+            if (inTurns) {
+                begin(MonsterState::Pursuing, walkTime(foe.distance, fighter.speed, rules.chaseFar));
+                return toward;
+            }
             // Zigzags at it: the time first, then the side.
             const std::int32_t length = attack == Attack::First
                                             ? walkTime(foe.distance, fighter.speed, rules.chaseFar)
@@ -345,8 +349,9 @@ std::optional<int> fight(MonsterAct& act, const Foe& foe, Attack attack, const F
         return strike(MonsterState::MeleeAttack, leftward);
     }
     if (busy) {
-        return foe.distance < rules.meleeReach ? face(recoveryTicks(act.recovery))
-                                               : circle(fighter.leftward, recoveryTicks(act.recovery));
+        return foe.distance < rules.meleeReach || inTurns
+                   ? face(recoveryTicks(act.recovery))
+                   : circle(fighter.leftward, recoveryTicks(act.recovery));
     }
     return strike(shotOf(attack), false);
 }

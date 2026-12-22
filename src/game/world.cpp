@@ -1959,7 +1959,7 @@ void World::actMonsters(const rules::Movement& movement, float seconds) {
             if (foe.seen && !held && i < m_ways.size()) {
                 m_ways[i].points.clear();
             }
-            if (const auto way = fight(act, foe, attack, fighter, m_actRules, random)) {
+            if (const auto way = fight(act, foe, attack, fighter, m_actRules, random, turnBased())) {
                 monster.yaw = static_cast<std::uint16_t>(*way);
             }
             // It sees the party but is held on its way to it: round that.
@@ -7312,9 +7312,12 @@ Result<StepResult> World::step(const MotionInput& input, const rules::Movement& 
     if (!m_turns) {
         recover(seconds);
     }
-    flyMissiles(movement, seconds);
+    // The monsters' phase in turns plays faster than real time (TurnRules).
+    const float paced =
+        m_turns && m_turns->monsters && m_turnRules ? seconds * m_turnRules->monsterPace : seconds;
+    flyMissiles(movement, paced);
     if (m_turns) {
-        stepTurns(movement, seconds);
+        stepTurns(movement, paced);
     } else {
         actMonsters(movement, seconds);
     }

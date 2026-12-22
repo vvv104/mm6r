@@ -24,6 +24,9 @@ namespace mm6r::rules {
 // at a time, or fidget; one whose attack or flinch is over stands `rest`
 // ticks and a roll below `restSpread` more, and anything else `idle`.
 // Each round over, the game's clock moves on by `roundClock` of its ticks.
+// The monsters' phase, and the missiles flying in it, play `monsterPace`
+// times as fast as real time: as far and as many blows, sooner (the user's
+// design, as the original's quick moves in turns are seen).
 struct TurnRules {
     int round = 0;
     std::vector<int> characterStarts{};
@@ -35,6 +38,7 @@ struct TurnRules {
     int rest = 0;
     int restSpread = 1;
     float roundClock = 0.0f;
+    float monsterPace = 1.0f;
 };
 
 // The `turns` object of `json`.

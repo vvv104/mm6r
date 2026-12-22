@@ -173,10 +173,14 @@ struct Fighter {
 // the party, as the exe: one attacking hand to hand closes in (straight
 // within rules.closeReach, else zigzagging), then strikes, waiting out its
 // recovery facing the party; one that shoots or casts does so, circling
-// the party while it recovers. Returns the way it turns, of 2048 to a
-// turn; nullopt to keep its way.
+// the party while it recovers. `inTurns`, in the turn-based mode, there is
+// no dodging the party's missiles, which fly while the monsters stand: one
+// hand to hand comes straight on from afar too, one that shoots stands
+// facing the party while it recovers (the user's design). Returns the way
+// it turns, of 2048 to a turn; nullopt to keep its way.
 std::optional<int> fight(MonsterAct& act, const Foe& foe, Attack attack, const Fighter& fighter,
-                         const rules::MonsterActRules& rules, const rules::Random& random);
+                         const rules::MonsterActRules& rules, const rules::Random& random,
+                         bool inTurns = false);
 
 // The time into its pose's animation monster number `index` in `act` is
 // drawn at, in ticks: a walking one's the map's `mapTicks` plus

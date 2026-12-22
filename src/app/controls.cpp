@@ -232,7 +232,7 @@ void Controls::handle(const platform::Event& event) {
         m_tilt = {.steps = 0, .level = true};
     }
     m_tilt.steps += (m_keys.lookUp.pressedBy(event) ? 1 : 0) - (m_keys.lookDown.pressedBy(event) ? 1 : 0);
-    m_attack = m_attack || m_keys.attack.pressedBy(event);
+    m_attack = m_attack || (m_keys.attack.pressedBy(event) && !event.repeat);
     m_castCombat = m_castCombat || m_keys.castCombat.pressedBy(event);
     for (const auto& [binding, downs, held] :
          {std::tuple{&m_keys.attack, &m_attackDown, &m_attackHeld},
@@ -241,6 +241,9 @@ void Controls::handle(const platform::Event& event) {
             downs->resize(binding->inputs.size());
             if (down && !downs->at(*input)) {
                 *held = 0.0f;
+                if (held == &m_attackHeld) {
+                    m_attackWait = 0.0f;
+                }
             }
             downs->at(*input) = down;
         }
@@ -325,8 +328,26 @@ bool pressedOrHeld(bool pressed, const std::vector<bool>& downs, float& held, fl
 
 } // namespace
 
-bool Controls::takeAttack(float seconds) {
-    return pressedOrHeld(std::exchange(m_attack, false), m_attackDown, m_attackHeld, seconds);
+bool Controls::takeAttack(float seconds, bool evenly) {
+    const bool pressed = std::exchange(m_attack, false);
+    if (!evenly) {
+        return pressedOrHeld(pressed, m_attackDown, m_attackHeld, seconds);
+    }
+    if (pressed) {
+        m_attackWait = 0.0f;
+        return true;
+    }
+    if (std::ranges::none_of(m_attackDown, [](bool down) { return down; })) {
+        m_attackWait = 0.0f;
+        return false;
+    }
+    m_attackWait += seconds;
+    if (m_attackWait < kEvenRepeat) {
+        return false;
+    }
+    // One a call: a slow frame does not pile them up.
+    m_attackWait = std::min(m_attackWait - kEvenRepeat, kEvenRepeat);
+    return true;
 }
 
 bool Controls::takeCastCombat(float seconds) {
