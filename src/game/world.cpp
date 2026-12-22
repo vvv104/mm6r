@@ -2710,6 +2710,7 @@ void World::rain(const data::ObjectDesc& object, Vec3 onto, const Shower& shower
         const auto rise = static_cast<float>(roll(shower.riseRoll));
         const Vec3 fall(a, b, rise - shower.rise);
         Missile missile = like;
+        missile.rained = true;
         missile.position = onto + Vec3(0.0f, 0.0f, shower.rise + rise);
         missile.velocity = glm::normalize(fall) * static_cast<float>(object.speed);
         missile.ticks = object.lifetime;
@@ -2910,7 +2911,9 @@ void World::flyMissiles(const rules::Movement& movement, float seconds) {
         // the party (the user's choice; the exe's turn-based mode). A trap's,
         // cast by the map's script, flies its whole life, as the exe's: it is
         // set off far down a corridor to fly the length of it.
-        const bool aimed = it->shot || it->monster;
+        // A shower's, rained from high over its target, is not (the
+        // user's rule: its height alone took it out of reach).
+        const bool aimed = (it->shot || it->monster) && !it->rained;
         if (it->ticks <= 0 || desc == nullptr ||
             (aimed && glm::length(it->position - m_body.placement.position) > m_actRules.missiles.reach)) {
             it = m_missiles.erase(it);

@@ -1077,6 +1077,58 @@ TEST_CASE("game: the quick save writes into the save the game was loaded from or
     std::filesystem::remove_all(saves);
 }
 
+TEST_CASE("game: a shower cast at a monster far off rains on it, its stones high over it not lost for the "
+          "distance" *
+          doctest::skip(!mm6r::test::hasData())) {
+    const auto dir = *mm6r::test::dataPath();
+    const auto rules = mm6r::rules::loadRuleset(std::filesystem::path(MM6R_RULES_DIR), "mm6");
+    REQUIRE(rules.ok());
+    auto catalog = mm6r::assets::AssetCatalog::open(dir);
+    REQUIRE(catalog.ok());
+    catalog.value().setOwnImages(std::filesystem::path(MM6R_UI_DIR) / "images");
+    const auto maps = mm6r::game::LodMapSource::open(dir);
+    REQUIRE(maps.ok());
+    const auto renderer = mm6r::render::Renderer::createWithoutWindow({640, 480});
+    REQUIRE(renderer.ok());
+    const auto& r = rules.value();
+    auto game = InGame::start(catalog.value(), maps.value(), r, r.newGame, InGame::Opening::Create);
+    REQUIRE(game.ok());
+    game.value()->setInvulnerable(true);
+    InGameCheck::play(*game.value());
+    InGameCheck check{.rules = r, .game = std::move(game).value(), .met = {}};
+    auto& world = check.world();
+    check.step();
+    REQUIRE(world.indoor() == nullptr);
+    const auto shower = r.casting.showers.begin();
+    REQUIRE(shower != r.casting.showers.end());
+    const int spell = shower->first;
+    const int many = shower->second.at(2); // at Master
+    // A monster aimed at from as far as the aim reaches, nearly.
+    const float away = r.combat.aimReach - 600.0f;
+    std::optional<std::size_t> far;
+    for (std::size_t i = 0; i < world.monsters().size() && !far; ++i) {
+        if (check.fallen(i) || world.goneMonsters().contains(i)) {
+            continue;
+        }
+        for (int turn = 0; turn < 8 && !far; ++turn) {
+            const float side = static_cast<float>(turn) * std::numbers::pi_v<float> / 4.0f;
+            if (check.aimAt(i, away, side, 0.0f) == i) {
+                far = i;
+            }
+        }
+    }
+    REQUIRE(far);
+    check.ready(spell, mm6r::rules::Mastery::Master);
+    check.who(InGameCheck::kCaster).spellPoints = InGameCheck::kPoints;
+    const auto before = world.missiles().size();
+    REQUIRE(check.castAt(spell, *far));
+    check.step();
+    const auto stones =
+        std::ranges::count_if(world.missiles(), [](const auto& m) { return m.shot != nullptr; });
+    MESSAGE("monster ", *far, " missiles before ", before, " shot now ", stones);
+    CHECK(stones == many);
+}
+
 TEST_CASE("game: the textures by opened doors are the same as the party comes back" *
           doctest::skip(!mm6r::test::hasData())) {
     const auto dir = *mm6r::test::dataPath();
