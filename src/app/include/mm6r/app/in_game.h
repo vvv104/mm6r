@@ -96,10 +96,13 @@ public:
     // the loading screen (ui/loading.json).
     enum class Opening : std::uint8_t { Given, Create, Fresh };
     // The save to go on from, if any, and where on the map the party then
-    // stands (its Party Start without it).
+    // stands (its Party Start without it). `behindLoading`: its map entered
+    // behind the loading screen, its bar going on, as a fresh game's (the
+    // user's design: a save loaded from the Load window); else at once.
     struct Saved {
         const game::SavedGame* game;
         std::optional<game::Placement> at;
+        bool behindLoading = false;
     };
 
     // `seed`: of the chance of the world (World::seed), before its first map
@@ -901,6 +904,8 @@ private:
     // A fresh game's map, loaded once the party is made: a stage of it a
     // frame (entered, then shown) behind the loading screen.
     std::string m_startMap;
+    std::optional<game::Placement> m_startAt; // where on it, a save's; its Party Start without
+    bool m_startFresh = true;                 // a new game's, not a save's
     int m_loadStage = 0;
     std::unique_ptr<render::MapViewLoad> m_viewLoad; // the start map's view being made
     std::uint64_t m_mapWeight = 0;                   // the bytes of its files, read first

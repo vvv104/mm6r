@@ -440,7 +440,9 @@ int run(int argc, char** argv) {
         }
         const auto before = maps.value().saved();
         maps.value().setSaved(save.value().files);
-        InGame::Saved saved{.game = &save.value(), .at = std::nullopt};
+        // One loaded from the Load window behind the loading screen; the
+        // one the program is given at once.
+        InGame::Saved saved{.game = &save.value(), .at = std::nullopt, .behindLoading = !asGiven};
         auto newGame = rules.newGame;
         if (!asGiven || args.map.empty()) {
             newGame.map = save.value().header.map;
