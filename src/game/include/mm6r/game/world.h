@@ -1986,8 +1986,9 @@ private:
     void syncTurns();
     // The characters able to act.
     [[nodiscard]] std::vector<std::size_t> ableCharacters() const;
-    // Whether any missile is in flight, the party's or a monster's.
-    [[nodiscard]] bool missilesFlying() const;
+    // Whether a missile of the party's or a monster's is in flight; a
+    // trap's of the map's script holds no phase of the turns.
+    [[nodiscard]] bool fightMissilesFlying() const;
     std::optional<rules::TurnRules> m_turnRules;
     TurnJoin m_turnJoin;
     struct Turns {

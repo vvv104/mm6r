@@ -11,6 +11,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <format>
 #include <map>
 #include <memory>
 #include <numbers>
@@ -420,6 +421,8 @@ struct InGameCheck {
         return game->m_aimed;
     }
     [[nodiscard]] bool fallen(std::size_t index) const { return game->fallen(index); }
+    // `spell` cast by whoever's turn it is at monster `target`, as the attack key casts.
+    bool castAt(int spell, std::size_t target) { return game->castSpell(spell, target); }
     [[nodiscard]] std::optional<std::size_t> shownAim() const { return game->shownAim(); }
     [[nodiscard]] std::string hint() const { return game->pointedHint(); }
     // What the hint names monster `index` by: one of the street their name
@@ -929,6 +932,76 @@ TEST_CASE("game: the attack key aims at the monster near the pointer, outlined a
     if (!check.shownAim()) {
         CHECK(check.hint() != name);
     }
+}
+
+TEST_CASE("game: in turns the party's missiles at bats hold the monsters no longer than they fly; the slain "
+          "fall at once" *
+          doctest::skip(!mm6r::test::hasData())) {
+    const auto dir = *mm6r::test::dataPath();
+    const auto rules = mm6r::rules::loadRuleset(std::filesystem::path(MM6R_RULES_DIR), "mm6");
+    REQUIRE(rules.ok());
+    auto catalog = mm6r::assets::AssetCatalog::open(dir);
+    REQUIRE(catalog.ok());
+    catalog.value().setOwnImages(std::filesystem::path(MM6R_UI_DIR) / "images");
+    const auto maps = mm6r::game::LodMapSource::open(dir);
+    REQUIRE(maps.ok());
+    const auto renderer = mm6r::render::Renderer::createWithoutWindow({640, 480});
+    REQUIRE(renderer.ok());
+    const auto& r = rules.value();
+    auto game = InGame::start(catalog.value(), maps.value(), r, r.newGame, InGame::Opening::Create);
+    REQUIRE(game.ok());
+    game.value()->setInvulnerable(true);
+    InGameCheck::play(*game.value());
+    InGameCheck check{.rules = r, .game = std::move(game).value(), .met = {}};
+    auto& world = check.world();
+    check.step();
+    REQUIRE(world.travel("d02.blv", 0, std::nullopt).ok());
+    check.arrives();
+    const int spell = *r.casting.missiles.begin();
+    check.ready(spell, mm6r::rules::Mastery::Master);
+    // A bat seen from near.
+    std::optional<std::size_t> bat;
+    for (std::size_t i = 0; i < world.monsters().size() && !bat; ++i) {
+        const auto* kind = world.monsterKind(i);
+        if (kind == nullptr || !kind->flies || check.fallen(i) || world.goneMonsters().contains(i)) {
+            continue;
+        }
+        for (int turn = 0; turn < 8 && !bat; ++turn) {
+            const float side = static_cast<float>(turn) * std::numbers::pi_v<float> / 4.0f;
+            if (check.aimAt(i, 800.0f, side, 0.0f) == i) {
+                bat = i;
+            }
+        }
+    }
+    REQUIRE(bat);
+    REQUIRE(world.beginTurns());
+    // Each casts at it, while it stands.
+    for (int n = 0; n < 8 && world.turnOf(); ++n) {
+        const auto who = *world.turnOf();
+        check.who(who).spellPoints = InGameCheck::kPoints;
+        if (!check.fallen(*bat)) {
+            (void)check.castAt(spell, *bat);
+        } else {
+            world.tookTurn(100);
+        }
+    }
+    const float startZ = static_cast<float>(world.monsters()[*bat].position[2]);
+    float waited = 0.0f;
+    float fellAt = -1.0f;
+    // The map's traps (D02's script sets some off) hold no phase; the slain
+    // falls as soon as it is seen slain, in the party's phase too.
+    while (!world.turnOf() && waited < 30.0f) {
+        check.step();
+        waited += InGameCheck::kStep;
+        if (fellAt < 0.0f && static_cast<float>(world.monsters()[*bat].position[2]) < startZ - 1.0f) {
+            fellAt = waited;
+        }
+    }
+    MESSAGE("bat ", *bat, " waited ", waited, " fell at ", fellAt);
+    REQUIRE(check.fallen(*bat));
+    CHECK(fellAt >= 0.0f);
+    CHECK(fellAt < 1.0f);
+    CHECK(waited < 2.0f);
 }
 
 TEST_CASE("game: the textures by opened doors are the same as the party comes back" *
