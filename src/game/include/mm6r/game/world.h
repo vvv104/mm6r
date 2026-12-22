@@ -770,6 +770,10 @@ public:
         // The monster it last glanced off (rules::MissileRules::deflected),
         // passed through after that so as not to glance off it again.
         std::optional<std::size_t> glancedOff{};
+        // Rained from high over where it falls (a shower): not lost for its
+        // distance from the party, which its height adds to; the ground or
+        // its life ends it.
+        bool rained = false;
     };
     // As drawn: in the turn-based mode the party's shots as they are shown
     // (flyShotsOut).
