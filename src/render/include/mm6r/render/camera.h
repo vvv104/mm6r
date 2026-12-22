@@ -4,6 +4,8 @@
 
 #include <glm/mat4x4.hpp>
 
+#include <optional>
+
 namespace mm6r::render {
 
 // Free camera in map coordinates: right-handed, z up (05-rendering.md).
@@ -26,6 +28,9 @@ public:
     // -1 to 1 across it (x right, y up), the view `aspect` times as wide as
     // high: what the pointer is on. (0, 0) is forward().
     [[nodiscard]] Vec3 through(Vec2 point, float aspect) const;
+    // The other way: where `point` of the world is in the view, as
+    // through's (beyond -1 to 1 off it); none behind the eye.
+    [[nodiscard]] std::optional<Vec2> onView(Vec3 point, float aspect) const;
 
     // Moves along the view direction, to the right, and up the world z axis.
     void move(float forwardAmount, float rightAmount, float upAmount);

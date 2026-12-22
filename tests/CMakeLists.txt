@@ -125,6 +125,7 @@ add_executable(mm6r_tests
     unit/rules/test_casting.cpp
     unit/rules/test_hit_marks.cpp
     unit/rules/test_monster_card.cpp
+    unit/game/test_aim.cpp
     unit/game/test_monster_acts.cpp
     unit/game/test_object_motion.cpp
     unit/app/test_info_popup.cpp

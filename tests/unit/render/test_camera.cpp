@@ -7,6 +7,7 @@
 
 #include <cmath>
 
+using mm6r::Vec2;
 using mm6r::Vec3;
 using mm6r::render::Camera;
 
@@ -52,6 +53,19 @@ TEST_CASE("render: the ray through a point of the view") {
           doctest::Approx(std::cos(camera.fieldOfView / 2.0f)).epsilon(1e-4));
     CHECK(top.z > camera.forward().z);
     CHECK(glm::length(top) == doctest::Approx(1.0f));
+}
+
+TEST_CASE("render: where a point of the world is in the view, the ray through it the other way") {
+    Camera camera;
+    camera.position = {100.0f, -50.0f, 30.0f};
+    camera.turn(0.3f, 0.2f);
+    for (const Vec2 point : {Vec2(0.0f, 0.0f), Vec2(0.5f, -0.25f), Vec2(-1.0f, 1.0f)}) {
+        const auto back = camera.onView(camera.position + (camera.through(point, 1.5f) * 700.0f), 1.5f);
+        REQUIRE(back);
+        CHECK(back->x == doctest::Approx(point.x).epsilon(1e-4));
+        CHECK(back->y == doctest::Approx(point.y).epsilon(1e-4));
+    }
+    CHECK_FALSE(camera.onView(camera.position - (camera.forward() * 10.0f), 1.5f));
 }
 
 TEST_CASE("render: camera moves along its axes and the world z") {

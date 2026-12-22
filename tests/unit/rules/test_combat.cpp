@@ -2,6 +2,7 @@
 #include "mm6r/rules/ruleset.h"
 
 #include <doctest/doctest.h>
+#include <glm/trigonometric.hpp>
 
 #include <cstddef>
 #include <memory>
@@ -46,6 +47,12 @@ TEST_CASE("combat: the exe's reach, hit, resistances, recovery and experience") 
     CHECK(rules.sharerBlockers == std::vector<int>{13, 14, 15, 16});
     CHECK(rules.tripleMastery == Mastery::Master);
     CHECK(rules.learningSkill == "learning");
+}
+
+TEST_CASE("combat: the free look's help in aiming, its cones in radians (the user's design)") {
+    const auto rules = mm6Combat();
+    CHECK(rules.aimCone == doctest::Approx(glm::radians(4.0f)));
+    CHECK(rules.aimHold == doctest::Approx(glm::radians(8.0f)));
 }
 
 TEST_CASE("hits: a blow hits when the roll reaches the armor class and 15") {

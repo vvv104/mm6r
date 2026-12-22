@@ -1,5 +1,6 @@
 #include "mm6r/rules/combat.h"
 
+#include <glm/trigonometric.hpp>
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
@@ -100,6 +101,7 @@ Result<CombatRules> parseCombat(std::string_view json, std::string_view source,
         !number("aimHeight", out.aimHeight) || !number("arrowRise", out.arrowRise) ||
         !text("moreArrowsSkill", out.moreArrowsSkill) || !text("moreArrowsMastery", moreArrowsMastery) ||
         !number("moreArrows", out.moreArrows) || !number("aimReach", out.aimReach) ||
+        !number("aimCone", out.aimCone) || !number("aimHold", out.aimHold) ||
         !number("alarmNear", out.alarmNear) || !number("alarmClose", out.alarmClose) ||
         !flag("alarmAtReach", out.alarmAtReach) || !text("nextTieBonus", nextTie)) {
         return makeError(
@@ -108,9 +110,11 @@ Result<CombatRules> parseCombat(std::string_view json, std::string_view source,
             "missPercent, weakCondition, tripleSkill, tripleMastery, tripleTimes, "
             "sharerBlockers, learningSkill, learningBase, searchReach, treasureKinds, bodyStays, arrow, "
             "arrowHeight, aimHeight, arrowRise, moreArrowsSkill, moreArrowsMastery, moreArrows, aimReach, "
-            "alarmNear, alarmClose, alarmAtReach and nextTieBonus are required",
+            "aimCone, aimHold, alarmNear, alarmClose, alarmAtReach and nextTieBonus are required",
             where);
     }
+    out.aimCone = glm::radians(out.aimCone);
+    out.aimHold = glm::radians(out.aimHold);
     for (const auto& [skill, ticks] : recovery->items()) {
         if (!ticks.is_number_integer()) {
             return makeError("recovery values are whole numbers", where);
