@@ -4703,9 +4703,11 @@ void InGame::showGround() {
 }
 
 bool InGame::fallen(std::size_t index) const {
+    // One a shot of the turn-based mode has slain falls as the shot reaches
+    // it, but is fallen for whoever aims next (World::doomed).
     const auto acts = m_world.monsterActs();
-    return index < acts.size() &&
-           (acts[index].state == game::MonsterState::Dying || acts[index].state == game::MonsterState::Dead);
+    return index < acts.size() && (acts[index].state == game::MonsterState::Dying ||
+                                   acts[index].state == game::MonsterState::Dead || m_world.doomed(index));
 }
 
 void InGame::sayBlow(const rules::Character& striker, std::string_view name, const game::World::Blow& blow) {
