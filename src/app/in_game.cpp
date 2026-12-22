@@ -4817,26 +4817,12 @@ void InGame::attackKey(bool quick) {
         attackMonster(sprite->sprite->monster, sprite->sprite->hint, sprite->sprite->monster, quick);
         return;
     }
-    // Else the nearest seen in the whole view for a blow, peaceful or not;
+    // Else the nearest seen in the sight (sightView) for a blow, peaceful or not;
     // a shot goes without it and flies at the nearest hostile (the exe
     // queues it with no target, FUN_00422580 then takes one with
     // FUN_0042a430(0x1400, 1)): with the peaceful alone, straight ahead.
     const auto monsters = drawn(assets::SpritePlacement::Kind::Monster);
-    const float up = std::tan(m_camera.fieldOfView / 2.0f);
-    const Vec3 forward = m_camera.forward();
-    const Vec3 right = m_camera.right();
-    const game::World::TriggerView view{
-        .eye = m_camera.position,
-        .forward = forward,
-        .right = right,
-        .above = glm::cross(right, forward),
-        .across = up * m_aspect,
-        .up = up,
-        .down = up,
-        .monsterPicture = [&monsters](std::size_t index) -> std::optional<game::World::Extent> {
-            const auto found = monsters.find(index);
-            return found != monsters.end() ? std::optional(found->second) : std::nullopt;
-        }};
+    const auto view = sightView(monsters);
     const auto nearest = m_world.nearestFoe(view, m_combat.aimReach);
     attackMonster(nearest, nearest ? std::string_view(m_world.monsters()[*nearest].name) : std::string_view(),
                   m_world.nearestFoe(view, m_combat.aimReach, true), quick);
@@ -4986,23 +4972,25 @@ std::optional<std::size_t> InGame::spellTarget() {
 
 std::vector<std::size_t> InGame::seenMonsters(float reach, bool hostileOnly, bool firstOnly,
                                               bool dead) const {
-    const auto monsters = drawn(assets::SpritePlacement::Kind::Monster);
+    return m_world.monstersSeen(sightView(drawn(assets::SpritePlacement::Kind::Monster)), reach, hostileOnly,
+                                firstOnly, dead);
+}
+
+game::World::TriggerView InGame::sightView(const std::map<std::size_t, game::World::Extent>& monsters) const {
     const float up = std::tan(m_camera.fieldOfView / 2.0f);
     const Vec3 forward = m_camera.forward();
     const Vec3 right = m_camera.right();
-    const game::World::TriggerView view{
-        .eye = m_camera.position,
-        .forward = forward,
-        .right = right,
-        .above = glm::cross(right, forward),
-        .across = up * m_aspect,
-        .up = up,
-        .down = up,
-        .monsterPicture = [&monsters](std::size_t index) -> std::optional<game::World::Extent> {
-            const auto found = monsters.find(index);
-            return found != monsters.end() ? std::optional(found->second) : std::nullopt;
-        }};
-    return m_world.monstersSeen(view, reach, hostileOnly, firstOnly, dead);
+    return {.eye = m_camera.position,
+            .forward = forward,
+            .right = right,
+            .above = glm::cross(right, forward),
+            .across = up * std::min(m_aspect, m_combat.sightAspect),
+            .up = up,
+            .down = up,
+            .monsterPicture = [&monsters](std::size_t index) -> std::optional<game::World::Extent> {
+                const auto found = monsters.find(index);
+                return found != monsters.end() ? std::optional(found->second) : std::nullopt;
+            }};
 }
 
 bool InGame::clickSpellPage() {

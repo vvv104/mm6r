@@ -151,6 +151,13 @@ struct CombatRules {
     float aimCone = 0.0f;
     float aimHold = 0.0f;
     float aimMargin = 0.0f;
+    // How wide what the party sees is, against its height (the screen's
+    // vertical field): the box, about the middle of the view, in which the
+    // attack key and the spells find the monsters seen, whatever the
+    // screen's proportions (no wider than the screen), so that every
+    // monitor plays alike (the user's choice, 16:10; the original's screen
+    // is 4:3).
+    float sightAspect = 0.0f;
     // The party's alarm (the gems at the faces, read from the exe,
     // FUN_00401000): a hostile monster standing nearer than `alarmClose`
     // (its distance less its radius) makes it red, nearer than `alarmNear`
