@@ -235,15 +235,12 @@ void Controls::handle(const platform::Event& event) {
     m_attack = m_attack || (m_keys.attack.pressedBy(event) && !event.repeat);
     m_castCombat = m_castCombat || m_keys.castCombat.pressedBy(event);
     for (const auto& [binding, downs, held] :
-         {std::tuple{&m_keys.attack, &m_attackDown, &m_attackHeld},
+         {std::tuple{&m_keys.attack, &m_attackDown, &m_attackWait},
           std::tuple{&m_keys.castCombat, &m_castCombatDown, &m_castCombatHeld}}) {
         if (bool down = false; const auto input = binding->changedBy(event, down)) {
             downs->resize(binding->inputs.size());
             if (down && !downs->at(*input)) {
                 *held = 0.0f;
-                if (held == &m_attackHeld) {
-                    m_attackWait = 0.0f;
-                }
             }
             downs->at(*input) = down;
         }
@@ -328,12 +325,8 @@ bool pressedOrHeld(bool pressed, const std::vector<bool>& downs, float& held, fl
 
 } // namespace
 
-bool Controls::takeAttack(float seconds, bool evenly) {
-    const bool pressed = std::exchange(m_attack, false);
-    if (!evenly) {
-        return pressedOrHeld(pressed, m_attackDown, m_attackHeld, seconds);
-    }
-    if (pressed) {
+bool Controls::takeAttack(float seconds) {
+    if (std::exchange(m_attack, false)) {
         m_attackWait = 0.0f;
         return true;
     }

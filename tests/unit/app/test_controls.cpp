@@ -226,63 +226,57 @@ TEST_CASE("Controls: the left button acts once a press; the right casts nothing"
     CHECK(bound.takeCastNonCombat());
 }
 
-TEST_CASE(
-    "Controls: the attack and combat cast keys go on while held, after a wait, another key pressed too") {
+TEST_CASE("Controls: the combat cast key goes on while held, after a wait, another key pressed too") {
     constexpr float kFrame = 1.0f / 60.0f;
     Controls controls;
-    controls.handle(key(Key::F, true));
-    CHECK(controls.takeAttack(kFrame));
-    // A press is one attack: held, it waits before it goes on.
-    for (float held = kFrame; held + kFrame < Controls::kHoldRepeat; held += kFrame) {
-        CHECK_FALSE(controls.takeAttack(kFrame));
-    }
-    CHECK(controls.takeAttack(Controls::kHoldRepeat));
-    CHECK(controls.takeAttack(kFrame)); // held on
-    controls.handle(key(Key::W, true)); // walking on: the system's repeats of F stop, the attack does not
-    CHECK(controls.takeAttack(kFrame));
-    controls.handle(key(Key::F, false));
-    CHECK_FALSE(controls.takeAttack(Controls::kHoldRepeat));
-    // A press let go before it was taken still counts once.
-    controls.handle(key(Key::F, true));
-    controls.handle(key(Key::F, false));
-    CHECK(controls.takeAttack(kFrame));
-    CHECK_FALSE(controls.takeAttack(Controls::kHoldRepeat));
-    // Pressed again, it waits anew.
-    controls.handle(key(Key::F, true));
-    CHECK(controls.takeAttack(kFrame));
-    CHECK_FALSE(controls.takeAttack(kFrame));
     controls.handle(key(Key::C, true));
     CHECK(controls.takeCastCombat(kFrame));
-    CHECK_FALSE(controls.takeCastCombat(kFrame));
-    controls.handle(key(Key::D, true));
+    // A press is one cast: held, it waits before it goes on.
+    for (float held = kFrame; held + kFrame < Controls::kHoldRepeat; held += kFrame) {
+        CHECK_FALSE(controls.takeCastCombat(kFrame));
+    }
     CHECK(controls.takeCastCombat(Controls::kHoldRepeat));
+    CHECK(controls.takeCastCombat(kFrame)); // held on
+    controls.handle(key(Key::D, true));     // strafing on: the system's repeats of C stop, the cast does not
+    CHECK(controls.takeCastCombat(kFrame));
     controls.handle(key(Key::C, false));
+    CHECK_FALSE(controls.takeCastCombat(Controls::kHoldRepeat));
+    // A press let go before it was taken still counts once.
+    controls.handle(key(Key::C, true));
+    controls.handle(key(Key::C, false));
+    CHECK(controls.takeCastCombat(kFrame));
     CHECK_FALSE(controls.takeCastCombat(Controls::kHoldRepeat));
 }
 
-TEST_CASE("Controls: in turns the attack key held goes on at an even pace, the first wait as the rest") {
+TEST_CASE("Controls: the attack key held goes on at an even pace, the first wait as the rest, another key "
+          "pressed too") {
     constexpr float kFrame = 1.0f / 64.0f;
-    constexpr bool kEvenly = true;
     Controls controls;
     controls.handle(key(Key::F, true));
-    CHECK(controls.takeAttack(kFrame, kEvenly));
+    CHECK(controls.takeAttack(kFrame));
+    controls.handle(key(Key::W, true)); // walking on: the system's repeats of F stop, the attack does not
     int attacks = 0;
     for (int frame = 0; frame < 70; ++frame) {
-        attacks += controls.takeAttack(kFrame, kEvenly) ? 1 : 0;
+        attacks += controls.takeAttack(kFrame) ? 1 : 0;
     }
     CHECK(attacks == 5); // 70 frames held, over a second: every kEvenRepeat
     // The system's repeats of the key are no presses of their own.
     Event repeat = key(Key::F, true);
     repeat.repeat = true;
     controls.handle(repeat);
-    CHECK_FALSE(controls.takeAttack(kFrame, kEvenly));
-    // Let go, it stops; a press anew is one and waits anew.
+    CHECK_FALSE(controls.takeAttack(kFrame));
+    // Let go, it stops; a press let go before it was taken still counts once.
     controls.handle(key(Key::F, false));
-    CHECK_FALSE(controls.takeAttack(Controls::kEvenRepeat, kEvenly));
+    CHECK_FALSE(controls.takeAttack(Controls::kEvenRepeat));
     controls.handle(key(Key::F, true));
-    CHECK(controls.takeAttack(kFrame, kEvenly));
-    CHECK_FALSE(controls.takeAttack(Controls::kEvenRepeat - kFrame, kEvenly));
-    CHECK(controls.takeAttack(2.0f * kFrame, kEvenly));
+    controls.handle(key(Key::F, false));
+    CHECK(controls.takeAttack(kFrame));
+    CHECK_FALSE(controls.takeAttack(Controls::kEvenRepeat));
+    // Pressed anew, it waits anew.
+    controls.handle(key(Key::F, true));
+    CHECK(controls.takeAttack(kFrame));
+    CHECK_FALSE(controls.takeAttack(Controls::kEvenRepeat - kFrame));
+    CHECK(controls.takeAttack(2.0f * kFrame));
 }
 
 TEST_CASE("Controls: a held command lasts while any of its keys is down") {
