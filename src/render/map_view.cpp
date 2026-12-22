@@ -879,6 +879,17 @@ void MapView::draw(const Camera& camera, IVec2 viewport, double seconds, float h
                    .waterFlow = m_waterFlow});
     if (options.sprites && m_billboards) {
         m_billboards->draw(camera, m_drawList, m_catalog->frames(), seconds, m_visible, light);
+        if (m_outline) {
+            const auto found =
+                std::ranges::find_if(m_drawList, [this](const assets::SpritePlacement& sprite) {
+                    return sprite.kind == assets::SpritePlacement::Kind::Monster &&
+                           sprite.monster == *m_outline;
+                });
+            if (found != m_drawList.end()) {
+                m_billboards->drawOutline(camera, static_cast<std::size_t>(found - m_drawList.begin()),
+                                          m_outlineColour, static_cast<float>(viewport.y), m_outlinePixels);
+            }
+        }
     }
 }
 

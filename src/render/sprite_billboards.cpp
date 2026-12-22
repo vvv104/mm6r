@@ -2,6 +2,7 @@
 
 #include "mm6r/assets/outdoor_lighting.h"
 #include "mm6r/render/texture.h"
+#include "mm6r/shaders/outline.h"
 #include "mm6r/shaders/world.h"
 
 #include <bgfx/bgfx.h>
@@ -60,9 +61,21 @@ std::optional<BillboardHit> rayBillboard(Vec3 left, Vec3 right, float width, flo
     return BillboardHit{.distance = distance, .uv = {u, v}};
 }
 
+Vec2 outlineStep(Vec2 size, float depth, float fieldOfView, float viewHeight, float pixels) noexcept {
+    if (size.x <= 0.0f || size.y <= 0.0f || viewHeight <= 0.0f) {
+        return Vec2(0.0f);
+    }
+    // A pixel's side in map units that far off.
+    const float pixel = 2.0f * depth * std::tan(fieldOfView / 2.0f) / viewHeight;
+    return Vec2(pixel * pixels) / size;
+}
+
 struct SpriteBillboards::State {
     SpriteLoader loadSprite;
     bgfx::ProgramHandle program = BGFX_INVALID_HANDLE;
+    bgfx::ProgramHandle outline = BGFX_INVALID_HANDLE;
+    bgfx::UniformHandle outlineStep = BGFX_INVALID_HANDLE;
+    bgfx::VertexLayout outlineLayout;
     bgfx::UniformHandle sampler = BGFX_INVALID_HANDLE;
     bgfx::UniformHandle color = BGFX_INVALID_HANDLE;
     bgfx::UniformHandle uvOffset = BGFX_INVALID_HANDLE;
@@ -126,9 +139,20 @@ core::Result<std::unique_ptr<SpriteBillboards>> SpriteBillboards::create(SpriteL
     if (!program) {
         return program.error();
     }
+    auto outline = loadProgram(shaders::kShader_vs_outline, shaders::kShader_fs_outline);
+    if (!outline) {
+        bgfx::destroy(program.value());
+        return outline.error();
+    }
     auto state = std::make_unique<State>();
     state->loadSprite = std::move(loadSprite);
     state->program = program.value();
+    state->outline = outline.value();
+    state->outlineStep = bgfx::createUniform("u_step", bgfx::UniformType::Vec4);
+    state->outlineLayout.begin()
+        .add(bgfx::Attrib::Position, 3, bgfx::AttribType::Float)
+        .add(bgfx::Attrib::TexCoord0, 2, bgfx::AttribType::Float)
+        .end();
     state->sampler = bgfx::createUniform("s_texture", bgfx::UniformType::Sampler);
     state->color = bgfx::createUniform("u_color", bgfx::UniformType::Vec4);
     state->uvOffset = bgfx::createUniform("u_uvOffset", bgfx::UniformType::Vec4);
@@ -150,6 +174,8 @@ SpriteBillboards::~SpriteBillboards() {
     bgfx::destroy(m_state->uvOffset);
     bgfx::destroy(m_state->color);
     bgfx::destroy(m_state->sampler);
+    bgfx::destroy(m_state->outlineStep);
+    bgfx::destroy(m_state->outline);
     bgfx::destroy(m_state->program);
 }
 
@@ -288,6 +314,51 @@ void SpriteBillboards::draw(const Camera& camera, std::span<const assets::Sprite
         render::submit(reflection ? kReflectionView : kWorldView, m_state->program);
         ++m_state->drawn;
     }
+}
+
+void SpriteBillboards::drawOutline(const Camera& camera, std::size_t index, Vec4 colour, float viewHeight,
+                                   float pixels) {
+    const auto drawn = std::ranges::find(m_state->last, index, &State::Drawn::sprite);
+    if (drawn == m_state->last.end() || drawn->picture == nullptr || !drawn->picture->texture.valid() ||
+        bgfx::getAvailTransientVertexBuffer(4, m_state->outlineLayout) < 4) {
+        return;
+    }
+    const Vec3 up(0.0f, 0.0f, 1.0f);
+    const Vec3 middle = drawn->left + (drawn->right * (drawn->width * 0.5f)) + (up * (drawn->height * 0.5f));
+    const float depth = glm::dot(middle - camera.position, camera.forward());
+    if (depth <= 0.0f) {
+        return;
+    }
+    const Vec2 step =
+        outlineStep(Vec2(drawn->width, drawn->height), depth, camera.fieldOfView, viewHeight, pixels);
+    // The billboard grown by the outline's width each way, its texture
+    // coordinates past 0 and 1 as far.
+    const Vec2 grow = step * Vec2(drawn->width, drawn->height);
+    const Vec3 left = drawn->left - (drawn->right * grow.x) - (up * grow.y);
+    const Vec3 rightEdge = drawn->left + (drawn->right * (drawn->width + grow.x)) - (up * grow.y);
+    const float top = drawn->height + (2.0f * grow.y);
+    const float u0 = drawn->mirrored ? 1.0f + step.x : -step.x;
+    const float u1 = 1.0f - u0;
+    struct Corner {
+        float x, y, z, u, v;
+    };
+    bgfx::TransientVertexBuffer vertices{};
+    bgfx::allocTransientVertexBuffer(&vertices, 4, m_state->outlineLayout);
+    auto* v = reinterpret_cast<Corner*>(vertices.data);
+    const auto corner = [](Vec3 p, float u, float tv) { return Corner{p.x, p.y, p.z, u, tv}; };
+    v[0] = corner(left, u0, 1.0f + step.y);
+    v[1] = corner(rightEdge, u1, 1.0f + step.y);
+    v[2] = corner(rightEdge + (up * top), u1, -step.y);
+    v[3] = corner(left + (up * top), u0, -step.y);
+    bgfx::setVertexBuffer(0, &vertices);
+    bgfx::setIndexBuffer(m_state->quad);
+    bgfx::setTexture(0, m_state->sampler, bgfx::TextureHandle{drawn->picture->texture.handle()});
+    bgfx::setUniform(m_state->color, &colour);
+    const Vec4 steps(step, 0.0f, 0.0f);
+    bgfx::setUniform(m_state->outlineStep, &steps);
+    bgfx::setState(BGFX_STATE_WRITE_RGB | BGFX_STATE_WRITE_A | BGFX_STATE_DEPTH_TEST_LEQUAL |
+                   BGFX_STATE_MSAA);
+    render::submit(kWorldView, m_state->outline);
 }
 
 void SpriteBillboards::drawShadows(const ShadowMap& shadows,

@@ -133,6 +133,15 @@ public:
     void draw(const Camera& camera, IVec2 viewport, double seconds, float hour,
               const MapViewOptions& options);
 
+    // A thin outline in `colour` round the picture of monster `monster` of
+    // the map (addMonsters' order), `pixels` thick, from the next draw on;
+    // none with nullopt.
+    void setOutline(std::optional<std::size_t> monster, Vec4 colour = Vec4(1.0f), float pixels = 1.0f) {
+        m_outline = monster;
+        m_outlineColour = colour;
+        m_outlinePixels = pixels;
+    }
+
     [[nodiscard]] bool outdoor() const noexcept { return !m_indoor; }
     // The indoor map's geometry; null outdoors.
     [[nodiscard]] const data::BlvMap* indoorGeometry() const noexcept {
@@ -216,9 +225,12 @@ private:
     std::optional<data::BlvMap> m_indoor;
     assets::WorldMesh m_mesh; // as drawn
     std::map<std::string, std::optional<IVec2>, std::less<>> m_textureSizes;
-    std::vector<assets::SpritePlacement> m_sprites;  // decorations and monsters
-    std::vector<assets::SpritePlacement> m_objects;  // items on the ground
-    std::vector<assets::SpritePlacement> m_marks;    // of hits
+    std::vector<assets::SpritePlacement> m_sprites; // decorations and monsters
+    std::vector<assets::SpritePlacement> m_objects; // items on the ground
+    std::vector<assets::SpritePlacement> m_marks;   // of hits
+    std::optional<std::size_t> m_outline;           // setOutline
+    Vec4 m_outlineColour{1.0f};
+    float m_outlinePixels = 1.0f;
     std::vector<assets::SpritePlacement> m_drawList; // all, in this order, for the billboards
     std::size_t m_monsterCount = 0;                  // of the map's state, as known
     std::set<std::size_t> m_goneMonsters;

@@ -30,7 +30,7 @@ mm6r_add_module(render
         imgui::imgui
 )
 
-foreach(group dome gem imgui lacquer shadow sky tube world)
+foreach(group dome gem imgui lacquer outline shadow sky tube world)
     set(shader_dir ${PROJECT_SOURCE_DIR}/shaders/${group})
     mm6r_add_shaders(mm6r_render
         GROUP ${group}

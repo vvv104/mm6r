@@ -31,6 +31,13 @@ struct BillboardHit {
 [[nodiscard]] std::optional<BillboardHit> rayBillboard(Vec3 left, Vec3 right, float width, float height,
                                                        Vec3 eye, Vec3 direction) noexcept;
 
+// The width of an outline `pixels` thick round a billboard `size` (width,
+// height) in map units, `depth` ahead of an eye whose view of
+// `fieldOfView` (vertical, radians) is `viewHeight` pixels tall: in the
+// billboard's texture coordinates, across and up.
+[[nodiscard]] Vec2 outlineStep(Vec2 size, float depth, float fieldOfView, float viewHeight,
+                               float pixels) noexcept;
+
 // Sprites standing in the world as billboards: upright rectangles turned to
 // face the camera, the bottom edge at the placement, image size x frame
 // scale map units (05-rendering.md). The image follows the view and the
@@ -65,6 +72,12 @@ public:
     void draw(const Camera& camera, std::span<const assets::SpritePlacement> sprites,
               const data::SpriteFrameTable& frames, double seconds, const std::vector<bool>& sectors,
               const IndoorLighting& lighting, bool reflection = false);
+
+    // After draw, a thin outline in `colour` round the picture of the sprite
+    // of `sprites` at `index` as drawn, `pixels` thick on a view `viewHeight`
+    // pixels tall, hidden by what is before it as the sprite would be;
+    // nothing if it was not drawn.
+    void drawOutline(const Camera& camera, std::size_t index, Vec4 colour, float viewHeight, float pixels);
 
     // Their shadows: each sprite but marks and luminous frames, upright and
     // turned to the light (`towardsLight`, a unit vector), the picture it

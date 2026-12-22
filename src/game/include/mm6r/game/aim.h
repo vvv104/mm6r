@@ -33,12 +33,14 @@ struct AimRay {
 // ahead of the eye.
 [[nodiscard]] float aimGap(const AimRay& ray, Vec3 centre, float halfWidth, float halfHeight);
 
-// The monster aimed at: `held`, the one aimed at last, while it is still
-// seen no farther than `hold` from the cross; else of those no farther
-// than `cone` the most wounded, all as whole the nearest to the cross;
-// none without one. Those flitting through the cross do not take it from
-// the one held.
+// The monster aimed at, the nearest to the cross: of those no farther than
+// `cone` from it, the most wounded of those no more than `margin` farther
+// than the nearest, of equals the nearest; but `held`, the one aimed at
+// last, while it is seen no farther than `hold` and no more than `margin`
+// farther than the nearest in the cone, so that the aim does not leap to and fro
+// between two the cross is about as near to; none without one.
 [[nodiscard]] std::optional<std::size_t> chooseAim(std::span<const AimSight> seen,
-                                                   std::optional<std::size_t> held, float cone, float hold);
+                                                   std::optional<std::size_t> held, float cone, float hold,
+                                                   float margin);
 
 } // namespace mm6r::game
