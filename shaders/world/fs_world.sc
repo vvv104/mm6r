@@ -191,7 +191,10 @@ void main()
 			}
 			bool otherSector = v_face.w > 0.5 && u_lightBrightness[i].y > 0.5 &&
 			                   abs(v_face.w - u_lightBrightness[i].y) > 0.5;
-			bool behind = dot(v_face.xyz, u_lights[i].xyz - v_world) < 0.0;
+			// In front of the plane or on it, as the exe (0x493a90): a light
+			// on a wall's plane (a torch on it) lights it; a unit of slack,
+			// else the point's rounding draws stripes of light and dark.
+			bool behind = dot(v_face.xyz, u_lights[i].xyz - v_world) < -1.0;
 			float distanceToLight = distance(v_world, u_lights[i].xyz);
 			if (!otherSector && !behind && distanceToLight < u_lights[i].w)
 			{
