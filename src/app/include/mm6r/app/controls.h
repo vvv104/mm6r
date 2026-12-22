@@ -179,7 +179,7 @@ public:
     // user's design; the system's repeats stop at another key, and they are
     // no presses here).
     [[nodiscard]] bool takeAttack(float seconds);
-    static constexpr float kEvenRepeat = 0.2f;
+    static constexpr float kEvenRepeat = 0.1f;
     // Whether a combat cast, or one not of combat, was asked for since the
     // last call (at what is pointed at); the combat cast's key held asks on,
     // as the attack's.
