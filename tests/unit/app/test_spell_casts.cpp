@@ -421,6 +421,19 @@ struct InGameCheck {
         return game->m_aimed;
     }
     [[nodiscard]] bool fallen(std::size_t index) const { return game->fallen(index); }
+    // The game's saves into `dir`, no autosaves; a save made into `file`
+    // as the Save window makes it; the quick save and load as F5 and F9.
+    void savesInto(const std::filesystem::path& dir) { game->setSaves(dir, false); }
+    void saveInto(const std::filesystem::path& file, const std::string& name) {
+        game->saveAs(file, name);
+        game->finishSaves();
+    }
+    void quickSave() {
+        game->quickSave();
+        game->finishSaves();
+    }
+    void quickLoad() { game->quickLoad(); }
+    bool saveOpen() const { return game->m_loadOpen; }
     // `spell` cast by whoever's turn it is at monster `target`, as the attack key casts.
     bool castAt(int spell, std::size_t target) { return game->castSpell(spell, target); }
     [[nodiscard]] std::optional<std::size_t> shownAim() const { return game->shownAim(); }
@@ -1002,6 +1015,66 @@ TEST_CASE("game: in turns the party's missiles at bats hold the monsters no long
     CHECK(fellAt >= 0.0f);
     CHECK(fellAt < 1.0f);
     CHECK(waited < 2.0f);
+}
+
+TEST_CASE("game: the quick save writes into the save the game was loaded from or last saved into, not the "
+          "last written" *
+          doctest::skip(!mm6r::test::hasData())) {
+    const auto dir = *mm6r::test::dataPath();
+    const auto rules = mm6r::rules::loadRuleset(std::filesystem::path(MM6R_RULES_DIR), "mm6");
+    REQUIRE(rules.ok());
+    auto catalog = mm6r::assets::AssetCatalog::open(dir);
+    REQUIRE(catalog.ok());
+    catalog.value().setOwnImages(std::filesystem::path(MM6R_UI_DIR) / "images");
+    const auto maps = mm6r::game::LodMapSource::open(dir);
+    REQUIRE(maps.ok());
+    const auto renderer = mm6r::render::Renderer::createWithoutWindow({640, 480});
+    REQUIRE(renderer.ok());
+    const auto& r = rules.value();
+    const auto saves = std::filesystem::temp_directory_path() / "mm6r-quick-save-test";
+    std::filesystem::remove_all(saves);
+    std::filesystem::create_directories(saves);
+    const auto first = saves / "save000.mm6";
+    const auto second = saves / "save001.mm6";
+    const auto written = [](const std::filesystem::path& file) {
+        return std::filesystem::last_write_time(file);
+    };
+    {
+        auto game = InGame::start(catalog.value(), maps.value(), r, r.newGame, InGame::Opening::Create);
+        REQUIRE(game.ok());
+        InGameCheck check{.rules = r, .game = std::move(game).value(), .met = {}};
+        check.savesInto(saves);
+        // A new game has no save of its own: the Save window opens.
+        check.quickSave();
+        CHECK(check.saveOpen());
+        CHECK_FALSE(std::filesystem::exists(first));
+        check.saveInto(first, "first");
+        check.saveInto(second, "second"); // the last written, and the game's own now
+        REQUIRE(std::filesystem::exists(first));
+        REQUIRE(std::filesystem::exists(second));
+    }
+    // Back the times so that a new write shows.
+    const auto before = std::filesystem::file_time_type::clock::now() - std::chrono::hours(1);
+    std::filesystem::last_write_time(first, before);
+    std::filesystem::last_write_time(second, before + std::chrono::minutes(1));
+    {
+        auto game = InGame::start(catalog.value(), maps.value(), r, r.newGame, InGame::Opening::Create);
+        REQUIRE(game.ok());
+        InGameCheck check{.rules = r, .game = std::move(game).value(), .met = {}};
+        check.savesInto(saves);
+        check.game->setPlayedFrom(first); // loaded from the first, not the last
+        check.quickSave();
+        CHECK_FALSE(check.saveOpen());
+        CHECK(written(first) > before + std::chrono::minutes(1));
+        CHECK(written(second) == before + std::chrono::minutes(1));
+        check.quickLoad();
+        CHECK(check.game->takeLoad() == first);
+        // Loaded from the autosave: none of its own, the Save window opens.
+        check.game->setPlayedFrom(saves / "AutoSave.MM6");
+        check.quickSave();
+        CHECK(check.saveOpen());
+    }
+    std::filesystem::remove_all(saves);
 }
 
 TEST_CASE("game: the textures by opened doors are the same as the party comes back" *

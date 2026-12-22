@@ -146,6 +146,23 @@ std::optional<std::size_t> lastSaved(std::span<const SaveSlot> slots) {
     return last;
 }
 
+std::optional<std::size_t> slotOf(std::span<const SaveSlot> places, const std::filesystem::path& file) {
+    const auto folded = [](const std::filesystem::path& path) {
+        auto text = path.lexically_normal().generic_string();
+        std::ranges::transform(text, text.begin(), [](char c) {
+            return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c;
+        });
+        return text;
+    };
+    const auto wanted = folded(file);
+    for (std::size_t i = 0; i < places.size(); ++i) {
+        if (!places[i].autosave && folded(places[i].file) == wanted) {
+            return i;
+        }
+    }
+    return std::nullopt;
+}
+
 void LoadList::open(std::size_t count, std::optional<int> lastTop) noexcept {
     m_count = count;
     m_lastTop = lastTop.value_or(static_cast<int>(count) - 1);

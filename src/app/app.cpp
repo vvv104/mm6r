@@ -449,6 +449,8 @@ int run(int argc, char** argv) {
         auto made = start(InGame::Opening::Given, newGame, saved);
         if (!made) {
             maps.value().setSaved(before); // the game there goes on
+        } else {
+            made.value()->setPlayedFrom(file);
         }
         return made;
     };

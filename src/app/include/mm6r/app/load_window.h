@@ -49,6 +49,13 @@ struct SaveSlot {
 // autosave nor one that cannot be loaded; nullopt with none.
 [[nodiscard]] std::optional<std::size_t> lastSaved(std::span<const SaveSlot> slots);
 
+// The place among `places` that is the file `file`, the autosave never
+// (the same path, the letters' case aside); nullopt with none. The quick
+// save writes into the save the game was loaded from or last saved into
+// (the user's rule).
+[[nodiscard]] std::optional<std::size_t> slotOf(std::span<const SaveSlot> places,
+                                                const std::filesystem::path& file);
+
 // Where the Load window's list is (read from the exe): the first row shown
 // and the slot picked, kept from one opening to the next, and the slot last
 // clicked, whose second click loads it. The Save window has the same list.

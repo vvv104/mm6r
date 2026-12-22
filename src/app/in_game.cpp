@@ -3439,17 +3439,20 @@ void InGame::quickSave() {
         return;
     }
     finishSaves();
+    // Into the save played (the user's rule: not the last written, which
+    // may be another game's); with none, a new game or one from the
+    // autosave, where the player says.
     const auto places = listPlaces(m_saves, m_saveRules.slots, {});
-    const auto last = lastSaved(places);
-    if (!last) {
-        openSave(); // the first is made where the player says
+    const auto own = m_playedFrom ? slotOf(places, *m_playedFrom) : std::nullopt;
+    if (!own || !places[*own].loadable()) {
+        openSave();
         return;
     }
     if (m_characterWindow) {
         m_message = m_characterWindow->strings().get("ui.saved");
         m_messageSeconds = kMessageSeconds;
     }
-    saveAs(places[*last].file, places[*last].name);
+    saveAs(places[*own].file, places[*own].name);
 }
 
 void InGame::quickLoad() {
@@ -3457,9 +3460,11 @@ void InGame::quickLoad() {
         return;
     }
     finishSaves();
-    const auto places = listPlaces(m_saves, m_saveRules.slots, {});
-    if (const auto last = lastSaved(places)) {
-        m_loadAsked = places[*last].file;
+    // The save played, the autosave too, as it is now; with none, the
+    // Load window.
+    std::error_code error;
+    if (m_playedFrom && std::filesystem::is_regular_file(*m_playedFrom, error)) {
+        m_loadAsked = m_playedFrom;
     } else {
         openLoad(/*overTitle=*/false);
     }
@@ -3604,6 +3609,10 @@ void InGame::saveAs(const std::filesystem::path& file, const std::string& name) 
         m_message = std::string(m_maps->text().at(static_cast<std::size_t>(m_saveRules.neverText)));
         m_messageSeconds = kMessageSeconds;
         return;
+    }
+    // The player's save, not the autosave: the quick save's from now on.
+    if (!m_world.storyDoomed()) {
+        m_playedFrom = file;
     }
     saveGame(file, name, SavePicture::World);
 }
