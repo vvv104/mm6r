@@ -433,6 +433,9 @@ struct InGameCheck {
         game->finishSaves();
     }
     void quickLoad() { game->quickLoad(); }
+    // Whether the loading screen is up, and the map's view there yet.
+    bool loadingShown() const { return game->m_loading != nullptr; }
+    bool viewShown() const { return game->m_view != nullptr; }
     bool saveOpen() const { return game->m_loadOpen; }
     // `spell` cast by whoever's turn it is at monster `target`, as the attack key casts.
     bool castAt(int spell, std::size_t target) { return game->castSpell(spell, target); }
@@ -1127,6 +1130,65 @@ TEST_CASE("game: a shower cast at a monster far off rains on it, its stones high
         std::ranges::count_if(world.missiles(), [](const auto& m) { return m.shot != nullptr; });
     MESSAGE("monster ", *far, " missiles before ", before, " shot now ", stones);
     CHECK(stones == many);
+}
+
+TEST_CASE("game: a save loaded from the Load window loads behind the loading screen, its bar going on, the "
+          "party where it was saved" *
+          doctest::skip(!mm6r::test::hasData())) {
+    const auto dir = *mm6r::test::dataPath();
+    const auto rules = mm6r::rules::loadRuleset(std::filesystem::path(MM6R_RULES_DIR), "mm6");
+    REQUIRE(rules.ok());
+    auto catalog = mm6r::assets::AssetCatalog::open(dir);
+    REQUIRE(catalog.ok());
+    catalog.value().setOwnImages(std::filesystem::path(MM6R_UI_DIR) / "images");
+    auto maps = mm6r::game::LodMapSource::open(dir);
+    REQUIRE(maps.ok());
+    const auto renderer = mm6r::render::Renderer::createWithoutWindow({640, 480});
+    REQUIRE(renderer.ok());
+    const auto& r = rules.value();
+    const auto saves = std::filesystem::temp_directory_path() / "mm6r-loading-bar-test";
+    std::filesystem::remove_all(saves);
+    std::filesystem::create_directories(saves);
+    const auto file = saves / "save000.mm6";
+    mm6r::Vec3 where{0.0f};
+    {
+        auto game = InGame::start(catalog.value(), maps.value(), r, r.newGame, InGame::Opening::Create);
+        REQUIRE(game.ok());
+        InGameCheck::play(*game.value());
+        InGameCheck check{.rules = r, .game = std::move(game).value(), .met = {}};
+        check.savesInto(saves);
+        check.step();
+        where = check.world().party().position;
+        check.saveInto(file, "loading");
+    }
+    const auto save = mm6r::game::openSave(file);
+    REQUIRE(save.ok());
+    maps.value().setSaved(save.value().files);
+    auto newGame = r.newGame;
+    newGame.map = save.value().header.map;
+    auto game = InGame::start(catalog.value(), maps.value(), r, newGame, InGame::Opening::Given,
+                              {.game = &save.value(), .at = save.value().placement(), .behindLoading = true});
+    REQUIRE(game.ok());
+    InGameCheck check{.rules = r, .game = std::move(game).value(), .met = {}};
+    // Not shown at once: the loading screen first, then the map a share a
+    // frame behind it.
+    CHECK_FALSE(check.viewShown());
+    bool loading = false;
+    for (int i = 0; i < 600 && !check.viewShown(); ++i) {
+        check.step();
+        loading = loading || check.loadingShown();
+    }
+    CHECK(loading);
+    REQUIRE(check.viewShown());
+    for (int i = 0; i < 100 && check.loadingShown(); ++i) {
+        check.step();
+    }
+    CHECK_FALSE(check.loadingShown());
+    CHECK(glm::length(check.world().party().position - where) < 1.0f);
+    // No autosave of a new game made, nor anything else, in the saves.
+    CHECK_FALSE(std::filesystem::exists(saves / "AutoSave.MM6"));
+    maps.value().setSaved(nullptr);
+    std::filesystem::remove_all(saves);
 }
 
 TEST_CASE("game: the textures by opened doors are the same as the party comes back" *

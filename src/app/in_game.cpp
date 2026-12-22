@@ -777,6 +777,12 @@ core::Result<std::unique_ptr<InGame>> InGame::start(const assets::AssetCatalog& 
             return brought.error();
         }
     }
+    if (saved.behindLoading && game->m_loadingLayout) {
+        game->m_startMap = newGame.map;
+        game->m_startAt = saved.at;
+        game->m_startFresh = false;
+        return game;
+    }
     if (auto entered =
             saved.at ? game->m_world.enter(newGame.map, *saved.at) : game->m_world.enterAtStart(newGame.map);
         !entered) {
@@ -806,9 +812,13 @@ core::Result<void> InGame::loadStart(float seconds) {
         }
         // The map's files first, then the parts of its view, a frame's share
         // of them each frame; the ball by the bytes of what is done.
-        m_world.setActionLog({}); // a new game's, from its start
-        m_world.logParty(/*newGame=*/true);
-        if (auto entered = m_world.enterAtStart(m_startMap); !entered) {
+        if (m_startFresh) {
+            m_world.setActionLog({}); // a new game's, from its start
+            m_world.logParty(/*newGame=*/true);
+        }
+        if (auto entered =
+                m_startAt ? m_world.enter(m_startMap, *m_startAt) : m_world.enterAtStart(m_startMap);
+            !entered) {
             return entered.error();
         }
         m_mapWeight = std::max<std::uint64_t>(1, m_catalog->mapBytes(m_startMap));
@@ -850,9 +860,12 @@ core::Result<void> InGame::loadStart(float seconds) {
         }
         m_loading.reset();
         m_startMap.clear();
+        m_startAt.reset();
         m_loadStage = 0;
         // A new game is saved at once (read from the exe: without a picture).
-        autosave(SavePicture::Black);
+        if (std::exchange(m_startFresh, true)) {
+            autosave(SavePicture::Black);
+        }
         return {};
     }
 }
