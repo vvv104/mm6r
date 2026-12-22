@@ -7431,9 +7431,10 @@ bool World::partyMissilesFlying() const {
     });
 }
 
-bool World::missilesFlying() const {
-    return !m_replays.empty() ||
-           std::ranges::any_of(m_missiles, [](const Missile& missile) { return !missile.burst; });
+bool World::fightMissilesFlying() const {
+    return !m_replays.empty() || std::ranges::any_of(m_missiles, [](const Missile& missile) {
+        return !missile.burst && (missile.shot || missile.monster);
+    });
 }
 
 bool World::down(std::size_t index) const {
@@ -8041,10 +8042,9 @@ void World::waitForParty(const rules::Movement& movement, float seconds) {
             }
         }
     }
-    // One pushed goes at once, not in the monsters' phase.
-    if (std::ranges::any_of(m_monsterPushes, [](Vec3 push) { return push != Vec3(0.0f); })) {
-        moveMonsters(movement, seconds, 0.0f);
-    }
+    // One pushed goes at once, not in the monsters' phase, and the slain
+    // fall: none walks.
+    moveMonsters(movement, seconds, 0.0f);
 }
 
 bool World::closeMonsters(const rules::Movement& movement, float seconds) {
@@ -8098,9 +8098,7 @@ bool World::closeMonsters(const rules::Movement& movement, float seconds) {
             }
         }
     }
-    if (std::ranges::any_of(m_monsterPushes, [](Vec3 push) { return push != Vec3(0.0f); })) {
-        moveMonsters(movement, seconds, 0.0f);
-    }
+    moveMonsters(movement, seconds, 0.0f);
     return playing;
 }
 
@@ -8124,7 +8122,8 @@ void World::stepTurns(const rules::Movement& movement, float seconds) {
         waitForParty(movement, seconds);
         // The party's phase over and its missiles struck (deviations W18),
         // the monsters' begins: those standing for the party go on at once.
-        if (turns.party.over() && !missilesFlying()) {
+        // A trap's of the map's script holds nothing.
+        if (turns.party.over() && !partyMissilesFlying()) {
             turns.monsters = true;
             turns.left += static_cast<double>(turnRules.round) * static_cast<double>(turnRules.ticksPerUnit);
             for (auto& act : m_acts) {
@@ -8149,8 +8148,8 @@ void World::stepTurns(const rules::Movement& movement, float seconds) {
         return;
     }
     // Its time spent, what they began plays out (taken off the next phase),
-    // and their missiles strike; then the round is over.
-    if (closeMonsters(movement, seconds) || missilesFlying()) {
+    // and their missiles strike, the party's too; then the round is over.
+    if (closeMonsters(movement, seconds) || fightMissilesFlying()) {
         syncTurns();
         return;
     }
