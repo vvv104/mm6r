@@ -6526,6 +6526,43 @@ TEST_CASE(
     CHECK(whileFlying >= 1);
 }
 
+TEST_CASE(
+    "World's turn-based mode: a shot's dice are thrown as it leaves, the slain falling as it reaches them") {
+    const auto& rules = mm6Ruleset();
+    WanderingWorld w({1500, 0, 0}, 4, {}, {}, 2);
+    turnsOn(w);
+    REQUIRE(w.world.monsters().size() == 2);
+    REQUIRE(w.world.turnOf());
+    const auto state = [&w](std::size_t m) { return w.world.monsterActs()[m].state; };
+    const Vec3 way = placeOf(w.world.monsters()[0]) - w.world.party().position;
+    // A master's two arrows at the first, each slaying.
+    w.world.shoot(
+        0, way, 2, 1000, [](const mm6r::rules::Random&, int) { return 1000; }, rules.combat, rules.characters,
+        kMovement);
+    w.world.tookTurn(kTurn);
+    REQUIRE(w.world.step({}, kMovement, 1.0f / 128.0f).ok());
+    // Slain as they left, the second flying on past the first slain to the
+    // one beside it; standing till the arrows reach them, fallen for the next.
+    CHECK(w.world.doomed(0));
+    CHECK(w.world.doomed(1));
+    CHECK(state(0) != mm6r::game::MonsterState::Dying);
+    CHECK(w.world.monsters()[0].hitPoints <= 0);
+    CHECK_FALSE(w.world.missiles().empty());
+    CHECK(w.world.partyMissilesFlying());
+    CHECK(w.world.takeShotBlows().empty());
+    int steps = 0;
+    REQUIRE(stepUntil(w, [&] {
+        ++steps;
+        return state(0) == mm6r::game::MonsterState::Dying;
+    }));
+    CHECK(steps > 10);
+    CHECK_FALSE(w.world.doomed(0));
+    CHECK_FALSE(w.world.takeShotBlows().empty());
+    REQUIRE(stepUntil(w, [&] { return !w.world.partyMissilesFlying(); }));
+    CHECK(state(1) == mm6r::game::MonsterState::Dying);
+    CHECK_FALSE(w.world.doomed(1));
+}
+
 TEST_CASE("World's turn-based mode: a monster that shoots shoots in its phase from afar") {
     WanderingWorld w({3000, 0, 0}, 4, {}, {}, 1, "Fire");
     turnsOn(w);

@@ -1381,6 +1381,9 @@ void World::placeMonsters(bool fresh) {
     m_shutWays.clear();
     m_waySearch.reset();
     m_missiles.clear();
+    m_replays.clear();
+    m_shownMissiles.clear();
+    m_doomed.clear();
     ++m_missileChanges;
     m_monsterPlaces.clear();
     m_monsterFalls.clear();
@@ -1994,8 +1997,7 @@ World::Blow World::strikeMonster(std::size_t index, int attack,
     }
     m_acts.resize(here->size());
     const auto& monster = (*here)[index];
-    const auto& act = m_acts[index];
-    if (kindOf(monster) == nullptr || act.state == MonsterState::Dying || act.state == MonsterState::Dead) {
+    if (kindOf(monster) == nullptr || down(index)) {
         return {};
     }
     if (!withinBlow(index, combat)) {
@@ -2064,8 +2066,7 @@ World::Blow World::strikeOnce(std::size_t index, std::size_t striker, const Stri
     auto& act = m_acts[index];
     const auto* kind = kindOf(monster);
     // The fallen are struck no more (a second arrow at one just killed).
-    if (kind == nullptr || monsterGone(index) || act.state == MonsterState::Dying ||
-        act.state == MonsterState::Dead) {
+    if (kind == nullptr || down(index)) {
         return blow;
     }
     const Vec3 at = placeOf(monster);
@@ -2738,8 +2739,7 @@ void World::burstArea(Vec3 at, const Shot& shot, Vec3 partyBase, float partyHeig
         return;
     }
     for (std::size_t i = 0; i < here->size() && i < m_acts.size(); ++i) {
-        const auto state = m_acts[i].state;
-        if (monsterGone(i) || state == MonsterState::Dying || state == MonsterState::Dead) {
+        if (down(i)) {
             continue;
         }
         const auto& monster = (*here)[i];
@@ -2851,8 +2851,7 @@ void World::flyMissiles(const rules::Movement& movement, float seconds) {
     std::vector<std::size_t> standing;
     if (const auto* here = monstersHere(); here != nullptr) {
         for (std::size_t i = 0; i < here->size() && i < m_acts.size(); ++i) {
-            const auto state = m_acts[i].state;
-            if (monsterGone(i) || state == MonsterState::Dying || state == MonsterState::Dead) {
+            if (down(i)) {
                 continue;
             }
             const auto& monster = (*here)[i];
@@ -3000,6 +2999,14 @@ void World::flyMissiles(const rules::Movement& movement, float seconds) {
             }
         }
         if (step.state == MissileState::Flying) {
+            ++it;
+            continue;
+        }
+        // In turns a shot meeting one slain this tick by another before it
+        // (a master's second arrow) flies on past it (the user's design,
+        // deviations W22).
+        if (m_turns && it->shot && !it->script && !glances && step.state == MissileState::StruckTarget &&
+            down(standing.at(step.target))) {
             ++it;
             continue;
         }
@@ -4123,8 +4130,8 @@ std::vector<std::size_t> World::monstersSeen(const TriggerView& view, float reac
     for (std::size_t m = 0; m < here.size(); ++m) {
         const auto& monster = here[m];
         const auto state = m < m_acts.size() ? m_acts[m].state : MonsterState::Standing;
-        if (monsterGone(m) || state == MonsterState::Dying || (state == MonsterState::Dead) != dead ||
-            (hostileOnly && monster.hostility == 0)) {
+        if (monsterGone(m) || state == MonsterState::Dying || doomed(m) ||
+            (state == MonsterState::Dead) != dead || (hostileOnly && monster.hostility == 0)) {
             continue;
         }
         const auto drawn = view.monsterPicture ? view.monsterPicture(m) : std::nullopt;
@@ -7315,7 +7322,11 @@ Result<StepResult> World::step(const MotionInput& input, const rules::Movement& 
     // The monsters' phase in turns plays faster than real time (TurnRules).
     const float paced =
         m_turns && m_turns->monsters && m_turnRules ? seconds * m_turnRules->monsterPace : seconds;
+    if (m_turns && !m_turns->monsters) {
+        flyShotsOut(movement);
+    }
     flyMissiles(movement, paced);
+    showShots(seconds);
     if (m_turns) {
         stepTurns(movement, paced);
     } else {
@@ -7384,6 +7395,7 @@ bool World::endTurns() {
     if (!m_turns || !m_turnRules || m_turns->monsters) {
         return false;
     }
+    flushShots();
     // What each waits becomes its recovery (read from the exe, FUN_00405bd0).
     for (const auto& entry : m_turns->party.entries()) {
         if (entry.character < m_party.characters.size()) {
@@ -7414,12 +7426,183 @@ void World::tookTurn(int cost) {
 }
 
 bool World::partyMissilesFlying() const {
-    return std::ranges::any_of(m_missiles,
-                               [](const Missile& missile) { return missile.shot && !missile.burst; });
+    return !m_replays.empty() || std::ranges::any_of(m_missiles, [](const Missile& missile) {
+        return missile.shot && !missile.burst;
+    });
 }
 
 bool World::missilesFlying() const {
-    return std::ranges::any_of(m_missiles, [](const Missile& missile) { return !missile.burst; });
+    return !m_replays.empty() ||
+           std::ranges::any_of(m_missiles, [](const Missile& missile) { return !missile.burst; });
+}
+
+bool World::down(std::size_t index) const {
+    if (monsterGone(index) || doomed(index)) {
+        return true;
+    }
+    const auto state = index < m_acts.size() ? m_acts[index].state : MonsterState::Standing;
+    return state == MonsterState::Dying || state == MonsterState::Dead;
+}
+
+void World::flyShotsOut(const rules::Movement& movement) {
+    if (std::ranges::none_of(m_missiles, [](const Missile& missile) { return missile.shot != nullptr; })) {
+        return;
+    }
+    // A trap's flies on as it is.
+    std::vector<Missile> others;
+    std::erase_if(m_missiles, [&others](const Missile& missile) {
+        if (missile.shot == nullptr) {
+            others.push_back(missile);
+            return true;
+        }
+        return false;
+    });
+    const std::vector<MonsterAct> before = m_acts;
+    const std::vector<Vec3> pushedBefore = m_monsterPushes;
+    std::vector<MonsterAct> last = m_acts;
+    ShotReplay replay;
+    constexpr float kTick = 1.0f / 128.0f;
+    constexpr std::size_t kMostTicks = 128 * 60;
+    while (!m_missiles.empty() && replay.frames.size() < kMostTicks) {
+        const auto sounds = m_sounds.size();
+        const auto blows = m_shotBlows.size();
+        const auto bursts = m_partyBursts.size();
+        flyMissiles(movement, kTick);
+        const std::size_t frame = replay.frames.size();
+        replay.frames.push_back(m_missiles);
+        for (auto i = sounds; i < m_sounds.size(); ++i) {
+            replay.sounds.emplace_back(frame, m_sounds[i]);
+        }
+        m_sounds.resize(sounds);
+        for (auto i = blows; i < m_shotBlows.size(); ++i) {
+            replay.blows.emplace_back(frame, m_shotBlows[i]);
+        }
+        m_shotBlows.resize(blows);
+        for (auto i = bursts; i < m_partyBursts.size(); ++i) {
+            replay.bursts.emplace_back(frame, m_partyBursts[i]);
+        }
+        m_partyBursts.resize(bursts);
+        last.resize(m_acts.size());
+        for (std::size_t i = 0; i < m_acts.size(); ++i) {
+            const auto& act = m_acts[i];
+            auto& was = last[i];
+            if (act.state != was.state || act.ticks != was.ticks || act.length != was.length) {
+                replay.acts.push_back({.frame = frame,
+                                       .monster = i,
+                                       .state = act.state,
+                                       .ticks = act.ticks,
+                                       .length = act.length,
+                                       .push = i < m_monsterPushes.size() ? m_monsterPushes[i] : Vec3(0.0f)});
+                was = act;
+            }
+        }
+    }
+    // Shown as they were till the shot reaches them; the slain doomed.
+    for (const auto& changed : replay.acts) {
+        const auto i = changed.monster;
+        if (i >= m_acts.size()) {
+            continue;
+        }
+        if (i < before.size()) {
+            m_acts[i].state = before[i].state;
+            m_acts[i].ticks = before[i].ticks;
+            m_acts[i].length = before[i].length;
+        }
+        if (i < m_monsterPushes.size()) {
+            m_monsterPushes[i] = i < pushedBefore.size() ? pushedBefore[i] : Vec3(0.0f);
+        }
+        if (changed.state == MonsterState::Dying || changed.state == MonsterState::Dead) {
+            m_doomed.resize(std::max(m_doomed.size(), i + 1), false);
+            m_doomed[i] = true;
+        }
+    }
+    m_missiles = std::move(others);
+    m_replays.push_back(std::move(replay));
+    m_shownMissiles.clear();
+    for (const auto& shown : m_replays) {
+        if (!shown.frames.empty()) {
+            m_shownMissiles.insert(m_shownMissiles.end(), shown.frames.front().begin(),
+                                   shown.frames.front().end());
+        }
+    }
+    m_shownMissiles.insert(m_shownMissiles.end(), m_missiles.begin(), m_missiles.end());
+    ++m_missileChanges;
+}
+
+void World::showUpTo(ShotReplay& replay, std::size_t frame) {
+    std::erase_if(replay.acts, [&](const ShotReplay::Act& changed) {
+        if (changed.frame > frame) {
+            return false;
+        }
+        const auto i = changed.monster;
+        if (i < m_acts.size() &&
+            !(m_acts[i].state == MonsterState::Dying && changed.state != MonsterState::Dead) &&
+            m_acts[i].state != MonsterState::Dead) {
+            m_acts[i].state = changed.state;
+            m_acts[i].ticks = changed.ticks;
+            m_acts[i].length = changed.length;
+            if (i < m_monsterPushes.size()) {
+                m_monsterPushes[i] = changed.push;
+            }
+            ++m_monsterChanges;
+        }
+        if ((changed.state == MonsterState::Dying || changed.state == MonsterState::Dead) &&
+            i < m_doomed.size()) {
+            m_doomed[i] = false;
+        }
+        return true;
+    });
+    const auto due = [frame](const auto& entry) { return entry.first <= frame; };
+    for (const auto& [at, made] : replay.sounds) {
+        if (at <= frame) {
+            m_sounds.push_back(made);
+        }
+    }
+    std::erase_if(replay.sounds, due);
+    for (const auto& [at, blow] : replay.blows) {
+        if (at <= frame) {
+            m_shotBlows.push_back(blow);
+        }
+    }
+    std::erase_if(replay.blows, due);
+    for (const auto& [at, burst] : replay.bursts) {
+        if (at <= frame) {
+            m_partyBursts.push_back(burst);
+        }
+    }
+    std::erase_if(replay.bursts, due);
+}
+
+void World::showShots(float seconds) {
+    if (m_replays.empty()) {
+        return;
+    }
+    constexpr double kTicksPerSecond = 128.0;
+    m_shownMissiles.clear();
+    for (auto& replay : m_replays) {
+        replay.shown += static_cast<double>(seconds) * kTicksPerSecond;
+        const auto frame = static_cast<std::size_t>(replay.shown);
+        showUpTo(replay, frame);
+        if (frame < replay.frames.size()) {
+            const auto& flying = replay.frames[frame];
+            m_shownMissiles.insert(m_shownMissiles.end(), flying.begin(), flying.end());
+        }
+    }
+    std::erase_if(m_replays, [](const ShotReplay& replay) {
+        return static_cast<std::size_t>(replay.shown) >= replay.frames.size();
+    });
+    m_shownMissiles.insert(m_shownMissiles.end(), m_missiles.begin(), m_missiles.end());
+    ++m_missileChanges;
+}
+
+void World::flushShots() {
+    for (auto& replay : m_replays) {
+        showUpTo(replay, replay.frames.size());
+    }
+    m_replays.clear();
+    m_shownMissiles.clear();
+    m_doomed.clear();
+    ++m_missileChanges;
 }
 
 void World::syncTurns() {

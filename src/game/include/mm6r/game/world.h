@@ -637,6 +637,12 @@ public:
     void tookTurn(int cost);
     // Whether any of the party's missiles is in flight.
     [[nodiscard]] bool partyMissilesFlying() const;
+    // Whether monster `index` is slain by a shot of the turn-based mode that
+    // is still shown flying (flyShotsOut): fallen for whoever aims next,
+    // falling as the shot reaches it.
+    [[nodiscard]] bool doomed(std::size_t index) const noexcept {
+        return index < m_doomed.size() && m_doomed[index];
+    }
     // The actions of the monsters of the map, one for each of monsters().
     [[nodiscard]] std::span<const MonsterAct> monsterActs() const noexcept { return m_acts; }
     // The monsters as the party comes to a map from another (read from the
@@ -765,7 +771,12 @@ public:
         // passed through after that so as not to glance off it again.
         std::optional<std::size_t> glancedOff{};
     };
-    [[nodiscard]] std::span<const Missile> missiles() const noexcept { return m_missiles; }
+    // As drawn: in the turn-based mode the party's shots as they are shown
+    // (flyShotsOut).
+    [[nodiscard]] std::span<const Missile> missiles() const noexcept {
+        return m_replays.empty() ? std::span<const Missile>(m_missiles)
+                                 : std::span<const Missile>(m_shownMissiles);
+    }
     // What Wizard Eye marks on the map (read from the exe, FUN_00437220):
     // the monsters the party has been near (the exe's flag; MonsterAct::woken)
     // and the dead; with `objects`, the items lying and the missiles flying.
@@ -1998,6 +2009,40 @@ private:
     // standing at `partyBase`, `partyHeight` tall.
     void burstArea(Vec3 at, const Shot& shot, Vec3 partyBase, float partyHeight);
     void flyMissiles(const rules::Movement& movement, float seconds);
+    // Whether monster `index` has fallen, or is doomed.
+    [[nodiscard]] bool down(std::size_t index) const;
+    // In the turn-based mode the dice of the party's shots are thrown as they
+    // leave (the user's design, deviations W22): the monsters standing in
+    // the party's phase, its missiles just launched fly out at once, a tick
+    // at a time, striking and slaying, so the next aims past the slain; what
+    // the monsters show of it (a flinch, a fall, a push), the sounds, the
+    // blows told and the party's bursts wait for the shot as it is shown
+    // flying (showShots), the slain doomed till then.
+    void flyShotsOut(const rules::Movement& movement);
+    // The shots shown `seconds` on, what they did as they reach it.
+    void showShots(float seconds);
+    // All of them shown at once (the turn-based mode left).
+    void flushShots();
+    struct ShotReplay {
+        std::vector<std::vector<Missile>> frames; // a tick each
+        struct Act {
+            std::size_t frame = 0;
+            std::size_t monster = 0;
+            MonsterState state = MonsterState::Standing;
+            std::int32_t ticks = 0;
+            std::int32_t length = 0;
+            Vec3 push{0.0f};
+        };
+        std::vector<Act> acts;
+        std::vector<std::pair<std::size_t, Sound>> sounds;
+        std::vector<std::pair<std::size_t, ShotBlow>> blows;
+        std::vector<std::pair<std::size_t, PartyBurst>> bursts;
+        double shown = 0.0; // ticks
+    };
+    void showUpTo(ShotReplay& replay, std::size_t frame);
+    std::vector<ShotReplay> m_replays;
+    std::vector<Missile> m_shownMissiles;
+    std::vector<bool> m_doomed;
     // The splash of an object fallen into water at `at` (its top), as the
     // exe makes it (FUN_0042ac10); false if there is none.
     bool splashAt(Vec3 at);
