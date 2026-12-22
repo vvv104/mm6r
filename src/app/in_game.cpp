@@ -9544,7 +9544,7 @@ core::Result<void> InGame::update(float seconds) {
                                  triggered ? game::World::Nearest::Anything : game::World::Nearest::Lying);
     }
     mark("trigger");
-    if (m_controls.takeAttack(seconds) && !inside && !m_world.paused()) {
+    if (m_controls.takeAttack(seconds, m_world.turnBased()) && !inside && !m_world.paused()) {
         attackKey();
     }
     mark("attack");

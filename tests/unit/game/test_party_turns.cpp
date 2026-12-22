@@ -26,7 +26,8 @@ mm6r::rules::TurnRules rules() {
             .idle = 64,
             .rest = 256,
             .restSpread = 256,
-            .roundClock = 426.66666f};
+            .roundClock = 426.66666f,
+            .monsterPace = 2.0f};
 }
 
 // The turns `party` takes in its phase, each at `cost`, in order.
@@ -67,6 +68,7 @@ TEST_CASE("parseTurnRules reads the turn-based mode of mm6.json") {
     CHECK(r.rest == 256);
     CHECK(r.restSpread == 256);
     CHECK(r.roundClock == doctest::Approx(1280.0f / 3.0f));
+    CHECK(r.monsterPace == 2.0f);
     CHECK_FALSE(mm6r::rules::parseTurnRules(R"({"turns": {}})", "test").ok());
 }
 

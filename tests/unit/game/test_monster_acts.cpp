@@ -328,6 +328,34 @@ TEST_CASE("fight has a monster that shoots shoot, then circle the party while it
     CHECK(*back > 2048 - 16);
 }
 
+TEST_CASE("fight in turns dodges nothing: one hand to hand comes straight on, one that shoots stands") {
+    using mm6r::game::Attack;
+    using mm6r::game::fight;
+    const auto rules = movingRules();
+    constexpr bool kInTurns = true;
+    const mm6r::game::Fighter fighter{
+        .speed = 200.0f, .recovery = 100, .ranged = false, .strike = 40, .leftward = false};
+    MonsterAct act;
+    // Far: straight at it (north), not a zigzag, at most 128 ticks.
+    const mm6r::game::Foe far{.offset = {0.0f, 3100.0f}, .distance = 3000.0f, .seen = true};
+    CHECK(fight(act, far, Attack::First, fighter, rules, rollingEach({1}), kInTurns) == 512);
+    CHECK(act.state == MonsterState::Pursuing);
+    CHECK(act.length == 128);
+    CHECK(fight(act, far, Attack::Second, fighter, rules, rollingEach({10, 0}), kInTurns) == 512);
+
+    // One that shoots, recovering: stands facing the party (east) for its recovery.
+    const mm6r::game::Fighter archer{
+        .speed = 200.0f, .recovery = 100, .ranged = true, .strike = 48, .leftward = false};
+    const mm6r::game::Foe aside{.offset = {1000.0f, 0.0f}, .distance = 960.0f, .seen = true};
+    act.recovery = 30;
+    CHECK(fight(act, aside, Attack::First, archer, rules, rollingEach({0}), kInTurns) == 0);
+    CHECK(act.state == MonsterState::Standing);
+    CHECK(act.length == 60);
+    act.recovery = 0;
+    CHECK(fight(act, aside, Attack::First, archer, rules, rollingEach({0}), kInTurns) == 0);
+    CHECK(act.state == MonsterState::RangedAttack);
+}
+
 TEST_CASE(
     "shoveOn: one coming at the party shoves one nearer it on, going a part of its way (the user's design)") {
     using mm6r::Vec2;

@@ -176,8 +176,12 @@ public:
     // one attack, held it goes on after that wait, as the original's keys
     // repeat after the system's wait (seen in it); held, it goes on whatever
     // other key is pressed, a key of motion too (the user's design; the
-    // system's repeats stop at another key).
-    [[nodiscard]] bool takeAttack(float seconds);
+    // system's repeats stop at another key). `evenly` (in the turn-based
+    // mode): held, it goes on every kEvenRepeat seconds from the press, the
+    // first wait as the rest, so the characters strike one after another at
+    // an even pace and a press is still one (the user's design).
+    [[nodiscard]] bool takeAttack(float seconds, bool evenly = false);
+    static constexpr float kEvenRepeat = 0.2f;
     // Whether a combat cast, or one not of combat, was asked for since the
     // last call (at what is pointed at); the combat cast's key held asks on,
     // as the attack's.
@@ -232,6 +236,7 @@ private:
     std::vector<bool> m_castCombatDown; // by input of the combat cast
     float m_attackHeld = 0.0f;          // seconds the attack's key is held since its press
     float m_castCombatHeld = 0.0f;      // so the combat cast's
+    float m_attackWait = 0.0f;          // held evenly since the press or the last repeat
     bool m_castNonCombat = false;
     bool m_freeLook = false;
     ControlKeys m_keys;

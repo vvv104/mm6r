@@ -6404,6 +6404,24 @@ TEST_CASE("World's turn-based mode: the turns taken, a round is over, the clock 
     CHECK(w.world.partyTurns()->rounds() == 2);
 }
 
+TEST_CASE("World's turn-based mode: the monsters' phase plays faster than real time, as the rules say") {
+    WanderingWorld w({8000, 0, 0}, 0);
+    turnsOn(w);
+    while (w.world.turnOf()) {
+        w.world.tookTurn(kTurn);
+    }
+    REQUIRE(w.world.step({}, kMovement, 1.0f / 128.0f).ok());
+    REQUIRE(w.world.monstersActing());
+    int steps = 1;
+    while (w.world.monstersActing() && steps < 1000) {
+        REQUIRE(w.world.step({}, kMovement, 1.0f / 128.0f).ok());
+        ++steps;
+    }
+    // A round of 213 ticks at twice the pace: some 107 ticks of real time.
+    CHECK(steps >= 105);
+    CHECK(steps <= 112);
+}
+
 TEST_CASE("World's turn-based mode: each acts as often as its recovery lets it, a long one passes a round") {
     WanderingWorld w({8000, 0, 0}, 0);
     turnsOn(w);
@@ -6449,21 +6467,30 @@ TEST_CASE(
     CHECK_LE(blows, liveBlows + 1);
 }
 
-TEST_CASE("World's turn-based mode: a monster far off comes in its phase as far as in real time") {
+TEST_CASE(
+    "World's turn-based mode: a monster far off comes in its phase as far as in real time, straight on") {
     WanderingWorld w({3000, 0, 0}, 4);
     turnsOn(w);
     REQUIRE(stepTakingTurns(w, [&] { return w.world.monstersActing(); }));
     const Vec3 start = placeOf(w.world.monsters()[0]);
-    REQUIRE(stepUntil(w, [&] { return !w.world.monstersActing(); }));
-    const float went = glm::length(placeOf(w.world.monsters()[0]) - start);
-    // In real time, once it goes at the party.
+    float went = 0.0f;
+    Vec3 at = start;
+    REQUIRE(stepUntil(w, [&] {
+        went += glm::length(placeOf(w.world.monsters()[0]) - at);
+        at = placeOf(w.world.monsters()[0]);
+        return !w.world.monstersActing();
+    }));
+    // Straight on: its way is as long as how far it came.
+    CHECK(glm::length(at - start) > went * 0.95f);
+    // In real time, once it goes at the party, zigzagging: as long a way.
     WanderingWorld live({3000, 0, 0}, 4);
     REQUIRE(live.untilWalking());
-    const Vec3 from = placeOf(live.world.monsters()[0]);
+    float liveWent = 0.0f;
     for (int i = 0; i < kTurn; ++i) {
+        const Vec3 from = placeOf(live.world.monsters()[0]);
         REQUIRE(live.world.step({}, kMovement, 1.0f / 128.0f).ok());
+        liveWent += glm::length(placeOf(live.world.monsters()[0]) - from);
     }
-    const float liveWent = glm::length(placeOf(live.world.monsters()[0]) - from);
     CHECK(liveWent > 300.0f);
     CHECK(went > liveWent * 0.8f);
     CHECK(went < liveWent * 1.2f);
