@@ -8,8 +8,11 @@
 
 #include <array>
 #include <cstdint>
+#include <map>
 #include <optional>
+#include <set>
 #include <span>
+#include <string>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -47,6 +50,15 @@ public:
 
     // An upright cylinder standing on `base`.
     void addCylinder(Vec3 base, float radius, float height);
+
+    // Stands the columns of the map's `decorations` anew, as outdoor() and
+    // indoor() do, in place of those they or an earlier call stood: none for
+    // the decorations `gone` names (taken away, hidden), and those `retyped`
+    // names by the kind it gives them (an event's SetSprite). Other cylinders
+    // stay.
+    void placeDecorations(std::span<const data::BlvDecoration> decorations, const data::DecorationList& kinds,
+                          const std::set<std::size_t>& gone,
+                          const std::map<std::size_t, std::string>& retyped);
 
     // What moves on a map (monsters): upright cylinders the party is pushed
     // out of as out of the others, set anew as they move.
@@ -123,6 +135,7 @@ private:
         Vec3 base{0.0f};
         float radius = 0.0f;
         float height = 0.0f;
+        bool decoration = false; // a decoration's column (placeDecorations)
     };
 
     std::vector<Face> m_floors;

@@ -4535,6 +4535,7 @@ void World::fillDecorations(bool fresh) {
         }
         ++next;
     }
+    placeDecorationColumns();
 }
 
 std::optional<std::uint32_t> World::decorationEvent(std::size_t decoration) const {
@@ -4563,6 +4564,7 @@ void World::setDecorationSprite(std::uint32_t decoration, bool shown, std::strin
         m_goneDecorations.insert(decoration);
     }
     ++m_decorationChanges;
+    placeDecorationColumns();
 }
 
 std::optional<std::string> World::decorationHint(std::size_t decoration) const {
@@ -4590,6 +4592,7 @@ void World::changeDecorationEvent(std::uint32_t event) {
     if (value == 0) {
         m_goneDecorations.insert(*acting);
         ++m_decorationChanges;
+        placeDecorationColumns();
     }
 }
 
@@ -5891,8 +5894,14 @@ void World::buildCollider() {
     } else if (const auto* map = indoor(); map != nullptr && m_doors) {
         m_collider = Collider::indoor(map->geometry, m_doors->vertices(), m_maps->decorations(), {});
     }
+    placeDecorationColumns();
     setMovers();
     boxFaces();
+}
+
+void World::placeDecorationColumns() {
+    m_collider.placeDecorations(decorationsHere(), m_maps->decorations(), m_goneDecorations,
+                                m_decorationKinds);
 }
 
 void World::boxFaces() {

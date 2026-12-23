@@ -780,9 +780,11 @@ TEST_CASE("World gives a decoration another kind, or hides it, as SetSprite says
     CHECK(world.decorationKinds().at(0) == "Tree06");
     CHECK(world.decorationChanges() != changes);
     CHECK_FALSE(world.goneDecorations().contains(0));
+    const auto columns = world.collider().cylinderCount();
     world.runEvent(6);
     CHECK(world.goneDecorations().contains(0));
-    CHECK(world.decorationKinds().at(0) == "Tree06"); // "0" keeps the kind
+    CHECK(world.collider().cylinderCount() == columns - 1); // hidden, nor met when walked into
+    CHECK(world.decorationKinds().at(0) == "Tree06");       // "0" keeps the kind
     // A map loaded anew starts as the map has it.
     REQUIRE(world.enter("oute3.odm", {}).ok());
     CHECK(world.decorationKinds().empty());
@@ -897,8 +899,10 @@ TEST_CASE("World takes away a decoration whose event becomes none") {
     contents.kinds.push_back({.decorations = {0}, .contents = {{.below = 100, .value = 29, .spread = 0}}});
     world.setDecorationContents(contents);
     const auto changes = world.decorationChanges();
+    const auto columns = world.collider().cylinderCount();
     CHECK(world.act({0.0f, 0.0f, 20.0f}, {1.0f, 0.0f, 0.0f}, 384.0f));
     CHECK(world.goneDecorations() == std::set<std::size_t>{0});
+    CHECK(world.collider().cylinderCount() == columns - 1); // nor met when walked into
     CHECK(world.decorationChanges() != changes);
     CHECK_FALSE(world.decorationEvent(0).has_value());
     CHECK_FALSE(world.act({0.0f, 0.0f, 20.0f}, {1.0f, 0.0f, 0.0f}, 384.0f));
