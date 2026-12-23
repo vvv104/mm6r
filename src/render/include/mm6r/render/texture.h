@@ -39,6 +39,12 @@ public:
     [[nodiscard]] u16 handle() const noexcept { return m_handle; }
     [[nodiscard]] u64 imguiId() const noexcept { return m_handle; }
 
+    // The bgfx sampler flags of the texture's own filter, held at its edges
+    // across u (`holdU`) and v (`holdV`) and repeated along the others: the
+    // same texture bound to a second sampler for the faces that lie within
+    // one copy of it (05-rendering.md).
+    [[nodiscard]] u32 heldSampler(bool holdU, bool holdV) const noexcept;
+
 private:
     static constexpr u16 kInvalid = 0xFFFF;
 
@@ -46,6 +52,7 @@ private:
 
     u16 m_handle = kInvalid;
     IVec2 m_size{};
+    u32 m_filter = 0; // the filter's sampler flags, no wrapping
 };
 
 } // namespace mm6r::render

@@ -21,6 +21,7 @@ mm6r_add_module(assets
         smacker_video.cpp
         stb_image.cpp
         texture_flow.cpp
+        texture_seams.cpp
     DEPS
         mm6r::core
         mm6r::data

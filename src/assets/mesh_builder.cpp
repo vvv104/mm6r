@@ -71,9 +71,10 @@ void MeshBuilder::addPolygon(const std::string& texture, std::span<const Corner>
     const auto first = static_cast<u32>(batch.vertices.size());
     const auto count = static_cast<u32>(corners.size());
     // The terrain's tiles run on into one another across the cells but a
-    // shore's, whose transparent edge would show through at the next.
+    // shore's, whose transparent edge would show through at the next, and
+    // one beside another tile.
     WorldVertex kept;
-    if (!style.water && (!style.terrain || style.colorKey)) {
+    if (!style.water && (!style.terrain || style.colorKey || style.held)) {
         keepTextureRange(kept, corners);
     }
     for (const auto& corner : corners) {

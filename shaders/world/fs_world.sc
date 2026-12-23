@@ -39,6 +39,9 @@ SAMPLER2DSHADOW(s_shadow2, 3);
 SAMPLER2DSHADOW(s_shadow3, 4);
 SAMPLER2D(s_reflection, 5);
 SAMPLER2D(s_shore, 6);
+SAMPLER2D(s_textureHeld, 8);  // s_texture held at its edges both ways
+SAMPLER2D(s_textureHeldU, 9); // across u alone
+SAMPLER2D(s_textureHeldV, 10); // across v alone
 uniform vec4 u_color;
 uniform vec4 u_lighting;                    // x: light count, y: 1 to light, z: depth of full darkness,
                                             // w: uniform darkness (0 or more) instead of the depth term
@@ -145,17 +148,54 @@ vec2 shoreWash(float edge, vec2 at, float seconds)
 
 void main()
 {
-	// Smoothed, the texture is not taken from past the face's own range of
-	// it, half a texel in: no line of its other edge where a face ends.
+	// Smoothed, the texture is taken from no farther than the face's own
+	// range of it: no line of its other edge, nor of a part of it past the
+	// face, where the face ends. The coordinates are kept inside the range by
+	// the reach of the pixel's filtering there, from their slopes (the mip
+	// level and the slant: half the pixel's footprint, half a texel at the
+	// least); and
+	// along an axis over which the face lies within one copy of the texture,
+	// that copy is held at its edges by the sampler too; a face over more
+	// than one copy along an axis repeats it there (assets::heldAxes,
+	// assets::findTextureSeams). The sampler is picked by the face, the
+	// slopes taken before it.
 	vec2 uv = v_texcoord0;
+	vec2 slopeX = dFdx(uv);
+	vec2 slopeY = dFdy(uv);
+	vec4 color;
 	if (v_range.x <= v_range.z)
 	{
-		vec2 inset = 0.5 / textureSize(s_texture, 0);
-		vec2 least = min(v_range.xy + inset, (v_range.xy + v_range.zw) * 0.5);
-		vec2 most = max(v_range.zw - inset, least);
-		uv = clamp(uv, least, most);
+		vec2 reach = 0.5 * max(max(abs(slopeX), abs(slopeY)), 1.0 / vec2(textureSize(s_texture, 0)));
+		vec2 least = min(v_range.xy + reach, (v_range.xy + v_range.zw) * 0.5);
+		vec2 most = max(v_range.zw - reach, least);
+		vec2 kept = clamp(uv, least, most);
+		const float slack = 0.001;
+		vec2 copy = floor(v_range.xy + slack);
+		bool holdU = v_range.z <= copy.x + 1.0 + slack;
+		bool holdV = v_range.w <= copy.y + 1.0 + slack;
+		vec2 within = vec2(holdU ? clamp(kept.x - copy.x, 0.0, 1.0) : kept.x,
+		                   holdV ? clamp(kept.y - copy.y, 0.0, 1.0) : kept.y);
+		if (holdU && holdV)
+		{
+			color = texture2DGrad(s_textureHeld, within, slopeX, slopeY);
+		}
+		else if (holdU)
+		{
+			color = texture2DGrad(s_textureHeldU, within, slopeX, slopeY);
+		}
+		else if (holdV)
+		{
+			color = texture2DGrad(s_textureHeldV, within, slopeX, slopeY);
+		}
+		else
+		{
+			color = texture2DGrad(s_texture, kept, slopeX, slopeY);
+		}
 	}
-	vec4 color = texture2D(s_texture, uv);
+	else
+	{
+		color = texture2DGrad(s_texture, uv, slopeX, slopeY);
+	}
 	// A fountain's falling water, marked in its picture (u_water.x 2;
 	// water_sprites.h): drawn as water at the end.
 	vec3 painted = color.rgb;

@@ -68,6 +68,27 @@ WorldMesh buildOutdoorMesh(const data::OdmMap& map, const data::TileTable& tiles
     MeshBuilder builder(textureSize);
     const auto entries = tiles.entries();
 
+    // The texture a cell is drawn with, empty for none.
+    const auto cellTexture = [&](std::size_t row, std::size_t column) -> std::string_view {
+        const std::size_t cell = (row * data::kOdmCells) + column;
+        if (row + 1 >= data::kOdmCells || column + 1 >= data::kOdmCells || cell >= map.tiles.size()) {
+            return {};
+        }
+        const std::size_t tile = data::terrainTileIndex(map, map.tiles[cell]);
+        if (tile >= entries.size() || !builder.textureSize(entries[tile].texture)) {
+            return {};
+        }
+        return entries[tile].texture;
+    };
+    // Whether a cell of `texture` has a cell of another texture beside it.
+    const auto besideOther = [&](std::size_t row, std::size_t column, std::string_view texture) {
+        const std::array<std::string_view, 4> next{
+            row > 0 ? cellTexture(row - 1, column) : std::string_view{}, cellTexture(row + 1, column),
+            column > 0 ? cellTexture(row, column - 1) : std::string_view{}, cellTexture(row, column + 1)};
+        return std::ranges::any_of(
+            next, [texture](std::string_view other) { return !other.empty() && !sameName(other, texture); });
+    };
+
     // Terrain: the cell between corners (row, column) and (row + 1, column + 1).
     for (std::size_t row = 0; row + 1 < data::kOdmCells; ++row) {
         for (std::size_t column = 0; column + 1 < data::kOdmCells; ++column) {
@@ -103,7 +124,8 @@ WorldMesh buildOutdoorMesh(const data::OdmMap& map, const data::TileTable& tiles
                 }
                 builder.addPolygon(desc.texture, corners, 0.0f, 0, {.colorKey = true, .terrain = true});
             } else {
-                builder.addPolygon(desc.texture, corners, 0.0f, 0, {.terrain = true});
+                builder.addPolygon(desc.texture, corners, 0.0f, 0,
+                                   {.terrain = true, .held = besideOther(row, column, desc.texture)});
             }
         }
     }
