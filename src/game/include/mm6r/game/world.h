@@ -559,6 +559,11 @@ public:
         m_poseLength = std::move(length);
     }
     [[nodiscard]] const rules::MonsterActRules& monsterActRules() const noexcept { return m_actRules; }
+    // Whether a monster kind (dmonlist.bin) leaves a body, its Dead pose a
+    // picture: one that does not is gone once dead, its kind's quest item or
+    // else what it carries left on the ground where it fell (read from the
+    // exe). Without it every kind does.
+    void setBodies(std::function<bool(std::uint16_t kind)> leaves) { m_bodies = std::move(leaves); }
     // How monsters' blows reach the party (rules/monster_blows.h); none, and
     // they reach it nowhere.
     void setMonsterBlows(const rules::MonsterBlowRules& rules) { m_blowRules = rules; }
@@ -645,6 +650,10 @@ public:
     }
     // The actions of the monsters of the map, one for each of monsters().
     [[nodiscard]] std::span<const MonsterAct> monsterActs() const noexcept { return m_acts; }
+    // How a monster went at its last move, units a second (0 standing).
+    [[nodiscard]] Vec3 monsterMotion(std::size_t index) const {
+        return index < m_monsterMotion.size() ? m_monsterMotion[index] : Vec3(0.0f);
+    }
     // The monsters as the party comes to a map from another (read from the
     // exe, 0x408f80; moved within its own map, not): each that is not
     // dead, dying, removed, turned to stone or paralysed is whole, at its
@@ -900,9 +909,10 @@ public:
                      Strike strike, const rules::CombatRules& combat, const rules::CharacterRules& characters,
                      const rules::Movement& movement);
     // `count` of them in a fan across `arc` (radians; read from the exe):
-    // evenly from one side of the way `ahead` faces to the other, rising as
-    // `ahead` does, or as the way to the monster at `target` does where
-    // `targetPitch` and there is one; each strikes as `strike`.
+    // evenly from one side to the other of the way to the monster at
+    // `target` (the user's design; aimWay) or, without one, of the way
+    // `ahead` faces, rising as `ahead` does, or as the way to the monster
+    // does where `targetPitch`; each strikes as `strike`.
     bool castFan(std::uint16_t object, std::optional<std::size_t> target, Vec3 ahead, float height, int count,
                  float arc, bool targetPitch, Strike strike, const rules::CombatRules& combat,
                  const rules::CharacterRules& characters, const rules::Movement& movement);
@@ -1809,6 +1819,7 @@ private:
     std::optional<MonsterSpawn> m_spawn;
     rules::MonsterActRules m_actRules;
     KindPoseLength m_poseLength;
+    std::function<bool(std::uint16_t)> m_bodies; // setBodies
     // The ways monsters look for (way_search.h, rules::MonsterActRules::ways).
     struct MonsterWay {
         std::vector<Vec3> points{};
@@ -1845,6 +1856,7 @@ private:
     float m_stepHeight = 0.0f;                                    // the party's, the last step
     // Where the monsters that moved are, finer than the map's whole units.
     std::vector<std::optional<Vec3>> m_monsterPlaces;
+    std::vector<Vec3> m_monsterMotion; // monsterMotion
     // How fast each monster in the air falls, units a second.
     std::vector<float> m_monsterFalls;
     // How each monster is pushed now, units a second (Strike::push); 0 not.
@@ -1983,6 +1995,19 @@ private:
     [[nodiscard]] bool wayOpen(std::size_t index) const;
     // How far the party is from a monster, by the exe's approximate length.
     [[nodiscard]] int roughDistance(const data::DlvMonster& monster) const;
+    // The way from `from` for a missile at `speed` aimed at the monster at
+    // `index` (the point `combat.aimHeight` up it), led to meet it as it
+    // goes when `combat.leadShots`.
+    [[nodiscard]] Vec3 aimWay(Vec3 from, float speed, std::size_t index,
+                              const rules::CombatRules& combat) const;
+    // The monster at `index`, hurt or slain by the party, is seen by those
+    // of its family near (rules::MonsterActRules::Witnesses).
+    void witness(std::size_t index);
+    // The dead of a kind that leaves no body are gone, what they carry left
+    // on the ground (setBodies).
+    void clearBodiless();
+    // The party's reputation less `loss`, logged.
+    void loseReputation(int loss);
     [[nodiscard]] bool flees(std::size_t index, const data::MonsterKind& kind) const;
     // A round over: the clock moves on, the party's phase begins.
     void endRound();

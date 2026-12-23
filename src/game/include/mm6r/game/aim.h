@@ -43,4 +43,11 @@ struct AimRay {
                                                    std::optional<std::size_t> held, float cone, float hold,
                                                    float margin);
 
+// Where to send a missile from `from` at `speed` (units a second) to meet
+// what is at `at` going on at `motion` (units a second) unchanged: the
+// nearest such meeting, as the shot leaves (the user's design: led once, not
+// steered in flight; one that turns aside then escapes it); `at` itself
+// when none can be met or `speed` is not above 0.
+[[nodiscard]] Vec3 leadPoint(Vec3 from, float speed, Vec3 at, Vec3 motion);
+
 } // namespace mm6r::game

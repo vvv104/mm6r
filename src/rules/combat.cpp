@@ -115,6 +115,9 @@ Result<CombatRules> parseCombat(std::string_view json, std::string_view source,
             "are required",
             where);
     }
+    if (entry->contains("leadShots") && !flag("leadShots", out.leadShots)) {
+        return makeError("leadShots is true or false", where);
+    }
     out.aimCone = glm::radians(out.aimCone);
     out.aimHold = glm::radians(out.aimHold);
     out.aimMargin = glm::radians(out.aimMargin);

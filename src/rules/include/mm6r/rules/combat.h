@@ -158,6 +158,10 @@ struct CombatRules {
     // monitor plays alike (the user's choice, 16:10; the original's screen
     // is 4:3).
     float sightAspect = 0.0f;
+    // The party's arrows, spells and blasters aimed at a monster are led to
+    // meet it as it goes when they leave, in real time (the user's design;
+    // the exe aims at where it is). Without it, at where it is.
+    bool leadShots = false;
     // The party's alarm (the gems at the faces, read from the exe,
     // FUN_00401000): a hostile monster standing nearer than `alarmClose`
     // (its distance less its radius) makes it red, nearer than `alarmNear`

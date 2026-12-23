@@ -2,6 +2,7 @@
 
 #include <doctest/doctest.h>
 #include <glm/ext/scalar_constants.hpp>
+#include <glm/geometric.hpp>
 
 #include <array>
 #include <cmath>
@@ -12,6 +13,7 @@ using mm6r::game::aimGap;
 using mm6r::game::AimRay;
 using mm6r::game::AimSight;
 using mm6r::game::chooseAim;
+using mm6r::game::leadPoint;
 
 namespace {
 
@@ -78,4 +80,26 @@ TEST_CASE("aim: the one held stays while the cross is about as near to it, else 
     const std::array others{AimSight{.index = 1, .gap = 0.02f, .health = 1.0f}};
     CHECK(chooseAim(others, 2, kCone, kHold, kMargin) == 1);
     CHECK(chooseAim({}, 2, kCone, kHold, kMargin) == std::nullopt);
+}
+
+TEST_CASE("aim: a shot is led to meet a monster going on as it goes, once, as it leaves") {
+    const Vec3 from(0.0f, 0.0f, 0.0f);
+    // Standing still, or no speed: at it.
+    CHECK(leadPoint(from, 1000.0f, Vec3(3000.0f, 0.0f, 0.0f), Vec3(0.0f)) == Vec3(3000.0f, 0.0f, 0.0f));
+    CHECK(leadPoint(from, 0.0f, Vec3(3000.0f, 0.0f, 0.0f), Vec3(0.0f, 300.0f, 0.0f)) ==
+          Vec3(3000.0f, 0.0f, 0.0f));
+    // Across the way at 300 a second, 3000 off, the shot at 1000: they meet
+    // where both have gone as long.
+    const Vec3 at(3000.0f, 0.0f, 0.0f);
+    const Vec3 motion(0.0f, 300.0f, 0.0f);
+    const Vec3 met = leadPoint(from, 1000.0f, at, motion);
+    const float time = glm::length(met - from) / 1000.0f;
+    CHECK(met.x == doctest::Approx(3000.0f));
+    CHECK(met.y == doctest::Approx(300.0f * time));
+    CHECK(time == doctest::Approx(3000.0f / std::sqrt((1000.0f * 1000.0f) - (300.0f * 300.0f))));
+    // Coming at the shooter: met sooner, nearer.
+    const Vec3 near = leadPoint(from, 1000.0f, at, Vec3(-500.0f, 0.0f, 0.0f));
+    CHECK(near.x == doctest::Approx(2000.0f));
+    // Faster than the shot and going away: none to meet, at it.
+    CHECK(leadPoint(from, 1000.0f, at, Vec3(2000.0f, 0.0f, 0.0f)) == at);
 }

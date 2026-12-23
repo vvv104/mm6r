@@ -196,6 +196,22 @@ struct MonsterActRules {
         float drop = 0.0f;
     };
     std::optional<Ways> ways{};
+    // Who sees a monster hurt or slain by the party (read from the exe):
+    // each other one that can act (not stone, held, dying, dead or gone),
+    // not hostile, of its family (MONSTERS.TXT number less 1, over
+    // `family`) and nearer than `reach` to it by the exe's approximate
+    // length, no line of sight, turns hostile. The families of `oneFamily`
+    // are one, for one of them hurt or slain. A blow costs the reputation
+    // `hurt` for one not hostile yet, a kill `slain` for one whose kind is at
+    // peace, but in the Arena's fight. None without the object.
+    struct Witnesses {
+        float reach = 0.0f;
+        int family = 1;
+        std::vector<int> oneFamily;
+        int hurt = 0;
+        int slain = 0;
+    };
+    std::optional<Witnesses> witnesses{};
 };
 
 // The `monsterActs` object of `json`; the defaults when there is none.
