@@ -1889,6 +1889,9 @@ private:
     // SetSprite (read from the exe): decoration `decoration` of the map takes
     // the kind `kind` unless it is "0", and is shown or hidden.
     void setDecorationSprite(std::uint32_t decoration, bool shown, std::string_view kind);
+    // Stands the columns the party and monsters meet of the current map's
+    // decorations as they are now: none of those taken away or hidden.
+    void placeDecorationColumns();
     rules::ObjectRules m_objectRules;
     std::uint32_t m_stowedChanges = 0;
     // Sets the quest bit the party's finding item `number` sets, if any

@@ -9,6 +9,7 @@
 #include <array>
 #include <cmath>
 #include <limits>
+#include <string_view>
 #include <utility>
 
 namespace mm6r::game {
@@ -96,19 +97,6 @@ Vec3 toVec3(const std::array<std::int32_t, 3>& v) {
     return {static_cast<float>(v[0]), static_cast<float>(v[1]), static_cast<float>(v[2])};
 }
 
-// Decorations with a radius are cylinders on their place; markers are not.
-void addDecorations(Collider& collider, std::span<const data::BlvDecoration> decorations,
-                    const data::DecorationList& kinds) {
-    for (const auto& decoration : decorations) {
-        const data::DecorationDesc* kind = kinds.find(decoration.name);
-        if (kind == nullptr || kind->marker() || kind->radius == 0) {
-            continue;
-        }
-        collider.addCylinder(toVec3(decoration.position), static_cast<float>(kind->radius),
-                             static_cast<float>(kind->height));
-    }
-}
-
 } // namespace
 
 Collider Collider::outdoor(const data::OdmMap& map, const data::DecorationList& kinds,
@@ -129,7 +117,7 @@ Collider Collider::outdoor(const data::OdmMap& map, const data::DecorationList& 
             collider.addFace(points, toVec3(face.normal));
         }
     }
-    addDecorations(collider, map.decorations, kinds);
+    collider.placeDecorations(map.decorations, kinds, {}, {});
     for (const auto& monster : monsters) {
         if (monster.radius == 0) {
             continue;
@@ -168,7 +156,7 @@ Collider Collider::indoor(const data::BlvMap& map, std::span<const Vec3> vertice
         collider.addFace(points, toVec3(face.normal), f, listedFloor[f] ? kListedFloorNormalZ : kFloorNormalZ,
                          face.sector);
     }
-    addDecorations(collider, map.decorations, kinds);
+    collider.placeDecorations(map.decorations, kinds, {}, {});
     for (const auto& monster : monsters) {
         if (monster.radius != 0) {
             collider.addCylinder({static_cast<float>(monster.position[0]),
@@ -292,6 +280,29 @@ void Collider::moveFaces(const data::BlvMap& map, std::span<const Vec3> vertices
 
 void Collider::addCylinder(Vec3 base, float radius, float height) {
     m_cylinders.push_back({.base = base, .radius = radius, .height = height});
+}
+
+// Decorations with a radius are cylinders on their place; markers are not.
+void Collider::placeDecorations(std::span<const data::BlvDecoration> decorations,
+                                const data::DecorationList& kinds, const std::set<std::size_t>& gone,
+                                const std::map<std::size_t, std::string>& retyped) {
+    std::erase_if(m_cylinders, [](const Cylinder& cylinder) { return cylinder.decoration; });
+    for (std::size_t d = 0; d < decorations.size(); ++d) {
+        if (gone.contains(d)) {
+            continue;
+        }
+        const auto& decoration = decorations[d];
+        const auto changed = retyped.find(d);
+        const data::DecorationDesc* kind = kinds.find(
+            changed != retyped.end() ? std::string_view(changed->second) : std::string_view(decoration.name));
+        if (kind == nullptr || kind->marker() || kind->radius == 0) {
+            continue;
+        }
+        m_cylinders.push_back({.base = toVec3(decoration.position),
+                               .radius = static_cast<float>(kind->radius),
+                               .height = static_cast<float>(kind->height),
+                               .decoration = true});
+    }
 }
 
 namespace {

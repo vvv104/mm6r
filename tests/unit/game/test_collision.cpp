@@ -397,6 +397,41 @@ TEST_CASE("Collider::indoor takes the faces but not the portals, and the decorat
     CHECK(collider.floorUnder({300.0f, 50.0f, 0.0f}, 32.0f) == doctest::Approx(0.0f));
 }
 
+TEST_CASE(
+    "Collider::placeDecorations stands the columns anew: none for a decoration taken away, by its new kind") {
+    const auto kinds = mm6r::data::DecorationList::parse(mm6r::test::decorationList({
+        {.name = "bag", .height = 60, .radius = 40},
+        {.name = "flower"},
+        {.name = "barrel", .height = 80, .radius = 50},
+    }));
+    REQUIRE(kinds.ok());
+    mm6r::data::BlvMap map;
+    std::vector<mm6r::data::BlvDecoration> decorations(3);
+    decorations[0].name = "bag";
+    decorations[0].position = {0, 0, 0};
+    decorations[1].name = "bag";
+    decorations[1].position = {500, 0, 0};
+    decorations[2].name = "flower";
+    decorations[2].position = {1000, 0, 0};
+    map.decorations = decorations;
+    Collider collider = Collider::indoor(map, {}, kinds.value(), {});
+    collider.addCylinder({2000.0f, 0.0f, 0.0f}, 30.0f, 100.0f); // not a decoration's: kept
+    REQUIRE(collider.cylinderCount() == 3);
+
+    // The first bag taken away; the flower made a barrel.
+    collider.placeDecorations(decorations, kinds.value(), {0}, {{2, "barrel"}});
+    CHECK(collider.cylinderCount() == 3);
+    CHECK(collider.pushOut({30.0f, 0.0f, 0.0f}, 20.0f, 100.0f, 32.0f).x == doctest::Approx(30.0f));
+    CHECK(collider.pushOut({530.0f, 0.0f, 0.0f}, 20.0f, 100.0f, 32.0f).x == doctest::Approx(560.0f));
+    CHECK(collider.pushOut({1030.0f, 0.0f, 0.0f}, 20.0f, 100.0f, 32.0f).x == doctest::Approx(1070.0f));
+    CHECK(collider.pushOut({2030.0f, 0.0f, 0.0f}, 20.0f, 100.0f, 32.0f).x == doctest::Approx(2050.0f));
+
+    // Shown again, the flower a flower.
+    collider.placeDecorations(decorations, kinds.value(), {}, {});
+    CHECK(collider.cylinderCount() == 3);
+    CHECK(collider.pushOut({30.0f, 0.0f, 0.0f}, 20.0f, 100.0f, 32.0f).x == doctest::Approx(60.0f));
+}
+
 TEST_CASE("Collider::indoor walks a floor of a sector's list up to 60 degrees, a steeper one is a wall") {
     // Two ramps rising north, each a floor of the sector: one at 53 degrees
     // (the entrance of the Abandoned Temple's door), one at 70.
