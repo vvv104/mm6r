@@ -19,6 +19,9 @@ struct PolygonStyle {
     bool colorKey = false;
     bool water = false;
     bool terrain = false;
+    // A terrain cell kept to its own tile: one beside a cell of another
+    // tile, whose other edge would show at their border (05-rendering.md).
+    bool held = false;
 };
 
 class MeshBuilder {

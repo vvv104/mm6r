@@ -141,6 +141,37 @@ TEST_CASE("buildOutdoorMesh makes a textured quad per cell and the model faces")
     CHECK(mesh.invisibleTriangles.size() == 3); // the trigger, kept apart
 }
 
+TEST_CASE("buildOutdoorMesh keeps a cell of land to its tile where the next cell has another") {
+    auto map = sampleMap();
+    map.models.clear();
+    map.tiles[0] = 90;  // tile 1: grass
+    map.tiles[1] = 90;  // grass, east of it
+    map.tiles[2] = 91;  // tile 2: sand, east of that
+    map.tiles[90] = 90; // grass far off, among no other tile
+    auto table = mm6r::data::TileTable::parse(mm6r::test::tileTable({"", "grass", "sand"}));
+    REQUIRE(table.ok());
+    const auto sized = [](std::string_view name) -> std::optional<IVec2> {
+        return name == "grass" || name == "sand" ? std::optional<IVec2>(IVec2{128, 128}) : std::nullopt;
+    };
+    const auto mesh = buildOutdoorMesh(map, table.value(), sized);
+    const auto grass =
+        std::ranges::find(mesh.batches, std::string("grass"), &mm6r::assets::MeshBatch::texture);
+    const auto sand = std::ranges::find(mesh.batches, std::string("sand"), &mm6r::assets::MeshBatch::texture);
+    REQUIRE(grass != mesh.batches.end());
+    REQUIRE(sand != mesh.batches.end());
+    REQUIRE(grass->vertices.size() == 12);
+    // The first two cells run on into each other; the second, beside the
+    // sand, and the sand keep to their own tiles, so that neither takes the
+    // other edge of its own tile at their border; the far one runs on.
+    CHECK(grass->vertices[0].uMin > grass->vertices[0].uMax);
+    CHECK(grass->vertices[4].uMin == doctest::Approx(0.0f));
+    CHECK(grass->vertices[4].uMax == doctest::Approx(1.0f));
+    CHECK(grass->vertices[4].vMax == doctest::Approx(1.0f));
+    CHECK(sand->vertices[0].uMin == doctest::Approx(0.0f));
+    CHECK(sand->vertices[0].uMax == doctest::Approx(1.0f));
+    CHECK(grass->vertices[8].uMin > grass->vertices[8].uMax);
+}
+
 TEST_CASE("buildOutdoorMesh puts water under shores and draws it first") {
     auto map = sampleMap();
     map.models.clear();

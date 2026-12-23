@@ -29,6 +29,8 @@ constexpr std::array<float, 4> kWhite{1.0f, 1.0f, 1.0f, 1.0f};
 constexpr std::array<float, 4> kWireColor{0.2f, 1.0f, 0.3f, 1.0f};
 constexpr std::array<float, 4> kPortalColor{1.0f, 0.3f, 0.9f, 1.0f};
 constexpr std::array<float, 4> kInvisibleColor{1.0f, 0.1f, 0.1f, 0.4f};
+// The first of the three samplers of the texture held at its edges (fs_world.sc).
+constexpr u8 kHeldStage = 8;
 
 struct GpuBatch {
     // Dynamic: moving faces (doors) update the vertices in place.
@@ -66,6 +68,9 @@ bgfx::IndexBufferHandle indexBuffer(const std::vector<u32>& indices) {
 struct IndoorScene::State {
     bgfx::ProgramHandle program = BGFX_INVALID_HANDLE;
     bgfx::UniformHandle sampler = BGFX_INVALID_HANDLE;
+    bgfx::UniformHandle held = BGFX_INVALID_HANDLE;  // held at the edges both ways
+    bgfx::UniformHandle heldU = BGFX_INVALID_HANDLE; // across u alone
+    bgfx::UniformHandle heldV = BGFX_INVALID_HANDLE; // across v alone
     bgfx::UniformHandle color = BGFX_INVALID_HANDLE;
     bgfx::UniformHandle uvOffset = BGFX_INVALID_HANDLE;
     LightingUniforms lighting;
@@ -90,6 +95,9 @@ core::Result<std::unique_ptr<IndoorScene>> IndoorScene::create(const assets::Wor
     auto state = std::make_unique<State>();
     state->program = program.value();
     state->sampler = bgfx::createUniform("s_texture", bgfx::UniformType::Sampler);
+    state->held = bgfx::createUniform("s_textureHeld", bgfx::UniformType::Sampler);
+    state->heldU = bgfx::createUniform("s_textureHeldU", bgfx::UniformType::Sampler);
+    state->heldV = bgfx::createUniform("s_textureHeldV", bgfx::UniformType::Sampler);
     state->color = bgfx::createUniform("u_color", bgfx::UniformType::Vec4);
     state->uvOffset = bgfx::createUniform("u_uvOffset", bgfx::UniformType::Vec4);
     core::Image white(1, 1);
@@ -224,6 +232,9 @@ IndoorScene::~IndoorScene() {
     bgfx::destroy(m_state->uvOffset);
     bgfx::destroy(m_state->color);
     bgfx::destroy(m_state->sampler);
+    bgfx::destroy(m_state->held);
+    bgfx::destroy(m_state->heldU);
+    bgfx::destroy(m_state->heldV);
     bgfx::destroy(m_state->program);
 }
 
@@ -265,7 +276,12 @@ void IndoorScene::draw(const Camera& camera, IVec2 viewport, const IndoorDrawOpt
         m_state->lighting.set(state == kFaces ? options.lighting
                                               : IndoorLighting{.enabled = false, .lights = {}},
                               water && state == kFaces, terrain && state == kFaces);
-        bgfx::setTexture(0, m_state->sampler, bgfx::TextureHandle{texture.handle()});
+        const bgfx::TextureHandle handle{texture.handle()};
+        bgfx::setTexture(0, m_state->sampler, handle);
+        // The same texture held at its edges, for the faces within one copy of it.
+        bgfx::setTexture(kHeldStage, m_state->held, handle, texture.heldSampler(true, true));
+        bgfx::setTexture(kHeldStage + 1, m_state->heldU, handle, texture.heldSampler(true, false));
+        bgfx::setTexture(kHeldStage + 2, m_state->heldV, handle, texture.heldSampler(false, true));
         bgfx::setUniform(m_state->color, color.data());
         bgfx::setUniform(m_state->uvOffset, uvOffset.data());
         bgfx::setState(state);

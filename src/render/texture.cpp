@@ -72,6 +72,7 @@ Texture::Texture(const core::Image& image, Filter filter) {
     if (bgfx::isValid(handle)) {
         m_handle = handle.idx;
         m_size = {static_cast<int>(image.width()), static_cast<int>(image.height())};
+        m_filter = static_cast<u32>(samplerFlags(filter, Wrap::Repeat, false));
     }
 }
 
@@ -103,7 +104,19 @@ Texture::Texture(std::span<const core::Image> levels, Filter filter, Wrap wrap) 
     if (bgfx::isValid(handle)) {
         m_handle = handle.idx;
         m_size = {static_cast<int>(base.width()), static_cast<int>(base.height())};
+        m_filter = static_cast<u32>(samplerFlags(filter, Wrap::Repeat, true));
     }
+}
+
+u32 Texture::heldSampler(bool holdU, bool holdV) const noexcept {
+    u32 flags = m_filter;
+    if (holdU) {
+        flags |= BGFX_SAMPLER_U_CLAMP;
+    }
+    if (holdV) {
+        flags |= BGFX_SAMPLER_V_CLAMP;
+    }
+    return flags;
 }
 
 Texture::~Texture() {
@@ -111,13 +124,15 @@ Texture::~Texture() {
 }
 
 Texture::Texture(Texture&& other) noexcept
-    : m_handle(std::exchange(other.m_handle, kInvalid)), m_size(std::exchange(other.m_size, IVec2{})) {}
+    : m_handle(std::exchange(other.m_handle, kInvalid)), m_size(std::exchange(other.m_size, IVec2{})),
+      m_filter(std::exchange(other.m_filter, 0U)) {}
 
 Texture& Texture::operator=(Texture&& other) noexcept {
     if (this != &other) {
         release();
         m_handle = std::exchange(other.m_handle, kInvalid);
         m_size = std::exchange(other.m_size, IVec2{});
+        m_filter = std::exchange(other.m_filter, 0U);
     }
     return *this;
 }
