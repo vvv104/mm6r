@@ -111,3 +111,27 @@ TEST_CASE("parseMonsterActs reads the ways monsters look for, none without them"
                          "test")
             .ok());
 }
+
+TEST_CASE("parseMonsterActs reads who sees a monster hurt or slain and what it costs the reputation") {
+    const auto none = parseMonsterActs(actsWith(R"(, "fastest": 1000)"), "test");
+    REQUIRE(none.ok());
+    CHECK_FALSE(none.value().witnesses.has_value());
+    const auto rules = parseMonsterActs(
+        actsWith(R"(, "fastest": 1000, "witnesses": {"reach": 4096, "family": 3, "oneFamily": [40, 41, 44],
+            "hurt": 50, "slain": 100})"),
+        "test");
+    REQUIRE(rules.ok());
+    const auto& seen = rules.value().witnesses;
+    REQUIRE(seen.has_value());
+    CHECK(seen->reach == doctest::Approx(4096.0f));
+    CHECK(seen->family == 3);
+    CHECK(seen->oneFamily == std::vector<int>{40, 41, 44});
+    CHECK(seen->hurt == 50);
+    CHECK(seen->slain == 100);
+    CHECK_FALSE(
+        parseMonsterActs(actsWith(R"(, "fastest": 1000, "witnesses": {"reach": 4096})"), "test").ok());
+    CHECK_FALSE(parseMonsterActs(actsWith(R"(, "fastest": 1000, "witnesses": {"reach": 4096, "family": 0,
+        "oneFamily": [], "hurt": 50, "slain": 100})"),
+                                 "test")
+                    .ok());
+}

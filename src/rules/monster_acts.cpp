@@ -3,10 +3,12 @@
 #include <nlohmann/json.hpp>
 
 #include <charconv>
+#include <exception>
 #include <format>
 #include <map>
 #include <string>
 #include <type_traits>
+#include <vector>
 
 namespace mm6r::rules {
 
@@ -255,6 +257,20 @@ Result<MonsterActRules> parseMonsterActs(std::string_view json, std::string_view
         }
         if (out.ways->cellIndoors <= 0.0f || out.ways->cellOutdoors <= 0.0f || out.ways->atOnce == 0) {
             return makeError("the cells and atOnce of ways are above 0", where);
+        }
+    }
+    if (const auto seen = entry->find("witnesses"); seen != entry->end()) {
+        try {
+            out.witnesses = {.reach = seen->at("reach").get<float>(),
+                             .family = seen->at("family").get<int>(),
+                             .oneFamily = seen->at("oneFamily").get<std::vector<int>>(),
+                             .hurt = seen->at("hurt").get<int>(),
+                             .slain = seen->at("slain").get<int>()};
+        } catch (const std::exception&) {
+            return makeError("witnesses with reach, family, oneFamily, hurt and slain is required", where);
+        }
+        if (out.witnesses->family <= 0) {
+            return makeError("the family of witnesses is above 0", where);
         }
     }
     if (const auto missiles = entry->find("missiles"); missiles != entry->end()) {

@@ -2,6 +2,7 @@
 
 #include "mm6r/core/random.h"
 #include "mm6r/data/item_bonus_tables.h"
+#include "mm6r/game/aim.h"
 #include "mm6r/game/event_timers.h"
 #include "mm6r/game/event_vm.h"
 #include "mm6r/game/object_motion.h"
@@ -2107,6 +2108,14 @@ World::Blow World::strikeOnce(std::size_t index, std::size_t striker, const Stri
         laySpell(index, *strike.hold);
         blow.held = true;
     }
+    // Slain: one whose kind is at peace costs the reputation but in the
+    // Arena's fight, and those near see it (read from the exe).
+    const auto slain = [&] {
+        if (const auto& seen = m_actRules.witnesses; seen && kind->hostility == 0 && !m_arenaFight) {
+            loseReputation(seen->slain);
+        }
+        witness(index);
+    };
     if (strike.slayPercent > 0 && std::cmp_less(roll(kHundred), strike.slayPercent) && holds()) {
         // Slain, no experience given (read from the exe).
         monster.hitPoints = 0;
@@ -2120,6 +2129,7 @@ World::Blow World::strikeOnce(std::size_t index, std::size_t striker, const Stri
                .recovery = 0};
         ++m_monsterChanges;
         setMovers();
+        slain();
         return blow;
     }
     if (strike.stunRecovery > 0 && holds()) {
@@ -2192,6 +2202,7 @@ World::Blow World::strikeOnce(std::size_t index, std::size_t striker, const Stri
                .woken = true,
                .recovery = 0};
         setMovers(); // the dying no longer stand in the way
+        slain();
         if (!strike.experience) {
             blow.experience = 0;
         }
@@ -2216,8 +2227,12 @@ World::Blow World::strikeOnce(std::size_t index, std::size_t striker, const Stri
         curse();
         return blow;
     }
-    // Hurt: hostile, charmed and afraid no more (read from the exe), and it
-    // flinches facing the party unless it is attacking.
+    // Hurt: hostile, charmed and afraid no more (read from the exe), one not
+    // hostile yet at the cost of the reputation, and it flinches facing the
+    // party unless it is attacking, seen by those near.
+    if (monster.hostility != m_actRules.hostile && m_actRules.witnesses) {
+        loseReputation(m_actRules.witnesses->hurt);
+    }
     monster.hostility = m_actRules.hostile;
     for (const auto* broken : {"charm", "fear"}) {
         if (const auto slot = m_actRules.spellSlots.find(broken); slot != m_actRules.spellSlots.end()) {
@@ -2231,6 +2246,7 @@ World::Blow World::strikeOnce(std::size_t index, std::size_t striker, const Stri
         act.state = MonsterState::Stunned;
         act.ticks = 0;
         act.length = m_poseLength ? m_poseLength(monster.kind, data::MonsterPose::Hit) : 0;
+        witness(index);
     }
     curse();
     return blow;
@@ -2480,10 +2496,12 @@ void World::shoot(std::optional<std::size_t> target, Vec3 ahead, int arrows, int
     const Vec3 from = m_body.placement.position + Vec3(0.0f, 0.0f, combat.arrowHeight * movement.height);
     Vec3 way = ahead;
     const bool aimed = target && here != nullptr && *target < here->size() && !monsterGone(*target);
+    float reach = 0.0f;
     if (aimed) {
         const auto& monster = (*here)[*target];
-        way =
-            placeOf(monster) + Vec3(0.0f, 0.0f, combat.aimHeight * static_cast<float>(monster.height)) - from;
+        reach = glm::length(placeOf(monster) +
+                            Vec3(0.0f, 0.0f, combat.aimHeight * static_cast<float>(monster.height)) - from);
+        way = aimWay(from, static_cast<float>(desc->speed), *target, combat);
     }
     if (glm::length(way) <= 0.0f) {
         return;
@@ -2502,7 +2520,7 @@ void World::shoot(std::optional<std::size_t> target, Vec3 ahead, int arrows, int
         strike.meets = true;
     }
     if (aimed) {
-        setBand(strike, glm::length(way));
+        setBand(strike, reach);
     }
     const auto shot = std::make_shared<const Shot>(Shot{
         .shooter = m_selected, .strike = std::move(strike), .combat = combat, .characters = &characters});
@@ -2528,16 +2546,18 @@ bool World::castMissile(std::uint16_t object, std::optional<std::size_t> target,
     const Vec3 from = m_body.placement.position + Vec3(0.0f, 0.0f, height * movement.height);
     Vec3 way = ahead;
     const bool aimed = target && here != nullptr && *target < here->size() && !monsterGone(*target);
+    float reach = 0.0f;
     if (aimed) {
         const auto& monster = (*here)[*target];
-        way =
-            placeOf(monster) + Vec3(0.0f, 0.0f, combat.aimHeight * static_cast<float>(monster.height)) - from;
+        reach = glm::length(placeOf(monster) +
+                            Vec3(0.0f, 0.0f, combat.aimHeight * static_cast<float>(monster.height)) - from);
+        way = aimWay(from, static_cast<float>(desc->speed), *target, combat);
     }
     if (glm::length(way) <= 0.0f) {
         return false;
     }
     if (aimed) {
-        setBand(strike, glm::length(way));
+        setBand(strike, reach);
     }
     m_missiles.push_back({.kind = object,
                           .position = from,
@@ -2561,19 +2581,23 @@ bool World::castFan(std::uint16_t object, std::optional<std::size_t> target, Vec
         return false;
     }
     const Vec3 from = m_body.placement.position + Vec3(0.0f, 0.0f, height * movement.height);
-    // Across the way the party faces, rising as it looks or as the way to
-    // the monster does.
+    // Across the way to the monster aimed at (led as a missile, aimWay; the
+    // user's design: the spell takes in the most so), else the way the party
+    // faces; rising as it looks or as the way to the monster does.
+    Vec3 middle = ahead;
     Vec3 rising = ahead;
-    if (targetPitch && target && here != nullptr && *target < here->size() && !monsterGone(*target)) {
-        const auto& monster = (*here)[*target];
-        rising =
-            placeOf(monster) + Vec3(0.0f, 0.0f, combat.aimHeight * static_cast<float>(monster.height)) - from;
+    if (target && here != nullptr && *target < here->size() && !monsterGone(*target)) {
+        const Vec3 toward = aimWay(from, static_cast<float>(desc->speed), *target, combat);
+        middle = toward;
+        if (targetPitch) {
+            rising = toward;
+        }
     }
-    const float across = glm::length(Vec2(ahead.x, ahead.y));
+    const float across = glm::length(Vec2(middle.x, middle.y));
     if (across <= 0.0f) {
         return false;
     }
-    const float yaw = std::atan2(ahead.y, ahead.x);
+    const float yaw = std::atan2(middle.y, middle.x);
     const float pitch = std::atan2(rising.z, std::max(glm::length(Vec2(rising.x, rising.y)), 1e-6f));
     const auto shot = std::make_shared<const Shot>(Shot{
         .shooter = m_selected, .strike = std::move(strike), .combat = combat, .characters = &characters});
@@ -3254,6 +3278,7 @@ void World::moveMonsters(const rules::Movement& movement, float seconds, float p
     const auto random = [this](std::size_t count) { return roll(count); };
     bool moved = false;
     m_monsterPushes.resize(here->size(), Vec3(0.0f));
+    m_monsterMotion.assign(here->size(), Vec3(0.0f));
     const float kept = std::pow(m_actRules.pushKept, m_actRules.pushFramesPerSecond * seconds);
     for (std::size_t i = 0; i < here->size(); ++i) {
         auto& monster = (*here)[i];
@@ -3542,6 +3567,9 @@ void World::moveMonsters(const rules::Movement& movement, float seconds, float p
         }
         placeAt(monster, to);
         place = to;
+        if (seconds > 0.0f) {
+            m_monsterMotion[i] = (to - from) / seconds;
+        }
         if (map != nullptr && m_spawn && m_spawn->sectorOf) {
             if (const auto sector = m_spawn->sectorOf(to)) {
                 monster.sector = static_cast<std::int16_t>(*sector);
@@ -6441,17 +6469,114 @@ World::Alarm World::alarm(const rules::CombatRules& combat) const {
     return out;
 }
 
-int World::roughDistance(const data::DlvMonster& monster) const {
-    // The exe's length: the longest + the shortest / 4 + the middle × 11 / 32.
-    const auto& at = m_body.placement.position;
-    std::array<int, 3> d{std::abs(static_cast<int>(at.x) - monster.position[0]),
-                         std::abs(static_cast<int>(at.y) - monster.position[1]),
-                         std::abs(static_cast<int>(at.z) - monster.position[2])};
+namespace {
+
+// The exe's length from `from` to `to`: the longest + the shortest / 4 +
+// the middle × 11 / 32.
+int roughLength(std::array<int, 3> from, std::array<int, 3> to) {
+    std::array<int, 3> d{std::abs(from[0] - to[0]), std::abs(from[1] - to[1]), std::abs(from[2] - to[2])};
     std::ranges::sort(d);
     constexpr int kMiddleTimes = 11;
     constexpr int kMiddleShift = 5;
     constexpr int kShortShift = 2;
     return d[2] + (d[0] >> kShortShift) + ((d[1] * kMiddleTimes) >> kMiddleShift);
+}
+
+std::array<int, 3> pointOf(const data::DlvMonster& monster) {
+    return {monster.position[0], monster.position[1], monster.position[2]};
+}
+
+} // namespace
+
+Vec3 World::aimWay(Vec3 from, float speed, std::size_t index, const rules::CombatRules& combat) const {
+    const auto& monster = monsters()[index];
+    const Vec3 at =
+        placeOf(monster) + Vec3(0.0f, 0.0f, combat.aimHeight * static_cast<float>(monster.height));
+    // Led as it leaves, from how the monster goes now, in real time (the
+    // user's design: not steered in flight; one that turns aside escapes
+    // it; in turns the party shoots at those standing).
+    return (combat.leadShots && !turnBased() ? leadPoint(from, speed, at, monsterMotion(index)) : at) - from;
+}
+
+int World::roughDistance(const data::DlvMonster& monster) const {
+    const auto& at = m_body.placement.position;
+    return roughLength({static_cast<int>(at.x), static_cast<int>(at.y), static_cast<int>(at.z)},
+                       pointOf(monster));
+}
+
+void World::witness(std::size_t index) {
+    auto* here = monstersHere();
+    const auto& seen = m_actRules.witnesses;
+    if (!seen || here == nullptr || index >= here->size()) {
+        return;
+    }
+    const auto familyOf = [&seen](int kind) { return (kind - 1) / seen->family; };
+    const auto ofOne = [&seen](int family) {
+        return std::ranges::find(seen->oneFamily, family) != seen->oneFamily.end();
+    };
+    const auto& struck = (*here)[index];
+    const int family = familyOf(struck.kind);
+    const bool one = ofOne(family);
+    for (std::size_t i = 0; i < here->size() && i < m_acts.size(); ++i) {
+        auto& monster = (*here)[i];
+        const auto state = m_acts[i].state;
+        if (i == index || monsterGone(i) || state == MonsterState::Dying || state == MonsterState::Dead ||
+            state == MonsterState::Removed || spellOn(i, "stone") || spellOn(i, "paralyze") ||
+            monster.hostility == m_actRules.hostile) {
+            continue;
+        }
+        const int theirs = familyOf(monster.kind);
+        if ((one ? !ofOne(theirs) : theirs != family) ||
+            static_cast<float>(roughLength(pointOf(struck), pointOf(monster))) >= seen->reach) {
+            continue;
+        }
+        monster.hostility = m_actRules.hostile;
+        ++m_monsterChanges;
+    }
+}
+
+void World::clearBodiless() {
+    auto* here = monstersHere();
+    if (here == nullptr || !m_bodies) {
+        return;
+    }
+    for (std::size_t i = 0; i < here->size() && i < m_acts.size(); ++i) {
+        auto& monster = (*here)[i];
+        if (m_acts[i].state != MonsterState::Dead || monsterGone(i) || m_bodies(monster.kind)) {
+            continue;
+        }
+        m_acts[i].state = MonsterState::Removed;
+        monster.aiState = static_cast<std::uint16_t>(MonsterState::Removed);
+        m_goneMonsters.insert(i); // no longer drawn nor pointed at
+        ++m_monsterChanges;
+        // Its kind's quest item, else the item it carries (read from the
+        // exe: 0x44c204 to 0x44c381), no gold and no roll of its treasure.
+        const auto* kind = kindOf(monster);
+        const std::int32_t number = kind != nullptr && kind->quest != 0 ? kind->quest : monster.carried;
+        monster.carried = 0;
+        const auto* known = number != 0 ? m_maps->items().find(number) : nullptr;
+        if (known == nullptr || m_maps->objects().byId(known->sprite) == nullptr) {
+            continue;
+        }
+        const Vec3 at = placeOf(monster);
+        const auto sector =
+            indoor() != nullptr && m_spawn && m_spawn->sectorOf ? m_spawn->sectorOf(at) : std::nullopt;
+        m_ground.push_back({.position = at,
+                            .item = {.number = number},
+                            .kind = known->sprite,
+                            .sector = sector.value_or(0),
+                            .velocity = Vec3(0.0f),
+                            .moving = true}); // down to the floor
+        ++m_groundChanges;
+    }
+}
+
+void World::loseReputation(int loss) {
+    if (loss == 0) {
+        return;
+    }
+    m_party.reputation -= loss;
+    logAction(Action::Reputation, {{"amount", std::int64_t{-loss}}});
 }
 
 void World::yell() {
@@ -7335,6 +7460,7 @@ Result<StepResult> World::step(const MotionInput& input, const rules::Movement& 
     } else {
         actMonsters(movement, seconds);
     }
+    clearBodiless();
     soundMonsters();
     stepStory();
     auto crossed = crossEdge();

@@ -7351,6 +7351,22 @@ void InGame::setMonsterActs(const rules::MonsterActRules& acts) {
     m_monsterActs = acts;
     m_world.setMonsterActs(
         acts, [this](std::uint16_t kind, data::MonsterPose pose) { return poseLength(kind, pose); });
+    // A body is its Dead pose's first picture in sprites.lod (read from the
+    // exe: 0x44c1d5 to 0x44c208 test the sprite loaded for it).
+    m_world.setBodies([this, known = std::map<std::uint16_t, bool>{}](std::uint16_t kind) mutable {
+        if (const auto found = known.find(kind); found != known.end()) {
+            return found->second;
+        }
+        const auto* desc = m_catalog->monsters().byId(kind);
+        const auto& frames = m_catalog->frames();
+        const auto group =
+            desc != nullptr ? frames.findGroup(desc->sprite(data::MonsterPose::Dead)) : std::nullopt;
+        const auto run = group ? frames.group(*group) : std::span<const data::SpriteFrame>{};
+        const bool body =
+            desc == nullptr || (!run.empty() && m_catalog->hasSprite(run.front().view(0).sprite));
+        known.emplace(kind, body);
+        return body;
+    });
 }
 
 void InGame::showMonsters() {

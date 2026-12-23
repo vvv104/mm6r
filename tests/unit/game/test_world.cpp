@@ -4,6 +4,7 @@
 #include "mm6r/data/item_table.h"
 #include "mm6r/data/party_save.h"
 #include "mm6r/data/people_save.h"
+#include "mm6r/game/aim.h"
 #include "mm6r/game/outdoor_grid.h"
 #include "mm6r/game/party_motion.h"
 #include "mm6r/game/world.h"
@@ -31,6 +32,7 @@
 #include <cstdint>
 #include <cstring>
 #include <filesystem>
+#include <format>
 #include <fstream>
 #include <functional>
 #include <initializer_list>
@@ -5596,7 +5598,8 @@ TEST_CASE("World tells of a burst of the party's spell that reached it (read fro
     CHECK(bursts[0].strike.harmKind == 2);
 }
 
-TEST_CASE("World lets the party cast a fan of missiles across the way it faces, as the exe") {
+TEST_CASE(
+    "World lets the party cast a fan of missiles across the way it faces, or about the monster aimed at") {
     const auto& rules = mm6Ruleset();
     WanderingWorld w({2000, 0, 400}, 0);
     w.world.placeParty({.position = {0.0f, 0.0f, 0.0f}});
@@ -5608,9 +5611,10 @@ TEST_CASE("World lets the party cast a fan of missiles across the way it faces, 
                                .resistance = std::nullopt};
     CHECK_FALSE(w.world.castFan(1234, 0, Vec3(1.0f, 0.0f, 0.0f), 0.5f, 3, kArc, false, strike, rules.combat,
                                 rules.characters, kMovement)); // no such object
-    // Level, as the party faces: across the arc evenly, the middle ahead.
-    REQUIRE(w.world.castFan(520, 0, Vec3(1.0f, 0.0f, 0.0f), 0.5f, 3, kArc, false, strike, rules.combat,
-                            rules.characters, kMovement));
+    // None aimed at: level, as the party faces, across the arc evenly, the
+    // middle ahead.
+    REQUIRE(w.world.castFan(520, std::nullopt, Vec3(1.0f, 0.0f, 0.0f), 0.5f, 3, kArc, false, strike,
+                            rules.combat, rules.characters, kMovement));
     REQUIRE(w.world.missiles().size() == 3);
     const auto turn = [&w](std::size_t i) {
         const Vec3 v = w.world.missiles()[i].velocity;
@@ -5623,14 +5627,22 @@ TEST_CASE("World lets the party cast a fan of missiles across the way it faces, 
         CHECK(w.world.missiles()[i].velocity.z == doctest::Approx(0.0f));
         CHECK(w.world.missiles()[i].position.z == doctest::Approx(kMovement.height / 2.0f).epsilon(0.01));
     }
-    // Rising to the monster above where asked, still across the way faced.
+    // Aimed at the monster, east, the party facing north: about the monster
+    // (the user's design: the most the spell can take in), rising to it
+    // where asked, else level.
     REQUIRE(w.world.castFan(520, 0, Vec3(0.0f, 1.0f, 0.0f), 0.5f, 5, kArc, true, strike, rules.combat,
                             rules.characters, kMovement));
     REQUIRE(w.world.missiles().size() == 8);
-    CHECK(turn(5) == doctest::Approx(std::numbers::pi_v<float> / 2.0f));
+    CHECK(turn(3) == doctest::Approx(0.0f - (kArc / 2.0f)));
+    CHECK(turn(5) == doctest::Approx(0.0f).epsilon(0.001));
     for (std::size_t i = 3; i < 8; ++i) {
         CHECK(w.world.missiles()[i].velocity.z > 0.0f);
     }
+    REQUIRE(w.world.castFan(520, 0, Vec3(0.0f, 1.0f, 0.0f), 0.5f, 3, kArc, false, strike, rules.combat,
+                            rules.characters, kMovement));
+    REQUIRE(w.world.missiles().size() == 11);
+    CHECK(turn(9) == doctest::Approx(0.0f).epsilon(0.001));
+    CHECK(w.world.missiles()[9].velocity.z == doctest::Approx(0.0f));
 }
 
 TEST_CASE("World lets the party strike the monsters near it at once, a burst on each, as the exe") {
@@ -7548,4 +7560,182 @@ TEST_CASE(
     CHECK(still.hitPoints == held.hitPoints);
     CHECK(still.position == held.position);
     CHECK(still.hostility == 0);
+}
+
+namespace {
+
+// A world on oute3 of a save with monsters of MONSTERS.TXT numbers `kinds`
+// at x of `xs` (the party at 0), all at peace, every kind of hostility 0
+// but `hostileKind`, and the actions of rules/mm6.json.
+struct WitnessWorld {
+    FakeMaps maps;
+    mm6r::data::MonsterList list;
+    mm6r::data::MonsterTable kinds;
+    World world;
+
+    WitnessWorld(const std::vector<std::pair<int, std::int16_t>>& monsters, int hostileKind = 0)
+        : world(maps, kTravel) {
+        list = mm6r::data::MonsterList::parse(mm6r::test::monsterList({{.name = "PeasA", .standing = ""}}))
+                   .value();
+        std::string rows;
+        for (const auto& [kind, x] : monsters) {
+            rows += std::format("{}\tPeasA\tPeasant\t1\t100\t0\t5\t0\t0\tN\tShort\tNormal\t{}\r\n", kind,
+                                kind == hostileKind ? 4 : 0);
+        }
+        const auto table = mm6r::data::TabTable::parse(rows, "MONSTERS.TXT");
+        REQUIRE(table.ok());
+        kinds = mm6r::data::MonsterTable::parse(table.value());
+        maps.savedLand.header.at(4) = std::byte{1};
+        for (const auto& [kind, x] : monsters) {
+            mm6r::data::DlvMonster monster;
+            monster.kind = static_cast<decltype(monster.kind)>(kind);
+            monster.hitPoints = 100;
+            monster.position = {x, 0, 0};
+            maps.savedLand.monsters.push_back(monster);
+        }
+        world.setMonsterSpawn({.rules = {},
+                               .mapOf = [](std::string_view) { return nullptr; },
+                               .kinds = &kinds,
+                               .list = &list,
+                               .sectorOf = {}});
+        std::ifstream file(std::filesystem::path(MM6R_RULES_DIR) / "mm6.json", std::ios::binary);
+        const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+        const auto rules = mm6r::rules::parseMonsterActs(json, "mm6.json");
+        REQUIRE(rules.ok());
+        world.setMonsterActs(rules.value(), [](std::uint16_t, mm6r::data::MonsterPose) { return 64; });
+        world.seed(7);
+        REQUIRE(world.enter("oute3.odm", {}).ok());
+        REQUIRE(world.monsters().size() == monsters.size());
+    }
+
+    // The first monster struck until hit, for `damage`.
+    World::Blow strike(int damage) {
+        const auto& rules = mm6Ruleset();
+        World::Blow blow;
+        for (int i = 0; i < 20 && !blow.hit; ++i) {
+            blow = world.strikeMonster(
+                0, 1000, [damage](const mm6r::rules::Random&) { return damage; }, rules.combat,
+                rules.characters);
+        }
+        return blow;
+    }
+
+    [[nodiscard]] std::vector<int> hostility() const {
+        std::vector<int> out;
+        for (const auto& monster : world.monsters()) {
+            out.push_back(monster.hostility);
+        }
+        return out;
+    }
+};
+
+} // namespace
+
+TEST_CASE(
+    "World: a peaceful monster hurt or slain costs the reputation, and those of its family near see it, "
+    "as the exe") {
+    const auto& seen = mm6Ruleset().monsterActs.witnesses;
+    REQUIRE(seen.has_value());
+    CHECK(seen->reach == doctest::Approx(4096.0f));
+    CHECK(seen->hurt == 50);
+    CHECK(seen->slain == 100);
+
+    // Hurt: hostile, the reputation 50 less; of its family (kinds 1 to 3)
+    // one 4000 off sees it, one 4200 off does not; another family does not.
+    {
+        WitnessWorld w({{1, 300}, {2, 4300}, {3, 4500}, {4, 400}});
+        REQUIRE(w.strike(10).damage == 10);
+        CHECK(w.hostility() == std::vector<int>{4, 4, 0, 0});
+        CHECK(w.world.roster().reputation == -50);
+        // Hurt again, hostile already: no more off the reputation.
+        REQUIRE(w.strike(10).damage == 10);
+        CHECK(w.world.roster().reputation == -50);
+    }
+    // Slain: the reputation 100 less (not 50 more) for a kind at peace, and
+    // those near see it; a kind hostile of itself costs nothing.
+    {
+        WitnessWorld w({{1, 300}, {2, 1000}});
+        REQUIRE(w.strike(100).killed);
+        CHECK(w.hostility().at(1) == 4);
+        CHECK(w.world.roster().reputation == -100);
+    }
+    {
+        WitnessWorld w({{1, 300}, {2, 1000}}, 1);
+        REQUIRE(w.strike(100).killed);
+        CHECK(w.hostility().at(1) == 4);
+        CHECK(w.world.roster().reputation == 0);
+    }
+    // The peasants of the families 40, 41 and 44 (kinds 121, 124, 133) see
+    // each other's; 42 (kind 127) is not of them, as the exe has it.
+    {
+        WitnessWorld w({{121, 300}, {124, 1000}, {133, 1000}, {127, 1000}});
+        REQUIRE(w.strike(10).damage == 10);
+        CHECK(w.hostility() == std::vector<int>{4, 4, 4, 0});
+    }
+    {
+        WitnessWorld w({{127, 300}, {121, 1000}, {128, 1000}});
+        REQUIRE(w.strike(10).damage == 10);
+        CHECK(w.hostility() == std::vector<int>{4, 0, 4});
+    }
+}
+
+TEST_CASE("World: a monster of a kind that leaves no body is gone once dead, its item left on the ground, "
+          "as the exe") {
+    for (const bool body : {false, true}) {
+        WanderingWorld w({300, 0, 0}, 4, {}, {}, 1, "0", "0", 77);
+        w.maps.itemTable = mm6r::data::ItemTable::parse(
+            mm6r::data::TabTable::parse("77\tgem\tGem\t0\t\t\t\t\t\t\tGem\t800\r\n", "ITEMS.TXT").value());
+        w.world.setBodies([body](std::uint16_t) { return body; });
+        const Vec3 at = placeOf(w.world.monsters()[0]);
+        REQUIRE(strikeUntilHit(w, 100).killed);
+        for (int i = 0; i < 128; ++i) {
+            REQUIRE(w.world.step({}, kMovement, 1.0f / 128.0f).ok());
+        }
+        const auto marks = w.world.mapMarks(false);
+        const bool dead = std::ranges::any_of(
+            marks, [](const World::MapMark& mark) { return mark.kind == World::MapMark::Kind::Dead; });
+        if (body) {
+            CHECK(w.world.monsterActs()[0].state == mm6r::game::MonsterState::Dead);
+            CHECK(dead);
+            CHECK(w.world.groundItems().empty());
+            continue;
+        }
+        CHECK(w.world.monsterActs()[0].state == mm6r::game::MonsterState::Removed);
+        CHECK_FALSE(dead);
+        REQUIRE(w.world.groundItems().size() == 1);
+        CHECK(w.world.groundItems()[0].item.number == 77);
+        CHECK(w.world.groundItems()[0].kind == 800);
+        CHECK(w.world.groundItems()[0].position.x == doctest::Approx(at.x));
+    }
+}
+
+TEST_CASE("World leads the party's shot at a monster on the move to meet it as it goes, once, as it leaves") {
+    for (const bool leads : {true, false}) {
+        auto combat = mm6Ruleset().combat;
+        REQUIRE(combat.leadShots);
+        combat.leadShots = leads;
+        WanderingWorld w({2000, 1000, 0}, 0);
+        w.world.placeParty({.position = {0.0f, 0.0f, 0.0f}});
+        REQUIRE(w.untilWalking());
+        REQUIRE(w.world.step({}, kMovement, 1.0f / 128.0f).ok());
+        const Vec3 motion = w.world.monsterMotion(0);
+        REQUIRE(glm::length(motion) > 0.0f);
+        const auto& monster = w.world.monsters()[0];
+        const Vec3 at =
+            placeOf(monster) + Vec3(0.0f, 0.0f, combat.aimHeight * static_cast<float>(monster.height));
+        const Vec3 from(0.0f, 0.0f, combat.arrowHeight * kMovement.height);
+        const auto* arrow = w.maps.objectKinds.byId(combat.arrow);
+        REQUIRE(arrow != nullptr);
+        w.world.shoot(
+            0, Vec3(0.0f, 1.0f, 0.0f), 1, 1000, [](const mm6r::rules::Random&, int) { return 1; }, combat,
+            mm6Ruleset().characters, kMovement);
+        REQUIRE(w.world.missiles().size() == 1);
+        const Vec3 went = glm::normalize(w.world.missiles()[0].velocity);
+        const Vec3 meant = glm::normalize(
+            (leads ? mm6r::game::leadPoint(from, static_cast<float>(arrow->speed), at, motion) : at) - from);
+        CHECK(glm::dot(went, meant) == doctest::Approx(1.0f));
+        if (leads) {
+            CHECK(glm::dot(went, glm::normalize(at - from)) < 0.99999f); // not at where it is
+        }
+    }
 }

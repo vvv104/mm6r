@@ -48,4 +48,31 @@ std::optional<std::size_t> chooseAim(std::span<const AimSight> seen, std::option
     return best != nullptr ? std::optional(best->index) : std::nullopt;
 }
 
+Vec3 leadPoint(Vec3 from, float speed, Vec3 at, Vec3 motion) {
+    // |at + motion t - from| = speed t: (v.v - s^2) t^2 + 2 (d.v) t + d.d = 0.
+    const Vec3 d = at - from;
+    const float a = glm::dot(motion, motion) - (speed * speed);
+    const float b = 2.0f * glm::dot(d, motion);
+    const float c = glm::dot(d, d);
+    if (speed <= 0.0f || glm::dot(motion, motion) <= 0.0f) {
+        return at;
+    }
+    float time = -1.0f;
+    if (std::abs(a) < 1e-6f) {
+        time = b != 0.0f ? -c / b : -1.0f;
+    } else {
+        const float root = (b * b) - (4.0f * a * c);
+        if (root < 0.0f) {
+            return at;
+        }
+        const float wide = std::sqrt(root);
+        const float first = (-b - wide) / (2.0f * a);
+        const float second = (-b + wide) / (2.0f * a);
+        const float low = std::min(first, second);
+        const float high = std::max(first, second);
+        time = low > 0.0f ? low : high;
+    }
+    return time > 0.0f ? at + (motion * time) : at;
+}
+
 } // namespace mm6r::game
