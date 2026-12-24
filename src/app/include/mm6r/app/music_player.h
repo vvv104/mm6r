@@ -10,9 +10,15 @@
 namespace mm6r::app {
 
 // The file of the track `track` in `folder` (the game folder's Music, as the
-// GrayFace patch has it): 2.wav, 2.mp3 or 2.flac, any letter case; nullopt
-// if there is none.
+// GrayFace patch has it): 2.wav, 2.mp3 or 2.flac, any letter case, else its
+// number of two digits (02.mp3); nullopt if there is none.
 [[nodiscard]] std::optional<std::filesystem::path> musicFile(const std::filesystem::path& folder, int track);
+
+// The folder of the game's tracks in `gameDir`: its Music folder (the GrayFace
+// patch's), else its Sounds folder (where the GOG copy has them), any letter
+// case, the first with a track's file in it (a number of digits for a name,
+// as musicFile finds); nullopt with neither.
+[[nodiscard]] std::optional<std::filesystem::path> musicFolder(const std::filesystem::path& gameDir);
 
 // The music of the game (08-gameplay-systems.md): the tracks of `folder`
 // played through `mixer`, chosen by `rules` as the exe chooses them; the

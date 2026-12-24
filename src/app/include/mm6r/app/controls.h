@@ -9,6 +9,8 @@
 #include <cstddef>
 #include <initializer_list>
 #include <optional>
+#include <span>
+#include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
@@ -59,6 +61,12 @@ struct ControlKeys {
     // Pressed: walking rather than running, and back (the user's design; the
     // exe walks or runs while Shift is held).
     Binding walk = Binding::ofKey(platform::Key::LeftCtrl);
+    // Held: the turning keys step aside instead (the exe's Ctrl with the
+    // arrows, 0x42b093; none here, the classic keys' Ctrl); walking rather
+    // than running, or running rather than walking, while it is down (the
+    // exe's Shift, 0x42af45; the classic keys').
+    Binding strafeHold;
+    Binding runHold;
     // Pressed.
     Binding freeLook = Binding::ofKey(platform::Key::CapsLock);      // free look on and off
     Binding action = Binding::ofButton(platform::MouseButton::Left); // act on what is pointed at
@@ -113,6 +121,36 @@ struct ControlKeys {
     Binding character3 = Binding::ofKey(platform::Key::Digit3);
     Binding character4 = Binding::ofKey(platform::Key::Digit4);
 };
+
+// A command of ControlKeys: its name (as parseControlKeys reads it) and its
+// binding.
+struct Command {
+    std::string_view name;
+    Binding ControlKeys::* binding;
+};
+
+// Every command, in the order of the settings (ui/mm6r.ini).
+[[nodiscard]] std::span<const Command> commands() noexcept;
+
+// Whether the commands `a` and `b` may have a key in common: those of an open
+// chest (takeAll, takeGold) with those of the world, never two of either.
+[[nodiscard]] bool mayShareKeys(std::string_view a, std::string_view b) noexcept;
+
+// The name of an input as the settings write it: the key's (platform::nameOf),
+// MouseLeft, MouseRight, MouseMiddle.
+[[nodiscard]] std::string_view inputName(const Input& input);
+// The names of a binding's inputs with commas between them ("W, Up"); empty
+// for none.
+[[nodiscard]] std::string bindingText(const Binding& binding);
+
+// Puts `input` as the key `slot` (0 the first, 1 the second) of `command`
+// (the settings window's two columns; one with no first key gets it as its
+// first), taking it off any other command that may not share it (one key,
+// one action, the user's rule) and off the command's other slot. Escape is
+// never bound; an unknown command does nothing.
+void bind(ControlKeys& keys, std::string_view command, std::size_t slot, const Input& input);
+// Takes the key `slot` off `command`; its second becomes its first.
+void unbind(ControlKeys& keys, std::string_view command, std::size_t slot);
 
 // The bindings of a JSON object of command names (the fields of
 // ControlKeys) to the name of a key (platform::keyNamed) or of a mouse
@@ -201,6 +239,17 @@ public:
 
     // What the commands are bound to.
     [[nodiscard]] const ControlKeys& keys() const noexcept { return m_keys; }
+    // Binds the commands anew (the settings window): every key and button
+    // is taken as let go; free look stays as it is.
+    void setKeys(ControlKeys keys);
+    // How fast the mouse turns and tilts in free look, the turn of kLookSpeed
+    // by `speed` (the settings' percent over 100), and whether moving it
+    // forward looks down (`inverted`).
+    void setLook(float speed, bool inverted) noexcept;
+    // Whether the party runs unless told to walk (the settings' AlwaysRun,
+    // the user's design; the exe walks unless Shift is held), the walk key's
+    // switch and the run held each the other way.
+    void setAlwaysRun(bool always) noexcept { m_alwaysRun = always; }
 
 private:
     // The held commands, in this order.
@@ -215,6 +264,8 @@ private:
         FlyUp,
         FlyDown,
         Land,
+        StrafeHold,
+        RunHold,
         kHeld
     };
     [[nodiscard]] std::array<const Binding*, kHeld> heldBindings() const;
@@ -238,6 +289,9 @@ private:
     bool m_freeLook = false;
     ControlKeys m_keys;
     Vec2 m_look{0.0f};
+    float m_lookSpeed = 1.0f;
+    bool m_inverted = false;
+    bool m_alwaysRun = true;
 };
 
 } // namespace mm6r::app

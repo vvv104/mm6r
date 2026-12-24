@@ -17,6 +17,8 @@
 #include "mm6r/app/movie.h"
 #include "mm6r/app/music_player.h"
 #include "mm6r/app/panel_glow.h"
+#include "mm6r/app/settings.h"
+#include "mm6r/app/settings_window.h"
 #include "mm6r/app/shop_view.h"
 #include "mm6r/app/spell_book.h"
 #include "mm6r/app/title_screens.h"
@@ -202,8 +204,20 @@ public:
     void setTurns(const rules::TurnRules& turns);
     // The original's sounds and where they are played; without them the
     // game is silent.
-    // The keys of the commands, as the player chose them (settings.h, 08).
-    void setControlKeys(const ControlKeys& keys) { m_controls = Controls(keys); }
+    // What the player chose (settings.h, 08): the keys of the commands, the
+    // mouse, the running, the volumes, the footsteps heard and the blows told.
+    void setSettings(const Settings& settings);
+    // The settings as the settings window changed them since the last call,
+    // to be kept (mm6.ini); nullopt if unchanged.
+    [[nodiscard]] std::optional<Settings> takeSettings();
+    // What the settings window's Video page shows of the window: whether it
+    // is full screen, whether the frame rate is in the corner; and whether
+    // the game's music was found (its Audio page says so).
+    void setShown(bool fullscreen, bool frameRate) noexcept {
+        m_shownFullscreen = fullscreen;
+        m_shownFrameRate = frameRate;
+    }
+    void setMusicFound(bool found) noexcept { m_musicFound = found; }
     // The music: each map as the party comes to it plays its track (found in
     // the exe: at the end of every map's loading, 0x4557e5 and 0x453a38 on).
     void setMusic(MusicPlayer* music) noexcept { m_music = music; }
@@ -799,6 +813,15 @@ private:
     std::optional<GameMenu> m_menu;
     std::optional<ui::Node> m_menuLayout; // ui/layouts/game_menu.json
     std::vector<ui::Placed> m_menuPlaced; // as last drawn
+    Settings m_settings;
+    bool m_settingsChanged = false;
+    bool m_settingsOpen = false;
+    SettingsModel m_settingsModel;            // its page kept from one opening to the next
+    std::optional<ui::Node> m_settingsLayout; // ui/layouts/settings.json
+    std::vector<ui::Placed> m_settingsPlaced; // as last drawn
+    bool m_shownFullscreen = false;
+    bool m_shownFrameRate = false;
+    bool m_musicFound = true;
     bool m_quitAsked = false;
     bool m_newGameAsked = false;
     std::optional<std::filesystem::path> m_loadAsked; // takeLoad
@@ -1239,6 +1262,12 @@ private:
     bool handleMenu(const platform::Event& event);
     void pressMenu(MenuButton button);
     void drawMenu(IVec2 viewport);
+    // The settings window (the menu's Controls, 06): its events, a command
+    // of its buttons, its drawing, and the settings put to work.
+    bool handleSettings(const platform::Event& event);
+    void runSettings(std::string_view command, const ui::Placed& pressed);
+    void drawSettings(IVec2 viewport);
+    void applySettings();
     void drawQuickReference(IVec2 viewport);
     // Everyone asleep (from now) or awake.
     void sleepParty(bool asleep);

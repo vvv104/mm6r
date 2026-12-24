@@ -11,6 +11,7 @@
 #include <vector>
 
 using mm6r::app::musicFile;
+using mm6r::app::musicFolder;
 using mm6r::app::MusicPlayer;
 
 namespace {
@@ -73,6 +74,32 @@ TEST_CASE("musicFile finds a track's WAV, MP3 or FLAC by its number, any letter 
     CHECK_FALSE(musicFile(music.path, 1).has_value());
     CHECK_FALSE(musicFile(music.path, 0).has_value());
     CHECK_FALSE(musicFile(music.path / "none", 2).has_value());
+}
+
+TEST_CASE("musicFile finds a track's number of two digits too, its own number first") {
+    const Folder music("mm6r-test-music-zeros");
+    writeWave(music.path / "02.mp3");
+    writeWave(music.path / "03.mp3");
+    writeWave(music.path / "3.mp3");
+    writeWave(music.path / "012.mp3");
+    CHECK(musicFile(music.path, 2) == music.path / "02.mp3");
+    CHECK(musicFile(music.path, 3) == music.path / "3.mp3");
+    CHECK_FALSE(musicFile(music.path, 12).has_value()); // two digits already
+}
+
+TEST_CASE(
+    "musicFolder takes the game's Music folder with tracks in it, else its Sounds folder (as GOG has them)") {
+    const Folder game("mm6r-test-music-folder");
+    CHECK_FALSE(musicFolder(game.path).has_value());
+    std::filesystem::create_directories(game.path / "music");
+    std::filesystem::create_directories(game.path / "SOUNDS");
+    writeWave(game.path / "SOUNDS" / "Audio.snd");
+    CHECK_FALSE(musicFolder(game.path).has_value()); // no tracks in either
+    writeWave(game.path / "SOUNDS" / "2.mp3");
+    CHECK(musicFolder(game.path) == game.path / "SOUNDS");
+    writeWave(game.path / "music" / "02.wav");
+    CHECK(musicFolder(game.path) == game.path / "music"); // Music first
+    CHECK_FALSE(musicFolder(game.path / "none").has_value());
 }
 
 TEST_CASE("MusicPlayer plays the title's, the story's and a map's tracks, silent without their files") {

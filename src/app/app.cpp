@@ -352,19 +352,15 @@ int run(int argc, char** argv) {
         }
         settings = std::move(own).value();
     }
-    // The music: the tracks of the game's Music folder (any letter case).
-    std::filesystem::path musicDir = *gameDir / "Music";
-    {
-        std::error_code noMusic;
-        for (const auto& entry : std::filesystem::directory_iterator(*gameDir, noMusic)) {
-            std::string name = entry.path().filename().string();
-            std::ranges::transform(name, name.begin(), [](char ch) {
-                return ch >= 'A' && ch <= 'Z' ? static_cast<char>(ch - 'A' + 'a') : ch;
-            });
-            if (name == "music") {
-                musicDir = entry.path();
-            }
-        }
+    // The music: the tracks of the game's Music folder, else of its Sounds
+    // folder (the GOG copy's); without either, silence, and the log says where.
+    const auto foundMusic = musicFolder(*gameDir);
+    const std::filesystem::path musicDir = foundMusic.value_or(*gameDir / "Music");
+    if (foundMusic) {
+        log->info("music: {}", musicDir.generic_string());
+    } else {
+        log->warn("no music: no tracks (2.mp3 to 16.mp3, or .wav, .flac) in the Music or Sounds folder of {}",
+                  gameDir->generic_string());
     }
     constexpr float kPercent = 100.0f;
     if (mixer != nullptr) {
@@ -408,8 +404,9 @@ int run(int argc, char** argv) {
             auto made = InGame::start(catalog.value(), maps.value(), rules, newGame, opening, saved, seed);
             if (made) {
                 auto& game = *made.value();
-                game.setControlKeys(settings.keys);
                 game.setSounds(sounds ? &*sounds : nullptr, mixer.get(), rules.sounds);
+                game.setSettings(settings);
+                game.setMusicFound(foundMusic.has_value());
                 game.setMusic(&music);
                 game.setSaves(savesDir, /*autosaves=*/!options);
             }
@@ -637,6 +634,25 @@ int run(int argc, char** argv) {
         }
         if (game.value()->takeFrameRate()) {
             showFrameRate = !showFrameRate;
+        }
+        game.value()->setShown(fullscreen, showFrameRate);
+        // The settings window's changes kept at once in mm6.ini (none with
+        // the options of checks), and for the games after this one.
+        if (auto changed = game.value()->takeSettings()) {
+            settings = std::move(*changed);
+            if (!options) {
+                auto kept = IniFile::parse(readText(iniPath));
+                if (!kept.hasSection(kSettingsSection)) {
+                    kept.append(readText(ownFiles().ui / "mm6r.ini"));
+                }
+                settings.display = left;
+                putSettings(kept, settings);
+                if (std::ofstream out(iniPath, std::ios::binary); out) {
+                    out << kept.text();
+                } else {
+                    log->warn("{}: cannot be written", iniPath.generic_string());
+                }
+            }
         }
         game.value()->followLock(platform::Window::capsLock());
         if (const bool relative = game.value()->relativeMouse(); relative != relativeMouse) {

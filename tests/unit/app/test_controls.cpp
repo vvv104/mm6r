@@ -373,3 +373,102 @@ TEST_CASE("Controls: Page Up, Insert or the left Alt, and Home fly up, down and 
     CHECK(mm6r::platform::keyNamed("LeftAlt") == Key::LeftAlt);
     CHECK(mm6r::platform::nameOf(Key::Insert) == "Insert");
 }
+
+TEST_CASE("commands: every one of ControlKeys, by the names the settings read") {
+    const auto all = mm6r::app::commands();
+    CHECK(all.size() == 52);
+    CHECK(all.front().name == "forward");
+    const mm6r::app::ControlKeys keys;
+    CHECK(&(keys.*(all.front().binding)) == &keys.forward);
+    CHECK(mm6r::app::mayShareKeys("trigger", "takeAll"));
+    CHECK(mm6r::app::mayShareKeys("takeGold", "jump"));
+    CHECK_FALSE(mm6r::app::mayShareKeys("takeAll", "takeGold"));
+    CHECK_FALSE(mm6r::app::mayShareKeys("jump", "trigger"));
+}
+
+TEST_CASE("Controls: the strafe held turns the turning keys into steps aside (the exe's Ctrl)") {
+    mm6r::app::ControlKeys keys;
+    keys.strafeHold = mm6r::app::Binding::ofKey(Key::LeftCtrl);
+    keys.walk = {};
+    Controls controls(keys);
+    controls.handle(key(Key::Left, true));
+    CHECK(controls.motion().turn == doctest::Approx(1.0f));
+    CHECK(controls.motion().strafe == doctest::Approx(0.0f));
+    controls.handle(key(Key::LeftCtrl, true));
+    CHECK(controls.motion().turn == doctest::Approx(0.0f));
+    CHECK(controls.motion().strafe == doctest::Approx(-1.0f));
+    controls.handle(key(Key::A, true)); // a step left as well: no faster
+    CHECK(controls.motion().strafe == doctest::Approx(-1.0f));
+    controls.handle(key(Key::LeftCtrl, false));
+    CHECK(controls.motion().turn == doctest::Approx(1.0f));
+}
+
+TEST_CASE("Controls: always running or not, the run held the other way (the exe's Shift)") {
+    mm6r::app::ControlKeys keys;
+    keys.runHold = mm6r::app::Binding::ofKeys({Key::LeftShift, Key::RightShift});
+    keys.jump = mm6r::app::Binding::ofKey(Key::X);
+    Controls controls(keys);
+    CHECK(controls.motion().run); // always running at first
+    controls.handle(key(Key::RightShift, true));
+    CHECK_FALSE(controls.motion().run);
+    controls.handle(key(Key::RightShift, false));
+    controls.setAlwaysRun(false);
+    CHECK_FALSE(controls.motion().run);
+    controls.handle(key(Key::LeftShift, true));
+    CHECK(controls.motion().run);
+    // The walk key's switch the other way too.
+    controls.handle(key(Key::LeftCtrl, true));
+    CHECK_FALSE(controls.motion().run);
+}
+
+TEST_CASE("bind: a key into a command's slot, off every other that may not share it") {
+    using mm6r::app::Input;
+    mm6r::app::ControlKeys keys;
+    // X, the pass of a turn's, to the jump's first slot: off the pass.
+    mm6r::app::bind(keys, "jump", 0, Input{.key = Key::X, .button = std::nullopt});
+    CHECK(mm6r::app::bindingText(keys.jump) == "X");
+    CHECK(keys.passTurn.inputs.empty());
+    // A second key; the first kept.
+    mm6r::app::bind(keys, "jump", 1, Input{.key = Key::RightShift, .button = std::nullopt});
+    CHECK(mm6r::app::bindingText(keys.jump) == "X, RightShift");
+    // The same key into the other slot moves there.
+    mm6r::app::bind(keys, "jump", 0, Input{.key = Key::RightShift, .button = std::nullopt});
+    CHECK(mm6r::app::bindingText(keys.jump) == "RightShift");
+    // Space to the rest: off the trigger, kept on Take All (a chest's).
+    mm6r::app::bind(keys, "rest", 0, Input{.key = Key::Space, .button = std::nullopt});
+    CHECK(mm6r::app::bindingText(keys.rest) == "Space");
+    CHECK(keys.trigger.inputs.empty());
+    CHECK(mm6r::app::bindingText(keys.takeAll) == "Space");
+    // A mouse button; Escape never.
+    mm6r::app::bind(keys, "attack", 1, Input{.key = std::nullopt, .button = MouseButton::Middle});
+    CHECK(mm6r::app::bindingText(keys.attack) == "F, MouseMiddle");
+    mm6r::app::bind(keys, "attack", 0, Input{.key = Key::Escape, .button = std::nullopt});
+    CHECK(mm6r::app::bindingText(keys.attack) == "F, MouseMiddle");
+    // A second slot of a command with none goes first.
+    mm6r::app::bind(keys, "castNonCombat", 1, Input{.key = Key::H, .button = std::nullopt});
+    CHECK(mm6r::app::bindingText(keys.castNonCombat) == "H");
+    mm6r::app::unbind(keys, "attack", 0);
+    CHECK(mm6r::app::bindingText(keys.attack) == "MouseMiddle");
+    mm6r::app::unbind(keys, "attack", 0);
+    CHECK(mm6r::app::bindingText(keys.attack).empty());
+    mm6r::app::bind(keys, "nothing", 0, Input{.key = Key::H, .button = std::nullopt});
+    CHECK(mm6r::app::bindingText(keys.castNonCombat) == "H");
+}
+
+TEST_CASE("Controls: bound anew, the keys held let go; the mouse faster, slower, inverted") {
+    Controls controls;
+    controls.handle(key(Key::W, true));
+    CHECK(controls.motion().forward == doctest::Approx(1.0f));
+    mm6r::app::ControlKeys keys;
+    keys.forward = mm6r::app::Binding::ofKey(Key::Up);
+    controls.setKeys(keys);
+    CHECK(controls.motion().forward == doctest::Approx(0.0f));
+    controls.handle(key(Key::W, true));
+    CHECK(controls.motion().forward == doctest::Approx(0.0f));
+    controls.setFreeLook(true);
+    controls.setLook(2.0f, true);
+    controls.handle(mouse(10.0f, 5.0f));
+    const auto look = controls.takeLook();
+    CHECK(look.x == doctest::Approx(-20.0f * Controls::kLookSpeed));
+    CHECK(look.y == doctest::Approx(10.0f * Controls::kLookSpeed));
+}

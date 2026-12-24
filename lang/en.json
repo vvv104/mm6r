@@ -90,6 +90,39 @@
     "88": {"description": {"from": "shortend", "to": "shortened"}},
     "99": {"description": "Drowns the world in utter darkness for a moment.  When the light returns, your enemies will wish it had not: all in sight are wounded, and those still standing may find themselves cursed, each in its own way.  Dark Containment does 50 points of damage plus 1-50 per point of skill in Dark Magic, and only works outdoors and at night."}
   },
+  "settings": {
+    "tab": {"video": "Video", "audio": "Audio", "controls": "Controls", "enhanced": "Enhanced"},
+    "fullscreen": "Full screen",
+    "frameRate": "Frame rate in the corner",
+    "musicMissing": "No music found: put the game's tracks (2.mp3 to 16.mp3) into its Music folder",
+    "preset": {"modern": "Modern", "classic": "Classic", "own": "Your own"},
+    "presetTitle": "Keys",
+    "keysHint": "Click a key to change it, then press the new one (Esc: leave it); right click: none",
+    "pressKey": "Press a key",
+    "mouseSpeed": "Mouse speed",
+    "invertMouse": "Invert the mouse",
+    "alwaysRun": "Always run",
+    "enhancedNone": "The game's enhancements will be here.",
+    "command": {
+      "forward": "Forward", "back": "Back", "strafeLeft": "Step left", "strafeRight": "Step right",
+      "turnLeft": "Turn left", "turnRight": "Turn right", "jump": "Jump", "flyUp": "Fly up",
+      "flyDown": "Fly down", "land": "Land", "walk": "Walk or run", "strafeHold": "Hold: step aside",
+      "runHold": "Hold: walk or run", "freeLook": "Free look",
+      "action": "Act on what is pointed at", "trigger": "Act on what is ahead", "yell": "Yell",
+      "lookUp": "Look up", "lookDown": "Look down", "centerView": "Look ahead",
+      "attack": "Attack", "castCombat": "Cast the quick spell", "castNonCombat": "Cast a spell not for fighting",
+      "nextCharacter": "Next character", "statsPage": "Statistics", "skillsPage": "Skills",
+      "inventoryPage": "Inventory", "awardsPage": "Awards", "questBook": "Quests", "notesBook": "Notes",
+      "mapBook": "Map", "calendarBook": "Calendar", "reference": "Quick reference", "spellbook": "Spellbook",
+      "rest": "Rest", "turnBased": "Turn-based mode", "passTurn": "Pass the turn",
+      "fullscreen": "Full screen", "frameRate": "Frame rate", "spot": "Note the place",
+      "quickSave": "Quick save", "quickLoad": "Quick load", "takeAll": "Chest: take all",
+      "takeGold": "Chest: take the gold", "zoomIn": "Map nearer", "zoomOut": "Map farther",
+      "hireling1": "First hireling", "hireling2": "Second hireling",
+      "character1": "First character", "character2": "Second character",
+      "character3": "Third character", "character4": "Fourth character"
+    }
+  },
   "spot": {
     "noted": "The place is noted"
   },

@@ -119,6 +119,78 @@ Key translateKey(SDL_Keycode key) {
         return Key::LeftCtrl;
     case SDLK_LALT:
         return Key::LeftAlt;
+    case SDLK_RSHIFT:
+        return Key::RightShift;
+    case SDLK_RCTRL:
+        return Key::RightCtrl;
+    case SDLK_RALT:
+        return Key::RightAlt;
+    case SDLK_7:
+        return Key::Digit7;
+    case SDLK_8:
+        return Key::Digit8;
+    case SDLK_9:
+        return Key::Digit9;
+    case SDLK_0:
+        return Key::Digit0;
+    case SDLK_F1:
+        return Key::F1;
+    case SDLK_F2:
+        return Key::F2;
+    case SDLK_F3:
+        return Key::F3;
+    case SDLK_F4:
+        return Key::F4;
+    case SDLK_F7:
+        return Key::F7;
+    case SDLK_F8:
+        return Key::F8;
+    case SDLK_F10:
+        return Key::F10;
+    case SDLK_COMMA:
+        return Key::Comma;
+    case SDLK_PERIOD:
+        return Key::Period;
+    case SDLK_SLASH:
+        return Key::Slash;
+    case SDLK_SEMICOLON:
+        return Key::Semicolon;
+    case SDLK_APOSTROPHE:
+        return Key::Apostrophe;
+    case SDLK_LEFTBRACKET:
+        return Key::LeftBracket;
+    case SDLK_RIGHTBRACKET:
+        return Key::RightBracket;
+    case SDLK_BACKSLASH:
+        return Key::Backslash;
+    case SDLK_GRAVE:
+        return Key::Grave;
+    case SDLK_KP_0:
+        return Key::Keypad0;
+    case SDLK_KP_1:
+        return Key::Keypad1;
+    case SDLK_KP_2:
+        return Key::Keypad2;
+    case SDLK_KP_3:
+        return Key::Keypad3;
+    case SDLK_KP_4:
+        return Key::Keypad4;
+    case SDLK_KP_5:
+        return Key::Keypad5;
+    case SDLK_KP_6:
+        return Key::Keypad6;
+    case SDLK_KP_7:
+        return Key::Keypad7;
+    case SDLK_KP_8:
+        return Key::Keypad8;
+    case SDLK_KP_9:
+        return Key::Keypad9;
+    case SDLK_KP_MULTIPLY:
+        return Key::KeypadMultiply;
+    case SDLK_KP_DIVIDE:
+        return Key::KeypadDivide;
+    case SDLK_KP_PERIOD:
+        return Key::KeypadPeriod;
     case SDLK_INSERT:
         return Key::Insert;
     case SDLK_5:
@@ -309,7 +381,7 @@ std::optional<Event> translate(const SDL_Event& event) {
 } // namespace
 
 // The names of the keys in the settings (mm6.ini).
-constexpr std::array<std::pair<std::string_view, Key>, 59> kNames = {{
+constexpr std::array<std::pair<std::string_view, Key>, 95> kNames = {{
     {"A", Key::A},
     {"C", Key::C},
     {"D", Key::D},
@@ -369,6 +441,42 @@ constexpr std::array<std::pair<std::string_view, Key>, 59> kNames = {{
     {"KeypadMinus", Key::KeypadMinus},
     {"Insert", Key::Insert},
     {"LeftAlt", Key::LeftAlt},
+    {"7", Key::Digit7},
+    {"8", Key::Digit8},
+    {"9", Key::Digit9},
+    {"0", Key::Digit0},
+    {"F1", Key::F1},
+    {"F2", Key::F2},
+    {"F3", Key::F3},
+    {"F4", Key::F4},
+    {"F7", Key::F7},
+    {"F8", Key::F8},
+    {"F10", Key::F10},
+    {"RightShift", Key::RightShift},
+    {"RightCtrl", Key::RightCtrl},
+    {"RightAlt", Key::RightAlt},
+    {"Comma", Key::Comma},
+    {"Period", Key::Period},
+    {"Slash", Key::Slash},
+    {"Semicolon", Key::Semicolon},
+    {"Apostrophe", Key::Apostrophe},
+    {"LeftBracket", Key::LeftBracket},
+    {"RightBracket", Key::RightBracket},
+    {"Backslash", Key::Backslash},
+    {"Grave", Key::Grave},
+    {"Keypad0", Key::Keypad0},
+    {"Keypad1", Key::Keypad1},
+    {"Keypad2", Key::Keypad2},
+    {"Keypad3", Key::Keypad3},
+    {"Keypad4", Key::Keypad4},
+    {"Keypad5", Key::Keypad5},
+    {"Keypad6", Key::Keypad6},
+    {"Keypad7", Key::Keypad7},
+    {"Keypad8", Key::Keypad8},
+    {"Keypad9", Key::Keypad9},
+    {"KeypadMultiply", Key::KeypadMultiply},
+    {"KeypadDivide", Key::KeypadDivide},
+    {"KeypadPeriod", Key::KeypadPeriod},
 }};
 
 std::string_view nameOf(Key key) {

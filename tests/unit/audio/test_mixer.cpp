@@ -161,6 +161,27 @@ TEST_CASE("Mixer: a speaker goes on with what it says, and breaks off for someth
     CHECK_FALSE(mixer->say(7, nullptr));
 }
 
+TEST_CASE("Mixer: the sounds and the voices said each by their own volume, those playing too") {
+    const auto mixer = Mixer::open(true);
+    REQUIRE(mixer != nullptr);
+    const auto line = silence(22050); // 1 s
+    CHECK(mixer->once(1, line, 0.5f));
+    CHECK(mixer->say(2, line, 0.5f));
+    CHECK(mixer->volumeOf(1) == doctest::Approx(0.5f));
+    CHECK(mixer->volumeOf(2) == doctest::Approx(0.5f));
+    mixer->setSoundVolume(0.4f);
+    mixer->setVoiceVolume(0.0f);
+    CHECK(mixer->soundVolume() == doctest::Approx(0.4f));
+    CHECK(mixer->volumeOf(1) == doctest::Approx(0.2f));
+    CHECK(mixer->volumeOf(2) == doctest::Approx(0.0f));
+    CHECK(mixer->say(3, line));
+    CHECK(mixer->volumeOf(3) == doctest::Approx(0.0f));
+    mixer->setVoiceVolume(2.0f);
+    CHECK(mixer->voiceVolume() == doctest::Approx(1.0f));
+    CHECK(mixer->volumeOf(2) == doctest::Approx(0.5f));
+    CHECK(mixer->volumeOf(9) == doctest::Approx(0.0f)); // none
+}
+
 TEST_CASE("Mixer plays a sound higher in less time") {
     const auto tenth = silence(2205);
     for (const float pitch : {1.0f, 2.0f}) {

@@ -1,7 +1,9 @@
 #include "mm6r/app/music_player.h"
 
+#include <algorithm>
 #include <array>
 #include <string>
+#include <string_view>
 #include <system_error>
 #include <utility>
 
@@ -18,30 +20,65 @@ std::string lowered(std::string text) {
     return text;
 }
 
+// The kinds of a track's file, the first preferred.
+constexpr std::array<std::string_view, 3> kKinds{".wav", ".mp3", ".flac"};
+
 } // namespace
 
 std::optional<std::filesystem::path> musicFile(const std::filesystem::path& folder, int track) {
     if (track <= 0) {
         return std::nullopt;
     }
-    const std::string stem = std::to_string(track);
-    constexpr std::array kKinds{".wav", ".mp3", ".flac"};
+    // Its own number first, then of two digits (02); of each, a WAV first.
+    constexpr int kTwoDigits = 10;
+    const std::array stems{std::to_string(track),
+                           track < kTwoDigits ? "0" + std::to_string(track) : std::to_string(track)};
     std::error_code error;
     std::optional<std::filesystem::path> found;
-    std::size_t rank = kKinds.size();
+    std::size_t rank = stems.size() * kKinds.size();
     for (const auto& entry : std::filesystem::directory_iterator(folder, error)) {
-        if (!entry.is_regular_file(error) || entry.path().stem().string() != stem) {
+        if (!entry.is_regular_file(error)) {
             continue;
         }
+        const auto stem = entry.path().stem().string();
         const auto kind = lowered(entry.path().extension().string());
-        for (std::size_t i = 0; i < rank; ++i) {
-            if (kind == kKinds.at(i)) {
-                found = entry.path();
-                rank = i;
+        for (std::size_t name = 0; name < stems.size(); ++name) {
+            for (std::size_t i = 0; i < kKinds.size(); ++i) {
+                if (const std::size_t r = (name * kKinds.size()) + i;
+                    r < rank && stem == stems.at(name) && kind == kKinds.at(i)) {
+                    found = entry.path();
+                    rank = r;
+                }
             }
         }
     }
     return found;
+}
+
+std::optional<std::filesystem::path> musicFolder(const std::filesystem::path& gameDir) {
+    const auto isTrack = [](const std::filesystem::directory_entry& entry) {
+        std::error_code error;
+        const auto stem = entry.path().stem().string();
+        const auto kind = lowered(entry.path().extension().string());
+        return entry.is_regular_file(error) && !stem.empty() &&
+               std::ranges::all_of(stem, [](char c) { return c >= '0' && c <= '9'; }) &&
+               std::ranges::find(kKinds, kind) != kKinds.end();
+    };
+    for (const std::string_view wanted : {"music", "sounds"}) {
+        std::error_code error;
+        for (const auto& entry : std::filesystem::directory_iterator(gameDir, error)) {
+            if (lowered(entry.path().filename().string()) != wanted || !entry.is_directory(error)) {
+                continue;
+            }
+            std::error_code inner;
+            for (const auto& file : std::filesystem::directory_iterator(entry.path(), inner)) {
+                if (isTrack(file)) {
+                    return entry.path();
+                }
+            }
+        }
+    }
+    return std::nullopt;
 }
 
 MusicPlayer::MusicPlayer(audio::Mixer* mixer, std::filesystem::path folder, rules::MusicRules rules)

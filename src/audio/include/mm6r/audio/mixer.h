@@ -66,6 +66,16 @@ public:
     void setBehind(const Behind& behind);
     // The volume of everything (0 to 1).
     void setVolume(float volume);
+    // The volume (0 to 1) of the sounds, and of the voices said (say), each
+    // under that of everything, over the sound's own; the sounds playing
+    // change too. The original's two sliders of the Controls screen.
+    void setSoundVolume(float volume);
+    void setVoiceVolume(float volume);
+    [[nodiscard]] float soundVolume() const noexcept;
+    [[nodiscard]] float voiceVolume() const noexcept;
+    // The volume the sound of `key` is played at now (its own by its
+    // kind's); 0 with none.
+    [[nodiscard]] float volumeOf(int key) const;
     // Lets go of the sounds that have ended; without a device it first
     // mixes `seconds` of them.
     void update(float seconds = 0.0f);

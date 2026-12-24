@@ -656,6 +656,16 @@ core::Result<std::unique_ptr<InGame>> InGame::start(const assets::AssetCatalog& 
         game->m_menuLayout = std::move(layout).value();
     }
     {
+        const auto file = ownFiles().ui / "layouts" / "settings.json";
+        std::ifstream in(file, std::ios::binary);
+        const std::string text{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+        auto layout = ui::parseLayout(text, file.generic_string());
+        if (!layout) {
+            return layout.error();
+        }
+        game->m_settingsLayout = std::move(layout).value();
+    }
+    {
         // The rest window, in its own font.
         const auto file = ownFiles().ui / "layouts" / "rest.json";
         std::ifstream in(file, std::ios::binary);
@@ -1114,7 +1124,7 @@ bool InGame::switchWindow() {
 
 bool InGame::windowOverWorld() const {
     return m_characterOpen || m_bookOpen || m_rest != Rest::Closed || m_quickReferenceOpen || m_menu ||
-           m_loadOpen || m_world.openedChest() != nullptr;
+           m_settingsOpen || m_loadOpen || m_world.openedChest() != nullptr;
 }
 
 void InGame::drawParty(IVec2 viewport) {
@@ -2757,7 +2767,7 @@ InGame::Inspected InGame::inspectedItem() {
     }
     // An item on the ground in the view of the world, however far (the exe's).
     if (!m_characterOpen && !m_bookOpen && m_rest == Rest::Closed && !m_quickReferenceOpen && !m_menu &&
-        m_world.house() == nullptr) {
+        !m_settingsOpen && m_world.house() == nullptr) {
         const auto world = m_world.pointed(m_camera.position, pointed(), m_movement.reach);
         const auto ground = m_world.groundItems();
         if (world.item && *world.item < ground.size()) {
@@ -2933,7 +2943,7 @@ void InGame::stepInspect(float seconds) {
                m_pointer.y < placed.position.y + placed.size.y;
     });
     if (onPartySpell && !m_characterOpen && !m_bookOpen && m_rest == Rest::Closed && !m_quickReferenceOpen &&
-        !m_menu && m_world.house() == nullptr) {
+        !m_menu && !m_settingsOpen && m_world.house() == nullptr) {
         constexpr std::size_t kPartySpellsText = 451;
         constexpr std::size_t kNoneText = 153;
         ui::LabelInfo info{.title = std::string(m_maps->text().at(kPartySpellsText)), .body = {}, .rows = {}};
@@ -2948,8 +2958,8 @@ void InGame::stepInspect(float seconds) {
     }
     // A portrait in the view of the world: the character's card (the exe's).
     const bool worldView = !m_characterOpen && !m_bookOpen && m_rest == Rest::Closed &&
-                           !m_quickReferenceOpen && !m_menu && m_world.openedChest() == nullptr &&
-                           m_world.house() == nullptr;
+                           !m_quickReferenceOpen && !m_menu && !m_settingsOpen &&
+                           m_world.openedChest() == nullptr && m_world.house() == nullptr;
     if (const auto portrait = worldView ? portraitAt() : std::nullopt;
         portrait && *portrait < m_world.roster().characters.size()) {
         const auto& character = m_world.roster().characters[*portrait];
@@ -2964,7 +2974,7 @@ void InGame::stepInspect(float seconds) {
         return;
     }
     // In the world: a monster, else an item on the ground (the exe's).
-    if (worldView && !m_menu && inspectMonster(seconds)) {
+    if (worldView && !m_menu && !m_settingsOpen && inspectMonster(seconds)) {
         return;
     }
     const auto inspected = inspectedItem();
@@ -3396,6 +3406,12 @@ void InGame::pressMenu(MenuButton button) {
             openSave();
             break;
         }
+        if (button == MenuButton::Controls && m_settingsLayout) {
+            m_menu.reset();
+            m_settingsModel.open(m_settings);
+            m_settingsOpen = true;
+            break;
+        }
         if (m_characterWindow) {
             m_message = m_characterWindow->strings().get("ui.notYet");
             m_messageSeconds = kMessageSeconds;
@@ -3423,6 +3439,278 @@ void InGame::drawMenu(IVec2 viewport) {
     const float scale = screen.y / kFrameHeight;
     m_menuPlaced = ui::arrange(*m_menuLayout, Vec2(0.0f), screen, scale, bindings);
     m_partyPainter->draw(*m_canvas, m_menuPlaced, scale, m_characterWindow->strings(), bindings);
+}
+
+void InGame::setSettings(const Settings& settings) {
+    m_settings = settings;
+    applySettings();
+}
+
+std::optional<Settings> InGame::takeSettings() {
+    if (!std::exchange(m_settingsChanged, false)) {
+        return std::nullopt;
+    }
+    return m_settings;
+}
+
+void InGame::applySettings() {
+    constexpr float kPercent = 100.0f;
+    m_controls.setKeys(m_settings.keys);
+    m_controls.setLook(static_cast<float>(m_settings.mouseSpeed) / kPercent, m_settings.invertMouse);
+    m_controls.setAlwaysRun(m_settings.alwaysRun);
+    if (m_mixer != nullptr) {
+        m_mixer->setSoundVolume(static_cast<float>(m_settings.soundVolume) / kPercent);
+        m_mixer->setVoiceVolume(static_cast<float>(m_settings.voiceVolume) / kPercent);
+        m_mixer->setMusicVolume(static_cast<float>(m_settings.musicVolume) / kPercent);
+    }
+}
+
+namespace {
+
+// The row and the slot of a key's command "settings.key.<row>.<slot>".
+std::optional<std::pair<std::size_t, std::size_t>> keySlotOf(std::string_view command) {
+    constexpr std::string_view kKey = "settings.key.";
+    if (!command.starts_with(kKey)) {
+        return std::nullopt;
+    }
+    command.remove_prefix(kKey.size());
+    const auto dot = command.find('.');
+    if (dot == std::string_view::npos) {
+        return std::nullopt;
+    }
+    std::size_t row = 0;
+    std::size_t slot = 0;
+    const auto rowText = command.substr(0, dot);
+    const auto slotText = command.substr(dot + 1);
+    if (std::from_chars(rowText.data(), rowText.data() + rowText.size(), row).ec != std::errc{} ||
+        std::from_chars(slotText.data(), slotText.data() + slotText.size(), slot).ec != std::errc{}) {
+        return std::nullopt;
+    }
+    return std::pair{row, slot};
+}
+
+// The volume of a slider's name ("sound", "music", "voice").
+std::optional<Volume> volumeNamed(std::string_view name) {
+    for (const auto& [known, volume] : {std::pair{"sound", Volume::Sound}, std::pair{"music", Volume::Music},
+                                        std::pair{"voice", Volume::Voice}}) {
+        if (name == known) {
+            return volume;
+        }
+    }
+    return std::nullopt;
+}
+
+// The pages of the settings window by their names in its layout.
+constexpr std::array<std::pair<std::string_view, SettingsTab>, 4> kSettingsTabs{{
+    {"video", SettingsTab::Video},
+    {"audio", SettingsTab::Audio},
+    {"controls", SettingsTab::Controls},
+    {"enhanced", SettingsTab::Enhanced},
+}};
+
+} // namespace
+
+bool InGame::handleSettings(const platform::Event& event) {
+    using Type = platform::Event::Type;
+    m_controls.release(event);
+    const auto* pressed = ui::buttonAt(m_settingsPlaced, m_pointer);
+    const std::string_view command =
+        pressed != nullptr ? std::string_view(pressed->node->command) : std::string_view();
+    const bool click = event.type == Type::MouseDown;
+    if (m_settingsModel.waiting() && !(click && pressed != nullptr)) {
+        // A key or a button off the window's own binds the slot waiting.
+        (void)m_settingsModel.handleWaiting(event);
+    } else if (event.type == Type::KeyDown && event.key == platform::Key::Escape) {
+        m_settingsOpen = false;
+    } else if (event.type == Type::MouseWheel && m_settingsModel.tab() == SettingsTab::Controls) {
+        // Away from the player: up the list.
+        if (event.wheel.y != 0.0f) {
+            m_settingsModel.scroll(event.wheel.y > 0.0f ? -1 : 1);
+        }
+    } else if (click && pressed != nullptr && event.button == platform::MouseButton::Left) {
+        runSettings(command, *pressed);
+    } else if (click && pressed != nullptr && event.button == platform::MouseButton::Right) {
+        if (const auto slot = keySlotOf(command)) {
+            m_settingsModel.clear(slot->first, slot->second);
+        }
+    }
+    if (m_settingsModel.takeChanged()) {
+        m_settings = m_settingsModel.settings();
+        applySettings();
+        m_settingsChanged = true;
+    }
+    return true;
+}
+
+void InGame::runSettings(std::string_view command, const ui::Placed& pressed) {
+    if (const auto slot = keySlotOf(command)) {
+        m_settingsModel.wait(slot->first, slot->second);
+        return;
+    }
+    // Any other button ends a wait for a key.
+    if (m_settingsModel.waiting()) {
+        m_settingsModel.setTab(m_settingsModel.tab());
+    }
+    constexpr std::string_view kTab = "settings.tab.";
+    if (command.starts_with(kTab)) {
+        for (const auto& [name, tab] : kSettingsTabs) {
+            if (command.substr(kTab.size()) == name) {
+                m_settingsModel.setTab(tab);
+            }
+        }
+        return;
+    }
+    if (command == "settings.close") {
+        m_settingsOpen = false;
+    } else if (command == "settings.fullscreen") {
+        m_fullscreenAsked = true;
+    } else if (command == "settings.frameRate") {
+        m_frameRateAsked = true;
+    } else if (command == "settings.showDamage") {
+        m_settingsModel.toggleShowDamage();
+    } else if (command == "settings.walkSound") {
+        m_settingsModel.toggleWalkSound();
+    } else if (command == "settings.alwaysRun") {
+        m_settingsModel.toggleAlwaysRun();
+    } else if (command == "settings.invertMouse") {
+        m_settingsModel.toggleInvertMouse();
+    } else if (command == "settings.mouse.less" || command == "settings.mouse.more") {
+        m_settingsModel.stepMouseSpeed(command.ends_with("more") ? 1 : -1);
+    } else if (command == "settings.preset.modern") {
+        m_settingsModel.applyPreset(KeyPreset::Modern);
+    } else if (command == "settings.preset.classic") {
+        m_settingsModel.applyPreset(KeyPreset::Classic);
+    } else if (command == "settings.keys.up" || command == "settings.keys.down") {
+        m_settingsModel.scroll(command.ends_with("down") ? 1 : -1);
+    } else if (command.starts_with("settings.")) {
+        // A volume's: settings.<name>.less, .more, .bar (a level by where it is clicked).
+        const auto rest = command.substr(std::string_view("settings.").size());
+        const auto dot = rest.find('.');
+        const auto volume = volumeNamed(rest.substr(0, dot));
+        if (!volume || dot == std::string_view::npos) {
+            return;
+        }
+        const auto what = rest.substr(dot + 1);
+        if (what == "less" || what == "more") {
+            m_settingsModel.stepVolume(*volume, what == "more" ? 1 : -1);
+        } else if (what == "bar" && pressed.size.x > 0.0f) {
+            // The exe's (0x42c179): the level of the cell clicked, ten along the bar.
+            constexpr float kCells = SettingsModel::kLevels + 1;
+            const int level =
+                std::clamp(static_cast<int>((m_pointer.x - pressed.position.x) / pressed.size.x * kCells), 0,
+                           SettingsModel::kLevels);
+            m_settingsModel.setVolume(*volume, SettingsModel::percentOf(level));
+        }
+    }
+}
+
+void InGame::drawSettings(IVec2 viewport) {
+    if (!m_settingsLayout || !m_partyPainter || !m_characterWindow) {
+        return;
+    }
+    const auto& strings = m_characterWindow->strings();
+    const auto& model = m_settingsModel;
+    const auto& settings = model.settings();
+    const auto yes = [](bool on) -> std::optional<std::string> { return on ? "1" : ""; };
+    const ui::Bindings bindings = [&](std::string_view path) -> std::optional<std::string> {
+        constexpr std::string_view kSettings = "settings.";
+        if (!path.starts_with(kSettings)) {
+            return std::nullopt;
+        }
+        const auto rest = path.substr(kSettings.size());
+        for (const auto& [name, tab] : kSettingsTabs) {
+            if (rest == std::format("page.{}", name)) {
+                return yes(model.tab() == tab);
+            }
+            if (rest == std::format("tabName.{}", name)) {
+                return strings.get(std::format("settings.tab.{}", name));
+            }
+            if (rest == std::format("tab.{}.color", name)) {
+                return model.tab() == tab ? "lit" : "";
+            }
+        }
+        if (rest.starts_with("text.")) {
+            const auto name = rest.substr(std::string_view("text.").size());
+            if (name == "modern" || name == "classic") {
+                return strings.get(std::format("settings.preset.{}", name));
+            }
+            return strings.get(std::format("settings.{}", name));
+        }
+        if (rest == "fullscreen") {
+            return yes(m_shownFullscreen);
+        }
+        if (rest == "frameRate") {
+            return yes(m_shownFrameRate);
+        }
+        if (rest == "showDamage") {
+            return yes(settings.showDamage);
+        }
+        if (rest == "walkSound") {
+            return yes(settings.walkSound);
+        }
+        if (rest == "alwaysRun") {
+            return yes(settings.alwaysRun);
+        }
+        if (rest == "invertMouse") {
+            return yes(settings.invertMouse);
+        }
+        if (rest == "musicMissing") {
+            return yes(!m_musicFound);
+        }
+        if (rest == "mouseSpeed") {
+            return std::format("{}%", settings.mouseSpeed);
+        }
+        for (const auto& [name, preset] :
+             {std::pair{"modern", KeyPreset::Modern}, std::pair{"classic", KeyPreset::Classic}}) {
+            if (rest == std::format("preset.{}.color", name)) {
+                return model.preset() == preset ? "lit" : "";
+            }
+        }
+        for (const auto& [name, volume] :
+             {std::pair{"sound", Volume::Sound}, std::pair{"music", Volume::Music},
+              std::pair{"voice", Volume::Voice}}) {
+            const auto prefix = std::format("{}.at", name);
+            if (rest.starts_with(prefix)) {
+                return yes(rest.substr(prefix.size()) ==
+                           std::to_string(SettingsModel::level(model.volume(volume))));
+            }
+        }
+        // settings.row.<row>.name, .<slot>, .<slot>.color: the keys' list.
+        if (rest.starts_with("row.")) {
+            auto row = rest.substr(std::string_view("row.").size());
+            const auto dot = row.find('.');
+            std::size_t index = 0;
+            if (dot == std::string_view::npos ||
+                std::from_chars(row.data(), row.data() + dot, index).ec != std::errc{}) {
+                return "";
+            }
+            const auto what = row.substr(dot + 1);
+            const std::size_t command = model.top() + index;
+            if (command >= commands().size()) {
+                return "";
+            }
+            const auto& own = commands()[command];
+            if (what == "name") {
+                return strings.get(std::format("settings.command.{}", own.name));
+            }
+            const std::size_t slot = what.starts_with('1') ? 1 : 0;
+            const auto waiting = model.waiting();
+            const bool waits = waiting && waiting->command == command && waiting->slot == slot;
+            if (what.ends_with(".color")) {
+                return waits ? "lit" : "";
+            }
+            if (waits) {
+                return strings.get("settings.pressKey");
+            }
+            const auto& inputs = (settings.keys.*(own.binding)).inputs;
+            return slot < inputs.size() ? std::string(inputName(inputs[slot])) : std::string();
+        }
+        return std::nullopt;
+    };
+    const Vec2 screen(static_cast<float>(viewport.x), static_cast<float>(viewport.y));
+    const float scale = screen.y / kFrameHeight;
+    m_settingsPlaced = ui::arrange(*m_settingsLayout, Vec2(0.0f), screen, scale, bindings);
+    m_partyPainter->draw(*m_canvas, m_settingsPlaced, scale, strings, bindings);
 }
 
 void InGame::openLoad(bool overTitle) {
@@ -3923,7 +4211,7 @@ void InGame::playWorldSounds() {
         m_mixer->update();
         // The party's footsteps, one sound over and over (read from the exe).
         constexpr int kFootsteps = kFootstepsLoop;
-        const auto steps = m_world.paused() ? std::nullopt : m_world.footsteps();
+        const auto steps = m_world.paused() || !m_settings.walkSound ? std::nullopt : m_world.footsteps();
         const auto wave = steps && m_soundBank != nullptr ? m_soundBank->wave(*steps) : nullptr;
         if (wave) {
             m_mixer->loop(kFootsteps, wave);
@@ -4756,8 +5044,9 @@ bool InGame::fallen(std::size_t index) const {
 }
 
 void InGame::sayBlow(const rules::Character& striker, std::string_view name, const game::World::Blow& blow) {
-    // A blow that did no harm says nothing (the exe's, FUN_00430e50).
-    if (!blow.killed && blow.damage <= 0) {
+    // A blow that did no harm says nothing (the exe's, FUN_00430e50); none
+    // with Show Damage off (the exe's ShowDamage, 0x431177 on).
+    if ((!blow.killed && blow.damage <= 0) || !m_settings.showDamage) {
         return;
     }
     const auto& text = m_maps->text();
@@ -8813,8 +9102,8 @@ Vec3 InGame::pointed() const {
 bool InGame::relativeMouse() const {
     return m_controls.freeLook() && !m_title && !m_creation && !m_movie && !m_endingScreens &&
            m_startMap.empty() && !changingMap() && !m_characterOpen && !m_bookOpen &&
-           m_rest == Rest::Closed && !m_quickReferenceOpen && !m_menu && m_world.house() == nullptr &&
-           m_world.openedChest() == nullptr && !m_pick && !m_loadOpen;
+           m_rest == Rest::Closed && !m_quickReferenceOpen && !m_menu && !m_settingsOpen &&
+           m_world.house() == nullptr && m_world.openedChest() == nullptr && !m_pick && !m_loadOpen;
 }
 
 void InGame::drawCrosshair(Vec2 middle) {
@@ -9047,6 +9336,9 @@ bool InGame::handleEvent(const platform::Event& event) {
     }
     if (m_characterOpen && m_characterWindow) {
         return handleCharacterWindow(event);
+    }
+    if (m_settingsOpen) {
+        return handleSettings(event);
     }
     if (m_menu) {
         return handleMenu(event);
@@ -9596,10 +9888,11 @@ core::Result<void> InGame::update(float seconds) {
     }
     // An open chest is such a window too (the user's choice).
     // A right click held stops it too (the exe's).
-    m_world.setPaused(game::World::Pause::Window,
-                      m_world.prompt() != nullptr || m_characterOpen || m_bookOpen ||
-                          m_rest != Rest::Closed || m_quickReferenceOpen || m_menu || m_loadOpen ||
-                          m_world.openedChest() != nullptr || m_inspecting || m_pick.has_value());
+    m_world.setPaused(game::World::Pause::Window, m_world.prompt() != nullptr || m_characterOpen ||
+                                                      m_bookOpen || m_rest != Rest::Closed ||
+                                                      m_quickReferenceOpen || m_menu || m_settingsOpen ||
+                                                      m_loadOpen || m_world.openedChest() != nullptr ||
+                                                      m_inspecting || m_pick.has_value());
     // A caster who can no longer act lets its pick go (read from the exe).
     if (m_pick && (m_pick->caster >= m_world.roster().characters.size() ||
                    !rules::canAct(m_world.roster().characters[m_pick->caster], m_characterRules))) {
@@ -9942,7 +10235,7 @@ core::Result<void> InGame::update(float seconds) {
     // Nothing of the world is pointed at through a window over it, an open
     // chest's too.
     const bool windowOpen = m_characterOpen || m_bookOpen || m_rest != Rest::Closed || m_quickReferenceOpen ||
-                            m_menu || m_world.openedChest() != nullptr || m_inspecting ||
+                            m_menu || m_settingsOpen || m_world.openedChest() != nullptr || m_inspecting ||
                             m_world.prompt() != nullptr;
     m_hint = windowOpen ? std::string() : pointedHint();
     mark("hint");
@@ -10469,8 +10762,9 @@ void InGame::draw(IVec2 viewport, IVec2 origin) {
         }
         // The clock at the top left, as large as the map; outdoors and in;
         // over the rest window too, its hands running as the time passes.
-        if (!windowOverWorld() || (m_rest != Rest::Closed && !m_characterOpen && !m_bookOpen &&
-                                   !m_quickReferenceOpen && !m_menu && m_world.openedChest() == nullptr)) {
+        if (!windowOverWorld() ||
+            (m_rest != Rest::Closed && !m_characterOpen && !m_bookOpen && !m_quickReferenceOpen && !m_menu &&
+             !m_settingsOpen && m_world.openedChest() == nullptr)) {
             drawClock(viewport);
         }
         drawChest(viewport);
@@ -10496,6 +10790,9 @@ void InGame::draw(IVec2 viewport, IVec2 origin) {
     }
     if (m_menu) {
         drawMenu(viewport);
+    }
+    if (m_settingsOpen) {
+        drawSettings(viewport);
     }
     if (m_loadOpen) {
         drawLoad(viewport);
