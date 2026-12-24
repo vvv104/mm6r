@@ -65,6 +65,8 @@ struct Node {
     bool concave = false;    // a Ring or a Bevel sunk instead of raised
     bool wrapUp = false;     // a Label broken between words into lines as wide as it, the last in its place,
                              // those before it above it
+    bool caps = false;       // a Label in the original's gold small capitals (ui::CapsFont) when they have
+                             // all its letters, aligned, its middle on its box's; else in the font
     // An Image of only this part of its icon: x, y, width, height in its pixels;
     // nullopt: all of it.
     std::optional<std::array<float, 4>> crop;
@@ -122,7 +124,7 @@ struct Node {
 // `color` ("#RRGGBB" or "#RRGGBBAA"), `command`, `colorFrom` and `colors`
 // (names to colours), `gradient` (pairs of a share and a colour, the shares
 // rising), `after`, `lead`, `colorKey`, `clearBlack`, `valueFrom`, `model`,
-// `offsetFrom`, `natural`, `oval`, `concave`, `crop` (four numbers), `rim`,
+// `offsetFrom`, `natural`, `oval`, `concave`, `caps`, `crop` (four numbers), `rim`,
 // `mark` (plus, minus), `origin`, `thickness`, `span`, `visible`, `visibleIf`,
 // `children`. `source` names it in errors, with the path of the field.
 [[nodiscard]] core::Result<Node> parseLayout(std::string_view json, std::string_view source);

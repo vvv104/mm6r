@@ -196,6 +196,7 @@ Notation: `[ ]` — not done, `[x]` — done. Document references are in parenth
 - [ ] Full art pack: all world textures, all monsters, the entire interface
 - [ ] Performance: profiling, budgets from 05
 - [ ] Installers/packages: Windows (zip + optionally MSI), Linux (AppImage), macOS (signed .app/.dmg — if possible)
+- [ ] The music of a disc copy: the installer copies the audio tracks 2–16 of the second disc (a drive, or a `.bin/.cue` image) once into the game's `Music` as `2.mp3` … `16.mp3`, which the game already plays (08); mm6r itself reads no disc (the user's decision)
 - [ ] One file, as the original with GrayFace's patch: our own data (`rules/`, `ui/`, `lang/`) built into the exe (byte arrays, as the shaders already are), the MSVC runtime static (`compiler.runtime=static`), (the game data found beside the exe put into the MM6 folder: done, ADR-0017); the large art of M10–M11 (HD textures, models) is a pack file beside it, as the original's `.lod` — decided when it comes (02, 07, release; a new ADR)
 - [ ] ~~Everything the program writes goes into the user's own folder of the system~~ superseded by ADR-0017: the settings in the game's `mm6.ini`, the rest in `mm6r\` beside the program; the user's folder of the system only where the game's folder cannot be written (macOS, Linux packages). Whether the saves go there too is to decide: ADR-0015 has them in the original's `Saves`, in one list with its own
 - [ ] First-run wizard: locating MM6 data, file verification (01)

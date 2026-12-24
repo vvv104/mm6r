@@ -94,6 +94,40 @@ const render::Texture* Painter::icon(const std::string& name, bool colorKey, boo
     return found->second.valid() ? &found->second : nullptr;
 }
 
+void Painter::drawCaps(render::Canvas& canvas, const Placed& label, std::string_view text, float scale,
+                       std::uint32_t colour) {
+    const float width = m_caps->width(text) * scale;
+    const float height = static_cast<float>(m_caps->lineHeight()) * scale;
+    float x = label.position.x;
+    if (label.node->align == Node::Align::Center) {
+        x += (label.size.x - width) / 2.0f;
+    } else if (label.node->align == Node::Align::Right) {
+        x += label.size.x - width;
+    }
+    const Vec2 origin{std::round(x), std::round(label.position.y + ((label.size.y - height) / 2.0f))};
+    for (const auto& letter : m_caps->layout(text)) {
+        const auto key = std::format("#caps{}{}", letter.letter, letter.big ? "big" : "");
+        auto found = m_icons.find(key);
+        if (found == m_icons.end()) {
+            const auto* image = m_caps->picture(letter.letter, letter.big);
+            found =
+                m_icons
+                    .emplace(key, image == nullptr ? render::Texture()
+                                                   : render::Texture(*image, render::Texture::Filter::Linear))
+                    .first;
+        }
+        if (!found->second.valid()) {
+            continue;
+        }
+        // The picture is the letter and its dark edge, at the original's size.
+        const Vec2 at{origin.x + (letter.x * scale), origin.y + (letter.y * scale)};
+        const Vec2 size{letter.width * scale, letter.height * scale};
+        const std::array quad{
+            render::Canvas::Quad{.position = at, .size = size, .uvMin = {0.0f, 0.0f}, .uvMax = {1.0f, 1.0f}}};
+        canvas.draw(found->second, quad, colour);
+    }
+}
+
 void Painter::provide(const std::string& name, const std::function<core::Image()>& make) {
     if (!m_icons.contains(name)) {
         const auto image = make();
@@ -428,6 +462,10 @@ void Painter::draw(render::Canvas& canvas, const std::vector<Placed>& placed, fl
         case Node::Type::Label: {
             const auto text = resolveText(node.text, strings, bindings);
             if (text.empty()) {
+                break;
+            }
+            if (node.caps && m_caps != nullptr && m_caps->covers(text)) {
+                drawCaps(canvas, p, text, scale, colourOf(node, bindings));
                 break;
             }
             // Its coloured parts (ui/coloured_text.h), the rest in its colour.

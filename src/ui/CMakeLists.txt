@@ -19,6 +19,7 @@ mm6r_add_module(ui
         text_pattern.cpp
         label_info.cpp
         paper_doll.cpp
+        caps_font.cpp
     DEPS
         mm6r::core
         mm6r::assets

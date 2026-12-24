@@ -15,6 +15,7 @@ add_executable(mm6r_tests
     unit/app/test_music_player.cpp
     unit/ui/test_gem_model.cpp
     unit/ui/test_layout.cpp
+    unit/ui/test_caps_font.cpp
     unit/ui/test_character_model.cpp
     unit/ui/test_creation_model.cpp
     unit/ui/test_party_model.cpp
