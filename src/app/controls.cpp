@@ -106,6 +106,139 @@ std::optional<Binding> bindingNamed(const nlohmann::json& value) {
 
 } // namespace
 
+namespace {
+
+constexpr std::array<Command, 52> kCommands{{
+    {.name = "forward", .binding = &ControlKeys::forward},
+    {.name = "back", .binding = &ControlKeys::back},
+    {.name = "strafeLeft", .binding = &ControlKeys::strafeLeft},
+    {.name = "strafeRight", .binding = &ControlKeys::strafeRight},
+    {.name = "turnLeft", .binding = &ControlKeys::turnLeft},
+    {.name = "turnRight", .binding = &ControlKeys::turnRight},
+    {.name = "jump", .binding = &ControlKeys::jump},
+    {.name = "flyUp", .binding = &ControlKeys::flyUp},
+    {.name = "flyDown", .binding = &ControlKeys::flyDown},
+    {.name = "land", .binding = &ControlKeys::land},
+    {.name = "walk", .binding = &ControlKeys::walk},
+    {.name = "strafeHold", .binding = &ControlKeys::strafeHold},
+    {.name = "runHold", .binding = &ControlKeys::runHold},
+    {.name = "freeLook", .binding = &ControlKeys::freeLook},
+    {.name = "action", .binding = &ControlKeys::action},
+    {.name = "trigger", .binding = &ControlKeys::trigger},
+    {.name = "yell", .binding = &ControlKeys::yell},
+    {.name = "lookUp", .binding = &ControlKeys::lookUp},
+    {.name = "lookDown", .binding = &ControlKeys::lookDown},
+    {.name = "centerView", .binding = &ControlKeys::centerView},
+    {.name = "attack", .binding = &ControlKeys::attack},
+    {.name = "castCombat", .binding = &ControlKeys::castCombat},
+    {.name = "castNonCombat", .binding = &ControlKeys::castNonCombat},
+    {.name = "nextCharacter", .binding = &ControlKeys::nextCharacter},
+    {.name = "statsPage", .binding = &ControlKeys::statsPage},
+    {.name = "skillsPage", .binding = &ControlKeys::skillsPage},
+    {.name = "inventoryPage", .binding = &ControlKeys::inventoryPage},
+    {.name = "awardsPage", .binding = &ControlKeys::awardsPage},
+    {.name = "questBook", .binding = &ControlKeys::questBook},
+    {.name = "notesBook", .binding = &ControlKeys::notesBook},
+    {.name = "mapBook", .binding = &ControlKeys::mapBook},
+    {.name = "calendarBook", .binding = &ControlKeys::calendarBook},
+    {.name = "reference", .binding = &ControlKeys::reference},
+    {.name = "spellbook", .binding = &ControlKeys::spellbook},
+    {.name = "rest", .binding = &ControlKeys::rest},
+    {.name = "turnBased", .binding = &ControlKeys::turnBased},
+    {.name = "passTurn", .binding = &ControlKeys::passTurn},
+    {.name = "fullscreen", .binding = &ControlKeys::fullscreen},
+    {.name = "frameRate", .binding = &ControlKeys::frameRate},
+    {.name = "spot", .binding = &ControlKeys::spot},
+    {.name = "quickSave", .binding = &ControlKeys::quickSave},
+    {.name = "quickLoad", .binding = &ControlKeys::quickLoad},
+    {.name = "takeAll", .binding = &ControlKeys::takeAll},
+    {.name = "takeGold", .binding = &ControlKeys::takeGold},
+    {.name = "zoomIn", .binding = &ControlKeys::zoomIn},
+    {.name = "zoomOut", .binding = &ControlKeys::zoomOut},
+    {.name = "hireling1", .binding = &ControlKeys::hireling1},
+    {.name = "hireling2", .binding = &ControlKeys::hireling2},
+    {.name = "character1", .binding = &ControlKeys::character1},
+    {.name = "character2", .binding = &ControlKeys::character2},
+    {.name = "character3", .binding = &ControlKeys::character3},
+    {.name = "character4", .binding = &ControlKeys::character4},
+}};
+
+bool sameInput(const Input& a, const Input& b) {
+    return a.key == b.key && a.button == b.button;
+}
+
+const Command* commandNamed(std::string_view name) {
+    const auto it = std::ranges::find(kCommands, name, &Command::name);
+    return it == kCommands.end() ? nullptr : &*it;
+}
+
+} // namespace
+
+std::span<const Command> commands() noexcept {
+    return kCommands;
+}
+
+bool mayShareKeys(std::string_view a, std::string_view b) noexcept {
+    const auto ofChest = [](std::string_view name) { return name == "takeAll" || name == "takeGold"; };
+    return ofChest(a) != ofChest(b);
+}
+
+std::string_view inputName(const Input& input) {
+    if (input.key) {
+        return platform::nameOf(*input.key);
+    }
+    if (input.button) {
+        switch (*input.button) {
+        case platform::MouseButton::Left:
+            return "MouseLeft";
+        case platform::MouseButton::Right:
+            return "MouseRight";
+        case platform::MouseButton::Middle:
+            return "MouseMiddle";
+        }
+    }
+    return {};
+}
+
+std::string bindingText(const Binding& binding) {
+    std::string out;
+    for (const auto& input : binding.inputs) {
+        if (!out.empty()) {
+            out += ", ";
+        }
+        out += inputName(input);
+    }
+    return out;
+}
+
+void bind(ControlKeys& keys, std::string_view command, std::size_t slot, const Input& input) {
+    const auto* own = commandNamed(command);
+    if (own == nullptr || input.key == platform::Key::Escape || (!input.key && !input.button)) {
+        return;
+    }
+    for (const auto& other : kCommands) {
+        if (other.name == command || !mayShareKeys(other.name, command)) {
+            std::erase_if((keys.*(other.binding)).inputs,
+                          [&input](const Input& bound) { return sameInput(bound, input); });
+        }
+    }
+    auto& inputs = (keys.*(own->binding)).inputs;
+    if (slot < inputs.size()) {
+        inputs.at(slot) = input;
+    } else {
+        inputs.push_back(input);
+    }
+}
+
+void unbind(ControlKeys& keys, std::string_view command, std::size_t slot) {
+    if (const auto* own = commandNamed(command)) {
+        auto& inputs = (keys.*(own->binding)).inputs;
+        if (slot < inputs.size()) {
+            inputs.erase(inputs.begin() + static_cast<std::ptrdiff_t>(slot));
+        }
+    }
+}
+
 core::Result<ControlKeys> parseControlKeys(std::string_view json, std::string_view source) {
     const auto parsed = nlohmann::json::parse(json, nullptr, false);
     if (parsed.is_discarded() || !parsed.is_object()) {
@@ -113,58 +246,7 @@ core::Result<ControlKeys> parseControlKeys(std::string_view json, std::string_vi
     }
     ControlKeys keys;
     std::vector<std::string_view> names;
-    for (const auto& [name, out] : {
-             std::pair{"forward", &keys.forward},
-             std::pair{"back", &keys.back},
-             std::pair{"strafeLeft", &keys.strafeLeft},
-             std::pair{"strafeRight", &keys.strafeRight},
-             std::pair{"turnLeft", &keys.turnLeft},
-             std::pair{"turnRight", &keys.turnRight},
-             std::pair{"jump", &keys.jump},
-             std::pair{"flyUp", &keys.flyUp},
-             std::pair{"flyDown", &keys.flyDown},
-             std::pair{"land", &keys.land},
-             std::pair{"walk", &keys.walk},
-             std::pair{"trigger", &keys.trigger},
-             std::pair{"yell", &keys.yell},
-             std::pair{"lookUp", &keys.lookUp},
-             std::pair{"lookDown", &keys.lookDown},
-             std::pair{"centerView", &keys.centerView},
-             std::pair{"freeLook", &keys.freeLook},
-             std::pair{"action", &keys.action},
-             std::pair{"attack", &keys.attack},
-             std::pair{"castCombat", &keys.castCombat},
-             std::pair{"castNonCombat", &keys.castNonCombat},
-             std::pair{"nextCharacter", &keys.nextCharacter},
-             std::pair{"statsPage", &keys.statsPage},
-             std::pair{"skillsPage", &keys.skillsPage},
-             std::pair{"inventoryPage", &keys.inventoryPage},
-             std::pair{"awardsPage", &keys.awardsPage},
-             std::pair{"questBook", &keys.questBook},
-             std::pair{"notesBook", &keys.notesBook},
-             std::pair{"mapBook", &keys.mapBook},
-             std::pair{"calendarBook", &keys.calendarBook},
-             std::pair{"reference", &keys.reference},
-             std::pair{"spellbook", &keys.spellbook},
-             std::pair{"rest", &keys.rest},
-             std::pair{"turnBased", &keys.turnBased},
-             std::pair{"passTurn", &keys.passTurn},
-             std::pair{"fullscreen", &keys.fullscreen},
-             std::pair{"frameRate", &keys.frameRate},
-             std::pair{"spot", &keys.spot},
-             std::pair{"quickSave", &keys.quickSave},
-             std::pair{"quickLoad", &keys.quickLoad},
-             std::pair{"takeAll", &keys.takeAll},
-             std::pair{"takeGold", &keys.takeGold},
-             std::pair{"zoomIn", &keys.zoomIn},
-             std::pair{"zoomOut", &keys.zoomOut},
-             std::pair{"hireling1", &keys.hireling1},
-             std::pair{"hireling2", &keys.hireling2},
-             std::pair{"character1", &keys.character1},
-             std::pair{"character2", &keys.character2},
-             std::pair{"character3", &keys.character3},
-             std::pair{"character4", &keys.character4},
-         }) {
+    for (const auto& [name, member] : kCommands) {
         names.emplace_back(name);
         const auto it = parsed.find(name);
         if (it == parsed.end()) {
@@ -176,7 +258,7 @@ core::Result<ControlKeys> parseControlKeys(std::string_view json, std::string_vi
                 "the name of a key (not Escape) or a mouse button, a list of them, or null, is required",
                 std::format("{}: {}", source, name));
         }
-        *out = std::move(*binding);
+        keys.*member = std::move(*binding);
     }
     for (const auto& [name, value] : parsed.items()) {
         if (std::ranges::find(names, std::string_view(name)) == names.end()) {
@@ -187,8 +269,9 @@ core::Result<ControlKeys> parseControlKeys(std::string_view json, std::string_vi
 }
 
 std::array<const Binding*, Controls::kHeld> Controls::heldBindings() const {
-    return {&m_keys.forward,   &m_keys.back, &m_keys.strafeLeft, &m_keys.strafeRight, &m_keys.turnLeft,
-            &m_keys.turnRight, &m_keys.jump, &m_keys.flyUp,      &m_keys.flyDown,     &m_keys.land};
+    return {&m_keys.forward,  &m_keys.back,      &m_keys.strafeLeft, &m_keys.strafeRight,
+            &m_keys.turnLeft, &m_keys.turnRight, &m_keys.jump,       &m_keys.flyUp,
+            &m_keys.flyDown,  &m_keys.land,      &m_keys.strafeHold, &m_keys.runHold};
 }
 
 bool Controls::repeats(const platform::Event& event) const {
@@ -258,8 +341,24 @@ void Controls::handle(const platform::Event& event) {
         }
     }
     if (event.type == platform::Event::Type::MouseMoved && m_freeLook) {
-        m_look -= event.motion * kLookSpeed;
+        const Vec2 motion(event.motion.x, m_inverted ? -event.motion.y : event.motion.y);
+        m_look -= motion * (kLookSpeed * m_lookSpeed);
     }
+}
+
+void Controls::setKeys(ControlKeys keys) {
+    m_keys = std::move(keys);
+    for (auto& inputs : m_held) {
+        inputs.clear();
+    }
+    m_triggerDown.clear();
+    m_attackDown.clear();
+    m_castCombatDown.clear();
+}
+
+void Controls::setLook(float speed, bool inverted) noexcept {
+    m_lookSpeed = speed;
+    m_inverted = inverted;
 }
 
 void Controls::release(const platform::Event& event) {
@@ -271,11 +370,15 @@ void Controls::release(const platform::Event& event) {
 
 game::MotionInput Controls::motion() const {
     const auto axis = [](bool plus, bool minus) { return (plus ? 1.0f : 0.0f) - (minus ? 1.0f : 0.0f); };
+    // The strafe held: the turning keys step aside, no faster than one way.
+    const bool aside = held(StrafeHold);
+    const float turn = axis(held(TurnLeft), held(TurnRight));
     return {.forward = axis(held(Forward), held(Back)),
-            .strafe = axis(held(StrafeRight), held(StrafeLeft)),
-            .turn = axis(held(TurnLeft), held(TurnRight)),
+            .strafe =
+                std::clamp(axis(held(StrafeRight), held(StrafeLeft)) - (aside ? turn : 0.0f), -1.0f, 1.0f),
+            .turn = aside ? 0.0f : turn,
             .jump = held(Jump),
-            .run = !m_walking,
+            .run = (m_alwaysRun != m_walking) != held(RunHold),
             .rise = axis(held(FlyUp), held(FlyDown)),
             .land = held(Land)};
 }

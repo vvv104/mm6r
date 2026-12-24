@@ -42,7 +42,7 @@ TEST_CASE("platform: key events carry the key and modifiers") {
     const EventQueue queue;
     EventQueue::push(keyEvent(SDL_EVENT_KEY_DOWN, SDLK_C, SDL_KMOD_LCTRL | SDL_KMOD_RSHIFT));
     EventQueue::push(keyEvent(SDL_EVENT_KEY_UP, SDLK_ESCAPE, SDL_KMOD_NONE));
-    EventQueue::push(keyEvent(SDL_EVENT_KEY_DOWN, SDLK_F10, SDL_KMOD_NONE));
+    EventQueue::push(keyEvent(SDL_EVENT_KEY_DOWN, SDLK_F13, SDL_KMOD_NONE)); // no key of ours
 
     const auto down = pollEvent();
     REQUIRE(down.has_value());
@@ -143,6 +143,23 @@ TEST_CASE("platform: keys by their names") {
     CHECK(mm6r::platform::nameOf(Key::F6) == "F6");
     CHECK_FALSE(mm6r::platform::keyNamed("f").has_value());
     CHECK_FALSE(mm6r::platform::keyNamed("F13").has_value());
+}
+
+TEST_CASE("platform: every key has a name of its own, read back as itself") {
+    // Escape and Backspace are no one's to bind, but named all the same.
+    for (int value = static_cast<int>(Key::Escape); value <= static_cast<int>(Key::KeypadPeriod); ++value) {
+        const auto key = static_cast<Key>(value);
+        if (key == Key::Backspace) {
+            continue;
+        }
+        const auto name = mm6r::platform::nameOf(key);
+        CAPTURE(value);
+        REQUIRE_FALSE(name.empty());
+        CHECK(mm6r::platform::keyNamed(name) == key);
+    }
+    CHECK(mm6r::platform::keyNamed("RightShift") == Key::RightShift);
+    CHECK(mm6r::platform::keyNamed("0") == Key::Digit0);
+    CHECK(mm6r::platform::keyNamed("Keypad5") == Key::Keypad5);
 }
 
 TEST_CASE("platform: text input events carry UTF-8 text") {

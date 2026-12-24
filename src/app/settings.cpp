@@ -17,6 +17,13 @@ constexpr std::string_view kFullscreen = "Fullscreen";
 constexpr std::string_view kMaximized = "Maximized";
 constexpr std::string_view kWidth = "WindowWidth";
 constexpr std::string_view kMusicVolume = "MusicVolume";
+constexpr std::string_view kSoundVolume = "SoundVolume";
+constexpr std::string_view kVoiceVolume = "VoiceVolume";
+constexpr std::string_view kMouseSpeed = "MouseSpeed";
+constexpr std::string_view kInvertMouse = "InvertMouse";
+constexpr std::string_view kAlwaysRun = "AlwaysRun";
+constexpr std::string_view kWalkSound = "WalkSound";
+constexpr std::string_view kShowDamage = "ShowDamage";
 constexpr std::string_view kHeight = "WindowHeight";
 // The command "fullscreen" has its own name here, beside the setting
 // Fullscreen.
@@ -92,24 +99,47 @@ core::Result<Settings> readSettings(const IniFile& file, const IniFile& defaults
     for (const auto& [lower, entry] : values) {
         const auto& [key, value] = entry;
         const auto where = std::format("{} [{}] {}", source, kSettingsSection, key);
-        if (lower == lowered(kFullscreen) || lower == lowered(kMaximized)) {
+        bool* flag = nullptr;
+        for (const auto& [name, target] :
+             {std::pair{kFullscreen, &out.display.fullscreen}, std::pair{kMaximized, &out.display.maximized},
+              std::pair{kInvertMouse, &out.invertMouse}, std::pair{kAlwaysRun, &out.alwaysRun},
+              std::pair{kWalkSound, &out.walkSound}, std::pair{kShowDamage, &out.showDamage}}) {
+            if (lower == lowered(name)) {
+                flag = target;
+            }
+        }
+        constexpr int kWhole = 100;
+        int* percent = nullptr;
+        for (const auto& [name, target] :
+             {std::pair{kMusicVolume, &out.musicVolume}, std::pair{kSoundVolume, &out.soundVolume},
+              std::pair{kVoiceVolume, &out.voiceVolume}}) {
+            if (lower == lowered(name)) {
+                percent = target;
+            }
+        }
+        if (flag != nullptr) {
             if (value != "0" && value != "1") {
                 return core::makeError("0 or 1 is required", where);
             }
-            (lower == lowered(kFullscreen) ? out.display.fullscreen : out.display.maximized) = value == "1";
+            *flag = value == "1";
         } else if (lower == lowered(kWidth) || lower == lowered(kHeight)) {
             const auto number = wholeNumber(value);
             if (!number || *number < 1) {
                 return core::makeError("a whole number from 1 is required", where);
             }
             (lower == lowered(kWidth) ? out.display.window.x : out.display.window.y) = *number;
-        } else if (lower == lowered(kMusicVolume)) {
-            constexpr int kWhole = 100;
+        } else if (percent != nullptr) {
             const auto number = wholeNumber(value);
             if (!number || *number < 0 || *number > kWhole) {
                 return core::makeError("a whole number from 0 to 100 is required", where);
             }
-            out.musicVolume = *number;
+            *percent = *number;
+        } else if (lower == lowered(kMouseSpeed)) {
+            const auto number = wholeNumber(value);
+            if (!number || *number < kLeastMouseSpeed || *number > kMostMouseSpeed) {
+                return core::makeError("a whole number from 10 to 400 is required", where);
+            }
+            out.mouseSpeed = *number;
         } else {
             commands[commandName(key)] = keysOf(value);
         }
@@ -127,6 +157,27 @@ void putDisplay(IniFile& file, const DisplaySettings& display) {
     file.set(kSettingsSection, kMaximized, display.maximized ? "1" : "0");
     file.set(kSettingsSection, kWidth, std::to_string(display.window.x));
     file.set(kSettingsSection, kHeight, std::to_string(display.window.y));
+}
+
+void putSettings(IniFile& file, const Settings& settings) {
+    putDisplay(file, settings.display);
+    file.set(kSettingsSection, kMusicVolume, std::to_string(settings.musicVolume));
+    file.set(kSettingsSection, kSoundVolume, std::to_string(settings.soundVolume));
+    file.set(kSettingsSection, kVoiceVolume, std::to_string(settings.voiceVolume));
+    file.set(kSettingsSection, kMouseSpeed, std::to_string(settings.mouseSpeed));
+    for (const auto& [key, on] :
+         {std::pair{kInvertMouse, settings.invertMouse}, std::pair{kAlwaysRun, settings.alwaysRun},
+          std::pair{kWalkSound, settings.walkSound}, std::pair{kShowDamage, settings.showDamage}}) {
+        file.set(kSettingsSection, key, on ? "1" : "0");
+    }
+    for (const auto& command : commands()) {
+        // The key of a command: its name from a capital ("turnLeft"
+        // "TurnLeft"), the full screen's its own.
+        std::string key =
+            command.name == "fullscreen" ? std::string(kFullscreenKey) : std::string(command.name);
+        key.front() = static_cast<char>(std::toupper(static_cast<unsigned char>(key.front())));
+        file.set(kSettingsSection, key, bindingText(settings.keys.*(command.binding)));
+    }
 }
 
 } // namespace mm6r::app

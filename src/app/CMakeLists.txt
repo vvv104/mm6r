@@ -31,6 +31,7 @@ mm6r_add_module(app
         ini_file.cpp
         places.cpp
         settings.cpp
+        settings_window.cpp
         music_player.cpp
         typed_text.cpp
     DEPS

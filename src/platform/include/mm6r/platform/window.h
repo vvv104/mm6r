@@ -91,6 +91,43 @@ enum class Key {
     KeypadMinus,
     Insert,
     LeftAlt,
+    // Any other key the player may bind in the settings window.
+    Digit7,
+    Digit8,
+    Digit9,
+    Digit0,
+    F1,
+    F2,
+    F3,
+    F4,
+    F7,
+    F8,
+    F10,
+    RightShift,
+    RightCtrl,
+    RightAlt,
+    Comma,
+    Period,
+    Slash,
+    Semicolon,
+    Apostrophe,
+    LeftBracket,
+    RightBracket,
+    Backslash,
+    Grave,
+    Keypad0,
+    Keypad1,
+    Keypad2,
+    Keypad3,
+    Keypad4,
+    Keypad5,
+    Keypad6,
+    Keypad7,
+    Keypad8,
+    Keypad9,
+    KeypadMultiply,
+    KeypadDivide,
+    KeypadPeriod,
 };
 
 // Modifier keys held during a key event (bit set).
@@ -119,8 +156,12 @@ struct Event {
     std::string text{};                     // TextInput: UTF-8
 };
 
-// The key of a name in key settings and --press: a letter ("F"), Tab,
-// Enter, Escape, Space, CapsLock, F5, F6, F9, F11, F12, Left, Right, Up, Down, 1 to 4; nullopt for any other.
+// The key of a name in key settings and --press: a letter ("F"), a digit
+// ("7"), F1 to F12, Tab, Enter, Escape, Space, CapsLock, the arrows, the
+// left and right Shift, Ctrl and Alt, the signs (Comma, Period, Slash,
+// Semicolon, Apostrophe, LeftBracket, RightBracket, Backslash, Grave, Minus,
+// Equals) and the keypad's (Keypad0 to Keypad9, KeypadPlus, KeypadMinus,
+// KeypadMultiply, KeypadDivide, KeypadPeriod); nullopt for any other.
 [[nodiscard]] std::optional<Key> keyNamed(std::string_view name);
 // The name of `key` as keyNamed reads it; empty for a key without one.
 [[nodiscard]] std::string_view nameOf(Key key);

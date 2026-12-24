@@ -140,6 +140,65 @@ TEST_CASE("settings: the window as left, written into the section") {
     CHECK(file.get("Settings", "QuickSavesKey") == "122");
 }
 
+TEST_CASE("settings: the volumes and the mouse, as shipped and the player's") {
+    const auto defaults = IniFile::parse(shipped());
+    const auto own = mm6r::app::readSettings(IniFile::parse(""), defaults, "mm6.ini");
+    REQUIRE(own);
+    CHECK(own.value().soundVolume == 100);
+    CHECK(own.value().voiceVolume == 100);
+    CHECK(own.value().mouseSpeed == 100);
+    CHECK_FALSE(own.value().invertMouse);
+    const auto read = mm6r::app::readSettings(
+        IniFile::parse("[mm6r]\nSoundVolume=30\nVoiceVolume=0\nMouseSpeed=250\nInvertMouse=1\n"), defaults,
+        "mm6.ini");
+    REQUIRE(read);
+    CHECK(read.value().soundVolume == 30);
+    CHECK(read.value().voiceVolume == 0);
+    CHECK(read.value().mouseSpeed == 250);
+    CHECK(read.value().invertMouse);
+    const auto refused = [&defaults](const char* text) {
+        return !mm6r::app::readSettings(IniFile::parse(text), defaults, "mm6.ini");
+    };
+    CHECK(refused("[mm6r]\nSoundVolume=101\n"));
+    CHECK(refused("[mm6r]\nMouseSpeed=9\n"));
+    CHECK(refused("[mm6r]\nMouseSpeed=401\n"));
+    CHECK(refused("[mm6r]\nInvertMouse=2\n"));
+}
+
+TEST_CASE("settings: all of them written into the section, read back the same") {
+    const auto defaults = IniFile::parse(shipped());
+    auto settings = mm6r::app::readSettings(IniFile::parse(""), defaults, "mm6.ini").value();
+    settings.display = {.fullscreen = true, .maximized = true, .window = {1500, 900}};
+    settings.musicVolume = 20;
+    settings.soundVolume = 40;
+    settings.voiceVolume = 60;
+    settings.mouseSpeed = 150;
+    settings.invertMouse = true;
+    settings.keys.jump = Binding::ofKeys({mm6r::platform::Key::X, mm6r::platform::Key::RightShift});
+    settings.keys.fullscreen = Binding::ofKey(mm6r::platform::Key::F10);
+    settings.keys.trigger = {};
+    auto file = IniFile::parse(kOriginal);
+    mm6r::app::putSettings(file, settings);
+    CHECK(file.get("Settings", "QuickSavesKey") == "122");
+    CHECK(file.get("mm6r", "Jump") == "X, RightShift");
+    CHECK(file.get("mm6r", "FullscreenKey") == "F10");
+    CHECK(file.get("mm6r", "Trigger") == "");
+    CHECK(file.get("mm6r", "Action") == "MouseLeft");
+    const auto again = mm6r::app::readSettings(file, defaults, "mm6.ini");
+    REQUIRE(again);
+    CHECK(again.value().display.maximized);
+    CHECK(again.value().display.window == IVec2(1500, 900));
+    CHECK(again.value().musicVolume == 20);
+    CHECK(again.value().soundVolume == 40);
+    CHECK(again.value().voiceVolume == 60);
+    CHECK(again.value().mouseSpeed == 150);
+    CHECK(again.value().invertMouse);
+    CHECK(same(again.value().keys.jump, settings.keys.jump));
+    CHECK(same(again.value().keys.fullscreen, settings.keys.fullscreen));
+    CHECK(again.value().keys.trigger.inputs.empty());
+    CHECK(same(again.value().keys.forward, settings.keys.forward));
+}
+
 TEST_CASE("places: shipped beside the game, else the source tree's") {
     const auto root = std::filesystem::temp_directory_path() / "mm6r-places-test";
     std::filesystem::remove_all(root);

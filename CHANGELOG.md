@@ -5,8 +5,8 @@ All notable changes of mm6r. Versions follow `docs/en/release.md`: before 1.0,
 
 ## 0.9.0-beta.3 — 2026-12-24
 
-The third beta inside milestone M9: turn mode as phases, aiming, fixes
-from playing on. Windows only.
+The third beta inside milestone M9: turn mode as phases, aiming, the
+settings window with the original's keys, fixes from playing on. Windows only.
 
 ### As the original
 
@@ -21,6 +21,14 @@ from playing on. Windows only.
   drop lies on the ground.
 - GrayFace's patch archives are read over the stock ones when the player
   has them.
+- The menu's Controls opens the settings window, built of the original's
+  Controls screen: the three volume sliders (sounds, music, the characters'
+  voices, each on its own), Walksound and Show Damage.
+- The Classic keys, as the original has them: the arrows walk and turn,
+  Ctrl held steps aside, Shift held runs, X jumps, A attacks, S casts the
+  quick spell, C opens the spellbook, Q, N, M and T the books, and the rest.
+- The music of the GOG copy, kept in its Sounds folder, is played too
+  (2.mp3 or 02.mp3).
 
 ### Our own
 
@@ -35,6 +43,12 @@ from playing on. Windows only.
   loading screen.
 - The party's sight for its aim and spells is 16:10 about the middle of the
   view on any screen.
+- The settings window has four pages: Video (full screen, the frame rate),
+  Audio, Controls (the keys of every command, two each, changed by a click
+  and a key; the Modern and Classic presets; always run; the mouse's speed
+  and its inversion) and Enhanced (to come). Every change is kept at once.
+- Any key may be bound: the right Shift, Ctrl and Alt, F1 to F10, the
+  digits, the signs and the keypad.
 
 ### Fixes
 

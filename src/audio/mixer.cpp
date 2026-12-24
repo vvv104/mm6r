@@ -31,6 +31,7 @@ struct Voice {
     bool dullReady = false;
     std::optional<Vec3> at;
     float volume = 1.0f;
+    bool spoken = false; // a character's voice, by its own volume
     double cutoff = 0.0; // the dulling it was last given
 
     Voice() = default;
@@ -74,6 +75,8 @@ struct Mixer::Engine {
     std::unique_ptr<Music> music;             // before the engine goes
     std::list<std::unique_ptr<Music>> fading; // going out, gone when silent
     float musicVolume = 1.0f;
+    float soundVolume = 1.0f;
+    float voiceVolume = 1.0f;
     bool withoutDevice = false;
     std::list<Voice> voices; // they do not move: miniaudio holds their addresses
     std::map<int, std::list<Voice>::iterator> loops;
@@ -93,13 +96,21 @@ struct Mixer::Engine {
         return std::clamp(-ahead, 0.0f, 1.0f);
     }
 
-    // Turns a sound from a place quieter and duller as it is behind.
+    // The volume of a voice's kind: of the sounds or of the voices.
+    [[nodiscard]] float kindVolume(const Voice& voice) const {
+        return voice.spoken ? voiceVolume : soundVolume;
+    }
+
+    // Turns a sound from a place quieter and duller as it is behind; one
+    // from the listener is at its own volume and its kind's.
     void hear(Voice& voice) {
         if (!voice.at) {
+            ma_sound_set_volume(&voice.sound, voice.volume * kindVolume(voice));
             return;
         }
         const float back = behindness(*voice.at);
-        ma_sound_set_volume(&voice.sound, voice.volume * (1.0f - (back * (1.0f - behind.gain))));
+        ma_sound_set_volume(&voice.sound,
+                            voice.volume * kindVolume(voice) * (1.0f - (back * (1.0f - behind.gain))));
         if (!voice.dullReady) {
             return;
         }
@@ -244,6 +255,7 @@ bool Mixer::once(int key, const Wave& wave, float volume) {
     if (!start(m_engine->engine, m_engine->voices, wave, volume, std::nullopt, false)) {
         return false;
     }
+    m_engine->hear(m_engine->voices.back());
     m_engine->loops[key] = std::prev(m_engine->voices.end());
     return true;
 }
@@ -254,7 +266,13 @@ bool Mixer::say(int key, const Wave& wave, float volume) {
     if (wave && found != m_engine->loops.end() && found->second->wave == wave) {
         return true;
     }
-    return once(key, wave, volume);
+    if (!once(key, wave, volume)) {
+        return false;
+    }
+    auto& voice = m_engine->voices.back();
+    voice.spoken = true;
+    m_engine->hear(voice);
+    return true;
 }
 
 void Mixer::stop(int key) {
@@ -284,6 +302,33 @@ void Mixer::setBehind(const Behind& behind) {
 
 void Mixer::setVolume(float volume) {
     ma_engine_set_volume(&m_engine->engine, std::clamp(volume, 0.0f, 1.0f));
+}
+
+void Mixer::setSoundVolume(float volume) {
+    m_engine->soundVolume = std::clamp(volume, 0.0f, 1.0f);
+    for (auto& voice : m_engine->voices) {
+        m_engine->hear(voice);
+    }
+}
+
+void Mixer::setVoiceVolume(float volume) {
+    m_engine->voiceVolume = std::clamp(volume, 0.0f, 1.0f);
+    for (auto& voice : m_engine->voices) {
+        m_engine->hear(voice);
+    }
+}
+
+float Mixer::soundVolume() const noexcept {
+    return m_engine->soundVolume;
+}
+
+float Mixer::voiceVolume() const noexcept {
+    return m_engine->voiceVolume;
+}
+
+float Mixer::volumeOf(int key) const {
+    const auto found = m_engine->loops.find(key);
+    return found == m_engine->loops.end() ? 0.0f : ma_sound_get_volume(&found->second->sound);
 }
 
 void Mixer::update(float seconds) {
