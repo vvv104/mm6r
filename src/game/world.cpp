@@ -7534,11 +7534,17 @@ bool World::endTurns() {
         return false;
     }
     flushShots();
+    // Held anew after the shots, which run the world on.
+    if (!m_turns || !m_turnRules) {
+        return false;
+    }
+    const auto& turns = *m_turns;
+    const auto& turnRules = *m_turnRules;
     // What each waits becomes its recovery (read from the exe, FUN_00405bd0).
-    for (const auto& entry : m_turns->party.entries()) {
+    for (const auto& entry : turns.party.entries()) {
         if (entry.character < m_party.characters.size()) {
             m_party.characters[entry.character].recovery =
-                m_turns->party.recoveryTicks(entry.character, *m_turnRules);
+                turns.party.recoveryTicks(entry.character, turnRules);
         }
     }
     m_turns.reset();
@@ -7601,7 +7607,7 @@ void World::flyShotsOut(const rules::Movement& movement) {
     std::vector<MonsterAct> last = m_acts;
     ShotReplay replay;
     constexpr float kTick = 1.0f / 128.0f;
-    constexpr std::size_t kMostTicks = 128 * 60;
+    constexpr std::size_t kMostTicks = std::size_t{128} * 60;
     while (!m_missiles.empty() && replay.frames.size() < kMostTicks) {
         const auto sounds = m_sounds.size();
         const auto blows = m_shotBlows.size();
@@ -7675,7 +7681,7 @@ void World::showUpTo(ShotReplay& replay, std::size_t frame) {
         }
         const auto i = changed.monster;
         if (i < m_acts.size() &&
-            !(m_acts[i].state == MonsterState::Dying && changed.state != MonsterState::Dead) &&
+            (m_acts[i].state != MonsterState::Dying || changed.state == MonsterState::Dead) &&
             m_acts[i].state != MonsterState::Dead) {
             m_acts[i].state = changed.state;
             m_acts[i].ticks = changed.ticks;
@@ -8128,6 +8134,9 @@ std::optional<Vec3> World::stepOf(std::size_t index, Vec3 from, Vec2 to, bool up
 }
 
 void World::endRound() {
+    if (!m_turns || !m_turnRules) {
+        return;
+    }
     auto& turns = *m_turns;
     const auto& turnRules = *m_turnRules;
     const auto before = m_clock.ticks();
@@ -8142,7 +8151,7 @@ void World::endRound() {
 void World::waitForParty(const rules::Movement& movement, float seconds) {
     auto* here = monstersHere();
     const auto ticks = monsterTicksOf(seconds);
-    if (here != nullptr && m_poseLength) {
+    if (here != nullptr && m_poseLength && m_turnRules) {
         const auto& turnRules = *m_turnRules;
         const auto random = [this](std::size_t count) { return roll(count); };
         std::vector<bool> isNear(here->size());
@@ -8186,13 +8195,16 @@ void World::waitForParty(const rules::Movement& movement, float seconds) {
 }
 
 bool World::closeMonsters(const rules::Movement& movement, float seconds) {
+    if (!m_turns || !m_turnRules) {
+        return false;
+    }
     auto& turns = *m_turns;
+    const auto& turnRules = *m_turnRules;
     auto* here = monstersHere();
     const auto ticks = monsterTicksOf(seconds);
     turns.left -= static_cast<double>(ticks);
     bool playing = false;
     if (here != nullptr && m_poseLength) {
-        const auto& turnRules = *m_turnRules;
         const auto random = [this](std::size_t count) { return roll(count); };
         for (std::size_t i = 0; i < here->size(); ++i) {
             if (monsterGone(i)) {

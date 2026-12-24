@@ -99,17 +99,20 @@ public:
     // stands (its Party Start without it). `behindLoading`: its map entered
     // behind the loading screen, its bar going on, as a fresh game's (the
     // user's design: a save loaded from the Load window); else at once.
+    // Without initializers of its own, to be a default argument of start()
+    // within the class (false where an initializer leaves it out).
     struct Saved {
         const game::SavedGame* game;
         std::optional<game::Placement> at;
-        bool behindLoading = false;
+        bool behindLoading;
     };
 
     // `seed`: of the chance of the world (World::seed), before its first map
     // is made; a game of the same seed goes the same way.
     static core::Result<std::unique_ptr<InGame>>
     start(const assets::AssetCatalog& catalog, const game::MapSource& maps, const rules::Ruleset& rules,
-          const rules::NewGame& newGame, Opening opening, const Saved& saved = {nullptr, std::nullopt},
+          const rules::NewGame& newGame, Opening opening,
+          const Saved& saved = {.game = nullptr, .at = std::nullopt, .behindLoading = false},
           std::uint32_t seed = std::mt19937::default_seed);
 
     // What `rules` say of all the parts below; the sounds apart (setSounds).
