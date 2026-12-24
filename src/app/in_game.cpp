@@ -616,6 +616,22 @@ core::Result<std::unique_ptr<InGame>> InGame::start(const assets::AssetCatalog& 
         game->m_partyPainter->provideModel("gem", std::move(model).value());
     }
     {
+        // The original's gold small capitals, for the labels on its stone.
+        const auto file = ownFiles().ui / "caps.json";
+        std::ifstream in(file, std::ios::binary);
+        const std::string text{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+        auto caps = ui::CapsFont::parse(text, file.generic_string());
+        if (!caps) {
+            return caps.error();
+        }
+        game->m_caps = std::make_unique<ui::CapsFont>(std::move(caps).value());
+        game->m_caps->prepare([&catalog](const std::string& name) -> std::optional<core::Image> {
+            auto icon = catalog.icon(name, false);
+            return icon ? std::optional<core::Image>(std::move(icon).value()) : std::nullopt;
+        });
+        game->m_partyPainter->setCaps(game->m_caps.get());
+    }
+    {
         const auto file = ownFiles().ui / "layouts" / "quick_reference.json";
         std::ifstream in(file, std::ios::binary);
         const std::string text{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
@@ -3500,6 +3516,17 @@ std::optional<Volume> volumeNamed(std::string_view name) {
     return std::nullopt;
 }
 
+// The level of the original's slider clicked at `pointer`. The exe's
+// (0x42c179): the cell clicked, ten along the bar.
+int barLevel(Vec2 pointer, const ui::Placed& bar) {
+    if (bar.size.x <= 0.0f) {
+        return 0;
+    }
+    constexpr float kCells = SettingsModel::kLevels + 1;
+    return std::clamp(static_cast<int>((pointer.x - bar.position.x) / bar.size.x * kCells), 0,
+                      SettingsModel::kLevels);
+}
+
 // The pages of the settings window by their names in its layout.
 constexpr std::array<std::pair<std::string_view, SettingsTab>, 4> kSettingsTabs{{
     {"video", SettingsTab::Video},
@@ -3521,7 +3548,12 @@ bool InGame::handleSettings(const platform::Event& event) {
         // A key or a button off the window's own binds the slot waiting.
         (void)m_settingsModel.handleWaiting(event);
     } else if (event.type == Type::KeyDown && event.key == platform::Key::Escape) {
+        // Back: the changes undone.
+        m_settings = m_settingsModel.opened();
+        applySettings();
         m_settingsOpen = false;
+        m_menu.emplace(); // back to the menu it was opened from
+        return true;
     } else if (event.type == Type::MouseWheel && m_settingsModel.tab() == SettingsTab::Controls) {
         // Away from the player: up the list.
         if (event.wheel.y != 0.0f) {
@@ -3537,7 +3569,6 @@ bool InGame::handleSettings(const platform::Event& event) {
     if (m_settingsModel.takeChanged()) {
         m_settings = m_settingsModel.settings();
         applySettings();
-        m_settingsChanged = true;
     }
     return true;
 }
@@ -3560,8 +3591,19 @@ void InGame::runSettings(std::string_view command, const ui::Placed& pressed) {
         }
         return;
     }
-    if (command == "settings.close") {
+    if (command == "settings.save") {
+        // Kept (mm6.ini), and back to the menu.
+        m_settings = m_settingsModel.settings();
+        applySettings();
+        m_settingsChanged = true;
         m_settingsOpen = false;
+        m_menu.emplace(); // back to the menu it was opened from
+    } else if (command == "settings.back") {
+        // The changes undone, and back to the menu.
+        m_settings = m_settingsModel.opened();
+        applySettings();
+        m_settingsOpen = false;
+        m_menu.emplace(); // back to the menu it was opened from
     } else if (command == "settings.fullscreen") {
         m_fullscreenAsked = true;
     } else if (command == "settings.frameRate") {
@@ -3576,6 +3618,8 @@ void InGame::runSettings(std::string_view command, const ui::Placed& pressed) {
         m_settingsModel.toggleInvertMouse();
     } else if (command == "settings.mouse.less" || command == "settings.mouse.more") {
         m_settingsModel.stepMouseSpeed(command.ends_with("more") ? 1 : -1);
+    } else if (command == "settings.mouse.bar") {
+        m_settingsModel.setMouseLevel(barLevel(m_pointer, pressed));
     } else if (command == "settings.preset.modern") {
         m_settingsModel.applyPreset(KeyPreset::Modern);
     } else if (command == "settings.preset.classic") {
@@ -3593,13 +3637,8 @@ void InGame::runSettings(std::string_view command, const ui::Placed& pressed) {
         const auto what = rest.substr(dot + 1);
         if (what == "less" || what == "more") {
             m_settingsModel.stepVolume(*volume, what == "more" ? 1 : -1);
-        } else if (what == "bar" && pressed.size.x > 0.0f) {
-            // The exe's (0x42c179): the level of the cell clicked, ten along the bar.
-            constexpr float kCells = SettingsModel::kLevels + 1;
-            const int level =
-                std::clamp(static_cast<int>((m_pointer.x - pressed.position.x) / pressed.size.x * kCells), 0,
-                           SettingsModel::kLevels);
-            m_settingsModel.setVolume(*volume, SettingsModel::percentOf(level));
+        } else if (what == "bar") {
+            m_settingsModel.setVolume(*volume, SettingsModel::percentOf(barLevel(m_pointer, pressed)));
         }
     }
 }
@@ -3659,6 +3698,10 @@ void InGame::drawSettings(IVec2 viewport) {
         }
         if (rest == "mouseSpeed") {
             return std::format("{}%", settings.mouseSpeed);
+        }
+        if (rest.starts_with("mouse.at")) {
+            return yes(rest.substr(std::string_view("mouse.at").size()) ==
+                       std::to_string(SettingsModel::mouseLevel(settings.mouseSpeed)));
         }
         for (const auto& [name, preset] :
              {std::pair{"modern", KeyPreset::Modern}, std::pair{"classic", KeyPreset::Classic}}) {

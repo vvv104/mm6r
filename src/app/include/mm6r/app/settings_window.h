@@ -4,6 +4,7 @@
 #include "mm6r/app/settings.h"
 #include "mm6r/platform/window.h"
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -30,18 +31,23 @@ enum class KeyPreset : std::uint8_t { Modern, Classic };
 class SettingsModel {
 public:
     // The rows of the keys' list shown at a time.
-    static constexpr std::size_t kRows = 12;
+    static constexpr std::size_t kRows = 11;
     // A volume's highest level: the original's slider has ten, 0 to 9 (read
     // from the exe, 0x42c179 on), each a ninth of the whole here.
     static constexpr int kLevels = 9;
     // The level of a volume in percent, and the percent of a level.
     [[nodiscard]] static int level(int percent) noexcept;
     [[nodiscard]] static int percentOf(int level) noexcept;
-    // The mouse speed's step, percent.
-    static constexpr int kMouseStep = 10;
+    // The mouse's speeds, percent, by the levels of the original's volume
+    // slider it is shown on: finer below the whole speed.
+    static constexpr std::array<int, kLevels + 1> kMouseSpeeds{25, 50, 75, 100, 150, 200, 250, 300, 350, 400};
+    // The level of a mouse speed: the nearest of kMouseSpeeds.
+    [[nodiscard]] static int mouseLevel(int speed) noexcept;
 
     // Opens on `settings`, at the page it was last left on, the list at its top.
     void open(const Settings& settings);
+    // The settings as they were when it opened (Back: the changes undone).
+    [[nodiscard]] const Settings& opened() const noexcept { return m_opened; }
     [[nodiscard]] const Settings& settings() const noexcept { return m_settings; }
     // Whether anything was changed since the last call.
     [[nodiscard]] bool takeChanged() noexcept;
@@ -56,9 +62,10 @@ public:
     void setVolume(Volume volume, int percent) noexcept;
     [[nodiscard]] int volume(Volume volume) const noexcept;
 
-    // The mouse's speed `steps` steps up or down, within its bounds; its
-    // inversion on and off.
+    // The mouse's speed `steps` levels up or down from its nearest, or set at
+    // a level (0 to 9); its inversion on and off.
     void stepMouseSpeed(int steps) noexcept;
+    void setMouseLevel(int level) noexcept;
     void toggleInvertMouse() noexcept;
     // The footsteps, the blows told and the running always, each on and off.
     void toggleWalkSound() noexcept;
@@ -92,6 +99,7 @@ public:
     void clear(std::size_t row, std::size_t slot);
 
 private:
+    Settings m_opened;
     Settings m_settings;
     SettingsTab m_tab = SettingsTab::Video;
     std::size_t m_top = 0;

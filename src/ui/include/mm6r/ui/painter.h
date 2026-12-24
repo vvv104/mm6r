@@ -4,6 +4,7 @@
 #include "mm6r/assets/font_atlas.h"
 #include "mm6r/render/canvas.h"
 #include "mm6r/render/texture.h"
+#include "mm6r/ui/caps_font.h"
 #include "mm6r/ui/gem_model.h"
 #include "mm6r/ui/layout.h"
 #include "mm6r/ui/shapes.h"
@@ -37,6 +38,9 @@ public:
     void forget(const std::string& name);
     // The model of the cut stones whose `model` is `name`.
     void provideModel(const std::string& name, GemModel model);
+    // The small capitals of the labels that ask for them (`caps`), kept by
+    // the caller; null: those in the font.
+    void setCaps(const CapsFont* caps) noexcept { m_caps = caps; }
 
 private:
     // The picture `name`, cut to `crop` (x, y, width, height in its pixels) when
@@ -54,10 +58,15 @@ private:
     const render::Texture* pressed(const Node& node);
     void drawArc(render::Canvas& canvas, const Placed& placed, float scale, const Bindings& bindings);
     void drawGrid(render::Canvas& canvas, const Placed& grid, float scale, const Bindings& bindings);
+    // A `caps` label's text in the small capitals, as it is aligned, its middle on the
+    // label's, tinted by its colour.
+    void drawCaps(render::Canvas& canvas, const Placed& label, std::string_view text, float scale,
+                  std::uint32_t colour);
 
     const assets::AssetCatalog* m_catalog;
     const assets::FontAtlas* m_font;
     const render::Texture* m_fontTexture;
+    const CapsFont* m_caps = nullptr;
     std::map<std::string, render::Texture, std::less<>> m_icons; // an empty texture for an icon not found
     std::map<std::string, GemModel, std::less<>> m_models;
 };

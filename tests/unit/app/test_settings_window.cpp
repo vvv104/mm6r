@@ -29,7 +29,7 @@ Event keyDown(Key key) {
 
 } // namespace
 
-TEST_CASE("SettingsModel: the volumes by the original's ten levels; the mouse within its bounds") {
+TEST_CASE("SettingsModel: the volumes and the mouse's speed by the original's ten levels") {
     SettingsModel model;
     model.open(someSettings());
     CHECK_FALSE(model.takeChanged());
@@ -45,10 +45,23 @@ TEST_CASE("SettingsModel: the volumes by the original's ten levels; the mouse wi
     CHECK(model.volume(Volume::Sound) == 100);
     model.setVolume(Volume::Voice, -5);
     CHECK(model.volume(Volume::Voice) == 0);
+    CHECK(SettingsModel::mouseLevel(100) == 3);
+    CHECK(SettingsModel::mouseLevel(10) == 0);
+    CHECK(SettingsModel::mouseLevel(130) == 4); // nearer 150 than 100
+    CHECK(SettingsModel::mouseLevel(1000) == 9);
+    model.stepMouseSpeed(1);
+    CHECK(model.settings().mouseSpeed == 150);
     model.stepMouseSpeed(-20);
-    CHECK(model.settings().mouseSpeed == mm6r::app::kLeastMouseSpeed);
+    CHECK(model.settings().mouseSpeed == 25);
     model.stepMouseSpeed(100);
-    CHECK(model.settings().mouseSpeed == mm6r::app::kMostMouseSpeed);
+    CHECK(model.settings().mouseSpeed == 400);
+    model.setMouseLevel(2);
+    CHECK(model.settings().mouseSpeed == 75);
+    // Every speed within the bounds the ini keeps.
+    for (const int speed : SettingsModel::kMouseSpeeds) {
+        CHECK(speed >= mm6r::app::kLeastMouseSpeed);
+        CHECK(speed <= mm6r::app::kMostMouseSpeed);
+    }
     model.toggleInvertMouse();
     CHECK(model.settings().invertMouse);
     model.toggleWalkSound();
@@ -59,6 +72,9 @@ TEST_CASE("SettingsModel: the volumes by the original's ten levels; the mouse wi
     model.toggleAlwaysRun();
     CHECK_FALSE(model.settings().alwaysRun);
     CHECK_FALSE(model.preset().has_value()); // the modern keys, walking
+    // What it opened on, for Back.
+    CHECK(model.opened().musicVolume == 50);
+    CHECK(model.opened().alwaysRun);
 }
 
 TEST_CASE("SettingsModel: the presets, and keys of the player's own") {

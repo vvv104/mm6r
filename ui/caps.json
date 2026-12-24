@@ -1,0 +1,38 @@
+{
+  "//": "The original's gold small capitals (ui::CapsFont): where each letter is painted on the Controls screen's picture (controlbg), the box of its gold down to the baseline of its line; most from the rows Walksound and Show Damage. The small V is the big one's lower nine rows; the big F the big R's stem and corner, the end of the big T's bar and that bar again as its middle.",
+  "space": 7,
+  "gap": 2,
+  "glyphs": {
+    "A": [{"image": "controlbg", "crop": [121, 185, 9, 9]}],
+    "C": [{"image": "controlbg", "crop": [110, 65, 10, 9]}],
+    "D": [{"image": "controlbg", "crop": [119, 165, 9, 9]}],
+    "E": [{"image": "controlbg", "crop": [143, 185, 9, 9]}],
+    "G": [{"image": "controlbg", "crop": [131, 185, 10, 9]}],
+    "H": [{"image": "controlbg", "crop": [47, 185, 9, 9]}],
+    "I": [{"image": "controlbg", "crop": [330, 65, 2, 9]}],
+    "K": [{"image": "controlbg", "crop": [67, 165, 8, 9]}],
+    "L": [{"image": "controlbg", "crop": [58, 165, 8, 9]}],
+    "M": [{"image": "controlbg", "crop": [111, 185, 9, 9]}],
+    "N": [{"image": "controlbg", "crop": [109, 165, 8, 9]}],
+    "O": [{"image": "controlbg", "crop": [86, 165, 10, 9]}],
+    "R": [{"image": "controlbg", "crop": [98, 115, 10, 9]}],
+    "S": [{"image": "controlbg", "crop": [76, 165, 9, 9]}],
+    "T": [{"image": "controlbg", "crop": [143, 115, 10, 9]}],
+    "U": [{"image": "controlbg", "crop": [98, 165, 9, 9]}],
+    "V": [{"image": "controlbg", "crop": [353, 14, 10, 9]}],
+    "W": [{"image": "controlbg", "crop": [69, 185, 12, 9]}]
+  },
+  "bigGlyphs": {
+    "C": [{"image": "controlbg", "crop": [268, 112, 11, 12]}],
+    "D": [{"image": "controlbg", "crop": [89, 182, 11, 12]}],
+    "F": [{"image": "controlbg", "crop": [126, 113, 2, 11]},
+          {"image": "controlbg", "crop": [126, 113, 6, 2]},
+          {"image": "controlbg", "crop": [85, 113, 4, 2], "at": [6, 0]},
+          {"image": "controlbg", "crop": [83, 113, 6, 2], "at": [2, 5]}],
+    "M": [{"image": "controlbg", "crop": [294, 62, 12, 12]}],
+    "R": [{"image": "controlbg", "crop": [126, 113, 11, 11]}],
+    "S": [{"image": "controlbg", "crop": [34, 182, 11, 12]}],
+    "T": [{"image": "controlbg", "crop": [78, 113, 11, 11]}],
+    "V": [{"image": "controlbg", "crop": [353, 11, 10, 12]}]
+  }
+}

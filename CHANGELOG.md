@@ -46,9 +46,19 @@ settings window with the original's keys, fixes from playing on. Windows only.
 - The settings window has four pages: Video (full screen, the frame rate),
   Audio, Controls (the keys of every command, two each, changed by a click
   and a key; the Modern and Classic presets; always run; the mouse's speed
-  and its inversion) and Enhanced (to come). Every change is kept at once.
+  on the original's slider, from 25 to 400 percent, and its inversion) and
+  Enhanced (to come). Every change is at work at once; Save keeps them,
+  Return undoes them. Its labels on the stone are in the original's gold small
+  capitals, cut out of its Controls screen.
 - Any key may be bound: the right Shift, Ctrl and Alt, F1 to F10, the
   digits, the signs and the keypad.
+- Walk (Ctrl in the Modern keys) now switches between walking and running
+  at each press; it is no longer held. Walking or running while a key is
+  held is the new RunHold, and stepping aside with the turning keys held
+  the new StrafeHold; the Modern keys leave both unbound.
+- The settings of an earlier beta are read as they are: what they lack
+  (always run, the volumes of the sounds and the voices, the mouse) is
+  taken as shipped, and Save adds it to the file.
 
 ### Fixes
 

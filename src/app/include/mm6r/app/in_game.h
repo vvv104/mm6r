@@ -207,8 +207,8 @@ public:
     // What the player chose (settings.h, 08): the keys of the commands, the
     // mouse, the running, the volumes, the footsteps heard and the blows told.
     void setSettings(const Settings& settings);
-    // The settings as the settings window changed them since the last call,
-    // to be kept (mm6.ini); nullopt if unchanged.
+    // The settings as the settings window's Save left them since the last
+    // call, to be kept (mm6.ini); nullopt if not saved.
     [[nodiscard]] std::optional<Settings> takeSettings();
     // What the settings window's Video page shows of the window: whether it
     // is full screen, whether the frame rate is in the corner; and whether
@@ -1147,6 +1147,7 @@ private:
     rules::PartyCreationRules m_creationRules;         // its faces, for the portraits
     std::optional<ui::Node> m_partyLayout;             // the party on the main screen (ui/layouts/party.json)
     std::optional<ui::Painter> m_partyPainter;
+    std::unique_ptr<ui::CapsFont> m_caps; // the party painter's small capitals
     std::map<std::size_t, std::string>
         m_spellCovers;                     // by character: the picture of the spellbook's button kept
     std::vector<ui::Placed> m_partyPlaced; // as last drawn

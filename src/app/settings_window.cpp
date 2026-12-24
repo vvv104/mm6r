@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <initializer_list>
 #include <string_view>
 #include <utility>
@@ -83,6 +84,7 @@ ControlKeys presetKeys(KeyPreset preset) {
 }
 
 void SettingsModel::open(const Settings& settings) {
+    m_opened = settings;
     m_settings = settings;
     m_top = 0;
     m_waiting.reset();
@@ -136,9 +138,24 @@ int SettingsModel::volume(Volume volume) const noexcept {
     return volumeOf(m_settings, volume);
 }
 
+int SettingsModel::mouseLevel(int speed) noexcept {
+    int nearest = 0;
+    for (int level = 1; level <= kLevels; ++level) {
+        const auto at = static_cast<std::size_t>(level);
+        const auto best = static_cast<std::size_t>(nearest);
+        if (std::abs(kMouseSpeeds.at(at) - speed) < std::abs(kMouseSpeeds.at(best) - speed)) {
+            nearest = level;
+        }
+    }
+    return nearest;
+}
+
 void SettingsModel::stepMouseSpeed(int steps) noexcept {
-    m_settings.mouseSpeed =
-        std::clamp(m_settings.mouseSpeed + (steps * kMouseStep), kLeastMouseSpeed, kMostMouseSpeed);
+    setMouseLevel(mouseLevel(m_settings.mouseSpeed) + steps);
+}
+
+void SettingsModel::setMouseLevel(int level) noexcept {
+    m_settings.mouseSpeed = kMouseSpeeds.at(static_cast<std::size_t>(std::clamp(level, 0, kLevels)));
     m_changed = true;
 }
 
