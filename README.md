@@ -7,7 +7,7 @@ in a modern renderer, with an interface of its own.
 mm6r holds nothing of the original. To play you need the game itself (from a disc or
 a digital store): mm6r reads its data from the game's folder.
 
-**Status: beta** (`v0.9.0-beta.1`, Windows). The whole game can be played from a new game to
+**Status: beta** (`v0.9.0-beta.3`, Windows). The whole game can be played from a new game to
 its endings, but it has not been played through end to end yet. Reports of anything that
 differs from the original are welcome as issues.
 

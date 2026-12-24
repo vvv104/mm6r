@@ -3,6 +3,55 @@
 All notable changes of mm6r. Versions follow `docs/en/release.md`: before 1.0,
 `0.<milestone>.<patch>`.
 
+## 0.9.0-beta.3 — 2026-12-24
+
+The third beta inside milestone M9: turn mode as phases, aiming, fixes
+from playing on. Windows only.
+
+### As the original
+
+- Turn mode goes in rounds: the party's phase, then the monsters' phase
+  played out in real time; recovery counts as it goes. In turns the
+  monsters dodge nothing and play their phase twice as fast.
+- A party's shot throws its dice as it leaves; the slain falls as the shot
+  reaches it, and the next aim skips it.
+- Witnesses: hurting or killing a peaceful creature near the people of a
+  map costs reputation, as in the original.
+- Air elementals and other creatures with no body leave no corpse; what they
+  drop lies on the ground.
+- GrayFace's patch archives are read over the stock ones when the player
+  has them.
+
+### Our own
+
+- Aiming: the attack key aims at the cross in free look, with a little help,
+  and holds on the most wounded monster; a ring marks the monster it goes at
+  by its reach; the aim outlines its monster's picture, follows the pointer
+  and names the monster in the hint.
+- The attack key held repeats every 0.1 s.
+- Arrows, spells and blasters are aimed ahead of a moving monster as they
+  leave; fans of shots spread about the monster aimed at.
+- A save loaded from the Load window or by the quick load loads behind the
+  loading screen.
+- The party's sight for its aim and spells is 16:10 about the middle of the
+  view on any screen.
+
+### Fixes
+
+- No thin lines along the edges of faces in the distance or at a slant
+  (texture seams), on every map.
+- A decoration taken away (a bag of gold, a barrel emptied) no longer stands
+  in the party's way.
+- The quick save writes into the save the game was loaded from or last saved
+  into.
+- Meteor Shower's stones, rained over a far target, are not lost.
+- A light on a face's plane lights it without stripes.
+- A trap's missile no longer holds a turn's phase.
+
+### Known limits
+
+- Windows only; Linux and macOS packages come with 1.0 (M14).
+
 ## 0.9.0-beta.2 — 2026-12-21
 
 The second beta inside milestone M9: water of our own, fixes from playing
