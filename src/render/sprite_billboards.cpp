@@ -345,7 +345,9 @@ void SpriteBillboards::drawOutline(const Camera& camera, std::size_t index, Vec4
     bgfx::TransientVertexBuffer vertices{};
     bgfx::allocTransientVertexBuffer(&vertices, 4, m_state->outlineLayout);
     auto* v = reinterpret_cast<Corner*>(vertices.data);
-    const auto corner = [](Vec3 p, float u, float tv) { return Corner{p.x, p.y, p.z, u, tv}; };
+    const auto corner = [](Vec3 p, float u, float tv) {
+        return Corner{.x = p.x, .y = p.y, .z = p.z, .u = u, .v = tv};
+    };
     v[0] = corner(left, u0, 1.0f + step.y);
     v[1] = corner(rightEdge, u1, 1.0f + step.y);
     v[2] = corner(rightEdge + (up * top), u1, -step.y);

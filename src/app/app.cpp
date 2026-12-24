@@ -400,20 +400,21 @@ int run(int argc, char** argv) {
     }
     // With the options of checks the game does not save itself.
     // The game with its rules: a party to make (a new game) or one to be given.
-    const auto start = [&](InGame::Opening opening, const rules::NewGame& newGame,
-                           const InGame::Saved& saved = {.game = nullptr, .at = std::nullopt}) {
-        // Each game its own chance; the same each time for checks (options).
-        const std::uint32_t seed = options ? std::mt19937::default_seed : std::random_device{}();
-        auto made = InGame::start(catalog.value(), maps.value(), rules, newGame, opening, saved, seed);
-        if (made) {
-            auto& game = *made.value();
-            game.setControlKeys(settings.keys);
-            game.setSounds(sounds ? &*sounds : nullptr, mixer.get(), rules.sounds);
-            game.setMusic(&music);
-            game.setSaves(savesDir, /*autosaves=*/!options);
-        }
-        return made;
-    };
+    const auto start =
+        [&](InGame::Opening opening, const rules::NewGame& newGame,
+            const InGame::Saved& saved = {.game = nullptr, .at = std::nullopt, .behindLoading = false}) {
+            // Each game its own chance; the same each time for checks (options).
+            const std::uint32_t seed = options ? std::mt19937::default_seed : std::random_device{}();
+            auto made = InGame::start(catalog.value(), maps.value(), rules, newGame, opening, saved, seed);
+            if (made) {
+                auto& game = *made.value();
+                game.setControlKeys(settings.keys);
+                game.setSounds(sounds ? &*sounds : nullptr, mixer.get(), rules.sounds);
+                game.setMusic(&music);
+                game.setSaves(savesDir, /*autosaves=*/!options);
+            }
+            return made;
+        };
     // A new game without options shows the screens before it first (the
     // options are for checks: they start at once); --learn keeps them, its
     // spells taught to the party made there.

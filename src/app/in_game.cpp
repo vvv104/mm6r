@@ -8907,9 +8907,12 @@ void InGame::aimAhead() {
     const Vec4 blow(1.0f, 0.25f, 0.25f, 1.0f);
     const Vec4 shot(1.0f, 0.85f, 0.25f, 1.0f);
     const Vec4 peaceful(1.0f);
-    const Vec4 colour = m_world.monsters()[*m_aimed].hostility == 0 ? peaceful
-                        : m_world.withinBlow(*m_aimed, m_combat)    ? blow
-                                                                    : shot;
+    Vec4 colour = shot;
+    if (m_world.monsters()[*m_aimed].hostility == 0) {
+        colour = peaceful;
+    } else if (m_world.withinBlow(*m_aimed, m_combat)) {
+        colour = blow;
+    }
     m_aimShown = true;
     m_view->setOutline(m_aimed, colour, std::max(1.0f, std::floor(m_displayScale)));
 }
