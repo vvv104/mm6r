@@ -148,14 +148,16 @@ TEST_CASE("settings: the volumes and the mouse, as shipped and the player's") {
     CHECK(own.value().voiceVolume == 100);
     CHECK(own.value().mouseSpeed == 100);
     CHECK_FALSE(own.value().invertMouse);
+    CHECK(own.value().jumpFlies);
     const auto read = mm6r::app::readSettings(
-        IniFile::parse("[mm6r]\nSoundVolume=30\nVoiceVolume=0\nMouseSpeed=250\nInvertMouse=1\n"), defaults,
-        "mm6.ini");
+        IniFile::parse("[mm6r]\nSoundVolume=30\nVoiceVolume=0\nMouseSpeed=250\nInvertMouse=1\nJumpFlies=0\n"),
+        defaults, "mm6.ini");
     REQUIRE(read);
     CHECK(read.value().soundVolume == 30);
     CHECK(read.value().voiceVolume == 0);
     CHECK(read.value().mouseSpeed == 250);
     CHECK(read.value().invertMouse);
+    CHECK_FALSE(read.value().jumpFlies);
     const auto refused = [&defaults](const char* text) {
         return !mm6r::app::readSettings(IniFile::parse(text), defaults, "mm6.ini");
     };
@@ -174,6 +176,7 @@ TEST_CASE("settings: all of them written into the section, read back the same") 
     settings.voiceVolume = 60;
     settings.mouseSpeed = 150;
     settings.invertMouse = true;
+    settings.jumpFlies = false;
     settings.keys.jump = Binding::ofKeys({mm6r::platform::Key::X, mm6r::platform::Key::RightShift});
     settings.keys.fullscreen = Binding::ofKey(mm6r::platform::Key::F10);
     settings.keys.trigger = {};
@@ -183,7 +186,7 @@ TEST_CASE("settings: all of them written into the section, read back the same") 
     CHECK(file.get("mm6r", "Jump") == "X, RightShift");
     CHECK(file.get("mm6r", "FullscreenKey") == "F10");
     CHECK(file.get("mm6r", "Trigger") == "");
-    CHECK(file.get("mm6r", "Action") == "MouseLeft");
+    CHECK_FALSE(file.get("mm6r", "Action").has_value()); // the left button's, set nowhere
     const auto again = mm6r::app::readSettings(file, defaults, "mm6.ini");
     REQUIRE(again);
     CHECK(again.value().display.maximized);
@@ -193,6 +196,7 @@ TEST_CASE("settings: all of them written into the section, read back the same") 
     CHECK(again.value().voiceVolume == 60);
     CHECK(again.value().mouseSpeed == 150);
     CHECK(again.value().invertMouse);
+    CHECK_FALSE(again.value().jumpFlies);
     CHECK(same(again.value().keys.jump, settings.keys.jump));
     CHECK(same(again.value().keys.fullscreen, settings.keys.fullscreen));
     CHECK(again.value().keys.trigger.inputs.empty());

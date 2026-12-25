@@ -72,6 +72,13 @@ TEST_CASE("SettingsModel: the volumes and the mouse's speed by the original's te
     model.toggleAlwaysRun();
     CHECK_FALSE(model.settings().alwaysRun);
     CHECK_FALSE(model.preset().has_value()); // the modern keys, walking
+    model.toggleAlwaysRun();
+    CHECK(model.preset() == KeyPreset::Modern);
+    model.toggleJumpFlies();
+    CHECK_FALSE(model.settings().jumpFlies);
+    CHECK_FALSE(model.preset().has_value()); // the modern keys, no flight by the jump
+    model.toggleJumpFlies();
+    model.toggleAlwaysRun();
     // What it opened on, for Back.
     CHECK(model.opened().musicVolume == 50);
     CHECK(model.opened().alwaysRun);
@@ -87,10 +94,13 @@ TEST_CASE("SettingsModel: the presets, and keys of the player's own") {
     // The original's jump.
     CHECK(model.settings().keys.jump.pressedBy(keyDown(Key::X)));
     CHECK(model.settings().keys.strafeHold.pressedBy(keyDown(Key::RightCtrl)));
+    CHECK(model.settings().keys.castAtClick.pressedBy(keyDown(Key::LeftCtrl)));
+    CHECK(model.settings().keys.castAtClick.pressedBy(keyDown(Key::RightCtrl)));
     CHECK(model.settings().keys.runHold.pressedBy(keyDown(Key::LeftShift)));
     CHECK(model.settings().keys.spellbook.pressedBy(keyDown(Key::C)));
     CHECK(model.settings().keys.walk.inputs.empty());
     CHECK_FALSE(model.settings().alwaysRun);
+    CHECK_FALSE(model.settings().jumpFlies); // the original's jump does nothing in the air
     // Every key of the classic one command's only, a chest's aside.
     const auto& all = mm6r::app::commands();
     for (const auto& a : all) {
@@ -137,21 +147,25 @@ TEST_CASE("SettingsModel: the list of keys scrolled, a slot waiting for a key, b
     CHECK(model.handleWaiting(keyDown(Key::RightShift)));
     CHECK_FALSE(model.waiting().has_value());
     CHECK(mm6r::app::bindingText(model.settings().keys.jump) == "LeftShift, RightShift");
-    // Escape lets it be.
-    model.wait(6, 0);
-    CHECK(model.handleWaiting(keyDown(Key::Escape)));
-    CHECK_FALSE(model.waiting().has_value());
-    CHECK(mm6r::app::bindingText(model.settings().keys.jump) == "LeftShift, RightShift");
     // A click on the slot waiting ends the wait; a mouse button binds.
     model.wait(6, 0);
     model.wait(6, 0);
     CHECK_FALSE(model.waiting().has_value());
     model.wait(6, 0);
+    CHECK(model.handleWaiting({.type = Event::Type::MouseDown, .button = MouseButton::Right}));
+    CHECK_FALSE(model.waiting().has_value());
+    model.wait(6, 0);
+    CHECK(model.handleWaiting({.type = Event::Type::MouseDown, .button = MouseButton::Left}));
+    CHECK_FALSE(model.waiting().has_value());
+    CHECK(mm6r::app::bindingText(model.settings().keys.jump) == "LeftShift, RightShift");
+    model.wait(6, 0);
     CHECK(model.handleWaiting({.type = Event::Type::MouseDown, .button = MouseButton::Middle}));
     CHECK(mm6r::app::bindingText(model.settings().keys.jump) == "MouseMiddle, RightShift");
-    // Rows shown from the top scrolled to.
+    // Escape takes the key off; rows shown from the top scrolled to.
     model.scroll(2);
-    model.clear(4, 0);
+    model.wait(4, 0);
+    CHECK(model.handleWaiting(keyDown(Key::Escape)));
+    CHECK_FALSE(model.waiting().has_value());
     CHECK(mm6r::app::bindingText(model.settings().keys.jump) == "RightShift");
     // Another page ends the wait.
     model.wait(0, 0);

@@ -58,28 +58,29 @@ ControlKeys presetKeys(KeyPreset preset) {
     bindAll(keys, "strafeRight", {});
     bindAll(keys, "strafeHold", {Key::LeftCtrl, Key::RightCtrl}); // 0x42b093, 0x42b0fa
     bindAll(keys, "walk", {});
-    bindAll(keys, "runHold", {Key::LeftShift, Key::RightShift}); // 0x42af45
-    bindAll(keys, "jump", {Key::X});                             // 0x42b156
-    bindAll(keys, "yell", {Key::Y});                             // 0x42b17f
-    bindAll(keys, "turnBased", {Key::Enter});                    // 0x42b28c
-    bindAll(keys, "castCombat", {Key::S});                       // 0x42b2da
-    bindAll(keys, "attack", {Key::A});                           // 0x42f515
-    bindAll(keys, "passTurn", {Key::B});                         // 0x42b204
-    bindAll(keys, "trigger", {Key::Space});                      // 0x42f55c
-    bindAll(keys, "land", {Key::Home});                          // 0x42af72
-    bindAll(keys, "flyUp", {Key::PageUp});                       // 0x42af87
-    bindAll(keys, "flyDown", {Key::Insert});                     // 0x42af9c
-    bindAll(keys, "lookUp", {Key::PageDown});                    // 0x454a16
-    bindAll(keys, "lookDown", {Key::Delete});                    // 0x4549f1
-    bindAll(keys, "centerView", {Key::End});                     // 0x454a3b
-    bindAll(keys, "fullscreen", {Key::F4});                      // 0x4549c4
-    bindAll(keys, "questBook", {Key::Q});                        // 0x41890f
-    bindAll(keys, "notesBook", {Key::N});                        // 0x41896b
-    bindAll(keys, "mapBook", {Key::M});                          // 0x4189c7
-    bindAll(keys, "calendarBook", {Key::T});                     // 0x418a23
-    bindAll(keys, "spellbook", {Key::C});                        // 0x418c71
-    bindAll(keys, "rest", {Key::R});                             // 0x418cca
-    bindAll(keys, "reference", {Key::Z});                        // 0x418d23
+    bindAll(keys, "runHold", {Key::LeftShift, Key::RightShift});   // 0x42af45
+    bindAll(keys, "jump", {Key::X});                               // 0x42b156
+    bindAll(keys, "yell", {Key::Y});                               // 0x42b17f
+    bindAll(keys, "turnBased", {Key::Enter});                      // 0x42b28c
+    bindAll(keys, "castCombat", {Key::S});                         // 0x42b2da
+    bindAll(keys, "castAtClick", {Key::LeftCtrl, Key::RightCtrl}); // 0x420b2d
+    bindAll(keys, "attack", {Key::A});                             // 0x42f515
+    bindAll(keys, "passTurn", {Key::B});                           // 0x42b204
+    bindAll(keys, "trigger", {Key::Space});                        // 0x42f55c
+    bindAll(keys, "land", {Key::Home});                            // 0x42af72
+    bindAll(keys, "flyUp", {Key::PageUp});                         // 0x42af87
+    bindAll(keys, "flyDown", {Key::Insert});                       // 0x42af9c
+    bindAll(keys, "lookUp", {Key::PageDown});                      // 0x454a16
+    bindAll(keys, "lookDown", {Key::Delete});                      // 0x4549f1
+    bindAll(keys, "centerView", {Key::End});                       // 0x454a3b
+    bindAll(keys, "fullscreen", {Key::F4});                        // 0x4549c4
+    bindAll(keys, "questBook", {Key::Q});                          // 0x41890f
+    bindAll(keys, "notesBook", {Key::N});                          // 0x41896b
+    bindAll(keys, "mapBook", {Key::M});                            // 0x4189c7
+    bindAll(keys, "calendarBook", {Key::T});                       // 0x418a23
+    bindAll(keys, "spellbook", {Key::C});                          // 0x418c71
+    bindAll(keys, "rest", {Key::R});                               // 0x418cca
+    bindAll(keys, "reference", {Key::Z});                          // 0x418d23
     return keys;
 }
 
@@ -179,9 +180,16 @@ void SettingsModel::toggleAlwaysRun() noexcept {
     m_changed = true;
 }
 
+void SettingsModel::toggleJumpFlies() noexcept {
+    m_settings.jumpFlies = !m_settings.jumpFlies;
+    m_changed = true;
+}
+
 void SettingsModel::applyPreset(KeyPreset preset) {
     m_settings.keys = presetKeys(preset);
+    // Modern runs and flies up by the jump; Classic is the original's.
     m_settings.alwaysRun = preset == KeyPreset::Modern;
+    m_settings.jumpFlies = preset == KeyPreset::Modern;
     m_waiting.reset();
     m_changed = true;
 }
@@ -190,6 +198,7 @@ std::optional<KeyPreset> SettingsModel::preset() const {
     for (const auto preset : {KeyPreset::Modern, KeyPreset::Classic}) {
         const auto keys = presetKeys(preset);
         if (m_settings.alwaysRun == (preset == KeyPreset::Modern) &&
+            m_settings.jumpFlies == (preset == KeyPreset::Modern) &&
             std::ranges::all_of(commands(), [&](const Command& command) {
                 return sameBinding(keys.*(command.binding), m_settings.keys.*(command.binding));
             })) {
@@ -224,12 +233,19 @@ bool SettingsModel::handleWaiting(const platform::Event& event) {
     std::optional<Input> input;
     if (event.type == Type::KeyDown && !event.repeat) {
         if (event.key == platform::Key::Escape) {
+            // Escape is never bound (it opens the menu): it takes the key off.
+            unbind(m_settings.keys, commands()[m_waiting->command].name, m_waiting->slot);
             m_waiting.reset();
+            m_changed = true;
             return true;
         }
         if (!platform::nameOf(event.key).empty()) {
             input = Input{.key = event.key, .button = std::nullopt};
         }
+    } else if (event.type == Type::MouseDown && event.button != platform::MouseButton::Middle) {
+        // Nor the left or the right button (fixedButton): the key is let be.
+        m_waiting.reset();
+        return true;
     } else if (event.type == Type::MouseDown) {
         input = Input{.key = std::nullopt, .button = event.button};
     }
@@ -240,16 +256,6 @@ bool SettingsModel::handleWaiting(const platform::Event& event) {
     m_waiting.reset();
     m_changed = true;
     return true;
-}
-
-void SettingsModel::clear(std::size_t row, std::size_t slot) {
-    const std::size_t command = m_top + row;
-    if (row >= kRows || command >= commands().size()) {
-        return;
-    }
-    unbind(m_settings.keys, commands()[command].name, slot);
-    m_waiting.reset();
-    m_changed = true;
 }
 
 } // namespace mm6r::app

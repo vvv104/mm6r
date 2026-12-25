@@ -74,6 +74,7 @@ constexpr int kFirstDoorLoop = 1000;
 // The speakers (the exe's channels): the keepers and guards one, each
 // character its own, down from the first.
 constexpr int kKeeperSpeaks = -10;
+constexpr int kSettingsSpeaks = -9; // the voices' slider
 constexpr int kFirstCharacterSpeaks = -11;
 constexpr int kFirstDecorationLoop = 100000;
 constexpr float kCreationMessageWidth = 300.0f;
@@ -2404,6 +2405,13 @@ void InGame::pressCharacter(std::size_t index) {
     // In the character window the one pressed is shown; elsewhere the one
     // selected already opens it (the exe's).
     const bool again = index == m_world.selected();
+    // Out in the world one recovering is not chosen (read from the exe:
+    // 0x42021e); in a house, at a chest and in the window any one is
+    // (0x420232), and the turns choose in the turn-based mode.
+    if (!again && m_world.house() == nullptr && m_world.openedChest() == nullptr && !m_characterOpen &&
+        !m_world.turnBased() && m_world.roster().characters[index].recovery > 0) {
+        return;
+    }
     m_world.select(index);
     if (again && !m_characterOpen && m_characterWindow) {
         openCharacterWindow();
@@ -3474,6 +3482,7 @@ void InGame::applySettings() {
     m_controls.setKeys(m_settings.keys);
     m_controls.setLook(static_cast<float>(m_settings.mouseSpeed) / kPercent, m_settings.invertMouse);
     m_controls.setAlwaysRun(m_settings.alwaysRun);
+    m_controls.setJumpFlies(m_settings.jumpFlies);
     if (m_mixer != nullptr) {
         m_mixer->setSoundVolume(static_cast<float>(m_settings.soundVolume) / kPercent);
         m_mixer->setVoiceVolume(static_cast<float>(m_settings.voiceVolume) / kPercent);
@@ -3517,7 +3526,7 @@ std::optional<Volume> volumeNamed(std::string_view name) {
 }
 
 // The level of the original's slider clicked at `pointer`. The exe's
-// (0x42c179): the cell clicked, ten along the bar.
+// (0x42b63e, 0x42e8c8): the cell clicked, ten along the bar.
 int barLevel(Vec2 pointer, const ui::Placed& bar) {
     if (bar.size.x <= 0.0f) {
         return 0;
@@ -3544,8 +3553,11 @@ bool InGame::handleSettings(const platform::Event& event) {
     const std::string_view command =
         pressed != nullptr ? std::string_view(pressed->node->command) : std::string_view();
     const bool click = event.type == Type::MouseDown;
-    if (m_settingsModel.waiting() && !(click && pressed != nullptr)) {
-        // A key or a button off the window's own binds the slot waiting.
+    if (m_settingsModel.waiting() &&
+        (!click || pressed == nullptr || event.button != platform::MouseButton::Left)) {
+        // A key or the middle button binds the slot waiting; the left button
+        // off the window's buttons and the right anywhere let it be; the left
+        // on one of them does what it does (fixedButton).
         (void)m_settingsModel.handleWaiting(event);
     } else if (event.type == Type::KeyDown && event.key == platform::Key::Escape) {
         // Back: the changes undone.
@@ -3561,10 +3573,6 @@ bool InGame::handleSettings(const platform::Event& event) {
         }
     } else if (click && pressed != nullptr && event.button == platform::MouseButton::Left) {
         runSettings(command, *pressed);
-    } else if (click && pressed != nullptr && event.button == platform::MouseButton::Right) {
-        if (const auto slot = keySlotOf(command)) {
-            m_settingsModel.clear(slot->first, slot->second);
-        }
     }
     if (m_settingsModel.takeChanged()) {
         m_settings = m_settingsModel.settings();
@@ -3614,6 +3622,8 @@ void InGame::runSettings(std::string_view command, const ui::Placed& pressed) {
         m_settingsModel.toggleWalkSound();
     } else if (command == "settings.alwaysRun") {
         m_settingsModel.toggleAlwaysRun();
+    } else if (command == "settings.jumpFlies") {
+        m_settingsModel.toggleJumpFlies();
     } else if (command == "settings.invertMouse") {
         m_settingsModel.toggleInvertMouse();
     } else if (command == "settings.mouse.less" || command == "settings.mouse.more") {
@@ -3639,6 +3649,18 @@ void InGame::runSettings(std::string_view command, const ui::Placed& pressed) {
             m_settingsModel.stepVolume(*volume, what == "more" ? 1 : -1);
         } else if (what == "bar") {
             m_settingsModel.setVolume(*volume, SettingsModel::percentOf(barLevel(m_pointer, pressed)));
+        } else {
+            return;
+        }
+        // Heard as it is set: the sounds' a sound, the voices' a voice but
+        // at none; the music is heard as it plays (read from the exe: 0x42b686,
+        // 0x42e8e2).
+        m_settings = m_settingsModel.settings();
+        applySettings();
+        if (*volume == Volume::Sound) {
+            playSound(rules::namedSound(m_soundRules, "soundVolume"));
+        } else if (*volume == Volume::Voice && m_settings.voiceVolume > 0) {
+            saySound(kSettingsSpeaks, rules::namedSound(m_soundRules, "voiceVolume"));
         }
     }
 }
@@ -3690,6 +3712,9 @@ void InGame::drawSettings(IVec2 viewport) {
         if (rest == "alwaysRun") {
             return yes(settings.alwaysRun);
         }
+        if (rest == "jumpFlies") {
+            return yes(settings.jumpFlies);
+        }
         if (rest == "invertMouse") {
             return yes(settings.invertMouse);
         }
@@ -3723,8 +3748,9 @@ void InGame::drawSettings(IVec2 viewport) {
             auto row = rest.substr(std::string_view("row.").size());
             const auto dot = row.find('.');
             std::size_t index = 0;
+            const auto number = row.substr(0, dot);
             if (dot == std::string_view::npos ||
-                std::from_chars(row.data(), row.data() + dot, index).ec != std::errc{}) {
+                std::from_chars(number.data(), number.data() + number.size(), index).ec != std::errc{}) {
                 return "";
             }
             const auto what = row.substr(dot + 1);
@@ -4704,10 +4730,12 @@ bool InGame::handleBook(const platform::Event& event) {
         openBook(BookPage::Spells);
         return true;
     }
-    // Tab turns the spellbook to the next character who can act (the exe's).
-    if (m_bookPage == BookPage::Spells && keys.nextCharacter.pressedBy(event)) {
-        if (const auto next =
-                rules::nextAble(m_world.roster().characters, m_characterRules, m_world.selected())) {
+    // Tab turns the spellbook to the next character who can act (the exe's);
+    // the wheel across both ways.
+    if (m_bookPage == BookPage::Spells && m_characterStep.by != 0) {
+        if (const auto next = rules::nextAble(m_world.roster().characters, m_characterRules,
+                                              m_world.selected(), m_characterStep.by);
+            next && stepTakes(m_world.selected(), *next)) {
             m_world.select(*next);
             m_character = *next;
         }
@@ -4940,15 +4968,19 @@ bool InGame::handleCharacterWindow(const platform::Event& event) {
     auto& held = m_world.held();
     using Type = platform::Event::Type;
     m_controls.release(event);
-    const auto& keys = m_controls.keys();
     if (const auto page = pageKey(event)) {
         (void)m_characterWindow->command(std::format("page.{}", *page));
         return true;
     }
-    if (keys.nextCharacter.pressedBy(event)) {
+    if (m_characterStep.by != 0) {
         // In the window every character is shown in turn, whatever its
         // condition, and selected, the page kept.
-        m_character = (m_character + 1) % m_world.roster().characters.size();
+        const auto count = m_world.roster().characters.size();
+        const auto next = (m_character + (m_characterStep.by < 0 ? count - 1 : 1)) % count;
+        if (!stepTakes(m_character, next)) {
+            return true;
+        }
+        m_character = next;
         m_world.select(m_character);
         return true;
     }
@@ -6193,19 +6225,21 @@ void InGame::mendWith(int spell, rules::SpellPower power, std::span<const std::s
 
 void InGame::letGoUnable() {
     // One out of action does not stay the one selected (read from the exe:
-    // looked at every frame), but in a house, where they may be healed.
+    // looked at every frame), but in a house, where they may be healed, and
+    // at a chest, where they may take (the user's rule).
     const auto& characters = m_world.roster().characters;
     const auto selected = m_world.selected();
-    if (m_world.noneSelected() || m_world.turnBased() || m_world.house() != nullptr || m_world.paused() ||
-        selected >= characters.size() || rules::canAct(characters[selected], m_characterRules)) {
+    if (m_world.noneSelected() || m_world.turnBased() || m_world.house() != nullptr ||
+        m_world.openedChest() != nullptr || m_world.paused() || selected >= characters.size() ||
+        rules::canAct(characters[selected], m_characterRules)) {
         return;
     }
     selectNext();
 }
 
 void InGame::leftHouse() {
-    // The one chosen inside who cannot act gives way to the next who is
-    // ready, going round from them (the user's rule).
+    // The one chosen inside, or at a chest, who cannot act gives way to the
+    // next who is ready, going round from them (the user's rule).
     const auto& characters = m_world.roster().characters;
     const auto selected = m_world.selected();
     if (m_world.turnBased() || selected >= characters.size() ||
@@ -6216,6 +6250,13 @@ void InGame::leftHouse() {
         m_world.select(*next);
         m_character = *next;
     }
+}
+
+bool InGame::stepTakes(std::size_t from, std::size_t next) const noexcept {
+    if (m_characterStep.round) {
+        return true;
+    }
+    return m_characterStep.by < 0 ? next < from : next > from;
 }
 
 void InGame::selectNext() {
@@ -9259,6 +9300,14 @@ bool InGame::handleEvent(const platform::Event& event) {
         !m_controls.repeats(event)) {
         return true;
     }
+    m_characterStep = m_controls.characterStep(event);
+    if (m_characterStep.by != 0 && !m_characterStep.round) {
+        if (m_wheelWait > 0.0f) {
+            m_characterStep = {}; // too soon after the last step
+        } else {
+            m_wheelWait = kWheelStepSeconds;
+        }
+    }
     if (m_controls.keys().fullscreen.pressedBy(event)) {
         m_fullscreenAsked = true;
         return true;
@@ -9424,15 +9473,20 @@ bool InGame::handleEvent(const platform::Event& event) {
         }
     }
     // Tab selects the next character who is ready to act (can act and is
-    // not recovering; from the first with none selected), out in the world
-    // and at a chest (who takes); in a house every one in turn, whatever
-    // their state: a temple heals those who cannot act (the user's rule).
-    if (m_controls.keys().nextCharacter.pressedBy(event)) {
+    // not recovering; from the first with none selected), out in the world;
+    // in a house and at a chest every one in turn, whatever their state: a
+    // temple heals those who cannot act, and anyone may take (the user's rule).
+    // The wheel across as Tab, either way.
+    if (m_characterStep.by != 0) {
         const auto& characters = m_world.roster().characters;
-        const auto from = m_world.noneSelected() ? characters.size() - 1 : m_world.selected();
-        const auto next = m_world.house() != nullptr ? std::optional((from + 1) % characters.size())
-                                                     : rules::nextReady(characters, m_characterRules, from);
-        if (next) {
+        const auto count = characters.size();
+        const bool back = m_characterStep.by < 0;
+        const bool none = m_world.noneSelected();
+        const auto from = none ? (back ? 0 : count - 1) : m_world.selected();
+        const auto next = m_world.house() != nullptr || m_world.openedChest() != nullptr
+                              ? std::optional((from + (back ? count - 1 : 1)) % count)
+                              : rules::nextReady(characters, m_characterRules, from, m_characterStep.by);
+        if (next && (none || stepTakes(from, *next))) {
             m_world.select(*next);
             m_character = *next; // the ring and the window follow, as a click on the face
         }
@@ -9753,6 +9807,7 @@ void InGame::checkLog(float seconds) {
 }
 
 core::Result<void> InGame::update(float seconds) {
+    m_wheelWait = std::max(0.0f, m_wheelWait - seconds);
     // In the turn-based mode the one whose turn it is acts, whoever was
     // clicked or chosen with Tab since (the window may show another).
     if (const auto turn = m_world.turnOf(); turn && m_world.selected() != *turn) {
@@ -9920,7 +9975,8 @@ core::Result<void> InGame::update(float seconds) {
     }
     // In a house the party stands where it entered: no acting, no walking.
     const bool inside = m_world.house() != nullptr;
-    if (std::exchange(m_wasInside, inside) && !inside) {
+    const bool sheltered = inside || m_world.openedChest() != nullptr;
+    if (std::exchange(m_wasInside, sheltered) && !sheltered) {
         leftHouse();
     }
     // Time stands still in houses but training halls and while a window is
@@ -9962,21 +10018,34 @@ core::Result<void> InGame::update(float seconds) {
         const auto world = m_world.pointed(m_camera.position, direction, m_movement.reach);
         const auto sprite = m_view ? m_view->spriteAt(m_camera.position, direction) : std::nullopt;
         const bool before = sprite && (sprite->distance < world.distance || world.monster);
-        // A monster not peaceful is attacked, wherever it is (read from the exe).
         const bool monster = before && sprite->sprite->kind == assets::SpritePlacement::Kind::Monster;
-        const bool attacked = monster && m_world.streetPerson(sprite->sprite->monster) == nullptr &&
-                              sprite->sprite->monster < m_world.monsters().size() &&
-                              m_world.monsters()[sprite->sprite->monster].hostility != 0 &&
-                              !fallen(sprite->sprite->monster);
+        // With the cast-at-click key held a monster standing, peaceful or
+        // not, has the quick spell cast at it if it is one cast at a target;
+        // else the click does nothing (read from the exe: Ctrl, 0x420b2d,
+        // FUN_00421f70).
+        const bool casting = monster && m_controls.castAtClickHeld() &&
+                             sprite->sprite->monster < m_world.monsters().size() &&
+                             !fallen(sprite->sprite->monster);
+        if (casting && m_world.selected() < m_world.roster().characters.size()) {
+            const int quick = m_world.roster().characters[m_world.selected()].quickSpell;
+            if (rules::castAtClick(m_casting, quick)) {
+                (void)castSpell(quick, sprite->sprite->monster);
+            }
+        }
+        // A monster not peaceful is attacked, wherever it is (read from the exe).
+        const bool attacked =
+            !casting && monster && m_world.streetPerson(sprite->sprite->monster) == nullptr &&
+            sprite->sprite->monster < m_world.monsters().size() &&
+            m_world.monsters()[sprite->sprite->monster].hostility != 0 && !fallen(sprite->sprite->monster);
         if (attacked) {
             attackMonster(sprite->sprite->monster, sprite->sprite->hint, sprite->sprite->monster);
         }
         // A dead one near is searched (read from the exe).
         const bool searched =
             monster && fallen(sprite->sprite->monster) && searchMonster(sprite->sprite->monster);
-        const bool talked = !attacked && monster && sprite->distance <= m_movement.reach &&
+        const bool talked = !casting && !attacked && monster && sprite->distance <= m_movement.reach &&
                             m_world.talkToStreet(sprite->sprite->monster);
-        bool taken = talked || attacked || searched;
+        bool taken = casting || talked || attacked || searched;
         if (before && sprite->sprite->kind == assets::SpritePlacement::Kind::Decoration) {
             taken = m_world.actOnDecoration(sprite->sprite->decoration, sprite->distance, m_movement.reach,
                                             m_camera.position);
@@ -9991,21 +10060,17 @@ core::Result<void> InGame::update(float seconds) {
         }
     }
     mark("click");
-    // The trigger does not look at the pointer: as the exe's (FUN_0045c180)
-    // it acts on the least deep of what is seen within reach in the box of
-    // 100 x 100 pixels in the middle of its 460 x 344 view: an item, a
-    // person, a chest, a door. Down the box reaches the bottom of the
-    // screen: the exe's view ends above its bar, ours goes on under the
-    // faces and between them, so the ground at the feet it showed is lower
-    // in ours (the user's design). Its key held picks up the items lying near
-    // and searches the dead, ten a second, one at a time (the user's design);
-    // the rest it does once a press.
+    // The trigger does not look at the pointer: of what is seen within
+    // reach anywhere in the view, under the faces and the bar too, it acts
+    // on what the game put there before what is the map's, the nearest to
+    // the middle (the cross) first (World::actNearest; the user's design:
+    // the exe's, FUN_0045b8a0, looks in a strip down the middle of a lower
+    // and narrower view). Its key held picks up the items lying near and
+    // searches the dead, ten a second, one at a time, never a chest, a door
+    // or the like (the user's design); the rest it does once a press.
     // With an item in the hand too: what an event gives pushes it into a
     // bag, or onto the ground (World::takeInHand, as the exe).
     if ((triggered || repeated) && !inside) {
-        constexpr float kHalfBox = 50.0f;
-        constexpr float kHalfWidth = 230.0f;
-        constexpr float kHalfHeight = 172.0f;
         const float up = std::tan(m_camera.fieldOfView / 2.0f);
         const Vec3 forward = m_camera.forward();
         const Vec3 right = m_camera.right();
@@ -10022,12 +10087,13 @@ core::Result<void> InGame::update(float seconds) {
                                             .forward = forward,
                                             .right = right,
                                             .above = glm::cross(right, forward),
-                                            .across = kHalfBox / kHalfWidth * up * (kHalfWidth / kHalfHeight),
-                                            .up = kHalfBox / kHalfHeight * up,
+                                            .across = up * m_aspect,
+                                            .up = up,
                                             .down = up,
                                             .monsterPicture = lookUp(monsters),
                                             .decorationPicture = lookUp(decorations),
-                                            .searchDead = [this](std::size_t m) { return searchMonster(m); }};
+                                            .searchDead = [this](std::size_t m) { return searchMonster(m); },
+                                            .framed = shownAim()};
         (void)m_world.actNearest(view, m_movement.reach,
                                  triggered ? game::World::Nearest::Anything : game::World::Nearest::Lying);
     }
@@ -10240,6 +10306,7 @@ core::Result<void> InGame::update(float seconds) {
     } else if (!m_houseScreen || m_screenHouse != house->number || m_screenFilm != filmName ||
                m_screenExitAsked != m_world.houseExitAsked() ||
                m_screenHireling != m_world.hirelingTalked()) {
+        const bool opened = !m_houseScreen || m_screenHouse != house->number;
         // Its video and panel, and the portraits of the people in it.
         const auto* picture = m_housePictures.of(house->picture);
         std::vector<std::string> portraits;
@@ -10263,6 +10330,16 @@ core::Result<void> InGame::update(float seconds) {
         m_screenHireling = m_world.hirelingTalked();
         if (m_world.streetTalked() != nullptr) {
             openStreetTalk();
+        }
+        // A talk opening with one of the street, clicked or by the trigger,
+        // or with an NPC an event speaks with, not a hireling: the selected
+        // character greets them (read from the exe, 0x43c075).
+        const auto npc = m_world.npcTalking();
+        const bool hired = npc && std::ranges::any_of(m_world.roster().hirelings, [&](const auto& hireling) {
+                               return hireling && hireling->npc == *npc;
+                           });
+        if (opened && (m_world.streetTalked() != nullptr || (npc && !hired))) {
+            reactSelected(rules::greetReaction(m_portraits, streetPartyReputation()));
         }
     }
     if (m_houseScreen) {

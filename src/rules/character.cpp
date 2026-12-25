@@ -351,14 +351,22 @@ bool canAct(const Character& character, const CharacterRules& rules) {
     return rules.canAct(active);
 }
 
+// `step` places from `from` round `count`, to the right or, with
+// `direction` below 0, to the left (step at most count).
+namespace {
+std::size_t roundFrom(std::size_t from, std::size_t step, int direction, std::size_t count) {
+    return (direction < 0 ? from + count - step : from + step) % count;
+}
+} // namespace
+
 bool ready(const Character& character, const CharacterRules& rules) {
     return character.recovery <= 0 && canAct(character, rules);
 }
 
 std::optional<std::size_t> nextReady(std::span<const Character> characters, const CharacterRules& rules,
-                                     std::size_t from) {
+                                     std::size_t from, int direction) {
     for (std::size_t step = 1; step <= characters.size(); ++step) {
-        const auto at = (from + step) % characters.size();
+        const auto at = roundFrom(from, step, direction, characters.size());
         if (ready(characters[at], rules)) {
             return at;
         }
@@ -683,10 +691,10 @@ bool mayHoldLeft(const CharacterRules& rules, const CombatRules& combat, const C
 }
 
 std::optional<std::size_t> nextAble(std::span<const Character> characters, const CharacterRules& rules,
-                                    std::size_t from) {
+                                    std::size_t from, int direction) {
     const std::size_t count = characters.size();
     for (std::size_t step = 1; step <= count; ++step) {
-        const std::size_t at = (from + step) % count;
+        const std::size_t at = roundFrom(from, step, direction, count);
         if (canAct(characters[at], rules)) {
             return at;
         }

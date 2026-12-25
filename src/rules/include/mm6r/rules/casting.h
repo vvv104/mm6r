@@ -65,6 +65,11 @@ struct CastingRules {
     // The spells that hurt monsters: those that may be cast instead of a
     // blow (the attack spell, the user's choice after GrayFace's patch).
     std::set<int> damaging;
+    // The spells cast at a target: a click on a monster standing, the
+    // cast-at-click key held, casts the quick spell at it if it is one of
+    // these, else does nothing (read from the exe: Ctrl with the click,
+    // 0x420b2d, asks the table of FUN_00421f70).
+    std::set<int> clickCasts;
     // The object a spell launches (dobjlist.bin): `objectBase` + the school ×
     // `objectSchool` + (its place in the school - 1) × `objectStep`.
     int objectBase = 0;
@@ -579,6 +584,8 @@ enum class CastStart : std::uint8_t { Ready, NoPoints, Failed };
 
 // Whether `spell` may be the attack spell.
 [[nodiscard]] bool damaging(const CastingRules& rules, int spell) noexcept;
+// Whether a click with the cast-at-click key held casts `spell`, the quick spell.
+[[nodiscard]] bool castAtClick(const CastingRules& rules, int spell) noexcept;
 
 // The object `spell` launches and the sound of its casting; 0 for no spell
 // of a school.

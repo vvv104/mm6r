@@ -243,7 +243,9 @@ Lifted liftLetter(const core::Image& source, const std::array<int, 4>& crop) {
         return source.at(static_cast<u32>(x0 + x), static_cast<u32>(y0 + y));
     };
     const auto inside = [&](int x, int y) { return x >= 0 && y >= 0 && x < w && y < h; };
-    const auto index = [&](int x, int y) { return static_cast<std::size_t>((y * width) + x); };
+    const auto index = [&](int x, int y) {
+        return (static_cast<std::size_t>(y) * static_cast<std::size_t>(width)) + static_cast<std::size_t>(x);
+    };
     std::vector<int> part(static_cast<std::size_t>(width * height), -1);
     std::vector<std::vector<std::pair<int, int>>> parts;
     // Parts of bright gold, joined by any of the eight neighbours.

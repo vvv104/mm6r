@@ -609,6 +609,13 @@ Result<CastingRules> parseCasting(std::string_view json, std::string_view source
     for (const auto& spell : *damaging) {
         out.damaging.insert(spell.get<int>());
     }
+    const auto clickCasts = c.find("clickCasts");
+    if (clickCasts == c.end() || !isIntegers(*clickCasts)) {
+        return bad("clickCasts");
+    }
+    for (const auto& spell : *clickCasts) {
+        out.clickCasts.insert(spell.get<int>());
+    }
 
     const auto integer = [&](const char* key, int& into) {
         const auto value = c.find(key);
@@ -1288,6 +1295,10 @@ BeaconTimeLeft beaconTimeLeft(std::int64_t ticks, std::int64_t ticksPerMinute) n
 
 bool damaging(const CastingRules& rules, int spell) noexcept {
     return rules.damaging.contains(spell);
+}
+
+bool castAtClick(const CastingRules& rules, int spell) noexcept {
+    return rules.clickCasts.contains(spell);
 }
 
 std::uint16_t spellObject(const CastingRules& rules, const GuildRules& guilds, int spell) noexcept {

@@ -27,6 +27,8 @@ struct Settings {
     // heard (the exe's WalkSound, 0x6149e8); the party's blows told in the
     // status line (the exe's ShowDamage, 0x6149ec).
     bool alwaysRun = true;
+    // The jump pressed again in the air with Fly flies up (Controls::setJumpFlies).
+    bool jumpFlies = true;
     bool walkSound = true;
     bool showDamage = true;
 };
@@ -37,8 +39,8 @@ inline constexpr int kMostMouseSpeed = 400;
 
 // The settings of the [mm6r] section of `file` over those of `defaults` (the
 // section as shipped, ui/mm6r.ini): Fullscreen, Maximized, InvertMouse,
-// AlwaysRun, WalkSound and ShowDamage (0 or 1), WindowWidth and WindowHeight (whole numbers from 1),
-// MusicVolume, SoundVolume and VoiceVolume (0 to 100), MouseSpeed (10 to 400), and each command of
+// AlwaysRun, JumpFlies, WalkSound and ShowDamage (0 or 1), WindowWidth and WindowHeight (whole numbers from
+// 1), MusicVolume, SoundVolume and VoiceVolume (0 to 100), MouseSpeed (10 to 400), and each command of
 // ControlKeys by its name, its keys by name with commas between them (no key: nothing after the =). A key of
 // the section not known is an error.
 [[nodiscard]] core::Result<Settings> readSettings(const IniFile& file, const IniFile& defaults,

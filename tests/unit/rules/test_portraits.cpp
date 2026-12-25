@@ -97,6 +97,12 @@ TEST_CASE("portraits: the faces of the look up and down and of the yell, read fr
     CHECK(faces(r("miss")) == std::vector<int>{48, 49, 50});
     CHECK(faces(r("killWeak")) == std::vector<int>{37, 38, 45});
     CHECK(faces(r("killStrong")) == std::vector<int>{47, 53});
+    // A talk with an NPC opening: one greeting, another with a reputation below 0.
+    CHECK(mm6r::rules::greetReaction(rules, 0) == 22);
+    CHECK(mm6r::rules::greetReaction(rules, 5) == 22);
+    CHECK(mm6r::rules::greetReaction(rules, -1) == 23);
+    CHECK(mm6r::rules::reactionOf(rules, 22) != nullptr);
+    CHECK(mm6r::rules::reactionOf(rules, 23) != nullptr);
     // Hurt, a character says one of two kinds; a miss says nothing.
     CHECK(mm6r::rules::reactionOf(rules, r("hurt"))->speech == std::vector<int>{34, 35});
     CHECK(mm6r::rules::reactionOf(rules, r("miss"))->speech.empty());

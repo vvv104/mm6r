@@ -289,14 +289,57 @@ TEST_CASE("Controls: a held command lasts while any of its keys is down") {
     CHECK(controls.motion().forward == doctest::Approx(0.0f));
 }
 
+TEST_CASE("Controls: the characters step by Tab, and by the wheel across a whole notch each way") {
+    mm6r::app::Controls controls;
+    using mm6r::platform::Event;
+    const auto across = [](float x) { return Event{.type = Event::Type::MouseWheel, .wheel = {x, 0.0f}}; };
+    const auto tab = controls.characterStep(key(Key::Tab, true));
+    CHECK(tab.by == 1);
+    CHECK(tab.round);
+    // The system's x is the other way round from the wheel's turn.
+    const auto right = controls.characterStep(across(-1.0f));
+    CHECK(right.by == 1);
+    CHECK_FALSE(right.round);
+    CHECK(controls.characterStep(across(1.0f)).by == -1);
+    CHECK(controls.characterStep(Event{.type = Event::Type::MouseWheel, .wheel = {0.0f, 1.0f}}).by == 0);
+    // A fine wheel's parts make a notch.
+    CHECK(controls.characterStep(across(-0.4f)).by == 0);
+    CHECK(controls.characterStep(across(-0.4f)).by == 0);
+    CHECK(controls.characterStep(across(-0.4f)).by == 1);
+}
+
+TEST_CASE("commands: the left and the right buttons are never bound, the left Action's always") {
+    const auto keys = mm6r::app::parseControlKeys(
+        R"({"attack": ["MouseLeft", "F"], "yell": "MouseRight", "action": "E"})", "controls.json");
+    REQUIRE(keys);
+    auto k = keys.value();
+    CHECK(mm6r::app::bindingText(k.attack) == "F");
+    CHECK(k.yell.inputs.empty());
+    CHECK(mm6r::app::bindingText(k.action) == "MouseLeft");
+    // Bound in the window: neither button takes a slot; Action is no command to bind.
+    const mm6r::app::Input left{.key = std::nullopt, .button = MouseButton::Left};
+    const mm6r::app::Input right{.key = std::nullopt, .button = MouseButton::Right};
+    mm6r::app::bind(k, "attack", 0, left);
+    mm6r::app::bind(k, "attack", 1, right);
+    CHECK(mm6r::app::bindingText(k.attack) == "F");
+    mm6r::app::bind(k, "action", 0, mm6r::app::Input{.key = Key::G, .button = std::nullopt});
+    mm6r::app::unbind(k, "action", 0);
+    CHECK(mm6r::app::bindingText(k.action) == "MouseLeft");
+    CHECK(std::ranges::none_of(mm6r::app::commands(), [](const auto& c) { return c.name == "action"; }));
+    // The middle button may be bound.
+    mm6r::app::bind(k, "attack", 1, mm6r::app::Input{.key = std::nullopt, .button = MouseButton::Middle});
+    CHECK(mm6r::app::bindingText(k.attack) == "F, MouseMiddle");
+}
+
 TEST_CASE("Controls: the keys of the commands from JSON") {
     const auto keys = mm6r::app::parseControlKeys(
         R"({"freeLook": "Tab", "action": "Space", "castNonCombat": "MouseMiddle", "castCombat": null})",
         "controls.json");
     REQUIRE(keys);
     CHECK(keys.value().freeLook.pressedBy(key(Key::Tab, true)));
-    CHECK(keys.value().action.pressedBy(key(Key::Space, true)));
-    CHECK_FALSE(keys.value().action.pressedBy(button(MouseButton::Left, true)));
+    // Action, an earlier beta's, is passed over: the left button's alone.
+    CHECK_FALSE(keys.value().action.pressedBy(key(Key::Space, true)));
+    CHECK(keys.value().action.pressedBy(button(MouseButton::Left, true)));
     CHECK(keys.value().castNonCombat.pressedBy(button(MouseButton::Middle, true)));
     CHECK(keys.value().castCombat.inputs.empty());
     const auto kept = mm6r::app::parseControlKeys("{}", "controls.json");
@@ -384,6 +427,20 @@ TEST_CASE("commands: every one of ControlKeys, by the names the settings read") 
     CHECK(mm6r::app::mayShareKeys("takeGold", "jump"));
     CHECK_FALSE(mm6r::app::mayShareKeys("takeAll", "takeGold"));
     CHECK_FALSE(mm6r::app::mayShareKeys("jump", "trigger"));
+    CHECK(mm6r::app::mayShareKeys("strafeHold", "castAtClick"));
+    CHECK(mm6r::app::mayShareKeys("castAtClick", "strafeHold"));
+    CHECK_FALSE(mm6r::app::mayShareKeys("castAtClick", "walk"));
+}
+
+TEST_CASE("Controls: the cast at a click is held (the exe's Ctrl with the click)") {
+    Controls controls;
+    CHECK(controls.keys().castAtClick.pressedBy(key(Key::RightCtrl, true)));
+    CHECK_FALSE(controls.castAtClickHeld());
+    controls.handle(key(Key::RightCtrl, true));
+    CHECK(controls.castAtClickHeld());
+    CHECK(controls.motion().run); // the left Ctrl walks, not the right
+    controls.handle(key(Key::RightCtrl, false));
+    CHECK_FALSE(controls.castAtClickHeld());
 }
 
 TEST_CASE("Controls: the strafe held turns the turning keys into steps aside (the exe's Ctrl)") {
@@ -419,6 +476,10 @@ TEST_CASE("Controls: always running or not, the run held the other way (the exe'
     // The walk key's switch the other way too.
     controls.handle(key(Key::LeftCtrl, true));
     CHECK_FALSE(controls.motion().run);
+    // The jump in the air flies up, as asked.
+    CHECK(controls.motion().jumpFlies);
+    controls.setJumpFlies(false);
+    CHECK_FALSE(controls.motion().jumpFlies);
 }
 
 TEST_CASE("bind: a key into a command's slot, off every other that may not share it") {

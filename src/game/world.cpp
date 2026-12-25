@@ -4209,23 +4209,44 @@ bool World::actNearest(const TriggerView& view, float reach, Nearest what) {
         Kind kind = Kind::Item;
         std::size_t index = 0;
         std::uint16_t event = 0;
+        float off = 0.0f;  // radians from the middle of the view to the nearest of it, 0 on it
+        float away = 0.0f; // from the party across the ground
     };
     const Vec3 eye = view.eye;
     std::vector<Candidate> found;
+    // The angle from the middle of the view to `point`.
+    const auto angleTo = [&](Vec3 point) {
+        const Vec3 to = point - eye;
+        const float length = glm::length(to);
+        return length > 0.0f ? std::acos(std::clamp(glm::dot(to, view.forward) / length, -1.0f, 1.0f)) : 0.0f;
+    };
+    // A sprite's column, or a face (`faceOff`: how far from the middle, its
+    // being in the view found by the caller).
     const auto offer = [&](Vec3 point, Vec3 centre, float radius, float halfHeight, Kind kind,
-                           std::size_t index, std::uint16_t event, std::vector<Vec3> targets = {}) {
+                           std::size_t index, std::uint16_t event, std::vector<Vec3> targets = {},
+                           std::optional<float> faceOff = std::nullopt) {
         const float depth = glm::dot(point - eye, view.forward);
         if (depth <= 0.0f || depth > reach) {
             return;
         }
-        if (!inView(view, centre, radius, halfHeight)) {
+        if (!faceOff && !inView(view, centre, radius, halfHeight)) {
             return;
         }
         if (targets.empty()) {
             targets = spriteTargets(centre, halfHeight);
         }
-        found.push_back(
-            {.depth = depth, .targets = std::move(targets), .kind = kind, .index = index, .event = event});
+        // A sprite's: to its middle less the angle its size takes.
+        const float distance = std::max(glm::length(centre - eye), 1.0f);
+        const float off =
+            faceOff ? *faceOff
+                    : std::max(angleTo(centre) - std::atan(std::max(radius, halfHeight) / distance), 0.0f);
+        found.push_back({.depth = depth,
+                         .targets = std::move(targets),
+                         .kind = kind,
+                         .index = index,
+                         .event = event,
+                         .off = off,
+                         .away = glm::length(Vec2(point) - Vec2(eye))});
     };
     for (std::size_t i = 0; i < m_ground.size(); ++i) {
         const auto& lying = m_ground[i];
@@ -4244,7 +4265,7 @@ bool World::actNearest(const TriggerView& view, float reach, Nearest what) {
     const auto standingMonsters = monsters();
     for (std::size_t m = 0; m < standingMonsters.size(); ++m) {
         const auto& monster = standingMonsters[m];
-        if (!deadHere(m) && (what != Nearest::Anything || streetPerson(m) == nullptr)) {
+        if (!deadHere(m) && (what != Nearest::Anything || streetPerson(m) == nullptr || view.framed != m)) {
             continue;
         }
         const auto half = static_cast<float>(monster.height) / 2.0f;
@@ -4314,7 +4335,27 @@ bool World::actNearest(const TriggerView& view, float reach, Nearest what) {
             for (const auto& point : points) {
                 targets.push_back(point + ((middle - point) * kIn));
             }
-            offer(nearest, centre, radius, (high.z - low.z) / 2.0f, Kind::Face, 0, event, std::move(targets));
+            // In the view by any of it, a pool looked down upon by its near
+            // edge: the middle of the view on it, else one of its points in
+            // the view, the nearest to the middle.
+            const float facing = glm::dot(view.forward, normal);
+            bool on = false;
+            if (std::abs(facing) > 1e-4f) {
+                const float along = glm::dot(points.front() - eye, normal) / facing;
+                const Vec3 at = eye + (view.forward * along);
+                constexpr float kOnSlack = 1.0f;
+                on = along > 0.0f && glm::length(closestOnPolygon(points, normal, at) - at) < kOnSlack;
+            }
+            std::optional<float> off = on ? std::optional(0.0f) : std::nullopt;
+            for (const auto& target : targets) {
+                if (inView(view, target, 0.0f, 0.0f)) {
+                    off = std::min(off.value_or(std::numbers::pi_v<float>), angleTo(target));
+                }
+            }
+            if (off) {
+                offer(nearest, centre, radius, (high.z - low.z) / 2.0f, Kind::Face, 0, event,
+                      std::move(targets), off);
+            }
         };
         if (const auto* map = indoor(); map != nullptr && m_doors) {
             const auto& geometry = map->geometry;
@@ -4365,10 +4406,32 @@ bool World::actNearest(const TriggerView& view, float reach, Nearest what) {
             }
         }
     }
-    // The least deep first; the first seen and acted on is it: what the ray
-    // to it meets first is it, or nothing before it (a little short of it,
-    // for a face's point lying on the face).
-    std::ranges::sort(found, {}, &Candidate::depth);
+    // The person of the street outlined first; then what lies there by the
+    // game (an item, a body), the nearest to the party first; then what is
+    // the map's (a chest, a door, a barrel, a fountain), the nearest to the
+    // middle of the view (the cross) first, the least deep of those as near:
+    // a press among the dead round a chest takes a body (the user's design).
+    // The first seen and acted on is it: what the ray to it meets first is
+    // it, or nothing before it (a little short of it, for a face's point
+    // lying on the face).
+    const auto group = [this](const Candidate& c) {
+        if (c.kind == Kind::Monster && !deadHere(c.index)) {
+            return 0;
+        }
+        return c.kind == Kind::Item || c.kind == Kind::Monster ? 1 : 2;
+    };
+    std::ranges::sort(found, [&group](const Candidate& a, const Candidate& b) {
+        if (group(a) != group(b)) {
+            return group(a) < group(b);
+        }
+        if (group(a) == 1) {
+            return a.away < b.away;
+        }
+        if (a.off != b.off) {
+            return a.off < b.off;
+        }
+        return a.depth < b.depth;
+    });
     for (const auto& candidate : found) {
         const bool seen = std::ranges::any_of(candidate.targets, [&](Vec3 target) {
             if (faceInWay(eye, target)) {

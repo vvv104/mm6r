@@ -80,6 +80,10 @@ int reactionNamed(const PortraitRules& rules, std::string_view name) {
     return found != rules.reactions.end() ? found->second : 0;
 }
 
+int greetReaction(const PortraitRules& rules, int reputation) {
+    return reactionNamed(rules, reputation < 0 ? "greetNpcBelowZero" : "greetNpc");
+}
+
 namespace {
 
 bool readInt(const nlohmann::json& object, const char* key, int& out) {

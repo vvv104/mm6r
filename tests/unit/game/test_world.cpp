@@ -7743,3 +7743,77 @@ TEST_CASE("World leads the party's shot at a monster on the move to meet it as i
         }
     }
 }
+
+TEST_CASE("game: the trigger drinks from New Sorpigal's fountain however far down the party looks, at once" *
+          doctest::skip(!mm6r::test::hasData())) {
+    const auto maps = mm6r::game::LodMapSource::open(*mm6r::test::dataPath());
+    REQUIRE(maps.ok());
+    // Where the user stood at its rim (F6), the water below the middle of
+    // the view, or above it looked down upon.
+    constexpr float kFullTurn = 2.0f * std::numbers::pi_v<float>;
+    const float yaw = 548.0f / 2048.0f * kFullTurn;
+    const float up = std::tan(0.9075712f / 2.0f);
+    constexpr float kAspect = 16.0f / 9.0f;
+    for (int degrees = 0; degrees >= -60; degrees -= 10) {
+        CAPTURE(degrees);
+        World world(maps.value(), kTravel);
+        REQUIRE(world.enterAtStart("OutE3.Odm").ok());
+        (void)said(world);
+        const float pitch = static_cast<float>(degrees) / 360.0f * kFullTurn;
+        const Vec3 forward(std::cos(yaw) * std::cos(pitch), std::sin(yaw) * std::cos(pitch), std::sin(pitch));
+        const Vec3 right = glm::normalize(glm::cross(forward, Vec3(0.0f, 0.0f, 1.0f)));
+        const World::TriggerView view{.eye = {-9682.0f, -7504.0f, 320.0f},
+                                      .forward = forward,
+                                      .right = right,
+                                      .above = glm::cross(right, forward),
+                                      .across = up * kAspect,
+                                      .up = up,
+                                      .down = up};
+        const auto began = std::chrono::steady_clock::now();
+        CHECK(world.actNearest(view, 512.0f));
+        const auto took = std::chrono::steady_clock::now() - began;
+        // Fast enough to be held in a fight (a debug build, many times a release's).
+        CHECK(std::chrono::duration_cast<std::chrono::milliseconds>(took).count() < 20);
+        // Held, it drinks nothing: the fountain is the map's.
+        CHECK_FALSE(world.actNearest(view, 512.0f, World::Nearest::Lying));
+    }
+}
+
+TEST_CASE("World: the trigger takes what lies nearest the party, wherever in the view") {
+    FakeMaps maps;
+    maps.indoorMap = doorRoom(0);
+    // Looking west from 600: a bow at 400 well to the side, one at 300 ahead.
+    maps.indoorMap.state.objects = {groundItem(12, 42, {300, 0, 0}), groundItem(12, 42, {400, 150, 0})};
+    maps.itemTable = mm6r::data::ItemTable::parse(
+        mm6r::data::TabTable::parse("42\tbow1\tLongbow\t100\t\t\t\t\t\t\tBow\t12\r\n", "ITEMS.TXT").value());
+    maps.objectKinds = objectKind(12);
+    World world(maps, kTravel);
+    REQUIRE(world.enter("d01.blv", {}).ok());
+    const World::TriggerView westward{.eye = {600.0f, 0.0f, 170.0f}, .forward = {-1.0f, 0.0f, 0.0f}};
+    CHECK(world.actNearest(westward, 512.0f));
+    REQUIRE(world.groundItems().size() == 1);
+    CHECK(world.groundItems()[0].position.x == doctest::Approx(300.0f)); // the one at the side went first
+}
+
+TEST_CASE("World: the trigger takes an item before a door nearer the middle; held, never the door") {
+    FakeMaps maps;
+    maps.indoorMap = doorRoom(mm6r::data::BlvFace::kClickable); // the door at x = 0, event 5
+    maps.scripts.emplace_back("d01", doorScript());
+    // Looking west at the door from 300: a bow at the side of the view.
+    maps.indoorMap.state.objects = {groundItem(12, 42, {150, 100, 0})};
+    maps.itemTable = mm6r::data::ItemTable::parse(
+        mm6r::data::TabTable::parse("42\tbow1\tLongbow\t100\t\t\t\t\t\t\tBow\t12\r\n", "ITEMS.TXT").value());
+    maps.objectKinds = objectKind(12);
+    World world(maps, kTravel);
+    REQUIRE(world.enter("d01.blv", {}).ok());
+    const World::TriggerView westward{.eye = {300.0f, 0.0f, 160.0f}, .forward = {-1.0f, 0.0f, 0.0f}};
+    CHECK(world.actNearest(westward, 512.0f));
+    CHECK(world.groundItems().empty());
+    CHECK(world.doors()->state(0) != mm6r::game::DoorState::Opening);
+    // Nothing left lying: held, the door stays shut.
+    CHECK_FALSE(world.actNearest(westward, 512.0f, World::Nearest::Lying));
+    CHECK(world.doors()->state(0) != mm6r::game::DoorState::Opening);
+    // A press of its own opens it.
+    CHECK(world.actNearest(westward, 512.0f));
+    CHECK(world.doors()->state(0) == mm6r::game::DoorState::Opening);
+}
