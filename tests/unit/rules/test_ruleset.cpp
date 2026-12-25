@@ -77,6 +77,10 @@ TEST_CASE("loadRuleset reads every part of rules/mm6.json") {
     // A volume set is heard (read from the exe, 0x42b686 and 0x42e90c).
     CHECK(mm6r::rules::namedSound(rules.value().sounds, "soundVolume") == 218);
     CHECK(mm6r::rules::namedSound(rules.value().sounds, "voiceVolume") == 5044);
+    // The menu's New Game and Quit asking again, and Quit done (read from the
+    // exe, 0x42b3ba, 0x42dcfa and 0x42dd42).
+    CHECK(mm6r::rules::namedSound(rules.value().sounds, "menuAsk") == 20001);
+    CHECK(mm6r::rules::namedSound(rules.value().sounds, "menuQuit") == 7);
     // The hash follows the rules.
     CHECK(rules.value().hash == loadRuleset(MM6R_RULES_DIR, "mm6").value().hash);
 }

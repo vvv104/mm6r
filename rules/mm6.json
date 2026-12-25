@@ -178,7 +178,7 @@
       308, 302, 400, 302, 300, 308, 308, 306, 308, 308, 304, 300, 404, 406, 300, 400, 406, 404, 306, 302, 408, 304,
       300, 300, 300, 300, 300, 300, 300, 300, 300, 300, 300, 300, 300, 300, 300, 300, 300, 300, 300, 300, 404, 304,
       400, 300, 300],
-    "named": {"soundVolume": 218, "voiceVolume": 5044, "chest": 208, "teleport": 232, "gold": 200, "turnsBegin": 207, "turnsEnd": 206, "enterHouse": 6,
+    "named": {"soundVolume": 218, "voiceVolume": 5044, "menuAsk": 20001, "menuQuit": 7, "chest": 208, "teleport": 232, "gold": 200, "turnsBegin": 207, "turnsEnd": 206, "enterHouse": 6,
       "leaveHouse": 7, "error": 27, "openBook": 230, "closeBook": 231, "explosion": 8, "potionDrunk": 210, "herbEaten": 211, "arrowHit": 28,
       "splash": 220, "maleYell": 2011, "femaleYell": 2010,
       "button": 75, "pageUp": 204, "pageDown": 205, "plus": 23, "minus": 20, "skill": 24, "selectCharacter": 66,

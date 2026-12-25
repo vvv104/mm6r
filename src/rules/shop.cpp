@@ -167,7 +167,7 @@ bool takenByAll(ShopAll all, const ShopKind& kind, const data::Item& known, cons
         return identified && !broken && !artifact;
     }
     case ShopAll::Identify:
-        return !identified;
+        return !identified && !broken; // repaired first (W24)
     case ShopAll::Repair:
         return broken;
     }

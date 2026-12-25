@@ -7,6 +7,7 @@
 #include "mm6r/assets/outdoor_mesh.h"
 #include "mm6r/core/log.h"
 #include "mm6r/core/random.h"
+#include "mm6r/data/lod_image.h"
 #include "mm6r/game/aim.h"
 #include "mm6r/render/portal_visibility.h"
 #include "mm6r/render/renderer.h"
@@ -76,6 +77,10 @@ constexpr int kFirstDoorLoop = 1000;
 constexpr int kKeeperSpeaks = -10;
 constexpr int kSettingsSpeaks = -9; // the voices' slider
 constexpr int kFirstCharacterSpeaks = -11;
+// The tints of an item not identified and of one broken, as the bag's
+// (ShopView); broken outweighs (the user's rule).
+constexpr u32 kUnidentifiedTint = 0x00FF00FFU;
+constexpr u32 kBrokenItemTint = 0xFF0000FFU;
 constexpr int kFirstDecorationLoop = 100000;
 constexpr float kCreationMessageWidth = 300.0f;
 constexpr float kCreationInfoTop = 40.0f;
@@ -1630,7 +1635,9 @@ void InGame::appraiseAll(bool repair) {
             continue;
         }
         if (!repair) {
-            if ((item.flags & rules::kIdentified) != 0) {
+            // Known already, or broken: none identifies a broken one (the
+            // user's rule, W24).
+            if ((item.flags & (rules::kIdentified | rules::kBroken)) != 0) {
                 continue;
             }
             // Of no difficulty an item is known at once (the exe's).
@@ -1649,7 +1656,7 @@ void InGame::appraiseAll(bool repair) {
             }
         } else if ((item.flags & rules::kBroken) != 0) {
             if (rules::repairs(m_appraisal, kind->difficulty, kind->equipStat, best, hired)) {
-                item.flags = rules::kIdentified; // repaired: known and whole (the exe's)
+                item.flags &= ~rules::kBroken; // repaired, not identified (W24)
                 m_world.logAction(game::Action::Repair,
                                   {{"character", static_cast<std::int64_t>(m_character)},
                                    {"item", std::int64_t{item.number}},
@@ -2479,6 +2486,20 @@ void InGame::giveHeld(std::size_t character) {
     }
     m_message = std::string(m_maps->text().at(kPackFullText));
     m_messageSeconds = kMessageSeconds;
+    // The bag full: that one's bag is shown, where the item may take the
+    // place of another (the user's wish; the exe sounds its error, 0x486fde,
+    // and goes on as a click on the face).
+    playSound(rules::namedSound(m_soundRules, "error"));
+    if (character >= m_world.roster().characters.size() || !m_characterWindow) {
+        return;
+    }
+    m_world.select(character);
+    m_character = character;
+    if (m_characterOpen) {
+        (void)m_characterWindow->command("page.inventory");
+    } else {
+        openCharacterWindow("inventory");
+    }
 }
 
 bool InGame::takeIntoBag(std::size_t cell) {
@@ -2625,11 +2646,18 @@ void InGame::drawHeld(IVec2 viewport) {
     if (!m_heldTexture.valid()) {
         return;
     }
-    // Its top left at the pointer, as on the character window.
+    // Its top left at the pointer, as on the character window; green while
+    // it is not identified (the exe's), red while it is broken.
     const float scale = static_cast<float>(viewport.y) / kFrameHeight;
     const std::array<render::Canvas::Quad, 1> quad{
         {{.position = m_pointer, .size = Vec2(m_heldTexture.size()) * scale}}};
-    m_canvas->draw(m_heldTexture, quad);
+    u32 tint = 0xFFFFFFFFU;
+    if ((held->flags & rules::kBroken) != 0) {
+        tint = kBrokenItemTint;
+    } else if ((held->flags & rules::kIdentified) == 0) {
+        tint = kUnidentifiedTint;
+    }
+    m_canvas->draw(m_heldTexture, quad, tint);
 }
 
 bool InGame::clickInventory(rules::Character& character) {
@@ -2640,7 +2668,13 @@ bool InGame::clickInventory(rules::Character& character) {
     }
     if (const auto cell = m_characterWindow->bagCellAt(m_pointer)) {
         if (held) {
-            if (rules::putInBag(character, *held, shapeOf(*held), *cell)) {
+            // On an item: the one held takes its place, it comes to the hand
+            // (the exe's).
+            if (character.inventory.at(*cell) != 0) {
+                if (auto taken = rules::swapInBag(character, *held, shapeOf(*held), *cell, shapeOf)) {
+                    held = std::move(taken);
+                }
+            } else if (rules::putInBag(character, *held, shapeOf(*held), *cell)) {
                 held.reset();
             }
         } else {
@@ -2707,26 +2741,41 @@ bool InGame::clickInventory(rules::Character& character) {
     return true;
 }
 
+const core::Image* InGame::dollMask(const std::string& picture) const {
+    if (const auto kept = m_dollMasks.find(picture); kept != m_dollMasks.end()) {
+        return kept->second.empty() ? nullptr : &kept->second;
+    }
+    const auto image = m_catalog->image(assets::AssetCatalog::Kind::Icon, picture);
+    auto& mask = m_dollMasks[picture];
+    if (image) {
+        mask = data::toImage(image.value());
+    }
+    return mask.empty() ? nullptr : &mask;
+}
+
 std::optional<std::size_t> InGame::wornAt(const rules::Character& character, Vec2 units) const {
     if (!m_paperDoll) {
         return std::nullopt;
     }
-    // The picture of a worn item on top under the pointer.
+    // The worn item whose picture is drawn on top at the pointer, by its
+    // pixels: the exe keeps the item of each pixel of the doll drawn and
+    // reads it under the pointer (0x410a7e). A picture over
+    // another (the body, an arm) hides what is under it there.
     const auto layers = ui::dollLayers(*m_paperDoll, character, m_maps->items(), m_ringView);
     for (const auto& layer : std::views::reverse(layers)) {
-        if (!layer.slot) {
+        const auto* mask = dollMask(layer.picture);
+        if (mask == nullptr) {
             continue;
         }
-        const auto image = m_catalog->image(assets::AssetCatalog::Kind::Icon, layer.picture);
-        if (!image) {
+        const Vec2 local = units - Vec2(layer.at);
+        if (local.x < 0.0f || local.y < 0.0f || local.x >= static_cast<float>(mask->width()) ||
+            local.y >= static_cast<float>(mask->height())) {
             continue;
         }
-        const Vec2 corner(layer.at);
-        const Vec2 end =
-            corner + Vec2(static_cast<float>(image.value().width), static_cast<float>(image.value().height));
-        if (units.x >= corner.x && units.y >= corner.y && units.x < end.x && units.y < end.y) {
-            return static_cast<std::size_t>(*layer.slot);
+        if (mask->at(static_cast<u32>(local.x), static_cast<u32>(local.y)).a == 0) {
+            continue;
         }
+        return layer.slot ? std::optional(static_cast<std::size_t>(*layer.slot)) : std::nullopt;
     }
     return std::nullopt;
 }
@@ -2792,11 +2841,10 @@ InGame::Inspected InGame::inspectedItem() {
     // An item on the ground in the view of the world, however far (the exe's).
     if (!m_characterOpen && !m_bookOpen && m_rest == Rest::Closed && !m_quickReferenceOpen && !m_menu &&
         !m_settingsOpen && m_world.house() == nullptr) {
+        // Identified, as in a chest, by one who can (the user's wish).
         const auto world = m_world.pointed(m_camera.position, pointed(), m_movement.reach);
-        const auto ground = m_world.groundItems();
-        if (world.item && *world.item < ground.size()) {
-            m_inspectedGoods = ground[*world.item].item;
-            return {.item = &*m_inspectedGoods, .appraised = false, .mustAct = false};
+        if (auto* item = world.item ? m_world.groundItemAt(*world.item) : nullptr) {
+            return {.item = item, .appraised = true, .mustAct = true};
         }
     }
     return {};
@@ -2892,6 +2940,7 @@ void InGame::stepInspect(float seconds) {
     m_inspectedSpell.reset();
     m_inspectedNote.clear();
     if (!m_inspecting) {
+        m_repairedNow = nullptr;
         return;
     }
     // A spell known in the spellbook: its card (read from the exe).
@@ -3024,8 +3073,9 @@ void InGame::stepInspect(float seconds) {
                                             {characters[selected].name, text.at(kIdentifyItemsText)});
         return;
     }
-    // Of no difficulty an item is known at once (the exe's).
-    if (kind->difficulty == 0) {
+    // Of no difficulty an item is known at once (the exe's), but broken
+    // (W24).
+    if (kind->difficulty == 0 && (item.flags & rules::kBroken) == 0) {
         item.flags |= rules::kIdentified;
     }
     if (inspected.appraised && selected < characters.size()) {
@@ -3046,7 +3096,25 @@ void InGame::stepInspect(float seconds) {
                 react(selected, rules::reactionNamed(m_portraits, reaction));
             }
         };
-        if ((flags & rules::kIdentified) == 0) {
+        // A broken one is repaired first, only whole then identified, at the
+        // next look: two skills, maybe of two characters (the user's rule,
+        // W24; the exe tries the identification first and a repair makes
+        // the item known, 0x41c59b..0x41c764).
+        if ((flags & rules::kBroken) != 0) {
+            if (rules::repairs(m_appraisal, kind->difficulty, kind->equipStat, skill("repair"), hired)) {
+                item.flags &= ~rules::kBroken;
+                m_repairedNow = &item;
+                m_world.logAction(game::Action::Repair, {{"character", static_cast<std::int64_t>(selected)},
+                                                         {"item", std::int64_t{item.number}},
+                                                         {"source", std::string("skill")}});
+                say("repaired");
+            } else {
+                m_message = std::string(text.at(kRepairFailedText));
+                m_messageSeconds = kFailedSeconds;
+                say("repairFailed");
+            }
+        }
+        if ((flags & (rules::kIdentified | rules::kBroken)) == 0 && &item != m_repairedNow) {
             if (rules::identifies(m_appraisal, kind->difficulty, skill("identify"), hired)) {
                 item.flags |= rules::kIdentified;
                 m_world.logAction(game::Action::Identify, {{"character", static_cast<std::int64_t>(selected)},
@@ -3057,19 +3125,6 @@ void InGame::stepInspect(float seconds) {
                 m_message = std::string(text.at(kIdentifyFailedText));
                 m_messageSeconds = kFailedSeconds;
                 say("identifyFailed");
-            }
-        }
-        if ((flags & rules::kBroken) != 0) {
-            if (rules::repairs(m_appraisal, kind->difficulty, kind->equipStat, skill("repair"), hired)) {
-                item.flags = rules::kIdentified; // repaired: known and whole (the exe's)
-                m_world.logAction(game::Action::Repair, {{"character", static_cast<std::int64_t>(selected)},
-                                                         {"item", std::int64_t{item.number}},
-                                                         {"source", std::string("skill")}});
-                say("repaired");
-            } else {
-                m_message = std::string(text.at(kRepairFailedText));
-                m_messageSeconds = kFailedSeconds;
-                say("repairFailed");
             }
         }
     }
@@ -3411,12 +3466,16 @@ void InGame::pressMenu(MenuButton button) {
         m_message =
             std::string(m_maps->text().at(button == MenuButton::NewGame ? kAskNewGameText : kAskQuitText));
         m_messageSeconds = kMessageSeconds;
+        // Asked with a sound (the exe's, 0x42b3ba and 0x42dcfa).
+        playSound(rules::namedSound(m_soundRules, "menuAsk"));
         break;
     case MenuOutcome::NewGame:
         m_newGameAsked = true;
         break;
     case MenuOutcome::Quit:
         // Back to the title (the user's rule); without one, out of the game.
+        // With its sound (the exe's, 0x42dd42).
+        playSound(rules::namedSound(m_soundRules, "menuQuit"));
         (m_titleLayout ? m_toTitleAsked : m_quitAsked) = true;
         break;
     case MenuOutcome::NotYet:
@@ -8698,10 +8757,16 @@ void InGame::drawChest(IVec2 viewport) {
     }
     const auto kinds = m_maps->chests().entries();
     const auto picture = chest->kind < kinds.size() ? kinds[chest->kind].picture : 1;
+    // While a right click is held (identifying), every one not identified
+    // green, so that what is identified already is seen (as the exe's bag;
+    // the user's choice).
     std::vector<ShopView::BagItem> items;
     for (const auto& entry : chest->items) {
         const auto* known = m_maps->items().find(entry.item.number);
-        items.push_back({.icon = known != nullptr ? known->picture : std::string(), .cell = entry.cell});
+        items.push_back({.icon = known != nullptr ? known->picture : std::string(),
+                         .cell = entry.cell,
+                         .unidentified = m_inspecting && (entry.item.flags & rules::kIdentified) == 0,
+                         .broken = m_inspecting && (entry.item.flags & rules::kBroken) != 0});
     }
     const auto [corner, area] = boxArea(viewport);
     m_shopView->drawGrid(*m_canvas, corner, area, std::format("chest{:02}", picture), chest->columns,
@@ -8906,6 +8971,9 @@ void InGame::shopClick() {
             break;
         case game::World::Identified::Known:
             reactSelected(rules::reactionNamed(m_portraits, "nothingToDo"));
+            break;
+        case game::World::Identified::Broken:
+            playSound(rules::namedSound(m_soundRules, "error"));
             break;
         case game::World::Identified::NoItem:
             break;
@@ -9409,6 +9477,11 @@ bool InGame::handleEvent(const platform::Event& event) {
     // either button go ends it (the exe's). It casts nothing.
     if (event.type == Type::MouseDown && event.button == platform::MouseButton::Right) {
         m_inspecting = true;
+        // Out in the world each press lets the one selected say how the
+        // identification of an item on the ground went (the user's wish).
+        if (m_world.openedChest() == nullptr && m_world.house() == nullptr) {
+            m_appraiseVoice = true;
+        }
         m_controls.release(event);
         return true;
     }
@@ -9526,7 +9599,8 @@ bool InGame::handleEvent(const platform::Event& event) {
             } else if (cell && (event.modifiers & platform::kModShift) != 0) {
                 (void)takeIntoBag(*cell); // straight into the selected character's bag
             } else if (cell) {
-                // Gold is the party's at once, anything else comes to the hand.
+                // Gold is the party's at once, anything else comes to the hand
+                // (read from the exe, 0x41f14e).
                 if (auto taken = m_world.takeFromChest(*cell)) {
                     const auto* kind = m_maps->items().find(taken->number);
                     if (kind != nullptr && kind->equipStat == "Gold") {
@@ -9986,7 +10060,14 @@ core::Result<void> InGame::update(float seconds) {
     }
     // In a house the party stands where it entered: no acting, no walking.
     const bool inside = m_world.house() != nullptr;
-    const bool sheltered = inside || m_world.openedChest() != nullptr;
+    const bool chest = m_world.openedChest() != nullptr;
+    const bool sheltered = inside || chest;
+    // A chest opened lets the one selected say how an identification or a
+    // repair went, once (read from the exe: the world's act sets it,
+    // 0x42efcb, as a window opened does, 0x42b6c8).
+    if (!std::exchange(m_chestWasOpen, chest) && chest) {
+        m_appraiseVoice = true;
+    }
     if (std::exchange(m_wasInside, sheltered) && !sheltered) {
         leftHouse();
     }

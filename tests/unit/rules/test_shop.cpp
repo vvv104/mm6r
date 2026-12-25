@@ -149,6 +149,10 @@ TEST_CASE(
     CHECK_FALSE(takenByAll(ShopAll::Sell, *weapons, *items.find(2), artifact, artifacts));
     CHECK(takenByAll(ShopAll::Identify, *weapons, blade, unknown, artifacts));
     CHECK_FALSE(takenByAll(ShopAll::Identify, *weapons, blade, known, artifacts));
+    // Broken, it is repaired first (W24).
+    const mm6r::rules::CharacterItem brokenUnknown{.number = 1, .flags = mm6r::rules::kBroken};
+    CHECK_FALSE(takenByAll(ShopAll::Identify, *weapons, blade, brokenUnknown, artifacts));
+    CHECK(takenByAll(ShopAll::Repair, *weapons, blade, brokenUnknown, artifacts));
     CHECK(takenByAll(ShopAll::Repair, *weapons, blade, broken, artifacts));
     CHECK_FALSE(takenByAll(ShopAll::Repair, *weapons, blade, known, artifacts));
     // Not what the shop deals in.

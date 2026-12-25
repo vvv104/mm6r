@@ -3115,6 +3115,10 @@ TEST_CASE("World: a shop's goods are made once; buying and selling move the item
 
     // Identifying: the item the shop gave is known; one not known is told for gold.
     CHECK(world.identify(0, 10) == World::Identified::Known);
+    // Broken, it is not identified, nor paid for: repaired first (W24).
+    world.roster().characters[0].items[0].flags = mm6r::rules::kBroken;
+    CHECK(world.identify(14, 10) == World::Identified::Broken);
+    CHECK(world.roster().gold == 25);
     world.roster().characters[0].items[0].flags = 0;
     CHECK(world.identify(14, 30) == World::Identified::NoGold); // a cell the item covers
     CHECK(world.identify(14, 10) == World::Identified::Done);

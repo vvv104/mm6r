@@ -33,6 +33,19 @@ settings window with the original's keys, fixes from playing on. Windows only.
   recovering no longer chooses them, as in the original.
 - The outline leaves a monster or a person another has come to stand
   before, and does not go to one covered.
+- The paper doll takes off and shows the item drawn on top under the
+  pointer, by its pixels, as the original; an item in the hand clicked on
+  another in the bag takes its place, that one coming to the hand; with
+  the bag full, a click on a face opens that character's bag.
+- The game menu's New Game and Quit sound as the original's: the question
+  with its sound, Quit done with its own.
+- A right click on an item on the ground identifies it, as in a chest;
+  there and in a chest the selected character says how an identification
+  or a repair went; a broken item is repaired first, then identified, two
+  skills that may be two characters', a shop's too, and it shows red.
+- An item not identified is green in the hand, as in the original, and
+  in a chest while a right click is held there, so that what is identified
+  already is seen.
 - The Classic keys, as the original has them: the arrows walk and turn,
   Ctrl held steps aside, Shift held runs, X jumps, A attacks, S casts the
   quick spell, C opens the spellbook, Q, N, M and T the books, and the rest.

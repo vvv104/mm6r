@@ -201,6 +201,29 @@ std::optional<CharacterItem> takeFromBag(Character& character, std::size_t cell)
     return std::exchange(character.items[static_cast<std::size_t>(index) - 1], CharacterItem{});
 }
 
+std::optional<CharacterItem> swapInBag(Character& character, const CharacterItem& held, ItemShape heldShape,
+                                       std::size_t cell,
+                                       const std::function<ItemShape(const CharacterItem&)>& shapeOf) {
+    if (cell >= character.inventory.size() || character.inventory[cell] == 0) {
+        return std::nullopt;
+    }
+    const auto value = character.inventory[cell];
+    const auto start = value > 0 ? cell : static_cast<std::size_t>(-value - 1);
+    auto taken = takeFromBag(character, start);
+    if (!taken) {
+        return std::nullopt;
+    }
+    if (putInBag(character, held, heldShape, start)) {
+        return taken;
+    }
+    if (const auto room = findRoom(character, heldShape);
+        room && putInBag(character, held, heldShape, *room)) {
+        return taken;
+    }
+    (void)putInBag(character, *taken, shapeOf(*taken), start);
+    return std::nullopt;
+}
+
 std::optional<EquipmentSlot> slotFor(const data::Item& item, const Character& character) {
     constexpr std::array<std::pair<std::string_view, EquipmentSlot>, 13> kSlots = {{
         {"Weapon", EquipmentSlot::MainHand},
