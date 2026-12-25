@@ -535,6 +535,11 @@ public:
         std::array<std::byte, 100> raw{}; // data::DlvObject::raw
     };
     [[nodiscard]] std::span<const GroundItem> groundItems() const noexcept { return m_ground; }
+    // The item lying at `index` of groundItems, where it lies (to be looked
+    // at and identified there); null if none.
+    [[nodiscard]] rules::CharacterItem* groundItemAt(std::size_t index) noexcept {
+        return index < m_ground.size() ? &m_ground[index].item : nullptr;
+    }
     // Changes each time an item found goes into the party's bags (not into
     // the hand), which the exe sounds as gold.
     [[nodiscard]] std::uint32_t stowedChanges() const noexcept { return m_stowedChanges; }
@@ -1345,7 +1350,7 @@ public:
     bool sell(std::size_t cell, std::int64_t price);
     // Identifies the item at `cell` of the selected character's bag for
     // `price` gold.
-    enum class Identified : std::uint8_t { Done, NoGold, NoItem, Known };
+    enum class Identified : std::uint8_t { Done, NoGold, NoItem, Known, Broken };
     Identified identify(std::size_t cell, std::int64_t price);
     // Repairs the broken item at `cell` of the selected character's bag for
     // `price` gold.

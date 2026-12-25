@@ -25,6 +25,7 @@
 #include "mm6r/assets/asset_catalog.h"
 #include "mm6r/audio/mixer.h"
 #include "mm6r/audio/sound_bank.h"
+#include "mm6r/core/image.h"
 #include "mm6r/core/result.h"
 #include "mm6r/core/types.h"
 #include "mm6r/data/map_stats.h"
@@ -79,6 +80,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -694,6 +696,9 @@ private:
     // A message scroll read: its name and text, shown until Escape (the exe's).
     std::optional<std::pair<std::string, std::string>> m_scroll;
     bool m_inspecting = false;
+    // The item repaired by this press of the right button: identified only
+    // at the next (W24).
+    const rules::CharacterItem* m_repairedNow = nullptr;
     std::optional<ui::ItemCard> m_inspectedCard;
     std::optional<ui::CharacterCard> m_inspectedCharacter; // a portrait's
     std::optional<ui::LabelInfo> m_inspectedLabel;         // a label's of the character window
@@ -922,6 +927,7 @@ private:
     std::string m_characterPage = "stats"; // the page it was left at, out of shops                       // C
                                            // opens it, Escape closes it
     std::size_t m_character = 0;           // the character it shows
+    bool m_chestWasOpen = false;           // a chest open at the last update
     bool m_wasInside = false;              // in a house at the last update
     std::vector<bool> m_acted;             // who acted this round (rules::nextToAct)
 
@@ -1228,6 +1234,10 @@ private:
     // The slot of what `character` wears under `units` of the paper doll, the
     // last drawn first.
     [[nodiscard]] std::optional<std::size_t> wornAt(const rules::Character& character, Vec2 units) const;
+    // The picture `picture` of icons.lod as the doll draws it (its clear
+    // pixels clear), kept; nullptr if there is none.
+    [[nodiscard]] const core::Image* dollMask(const std::string& picture) const;
+    mutable std::unordered_map<std::string, core::Image> m_dollMasks;
     // The item under the pointer to be looked at, where it is (null: none);
     // whether the selected character identifies or repairs it (not a shop's
     // goods), and must be able to act to look at it (in a bag, on the doll,

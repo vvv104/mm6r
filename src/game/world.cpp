@@ -4878,6 +4878,9 @@ World::Identified World::identify(std::size_t cell, std::int64_t price) {
     if ((item->flags & rules::kIdentified) != 0) {
         return Identified::Known;
     }
+    if ((item->flags & rules::kBroken) != 0) {
+        return Identified::Broken; // repaired first (the user's rule, W24)
+    }
     if (m_party.gold < price) {
         sayKeeper("noGold");
         return Identified::NoGold;

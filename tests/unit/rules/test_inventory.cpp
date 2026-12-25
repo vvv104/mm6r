@@ -81,6 +81,41 @@ TEST_CASE("the bag takes items where they fit and gives them back") {
     CHECK(c.inventory[0] == 1);
 }
 
+TEST_CASE("swapInBag lays the item held where the one clicked lay, else where it fits, read from the exe") {
+    const ItemShape small{.columns = 1, .rows = 1};
+    const ItemShape tall{.columns = 1, .rows = 3};
+    const auto shapeOf = [&](const mm6r::rules::CharacterItem& item) {
+        return item.number == 7 ? tall : small;
+    };
+    auto c = emptyCharacter();
+    REQUIRE(putInBag(c, {.number = 7}, tall, 1).has_value());
+    REQUIRE(putInBag(c, {.number = 8}, small, (14 * 8) + 2).has_value()); // the lowest row
+    // A click on its lowest cell: the held one goes to its top, it to the hand.
+    const auto first = mm6r::rules::swapInBag(c, {.number = 9}, small, 14 * 2 + 1, shapeOf);
+    REQUIRE(first.has_value());
+    CHECK(first.value_or(mm6r::rules::CharacterItem{}).number == 7);
+    REQUIRE(c.inventory[1] > 0);
+    CHECK(c.items[static_cast<std::size_t>(c.inventory[1]) - 1].number == 9);
+    CHECK(c.inventory[14 + 1] == 0);
+    // Too tall for the place of the small one: laid where it fits.
+    const auto second = mm6r::rules::swapInBag(c, {.number = 7}, tall, (14 * 8) + 2, shapeOf);
+    REQUIRE(second.has_value());
+    CHECK(second.value_or(mm6r::rules::CharacterItem{}).number == 8);
+    CHECK(c.inventory[(14 * 8) + 2] == 0);
+    REQUIRE(c.inventory[0] > 0);
+    CHECK(c.items[static_cast<std::size_t>(c.inventory[0]) - 1].number == 7);
+    // No room anywhere: all as it was.
+    auto full = emptyCharacter();
+    for (std::size_t cell = 0; cell < full.inventory.size(); ++cell) {
+        REQUIRE(putInBag(full, {.number = 8}, small, cell).has_value());
+    }
+    CHECK_FALSE(mm6r::rules::swapInBag(full, {.number = 7}, tall, 0, shapeOf).has_value());
+    CHECK(full.items[static_cast<std::size_t>(full.inventory[0]) - 1].number == 8);
+    // An empty cell: nothing to swap.
+    auto empty = emptyCharacter();
+    CHECK_FALSE(mm6r::rules::swapInBag(empty, {.number = 7}, tall, 0, shapeOf).has_value());
+}
+
 TEST_CASE("giveBag moves a bag into another's, as much as fits") {
     const auto one = [](const mm6r::rules::CharacterItem&) { return ItemShape{}; };
     auto from = emptyCharacter();

@@ -62,6 +62,15 @@ std::size_t giveBag(Character& from, Character& to,
 // cell is empty.
 std::optional<CharacterItem> takeFromBag(Character& character, std::size_t cell);
 
+// `held` laid in the place of the item that covers `cell` (read from the
+// exe, 0x4204d8): that one is taken out, `held` goes where its top left
+// corner was, else to the first free place (findRoom); if neither, all
+// stays as it was. The item taken, to the hand; nullopt if the cell is
+// empty or `held` has no room.
+std::optional<CharacterItem> swapInBag(Character& character, const CharacterItem& held, ItemShape heldShape,
+                                       std::size_t cell,
+                                       const std::function<ItemShape(const CharacterItem&)>& shapeOf);
+
 // Where an item of the kind `item` (ITEMS.TXT) is worn: its equip stat;
 // nullopt for what is not worn (scrolls, potions...). Rings go to the first
 // free ring slot of `character`, or Ring1.
