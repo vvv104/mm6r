@@ -2651,10 +2651,11 @@ void InGame::drawHeld(IVec2 viewport) {
     const float scale = static_cast<float>(viewport.y) / kFrameHeight;
     const std::array<render::Canvas::Quad, 1> quad{
         {{.position = m_pointer, .size = Vec2(m_heldTexture.size()) * scale}}};
+    const auto flags = held.value_or(rules::CharacterItem{}).flags;
     u32 tint = 0xFFFFFFFFU;
-    if ((held->flags & rules::kBroken) != 0) {
+    if ((flags & rules::kBroken) != 0) {
         tint = kBrokenItemTint;
-    } else if ((held->flags & rules::kIdentified) == 0) {
+    } else if ((flags & rules::kIdentified) == 0) {
         tint = kUnidentifiedTint;
     }
     m_canvas->draw(m_heldTexture, quad, tint);
@@ -2672,7 +2673,7 @@ bool InGame::clickInventory(rules::Character& character) {
             // (the exe's).
             if (character.inventory.at(*cell) != 0) {
                 if (auto taken = rules::swapInBag(character, *held, shapeOf(*held), *cell, shapeOf)) {
-                    held = std::move(taken);
+                    held = taken;
                 }
             } else if (rules::putInBag(character, *held, shapeOf(*held), *cell)) {
                 held.reset();
@@ -9566,7 +9567,8 @@ bool InGame::handleEvent(const platform::Event& event) {
         const auto count = characters.size();
         const bool back = m_characterStep.by < 0;
         const bool none = m_world.noneSelected();
-        const auto from = none ? (back ? 0 : count - 1) : m_world.selected();
+        const std::size_t before = back ? 0 : count - 1;
+        const auto from = none ? before : m_world.selected();
         const auto next = m_world.house() != nullptr || m_world.openedChest() != nullptr
                               ? std::optional((from + (back ? count - 1 : 1)) % count)
                               : rules::nextReady(characters, m_characterRules, from, m_characterStep.by);
