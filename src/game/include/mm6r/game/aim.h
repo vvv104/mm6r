@@ -12,12 +12,27 @@ namespace mm6r::game {
 // little help in aiming, not the pointer's whole view.
 
 // A monster seen near the cross: how far its picture is from it (radians,
-// 0 when the cross is on it) and the part of its hit points it has left.
+// 0 when the cross is on it), the part of its hit points it has left, and
+// whether one nearer stands before its middle (aimCovered).
 struct AimSight {
     std::size_t index = 0;
     float gap = 0.0f;
     float health = 1.0f;
+    bool covered = false;
 };
+
+// A picture of a monster as World's view sees it: its middle, half its width
+// and half its height.
+struct AimPicture {
+    Vec3 centre{0.0f};
+    float halfWidth = 0.0f;
+    float halfHeight = 0.0f;
+};
+
+// Whether `picture`, seen from `eye`, has one of `others` nearer to the eye
+// in front of its middle: the line to the middle goes through it (the
+// user's rule: the aim does not stay on one another has come before).
+[[nodiscard]] bool aimCovered(Vec3 eye, const AimPicture& picture, std::span<const AimPicture> others);
 
 // The eye's ray and its sides, unit vectors at right angles.
 struct AimRay {
@@ -38,7 +53,8 @@ struct AimRay {
 // than the nearest, of equals the nearest; but `held`, the one aimed at
 // last, while it is seen no farther than `hold` and no more than `margin`
 // farther than the nearest in the cone, so that the aim does not leap to and fro
-// between two the cross is about as near to; none without one.
+// between two the cross is about as near to; none without one. One covered
+// is neither held nor taken.
 [[nodiscard]] std::optional<std::size_t> chooseAim(std::span<const AimSight> seen,
                                                    std::optional<std::size_t> held, float cone, float hold,
                                                    float margin);

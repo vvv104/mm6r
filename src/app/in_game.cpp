@@ -9269,6 +9269,17 @@ void InGame::aimAhead() {
                                               picture->second.halfHeight),
                           .health = health});
     }
+    // One another seen stands before is not aimed at (the user's rule).
+    std::vector<game::AimPicture> pictures;
+    for (const auto& sight : sights) {
+        const auto& seen = monsters.at(sight.index);
+        pictures.push_back({.centre = seen.centre, .halfWidth = seen.radius, .halfHeight = seen.halfHeight});
+    }
+    for (std::size_t i = 0; i < sights.size(); ++i) {
+        std::vector<game::AimPicture> others = pictures;
+        others.erase(others.begin() + static_cast<std::ptrdiff_t>(i));
+        sights[i].covered = game::aimCovered(ray.eye, pictures[i], others);
+    }
     m_aimed = game::chooseAim(sights, m_aimed, m_combat.aimCone, m_combat.aimHold, m_combat.aimMargin);
     // Outlined by its reach: red within a blow, yellow within a shot, white
     // a peaceful one (the user's design); a thin line, a pixel of the screen.
