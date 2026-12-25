@@ -74,6 +74,9 @@ TEST_CASE("loadRuleset reads every part of rules/mm6.json") {
     CHECK(rules.value().journeys.list.size() == 36);
     CHECK(rules.value().characters.classes.size() == 6);
     CHECK(rules.value().newGame.map == "oute3.odm");
+    // A volume set is heard (read from the exe, 0x42b686 and 0x42e90c).
+    CHECK(mm6r::rules::namedSound(rules.value().sounds, "soundVolume") == 218);
+    CHECK(mm6r::rules::namedSound(rules.value().sounds, "voiceVolume") == 5044);
     // The hash follows the rules.
     CHECK(rules.value().hash == loadRuleset(MM6R_RULES_DIR, "mm6").value().hash);
 }

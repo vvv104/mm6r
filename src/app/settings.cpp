@@ -22,6 +22,7 @@ constexpr std::string_view kVoiceVolume = "VoiceVolume";
 constexpr std::string_view kMouseSpeed = "MouseSpeed";
 constexpr std::string_view kInvertMouse = "InvertMouse";
 constexpr std::string_view kAlwaysRun = "AlwaysRun";
+constexpr std::string_view kJumpFlies = "JumpFlies";
 constexpr std::string_view kWalkSound = "WalkSound";
 constexpr std::string_view kShowDamage = "ShowDamage";
 constexpr std::string_view kHeight = "WindowHeight";
@@ -103,7 +104,8 @@ core::Result<Settings> readSettings(const IniFile& file, const IniFile& defaults
         for (const auto& [name, target] :
              {std::pair{kFullscreen, &out.display.fullscreen}, std::pair{kMaximized, &out.display.maximized},
               std::pair{kInvertMouse, &out.invertMouse}, std::pair{kAlwaysRun, &out.alwaysRun},
-              std::pair{kWalkSound, &out.walkSound}, std::pair{kShowDamage, &out.showDamage}}) {
+              std::pair{kJumpFlies, &out.jumpFlies}, std::pair{kWalkSound, &out.walkSound},
+              std::pair{kShowDamage, &out.showDamage}}) {
             if (lower == lowered(name)) {
                 flag = target;
             }
@@ -167,7 +169,8 @@ void putSettings(IniFile& file, const Settings& settings) {
     file.set(kSettingsSection, kMouseSpeed, std::to_string(settings.mouseSpeed));
     for (const auto& [key, on] :
          {std::pair{kInvertMouse, settings.invertMouse}, std::pair{kAlwaysRun, settings.alwaysRun},
-          std::pair{kWalkSound, settings.walkSound}, std::pair{kShowDamage, settings.showDamage}}) {
+          std::pair{kJumpFlies, settings.jumpFlies}, std::pair{kWalkSound, settings.walkSound},
+          std::pair{kShowDamage, settings.showDamage}}) {
         file.set(kSettingsSection, key, on ? "1" : "0");
     }
     for (const auto& command : commands()) {
@@ -178,6 +181,8 @@ void putSettings(IniFile& file, const Settings& settings) {
         key.front() = static_cast<char>(std::toupper(static_cast<unsigned char>(key.front())));
         file.set(kSettingsSection, key, bindingText(settings.keys.*(command.binding)));
     }
+    // An earlier beta's Action, the left button's now.
+    file.erase(kSettingsSection, "Action");
 }
 
 } // namespace mm6r::app

@@ -144,6 +144,27 @@ void IniFile::set(std::string_view section, std::string_view key, std::string_vi
     m_lines.insert(m_lines.begin() + static_cast<std::ptrdiff_t>(at), line);
 }
 
+void IniFile::erase(std::string_view section, std::string_view key) {
+    const auto place = find(section);
+    if (!place) {
+        return;
+    }
+    const auto at = lineOf(*place, key);
+    if (!at) {
+        return;
+    }
+    std::size_t end = *at + 1;
+    while (end < place->end && trimmed(m_lines[end]).starts_with(';')) {
+        ++end;
+    }
+    // A blank line after it too, when one is before it.
+    if (end < place->end && trimmed(m_lines[end]).empty() && *at > 0 && trimmed(m_lines[*at - 1]).empty()) {
+        ++end;
+    }
+    m_lines.erase(m_lines.begin() + static_cast<std::ptrdiff_t>(*at),
+                  m_lines.begin() + static_cast<std::ptrdiff_t>(end));
+}
+
 void IniFile::append(std::string_view text) {
     if (!m_lines.empty() && !trimmed(m_lines.back()).empty()) {
         m_lines.emplace_back();

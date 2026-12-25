@@ -68,10 +68,12 @@ struct ControlKeys {
     Binding strafeHold;
     Binding runHold;
     // Pressed.
-    Binding freeLook = Binding::ofKey(platform::Key::CapsLock);      // free look on and off
-    Binding action = Binding::ofButton(platform::MouseButton::Left); // act on what is pointed at
-    Binding trigger = Binding::ofKey(platform::Key::Space);          // act as Action does, once a press
-    Binding yell = Binding::ofKey(platform::Key::Y); // the selected character yells (the exe's)
+    Binding freeLook = Binding::ofKey(platform::Key::CapsLock); // free look on and off
+    // Act on what is pointed at: the left button, always, no command of the
+    // settings (keepMouseButtons; the user's rule).
+    Binding action = Binding::ofButton(platform::MouseButton::Left);
+    Binding trigger = Binding::ofKey(platform::Key::Space); // act as Action does, once a press
+    Binding yell = Binding::ofKey(platform::Key::Y);        // the selected character yells (the exe's)
     // The view up, down and level (the exe's), each press and each repeat of a key held.
     Binding lookUp = Binding::ofKey(platform::Key::PageDown);
     Binding lookDown = Binding::ofKey(platform::Key::Delete);
@@ -82,7 +84,11 @@ struct ControlKeys {
     // Cast the quick spell, aimed as the attack (the exe's S, the quick spell key,
     // which walks here; the right button shows what is under it).
     Binding castCombat = Binding::ofKey(platform::Key::C);
-    Binding castNonCombat;                                      // cast a spell not of combat
+    Binding castNonCombat; // cast a spell not of combat
+    // Held: a click on a monster casts the quick spell at it instead (the
+    // exe's Ctrl with the click, 0x420b2d, the classic keys'; the right Ctrl
+    // here, the left one walking).
+    Binding castAtClick = Binding::ofKey(platform::Key::RightCtrl);
     Binding turnBased = Binding::ofKey(platform::Key::Enter);   // the turn-based mode on and off (the exe's)
     Binding passTurn = Binding::ofKey(platform::Key::X);        // let the turn go (the exe's B)
     Binding nextCharacter = Binding::ofKey(platform::Key::Tab); // select the next who can act
@@ -133,7 +139,9 @@ struct Command {
 [[nodiscard]] std::span<const Command> commands() noexcept;
 
 // Whether the commands `a` and `b` may have a key in common: those of an open
-// chest (takeAll, takeGold) with those of the world, never two of either.
+// chest (takeAll, takeGold) with those of the world, never two of either;
+// and the strafe held with the cast at a click, the one acting with the
+// turning keys, the other with the click (the exe's Ctrl, both).
 [[nodiscard]] bool mayShareKeys(std::string_view a, std::string_view b) noexcept;
 
 // The name of an input as the settings write it: the key's (platform::nameOf),
@@ -143,11 +151,21 @@ struct Command {
 // for none.
 [[nodiscard]] std::string bindingText(const Binding& binding);
 
+// Whether `input` is the left or the right mouse button: never bound by
+// the settings, as Escape and the wheel are not (the user's rule: they
+// click the windows and the world as they do in either set of keys; the
+// right tells what a thing is). The left is Action's alone, always.
+[[nodiscard]] bool fixedButton(const Input& input) noexcept;
+// Takes the left and the right buttons off every command, and Action to the
+// left alone.
+void keepMouseButtons(ControlKeys& keys);
+
 // Puts `input` as the key `slot` (0 the first, 1 the second) of `command`
 // (the settings window's two columns; one with no first key gets it as its
 // first), taking it off any other command that may not share it (one key,
-// one action, the user's rule) and off the command's other slot. Escape is
-// never bound; an unknown command does nothing.
+// one action, the user's rule) and off the command's other slot. Escape
+// and the left and the right buttons are never bound; an unknown command
+// (Action too) does nothing.
 void bind(ControlKeys& keys, std::string_view command, std::size_t slot, const Input& input);
 // Takes the key `slot` off `command`; its second becomes its first.
 void unbind(ControlKeys& keys, std::string_view command, std::size_t slot);
@@ -156,7 +174,8 @@ void unbind(ControlKeys& keys, std::string_view command, std::size_t slot);
 // ControlKeys) to the name of a key (platform::keyNamed) or of a mouse
 // button (MouseLeft, MouseRight, MouseMiddle), a list of them, or null for
 // none; a command left out keeps its binding. Escape is not bound; a name
-// that is no command's is an error.
+// that is no command's is an error, but Action, an earlier beta's, passed
+// over; the left and the right buttons are passed over (keepMouseButtons).
 [[nodiscard]] core::Result<ControlKeys> parseControlKeys(std::string_view json, std::string_view source);
 
 // What the keys and the mouse ask of the party in the game (08-gameplay-
@@ -185,6 +204,17 @@ public:
     // While the party does nothing of itself (in a house): lets go of the
     // keys and buttons let go, but presses nothing and does not look.
     void release(const platform::Event& event);
+
+    // The characters to step by an event: `by` 1 to the right, -1 to the
+    // left, 0 none; `round` whether past the last it goes round to the first.
+    struct CharacterStep {
+        int by = 0;
+        bool round = true;
+    };
+    // By Next character one to the right, round; by the wheel across one
+    // each whole notch it turned, the way it turned, not round (bound to
+    // nothing, as the left and the right buttons; the user's design).
+    [[nodiscard]] CharacterStep characterStep(const platform::Event& event);
 
     // The motion asked for by the keys held now.
     [[nodiscard]] game::MotionInput motion() const;
@@ -223,6 +253,8 @@ public:
     // as the attack's.
     [[nodiscard]] bool takeCastCombat(float seconds);
     [[nodiscard]] bool takeCastNonCombat();
+    // Whether the cast-at-click key is down now.
+    [[nodiscard]] bool castAtClickHeld() const { return held(CastAtClick); }
 
     // The turn (x, left positive) and look (y, up positive) the mouse asked
     // for since the last call, in radians.
@@ -250,6 +282,9 @@ public:
     // the user's design; the exe walks unless Shift is held), the walk key's
     // switch and the run held each the other way.
     void setAlwaysRun(bool always) noexcept { m_alwaysRun = always; }
+    // Whether the jump pressed again in the air with Fly flies up (the
+    // settings' JumpFlies, the user's design; the exe's does nothing there).
+    void setJumpFlies(bool flies) noexcept { m_jumpFlies = flies; }
 
 private:
     // The held commands, in this order.
@@ -266,6 +301,7 @@ private:
         Land,
         StrafeHold,
         RunHold,
+        CastAtClick,
         kHeld
     };
     [[nodiscard]] std::array<const Binding*, kHeld> heldBindings() const;
@@ -288,10 +324,12 @@ private:
     bool m_castNonCombat = false;
     bool m_freeLook = false;
     ControlKeys m_keys;
+    float m_wheelAcross = 0.0f; // of a notch, turned and not stepped yet
     Vec2 m_look{0.0f};
     float m_lookSpeed = 1.0f;
     bool m_inverted = false;
     bool m_alwaysRun = true;
+    bool m_jumpFlies = true;
 };
 
 } // namespace mm6r::app

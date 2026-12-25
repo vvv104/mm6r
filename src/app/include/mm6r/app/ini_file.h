@@ -25,6 +25,8 @@ public:
     // `key` of `section` to `value`: in its line if it is there, else a line
     // after the section's last one, the section added at the end if missing.
     void set(std::string_view section, std::string_view key, std::string_view value);
+    // `key` of `section` taken out, with its comment lines; nothing if it is not there.
+    void erase(std::string_view section, std::string_view key);
     // `text` (a whole section, a template's) added at the end, after a blank line.
     void append(std::string_view text);
     // The file, its lines ended as they were read (CR LF for a new one).

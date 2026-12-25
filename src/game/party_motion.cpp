@@ -22,21 +22,25 @@ float stepParty(PartyBody& body, const MotionInput& input, const rules::Movement
 
     // Flight: Fly gone or the land key ends it; the land key lets the party
     // down unhurt (the exe's). Up from anywhere or down in the air by the
-    // keys, or by the jump pressed again in the air, it flies (the user's
-    // design over the exe's keys).
+    // keys, or by the jump pressed again in the air when asked (jumpFlies,
+    // the user's design over the exe's keys), it flies.
     const bool canFly = input.fly && movement.flyRunFactor > 0.0f;
     if (!canFly || input.land) {
         body.softLanding = body.softLanding || (body.flying && input.land);
         body.flying = false;
     }
     if (body.onGround) {
-        body.jumpFreed = false;
         body.softLanding = false;
-    } else if (!input.jump) {
-        body.jumpFreed = true;
+    }
+    const bool jumped = input.jump && !body.jumpDown;
+    body.jumpDown = input.jump;
+    if (body.onGround || !input.jump) {
+        body.jumpRising = false;
+    } else if (canFly && input.jumpFlies && !input.land && jumped) {
+        body.jumpRising = true;
     }
     float rise = canFly && !input.land ? std::clamp(input.rise, -1.0f, 1.0f) : 0.0f;
-    if (canFly && !input.land && !body.onGround && input.jump && body.jumpFreed) {
+    if (canFly && input.jumpFlies && !input.land && body.jumpRising) {
         rise = 1.0f;
     }
     if (rise > 0.0f || (rise < 0.0f && !body.onGround)) {
@@ -181,7 +185,7 @@ float stepParty(PartyBody& body, const MotionInput& input, const rules::Movement
     }
 
     if (body.onGround) {
-        if (input.jump && !sliding) { // no jump from a steep slope (the exe's)
+        if (jumped && !sliding) { // no jump from a steep slope (the exe's)
             body.onGround = false;
             body.verticalSpeed = movement.jumpSpeed;
         } else if (!floor) {

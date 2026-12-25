@@ -93,6 +93,10 @@ struct MotionInput {
     // Water Walk on the party, its caster with spell points or none needed:
     // the edge of water does not stop it (read from the exe).
     bool waterWalk = false;
+    // The jump pressed again in the air with Fly lifts the party into flight
+    // (the settings' JumpFlies, the user's design); else it does nothing
+    // there, as the exe's (0x4643b0, 0x465aac).
+    bool jumpFlies = false;
 };
 
 // The party as a moving body: where it stands and how it is falling.
@@ -103,9 +107,12 @@ struct PartyBody {
     float highest = 0.0f; // the highest it has been since it left the ground
     // In flight: no gravity, it keeps its height (the exe's flag).
     bool flying = false;
-    // The jump let go of since the party left the ground: pressed again in
-    // the air with Fly on, it rises (the user's design).
-    bool jumpFreed = false;
+    // The jump held at the last step: it acts only as it is pressed, once a
+    // press (the exe's X, 0x42ae5a), on the ground and in the air.
+    bool jumpDown = false;
+    // The jump pressed again in the air flies up while it is held on
+    // (jumpFlies, the user's design), till it is let go or the ground is met.
+    bool jumpRising = false;
     // Landing hurts no one (let down by the land key: the exe's).
     bool softLanding = false;
     // How high above the floor under it the party was as it last moved.
@@ -317,14 +324,20 @@ public:
         std::function<std::optional<Extent>(std::size_t)> decorationPicture{};
         // Searches the dead monster of that index; true when it did.
         std::function<bool(std::size_t)> searchDead{};
+        // The monster outlined (aimed at): the only one of the street the
+        // trigger talks to (the user's design).
+        std::optional<std::size_t> framed{};
     };
-    // The trigger, as the exe's (FUN_0045c180): of what is seen in the box
-    // of `view` (some of it there, nothing hiding it from the eye, one ray
-    // each, the nearest first) no deeper than `reach` along the view, it
-    // acts on the least deep: an item on the ground picked up, a person of
-    // the street talked to, a dead monster searched, a decoration's event or content, a clickable
-    // face's event (a door, a chest, a house). The pointer does not matter.
-    // False when there is none.
+    // The trigger: of what is seen in the box of `view` (some of it there,
+    // nothing hiding it from the eye, one ray each) no deeper than `reach`
+    // along the view, it acts on the person of the street outlined, else on
+    // what lies there (the items, the dead) the nearest to the party first,
+    // else on the map's the nearest to the middle of the view first, the
+    // least deep of those as near (the user's design; the exe's, FUN_0045b8a0, takes the
+    // least deep in a strip down the middle): an item on the ground picked up, the person of
+    // the street outlined (`framed`) talked to, a dead monster searched, a decoration's event or content, a
+    // clickable face's event (a door, a chest, a house). The pointer does not matter. False when there is
+    // none.
     bool actNearest(const TriggerView& view, float reach, Nearest what = Nearest::Anything);
     // The monster the attack key strikes at when the pointer is on none, as
     // the exe's (FUN_0042a430): the least deep of those standing (not dying,
@@ -1162,6 +1175,7 @@ public:
     // a house of number kNpcTalk named after them, with no one but them in it.
     static constexpr std::uint32_t kNpcTalk = 0xFFFFFFFCU;
     [[nodiscard]] bool npcTalked() const noexcept { return m_npcTalk.has_value(); }
+    [[nodiscard]] std::optional<std::uint32_t> npcTalking() const noexcept { return m_npcTalk; }
 
     // What an event waits for (read from the exe): an answer typed to its
     // Question, or a key (WaitForKey), with what it said just before

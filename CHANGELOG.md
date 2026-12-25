@@ -23,7 +23,14 @@ settings window with the original's keys, fixes from playing on. Windows only.
   has them.
 - The menu's Controls opens the settings window, built of the original's
   Controls screen: the three volume sliders (sounds, music, the characters'
-  voices, each on its own), Walksound and Show Damage.
+  voices, each on its own, heard as it is set, as in the original),
+  Walksound and Show Damage.
+- The mouse wheel across, where a mouse has one, chooses the character
+  to the right or to the left the way it turns, wherever Tab works, and
+  stops at the end of the row, one each 0.2 seconds at most; at an open chest, as in a house,
+  Tab and a click choose anyone, the one out of action too, and leaving it
+  the choice goes back to one who is ready; out in the world a click on the face or the number of one
+  recovering no longer chooses them, as in the original.
 - The Classic keys, as the original has them: the arrows walk and turn,
   Ctrl held steps aside, Shift held runs, X jumps, A attacks, S casts the
   quick spell, C opens the spellbook, Q, N, M and T the books, and the rest.
@@ -56,8 +63,22 @@ settings window with the original's keys, fixes from playing on. Windows only.
   at each press; it is no longer held. Walking or running while a key is
   held is the new RunHold, and stepping aside with the turning keys held
   the new StrafeHold; the Modern keys leave both unbound.
+- The jump acts once a press, as the original's; held, it no longer jumps
+  again at each landing. Pressed again in the air with Fly on, it flies up
+  only with the new "Jump in air to fly up" (on in the Modern keys, off
+  in the Classic, where the jump does nothing in the air, as the original's).
+- Space looks over the whole view, under the faces too: it talks first to
+  the person outlined, then takes what lies there (an item, a body), the
+  nearest first, then a chest, a door or a fountain, the nearest to the
+  middle first; held, it picks up and searches
+  only, never opening a chest. It no longer misses a fountain looked down at.
+- The selected character greets one of the street, or an NPC an event
+  speaks with, as the talk opens, as the original's.
+- A click on a monster with the new CastAtClick held casts the quick spell
+  at it, as the original's Ctrl with a click: both Ctrl keys in the Classic
+  keys, the right Ctrl in the Modern.
 - The settings of an earlier beta are read as they are: what they lack
-  (always run, the volumes of the sounds and the voices, the mouse) is
+  (always run, the jump to fly up, the volumes of the sounds and the voices, the mouse) is
   taken as shipped, and Save adds it to the file.
 
 ### Fixes

@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <format>
 #include <string>
 #include <string_view>
@@ -123,7 +124,6 @@ constexpr std::array<Command, 52> kCommands{{
     {.name = "strafeHold", .binding = &ControlKeys::strafeHold},
     {.name = "runHold", .binding = &ControlKeys::runHold},
     {.name = "freeLook", .binding = &ControlKeys::freeLook},
-    {.name = "action", .binding = &ControlKeys::action},
     {.name = "trigger", .binding = &ControlKeys::trigger},
     {.name = "yell", .binding = &ControlKeys::yell},
     {.name = "lookUp", .binding = &ControlKeys::lookUp},
@@ -132,6 +132,7 @@ constexpr std::array<Command, 52> kCommands{{
     {.name = "attack", .binding = &ControlKeys::attack},
     {.name = "castCombat", .binding = &ControlKeys::castCombat},
     {.name = "castNonCombat", .binding = &ControlKeys::castNonCombat},
+    {.name = "castAtClick", .binding = &ControlKeys::castAtClick},
     {.name = "nextCharacter", .binding = &ControlKeys::nextCharacter},
     {.name = "statsPage", .binding = &ControlKeys::statsPage},
     {.name = "skillsPage", .binding = &ControlKeys::skillsPage},
@@ -168,8 +169,12 @@ bool sameInput(const Input& a, const Input& b) {
 }
 
 const Command* commandNamed(std::string_view name) {
-    const auto it = std::ranges::find(kCommands, name, &Command::name);
-    return it == kCommands.end() ? nullptr : &*it;
+    for (const auto& command : kCommands) {
+        if (command.name == name) {
+            return &command;
+        }
+    }
+    return nullptr;
 }
 
 } // namespace
@@ -180,7 +185,10 @@ std::span<const Command> commands() noexcept {
 
 bool mayShareKeys(std::string_view a, std::string_view b) noexcept {
     const auto ofChest = [](std::string_view name) { return name == "takeAll" || name == "takeGold"; };
-    return ofChest(a) != ofChest(b);
+    const auto modifiers = [](std::string_view x, std::string_view y) {
+        return x == "strafeHold" && y == "castAtClick";
+    };
+    return ofChest(a) != ofChest(b) || modifiers(a, b) || modifiers(b, a);
 }
 
 std::string_view inputName(const Input& input) {
@@ -211,9 +219,23 @@ std::string bindingText(const Binding& binding) {
     return out;
 }
 
+bool fixedButton(const Input& input) noexcept {
+    return !input.key &&
+           (input.button == platform::MouseButton::Left || input.button == platform::MouseButton::Right);
+}
+
+void keepMouseButtons(ControlKeys& keys) {
+    for (const auto& command : kCommands) {
+        std::erase_if((keys.*(command.binding)).inputs,
+                      [](const Input& input) { return fixedButton(input); });
+    }
+    keys.action = Binding::ofButton(platform::MouseButton::Left);
+}
+
 void bind(ControlKeys& keys, std::string_view command, std::size_t slot, const Input& input) {
     const auto* own = commandNamed(command);
-    if (own == nullptr || input.key == platform::Key::Escape || (!input.key && !input.button)) {
+    if (own == nullptr || input.key == platform::Key::Escape || (!input.key && !input.button) ||
+        fixedButton(input)) {
         return;
     }
     for (const auto& other : kCommands) {
@@ -261,17 +283,19 @@ core::Result<ControlKeys> parseControlKeys(std::string_view json, std::string_vi
         keys.*member = std::move(*binding);
     }
     for (const auto& [name, value] : parsed.items()) {
-        if (std::ranges::find(names, std::string_view(name)) == names.end()) {
+        // Action, a command of an earlier beta's settings, the left button's now.
+        if (name != "action" && std::ranges::find(names, std::string_view(name)) == names.end()) {
             return core::makeError("no command has that name", std::format("{}: {}", source, name));
         }
     }
+    keepMouseButtons(keys);
     return keys;
 }
 
 std::array<const Binding*, Controls::kHeld> Controls::heldBindings() const {
-    return {&m_keys.forward,  &m_keys.back,      &m_keys.strafeLeft, &m_keys.strafeRight,
-            &m_keys.turnLeft, &m_keys.turnRight, &m_keys.jump,       &m_keys.flyUp,
-            &m_keys.flyDown,  &m_keys.land,      &m_keys.strafeHold, &m_keys.runHold};
+    return {&m_keys.forward,    &m_keys.back,    &m_keys.strafeLeft, &m_keys.strafeRight, &m_keys.turnLeft,
+            &m_keys.turnRight,  &m_keys.jump,    &m_keys.flyUp,      &m_keys.flyDown,     &m_keys.land,
+            &m_keys.strafeHold, &m_keys.runHold, &m_keys.castAtClick};
 }
 
 bool Controls::repeats(const platform::Event& event) const {
@@ -361,6 +385,24 @@ void Controls::setLook(float speed, bool inverted) noexcept {
     m_inverted = inverted;
 }
 
+Controls::CharacterStep Controls::characterStep(const platform::Event& event) {
+    if (m_keys.nextCharacter.pressedBy(event)) {
+        return {.by = 1, .round = true};
+    }
+    if (event.type != platform::Event::Type::MouseWheel || event.wheel.x == 0.0f) {
+        return {};
+    }
+    m_wheelAcross += event.wheel.x;
+    if (std::abs(m_wheelAcross) < 1.0f) {
+        return {};
+    }
+    // The system's x is the other way round from the way the wheel turns
+    // (seen by the user).
+    const int by = m_wheelAcross < 0.0f ? 1 : -1;
+    m_wheelAcross = 0.0f;
+    return {.by = by, .round = false};
+}
+
 void Controls::release(const platform::Event& event) {
     using platform::Event;
     if (event.type == Event::Type::KeyUp || event.type == Event::Type::MouseUp) {
@@ -380,7 +422,8 @@ game::MotionInput Controls::motion() const {
             .jump = held(Jump),
             .run = (m_alwaysRun != m_walking) != held(RunHold),
             .rise = axis(held(FlyUp), held(FlyDown)),
-            .land = held(Land)};
+            .land = held(Land),
+            .jumpFlies = m_jumpFlies};
 }
 
 bool Controls::takeAction() {

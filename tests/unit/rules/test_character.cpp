@@ -506,7 +506,9 @@ TEST_CASE("Tab's order: the next who can act, left to right and round again") {
     CHECK(mm6r::rules::nextAble(party, rules, 3) == 0); // round again to the leftmost
     party[1].conditions.at(conditionOf("dead")) = 1;
     party[2].conditions.at(conditionOf("asleep")) = 1;
-    CHECK(mm6r::rules::nextAble(party, rules, 0) == 3); // past the dead and the sleeping
+    CHECK(mm6r::rules::nextAble(party, rules, 0) == 3);     // past the dead and the sleeping
+    CHECK(mm6r::rules::nextAble(party, rules, 3, -1) == 0); // leftwards past them
+    CHECK(mm6r::rules::nextAble(party, rules, 0, -1) == 3); // round again to the rightmost
     party[2].conditions.at(conditionOf("asleep")) = 0;
     party[2].conditions.at(conditionOf("drunk")) = 1; // drunk still acts
     CHECK(mm6r::rules::nextAble(party, rules, 0) == 2);

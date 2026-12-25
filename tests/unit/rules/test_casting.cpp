@@ -435,6 +435,16 @@ TEST_CASE("casting: only the spells that hurt monsters may be the attack spell")
     CHECK_FALSE(mm6r::rules::damaging(mm6.casting, 21)); // Fly
 }
 
+TEST_CASE("casting: a click casts the quick spells cast at a target (the exe's Ctrl)") {
+    const Mm6 mm6;
+    CHECK(mm6r::rules::castAtClick(mm6.casting, 6));        // Fireball
+    CHECK(mm6r::rules::castAtClick(mm6.casting, 34));       // Stun
+    CHECK(mm6r::rules::castAtClick(mm6.casting, 81));       // Slow
+    CHECK_FALSE(mm6r::rules::castAtClick(mm6.casting, 47)); // Healing Touch
+    CHECK_FALSE(mm6r::rules::castAtClick(mm6.casting, 21)); // Fly
+    CHECK_FALSE(mm6r::rules::castAtClick(mm6.casting, 0));  // none
+}
+
 TEST_CASE("casting: a spell's object is its school's and place's") {
     const Mm6 mm6;
     CHECK(mm6r::rules::spellObject(mm6.casting, mm6.guilds, 1) == 1000);  // Torch Light

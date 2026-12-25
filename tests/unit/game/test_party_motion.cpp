@@ -174,6 +174,12 @@ TEST_CASE("stepParty jumps from the ground and comes back down") {
     }
     CHECK(body.onGround);
     CHECK(top == doctest::Approx(90.0f).epsilon(0.05)); // 600^2 / (2 * 2000)
+    // Held on after the landing it jumps no more: a jump a press (the exe's X).
+    stepParty(body, {.jump = true}, movement(), 0.01f, flat(0.0f));
+    CHECK(body.onGround);
+    stepParty(body, {}, movement(), 0.01f, flat(0.0f));
+    stepParty(body, {.jump = true}, movement(), 0.01f, flat(0.0f));
+    CHECK_FALSE(body.onGround);
 }
 
 TEST_CASE("stepParty keeps its height where no ground is known") {
@@ -555,17 +561,24 @@ TEST_CASE("onTerrain: on the ground, not on a model above it") {
 TEST_CASE("stepParty flies: a jump, the jump again in the air, and it keeps its height") {
     PartyBody body;
     // On the ground the jump is a jump, Fly or not.
-    stepParty(body, {.jump = true, .fly = true}, movement(), 0.01f, flat(0.0f));
+    stepParty(body, {.jump = true, .fly = true, .jumpFlies = true}, movement(), 0.01f, flat(0.0f));
     CHECK_FALSE(body.onGround);
     CHECK_FALSE(body.flying);
     // Held on, it does not lift the party: only pressed again.
-    stepParty(body, {.jump = true, .fly = true}, movement(), 0.01f, flat(0.0f));
+    stepParty(body, {.jump = true, .fly = true, .jumpFlies = true}, movement(), 0.01f, flat(0.0f));
     CHECK_FALSE(body.flying);
-    stepParty(body, {.fly = true}, movement(), 0.01f, flat(0.0f));
+    stepParty(body, {.fly = true, .jumpFlies = true}, movement(), 0.01f, flat(0.0f));
+    // Not asked for (the original's: the jump does nothing in the air), pressed again it does not.
+    PartyBody exe = body;
+    stepParty(exe, {.jump = true, .fly = true}, movement(), 0.01f, flat(0.0f));
+    CHECK_FALSE(exe.flying);
     const float before = body.placement.position.z;
-    stepParty(body, {.jump = true, .fly = true}, movement(), 0.1f, flat(0.0f));
+    stepParty(body, {.jump = true, .fly = true, .jumpFlies = true}, movement(), 0.1f, flat(0.0f));
     CHECK(body.flying);
     CHECK(body.placement.position.z == doctest::Approx(before + 80.0f));
+    // Held on, it goes on up.
+    stepParty(body, {.jump = true, .fly = true, .jumpFlies = true}, movement(), 0.1f, flat(0.0f));
+    CHECK(body.placement.position.z == doctest::Approx(before + 160.0f));
     // Let go of, it hangs where it is.
     const float high = body.placement.position.z;
     for (int i = 0; i < 50; ++i) {
@@ -574,9 +587,9 @@ TEST_CASE("stepParty flies: a jump, the jump again in the air, and it keeps its 
     CHECK(body.placement.position.z == doctest::Approx(high));
     // Without Fly the jump in the air does nothing.
     PartyBody plain;
-    stepParty(plain, {.jump = true}, movement(), 0.01f, flat(0.0f));
-    stepParty(plain, {}, movement(), 0.01f, flat(0.0f));
-    stepParty(plain, {.jump = true}, movement(), 0.01f, flat(0.0f));
+    stepParty(plain, {.jump = true, .jumpFlies = true}, movement(), 0.01f, flat(0.0f));
+    stepParty(plain, {.jumpFlies = true}, movement(), 0.01f, flat(0.0f));
+    stepParty(plain, {.jump = true, .jumpFlies = true}, movement(), 0.01f, flat(0.0f));
     CHECK_FALSE(plain.flying);
 }
 

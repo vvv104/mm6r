@@ -71,6 +71,7 @@ public:
     void toggleWalkSound() noexcept;
     void toggleShowDamage() noexcept;
     void toggleAlwaysRun() noexcept;
+    void toggleJumpFlies() noexcept;
 
     // The keys of `preset` for every command, and running always (Modern) or
     // not (Classic); the preset the keys and the running are now, nullopt for
@@ -91,12 +92,10 @@ public:
         std::size_t slot;
     };
     [[nodiscard]] std::optional<Waiting> waiting() const noexcept { return m_waiting; }
-    // While a slot waits: a key pressed (Escape ends the wait unbound) or a
-    // mouse button binds it; whether `event` was taken so.
+    // While a slot waits: a key pressed or a mouse button binds it, Escape
+    // takes its key off, the right button lets it be (neither is ever bound);
+    // whether `event` was taken so.
     [[nodiscard]] bool handleWaiting(const platform::Event& event);
-    // Takes the key of slot `slot` of the command at row `row` off it (a
-    // right click on it).
-    void clear(std::size_t row, std::size_t slot);
 
 private:
     Settings m_opened;

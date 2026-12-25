@@ -261,7 +261,8 @@ void expireBuffs(const CharacterRules& rules, std::span<Character> party, Buffs&
 
 // The next of `characters` after `from` that is ready, as nextAble; nullopt if none is.
 [[nodiscard]] std::optional<std::size_t> nextReady(std::span<const Character> characters,
-                                                   const CharacterRules& rules, std::size_t from);
+                                                   const CharacterRules& rules, std::size_t from,
+                                                   int direction = 1);
 
 // The damage of a blow of `character` hand to hand, rolled (read from the
 // exe): the dice of the weapon in the main hand and of one in the other,
@@ -362,10 +363,11 @@ SkillRaise raiseSkill(Character& character, const CharacterRules& rules, std::si
                                const data::Item& item);
 
 // The next of `characters` after `from`, left to right and round again to
-// the leftmost, that can act; `from` itself if no other can and it can;
-// nullopt if none can.
+// the leftmost (right to left with `direction` below 0), that can act;
+// `from` itself if no other can and it can; nullopt if none can.
 [[nodiscard]] std::optional<std::size_t> nextAble(std::span<const Character> characters,
-                                                  const CharacterRules& rules, std::size_t from);
+                                                  const CharacterRules& rules, std::size_t from,
+                                                  int direction = 1);
 
 // The age of `character` in `year`, without and with its bonus.
 [[nodiscard]] int baseAge(const Character& character, int year) noexcept;

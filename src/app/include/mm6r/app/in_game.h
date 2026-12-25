@@ -984,6 +984,15 @@ private:
     };
     std::optional<Pick> m_pick;
     std::optional<rules::ChestRules::Traps> m_chestTraps;
+    Controls::CharacterStep m_characterStep; // of the event handled
+    // Seconds till the wheel across steps again: while it turns, a step each
+    // kWheelStepSeconds at most (a smooth wheel, or one tilted and held,
+    // sends its turn in many parts; the user's wish: not to run past).
+    float m_wheelWait = 0.0f;
+    static constexpr float kWheelStepSeconds = 0.2f;
+    // Whether `next`, stepped to from `from` by m_characterStep, is to be
+    // taken: not past the edge when that step does not go round.
+    [[nodiscard]] bool stepTakes(std::size_t from, std::size_t next) const noexcept;
     // The ray of the click that casts it, taken as the pointer is still shown.
     Vec3 m_farRay{0.0f};
     std::optional<std::size_t> m_castOn;

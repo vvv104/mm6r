@@ -98,6 +98,10 @@ struct PortraitRules {
 // The number of the reaction named `name` (PortraitRules::reactions); 0 for
 // none.
 [[nodiscard]] int reactionNamed(const PortraitRules& rules, std::string_view name);
+// What the selected character says as a talk with an NPC opens, the party's
+// reputation (rules::partyReputation) `reputation`: greetNpc, below 0
+// greetNpcBelowZero (read from the exe, 0x43c075; FUN_0047d600).
+[[nodiscard]] int greetReaction(const PortraitRules& rules, int reputation);
 
 // A character's face: its expression, how long it has shown and is to.
 struct FaceState {
