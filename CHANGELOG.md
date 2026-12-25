@@ -31,6 +31,8 @@ settings window with the original's keys, fixes from playing on. Windows only.
   Tab and a click choose anyone, the one out of action too, and leaving it
   the choice goes back to one who is ready; out in the world a click on the face or the number of one
   recovering no longer chooses them, as in the original.
+- The outline leaves a monster or a person another has come to stand
+  before, and does not go to one covered.
 - The Classic keys, as the original has them: the arrows walk and turn,
   Ctrl held steps aside, Shift held runs, X jumps, A attacks, S casts the
   quick spell, C opens the spellbook, Q, N, M and T the books, and the rest.

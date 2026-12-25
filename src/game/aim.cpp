@@ -20,24 +20,40 @@ float aimGap(const AimRay& ray, Vec3 centre, float halfWidth, float halfHeight) 
     return std::atan(std::hypot(aside, up) / depth);
 }
 
+bool aimCovered(Vec3 eye, const AimPicture& picture, std::span<const AimPicture> others) {
+    const Vec3 to = picture.centre - eye;
+    const float distance = glm::length(to);
+    if (distance <= 0.0f) {
+        return false;
+    }
+    const Vec3 forward = to / distance;
+    const Vec3 level = glm::cross(forward, Vec3(0.0f, 0.0f, 1.0f));
+    const Vec3 right = glm::length(level) > 1e-4f ? glm::normalize(level) : Vec3(0.0f, -1.0f, 0.0f);
+    const AimRay ray{.eye = eye, .forward = forward, .right = right, .above = glm::cross(right, forward)};
+    return std::ranges::any_of(others, [&](const AimPicture& other) {
+        return glm::dot(other.centre - eye, forward) < distance &&
+               aimGap(ray, other.centre, other.halfWidth, other.halfHeight) == 0.0f;
+    });
+}
+
 std::optional<std::size_t> chooseAim(std::span<const AimSight> seen, std::optional<std::size_t> held,
                                      float cone, float hold, float margin) {
     // The nearest the aim may go to: in the cone, or the one held.
     float nearest = std::numeric_limits<float>::infinity();
     for (const auto& sight : seen) {
-        if (sight.gap <= cone || sight.index == held) {
+        if (!sight.covered && (sight.gap <= cone || sight.index == held)) {
             nearest = std::min(nearest, sight.gap);
         }
     }
     if (held) {
         const auto kept = std::ranges::find(seen, *held, &AimSight::index);
-        if (kept != seen.end() && kept->gap <= hold && kept->gap <= nearest + margin) {
+        if (kept != seen.end() && !kept->covered && kept->gap <= hold && kept->gap <= nearest + margin) {
             return held;
         }
     }
     const AimSight* best = nullptr;
     for (const auto& sight : seen) {
-        if (sight.gap > cone || sight.gap > nearest + margin) {
+        if (sight.covered || sight.gap > cone || sight.gap > nearest + margin) {
             continue;
         }
         if (best == nullptr || sight.health < best->health ||

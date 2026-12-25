@@ -57,6 +57,27 @@ TEST_CASE("aim: the nearest to the cross, of about as near the most wounded") {
     CHECK(chooseAim(whole, std::nullopt, kCone, kHold, kMargin) == 2);
 }
 
+TEST_CASE("aim: one with another nearer before its middle is covered") {
+    using mm6r::game::AimPicture;
+    const Vec3 eye{0.0f, 0.0f, 0.0f};
+    const AimPicture far{.centre = {2000.0f, 0.0f, 0.0f}, .halfWidth = 50.0f, .halfHeight = 80.0f};
+    const std::array before{
+        AimPicture{.centre = {1000.0f, 30.0f, 0.0f}, .halfWidth = 50.0f, .halfHeight = 80.0f}};
+    CHECK(mm6r::game::aimCovered(eye, far, before));
+    // Beside it, not before its middle; behind it: not covered.
+    const std::array beside{
+        AimPicture{.centre = {1000.0f, 200.0f, 0.0f}, .halfWidth = 50.0f, .halfHeight = 80.0f}};
+    CHECK_FALSE(mm6r::game::aimCovered(eye, far, beside));
+    const std::array behind{
+        AimPicture{.centre = {3000.0f, 0.0f, 0.0f}, .halfWidth = 50.0f, .halfHeight = 80.0f}};
+    CHECK_FALSE(mm6r::game::aimCovered(eye, far, behind));
+    // The one held covered gives way; a covered one is never taken.
+    const std::array seen{AimSight{.index = 1, .gap = 0.0f, .health = 1.0f, .covered = false},
+                          AimSight{.index = 2, .gap = 0.0f, .health = 0.1f, .covered = true}};
+    CHECK(chooseAim(seen, 2, kCone, kHold, kMargin) == 1);
+    CHECK(chooseAim(seen, std::nullopt, kCone, kHold, kMargin) == 1);
+}
+
 TEST_CASE("aim: the one held stays while the cross is about as near to it, else goes to the nearest") {
     // Another a little nearer: still the one held.
     const std::array between{AimSight{.index = 1, .gap = 0.01f, .health = 1.0f},
