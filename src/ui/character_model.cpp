@@ -224,6 +224,10 @@ Bindings characterBindings(const rules::CharacterRules& rules, const data::ItemT
         for (const auto& layer : dollLayers(*texts.doll, character, items, texts.ringView)) {
             v[std::format("doll.{}.icon", layers)] = layer.picture;
             v[std::format("doll.{}.at", layers)] = std::format("{},{}", layer.at.x, layer.at.y);
+            if (layer.crop) {
+                const auto& [x, y, w, h] = *layer.crop;
+                v[std::format("doll.{}.crop", layers)] = std::format("{},{},{},{}", x, y, w, h);
+            }
             if (const auto* worn = layer.slot ? character.equipped(*layer.slot) : nullptr) {
                 v[std::format("doll.{}.state", layers)] = itemState(*worn);
             }

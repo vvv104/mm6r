@@ -70,10 +70,15 @@ struct Node {
     // An Image of only this part of its icon: x, y, width, height in its pixels;
     // nullopt: all of it.
     std::optional<std::array<float, 4>> crop;
+    std::string cropFrom; // a binding giving "x,y,width,height" in place of `crop`; empty: none
     // An Image of only the pixels of its icon darker than this (0..255 of
     // their brightness), the rest seen through: a mark lifted off the copper
     // of a button (the tent of BUTTCAMP); 0: all of them.
     int darkBelow = 0;
+    // An Image of its icon `smooth` times its pixels, the stepped edge of
+    // what is left of it made smooth (core::smoothedEdges): a mark lifted
+    // off a button drawn larger than its pixels; 0 or 1: as it is.
+    int smooth = 0;
     // An Image or Button of its icon turned this many degrees clockwise, its
     // size that of the box round the turned icon; 0: as it is.
     float rotate = 0.0f;
@@ -89,12 +94,18 @@ struct Node {
     // "give.1" to "give.4", "identify", "repair";
     // empty: not one. Its own mark is that of BUTTESC2.
     std::string engraving;
+    // An Image or Button of an icon of the original with its own mark wiped
+    // within this box (left, top, right, bottom, the last two past it), the
+    // copper filled in from beside it (ui::pressedButton): a blank button
+    // another's mark is laid on; nullopt: not one.
+    std::optional<std::array<std::uint32_t, 4>> wipe;
     // A Panel counts its children's offsets from `origin` (the paper doll
     // keeps the original's places of the body and of what is worn where its
     // panel moved).
     Vec2 origin{0.0f};
     float thickness = 0.0f; // an Arc or a Ring: its width, in units
     float span = 70.0f;     // an Arc: degrees above and below the oval's middle
+    float textSize = 1.0f;  // a Label: its text this much of the font's size (a page of much)
     std::string text;       // what a Label shows: "@key" a string of lang/*.json, "{path}" a binding
     Align align = Align::Left;
     std::uint32_t color = 0xFFFFFFFF; // 0xRRGGBBAA
@@ -124,9 +135,9 @@ struct Node {
 // `color` ("#RRGGBB" or "#RRGGBBAA"), `command`, `colorFrom` and `colors`
 // (names to colours), `gradient` (pairs of a share and a colour, the shares
 // rising), `after`, `lead`, `colorKey`, `clearBlack`, `valueFrom`, `model`,
-// `offsetFrom`, `natural`, `oval`, `concave`, `caps`, `crop` (four numbers), `rim`,
-// `mark` (plus, minus), `origin`, `thickness`, `span`, `visible`, `visibleIf`,
-// `children`. `source` names it in errors, with the path of the field.
+// `offsetFrom`, `natural`, `oval`, `concave`, `caps`, `crop` (four numbers), `cropFrom`, `wipe` (four
+// numbers), `rim`, `mark` (plus, minus), `origin`, `thickness`, `span`, `visible`, `visibleIf`, `children`.
+// `source` names it in errors, with the path of the field.
 [[nodiscard]] core::Result<Node> parseLayout(std::string_view json, std::string_view source);
 
 // A colour "#RRGGBB" or "#RRGGBBAA" as 0xRRGGBBAA; nullopt for anything else.
@@ -151,6 +162,10 @@ using Bindings = std::function<std::optional<std::string>(std::string_view path)
 // The colour `node` is drawn in: by the value of its `colorFrom` binding
 // among its `colors`, or as "#RRGGBB"; otherwise its `color`.
 [[nodiscard]] std::uint32_t colourOf(const Node& node, const Bindings& bindings);
+
+// The part of its icon `node` shows: by its `cropFrom` binding ("x,y,width,height")
+// where that gives four numbers, otherwise its `crop`.
+[[nodiscard]] std::optional<std::array<float, 4>> cropOf(const Node& node, const Bindings& bindings);
 
 // The colour of `node`'s gradient at `share` (0xRRGGBBAA, each channel blended
 // between the stops around it); its colour when it has no gradient.

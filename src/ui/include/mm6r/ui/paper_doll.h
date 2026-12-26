@@ -55,8 +55,14 @@ struct PaperDoll {
     IVec2 magnifierAt{0};
     std::array<int, 4> magnifierButton{}; // x, y, width, height
     // The view of the rings, the amulet and the gauntlets.
+    // Its back in parts: of each, the part of the picture (x, y, width,
+    // height) and where it goes; its mesh set over the doll's window alone.
+    struct Piece {
+        std::array<int, 4> crop{};
+        IVec2 at{0};
+    };
     std::string ringBack;
-    IVec2 ringBackAt{0};
+    std::vector<Piece> ringBackPieces;
     std::string ringClose; // closes it
     IVec2 ringCloseAt{0};
     std::array<IVec2, 6> rings{};
@@ -71,6 +77,7 @@ struct DollLayer {
     std::string picture;
     IVec2 at{0};
     std::optional<rules::EquipmentSlot> slot;
+    std::optional<std::array<int, 4>> crop; // the part of the picture shown (x, y, width, height)
 };
 
 // What the exe draws for `character`, back to front: the bow and the

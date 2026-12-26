@@ -28,10 +28,12 @@ struct LabelInfo {
     struct Row {
         std::string label; // Normal, Expert, Master
         std::string text;
+        std::uint32_t ink = 0; // the colour of its text, 0xRRGGBBAA; 0: the card's
     };
     std::string title;
     std::string body;
     std::vector<Row> rows;
+    bool colons = true; // a colon after each row's label (the exe's masteries)
 };
 
 // What the labels tell from: the player's data and the rules.

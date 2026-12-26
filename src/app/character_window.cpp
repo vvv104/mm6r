@@ -15,14 +15,19 @@ namespace mm6r::app {
 
 namespace {
 
-// The pages, in the order of the window's buttons.
-constexpr std::array<std::string_view, 4> kPages = {"stats", "skills", "inventory", "awards"};
+// The pages in the order of the window's buttons; ours, the modifiers, second.
+constexpr std::array<std::string_view, 5> kPages = {"stats", "modifiers", "skills", "inventory", "awards"};
 
-// The lines of the awards page: its labels showing award.<n>.
-std::size_t awardLines(const ui::Node& node) {
-    std::size_t lines = node.text.starts_with("{award.") ? 1 : 0;
+// The lines of a page's list: the most n + 1 of its labels showing
+// <line>.<n> or <line>.<n>.<field> (a line may have labels of several fields).
+std::size_t listLines(const ui::Node& node, std::string_view line) {
+    std::size_t lines = 0;
+    if (const auto prefix = std::format("{{{}.", line); node.text.starts_with(prefix)) {
+        const auto n = static_cast<std::size_t>(std::atoi(node.text.c_str() + prefix.size()));
+        lines = n + 1;
+    }
     for (const auto& child : node.children) {
-        lines += awardLines(child);
+        lines = std::max(lines, listLines(child, line));
     }
     return lines;
 }
@@ -64,19 +69,25 @@ void CharacterWindow::draw(render::Canvas& canvas, IVec2 viewport, const ui::Bin
     const Vec2 position(0.0f);
     m_position = position;
     m_scale = scale;
-    // The awards from the first shown on: award.<n> is awards.<top + n>.
-    m_awardsCount = static_cast<std::size_t>(std::atoi(bindings("awards.count").value_or("0").c_str()));
-    m_awardLines = awardLines(m_pages[m_page].second);
+    // The lists from the first line shown on: award.<n> is awards.<top + n>.
+    for (auto& list : m_lists) {
+        list.count = static_cast<std::size_t>(
+            std::atoi(bindings(std::format("{}.count", list.all)).value_or("0").c_str()));
+        list.lines = listLines(m_pages[m_page].second, list.line);
+    }
     const ui::Bindings shown = [&bindings,
-                                top = m_awardsTop](std::string_view path) -> std::optional<std::string> {
-        constexpr std::string_view kAward = "award.";
-        if (path.starts_with(kAward)) {
-            // award.<n> and award.<n>.<field> stand for those of awards.<top + n>.
-            const auto rest = path.substr(kAward.size());
-            const auto dot = rest.find('.');
-            const auto line = static_cast<std::size_t>(std::atoi(std::string(rest.substr(0, dot)).c_str()));
-            const auto field = dot == std::string_view::npos ? std::string_view{} : rest.substr(dot);
-            return bindings(std::format("awards.{}{}", top + line, field));
+                                &lists = m_lists](std::string_view path) -> std::optional<std::string> {
+        for (const auto& list : lists) {
+            if (path.size() > list.line.size() && path.starts_with(list.line) &&
+                path[list.line.size()] == '.') {
+                // <line>.<n> and <line>.<n>.<field> stand for those of <all>.<top + n>.
+                const auto rest = path.substr(list.line.size() + 1);
+                const auto dot = rest.find('.');
+                const auto line =
+                    static_cast<std::size_t>(std::atoi(std::string(rest.substr(0, dot)).c_str()));
+                const auto field = dot == std::string_view::npos ? std::string_view{} : rest.substr(dot);
+                return bindings(std::format("{}.{}{}", list.all, list.top + line, field));
+            }
         }
         return bindings(path);
     };
@@ -118,16 +129,23 @@ std::optional<Vec2> CharacterWindow::toDollUnits(Vec2 point) const {
     return found->node->origin + ((point - found->position) / m_scale);
 }
 
+void CharacterWindow::nextPage() noexcept {
+    m_page = (m_page + 1) % m_pages.size();
+    m_placed.clear();
+}
+
 bool CharacterWindow::command(std::string_view command) {
-    if (command == "awards.up") {
-        m_awardsTop = m_awardsTop > 0 ? m_awardsTop - 1 : 0;
-        return true;
-    }
-    if (command == "awards.down") {
-        if (m_awardsTop + m_awardLines < m_awardsCount) {
-            ++m_awardsTop;
+    for (auto& list : m_lists) {
+        if (command == std::format("{}.up", list.scroll)) {
+            list.top = list.top > 0 ? list.top - 1 : 0;
+            return true;
         }
-        return true;
+        if (command == std::format("{}.down", list.scroll)) {
+            if (list.top + list.lines < list.count) {
+                ++list.top;
+            }
+            return true;
+        }
     }
     if (!command.starts_with(kPageCommand)) {
         return false;

@@ -658,6 +658,21 @@ int CharacterRules::effectOf(int value) const noexcept {
     return effects.empty() ? 0 : effects.back().effect;
 }
 
+std::pair<int, std::optional<int>> CharacterRules::effectRange(int value) const noexcept {
+    if (effects.empty()) {
+        return {value, value};
+    }
+    // The steps go down from the highest; the first one reached holds the value.
+    auto step = std::ranges::find_if(effects, [&](const StatisticStep& s) { return value >= s.from; });
+    if (step == effects.end()) {
+        step = std::prev(effects.end());
+    }
+    if (step == effects.begin()) {
+        return {step->from, std::nullopt};
+    }
+    return {std::min(step->from, value), std::prev(step)->from - 1};
+}
+
 const ClassLineDef* CharacterRules::findClass(std::string_view key) const noexcept {
     const auto found = std::ranges::find(classes, key, &ClassLineDef::key);
     return found == classes.end() ? nullptr : &*found;

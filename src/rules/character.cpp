@@ -100,6 +100,19 @@ int skillBonus(const CharacterRules& rules, const Character& character, const Sk
     return (known.level + extraLevel) * (skill->*perMastery).at(static_cast<std::size_t>(known.mastery) - 1);
 }
 
+// The level a skill counts at, with what the party adds; 0 if not known.
+int skillLevel(const CharacterRules& rules, const Character& character, const SkillDef* skill,
+               int extraLevel = 0) {
+    if (skill == nullptr) {
+        return 0;
+    }
+    const auto index = static_cast<std::size_t>(skill - rules.skills.data());
+    if (index >= character.skills.size() || character.skills[index].mastery == Mastery::None) {
+        return 0;
+    }
+    return character.skills[index].level + extraLevel;
+}
+
 int atLeast(const std::optional<int>& minimum, int value) {
     return minimum ? std::max(*minimum, value) : value;
 }
@@ -171,27 +184,44 @@ struct ItemBonuses {
     }
 };
 
+// What the item worn in `slot` adds; nothing of one broken.
+ItemBonuses slotBonuses(const ItemBonusRules& rules, const Character& character, EquipmentSlot slot) {
+    ItemBonuses out;
+    const auto* item = character.equipped(slot);
+    if (item == nullptr || (item->flags & kBroken) != 0) {
+        return out;
+    }
+    if (const auto artifact = rules.artifacts.find(item->number); artifact != rules.artifacts.end()) {
+        for (const auto& effect : artifact->second) {
+            out.add(effect, effect.amount);
+        }
+        return out;
+    }
+    if (item->bonus > 0 && static_cast<std::size_t>(item->bonus) <= rules.standard.size()) {
+        out.add(rules.standard[static_cast<std::size_t>(item->bonus) - 1], item->bonusStrength);
+    }
+    if (item->special > 0 && static_cast<std::size_t>(item->special) <= rules.special.size()) {
+        for (const auto& effect : rules.special[static_cast<std::size_t>(item->special) - 1]) {
+            out.add(effect, effect.amount);
+        }
+    }
+    return out;
+}
+
 ItemBonuses bonusesOf(const ItemBonusRules& rules, const Character& character) {
     ItemBonuses out;
     for (std::size_t slot = 0; slot < kEquipmentSlots; ++slot) {
-        const auto* item = character.equipped(static_cast<EquipmentSlot>(slot));
-        if (item == nullptr || (item->flags & kBroken) != 0) {
-            continue;
+        const auto one = slotBonuses(rules, character, static_cast<EquipmentSlot>(slot));
+        for (std::size_t s = 0; s < kStatistics; ++s) {
+            out.statistics.at(s) += one.statistics.at(s);
         }
-        if (const auto artifact = rules.artifacts.find(item->number); artifact != rules.artifacts.end()) {
-            for (const auto& effect : artifact->second) {
-                out.add(effect, effect.amount);
-            }
-            continue;
+        for (std::size_t r = 0; r < out.resistances.size(); ++r) {
+            out.resistances.at(r) += one.resistances.at(r);
         }
-        if (item->bonus > 0 && static_cast<std::size_t>(item->bonus) <= rules.standard.size()) {
-            out.add(rules.standard[static_cast<std::size_t>(item->bonus) - 1], item->bonusStrength);
-        }
-        if (item->special > 0 && static_cast<std::size_t>(item->special) <= rules.special.size()) {
-            for (const auto& effect : rules.special[static_cast<std::size_t>(item->special) - 1]) {
-                out.add(effect, effect.amount);
-            }
-        }
+        out.hitPoints += one.hitPoints;
+        out.spellPoints += one.spellPoints;
+        out.armorClass += one.armorClass;
+        out.level += one.level;
     }
     return out;
 }
@@ -339,6 +369,316 @@ EffectSummary collectEffects(const CharacterRules& rules, const data::ItemTable&
         out.baseResistances[i] = character.resistances[i] + bonuses.resistances.at(i);
         out.resistances[i] = out.baseResistances[i] + character.resistanceBonuses[i] +
                              (i < kElements ? party.elementResistances : 0) + party.spellResistances.at(i);
+    }
+    return out;
+}
+
+namespace {
+
+// The parts of the bonuses of the worn items, one for each slot that adds
+// to the value `of` picks.
+void itemParts(const CharacterRules& rules, const Character& character, std::vector<Modifier>& out,
+               const auto& of) {
+    for (std::size_t slot = 0; slot < kEquipmentSlots; ++slot) {
+        const auto at = static_cast<EquipmentSlot>(slot);
+        if (const int amount = of(slotBonuses(rules.itemBonuses, character, at)); amount != 0) {
+            out.push_back(
+                {.source = Modifier::Source::Item, .slot = at, .amount = amount, .amountMax = amount});
+        }
+    }
+}
+
+void addPart(std::vector<Modifier>& out, Modifier part) {
+    if (part.amountMax == 0) {
+        part.amountMax = part.amount;
+    }
+    if (part.amount != 0 || part.amountMax != 0) {
+        out.push_back(std::move(part));
+    }
+}
+
+// A statistic's part of a value by its effect, `each` the points a level (0:
+// once): the effect of its lasting value (the age, the worn items, the
+// hirelings), then what the temporary (potions, events, spells) and the main
+// condition change of the effect, each its own part (the user's design).
+void statisticParts(const CharacterRules& rules, const Character& character, int year,
+                    const PartyBonuses& party, const EffectSummary& effects, Statistic statistic, int each,
+                    std::vector<Modifier>& out) {
+    using Source = Modifier::Source;
+    const auto s = static_cast<std::size_t>(statistic);
+    const int aged = character.statistics[s] * rules.age.percentOf(statistic, age(character, year)) / 100;
+    const int lasting = aged + (effects.baseStatistics[s] - character.statistics[s]) +
+                        (statistic == Statistic::Luck ? party.luck : 0);
+    const int temporary =
+        lasting + character.statisticBonuses[s] + buffPower(rules, character, statisticKey(statistic));
+    const int full = effects.statistics[s];
+    const int times = std::max(1, each);
+    addPart(out, {.source = Source::Statistic,
+                  .statistic = statistic,
+                  .amount = times * rules.effectOf(lasting),
+                  .each = each,
+                  .value = lasting});
+    addPart(out, {.source = Source::Bonus,
+                  .statistic = statistic,
+                  .amount = times * (rules.effectOf(temporary) - rules.effectOf(lasting)),
+                  .each = each,
+                  .value = temporary - lasting});
+    addPart(out, {.source = Source::Condition,
+                  .condition = effects.condition,
+                  .statistic = statistic,
+                  .amount = times * (rules.effectOf(full) - rules.effectOf(temporary)),
+                  .each = each,
+                  .value = full - temporary});
+}
+
+int sumOf(const std::vector<Modifier>& parts, bool most = false) {
+    int sum = 0;
+    for (const auto& part : parts) {
+        sum += most ? part.amountMax : part.amount;
+    }
+    return sum;
+}
+
+// What raises the parts' sum to `total`, if they fall short of it.
+void leastPart(std::vector<Modifier>& out, DamageRange total) {
+    const int less = total.minimum - sumOf(out);
+    const int lessMost = total.maximum - sumOf(out, true);
+    if (less != 0 || lessMost != 0) {
+        out.push_back({.source = Modifier::Source::Least, .amount = less, .amountMax = lessMost});
+    }
+}
+
+// The parts of a blow or a shot of `weapon` (its dice and bonus, its
+// skill, Might unless the skill ignores it), and of Heroism hand to hand.
+void weaponParts(const CharacterRules& rules, const data::ItemTable& items, const Character& character,
+                 int year, const EffectSummary& effects, const PartyBonuses& party, EquipmentSlot slot,
+                 bool heroism, std::vector<Modifier>& out) {
+    const auto weapon = wornIn(items, character, slot);
+    const SkillDef* skill = weapon.kind != nullptr ? skillOf(rules, *weapon.kind) : nullptr;
+    if (weapon.kind != nullptr) {
+        auto dice = diceOf(weapon.kind->mod1);
+        if (skill != nullptr && skill->key == rules.limits.extraDiceSkill &&
+            slot == EquipmentSlot::MainHand && character.equipped(EquipmentSlot::OffHand) == nullptr) {
+            dice.count += rules.limits.extraDice;
+        }
+        addPart(out, {.source = Modifier::Source::Item,
+                      .slot = slot,
+                      .amount = dice.count + weapon.kind->mod2,
+                      .amountMax = (dice.count * dice.sides) + weapon.kind->mod2});
+    }
+    if (skill != nullptr) {
+        addPart(out, {.source = Modifier::Source::Skill,
+                      .slot = slot,
+                      .key = skill->key,
+                      .amount = skillBonus(rules, character, skill, &SkillDef::damage, party.weaponSkills),
+                      .value = skillLevel(rules, character, skill, party.weaponSkills)});
+    }
+    if (skill == nullptr || !skill->ignoresMight) {
+        statisticParts(rules, character, year, party, effects, Statistic::Might, 0, out);
+    }
+    if (heroism) {
+        addPart(out, {.source = Modifier::Source::Spell,
+                      .key = "damage",
+                      .amount = buffPower(rules, character, "damage")});
+    }
+}
+
+} // namespace
+
+std::vector<Modifier> modifiersOf(const CharacterRules& rules, const data::ItemTable& items,
+                                  const Character& character, int year, const PartyBonuses& party,
+                                  ModifiedValue what, std::size_t index) {
+    using Source = Modifier::Source;
+    const auto effects = collectEffects(rules, items, character, year, party);
+    std::vector<Modifier> out;
+    const auto flat = [](int value) { return DamageRange{.minimum = value, .maximum = value}; };
+    switch (what) {
+    case ModifiedValue::Statistic: {
+        if (index >= kStatistics) {
+            break;
+        }
+        const auto s = static_cast<Statistic>(index);
+        const auto base = character.statistics.at(index);
+        const auto aged = base * rules.age.percentOf(s, age(character, year)) / 100;
+        const ConditionDef* condition = effects.condition && *effects.condition < rules.conditions.size()
+                                            ? &rules.conditions[*effects.condition]
+                                            : nullptr;
+        const auto percent = condition != nullptr ? condition->statisticPercents.at(index) : 100;
+        addPart(out, {.source = Source::Base, .amount = base});
+        addPart(out, {.source = Source::Age, .amount = aged - base});
+        addPart(out, {.source = Source::Condition,
+                      .condition = effects.condition,
+                      .amount = (aged * percent / 100) - aged});
+        addPart(out, {.source = Source::Bonus, .amount = character.statisticBonuses.at(index)});
+        itemParts(rules, character, out, [index](const ItemBonuses& b) { return b.statistics.at(index); });
+        if (s == Statistic::Luck) {
+            addPart(out, {.source = Source::Hirelings, .amount = party.luck});
+        }
+        addPart(out, {.source = Source::Spell,
+                      .key = std::string(statisticKey(s)),
+                      .amount = buffPower(rules, character, statisticKey(s))});
+        leastPart(out, flat(effects.statistics.at(index)));
+        break;
+    }
+    case ModifiedValue::Resistance: {
+        if (index >= effects.resistances.size()) {
+            break;
+        }
+        constexpr std::array<std::string_view, 5> kResistances = {"fire", "cold", "electricity", "poison",
+                                                                  "magic"};
+        addPart(out, {.source = Source::Base, .amount = character.resistances.at(index)});
+        itemParts(rules, character, out, [index](const ItemBonuses& b) { return b.resistances.at(index); });
+        addPart(out, {.source = Source::Bonus, .amount = character.resistanceBonuses.at(index)});
+        if (index < kElements) {
+            addPart(out, {.source = Source::Hirelings, .amount = party.elementResistances});
+        }
+        addPart(out, {.source = Source::Spell,
+                      .key = std::string(kResistances.at(index)),
+                      .amount = party.spellResistances.at(index)});
+        leastPart(out, flat(effects.resistances.at(index)));
+        break;
+    }
+    case ModifiedValue::Level:
+        addPart(out, {.source = Source::Base, .amount = character.level});
+        addPart(out, {.source = Source::Bonus, .amount = character.levelBonus});
+        itemParts(rules, character, out, [](const ItemBonuses& b) { return b.level; });
+        leastPart(out, flat(effects.level));
+        break;
+    case ModifiedValue::HitPoints:
+    case ModifiedValue::SpellPoints: {
+        // As CharacterRules::hitPoints and spellPoints: the class's start,
+        // its points a level times the level and the statistics' effect,
+        // the skills that add them, then the items' bonuses.
+        const bool hit = what == ModifiedValue::HitPoints;
+        if (character.classLine >= rules.classes.size()) {
+            break;
+        }
+        const auto& line = rules.classes[character.classLine];
+        if (!hit && line.spellStatistics.empty()) {
+            break;
+        }
+        const auto& points = hit ? line.hitPoints : line.spellPoints;
+        const int each = points.perLevel.at(static_cast<std::size_t>(character.tier));
+        addPart(out, {.source = Source::Base, .amount = points.base});
+        addPart(out, {.source = Source::Class, .amount = each * character.level, .each = each});
+        addPart(out, {.source = Source::Bonus, .amount = each * character.levelBonus});
+        for (std::size_t slot = 0; slot < kEquipmentSlots; ++slot) {
+            const auto at = static_cast<EquipmentSlot>(slot);
+            const auto own = slotBonuses(rules.itemBonuses, character, at);
+            addPart(out, {.source = Source::Item,
+                          .slot = at,
+                          .amount = (each * own.level) + (hit ? own.hitPoints : own.spellPoints)});
+        }
+        const std::vector<Statistic> by =
+            hit ? std::vector<Statistic>{Statistic::Endurance} : line.spellStatistics;
+        for (const auto statistic : by) {
+            statisticParts(rules, character, year, party, effects, statistic, each, out);
+        }
+        const auto target = hit ? ClassPointsBonus::Target::HitPoints : ClassPointsBonus::Target::SpellPoints;
+        for (std::size_t i = 0; i < character.skills.size() && i < rules.skills.size(); ++i) {
+            const auto& bonus = rules.skills[i].classPoints;
+            const auto& known = character.skills[i];
+            if (bonus.target != target || known.mastery == Mastery::None) {
+                continue;
+            }
+            addPart(out, {.source = Source::Skill,
+                          .key = rules.skills[i].key,
+                          .amount = known.level * each *
+                                    bonus.byMastery.at(static_cast<std::size_t>(known.mastery) - 1),
+                          .each = each,
+                          .value = known.level});
+        }
+        const int full = hit ? effects.fullHitPoints : effects.fullSpellPoints;
+        leastPart(out, {.minimum = full, .maximum = full});
+        break;
+    }
+    case ModifiedValue::ArmorClass: {
+        statisticParts(rules, character, year, party, effects, Statistic::Speed, 0, out);
+        const auto main = wornIn(items, character, EquipmentSlot::MainHand);
+        const auto mainUse = main.kind != nullptr ? useOf(*main.kind) : ItemUse::Other;
+        const bool armed = mainUse == ItemUse::Melee || mainUse == ItemUse::MeleeOneOrTwoHands;
+        for (std::size_t slot = 0; slot < kEquipmentSlots; ++slot) {
+            const auto at = static_cast<EquipmentSlot>(slot);
+            const auto worn = wornIn(items, character, at);
+            int own = slotBonuses(rules.itemBonuses, character, at).armorClass;
+            const auto use = worn.kind != nullptr ? useOf(*worn.kind) : ItemUse::Other;
+            if (use == ItemUse::Worn) {
+                own += parseNumber(worn.kind->mod1) + worn.kind->mod2;
+            }
+            addPart(out, {.source = Source::Item, .slot = at, .amount = own});
+            if (worn.kind != nullptr && (use == ItemUse::Worn || (at == EquipmentSlot::MainHand && armed))) {
+                const auto* skill = skillOf(rules, *worn.kind);
+                addPart(out, {.source = Source::Skill,
+                              .slot = at,
+                              .key = skill != nullptr ? skill->key : std::string(),
+                              .amount = skillBonus(rules, character, skill, &SkillDef::armorClass,
+                                                   party.armorSkills),
+                              .value = skillLevel(rules, character, skill, party.armorSkills)});
+            }
+        }
+        addPart(out, {.source = Source::Bonus, .amount = character.armorClassBonus});
+        addPart(out, {.source = Source::Spell,
+                      .key = "armorClass",
+                      .amount = buffPower(rules, character, "armorClass")});
+        leastPart(out, flat(effects.armorClass));
+        break;
+    }
+    case ModifiedValue::Attack:
+    case ModifiedValue::Shoot: {
+        const auto main = wornIn(items, character, EquipmentSlot::MainHand);
+        const auto mainUse = main.kind != nullptr ? useOf(*main.kind) : ItemUse::Other;
+        const bool armed = mainUse == ItemUse::Melee || mainUse == ItemUse::MeleeOneOrTwoHands;
+        const SkillDef* mainSkill = armed ? skillOf(rules, *main.kind) : nullptr;
+        const bool shot = what == ModifiedValue::Shoot;
+        const bool fromBow = shot && (mainSkill == nullptr || !mainSkill->shoots);
+        statisticParts(rules, character, year, party, effects, Statistic::Accuracy, 0, out);
+        const auto slot = fromBow ? EquipmentSlot::Bow : EquipmentSlot::MainHand;
+        const auto weapon = fromBow ? wornIn(items, character, EquipmentSlot::Bow) : main;
+        const bool counts =
+            fromBow ? weapon.kind != nullptr && useOf(*weapon.kind) == ItemUse::Missile : armed;
+        if (counts) {
+            const auto* skill = skillOf(rules, *weapon.kind);
+            addPart(out,
+                    {.source = Source::Skill,
+                     .slot = slot,
+                     .key = skill != nullptr ? skill->key : std::string(),
+                     .amount = skillBonus(rules, character, skill, &SkillDef::attack, party.weaponSkills),
+                     .value = skillLevel(rules, character, skill, party.weaponSkills)});
+            addPart(out, {.source = Source::Item, .slot = slot, .amount = weapon.kind->mod2});
+        }
+        addPart(out,
+                {.source = Source::Spell, .key = "attack", .amount = buffPower(rules, character, "attack")});
+        leastPart(out, flat(shot ? effects.shoot : effects.attack));
+        break;
+    }
+    case ModifiedValue::Damage:
+    case ModifiedValue::ShootDamage: {
+        if (what == ModifiedValue::ShootDamage && !effects.shootDamage) {
+            break;
+        }
+        const auto main = wornIn(items, character, EquipmentSlot::MainHand);
+        const auto mainUse = main.kind != nullptr ? useOf(*main.kind) : ItemUse::Other;
+        const bool armed = mainUse == ItemUse::Melee || mainUse == ItemUse::MeleeOneOrTwoHands;
+        const SkillDef* mainSkill = armed ? skillOf(rules, *main.kind) : nullptr;
+        if (what == ModifiedValue::Damage) {
+            if (armed) {
+                weaponParts(rules, items, character, year, effects, party, EquipmentSlot::MainHand, true,
+                            out);
+            } else {
+                statisticParts(rules, character, year, party, effects, Statistic::Might, 0, out);
+                addPart(out, {.source = Source::Spell,
+                              .key = "damage",
+                              .amount = buffPower(rules, character, "damage")});
+            }
+            leastPart(out, effects.damage);
+        } else {
+            const bool inHand = mainSkill != nullptr && mainSkill->shoots;
+            weaponParts(rules, items, character, year, effects, party,
+                        inHand ? EquipmentSlot::MainHand : EquipmentSlot::Bow, inHand, out);
+            leastPart(out, *effects.shootDamage);
+        }
+        break;
+    }
     }
     return out;
 }
@@ -534,6 +874,24 @@ int recoveryWith(const CharacterRules& rules, const CombatRules& combat, const d
 }
 
 } // namespace
+
+std::optional<EquipmentSlot> slowestWeapon(const CombatRules& combat, const data::ItemTable& items,
+                                           const Character& character) {
+    const auto recoveryOf = [&](const data::Item& item) {
+        const auto found = combat.recovery.find(skillWordOf(item));
+        return found == combat.recovery.end() ? 0 : found->second;
+    };
+    std::optional<EquipmentSlot> slowest;
+    int weapon = 0;
+    for (const auto slot : {EquipmentSlot::MainHand, EquipmentSlot::OffHand}) {
+        if (const auto held = wornIn(items, character, slot);
+            held.kind != nullptr && (!slowest || recoveryOf(*held.kind) > weapon)) {
+            weapon = recoveryOf(*held.kind);
+            slowest = slot;
+        }
+    }
+    return slowest;
+}
 
 int meleeRecovery(const CharacterRules& rules, const CombatRules& combat, const data::ItemTable& items,
                   const Character& character, const EffectSummary& effects) {

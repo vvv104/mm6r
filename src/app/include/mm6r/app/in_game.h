@@ -484,6 +484,22 @@ private:
     [[nodiscard]] float facesTop() const;
     // The name of the skill `key` (GLOBAL.TXT); the key itself without one.
     [[nodiscard]] std::string skillName(std::string_view key) const;
+    // The lines of what makes the value of the stats page's row `row` of
+    // STATS.TXT (its label info.<title>.<row>): each part and where it comes
+    // from, the total, and a weapon's powers past it (06, the user's design).
+    // Where a part of a value of `character` comes from, by name (a
+    // resistance's spells are the party's).
+    [[nodiscard]] std::string modifierSource(const rules::Character& character, const rules::Modifier& part,
+                                             bool party) const;
+    // The bindings of the modifiers page of the character window for
+    // `character` (06): modLines.<n>.effect and modLines.<n>.source (of
+    // modLines.count), each modifier and where it comes from.
+    [[nodiscard]] std::unordered_map<std::string, std::string>
+    modifierPage(const rules::Character& character) const;
+    // What changes a statistic's effect said short for the modifiers page; nullopt for other parts.
+    [[nodiscard]] std::optional<std::string> statisticChange(const rules::Modifier& part) const;
+    [[nodiscard]] std::vector<ui::LabelInfo::Row> modifierRows(const rules::Character& character,
+                                                               std::size_t row) const;
     void drawShop(IVec2 viewport);
     // The chest the party has open: its box over the view of the world.
     void drawChest(IVec2 viewport);

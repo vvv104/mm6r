@@ -213,7 +213,26 @@ core::Result<PaperDoll> parsePaperDoll(std::string_view json, std::string_view s
     if (const auto* view = read.object("ringView")) {
         Reader ring(*view, at + "ringView.");
         out.ringBack = ring.text("picture");
-        out.ringBackAt = ring.point("at");
+        const auto* pieces = ring.array("pieces");
+        if (pieces == nullptr || pieces->empty()) {
+            return makeError("the parts of the picture are required", at + "ringView.pieces");
+        }
+        for (std::size_t i = 0; i < pieces->size(); ++i) {
+            const auto& piece = (*pieces)[i];
+            const auto where = std::format("{}ringView.pieces[{}]", at, i);
+            const auto crop = piece.is_object() ? piece.find("crop") : piece.end();
+            const auto place =
+                piece.is_object() ? pointOf(piece.value("at", nlohmann::json())) : std::nullopt;
+            if (crop == piece.end() || !crop->is_array() || crop->size() != 4 || !place ||
+                !std::ranges::all_of(*crop, [](const nlohmann::json& n) { return n.is_number_integer(); })) {
+                return makeError("a crop of four numbers and a place are required", where);
+            }
+            PaperDoll::Piece part{.crop = {}, .at = *place};
+            for (std::size_t n = 0; n < 4; ++n) {
+                part.crop.at(n) = (*crop)[n].get<int>();
+            }
+            out.ringBackPieces.push_back(part);
+        }
         out.ringClose = ring.text("close");
         out.ringCloseAt = ring.point("closeAt");
         out.amuletAt = ring.point("amuletAt");
@@ -328,7 +347,9 @@ std::vector<DollLayer> dollLayers(const PaperDoll& doll, const rules::Character&
         out.push_back({.picture = doll.magnifier, .at = doll.magnifierAt, .slot = std::nullopt});
         return out;
     }
-    out.push_back({.picture = doll.ringBack, .at = doll.ringBackAt, .slot = std::nullopt});
+    for (const auto& piece : doll.ringBackPieces) {
+        out.push_back({.picture = doll.ringBack, .at = piece.at, .slot = std::nullopt, .crop = piece.crop});
+    }
     out.push_back({.picture = doll.ringClose, .at = doll.ringCloseAt, .slot = std::nullopt});
     const auto at = [&](EquipmentSlot slot, IVec2 where) {
         if (const auto w = worn(slot); w.kind != nullptr) {

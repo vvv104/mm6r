@@ -218,6 +218,8 @@ struct CharacterRules {
 
     // The effect of a statistic of `value`; below every step, that of the last.
     [[nodiscard]] int effectOf(int value) const noexcept;
+    // The values with the effect of `value`: from, and to (nullopt above the top step).
+    [[nodiscard]] std::pair<int, std::optional<int>> effectRange(int value) const noexcept;
     [[nodiscard]] const ClassLineDef* findClass(std::string_view key) const noexcept;
     // The index of the skill `key` in `skills`, or -1.
     [[nodiscard]] int skillIndex(std::string_view key) const noexcept;

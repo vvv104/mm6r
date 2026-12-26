@@ -333,8 +333,11 @@ void InfoPopup::drawLabel(render::Canvas& canvas, IVec2 viewport, Vec2 pointer, 
     to.y += step;
     for (const auto& row : info.rows) {
         write(canvas, m_notes, row.label, to, inside, scale, kTextInk);
-        write(canvas, m_notes, ":", {to.x + labelWidth + kColonPast, to.y}, inside, scale, kTextInk);
-        to.y += write(canvas, m_notes, row.text, {to.x + rowText, to.y}, inside - rowText, scale, kTextInk);
+        if (info.colons) {
+            write(canvas, m_notes, ":", {to.x + labelWidth + kColonPast, to.y}, inside, scale, kTextInk);
+        }
+        to.y += write(canvas, m_notes, row.text, {to.x + rowText, to.y}, inside - rowText, scale,
+                      row.ink != 0 ? row.ink : kTextInk);
     }
 }
 
@@ -676,22 +679,25 @@ void InfoPopup::drawItem(render::Canvas& canvas, IVec2 viewport, Vec2 pointer, c
     // Beside the pointer: right of it on the left half of the screen, else left.
     const Vec2 at = placed(mouse, screen, {kItemWidth, boxHeight}, kItemTop);
     drawFrame(canvas, at, {kItemWidth, boxHeight}, scale);
-    // The picture, the part of it inside the frame, in the middle of its height.
+    // The picture, the part of it inside the frame's edge (as the original
+    // shows it: its edge drawn whole over a picture wider than its column),
+    // in the middle of its height.
     if (picture != nullptr) {
         Vec2 to = at + Vec2(pictureX, std::floor((boxHeight - pictureSize.y) / 2.0f));
         Vec2 from(0.0f);
         Vec2 extent = pictureSize;
-        if (to.x < at.x) {
-            from.x = at.x - to.x;
+        const Vec2 inner = at + Vec2(kEdge);
+        if (to.x < inner.x) {
+            from.x = inner.x - to.x;
             extent.x -= from.x;
-            to.x = at.x;
+            to.x = inner.x;
         }
-        if (to.y < at.y) {
-            from.y = at.y - to.y;
+        if (to.y < inner.y) {
+            from.y = inner.y - to.y;
             extent.y -= from.y;
-            to.y = at.y;
+            to.y = inner.y;
         }
-        const Vec2 room = at + Vec2(kItemWidth, boxHeight) - to;
+        const Vec2 room = at + Vec2(kItemWidth, boxHeight) - Vec2(kEdge) - to;
         extent = Vec2(std::min(extent.x, room.x), std::min(extent.y, room.y));
         if (extent.x > 0.0f && extent.y > 0.0f) {
             const std::array quads{

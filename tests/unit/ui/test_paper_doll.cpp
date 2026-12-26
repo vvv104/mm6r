@@ -66,6 +66,9 @@ TEST_CASE("parsePaperDoll reads ui/paper_doll.json, read from the exe") {
     CHECK(d.bodies[7].arm1At == mm6r::IVec2(585, 104));
     CHECK(d.armor.size() == 13);
     CHECK(d.rings.size() == 6);
+    // The view of the rings: its back's mesh in parts over the doll's window.
+    REQUIRE_FALSE(d.ringBackPieces.empty());
+    CHECK(d.ringBackPieces[0].at == mm6r::IVec2(485, 11));
     CHECK_FALSE(d.offHandAt.empty());
     CHECK_FALSE(mm6r::ui::parsePaperDoll(R"({"bodies": []})", "a.json").ok());
 }
@@ -90,6 +93,8 @@ TEST_CASE("the doll draws as the exe: the bow behind, the hand over the weapon, 
     d.hand = "lefthand";
     d.magnifier = "magnif";
     d.ringBack = "backhand";
+    d.ringBackPieces = {{.crop = {1, 28, 150, 20}, .at = {482, 8}},
+                        {.crop = {1, 28, 150, 307}, .at = {482, 28}}};
     d.ringClose = "guy";
     d.rings.at(0) = {9, 9};
     const auto items =
@@ -126,8 +131,13 @@ TEST_CASE("the doll draws as the exe: the bow behind, the hand over the weapon, 
 
     // The view of the rings instead of the magnifier.
     const auto rings = mm6r::ui::dollLayers(d, c, items, true);
-    REQUIRE(rings.size() >= 3);
+    REQUIRE(rings.size() >= 4);
+    // Its back in its parts, each with its crop.
+    CHECK(rings[rings.size() - 4].picture == "backhand");
+    CHECK(rings[rings.size() - 4].at == mm6r::IVec2(482, 8));
+    CHECK(rings[rings.size() - 4].crop == std::array<int, 4>{1, 28, 150, 20});
     CHECK(rings[rings.size() - 3].picture == "backhand");
+    CHECK(rings[rings.size() - 3].crop == std::array<int, 4>{1, 28, 150, 307});
     CHECK(rings.back().picture == "ring");
     CHECK(rings.back().at == mm6r::IVec2(9, 9));
     CHECK(rings.back().slot == EquipmentSlot::Ring1);

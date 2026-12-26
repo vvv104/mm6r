@@ -242,6 +242,55 @@ void expireBuffs(const CharacterRules& rules, std::span<Character> party, Buffs&
                                            const Character& character, int year,
                                            const PartyBonuses& party = {});
 
+// One part of a value the character window shows, where it comes from and
+// how much it adds, as collectEffects counts it (06, the user's design).
+struct Modifier {
+    enum class Source : std::uint8_t {
+        Base,      // the character's own
+        Age,       // the base by the percent of the age
+        Condition, // the base by the percent of the main condition, `condition`
+        Bonus,     // what potions and events add for a while
+        Item,      // an item worn in `slot`
+        Skill,     // the skill `key` of the item in `slot`
+        Statistic, // the effect of `statistic`
+        Spell,     // the spell `key` of BuffRules, on the character or the party
+        Hirelings, // what the party's hirelings add
+        Class,     // the class at the character's level, `each` a level
+        Least,     // raised to the rules' least
+    };
+    Source source = Source::Base;
+    std::optional<EquipmentSlot> slot;
+    std::optional<std::size_t> condition;
+    std::optional<Statistic> statistic;
+    std::string key;
+    int amount = 0;
+    int amountMax = 0; // the most of a damage; else as `amount`
+    int each = 0;      // of hit or spell points: the points a level gives (Class, Statistic, Skill)
+    int value = 0;     // of hit or spell points: the statistic (Statistic), the skill's level (Skill)
+};
+
+// The values the character window shows that `modifiersOf` takes apart:
+// `index` a statistic (by Statistic) or a resistance (as EffectSummary).
+enum class ModifiedValue : std::uint8_t {
+    Statistic,
+    Resistance,
+    HitPoints,
+    SpellPoints,
+    ArmorClass,
+    Level,
+    Attack,
+    Damage,
+    Shoot,
+    ShootDamage,
+};
+
+// The parts of a value of collectEffects, adding up to it (its present
+// column); none of a value there is not (nothing to shoot with).
+[[nodiscard]] std::vector<Modifier> modifiersOf(const CharacterRules& rules, const data::ItemTable& items,
+                                                const Character& character, int year,
+                                                const PartyBonuses& party, ModifiedValue what,
+                                                std::size_t index = 0);
+
 // Whether `character` can act under `rules` (no condition that keeps it
 // from acting; recovery after an attack is `ready`).
 [[nodiscard]] bool canAct(const Character& character, const CharacterRules& rules);
@@ -311,6 +360,11 @@ struct BlasterShot {
 // monster's resistance is not taken off.
 [[nodiscard]] int arrowDamage(const CombatRules& combat, const data::ItemTable& items,
                               const Character& character, const Random& random, int against = 0);
+
+// The hand whose weapon sets the recovery of a blow (meleeRecovery): the
+// main hand's, the other's if slower; nullopt with neither.
+[[nodiscard]] std::optional<EquipmentSlot>
+slowestWeapon(const CombatRules& combat, const data::ItemTable& items, const Character& character);
 
 // Whether the arrows of `character`'s bow explode (CombatRules::explosion).
 [[nodiscard]] bool arrowsExplode(const CombatRules& combat, const data::ItemTable& items,

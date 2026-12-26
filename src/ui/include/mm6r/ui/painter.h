@@ -45,17 +45,20 @@ public:
 private:
     // The picture `name`, cut to `crop` (x, y, width, height in its pixels) when
     // given, then to an oval when `oval`, its outline of `clearEdge` taken off,
-    // then turned `rotate` degrees clockwise.
+    // then turned `rotate` degrees clockwise, made `smooth` times larger with its
+    // edge smoothed (core::smoothedEdges) when above 1.
     const render::Texture* icon(const std::string& name, bool colorKey, bool oval = false, int darkBelow = 0,
                                 const std::optional<std::array<float, 4>>& crop = std::nullopt,
                                 float rotate = 0.0f, std::optional<std::uint32_t> clearEdge = std::nullopt,
-                                bool clearBlack = false);
+                                bool clearBlack = false, int smooth = 0);
     // The surface map of the tube of an arc node of `size` pixels, made once for each size.
     const render::Texture& arc(const Node& node, Vec2 size, float scale);
     // A round button of `node` (`rim` set) `size` across.
     const render::Texture* round(const Node& node, const std::string& face, Vec2 size);
     // The button of `node`'s icon with its engraving pressed in.
     const render::Texture* pressed(const Node& node);
+    // The icon of `node` with its own mark wiped (Node::wipe), made once.
+    const render::Texture* wiped(const Node& node);
     void drawArc(render::Canvas& canvas, const Placed& placed, float scale, const Bindings& bindings);
     void drawGrid(render::Canvas& canvas, const Placed& grid, float scale, const Bindings& bindings);
     // A `caps` label's text in the small capitals, as it is aligned, its middle on the
