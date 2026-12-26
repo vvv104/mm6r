@@ -96,6 +96,7 @@ struct ControlKeys {
     // turns the open window to it. P (profile) and V (victories) for Stats
     // and Awards, since S and A, the exe's, walk.
     Binding statsPage = Binding::ofKey(platform::Key::P);
+    Binding modifiersPage = Binding::ofKey(platform::Key::O); // ours: the page of modifiers
     Binding skillsPage = Binding::ofKey(platform::Key::K);
     Binding inventoryPage = Binding::ofKey(platform::Key::I);
     Binding awardsPage = Binding::ofKey(platform::Key::V);

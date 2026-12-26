@@ -28,6 +28,7 @@
 #include <cmath>
 #include <format>
 #include <fstream>
+#include <functional>
 #include <initializer_list>
 #include <iterator>
 #include <map>
@@ -38,6 +39,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -1521,6 +1523,10 @@ std::string InGame::windowTip() const {
     if (!command) {
         return {};
     }
+    // Our button of the modifiers, its own word.
+    if (*command == "page.modifiers") {
+        return named(m_characterWindow->strings().get("modifiers.button"), &m_controls.keys().modifiersPage);
+    }
     for (const auto& button : kWindowButtonTexts) {
         if (*command == button.command) {
             return named(text.at(button.text),
@@ -2429,8 +2435,9 @@ void InGame::pressCharacter(std::size_t index) {
 std::optional<std::string_view> InGame::pageKey(const platform::Event& event) const {
     const auto& keys = m_controls.keys();
     for (const auto& [binding, page] :
-         {std::pair{&keys.statsPage, "stats"}, std::pair{&keys.skillsPage, "skills"},
-          std::pair{&keys.inventoryPage, "inventory"}, std::pair{&keys.awardsPage, "awards"}}) {
+         {std::pair{&keys.statsPage, "stats"}, std::pair{&keys.modifiersPage, "modifiers"},
+          std::pair{&keys.skillsPage, "skills"}, std::pair{&keys.inventoryPage, "inventory"},
+          std::pair{&keys.awardsPage, "awards"}}) {
         if (binding->pressedBy(event)) {
             return page;
         }
@@ -2769,11 +2776,18 @@ std::optional<std::size_t> InGame::wornAt(const rules::Character& character, Vec
             continue;
         }
         const Vec2 local = units - Vec2(layer.at);
-        if (local.x < 0.0f || local.y < 0.0f || local.x >= static_cast<float>(mask->width()) ||
-            local.y >= static_cast<float>(mask->height())) {
+        const Vec2 from =
+            layer.crop ? Vec2(static_cast<float>((*layer.crop)[0]), static_cast<float>((*layer.crop)[1]))
+                       : Vec2(0.0f);
+        const Vec2 extent =
+            layer.crop ? Vec2(static_cast<float>((*layer.crop)[2]), static_cast<float>((*layer.crop)[3]))
+                       : Vec2(static_cast<float>(mask->width()), static_cast<float>(mask->height()));
+        const Vec2 pixel = from + local;
+        if (local.x < 0.0f || local.y < 0.0f || local.x >= extent.x || local.y >= extent.y ||
+            pixel.x >= static_cast<float>(mask->width()) || pixel.y >= static_cast<float>(mask->height())) {
             continue;
         }
-        if (mask->at(static_cast<u32>(local.x), static_cast<u32>(local.y)).a == 0) {
+        if (mask->at(static_cast<u32>(pixel.x), static_cast<u32>(pixel.y)).a == 0) {
             continue;
         }
         return layer.slot ? std::optional(static_cast<std::size_t>(*layer.slot)) : std::nullopt;
@@ -2797,9 +2811,10 @@ InGame::Inspected InGame::inspectedItem() {
         }
         return &character.items[static_cast<std::size_t>(index) - 1];
     };
-    // The character window's bag and doll.
+    // The character window's bag and doll; the doll on every page, as it is
+    // seen on every page (the user's rule).
     if (m_characterOpen && m_characterWindow) {
-        if (m_characterWindow->page() != "inventory" || m_character >= characters.size()) {
+        if (m_character >= characters.size()) {
             return {};
         }
         auto& character = characters[m_character];
@@ -2811,6 +2826,22 @@ InGame::Inspected InGame::inspectedItem() {
                 return {.item = &character.items[static_cast<std::size_t>(character.equipment[*slot]) - 1],
                         .appraised = true,
                         .mustAct = true};
+            }
+        }
+        // The item a line of the modifiers page names (the user's design).
+        constexpr std::string_view kModifierItem = "mod.item.";
+        if (const auto command = m_characterWindow->commandAt(m_pointer);
+            command && command->starts_with(kModifierItem)) {
+            const auto line = static_cast<std::size_t>(std::atoi(command->c_str() + kModifierItem.size())) +
+                              m_characterWindow->top("mod");
+            const auto page = modifierPage(character);
+            if (const auto found = page.find(std::format("modLines.{}.slot", line)); found != page.end()) {
+                const auto slot = static_cast<std::size_t>(std::atoi(found->second.c_str()));
+                if (slot < character.equipment.size() && character.equipment[slot] > 0) {
+                    return {.item = &character.items[static_cast<std::size_t>(character.equipment[slot]) - 1],
+                            .appraised = true,
+                            .mustAct = true};
+                }
             }
         }
         return {};
@@ -3006,6 +3037,29 @@ void InGame::stepInspect(float seconds) {
                                .colours = &m_quickReference,
                                .trainingExperience = m_trade.trainingExperience,
                                .now = m_world.clock().ticks()});
+            // The parts of a value of the stats page (info.<text>.<row>) under
+            // its description (the user's design); not of a skill
+            // (info.skill.<group>.<n>).
+            constexpr std::string_view kInfo = "info.";
+            const std::string_view label = *command;
+            const auto dot = label.rfind('.');
+            const bool ofStats = m_inspectedLabel && label.starts_with(kInfo) &&
+                                 label.size() > kInfo.size() &&
+                                 std::isdigit(static_cast<unsigned char>(label[kInfo.size()])) != 0;
+            if (ofStats && dot != std::string_view::npos) {
+                std::size_t row = 0;
+                const auto [end, error] =
+                    std::from_chars(label.data() + dot + 1, label.data() + label.size(), row);
+                if (error == std::errc{} && end == label.data() + label.size()) {
+                    auto rows = modifierRows(character, row);
+                    if (!rows.empty()) {
+                        m_inspectedLabel->colons = false;
+                    }
+                    m_inspectedLabel->rows.insert(m_inspectedLabel->rows.end(),
+                                                  std::make_move_iterator(rows.begin()),
+                                                  std::make_move_iterator(rows.end()));
+                }
+            }
             return;
         }
     }
@@ -5031,6 +5085,21 @@ bool InGame::handleCharacterWindow(const platform::Event& event) {
     if (const auto page = pageKey(event)) {
         (void)m_characterWindow->command(std::format("page.{}", *page));
         return true;
+    }
+    // The wheel scrolls a page's list a line a notch, as its arrows (the user's design).
+    if (event.type == Type::MouseWheel && event.wheel.y != 0.0f) {
+        const auto page = m_characterWindow->page();
+        std::string_view list;
+        if (page == "modifiers") {
+            list = "mods";
+        } else if (page == "awards") {
+            list = "awards";
+        }
+        if (!list.empty()) {
+            (void)m_characterWindow->command(
+                std::format("{}.{}", list, event.wheel.y > 0.0f ? "up" : "down"));
+            return true;
+        }
     }
     if (m_characterStep.by != 0) {
         // In the window every character is shown in turn, whatever its
@@ -8721,6 +8790,485 @@ void InGame::learnLesson(const std::string& key) {
     m_world.sayKeeper("served");
 }
 
+namespace {
+
+// The value a row of STATS.TXT on the stats page shows (its labels,
+// ui/layouts/character_stats.json), and its index; none of a row of no value.
+std::optional<std::pair<rules::ModifiedValue, std::size_t>> modifiedValueOfRow(std::size_t row) {
+    using Value = rules::ModifiedValue;
+    // The seven statistics, then these.
+    constexpr std::size_t kHitPointsRow = 7;
+    constexpr std::size_t kArmorClassRow = 8;
+    constexpr std::size_t kSpellPointsRow = 9;
+    constexpr std::size_t kLevelRow = 13;
+    constexpr std::size_t kAttackRow = 15;
+    constexpr std::size_t kDamageRow = 16;
+    constexpr std::size_t kShootRow = 17;
+    constexpr std::size_t kShootDamageRow = 18;
+    constexpr std::size_t kFirstResistanceRow = 19;
+    // Fire, electricity, cold, poison, magic down the page; their resistances by EffectSummary.
+    constexpr std::array<std::size_t, 5> kResistanceOfRow = {0, 2, 1, 3, 4};
+    if (row < rules::kStatistics) {
+        return std::pair{Value::Statistic, row};
+    }
+    if (row >= kFirstResistanceRow && row < kFirstResistanceRow + kResistanceOfRow.size()) {
+        return std::pair{Value::Resistance, kResistanceOfRow.at(row - kFirstResistanceRow)};
+    }
+    switch (row) {
+    case kHitPointsRow:
+        return std::pair{Value::HitPoints, std::size_t{0}};
+    case kArmorClassRow:
+        return std::pair{Value::ArmorClass, std::size_t{0}};
+    case kSpellPointsRow:
+        return std::pair{Value::SpellPoints, std::size_t{0}};
+    case kLevelRow:
+        return std::pair{Value::Level, std::size_t{0}};
+    case kAttackRow:
+        return std::pair{Value::Attack, std::size_t{0}};
+    case kDamageRow:
+        return std::pair{Value::Damage, std::size_t{0}};
+    case kShootRow:
+        return std::pair{Value::Shoot, std::size_t{0}};
+    case kShootDamageRow:
+        return std::pair{Value::ShootDamage, std::size_t{0}};
+    default:
+        return std::nullopt;
+    }
+}
+
+// The statistics' and the elements' names on the stats page (GLOBAL.TXT, read from the exe).
+constexpr std::array<std::size_t, rules::kStatistics> kStatisticTexts = {144, 116, 163, 75, 1, 211, 136};
+constexpr std::array<std::pair<std::string_view, std::size_t>, 4> kElementTexts = {
+    {{"fire", 87}, {"electricity", 71}, {"cold", 43}, {"poison", 166}}};
+// The other values' names there: hit and spell points, armor class, level,
+// attack, damage, shoot, magic (GLOBAL.TXT, as the page's labels).
+constexpr std::array<std::size_t, 8> kValueTexts = {108, 212, 12, 131, 18, 53, 203, 138};
+
+// "+5", "-8", "+3-9".
+std::string signedAmount(int least, int most) {
+    const auto signed_ = [](int value) {
+        return value < 0 ? std::to_string(value) : "+" + std::to_string(value);
+    };
+    return least == most ? signed_(least) : signed_(least) + "-" + std::to_string(most);
+}
+
+// "5", "3-9".
+std::string plainAmount(int least, int most) {
+    return least == most ? std::to_string(least) : std::to_string(least) + "-" + std::to_string(most);
+}
+
+// What is added green, what is taken red, one that does nothing grey (the
+// user's design; the stats page's green and red).
+constexpr u32 kAddedInk = 0x00FF00FFU;
+constexpr u32 kTakenInk = 0xFF0000FFU;
+constexpr u32 kGreyInk = 0x8C8C8CFFU;
+constexpr u32 kWhiteInk = 0xFFFFFFFFU;
+
+// Whether a part of a value would change by taking an item off, a spell
+// ending, a cure or a hireling leaving: coloured and on the modifiers page;
+// the rest (the base, the class, skills, statistics, age, the least) white
+// on the card alone (the user's rule).
+bool removable(rules::Modifier::Source source) {
+    using Source = rules::Modifier::Source;
+    return source == Source::Item || source == Source::Spell || source == Source::Bonus ||
+           source == Source::Condition || source == Source::Hirelings;
+}
+
+// signedAmount coloured as added or taken.
+std::string amountInk(int least, int most) {
+    return ui::coloured(signedAmount(least, most), least < 0 ? kTakenInk : kAddedInk);
+}
+
+// The source of what is temporary (a spell, potions and events, the main
+// condition) green where it adds, red where it takes (the user's rule).
+u32 temporaryInk(const rules::Modifier& part) {
+    using Source = rules::Modifier::Source;
+    if (part.source != Source::Spell && part.source != Source::Bonus && part.source != Source::Condition) {
+        return 0;
+    }
+    return part.amount < 0 ? kTakenInk : kAddedInk;
+}
+
+// `text` (no marks of colours) as it goes into `width` as `measure` measures:
+// whole, or cut with "..." after it, the dots within the width too.
+std::string cutToWidth(const std::string& text, float width,
+                       const std::function<float(std::string_view)>& measure) {
+    if (measure(text) <= width) {
+        return text;
+    }
+    constexpr std::string_view kDots = "...";
+    std::string cut = text;
+    while (!cut.empty() && measure(cut + std::string(kDots)) > width) {
+        cut.pop_back();
+    }
+    while (!cut.empty() && cut.back() == ' ') {
+        cut.pop_back();
+    }
+    return cut + std::string(kDots);
+}
+
+// `text` without the marks of its colours.
+std::string plainText(std::string_view text) {
+    std::string out;
+    for (const auto& run : ui::colouredRuns(text, kWhiteInk)) {
+        out += run.text;
+    }
+    return out;
+}
+
+} // namespace
+
+std::string InGame::modifierSource(const rules::Character& character, const rules::Modifier& part,
+                                   bool party) const {
+    using Source = rules::Modifier::Source;
+    const auto& text = m_maps->text();
+    const auto& strings = m_characterWindow->strings();
+    // What the temporary or the main condition changes of a statistic's
+    // effect: the statistic, its change, why, the change of the effect.
+    if ((part.source == Source::Bonus || part.source == Source::Condition) && part.statistic) {
+        const auto why = part.source == Source::Bonus ? strings.get("modifiers.temporary")
+                         : part.condition && *part.condition < m_characterRules.conditions.size()
+                             ? std::string(text.at(static_cast<std::size_t>(
+                                   m_characterRules.conditions[*part.condition].nameText)))
+                             : std::string();
+        const auto name = std::string(text.at(kStatisticTexts.at(static_cast<std::size_t>(*part.statistic))));
+        const auto change = signedAmount(part.value, part.value);
+        if (part.each == 0) {
+            return ui::filledPattern(strings.get("modifiers.statisticChange"),
+                                     {name, change, why, signedAmount(part.amount, part.amount)});
+        }
+        const int effect = part.amount / part.each;
+        return ui::filledPattern(
+            strings.get("modifiers.statisticChangePoints"),
+            {name, change, why, signedAmount(effect, effect), std::to_string(part.each)});
+    }
+    switch (part.source) {
+    case Source::Base:
+        return strings.get("modifiers.base");
+    case Source::Age:
+        return strings.get("modifiers.age");
+    case Source::Condition:
+        return part.condition && *part.condition < m_characterRules.conditions.size()
+                   ? std::string(text.at(
+                         static_cast<std::size_t>(m_characterRules.conditions[*part.condition].nameText)))
+                   : std::string();
+    case Source::Bonus:
+        return strings.get("modifiers.bonus");
+    case Source::Item: {
+        const auto* item = part.slot ? character.equipped(*part.slot) : nullptr;
+        return item != nullptr ? itemName(*item) : std::string();
+    }
+    case Source::Skill: {
+        // One named as a spell (Meditation) said to be a skill (the user's rule).
+        auto skill = skillName(part.key);
+        const auto namesSkill = [&](const rules::BuffRules::Listed& entry) {
+            return text.at(static_cast<std::size_t>(entry.text)) == skill;
+        };
+        if (std::ranges::any_of(m_characterRules.buffs.characterList, namesSkill) ||
+            std::ranges::any_of(m_characterRules.buffs.partyList, namesSkill)) {
+            skill = ui::filledPattern(strings.get("modifiers.skill"), {skill});
+        }
+        if (part.value == 0) {
+            return skill;
+        }
+        // Its level and its mastery's times; of hit or spell points, the points a level.
+        const auto index = m_characterRules.skillIndex(part.key);
+        const auto mastery = index >= 0 && static_cast<std::size_t>(index) < character.skills.size()
+                                 ? character.skills[static_cast<std::size_t>(index)].mastery
+                                 : rules::Mastery::None;
+        std::string named;
+        if (mastery == rules::Mastery::Expert) {
+            named = std::string(text.at(kExpertText)) + " ";
+        } else if (mastery == rules::Mastery::Master) {
+            named = std::string(text.at(kMasterText)) + " ";
+        }
+        // The times only where they say something: not a plain x1 (the user's rule).
+        const int times = part.amount / (part.value * std::max(1, part.each));
+        const auto timesSaid =
+            named.empty() && times == 1 ? std::string() : std::format(" ({}x{})", named, times);
+        if (part.each == 0) {
+            return ui::filledPattern(strings.get("modifiers.skillTimes"),
+                                     {skill, std::to_string(part.value), timesSaid});
+        }
+        return ui::filledPattern(strings.get("modifiers.skillPoints"),
+                                 {skill, std::to_string(part.value), timesSaid, std::to_string(part.each)});
+    }
+    case Source::Statistic: {
+        const auto name =
+            part.statistic
+                ? std::string(text.at(kStatisticTexts.at(static_cast<std::size_t>(*part.statistic))))
+                : std::string();
+        if (part.value == 0) {
+            return name;
+        }
+        // The statistic, the values sharing its effect; of hit or spell points,
+        // the points a level.
+        const auto [from, to] = m_characterRules.effectRange(part.value);
+        const auto range = to ? ui::filledPattern(strings.get("modifiers.range"),
+                                                  {std::to_string(from), std::to_string(*to)})
+                              : ui::filledPattern(strings.get("modifiers.rangeUp"), {std::to_string(from)});
+        if (part.each == 0) {
+            return ui::filledPattern(strings.get("modifiers.statisticEffect"),
+                                     {name, std::to_string(part.value), range});
+        }
+        return ui::filledPattern(strings.get("modifiers.statisticPoints"),
+                                 {name, std::to_string(part.value), range,
+                                  std::to_string(part.amount / part.each), std::to_string(part.each)});
+    }
+    case Source::Spell: {
+        // A spell's name by its slot's key, on the character or the party;
+        // one named as a value (Speed) or a skill (Meditation) said to be
+        // magic (the user's rule).
+        const auto slot = m_characterRules.buffs.slot(part.key, party);
+        const auto& listed = party ? m_characterRules.buffs.partyList : m_characterRules.buffs.characterList;
+        std::string name = part.key;
+        for (const auto& entry : listed) {
+            if (slot && std::ranges::find(entry.slots, *slot) != entry.slots.end()) {
+                name = std::string(text.at(static_cast<std::size_t>(entry.text)));
+                break;
+            }
+        }
+        const auto namesValue = [&](std::size_t row) { return text.at(row) == name; };
+        if (std::ranges::any_of(kStatisticTexts, namesValue) ||
+            std::ranges::any_of(kElementTexts,
+                                [&](const auto& element) { return namesValue(element.second); }) ||
+            std::ranges::any_of(kValueTexts, namesValue) ||
+            std::ranges::any_of(m_characterRules.skills,
+                                [&](const rules::SkillDef& skill) { return skillName(skill.key) == name; })) {
+            return ui::filledPattern(strings.get("modifiers.magic"), {name});
+        }
+        return name;
+    }
+    case Source::Hirelings:
+        return strings.get("modifiers.hirelings");
+    case Source::Class:
+        return ui::filledPattern(strings.get("modifiers.class"),
+                                 {std::to_string(character.level), std::to_string(part.each)});
+    case Source::Least:
+        return strings.get("modifiers.least");
+    }
+    return {};
+}
+
+std::optional<std::string> InGame::statisticChange(const rules::Modifier& part) const {
+    // On the modifiers page, what changes a statistic's effect said short, its
+    // formula left to the card (the user's rule): "+22 Intellect", one of the
+    // main condition with its name.
+    using Source = rules::Modifier::Source;
+    if ((part.source != Source::Bonus && part.source != Source::Condition) || !part.statistic) {
+        return std::nullopt;
+    }
+    const auto& text = m_maps->text();
+    const auto& strings = m_characterWindow->strings();
+    const auto name = std::string(text.at(kStatisticTexts.at(static_cast<std::size_t>(*part.statistic))));
+    const auto said = signedAmount(part.value, part.value) + " " + name;
+    if (part.source == Source::Bonus || !part.condition ||
+        *part.condition >= m_characterRules.conditions.size()) {
+        return said;
+    }
+    return ui::filledPattern(strings.get("modifiers.because"),
+                             {said, std::string(text.at(static_cast<std::size_t>(
+                                        m_characterRules.conditions[*part.condition].nameText)))});
+}
+
+std::unordered_map<std::string, std::string> InGame::modifierPage(const rules::Character& character) const {
+    // The values in the order of the stats page (STATS.TXT rows, 06) and
+    // their names (GLOBAL.TXT: the stats page's, the cards' for attack and
+    // damage, which name melee and missile apart).
+    struct PageRow {
+        std::size_t row;
+        std::size_t name;
+    };
+    constexpr std::array<PageRow, 20> kRows = {{{0, 144},  {1, 116},  {2, 163},  {3, 75},   {4, 1},
+                                                {5, 211},  {6, 136},  {7, 108},  {9, 212},  {8, 12},
+                                                {13, 131}, {15, 587}, {16, 588}, {17, 589}, {18, 590},
+                                                {19, 87},  {20, 71},  {21, 43},  {22, 166}, {23, 138}}};
+    constexpr float kTextSize = 0.7f; // the page's labels (character_modifiers.json)
+    constexpr float kEffectWidth = 176.0f;
+    constexpr float kSourceWidth = 228.0f;
+    const auto& text = m_maps->text();
+    const auto& strings = m_characterWindow->strings();
+    const int year = m_world.clock().date().year;
+    // Each modifier: what it does, where it comes from.
+    struct Shown {
+        std::string effect;
+        std::string source;
+        std::optional<rules::EquipmentSlot> slot; // of an item, whose card a right click shows
+        u32 ink = 0; // of the source: grey adding nothing, green or red what is temporary
+    };
+    std::vector<Shown> modifiers;
+    for (const auto& pageRow : kRows) {
+        const auto value = modifiedValueOfRow(pageRow.row);
+        if (!value) {
+            continue;
+        }
+        for (const auto& part : rules::modifiersOf(m_characterRules, m_maps->items(), character, year,
+                                                   partyBonuses(), value->first, value->second)) {
+            // Only what would change (removable); the rest is in the card of the stats page.
+            if (!removable(part.source)) {
+                continue;
+            }
+            // A resistance named so, apart from an element's damage (the user's rule).
+            const bool resistance = value->first == rules::ModifiedValue::Resistance;
+            const auto name =
+                resistance ? ui::filledPattern(strings.get("modifiers.resistance"), {text.at(pageRow.name)})
+                           : std::string(text.at(pageRow.name));
+            modifiers.push_back(
+                {.effect = ui::filledPattern(strings.get("modifiers.to"),
+                                             {amountInk(part.amount, part.amountMax), name}),
+                 .source = statisticChange(part).value_or(modifierSource(character, part, resistance)),
+                 .slot = part.source == rules::Modifier::Source::Item ? part.slot : std::nullopt,
+                 .ink = temporaryInk(part)});
+        }
+    }
+    // What the worn items do past the values; one that adds nothing for another, grey.
+    // Those of a kind together, the one that counts first, so that one that
+    // adds nothing (grey) stands under the one doing it (the user's rule).
+    auto powers = rules::wornPowers(m_harm, m_combat, m_maps->items(), character);
+    std::ranges::stable_sort(powers, [](const rules::WornPower& a, const rules::WornPower& b) {
+        return std::tie(a.kind, a.element) < std::tie(b.kind, b.element) ||
+               (std::tie(a.kind, a.element) == std::tie(b.kind, b.element) && a.counts && !b.counts);
+    });
+    for (const auto& power : powers) {
+        std::string said;
+        using Kind = rules::WornPower::Kind;
+        switch (power.kind) {
+        case Kind::Regeneration:
+            said = strings.get("modifiers.power.regeneration");
+            break;
+        case Kind::Mana:
+            said = strings.get("modifiers.power.mana");
+            break;
+        case Kind::Drain:
+            said = strings.get("modifiers.power.drain");
+            break;
+        case Kind::Recovery:
+            said = ui::filledPattern(strings.get("modifiers.power.recovery"), {std::to_string(power.least)});
+            break;
+        case Kind::Swift:
+            said = ui::filledPattern(strings.get("modifiers.power.swift"), {std::to_string(power.least)});
+            break;
+        case Kind::Element: {
+            const auto element = std::ranges::find(kElementTexts, power.element,
+                                                   &std::pair<std::string_view, std::size_t>::first);
+            said = ui::filledPattern(
+                strings.get("modifiers.to"),
+                {amountInk(power.least, power.most),
+                 ui::filledPattern(strings.get("modifiers.damage"),
+                                   {element != kElementTexts.end() ? std::string(text.at(element->second))
+                                                                   : power.element})});
+            break;
+        }
+        case Kind::Drains:
+            said = strings.get("modifiers.power.drains");
+            break;
+        case Kind::Force:
+            said = strings.get("modifiers.power.force");
+            break;
+        case Kind::Slays: {
+            // The special's own words when it has one (SPCITEMS.TXT).
+            const auto* item = character.equipped(power.slot);
+            const auto& specials = m_maps->itemBonuses().special.bonuses;
+            said =
+                item != nullptr && item->special > 0 &&
+                        static_cast<std::size_t>(item->special) <= specials.size()
+                    ? specials[static_cast<std::size_t>(item->special) - 1].description
+                    : ui::filledPattern(strings.get("modifiers.power.slays"), {std::to_string(power.least)});
+            break;
+        }
+        case Kind::Explodes:
+            said = strings.get("modifiers.power.explodes");
+            break;
+        }
+        const auto* item = character.equipped(power.slot);
+        std::string source = item != nullptr ? itemName(*item) : std::string();
+        const bool grey = !power.counts;
+        if (grey) {
+            said = ui::coloured(plainText(said), kGreyInk);
+        }
+        modifiers.push_back({.effect = std::move(said),
+                             .source = std::move(source),
+                             .slot = power.slot,
+                             .ink = grey ? kGreyInk : 0});
+    }
+    // A modifier a line, its two parts broken into more where they are long.
+    // In units as the painter draws it: the font at whole pixels (ui::Painter's
+    // text scale) times the label's size, on a unit of the window's scale.
+    const float scale = std::max(m_characterWindow->scale(), 1.0f);
+    const float unitsAPixel = std::max(1.0f, std::floor(scale)) * kTextSize / scale;
+    const auto measure = [this, unitsAPixel](std::string_view part) {
+        return m_font->width(part, unitsAPixel);
+    };
+    const auto wrapped = [&](const std::string& said, float width) {
+        std::vector<std::string> lines;
+        for (const auto& runs : ui::wrapRuns(ui::colouredRuns(said, kWhiteInk), width, measure)) {
+            std::string line;
+            for (const auto& run : runs) {
+                line += run.colour == kWhiteInk ? run.text : ui::coloured(run.text, run.colour);
+            }
+            lines.push_back(std::move(line));
+        }
+        return lines;
+    };
+    std::unordered_map<std::string, std::string> out;
+    std::size_t lines = 0;
+    for (const auto& [effect, source, slot, ink] : modifiers) {
+        const auto effects = wrapped(effect, kEffectWidth);
+        // A name too long for its column cut, "..." after it, on one line (the user's rule).
+        const auto cut = cutToWidth(source, kSourceWidth, measure);
+        const std::vector<std::string> sources{ink != 0 ? ui::coloured(cut, ink) : cut};
+        for (std::size_t n = 0; n < std::max(effects.size(), sources.size()); ++n) {
+            out[std::format("modLines.{}.effect", lines)] = n < effects.size() ? effects[n] : std::string();
+            out[std::format("modLines.{}.source", lines)] = n < sources.size() ? sources[n] : std::string();
+            if (slot) {
+                out[std::format("modLines.{}.slot", lines)] = std::to_string(static_cast<int>(*slot));
+            }
+            ++lines;
+        }
+    }
+    out["modLines.count"] = std::to_string(lines);
+    return out;
+}
+
+std::vector<ui::LabelInfo::Row> InGame::modifierRows(const rules::Character& character,
+                                                     std::size_t row) const {
+    using Value = rules::ModifiedValue;
+    const auto value = modifiedValueOfRow(row);
+    if (!value) {
+        return {};
+    }
+    const auto [what, index] = *value;
+    const auto& text = m_maps->text();
+    auto parts = rules::modifiersOf(m_characterRules, m_maps->items(), character, m_world.clock().date().year,
+                                    partyBonuses(), what, index);
+    // What stays first, then what would change (the user's rule), each in its order.
+    std::ranges::stable_partition(parts, [](const rules::Modifier& part) { return !removable(part.source); });
+    // Each part and where it comes from, the base as it is, what is added
+    // green and what is taken red (the user's design).
+    const auto inkOf = [](int amount) { return amount < 0 ? kTakenInk : kAddedInk; };
+    std::vector<ui::LabelInfo::Row> out;
+    for (const auto& part : parts) {
+        const bool base = part.source == rules::Modifier::Source::Base;
+        out.push_back({.label = modifierSource(character, part, what == Value::Resistance),
+                       .text = base ? plainAmount(part.amount, part.amountMax)
+                                    : signedAmount(part.amount, part.amountMax),
+                       .ink = removable(part.source) ? inkOf(part.amount) : 0U});
+    }
+    // What a weapon does beside it: more of an element (read from the exe).
+    if (!out.empty() && (what == Value::Damage || what == Value::ShootDamage)) {
+        for (const auto& power : rules::weaponPowers(m_combat, character, what == Value::ShootDamage)) {
+            const auto element = std::ranges::find(kElementTexts, power.element,
+                                                   &std::pair<std::string_view, std::size_t>::first);
+            if (element != kElementTexts.end() && power.most > 0) {
+                out.push_back({.label = std::string(text.at(element->second)),
+                               .text = signedAmount(power.least, power.most),
+                               .ink = kAddedInk});
+            }
+        }
+    }
+    return out;
+}
+
 std::string InGame::itemName(const rules::CharacterItem& item) const {
     const auto* kind = m_maps->items().find(item.number);
     if (kind != nullptr && (item.flags & rules::kIdentified) == 0 && !kind->unidentifiedName.empty()) {
@@ -11055,6 +11603,19 @@ void InGame::draw(IVec2 viewport, IVec2 origin) {
             }
             return inner(path);
         };
+        // The modifiers page: the values by where they come from, what the worn items do.
+        if (m_characterWindow->page() == "modifiers") {
+            bindings = [inner = std::move(bindings),
+                        page = modifierPage(character)](std::string_view path) -> std::optional<std::string> {
+                if (const auto found = page.find(std::string(path)); found != page.end()) {
+                    return found->second;
+                }
+                if (path.starts_with("modLines.")) {
+                    return std::string();
+                }
+                return inner(path);
+            };
+        }
         // The item in the hand follows the pointer.
         if (held) {
             const auto* kind = m_maps->items().find(held->number);

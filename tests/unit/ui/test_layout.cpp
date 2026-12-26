@@ -88,6 +88,11 @@ TEST_CASE("parseLayout reads arcs and oval images") {
     CHECK(children[1].thickness == doctest::Approx(4.0f));
     CHECK(children[1].span == doctest::Approx(60.0f));
     CHECK(parseLayout(R"({"thickness": -1})", "a.json").error().context == "a.json: thickness");
+    // A label's text smaller than the font, for a page of much.
+    const auto small = parseLayout(R"({"type": "label", "text": "x", "textSize": 0.8})", "s.json");
+    REQUIRE(small.ok());
+    CHECK(small.value().textSize == doctest::Approx(0.8f));
+    CHECK(parseLayout(R"({"type": "label"})", "s.json").value().textSize == doctest::Approx(1.0f));
     const auto cropped =
         parseLayout(R"({"type": "image", "image": "doll", "crop": [15, 0, 150, 353]})", "c.json");
     REQUIRE(cropped.ok());
@@ -239,6 +244,31 @@ TEST_CASE("a stack puts its shown children one under another") {
     CHECK(placed[1].position == Vec2(10.0f, 20.0f));
     CHECK(placed[2].position == Vec2(15.0f, 34.0f)); // under a, 4 below, 5 right
     CHECK(placed[3].position == Vec2(10.0f, 48.0f)); // under c, 2 below
+}
+
+TEST_CASE("wipe names the box of a button's own mark to wipe") {
+    const auto root = parseLayout(R"({"size": [640, 480], "children": [
+        {"type": "button", "image": "buttsta1", "wipe": [20, 3, 42, 27], "command": "page.modifiers"},
+        {"type": "button", "image": "buttsta1", "command": "page.stats"}]})",
+                                  "window.json")
+                          .value();
+    CHECK(root.children[0].wipe == std::array<std::uint32_t, 4>{20, 3, 42, 27});
+    CHECK_FALSE(root.children[1].wipe.has_value());
+    CHECK_FALSE(
+        parseLayout(R"({"size": [640, 480], "children": [{"type": "image", "wipe": [1, 2]}]})", "bad.json")
+            .ok());
+}
+
+TEST_CASE("cropFrom takes the part of an icon from a binding, else the node's crop") {
+    const auto root = parseLayout(R"({"size": [640, 480], "children": [
+        {"type": "image", "imageFrom": "a.icon", "cropFrom": "a.crop", "crop": [0, 0, 5, 5]}]})",
+                                  "doll.json")
+                          .value();
+    const auto& node = root.children[0];
+    CHECK(node.cropFrom == "a.crop");
+    CHECK(mm6r::ui::cropOf(node, model({{"a.crop", "1,28,150,20"}})) == std::array<float, 4>{1, 28, 150, 20});
+    CHECK(mm6r::ui::cropOf(node, model({})) == std::array<float, 4>{0, 0, 5, 5});
+    CHECK(mm6r::ui::cropOf(node, model({{"a.crop", "1,2"}})) == std::array<float, 4>{0, 0, 5, 5});
 }
 
 TEST_CASE("a grid finds the cell under a point; offsetFrom places a node by a binding") {

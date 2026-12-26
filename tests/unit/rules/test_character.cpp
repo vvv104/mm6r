@@ -7,11 +7,14 @@
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <filesystem>
 #include <memory>
+#include <optional>
 #include <ostream>
+#include <ranges>
 #include <string_view>
 #include <vector>
 
@@ -228,6 +231,14 @@ TEST_CASE("meleeRecovery: the slowest weapon, the armor and the shield eased by 
     auto quick = paladin(rules, {{EquipmentSlot::MainHand, 1}});
     quick.statistics[static_cast<std::size_t>(Statistic::Speed)] = 30;
     CHECK(recovery(rules, quick) == ticks(90 - rules.effectOf(30)));
+    // The values sharing an effect: the step's from to the next step's from less one.
+    const auto [from, to] = rules.effectRange(30);
+    CHECK(rules.effectOf(from) == rules.effectOf(30));
+    REQUIRE(to.has_value());
+    CHECK(rules.effectOf(*to) == rules.effectOf(30));
+    CHECK(rules.effectOf(*to + 1) != rules.effectOf(30));
+    CHECK(rules.effectOf(from - 1) != rules.effectOf(30));
+    CHECK_FALSE(rules.effectRange(100000).second.has_value());
 }
 
 TEST_CASE("collectEffects: what the hirelings add, to the skills' levels, Luck and four resistances") {
@@ -455,6 +466,204 @@ TEST_CASE("collectEffects: the bonuses of worn items add to both columns, after 
     sober.items[0].bonus = 8; // Hit Points
     sober.items[0].bonusStrength = 10;
     CHECK(collectEffects(rules, items, sober, kYear).fullHitPoints == plain.fullHitPoints + 10);
+}
+
+namespace {
+
+using mm6r::rules::ModifiedValue;
+using mm6r::rules::Modifier;
+
+// The sum of the parts, the least and the most.
+DamageRange summed(const std::vector<Modifier>& parts) {
+    DamageRange sum;
+    for (const auto& part : parts) {
+        sum.minimum += part.amount;
+        sum.maximum += part.amountMax;
+    }
+    return sum;
+}
+
+int amountOf(const std::vector<Modifier>& parts, Modifier::Source source,
+             std::optional<EquipmentSlot> slot = std::nullopt) {
+    int sum = 0;
+    for (const auto& part : parts) {
+        if (part.source == source && (!slot || part.slot == slot)) {
+            sum += part.amount;
+        }
+    }
+    return sum;
+}
+
+} // namespace
+
+TEST_CASE("modifiersOf: the parts of each value add up to what the window shows, each from where it comes") {
+    const auto rules = mm6Rules();
+    const auto items = testItems();
+    auto c = paladin(rules, {{EquipmentSlot::Armor, 4},
+                             {EquipmentSlot::MainHand, 1},
+                             {EquipmentSlot::Ring1, 7},
+                             {EquipmentSlot::OffHand, 5},
+                             {EquipmentSlot::Bow, 3}});
+    learn(rules, c, "sword", 3, Mastery::Expert);
+    learn(rules, c, "chain", 2, Mastery::Expert);
+    learn(rules, c, "shield", 2, Mastery::Master);
+    learn(rules, c, "bow", 4, Mastery::Basic);
+    c.statistics[static_cast<std::size_t>(Statistic::Might)] = 17;
+    c.statisticBonuses[static_cast<std::size_t>(Statistic::Might)] = 3;
+    c.items[0].bonus = 1; // STDITEMS row 1: Might
+    c.items[0].bonusStrength = 5;
+    c.items[1].special = 25; // of Power: +5 level
+    c.items[2].special = 1;  // of Protection: +10 to four resistances
+    c.items[2].bonus = 8;    // Hit Points
+    c.items[2].bonusStrength = 10;
+    c.resistanceBonuses[0] = 4;
+    c.levelBonus = 2;
+    c.armorClassBonus = 3;
+    const auto drunk = std::ranges::find(rules.conditions, "drunk", &mm6r::rules::ConditionDef::key);
+    c.conditions[static_cast<std::size_t>(drunk - rules.conditions.begin())] = 1;
+    c.buffs.at(rules.buffs.slot("might").value()) = {.expires = 1000, .power = 20, .mastery = 1};
+    c.buffs.at(rules.buffs.slot("damage").value()) = {.expires = 1000, .power = 6, .mastery = 1};
+    c.buffs.at(rules.buffs.slot("attack").value()) = {.expires = 1000, .power = 7, .mastery = 1};
+    c.buffs.at(rules.buffs.slot("armorClass").value()) = {.expires = 1000, .power = 9, .mastery = 1};
+    mm6r::rules::PartyBonuses party{.weaponSkills = 2, .armorSkills = 2, .luck = 5, .elementResistances = 20};
+    party.spellResistances[4] = 15;
+    const auto e = collectEffects(rules, items, c, kYear, party);
+    // Nothing here is raised to a least: the parts alone make each value.
+    const auto of = [&](ModifiedValue what, std::size_t index = 0) {
+        auto parts = mm6r::rules::modifiersOf(rules, items, c, kYear, party, what, index);
+        CHECK(std::ranges::none_of(parts,
+                                   [](const Modifier& m) { return m.source == Modifier::Source::Least; }));
+        return parts;
+    };
+
+    for (std::size_t s = 0; s < mm6r::rules::kStatistics; ++s) {
+        CAPTURE(s);
+        CHECK(summed(of(ModifiedValue::Statistic, s)).minimum == e.statistics[s]);
+    }
+    for (std::size_t i = 0; i < e.resistances.size(); ++i) {
+        CAPTURE(i);
+        CHECK(summed(of(ModifiedValue::Resistance, i)).minimum == e.resistances[i]);
+    }
+    CHECK(summed(of(ModifiedValue::Level)).minimum == e.level);
+    CHECK(summed(of(ModifiedValue::HitPoints)).minimum == e.fullHitPoints);
+    CHECK(summed(of(ModifiedValue::SpellPoints)).minimum == e.fullSpellPoints);
+    CHECK(summed(of(ModifiedValue::ArmorClass)).minimum == e.armorClass);
+    CHECK(summed(of(ModifiedValue::Attack)).minimum == e.attack);
+    CHECK(summed(of(ModifiedValue::Shoot)).minimum == e.shoot);
+    const auto damage = summed(of(ModifiedValue::Damage));
+    CHECK(damage.minimum == e.damage.minimum);
+    CHECK(damage.maximum == e.damage.maximum);
+    REQUIRE(e.shootDamage.has_value());
+    const auto shot = summed(of(ModifiedValue::ShootDamage));
+    CHECK(shot.minimum == e.shootDamage->minimum);
+    CHECK(shot.maximum == e.shootDamage->maximum);
+
+    // Might 17 drunk: halved by the condition; +3 for a while, +5 of the mail, +20 of the spell.
+    const auto might = of(ModifiedValue::Statistic, static_cast<std::size_t>(Statistic::Might));
+    CHECK(amountOf(might, Modifier::Source::Base) == 17);
+    CHECK(amountOf(might, Modifier::Source::Condition) == (17 / 2) - 17);
+    CHECK(amountOf(might, Modifier::Source::Bonus) == 3);
+    CHECK(amountOf(might, Modifier::Source::Item, EquipmentSlot::Armor) == 5);
+    CHECK(amountOf(might, Modifier::Source::Spell) == 20);
+    const auto condition = std::ranges::find(might, Modifier::Source::Condition, &Modifier::source);
+    REQUIRE(condition != might.end());
+    CHECK(condition->condition == e.condition);
+    const auto spell = std::ranges::find(might, Modifier::Source::Spell, &Modifier::source);
+    REQUIRE(spell != might.end());
+    CHECK(spell->key == "might");
+    // Luck: the hirelings' 5.
+    CHECK(amountOf(of(ModifiedValue::Statistic, static_cast<std::size_t>(Statistic::Luck)),
+                   Modifier::Source::Hirelings) == 5);
+    // Fire: +10 of the ring, +4 for a while, +20 of the hirelings.
+    const auto fire = of(ModifiedValue::Resistance, 0);
+    CHECK(amountOf(fire, Modifier::Source::Item, EquipmentSlot::Ring1) == 10);
+    CHECK(amountOf(fire, Modifier::Source::Bonus) == 4);
+    CHECK(amountOf(fire, Modifier::Source::Hirelings) == 20);
+    CHECK(amountOf(of(ModifiedValue::Resistance, 4), Modifier::Source::Spell) == 15);
+    // The level: +2 for a while, +5 of the sword of Power.
+    const auto level = of(ModifiedValue::Level);
+    CHECK(amountOf(level, Modifier::Source::Bonus) == 2);
+    CHECK(amountOf(level, Modifier::Source::Item, EquipmentSlot::MainHand) == 5);
+    // Hit points: +10 of the ring; the class's start, its points a level
+    // times the level, the five levels of the sword, Endurance's effect.
+    const auto hit = of(ModifiedValue::HitPoints);
+    const auto& points = rules.classes[c.classLine].hitPoints;
+    const int each = points.perLevel.at(static_cast<std::size_t>(c.tier));
+    CHECK(amountOf(hit, Modifier::Source::Item, EquipmentSlot::Ring1) == 10);
+    CHECK(amountOf(hit, Modifier::Source::Base) == points.base);
+    CHECK(amountOf(hit, Modifier::Source::Class) == each * c.level);
+    CHECK(amountOf(hit, Modifier::Source::Bonus) == each * 2);
+    CHECK(amountOf(hit, Modifier::Source::Item, EquipmentSlot::MainHand) == each * 5);
+    // Endurance's effect: of its lasting value, and what the condition
+    // (drunk) changes of it, together that of the value now.
+    const auto ofEndurance = [](const Modifier& m) { return m.statistic == Statistic::Endurance; };
+    int enduranceSum = 0;
+    for (const auto& m : hit | std::views::filter(ofEndurance)) {
+        enduranceSum += m.amount;
+    }
+    CHECK(enduranceSum ==
+          each * rules.effectOf(e.statistics[static_cast<std::size_t>(Statistic::Endurance)]));
+    const auto classPart = std::ranges::find(hit, Modifier::Source::Class, &Modifier::source);
+    REQUIRE(classPart != hit.end());
+    CHECK(classPart->each == each);
+    // Endurance 13 has no effect; drunk, half of it, takes some: that part
+    // alone, the change of the statistic from the lasting 13.
+    CHECK(
+        std::ranges::none_of(hit, [](const Modifier& m) { return m.source == Modifier::Source::Statistic; }));
+    const auto drunkPart = std::ranges::find_if(hit, [](const Modifier& m) {
+        return m.source == Modifier::Source::Condition && m.statistic == Statistic::Endurance;
+    });
+    REQUIRE(drunkPart != hit.end());
+    CHECK(drunkPart->each == each);
+    CHECK(drunkPart->condition == e.condition);
+    CHECK(c.statistics[static_cast<std::size_t>(Statistic::Endurance)] + drunkPart->value ==
+          e.statistics[static_cast<std::size_t>(Statistic::Endurance)]);
+    // Might in the damage: its lasting value's effect (17 and the item's 5),
+    // the temporary +3 and the spell's +20 as one change, the condition's last.
+    const auto damageParts = of(ModifiedValue::Damage);
+    const auto ofMight = [](const Modifier& m) { return m.statistic == Statistic::Might; };
+    int mightSum = 0;
+    for (const auto& m : damageParts | std::views::filter(ofMight)) {
+        mightSum += m.amount;
+    }
+    CHECK(mightSum == rules.effectOf(e.statistics[static_cast<std::size_t>(Statistic::Might)]));
+    const auto lastingMight = std::ranges::find_if(damageParts, [](const Modifier& m) {
+        return m.source == Modifier::Source::Statistic && m.statistic == Statistic::Might;
+    });
+    REQUIRE(lastingMight != damageParts.end());
+    CHECK(lastingMight->value == 17 + 5);
+    const auto temporaryMight = std::ranges::find_if(damageParts, [](const Modifier& m) {
+        return m.source == Modifier::Source::Bonus && m.statistic == Statistic::Might;
+    });
+    REQUIRE(temporaryMight != damageParts.end());
+    CHECK(temporaryMight->value == 3 + 20);
+    CHECK(temporaryMight->amount == rules.effectOf(17 + 5 + 23) - rules.effectOf(17 + 5));
+    // Armor class: the mail 8 + 2, its skill (2 + 2) x 1, Stone Skin 9, +3 for a while.
+    const auto armor = of(ModifiedValue::ArmorClass);
+    CHECK(amountOf(armor, Modifier::Source::Item, EquipmentSlot::Armor) == 10);
+    CHECK(amountOf(armor, Modifier::Source::Skill, EquipmentSlot::Armor) == 4);
+    // The skill's level (with the party's 2) and Speed's value, to show how they make it.
+    const auto armorSkill = std::ranges::find_if(armor, [](const Modifier& m) {
+        return m.source == Modifier::Source::Skill && m.slot == EquipmentSlot::Armor;
+    });
+    REQUIRE(armorSkill != armor.end());
+    CHECK(armorSkill->value == 4);
+    CHECK(armorSkill->each == 0);
+    const auto speed = std::ranges::find_if(armor, [](const Modifier& m) {
+        return m.source == Modifier::Source::Statistic && m.statistic == Statistic::Speed;
+    });
+    if (speed != armor.end()) {
+        CHECK(speed->value == e.statistics[static_cast<std::size_t>(Statistic::Speed)]);
+        CHECK(speed->amount == rules.effectOf(speed->value));
+    }
+    CHECK(amountOf(armor, Modifier::Source::Spell) == 9);
+    CHECK(amountOf(armor, Modifier::Source::Bonus) == 3);
+    // The damage: Heroism 6.
+    CHECK(amountOf(of(ModifiedValue::Damage), Modifier::Source::Spell) == 6);
+
+    // Nothing to shoot with: no parts.
+    auto bare = paladin(rules, {});
+    CHECK(mm6r::rules::modifiersOf(rules, items, bare, kYear, {}, ModifiedValue::ShootDamage).empty());
 }
 
 TEST_CASE("importCharacter reorders the statistics of a save and reads the skills") {

@@ -103,7 +103,8 @@ Result<Node> readNode(const nlohmann::json& json, const std::string& where) {
           std::pair{"lead", &node.lead}, std::pair{"imageFrom", &node.imageFrom},
           std::pair{"valueFrom", &node.valueFrom}, std::pair{"model", &node.model},
           std::pair{"offsetFrom", &node.offsetFrom}, std::pair{"rim", &node.rim},
-          std::pair{"mark", &node.mark}, std::pair{"engraving", &node.engraving}}) {
+          std::pair{"mark", &node.mark}, std::pair{"engraving", &node.engraving},
+          std::pair{"cropFrom", &node.cropFrom}}) {
         if (const auto it = field(name); it != json.end()) {
             if (!it->is_string()) {
                 return makeError("a string is required", at(name));
@@ -196,6 +197,21 @@ Result<Node> readNode(const nlohmann::json& json, const std::string& where) {
         node.crop = std::array<float, 4>{(*it)[0].get<float>(), (*it)[1].get<float>(), (*it)[2].get<float>(),
                                          (*it)[3].get<float>()};
     }
+    if (const auto it = field("wipe"); it != json.end()) {
+        if (!it->is_array() || it->size() != 4 ||
+            !std::ranges::all_of(*it, [](const nlohmann::json& n) { return n.is_number_unsigned(); })) {
+            return makeError("four whole numbers are required", at("wipe"));
+        }
+        node.wipe =
+            std::array<std::uint32_t, 4>{(*it)[0].get<std::uint32_t>(), (*it)[1].get<std::uint32_t>(),
+                                         (*it)[2].get<std::uint32_t>(), (*it)[3].get<std::uint32_t>()};
+    }
+    if (const auto it = field("smooth"); it != json.end()) {
+        if (!it->is_number_integer() || it->get<int>() < 0 || it->get<int>() > 16) {
+            return makeError("a whole number from 0 to 16 is required", at("smooth"));
+        }
+        node.smooth = it->get<int>();
+    }
     if (const auto it = field("darkBelow"); it != json.end()) {
         if (!it->is_number_integer() || it->get<int>() < 0 || it->get<int>() > 255) {
             return makeError("a whole number from 0 to 255 is required", at("darkBelow"));
@@ -214,7 +230,8 @@ Result<Node> readNode(const nlohmann::json& json, const std::string& where) {
             return makeError("#RRGGBB or #RRGGBBAA is required", at("clearEdge"));
         }
     }
-    for (const auto& [name, out] : {std::pair{"thickness", &node.thickness}, std::pair{"span", &node.span}}) {
+    for (const auto& [name, out] : {std::pair{"thickness", &node.thickness}, std::pair{"span", &node.span},
+                                    std::pair{"textSize", &node.textSize}}) {
         if (const auto it = field(name); it != json.end()) {
             if (!it->is_number() || it->get<float>() < 0.0f) {
                 return makeError("a number from 0 is required", at(name));
@@ -349,6 +366,27 @@ std::vector<Placed> arrange(const Node& root, Vec2 position, Vec2 size, float sc
         }
     }
     return out;
+}
+
+std::optional<std::array<float, 4>> cropOf(const Node& node, const Bindings& bindings) {
+    if (node.cropFrom.empty() || !bindings) {
+        return node.crop;
+    }
+    const auto value = bindings(node.cropFrom);
+    if (!value) {
+        return node.crop;
+    }
+    std::array<float, 4> crop{};
+    const char* at = value->c_str();
+    for (std::size_t i = 0; i < crop.size(); ++i) {
+        char* end = nullptr;
+        crop.at(i) = std::strtof(at, &end);
+        if (end == at || (i + 1 < crop.size() && *end != ',')) {
+            return node.crop;
+        }
+        at = end + (i + 1 < crop.size() ? 1 : 0);
+    }
+    return crop;
 }
 
 std::uint32_t colourOf(const Node& node, const Bindings& bindings) {

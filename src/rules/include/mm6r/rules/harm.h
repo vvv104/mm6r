@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <optional>
 #include <random>
 #include <span>
 #include <string>
@@ -146,6 +147,43 @@ struct WornEffects {
 // `recoveryPercent` more with a worn item that is not broken of one of
 // `recoverySpecials`, of any number (read from the exe).
 [[nodiscard]] int recoveryRate(const HarmRules& rules, const Character& character) noexcept;
+
+// What a worn item does past the values of the character window (06, the
+// user's design): a hit point or a spell point every `itemMinutes`, or one
+// taken; the recovery `least` percent faster; a blow's recovery `least`
+// less; `least` to `most` more of `element`; healing by a part of the
+// damage; pushing harder; `least` times the damage to the monsters of
+// `kinds`; arrows that burst. One that does nothing for another doing it
+// (`over`) does not count.
+struct WornPower {
+    enum class Kind : std::uint8_t {
+        Regeneration,
+        Mana,
+        Drain,
+        Recovery,
+        Swift,
+        Element,
+        Drains,
+        Force,
+        Slays,
+        Explodes,
+    };
+    Kind kind = Kind::Regeneration;
+    EquipmentSlot slot = EquipmentSlot::MainHand;
+    bool counts = true;
+    std::optional<EquipmentSlot> over;
+    std::string element;
+    int least = 0;
+    int most = 0;
+    CombatRules::Kinds kinds;
+};
+
+// The powers of the items `character` wears, by their slots (none of a
+// broken one): of each kind that works once (regeneration, mana, drain,
+// recovery) the first counts; of swiftness that of the weapon setting a
+// blow's recovery (slowestWeapon), and the bow's.
+[[nodiscard]] std::vector<WornPower> wornPowers(const HarmRules& rules, const CombatRules& combat,
+                                                const data::ItemTable& items, const Character& character);
 
 // One `itemMinutes` step of the worn items (read from the exe): one living
 // (not dead, not eradicated) gets a hit point, no more than its

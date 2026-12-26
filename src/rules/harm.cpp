@@ -276,6 +276,83 @@ WornEffects wornEffects(const HarmRules& rules, const Character& character) noex
     return out;
 }
 
+std::vector<WornPower> wornPowers(const HarmRules& rules, const CombatRules& combat,
+                                  const data::ItemTable& items, const Character& character) {
+    using Kind = WornPower::Kind;
+    std::vector<WornPower> out;
+    // Of a kind that works once, the first counts.
+    const auto once = [&out](WornPower power) {
+        const auto first =
+            std::ranges::find_if(out, [&](const WornPower& p) { return p.kind == power.kind && p.counts; });
+        if (first != out.end()) {
+            power.counts = false;
+            power.over = first->slot;
+        }
+        out.push_back(std::move(power));
+    };
+    const auto bears = [](const CombatRules::Bearers& bearers, const CharacterItem& item) {
+        return bearers.items.contains(item.number) || bearers.specials.contains(item.special);
+    };
+    const auto slowest = slowestWeapon(combat, items, character);
+    for (std::size_t s = 0; s < kEquipmentSlots; ++s) {
+        const auto slot = static_cast<EquipmentSlot>(s);
+        const auto* item = character.equipped(slot);
+        if (item == nullptr || (item->flags & kBroken) != 0) {
+            continue;
+        }
+        const bool special = item->number < rules.specialsBelow;
+        if (special ? contains(rules.regenerationSpecials, item->special)
+                    : contains(rules.regenerationItems, item->number)) {
+            once({.kind = Kind::Regeneration, .slot = slot});
+        }
+        if (special && contains(rules.manaSpecials, item->special)) {
+            once({.kind = Kind::Mana, .slot = slot});
+        }
+        if (!special && contains(rules.drainItems, item->number)) {
+            once({.kind = Kind::Drain, .slot = slot});
+        }
+        if (contains(rules.recoverySpecials, item->special) || contains(rules.recoveryItems, item->number)) {
+            once({.kind = Kind::Recovery, .slot = slot, .least = rules.recoveryPercent});
+        }
+        const bool weapon =
+            slot == EquipmentSlot::MainHand || slot == EquipmentSlot::OffHand || slot == EquipmentSlot::Bow;
+        if (!weapon) {
+            continue;
+        }
+        if (bears(combat.swift, *item)) {
+            const bool counts = slot == EquipmentSlot::Bow || slot == slowest;
+            out.push_back({.kind = Kind::Swift,
+                           .slot = slot,
+                           .counts = counts,
+                           .over = counts ? std::nullopt : slowest,
+                           .least = combat.swiftRecovery});
+        }
+        for (const auto* powers : {&combat.itemPowers, &combat.specialPowers}) {
+            const auto key = powers == &combat.itemPowers ? item->number : item->special;
+            if (const auto found = powers->find(key); found != powers->end()) {
+                const auto& power = found->second;
+                const auto kind = power.drains ? Kind::Drains : power.force ? Kind::Force : Kind::Element;
+                out.push_back({.kind = kind,
+                               .slot = slot,
+                               .element = power.element,
+                               .least = power.least,
+                               .most = power.most});
+            }
+        }
+        for (const auto* slays : {&combat.slayItems, &combat.slaySpecials}) {
+            const auto key = slays == &combat.slayItems ? item->number : item->special;
+            if (const auto found = slays->find(key); found != slays->end()) {
+                out.push_back(
+                    {.kind = Kind::Slays, .slot = slot, .least = combat.slayTimes, .kinds = found->second});
+            }
+        }
+        if (slot == EquipmentSlot::Bow && bears(combat.explosion.bearers, *item)) {
+            out.push_back({.kind = Kind::Explodes, .slot = slot});
+        }
+    }
+    return out;
+}
+
 int recoveryRate(const HarmRules& rules, const Character& character) noexcept {
     constexpr int kWhole = 100;
     for (std::size_t slot = 0; slot < kEquipmentSlots; ++slot) {

@@ -39,7 +39,7 @@ core::Image cut(const core::Image& image, const std::array<float, 4>& crop) {
 
 const render::Texture* Painter::icon(const std::string& name, bool colorKey, bool oval, int darkBelow,
                                      const std::optional<std::array<float, 4>>& crop, float rotate,
-                                     std::optional<std::uint32_t> clearEdge, bool clearBlack) {
+                                     std::optional<std::uint32_t> clearEdge, bool clearBlack, int smooth) {
     auto key = name + (colorKey ? "#key" : "") + (oval ? "#oval" : "");
     if (rotate != 0.0f) {
         key += std::format("#rotate{}", rotate);
@@ -55,6 +55,9 @@ const render::Texture* Painter::icon(const std::string& name, bool colorKey, boo
     }
     if (crop) {
         key += std::format("#{},{},{},{}", (*crop)[0], (*crop)[1], (*crop)[2], (*crop)[3]);
+    }
+    if (smooth > 1) {
+        key += std::format("#smooth{}", smooth);
     }
     auto found = m_icons.find(key);
     if (found == m_icons.end()) {
@@ -85,6 +88,9 @@ const render::Texture* Painter::icon(const std::string& name, bool colorKey, boo
                     pixel.a = 0;
                 }
             }
+        }
+        if (image && smooth > 1) {
+            image = core::smoothedEdges(image.value(), static_cast<u32>(smooth));
         }
         found = m_icons
                     .emplace(key, image ? render::Texture(image.value(), render::Texture::Filter::Linear)
@@ -168,6 +174,25 @@ const render::Texture* Painter::pressed(const Node& node) {
                             static_cast<float>(button.value().height()));
             return pressedButton(button.value(), kExitOvalMark, engraving(which, size), kPressedScale);
         });
+        found = m_icons
+                    .emplace(key, image.empty() ? render::Texture()
+                                                : render::Texture(image, render::Texture::Filter::Linear))
+                    .first;
+    }
+    return found->second.valid() ? &found->second : nullptr;
+}
+
+const render::Texture* Painter::wiped(const Node& node) {
+    const auto& [x0, y0, x1, y1] = *node.wipe;
+    const auto key =
+        std::format("#wiped:{}:{}:{}:{},{},{},{}", node.image, node.colorKey, node.oval, x0, y0, x1, y1);
+    auto found = m_icons.find(key);
+    if (found == m_icons.end()) {
+        auto button = m_catalog->icon(node.image, node.colorKey);
+        auto image = button ? pressedButton(button.value(), *node.wipe, {}, kPressedScale) : core::Image();
+        if (!image.empty() && node.oval) {
+            maskOval(image);
+        }
         found = m_icons
                     .emplace(key, image.empty() ? render::Texture()
                                                 : render::Texture(image, render::Texture::Filter::Linear))
@@ -425,6 +450,12 @@ void Painter::draw(render::Canvas& canvas, const std::vector<Placed>& placed, fl
                         {{.position = p.position, .size = p.size}}};
                     canvas.draw(*texture, quad, node.color);
                 }
+            } else if (node.wipe) {
+                if (const auto* texture = wiped(node)) {
+                    const std::array<render::Canvas::Quad, 1> quad{
+                        {{.position = p.position, .size = p.size}}};
+                    canvas.draw(*texture, quad, node.color);
+                }
             } else if (!node.rim.empty()) {
                 if (const auto* texture = round(node, name, p.size)) {
                     const std::array<render::Canvas::Quad, 1> quad{
@@ -432,10 +463,13 @@ void Painter::draw(render::Canvas& canvas, const std::vector<Placed>& placed, fl
                     canvas.draw(*texture, quad, node.color);
                 }
             } else if (const auto* texture =
-                           name.empty() ? nullptr
-                                        : icon(name, node.colorKey, node.oval, node.darkBelow, node.crop,
-                                               node.rotate, node.clearEdge, node.clearBlack)) {
-                const Vec2 size = node.natural ? Vec2(texture->size()) * scale : p.size;
+                           name.empty()
+                               ? nullptr
+                               : icon(name, node.colorKey, node.oval, node.darkBelow, cropOf(node, bindings),
+                                      node.rotate, node.clearEdge, node.clearBlack, node.smooth)) {
+                const Vec2 size = node.natural ? Vec2(texture->size()) * scale /
+                                                     static_cast<float>(std::max(node.smooth, 1))
+                                               : p.size;
                 const std::array<render::Canvas::Quad, 1> quad{{{.position = p.position, .size = size}}};
                 canvas.draw(*texture, quad, colourOf(node, bindings));
             }
@@ -460,6 +494,7 @@ void Painter::draw(render::Canvas& canvas, const std::vector<Placed>& placed, fl
             break;
         }
         case Node::Type::Label: {
+            const float labelScale = textScale * node.textSize;
             const auto text = resolveText(node.text, strings, bindings);
             if (text.empty()) {
                 break;
@@ -472,7 +507,7 @@ void Painter::draw(render::Canvas& canvas, const std::vector<Placed>& placed, fl
             const auto runs = colouredRuns(text, colourOf(node, bindings));
             float width = 0.0f;
             for (const auto& run : runs) {
-                width += m_font->width(run.text, textScale);
+                width += m_font->width(run.text, labelScale);
             }
             float x = p.position.x;
             if (const auto before = textEnds.find(node.after);
@@ -485,7 +520,7 @@ void Painter::draw(render::Canvas& canvas, const std::vector<Placed>& placed, fl
                 for (const auto& run : runs) {
                     plain += run.text;
                 }
-                x += p.size.x - scale - m_font->edgeWidth(plain, textScale);
+                x += p.size.x - scale - m_font->edgeWidth(plain, labelScale);
             } else if (node.align == Node::Align::Right) {
                 x += p.size.x - width;
             }
@@ -495,13 +530,13 @@ void Painter::draw(render::Canvas& canvas, const std::vector<Placed>& placed, fl
             // Too wide for it: lines up from its place (wrapUp).
             if (node.wrapUp && width > p.size.x) {
                 const auto lines = wrapRuns(
-                    runs, p.size.x, [&](std::string_view part) { return m_font->width(part, textScale); });
-                const float step = static_cast<float>(m_font->height()) * textScale;
+                    runs, p.size.x, [&](std::string_view part) { return m_font->width(part, labelScale); });
+                const float step = static_cast<float>(m_font->height()) * labelScale;
                 float y = p.position.y - (step * static_cast<float>(lines.size() - 1));
                 for (const auto& line : lines) {
                     float lineWidth = 0.0f;
                     for (const auto& run : line) {
-                        lineWidth += m_font->width(run.text, textScale);
+                        lineWidth += m_font->width(run.text, labelScale);
                     }
                     float lineX = p.position.x;
                     if (node.align == Node::Align::Center) {
@@ -511,7 +546,7 @@ void Painter::draw(render::Canvas& canvas, const std::vector<Placed>& placed, fl
                     }
                     for (const auto& run : line) {
                         const auto glyphs =
-                            m_font->layout(run.text, {std::round(lineX), std::round(y)}, textScale);
+                            m_font->layout(run.text, {std::round(lineX), std::round(y)}, labelScale);
                         std::vector<render::Canvas::Quad> quads;
                         quads.reserve(glyphs.size());
                         for (const auto& g : glyphs) {
@@ -519,7 +554,7 @@ void Painter::draw(render::Canvas& canvas, const std::vector<Placed>& placed, fl
                                 {.position = g.position, .size = g.size, .uvMin = g.uvMin, .uvMax = g.uvMax});
                         }
                         canvas.draw(*m_fontTexture, quads, run.colour);
-                        lineX += m_font->width(run.text, textScale);
+                        lineX += m_font->width(run.text, labelScale);
                     }
                     y += step;
                 }
@@ -527,7 +562,7 @@ void Painter::draw(render::Canvas& canvas, const std::vector<Placed>& placed, fl
             }
             for (const auto& run : runs) {
                 const auto glyphs =
-                    m_font->layout(run.text, {std::round(x), std::round(p.position.y)}, textScale);
+                    m_font->layout(run.text, {std::round(x), std::round(p.position.y)}, labelScale);
                 std::vector<render::Canvas::Quad> quads;
                 quads.reserve(glyphs.size());
                 for (const auto& g : glyphs) {
@@ -535,7 +570,7 @@ void Painter::draw(render::Canvas& canvas, const std::vector<Placed>& placed, fl
                         {.position = g.position, .size = g.size, .uvMin = g.uvMin, .uvMax = g.uvMax});
                 }
                 canvas.draw(*m_fontTexture, quads, run.colour);
-                x += m_font->width(run.text, textScale);
+                x += m_font->width(run.text, labelScale);
             }
             break;
         }

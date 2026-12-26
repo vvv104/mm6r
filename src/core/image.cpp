@@ -1,9 +1,11 @@
 #include "mm6r/core/image.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <numbers>
 #include <tuple>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -348,6 +350,97 @@ void clearGround(Image& image, int spread, int darkest, int lightest) {
     if (cleared) {
         bleedIntoTransparent(image);
     }
+}
+
+Image smoothedEdges(const Image& image, u32 factor) {
+    if (factor < 2 || image.empty()) {
+        return image;
+    }
+    const u32 w = image.width() * factor;
+    const u32 h = image.height() * factor;
+    const auto size = std::size_t{w} * h;
+    // Each pixel of the new size from the one it lies in: its coverage, and
+    // its colour weighed by it.
+    std::vector<float> cover(size);
+    std::vector<std::array<float, 3>> colour(size);
+    for (u32 y = 0; y < h; ++y) {
+        for (u32 x = 0; x < w; ++x) {
+            const auto& pixel = image.at(x / factor, y / factor);
+            const float a = static_cast<float>(pixel.a) / 255.0f;
+            const auto i = (std::size_t{y} * w) + x;
+            cover[i] = a;
+            colour[i] = {static_cast<float>(pixel.r) * a, static_cast<float>(pixel.g) * a,
+                         static_cast<float>(pixel.b) * a};
+        }
+    }
+    // A Gaussian blur, rows then columns, of about half a pixel of the old
+    // size: the steps' corners rounded off.
+    const float sigma = 0.5f * static_cast<float>(factor);
+    const int reach = static_cast<int>(std::ceil(sigma * 2.5f));
+    std::vector<float> weights;
+    for (int d = -reach; d <= reach; ++d) {
+        weights.push_back(std::exp(-static_cast<float>(d * d) / (2.0f * sigma * sigma)));
+    }
+    const auto blur = [&](auto& values, auto zero, bool rows) {
+        auto out = values;
+        for (u32 y = 0; y < h; ++y) {
+            for (u32 x = 0; x < w; ++x) {
+                auto sum = zero;
+                float total = 0.0f;
+                for (int d = -reach; d <= reach; ++d) {
+                    const i64 sx = rows ? i64{x} + d : i64{x};
+                    const i64 sy = rows ? i64{y} : i64{y} + d;
+                    const float k = weights[static_cast<std::size_t>(d + reach)];
+                    total += k;
+                    if (sx < 0 || sy < 0 || sx >= i64{w} || sy >= i64{h}) {
+                        continue;
+                    }
+                    const auto& v = values[(static_cast<std::size_t>(sy) * w) + static_cast<std::size_t>(sx)];
+                    if constexpr (std::is_same_v<decltype(zero), float>) {
+                        sum += k * v;
+                    } else {
+                        for (std::size_t c = 0; c < 3; ++c) {
+                            sum[c] += k * v[c];
+                        }
+                    }
+                }
+                auto& o = out[(std::size_t{y} * w) + x];
+                if constexpr (std::is_same_v<decltype(zero), float>) {
+                    o = sum / total;
+                } else {
+                    for (std::size_t c = 0; c < 3; ++c) {
+                        o[c] = sum[c] / total;
+                    }
+                }
+            }
+        }
+        values = std::move(out);
+    };
+    auto soft = cover;
+    blur(soft, 0.0f, true);
+    blur(soft, 0.0f, false);
+    auto tint = colour;
+    blur(tint, std::array<float, 3>{}, true);
+    blur(tint, std::array<float, 3>{}, false);
+    Image out(w, h);
+    const auto channel = [](float v) { return static_cast<u8>(std::lround(std::clamp(v, 0.0f, 255.0f))); };
+    for (std::size_t i = 0; i < size; ++i) {
+        // Cut at the half again, the ramp a new pixel wide.
+        const float a = std::clamp(((soft[i] - 0.5f) * static_cast<float>(factor) * 0.8f) + 0.5f, 0.0f, 1.0f);
+        auto& pixel = out.pixels()[i];
+        if (cover[i] > 0.0f) {
+            pixel = {.r = channel(colour[i][0] / cover[i]),
+                     .g = channel(colour[i][1] / cover[i]),
+                     .b = channel(colour[i][2] / cover[i]),
+                     .a = channel(a * 255.0f)};
+        } else if (soft[i] > 0.0f) {
+            pixel = {.r = channel(tint[i][0] / soft[i]),
+                     .g = channel(tint[i][1] / soft[i]),
+                     .b = channel(tint[i][2] / soft[i]),
+                     .a = channel(a * 255.0f)};
+        }
+    }
+    return out;
 }
 
 void clearBlack(Image& image) {

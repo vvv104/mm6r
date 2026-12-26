@@ -1,7 +1,11 @@
+#include "mm6r/data/item_table.h"
+#include "mm6r/data/tab_table.h"
 #include "mm6r/rules/harm.h"
+#include "mm6r/rules/ruleset.h"
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <filesystem>
@@ -210,6 +214,77 @@ TEST_CASE("harm: a worn item of Recovery makes the recovery pass half as fast ag
     const auto broken =
         wearing(EquipmentSlot::Ring1, {.number = 1, .special = 17, .flags = mm6r::rules::kBroken});
     CHECK(recoveryRate(rules, broken) == 100);
+}
+
+TEST_CASE("wornPowers: what each worn item does past the values, those that add nothing marked") {
+    const auto rules = mm6Harm();
+    const auto combat = mm6r::rules::loadRuleset(MM6R_RULES_DIR, "mm6").value().combat;
+    const auto table =
+        mm6r::data::TabTable::parse("Item #\tPic\tName\tValue\tEquip Stat\tSkill Group\tMod1\tMod2\r\n"
+                                    "1\ta\tBlade\t1\tWeapon\tSword\t3d3\t2\r\n"
+                                    "9\ti\tKnife\t1\tWeapon\tDagger\t2d4\t0\r\n",
+                                    "ITEMS.TXT")
+            .value();
+    const auto items = mm6r::data::ItemTable::parse(table);
+    using mm6r::rules::WornPower;
+    Character c;
+    const auto wear = [&](EquipmentSlot slot, CharacterItem item) {
+        c.items.push_back(item);
+        c.equipment.at(static_cast<std::size_t>(slot)) = static_cast<int>(c.items.size());
+    };
+    wear(EquipmentSlot::MainHand, {.number = 1, .special = 41}); // a swift sword, the slower
+    wear(EquipmentSlot::OffHand, {.number = 9, .special = 59});  // a swift dagger
+    wear(EquipmentSlot::Ring1, {.number = 134, .special = 37});  // regeneration
+    wear(EquipmentSlot::Ring2, {.number = 1, .special = 54});    // regeneration again
+    wear(EquipmentSlot::Ring3, {.number = 1, .special = 17});    // of Recovery
+    wear(EquipmentSlot::Ring4, {.number = 1, .special = 17});    // of Recovery again
+    const auto powers = mm6r::rules::wornPowers(rules, combat, items, c);
+    const auto find = [&](WornPower::Kind kind, EquipmentSlot slot) {
+        const auto found = std::ranges::find_if(
+            powers, [&](const WornPower& p) { return p.kind == kind && p.slot == slot; });
+        REQUIRE(found != powers.end());
+        return *found;
+    };
+    // One of a kind does it; the others add nothing, the one that does named.
+    CHECK(find(WornPower::Kind::Regeneration, EquipmentSlot::Ring1).counts);
+    const auto again = find(WornPower::Kind::Regeneration, EquipmentSlot::Ring2);
+    CHECK_FALSE(again.counts);
+    CHECK(again.over == EquipmentSlot::Ring1);
+    const auto recovery = find(WornPower::Kind::Recovery, EquipmentSlot::Ring3);
+    CHECK(recovery.counts);
+    CHECK(recovery.least == 50);
+    CHECK_FALSE(find(WornPower::Kind::Recovery, EquipmentSlot::Ring4).counts);
+    // Only the slower weapon's swiftness counts, as meleeRecovery takes it.
+    const auto swift = find(WornPower::Kind::Swift, EquipmentSlot::MainHand);
+    CHECK(swift.counts);
+    CHECK(swift.least == 20);
+    const auto quick = find(WornPower::Kind::Swift, EquipmentSlot::OffHand);
+    CHECK_FALSE(quick.counts);
+    CHECK(quick.over == EquipmentSlot::MainHand);
+
+    // An element and a slaying, each of its weapon.
+    Character f;
+    f.items.push_back({.number = 1, .special = 4}); // of Cold: 3 to 4
+    f.equipment.at(static_cast<std::size_t>(EquipmentSlot::MainHand)) = 1;
+    f.items.push_back({.number = 9, .special = 39}); // slays 25 to 30
+    f.equipment.at(static_cast<std::size_t>(EquipmentSlot::OffHand)) = 2;
+    const auto fighting = mm6r::rules::wornPowers(rules, combat, items, f);
+    const auto cold = std::ranges::find(fighting, WornPower::Kind::Element, &WornPower::kind);
+    REQUIRE(cold != fighting.end());
+    CHECK(cold->element == "cold");
+    CHECK(cold->least == 3);
+    CHECK(cold->most == 4);
+    CHECK(cold->counts);
+    const auto slays = std::ranges::find(fighting, WornPower::Kind::Slays, &WornPower::kind);
+    REQUIRE(slays != fighting.end());
+    CHECK(slays->slot == EquipmentSlot::OffHand);
+    CHECK(slays->kinds.first == 25);
+    CHECK(slays->kinds.last == 30);
+    CHECK(slays->least == 2);
+    // A broken one does nothing.
+    f.items[0].flags = mm6r::rules::kBroken;
+    CHECK(std::ranges::none_of(mm6r::rules::wornPowers(rules, combat, items, f),
+                               [](const WornPower& p) { return p.slot == EquipmentSlot::MainHand; }));
 }
 
 TEST_CASE("harm: a step of the worn items") {

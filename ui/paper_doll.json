@@ -40,5 +40,5 @@
   "magnifier": "magnif-b",
   "magnifierAt": [603, 299],
   "magnifierButton": [600, 300, 30, 30],
-  "ringView": {"picture": "backhand", "at": [481, 0], "close": "guy_up", "closeAt": [527, 300], "rings": [[490, 202], [538, 202], [584, 202], [490, 250], [538, 250], [584, 250]], "amuletAt": [493, 91], "gauntletsAt": [586, 88]}
+  "ringView": {"picture": "backhand", "pieces": [{"crop": [4, 29, 144, 17], "at": [485, 11]}, {"crop": [4, 28, 144, 307], "at": [485, 28]}, {"crop": [4, 295, 144, 14], "at": [485, 335]}], "close": "guy_up", "closeAt": [527, 300], "rings": [[490, 202], [538, 202], [584, 202], [490, 250], [538, 250], [584, 250]], "amuletAt": [493, 91], "gauntletsAt": [586, 88]}
 }

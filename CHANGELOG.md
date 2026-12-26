@@ -3,6 +3,34 @@
 All notable changes of mm6r. Versions follow `docs/en/release.md`: before 1.0,
 `0.<milestone>.<patch>`.
 
+## Unreleased
+
+### Our own
+
+- The right button held on a value of the stats page shows what makes it:
+  the base value, the age, the condition, each worn item, the skills, the
+  spells, the hirelings; hit and spell points by the class's start, each
+  level, the statistic's effect and the skill; a damage the weapon's
+  element too. What items, spells, cures and hirelings add is green, what
+  they take red; the rest white. A statistic's effect is shown with its
+  range, and what temporary changes and the condition add to it on lines
+  of their own.
+- A page of modifiers, a tab of its own by a sixth button, second among the
+  window's buttons, the stats' button with the reference's scroll on it, and the
+  key O (in the settings): what
+  items, spells, conditions and hirelings change, and where from, and what the
+  worn items do past the values (regeneration, recovery, element damage,
+  slaying, swiftness...); a power another item already gives is grey,
+  under the one that counts. The wheel scrolls it, and the awards.
+- The pages of the character window but the inventory reach up to the
+  paper doll: their boxes are wider, the text as it was. The window's
+  buttons show only their ovals, spread under the whole frame; the
+  inventory's column of buttons stands level with the bag.
+- The right button shows an item on the paper doll on every page of the
+  character window, not only the inventory.
+- The view of the rings shades only the paper doll's picture: the marble
+  edges of its picture are gone.
+
 ## 0.9.0-beta.3 — 2026-12-24
 
 The third beta inside milestone M9: turn mode as phases, aiming, the
@@ -54,10 +82,12 @@ settings window with the original's keys, fixes from playing on. Windows only.
 
 ### Our own
 
-- Aiming: the attack key aims at the cross in free look, with a little help,
-  and holds on the most wounded monster; a ring marks the monster it goes at
-  by its reach; the aim outlines its monster's picture, follows the pointer
-  and names the monster in the hint.
+- Aiming: the attack key aims at the monster nearest the cross in free look,
+  or the pointer otherwise, with a little help: of those about as near, the
+  most wounded. The aim follows the cross or the pointer: it stays on its
+  monster until another comes clearly nearer, the monster moves away or is
+  covered. The monster aimed at is outlined by its reach (red within a
+  blow, yellow farther, white a peaceful one) and named in the hint.
 - The attack key held repeats every 0.1 s.
 - Arrows, spells and blasters are aimed ahead of a moving monster as they
   leave; fans of shots spread about the monster aimed at.
@@ -73,15 +103,18 @@ settings window with the original's keys, fixes from playing on. Windows only.
   Return undoes them. Its labels on the stone are in the original's gold small
   capitals, cut out of its Controls screen.
 - Any key may be bound: the right Shift, Ctrl and Alt, F1 to F10, the
-  digits, the signs and the keypad.
+  digits, the signs and the keypad. The mouse buttons, the wheel and Escape
+  keep their places and are bound by no setting: a left click acts where
+  it points, so the command Action is gone, from the window and mm6.ini.
 - Walk (Ctrl in the Modern keys) now switches between walking and running
   at each press; it is no longer held. Walking or running while a key is
   held is the new RunHold, and stepping aside with the turning keys held
   the new StrafeHold; the Modern keys leave both unbound.
 - The jump acts once a press, as the original's; held, it no longer jumps
-  again at each landing. Pressed again in the air with Fly on, it flies up
-  only with the new "Jump in air to fly up" (on in the Modern keys, off
-  in the Classic, where the jump does nothing in the air, as the original's).
+  again at each landing. Held in the air with Fly on, it flies up while it
+  is held, only with the new "Jump in air to fly up" (on in the Modern keys,
+  off in the Classic, where the jump does nothing in the air, as the
+  original's).
 - Space looks over the whole view, under the faces too: it talks first to
   the person outlined, then takes what lies there (an item, a body), the
   nearest first, then a chest, a door or a fountain, the nearest to the

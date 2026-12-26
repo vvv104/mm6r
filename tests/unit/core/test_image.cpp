@@ -219,3 +219,28 @@ TEST_CASE("core: clearGround takes the grey ground off from the edge, the colour
     CHECK(image.at(1, 1).a == 255);
     CHECK(image.at(4, 4).a == 255);
 }
+
+TEST_CASE("core: smoothedEdges makes a mark larger, its steps rounded, its colour kept") {
+    // A dark staircase: the lower left triangle of a 4 x 4.
+    Image image(4, 4);
+    for (mm6r::u32 y = 0; y < 4; ++y) {
+        for (mm6r::u32 x = 0; x <= y; ++x) {
+            image.at(x, y) = rgba(40, 20, 10, 255);
+        }
+    }
+    const auto smooth = mm6r::core::smoothedEdges(image, 4);
+    REQUIRE(smooth.width() == 16);
+    REQUIRE(smooth.height() == 16);
+    CHECK(smooth.at(4, 12).a == 255); // deep inside
+    CHECK(smooth.at(14, 1).a == 0);   // far outside
+    CHECK(smooth.at(4, 12).r == 40);  // its colour
+    // A step's inner corner filled in a little, its outer one cut off.
+    CHECK(smooth.at(4, 3).a > 0); // was outside, by the corner of two covered pixels
+    CHECK(smooth.at(3, 4).a == 255);
+    CHECK(smooth.at(7, 4).a < 255); // was inside, the outer corner of a step
+    const auto edge = smooth.at(4, 3);
+    if (edge.a > 0) {
+        CHECK(edge.r == doctest::Approx(40).epsilon(0.05));
+    }
+    CHECK(mm6r::core::smoothedEdges(image, 1).width() == 4);
+}
