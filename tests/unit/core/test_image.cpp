@@ -2,6 +2,7 @@
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <ostream>
 
 using mm6r::core::clearEdge;
@@ -243,4 +244,37 @@ TEST_CASE("core: smoothedEdges makes a mark larger, its steps rounded, its colou
         CHECK(edge.r == doctest::Approx(40).epsilon(0.05));
     }
     CHECK(mm6r::core::smoothedEdges(image, 1).width() == 4);
+}
+
+TEST_CASE("core: smoothedEdges over a whole pixel makes a slope of steps two rows high straight") {
+    // Covered left of a slope of a pixel every two rows: x < 2 + y / 2.
+    Image image(16, 24);
+    for (mm6r::u32 y = 0; y < 24; ++y) {
+        for (mm6r::u32 x = 0; x < 2 + (y / 2); ++x) {
+            image.at(x, y) = rgba(0, 0, 0, 255);
+        }
+    }
+    // How much the edge (where the alpha crosses the half) of the rows of the
+    // middle strays about a straight line of the slope: the spread of its
+    // distance from one.
+    const auto stray = [](const Image& smooth) {
+        float least = 1e9f;
+        float most = -1e9f;
+        for (mm6r::u32 y = 24; y < 72; ++y) {
+            float edge = 0.0f;
+            for (mm6r::u32 x = 0; x + 1 < smooth.width(); ++x) {
+                if (smooth.at(x, y).a >= 128 && smooth.at(x + 1, y).a < 128) {
+                    edge = static_cast<float>(x);
+                }
+            }
+            const float off = edge - (static_cast<float>(y) / 2.0f);
+            least = std::min(least, off);
+            most = std::max(most, off);
+        }
+        return most - least;
+    };
+    const float half = stray(mm6r::core::smoothedEdges(image, 4));
+    const float whole = stray(mm6r::core::smoothedEdges(image, 4, 1.0f));
+    CHECK(whole < half);
+    CHECK(whole <= 2.0f);
 }

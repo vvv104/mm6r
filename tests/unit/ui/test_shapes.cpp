@@ -175,6 +175,30 @@ TEST_CASE("pressedButton: the old mark wiped, the shapes pressed in dark, the bu
     CHECK(made.at(38, 16).r > 80);
 }
 
+TEST_CASE("pressedMark: another's mark stamped in, the copper bent round it, lit from the upper left") {
+    // A copper button 12 x 10 of 100, a mark 6 x 6 at 3, 2 of it, four times its pixels.
+    mm6r::core::Image button(12, 10);
+    for (auto& p : button.pixels()) {
+        p = {.r = 100, .g = 100, .b = 100, .a = 255};
+    }
+    mm6r::core::Image mark(6, 6);
+    for (auto& p : mark.pixels()) {
+        p = {.r = 0, .g = 0, .b = 0, .a = 255};
+    }
+    const auto made = mm6r::ui::pressedMark(button, mark, 3, 2, 4);
+    REQUIRE(made.width() == 12); // at the button's own size
+    REQUIRE(made.height() == 10);
+    CHECK(made.at(0, 0).r == 100); // the copper away from it
+    CHECK(made.at(0, 0).a == 255);
+    const int floor = made.at(6, 5).r; // the mark covers 3..8 x 2..7
+    CHECK(floor == doctest::Approx(20).epsilon(0.05));
+    // The wall at the upper left darker than the floor, the one at the lower
+    // right lighter; the copper just outside bent a little.
+    CHECK(made.at(3, 5).r < floor);
+    CHECK(made.at(8, 5).r > floor);
+    CHECK(made.at(9, 5).r != 100);
+}
+
 TEST_CASE("engraving: the marks of Take All and Pack lie on the button") {
     constexpr mm6r::Vec2 kSize{61.0f, 28.0f};
     for (const auto which : {mm6r::ui::Engraving::TakeAll, mm6r::ui::Engraving::Pack}) {

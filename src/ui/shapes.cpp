@@ -635,4 +635,122 @@ core::Image pressedButton(const core::Image& button, std::array<u32, 4> area,
     return out;
 }
 
+namespace {
+
+// `values` (`w` x `h`) blurred by a Gaussian of `sigma` pixels, rows then
+// columns, what lies outside taken as 0.
+std::vector<float> blurred(std::vector<float> values, u32 w, u32 h, float sigma) {
+    const int reach = static_cast<int>(std::ceil(sigma * 2.5f));
+    std::vector<float> weights;
+    float total = 0.0f;
+    for (int d = -reach; d <= reach; ++d) {
+        weights.push_back(std::exp(-static_cast<float>(d * d) / (2.0f * sigma * sigma)));
+        total += weights.back();
+    }
+    for (auto& k : weights) {
+        k /= total;
+    }
+    for (const bool rows : {true, false}) {
+        std::vector<float> out(values.size(), 0.0f);
+        for (u32 y = 0; y < h; ++y) {
+            for (u32 x = 0; x < w; ++x) {
+                float sum = 0.0f;
+                for (int d = -reach; d <= reach; ++d) {
+                    const i64 sx = rows ? i64{x} + d : i64{x};
+                    const i64 sy = rows ? i64{y} : i64{y} + d;
+                    if (sx >= 0 && sy >= 0 && sx < i64{w} && sy < i64{h}) {
+                        sum += weights[static_cast<std::size_t>(d + reach)] *
+                               values[(static_cast<std::size_t>(sy) * w) + static_cast<std::size_t>(sx)];
+                    }
+                }
+                out[(std::size_t{y} * w) + x] = sum;
+            }
+        }
+        values = std::move(out);
+    }
+    return values;
+}
+
+} // namespace
+
+core::Image pressedMark(const core::Image& button, const core::Image& mark, u32 x, u32 y, u32 factor) {
+    if (button.empty() || factor == 0) {
+        return {};
+    }
+    const u32 w = button.width() * factor;
+    const u32 h = button.height() * factor;
+    const auto f = static_cast<float>(factor);
+    // The stamp, `factor` times finer: the mark where it is covered, its
+    // slopes of steps two rows high (the left edge of BUTTREF's paper) made
+    // straight by a blur over a whole pixel of it, cut at the half.
+    constexpr float kStraighten = 1.0f;
+    const auto soft = core::smoothedEdges(mark, factor, kStraighten);
+    std::vector<float> depth(std::size_t{w} * h, 0.0f);
+    for (u32 my = 0; my < soft.height(); ++my) {
+        for (u32 mx = 0; mx < soft.width(); ++mx) {
+            const u64 px = (u64{x} * factor) + mx;
+            const u64 py = (u64{y} * factor) + my;
+            if (px < w && py < h && soft.at(mx, my).a >= 128) {
+                depth[(static_cast<std::size_t>(py) * w) + static_cast<std::size_t>(px)] = 1.0f;
+            }
+        }
+    }
+    // Pressed into the copper, which bends round it (over half a pixel of
+    // the button) rather than breaking: 0 the surface, 1 the floor.
+    constexpr float kBend = 0.5f;
+    depth = blurred(std::move(depth), w, h, kBend * f);
+    const auto depthAt = [&](i64 px, i64 py) {
+        px = std::clamp<i64>(px, 0, i64{w} - 1);
+        py = std::clamp<i64>(py, 0, i64{h} - 1);
+        return depth[(static_cast<std::size_t>(py) * w) + static_cast<std::size_t>(px)];
+    };
+    // Each fine pixel lit by the light from the upper left and the front
+    // as its slope (the floor kDepth pixels of the button below the surface)
+    // turns it, against the flat copper's, and darker as deep as it lies.
+    constexpr float kDepth = 2.5f;
+    constexpr float kFloor = 0.2f;
+    constexpr float kBrightest = 2.5f;
+    const float lightLength = std::sqrt(1.0f + 1.0f + (1.6f * 1.6f));
+    const float lx = -1.0f / lightLength;
+    const float ly = -1.0f / lightLength;
+    const float lz = 1.6f / lightLength;
+    std::vector<float> kept(std::size_t{button.width()} * button.height(), 0.0f);
+    for (u32 py = 0; py < h; ++py) {
+        for (u32 px = 0; px < w; ++px) {
+            const i64 ix = i64{px};
+            const i64 iy = i64{py};
+            const float here = depthAt(ix, iy);
+            // Its slope by the pixels beside it (one side at the edges).
+            const float dx = (depthAt(ix + 1, iy) - depthAt(ix - 1, iy)) /
+                             static_cast<float>(std::min<i64>(ix + 1, i64{w} - 1) - std::max<i64>(ix - 1, 0));
+            const float dy = (depthAt(ix, iy + 1) - depthAt(ix, iy - 1)) /
+                             static_cast<float>(std::min<i64>(iy + 1, i64{h} - 1) - std::max<i64>(iy - 1, 0));
+            const float nx = kDepth * dx * f;
+            const float ny = kDepth * dy * f;
+            const float length = std::sqrt((nx * nx) + (ny * ny) + 1.0f);
+            const float lit = ((nx * lx) + (ny * ly) + lz) / length / lz;
+            const float shade = std::clamp(lit, 0.0f, kBrightest) * (1.0f - (here * (1.0f - kFloor)));
+            kept[(std::size_t{py / factor} * button.width()) + (px / factor)] += shade;
+        }
+    }
+    // Each pixel of the button by the mean of its parts: the stamp at the
+    // button's own size, which the engine stretches with the rest of it.
+    core::Image out = button;
+    const auto parts = static_cast<float>(factor * factor);
+    for (u32 by = 0; by < button.height(); ++by) {
+        for (u32 bx = 0; bx < button.width(); ++bx) {
+            auto& pixel = out.at(bx, by);
+            if (pixel.a == 0) {
+                continue;
+            }
+            const float shade = kept[(std::size_t{by} * button.width()) + bx] / parts;
+            const auto channel = [shade](u8 v) {
+                return static_cast<u8>(std::clamp(std::lround(static_cast<float>(v) * shade), 0L, 255L));
+            };
+            pixel = {.r = channel(pixel.r), .g = channel(pixel.g), .b = channel(pixel.b), .a = pixel.a};
+        }
+    }
+    return out;
+}
+
 } // namespace mm6r::ui

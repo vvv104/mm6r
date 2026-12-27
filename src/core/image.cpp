@@ -352,7 +352,7 @@ void clearGround(Image& image, int spread, int darkest, int lightest) {
     }
 }
 
-Image smoothedEdges(const Image& image, u32 factor) {
+Image smoothedEdges(const Image& image, u32 factor, float spread) {
     if (factor < 2 || image.empty()) {
         return image;
     }
@@ -373,9 +373,9 @@ Image smoothedEdges(const Image& image, u32 factor) {
                          static_cast<float>(pixel.b) * a};
         }
     }
-    // A Gaussian blur, rows then columns, of about half a pixel of the old
-    // size: the steps' corners rounded off.
-    const float sigma = 0.5f * static_cast<float>(factor);
+    // A Gaussian blur, rows then columns, of `spread` pixels of the old size:
+    // the steps' corners rounded off.
+    const float sigma = std::max(spread, 0.1f) * static_cast<float>(factor);
     const int reach = static_cast<int>(std::ceil(sigma * 2.5f));
     std::vector<float> weights;
     for (int d = -reach; d <= reach; ++d) {

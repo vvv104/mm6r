@@ -8,6 +8,7 @@
 #include <cstdlib>
 #include <format>
 #include <ranges>
+#include <tuple>
 #include <utility>
 
 namespace mm6r::ui {
@@ -205,6 +206,42 @@ Result<Node> readNode(const nlohmann::json& json, const std::string& where) {
         node.wipe =
             std::array<std::uint32_t, 4>{(*it)[0].get<std::uint32_t>(), (*it)[1].get<std::uint32_t>(),
                                          (*it)[2].get<std::uint32_t>(), (*it)[3].get<std::uint32_t>()};
+    }
+    if (const auto it = field("press"); it != json.end()) {
+        const auto wholes = [](const nlohmann::json& v, std::size_t count) {
+            return v.is_array() && v.size() == count &&
+                   std::ranges::all_of(v, [](const nlohmann::json& n) { return n.is_number_unsigned(); });
+        };
+        const auto image = it->is_object() ? it->find("image") : json.end();
+        const auto place = it->is_object() ? it->find("at") : json.end();
+        if (!it->is_object() || image == it->end() || !image->is_string() || place == it->end() ||
+            !wholes(*place, 2)) {
+            return makeError("an object of an image and its place at (two whole numbers) is required",
+                             at("press"));
+        }
+        Node::Press press{.image = image->get<std::string>(),
+                          .crop = std::nullopt,
+                          .darkBelow = 0,
+                          .at = {(*place)[0].get<std::uint32_t>(), (*place)[1].get<std::uint32_t>()},
+                          .smooth = 0};
+        if (const auto crop = it->find("crop"); crop != it->end()) {
+            if (!wholes(*crop, 4)) {
+                return makeError("four whole numbers are required", at("press") + ".crop");
+            }
+            press.crop = std::array<float, 4>{(*crop)[0].get<float>(), (*crop)[1].get<float>(),
+                                              (*crop)[2].get<float>(), (*crop)[3].get<float>()};
+        }
+        for (const auto& [name, out, most] :
+             {std::tuple{"darkBelow", &press.darkBelow, 255}, std::tuple{"smooth", &press.smooth, 16}}) {
+            if (const auto value = it->find(name); value != it->end()) {
+                if (!value->is_number_integer() || value->get<int>() < 0 || value->get<int>() > most) {
+                    return makeError(std::format("a whole number from 0 to {} is required", most),
+                                     std::format("{}.{}", at("press"), name));
+                }
+                *out = value->get<int>();
+            }
+        }
+        node.press = std::move(press);
     }
     if (const auto it = field("smooth"); it != json.end()) {
         if (!it->is_number_integer() || it->get<int>() < 0 || it->get<int>() > 16) {

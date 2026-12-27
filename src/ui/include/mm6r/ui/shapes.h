@@ -85,6 +85,19 @@ inline constexpr int kPressedVersion = 6;
 [[nodiscard]] core::Image pressedButton(const core::Image& button, std::array<u32, 4> area,
                                         std::span<const PressedShape> shapes, u32 scale);
 
+// A blank button (`button`, its own mark wiped) with `mark` stamped into its
+// copper as a press does, the mark's top left at (`x`, `y`) of the button's
+// pixels, at the button's own size: the stamp the mark where it is covered
+// (its alpha), its slopes straight (core::smoothedEdges over a whole pixel),
+// `factor` times finer; the copper bent round it smoothly, the floor flat,
+// each part lit by the light from the upper left as its slope turns it (the
+// wall at the upper left in shadow, the one at the lower right lit) and
+// darker as deep as it lies; each pixel of the button the mean of its parts,
+// so that the engine stretches the button and the stamp together as the
+// original's.
+[[nodiscard]] core::Image pressedMark(const core::Image& button, const core::Image& mark, u32 x, u32 y,
+                                      u32 factor);
+
 // The rows of the box that tube covers, ends included, as shares of its
 // height from the top: where it begins and ends.
 [[nodiscard]] std::pair<float, float> tubeRows(u32 height, float thickness, float span) noexcept;

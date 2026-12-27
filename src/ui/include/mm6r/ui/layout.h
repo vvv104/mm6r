@@ -99,6 +99,19 @@ struct Node {
     // copper filled in from beside it (ui::pressedButton): a blank button
     // another's mark is laid on; nullopt: not one.
     std::optional<std::array<std::uint32_t, 4>> wipe;
+    // A mark of another icon stamped into the copper of a button with `wipe`
+    // as a press does (ui::pressedMark): the pixels of `image` (cut to
+    // `crop`) darker than `darkBelow`, their top left at `at` of the button's
+    // pixels, the dent made `smooth` times finer, the button kept at its own
+    // size.
+    struct Press {
+        std::string image;
+        std::optional<std::array<float, 4>> crop;
+        int darkBelow = 0;
+        std::array<std::uint32_t, 2> at{};
+        int smooth = 0;
+    };
+    std::optional<Press> press; // nullopt: none
     // A Panel counts its children's offsets from `origin` (the paper doll
     // keeps the original's places of the body and of what is worn where its
     // panel moved).
@@ -136,8 +149,9 @@ struct Node {
 // (names to colours), `gradient` (pairs of a share and a colour, the shares
 // rising), `after`, `lead`, `colorKey`, `clearBlack`, `valueFrom`, `model`,
 // `offsetFrom`, `natural`, `oval`, `concave`, `caps`, `crop` (four numbers), `cropFrom`, `wipe` (four
-// numbers), `rim`, `mark` (plus, minus), `origin`, `thickness`, `span`, `visible`, `visibleIf`, `children`.
-// `source` names it in errors, with the path of the field.
+// numbers), `press` (`image`, `crop`, `darkBelow`, `at`, `smooth`), `rim`, `mark` (plus, minus), `origin`,
+// `thickness`, `span`, `visible`, `visibleIf`, `children`. `source` names it in errors, with the path of the
+// field.
 [[nodiscard]] core::Result<Node> parseLayout(std::string_view json, std::string_view source);
 
 // A colour "#RRGGBB" or "#RRGGBBAA" as 0xRRGGBBAA; nullopt for anything else.

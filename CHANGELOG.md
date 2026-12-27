@@ -16,7 +16,7 @@ All notable changes of mm6r. Versions follow `docs/en/release.md`: before 1.0,
   range, and what temporary changes and the condition add to it on lines
   of their own.
 - A page of modifiers, a tab of its own by a sixth button, second among the
-  window's buttons, the stats' button with the reference's scroll on it, and the
+  window's buttons, the stats' button with the reference's scroll pressed into it, and the
   key O (in the settings): what
   items, spells, conditions and hirelings change, and where from, and what the
   worn items do past the values (regeneration, recovery, element damage,

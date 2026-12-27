@@ -95,8 +95,10 @@ void clearGround(Image& image, int spread, int darkest, int lightest);
 // A mark `factor` times its pixels with its stepped edge made smooth: its
 // coverage (alpha) blurred over about a pixel of it and cut again at the
 // half, a ramp a pixel of the new one wide; its colour where it was covered
-// as was, at the new edge that of the covered pixels nearby. A factor below
-// 2: the image as it is.
-[[nodiscard]] Image smoothedEdges(const Image& image, u32 factor);
+// as was, at the new edge that of the covered pixels nearby. `spread` is the
+// spread of the blur in pixels of `image`: half a pixel rounds the steps'
+// corners, a whole one makes a slope of steps two rows high straight. A
+// factor below 2: the image as it is.
+[[nodiscard]] Image smoothedEdges(const Image& image, u32 factor, float spread = 0.5f);
 
 } // namespace mm6r::core

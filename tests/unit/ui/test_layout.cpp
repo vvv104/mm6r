@@ -259,6 +259,29 @@ TEST_CASE("wipe names the box of a button's own mark to wipe") {
             .ok());
 }
 
+TEST_CASE("press names another icon's mark to press into a wiped button, and where") {
+    const auto root = parseLayout(R"({"size": [640, 480], "children": [
+        {"type": "button", "image": "buttsta1", "wipe": [20, 3, 42, 27], "press": {"image": "BUTTREF",
+         "crop": [5, 19, 19, 21], "darkBelow": 40, "at": [21, 4], "smooth": 4}},
+        {"type": "button", "image": "buttsta1"}]})",
+                                  "window.json")
+                          .value();
+    REQUIRE(root.children[0].press.has_value());
+    const auto& press = *root.children[0].press;
+    CHECK(press.image == "BUTTREF");
+    CHECK(press.crop == std::array<float, 4>{5.0f, 19.0f, 19.0f, 21.0f});
+    CHECK(press.darkBelow == 40);
+    CHECK(press.at == std::array<std::uint32_t, 2>{21, 4});
+    CHECK(press.smooth == 4);
+    CHECK_FALSE(root.children[1].press.has_value());
+    for (const auto* bad : {R"({"type": "image", "press": {"image": "a"}})",
+                            R"({"type": "image", "press": {"image": "a", "at": [1, 2], "smooth": 20}})",
+                            R"({"type": "image", "press": {"at": [1, 2]}})"}) {
+        CHECK_FALSE(
+            parseLayout(std::string(R"({"size": [640, 480], "children": [)") + bad + "]}", "bad.json").ok());
+    }
+}
+
 TEST_CASE("cropFrom takes the part of an icon from a binding, else the node's crop") {
     const auto root = parseLayout(R"({"size": [640, 480], "children": [
         {"type": "image", "imageFrom": "a.icon", "cropFrom": "a.crop", "crop": [0, 0, 5, 5]}]})",

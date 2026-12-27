@@ -35,6 +35,17 @@ core::Image cut(const core::Image& image, const std::array<float, 4>& crop) {
     return part;
 }
 
+// Keeps of `image` only its pixels darker than `below` (brightness as the eye
+// weighs it, of 255: 0.3 red, 0.6 green, 0.1 blue), the rest transparent.
+void keepDark(core::Image& image, int below) {
+    for (auto& pixel : image.pixels()) {
+        const int bright = ((pixel.r * 3) + (pixel.g * 6) + pixel.b) / 10;
+        if (bright >= below) {
+            pixel.a = 0;
+        }
+    }
+}
+
 } // namespace
 
 const render::Texture* Painter::icon(const std::string& name, bool colorKey, bool oval, int darkBelow,
@@ -81,13 +92,7 @@ const render::Texture* Painter::icon(const std::string& name, bool colorKey, boo
             image = core::rotated(image.value(), rotate);
         }
         if (image && darkBelow > 0) {
-            // Brightness as the eye weighs it, of 255 (0.3 red, 0.6 green, 0.1 blue).
-            for (auto& pixel : image.value().pixels()) {
-                const int bright = ((pixel.r * 3) + (pixel.g * 6) + pixel.b) / 10;
-                if (bright >= darkBelow) {
-                    pixel.a = 0;
-                }
-            }
+            keepDark(image.value(), darkBelow);
         }
         if (image && smooth > 1) {
             image = core::smoothedEdges(image.value(), static_cast<u32>(smooth));
@@ -184,12 +189,31 @@ const render::Texture* Painter::pressed(const Node& node) {
 
 const render::Texture* Painter::wiped(const Node& node) {
     const auto& [x0, y0, x1, y1] = *node.wipe;
-    const auto key =
+    auto key =
         std::format("#wiped:{}:{}:{}:{},{},{},{}", node.image, node.colorKey, node.oval, x0, y0, x1, y1);
+    if (const auto& press = node.press) {
+        key += std::format(":{}:{}:{},{}:{}", press->image, press->darkBelow, press->at[0], press->at[1],
+                           press->smooth);
+        if (press->crop) {
+            key += std::format(":{},{},{},{}", (*press->crop)[0], (*press->crop)[1], (*press->crop)[2],
+                               (*press->crop)[3]);
+        }
+    }
     auto found = m_icons.find(key);
     if (found == m_icons.end()) {
         auto button = m_catalog->icon(node.image, node.colorKey);
         auto image = button ? pressedButton(button.value(), *node.wipe, {}, kPressedScale) : core::Image();
+        if (!image.empty() && node.press) {
+            const auto& press = *node.press;
+            if (auto mark = m_catalog->icon(press.image, false)) {
+                auto part = press.crop ? cut(mark.value(), *press.crop) : std::move(mark.value());
+                if (press.darkBelow > 0) {
+                    keepDark(part, press.darkBelow);
+                }
+                image = pressedMark(image, part, press.at[0], press.at[1],
+                                    static_cast<u32>(std::max(press.smooth, 1)));
+            }
+        }
         if (!image.empty() && node.oval) {
             maskOval(image);
         }
