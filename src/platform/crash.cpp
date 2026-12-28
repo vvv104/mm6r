@@ -80,12 +80,13 @@ std::string utf8(const std::filesystem::path& path) {
 
 // An address as the module it lies in and the offset in it, the hex as
 // the PDB of that build reads it: mm6r.exe+0x1a2b3c.
-std::string whereIs(std::uintptr_t address) {
+std::string whereIs(const void* where) {
+    const auto address = reinterpret_cast<std::uintptr_t>(where);
 #if defined(_WIN32)
     HMODULE module = nullptr;
     if (GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
                                GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-                           reinterpret_cast<LPCWSTR>(address), &module) != 0) {
+                           static_cast<LPCWSTR>(where), &module) != 0) {
         std::array<wchar_t, MAX_PATH> name{};
         const DWORD length = GetModuleFileNameW(module, name.data(), static_cast<DWORD>(name.size()));
         const auto file = std::filesystem::path(std::wstring(name.data(), length)).filename();
@@ -93,7 +94,7 @@ std::string whereIs(std::uintptr_t address) {
     }
 #else
     Dl_info info{};
-    if (dladdr(reinterpret_cast<void*>(address), &info) != 0 && info.dli_fname != nullptr) {
+    if (dladdr(where, &info) != 0 && info.dli_fname != nullptr) {
         const auto file = std::filesystem::path(info.dli_fname).filename();
         return std::format("{}+0x{:x}", file.string(),
                            address - reinterpret_cast<std::uintptr_t>(info.dli_fbase));
@@ -111,8 +112,9 @@ std::vector<std::string> stackHere() {
     const int count = backtrace(frames.data(), static_cast<int>(frames.size()));
 #endif
     std::vector<std::string> stack;
+    stack.reserve(static_cast<std::size_t>(count));
     for (int i = 0; i < static_cast<int>(count); ++i) {
-        stack.push_back(whereIs(reinterpret_cast<std::uintptr_t>(frames.at(static_cast<std::size_t>(i)))));
+        stack.push_back(whereIs(frames.at(static_cast<std::size_t>(i))));
     }
     return stack;
 }
@@ -229,7 +231,7 @@ std::vector<std::string> stackOf(const CONTEXT& fault) {
 #if defined(_M_X64)
     CONTEXT context = fault;
     for (std::size_t i = 0; i < kDeepest && context.Rip != 0; ++i) {
-        stack.push_back(whereIs(static_cast<std::uintptr_t>(context.Rip)));
+        stack.push_back(whereIs(reinterpret_cast<const void*>(context.Rip)));
         DWORD64 base = 0;
         auto* function = RtlLookupFunctionEntry(context.Rip, &base, nullptr);
         if (function == nullptr) {
@@ -252,9 +254,8 @@ std::vector<std::string> stackOf(const CONTEXT& fault) {
 
 LONG WINAPI onException(EXCEPTION_POINTERS* info) {
     const auto& record = *info->ExceptionRecord;
-    std::string what =
-        std::format("{} (0x{:08x}) at {}", exceptionName(record.ExceptionCode), record.ExceptionCode,
-                    whereIs(reinterpret_cast<std::uintptr_t>(record.ExceptionAddress)));
+    std::string what = std::format("{} (0x{:08x}) at {}", exceptionName(record.ExceptionCode),
+                                   record.ExceptionCode, whereIs(record.ExceptionAddress));
     if (record.ExceptionCode == EXCEPTION_ACCESS_VIOLATION && record.NumberParameters >= 2) {
         constexpr ULONG_PTR kWrite = 1;
         constexpr ULONG_PTR kExecute = 8;
@@ -280,11 +281,22 @@ void onPureCall() {
 
 #else
 
+// The name of a fault's `signal`.
+const char* faultName(int signal) {
+    switch (signal) {
+    case SIGSEGV:
+        return "SIGSEGV";
+    case SIGBUS:
+        return "SIGBUS";
+    case SIGFPE:
+        return "SIGFPE";
+    default:
+        return "SIGILL";
+    }
+}
+
 void onFault(int signal, siginfo_t* info, void* /*context*/) {
-    const char* name = signal == SIGSEGV  ? "SIGSEGV"
-                       : signal == SIGBUS ? "SIGBUS"
-                       : signal == SIGFPE ? "SIGFPE"
-                                          : "SIGILL";
+    const char* name = faultName(signal);
     reportAndEnd(std::format("{} at 0x{:x}", name, reinterpret_cast<std::uintptr_t>(info->si_addr)),
                  stackHere());
 }

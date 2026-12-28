@@ -40,19 +40,19 @@ spdlog::level::level_enum toSpdlog(LogLevel level) {
 // folder with letters beyond ASCII in its name opens as well.
 class FileSink final : public spdlog::sinks::base_sink<std::mutex> {
 public:
-    explicit FileSink(const std::filesystem::path& file) : out_(file, std::ios::binary | std::ios::trunc) {}
-    [[nodiscard]] bool opened() const { return out_.is_open(); }
+    explicit FileSink(const std::filesystem::path& file) : m_out(file, std::ios::binary | std::ios::trunc) {}
+    [[nodiscard]] bool opened() const { return m_out.is_open(); }
 
 protected:
     void sink_it_(const spdlog::details::log_msg& message) override {
         spdlog::memory_buf_t line;
         formatter_->format(message, line);
-        out_.write(line.data(), static_cast<std::streamsize>(line.size()));
+        m_out.write(line.data(), static_cast<std::streamsize>(line.size()));
     }
-    void flush_() override { out_.flush(); }
+    void flush_() override { m_out.flush(); }
 
 private:
-    std::ofstream out_;
+    std::ofstream m_out;
 };
 
 std::mutex& creationMutex() {

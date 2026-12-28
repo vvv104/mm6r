@@ -1069,6 +1069,7 @@ void MapView::draw(const Camera& camera, IVec2 viewport, double seconds, float h
                 m_scene->reachFires(m_mesh, spheres);
             }
             std::vector<std::size_t> reach;
+            reach.reserve(m_fireShadows->count());
             for (std::size_t fire = 0; fire < m_fireShadows->count(); ++fire) {
                 reach.push_back(m_fireShadows->light(fire).id - 1);
             }
@@ -1101,6 +1102,7 @@ void MapView::draw(const Camera& camera, IVec2 viewport, double seconds, float h
     constexpr float kSmokeLife = 1.8f;
     {
         std::vector<assets::TrailMark> now;
+        now.reserve(m_balls.size());
         for (const auto& ball : m_balls) {
             now.push_back({.at = ball.middle,
                            .born = 0.0,

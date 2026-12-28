@@ -331,7 +331,12 @@ std::vector<WornPower> wornPowers(const HarmRules& rules, const CombatRules& com
             const auto key = powers == &combat.itemPowers ? item->number : item->special;
             if (const auto found = powers->find(key); found != powers->end()) {
                 const auto& power = found->second;
-                const auto kind = power.drains ? Kind::Drains : power.force ? Kind::Force : Kind::Element;
+                auto kind = Kind::Element;
+                if (power.drains) {
+                    kind = Kind::Drains;
+                } else if (power.force) {
+                    kind = Kind::Force;
+                }
                 out.push_back({.kind = kind,
                                .slot = slot,
                                .element = power.element,

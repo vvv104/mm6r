@@ -390,7 +390,8 @@ Image smoothedEdges(const Image& image, u32 factor, float spread) {
                 for (int d = -reach; d <= reach; ++d) {
                     const i64 sx = rows ? i64{x} + d : i64{x};
                     const i64 sy = rows ? i64{y} : i64{y} + d;
-                    const float k = weights[static_cast<std::size_t>(d + reach)];
+                    const int tap = d + reach;
+                    const float k = weights[static_cast<std::size_t>(tap)];
                     total += k;
                     if (sx < 0 || sy < 0 || sx >= i64{w} || sy >= i64{h}) {
                         continue;

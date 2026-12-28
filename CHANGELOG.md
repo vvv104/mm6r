@@ -57,6 +57,33 @@ All notable changes of mm6r. Versions follow `docs/en/release.md`: before 1.0,
 - The view of the rings shades only the paper doll's picture: the marble
   edges of its picture are gone.
 
+### As the original
+
+- A guild teaches a skill only to a class that may have it.
+
+### Fixes
+
+- The game no longer crashes where it draws with OpenGL (an older card, or
+  Direct3D not starting): the world's shader did not build there.
+- The graphics APIs are tried in turn, Direct3D 12, Direct3D 11, Vulkan,
+  OpenGL, until one starts.
+- Started from a folder that cannot be written (Program Files), the game asks
+  for no rights of an administrator: its own files go into the user's
+  folder (`%LOCALAPPDATA%\mm6r`), the saves and `mm6.ini` where Windows puts
+  the original's, so that both games still read each other's saves.
+- No console window beside the game.
+
+### For checking
+
+- The window's title gives the build's version, as `mm6r 0.9.0 (16ae9a6c,
+  2026-12-28)`: say it with a problem.
+- `mm6r.log` beside the program (or in `%LOCALAPPDATA%\mm6r`) tells the
+  system, the graphics cards, the graphics API and how the game ended; the
+  run before it is kept as `mm6r.old.log`.
+- A crash writes `mm6r-crash-<date>_<time>.txt` there and says where: what
+  failed, where in the program, where the party was, the last lines of the
+  log. Sending it with an issue helps.
+
 ## 0.9.0-beta.3 — 2026-12-24
 
 The third beta inside milestone M9: turn mode as phases, aiming, the

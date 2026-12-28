@@ -188,6 +188,9 @@ const render::Texture* Painter::pressed(const Node& node) {
 }
 
 const render::Texture* Painter::wiped(const Node& node) {
+    if (!node.wipe) {
+        return nullptr;
+    }
     const auto& [x0, y0, x1, y1] = *node.wipe;
     auto key =
         std::format("#wiped:{}:{}:{}:{},{},{},{}", node.image, node.colorKey, node.oval, x0, y0, x1, y1);

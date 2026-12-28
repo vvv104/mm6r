@@ -24,7 +24,8 @@ bool fiery(core::Rgba8 c) {
 }
 
 float brightness(core::Rgba8 c) {
-    return (0.299f * c.r) + (0.587f * c.g) + (0.114f * c.b);
+    return (0.299f * static_cast<float>(c.r)) + (0.587f * static_cast<float>(c.g)) +
+           (0.114f * static_cast<float>(c.b));
 }
 
 bool sameSize(std::span<const core::Image> frames) {
@@ -52,9 +53,12 @@ std::vector<Kind> kinds(std::span<const core::Image> frames) {
                 seen = seen || frame.at(x, y).a != 0;
                 differs = differs || frame.at(x, y) != pixel;
             }
-            out[(std::size_t{y} * first.width()) + x] = !seen     ? Kind::Empty
-                                                        : differs ? Kind::Changing
-                                                                  : Kind::Still;
+            auto& kind = out[(std::size_t{y} * first.width()) + x];
+            if (!seen) {
+                kind = Kind::Empty;
+            } else {
+                kind = differs ? Kind::Changing : Kind::Still;
+            }
         }
     }
     return out;
@@ -213,7 +217,7 @@ core::Image notchedTop(core::Image image, float top, float depth, float stick, f
             continue;
         }
         for (u32 y = 0; y < image.height(); ++y) {
-            const float row = static_cast<float>(y);
+            const auto row = static_cast<float>(y);
             if (row >= above && row < top + cut) {
                 image.at(x, y) = {};
             }
@@ -230,7 +234,7 @@ core::Image underPot(const core::Image& frame, const core::Image& steady, float 
     core::Image out = frame;
     const auto inPot = [&](u32 x) { return std::abs(static_cast<float>(x) + 0.5f - middle) <= reach; };
     for (u32 y = 0; y < out.height(); ++y) {
-        const float row = static_cast<float>(y);
+        const auto row = static_cast<float>(y);
         for (u32 x = 0; x < out.width(); ++x) {
             if (row >= top) {
                 out.at(x, y) = steady.at(x, y);
@@ -303,7 +307,7 @@ core::Result<std::vector<FireKind>> parseFireKinds(std::string_view text, std::s
         FireKind kind{.group = entry.at("group").get<std::string>()};
         const auto burns = entry.value("burns", std::string{});
         if (burns != "rag" && burns != "flame") {
-            return core::makeError("\"rag\" or \"flame\"", where("burns"));
+            return core::makeError(R"("rag" or "flame")", where("burns"));
         }
         kind.rag = burns == "rag";
         if (entry.contains("free")) {
@@ -330,7 +334,7 @@ core::Result<std::vector<FireKind>> parseFireKinds(std::string_view text, std::s
                                           std::pair{"mouth", &kind.mouth}, std::pair{"pace", &kind.pace}}) {
             auto value = number(field);
             if (!value) {
-                return core::Result<std::vector<FireKind>>(value.error());
+                return value.error();
             }
             *into = value.value();
         }
@@ -346,10 +350,10 @@ core::Result<std::vector<FireKind>> parseFireKinds(std::string_view text, std::s
             return core::makeError("a pace over 0", where("pace"));
         }
         if (kind.bottom.has_value() != kind.spread.has_value() ||
-            (kind.bottom && *kind.bottom <= *kind.top)) {
+            (kind.bottom && kind.top && *kind.bottom <= *kind.top)) {
             return core::makeError("a pile's bottom under the top, with its spread", where("bottom"));
         }
-        if (kind.ceiling && *kind.ceiling >= *kind.top) {
+        if (kind.ceiling && kind.top && *kind.ceiling >= *kind.top) {
             return core::makeError("a flame's ceiling above its top", where("ceiling"));
         }
         kinds.push_back(std::move(kind));

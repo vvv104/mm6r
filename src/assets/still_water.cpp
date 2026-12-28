@@ -20,7 +20,7 @@ namespace {
 
 // A number 0..1 for `key` and `salt`, the same each time (splitmix64).
 float chance(std::uint64_t key, std::uint64_t salt) {
-    std::uint64_t z = key * 0x9E3779B97F4A7C15ULL + salt * 0xBF58476D1CE4E5B9ULL + 0x94D049BB133111EBULL;
+    std::uint64_t z = (key * 0x9E3779B97F4A7C15ULL) + (salt * 0xBF58476D1CE4E5B9ULL) + 0x94D049BB133111EBULL;
     z = (z ^ (z >> 30U)) * 0xBF58476D1CE4E5B9ULL;
     z = (z ^ (z >> 27U)) * 0x94D049BB133111EBULL;
     z ^= z >> 31U;

@@ -108,7 +108,7 @@ std::filesystem::path virtualStoreFor(const std::filesystem::path& dir,
 
 std::filesystem::path SharedFolder::read(const std::filesystem::path& name) const {
     std::error_code error;
-    const auto own = written / name;
+    auto own = written / name;
     if (!under || std::filesystem::exists(own, error)) {
         return own;
     }

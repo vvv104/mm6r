@@ -8878,6 +8878,16 @@ std::optional<std::pair<rules::ModifiedValue, std::size_t>> modifiedValueOfRow(s
 constexpr std::array<std::size_t, rules::kStatistics> kStatisticTexts = {144, 116, 163, 75, 1, 211, 136};
 constexpr std::array<std::pair<std::string_view, std::size_t>, 4> kElementTexts = {
     {{"fire", 87}, {"electricity", 71}, {"cold", 43}, {"poison", 166}}};
+
+// The text of the element `name` of kElementTexts; null for another.
+const std::size_t* elementText(std::string_view name) {
+    for (const auto& [element, at] : kElementTexts) {
+        if (element == name) {
+            return &at;
+        }
+    }
+    return nullptr;
+}
 // The other values' names there: hit and spell points, armor class, level,
 // attack, damage, shoot, magic (GLOBAL.TXT, as the page's labels).
 constexpr std::array<std::size_t, 8> kValueTexts = {108, 212, 12, 131, 18, 53, 203, 138};
@@ -8964,11 +8974,13 @@ std::string InGame::modifierSource(const rules::Character& character, const rule
     // What the temporary or the main condition changes of a statistic's
     // effect: the statistic, its change, why, the change of the effect.
     if ((part.source == Source::Bonus || part.source == Source::Condition) && part.statistic) {
-        const auto why = part.source == Source::Bonus ? strings.get("modifiers.temporary")
-                         : part.condition && *part.condition < m_characterRules.conditions.size()
-                             ? std::string(text.at(static_cast<std::size_t>(
-                                   m_characterRules.conditions[*part.condition].nameText)))
-                             : std::string();
+        std::string why;
+        if (part.source == Source::Bonus) {
+            why = strings.get("modifiers.temporary");
+        } else if (part.condition && *part.condition < m_characterRules.conditions.size()) {
+            why = std::string(
+                text.at(static_cast<std::size_t>(m_characterRules.conditions[*part.condition].nameText)));
+        }
         const auto name = std::string(text.at(kStatisticTexts.at(static_cast<std::size_t>(*part.statistic))));
         const auto change = signedAmount(part.value, part.value);
         if (part.each == 0) {
@@ -9032,10 +9044,9 @@ std::string InGame::modifierSource(const rules::Character& character, const rule
                                  {skill, std::to_string(part.value), timesSaid, std::to_string(part.each)});
     }
     case Source::Statistic: {
-        const auto name =
-            part.statistic
-                ? std::string(text.at(kStatisticTexts.at(static_cast<std::size_t>(*part.statistic))))
-                : std::string();
+        auto name = part.statistic
+                        ? std::string(text.at(kStatisticTexts.at(static_cast<std::size_t>(*part.statistic))))
+                        : std::string();
         if (part.value == 0) {
             return name;
         }
@@ -9099,7 +9110,7 @@ std::optional<std::string> InGame::statisticChange(const rules::Modifier& part) 
     const auto& text = m_maps->text();
     const auto& strings = m_characterWindow->strings();
     const auto name = std::string(text.at(kStatisticTexts.at(static_cast<std::size_t>(*part.statistic))));
-    const auto said = signedAmount(part.value, part.value) + " " + name;
+    auto said = signedAmount(part.value, part.value) + " " + name;
     if (part.source == Source::Bonus || !part.condition ||
         *part.condition >= m_characterRules.conditions.size()) {
         return said;
@@ -9117,10 +9128,15 @@ std::unordered_map<std::string, std::string> InGame::modifierPage(const rules::C
         std::size_t row;
         std::size_t name;
     };
-    constexpr std::array<PageRow, 20> kRows = {{{0, 144},  {1, 116},  {2, 163},  {3, 75},   {4, 1},
-                                                {5, 211},  {6, 136},  {7, 108},  {9, 212},  {8, 12},
-                                                {13, 131}, {15, 587}, {16, 588}, {17, 589}, {18, 590},
-                                                {19, 87},  {20, 71},  {21, 43},  {22, 166}, {23, 138}}};
+    constexpr std::array<PageRow, 20> kRows = {{
+        {.row = 0, .name = 144},  {.row = 1, .name = 116},  {.row = 2, .name = 163},
+        {.row = 3, .name = 75},   {.row = 4, .name = 1},    {.row = 5, .name = 211},
+        {.row = 6, .name = 136},  {.row = 7, .name = 108},  {.row = 9, .name = 212},
+        {.row = 8, .name = 12},   {.row = 13, .name = 131}, {.row = 15, .name = 587},
+        {.row = 16, .name = 588}, {.row = 17, .name = 589}, {.row = 18, .name = 590},
+        {.row = 19, .name = 87},  {.row = 20, .name = 71},  {.row = 21, .name = 43},
+        {.row = 22, .name = 166}, {.row = 23, .name = 138},
+    }};
     constexpr float kTextSize = 0.7f; // the page's labels (character_modifiers.json)
     constexpr float kEffectWidth = 176.0f;
     constexpr float kSourceWidth = 228.0f;
@@ -9187,14 +9203,12 @@ std::unordered_map<std::string, std::string> InGame::modifierPage(const rules::C
             said = ui::filledPattern(strings.get("modifiers.power.swift"), {std::to_string(power.least)});
             break;
         case Kind::Element: {
-            const auto element = std::ranges::find(kElementTexts, power.element,
-                                                   &std::pair<std::string_view, std::size_t>::first);
+            const auto* const element = elementText(power.element);
             said = ui::filledPattern(
                 strings.get("modifiers.to"),
                 {amountInk(power.least, power.most),
                  ui::filledPattern(strings.get("modifiers.damage"),
-                                   {element != kElementTexts.end() ? std::string(text.at(element->second))
-                                                                   : power.element})});
+                                   {element != nullptr ? std::string(text.at(*element)) : power.element})});
             break;
         }
         case Kind::Drains:
@@ -9295,10 +9309,9 @@ std::vector<ui::LabelInfo::Row> InGame::modifierRows(const rules::Character& cha
     // What a weapon does beside it: more of an element (read from the exe).
     if (!out.empty() && (what == Value::Damage || what == Value::ShootDamage)) {
         for (const auto& power : rules::weaponPowers(m_combat, character, what == Value::ShootDamage)) {
-            const auto element = std::ranges::find(kElementTexts, power.element,
-                                                   &std::pair<std::string_view, std::size_t>::first);
-            if (element != kElementTexts.end() && power.most > 0) {
-                out.push_back({.label = std::string(text.at(element->second)),
+            const auto* const element = elementText(power.element);
+            if (element != nullptr && power.most > 0) {
+                out.push_back({.label = std::string(text.at(*element)),
                                .text = signedAmount(power.least, power.most),
                                .ink = kAddedInk});
             }

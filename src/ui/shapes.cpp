@@ -659,7 +659,8 @@ std::vector<float> blurred(std::vector<float> values, u32 w, u32 h, float sigma)
                     const i64 sx = rows ? i64{x} + d : i64{x};
                     const i64 sy = rows ? i64{y} : i64{y} + d;
                     if (sx >= 0 && sy >= 0 && sx < i64{w} && sy < i64{h}) {
-                        sum += weights[static_cast<std::size_t>(d + reach)] *
+                        const int tap = d + reach;
+                        sum += weights[static_cast<std::size_t>(tap)] *
                                values[(static_cast<std::size_t>(sy) * w) + static_cast<std::size_t>(sx)];
                     }
                 }

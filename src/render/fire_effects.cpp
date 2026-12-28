@@ -169,7 +169,7 @@ void FireEffects::drawSmoke(const Camera& camera, std::span<const SmokePuff> puf
         v[1] = corner(1.0f, -1.0f);
         v[2] = corner(1.0f, 1.0f);
         v[3] = corner(-1.0f, 1.0f);
-        const float own = static_cast<float>(std::fmod(seconds + static_cast<double>(puff->seed), kRound));
+        const auto own = static_cast<float>(std::fmod(seconds + static_cast<double>(puff->seed), kRound));
         const std::array<float, 4> at{puff->middle.x, puff->middle.y, puff->middle.z, puff->radius};
         const std::array<float, 4> look{puff->age, puff->seed, own, 0.0f};
         bgfx::setVertexBuffer(0, &vertices);
@@ -222,7 +222,7 @@ void FireEffects::drawBalls(const Camera& camera, std::span<const PlasmaBall> ba
         v[1] = corner(1.0f, -1.0f);
         v[2] = corner(1.0f, 1.0f);
         v[3] = corner(-1.0f, 1.0f);
-        const float own = static_cast<float>(std::fmod(seconds + static_cast<double>(ball.seed), kRound));
+        const auto own = static_cast<float>(std::fmod(seconds + static_cast<double>(ball.seed), kRound));
         const std::array<float, 4> at{ball.middle.x, ball.middle.y, ball.middle.z, size};
         const std::array<float, 4> eye{camera.position.x, camera.position.y, camera.position.z, own};
         const std::array<float, 4> burst{ball.burst, 0.0f, 0.0f, 0.0f};
@@ -298,7 +298,7 @@ void FireEffects::draw(const Camera& camera, std::span<const Fire> fires, double
         // a while after which every drift of the shader's noise has gone
         // whole rounds of its 289 cells (0.3, 1.6 and 2.4 a second), so that
         // nothing jumps. A fire of its own pace runs its time faster or slower.
-        const float own = static_cast<float>(
+        const auto own = static_cast<float>(
             std::fmod((seconds * static_cast<double>(fire.pace)) + static_cast<double>(fire.seed), kRound));
         const std::array<float, 4> eye{camera.position.x, camera.position.y, camera.position.z, own};
         bgfx::setVertexBuffer(0, &vertices);
