@@ -192,6 +192,24 @@ bgfx::RendererType::Enum bgfxType(GraphicsApi api) {
     return bgfx::RendererType::Count;
 }
 
+// The API of bgfx's `type`; Any for one mm6r does not draw with.
+GraphicsApi apiOf(bgfx::RendererType::Enum type) {
+    switch (type) {
+    case bgfx::RendererType::Direct3D12:
+        return GraphicsApi::Direct3D12;
+    case bgfx::RendererType::Direct3D11:
+        return GraphicsApi::Direct3D11;
+    case bgfx::RendererType::Vulkan:
+        return GraphicsApi::Vulkan;
+    case bgfx::RendererType::OpenGL:
+        return GraphicsApi::OpenGL;
+    case bgfx::RendererType::Metal:
+        return GraphicsApi::Metal;
+    default:
+        return GraphicsApi::Any;
+    }
+}
+
 bool initBgfx(bgfx::RendererType::Enum backend, const platform::NativeWindow& native, IVec2 size) {
     bgfx::Init init;
     init.type = backend;
@@ -227,11 +245,27 @@ Result<std::unique_ptr<Renderer>> Renderer::create(const platform::Window& windo
     for (const auto& card : graphicsCards()) {
         log->info("graphics card: {}", describe(card));
     }
-    for (const auto api : graphicsApisToTry(wanted)) {
-        if (initBgfx(bgfxType(api), native.value(), size)) {
-            return prepared(size);
+    const auto apis = graphicsApisToTry(wanted);
+    for (std::size_t i = 0; i < apis.size(); ++i) {
+        if (!initBgfx(bgfxType(apis[i]), native.value(), size)) {
+            log->warn("graphics: {} does not start", nameOf(apis[i]));
+            continue;
         }
-        log->warn("graphics: {} does not start", nameOf(api));
+        // bgfx goes down its own list when the API asked does not start:
+        // the one it took is used if it is one of those left to try (the
+        // same order on Windows), else it is shut down, and the next tried.
+        const auto took = apiOf(bgfx::getRendererType());
+        const auto started = startedAmong(apis, i, took);
+        if (!started) {
+            log->warn("graphics: {} does not start ({} instead, not to be used)", nameOf(apis[i]),
+                      Renderer::backendName());
+            bgfx::shutdown();
+            continue;
+        }
+        for (std::size_t skipped = i; skipped < *started; ++skipped) {
+            log->warn("graphics: {} does not start", nameOf(apis[skipped]));
+        }
+        return prepared(size);
     }
     return makeError("no graphics API starts", std::string(nameOf(wanted)));
 }

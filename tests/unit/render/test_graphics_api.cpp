@@ -9,6 +9,7 @@ using mm6r::render::GraphicsCard;
 using mm6r::render::graphicsApiNamed;
 using mm6r::render::graphicsApisToTry;
 using mm6r::render::nameOf;
+using mm6r::render::startedAmong;
 
 TEST_CASE("graphics API: named by --renderer") {
     CHECK(graphicsApiNamed("d3d12") == GraphicsApi::Direct3D12);
@@ -53,4 +54,18 @@ TEST_CASE("graphics card: the one in use, by its numbers or, with no device's (O
     CHECK(cardInUse(0x8086, 0x1234, cards) == "8086:1234");
     CHECK(cardInUse(0x8086, 0, cards) == "8086");
     CHECK(cardInUse(0x10de, 0, {}) == "10de");
+}
+
+TEST_CASE("graphics API: the one bgfx started, when it went down its own list, among those left to try") {
+    const std::vector<GraphicsApi> windows{GraphicsApi::Direct3D12, GraphicsApi::Direct3D11, GraphicsApi::Vulkan,
+                                           GraphicsApi::OpenGL};
+    CHECK(startedAmong(windows, 0, GraphicsApi::Direct3D12) == 0);
+    // Direct3D 12 asked, Direct3D 11 started: Direct3D 12 does not start.
+    CHECK(startedAmong(windows, 0, GraphicsApi::Direct3D11) == 1);
+    CHECK(startedAmong(windows, 1, GraphicsApi::OpenGL) == 3);
+    // One tried already, or none of the list.
+    CHECK_FALSE(startedAmong(windows, 1, GraphicsApi::Direct3D12).has_value());
+    CHECK_FALSE(startedAmong(windows, 0, GraphicsApi::Metal).has_value());
+    // --renderer=opengl: OpenGL alone.
+    CHECK_FALSE(startedAmong({GraphicsApi::OpenGL}, 0, GraphicsApi::Direct3D11).has_value());
 }

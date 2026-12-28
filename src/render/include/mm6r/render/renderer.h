@@ -26,6 +26,12 @@ enum class GraphicsApi { Any, Direct3D12, Direct3D11, Vulkan, OpenGL, Metal };
 // from the best (Windows: Direct3D 12, Direct3D 11, Vulkan, OpenGL).
 [[nodiscard]] std::vector<GraphicsApi> graphicsApisToTry(GraphicsApi wanted);
 
+// Asked for toTry[from], bgfx starts `took` (it goes down a list of its
+// own when the one asked does not start): its index in `toTry`, from `from`
+// on; nullopt if it is none of those (then it is not to be used).
+[[nodiscard]] std::optional<std::size_t> startedAmong(const std::vector<GraphicsApi>& toTry, std::size_t from,
+                                                      GraphicsApi took);
+
 // The name of `api` as the log gives it.
 [[nodiscard]] std::string_view nameOf(GraphicsApi api);
 

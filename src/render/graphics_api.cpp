@@ -62,6 +62,15 @@ std::string_view nameOf(GraphicsApi api) {
     return "?";
 }
 
+std::optional<std::size_t> startedAmong(const std::vector<GraphicsApi>& toTry, std::size_t from, GraphicsApi took) {
+    for (std::size_t i = from; i < toTry.size(); ++i) {
+        if (toTry[i] == took) {
+            return i;
+        }
+    }
+    return std::nullopt;
+}
+
 std::vector<GraphicsCard> graphicsCards() {
     std::vector<GraphicsCard> cards;
 #if defined(_WIN32)
