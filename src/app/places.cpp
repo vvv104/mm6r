@@ -101,7 +101,8 @@ std::filesystem::path localAppData() {
 #endif
 }
 
-std::filesystem::path virtualStoreFor(const std::filesystem::path& dir, const std::filesystem::path& localAppData) {
+std::filesystem::path virtualStoreFor(const std::filesystem::path& dir,
+                                      const std::filesystem::path& localAppData) {
     return localAppData / "VirtualStore" / dir.relative_path();
 }
 

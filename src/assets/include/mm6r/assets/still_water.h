@@ -45,7 +45,7 @@ struct StillPool {
     u16 sector = 0;
     float level = 0.0f;
     Vec3 middle{0.0f};
-    std::vector<Vec2> outline;
+    std::vector<Vec2> outline{};
     float area = 0.0f;
 };
 

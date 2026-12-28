@@ -157,8 +157,8 @@ bool developerOption(std::string_view text, Arguments& result) {
         const auto digits = text.substr(kFramesOption.size());
         const auto [end, error] =
             std::from_chars(digits.data(), digits.data() + digits.size(), result.frames);
-        result.valid = result.valid && error == std::errc{} && end == digits.data() + digits.size() &&
-                       result.frames > 0;
+        result.valid =
+            result.valid && error == std::errc{} && end == digits.data() + digits.size() && result.frames > 0;
     } else if (text == "--god") {
         result.god = true;
     } else if (text == "--check-log") {
@@ -193,8 +193,7 @@ bool developerOption(std::string_view text, Arguments& result) {
             const auto comma = list.find(',');
             const auto part = list.substr(0, comma);
             rules::CharacterItem item{.flags = rules::kIdentified};
-            const auto [end, error] =
-                std::from_chars(part.data(), part.data() + part.size(), item.number);
+            const auto [end, error] = std::from_chars(part.data(), part.data() + part.size(), item.number);
             result.valid = result.valid && error == std::errc{} && item.number > 0;
             for (const char mark : part.substr(static_cast<std::size_t>(end - part.data()))) {
                 if (mark == 'u') {
@@ -321,9 +320,9 @@ int play(const Arguments& args) {
         const auto word = [&words](std::string_view key) {
             return words ? words.value().get(key) : std::format("[{}]", key);
         };
-        platform::catchCrashes(logDir, {.title = word("crash.title"),
-                                        .saved = word("crash.saved"),
-                                        .unsaved = word("crash.unsaved")});
+        platform::catchCrashes(
+            logDir,
+            {.title = word("crash.title"), .saved = word("crash.saved"), .unsaved = word("crash.unsaved")});
     }
     platform::setCrashNote("system", platform::systemText());
     // The game's folder: given, else MM6R_DATA_PATH's, else the program's own
@@ -337,8 +336,9 @@ int play(const Arguments& args) {
                       "[--renderer=d3d12|d3d11|vulkan|opengl|metal] <game dir> (or set "
                       "MM6R_DATA_PATH, or put mm6r.exe into the game's folder)");
 #else
-        log->critical("usage: mm6r [--renderer=d3d12|d3d11|vulkan|opengl|metal] [<game dir>] (or put mm6r.exe "
-                      "into the game's folder)");
+        log->critical(
+            "usage: mm6r [--renderer=d3d12|d3d11|vulkan|opengl|metal] [<game dir>] (or put mm6r.exe "
+            "into the game's folder)");
 #endif
         return 2;
     }
@@ -431,7 +431,8 @@ int play(const Arguments& args) {
     // mm6.ini is the original's too: read and written where it does
     // (VirtualStore where the game's folder may not be written; places.h).
     const auto iniPlace = settingsFile(programDir, ownFiles());
-    const auto iniFolder = sharedFolder(iniPlace.parent_path(), canWriteInto(iniPlace.parent_path()), userData);
+    const auto iniFolder =
+        sharedFolder(iniPlace.parent_path(), canWriteInto(iniPlace.parent_path()), userData);
     const auto iniName = iniPlace.filename();
     const auto writeIni = [&](const IniFile& file) {
         const auto path = iniFolder.write(iniName);
@@ -502,8 +503,8 @@ int play(const Arguments& args) {
     if (!renderer) {
         return fail(renderer.error());
     }
-    platform::setCrashNote("graphics",
-                           std::format("{}, {}", render::Renderer::backendName(), render::Renderer::cardName()));
+    platform::setCrashNote(
+        "graphics", std::format("{}, {}", render::Renderer::backendName(), render::Renderer::cardName()));
     {
         std::string cards;
         for (const auto& listed : render::graphicsCards()) {

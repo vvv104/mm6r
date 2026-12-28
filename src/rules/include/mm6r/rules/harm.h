@@ -171,11 +171,11 @@ struct WornPower {
     Kind kind = Kind::Regeneration;
     EquipmentSlot slot = EquipmentSlot::MainHand;
     bool counts = true;
-    std::optional<EquipmentSlot> over;
-    std::string element;
+    std::optional<EquipmentSlot> over{};
+    std::string element{};
     int least = 0;
     int most = 0;
-    CombatRules::Kinds kinds;
+    CombatRules::Kinds kinds{};
 };
 
 // The powers of the items `character` wears, by their slots (none of a

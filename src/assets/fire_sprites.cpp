@@ -322,12 +322,12 @@ core::Result<std::vector<FireKind>> parseFireKinds(std::string_view text, std::s
             }
             return std::optional<float>(entry.at(key).get<float>());
         };
-        for (const auto& [field, into] :
-             {std::pair{"top", &kind.top}, std::pair{"width", &kind.width}, std::pair{"x", &kind.x},
-              std::pair{"bottom", &kind.bottom}, std::pair{"spread", &kind.spread},
-              std::pair{"notch", &kind.notch}, std::pair{"light", &kind.light},
-              std::pair{"stick", &kind.stick}, std::pair{"ceiling", &kind.ceiling},
-              std::pair{"lift", &kind.lift}, std::pair{"mouth", &kind.mouth}, std::pair{"pace", &kind.pace}}) {
+        for (const auto& [field, into] : {std::pair{"top", &kind.top}, std::pair{"width", &kind.width},
+                                          std::pair{"x", &kind.x}, std::pair{"bottom", &kind.bottom},
+                                          std::pair{"spread", &kind.spread}, std::pair{"notch", &kind.notch},
+                                          std::pair{"light", &kind.light}, std::pair{"stick", &kind.stick},
+                                          std::pair{"ceiling", &kind.ceiling}, std::pair{"lift", &kind.lift},
+                                          std::pair{"mouth", &kind.mouth}, std::pair{"pace", &kind.pace}}) {
             auto value = number(field);
             if (!value) {
                 return core::Result<std::vector<FireKind>>(value.error());
@@ -338,9 +338,8 @@ core::Result<std::vector<FireKind>> parseFireKinds(std::string_view text, std::s
             return core::makeError("a notch's depth with its sticks' width, at least a pixel",
                                    where("notch"));
         }
-        if (!kind.top &&
-            (kind.width || kind.x || kind.bottom || kind.spread || kind.notch || kind.ceiling || kind.lift ||
-             kind.mouth)) {
+        if (!kind.top && (kind.width || kind.x || kind.bottom || kind.spread || kind.notch || kind.ceiling ||
+                          kind.lift || kind.mouth)) {
             return core::makeError("a seat's width, middle and pile go with its top", where("top"));
         }
         if (kind.pace && *kind.pace <= 0.0f) {
@@ -399,7 +398,8 @@ core::Result<std::vector<ObjectLight>> parseObjectLights(std::string_view text, 
             light.ball = entry.at("ball").get<bool>();
         }
         if (entry.contains("burstOf")) {
-            if (!entry.at("burstOf").is_number_unsigned() || entry.at("burstOf").get<std::uint64_t>() > 0xFFFFU) {
+            if (!entry.at("burstOf").is_number_unsigned() ||
+                entry.at("burstOf").get<std::uint64_t>() > 0xFFFFU) {
                 return core::makeError("a ball's object id", where("burstOf"));
             }
             light.burstOf = entry.at("burstOf").get<std::uint16_t>();

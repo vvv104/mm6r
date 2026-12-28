@@ -6,9 +6,9 @@ using mm6r::render::cardInUse;
 using mm6r::render::cardNumbered;
 using mm6r::render::describe;
 using mm6r::render::GraphicsApi;
-using mm6r::render::GraphicsCard;
 using mm6r::render::graphicsApiNamed;
 using mm6r::render::graphicsApisToTry;
+using mm6r::render::GraphicsCard;
 using mm6r::render::nameOf;
 using mm6r::render::startedAmong;
 
@@ -39,8 +39,11 @@ TEST_CASE("graphics API: the one asked alone, or the platform's from the best") 
 }
 
 TEST_CASE("graphics card: a line of the log") {
-    CHECK(describe({.name = "Card A", .vendor = 0x10de, .device = 0x2c19, .memoryMb = 16003, .driver = "32.0.1.2"}) ==
-          "Card A (10de:2c19), 16003 MB, driver 32.0.1.2");
+    CHECK(describe({.name = "Card A",
+                    .vendor = 0x10de,
+                    .device = 0x2c19,
+                    .memoryMb = 16003,
+                    .driver = "32.0.1.2"}) == "Card A (10de:2c19), 16003 MB, driver 32.0.1.2");
     CHECK(describe({.name = "Card B", .vendor = 0x1002, .device = 0x13c0, .memoryMb = 2019, .driver = ""}) ==
           "Card B (1002:13c0), 2019 MB");
 }
@@ -58,8 +61,8 @@ TEST_CASE("graphics card: the one in use, by its numbers or, with no device's (O
 }
 
 TEST_CASE("graphics API: the one bgfx started, when it went down its own list, among those left to try") {
-    const std::vector<GraphicsApi> windows{GraphicsApi::Direct3D12, GraphicsApi::Direct3D11, GraphicsApi::Vulkan,
-                                           GraphicsApi::OpenGL};
+    const std::vector<GraphicsApi> windows{GraphicsApi::Direct3D12, GraphicsApi::Direct3D11,
+                                           GraphicsApi::Vulkan, GraphicsApi::OpenGL};
     CHECK(startedAmong(windows, 0, GraphicsApi::Direct3D12) == 0);
     // Direct3D 12 asked, Direct3D 11 started: Direct3D 12 does not start.
     CHECK(startedAmong(windows, 0, GraphicsApi::Direct3D11) == 1);

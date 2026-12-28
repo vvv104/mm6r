@@ -63,7 +63,8 @@ std::string_view nameOf(GraphicsApi api) {
     return "?";
 }
 
-std::optional<std::size_t> startedAmong(const std::vector<GraphicsApi>& toTry, std::size_t from, GraphicsApi took) {
+std::optional<std::size_t> startedAmong(const std::vector<GraphicsApi>& toTry, std::size_t from,
+                                        GraphicsApi took) {
     for (std::size_t i = from; i < toTry.size(); ++i) {
         if (toTry[i] == took) {
             return i;
@@ -84,7 +85,8 @@ std::vector<GraphicsCard> graphicsCards() {
         DXGI_ADAPTER_DESC1 desc{};
         if (SUCCEEDED(adapter->GetDesc1(&desc)) && (desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE) == 0) {
             // The name as UTF-8.
-            const int length = WideCharToMultiByte(CP_UTF8, 0, desc.Description, -1, nullptr, 0, nullptr, nullptr);
+            const int length =
+                WideCharToMultiByte(CP_UTF8, 0, desc.Description, -1, nullptr, 0, nullptr, nullptr);
             std::string name(static_cast<std::size_t>(length > 0 ? length - 1 : 0), '\0');
             WideCharToMultiByte(CP_UTF8, 0, desc.Description, -1, name.data(), length, nullptr, nullptr);
             GraphicsCard card{.name = std::move(name),

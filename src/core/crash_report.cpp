@@ -15,11 +15,12 @@ constexpr std::string_view kSuffix = ".txt";
 } // namespace
 
 std::string crashFileName(const std::tm& local) {
-    return std::format("{}{:04}-{:02}-{:02}_{:02}-{:02}-{:02}{}", kPrefix, local.tm_year + 1900, local.tm_mon + 1,
-                       local.tm_mday, local.tm_hour, local.tm_min, local.tm_sec, kSuffix);
+    return std::format("{}{:04}-{:02}-{:02}_{:02}-{:02}-{:02}{}", kPrefix, local.tm_year + 1900,
+                       local.tm_mon + 1, local.tm_mday, local.tm_hour, local.tm_min, local.tm_sec, kSuffix);
 }
 
-std::vector<std::filesystem::path> crashReportsToRemove(const std::filesystem::path& folder, std::size_t kept) {
+std::vector<std::filesystem::path> crashReportsToRemove(const std::filesystem::path& folder,
+                                                        std::size_t kept) {
     std::vector<std::filesystem::path> reports;
     std::error_code error;
     for (const auto& entry : std::filesystem::directory_iterator(folder, error)) {

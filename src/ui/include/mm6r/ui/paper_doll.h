@@ -76,8 +76,8 @@ struct PaperDoll {
 struct DollLayer {
     std::string picture;
     IVec2 at{0};
-    std::optional<rules::EquipmentSlot> slot;
-    std::optional<std::array<int, 4>> crop; // the part of the picture shown (x, y, width, height)
+    std::optional<rules::EquipmentSlot> slot{};
+    std::optional<std::array<int, 4>> crop{}; // the part of the picture shown (x, y, width, height)
 };
 
 // What the exe draws for `character`, back to front: the bow and the

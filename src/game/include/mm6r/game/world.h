@@ -1844,7 +1844,7 @@ private:
     std::optional<MonsterSpawn> m_spawn;
     rules::MonsterActRules m_actRules;
     KindPoseLength m_poseLength;
-    std::function<bool(std::uint16_t)> m_bodies; // setBodies
+    std::function<bool(std::uint16_t)> m_bodies;         // setBodies
     std::function<float(std::uint16_t)> m_pictureRadius; // setPictureRadius
     // The ways monsters look for (way_search.h, rules::MonsterActRules::ways).
     struct MonsterWay {

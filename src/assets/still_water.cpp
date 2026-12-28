@@ -252,10 +252,9 @@ std::vector<StillDrop> stillDrops(std::span<const StillPool> pools, const std::v
             strength = std::max(strength, 1.0f - (high / kWakeHeight));
         }
         if (strength > 0.0f) {
-            found.emplace_back(glm::length(mark.at - eye), StillDrop{.place = under,
-                                                                     .age = age,
-                                                                     .strength = kWakeStrength * strength,
-                                                                     .stirred = true});
+            found.emplace_back(
+                glm::length(mark.at - eye),
+                StillDrop{.place = under, .age = age, .strength = kWakeStrength * strength, .stirred = true});
         }
     }
     std::ranges::sort(found, {}, &std::pair<float, StillDrop>::first);

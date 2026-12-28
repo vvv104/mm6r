@@ -3958,9 +3958,10 @@ std::string InGame::spotNow() const {
     constexpr float kAngleUnitsPerTurn = 2048.0f;
     const auto& party = m_world.party();
     const auto turn = std::fmod((party.yaw / (2.0f * std::numbers::pi_v<float>)) + 1.0f, 1.0f);
-    return std::format("--map={} --at={},{},{},{} --ticks={}", m_world.mapFile(), std::lround(party.position.x),
-                       std::lround(party.position.y), std::lround(party.position.z),
-                       std::lround(turn * kAngleUnitsPerTurn), m_world.clock().ticks());
+    return std::format("--map={} --at={},{},{},{} --ticks={}", m_world.mapFile(),
+                       std::lround(party.position.x), std::lround(party.position.y),
+                       std::lround(party.position.z), std::lround(turn * kAngleUnitsPerTurn),
+                       m_world.clock().ticks());
 }
 
 void InGame::setSaves(SharedFolder saves, bool autosaves) {

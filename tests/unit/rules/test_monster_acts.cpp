@@ -81,7 +81,8 @@ TEST_CASE("parseMonsterActs reads how monsters act and move") {
     CHECK(r.missiles.neverLost == std::vector<std::uint16_t>{4090});
     CHECK(r.missiles.pictureReach.empty());
 
-    const auto pictured = parseMonsterActs(actsWith(R"(, "fastest": 1000)", R"("pictureReach": [1050],)"), "test");
+    const auto pictured =
+        parseMonsterActs(actsWith(R"(, "fastest": 1000)", R"("pictureReach": [1050],)"), "test");
     REQUIRE(pictured.ok());
     CHECK(pictured.value().missiles.pictureReach == std::vector<std::uint16_t>{1050});
     CHECK_FALSE(parseMonsterActs(actsWith(R"(, "fastest": 1000)", R"("pictureReach": 1050,)"), "test").ok());

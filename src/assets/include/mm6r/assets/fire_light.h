@@ -67,7 +67,7 @@ struct ObjectLight {
     float light = 0.0f;
     float strength = 1.0f;
     bool ball = false;
-    std::optional<std::uint16_t> burstOf;
+    std::optional<std::uint16_t> burstOf{};
     float grow = 1.0f;
 };
 

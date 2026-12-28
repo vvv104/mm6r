@@ -51,7 +51,8 @@ struct GraphicsCard {
 
 // The card of --card=N: the N-th of `cards` from 1, as the log lists them;
 // nullopt for any other text.
-[[nodiscard]] std::optional<GraphicsCard> cardNumbered(std::string_view text, const std::vector<GraphicsCard>& cards);
+[[nodiscard]] std::optional<GraphicsCard> cardNumbered(std::string_view text,
+                                                       const std::vector<GraphicsCard>& cards);
 
 // `card` as a line of the log: "name (vendor:device), N MB, driver x".
 [[nodiscard]] std::string describe(const GraphicsCard& card);
@@ -67,9 +68,9 @@ public:
     // Tries the APIs of graphicsApisToTry(wanted) in turn, the log saying
     // which does not start; on `card` if given (Direct3D and Vulkan; under
     // OpenGL the driver chooses).
-    static core::Result<std::unique_ptr<Renderer>> create(const platform::Window& window,
-                                                         GraphicsApi wanted = GraphicsApi::Any,
-                                                         const std::optional<GraphicsCard>& card = std::nullopt);
+    static core::Result<std::unique_ptr<Renderer>>
+    create(const platform::Window& window, GraphicsApi wanted = GraphicsApi::Any,
+           const std::optional<GraphicsCard>& card = std::nullopt);
     // One without a window that draws nothing (bgfx's Noop), for tests of
     // what needs a Renderer.
     static core::Result<std::unique_ptr<Renderer>> createWithoutWindow(IVec2 size);

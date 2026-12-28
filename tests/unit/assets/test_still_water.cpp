@@ -185,7 +185,8 @@ TEST_CASE("stillDrops: a thing flying low over a pool or by it stirs the water u
     // Stronger than a drop's rings low over the water, to be seen under a
     // ball flying by.
     CHECK(stirred[0].strength ==
-          doctest::Approx(mm6r::assets::kWakeStrength * (1.0f - (80.0f / mm6r::assets::kWakeHeight))).epsilon(0.01));
+          doctest::Approx(mm6r::assets::kWakeStrength * (1.0f - (80.0f / mm6r::assets::kWakeHeight)))
+              .epsilon(0.01));
     CHECK(stirred[0].strength > 1.0f);
     CHECK(stirred[1].place.x == doctest::Approx(700.0f));
     CHECK(stirred[1].place.y == doctest::Approx(200.0f));

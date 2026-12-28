@@ -423,7 +423,9 @@ struct InGameCheck {
     [[nodiscard]] bool fallen(std::size_t index) const { return game->fallen(index); }
     // The game's saves into `dir`, no autosaves; a save made into `file`
     // as the Save window makes it; the quick save and load as F5 and F9.
-    void savesInto(const std::filesystem::path& dir) { game->setSaves({.written = dir, .under = std::nullopt}, false); }
+    void savesInto(const std::filesystem::path& dir) {
+        game->setSaves({.written = dir, .under = std::nullopt}, false);
+    }
     void saveInto(const std::filesystem::path& file, const std::string& name) {
         game->saveAs(file, name);
         game->finishSaves();

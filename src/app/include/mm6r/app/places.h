@@ -67,7 +67,9 @@ struct SharedFolder {
     // there, else in `written`.
     [[nodiscard]] std::filesystem::path read(const std::filesystem::path& name) const;
     // The file `name` to write.
-    [[nodiscard]] std::filesystem::path write(const std::filesystem::path& name) const { return written / name; }
+    [[nodiscard]] std::filesystem::path write(const std::filesystem::path& name) const {
+        return written / name;
+    }
 };
 
 // `dir` itself when `writable`, else its VirtualStore over it.

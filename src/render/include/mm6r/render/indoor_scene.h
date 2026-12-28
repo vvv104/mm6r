@@ -40,7 +40,7 @@ struct IndoorLighting {
     std::span<const assets::PointLight> lights; // at most kMaxLights are used
     // Our fires' lights for the frame (assets/fire_light.h), added over the
     // rest; at most kMaxFireLights are used.
-    std::span<const assets::FireLight> fires;
+    std::span<const assets::FireLight> fires{};
     // Their shadows (FireShadows::look): the first `fireShadows.count` of
     // `fires` cast them; none, no shadows.
     FireShadowLook fireShadows{};

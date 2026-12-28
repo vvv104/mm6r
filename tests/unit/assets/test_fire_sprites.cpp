@@ -263,13 +263,14 @@ TEST_CASE("parseObjectLights reads a burst drawn as a ball's, swelling to `grow`
     REQUIRE(plain.ok());
     CHECK_FALSE(plain.value()[0].burstOf.has_value());
     // `grow` only with `burstOf`, and 1 or more.
-    CHECK_FALSE(mm6r::assets::parseObjectLights(R"({"objects": [{"object": 1, "light": 9, "grow": 2}]})", "f")
-                    .ok());
+    CHECK_FALSE(
+        mm6r::assets::parseObjectLights(R"({"objects": [{"object": 1, "light": 9, "grow": 2}]})", "f").ok());
     CHECK_FALSE(mm6r::assets::parseObjectLights(
                     R"({"objects": [{"object": 1, "light": 9, "burstOf": 2, "grow": 0.5}]})", "f")
                     .ok());
     CHECK_FALSE(
-        mm6r::assets::parseObjectLights(R"({"objects": [{"object": 1, "light": 9, "burstOf": -2}]})", "f").ok());
+        mm6r::assets::parseObjectLights(R"({"objects": [{"object": 1, "light": 9, "burstOf": -2}]})", "f")
+            .ok());
 }
 
 TEST_CASE("underPot keeps the pot, takes the flame out by its place, the logs steady") {

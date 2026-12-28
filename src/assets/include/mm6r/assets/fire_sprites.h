@@ -81,37 +81,37 @@ struct FlameSeat {
 struct FireKind {
     std::string group;
     bool rag = false;
-    std::optional<float> top;
-    std::optional<float> width;
-    std::optional<float> x;
+    std::optional<float> top{};
+    std::optional<float> width{};
+    std::optional<float> x{};
     // A pile burning all over under the seat (a campfire's logs): the row of
     // its bottom and its width there.
-    std::optional<float> bottom;
-    std::optional<float> spread;
+    std::optional<float> bottom{};
+    std::optional<float> spread{};
     // The flat top left cut into sticks' ends (notchedTop): how deep, how
     // wide each stick.
-    std::optional<float> notch;
-    std::optional<float> stick;
+    std::optional<float> notch{};
+    std::optional<float> stick{};
     // The row of the bottom of a pot hung over it, above the top: over it
     // the pictures kept as they are (underPot), the flame licking it a
     // little past, not to the pictures' own flame's highest.
-    std::optional<float> ceiling;
+    std::optional<float> ceiling{};
     // How many rows over its seat our flame starts (a bowl's rim it would
     // cover otherwise), the pictures untouched.
-    std::optional<float> lift;
+    std::optional<float> lift{};
     // How wide the flame is where it leaves its seat, in pixels, gathering
     // soon above into its body (a burning rock's flame along the rock's top);
     // none, as wide as its seat's opening.
-    std::optional<float> mouth;
+    std::optional<float> mouth{};
     // How fast it burns, its own time × this (over 0); none, 1.
-    std::optional<float> pace;
+    std::optional<float> pace{};
     // A free flame (the burning rock's, the user's design): no outline of a
     // cone; its height flickering, its tongues tearing off, rising from
     // roots of their own heights, darkening into soot as they go up
     // (shaders/fire); otherwise a cone narrowing and thinning from its foot.
     bool free = false;
     // How far its light reaches, in map units (fire_light.h); none, no light.
-    std::optional<float> light;
+    std::optional<float> light{};
 };
 
 // The kinds of fire of the text of ui/fires.json:
@@ -120,7 +120,8 @@ struct FireKind {
 //               "bottom": 104, "spread": 56, "notch": 8, "stick": 4, "light": 1100}]}
 // `burns` "rag" or "flame"; `width`, `x`, `bottom`, `spread`, `notch`,
 // `stick`, `ceiling`, `lift` and `mouth` only with `top`, `bottom` and `spread` together,
-// `notch` and `stick` too, `ceiling` above `top`; `light`, `pace` (over 0) and `free` (true or false) with any. `source` names the text in errors.
+// `notch` and `stick` too, `ceiling` above `top`; `light`, `pace` (over 0) and `free` (true or false) with
+// any. `source` names the text in errors.
 [[nodiscard]] core::Result<std::vector<FireKind>> parseFireKinds(std::string_view text,
                                                                  std::string_view source);
 

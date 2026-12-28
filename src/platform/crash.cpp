@@ -58,7 +58,8 @@ State& state() {
     return instance;
 }
 
-template <std::size_t N> void copyInto(std::array<char, N>& into, std::string_view text) {
+template <std::size_t N>
+void copyInto(std::array<char, N>& into, std::string_view text) {
     const std::size_t length = std::min(text.size(), N - 1);
     std::copy_n(text.begin(), length, into.begin());
     into.at(length) = '\0';
@@ -82,7 +83,8 @@ std::string utf8(const std::filesystem::path& path) {
 std::string whereIs(std::uintptr_t address) {
 #if defined(_WIN32)
     HMODULE module = nullptr;
-    if (GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+    if (GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
+                               GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
                            reinterpret_cast<LPCWSTR>(address), &module) != 0) {
         std::array<wchar_t, MAX_PATH> name{};
         const DWORD length = GetModuleFileNameW(module, name.data(), static_cast<DWORD>(name.size()));
@@ -93,7 +95,8 @@ std::string whereIs(std::uintptr_t address) {
     Dl_info info{};
     if (dladdr(reinterpret_cast<void*>(address), &info) != 0 && info.dli_fname != nullptr) {
         const auto file = std::filesystem::path(info.dli_fname).filename();
-        return std::format("{}+0x{:x}", file.string(), address - reinterpret_cast<std::uintptr_t>(info.dli_fbase));
+        return std::format("{}+0x{:x}", file.string(),
+                           address - reinterpret_cast<std::uintptr_t>(info.dli_fbase));
     }
 #endif
     return std::format("0x{:x}", address);
@@ -115,8 +118,8 @@ std::vector<std::string> stackHere() {
 }
 
 std::string timeText(const std::tm& when) {
-    return std::format("{:04}-{:02}-{:02} {:02}:{:02}:{:02}", when.tm_year + 1900, when.tm_mon + 1, when.tm_mday,
-                       when.tm_hour, when.tm_min, when.tm_sec);
+    return std::format("{:04}-{:02}-{:02} {:02}:{:02}:{:02}", when.tm_year + 1900, when.tm_mon + 1,
+                       when.tm_mday, when.tm_hour, when.tm_min, when.tm_sec);
 }
 
 // Writes the report and says where; once, whatever crashes after.
@@ -165,7 +168,8 @@ void report(const std::string& what, std::vector<std::string> stack) {
             written = file;
         }
     }
-    const auto message = written.empty() ? replaced(own.words.unsaved, text) : replaced(own.words.saved, utf8(written));
+    const auto message =
+        written.empty() ? replaced(own.words.unsaved, text) : replaced(own.words.saved, utf8(written));
     SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, own.words.title.c_str(), message.c_str(), nullptr);
 }
 
@@ -236,7 +240,8 @@ std::vector<std::string> stackOf(const CONTEXT& fault) {
         }
         void* handlerData = nullptr;
         DWORD64 frame = 0;
-        RtlVirtualUnwind(UNW_FLAG_NHANDLER, base, context.Rip, function, &context, &handlerData, &frame, nullptr);
+        RtlVirtualUnwind(UNW_FLAG_NHANDLER, base, context.Rip, function, &context, &handlerData, &frame,
+                         nullptr);
     }
 #else
     (void)fault;
@@ -247,8 +252,9 @@ std::vector<std::string> stackOf(const CONTEXT& fault) {
 
 LONG WINAPI onException(EXCEPTION_POINTERS* info) {
     const auto& record = *info->ExceptionRecord;
-    std::string what = std::format("{} (0x{:08x}) at {}", exceptionName(record.ExceptionCode), record.ExceptionCode,
-                                   whereIs(reinterpret_cast<std::uintptr_t>(record.ExceptionAddress)));
+    std::string what =
+        std::format("{} (0x{:08x}) at {}", exceptionName(record.ExceptionCode), record.ExceptionCode,
+                    whereIs(reinterpret_cast<std::uintptr_t>(record.ExceptionAddress)));
     if (record.ExceptionCode == EXCEPTION_ACCESS_VIOLATION && record.NumberParameters >= 2) {
         constexpr ULONG_PTR kWrite = 1;
         constexpr ULONG_PTR kExecute = 8;
@@ -279,7 +285,8 @@ void onFault(int signal, siginfo_t* info, void* /*context*/) {
                        : signal == SIGBUS ? "SIGBUS"
                        : signal == SIGFPE ? "SIGFPE"
                                           : "SIGILL";
-    reportAndEnd(std::format("{} at 0x{:x}", name, reinterpret_cast<std::uintptr_t>(info->si_addr)), stackHere());
+    reportAndEnd(std::format("{} at 0x{:x}", name, reinterpret_cast<std::uintptr_t>(info->si_addr)),
+                 stackHere());
 }
 
 #endif
@@ -298,7 +305,7 @@ void catchCrashes(const std::filesystem::path& folder, CrashWords words) {
     _set_purecall_handler(onPureCall);
     _set_abort_behavior(0, _WRITE_ABORT_MSG | _CALL_REPORTFAULT);
 #else
-    struct sigaction action {};
+    struct sigaction action{};
     action.sa_sigaction = onFault;
     action.sa_flags = SA_SIGINFO;
     sigemptyset(&action.sa_mask);
@@ -313,7 +320,8 @@ void setCrashNote(std::string_view key, std::string_view value) {
     const std::scoped_lock lock(own.notesMutex);
     Note* free = nullptr;
     for (auto& note : own.notes) {
-        if (note.key.front() != '\0' && std::string_view(note.key.data()) == key.substr(0, note.key.size() - 1)) {
+        if (note.key.front() != '\0' &&
+            std::string_view(note.key.data()) == key.substr(0, note.key.size() - 1)) {
             copyInto(note.value, value);
             return;
         }
@@ -341,7 +349,8 @@ std::string systemText() {
     if (const HMODULE ntdll = GetModuleHandleW(L"ntdll.dll")) {
         if (const auto get = reinterpret_cast<GetVersion>(GetProcAddress(ntdll, "RtlGetVersion"));
             get != nullptr && get(&info) == 0) {
-            return std::format("Windows {}.{}.{}", info.dwMajorVersion, info.dwMinorVersion, info.dwBuildNumber);
+            return std::format("Windows {}.{}.{}", info.dwMajorVersion, info.dwMinorVersion,
+                               info.dwBuildNumber);
         }
     }
     return "Windows";

@@ -301,7 +301,8 @@ TEST_CASE("places: a folder shared with the original, its own when written, else
     std::filesystem::remove_all(root);
 }
 
-TEST_CASE("places: mm6r's own files beside the program, else in its folder of the user's data, else nowhere") {
+TEST_CASE(
+    "places: mm6r's own files beside the program, else in its folder of the user's data, else nowhere") {
     const auto program = std::filesystem::path("program");
     const auto local = std::filesystem::path("local");
     CHECK(mm6r::app::ownWrittenFolder(program, /*writable=*/true, local) == program);

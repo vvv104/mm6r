@@ -1,8 +1,8 @@
 #include "mm6r/core/version.h"
 
-#include "mm6r_build_version.h"
-
 #include <format>
+
+#include "mm6r_build_version.h"
 
 namespace mm6r::core {
 

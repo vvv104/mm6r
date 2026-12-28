@@ -7,8 +7,8 @@
 #include <fstream>
 #include <string>
 
-using mm6r::core::CrashReport;
 using mm6r::core::crashFileName;
+using mm6r::core::CrashReport;
 using mm6r::core::crashReportsToRemove;
 using mm6r::core::crashReportText;
 

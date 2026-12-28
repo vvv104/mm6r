@@ -265,7 +265,8 @@ void FireEffects::draw(const Camera& camera, std::span<const Fire> fires, double
                                          fire.pileDepth, fire.pileWidth / 2.0f};
         const float flameRadius = kFlameRadius * fire.head;
         // The sphere round the fire's cylinder, in map units.
-        const float low = -std::max({ragHeight, fire.pileDepth, fire.roots}) - (fire.free ? kFreeDepth : 1.0f);
+        const float low =
+            -std::max({ragHeight, fire.pileDepth, fire.roots}) - (fire.free ? kFreeDepth : 1.0f);
         const float high = (fire.flame * (fire.free ? kFreeTallest : 1.0f)) + kReach;
         const float across =
             std::max({flameRadius, fire.pileWidth / 2.0f, mouth[0]}) + (fire.free ? kFreeReach : kReach);

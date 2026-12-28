@@ -259,10 +259,10 @@ struct Modifier {
         Least,     // raised to the rules' least
     };
     Source source = Source::Base;
-    std::optional<EquipmentSlot> slot;
-    std::optional<std::size_t> condition;
-    std::optional<Statistic> statistic;
-    std::string key;
+    std::optional<EquipmentSlot> slot{};
+    std::optional<std::size_t> condition{};
+    std::optional<Statistic> statistic{};
+    std::string key{};
     int amount = 0;
     int amountMax = 0; // the most of a damage; else as `amount`
     int each = 0;      // of hit or spell points: the points a level gives (Class, Statistic, Skill)
