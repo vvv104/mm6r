@@ -776,6 +776,7 @@ int play(const Arguments& args) {
         }
         if (game.value()->takeFrameRate()) {
             showFrameRate = !showFrameRate;
+            render::Renderer::measureGpu(showFrameRate);
         }
         game.value()->setShown(fullscreen, showFrameRate);
         // The settings window's changes kept at once in mm6.ini (none with
@@ -827,7 +828,8 @@ int play(const Arguments& args) {
                        .steps = game.value()->lastStepsSeconds(),
                        .stepCount = game.value()->lastSteps(),
                        .draw = seconds(drawing, drew),
-                       .present = seconds(drew, Clock::now())}) &&
+                       .present = seconds(drew, Clock::now()),
+                       .gpu = showFrameRate ? render::Renderer::gpuTimes() : render::GpuTimes{}}) &&
             showFrameRate && meter.rate() < kSlowRate) {
             if (std::ofstream out(fpsFile, std::ios::app); out) {
                 out << std::format("{:.1f} s  {}\n", seconds(started, now), meter.line());

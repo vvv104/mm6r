@@ -83,6 +83,8 @@ All notable changes of mm6r. Versions follow `docs/en/release.md`: before 1.0,
 - A crash writes `mm6r-crash-<date>_<time>.txt` there and says where: what
   failed, where in the program, where the party was, the last lines of the
   log. Sending it with an issue helps.
+- The frame rate (F12) gives the draw calls of a frame too, and the graphics
+  card's time of it by its passes (but under Direct3D 12, only the whole).
 
 ## 0.9.0-beta.3 — 2026-12-24
 

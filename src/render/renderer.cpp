@@ -286,6 +286,31 @@ Result<std::unique_ptr<Renderer>> Renderer::createWithoutWindow(IVec2 size) {
     return prepared(size);
 }
 
+void Renderer::measureGpu(bool on) {
+    // Direct3D 12 waits for the card on bgfx's timers of each view (a frame of
+    // 16 ms took 1.5 s on an RTX 5080, bgfx 1.129): there the whole frame's
+    // time alone, which needs no profiler.
+    const bool views = on && bgfx::getRendererType() != bgfx::RendererType::Direct3D12;
+    bgfx::setDebug(BGFX_DEBUG_TEXT | (views ? BGFX_DEBUG_PROFILER : 0U));
+}
+
+GpuTimes Renderer::gpuTimes() {
+    const bgfx::Stats* stats = bgfx::getStats();
+    if (stats->gpuTimerFreq <= 0) {
+        return {.draws = stats->numDraw};
+    }
+    const auto seconds = [stats](i64 begin, i64 end) {
+        return static_cast<double>(end - begin) / static_cast<double>(stats->gpuTimerFreq);
+    };
+    std::vector<ViewTime> views;
+    views.reserve(stats->numViews);
+    for (u16 i = 0; i < stats->numViews; ++i) {
+        const auto& view = stats->viewStats[i];
+        views.push_back({.view = view.view, .seconds = seconds(view.gpuTimeBegin, view.gpuTimeEnd)});
+    }
+    return groupViews(views, stats->numDraw, seconds(stats->gpuTimeBegin, stats->gpuTimeEnd));
+}
+
 // bgfx begun: what every frame needs.
 Result<std::unique_ptr<Renderer>> Renderer::prepared(IVec2 size) {
     bgfx::setDebug(BGFX_DEBUG_TEXT);

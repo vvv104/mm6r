@@ -4,6 +4,7 @@
 #include "mm6r/core/result.h"
 #include "mm6r/core/types.h"
 #include "mm6r/platform/window.h"
+#include "mm6r/render/gpu_times.h"
 
 #include <cstddef>
 #include <filesystem>
@@ -98,6 +99,14 @@ public:
 
     // Draws an empty frame cleared to `rgba`.
     void clearFrame(u32 rgba) const;
+
+    // Whether the graphics card's time of each view is measured (bgfx's
+    // profiler: a little of its time too; not under Direct3D 12, which it
+    // slows down a hundredfold), and what the last frame measured took of it
+    // with its draw calls (the whole frame's time alone while off; nothing of
+    // the time where the graphics API has no timer).
+    static void measureGpu(bool on);
+    [[nodiscard]] static GpuTimes gpuTimes();
 
     // Saves the next frame submitted as a PNG file at `file` (for checks of
     // the image; it is written a frame or two later). Whether one was saved

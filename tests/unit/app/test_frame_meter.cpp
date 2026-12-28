@@ -48,3 +48,29 @@ TEST_CASE("FrameMeter: a line of the rate and the parts' means once a span is ov
         meter.line() ==
         "16 fps  frame 62.5 ms (longest 62.5)  update 7.8 (steps 3.9: 2.0 a frame)  draw 39.1  present 14.6");
 }
+
+TEST_CASE("FrameMeter: the draw calls and the graphics card's time by its parts, once measured") {
+    FrameMeter meter(0.5);
+    // Two frames of 250 ms; the card's 200 ms of each, then 100 ms.
+    const auto frame = [](double gpu, unsigned draws) {
+        return FrameTimes{.total = 0.25,
+                          .update = 0.0,
+                          .steps = 0.0,
+                          .stepCount = 0,
+                          .draw = 0.0,
+                          .present = 0.25,
+                          .gpu = {.draws = draws,
+                                  .total = gpu,
+                                  .sunShadows = gpu / 8.0,
+                                  .fireShadows = gpu / 4.0,
+                                  .reflection = gpu / 8.0,
+                                  .world = gpu / 4.0,
+                                  .overlay = gpu / 4.0}};
+    };
+    CHECK_FALSE(meter.add(frame(0.2, 6000)));
+    CHECK(meter.add(frame(0.1, 7001)));
+    CHECK(meter.line() ==
+          "4 fps  frame 250.0 ms (longest 250.0)  update 0.0 (steps 0.0: 0.0 a frame)  draw 0.0  "
+          "present 250.0  draws 6501  gpu 150.0 (sun 18.8, fires 37.5, mirror 18.8, world 37.5, "
+          "over 37.5)");
+}

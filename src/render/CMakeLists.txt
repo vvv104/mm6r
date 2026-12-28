@@ -16,6 +16,7 @@ mm6r_add_module(render
         sprite_billboards.cpp
         fire_effects.cpp
         fire_shadows.cpp
+        gpu_times.cpp
         graphics_api.cpp
         renderer.cpp
         outdoor_background.cpp

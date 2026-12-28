@@ -7,6 +7,7 @@
 #include <glm/gtc/type_ptr.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <numbers>
 
@@ -22,13 +23,10 @@ constexpr int kAtlasWidth = FireShadows::kSide * static_cast<int>(kFireShadowSid
 constexpr int kAtlasHeight = FireShadows::kSide * static_cast<int>(kShadowedFires);
 // Nearer than this nothing casts (the fire's own flame stands there).
 constexpr float kNear = 6.0f;
-// Each side sees a little more than its 90 degrees, kMargin pixels more at
-// each edge: a point near where two sides meet lies on the one whose way is
-// nearest, and its samples round it then stay in that side's square instead
-// of reaching into the next one's (which drew thin dark lines through the
-// fire along those meetings).
+// The pixels more each side sees at each edge (fireShadowSideAngle).
 constexpr float kMargin = 8.0f;
-const float kSideAngle = 2.0f * std::atan(1.0f + (2.0f * kMargin / static_cast<float>(FireShadows::kSide)));
+// How far a side sees: 1 over the tangent of half its angle.
+constexpr float kFocal = 1.0f / (1.0f + (2.0f * kMargin / static_cast<float>(FireShadows::kSide)));
 
 // The finest depth format the GPU can draw into and sample.
 bgfx::TextureFormat::Enum depthFormat() {
@@ -58,6 +56,42 @@ constexpr std::array<Side, kFireShadowSides> kSides{{
 }};
 
 } // namespace
+
+float fireShadowSideAngle() {
+    return 2.0f * std::atan(1.0f / kFocal);
+}
+
+FireShadowPlace fireShadowPlace(std::size_t fire, Vec3 seen, bool fromBottom) {
+    const Vec3 size = glm::abs(seen);
+    std::size_t side = 0;
+    if (size.x >= size.y && size.x >= size.z) {
+        side = seen.x >= 0.0f ? 0 : 1;
+    } else if (size.y >= size.z) {
+        side = seen.y >= 0.0f ? 2 : 3;
+    } else {
+        side = seen.z >= 0.0f ? 4 : 5;
+    }
+    // The point across, up and along the side's way, as its view (the way
+    // and the up of kSides) sees it.
+    constexpr std::array<std::array<float, 9>, kFireShadowSides> kAxes{{
+        {0, -1, 0, 0, 0, 1, 1, 0, 0},
+        {0, 1, 0, 0, 0, 1, -1, 0, 0},
+        {1, 0, 0, 0, 0, 1, 0, 1, 0},
+        {-1, 0, 0, 0, 0, 1, 0, -1, 0},
+        {0, 1, 0, 1, 0, 0, 0, 0, 1},
+        {0, -1, 0, 1, 0, 0, 0, 0, -1},
+    }};
+    const auto& axes = kAxes[side];
+    const float across = (axes[0] * seen.x) + (axes[1] * seen.y) + (axes[2] * seen.z);
+    const float up = (axes[3] * seen.x) + (axes[4] * seen.y) + (axes[5] * seen.z);
+    const float along = (axes[6] * seen.x) + (axes[7] * seen.y) + (axes[8] * seen.z);
+    const float row = fromBottom ? static_cast<float>(kShadowedFires - 1 - fire) : static_cast<float>(fire);
+    const float flip = fromBottom ? 1.0f : -1.0f;
+    return {.side = side,
+            .at = {(static_cast<float>(side) + 0.5f + (0.5f * kFocal * across / along)) /
+                       static_cast<float>(kFireShadowSides),
+                   (row + 0.5f + (0.5f * flip * kFocal * up / along)) / static_cast<float>(kShadowedFires)}};
+}
 
 struct FireShadows::State {
     bgfx::ProgramHandle program = BGFX_INVALID_HANDLE;
@@ -93,6 +127,8 @@ core::Result<std::unique_ptr<FireShadows>> FireShadows::create() {
     state->frame = bgfx::createFrameBuffer(1, &state->texture, false);
     state->look.texture = state->texture.idx;
     state->look.texelShare = 1.0f / static_cast<float>(kAtlasWidth);
+    state->look.focal = kFocal;
+    state->look.fromBottom = bgfx::getCaps()->originBottomLeft;
     return std::unique_ptr<FireShadows>(new FireShadows(std::move(state)));
 }
 
@@ -109,19 +145,12 @@ void FireShadows::begin(std::span<const assets::FireLight> lights) {
     const std::size_t count = std::min(lights.size(), kShadowedFires);
     m_state->lights.assign(lights.begin(), lights.begin() + static_cast<std::ptrdiff_t>(count));
     m_state->look.count = count;
-    // From a side's clip space to its square of the atlas: x and y from
-    // -1..1 to the square (rows from the top but in OpenGL), the depth to 0..1.
-    const float ySign = caps->originBottomLeft ? 1.0f : -1.0f;
-    const float zScale = caps->homogeneousDepth ? 0.5f : 1.0f;
-    const float zOffset = caps->homogeneousDepth ? 0.5f : 0.0f;
-    const float sideU = 1.0f / static_cast<float>(kFireShadowSides);
-    const float sideV = 1.0f / static_cast<float>(kShadowedFires);
+    const float angle = fireShadowSideAngle();
     for (std::size_t fire = 0; fire < count; ++fire) {
         const auto& light = lights[fire];
         const float far = fireShadowReach(light.radius);
-        const glm::mat4 projection = caps->homogeneousDepth
-                                         ? glm::perspectiveRH_NO(kSideAngle, 1.0f, kNear, far)
-                                         : glm::perspectiveRH_ZO(kSideAngle, 1.0f, kNear, far);
+        const glm::mat4 projection = caps->homogeneousDepth ? glm::perspectiveRH_NO(angle, 1.0f, kNear, far)
+                                                            : glm::perspectiveRH_ZO(angle, 1.0f, kNear, far);
         for (std::size_t side = 0; side < kFireShadowSides; ++side) {
             const auto view =
                 static_cast<bgfx::ViewId>(kFirstFireShadowView + (fire * kFireShadowSides) + side);
@@ -135,16 +164,6 @@ void FireShadows::begin(std::span<const assets::FireLight> lights) {
             bgfx::setViewClear(view, BGFX_CLEAR_DEPTH, 0, 1.0f, 0);
             bgfx::setViewTransform(view, glm::value_ptr(eye), glm::value_ptr(projection));
             bgfx::touch(view);
-            // The square's place in the atlas: its column and row; in
-            // OpenGL the rows count from the bottom.
-            const float u0 = static_cast<float>(side) * sideU;
-            const float v0 = caps->originBottomLeft ? 1.0f - (static_cast<float>(fire + 1) * sideV)
-                                                    : static_cast<float>(fire) * sideV;
-            const glm::mat4 toSquare(0.5f * sideU, 0.0f, 0.0f, 0.0f,         //
-                                     0.0f, 0.5f * sideV * ySign, 0.0f, 0.0f, //
-                                     0.0f, 0.0f, zScale, 0.0f,               //
-                                     u0 + (0.5f * sideU), v0 + (0.5f * sideV), zOffset, 1.0f);
-            m_state->look.lookup[(fire * kFireShadowSides) + side] = toSquare * projection * eye;
         }
     }
 }

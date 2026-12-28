@@ -26,8 +26,6 @@ public:
                                             static_cast<u16>(kMaxFireLights))),
           m_fireCount(bgfx::createUniform("u_fireCount", bgfx::UniformType::Vec4)),
           m_fireShadow(bgfx::createUniform("u_fireShadow", bgfx::UniformType::Vec4)),
-          m_fireShadowMatrices(bgfx::createUniform("u_fireShadowMtx", bgfx::UniformType::Mat4,
-                                                   static_cast<u16>(kShadowedFires * kFireShadowSides))),
           m_firePoint(bgfx::createUniform("u_firePoint", bgfx::UniformType::Vec4)),
           m_fireShadowSampler(bgfx::createUniform("s_fireShadow", bgfx::UniformType::Sampler)),
           m_fog(bgfx::createUniform("u_fog", bgfx::UniformType::Vec4)),
@@ -108,7 +106,6 @@ public:
         bgfx::destroy(m_fog);
         bgfx::destroy(m_fireShadowSampler);
         bgfx::destroy(m_firePoint);
-        bgfx::destroy(m_fireShadowMatrices);
         bgfx::destroy(m_fireShadow);
         bgfx::destroy(m_fireCount);
         bgfx::destroy(m_fireColours);
@@ -168,15 +165,13 @@ public:
         const auto& fireShadows = lighting.fireShadows;
         const std::size_t shadowed =
             fireShadows.texture != 0xFFFF ? std::min({fireShadows.count, fires, kShadowedFires}) : 0;
-        const std::array<float, 4> fireShadow{static_cast<float>(shadowed), fireShadows.texelShare, 0.0f,
-                                              0.0f};
+        const std::array<float, 4> fireShadow{static_cast<float>(shadowed), fireShadows.texelShare,
+                                              fireShadows.focal, fireShadows.fromBottom ? 1.0f : 0.0f};
         bgfx::setUniform(m_fireShadow, fireShadow.data());
         const std::array<float, 4> firePoint{lighting.firePoint.x, lighting.firePoint.y, lighting.firePoint.z,
                                              lighting.firePoint.w};
         bgfx::setUniform(m_firePoint, firePoint.data());
         if (shadowed > 0) {
-            bgfx::setUniform(m_fireShadowMatrices, fireShadows.lookup.data(),
-                             static_cast<u16>(kShadowedFires * kFireShadowSides));
             bgfx::setTexture(kFireShadowStage, m_fireShadowSampler, bgfx::TextureHandle{fireShadows.texture});
         }
         const std::array<float, 4> fog{lighting.fog.r, lighting.fog.g, lighting.fog.b, lighting.fog.a};
@@ -306,7 +301,6 @@ private:
     bgfx::UniformHandle m_fireColours;
     bgfx::UniformHandle m_fireCount;
     bgfx::UniformHandle m_fireShadow;
-    bgfx::UniformHandle m_fireShadowMatrices;
     bgfx::UniformHandle m_firePoint;
     bgfx::UniformHandle m_fireShadowSampler;
     bgfx::UniformHandle m_fog;

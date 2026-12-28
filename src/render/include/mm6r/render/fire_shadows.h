@@ -4,9 +4,6 @@
 #include "mm6r/core/result.h"
 #include "mm6r/core/types.h"
 
-#include <glm/mat4x4.hpp>
-
-#include <array>
 #include <cstddef>
 #include <memory>
 #include <span>
@@ -25,14 +22,35 @@ inline constexpr std::size_t kFireShadowSides = 6;
     return radius > 12.0f ? radius : 12.0f;
 }
 
-// What the world shader needs of the fires' shadows of a frame: for each
-// shadowed fire and side (+x, -x, +y, -y, +z, -z), the way from the world to
-// the depth atlas (its coordinates and depth); how many fires; a texel of a
-// side in atlas coordinates; the atlas.
+// The angle each side of a fire's cube sees: a little more than its 90
+// degrees, 8 pixels more at each edge, so that a point near where two sides
+// meet lies on the one whose way is nearest and its samples round it stay in
+// that side's square instead of reaching into the next one's (which drew thin
+// dark lines through the fire along those meetings).
+[[nodiscard]] float fireShadowSideAngle();
+
+// Where in the atlas a point lies that fire `fire` sees at `seen` (the point
+// less the fire's place): the side of its cube (+x, -x, +y, -y, +z, -z: that
+// of its largest coordinate, x before y before z) and its place in atlas
+// coordinates, the rows from the top, or from the bottom where `fromBottom`
+// (OpenGL). The world shader works it out alike (fireSquare), from the fire's
+// place, without a matrix of each side: those took 6 KB of every draw's
+// uniforms, past what bgfx's Vulkan keeps for a frame's draws (05-rendering.md).
+struct FireShadowPlace {
+    std::size_t side = 0;
+    Vec2 at{0.0f};
+};
+[[nodiscard]] FireShadowPlace fireShadowPlace(std::size_t fire, Vec3 seen, bool fromBottom);
+
+// What the world shader needs of the fires' shadows of a frame: how many
+// fires; a texel of a side in atlas coordinates; how far a side sees (1 over
+// the tangent of half its angle); whether the atlas's rows run from the
+// bottom; the atlas.
 struct FireShadowLook {
     std::size_t count = 0;
-    std::array<glm::mat4, kShadowedFires * kFireShadowSides> lookup{};
     float texelShare = 0.0f;
+    float focal = 0.0f;
+    bool fromBottom = false;
     u16 texture = 0xFFFF;
 };
 

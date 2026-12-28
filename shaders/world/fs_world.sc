@@ -74,8 +74,8 @@ uniform vec4 u_lightBrightness[MAX_LIGHTS]; // x: brightness 0..31, y: its secto
 uniform vec4 u_fireLights[MAX_FIRE_LIGHTS];  // our fires' lights: xyz position, w radius
 uniform vec4 u_fireColours[MAX_FIRE_LIGHTS]; // rgb: their colour as strong as they flicker now
 uniform vec4 u_fireCount;                    // x: how many
-uniform vec4 u_fireShadow;                   // x: how many of the first cast shadows, y: a texel of the atlas
-uniform mat4 u_fireShadowMtx[96];            // each shadowed fire's sides (+x, -x, +y, -y, +z, -z) to the atlas
+uniform vec4 u_fireShadow;                   // x: how many of the first cast shadows, y: a texel of the atlas,
+                                             // z: how far a side sees, w: 1 if the atlas's rows run from the bottom
 uniform vec4 u_firePoint;                    // a sprite: xyz its middle, w its size (0: not a sprite)
 uniform vec4 u_fog;                         // rgb: the fog over the neighbouring maps, w: 1 to draw it
 uniform vec4 u_fogEdge;                     // x: the edge, y: the depth (assets::fogShare)
@@ -97,6 +97,30 @@ uniform vec4 u_shore;                       // x: 1 if s_shore holds how far the
                                             // (red: the distance from the water's edge, seaward above 0.5)
 uniform vec4 u_reflect;                     // x: 1 if the mirrored world's picture is there, yz: 1 over the view's
                                             // size in pixels, w: the water's level it is mirrored at
+
+// The shadowed fires (render::kShadowedFires, the atlas's rows) and the sides
+// of each (its columns).
+#define FIRE_SHADOW_ROWS 16
+#define FIRE_SHADOW_SIDES 6
+
+// Where in the atlas a point lies that fire `i` sees at `seen` (the point less
+// the fire's place) on side `side` of its cube (+x, -x, +y, -y, +z, -z): the
+// point across, up and along the side's way as the side's view sees it, through
+// its perspective, into the side's square (render::fireShadowPlace has the same).
+vec2 fireSquare(int i, int side, vec3 seen)
+{
+	vec3 way = side == 0 ? vec3(-seen.y, seen.z, seen.x)
+	         : (side == 1 ? vec3(seen.y, seen.z, -seen.x)
+	         : (side == 2 ? vec3(seen.x, seen.z, seen.y)
+	         : (side == 3 ? vec3(-seen.x, seen.z, -seen.y)
+	         : (side == 4 ? vec3(seen.y, seen.x, seen.z) : vec3(-seen.y, seen.x, -seen.z)))));
+	vec2 seenAt = way.xy * (u_fireShadow.z / way.z);
+	bool fromBottom = u_fireShadow.w > 0.5;
+	float row = fromBottom ? float(FIRE_SHADOW_ROWS - 1 - i) : float(i);
+	float flip = fromBottom ? 1.0 : -1.0;
+	return vec2((float(side) + 0.5 + 0.5 * seenAt.x) / float(FIRE_SHADOW_SIDES),
+	            (row + 0.5 + 0.5 * flip * seenAt.y) / float(FIRE_SHADOW_ROWS));
+}
 
 // 1 where fire `i` sees `world` (of a face `normal`, or zero), 0 in its
 // shadow: the side of its cube the point lies on, four samples half a texel
@@ -122,9 +146,7 @@ float fireSeen(int i, vec3 world, vec3 normal)
 	vec3 size = abs(seen);
 	int side = size.x >= size.y && size.x >= size.z ? (seen.x >= 0.0 ? 0 : 1)
 	         : (size.y >= size.z ? (seen.y >= 0.0 ? 2 : 3) : (seen.z >= 0.0 ? 4 : 5));
-	vec4 at = mul(u_fireShadowMtx[i * 6 + side], vec4(lifted, 1.0));
-	at.xy /= at.w;
-	at.z = length(lifted - u_fireLights[i].xyz) / max(u_fireLights[i].w, 12.0);
+	vec3 at = vec3(fireSquare(i, side, seen), length(seen) / max(u_fireLights[i].w, 12.0));
 	float t = u_fireShadow.y * 0.5;
 	float lit = shadow2D(s_fireShadow, vec3(at.xy + vec2(-t, -t), at.z));
 	lit += shadow2D(s_fireShadow, vec3(at.xy + vec2(t, -t), at.z));
